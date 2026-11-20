@@ -2,22 +2,22 @@
 
 namespace App\Domain\Rooms\Outbound;
 
-use App\Domain\People\Person;
-use App\Domain\People\ReplyMode;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\RoomCustomer;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
- * Zastaví zprávu nastavení zákazníka místnosti? Jedno místo pro zařazení (`QueueMessage`, odmítnutí s kódem)
- * i převzetí k odeslání ({@see ClaimMessage}, stažení s důvodem), takže zpráva zařazená před změnou neodejde,
- * ať má jakýkoli původ:
- * - zákaz kontaktu (#1038): zákazník řekl „nepište mi“ a zprávu s původem, který zákaz drží
- *   ({@see MessageOrigin::stoppedByContactRefusal()}), nedostane v žádném kanálu; otázka řemeslníkovi k ní není,
- *   „Poslat i tak?“ by ji stáhlo znovu;
- * - režim „mluvím jen já“ (#1175): zpráva, která v něm ven nesmí (`allowed_when_silent`), se stáhne s otázkou
- *   téhož jména.
+ * Zastaví zprávu nastavení zákazníka místnosti? Jedno místo pravidel pro zařazení (`QueueMessage`, odmítnutí
+ * s kódem, {@see self::of()}) i převzetí k odeslání ({@see ClaimMessage}, stažení s důvodem), takže zpráva
+ * zařazená před změnou neodejde, ať má jakýkoli původ:
+ * - zákaz kontaktu (#1038, {@see self::refusal()}): zákazník řekl „nepište mi“ a zprávu s původem, který zákaz
+ *   drží ({@see MessageOrigin::stoppedByContactRefusal()}), nedostane v žádném kanálu. Otázka řemeslníkovi k ní
+ *   není, „Poslat i tak?“ by ji stáhlo znovu; převzetí ho proto kontroluje hned, před stářím, přeověřením
+ *   a tichými hodinami, které by se řemeslníka ptaly zbytečně;
+ * - režim „mluvím jen já“ (#1175, {@see self::silent()}): zpráva, která v něm ven nesmí (`allowed_when_silent`),
+ *   se stáhne s otázkou téhož jména; převzetí ho kontroluje až po přeověření, ať se kartou nestane zpráva,
+ *   kterou by přeověření tiše zahodilo.
  *
  * Zákaz má přednost: šablona předání, kterou režim pouští, zákazníkovi se zákazem neodejde. Místnost bez člověka
  * (skryté číslo) nastavení nemá.
@@ -32,19 +32,29 @@ final readonly class CustomerStop
         public string $text,
     ) {}
 
-    /** @throws ModelNotFoundException */
+    /**
+     * Obě pravidla pro zařazení, zákaz první.
+     *
+     * @throws ModelNotFoundException
+     */
     public static function of(string $roomId, MessageOrigin $origin, bool $allowedWhenSilent): ?self
     {
-        $personId = RoomCustomer::of($roomId);
-        $person = $personId === null ? null : Person::query()->findOrFail($personId);
+        return self::refusal($roomId, $origin) ?? self::silent($roomId, $allowedWhenSilent);
+    }
 
-        if ($person?->contact_refused === true && $origin->stoppedByContactRefusal()) {
-            return new self(ClaimMessage::CONTACT_REFUSED, null, 'Zákazník nechce, aby mu parťák sám psal: odpoví mu, jen když napíše nebo zavolá sám.');
-        }
-        if (! $allowedWhenSilent && $person?->reply_mode === ReplyMode::Silent) {
-            return new self(ClaimMessage::SILENT_MODE, ClaimMessage::SILENT_MODE, 'Zákazník je v režimu „mluvím jen já“: dostane jen šablonu předání.');
-        }
+    /** @throws ModelNotFoundException */
+    public static function refusal(string $roomId, MessageOrigin $origin): ?self
+    {
+        return $origin->stoppedByContactRefusal() && RoomCustomer::person($roomId)?->contact_refused === true
+            ? new self(ClaimMessage::CONTACT_REFUSED, null, 'Zákazník nechce, aby mu parťák sám psal: odpoví mu, jen když napíše nebo zavolá sám.')
+            : null;
+    }
 
-        return null;
+    /** @throws ModelNotFoundException */
+    public static function silent(string $roomId, bool $allowedWhenSilent): ?self
+    {
+        return ! $allowedWhenSilent && RoomCustomer::silent($roomId)
+            ? new self(ClaimMessage::SILENT_MODE, ClaimMessage::SILENT_MODE, 'Zákazník je v režimu „mluvím jen já“: dostane jen šablonu předání.')
+            : null;
     }
 }

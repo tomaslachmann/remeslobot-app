@@ -52,7 +52,7 @@ use LogicException;
  *   řemeslník schválil, ji kód tiše nezahodí: zeptá se ho znovu (viz `ask`), pokud by zpráva
  *   s jeho souhlasem vůbec mohla odejít ({@see Recheck::askOnRetry()});
  * - zákaz kontaktu (#1038) zapnutý po zařazení: zpráva s původem, který ho drží, se stáhne s důvodem
- *   {@see self::CONTACT_REFUSED} bez otázky ({@see CustomerStop});
+ *   {@see self::CONTACT_REFUSED} bez otázky ({@see CustomerStop}), hned, ještě před tichými hodinami;
  * - režim „mluvím jen já“ zapnutý po zařazení (#1175): zpráva, která v něm ven nesmí (`allowed_when_silent`
  *   z obsahu, {@see QueueMessage}), se stáhne s důvodem {@see self::SILENT_MODE} a otázkou téhož jména; ta podle
  *   původu zprávy rozhodne o kartě pro řemeslníka a šabloně předání (jako krok brány `silent_customer`);
@@ -128,6 +128,12 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         $origin = app(MessageOrigins::class)->of($message->initiated_by ?? throw new LogicException("Zpráva {$message->id} nemá původ."));
         // Den firmy podle hodin převzetí: podle něj se počítá strop i den otázky po stropu (review #186, kolo 3, O2).
         $today = (string) Company::current()->timezone->localDate($now);
+        // Zákaz kontaktu (#1038) zapnutý po zařazení: hned, pro každý původ, který ho drží, a bez otázky; stáří, přeověření
+        // ani tiché hodiny se pak řemeslníka na zprávu, která odejít nemůže, neptají ({@see CustomerStop::refusal()}).
+        $refused = CustomerStop::refusal($message->room_id, $origin);
+        if ($refused !== null) {
+            return $this->withdraw($context, $message, $refused->reason, $refused->ask, $today);
+        }
         $window = app(MessageWindows::class)->get((string) $message->send_window);
         $opensAt = $origin->heldByQuietHours() ? app(QuietHours::class)->opensAt(Company::current(), $now, $window->of(Company::current())) : $now;
 
@@ -150,12 +156,11 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         if ($stopped !== null) {
             return $this->withdraw($context, $message, ...$stopped, localDate: $today);
         }
-        // Zákaz kontaktu (#1038) a režim „mluvím jen já“ (#1175, rozhodnutí 1 v #182) zapnuté po zařazení: pro každý původ,
-        // až po tichých hodinách a přeověření, takže zpráva, kterou by přeověření tiše zahodilo, se kartou pro řemeslníka
-        // nestane. Co dál, rozhodne otázka, kterou zastavení řekne ({@see CustomerStop}).
-        $stop = CustomerStop::of($message->room_id, $origin, $message->allowed_when_silent);
-        if ($stop !== null) {
-            return $this->withdraw($context, $message, $stop->reason, $stop->ask, $today);
+        // Režim zapnutý po zařazení (#1175, rozhodnutí 1 v #182): až po tichých hodinách a přeověření, takže zpráva, kterou
+        // by přeověření tiše zahodilo, se kartou pro řemeslníka nestane. Co dál, rozhodne otázka téhož jména.
+        $silent = CustomerStop::silent($message->room_id, $message->allowed_when_silent);
+        if ($silent !== null) {
+            return $this->withdraw($context, $message, $silent->reason, $silent->ask, $today);
         }
         // Souhlas řemeslníka promíjí strop se jménem uloženým v `limit_waiver`, jen pro tento pokus (#665, #1128).
         foreach (app(OutboundLimits::class)->all() as $limit) {

@@ -9,6 +9,7 @@ use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Roles\PersonRole;
 use App\Support\Tenancy\Connections;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ToolClasses;
@@ -197,10 +198,10 @@ it('u člověka s rozhovorem vrátí poslední zprávu v obalu historie s časem
     People::create($scene->company, 'Jana Nováková', '+420777555444');
     $first = Rooms::sms($scene->company, '+420777555444', 'Dobrý den, kape mi kohoutek.');
     $last = Rooms::sms($scene->company, '+420777555444', 'Ještě jednou děkuji.');
-    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $first->messageId)->update(['created_at' => '2026-06-01 08:00:00+00']);
-    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $last->messageId)->update(['created_at' => '2026-10-02 12:30:00+00']);
-
-    $this->travelTo('2026-10-22 12:30:00');
+    // Tah běží v čase, který test neposune, proto je zpráva stará od skutečného „teď“: 20 dní a pár minut.
+    $at = CarbonImmutable::now()->subDays(20)->subMinutes(5);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $first->messageId)->update(['created_at' => $at->subDays(90)]);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $last->messageId)->update(['created_at' => $at]);
 
     $body = contactBody(contactCall($scene, ['name' => 'Jana Nováková']));
 
@@ -208,7 +209,7 @@ it('u člověka s rozhovorem vrátí poslední zprávu v obalu historie s časem
         ->and($body['last_message'])->toMatchArray([
             'source' => 'sms',
             'author' => 'customer',
-            'received_at' => '2026-10-02T14:30:00+02:00',
+            'received_at' => $at->setTimezone('Europe/Prague')->format('c'),
             'body' => 'Ještě jednou děkuji.',
         ])
         ->and(array_keys($body))->toBe(['name', 'identifiers', 'last_message', 'last_message_age']);

@@ -1,0 +1,88 @@
+{
+  "id": "ChIJqcrX4JOUC0cR0S8uNLKoI64",
+  "formattedAddress": "Wilsonova 300/8, 110 00 Praha 2-Vinohrady",
+  "addressComponents": [
+    {
+      "longText": "8",
+      "shortText": "8",
+      "types": [
+        "street_number"
+      ],
+      "languageCode": "cs"
+    },
+    {
+      "longText": "300",
+      "shortText": "300",
+      "types": [
+        "premise"
+      ],
+      "languageCode": "cs"
+    },
+    {
+      "longText": "Wilsonova",
+      "shortText": "Wilsonova",
+      "types": [
+        "route"
+      ],
+      "languageCode": "cs"
+    },
+    {
+      "longText": "Vinohrady",
+      "shortText": "Vinohrady",
+      "types": [
+        "neighborhood",
+        "political"
+      ],
+      "languageCode": "cs"
+    },
+    {
+      "longText": "Praha 2",
+      "shortText": "Praha 2",
+      "types": [
+        "sublocality_level_1",
+        "sublocality",
+        "political"
+      ],
+      "languageCode": "cs"
+    },
+    {
+      "longText": "Hlavní město Praha",
+      "shortText": "Hlavní město Praha",
+      "types": [
+        "administrative_area_level_2",
+        "political"
+      ],
+      "languageCode": "cs"
+    },
+    {
+      "longText": "Hlavní město Praha",
+      "shortText": "Hlavní město Praha",
+      "types": [
+        "administrative_area_level_1",
+        "political"
+      ],
+      "languageCode": "cs"
+    },
+    {
+      "longText": "Česko",
+      "shortText": "CZ",
+      "types": [
+        "country",
+        "political"
+      ],
+      "languageCode": "cs"
+    },
+    {
+      "longText": "110 00",
+      "shortText": "110 00",
+      "types": [
+        "postal_code"
+      ],
+      "languageCode": "cs"
+    }
+  ],
+  "location": {
+    "latitude": 50.083927499999994,
+    "longitude": 14.4344086
+  }
+}

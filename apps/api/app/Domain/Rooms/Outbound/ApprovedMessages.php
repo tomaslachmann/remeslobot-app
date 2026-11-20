@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
+use Carbon\CarbonImmutable;
 
 /**
  * Co po schválení karty zákazníkovi odešlo (#805): odchozí zpráva, kterou řemeslník schválil návrhem
@@ -35,6 +36,16 @@ final readonly class ApprovedMessages
         }
 
         return $messages;
+    }
+
+    /**
+     * Do kdy ještě čeká na okno zpráv (`held_until`, třeba „Ráno v …“, #465) odchozí zpráva návrhu `$proposalId`,
+     * která neodešla ani se nevrátila; `null`, když nečeká.
+     */
+    public function heldUntil(string $proposalId): ?CarbonImmutable
+    {
+        return RoomMessage::query()->where('proposal_id', $proposalId)->where('direction', MessageDirection::Outbound->value)
+            ->where('status', OutboundStatus::Queued)->whereNotNull('held_until')->orderByDesc('id')->first(['held_until'])?->held_until;
     }
 
     /**

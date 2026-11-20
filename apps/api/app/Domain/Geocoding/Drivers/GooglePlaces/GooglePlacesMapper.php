@@ -45,8 +45,7 @@ final class GooglePlacesMapper
             return null;
         }
         $parts = self::components($body['addressComponents'] ?? null);
-        // Číslo domu bývá v `street_number`, u části adres jen v `premise`.
-        $street = trim(($parts['route'] ?? '').' '.($parts['street_number'] ?? $parts['premise'] ?? ''));
+        $street = trim(($parts['route'] ?? '').' '.self::houseNumber($parts));
         $id = $body['id'] ?? null;
 
         return new GeocodedPlace(
@@ -59,6 +58,17 @@ final class GooglePlacesMapper
             country: $parts['country_short'] ?? $parts['country'] ?? null,
             point: new GeoPoint((float) $latitude, (float) $longitude),
         );
+    }
+
+    /**
+     * České číslo domu: `premise` je číslo popisné, `street_number` orientační („300/8“). Kterékoli
+     * z nich může chybět a pak zbývá to druhé. Strukturovaná pole Google, ne rozbor textu.
+     *
+     * @param  array<string, string>  $parts
+     */
+    private static function houseNumber(array $parts): string
+    {
+        return implode('/', array_filter([$parts['premise'] ?? null, $parts['street_number'] ?? null]));
     }
 
     private static function candidate(mixed $prediction): ?AddressCandidate

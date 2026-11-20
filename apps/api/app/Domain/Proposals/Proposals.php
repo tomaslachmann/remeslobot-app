@@ -194,14 +194,7 @@ final readonly class Proposals
         $proposals = $latest === null
             ? array_values($this->open()->orderBy('created_at')->orderBy('id')->get()->all())
             : array_reverse(array_values($this->open()->orderByDesc('created_at')->orderByDesc('id')->limit($latest)->get()->all()));
-        // Návrh s neznámým nebo neplatným obsahem se přeskočí s alarmem, ať neshodí tah ({@see StoredProposals}).
-        $stored = [];
-        foreach ($proposals as $proposal) {
-            $read = $this->stored->read($proposal);
-            if ($read !== null) {
-                $stored[$proposal->id] = $read;
-            }
-        }
+        $stored = $this->stored->readAll($proposals); // návrh s neplatným obsahem chybí ({@see StoredProposals})
         $proposals = array_values(array_filter($proposals, fn (Proposal $proposal) => isset($stored[$proposal->id])));
         $stored = array_map(fn (Proposal $proposal) => $stored[$proposal->id], $proposals);
         $appointments = $this->appointments->read(array_column($stored, 'appointment_ids'));

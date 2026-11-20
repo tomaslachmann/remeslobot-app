@@ -22,12 +22,12 @@ use Tests\Support\Companies;
 
 uses(CleanDatabase::class);
 
-const CACHED_PLACE = 'ChIJ-testovaci-dlouha-12';
+const CACHED_PLACE = 'ChIJqcrX4JOUC0cR0S8uNLKoI64';
 
 beforeEach(function () {
     config(['geocoding.google_places.api_key' => 'testovaci-klic-places']);
     Http::fake(['https://places.googleapis.com/v1/places/*' => Http::response(json_decode(
-        (string) file_get_contents(__DIR__.'/../../Fixtures/GooglePlaces/details-street.json'), true,
+        (string) file_get_contents(__DIR__.'/../../Fixtures/GooglePlaces/details-street-premise-wilsonova.json'), true,
     ))]);
 });
 
@@ -53,8 +53,8 @@ it('podruhé vezme polohu z paměti firmy a Google nevolá', function () {
     $first = locationFor($a);
     $second = locationFor($a);
 
-    expect([$first->status, $first->point?->latitude, $first->point?->longitude])->toBe([GeocodingStatus::Resolved, 50.0894, 14.4239])
-        ->and([$second->status, $second->point?->latitude, $second->point?->longitude])->toBe([GeocodingStatus::Resolved, 50.0894, 14.4239]);
+    expect([$first->status, $first->point?->latitude, $first->point?->longitude])->toBe([GeocodingStatus::Resolved, 50.083927499999994, 14.4344086])
+        ->and([$second->status, $second->point?->latitude, $second->point?->longitude])->toBe([GeocodingStatus::Resolved, 50.0839275, 14.4344086]);
     Http::assertSentCount(1);
 });
 
@@ -64,7 +64,7 @@ it('neukládá text adresy ani dotaz, jen place_id a souřadnice', function () {
     placeFor($a);
 
     expect(Schema::getColumnListing('geocoded_locations'))->toEqualCanonicalizing(['company_id', 'place_id', 'latitude', 'longitude', 'expires_at']);
-    expect(json_encode(cachedRows()))->not->toContain('Dlouhá');
+    expect(json_encode(cachedRows()))->not->toContain('Wilsonova');
 });
 
 it('poloha se ukládá nejvýš na 28 dní a podle času databáze', function () {

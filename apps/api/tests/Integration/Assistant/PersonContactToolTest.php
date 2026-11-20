@@ -8,12 +8,17 @@ use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Roles\PersonRole;
+use App\Support\Tenancy\Connections;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\People;
+use Tests\Support\Rooms;
+use Tests\Support\Rooms\RecordingOutbound;
 
 /*
  * Nástroj `get_person_contact` (#704): řemeslník se Báry zeptá na telefon nebo e-mail člověka a dostane
@@ -187,3 +192,46 @@ it('je čtení a jen v režimu řemeslníka', function () {
     expect(ToolClasses::of($tool))->toBe('read')
         ->and(array_map(fn ($mode) => $mode->value, $tool->modes()))->toBe(['tradesman']);
 });
+
+it('u člověka s rozhovorem vrátí poslední zprávu v obalu historie s časem v pásmu firmy (#795)', function () {
+    $scene = Appointments::scene();
+    People::create($scene->company, 'Jana Nováková', '+420777555444');
+    $first = Rooms::sms($scene->company, '+420777555444', 'Dobrý den, kape mi kohoutek.');
+    $last = Rooms::sms($scene->company, '+420777555444', 'Ještě jednou děkuji.');
+    // Tah běží v čase, který test neposune, proto je zpráva stará od skutečného „teď“: 20 dní a pár minut.
+    $at = CarbonImmutable::now()->subDays(20)->subMinutes(5);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $first->messageId)->update(['created_at' => $at->subDays(90)->utc()->format('Y-m-d H:i:sP')]);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $last->messageId)->update(['created_at' => $at->utc()->format('Y-m-d H:i:sP')]);
+
+    $body = contactBody(contactCall($scene, ['name' => 'Jana Nováková']));
+
+    expect($body['last_message_age'])->toBe(['days' => 20, 'hours' => 480])
+        ->and($body['last_message'])->toMatchArray([
+            'source' => 'sms',
+            'author' => 'customer',
+            'received_at' => $at->setTimezone('Europe/Prague')->format('c'),
+            'body' => 'Ještě jednou děkuji.',
+        ])
+        ->and(array_keys($body))->toBe(['name', 'identifiers', 'last_message', 'last_message_age']);
+});
+
+it('člověk bez místnosti nemá last_message', function () {
+    $scene = Appointments::scene();
+    People::create($scene->company, 'Jana Nováková', '+420777555444');
+
+    expect(contactBody(contactCall($scene, ['name' => 'Jana Nováková'])))->not->toHaveKey('last_message');
+});
+
+it('poslední zpráva, která k zákazníkovi nedošla (stažená, nedoručená), se přeskočí', function (string $status) {
+    $scene = Appointments::scene();
+    People::create($scene->company, 'Jana Nováková', '+420777555444');
+    $first = Rooms::sms($scene->company, '+420777555444', 'Dobrý den, kape mi kohoutek.');
+    // Odchozí zpráva vznikne akcí jako v aplikaci; stav, který určuje, jestli došla, a čas se přepíšou.
+    $dropped = RecordingOutbound::write($scene->company, (string) $first->roomId);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $first->messageId)->update(['created_at' => '2026-10-01 08:00:00+00']);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $dropped)->update(['created_at' => '2026-10-02 08:00:00+00', 'status' => $status]);
+
+    $body = contactBody(contactCall($scene, ['name' => 'Jana Nováková']));
+
+    expect($body['last_message']['body'])->toBe('Dobrý den, kape mi kohoutek.');
+})->with(['withdrawn', 'failed', 'undone']);

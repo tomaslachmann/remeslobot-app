@@ -45,7 +45,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * a cizí člověk dopadne jako neexistující. Jméno potřeba není (#1183): zákazníka známého jen číslem
  * a místností určí jeho ID, které model najde přes zakázku nebo adresu ve šuplíku, číslo nebo místnost.
  * Řemeslník diktující z místnosti zákazníka (#1212) pošle `room_id` už se zprávou v rozhovoru ({@see TextUserKind::ROOM}),
- * parťák ho dostane vedle jejího textu a pošle ho sem. Oznámení AI přidá až převzetí zprávy, proto Bára píše bez pozdravu a karta to řemeslníkovi řekne.
+ * parťák ho dostane vedle jejího textu a pošle ho sem. Zpráva odejde jako zpráva řemeslníka (`ApprovedReply::author()`, #1211), oznámení AI jí převzetí nepřidá. Bára proto píše bez představení a rovnou věcí; krátký pozdrav jen po delším tichu podle `last_message_age` (#795).
  *
  * Diktuju (návrh §2.2 V2, #181): je to varianta `reply_customer` pro stranu řemeslníka. Zpráva stojí na tvrzeních
  * strany řemeslníka (`tradesman_said`: jeho zpráva v rozhovoru) a kontrolní volání ji porovná s tím, co řekl
@@ -66,7 +66,7 @@ final readonly class DraftCustomerMessageTool implements TurnTool
 
     private const string DESCRIPTION = 'Když ti řemeslník řekne, ať někomu napíšeš („napiš Novákové, že přijdu později“), připrav tu zprávu tímhle. '
         .'Na jeho pokyn ji připrav rovnou, i s cenou nebo odpovědí, kterou ti řekl: neptej se ho předem, jestli to máš napsat, schválí to na kartě se zprávou. '
-        .'Zpráva odejde pod jeho jménem jako jeho vlastní, zákazník nepozná, že ji připravila AI. Piš ji proto jeho slovy v 1. osobě, tak jak by ji napsal on sám („přijdu později“), ne o něm ve 3. osobě. Zpráva navazuje na rozhovor, který řemeslník se zákazníkem už vede, a jeho slova obsahují jen vzkaz, ne pozdrav: pozdrav ani představení bys mu vkládala do úst, proto začni rovnou věcí. '
+        .'Zpráva odejde pod jeho jménem jako jeho vlastní, zákazník nepozná, že ji připravila AI. Piš ji proto jeho slovy v 1. osobě, tak jak by ji napsal on sám („přijdu později“), ne o něm ve 3. osobě. Zpráva navazuje na rozhovor, který řemeslník se zákazníkem už vede, a jeho slova obsahují jen vzkaz a představení bys mu vkládala do úst. Výchozí je začít rovnou věcí. Krátkým pozdravem, třeba „Dobrý den,“, začni jen tehdy, když máš v tomto tahu last_message_age z get_person_contact a ukazuje delší ticho (posuď sama); bez last_message_age začni rovnou věcí. '
         .'Krátce a slušně, jen to, co chce vzkázat. Nic k tomu nepřidávej, žádnou cenu, termín ani jiný údaj, které neřekl. '
         .'Do claims dej, o co se zpráva opírá: jeho zprávy, ve kterých ti to řekl. Před kartou se zpráva porovná s jeho slovy a co neřekl, kartu nezaloží. '
         .'Neodejde hned: řemeslník ji uvidí na kartě i s tím, komu jde, a pošle se, až ji schválí. '
@@ -81,7 +81,7 @@ final readonly class DraftCustomerMessageTool implements TurnTool
 
     private const string ROOM_DESCRIPTION = 'ID místnosti zákazníka (room_id), jak ho máš u zprávy řemeslníka nebo v rozhovoru. Diktuje-li z místnosti, jde zpráva jejímu zákazníkovi, i když nemá jméno.';
 
-    private const string TEXT_DESCRIPTION = 'Zpráva pro zákazníka, jen to, co řemeslník vzkázal, bez pozdravu, který neřekl. Odejde přesně takhle, jako zpráva řemeslníka.';
+    private const string TEXT_DESCRIPTION = 'Zpráva pro zákazníka, jen to, co řemeslník vzkázal. Začni rovnou věcí; krátký pozdrav jen tehdy, když máš v tomto tahu last_message_age z get_person_contact a ukazuje delší ticho. Odejde přesně takhle, jako zpráva řemeslníka.';
 
     private const string CLAIMS_DESCRIPTION = 'O co se zpráva opírá, aspoň jedno tvrzení.';
 

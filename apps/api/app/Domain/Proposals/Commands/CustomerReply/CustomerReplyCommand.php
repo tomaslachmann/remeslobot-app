@@ -22,6 +22,7 @@ use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -29,6 +30,7 @@ use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Json\JsonObjects;
+use App\Support\Memo\ScopedMemo;
 use Carbon\CarbonImmutable;
 use LogicException;
 
@@ -165,20 +167,27 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
     /**
      * Ráno jen u odpovědi, kterou tiché hodiny samy nedrží (odpověď zákazníkovi, zpráva na pokyn
      * řemeslníka): zprávu Hlídače (`assistant`) drží i bez volby, „Poslat“ by tedy znamenalo totéž.
-     * Původ se určí stejně jako při odeslání ({@see self::origin()}). Okno je okno schválené odpovědi. Výpočet
+     * Původ se určí stejně jako při odeslání ({@see self::allowedIn()}). Okno je okno schválené odpovědi. Výpočet
      * se bere z kontejneru až tady: sahá na svátky, scoped službu, a příkaz drží registr celý běh workeru.
      */
-    public function morning(array $input, string $proposalId): ?CarbonImmutable
+    public function morning(array $input, Proposal $proposal): ?CarbonImmutable
     {
         $claimed = $input['initiated_by'] ?? null;
         $claimed = is_string($claimed) ? InitiatedBy::tryFrom($claimed) : null;
         if ($claimed === null) {
             return null;
         }
-        $at = app(MorningSend::class)->at(Company::current(), ApprovedReply::WINDOW);
+        $at = app(MorningSend::class)->at(self::company($proposal->company_id), ApprovedReply::WINDOW);
         $replyTo = $input['reply_to_input_id'] ?? null;
 
-        return $at === null || $this->messageOrigins->of($this->origin($claimed, $proposalId, is_string($replyTo) ? $replyTo : null))->heldByQuietHours() ? null : $at;
+        return $at === null || $this->messageOrigins->of($this->allowedIn($proposal->turn_id, $claimed, is_string($replyTo) ? $replyTo : null))->heldByQuietHours() ? null : $at;
+    }
+
+    public function acceptsMorning(Proposal $proposal): void
+    {
+        if (app(MorningSend::class)->closed(self::company($proposal->company_id), ApprovedReply::WINDOW)) {
+            throw new Rejection(ClaimMessage::INITIATION_CLOSED, 'Řemeslník parťákovi zahajování zpráv vypnul, ráno není kdy poslat.');
+        }
     }
 
     public function failureFacts(array $calls): array
@@ -228,8 +237,21 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
     private function origin(InitiatedBy $claimed, string $proposalId, ?string $replyTo): InitiatedBy
     {
         $turnId = Proposal::query()->whereKey($proposalId)->value('turn_id');
-        $allowed = is_string($turnId) ? $this->origins->allowed($turnId) : null;
+
+        return $this->allowedIn(is_string($turnId) ? $turnId : null, $claimed, $replyTo);
+    }
+
+    /** Tvrzený původ, pokud ho dovolí tah `$turnId`; ve výpisu se tah ptá jednou ({@see ScopedMemo}). */
+    private function allowedIn(?string $turnId, InitiatedBy $claimed, ?string $replyTo): InitiatedBy
+    {
+        $allowed = $turnId === null ? null : ScopedMemo::remember(TurnOrigins::class.":{$turnId}", fn (): ?InitiatedBy => $this->origins->allowed($turnId));
 
         return $claimed === $allowed && ($claimed !== InitiatedBy::Reply || $replyTo !== null) ? $claimed : InitiatedBy::Assistant;
+    }
+
+    /** Firma návrhu; ve výpisu se čte jednou ({@see ScopedMemo}). */
+    private static function company(string $companyId): Company
+    {
+        return ScopedMemo::remember(Company::class.":{$companyId}", fn (): Company => Company::query()->findOrFail($companyId));
     }
 }

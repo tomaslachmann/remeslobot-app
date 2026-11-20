@@ -116,20 +116,26 @@ final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaiti
     }
 
     /**
-     * „Ráno v …“ jde jen se souhlasem a jen u příkazu, který ji nabízí ({@see OffersMorning}). Přijme ji i mimo
-     * noc jako „Píšu sám“: když je okno zpráv firmy otevřené, zpráva nečeká.
+     * Pole „Ráno v …“ jde jen se souhlasem a jen u příkazu, který volbu nabízí ({@see OffersMorning}), jinak
+     * `invalid_answer`. Uloží se tak, jak přišlo, ať podpis zařízení sedí na uloženou odpověď. Volbu přijme i mimo
+     * noc jako „Píšu sám“ (okno zpráv otevřené = zpráva nečeká); s vypnutým oknem ji příkaz odmítne hned.
      */
     public function answer(Proposal $proposal, array $answer): Answer
     {
         PayloadFields::only($answer, ['decision'], [OffersMorning::ANSWER], 'invalid_answer');
         $decision = PayloadFields::oneOf($answer, 'decision', [self::APPROVE, self::DECLINE], 'invalid_answer');
-        $morning = array_key_exists(OffersMorning::ANSWER, $answer) && PayloadFields::flag($answer, OffersMorning::ANSWER, 'invalid_answer');
+        $asked = array_key_exists(OffersMorning::ANSWER, $answer);
+        $morning = $asked && PayloadFields::flag($answer, OffersMorning::ANSWER, 'invalid_answer');
+        $offers = $asked ? $this->morningCommand($proposal) : null;
 
-        if ($morning && ($decision !== self::APPROVE || $this->morningCommand($proposal) === null)) {
+        if ($asked && ($decision !== self::APPROVE || $offers === null)) {
             throw new Rejection('invalid_answer', 'Ráno jde poslat jen schválenou zprávu zákazníkovi.');
         }
+        if ($morning && $offers !== null) {
+            $offers[0]->acceptsMorning($proposal);
+        }
 
-        return new Answer(['decision' => $decision, ...($morning ? [OffersMorning::ANSWER => true] : [])], binding: $decision === self::APPROVE);
+        return new Answer(['decision' => $decision, ...($asked ? [OffersMorning::ANSWER => $morning] : [])], binding: $decision === self::APPROVE);
     }
 
     /**
@@ -139,7 +145,7 @@ final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaiti
     public function answerOptions(Proposal $proposal): AnswerOptions
     {
         $found = $this->morningCommand($proposal);
-        $morning = $found === null ? null : $found[0]->morning($found[1], $proposal->id);
+        $morning = $found === null ? null : $found[0]->morning($found[1]->input, $proposal);
         $later = $morning === null ? [] : [['decision' => self::APPROVE, OffersMorning::ANSWER => true]];
 
         return new AnswerOptions([['decision' => self::APPROVE], ...$later, ['decision' => self::DECLINE]], morningAt: $morning);
@@ -158,14 +164,9 @@ final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaiti
      */
     public function customerInputId(Proposal $proposal): ?string
     {
-        try {
-            $call = $this->call($proposal->payload);
-        } catch (Rejection) {
-            return null;
-        }
-        $command = $this->commands->find($call->name);
+        $stored = $this->stored($proposal);
 
-        return $command instanceof AnswersCustomerMessage ? $command->customerInputId($call->input) : null;
+        return $stored !== null && $stored[0] instanceof AnswersCustomerMessage ? $stored[0]->customerInputId($stored[1]->input) : null;
     }
 
     /** @throws Rejection */
@@ -194,11 +195,12 @@ final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaiti
     }
 
     /**
-     * Příkaz návrhu, který nabízí „Ráno v …“, s jeho vstupem; jinak `null`, i u obsahu, který dnešní tvar nepřečte.
+     * Příkaz uloženého návrhu a jeho volání; `null`, když obsah dnešní tvar nepřečte nebo příkaz už neexistuje.
+     * Karta ani výpis kvůli tomu nespadnou.
      *
-     * @return array{OffersMorning, array<string, mixed>}|null
+     * @return array{DeferredCommand, CommandCall}|null
      */
-    private function morningCommand(Proposal $proposal): ?array
+    private function stored(Proposal $proposal): ?array
     {
         try {
             $call = $this->call($proposal->payload);
@@ -207,7 +209,19 @@ final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaiti
         }
         $command = $this->commands->find($call->name);
 
-        return $command instanceof OffersMorning ? [$command, $call->input] : null;
+        return $command === null ? null : [$command, $call];
+    }
+
+    /**
+     * Příkaz návrhu, který nabízí „Ráno v …“, s jeho voláním; jinak `null`.
+     *
+     * @return array{OffersMorning, CommandCall}|null
+     */
+    private function morningCommand(Proposal $proposal): ?array
+    {
+        $stored = $this->stored($proposal);
+
+        return $stored !== null && $stored[0] instanceof OffersMorning ? [$stored[0], $stored[1]] : null;
     }
 
     /** @throws Rejection */
@@ -243,22 +257,15 @@ final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaiti
     /** Obsah, který dnešní tvar nepřečte, dostane obecná slova ({@see ApprovalWords}). */
     public function colleagueNotice(Proposal $proposal, string $colleague): ?string
     {
-        try {
-            $call = $this->call($proposal->payload);
-        } catch (Rejection) {
-            $call = null;
-        }
-
-        return $this->words->colleagueNotice($proposal, $colleague, $call);
+        return $this->words->colleagueNotice($proposal, $colleague, $this->stored($proposal)[1] ?? null);
     }
 
     public function failureFacts(array $proposals): array
     {
         $groups = [];
         foreach ($proposals as $id => $proposal) {
-            try {
-                $call = $this->call($proposal->payload);
-            } catch (Rejection) {
+            $call = $this->stored($proposal)[1] ?? null;
+            if ($call === null) {
                 continue;
             }
             $groups[$call->name][$id] = [

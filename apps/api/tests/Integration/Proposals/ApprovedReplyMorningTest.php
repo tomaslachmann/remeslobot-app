@@ -2,10 +2,13 @@
 
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -37,19 +40,20 @@ const MORNING_REPLY = 'V pátek v osm to stihnu.';
 
 /**
  * Vlastník firmy, zákazník, který napsal SMS (místní čas firmy `$local`), a karta s odpovědí na jeho
- * zprávu. Tah karty dovolí původ `$origin` (odpověď zákazníkovi `reply`, Hlídač `assistant`).
+ * zprávu. Karta tvrdí původ `$origin` (odpověď zákazníkovi `reply`, Hlídač `assistant`) a tah ho dovolí,
+ * ledaže dovolí jen `$allowed`. Bez `$replyTo` karta na zprávu zákazníka neodkazuje.
  *
  * @return array{token: string, company: Company, room: string, input: string, person: string, proposal: string}
  */
-function morningCard(TestCase $test, string $local, InitiatedBy $origin = InitiatedBy::Reply): array
+function morningCard(TestCase $test, string $local, InitiatedBy $origin = InitiatedBy::Reply, ?InitiatedBy $allowed = null, bool $replyTo = true): array
 {
     Outbound::at($local);
-    FixedTurnOrigins::allow($origin);
+    FixedTurnOrigins::allow($allowed ?? $origin);
     ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($test);
     $company = Companies::find($companyId);
     $customer = Outbound::customer($company, 'sms');
     $proposal = Proposals::approval($company, $customer['room'], ['type' => 'customer_reply', 'input' => [
-        'initiated_by' => $origin->value, 'reply' => ['text' => MORNING_REPLY], 'reply_to_input_id' => $customer['input'],
+        'initiated_by' => $origin->value, 'reply' => ['text' => MORNING_REPLY], 'reply_to_input_id' => $replyTo ? $customer['input'] : null,
     ]]);
 
     return ['token' => $token, 'company' => $company, ...$customer, 'proposal' => $proposal];
@@ -112,6 +116,19 @@ function morningReplies(): array
     return array_values(array_map(fn (array $sms) => $sms['text'], array_filter(Outbound::sms(), fn (array $sms) => $sms['phone'] === '+420731000111')));
 }
 
+/**
+ * Co Bára dostane jako slova řemeslníka o vyřízené kartě (šev {@see ApprovalType::spokenAnswer()}, stejný pro
+ * záznam v rozhovoru i výtah karet).
+ *
+ * @param  array{company: Company, proposal: string}  $card
+ */
+function morningSpoken(array $card): ?string
+{
+    $proposal = Proposals::load($card['company'], $card['proposal']);
+
+    return CompanyContext::run($card['company']->id, fn () => app(ProposalTypes::class)->get('approval')->spokenAnswer($proposal));
+}
+
 /** Zákazníkovi odešla právě jedna SMS a je to schválená odpověď. */
 function morningSentOnce(): void
 {
@@ -139,36 +156,43 @@ it('v noci nabídne u karty s odpovědí souhlas na ráno, přes den ne', functi
     'v poledne ne' => ['2026-11-03 12:00', null],
 ]);
 
-it('zprávu, kterou tiché hodiny drží i bez volby (Hlídač), ráno nenabídne', function () {
-    $listed = morningListed($this, morningCard($this, '2026-11-03 23:30', InitiatedBy::Assistant));
+it('zprávu, kterou tiché hodiny drží i bez volby, ráno nenabídne', function (InitiatedBy $origin, InitiatedBy $allowed, bool $replyTo) {
+    $listed = morningListed($this, morningCard($this, '2026-11-03 23:30', $origin, $allowed, $replyTo));
 
     expect($listed['answer_options'])->toBe([['decision' => 'approve'], ['decision' => 'decline']])
         ->and($listed)->not->toHaveKey('morning_at');
-});
+})->with([
+    'Hlídač' => [InitiatedBy::Assistant, InitiatedBy::Assistant, true],
+    'tvrdí odpověď, tah ji nedovolí' => [InitiatedBy::Reply, InitiatedBy::Assistant, true],
+    'odpověď bez zprávy zákazníka' => [InitiatedBy::Reply, InitiatedBy::Reply, false],
+]);
 
-it('firma s vypnutým oknem zpráv ráno nenabídne', function () {
+it('firma s vypnutým oknem zpráv ráno nenabídne a volbu odmítne hned', function () {
     $card = morningCard($this, '2026-11-03 23:30');
     Outbound::window($card['company'], []);
-
-    $listed = morningListed($this, $card);
-
-    expect($listed['answer_options'])->toBe([['decision' => 'approve'], ['decision' => 'decline']])
-        ->and($listed)->not->toHaveKey('morning_at');
-});
-
-it('karta bez zprávy zákazníkovi ráno nenabízí ani nepřijme', function () {
-    Proposals::registerTestModules();
-    $card = morningCard($this, '2026-11-03 23:30');
-    $card['proposal'] = Proposals::approval($card['company'], $card['room']);
 
     $listed = morningListed($this, $card);
     $answered = morningAnswer($this, $card, ['decision' => 'approve', 'morning' => true])->assertUnprocessable();
 
     expect($listed['answer_options'])->toBe([['decision' => 'approve'], ['decision' => 'decline']])
         ->and($listed)->not->toHaveKey('morning_at')
-        ->and($answered->json('code'))->toBe('invalid_answer')
+        ->and($answered->json('code'))->toBe('initiation_closed')
         ->and(Proposals::load($card['company'], $card['proposal'])->answer)->toBeNull();
 });
+
+it('karta bez zprávy zákazníkovi ráno nenabízí ani pole nepřijme', function (bool $morning) {
+    Proposals::registerTestModules();
+    $card = morningCard($this, '2026-11-03 23:30');
+    $card['proposal'] = Proposals::approval($card['company'], $card['room']);
+
+    $listed = morningListed($this, $card);
+    $answered = morningAnswer($this, $card, ['decision' => 'approve', 'morning' => $morning])->assertUnprocessable();
+
+    expect($listed['answer_options'])->toBe([['decision' => 'approve'], ['decision' => 'decline']])
+        ->and($listed)->not->toHaveKey('morning_at')
+        ->and($answered->json('code'))->toBe('invalid_answer')
+        ->and(Proposals::load($card['company'], $card['proposal'])->answer)->toBeNull();
+})->with(['ráno' => true, 'Poslat' => false]);
 
 it('volba ráno jde jen se souhlasem a jen jako ano, nebo ne', function (array $answer) {
     $card = morningCard($this, '2026-11-03 23:30');
@@ -179,6 +203,7 @@ it('volba ráno jde jen se souhlasem a jen jako ano, nebo ne', function (array $
         ->and(Proposals::load($card['company'], $card['proposal'])->answer)->toBeNull();
 })->with([
     'se zamítnutím' => [['decision' => 'decline', 'morning' => true]],
+    'se zamítnutím a false' => [['decision' => 'decline', 'morning' => false]],
     'jiná hodnota' => [['decision' => 'approve', 'morning' => 'ráno']],
 ]);
 
@@ -199,6 +224,18 @@ it('schválená odpověď s volbou ráno čeká do začátku okna a pak odejde j
     morningSentOnce();
 });
 
+it('Bára dostane pravdu: schválená odpověď čeká a odejde ráno, po odeslání je hotová', function () {
+    $card = morningCard($this, '2026-11-06 23:00');
+    morningAnswer($this, $card, ['decision' => 'approve', 'morning' => true])->assertOk();
+    morningApproved($card);
+
+    $waiting = morningSpoken($card);
+    Outbound::dispatch('2026-11-09 08:00');
+
+    expect($waiting)->toBe('Schváleno na ráno: zpráva zákazníkovi čeká a odejde v pondělí 9. listopadu v 8:00.')
+        ->and(morningSpoken($card))->toBe('Schváleno, je to hotové.');
+});
+
 it('výchozí zůstává Poslat: odpověď schválená v noci bez volby odejde hned', function (array $answer) {
     $card = morningCard($this, '2026-11-03 23:30');
 
@@ -207,7 +244,8 @@ it('výchozí zůstává Poslat: odpověď schválená v noci bez volby odejde h
     Outbound::dispatch('2026-11-03 23:32');
 
     expect($queued->held_until)->toBeNull()
-        ->and(Proposals::load($card['company'], $card['proposal'])->answer)->toBe(['decision' => 'approve']);
+        ->and(Proposals::load($card['company'], $card['proposal'])->answer)->toEqual($answer)
+        ->and(morningSpoken($card))->toBe('Schváleno, je to hotové.');
     morningSentOnce();
 })->with([
     'bez pole' => [['decision' => 'approve']],

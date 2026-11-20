@@ -7,6 +7,7 @@ use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Windows\MessageWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\RoomTimeline;
+use App\Support\Memo\ScopedMemo;
 use App\Support\Time\NoHolidays;
 use Carbon\CarbonImmutable;
 
@@ -29,17 +30,29 @@ final readonly class MorningSend
      * Kdy by teď zpráva s oknem `$window` ({@see MessageWindow}) a volbou „Ráno v …“ odešla: začátek
      * okna zpráv firmy ve zdi. Volba je jen v noci, mimo zeď 06:00–22:00 času firmy
      * ({@see QuietHours::wall()}); přes den `null`. `null` i když firma okno zpráv vypnula, ráno pak
-     * není kdy. Firma je z aktivního kontextu.
+     * není kdy. Firma je z aktivního kontextu. Ve výpisu ({@see ScopedMemo::run()}) se počítá jednou pro všechny
+     * karty firmy se stejným oknem, se stejným „teď“.
      */
     public function at(Company $company, string $window): ?CarbonImmutable
     {
-        // Hodiny databáze jako zařazení zprávy (#756 A5).
-        $now = $this->timeline->clock();
-        $wallOpens = QuietHours::wall($company)->nextOpening($now, new NoHolidays);
-        if ($wallOpens === null || $wallOpens->equalTo($now)) {
-            return null;
-        }
+        return ScopedMemo::remember(self::class.":{$company->id}:{$window}", function () use ($company, $window): ?CarbonImmutable {
+            // Hodiny databáze jako zařazení zprávy (#756 A5).
+            $now = $this->timeline->clock();
+            $wallOpens = QuietHours::wall($company)->nextOpening($now, new NoHolidays);
+            if ($wallOpens === null || $wallOpens->equalTo($now)) {
+                return null;
+            }
 
-        return $this->quietHours->opensAt($company, $now, $this->windows->get($window)->of($company));
+            return $this->quietHours->opensAt($company, $now, $this->windows->get($window)->of($company));
+        });
+    }
+
+    /**
+     * Firma okno zpráv `$window` vypnula, takže zpráva s volbou „Ráno v …“ by nikdy neodešla: volbu je
+     * třeba odmítnout hned (`initiation_closed`), jako to dělá zařazení zprávy.
+     */
+    public function closed(Company $company, string $window): bool
+    {
+        return $this->quietHours->opensAt($company, $this->timeline->clock(), $this->windows->get($window)->of($company)) === null;
     }
 }

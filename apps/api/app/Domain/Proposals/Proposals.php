@@ -20,6 +20,7 @@ use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\CustomerMessages\CustomerMessage;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Domain\Rooms\RoomCustomer;
+use App\Support\Memo\ScopedMemo;
 use App\Support\Tenancy\UserContext;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
@@ -194,14 +195,18 @@ final readonly class Proposals
         $proposals = $latest === null
             ? array_values($this->open()->orderBy('created_at')->orderBy('id')->get()->all())
             : array_reverse(array_values($this->open()->orderByDesc('created_at')->orderByDesc('id')->limit($latest)->get()->all()));
-        // Návrh s neznámým nebo neplatným obsahem se přeskočí s alarmem, ať neshodí tah ({@see StoredProposals}).
-        $stored = [];
-        foreach ($proposals as $proposal) {
-            $read = $this->stored->read($proposal);
-            if ($read !== null) {
-                $stored[$proposal->id] = $read;
+        // Návrh s neplatným obsahem se přeskočí s alarmem ({@see StoredProposals}); co je u všech karet stejné, se čte jednou.
+        $stored = ScopedMemo::run(function () use ($proposals): array {
+            $stored = [];
+            foreach ($proposals as $proposal) {
+                $read = $this->stored->read($proposal);
+                if ($read !== null) {
+                    $stored[$proposal->id] = $read;
+                }
             }
-        }
+
+            return $stored;
+        });
         $proposals = array_values(array_filter($proposals, fn (Proposal $proposal) => isset($stored[$proposal->id])));
         $stored = array_map(fn (Proposal $proposal) => $stored[$proposal->id], $proposals);
         $appointments = $this->appointments->read(array_column($stored, 'appointment_ids'));

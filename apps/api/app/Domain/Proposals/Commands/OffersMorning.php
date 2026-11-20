@@ -2,6 +2,8 @@
 
 namespace App\Domain\Proposals\Commands;
 
+use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Proposal;
 use Carbon\CarbonImmutable;
 
 /**
@@ -18,9 +20,17 @@ interface OffersMorning extends DeferredCommand
 
     /**
      * Kdy by schválená zpráva s volbou „Ráno v …“ teď odešla; `null` = volba se nenabízí (přes den,
-     * firma okno zpráv vypnula, nebo zprávu drží tiché hodiny i bez volby). Firma je z aktivního kontextu.
+     * firma okno zpráv vypnula, nebo zprávu drží tiché hodiny i bez volby). Firma je firma návrhu.
      *
      * @param  array<string, mixed>  $input  vstup uloženého návrhu
      */
-    public function morning(array $input, string $proposalId): ?CarbonImmutable;
+    public function morning(array $input, Proposal $proposal): ?CarbonImmutable;
+
+    /**
+     * Odmítne volbu „Ráno v …“, když by zpráva nikdy neodešla (firma okno zpráv vypnula), hned při
+     * odpovědi, jako „Píšu sám“.
+     *
+     * @throws Rejection `initiation_closed`
+     */
+    public function acceptsMorning(Proposal $proposal): void;
 }

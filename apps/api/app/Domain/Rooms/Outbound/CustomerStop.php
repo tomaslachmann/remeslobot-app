@@ -5,13 +5,12 @@ namespace App\Domain\Rooms\Outbound;
 use App\Domain\People\Person;
 use App\Domain\People\ReplyMode;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
-use App\Domain\Rooms\Outbound\Actions\QueueMessage;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\RoomCustomer;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
- * Zastaví zprávu nastavení zákazníka místnosti? Jedno místo pro zařazení ({@see QueueMessage}, odmítnutí s kódem)
+ * Zastaví zprávu nastavení zákazníka místnosti? Jedno místo pro zařazení (`QueueMessage`, odmítnutí s kódem)
  * i převzetí k odeslání ({@see ClaimMessage}, stažení s důvodem), takže zpráva zařazená před změnou neodejde,
  * ať má jakýkoli původ:
  * - zákaz kontaktu (#1038): zákazník řekl „nepište mi“ a zprávu s původem, který zákaz drží

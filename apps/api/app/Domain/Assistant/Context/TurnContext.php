@@ -55,7 +55,7 @@ final readonly class TurnContext
     private const string SOFT_REMAINING = 'V tomto tahu máš za sebou %d volání nástrojů, obvyklých je %d, do pojistky zbývá %d (po ní tah skončí předáním řemeslníkovi). Dokonči konverzaci: odpověz zákazníkovi, a když něco ještě nevíš, řekni mu to. Nástroje dál fungují a vrací všechna data; zavolej další jen tehdy, když bez něj nejde odpovědět správně.';
 
     /** Poznámky tahu ({@see ToolCallTally::$notesBehind}) se píšou až po ostatních nástrojích (#1197). */
-    private const string NOTES_BEHIND = 'Po posledním zápisu přes %s přišly další kroky tahu. Když se ho jejich výsledky týkají, přepiš ho před odpovědí.';
+    public const string NOTES_BEHIND = 'Zápis přes %s ještě nemá poslední kroky tahu. Je to paměť pro řemeslníka i pro další tah: když se ho jejich výsledky týkají, přepiš ho před odpovědí.';
 
     public function __construct(
         private TurnModes $modes,

@@ -12,6 +12,7 @@ use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\StepLog\RejectedCallSteps;
 use App\Domain\Assistant\Tools\NotesTool;
+use App\Domain\Assistant\Tools\OpensEnquiry;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -101,8 +102,12 @@ final readonly class ToolCalls
 
     /**
      * Kolik volání nástrojů se tahu počítá do rady a stropu ({@see TurnSteps::countedCalls()}), kolik bylo provedených
-     * poznámek ({@see NotesTool}) a jestli poznámky zaostaly za dalším provedeným krokem. Provedené poznámky pracovní
-     * rozpočet neberou; proti zacyklení mají vlastní pojistku. Pořadí se pozná z kroků tahu, ne z textu.
+     * poznámek ({@see NotesTool}) a jestli poznámky zaostaly za tahem. Provedené poznámky pracovní rozpočet neberou;
+     * proti zacyklení mají vlastní pojistku. Pořadí se pozná z kroků tahu, ne z textu.
+     *
+     * Zaostaly, když po posledním zápisu přišel další provedený krok, nebo když tah zápis ještě nemá a nástroj
+     * u poptávky ({@see OpensEnquiry}: nová poptávka, termín, adresa) v něm uspěl (#1197, živé ověření: po podržení
+     * termínu zápis chyběl nebo zůstal zastaralý). Jestli zápis přepsat, posoudí model; kód text nečte.
      */
     public function tally(TurnMode $mode, TurnSteps $steps): ToolCallTally
     {
@@ -110,11 +115,21 @@ final readonly class ToolCalls
         $counted = $steps->countedCalls($mode->answerTool(), $this->decisions);
         $ran = array_values(array_map(fn (TurnStepRecord $step) => (string) $step->tool_name, array_filter($counted, fn (TurnStepRecord $step) => $this->decisions->get((string) $step->gate_decision)->runsTool())));
         $lastNote = array_key_last(array_filter($ran, fn (string $name) => in_array($name, $notes, true)));
-        $behind = $lastNote !== null && array_diff(array_slice($ran, $lastNote + 1), $notes) !== [];
+        $behind = $lastNote !== null
+            ? (array_diff(array_slice($ran, $lastNote + 1), $notes) !== [] ? $ran[$lastNote] : null)
+            : ($this->enquiryTouched($mode, $steps) ? ($notes[0] ?? null) : null);
 
         $work = count($steps->countedCalls($mode->answerTool(), $this->decisions, $notes));
 
-        return new ToolCallTally($work, count($counted) - $work, $behind ? $ran[$lastNote] : null);
+        return new ToolCallTally($work, count($counted) - $work, $behind);
+    }
+
+    /** Uspěl v tahu nástroj u poptávky ({@see OpensEnquiry})? */
+    private function enquiryTouched(TurnMode $mode, TurnSteps $steps): bool
+    {
+        $tools = array_filter($this->tools->forMode($mode->mode()), fn (TurnTool $tool) => $tool instanceof OpensEnquiry);
+
+        return array_filter($tools, fn (TurnTool $tool) => $steps->succeeded($tool->name())) !== [];
     }
 
     /**

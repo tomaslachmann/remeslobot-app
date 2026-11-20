@@ -15,8 +15,9 @@ final readonly class ToolCallTally
      * @param  int  $calls  volání do rady i stropu ({@see TurnMode::toolCallAdvice()}, {@see TurnMode::toolCallLimit()}),
      *                      bez provedených poznámek
      * @param  int  $notes  provedené poznámky ({@see NotesTool}); mají vlastní pojistku se stropem režimu
-     * @param  string|null  $notesBehind  nástroj poznámek ({@see NotesTool}), po jehož posledním zápisu přišel další
-     *                                    provedený krok; `null` = poznámky sedí, nebo v tahu žádné nejsou
+     * @param  string|null  $notesBehind  nástroj poznámek ({@see NotesTool}), který zaostal: po jeho posledním zápisu přišel
+     *                                    další provedený krok, nebo zápis v tahu chybí a nástroj u poptávky uspěl
+     *                                    (rozhoduje `ToolCalls::tally()`); `null` = poznámky sedí
      */
     public function __construct(
         public int $calls,

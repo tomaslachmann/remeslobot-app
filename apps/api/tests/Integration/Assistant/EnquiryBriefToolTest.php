@@ -3,6 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
@@ -112,7 +113,7 @@ it('zápis není opora kontroly tvrzení: kontrola ho nedostane, cena a čas z n
     expect(json_encode([$input['claims'], $input['facts']], JSON_UNESCAPED_UNICODE))->not->toContain('9 000')->not->toContain('Vinyl')
         ->and($input['facts'])->toBe([])
         ->and(json_encode(Turns::outbound($scene->company, HoldTurns::room($scene)), JSON_UNESCAPED_UNICODE))->not->toContain('9 000')
-        ->and(ReplyTurns::results($model)[1][0])->not->toContain('Po posledním zápisu');
+        ->and(ReplyTurns::results($model)[1][0])->not->toContain(sprintf(TurnContext::NOTES_BEHIND, UpdateEnquiryBriefTool::NAME));
 });
 
 it('zápis se sám nestane pamětí ani kartou řemeslníka', function () {
@@ -141,7 +142,7 @@ it('zápis nebere radu ani strop: zbývá tolik, kolik vzala čtení', function 
 
 it('krok po zápisu: výsledky připomenou zápis přepsat, po přepsání už ne', function () {
     $scene = $this->scene;
-    $behind = 'Po posledním zápisu přes '.UpdateEnquiryBriefTool::NAME;
+    $behind = sprintf(TurnContext::NOTES_BEHIND, UpdateEnquiryBriefTool::NAME);
 
     $model = briefTurn($scene, [
         briefCall($scene->jobId, 'Vinyl.'), Reply::withToolCall(OpenJobsTool::NAME, [], id: 'call_jobs'),
@@ -153,6 +154,23 @@ it('krok po zápisu: výsledky připomenou zápis přepsat, po přepsání už n
         ->and($results[1])->toContain($behind)
         ->and($results[2])->not->toContain($behind)
         ->and(briefAbout($scene))->toBe('Vinyl, 20 m².');
+});
+
+it('tah bez zápisu: po uspěvším nástroji u poptávky výsledek připomene zápis, po zápisu už ne (#1197, živé ověření)', function () {
+    $scene = $this->scene;
+    $behind = sprintf(TurnContext::NOTES_BEHIND, UpdateEnquiryBriefTool::NAME);
+
+    $model = briefTurn($scene, [
+        Reply::withToolCall(OpenJobsTool::NAME, [], id: 'call_jobs'),
+        Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Obložení schodů', 'separate_job' => true], id: 'call_enquiry'),
+        briefCall($scene->jobId, 'Vinyl, zaměření podržené.', 'call_brief'),
+        Reply::withText('Vyřídím.'),
+    ]);
+    $results = array_column(ReplyTurns::results($model), 0);
+
+    expect($results[0])->not->toContain($behind)
+        ->and($results[1])->toContain($behind)
+        ->and($results[2])->not->toContain($behind);
 });
 
 it('zápis má každá strana vlastním nástrojem: zákazník a telefon update_enquiry_brief, řemeslník a Hlídač update_job_brief', function () {

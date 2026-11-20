@@ -824,6 +824,7 @@ export interface paths {
          *     („Už vyřízeno.“). Pokud byla otázka nahrazena, nese odmítnutí i `successor_id`. Souhlas s návrhem, který musí podepsat zařízení, nese `payload_hash`
          *     a `signature`: bez nich je `signature_required`, s neplatným podpisem `rejected_signature`
          *     a s otiskem jiného obsahu `payload_changed`. Odpověď, kterou druh návrhu nezná, je `invalid_answer`.
+         *     Souhlas s volbou „Ráno v …“ (`morning`) u firmy, která vypnula okno zpráv, je `initiation_closed`.
          */
         post: operations["companies.proposals.answer"];
         delete?: never;

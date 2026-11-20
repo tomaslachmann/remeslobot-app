@@ -32,5 +32,5 @@ interface OffersMorning extends DeferredCommand
      *
      * @throws Rejection `initiation_closed`
      */
-    public function acceptsMorning(Proposal $proposal): void;
+    public function ensureMorningPossible(Proposal $proposal): void;
 }

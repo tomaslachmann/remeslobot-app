@@ -183,7 +183,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
         return $at === null || $this->messageOrigins->of($this->allowedIn($proposal->turn_id, $claimed, is_string($replyTo) ? $replyTo : null))->heldByQuietHours() ? null : $at;
     }
 
-    public function acceptsMorning(Proposal $proposal): void
+    public function ensureMorningPossible(Proposal $proposal): void
     {
         if (app(MorningSend::class)->closed(self::company($proposal->company_id), ApprovedReply::WINDOW)) {
             throw new Rejection(ClaimMessage::INITIATION_CLOSED, 'Řemeslník parťákovi zahajování zpráv vypnul, ráno není kdy poslat.');

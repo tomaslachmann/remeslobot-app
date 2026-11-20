@@ -16,7 +16,8 @@ final class ScopedMemo
     private static ?array $values = null;
 
     /**
-     * Spustí `$work` jako jeden běh; vnořený běh sdílí paměť vnějšího. Paměť skončí s během, kde vznikla.
+     * Spustí `$work` jako jeden běh. Vnořený běh sdílí paměť vnějšího, i co spočítá on, zůstane vnějšímu;
+     * paměť uklidí jen běh, který ji založil (i když spadne).
      *
      * @template T
      *
@@ -27,13 +28,15 @@ final class ScopedMemo
      */
     public static function run(Closure $work): mixed
     {
-        $outer = self::$values;
+        $owner = self::$values === null;
         self::$values ??= [];
 
         try {
             return $work();
         } finally {
-            self::$values = $outer;
+            if ($owner) {
+                self::$values = null;
+            }
         }
     }
 

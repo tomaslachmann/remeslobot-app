@@ -47,6 +47,41 @@ it('vnořený běh sdílí paměť vnějšího a ten ji po něm drží dál', fu
     expect($values)->toBe([1, 1, 1]);
 });
 
+it('co poprvé spočítá vnořený běh, má po něm i vnější běh', function () {
+    $calls = 0;
+    $count = function () use (&$calls): int {
+        return ++$calls;
+    };
+
+    $values = ScopedMemo::run(function () use ($count): array {
+        $inner = ScopedMemo::run(fn (): int => ScopedMemo::remember('a', $count));
+
+        return [$inner, ScopedMemo::remember('a', $count)];
+    });
+
+    expect($values)->toBe([1, 1])->and($calls)->toBe(1)
+        ->and(ScopedMemo::remember('a', $count))->toBe(2);
+});
+
+it('spadlý vnořený běh vnější paměť nezahodí', function () {
+    $calls = 0;
+    $count = function () use (&$calls): int {
+        return ++$calls;
+    };
+
+    $after = ScopedMemo::run(function () use ($count): int {
+        ScopedMemo::remember('a', $count);
+        try {
+            ScopedMemo::run(fn (): never => throw new RuntimeException('pád'));
+        } catch (RuntimeException) {
+        }
+
+        return ScopedMemo::remember('a', $count);
+    });
+
+    expect($after)->toBe(1);
+});
+
 it('paměť skončí i když běh spadne', function () {
     $calls = 0;
     $count = function () use (&$calls): int {

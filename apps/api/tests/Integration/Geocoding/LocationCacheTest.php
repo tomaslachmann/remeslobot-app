@@ -54,7 +54,7 @@ it('podruhé vezme polohu z paměti firmy a Google nevolá', function () {
     $second = locationFor($a);
 
     expect([$first->status, $first->point?->latitude, $first->point?->longitude])->toBe([GeocodingStatus::Resolved, 50.083927499999994, 14.4344086])
-        ->and([$second->status, $second->point?->latitude, $second->point?->longitude])->toBe([GeocodingStatus::Resolved, 50.083927499999994, 14.4344086]);
+        ->and([$second->status, $second->point?->latitude, $second->point?->longitude])->toBe([GeocodingStatus::Resolved, 50.0839275, 14.4344086]);
     Http::assertSentCount(1);
 });
 

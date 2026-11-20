@@ -59,7 +59,7 @@ final readonly class FollowUpSource implements TurnSource
     {
         $proposal = $this->proposal($turn);
         $said = $proposal?->answerWords();
-        $question = $this->question($proposal);
+        $question = $this->plainQuestion($proposal);
 
         $message = $proposal?->answerMessage();
 
@@ -100,11 +100,16 @@ final readonly class FollowUpSource implements TurnSource
      */
     private function question(?Proposal $proposal): ?string
     {
-        if ($proposal === null) {
-            return null;
-        }
-        $type = $this->types->find($proposal->type);
+        $type = $this->types->find($proposal->type ?? '');
 
-        return $type instanceof RelayedAnswerType ? $type->relayedQuestion($proposal) : null;
+        return $proposal !== null && $type instanceof RelayedAnswerType ? $type->relayedQuestion($proposal) : null;
+    }
+
+    /** Totéž znění pro kontrolu odpovědi, bez pokynu pro Báru ({@see RelayedAnswerType::plainQuestion()}, #1235). */
+    private function plainQuestion(?Proposal $proposal): ?string
+    {
+        $type = $this->types->find($proposal->type ?? '');
+
+        return $proposal !== null && $type instanceof RelayedAnswerType ? $type->plainQuestion($proposal) : null;
     }
 }

@@ -119,7 +119,7 @@ it('cena na kartu, sleva otázkou: bez povolení karta s cenou a větou o slevě
     [$company, $room] = handoffClaimRoom();
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
     GrantedAreas::install(false);
-    [$claims, $text] = $priceFirst ? [[$price, handoffClaim()], 'Vyjde to {claim:1}, {claim:2}.'] : [[handoffClaim(), $price], 'Vyjde to {claim:2}, {claim:1}.'];
+    [$claims, $text] = $priceFirst ? [[$price, handoffClaim()], 'Vyjde to orientačně {claim:1}, {claim:2}.'] : [[handoffClaim(), $price], 'Vyjde to orientačně {claim:2}, {claim:1}.'];
     $model = FakeModel::swap([ReplyTurns::call($text, $claims), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
@@ -139,7 +139,7 @@ it('po schválení karty zákazník uslyší cenu i to, že se na slevu zeptá',
     [$company, $room] = handoffClaimRoom();
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
     GrantedAreas::install(false);
-    FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim()]), ReplyTurns::checkPasses()]);
+    FakeModel::swap([ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2}.', [$price, handoffClaim()]), ReplyTurns::checkPasses()]);
     Turns::run($company, $room);
     $card = CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->value('id'));
 
@@ -177,7 +177,7 @@ it('tah bez odpovědi vedle čekajícího předání: jedna karta s tématem, ž
     [$company, $room] = handoffClaimRoom();
     handoffClaimWaiting($company, $room, 'A kolik to bude?');
     $price = ['kind' => 'price', 'price_item_id' => PriceList::item($company), 'quantity' => 12];
-    FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim()])]);
+    FakeModel::swap([ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2}.', [$price, handoffClaim()])]);
 
     Turns::run($company, $room);
 
@@ -191,7 +191,7 @@ it('s povolením odejde cena s větou o slevě a sleva jde stejně řemeslníkov
     [$company, $room] = handoffClaimRoom();
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
     GrantedAreas::install(true, onlyType: PriceClaim::class);
-    FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim()]), ReplyTurns::checkPasses()]);
+    FakeModel::swap([ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2}.', [$price, handoffClaim()]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
     $sent = 'Vyjde to orientačně 4–5 tisíc, '.HANDOFF_CLAIM_DISCOUNT_PHRASE.'.';
@@ -235,7 +235,7 @@ it('dokud odpověď neprojde, otázka nevznikne, a věta o slevě v textu chybě
 it('cena mimo scénář vedle slevy: zákazník šablonu předání a sleva se neztratí', function () {
     [$company, $room] = handoffClaimRoom();
     $price = ['kind' => 'price', 'price_item_id' => PriceList::item($company), 'quantity' => 12];
-    $model = FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim()]), Reply::withText('Tohle se už nezavolá.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2}.', [$price, handoffClaim()]), Reply::withText('Tohle se už nezavolá.')]);
 
     Turns::run($company, $room);
 
@@ -375,7 +375,7 @@ it('vedle odpovědi s cenou se změněná částka taky dostane k řemeslníkovi
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
     GrantedAreas::install(false);
     handoffClaimWaiting($company, $room, 'Tak aspoň 30 %, kolik to teda bude?');
-    FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim('discount', 3000)]), ReplyTurns::checkPasses()]);
+    FakeModel::swap([ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2}.', [$price, handoffClaim('discount', 3000)]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 
@@ -387,7 +387,7 @@ it('vedle karty čekající předání dostane zprávu, karta s cenou vznikne', 
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
     GrantedAreas::install(false);
     handoffClaimWaiting($company, $room, 'A kolik to bude?');
-    FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim()]), ReplyTurns::checkPasses()]);
+    FakeModel::swap([ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2}.', [$price, handoffClaim()]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 
@@ -401,7 +401,7 @@ it('odeslaná cena vedle čekajícího předání: řemeslník dostane obě zpr�
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
     GrantedAreas::install(true, onlyType: PriceClaim::class);
     handoffClaimWaiting($company, $room, 'A kolik to bude?');
-    FakeModel::swap([ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim()]), ReplyTurns::checkPasses()]);
+    FakeModel::swap([ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2}.', [$price, handoffClaim()]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
     $sent = 'Vyjde to orientačně 4–5 tisíc, '.HANDOFF_CLAIM_DISCOUNT_PHRASE.'.';
@@ -414,8 +414,8 @@ it('dvě předání na cestě přes kartu: karta ani otázka nevznikne, model to
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
     GrantedAreas::install(false);
     $model = FakeModel::swap([
-        ReplyTurns::call('Vyjde to {claim:1}, {claim:2} a {claim:3}.', [$price, handoffClaim('complaint', null), handoffClaim()]),
-        ReplyTurns::call('Vyjde to {claim:1}, {claim:2}.', [$price, handoffClaim()], 'call_second'),
+        ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2} a {claim:3}.', [$price, handoffClaim('complaint', null), handoffClaim()]),
+        ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2}.', [$price, handoffClaim()], 'call_second'),
         ReplyTurns::checkPasses(),
     ]);
 

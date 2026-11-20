@@ -171,6 +171,12 @@ final readonly class QuestionType implements ClosableInConversationType, Custome
             && $this->contents->tryOf($proposal->payload)?->leavesCustomerWaiting($proposal->answer ?? []) === true;
     }
 
+    /** Znění pro člověka říká obsah otázky; obsah, který registr nezná, znění nemá (#1235). */
+    public function plainQuestion(Proposal $proposal): ?string
+    {
+        return $this->contents->tryOf($proposal->payload)?->plainQuestion($proposal->payload);
+    }
+
     /** Znění říká obsah otázky; obsah, který registr nezná, znění nemá. */
     public function relayedQuestion(Proposal $proposal): ?string
     {

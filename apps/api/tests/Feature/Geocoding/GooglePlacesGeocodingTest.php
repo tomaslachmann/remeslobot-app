@@ -10,15 +10,15 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /*
- * Adaptér Google Places proti Http::fake se vzorky ve tvaru Places API (New) podle dokumentace
- * Google (tests/Fixtures/GooglePlaces). Skutečné API se nevolá.
- *
- * TODO(#818): po nastavení klíče nahradit vzorky skutečnými odpověďmi bez osobních údajů, hlavně
- * českou adresu s `premise` a vesnici.
+ * Adaptér Google Places proti Http::fake se vzorky (tests/Fixtures/GooglePlaces). Vzorky
+ * `autocomplete-*` a `details-*` jsou skutečné odpovědi Google Places API (New) na veřejné adresy
+ * (Wilsonova 300/8 v Praze, Lány, Nádražní 5); `error-*`, `*-none` a `details-without-*` jsou
+ * odvozené. Skutečné API se v testech nevolá.
  */
 
 const PLACES = 'https://places.googleapis.com/v1/';
 const PLACES_KEY = 'testovaci-klic-places';
+const WILSONOVA_ID = 'ChIJqcrX4JOUC0cR0S8uNLKoI64';
 
 beforeEach(fn () => config(['geocoding.google_places.api_key' => PLACES_KEY]));
 
@@ -28,25 +28,25 @@ function placesFixture(string $name): mixed
 }
 
 it('jediný návrh pro neúplný vstup neskončí jako ověřené místo', function () {
-    Http::fake([PLACES.'places:autocomplete' => Http::response(placesFixture('autocomplete-one.json'))]);
+    Http::fake([PLACES.'places:autocomplete' => Http::response(placesFixture('autocomplete-street-premise-wilsonova.json'))]);
 
-    $result = app(GooglePlacesGeocoding::class)->search('Dlouhá 1');
+    $result = app(GooglePlacesGeocoding::class)->search('Wilsonova 8');
 
     expect($result->status)->toBe(GeocodingStatus::NeedsConfirmation)
         ->and($result->place)->toBeNull()
         ->and(array_map(fn ($candidate) => [$candidate->placeId, $candidate->label], $result->candidates))->toBe([
-            ['ChIJ-testovaci-dlouha-12', 'Dlouhá 731/12, 110 00 Praha 1-Staré Město, Česko'],
+            [WILSONOVA_ID, 'Wilsonova 300/8, Vinohrady'],
         ]);
     Http::assertSentCount(1);
 });
 
 it('našeptávání dostane adresu beze změny, jazyk a omezení na české adresy', function () {
-    Http::fake([PLACES.'places:autocomplete' => Http::response(placesFixture('autocomplete-one.json'))]);
+    Http::fake([PLACES.'places:autocomplete' => Http::response(placesFixture('autocomplete-street-premise-wilsonova.json'))]);
 
-    app(GooglePlacesGeocoding::class)->search('  dlouha 12 praha ');
+    app(GooglePlacesGeocoding::class)->search('  wilsonova 8 praha ');
 
     Http::assertSent(fn (Request $request) => $request->data() === [
-        'input' => '  dlouha 12 praha ',
+        'input' => '  wilsonova 8 praha ',
         'languageCode' => 'cs',
         'regionCode' => 'cz',
         'includedRegionCodes' => ['cz'],
@@ -55,21 +55,21 @@ it('našeptávání dostane adresu beze změny, jazyk a omezení na české adre
         && str_contains($request->header('X-Goog-FieldMask')[0], 'suggestions.placePrediction.placeId'));
 });
 
-it('potvrzený návrh dá ověřené místo s polohou a částmi adresy', function () {
-    Http::fake([PLACES.'places/ChIJ-testovaci-dlouha-12*' => Http::response(placesFixture('details-street.json'))]);
+it('potvrzený návrh dá ověřené místo s polohou a částmi adresy včetně čísla popisného i orientačního', function () {
+    Http::fake([PLACES.'places/'.WILSONOVA_ID.'*' => Http::response(placesFixture('details-street-premise-wilsonova.json'))]);
 
-    $result = app(GooglePlacesGeocoding::class)->place('ChIJ-testovaci-dlouha-12');
+    $result = app(GooglePlacesGeocoding::class)->place(WILSONOVA_ID);
 
     expect($result->status)->toBe(GeocodingStatus::Resolved)
         ->and([...(array) $result->place, 'point' => (array) $result->place?->point])->toBe([
-            'placeId' => 'ChIJ-testovaci-dlouha-12',
-            'address' => 'Dlouhá 731/12, 110 00 Praha 1-Staré Město, Česko',
-            'street' => 'Dlouhá 12',
-            'city' => 'Praha',
+            'placeId' => WILSONOVA_ID,
+            'address' => 'Wilsonova 300/8, 110 00 Praha 2-Vinohrady',
+            'street' => 'Wilsonova 300/8',
+            'city' => 'Praha 2',
             'postalCode' => '110 00',
             'region' => 'Hlavní město Praha',
             'country' => 'CZ',
-            'point' => ['latitude' => 50.0894, 'longitude' => 14.4239],
+            'point' => ['latitude' => 50.083927499999994, 'longitude' => 14.4344086],
         ]);
     Http::assertSent(function (Request $request) {
         parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
@@ -80,24 +80,42 @@ it('potvrzený návrh dá ověřené místo s polohou a částmi adresy', functi
     });
 });
 
-it('adresa bez ulice vezme číslo z premise a obec ze sublocality', function () {
-    Http::fake([PLACES.'places/*' => Http::response(placesFixture('details-village.json'))]);
+it('číslo domu z premise a street_number: obě, jen popisné, jen orientační', function (?string $removedType, string $street) {
+    $body = placesFixture('details-street-premise-wilsonova.json');
+    $body['addressComponents'] = array_values(array_filter(
+        $body['addressComponents'],
+        fn (array $component) => $removedType === null || ! in_array($removedType, $component['types'], true),
+    ));
+    Http::fake([PLACES.'places/*' => Http::response($body)]);
 
-    $place = app(GooglePlacesGeocoding::class)->place('ChIJ-testovaci-horni-lhota-25')->place;
+    expect(app(GooglePlacesGeocoding::class)->place(WILSONOVA_ID)->place?->street)->toBe($street);
+})->with([
+    'obě čísla' => [null, 'Wilsonova 300/8'],
+    'jen premise' => ['street_number', 'Wilsonova 300'],
+    'jen street_number' => ['premise', 'Wilsonova 8'],
+]);
+
+it('vesnice bez ulice a bez sublocality: číslo z premise a obec z locality', function () {
+    Http::fake([PLACES.'places/*' => Http::response(placesFixture('details-village-premise-lany.json'))]);
+
+    $place = app(GooglePlacesGeocoding::class)->place('ChIJ3f8O1hGuDUcRrV5eOT0Ltx8')->place;
 
     expect([$place?->street, $place?->city, $place?->postalCode, $place?->region, $place?->country])
-        ->toBe(['25', 'Horní Lhota', '763 23', 'Zlínský kraj', 'CZ']);
+        ->toBe(['1', 'Lány', '583 01', 'Kraj Vysočina', 'CZ']);
 });
 
 it('víc návrhů vrátí bez výběru a detail nevolá', function () {
-    Http::fake([PLACES.'places:autocomplete' => Http::response(placesFixture('autocomplete-many.json'))]);
+    Http::fake([PLACES.'places:autocomplete' => Http::response(placesFixture('autocomplete-many-nadrazni.json'))]);
 
-    $result = app(GooglePlacesGeocoding::class)->search('Nová 5');
+    $result = app(GooglePlacesGeocoding::class)->search('Nádražní 5');
 
     expect($result->status)->toBe(GeocodingStatus::NeedsConfirmation)
         ->and(array_map(fn ($candidate) => [$candidate->placeId, $candidate->label], $result->candidates))->toBe([
-            ['ChIJ-testovaci-nova-5-brno', 'Nová 5, 602 00 Brno, Česko'],
-            ['ChIJ-testovaci-nova-5-kolin', 'Nová 5, 280 02 Kolín, Česko'],
+            ['ChIJw1VNOlqUC0cRKJt7udcCgQU', 'Nádražní 5, Praha 5-Smíchov'],
+            ['ChIJByeu5_KxEkcR58DiBZ7ad64', 'Nádražní 5, Miroslav'],
+            ['ChIJEzIoF-vxC0cRuYUSNlkkWOc', 'Nádražní 5, Brandýs nad Labem-Stará Boleslav 1'],
+            ['ChIJGT-2JOv6EkcR342cXVR0JKE', 'Nádražní 5, Vyškov 1'],
+            ['ChIJfQp0SFLnC0cRutrnTLapUiU', 'Nádražní 5, Mělník 1'],
         ]);
     Http::assertSentCount(1);
 });
@@ -105,7 +123,7 @@ it('víc návrhů vrátí bez výběru a detail nevolá', function () {
 it('vadný návrh v odpovědi je nedostupnost, ne tiché nenalezeno ani neúplný výběr', function (array $body) {
     Http::fake([PLACES.'places:autocomplete' => Http::response($body)]);
 
-    expect(app(GooglePlacesGeocoding::class)->search('Nová 5')->status)->toBe(GeocodingStatus::Unavailable);
+    expect(app(GooglePlacesGeocoding::class)->search('Nádražní 5')->status)->toBe(GeocodingStatus::Unavailable);
 })->with([
     'prázdná položka' => [['suggestions' => [(object) []]]],
     'jedna platná, jedna vadná' => [['suggestions' => [
@@ -182,7 +200,7 @@ it('nepovolený požadavek v testech adaptér nezamlčí', function () {
 
 it('našeptávání v pořádku a detail selže: návrh zůstane a místo není ověřené', function (mixed $details, GeocodingStatus $expected) {
     Http::fake([
-        PLACES.'places:autocomplete' => Http::response(placesFixture('autocomplete-one.json')),
+        PLACES.'places:autocomplete' => Http::response(placesFixture('autocomplete-street-premise-wilsonova.json')),
         PLACES.'places/*' => $details,
     ]);
     $geocoding = app(GooglePlacesGeocoding::class);
@@ -206,7 +224,7 @@ it('detail bez polohy nebo textu adresy se nevydává za ověřenou adresu', fun
 })->with(['details-without-location.json', 'details-without-address.json']);
 
 it('place_id se do adresy požadavku vloží zakódované', function () {
-    Http::fake([PLACES.'places/*' => Http::response(placesFixture('details-village.json'))]);
+    Http::fake([PLACES.'places/*' => Http::response(placesFixture('details-village-premise-lany.json'))]);
 
     app(GooglePlacesGeocoding::class)->place('../v1/jine?x=1');
 

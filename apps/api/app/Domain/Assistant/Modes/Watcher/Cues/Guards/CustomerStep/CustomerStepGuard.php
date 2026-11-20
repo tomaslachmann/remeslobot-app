@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Modes\Watcher\Cues\Guards\CustomerStep;
 
 use App\Domain\Actions\ActorKind;
+use App\Domain\Actions\InvocationKeys;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
@@ -17,7 +18,6 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\TurnOrigins;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Vlastní krok Báry z tahu zákazníka Hlídače nebudí (#1200): co Bára právě udělala v rozhovoru se zákazníkem
@@ -91,7 +91,7 @@ final readonly class CustomerStepGuard implements CueGuard
     private function turnIds(StoredEvent $event): array
     {
         $inPayload = $event->payload['turn_id'] ?? null;
-        $key = DB::table('action_invocations')->where('id', $event->causationId)->value('idempotency_key');
+        $key = InvocationKeys::of($event->causationId);
         $inKey = is_string($key) ? TurnKey::turnId($key) : null;
 
         return array_values(array_filter([is_string($inPayload) ? $inPayload : null, $inKey]));

@@ -34,10 +34,8 @@ final readonly class OpenJobBriefs
     /**
      * Připojí k zakázkám jejich zápis (`null`, dokud žádný nevznikl), jedním dotazem. Sdílí ho složka Hlídače (#1200).
      *
-     * @template T of array{id: string}
-     *
-     * @param  list<T>  $jobs
-     * @return list<T&array{enquiry_brief: array{source: string, about: string, open: string}|null}>
+     * @param  list<array{id: string, title: string, status: string, has_address: bool}>  $jobs
+     * @return list<array{id: string, title: string, status: string, has_address: bool, enquiry_brief: array{source: string, about: string, open: string}|null}>
      */
     public static function attach(array $jobs): array
     {

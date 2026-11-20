@@ -72,6 +72,6 @@ final readonly class RoomDossier implements DossierSubject
         $jobs = $this->jobs->forTradesman()->open($personId);
         $held = $this->reviews->among(array_column($jobs, 'id'));
 
-        return array_map(fn (array $job) => [...$job, ...(in_array($job['id'], $held, true) ? ['under_review' => true] : [])], OpenJobBriefs::attach($jobs));
+        return array_map(fn (array $job): array => [...$job, ...(in_array($job['id'], $held, true) ? ['under_review' => true] : [])], OpenJobBriefs::attach($jobs));
     }
 }

@@ -7,6 +7,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventLog;
 use App\Domain\Proposals\TurnKey;
@@ -142,7 +143,7 @@ it('krok jiného tahu nad touž místností budí hned, i když tah zákazníka 
     $turn = Turns::finished($this->scene->company, $mode, $room);
     $actor = $mode === AssistantMode::Watcher ? $this->scene->assistant() : $this->scene->assistantFor();
 
-    $result = app(DomainAppointments::class)->hold($actor, $this->scene->jobId, $this->scene->workerId, \App\Domain\Calendar\AppointmentKind::Survey, [Appointments::slot('2026-11-11 09:00')], TurnKey::call($turn, 1, 0));
+    $result = app(DomainAppointments::class)->hold($actor, $this->scene->jobId, $this->scene->workerId, AppointmentKind::Survey, [Appointments::slot('2026-11-11 09:00')], TurnKey::call($turn, 1, 0));
     Appointments::ok($result);
     HoldTurns::consumers();
 

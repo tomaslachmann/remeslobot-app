@@ -8,6 +8,7 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Logging\SafeLog;
+use App\Support\Memo\ScopedMemo;
 
 /**
  * Co uložený návrh říká přes svůj druh (možnosti, termíny, vstup zákazníka) pro výpis
@@ -25,9 +26,31 @@ final readonly class StoredProposals
     public function __construct(private ProposalTypes $types) {}
 
     /**
+     * Obsah návrhů `$proposals` pro výpis jako jeden běh {@see ScopedMemo}: co je u všech karet stejné
+     * (firma, hodiny, povolené původy tahu), se čte jednou. Návrh, který se přeskočí, chybí.
+     *
+     * @param  list<Proposal>  $proposals
+     * @return array<string, array{options: AnswerOptions, appointment_ids: list<string>, customer_input_id: string|null}> podle ID návrhu
+     */
+    public function readAll(array $proposals): array
+    {
+        return ScopedMemo::run(function () use ($proposals): array {
+            $stored = [];
+            foreach ($proposals as $proposal) {
+                $read = $this->read($proposal);
+                if ($read !== null) {
+                    $stored[$proposal->id] = $read;
+                }
+            }
+
+            return $stored;
+        });
+    }
+
+    /**
      * @return array{options: AnswerOptions, appointment_ids: list<string>, customer_input_id: string|null}|null ID vstupu malými písmeny jako v databázi; `null` = návrh se přeskočí
      */
-    public function read(Proposal $proposal): ?array
+    private function read(Proposal $proposal): ?array
     {
         $type = $this->types->find($proposal->type);
         if ($type === null) {

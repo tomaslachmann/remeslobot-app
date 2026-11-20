@@ -200,8 +200,8 @@ it('u člověka s rozhovorem vrátí poslední zprávu v obalu historie s časem
     $last = Rooms::sms($scene->company, '+420777555444', 'Ještě jednou děkuji.');
     // Tah běží v čase, který test neposune, proto je zpráva stará od skutečného „teď“: 20 dní a pár minut.
     $at = CarbonImmutable::now()->subDays(20)->subMinutes(5);
-    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $first->messageId)->update(['created_at' => $at->subDays(90)]);
-    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $last->messageId)->update(['created_at' => $at]);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $first->messageId)->update(['created_at' => $at->subDays(90)->utc()->format('Y-m-d H:i:sP')]);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $last->messageId)->update(['created_at' => $at->utc()->format('Y-m-d H:i:sP')]);
 
     $body = contactBody(contactCall($scene, ['name' => 'Jana Nováková']));
 

@@ -83,7 +83,7 @@ final readonly class PersonContactTool implements Free, TurnTool
             return new ToolOutcome('Bez jména nikoho nedohledáš. Zeptej se řemeslníka, koho hledá.');
         }
 
-        return CompanyContext::run($run->turn->companyId, function () use ($call): ToolOutcome {
+        return CompanyContext::run($run->turn->companyId, function () use ($call, $run): ToolOutcome {
             // TODO(#596): člen vidí jen lidi ze svých zakázek.
             // O jednoho víc, než model dostane: jen tak se pozná, že na výběr nejsou všichni.
             $people = PersonTargets::of($call, self::LIMIT + 1);

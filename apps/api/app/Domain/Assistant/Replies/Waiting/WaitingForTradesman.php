@@ -3,7 +3,9 @@
 namespace App\Domain\Assistant\Replies\Waiting;
 
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
-use App\Domain\Proposals\Types\Notice\NoticeType;
+use App\Domain\Proposals\Types\CustomerLeftWaitingType;
+use App\Domain\Proposals\Types\ProposalType;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\Outbound\Responses\RoomResponses;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -15,7 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final readonly class WaitingForTradesman
 {
-    public function __construct(private RoomResponses $responses) {}
+    public function __construct(private RoomResponses $responses, private ProposalTypes $types) {}
 
     /**
      * Zákazník v místnosti `$roomId` má šablonu `$template`, po její poslední zprávě mu nepřišla odpověď
@@ -30,13 +32,22 @@ final readonly class WaitingForTradesman
     /**
      * Čeká v místnosti `$roomId` (i sloučené) karta, na kterou se řemeslník ještě neozval ({@see RoomSubject::openIn()})?
      * Karta z tahu `$turnId` se nepočítá, to je nová věc, o které zákazník ještě nic nemá; počítá se jen nástupce dřívější
-     * karty (nahrazení, #221). Oznámení se nepočítá: je jen informace, odpověď řemeslník nedluží. Vyřízená, stažená nebo
-     * prošlá karta znamená, že se řemeslník ozval nebo věc zavřel.
+     * karty (nahrazení, #221). Počítá se jen druh, po jehož vyřízení zákazník čeká na odpověď řemeslníka
+     * ({@see CustomerLeftWaitingType}); oznámení je jen informace, odpověď na něj řemeslník nedluží. O tom rozhoduje
+     * modul druhu, ne jméno. Vyřízená, stažená nebo prošlá karta znamená, že se řemeslník ozval nebo věc zavřel.
      */
     private function cardWaits(string $roomId, string $turnId): bool
     {
-        return RoomSubject::openIn($roomId)->where('type', '!=', NoticeType::NAME)
+        return RoomSubject::openIn($roomId)->whereIn('type', $this->awaitedTypes())
             ->where(fn (Builder $card) => $card->whereNull('turn_id')->orWhere('turn_id', '!=', $turnId)->orWhereNotNull('supersedes_id'))
             ->exists();
+    }
+
+    /** @return list<string> jména druhů, na jejichž vyřízení zákazník čeká ({@see CustomerLeftWaitingType}) */
+    private function awaitedTypes(): array
+    {
+        $awaited = array_filter($this->types->all(), fn (ProposalType $type) => $type instanceof CustomerLeftWaitingType);
+
+        return array_values(array_map(fn (ProposalType $type) => $type->name(), $awaited));
     }
 }

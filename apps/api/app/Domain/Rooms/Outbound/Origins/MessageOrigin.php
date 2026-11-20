@@ -23,6 +23,12 @@ interface MessageOrigin extends Named
     /** Přeověří se zpráva těsně před odesláním (může mezitím přestat platit)? */
     public function rechecked(): bool;
 
+    /**
+     * Zastaví zprávu zákaz kontaktu (#1038)? Zákazník, který řekl „nepište mi“, od Báry nedostane nic, co mu
+     * píše sama, ani šablonu; odpověď na to, co sám napsal, a zprávu řemeslníka ano.
+     */
+    public function stoppedByContactRefusal(): bool;
+
     /** Začíná zpráva nové téma, takže zákazníka pozdraví? Pozdrav přidá převzetí, jinak by ho s představením dostal dvakrát (#720). */
     public function greets(): bool;
 

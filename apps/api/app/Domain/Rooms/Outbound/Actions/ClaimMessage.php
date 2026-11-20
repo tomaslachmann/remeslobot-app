@@ -14,6 +14,7 @@ use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Internal\RoomRecords;
+use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\AiDisclosure;
 use App\Domain\Rooms\Outbound\Limits\OutboundLimits;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
@@ -50,6 +51,8 @@ use LogicException;
  *   (`withdrawn`, rozhodnutí zakladatele 3. 11. 2026, bod 6). U opakovaného pokusu, který
  *   řemeslník schválil, ji kód tiše nezahodí: zeptá se ho znovu (viz `ask`), pokud by zpráva
  *   s jeho souhlasem vůbec mohla odejít ({@see Recheck::askOnRetry()});
+ * - zákaz kontaktu (#1038) zapnutý po zařazení: zpráva s původem, který ho drží, se stáhne s důvodem
+ *   {@see self::CONTACT_REFUSED} bez otázky ({@see CustomerStop});
  * - režim „mluvím jen já“ zapnutý po zařazení (#1175): zpráva, která v něm ven nesmí (`allowed_when_silent`
  *   z obsahu, {@see QueueMessage}), se stáhne s důvodem {@see self::SILENT_MODE} a otázkou téhož jména; ta podle
  *   původu zprávy rozhodne o kartě pro řemeslníka a šabloně předání (jako krok brány `silent_customer`);
@@ -84,6 +87,13 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
      * při převzetí i jméno otázky řemeslníkovi, kterou stažení zakládá (#1175).
      */
     public const string SILENT_MODE = 'silent_mode';
+
+    /**
+     * Zákazník řekl „nepište mi“ (zákaz kontaktu, #1038) a původ zprávy zákaz drží: kód odmítnutí při zařazení i důvod
+     * stažení při převzetí, bez otázky řemeslníkovi. Platí pro každý původ i kanál, proto to není modul přeověření
+     * ({@see Rechecks}), který běží jen u zahajovaných zpráv.
+     */
+    public const string CONTACT_REFUSED = 'contact_refused';
 
     /** Jiná zpráva parťáka kanálu se odesílá a o oznámení AI se rozhodne až po ní: zpráva zůstane ve frontě. */
     public const string AWAITS_DISCLOSURE = 'awaits_disclosure';
@@ -140,10 +150,12 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         if ($stopped !== null) {
             return $this->withdraw($context, $message, ...$stopped, localDate: $today);
         }
-        // Režim zapnutý po zařazení (#1175, rozhodnutí 1 v #182): až po tichých hodinách a přeověření, takže zpráva, kterou
-        // by přeověření tiše zahodilo, se kartou pro řemeslníka nestane. Co dál, rozhodne otázka téhož jména.
-        if (! $message->allowed_when_silent && RoomCustomer::silent($message->room_id)) {
-            return $this->withdraw($context, $message, self::SILENT_MODE, self::SILENT_MODE, $today);
+        // Zákaz kontaktu (#1038) a režim „mluvím jen já“ (#1175, rozhodnutí 1 v #182) zapnuté po zařazení: pro každý původ,
+        // až po tichých hodinách a přeověření, takže zpráva, kterou by přeověření tiše zahodilo, se kartou pro řemeslníka
+        // nestane. Co dál, rozhodne otázka, kterou zastavení řekne ({@see CustomerStop}).
+        $stop = CustomerStop::of($message->room_id, $origin, $message->allowed_when_silent);
+        if ($stop !== null) {
+            return $this->withdraw($context, $message, $stop->reason, $stop->ask, $today);
         }
         // Souhlas řemeslníka promíjí strop se jménem uloženým v `limit_waiver`, jen pro tento pokus (#665, #1128).
         foreach (app(OutboundLimits::class)->all() as $limit) {

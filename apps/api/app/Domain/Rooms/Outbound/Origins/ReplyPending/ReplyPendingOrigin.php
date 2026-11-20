@@ -34,6 +34,12 @@ final readonly class ReplyPendingOrigin implements MessageOrigin
         return false;
     }
 
+    /** Šablona slibuje, že se Bára ozve; zákazníkovi se zákazem neodejde a odpověď z karty jde s původem `reply` (#1038). */
+    public function stoppedByContactRefusal(): bool
+    {
+        return true;
+    }
+
     public function greets(): bool
     {
         return false;

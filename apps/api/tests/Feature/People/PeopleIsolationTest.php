@@ -3,6 +3,7 @@
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\AddPersonRole;
 use App\Domain\People\Actions\RecordUnverifiedContact;
+use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\People\PersonLookup;
 use App\Domain\People\Roles\PersonRole;
 use App\Support\Tenancy\CompanyContext;
@@ -20,7 +21,9 @@ it('firma A nezmění člověka firmy B: jeho ID u ní neexistuje (404)', functi
     expect(fn () => People::run($a, new AddPersonRole($personB, PersonRole::Colleague)))->toThrow(ModelNotFoundException::class)
         ->and(fn () => People::run($a, new AddPersonIdentifier($personB, 'phone', '602111222')))->toThrow(ModelNotFoundException::class)
         ->and(fn () => People::run($a, new RecordUnverifiedContact($personB, 'Karel Novák', ['phone' => '602111222'])))->toThrow(ModelNotFoundException::class)
-        ->and(People::load($b, $personB))->toMatchArray(['roles' => ['customer'], 'identifiers' => ['phone:+420777123456']]);
+        ->and(fn () => People::run($a, new SetContactRefusal($personB, true)))->toThrow(ModelNotFoundException::class)
+        ->and(People::load($b, $personB))->toMatchArray(['roles' => ['customer'], 'identifiers' => ['phone:+420777123456']])
+        ->and(People::load($b, $personB)['person']->contact_refused)->toBeFalse();
 });
 
 it('firma B nevidí lidi, role ani identifikátory firmy A', function () {

@@ -33,6 +33,12 @@ final readonly class HandoffOrigin implements MessageOrigin
         return false;
     }
 
+    /** Zákazník se zákazem nedostane ani šablonu předání (#1038, výjimka z invariantu §1.3). */
+    public function stoppedByContactRefusal(): bool
+    {
+        return true;
+    }
+
     public function greets(): bool
     {
         return false;

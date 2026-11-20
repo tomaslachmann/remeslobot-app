@@ -35,6 +35,12 @@ final readonly class HandoffTemplate extends MessageTemplate
         return true;
     }
 
+    /** Druhé předání neodejde, dokud zákazníkovi nepřišla odpověď (#1182, zákazník by dostal tutéž větu znovu). */
+    public function repeatsWhileAwaitingAnswer(): bool
+    {
+        return false;
+    }
+
     /** Zákazník po předání pořád čeká, odpovědí to není (zakladatel 5. 11. 2026 k #529: „Nepočítá se“). */
     public function turnOrigin(): InitiatedBy
     {

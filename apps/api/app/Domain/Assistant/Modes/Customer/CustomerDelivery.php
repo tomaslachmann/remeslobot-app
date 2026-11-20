@@ -6,18 +6,25 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
+use App\Domain\Appointments\Confirmations\UnheardConfirmations;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FollowUp\LeftWaiting\CustomerLeftWaiting;
+use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnStop;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
+use App\Domain\Assistant\Replies\Waiting\WaitingForTradesman;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\Responses\RoomResponses;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
@@ -32,10 +39,20 @@ use LogicException;
  * bránu: strop verdiktu nastaví výslovně ({@see VerdictCeiling::explicit()}, #344). Každá zpráva má klíč
  * odvozený z klíče volání, po pádu tahu se nic neposílá podruhé. Šablona jde s původem, který určí její modul
  * ({@see MessageTemplate::turnOrigin()}): odejde jako odpověď, ale odpovědí není, zákazník pořád čeká (#529).
+ * Šablona odejde, jen když ji zákazník potřebuje ({@see self::owed()}, #1182): na jeho zprávu ještě nic nemá a slib,
+ * že se ozve řemeslník, nedostane podruhé, dokud se řemeslník neozval.
  */
 final readonly class CustomerDelivery
 {
-    public function __construct(private CustomerOutbox $outbox, private MessageTemplates $templates, private ReplyCustomerTool $reply) {}
+    public function __construct(
+        private CustomerOutbox $outbox,
+        private MessageTemplates $templates,
+        private ReplyCustomerTool $reply,
+        private TurnJournal $journal,
+        private RoomResponses $responses,
+        private UnheardConfirmations $unheard,
+        private WaitingForTradesman $waiting,
+    ) {}
 
     /**
      * Odpověď po kontrole pošle zákazníkovi s klíčem volání; po pádu ji volání vrátí bez odpovědi,
@@ -92,7 +109,7 @@ final readonly class CustomerDelivery
         $result = $this->send($actor, $turn, $template, TurnKey::final($turn->id), $replyTo);
 
         if ($result->ok()) {
-            Log::info('Zákazník dostal šablonu zálohy.', ['turn_id' => $turn->id, 'template' => $template]);
+            Log::info(self::notNeeded($result) ? 'Šablonu zálohy zákazník nepotřeboval, neodešla.' : 'Zákazník dostal šablonu zálohy.', ['turn_id' => $turn->id, 'template' => $template]);
         } else {
             Log::warning('Odchozí zprávy šablonu zálohy odmítly, předání řemeslníkovi slibuje víc.', ['turn_id' => $turn->id, 'template' => $template, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
         }
@@ -112,7 +129,7 @@ final readonly class CustomerDelivery
         $result = $this->send($actor, $turn, $template, TurnKey::template($callKey), $turn->lastInput());
 
         if ($result->ok()) {
-            Log::info('Zákazník dostal šablonu z volání.', ['turn_id' => $turn->id, 'template' => $template]);
+            Log::info(self::notNeeded($result) ? 'Šablonu z volání zákazník nepotřeboval, neodešla.' : 'Zákazník dostal šablonu z volání.', ['turn_id' => $turn->id, 'template' => $template]);
         } else {
             Log::warning('Odchozí zprávy odmítly šablonu z volání, tah skončí zálohou předání.', ['turn_id' => $turn->id, 'template' => $template, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
         }
@@ -148,11 +165,13 @@ final readonly class CustomerDelivery
      * {@see TurnKey::pending()} v režimu „mluvím jen já“), už ji nedostane. Rozhoduje šablona, která v tahu
      * skutečně odešla, ne aktuální režim, a ne odmítnutí v odchozích zprávách (to by řemeslníkovi hlásilo falešné
      * „nepovedlo se poslat“).
+     *
+     * Šablonu, kterou zákazník nepotřebuje ({@see self::owed()}), tah nepošle a kartu nechá (#1182): třeba v tahu z karty,
+     * kdy zákazník nic nového nenapsal a na svou zprávu už reakci má. Tah je pak vyřízený ({@see self::spared()}).
      */
     private function meanwhile(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
-        $silent = CompanyContext::run($turn->companyId, fn (): bool => RoomCustomer::silent($turn->subjectId));
-        $result = $this->send($actor, $turn, $silent ? HandoffTemplate::NAME : ReplyPendingTemplate::NAME, TurnKey::pending($callKey), $turn->lastInput());
+        $result = $this->send($actor, $turn, $this->meanwhileTemplate($turn), TurnKey::pending($callKey), $turn->lastInput());
 
         if (! $result->ok()) {
             Log::warning('Odchozí zprávy odmítly šablonu k odpovědi na kartě, karta se stáhne a zákazník dostane šablonu předání.', ['turn_id' => $turn->id, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
@@ -169,16 +188,70 @@ final readonly class CustomerDelivery
      * (tah spadl po zařazení), vrátí se bez porovnání textu: text šablony skládá persona a zastupovaný člen
      * (#1061) a mezi pádem a novým pokusem se smí změnit, třeba když model doplní tvary jména. Jde mimo bránu se stropem
      * verdiktu nastaveným výslovně. Stejnou cestou jde i šablona předání k odpovědi, kterou zastavil režim „mluvím jen já“ (#1175).
+     * Šablonu, kterou zákazník nepotřebuje ({@see self::owed()}), nepošle a vrátí úspěch bez zprávy s příznakem `spared`
+     * ({@see self::notNeeded()}): není co odmítnout, ale odeslaná není (#1182).
      */
     public function send(Actor $actor, AssistantTurn $turn, string $template, string $key, string $replyTo): Result
     {
         if (CompanyContext::run($turn->companyId, fn (): bool => $this->outbox->hasMessage([$key]))) {
             return new Result(Outcome::Ok, null, replayed: true);
         }
+        if (! CompanyContext::run($turn->companyId, fn (): bool => $this->owed($turn, $template, $replyTo))) {
+            Log::info('Šablonu zákazník nepotřebuje, neodejde.', ['turn_id' => $turn->id, 'template' => $template]);
+
+            return new Result(Outcome::Ok, null, ['spared' => true]);
+        }
 
         $rendered = $this->templates->render($template);
         $origin = $rendered->turnOrigin() ?? throw new LogicException("Šablonu {$template} tah zákazníkovi neposílá: nemá původ odpovědi tahu.");
 
         return $this->outbox->send($actor->under(VerdictCeiling::explicit()), $turn->subjectId, $rendered, $origin, $key, $replyTo);
+    }
+
+    /**
+     * Čeká odpověď tahu na kartě schválení a šablonu k ní zákazník nedostal, protože ji nepotřeboval ({@see self::owed()})?
+     * Tah je pak vyřízený jako po šabloně: věc má řemeslník na kartě, záloha ani předání nevzniknou (#1182). Karta stažená
+     * po odmítnutí šablony nebo po zastavení tahu se nepočítá, tah skončí zálohou jako dřív.
+     */
+    public function spared(AssistantTurn $turn): bool
+    {
+        $keys = $this->journal->steps($turn)->callKeys(ReplyCustomerTool::NAME);
+        if ($keys === []) {
+            return false;
+        }
+        $template = $this->meanwhileTemplate($turn);
+
+        return CompanyContext::run($turn->companyId, fn (): bool => Proposal::query()->whereIn('idempotency_key', $keys)
+            ->where('type', ApprovalType::NAME)->where('status', '!=', ProposalStatus::Withdrawn)->exists()
+            && ! $this->owed($turn, $template, $turn->lastInput()));
+    }
+
+    /** Je výsledek {@see self::send()} šablona, kterou zákazník nepotřeboval, takže neodešla? */
+    public static function notNeeded(Result $result): bool
+    {
+        return $result->ok() && ($result->data['spared'] ?? false) === true;
+    }
+
+    /**
+     * Potřebuje zákazník šablonu `$template` jako reakci tahu `$turn` na svou zprávu `$replyTo` (#1182)? Vždy, když v místnosti
+     * je termín, o kterém neví ({@see UnheardConfirmations}): po zprávě parťáka mu ho řekne pojistka #793. Jinak ne, když na ni
+     * nebo na pozdější svou zprávu už reakci má (tah z karty, kdy nic nového nenapsal), a ne šablonu, která se neopakuje
+     * ({@see MessageTemplate::repeatsWhileAwaitingAnswer()}, šablona předání), dokud se řemeslník neozval: po její poslední
+     * zprávě nepřišla odpověď a karta řemeslníkovi pořád čeká ({@see WaitingForTradesman::withholds()}; zakladatel 20. 11. 2026:
+     * „Ticho je OK“). Rozhoduje stav a původ zpráv a stav karet, text se nečte (ADR 0041). Čte ve firmě z kontextu volajícího.
+     */
+    private function owed(AssistantTurn $turn, string $template, string $replyTo): bool
+    {
+        $room = $turn->subjectId;
+
+        return $this->unheard->appointments($room) !== []
+            || (! $this->responses->respondedTo($room, $replyTo) && ($this->templates->get($template)->repeatsWhileAwaitingAnswer()
+                || ! $this->waiting->withholds($room, $template, $turn->id)));
+    }
+
+    /** Šablona k odpovědi na kartě: „ověřím a ozvu se“, v režimu „mluvím jen já“ šablona předání (#1071). */
+    private function meanwhileTemplate(AssistantTurn $turn): string
+    {
+        return CompanyContext::run($turn->companyId, fn (): bool => RoomCustomer::silent($turn->subjectId)) ? HandoffTemplate::NAME : ReplyPendingTemplate::NAME;
     }
 }

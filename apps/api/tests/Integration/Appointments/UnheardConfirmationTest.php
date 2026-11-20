@@ -5,7 +5,9 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Appointments\Confirmations\ConfirmationKey;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Replies\HandoffTemplate;
+use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
@@ -30,6 +32,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\CardAnswers;
+use Tests\Support\Assistant\FollowUpTurns;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -451,4 +455,40 @@ it('čekající karta s tvrzením v jiné místnosti fakt neschová', function (
     $model = customerTurn($this->scene, 'A vezmete i lištu?', [ReplyTurns::call('Na lištu se zeptám.'), ReplyTurns::checkPasses()]);
 
     expect(unheardIds($model))->toBe([$id]);
+});
+
+it('předání čeká a zákazník termín neslyšel: druhá šablona předání odejde a potvrzení hned po ní (#1182)', function () {
+    $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
+    $handoff = fn (string $callId) => ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000]], $callId);
+    customerTurn($this->scene, 'Dáte mi slevu?', [$handoff('call_first')]);
+    drainConsumers();
+    // Zákazník napíše dřív, než pojistka po první šabloně předání odejde: přeověření ji stáhne.
+    Rooms::sms($this->scene->company, '777123456', 'Tak co ta sleva?');
+    Outbound::dispatch('2026-11-09 10:05');
+
+    unheardTurn($this->scene, [$handoff('call_again')]);
+    drainConsumers();
+    $handoffs = CompanyContext::run($this->scene->company->id, fn () => RoomMessage::query()->where('template', HandoffTemplate::NAME)->orderBy('created_at')->orderBy('id')->get()->all());
+
+    expect($handoffs)->toHaveCount(2)
+        ->and(array_map(fn (RoomMessage $confirmation) => $confirmation->idempotency_key, allConfirmations($this->scene)))
+        ->toContain(ConfirmationKey::after($id, $handoffs[1]->id));
+});
+
+it('tah z karty, zákazník nic nenapsal a termín neslyšel: „ověřím a ozvu se“ odejde a potvrzení hned po ní (#1182)', function () {
+    $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
+    Rooms::sms($this->scene->company, '777123456', 'Odvezete i starou podlahu?');
+    Outbound::dispatch('2026-11-09 10:05');
+    $card = CardAnswers::ask($this->scene->company, $this->room);
+    drainConsumers();
+    // Pojistka po zprávě tahu se nedoručila: zákazník termín pořád neslyšel, na svou zprávu ale reakci má.
+    DB::connection(Connections::OWNER)->table('room_messages')->where('idempotency_key', 'like', ConfirmationKey::after($id, '%'))->update(['status' => 'failed']);
+    $earlier = DB::connection(Connections::OWNER)->table('room_messages')->pluck('id')->all();
+
+    CardAnswers::answer($this->scene, $card, ['option' => CardAnswers::PRICE]);
+    FollowUpTurns::run(Queue::pushed(RunFollowUpTurn::class)->last(), [ReplyTurns::call('Řemeslník vám dá slevu 10 %.', [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);
+    drainConsumers();
+    $pending = CompanyContext::run($this->scene->company->id, fn () => RoomMessage::query()->where('template', ReplyPendingTemplate::NAME)->whereNotIn('id', $earlier)->sole());
+
+    expect(array_map(fn (RoomMessage $confirmation) => $confirmation->idempotency_key, allConfirmations($this->scene)))->toContain(ConfirmationKey::after($id, $pending->id));
 });

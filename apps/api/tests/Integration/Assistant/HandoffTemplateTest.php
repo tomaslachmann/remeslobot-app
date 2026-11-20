@@ -71,12 +71,6 @@ function templateAttempts(): array
     return array_map(fn (array $sent) => ['template' => RecordingOutbound::template($sent['message']), 'key' => $sent['key']], RecordingOutbound::$sent);
 }
 
-/** Na kterou zprávu zákazníka odpovídá odchozí zpráva pod klíčem `$key`. */
-function templateReplyTo(Company $company, string $key): ?string
-{
-    return CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('idempotency_key', $key)->value('reply_to_id'));
-}
-
 /** Klíč šablony z prvního volání nástroje v tahu. */
 function templateKey(object $turn): string
 {
@@ -111,22 +105,21 @@ it('v režimu „mluvím jen já“ šablonu předání pošle režim taky, jen 
         ->and(Turns::handoffs($company))->toHaveCount(1);
 });
 
-it('zákazník se ptá znovu na totéž: řemeslník zprávu, zákazník šablonu pod klíčem volání, bez zálohy', function () {
+it('zákazník se ptá znovu na totéž: řemeslník zprávu, druhou šablonu předání zákazník nedostane (#1182), bez zálohy', function () {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
     FakeModel::swap([ReplyTurns::call('Zeptám se.', [templateHandoff()])]);
     Turns::run($company, $room);
-    $again = Rooms::sms($company, '+420777123456', 'Tak jak to vypadá s tou slevou?');
+    Rooms::sms($company, '+420777123456', 'Tak jak to vypadá s tou slevou?');
     FakeModel::swap([ReplyTurns::call('Zeptám se.', [templateHandoff()])]);
 
     Turns::run($company, $room);
     [$first, $second] = Turns::all($company);
 
-    expect(templateSent($company))->toBe([['template' => HandoffTemplate::NAME, 'key' => templateKey($first)], ['template' => HandoffTemplate::NAME, 'key' => templateKey($second)]])
+    expect(templateSent($company))->toBe([['template' => HandoffTemplate::NAME, 'key' => templateKey($first)]])
         ->and(Turns::handoffs($company))->toHaveCount(1)
         ->and(CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'notice')->pluck('payload')
             ->map(fn (string $payload) => json_decode($payload, true)['text'] ?? null)->all()))->toBe([TurnQuestion::CUSTOMER_BACK])
-        ->and(templateReplyTo($company, templateKey($second)))->toBe($again->messageId)
         ->and($second->state)->toBe('done');
 });
 
@@ -186,6 +179,7 @@ it('otázka téhož tématu mezitím přestane čekat: šablona z volání nejde
     Turns::run($company, $room);
     [$first, $second] = Turns::all($company);
 
+    // Karta předání už nečeká, řemeslník věc zavřel: zákazník šablonu předání dostane znovu (#1182).
     expect(templateSent($company))->toBe([['template' => HandoffTemplate::NAME, 'key' => templateKey($first)], ['template' => HandoffTemplate::NAME, 'key' => TurnKey::final($second->id)]])
         ->and(array_column(Turns::handoffs($company), 'key'))->toBe([TurnKey::handoff($first->id), TurnKey::handoff($second->id)])
         ->and(Turns::handoffs($company)[1]['payload'])->not->toHaveKey('topic_kind')

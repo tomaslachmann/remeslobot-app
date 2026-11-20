@@ -92,7 +92,8 @@ it('běžící zdrojový tah dokončí svůj vstup a další zprávu obslouží 
     // Každý tah skončí textem a vynucenou odpovědí mimo schéma (#1070): čtyři volání.
     expect($model->prompts())->toHaveCount(4)->and(Turns::all($company))->toHaveCount(2)
         ->and(Turns::all($company)[1]->last_input_id)->toBe($new->messageId)
-        ->and(Turns::outbound($company, $target))->toHaveCount(2);
+        // Druhá šablona předání neodejde, dokud zákazníkovi nepřišla odpověď (#1182).
+        ->and(Turns::outbound($company, $target))->toHaveCount(1);
 });
 
 it('pád po přesunu obnoví běžící zdrojový tah s jeho původním vstupem', function () {

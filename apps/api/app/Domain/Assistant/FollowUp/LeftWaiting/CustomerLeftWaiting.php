@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Replies\HandoffTemplate;
+use App\Domain\Assistant\Replies\Waiting\WaitingForTradesman;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
@@ -50,6 +51,7 @@ final readonly class CustomerLeftWaiting implements Consumer
         private CustomerOutbox $outbox,
         private MessageTemplates $templates,
         private UnsentWillReply $unsent,
+        private WaitingForTradesman $waiting,
     ) {}
 
     public function name(): string
@@ -70,7 +72,7 @@ final readonly class CustomerLeftWaiting implements Consumer
         $proposal = Proposal::query()->find($event->aggregateId);
         $room = $proposal !== null && $this->leftWaiting($proposal) ? $this->followUps->room($proposal) : null;
 
-        if ($proposal === null || $room === null || self::handedOver($proposal)) {
+        if ($proposal === null || $room === null || $this->handedOver($proposal, $room)) {
             return;
         }
         $key = self::key($proposal->id);
@@ -98,11 +100,18 @@ final readonly class CustomerLeftWaiting implements Consumer
      * kartě, #1071, nebo jako zálohu tahu)? Pak už ví, že se mu řemeslník ozve sám, stejně jako po stažení
      * Bárou. Rozhoduje, co opravdu odešlo, ne dnešní režim: řemeslník ho mohl mezitím přepnout (rozhodnutí
      * orchestrátora 15. 11. 2026, upřesněné po review #1098 na celý tah). Vrácená, stažená nebo nedoručená
-     * šablona předání se nepočítá ({@see RoomMessage::keptTemplate()}). Čte ve firmě z kontextu konzumenta.
+     * šablona předání se nepočítá ({@see RoomMessage::keptTemplate()}). Stejně tak zákazník, kterému tah karty nic neposlal,
+     * protože mu šablonu předání ušetřil: po té z dřívějška v místnosti `$room` pořád čeká a řemeslník se neozval
+     * ({@see WaitingForTradesman::withholds()}, #1182). Tah, který mu poslal „ověřím a ozvu se“, slíbil odpověď, ta
+     * šablona přijde. Čte ve firmě z kontextu konzumenta.
      */
-    private static function handedOver(Proposal $proposal): bool
+    private function handedOver(Proposal $proposal, string $room): bool
     {
-        return RoomMessage::keptTemplate(HandoffTemplate::NAME)->where('idempotency_key', 'like', TurnKey::ofTurn((string) $proposal->turn_id).'%')->exists();
+        $turn = (string) $proposal->turn_id;
+        $ofTurn = TurnKey::ofTurn($turn).'%';
+
+        return RoomMessage::keptTemplate(HandoffTemplate::NAME)->where('idempotency_key', 'like', $ofTurn)->exists()
+            || (RoomMessage::kept()->where('idempotency_key', 'like', $ofTurn)->doesntExist() && $this->waiting->withholds($room, HandoffTemplate::NAME, $turn));
     }
 
     /** Nechalo vyřízení zákazníka čekat a slíbila mu to Bára v tahu se zákazníkem? */

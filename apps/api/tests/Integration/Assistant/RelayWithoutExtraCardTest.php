@@ -188,7 +188,7 @@ it('5: sleva se správným tvrzením jde na kartu ke schválení', function () {
 
     expect(FollowUpTurns::cards($company))->toHaveCount(1)
         ->and(json_decode(FollowUpTurns::cards($company)[0]->payload, true)['command']['input']['reply']['text'])->toBe('Slevu dostanete.')
-        ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, ReplyTurns::PENDING_TEXT]);
+        ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
 it('6: sleva poslaná jako relayed_terms neodejde a další pokus se správným tvrzením jde na kartu', function () {
@@ -205,7 +205,7 @@ it('6: sleva poslaná jako relayed_terms neodejde a další pokus se správným 
         ->and(ReplyTurns::results($model)[0][0])->toContain('relayed_discount')
         ->and(ReplyTurns::checkedClaims($check)[0]['kind'])->toBe('relayed_terms')
         ->and($check->stablePrefix[0]->text)->toContain('slevu jen spolu s tvrzením relayed_discount')
-        ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, ReplyTurns::PENDING_TEXT])
+        ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(FollowUpTurns::cards($company))->toHaveCount(1);
 });
 

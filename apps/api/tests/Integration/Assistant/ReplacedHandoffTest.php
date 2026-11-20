@@ -105,7 +105,7 @@ it('tvrzení handoff ve stejném tahu jako nahrazení druhou kartu nezaloží', 
         ->and(replacedHandoffNotices($company))->toBe(0)
         ->and(Proposals::load($company, $handoff)->status)->toBe(ProposalStatus::Withdrawn)
         ->and(Turns::handoffs($company))->toHaveCount(1)
-        ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, ReplyTurns::HANDOFF_TEXT]);
+        ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT]);
 })->with([
     'sleva' => ['discount', 1000],
     'jiné' => ['other', null],

@@ -60,6 +60,15 @@ abstract readonly class MessageTemplate implements Named
         return null;
     }
 
+    /**
+     * Smí šablona tahu odejít znovu, i když zákazník od její poslední zprávy pořád čeká na odpověď? Výchozí ano;
+     * šablona, která slibuje, že se ozve někdo jiný, ne: slib platí, dokud odpověď nepřijde (#1182).
+     */
+    public function repeatsWhileAwaitingAnswer(): bool
+    {
+        return true;
+    }
+
     /** Výchozí šablona se drží okna firmy. */
     public function sendWindow(): string
     {

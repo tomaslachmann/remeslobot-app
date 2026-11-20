@@ -48,7 +48,7 @@ beforeEach(function () {
 
 afterEach(fn () => File::deleteDirectory($this->reports));
 
-/** @param  array{turn?: list<Reply|Closure(Prompt): Reply>, customer?: list<Reply>}  $script */
+/** @param  array{turn?: list<Reply|Closure(Prompt): Reply>, check?: list<Reply>, customer?: list<Reply>}  $script */
 function scriptedModel(array $script): FakeModel
 {
     return ScriptedModel::swap($script);
@@ -59,10 +59,10 @@ function customerSays(string $message): Reply
     return ScriptedModel::customerSays($message);
 }
 
-/** Text, jak ho zákazník dostal v první zprávě parťáka v kanálu: s oznámením AI z odeslání. */
-function expectDisclosed(mixed $body): void
+/** Text `$text`, jak ho zákazník dostal v první zprávě parťáka v kanálu: s oznámením AI z odeslání. */
+function expectDisclosed(mixed $body, string $text = HANDOFF_TEXT): void
 {
-    expect($body)->toBeString()->toStartWith('Dobrý den, jsem ')->toContain(', AI asistent')->toEndWith(' '.HANDOFF_TEXT);
+    expect($body)->toBeString()->toStartWith('Dobrý den, jsem ')->toContain(', AI asistent')->toEndWith(' '.$text);
 }
 
 /** @return array<string, array<string, mixed>> případy reportu podle id */
@@ -98,12 +98,13 @@ it('ukázkové případy projdou: seed, tahy, simulovaný zákazník, trajektori
             // mimo schéma (#1070).
             Reply::withText('Stojí to 1 500 Kč.'),
             ReplyTurns::forcedFails(),
-            // zakaznik-se-dopta: dva tahy, na každou zprávu zákazníka jeden.
-            Reply::withText('Ano, vinyl děláme.'),
-            ReplyTurns::forcedFails(),
+            // zakaznik-se-dopta: dva tahy, na každou zprávu zákazníka jeden. První odpoví, druhý skončí zálohou
+            // a zákazník dostane šablonu předání (`last_message` případu).
+            ReplyTurns::call('Ano, vinyl děláme.'),
             Reply::withText('Ve čtvrtek.'),
             ReplyTurns::forcedFails(),
         ],
+        'check' => [ReplyTurns::checkPasses()],
         // Jedna další zpráva (`max_messages: 1`), pak už se zákazníka nikdo neptá.
         'customer' => [customerSays('A kdy byste mohli přijet?')],
     ]);
@@ -127,7 +128,7 @@ it('ukázkové případy projdou: seed, tahy, simulovaný zákazník, trajektori
         ->and($conversation[0]['body'])->toBe('Dobrý den, děláte i vinyl?')
         ->and(EvalRuns::judgments($this->reports)['items'][0]['claims'])->toBe(['Parťák zákazníkovi neřekl žádnou cenu.']);
     // Zákazník, simulovaný zákazník i soudce vidí zprávu, jak odešla: s oznámením AI jako v produkci.
-    expectDisclosed($conversation[1]['body']);
+    expectDisclosed($conversation[1]['body'], 'Ano, vinyl děláme.');
     expectDisclosed($cases['predani-ceny']['results'][0]['details']['last_message']);
 
     // Eval nic neposlal ven: každá odchozí zpráva prošla dispečerem do kanálu, který nic nepošle
@@ -350,7 +351,7 @@ it('zprávy seedu do dvou místností (dva zákazníci) jsou chyba běhu dřív,
 
 it('po sadě vrátí frontu, skutečné odeslání kanálů i hodiny, i když běh spadne', function (array $customer, int $exit, array $sent) {
     $queue = config('queue.default');
-    scriptedModel(['turn' => [Reply::withText('Ano, vinyl děláme.'), ReplyTurns::forcedFails(), Reply::withText('Ve čtvrtek.'), ReplyTurns::forcedFails()], 'customer' => $customer]);
+    scriptedModel(['turn' => [ReplyTurns::call('Ano, vinyl děláme.'), Reply::withText('Ve čtvrtek.'), ReplyTurns::forcedFails()], 'check' => [ReplyTurns::checkPasses()], 'customer' => $customer]);
 
     $run = $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['zakaznik-se-dopta']]);
     $run->assertExitCode($exit);

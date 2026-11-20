@@ -4,10 +4,13 @@ namespace App\Domain\Proposals\Subjects\Room;
 
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Events\CueSubject;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomRedirect;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Návrh v místnosti (CONTEXT: Místnost): odpověď zákazníkovi, předání, otázka k zákazníkovi.
@@ -54,5 +57,17 @@ final readonly class RoomSubject implements ProposalSubject
     public function mergedIds(string $id): array
     {
         return RoomRedirect::merged($id);
+    }
+
+    /**
+     * Návrhy, které v místnosti `$roomId` čekají na rozhodnutí řemeslníka ({@see ProposalStatus::open()}), i v místnostech
+     * s ní sloučených: návrh zůstává v místnosti, kde vznikl ({@see self::mergedIds()}). Čte ve firmě z kontextu volajícího.
+     *
+     * @return Builder<Proposal>
+     */
+    public static function openIn(string $roomId): Builder
+    {
+        return Proposal::query()->where('subject_type', self::NAME)->whereIn('subject_id', RoomRedirect::merged($roomId))
+            ->whereIn('status', ProposalStatus::open());
     }
 }

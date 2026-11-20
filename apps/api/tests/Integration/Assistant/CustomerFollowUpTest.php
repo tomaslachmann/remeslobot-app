@@ -105,7 +105,7 @@ it('sleva z jeho slov jde přes kartu: žádná druhá šablona předání ani n
 
     $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník vám slevu dá a pošle vám nabídku.', [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
 
-    expect(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, ReplyTurns::PENDING_TEXT])
+    expect(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(Turns::handoffs($company))->toHaveCount(1)
         ->and(FollowUpTurns::cards($company))->toHaveCount(1)
         ->and(json_decode(FollowUpTurns::cards($company)[0]->payload, true)['command']['input']['reply']['text'])->toBe('Řemeslník vám slevu dá a pošle vám nabídku.')
@@ -125,7 +125,7 @@ it('po schválení karty dostane zákazník přesně text, který řemeslník vi
     Proposals::answer($company, Proposals::tradesman($company), FollowUpTurns::cards($company)[0]->id, ['decision' => 'approve']);
     app(EventConsumers::class)->run();
 
-    expect(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, ReplyTurns::PENDING_TEXT, 'Řemeslník vám slevu dá.']);
+    expect(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, 'Řemeslník vám slevu dá.']);
 });
 
 it('co cenu, termín ani slevu neříká, odejde samo a řemeslník žádnou kartu nedostane', function () {

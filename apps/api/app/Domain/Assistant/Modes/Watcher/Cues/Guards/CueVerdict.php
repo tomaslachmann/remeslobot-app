@@ -83,12 +83,32 @@ final readonly class CueVerdict
             ->min('due_at');
         $dueAt = is_string($running) ? CarbonImmutable::parse($running) : $now->addMinutes(Config::integer('assistant.cues.batch_minutes'));
 
-        return new self([
+        return new self(self::deferral($dueAt, $now));
+    }
+
+    /**
+     * Odklad na pevný čas: podnět nebudí hned, počká do `$dueAt` a pak ho vezme tah (stráž ho podruhé
+     * neodloží, protože `batched_at` je vyplněné). Nic se neztratí, podnět dál existuje. Dávku
+     * v `due_at` budí plánovač stejně jako u {@see self::batch()}.
+     */
+    public static function postpone(CarbonImmutable $dueAt, CarbonImmutable $now): self
+    {
+        return new self(self::deferral($dueAt, $now));
+    }
+
+    /**
+     * Sloupce odloženého podnětu.
+     *
+     * @return array<string, mixed>
+     */
+    private static function deferral(CarbonImmutable $dueAt, CarbonImmutable $now): array
+    {
+        return [
             'due_at' => $dueAt,
             'batched_at' => $now,
             'wake_requested_at' => null,
             // Po půlnoci už podnět patří do nového dne firmy, do toho se počítá jeho tah.
             'local_date' => (string) Company::current()->timezone->localDate($dueAt),
-        ]);
+        ];
     }
 }

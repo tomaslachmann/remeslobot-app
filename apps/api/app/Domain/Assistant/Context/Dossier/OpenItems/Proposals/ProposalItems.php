@@ -2,7 +2,10 @@
 
 namespace App\Domain\Assistant\Context\Dossier\OpenItems\Proposals;
 
+use App\Domain\Actions\Rejection;
+use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
+use App\Domain\Assistant\Subjects\TopicCards;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
@@ -15,12 +18,16 @@ use Carbon\CarbonImmutable;
  * Co Bára řemeslníkovi k subjektu navrhla a on ještě nerozhodl (CONTEXT: Návrh), nejdéle čekající
  * první, i ze spojených míst ({@see PendingProposals::ofMerged()}). Nese i jejich znění, jak ho Bára napsala
  * ({@see ProposalWording}); slova zákazníka bez obalu ne (#1158, review #1177 S1-2).
+ *
+ * Každá karta nese zakázku (`job_id`: zakázka jejího termínu, u zakázky jako subjektu ta zakázka) a téma
+ * rozhodnutí (`topic`, {@see TopicCards::topicOf()}), pokud je má (#1200): Hlídač tak pozná, že na tu věc už
+ * karta čeká, a neptá se na ni znovu. Kód jen vybírá pole, o čem karta je, nečte z jejího znění.
  */
 final readonly class ProposalItems implements OpenItemSource
 {
     public const string NAME = 'waiting_for_tradesman';
 
-    public function __construct(private PendingProposals $pending, private ProposalTypes $types, private ProposalWording $wording) {}
+    public function __construct(private PendingProposals $pending, private ProposalTypes $types, private ProposalWording $wording, private TopicCards $topics) {}
 
     public function name(): string
     {
@@ -42,6 +49,22 @@ final readonly class ProposalItems implements OpenItemSource
             'type' => $proposal->type,
             'waiting_since' => IsoTimeRange::instantIn($proposal->created_at ?? $now, $timezone),
             ...(($text = $this->wording->of($proposal)) !== null ? ['text' => $text] : []),
+            ...(($jobId = $this->jobId($proposal, $focus['job_id'])) !== null ? ['job_id' => $jobId] : []),
+            ...(($topic = $this->topics->topicOf($proposal)) !== null ? ['topic' => $topic] : []),
         ], array_slice($pending, 0, $limit));
+    }
+
+    /** Zakázka karty: zakázka prvního termínu, na který odkazuje, jinak zakázka subjektu (`null`, když žádná). */
+    private function jobId(Proposal $proposal, ?string $subjectJob): ?string
+    {
+        try {
+            $appointments = $this->types->find($proposal->type)?->appointmentIds($proposal) ?? [];
+        } catch (Rejection) {
+            // Poškozený uložený obsah složku neshodí, karta jen zakázku nemá.
+            $appointments = [];
+        }
+        $job = $appointments === [] ? null : Appointment::query()->whereKey($appointments[0])->value('job_id');
+
+        return is_string($job) ? $job : $subjectJob;
     }
 }

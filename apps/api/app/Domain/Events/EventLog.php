@@ -117,6 +117,18 @@ final class EventLog
     }
 
     /**
+     * Událost firmy z `CompanyContext::run()` podle ID, nebo `null`, když v logu není (podnět nese ID události
+     * jako zdroj, test nebo starý zdroj ho nemusí mít).
+     */
+    public function findById(string $id): ?StoredEvent
+    {
+        CompanyContext::active();
+        $row = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', $id)->first() : null;
+
+        return $row instanceof stdClass ? StoredEvent::fromRow($row, $this->types) : null;
+    }
+
+    /**
      * Poslední událost typu `$type` nad agregátem `$aggregateId` ve firmě z `CompanyContext::run()`,
      * nebo `null`, když v logu není.
      *

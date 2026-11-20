@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final readonly class WaitingForTradesman
 {
-    public function __construct(private RoomResponses $responses, private ProposalTypes $types) {}
+    public function __construct(private RoomResponses $responses) {}
 
     /**
      * Zákazník v místnosti `$roomId` má šablonu `$template`, po její poslední zprávě mu nepřišla odpověď
@@ -46,7 +46,8 @@ final readonly class WaitingForTradesman
     /** @return list<string> jména druhů, na jejichž vyřízení zákazník čeká ({@see CustomerLeftWaitingType}) */
     private function awaitedTypes(): array
     {
-        $awaited = array_filter($this->types->all(), fn (ProposalType $type) => $type instanceof CustomerLeftWaitingType);
+        // Z kontejneru až tady: druhy návrhů vedou přes své moduly zpět k režimu zákazník, v konstruktoru by vznikl cyklus.
+        $awaited = array_filter(app(ProposalTypes::class)->all(), fn (ProposalType $type) => $type instanceof CustomerLeftWaitingType);
 
         return array_values(array_map(fn (ProposalType $type) => $type->name(), $awaited));
     }

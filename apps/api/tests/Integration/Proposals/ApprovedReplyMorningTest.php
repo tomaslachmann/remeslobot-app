@@ -193,7 +193,7 @@ it('schválená odpověď s volbou ráno čeká do začátku okna a pak odejde j
     Outbound::dispatch('2026-11-04 08:01');
 
     expect([$queued->status, Outbound::zulu($queued->held_until), $queued->initiated_by])->toBe([OutboundStatus::Queued, '2026-11-04 07:00', InitiatedBy::Reply])
-        ->and(Proposals::load($card['company'], $card['proposal'])->answer)->toBe(['decision' => 'approve', 'morning' => true])
+        ->and(Proposals::load($card['company'], $card['proposal'])->answer)->toEqual(['decision' => 'approve', 'morning' => true])
         ->and($sentBefore)->toBe([])
         ->and(Outbound::message($card['company'], $queued->id)->status)->toBe(OutboundStatus::Sent);
     morningSentOnce();

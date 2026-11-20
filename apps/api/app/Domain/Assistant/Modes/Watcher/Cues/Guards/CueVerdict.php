@@ -80,6 +80,8 @@ final readonly class CueVerdict
             ->where('status', CueStatus::Pending)
             ->whereNotNull('batched_at')
             ->where('due_at', '>', $now->toIso8601ZuluString('microsecond'))
+            // Jen dávka stropu: odklad stráže vlastního kroku (hodina) se jako dávka nebere, jinak by zdržel i časovač termínu.
+            ->where('due_at', '<=', $now->addMinutes(Config::integer('assistant.cues.batch_minutes'))->toIso8601ZuluString('microsecond'))
             ->min('due_at');
         $dueAt = is_string($running) ? CarbonImmutable::parse($running) : $now->addMinutes(Config::integer('assistant.cues.batch_minutes'));
 
@@ -87,8 +89,7 @@ final readonly class CueVerdict
     }
 
     /**
-     * `batched_at` značí „odložený, už se neodkládá“ u dávky i u tohoto odkladu; dávka nad měkkým stropem se k odloženému
-     * podnětu přidává záměrně (čeká nejvýš do jeho `due_at`).
+     * `batched_at` značí „odložený, už se neodkládá“ u dávky i u tohoto odkladu; dávka stropu se k odkladu nepřidává.
      *
      * Odklad na pevný čas: podnět nebudí hned, počká do `$dueAt` a pak ho vezme tah (stráž ho podruhé
      * neodloží, protože `batched_at` je vyplněné). Nic se neztratí, podnět dál existuje. Dávku

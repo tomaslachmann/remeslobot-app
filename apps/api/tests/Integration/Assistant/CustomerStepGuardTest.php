@@ -2,12 +2,16 @@
 
 use App\Domain\Appointments\Appointments as DomainAppointments;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Company;
+use App\Domain\SpendingCap\Cap\SpendingCap;
+use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Domain\Events\EventLog;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
@@ -149,3 +153,28 @@ it('krok jiného tahu nad touž místností budí hned, i když tah zákazníka 
     expect(customerStepCueOf($this->scene->company, 'appointment.requested')->batched_at)->toBeNull()
         ->and(customerStepWatcherJobs($this->scene->company))->toContain($room);
 })->with(['Hlídač' => [AssistantMode::Watcher], 'řemeslník' => [AssistantMode::Tradesman]]);
+
+it('vnořený krok Hlídače bez klíče těsně po tahu zákazníka se odloží (záměrný okraj)', function () {
+    customerStepHold($this->scene);
+    $this->scene->held($this->scene->assistant(), Appointments::slot('2026-11-11 09:00'));
+    HoldTurns::consumers();
+
+    expect(customerStepCueOf($this->scene->company, 'appointment.requested')->batched_at)->not->toBeNull();
+});
+
+it('nad měkkým stropem se časovač nepřidá k odkladu z tahu zákazníka: čeká jen dávku stropu, ne hodinu', function () {
+    customerStepHold($this->scene);
+    $room = HoldTurns::room($this->scene);
+    app()->instance(SpendingCap::class, new class implements SpendingCap
+    {
+        public function state(string $companyId): SpendingCapState
+        {
+            return SpendingCapState::Soft;
+        }
+    });
+
+    $timer = CompanyActions::run($this->scene->company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'))->data;
+    $cue = CompanyContext::run($this->scene->company->id, fn () => AssistantCue::query()->findOrFail($timer['cue_id']));
+
+    expect($cue->due_at->toIso8601String())->toBe(now()->addMinutes(30)->toIso8601String());
+});

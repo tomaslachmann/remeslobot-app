@@ -77,7 +77,8 @@ final readonly class CustomerStepGuard implements CueGuard
             return false;
         }
 
-        // Vnořený příkaz nemá klíč: parťák bez uživatele (ne za řemeslníka), zatímco běží tah zákazníka.
+        // Záměrný okraj: vnořený příkaz Hlídače bez klíče do 120 s po tahu zákazníka se odloží také (jen se odloží,
+        // nic se neztratí; hlídá to test). Vnořený příkaz nemá klíč: parťák bez uživatele (ne za řemeslníka), zatímco běží tah zákazníka.
         return $event->actorKind === ActorKind::Assistant->value && $event->actorId === null && $this->customerTurnIsFresh($cue, $now);
     }
 

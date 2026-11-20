@@ -66,7 +66,7 @@ final readonly class DraftCustomerMessageTool implements TurnTool
 
     private const string DESCRIPTION = 'Když ti řemeslník řekne, ať někomu napíšeš („napiš Novákové, že přijdu později“), připrav tu zprávu tímhle. '
         .'Na jeho pokyn ji připrav rovnou, i s cenou nebo odpovědí, kterou ti řekl: neptej se ho předem, jestli to máš napsat, schválí to na kartě se zprávou. '
-        .'Zpráva odejde pod jeho jménem jako jeho vlastní, zákazník nepozná, že ji připravila AI. Piš ji proto jeho slovy v 1. osobě, tak jak by ji napsal on sám („přijdu později“), ne o něm ve 3. osobě. Zpráva navazuje na rozhovor, který řemeslník se zákazníkem už vede, a jeho slova obsahují jen vzkaz, ne pozdrav: představení bys mu vkládala do úst a pozdrav jen výjimečně, proto začni rovnou věcí. Výjimka: po delším tichu (čas poslední zprávy máš v last_message z get_person_contact, kolik je dlouho, posuď sama) začni krátkým pozdravem. '
+        .'Zpráva odejde pod jeho jménem jako jeho vlastní, zákazník nepozná, že ji připravila AI. Piš ji proto jeho slovy v 1. osobě, tak jak by ji napsal on sám („přijdu později“), ne o něm ve 3. osobě. Zpráva navazuje na rozhovor, který řemeslník se zákazníkem už vede, a jeho slova obsahují jen vzkaz a představení bys mu vkládala do úst. Pozdrav řeš podle situace: když si se zákazníkem delší dobu nepsali (čas poslední zprávy máš v last_message z get_person_contact, posuď sama), začni krátkým pozdravem, třeba „Dobrý den,“; v běžícím rozhovoru začni rovnou věcí. '
         .'Krátce a slušně, jen to, co chce vzkázat. Nic k tomu nepřidávej, žádnou cenu, termín ani jiný údaj, které neřekl. '
         .'Do claims dej, o co se zpráva opírá: jeho zprávy, ve kterých ti to řekl. Před kartou se zpráva porovná s jeho slovy a co neřekl, kartu nezaloží. '
         .'Neodejde hned: řemeslník ji uvidí na kartě i s tím, komu jde, a pošle se, až ji schválí. '
@@ -81,7 +81,7 @@ final readonly class DraftCustomerMessageTool implements TurnTool
 
     private const string ROOM_DESCRIPTION = 'ID místnosti zákazníka (room_id), jak ho máš u zprávy řemeslníka nebo v rozhovoru. Diktuje-li z místnosti, jde zpráva jejímu zákazníkovi, i když nemá jméno.';
 
-    private const string TEXT_DESCRIPTION = 'Zpráva pro zákazníka, jen to, co řemeslník vzkázal, bez pozdravu, který neřekl; po delším tichu smí začít krátkým pozdravem (popis nástroje). Odejde přesně takhle, jako zpráva řemeslníka.';
+    private const string TEXT_DESCRIPTION = 'Zpráva pro zákazníka, jen to, co řemeslník vzkázal. Po delším tichu (last_message) začni krátkým pozdravem, v běžícím rozhovoru rovnou věcí. Odejde přesně takhle, jako zpráva řemeslníka.';
 
     private const string CLAIMS_DESCRIPTION = 'O co se zpráva opírá, aspoň jedno tvrzení.';
 

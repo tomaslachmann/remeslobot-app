@@ -4,13 +4,17 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
@@ -317,6 +321,39 @@ it('mezi předáními jen „ověřím a ozvu se“: ta odpovědí není, druhá
     Turns::run($company, $room);
 
     expect(waitingOnceTemplates($company, $room))->toBe([HandoffTemplate::NAME, ReplyPendingTemplate::NAME]);
+});
+
+it('tah karty poslal „ověřím a ozvu se“ a předání z dřívějška čeká: po zamítnutí karty „ozve se vám sám“ odejde', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+    FakeModel::swap([waitingOnceHandoff()]);
+    Turns::run($company, $room);
+    Rooms::sms($company, WAITING_ONCE_PHONE, 'A kolik by stál vinyl na 12 m²?');
+    FakeModel::swap([waitingOncePriceCall(PriceList::confirmedItem($company), 12, 'call_price'), ReplyTurns::checkPasses()]);
+    Turns::run($company, $room);
+
+    // Tah karty zákazníkovi slíbil odpověď; předání z prvního tahu pořád čeká, to ale slib neruší.
+    Proposals::answer($company, Proposals::tradesman($company), FollowUpTurns::cards($company)[0]->id, ['decision' => 'decline']);
+    Turns::drainEvents();
+
+    expect(waitingOnceTemplates($company, $room))->toBe([HandoffTemplate::NAME, ReplyPendingTemplate::NAME, PrincipalWillReplyTemplate::NAME]);
+});
+
+it('karta bez tahu pořád čeká: druhá šablona předání neodejde', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+    FakeModel::swap([waitingOnceHandoff()]);
+    Turns::run($company, $room);
+    DB::connection(Connections::OWNER)->table('proposals')->where('type', 'question')->update(['status' => 'withdrawn']);
+    // Kartu bez tahu zakládá kód mimo tah (třeba otázka na víkend), řemeslník na ni pořád neodpověděl.
+    $card = new RaiseProposal(QuestionType::NAME, RoomSubject::NAME, $room, ['kind' => 'text', 'text' => 'Poslat to i o víkendu?', 'options' => ['Ano', 'Ne']], 'test:no-turn');
+    expect(Proposals::send($company, $card)->ok())->toBeTrue();
+    Rooms::sms($company, WAITING_ONCE_PHONE, 'Tak jak to vypadá s tou slevou?');
+    FakeModel::swap([waitingOnceHandoff('call_again')]);
+
+    Turns::run($company, $room);
+
+    expect(waitingOnceTemplates($company, $room))->toBe([HandoffTemplate::NAME]);
 });
 
 it('„mluvím jen já“: zamítnutá druhá karta „ozve se vám sám“ nepošle a řemeslníkovi nehlásí, že zprávu poslat nešlo', function () {

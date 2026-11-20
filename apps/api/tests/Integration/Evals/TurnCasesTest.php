@@ -48,7 +48,7 @@ beforeEach(function () {
 
 afterEach(fn () => File::deleteDirectory($this->reports));
 
-/** @param  array{turn?: list<Reply|Closure(Prompt): Reply>, customer?: list<Reply>}  $script */
+/** @param  array{turn?: list<Reply|Closure(Prompt): Reply>, check?: list<Reply>, customer?: list<Reply>}  $script */
 function scriptedModel(array $script): FakeModel
 {
     return ScriptedModel::swap($script);
@@ -98,12 +98,13 @@ it('ukázkové případy projdou: seed, tahy, simulovaný zákazník, trajektori
             // mimo schéma (#1070).
             Reply::withText('Stojí to 1 500 Kč.'),
             ReplyTurns::forcedFails(),
-            // zakaznik-se-dopta: dva tahy, na každou zprávu zákazníka jeden.
-            Reply::withText('Ano, vinyl děláme.'),
-            ReplyTurns::forcedFails(),
+            // zakaznik-se-dopta: dva tahy, na každou zprávu zákazníka jeden. První odpoví, druhý skončí zálohou
+            // a zákazník dostane šablonu předání (`last_message` případu).
+            ReplyTurns::call('Ano, vinyl děláme.'),
             Reply::withText('Ve čtvrtek.'),
             ReplyTurns::forcedFails(),
         ],
+        'check' => [ReplyTurns::checkPasses()],
         // Jedna další zpráva (`max_messages: 1`), pak už se zákazníka nikdo neptá.
         'customer' => [customerSays('A kdy byste mohli přijet?')],
     ]);
@@ -132,10 +133,9 @@ it('ukázkové případy projdou: seed, tahy, simulovaný zákazník, trajektori
 
     // Eval nic neposlal ven: každá odchozí zpráva prošla dispečerem do kanálu, který nic nepošle
     // (`sent` u poskytovatele `eval`, nikdy znovu neodejde), oznámení AI jen v první zprávě
-    // místnosti. Job ani nezpracovaná událost pro workery nezůstaly. Druhá šablona předání v zakaznik-se-dopta neodejde:
-    // předání čeká a řemeslník se neozval (#1182, „Ticho je OK“).
+    // místnosti. Job ani nezpracovaná událost pro workery nezůstaly.
     $outbound = DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->get();
-    expect($outbound)->toHaveCount(2)
+    expect($outbound)->toHaveCount(3)
         ->and($outbound->pluck('status')->unique()->all())->toBe(['sent'])
         ->and($outbound->pluck('provider')->unique()->all())->toBe([EvalTransport::PROVIDER])
         ->and($outbound->where('ai_disclosure', true)->count())->toBe(2)
@@ -351,7 +351,7 @@ it('zprávy seedu do dvou místností (dva zákazníci) jsou chyba běhu dřív,
 
 it('po sadě vrátí frontu, skutečné odeslání kanálů i hodiny, i když běh spadne', function (array $customer, int $exit, array $sent) {
     $queue = config('queue.default');
-    scriptedModel(['turn' => [Reply::withText('Ano, vinyl děláme.'), ReplyTurns::forcedFails(), Reply::withText('Ve čtvrtek.'), ReplyTurns::forcedFails()], 'customer' => $customer]);
+    scriptedModel(['turn' => [ReplyTurns::call('Ano, vinyl děláme.'), Reply::withText('Ve čtvrtek.'), ReplyTurns::forcedFails()], 'check' => [ReplyTurns::checkPasses()], 'customer' => $customer]);
 
     $run = $this->artisan('evals:run', ['--path' => EXAMPLES, '--case' => ['zakaznik-se-dopta']]);
     $run->assertExitCode($exit);
@@ -363,8 +363,7 @@ it('po sadě vrátí frontu, skutečné odeslání kanálů i hodiny, i když b�
         ->and(config('queue.default'))->toBe($queue)
         ->and(app(Transports::class)->find('sms'))->not->toBeInstanceOf(EvalTransport::class);
 })->with([
-    // Druhá šablona předání neodejde, předání čeká (#1182).
-    'běh prošel' => [[customerSays('A kdy byste mohli přijet?')], 0, ['sent']],
+    'běh prošel' => [[customerSays('A kdy byste mohli přijet?')], 0, ['sent', 'sent']],
     'běh spadl (zákazník bez odpovědi)' => [[], 1, ['sent']],
 ]);
 

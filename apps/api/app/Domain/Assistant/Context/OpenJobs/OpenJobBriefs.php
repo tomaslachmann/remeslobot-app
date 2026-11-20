@@ -28,7 +28,17 @@ final readonly class OpenJobBriefs
      */
     public function of(?string $personId): array
     {
-        $jobs = $this->jobs->open($personId);
+        return self::attach($this->jobs->open($personId));
+    }
+
+    /**
+     * Připojí k zakázkám jejich zápis (`null`, dokud žádný nevznikl), jedním dotazem. Sdílí ho složka Hlídače (#1200).
+     *
+     * @param  list<array{id: string, title: string, status: string, has_address: bool}>  $jobs
+     * @return list<array{id: string, title: string, status: string, has_address: bool, enquiry_brief: array{source: string, about: string, open: string}|null}>
+     */
+    public static function attach(array $jobs): array
+    {
         $briefs = EnquiryBrief::ofJobs(array_column($jobs, 'id'));
 
         return array_map(fn (array $job) => [...$job, 'enquiry_brief' => ($briefs[$job['id']] ?? null)?->forModel()], $jobs);

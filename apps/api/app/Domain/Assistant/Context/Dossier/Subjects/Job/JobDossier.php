@@ -7,6 +7,7 @@ use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Events\CueSubject;
+use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Jobs\Job;
 use App\Domain\Memories\MemorySubject;
 use App\Domain\Memories\Recall\Touched;
@@ -39,7 +40,12 @@ final readonly class JobDossier implements DossierSubject
 
         return [
             'who' => [
-                'job_details' => [...CustomerJobs::facts($job), ...($this->reviews->among([$job->id]) === [] ? [] : ['under_review' => true])],
+                'job_details' => [
+                    ...CustomerJobs::facts($job),
+                    ...($this->reviews->among([$job->id]) === [] ? [] : ['under_review' => true]),
+                    // Zápis poptávky (#1200): co je otevřené a na kom to stojí; Hlídač ho smí přepsat, když se něco uzavřelo.
+                    'enquiry_brief' => EnquiryBrief::ofJob($job->id)?->forModel(),
+                ],
                 'customer_name' => $customer?->display_name,
             ],
             'subject_ids' => [$job->id],

@@ -246,7 +246,7 @@ it('zpráva zákazníka v místnosti bez „mluvím jen já“: podnět nevznik�
         ->and(thinkingTurns($a))->toBe([]);
 });
 
-it('tah customer skončil předáním: podnět event k místnosti z proposal.raised a job watcher', function () {
+it('tah customer skončil předáním: podnět event k místnosti z proposal.raised, odložený o hodinu, job watcher nejde (#1200)', function () {
     $a = Companies::create('Hájek podlahy');
     runCueConsumers();
     $room = (string) Rooms::sms($a, '+420777123456', 'Kolik stojí výměna baterie?')->roomId;
@@ -263,7 +263,11 @@ it('tah customer skončil předáním: podnět event k místnosti z proposal.rai
         ->and($cues[0]->only(['subject_type', 'subject_id', 'kind', 'source_ref']))->toBe([
             'subject_type' => 'room', 'subject_id' => $room, 'kind' => CueKind::Event, 'source_ref' => lastEvent($a, 'proposal.raised')->id,
         ])
-        ->and(thinkingTurns($a))->toBe([['room', $room]]);
+        // Předání je vlastní krok Báry z tahu zákazníka: řemeslník už má kartu, Hlídač počká (CustomerStepGuard).
+        ->and($cues[0]->status)->toBe(CueStatus::Pending)
+        ->and($cues[0]->batched_at)->not->toBeNull()
+        ->and($cues[0]->due_at->toIso8601String())->toBe(now()->addMinutes(60)->toIso8601String())
+        ->and(thinkingTurns($a))->toBe([]);
 });
 
 it('zpráva zákazníka v místnosti „mluvím jen já“: podnět vzniká', function () {

@@ -1,6 +1,5 @@
 <?php
 
-use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Appointments as DomainAppointments;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues;

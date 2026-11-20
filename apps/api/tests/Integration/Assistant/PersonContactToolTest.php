@@ -17,6 +17,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\People;
 use Tests\Support\Rooms;
+use Tests\Support\Rooms\RecordingOutbound;
 
 /*
  * Nástroj `get_person_contact` (#704): řemeslník se Báry zeptá na telefon nebo e-mail člověka a dostane
@@ -220,19 +221,10 @@ it('poslední zpráva, která k zákazníkovi nedošla (stažená, nedoručená)
     $scene = Appointments::scene();
     People::create($scene->company, 'Jana Nováková', '+420777555444');
     $first = Rooms::sms($scene->company, '+420777555444', 'Dobrý den, kape mi kohoutek.');
-    $second = Rooms::sms($scene->company, '+420777555444', 'Zpráva, která nedošla.');
+    // Odchozí zpráva vznikne akcí jako v aplikaci; stav, který určuje, jestli došla, a čas se přepíšou.
+    $dropped = RecordingOutbound::write($scene->company, (string) $first->roomId);
     DB::connection(Connections::OWNER)->table('room_messages')->where('id', $first->messageId)->update(['created_at' => '2026-10-01 08:00:00+00']);
-    // Druhá zpráva je odchozí, která k zákazníkovi nedošla; pole, která odchozí zpráva musí mít, doplní změna.
-    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $second->messageId)->update([
-        'created_at' => '2026-10-02 08:00:00+00',
-        'direction' => 'outbound',
-        'author_kind' => 'tradesman',
-        'status' => $status,
-        'initiated_by' => 'tradesman',
-        'dispatch_after' => '2026-10-02 08:00:00+00',
-        'local_date' => '2026-10-02',
-        'send_window' => 'company',
-    ]);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $dropped)->update(['created_at' => '2026-10-02 08:00:00+00', 'status' => $status]);
 
     $body = contactBody(contactCall($scene, ['name' => 'Jana Nováková']));
 

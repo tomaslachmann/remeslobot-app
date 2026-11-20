@@ -10,10 +10,7 @@ use App\Domain\Company\Company;
 use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
-use App\Domain\Rooms\Outbound\QuietHours;
-use App\Domain\Rooms\Outbound\Windows\MessageWindows;
-use App\Domain\Rooms\RoomTimeline;
-use App\Support\Time\NoHolidays;
+use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use Carbon\CarbonImmutable;
 use LogicException;
 
@@ -36,28 +33,18 @@ final readonly class TradesmanMessages
 {
     public function __construct(
         private CustomerOutbox $outbox,
-        private QuietHours $quietHours,
-        private MessageWindows $windows,
-        private RoomTimeline $timeline,
+        private MorningSend $morning,
     ) {}
 
     /**
      * „Ráno v …“ (#465, rozhodnutí zakladatele 16. 11. 2026, varianta B): kdy by teď napsaná zpráva
-     * s touto volbou odešla, tedy začátek okna zpráv firmy ({@see TradesmanText::WINDOW}) ve zdi.
-     * Volba je jen v noci, mimo zeď 06:00–22:00 času firmy ({@see QuietHours::wall()}), vedle
-     * výchozího „Poslat“; přes den `null`. `null` i když firma okno zpráv vypnula, ráno pak není
-     * kdy. Firma je z aktivního kontextu.
+     * s touto volbou odešla, tedy začátek okna zpráv firmy ({@see TradesmanText::WINDOW}) ve zdi
+     * ({@see MorningSend::at()}). Volba je jen v noci, vedle výchozího „Poslat“; přes den `null`,
+     * stejně jako když firma okno zpráv vypnula. Firma je z aktivního kontextu.
      */
     public function morning(Company $company): ?CarbonImmutable
     {
-        // Hodiny databáze jako zařazení zprávy (#756 A5).
-        $now = $this->timeline->clock();
-        $wallOpens = QuietHours::wall($company)->nextOpening($now, new NoHolidays);
-        if ($wallOpens === null || $wallOpens->equalTo($now)) {
-            return null;
-        }
-
-        return $this->quietHours->opensAt($company, $now, $this->windows->get(TradesmanText::WINDOW)->of($company));
+        return $this->morning->at($company, TradesmanText::WINDOW);
     }
 
     /**

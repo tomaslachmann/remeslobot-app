@@ -32,6 +32,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * toho termínu v jakémkoli stavu, u návrhu bez termínu poptávky toho člověka od nejstarší; vždy jen
  * zakázky, které místo mají, s `site` ve stejném tvaru jako u zakázky v místnosti. Chybí, když
  * žádná taková není. Které to jsou, skládá {@see ProposalCards}.
+ * `morning_at` je okamžik, kdy by zpráva zákazníkovi po souhlasu s volbou „Ráno v …“ odešla (#465): je jen v noci
+ * u karty, která tu volbu mezi `answer_options` nabízí, jinak chybí.
  *
  * @property ProposalCard $resource
  */
@@ -39,7 +41,7 @@ final class OpenProposalResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, appointments: list<array<string, mixed>>, customer_message?: array<string, mixed>, customer?: array<string, mixed>, job_sites?: list<array<string, mixed>>, answer_options: list<array<string, mixed>>, free_text_field: string|null, requires_signature: bool, created_at: string, room_id: string|null, turn_id: string|null, supersedes_id?: string} */
+    /** @return array{id: string, type: string, status: string, payload: array<string, mixed>, appointments: list<array<string, mixed>>, customer_message?: array<string, mixed>, customer?: array<string, mixed>, job_sites?: list<array<string, mixed>>, answer_options: list<array<string, mixed>>, free_text_field: string|null, morning_at?: string, requires_signature: bool, created_at: string, room_id: string|null, turn_id: string|null, supersedes_id?: string} */
     public function toArray(Request $request): array
     {
         $open = $this->resource->open;
@@ -64,6 +66,7 @@ final class OpenProposalResource extends JsonResource
             ...($this->resource->jobSites === [] ? [] : ['job_sites' => array_map(fn (Job $job) => ['id' => $job->id, 'title' => $job->title, 'site' => RoomJobResource::site($job)], $this->resource->jobSites)]),
             'answer_options' => $open->options->choices,
             'free_text_field' => $open->options->freeTextField,
+            ...($open->options->morningAt === null ? [] : ['morning_at' => $open->options->morningAt->toIso8601ZuluString('microsecond')]),
             'requires_signature' => $proposal->requires_signature,
             'room_id' => $open->roomId,
             'turn_id' => $proposal->turn_id,

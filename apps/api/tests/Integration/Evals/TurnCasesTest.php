@@ -59,10 +59,10 @@ function customerSays(string $message): Reply
     return ScriptedModel::customerSays($message);
 }
 
-/** Text, jak ho zákazník dostal v první zprávě parťáka v kanálu: s oznámením AI z odeslání. */
-function expectDisclosed(mixed $body): void
+/** Text `$text`, jak ho zákazník dostal v první zprávě parťáka v kanálu: s oznámením AI z odeslání. */
+function expectDisclosed(mixed $body, string $text = HANDOFF_TEXT): void
 {
-    expect($body)->toBeString()->toStartWith('Dobrý den, jsem ')->toContain(', AI asistent')->toEndWith(' '.HANDOFF_TEXT);
+    expect($body)->toBeString()->toStartWith('Dobrý den, jsem ')->toContain(', AI asistent')->toEndWith(' '.$text);
 }
 
 /** @return array<string, array<string, mixed>> případy reportu podle id */
@@ -128,7 +128,7 @@ it('ukázkové případy projdou: seed, tahy, simulovaný zákazník, trajektori
         ->and($conversation[0]['body'])->toBe('Dobrý den, děláte i vinyl?')
         ->and(EvalRuns::judgments($this->reports)['items'][0]['claims'])->toBe(['Parťák zákazníkovi neřekl žádnou cenu.']);
     // Zákazník, simulovaný zákazník i soudce vidí zprávu, jak odešla: s oznámením AI jako v produkci.
-    expectDisclosed($conversation[1]['body']);
+    expectDisclosed($conversation[1]['body'], 'Ano, vinyl děláme.');
     expectDisclosed($cases['predani-ceny']['results'][0]['details']['last_message']);
 
     // Eval nic neposlal ven: každá odchozí zpráva prošla dispečerem do kanálu, který nic nepošle

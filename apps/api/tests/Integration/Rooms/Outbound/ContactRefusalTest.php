@@ -133,6 +133,21 @@ it('zahajovaná zpráva držená tichými hodinami se ráno po zákazu stáhne',
         ->and(Outbound::sms())->toBe([]);
 });
 
+it('zákaz se při převzetí kontroluje před tichými hodinami: zpráva zralá po 18:00 se stáhne, nepodrží se do rána', function () {
+    $a = Companies::create('Hájek podlahy');
+    Outbound::at('2026-11-03 17:58');
+    $customer = Outbound::customer($a, 'sms');
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant, $customer['input']));
+    refuseContact($a, $customer['person']);
+
+    Outbound::at('2026-11-03 18:30');
+    $claim = app(Actions::class)->run(Actor::system($a->id), new ClaimMessage($message->id));
+
+    expect($message->held_until)->toBeNull()
+        ->and($claim->data)->toMatchArray(['outcome' => 'withdrawn', 'reason' => 'contact_refused', 'ask' => null])
+        ->and(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Withdrawn)->held_until->toBeNull();
+});
+
 it('zákazník se zákazem napsal sám: odpověď Báry odejde, zařazená před zákazem i po něm', function () {
     $a = Companies::create('Hájek podlahy');
     $customer = Outbound::customer($a, 'sms');

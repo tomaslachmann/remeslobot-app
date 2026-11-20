@@ -1,0 +1,62 @@
+{
+  "id": "ChIJ3f8O1hGuDUcRrV5eOT0Ltx8",
+  "formattedAddress": "Lány 1, 583 01 Lány",
+  "addressComponents": [
+    {
+      "longText": "1",
+      "shortText": "1",
+      "types": [
+        "premise"
+      ],
+      "languageCode": "cs"
+    },
+    {
+      "longText": "Lány",
+      "shortText": "Lány",
+      "types": [
+        "locality",
+        "political"
+      ],
+      "languageCode": "cs"
+    },
+    {
+      "longText": "Havlíčkův Brod",
+      "shortText": "Havlíčkův Brod",
+      "types": [
+        "administrative_area_level_2",
+        "political"
+      ],
+      "languageCode": "cs"
+    },
+    {
+      "longText": "Kraj Vysočina",
+      "shortText": "Kraj Vysočina",
+      "types": [
+        "administrative_area_level_1",
+        "political"
+      ],
+      "languageCode": "cs"
+    },
+    {
+      "longText": "Česko",
+      "shortText": "CZ",
+      "types": [
+        "country",
+        "political"
+      ],
+      "languageCode": "cs"
+    },
+    {
+      "longText": "583 01",
+      "shortText": "583 01",
+      "types": [
+        "postal_code"
+      ],
+      "languageCode": "cs"
+    }
+  ],
+  "location": {
+    "latitude": 49.759735299999996,
+    "longitude": 15.7137636
+  }
+}

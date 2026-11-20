@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
@@ -15,12 +17,14 @@ use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
@@ -171,6 +175,26 @@ it('tah bez zápisu: po uspěvším nástroji u poptávky výsledek připomene z
     expect($results[0])->not->toContain($behind)
         ->and($results[1])->toContain($behind)
         ->and($results[2])->not->toContain($behind);
+});
+
+it('nástroj u poptávky, který neuspěl, zápis nepřipomene: poptávka nad denním stropem nevznikla', function () {
+    $scene = $this->scene;
+    $behind = sprintf(TurnContext::NOTES_BEHIND, UpdateEnquiryBriefTool::NAME);
+    // Denní strop poptávek zákazníka (#235) naplní stejná akce jako nástroj; poptávka scény se do něj může počítat taky.
+    foreach (range(1, OpenEnquiry::PER_DAY) as $i) {
+        app(Actions::class)->run(Actor::assistant($scene->company->id), new OpenEnquiry($scene->customerId, "Práce {$i}", 'sms', HoldTurns::room($scene), 'seed'), 'test:enquiry:'.Str::uuid7());
+    }
+
+    $model = briefTurn($scene, [
+        Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Obložení schodů', 'separate_job' => true], id: 'call_enquiry'),
+        Reply::withToolCall(OpenJobsTool::NAME, [], id: 'call_jobs'),
+        Reply::withText('Vyřídím.'),
+    ]);
+    $results = ReplyTurns::results($model);
+
+    expect($results[0][1])->toBeTrue()
+        ->and($results[0][0])->toStartWith('Poptávku nešlo založit')->not->toContain($behind)
+        ->and($results[1][0])->not->toContain($behind);
 });
 
 it('zápis má každá strana vlastním nástrojem: zákazník a telefon update_enquiry_brief, řemeslník a Hlídač update_job_brief', function () {

@@ -132,9 +132,10 @@ it('ukázkové případy projdou: seed, tahy, simulovaný zákazník, trajektori
 
     // Eval nic neposlal ven: každá odchozí zpráva prošla dispečerem do kanálu, který nic nepošle
     // (`sent` u poskytovatele `eval`, nikdy znovu neodejde), oznámení AI jen v první zprávě
-    // místnosti. Job ani nezpracovaná událost pro workery nezůstaly.
+    // místnosti. Job ani nezpracovaná událost pro workery nezůstaly. Druhá šablona předání v zakaznik-se-dopta neodejde:
+    // předání čeká a řemeslník se neozval (#1182, „Ticho je OK“).
     $outbound = DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->get();
-    expect($outbound)->toHaveCount(3)
+    expect($outbound)->toHaveCount(2)
         ->and($outbound->pluck('status')->unique()->all())->toBe(['sent'])
         ->and($outbound->pluck('provider')->unique()->all())->toBe([EvalTransport::PROVIDER])
         ->and($outbound->where('ai_disclosure', true)->count())->toBe(2)
@@ -362,7 +363,8 @@ it('po sadě vrátí frontu, skutečné odeslání kanálů i hodiny, i když b�
         ->and(config('queue.default'))->toBe($queue)
         ->and(app(Transports::class)->find('sms'))->not->toBeInstanceOf(EvalTransport::class);
 })->with([
-    'běh prošel' => [[customerSays('A kdy byste mohli přijet?')], 0, ['sent', 'sent']],
+    // Druhá šablona předání neodejde, předání čeká (#1182).
+    'běh prošel' => [[customerSays('A kdy byste mohli přijet?')], 0, ['sent']],
     'běh spadl (zákazník bez odpovědi)' => [[], 1, ['sent']],
 ]);
 

@@ -337,8 +337,7 @@ it('karta předání čeká v místnosti sloučené s místností zákazníka: d
     $company = Companies::create('Hájek podlahy');
     $person = People::create($company, 'Jana', WAITING_ONCE_PHONE);
     $hidden = Rooms::receive($company, new IncomingMessage('sms', 'test', 'hidden', 'Dáte mi slevu?', conversationKey: 'hidden'));
-    FakeModel::swap([Reply::withText('Předám.')]);
-    Turns::run($company, (string) $hidden->roomId);
+    Proposals::question($company, (string) $hidden->roomId);
     $room = (string) CompanyActions::run($company, new AssignRoom((string) $hidden->roomId, $person))->data['room_id'];
     // Šablonu předání zákazník má (k přesunuté zprávě), karta k ní čeká ve zdrojové místnosti.
     expect(Outbound::send($company, $room, Outbound::rendered(HandoffTemplate::NAME), InitiatedBy::Handoff, (string) $hidden->messageId)->ok())->toBeTrue();
@@ -348,5 +347,5 @@ it('karta předání čeká v místnosti sloučené s místností zákazníka: d
     Turns::run($company, $room);
 
     expect(waitingOnceTemplates($company, $room))->toBe([HandoffTemplate::NAME])
-        ->and(Turns::handoffs($company))->toHaveCount(2);
+        ->and(Turns::handoffs($company))->toHaveCount(1);
 });

@@ -89,7 +89,7 @@ final readonly class SaveJobAddressTool implements OpensEnquiry
         $schema = ['type' => 'object', 'properties' => [
             'address' => [...$text('Adresa místa práce slovy zákazníka.'), 'maxLength' => SetJobSite::MAX_ADDRESS_LENGTH],
             'place_id' => $text('Místo z nabídky, kterou ti tenhle nástroj vrátil v tomto tahu a které sedí s adresou zákazníka. Posílá se bez address.'),
-            'job_id' => $text('Otevřená zakázka zákazníka z list_open_jobs. Nutné, jen když jich má víc.'),
+            'job_id' => $text('Otevřená zakázka zákazníka z open_jobs v kontextu nebo z list_open_jobs. Nutné, jen když jich má víc.'),
             'title' => $text('Krátký název práce pro novou poptávku, když zákazník žádnou otevřenou zakázku nemá.'),
         ]];
 

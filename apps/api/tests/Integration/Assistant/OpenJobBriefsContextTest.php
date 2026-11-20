@@ -100,6 +100,29 @@ it('cizí, uzavřená a čekající na kontrolu zakázka v kontextu nejsou', fun
         ->and($system)->not->toContain($other->jobId)->not->toContain('Cizí poptávka')->not->toContain($held);
 });
 
+/*
+ * Kód hlídá dvě věci: zápis není téma scénáře (tvrzení o něj neprojde) a není podklad kontroly (ve vstupu kontroly
+ * není). Odpověď s cenou bez tvrzení jde přes kontrolu; že ji zamítne, tu říká falešný verdikt, skutečný soudce je #1180.
+ */
+it('zápis v kontextu druhého tahu není téma scénáře ani podklad kontroly; odpověď s cenou bez tvrzení jde přes kontrolu', function () {
+    $scene = $this->scene;
+    Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, 'Vinyl do obýváku. Cena 9 000 Kč, zaměření v úterý v 10:00.', 'Podklad neznám.'));
+
+    $model = briefedTurn($scene, 'Kolik to bude a kdy přijedete?', [
+        ReplyTurns::call('Bude to 9 000 Kč.', [['kind' => 'info', 'topic_id' => 'enquiry_brief']]),
+        ReplyTurns::call('Bude to 9 000 Kč a přijedeme v úterý v 10:00.', [], 'call_second'), ReplyTurns::checkFinds('9 000 Kč', 'v úterý v 10:00'),
+        Reply::withText('Předám to.'),
+    ]);
+    $checks = ReplyTurns::checkCalls($model);
+
+    expect(briefedRoom($model->prompts()[0])['open_jobs'][0]['enquiry_brief']['about'])->toContain('9 000 Kč')
+        ->and(ReplyTurns::results($model)[0][0])->toContain('Tvrzení 1 nemá oporu')
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and($checks)->toHaveCount(1)
+        ->and(json_encode(ReplyTurns::checkInput($checks[0]), JSON_UNESCAPED_UNICODE))->not->toContain('Vinyl')->not->toContain('Podklad neznám')
+        ->and(json_encode(Turns::outbound($scene->company, HoldTurns::room($scene)), JSON_UNESCAPED_UNICODE))->not->toContain('9 000');
+});
+
 it('zákazník bez rozdělané zakázky: kontext klíč open_jobs nemá', function () {
     $scene = HoldTurns::withoutOpenJob($this->scene);
 

@@ -256,7 +256,7 @@ it('9: po ask_tradesman tvrzení handoff s tématem other druhou kartu nezalož�
 it('9: po ask_tradesman ani handoff other vedle jiného tvrzení druhou kartu nezaloží', function () {
     $company = $this->scene->company;
     $room = FollowUpTurns::room($company);
-    FakeModel::swap([relayAsk(), ReplyTurns::call('Kde se bude pracovat? A {claim:2}.', [['kind' => 'info', 'topic_id' => 'work_intake'], relayHandoff()]), ReplyTurns::checkPasses()]);
+    FakeModel::swap([relayAsk(), ReplyTurns::call('Kde se bude pracovat? A {claim:2}.', [['kind' => 'info', 'topic_id' => 'company_profile'], relayHandoff()]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 
@@ -287,7 +287,7 @@ it('10: po ask_tradesman karta předání vznikne a dotaz se neztratí', functio
 it('10: vedle jiného tvrzení karta předání se slevou po ask_tradesman taky vznikne', function () {
     $company = $this->scene->company;
     $room = FollowUpTurns::room($company);
-    FakeModel::swap([relayAsk(), ReplyTurns::call('Kde se bude pracovat? A {claim:2}.', [['kind' => 'info', 'topic_id' => 'work_intake'], relayHandoff('discount', 2000)]), ReplyTurns::checkPasses()]);
+    FakeModel::swap([relayAsk(), ReplyTurns::call('Kde se bude pracovat? A {claim:2}.', [['kind' => 'info', 'topic_id' => 'company_profile'], relayHandoff('discount', 2000)]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 

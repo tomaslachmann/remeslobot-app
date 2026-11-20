@@ -97,6 +97,9 @@ final readonly class CompanyScript implements Script
 
     /**
      * Témata scénáře. `speaks_for` je zastupovaný člen se jménem ve všech pádech (#1061), jen když ho známe.
+     * Otázky na práci tu nejsou (#1197): na co se zákazníka zeptat, pozná Bára z pokynů režimu a ze zápisu
+     * poptávky, ne ze seznamu (zakladatel 18. 11. 2026: „my nebudeme delat formuláře to jde proti moji filozofii
+     * aplikace, jen to chce udělat pořádný briefing“). Doptávání tvrzením není, oporu ve scénáři nepotřebuje.
      *
      * @return list<ScriptEntry>
      */
@@ -108,8 +111,6 @@ final readonly class CompanyScript implements Script
         return [
             new ScriptEntry('company_profile', ['company_name' => $company->name, 'vat_payer' => $company->vat_payer]),
             ...($speaksFor === null ? [] : [new ScriptEntry('speaks_for', $speaksFor)]),
-            // TODO(#307): otázky ze seznámení podle oboru; zatím tři obecné (zakladatel 7. 11. 2026: „Nechat tři obecné (Recommended)“).
-            new ScriptEntry('work_intake', ['questions' => ['Co potřebujete udělat?', 'Kde se bude pracovat?', 'Jak velká je plocha nebo rozsah práce?']]),
             ...($return === null ? [] : [new ScriptEntry('return_date', [ScriptEntry::DATE => (string) $return, 'text' => "{$absent} je pryč, zpátky bude: ".SpokenTime::day($return)])]),
         ];
     }

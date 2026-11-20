@@ -162,7 +162,7 @@ it('věta pro zákazníka podle tématu nic nepřiznává ani neslibuje', functi
 it('první pokus s předáním neprošel a druhý předání nemá: otázka nevznikne', function () {
     [$company, $room] = handoffClaimRoom();
     FakeModel::swap([
-        ReplyTurns::call('Kde se bude pracovat?', [['kind' => 'info', 'topic_id' => 'work_intake'], handoffClaim()]),
+        ReplyTurns::call('Kde se bude pracovat?', [['kind' => 'info', 'topic_id' => 'company_profile'], handoffClaim()]),
         ReplyTurns::call('Kde se bude pracovat?', [], 'call_second'),
         ReplyTurns::checkPasses(),
     ]);
@@ -206,7 +206,7 @@ it('s povolením odejde cena s větou o slevě a sleva jde stejně řemeslníkov
 it('odpověď bez peněz odejde sama s větou o slevě, kontrola dostane předání jako otázku řemeslníkovi', function () {
     [$company, $room] = handoffClaimRoom();
     GrantedAreas::install(false);
-    $model = FakeModel::swap([ReplyTurns::call('Kde se bude pracovat? A {claim:2}.', [['kind' => 'info', 'topic_id' => 'work_intake'], handoffClaim()]), ReplyTurns::checkPasses()]);
+    $model = FakeModel::swap([ReplyTurns::call('Kde se bude pracovat? A {claim:2}.', [['kind' => 'info', 'topic_id' => 'company_profile'], handoffClaim()]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 
@@ -217,7 +217,7 @@ it('odpověď bez peněz odejde sama s větou o slevě, kontrola dostane předá
 
 it('dokud odpověď neprojde, otázka nevznikne, a věta o slevě v textu chybět nesmí', function () {
     [$company, $room] = handoffClaimRoom();
-    $claims = [['kind' => 'info', 'topic_id' => 'work_intake'], handoffClaim()];
+    $claims = [['kind' => 'info', 'topic_id' => 'company_profile'], handoffClaim()];
     $model = FakeModel::swap([
         ReplyTurns::call('Kde se bude pracovat?', $claims),
         ReplyTurns::call('Kde se bude pracovat? A {claim:2}.', $claims, 'call_second'),
@@ -248,7 +248,7 @@ it('cena mimo scénář vedle slevy: zákazník šablonu předání a sleva se n
 it('vedle odpovědi se čekající téma neopakuje: druhá karta nevznikne a řemeslník dostane zprávu', function () {
     [$company, $room] = handoffClaimRoom();
     handoffClaimWaiting($company, $room, 'A co potřebujete vědět?');
-    FakeModel::swap([ReplyTurns::call('Kde se bude pracovat? A {claim:2}.', [['kind' => 'info', 'topic_id' => 'work_intake'], handoffClaim()]), ReplyTurns::checkPasses()]);
+    FakeModel::swap([ReplyTurns::call('Kde se bude pracovat? A {claim:2}.', [['kind' => 'info', 'topic_id' => 'company_profile'], handoffClaim()]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 
@@ -260,7 +260,7 @@ it('vedle odpovědi se čekající téma neopakuje: druhá karta nevznikne a ře
 
 it('obnova tahu s odpovědí vedle předání: druhá otázka nevznikne', function () {
     [$company, $room] = handoffClaimRoom();
-    $model = FakeModel::swap([ReplyTurns::call('Kde se bude pracovat? A {claim:2}.', [['kind' => 'info', 'topic_id' => 'work_intake'], handoffClaim()]), ReplyTurns::checkPasses()]);
+    $model = FakeModel::swap([ReplyTurns::call('Kde se bude pracovat? A {claim:2}.', [['kind' => 'info', 'topic_id' => 'company_profile'], handoffClaim()]), ReplyTurns::checkPasses()]);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
 
     expect(fn () => Turns::run($company, $room))->toThrow(TurnFailed::class);

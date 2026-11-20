@@ -75,7 +75,8 @@ it('zákazník chce vinyl: scénář nese potvrzenou sazbu od 350 Kč/m² s ID',
         ->and($script->prices)->toHaveCount(1)
         ->and($script->promptText())->toContain($id, 'od 350 Kč/m²')->not->toContain($foreign, 'Jiná pokládka')
         ->and($script->topic('company_profile')?->content)->toBe(['company_name' => 'Hájek podlahy', 'vat_payer' => false])
-        ->and($script->topic('work_intake')?->content['questions'])->toHaveCount(3)
+        // Otázky na práci nejsou data scénáře (#1197, asistent, ne formulář): doptá se Bára podle pokynů.
+        ->and($script->topic('work_intake'))->toBeNull()
         ->and($script->template('confirm_reminder')?->content)->toBe(['requires' => 'appointment_id']);
 });
 
@@ -268,7 +269,7 @@ it('tvrzení info přijme přesně tahle témata; den návratu je termín a nov�
     $accepted = array_filter($script->topics, fn (ScriptEntry $topic) => $claim->support(['topic_id' => $topic->id], $script) === $topic->data());
 
     expect($script->topic('return_date'))->not->toBeNull()
-        ->and(array_values(array_map(fn (ScriptEntry $topic) => $topic->id, $accepted)))->toBe(['company_profile', 'work_intake']);
+        ->and(array_values(array_map(fn (ScriptEntry $topic) => $topic->id, $accepted)))->toBe(['company_profile']);
 });
 
 it('navazující nepřítomnosti: návrat je až po poslední, pozdější dovolená ho neposune', function () {

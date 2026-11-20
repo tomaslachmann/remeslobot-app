@@ -1,8 +1,11 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Message;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
+use App\Domain\Assistant\Context\TurnContext;
+use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
@@ -102,7 +105,9 @@ it('nová práce: poptávka zákazníka místnosti ze zdroje zprávy a zpráva �
             'subject' => RoomSubject::NAME.":{$message->roomId}",
             'tool_call_id' => 'call_enquiry',
         ]])
-        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(Turns::customerLimit() - 1, new ToolResult('call_enquiry', OpenEnquiryTool::created($job['id']))))
+        // Tah poptávku založil a zápis ještě nemá: výsledek připomene zápis (#1197).
+        ->and($model->prompts()[1]->messages[2])->toEqual(Message::toolResults(new ToolResult('call_enquiry', OpenEnquiryTool::created($job['id'])
+            ."\n\nV tomto tahu ti zbývá volání nástrojů: ".(Turns::customerLimit() - 1).'. '.sprintf(TurnContext::NOTES_BEHIND, UpdateEnquiryBriefTool::NAME))))
         // Tah skončil textem bez `reply_customer` a vynucená odpověď (#1070) neprošla, proto předání zůstává.
         ->and(Turns::handoffs($a))->toHaveCount(1);
 });

@@ -128,7 +128,9 @@ final readonly class AlternativeSlots
      *
      * TODO(#143): okna až podle adresy zákazníka z geokódování a podle vzdálenosti od bydliště,
      * pracoviště a ostatních schůzek; zakladatel: „nejdriv se bara zepta na adresu, co projde pres
-     * geo coding a az potom navrhne schuzky zalozene i na vzdalenosti“.
+     * geo coding a az potom navrhne schuzky zalozene i na vzdalenosti“. Zakladatel 19. 11. 2026 výběrem (#1197):
+     * „Důvod, ne podmínka“. Bára ví, proč adresu potřebuje, a zeptá se sama; termín bez adresy se neblokuje.
+     * Až okna půjdou podle vzdálenosti, bude adresa potřeba k výpočtu a Bára si o ni řekne.
      */
     public function windows(string $workerUserId, AppointmentKind $kind, TimeRange $period, CarbonImmutable $now, array $except = []): ?OfferableWindows
     {

@@ -206,11 +206,12 @@ it('u člověka s rozhovorem vrátí poslední zprávu v obalu historie s časem
 
     expect($body['last_message_age'])->toBe(['days' => 20, 'hours' => 480])
         ->and($body['last_message'])->toMatchArray([
-        'source' => 'sms',
-        'author' => 'customer',
-        'received_at' => '2026-10-02T14:30:00+02:00',
-        'body' => 'Ještě jednou děkuji.',
-    ])->and(array_keys($body))->toBe(['name', 'identifiers', 'last_message', 'last_message_age']);
+            'source' => 'sms',
+            'author' => 'customer',
+            'received_at' => '2026-10-02T14:30:00+02:00',
+            'body' => 'Ještě jednou děkuji.',
+        ])
+        ->and(array_keys($body))->toBe(['name', 'identifiers', 'last_message', 'last_message_age']);
 });
 
 it('člověk bez místnosti nemá last_message', function () {

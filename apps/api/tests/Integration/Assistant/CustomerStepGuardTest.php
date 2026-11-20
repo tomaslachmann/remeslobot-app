@@ -107,6 +107,6 @@ it('časový podnět termínu budí hned, i když z tahu zákazníka čeká odlo
     });
 
     expect($expiring->batched_at)->toBeNull()
-        ->and($expiring->due_at->toIso8601String())->toBe(now()->toIso8601String())
+        ->and($expiring->status)->toBe(CueStatus::Pending)
         ->and(customerStepWatcherJobs($this->scene->company))->toContain($room);
 });

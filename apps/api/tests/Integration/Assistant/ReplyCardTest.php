@@ -69,7 +69,7 @@ function replyCardRoom(Company $company): string
 /** Odpověď modelu s cenou položky `$id` za 12 m². */
 function replyCardCall(string $id, string $callId = 'call_reply'): Reply
 {
-    return ReplyTurns::call('Pokládka vinylu na 12 m² vyjde {claim:1}.', [['kind' => 'price', 'price_item_id' => $id, 'quantity' => 12]], $callId);
+    return ReplyTurns::call('Pokládka vinylu na 12 m² vyjde orientačně {claim:1}.', [['kind' => 'price', 'price_item_id' => $id, 'quantity' => 12]], $callId);
 }
 
 /** @return list<object> karty schválení firmy */
@@ -218,7 +218,7 @@ it('kontrola u karty najde slib bez tvrzení: karta nevznikne, model má další
     $id = PriceList::confirmedItem($company);
     $room = replyCardRoom($company);
     $model = FakeModel::swap([
-        ReplyTurns::call('Vyjde to {claim:1} a sleva 20 % je jistá.', [['kind' => 'price', 'price_item_id' => $id, 'quantity' => 12]]),
+        ReplyTurns::call('Vyjde to orientačně {claim:1} a sleva 20 % je jistá.', [['kind' => 'price', 'price_item_id' => $id, 'quantity' => 12]]),
         ReplyTurns::checkFinds('sleva 20 %'),
         replyCardCall($id, 'call_second'),
         ReplyTurns::checkPasses(),

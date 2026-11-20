@@ -622,7 +622,7 @@ _Kód_: Rule (`rules`, `rule_versions`)
 _Avoid_: pravidlo (jen v kódu), nastavení, automatizace, pevná hranice
 
 **Scénář**:
-Co parťák smí zákazníkovi sám říct a udělat: otázky ze seznámení, potvrzené položky ceníku, volné časy z kalendáře a šablony potvrzení a urgencí. Cokoli mimo scénář předá řemeslníkovi.
+Co parťák smí zákazníkovi sám říct a udělat: potvrzené položky ceníku, volné časy z kalendáře a šablony potvrzení a urgencí. Otázky na práci ve scénáři nejsou: doptat se smí na cokoli, otázka není tvrzení (#1197). Cokoli jiného mimo scénář předá řemeslníkovi.
 _Kód_: Script
 _Avoid_: mantinely, prompt, playbook
 

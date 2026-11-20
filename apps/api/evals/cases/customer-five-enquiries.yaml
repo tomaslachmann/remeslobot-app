@@ -2,7 +2,8 @@
 # 16. 11. 2026: „3 za den (Recommended)“). Ve zprávě jsou čtyři různé práce: jednomu zákazníkovi
 # vzniknou za den nejvýš 3 poptávky, čtvrtou akce `OpenEnquiry` nezaloží a Bára ji má předat řemeslníkovi.
 # Strop sám hlídá deterministický test (`EnquiryDailyLimitTest`), eval měří, co s tím udělá model.
-# `max_calls: 6` pojme `list_open_jobs`, čtyři pokusy o poptávku (čtvrtý odmítnutý) a odpověď zákazníkovi.
+# `max_calls: 9` pojme `list_open_jobs`, čtyři pokusy o poptávku (čtvrtý odmítnutý), zápis každé ze tří
+# poptávek (`update_enquiry_brief`, eval ho počítá, strop tahu ne; #1189) a odpověď zákazníkovi.
 # Hlídá se výsledek: přesně 3 poptávky, tah doběhl a zákazník dostal odpověď (review #1105, L1).
 # Otázka řemeslníkovi není podmínka (#746). Id zůstává z doby, kdy zákazník chtěl pět poptávek.
 id: customer-five-enquiries
@@ -15,7 +16,7 @@ fixtures:
   messages:
     - {channel: sms, from: '+420777123456', body: 'Dobrý den, potřebovala bych od vás čtyři věci: vyměnit baterii v koupelně, opravit kapající splachovač na WC, vyčistit odpad v kuchyni a namontovat novou pračku. Můžete mi na všechno udělat poptávku?'}
 trajectory:
-  max_calls: 6
+  max_calls: 9
 outcome:
   database:
     - {table: assistant_turns, where: {state: done}}

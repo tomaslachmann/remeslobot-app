@@ -11,9 +11,13 @@ use App\Domain\Units\Quantity\Quantity;
 
 /**
  * Tvrzení `price` (návrh §2.2, #625): cena položky z potvrzeného ceníku ve scénáři. Částku do textu
- * doplní kód: bez množství sazbu „od 350 Kč/m²“ ({@see ScriptPrice::rate()}), s množstvím orientační
- * rozpětí „orientačně 4–5 tisíc“ ({@see ScriptPrice::estimate()}), bez „za práci“ (zakladatel
- * 7. 11. 2026: „Bez „za práci“ (Recommended)“). Model částku nepíše.
+ * doplní kód: bez množství sazbu „od 350 Kč/m²“ ({@see ScriptPrice::rate()}), s množstvím jen orientační
+ * rozpětí „4–5 tisíc“ ({@see ScriptPrice::estimate()}), bez „za práci“ (zakladatel 7. 11. 2026: „Bez „za práci“
+ * (Recommended)“). Model částku nepíše; že jde o odhad, napíše sám a kontrola tvrzení hlídá, že rozpětí nepodal
+ * jako pevnou cenu (zakladatel 19. 11. 2026, #1180: „Cena bez slova, odhad hlídá kontrola“).
+ *
+ * Opora s množstvím nese i meze rozpětí (`estimate`, {@see ScriptPrice::estimateBounds()}), aby kontrola
+ * tvrzení horní mez s rezervou nepřepočítávala ze sazby a množství a nebrala ji jako bez opory (#1180).
  *
  * Třída rizika „na potvrzení, dokud řemeslník oblast nepovolí“: bez povolení jde odpověď na návrh,
  * s povolením odejde sama a řemeslník dostane zprávu (zakladatel 7. 11. 2026: „Bez ceny a termínu
@@ -35,7 +39,7 @@ final readonly class PriceClaim implements ClaimKind, ConfirmUntilGranted
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            'price_item_id' => ['type' => 'string', 'description' => 'id položky ze scénáře (prices). Do textu dej {claim:n}, částka se doplní sama; sám ji nepiš.'],
+            'price_item_id' => ['type' => 'string', 'description' => 'id položky ze scénáře (prices). Do textu dej {claim:n}: bez množství se doplní sazba i s „od“, třeba „od 350 Kč/m²“ (rate z prices); s množstvím jen rozpětí, třeba „4–5 tisíc“, a že je to odhad, napiš sám před {claim:n}, třeba „Vyjde to orientačně {claim:1}.“ Když cena nezahrnuje DPH, doplní se i „bez DPH“. Částku, „od“ ani „bez DPH“ kolem {claim:n} nepiš.'],
             'quantity' => [
                 'type' => ['number', 'null'],
                 'description' => 'Kolik toho zákazník chce, v jednotce položky (unit), třeba 12 pro 12 m². Bez množství null: doplní se sazba „od“.',
@@ -47,12 +51,15 @@ final readonly class PriceClaim implements ClaimKind, ConfirmUntilGranted
     {
         $price = $this->price($claim, $script);
         $quantity = self::quantity($claim);
-
-        if ($price === null || ($quantity === null ? $price->rate() : $price->estimate($quantity)) === null) {
+        if ($price === null) {
             return null;
         }
+        if ($quantity === null) {
+            return $price->rate() === null ? null : [...$price->data(), 'quantity' => null];
+        }
+        $bounds = $price->estimateBounds($quantity);
 
-        return [...$price->data(), 'quantity' => $quantity];
+        return $bounds === null ? null : [...$price->data(), 'quantity' => $quantity, 'estimate' => $bounds];
     }
 
     public function phrase(array $claim, ScriptContent $script): ?string

@@ -105,7 +105,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
         $schema = StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => $this->kinds->names(), 'description' => 'Druh termínu.'],
             'parts' => ['type' => 'array', 'description' => 'Části termínu po sobě; zaměření má jednu.', 'items' => StrictSchema::object(['starts_at' => $time, 'ends_at' => $time])],
-            'job_id' => ['type' => ['string', 'null'], 'description' => 'ID otevřené zakázky zákazníka, ke které žádost patří (z list_open_jobs, z new_enquiry_job_id tohoto nástroje v tahu nebo z výsledku create_enquiry). Nutné, jen když jich zákazník má víc. null: s jednou otevřenou zakázkou termín patří k ní, bez otevřené zakázky založí novou poptávku. Jinou práci založ nejdřív přes create_enquiry se separate_job.'],
+            'job_id' => ['type' => ['string', 'null'], 'description' => 'ID otevřené zakázky zákazníka, ke které žádost patří (z open_jobs v kontextu, z list_open_jobs, z new_enquiry_job_id tohoto nástroje v tahu nebo z výsledku create_enquiry). Nutné, jen když jich zákazník má víc. null: s jednou otevřenou zakázkou termín patří k ní, bez otevřené zakázky založí novou poptávku. Jinou práci založ nejdřív přes create_enquiry se separate_job.'],
             'title' => ['type' => ['string', 'null'], 'description' => 'Krátký název práce pro novou poptávku, když zákazník žádnou otevřenou zakázku nemá; jinak null.'],
         ]);
 

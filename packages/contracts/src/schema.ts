@@ -1877,6 +1877,8 @@ export interface components {
              * @description Návrh, který tento návrh právě nahradil (CONTEXT: Nahrazení otázky). Když z výpisu zmizí návrh, na který jiný návrh takto ukazuje, řemeslník ho nerozhodl: patří mu stopa „staženo, nahrazeno novější otázkou“, ne „Už vyřízeno.“. Ukazuje jen o článek zpět; úplný seznam nahrazených otázek dne je v `superseded_proposals` u dne rozhovoru. Chybí, když návrh žádný nenahradil.
              */
             supersedes_id?: string;
+            /** @description Okamžik, kdy by zpráva zákazníkovi po souhlasu s volbou „Ráno v …“ (`{"decision": "approve", "morning": true}` v `answer_options`) odešla: začátek okna zpráv firmy. Je jen mezi 22:00 a 06:00 času firmy u karty, která tu volbu nabízí; jinak chybí. Zpráva do té doby čeká a jde ji vrátit. */
+            morning_at?: string;
         };
         /** OpenProposalsResource */
         OpenProposalsResource: {

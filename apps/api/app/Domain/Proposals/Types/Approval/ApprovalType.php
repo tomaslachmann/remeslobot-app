@@ -8,6 +8,7 @@ use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
+use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -27,7 +28,8 @@ use App\Domain\Proposals\WithdrawnBy;
  * "input": {…}}}`). Text je nepovinný: bez něj větu složí aplikace z typu a vstupu příkazu
  * (jen odkazy, žádná kopie jména; rozhodnutí zakladatele 3. 11. 2026 k „Poslat znovu?“).
  * Text ze vstupu: {@see ComposedText}. Odpověď je `{"decision": "approve" | "decline"}`; souhlas je závazný
- * a u návrhu s podpisem ho musí podepsat zařízení. Podpis vyžaduje příkaz sám
+ * a u návrhu s podpisem ho musí podepsat zařízení. Příkaz se zprávou zákazníkovi ({@see OffersMorning}) přijme
+ * se souhlasem i volbu „Ráno v …“ (`"morning": true`, #465) a v noci ji nabídne jako další možnost. Podpis vyžaduje příkaz sám
  * ({@see DeferredCommand::requiresSignature()}), volající ho může jen přidat. Bez odpovědi nikdy nevyprší do
  * „schváleno“, jen po 24 h nabídne zrušení. Rozhodnutí řemeslníka je jeho zpráva parťákovi (#761,
  * zakladatel 8. 11. 2026: „Ano, pokračovat“), Bára tak ví, jak to dopadlo, a sama pokračuje
@@ -113,18 +115,34 @@ final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaiti
         return 'offer_cancel';
     }
 
+    /**
+     * „Ráno v …“ jde jen se souhlasem a jen u příkazu, který ji nabízí ({@see OffersMorning}). Přijme ji i mimo
+     * noc jako „Píšu sám“: když je okno zpráv firmy otevřené, zpráva nečeká.
+     */
     public function answer(Proposal $proposal, array $answer): Answer
     {
-        PayloadFields::only($answer, ['decision'], [], 'invalid_answer');
+        PayloadFields::only($answer, ['decision'], [OffersMorning::ANSWER], 'invalid_answer');
         $decision = PayloadFields::oneOf($answer, 'decision', [self::APPROVE, self::DECLINE], 'invalid_answer');
+        $morning = array_key_exists(OffersMorning::ANSWER, $answer) && PayloadFields::flag($answer, OffersMorning::ANSWER, 'invalid_answer');
 
-        return new Answer(['decision' => $decision], binding: $decision === self::APPROVE);
+        if ($morning && ($decision !== self::APPROVE || $this->morningCommand($proposal) === null)) {
+            throw new Rejection('invalid_answer', 'Ráno jde poslat jen schválenou zprávu zákazníkovi.');
+        }
+
+        return new Answer(['decision' => $decision, ...($morning ? [OffersMorning::ANSWER => true] : [])], binding: $decision === self::APPROVE);
     }
 
-    /** Souhlas návrhu, který vyžaduje podpis, nabízí taky; bez podpisu ho odpověď odmítne. */
+    /**
+     * Souhlas návrhu, který vyžaduje podpis, nabízí taky; bez podpisu ho odpověď odmítne. V noci u příkazu se
+     * zprávou zákazníkovi i souhlas s volbou „Ráno v …“ a okamžik, kdy by zpráva odešla ({@see OffersMorning::morning()}).
+     */
     public function answerOptions(Proposal $proposal): AnswerOptions
     {
-        return new AnswerOptions([['decision' => self::APPROVE], ['decision' => self::DECLINE]]);
+        $found = $this->morningCommand($proposal);
+        $morning = $found === null ? null : $found[0]->morning($found[1], $proposal->id);
+        $later = $morning === null ? [] : [['decision' => self::APPROVE, OffersMorning::ANSWER => true]];
+
+        return new AnswerOptions([['decision' => self::APPROVE], ...$later, ['decision' => self::DECLINE]], morningAt: $morning);
     }
 
     public function appointmentIds(Proposal $proposal): array
@@ -173,6 +191,23 @@ final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaiti
         };
 
         return $unsent && $this->customerInputId($proposal) !== null;
+    }
+
+    /**
+     * Příkaz návrhu, který nabízí „Ráno v …“, s jeho vstupem; jinak `null`, i u obsahu, který dnešní tvar nepřečte.
+     *
+     * @return array{OffersMorning, array<string, mixed>}|null
+     */
+    private function morningCommand(Proposal $proposal): ?array
+    {
+        try {
+            $call = $this->call($proposal->payload);
+        } catch (Rejection) {
+            return null;
+        }
+        $command = $this->commands->find($call->name);
+
+        return $command instanceof OffersMorning ? [$command, $call->input] : null;
     }
 
     /** @throws Rejection */

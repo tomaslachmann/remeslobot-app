@@ -5,8 +5,8 @@ namespace App\Domain\Assistant\FollowUp\LeftWaiting;
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
-use App\Domain\Assistant\Modes\Customer\CustomerDelivery;
 use App\Domain\Assistant\Replies\HandoffTemplate;
+use App\Domain\Assistant\Replies\Waiting\WaitingForTradesman;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
@@ -51,6 +51,7 @@ final readonly class CustomerLeftWaiting implements Consumer
         private CustomerOutbox $outbox,
         private MessageTemplates $templates,
         private UnsentWillReply $unsent,
+        private WaitingForTradesman $waiting,
     ) {}
 
     public function name(): string
@@ -101,7 +102,7 @@ final readonly class CustomerLeftWaiting implements Consumer
      * orchestrátora 15. 11. 2026, upřesněné po review #1098 na celý tah). Vrácená, stažená nebo nedoručená
      * šablona předání se nepočítá ({@see RoomMessage::keptTemplate()}). Stejně tak zákazník, kterému tah karty nic neposlal,
      * protože mu šablonu předání ušetřil: po té z dřívějška v místnosti `$room` pořád čeká a řemeslník se neozval
-     * ({@see CustomerDelivery::withholdsHandoff()}, #1182). Tah, který mu poslal „ověřím a ozvu se“, slíbil odpověď, ta
+     * ({@see WaitingForTradesman::withholds()}, #1182). Tah, který mu poslal „ověřím a ozvu se“, slíbil odpověď, ta
      * šablona přijde. Čte ve firmě z kontextu konzumenta.
      */
     private function handedOver(Proposal $proposal, string $room): bool
@@ -109,9 +110,8 @@ final readonly class CustomerLeftWaiting implements Consumer
         $turn = (string) $proposal->turn_id;
         $ofTurn = TurnKey::ofTurn($turn).'%';
 
-        // Doručení režimu zákazník se bere z kontejneru až tady: drží nástroje tahu, konzument je mezi prvními službami.
         return RoomMessage::keptTemplate(HandoffTemplate::NAME)->where('idempotency_key', 'like', $ofTurn)->exists()
-            || (RoomMessage::kept()->where('idempotency_key', 'like', $ofTurn)->doesntExist() && app(CustomerDelivery::class)->withholdsHandoff($room, $turn));
+            || (RoomMessage::kept()->where('idempotency_key', 'like', $ofTurn)->doesntExist() && $this->waiting->withholds($room, HandoffTemplate::NAME, $turn));
     }
 
     /** Nechalo vyřízení zákazníka čekat a slíbila mu to Bára v tahu se zákazníkem? */

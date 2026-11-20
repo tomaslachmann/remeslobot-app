@@ -13,16 +13,15 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnStop;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
+use App\Domain\Assistant\Replies\Waiting\WaitingForTradesman;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
-use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
-use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Responses\RoomResponses;
@@ -30,7 +29,6 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
 use LogicException;
 
@@ -53,6 +51,7 @@ final readonly class CustomerDelivery
         private TurnJournal $journal,
         private RoomResponses $responses,
         private UnheardConfirmations $unheard,
+        private WaitingForTradesman $waiting,
     ) {}
 
     /**
@@ -238,7 +237,7 @@ final readonly class CustomerDelivery
      * je termín, o kterém neví ({@see UnheardConfirmations}): po zprávě parťáka mu ho řekne pojistka #793. Jinak ne, když na ni
      * nebo na pozdější svou zprávu už reakci má (tah z karty, kdy nic nového nenapsal), a ne šablonu, která se neopakuje
      * ({@see MessageTemplate::repeatsWhileAwaitingAnswer()}, šablona předání), dokud se řemeslník neozval: po její poslední
-     * zprávě nepřišla odpověď a karta řemeslníkovi pořád čeká ({@see self::awaitsTradesman()}; zakladatel 20. 11. 2026:
+     * zprávě nepřišla odpověď a karta řemeslníkovi pořád čeká ({@see WaitingForTradesman::withholds()}; zakladatel 20. 11. 2026:
      * „Ticho je OK“). Rozhoduje stav a původ zpráv a stav karet, text se nečte (ADR 0041). Čte ve firmě z kontextu volajícího.
      */
     private function owed(AssistantTurn $turn, string $template, string $replyTo): bool
@@ -247,29 +246,7 @@ final readonly class CustomerDelivery
 
         return $this->unheard->appointments($room) !== []
             || (! $this->responses->respondedTo($room, $replyTo) && ($this->templates->get($template)->repeatsWhileAwaitingAnswer()
-                || ! $this->responses->awaitsAnswerAfter($room, $template) || ! $this->awaitsTradesman($room, $turn->id)));
-    }
-
-    /**
-     * Ušetří tah `$turnId` v místnosti `$roomId` šablonu předání, protože zákazník po té z dřívějška pořád čeká a řemeslník
-     * se neozval ({@see self::owed()})? Pro {@see CustomerLeftWaiting}: takový zákazník „ozve se vám sám“ už ví. Čte ve firmě
-     * z kontextu volajícího.
-     */
-    public function withholdsHandoff(string $roomId, string $turnId): bool
-    {
-        return $this->responses->awaitsAnswerAfter($roomId, HandoffTemplate::NAME) && $this->awaitsTradesman($roomId, $turnId);
-    }
-
-    /**
-     * Čeká v místnosti `$roomId` (i sloučené) karta, na kterou se řemeslník ještě neozval ({@see RoomSubject::openIn()})?
-     * Karta z tahu `$turnId` se nepočítá, to je nová věc, o které zákazník ještě nic nemá; počítá se jen nástupce dřívější
-     * karty (nahrazení, #221). Oznámení se nepočítá: je jen informace, odpověď řemeslník nedluží.
-     */
-    private function awaitsTradesman(string $roomId, string $turnId): bool
-    {
-        return RoomSubject::openIn($roomId)->where('type', '!=', NoticeType::NAME)
-            ->where(fn (Builder $card) => $card->whereNull('turn_id')->orWhere('turn_id', '!=', $turnId)->orWhereNotNull('supersedes_id'))
-            ->exists();
+                || ! $this->waiting->withholds($room, $template, $turn->id)));
     }
 
     /** Šablona k odpovědi na kartě: „ověřím a ozvu se“, v režimu „mluvím jen já“ šablona předání (#1071). */

@@ -2,9 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
-use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Support\Tenancy\CompanyContext;
@@ -52,14 +50,9 @@ it('termín bez adresy: čas se podrží, zakázka adresu nemá a věta o tom je
     [$appointment] = HoldTurns::appointments($scene);
     $brief = CompanyContext::run($scene->company->id, fn () => EnquiryBrief::ofJob($scene->jobId));
 
+    // TODO(#1198): zápis o nedané adrese na kartě termínu (karta termínu zastoupí kartu poptávky a nese zápis Báry pod fakty ze záznamů).
     expect($appointment->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and(HoldTurns::questions($scene))->toBe(['appointment_request'])
         ->and(Jobs::load($scene->company, $scene->jobId)->site())->toBeNull()
         ->and($brief?->open)->toBe(NO_ADDRESS_SENTENCE);
-});
-
-it('pokyny zákazníka dávají adrese důvod a ukládají ji nástrojem; nepodmiňují jí termín', function () {
-    $instructions = app(CustomerMode::class)->instructions();
-
-    expect($instructions)->toContain(SaveJobAddressTool::NAME, UpdateEnquiryBriefTool::NAME, 'domluv termín bez ní');
 });

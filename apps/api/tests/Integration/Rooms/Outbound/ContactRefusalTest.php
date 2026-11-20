@@ -27,6 +27,7 @@ use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Outbound\TestTransport;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Rooms;
 
 /*
  * Zákaz kontaktu na hranici odchozích zpráv (#1038, zakladatel 12. 11. 2026): zákazník řekl „nepište mi“ a Bára mu
@@ -147,6 +148,19 @@ it('zákaz se při převzetí kontroluje před tichými hodinami: zpráva zralá
         ->and($claim->data)->toMatchArray(['outcome' => 'withdrawn', 'reason' => 'contact_refused', 'ask' => null])
         ->and(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Withdrawn)->held_until->toBeNull();
 });
+
+it('místnost bez člověka (skryté číslo) zákaz nemá: zpráva každého původu, který zákaz drží, se zařadí a při převzetí odejde', function (InitiatedBy $origin) {
+    $a = Companies::create('Hájek podlahy');
+    $received = Rooms::sms($a, null, 'Kolik stojí podlaha?');
+    $room = (string) $received->roomId;
+    $message = Outbound::queued($a, Outbound::send($a, $room, refusalContent($origin), $origin, (string) $received->messageId));
+
+    Outbound::at('2026-11-03 10:02');
+    $claim = app(Actions::class)->run(Actor::system($a->id), new ClaimMessage($message->id));
+
+    expect(Outbound::roomPerson($a, $room))->toBeNull()
+        ->and($claim->data)->toMatchArray(['outcome' => 'dispatching']);
+})->with(['zahajovaná' => InitiatedBy::Assistant, 'šablona předání' => InitiatedBy::Handoff, 'ověřím a ozvu se' => InitiatedBy::ReplyPending]);
 
 it('zákazník se zákazem napsal sám: odpověď Báry odejde, zařazená před zákazem i po něm', function () {
     $a = Companies::create('Hájek podlahy');

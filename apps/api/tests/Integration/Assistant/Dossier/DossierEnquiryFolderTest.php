@@ -20,7 +20,7 @@ use Tests\Support\Proposals;
  * | čeká karta termínu zakázky | položka `waiting_for_tradesman` má `job_id` zakázky termínu a téma `work_date` |
  * | čeká oznámení bez zakázky a bez tématu | položka klíče `job_id` ani `topic` nemá |
  * | zakázka má zápis | je v `open_jobs` místnosti i v `job_details` zakázky, s označením z kódu |
- * | zakázka zápis nemá | klíč `enquiry_brief` chybí |
+ * | zakázka zápis nemá | `enquiry_brief` je `null` |
  *
  * „Teď“ je pondělí 9. 11. 2026 8:00.
  */
@@ -47,14 +47,14 @@ it('čekající karta termínu nese zakázku a téma, oznámení ani jedno', fun
         ->and($waiting[1])->not->toHaveKeys(['job_id', 'topic']);
 });
 
-it('zápis poptávky je v místnosti zákazníka i u zakázky, zakázka bez zápisu ho nemá', function () {
+it('zápis poptávky je v místnosti zákazníka i u zakázky, zakázka bez zápisu má `null`', function () {
     $without = Dossiers::of($this->scene->company, CueSubject::ROOM, $this->room);
     Jobs::run($this->scene->company, new KeepEnquiryBrief($this->scene->jobId, 'Vinyl do obýváku.', 'Zákazník slíbil fotky.'));
 
     $inRoom = Dossiers::of($this->scene->company, CueSubject::ROOM, $this->room)['who']['open_jobs'][0];
     $inJob = Dossiers::of($this->scene->company, CueSubject::JOB, $this->scene->jobId)['who']['job_details'];
 
-    expect($without['who']['open_jobs'][0])->not->toHaveKey('enquiry_brief')
+    expect($without['who']['open_jobs'][0]['enquiry_brief'])->toBeNull()
         ->and($inRoom['enquiry_brief'])->toBe(['source' => EnquiryBrief::SOURCE, 'about' => 'Vinyl do obýváku.', 'open' => 'Zákazník slíbil fotky.'])
         ->and($inJob['enquiry_brief'])->toBe($inRoom['enquiry_brief']);
 });

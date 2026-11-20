@@ -44,27 +44,40 @@ final readonly class ProposalItems implements OpenItemSource
         usort($pending, fn (Proposal $a, Proposal $b) => [$a->created_at, $a->id] <=> [$b->created_at, $b->id]);
         $timezone = Company::current()->timezone;
 
+        $shown = array_slice($pending, 0, $limit);
+        $jobs = $this->jobsOf($shown, $focus['job_id']);
+
         return array_map(fn (Proposal $proposal) => [
             'id' => $proposal->id,
             'type' => $proposal->type,
             'waiting_since' => IsoTimeRange::instantIn($proposal->created_at ?? $now, $timezone),
             ...(($text = $this->wording->of($proposal)) !== null ? ['text' => $text] : []),
-            ...(($jobId = $this->jobId($proposal, $focus['job_id'])) !== null ? ['job_id' => $jobId] : []),
+            ...(($jobId = $jobs[$proposal->id]) !== null ? ['job_id' => $jobId] : []),
             ...(($topic = $this->topics->topicOf($proposal)) !== null ? ['topic' => $topic] : []),
-        ], array_slice($pending, 0, $limit));
+        ], $shown);
     }
 
-    /** Zakázka karty: zakázka prvního termínu, na který odkazuje, jinak zakázka subjektu (`null`, když žádná). */
-    private function jobId(Proposal $proposal, ?string $subjectJob): ?string
+    /**
+     * Zakázka karet jedním dotazem: zakázka prvního termínu, na který karta odkazuje, jinak zakázka subjektu.
+     *
+     * @param  list<Proposal>  $proposals
+     * @return array<string, string|null> podle ID karty
+     */
+    private function jobsOf(array $proposals, ?string $subjectJob): array
     {
-        try {
-            $appointments = $this->types->find($proposal->type)?->appointmentIds($proposal) ?? [];
-        } catch (Rejection) {
-            // Poškozený uložený obsah složku neshodí, karta jen zakázku nemá.
-            $appointments = [];
+        $first = [];
+        foreach ($proposals as $proposal) {
+            try {
+                $first[$proposal->id] = ($this->types->find($proposal->type)?->appointmentIds($proposal) ?? [])[0] ?? null;
+            } catch (Rejection) {
+                // Poškozený uložený obsah složku neshodí, karta jen zakázku nemá.
+                $first[$proposal->id] = null;
+            }
         }
-        $job = $appointments === [] ? null : Appointment::query()->whereKey($appointments[0])->value('job_id');
+        $ids = array_values(array_unique(array_filter($first)));
+        /** @var array<string, string> $jobOf */
+        $jobOf = $ids === [] ? [] : Appointment::query()->whereIn('id', $ids)->pluck('job_id', 'id')->all();
 
-        return is_string($job) ? $job : $subjectJob;
+        return array_map(fn (?string $appointment) => $appointment === null ? $subjectJob : ($jobOf[strtolower($appointment)] ?? $subjectJob), $first);
     }
 }

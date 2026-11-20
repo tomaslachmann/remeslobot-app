@@ -87,6 +87,9 @@ final readonly class CueVerdict
     }
 
     /**
+     * `batched_at` značí „odložený, už se neodkládá“ u dávky i u tohoto odkladu; dávka nad měkkým stropem se k odloženému
+     * podnětu přidává záměrně (čeká nejvýš do jeho `due_at`).
+     *
      * Odklad na pevný čas: podnět nebudí hned, počká do `$dueAt` a pak ho vezme tah (stráž ho podruhé
      * neodloží, protože `batched_at` je vyplněné). Nic se neztratí, podnět dál existuje. Dávku
      * v `due_at` budí plánovač stejně jako u {@see self::batch()}.

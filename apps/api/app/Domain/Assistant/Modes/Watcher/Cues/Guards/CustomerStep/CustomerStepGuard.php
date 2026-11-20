@@ -5,17 +5,19 @@ namespace App\Domain\Assistant\Modes\Watcher\Cues\Guards\CustomerStep;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Internal\TurnRecord;
-use App\Domain\Assistant\Internal\TurnStepRecord;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueVerdict;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Jobs\JobCustomerRoom;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\TurnOrigins;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Vlastní krok Báry z tahu zákazníka Hlídače nebudí (#1200): co Bára právě udělala v rozhovoru se zákazníkem
@@ -26,10 +28,10 @@ use Illuminate\Support\Facades\Config;
  * Časové podněty termínu (`appointment.hold_expiring`, `appointment.unconfirmed`) způsobil časovač, ne krok
  * tahu zákazníka, takže stráží projdou a budí hned: lhůtu, kterou hlídají, tahle stráž nezdrží.
  *
- * Událost je vlastní krok tahu zákazníka, když ji způsobilo volání zapsané v krocích tahu režimu `customer`,
- * nebo ji nese tah v payloadu (předání), nebo ji parťák zapsal, zatímco nad touž místností (nebo místností
- * zákazníka zakázky) běží nebo před chvílí doběhl tah zákazníka: krok se do deníku zapíše až po události
- * a vnořený příkaz má vlastní záznam, takže jen podle deníku by konzument předběhl zápis.
+ * Událost je vlastní krok tahu zákazníka, když ji způsobil příkaz s klíčem tahu režimu `customer`, nebo ji nese
+ * tah zákazníka v payloadu (předání). Když tah jmenuje klíč nebo payload, rozhoduje jen jeho režim (krok Báry za
+ * řemeslníka ani krok Hlídače se neodkládá). Jen vnořený příkaz bez klíče se pozná podle času: parťák bez uživatele
+ * a nad místností běží nebo před chvílí doběhl tah zákazníka.
  */
 final readonly class CustomerStepGuard implements CueGuard
 {
@@ -63,35 +65,47 @@ final readonly class CustomerStepGuard implements CueGuard
 
     private function isCustomerStep(StoredEvent $event, AssistantCue $cue, CarbonImmutable $now): bool
     {
-        foreach ($this->turnIds($event) as $turnId) {
-            if ($this->origins->fromCustomer($turnId)) {
-                return true;
+        $turnIds = $this->turnIds($event);
+        if ($turnIds !== []) {
+            // Tah je jmenovaný (klíč příkazu, payload): rozhoduje jen jeho režim, čas se nehádá.
+            foreach ($turnIds as $turnId) {
+                if ($this->origins->fromCustomer($turnId)) {
+                    return true;
+                }
             }
+
+            return false;
         }
 
-        return $event->actorKind === ActorKind::Assistant->value && $this->customerTurnIsFresh($cue, $now);
+        // Vnořený příkaz nemá klíč: parťák bez uživatele (ne za řemeslníka), zatímco běží tah zákazníka.
+        return $event->actorKind === ActorKind::Assistant->value && $event->actorId === null && $this->customerTurnIsFresh($cue, $now);
     }
 
     /**
-     * Tahy, které událost způsobily: tah v payloadu (předání) a tahy, v jejichž krocích je příkaz události.
+     * Tahy, které událost jmenují: tah v payloadu (předání) a tah z idempotenčního klíče příkazu události
+     * (`turn:{turn_id}:…`, {@see TurnKey::turnId()}); klíč je zapsaný už v okamžiku události.
      *
      * @return list<string>
      */
     private function turnIds(StoredEvent $event): array
     {
         $inPayload = $event->payload['turn_id'] ?? null;
-        /** @var list<string> $inSteps */
-        $inSteps = TurnStepRecord::query()->where('action_invocation_id', $event->causationId)->pluck('turn_id')->all();
+        $key = DB::table('action_invocations')->where('id', $event->causationId)->value('idempotency_key');
+        $inKey = is_string($key) ? TurnKey::turnId($key) : null;
 
-        return [...(is_string($inPayload) ? [$inPayload] : []), ...$inSteps];
+        return array_values(array_filter([is_string($inPayload) ? $inPayload : null, $inKey]));
     }
 
-    /** Běží, nebo právě doběhl tah zákazníka v místnosti podnětu či v místnosti zákazníka zakázky podnětu? */
+    /** Běží, nebo právě doběhl tah zákazníka v místnosti podnětu, resp. v místnosti zákazníka zakázky podnětu? */
     private function customerTurnIsFresh(AssistantCue $cue, CarbonImmutable $now): bool
     {
-        $rooms = array_values(array_filter([$cue->subject_id, JobCustomerRoom::of($cue->subject_id)]));
+        $rooms = match ($cue->subject_type) {
+            CueSubject::ROOM => [$cue->subject_id],
+            CueSubject::JOB => array_filter([JobCustomerRoom::of($cue->subject_id)]),
+            default => [],
+        };
 
-        return TurnRecord::query()
+        return $rooms !== [] && TurnRecord::query()
             ->where('mode', AssistantMode::Customer->value)
             ->whereIn('subject_id', $rooms)
             ->where('updated_at', '>', $now->subSeconds(self::FRESH_SECONDS)->toIso8601ZuluString('microsecond'))

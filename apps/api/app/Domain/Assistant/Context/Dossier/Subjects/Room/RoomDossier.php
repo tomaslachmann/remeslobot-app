@@ -3,10 +3,10 @@
 namespace App\Domain\Assistant\Context\Dossier\Subjects\Room;
 
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
+use App\Domain\Assistant\Context\OpenJobs\OpenJobBriefs;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Events\CueSubject;
-use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Memories\MemorySubject;
 use App\Domain\Memories\Recall\Touched;
 use App\Domain\People\Person;
@@ -71,12 +71,7 @@ final readonly class RoomDossier implements DossierSubject
     {
         $jobs = $this->jobs->forTradesman()->open($personId);
         $held = $this->reviews->among(array_column($jobs, 'id'));
-        $briefs = EnquiryBrief::ofJobs(array_column($jobs, 'id'));
 
-        return array_map(fn (array $job) => [
-            ...$job,
-            ...(in_array($job['id'], $held, true) ? ['under_review' => true] : []),
-            ...(isset($briefs[$job['id']]) ? ['enquiry_brief' => $briefs[$job['id']]->forModel()] : []),
-        ], $jobs);
+        return array_map(fn (array $job) => [...$job, ...(in_array($job['id'], $held, true) ? ['under_review' => true] : [])], OpenJobBriefs::attach($jobs));
     }
 }

@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Actions\Actor;
+use App\Domain\Appointments\Appointments as DomainAppointments;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
@@ -7,6 +9,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventLog;
+use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -29,6 +32,8 @@ use Tests\Support\Risk\GrantedAreas;
  * |---|---|
  * | tah zákazníka podrží termín | podněty z jeho událostí jsou `pending` s `due_at` = teď + 60 min, job Hlídače nejde |
  * | uplyne odklad | tah podněty vezme, stráž je podruhé neodloží |
+ * | do minuty po tahu zákazníka jedná parťák za řemeslníka (bez klíče tahu, s uživatelem) | podnět budí hned |
+ * | krok Hlídače nebo tahu řemeslníka (klíč jejich tahu) nad touž místností hned po tahu zákazníka | podnět budí hned |
  * | tah zákazníka podrží termín, pak řemeslník podrží jiný a časovač vyvolá `hold_expiring` | podnět z časovače budí hned |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
@@ -110,3 +115,37 @@ it('časový podnět termínu budí hned, i když z tahu zákazníka čeká odlo
         ->and($expiring->status)->toBe(CueStatus::Pending)
         ->and(customerStepWatcherJobs($this->scene->company))->toContain($room);
 });
+
+/** Podnět z poslední události `$type`. */
+function customerStepCueOf(Company $company, string $type): AssistantCue
+{
+    return CompanyContext::run($company->id, function () use ($type) {
+        $event = app(EventLog::class)->find((int) DB::table('domain_events')->where('type', $type)->max('seq'));
+
+        return AssistantCue::query()->where('source_ref', $event->id)->firstOrFail();
+    });
+}
+
+it('parťák za řemeslníka do minuty po tahu zákazníka: podnět budí hned', function () {
+    customerStepHold($this->scene);
+    $room = HoldTurns::room($this->scene);
+    $this->scene->held($this->scene->assistantFor(), Appointments::slot('2026-11-11 09:00'));
+    HoldTurns::consumers();
+
+    expect(customerStepCueOf($this->scene->company, 'appointment.requested')->batched_at)->toBeNull()
+        ->and(customerStepWatcherJobs($this->scene->company))->toContain($room);
+});
+
+it('krok jiného tahu nad touž místností budí hned, i když tah zákazníka právě doběhl', function (AssistantMode $mode) {
+    customerStepHold($this->scene);
+    $room = HoldTurns::room($this->scene);
+    $turn = Turns::finished($this->scene->company, $mode, $room);
+    $actor = $mode === AssistantMode::Watcher ? $this->scene->assistant() : $this->scene->assistantFor();
+
+    $result = app(DomainAppointments::class)->hold($actor, $this->scene->jobId, $this->scene->workerId, \App\Domain\Calendar\AppointmentKind::Survey, [Appointments::slot('2026-11-11 09:00')], TurnKey::call($turn, 1, 0));
+    Appointments::ok($result);
+    HoldTurns::consumers();
+
+    expect(customerStepCueOf($this->scene->company, 'appointment.requested')->batched_at)->toBeNull()
+        ->and(customerStepWatcherJobs($this->scene->company))->toContain($room);
+})->with(['Hlídač' => [AssistantMode::Watcher], 'řemeslník' => [AssistantMode::Tradesman]]);

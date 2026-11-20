@@ -15,6 +15,7 @@ use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Internal\RoomRecords;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\Events\MessageQueued;
 use App\Domain\Rooms\Outbound\Limits\OutboundLimits;
@@ -42,6 +43,8 @@ use Carbon\CarbonImmutable;
  * v noci poslal „Ráno v …“ (`waitsForWindow`, #465), a do té doby jde vrátit.
  * Strop zahajovaných zpráv počítá odeslané zprávy, hlídá ho až převzetí ({@see OutboundLimits}).
  *
+ * Zákazníkovi se zákazem kontaktu (#1038) neodejde zpráva s původem, který zákaz drží: odmítnutí
+ * `contact_refused` ({@see CustomerStop}).
  * Režim „mluvím jen já“ pustí jen obsah, který smí ven bez řemeslníka (šablona předání,
  * schválená odpověď); jiný odmítne `silent_mode`. Jestli zpráva ven smí, uloží řádek
  * (`allowed_when_silent`, #1175): režim zapnutý po zařazení zprávu zastaví až při převzetí
@@ -100,15 +103,18 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
             throw new Rejection(RefuseOutbound::INPUT_GONE, 'Zpráva od zákazníka, na kterou to navazovalo, už tu není.');
         }
 
-        if (! $this->allowedWhenSilent && RoomCustomer::silent($room->id)) {
-            throw new Rejection(ClaimMessage::SILENT_MODE, 'Zákazník je v režimu „mluvím jen já“: dostane jen šablonu předání.');
+        $origin = app(MessageOrigins::class)->of($this->initiatedBy);
+        // Zákaz kontaktu a režim „mluvím jen já“ (#1038, #1175): stejná kontrola jako při převzetí.
+        $stop = CustomerStop::of($room->id, $origin, $this->allowedWhenSilent);
+        if ($stop !== null) {
+            throw new Rejection($stop->reason, $stop->text);
         }
 
         $company = Company::current();
         // Jedno čtení hodin databáze (#756 A5): okno na vrácení, tiché hodiny i den firmy z téhož okamžiku jako pořadí místnosti.
         $now = app(RoomTimeline::class)->clock();
         $window = app(MessageWindows::class)->get($this->sendWindow);
-        $opensAt = $this->waitsForWindow || app(MessageOrigins::class)->of($this->initiatedBy)->heldByQuietHours()
+        $opensAt = $this->waitsForWindow || $origin->heldByQuietHours()
             ? app(QuietHours::class)->opensAt($company, $now, $window->of($company)) ?? throw new Rejection(ClaimMessage::INITIATION_CLOSED, 'Řemeslník parťákovi zahajování zpráv vypnul.')
             : $now;
 

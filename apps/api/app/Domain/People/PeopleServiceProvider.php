@@ -3,6 +3,7 @@
 namespace App\Domain\People;
 
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\People\Events\PersonContactRefusalChanged;
 use App\Domain\People\Events\PersonCreated;
 use App\Domain\People\Events\PersonIdentifierAdded;
 use App\Domain\People\Events\PersonNamed;
@@ -31,7 +32,7 @@ final class PeopleServiceProvider extends ServiceProvider
 
         IdentifierTypes::bind($this->app, self::IDENTIFIER_TYPES);
 
-        $this->app->tag([PersonCreated::class, PersonRoleAdded::class, PersonIdentifierAdded::class, PersonNamed::class, PersonNameFormsRecorded::class, PersonUnverifiedContactRecorded::class, PersonReplyModeChanged::class], EventsServiceProvider::TYPES);
+        $this->app->tag([PersonCreated::class, PersonRoleAdded::class, PersonIdentifierAdded::class, PersonNamed::class, PersonNameFormsRecorded::class, PersonUnverifiedContactRecorded::class, PersonReplyModeChanged::class, PersonContactRefusalChanged::class], EventsServiceProvider::TYPES);
         $this->app->tag([PersonNamedTrigger::class], EventsServiceProvider::CONSUMERS);
     }
 }

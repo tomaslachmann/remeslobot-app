@@ -32,14 +32,14 @@ Z toho plyne pravidlo celého plánu: **nejdřív svislý řez od telefonu k mod
 
 **Data (1.–5. 11. 2026):** 136 sloučených PR, 133 zavřených ticketů (4, 24, 34, 55, 16 za den). Velikost PR: 44 do 15 souborů, 55 do 40, 10 do 60, 27 nad 60. Měření N (čtyři PR): druhé kolo review našlo skoro jen to, co mohlo vidět už první (9 z 10 nálezů, všechny L). Zakladatel k propadu tempa 5. 11.: „at nemame proste jeden ticket na 3 hodiny, to bychom deadline nestihli“.
 
-**Předpoklad plánu:** 15–20 ticketů za týden, tedy třetina až polovina pozorovaného tempa. Rozdíl je rezerva na pátek s odladěním, opravy chyb z reálného používání, Vánoce (fáze 7 má tři týdny) a generálku bez nových funkcí (fáze 18). Do fází je zařazeno 248 ticketů (244 otevřených `pilot-must`, 3 nové, #529) v 18 pracovních fázích, tj. průměrně 14 za týden; nejplnější fáze mají 20–23 včetně souhrnných a ručních.
+**Předpoklad plánu:** 15–20 ticketů za týden, tedy třetina až polovina pozorovaného tempa. Rozdíl je rezerva na pátek s odladěním, opravy chyb z reálného používání, Vánoce (fáze 7 má tři týdny) a generálku bez nových funkcí (fáze 19). Do fází je zařazeno 248 ticketů (244 otevřených `pilot-must`, 3 nové, #529) v 18 pracovních fázích, tj. průměrně 14 za týden; nejplnější fáze mají 20–23 včetně souhrnných a ručních.
 
 **Vejde se `pilot-must` do 1. 4. 2027?** Na papíře ano, s rezervou asi 40 % kapacity agentů. Pilot ale nestojí na tempu agentů, nýbrž na čtyřech řetězcích, které začínají u zakladatele:
 
 1. **Přepis řeči:** nahrávky ze stavby a měření providerů (#109) → gateway (#108) → mikrofon a blok v telefonu (#282, #283). Výsledek #109 je potřeba do 11. 12.
-2. **Telnyx:** české číslo s hlasem i SMS (#17) → SMS doopravdy (#241, #243, fáze 10) → telefon (#18, #250–#258, fáze 11–12). Registrace čísla má dlouhou dobu vyřízení; začít hned.
-3. **Server:** VPS až po novém roce (#329) → vše „doopravdy“ (SMS, e-mail, telefon, telefon v ruce mimo simulátor) je až od fáze 10.
-4. **Nativní plochy:** Apple Developer účet (do 5. 3. 2027), APNs, Firebase, skutečný iPhone a Android (#20, #245) → oznámení na zamčené obrazovce na skutečném telefonu a TestFlight pro generálku (fáze 18). Do té doby aplikace běží na zakladatelově iPhonu z Xcode bez licence: po 7 dnech se musí nainstalovat znovu, oznámení z APNs a přihlášení přes Apple tam nejdou, Face ID ano.
+2. **Telnyx:** české číslo s hlasem i SMS (#17) → SMS doopravdy (#241, #243, fáze 16) → telefon (#18, #250–#258, fáze 18). Registrace čísla má dlouhou dobu vyřízení; začít hned.
+3. **Server:** VPS až po novém roce (#329) → vše „doopravdy“ (SMS, e-mail, telefon, telefon v ruce mimo simulátor) je až od fáze 15.
+4. **Nativní plochy:** Apple Developer účet (do 5. 3. 2027), APNs, Firebase, skutečný iPhone a Android (#20, #245) → oznámení na zamčené obrazovce na skutečném telefonu a TestFlight pro generálku (fáze 19). Do té doby aplikace běží na zakladatelově iPhonu z Xcode bez licence: po 7 dnech se musí nainstalovat znovu, oznámení z APNs a přihlášení přes Apple tam nejdou, Face ID ano.
 
 Když se kterýkoli řetězec zpozdí o víc než dva týdny, datum pilotu drží jen škrtem. Co by se škrtalo, musí rozhodnout zakladatel (viz Otevřené otázky, bod 1); plán sám nic nevypouští („MY NIC NEVYPOUŠTÍME, JEN nedělame rovnou teď“, 2. 11. 2026).
 
@@ -49,7 +49,7 @@ Fáze jsou jen v GitHub Projectu č. 2: pole `Fáze` (výběr, 19 hodnot s datem
 
 ## Rozpočet na model
 
-Do 21. 11. 2026 je 100 € (počítáno 105 USD), utraceno 10,43 USD. Fáze 1 a 2 ho využijí: evaly tahu řemeslníka a zákazníka jsou v řádu dolarů, srovnání modelů nad 200 vstupy (#333) 20–40 USD, když zakladatel vstupy dodá do 17. 11. Po 21. 11. platí rozhodnutí zakladatele z 5. 11. 2026: „40–60 € měsíčně (Recommended)“. Plán od fáze 3 počítá s odhadem 5–15 USD týdně na evaly a od fáze 11 navíc s minutami Telnyxu a přepisu (odhad 10–20 € za fázi); útrata se dál píše do deníku.
+Do 21. 11. 2026 je 100 € (počítáno 105 USD), utraceno 10,43 USD. Fáze 1 a 2 ho využijí: evaly tahu řemeslníka a zákazníka jsou v řádu dolarů, srovnání modelů nad 200 vstupy (#333) 20–40 USD, když zakladatel vstupy dodá do 17. 11. Po 21. 11. platí rozhodnutí zakladatele z 5. 11. 2026: „40–60 € měsíčně (Recommended)“. Plán od fáze 3 počítá s odhadem 5–15 USD týdně na evaly a od fáze 16 navíc s minutami SMS a od fáze 18 s minutami Telnyxu a přepisu (odhad 10–20 € za fázi); útrata se dál píše do deníku.
 
 ## Ruční kroky zakladatele v příštích dvou týdnech
 
@@ -102,6 +102,8 @@ Zbývá:
 
 **Odladění:** týden rozpočtu. #221 pass^3 na Haiku 5.5 (10 případů, 2–3 kola: do 3 USD). Když zakladatel dodá vstupy do 17. 11., srovnání modelů #333 (Haiku 5.5 low, GPT-6 Luna přes Azure, Mistral Small 4; 20–40 USD) a doporučení modelu. Chyby v logice čekáme v ověření tvrzení proti scénáři (ceny, sloty), v kontrolním volání a v pokračování tahu po odpovědi řemeslníka. Čtyři tickety R s mutacemi před sloučením.
 
+**Po auditu 18. 11. 2026:** srovnání modelů #333 se teď nedělá a #333 se přesouvá později (zakladatel: „Srovnání nechat, živě ověřovat (Recommended)“); #221 se přesouvá za #1197 do fáze 3. Zastaralé je tedy měření #221 i srovnání #333 v odladění výše a vstupy #333 do 17. 11. níže.
+
 **Ručně zakladatel:** #19 do 12. 11.; #333 vstupy do 17. 11.; rozhodnutí o rozpočtu po 21. 11.; schválit tabulku testů #28, pokud ještě není (ticket ji má jako návrh).
 
 **Hotovo když:** scénář projde včetně slevy a injekce; 10 případů výlohy zelených nebo s tickety; útrata zapsaná v deníku.
@@ -136,7 +138,7 @@ Zbývá:
 **Ručně zakladatel:** rozpočet na API po 21. 11. je rozhodnutý, jen sledovat útratu v deníku.
 
 **Po auditu 18. 11. 2026 (rozhodnutí zakladatele výběrem, doslova):**
-- Kdy připomenout nepotvrzený termín: „Rozhoduje Bára myšlením (Recommended)“ (#231). Pevný kód drží jen nejzazší uvolnění termínu. Dnes běží vedle sebe čtyři rytmy (2 h a 24 h, uvolnění ve 12:00, `revisit_at`, tabulka #41) a staré konzumenty i Hlídač reagují na tytéž události. „#231 a #41 se přitahují k fázi 4“ (pole `Fáze` je k 21. 11. 2026 ještě drží ve fázi 5).
+- Kdy připomenout nepotvrzený termín: „Rozhoduje Bára myšlením (Recommended)“ (#231). Pevný kód drží jen nejzazší uvolnění termínu. Dnes běží vedle sebe čtyři rytmy (2 h a 24 h, uvolnění ve 12:00, `revisit_at`, tabulka #41) a staré konzumenty i Hlídač reagují na tytéž události. audit doporučil #231 a #41 přitáhnout k fázi 4; podle pole `Fáze` zůstávají ve fázi 5.
 - Eval Hlídače (#192): „Napsat teď, pustit později (Recommended)“. Případy „složka → rozhodnutí“ se napíší teď a ověří s falešným modelem, pustí se, až zakladatel povolí evaly. Fáze 4 se uzavře scénářem a živou sondou do $1. Nový ticket z auditu: #1210 (zákazník odvolá podržený termín: Bára ho uvolní a řekne to řemeslníkovi).
 - Test ticha (#248): „Denní strop karet, např. 5 (Recommended)“. Karty, které Hlídač sám založí řemeslníkovi, mají denní strop (např. 5), zbytek jde do večerní porady. Je to pojistka, ne pravidlo, kdy se ozvat; test ticha hlídá tento strop.
 - Deník „proč se Bára ozvala“ (#197): „Nechat ve fázi 11 (Recommended)“, po přečíslování je to fáze 12 (Šuplík). Větu o deníku se ze scénáře fáze 4 vyškrtne; při zkoušce se důvod přečte z databáze.
@@ -171,7 +173,7 @@ Návrh fáze (Fable, 18. 11. 2026) je v komentáři #1207 (oddíly 0–4), rozho
 
 **Tickety (pořadí):** U0 #1213 dokumenty (tenhle dokument, ADR 0044, CONTEXT), #1221 drobnosti sama („všimla jsem si“) a #1216 postřehy ve složce hned (po #263) → #1214 nabídka s důkazem (`propose_rule`, po #261) → #1215 odmítnutí se pamatuje, #1218 odpověď na otázku od zákazníka probudí myšlení, #1220 dohody v tahu zákazníka a tvrzení `agreement`, #1222 týden v kostce i s potvrzeným → #1201 „Mám si to pamatovat?“, #265 porada: návrh dohody z opakování, #433 návrh po třech stejných pokynech, #1219 krok říká, podle které dohody vznikl, a samovypnutí, #1217 postřeh: co řemeslník doplnil k poptávce (po #1197 a prototypu zápisu); #1223 eval případy průběžně. Přesunuté z jiných fází: #1201 (z fáze 2), #265 (z fáze 12), #433 (z fáze 5). Souhrnný #69 se zavírá (dílčí #284–#286 jsou hotové).
 
-**Co zůstává jinde a jen se zapojí:** #264 nabídka samostatnosti s důkazem (fáze 10, po #58); postřeh „řečená cena jiná než ceník“ z #1162 (modul postřehu a případ evalu; příkaz změny ceníku už je); #307 seznámení zapíše, co má platit u zákazníků, stejnou kartou (fáze 11); #114 noční konsolidace zůstává ve fázi 19 („až nakonec“); #228 paměť zahozených návrhů (fáze 4) čte tatáž data jako zdroj „výsledky karet“; #197 deník „proč“ (fáze 12) použije odkaz na dohodu z #1219; #295 Šuplík: Dohody (fáze 12) čte, co se Bára naučila; karta naučení v mobilu je ve fázi 17 (do té doby běžná otázka s volbami).
+**Co zůstává jinde a jen se zapojí:** #264 nabídka samostatnosti s důkazem (fáze 10, po #58); postřeh „řečená cena jiná než ceník“ z #1162 (fáze 8, kde je #1162; modul postřehu a případ evalu; příkaz změny ceníku už je); #307 seznámení zapíše, co má platit u zákazníků, stejnou kartou (fáze 11); #114 noční konsolidace zůstává ve fázi 19 („až nakonec“); #228 paměť zahozených návrhů (fáze 4) čte tatáž data jako zdroj „výsledky karet“; #197 deník „proč“ (fáze 12) použije odkaz na dohodu z #1219; #295 Šuplík: Dohody (fáze 12) čte, co se Bára naučila; karta naučení v mobilu je ve fázi 17 (do té doby běžná otázka s volbami).
 
 **Odladění:** ověření podle rozhodnutí zakladatele 18. 11. 2026: „Vaše zkouška + sonda do $2 (Recommended)“, tedy zkouška zakladatele v simulátoru a šest scénářů fáze na Haiku do 2 USD. Evaly smyčky (#1223) se píšou průběžně; kdy se pustí, určuje rozhodnutí o evalech. Rizika: #261 je třídy R a #1220 přebírá z něj část zadání (dohody v tahu zákazníka), potřebuje souhlas orchestrátora; #228 a zdroj „výsledky karet“ čtou tatáž data, kdo jde první, založí čtení tak, aby ho druhý použil.
 

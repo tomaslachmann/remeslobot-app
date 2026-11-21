@@ -11,7 +11,7 @@ use Carbon\CarbonImmutable;
  * Registr postřehů složky (#1216): každý zdroj přispěje svou částí pod svým jménem, nejvýš `$limit` řádků. Celá
  * část má strop {@see self::MAX_CHARS} znaků, aby se složka firmy vešla do 6 000 tokenů (#263): nad strop se
  * zahazují nejstarší řádky napříč zdroji, nejnovější zůstanou. Odhad tokenů v repu není, proto strop ve znacích
- * zakódované části (zhruba 1 500 tokenů).
+ * zakódované části (s UUID a češtinou zhruba 2 000 tokenů).
  *
  * @phpstan-import-type Focus from DossierSubject
  * @phpstan-import-type Observation from ObservationSource

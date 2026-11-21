@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Context\Dossier;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\Dossier\Cards\SettledCards;
 use App\Domain\Assistant\Context\Dossier\Observations\Observations;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItems;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
@@ -14,7 +15,6 @@ use App\Domain\Company\Company;
 use App\Domain\Memories\Recall\Recollections;
 use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
 use App\Domain\Steps\AssistantStep;
@@ -39,7 +39,8 @@ use Illuminate\Support\Facades\DB;
  * se svým stavem, ať ji Bára nebere jako odeslanou.
  *
  * Postřehy (`observations`, #1216) dodávají zdroje v registru ({@see Observations}): co se za období stalo, každý řádek
- * s adresou záznamu; z nich si Bára všimne, co se opakuje (smyčka učení, ADR 0044).
+ * s odkazem na záznam; z nich si Bára všimne, co se opakuje (smyčka učení, ADR 0044). Celá část má vlastní strop
+ * {@see Observations::MAX_CHARS} znaků; výsledky karet jsou jen ve složce firmy, místnost a zakázka mají `settled_cards`.
  *
  * Dohody řemeslníka nejsou data: stojí za datovou částí jako pokyn se zdrojem ({@see DossierAgreements}).
  *
@@ -123,12 +124,9 @@ final readonly class Dossier
         }
 
         return array_map(function (RoomMessage $message) use ($timezone): array {
-            $body = CustomerMessages::shortened($message->body, self::BODY_LENGTH);
-
             return [
                 ...HistoryEnvelope::of($message, $timezone),
-                'body' => $body,
-                ...($body === $message->body ? [] : ['body_truncated' => true]),
+                ...SettledCards::shortened('body', $message->body),
                 // Příchozí zpráva stav nemá; odchozí nese i vrácení (`undone`) a stažení (`withdrawn`).
                 'status' => $message->status?->value,
                 'initiated_by' => $message->initiated_by?->value,

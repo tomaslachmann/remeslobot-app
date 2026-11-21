@@ -43,11 +43,6 @@ final readonly class FixedTurnOrigins implements TurnOrigins
         return $this->customer;
     }
 
-    public function customerAmong(array $turnIds): array
-    {
-        return $this->customer ? array_map(strtolower(...), $turnIds) : [];
-    }
-
     public function fromThinking(string $turnId): bool
     {
         return false;

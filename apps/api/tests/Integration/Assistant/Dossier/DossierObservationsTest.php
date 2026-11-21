@@ -3,13 +3,15 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Context\Dossier\Dossier;
+use App\Domain\Assistant\Context\Dossier\Observations\AnsweredCustomerQuestions\AnsweredCustomerQuestions;
 use App\Domain\Assistant\Context\Dossier\Observations\CardResults\CardResults;
 use App\Domain\Assistant\Context\Dossier\Observations\Observations;
 use App\Domain\Assistant\Context\Dossier\Observations\ObservationSource;
-use App\Domain\Assistant\Context\Dossier\Observations\RelayedQuestions\RelayedQuestions;
+use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Assistant\Modes\Watcher\WatcherServiceProvider;
 use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Proposals as DomainProposals;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
@@ -29,11 +31,12 @@ use Tests\Support\Rooms;
  *
  * | Kritérium | Situace | Ve složce (`observations`) |
  * |---|---|---|
- * | 6, 3 | schválení, zamítnutí, zodpovězená otázka; karta stažená Bárou | řádek s adresou, druhem, příkazem, subjektem a výsledkem, bez znění; stažená chybí |
- * | 2 | karta nad zakázkou; karty dvou zákazníků | ve složce zakázky; ve složce firmy obě |
+ * | 6, 3 | schválení, zamítnutí, zodpovězená otázka; karta stažená Bárou | ve složce firmy řádek s odkazem, druhem, příkazem, subjektem a výsledkem, bez znění; stažená chybí |
+ * | 2 | karty nad zakázkou a nad dvěma zákazníky | výsledky karet jen ve složce firmy (místnost a zakázka mají `settled_cards`) |
  * | 7, 4 | otázka z tahu zákazníka zodpovězená řemeslníkem | otázka, odpověď a zpráva zákazníka v obalu se zdrojem |
- * | 7 | otázka z tahu řemeslníka, nezodpovězená otázka | mezi předanými chybí |
- * | 5 | 25 karet; dlouhé předané otázky | nejvýš 20 na zdroj; nad strop znaků zmizí nejstarší |
+ * | 7 | otázka z tahu řemeslníka, nezodpovězená, s vyřízením, které neprošlo; poznámka od zákazníka, žádost o termín | mezi předanými chybí |
+ * | 7 | zpráva zákazníka k otázce zmizela; dlouhá otázka, odpověď i zpráva | řádek bez zprávy; texty zkrácené s příznakem |
+ * | 5 | 25 karet; limit zdroje předaných otázek; dlouhé předané otázky | nejvýš limit na zdroj; nad strop znaků zmizí nejstarší napříč zdroji |
  * | 2 | vyřízená před víc než 2 týdny | chybí |
  * | 1 | nový zdroj v registru | jeho část je ve složce bez změny jádra |
  *
@@ -88,7 +91,24 @@ function observedSettledInOrder(array $cards): void
     }
 }
 
-it('výsledky karet: řádek říká, co se stalo, s adresou karty, druhem, příkazem a subjektem, bez znění; kartu staženou Bárou nemá', function () {
+/** Odpoví na karty `$cards` odpovědí `$answer` a seřadí jejich vyřízení po minutách v pořadí klíčů. */
+function observedAnswered(Appointments $scene, array $cards, array $answer): void
+{
+    Turns::drainEvents();
+    foreach ($cards as $card) {
+        Proposals::answer($scene->company, $scene->workerId, $card, $answer);
+    }
+    Turns::drainEvents();
+    observedSettledInOrder($cards);
+}
+
+/** @return list<string> odkazy na karty `$cards` v pořadí klíčů `$keys` */
+function observedRefs(array $cards, array $keys): array
+{
+    return array_map(fn (int $i) => "proposals/{$cards[$i]}", $keys);
+}
+
+it('výsledky karet: ve složce firmy řádek říká, co se stalo, s odkazem na kartu, druhem, příkazem a subjektem, bez znění; kartu staženou Bárou nemá', function () {
     $approved = Proposals::approval($this->scene->company, $this->room);
     $declined = Proposals::approval($this->scene->company, $this->room, ['type' => 'test_command', 'input' => ['fail' => false]], text: 'Poslat Novákovi jinou odpověď?');
     $answered = observedQuestion($this->scene, $this->room, 'Bereš i malování?');
@@ -100,101 +120,139 @@ it('výsledky karet: řádek říká, co se stalo, s adresou karty, druhem, př�
     expect(app(DomainProposals::class)->withdraw(Actor::assistant($this->scene->company->id), $withdrawn, (string) Str::uuid7())->ok())->toBeTrue();
     Turns::drainEvents();
 
-    $rows = array_column(observationsOf($this->scene, CueSubject::ROOM, $this->room)[CardResults::NAME], null, 'address');
+    $rows = array_column(observationsOf($this->scene, CueSubject::COMPANY, $this->scene->company->id)[CardResults::NAME], null, 'ref');
 
     expect(array_keys($rows))->toEqualCanonicalizing(["proposals/{$approved}", "proposals/{$declined}", "proposals/{$answered}"])
-        ->and(array_keys($rows["proposals/{$approved}"]))->toBe(['at', 'address', 'type', 'command', 'subject', 'result'])
+        ->and(array_keys($rows["proposals/{$approved}"]))->toBe(['at', 'ref', 'type', 'command', 'subject', 'result'])
         ->and($rows["proposals/{$approved}"])->toMatchArray(['type' => 'approval', 'command' => 'test_command', 'subject' => ['type' => 'room', 'id' => $this->room], 'result' => 'approved'])
         ->and($rows["proposals/{$declined}"])->toMatchArray(['command' => 'test_command', 'result' => 'declined'])
-        ->and(array_keys($rows["proposals/{$answered}"]))->toBe(['at', 'address', 'type', 'subject', 'result'])
+        ->and(array_keys($rows["proposals/{$answered}"]))->toBe(['at', 'ref', 'type', 'subject', 'result'])
         ->and($rows["proposals/{$answered}"])->toMatchArray(['type' => 'question', 'result' => 'answered']);
 });
 
-it('postřehy jsou ve složce zakázky (karty nad zakázkou) i firmy (karty napříč zákazníky)', function () {
+it('výsledky karet jsou jen ve složce firmy, napříč zákazníky; místnost a zakázka je nemají', function () {
     $other = $this->scene->otherCustomer();
     $otherRoom = Dossiers::room($this->scene->company, $other->customerId);
     $onJob = observedQuestion($this->scene, $this->scene->jobId, 'Lišty k té podlaze taky?', subjectType: 'job');
     $onRoom = observedQuestion($this->scene, $otherRoom, 'Jezdíš do Blanska?');
-    Turns::drainEvents();
-    Proposals::answer($this->scene->company, $this->scene->workerId, $onJob, ['option' => 'ano']);
-    Proposals::answer($this->scene->company, $this->scene->workerId, $onRoom, ['option' => 'ne']);
-    Turns::drainEvents();
+    observedAnswered($this->scene, [$onJob, $onRoom], ['option' => 'ano']);
 
-    $addresses = fn (string $type, string $id) => array_column(observationsOf($this->scene, $type, $id)[CardResults::NAME] ?? [], 'address');
+    $refs = fn (string $type, string $id) => array_column(observationsOf($this->scene, $type, $id)[CardResults::NAME] ?? [], 'ref');
 
-    expect($addresses(CueSubject::JOB, $this->scene->jobId))->toBe(["proposals/{$onJob}"])
-        ->and($addresses(CueSubject::COMPANY, $this->scene->company->id))->toEqualCanonicalizing(["proposals/{$onJob}", "proposals/{$onRoom}"])
-        ->and($addresses(CueSubject::ROOM, $this->room))->toBe([]);
+    expect($refs(CueSubject::COMPANY, $this->scene->company->id))->toBe(["proposals/{$onJob}", "proposals/{$onRoom}"])
+        ->and($refs(CueSubject::JOB, $this->scene->jobId))->toBe([])
+        ->and($refs(CueSubject::ROOM, $otherRoom))->toBe([]);
 });
 
-it('předaná otázka: karta z tahu zákazníka zodpovězená řemeslníkem nese otázku, odpověď a zprávu zákazníka v obalu se zdrojem', function () {
+it('předaná otázka: karta z tahu zákazníka zodpovězená řemeslníkem nese otázku, odpověď a zprávu zákazníka v obalu; ostatní karty z tahu zákazníka mezi předanými nejsou', function () {
     $asked = Rooms::sms($this->scene->company, '777123456', 'A vymalovali byste mi potom obývák?');
-    $relayed = observedQuestion($this->scene, $this->room, 'Horáková se ptá, jestli malujete i obývák.', customerTurnOn($this->scene, $this->room, $asked->messageId));
+    $turn = fn () => customerTurnOn($this->scene, $this->room, (string) $asked->messageId);
+    $relayed = observedQuestion($this->scene, $this->room, 'Horáková se ptá, jestli malujete i obývák.', $turn());
     $fromTradesman = observedQuestion($this->scene, $this->room, 'Mám Horákové poslat ceník?', Turns::finished($this->scene->company, AssistantMode::Tradesman));
+    $note = Proposals::id(Proposals::send($this->scene->company, Proposals::make('question', ['kind' => 'customer_note', 'text' => 'Soused říkal, že mu dal slevu.'], $this->room, turnId: $turn())));
+    $hold = Proposals::id(Proposals::send($this->scene->company, Proposals::make('question', ['kind' => 'appointment_request', 'appointment_id' => '0190a0a0-0000-7000-8000-000000000001', 'version' => 1], $this->room, turnId: $turn())));
+    $failed = observedQuestion($this->scene, $this->room, 'Horáková se ptá, jestli jezdíte do Brna.', $turn());
     // Nezodpovězená otázka z tahu zákazníka mezi předanými chybí.
-    observedQuestion($this->scene, $this->room, 'Horáková se ptá na Blansko.', customerTurnOn($this->scene, $this->room, $asked->messageId));
+    observedQuestion($this->scene, $this->room, 'Horáková se ptá na Blansko.', $turn());
     Turns::drainEvents();
     Proposals::answer($this->scene->company, $this->scene->workerId, $relayed, ['text' => 'Jo, ale jen po svých podlahách.']);
     Proposals::answer($this->scene->company, $this->scene->workerId, $fromTradesman, ['option' => 'ano']);
+    Proposals::answer($this->scene->company, $this->scene->workerId, $note, ['option' => 'discard']);
+    Proposals::answer($this->scene->company, $this->scene->workerId, $hold, ['option' => 'decline']);
+    Proposals::answer($this->scene->company, $this->scene->workerId, $failed, ['text' => 'Do Brna ne.']);
     Turns::drainEvents();
+    // Vyřízení, které neprošlo (třeba příkaz odpovědi selhal), není odpověď, kterou by Bára předala.
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $failed)->update(['outcome' => 'failed', 'settled_at' => CarbonImmutable::now()->subHour()]);
 
-    $rows = observationsOf($this->scene, CueSubject::ROOM, $this->room)[RelayedQuestions::NAME];
+    $rows = observationsOf($this->scene, CueSubject::ROOM, $this->room)[AnsweredCustomerQuestions::NAME];
 
-    expect(array_column($rows, 'address'))->toBe(["proposals/{$relayed}"])
+    expect(array_column($rows, 'ref'))->toBe(["proposals/{$relayed}"])
         ->and($rows[0])->toMatchArray(['question' => 'Horáková se ptá, jestli malujete i obývák.', 'answer' => 'Jo, ale jen po svých podlahách.'])
         ->and($rows[0]['customer_message'])->toMatchArray(['source' => 'sms', 'author' => 'customer', 'body' => 'A vymalovali byste mi potom obývák?'])
         ->and($rows[0]['customer_message'])->toHaveKey('received_at');
 });
 
-it('limit na zdroj: nejvýš 20 nejnovějších řádků, od nejstaršího', function () {
+it('předaná otázka bez dohledatelné zprávy zákazníka má řádek bez zprávy; dlouhé texty jsou zkrácené s příznakem', function () {
+    $long = Rooms::sms($this->scene->company, '777123456', str_repeat('Dlouhá zpráva zákazníka. ', 20));
+    $missing = observedQuestion($this->scene, $this->room, 'Horáková se ptá na lišty.', customerTurnOn($this->scene, $this->room, (string) Str::uuid7()));
+    $shortened = observedQuestion($this->scene, $this->room, str_repeat('Dlouhá otázka. ', 20), customerTurnOn($this->scene, $this->room, (string) $long->messageId));
+    Turns::drainEvents();
+    Proposals::answer($this->scene->company, $this->scene->workerId, $missing, ['text' => 'Ano.']);
+    Proposals::answer($this->scene->company, $this->scene->workerId, $shortened, ['text' => str_repeat('Dlouhá odpověď. ', 20)]);
+    Turns::drainEvents();
+    observedSettledInOrder([$missing, $shortened]);
+
+    [$withoutMessage, $truncated] = observationsOf($this->scene, CueSubject::ROOM, $this->room)[AnsweredCustomerQuestions::NAME];
+
+    expect(array_keys($withoutMessage))->toBe(['at', 'ref', 'question', 'answer'])
+        ->and($truncated)->toMatchArray(['question_truncated' => true, 'answer_truncated' => true])
+        ->and(mb_strlen($truncated['question']))->toBeLessThanOrEqual(Dossier::BODY_LENGTH + 1)
+        ->and(mb_strlen($truncated['answer']))->toBeLessThanOrEqual(Dossier::BODY_LENGTH + 1)
+        ->and($truncated['customer_message'])->toMatchArray(['body_truncated' => true]);
+});
+
+it('limit na zdroj: výsledků karet nejvýš 20 nejnovějších, od nejstaršího', function () {
     $cards = [];
     foreach (range(1, Dossier::PER_PART + 5) as $i) {
         $cards[$i] = observedQuestion($this->scene, $this->room, "Otázka číslo {$i}?");
     }
-    Turns::drainEvents();
-    foreach ($cards as $card) {
-        Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['option' => 'ano']);
+    observedAnswered($this->scene, $cards, ['option' => 'ano']);
+
+    $rows = observationsOf($this->scene, CueSubject::COMPANY, $this->scene->company->id)[CardResults::NAME];
+
+    expect(array_column($rows, 'ref'))->toBe(observedRefs($cards, range(6, Dossier::PER_PART + 5)));
+});
+
+it('limit na zdroj platí i pro předané otázky: nejnovější, od nejstaršího', function () {
+    $asked = Rooms::sms($this->scene->company, '777123456', 'Jedna otázka.');
+    $cards = [];
+    foreach (range(1, 4) as $i) {
+        $cards[$i] = observedQuestion($this->scene, $this->room, "Horáková se ptá {$i}.", customerTurnOn($this->scene, $this->room, (string) $asked->messageId));
     }
-    Turns::drainEvents();
-    observedSettledInOrder($cards);
+    observedAnswered($this->scene, $cards, ['text' => 'Ano.']);
+    $focus = CompanyContext::run($this->scene->company->id, fn () => app(DossierSubjects::class)->get(CueSubject::ROOM)->focus($this->room));
 
-    $rows = observationsOf($this->scene, CueSubject::ROOM, $this->room)[CardResults::NAME];
+    $rows = CompanyContext::run($this->scene->company->id, fn () => app(AnsweredCustomerQuestions::class)->of($focus, CarbonImmutable::now()->subDays(Dossier::DAYS), $this->scene->company->timezone, 2));
 
-    expect(array_column($rows, 'address'))->toBe(array_map(fn (int $i) => "proposals/{$cards[$i]}", range(6, Dossier::PER_PART + 5)));
+    expect(array_column($rows, 'ref'))->toBe(observedRefs($cards, [3, 4]));
 });
 
 it('strop části: nad strop znaků zmizí nejstarší řádky napříč zdroji, nejnovější zůstanou', function () {
     $asked = Rooms::sms($this->scene->company, '777123456', str_repeat('Dlouhá otázka zákazníka o malování. ', 10));
     $cards = [];
-    foreach (range(1, 12) as $i) {
-        $cards[$i] = observedQuestion($this->scene, $this->room, str_repeat("Otázka {$i} od Horákové o malování. ", 8), customerTurnOn($this->scene, $this->room, $asked->messageId));
+    // Nejdřív starší schválení (jen ve výsledcích karet), pak dlouhé předané otázky (v obou zdrojích).
+    foreach (range(1, 8) as $i) {
+        $cards[$i] = Proposals::approval($this->scene->company, $this->room, text: "Poslat Novákovi odpověď {$i}?");
+    }
+    foreach (range(9, 20) as $i) {
+        $cards[$i] = observedQuestion($this->scene, $this->room, str_repeat("Otázka {$i} od Horákové o malování. ", 8), customerTurnOn($this->scene, $this->room, (string) $asked->messageId));
     }
     Turns::drainEvents();
-    foreach ($cards as $card) {
-        Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['text' => str_repeat('Jo, ale jen po svých podlahách. ', 8)]);
+    foreach ($cards as $i => $card) {
+        Proposals::answer($this->scene->company, $this->scene->workerId, $card, $i <= 8 ? ['decision' => 'approve'] : ['text' => str_repeat('Jo, ale jen po svých podlahách. ', 8)]);
     }
     Turns::drainEvents();
     observedSettledInOrder($cards);
 
-    $observations = observationsOf($this->scene, CueSubject::ROOM, $this->room);
-    $relayed = array_column($observations[RelayedQuestions::NAME], 'address');
-    $results = array_column($observations[CardResults::NAME], 'address');
-    $newest = fn (array $kept) => array_slice(array_map(fn (int $i) => "proposals/{$cards[$i]}", range(1, 12)), -count($kept));
+    $observations = observationsOf($this->scene, CueSubject::COMPANY, $this->scene->company->id);
+    $relayed = array_column($observations[AnsweredCustomerQuestions::NAME], 'ref');
+    $results = array_column($observations[CardResults::NAME], 'ref');
+    $newest = fn (array $kept) => array_slice(observedRefs($cards, range(1, 20)), -count($kept));
 
+    // Schválení jsou nejstarší řádky, takže zmizí dřív než kterákoli předaná otázka.
     expect(mb_strlen(json_encode($observations, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)))->toBeLessThanOrEqual(Observations::MAX_CHARS)
-        ->and(count($relayed))->toBeLessThan(12)
+        ->and(array_intersect($results, observedRefs($cards, range(1, 8))))->toBe([])
+        ->and($relayed)->not->toBe([])
         ->and($relayed)->toBe($newest($relayed))
         ->and($results)->toBe($newest($results));
 });
 
 it('karta vyřízená před víc než dvěma týdny ve složce není', function () {
     $old = observedQuestion($this->scene, $this->room, 'Stará otázka?');
-    Turns::drainEvents();
-    Proposals::answer($this->scene->company, $this->scene->workerId, $old, ['option' => 'ano']);
-    Turns::drainEvents();
+    observedAnswered($this->scene, [$old], ['option' => 'ano']);
     DB::connection(Connections::OWNER)->table('proposals')->where('id', $old)->update(['settled_at' => CarbonImmutable::now()->subDays(Dossier::DAYS + 1)]);
 
-    expect(observationsOf($this->scene, CueSubject::ROOM, $this->room))->toBe([]);
+    expect(observationsOf($this->scene, CueSubject::COMPANY, $this->scene->company->id))->toBe([]);
 });
 
 it('nový zdroj postřehů je jen modul a registrace: jeho část je ve složce bez změny jádra', function () {
@@ -207,7 +265,7 @@ it('nový zdroj postřehů je jen modul a registrace: jeho část je ve složce 
 
         public function of(array $focus, CarbonImmutable $since, Timezone $timezone, int $limit): array
         {
-            return [['at' => CarbonImmutable::now()->toAtomString(), 'address' => 'jobs/'.$focus['job_id'], 'what' => 'test']];
+            return [['at' => CarbonImmutable::now()->toAtomString(), 'ref' => 'jobs/'.$focus['job_id'], 'what' => 'test']];
         }
     };
     app()->instance('test.observation_source', $source);
@@ -215,5 +273,5 @@ it('nový zdroj postřehů je jen modul a registrace: jeho část je ve složce 
     app()->forgetInstance(Observations::class);
 
     expect(observationsOf($this->scene, CueSubject::JOB, $this->scene->jobId)['test_source'])
-        ->toBe([['at' => CarbonImmutable::now()->toAtomString(), 'address' => "jobs/{$this->scene->jobId}", 'what' => 'test']]);
+        ->toBe([['at' => CarbonImmutable::now()->toAtomString(), 'ref' => "jobs/{$this->scene->jobId}", 'what' => 'test']]);
 });

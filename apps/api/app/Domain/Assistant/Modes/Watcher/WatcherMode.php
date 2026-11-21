@@ -41,8 +41,11 @@ use Closure;
  * volání dostane jedno vynucené volání se schématem `stay_silent` ({@see answerTool()}); když ani to
  * nevyjde, tah skončí zálohou, nikomu nic nepředá a zapíše mlčení `no_decision` ({@see afterFallback()}).
  *
- * Podrežim `background` (porada, 0 zpráv zákazníkovi) dnes platí sám: Hlídač nástroj pro psaní zákazníkovi
- * nemá. TODO(#263): porada ho zapne, až Hlídač zákazníkovi psát začne (#227).
+ * Podrežim `background` (porada nad firmou, 0 zpráv zákazníkovi) dnes platí sám: Hlídač nástroj pro psaní
+ * zákazníkovi nemá a firma nemá zákazníka subjektu (`person_id` a `room_id` ve složce jsou `null`).
+ * TODO(#227): až Hlídač zákazníkovi psát začne (`send_customer_template`), musí porada nad firmou dál nic
+ *   zákazníkovi poslat nesmět. `CompanyBriefingTest` dnes drží oznámení a otázku; případ „porada zavolá
+ *   `send_customer_template`: odmítnuto a `RecordingOutbound::$sent === []`“ se přidá po sloučení #1261.
  *
  * TODO(#227): nad tvrdým stropem útraty myslící tah nepředá #36 žádnou zprávu zákazníkovi (zakladatel u #196).
  *   Dnes to drží jen to, že Hlídač nástroj pro zákazníka nemá; jeho nástroj pro zákazníka se nad tvrdým

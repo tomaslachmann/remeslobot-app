@@ -17,7 +17,7 @@ it('cizí nabídku žádná akce nepřečte ani nezmění: vrátí 404', functio
     [$a, $b] = Companies::two();
     $id = Quotes::create($a);
     $job = Quotes::load($a, $id)->job_id;
-    expect(fn () => CompanyActions::run($b, $action($id, $job)))->toThrow(ModelNotFoundException::class)
+    expect(fn () => Quotes::run($b, $action($id, $job)))->toThrow(ModelNotFoundException::class)
         ->and(fn () => Quotes::load($b, $id))->toThrow(ModelNotFoundException::class);
 })->with([
     'založení u cizí zakázky' => [fn ($id, $job) => new CreateQuote($job, Quotes::content())],

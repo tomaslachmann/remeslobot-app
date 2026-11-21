@@ -11,8 +11,8 @@ use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Jobs\Job;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Events\QuoteCreated;
-use App\Domain\Quotes\Internal\RevisionRecords;
 use App\Domain\Quotes\Quote;
+use App\Domain\Quotes\QuoteRevision;
 
 /** Koncept nic neposílá; zákazník nemůže měnit nabídky ani jejich ceny. */
 final readonly class CreateQuote implements Action, CustomerNever, FreeForUser
@@ -23,12 +23,8 @@ final readonly class CreateQuote implements Action, CustomerNever, FreeForUser
     public function handle(ActionContext $context): array
     {
         $job = AggregateLookup::find(Job::class, $this->jobId);
-        $quote = Quote::query()->create(['job_id' => $job->id, 'state' => 'draft', 'version' => 1]);
-        $revision = RevisionRecords::write($quote, $this->content);
-        $context->record(QuoteCreated::class, $quote->id, [
-            'job_id' => $quote->job_id, 'revision_id' => $revision->id, 'revision_no' => $revision->revision_no,
-        ]);
+        $quote = Quote::query()->create(['job_id' => $job->id, 'state' => Quote::DRAFT, 'version' => 1]);
 
-        return ['quote_id' => $quote->id, 'revision_id' => $revision->id, 'revision_no' => 1, 'version' => 1];
+        return $quote->recorded($context, QuoteRevision::write($quote, $this->content), QuoteCreated::class);
     }
 }

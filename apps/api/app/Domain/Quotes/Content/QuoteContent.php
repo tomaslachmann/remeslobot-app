@@ -11,7 +11,7 @@ use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Support\Time\LocalDate;
 use InvalidArgumentException;
 
-/** Kompletní obsah podoby nabídky; sazby i součty dodá jedině DocumentTotals. */
+/** Kompletní obsah verze nabídky; sazby i součty dodá jedině DocumentTotals. Položky jdou v pořadí seznamu. */
 final readonly class QuoteContent
 {
     /** @param list<QuoteLine> $lines */

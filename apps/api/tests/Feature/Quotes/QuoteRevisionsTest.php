@@ -10,6 +10,7 @@ use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Quotes\Events\QuoteCreated;
 use App\Domain\Quotes\Events\QuoteEdited;
 use App\Domain\Quotes\Events\QuoteSent;
+use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
@@ -26,24 +27,26 @@ it('upraví koncept na místě, po odeslání druhé verze vytvoří verzi 3 a z
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);
     $first = Quotes::revision($company, $id);
+    expect(Quotes::load($company, $id)->state)->toBe(Quote::DRAFT);
     $edited = CompanyActions::run($company, new EditQuote($id, 1, Quotes::content('První oprava')));
     expect($edited->data)->toMatchArray(['revision_no' => 1, 'revision_id' => $first->id, 'version' => 2]);
 
-    CompanyActions::run($company, new SendQuote($id, 2));
+    Quotes::run($company, new SendQuote($id, 2));
     $firstSent = Quotes::revision($company, $id)->toArray();
     $firstLines = Quotes::lines($company, $id);
-    CompanyActions::run($company, new EditQuote($id, 3, Quotes::content('Druhá podoba')));
-    CompanyActions::run($company, new SendQuote($id, 4));
+    CompanyActions::run($company, new EditQuote($id, 3, Quotes::content('Druhá verze')));
+    Quotes::run($company, new SendQuote($id, 4));
     $second = Quotes::revision($company, $id);
     $secondSent = $second->toArray();
     $secondLines = Quotes::lines($company, $id);
-    $result = CompanyActions::run($company, new EditQuote($id, 5, Quotes::content('Třetí podoba')));
+    $result = CompanyActions::run($company, new EditQuote($id, 5, Quotes::content('Třetí verze')));
 
     expect($result->outcome)->toBe(Outcome::Ok)
         ->and($result->data)->toMatchArray(['quote_id' => $id, 'revision_no' => 3, 'version' => 6])
-        ->and(Quotes::load($company, $id)->state)->toBe('draft')
+        // Rozpracovaná úprava stav nemění: zákazník dál vidí odeslanou verzi 2.
+        ->and(Quotes::load($company, $id)->state)->toBe(Quote::SENT)
         ->and(Quotes::revision($company, $id)->sent_at)->toBeNull()
-        ->and(Quotes::lines($company, $id)[0]['name'])->toBe('Třetí podoba');
+        ->and(Quotes::lines($company, $id)[0]['name'])->toBe('Třetí verze');
     CompanyContext::run($company->id, function () use ($first, $second, $firstSent, $secondSent, $firstLines, $secondLines) {
         expect(QuoteRevision::query()->findOrFail($first->id)->toArray())->toBe($firstSent)
             ->and(QuoteRevision::query()->findOrFail($second->id)->toArray())->toBe($secondSent)
@@ -55,7 +58,7 @@ it('upraví koncept na místě, po odeslání druhé verze vytvoří verzi 3 a z
 it('stejný klíč zopakuje editaci bez další verze nebo události', function () {
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);
-    CompanyActions::run($company, new SendQuote($id, 1));
+    Quotes::run($company, new SendQuote($id, 1));
     $key = (string) Str::uuid7();
     $action = new EditQuote($id, 2, Quotes::content('Oprava'));
     $first = CompanyActions::run($company, $action, $key);
@@ -71,7 +74,7 @@ it('zastaralá editace i odeslání skončí konfliktem bez změny obsahu', func
     $id = Quotes::create($company);
     CompanyActions::run($company, new EditQuote($id, 1, Quotes::content('Aktuální')));
     $edit = CompanyActions::run($company, new EditQuote($id, 1, Quotes::content('Zastaralá')));
-    $send = CompanyActions::run($company, new SendQuote($id, 1));
+    $send = Quotes::run($company, new SendQuote($id, 1));
 
     expect($edit->outcome)->toBe(Outcome::Conflict)->and($send->outcome)->toBe(Outcome::Conflict)
         ->and(Quotes::revision($company, $id)->sent_at)->toBeNull()
@@ -81,8 +84,8 @@ it('zastaralá editace i odeslání skončí konfliktem bez změny obsahu', func
 it('schválenou nabídku nelze přepsat, vícepráce jsou další nabídka stejné zakázky', function () {
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);
-    CompanyActions::run($company, new SendQuote($id, 1));
-    CompanyActions::run($company, new RunStatement("update quotes set state = 'accepted' where id = ?", [$id]));
+    Quotes::run($company, new SendQuote($id, 1));
+    CompanyActions::run($company, new RunStatement('update quotes set state = ? where id = ?', [Quote::ACCEPTED, $id]));
     $edit = CompanyActions::run($company, new EditQuote($id, 2, Quotes::content('Vícepráce')));
     $next = CompanyActions::run($company, new CreateQuote(Quotes::load($company, $id)->job_id, Quotes::content('Vícepráce')));
 
@@ -94,7 +97,7 @@ it('schválenou nabídku nelze přepsat, vícepráce jsou další nabídka stejn
 it('události nabídky mají vazbu na zakázku a nenesou její obsah', function () {
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);
-    CompanyActions::run($company, new SendQuote($id, 1));
+    Quotes::run($company, new SendQuote($id, 1));
     CompanyActions::run($company, new EditQuote($id, 2, Quotes::content('Jan Novák 777123456')));
     $events = CompanyActions::events($company, 'quote.');
 
@@ -125,7 +128,7 @@ it('neplatná editace zachová koncept i odeslanou historii beze změny', functi
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);
     if ($sent) {
-        CompanyActions::run($company, new SendQuote($id, 1));
+        Quotes::run($company, new SendQuote($id, 1));
     }
     $before = Quotes::revision($company, $id)->toArray();
     $lines = Quotes::lines($company, $id);
@@ -142,6 +145,7 @@ it('neplatná editace zachová koncept i odeslanou historii beze změny', functi
     'neplatná platnost' => [fn () => new QuoteContent(Quotes::content()->lines, 'net', '2026-11-05', '2026-02-30'), 'invalid_quote_date'],
     'neznámý základ ceny' => [fn () => new QuoteContent(Quotes::content()->lines, 'unknown', '2026-11-05'), 'invalid_price_basis'],
     'chybějící název' => [fn () => Quotes::content(' '), 'invalid_quote_line'],
+    'název nad 500 znaků' => [fn () => Quotes::content(str_repeat('a', QuoteLine::NAME_LIMIT + 1)), 'invalid_quote_line'],
     'neznámý původ' => [fn () => new QuoteContent([
         new QuoteLine('Práce', '20', Unit::SquareMetre, 35000, 'non_payer', null, 'unknown'),
     ], 'net', '2026-11-05'), 'invalid_quote_line'],

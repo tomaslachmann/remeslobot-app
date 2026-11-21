@@ -14,7 +14,7 @@ uses(CleanDatabase::class);
 it('dvě souběžné editace odeslané nabídky vytvoří jen jednu další verzi a druhá dostane konflikt', function () {
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);
-    CompanyActions::run($company, new SendQuote($id, 1));
+    Quotes::run($company, new SendQuote($id, 1));
     $owner = DB::connection(Connections::OWNER);
     $owner->beginTransaction();
     $processes = [];

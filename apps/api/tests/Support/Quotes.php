@@ -2,6 +2,11 @@
 
 namespace Tests\Support;
 
+use App\Domain\Actions\Action;
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Result;
+use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Quotes\Actions\CreateQuote;
@@ -11,9 +16,24 @@ use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
+use Tests\Support\Proposals\AcceptSignatures;
 
+/**
+ * Harness pro testy nabídky. Odeslání chce podpis zařízení; tady je falešný ({@see AcceptSignatures}), platný
+ * je jen {@see self::SIGNED}. Skutečný klíč má `QuoteSendingTest`.
+ */
 final class Quotes
 {
+    public const string SIGNED = 'valid';
+
+    /** Akce nabídky za systém firmy s podpisem `$signature`; akce bez podpisu ho nečtou. */
+    public static function run(Company $company, Action $action, ?string $key = null, ?string $signature = self::SIGNED): Result
+    {
+        app()->bind(SignatureVerifier::class, AcceptSignatures::class);
+
+        return app(Actions::class)->run(Actor::system($company->id), $action, $key, $signature);
+    }
+
     public static function content(string $name = 'Pokládka vinylu'): QuoteContent
     {
         return new QuoteContent([

@@ -11,6 +11,12 @@ use InvalidArgumentException;
 /** Vstup položky. Původ je metadata bez odlišného chování, nikoli varianta výpočtu. */
 final readonly class QuoteLine
 {
+    /** Odkud je položka; stejné hodnoty hlídá CHECK `quote_lines_origin_check`. */
+    public const array ORIGINS = ['price_list', 'measurement', 'said'];
+
+    /** Nejdelší název položky; stejnou mez hlídá CHECK `quote_lines_name_check`. */
+    public const int NAME_LIMIT = 500;
+
     public function __construct(
         public string $name,
         public string $quantity,
@@ -24,8 +30,7 @@ final readonly class QuoteLine
     /** @throws Rejection */
     public function forTotals(): LineItem
     {
-        if (trim($this->name) === '' || mb_strlen($this->name) > 500
-            || ! in_array($this->origin, ['price_list', 'measurement', 'said'], true)) {
+        if (trim($this->name) === '' || mb_strlen($this->name) > self::NAME_LIMIT || ! in_array($this->origin, self::ORIGINS, true)) {
             throw new Rejection('invalid_quote_line', 'Položka potřebuje název do 500 znaků a známý původ.');
         }
         if (VatModes::registered()->find($this->vatMode) === null) {

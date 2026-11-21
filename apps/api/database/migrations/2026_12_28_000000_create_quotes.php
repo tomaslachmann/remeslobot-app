@@ -1,12 +1,17 @@
 <?php
 
+use App\Domain\Documents\VatModes\VatModes;
+use App\Support\Registry\Named;
 use App\Support\Tenancy\CompanyTable;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-/** Agregát nabídky: koncept je měnitelný, odeslaná podoba a její položky nikdy (ADR 0006). */
+/**
+ * Agregát nabídky: koncept je měnitelný, odeslaná verze a její položky nikdy (ADR 0006). Výčty v CHECKech jsou
+ * literály jako u ceníku; jejich soulad s kódem (`Quote::STATES`, `QuoteLine::ORIGINS`, `Unit`) hlídá test.
+ */
 return new class extends Migration
 {
     public function up(): void
@@ -19,7 +24,7 @@ return new class extends Migration
             $table->integer('version')->default(1);
             $table->timestampsTz();
         });
-        DB::statement("alter table quotes add check (state in ('draft', 'sent', 'accepted', 'declined', 'expired')), add check (version >= 1)");
+        DB::statement("alter table quotes add constraint quotes_state_check check (state in ('draft', 'sent', 'accepted', 'declined', 'expired')), add check (version >= 1)");
         CompanyTable::enableRls('quotes');
 
         Schema::create('quote_revisions', function (Blueprint $table) {
@@ -37,8 +42,11 @@ return new class extends Migration
             $table->timestampsTz();
             $table->unique(['company_id', 'quote_id', 'revision_no']);
         });
-        DB::statement("alter table quote_revisions add check (revision_no >= 1), add check (currency = 'CZK'), add check (price_basis ~ '^[a-z][a-z_]{0,31}$'), add check (payment_method in ('cash', 'cashless')), add check (jsonb_typeof(totals) = 'object')");
-        // Registry základů ceny a režimů DPH ověřuje DocumentTotals; CHECK neopisuje varianty.
+        $name = Named::PATTERN;
+        DB::statement("alter table quote_revisions add check (revision_no >= 1), add check (currency = 'CZK'), add check (price_basis ~ '{$name}'), add check (payment_method in ('cash', 'cashless')), add check (jsonb_typeof(totals) = 'object')");
+        // Registry základů ceny a režimů DPH ověřuje DocumentTotals; CHECK neopisuje varianty, jen tvar jména.
+        // Nejvýš jeden koncept na nabídku: úprava odeslané verze založí další, dokud se neodešle.
+        DB::statement('create unique index quote_revisions_one_draft on quote_revisions (company_id, quote_id) where sent_at is null');
         CompanyTable::enableRls('quote_revisions');
 
         Schema::create('quote_lines', function (Blueprint $table) {
@@ -57,8 +65,12 @@ return new class extends Migration
             $table->string('origin', 16);
             $table->unique(['company_id', 'revision_id', 'position']);
         });
-        DB::statement("alter table quote_lines add check (position >= 1), add check (btrim(name) <> ''), add check (currency = 'CZK'), add check (origin in ('price_list', 'measurement', 'said')), add check (vat_rate_bp >= 0 and vat_rate_bp <= 10000), add check (vat_mode ~ '^[a-z][a-z0-9_]{0,31}$'), add check (vat_code ~ '^[a-z][a-z_]{0,31}$')");
-        DB::statement("alter table quote_lines add check (unit in ('metre', 'square_metre', 'cubic_metre', 'piece', 'package', 'hour', 'day', 'kilogram', 'tonne', 'litre', 'lump_sum', 'kilometre', 'set', 'roll'))");
+        $vatMode = VatModes::NAME_PATTERN;
+        DB::statement("alter table quote_lines add check (position >= 1), add constraint quote_lines_name_check check (btrim(name) <> '' and char_length(name) <= 500), add check (currency = 'CZK'), add check (vat_rate_bp >= 0 and vat_rate_bp <= 10000), add check (vat_mode ~ '{$vatMode}'), add check (vat_code ~ '{$name}')");
+        // Záporná cena patří dobropisu a slevě; horní mez je jako u ceníku, aby částka prošla JSON a klientem.
+        DB::statement('alter table quote_lines add constraint quote_lines_unit_price_check check (unit_price between -9007199254740991 and 9007199254740991)');
+        DB::statement("alter table quote_lines add constraint quote_lines_origin_check check (origin in ('price_list', 'measurement', 'said'))");
+        DB::statement("alter table quote_lines add constraint quote_lines_unit_check check (unit in ('metre', 'square_metre', 'cubic_metre', 'piece', 'package', 'hour', 'day', 'kilogram', 'tonne', 'litre', 'lump_sum', 'kilometre', 'set', 'roll'))");
         CompanyTable::enableRls('quote_lines');
         $this->protectRevisions();
         $this->protectLines();

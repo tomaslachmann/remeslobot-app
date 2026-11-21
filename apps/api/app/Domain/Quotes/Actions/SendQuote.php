@@ -3,22 +3,26 @@
 namespace App\Domain\Quotes\Actions;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Actor;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
-use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Quotes\Events\QuoteSent;
-use App\Domain\Quotes\Internal\RevisionRecords;
 use App\Domain\Quotes\Quote;
+use App\Support\Json\CanonicalJson;
 
 /**
- * Zafixuje odeslanou podobu a zapíše událost. Doručení a zákaznický portál řeší #274/#634;
- * tato doménová akce sama žádný kanál nevolá. Peníze směrem ven jsou na povolení oblasti.
+ * Zafixuje koncept jako odeslanou verzi a zapíše událost. Doručení a zákaznický portál řeší #274/#634;
+ * tato doménová akce sama žádný kanál nevolá. Odeslání zafixuje cenu pro zákazníka a nejde vrátit, proto
+ * vždy chce podpis zařízení a povolení oblasti ho nenahradí (zakladatel 21. 11. 2026: „Podpis vždy
+ * (Recommended)“, ADR 0033 a 0042): akce nenese `GrantReplacesSignature`.
+ * Třída rizika (na potvrzení, dokud řemeslník oblast nepovolí) plyne z podpisu, značku nepotřebuje.
  */
-final readonly class SendQuote implements ConcernsCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion
+final readonly class SendQuote implements ConcernsCustomer, CustomerNever, ExpectsVersion, RequiresSignature
 {
     public function __construct(public string $quoteId, public int $expectedVersion) {}
 
@@ -37,8 +41,22 @@ final readonly class SendQuote implements ConcernsCustomer, ConfirmUntilGranted,
         }
         $revision->sent_at = now();
         $revision->save();
-        $quote->state = 'sent';
+        $quote->state = Quote::SENT;
 
-        return RevisionRecords::recorded($context, $quote, $revision, QuoteSent::class);
+        return $quote->recordChange($context, $revision, QuoteSent::class);
+    }
+
+    /**
+     * Podpis váže firmu, nabídku a verzi agregátu, kterou řemeslník viděl: odesláním se verze posune,
+     * takže týž podpis druhé odeslání ani odeslání pozdější úpravy neprovede.
+     */
+    public function signedMessage(Actor $actor): string
+    {
+        return CanonicalJson::encode([
+            'action' => 'send_quote',
+            'company_id' => strtolower($actor->companyId ?? ''),
+            'quote_id' => strtolower($this->quoteId),
+            'expected_version' => $this->expectedVersion,
+        ]);
     }
 }

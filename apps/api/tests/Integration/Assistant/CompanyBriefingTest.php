@@ -18,6 +18,7 @@ use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Assistant\Tools\WakeSubject\WakeSubjectTool;
 use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
+use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepKind;
@@ -244,4 +245,32 @@ it('krok deníku ke kartě z porady je v další složce firmy', function () {
     $dossier = Dossiers::of($a->company, CueSubject::COMPANY, $a->company->id);
 
     expect(array_column($dossier['what_you_did'], 'kind'))->toContain('did');
+});
+
+it('wake_subject probudí jen vlastní podnět hned, starší čekající podnět téhož subjektu nechá plánovači', function () {
+    $a = Appointments::scene();
+    $room = Dossiers::room($a->company, $a->customerId);
+    morningBriefing($a->company);
+    $older = (string) CompanyActions::run($a->company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->subMinutes(5)->toIso8601ZuluString('microsecond'), '2026-11-09'))->data['cue_id'];
+    FakeModel::swap([Reply::withToolCall(WakeSubjectTool::NAME, ['subject_type' => 'room', 'subject_id' => $room], id: 'call_wake'), ReplyTurns::silent()]);
+
+    runBriefing($a->company);
+
+    $cues = CompanyContext::run($a->company->id, fn () => AssistantCue::ofSubject('room', $room)->get()->keyBy('id'));
+    $woken = $cues->first(fn (AssistantCue $cue) => str_starts_with($cue->source_ref, 'briefing:'));
+    expect($cues)->toHaveCount(2)
+        ->and($woken?->wake_requested_at)->not->toBeNull()
+        ->and($cues[$older]->wake_requested_at)->toBeNull();
+});
+
+it('událost, kterou typ označí za podnět, probudí tah nad místností hned, přes konzumenta podnětů', function () {
+    $a = Appointments::scene();
+    app(EventConsumers::class)->run();
+    Queue::fake([RunAssistantTurn::class]);
+    $room = Dossiers::room($a->company, $a->customerId);
+
+    $a->held($a->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    app(EventConsumers::class)->run();
+
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => [$job->subjectType, $job->subjectId, $job->mode] === ['room', $room, AssistantMode::Watcher]);
 });

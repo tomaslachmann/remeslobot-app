@@ -117,17 +117,17 @@ it('volání nad pojistkou: první nad ní odmítnuto, tah skončí vynuceným v
 
     Turns::run($a, $room, AssistantMode::Watcher);
     $gate = array_values(array_filter(Turns::steps($a), fn (string $step) => str_starts_with($step, 'gate_decision')));
-    $fifth = CompanyContext::run($a->id, fn () => DB::table('assistant_turn_steps')->where('kind', 'gate_decision')->where('tool_call_id', 'call_read_'.WATCHER_OVER_LIMIT)->value('gate_reason'));
+    $overLimit = CompanyContext::run($a->id, fn () => DB::table('assistant_turn_steps')->where('kind', 'gate_decision')->where('tool_call_id', 'call_read_'.WATCHER_OVER_LIMIT)->value('gate_reason'));
     $prompts = $model->prompts();
     $forced = $prompts[array_key_last($prompts)];
-    $beforeFifth = $prompts[array_key_last($prompts) - 1];
+    $beforeOver = $prompts[array_key_last($prompts) - 1];
 
     expect($model->prompts())->toHaveCount(WATCHER_OVER_LIMIT + 1)
         ->and($gate)->toBe([...array_fill(0, WATCHER_OVER_LIMIT - 1, 'gate_decision:execute'), 'gate_decision:reject', 'gate_decision:execute'])
-        ->and($fifth)->toBe(ToolCalls::OVER_LIMIT)
+        ->and($overLimit)->toBe(ToolCalls::OVER_LIMIT)
         ->and($forced->outputSchema?->name)->toBe(StaySilentTool::NAME)
-        // Vynucené volání jde nad pátou odpovědí a výsledkem jejího (odmítnutého) volání.
-        ->and(count($forced->messages))->toBe(count($beforeFifth->messages) + 2)
+        // Vynucené volání jde nad odpovědí s prvním nadlimitním voláním a výsledkem jejího (odmítnutého) volání.
+        ->and(count($forced->messages))->toBe(count($beforeOver->messages) + 2)
         ->and(oneDecisionOf($a))->toBe([['silent', 'waiting_for_customer', null]])
         ->and(Turns::all($a)[0]->state)->toBe('done')
         ->and(Turns::handoffs($a))->toBe([])

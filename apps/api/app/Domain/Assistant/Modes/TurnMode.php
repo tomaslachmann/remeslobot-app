@@ -61,9 +61,9 @@ interface TurnMode extends Named
     public function toolCallLimit(): int;
 
     /**
-     * Od kolika volání nástrojů výsledky tlačí model, aby konverzaci dokončil odpovědí, nebo `null` = netlačí.
+     * Od kolika volání nástrojů výsledky tlačí model, aby tah dokončil (zákazník odpovědí, Hlídač rozhodnutím), nebo `null` = netlačí.
      * Je to rada pod tvrdým stropem {@see toolCallLimit()}: nic nezakazuje a nic nezamlčuje, nástroje dál
-     * vracejí data. Rozhodnutí zakladatele k #1189: „nemůžeme odepřít informace“, tvrdá je až vysoká pojistka.
+     * vracejí data. Rozhodnutí zakladatele k #1189 a #1272: „nemůžeme odepřít informace“, tvrdá je až vysoká pojistka.
      */
     public function toolCallAdvice(): ?int;
 

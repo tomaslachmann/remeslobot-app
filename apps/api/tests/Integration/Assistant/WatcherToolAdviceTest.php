@@ -34,7 +34,8 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | myslící tah udělá oznámení, dvě otázky a čtyři čtení (7 volání, jako porada) | žádné volání se neodmítne, tah skončí rozhodnutím `acted` |
  * | výsledky po 5. volání | jen zbývající počet, bez nátlaku |
  * | výsledky od 6. volání | připomínka o dokončení zamyšlení rozhodnutím, ne o odpovědi zákazníkovi |
- * | instrukce režimu | rada kolem 6 a pojistka 20, bez věty „co se nevejde, se ztratí“ jako rozpočtu |
+ * | instrukce režimu v promptu tahu | věta o radě 6 a pojistce 20, bez slova o zákazníkovi; „co se nevejde, se ztratí“ platí až na pojistce |
+ * | připomínka zákazníka | čísla ve správném pořadí (za sebou, obvyklých, zbývá) |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -71,6 +72,9 @@ it('tah s oznámením, dvěma otázkami a čtením nad 4 volání doběhne a rad
         ->and(array_filter($results, fn (string $text) => str_contains($text, 'Dokonči zamyšlení')))->toHaveCount(2)
         ->and($results[4])->not->toContain('Dokonči zamyšlení')->toContain('zbývá volání nástrojů: 15')
         ->and($results[5])->toContain('máš za sebou 6 volání nástrojů, obvyklých je 6, do pojistky zbývá 14')->not->toContain('zákazníkovi')
+        ->and($results[6])->toContain('máš za sebou 7 volání nástrojů, obvyklých je 6, do pojistky zbývá 13')
+        ->and($model->prompts()[0]->stablePrefix[1]->text)->toContain($mode->toolCallNotice())
+        ->and($mode->toolCallNotice())->not->toContain('zákazník')
         ->and(array_column(ReplyTurns::results($model), 1))->toBe(array_fill(0, 7, false))
         ->and($mode->toolCallAdvice())->toBe(6)
         ->and($mode->toolCallLimit())->toBe(20)
@@ -79,4 +83,11 @@ it('tah s oznámením, dvěma otázkami a čtením nad 4 volání doběhne a rad
         ->and($decisions[0]->kind)->toBe(DecisionKind::Acted)
         ->and(CompanyContext::run($company->id, fn () => Proposal::query()->count()))->toBe(3)
         ->and(RecordingOutbound::$sent)->toBe([]);
+});
+
+it('připomínka zákazníka nese čísla ve správném pořadí a nemluví o rozhodnutí Hlídače', function () {
+    $mode = app(TurnModes::class)->of(AssistantMode::Customer);
+
+    expect($mode->toolCallReminder(7, 13))->toContain('máš za sebou 7 volání nástrojů, obvyklých je 5, do pojistky zbývá 13', 'odpověz zákazníkovi')
+        ->and($mode->toolCallReminder(7, 13))->not->toContain('rozhodnutím');
 });

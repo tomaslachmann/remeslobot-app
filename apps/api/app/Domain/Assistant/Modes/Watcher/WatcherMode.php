@@ -89,8 +89,12 @@ final readonly class WatcherMode implements ThinkingMode
 
     /**
      * Vysoká záchranná pojistka (#1272, rozhodnutí zakladatele 21. 11. 2026: ochrana proti zacyklení není nízký počet
-     * volání): porada s přehledem, otázkami a upozorněními na jednotlivé věci se do ní vejde. Hlavní ochranou mají být peníze
-     * tahu a opakování (#1273, #1275). Číslo je odhad, zpřesní se z `cost_microusd` po zkoušce.
+     * volání): porada s přehledem, otázkami a upozorněními na jednotlivé věci se do ní vejde. Číslo je odhad, zpřesní se
+     * z `cost_microusd` po zkoušce.
+     *
+     * TODO(#1273): hlavní ochranou mají být peníze tahu (rozpočet v penězích před dalším voláním modelu).
+     * TODO(#1275): a detekce opakovaného volání se stejným vstupem a výsledkem.
+     * TODO(#1274): jedna pojistka kol v jádru nahradí `toolCallLimit()` v rozhraní režimu.
      */
     public function toolCallLimit(): int
     {
@@ -115,7 +119,7 @@ final readonly class WatcherMode implements ThinkingMode
 
     /**
      * Na stropu volání totéž jako na konci tahu ({@see conclusion()}): tah, který jednal, zapíše `acted`, jinak
-     * vynucené rozhodnutí místo zálohy (tabulka testů #224: „5 volání nástrojů“).
+     * vynucené rozhodnutí místo zálohy (tabulka testů #224, řádek „volání nad pojistkou“).
      */
     public function atToolLimit(AssistantTurn $turn): TurnFinish
     {

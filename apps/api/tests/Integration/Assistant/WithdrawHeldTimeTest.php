@@ -307,3 +307,69 @@ it('job_id, který není otevřenou zakázkou zákazníka, nic neuvolní', funct
         ->and($result->text)->toBe(WithdrawHeldTimeTexts::NOT_OPEN_JOB)
         ->and($this->scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman);
 });
+
+it('platné job_id jiné zakázky, než u které termín čeká: nic se neuvolní a Bára dostane zakázku, u které čeká', function () {
+    $second = heldTimeSecondJob($this->scene);
+    $id = $second->held($second->customer(), Appointments::slot('2026-11-11 09:00'));
+    $jobs = json_encode([['job_id' => $second->jobId, 'title' => 'Kuchyň']], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+    $result = heldTimeWithdrawnInTurn($this, jobId: $this->scene->jobId);
+
+    // Review #1266 kolo 2, S1: ne „nic nečeká“ s pokynem volat znovu se stejným začátkem.
+    expect($result->isError)->toBeTrue()
+        ->and($result->text)->toBe(sprintf(WithdrawHeldTimeTexts::OTHER_JOB, $jobs))
+        ->and($second->load($id)->state)->toBe(AppointmentState::AwaitingTradesman);
+});
+
+it('po stažení jednoho termínu dostane volání s jiným začátkem v témž tahu pravdu o čekajících, ne „už uvolněno“', function () {
+    $wednesday = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
+    $second = heldTimeSecondJob($this->scene);
+    $thursday = $second->held($second->customer(), Appointments::slot('2026-11-12 09:00'));
+    Rooms::sms($this->scene->company, HELD_PHONE, 'Středu už nechci.');
+    RecordingDecision::forget();
+    FakeModel::swap([
+        Reply::withToolCall(WithdrawHeldTimeTool::NAME, ['starts_at' => HELD_AT, 'job_id' => null], id: 'call_withdraw'),
+        Reply::withToolCall(WithdrawHeldTimeTool::NAME, ['starts_at' => '2026-11-13T09:00:00+01:00', 'job_id' => null], id: 'call_friday'),
+        ReplyTurns::call('Dobře, středu vám už nedržím.', id: 'call_reply_friday'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($this->scene->company, $this->room);
+
+    expect(RecordingDecision::output('call_friday')->text)->toBe(WithdrawHeldTimeTexts::NOT_HELD.' '.sprintf(WithdrawHeldTimeTexts::HELD_TIMES, '2026-11-12T09:00:00+01:00'))
+        ->and($this->scene->load($wednesday)->end_reason)->toBe(EndReason::Withdrawn)
+        ->and($second->load($thursday)->state)->toBe(AppointmentState::AwaitingTradesman);
+});
+
+it('jiná poptávka bez karty v tahu stažení kartu dostane: výjimka platí jen pro zakázku staženého termínu', function () {
+    $scene = HoldTurns::withoutOpenJob($this->scene);
+    FakeModel::swap([
+        Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Oprava podlahy', 'separate_job' => false], id: 'call_enquiry'),
+        ReplyTurns::call('Kdy by se vám hodilo zaměření?'),
+        ReplyTurns::checkPasses(),
+    ]);
+    Turns::run($scene->company, $this->room);
+    [$floor] = HoldTurns::enquiries($scene);
+    Rooms::sms($scene->company, HELD_PHONE, 'Hodila by se mi středa v devět.');
+    heldTimeHeldInTurn($scene, $floor->id);
+    $before = heldTimeProposals($scene);
+    Rooms::sms($scene->company, HELD_PHONE, 'Podlahu nakonec ne, ale potřebuju vyměnit dveře.');
+    FakeModel::swap([
+        Reply::withToolCall(WithdrawHeldTimeTool::NAME, ['starts_at' => HELD_AT, 'job_id' => null], id: 'call_withdraw'),
+        Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Výměna dveří', 'separate_job' => true], id: 'call_doors'),
+        ReplyTurns::call('Dobře, termín vám už nedržím a dveře jsem předala.', id: 'call_reply_doors'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($scene->company, $this->room);
+    HoldTurns::consumers();
+    $doors = array_values(array_filter(HoldTurns::enquiries($scene), fn ($job) => $job->id !== $floor->id))[0];
+    $cards = array_values(array_filter(heldTimeProposals($scene), fn (Proposal $p) => str_starts_with($p->idempotency_key, 'enquiry-card:')));
+
+    expect(array_map(fn (Proposal $p) => [$p->idempotency_key, $p->status], $cards))
+        ->toEqualCanonicalizing([[TurnEnquiryCards::key($floor->id), ProposalStatus::Withdrawn], [TurnEnquiryCards::key($doors->id), ProposalStatus::Pending]])
+        ->and(heldTimeShapes(array_slice(heldTimeProposals($scene), count($before))))->toEqualCanonicalizing([
+            ['notice', 'appointment', 'Zákazník svou žádost o termín stáhl.'],
+            ['notice', 'room', TurnEnquiryCards::heading('Výměna dveří')],
+        ]);
+});

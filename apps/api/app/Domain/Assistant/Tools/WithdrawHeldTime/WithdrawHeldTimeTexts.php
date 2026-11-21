@@ -41,6 +41,9 @@ final class WithdrawHeldTimeTexts
     public const string AMBIGUOUS = 'V tomhle čase čeká na řemeslníka víc termínů zákazníka u různých zakázek: %s. Nic se neuvolnilo. '
         .'Zavolej nástroj znovu s job_id zakázky, u které zákazník termín odvolal. Když se to z rozhovoru poznat nedá, řekni zákazníkovi, že to předáš, a předej to řemeslníkovi přes ask_tradesman.';
 
+    public const string OTHER_JOB = 'S tímhle job_id v tomhle čase žádný termín zákazníka nečeká, čeká ale u jiné zakázky: %s. Nic se neuvolnilo. '
+        .'Když zákazník odvolal ten, zavolej nástroj znovu s jeho job_id (nebo null).';
+
     public const string UNCLEAR = 'V tomhle čase čeká na řemeslníka víc termínů zákazníka u téže zakázky. Nic se neuvolnilo a sama nevybereš, který to je: '
         .'řekni zákazníkovi, že to předáš, a předej to řemeslníkovi přes ask_tradesman.';
 

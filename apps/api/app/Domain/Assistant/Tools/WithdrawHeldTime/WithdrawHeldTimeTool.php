@@ -142,7 +142,11 @@ final readonly class WithdrawHeldTimeTool implements ReachDetails
         }
         $held = $this->appointments->allStartingAt($run->turn, $start, AppointmentState::AwaitingTradesman, $job);
         if (count($held) > 1) {
-            return $this->ambiguous($run->turn, $held, $job !== null);
+            return $this->ambiguous($run->turn, $held);
+        }
+        $elsewhere = $held === [] && $job !== null ? $this->appointments->allStartingAt($run->turn, $start, AppointmentState::AwaitingTradesman) : [];
+        if ($elsewhere !== []) {
+            return ToolOutcome::error(sprintf(WithdrawHeldTimeTexts::OTHER_JOB, $this->jobsOf($run->turn, $elsewhere)));
         }
         if ($held === []) {
             return $this->notHeld($run->turn, $start);
@@ -153,21 +157,30 @@ final readonly class WithdrawHeldTimeTool implements ReachDetails
     }
 
     /**
-     * Víc čekajících termínů zákazníka v tom čase: s víc zakázkami Bára dostane jejich `job_id` a názvy; když zakázka
-     * nerozhodne (vybraná, nebo všechny u jedné), předá věc řemeslníkovi. Nic se neprovedlo.
+     * Víc čekajících termínů zákazníka v tom čase: u víc zakázek Bára dostane jejich `job_id` a názvy; u jedné zakázky
+     * (vybrané přes `job_id`, nebo všechny u ní) zakázka nerozhodne a Bára předá věc řemeslníkovi. Nic se neprovedlo.
      *
      * @param  list<Appointment>  $held
      */
-    private function ambiguous(AssistantTurn $turn, array $held, bool $jobChosen): ToolOutcome
+    private function ambiguous(AssistantTurn $turn, array $held): ToolOutcome
     {
-        $jobIds = array_values(array_unique(array_map(fn (Appointment $appointment) => strtolower($appointment->job_id), $held)));
-        if ($jobChosen || count($jobIds) < 2) {
-            return ToolOutcome::error(WithdrawHeldTimeTexts::UNCLEAR);
-        }
+        $jobIds = array_unique(array_map(fn (Appointment $appointment) => strtolower($appointment->job_id), $held));
+
+        return ToolOutcome::error(count($jobIds) < 2 ? WithdrawHeldTimeTexts::UNCLEAR : sprintf(WithdrawHeldTimeTexts::AMBIGUOUS, $this->jobsOf($turn, $held)));
+    }
+
+    /**
+     * Zakázky termínů `$appointments` jako `job_id` a název, v pořadí otevřených zakázek zákazníka (JSON pro model).
+     *
+     * @param  list<Appointment>  $appointments
+     */
+    private function jobsOf(AssistantTurn $turn, array $appointments): string
+    {
+        $jobIds = array_map(fn (Appointment $appointment) => strtolower($appointment->job_id), $appointments);
         $open = CompanyContext::run($turn->companyId, fn () => $this->jobs->open(RoomCustomer::of($turn->subjectId)));
         $jobs = array_values(array_map(fn (array $job) => ['job_id' => $job['id'], 'title' => $job['title']], array_filter($open, fn (array $job) => in_array(strtolower($job['id']), $jobIds, true))));
 
-        return ToolOutcome::error(sprintf(WithdrawHeldTimeTexts::AMBIGUOUS, json_encode($jobs, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)));
+        return json_encode($jobs, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     /**

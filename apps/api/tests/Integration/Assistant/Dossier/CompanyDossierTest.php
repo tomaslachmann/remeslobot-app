@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Company\CompanyAppointmentItems;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\Briefings\Briefings;
@@ -151,6 +152,7 @@ it('složka člověka a zakázky firemní části nemá', function () {
     $a = Appointments::scene();
     $a->held($a->tradesman(), Appointments::slot('2026-11-09 13:00'));
 
+    seedDecision($a->company->id, 'room', Dossiers::room($a->company, $a->customerId), 'silent', '2026-11-09 08:00:00+01');
     $room = Dossiers::of($a->company, CueSubject::ROOM, Dossiers::room($a->company, $a->customerId))['open_items'];
     $job = Dossiers::of($a->company, CueSubject::JOB, $a->jobId)['open_items'];
 
@@ -231,3 +233,23 @@ it('stav útraty vůči stropům firmy: pod, měkký, tvrdý', function (?int $c
 
     expect(Dossiers::of($company, CueSubject::COMPANY, $company->id)['who']['spending_cap'])->toBe($state);
 })->with([[null, 'below'], [150, 'soft'], [300, 'hard']]);
+
+it('zítřek se počítá podle pásma firmy, ne podle UTC: o půl jedné v noci je zítřejší termín ve složce', function () {
+    $a = Appointments::scene();
+    $tomorrow = $a->held($a->tradesman(), Appointments::slot('2026-11-10 09:00'));
+
+    $items = Dossiers::of($a->company, CueSubject::COMPANY, $a->company->id, at: Appointments::at('2026-11-09 00:30'))['open_items']['appointments_today_and_tomorrow'];
+
+    expect(array_column($items, 'id'))->toBe([$tomorrow]);
+});
+
+it('termíny ve složce nejsou nad limit: při limitu 2 jsou dva nejbližší', function () {
+    $a = Appointments::scene();
+    $first = $a->held($a->tradesman(), Appointments::slot('2026-11-09 13:00'));
+    $second = $a->held($a->tradesman(), Appointments::slot('2026-11-09 14:00'));
+    $a->held($a->tradesman(), Appointments::slot('2026-11-10 09:00'));
+
+    $items = CompanyContext::run($a->company->id, fn () => app(CompanyAppointmentItems::class)->of(['company_wide' => true], now()->toImmutable(), 2));
+
+    expect(array_column($items, 'id'))->toBe([$first, $second]);
+});

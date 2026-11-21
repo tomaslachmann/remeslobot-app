@@ -109,6 +109,7 @@ export const proposalTexts = {
   learning: {
     question: 'Mám si to pamatovat pro příště?',
     rule: (sentence: string) => `Dohoda: „${sentence}“`,
+    replaces: (sentence: string) => `Nahradí dohodu „${sentence}“`,
     discard: 'Ne',
   },
   weekendReminders: {

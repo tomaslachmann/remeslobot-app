@@ -34,8 +34,8 @@ const offer: OpenProposal = {
   turn_id: null,
 };
 
-const show = (onChoose: (proposal: OpenProposal, choice: ProposalChoice) => void = () => undefined) =>
-  renderNative(<ProposalCard proposal={offer} state={{ busy: null, failure: null, outcome: null }} arriving={false} onChoose={onChoose} onOpenRoom={() => undefined} />);
+const show = (onChoose: (proposal: OpenProposal, choice: ProposalChoice) => void = () => undefined, proposal: OpenProposal = offer) =>
+  renderNative(<ProposalCard proposal={proposal} state={{ busy: null, failure: null, outcome: null }} arriving={false} onChoose={onChoose} onOpenRoom={() => undefined} />);
 
 it('nabídka: věta, co se změní, s otázkou, pod ní dohoda a volby rozsahů s „Ne“', async () => {
   const card = await show();
@@ -51,4 +51,10 @@ it('ťuknutí na rozsah vybere ten rozsah', async () => {
 
   expect(onChoose).toHaveBeenCalledOnce();
   expect(onChoose.mock.calls[0]?.[1].label).toBe('Jan Novák');
+});
+
+it('nabídka s nahrazením řekne, kterou platnou dohodu volba ukončí', async () => {
+  const card = await show(undefined, { ...offer, payload: { ...offer.payload, kind: 'learning', rule_kind: 'tone', sentence: 'Zákazníkům vykej.', supersedes: 'r-1', replaces: 'Zákazníkům tykej.' } } as OpenProposal);
+
+  expect(textsOf(card).slice(0, 2)).toEqual([`${CHANGE} Nahradí dohodu „Zákazníkům tykej.“ Mám si to pamatovat pro příště?`, 'Dohoda: „Zákazníkům vykej.“']);
 });

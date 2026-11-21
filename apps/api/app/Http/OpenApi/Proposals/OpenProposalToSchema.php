@@ -79,7 +79,7 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
                     'initial' => ['type' => ['string', 'null']],
                     'name_forms' => ['type' => ['object', 'null'], 'properties' => array_fill_keys(NameCase::values(), PayloadSchema::TEXT), 'required' => NameCase::values(), 'additionalProperties' => false],
                     'identifier' => ['type' => ['string', 'null']],
-                ], ['unverified_contacts' => ['type' => 'array', 'items' => PayloadSchema::object(['type' => ['type' => 'string'], 'value' => ['type' => 'string']])]]),
+                ], ['contact_refused' => ['type' => 'boolean'], 'unverified_contacts' => ['type' => 'array', 'items' => PayloadSchema::object(['type' => ['type' => 'string'], 'value' => ['type' => 'string']])]]),
                 'description' => 'Člověk místnosti `room_id`, ve stejném tvaru jako `person` u místnosti. Chybí u návrhu bez místnosti a u místnosti bez člověka: když `room_id` je a `customer` chybí, jde o neznámého ze skrytého čísla.',
             ],
             'job_sites' => [

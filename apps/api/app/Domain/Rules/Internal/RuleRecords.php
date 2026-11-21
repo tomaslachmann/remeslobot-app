@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\DB;
  * Zápisy dohod: nová dohoda s první verzí a nahrazení verze. Zápisy na stejném druhu a rozsahu
  * jdou za sebou (zámek rozsahu), takže kontrola vynucené dohody na stejné úrovni vidí i souběžnou;
  * `EXCLUDE` v databázi je pojistka. Druh, jehož dohodu kód čte pod vlastním zámkem ({@see LocksBeforeAgreement}),
- * si ho vezme jako první. Každý zápis zaznamená `rule.agreed`.
+ * si ho vezme před řádkem a zámkem rozsahu té dohody. Každý zápis zaznamená `rule.agreed`.
  */
 final class RuleRecords
 {
@@ -114,7 +114,8 @@ final class RuleRecords
      * nabídka nahrazení: odmítnutí s jejím ID. Volné druhy se můžou překrývat. Stav dohody se
      * tu (stejně jako v `EXCLUDE`) nečte, rozhoduje jen platnost verze.
      * TODO(#295): ukončení dohody (vypínač v Šuplíku) musí zavřít `valid_during` platné verze, jinak by tu
-     * ukončená vynucená dohoda dál blokovala novou a nešla by ani nahradit.
+     * ukončená vynucená dohoda dál blokovala novou a nešla by ani nahradit. Ukončení bere zámek druhu
+     * ({@see LocksBeforeAgreement}) stejně jako zápis, jinak by změnilo platné okno mimo zámek čtenářů.
      *
      * @throws Rejection
      */

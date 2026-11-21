@@ -27,7 +27,8 @@ use Tests\Support\Rules;
  * nastavení změní a teprve pak zámek pustí. 6. 11. 2026 je pátek, 7. 11. sobota.
  *
  * Opačná strana (#260 část a2, review #1302 L5): změna okna je dohoda a každý její zápis, akcí okna i přímou
- * dohodou, počká na zámek nastavení dřív, než vezme zámek rozsahu dohody.
+ * dohodou, počká na zámek nastavení dřív, než vezme zámek rozsahu dohody. Zámek je výhradní: zařazení zprávy pod
+ * sdíleným zámkem počká, dokud rozepsaná dohoda o okně nedoběhne (mutace kola 2 review #1302).
  */
 
 uses(CleanDatabase::class);
@@ -205,4 +206,40 @@ it('změna okna čte platné okno až pod zámkem: souběžně nahrazené okno n
     expect($process->isSuccessful())->toBeTrue(AppProcess::output($process))
         ->and(trim($process->getOutput()))->toBe('ok')
         ->and(CompanyContext::run($a->id, fn () => InitiationWindow::of($a)->toArray()))->toBe([1 => [['09:00', '12:00']]]);
+});
+
+it('čtenář čeká na zápis přímé dohody o okně: zařazení zprávy nečte okno vedle rozepsané změny', function () {
+    $a = Companies::create('Hájek podlahy');
+    CompanyActions::run($a, new InsertRow('outbound_settings', ['id' => (string) Str::uuid7(), 'company_id' => $a->id]));
+    Outbound::at('2026-11-07 10:00');
+    $customer = Outbound::customer($a, 'sms');
+    $owner = DB::connection(Connections::OWNER);
+    // Zápis dohody se zastaví na zámku rozsahu, výhradní zámek nastavení už drží.
+    $scopeKey = TransactionLock::key('rule_scope', "{$a->id}:initiation_window:company:{$a->id}");
+    $owner->select('select pg_advisory_lock(hashtextextended(?, 0))', [$scopeKey]);
+    try {
+        $writer = AppProcess::start(<<<'CODE'
+            Illuminate\Support\Facades\DB::statement("set application_name = 'window_writer'");
+            $action = new App\Domain\Rules\Actions\AgreeRule('initiation_window', 'company', null, '', 'sentence', ['week' => [6 => [['09:00', '12:00']]]]);
+            echo app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::tradesman($argv[1], $argv[2]), $action)->outcome->value;
+            CODE, [$a->id, (string) Str::uuid7()]);
+        AppProcess::waitUntilBlocked('window_writer', 1, [$writer]);
+        $reader = AppProcess::start(<<<'PHP'
+            Tests\Support\Outbound::at('2026-11-07 10:00');
+            Illuminate\Support\Facades\DB::statement("set application_name = 'window_reader'");
+            app(App\Domain\Rooms\Outbound\CustomerOutbox::class)->send(
+                App\Domain\Actions\Actor::assistant($argv[1]), $argv[2], Tests\Support\Outbound::appointmentReminder('2026-11-07 12:00'),
+                App\Domain\Rooms\InitiatedBy::Assistant, 'test:window-reader', null,
+            );
+            PHP, [$a->id, $customer['room']]);
+        AppProcess::waitUntilBlocked('window_reader', 1, [$reader]);
+    } finally {
+        $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$scopeKey]);
+    }
+    $writer->wait();
+    $reader->wait();
+
+    expect($writer->isSuccessful())->toBeTrue(AppProcess::output($writer))
+        ->and(trim($writer->getOutput()))->toBe('ok')
+        ->and($reader->isSuccessful())->toBeTrue(AppProcess::output($reader));
 });

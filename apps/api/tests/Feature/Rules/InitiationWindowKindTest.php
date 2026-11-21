@@ -26,10 +26,10 @@ use Tests\Support\Rules;
  * | bez dohody | dohoda neplatí, okno firmy je výchozí Po–Pá 8–18 |
  * | uložená dohoda bez týdne | čtení okna selže a zaloguje se, výchozí okno tiše nevrátí |
  * | okno bez úseků | věta „nikdy“, okno firmy zavřené |
- *
- * Zámek nastavení při změně okna (i přímou dohodou): OutboundSettingsLockTest.
  * | dohoda přímo bez týdne, s klíčem navíc, s neplatným úsekem | `invalid_rule_params`, nic |
  * | dohoda pro člověka | `scope_not_allowed` |
+ *
+ * Zámek nastavení při změně okna (i přímou dohodou): OutboundSettingsLockTest.
  */
 
 /** @return array<int, list<array{string, string}>> */

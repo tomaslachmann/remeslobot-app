@@ -16,6 +16,7 @@ use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatusPolicy;
+use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Person;
 use App\Domain\People\PersonSearch;
 use App\Domain\People\Roles\PersonRole;
@@ -86,7 +87,8 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
 
     public function source(Actor $actor): Builder
     {
-        return Person::query()->with(['identifiers', 'roles']);
+        // Sloučený člověk je jen přesměrování na výsledný záznam (#1110), další člověk to není.
+        return PersonMerge::withoutMerged(Person::query()->with(['identifiers', 'roles']));
     }
 
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
@@ -124,7 +126,8 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
 
     public function read(Builder $records, RecordAddress $address, Actor $actor): ?array
     {
-        $person = $records->find($address->id);
+        // Staré ID sloučeného člověka vede na výsledný záznam (#1110).
+        $person = $records->find(PersonMerge::currentId($address->id));
 
         if ($person === null) {
             return null;
@@ -135,7 +138,7 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
         $timezone = Company::current()->timezone;
 
         return [
-            'address' => $address->toString(),
+            'address' => (new RecordAddress(self::NAME, $person->id))->toString(),
             'name' => $person->display_name,
             ...$person->nameShapes(),
             'identifier' => $person->shownIdentifier(),

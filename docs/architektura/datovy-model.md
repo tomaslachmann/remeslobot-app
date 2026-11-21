@@ -79,7 +79,7 @@ erDiagram
 | `person_roles` | `role` (`customer`, `shop`, `colleague`, `accountant`, `helper`) | unikát `(person_id, role)` |
 | `person_identifiers` | `type` (`phone`, `email`), `value_normalized` (E.164 / malá písmena), `verified` | **UNIQUE `(company_id, type, value_normalized)`**: párování jen přesnou shodou |
 | `private_contact_hashes` | `hmac` (HMAC-SHA256 čísla s klíčem firmy), `synced_at` | rozlišení soukromé / pracovní / nevím; smaže se při výmazu |
-| `person_merges` | `from_person_id`, `into_person_id`, `merged_by` | sloučení jen potvrzením; staré ID se přesměruje |
+| `person_merges` | `from_person_id`, `into_person_id`, `merged_by` (řemeslník, bez cizího klíče na `users`) | sloučení jen potvrzením řemeslníka; staré ID se přesměruje; člověk se sloučí nejvýš jednou (unikát `(company_id, from_person_id)`), se sebou nikdy (CHECK) |
 | `memories` [A] | `subject_type` (`person`, `job`, `tradesman`, `none`) se sloupci `person_id`, `job_id`, `user_id` (složené cizí klíče ve firmě; `tradesman` je konkrétní člen firmy, `none` je paměť společná firmě), `kind` (`fact`, `preference`, `vocabulary`), `text`, `text_tsv` (generovaný z `text`), `origin` (`said`, `observed`, `onboarding`, `from_customer`), `origin_ref`, `valid_until`, `supersedes_id`, `forgotten_at`, `invocation_id` (záznam příkazu zápisu) | parťák zapisuje sám jen v rozhovoru s řemeslníkem, ze zákazníka jen po „Zapamatovat“ (`from_customer`); oprava je nový řádek se `supersedes_id` a stará dostane `forgotten_at` (text jí zůstane); „tohle zapomeň“ = `forgotten_at`, `text` i `text_tsv` se vyprázdní, a to i u starších znění, která paměť opravila, a vyprázdní se vstup příkazu zápisu (#284) |
 
 Skupiny (stálý a nový zákazník) nejsou tabulka, ale pohled `person_groups_v` počítaný z zakázek a dokladů.
@@ -88,8 +88,13 @@ Upřesnění z implementace (#21):
 - Role a identifikátory patří do agregátu člověka a mění se jen akcemi modulu `People` (`CreatePerson`, `AddPersonRole`, `AddPersonIdentifier`, `ResolveSender`). Přidání role nebo identifikátoru posune `version`, ale příkaz očekávanou verzi nenese: přidání nic nepřepíše. Roli nebo identifikátor, který člověk už má, akce nepřidá znovu.
 - Druh identifikátoru je modul za rozhraním `IdentifierType` v registru `IdentifierTypes` (telefon, e-mail); CHECK `person_identifiers_type_check` drží stejné hodnoty. Telefon smí obsahovat jen `tel:`, `+`, číslice, mezery a oddělovače `().-/`; bez předvolby se bere jako český a číslo, které podle plánu číslování neexistuje, se odmítne (`invalid_identifier`).
 - Párování odesílatele (`ResolveSender`) běží pod zámkem identifikátoru do konce transakce, takže souběžné zprávy z téhož neznámého čísla založí jednoho člověka. Známé číslo vrátí jeho člověka v jakékoli roli.
-- Identifikátor, který má jiný člověk, nejde přidat: akce příkaz odmítne s kódem `identifier_taken` a `owner_person_id` (ADR 0038, upřesnění #21); lidé se slučují jen potvrzením (`person_merges`, později).
+- Identifikátor, který má jiný člověk, nejde přidat: akce příkaz odmítne s kódem `identifier_taken` a `owner_person_id` (ADR 0038, upřesnění #21); lidé se slučují jen potvrzením (`person_merges`, #1110).
 - `persons` má zatím jen `kind`, `display_name`, `short_name`, `initial`, `name_forms` (#458: krátké jméno, iniciála a pády od modelu, přijdou vždy spolu) a `version`; ostatní sloupce přidají tickety, které je potřebují. Stejné číslo ve dvou firmách jsou dva lidé.
+
+Upřesnění z implementace (#1110, sloučení lidí):
+- Slučuje akce `MergePersons` (vždy na potvrzení, zákazník nikdy, provede ji jen řemeslník, `tradesman_only`). Zámky: sdílený zámek nastavení odchozích zpráv, pak oba lidé v pořadí podle ID (stejné pořadí jako přiřazení místnosti, #477). Po zámcích akce odmítne člověka, který už je sloučený, i sloučení do něj (`person_already_merged`), a sloučení se sebou (`same_person`).
+- Co na člověka odkazuje, převádějí kroky sloučení: rozhraní `MergeStep` v registru `MergeSteps`, každá doména svůj modul registrovaný pod `PeopleServiceProvider::MERGE_STEPS`; jádro se podle domény nevětví. Odmítnutí kroku vrátí celé sloučení. Krok domény lidí přepíše člověka identifikátorů, převede role bez duplicit (sloučenému žádná nezůstane), jméno s tvary podle pravidla v `CONTEXT.md` (převzaté jméno zapíše `person.named`), neověřené kontakty, `reply_mode` a `contact_refused`.
+- Starý záznam zůstane, posune se mu verze a čtení přes jeho ID vede na výsledný záznam i přes víc sloučení za sebou (`PersonMerge::currentId`); výpis lidí v Šuplíku sloučené vynechá. Událost `person.merged` na výsledném člověku nese jen `from_person_id`.
 
 ---
 

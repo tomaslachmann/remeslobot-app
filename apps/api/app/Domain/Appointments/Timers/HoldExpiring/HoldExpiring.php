@@ -34,8 +34,9 @@ use Carbon\CarbonImmutable;
  * Časovač pak doběhne ve lhůtě a jen naplánuje eskalaci, bez události a podnětu (rozhodnutí
  * manažera 8. 11. 2026 k review #684, B1 a nabídka na dnešek).
  *
- * TODO(#261): čas události má jít přebít volnou dohodou s řemeslníkem; dohody o termínech v kódu
- * zatím nejsou, časovač počítá jen z lhůty.
+ * Volnou dohodu s řemeslníkem („připomínej jen dopoledne“, druh `free`, #261) kód nečte (ADR 0041),
+ * časovač proto počítá jen z lhůty. TODO(#231): o připomínce rozhodne myslící tah, který volné
+ * dohody vidí ve složce, a může ji podle nich posunout.
  */
 final readonly class HoldExpiring implements Timer
 {

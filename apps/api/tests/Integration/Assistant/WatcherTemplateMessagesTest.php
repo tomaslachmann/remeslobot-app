@@ -17,6 +17,7 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ReceiptConfirmation\ReceiptConfirmationOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TomorrowConfirm\TomorrowConfirmOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
@@ -300,7 +301,7 @@ it('člověk v režimu „mluvím jen já“: šablona odmítnutá, otázka řem
         Reply::withText('Zeptala jsem se.'),
     ]);
 
-    expect(ReplyTurns::results($model)[0][0])->toStartWith(SendCustomerTemplateTool::SILENT)
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(TemplateGuards::SILENT)
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(ReplyTurns::results($model)[1][0])->toStartWith(AskForDecisionTool::ASKED)
         ->and(array_map(fn (Proposal $card) => $card->type, templateCards($company)))->toBe(['question'])

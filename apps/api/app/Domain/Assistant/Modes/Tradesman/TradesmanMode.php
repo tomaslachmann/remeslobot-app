@@ -47,8 +47,8 @@ use Closure;
  * řemeslník chce poslat (Diktuju), Bára připraví na kartu ({@see DraftCustomerMessageTool}, #631) s tvrzením
  * `tradesman_said`; kontrolní volání ji porovná s jeho slovy (#181) a odejde až po jeho schválení.
  *
- * TODO(#261): nástroj `propose_rule` (návrh dohody); paměť má režim celou (`remember`,
- * `forget_memory`, hledání přes druh `memories`, vybavování podle posluchače).
+ * Dohodu, kterou řemeslník řekne větou, Bára navrhne nástrojem `propose_rule` (#261); paměť má
+ * režim celou (`remember`, `forget_memory`, hledání přes druh `memories`, vybavování podle posluchače).
  * TODO(#70): nástroje zápisníku (nákup, úkoly, připomínky).
  */
 final readonly class TradesmanMode implements TurnMode

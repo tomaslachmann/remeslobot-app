@@ -11,6 +11,7 @@ use App\Domain\Actions\Result;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\InternalCommand;
+use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\Actions\AssignRoom;
@@ -26,7 +27,7 @@ use App\Domain\Rooms\Room;
  * Místnost, kterou mezitím přiřadil někdo jiný, akce odmítne (`room_already_assigned`) a návrh skončí
  * „neprovedeno“; při vzniku návrhu ji odmítne už {@see validate()} (`invalid_subject`).
  */
-final readonly class AssignRoomCommand implements InternalCommand
+final readonly class AssignRoomCommand implements InternalCommand, LabelsKind
 {
     public const string NAME = 'assign_room';
 
@@ -35,6 +36,11 @@ final readonly class AssignRoomCommand implements InternalCommand
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function kindLabel(): string
+    {
+        return 'přiřazení zprávy k člověku';
     }
 
     public function validate(array $input, SubjectRef $subject): void

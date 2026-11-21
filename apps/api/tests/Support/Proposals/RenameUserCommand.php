@@ -7,7 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
-use App\Domain\Proposals\Commands\DeferredCommand;
+use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use Tests\Support\Actions\UpdateUserName;
 
@@ -15,11 +15,16 @@ use Tests\Support\Actions\UpdateUserName;
  * Odložený příkaz registrovaný jen v testu nad daty uživatele: přejmenuje řemeslníka, který
  * souhlasil, za něj samotného (`Actor::user`), ne za firmu.
  */
-final class RenameUserCommand implements DeferredCommand
+final class RenameUserCommand implements LabelsKind
 {
     public function name(): string
     {
         return 'test_rename_user';
+    }
+
+    public function kindLabel(): string
+    {
+        return 'přejmenování uživatele';
     }
 
     public function validate(array $input, SubjectRef $subject): void

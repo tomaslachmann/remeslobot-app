@@ -48,4 +48,15 @@ final readonly class ToneKind implements RuleKind
     {
         return self::FALLBACK;
     }
+
+    /** Tón je jeden: dohoda pro člověka přebije firemní. */
+    public function stacks(): bool
+    {
+        return false;
+    }
+
+    public function guide(): string
+    {
+        return 'Jak zákazníky oslovuješ a jakým tónem jim píšeš: tykání, vykání, oslovení jménem.';
+    }
 }

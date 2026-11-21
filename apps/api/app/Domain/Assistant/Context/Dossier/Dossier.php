@@ -95,7 +95,7 @@ final readonly class Dossier
             'autonomy' => [],
             'time' => $this->clock->of($focus['room_id'], $now),
         ];
-        $agreements = $this->agreements->of($focus['rule_target'], $now);
+        $agreements = $this->agreements->of($focus['rule_target'], $now, $timezone);
 
         return self::HEADING."\n".json_encode($dossier, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
             .($agreements === null ? '' : "\n\n".$agreements);
@@ -163,12 +163,6 @@ final readonly class Dossier
      */
     private function decided(string $subjectType, array $subjectIds, CarbonImmutable $since, Timezone $timezone): array
     {
-        return array_map(fn (array $decision): array => [
-            'at' => IsoTimeRange::instantIn($decision['decided_at'], $timezone),
-            'kind' => $decision['kind'],
-            'reason' => $decision['reason'],
-            ...($decision['note'] === null ? [] : ['note' => $decision['note']]),
-            ...($decision['look_again_at'] === null ? [] : ['look_again_at' => IsoTimeRange::instantIn($decision['look_again_at'], $timezone)]),
-        ], $this->decisions->of($subjectType, $subjectIds, $since, self::PER_PART));
+        return array_map(fn (array $decision): array => DecisionLine::of($decision, $timezone), $this->decisions->of($subjectType, $subjectIds, $since, self::PER_PART));
     }
 }

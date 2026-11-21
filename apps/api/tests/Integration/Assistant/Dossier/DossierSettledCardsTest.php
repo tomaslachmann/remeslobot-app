@@ -1,87 +1,183 @@
 <?php
 
+use App\Domain\Actions\Actor;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Context\Dossier\Dossier;
+use App\Domain\Assistant\Context\Dossier\DossierSettledCards;
 use App\Domain\Events\CueSubject;
-use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Proposals as DomainProposals;
+use App\Domain\Rooms\Actions\AssignRoom;
+use App\Domain\Rooms\IncomingMessage;
+use App\Domain\Rooms\Outbound\ApprovedMessages;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
+use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
-use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\Outbound;
+use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Rooms;
 
 /*
- * Jak řemeslník vyřídil karty subjektu (#1178): složka nese vyřízené karty za poslední 2 týdny se zněním,
- * odpovědí a výsledkem, čekající zůstávají jen v otevřených věcech. Exekutor je konzument, který vidí jen
- * commitnuté události, proto čistá databáze.
+ * Jak řemeslník vyřídil karty subjektu (#1178, rozhodnutí orchestrátora 21. 11. 2026 při review #1258):
+ *
+ * | Situace | Ve složce (`settled_cards`) |
+ * |---|---|
+ * | zodpovězená otázka, zamítnuté schválení | znění, odpověď a výsledek; čekající karta jen v otevřených věcech |
+ * | schválení, které do místnosti dalo zprávu | chybí (je ve zprávách) |
+ * | karta stažená Bárou / zrušená řemeslníkem | chybí / je tam |
+ * | odpověď kolegy na kartu z cizího rozhovoru | odpověď je tam (složka je pohled firmy) |
+ * | 12 vyřízených karet | 10 nejnovějších, od nejstarší |
+ * | dlouhé znění a odpověď | zkrácené jako zprávy, s příznakem |
+ * | vyřízená před víc než 2 týdny, jiný subjekt | chybí |
+ * | karta z anonymní místnosti přiřazené člověku | je tam (spojená místa) |
+ *
+ * Izolace firem je v `DossierBoundaryTest`. Exekutor je konzument, který vidí jen commitnuté události, proto čistá
+ * databáze. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
 
 uses(CleanDatabase::class);
 
-beforeEach(fn () => Proposals::registerTestModules());
-
-function settledCardsDrain(): void
-{
-    do {
-        $processed = app(EventConsumers::class)->run();
-    } while ($processed > 0);
-}
+beforeEach(function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    Proposals::registerTestModules();
+    Outbound::registerTestModules();
+    // Tahy, které vyřízení karet spustí (podnět, navazující tah), tu neběží: test čte jen složku.
+    Queue::fake();
+    $this->scene = Appointments::scene();
+    $this->room = Dossiers::room($this->scene->company, $this->scene->customerId);
+});
 
 /** Otázka s vlastním zněním (stejná čekající by druhá nevznikla); vrátí ID návrhu. */
-function settledCardsQuestion(Appointments $scene, string $room, string $text): string
+function settledCardsQuestion(Appointments $scene, string $room, string $text, ?string $turnId = null): string
 {
-    return Proposals::id(Proposals::raise($scene->company, 'question', ['kind' => 'text', 'text' => $text, 'options' => ['zítra', 'v pátek']], $room));
+    return Proposals::id(Proposals::send($scene->company, Proposals::make('question', ['kind' => 'text', 'text' => $text, 'options' => ['zítra', 'v pátek']], $room, turnId: $turnId)));
 }
 
-it('vyřízená karta nese znění, odpověď a výsledek; čekající mezi vyřízenými není', function () {
-    $a = Appointments::scene();
-    $room = Dossiers::room($a->company, $a->customerId);
-    $answered = settledCardsQuestion($a, $room, 'Kdy můžeš k Novákům?');
-    $declined = Proposals::approval($a->company, $room);
-    $pending = settledCardsQuestion($a, $room, 'Bereš i podlahu v kuchyni?');
-    settledCardsDrain();
-    Proposals::answer($a->company, $a->workerId, $answered, ['option' => 'v pátek']);
-    Proposals::answer($a->company, $a->workerId, $declined, ['decision' => 'decline']);
-    settledCardsDrain();
+/** @return array<string, array<string, mixed>> vyřízené karty ve složce místnosti podle ID */
+function settledCardsOf(Appointments $scene, string $room): array
+{
+    return array_column(Dossiers::of($scene->company, CueSubject::ROOM, $room)['settled_cards'], null, 'id');
+}
 
-    $dossier = Dossiers::of($a->company, CueSubject::ROOM, $room);
+it('zodpovězená otázka a zamítnuté schválení nesou znění, odpověď a výsledek; čekající karta mezi vyřízenými není', function () {
+    $answered = settledCardsQuestion($this->scene, $this->room, 'Kdy můžeš k Novákům?');
+    $declined = Proposals::approval($this->scene->company, $this->room);
+    $pending = settledCardsQuestion($this->scene, $this->room, 'Bereš i podlahu v kuchyni?');
+    Turns::drainEvents();
+    Proposals::answer($this->scene->company, $this->scene->workerId, $answered, ['option' => 'v pátek']);
+    Proposals::answer($this->scene->company, $this->scene->workerId, $declined, ['decision' => 'decline']);
+    Turns::drainEvents();
+
+    $dossier = Dossiers::of($this->scene->company, CueSubject::ROOM, $this->room);
     $cards = array_column($dossier['settled_cards'], null, 'id');
 
     expect(array_keys($cards))->toEqualCanonicalizing([$answered, $declined])
+        ->and(array_keys($cards[$answered]))->toBe(['id', 'type', 'settled_at', 'text', 'answer', 'result'])
         ->and($cards[$answered])->toMatchArray(['type' => 'question', 'text' => 'Kdy můžeš k Novákům?', 'answer' => 'v pátek', 'result' => 'answered'])
-        ->and($cards[$answered]['settled_at'])->toBeString()
         ->and($cards[$declined])->toMatchArray(['type' => 'approval', 'text' => 'Poslat Novákovi odpověď?', 'result' => 'declined'])
         ->and(array_column($dossier['open_items']['waiting_for_tradesman'], 'id'))->toBe([$pending]);
 });
 
-it('bere jen poslední 2 týdny a jen karty subjektu', function () {
-    $a = Appointments::scene();
-    $room = Dossiers::room($a->company, $a->customerId);
-    $other = Proposals::room($a->company, '+420602999888');
-    $old = settledCardsQuestion($a, $room, 'Kdy můžeš k Novákům?');
-    $recent = settledCardsQuestion($a, $room, 'Bereš i podlahu v kuchyni?');
-    $elsewhere = settledCardsQuestion($a, $other, 'Kdy můžeš k Svobodům?');
-    settledCardsDrain();
-    foreach ([$old, $recent, $elsewhere] as $card) {
-        Proposals::answer($a->company, $a->workerId, $card, ['option' => 'zítra']);
-    }
-    settledCardsDrain();
-    DB::connection(Connections::OWNER)->table('proposals')->where('id', $old)->update(['settled_at' => CarbonImmutable::now()->subDays(Dossier::DAYS + 1)]);
+it('schválení, které do místnosti dalo zprávu, ve vyřízených kartách není: zpráva je ve složce mezi zprávami', function () {
+    $card = Proposals::id(Proposals::send($this->scene->company, Proposals::make('approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => [
+        'initiated_by' => 'tradesman', 'reply' => ['text' => 'Dobrý den, dorazím v pátek v 8.'], 'reply_to_input_id' => null,
+    ]]], $this->room, turnId: Turns::finished($this->scene->company, AssistantMode::Watcher, $this->room))));
+    Turns::drainEvents();
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['decision' => 'approve']);
+    Turns::drainEvents();
 
-    expect(array_column(Dossiers::of($a->company, CueSubject::ROOM, $room)['settled_cards'], 'id'))->toBe([$recent]);
+    expect(CompanyContext::run($this->scene->company->id, fn () => app(ApprovedMessages::class)->ofProposals([$card])))->toHaveKey($card)
+        ->and(settledCardsOf($this->scene, $this->room))->toBe([]);
 });
 
-it('cizí firma vyřízené karty jiné firmy ve složce nevidí', function () {
-    $a = Appointments::scene();
-    $room = Dossiers::room($a->company, $a->customerId);
-    $card = settledCardsQuestion($a, $room, 'Kdy můžeš k Novákům?');
-    settledCardsDrain();
-    Proposals::answer($a->company, $a->workerId, $card, ['option' => 'zítra']);
-    settledCardsDrain();
-    $b = Appointments::scene(Companies::create('Novák střechy'), '602333444');
+it('kartu staženou Bárou řemeslník nerozhodl, takže chybí; zrušenou řemeslníkem složka nese', function () {
+    $byAssistant = settledCardsQuestion($this->scene, $this->room, 'Kdy můžeš k Novákům?');
+    Turns::drainEvents();
+    expect(app(DomainProposals::class)->withdraw(Actor::assistant($this->scene->company->id), $byAssistant, (string) Str::uuid7())->ok())->toBeTrue();
+    $byTradesman = Proposals::cancelledByTradesman($this->scene->company, $this->room);
+    Turns::drainEvents();
 
-    expect(Dossiers::of($b->company, CueSubject::ROOM, Dossiers::room($b->company, $b->customerId))['settled_cards'])->toBe([])
-        ->and(Dossiers::text($b->company, CueSubject::JOB, $b->jobId))->not->toContain($card);
+    expect(array_keys(settledCardsOf($this->scene, $this->room)))->toBe([$byTradesman])
+        ->and(settledCardsOf($this->scene, $this->room)[$byTradesman]['result'])->toBe('withdrawn');
+});
+
+it('odpověď kolegy na kartu z cizího rozhovoru složka nese: je to pohled firmy, ne vlastníka rozhovoru (review #1258 L4)', function () {
+    $owner = Proposals::tradesman($this->scene->company);
+    $card = settledCardsQuestion($this->scene, $this->room, 'Kdy můžeš k Novákům?', Turns::finished($this->scene->company, AssistantMode::Tradesman, $owner, 'conversation'));
+    Turns::drainEvents();
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['option' => 'zítra']);
+    Turns::drainEvents();
+
+    expect(settledCardsOf($this->scene, $this->room)[$card] ?? null)->toMatchArray(['answer' => 'zítra', 'result' => 'answered']);
+});
+
+it('nese nejvýš 10 nejnovějších vyřízených karet, od nejstarší', function () {
+    $cards = [];
+    foreach (range(1, DossierSettledCards::LIMIT + 2) as $i) {
+        $cards[$i] = settledCardsQuestion($this->scene, $this->room, "Otázka číslo {$i}?");
+    }
+    Turns::drainEvents();
+    foreach ($cards as $card) {
+        Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['option' => 'zítra']);
+    }
+    Turns::drainEvents();
+    // Vyřízení v zamíchaném pořadí: řadí se podle času vyřízení, ne podle vzniku ani ID.
+    foreach ([3, 1, 12, 5, 2, 7, 4, 11, 6, 9, 8, 10] as $minutes => $i) {
+        DB::connection(Connections::OWNER)->table('proposals')->where('id', $cards[$i])->update(['settled_at' => CarbonImmutable::now()->subHours(2)->addMinutes($minutes)]);
+    }
+
+    expect(array_keys(settledCardsOf($this->scene, $this->room)))->toBe(array_map(fn (int $i) => $cards[$i], [12, 5, 2, 7, 4, 11, 6, 9, 8, 10]));
+});
+
+it('dlouhé znění i odpověď zkrátí jako zprávy složky a řekne to příznakem', function () {
+    $long = str_repeat('Dlouhá věta řemeslníka o podlaze. ', 10);
+    $card = settledCardsQuestion($this->scene, $this->room, $long);
+    Turns::drainEvents();
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['text' => $long]);
+    Turns::drainEvents();
+
+    $shown = settledCardsOf($this->scene, $this->room)[$card];
+
+    expect(mb_strlen($shown['text']))->toBe(Dossier::BODY_LENGTH)
+        ->and(mb_strlen($shown['answer']))->toBe(Dossier::BODY_LENGTH)
+        ->and($shown)->toMatchArray(['text_truncated' => true, 'answer_truncated' => true]);
+});
+
+it('bere jen poslední 2 týdny a jen karty subjektu', function () {
+    $other = Proposals::room($this->scene->company, '+420602999888');
+    $old = settledCardsQuestion($this->scene, $this->room, 'Kdy můžeš k Novákům?');
+    $recent = settledCardsQuestion($this->scene, $this->room, 'Bereš i podlahu v kuchyni?');
+    $elsewhere = settledCardsQuestion($this->scene, $other, 'Kdy můžeš k Svobodům?');
+    Turns::drainEvents();
+    foreach ([$old, $recent, $elsewhere] as $card) {
+        Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['option' => 'zítra']);
+    }
+    Turns::drainEvents();
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $old)->update(['settled_at' => CarbonImmutable::now()->subDays(Dossier::DAYS + 1)]);
+
+    expect(array_keys(settledCardsOf($this->scene, $this->room)))->toBe([$recent]);
+});
+
+it('po přiřazení anonymní místnosti člověku nese i karty vyřízené v ní (spojená místa)', function () {
+    $company = $this->scene->company;
+    $jana = People::create($company, 'Jana', '+420731000111');
+    $janaRoom = (string) Rooms::sms($company, '+420731000111', 'Zpráva Jany.')->roomId;
+    $anonymous = (string) Rooms::receive($company, new IncomingMessage('sms', 'test', 'first', 'Dotaz z neznámého čísla.', conversationKey: 'petr'))->roomId;
+    $card = settledCardsQuestion($this->scene, $anonymous, 'Kdy můžeš k neznámému?');
+    Turns::drainEvents();
+    Proposals::answer($company, $this->scene->workerId, $card, ['option' => 'zítra']);
+    Turns::drainEvents();
+    expect(settledCardsOf($this->scene, $janaRoom))->toBe([]);
+
+    expect(CompanyActions::run($company, new AssignRoom($anonymous, $jana))->ok())->toBeTrue();
+
+    expect(array_keys(settledCardsOf($this->scene, $janaRoom)))->toBe([$card]);
 });

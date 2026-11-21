@@ -86,7 +86,7 @@ final readonly class Dossier
         $dossier = [
             'who' => $focus['who'],
             'open_items' => $this->openItems->of($focus, $now, self::PER_PART),
-            'settled_cards' => $this->settledCards->of($focus['proposal_subject'], $focus['subject_ids'], $since, self::PER_PART, $timezone),
+            'settled_cards' => $this->settledCards->of($focus['proposal_subject'], $focus['subject_ids'], $since, $timezone),
             'recent_messages' => $this->messages($focus, $since, $timezone),
             'what_you_did' => $this->steps($turn->subjectType, $focus, $since, $timezone),
             'what_you_decided' => $this->decided($turn->subjectType, $focus['subject_ids'], $since, $timezone),

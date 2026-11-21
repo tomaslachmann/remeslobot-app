@@ -10,7 +10,6 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Company\Company;
-use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventLog;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TurnOrigins;
@@ -52,13 +51,6 @@ beforeEach(function () {
     Queue::fake([RunAssistantTurn::class]);
 });
 
-function answerCueDrain(): void
-{
-    do {
-        $processed = app(EventConsumers::class)->run();
-    } while ($processed > 0);
-}
-
 /** Podnět z posledního vyřízení karty; `null`, když žádný nevznikl. */
 function answerCueOfSettled(Company $company): ?AssistantCue
 {
@@ -78,16 +70,16 @@ function answerCueThoughts(Company $company): array
 
 it('Hlídač se nad zakázkou zeptá a řemeslník odpoví: podnět k zakázce a další myšlení má odpověď ve složce', function () {
     $scene = Appointments::scene();
-    answerCueDrain();
+    Turns::drainEvents();
     CompanyActions::run($scene->company, new RecordCue('job', $scene->jobId, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
     FakeModel::swap([Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Mám Novákové připomenout fakturu?'], id: 'call_ask'), Reply::withText('Zeptala jsem se.')]);
     app(AssistantTurns::class)->run($scene->company->id, 'job', $scene->jobId, AssistantMode::Watcher);
-    answerCueDrain();
+    Turns::drainEvents();
     $question = CompanyContext::run($scene->company->id, fn () => Proposal::query()->sole());
     $before = count(answerCueThoughts($scene->company));
 
     expect(Proposals::answer($scene->company, $scene->workerId, $question->id, ['text' => 'Jo, připomeň jí to zítra ráno.'])->ok())->toBeTrue();
-    answerCueDrain();
+    Turns::drainEvents();
 
     $cue = answerCueOfSettled($scene->company);
     expect($cue?->only(['subject_type', 'subject_id', 'kind']))->toBe(['subject_type' => 'job', 'subject_id' => $scene->jobId, 'kind' => CueKind::Event])
@@ -112,10 +104,10 @@ it('odpověď budí jen u otázky z myšlení: oznámení, tah zákazníka ani r
     $turn = $mode === AssistantMode::Tradesman ? Turns::finished($a, $mode, $user, 'conversation') : Turns::finished($a, $mode, $room);
     $payload = $type === 'notice' ? ['text' => 'Novák poslal fotky koupelny.'] : ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']];
     $card = Proposals::id(Proposals::send($a, Proposals::make($type, $payload, $room, turnId: $turn)));
-    answerCueDrain();
+    Turns::drainEvents();
 
     expect(Proposals::answer($a, $user, $card, $answer)->ok())->toBeTrue();
-    answerCueDrain();
+    Turns::drainEvents();
 
     expect(array_column(array_column(CompanyActions::events($a, 'proposal.settled'), 'payload'), 'outcome'))->toBe(['answered'])
         ->and(answerCueOfSettled($a)?->only(['subject_type', 'subject_id', 'kind']))->toBe($cues ? ['subject_type' => 'room', 'subject_id' => $room, 'kind' => CueKind::Event] : null)

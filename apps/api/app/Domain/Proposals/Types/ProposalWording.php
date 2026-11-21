@@ -2,7 +2,6 @@
 
 namespace App\Domain\Proposals\Types;
 
-use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 
 /**
@@ -13,11 +12,11 @@ use App\Domain\Proposals\Proposal;
  * napsala Bára. Druh, který registr už nezná, nedá nic. Kód text nečte, jen vybírá pole.
  *
  * Odpověď řemeslníka ({@see self::answer()}) je jedno místo pro výtah v historii rozhovoru i pro vyřízené karty
- * ve složce (#1178).
+ * ve složce (#1178); kdo ji smí slyšet jako čí slova, rozhoduje volající.
  */
 final readonly class ProposalWording
 {
-    public function __construct(private ProposalTypes $types, private CardConversation $cards) {}
+    public function __construct(private ProposalTypes $types) {}
 
     public function of(Proposal $proposal): ?string
     {
@@ -34,14 +33,13 @@ final readonly class ProposalWording
     }
 
     /**
-     * Co řemeslník odpověděl, slovy modulu druhu ({@see SpokenAnswerType::spokenAnswer()}); druh, jehož odpověď
-     * řeč není, nic. Odpověď kolegy na kartu z cizího rozhovoru (#777) slova vlastníka nejsou: nedá nic, řekne to
-     * věta od Báry (rozhodnutí orchestrátora k review #1177 L3-2).
+     * Co odpověď řekla, slovy modulu druhu ({@see SpokenAnswerType::spokenAnswer()}); druh, jehož odpověď řeč
+     * není, nic. Kdo kartu vyřídil, neřeší: výtah v rozhovoru vynechá odpověď kolegy (#777), složka firmy ne.
      */
     public function answer(Proposal $proposal): ?string
     {
         $type = $this->types->find($proposal->type);
 
-        return $type instanceof SpokenAnswerType && ! $this->cards->answeredByColleague($proposal) ? $type->spokenAnswer($proposal) : null;
+        return $type instanceof SpokenAnswerType ? $type->spokenAnswer($proposal) : null;
     }
 }

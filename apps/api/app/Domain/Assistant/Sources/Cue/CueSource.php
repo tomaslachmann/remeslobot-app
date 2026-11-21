@@ -46,13 +46,13 @@ final readonly class CueSource implements TurnSource
             ->orderBy('due_at')->orderBy('id')->get();
 
         // Sloučené podněty (stráže je slily do porady, #533) jdou před vlastní, ať poslední vstup je podnět tahu.
-        $merged = $this->merged($cues->all());
+        $own = array_values($cues->all());
 
         return new TurnInputs(
-            array_values(array_map(
+            array_map(
                 fn (AssistantCue $cue) => new TurnInput($cue->id, self::SOURCE, $cue->kind->value, $cue->due_at, ownEnvelope: fn (Timezone $timezone) => self::envelope($cue, $timezone, $cue->turn_id !== $turn->id)),
-                [...$merged, ...$cues->all()],
-            )),
+                [...$this->merged($own), ...$own],
+            ),
             null,
             historyToEnd: true,
         );

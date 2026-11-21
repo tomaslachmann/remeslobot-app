@@ -43,7 +43,7 @@ final readonly class YesterdayDecisions implements OpenItemSource
             'kind' => $decision->kind,
             'reason' => $decision->reason,
             ...($decision->note === null ? [] : ['note' => $decision->note]),
-            ...($decision->revisit_at === null ? [] : ['look_again_at' => IsoTimeRange::instantIn(CarbonImmutable::parse($decision->revisit_at), $timezone)]),
+            ...($decision->revisit_at === null ? [] : ['look_again_at' => IsoTimeRange::instantIn(CarbonImmutable::parse((string) $decision->revisit_at), $timezone)]),
         ])->all());
     }
 }

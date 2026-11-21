@@ -58,7 +58,7 @@ final readonly class CompanyJobItems implements OpenItemSource
      * Poslední krok deníku k zakázkám `$jobIds` (z tahů nad zakázkou), jedním dotazem.
      *
      * @param  list<string>  $jobIds
-     * @return array<string, object{kind: string, created_at: string}> podle ID zakázky
+     * @return array<string, array{kind: string, created_at: string}> podle ID zakázky
      */
     private function lastSteps(array $jobIds): array
     {
@@ -72,7 +72,7 @@ final readonly class CompanyJobItems implements OpenItemSource
      * Poslední rozhodnutí myslícího tahu k zakázkám `$jobIds`, jedním dotazem.
      *
      * @param  list<string>  $jobIds
-     * @return array<string, object{kind: string, created_at: string}> podle ID zakázky
+     * @return array<string, array{kind: string, created_at: string}> podle ID zakázky
      */
     private function lastDecisions(array $jobIds): array
     {
@@ -83,14 +83,15 @@ final readonly class CompanyJobItems implements OpenItemSource
     }
 
     /**
-     * @param  list<object>  $rows
-     * @return array<string, object{kind: string, created_at: string}>
+     * @param  array<array-key, mixed>  $rows  řádky s `job_id`, `kind` a `created_at`
+     * @return array<string, array{kind: string, created_at: string}>
      */
     private function byJob(array $rows): array
     {
         $byJob = [];
         foreach ($rows as $row) {
-            $byJob[$row->job_id] = $row;
+            $fields = (array) $row;
+            $byJob[(string) $fields['job_id']] = ['kind' => (string) $fields['kind'], 'created_at' => (string) $fields['created_at']];
         }
 
         return $byJob;
@@ -103,11 +104,11 @@ final readonly class CompanyJobItems implements OpenItemSource
     }
 
     /**
-     * @param  object{kind: string, created_at: string}  $row
+     * @param  array{kind: string, created_at: string}  $row
      * @return array{kind: string, at: string}
      */
-    private function stamped(object $row, Timezone $timezone): array
+    private function stamped(array $row, Timezone $timezone): array
     {
-        return ['kind' => $row->kind, 'at' => IsoTimeRange::instantIn(CarbonImmutable::parse($row->created_at), $timezone)];
+        return ['kind' => $row['kind'], 'at' => IsoTimeRange::instantIn(CarbonImmutable::parse($row['created_at']), $timezone)];
     }
 }

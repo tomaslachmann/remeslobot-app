@@ -263,6 +263,7 @@ it('zákaz je událost člověka bez osobních údajů a posune verzi člověka;
 
     expect([$first['version'], $again['version'], $back['version']])->toBe([$before + 1, $before + 1, $before + 2])
         ->and([$first['contact_refused'], $again['contact_refused'], $back['contact_refused']])->toBe([true, true, false])
+        ->and([$first['changed'], $again['changed'], $back['changed']])->toBe([true, false, true])
         ->and(People::load($a, $customer['person'])['person'])->version->toBe($before + 2)->contact_refused->toBeFalse()
         ->and(array_map(fn (array $event) => [$event['aggregate_id'], $event['payload']], $events))->toBe([
             [$customer['person'], ['refused' => true]],

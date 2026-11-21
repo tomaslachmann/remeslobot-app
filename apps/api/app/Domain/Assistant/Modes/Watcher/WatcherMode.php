@@ -42,11 +42,11 @@ use Closure;
  * i na stropu volání dostane jedno vynucené volání se schématem `stay_silent` ({@see answerTool()}); když ani to
  * nevyjde, tah skončí zálohou, nikomu nic nepředá a zapíše mlčení `no_decision` ({@see afterFallback()}).
  *
- * Zákazníkovi píše Hlídač jen šablonou z kódu (`send_customer_template`, #227), nejvýš jednou za tah; pošle ji
- * {@see WatcherDelivery} s původem `assistant`. Nad tvrdým stropem útraty myslící tah zákazníkovi nic nepředá
+ * Zákazníkovi píše Hlídač zatím (do #1281) jen šablonou z kódu (`send_customer_template`, #227), nejvýš jednou za tah;
+ * pošle ji {@see WatcherDelivery} s původem `assistant`. Nad tvrdým stropem útraty myslící tah zákazníkovi nic nepředá
  * (zakladatel u #196): tah se nad ním nespustí a nástroj zprávu odmítne, když tah strop přejde uprostřed.
- * `WatcherSpendingCapTest` drží pevný seznam nástrojů Hlídače, takže každý další nástroj je vědomé rozhodnutí
- * o tvrdém stropu.
+ * `WatcherSpendingCapTest` drží pevný seznam nástrojů Hlídače, takže každý další nástroj je vědomé rozhodnutí o tvrdém
+ * stropu.
  *
  * Podrežim `background` (porada, 0 zpráv zákazníkovi) dnes drží subjekt: tah nad celou firmou zákazníka nemá
  * a nástroj tam nic nepošle. TODO(#263): porada ho zapne výslovně, až vznikne.

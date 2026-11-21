@@ -74,6 +74,7 @@ final readonly class ToolOutcome
         /**
          * Tvrzení šablony {@see $template} ze záznamů, která ověřilo volání (šablona, kterou zákazníkovi zahajuje
          * myšlení, #227). Šablonu s nimi vykreslí a pošle režim přes `MessageTemplates::render()`; bez šablony je prázdné.
+         * `ExecuteAndNotifyDecision` je (ani klíč {@see $templateKey}) zatím nepřenáší, doplní je #227 část 2b.
          *
          * @var list<TemplateClaim>
          */

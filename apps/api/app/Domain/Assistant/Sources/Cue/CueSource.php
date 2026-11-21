@@ -45,27 +45,59 @@ final readonly class CueSource implements TurnSource
             ->where('turn_id', $turn->id)
             ->orderBy('due_at')->orderBy('id')->get();
 
+        // Sloučené podněty (stráže je slily do porady, #533) jdou před vlastní, ať poslední vstup je podnět tahu.
+        $own = array_values($cues->all());
+
         return new TurnInputs(
-            array_values($cues->map(fn (AssistantCue $cue) => new TurnInput($cue->id, self::SOURCE, $cue->kind->value, $cue->due_at, ownEnvelope: fn (Timezone $timezone) => self::envelope($cue, $timezone)))->all()),
+            array_map(
+                fn (AssistantCue $cue) => new TurnInput($cue->id, self::SOURCE, $cue->kind->value, $cue->due_at, ownEnvelope: fn (Timezone $timezone) => self::envelope($cue, $timezone, $cue->turn_id !== $turn->id)),
+                [...$this->merged($own), ...$own],
+            ),
             null,
             historyToEnd: true,
         );
     }
 
     /**
+     * Podněty sloučené do podnětů tahu přes všechny kroky `merged_into` (večerní porada nad stropem odkazuje na
+     * ranní, podnět na večerní; odkazy se při změně stropu nepřepisují, ADR 0044), od nejstaršího.
+     *
+     * @param  list<AssistantCue>  $taken
+     * @return list<AssistantCue>
+     */
+    private function merged(array $taken): array
+    {
+        $merged = [];
+        $seen = $level = array_map(fn (AssistantCue $cue) => $cue->id, $taken);
+        while ($level !== []) {
+            // Navštívené se nečtou znovu, pro případ cyklu. Pojistka nemá test, protože cyklus nejde založit: každý podnět má
+            // jediný `merged_into` a podnět tahu (`thought`) žádný, takže odkazy dosažitelné z něj tvoří strom.
+            $next = AssistantCue::query()->whereIn('merged_into', $level)->whereNotIn('id', $seen)->get()->all();
+            $merged = [...$merged, ...$next];
+            $level = array_map(fn (AssistantCue $cue) => $cue->id, $next);
+            $seen = [...$seen, ...$level];
+        }
+        usort($merged, fn (AssistantCue $a, AssistantCue $b) => [$a->due_at, $a->id] <=> [$b->due_at, $b->id]);
+
+        return $merged;
+    }
+
+    /**
      * Obal podnětu (vrstva 6, #224): podnět není zpráva od zákazníka, takže nemá `received_at` ani `body`.
      * Druh říká, proč se Bára zamýšlí, `source_ref`, z čeho podnět vznikl; co se u subjektu stalo,
      * ukáže složka (vrstva 5). `due_at` v pásmu firmy, které dá {@see TurnInputs::envelopes()} (#663).
+     * Sloučený podnět nese navíc `merged_from`: u koho vznikl, ať porada ví, nad kým se zamýšlet.
      *
      * @return CueEnvelope
      */
-    private static function envelope(AssistantCue $cue, Timezone $timezone): array
+    private static function envelope(AssistantCue $cue, Timezone $timezone, bool $merged = false): array
     {
         return [
             'source' => self::SOURCE,
             'kind' => $cue->kind->value,
             'source_ref' => $cue->source_ref,
             'due_at' => IsoTimeRange::instantIn($cue->due_at, $timezone),
+            ...($merged ? ['merged_from' => ['subject_type' => $cue->subject_type, 'subject_id' => $cue->subject_id]] : []),
         ];
     }
 

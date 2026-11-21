@@ -11,13 +11,19 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\TurnOrigins;
+use App\Domain\Proposals\Types\AnswerCuesThinkingType;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\WithdrawnBy;
 
 /**
  * Exekutor návrh po rozhodnutí vyřídil: událost v místnosti nebo rozhovoru subjektu, na kterou navazuje další tah parťáka (návrh §2.4).
  *
  * Nad návrhem, který nevyšel (zamítnutý, stažený, neprovedený), se parťák zamyslí (#522); schválený
- * a zodpovězený návrh podnět nezaloží. Stažený jen tehdy, když ho stáhl člověk (zakladatel
+ * návrh podnět nezaloží. Zodpovězený jen tehdy, když na odpověď myšlení čeká (#1178): druh odpovědí budí
+ * ({@see AnswerCuesThinkingType}, otázka ano, potvrzení oznámení ne) a kartu založil myslící tah
+ * ({@see TurnOrigins::fromThinking()}). Odpověď na otázku z rozhovoru se zákazníkem nebo s řemeslníkem už
+ * navazující tah budí sama, podnět by byl druhé volání modelu. Stažený jen tehdy, když ho stáhl člověk (zakladatel
  * 8. 11. 2026 v PR #675): když parťák sám stáhne nebo nahradí svou otázku (`SupersedeProposal`,
  * `StaleQuestions` u termínů), podnět by ho budil vlastní technickou výměnou. Kdo stáhl, říká
  * aktér události `proposal.withdrawn` ({@see WithdrawnBy}; řeší se až při čtení, typy událostí se
@@ -32,7 +38,7 @@ use App\Domain\Proposals\WithdrawnBy;
  */
 final class ProposalSettled implements Cueing
 {
-    /** Výsledky, nad kterými se parťák zamyslí; podnět dává subjekt karty. */
+    /** Výsledky, nad kterými se parťák zamyslí vždy (odpověď jen podle {@see self::answerCues()}); podnět dává subjekt karty. */
     private const array CUES = [SettlementOutcome::Declined, SettlementOutcome::Withdrawn, SettlementOutcome::Failed];
 
     public function name(): string
@@ -64,13 +70,22 @@ final class ProposalSettled implements Cueing
         /** @var array{outcome: string} $payload schéma typu události */
         $payload = $event->payload;
         $outcome = SettlementOutcome::from($payload['outcome']);
-        if (! in_array($outcome, self::CUES, true) || ($outcome === SettlementOutcome::Withdrawn && app(WithdrawnBy::class)->person($event->aggregateId) === null)) {
+        $answered = $outcome === SettlementOutcome::Answered;
+        if ((! $answered && ! in_array($outcome, self::CUES, true)) || ($outcome === SettlementOutcome::Withdrawn && app(WithdrawnBy::class)->person($event->aggregateId) === null)) {
             return null;
         }
         $proposal = Proposal::query()->find($event->aggregateId);
 
-        return $proposal === null || app(CardConversation::class)->startsTurn($proposal)
+        return $proposal === null || ($answered && ! $this->answerCues($proposal)) || app(CardConversation::class)->startsTurn($proposal)
             ? null
             : app(ProposalSubjects::class)->find($proposal->subject_type)?->cueSubject($proposal->subject_id);
+    }
+
+    /** Čeká myšlení na odpověď na tuhle kartu? Druh odpovědí budí a kartu založil myslící tah (#1178). */
+    private function answerCues(Proposal $proposal): bool
+    {
+        return app(ProposalTypes::class)->find($proposal->type) instanceof AnswerCuesThinkingType
+            && $proposal->turn_id !== null
+            && app(TurnOrigins::class)->fromThinking($proposal->turn_id);
     }
 }

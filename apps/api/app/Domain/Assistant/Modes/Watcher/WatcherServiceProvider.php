@@ -34,6 +34,11 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Silence\SilenceCommand;
 use App\Domain\Assistant\Modes\Watcher\Decisions\StoredDossierDecisions;
 use App\Domain\Assistant\Modes\Watcher\Resends\UnjudgedResendNotice;
+use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
+use App\Domain\Assistant\Tools\ProposeCollisionResolution\Sides\CollisionSide;
+use App\Domain\Assistant\Tools\ProposeCollisionResolution\Sides\CollisionSides;
+use App\Domain\Assistant\Tools\ProposeCollisionResolution\Sides\Held\HeldSide;
+use App\Domain\Assistant\Tools\ProposeCollisionResolution\Sides\Offered\OfferedSide;
 use App\Domain\Assistant\Tools\ResendJudgment\Resend\ResendMessageTool;
 use App\Domain\Assistant\Tools\ResendJudgment\Withdraw\WithdrawMessageTool;
 use App\Domain\Events\EventsServiceProvider;
@@ -54,6 +59,9 @@ final class WatcherServiceProvider extends ServiceProvider
     /** Přípravy složky před probuzením tahu (`PreparesCue`). */
     public const string CUE_PREPARATIONS = 'assistant.cue_preparations';
 
+    /** Strany srážky podle stavu termínu pro návrh řešení srážky ({@see CollisionSide}, #352). */
+    public const string COLLISION_SIDES = 'assistant.collision_sides';
+
     public function register(): void
     {
         $this->app->when(CueTrigger::class)->needs('$preparations')->giveTagged(self::CUE_PREPARATIONS);
@@ -65,7 +73,9 @@ final class WatcherServiceProvider extends ServiceProvider
         DossierSubjects::bind($this->app, AssistantServiceProvider::DOSSIER_SUBJECTS);
         OpenItems::bind($this->app, AssistantServiceProvider::OPEN_ITEMS);
         $this->app->bind(DossierDecisions::class, StoredDossierDecisions::class);
-        $this->app->tag([ResendMessageTool::class, WithdrawMessageTool::class], AssistantServiceProvider::TOOLS);
+        $this->app->tag([ResendMessageTool::class, WithdrawMessageTool::class, ProposeCollisionResolutionTool::class], AssistantServiceProvider::TOOLS);
+        $this->app->tag([HeldSide::class, OfferedSide::class], self::COLLISION_SIDES);
+        CollisionSides::bind($this->app, self::COLLISION_SIDES);
 
         $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([CueRecorded::class, CueUpdated::class, DecisionRecorded::class], EventsServiceProvider::TYPES);

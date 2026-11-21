@@ -2,14 +2,14 @@
 
 namespace App\Domain\Jobs;
 
-use App\Domain\People\PeopleServiceProvider;
-use App\Domain\Jobs\PersonMerge\JobsMergeStep;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Jobs\Events\JobContactAdded;
 use App\Domain\Jobs\Events\JobContactRemoved;
 use App\Domain\Jobs\Events\JobCreated;
 use App\Domain\Jobs\Events\JobSiteSet;
 use App\Domain\Jobs\Events\JobStatusChanged;
+use App\Domain\Jobs\PersonMerge\JobsMergeStep;
+use App\Domain\People\PeopleServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
 /**

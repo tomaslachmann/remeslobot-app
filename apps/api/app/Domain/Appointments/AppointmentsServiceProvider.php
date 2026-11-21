@@ -2,8 +2,6 @@
 
 namespace App\Domain\Appointments;
 
-use App\Domain\People\PeopleServiceProvider;
-use App\Domain\Appointments\Offers\PersonMerge\TimeOffersMergeStep;
 use App\Domain\Actions\ActionsServiceProvider;
 use App\Domain\Appointments\Calendar\StoredAppointments;
 use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
@@ -30,6 +28,7 @@ use App\Domain\Appointments\Kinds\KindRule;
 use App\Domain\Appointments\Kinds\Survey\SurveyRule;
 use App\Domain\Appointments\Kinds\Work\WorkRule;
 use App\Domain\Appointments\Limits\AssistantNeverConfirms\AssistantNeverConfirms;
+use App\Domain\Appointments\Offers\PersonMerge\TimeOffersMergeStep;
 use App\Domain\Appointments\Parties\Assistant\AssistantParty;
 use App\Domain\Appointments\Parties\Customer\CustomerLinkParty;
 use App\Domain\Appointments\Parties\Parties;
@@ -49,6 +48,7 @@ use App\Domain\Appointments\Timers\Timer;
 use App\Domain\Appointments\Waiting\StillConfirmingTemplate;
 use App\Domain\Calendar\Sources\AppointmentSource;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Rooms\RoomsServiceProvider;
 use Illuminate\Support\ServiceProvider;
 

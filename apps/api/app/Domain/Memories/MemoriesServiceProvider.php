@@ -2,12 +2,11 @@
 
 namespace App\Domain\Memories;
 
-use App\Domain\People\PeopleServiceProvider;
-use App\Domain\Memories\PersonMerge\MemoriesMergeStep;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Memories\Events\MemoryForgotten;
 use App\Domain\Memories\Events\MemoryRemembered;
 use App\Domain\Memories\Learned\LearnedWeekCommand;
+use App\Domain\Memories\PersonMerge\MemoriesMergeStep;
 use App\Domain\Memories\Recall\Subjects\Job\JobRecall;
 use App\Domain\Memories\Recall\Subjects\None\UnboundRecall;
 use App\Domain\Memories\Recall\Subjects\Person\PersonRecall;
@@ -16,6 +15,7 @@ use App\Domain\Memories\Recall\Subjects\RecallSubjects;
 use App\Domain\Memories\Recall\Subjects\Tradesman\TradesmanRecall;
 use App\Domain\Memories\Traces\MemoryTrace;
 use App\Domain\Memories\Traces\MemoryTraces;
+use App\Domain\People\PeopleServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
 /**

@@ -285,7 +285,7 @@ it('návrh bez události vyřízení se do řady nepočítá', function () {
     rejectionDecide($company, $user, $room, 'decline');
     // Vyřízený řádek, ke kterému událost `proposal.settled` v logu není: do řady nepatří.
     $orphan = Proposals::id(Proposals::raise($company, 'approval', ['text' => 'Osiřelá karta?', 'command' => ['type' => 'test_command', 'input' => []]], $room));
-    DB::connection(Connections::OWNER)->table('proposals')->where('id', $orphan)->update(['outcome' => 'declined', 'settled_at' => now(), 'status' => 'answered']);
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $orphan)->update(['outcome' => 'declined', 'settled_at' => now(), 'status' => 'answered', 'answer' => json_encode(['decision' => 'decline']), 'answered_by' => $user, 'answered_at' => now()]);
     rejectionDecide($company, $user, $room, 'decline');
 
     expect(rejectionMemories($company))->toBe([]);

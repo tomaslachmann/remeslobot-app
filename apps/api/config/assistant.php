@@ -20,4 +20,12 @@ return [
         'min_minutes' => (int) env('ASSISTANT_REVISIT_MIN_MINUTES', 5),
         'max_days' => (int) env('ASSISTANT_REVISIT_MAX_DAYS', 90),
     ],
+    // Strop útraty tahu v mikro-USD (#1273, `TurnBudget`): smyčka ho hlídá před každým voláním modelu tahu. Výši po režimech
+    // nenavrhujeme od stolu, vezme se z `assistant_turns.cost_microusd` po zkoušce fáze 2 („do té doby štědrá výchozí
+    // hodnota“). Výchozích 0,50 USD je volba implementace, ne měření: běžný tah na Haiku stojí tisíciny USD, pojistka
+    // 20 volání s kontextem 30 000 tokenů kolem 0,06 USD. `modes`: jméno režimu => vlastní strop, jinak výchozí.
+    'turn_budget' => [
+        'default_microusd' => (int) env('ASSISTANT_TURN_BUDGET_MICROUSD', 500_000),
+        'modes' => [],
+    ],
 ];

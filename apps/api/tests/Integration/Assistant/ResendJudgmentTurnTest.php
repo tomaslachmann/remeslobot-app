@@ -24,6 +24,7 @@ use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventLog;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -64,6 +65,9 @@ use Tests\Support\Risk\GrantedAreas;
  * | zpráva, nad kterou úsudek nečeká, prázdný důvod | chyba nástroje, nic se nestane |
  * | tah přejde přes tvrdý strop | `resend_message` zprávu nezařadí, mlčení úsudek uzavře oznámením |
  * | obnovené volání (stejný klíč) | původní výsledek, druhý pokus ani druhý krok nevznikne |
+ * | zákazník napíše mezi začátkem tahu a `resend_message` | nový pokus při převzetí zastaví, zpráva neodejde |
+ * | `resend_message` se zprávou z jiné místnosti téže firmy | chyba nástroje, cizí úsudek čeká dál |
+ * | konzument mlčení proběhne nad touž událostí znovu | oznámení zůstane jedno |
  *
  * TODO(#746): evaly 1 („nic mi nepřišlo“), 2 („díky, už to mám“) a 3 („a kolik by stála i chodba?“) se skutečným
  * modelem. Čas firmy je úterý 3. 11. 2026, tah běží v 10:20.
@@ -139,13 +143,22 @@ function judgedFolder(Company $company, string $room): array
 function judgedReplay(Company $company, string $room, string $tool, array $input): array
 {
     $turnId = Turns::finished($company, AssistantMode::Watcher, $room);
+
+    return [judgedCall($company, $turnId, $room, $tool, $input), judgedCall($company, $turnId, $room, $tool, $input)];
+}
+
+/**
+ * Volání nástroje `$tool` v tahu `$turnId` Hlídače nad místností `$room` (vždy týž klíč volání); vrátí text výsledku.
+ *
+ * @param  array<string, mixed>  $input
+ */
+function judgedCall(Company $company, string $turnId, string $room, string $tool, array $input): string
+{
     $turn = CompanyContext::run($company->id, fn () => TurnRecord::query()->findOrFail($turnId))->turn();
     $actor = Actor::assistant($company->id)->under(VerdictCeiling::gate(Verdict::Execute, Outbound::roomPerson($company, $room), false));
-    $run = new ToolRun($turn, TurnKey::call($turnId, 1, 0), $actor);
     $call = new ToolCall('call_replay', $tool, json_encode($input, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-    $module = app(TurnTools::class)->get($tool);
 
-    return [$module->run($call, $run)->text, $module->run($call, $run)->text];
+    return app(TurnTools::class)->get($tool)->run($call, new ToolRun($turn, TurnKey::call($turnId, 1, 0), $actor))->text;
 }
 
 it('složka místnosti ukáže zprávu, nad kterou čeká úsudek, s časem souhlasu a důvodem zastavení', function () {
@@ -330,3 +343,51 @@ it('obnovené volání se stejným klíčem vrátí původní výsledek: druhý 
     'poslat' => [ResendMessageTool::NAME, [], ResendMessageTool::RESENT],
     'stáhnout' => [WithdrawMessageTool::NAME, ['reason' => 'Už ji má.'], WithdrawMessageTool::WITHDRAWN],
 ]);
+
+it('zákazník napíše mezi začátkem tahu a resend_message: souhlas platí jen k začátku tahu, zpráva neodejde', function () {
+    $company = Companies::create('Hájek podlahy');
+    ['message' => $message, 'room' => $room] = BlockedResend::approved($company);
+    // Tah začal v 10:20 (`Turns::finished` by vzal skutečné hodiny databáze, ne zastavené hodiny scény).
+    $turnId = (string) Str::uuid7();
+    DB::connection(Connections::OWNER)->table('assistant_turns')->insert([
+        'id' => $turnId, 'company_id' => $company->id, 'mode' => AssistantMode::Watcher->value, 'subject_type' => 'room', 'subject_id' => $room,
+        'trigger' => 'message', 'last_input_id' => (string) Str::uuid7(), 'agent_version' => 'test-1', 'state' => 'done',
+        'created_at' => Outbound::at('2026-11-03 10:20')->toIso8601String(),
+    ]);
+    Outbound::at('2026-11-03 10:21');
+    Outbound::write($company, ['room' => $room, 'input' => '', 'person' => (string) Outbound::roomPerson($company, $room)], 'email');
+
+    expect(judgedCall($company, $turnId, $room, ResendMessageTool::NAME, ['message_id' => $message]))->toStartWith(ResendMessageTool::RESENT)
+        ->and(Outbound::message($company, $message))->attempt->toBe(2)->status_reason->toBe('customer_wrote')
+        ->and(TestTransport::$sent)->toHaveCount(1);
+});
+
+it('resend_message se zprávou z jiné místnosti téže firmy: chyba nástroje a cizí úsudek čeká dál', function () {
+    $company = Companies::create('Hájek podlahy');
+    $other = BlockedResend::approved($company);
+    $room = Outbound::customer($company, 'email', '+420731000222')['room'];
+    Outbound::at('2026-11-03 10:20');
+    CompanyActions::run($company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-03'));
+    $model = FakeModel::swap([
+        Reply::withToolCall(ResendMessageTool::NAME, ['message_id' => $other['message']], id: 'call_foreign'),
+        Reply::withToolCall(RevisitAtTool::NAME, ['when' => '2026-11-03T12:00:00+01:00', 'reason' => 'waiting_for_customer'], id: 'call_revisit'),
+    ]);
+
+    Turns::run($company, $room, AssistantMode::Watcher);
+    app(EventConsumers::class)->run();
+
+    expect(judgedFirstResult($model))->toBe([JudgedMessages::NOT_PENDING, true])
+        ->and(Outbound::message($company, $other['message']))->status->toBe(OutboundStatus::Unknown)->attempt->toBe(1)
+        ->and(judgedFolder($company, $other['room']))->toHaveCount(1);
+});
+
+it('konzument mlčení proběhne nad touž událostí znovu: oznámení zůstane jedno', function () {
+    $scene = judgedTurn(fn () => [ReplyTurns::silent()]);
+    $company = $scene['company'];
+    $seq = CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', 'assistant.decision_recorded')->orderByDesc('seq')->value('seq'));
+
+    CompanyContext::run($company->id, fn () => DB::transaction(fn () => app(UnjudgedResendNotice::class)->handle(app(EventLog::class)->find((int) $seq))));
+
+    expect(judgedNotices($company))->toHaveCount(1)
+        ->and(judgedFolder($company, $scene['room']))->toBe([]);
+});

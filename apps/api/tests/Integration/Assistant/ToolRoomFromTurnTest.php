@@ -106,6 +106,8 @@ const TOOL_ARGUMENTS = [
     'withdraw_held_time' => ['job_id', 'starts_at'],
     // Jen Hlídač (#199): jako `resend_message`; `reason` jde jen do deníku.
     'withdraw_message' => ['message_id', 'reason'],
+    // Jen Hlídač (#1171): stáhne jen kartu z myšlení ve firmě tahu, `note` je věta pro řemeslníka do rozhovoru.
+    'withdraw_own_proposal' => ['note', 'proposal_id'],
     // Jen režim řemeslníka (#762): stáhne jen kartu z tahu téhož rozhovoru, důvod se neukládá.
     'withdraw_proposal' => ['proposal_id'],
 ];

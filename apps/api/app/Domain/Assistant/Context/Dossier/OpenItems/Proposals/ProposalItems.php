@@ -9,6 +9,7 @@ use App\Domain\Assistant\Subjects\TopicCards;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\ProposalWording;
 use App\Support\Time\IsoTimeRange;
@@ -22,12 +23,16 @@ use Carbon\CarbonImmutable;
  * Každá karta nese zakázku (`job_id`: zakázka jejího termínu, u zakázky jako subjektu ta zakázka) a téma
  * rozhodnutí (`topic`, {@see TopicCards::topicOf()}), pokud je má (#1200): Hlídač tak pozná, že na tu věc už
  * karta čeká, a neptá se na ni znovu. Kód jen vybírá pole, o čem karta je, nečte z jejího znění.
+ *
+ * Každá karta říká, jestli ji Hlídač založil sám v myšlení (`yours`, #1171; všechny karty jedním dotazem,
+ * {@see TurnOrigins::thinkingAmong()}): jen takovou smí vzít zpátky, ostatní nechá řemeslníkovi a dá mu vědět
+ * oznámením. Pozná to z pole, ne hádáním.
  */
 final readonly class ProposalItems implements OpenItemSource
 {
     public const string NAME = 'waiting_for_tradesman';
 
-    public function __construct(private PendingProposals $pending, private ProposalTypes $types, private ProposalWording $wording, private TopicCards $topics) {}
+    public function __construct(private PendingProposals $pending, private ProposalTypes $types, private ProposalWording $wording, private TopicCards $topics, private TurnOrigins $origins) {}
 
     public function name(): string
     {
@@ -46,11 +51,13 @@ final readonly class ProposalItems implements OpenItemSource
 
         $shown = array_slice($pending, 0, $limit);
         $jobs = $this->jobsOf($shown, $focus['job_id']);
+        $yours = $this->origins->thinkingAmong(array_values(array_filter(array_map(fn (Proposal $proposal) => $proposal->turn_id, $shown))));
 
         return array_map(fn (Proposal $proposal) => [
             'id' => $proposal->id,
             'type' => $proposal->type,
             'waiting_since' => IsoTimeRange::instantIn($proposal->created_at ?? $now, $timezone),
+            'yours' => $proposal->turn_id !== null && in_array(strtolower($proposal->turn_id), $yours, true),
             ...(($text = $this->wording->of($proposal)) !== null ? ['text' => $text] : []),
             ...(($jobId = $jobs[$proposal->id]) !== null ? ['job_id' => $jobId] : []),
             ...(($topic = $this->topics->topicOf($proposal)) !== null ? ['topic' => $topic] : []),

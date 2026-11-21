@@ -244,7 +244,7 @@ it('poptávka v tahu, který skončí na stropu volání, dostane kartu poptávk
     $scene = HoldTurns::withoutOpenJob($this->scene);
     enquiryCardTurn($scene, [
         Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Oprava podlahy', 'separate_job' => false], id: 'call_enquiry'),
-        ...array_map(fn (int $i) => Reply::withToolCall('lookup', [], id: "call_lookup_{$i}"), range(1, Turns::customerLimit())),
+        ...array_map(fn (int $i) => Reply::withToolCall('lookup', ['n' => $i], id: "call_lookup_{$i}"), range(1, Turns::customerLimit())),
     ]);
     [$job] = HoldTurns::enquiries($scene);
     $cards = enquiryCards($scene);

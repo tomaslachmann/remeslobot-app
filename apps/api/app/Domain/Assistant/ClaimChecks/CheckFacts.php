@@ -100,6 +100,7 @@ final readonly class CheckFacts
     private function details(string $event, AssistantTurn $turn, TurnSteps $steps): array
     {
         $detailing = array_filter($this->tools->all(), fn (TurnTool $tool) => $tool instanceof ReachDetails);
+
         return array_merge([], ...array_values(array_map(fn (ReachDetails $tool) => $tool->reachDetails($event, $turn, fn () => $this->results->of($turn, $tool->name(), $steps)), $detailing)));
     }
 

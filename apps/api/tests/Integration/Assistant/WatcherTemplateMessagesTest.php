@@ -165,6 +165,7 @@ it('zpráva o přijetí, když zákazník na svou zprávu už odpověď má: odm
 
     $model = templateTurn($company, $room, [templateCall(ReceiptConfirmationTemplate::NAME), ReplyTurns::silent()]);
 
+    expect([array_map(fn ($p) => $p->purpose, $model->prompts()), $model->remaining(), Turns::steps($company)])->toBe(['DEBUG']);
     expect(ReplyTurns::results($model)[0][0])->toStartWith(ReceiptConfirmationOffer::NOTHING_TO_CONFIRM)
         ->and(RecordingOutbound::$sent)->toBe([]);
 });
@@ -222,6 +223,7 @@ it('stejná šablona témuž zákazníkovi podruhé téhož dne: odmítnuto, dru
     $this->travelTo(Appointments::at('2026-11-10 10:00'));
     templateTurn($scene->company, $room, [$call('call_next_day')]);
 
+    expect([array_map(fn ($p) => $p->purpose, $again->prompts()), $again->remaining(), Turns::steps($scene->company)])->toBe(['DEBUG']);
     expect(ReplyTurns::results($again)[0][0])->toStartWith(sprintf(SendCustomerTemplateTool::SAME_TODAY, TomorrowConfirmTemplate::NAME))
         ->and(RecordingOutbound::$sent)->toHaveCount(2);
 });

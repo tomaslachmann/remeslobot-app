@@ -1,10 +1,15 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Kinds\BriefingTime\BriefingTimeKind;
 use App\Domain\Rules\RuleInEffect;
+use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\RuleSource;
 use App\Domain\Rules\RuleTarget;
+use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Log;
 use Tests\Support\Companies;
 use Tests\Support\People;
 use Tests\Support\Rules;
@@ -16,8 +21,10 @@ use Tests\Support\Rules;
  * | Situace | Výsledek |
  * |---|---|
  * | „Ozvi se v šest“ (ráno 06:00, večer 18:00) | platná dohoda firmy s oběma časy; porada čte 06:00 a 18:00 |
- * | bez dohody | výchozí věta, porada 07:00 a 18:00 |
- * | chybí čas, čas navíc, čas mimo H:i, 24:00, čas není text | `invalid_rule_params`, nic |
+ * | věta volajícího jiná než časy | kanonickou větu složí kód z časů, věta volajícího se nečte (ADR 0032) |
+ * | bez dohody | výchozí věta složená stejnou cestou, porada 07:00 a 18:00 |
+ * | chybí čas, čas navíc, čas mimo H:i, 24:00, čas není text, ranní ne před večerním | `invalid_rule_params`, nic |
+ * | uložená dohoda s poškozeným časem | čtení selže a zaloguje se, ne tichý výchozí čas |
  * | dohoda pro člověka | `scope_not_allowed` |
  * | druhá dohoda na firmu | `rule_conflict`, nahradit jde přes `supersedes` |
  * | systém | `tradesman_only` |
@@ -33,6 +40,16 @@ it('„Ozvi se v šest“: platí ranní porada v 6:00 a večerní v 18:00', fun
         ->and($rule->params)->toEqual(['morning' => '06:00', 'evening' => '18:00'])
         ->and((string) BriefingTimeKind::time($rule, 'morning'))->toBe('06:00')
         ->and((string) BriefingTimeKind::time($rule, 'evening'))->toBe('18:00');
+});
+
+it('kanonickou větu složí kód z časů, věta volajícího se nečte', function () {
+    $a = Companies::create('Hájek podlahy');
+
+    $preview = CompanyContext::run($a->id, fn () => (new AgreeRule('briefing_time', 'company', null, 'Ozvi se v osm.', 'sentence', ['morning' => '06:30', 'evening' => '19:05']))->describe($a->id));
+    Rules::agree($a, 'briefing_time', 'company', null, 'Ozvi se v osm.', ['morning' => '06:30', 'evening' => '19:05']);
+
+    expect($preview['sentence'])->toBe('Poradu máme ráno v 6:30 a večer v 19:05.')
+        ->and(Rules::inEffect($a, 'briefing_time', new RuleTarget)?->sentence)->toBe('Poradu máme ráno v 6:30 a večer v 19:05.');
 });
 
 it('bez dohody platí výchozí věta a porada v 7:00 a 18:00', function () {
@@ -56,7 +73,17 @@ it('čas porad potřebuje oba časy jako H:i během dne', function (array $param
     'bez nuly' => [['morning' => '6:00', 'evening' => '18:00']],
     'konec dne' => [['morning' => '06:00', 'evening' => '24:00']],
     'číslo' => [['morning' => 6, 'evening' => '18:00']],
+    'ranní po večerní' => [['morning' => '20:00', 'evening' => '05:00']],
+    'stejný čas' => [['morning' => '12:00', 'evening' => '12:00']],
 ]);
+
+it('uložená dohoda s poškozeným časem čtení shodí a zaloguje, výchozí čas tiše nevrátí', function () {
+    Log::spy();
+    $broken = RuleInEffect::agreement('briefing_time', 'Poradu máme ráno v 6:00 a večer v 18:00.', ['morning' => 6, 'evening' => '18:00'], 'a1b2', 'company', 'c3d4', CarbonImmutable::now(), 'e5f6', RuleOrigin::Sentence, null);
+
+    expect(fn () => BriefingTimeKind::time($broken, 'morning'))->toThrow(UnexpectedValueException::class);
+    Log::shouldHaveReceived('error')->once();
+});
 
 it('čas porad platí jen pro celou firmu', function () {
     $a = Companies::create('Hájek podlahy');

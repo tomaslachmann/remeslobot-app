@@ -89,6 +89,11 @@ final readonly class Briefings
         return count(BriefingTimeKind::DEFAULT);
     }
 
+    /**
+     * Nejbližší porada `$period`, do které se dá sloučit, s časem z dohody, která platí teď. Okraj změny času (#260):
+     * porada, která už čeká se starým časem, se nepřeplánuje; po posunu na dřívější čas (7:00 na 6:00) v 6:30 nový
+     * dnešní čas už minul, takže nové podněty jdou až do zítřejší porady a dnešní čekající dostane jen to, co už má.
+     */
     private function next(string $period, CarbonImmutable $now): RecordCue
     {
         $company = Company::current();

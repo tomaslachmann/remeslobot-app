@@ -42,7 +42,7 @@ use Tests\Support\Risk\RiskTool;
  * dnes registrovaný `customer`, `tradesman`, `dictation` (bez nástrojů, #268) a `watcher` (kostra,
  * #222): `phone` test ověří, až se jeho režim zaregistruje.
  */
-const MODE_CALL_LIMITS = ['customer' => 20, 'phone' => 20, 'tradesman' => 8, 'dictation' => 0, 'watcher' => 4, 'drawer_search' => 12];
+const MODE_CALL_LIMITS = ['customer' => 20, 'phone' => 20, 'tradesman' => 8, 'dictation' => 0, 'watcher' => 20, 'drawer_search' => 12];
 
 /** Režimy zákazníka: jeden nástroj na odpověď modelu (návrh §1.3). */
 const CUSTOMER_MODES = ['customer', 'phone'];
@@ -65,23 +65,25 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 20
  * (G3) a čtecí nástroje subjektu `list_open_jobs`, `get_job_status` (část 4c, zakladatel 4. 11. 2026: „Jen
  * customer a phone“) a `list_free_slots` (#435) jsou v režimech zákazníka. Samostatný `propose_*` v1 nemá
  * (G4): návrh vzniká rozhodnutím brány „navrhni“, explicitní `propose_*` přijdou s doménami
- * (#1160, #284/#261, #48). `reply_customer` (#623) je zatím jen v režimu zákazník: telefon přinese #632;
- * řemeslník má vlastní `draft_customer_message` (#631) a paměť si zapisuje a zapomíná jen s ním (`remember`, #872; `forget_memory`, #905). `skip_customer_reply` (#827) projde jen v navazujícím tahu, stejně jako jiný čas podržení `suggest_other_time` (#1073). Nabídnutý čas na „ano“ zákazníka potvrdí `confirm_offered_time` (#1083), jen v režimu zákazník.
+ * (#1160, #48). Dohodu z věty řemeslníka navrhuje `propose_rule` (#261), jen v režimu řemeslník. `reply_customer` (#623) je zatím jen v režimu zákazník: telefon přinese #632;
+ * řemeslník má vlastní `draft_customer_message` (#631) a paměť si zapisuje a zapomíná jen s ním (`remember`, #872; `forget_memory`, #905). `skip_customer_reply` (#827) projde jen v navazujícím tahu, stejně jako jiný čas podržení `suggest_other_time` (#1073). Nabídnutý čas na „ano“ zákazníka potvrdí `confirm_offered_time` (#1083), jen v režimu zákazník. Odvolaný podržený termín zákazníka uvolní `withdraw_held_time` (#1210), taky jen v režimu zákazník.
  * Zákaz kontaktu „nepište mi“ zapíše `refuse_contact` (#1038) v režimech zákazníka a telefonu.
  * Rozhodnutí myslícího tahu `stay_silent` a `revisit_at` (#1092) má jen Hlídač.
  * Zápis poptávky (#1197) má zákazník a telefon `update_enquiry_brief`, řemeslník a Hlídač `update_job_brief` (#715).
+ * Porada vyvolá zamyšlení nad člověkem nebo zakázkou nástrojem `wake_subject` (#263), který má jen Hlídač.
  * S řemeslníkem mluví Hlídač otázkou `ask_for_decision` a oznámením `notify_tradesman`, které má jen on (#1157).
  * Zákazníkovi píše Hlídač jen šablonou z kódu `send_customer_template` (#227), kterou nemá nikdo jiný.
  * Čtení šuplíku `search_records`, `list_records` a `get_record` (#843) má řemeslník a Hlídač (zakladatel
  * 9. 11. 2026: „Hlídač čte“), zákazník a telefon nikdy. Hledání z lišty v Šuplíku (`drawer_search`, #896)
  * má jen tahle tři čtení, součet `get_total` (#930) a nástroj na odpověď `answer_search` (#845), který jinde není.
  * Součet `get_total` má i řemeslník v rozhovoru (#923, zakladatel 9. 11. 2026: „I v rozhovoru“), zákazník nikdy.
+ * Kalendář dne a týdne `get_day_schedule`, `get_week_schedule` má řemeslník a Hlídač (#1171, kalendář zastupovaného člena).
  */
 const MODE_TOOLS = [
-    'tradesman' => ['ask_for_decision', 'close_handoff', 'draft_customer_message', 'forget_memory', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_record', 'get_total', 'get_week_schedule', 'list_records', 'list_visits', 'name_person', 'remember', 'search_records', 'update_job_brief', 'withdraw_proposal'],
-    'customer' => ['ask_tradesman', 'confirm_offered_time', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'propose_room_assignment', 'refuse_contact', 'relay_customer_note', 'reply_customer', 'save_customer_contact', 'save_job_address', 'skip_customer_reply', 'suggest_other_time', 'update_enquiry_brief'],
+    'tradesman' => ['ask_for_decision', 'close_handoff', 'draft_customer_message', 'forget_memory', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_record', 'get_total', 'get_week_schedule', 'list_records', 'list_visits', 'name_person', 'propose_rule', 'remember', 'search_records', 'update_job_brief', 'withdraw_proposal'],
+    'customer' => ['ask_tradesman', 'confirm_offered_time', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'propose_room_assignment', 'refuse_contact', 'relay_customer_note', 'reply_customer', 'save_customer_contact', 'save_job_address', 'skip_customer_reply', 'suggest_other_time', 'update_enquiry_brief', 'withdraw_held_time'],
     'phone' => ['ask_tradesman', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'refuse_contact', 'relay_customer_note', 'update_enquiry_brief'],
-    'watcher' => ['ask_for_decision', 'get_record', 'list_records', 'notify_tradesman', 'revisit_at', 'search_records', 'send_customer_template', 'stay_silent', 'update_job_brief'],
+    'watcher' => ['ask_for_decision', 'get_day_schedule', 'get_record', 'get_week_schedule', 'list_records', 'notify_tradesman', 'revisit_at', 'search_records', 'send_customer_template', 'stay_silent', 'update_job_brief', 'wake_subject'],
     'dictation' => [],
     'drawer_search' => ['answer_search', 'get_record', 'get_total', 'list_records', 'search_records'],
 ];

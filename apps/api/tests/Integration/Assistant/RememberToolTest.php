@@ -114,29 +114,37 @@ it('„klíče jsou pod rohožkou“ u Svobody: paměť patří k zakázce Svobo
         ]);
 });
 
-it('co se týká zákazníka nebo peněz, se neuloží a Bára se dozví, že si to zapsat neumí', function () {
+it('co mění jednání se zákazníkem, se jako paměť neuloží a Bára se dozví, že je to dohoda pro propose_rule', function () {
     $scene = Appointments::scene();
     svoboda($scene);
 
-    $result = rememberCall($scene, ['subject' => 'job', 'name' => 'Petr Svoboda', 'kind' => 'preference', 'text' => 'Svobodovi dávat slevu 10 %.', 'affects_customer_or_money' => true]);
+    $result = rememberCall($scene, ['subject' => 'job', 'name' => 'Petr Svoboda', 'kind' => 'preference', 'text' => 'Svobodovi volej jen odpoledne.', 'affects_customer_or_money' => true]);
 
     expect($result['error'])->toBeFalse()
-        ->and($result['text'])->toStartWith(RememberTool::NOT_YET)
+        ->and($result['text'])->toStartWith(RememberTool::AGREEMENT)
         ->and(Memories::count($scene->company))->toBe(0)
         ->and(Memories::inputs($scene->company, RememberMemory::class))->toBe([]);
 });
 
+// Ceny a slevy odfiltruje jen propose_rule (review #1265 kolo 2): remember posílá k dohodě i pokyn o penězích.
+it('pokyn o penězích se neuloží a Bára jde k propose_rule bez ohledu na about_money', function (mixed $aboutMoney) {
+    $scene = Appointments::scene();
+    $direct = rememberDirectly($scene, ['subject' => 'none', 'kind' => 'preference', 'text' => 'Faktury připomínat 3 dny po splatnosti.', 'affects_customer_or_money' => true, 'about_money' => $aboutMoney]);
+
+    expect([$direct->text, $direct->isError, Memories::count($scene->company)])->toBe([RememberTool::AGREEMENT, false, 0]);
+})->with(['true' => [true], 'pole chybí' => [null]]);
+
 it('bez výslovného false se nic neuloží, v tahu ani přímo na nástroji', function (Closure $input) {
     $scene = Appointments::scene();
     svoboda($scene);
-    $given = $input(['subject' => 'job', 'name' => 'Petr Svoboda', 'kind' => 'fact', 'text' => KEYS]);
+    $given = $input(['subject' => 'job', 'name' => 'Petr Svoboda', 'kind' => 'fact', 'text' => KEYS, 'about_money' => false]);
 
     // V tahu jde volání s polem tak, jak ho model poslal; vynechá se jen tam, kde ho neposlal.
     $inTurn = rememberCall($scene, $given, array_key_exists('affects_customer_or_money', $given) ? [] : ['affects_customer_or_money']);
     $direct = rememberDirectly($scene, $given);
 
     expect($inTurn['text'])->not->toContain(RememberTool::REMEMBERED)
-        ->and([$direct->text, $direct->isError, $direct->actionInvocationId])->toBe([RememberTool::NOT_YET, false, null])
+        ->and([$direct->text, $direct->isError, $direct->actionInvocationId])->toBe([RememberTool::AGREEMENT, false, null])
         ->and(Memories::count($scene->company))->toBe(0)
         ->and(Memories::inputs($scene->company, RememberMemory::class))->toBe([]);
 })->with([

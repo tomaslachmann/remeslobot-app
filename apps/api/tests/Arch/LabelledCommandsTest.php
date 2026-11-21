@@ -1,0 +1,47 @@
+<?php
+
+use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Commands\LabelsKind;
+use Tests\TestCase;
+
+/*
+ * Paměť o třikrát zahozeném druhu návrhu (#228) vznikne jen u příkazu s českým popisem druhu (`LabelsKind`):
+ * identifikátor příkazu řemeslník v Šuplíku vidět nemá. Nový odložený příkaz proto buď popis dostane, nebo se
+ * s důvodem zapíše mezi výjimky; bez rozhodnutí test spadne a paměť o něm netiše nechybí.
+ */
+
+uses(TestCase::class);
+
+/** Příkazy bez popisu, s důvodem: obsah otázky, ze kterého příkaz vzniká, nebo proč zahozená karta schválení paměť nezakládá. */
+const UNLABELLED_COMMANDS = [
+    'agree_rule' => 'karta dohody (#261) vzniká z věty řemeslníka v jeho rozhovoru bez zákazníka; zahozená dohoda je jeho rozhodnutí o jedné větě, paměť „Nenavrhovat …“ by mu brala návrhy dalších dohod',
+    'confirm_appointment' => 'vzniká z odpovědi na otázku `RequestContent` (žádost o termín) a `CollisionContent` (srážka termínů), ne ze schválení',
+    'decline_appointment' => 'vzniká z odpovědi na otázku `RequestContent` (žádost o termín), ne ze schválení',
+    'extend_appointment_hold' => 'vzniká z odpovědi „počkat“ na otázku `UnconfirmedContent` (nepotvrzený termín), ne ze schválení',
+    'propose_appointment_time' => 'vzniká z odpovědi na otázku `TimeContent` (jiný čas termínu), ne ze schválení',
+    'release_appointment' => 'vzniká z odpovědi „uvolnit“ na otázku `UnconfirmedContent` (nepotvrzený termín), ne ze schválení',
+    'release_lost_collision' => 'vzniká z odpovědi na otázku `OfferCollisionContent` (prohraná srážka nabídky), ne ze schválení',
+    'remember_customer_note' => 'vzniká z odpovědi na otázku `CustomerNoteContent` (poznámka od zákazníka), ne ze schválení',
+    'send_over_initiated_limit' => 'vzniká z odpovědi na otázku `InitiatedLimitContent` (strop zahajovaných zpráv), ne ze schválení',
+    'set_weekend_reminders' => 'vzniká z odpovědi na otázku `WeekendRemindersContent` (připomínky o víkendu), ne ze schválení',
+];
+
+test('každý odložený příkaz má český popis druhu, nebo výslovnou výjimku s důvodem', function () {
+    $commands = app(DeferredCommands::class)->all();
+    $unlabelled = array_values(array_map(fn ($command) => $command->name(), array_filter($commands, fn ($command) => ! $command instanceof LabelsKind)));
+    sort($unlabelled);
+    $exceptions = array_keys(UNLABELLED_COMMANDS);
+    sort($exceptions);
+
+    expect($unlabelled)->toBe($exceptions, 'Příkaz bez `LabelsKind` je buď nový (doplň popis), nebo má zastaralou výjimku.')
+        ->and(array_filter(UNLABELLED_COMMANDS, fn (string $reason) => trim($reason) === ''))->toBe([]);
+});
+
+test('popis druhu je česká fráze, ne identifikátor ani prázdný text', function () {
+    $labels = array_map(fn (LabelsKind $command) => $command->kindLabel(), array_filter(app(DeferredCommands::class)->all(), fn ($command) => $command instanceof LabelsKind));
+
+    expect($labels)->not->toBe([]);
+    foreach ($labels as $label) {
+        expect(trim($label))->not->toBe('')->and($label)->not->toContain('_');
+    }
+});

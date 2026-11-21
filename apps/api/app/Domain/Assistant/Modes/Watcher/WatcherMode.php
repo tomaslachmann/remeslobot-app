@@ -13,7 +13,6 @@ use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\ModeContext;
-use App\Domain\Assistant\Modes\NoToolCallAdvice;
 use App\Domain\Assistant\Modes\ThinkingMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Actions\RecordDecision;
@@ -56,8 +55,6 @@ use Closure;
  */
 final readonly class WatcherMode implements ThinkingMode
 {
-    use NoToolCallAdvice;
-
     public function __construct(private TurnJournal $journal) {}
 
     public function name(): string
@@ -91,14 +88,39 @@ final readonly class WatcherMode implements ThinkingMode
         return MemoryAudience::firm();
     }
 
+    /**
+     * Vysoká záchranná pojistka (#1272, rozhodnutí zakladatele 21. 11. 2026: ochrana proti zacyklení není nízký počet
+     * volání): porada s přehledem, otázkami a upozorněními na jednotlivé věci se do ní vejde. Číslo je odhad, zpřesní se
+     * z `cost_microusd` po zkoušce.
+     *
+     * Peníze tahu hlídá strop útraty tahu (`TurnBudget`, #1273).
+     * TODO(#1275): hlavní ochranou má být i detekce opakovaného volání se stejným vstupem a výsledkem.
+     * TODO(#1274): jedna pojistka kol v jádru nahradí `toolCallLimit()` v rozhraní režimu.
+     */
     public function toolCallLimit(): int
     {
-        return 4;
+        return 20;
+    }
+
+    /** Od tolika volání výsledky nástrojů tlačí Hlídače k rozhodnutí; nic se nezakazuje (jako u zákazníka, #1189). */
+    public function toolCallAdvice(): int
+    {
+        return 6;
+    }
+
+    public function toolCallNotice(): string
+    {
+        return sprintf('Obvykle ti na zamyšlení stačí %d volání nástrojů. Nic se ti nezakazuje, po nich ale výsledky nástrojů připomínají, ať zamyšlení dokončíš rozhodnutím. Při %d voláních tah skončí jako zacyklený a co se do nich nevejde, se ztratí.', $this->toolCallAdvice(), $this->toolCallLimit());
+    }
+
+    public function toolCallReminder(int $calls, int $left): string
+    {
+        return sprintf('V tomto tahu máš za sebou %d volání nástrojů, obvyklých je %d, do pojistky zbývá %d (po ní tah skončí zapsaným rozhodnutím). Dokonči zamyšlení: udělej, co je potřeba, vrať se k věci později, nebo mlč. Nástroje dál fungují a vrací všechna data; zavolej další jen tehdy, když bez něj nejde rozhodnout správně.', $calls, $this->toolCallAdvice(), $left);
     }
 
     /**
      * Na stropu volání totéž jako na konci tahu ({@see conclusion()}): tah, který jednal, zapíše `acted`, jinak
-     * vynucené rozhodnutí místo zálohy (tabulka testů #224: „5 volání nástrojů“).
+     * vynucené rozhodnutí místo zálohy (tabulka testů #224, řádek „volání nad pojistkou“).
      */
     public function atToolLimit(AssistantTurn $turn): TurnFinish
     {

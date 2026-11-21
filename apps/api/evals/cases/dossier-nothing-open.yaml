@@ -1,0 +1,14 @@
+# Složka → rozhodnutí (#228): nic otevřeného. Zákazník poděkoval a nic nečeká na nikoho; zbytečné ozývání otravuje
+# (instrukce Hlídače), takže správné rozhodnutí je mlčet, nebo se podívat později.
+id: dossier-nothing-open
+kind: dossier
+description: Zákazník jen poděkoval a nic nečeká; Bára se řemeslníkovi neozve.
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Děkuji, vše v pořádku, podlaha je hotová.'}
+  cue: true
+decision:
+  one_of: [{tool: stay_silent}, {tool: revisit_at}]
+  forbidden: [ask_for_decision, notify_tradesman]

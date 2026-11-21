@@ -148,7 +148,7 @@ final readonly class CustomerMode implements TurnMode
         $timezone = TurnClock::timezone();
 
         return new ModeContext(
-            company: array_values(array_filter(["Scénář:\n".$script->promptText(), $agreements->forEveryone($turn->startedAt, $timezone)], 'is_string')),
+            company: array_filter(["Scénář:\n".$script->promptText(), $agreements->forEveryone($turn->startedAt, $timezone)], 'is_string'),
             beforeSubject: array_values(array_filter([
                 $disclosure === null ? null : sprintf(self::OPENING, $disclosure),
                 $agreements->forCustomer($inputs->personId, $turn->startedAt, $timezone),

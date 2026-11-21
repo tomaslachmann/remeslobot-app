@@ -199,7 +199,7 @@ dataset('enquiry card ended holds', [
         test()->travelTo(Appointments::at('2026-11-10 12:00'));
         Appointments::timers();
     }],
-    'zákazník podržení zrušil' => [fn (Appointments $scene, string $id) => Appointments::ok($scene->cancel($scene->assistant(), $id))],
+    'zákazník podržení zrušil' => [fn (Appointments $scene, string $id) => Appointments::ok($scene->cancel($scene->customer(), $id))],
 ]);
 
 // Review #1254 B1: karta termínu zastoupí kartu poptávky, ale když termín zanikne bez rozhodnutí, poptávka kartu zase má.

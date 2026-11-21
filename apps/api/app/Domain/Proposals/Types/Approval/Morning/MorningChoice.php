@@ -37,12 +37,11 @@ final class MorningChoice
             return [];
         }
         $morning = PayloadFields::flag($answer, OffersMorning::ANSWER, 'invalid_answer');
-        $command = $stored[0] ?? null;
-        if (! $approved || ! $command instanceof OffersMorning) {
+        if (! $approved || $stored === null || ! $stored[0] instanceof OffersMorning) {
             throw new Rejection('invalid_answer', 'Ráno jde poslat jen schválenou zprávu zákazníkovi.');
         }
         if ($morning) {
-            $command->ensureMorningPossible($stored[1]->input, $proposal);
+            $stored[0]->ensureMorningPossible($stored[1]->input, $proposal);
         }
 
         return [OffersMorning::ANSWER => $morning];

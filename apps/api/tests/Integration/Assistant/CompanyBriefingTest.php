@@ -243,6 +243,7 @@ it('porada zavolá send_customer_template: odmítnuto a zákazníkovi nic neodej
     morningBriefing($a->company);
     $model = FakeModel::swap([
         Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => TomorrowConfirmTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $appointment]]], id: 'call_send'),
+        Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Zítra v 9:00 jste u Nováků.'], id: 'call_overview'),
         Reply::withText('Hotovo.'),
     ]);
 

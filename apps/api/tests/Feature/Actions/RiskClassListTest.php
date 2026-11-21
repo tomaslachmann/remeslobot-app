@@ -47,6 +47,8 @@ function approvedActionClasses(): array
         'App\Domain\Appointments\Actions\ReleaseOrphanedReschedule' => $untilGranted,
         'App\Domain\Appointments\Actions\ReleaseReturnedHold' => $untilGranted,
         'App\Domain\Appointments\Actions\RunAppointmentTimer' => $untilGranted,
+        // Zákazník v rozhovoru odvolá vlastní čekající žádost (#1210, zakladatel 18. 11. 2026: „Bára uvolní a řekne to (Recommended)“).
+        'App\Domain\Appointments\Actions\WithdrawHeldTime' => ['request_until_granted'],
         // Nabídnutý čas (#714): zápis bez dopadu ven, ale strana zákazníka si nabídku sama nezapíše.
         'App\Domain\Appointments\Offers\RecordTimeOffers' => ['customer_never', 'free'],
         // Podnět (#222): jen zápis důvodu k zamyšlení, bez dopadu ven.

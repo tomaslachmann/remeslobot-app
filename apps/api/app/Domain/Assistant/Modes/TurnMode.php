@@ -107,7 +107,7 @@ interface TurnMode extends Named
      * volajícího.
      *
      * TODO(#45): scénář dostane hovor, až bude mít modul režimu.
-     * TODO(#227): scénář dostane Hlídač, až bude zákazníkovi psát přes `reply_customer`.
+     * TODO(#1281): scénář dostane Hlídač, až bude zákazníkovi psát vlastní text po kontrole tvrzení.
      */
     public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext;
 

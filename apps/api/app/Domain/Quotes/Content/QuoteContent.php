@@ -8,6 +8,7 @@ use App\Domain\Documents\Totals\ComputedTotals;
 use App\Domain\Documents\Totals\DocumentTotals;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\VatRates\VatRateSchedule;
+use App\Domain\PriceList\PriceListItem;
 use App\Support\Time\LocalDate;
 use InvalidArgumentException;
 
@@ -43,6 +44,11 @@ final readonly class QuoteContent
         $lines = [];
         foreach ($this->lines as $line) {
             $lines[] = $line->forTotals();
+        }
+        $items = array_values(array_unique(array_filter(array_map(fn (QuoteLine $line) => $line->priceListItemId, $this->lines), 'is_string')));
+        // Položku ceníku cizí firmy RLS nevrátí, takže neprojde stejně jako neexistující.
+        if ($items !== [] && PriceListItem::query()->whereIn('id', $items)->count() !== count($items)) {
+            throw new Rejection('unknown_price_list_item', 'Položka ceníku nabídky neexistuje.');
         }
 
         return DocumentTotals::compute($lines, $this->priceBasis, $date, $this->paymentMethod, VatRateSchedule::fromTable());

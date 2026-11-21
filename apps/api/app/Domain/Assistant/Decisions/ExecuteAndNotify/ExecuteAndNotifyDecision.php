@@ -56,7 +56,23 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
         $proposalId = $pending === null ? $this->notice->tell($call, $run, $text, PendingNotice::WHAT, $subject) : null;
 
         // Co volání podává (blok, odpověď po kontrole, šablona), předá dál režim: zpráva řemeslníkovi to nenahrazuje.
-        return new ToolOutcome($outcome->text, false, $outcome->actionInvocationId, $proposalId, pendingQuestion: $outcome->pendingQuestion, block: $outcome->block, reply: $outcome->reply, endsTurn: $outcome->endsTurn, reachedTradesman: $outcome->reachedTradesman, template: $outcome->template, templateClaims: $outcome->templateClaims, templateKey: $outcome->templateKey, pendingNotice: $pending);
+        // Pojmenované argumenty: věta do rozhovoru (#1171) ani záznamy, kterých se výsledek týká, se nesmí ztratit (review #1270 L1).
+        return new ToolOutcome(
+            text: $outcome->text,
+            actionInvocationId: $outcome->actionInvocationId,
+            proposalId: $proposalId,
+            pendingQuestion: $outcome->pendingQuestion,
+            block: $outcome->block,
+            reply: $outcome->reply,
+            endsTurn: $outcome->endsTurn,
+            reachedTradesman: $outcome->reachedTradesman,
+            touched: $outcome->touched,
+            template: $outcome->template,
+            templateClaims: $outcome->templateClaims,
+            templateKey: $outcome->templateKey,
+            pendingNotice: $pending,
+            conversationNote: $outcome->conversationNote,
+        );
     }
 
     public function runsTool(): bool

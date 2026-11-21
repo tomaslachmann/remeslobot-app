@@ -2,11 +2,9 @@
 
 namespace App\Domain\Assistant\Internal;
 
-use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Gate\GateVerdict;
-use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\FallbackReason;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Closure;
@@ -14,15 +12,14 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Jediný zapisovač tahů a jejich kroků (technický log, ADR 0035): každý zápis je krátká
+ * Jediný zápis do tabulek tahů a kroků (technický log, ADR 0035); kroky volání nástrojů skládá {@see ToolStepJournal}
+ * a připisuje přes {@see self::append()}: každý zápis je krátká
  * transakce vlastním spojením `pgsql_log` za firmu tahu, mimo transakci volajícího, takže krok
  * zůstane i po pádu toho, co přišlo po něm. Čte hlavním spojením pod RLS.
  *
  * Krok je zapsaný dřív, než se podle něj jedná (odpověď modelu před prvním nástrojem, rozhodnutí
  * brány před provedením), takže obnovený tah ví, kde skončil. Do kroku nejdou kopie vstupů ani
  * výstupů, jen odkazy (návrh §6.3).
- *
- * @phpstan-import-type Recall from TouchedMemories
  */
 final class TurnJournal
 {
@@ -146,6 +143,14 @@ final class TurnJournal
         return is_int($attempts) ? $attempts : 0;
     }
 
+    /** Kolik tah zatím stál v mikro-USD (`cost_microusd`, součet jeho volání modelu): strop útraty tahu (#1273). */
+    public function spent(AssistantTurn $turn): int
+    {
+        $cost = CompanyContext::run($turn->companyId, fn () => TurnRecord::query()->whereKey($turn->id)->value('cost_microusd'));
+
+        return is_int($cost) ? $cost : 0;
+    }
+
     public function steps(AssistantTurn $turn): TurnSteps
     {
         return new TurnSteps(CompanyContext::run($turn->companyId, fn () => array_values(
@@ -205,35 +210,6 @@ final class TurnJournal
                 SQL, [$turn->id, $modelCallId]);
     }
 
-    public function recordVerdict(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, GateVerdict $verdict): void
-    {
-        $this->append($turn, TurnStepKind::GateDecision, [
-            ...$this->call($replySeq, $index, $call),
-            'gate_decision' => $verdict->decision,
-            'gate_reason' => $verdict->reason,
-            'ceiling' => $verdict->ceiling->limit->value,
-            'ceiling_person_id' => $verdict->ceiling->personId,
-            'ceiling_granted' => $verdict->ceiling->granted,
-        ]);
-    }
-
-    /**
-     * @param  Recall|null  $recalled  co se Báře u výsledku vybavilo, jen odkazy ({@see TouchedMemories})
-     */
-    public function recordResult(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome, int $latencyMs, ?array $recalled = null): void
-    {
-        $this->append($turn, TurnStepKind::ToolResult, [
-            ...$this->call($replySeq, $index, $call),
-            'action_invocation_id' => $outcome->actionInvocationId,
-            'proposal_id' => $outcome->proposalId,
-            'pending_question' => $outcome->pendingQuestion,
-            'reached_tradesman' => $outcome->reachedTradesman,
-            'recalled' => $recalled,
-            'is_error' => $outcome->isError,
-            'latency_ms' => $latencyMs,
-        ]);
-    }
-
     /** Položka okna diktátu, kterou tah zahodil: klíč slotu a důvod (metrika evalu). */
     public function recordDiscard(AssistantTurn $turn, string $slot, string $reason): void
     {
@@ -245,19 +221,25 @@ final class TurnJournal
         $this->append($turn, TurnStepKind::Proposal, ['proposal_id' => $proposalId]);
     }
 
-    /** Ukončí běžící tah; tah, který už neběží, nezmění. */
-    public function finish(AssistantTurn $turn, TurnState $state, ?string $error = null): void
+    /** Ukončí běžící tah, se zálohou i s jejím důvodem (#1273); tah, který už neběží, nezmění. */
+    public function finish(AssistantTurn $turn, TurnState $state, ?string $error = null, ?FallbackReason $fallback = null): void
     {
-        $this->write($turn->companyId, fn () => TurnRecord::on(Connections::LOG)
-            ->whereKey($turn->id)
-            ->where('state', TurnState::Running)
-            ->update(['state' => $state, 'error' => $error, 'updated_at' => DB::raw('now()')]));
+        $this->write($turn->companyId, function () use ($turn, $state, $error, $fallback): void {
+            $running = TurnRecord::on(Connections::LOG)->whereKey($turn->id)->where('state', TurnState::Running);
+
+            // Otisky volání (#1275) jsou pseudonym osobních údajů a slouží jen běžícímu tahu (ADR 0040).
+            if ($running->update(['state' => $state, 'error' => $error, 'fallback_reason' => $fallback, 'updated_at' => DB::raw('now()')]) > 0) {
+                TurnStepRecord::on(Connections::LOG)->where('turn_id', $turn->id)->update(['input_hash' => null, 'result_hash' => null]);
+            }
+        });
     }
 
     /**
+     * Připíše krok tahu jako další v pořadí; pro zapisovače druhů kroků ({@see ToolStepJournal}).
+     *
      * @param  array<string, mixed>  $columns
      */
-    private function append(AssistantTurn $turn, TurnStepKind $kind, array $columns): int
+    public function append(AssistantTurn $turn, TurnStepKind $kind, array $columns): int
     {
         return $this->write($turn->companyId, function () use ($turn, $kind, $columns): int {
             $last = TurnStepRecord::on(Connections::LOG)->where('turn_id', $turn->id)->orderByDesc('seq')->first();
@@ -266,14 +248,6 @@ final class TurnJournal
 
             return $seq;
         });
-    }
-
-    /**
-     * @return array{reply_seq: int, tool_index: int, tool_name: string, tool_call_id: string}
-     */
-    private function call(int $replySeq, int $index, ToolCall $call): array
-    {
-        return ['reply_seq' => $replySeq, 'tool_index' => $index, 'tool_name' => $call->name, 'tool_call_id' => $call->id];
     }
 
     /**

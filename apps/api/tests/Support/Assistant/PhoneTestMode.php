@@ -84,6 +84,16 @@ final readonly class PhoneTestMode implements TurnMode
         return $this->customer->toolCallAdvice();
     }
 
+    public function toolCallNotice(): string
+    {
+        return $this->customer->toolCallNotice();
+    }
+
+    public function toolCallReminder(int $calls, int $left): string
+    {
+        return $this->customer->toolCallReminder($calls, $left);
+    }
+
     public function atToolLimit(AssistantTurn $turn): TurnFinish
     {
         return $this->customer->atToolLimit($turn);

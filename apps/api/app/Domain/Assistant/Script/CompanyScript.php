@@ -56,8 +56,8 @@ final readonly class CompanyScript implements Script
                 prices: $this->confirmedPrices($company),
                 slots: $slots,
                 topics: $this->topics($company, $return, $persona->principal()),
-                // TODO(#227): seznam odvodit z registru šablon, až bude rozhodnuté, které šablony model uvidí
-                // a jak se ve scénáři jmenují jejich tvrzení; odvození teď by změnilo podklady pro model.
+                // Šablony scénáře vybírá kód, jako dnes (zakladatel 21. 11. 2026 v #227: „Vybírá kód, jako dnes
+                // (Recommended)“): seznam je pevný, z registru šablon se neodvozuje.
                 templates: [
                     new ScriptEntry(HandoffTemplate::NAME, ['text' => $this->templates->render(HandoffTemplate::NAME)->text($persona)]),
                     new ScriptEntry(ReminderTemplate::NAME, ['requires' => 'appointment_id']),
@@ -119,7 +119,7 @@ final readonly class CompanyScript implements Script
      * Volné časy zaměření a den návratu; nejasný člověk nebo řemeslník žádné nedává. Volná okna
      * za období, na které se zákazník ptá, i pro práci, čte Bára nástrojem `list_free_slots` (#435).
      *
-     * TODO(#261): dohody řemeslníka o termínech.
+     * TODO(#1220): volné dohody řemeslníka (i o termínech) v kontextu zákaznického tahu.
      *
      * @return array{list<ScriptSlot>, LocalDate|null}
      */

@@ -33,6 +33,12 @@ use Tests\Support\People;
  */
 final class RecordTools
 {
+    /** Dobře utvořená adresa člověka, který neexistuje: každé `$n` jiná (různý vstup čtení, #1275). */
+    public static function unknownAddress(int $n): string
+    {
+        return sprintf('people/00000000-0000-7000-8000-%012d', $n);
+    }
+
     /** Vstup, kterým test každý z nástrojů zavolá, když na vstupu nezáleží. */
     public const array INPUTS = [
         SearchRecordsTool::NAME => ['query' => 'kotel'],

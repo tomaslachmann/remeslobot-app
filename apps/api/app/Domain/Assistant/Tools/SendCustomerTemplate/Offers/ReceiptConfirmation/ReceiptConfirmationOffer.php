@@ -19,6 +19,9 @@ use App\Domain\Rooms\RoomTimeline;
  * - zákazník šablonu potřebuje ({@see OwedTemplates::owedInitiated()}, stejné pravidlo jako v rozhovoru se zákazníkem,
  *   jen bez výjimky nepotvrzeného termínu, review #1261 S1): napsal, na poslední zprávu nic nemá, potvrzení k ní ještě
  *   nedostal (ani vrácené či stažené) a slib, že se řemeslník ozve, už nemá z dřívějška (review #1261 S2).
+ *
+ * Kartu nad zakázkou vidí i „Ticho je OK“ v rozhovoru ({@see WaitingForTradesman::withholds()}), takže zákazník, který
+ * napíše znovu, druhý slib nedostane (review #1261 kolo 3, L2).
  */
 final readonly class ReceiptConfirmationOffer implements TemplateOffer
 {

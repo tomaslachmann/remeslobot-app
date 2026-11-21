@@ -35,9 +35,10 @@ use App\Support\Tenancy\CompanyContext;
 
 /**
  * Zpráva zákazníkovi z myšlení `send_customer_template(template_id, claims)` (#227, ADR 0044): zákazník z myšlení
- * dostane jen šablonu z kódu s tvrzeními, nikdy text modelu. Model vybere šablonu z katalogu ({@see TemplateOffers})
- * a dá ID záznamů k tvrzením; tvrzení složí a proti skutečnosti ověří modul šablony ({@see TemplateOffer::claims()}).
- * Jiný vstup (volný text, šablona mimo katalog) odmítne krok brány podle schématu, nástroj to hlídá znovu.
+ * dostane zatím (do #1281) jen šablonu z kódu s tvrzeními, ne text modelu. Model vybere šablonu z katalogu ({@see
+ * TemplateOffers}) a dá ID záznamů k tvrzením; tvrzení složí a proti skutečnosti ověří modul šablony ({@see
+ * TemplateOffer::claims()}). Jiný vstup (volný text, šablona mimo katalog) odmítne krok brány podle schématu, nástroj
+ * to hlídá znovu.
  *
  * Jiné jméno než `reply_customer` z ticketu: `reply_customer` je odpověď na zprávu zákazníka s volným textem
  * po kontrole (#623) a jméno nástroje je v katalogu jedno pro všechny režimy; myšlení nikomu neodpovídá, zahajuje.
@@ -73,6 +74,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free
 
     public const string ALREADY_SENT = 'V tomhle zamyšlení už zákazníkovi zpráva odešla, druhá neodejde.';
 
+    /** TODO(#1281): vlastní text z myšlení po kontrole tvrzení; do té doby se volný text odmítá. */
     public const string UNKNOWN = 'Takovou šablonu z přemýšlení posílat nejde, nic neodešlo. Vlastní text zákazníkovi z přemýšlení nepíšeš; vyber šablonu z popisu nástroje, nebo se zeptej řemeslníka (ask_for_decision).';
 
     public const string CLAIMS = 'Šablona %s chce tvrzení [%s] s ID záznamu, každé jednou; nic neodešlo.';

@@ -22,6 +22,7 @@ use App\Domain\PriceList\PriceListServiceProvider;
 use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Push\PushServiceProvider;
 use App\Domain\Quarantine\QuarantineServiceProvider;
+use App\Domain\Quotes\QuotesServiceProvider;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Domain\Routing\RoutingServiceProvider;
 use App\Domain\Rules\RulesServiceProvider;
@@ -47,6 +48,7 @@ return [
     PeopleServiceProvider::class,
     PriceListServiceProvider::class,
     JobsServiceProvider::class,
+    QuotesServiceProvider::class,
     AppointmentsServiceProvider::class,
     DrawerServiceProvider::class,
     RoomsServiceProvider::class,

@@ -90,12 +90,11 @@ final readonly class JobFacts
      * 10. 11. 2026: „Jakákoli zpráva v místnosti“). Pro celou stránku naráz dvěma dotazy: poslední
      * změny stavu a poslední příchozí zprávy v místnostech zákazníků.
      *
-     * Čas změny stavu má v logu přesnost na sekundu (databáze ho zaokrouhlí, i nahoru), zpráva
-     * na mikrosekundy. Zpráva do půl sekundy kolem nabídky tak může vyjít na špatnou stranu. Na
-     * nabídku ale nikdo neodpoví do půl sekundy a ztlumení se rozhoduje po 14 dnech, proto se
-     * přesnost nevyrovnává (rozhodnutí v 1. kole recenze); testy dávají zprávám výslovný čas.
+     * Čas změny stavu i zprávy má mikrosekundy (#1294), takže i zpráva těsně kolem nabídky padne
+     * na správnou stranu.
      *
-     * TODO(#273): až bude agregát nabídky, čas je odeslání nabídky, ne změna stavu.
+     * TODO(#1295): čas „nabídnuto“ je zatím změna stavu zakázky; má to být odeslání poslední verze nabídky
+     * (`quote_revisions.sent_at`).
      *
      * @param  list<Job>  $jobs
      * @return array<string, array{quotedAt: CarbonImmutable, answeredAfterQuote: bool}>

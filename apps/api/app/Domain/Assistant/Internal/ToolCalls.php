@@ -10,9 +10,12 @@ use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\RepeatedCalls\Fingerprint;
+use App\Domain\Assistant\RepeatedCalls\RepeatedCallGuard;
 use App\Domain\Assistant\StepLog\RejectedCallSteps;
 use App\Domain\Assistant\Tools\NotesTool;
 use App\Domain\Assistant\Tools\OpensEnquiry;
+use App\Domain\Assistant\Tools\OwnAttemptLimit;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -45,6 +48,8 @@ use Illuminate\Support\Facades\Event;
  * by se tiše ztratilo. Odpověď na prvním místě se proto odmítne i s voláním za ní a model je zopakuje po
  * jednom; za jiným voláním se odmítne jen ona.
  *
+ * Třetí stejné volání téhož nástroje se stejným vstupem a výsledkem brána odmítne ({@see RepeatedCallGuard}, #1275).
+ *
  * @phpstan-import-type Recall from TouchedMemories
  */
 final readonly class ToolCalls
@@ -60,10 +65,11 @@ final readonly class ToolCalls
     public function __construct(
         private ToolGate $gate,
         private GateDecisions $decisions,
-        private TurnJournal $journal,
+        private ToolStepJournal $journal,
         private TouchedMemories $memories,
         private RejectedCallSteps $rejected,
         private TurnTools $tools,
+        private RepeatedCallGuard $repeats,
         private TurnNotice $notice,
     ) {}
 
@@ -84,7 +90,7 @@ final readonly class ToolCalls
         foreach ($calls as $index => $call) {
             $kind = in_array($call->name, $notes, true) ? 'notes' : 'work';
             $over = $left[$kind]-- <= 0;
-            $verdict = $steps->verdict($replySeq, $index) ?? $this->decide($turn, $mode, $replySeq, $index, $call, $over ? $kind : null, count($calls));
+            $verdict = $steps->verdict($replySeq, $index) ?? $this->decide($turn, $mode, $replySeq, $index, $call, $over ? $kind : null, count($calls), $steps);
             [$outcome, $memory] = $this->apply($turn, $mode, $replySeq, $index, $call, $verdict, $steps, $recalled);
             $results[] = $this->result($turn, $replySeq, $index, $call, $outcome, $memory);
             $endsTurn = $endsTurn || $outcome->endsTurn;
@@ -158,9 +164,10 @@ final readonly class ToolCalls
     }
 
     /** @param  'work'|'notes'|null  $over  který strop volání přetáhlo, nebo `null` */
-    private function decide(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, ?string $over, int $callsInReply): GateVerdict
+    private function decide(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, ?string $over, int $callsInReply, TurnSteps $steps): GateVerdict
     {
-        $refusal = $this->refusal($mode, $call, $index, $over, $callsInReply) ?? ($call->inputRejected ? self::UNSAFE_INPUT : null);
+        $answers = $call->name === $mode->answerTool();
+        $refusal = $this->refusal($mode, $answers, $index, $over, $callsInReply) ?? ($call->inputRejected ? self::UNSAFE_INPUT : null) ?? $this->repeatRefusal($mode, $call, $answers, $steps);
         $verdict = $refusal === null ? $this->gate->decide($call, $turn) : $this->gate->refuse($call, $refusal);
         $this->journal->recordVerdict($turn, $replySeq, $index, $call, $verdict);
 
@@ -168,15 +175,26 @@ final readonly class ToolCalls
     }
 
     /** Proč jádro volání nepustí (strop, jedno volání na odpověď), nebo `null`. */
-    private function refusal(TurnMode $mode, ToolCall $call, int $index, ?string $over, int $callsInReply): ?string
+    private function refusal(TurnMode $mode, bool $answers, int $index, ?string $over, int $callsInReply): ?string
     {
-        $answers = $call->name === $mode->answerTool();
-
         if ($over !== null && ! $answers) {
             return $over === 'notes' ? self::NOTES_OVER_LIMIT : self::OVER_LIMIT;
         }
 
         return ! $mode->parallelToolCalls() && ($index > 0 || ($answers && $callsInReply > 1)) ? self::ONE_PER_REPLY : null;
+    }
+
+    /**
+     * Opakování téhož volání se stejným výsledkem ({@see RepeatedCallGuard}). Nehlídá se nástroj na odpověď (odpověď vrací
+     * režim k přepsání sám) ani nástroj s vlastním počítadlem pokusů ({@see OwnAttemptLimit}): jeho přesnější strop a věta
+     * pro model mají přednost. Strop volání režimu se ale vyhodnotí dřív a odmítnuté opakování bere místo ve stropu
+     * jako každé odmítnuté volání ({@see TurnSteps::countedCalls()}).
+     */
+    private function repeatRefusal(TurnMode $mode, ToolCall $call, bool $answers, TurnSteps $steps): ?string
+    {
+        $limited = array_filter($this->tools->forMode($mode->mode()), fn (TurnTool $tool) => $tool instanceof OwnAttemptLimit && $tool->name() === $call->name);
+
+        return $answers || $limited !== [] ? null : $this->repeats->refusal($steps, $call);
     }
 
     /**
@@ -201,7 +219,7 @@ final readonly class ToolCalls
         // Před krokem s výsledkem: po pádu mezi nimi obnovený tah krok „zahodil“ doplní (klíč z volání).
         $this->rejected->record($turn, $actor, $key, $call, $outcome);
         [$new, $memory] = $this->memories->recall($turn, $outcome, $recalled) ?? [null, null];
-        $this->journal->recordResult($turn, $replySeq, $index, $call, $outcome, (int) round((hrtime(true) - $started) / 1_000_000), $new);
+        $this->journal->recordResult($turn, $replySeq, $index, $call, $outcome, (int) round((hrtime(true) - $started) / 1_000_000), $new, $this->decisions->get($verdict->decision)->runsTool() ? Fingerprint::result($outcome) : null);
 
         if ($new !== null) {
             $recalled[] = $new;

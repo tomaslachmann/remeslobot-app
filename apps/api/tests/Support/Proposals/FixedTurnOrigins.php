@@ -43,6 +43,16 @@ final readonly class FixedTurnOrigins implements TurnOrigins
         return $this->customer;
     }
 
+    public function fromThinking(string $turnId): bool
+    {
+        return false;
+    }
+
+    public function thinkingAmong(array $turnIds): array
+    {
+        return [];
+    }
+
     public function conversationOwner(string $turnId): ?string
     {
         return null;

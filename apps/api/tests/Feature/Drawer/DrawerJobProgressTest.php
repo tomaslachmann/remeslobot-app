@@ -121,16 +121,16 @@ it('nabídka bez odpovědi je ztlumená až po 14 dnech; zpráva zákazníka po 
     foreach ([$silent, $answered, $early] as $job) {
         expect(Jobs::run($this->firm, new AdvanceJobStatus($job, JobStatus::Quoted))->ok())->toBeTrue();
     }
-    // Čas nabídky má v logu přesnost na sekundu a databáze ho zaokrouhlí i nahoru, proto zprávy
-    // dostanou výslovný čas minutu po nabídce, nebo před ní, ne čas zápisu.
+    // Zprávy dostanou výslovný čas minutu po nabídce, nebo před ní, ne čas zápisu.
     $minute = fn (string $job, int $minutes): string => CarbonImmutable::parse(drawerProgressJob($this, $job)[0]['quoted_at'])->addMinutes($minutes)->toIso8601String();
     drawerProgressWrittenAt($this, Rooms::sms($this->firm, '+420777000122', 'Ještě si to rozmyslím.'), $minute($answered, 1));
     drawerProgressWrittenAt($this, Rooms::sms($this->firm, '+420777000123', 'Kdy byste mohl přijet?'), $minute($early, -1));
 
-    // Čas nabídky i zprávy dávají hodiny databáze, proto se dny počítají od vráceného času nabídky.
-    // Dny jsou kalendářní dny firmy: přes změnu času má den 23 nebo 25 hodin.
+    // Čas nabídky dávají hodiny databáze (v testu začátek transakce, s mikrosekundami; API ho vrací
+    // na sekundy), proto se dny počítají od `now()`. Dny jsou kalendářní dny firmy: přes změnu času má
+    // den 23 nebo 25 hodin.
     [$fresh] = drawerProgressJob($this, $silent);
-    $quotedAt = CarbonImmutable::parse($fresh['quoted_at'])->setTimezone($this->firm->timezone->name);
+    $quotedAt = CarbonImmutable::parse((string) DB::scalar('select now()'))->setTimezone($this->firm->timezone->name);
     $this->travelTo($quotedAt->addDays(13));
     [$thirteen] = drawerProgressJob($this, $silent);
     // Přesně 14 dní po nabídce už ztlumená je.
@@ -165,6 +165,21 @@ it('rozhoduje poslední zpráva zákazníka: starší před nabídkou ztlumení 
     expect(array_map(fn (string $quoted) => drawerProgressJob($this, $quoted)[0]['muted'], $jobs))->toBe(['in_order' => false, 'reversed' => false]);
 });
 
+it('zpráva milisekundu po nabídce ztlumení ruší, milisekundu před ní ne: čas nabídky se nezaokrouhlí (#1294)', function () {
+    $job = fn (string $name, string $phone): string => Jobs::create($this->firm, People::create($this->firm, $name, $phone), 'Terasa');
+    $jobs = ['after' => $job('Petr Svoboda', '+420777000122'), 'before' => $job('Eva Malá', '+420777000123')];
+    foreach ($jobs as $quoted) {
+        expect(Jobs::run($this->firm, new AdvanceJobStatus($quoted, JobStatus::Quoted))->ok())->toBeTrue();
+    }
+    // Čas nabídky je začátek transakce testu s mikrosekundami, ne čas vrácený API (ten má sekundy).
+    $quotedAt = CarbonImmutable::parse((string) DB::scalar('select now()'));
+    drawerProgressWrittenAt($this, Rooms::sms($this->firm, '+420777000122', 'Děkuji, beru.'), $quotedAt->addMilliseconds(1)->format('Y-m-d H:i:s.uP'));
+    drawerProgressWrittenAt($this, Rooms::sms($this->firm, '+420777000123', 'Kdy byste mohl přijet?'), $quotedAt->subMilliseconds(1)->format('Y-m-d H:i:s.uP'));
+    $this->travelTo($quotedAt->addDays(15));
+
+    expect(array_map(fn (string $quoted) => drawerProgressJob($this, $quoted)[0]['muted'], $jobs))->toBe(['after' => false, 'before' => true]);
+});
+
 it('zakázka založená a nabídnutá až po týdnu: 14 dní běží od nabídky, ne od vzniku', function () {
     // Čas nabídky dávají hodiny databáze (v testu začátek transakce), vznik zakázky hodiny aplikace.
     $now = CarbonImmutable::parse((string) DB::scalar('select now()'));
@@ -173,8 +188,8 @@ it('zakázka založená a nabídnutá až po týdnu: 14 dní běží od nabídky
     $this->travelTo($now);
     expect(Jobs::run($this->firm, new AdvanceJobStatus($job, JobStatus::Quoted))->ok())->toBeTrue();
 
-    [$row, $read] = drawerProgressJob($this, $job);
-    $quotedAt = CarbonImmutable::parse($row['quoted_at']);
+    [, $read] = drawerProgressJob($this, $job);
+    $quotedAt = $now;
     $this->travelTo($quotedAt->addDays(8));
     [$week] = drawerProgressJob($this, $job);
     $this->travelTo($quotedAt->addDays(14));

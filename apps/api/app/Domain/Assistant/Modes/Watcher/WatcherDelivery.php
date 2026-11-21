@@ -16,13 +16,13 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Co Hlídač předá zákazníkovi z výsledku volání ({@see WatcherMode::handOver()}, #227): šablonu z kódu s tvrzeními,
- * která ověřil nástroj ({@see SendCustomerTemplateTool}), nikdy text modelu (ADR 0044). Zprávu parťák zahajuje sám,
- * proto jde s původem `assistant`: odchozí zprávy ji drží stropem 3 zahájených zpráv denně, tichými hodinami, zdí
- * a zákazem kontaktu a přidají oznámení AI (#36). Text je z kódu a jde mimo bránu se stropem verdiktu nastaveným
- * výslovně ({@see VerdictCeiling::explicit()}), stejně jako šablona v režimu zákazník. Klíč zprávy je odvozený
- * z klíče volání ({@see TurnKey::template()}, s ID termínu, když ho nabídka určí: {@see ToolOutcome::$templateKey}),
- * po pádu tahu se nic neposílá podruhé. Zpráva jde jako zahajovaná (vykreslená šablona `initiated()`): do místnosti
- * v režimu „mluvím jen já“ neodejde, ani když ho řemeslník zapne až po zařazení.
+ * která ověřil nástroj ({@see SendCustomerTemplateTool}), zatím (do #1281) nikdy text modelu (ADR 0044). Zprávu parťák
+ * zahajuje sám, proto jde s původem `assistant`: odchozí zprávy ji drží stropem 3 zahájených zpráv denně, tichými
+ * hodinami, zdí a zákazem kontaktu a přidají oznámení AI (#36). Text je z kódu a jde mimo bránu se stropem verdiktu
+ * nastaveným výslovně ({@see VerdictCeiling::explicit()}), stejně jako šablona v režimu zákazník. Klíč zprávy je
+ * odvozený z klíče volání ({@see TurnKey::template()}, s ID termínu, když ho nabídka určí: {@see
+ * ToolOutcome::$templateKey}), po pádu tahu se nic neposílá podruhé. Zpráva jde jako zahajovaná (vykreslená šablona
+ * `initiated()`): do místnosti v režimu „mluvím jen já“ neodejde, ani když ho řemeslník zapne až po zařazení.
  */
 final readonly class WatcherDelivery
 {

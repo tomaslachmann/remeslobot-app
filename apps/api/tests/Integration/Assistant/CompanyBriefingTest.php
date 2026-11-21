@@ -75,7 +75,8 @@ function seedDecision(Company $company, string $subjectType, string $subjectId, 
 {
     DB::connection(Connections::OWNER)->table('assistant_decisions')->insert([
         'id' => (string) Str::uuid7(), 'company_id' => $company->id, 'turn_id' => (string) Str::uuid7(), 'subject_type' => $subjectType,
-        'subject_id' => $subjectId, 'kind' => $kind, 'reason' => 'waiting_for_customer', 'note' => null, 'revisit_at' => null,
+        'subject_id' => $subjectId, 'kind' => $kind, 'reason' => 'waiting_for_customer', 'note' => null,
+        'revisit_at' => $kind === 'revisit' ? '2026-11-10 09:00:00+01' : null,
         'local_date' => $localDate,
     ]);
 }

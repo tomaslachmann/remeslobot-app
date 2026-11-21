@@ -35,7 +35,7 @@ final readonly class YesterdayDecisions implements OpenItemSource
             ->whereIn('kind', ['silent', 'revisit'])
             ->orderBy('created_at')->orderBy('id')
             ->limit($limit)
-            ->get(['subject_type', 'subject_id', 'kind', 'reason', 'note', 'revisit_at']);
+            ->get();
 
         return array_values($rows->map(fn (object $decision) => [
             'subject_type' => $decision->subject_type,
@@ -43,7 +43,7 @@ final readonly class YesterdayDecisions implements OpenItemSource
             'kind' => $decision->kind,
             'reason' => $decision->reason,
             ...($decision->note === null ? [] : ['note' => $decision->note]),
-            ...($decision->revisit_at === null ? [] : ['look_again_at' => IsoTimeRange::instantIn(CarbonImmutable::parse((string) $decision->revisit_at), $timezone)]),
+            ...(is_string($decision->revisit_at) ? ['look_again_at' => IsoTimeRange::instantIn(CarbonImmutable::parse($decision->revisit_at), $timezone)] : []),
         ])->all());
     }
 }

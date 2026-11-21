@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Context\Dossier\OpenItems\Company;
 
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
 use App\Domain\Company\Company;
+use App\Domain\Events\CueSubject;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
 use App\Domain\People\Person;
@@ -63,8 +64,8 @@ final readonly class CompanyJobItems implements OpenItemSource
     private function lastSteps(array $jobIds): array
     {
         return $this->byJob(DB::select(
-            "select distinct on (t.subject_id) t.subject_id as job_id, s.kind, s.created_at from assistant_steps s join assistant_turns t on t.id = s.turn_id where t.subject_type = 'job' and t.subject_id in ({$this->marks($jobIds)}) order by t.subject_id, s.created_at desc, s.id desc",
-            $jobIds,
+            "select distinct on (t.subject_id) t.subject_id as job_id, s.kind, s.created_at from assistant_steps s join assistant_turns t on t.id = s.turn_id where t.subject_type = ? and t.subject_id in ({$this->marks($jobIds)}) order by t.subject_id, s.created_at desc, s.id desc",
+            [CueSubject::JOB, ...$jobIds],
         ));
     }
 
@@ -77,8 +78,8 @@ final readonly class CompanyJobItems implements OpenItemSource
     private function lastDecisions(array $jobIds): array
     {
         return $this->byJob(DB::select(
-            "select distinct on (subject_id) subject_id as job_id, kind, created_at from assistant_decisions where subject_type = 'job' and subject_id in ({$this->marks($jobIds)}) order by subject_id, created_at desc, id desc",
-            $jobIds,
+            "select distinct on (subject_id) subject_id as job_id, kind, created_at from assistant_decisions where subject_type = ? and subject_id in ({$this->marks($jobIds)}) order by subject_id, created_at desc, id desc",
+            [CueSubject::JOB, ...$jobIds],
         ));
     }
 
@@ -91,7 +92,12 @@ final readonly class CompanyJobItems implements OpenItemSource
         $byJob = [];
         foreach ($rows as $row) {
             $fields = (array) $row;
-            $byJob[(string) $fields['job_id']] = ['kind' => (string) $fields['kind'], 'created_at' => (string) $fields['created_at']];
+            $jobId = $fields['job_id'] ?? null;
+            $kind = $fields['kind'] ?? null;
+            $createdAt = $fields['created_at'] ?? null;
+            if (is_string($jobId) && is_string($kind) && is_string($createdAt)) {
+                $byJob[$jobId] = ['kind' => $kind, 'created_at' => $createdAt];
+            }
         }
 
         return $byJob;

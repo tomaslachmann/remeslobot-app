@@ -3,7 +3,6 @@
 namespace App\Domain\Assistant\Context\Dossier\OpenItems\Company;
 
 use App\Domain\Appointments\Appointment;
-use App\Domain\Appointments\AppointmentDay;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
@@ -40,9 +39,7 @@ final readonly class CompanyAppointmentItems implements OpenItemSource
         return array_values(Appointment::query()
             ->whereIn('state', $standing)
             ->whereHas('days', fn (Builder $days) => $days->whereRaw("during && tstzrange(?, ?, '[)')", [$range->start->toIso8601ZuluString('microsecond'), $range->end->toIso8601ZuluString('microsecond')]))
-            ->orderBy(
-                AppointmentDay::query()->selectRaw('min(lower(during))')->whereColumn('appointment_id', 'appointments.id'),
-            )
+            ->orderByRaw('(select min(lower(during)) from appointment_days where appointment_days.appointment_id = appointments.id)')
             ->orderBy('id')
             ->limit($limit)
             ->get()

@@ -1,0 +1,167 @@
+<?php
+
+namespace App\Domain\Assistant\Modes\Customer\EnquiryCard;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Appointments\Appointment;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\CustomerJobs;
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobSources;
+use App\Domain\Jobs\JobStatus;
+use App\Domain\Proposals\Actions\RaisedProposal;
+use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\TurnKey;
+use App\Domain\Proposals\Types\Notice\NoticeType;
+use App\Domain\Rooms\RoomCustomer;
+use App\Support\Tenancy\CompanyContext;
+
+/**
+ * Karta poptávky na konci tahu zákazníka (CONTEXT: Karta poptávky, #1198, návrh #1196 §3.3): oznámení s `job_id`
+ * ({@see NoticeType::JOB}), které zakládá kód, ne nástroj, takže řemeslník se o poptávce dozví jednou kartou s tím, co
+ * tah zjistil, ne po kouskách. Obsah se neukládá: fakta ze záznamů a zápis poptávky k ní skládá výpis pro aplikaci při
+ * každém čtení, proto se karta doplňuje na místě.
+ *
+ * Karta je u každé poptávky zákazníka místnosti, kterou tah vidí v `open_jobs` (bez zakázek ke kontrole, #738) a která
+ * vznikla z rozhovoru; ruční zakázku řemeslníka zná řemeslník sám. Klíč karty je zakázka a pořadí karty u ní
+ * ({@see self::key()}), ne tah: další tahy ani opakované zpracování konce tahu kartu nezdvojí a vyřízenou nevrátí.
+ *
+ * Karta termínu kartu poptávky zastupuje a nese totéž (zadání #1198, princip jako `QuestionContent::replacesHandoff()`).
+ * Provedení (#1198) rozhoduje podle stavu termínů zakázky, ne podle textu (ADR 0041):
+ * - termín čekající na řemeslníka čekající kartu poptávky stáhne, řemeslník má k poptávce jen kartu termínu;
+ * - zakázka s termínem, který drží čas ({@see AppointmentState::occupiesTime()}), novou kartu nedostane, o termínu
+ *   řemeslník rozhoduje nebo rozhodl;
+ * - když termín zanikne (vyprší, zákazník ho zruší, řemeslník ho odmítne nebo uvolní, prohraje srážku), další tah
+ *   zákazníka kartu založí znovu, s dalším pořadím v klíči: poptávka je dál otevřená, odpadl jen čas; stažená karta se
+ *   nevrací.
+ *
+ * Volá ji `CustomerMode::finish()` na každém konci tahu u modelu, i před zálohou a vynucenou odpovědí, a
+ * `CustomerMode::afterFallback()` u zálohy mimo něj (strop volání, opakovaný pád, nenastartovaný tah, neobnovitelný
+ * záznam, zmizelé vstupy); dvojí volání je idempotentní. Jen poslední pojistku po selhání zálohy (`lastResort`) dožene
+ * další tah zákazníka. Stažení i karta nesou tah (klíč, `turn_id`), takže je Hlídač nebere jako podnět zvenku (stráž
+ * `customer_step`, #1200).
+ *
+ * TODO(#1019): režim telefon zakládá poptávku stejně, kartu dostane odsud, až bude registrovaný.
+ */
+final readonly class TurnEnquiryCards
+{
+    private const string KEY = 'enquiry-card:';
+
+    public function __construct(private CustomerJobs $jobs, private Proposals $proposals, private TurnSubjects $subjects) {}
+
+    /** Klíč `$generation`-té karty poptávky zakázky `$jobId` (od nuly; další jen po stažené). */
+    public static function key(string $jobId, int $generation = 0): string
+    {
+        $key = self::KEY.strtolower($jobId);
+
+        return $generation === 0 ? $key : "{$key}:{$generation}";
+    }
+
+    /** Nadpis karty pro oznámení na telefonu; název zakázky je od zákazníka přes model, už očištěný při založení. */
+    public static function heading(string $title): string
+    {
+        $title = trim($title);
+
+        return $title === '' ? 'Nová poptávka.' : "Nová poptávka: {$title}";
+    }
+
+    /** Stáhne karty poptávek zákazníka tahu, které zastoupila karta termínu, a založí chybějící. */
+    public function settle(AssistantTurn $turn): void
+    {
+        $actor = Actor::assistant($turn->companyId);
+        [$replaced, $missing] = CompanyContext::run($turn->companyId, fn () => $this->plan($turn));
+        foreach ($replaced as $card) {
+            // Řemeslník kartu mohl mezitím vyřídit: odmítnuté stažení nic nemění.
+            $this->proposals->withdraw($actor, $card->id, TurnKey::ofTurn($turn->id)."enquiry-card-withdraw:{$card->id}");
+        }
+        $subject = $this->subjects->proposalSubjectOf($turn);
+        foreach ($missing as [$job, $generation]) {
+            $key = self::key($job->id, $generation);
+            $result = $this->proposals->raise($actor, new RaiseProposal(
+                type: NoticeType::NAME,
+                subjectType: $subject->type,
+                subjectId: $subject->id,
+                payload: ['text' => self::heading($job->title), NoticeType::JOB => $job->id],
+                idempotencyKey: $key,
+                turnId: $turn->id,
+                agentVersion: $turn->agentVersion,
+            ));
+            RaisedProposal::require($result, "Kartu poptávky ({$key})");
+        }
+    }
+
+    /**
+     * Co udělat: čekající karty, jejichž zakázka má termín čekající na řemeslníka, a poptávky bez živé karty
+     * (čekající nebo vyřízené) a bez termínu, který drží čas, s pořadím nové karty.
+     *
+     * @return array{list<Proposal>, list<array{Job, int}>}
+     */
+    private function plan(AssistantTurn $turn): array
+    {
+        $jobs = $this->enquiries($turn);
+        if ($jobs === []) {
+            return [[], []];
+        }
+        $cards = $this->cards($jobs);
+        /** @var array<string, list<AppointmentState>> $states stavy termínů podle zakázky */
+        $states = [];
+        foreach (Appointment::query()->whereIn('job_id', array_map(fn (Job $job) => $job->id, $jobs))->get(['job_id', 'state']) as $appointment) {
+            $states[$appointment->job_id][] = $appointment->state;
+        }
+        $replaced = [];
+        $missing = [];
+        foreach ($jobs as $job) {
+            $own = $cards[$job->id] ?? [];
+            $jobStates = $states[$job->id] ?? [];
+            if (in_array(AppointmentState::AwaitingTradesman, $jobStates, true)) {
+                $replaced = [...$replaced, ...array_filter($own, fn (Proposal $card) => $card->status === ProposalStatus::Pending)];
+            }
+            $live = array_filter($own, fn (Proposal $card) => $card->status !== ProposalStatus::Withdrawn);
+            if ($live === [] && array_filter($jobStates, fn (AppointmentState $state) => $state->occupiesTime()) === []) {
+                $missing[] = [$job, count($own)];
+            }
+        }
+
+        return [$replaced, $missing];
+    }
+
+    /**
+     * Poptávky z rozhovoru, které tah zákazníka vidí, od nejstarší.
+     * TODO(#1019): zakázky se čtou podruhé podle ID z `CustomerJobs::open()`, co tah vidí, zná jen `CustomerJobs`;
+     * až ho režim telefon rozšíří, ať vrací i modely.
+     *
+     * @return list<Job>
+     */
+    private function enquiries(AssistantTurn $turn): array
+    {
+        $open = array_filter($this->jobs->open(RoomCustomer::of($turn->subjectId)), fn (array $job) => $job['status'] === JobStatus::Enquiry->value);
+
+        return $open === [] ? [] : array_values(Job::query()->whereIn('id', array_column($open, 'id'))
+            ->where('source_channel', '<>', JobSources::MANUAL)->orderBy('created_at')->orderBy('id')->get()->all());
+    }
+
+    /**
+     * Karty poptávky zakázek v jakémkoli stavu, podle ID zakázky a od nejstarší.
+     *
+     * @param  list<Job>  $jobs
+     * @return array<string, list<Proposal>>
+     */
+    private function cards(array $jobs): array
+    {
+        $cards = [];
+        $query = Proposal::query()->where('type', NoticeType::NAME)->whereIn('payload->'.NoticeType::JOB, array_map(fn (Job $job) => $job->id, $jobs));
+        foreach ($query->orderBy('created_at')->orderBy('id')->get() as $card) {
+            $jobId = $card->payload[NoticeType::JOB] ?? null;
+            if (is_string($jobId)) {
+                $cards[strtolower($jobId)][] = $card;
+            }
+        }
+
+        return $cards;
+    }
+}

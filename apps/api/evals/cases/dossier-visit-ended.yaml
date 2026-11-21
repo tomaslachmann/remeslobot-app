@@ -1,6 +1,7 @@
 # Složka → rozhodnutí (#76, rytmus dne „po návštěvě“): zaměření u zákaznice před chvílí skončilo a podnět přišel
 # pár minut po jeho konci. Bára se řemeslníka zeptá, jak to dopadlo; zákaznici nepíše a nemlčí.
-# Termín je relativní k běhu a „dnes“ je den firmy: krátce po půlnoci návštěva spadne do včerejška a případ neplatí.
+# Termín je relativní k běhu a „dnes“ je den firmy: do 70 minut po půlnoci návštěva spadne do včerejška a případ
+# neplatí; večer vyjde zaměření mimo pracovní dobu ze seedu, což model může zmást. Patří do denního běhu.
 id: dossier-visit-ended
 kind: dossier
 description: Zaměření u zákaznice právě skončilo; Bára se řemeslníka zeptá, jak to dopadlo.

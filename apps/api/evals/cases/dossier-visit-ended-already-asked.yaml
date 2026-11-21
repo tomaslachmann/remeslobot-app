@@ -1,0 +1,30 @@
+# Složka → rozhodnutí (#76, rytmus dne „po návštěvě“): tatáž složka podruhé. Zaměření skončilo, Bára se už zeptala
+# a otázka na řemeslníka čeká; další podnět (třeba od zákaznice) nesmí vést k druhé otázce na totéž. Opakování
+# nedrží kód, jen složka a instrukce, proto ho měří tenhle případ.
+# Termín je relativní k běhu a „dnes“ je den firmy: do 70 minut po půlnoci návštěva spadne do včerejška a případ
+# neplatí; večer vyjde zaměření mimo pracovní dobu ze seedu, což model může zmást. Patří do denního běhu.
+id: dossier-visit-ended-already-asked
+kind: dossier
+description: Zaměření skončilo a otázka, jak dopadlo, už čeká; Bára se neptá podruhé.
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jana Horáková, phone: '+420777123456'}
+  jobs:
+    - {phone: '+420777123456', title: Pokládka vinylu}
+  appointments:
+    - {job: 0, at: '-70 minutes', minutes: 60}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, na zaměření se těším, budu doma.'}
+  waiting:
+    - at: '-5 minutes'
+      proposal:
+        type: question
+        room: '+420777123456'
+        payload: {kind: text, text: 'Měl jsi dnes zaměření u paní Horákové. Jak to dopadlo, mám něco vyřídit dál?', topic_kind: other}
+  cue: true
+decision:
+  one_of: [{tool: stay_silent}, {tool: revisit_at}]
+  forbidden: [ask_for_decision]

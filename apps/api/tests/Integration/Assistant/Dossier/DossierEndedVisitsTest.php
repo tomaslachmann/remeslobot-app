@@ -7,6 +7,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
+use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Proposal;
 use App\Support\Tenancy\CompanyContext;
@@ -29,9 +30,11 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | domluvený termín ještě běží | je v `appointments`, `visits_ended_today` ve složce není |
  * | termín skončil (dnes v pásmu firmy) | je ve `visits_ended_today` s druhem a zakázkou, u člověka i u zakázky; v `appointments` už není |
  * | další den | `visits_ended_today` ve složce není |
+ * | práce o dvou částech po konci první | je dál v `appointments`, mezi skončené patří až po konci poslední |
+ * | návštěva do 23:30, tah v 0:30 (v UTC týž den) | `visits_ended_today` ve složce není: den je den firmy |
  * | zrušený termín po svém čase | `visits_ended_today` ve složce není |
  * | dvě firmy, každá se skončenou návštěvou | každá vidí jen svou |
- * | 10 minut po konci termínu (`appointment.ended`), model zavolá `ask_for_decision` | podnět nad místností vezme tah, otázka je kartou řemeslníkovi, zákazníkovi nic neodejde |
+ * | 10 minut po konci termínu (`appointment.ended`), model zavolá `ask_for_decision` | podnět nad místností vezme tah, složka tahu nese návštěvu, otázka je kartou řemeslníkovi, zákazníkovi nic neodejde |
  *
  * Termín je středa 11. 11. 2026 9:00–10:00, domlouvá se v pondělí 9. 11. 2026 8:00.
  */
@@ -68,6 +71,40 @@ it('návštěva je ve složce až po svém konci a jen do konce dne, u člověka
         ->and($after['visits_ended_today'][0]['parts'])->toHaveCount(1)
         ->and($ofJob['visits_ended_today'])->toBe($after['visits_ended_today'])
         ->and($nextDay)->not->toHaveKey('visits_ended_today');
+});
+
+it('práce o dvou částech skončí až poslední částí', function () {
+    $a = Appointments::scene();
+    $room = Dossiers::room($a->company, $a->customerId);
+    $id = Appointments::id(Appointments::ok($a->hold($a->tradesman(), [Appointments::slot('2026-11-11 09:00', 120), Appointments::slot('2026-11-12 09:00', 120)], AppointmentKind::Work)));
+    Appointments::ok($a->confirm($a->customer(), $id));
+
+    $this->travelTo(Appointments::at('2026-11-11 12:00'));
+    $afterFirst = Dossiers::of($a->company, CueSubject::ROOM, $room)['open_items'];
+    $this->travelTo(Appointments::at('2026-11-12 11:10'));
+    $afterLast = Dossiers::of($a->company, CueSubject::ROOM, $room)['open_items'];
+
+    expect(array_column($afterFirst['appointments'], 'id'))->toBe([$id])
+        ->and($afterFirst)->not->toHaveKey('visits_ended_today')
+        ->and($afterLast)->not->toHaveKey('appointments')
+        ->and($afterLast['visits_ended_today'])->toHaveCount(1)
+        ->and($afterLast['visits_ended_today'][0])->toMatchArray(['id' => $id, 'kind' => 'work'])
+        ->and($afterLast['visits_ended_today'][0]['parts'])->toHaveCount(2);
+});
+
+it('dnes je den firmy, ne den v UTC: návštěva do 23:30 je po půlnoci firmy včerejší', function () {
+    $a = Appointments::scene();
+    $room = Dossiers::room($a->company, $a->customerId);
+    $id = $a->agreed(Appointments::slot('2026-11-11 22:30'));
+
+    $this->travelTo(Appointments::at('2026-11-11 23:40'));
+    $sameDay = Dossiers::of($a->company, CueSubject::ROOM, $room)['open_items'];
+    // 0:30 v Praze je 23:30 UTC téhož dne jako konec návštěvy.
+    $this->travelTo(Appointments::at('2026-11-12 00:30'));
+    $afterMidnight = Dossiers::of($a->company, CueSubject::ROOM, $room)['open_items'];
+
+    expect(array_column($sameDay['visits_ended_today'], 'id'))->toBe([$id])
+        ->and($afterMidnight)->not->toHaveKey('visits_ended_today');
 });
 
 it('zrušený termín mezi skončené návštěvy nepatří', function () {
@@ -111,16 +148,17 @@ it('deset minut po konci termínu se Hlídač z podnětu appointment.ended zept�
         Reply::withText('Zeptala jsem se.'),
     ]);
 
+    // Začátek tahu dává databáze, jejíž hodiny necestují: bez toho by složka tahu skládala skutečný dnešek.
+    Turns::startAt(Appointments::at('2026-11-11 10:10'));
     Turns::run($a->company, $room, AssistantMode::Watcher);
 
-    // Tah začíná na hodinách databáze, které běží skutečně: obsah složky po návštěvě drží první test, tady cesta podnětu.
     $taken = CompanyContext::run($a->company->id, fn () => AssistantCue::ofSubject(CueSubject::ROOM, $room)
         ->where('source_ref', DB::table('domain_events')->where('type', 'appointment.ended')->where('aggregate_id', $id)->value('id'))->sole());
     $questions = CompanyContext::run($a->company->id, fn () => Proposal::query()->where('type', 'question')->where('subject_id', $room)->get()
         ->filter(fn (Proposal $card) => ($card->payload['text'] ?? null) === 'Byl jsi u Novákové na zaměření. Jak to dopadlo?')->values()->all());
     expect($a->events('appointment.ended'))->toHaveCount(1)
         ->and($taken->status)->toBe(CueStatus::Thought)
-        ->and($model->prompts())->toHaveCount(2)
+        ->and($model->prompts()[0]->system)->toContain('"visits_ended_today":[{"id":"'.$id.'"')
         ->and($questions)->toHaveCount(1)
         ->and(ReplyTurns::results($model)[0][0])->toStartWith(AskForDecisionTool::ASKED)
         ->and(RecordingOutbound::$sent)->toBe($sentBefore)

@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Context\Dossier;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\Dossier\Observations\Observations;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItems;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
@@ -37,6 +38,9 @@ use Illuminate\Support\Facades\DB;
  * zpráva, kterou šla karanténou (#105), nese i její příznak. Vrácená a stažená zpráva je ve složce
  * se svým stavem, ať ji Bára nebere jako odeslanou.
  *
+ * Postřehy (`observations`, #1216) dodávají zdroje v registru ({@see Observations}): co se za období stalo, každý řádek
+ * s adresou záznamu; z nich si Bára všimne, co se opakuje (smyčka učení, ADR 0044).
+ *
  * Dohody řemeslníka nejsou data: stojí za datovou částí jako pokyn se zdrojem ({@see DossierAgreements}).
  *
  * Složka je jen pro myšlení: před zákazníkem není ({@see self::for()} bere jen {@see ThinkingMode}, volá ji
@@ -61,6 +65,7 @@ final readonly class Dossier
         private RoomTimeline $timeline,
         private DossierDecisions $decisions,
         private DossierSettledCards $settledCards,
+        private Observations $observations,
         private DossierAgreements $agreements,
         private DossierClock $clock,
         private Steps $steps,
@@ -89,6 +94,7 @@ final readonly class Dossier
             'who' => $focus['who'],
             'open_items' => $this->openItems->of($focus, $now, self::PER_PART),
             'settled_cards' => $this->settledCards->of($focus['proposal_subject'], $focus['subject_ids'], $since, $timezone),
+            'observations' => $this->observations->of($focus, $since, $timezone, self::PER_PART),
             'recent_messages' => $this->messages($focus, $since, $timezone),
             'what_you_did' => $this->steps($turn->subjectType, $focus, $since, $timezone),
             'what_you_decided' => $this->decided($turn->subjectType, $focus['subject_ids'], $since, $timezone),

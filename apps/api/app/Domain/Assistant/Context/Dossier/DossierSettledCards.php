@@ -63,18 +63,19 @@ final readonly class DossierSettledCards
             'id' => $card->id,
             'type' => $card->type,
             'settled_at' => IsoTimeRange::instantIn($card->settled_at ?? $since, $timezone),
-            ...$this->shortened('text', $this->wording->of($card)),
-            ...$this->shortened('answer', $this->wording->answer($card)),
+            ...self::shortened('text', $this->wording->of($card)),
+            ...self::shortened('answer', $this->wording->answer($card)),
             'result' => $card->outcome?->value,
         ], fn (mixed $value) => $value !== null))->all());
     }
 
     /**
-     * Pole `$key` zkrácené jako zprávy složky ({@see Dossier::BODY_LENGTH}) s příznakem `{$key}_truncated`.
+     * Pole `$key` zkrácené jako zprávy složky ({@see Dossier::BODY_LENGTH}) s příznakem `{$key}_truncated`; sdílí ho
+     * postřehy (#1216).
      *
      * @return array<string, string|true|null>
      */
-    private function shortened(string $key, ?string $text): array
+    public static function shortened(string $key, ?string $text): array
     {
         $short = $text === null ? null : CustomerMessages::shortened($text, Dossier::BODY_LENGTH);
 

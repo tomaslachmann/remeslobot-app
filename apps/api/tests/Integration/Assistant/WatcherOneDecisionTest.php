@@ -32,11 +32,14 @@ use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
 
 /*
- * Tabulka testů #224 (schválil zakladatel), řádky „bez rozhodnutí“, „5 volání nástrojů“ a „`stay_silent` bez kroku
+ * Tabulka testů #224 (schválil zakladatel), řádky „bez rozhodnutí“, „volání nad pojistkou“ a „`stay_silent` bez kroku
  * v deníku“ (#1094), šev 3 s fake modelem: myslící tah z podnětu skončí právě jedním rozhodnutím. Bez rozhodnutí
  * i na stropu volání dostane jedno vynucené volání se schématem `stay_silent`; když ani to nevyjde, kód zapíše
  * `stay_silent(no_decision)`. Zákazník nic, řemeslník žádné předání. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
+
+/** Kolikáté volání nástrojů je první nad pojistkou Hlídače (#1272). */
+const WATCHER_OVER_LIMIT = 21;
 
 uses(CleanDatabase::class);
 
@@ -107,32 +110,34 @@ it('bez rozhodnutí, ani vynucené volání nevyjde: kód zapíše stay_silent(n
         ->and(Turns::outbound($a, $room))->toBe([]);
 });
 
-it('5 volání nástrojů: páté odmítnuto, tah skončí vynuceným voláním se schématem stay_silent', function () {
+it('volání nad pojistkou: první nad ní odmítnuto, tah skončí vynuceným voláním se schématem stay_silent', function () {
     [$a, $room] = decidingRoom();
-    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people'], id: "call_read_{$n}");
-    $model = FakeModel::swap([...array_map($read, range(1, 5)), ReplyTurns::forcedSilence('waiting_for_customer')]);
+    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people', 'limit' => $n], id: "call_read_{$n}");
+    $model = FakeModel::swap([...array_map($read, range(1, WATCHER_OVER_LIMIT)), ReplyTurns::forcedSilence('waiting_for_customer')]);
 
     Turns::run($a, $room, AssistantMode::Watcher);
     $gate = array_values(array_filter(Turns::steps($a), fn (string $step) => str_starts_with($step, 'gate_decision')));
-    $fifth = CompanyContext::run($a->id, fn () => DB::table('assistant_turn_steps')->where('kind', 'gate_decision')->where('tool_call_id', 'call_read_5')->value('gate_reason'));
-    [, , , , $beforeFifth, $forced] = $model->prompts();
+    $overLimit = CompanyContext::run($a->id, fn () => DB::table('assistant_turn_steps')->where('kind', 'gate_decision')->where('tool_call_id', 'call_read_'.WATCHER_OVER_LIMIT)->value('gate_reason'));
+    $prompts = $model->prompts();
+    $forced = $prompts[array_key_last($prompts)];
+    $beforeOver = $prompts[array_key_last($prompts) - 1];
 
-    expect($model->prompts())->toHaveCount(6)
-        ->and($gate)->toBe([...array_fill(0, 4, 'gate_decision:execute'), 'gate_decision:reject', 'gate_decision:execute'])
-        ->and($fifth)->toBe(ToolCalls::OVER_LIMIT)
+    expect($model->prompts())->toHaveCount(WATCHER_OVER_LIMIT + 1)
+        ->and($gate)->toBe([...array_fill(0, WATCHER_OVER_LIMIT - 1, 'gate_decision:execute'), 'gate_decision:reject', 'gate_decision:execute'])
+        ->and($overLimit)->toBe(ToolCalls::OVER_LIMIT)
         ->and($forced->outputSchema?->name)->toBe(StaySilentTool::NAME)
-        // Vynucené volání jde nad pátou odpovědí a výsledkem jejího (odmítnutého) volání.
-        ->and(count($forced->messages))->toBe(count($beforeFifth->messages) + 2)
+        // Vynucené volání jde nad odpovědí s prvním nadlimitním voláním a výsledkem jejího (odmítnutého) volání.
+        ->and(count($forced->messages))->toBe(count($beforeOver->messages) + 2)
         ->and(oneDecisionOf($a))->toBe([['silent', 'waiting_for_customer', null]])
         ->and(Turns::all($a)[0]->state)->toBe('done')
         ->and(Turns::handoffs($a))->toBe([])
         ->and(RecordingOutbound::$sent)->toBe([]);
 });
 
-it('5 volání nástrojů a vynucené volání nevyjde: stay_silent(no_decision), bez předání', function () {
+it('volání nad pojistkou a vynucené volání nevyjde: stay_silent(no_decision), bez předání', function () {
     [$a, $room] = decidingRoom();
-    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people'], id: "call_read_{$n}");
-    $model = FakeModel::swap([...array_map($read, range(1, 5)), ReplyTurns::forcedFails()]);
+    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people', 'limit' => $n], id: "call_read_{$n}");
+    $model = FakeModel::swap([...array_map($read, range(1, WATCHER_OVER_LIMIT)), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room, AssistantMode::Watcher);
     [$turn] = Turns::all($a);
@@ -146,8 +151,8 @@ it('5 volání nástrojů a vynucené volání nevyjde: stay_silent(no_decision)
 
 it('strop volání po pádu uprostřed vynuceného rozhodnutí: obnovený tah model nevolá a zapíše jedno rozhodnutí', function () {
     [$a, $room] = decidingRoom();
-    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people'], id: "call_read_{$n}");
-    FakeModel::swap([...array_map($read, range(1, 5)), ReplyTurns::forcedSilence('nothing_new')]);
+    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people', 'limit' => $n], id: "call_read_{$n}");
+    FakeModel::swap([...array_map($read, range(1, WATCHER_OVER_LIMIT)), ReplyTurns::forcedSilence('nothing_new')]);
     Turns::breakInserts('assistant_decisions');
 
     expect(fn () => Turns::run($a, $room, AssistantMode::Watcher))->toThrow(TurnFailed::class);
@@ -165,17 +170,17 @@ it('strop volání po pádu uprostřed vynuceného rozhodnutí: obnovený tah mo
 
 it('tah, který jednal a došel na strop volání: zapíše acted s návrhem bez vynuceného volání', function () {
     [$a, $room] = decidingRoom();
-    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people'], id: "call_read_{$n}");
+    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people', 'limit' => $n], id: "call_read_{$n}");
     $model = FakeModel::swap([
         Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Zákazník čeká na termín opravy baterie, mám mu nabídnout čtvrtek?'], id: 'call_ask'),
-        ...array_map($read, range(2, 5)),
+        ...array_map($read, range(2, WATCHER_OVER_LIMIT)),
     ]);
 
     Turns::run($a, $room, AssistantMode::Watcher);
     $proposal = CompanyContext::run($a->id, fn () => DB::table('proposals')->where('type', 'question')->value('id'));
 
-    expect($model->prompts())->toHaveCount(5)
-        ->and(array_map(fn ($prompt) => $prompt->outputSchema, $model->prompts()))->toBe(array_fill(0, 5, null))
+    expect($model->prompts())->toHaveCount(WATCHER_OVER_LIMIT)
+        ->and(array_map(fn ($prompt) => $prompt->outputSchema, $model->prompts()))->toBe(array_fill(0, WATCHER_OVER_LIMIT, null))
         ->and($proposal)->not->toBeNull()
         ->and(oneDecisionOf($a))->toBe([['acted', 'other', $proposal]])
         ->and(Turns::all($a)[0]->state)->toBe('done')

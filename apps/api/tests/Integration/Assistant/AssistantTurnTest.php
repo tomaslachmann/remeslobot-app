@@ -106,7 +106,7 @@ it('po pojistce 20 volání smí model už jen odpovědět: jiný nástroj brán
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, CUSTOMER_PHONE, 'Je volno ve čtvrtek?')->roomId;
     $model = FakeModel::swap([
-        ...array_map(fn (int $i) => Reply::withToolCall('lookup', [], id: "call_{$i}"), range(1, Turns::customerLimit() + 1)),
+        ...array_map(fn (int $i) => Reply::withToolCall('lookup', ['n' => $i], id: "call_{$i}"), range(1, Turns::customerLimit() + 1)),
         Reply::withText('Tohle se už nezavolá.'),
     ]);
 
@@ -313,7 +313,7 @@ it('režim registrovaný jen v testu jádro obslouží beze změny: jeho instruk
     $prompt = $model->prompts()[0];
 
     expect($prompt->stablePrefix[1]->text)->toStartWith("Testovací režim řemeslníka.\n")
-        ->and(array_map(fn ($tool) => $tool->name, $prompt->tools))->toBe(['ask_for_decision', 'close_handoff', 'draft_customer_message', 'forget_memory', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_record', 'get_total', 'get_week_schedule', 'list_records', 'list_visits', 'lookup', 'name_person', 'remember', 'search_records', 'update_job_brief', 'withdraw_proposal', 'write_note'])
+        ->and(array_map(fn ($tool) => $tool->name, $prompt->tools))->toBe(['ask_for_decision', 'close_handoff', 'draft_customer_message', 'forget_memory', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_record', 'get_total', 'get_week_schedule', 'list_records', 'list_visits', 'lookup', 'name_person', 'propose_rule', 'remember', 'search_records', 'update_job_brief', 'withdraw_proposal', 'write_note'])
         ->and($prompt->parallelToolCalls)->toBeTrue()
         ->and($prompt->purpose)->toBe(Prompt::PURPOSE_TURN)
         ->and(TradesmanTestMode::$ended)->toHaveCount(1)

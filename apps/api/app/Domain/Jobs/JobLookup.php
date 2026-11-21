@@ -25,13 +25,28 @@ final readonly class JobLookup
             return [];
         }
 
-        return array_values(Job::query()
+        return array_values($this->openQuery()
             ->where('customer_person_id', $personId)
-            ->whereIn('status', array_map(fn (JobStatus $status) => $status->value, $this->policy->openStatuses()))
             ->orderBy('created_at')
             ->orderBy('id')
             ->get()
             ->all());
+    }
+
+    /**
+     * Otevřené zakázky celé firmy ve firmě z `CompanyContext::run()`, od nejstarší, nejvýš `$limit` (porada, #263).
+     *
+     * @return list<Job>
+     */
+    public function open(int $limit): array
+    {
+        return array_values($this->openQuery()->orderBy('created_at')->orderBy('id')->limit($limit)->get()->all());
+    }
+
+    /** Kolik otevřených zakázek má firma ve firmě z `CompanyContext::run()`. */
+    public function countOpen(): int
+    {
+        return $this->openQuery()->count();
     }
 
     /**
@@ -96,5 +111,11 @@ final readonly class JobLookup
         }
 
         return Job::query()->whereKey($jobId)->where('customer_person_id', $personId)->first();
+    }
+
+    /** @return Builder<Job> */
+    private function openQuery(): Builder
+    {
+        return Job::query()->whereIn('status', array_map(fn (JobStatus $status) => $status->value, $this->policy->openStatuses()));
     }
 }

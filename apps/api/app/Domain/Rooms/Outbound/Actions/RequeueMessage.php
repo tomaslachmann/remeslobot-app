@@ -7,6 +7,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
@@ -16,6 +17,7 @@ use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\MessageApproval;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\QuietHours;
+use App\Domain\Rooms\Outbound\Resend\ResendJudgments;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\Outbound\UndoWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
@@ -42,9 +44,17 @@ use Carbon\CarbonImmutable;
  *
  * S volbou „Ráno v …“ (`waitsForWindow`, #465) nový pokus počká na okno zpráv firmy stejně jako zařazení
  * ({@see QueueMessage}) a do té doby jde vrátit; firma s vypnutým oknem ho odmítne `initiation_closed`.
+ *
+ * Zákazník mezitím napsal (#199, zakladatel 3. 11. 2026: „zalezi co napsal“): u zprávy `unknown` nový pokus
+ * nevznikne a zpráva se nezmění. Akce zapíše, že čeká úsudek ({@see ResendJudgments}), a vrátí
+ * `outcome` {@see self::NEEDS_JUDGMENT}; poslat, stáhnout, nebo stáhnout a říct řemeslníkovi rozhodne myslící
+ * tah ({@see RequeueJudgedMessage}, {@see WithdrawJudgedMessage}).
  */
 final readonly class RequeueMessage implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
+    /** Výsledek bez nového pokusu: zákazník mezitím napsal a o zprávě rozhodne úsudek (#199). */
+    public const string NEEDS_JUDGMENT = 'needs_judgment';
+
     /**
      * @param  string  $proposalId  schválený návrh „Poslat znovu?“ právě k této zprávě
      * @param  bool  $waitsForWindow  nový pokus počká na okno zpráv firmy („Ráno v …“)
@@ -87,15 +97,44 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
         if (! self::resendable($message, $reason)) {
             throw new Rejection('not_resendable', 'Znovu jde poslat jen zprávu, o které se neví, jestli došla, nebo kterou dispečer stáhl s otázkou.', ['status' => $message->status?->value]);
         }
+        $judgments = app(ResendJudgments::class);
+        $blocking = $judgments->blocking($message);
+        if ($blocking !== null) {
+            $judgments->block($context, $message, $this->proposalId, $blocking);
+
+            return ['outcome' => self::NEEDS_JUDGMENT, 'message_id' => $message->id, 'reason' => $blocking];
+        }
         // Jedno čtení hodin databáze (#756 A5): okno nového pokusu i hranice souhlasu z téhož okamžiku.
         $now = app(RoomTimeline::class)->clock();
         $company = Company::current();
         $window = app(MessageWindows::class)->get((string) $message->send_window);
         $heldUntil = $this->waitsForWindow ? app(QuietHours::class)->heldUntil($company, $now, $window->of($company), $message->valid_until) : null;
+        $queued = self::newAttempt($context, $message, app(UndoWindow::class)->endsAt($message->channel, $now), $heldUntil, $reason === null ? $message->confirmed_at : $this->confirmedAt($now));
+        if ($heldUntil !== null) {
+            app(WindowQuestion::class)->askIfHeld($context, $company, $window, $message, $now);
+        }
+
+        return $queued;
+    }
+
+    /** Dopadl nový pokus jako „čeká na úsudek“ (#199)? */
+    public static function needsJudgment(Result $result): bool
+    {
+        return $result->ok() && ($result->data['outcome'] ?? null) === self::NEEDS_JUDGMENT;
+    }
+
+    /**
+     * Zařadí zprávu zamčenou volajícím jako nový pokus; společné pro souhlas řemeslníka a úsudek ({@see RequeueJudgedMessage}).
+     * Vrátí výsledek zařazení pro {@see DispatchMessage::afterQueued()}.
+     *
+     * @return array<string, mixed>
+     */
+    public static function newAttempt(ActionContext $context, RoomMessage $message, CarbonImmutable $dispatchAfter, ?CarbonImmutable $heldUntil, ?CarbonImmutable $confirmedAt): array
+    {
         StatusChange::apply($context, $message, OutboundStatus::Queued, [
             'attempt' => $message->attempt + 1,
             'lookups' => 0,
-            'dispatch_after' => app(UndoWindow::class)->endsAt($message->channel, $now),
+            'dispatch_after' => $dispatchAfter,
             'held_until' => $heldUntil,
             // Stáří nového pokusu se počítá od jeho okna, ne od dřívějšího „Poslat i tak“ u stropu.
             'age_since' => null,
@@ -103,11 +142,8 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
             // zprávě, ne pokusu: drží i přes stažení a další „Poslat znovu“ či „Poslat i tak“.
             'retries_unknown' => $message->retries_unknown || $message->status === OutboundStatus::Unknown,
             'status_reason' => null,
-            'confirmed_at' => $reason === null ? $message->confirmed_at : $this->confirmedAt($now),
+            'confirmed_at' => $confirmedAt,
         ]);
-        if ($heldUntil !== null) {
-            app(WindowQuestion::class)->askIfHeld($context, $company, $window, $message, $now);
-        }
 
         return ['message_id' => $message->id, 'attempt' => $message->attempt, ...DispatchMessage::times($message)];
     }

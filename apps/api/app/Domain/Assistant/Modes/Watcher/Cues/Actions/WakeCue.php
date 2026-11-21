@@ -4,7 +4,10 @@ namespace App\Domain\Assistant\Modes\Watcher\Cues\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
@@ -63,5 +66,17 @@ final readonly class WakeCue implements Action, Free
         }
 
         return ['queued' => $queued];
+    }
+
+    /**
+     * Po založení podnětu ({@see RecordCue}) ho probudí, když ho stráže pustily (`wake`): jediné místo pro
+     * konzumenta událostí i pro nástroje, které podnět zakládají.
+     */
+    public static function afterRecord(Actions $actions, Actor $actor, Result $recorded): void
+    {
+        $cueId = $recorded->data['cue_id'] ?? null;
+        if (($recorded->data['wake'] ?? false) === true && is_string($cueId)) {
+            $actions->run($actor, new self($cueId, immediate: true));
+        }
     }
 }

@@ -8,6 +8,7 @@ use App\Domain\Ai\Message;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Budget\TurnBudget;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
@@ -30,7 +31,8 @@ use InvalidArgumentException;
 /**
  * Smyčka tahu (návrh §1.3): model → odpověď uložená jako krok → nástroje přes bránu → model …,
  * dokud model neskončí bez nástrojů nebo některé volání tah neukončí (konec podle režimu,
- * {@see ToolOutcome::$endsTurn}), nebo tah nedojde na strop volání nástrojů režimu. Jak tah na stropu
+ * {@see ToolOutcome::$endsTurn}), nebo tah nedojde na strop volání nástrojů režimu nebo na pojistku kol jádra
+ * ({@see TurnRounds}, #1274; hlídá se před každým dalším voláním modelu tahu). Jak tah na stropu i na pojistce
  * skončí (záloha, nebo vynucená odpověď), říká režim ({@see TurnMode::atToolLimit()}).
  *
  * Rozpracovaný tah pokračuje od posledního kroku `model_reply`: rozhovor složí ze záznamu toho
@@ -52,10 +54,15 @@ use InvalidArgumentException;
  * ({@see TurnFinish::answer()}): nejvýš jedno volání za tah, i po obnově ({@see TurnAnswer}). Tah, který
  * přestal platit, končí na jednom místě ({@see TurnStop}).
  *
+ * Před každým voláním modelu tahu smyčka čte útratu tahu proti stropu útraty tahu režimu ({@see TurnBudget}, #1273):
+ * po vyčerpání se model tahu už nezavolá (vynucenou odpověď hlídá {@see TurnAnswer}) a tah skončí zálohou
+ * {@see FallbackReason::TurnBudget}. Volání stranou (kontroly tvrzení, volání z nástrojů) strop nevidí a běží dál,
+ * viz {@see TurnBudget}.
+ *
  * Co tah sám nezvládne, končí zálohou s důvodem ({@see FallbackReason}) na jediném místě
- * ({@see self::fallBack()}): řemeslník dostane návrh předání s odkazy, režim předá, co předává
- * zákazníkovi, a tah skončí podle modulu důvodu. Podle režimu, nástroje, rozhodnutí brány
- * ani důvodu se nevětví.
+ * ({@see self::fallBack()}) a důvod zůstane v deníku tahu (`assistant_turns.fallback_reason`): řemeslník dostane
+ * návrh předání s odkazy, režim předá, co předává zákazníkovi, a tah skončí podle modulu důvodu. Podle režimu,
+ * nástroje, rozhodnutí brány ani důvodu se nevětví.
  */
 final readonly class TurnLoop
 {
@@ -80,6 +87,7 @@ final readonly class TurnLoop
         private TurnStop $stop,
         private TurnRestore $restore,
         private TurnAnswer $answer,
+        private TurnBudget $budget,
     ) {}
 
     public function run(AssistantTurn $turn, TurnSubject $subject): void
@@ -101,6 +109,9 @@ final readonly class TurnLoop
         $last = $steps->lastReply();
 
         if ($last === null) {
+            if ($this->endsOverBudget($turn, $subject, $inputs, $mode)) {
+                return;
+            }
             $prompt = CompanyContext::run($turn->companyId, fn () => $this->context->build($turn, $subject, $inputs));
             [$reply, $replySeq] = $this->ask->ask($turn, $prompt);
         } else {
@@ -134,12 +145,8 @@ final readonly class TurnLoop
                 $tally = $this->calls->tally($mode, $steps);
                 $prompt = $prompt->followedBy(Message::assistant($reply), $this->context->toolResults($mode, $tally, ...$results));
 
-                if ($this->calls->exhausted($mode, $tally->calls)) {
-                    // Zrušený tah nic nezapíše, ani konec na stropu (stejně jako před `finish()`).
-                    if ($this->stop->endsCancelled($turn)) {
-                        return;
-                    }
-                    $this->end($turn, $subject, $inputs, $this->answer->conclude($turn, $mode, $inputs, $prompt, null, $mode->atToolLimit($turn)));
+                if ($this->calls->exhausted($mode, $tally->calls) || TurnRounds::reached($prompt)) {
+                    $this->atLimit($turn, $subject, $inputs, $mode, $prompt, null);
 
                     return;
                 }
@@ -149,7 +156,7 @@ final readonly class TurnLoop
                 if ($shifts) {
                     $prompt = $prompt->followedBy(CompanyContext::run($turn->companyId, fn () => $this->context->inputs($arrived)));
                 }
-                if ($this->stop->endsCancelled($turn)) {
+                if ($this->stop->endsCancelled($turn) || $this->endsOverBudget($turn, $subject, $inputs, $mode)) {
                     return;
                 }
                 [$reply, $replySeq] = $this->ask->ask($turn, $prompt, arrivedIds: array_map(fn (TurnInput $input) => $input->id, $arrived->items));
@@ -171,14 +178,34 @@ final readonly class TurnLoop
                 $finish = $finish->withoutRetry();
             }
             if ($finish->retry !== null) {
-                if ($this->stop->endsCancelled($turn)) {
+                // Vrátit jde jen odpověď bez volání nástrojů: k volání by chyběly výsledky ({@see Prompt::followedBy()}).
+                $rebuked = $prompt->followedBy(Message::assistant($reply), Message::user($finish->retry));
+
+                if (TurnRounds::reached($rebuked)) {
+                    $this->atLimit($turn, $subject, $inputs, $mode, $prompt, $reply);
+
                     return;
                 }
-                [$prompt, $reply, $replySeq] = $this->retry($turn, $prompt, $reply, $finish->retry);
+                if ($this->stop->endsCancelled($turn) || $this->endsOverBudget($turn, $subject, $inputs, $mode)) {
+                    return;
+                }
+                $prompt = $rebuked;
+                [$reply, $replySeq] = $this->ask->ask($turn, $prompt);
             }
         } while ($finish->retry !== null);
 
         $this->end($turn, $subject, $inputs, $this->answer->conclude($turn, $mode, $inputs, $prompt, $reply, $finish));
+    }
+
+    /** Vyčerpal tah strop útraty tahu? Pak skončí zálohou stropu a vrátí `true`: model tahu se už nezavolá. */
+    private function endsOverBudget(AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs, TurnMode $mode): bool
+    {
+        if (! $this->budget->exhausted($turn, $mode)) {
+            return false;
+        }
+        $this->fallBack($turn, $subject, $inputs, FallbackReason::TurnBudget);
+
+        return true;
     }
 
     /** Konec tahu podle režimu: záloha s důvodem, nebo hotovo; `null` = tah už skončil, protože přestal platit. */
@@ -192,17 +219,16 @@ final readonly class TurnLoop
     }
 
     /**
-     * Režim vrátil odpověď s výtkou ({@see TurnMode::finish()}): Bára ji dostane jako další zprávu tahu
-     * a odpoví znovu. Vrátit jde jen odpověď bez volání nástrojů: k volání by chyběly výsledky a tvar
-     * rozhovoru to nepustí ({@see Prompt::followedBy()}).
-     *
-     * @return array{Prompt, Reply, int}
+     * Konec na stropu volání režimu nebo na pojistce kol ({@see TurnRounds}): jak říká režim ({@see TurnMode::atToolLimit()}).
+     * `$reply` je odpověď, kterou režim vrátil s výtkou a která v `$prompt` ještě není; `null`, když `$prompt` končí
+     * výsledky nástrojů. Zrušený tah nic nezapíše, ani tenhle konec (stejně jako před `finish()`).
      */
-    private function retry(AssistantTurn $turn, Prompt $prompt, Reply $reply, string $rebuke): array
+    private function atLimit(AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs, TurnMode $mode, Prompt $prompt, ?Reply $reply): void
     {
-        $prompt = $prompt->followedBy(Message::assistant($reply), Message::user($rebuke));
-
-        return [$prompt, ...$this->ask->ask($turn, $prompt)];
+        if ($this->stop->endsCancelled($turn)) {
+            return;
+        }
+        $this->end($turn, $subject, $inputs, $this->answer->conclude($turn, $mode, $inputs, $prompt, $reply, $mode->atToolLimit($turn)));
     }
 
     /**
@@ -257,6 +283,6 @@ final readonly class TurnLoop
         }
         $mode->afterFallback($turn);
         $failed = $fallback->failed();
-        $this->journal->finish($turn, $failed ? TurnState::Failed : TurnState::Done, $failed ? $error ?? $reason->value : null);
+        $this->journal->finish($turn, $failed ? TurnState::Failed : TurnState::Done, $failed ? $error ?? $reason->value : null, $reason);
     }
 }

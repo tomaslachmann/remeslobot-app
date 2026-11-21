@@ -9,6 +9,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\WakeCue;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\Cueing;
 use App\Domain\Events\EventTypes;
+use App\Domain\Events\PreparesCue;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 
@@ -27,6 +28,8 @@ final readonly class CueTrigger implements Consumer
     public function __construct(
         private EventTypes $types,
         private Actions $actions,
+        /** @var iterable<PreparesCue> */
+        private iterable $preparations = [],
     ) {}
 
     public function name(): string
@@ -41,6 +44,10 @@ final readonly class CueTrigger implements Consumer
 
     public function handle(StoredEvent $event): void
     {
+        // Dřív než podnět a probuzení tahu: tah, který ho vezme, už najde, co z události plyne (#228).
+        foreach ($this->preparations as $preparation) {
+            $preparation->prepare($event);
+        }
         $type = $this->types->named($event->type);
         $subject = $type instanceof Cueing ? $type->cueSubject($event) : null;
 
@@ -56,9 +63,6 @@ final readonly class CueTrigger implements Consumer
             (string) $event->localDate,
         ));
 
-        $cueId = $result->data['cue_id'] ?? null;
-        if ($result->data['wake'] === true && is_string($cueId)) {
-            $this->actions->run(Actor::system($event->companyId), new WakeCue($cueId, immediate: true));
-        }
+        WakeCue::afterRecord($this->actions, Actor::system($event->companyId), $result);
     }
 }

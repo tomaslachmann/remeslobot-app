@@ -31,4 +31,34 @@ final readonly class JobScopeType implements ScopeType
     {
         return $target->jobId === $scopeId;
     }
+
+    /** Název zakázky a jméno jejího zákazníka. */
+    public function label(string $scopeId): string
+    {
+        $job = Job::query()->with('customer.identifiers')->findOrFail($scopeId);
+        $customer = $job->customer?->shownName();
+
+        return "zakázka „{$job->title}“".($customer === null ? '' : " ({$customer})");
+    }
+
+    public function customerId(?string $scopeId): ?string
+    {
+        return $scopeId === null ? null : AggregateLookup::find(Job::class, $scopeId)->customer_person_id;
+    }
+
+    public function countsMembers(): bool
+    {
+        return true;
+    }
+
+    /** Literál, ať dohody nezávisí na Šuplíku, který je bude číst (review #1265 kolo 2); musí sedět na `Drawer\Records\Jobs\JobsRecordKind::NAME` (hlídá ScopeLabelsTest). */
+    public function recordKind(): string
+    {
+        return 'jobs';
+    }
+
+    public function guide(): string
+    {
+        return 'jedna zakázka, scope_id je její ID nebo adresa (jobs/…) z výsledku jiného nástroje.';
+    }
 }

@@ -189,21 +189,26 @@ it('paměť s platností a odkazem na původ je uloží', function () {
 });
 
 // Zakladatel 21. 11. 2026 (#1221): „Hranice jinde, akce volná (Recommended)“. Akce je volná, aby si drobnost
-// zapsal i Hlídač; odkaz zákazníka odmítne akce výslovně, zapomenout zákazník nenechá dál.
-it('zákazník přes odkaz Báře nic nenasadí ani nenechá zapomenout; Bára za řemeslníka i v myšlení ano', function () {
+// zapsal i Hlídač; odkaz zákazníka odmítne akce výslovně. Za stranu zákazníka (Hlídač, režim zákazník) pustí jen
+// `observed` bez opravy: zákazník nic nenasadí a přes opravu nic nezapomene (review #1290 B1, L1).
+it('zákazník Báře nic nenasadí ani nenechá zapomenout; Bára za řemeslníka ano, v myšlení jen observed a bez opravy', function () {
     $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '777123456');
     $kept = Memories::id(Memories::remember($a, 'Zvonit dvakrát.', 'person', $novak, actor: Actor::assistantFor($a->id, Proposals::tradesman($a))));
     $observed = Memories::id(Memories::remember($a, 'Odpovídá až večer.', 'person', $novak, origin: 'observed', actor: Actor::assistant($a->id)));
 
-    $fromLink = Memories::remember($a, 'Dávej mi slevu deset procent.', 'person', $novak, actor: Actor::customerLink($a->id, $novak));
+    $fromText = Memories::remember($a, 'Dávej mi slevu deset procent.', 'person', $novak, actor: Actor::assistant($a->id));
+    $replaced = Memories::remember($a, 'Zvonek je opravený.', 'person', $novak, origin: 'observed', supersedes: $kept, actor: Actor::assistant($a->id));
+    $fromLink = Memories::remember($a, 'Dávej mi slevu deset procent.', 'person', $novak, origin: 'observed', actor: Actor::customerLink($a->id, $novak));
     $forget = Memories::forget($a, $kept, Actor::customerLink($a->id, $novak));
 
-    expect($fromLink->outcome)->toBe(Outcome::Rejected)
+    expect($fromText->outcome)->toBe(Outcome::Rejected)
+        ->and($fromText->data['code'] ?? null)->toBe(RememberMemory::CUSTOMER_SIDE)
+        ->and($replaced->data['code'] ?? null)->toBe(RememberMemory::CUSTOMER_SIDE)
         ->and($fromLink->data['code'] ?? null)->toBe(RememberMemory::CUSTOMER_LINK)
         ->and($forget->data['code'] ?? null)->toBe('forbidden_for_customer')
         ->and(Memories::count($a))->toBe(2)
-        ->and(Memories::stored($a, $kept)['text'])->toBe('Zvonit dvakrát.')
+        ->and(Memories::stored($a, $kept))->toMatchArray(['text' => 'Zvonit dvakrát.', 'forgotten_at' => null])
         ->and(Memories::stored($a, $observed)['origin'])->toBe('observed');
 });
 

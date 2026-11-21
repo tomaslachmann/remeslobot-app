@@ -76,6 +76,13 @@ final readonly class RememberTool implements TurnTool
     /** V myšlení s nikým nemluví: co si pamatuje, si všimla sama. TODO(#746): text pro model bez evalu. */
     public const string OBSERVED_ONLY = 'Nic se neuložilo: teď s nikým nemluvíš, nikdo ti to neřekl. Když si to chceš zapamatovat, pošli origin observed.';
 
+    /**
+     * V myšlení se neopravuje: oprava starou paměť zapomene a zapomenout bez řemeslníka nejde (`ForgetMemory`, review #1290 B1;
+     * akce to odmítne i sama, `RememberMemory::CUSTOMER_SIDE`). TODO(#746): text pro model bez evalu.
+     */
+    public const string REPLACE_IN_THINKING = 'Nic se neuložilo: teď s nikým nemluvíš a opravit paměť jde jen s řemeslníkem. '
+        .'Když se něco změnilo, řekni mu to.';
+
     public const string REMEMBERED = 'Zapamatováno. Řemeslníkovi řekni, k čemu to patří, ať případnou záměnu hned pozná.';
 
     /** Pro Báru, když paměť o penězích zapsala členovi, který vlastníkem firmy není. */
@@ -143,6 +150,7 @@ final readonly class RememberTool implements TurnTool
     {
         // Paměť vznikne jen s výslovným `false`; cokoli jiného je dohoda pro `propose_rule` (ceny a slevy odmítne tam).
         // S řemeslníkem Bára mluví, jen když jedná za uživatele; Hlídač za nikoho nejedná ({@see WatcherMode::actor()}).
+        // TODO(#192): až Hlídač dostane aktéra za člena firmy, musí myšlení dál znamenat „s nikým nemluví“, jinak hranice #1221 padne.
         $conversation = $run->actor()->actsForUser();
         if (($call->input['affects_customer_or_money'] ?? null) !== false) {
             return new ToolOutcome($conversation ? self::AGREEMENT : self::AGREEMENT_IN_THINKING);
@@ -159,6 +167,9 @@ final readonly class RememberTool implements TurnTool
         }
         // Prázdné `replaces` je jako žádné: nic se neopravuje.
         $replaces = trim(self::text($call->input['replaces'] ?? null));
+        if ($replaces !== '' && ! $conversation) {
+            return ToolOutcome::error(self::REPLACE_IN_THINKING);
+        }
         $supersedes = $replaces === '' ? null : CompanyContext::run($run->turn->companyId, fn (): ?string => $this->held->id($replaces, $run->actor()));
         if ($replaces !== '' && $supersedes === null) {
             return ToolOutcome::error(self::NOTHING_REPLACED);

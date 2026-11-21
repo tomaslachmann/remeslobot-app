@@ -9,6 +9,8 @@ use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\Remember\Subjects\Tradesman\TradesmanSubject;
 use App\Domain\Company\Company;
+use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
+use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\Memories\HeldMemories;
 use App\Domain\Memories\MemoryAudience;
@@ -39,6 +41,8 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | Hlídač, `affects_customer_or_money: true` | nic se neuloží, Bára se dozví, že dohodu potvrzuje řemeslník |
  * | Hlídač bez `origin` nebo s `said` | chyba, nic se neuloží: v myšlení jí nikdo nic neřekl |
  * | Hlídač, subjekt `tradesman` | chyba, nic se neuloží: s žádným řemeslníkem nemluví |
+ * | Hlídač s `replaces` na paměť od řemeslníka | chyba, nic se neuloží a stará paměť platí dál (review #1290 B1) |
+ * | Hlídač, paměť o penězích | uloží se jen pro vlastníka, bez upozornění „vidí jen vlastník“: s nikým nemluví |
  * | čeho si všimla u zákazníka | zákazník to neslyší, firma ano |
  *
  * Odkaz zákazníka akce odmítne sama (MemoryWriteTest); režim zákazník nástroj nemá (RememberToolTest).
@@ -155,4 +159,26 @@ it('čeho si Bára všimla u zákazníka, zákazník neslyší, firma ano', func
 
     expect($heard(MemoryAudience::customer($person)))->toBe([])
         ->and($heard(MemoryAudience::firm()))->toBe([OBSERVED_LATE]);
+});
+
+it('v myšlení se paměť neopravuje: replaces na paměť od řemeslníka nic neuloží a stará platí dál', function () {
+    [$company, $room, $person] = noticedCustomer();
+    $kept = Memories::id(Memories::remember($company, 'Zvonit dvakrát.', 'person', $person));
+
+    $result = noticedInThinking($company, $room, ['subject' => 'person', 'person_id' => $person, 'origin' => 'observed', 'replaces' => (new RecordAddress(MemoriesRecordKind::NAME, $kept))->toString()]);
+
+    expect($result['error'])->toBeTrue()
+        ->and($result['text'])->toBe(RememberTool::REPLACE_IN_THINKING)
+        ->and(Memories::count($company))->toBe(1)
+        ->and(Memories::stored($company, $kept))->toMatchArray(['text' => 'Zvonit dvakrát.', 'forgotten_at' => null]);
+});
+
+it('paměť o penězích z myšlení slyší jen vlastník a výsledek nemluví o tom, kdo ji vidí', function () {
+    [$company, $room, $person] = noticedCustomer();
+
+    $result = noticedInThinking($company, $room, ['subject' => 'person', 'person_id' => $person, 'origin' => 'observed', 'about_money' => true]);
+
+    expect($result['error'])->toBeFalse()
+        ->and($result['text'])->toContain(RememberTool::REMEMBERED)->not->toContain(RememberTool::OWNER_ONLY)
+        ->and(noticedRows($company)[0])->toMatchArray(['origin' => 'observed', 'about_money' => true]);
 });

@@ -35,7 +35,8 @@ use Illuminate\Support\Str;
  * volná (`Free`). Zákazník Báře nic nenasadí (zakladatel 21. 11. 2026: „Hranice jinde, akce volná
  * (Recommended)“): režim zákazník nástroj `remember` nemá, v myšlení smí jen původ `observed`, ten
  * zákazník nikdy neslyší ({@see MemoryAudience}), a odkaz zákazníka akce odmítne sama
- * ({@see self::CUSTOMER_LINK}). Slova zákazníka jdou přes otázku řemeslníkovi.
+ * ({@see self::CUSTOMER_LINK}). Kdo jedná za stranu zákazníka, tomu akce sama pustí jen `observed`, a bez opravy
+ * ({@see self::CUSTOMER_SIDE}): hranice tak nestojí jen na seznamu režimů nástroje. Slova zákazníka jdou přes otázku řemeslníkovi.
  *
  * Text paměti je ve vstupu příkazu, proto akce nese {@see ForgettableInput}: zapomenutí ho
  * odtud vyprázdní podle `invocation_id`. Výsledek ani událost text nenesou.
@@ -55,6 +56,13 @@ final readonly class RememberMemory implements Action, ForgettableInput, Free
 
     /** Odmítnutí odkazu zákazníka: paměť mu nepatří (zakladatel 21. 11. 2026, #1221). */
     public const string CUSTOMER_LINK = 'customer_link_cannot_remember';
+
+    /**
+     * Odmítnutí za stranu zákazníka (`Actor::actsForCustomer()`, Hlídač i režim zákazník): jen původ `observed`, který zákazník
+     * neslyší, a bez opravy. Oprava by starou paměť zapomněla, a to zákazník nesmí ({@see ForgetMemory}, zakladatel 9. 11. 2026:
+     * „zákazník nikdy“; review #1290 B1, L1).
+     */
+    public const string CUSTOMER_SIDE = 'customer_side_observed_only';
 
     /**
      * @param  string|null  $subjectId  ID člověka, zakázky, nebo uživatele (člena firmy), o kterém paměť je; u paměti bez vazby `null`
@@ -79,6 +87,9 @@ final readonly class RememberMemory implements Action, ForgettableInput, Free
     {
         if ($context->actor->kind === ActorKind::CustomerLink) {
             throw new Rejection(self::CUSTOMER_LINK, 'Zákazník si přes odkaz nic zapamatovat nenechá.');
+        }
+        if ($context->actor->actsForCustomer() && ($this->origin !== MemoryOrigin::Observed->value || $this->supersedes !== null)) {
+            throw new Rejection(self::CUSTOMER_SIDE, 'Bez řemeslníka si Bára zapíše jen to, čeho si všimla sama, a nic tím neopraví.');
         }
         $now = CarbonImmutable::now();
         $subject = MemorySubject::tryFrom($this->subjectType) ?? throw new Rejection('invalid_subject', 'Paměť patří k člověku, k zakázce, k řemeslníkovi, nebo je bez vazby.');

@@ -382,7 +382,6 @@ it('placené volání modelu zařadí hlídání a oznámení přijde až z fron
     CompanySpends::rate('2026-10-01', 20_000);
     config(['ai.model' => 'claude-sonnet-5-5']);
     FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);
-    // Volání stojí 2 000 mikro-USD = 4 haléře; s ním je útrata přesně 100 Kč.
     spendNoticeUnderSoftCapByOneCall($this->company);
 
     expect(ModelCallRecords::callFor($this->company)->text())->toBe('ok')

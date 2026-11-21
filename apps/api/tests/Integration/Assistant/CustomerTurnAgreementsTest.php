@@ -5,7 +5,9 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Context\CustomerAgreements\CustomerAgreements;
 use App\Domain\Assistant\Context\Dossier\DossierAgreements;
+use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Rules\Kinds\Free\FreeKind;
 use App\Domain\Rules\Kinds\Tone\ToneKind;
 use App\Domain\Rules\RuleSource;
@@ -16,25 +18,29 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\People;
+use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
 /*
  * Volné dohody řemeslníka v tahu zákazníka (#1220, návrh fáze v #1207 „U7“, TODO(#261) z `RoomTurnSubject`
- * a `CompanyScript`): dohody pro všechny zákazníky jsou ve vrstvě 4 za scénářem, dohody jen pro tohoto zákazníka
+ * a `CompanyScript`): dohody pro všechny zákazníky jsou ve vrstvě 4 před scénářem, dohody jen pro tohoto zákazníka
  * (on, jeho role, jeho otevřená zakázka) ve vrstvě 5 před popisem místnosti. Každá je citovaná se zdrojem a s ID,
  * o které se odpověď opře tvrzením `agreement`. Dohoda jiného zákazníka, jeho zakázky ani jiné firmy tu není.
  */
 
 uses(CleanDatabase::class);
 
-beforeEach(fn () => Turns::registerTestModules());
+beforeEach(function () {
+    Turns::registerTestModules();
+    Proposals::registerTestModules();
+});
 
 /**
- * Prompt prvního volání modelu v tahu zákazníka nad novou SMS z čísla `$phone` a ID člověka místnosti (druhá SMS
- * z téhož čísla jde do téže místnosti).
+ * Prompt prvního volání modelu v tahu zákazníka nad novou SMS z čísla `$phone`, ID člověka a ID místnosti (druhá
+ * SMS z téhož čísla jde do téže místnosti).
  *
- * @return array{Prompt, string}
+ * @return array{Prompt, string, string}
  */
 function agreementsTurn(Company $company, string $phone = '+420777123456'): array
 {
@@ -43,10 +49,10 @@ function agreementsTurn(Company $company, string $phone = '+420777123456'): arra
 
     Turns::run($company, (string) $received->roomId);
 
-    return [$model->prompts()[0], (string) $received->senderPersonId];
+    return [$model->prompts()[0], (string) $received->senderPersonId, (string) $received->roomId];
 }
 
-/** Vrstva 4: firma, tón firmy a za nimi scénář. */
+/** Vrstva 4: firma, tón firmy, dohody pro všechny a za nimi scénář. */
 function companyLayer(Prompt $prompt): string
 {
     return $prompt->stablePrefix[2]->text;
@@ -61,8 +67,8 @@ it('dohoda pro všechny zákazníky je ve vrstvě 4 citovaná se zdrojem a s ID,
     expect(companyLayer($prompt))->toContain(DossierAgreements::HEADING)
         ->toContain("- id {$id} (".RuleSource::Agreement->label().', rozsah company ')
         ->toContain('„Malování nedělám, jen podlahy.“ '.DossierAgreements::FOLLOW)
-        // Za scénářem, ne v něm: scénář jsou podklady, dohoda je pokyn řemeslníka.
-        ->and(Str::after(companyLayer($prompt), 'Scénář:'))->toContain(DossierAgreements::HEADING)
+        // Před scénářem, ne v něm: dohoda je stálý pokyn řemeslníka, scénář se mění (prefix cache).
+        ->and(Str::before(companyLayer($prompt), 'Scénář:'))->toContain(DossierAgreements::HEADING)
         ->and($prompt->system)->not->toContain('Malování nedělám')->not->toContain(CustomerAgreements::CUSTOMER_HEADING);
 });
 
@@ -100,6 +106,18 @@ it('dohoda pro roli zákazníka a pro jeho otevřenou zakázku je ve vrstvě 5, 
         ->not->toContain('Schody až po Novém roce')
         // Konkrétnější rozsah první: zakázka před rolí.
         ->and(strpos($prompt->system, $onJob))->toBeLessThan(strpos($prompt->system, $role));
+});
+
+it('dohoda zakázky čekající na kontrolu v kontextu není (#738)', function () {
+    $company = Companies::create('Hájek podlahy');
+    [, $customer, $roomId] = agreementsTurn($company);
+    $held = Jobs::create($company, $customer, 'Schody');
+    Proposals::send($company, new RaiseProposal('notice', 'room', $roomId, ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key($held)));
+    Rules::agree($company, FreeKind::NAME, 'job', $held, 'Schody až po Novém roce.');
+
+    [$prompt] = agreementsTurn($company);
+
+    expect($prompt->system.companyLayer($prompt))->not->toContain('Schody až po Novém roce')->not->toContain(CustomerAgreements::CUSTOMER_HEADING);
 });
 
 it('platí jen nová verze dohody, ostatní druhy dohod tu nejsou a bez dohody se kontext nemění', function () {

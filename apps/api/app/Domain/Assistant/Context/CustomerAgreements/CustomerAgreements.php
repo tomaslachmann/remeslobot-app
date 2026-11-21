@@ -20,7 +20,7 @@ use Illuminate\Support\Str;
 /**
  * Volné dohody řemeslníka v tahu zákazníka (#1220, ADR 0044, návrh fáze v #1207 „U7“): věty, kterými se Bára
  * řídí i před zákazníkem, citované se zdrojem stejnou cestou jako tón ({@see ToneBrief}) a dohody ve složce
- * Hlídače ({@see DossierAgreements}). Dohody pro všechny zákazníky (rozsah firma) jdou do vrstvy 4 za scénář,
+ * Hlídače ({@see DossierAgreements}). Dohody pro všechny zákazníky (rozsah firma) jdou do vrstvy 4 před scénář,
  * dohody jen pro tohoto zákazníka (jeho role, on sám, jeho otevřené zakázky) do vrstvy 5: prefix firmy tak zůstává
  * pro všechny zákazníky stejný. Každý řádek nese ID verze, o které se odpověď opře tvrzením `agreement`
  * (modul tvrzení v registru, jádro na něj neodkazuje). Zakázky jsou ty, které zákazník v tahu vidí ({@see CustomerJobs::open()}): zakázka
@@ -35,16 +35,20 @@ final readonly class CustomerAgreements
 
     public function __construct(private RulesInEffect $rules, private CustomerJobs $jobs) {}
 
-    /** Vrstva 4: dohody pro všechny zákazníky k okamžiku `$at`; `null`, když žádná neplatí. */
-    public function forEveryone(CarbonImmutable $at, Timezone $timezone): ?string
+    /**
+     * Bloky dohod pro tah zákazníka `$personId` k okamžiku `$at`: pro všechny zákazníky (vrstva 4) a jen pro tohoto
+     * zákazníka (vrstva 5); `null`, když v bloku žádná neplatí. Dohody pro všechny se čtou jednou.
+     *
+     * @return array{0: string|null, 1: string|null}
+     */
+    public function briefs(?string $personId, CarbonImmutable $at, Timezone $timezone): array
     {
-        return self::block(DossierAgreements::HEADING, $this->everyone($at), $timezone);
-    }
+        $everyone = $this->everyone($at);
 
-    /** Vrstva 5: dohody jen pro zákazníka `$personId`; `null` bez člověka, nebo když žádná neplatí. */
-    public function forCustomer(?string $personId, CarbonImmutable $at, Timezone $timezone): ?string
-    {
-        return self::block(self::CUSTOMER_HEADING, $this->onlyCustomer($personId, $at), $timezone);
+        return [
+            self::block(DossierAgreements::HEADING, $everyone, $timezone),
+            self::block(self::CUSTOMER_HEADING, $this->onlyCustomer($personId, $at, $everyone), $timezone),
+        ];
     }
 
     /**
@@ -54,7 +58,9 @@ final readonly class CustomerAgreements
      */
     public function inEffect(?string $personId, CarbonImmutable $at): array
     {
-        return [...$this->onlyCustomer($personId, $at), ...$this->everyone($at)];
+        $everyone = $this->everyone($at);
+
+        return [...$this->onlyCustomer($personId, $at, $everyone), ...$everyone];
     }
 
     /** @return list<RuleInEffect> */
@@ -64,11 +70,12 @@ final readonly class CustomerAgreements
     }
 
     /**
-     * Dohody, které platí pro zákazníka nebo jeho otevřenou zakázku a nejsou pro všechny; každá jednou.
+     * Dohody, které platí pro zákazníka nebo jeho otevřenou zakázku a nejsou mezi `$everyone`; každá jednou.
      *
+     * @param  list<RuleInEffect>  $everyone
      * @return list<RuleInEffect>
      */
-    private function onlyCustomer(?string $personId, CarbonImmutable $at): array
+    private function onlyCustomer(?string $personId, CarbonImmutable $at, array $everyone): array
     {
         $person = $personId === null || ! Str::isUuid($personId) ? null : Person::query()->with('roles')->find($personId);
         if ($person === null) {
@@ -79,7 +86,7 @@ final readonly class CustomerAgreements
             ...array_map(fn (array $job) => new RuleTarget($person->id, $job['id'], $roles), $this->jobs->open($person->id)),
             new RuleTarget($person->id, roles: $roles),
         ];
-        $everyone = array_map(fn (RuleInEffect $rule) => $rule->versionId, $this->everyone($at));
+        $shared = array_map(fn (RuleInEffect $rule) => $rule->versionId, $everyone);
         $found = [];
         foreach ($targets as $target) {
             foreach ($this->agreements($target, $at) as $rule) {
@@ -87,7 +94,7 @@ final readonly class CustomerAgreements
             }
         }
 
-        return array_values(array_filter($found, fn (RuleInEffect $rule) => ! in_array($rule->versionId, $everyone, true)));
+        return array_values(array_filter($found, fn (RuleInEffect $rule) => ! in_array($rule->versionId, $shared, true)));
     }
 
     /** @return list<RuleInEffect> */

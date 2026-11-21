@@ -137,22 +137,19 @@ final readonly class CustomerMode implements TurnMode
      * Jen odpověď, kterou opravdu začne oznámení AI, nese větu o něm; ostatní odpovědi nic takového
      * nedostanou a pozdraví, když se to hodí. Text modelu kód nečte ani nemění (ADR 0041).
      *
-     * Za scénářem volné dohody řemeslníka pro všechny zákazníky, před subjektem dohody jen pro tohoto zákazníka
+     * Před scénářem volné dohody řemeslníka pro všechny zákazníky, před subjektem dohody jen pro tohoto zákazníka
      * ({@see CustomerAgreements}, #1220); Hlídač je má ve složce, proto nejsou v popisu místnosti.
      */
     public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
     {
         $script = app(Script::class)->for($turn->companyId, $inputs->personId, $inputs->last()->source, $turn->startedAt);
         $disclosure = $this->outbox->openingDisclosure($turn->subjectId, $inputs->last()->id);
-        $agreements = app(CustomerAgreements::class);
-        $timezone = TurnClock::timezone();
+        [$everyone, $customer] = app(CustomerAgreements::class)->briefs($inputs->personId, $turn->startedAt, TurnClock::timezone());
 
         return new ModeContext(
-            company: array_filter(["Scénář:\n".$script->promptText(), $agreements->forEveryone($turn->startedAt, $timezone)], 'is_string'),
-            beforeSubject: array_values(array_filter([
-                $disclosure === null ? null : sprintf(self::OPENING, $disclosure),
-                $agreements->forCustomer($inputs->personId, $turn->startedAt, $timezone),
-            ], 'is_string')),
+            // Dohody pro všechny jsou stálé, scénář se mění s časem a zákazníkem: dohody stojí před ním kvůli prefixu cache.
+            company: array_values(array_filter([$everyone, "Scénář:\n".$script->promptText()], 'is_string')),
+            beforeSubject: array_values(array_filter([$disclosure === null ? null : sprintf(self::OPENING, $disclosure), $customer], 'is_string')),
         );
     }
 

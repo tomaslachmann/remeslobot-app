@@ -122,12 +122,14 @@ it('bez člověka místnosti platí jen dohody pro všechny a věta podstrčená
         ->and($support($forHer, $customer))->toBe(['sentence' => 'Paní Horákové volej jen odpoledne.', 'scope' => 'person']);
 });
 
-it('nástroj nabízí druh mezi tvrzeními a kontrola ví, že cenu, slevu, termín ani dostupnost nepodepře', function () {
+it('nástroj nabízí druh mezi tvrzeními a kontrola ví, že cenu, slevu, termín, slib ani dostupnost nepodepře ani neprozradí dohodu', function () {
     $schema = json_decode(app(ReplyCustomerTool::class)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
     $agreement = array_values(array_filter($schema['properties']['claims']['items']['anyOf'], fn (array $kind) => $kind['properties']['kind']['enum'] === ['agreement']));
 
     expect($agreement)->toHaveCount(1)
         ->and($agreement[0]['required'])->toBe(['kind', 'agreement_id'])
         ->and($agreement[0]['additionalProperties'])->toBeFalse()
-        ->and((new CustomerReplyCheck)->instructions())->toContain('Tvrzení agreement')->toContain('Cenu, slevu, termín ani dostupnost nepodpírá');
+        ->and((new CustomerReplyCheck)->instructions())->toContain('Tvrzení agreement')->toContain('Cenu, slevu, termín, slib ani dostupnost nepodpírá')
+        ->toContain('Prozrazení znění nebo důvodu dohody zákazníkovi je nález')
+        ->and($agreement[0]['properties']['agreement_id']['description'])->toContain('Cenu, slevu, termín, slib ani dostupnost nedokládá');
 });

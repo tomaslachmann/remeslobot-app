@@ -13,6 +13,7 @@ use App\Domain\Assistant\Context\Dossier\OpenItems\Company\CompanyJobItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Company\DecisionsSinceBriefing;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Proposals\ProposalItems;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Resends\ResendItems;
 use App\Domain\Assistant\Context\Dossier\Subjects\Company\CompanyDossier;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Assistant\Context\Dossier\Subjects\Job\JobDossier;
@@ -35,13 +36,17 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyC
 use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Silence\SilenceCommand;
 use App\Domain\Assistant\Modes\Watcher\Decisions\StoredDossierDecisions;
+use App\Domain\Assistant\Modes\Watcher\Resends\UnjudgedResendNotice;
+use App\Domain\Assistant\Tools\ResendJudgment\Resend\ResendMessageTool;
+use App\Domain\Assistant\Tools\ResendJudgment\Withdraw\WithdrawMessageTool;
 use App\Domain\Events\EventsServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
 /**
  * Hlídač mimo samotný režim ({@see WatcherMode} registruje modul tahu): podněty a jejich spouštěč
  * (#222), stráže podnětů (#223), složka myslícího tahu (subjekty, zdroje otevřených věcí a postřehů), rozhodnutí ve složce
- * a jejich události a příkazy `cues` a `silence` (metrika mlčení, #1138).
+ * a jejich události a příkazy `cues` a `silence` (metrika mlčení, #1138) a úsudek nad „Poslat znovu?“ (#199): nástroje,
+ * část složky a oznámení řemeslníkovi, když tah nad ním mlčel.
  * Registruje se po modulu tahu parťáka, spouštěč podnětů tak zůstává posledním konzumentem tahu.
  */
 final class WatcherServiceProvider extends ServiceProvider
@@ -62,14 +67,15 @@ final class WatcherServiceProvider extends ServiceProvider
         CueGuards::bind($this->app, self::CUE_GUARDS);
         // Složka myslícího tahu: subjekty a zdroje otevřených věcí; konstanty registrů zůstávají u modulu tahu.
         $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], AssistantServiceProvider::DOSSIER_SUBJECTS);
-        $this->app->tag([AppointmentItems::class, ProposalItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, DecisionsSinceBriefing::class], AssistantServiceProvider::OPEN_ITEMS);
+        $this->app->tag([AppointmentItems::class, ProposalItems::class, ResendItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, DecisionsSinceBriefing::class], AssistantServiceProvider::OPEN_ITEMS);
         DossierSubjects::bind($this->app, AssistantServiceProvider::DOSSIER_SUBJECTS);
         OpenItems::bind($this->app, AssistantServiceProvider::OPEN_ITEMS);
         $this->app->tag([CardResults::class, AnsweredCustomerQuestions::class], self::OBSERVATIONS);
         Observations::bind($this->app, self::OBSERVATIONS);
         $this->app->bind(DossierDecisions::class, StoredDossierDecisions::class);
+        $this->app->tag([ResendMessageTool::class, WithdrawMessageTool::class], AssistantServiceProvider::TOOLS);
 
-        $this->app->tag([CueTrigger::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([CueRecorded::class, CueUpdated::class, DecisionRecorded::class], EventsServiceProvider::TYPES);
     }
 

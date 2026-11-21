@@ -2,8 +2,8 @@
 
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
+use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
 use Illuminate\Support\Facades\File;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;

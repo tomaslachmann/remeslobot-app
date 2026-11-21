@@ -41,7 +41,7 @@ use Tests\Support\Risk\GrantedAreas;
  * | krok Hlídače nebo tahu řemeslníka (klíč jejich tahu) nad touž místností hned po tahu zákazníka | podnět budí hned |
  * | tah zákazníka podrží termín, pak řemeslník podrží jiný a časovač vyvolá `hold_expiring` | podnět z časovače budí hned |
  * | tah zákazníka podrží čas, který už čeká pro jiného zákazníka (srážka, #352 D3) | podnět ze srážky budí hned |
- * | podržení ve srážce se blíží konci (`hold_expiring`, #352 D2) | podnět budí hned, ještě před uvolněním |
+ * | nabídka ve srážce s podržením parťáka s povolením se blíží konci (`hold_expiring`, #352 D2 a D6) | podnět budí hned, ještě před uvolněním |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -197,20 +197,25 @@ it('srážka z tahu zákazníka budí hned: řešení navrhne myšlení (#352, D
         ->and(customerStepWatcherJobs($this->scene->company))->toContain($room);
 });
 
-it('podržení ve srážce se blíží konci: hold_expiring probudí myšlení hned, dřív než se uvolní (#352, D2)', function () {
+it('nabídka ve srážce s podržením se blíží konci: hold_expiring probudí myšlení hned, dřív než se uvolní (#352, D2 a D6)', function () {
     $other = $this->scene->otherCustomer();
-    $other->held($other->customer(), Appointments::slot('2026-11-12 09:00'));
+    $offer = $other->held($other->tradesman(), Appointments::slot('2026-11-12 09:00'));
+    GrantedAreas::install(true);
     customerStepHold($this->scene);
-    $room = HoldTurns::room($this->scene);
+    $otherRoom = HoldTurns::room($other);
+    $requested = CompanyContext::run($this->scene->company->id, fn () => DB::table('domain_events')->where('type', 'appointment.requested')->orderByDesc('seq')->value('payload'));
     $this->travelTo(Appointments::at('2026-11-10 09:00'));
     Appointments::timers();
     HoldTurns::consumers();
-    $expiring = CompanyContext::run($this->scene->company->id, fn () => AssistantCue::query()->where('subject_id', $room)
+    $expiring = CompanyContext::run($this->scene->company->id, fn () => AssistantCue::query()->where('subject_id', $otherRoom)
         ->whereIn('source_ref', DB::table('domain_events')->where('type', 'appointment.hold_expiring')->pluck('id')->all())->get()->all());
-    $held = CompanyContext::run($this->scene->company->id, fn () => DB::table('appointments')->where('job_id', $this->scene->jobId)->value('state'));
+    $states = CompanyContext::run($this->scene->company->id, fn () => [
+        DB::table('appointments')->where('id', $offer)->value('state'), DB::table('appointments')->where('job_id', $this->scene->jobId)->value('state'),
+    ]);
 
-    expect($expiring)->toHaveCount(1)
+    expect(json_decode((string) $requested, true)['collides_with_appointment_id'])->toBe($offer)
+        ->and($expiring)->toHaveCount(1)
         ->and($expiring[0]->batched_at)->toBeNull()
-        ->and($held)->toBe('awaiting_tradesman')
-        ->and(customerStepWatcherJobs($this->scene->company))->toContain($room);
+        ->and($states)->toBe(['awaiting_customer', 'awaiting_tradesman'])
+        ->and(customerStepWatcherJobs($this->scene->company))->toContain($otherRoom);
 });

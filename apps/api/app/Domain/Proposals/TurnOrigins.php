@@ -32,6 +32,15 @@ interface TurnOrigins
     public function fromThinking(string $turnId): bool;
 
     /**
+     * Které z tahů `$turnIds` jsou myslící ({@see self::fromThinking()}), jedním dotazem: složka Hlídače takhle
+     * označí všechny své karty najednou (#1171). Neznámé tahy ne.
+     *
+     * @param  list<string>  $turnIds
+     * @return list<string> ID myslících tahů malými písmeny
+     */
+    public function thinkingAmong(array $turnIds): array;
+
+    /**
      * Řemeslník, s nímž parťák mluvil v tahu `$turnId` (režim `tradesman`, #761); jiný nebo neznámý
      * tah `null`. Členství neověřuje, to udělá až zápis do rozhovoru.
      */

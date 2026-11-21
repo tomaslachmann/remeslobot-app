@@ -233,8 +233,11 @@ final readonly class TurnSteps
         return array_filter($this->of(TurnStepKind::ToolResult), fn (TurnStepRecord $step) => $this->callKey($step) === $callKey) !== [];
     }
 
-    /** První návrh, který v tahu založilo volání nástroje bez chyby, nebo `null`: tah návrhem nejednal. */
-    public function raisedProposal(): ?string
+    /**
+     * První návrh, kterým v tahu jednalo volání nástroje bez chyby (založilo ho, nebo vzalo zpátky, #1171), nebo `null`:
+     * tah návrhem nejednal.
+     */
+    public function proposalActedOn(): ?string
     {
         foreach ($this->of(TurnStepKind::ToolResult) as $step) {
             if ($step->proposal_id !== null && ! $step->is_error) {

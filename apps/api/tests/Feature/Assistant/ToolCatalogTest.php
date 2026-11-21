@@ -70,6 +70,7 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 20
  * Zákaz kontaktu „nepište mi“ zapíše `refuse_contact` (#1038) v režimech zákazníka a telefonu.
  * Rozhodnutí myslícího tahu `stay_silent` a `revisit_at` (#1092) má jen Hlídač.
  * Zápis poptávky (#1197) má zákazník a telefon `update_enquiry_brief`, řemeslník a Hlídač `update_job_brief` (#715).
+ * Porada vyvolá zamyšlení nad člověkem nebo zakázkou nástrojem `wake_subject` (#263), který má jen Hlídač.
  * S řemeslníkem mluví Hlídač otázkou `ask_for_decision` a oznámením `notify_tradesman`, které má jen on (#1157).
  * Čtení šuplíku `search_records`, `list_records` a `get_record` (#843) má řemeslník a Hlídač (zakladatel
  * 9. 11. 2026: „Hlídač čte“), zákazník a telefon nikdy. Hledání z lišty v Šuplíku (`drawer_search`, #896)
@@ -80,7 +81,7 @@ const MODE_TOOLS = [
     'tradesman' => ['ask_for_decision', 'close_handoff', 'draft_customer_message', 'forget_memory', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_record', 'get_total', 'get_week_schedule', 'list_records', 'list_visits', 'name_person', 'remember', 'search_records', 'update_job_brief', 'withdraw_proposal'],
     'customer' => ['ask_tradesman', 'confirm_offered_time', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'propose_room_assignment', 'refuse_contact', 'relay_customer_note', 'reply_customer', 'save_customer_contact', 'save_job_address', 'skip_customer_reply', 'suggest_other_time', 'update_enquiry_brief'],
     'phone' => ['ask_tradesman', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'refuse_contact', 'relay_customer_note', 'update_enquiry_brief'],
-    'watcher' => ['ask_for_decision', 'get_record', 'list_records', 'notify_tradesman', 'revisit_at', 'search_records', 'stay_silent', 'update_job_brief'],
+    'watcher' => ['ask_for_decision', 'get_record', 'list_records', 'notify_tradesman', 'revisit_at', 'search_records', 'stay_silent', 'update_job_brief', 'wake_subject'],
     'dictation' => [],
     'drawer_search' => ['answer_search', 'get_record', 'get_total', 'list_records', 'search_records'],
 ];

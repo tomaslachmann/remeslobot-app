@@ -30,8 +30,8 @@ final readonly class CueVerdict
     }
 
     /**
-     * TODO(#263): porada čte sloučené podněty a následuje `merged_into` přes všechny kroky (večerní
-     * porada nad měkkým i tvrdým stropem odkazuje na ranní; nad měkkým je to běžný stav, #1137).
+     * Porada čte sloučené podněty a následuje `merged_into` přes všechny kroky (večerní porada nad měkkým
+     * i tvrdým stropem odkazuje na ranní; nad měkkým je to běžný stav, #1137): `CueSource` (#263).
      * Odkazy se při změně stropu nepřepisují.
      */
     public static function mergeInto(RecordCue $briefing): self

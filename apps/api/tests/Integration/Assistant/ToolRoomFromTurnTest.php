@@ -95,6 +95,9 @@ const TOOL_ARGUMENTS = [
     'update_enquiry_brief' => ['about', 'job_id', 'open'],
     // Řemeslník a Hlídač (#1197 část 2B): zakázku ověřuje kód proti zakázkám firmy, osoba je zákazník zakázky, místnost žádná.
     'update_job_brief' => ['about', 'job_id', 'open'],
+    // Jen porada Hlídače (#263): druh a ID člověka (místnost) nebo zakázky, nad kterými se má zamyslet jejich vlastní tah.
+    // Je to jediný nástroj, kde model subjekt jmenuje; kód ověří, že je ve firmě tahu, a nic neposílá (třída rizika Free).
+    'wake_subject' => ['subject_id', 'subject_type'],
     // Jen režim řemeslníka (#762): stáhne jen kartu z tahu téhož rozhovoru, důvod se neukládá.
     'withdraw_proposal' => ['proposal_id'],
 ];

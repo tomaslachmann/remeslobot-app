@@ -21,7 +21,7 @@ use Closure;
  *
  * @phpstan-type AnswerContext array{question?: string, asked_at?: string|null, customer?: string, approved_message?: string, approved_message_truncated?: true}
  * @phpstan-type InputEnvelope array{id?: string, source: string, received_at: string, body: string, room_id?: string, quarantine?: Stored, in_reply_to?: AnswerContext, from?: string}
- * @phpstan-type CueEnvelope array{source: string, kind: string, source_ref: string, due_at: string}
+ * @phpstan-type CueEnvelope array{source: string, kind: string, source_ref: string, due_at: string, merged_from?: array{subject_type: string, subject_id: string}}
  */
 final readonly class TurnInput
 {

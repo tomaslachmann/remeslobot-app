@@ -101,7 +101,7 @@ it('termíny dnes a zítra nesou zakázku se zákazníkem, ne termín za tři dn
     $items = Dossiers::of($a->company, CueSubject::COMPANY, $a->company->id)['open_items']['appointments_today_and_tomorrow'];
 
     expect(array_column($items, 'id'))->toBe([$today, $tomorrow])
-        ->and($items[0]['job'])->toMatchArray(['id' => $a->jobId, 'title' => 'Koupelna Nováková', 'has_address' => false]);
+        ->and($items[0]['job_details'])->toMatchArray(['id' => $a->jobId, 'title' => 'Koupelna Nováková', 'has_address' => false]);
 });
 
 it('rozhodnutí od poslední porady: jen mlčení a revisit po ní, ne z porady samé; první porada bere 24 hodin', function () {

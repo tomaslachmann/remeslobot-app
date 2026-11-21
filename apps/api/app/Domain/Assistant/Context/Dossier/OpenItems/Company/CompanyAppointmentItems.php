@@ -52,7 +52,7 @@ final readonly class CompanyAppointmentItems implements OpenItemSource
 
         return array_values($appointments->map(fn (Appointment $appointment) => [
             ...$appointment->facts($timezone),
-            'job' => $rows[$appointment->job_id] ?? ['id' => $appointment->job_id],
+            'job_details' => $rows[$appointment->job_id] ?? ['id' => $appointment->job_id],
         ])->all());
     }
 }

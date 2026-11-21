@@ -37,11 +37,12 @@ final class MorningChoice
             return [];
         }
         $morning = PayloadFields::flag($answer, OffersMorning::ANSWER, 'invalid_answer');
-        if (! $approved || $stored === null || ! $stored[0] instanceof OffersMorning) {
+        $command = $stored[0] ?? null;
+        if (! $approved || ! $command instanceof OffersMorning) {
             throw new Rejection('invalid_answer', 'Ráno jde poslat jen schválenou zprávu zákazníkovi.');
         }
         if ($morning) {
-            $stored[0]->ensureMorningPossible($stored[1]->input, $proposal);
+            $command->ensureMorningPossible($proposal);
         }
 
         return [OffersMorning::ANSWER => $morning];
@@ -56,18 +57,5 @@ final class MorningChoice
     public static function at(Proposal $proposal, ?array $stored): ?CarbonImmutable
     {
         return $stored !== null && $stored[0] instanceof OffersMorning ? $stored[0]->morning($stored[1]->input, $proposal) : null;
-    }
-
-    /**
-     * Do kdy zpráva souhlasu s „Ráno v …“ ještě čeká ({@see OffersMorning::waitingUntil()}); `null` u souhlasu
-     * bez volby nebo když už nečeká.
-     *
-     * @param  array{DeferredCommand, CommandCall}|null  $stored
-     */
-    public static function waitingUntil(Proposal $proposal, ?array $stored): ?CarbonImmutable
-    {
-        $morning = ($proposal->answer[OffersMorning::ANSWER] ?? false) === true;
-
-        return $morning && $stored !== null && $stored[0] instanceof OffersMorning ? $stored[0]->waitingUntil($stored[1]->input, $proposal) : null;
     }
 }

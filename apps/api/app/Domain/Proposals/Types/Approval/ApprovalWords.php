@@ -7,15 +7,15 @@ use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\DecisionWords;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\DescribesDecision;
+use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Proposals\Types\Approval\Morning\MorningChoice;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\WithdrawnBy;
+use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Domain\Steps\Steps;
 use App\Support\Time\SpokenTime;
-use Carbon\CarbonImmutable;
 
 /**
  * Slova rozhodnutí o schválení ({@see ApprovalType}): text karty, rozhodnutí řemeslníka jako jeho
@@ -23,7 +23,7 @@ use Carbon\CarbonImmutable;
  */
 final readonly class ApprovalWords
 {
-    public function __construct(private DeferredCommands $commands, private Steps $steps, private WithdrawnBy $withdrawnBy) {}
+    public function __construct(private DeferredCommands $commands, private Steps $steps, private WithdrawnBy $withdrawnBy, private ApprovedMessages $messages) {}
 
     /** Text karty, jak ho řemeslník viděl; karta bez textu znění nemá. */
     public function spokenQuestion(Proposal $proposal): ?string
@@ -37,13 +37,11 @@ final readonly class ApprovalWords
      * Jak rozhodnutí dopadlo, jako by to napsal, bez mužského rodu: může to psát i řemeslnice. Ťuknutí
      * na zrušení je jeho rozhodnutí. Karta, o které nerozhodl (Bára si ji vzala zpět, #762, nebo se
      * zavřela sama), jeho zprávou není a tah nespustí.
-     *
-     * @param  CarbonImmutable|null  $waitsUntil  do kdy zpráva souhlasu s „Ráno v …“ ještě čeká ({@see MorningChoice::waitingUntil()})
      */
-    public function spokenAnswer(Proposal $proposal, ?CarbonImmutable $waitsUntil): ?string
+    public function spokenAnswer(Proposal $proposal): ?string
     {
         return match ($proposal->outcome) {
-            SettlementOutcome::Approved => $this->approved($proposal, $waitsUntil),
+            SettlementOutcome::Approved => $this->approved($proposal),
             SettlementOutcome::Failed => $this->notDone($proposal),
             SettlementOutcome::Declined => 'Nechci to.',
             SettlementOutcome::Withdrawn => $this->withdrawnBy->person($proposal->id) === null ? null : 'Zrušeno, už to nechci.',
@@ -52,13 +50,15 @@ final readonly class ApprovalWords
     }
 
     /**
-     * Souhlas s „Ráno v …“, jehož zpráva zákazníkovi ještě čeká, řekne pravdu, kdy odejde (#465, hlášení po
-     * pravdě #707): Bára pak neřekne, že zpráva odešla. Čas je fakt z fronty (`held_until`).
+     * Souhlas s „Ráno v …“ ({@see OffersMorning}), jehož zpráva zákazníkovi ještě čeká, řekne pravdu, kdy odejde
+     * (#465, hlášení po pravdě #707): Bára pak neřekne, že zpráva odešla. Čas je fakt z fronty (`held_until`).
      *
      * TODO(#746): eval, že Bára po souhlasu na ráno neříká, že zpráva už odešla.
      */
-    private function approved(Proposal $proposal, ?CarbonImmutable $waits): string
+    private function approved(Proposal $proposal): string
     {
+        $waits = ($proposal->answer[OffersMorning::ANSWER] ?? false) === true ? $this->messages->heldUntil($proposal->id) : null;
+
         return $waits === null
             ? 'Schváleno, je to hotové.'
             : 'Schváleno na ráno: zpráva zákazníkovi čeká a odejde '.SpokenTime::on($waits, Company::query()->findOrFail($proposal->company_id)->timezone).'.';

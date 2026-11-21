@@ -6,8 +6,6 @@ use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Str;
 
 /**
  * Co po schválení karty zákazníkovi odešlo (#805): odchozí zpráva, kterou řemeslník schválil návrhem
@@ -46,20 +44,8 @@ final readonly class ApprovedMessages
      */
     public function heldUntil(string $proposalId): ?CarbonImmutable
     {
-        return self::held(RoomMessage::query()->where('proposal_id', $proposalId));
-    }
-
-    /** Totéž pro odchozí zprávu `$messageId` (nový pokus po „Poslat znovu?“ s „Ráno v …“, #465). */
-    public function messageHeldUntil(string $messageId): ?CarbonImmutable
-    {
-        return Str::isUuid($messageId) ? self::held(RoomMessage::query()->whereKey($messageId)) : null;
-    }
-
-    /** @param  Builder<RoomMessage>  $query */
-    private static function held(Builder $query): ?CarbonImmutable
-    {
-        return $query->where('direction', MessageDirection::Outbound->value)->where('status', OutboundStatus::Queued)
-            ->whereNotNull('held_until')->orderByDesc('id')->first(['held_until'])?->held_until;
+        return RoomMessage::query()->where('proposal_id', $proposalId)->where('direction', MessageDirection::Outbound->value)
+            ->where('status', OutboundStatus::Queued)->whereNotNull('held_until')->orderByDesc('id')->first(['held_until'])?->held_until;
     }
 
     /**

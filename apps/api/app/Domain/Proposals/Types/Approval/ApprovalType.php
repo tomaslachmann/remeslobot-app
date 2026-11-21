@@ -226,7 +226,7 @@ final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaiti
 
     public function spokenAnswer(Proposal $proposal): ?string
     {
-        return $this->words->spokenAnswer($proposal, MorningChoice::waitingUntil($proposal, $this->stored($proposal)));
+        return $this->words->spokenAnswer($proposal);
     }
 
     /** Obsah, který dnešní tvar nepřečte, dostane obecná slova ({@see ApprovalWords}). */

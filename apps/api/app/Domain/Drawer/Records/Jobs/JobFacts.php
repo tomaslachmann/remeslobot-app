@@ -93,7 +93,8 @@ final readonly class JobFacts
      * Čas změny stavu i zprávy má mikrosekundy (#1294), takže i zpráva těsně kolem nabídky padne
      * na správnou stranu.
      *
-     * TODO(#273): až bude agregát nabídky, čas je odeslání nabídky, ne změna stavu.
+     * TODO(#1295): čas „nabídnuto“ je zatím změna stavu zakázky; má to být odeslání poslední verze nabídky
+     * (`quote_revisions.sent_at`).
      *
      * @param  list<Job>  $jobs
      * @return array<string, array{quotedAt: CarbonImmutable, answeredAfterQuote: bool}>

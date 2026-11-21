@@ -36,7 +36,7 @@ use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
  *
  * Šablonu předání vybírá kód ({@see HandoffTemplate} přes `MessageTemplates`) podle situace, model ji v
  * `reply_customer` nevolí ani neovlivní (zakladatel 21. 11. 2026 v #227: „Vybírá kód, jako dnes (Recommended)“).
- * TODO(#273): `quote_id` je zatím vždy `null`, nabídky ještě nejsou.
+ * TODO(#634): `quote_id` je zatím vždy `null`; povolí ho tvrzení `quote` nad agregátem nabídky (#273).
  */
 final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, HandsOff
 {

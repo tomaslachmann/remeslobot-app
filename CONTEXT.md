@@ -472,7 +472,7 @@ _Kód_: InitiatedBy (`assistant`, `tradesman`, `reply`, `handoff`, `reply_pendin
 
 **Tiché hodiny**:
 Doba, kdy parťák zákazníkovi sám nezahajuje zprávy; zpráva počká na začátek okna, ve kterém smí psát. Okno je nastavení firmy (výchozí Po–Pá 8–18, ve svátek ne) a mění ho jen řemeslník; připomínka termínu smí odejít i o víkendu v běžných denních hodinách, ledaže řemeslník víkend výslovně zakázal (pak se ho parťák hned při zdržení zeptá, jestli zákaz platí i pro připomínky, jednou za firmu a po odpovědi už ne; s „smí“ zdržená připomínka odejde ještě ve lhůtě). Stejné pravidlo platí i pro potvrzení termínu zákazníkovi. Nad ním platí pevná zeď 22:00–06:00, kterou žádné nastavení nepřebije. Odpovědi a zprávy na pokyn řemeslníka se netýkají, ledaže řemeslník v noci (22:00–06:00) zvolí místo „Poslat“ „Ráno v …“, když píše sám, nebo když schvaluje kartu se zprávou zákazníkovi: zpráva pak počká na začátek okna firmy jako držená tichými hodinami a do té doby jde vrátit. Ráno se nepřeověřuje, odejde, i když zákazník mezitím napsal.
-_Kód_: QuietHours, InitiationWindow, MessageWindow, MorningSend, OffersMorning
+_Kód_: QuietHours, InitiationWindow, MessageWindow, MorningSend, MorningResend, OffersMorning
 _Avoid_: noční klid, pracovní doba (to je kalendář firmy)
 
 **Okno na vrácení**:

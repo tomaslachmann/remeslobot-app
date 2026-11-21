@@ -2009,6 +2009,7 @@ export interface components {
                 }[];
                 evidence: string[];
                 supersedes?: string;
+                replaces?: string;
             };
         } & {
             /**

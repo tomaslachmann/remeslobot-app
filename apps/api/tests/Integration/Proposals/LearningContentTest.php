@@ -3,6 +3,7 @@
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Types\Question\Contents\Learning\LearningContent;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -21,10 +22,11 @@ use Tests\Support\Rules;
  * |---|---|
  * | karta s rozsahy firma a člověk | možnosti `company`, `person`, `discard`; znění „… Mám si to pamatovat pro příště?“ |
  * | řemeslník vybere člověka | dohoda pro něj, původ `proposal`, odkaz na kartu, potvrdil on |
- * | karta s nahrazením, řemeslník vybere firmu | nová verze nahradí platnou |
+ * | karta s nahrazením | znění řekne, kterou dohodu nahradí; po volbě firmy nová verze nahradí platnou |
  * | „Ne“ nebo vlastní slova | nic nevznikne, odpověď zůstane v záznamu karty |
- * | rozsah dvakrát, rozsah bez popisku | karta nevznikne (`invalid_payload`) |
- * | karta schválení dohody s jiným původem než `proposal` | návrh nevznikne (`invalid_payload`) |
+ * | odpověď jako zpráva řemeslníka | popisek rozsahu, „Ne“, vlastní slova; nikdy kód možnosti |
+ * | rozsah dvakrát, rozsah bez popisku, nahrazení bez věty nahrazované dohody | karta nevznikne (`invalid_payload`) |
+ * | karta schválení dohody s původem ze vstupu jiným než `proposal` | návrh nevznikne (`invalid_payload`) |
  *
  * Kdo kartu položí (`propose_rule` s důkazem), testuje LearningProposalTest.
  */
@@ -77,13 +79,16 @@ it('po volbě rozsahu vznikne dohoda na něm s původem proposal a odkazem na ka
     ]);
 });
 
-it('karta s nahrazením po volbě rozsahu platnou dohodu nahradí', function () {
+it('karta s nahrazením řekne, kterou dohodu nahradí, a po volbě rozsahu ji nahradí', function () {
     $old = Rules::id(Rules::agree($this->scene->company, 'tone', 'company', null, 'Zákazníkům tykej.'));
-    $card = Proposals::id(learningRaise($this->scene, learningCard($this->scene, ['rule_kind' => 'tone', 'sentence' => 'Zákazníkům vykej.', 'supersedes' => $old])));
+    $payload = learningCard($this->scene, ['rule_kind' => 'tone', 'sentence' => 'Zákazníkům vykej.', 'supersedes' => $old, 'replaces' => 'Zákazníkům tykej.']);
+    $card = Proposals::id(learningRaise($this->scene, $payload));
+    $spoken = app(QuestionContents::class)->of($payload, 'invalid_payload')->spokenQuestion($payload);
     Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['option' => 'company']);
     Turns::drainEvents();
 
-    expect(Rules::version($this->scene->company, $old)->valid_until)->not->toBeNull()
+    expect($spoken)->toBe(LEARNING_CHANGE.' Nahradí dohodu „Zákazníkům tykej.“ Mám si to pamatovat pro příště?')
+        ->and(Rules::version($this->scene->company, $old)->valid_until)->not->toBeNull()
         ->and(Rules::inEffect($this->scene->company, 'tone', Rules::customer($this->scene->customerId))?->sentence)->toBe('Zákazníkům vykej.');
 });
 
@@ -101,15 +106,30 @@ it('„Ne“ ani odpověď vlastními slovy nic nezapíše a odpověď zůstane 
     'vlastní slova' => [['text' => 'Malování dělá kolega, posílej je na něj.']],
 ]);
 
-it('karta s rozsahem dvakrát nebo bez popisku nevznikne', function (array $scopes) {
-    expect(learningRaise($this->scene, learningCard($this->scene, ['scopes' => $scopes]))->rejectionCode(''))->toBe('invalid_payload');
+it('odpověď do rozhovoru řekne popisek volby, ne její kód', function (array $answer, string $words) {
+    $card = Proposals::id(learningRaise($this->scene, learningCard($this->scene)));
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card, $answer);
+    $proposal = Proposals::load($this->scene->company, $card);
+
+    expect(CompanyContext::run($this->scene->company->id, fn () => app(ProposalTypes::class)->get('question')->spokenAnswer($proposal)))->toBe($words);
 })->with([
-    'rozsah dvakrát' => [[['scope_type' => 'company', 'label' => 'celá firma'], ['scope_type' => 'company', 'label' => 'firma']]],
-    'bez popisku' => [[['scope_type' => 'company', 'label' => ' ']]],
-    'rozsah navíc pole' => [[['scope_type' => 'company', 'label' => 'celá firma', 'kind' => 'tone']]],
+    'rozsah člověka' => [['option' => 'person'], 'Jan Novák'],
+    'firma' => [['option' => 'company'], 'celá firma'],
+    'Ne' => [['option' => LearningContent::DISCARD], 'Ne'],
+    'vlastní slova' => [['text' => 'Jen u Nováka.'], 'Jen u Nováka.'],
 ]);
 
-it('příkaz dohody zapíše jen původ z věty nebo z návrhu', function (string $origin, string $code) {
+it('karta s rozsahem dvakrát, bez popisku nebo s nahrazením bez věty nahrazované dohody nevznikne', function (array $payload) {
+    expect(learningRaise($this->scene, learningCard($this->scene, $payload))->rejectionCode(''))->toBe('invalid_payload');
+})->with([
+    'rozsah dvakrát' => [['scopes' => [['scope_type' => 'company', 'label' => 'celá firma'], ['scope_type' => 'company', 'label' => 'firma']]]],
+    'bez popisku' => [['scopes' => [['scope_type' => 'company', 'label' => ' ']]]],
+    'rozsah navíc pole' => [['scopes' => [['scope_type' => 'company', 'label' => 'celá firma', 'kind' => 'tone']]]],
+    'nahrazení bez věty' => [['supersedes' => '0193a0f2-0000-7000-8000-000000000000']],
+    'věta bez nahrazení' => [['replaces' => 'Zákazníkům tykej.']],
+]);
+
+it('ze vstupu příkazu dohody jde jen původ proposal', function (string $origin, string $code) {
     $command = ['type' => AgreeRuleCommand::NAME, 'input' => ['kind' => 'free', 'scope_type' => 'company', 'sentence' => 'Malování neděláme.', 'origin' => $origin]];
     $result = Proposals::raise($this->scene->company, 'approval', ['command' => $command], $this->scene->workerId, subjectType: 'conversation');
 

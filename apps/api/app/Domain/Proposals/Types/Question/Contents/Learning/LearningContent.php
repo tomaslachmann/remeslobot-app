@@ -13,12 +13,14 @@ use App\Domain\Rules\RuleOrigin;
 /**
  * Nabídka z pozorování (#1214, návrh #1207 §2.4): „Příště zákazníkům řeknu, že maluješ jen po svých podlahách. Mám si
  * to pamatovat pro příště?“ Jedna karta pro všechno, co se Bára učí s potvrzením. Nese větu, co se změní (`change`,
- * slova Báry), dohodu (`rule_kind`, `sentence`, u nahrazení `supersedes`), nabídnuté rozsahy s popiskem (`scopes`,
- * každý typ nejvýš jednou) a důkaz (`evidence`, adresy záznamů).
+ * slova Báry), dohodu (`rule_kind`, `sentence`, u nahrazení `supersedes` a větu nahrazované dohody `replaces`, ať
+ * karta řekne, kterou dohodu volba ukončí), nabídnuté rozsahy s popiskem (`scopes`, každý typ nejvýš jednou) a důkaz
+ * (`evidence`, adresy záznamů).
  *
  * Možnosti jsou typy rozsahů a „Ne“ (`discard`). Po volbě rozsahu karta provede odložený příkaz potvrzení dohody
  * ({@see AgreeRuleCommand}, původ `proposal`, odkaz na kartu); dohodu tak zapíše řemeslník, který vybral. „Ne“ ani
- * odpověď vlastními slovy nic nezapíše a odpověď zůstane v záznamu návrhu (§2.6).
+ * odpověď vlastními slovy nic nezapíše a odpověď zůstane v záznamu návrhu (§2.6). Do rozhovoru jde popisek volby,
+ * ne její kód.
  */
 final readonly class LearningContent extends QuestionContentModule
 {
@@ -28,6 +30,12 @@ final readonly class LearningContent extends QuestionContentModule
 
     /** Znění otázky za větou, co se změní (S1 krok 4). */
     public const string QUESTION = 'Mám si to pamatovat pro příště?';
+
+    /** Volba „Ne“, jak ji řemeslník řekl. */
+    public const string DISCARD_WORDS = 'Ne';
+
+    /** Co volba ukončí, jako na kartě z věty řemeslníka ({@see AgreeRuleCommand::text()}). */
+    public const string REPLACES = 'Nahradí dohodu „%s“';
 
     public function name(): string
     {
@@ -43,13 +51,16 @@ final readonly class LearningContent extends QuestionContentModule
             'sentence' => PayloadSchema::TEXT,
             'scopes' => [...PayloadSchema::listOf(self::scopeShape()), 'minItems' => 1],
             'evidence' => [...PayloadSchema::listOf(PayloadSchema::TEXT), 'minItems' => 1],
-        ], ['supersedes' => PayloadSchema::TEXT]);
+        ], ['supersedes' => PayloadSchema::TEXT, 'replaces' => PayloadSchema::TEXT]);
     }
 
     public function validate(array $payload, string $code): void
     {
         PayloadSchema::only($payload, $this->shape(), $code);
-        foreach (['change', 'rule_kind', 'sentence', ...(array_key_exists('supersedes', $payload) ? ['supersedes'] : [])] as $field) {
+        if (array_key_exists('supersedes', $payload) !== array_key_exists('replaces', $payload)) {
+            throw new Rejection($code, 'Nahrazení (supersedes) nese i větu nahrazované dohody (replaces), jedno bez druhého ne.');
+        }
+        foreach (['change', 'rule_kind', 'sentence', ...array_keys(array_intersect_key($payload, ['supersedes' => true, 'replaces' => true]))] as $field) {
             PayloadFields::text($payload, $field, $code);
         }
         PayloadFields::texts($payload, 'evidence', $code);
@@ -76,10 +87,8 @@ final readonly class LearningContent extends QuestionContentModule
     /** Po volbě rozsahu dohoda na něm s původem `proposal`; „Ne“ ani vlastní slova kód neprovede. */
     public function command(array $payload, array $answer): ?CommandCall
     {
-        $option = $answer['option'] ?? null;
-        $scopes = is_array($payload['scopes'] ?? null) ? $payload['scopes'] : [];
-        $scope = array_find($scopes, fn (mixed $scope) => is_array($scope) && ($scope['scope_type'] ?? null) === $option);
-        if (! is_array($scope)) {
+        $scope = self::chosenScope($payload, $answer);
+        if ($scope === null) {
             return null;
         }
 
@@ -93,12 +102,43 @@ final readonly class LearningContent extends QuestionContentModule
         ]);
     }
 
-    /** Věta, co se změní, a otázka: řemeslník ji uslyší i v rozhovoru a odpovědět smí i větou. */
+    /** Věta, co se změní, u nahrazení i kterou dohodu volba ukončí, a otázka; řemeslník ji uslyší i v rozhovoru a v pushi. */
     public function spokenQuestion(array $payload): string
     {
-        $change = $payload['change'] ?? null;
+        $replaces = $payload['replaces'] ?? null;
 
-        return is_string($change) ? "{$change} ".self::QUESTION : self::QUESTION;
+        return implode(' ', array_filter([
+            is_string($payload['change'] ?? null) ? $payload['change'] : null,
+            is_string($replaces) ? sprintf(self::REPLACES, $replaces) : null,
+            self::QUESTION,
+        ]));
+    }
+
+    /** Popisek zvoleného rozsahu, u „Ne“ „Ne“; vlastní slova zůstanou jeho. */
+    public function spokenAnswer(array $payload, array $answer): ?string
+    {
+        if (($answer['option'] ?? null) === self::DISCARD) {
+            return self::DISCARD_WORDS;
+        }
+        $label = self::chosenScope($payload, $answer)['label'] ?? null;
+
+        return is_string($label) ? $label : parent::spokenAnswer($payload, $answer);
+    }
+
+    /**
+     * Nabídnutý rozsah, který řemeslník vybral; „Ne“ ani vlastní slova žádný nevyberou.
+     *
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, mixed>  $answer
+     * @return array<mixed>|null
+     */
+    private static function chosenScope(array $payload, array $answer): ?array
+    {
+        $option = $answer['option'] ?? null;
+        $scopes = is_array($payload['scopes'] ?? null) ? $payload['scopes'] : [];
+        $scope = array_find($scopes, fn (mixed $scope) => is_array($scope) && ($scope['scope_type'] ?? null) === $option);
+
+        return is_array($scope) ? $scope : null;
     }
 
     /**

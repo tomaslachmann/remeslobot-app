@@ -13,13 +13,12 @@ use App\Domain\Rooms\RoomTimeline;
  * Zpráva o přijetí z myšlení, že se řemeslník ozve ({@see ReceiptConfirmationTemplate}, neutrální šablona, #227).
  * Tvrzení nemá; že je pravdivá, ověří modul ze stavu místnosti, ne z textu:
  *
- * - „předám ji řemeslníkovi“ platí, jen když o věci řemeslník ví: v místnosti nebo nad subjektem tahu (zakázka
- *   zákazníka, review #1261 L2) čeká karta nebo otázka, na kterou se ještě neozval
+ * - „předám ji řemeslníkovi“ platí, jen když o věci řemeslník ví: v místnosti nebo nad zakázkou zákazníka
+ *   (review #1261 L2) čeká karta nebo otázka, na kterou se ještě neozval
  *   ({@see WaitingForTradesman::cardWaits()}), i z tohoto tahu (review #1261 S3);
  * - zákazník šablonu potřebuje ({@see OwedTemplates::owedInitiated()}, stejné pravidlo jako v rozhovoru se zákazníkem,
  *   jen bez výjimky nepotvrzeného termínu, review #1261 S1): napsal, na poslední zprávu nic nemá, potvrzení k ní ještě
- *   nedostal (ani vrácené či stažené) a slib, že se řemeslník ozve, už nemá z dřívějška (review #1261 S2), ani kvůli
- *   kartě nad zakázkou (review #1261 L2).
+ *   nedostal (ani vrácené či stažené) a slib, že se řemeslník ozve, už nemá z dřívějška (review #1261 S2).
  */
 final readonly class ReceiptConfirmationOffer implements TemplateOffer
 {
@@ -51,11 +50,11 @@ final readonly class ReceiptConfirmationOffer implements TemplateOffer
         if ($room === null || $input === null) {
             return self::NOTHING_TO_CONFIRM;
         }
-        if (! $this->waiting->cardWaits($room, null, $focus['proposal_subject'])) {
+        if (! $this->waiting->cardWaits($room, null)) {
             return self::TRADESMAN_UNAWARE;
         }
 
-        return $this->owed->owedInitiated($room, ReceiptConfirmationTemplate::NAME, InitiatedBy::Assistant, $input->id, $focus['proposal_subject']) ? [] : self::NOTHING_TO_CONFIRM;
+        return $this->owed->owedInitiated($room, ReceiptConfirmationTemplate::NAME, InitiatedBy::Assistant, $input->id) ? [] : self::NOTHING_TO_CONFIRM;
     }
 
     public function messageKey(array $ids, string $key): string

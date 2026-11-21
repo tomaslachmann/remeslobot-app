@@ -19,20 +19,19 @@ use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Řemeslník potvrdí výchozí dohody oboru (#262, ADR 0044): z každé potvrzené šablony ({@see RuleTemplates}) vznikne
- * dohoda firmy s původem `template` a odkazem na šablonu (`origin_ref`), stejnou cestou jako každá jiná dohoda
- * ({@see RuleRecords::agree()}). Šablona, ze které už platí dohoda, druhou nezaloží, takže opakované potvrzení nic
- * nezdvojí. Potvrzuje jen řemeslník; změna pravidel parťáka je vždy na potvrzení.
+ * Řemeslník jedním „ano“ potvrdí výchozí dohody svého oboru (#262, ADR 0044; zakladatel 21. 11. 2026: šablona se
+ * potvrzuje celá, jednotlivé dohody jde pak vypnout nebo upravit v Šuplíku). Z každé šablony oboru
+ * ({@see RuleTemplates}) vznikne dohoda firmy s původem `template` a odkazem na šablonu (`origin_ref`), stejnou cestou
+ * jako každá jiná dohoda ({@see RuleRecords::agree()}). Šablona, ze které už platí dohoda, druhou nezaloží, takže
+ * opakované potvrzení nic nezdvojí. Potvrzuje jen řemeslník; změna pravidel parťáka je vždy na potvrzení.
  *
  * TODO(#305): seznámení ukáže šablony oboru firmy a potvrzení předá sem; obor firmy (`companies.trade`, volný text)
- * šabloně přiřadí seznámení, kód ho nečte.
+ * klíči šablony (`flooring`) přiřadí seznámení, kód ho nečte.
  */
 final readonly class AdoptRuleTemplates implements Action, AlwaysConfirm, ConcernsNoCustomer
 {
-    /**
-     * @param  list<string>  $templateIds  šablony, které řemeslník potvrdil
-     */
-    public function __construct(public array $templateIds) {}
+    /** `$trade` je obor, jehož šablonu řemeslník potvrdil (klíč šablony, např. `flooring`). */
+    public function __construct(public string $trade) {}
 
     /**
      * @return array{rule_version_ids: list<string>}
@@ -44,8 +43,12 @@ final readonly class AdoptRuleTemplates implements Action, AlwaysConfirm, Concer
         if ($context->actor->kind !== ActorKind::Tradesman || $context->actor->id === null) {
             throw new Rejection('tradesman_only', 'Dohodu potvrzuje jen řemeslník.');
         }
+        $templates = app(RuleTemplates::class)->ofTrade($this->trade);
+        if ($templates === []) {
+            throw new Rejection('rule_template_not_found', 'Pro tenhle obor výchozí dohody nemám.');
+        }
         $adopted = [];
-        foreach (app(RuleTemplates::class)->find($this->templateIds) as $template) {
+        foreach ($templates as $template) {
             if ($this->inEffect($template)) {
                 continue;
             }

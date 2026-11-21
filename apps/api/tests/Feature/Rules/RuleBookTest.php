@@ -5,6 +5,7 @@ use App\Domain\Rules\Actions\AdoptRuleTemplates;
 use App\Domain\Rules\Book\RuleBook;
 use App\Domain\Rules\Book\RuleBookEntry;
 use App\Domain\Rules\RuleState;
+use App\Domain\Rules\Templates\RuleTemplate;
 use App\Domain\Rules\Templates\RuleTemplates;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Actions\InsertRow;
@@ -28,19 +29,23 @@ it('dohody firmy od nejnovější: věta, původ, rozsah se jménem, vynucená v
     $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '777123456');
     $this->travelTo('2026-11-04 08:00');
-    [$template] = app(RuleTemplates::class)->ofTrade('flooring');
-    [$fromTemplate] = CompanyActions::run($a, new AdoptRuleTemplates([$template->id]), actor: Rules::tradesman($a))->data['rule_version_ids'];
+    $templates = app(RuleTemplates::class)->ofTrade('flooring');
+    $fromTemplate = CompanyActions::run($a, new AdoptRuleTemplates('flooring'), actor: Rules::tradesman($a))->data['rule_version_ids'];
     $this->travelTo('2026-11-04 09:00');
     $never = Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, 'Novákovi sama nepiš.', ['forbids' => true]));
 
     $book = ruleBook($a);
+    $entries = array_map(fn (RuleBookEntry $entry) => [$entry->versionId, $entry->kind, $entry->enforced, $entry->sentence, $entry->origin->value, $entry->scopeType, $entry->scopeId, $entry->scopeLabel], $book);
 
-    expect(array_map(fn (RuleBookEntry $entry) => [$entry->versionId, $entry->kind, $entry->enforced, $entry->sentence, $entry->origin->value, $entry->scopeType, $entry->scopeId, $entry->scopeLabel], $book))->toBe([
-        [$never, 'never_initiate', true, 'Novákovi sama nepiš.', 'sentence', 'person', $novak, 'Jan Novák, +420 777 123 456'],
-        [$fromTemplate, 'free', false, $template->sentence, 'template', 'company', $a->id, 'celá firma'],
-    ])
+    expect($entries[0])->toBe([$never, 'never_initiate', true, 'Novákovi sama nepiš.', 'sentence', 'person', $novak, 'Jan Novák, +420 777 123 456'])
+        ->and(array_slice($entries, 1))->toEqualCanonicalizing(array_map(
+            fn (string $version, RuleTemplate $template) => [$version, 'free', false, $template->sentence, 'template', 'company', $a->id, 'celá firma'],
+            $fromTemplate,
+            $templates,
+        ))
         ->and($book[0]->validFrom->toIso8601ZuluString())->toBe('2026-11-04T09:00:00Z')
-        ->and($book[1]->ruleId)->toBe(Rules::version($a, $fromTemplate)->rule_id);
+        ->and($book[1]->validFrom->toIso8601ZuluString())->toBe('2026-11-04T08:00:00Z')
+        ->and($book[1]->ruleId)->toBe(Rules::version($a, $book[1]->versionId)->rule_id);
 });
 
 it('nahrazená verze, ukončená dohoda ani dohoda jiné firmy v něm nejsou', function () {

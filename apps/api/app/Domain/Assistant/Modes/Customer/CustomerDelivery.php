@@ -6,14 +6,13 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
-use App\Domain\Appointments\Confirmations\UnheardConfirmations;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FollowUp\LeftWaiting\CustomerLeftWaiting;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnStop;
 use App\Domain\Assistant\Replies\HandoffTemplate;
+use App\Domain\Assistant\Replies\Owed\OwedTemplates;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
-use App\Domain\Assistant\Replies\Waiting\WaitingForTradesman;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -24,9 +23,6 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
-use App\Domain\Rooms\Outbound\CustomerStop;
-use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
-use App\Domain\Rooms\Outbound\Responses\RoomResponses;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
@@ -51,9 +47,7 @@ final readonly class CustomerDelivery
         private MessageTemplates $templates,
         private ReplyCustomerTool $reply,
         private TurnJournal $journal,
-        private RoomResponses $responses,
-        private UnheardConfirmations $unheard,
-        private WaitingForTradesman $waiting,
+        private OwedTemplates $owed,
     ) {}
 
     /**
@@ -212,20 +206,12 @@ final readonly class CustomerDelivery
 
     /**
      * Zastaví zákaz kontaktu šablonu `$template` jako odpověď tahu `$turn` (#1038)? Rozhoduje původ, se kterým ji tah posílá
-     * ({@see MessageTemplate::turnOrigin()}), na hranici odchozích zpráv ({@see CustomerStop::refusal()}). Jediné místo pro
-     * {@see self::owed()} i pro předání, které podle toho řekne řemeslníkovi, jestli zákazník reakci dostal (`customer_notified`).
+     * ({@see MessageTemplate::turnOrigin()}); pravidlo drží {@see OwedTemplates::refused()}, totéž pro {@see self::owed()}
+     * i pro předání, které podle toho řekne řemeslníkovi, jestli zákazník reakci dostal (`customer_notified`).
      */
     public function refusedTemplate(AssistantTurn $turn, string $template): bool
     {
-        return CompanyContext::run($turn->companyId, fn (): bool => $this->refused($turn, $template));
-    }
-
-    /** {@see self::refusedTemplate()} ve firmě z kontextu volajícího. */
-    private function refused(AssistantTurn $turn, string $template): bool
-    {
-        $origin = $this->templates->get($template)->turnOrigin();
-
-        return $origin !== null && CustomerStop::refusal($turn->subjectId, app(MessageOrigins::class)->of($origin)) !== null;
+        return CompanyContext::run($turn->companyId, fn (): bool => $this->owed->refused($turn->subjectId, $this->templates->get($template)->turnOrigin()));
     }
 
     /**
@@ -253,26 +239,13 @@ final readonly class CustomerDelivery
     }
 
     /**
-     * Potřebuje zákazník šablonu `$template` jako reakci tahu `$turn` na svou zprávu `$replyTo` (#1182)? Vždy, když v místnosti
-     * je termín, o kterém neví ({@see UnheardConfirmations}): po zprávě parťáka mu ho řekne pojistka #793. Jinak ne, když na ni
-     * nebo na pozdější svou zprávu už reakci má (tah z karty, kdy nic nového nenapsal), a ne šablonu, která se neopakuje
-     * ({@see MessageTemplate::repeatsWhileAwaitingAnswer()}, šablona předání), dokud se řemeslník neozval: po její poslední
-     * zprávě nepřišla odpověď a karta řemeslníkovi pořád čeká ({@see WaitingForTradesman::withholds()}; zakladatel 20. 11. 2026:
-     * „Ticho je OK“). Rozhoduje stav a původ zpráv a stav karet, text se nečte (ADR 0041). Čte ve firmě z kontextu volajícího.
-     * Nikdy, když šablonu zastaví zákaz kontaktu ({@see CustomerStop::refusal()}, #1038): v `meanwhile()` karta zůstane,
-     * šablona z volání i záloha předání se jen přeskočí a řemeslník věc má.
+     * Potřebuje zákazník šablonu `$template` jako reakci tahu `$turn` na svou zprávu `$replyTo` (#1182)? Pravidlo drží
+     * {@see OwedTemplates}, stejné jako u šablony z myšlení. Zákazník se zákazem kontaktu šablonu nedostane (#1038,
+     * výjimka z §1.3): nedluží se mu, takže v `meanwhile()` karta zůstane a tah je vyřízený.
      */
     private function owed(AssistantTurn $turn, string $template, string $replyTo): bool
     {
-        $room = $turn->subjectId;
-        // Zákazník se zákazem kontaktu šablonu nedostane (#1038, výjimka z §1.3): nedluží se mu, takže karta zůstane a tah je vyřízený.
-        if ($this->refused($turn, $template)) {
-            return false;
-        }
-
-        return $this->unheard->appointments($room) !== []
-            || (! $this->responses->respondedTo($room, $replyTo) && ($this->templates->get($template)->repeatsWhileAwaitingAnswer()
-                || ! $this->waiting->withholds($room, $template, $turn->id)));
+        return $this->owed->owed($turn->subjectId, $template, $this->templates->get($template)->turnOrigin(), $replyTo, $turn->id);
     }
 
     /** Šablona k odpovědi na kartě: „ověřím a ozvu se“, v režimu „mluvím jen já“ šablona předání (#1071). */

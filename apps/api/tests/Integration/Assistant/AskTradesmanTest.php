@@ -197,7 +197,7 @@ it('po ask_tradesman tah, který skončí jinou zálohou (strop volání), před
     $room = (string) Rooms::sms($a, '+420777123456', 'Můžete ve čtvrtek?')->roomId;
     FakeModel::swap([
         Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask'),
-        ...array_map(fn (int $i) => Reply::withToolCall('lookup', [], id: "call_{$i}"), range(1, Turns::customerLimit())),
+        ...array_map(fn (int $i) => Reply::withToolCall('lookup', ['n' => $i], id: "call_{$i}"), range(1, Turns::customerLimit())),
         Reply::withText('Tohle se už nezavolá.'),
     ]);
 

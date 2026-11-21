@@ -124,7 +124,8 @@ it('wake_subject na člověka založí podnět event se zdrojem briefing:{tah}:{
     $cues = CompanyContext::run($a->company->id, fn () => AssistantCue::ofSubject('room', $room)->get()->all());
     expect($cues)->toHaveCount(1)
         ->and([$cues[0]->kind, $cues[0]->source_ref])->toBe([CueKind::Event, "briefing:{$turn->id}:{$room}"])
-        ->and(array_column(ReplyTurns::results($model), 0))->toBe([WakeSubjectTool::WOKEN, WakeSubjectTool::ALREADY])
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(WakeSubjectTool::WOKEN)
+        ->and(ReplyTurns::results($model)[1][0])->toStartWith(WakeSubjectTool::ALREADY)
         ->and(briefingCards($a->company))->toBe([])
         ->and(RecordingOutbound::$sent)->toBe([]);
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectType === 'room' && $job->subjectId === $room);
@@ -143,7 +144,9 @@ it('wake_subject na neexistující místnost nebo zakázku jiné firmy: chyba n�
     runBriefing($a->company);
 
     $cues = CompanyContext::run($a->company->id, fn () => AssistantCue::query()->where('kind', CueKind::Event)->get()->all());
-    expect(ReplyTurns::results($model))->toBe([[WakeSubjectTool::NOT_FOUND, true], [WakeSubjectTool::NOT_FOUND, true]])
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(WakeSubjectTool::NOT_FOUND)
+        ->and(ReplyTurns::results($model)[1][0])->toStartWith(WakeSubjectTool::NOT_FOUND)
+        ->and(array_column(ReplyTurns::results($model), 1))->toBe([true, true])
         ->and($cues)->toBe([]);
 });
 

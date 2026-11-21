@@ -126,7 +126,7 @@ it('čas, den firmy, transakci i pořadí určuje databáze, ne aplikace', funct
     ])))->toThrow(QueryException::class, 'cannot insert a non-DEFAULT value into column "seq"');
 });
 
-it('čas události má mikrosekundy: událost a záznam ze stejné milisekundy se seřadí správně (#1294)', function () {
+it('čas události se přesně rovná now() transakce zápisu, i s mikrosekundami (#1294)', function () {
     [$a] = Companies::two();
     $aggregate = (string) Str::uuid7();
     Jobs::run($a, new RecordEvent(TestEvent::class, $aggregate, ['value' => 1]));
@@ -134,9 +134,7 @@ it('čas události má mikrosekundy: událost a záznam ze stejné milisekundy s
     // Feature test běží v jedné transakci: `now()` je přesně okamžik zápisu, i s mikrosekundami.
     $now = CarbonImmutable::parse((string) DB::scalar('select now()'));
 
-    expect($event?->occurredAt->format('Y-m-d H:i:s.u'))->toBe($now->utc()->format('Y-m-d H:i:s.u'))
-        ->and($event?->occurredAt->lt($now->addMilliseconds(1)))->toBeTrue()
-        ->and($event?->occurredAt->gt($now->subMilliseconds(1)))->toBeTrue();
+    expect($event?->occurredAt->format('Y-m-d H:i:s.u'))->toBe($now->utc()->format('Y-m-d H:i:s.u'));
 });
 
 it('firma B nevidí události firmy A a nezapíše událost za ni ani s odkazem na její příkaz', function () {

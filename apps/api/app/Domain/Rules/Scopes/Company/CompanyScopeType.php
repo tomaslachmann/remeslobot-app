@@ -44,4 +44,19 @@ final readonly class CompanyScopeType implements ScopeType
     {
         return null;
     }
+
+    public function countsMembers(): bool
+    {
+        return true;
+    }
+
+    public function recordKind(): null
+    {
+        return null;
+    }
+
+    public function guide(): string
+    {
+        return 'celá firma, scope_id vynech.';
+    }
 }

@@ -45,4 +45,16 @@ interface ScopeType extends Named
      * @throws ModelNotFoundException
      */
     public function customerId(?string $scopeId): ?string;
+
+    /**
+     * Ví kód, koho rozsah pokrývá? Rozsah, jehož členy kód zatím nepočítá, Bára řemeslníkovi
+     * nenabízí (`propose_rule`, review #1265): dohoda by se uložila, ale nikoho by nepokryla.
+     */
+    public function countsMembers(): bool;
+
+    /** Druh záznamu, jehož adresu (`druh/uuid`) Bára u rozsahu pošle místo ID; `null`, když `scope_id` záznam není. */
+    public function recordKind(): ?string;
+
+    /** Co rozsah je a jaké `scope_id` čeká, jednou větou pro model (#261). TODO(#746): změna textu pro model bez evalu. */
+    public function guide(): string;
 }

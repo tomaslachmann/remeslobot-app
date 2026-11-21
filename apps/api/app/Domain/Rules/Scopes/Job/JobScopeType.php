@@ -3,6 +3,7 @@
 namespace App\Domain\Rules\Scopes\Job;
 
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Jobs\Job;
 use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\Scopes\ScopeType;
@@ -44,5 +45,20 @@ final readonly class JobScopeType implements ScopeType
     public function customerId(?string $scopeId): ?string
     {
         return $scopeId === null ? null : AggregateLookup::find(Job::class, $scopeId)->customer_person_id;
+    }
+
+    public function countsMembers(): bool
+    {
+        return true;
+    }
+
+    public function recordKind(): string
+    {
+        return JobsRecordKind::NAME;
+    }
+
+    public function guide(): string
+    {
+        return 'jedna zakázka, scope_id je její ID nebo adresa (jobs/…) z výsledku jiného nástroje.';
     }
 }

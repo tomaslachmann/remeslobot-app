@@ -21,10 +21,14 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * návrh. Dohoda tak vznikne jen od řemeslníka; parťák ji sám nezapíše nikdy (třída rizika „vždy
  * na potvrzení“).
  *
- * Text karty skládá ze vstupu ({@see ComposesText}): kanonická věta a pro koho dohoda platí, jméno
- * z databáze. Karta tak nemůže říkat jinou dohodu nebo jiného člověka, než jaké se zapíšou. Vstup,
- * který by zápis odmítl (neznámý druh, rozsah, na kterém druh platit nemůže, cizí člověk), návrh
- * nezaloží. Dohoda je firmy, ne subjektu návrhu, proto subjekt neřeší.
+ * Text karty skládá ze vstupu ({@see ComposesText}): kanonická věta, pro koho dohoda platí (jméno
+ * z databáze) a u nahrazení (`supersedes`) i věta dohody, kterou nahrazuje. Karta tak nemůže říkat
+ * jinou dohodu nebo jiného člověka, než jaké se zapíšou. Vstup, který by zápis odmítl (neznámý druh,
+ * rozsah, na kterém druh platit nemůže, cizí člověk, nahrazení jiného rozsahu), návrh nezaloží.
+ * Dohoda je firmy, ne subjektu návrhu, proto subjekt neřeší.
+ *
+ * TODO(#295): krok s tímto příkazem ukazuje deník v mobilu zatím jen jako obecný „Krok“; název
+ * kroku přibude s oddílem Dohody v Šuplíku.
  */
 final readonly class AgreeRuleCommand implements ComposesText
 {
@@ -32,6 +36,9 @@ final readonly class AgreeRuleCommand implements ComposesText
 
     /** Karta: věta dohody a pro koho platí. */
     private const string CARD = 'Mám se tím řídit? „%s“ Platí pro: %s.';
+
+    /** Karta nahrazení: věta nové dohody, kterou dohodu ukončí a pro koho platí. */
+    private const string CARD_REPLACES = 'Mám se tím řídit? „%s“ Nahradí dohodu „%s“ Platí pro: %s.';
 
     public function __construct(private Actions $actions) {}
 
@@ -48,17 +55,21 @@ final readonly class AgreeRuleCommand implements ComposesText
             return null;
         }
 
-        return sprintf(self::CARD, $described['sentence'], $described['scope']);
+        return $described['replaces'] === null
+            ? sprintf(self::CARD, $described['sentence'], $described['scope'])
+            : sprintf(self::CARD_REPLACES, $described['sentence'], $described['replaces'], $described['scope']);
     }
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        PayloadFields::only($input, ['kind', 'scope_type', 'sentence'], ['scope_id'], 'invalid_payload');
+        PayloadFields::only($input, ['kind', 'scope_type', 'sentence'], ['scope_id', 'supersedes'], 'invalid_payload');
         PayloadFields::text($input, 'kind', 'invalid_payload');
         PayloadFields::text($input, 'scope_type', 'invalid_payload');
         PayloadFields::text($input, 'sentence', 'invalid_payload');
-        if (array_key_exists('scope_id', $input)) {
-            PayloadFields::text($input, 'scope_id', 'invalid_payload');
+        foreach (['scope_id', 'supersedes'] as $optional) {
+            if (array_key_exists($optional, $input)) {
+                PayloadFields::text($input, $optional, 'invalid_payload');
+            }
         }
         try {
             self::rule($input)->describe(CompanyContext::active());
@@ -98,6 +109,7 @@ final readonly class AgreeRuleCommand implements ComposesText
             (string) $text('sentence'),
             RuleOrigin::Sentence->value,
             originRef: $proposalId,
+            supersedes: $text('supersedes'),
         );
     }
 }

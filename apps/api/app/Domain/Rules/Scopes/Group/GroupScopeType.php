@@ -45,4 +45,20 @@ final readonly class GroupScopeType implements ScopeType
     {
         return null;
     }
+
+    /** TODO(#260): kdo do skupiny patří, kód zatím nepočítá (cíl dohod skupiny nemá), proto ji Bára zatím nenabízí. */
+    public function countsMembers(): bool
+    {
+        return false;
+    }
+
+    public function recordKind(): null
+    {
+        return null;
+    }
+
+    public function guide(): string
+    {
+        return 'skupina lidí, scope_id je jedna z: '.implode(', ', array_column(PersonGroup::cases(), 'value')).'.';
+    }
 }

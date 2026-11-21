@@ -3,6 +3,7 @@
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\People;
@@ -23,9 +24,40 @@ it('každý rozsah má popisek pro řemeslníka a zákazníka, kterého se týk�
 
     expect($scope('company', null))->toBe(['celá firma', null])
         ->and($scope('role', 'customer'))->toBe(['všichni zákazníci', null])
+        ->and($scope('role', 'shop'))->toBe(['obchody a dodavatelé', null])
+        ->and($scope('role', 'colleague'))->toBe(['kolegové', null])
+        ->and($scope('role', 'accountant'))->toBe(['účetní', null])
+        ->and($scope('role', 'helper'))->toBe(['pomocníci', null])
         ->and($scope('group', 'regular'))->toBe(['stálí zákazníci', null])
-        ->and($scope('person', $novak))->toBe(['Jan Novák', $novak])
+        ->and($scope('group', 'new'))->toBe(['noví zákazníci', null])
+        // Jméno s identifikátorem: dva stejní jmenovci se na kartě rozeznají (review #1265 L1).
+        ->and($scope('person', $novak))->toBe(['Jan Novák, +420 777 123 456', $novak])
         ->and($scope('job', $job))->toBe(['zakázka „Koupelna Novák“ (Jan Novák)', $novak]);
+});
+
+it('člověk bez jména má na kartě identifikátor', function () {
+    $a = Companies::create('Hájek podlahy');
+    $unnamed = People::create($a, null, '777123456');
+
+    expect(CompanyContext::run($a->id, fn () => app(ScopeTypes::class)->get('person')->label($unnamed)))->toBe('+420 777 123 456');
+});
+
+// Zákazník dohody je z databáze, nikdy ze vstupu (review #1265 L5): cizí člověk ani zakázka zákazníkem nejsou.
+it('zákazník rozsahu jiné firmy je 404, ne ID ze vstupu', function (string $type) {
+    $a = Companies::create('Hájek podlahy');
+    $other = Companies::create('Svoboda stavby');
+    $svoboda = People::create($other, 'Petr Svoboda', '602111222');
+    $id = $type === 'person' ? $svoboda : Jobs::create($other, $svoboda);
+
+    CompanyContext::run($a->id, fn () => app(ScopeTypes::class)->get($type)->customerId($id));
+})->with(['person', 'job'])->throws(ModelNotFoundException::class);
+
+it('skupinu kód zatím nepočítá; adresu záznamu má jen člověk a zakázka', function () {
+    $scopes = app(ScopeTypes::class);
+
+    expect(array_map(fn (string $name) => [$scopes->get($name)->countsMembers(), $scopes->get($name)->recordKind()], $scopes->names()))->toBe([
+        [true, null], [true, null], [false, null], [true, 'people'], [true, 'jobs'],
+    ]);
 });
 
 it('neznámý rozsah žádného zákazníka nemá; odmítne ho až zápis', function () {

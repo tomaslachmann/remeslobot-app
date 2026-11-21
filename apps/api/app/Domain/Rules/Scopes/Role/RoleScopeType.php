@@ -48,4 +48,19 @@ final readonly class RoleScopeType implements ScopeType
     {
         return null;
     }
+
+    public function countsMembers(): bool
+    {
+        return true;
+    }
+
+    public function recordKind(): null
+    {
+        return null;
+    }
+
+    public function guide(): string
+    {
+        return 'všichni lidé s rolí, scope_id je jedna z: '.implode(', ', array_column(PersonRole::cases(), 'value')).'.';
+    }
 }

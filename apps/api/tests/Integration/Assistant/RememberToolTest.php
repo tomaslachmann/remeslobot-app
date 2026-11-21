@@ -8,6 +8,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\ForgetMemory\ForgetMemoryTool;
+use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -114,11 +115,11 @@ it('„klíče jsou pod rohožkou“ u Svobody: paměť patří k zakázce Svobo
         ]);
 });
 
-it('co se týká zákazníka nebo peněz, se jako paměť neuloží a Bára se dozví, že je to dohoda pro propose_rule', function () {
+it('co mění jednání se zákazníkem, se jako paměť neuloží a Bára se dozví, že je to dohoda pro propose_rule', function () {
     $scene = Appointments::scene();
     svoboda($scene);
 
-    $result = rememberCall($scene, ['subject' => 'job', 'name' => 'Petr Svoboda', 'kind' => 'preference', 'text' => 'Svobodovi dávat slevu 10 %.', 'affects_customer_or_money' => true]);
+    $result = rememberCall($scene, ['subject' => 'job', 'name' => 'Petr Svoboda', 'kind' => 'preference', 'text' => 'Svobodovi volej jen odpoledne.', 'affects_customer_or_money' => true]);
 
     expect($result['error'])->toBeFalse()
         ->and($result['text'])->toStartWith(RememberTool::AGREEMENT)
@@ -126,10 +127,18 @@ it('co se týká zákazníka nebo peněz, se jako paměť neuloží a Bára se d
         ->and(Memories::inputs($scene->company, RememberMemory::class))->toBe([]);
 });
 
+// Zakladatel 5. 11. 2026: „Sleva se nepovoluje nikdy, ani větou“ (review #1265 S3); v tahu to testuje ProposeRuleToolTest.
+it('cena nebo sleva se neuloží a Bára nedostane cestu k dohodě, jen pravdivý důvod', function (mixed $aboutMoney) {
+    $scene = Appointments::scene();
+    $direct = rememberDirectly($scene, ['subject' => 'none', 'kind' => 'preference', 'text' => 'Svobodovi dávat slevu 10 %.', 'affects_customer_or_money' => true, 'about_money' => $aboutMoney]);
+
+    expect([$direct->text, $direct->isError, Memories::count($scene->company)])->toBe([ProposeRuleTool::NO_PRICE_RULES, false, 0]);
+})->with(['true' => [true], 'pole chybí' => [null]]);
+
 it('bez výslovného false se nic neuloží, v tahu ani přímo na nástroji', function (Closure $input) {
     $scene = Appointments::scene();
     svoboda($scene);
-    $given = $input(['subject' => 'job', 'name' => 'Petr Svoboda', 'kind' => 'fact', 'text' => KEYS]);
+    $given = $input(['subject' => 'job', 'name' => 'Petr Svoboda', 'kind' => 'fact', 'text' => KEYS, 'about_money' => false]);
 
     // V tahu jde volání s polem tak, jak ho model poslal; vynechá se jen tam, kde ho neposlal.
     $inTurn = rememberCall($scene, $given, array_key_exists('affects_customer_or_money', $given) ? [] : ['affects_customer_or_money']);

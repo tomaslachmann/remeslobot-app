@@ -33,6 +33,7 @@ use App\Domain\Rooms\Outbound\Actions\RequeueOverInitiatedLimit;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rules\Actions\AgreeRule;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -111,6 +112,8 @@ it('akce nad agregátem zákazníka A deklaruje zákazníka A a pod stropem zák
     'založení zakázky' => [fn (array $a) => new CreateJob($a['scene']->customerId, 'Nová podlaha')],
     'kontakt zakázky' => [fn (array $a, Appointments $b) => new AddJobContact($a['scene']->jobId, $b->customerId)],
     'místo realizace zakázky' => [fn (array $a) => new SetJobSite($a['scene']->jobId, 'Dlouhá 12, Kolín')],
+    'dohoda pro zákazníka' => [fn (array $a) => new AgreeRule('free', 'person', $a['scene']->customerId, 'Panu Novákovi volej odpoledne.', 'sentence')],
+    'dohoda pro zakázku' => [fn (array $a) => new AgreeRule('free', 'job', $a['scene']->jobId, 'Na koupelně se nespěchá.', 'sentence')],
 ]);
 
 it('akce zákazníka bez zákazníka (místnost bez člověka) rozsah zákazníka A nepřejde ani s povolením pro všechny', function () {

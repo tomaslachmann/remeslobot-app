@@ -3,6 +3,7 @@
 namespace App\Domain\Rules\Scopes\Person;
 
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\People\Person;
 use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\Scopes\ScopeType;
@@ -32,14 +33,31 @@ final readonly class PersonScopeType implements ScopeType
         return $target->personId === $scopeId;
     }
 
-    /** Jméno, jak ho Bára ukazuje (s identifikátorem, ať se stejná jména rozeznají). */
+    /** Jméno a první identifikátor, ať řemeslník na kartě rozezná dva stejné jmenovce (review #1265). */
     public function label(string $scopeId): string
     {
-        return Person::query()->with('identifiers')->findOrFail($scopeId)->shownName() ?? 'člověk bez jména a kontaktu';
+        $person = Person::query()->with('identifiers')->findOrFail($scopeId);
+
+        return implode(', ', array_filter([$person->display_name, $person->shownIdentifier()], fn (?string $part) => $part !== null)) ?: 'člověk bez jména a kontaktu';
     }
 
     public function customerId(?string $scopeId): ?string
     {
         return $scopeId === null ? null : AggregateLookup::find(Person::class, $scopeId)->id;
+    }
+
+    public function countsMembers(): bool
+    {
+        return true;
+    }
+
+    public function recordKind(): string
+    {
+        return PeopleRecordKind::NAME;
+    }
+
+    public function guide(): string
+    {
+        return 'jeden člověk, scope_id je jeho ID nebo adresa (people/…) z výsledku jiného nástroje.';
     }
 }

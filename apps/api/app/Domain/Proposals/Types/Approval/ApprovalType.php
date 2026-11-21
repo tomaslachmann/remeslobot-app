@@ -8,6 +8,7 @@ use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
+use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
@@ -224,6 +225,13 @@ final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaiti
     public function kind(Proposal $proposal): ?string
     {
         return $this->stored($proposal)[1]->name ?? null;
+    }
+
+    public function kindLabel(Proposal $proposal): ?string
+    {
+        $command = $this->stored($proposal)[0] ?? null;
+
+        return $command instanceof LabelsKind ? $command->kindLabel() : null;
     }
 
     public function spokenQuestion(Proposal $proposal): ?string

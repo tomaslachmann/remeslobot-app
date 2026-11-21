@@ -277,8 +277,8 @@ final class AssistantServiceProvider extends ServiceProvider
         // Větu o změnách v rozhovoru skládá tah `tradesman` (#461), záloha z kódu je uvnitř.
         $this->app->bind(ChangeSentence::class, TurnChangeSentence::class);
 
-        // Třikrát zahozený druh návrhu k zákazníkovi se zapamatuje (#228): myslící tah nad vyřízenou kartou ji ve složce uvidí.
-        $this->app->tag([RememberRejectedKind::class], EventsServiceProvider::CONSUMERS);
+        // Třikrát zahozený druh návrhu k zákazníkovi se zapamatuje (#228) dřív, než spouštěč podnětů probudí myslící tah.
+        $this->app->tag([RememberRejectedKind::class], WatcherServiceProvider::CUE_PREPARATIONS);
         $this->app->tag([RoomTurnTrigger::class, RoomUnassignmentSettlement::class, FollowUpTrigger::class, CustomerLeftWaiting::class, WithdrawMootCards::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, ConversationSummaryTrigger::class], EventsServiceProvider::CONSUMERS);
     }
 

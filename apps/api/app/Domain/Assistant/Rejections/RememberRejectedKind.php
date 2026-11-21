@@ -4,8 +4,8 @@ namespace App\Domain\Assistant\Rejections;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
-use App\Domain\Events\Consumer;
-use App\Domain\Events\StartFrom;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueTrigger;
+use App\Domain\Assistant\Modes\Watcher\Cues\PreparesCue;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\Memories\HeldMemories;
@@ -13,11 +13,11 @@ use App\Domain\Memories\MemoryAudience;
 use App\Domain\Memories\MemoryKind;
 use App\Domain\Memories\MemoryOrigin;
 use App\Domain\Memories\MemorySubject;
+use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
-use App\Domain\Proposals\Subjects\SubjectRef;
 
 /**
  * Řemeslník zahodil třetí návrh téhož druhu k témuž zákazníkovi za sebou: kód zapíše paměť s původem `observed`
@@ -25,32 +25,27 @@ use App\Domain\Proposals\Subjects\SubjectRef;
  * pozná řadu a zapíše; kdy a jak se Bára řemeslníkovi ozve, posuzuje model v myslícím tahu nad vyřízením karty:
  * paměť je v jeho složce a instrukce říká, že to má řemeslníkovi jednou větou říct (`Watcher/instructions.md`).
  *
- * Paměť patří zákazníkovi subjektu návrhu; subjekt bez zákazníka (rozhovor řemeslníka) žádnou nezapíše. Čtvrté
- * a další zamítnutí paměť nezdvojí: řada se pozná jen při třetím, a když už stejná paměť platí, nezapíše se znovu.
- * Zapomenutou paměť (řemeslník změnil názor) další tři zamítnutí zapíšou znovu. Konzument logu: klíč zápisu je
- * návrh, opakování události nic nezdvojí.
+ * Běží jako příprava složky ({@see PreparesCue}) uvnitř {@see CueTrigger}, ve stejné transakci jako založení podnětu
+ * a před probuzením tahu: tah paměť ve složce vždy najde, bez ohledu na pořadí konzumentů, workerů nebo odložení.
+ *
+ * Řada se počítá od zamítnutého návrhu, o jehož událost jde ({@see RejectionStreak::of()}), takže nezáleží na tom,
+ * kdy se událost zpracuje. Paměť se zapíše, kdykoli je řada aspoň tři a stejná paměť zrovna neplatí: po zapomenutí
+ * („už to neplatí“) se při dalším zamítnutí zapíše znovu, platná paměť se nezdvojí. Paměť nese český popis druhu
+ * ({@see LabelsKind}), řemeslník ji vidí v Šuplíku; druh bez popisu paměť nezaloží.
+ *
+ * Paměť patří zákazníkovi subjektu návrhu; subjekt bez zákazníka (rozhovor řemeslníka) žádnou nezapíše.
  *
  * Okraj: karta z rozhovoru řemeslníka, která spustí tah tam (#761), myslící tah nezaloží, takže řemeslník větu
- * uslyší až v dalším rozhovoru; paměť se zapíše vždy.
+ * uslyší až později; paměť se zapíše vždy.
  */
-final readonly class RememberRejectedKind implements Consumer
+final readonly class RememberRejectedKind implements PreparesCue
 {
     /** Kolik zamítnutí za sebou se zapamatuje. */
     public const int THRESHOLD = 3;
 
     public function __construct(private RejectionStreak $streak, private ProposalSubjects $subjects, private Actions $actions) {}
 
-    public function name(): string
-    {
-        return 'assistant.remember_rejected_kind';
-    }
-
-    public function startsAt(): StartFrom
-    {
-        return StartFrom::Now;
-    }
-
-    public function handle(StoredEvent $event): void
+    public function prepare(StoredEvent $event): void
     {
         /** @var array{outcome?: string} $payload */
         $payload = $event->payload;
@@ -59,24 +54,24 @@ final readonly class RememberRejectedKind implements Consumer
         }
         $proposal = Proposal::query()->find($event->aggregateId);
         $kind = $proposal === null ? null : $this->streak->kindOf($proposal);
+        $label = $proposal === null ? null : $this->streak->labelOf($proposal);
         $personId = $proposal === null ? null : $this->subjects->get($proposal->subject_type)->customerId($proposal->subject_id);
-        if ($proposal === null || $kind === null || $personId === null) {
+        if ($proposal === null || $kind === null || $label === null || $personId === null) {
             return;
         }
-        $subject = new SubjectRef($proposal->subject_type, $proposal->subject_id);
-        $text = self::text($kind);
+        $text = self::text($label);
 
-        if ($this->streak->of($subject, $proposal->type, $kind) === self::THRESHOLD && ! $this->remembered($personId, $text)) {
+        if ($this->streak->of($proposal, $kind) >= self::THRESHOLD && ! $this->remembered($personId, $text)) {
             $this->actions->run(Actor::system($event->companyId), new RememberMemory(
                 MemorySubject::Person->value, $personId, MemoryKind::Preference->value, $text, MemoryOrigin::Observed->value, originRef: $proposal->id,
             ), "rejected-kind:{$proposal->id}");
         }
     }
 
-    /** Věta paměti; druh je identifikátor příkazu, ne volný text. */
-    public static function text(string $kind): string
+    /** Věta paměti; popis druhu je text modulu příkazu, ne volný text. */
+    public static function text(string $label): string
     {
-        return "Nenavrhovat „{$kind}“: řemeslník u tohoto zákazníka třikrát za sebou zahodil návrh tohoto druhu.";
+        return "Nenavrhovat {$label}: řemeslník u tohoto zákazníka třikrát za sebou zahodil takový návrh.";
     }
 
     private function remembered(string $personId, string $text): bool

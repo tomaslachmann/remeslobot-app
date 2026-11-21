@@ -8,6 +8,7 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\KindedType;
 use App\Domain\Proposals\Types\ProposalTypes;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Kolik návrhů téhož druhu řemeslník k subjektu zahodil za sebou (#228). Počítají se jeho rozhodnutí: schválení
@@ -22,6 +23,14 @@ final readonly class RejectionStreak
 
     public function __construct(private ProposalTypes $types, private PendingProposals $merged) {}
 
+    /** Český popis druhu návrhu `$proposal` pro řemeslníka, nebo `null`, když ho druh nemá. */
+    public function labelOf(Proposal $proposal): ?string
+    {
+        $type = $this->types->find($proposal->type);
+
+        return $type instanceof KindedType ? $type->kindLabel($proposal) : null;
+    }
+
     /** Druh návrhu `$proposal`, nebo `null`, když druh nemá. */
     public function kindOf(Proposal $proposal): ?string
     {
@@ -30,12 +39,19 @@ final readonly class RejectionStreak
         return $type instanceof KindedType ? $type->kind($proposal) : null;
     }
 
-    /** Počet zamítnutí `$kind` za sebou u subjektu `$subject`, od nejnovějšího. */
-    public function of(SubjectRef $subject, string $type, string $kind): int
+    /**
+     * Počet zamítnutí `$kind` za sebou u subjektu návrhu `$anchor`, počítaný od něj zpátky: počítají se jen
+     * rozhodnutí, která byla vyřízena nejpozději s ním ({@see self::LOOKBACK}), takže výsledek nezávisí na tom,
+     * kdy konzument událost zpracuje (dávka, odložená firma, opakování).
+     */
+    public function of(Proposal $anchor, string $kind): int
     {
+        $at = $anchor->settled_at?->format('Y-m-d H:i:s.uP') ?? now()->format('Y-m-d H:i:s.uP');
         $decided = Proposal::query()
-            ->where('type', $type)->where('subject_type', $subject->type)->whereIn('subject_id', $this->merged->mergedIds($subject))
+            ->where('type', $anchor->type)->where('subject_type', $anchor->subject_type)
+            ->whereIn('subject_id', $this->merged->mergedIds(new SubjectRef($anchor->subject_type, $anchor->subject_id)))
             ->whereIn('outcome', [SettlementOutcome::Approved, SettlementOutcome::Declined])
+            ->where(fn (Builder $upTo) => $upTo->where('settled_at', '<', $at)->orWhere(fn (Builder $same) => $same->where('settled_at', $at)->where('id', '<=', $anchor->id)))
             ->orderByDesc('settled_at')->orderByDesc('id')->limit(self::LOOKBACK)->get();
 
         $streak = 0;

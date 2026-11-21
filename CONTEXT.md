@@ -671,6 +671,11 @@ Záznam v rozhovoru člena firmy po konci týdne firmy: paměti, které si parť
 _Kód_: LearnedWeek (druh záznamu i bloku `learned_week`)
 _Avoid_: týdenní report, shrnutí (bez přívlastku)
 
+**Postřeh**:
+Jeden řádek ve složce firmy, místnosti nebo zakázky, který říká, co se stalo, ne co z toho plyne (třeba „nabídka schválena beze změny“ nebo „řemeslník odpověděl na otázku zákazníka“), s odkazem na záznam, o který se opírá. Z postřehů si parťák všimne, co se opakuje, a nabídne, že si to zapamatuje (rozhodnutí o učení jsou v ADR 0044). Opakování pozná model, ne kód. Text od zákazníka je v postřehu jen data. Není to paměť ani dohoda: je to to, z čeho parťák paměť nebo dohodu navrhne.
+_Kód_: ObservationSource (zdroj postřehů)
+_Avoid_: signál, vzor, statistika, událost
+
 **Diktát**:
 Hlasový nebo textový vstup řemeslníka, ze kterého vznikne blok (faktura, nabídka, výměra…) nebo zpráva zákazníkovi. Co řemeslník napíše zákazníkovi sám, diktát není.
 _Kód_: Dictation

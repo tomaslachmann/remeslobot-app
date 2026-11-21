@@ -88,6 +88,7 @@ final readonly class CardOutcomes
         if (isset($saidInHistory[$proposal->id])) {
             return ['text' => null, 'answer' => null];
         }
+
         return ['text' => $this->wording->of($proposal), 'answer' => $this->wording->answer($proposal)];
     }
 

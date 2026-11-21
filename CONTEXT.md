@@ -825,7 +825,7 @@ _Kód_: AssistantTurn v režimu `watcher`
 _Avoid_: vyhodnocení pravidel, běh Hlídače
 
 **Složka**:
-Co parťák o subjektu ví, než se rozhodne: kdo to je, otevřené věci (termíny, nabídky, doklady, čekající návrhy), jak člověk vyřídil jeho návrhy a co na ně odpověděl (bez karet, které jsou ve zprávách, a bez těch, které stáhl parťák sám; provedení #1178, rozhodnutí orchestrátora 21. 11. 2026 při review #1258), poslední zprávy se stavem, kroky deníku a dřívější rozhodnutí, paměť, dohody s rozsahem, čas, pracovní doba, tiché hodiny, kolik zahajovaných zpráv dnes odešlo a úsporný režim. Skládá ji kód, ne model.
+Co parťák o subjektu ví, než se rozhodne: kdo to je, otevřené věci (termíny, návštěvy, které dnes skončily, nabídky, doklady, čekající návrhy), jak člověk vyřídil jeho návrhy a co na ně odpověděl (bez karet, které jsou ve zprávách, a bez těch, které stáhl parťák sám; provedení #1178, rozhodnutí orchestrátora 21. 11. 2026 při review #1258), poslední zprávy se stavem, kroky deníku a dřívější rozhodnutí, paměť, dohody s rozsahem, čas, pracovní doba, tiché hodiny, kolik zahajovaných zpráv dnes odešlo a úsporný režim. Skládá ji kód, ne model.
 _Kód_: Dossier
 _Avoid_: kontext (bez přívlastku), snapshot, prompt
 

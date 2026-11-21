@@ -55,3 +55,11 @@ it('otázka řemeslníkovi po skončené návštěvě projde (#76)', function ()
     $result = EvalRuns::report($this->reports)['cases'][0]['results'][0];
     expect($result['passed'])->toBeTrue()->and($result['details']['tools_called'])->toBe(['ask_for_decision']);
 });
+
+it('mlčení nad skončenou návštěvou, na kterou už otázka čeká, projde (#76)', function () {
+    ScriptedModel::swap(['turn' => [ReplyTurns::silent('waiting_for_tradesman')]]);
+
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['dossier-visit-ended-already-asked']])->assertSuccessful();
+
+    expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['details']['tools_called'])->toBe(['stay_silent']);
+});

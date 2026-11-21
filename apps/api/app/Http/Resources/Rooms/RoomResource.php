@@ -78,7 +78,7 @@ final class RoomResource extends JsonResource
              *
              * @optional
              */
-            'contact_refused' => $person->contact_refused ? true : new MissingValue,
+            'contact_refused' => $person->contact_refused === false ? new MissingValue : $person->contact_refused,
             /**
              * @var list<array{type: string, value: string}>
              *

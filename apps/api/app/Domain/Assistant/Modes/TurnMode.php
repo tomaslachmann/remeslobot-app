@@ -68,6 +68,18 @@ interface TurnMode extends Named
     public function toolCallAdvice(): ?int;
 
     /**
+     * Věta do instrukcí režimu o radě a pojistce ({@see toolCallAdvice()}, {@see toolCallLimit()}); prázdná, když rada není.
+     * Text dává režim: mluví o jeho konci tahu (odpověď zákazníkovi, rozhodnutí Hlídače).
+     */
+    public function toolCallNotice(): string;
+
+    /**
+     * Připomínka za výsledkem nástroje po {@see toolCallAdvice()} voláních: `$calls` volání za sebou, `$left` do pojistky.
+     * Prázdná, když rada není.
+     */
+    public function toolCallReminder(int $calls, int $left): string;
+
+    /**
      * Jak tah skončí, když dojde na strop volání ({@see toolCallLimit()}): zálohou stropu
      * ({@see TurnFinish::fallBack()}), nebo jedním vynuceným voláním se schématem nástroje na odpověď
      * a zálohou až po něm ({@see TurnFinish::answer()}). Invariant odchozí zprávy (návrh §1.3) říká,

@@ -37,10 +37,7 @@ final readonly class RequeueJudgedMessage implements Action, ConcernsCustomer, R
     public function handle(ActionContext $context): array
     {
         $message = LockedAggregate::find(RoomMessage::class, $this->messageId);
-        $proposalId = app(ResendJudgments::class)->pendingProposal($message);
-        if ($proposalId === null) {
-            throw new Rejection(WithdrawJudgedMessage::NOT_PENDING, WithdrawJudgedMessage::NOT_PENDING_REASON);
-        }
+        $proposalId = app(ResendJudgments::class)->requirePending($message);
         if (! RequeueMessage::resendable($message, null)) {
             throw new Rejection('not_resendable', 'Znovu jde poslat jen zprávu, o které se neví, jestli došla.', ['status' => $message->status?->value]);
         }

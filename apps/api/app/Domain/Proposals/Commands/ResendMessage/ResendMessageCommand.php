@@ -51,8 +51,11 @@ final readonly class ResendMessageCommand implements LabelsKind, OffersMorning
 {
     public const string NAME = 'resend_message';
 
-    /** Důvod neprovedeného souhlasu jako fakt; Bára ho uslyší jako konec věty „Schváleno, ale nešlo to: …“. */
-    public const string NEEDS_JUDGMENT = 'zákazník mezitím napsal, zpráva znovu neodešla.';
+    /**
+     * Důvod neprovedeného souhlasu; Bára ho uslyší jako konec věty „Schváleno, ale nešlo to: …“. Nic neuzavírá:
+     * zprávu může myslící tah za chvíli poslat (cesta 1, #199), proto „zatím“ a ne konečný stav.
+     */
+    public const string NEEDS_JUDGMENT = 'zákazník mezitím napsal, tak zpráva zatím znovu neodešla; rozhodnu podle toho, co napsal.';
 
     public function __construct(private Actions $actions, private CustomerOutbox $outbox) {}
 

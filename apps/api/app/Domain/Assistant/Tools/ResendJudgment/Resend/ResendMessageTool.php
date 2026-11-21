@@ -14,6 +14,7 @@ use App\Domain\Assistant\Tools\ResendJudgment\JudgedMessages;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Rooms\Outbound\Actions\RequeueJudgedMessage;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\SpendingCap\Cap\SpendingCap;
@@ -30,6 +31,11 @@ use App\Support\Tenancy\CompanyContext;
  * nabízí (nástroje tahu se filtrují jen podle režimu) a odmítne až provedení. Výsledek nese schválenou kartu, takže
  * tah, který jen poslal zprávu, zapíše `acted` k ní.
  *
+ * S povolenou oblastí („proveď a oznam“) dostane řemeslník oznámení z výsledku (`notice`), jako u sousedních nástrojů
+ * téže třídy rizika; bez povolení se oznámení nezakládá.
+ *
+ * TODO(#227): pojistka tvrdého stropu je stejná jako `TemplateGuards` z #1286 (šablona zákazníkovi z přemýšlení);
+ * až bude v main, převezmou obě jednu sdílenou pojistku Hlídače.
  * TODO(#746): popis nástroje a výsledky jsou nový text pro model; eval případ 1 („nic mi nepřišlo“ → poslat) chybí.
  */
 final readonly class ResendMessageTool implements TurnTool
@@ -93,8 +99,16 @@ final readonly class ResendMessageTool implements TurnTool
         $proposalId = $result->data['proposal_id'] ?? null;
 
         return $result->ok()
-            ? new ToolOutcome(self::RESENT, actionInvocationId: DispatchMessage::afterQueued($run->turn->companyId, $result)->invocationId, proposalId: is_string($proposalId) ? $proposalId : null)
+            ? new ToolOutcome(self::RESENT, actionInvocationId: DispatchMessage::afterQueued($run->turn->companyId, $result)->invocationId, proposalId: is_string($proposalId) ? $proposalId : null, notice: $this->notice($run->turn->companyId))
             : ToolOutcome::fromAction($result, (string) $result->reason);
+    }
+
+    /** Co řemeslník uslyší, když parťák zprávu poslal bez ptaní (povolená oblast); rod podle persony firmy. */
+    private function notice(string $companyId): string
+    {
+        $gender = CompanyContext::run($companyId, fn () => app(AssistantPersonas::class)->of($companyId)->gender);
+
+        return 'Zákazník mezitím napsal; podle toho, co napsal, jsem mu tu zprávu '.$gender->pick('poslala', 'poslal').' znovu.';
     }
 
     private function resend(ToolCall $call, ToolRun $run, Actions $actions): Result|ToolOutcome

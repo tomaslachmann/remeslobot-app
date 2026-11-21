@@ -3,10 +3,13 @@
 namespace App\Domain\Rooms\Outbound\Resend;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Rejection;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Events\ResendBlocked;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\RoomMessage;
@@ -16,8 +19,10 @@ use App\Domain\Rooms\RoomMessage;
  * kazdy kontext neni stejny muze to byt 1 a muze to byt 2 nebo 3“). Jediné místo, které ví, kdy úsudek vzniká, že
  * ještě čeká a ke které schválené kartě patří. Co se zprávou dál, rozhodne model, ne kód.
  *
- * Úsudek vzniká jen u zprávy, o které se neví, jestli došla (`unknown`): zákazník po ní napsal (přeověření
- * `customer_wrote` z registru {@see Rechecks}, u potvrzené zprávy jen po souhlasu). Zprávu, kterou dispečer stáhl a řemeslník řekl
+ * Úsudek vzniká jen u zprávy, o které se neví, jestli došla (`unknown`), s původem, který převzetí přeověřuje
+ * ({@see MessageOrigin::rechecked()}, stejná podmínka jako v `ClaimMessage`): zákazník po ní napsal (přeověření
+ * `customer_wrote` z registru {@see Rechecks}, u potvrzené zprávy jen po souhlasu). Vlastní zpráva řemeslníka,
+ * odpověď ani předání se nepřeověřují a „Poslat znovu?“ je pošle jako dřív. Zprávu, kterou dispečer stáhl a řemeslník řekl
  * „Poslat i tak“, kód nezastaví: o tom, co se do té doby stalo, rozhodl on sám a přeověření při převzetí počítá jen
  * to, co přišlo po jeho souhlasu (#685).
  *
@@ -27,17 +32,30 @@ use App\Domain\Rooms\RoomMessage;
  */
 final readonly class ResendJudgments
 {
-    /** Přeověření, které úsudek zakládá: zákazník po zprávě napsal. */
+    /** Kód odmítnutí, když nad zprávou úsudek nečeká (už rozhodnutý, nebo se zpráva mezitím změnila). */
+    public const string NOT_PENDING = 'judgment_not_pending';
+
+    public const string NOT_PENDING_REASON = 'Nad touhle zprávou úsudek nečeká: už je rozhodnutý, nebo se zpráva mezitím změnila.';
+
+    /** Přeověření, které úsudek zakládá: zákazník po zprávě napsal (jméno přeověření v registru). */
     private const string CUSTOMER_WROTE = 'customer_wrote';
 
-    public function __construct(private EventLog $log, private Rechecks $rechecks) {}
+    public function __construct(private EventLog $log, private Rechecks $rechecks, private MessageOrigins $origins) {}
 
     /** Kód přeověření, které nový pokus zprávy zamčené volajícím zastaví a nechá na úsudku, nebo `null`. */
     public function blocking(RoomMessage $message): ?string
     {
-        return $message->status === OutboundStatus::Unknown && ! $this->rechecks->get(self::CUSTOMER_WROTE)->stillValid($message)
+        $rechecked = $message->initiated_by !== null && $this->origins->of($message->initiated_by)->rechecked();
+
+        return $message->status === OutboundStatus::Unknown && $rechecked && ! $this->rechecks->get(self::CUSTOMER_WROTE)->stillValid($message)
             ? self::CUSTOMER_WROTE
             : null;
+    }
+
+    /** Schválená karta úsudku nad zprávou zamčenou volajícím; když úsudek nečeká, akci odmítne. */
+    public function requirePending(RoomMessage $message): string
+    {
+        return $this->pendingProposal($message) ?? throw new Rejection(self::NOT_PENDING, self::NOT_PENDING_REASON);
     }
 
     /** Zapíše, že nový pokus ke schválené kartě `$proposalId` čeká na úsudek; zpráva se nemění. */

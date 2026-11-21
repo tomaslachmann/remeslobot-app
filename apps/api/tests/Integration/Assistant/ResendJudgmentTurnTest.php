@@ -12,6 +12,7 @@ use App\Domain\Assistant\Context\Dossier\OpenItems\Resends\ResendItems;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
+use App\Domain\Assistant\Modes\Watcher\Resends\UnjudgedResendNotice;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Assistant\Tools\ResendJudgment\JudgedMessages;
@@ -40,6 +41,8 @@ use Tests\Support\CompanySpends;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\BlockedResend;
 use Tests\Support\Outbound\TestTransport;
+use Tests\Support\Proposals;
+use Tests\Support\Risk\GrantedAreas;
 
 /*
  * Úsudek myšlení nad „Poslat znovu?“, když zákazník mezitím napsal (#199, zakladatel 3. 11. 2026: „zalezi co napsal,
@@ -52,7 +55,10 @@ use Tests\Support\Outbound\TestTransport;
  * | 1: `resend_message` | nový pokus bez okna na vrácení, odejde; tah `acted` s kartou; úsudek už nečeká |
  * | 2: `withdraw_message` s důvodem | zpráva zůstane neodeslaná, krok „zahodil“ s důvodem; tah `acted`; úsudek už nečeká |
  * | 3: `withdraw_message` + `notify_tradesman` | totéž a řemeslník má oznámení |
- * | mlčení modelu, záloha `no_decision` | zpráva neodejde, řemeslník dostane jedno oznámení, že čeká na jeho slovo |
+ * | mlčení modelu, záloha `no_decision` | zpráva neodejde, řemeslník dostane jedno oznámení, že čeká na jeho slovo; úsudek se uzavře |
+ * | pozdější tah po oznámení | `resend_message` zprávu nepošle (úsudek nečeká) |
+ * | mlčící tah začal před zastavením | oznámení nevznikne, úsudek čeká na tah z podnětu zastavení |
+ * | povolená oblast („proveď a oznam“) | zpráva odejde a řemeslník má oznámení z výsledku nástroje |
  * | zpráva, nad kterou úsudek nečeká, prázdný důvod | chyba nástroje, nic se nestane |
  * | tah přejde přes tvrdý strop | `resend_message` zprávu nezařadí |
  * | obnovené volání (stejný klíč) | původní výsledek, druhý pokus ani druhý krok nevznikne |
@@ -212,11 +218,64 @@ it('mlčení i záloha bez rozhodnutí: zpráva neodejde a řemeslník dostane j
     expect(judgedNotices($scene['company']))->toBe(['Zákazník mezitím napsal, tak jsem mu tu zprávu znovu neposlala. Čeká na tvoje slovo: když ji chceš poslat, napiš mu po svém.'])
         ->and(judgedDecisions($scene['company'])[0][0])->toBe('silent')
         ->and(Outbound::message($scene['company'], $scene['message']))->status->toBe(OutboundStatus::Unknown)->attempt->toBe(1)
-        ->and(TestTransport::$sent)->toHaveCount(1);
+        ->and(TestTransport::$sent)->toHaveCount(1)
+        // Úsudek je s oznámením uzavřený: rozhoduje řemeslník, v deníku je „zahodil“ s kódem důvodu.
+        ->and(judgedFolder($scene['company'], $scene['room']))->toBe([])
+        ->and(array_values(array_map(fn ($step) => $step->result, array_filter(Outbound::steps($scene['company']), fn ($step) => ($step->result['reason'] ?? null) === UnjudgedResendNotice::REASON))))
+        ->toEqual([['message_id' => $scene['message'], 'room_id' => $scene['room'], 'reason' => UnjudgedResendNotice::REASON]]);
 })->with([
     'stay_silent' => [[ReplyTurns::silent()]],
     'no_decision' => [[Reply::withText('Hmm.'), ReplyTurns::forcedFails()]],
 ]);
+
+it('po oznámení „čeká na tvoje slovo“ pozdější tah zprávu poslat nemůže', function () {
+    $scene = judgedTurn(fn () => [ReplyTurns::silent()]);
+    Outbound::at('2026-11-03 10:40');
+    CompanyActions::run($scene['company'], new RecordCue('room', $scene['room'], CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-03'));
+    $model = FakeModel::swap([Reply::withToolCall(ResendMessageTool::NAME, ['message_id' => $scene['message']], id: 'call_late'), ReplyTurns::silent()]);
+
+    Turns::run($scene['company'], $scene['room'], AssistantMode::Watcher);
+    app(EventConsumers::class)->run();
+
+    expect(judgedFirstResult($model))->toBe([JudgedMessages::NOT_PENDING, true])
+        ->and(Outbound::message($scene['company'], $scene['message']))->status->toBe(OutboundStatus::Unknown)->attempt->toBe(1)
+        ->and(judgedNotices($scene['company']))->toHaveCount(1);
+});
+
+it('mlčící tah, který začal před zastavením, oznámení nezaloží: o zprávě rozhodne tah z jejího podnětu', function () {
+    $company = Companies::create('Hájek podlahy');
+    $scene = BlockedResend::asked($company);
+    Outbound::write($company, ['room' => $scene['room'], 'input' => '', 'person' => (string) Outbound::roomPerson($company, $scene['room'])], 'email');
+    TestTransport::$send = 'sent';
+    Outbound::at('2026-11-03 10:20');
+    CompanyActions::run($company, new RecordCue('room', $scene['room'], CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-03'));
+    // Řemeslník schválí „Poslat znovu?“ až během tahu: zastavení vznikne po jeho začátku a ve složce tahu není.
+    FakeModel::swap([function () use ($company, $scene): Reply {
+        Proposals::answer($company, Proposals::tradesman($company), $scene['proposal'], ['decision' => 'approve']);
+        app(EventConsumers::class)->run();
+
+        return ReplyTurns::silent();
+    }]);
+
+    Turns::run($company, $scene['room'], AssistantMode::Watcher);
+    app(EventConsumers::class)->run();
+
+    expect(BlockedResend::blockedEvent($company, $scene['message']))->not->toBeNull()
+        ->and(judgedNotices($company))->toBe([])
+        ->and(judgedFolder($company, $scene['room']))->toHaveCount(1);
+});
+
+it('s povolenou oblastí resend_message zprávu pošle a řemeslník dostane oznámení, co Bára udělala', function () {
+    GrantedAreas::install(granted: true);
+
+    $scene = judgedTurn(fn (Company $c, string $message) => [
+        Reply::withToolCall(ResendMessageTool::NAME, ['message_id' => $message], id: 'call_resend'), Reply::withText('Hotovo.'),
+    ]);
+
+    expect(judgedFirstResult($scene['model']))->toBe([ResendMessageTool::RESENT, false])
+        ->and(Outbound::message($scene['company'], $scene['message']))->status->toBe(OutboundStatus::Sent)->attempt->toBe(2)
+        ->and(judgedNotices($scene['company']))->toBe(['Zákazník mezitím napsal; podle toho, co napsal, jsem mu tu zprávu poslala znovu.']);
+});
 
 it('zpráva, nad kterou úsudek nečeká, nebo prázdný důvod: chyba nástroje a zpráva zůstane, jak je', function (string $tool, Closure $input, string $error) {
     $scene = judgedTurn(fn (Company $c, string $message) => [

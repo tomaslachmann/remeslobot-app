@@ -719,6 +719,11 @@ Kolik smí firma za kalendářní měsíc ve svém pásmu utratit za model: měk
 _Kód_: SpendingCap, MonthlySpend, `ai.spending_caps`, Degradations, SpendThreshold (hranice útraty), SpendWatch
 _Avoid_: limit tarifu (to jsou minuty hovorů)
 
+**Strop útraty tahu**:
+Kolik smí stát jeden tah parťáka za volání modelu tahu, podle režimu. Hlídá se před každým dalším voláním modelu tahu; po vyčerpání tah skončí zálohou jako na stropu volání nástrojů: řemeslník dostane předání, zákazník šablonu předání. Model ho nezná. Volání stranou uvnitř tahu (kontrola tvrzení, volání z nástrojů) do něj zatím nepatří, jdou jen do útraty firmy. Není to strop útraty firmy ani nabídka zákazníkovi.
+_Kód_: TurnBudget, `assistant.turn_budget`, FallbackReason `turn_budget`
+_Avoid_: rozpočet (to je nabídka), strop volání (to je počet volání nástrojů)
+
 **Nástroj**:
 Čtecí dotaz nebo doménová akce, kterou parťák smí v tahu zavolat.
 _Kód_: Tool

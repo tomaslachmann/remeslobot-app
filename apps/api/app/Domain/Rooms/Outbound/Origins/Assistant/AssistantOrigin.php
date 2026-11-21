@@ -37,7 +37,7 @@ final readonly class AssistantOrigin implements MessageOrigin
         return true;
     }
 
-    /** Bára se ozývá sama s novým tématem, proto pozdraví. TODO(#227): až Hlídač bude psát modelem, model sám pozdravit nesmí. */
+    /** Bára se ozývá sama s novým tématem, proto pozdraví. TODO(#1281): až Hlídač bude psát vlastním textem modelu, model sám pozdravit nesmí. */
     public function greets(): bool
     {
         return true;

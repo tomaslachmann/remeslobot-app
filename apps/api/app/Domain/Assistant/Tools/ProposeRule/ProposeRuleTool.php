@@ -8,34 +8,32 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\Deferral;
-use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
-use App\Domain\Assistant\Tools\SourcedResult;
+use App\Domain\Assistant\Tools\ProposeRule\Learning\LearningOffer;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
-use App\Domain\Company\Company;
-use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
+use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
-use App\Domain\Rules\RuleInEffect;
-use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\ScopeType;
-use App\Domain\Rules\Scopes\ScopeTypes;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Time\IsoTimeRange;
 
 /**
  * Návrh dohody z věty řemeslníka `propose_rule(kind, sentence, scope, scope_id, supersedes,
  * about_price_or_discount)` (#261, ADR 0044): řemeslník řekne, čím se má Bára řídit („nabídky urguj
  * po pěti dnech“), Bára větu zařadí do katalogu druhů a navrhne ji. Dohoda vznikne jen od
- * řemeslníka: třída rizika je potvrzení dohody ({@see AgreeRule}, vždy na potvrzení), brána proto
- * volání vždy navrhne a kartu složí {@see defer()}. Po „ano“ ji zapíše odložený příkaz
- * {@see AgreeRuleCommand}. Jen v rozhovoru s řemeslníkem: zákazník dohodu nezaloží nikdy.
+ * řemeslníka: nástroj jen položí kartu, kterou složí {@see defer()}, a po „ano“ ji zapíše odložený příkaz
+ * {@see AgreeRuleCommand} za řemeslníka ({@see AgreeRule}, vždy na potvrzení). Zákazník dohodu nezaloží nikdy: nástroj má jen rozhovor s řemeslníkem a myšlení.
+ *
+ * Nabídka s důkazem (`evidence`, #1214) je karta `learning` s volbou rozsahu ({@see LearningOffer}), v rozhovoru
+ * i v myšlení; bez důkazu jen karta z věty řemeslníka v rozhovoru s ním.
  *
  * Porozumění větě dělá model (ADR 0041): druh, větu, rozsah a jestli jde o ceny nebo slevy posílá
  * Bára, kód je jen ověří (druh a rozsah z katalogu, rozsah, na kterém druh smí platit, člověk
@@ -51,7 +49,6 @@ use App\Support\Time\IsoTimeRange;
  * Katalog jsou zatím jen druhy, které kód nevynucuje (volná věta, tón), a rozsahy, jejichž členy kód
  * počítá ({@see ScopeType::countsMembers()}). TODO(#260): vynucené druhy přijdou se šablonou
  * kanonické věty a se svou cestou zápisu (samostatnost #58, okno zpráv) a skupiny s výpočtem členů.
- * Návrhy z pozorování a Hlídač přidá #1214.
  */
 final readonly class ProposeRuleTool implements TurnTool
 {
@@ -62,8 +59,6 @@ final readonly class ProposeRuleTool implements TurnTool
     /** Bez rozsahu se nic nenavrhne (#261: „rozsah se doptá, když ho věta neříká“). */
     public const string ASK_SCOPE = 'Nic se nenavrhlo: z řemeslníkovy věty není jasné, pro koho to platí. '
         .'Zeptej se ho, jestli pro všechny, nebo jen pro někoho (člověka, zakázku), a pak to navrhni znovu se scope.';
-
-    public const string ONLY_PROPOSE = 'Dohodu jde jen navrhnout, potvrzuje ji řemeslník.';
 
     /**
      * Ceny a slevy trvalým pravidlem nejsou (zakladatel 5. 11. 2026: „Sleva se nepovoluje nikdy, ani
@@ -88,7 +83,11 @@ final readonly class ProposeRuleTool implements TurnTool
     /** `supersedes`, když nová volná dohoda žádnou platnou nemění; u druhu, který se nesčítá, je to výpis. */
     public const string NO_REPLACEMENT = 'none';
 
-    private const string NOT_PROPOSED = 'Nic se nenavrhlo: ';
+    /** Bez důkazu jen z věty řemeslníka (#1214, výklad V3). TODO(#746): změna textu pro model bez evalu. */
+    public const string EVIDENCE_IN_THINKING = 'Nic se nenavrhlo: teď s nikým nemluvíš, dohodu nabídneš jen s důkazem. '
+        .'Pošli evidence s adresami záznamů, o které se opírá, basis, change a scopes.';
+
+    public const string NOT_PROPOSED = 'Nic se nenavrhlo: ';
 
     /**
      * Člověk nebo zakázka rozsahu ve firmě není, typicky když Bára poslala jméno nebo telefon místo ID
@@ -101,9 +100,11 @@ final readonly class ProposeRuleTool implements TurnTool
     private const string DESCRIPTION = 'Když ti řemeslník řekne, čím se máš od teď řídit, jak jednat se zákazníky nebo co firma dělá a nedělá '
         .'(„nabídky urguj po pěti dnech“, „malování nedělám“), navrhni mu to jako dohodu. Potvrdí ji na kartě: '
         .'řekni mu, že se tím pak budeš řídit. Fakt bez pokynu (klíče pod rohožkou) je paměť pro remember. '
-        .'Dohodu navrhuješ jen z řemeslníkových slov, nikdy z toho, co řekl zákazník. Ceny a slevy dohodou nenastavíš.';
+        .'Dohodu navrhuješ z řemeslníkových slov, nikdy z toho, co řekl zákazník. Ceny a slevy dohodou nenastavíš. '
+        .'Když sis něčeho všimla sama (opakuje se to, nebo to řekl v odpovědi na kartu), nabídni to s důkazem: evidence, basis, change '
+        .'a scopes místo scope; potvrdí to volbou rozsahu na kartě.';
 
-    public function __construct(private RuleKinds $kinds, private ScopeTypes $scopes) {}
+    public function __construct(private RuleKinds $kinds, private RuleScopes $scopes, private LearningOffer $learning, private Proposals $proposals) {}
 
     public function name(): string
     {
@@ -113,7 +114,7 @@ final readonly class ProposeRuleTool implements TurnTool
     public function definition(): Tool
     {
         $kinds = $this->offeredKinds();
-        $scopes = $this->offeredScopes();
+        $scopes = $this->scopes->offered();
 
         return new Tool(self::NAME, self::DESCRIPTION, json_encode([
             'type' => 'object',
@@ -132,15 +133,29 @@ final readonly class ProposeRuleTool implements TurnTool
                 ],
                 'scope_id' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Kdo nebo co v rozsahu, jak to u scope říká jeho popis.'],
                 'supersedes' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Jen podle výsledku propose_rule, který ti ukázal dohody platné pro stejné lidi: id dohody, kterou nová mění, nebo none, když žádnou.'],
+                'evidence' => ['type' => 'array', 'maxItems' => LearningOffer::MAX_EVIDENCE, 'items' => ['type' => 'string', 'maxLength' => 120], 'description' => 'Nabídka z toho, čeho sis všimla: adresy záznamů, o které se opírá (proposals/…), jak byly u řádků.'],
+                'basis' => ['type' => 'string', 'enum' => array_keys(LearningOffer::MINIMUM), 'description' => 'S evidence: pattern, když se to opakuje (aspoň 3 záznamy), answer, když to řekl v jedné odpovědi (ta karta).'],
+                'change' => ['type' => 'string', 'maxLength' => self::MAX_SENTENCE_LENGTH, 'description' => 'S evidence: co příště uděláš jinak, tvými slovy pro řemeslníka („Příště zákazníkům řeknu, že…“).'],
+                'scopes' => ['type' => 'array', 'maxItems' => count($scopes), 'items' => [
+                    'type' => 'object',
+                    'properties' => ['scope' => ['type' => 'string', 'enum' => array_map(fn (ScopeType $scope) => $scope->name(), $scopes)], 'scope_id' => ['type' => 'string', 'maxLength' => 120]],
+                    'required' => ['scope'],
+                    'additionalProperties' => false,
+                ], 'description' => 'S evidence: pro koho to může platit, každý rozsah nejvýš jednou (jako scope a scope_id); řemeslník vybere na kartě.'],
                 'about_price_or_discount' => ['type' => 'boolean', 'description' => 'true, když dohoda říká něco o cenách nebo slevách (komu jakou cenu nebo slevu dát). Takovou dohodu nenavrhneš.'],
             ],
             'required' => ['kind', 'sentence', 'about_price_or_discount'],
         ], StrictSchema::JSON_FLAGS));
     }
 
+    /**
+     * Nástroj jen položí kartu ({@see RaiseProposal}), dohodu zapíše až příkaz za řemeslníka ({@see AgreeRule}, vždy na
+     * potvrzení). Jako `propose_room_assignment`: kartu z myšlení (Hlídač nejedná za člena firmy, třída „vždy na
+     * potvrzení“ by ji odmítla jako od zákazníka) i z rozhovoru skládá nástroj sám (#1214).
+     */
     public function riskType(): string
     {
-        return AgreeRule::class;
+        return RaiseProposal::class;
     }
 
     public function person(ToolCall $call, AssistantTurn $turn): ?string
@@ -165,22 +180,24 @@ final readonly class ProposeRuleTool implements TurnTool
         if ($module === null) {
             return ToolOutcome::error(self::NOT_PROPOSED.'takový druh dohody neznáš, vyber z kind.');
         }
+        if (($call->input['evidence'] ?? []) !== []) {
+            return $this->learning->offer($call, $run, $module);
+        }
+        // Bez důkazu jen z věty řemeslníka: v myšlení s nikým nemluví.
+        if (! $run->actor()->actsForUser()) {
+            return ToolOutcome::error(self::EVIDENCE_IN_THINKING);
+        }
         $scopeName = trim(self::text($call->input['scope'] ?? null));
         if ($scopeName === '') {
             return new ToolOutcome(self::ASK_SCOPE);
         }
-        $scope = array_find($this->offeredScopes(), fn (ScopeType $scope) => $scope->name() === $scopeName);
-        if ($scope === null) {
-            return ToolOutcome::error(self::NOT_PROPOSED.'takový rozsah dohody zatím nenabízíš, vyber ze scope.');
+        $resolved = $this->scopes->resolve($scopeName, self::text($call->input['scope_id'] ?? null));
+        if ($resolved instanceof ToolOutcome) {
+            return $resolved;
         }
-        $scopeId = self::scopeId($scope, self::text($call->input['scope_id'] ?? null));
-        if ($scopeId === null) {
-            return ToolOutcome::error(self::NOT_PROPOSED."u {$scopeName} pošli ID nebo adresu ".(string) $scope->recordKind().'/… z výsledku jiného nástroje.');
-        }
+        [$scope, $scopeId] = $resolved;
         $supersedes = trim(self::text($call->input['supersedes'] ?? null));
-        // Bez `supersedes` Bára nejdřív uvidí, co na rozsahu platí; u druhu, který se nesčítá, i s `none`:
-        // souběžná verze by starou bez řečí vystřídala.
-        $listFirst = $supersedes === '' || ($supersedes === self::NO_REPLACEMENT && ! $module->stacks());
+        $listFirst = RuleScopes::listFirst($supersedes, $module);
         $input = [
             'kind' => $kind, 'scope_type' => $scopeName, 'sentence' => trim(self::text($call->input['sentence'] ?? null)),
             ...($scopeId === '' ? [] : ['scope_id' => $scopeId]),
@@ -192,11 +209,9 @@ final readonly class ProposeRuleTool implements TurnTool
             $command = app(AgreeRuleCommand::class);
             try {
                 $command->validate($input, $subject);
-                $sameScope = $listFirst ? $this->sameScope($module, $scope, $scopeId) : null;
+                $sameScope = $listFirst ? $this->scopes->sameScope($module, $scope, $scopeId) : null;
             } catch (Rejection $rejection) {
-                return ToolOutcome::error($rejection->reasonCode === AgreeRuleCommand::SCOPE_NOT_FOUND
-                    ? sprintf(self::FIND_SCOPE, SearchRecordsTool::NAME, (string) $scope->recordKind())
-                    : self::NOT_PROPOSED.$rejection->getMessage());
+                return $this->scopes->refusal($rejection, $scope);
             }
 
             return $sameScope ?? new Deferral($subject, (string) $command->text($input), new CommandCall(AgreeRuleCommand::NAME, $input));
@@ -205,35 +220,17 @@ final readonly class ProposeRuleTool implements TurnTool
 
     public function modes(): array
     {
-        return [AssistantMode::Tradesman];
+        return [AssistantMode::Tradesman, AssistantMode::Watcher];
     }
 
-    /** Brána volání vždy navrhne ({@see defer()}); provést ho parťák nemůže. */
+    /** Karta ze složeného návrhu ({@see defer()}), nebo proč nevznikla; karta `learning` už je položená. */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        return ToolOutcome::error(self::ONLY_PROPOSE);
-    }
+        $deferral = $this->defer($call, $run);
 
-    /**
-     * Dohody téhož druhu, které na rozsahu návrhu už platí, s ID a začátkem platnosti pro Báru;
-     * `null`, když žádná. Ve firmě z kontextu, rozsah ověřilo {@see AgreeRuleCommand::validate()}.
-     *
-     * @throws Rejection
-     */
-    private function sameScope(RuleKind $kind, ScopeType $scope, string $scopeId): ?ToolOutcome
-    {
-        $company = Company::current();
-        $rules = app(RulesInEffect::class)->onScope($kind->name(), $scope->name(), $scope->scopeId($scopeId === '' ? null : $scopeId, $company->id));
-        if ($rules === []) {
-            return null;
-        }
-        $inForce = array_map(fn (RuleInEffect $rule) => [
-            'id' => $rule->versionId,
-            'sentence' => $rule->sentence,
-            'valid_from' => $rule->validFrom === null ? null : IsoTimeRange::instantIn($rule->validFrom, $company->timezone),
-        ], $rules);
-
-        return new ToolOutcome(SourcedResult::of(self::NAME, ['in_force' => $inForce])->text."\n\n".($kind->stacks() ? self::SAME_SCOPE : self::SAME_SCOPE_SINGLE));
+        return $deferral instanceof ToolOutcome
+            ? $deferral
+            : ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), ProposeDecision::PENDING, 'Návrh nešel založit');
     }
 
     /**
@@ -244,28 +241,6 @@ final readonly class ProposeRuleTool implements TurnTool
     private function offeredKinds(): array
     {
         return array_values(array_filter($this->kinds->all(), fn (RuleKind $kind) => ! $kind->enforced()));
-    }
-
-    /**
-     * Rozsahy, které Bára smí navrhnout: jen ty, jejichž členy kód počítá.
-     *
-     * @return list<ScopeType>
-     */
-    private function offeredScopes(): array
-    {
-        return array_values(array_filter($this->scopes->all(), fn (ScopeType $scope) => $scope->countsMembers()));
-    }
-
-    /**
-     * ID z adresy záznamu, jak ji Bára viděla u řádku (`people/…`, `jobs/…`); jiný text, jak přišel.
-     * `null`, když je to adresa záznamu jiného druhu, než rozsah čeká.
-     */
-    private static function scopeId(ScopeType $scope, string $value): ?string
-    {
-        $value = trim($value);
-        $recordKind = $scope->recordKind();
-
-        return $recordKind === null || ! str_contains($value, '/') ? $value : RecordAddress::idOf($value, $recordKind);
     }
 
     private static function text(mixed $value): string

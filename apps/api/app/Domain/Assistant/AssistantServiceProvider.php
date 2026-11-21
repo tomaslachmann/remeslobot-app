@@ -18,6 +18,8 @@ use App\Domain\Assistant\Decisions\GateDecision;
 use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Decisions\Reject\RejectDecision;
+use App\Domain\Assistant\Evidence\Cards\CardEvidence;
+use App\Domain\Assistant\Evidence\EvidenceKinds;
 use App\Domain\Assistant\Fallbacks\DailyTurnCap\DailyTurnCapFallback;
 use App\Domain\Assistant\Fallbacks\InputsGone\InputsGoneFallback;
 use App\Domain\Assistant\Fallbacks\NoCustomerReply\NoCustomerReplyFallback;
@@ -201,6 +203,9 @@ final class AssistantServiceProvider extends ServiceProvider
     /** Subjekty paměti nástroje `remember` ({@see RememberSubject}). */
     public const string REMEMBER_SUBJECTS = 'assistant.remember_subjects';
 
+    /** Druhy důkazu nabídky z pozorování (`propose_rule` s `evidence`, #1214). */
+    public const string EVIDENCE_KINDS = 'assistant.evidence_kinds';
+
     /** Druhy tvrzení v `reply_customer` ({@see ClaimKind}). */
     public const string CLAIM_KINDS = 'assistant.claim_kinds';
 
@@ -240,6 +245,7 @@ final class AssistantServiceProvider extends ServiceProvider
             SearchRecordsTool::class, ListRecordsTool::class, GetRecordTool::class, GetTotalTool::class, AnswerSearchTool::class,
         ], self::TOOLS);
         $this->app->tag([PersonSubject::class, JobSubject::class, TradesmanSubject::class, NoSubject::class], self::REMEMBER_SUBJECTS);
+        $this->app->tag([CardEvidence::class], self::EVIDENCE_KINDS);
         $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, AcceptedTimeClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class, TradesmanSaidClaim::class], self::CLAIM_KINDS);
         $this->app->tag([TomorrowConfirmOffer::class, ReceiptConfirmationOffer::class], self::TEMPLATE_OFFERS);
         $this->app->tag([CustomerReplyCheck::class, SearchAnswerCheck::class, ConversationAnswerCheck::class, DictatedMessageCheck::class], self::CHECK_KINDS);
@@ -261,6 +267,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(self::TOOLS)));
         RememberSubjects::bind($this->app, self::REMEMBER_SUBJECTS);
+        EvidenceKinds::bind($this->app, self::EVIDENCE_KINDS);
         ClaimKinds::bind($this->app, self::CLAIM_KINDS);
         TemplateOffers::bind($this->app, self::TEMPLATE_OFFERS);
         CheckKinds::bind($this->app, self::CHECK_KINDS);

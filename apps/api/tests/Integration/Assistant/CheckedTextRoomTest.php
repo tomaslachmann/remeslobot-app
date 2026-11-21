@@ -17,6 +17,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim
 use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyAttempts;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
@@ -63,10 +64,14 @@ function checkedTextCall(string $appointment): ToolCall
     ], JSON_THROW_ON_ERROR));
 }
 
-/** Jádro s místností `$room` za asistenta pod stropem „proveď a oznam“ pro zákazníka `$person`. */
-function checkedTextOf(AssistantTurn $turn, string $room, string $person, bool $sends, string $appointment): mixed
+/**
+ * Jádro s místností `$room` za asistenta pod stropem „proveď a oznam“ pro zákazníka `$person`; bez `$person` za
+ * asistenta bez stropu z brány.
+ */
+function checkedTextOf(AssistantTurn $turn, string $room, ?string $person, bool $sends, string $appointment): mixed
 {
-    $actor = Actor::assistant($turn->companyId)->under(VerdictCeiling::gate(Verdict::ExecuteAndNotify, $person, true));
+    $actor = Actor::assistant($turn->companyId);
+    $actor = $person === null ? $actor : $actor->under(VerdictCeiling::gate(Verdict::ExecuteAndNotify, $person, true));
     $scope = new CheckedTextScope($room, CustomerReplyCheck::NAME, app(ReplyAttempts::class), $sends);
 
     return app(CheckedText::class)->of(checkedTextCall($appointment), new ToolRun($turn, "turn:{$turn->id}:1:0", $actor), $scope);
@@ -105,4 +110,15 @@ it('strop brány se u textu, který odejde hned, počítá v rozsahu zákazníka
 
     expect(GrantedAreas::$scopes)->toBe([$this->b->customerId])
         ->and($text)->toBeArray();
+});
+
+it('text, který odejde hned, bez stropu z brány neodejde ani s povolenou oblastí: platí nejpřísnější strop', function () {
+    GrantedAreas::install(true, onlyFor: $this->b->customerId);
+    $model = FakeModel::swap([ReplyTurns::checkPasses()]);
+
+    $text = checkedTextOf($this->turn, $this->roomB, null, true, $this->appointment);
+
+    expect($text)->toBeInstanceOf(ToolOutcome::class)
+        ->and($text->text)->toStartWith(ReplyCustomerTool::NOT_SENT)
+        ->and(ReplyTurns::checkCalls($model))->toBe([]);
 });

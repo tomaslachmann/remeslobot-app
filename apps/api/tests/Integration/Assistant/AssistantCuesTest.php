@@ -361,10 +361,10 @@ it('job watcher nad místností bez podnětu doběhne: tah nezačne, nezavolá m
     Queue::assertNothingPushed();
 });
 
-it('režim watcher je v registru jako kostra: bez zdrojů a se stropem volání', function () {
+it('režim watcher je v registru jako kostra: bez zdrojů a s vysokou pojistkou volání', function () {
     $mode = app(TurnModes::class)->of(AssistantMode::Watcher);
 
     expect($mode->sources())->toBe([])
-        ->and($mode->toolCallLimit())->toBe(4)
+        ->and($mode->toolCallLimit())->toBe(20)
         ->and($mode->parallelToolCalls())->toBeFalse();
 });

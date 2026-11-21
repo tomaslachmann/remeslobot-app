@@ -2,12 +2,10 @@
 
 namespace App\Domain\Assistant\ClaimChecks;
 
-use App\Domain\Actions\Actions;
-use App\Domain\Actions\Actor;
-use App\Domain\Actions\Result;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRestore;
+use App\Domain\Assistant\Internal\TurnResults;
 use App\Domain\Assistant\Internal\TurnSteps;
 use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Subjects\HistoryEnvelope;
@@ -38,7 +36,7 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class CheckFacts
 {
-    public function __construct(private TurnJournal $journal, private TurnQuestion $questions, private TurnSources $sources, private CustomerPersonas $personas, private TurnTools $tools, private RoomTimeline $timeline, private TurnRestore $restore, private Actions $actions) {}
+    public function __construct(private TurnJournal $journal, private TurnQuestion $questions, private TurnSources $sources, private CustomerPersonas $personas, private TurnTools $tools, private RoomTimeline $timeline, private TurnRestore $restore, private TurnResults $results) {}
 
     /**
      * @return list<array{kind: string, content: array<string, mixed>}>
@@ -102,9 +100,8 @@ final readonly class CheckFacts
     private function details(string $event, AssistantTurn $turn, TurnSteps $steps): array
     {
         $detailing = array_filter($this->tools->all(), fn (TurnTool $tool) => $tool instanceof ReachDetails);
-        $results = fn (string $tool): array => array_values(array_filter(array_map(fn (string $id) => $this->actions->outcomeOf(Actor::assistant($turn->companyId), $id), $steps->invocations($tool)), fn (?Result $result) => $result !== null));
 
-        return array_merge([], ...array_values(array_map(fn (ReachDetails $tool) => $tool->reachDetails($event, $turn, fn () => $results($tool->name())), $detailing)));
+        return array_merge([], ...array_values(array_map(fn (ReachDetails $tool) => $tool->reachDetails($event, $turn, fn () => $this->results->of($turn, $tool->name(), $steps)), $detailing)));
     }
 
     /**

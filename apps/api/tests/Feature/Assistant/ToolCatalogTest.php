@@ -42,7 +42,7 @@ use Tests\Support\Risk\RiskTool;
  * dnes registrovaný `customer`, `tradesman`, `dictation` (bez nástrojů, #268) a `watcher` (kostra,
  * #222): `phone` test ověří, až se jeho režim zaregistruje.
  */
-const MODE_CALL_LIMITS = ['customer' => 20, 'phone' => 20, 'tradesman' => 8, 'dictation' => 0, 'watcher' => 4, 'drawer_search' => 12];
+const MODE_CALL_LIMITS = ['customer' => 20, 'phone' => 20, 'tradesman' => 8, 'dictation' => 0, 'watcher' => 20, 'drawer_search' => 12];
 
 /** Režimy zákazníka: jeden nástroj na odpověď modelu (návrh §1.3). */
 const CUSTOMER_MODES = ['customer', 'phone'];

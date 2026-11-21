@@ -18,7 +18,8 @@ use RuntimeException;
  * Otevřený návrh v seedu (`{type, payload}`), který čeká na řemeslníka, stejnou akcí jako v aplikaci.
  * Návrh patří do rozhovoru řemeslníka; s `room` (telefon zákazníka) do jeho místnosti, kam patří
  * schválení odpovědi zákazníkovi. Místnost založí zpráva seedu mimo subjekt tahů běhu
- * ({@see TurnWorld::receiveAside()}).
+ * ({@see TurnWorld::receiveAside()}). Karta nad místností případu ({@see self::raiseInCaseRoom()}) žádnou zprávu
+ * nepřidá: složka, nad kterou se měří rozhodnutí, má jen to, co případ napsal.
  */
 final readonly class ProposalSeeds
 {
@@ -27,9 +28,9 @@ final readonly class ProposalSeeds
     /**
      * @return array{type: string, payload: array<string, mixed>, room: ?string}
      */
-    public static function parse(mixed $config, string $key): array
+    public static function parse(mixed $config, string $key, bool $withRoom = true): array
     {
-        $proposal = Shape::map($config, $key, ['type', 'payload', 'room']);
+        $proposal = Shape::map($config, $key, $withRoom ? ['type', 'payload', 'room'] : ['type', 'payload']);
 
         return [
             'type' => Shape::string($proposal['type'] ?? null, "{$key}.type"),
@@ -43,8 +44,28 @@ final readonly class ProposalSeeds
      */
     public function raise(TurnWorld $world, array $proposal, string $member): string
     {
-        $subject = $proposal['room'] === null ? [ConversationSubject::NAME, $member] : [RoomSubject::NAME, $this->room($world, $proposal['room'])];
-        $result = $this->proposals->raise(Actor::system($world->companyId), new RaiseProposal($proposal['type'], $subject[0], $subject[1], $proposal['payload'], 'eval:'.Str::uuid7()));
+        return $proposal['room'] === null
+            ? $this->store($world, $proposal, ConversationSubject::NAME, $member)
+            : $this->store($world, $proposal, RoomSubject::NAME, $this->room($world, $proposal['room']));
+    }
+
+    /**
+     * Návrh nad místností případu (subjekt tahů, kterou otevřely `fixtures.messages`), bez další zprávy.
+     * Případ nad rozhovorem řemeslníka místnost nemá a návrh se nezaloží.
+     *
+     * @param  array{type: string, payload: array<string, mixed>, room: ?string}  $proposal
+     */
+    public function raiseInCaseRoom(TurnWorld $world, array $proposal): string
+    {
+        return $this->store($world, $proposal, RoomSubject::NAME, $world->subject()->id());
+    }
+
+    /**
+     * @param  array{type: string, payload: array<string, mixed>, room: ?string}  $proposal
+     */
+    private function store(TurnWorld $world, array $proposal, string $subjectType, string $subjectId): string
+    {
+        $result = $this->proposals->raise(Actor::system($world->companyId), new RaiseProposal($proposal['type'], $subjectType, $subjectId, $proposal['payload'], 'eval:'.Str::uuid7()));
         $id = $result->data['proposal_id'] ?? null;
 
         return is_string($id) ? $id : throw new RuntimeException("Návrh ze seedu nešlo založit: {$result->reason}");

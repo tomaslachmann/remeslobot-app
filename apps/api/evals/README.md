@@ -478,4 +478,17 @@ decision:
 
 Seedy jsou stejné jako u `turn` (`fixtures`), `cue` je jen pro tenhle druh. Případ nemá `outcome` ani simulovaného zákazníka.
 
-Zatím chybí případ „po vrácené zprávě → ne znovu“: seed `fixtures` neumí zařadit a vrátit odchozí zprávu a seed vyřízených (zamítnutých) návrhů. Přidá se s nimi. TODO(#228)
+Co se v místnosti případu už stalo, seedují dva druhy (potřebují `member` a `messages`), oba stejnou cestou jako aplikace: řemeslník odpoví na kartu, konzumenti logu událostí odpověď hned provedou a složka nese výsledek.
+
+```yaml
+fixtures:
+  decided:             # karty nad místností případu, které řemeslník už rozhodl; odpověď ve tvaru typu návrhu
+    - proposal: {type: approval, payload: {text: 'Poslat paní Novákové poděkování?', command: {type: customer_reply, input: {initiated_by: assistant, reply: {text: 'Děkuji za zakázku.'}, reply_to_input_id: null}}}}
+      answer: {decision: decline}
+  returned:            # zprávy Báry, které řemeslník schválil a ještě ve frontě vrátil: `card` je věta karty, `text` zpráva
+    - {card: 'Poslat paní Novákové připomenutí termínu?', text: 'Dobrý den, připomínám čtvrtek v 9.'}
+```
+
+Tři zamítnuté karty téhož druhu za sebou v `decided` zapíšou paměť „nenavrhovat“ (`RememberRejectedKind`) a Bára ji má ve složce (`dossier-thrice-declined`). Vrácená zpráva je ve složce se stavem `undone` (`dossier-returned-message`). Schválená odpověď má původ `assistant`: mimo okno zpráv firmy ji drží tiché hodiny, vrátit jde i tak.
+
+Zatím chybí případ „už to řemeslníkovi řekla, podruhé to neopakuje“: seed neumí dřívější rozhodnutí a kroky Hlídače. TODO(#746)

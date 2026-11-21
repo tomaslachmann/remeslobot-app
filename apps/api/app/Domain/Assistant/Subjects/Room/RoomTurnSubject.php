@@ -95,7 +95,7 @@ final readonly class RoomTurnSubject implements ExistingSubject, TurnSubject
         $timezone = TurnClock::timezone();
         $jobs = $this->jobs->of($inputs->personId);
         $unheard = $inputs->isEmpty() ? [] : $this->confirmations->of(RoomRedirect::resolve($turn->subjectId)->id, $timezone);
-        // TODO(#261): přidat do kontextu zákaznického tahu dohody řemeslníka o termínech v příslušném rozsahu.
+        // TODO(#1220): přidat do kontextu zákaznického tahu volné dohody řemeslníka (i o termínech) v příslušném rozsahu.
         $room = [
             // Dnešek v pásmu firmy (#444), aby model přepočítal „příští středu“ na datum.
             ...TurnClock::day(TurnClock::now()),

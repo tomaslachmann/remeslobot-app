@@ -183,6 +183,23 @@ it('paměť k člověku v datech, dohody mimo data jako pokyn se zdrojem, samost
         ->and($dossier['autonomy'])->toBe([]);
 });
 
+// Řádek 1 tabulky #261: volná dohoda je ve složce; volných platí víc najednou, tón jen nejkonkrétnější.
+it('volné dohody jsou ve složce všechny, které subjekt pokrývají, vedle nejkonkrétnějšího tónu', function () {
+    $a = Appointments::scene();
+    $room = Dossiers::room($a->company, $a->customerId);
+    Rules::id(Rules::agree($a->company, 'free', 'company', null, 'Nabídky urguj po pěti dnech.'));
+    Rules::id(Rules::agree($a->company, 'tone', 'company', null, 'Zákazníkům tykám.'));
+    Rules::id(Rules::agree($a->company, 'free', 'person', $a->customerId, 'Panu Novákovi volej jen odpoledne.'));
+    Rules::id(Rules::agree($a->company, 'tone', 'person', $a->customerId, 'Panu Novákovi vykám.'));
+
+    expect(Dossiers::agreements($a->company, CueSubject::ROOM, $room))->toBe(implode("\n", [
+        'Dohody s řemeslníkem, které tu platí (řiď se jimi):',
+        '- (dohoda řemeslníka, rozsah person): „Panu Novákovi vykám.“ Řiď se tím, jak to řemeslník chce.',
+        '- (dohoda řemeslníka, rozsah person): „Panu Novákovi volej jen odpoledne.“ Řiď se tím, jak to řemeslník chce.',
+        '- (dohoda řemeslníka, rozsah company): „Nabídky urguj po pěti dnech.“ Řiď se tím, jak to řemeslník chce.',
+    ]));
+});
+
 it('čas firmy: pracovní doba, tiché hodiny, zahajované zprávy dnes a úsporný režim', function () {
     $a = Appointments::scene();
     $room = Dossiers::room($a->company, $a->customerId);

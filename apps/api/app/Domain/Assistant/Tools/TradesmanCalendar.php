@@ -35,7 +35,9 @@ final class TradesmanCalendar
      */
     public static function member(ToolRun $run): ?string
     {
-        return Principal::memberId($run->turn->companyId, $run->actor()->id);
+        $companyId = $run->turn->companyId;
+
+        return CompanyContext::run($companyId, fn () => Principal::memberId($companyId, $run->actor()->id));
     }
 
     /**

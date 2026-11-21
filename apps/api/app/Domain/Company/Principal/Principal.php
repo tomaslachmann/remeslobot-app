@@ -43,14 +43,15 @@ final readonly class Principal
      * Uživatel zastupovaného člena firmy `$companyId`: člen `$actingUserId`, za kterého parťák jedná, jinak
      * nejstarší vlastník ({@see Membership::eldestOwner()}); `null`, když za nikoho nejedná a firma aktivního
      * vlastníka nemá. Jediné místo pravidla „Toho, kdo má zakázku“ (#1061, #1171): jméno pro zákazníka
-     * ({@see self::of()}), kalendář Hlídače, krok v Rozhovoru, pracovní doba ve složce.
+     * ({@see self::of()}), kalendář Hlídače, krok v Rozhovoru, pracovní doba ve složce. Čte ve firmě z
+     * `CompanyContext::run()` volajícího (pod RLS jiné firmy vlastníka nenajde).
      *
      * TODO(#596): člen přiřazený k místnosti nebo zakázce (člen termínu nebo zakázky), až přiřazení bude; přibude
      * parametr subjektu a volající ho předají. Když nikdo, dál vlastník.
      */
     public static function memberId(string $companyId, ?string $actingUserId = null): ?string
     {
-        return $actingUserId ?? CompanyContext::run($companyId, fn () => Membership::eldestOwner($companyId));
+        return $actingUserId ?? Membership::eldestOwner($companyId);
     }
 
     /**

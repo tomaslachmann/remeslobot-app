@@ -7,6 +7,7 @@ use App\Domain\Company\Principal\Principal;
 use App\Domain\Conversation\Actions\AppendEntry;
 use App\Domain\Conversation\Conversation;
 use App\Domain\Conversation\EntryIds;
+use App\Support\Tenancy\CompanyContext;
 
 /**
  * Místo kroku parťáka v rozhovoru řemeslníka, za kterého Bára jednala (CONTEXT: Krok): záznam `step_ref`,
@@ -25,7 +26,7 @@ final readonly class StepEntries
      */
     public function place(string $companyId, ?string $userId, string $stepId, ?string $turnId = null): void
     {
-        $userId = Principal::memberId($companyId, $userId);
+        $userId = CompanyContext::run($companyId, fn () => Principal::memberId($companyId, $userId));
 
         if ($userId !== null) {
             $this->conversation->appendFromEvent(

@@ -67,8 +67,8 @@ final readonly class WindowTravel
             $arrival = $leg->before === null ? 0 : $minutes($leg->before->placeId, true);
             $departure = $leg->after === null ? 0 : $minutes($leg->after->placeId, false);
             $complete = $complete && $arrival !== null && $departure !== null;
-            $start = max($leg->window->start, ($leg->before?->at ?? $leg->window->start)->addMinutes($arrival ?? 0));
-            $end = min($leg->window->end, ($leg->after?->at ?? $leg->window->end)->subMinutes($departure ?? 0));
+            $start = max($leg->window->start, ($leg->before->at ?? $leg->window->start)->addMinutes($arrival ?? 0));
+            $end = min($leg->window->end, ($leg->after->at ?? $leg->window->end)->subMinutes($departure ?? 0));
             if ($start < $end && ($free->minutes === null || $start->addMinutes($free->minutes) <= $end)) {
                 $windows[] = new TimeRange($start, $end);
             }

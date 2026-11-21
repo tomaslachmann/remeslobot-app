@@ -136,8 +136,7 @@ it('odeslaná nabídka se ztlumí 14 dní po odeslání; zpráva zákazníka po 
     }
     $quote = sentQuote($this, $resent);
     // Zpráva dostane výslovný čas minutu po odeslání; čas zápisu dávají hodiny databáze, ne cestování v čase.
-    $message = Rooms::sms($this->firm, '+420777000132', 'Ještě si to rozmyslím.');
-    CompanyActions::run($this->firm, new RunStatement('update room_messages set created_at = ? where id = ?', [CarbonImmutable::now()->addMinute()->toIso8601String(), $message->messageId]));
+    Rooms::writtenAt($this->firm, Rooms::sms($this->firm, '+420777000132', 'Ještě si to rozmyslím.'), CarbonImmutable::now()->addMinute()->toIso8601String());
     $this->travel(13)->days();
     expect(Quotes::run($this->firm, new EditQuote($quote, 2, Quotes::content('Druhá verze')))->ok())->toBeTrue()
         ->and(Quotes::run($this->firm, new SendQuote($quote, 3))->ok())->toBeTrue();

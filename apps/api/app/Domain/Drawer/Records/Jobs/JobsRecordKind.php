@@ -267,7 +267,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
     /**
      * Co o zakázce ukáže řádek výpisu i hlavička detailu: větu stavu z registru vět, průběh
      * z domluvených termínů a nabídku bez odpovědi. Uzavřená zakázka větu, průběh ani nabídku nemá (i když
-     * nabídka visí ve stavu `sent`, na zákazníka už nic nečeká, #1304); odznak
+     * nabídka visí ve stavu `sent`, na zákazníka už nic nečeká, #1295); odznak
      * hotové, ztracené a zrušené zakázky je otevřená otázka zakladatele a aplikace u ní ukáže
      * slovo stavu. Průběh má každá otevřená zakázka s domluveným termínem, i nabídnutá se
      * zaměřením (zakladatel 10. 11. 2026: „I domluvená a nabídnutá“). Průběh je jen pro aplikaci:

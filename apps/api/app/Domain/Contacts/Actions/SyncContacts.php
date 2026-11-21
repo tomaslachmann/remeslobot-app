@@ -44,6 +44,10 @@ final readonly class SyncContacts implements CustomerNever, ExpectsVersion, Forg
             throw new Rejection('invalid_contact_sync', 'Neplatná synchronizace kontaktů.');
         }
         Contacts::lock();
+        if ($this->access === 'none') {
+            Contacts::privacy($userId)->delete();
+            Contacts::questions($userId)->delete();
+        }
         /** @var object{id: string, access: string, version: int}|null $state */
         $state = Contacts::state($userId)->first();
         $version = $state->version ?? 0;

@@ -56,6 +56,9 @@ Route::middleware('user')->group(function () {
     Route::put('/devices/{device}', DeviceController::class)->whereUuid('device')->middleware('idempotent')->name('devices.update');
 
     Route::middleware('company')->group(function () {
+        Route::put('/companies/{company}/contacts/privacy', [ContactController::class, 'privacy'])->whereUuid('company')->middleware('idempotent')->name('contacts.privacy');
+        Route::get('/companies/{company}/contacts/questions', [ContactController::class, 'questions'])->whereUuid('company')->name('contacts.questions');
+        Route::put('/companies/{company}/contacts/questions/{person}', [ContactController::class, 'answer'])->whereUuid(['company', 'person'])->middleware('idempotent')->name('contacts.answer');
         Route::get('/companies/{company}/contacts/key', [ContactController::class, 'key'])->whereUuid('company')->name('contacts.key');
         Route::get('/companies/{company}/contacts', [ContactController::class, 'state'])->whereUuid('company')->name('contacts.state');
         Route::put('/companies/{company}/contacts', [ContactController::class, 'sync'])->whereUuid('company')->middleware('idempotent')->name('contacts.sync');

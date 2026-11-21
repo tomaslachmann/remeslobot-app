@@ -36,10 +36,15 @@ final readonly class ErasePersonContacts implements Action, CustomerNever, FreeF
         /** @var list<string> $users */
         $users = Membership::query()->orderBy('user_id')->pluck('user_id')->unique()->values()->all();
         foreach ($users as $userId) {
-            UserContext::run($userId, function () use ($context, $userId, $numbers): void {
-                $key = app(ContactKeys::class)->forUser($userId);
-                $hashes = array_map(fn (string $number) => hash_hmac('sha256', $number, $key), $numbers);
+            UserContext::run($userId, function () use ($context, $userId, $numbers, $person): void {
+                $hashes = [];
+                if ($numbers !== [] && (Contacts::hashes($userId)->exists() || Contacts::privacy($userId)->exists())) {
+                    $key = app(ContactKeys::class)->forUser($userId);
+                    $hashes = array_map(fn (string $number) => hash_hmac('sha256', $number, $key), $numbers);
+                }
                 Contacts::hashes($userId)->whereIn('hmac', $hashes)->delete();
+                Contacts::privacy($userId)->whereIn('hmac', $hashes)->delete();
+                Contacts::questions($userId)->where('person_id', $person->id)->delete();
                 Contacts::forgetSyncInputs($context, $userId);
                 /** @var object{id: string, version: int}|null $state */
                 $state = Contacts::state($userId)->first();

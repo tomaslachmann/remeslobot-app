@@ -31,7 +31,6 @@ use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
-use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 
 /**
@@ -78,6 +77,8 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
     public const array TRAVEL = [
         'counted' => 'Okna už počítají s dojezdem od termínu, který má řemeslník ten den před oknem, a k termínu po něm. drive_from_previous_minutes a drive_to_next_minutes u okna jsou minuty jízdy bez provozu, o které je zkrácené; rezervu k nim nikdo nepřidal. Dojezd z domu nebo dílny řemeslníka okna nepočítají.',
         'incomplete' => 'Okna počítají s dojezdem od termínu před oknem a k termínu po něm jen tam, kde šel zjistit: kde je u okna drive_from_previous_minutes nebo drive_to_next_minutes null, dojezd neznáš a okno je na té straně jen podle kalendáře. Čísla jsou minuty jízdy bez provozu, rezervu k nim nikdo nepřidal. Dojezd z domu nebo dílny řemeslníka okna nepočítají.',
+        // Bez cíle má {@see TravelDestination} vždy důvod; obecná věta je jen pojistka.
+        'no_destination' => 'Okna jsou jen podle kalendáře, s dojezdem od ostatních termínů toho dne nepočítají: není známo, kam by řemeslník jel.',
         TravelDestination::NO_JOB => 'Okna jsou jen podle kalendáře, s dojezdem od ostatních termínů toho dne nepočítají: zákazník nemá otevřenou zakázku, takže není známo, kam by řemeslník jel.',
         TravelDestination::MANY_JOBS => 'Okna jsou jen podle kalendáře, s dojezdem od ostatních termínů toho dne nepočítají: zákazník má víc otevřených zakázek a není jasné, ke které se ptá. Pošli job_id té zakázky.',
         TravelDestination::NO_ADDRESS => 'Okna jsou jen podle kalendáře, s dojezdem od ostatních termínů toho dne nepočítají: zakázka zákazníka nemá adresu, kde se bude pracovat.',
@@ -162,12 +163,8 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
             'to' => (string) $input->to,
             'earliest_start' => IsoTimeRange::instantIn($free->earliest, $timezone),
             'minutes' => $free->minutes,
-            'travel' => self::TRAVEL[$travelled->coverage === TravelCoverage::NoDestination ? $destination->reason : $travelled->coverage->value],
-            'windows' => array_map(fn (TravelledWindow $window) => [
-                'id' => new FreeWindow($company->id, $worker, $kind, $window->during, $free->minutes)->id,
-                ...IsoTimeRange::toFieldsIn($window->during, $timezone),
-                ...self::drive($window),
-            ], $travelled->windows),
+            'travel' => self::TRAVEL[($travelled->coverage === TravelCoverage::NoDestination ? $destination->reason : null) ?? $travelled->coverage->value],
+            'windows' => array_map(fn (TravelledWindow $window) => ['id' => new FreeWindow($company->id, $worker, $kind, $window->during, $free->minutes)->id, ...IsoTimeRange::toFieldsIn($window->during, $timezone), ...self::drive($window)], $travelled->windows),
         ]);
     }
 

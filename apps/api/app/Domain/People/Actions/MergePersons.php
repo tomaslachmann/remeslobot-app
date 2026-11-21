@@ -64,7 +64,7 @@ final readonly class MergePersons implements Action, AlwaysConfirm, ConcernsCust
         $locked = self::lockInOrder($fromId, $intoId);
         [$from, $into] = [$locked[$fromId], $locked[$intoId]];
         if (PersonMerge::anyMerged($fromId, $intoId)) {
-            throw new Rejection('person_already_merged', 'Jeden z lidí už je sloučený s někým jiným.');
+            throw new Rejection('person_already_merged', 'Jeden z lidí už je sloučený.');
         }
 
         foreach (app(MergeSteps::class)->all() as $step) {

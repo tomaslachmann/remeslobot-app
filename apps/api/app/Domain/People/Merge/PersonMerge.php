@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
  * Sloučení člověka `from_person_id` do `into_person_id` (#1110), zapisuje ho jen {@see MergePersons}.
@@ -17,8 +18,13 @@ use Illuminate\Support\Str;
  *
  * TODO(#296): výmaz člověka dohledá přes sloučení i jeho stará ID: `action_invocations.input.personId`
  * (`NamePerson`, `RecordPersonNameForms`) a ostatní záznamy nesou ID, které člověk měl v době zápisu.
- * TODO(#1113): zápisové akce modulu People přes ID sloučeného člověka odmítnout kódem `person_merged`,
- * nepřesměrovat (rozhodnutí koordinátora 21. 11. 2026); dnes to nenastane, sloučení volá až #1113.
+ * TODO(#1113): než D zapojí sloučení, musí to platit všude (rozhodnutí koordinátora 21. 11. 2026, dnes to
+ * nenastane, `MergePersons` nikdo nevolá):
+ * - Čtecí cesty sloučené lidi vynechají nebo přesměrují, ne jen Šuplík: `PersonSearch::byName`,
+ *   `PersonTargets`, `RoomAssignmentController`, `RoomAssignmentMatch` a `DictationContext`.
+ * - Zápisy přes ID sloučeného člověka se odmítnou kódem `person_merged`, nepřesměrují se, a to ve všech
+ *   modulech (lidé, místnosti i `AssignRoom`, zakázky, paměť, pravidla s rozsahem člověka). Vložení
+ *   s odkazem na člověka souběžné se sloučením musí počkat na zámek člověka, nebo skončit odmítnutím.
  *
  * @property string $id
  * @property string $company_id
@@ -42,8 +48,11 @@ final class PersonMerge extends Model
     public static function currentId(string $personId): string
     {
         $id = strtolower($personId);
+        $visited = [];
 
         while (Str::isUuid($id) && is_string($into = self::query()->where('from_person_id', $id)->value('into_person_id'))) {
+            // Pojistka: `MergePersons` cyklus nezapíše, databáze by ho ale dovolila.
+            $visited[$id] = isset($visited[$id]) ? throw new LogicException("Sloučení lidí tvoří cyklus přes {$id}.") : true;
             $id = $into;
         }
 
@@ -58,7 +67,9 @@ final class PersonMerge extends Model
      */
     public static function withoutMerged(Builder $persons): Builder
     {
-        return $persons->whereNotExists(fn (QueryBuilder $merges) => $merges->from('person_merges')->whereColumn('person_merges.from_person_id', 'persons.id'));
+        return $persons->whereNotExists(fn (QueryBuilder $merges) => $merges->from('person_merges')
+            ->whereColumn('person_merges.company_id', 'persons.company_id')
+            ->whereColumn('person_merges.from_person_id', 'persons.id'));
     }
 
     /** Jestli je některý z lidí už sloučený do jiného. */

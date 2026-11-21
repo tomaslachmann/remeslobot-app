@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Replies\Owed;
 
 use App\Domain\Appointments\Confirmations\UnheardConfirmations;
 use App\Domain\Assistant\Replies\Waiting\WaitingForTradesman;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\Actions\UnassignRoom;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
@@ -56,11 +57,12 @@ final readonly class OwedTemplates
      * Totéž pro šablonu, kterou zákazníkovi zahajuje myšlení (potvrzení přijetí, #227), bez výjimky nepotvrzeného
      * termínu: ta je pro pojistku #793 po reakci tahu se zákazníkem, ne důvod poslat z myšlení slib nebo „děkuji za
      * zprávu“ zákazníkovi, který reakci už má (rozhodnutí orchestrátora 21. 11. 2026, review #1261 S1). Karta se
-     * za čekající počítá každá.
+     * za čekající počítá každá, v místnosti i nad subjektem `$about` tahu (zakázka zákazníka): slib, který zákazník má
+     * kvůli kartě nad zakázkou, podruhé nedostane (review #1261 L2).
      */
-    public function owedInitiated(string $roomId, string $template, ?InitiatedBy $origin, string $replyTo): bool
+    public function owedInitiated(string $roomId, string $template, ?InitiatedBy $origin, string $replyTo, ?SubjectRef $about = null): bool
     {
-        return ! $this->stopped($roomId, $template, $origin, $replyTo) && $this->awaited($roomId, $template, $replyTo, null);
+        return ! $this->stopped($roomId, $template, $origin, $replyTo) && $this->awaited($roomId, $template, $replyTo, null, $about);
     }
 
     /**
@@ -79,10 +81,10 @@ final readonly class OwedTemplates
     }
 
     /** Čeká zákazník na reakci, kterou šablona dá, a nezadrží ji slib čekající na řemeslníka? */
-    private function awaited(string $roomId, string $template, string $replyTo, ?string $turnId): bool
+    private function awaited(string $roomId, string $template, string $replyTo, ?string $turnId, ?SubjectRef $about = null): bool
     {
         return ! $this->responses->respondedTo($roomId, $replyTo)
-            && ($this->templates->get($template)->repeatsWhileAwaitingAnswer() || ! $this->waiting->withholds($roomId, $template, $turnId));
+            && ($this->templates->get($template)->repeatsWhileAwaitingAnswer() || ! $this->waiting->withholds($roomId, $template, $turnId, $about));
     }
 
     /**

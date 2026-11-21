@@ -21,12 +21,15 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyC
 use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Silence\SilenceCommand;
 use App\Domain\Assistant\Modes\Watcher\Decisions\StoredDossierDecisions;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\TemplateDraft;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\ApprovedTemplates;
 use Illuminate\Support\ServiceProvider;
 
 /**
  * Hlídač mimo samotný režim ({@see WatcherMode} registruje modul tahu): podněty a jejich spouštěč
- * (#222), stráže podnětů (#223), rozhodnutí ve složce a jejich události a příkazy `cues` a `silence` (metrika mlčení, #1138).
+ * (#222), stráže podnětů (#223), rozhodnutí ve složce a jejich události a příkazy `cues` a `silence` (metrika mlčení, #1138)
+ * a ověření schválené karty se zprávou ze šablony z myšlení (#227).
  * Registruje se po modulu tahu parťáka, spouštěč podnětů tak zůstává posledním konzumentem tahu.
  */
 final class WatcherServiceProvider extends ServiceProvider
@@ -39,6 +42,8 @@ final class WatcherServiceProvider extends ServiceProvider
         $this->app->tag([ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, EveningBriefingGuard::class, SpendingCapGuard::class, SoftCapBatchGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class, CustomerStepGuard::class], self::CUE_GUARDS);
         CueGuards::bind($this->app, self::CUE_GUARDS);
         $this->app->bind(DossierDecisions::class, StoredDossierDecisions::class);
+        // Schválená karta se šablonou z myšlení skládá zprávu stejně jako nástroj (#227).
+        $this->app->bind(ApprovedTemplates::class, TemplateDraft::class);
 
         $this->app->tag([CueTrigger::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([CueRecorded::class, CueUpdated::class, DecisionRecorded::class], EventsServiceProvider::TYPES);

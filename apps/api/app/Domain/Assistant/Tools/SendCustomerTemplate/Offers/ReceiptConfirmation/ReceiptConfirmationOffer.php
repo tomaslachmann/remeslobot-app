@@ -18,7 +18,8 @@ use App\Domain\Rooms\RoomTimeline;
  *   ({@see WaitingForTradesman::cardWaits()}), i z tohoto tahu (review #1261 S3);
  * - zákazník šablonu potřebuje ({@see OwedTemplates::owedInitiated()}, stejné pravidlo jako v rozhovoru se zákazníkem,
  *   jen bez výjimky nepotvrzeného termínu, review #1261 S1): napsal, na poslední zprávu nic nemá, potvrzení k ní ještě
- *   nedostal (ani vrácené či stažené) a slib, že se řemeslník ozve, už nemá z dřívějška (review #1261 S2).
+ *   nedostal (ani vrácené či stažené) a slib, že se řemeslník ozve, už nemá z dřívějška (review #1261 S2), ani kvůli
+ *   kartě nad zakázkou (review #1261 L2).
  */
 final readonly class ReceiptConfirmationOffer implements TemplateOffer
 {
@@ -54,7 +55,7 @@ final readonly class ReceiptConfirmationOffer implements TemplateOffer
             return self::TRADESMAN_UNAWARE;
         }
 
-        return $this->owed->owedInitiated($room, ReceiptConfirmationTemplate::NAME, InitiatedBy::Assistant, $input->id) ? [] : self::NOTHING_TO_CONFIRM;
+        return $this->owed->owedInitiated($room, ReceiptConfirmationTemplate::NAME, InitiatedBy::Assistant, $input->id, $focus['proposal_subject']) ? [] : self::NOTHING_TO_CONFIRM;
     }
 
     public function messageKey(array $ids, string $key): string

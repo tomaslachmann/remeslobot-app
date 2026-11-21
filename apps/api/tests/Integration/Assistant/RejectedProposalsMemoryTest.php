@@ -7,6 +7,7 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventLog;
 use App\Domain\Memories\Memory;
 use App\Domain\Proposals\Events\ProposalSettled;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\RoomCustomer;
@@ -69,6 +70,15 @@ function rejectionMemories(Company $company): array
     return CompanyContext::run($company->id, fn () => Memory::query()->where('origin', 'observed')->orderBy('id')->get()->all());
 }
 
+/** Stav návrhů a událostí vyřízení pro hlášku selhání. */
+function rejectionDebug(Company $company): string
+{
+    return CompanyContext::run($company->id, fn () => (string) json_encode([
+        'proposals' => Proposal::query()->orderBy('created_at')->get(['id', 'status', 'outcome', 'settled_at'])->toArray(),
+        'memories' => Memory::query()->count(),
+    ], JSON_UNESCAPED_UNICODE));
+}
+
 /** @return array{Company, string, string} */
 function rejectionScene(): array
 {
@@ -110,7 +120,7 @@ it('víc zamítnutí zpracovaných v jedné dávce zapíše jednu paměť', func
     }
     Turns::drainEvents();
 
-    expect(rejectionMemories($company))->toHaveCount(1);
+    expect(rejectionMemories($company))->toHaveCount(1, rejectionDebug($company));
 });
 
 it('třetí zamítnutí zapíše paměť, i když řemeslník mezitím schválil další návrh', function () {
@@ -122,7 +132,7 @@ it('třetí zamítnutí zapíše paměť, i když řemeslník mezitím schválil
     rejectionAnswer($company, $user, $room, 'approve');
     Turns::drainEvents();
 
-    expect(rejectionMemories($company))->toHaveCount(1);
+    expect(rejectionMemories($company))->toHaveCount(1, rejectionDebug($company));
 });
 
 it('schválení řadu přeruší', function () {

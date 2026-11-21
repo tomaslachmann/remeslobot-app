@@ -60,7 +60,7 @@ final readonly class RememberRejectedKind implements PreparesCue
         }
         $text = self::text($label);
 
-        if ($this->streak->of($proposal, $kind) >= self::THRESHOLD && ! $this->remembered($personId, $text)) {
+        if ($this->streak->of($proposal, $event, $kind) >= self::THRESHOLD && ! $this->remembered($personId, $text)) {
             $this->actions->run(Actor::system($event->companyId), new RememberMemory(
                 MemorySubject::Person->value, $personId, MemoryKind::Preference->value, $text, MemoryOrigin::Observed->value, originRef: $proposal->id,
             ), "rejected-kind:{$proposal->id}");

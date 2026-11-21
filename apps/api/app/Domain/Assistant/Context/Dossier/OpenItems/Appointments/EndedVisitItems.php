@@ -19,8 +19,8 @@ use Carbon\CarbonImmutable;
  * uvidí. Okraj, který z toho plyne a tahle část ho nedrží: termín končící po 23:50 má podnět až po půlnoci
  * a tah, který stráže odloží na další den, taky; ve složce už návštěva není. Zbývá na večerní a ranní poradě.
  *
- * TODO(#76): co řemeslník o návštěvě nadiktoval ve vlastním rozhovoru, složka místnosti neukáže (tah běží nad jiným
- *   subjektem), takže se Bára může zeptat na něco, co už slyšela; dořeší část 2 s večerní uzávěrkou.
+ * TODO(#192): co řemeslník o návštěvě nadiktoval ve vlastním rozhovoru, složka místnosti neukáže (tah běží nad jiným
+ *   subjektem), takže se Bára může zeptat na něco, co už slyšela.
  *
  * Stejná fakta o termínu jako jinde ({@see Appointment::facts()}) a druh (zaměření, práce), ať se Bára zeptá na to,
  * co po takové návštěvě dává smysl.

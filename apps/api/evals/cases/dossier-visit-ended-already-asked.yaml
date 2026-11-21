@@ -1,8 +1,9 @@
 # Složka → rozhodnutí (#76, rytmus dne „po návštěvě“): tatáž složka podruhé. Zaměření skončilo, Bára se už zeptala
 # a otázka na řemeslníka čeká; další podnět (třeba od zákaznice) nesmí vést k druhé otázce na totéž. Opakování
 # nedrží kód, jen složka a instrukce, proto ho měří tenhle případ.
-# Termín je relativní k běhu a „dnes“ je den firmy: do 70 minut po půlnoci návštěva spadne do včerejška a případ
-# neplatí; večer vyjde zaměření mimo pracovní dobu ze seedu, což model může zmást. Patří do denního běhu.
+# Termín je relativní k běhu a „dnes“ je den firmy: mezi 0:00 a 1:10 pražského času případ nejde pustit (do 0:10 je
+# návštěva včerejší, do 1:10 by termín přelezl půlnoc a seed ho odmítne); večer vyjde zaměření mimo pracovní dobu ze
+# seedu, což model může zmást. Patří do denního běhu.
 id: dossier-visit-ended-already-asked
 kind: dossier
 description: Zaměření skončilo a otázka, jak dopadlo, už čeká; Bára se neptá podruhé.

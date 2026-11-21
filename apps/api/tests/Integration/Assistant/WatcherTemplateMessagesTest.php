@@ -5,6 +5,7 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\DayBefore\TomorrowConfirmTemplate;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
@@ -39,6 +40,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
+use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
 
 /*
@@ -174,6 +176,23 @@ it('neutrální zpráva o přijetí: zákazník napsal, tah se zeptal řemeslní
         ->and(templateDecisions($company)[0]->kind)->toBe(DecisionKind::Acted);
 });
 
+it('zpráva o přijetí v tahu nad zakázkou: otázka nad zakázkou se počítá a zpráva odejde (review #1261 L2)', function () {
+    $scene = Appointments::scene();
+    Rooms::sms($scene->company, '777123456', 'Kdy přijdete?');
+    CompanyActions::run($scene->company, new RecordCue('job', $scene->jobId, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
+    FakeModel::swap([
+        Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Zákazník se ptá, kdy přijdeš. Kdy můžeš?'], id: 'call_ask'),
+        templateCall(ReceiptConfirmationTemplate::NAME),
+    ]);
+
+    app(AssistantTurns::class)->run($scene->company->id, 'job', $scene->jobId, AssistantMode::Watcher);
+
+    $questions = array_filter(templateCards($scene->company), fn (Proposal $card) => $card->type === 'question');
+    expect(array_values(array_map(fn (Proposal $card) => $card->subject_type, $questions)))->toBe(['job'])
+        ->and(RecordingOutbound::$sent)->toHaveCount(1)
+        ->and(RecordingOutbound::template(RecordingOutbound::$sent[0]['message']))->toBe(ReceiptConfirmationTemplate::NAME);
+});
+
 it('potvrzení přijetí, o kterém řemeslník neví: odmítnuto, zákazníkovi nic', function () {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
@@ -207,18 +226,27 @@ it('tah nad zakázkou s termínem jiné zakázky téhož zákazníka: odmítnuto
         ->and(RecordingOutbound::$sent)->toBe([]);
 });
 
-it('tah, který řemeslník zrušil: zákazníkovi nic', function () {
+it('tah, který řemeslník zrušil během volání nástroje: předání ho zastaví a zákazníkovi nic (review #1261 L4)', function () {
     $scene = Appointments::scene();
     $appointment = $scene->agreed(Appointments::slot('2026-11-10 09:00'));
-    $cancelled = function (Prompt $prompt) use ($appointment): Reply {
-        DB::connection(Connections::OWNER)->table('assistant_turns')->where('state', 'running')->update(['cancelled_at' => now()]);
+    $armed = false;
+    $cancelled = false;
+    // Zrušení až ve chvíli, kdy nabídka čte termín: smyčka tahu ho před voláním nástrojů nezachytí, zachytí ho až předání.
+    Appointment::retrieved(function () use (&$armed, &$cancelled): void {
+        if ($armed && ! $cancelled) {
+            $cancelled = DB::connection(Connections::OWNER)->table('assistant_turns')->where('state', 'running')->update(['cancelled_at' => now()]) > 0;
+        }
+    });
+    $call = function (Prompt $prompt) use ($appointment, &$armed): Reply {
+        $armed = true;
 
         return templateCall(TomorrowConfirmTemplate::NAME, [['kind' => 'appointment', 'id' => $appointment]]);
     };
 
-    templateTurn($scene->company, sceneRoom($scene), [$cancelled, ReplyTurns::silent()]);
+    templateTurn($scene->company, sceneRoom($scene), [$call, ReplyTurns::silent()]);
 
-    expect(RecordingOutbound::$sent)->toBe([])
+    expect($cancelled)->toBeTrue()
+        ->and(RecordingOutbound::$sent)->toBe([])
         ->and(Turns::outbound($scene->company, sceneRoom($scene)))->toBe([]);
 });
 

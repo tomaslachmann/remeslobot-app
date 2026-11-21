@@ -6,6 +6,7 @@ use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Company\Company;
 use App\Domain\People\Actions\SetContactRefusal;
+use App\Domain\Rooms\Actions\UnassignRoom;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -29,8 +30,8 @@ use Tests\Support\Proposals;
  * | Situace | Výsledek |
  * |---|---|
  * | zákazník napsal a nic nedostal | dluží se |
- * | šablona k téže zprávě čeká, odešla, je vrácená řemeslníkem nebo stažená | nedluží se |
- * | šablona k téže zprávě nedoručená | dluží se znovu |
+ * | šablona k téže zprávě čeká, odešla, je vrácená řemeslníkem nebo stažená s rozhodnutím nebo kartou | nedluží se |
+ * | šablona k téže zprávě nedoručená nebo stažená vrácením přiřazení (`room_unassigned`, review #1277 S1) | dluží se znovu |
  * | zákazník má slib (předání nebo potvrzení přijetí), karta řemeslníkovi čeká a napsal znovu | druhý slib se nedluží |
  * | totéž bez čekající karty | dluží se |
  * | zákaz kontaktu u původu, který ho drží | nedluží se, `refused()`; odpověď ani šablona bez původu zastavené nejsou |
@@ -49,9 +50,9 @@ function owedTemplate(Company $company, string $room, string $template, string $
     return CompanyContext::run($company->id, fn (): bool => app(OwedTemplates::class)->owed($room, $template, $origin, $replyTo, null));
 }
 
-function owedStatus(string $messageId, OutboundStatus $status): void
+function owedStatus(string $messageId, OutboundStatus $status, ?string $reason = null): void
 {
-    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $messageId)->update(['status' => $status->value]);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $messageId)->update(['status' => $status->value, 'status_reason' => $reason]);
 }
 
 it('zákazník napsal a nic nedostal: potvrzení přijetí se mu dluží', function () {
@@ -61,13 +62,13 @@ it('zákazník napsal a nic nedostal: potvrzení přijetí se mu dluží', funct
     expect(owedTemplate($company, $customer['room'], ReceiptConfirmationTemplate::NAME, $customer['input']))->toBeTrue();
 });
 
-it('potvrzení k téže zprávě už je: nedluží se, ani vrácené či stažené; nedoručené znovu ano', function (?OutboundStatus $status, bool $owed) {
+it('potvrzení k téže zprávě už je: nedluží se, ani vrácené či stažené; nedoručené a stažené vrácením přiřazení znovu ano', function (?OutboundStatus $status, bool $owed, ?string $reason = null) {
     $company = Companies::create('Hájek podlahy');
     $customer = Outbound::customer($company);
     $sent = Outbound::send($company, $customer['room'], new ReceiptConfirmationTemplate, InitiatedBy::Handoff, $customer['input']);
     expect($sent->ok())->toBeTrue();
     if ($status !== null) {
-        owedStatus(Outbound::queued($company, $sent)->id, $status);
+        owedStatus(Outbound::queued($company, $sent)->id, $status, $reason);
     }
 
     expect(owedTemplate($company, $customer['room'], ReceiptConfirmationTemplate::NAME, $customer['input']))->toBe($owed);
@@ -76,6 +77,8 @@ it('potvrzení k téže zprávě už je: nedluží se, ani vrácené či stažen
     'odeslané' => [OutboundStatus::Sent, false],
     'vrácené řemeslníkem' => [OutboundStatus::Undone, false],
     'stažené' => [OutboundStatus::Withdrawn, false],
+    'stažené stropem' => [OutboundStatus::Withdrawn, false, 'initiated_limit'],
+    'stažené vrácením přiřazení' => [OutboundStatus::Withdrawn, true, UnassignRoom::REPLY_WITHDRAWN],
     'nedoručené' => [OutboundStatus::Failed, true],
 ]);
 

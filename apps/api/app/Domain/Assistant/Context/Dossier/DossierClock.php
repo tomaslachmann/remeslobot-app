@@ -6,7 +6,7 @@ use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Calendar\CalendarNotConfigured;
 use App\Domain\Calendar\CompanyCalendar;
 use App\Domain\Company\Company;
-use App\Domain\Company\Membership;
+use App\Domain\Company\Principal\Principal;
 use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
 use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
@@ -58,14 +58,14 @@ final readonly class DossierClock
     }
 
     /**
-     * Pracovní doba vlastníka firmy z kalendáře; `null`, když kalendář nastavený není.
-     * TODO(#596): člověk přiřazený k místnosti nebo zakázce místo vlastníka.
+     * Pracovní doba zastupovaného člena ({@see Principal::memberId()}) z kalendáře; `null`, když kalendář
+     * nastavený není.
      *
      * @return list<string>|null
      */
     private function workingHours(Company $company, CarbonImmutable $now): ?array
     {
-        $owner = Membership::eldestOwner($company->id);
+        $owner = Principal::memberId($company->id);
         $known = $owner === null ? null : $this->calendar->known($owner, new TimeRange($now, $now->addMinute()));
 
         return $known === null || $known instanceof CalendarNotConfigured ? null : self::week($known->snapshot->workingHours);

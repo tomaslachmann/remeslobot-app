@@ -61,7 +61,7 @@ final readonly class ToolCalls
     public function __construct(
         private ToolGate $gate,
         private GateDecisions $decisions,
-        private TurnJournal $journal,
+        private ToolStepJournal $journal,
         private TouchedMemories $memories,
         private RejectedCallSteps $rejected,
         private TurnTools $tools,

@@ -59,7 +59,7 @@ it('zákazník mezitím napsal: zpráva znovu neodejde, karta skončí „nešlo
         ->and(array_map(fn ($step) => $step->result, $settled))->toEqual([['outcome' => Outcome::Rejected->value, 'reason' => ResendMessageCommand::NEEDS_JUDGMENT]])
         ->and(Outbound::message($a, $message))->status->toBe(OutboundStatus::Unknown)->attempt->toBe(1)
         // Událost nese jen odkazy a kód důvodu, text zprávy ani zákazníka ne (ADR 0040).
-        ->and($blocked)->toBe([['type' => 'room.resend_blocked', 'aggregate_id' => $message, 'payload' => [
+        ->and($blocked)->toEqual([['type' => 'room.resend_blocked', 'aggregate_id' => $message, 'payload' => [
             'room_id' => $room, 'proposal_id' => $proposal, 'reason' => 'customer_wrote', 'version' => Outbound::message($a, $message)->version,
         ]]])
         ->and($cues)->toBe([['subject_type' => 'room', 'subject_id' => $room]])

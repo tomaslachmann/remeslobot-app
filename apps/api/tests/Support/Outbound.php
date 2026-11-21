@@ -220,6 +220,8 @@ final class Outbound
      * Řemeslník nastaví okno, kdy parťák smí zákazníkům sám psát. Okno je dohoda (#260) a dohoda platí od zápisu;
      * zápis proto proběhne na začátku roku 2026, ať okno platí i v čase, kam test hodiny posune (i dozadu).
      * Hodiny databáze zápis nepotřebuje, platnost dohody počítá z hodin PHP.
+     * Past: test, který posune hodiny před {@see self::WINDOW_FROM} (plus sekundu za každé okno), dostane tiše výchozí
+     * okno, protože dohoda ještě neplatí. Takový test pomocník nepodporuje; zápis změny okna pak patří přímo do testu.
      *
      * @param  array<mixed>  $week
      */

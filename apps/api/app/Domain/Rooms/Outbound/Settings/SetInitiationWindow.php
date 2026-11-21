@@ -30,7 +30,11 @@ final readonly class SetInitiationWindow implements Action, AlwaysConfirm, Conce
      */
     public function __construct(public array $week) {}
 
-    /** Výsledek zápisu dohody (`rule_version_id`); stejné okno vrátí platnou verzi beze změny. */
+    /**
+     * Platná dohoda o okně (`rule_id`, `rule_version_id`); stejné okno vrátí platnou verzi beze změny.
+     *
+     * @return array{rule_id: string, rule_version_id: string}
+     */
     public function handle(ActionContext $context): array
     {
         OutboundSettingsWrite::tradesmanOnly($context);
@@ -39,13 +43,16 @@ final readonly class SetInitiationWindow implements Action, AlwaysConfirm, Conce
         } catch (InvalidArgumentException $e) {
             throw new Rejection('invalid_initiation_window', $e->getMessage());
         }
+        // Platné okno se čte pod zámkem, který si zápis dohody bere tak jako tak (druh okna, `LocksBeforeAgreement`).
         OutboundSettingsLock::exclusive($context);
         $current = app(RulesInEffect::class)->onScope(InitiationWindowKind::NAME, CompanyScopeType::NAME, $context->companyId())[0] ?? null;
-        if ($current?->versionId !== null && $current->params === $params) {
-            return ['rule_version_id' => $current->versionId];
+        if ($current?->ruleId !== null && $current->versionId !== null && $current->params === $params) {
+            return ['rule_id' => $current->ruleId, 'rule_version_id' => $current->versionId];
         }
-        $agree = new AgreeRule(InitiationWindowKind::NAME, CompanyScopeType::NAME, null, InitiationWindowKind::sentence($params['week']), RuleOrigin::Sentence->value, $params, supersedes: $current?->versionId);
+        // Větu složí druh okna z týdne sám (`ComposesSentence`).
+        /** @var array{rule_id: string, rule_version_id: string, version: int} $agreed výsledek `RuleRecords` */
+        $agreed = new AgreeRule(InitiationWindowKind::NAME, CompanyScopeType::NAME, null, '', RuleOrigin::Sentence->value, $params, supersedes: $current?->versionId)->handle($context);
 
-        return $agree->handle($context);
+        return ['rule_id' => $agreed['rule_id'], 'rule_version_id' => $agreed['rule_version_id']];
     }
 }

@@ -4,10 +4,12 @@ namespace App\Domain\Rooms\Outbound\Settings;
 
 use App\Domain\Company\Company;
 use App\Domain\Rules\Kinds\InitiationWindow\InitiationWindowKind;
+use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleTarget;
 use App\Support\Time\Timezone;
 use App\Support\Time\WorkingHours;
+use InvalidArgumentException;
 
 /**
  * Okno, ve kterém parťák smí zákazníkovi sám zahájit zprávu; mimo něj jsou tiché hodiny
@@ -20,14 +22,22 @@ final class InitiationWindow
     /** Běžné denní hodiny výchozího okna. */
     public const array DAYTIME = [['08:00', '18:00']];
 
-    /** Okno firmy z aktivního kontextu: z platné dohody, nebo výchozí. */
+    /**
+     * Okno firmy z aktivního kontextu: z platné dohody, nebo bez ní výchozí. Uložená dohoda bez platného týdne je
+     * poškozená a čtení selže ({@see RuleInEffect::invalidParams()}), výchozí okno tiše nevrátí.
+     */
     public static function of(Company $company): WorkingHours
     {
-        $week = app(RulesInEffect::class)->of(InitiationWindowKind::NAME, new RuleTarget)?->params['week'] ?? null;
-
-        return is_array($week)
-            ? WorkingHours::fromArray($company->timezone, $week)
-            : self::default($company->timezone);
+        $rule = app(RulesInEffect::class)->of(InitiationWindowKind::NAME, new RuleTarget);
+        if ($rule === null) {
+            return self::default($company->timezone);
+        }
+        $week = $rule->params['week'] ?? null;
+        try {
+            return WorkingHours::fromArray($company->timezone, is_array($week) ? $week : throw new InvalidArgumentException('týden chybí'));
+        } catch (InvalidArgumentException $e) {
+            throw $rule->invalidParams($e->getMessage());
+        }
     }
 
     public static function default(Timezone $timezone): WorkingHours

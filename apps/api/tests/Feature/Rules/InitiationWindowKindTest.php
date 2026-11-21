@@ -3,10 +3,9 @@
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
 use App\Domain\Rules\RuleTarget;
-use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Tests\Support\Actions\InsertRow;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
@@ -21,10 +20,14 @@ use Tests\Support\Rules;
  * | Situace | Výsledek |
  * |---|---|
  * | řemeslník nastaví okno (dny v libovolném pořadí) | dohoda firmy, týden seřazený, kanonická věta kódem, potvrdil řemeslník; okno firmy je její týden |
- * | stejné okno znovu, dny v jiném pořadí | nic nového, platí táž verze |
- * | změna okna | výhradní zámek nastavení odchozích zpráv dřív, než akce čte platné okno |
+ * | stejné okno znovu, dny v jiném pořadí | nic nového, platí táž verze, stejný tvar výsledku |
+ * | dohoda o okně přímo (`AgreeRule`) s jinou větou | větu složí kód z týdne, věta volajícího se nečte |
+ * | celý týden, výslovně zakázaný den | věta jmenuje všech sedm dnů, zakázaný den „výslovně ne“ |
  * | bez dohody | dohoda neplatí, okno firmy je výchozí Po–Pá 8–18 |
+ * | uložená dohoda bez týdne | čtení okna selže a zaloguje se, výchozí okno tiše nevrátí |
  * | okno bez úseků | věta „nikdy“, okno firmy zavřené |
+ *
+ * Zámek nastavení při změně okna (i přímou dohodou): OutboundSettingsLockTest.
  * | dohoda přímo bez týdne, s klíčem navíc, s neplatným úsekem | `invalid_rule_params`, nic |
  * | dohoda pro člověka | `scope_not_allowed` |
  */
@@ -55,28 +58,28 @@ it('stejné okno s dny v jiném pořadí nic nezmění', function () {
 
     $again = Outbound::window($a, [5 => [['09:00', '12:00']], 1 => [['09:00', '18:00']]]);
 
-    expect($again->data['rule_version_id'] ?? null)->toBe($first->data['rule_version_id'] ?? 'chybí')
+    expect($again->data)->toBe($first->data)
+        ->and(array_keys($again->data))->toBe(['rule_id', 'rule_version_id'])
         ->and(Rules::count($a))->toBe(1);
 });
 
-it('změna okna bere výhradní zámek nastavení dřív, než čte platné okno', function () {
+it('dohoda o okně přímo dostane větu z kódu, ne od volajícího', function () {
     $a = Companies::create('Hájek podlahy');
-    $lock = TransactionLock::key('outbound_settings', $a->id);
-    $steps = [];
-    DB::listen(function (QueryExecuted $query) use (&$steps, $lock) {
-        $step = match (true) {
-            str_contains($query->sql, 'pg_advisory_xact_lock(') && $query->bindings === [$lock] => 'lock',
-            str_contains($query->sql, 'from rule_versions') => 'in_effect',
-            default => null,
-        };
-        if ($step !== null && ! in_array($step, $steps, true)) {
-            $steps[] = $step;
-        }
-    });
 
-    Outbound::window($a, [1 => [['09:00', '18:00']]]);
+    $id = Rules::id(Rules::agree($a, 'initiation_window', 'company', null, 'Piš zprávy do 9.', ['week' => [1 => [['09:00', '18:00']]]]));
 
-    expect($steps)->toBe(['lock', 'in_effect']);
+    expect(Rules::stored($a, $id)['canonical_sentence'])->toBe('Zákazníkům sama piš jen po 09:00–18:00; jindy ne.');
+});
+
+it('věta jmenuje všech sedm dnů a výslovně zakázaný den odliší od nenastaveného', function () {
+    $a = Companies::create('Hájek podlahy');
+    $week = [1 => [['08:00', '18:00']], 2 => [['08:00', '17:00']], 3 => [['09:00', '18:00']], 4 => [['07:00', '15:00']], 5 => [['08:00', '12:00']], 6 => [['09:00', '11:00']], 7 => [['10:00', '11:00']]];
+
+    $all = CompanyActions::string(Outbound::window($a, $week)->data['rule_version_id'] ?? null, 'Okno se nezapsalo.');
+    $forbidden = CompanyActions::string(Outbound::window($a, [1 => [['08:00', '18:00']], 6 => [], 7 => []])->data['rule_version_id'] ?? null, 'Okno se nezapsalo.');
+
+    expect(Rules::stored($a, $all)['canonical_sentence'])->toBe('Zákazníkům sama piš jen po 08:00–18:00, út 08:00–17:00, st 09:00–18:00, čt 07:00–15:00, pá 08:00–12:00, so 09:00–11:00, ne 10:00–11:00; jindy ne.')
+        ->and(Rules::stored($a, $forbidden)['canonical_sentence'])->toBe('Zákazníkům sama piš jen po 08:00–18:00; so a ne výslovně ne; jindy ne.');
 });
 
 it('bez dohody platí výchozí okno Po–Pá 8–18', function () {
@@ -84,6 +87,15 @@ it('bez dohody platí výchozí okno Po–Pá 8–18', function () {
 
     expect(Rules::inEffect($a, 'initiation_window', new RuleTarget))->toBeNull()
         ->and(companyWindow($a))->toBe(array_fill_keys([1, 2, 3, 4, 5], [['08:00', '18:00']]));
+});
+
+it('uložená dohoda bez týdne shodí čtení okna a zaloguje se, výchozí okno nevrátí', function () {
+    $a = Companies::create('Hájek podlahy');
+    Rules::run($a, new InsertRow('rule_versions', Rules::row($a, Rules::identity($a), 'initiation_window', 'Zákazníkům sama piš jen po 09:00–18:00; jindy ne.', '[2026-01-01 00:00:00+00,)')));
+    Log::spy();
+
+    expect(fn () => companyWindow($a))->toThrow(UnexpectedValueException::class);
+    Log::shouldHaveReceived('error')->once();
 });
 
 it('okno bez úseků: Bára sama nepíše nikdy', function () {

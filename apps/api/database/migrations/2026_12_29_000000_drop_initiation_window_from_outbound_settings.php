@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /*
@@ -18,10 +19,13 @@ return new class extends Migration
         });
     }
 
+    /** Sloupec jako před migrací: `jsonb` bez výchozí hodnoty; řádky, které mezitím vznikly, dostanou výchozí okno Po–Pá 8–18. */
     public function down(): void
     {
-        Schema::table('outbound_settings', function (Blueprint $table) {
-            $table->jsonb('initiation_window')->default('{}');
+        $daytime = [['08:00', '18:00']];
+        Schema::table('outbound_settings', function (Blueprint $table) use ($daytime) {
+            $table->jsonb('initiation_window')->default(json_encode(array_fill_keys(['1', '2', '3', '4', '5'], $daytime), JSON_THROW_ON_ERROR));
         });
+        DB::statement('alter table outbound_settings alter column initiation_window drop default');
     }
 };

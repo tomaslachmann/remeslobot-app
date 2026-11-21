@@ -5,7 +5,7 @@ namespace App\Domain\Rooms\Outbound\Events;
 use App\Domain\Events\EventType;
 use App\Domain\Events\Schema\Field;
 
-/** Řemeslník změnil nastavení odchozích zpráv (privilegia); hodnota je v nastavení, ne v payloadu. Okno zpráv je dohoda (`rule.agreed`, #260). */
+/** Řemeslník změnil, kdy parťák smí zákazníkům sám psát; okno je v nastavení, ne v payloadu. */
 final class OutboundSettingsChanged implements EventType
 {
     public function name(): string

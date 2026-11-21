@@ -2,8 +2,11 @@
 
 namespace App\Domain\Rules\Kinds\InitiationWindow;
 
+use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Rejection;
-use App\Domain\Rules\Kinds\RuleKind;
+use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
+use App\Domain\Rules\Kinds\ComposesSentence;
+use App\Domain\Rules\Kinds\LocksBeforeAgreement;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Support\Time\Timezone;
 use App\Support\Time\WorkingHours;
@@ -12,11 +15,13 @@ use InvalidArgumentException;
 /**
  * Okno zahajovaných zpráv (ADR 0044, druh vynucený kódem; #260 část a2): kdy smí Bára zákazníkům sama začít psát,
  * mimo něj jsou tiché hodiny. Dohoda je jediná pravda o okně (orchestrátor 21. 11. 2026, varianta A); zapisuje ji
- * jen akce řemeslníka `SetInitiationWindow` a čte okno firmy `InitiationWindow` (bez dohody jeho výchozí Po–Pá 8–18).
- * Pevnou zeď 22:00–06:00 dohoda neposune, drží ji tiché hodiny. Platí pro celou firmu; parametr `week` je týden ve
- * tvaru {@see WorkingHours} (ISO den => úseky [od, do]).
+ * akce řemeslníka `SetInitiationWindow` a čte okno firmy `InitiationWindow` (bez dohody jeho výchozí Po–Pá 8–18).
+ * Na každé cestě zápisu dohody platí totéž: větu skládá kód z týdne ({@see self::sentence()}) a zápis drží výhradní
+ * zámek nastavení odchozích zpráv ({@see self::lockBeforeAgreement()}), pod jehož sdílenou podobou okno čtou zařazení
+ * a převzetí zprávy. Pevnou zeď 22:00–06:00 dohoda neposune, drží ji tiché hodiny. Platí pro celou firmu; parametr
+ * `week` je týden ve tvaru {@see WorkingHours} (ISO den => úseky [od, do]).
  */
-final readonly class InitiationWindowKind implements RuleKind
+final readonly class InitiationWindowKind implements ComposesSentence, LocksBeforeAgreement
 {
     public const string NAME = 'initiation_window';
 
@@ -83,20 +88,37 @@ final readonly class InitiationWindowKind implements RuleKind
     }
 
     /**
-     * Kanonická věta dohody z týdne (kód, ne model): „Zákazníkům sama piš jen po 08:00–18:00, …; jindy ne.“
-     *
-     * @param  array<int, list<array{string, string}>>  $week
+     * Výhradní zámek nastavení odchozích zpráv ({@see OutboundSettingsLock}): zpráva se nezdrží podle okna, které
+     * souběžná dohoda právě mění, a dohoda vidí všechny zprávy zdržené podle starého okna.
      */
-    public static function sentence(array $week): string
+    public function lockBeforeAgreement(ActionContext $context): void
     {
-        $days = [];
+        OutboundSettingsLock::exclusive($context);
+    }
+
+    /**
+     * Kanonická věta dohody z týdne (kód, ne model): „Zákazníkům sama piš jen po 08:00–18:00, …; so a ne výslovně ne;
+     * jindy ne.“ Výslovně zakázaný den (`6 => []`) věta jmenuje, protože se chová jinak než nenastavený (víkendové
+     * připomínky termínů, `WeekendWindow`).
+     */
+    public function sentence(array $params): string
+    {
+        /** @var array<int, list<array{string, string}>> $week parametry v uloženém tvaru ({@see self::params()}) */
+        $week = $params['week'] ?? [];
+        $open = [];
+        $forbidden = [];
         foreach (self::DAYS as $day => $name) {
-            $ranges = $week[$day] ?? [];
-            if ($ranges !== []) {
-                $days[] = $name.' '.implode(' a ', array_map(fn (array $range) => "{$range[0]}–{$range[1]}", $ranges));
+            $ranges = $week[$day] ?? null;
+            if ($ranges === []) {
+                $forbidden[] = $name;
+            } elseif ($ranges !== null) {
+                $open[] = $name.' '.implode(' a ', array_map(fn (array $range) => "{$range[0]}–{$range[1]}", $ranges));
             }
         }
+        if ($open === []) {
+            return 'Zákazníkům sama nepiš nikdy.';
+        }
 
-        return $days === [] ? 'Zákazníkům sama nepiš nikdy.' : 'Zákazníkům sama piš jen '.implode(', ', $days).'; jindy ne.';
+        return 'Zákazníkům sama piš jen '.implode(', ', $open).($forbidden === [] ? '' : '; '.implode(' a ', $forbidden).' výslovně ne').'; jindy ne.';
     }
 }

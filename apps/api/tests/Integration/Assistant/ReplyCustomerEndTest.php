@@ -58,7 +58,7 @@ afterEach(fn () => Turns::repairInserts());
  */
 function otherCalls(int $count): array
 {
-    return array_map(fn (int $i) => Reply::withToolCall('lookup', [], id: "call_{$i}"), range(1, $count));
+    return array_map(fn (int $i) => Reply::withToolCall('lookup', ['n' => $i], id: "call_{$i}"), range(1, $count));
 }
 
 it('po odeslané odpovědi se model už nevolá: tah je hotový, jedna zpráva a žádné předání', function () {
@@ -158,7 +158,7 @@ it('nález po stropu a pak jiný nástroj: brána ho odmítne a tah končí zál
     $model = FakeModel::swap([
         ...otherCalls(Turns::customerLimit()),
         ReplyTurns::call('Přijedeme zítra.'), ReplyTurns::checkFinds('Přijedeme zítra'),
-        Reply::withToolCall('lookup', [], id: 'call_6'),
+        Reply::withToolCall('lookup', ['n' => 6], id: 'call_6'),
         Reply::withText('Tohle se už nezavolá.'),
     ]);
 

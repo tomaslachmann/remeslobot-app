@@ -106,7 +106,7 @@ it('po pojistce 20 volání smí model už jen odpovědět: jiný nástroj brán
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, CUSTOMER_PHONE, 'Je volno ve čtvrtek?')->roomId;
     $model = FakeModel::swap([
-        ...array_map(fn (int $i) => Reply::withToolCall('lookup', [], id: "call_{$i}"), range(1, Turns::customerLimit() + 1)),
+        ...array_map(fn (int $i) => Reply::withToolCall('lookup', ['n' => $i], id: "call_{$i}"), range(1, Turns::customerLimit() + 1)),
         Reply::withText('Tohle se už nezavolá.'),
     ]);
 

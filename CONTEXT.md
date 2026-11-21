@@ -779,8 +779,8 @@ _Kód_: CheckedReply
 _Avoid_: volný text
 
 **Šablona zprávy**:
-Pevně daná zpráva zákazníkovi: potvrzení, urgence, upomínka, předání („Tohle vám řekne pan Hájek sám, napíšu mu to.“), nebo „Pan Hájek se vám ozve sám.“ po kartě, kterou řemeslník nedal. Text píše kód, ne model: nese jen pevná slova šablony a hodnoty z tvrzení, proto neprochází kontrolou tvrzení. Zákazníkovi jde jen šablona vykreslená registrem šablon.
-_Kód_: MessageTemplate (modul šablony), MessageTemplates (registr, `render(template_id, tvrzení)`), RenderedTemplate (šablona vykreslená s tvrzeními, obsah odchozí zprávy), TemplateClaim (tvrzení pro šablonu: typovaná hodnota ze záznamu)
+Pevně daná zpráva zákazníkovi: potvrzení, urgence, upomínka, předání („Tohle vám řekne pan Hájek sám, napíšu mu to.“), nebo „Pan Hájek se vám ozve sám.“ po kartě, kterou řemeslník nedal. Text píše kód, ne model: nese jen pevná slova šablony a hodnoty z tvrzení, proto neprochází kontrolou tvrzení. Zákazníkovi jde jen šablona vykreslená registrem šablon. Šablona je neutrální, když nic nového neslibuje (připomenutí domluveného termínu, zpráva o přijetí, že se řemeslník ozve, omluva se dvěma volnými časy); ostatní šablony jsou slibující (nový nebo přeložený termín, jiný slib). Z myšlení smí bez ptaní jen neutrální šablona, kterou myšlení nabízí; slibující šablona půjde přes potvrzení řemeslníka podle samostatnosti oblasti (od #227 části 2). Zařazení říká modul šablony, ne text ani model. Text modelu z myšlení zatím neodchází, do #1281: vlastní text po kontrole tvrzení přinese #1281 (zakladatel 21. 11. 2026).
+_Kód_: MessageTemplate (modul šablony, `neutral()`), MessageTemplates (registr, `render(template_id, tvrzení)`), RenderedTemplate (šablona vykreslená s tvrzeními, obsah odchozí zprávy), TemplateClaim (tvrzení pro šablonu: typovaná hodnota ze záznamu)
 _Avoid_: šablona (bez přívlastku je to šablona oboru)
 
 **Předání**:
@@ -810,7 +810,7 @@ _Kód_: AssistantMode::Watcher (`watcher`)
 _Avoid_: engine pravidel, katalog pravidel
 
 **Podnět**:
-Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu a čas porady. Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Výjimku dělá jen stráž podnětů, třeba odklad nad stropem. Čekající podněty jednoho subjektu vezme jeden myslící tah.
+Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu, čas porady a upozornění z porady na člověka nebo zakázku (`wake_subject`, zdroj `briefing:{tah}:{subjekt}`; smí jen porada, tah nad člověkem nebo zakázkou jiné nebudí). Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Výjimku dělá jen stráž podnětů, třeba odklad nad stropem. Čekající podněty jednoho subjektu vezme jeden myslící tah.
 _Kód_: `assistant_cues`, Cueing
 _Avoid_: spouštěč, signál, trigger
 

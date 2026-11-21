@@ -30,7 +30,8 @@ function repeatedTurn(array $replies): array
 
     Turns::run($a, $room, AssistantMode::Tradesman);
 
-    return [Turns::steps($a), ReplyTurns::results($model)];
+    // Za výsledkem je u každého výsledku věta o zbývajících voláních; porovnává se jen text nástroje.
+    return [Turns::steps($a), array_map(fn (array $result) => [explode("\n\n", $result[0])[0], $result[1]], ReplyTurns::results($model))];
 }
 
 /** @param array<string, mixed> $input */

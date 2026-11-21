@@ -239,7 +239,7 @@ it('o starší zprávu z historie se opřít smí: historie nese id jen u zpráv
 });
 
 it('pokusy mají strop: po třetím neúspěchu Bára dostane pokyn to nezkoušet a čtvrté volání kontrolu nevolá', function () {
-    $finds = fn (int $n) => [saidCall(saidClaims($this->scene), 'Pan Hájek přijde zítra.', "call_{$n}"), ReplyTurns::checkFinds('zítra')];
+    $finds = fn (int $n) => [saidCall(saidClaims($this->scene), "Pan Hájek přijde zítra. [{$n}]", "call_{$n}"), ReplyTurns::checkFinds('zítra')];
     $model = TradesmanTurns::ask($this->scene, SAID_INSTRUCTION, [...$finds(1), ...$finds(2), ...$finds(3), saidCall(saidClaims($this->scene), SAID_TEXT, 'call_4'), Reply::withText('Nesedí mi to.')]);
     saidDrain();
     $results = saidResults($model);
@@ -316,7 +316,7 @@ it('selhání kontroly je zavřené: karta nevznikne, tah spadne a job ho zopaku
 
 it('obnovený tah po druhém zamítnutí: kontrola se neopakuje, pokus se nepočítá dvakrát a třetí volání kontrolu ještě zavolá', function () {
     Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => SAID_INSTRUCTION]);
-    $wrong = fn (string $id) => saidCall(saidClaims($this->scene), 'Pan Hájek přijde zítra.', $id);
+    $wrong = fn (string $id) => saidCall(saidClaims($this->scene), "Pan Hájek přijde zítra. [{$id}]", $id);
     $model = FakeModel::swap([
         $wrong('call_1'), ReplyTurns::checkFinds('zítra'),
         $wrong('call_2'), ReplyTurns::checkFinds('zítra'),

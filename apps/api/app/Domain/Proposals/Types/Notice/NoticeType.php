@@ -10,8 +10,8 @@ use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
+use App\Domain\Proposals\Types\CarriesEnquiryType;
 use App\Domain\Proposals\Types\PayloadSchema;
-use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
 
@@ -20,13 +20,20 @@ use App\Domain\Proposals\Types\Settlement;
  * (`{"acknowledged": true}`); bez ní se nic nepřipomíná a nic se neprovede. Nepovinné
  * `customer_input_id` odkazuje na zprávu zákazníka, o které oznámení je (#856); výpis z něj složí
  * `customer_message` stejně jako u předání. Oznámení bez odkazu zůstává jen větou.
+ *
+ * Nepovinné `job_id` dělá z oznámení kartu poptávky té zakázky (CONTEXT: Karta poptávky, #1198): věta je jen
+ * nadpis pro telefon, fakta ze záznamů a zápis poptávky k ní výpis pro aplikaci skládá při každém čtení
+ * ({@see self::enquiryJob()}), takže se karta doplňuje na místě. Zakládá ji konec tahu zákazníka.
  */
-final readonly class NoticeType implements ProposalType
+final readonly class NoticeType implements CarriesEnquiryType
 {
     public const string NAME = 'notice';
 
     /** Pole obsahu s odkazem na zprávu zákazníka. */
     public const string CUSTOMER_INPUT = 'customer_input_id';
+
+    /** Pole obsahu se zakázkou karty poptávky (#1198). */
+    public const string JOB = 'job_id';
 
     public function name(): string
     {
@@ -40,6 +47,17 @@ final readonly class NoticeType implements ProposalType
         if (array_key_exists(self::CUSTOMER_INPUT, $payload)) {
             PayloadFields::id($payload, self::CUSTOMER_INPUT, 'invalid_payload');
         }
+        if (array_key_exists(self::JOB, $payload)) {
+            PayloadFields::id($payload, self::JOB, 'invalid_payload');
+        }
+    }
+
+    /** Oznámení s `job_id` je kartou poptávky té zakázky; ostatní oznámení poptávku nenesou, ani s termínem (#1198). */
+    public function enquiryJob(Proposal $proposal): ?string
+    {
+        $jobId = $proposal->payload[self::JOB] ?? null;
+
+        return is_string($jobId) ? strtolower($jobId) : null;
     }
 
     public function payloadSchema(string $object): string
@@ -54,7 +72,7 @@ final readonly class NoticeType implements ProposalType
      */
     private static function shape(): array
     {
-        return PayloadSchema::object(['text' => PayloadSchema::TEXT], [self::CUSTOMER_INPUT => PayloadSchema::ID]);
+        return PayloadSchema::object(['text' => PayloadSchema::TEXT], [self::CUSTOMER_INPUT => PayloadSchema::ID, self::JOB => PayloadSchema::ID]);
     }
 
     public function signable(): bool

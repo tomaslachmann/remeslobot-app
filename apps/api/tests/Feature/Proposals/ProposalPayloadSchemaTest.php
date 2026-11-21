@@ -34,7 +34,7 @@ function payloadSamples(): array
     ];
 
     return [
-        'notice' => ['notice', ['text' => 'Novák zaplatil.', 'customer_input_id' => $id]],
+        'notice' => ['notice', ['text' => 'Novák zaplatil.', 'customer_input_id' => $id, 'job_id' => $id]],
         'approval' => ['approval', ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => ['fail' => false]]]],
         'poll' => ['poll', ['scale' => 5]],
         'text' => ['question', ['kind' => 'text', 'text' => 'Kdy můžeš?', 'options' => ['zítra', 'v pátek'], 'topic_kind' => 'work_date']],

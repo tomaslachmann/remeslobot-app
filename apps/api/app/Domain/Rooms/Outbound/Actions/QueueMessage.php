@@ -114,9 +114,9 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         // Jedno čtení hodin databáze (#756 A5): okno na vrácení, tiché hodiny i den firmy z téhož okamžiku jako pořadí místnosti.
         $now = app(RoomTimeline::class)->clock();
         $window = app(MessageWindows::class)->get($this->sendWindow);
-        $opensAt = $this->waitsForWindow || $origin->heldByQuietHours()
-            ? app(QuietHours::class)->opensAt($company, $now, $window->of($company)) ?? throw new Rejection(ClaimMessage::INITIATION_CLOSED, 'Řemeslník parťákovi zahajování zpráv vypnul.')
-            : $now;
+        $heldUntil = $this->waitsForWindow || $origin->heldByQuietHours()
+            ? app(QuietHours::class)->heldUntil($company, $now, $window->of($company), $this->validUntil)
+            : null;
 
         $message = RoomMessage::query()->create([
             'room_id' => $room->id,
@@ -129,7 +129,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
             'initiated_by' => $this->initiatedBy,
             'allowed_when_silent' => $this->allowedWhenSilent,
             'dispatch_after' => app(UndoWindow::class)->endsAt($this->channel, $now),
-            'held_until' => $opensAt > $now ? QuietHours::holdUntil($opensAt, $this->validUntil) : null,
+            'held_until' => $heldUntil,
             'send_window' => $this->sendWindow,
             'attempt' => 1,
             'valid_until' => $this->validUntil,

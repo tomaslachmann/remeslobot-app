@@ -5655,6 +5655,10 @@
                             }
                         ]
                     },
+                    "change": {
+                        "description": "Co krok zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (`contact_refused`, `contact_allowed`); chyb\u00ed u kroku bez takov\u00e9 zm\u011bny.",
+                        "$ref": "#/components/schemas/StepChange"
+                    },
                     "proposal": {
                         "type": [
                             "object",
@@ -5747,6 +5751,9 @@
                                     "string",
                                     "null"
                                 ]
+                            },
+                            "contact_refused": {
+                                "type": "boolean"
                             },
                             "unverified_contacts": {
                                 "type": "array",
@@ -6296,6 +6303,10 @@
                                     "customer_input_id": {
                                         "type": "string",
                                         "format": "uuid"
+                                    },
+                                    "job_id": {
+                                        "type": "string",
+                                        "format": "uuid"
                                     }
                                 },
                                 "required": [
@@ -6521,6 +6532,9 @@
                                     "null"
                                 ]
                             },
+                            "contact_refused": {
+                                "type": "boolean"
+                            },
                             "unverified_contacts": {
                                 "type": "array",
                                 "items": {
@@ -6589,6 +6603,64 @@
                             "additionalProperties": false
                         },
                         "description": "Zak\u00e1zky, jejich\u017e m\u00edsto realizace karta uk\u00e1\u017ee. U n\u00e1vrhu s term\u00ednem (`appointments`) je to zak\u00e1zka toho term\u00ednu v jak\u00e9mkoli stavu, pokud m\u00edsto m\u00e1; popt\u00e1vky z\u00e1kazn\u00edka se k n\u00ed nep\u0159id\u00e1vaj\u00ed. U n\u00e1vrhu bez term\u00ednu jsou to popt\u00e1vky \u010dlov\u011bka `customer`, kter\u00e9 u\u017e m\u00edsto realizace maj\u00ed, od nejstar\u0161\u00ed. `site` je ve stejn\u00e9m tvaru jako u zak\u00e1zky v m\u00edstnosti: `address` je text, jak ho \u0159ekl z\u00e1kazn\u00edk nebo zapsal \u0159emesln\u00edk, `verified` \u0159\u00edk\u00e1, jestli ho potvrdil n\u00e1vrh geocodingu. Chyb\u00ed, kdy\u017e \u017e\u00e1dn\u00e1 takov\u00e1 zak\u00e1zka nen\u00ed."
+                    },
+                    "enquiry": {
+                        "type": "object",
+                        "properties": {
+                            "job_id": {
+                                "type": "string",
+                                "format": "uuid"
+                            },
+                            "title": {
+                                "type": "string"
+                            },
+                            "site": {
+                                "type": [
+                                    "object",
+                                    "null"
+                                ],
+                                "properties": {
+                                    "address": {
+                                        "type": "string"
+                                    },
+                                    "verified": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "address",
+                                    "verified"
+                                ],
+                                "additionalProperties": false
+                            },
+                            "brief": {
+                                "type": [
+                                    "object",
+                                    "null"
+                                ],
+                                "properties": {
+                                    "about": {
+                                        "type": "string"
+                                    },
+                                    "open": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "about",
+                                    "open"
+                                ],
+                                "additionalProperties": false
+                            }
+                        },
+                        "required": [
+                            "job_id",
+                            "title",
+                            "site",
+                            "brief"
+                        ],
+                        "additionalProperties": false,
+                        "description": "Popt\u00e1vka, kterou karta nese (CONTEXT: Karta popt\u00e1vky): u karty popt\u00e1vky (ozn\u00e1men\u00ed s `payload.job_id`) jej\u00ed zak\u00e1zka, u karty s term\u00ednem zak\u00e1zka jej\u00edho prvn\u00edho term\u00ednu, v jak\u00e9mkoli stavu a z jak\u00e9hokoli zdroje, i ru\u010dn\u00ed; karta term\u00ednu kartu popt\u00e1vky zastupuje. Naho\u0159e fakta ze z\u00e1znam\u016f: kdo a kontakt jsou `customer`, term\u00edn `appointments` karty, tady zak\u00e1zka a m\u00edsto realizace (`site` ve tvaru jako u zak\u00e1zky v m\u00edstnosti, `null` = adresa nen\u00ed). Pod nimi z\u00e1pis popt\u00e1vky (`brief`): `about` je, o co jde, `open`, co je otev\u0159en\u00e9 a na kom to stoj\u00ed (pr\u00e1zdn\u00fd text = nic); `null`, dokud \u017e\u00e1dn\u00fd nen\u00ed. Z\u00e1pis p\u00ed\u0161e B\u00e1ra z \u0159e\u010di z\u00e1kazn\u00edka a m\u016f\u017ee ho doplnit firma: aplikace ho uk\u00e1\u017ee jako podklad z rozhovoru, ne jako v\u00fdrok B\u00e1ry ani z\u00e1vazek. Skl\u00e1d\u00e1 se p\u0159i ka\u017ed\u00e9m \u010dten\u00ed z dne\u0161n\u00edho stavu, tak\u017ee se karta dopl\u0148uje na m\u00edst\u011b. Chyb\u00ed u karty, kter\u00e1 popt\u00e1vku nenese."
                     },
                     "supersedes_id": {
                         "type": "string",
@@ -7597,6 +7669,9 @@
                                     "null"
                                 ]
                             },
+                            "contact_refused": {
+                                "type": "boolean"
+                            },
                             "unverified_contacts": {
                                 "type": "array",
                                 "items": {
@@ -8166,6 +8241,15 @@
                     "question"
                 ],
                 "title": "StartDrawerSearchRequest"
+            },
+            "StepChange": {
+                "type": "string",
+                "description": "Co krok \u201eud\u011blal\u201c zm\u011bnil bez zpr\u00e1vy, n\u00e1vrhu a p\u0159\u00edkazu (CONTEXT: Krok), a\u0165 ho aplikace v den\u00edku pojmenuje ze st\u00e1l\u00e9 hodnoty: `contact_refused` z\u00e1kazn\u00edk B\u00e1\u0159e zak\u00e1zal ps\u00e1t, `contact_allowed` j\u00ed to zase dovolil (#1038). Nov\u00e1 zm\u011bna je nov\u00e1 hodnota tady, j\u00e1dro den\u00edku se podle n\u00ed nev\u011btv\u00ed.\n",
+                "enum": [
+                    "contact_refused",
+                    "contact_allowed"
+                ],
+                "title": "StepChange"
             },
             "StepKind": {
                 "type": "string",

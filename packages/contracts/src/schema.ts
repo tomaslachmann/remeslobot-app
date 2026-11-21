@@ -1620,6 +1620,8 @@ export interface components {
             /** @description Odložený příkaz návrhu, který krok provedl nebo neprovedl (`customer_reply`…); `null` u kroku bez příkazu. */
             command: string | null;
             command_outcome: components["schemas"]["Outcome"] | null;
+            /** @description Co krok změnil bez zprávy a návrhu (`contact_refused`, `contact_allowed`); chybí u kroku bez takové změny. */
+            change?: components["schemas"]["StepChange"];
             /** @description Návrh, ze kterého krok vznikl: jeho druh a jak ho řemeslník vyřídil (`null` = čeká); `null` u kroku bez návrhu. */
             proposal: {
                 id: string;
@@ -1640,6 +1642,7 @@ export interface components {
                     instrumental: string;
                 } | null;
                 identifier: string | null;
+                contact_refused?: boolean;
                 unverified_contacts?: {
                     type: string;
                     value: string;
@@ -1797,6 +1800,8 @@ export interface components {
                 text: string;
                 /** Format: uuid */
                 customer_input_id?: string;
+                /** Format: uuid */
+                job_id?: string;
             };
         } & {
             /**
@@ -1858,6 +1863,7 @@ export interface components {
                     instrumental: string;
                 } | null;
                 identifier: string | null;
+                contact_refused?: boolean;
                 unverified_contacts?: {
                     type: string;
                     value: string;
@@ -1873,6 +1879,20 @@ export interface components {
                     verified: boolean;
                 };
             }[];
+            /** @description Poptávka, kterou karta nese (CONTEXT: Karta poptávky): u karty poptávky (oznámení s `payload.job_id`) její zakázka, u karty s termínem zakázka jejího prvního termínu, v jakémkoli stavu a z jakéhokoli zdroje, i ruční; karta termínu kartu poptávky zastupuje. Nahoře fakta ze záznamů: kdo a kontakt jsou `customer`, termín `appointments` karty, tady zakázka a místo realizace (`site` ve tvaru jako u zakázky v místnosti, `null` = adresa není). Pod nimi zápis poptávky (`brief`): `about` je, o co jde, `open`, co je otevřené a na kom to stojí (prázdný text = nic); `null`, dokud žádný není. Zápis píše Bára z řeči zákazníka a může ho doplnit firma: aplikace ho ukáže jako podklad z rozhovoru, ne jako výrok Báry ani závazek. Skládá se při každém čtení z dnešního stavu, takže se karta doplňuje na místě. Chybí u karty, která poptávku nenese. */
+            enquiry?: {
+                /** Format: uuid */
+                job_id: string;
+                title: string;
+                site: {
+                    address: string;
+                    verified: boolean;
+                } | null;
+                brief: {
+                    about: string;
+                    open: string;
+                } | null;
+            };
             /**
              * Format: uuid
              * @description Návrh, který tento návrh právě nahradil (CONTEXT: Nahrazení otázky). Když z výpisu zmizí návrh, na který jiný návrh takto ukazuje, řemeslník ho nerozhodl: patří mu stopa „staženo, nahrazeno novější otázkou“, ne „Už vyřízeno.“. Ukazuje jen o článek zpět; úplný seznam nahrazených otázek dne je v `superseded_proposals` u dne rozhovoru. Chybí, když návrh žádný nenahradil.
@@ -2177,6 +2197,7 @@ export interface components {
                     instrumental: string;
                 } | null;
                 identifier: string | null;
+                contact_refused?: boolean;
                 unverified_contacts?: {
                     type: string;
                     value: string;
@@ -2347,6 +2368,12 @@ export interface components {
             /** @enum {string|null} */
             section?: "people" | "jobs" | "documents" | "money" | "days" | "notebook" | "price_list" | "agreements" | "step_log" | null;
         };
+        /**
+         * StepChange
+         * @description Co krok „udělal“ změnil bez zprávy, návrhu a příkazu (CONTEXT: Krok), ať ho aplikace v deníku pojmenuje ze stálé hodnoty: `contact_refused` zákazník Báře zakázal psát, `contact_allowed` jí to zase dovolil (#1038). Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
+         * @enum {string}
+         */
+        StepChange: "contact_refused" | "contact_allowed";
         /**
          * StepKind
          * @description Druh kroku v deníku (CONTEXT: Krok): parťák něco udělal, navrhl, nebo zahodil.

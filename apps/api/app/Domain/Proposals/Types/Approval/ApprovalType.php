@@ -8,6 +8,7 @@ use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
+use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
@@ -19,6 +20,7 @@ use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\CompletesPayload;
 use App\Domain\Proposals\Types\CustomerLeftWaitingType;
 use App\Domain\Proposals\Types\FailureFactsType;
+use App\Domain\Proposals\Types\KindedType;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
@@ -36,7 +38,7 @@ use App\Domain\Proposals\WithdrawnBy;
  * zakladatel 8. 11. 2026: „Ano, pokračovat“), Bára tak ví, jak to dopadlo, a sama pokračuje
  * ({@see ApprovalWords}).
  */
-final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaitingType, FailureFactsType
+final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaitingType, FailureFactsType, KindedType
 {
     public const string NAME = 'approval';
 
@@ -219,6 +221,19 @@ final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaiti
         return new CommandCall(PayloadFields::text($command, 'type', 'invalid_payload'), PayloadFields::object($command, 'input', 'invalid_payload'));
     }
 
+    /** Druh schválení je jméno odloženého příkazu (#228). */
+    public function kind(Proposal $proposal): ?string
+    {
+        return $this->stored($proposal)[1]->name ?? null;
+    }
+
+    public function kindLabel(Proposal $proposal): ?string
+    {
+        $command = $this->stored($proposal)[0] ?? null;
+
+        return $command instanceof LabelsKind ? $command->kindLabel() : null;
+    }
+
     public function spokenQuestion(Proposal $proposal): ?string
     {
         return $this->words->spokenQuestion($proposal);
@@ -226,7 +241,7 @@ final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaiti
 
     public function spokenAnswer(Proposal $proposal): ?string
     {
-        return $this->words->spokenAnswer($proposal);
+        return $this->words->spokenAnswer($proposal, MorningChoice::waitingUntil($proposal, $this->stored($proposal)));
     }
 
     /** Obsah, který dnešní tvar nepřečte, dostane obecná slova ({@see ApprovalWords}). */

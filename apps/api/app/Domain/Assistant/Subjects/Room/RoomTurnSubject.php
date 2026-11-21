@@ -99,7 +99,7 @@ final readonly class RoomTurnSubject implements ExistingSubject, TurnSubject
         $room = [
             // Dnešek v pásmu firmy (#444), aby model přepočítal „příští středu“ na datum.
             ...TurnClock::day(TurnClock::now()),
-            // Místnost žádný účet nemá, parťák zná jméno vlastníka (#571, TODO(#596) v `ownerName`).
+            // Místnost žádný účet nemá, parťák zná jméno zastupovaného člena (#571; kdo to je, říká `Principal::memberId`).
             ...($owner === null ? [] : ['company_owner_name' => $owner]),
             'person' => $person === null ? null : [
                 'name' => $person->display_name,

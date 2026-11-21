@@ -97,9 +97,15 @@ it('firma A se vším, co složka umí, nic z toho nepustí do složky firmy B, 
             'id' => (string) Str::uuid7(), 'company_id' => $a->company->id, 'turn_id' => $turn, 'subject_type' => CueSubject::ROOM,
             'subject_id' => $room, 'kind' => 'silent', 'reason' => 'waiting_for_customer', 'note' => 'Tajná poznámka firmy A.', 'local_date' => '2026-11-09',
         ]);
+        // Vyřízená karta firmy A, kterou řemeslník rozhodl (#1178); pod místností B ji drží jen RLS.
+        $card = Proposals::id(Proposals::raise($a->company, 'question', ['kind' => 'text', 'text' => 'Tajná otázka firmy A.', 'options' => ['zítra']], $roomA));
+        DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update([
+            'subject_id' => $room, 'status' => 'answered', 'answer' => json_encode(['option' => 'Tajná odpověď firmy A.'], JSON_THROW_ON_ERROR),
+            'answered_by' => $a->workerId, 'answered_at' => now(), 'outcome' => 'answered', 'settled_at' => now(),
+        ]);
     }
     $full = Dossiers::text($a->company, CueSubject::ROOM, $roomA);
-    $secrets = ['Tajná paměť firmy A.', 'Tajná dohoda firmy A.', 'Tajná firemní dohoda firmy A.', 'Tajný návrh firmy A.', $appointment, 'secret_reason_a', 'Tajná poznámka firmy A.'];
+    $secrets = ['Tajná paměť firmy A.', 'Tajná dohoda firmy A.', 'Tajná firemní dohoda firmy A.', 'Tajný návrh firmy A.', $appointment, 'secret_reason_a', 'Tajná poznámka firmy A.', 'Tajná otázka firmy A.'];
     foreach ($secrets as $secret) {
         expect($full)->toContain($secret);
     }
@@ -111,7 +117,8 @@ it('firma A se vším, co složka umí, nic z toho nepustí do složky firmy B, 
         foreach ([...$secrets, $a->jobId, $a->customerId, 'Hájek podlahy'] as $secret) {
             expect($text)->not->toContain($secret);
         }
-        expect($data['what_you_did'])->toBe([])->and($data['what_you_decided'])->toBe([])->and($data['memory'])->toBeEmpty();
+        expect($data['what_you_did'])->toBe([])->and($data['what_you_decided'])->toBe([])->and($data['memory'])->toBeEmpty()
+            ->and($data['settled_cards'])->toBe([]);
     }
 });
 

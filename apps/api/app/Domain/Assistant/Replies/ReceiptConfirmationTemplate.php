@@ -24,6 +24,12 @@ final readonly class ReceiptConfirmationTemplate extends MessageTemplate
         return self::NAME;
     }
 
+    /** Zpráva o přijetí, že se řemeslník ozve: nic nového neslibuje (#227). */
+    public function neutral(): bool
+    {
+        return true;
+    }
+
     public function text(TemplateClaims $claims, AssistantPersona $persona): string
     {
         return 'Děkuji za zprávu, předám ji '.$persona->principal()->in(NameCase::Dative).' a ozve se vám, jakmile to půjde.';

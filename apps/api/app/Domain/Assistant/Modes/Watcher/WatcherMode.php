@@ -38,17 +38,18 @@ use Closure;
  * zprávy ho nespouští ({@see sources()} je prázdné).
  *
  * Tah skončí právě jedním rozhodnutím (#1094, ADR 0044): `stay_silent` nebo `revisit_at`, a když tah
- * jednal (návrh řemeslníkovi) bez nich, zapíše se `acted` ({@see finish()}). Bez rozhodnutí i na stropu
- * volání dostane jedno vynucené volání se schématem `stay_silent` ({@see answerTool()}); když ani to
+ * jednal (návrh řemeslníkovi, zpráva zákazníkovi) bez nich, zapíše se `acted` ({@see finish()}). Bez rozhodnutí
+ * i na stropu volání dostane jedno vynucené volání se schématem `stay_silent` ({@see answerTool()}); když ani to
  * nevyjde, tah skončí zálohou, nikomu nic nepředá a zapíše mlčení `no_decision` ({@see afterFallback()}).
  *
- * Podrežim `background` (porada, 0 zpráv zákazníkovi) dnes platí sám: Hlídač nástroj pro psaní zákazníkovi
- * nemá. TODO(#263): porada ho zapne, až Hlídač zákazníkovi psát začne (#227).
+ * Zákazníkovi píše Hlídač jen šablonou z kódu (`send_customer_template`, #227), nejvýš jednou za tah; pošle ji
+ * {@see WatcherDelivery} s původem `assistant`. Nad tvrdým stropem útraty myslící tah zákazníkovi nic nepředá
+ * (zakladatel u #196): tah se nad ním nespustí a nástroj zprávu odmítne, když tah strop přejde uprostřed.
+ * `WatcherSpendingCapTest` drží pevný seznam nástrojů Hlídače, takže každý další nástroj je vědomé rozhodnutí
+ * o tvrdém stropu.
  *
- * TODO(#227): nad tvrdým stropem útraty myslící tah nepředá #36 žádnou zprávu zákazníkovi (zakladatel u #196).
- *   Dnes to drží jen to, že Hlídač nástroj pro zákazníka nemá; jeho nástroj pro zákazníka se nad tvrdým
- *   stropem nesmí nabídnout ani provést. `WatcherSpendingCapTest` drží pevný seznam nástrojů Hlídače, takže
- *   nový nástroj je vědomé rozhodnutí o tvrdém stropu.
+ * Podrežim `background` (porada, 0 zpráv zákazníkovi) dnes drží subjekt: tah nad celou firmou zákazníka nemá
+ * a nástroj tam nic nepošle. TODO(#263): porada ho zapne výslovně, až vznikne.
  *
  * S řemeslníkem mluví Hlídač otázkou (`ask_for_decision`) a oznámením (`notify_tradesman`), obojí bez schválení
  * (#1157). Obojí smí i nad tvrdým stropem: jde řemeslníkovi, ne zákazníkovi (#196), a nestojí nic navíc.
@@ -192,9 +193,10 @@ final readonly class WatcherMode implements ThinkingMode
         return null;
     }
 
+    /** Zákazníkovi jde jen šablona z výsledku volání ({@see WatcherDelivery}); ostatní výsledky beze změny. */
     public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
-        return $outcome;
+        return app(WatcherDelivery::class)->handOver($this->actor($turn), $turn, $callKey, $outcome);
     }
 
     /** Konec tahu: právě jedno rozhodnutí ({@see conclusion()}). Nikomu nic nepředá. */
@@ -232,9 +234,10 @@ final readonly class WatcherMode implements ThinkingMode
 
     /**
      * Právě jedno rozhodnutí, na konci tahu i na stropu volání: zapsané nástrojem rozhodnutí stačí. Tah, který
-     * jednal (volání nástroje založilo návrh) a nerozhodl, zapíše `acted` s tím návrhem a důvodem `other`
-     * (rozhodnutí orchestrátora 16. 11. 2026). Jinak chce vynucené volání `stay_silent`; když nevyjde, záloha
-     * má vždy důvod `no_decision` a zapíše mlčení `no_decision` ({@see afterFallback()}).
+     * jednal (volání nástroje založilo návrh, nebo odchozí zprávy přijaly zprávu zákazníkovi) a nerozhodl, zapíše
+     * `acted` s tím návrhem a důvodem `other` (rozhodnutí orchestrátora 16. 11. 2026); zpráva zákazníkovi návrh
+     * nemá. Jinak chce vynucené volání `stay_silent`; když nevyjde, záloha má vždy důvod `no_decision` a zapíše
+     * mlčení `no_decision` ({@see afterFallback()}).
      */
     private function conclusion(AssistantTurn $turn): TurnFinish
     {
@@ -242,7 +245,7 @@ final readonly class WatcherMode implements ThinkingMode
             return TurnFinish::done();
         }
         $proposalId = $this->journal->steps($turn)->raisedProposal();
-        if ($proposalId === null) {
+        if ($proposalId === null && ! app(WatcherDelivery::class)->sent($turn)) {
             return TurnFinish::answer(FallbackReason::NoDecision);
         }
         $this->record($turn, DecisionKind::Acted, DecisionReason::Other, 'acted', $proposalId);

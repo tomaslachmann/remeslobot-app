@@ -9,6 +9,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
+use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
@@ -17,6 +18,7 @@ use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -46,7 +48,8 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | měkký strop, připomínka termínu | zpráva ze šablony zákazníkovi odejde |
  * | měkký strop, podnět místnosti | tah po dávce 30 minut položí otázku řemeslníkovi |
  * | tvrdý strop, podnět místnosti | model se nevolá, podnět čeká na ranní poradu, zákazník nic |
- * | tah přejde přes tvrdý strop | Hlídač má jen pevný seznam nástrojů bez cesty k zákazníkovi, zákazník nic |
+ * | tah přejde přes tvrdý strop | Hlídač má jen pevný seznam nástrojů, zákazník nic |
+ * | tah přejde přes tvrdý strop a chce poslat šablonu zákazníkovi (#227) | odmítnuto, zákazník nic |
  *
  * Seskupení podnětů a večerní poradu nad měkkým stropem hlídá `CueCapsTest`. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -151,16 +154,38 @@ it('Hlídač má jen pevný seznam nástrojů, takže ani tah, který přejde p�
     Turns::run($company, $room, AssistantMode::Watcher);
 
     // Nový nástroj Hlídače je vědomé rozhodnutí o tvrdém stropu: nad ním myslící tah nepředá #36 žádnou
-    // zprávu zákazníkovi (zakladatel u #196). TODO(#227): nástroj Hlídače pro zákazníka se nad tvrdým
-    // stropem nesmí nabídnout ani provést; tenhle seznam se pak rozšíří spolu s testem té pojistky.
+    // zprávu zákazníkovi (zakladatel u #196). Jediný nástroj pro zákazníka, `send_customer_template` (#227),
+    // nad tvrdým stropem zprávu odmítne (test níž); nabídne se jen tahu, který začal pod stropem.
     // Otázka a oznámení řemeslníkovi (#1157) nad tvrdým stropem smí: jdou řemeslníkovi, ne zákazníkovi.
     // Zápis poptávky `update_job_brief` (#1197 část 2B) smí taky: je to poznámka firmy, zákazníkovi nic nejde.
     expect(array_map(fn (TurnTool $tool) => $tool->name(), app(TurnTools::class)->forMode(AssistantMode::Watcher)))->toEqualCanonicalizing([
-        AskForDecisionTool::NAME, NotifyTradesmanTool::NAME, GetRecordTool::NAME, ListRecordsTool::NAME, SearchRecordsTool::NAME, StaySilentTool::NAME, RevisitAtTool::NAME, UpdateJobBriefTool::NAME,
+        AskForDecisionTool::NAME, NotifyTradesmanTool::NAME, GetRecordTool::NAME, ListRecordsTool::NAME, SearchRecordsTool::NAME, StaySilentTool::NAME, RevisitAtTool::NAME, UpdateJobBriefTool::NAME, SendCustomerTemplateTool::NAME,
     ])
         ->and(capStateOf($company))->toBe(SpendingCapState::Hard)
         ->and($model->prompts())->toHaveCount(2)
         ->and(RecordingOutbound::$sent)->toBe([])
         ->and(Turns::outbound($company, $room))->toBe([])
         ->and(Turns::handoffs($company))->toBe([]);
+});
+
+it('tah, který přejde přes tvrdý strop, šablonu zákazníkovi nepošle: nástroj ji odmítne (#227)', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+    cappedCue($company, $room);
+    $model = FakeModel::swap([
+        function (Prompt $prompt) use ($company): Reply {
+            CompanySpends::spentToday($company, 300);
+
+            return Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => ReceiptConfirmationTemplate::NAME, 'claims' => []], id: 'call_send');
+        },
+        ReplyTurns::silent(),
+    ]);
+
+    Turns::run($company, $room, AssistantMode::Watcher);
+
+    expect(capStateOf($company))->toBe(SpendingCapState::Hard)
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(SendCustomerTemplateTool::OVER_CAP)
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(RecordingOutbound::$sent)->toBe([])
+        ->and(Turns::outbound($company, $room))->toBe([]);
 });

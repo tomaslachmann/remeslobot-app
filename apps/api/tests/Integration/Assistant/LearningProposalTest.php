@@ -3,10 +3,12 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Tools\ProposeRule\Learning\LearningOffer;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
+use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Types\Question\Contents\Learning\LearningContent;
 use App\Domain\Proposals\Types\Question\QuestionContents;
@@ -19,6 +21,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Conversations;
 use Tests\Support\CompanyActions;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
@@ -33,12 +36,14 @@ use Tests\Support\Rules;
  * | rozhovor, důkaz z jedné odpovědi (`answer`, 1 karta), dva rozsahy | karta `learning`: věta, co se změní, rozsahy s popiskem, „Ne“, důkaz; žádná dohoda |
  * | řemeslník vybere rozsah | dohoda na něm, původ `proposal`, odkaz na kartu, potvrdil on |
  * | vzor (`pattern`) se dvěma různými kartami (třetí je opakování) | chyba, nic se nenavrhne; se třemi karta |
- * | adresa neplatná, cizí firmy, neexistující, neznámého druhu | stejná chyba, nic se nenavrhne |
+ * | adresa neplatná, cizí firmy, neexistující, neznámého druhu, karta, na kterou nikdo neodpověděl | stejná chyba, nic se nenavrhne |
+ * | řemeslník vybere rozsah | v jeho rozhovoru je jeho zpráva s popiskem rozsahu, ne kód |
  * | myšlení (Hlídač) s důkazem | karta `learning` |
  * | myšlení bez důkazu | chyba, nic se nenavrhne (karta z věty jen v rozhovoru) |
  * | s důkazem o cenách nebo slevách | `NO_PRICE_RULES`, nic |
  * | bez `basis`, bez `change`, bez rozsahů, rozsah dvakrát, nahrazení se dvěma rozsahy | chyba, nic |
- * | tón, na firmě už platí | výpis platné dohody; se `supersedes` karta, po volbě nahradí |
+ * | tah spadne po položení karty, mezitím začne platit tón firmy | obnovený tah vrátí čekající kartu, návrh znovu neskládá |
+ * | tón, na firmě už platí | výpis platné dohody; se `supersedes` karta, která řekne, kterou dohodu nahradí; po volbě nahradí |
  *
  * „Ne“ a vlastní slova na kartě testuje LearningContentTest. Režim zákazníka nástroj nemá (ToolCatalogTest). Že si Bára všimne dobře, měří eval (TODO(#746)).
  */
@@ -57,12 +62,20 @@ const LEARNED = 'Malování neděláme, jen podlahy.';
 
 const LEARNED_CHANGE = 'Příště zákazníkům řeknu, že maluješ jen po svých podlahách.';
 
-/** `$count` otázek v rozhovoru s řemeslníkem firmy jako adresy důkazu (bez zprávy zákazníka, ať se nespustí jeho tah). */
-function learningEvidence(Company $company, int $count, ?string $userId = null): array
+/**
+ * `$count` otázek v rozhovoru s řemeslníkem firmy jako adresy důkazu (bez zprávy zákazníka, ať se nespustí jeho tah).
+ * Důkazem je jen karta vyřízená člověkem, proto na ně řemeslník odpoví; `$answered = false` je nechá čekat.
+ */
+function learningEvidence(Company $company, int $count, ?string $userId = null, bool $answered = true): array
 {
     $userId ??= Proposals::tradesman($company);
+    $cards = array_map(fn () => Proposals::id(Proposals::raise($company, 'question', ['kind' => 'text', 'text' => 'Malujete i stěny?'], $userId, subjectType: 'conversation')), range(1, $count));
+    foreach ($answered ? $cards : [] as $card) {
+        Proposals::answer($company, $userId, $card, ['text' => 'Stěny ne, jen podlahy.']);
+    }
+    Turns::drainEvents();
 
-    return array_map(fn () => 'proposals/'.Proposals::id(Proposals::raise($company, 'question', ['kind' => 'text', 'text' => 'Malujete i stěny?'], $userId, subjectType: 'conversation')), range(1, $count));
+    return array_map(fn (string $card) => "proposals/{$card}", $cards);
 }
 
 /** Vstup nabídky z jedné odpovědi pro celou firmu a zákazníka scény, přebitý `$input` (`null` pole vynechá). */
@@ -124,13 +137,16 @@ it('nabídka z jedné odpovědi: karta s větou, co se změní, rozsahy, „Ne�
 
 it('po volbě rozsahu vznikne dohoda na něm s původem proposal a odkazem na kartu, potvrdil ji řemeslník', function () {
     learningOffer($this->scene, learningInput($this->scene));
+    $label = learningCards($this->scene->company)[0]['payload']['scopes'][1]['label'];
     $card = learningAnswer($this->scene, ['option' => 'person']);
     $rule = CompanyContext::run($this->scene->company->id, fn () => (array) DB::table('rule_versions')->sole());
 
     expect($rule)->toMatchArray([
         'kind' => 'free', 'scope_type' => 'person', 'scope_id' => $this->scene->customerId, 'canonical_sentence' => LEARNED,
         'origin' => 'proposal', 'origin_ref' => $card, 'confirmed_by' => $this->scene->workerId,
-    ]);
+    ])
+        ->and(TradesmanTurns::entries($this->scene))->toContain(['text_user', ['text' => $label]])
+        ->not->toContain(['text_user', ['text' => 'person']]);
 });
 
 it('vzor potřebuje tři různé záznamy: opakovaná adresa se nepočítá', function () {
@@ -154,6 +170,7 @@ it('neplatná, cizí, neexistující i neznámá adresa důkazu skončí stejně
     'cizí firmy' => [fn () => learningEvidence(Companies::create('Cizí podlahy'), 1)[0]],
     'neexistující' => [fn () => 'proposals/'.Str::uuid7()],
     'neznámý druh' => [fn (Appointments $scene) => "people/{$scene->customerId}"],
+    'čekající karta' => [fn (Appointments $scene) => learningEvidence($scene->company, 1, $scene->workerId, answered: false)[0]],
 ]);
 
 it('s důkazem platí hranice z věty: ceny a slevy dohodou nejsou', function () {
@@ -181,11 +198,29 @@ it('tón z oprav: platný tón firmy Bára nejdřív uvidí; se supersedes ho ka
         ->and($error)->toBeFalse()
         ->and(learningCards($this->scene->company))->toBe([]);
 
-    expect(learningOffer($this->scene, [...$input, 'supersedes' => $old]))->toBe([LearningOffer::ASKED, false]);
+    expect(learningOffer($this->scene, [...$input, 'supersedes' => $old]))->toBe([LearningOffer::ASKED, false])
+        ->and(learningCards($this->scene->company)[0]['payload'])->toMatchArray(['supersedes' => $old, 'replaces' => 'Zákazníkům tykej.']);
     learningAnswer($this->scene, ['option' => 'company']);
 
     expect(Rules::inEffect($this->scene->company, 'tone', Rules::customer($this->scene->customerId))?->sentence)->toBe('Zákazníkům vykej.')
         ->and(Rules::version($this->scene->company, $old)->valid_until)->not->toBeNull();
+});
+
+it('obnovený tah po pádu před výsledkem nástroje vrátí položenou kartu a návrh znovu neskládá', function () {
+    $input = learningInput($this->scene, ['kind' => 'tone', 'sentence' => 'Zákazníkům vykej.', 'scopes' => [['scope' => 'company']]]);
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+    $model = FakeModel::swap([Reply::withToolCall(ProposeRuleTool::NAME, $input, id: 'call_learning'), Reply::withText('Potvrď to na kartě.')]);
+    Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Zákazníkům vykej.']);
+
+    expect(fn () => TradesmanTurns::run($this->scene))->toThrow(TurnFailed::class);
+    Turns::repairInserts();
+    Rules::agree($this->scene->company, 'tone', 'company', null, 'Zákazníkům tykej.');
+    TradesmanTurns::run($this->scene);
+    Turns::drainEvents();
+    [$text, $error] = ReplyTurns::results($model)[0];
+
+    expect([explode("\n\nV tomto tahu", $text)[0], $error])->toBe([ProposeDecision::PENDING, false])
+        ->and(learningCards($this->scene->company))->toHaveCount(1);
 });
 
 /** Myslící tah nad místností zákazníka, ve kterém Hlídač zavolá `propose_rule` a pak mlčí; vrátí výsledek `[text, chyba]`. */

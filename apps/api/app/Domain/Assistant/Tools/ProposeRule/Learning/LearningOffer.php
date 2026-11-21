@@ -20,11 +20,12 @@ use App\Support\Tenancy\CompanyContext;
 
 /**
  * Nabídka z pozorování (#1214, návrh #1207 §2.4): `propose_rule` s důkazem. Kód ověří, že každá adresa důkazu je
- * záznam firmy ({@see EvidenceKinds}), a spočítá různé adresy proti nejmenšímu počtu podle `basis`, který řekne Bára
- * ({@see self::MINIMUM}; text kód nečte, ADR 0041). Neplatná, cizí i neexistující adresa dopadne stejně: nic se
- * nenavrhne a Bára dostane chybu. Každý nabídnutý rozsah projde ověřením příkazu dohody jako karta z věty
- * řemeslníka; nahradit dohodu (`supersedes`) jde jen s jedním rozsahem. Výsledek je otázka `learning`
- * ({@see LearningContent}): řemeslník vybere rozsah, nebo „Ne“; dohoda vznikne až po jeho volbě.
+ * důkaz ve firmě, u karty vyřízená člověkem ({@see EvidenceKinds}), a spočítá různé adresy proti nejmenšímu počtu
+ * podle `basis`, který řekne Bára ({@see self::MINIMUM}; text kód nečte, ADR 0041). Neplatná, cizí, neexistující
+ * i nevyřízená adresa dopadne stejně: nic se nenavrhne a Bára dostane chybu. Každý nabídnutý rozsah projde ověřením
+ * příkazu dohody jako karta z věty řemeslníka; nahradit dohodu (`supersedes`) jde jen s jedním rozsahem a karta řekne,
+ * kterou dohodu nahradí (`replaces`). Výsledek je otázka `learning` ({@see LearningContent}): řemeslník vybere rozsah,
+ * nebo „Ne“; dohoda vznikne až po jeho volbě.
  */
 final readonly class LearningOffer
 {
@@ -36,7 +37,8 @@ final readonly class LearningOffer
     /** TODO(#746): texty pro model bez evalu. */
     public const string ASKED = 'Karta s nabídkou čeká na řemeslníka. Dokud nevybere, pro koho to platí, nic se nezapamatovalo.';
 
-    public const string UNKNOWN_EVIDENCE = 'Nic se nenavrhlo: záznam %s z evidence ve firmě nenajdu. Pošli adresy tak, jak byly u řádků.';
+    public const string UNKNOWN_EVIDENCE = 'Nic se nenavrhlo: o záznam %s z evidence se opřít nejde, ve firmě není nebo na kartu ještě nikdo neodpověděl. '
+        .'Pošli adresy vyřízených karet tak, jak byly u řádků.';
 
     public const string TOO_FEW = 'Nic se nenavrhlo: nabídka %s potřebuje aspoň %d různé záznamy v evidence, máš %d. '
         .'Když jich víc nemáš, nenabízej to.';
@@ -71,11 +73,11 @@ final readonly class LearningOffer
             return $scopes;
         }
         $supersedes = trim(self::text($call->input['supersedes'] ?? null));
-        $replaces = in_array($supersedes, ['', ProposeRuleTool::NO_REPLACEMENT], true) ? null : $supersedes;
-        if ($replaces !== null && count($scopes) > 1) {
+        $superseded = in_array($supersedes, ['', ProposeRuleTool::NO_REPLACEMENT], true) ? null : $supersedes;
+        if ($superseded !== null && count($scopes) > 1) {
             return ToolOutcome::error(self::ONE_SCOPE_TO_REPLACE);
         }
-        $rule = ['kind' => $kind->name(), 'sentence' => trim(self::text($call->input['sentence'] ?? null)), ...($replaces === null ? [] : ['supersedes' => $replaces])];
+        $rule = ['kind' => $kind->name(), 'sentence' => trim(self::text($call->input['sentence'] ?? null)), ...($superseded === null ? [] : ['supersedes' => $superseded])];
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
         $offered = CompanyContext::run($run->turn->companyId, fn (): array|ToolOutcome => $this->verified($evidence, $scopes, $rule, $kind, RuleScopes::listFirst($supersedes, $kind), $subject));
         if ($offered instanceof ToolOutcome) {
@@ -91,16 +93,17 @@ final readonly class LearningOffer
      * @param  list<string>  $evidence
      * @param  list<array{ScopeType, string}>  $scopes
      * @param  array{kind: string, sentence: string, supersedes?: string}  $rule  vstup příkazu dohody bez rozsahu
-     * @return array{rule_kind: string, sentence: string, supersedes?: string, scopes: list<array<string, string>>}|ToolOutcome
+     * @return array{rule_kind: string, sentence: string, supersedes?: string, replaces?: string, scopes: list<array<string, string>>}|ToolOutcome
      */
     private function verified(array $evidence, array $scopes, array $rule, RuleKind $kind, bool $listFirst, SubjectRef $subject): array|ToolOutcome
     {
-        $unknown = array_find($evidence, fn (string $address) => ! $this->evidence->exists($address));
+        $unknown = array_find($evidence, fn (string $address) => ! $this->evidence->proves($address));
         if ($unknown !== null) {
             return ToolOutcome::error(sprintf(self::UNKNOWN_EVIDENCE, $unknown));
         }
         $command = app(AgreeRuleCommand::class);
         $sentence = $rule['sentence'];
+        $replaces = null;
         $offered = [];
         foreach ($scopes as [$scope, $scopeId]) {
             $where = ['scope_type' => $scope->name(), ...($scopeId === '' ? [] : ['scope_id' => $scopeId])];
@@ -115,10 +118,14 @@ final readonly class LearningOffer
                 return $sameScope;
             }
             $sentence = $described['sentence'];
+            $replaces = $described['replaces'];
             $offered[] = [...$where, 'label' => $described['scope']];
         }
 
-        return ['rule_kind' => $rule['kind'], 'sentence' => $sentence, ...(isset($rule['supersedes']) ? ['supersedes' => $rule['supersedes']] : []), 'scopes' => $offered];
+        // Nahrazení nese i větu nahrazované dohody, ať ji karta řekne; bez ní karta nevznikne (fail-closed).
+        $replacing = isset($rule['supersedes']) ? ['supersedes' => $rule['supersedes'], 'replaces' => (string) $replaces] : [];
+
+        return ['rule_kind' => $rule['kind'], 'sentence' => $sentence, ...$replacing, 'scopes' => $offered];
     }
 
     /**

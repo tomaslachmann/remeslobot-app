@@ -4,6 +4,7 @@ use App\Domain\Actions\ActionsServiceProvider;
 use App\Domain\Ai\AiServiceProvider;
 use App\Domain\Appointments\AppointmentsServiceProvider;
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\Evidence\EvidenceServiceProvider;
 use App\Domain\Assistant\Modes\Watcher\WatcherServiceProvider;
 use App\Domain\BusinessRegister\BusinessRegisterServiceProvider;
 use App\Domain\Calendar\CalendarServiceProvider;
@@ -58,6 +59,7 @@ return [
     RulesServiceProvider::class,
     MemoriesServiceProvider::class,
     AssistantServiceProvider::class,
+    EvidenceServiceProvider::class,
     WatcherServiceProvider::class,
     SpendingCapServiceProvider::class,
     // Po asistentovi: chybu celé konfigurace modelu (ovladač, AI_EFFORT) nahlásí kontrola režimů.

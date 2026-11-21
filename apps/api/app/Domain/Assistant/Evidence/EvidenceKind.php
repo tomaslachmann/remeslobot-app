@@ -10,6 +10,9 @@ use App\Support\Registry\Named;
  */
 interface EvidenceKind extends Named
 {
-    /** Je záznam s ID `$id` ve firmě z kontextu? Cizí i neexistující je `false`. */
-    public function exists(string $id): bool;
+    /**
+     * Smí se nabídka opřít o záznam s ID `$id` ve firmě z kontextu? Cizí, neexistující i záznam, který podle pravidla
+     * druhu důkazem není (u karty nevyřízená člověkem), je `false`. Rozhoduje struktura záznamu, ne jeho text.
+     */
+    public function proves(string $id): bool;
 }

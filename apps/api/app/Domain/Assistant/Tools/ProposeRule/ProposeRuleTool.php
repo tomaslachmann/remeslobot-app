@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\ProposeRule;
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
@@ -89,6 +90,8 @@ final readonly class ProposeRuleTool implements TurnTool
 
     public const string NOT_PROPOSED = 'Nic se nenavrhlo: ';
 
+    private const string NOT_RAISED = 'Návrh nešel založit';
+
     /**
      * Člověk nebo zakázka rozsahu ve firmě není, typicky když Bára poslala jméno nebo telefon místo ID
      * (živé ověření na Haiku, #261): kudy ID najde, nástrojem, který už má. TODO(#746): změna textu pro model bez evalu.
@@ -104,7 +107,7 @@ final readonly class ProposeRuleTool implements TurnTool
         .'Když sis něčeho všimla sama (opakuje se to, nebo to řekl v odpovědi na kartu), nabídni to s důkazem: evidence, basis, change '
         .'a scopes místo scope; potvrdí to volbou rozsahu na kartě.';
 
-    public function __construct(private RuleKinds $kinds, private RuleScopes $scopes, private LearningOffer $learning, private Proposals $proposals) {}
+    public function __construct(private RuleKinds $kinds, private RuleScopes $scopes, private LearningOffer $learning, private Proposals $proposals, private Actions $actions) {}
 
     public function name(): string
     {
@@ -223,14 +226,21 @@ final readonly class ProposeRuleTool implements TurnTool
         return [AssistantMode::Tradesman, AssistantMode::Watcher];
     }
 
-    /** Karta ze složeného návrhu ({@see defer()}), nebo proč nevznikla; karta `learning` už je položená. */
+    /**
+     * Karta ze složeného návrhu ({@see defer()}), nebo proč nevznikla; karta `learning` už je položená. Obnovený tah
+     * návrh znovu neskládá: karta založená týmž klíčem čeká, i když ji řemeslník mezitím vyřídil.
+     */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
+        $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
+        if ($raised !== null) {
+            return ToolOutcome::ofProposal($raised, ProposeDecision::PENDING, self::NOT_RAISED);
+        }
         $deferral = $this->defer($call, $run);
 
         return $deferral instanceof ToolOutcome
             ? $deferral
-            : ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), ProposeDecision::PENDING, 'Návrh nešel založit');
+            : ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), ProposeDecision::PENDING, self::NOT_RAISED);
     }
 
     /**

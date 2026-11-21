@@ -8,7 +8,8 @@ use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Memories\Actions\RememberMemory;
-use App\Domain\Memories\Memory;
+use App\Domain\Memories\HeldMemories;
+use App\Domain\Memories\MemoryAudience;
 use App\Domain\Memories\MemoryKind;
 use App\Domain\Memories\MemoryOrigin;
 use App\Domain\Memories\MemorySubject;
@@ -80,6 +81,6 @@ final readonly class RememberRejectedKind implements Consumer
 
     private function remembered(string $personId, string $text): bool
     {
-        return Memory::query()->where('person_id', $personId)->where('origin', MemoryOrigin::Observed)->where('text', $text)->whereNull('forgotten_at')->exists();
+        return HeldMemories::for(MemoryAudience::firm())->where('person_id', $personId)->where('origin', MemoryOrigin::Observed)->where('text', $text)->exists();
     }
 }

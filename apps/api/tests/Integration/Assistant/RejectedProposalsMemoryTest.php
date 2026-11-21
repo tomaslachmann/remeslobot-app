@@ -19,10 +19,10 @@ uses(CleanDatabase::class);
 
 beforeEach(fn () => Proposals::registerTestModules());
 
-const OTHER_COMMAND = ['type' => 'test_rename_user', 'input' => ['name' => 'Jiný']];
+const REJECTION_REJECTION_OTHER_COMMAND = ['type' => 'test_rename_user', 'input' => ['name' => 'Jiný']];
 
 /** Karta s příkazem `$command` v místnosti a rozhodnutí řemeslníka. */
-function decide(Company $company, string $userId, string $room, string $decision, array $command = ['type' => 'test_command', 'input' => []]): void
+function declineStreakDecide(Company $company, string $userId, string $room, string $decision, array $command = ['type' => 'test_command', 'input' => []]): void
 {
     $card = Proposals::approval($company, $room, $command);
     Proposals::answer($company, $userId, $card, ['decision' => $decision]);
@@ -30,7 +30,7 @@ function decide(Company $company, string $userId, string $room, string $decision
 }
 
 /** @return list<Memory> */
-function observed(Company $company): array
+function observedRejectionMemories(Company $company): array
 {
     return CompanyContext::run($company->id, fn () => Memory::query()->where('origin', 'observed')->get()->all());
 }
@@ -40,13 +40,13 @@ it('po třetím zamítnutí téhož druhu zapíše paměť, že ho nenavrhovat',
     $user = Proposals::tradesman($company);
     $room = Proposals::room($company);
 
-    decide($company, $user, $room, 'decline');
-    decide($company, $user, $room, 'decline');
-    expect(observed($company))->toBe([]);
+    declineStreakDecide($company, $user, $room, 'decline');
+    declineStreakDecide($company, $user, $room, 'decline');
+    expect(observedRejectionMemories($company))->toBe([]);
 
-    decide($company, $user, $room, 'decline');
+    declineStreakDecide($company, $user, $room, 'decline');
 
-    $memories = observed($company);
+    $memories = observedRejectionMemories($company);
     expect($memories)->toHaveCount(1)
         ->and($memories[0]->person_id)->toBe(CompanyContext::run($company->id, fn () => RoomCustomer::of($room)))
         ->and($memories[0]->text)->toBe(RememberRejectedKind::text('test_command'));
@@ -58,10 +58,10 @@ it('čtvrté zamítnutí paměť nezdvojí', function () {
     $room = Proposals::room($company);
 
     foreach (range(1, 4) as $_) {
-        decide($company, $user, $room, 'decline');
+        declineStreakDecide($company, $user, $room, 'decline');
     }
 
-    expect(observed($company))->toHaveCount(1);
+    expect(observedRejectionMemories($company))->toHaveCount(1);
 });
 
 it('schválení řadu přeruší', function () {
@@ -69,12 +69,12 @@ it('schválení řadu přeruší', function () {
     $user = Proposals::tradesman($company);
     $room = Proposals::room($company);
 
-    decide($company, $user, $room, 'decline');
-    decide($company, $user, $room, 'decline');
-    decide($company, $user, $room, 'approve');
-    decide($company, $user, $room, 'decline');
+    declineStreakDecide($company, $user, $room, 'decline');
+    declineStreakDecide($company, $user, $room, 'decline');
+    declineStreakDecide($company, $user, $room, 'approve');
+    declineStreakDecide($company, $user, $room, 'decline');
 
-    expect(observed($company))->toBe([]);
+    expect(observedRejectionMemories($company))->toBe([]);
 });
 
 it('zamítnutí jiného druhu řadu nepřeruší ani nepočítá', function () {
@@ -82,13 +82,13 @@ it('zamítnutí jiného druhu řadu nepřeruší ani nepočítá', function () {
     $user = Proposals::tradesman($company);
     $room = Proposals::room($company);
 
-    decide($company, $user, $room, 'decline');
-    decide($company, $user, $room, 'decline', OTHER_COMMAND);
-    decide($company, $user, $room, 'decline');
-    expect(observed($company))->toBe([]);
+    declineStreakDecide($company, $user, $room, 'decline');
+    declineStreakDecide($company, $user, $room, 'decline', REJECTION_REJECTION_OTHER_COMMAND);
+    declineStreakDecide($company, $user, $room, 'decline');
+    expect(observedRejectionMemories($company))->toBe([]);
 
-    decide($company, $user, $room, 'decline');
-    expect(observed($company))->toHaveCount(1);
+    declineStreakDecide($company, $user, $room, 'decline');
+    expect(observedRejectionMemories($company))->toHaveCount(1);
 });
 
 it('řadu počítá zvlášť pro každého zákazníka', function () {
@@ -97,10 +97,10 @@ it('řadu počítá zvlášť pro každého zákazníka', function () {
     $first = Proposals::room($company, '+420777123456');
     $second = Proposals::room($company, '+420777654321');
 
-    decide($company, $user, $first, 'decline');
-    decide($company, $user, $second, 'decline');
-    decide($company, $user, $first, 'decline');
-    decide($company, $user, $second, 'decline');
+    declineStreakDecide($company, $user, $first, 'decline');
+    declineStreakDecide($company, $user, $second, 'decline');
+    declineStreakDecide($company, $user, $first, 'decline');
+    declineStreakDecide($company, $user, $second, 'decline');
 
-    expect(observed($company))->toBe([]);
+    expect(observedRejectionMemories($company))->toBe([]);
 });

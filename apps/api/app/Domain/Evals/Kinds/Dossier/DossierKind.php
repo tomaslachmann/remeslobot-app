@@ -52,13 +52,15 @@ final readonly class DossierKind implements CaseKind
         }
         $prepared = $this->fixtures->prepare($data['fixtures']);
         // `prepare` už ověřil, že `fixtures` jsou mapa druhů seedu.
-        $fixtures = (array) $data['fixtures'];
+        $fixtures = Shape::map($data['fixtures'], 'fixtures');
         if (! array_key_exists('cue', $fixtures)) {
             throw new InvalidArgumentException('Případ `dossier` potřebuje podnět: `fixtures.cue: true`, jinak se Bára nad složkou nezamyslí.');
         }
         $decision = Shape::map($data['decision'], 'decision', ['one_of', 'forbidden']);
-        $oneOf = array_map(ExpectedCall::fromValue(...), Shape::list($decision['one_of'] ?? null, 'decision.one_of', allowEmpty: false));
-        $trajectory = new Trajectory(oneOf: $oneOf, forbidden: Shape::strings($decision['forbidden'] ?? null, 'decision.forbidden'));
+        $trajectory = new Trajectory(
+            forbidden: Shape::strings($decision['forbidden'] ?? null, 'decision.forbidden'),
+            oneOf: array_map(ExpectedCall::fromValue(...), Shape::list($decision['one_of'] ?? null, 'decision.one_of', allowEmpty: false)),
+        );
         $trajectory->assertSeeded($fixtures);
 
         return new TurnCase(

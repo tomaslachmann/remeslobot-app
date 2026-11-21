@@ -25,10 +25,11 @@ interface DossierDecisions
 
     /**
      * Rozhodnutí nad jakýmkoli subjektem kromě `$exceptType` od chvíle, kdy naposledy rozhodl tah nad subjektem
-     * `$exceptType` (u firmy: od poslední porady, každá porada končí právě jedním rozhodnutím); bez takového
+     * `$exceptType` (u firmy: od poslední porady, každá porada končí právě jedním rozhodnutím), nejdál do `$now`
+     * (začátek tahu, ať obnovený tah dostane totéž); bez takového
      * rozhodnutí od `$fallbackSince`. Jen mlčení a „podívám se znovu“. Nejvýš `$limit` nejstarších.
      *
      * @return list<SubjectDecision>
      */
-    public function sinceLast(string $exceptType, CarbonImmutable $fallbackSince, int $limit): array;
+    public function sinceLast(string $exceptType, CarbonImmutable $now, CarbonImmutable $fallbackSince, int $limit): array;
 }

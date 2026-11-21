@@ -33,15 +33,17 @@ final readonly class StoredDossierDecisions implements DossierDecisions
         ])->all());
     }
 
-    public function sinceLast(string $exceptType, CarbonImmutable $fallbackSince, int $limit): array
+    public function sinceLast(string $exceptType, CarbonImmutable $now, CarbonImmutable $fallbackSince, int $limit): array
     {
-        $last = AssistantDecision::query()->where('subject_type', $exceptType)->max('created_at');
+        $until = $now->format('Y-m-d H:i:s.uP');
+        $last = AssistantDecision::query()->where('subject_type', $exceptType)->where('created_at', '<=', $until)->max('created_at');
         $since = is_string($last) ? CarbonImmutable::parse($last) : $fallbackSince;
 
         return array_values(AssistantDecision::query()
             ->where('subject_type', '!=', $exceptType)
             ->whereIn('kind', [DecisionKind::Silent->value, DecisionKind::Revisit->value])
             ->where('created_at', '>', $since->format('Y-m-d H:i:s.uP'))
+            ->where('created_at', '<=', $until)
             ->orderBy('created_at')->orderBy('id')
             ->limit($limit)
             ->get()

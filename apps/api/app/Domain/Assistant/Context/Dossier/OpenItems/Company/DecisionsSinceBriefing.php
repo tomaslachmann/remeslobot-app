@@ -40,6 +40,6 @@ final readonly class DecisionsSinceBriefing implements OpenItemSource
             'subject_type' => $row['subject_type'],
             'subject_id' => $row['subject_id'],
             ...DecisionLine::of($row['decision'], $timezone),
-        ], $this->decisions->sinceLast(CueSubject::COMPANY, $now->subHours(self::FIRST_BRIEFING_HOURS), $limit));
+        ], $this->decisions->sinceLast(CueSubject::COMPANY, $now, $now->subHours(self::FIRST_BRIEFING_HOURS), $limit));
     }
 }

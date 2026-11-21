@@ -120,6 +120,8 @@ function approvedActionClasses(): array
         'App\Domain\People\Actions\AddPersonIdentifier' => $people,
         'App\Domain\People\Actions\AddPersonRole' => $people,
         'App\Domain\People\Actions\CreatePerson' => $people,
+        // Sloučení lidí (#1110, #240): vždy potvrzení řemeslníka, zákazník nikdy.
+        'App\Domain\People\Actions\MergePersons' => ['always_confirm', 'customer_never'],
         'App\Domain\People\Actions\NamePerson' => $people,
         'App\Domain\People\Actions\RecordPersonNameForms' => $people,
         // Jméno a kontakt z výlohy (#804): neověřené, nikam se nespojí ani nepošle.

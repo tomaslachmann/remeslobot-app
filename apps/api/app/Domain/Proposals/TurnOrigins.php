@@ -6,7 +6,7 @@ use App\Domain\Rooms\InitiatedBy;
 
 /**
  * Port: jaký původ odchozí zprávy ({@see InitiatedBy}) smí nést návrh, který založil tah parťáka,
- * jestli ho založil tah rozhovoru se zákazníkem a v čím rozhovoru s řemeslníkem vznikl.
+ * jestli ho založil tah rozhovoru se zákazníkem nebo myslící tah a v čím rozhovoru s řemeslníkem vznikl.
  * Návrh si původ v obsahu jen tvrdí; kolik smí, určí kód podle toho, odkud návrh přišel (režim
  * tahu `proposals.turn_id`), ne data od parťáka. Implementuje ho modul Assistant, ať Proposals
  * nezávisí na tazích.
@@ -24,6 +24,12 @@ interface TurnOrigins
      * vzniká jen z tohoto režimu (#522).
      */
     public function fromCustomer(string $turnId): bool;
+
+    /**
+     * Je `$turnId` myslící tah (Hlídač, ADR 0044)? Neznámý tah ne. Hlídač vezme zpátky jen kartu
+     * z takového tahu (#1171): karty z rozhovoru a od zákazníka nechá řemeslníkovi.
+     */
+    public function fromThinking(string $turnId): bool;
 
     /**
      * Řemeslník, s nímž parťák mluvil v tahu `$turnId` (režim `tradesman`, #761); jiný nebo neznámý

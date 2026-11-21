@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Modes\Origins;
 
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Internal\TurnRecord;
+use App\Domain\Assistant\Modes\ThinkingMode;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Proposals\TurnOrigins;
@@ -28,6 +29,12 @@ final readonly class ModeTurnOrigins implements TurnOrigins
     {
         // Model režim přetypuje na AssistantMode (cast), proto se porovnává s případem výčtu.
         return Str::isUuid($turnId) && TurnRecord::query()->whereKey($turnId)->value('mode') === AssistantMode::Customer;
+    }
+
+    /** Myslící je tah, jehož modul režimu je myslící ({@see ThinkingMode}); podle hodnoty režimu se nevětví. */
+    public function fromThinking(string $turnId): bool
+    {
+        return $this->moduleOf($turnId) instanceof ThinkingMode;
     }
 
     public function conversationOwner(string $turnId): ?string

@@ -16,6 +16,7 @@ use App\Domain\Assistant\Modes\ModeContext;
 use App\Domain\Assistant\Modes\NoToolCallAdvice;
 use App\Domain\Assistant\Modes\ThinkingMode;
 use App\Domain\Assistant\Modes\TurnScope;
+use App\Domain\Assistant\Modes\Watcher\Conversation\TradesmanNote;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Actions\RecordDecision;
 use App\Domain\Assistant\Modes\Watcher\Decisions\AssistantDecision;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
@@ -38,7 +39,7 @@ use Closure;
  * zprávy ho nespouští ({@see sources()} je prázdné).
  *
  * Tah skončí právě jedním rozhodnutím (#1094, ADR 0044): `stay_silent` nebo `revisit_at`, a když tah
- * jednal (návrh řemeslníkovi) bez nich, zapíše se `acted` ({@see finish()}). Bez rozhodnutí i na stropu
+ * jednal (návrh řemeslníkovi, stažení vlastní karty) bez nich, zapíše se `acted` ({@see finish()}). Bez rozhodnutí i na stropu
  * volání dostane jedno vynucené volání se schématem `stay_silent` ({@see answerTool()}); když ani to
  * nevyjde, tah skončí zálohou, nikomu nic nepředá a zapíše mlčení `no_decision` ({@see afterFallback()}).
  *
@@ -51,13 +52,15 @@ use Closure;
  *   nový nástroj je vědomé rozhodnutí o tvrdém stropu.
  *
  * S řemeslníkem mluví Hlídač otázkou (`ask_for_decision`) a oznámením (`notify_tradesman`), obojí bez schválení
- * (#1157). Obojí smí i nad tvrdým stropem: jde řemeslníkovi, ne zákazníkovi (#196), a nestojí nic navíc.
+ * (#1157). Obojí smí i nad tvrdým stropem: jde řemeslníkovi, ne zákazníkovi (#196), a nestojí nic navíc. Svou kartu,
+ * která přestala platit, vezme zpátky (`withdraw_own_proposal`, #1171) a větu k tomu nechá řemeslníkovi v Rozhovoru
+ * ({@see handOver()}).
  */
 final readonly class WatcherMode implements ThinkingMode
 {
     use NoToolCallAdvice;
 
-    public function __construct(private TurnJournal $journal) {}
+    public function __construct(private TurnJournal $journal, private TradesmanNote $note) {}
 
     public function name(): string
     {
@@ -192,8 +195,13 @@ final readonly class WatcherMode implements ThinkingMode
         return null;
     }
 
+    /** Větu, kterou volání nechává řemeslníkovi, zapíše do jeho Rozhovoru ({@see TradesmanNote}); výsledek beze změny. */
     public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
+        if ($outcome->conversationNote !== null && ! $outcome->isError) {
+            $this->note->leave($turn, $callKey, $outcome->conversationNote);
+        }
+
         return $outcome;
     }
 
@@ -232,8 +240,8 @@ final readonly class WatcherMode implements ThinkingMode
 
     /**
      * Právě jedno rozhodnutí, na konci tahu i na stropu volání: zapsané nástrojem rozhodnutí stačí. Tah, který
-     * jednal (volání nástroje založilo návrh) a nerozhodl, zapíše `acted` s tím návrhem a důvodem `other`
-     * (rozhodnutí orchestrátora 16. 11. 2026). Jinak chce vynucené volání `stay_silent`; když nevyjde, záloha
+     * jednal (volání nástroje založilo návrh, nebo vzalo zpátky vlastní kartu) a nerozhodl, zapíše `acted` s tím
+     * návrhem a důvodem `other` (rozhodnutí orchestrátora 16. 11. 2026, u stažení 18. 11. 2026 v #1171). Jinak chce vynucené volání `stay_silent`; když nevyjde, záloha
      * má vždy důvod `no_decision` a zapíše mlčení `no_decision` ({@see afterFallback()}).
      */
     private function conclusion(AssistantTurn $turn): TurnFinish
@@ -241,7 +249,7 @@ final readonly class WatcherMode implements ThinkingMode
         if (CompanyContext::run($turn->companyId, fn () => AssistantDecision::query()->where('turn_id', $turn->id)->exists())) {
             return TurnFinish::done();
         }
-        $proposalId = $this->journal->steps($turn)->raisedProposal();
+        $proposalId = $this->journal->steps($turn)->proposalActedOn();
         if ($proposalId === null) {
             return TurnFinish::answer(FallbackReason::NoDecision);
         }

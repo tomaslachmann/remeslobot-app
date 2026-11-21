@@ -70,6 +70,12 @@ final readonly class ToolOutcome
          * ní neodejde (`ReplyCustomerTool::replied()`).
          */
         public ?string $template = null,
+        /**
+         * Věta, kterou volání nechává řemeslníkovi v jeho Rozhovoru (Hlídač po stažení vlastní karty, #1171). Píše ji
+         * model, nástroj ji jen podá; zapíše ji režim, který do rozhovoru sám nemluví ({@see TurnMode::handOver()}),
+         * pod klíčem odvozeným z klíče volání.
+         */
+        public ?string $conversationNote = null,
     ) {}
 
     public static function error(string $text): self
@@ -86,13 +92,13 @@ final readonly class ToolOutcome
     /** Totéž s tím, že se u řemeslníka stalo `$event`; volání, které selhalo, nedokládá nic. */
     public function reached(string $event): self
     {
-        return $this->isError ? $this : new self($this->text, false, $this->actionInvocationId, $this->proposalId, $this->notice, $this->pendingQuestion, $this->block, $this->reply, $this->endsTurn, $event, $this->touched, $this->template);
+        return $this->isError ? $this : new self($this->text, false, $this->actionInvocationId, $this->proposalId, $this->notice, $this->pendingQuestion, $this->block, $this->reply, $this->endsTurn, $event, $this->touched, $this->template, $this->conversationNote);
     }
 
     /** Totéž s tím, že se výsledek týká záznamů `$addresses` (člověk, zakázka); chyba se netýká ničeho. */
     public function touching(RecordAddress ...$addresses): self
     {
-        return $this->isError ? $this : new self($this->text, false, $this->actionInvocationId, $this->proposalId, $this->notice, $this->pendingQuestion, $this->block, $this->reply, $this->endsTurn, $this->reachedTradesman, array_values($addresses), $this->template);
+        return $this->isError ? $this : new self($this->text, false, $this->actionInvocationId, $this->proposalId, $this->notice, $this->pendingQuestion, $this->block, $this->reply, $this->endsTurn, $this->reachedTradesman, array_values($addresses), $this->template, $this->conversationNote);
     }
 
     /**

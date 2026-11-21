@@ -824,6 +824,11 @@ _Avoid_: pravidlo chování, filtr podnětů
 Když se parťák nad subjektem za den zamyslel tolikrát, kolik dovoluje strop, další podněty k němu počkají a vezme je jeden společný myslící tah po krátké době. Parťák tak nad stropem přemýšlí dál, jen méně často, a nic se neztratí. Zprávu zákazníkovi to nezdrží, na tu odpovídá jiný tah.
 _Kód_: CueVerdict::batch
 
+**Denní strop karet**:
+Hlídač za den založí řemeslníkovi nejvýš 5 karet ve firmě, včetně porad. Je to pojistka, ne pravidlo, kdy se ozvat. Nad stropem se podnět sloučí do večerní porady a další otázku řemeslníkovi parťák nezaloží ani uprostřed tahu. Večerní porada pak zbytek řekne v uzávěrce. Oznámení řemeslníkovi a otázka „Poslat i tak“ nad stropem zpráv se nepočítají.
+_Kód_: DailyCards, stráž `company_daily_cards`, krok brány `card_cap`, `assistant.cues.company_daily_cards`
+_Avoid_: strop zpráv (ten drží zprávy zákazníkovi), denní strop tahů (ten drží odpovědi zákazníkovi)
+
 **Myslící tah**:
 Tah, ve kterém se parťák sám od sebe zamyslí nad jedním subjektem (člověk, zakázka, nebo celá firma): dostane jeho složku, to, co už k němu řekl a rozhodl, a dohody, a skončí právě jedním rozhodnutím. Co z rozhodnutí odejde ven, hlídají stejné pevné hranice jako u každého tahu.
 _Kód_: AssistantTurn v režimu `watcher`

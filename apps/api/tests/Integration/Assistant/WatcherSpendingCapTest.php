@@ -16,6 +16,8 @@ use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
+use App\Domain\Assistant\Tools\ResendJudgment\Resend\ResendMessageTool;
+use App\Domain\Assistant\Tools\ResendJudgment\Withdraw\WithdrawMessageTool;
 use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
@@ -162,9 +164,11 @@ it('Hlídač má jen pevný seznam nástrojů, takže ani tah, který přejde p�
     // Zápis poptávky `update_job_brief` (#1197 část 2B) smí taky: je to poznámka firmy, zákazníkovi nic nejde.
     // Stažení vlastní karty `withdraw_own_proposal` (#1171) smí taky: věta jde řemeslníkovi, zákazníkovi nic.
     // Čtení kalendáře `get_day_schedule`, `get_week_schedule` (#1171) smí taky: jen čte, blok Hlídač nikomu nepředá.
+    // Úsudek nad „Poslat znovu?“ (#199): `withdraw_message` nic neposílá; `resend_message` se nabízí, ale nad tvrdým
+    // stropem provedení odmítne a zpráva zůstane neodeslaná (`ResendJudgmentTurnTest`).
     expect(array_map(fn (TurnTool $tool) => $tool->name(), app(TurnTools::class)->forMode(AssistantMode::Watcher)))->toEqualCanonicalizing([
         AskForDecisionTool::NAME, NotifyTradesmanTool::NAME, GetRecordTool::NAME, ListRecordsTool::NAME, SearchRecordsTool::NAME, StaySilentTool::NAME, RevisitAtTool::NAME, UpdateJobBriefTool::NAME, WakeSubjectTool::NAME,
-        DayScheduleTool::NAME, WeekScheduleTool::NAME, WithdrawOwnProposalTool::NAME,
+        DayScheduleTool::NAME, WeekScheduleTool::NAME, WithdrawOwnProposalTool::NAME, ResendMessageTool::NAME, WithdrawMessageTool::NAME,
     ])
         ->and(capStateOf($company))->toBe(SpendingCapState::Hard)
         ->and($model->prompts())->toHaveCount(2)

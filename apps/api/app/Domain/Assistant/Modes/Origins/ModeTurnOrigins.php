@@ -31,10 +31,20 @@ final readonly class ModeTurnOrigins implements TurnOrigins
         return Str::isUuid($turnId) && TurnRecord::query()->whereKey($turnId)->value('mode') === AssistantMode::Customer;
     }
 
-    /** Myslící je tah, jehož modul režimu je myslící ({@see ThinkingMode}); podle hodnoty režimu se nevětví. */
     public function fromThinking(string $turnId): bool
     {
-        return $this->moduleOf($turnId) instanceof ThinkingMode;
+        return $this->thinkingAmong([$turnId]) !== [];
+    }
+
+    /** Myslící je tah, jehož modul režimu je myslící ({@see ThinkingMode}); podle hodnoty režimu se nevětví. */
+    public function thinkingAmong(array $turnIds): array
+    {
+        $ids = array_values(array_filter($turnIds, fn (string $id) => Str::isUuid($id)));
+        // Model režim přetypuje na AssistantMode (cast i v `pluck`), proto se pozná podle případu výčtu.
+        $modes = $ids === [] ? [] : TurnRecord::query()->whereIn('id', $ids)->pluck('mode', 'id')->all();
+        $thinking = array_filter($modes, fn (mixed $mode) => $mode instanceof AssistantMode && $this->modes->find($mode->value) instanceof ThinkingMode);
+
+        return array_map(fn (int|string $id) => strtolower((string) $id), array_keys($thinking));
     }
 
     public function conversationOwner(string $turnId): ?string

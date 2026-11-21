@@ -30,6 +30,8 @@ final readonly class TradesmanNote
     /** Zapíše větu a vrátí, co o ní říct modelu ({@see self::LEFT} nebo {@see self::NOBODY}); po obnově totéž. */
     public function leave(AssistantTurn $turn, string $callKey, string $text): string
     {
+        // `memberId` kontext firmy sám neotevírá, čte v kontextu volajícího (pod RLS jiné firmy vlastníka nenajde), a režim
+        // ho při předání výsledku otevřený nemá.
         $owner = CompanyContext::run($turn->companyId, fn (): ?string => Principal::memberId($turn->companyId));
 
         if ($owner === null) {

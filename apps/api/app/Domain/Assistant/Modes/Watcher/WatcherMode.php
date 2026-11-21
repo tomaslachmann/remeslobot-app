@@ -2,26 +2,19 @@
 
 namespace App\Domain\Assistant\Modes\Watcher;
 
-use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\Dossier\Dossier;
-use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
-use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\ModeContext;
 use App\Domain\Assistant\Modes\ThinkingMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Modes\Watcher\Conversation\TradesmanNote;
-use App\Domain\Assistant\Modes\Watcher\Decisions\Actions\RecordDecision;
-use App\Domain\Assistant\Modes\Watcher\Decisions\AssistantDecision;
-use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
-use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionReason;
+use App\Domain\Assistant\Modes\Watcher\Decisions\TurnConclusion;
 use App\Domain\Assistant\Starts\Cue\CueStart;
-use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -29,7 +22,6 @@ use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Rooms\InitiatedBy;
-use App\Support\Tenancy\CompanyContext;
 use Closure;
 
 /**
@@ -38,9 +30,9 @@ use Closure;
  * zprávy ho nespouští ({@see sources()} je prázdné).
  *
  * Tah skončí právě jedním rozhodnutím (#1094, ADR 0044): `stay_silent` nebo `revisit_at`, a když tah
- * jednal (návrh řemeslníkovi, stažení vlastní karty) bez nich, zapíše se `acted` ({@see finish()}). Bez rozhodnutí i na stropu
+ * jednal (návrh řemeslníkovi, stažení vlastní karty) bez nich, zapíše se `acted` ({@see TurnConclusion}). Bez rozhodnutí i na stropu
  * volání dostane jedno vynucené volání se schématem `stay_silent` ({@see answerTool()}); když ani to
- * nevyjde, tah skončí zálohou, nikomu nic nepředá a zapíše mlčení `no_decision` ({@see afterFallback()}).
+ * nevyjde, tah skončí zálohou, nikomu nic nepředá a zapíše mlčení `no_decision` ({@see TurnConclusion::afterFallback()}).
  *
  * Podrežim `background` (porada, 0 zpráv zákazníkovi) dnes platí sám: Hlídač nástroj pro psaní zákazníkovi
  * nemá. TODO(#263): porada ho zapne, až Hlídač zákazníkovi psát začne (#227).
@@ -57,7 +49,7 @@ use Closure;
  */
 final readonly class WatcherMode implements ThinkingMode
 {
-    public function __construct(private TurnJournal $journal, private TradesmanNote $note) {}
+    public function __construct(private TurnConclusion $conclusion, private TradesmanNote $note) {}
 
     public function name(): string
     {
@@ -120,13 +112,10 @@ final readonly class WatcherMode implements ThinkingMode
         return sprintf('V tomto tahu máš za sebou %d volání nástrojů, obvyklých je %d, do pojistky zbývá %d (po ní tah skončí zapsaným rozhodnutím). Dokonči zamyšlení: udělej, co je potřeba, vrať se k věci později, nebo mlč. Nástroje dál fungují a vrací všechna data; zavolej další jen tehdy, když bez něj nejde rozhodnout správně.', $calls, $this->toolCallAdvice(), $left);
     }
 
-    /**
-     * Na stropu volání totéž jako na konci tahu ({@see conclusion()}): tah, který jednal, zapíše `acted`, jinak
-     * vynucené rozhodnutí místo zálohy (tabulka testů #224, řádek „volání nad pojistkou“).
-     */
+    /** Na stropu volání totéž jako na konci tahu ({@see TurnConclusion::conclude()}). */
     public function atToolLimit(AssistantTurn $turn): TurnFinish
     {
-        return $this->conclusion($turn);
+        return $this->conclusion->conclude($turn, $this->actor($turn));
     }
 
     /**
@@ -230,10 +219,10 @@ final readonly class WatcherMode implements ThinkingMode
         return $outcome->saying("{$outcome->text} {$this->note->leave($turn, $callKey, $outcome->conversationNote)}");
     }
 
-    /** Konec tahu: právě jedno rozhodnutí ({@see conclusion()}). Nikomu nic nepředá. */
+    /** Konec tahu: právě jedno rozhodnutí ({@see TurnConclusion::conclude()}). Nikomu nic nepředá. */
     public function finish(TurnEnd $end): TurnFinish
     {
-        return $this->conclusion($end->turn);
+        return $this->conclusion->conclude($end->turn, $this->actor($end->turn));
     }
 
     /** Zákazník z myšlení nikdy nedostane šablonu předání (ADR 0044). */
@@ -253,47 +242,9 @@ final readonly class WatcherMode implements ThinkingMode
 
     public function fallBack(AssistantTurn $turn, TurnInputs $inputs, TurnFallback $fallback): void {}
 
-    /**
-     * Tah skončil zálohou bez rozhodnutí: zapíše mlčení `no_decision`, ať Bára příště ví, že nad
-     * podněty nerozhodla. Rozhodnutí, které tah už zapsal, zůstane (jedno na tah, {@see RecordDecision}).
-     * Subjekt, který mezitím zmizel, rozhodnutí odmítne; pak není k čemu ho psát.
-     */
+    /** Záloha bez rozhodnutí zapíše mlčení `no_decision` ({@see TurnConclusion::afterFallback()}). */
     public function afterFallback(AssistantTurn $turn): void
     {
-        $this->record($turn, DecisionKind::Silent, DecisionReason::NoDecision, 'no_decision');
-    }
-
-    /**
-     * Právě jedno rozhodnutí, na konci tahu i na stropu volání: zapsané nástrojem rozhodnutí stačí. Tah, který
-     * jednal (volání nástroje založilo návrh, nebo vzalo zpátky vlastní kartu) a nerozhodl, zapíše `acted` s tím
-     * návrhem a důvodem `other` (rozhodnutí orchestrátora 16. 11. 2026, u stažení 18. 11. 2026 v #1171). Jinak chce
-     * vynucené volání `stay_silent`; když nevyjde, záloha
-     * má vždy důvod `no_decision` a zapíše mlčení `no_decision` ({@see afterFallback()}).
-     */
-    private function conclusion(AssistantTurn $turn): TurnFinish
-    {
-        if (CompanyContext::run($turn->companyId, fn () => AssistantDecision::query()->where('turn_id', $turn->id)->exists())) {
-            return TurnFinish::done();
-        }
-        $proposalId = $this->journal->steps($turn)->proposalActedOn();
-        if ($proposalId === null) {
-            return TurnFinish::answer(FallbackReason::NoDecision);
-        }
-        $this->record($turn, DecisionKind::Acted, DecisionReason::Other, 'acted', $proposalId);
-
-        return TurnFinish::done();
-    }
-
-    /**
-     * Zapíše rozhodnutí tahu pod klíčem `turn:{turn_id}:{$key}`. Den firmy ze začátku tahu, ne z „teď“:
-     * opakovaný konec přes půlnoc má týž vstup pod týmž klíčem.
-     */
-    private function record(AssistantTurn $turn, DecisionKind $kind, DecisionReason $reason, string $key, ?string $proposalId = null): void
-    {
-        $localDate = CompanyContext::run($turn->companyId, fn () => (string) TurnClock::timezone()->localDate($turn->startedAt));
-
-        app(Actions::class)->run($this->actor($turn), new RecordDecision(
-            $turn->id, $turn->subjectType, $turn->subjectId, $kind, $reason, $localDate, proposalId: $proposalId,
-        ), "turn:{$turn->id}:{$key}");
+        $this->conclusion->afterFallback($turn, $this->actor($turn));
     }
 }

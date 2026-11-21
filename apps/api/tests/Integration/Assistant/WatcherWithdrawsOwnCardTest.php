@@ -10,11 +10,13 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Decisions\AssistantDecision;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\WithdrawProposal\ProposalWithdrawal;
 use App\Domain\Assistant\Tools\WithdrawProposal\Watcher\WithdrawOwnProposalTool;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
+use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\TurnKey;
@@ -39,14 +41,16 @@ use Tests\Support\Rooms\RecordingOutbound;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | složka myšlení s kartami z myšlení, z rozhovoru a od zákazníka | `yours: true` jen u karty z myšlení |
+ * | složka myšlení s kartami z myšlení, z rozhovoru, od zákazníka, bez tahu a z tahu, který tu není | `yours: true` jen u karty z myšlení |
  * | karta z myšlení, fake model ji stáhne s větou; firma má i člena | karta stažená, věta jen v Rozhovoru vlastníka, tah zapíše `acted` s kartou |
+ * | dvě vlastní karty v jednom tahu, druhá věta s mezerami na okrajích | obě stažené, dvě věty, druhá oříznutá |
  * | totéž ve firmě bez aktivního vlastníka | karta stažená, model se dozví, že větu nikdo neuvidí |
  * | karta z rozhovoru s řemeslníkem, od zákazníka, bez tahu nebo z tahu, který tu není | `NOT_YOURS`, karta čeká, žádná věta |
  * | karta myšlení jiné firmy | `NOT_FOUND`, cizí karta čeká, žádná věta |
  * | prázdná věta | chyba nástroje, karta čeká |
  * | karta už stažená | `ALREADY_WITHDRAWN`, druhá věta nevznikne |
  * | tah po stažení spadne a obnoví se | karta stažená, jedna věta, jedno `acted` |
+ * | kopie výsledku (`reached`, `touching`, `saying`) | věta i ostatní pole zůstanou |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -115,10 +119,11 @@ it('ve složce myšlení má pole yours jen karta, kterou Hlídač založil v my
     $fromConversation = ownCardFrom($company, $room, AssistantMode::Tradesman, $owner, 'conversation');
     $fromCustomer = ownCardFrom($company, $room, AssistantMode::Customer, $room);
     $withoutTurn = ownCardWithoutTurn($company, $room, null);
+    $vanished = ownCardWithoutTurn($company, $room, (string) Str::uuid7());
 
     $waiting = Dossiers::of($company, 'room', $room)['open_items']['waiting_for_tradesman'];
 
-    expect(array_column($waiting, 'yours', 'id'))->toEqual([$mine => true, $fromConversation => false, $fromCustomer => false, $withoutTurn => false]);
+    expect(array_column($waiting, 'yours', 'id'))->toEqual([$mine => true, $fromConversation => false, $fromCustomer => false, $withoutTurn => false, $vanished => false]);
 });
 
 it('kartu, kterou založil v myšlení, Hlídač stáhne: už nečeká, věta zůstane jen v Rozhovoru vlastníka a tah zapíše acted', function () {
@@ -143,6 +148,22 @@ it('kartu, kterou založil v myšlení, Hlídač stáhne: už nečeká, věta z�
         ->and($decision->proposal_id)->toBe($card)
         ->and(RecordingOutbound::$sent)->toBe([])
         ->and(Turns::outbound($company, $room))->toBe([]);
+});
+
+it('dvě vlastní karty v jednom tahu: obě stažené, každá má svou větu a věta je bez mezer na okrajích', function () {
+    $company = Companies::create('Hájek podlahy');
+    $owner = Proposals::tradesman($company);
+    $room = ReplyTurns::room($company);
+    $card = ownCardFrom($company, $room, AssistantMode::Watcher, $room);
+    $other = ownCardFrom($company, $room, AssistantMode::Watcher, $room);
+    $second = 'Beru zpět i druhou otázku, už je vyřízená.';
+
+    $model = ownCardThinks($company, $room, [ownCardWithdraw($card), ownCardWithdraw($other, "  {$second}\n", 'call_other'), Reply::withText('Hotovo.')]);
+
+    expect(array_column(ReplyTurns::results($model), 1))->toBe([false, false])
+        ->and(Proposals::load($company, $other)->status)->toBe(ProposalStatus::Withdrawn)
+        ->and(ownCardNotes($company, $owner))->toBe([OWN_CARD_NOTE, $second])
+        ->and(ownCardDecisions($company)[0]->proposal_id ?? null)->toBe($card);
 });
 
 it('ve firmě bez aktivního vlastníka kartu stáhne a po pravdě řekne, že větu nikdo neuvidí', function () {
@@ -256,4 +277,15 @@ it('tah spadne po stažení a obnoví se: karta stažená, jedna věta a jedno a
         ->and(ownCardDecisions($company))->toHaveCount(1)
         ->and($decision->kind)->toBe(DecisionKind::Acted)
         ->and($decision->proposal_id)->toBe($card);
+});
+
+it('kopie výsledku stažení drží větu i všechna ostatní pole, mění jen to, co má', function () {
+    $outcome = new ToolOutcome(WithdrawOwnProposalTool::WITHDRAWN, actionInvocationId: 'invocation', proposalId: 'card', notice: 'oznámení', pendingQuestion: 'otázka', endsTurn: true, reachedTradesman: 'reached', template: 'šablona', conversationNote: OWN_CARD_NOTE);
+    $address = RecordAddress::parse('people/'.Str::uuid7());
+    $copies = ['reachedTradesman' => $outcome->reached('jiné'), 'touched' => $outcome->touching($address), 'text' => $outcome->saying('Jiný text.')];
+
+    foreach ($copies as $changed => $copy) {
+        expect(array_diff_key(get_object_vars($copy), [$changed => true]))->toEqual(array_diff_key(get_object_vars($outcome), [$changed => true]));
+    }
+    expect($copies['touched']->touched)->toEqual([$address])->and($copies['text']->conversationNote)->toBe(OWN_CARD_NOTE);
 });

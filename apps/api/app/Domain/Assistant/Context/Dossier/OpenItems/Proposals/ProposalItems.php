@@ -24,8 +24,9 @@ use Carbon\CarbonImmutable;
  * rozhodnutí (`topic`, {@see TopicCards::topicOf()}), pokud je má (#1200): Hlídač tak pozná, že na tu věc už
  * karta čeká, a neptá se na ni znovu. Kód jen vybírá pole, o čem karta je, nečte z jejího znění.
  *
- * Každá karta říká, jestli ji Hlídač založil sám v myšlení (`yours`, {@see TurnOrigins::fromThinking()}, #1171): jen
- * takovou smí vzít zpátky, ostatní nechá řemeslníkovi a dá mu vědět oznámením. Pozná to z pole, ne hádáním.
+ * Každá karta říká, jestli ji Hlídač založil sám v myšlení (`yours`, #1171; všechny karty jedním dotazem,
+ * {@see TurnOrigins::thinkingAmong()}): jen takovou smí vzít zpátky, ostatní nechá řemeslníkovi a dá mu vědět
+ * oznámením. Pozná to z pole, ne hádáním.
  */
 final readonly class ProposalItems implements OpenItemSource
 {
@@ -50,12 +51,13 @@ final readonly class ProposalItems implements OpenItemSource
 
         $shown = array_slice($pending, 0, $limit);
         $jobs = $this->jobsOf($shown, $focus['job_id']);
+        $yours = $this->origins->thinkingAmong(array_values(array_filter(array_map(fn (Proposal $proposal) => $proposal->turn_id, $shown))));
 
         return array_map(fn (Proposal $proposal) => [
             'id' => $proposal->id,
             'type' => $proposal->type,
             'waiting_since' => IsoTimeRange::instantIn($proposal->created_at ?? $now, $timezone),
-            'yours' => $proposal->turn_id !== null && $this->origins->fromThinking($proposal->turn_id),
+            'yours' => $proposal->turn_id !== null && in_array(strtolower($proposal->turn_id), $yours, true),
             ...(($text = $this->wording->of($proposal)) !== null ? ['text' => $text] : []),
             ...(($jobId = $jobs[$proposal->id]) !== null ? ['job_id' => $jobId] : []),
             ...(($topic = $this->topics->topicOf($proposal)) !== null ? ['topic' => $topic] : []),

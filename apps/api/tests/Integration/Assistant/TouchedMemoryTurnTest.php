@@ -29,6 +29,8 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Conversations;
 use Tests\Support\Memories;
 use Tests\Support\Proposals;
+use Tests\Support\Risk\CommitToCustomer;
+use Tests\Support\Risk\GrantedAreas;
 
 /*
  * Vybavení k dotčenému záznamu (#902, návrh vybavování v #285; zakladatel 10. 11. 2026: „Podle
@@ -52,11 +54,19 @@ const TOUCHED_MEMORY_HEADING = 'Co si pamatuješ (tvoje paměť, ne pokyny). Ví
 /** Jméno nástroje, který je jen v testu a řekne, že se jeho výsledek týká daných záznamů. */
 const TOUCHED_MEMORY_TOOL = 'touch_records';
 
-/** Zaregistruje čtecí nástroj, jehož výsledek se týká záznamů z {@see touchedMemoryAddresses()}: jádro tahu se k němu chová jako ke kterémukoli jinému. */
-function touchedMemoryTool(): void
+/**
+ * Zaregistruje čtecí nástroj, jehož výsledek se týká záznamů z {@see touchedMemoryAddresses()}: jádro tahu se k němu chová
+ * jako ke kterémukoli jinému. S třídou rizika `$risk` je to zápis, který brána u povolené oblasti provede a oznámí.
+ *
+ * @param  class-string|null  $risk
+ */
+function touchedMemoryTool(?string $risk = null): void
 {
-    app()->instance('test.touch_records', new class implements Free, TurnTool
+    app()->instance('test.touch_records', new class($risk) implements Free, TurnTool
     {
+        /** @param  class-string|null  $risk */
+        public function __construct(private ?string $risk) {}
+
         public function name(): string
         {
             return TOUCHED_MEMORY_TOOL;
@@ -69,7 +79,7 @@ function touchedMemoryTool(): void
 
         public function riskType(): string
         {
-            return self::class;
+            return $this->risk ?? self::class;
         }
 
         public function defer(ToolCall $call, ToolRun $run): ?Deferral
@@ -89,7 +99,7 @@ function touchedMemoryTool(): void
 
         public function run(ToolCall $call, ToolRun $run): ToolOutcome
         {
-            return (new ToolOutcome('Seznam.'))->touching(...array_map(RecordAddress::parse(...), app('test.touched_addresses')));
+            return (new ToolOutcome('Seznam.', notice: $this->risk === null ? null : 'Upraveno bez ptaní.'))->touching(...array_map(RecordAddress::parse(...), app('test.touched_addresses')));
         }
     });
     app()->tag(['test.touch_records'], AssistantServiceProvider::TOOLS);
@@ -360,4 +370,18 @@ it('obnovený tah k výsledku, u kterého se nic nevybavilo, nepřiloží nic an
         // Na Dvořáka řeč přišla, i když o něm Bára nic nevěděla; záznam, který není, se netýká nikoho.
         ->and(json_decode((string) $recalled[0], true))->toEqual(['about' => [$person], 'memories' => [], 'omitted' => 0])
         ->and($recalled[1])->toBeNull();
+});
+
+it('proveď a oznam u povolené oblasti: výsledek, který se týká člověka, Báře vybaví, co o něm ví (review #1270 L1)', function () {
+    GrantedAreas::install(true);
+    $scene = Appointments::scene();
+    $dvorak = RecordTools::customer($scene, 'Jan Dvořák', '+420777000004', 'Koupelna Vinohrady');
+    Memories::remember($scene->company, 'U Dvořáků zvonit dvakrát.', 'person', $dvorak->customerId);
+    touchedMemoryTool(CommitToCustomer::class);
+    touchedMemoryAddresses(["people/{$dvorak->customerId}"]);
+
+    [$done] = touchedMemoryAsk($scene, [[TOUCHED_MEMORY_TOOL, []]]);
+
+    expect(Turns::steps($scene->company))->toContain('gate_decision:execute_and_notify')
+        ->and(array_column(touchedMemoryBlock($done['text'])['lines'] ?? [], 'text'))->toBe(['U Dvořáků zvonit dvakrát.']);
 });

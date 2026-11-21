@@ -336,6 +336,24 @@ it('tentýž zdroj je v jiné firmě jiný podnět: UNIQUE platí v rámci firmy
         ->and(cuesOf($b))->toHaveCount(1);
 });
 
+it('podnět z události je splatný v okamžiku události, ne o zaokrouhlení později (#1294)', function () {
+    $novak = Appointments::scene();
+    runCueConsumers();
+
+    // Událost termínu dostane čas začátku transakce (`now()`), ten se přečte i s mikrosekundami.
+    $at = DB::transaction(function () use ($novak): string {
+        $novak->held($novak->tradesman(), Appointments::slot('2026-11-11 09:00'));
+
+        return (string) DB::scalar("select to_char(now() at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')");
+    });
+    runCueConsumers();
+    $cues = cuesOf($novak->company);
+
+    expect(lastEvent($novak->company, 'appointment.requested')->occurredAt->utc()->format('Y-m-d H:i:s.u'))->toBe($at)
+        ->and($cues)->toHaveCount(1)
+        ->and($cues[0]->due_at->utc()->format('Y-m-d H:i:s.u'))->toBe($at);
+});
+
 it('podnět drží čas vzniku i splatnost s mikrosekundami', function () {
     $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-09 10:00:00.123456');

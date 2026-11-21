@@ -249,7 +249,7 @@ it('odpověď se do stropu volání nepočítá: po posledním čtení má Bára
     $limit = app(TurnModes::class)->of(AssistantMode::DrawerSearch)->toolCallLimit();
     $address = "people/{$adam->customerId}";
     FakeModel::swap([
-        ...array_map(fn (int $call) => Reply::withToolCall(GetRecordTool::NAME, ['address' => $address], id: "call_{$call}"), range(1, $limit)),
+        ...array_map(fn (int $call) => Reply::withToolCall(GetRecordTool::NAME, ['address' => $call === 1 ? $address : RecordTools::unknownAddress($call)], id: "call_{$call}"), range(1, $limit)),
         answerSearchCall('Máš tu Nováka.', [$address]),
     ]);
 

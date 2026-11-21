@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Domain\Quotes;
+
+use App\Domain\Actions\Rejection;
+use App\Domain\Quotes\Content\QuoteContent;
+use App\Support\Tenancy\BelongsToCompany;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Verze nabídky: kompletní snapshot obsahu, součtů a sazeb. Odeslanou verzi a její položky zamyká
+ * i databáze (ADR 0006); koncept (`sent_at is null`) je nejvýš jeden na nabídku.
+ *
+ * @property string $id
+ * @property string $company_id
+ * @property string $quote_id
+ * @property int $revision_no
+ * @property string $price_basis
+ * @property string $currency
+ * @property string $taxable_date
+ * @property string|null $valid_until
+ * @property string $payment_method
+ * @property array<string, mixed> $totals
+ * @property Carbon|null $sent_at
+ */
+final class QuoteRevision extends Model
+{
+    use BelongsToCompany, HasUuids;
+
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return ['revision_no' => 'integer', 'totals' => 'array', 'sent_at' => 'immutable_datetime'];
+    }
+
+    /**
+     * Zapíše obsah do konceptu `$current`, nebo do nové verze, když `$current` chybí nebo už odešel.
+     * Volající drží zámek kořene agregátu ({@see Quote::forChange()}).
+     *
+     * @throws Rejection
+     */
+    public static function write(Quote $quote, QuoteContent $content, ?self $current = null): self
+    {
+        $totals = $content->totals();
+        $revision = $current;
+        if ($revision === null || $revision->sent_at !== null) {
+            $revision = new self(['quote_id' => $quote->id, 'revision_no' => ($current->revision_no ?? 0) + 1]);
+        } else {
+            DB::table('quote_lines')->where('revision_id', $revision->id)->delete();
+        }
+        $revision->fill([
+            'price_basis' => $content->priceBasis,
+            'currency' => 'CZK',
+            'taxable_date' => $content->taxableDate,
+            'valid_until' => $content->validUntil,
+            'payment_method' => $content->paymentMethod->value,
+            'totals' => $totals->toArray(),
+        ])->save();
+
+        // Pořadí položek je pořadí výpočtu: sazba položky je na stejném indexu v součtech. Index se počítá,
+        // ne bere z klíčů pole, takže sedí i u pole, které za běhu není seznam.
+        $position = 0;
+        foreach ($content->lines as $line) {
+            DB::table('quote_lines')->insert([
+                'id' => (string) Str::uuid7(),
+                'company_id' => $quote->company_id,
+                'revision_id' => $revision->id,
+                'position' => $position + 1,
+                'name' => $line->name,
+                'quantity' => $line->quantity,
+                'unit' => $line->unit->value,
+                'unit_price' => $line->unitPrice,
+                'currency' => 'CZK',
+                'vat_code' => $line->vatCode,
+                'vat_mode' => $line->vatMode,
+                'vat_rate_bp' => $totals->lines[$position]['vat_rate_bp'],
+                'origin' => $line->origin,
+            ]);
+            $position++;
+        }
+
+        return $revision;
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function lines(): array
+    {
+        $lines = [];
+        foreach (DB::table('quote_lines')->where('revision_id', $this->id)->orderBy('position')->get() as $row) {
+            /** @var array<string, mixed> $attributes Sloupce vrácené databází mají textové názvy. */
+            $attributes = get_object_vars($row);
+            $lines[] = $attributes;
+        }
+
+        return $lines;
+    }
+}

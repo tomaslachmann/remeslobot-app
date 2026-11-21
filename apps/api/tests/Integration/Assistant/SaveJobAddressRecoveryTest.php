@@ -55,21 +55,24 @@ function recoveredAddressCall(Company $company, string $room, array $input, ?Clo
     return RecordingDecision::output('call_address_0');
 }
 
-it('pád mezi poptávkou a zprávou řemeslníkovi: obnovený tah poptávku nezdvojí, zprávu doplní a adresu uloží', function () {
+// Karta poptávky vzniká až na konci tahu (#1198), před předáním zálohy: pád tam nechá poptávku i adresu uložené a obnova jen doplní kartu.
+it('pád při kartě poptávky na konci tahu: obnovený tah poptávku ani adresu nezdvojí a kartu doplní', function () {
     $a = Companies::create('Hájek instalatérství');
     [$room] = AddressTurns::room($a);
-    $crashed = [];
+    AddressTurns::script(['address' => AddressTurns::TEXT, 'title' => 'Oprava kohoutku']);
+    Turns::breakInserts('proposals');
 
-    $outcome = recoveredAddressCall($a, $room, ['address' => AddressTurns::TEXT, 'title' => 'Oprava kohoutku'], function () use ($a, &$crashed) {
-        $crashed = [count(AddressTurns::jobs($a)), count(AddressTurns::notices($a)), AddressTurns::jobs($a)[0]['job_site_address'] ?? null];
-    }, 'proposals', null);
+    expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
+    $crashed = [count(AddressTurns::jobs($a)), count(AddressTurns::notices($a)), AddressTurns::jobs($a)[0]['job_site_address'] ?? null, count(Turns::handoffs($a))];
+    Turns::repairInserts();
+    Turns::run($a, $room);
     $jobs = AddressTurns::jobs($a);
 
-    expect($crashed)->toBe([1, 0, null])
+    expect($crashed)->toBe([1, 0, AddressTurns::TEXT, 0])
         ->and($jobs)->toHaveCount(1)
         ->and($jobs[0]['job_site_address'])->toBe(AddressTurns::TEXT)
-        ->and(AddressTurns::notices($a))->toHaveCount(1)
-        ->and($outcome->text)->toStartWith('Zákazník neměl otevřenou zakázku')->toContain($jobs[0]['id']);
+        ->and(AddressTurns::notices($a))->toBe(['Nová poptávka: Oprava kohoutku'])
+        ->and(Jobs::events($a, 'job.site_set'))->toHaveCount(1);
 });
 
 it('obnova volání, které založilo poptávku, se drží své poptávky, i když zákazníkovi mezitím přibyla další zakázka', function (string $table, ?string $kind) {
@@ -87,11 +90,10 @@ it('obnova volání, které založilo poptávku, se drží své poptávky, i kdy
         ->and($jobs)->toHaveCount(2)
         ->and($jobs[0])->toMatchArray(['title' => 'Oprava kohoutku', 'job_site_address' => AddressTurns::TEXT])
         ->and($jobs[1])->toMatchArray(['id' => $second, 'job_site_address' => null])
-        // Řemeslník o poptávce ví právě jednou, ať tah spadl před zprávou, nebo až po ní.
-        ->and(AddressTurns::notices($a))->toHaveCount(1)
+        // Řemeslník o poptávce ví právě jednou kartou; ruční zakázka řemeslníka kartu nemá (#1198).
+        ->and(AddressTurns::notices($a))->toBe(['Nová poptávka: Oprava kohoutku'])
         ->and(Jobs::events($a, 'job.site_set'))->toHaveCount(1);
 })->with([
-    'pád mezi poptávkou a zprávou' => ['proposals', null],
     'pád po uložení adresy' => ['assistant_turn_steps', 'tool_result'],
 ]);
 

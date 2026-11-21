@@ -17,6 +17,7 @@ use Tests\Support\Proposals;
  * | otázka u zákazníka položená po konci dnešní návštěvy čeká | je ve složce firmy se zněním, termínem a zakázkou |
  * | otázka položená před koncem návštěvy | není (nemůže být o jejím výsledku) |
  * | řemeslník na otázku odpověděl | není |
+ * | odpověděl v poledne, odpoledne čeká otázka na slevu | v části je jen otázka na slevu se svým zněním; že jde o slevu, ne o výsledek návštěvy, čte Bára z `text` (kód znění nečte) |
  * | další den | není |
  * | složka člověka | tu část nemá |
  * | firma B | otázky firmy A nevidí |
@@ -67,4 +68,23 @@ it('zodpovězená otázka po návštěvě už mezi nezodpovězené nepatří', f
     $this->travelTo(Appointments::at('2026-11-11 18:00'));
 
     expect(Dossiers::of($a->company, CueSubject::COMPANY, $a->company->id)['open_items'])->not->toHaveKey('visit_questions_unanswered');
+});
+
+it('po zodpovězené otázce na výsledek zbude v části jen jiná čekající otázka, se svým zněním', function () {
+    $a = Appointments::scene();
+    $room = Dossiers::room($a->company, $a->customerId);
+    $a->agreed(Appointments::slot('2026-11-11 09:00'));
+
+    $this->travelTo(Appointments::at('2026-11-11 10:10'));
+    $outcome = Proposals::id(Proposals::raise($a->company, 'question', VISIT_QUESTION, $room));
+    $this->travelTo(Appointments::at('2026-11-11 12:00'));
+    expect(Proposals::answer($a->company, $a->workerId, $outcome, ['text' => 'Dobrý, pošli nabídku.'])->ok())->toBeTrue();
+    $this->travelTo(Appointments::at('2026-11-11 14:00'));
+    $discount = Proposals::id(Proposals::raise($a->company, 'question', ['kind' => 'text', 'text' => 'Paní Nováková chce slevu. Dáš jí ji?', 'topic_kind' => 'other'], $room));
+    $this->travelTo(Appointments::at('2026-11-11 18:00'));
+
+    $waiting = Dossiers::of($a->company, CueSubject::COMPANY, $a->company->id)['open_items']['visit_questions_unanswered'];
+
+    expect(array_column($waiting, 'id'))->toBe([$discount])
+        ->and($waiting[0]['text'])->toBe('Paní Nováková chce slevu. Dáš jí ji?');
 });

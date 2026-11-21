@@ -74,7 +74,6 @@ final readonly class ToolOutcome
         /**
          * Tvrzení šablony {@see $template} ze záznamů, která ověřilo volání (šablona, kterou zákazníkovi zahajuje
          * myšlení, #227). Šablonu s nimi vykreslí a pošle režim přes `MessageTemplates::render()`; bez šablony je prázdné.
-         * `ExecuteAndNotifyDecision` je (ani klíč {@see $templateKey}) zatím nepřenáší, doplní je #227 část 2b.
          *
          * @var list<TemplateClaim>
          */
@@ -84,6 +83,12 @@ final readonly class ToolOutcome
          * termínu, ať zprávu podle něj zastaví přeověření před odesláním (#227). `null` = klíč z klíče volání.
          */
         public ?string $templateKey = null,
+        /**
+         * Věta, kterou volání nechává řemeslníkovi v jeho Rozhovoru (Hlídač po stažení vlastní karty, #1171). Píše ji
+         * model, nástroj ji jen podá; zapíše ji režim, který do rozhovoru sám nemluví ({@see TurnMode::handOver()}),
+         * pod klíčem odvozeným z klíče volání.
+         */
+        public ?string $conversationNote = null,
     ) {}
 
     public static function error(string $text): self
@@ -100,13 +105,19 @@ final readonly class ToolOutcome
     /** Totéž s tím, že se u řemeslníka stalo `$event`; volání, které selhalo, nedokládá nic. */
     public function reached(string $event): self
     {
-        return $this->isError ? $this : $this->with($event, $this->touched);
+        return $this->isError ? $this : $this->copy(reachedTradesman: $event);
     }
 
     /** Totéž s tím, že se výsledek týká záznamů `$addresses` (člověk, zakázka); chyba se netýká ničeho. */
     public function touching(RecordAddress ...$addresses): self
     {
-        return $this->isError ? $this : $this->with($this->reachedTradesman, array_values($addresses));
+        return $this->isError ? $this : $this->copy(touched: array_values($addresses));
+    }
+
+    /** Totéž s textem pro model `$text`; odkazy zůstanou (režim doplní, co sám předal, #1171). */
+    public function saying(string $text): self
+    {
+        return $this->copy(text: $text);
     }
 
     /**
@@ -132,15 +143,14 @@ final readonly class ToolOutcome
     }
 
     /**
-     * Kopie s tím, co se stalo u řemeslníka, a záznamy, kterých se výsledek týká; ostatní pole beze změny. Pojmenovaně,
-     * ať pořadí parametrů konstruktoru nehraje roli (review #1261 L1).
+     * Kopie s pojmenovanými změnami: každé pole se předá jménem, takže nové pole se při kopii neztratí (review #1270 L1).
      *
-     * @param  list<RecordAddress>  $touched
+     * @param  list<RecordAddress>|null  $touched
      */
-    private function with(?string $reachedTradesman, array $touched): self
+    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null): self
     {
         return new self(
-            text: $this->text,
+            text: $text ?? $this->text,
             isError: $this->isError,
             actionInvocationId: $this->actionInvocationId,
             proposalId: $this->proposalId,
@@ -149,11 +159,12 @@ final readonly class ToolOutcome
             block: $this->block,
             reply: $this->reply,
             endsTurn: $this->endsTurn,
-            reachedTradesman: $reachedTradesman,
-            touched: $touched,
+            reachedTradesman: $reachedTradesman ?? $this->reachedTradesman,
+            touched: $touched ?? $this->touched,
             template: $this->template,
             templateClaims: $this->templateClaims,
             templateKey: $this->templateKey,
+            conversationNote: $this->conversationNote,
         );
     }
 }

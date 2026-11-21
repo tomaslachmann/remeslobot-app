@@ -72,7 +72,8 @@ final readonly class UnassignRoom implements Action, AlwaysConfirm, ConcernsCust
             'turn_input_ids' => $turnInputs,
             // Zprávy, které původní místnost dostala zpátky a nikdo na ně neodpověděl (rozhodnutí zakladatele 8. 11. 2026).
             'unanswered_input_ids' => $timeline->assignmentSummary($source->id)['unanswered_ids'],
-            // Hodiny databáze v milisekundách: `occurred_at` má jen sekundy, a tah těsně po vrácení by se s ním spletl.
+            // Hodiny `app_clock()` jako `assignment_returned_at` a časy zpráv, ne začátek transakce z `occurred_at`
+            // (ten má od #1294 mikrosekundy, ale jiné hodiny): tah těsně po vrácení se s nimi nesplete.
             'unassigned_at_ms' => $returnedAt->getTimestampMs(),
             // Tahy založené od přiřazení mohly mít vrácené zprávy v historii; přiřazení starší než sloupec čas nemá.
             'assigned_at_ms' => $source->assigned_at === null ? null : CarbonImmutable::parse($source->assigned_at)->getTimestampMs(),

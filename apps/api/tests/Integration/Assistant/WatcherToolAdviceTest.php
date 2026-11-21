@@ -54,7 +54,7 @@ it('tah s oznámením, dvěma otázkami a čtením nad 4 volání doběhne a rad
     $company = Companies::create('Hájek podlahy');
     $room = (string) Rooms::sms($company, '+420777123456', 'Kape mi baterie.')->roomId;
     CompanyActions::run($company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
-    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people'], id: "call_read_{$n}");
+    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people', 'limit' => $n], id: "call_read_{$n}");
     $model = FakeModel::swap([
         Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Dnes nic nehoří.'], id: 'call_overview'),
         Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'work_date', 'question' => 'Mám Novákovým nabídnout čtvrtek?'], id: 'call_ask_1'),

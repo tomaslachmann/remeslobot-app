@@ -281,6 +281,7 @@ it('souhlas bez volby u zprávy Báry: nový pokus nečeká na ráno kvůli kart
     Outbound::dispatch('2026-11-03 23:32');
 
     // Věta „na ráno“ patří jen volbě řemeslníka; zprávu Báry drží tiché hodiny jako každou jinou (převzetí).
+    // TODO(#199): Bára má i tady slyšet pravdu, že zpráva odejde ráno (otevřený bod v #199); pak se tenhle test přepíše.
     expect([$requeued->status, $requeued->held_until])->toBe([OutboundStatus::Queued, null])
         ->and(Outbound::zulu(Outbound::message($card['company'], $card['message'])->held_until))->toBe('2026-11-04 07:00')
         ->and(resendMorningSpoken($card))->toBe('Schváleno, je to hotové.');

@@ -13,6 +13,7 @@ use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
+use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use Illuminate\Support\Str;
 
@@ -25,7 +26,7 @@ use Illuminate\Support\Str;
  * Návrh zakládá hotový blok položky ceníku z diktátu, když řemeslník na otázku k řečené ceně
  * odpověděl „změnit ceník“ (návrh §3.4, #1162); rozdíl ceny sám návrh nezaloží.
  */
-final readonly class ChangePriceListItemPriceCommand implements ComposesText
+final readonly class ChangePriceListItemPriceCommand implements ComposesText, LabelsKind
 {
     public const string NAME = 'change_price_list_item_price';
 
@@ -34,6 +35,11 @@ final readonly class ChangePriceListItemPriceCommand implements ComposesText
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function kindLabel(): string
+    {
+        return 'změnu ceny v ceníku';
     }
 
     /** „Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380 Kč za m²?“: věc, cena a jednotka položky ze vstupu. */

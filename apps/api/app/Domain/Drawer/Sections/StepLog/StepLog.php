@@ -88,7 +88,8 @@ final readonly class StepLog
     }
 
     /**
-     * Návrhy, zprávy, místnosti i lidé se čtou najednou pro celou stránku.
+     * Návrhy, zprávy, místnosti i lidé se čtou najednou pro celou stránku. Místnost kroku je místnost jeho zprávy,
+     * jinak jeho návrhu, jinak ta z jeho výsledku.
      *
      * @param  list<AssistantStep>  $steps
      * @return list<StepLogEntry>
@@ -100,16 +101,30 @@ final readonly class StepLog
         $proposalRooms = $this->proposals->customerRoomsOf(array_values($proposals));
 
         $messages = $this->messages($steps);
-        $messageRooms = RoomCustomer::ofRooms(array_values(array_unique(array_map(fn (RoomMessage $message) => $message->room_id, $messages))));
+        $rooms = RoomCustomer::ofRooms(array_values(array_unique([
+            ...array_map(fn (RoomMessage $message) => $message->room_id, $messages),
+            ...array_filter(array_map(fn (AssistantStep $step) => self::stepRoom($step), $steps)),
+        ])));
         $timezone = Company::current()->timezone->name;
 
-        return array_map(function (AssistantStep $step) use ($proposals, $proposalRooms, $messages, $messageRooms, $timezone): StepLogEntry {
+        return array_map(function (AssistantStep $step) use ($proposals, $proposalRooms, $messages, $rooms, $timezone): StepLogEntry {
             $proposal = $proposals[$step->proposal_id ?? ''] ?? null;
             $message = $messages[$step->id] ?? null;
-            $room = ($message === null ? null : $messageRooms[$message->room_id] ?? null) ?? $proposalRooms[$step->proposal_id ?? ''] ?? null;
+            $room = ($message === null ? null : $rooms[$message->room_id] ?? null) ?? $proposalRooms[$step->proposal_id ?? ''] ?? $rooms[self::stepRoom($step) ?? ''] ?? null;
 
             return new StepLogEntry($step, $step->created_at->setTimezone($timezone), $proposal, $message, $room['room_id'] ?? null, $room['customer'] ?? null, $message === null ? null : $this->undo->of($message));
         }, $steps);
+    }
+
+    /**
+     * Místnost, kterou krok nese ve výsledku (`room_id`) bez zprávy i návrhu: třeba zapnutí zákazu kontaktu (#1038).
+     * Místnost se pak čte jako u zprávy, aktuální i po sloučení.
+     */
+    private static function stepRoom(AssistantStep $step): ?string
+    {
+        $room = $step->result['room_id'] ?? null;
+
+        return is_string($room) ? $room : null;
     }
 
     /**

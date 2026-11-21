@@ -10,6 +10,9 @@ use App\Domain\Proposals\Proposal;
  * znění (poznámka ze slov zákazníka, `customer_note`) nedá nic, ať slova zákazníka bez obalu a zdroje
  * nevypadají jako Bářina otázka (ADR 0041, ADR 0044). Ostatní druhy (oznámení) dají text karty, který
  * napsala Bára. Druh, který registr už nezná, nedá nic. Kód text nečte, jen vybírá pole.
+ *
+ * Odpověď řemeslníka ({@see self::answer()}) je jedno místo pro výtah v historii rozhovoru i pro vyřízené karty
+ * ve složce (#1178); kdo ji smí slyšet jako čí slova, rozhoduje volající.
  */
 final readonly class ProposalWording
 {
@@ -27,5 +30,16 @@ final readonly class ProposalWording
         $text = $proposal->payload['text'] ?? null;
 
         return is_string($text) ? $text : null;
+    }
+
+    /**
+     * Co odpověď řekla, slovy modulu druhu ({@see SpokenAnswerType::spokenAnswer()}); druh, jehož odpověď řeč
+     * není, nic. Kdo kartu vyřídil, neřeší: výtah v rozhovoru vynechá odpověď kolegy (#777), složka firmy ne.
+     */
+    public function answer(Proposal $proposal): ?string
+    {
+        $type = $this->types->find($proposal->type);
+
+        return $type instanceof SpokenAnswerType ? $type->spokenAnswer($proposal) : null;
     }
 }

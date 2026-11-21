@@ -45,7 +45,11 @@ final readonly class QuoteContent
         foreach ($this->lines as $line) {
             $lines[] = $line->forTotals();
         }
-        $items = array_values(array_unique(array_filter(array_map(fn (QuoteLine $line) => $line->priceListItemId, $this->lines), 'is_string')));
+        // Databáze má typ `uuid`, takže totéž ID ve velkých i malých písmenech je jedna položka.
+        $items = array_values(array_unique(array_map(
+            strtolower(...),
+            array_filter(array_map(fn (QuoteLine $line) => $line->priceListItemId, $this->lines), 'is_string'),
+        )));
         // Položku ceníku cizí firmy RLS nevrátí, takže neprojde stejně jako neexistující.
         if ($items !== [] && PriceListItem::query()->whereIn('id', $items)->count() !== count($items)) {
             throw new Rejection('unknown_price_list_item', 'Položka ceníku nabídky neexistuje.');

@@ -69,6 +69,18 @@ it('položka ceníku řekne, v kolika nabídkách s odeslanou verzí je; koncept
         ->and(Quotes::lines($company, $first)[0]['price_list_item_id'])->toBe($item);
 });
 
+it('totéž ID položky ceníku ve velkých i malých písmenech je jedna položka', function () {
+    $company = Companies::create('Hájek');
+    $item = PriceList::item($company);
+    $line = fn (string $id) => new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, 35000, 'non_payer', null, QuoteLine::FROM_PRICE_LIST, $id);
+    $job = Jobs::create($company, People::create($company, 'Jan Novák', '777123456'));
+
+    $result = CompanyActions::run($company, new CreateQuote($job, new QuoteContent([$line($item), $line(strtoupper($item))], 'net', '2026-11-05')));
+    Quotes::run($company, new SendQuote($result->data['quote_id'], 1));
+
+    expect($result->ok())->toBeTrue()->and(itemUses($company, $item))->toBe(1);
+});
+
 it('položku ceníku nejde uvést u jiného původu, neplatným ID ani z cizí firmy', function (Closure $item, string $origin, string $code) {
     [$company, $foreign] = Companies::two();
     $job = Jobs::create($company, People::create($company, 'Jan Novák', '777123456'));

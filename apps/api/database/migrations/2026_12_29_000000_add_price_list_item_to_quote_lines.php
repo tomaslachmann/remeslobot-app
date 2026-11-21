@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Tenancy\CompanyTable;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -16,9 +17,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('quote_lines', function (Blueprint $table) {
-            $table->uuid('price_list_item_id')->nullable();
-            $table->index(['company_id', 'price_list_item_id']);
-            $table->foreign(['company_id', 'price_list_item_id'])->references(['company_id', 'id'])->on('price_list_items')->restrictOnDelete();
+            CompanyTable::foreign($table, 'price_list_item_id', 'price_list_items')->nullable();
         });
         DB::statement("alter table quote_lines add constraint quote_lines_price_list_item_check check (price_list_item_id is null or origin = 'price_list')");
     }

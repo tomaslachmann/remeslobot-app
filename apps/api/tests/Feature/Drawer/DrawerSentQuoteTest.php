@@ -2,6 +2,7 @@
 
 use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
+use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\EditQuote;
@@ -17,6 +18,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Quotes;
+use Tests\Support\Rooms;
 
 /*
  * Šev 1 (#1295, rozhodnutí orchestrátora 21. 11. 2026 „2A“): „nabídnuto“ v Šuplíku podle odeslané nabídky.
@@ -33,9 +35,9 @@ beforeEach(function () {
 });
 
 /** Zakázka zákaznice ze scény, případně posunutá do stavu. */
-function sentQuoteJob(mixed $test, string $title, ?JobStatus $status = null): string
+function sentQuoteJob(mixed $test, string $title, ?JobStatus $status = null, ?string $customer = null): string
 {
-    $job = Jobs::create($test->firm, $test->customer, $title);
+    $job = Jobs::create($test->firm, $customer ?? $test->customer, $title);
     if ($status !== null) {
         expect(Jobs::run($test->firm, new AdvanceJobStatus($job, $status))->ok())->toBeTrue();
     }
@@ -113,4 +115,37 @@ it('když termín čeká na řemeslníka, má věta „Čeká na tebe“ předno
 
     expect(sentQuoteRow($this, $job))->toMatchArray(['sentence' => 'waiting_on_you'])
         ->and(sentQuoteRow($this, $job)['quoted_at'])->not->toBeNull();
+});
+
+it('uzavřená zakázka s nabídkou, která visí ve stavu sent, nečeká na zákazníka a ztlumená není', function (JobStatus $status, ?CloseReason $reason) {
+    $job = sentQuoteJob($this, 'Garáž');
+    sentQuote($this, $job);
+    expect(Jobs::run($this->firm, new AdvanceJobStatus($job, $status, $reason))->ok())->toBeTrue();
+    $this->travel(15)->days();
+
+    expect(sentQuoteRow($this, $job))->toMatchArray(['sentence' => null, 'quoted_at' => null, 'muted' => false]);
+})->with(['hotová' => [JobStatus::Completed, null], 'ztracená' => [JobStatus::Lost, CloseReason::Price]]);
+
+it('odeslaná nabídka se ztlumí 14 dní po odeslání; zpráva zákazníka po odeslání i nová verze ztlumení ruší', function () {
+    $silent = sentQuoteJob($this, 'Podlaha');
+    $answering = People::create($this->firm, 'Petr Svoboda', '+420777000132');
+    $answered = sentQuoteJob($this, 'Terasa', null, $answering);
+    $resent = sentQuoteJob($this, 'Plot', null, People::create($this->firm, 'Eva Malá', '+420777000133'));
+    foreach ([$silent, $answered] as $job) {
+        sentQuote($this, $job);
+    }
+    $quote = sentQuote($this, $resent);
+    // Zpráva dostane výslovný čas minutu po odeslání; čas zápisu dávají hodiny databáze, ne cestování v čase.
+    $message = Rooms::sms($this->firm, '+420777000132', 'Ještě si to rozmyslím.');
+    CompanyActions::run($this->firm, new RunStatement('update room_messages set created_at = ? where id = ?', [CarbonImmutable::now()->addMinute()->toIso8601String(), $message->messageId]));
+    $this->travel(13)->days();
+    expect(Quotes::run($this->firm, new EditQuote($quote, 2, Quotes::content('Druhá verze')))->ok())->toBeTrue()
+        ->and(Quotes::run($this->firm, new SendQuote($quote, 3))->ok())->toBeTrue();
+    $thirteen = sentQuoteRow($this, $silent);
+    $this->travel(1)->days();
+
+    expect($thirteen)->toMatchArray(['muted' => false])
+        ->and(sentQuoteRow($this, $silent))->toMatchArray(['sentence' => 'waiting_on_customer', 'muted' => true])
+        ->and(sentQuoteRow($this, $answered))->toMatchArray(['muted' => false])
+        ->and(sentQuoteRow($this, $resent))->toMatchArray(['sentence' => 'waiting_on_customer', 'muted' => false]);
 });

@@ -64,7 +64,7 @@ final class DrawerRecordsController extends Controller
      *
      * `status` je stav zakázky, `close_reason` a `close_note` důvod u ztracené nebo zrušené.
      * `sentence`, `progress`, `quoted_at` a `muted` jsou do hlavičky, stejné jako v řádku výpisu
-     * (věta a průběh jsou `null` u uzavřené zakázky). `customer` a `contacts` nesou adresy záznamů lidí, `visits` nejvýš dvacet
+     * (věta, průběh a `quoted_at` jsou `null` a `muted` je `false` u uzavřené zakázky). `customer` a `contacts` nesou adresy záznamů lidí, `visits` nejvýš dvacet
      * nejnovějších návštěv toho, kdo čte (`visits_count` je počet všech). `room_id` je místnost zákazníka,
      * kam vede „Do místnosti“; `null`, dokud zákazník nenapsal. Zakázka jiné firmy je 404.
      */

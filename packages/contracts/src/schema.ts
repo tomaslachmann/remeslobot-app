@@ -460,7 +460,7 @@ export interface paths {
          *
          *     `status` je stav zakázky, `close_reason` a `close_note` důvod u ztracené nebo zrušené.
          *     `sentence`, `progress`, `quoted_at` a `muted` jsou do hlavičky, stejné jako v řádku výpisu
-         *     (věta a průběh jsou `null` u uzavřené zakázky). `customer` a `contacts` nesou adresy záznamů lidí, `visits` nejvýš dvacet
+         *     (věta, průběh a `quoted_at` jsou `null` a `muted` je `false` u uzavřené zakázky). `customer` a `contacts` nesou adresy záznamů lidí, `visits` nejvýš dvacet
          *     nejnovějších návštěv toho, kdo čte (`visits_count` je počet všech). `room_id` je místnost zákazníka,
          *     kam vede „Do místnosti“; `null`, dokud zákazník nenapsal. Zakázka jiné firmy je 404.
          */
@@ -1438,7 +1438,10 @@ export interface components {
                 days: number;
                 next_at: string | null;
             } | null;
-            /** @description Kdy byla zakázka nabídnutá; `null`, když nabídnutá není. */
+            /**
+             * @description Kdy zakázce odešla nabídka, na kterou čeká zákazník (u zakázky bez nabídky ve stavu nabídnuto
+             *     kdy do něj přešla); `null`, když na zákazníka nic nečeká, i u uzavřené zakázky.
+             */
             quoted_at: string | null;
             /** @description Nabídka, na kterou zákazník 14 dní nenapsal. */
             muted: boolean;
@@ -1515,7 +1518,9 @@ export interface components {
              *     slovo stavu). `progress` je průběh ze všech domluvených termínů zakázky ve dnech firmy:
              *     `day` kolikátý den už začal (0, dokud nezačal žádný), `days` z kolika, `next_at` kdy se
              *     pokračuje (`null`, když už nic nepřijde); `null` bez domluveného termínu a u uzavřené
-             *     zakázky. `quoted_at` je, kdy byla zakázka nabídnutá (`null`, když nabídnutá není),
+             *     zakázky. `quoted_at` je, kdy zakázce odešla nabídka, na kterou čeká zákazník (u zakázky
+             *     bez nabídky ve stavu nabídnuto kdy do něj přešla; `null`, když na zákazníka nic nečeká, i u
+             *     uzavřené zakázky),
              *     `muted` je nabídka, na kterou zákazník 14 dní nenapsal: řádek je ztlumený.
              */
             job: {

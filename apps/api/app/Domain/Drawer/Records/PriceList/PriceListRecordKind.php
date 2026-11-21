@@ -125,7 +125,12 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
         return $records;
     }
 
-    /** Podtitul je cena v jednotce položky („350 Kč/m²“). */
+    /**
+     * Podtitul je cena v jednotce položky („350 Kč/m²“).
+     *
+     * TODO(#67): řádek ceníku má dostat „použito N×“ přes {@see SentQuotes::priceListUses()} pro celou stránku;
+     * zatím je počet jen v celé položce (`read`).
+     */
     private function row(PriceListItem $item): RecordRow
     {
         return new RecordRow(

@@ -103,13 +103,10 @@ final readonly class JobFacts
      */
     private static function quoted(array $jobs): array
     {
+        // `$sent` má každou zakázku s aspoň jednou nabídkou; hodnota `null` je nabídka, na kterou zákazník nečeká.
         $sent = SentQuotes::awaitingCustomer(array_map(fn (Job $job) => $job->id, $jobs));
-        $byStatus = array_values(array_filter($jobs, fn (Job $job) => ! array_key_exists($job->id, $sent) && $job->status === JobStatus::Quoted));
-        $changes = $byStatus === [] ? [] : app(EventLog::class)->latestOf(JobStatusChanged::class, array_map(fn (Job $job) => $job->id, $byStatus));
-        $at = array_filter($sent);
-        foreach ($byStatus as $job) {
-            $at[$job->id] = $changes[$job->id]->occurredAt ?? CarbonImmutable::instance($job->created_at ?? throw new LogicException("Zakázka {$job->id} nemá čas vzniku."));
-        }
+        $awaiting = array_filter($sent, fn (?CarbonImmutable $at) => $at !== null);
+        $at = $awaiting + self::quotedWithoutQuote($jobs, $sent);
         $quoted = array_values(array_filter($jobs, fn (Job $job) => isset($at[$job->id])));
         if ($quoted === []) {
             return [];
@@ -122,5 +119,31 @@ final readonly class JobFacts
         }
 
         return $facts;
+    }
+
+    /**
+     * Zakázky bez jediné nabídky ve stavu nabídnuto: poslední změna stavu, jinak vznik zakázky.
+     *
+     * @param  list<Job>  $jobs
+     * @param  array<string, CarbonImmutable|null>  $sent  zakázky s aspoň jednou nabídkou ({@see SentQuotes::awaitingCustomer()})
+     * @return array<string, CarbonImmutable>
+     */
+    private static function quotedWithoutQuote(array $jobs, array $sent): array
+    {
+        $withoutQuote = array_values(array_filter(
+            $jobs,
+            fn (Job $job) => $job->status === JobStatus::Quoted && ! array_key_exists($job->id, $sent),
+        ));
+        if ($withoutQuote === []) {
+            return [];
+        }
+        $changes = app(EventLog::class)->latestOf(JobStatusChanged::class, array_map(fn (Job $job) => $job->id, $withoutQuote));
+        $at = [];
+        foreach ($withoutQuote as $job) {
+            $at[$job->id] = $changes[$job->id]->occurredAt
+                ?? CarbonImmutable::instance($job->created_at ?? throw new LogicException("Zakázka {$job->id} nemá čas vzniku."));
+        }
+
+        return $at;
     }
 }

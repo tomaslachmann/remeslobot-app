@@ -1,6 +1,8 @@
 <?php
 
 use App\Domain\Actions\Outcome;
+use App\Domain\People\Groups\PersonGroup;
+use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Kinds\Tone\ToneKind;
 use App\Domain\Rules\RuleTarget;
@@ -70,6 +72,19 @@ it('volné dohody platí všechny, které cíl pokrývají, od nejkonkrétnějš
         ->and(Rules::allInEffect($a, 'free', Rules::customer($svoboda)))->toBe([['company', 'Nabídky urguj po pěti dnech.', 'agreement']])
         // Jedna dohoda druhu (`of`) je i u volných vět ta nejkonkrétnější.
         ->and(Rules::inEffect($a, 'free', Rules::customer($novak)))->sentence->toBe('Novákovi volej jen odpoledne.');
+});
+
+// Review #1262 L3: role a skupina jsou rozsahy volné dohody; role se ve složce opravdu počítá.
+it('volná dohoda pro roli pokryje člověka s rolí a jiného ne; pro skupinu se uloží a pokryje člena', function () {
+    $a = Companies::create('Hájek podlahy');
+    $novak = People::create($a, 'Jan Novák', '777123456');
+    Rules::id(Rules::agree($a, 'free', 'role', 'customer', 'Zákazníkům volej jen odpoledne.'));
+    $group = Rules::id(Rules::agree($a, 'free', 'group', 'regular', 'Stálým zákazníkům neurguj.'));
+
+    expect(Rules::stored($a, $group))->toMatchArray(['scope_type' => 'group', 'scope_id' => 'regular'])
+        ->and(Rules::allInEffect($a, 'free', Rules::customer($novak)))->toBe([['role', 'Zákazníkům volej jen odpoledne.', 'agreement']])
+        ->and(Rules::allInEffect($a, 'free', new RuleTarget($novak, roles: [PersonRole::Shop])))->toBe([])
+        ->and(Rules::allInEffect($a, 'free', new RuleTarget($novak, groups: [PersonGroup::Regular])))->toBe([['group', 'Stálým zákazníkům neurguj.', 'agreement']]);
 });
 
 it('bez volné dohody neplatí nic', function () {

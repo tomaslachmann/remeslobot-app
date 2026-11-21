@@ -15,8 +15,10 @@ use App\Domain\Rules\Scopes\Role\RoleScopeType;
  * Volná dohoda (ADR 0044, #261): věta řemeslníka, kterou nejde zařadit mezi vynucené druhy
  * („nabídky urguj po pěti dnech“). Kód ji nevynucuje a nečte (ADR 0041). Uloží se s rozsahem
  * a kanonickou větou a jde do složky jako věta, kterou se Bára řídí. Platí na každém rozsahu.
- * Všechny volné dohody, které cíl pokrývají, platí najednou ({@see RulesInEffect::all()}):
- * každá je o něčem jiném a co si odporuje, posoudí model a nahradí přes `supersedes`.
+ * Všechny volné dohody, které cíl pokrývají, platí najednou ({@see RulesInEffect::all()}): každá
+ * je o něčem jiném. Co si odporuje, posoudí model: ve složce každá nese, od kdy platí, a u rozporu
+ * platí novější. Novou větu, která starou na stejném rozsahu mění, navrhne Bára jako její nahrazení
+ * (`supersedes` v `propose_rule`, #261); ukončení bez náhrady přinese vypínač v Šuplíku (#295).
  * Bez dohody neplatí nic.
  */
 final readonly class FreeKind implements RuleKind

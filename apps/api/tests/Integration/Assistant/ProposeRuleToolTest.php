@@ -95,7 +95,8 @@ it('„Nabídky urguj po pěti dnech“: karta s větou a rozsahem, bez souhlasu
         ->and($card['subject'])->toBe("conversation:{$this->scene->workerId}")
         ->and($card['status'])->toBe('pending')
         ->and($card['payload']['text'])->toBe('Mám se tím řídit? „'.OFFERS.'“ Platí pro: celá firma.')
-        ->and($card['payload']['command'])->toBe(['type' => AgreeRuleCommand::NAME, 'input' => ['kind' => 'free', 'scope_type' => 'company', 'sentence' => OFFERS]])
+        // jsonb klíče přerovná, záleží jen na obsahu.
+        ->and($card['payload']['command'])->toEqual(['type' => AgreeRuleCommand::NAME, 'input' => ['kind' => 'free', 'scope_type' => 'company', 'sentence' => OFFERS]])
         ->and(storedRules($this->scene))->toBe([]);
 
     $cardId = ruleAnswer($this->scene, 'approve');

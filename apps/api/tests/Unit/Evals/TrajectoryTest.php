@@ -86,3 +86,10 @@ it('`one_of` vyžaduje aspoň jedno z přijatelných volání a hlídá zakázan
         ->toBe(['nezavolal žádné z: stay_silent | ask_for_decision {"topic_kind":"discount"} (volal: ask_for_decision)'])
         ->and($trajectory->failures([proposedCall('stay_silent'), proposedCall('notify_tradesman')]))->toBe(['zavolal zakázaný nástroj notify_tradesman']);
 });
+
+it('`one_of` s odkazem na neseedovaný záznam se odmítne už při načtení, prázdné `one_of` nic neověřuje', function () {
+    $trajectory = Trajectory::fromValue(['one_of' => [['tool' => 'hold', 'input' => ['job_id' => ['fixture' => 'jobs.0']]]]]);
+
+    expect(fn () => $trajectory->assertSeeded([]))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => Trajectory::fromValue(['one_of' => []]))->toThrow(InvalidArgumentException::class, '`trajectory` nic neověřuje');
+});

@@ -223,14 +223,11 @@ it('víc než 20 zakázek: ve složce nejstarších 20, počet všech v who, ter
         ->and($dossier['open_items']['appointments_today_and_tomorrow'][0]['job_details'])->toMatchArray(['id' => $newest, 'title' => 'Zakázka 21']);
 });
 
-it('stav útraty vůči stropům firmy: pod, měkký, tvrdý', function () {
+it('stav útraty vůči stropům firmy: pod, měkký, tvrdý', function (?int $crowns, string $state) {
     $company = Companies::create('Hájek podlahy');
-    $cap = fn () => Dossiers::of($company, CueSubject::COMPANY, $company->id)['who']['spending_cap'];
+    if ($crowns !== null) {
+        CompanySpends::spentToday($company, $crowns);
+    }
 
-    $below = $cap();
-    CompanySpends::spentToday($company, 150);
-    $soft = $cap();
-    CompanySpends::spentToday($company, 300);
-
-    expect([$below, $soft, $cap()])->toBe(['below', 'soft', 'hard']);
-});
+    expect(Dossiers::of($company, CueSubject::COMPANY, $company->id)['who']['spending_cap'])->toBe($state);
+})->with([[null, 'below'], [150, 'soft'], [300, 'hard']]);

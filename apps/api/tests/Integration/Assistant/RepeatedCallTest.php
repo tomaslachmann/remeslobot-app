@@ -6,7 +6,6 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\RepeatedCalls\RepeatedCallGuard;
 use Tests\Support\Assistant\LookupTool;
 use Tests\Support\Assistant\ReplyTurns;
-use Tests\Support\Assistant\TradesmanTestMode;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;

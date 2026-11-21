@@ -40,9 +40,8 @@ final readonly class ModeTurnOrigins implements TurnOrigins
     public function thinkingAmong(array $turnIds): array
     {
         $ids = array_values(array_filter($turnIds, fn (string $id) => Str::isUuid($id)));
-        // Model režim přetypuje na AssistantMode (cast i v `pluck`), proto se pozná podle případu výčtu.
         $modes = $ids === [] ? [] : TurnRecord::query()->whereIn('id', $ids)->pluck('mode', 'id')->all();
-        $thinking = array_filter($modes, fn (mixed $mode) => $mode instanceof AssistantMode && $this->modes->find($mode->value) instanceof ThinkingMode);
+        $thinking = array_filter($modes, fn (mixed $mode) => $this->module($mode) instanceof ThinkingMode);
 
         return array_map(fn (int|string $id) => strtolower((string) $id), array_keys($thinking));
     }
@@ -63,9 +62,12 @@ final readonly class ModeTurnOrigins implements TurnOrigins
 
     private function moduleOf(string $turnId): ?TurnMode
     {
-        // Model režim přetypuje na AssistantMode (cast), proto se pozná podle případu výčtu.
-        $mode = Str::isUuid($turnId) ? TurnRecord::query()->whereKey($turnId)->value('mode') : null;
+        return $this->module(Str::isUuid($turnId) ? TurnRecord::query()->whereKey($turnId)->value('mode') : null);
+    }
 
+    /** Modul režimu z uloženého režimu tahu; model režim přetypuje na AssistantMode (cast i v `pluck`), jiná hodnota modul nemá. */
+    private function module(mixed $mode): ?TurnMode
+    {
         return $mode instanceof AssistantMode ? $this->modes->find($mode->value) : null;
     }
 }

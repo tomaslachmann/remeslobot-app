@@ -14,12 +14,14 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\WithdrawProposal\ProposalWithdrawal;
 use App\Domain\Assistant\Tools\WithdrawProposal\Watcher\WithdrawOwnProposalTool;
 use App\Domain\Company\Company;
+use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\Queue;
@@ -280,7 +282,11 @@ it('tah spadne po stažení a obnoví se: karta stažená, jedna věta a jedno a
 });
 
 it('kopie výsledku stažení drží větu i všechna ostatní pole, mění jen to, co má', function () {
-    $outcome = new ToolOutcome(WithdrawOwnProposalTool::WITHDRAWN, actionInvocationId: 'invocation', proposalId: 'card', notice: 'oznámení', pendingQuestion: 'otázka', endsTurn: true, reachedTradesman: 'reached', template: 'šablona', conversationNote: OWN_CARD_NOTE);
+    $outcome = new ToolOutcome(
+        WithdrawOwnProposalTool::WITHDRAWN, actionInvocationId: 'invocation', proposalId: 'card', notice: 'oznámení', pendingQuestion: 'otázka',
+        block: new Block('day', ['date' => '2026-11-09']), reply: new CheckedReply('Odpověď.'), endsTurn: true, reachedTradesman: 'reached',
+        touched: [RecordAddress::parse('jobs/'.Str::uuid7())], template: 'šablona', conversationNote: OWN_CARD_NOTE,
+    );
     $address = RecordAddress::parse('people/'.Str::uuid7());
     $copies = ['reachedTradesman' => $outcome->reached('jiné'), 'touched' => $outcome->touching($address), 'text' => $outcome->saying('Jiný text.')];
 

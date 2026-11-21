@@ -97,6 +97,16 @@ final readonly class CustomerMode implements TurnMode
         return 5;
     }
 
+    public function toolCallNotice(): string
+    {
+        return sprintf('Obvykle ti na tah stačí %d volání nástrojů. Žádná informace se nezamlčí a nic se ti nezakazuje, po nich ale výsledky nástrojů připomínají, ať konverzaci dokončíš odpovědí. Při %d voláních tah skončí jako zacyklený a co se do nich nevejde, se ztratí.', $this->toolCallAdvice(), $this->toolCallLimit());
+    }
+
+    public function toolCallReminder(int $calls, int $left): string
+    {
+        return sprintf('V tomto tahu máš za sebou %d volání nástrojů, obvyklých je %d, do pojistky zbývá %d (po ní tah skončí předáním řemeslníkovi). Dokonči konverzaci: odpověz zákazníkovi, a když něco ještě nevíš, řekni mu to. Nástroje dál fungují a vrací všechna data; zavolej další jen tehdy, když bez něj nejde odpovědět správně.', $calls, $this->toolCallAdvice(), $left);
+    }
+
     public function atToolLimit(AssistantTurn $turn): TurnFinish
     {
         return TurnFinish::fallBack(FallbackReason::ToolLimit);

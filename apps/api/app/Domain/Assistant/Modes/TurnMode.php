@@ -61,11 +61,23 @@ interface TurnMode extends Named
     public function toolCallLimit(): int;
 
     /**
-     * Od kolika volání nástrojů výsledky tlačí model, aby konverzaci dokončil odpovědí, nebo `null` = netlačí.
+     * Od kolika volání nástrojů výsledky tlačí model, aby tah dokončil (zákazník odpovědí, Hlídač rozhodnutím), nebo `null` = netlačí.
      * Je to rada pod tvrdým stropem {@see toolCallLimit()}: nic nezakazuje a nic nezamlčuje, nástroje dál
-     * vracejí data. Rozhodnutí zakladatele k #1189: „nemůžeme odepřít informace“, tvrdá je až vysoká pojistka.
+     * vracejí data. Rozhodnutí zakladatele k #1189 a #1272: „nemůžeme odepřít informace“, tvrdá je až vysoká pojistka.
      */
     public function toolCallAdvice(): ?int;
+
+    /**
+     * Věta do instrukcí režimu o radě a pojistce ({@see toolCallAdvice()}, {@see toolCallLimit()}); prázdná, když rada není.
+     * Text dává režim: mluví o jeho konci tahu (odpověď zákazníkovi, rozhodnutí Hlídače).
+     */
+    public function toolCallNotice(): string;
+
+    /**
+     * Připomínka za výsledkem nástroje po {@see toolCallAdvice()} voláních: `$calls` volání za sebou, `$left` do pojistky.
+     * Prázdná, když rada není.
+     */
+    public function toolCallReminder(int $calls, int $left): string;
 
     /**
      * Jak tah skončí, když dojde na strop volání ({@see toolCallLimit()}): zálohou stropu

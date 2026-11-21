@@ -29,7 +29,7 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Stopa po stažení (zakladatel 18. 11. 2026: „Ano, krátká věta (Recommended)“): větu `note` píše model, nástroj ji jen
  * podá ({@see ToolOutcome::$conversationNote}) a režim ji zapíše do Rozhovoru řemeslníka
- * ({@see \App\Domain\Assistant\Modes\Watcher\Conversation\TradesmanNote}) a modelu řekne, jestli tam je.
+ * (`TradesmanNote` v modulu režimu Hlídače) a modelu řekne, jestli tam je.
  * Výsledek nese stažený návrh, takže tah, který jen stáhl kartu, zapíše `acted` (rozhodnutí orchestrátora v #1171).
  *
  * TODO(#746): případ v eval sadě přibude s evaly Hlídače; evaly se teď nespouštějí.

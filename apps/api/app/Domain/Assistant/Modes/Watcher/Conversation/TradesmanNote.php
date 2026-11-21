@@ -10,13 +10,12 @@ use App\Support\Tenancy\CompanyContext;
 
 /**
  * Věta Hlídače v Rozhovoru řemeslníka (#1171, zakladatel 18. 11. 2026: „Ano, krátká věta (Recommended)“). Myšlení
- * vlastní rozhovor nemá, tak větu, kterou volání nechává ({@see \App\Domain\Assistant\Tools\ToolOutcome::$conversationNote}), zapíše do rozhovoru
+ * vlastní rozhovor nemá, tak větu, kterou volání nechává (`ToolOutcome::$conversationNote`), zapíše do rozhovoru
  * zastupovaného člena jako odpověď parťáka, který jedná za něj ({@see ConversationDelivery::appendTo()}). Větu píše
  * model, kód ji jen uloží. Klíč záznamu je odvozený z klíče volání, takže obnovený tah druhou větu nezapíše.
  *
  * TODO(#596): zastupovaný člen je zatím vlastník firmy ({@see Membership::eldestOwner()}), stejně jako u kroku
- * v rozhovoru ({@see \App\Domain\Conversation\Kinds\StepRef\StepEntries::place()}); s přiřazením k zakázce to bude
- * její člen. Firma bez aktivního vlastníka větu nedostane a Bára se to dozví po pravdě ({@see self::NOBODY}).
+ * v rozhovoru (`StepEntries::place()`); s přiřazením k zakázce to bude její člen. Firma bez aktivního vlastníka větu nedostane a Bára se to dozví po pravdě ({@see self::NOBODY}).
  */
 final readonly class TradesmanNote
 {

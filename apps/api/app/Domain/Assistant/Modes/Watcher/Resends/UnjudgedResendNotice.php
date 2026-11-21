@@ -33,8 +33,11 @@ use App\Domain\Steps\Steps;
  * Jen zastavení, které mlčící tah viděl: vzniklo nejpozději, když tah začal (složka se skládá na začátku tahu). O
  * pozdějším rozhodne tah z jeho vlastního podnětu. Pořadí bere z UUIDv7 zastavení a tahu (milisekundy z hodin
  * aplikace), ne z `occurred_at`: ten se ukládá zaokrouhlený na celé sekundy, takže zastavení těsně před tahem by
- * vypadalo jako pozdější a úsudek by zůstal viset bez oznámení. Spolu s oznámením se úsudek uzavře (krok „zahodil“
- * s kódem {@see self::REASON}): rozhoduje pak řemeslník, pozdější tah zprávu poslat nemůže.
+ * vypadalo jako pozdější a úsudek by zůstal viset bez oznámení. Vědomý okraj: „ID zastavení < ID tahu“ říká, že
+ * zastavení vzniklo před založením tahu, ne že ho tah ve složce viděl. Vznikne-li v pár milisekundách mezi založením
+ * tahu a složením složky, úsudek může zůstat viset bez oznámení; naslepo se ale nic nepošle. Spolu s oznámením se
+ * úsudek uzavře (krok „zahodil“ s kódem {@see self::REASON}): rozhoduje pak řemeslník, pozdější tah zprávu poslat
+ * nemůže.
  *
  * Konzument logu nad `assistant.decision_recorded`, takže oznámení po pádu workeru nezmizí. Klíče jsou ze zastavení
  * zprávy; pořadí uzavření, krok, oznámení drží opakování po pádu bez ztráty i bez zdvojení.

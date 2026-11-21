@@ -11,7 +11,10 @@ use App\Domain\Assistant\Internal\TurnRounds;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\SubjectLock;
 use App\Domain\Rooms\IncomingMessage;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\LookupTool;
 use Tests\Support\Assistant\ReplyTurns;
@@ -187,6 +190,30 @@ it('pojistka kol platí i před odpovědí vrácenou s výtkou: na posledním ko
         ->and(array_map(fn ($end) => $end->reply?->text(), TradesmanTestMode::$ended))->toBe(['Hotovo.'])
         ->and(TradesmanTestMode::$fellBack)->toBe([$turn->id])
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'tool_limit', customerNotified: false)]);
+});
+
+it('zrušený tah na pojistce kol nic nezapíše: režim se o konci nedozví a předání nevznikne', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
+    TradesmanTestMode::$limit = 100;
+    $model = FakeModel::swap([...roundNotes(1, TurnRounds::LIMIT + 5)]);
+    $results = 0;
+    // Zrušení přijde s výsledkem nástroje posledního kola: až po kontrole na začátku kola, před pojistkou.
+    Event::listen(ToolResult::class, function (ToolResult $result, string $turnId) use (&$results): void {
+        if (++$results === TurnRounds::LIMIT) {
+            DB::connection(Connections::OWNER)->table('assistant_turns')->where('id', $turnId)->update(['cancelled_at' => now()]);
+        }
+    });
+
+    Turns::run($a, $room, AssistantMode::Tradesman);
+    [$turn] = Turns::all($a);
+
+    expect($results)->toBe(TurnRounds::LIMIT)
+        ->and($model->prompts())->toHaveCount(TurnRounds::LIMIT)
+        ->and($turn->state)->toBe('cancelled')
+        ->and(TradesmanTestMode::$atLimit)->toBe([])
+        ->and(TradesmanTestMode::$fellBack)->toBe([])
+        ->and(Turns::handoffs($a))->toBe([]);
 });
 
 it('obnovený tah počítá kola dál: po pádu uprostřed nástrojů pojistka nezačne od nuly', function () {

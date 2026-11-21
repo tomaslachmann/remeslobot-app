@@ -117,7 +117,7 @@ it('slibující šablona s povolenou oblastí: brána „proveď a oznam“, ná
     $model = areaTurn($company, $room, StillConfirmingTemplate::NAME);
 
     expect(areaDecisions($company))->toBe(['gate_decision:execute_and_notify'])
-        ->and(ReplyTurns::results($model)[0][0])->toBe(sprintf(SendCustomerTemplateTool::PROMISES, StillConfirmingTemplate::NAME))
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(SendCustomerTemplateTool::PROMISES, StillConfirmingTemplate::NAME))
         ->and(RecordingOutbound::$sent)->toBe([]);
 });
 

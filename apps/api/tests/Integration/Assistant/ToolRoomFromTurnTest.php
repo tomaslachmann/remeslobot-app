@@ -100,6 +100,8 @@ const TOOL_ARGUMENTS = [
     // Jen porada Hlídače (#263): druh a ID člověka (místnost) nebo zakázky, nad kterými se má zamyslet jejich vlastní tah.
     // Je to jediný nástroj, kde model subjekt jmenuje; kód ověří, že je ve firmě tahu, a nic neposílá (třída rizika Free).
     'wake_subject' => ['subject_id', 'subject_type'],
+    // Zákazníka a místnost dává tah; začátek a zakázka ověřená proti otevřeným zakázkám zákazníka jen vyberou jeho čekající žádost (#1210).
+    'withdraw_held_time' => ['job_id', 'starts_at'],
     // Jen režim řemeslníka (#762): stáhne jen kartu z tahu téhož rozhovoru, důvod se neukládá.
     'withdraw_proposal' => ['proposal_id'],
 ];

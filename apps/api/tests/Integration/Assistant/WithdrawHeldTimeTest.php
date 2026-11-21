@@ -373,3 +373,21 @@ it('jiná poptávka bez karty v tahu stažení kartu dostane: výjimka platí je
             ['notice', 'room', TurnEnquiryCards::heading('Výměna dveří')],
         ]);
 });
+
+it('dvě stažení v jednom tahu: kontrola odpovědi dostane čas posledního staženého termínu', function () {
+    $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
+    $second = heldTimeSecondJob($this->scene);
+    $second->held($second->customer(), Appointments::slot('2026-11-12 09:00'));
+    Rooms::sms($this->scene->company, HELD_PHONE, 'Nakonec nechci ani jeden termín.');
+    $model = FakeModel::swap([
+        Reply::withToolCall(WithdrawHeldTimeTool::NAME, ['starts_at' => HELD_AT, 'job_id' => null], id: 'call_withdraw'),
+        Reply::withToolCall(WithdrawHeldTimeTool::NAME, ['starts_at' => '2026-11-12T09:00:00+01:00', 'job_id' => null], id: 'call_withdraw_thursday'),
+        ReplyTurns::call('Dobře, čtvrtek vám už nedržím.', id: 'call_reply_both'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($this->scene->company, $this->room);
+
+    expect(array_values(array_filter(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]), fn (array $claim) => $claim['kind'] === ClaimCheck::REACHED_TRADESMAN)))
+        ->toBe([['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => WithdrawHeldTimeTool::REACHED, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']]]]]);
+});

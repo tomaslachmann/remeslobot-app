@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Domain\Assistant\Internal;
+
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Gate\GateVerdict;
+use App\Domain\Assistant\RepeatedCalls\Fingerprint;
+use App\Domain\Assistant\Tools\ToolOutcome;
+
+/**
+ * Zápis kroků volání nástrojů do deníku tahu: rozhodnutí brány dřív, než se podle něj jedná, a výsledek volání
+ * (jen odkazy a otisky, žádné kopie vstupů a výstupů, návrh §6.3). Kroky připisuje {@see TurnJournal::append()}.
+ *
+ * @phpstan-import-type Recall from TouchedMemories
+ */
+final readonly class ToolStepJournal
+{
+    public function __construct(private TurnJournal $journal) {}
+
+    public function recordVerdict(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, GateVerdict $verdict): void
+    {
+        $this->journal->append($turn, TurnStepKind::GateDecision, [
+            ...$this->call($replySeq, $index, $call),
+            'gate_decision' => $verdict->decision,
+            'gate_reason' => $verdict->reason,
+            'ceiling' => $verdict->ceiling->limit->value,
+            'ceiling_person_id' => $verdict->ceiling->personId,
+            'ceiling_granted' => $verdict->ceiling->granted,
+        ]);
+    }
+
+    /**
+     * @param  Recall|null  $recalled  co se Báře u výsledku vybavilo, jen odkazy ({@see TouchedMemories})
+     * @param  string|null  $resultHash  otisk výsledku volání, které se provedlo ({@see Fingerprint::result()}); odmítnuté ho nemá
+     */
+    public function recordResult(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome, int $latencyMs, ?array $recalled = null, ?string $resultHash = null): void
+    {
+        $this->journal->append($turn, TurnStepKind::ToolResult, [
+            ...$this->call($replySeq, $index, $call),
+            'action_invocation_id' => $outcome->actionInvocationId,
+            'proposal_id' => $outcome->proposalId,
+            'pending_question' => $outcome->pendingQuestion,
+            'reached_tradesman' => $outcome->reachedTradesman,
+            'recalled' => $recalled,
+            'is_error' => $outcome->isError,
+            'latency_ms' => $latencyMs,
+            'result_hash' => $resultHash,
+        ]);
+    }
+
+    /**
+     * @return array{reply_seq: int, tool_index: int, tool_name: string, tool_call_id: string, input_hash: string}
+     */
+    private function call(int $replySeq, int $index, ToolCall $call): array
+    {
+        return ['reply_seq' => $replySeq, 'tool_index' => $index, 'tool_name' => $call->name, 'tool_call_id' => $call->id, 'input_hash' => Fingerprint::input($call)];
+    }
+}

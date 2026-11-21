@@ -34,6 +34,21 @@ abstract readonly class MessageTemplate implements Named
     /** Text zprávy bez oznámení AI a bez pozdravu: obojí přidá až převzetí k odeslání (ADR 0033, #720). */
     abstract public function text(TemplateClaims $claims, AssistantPersona $persona): string;
 
+    /**
+     * Neutrální šablona nic nového neslibuje (CONTEXT: Šablona zprávy; #227, zakladatel 5. 11. 2026: „Neutrální šablony
+     * sama (Recommended)“): připomenutí domluveného termínu, zpráva o přijetí, že se řemeslník ozve, a omluva se dvěma
+     * volnými časy (nabídka není domluva). Z myšlení smí bez ptaní jen neutrální šablona, kterou myšlení nabízí (#227);
+     * slibující (nový nebo přeložený termín, jiný slib) z myšlení zatím neodejde vůbec, cestu přes potvrzení
+     * řemeslníka podle samostatnosti oblasti přidá #227 část 2.
+     *
+     * Zařazení nese modul, ne text ani model (ADR 0041): model vybírá jen `template_id`, zařazení bere kód odsud.
+     * Výchozí je slibující, takže nový modul, který zařazení neřekne, bez ptaní neodejde.
+     */
+    public function neutral(): bool
+    {
+        return false;
+    }
+
     /** Šablona mluví za řemeslníka; v režimu „mluvím jen já“ smí jen ta, která předává. */
     public function allowedWhenSilent(): bool
     {

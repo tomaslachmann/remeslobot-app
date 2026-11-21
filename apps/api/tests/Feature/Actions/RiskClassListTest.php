@@ -155,14 +155,18 @@ function approvedActionClasses(): array
         'App\Domain\Rooms\Outbound\Actions\QueueMessage' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\RecordDispatch' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\RecordLookup' => $untilGranted,
+        // Úsudek nad „Poslat znovu?“ (#199): o novém pokusu rozhodl řemeslník souhlasem, stažení nic neposílá.
+        'App\Domain\Rooms\Outbound\Actions\RequeueJudgedMessage' => ['request_until_granted'],
         'App\Domain\Rooms\Outbound\Actions\RequeueMessage' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\RequeueOverInitiatedLimit' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\UndoMessage' => $settings,
+        'App\Domain\Rooms\Outbound\Actions\WithdrawJudgedMessage' => $free,
         // Zastavení zařazených odpovědí tahu po vrácení přiřazení (#692): nic neodešle, jen stáhne.
         'App\Domain\Rooms\Outbound\Actions\WithdrawTurnReplies' => $free,
         'App\Domain\Rooms\Outbound\RefuseOutbound' => $free,
         'App\Domain\Rooms\Outbound\Settings\SetInitiationWindow' => $always,
         'App\Domain\Rooms\Outbound\Settings\SetWeekendReminders' => $always,
+        'App\Domain\Rules\Actions\AdoptRuleTemplates' => $always,
         'App\Domain\Rules\Actions\AgreeRule' => $always,
         'App\Domain\Steps\Actions\RecordStep' => $free,
         'App\Domain\Steps\Actions\UpdateStepResult' => $free,

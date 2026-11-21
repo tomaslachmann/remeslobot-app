@@ -24,6 +24,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $tool_call_id
  * @property string|null $gate_decision
  * @property string|null $gate_reason
+ * @property string|null $input_hash
+ * @property string|null $result_hash
  * @property string|null $ceiling
  * @property string|null $ceiling_person_id
  * @property bool $ceiling_granted

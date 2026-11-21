@@ -35,10 +35,11 @@ abstract readonly class MessageTemplate implements Named
     abstract public function text(TemplateClaims $claims, AssistantPersona $persona): string;
 
     /**
-     * Neutrální šablona nic nového neslibuje, a proto ji parťák z myšlení pošle bez ptaní (CONTEXT: Šablona zprávy;
-     * #227, zakladatel 5. 11. 2026: „Neutrální šablony sama (Recommended)“). Patří sem připomenutí domluveného termínu,
-     * zpráva o přijetí, že se řemeslník ozve, a omluva se dvěma volnými časy (nabídka není domluva). Slibující šablona
-     * (nový nebo přeložený termín, jiný slib) jde bez povolení oblasti na potvrzení řemeslníkovi.
+     * Neutrální šablona nic nového neslibuje (CONTEXT: Šablona zprávy; #227, zakladatel 5. 11. 2026: „Neutrální šablony
+     * sama (Recommended)“): připomenutí domluveného termínu, zpráva o přijetí, že se řemeslník ozve, a omluva se dvěma
+     * volnými časy (nabídka není domluva). Z myšlení smí bez ptaní jen neutrální šablona z katalogu nabídek Hlídače;
+     * slibující (nový nebo přeložený termín, jiný slib) z myšlení zatím neodejde vůbec, cestu přes potvrzení
+     * řemeslníka podle samostatnosti oblasti přidá #227 část 2.
      *
      * Zařazení nese modul, ne text ani model (ADR 0041): model vybírá jen `template_id`, zařazení bere kód odsud.
      * Výchozí je slibující, takže nový modul, který zařazení neřekne, bez ptaní neodejde.

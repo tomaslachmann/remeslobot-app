@@ -2,21 +2,30 @@
 
 namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ReceiptConfirmation;
 
+use App\Domain\Assistant\Replies\Owed\OwedTemplates;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
+use App\Domain\Assistant\Replies\Waiting\WaitingForTradesman;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
-use App\Domain\Rooms\Outbound\Responses\RoomResponses;
-use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\RoomTimeline;
 
 /**
  * Zpráva o přijetí z myšlení, že se řemeslník ozve ({@see ReceiptConfirmationTemplate}, neutrální šablona, #227).
- * Tvrzení nemá; že je pravdivá, ověří modul ze zpráv místnosti: zákazník napsal a na jeho poslední zprávu ještě nic
- * nedostal ({@see RoomResponses::respondedTo()}), ani tohle potvrzení. Bez zprávy zákazníka by „Děkuji za zprávu“
- * nesedělo a podruhé na tutéž zprávu taky ne.
+ * Tvrzení nemá; že je pravdivá, ověří modul ze stavu místnosti, ne z textu:
+ *
+ * - „předám ji řemeslníkovi“ platí, jen když o věci řemeslník ví: v místnosti čeká karta nebo otázka, na kterou se
+ *   ještě neozval ({@see WaitingForTradesman::cardWaits()}), i z tohoto tahu (review #1261 S3);
+ * - zákazník šablonu potřebuje ({@see OwedTemplates}, stejné pravidlo jako v rozhovoru se zákazníkem): napsal, na
+ *   poslední zprávu nic nemá, potvrzení k ní ještě nedostal (ani vrácené či stažené) a slib, že se řemeslník ozve,
+ *   už nemá z dřívějška (review #1261 S2).
  */
 final readonly class ReceiptConfirmationOffer implements TemplateOffer
 {
     public const string NOTHING_TO_CONFIRM = 'Zákazník nečeká na reakci na svou zprávu, potvrzení přijetí neodešlo.';
+
+    public const string TRADESMAN_UNAWARE = 'Řemeslník o zprávě zákazníka zatím neví (nečeká u něj karta ani otázka), potvrzení „předám ji“ by nesedělo a neodešlo. Nejdřív se ho zeptej.';
+
+    public function __construct(private OwedTemplates $owed, private WaitingForTradesman $waiting) {}
 
     public function name(): string
     {
@@ -25,7 +34,7 @@ final readonly class ReceiptConfirmationOffer implements TemplateOffer
 
     public function description(): string
     {
-        return 'zákazník napsal a nikdo mu zatím neodpověděl: poděkování, že zprávu předáš řemeslníkovi a ten se ozve (bez tvrzení)';
+        return 'zákazník napsal, nikdo mu zatím neodpověděl a řemeslníka ses na to už zeptala: poděkování, že zprávu předáš a řemeslník se ozve (bez tvrzení)';
     }
 
     public function claimKinds(): array
@@ -37,11 +46,18 @@ final readonly class ReceiptConfirmationOffer implements TemplateOffer
     {
         $room = $focus['room_id'];
         $input = $room === null ? null : app(RoomTimeline::class)->replyInput($room, null);
-
-        if ($room === null || $input === null || app(RoomResponses::class)->respondedTo($room, $input->id)) {
+        if ($room === null || $input === null) {
             return self::NOTHING_TO_CONFIRM;
         }
+        if (! $this->waiting->cardWaits($room, null)) {
+            return self::TRADESMAN_UNAWARE;
+        }
 
-        return RoomMessage::keptTemplate(ReceiptConfirmationTemplate::NAME)->where('reply_to_id', $input->id)->exists() ? self::NOTHING_TO_CONFIRM : [];
+        return $this->owed->owed($room, ReceiptConfirmationTemplate::NAME, InitiatedBy::Assistant, $input->id, null) ? [] : self::NOTHING_TO_CONFIRM;
+    }
+
+    public function messageKey(array $ids, string $key): string
+    {
+        return $key;
     }
 }

@@ -20,7 +20,9 @@ use Illuminate\Support\Facades\Log;
  * proto jde s původem `assistant`: odchozí zprávy ji drží stropem 3 zahájených zpráv denně, tichými hodinami, zdí
  * a zákazem kontaktu a přidají oznámení AI (#36). Text je z kódu a jde mimo bránu se stropem verdiktu nastaveným
  * výslovně ({@see VerdictCeiling::explicit()}), stejně jako šablona v režimu zákazník. Klíč zprávy je odvozený
- * z klíče volání ({@see TurnKey::template()}), po pádu tahu se nic neposílá podruhé.
+ * z klíče volání ({@see TurnKey::template()}, s ID termínu, když ho nabídka určí: {@see ToolOutcome::$templateKey}),
+ * po pádu tahu se nic neposílá podruhé. Zpráva jde jako zahajovaná (vykreslená šablona `initiated()`): do místnosti
+ * v režimu „mluvím jen já“ neodejde, ani když ho řemeslník zapne až po zařazení.
  */
 final readonly class WatcherDelivery
 {
@@ -44,8 +46,9 @@ final readonly class WatcherDelivery
         if ($room === null || app(TurnStop::class)->applies($turn)) {
             return ToolOutcome::endingError(self::STOPPED);
         }
-        $rendered = $this->templates->render($outcome->template, ...$outcome->templateClaims);
-        $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $rendered, InitiatedBy::Assistant, TurnKey::template($callKey));
+        $rendered = $this->templates->render($outcome->template, ...$outcome->templateClaims)->initiated();
+        $key = $outcome->templateKey ?? TurnKey::template($callKey);
+        $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $rendered, InitiatedBy::Assistant, $key);
 
         if ($result->ok()) {
             return $outcome;

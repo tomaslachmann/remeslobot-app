@@ -20,8 +20,10 @@ use App\Support\Tenancy\CompanyContext;
  * s příkazem `customer_reply` a zákazník mezitím dostane šablonu předání ({@see CustomerDelivery}). Samotné
  * předání (jen tvrzení `handoff`) kartu nezakládá, nástroj ho vyřídí jako jinde (#1069).
  *
- * Ostatní nástroje krok pustí bez názoru: zákazníkovi nic nepíšou. Místnost bez člověka v režimu není a sem
- * nepatří: jestli má kudy odepsat, hlídá nástroj (#478, {@see ReplyCustomerTool}).
+ * Ostatní nástroje krok pustí bez názoru: zákazníkovi nic nepíšou, kromě šablony z myšlení (`send_customer_template`,
+ * #227), která režim hlídá sama: nástroj ji odmítne a zpráva jde jako zahajovaná, takže ji režim zastaví i po
+ * zařazení. Místnost bez člověka v režimu není a sem nepatří: jestli má kudy odepsat, hlídá nástroj (#478,
+ * {@see ReplyCustomerTool}).
  */
 final readonly class SilentCustomerStep implements GateStep
 {

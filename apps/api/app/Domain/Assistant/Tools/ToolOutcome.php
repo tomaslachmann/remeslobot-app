@@ -64,11 +64,11 @@ final readonly class ToolOutcome
          */
         public array $touched = [],
         /**
-         * Šablona zprávy (jméno z registru `MessageTemplates`), kterou volání posílá zákazníkovi místo
-         * odpovědi, třeba šablona předání u samotného tvrzení `handoff` (#1069). Nástroj ji neposílá,
-         * pošle ji režim, který zákazníkovi odpovídá ({@see TurnMode::handOver()}), pod klíčem odvozeným
-         * z klíče volání. U kteréhokoli nástroje je to odpověď tahu: druhá odpověď ani šablona zálohy po
-         * ní neodejde (`ReplyCustomerTool::replied()`).
+         * Šablona zprávy (jméno z registru `MessageTemplates`), kterou volání posílá zákazníkovi, třeba šablona předání
+         * u samotného tvrzení `handoff` (#1069), nebo šablona, kterou zákazníkovi zahajuje myšlení (`send_customer_template`,
+         * #227). Nástroj ji neposílá, pošle ji režim ({@see TurnMode::handOver()}) pod klíčem odvozeným z klíče volání
+         * ({@see $templateKey}). V režimu zákazník je to odpověď tahu: druhá odpověď ani šablona zálohy po ní neodejde
+         * (`ReplyCustomerTool::replied()`); myšlení pošle nejvýš jednu zprávu na tah.
          */
         public ?string $template = null,
         /**
@@ -78,6 +78,11 @@ final readonly class ToolOutcome
          * @var list<TemplateClaim>
          */
         public array $templateClaims = [],
+        /**
+         * Klíč zprávy se šablonou {@see $template}, když ho volání určuje samo: myšlení ho skládá z klíče volání a ID
+         * termínu, ať zprávu podle něj zastaví přeověření před odesláním (#227). `null` = klíč z klíče volání.
+         */
+        public ?string $templateKey = null,
     ) {}
 
     public static function error(string $text): self
@@ -94,13 +99,13 @@ final readonly class ToolOutcome
     /** Totéž s tím, že se u řemeslníka stalo `$event`; volání, které selhalo, nedokládá nic. */
     public function reached(string $event): self
     {
-        return $this->isError ? $this : new self($this->text, false, $this->actionInvocationId, $this->proposalId, $this->notice, $this->pendingQuestion, $this->block, $this->reply, $this->endsTurn, $event, $this->touched, $this->template, $this->templateClaims);
+        return $this->isError ? $this : $this->with($event, $this->touched);
     }
 
     /** Totéž s tím, že se výsledek týká záznamů `$addresses` (člověk, zakázka); chyba se netýká ničeho. */
     public function touching(RecordAddress ...$addresses): self
     {
-        return $this->isError ? $this : new self($this->text, false, $this->actionInvocationId, $this->proposalId, $this->notice, $this->pendingQuestion, $this->block, $this->reply, $this->endsTurn, $this->reachedTradesman, array_values($addresses), $this->template, $this->templateClaims);
+        return $this->isError ? $this : $this->with($this->reachedTradesman, array_values($addresses));
     }
 
     /**
@@ -123,5 +128,31 @@ final readonly class ToolOutcome
         return $proposalId !== null
             ? new self($raised, actionInvocationId: $result->invocationId, proposalId: $proposalId)
             : self::fromAction($result, "{$failed}: {$result->reason}");
+    }
+
+    /**
+     * Kopie s tím, co se stalo u řemeslníka, a záznamy, kterých se výsledek týká; ostatní pole beze změny. Pojmenovaně,
+     * ať pořadí parametrů konstruktoru nehraje roli (review #1261 L1).
+     *
+     * @param  list<RecordAddress>  $touched
+     */
+    private function with(?string $reachedTradesman, array $touched): self
+    {
+        return new self(
+            text: $this->text,
+            isError: $this->isError,
+            actionInvocationId: $this->actionInvocationId,
+            proposalId: $this->proposalId,
+            notice: $this->notice,
+            pendingQuestion: $this->pendingQuestion,
+            block: $this->block,
+            reply: $this->reply,
+            endsTurn: $this->endsTurn,
+            reachedTradesman: $reachedTradesman,
+            touched: $touched,
+            template: $this->template,
+            templateClaims: $this->templateClaims,
+            templateKey: $this->templateKey,
+        );
     }
 }

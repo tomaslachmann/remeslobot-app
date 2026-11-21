@@ -5,7 +5,9 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\DayBefore\TomorrowConfirmTemplate;
+use App\Domain\Ai\Prompt;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
@@ -13,7 +15,9 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\AssistantDecision;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\TurnFailed;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ReceiptConfirmation\ReceiptConfirmationOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TomorrowConfirm\TomorrowConfirmOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Company\Company;
@@ -22,15 +26,20 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\AiDisclosure;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\PromisingTemplateOffer;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
 use Tests\Support\Outbound;
+use Tests\Support\Proposals;
 use Tests\Support\Rooms\RecordingOutbound;
 
 /*
@@ -41,13 +50,20 @@ use Tests\Support\Rooms\RecordingOutbound;
  * |---|---|
  * | neutrální šablona připomenutí s tvrzením domluveného termínu | jedna zpráva přes `CustomerOutbox`, `initiated_by = assistant`, s oznámením AI, bez ptaní |
  * | neutrální šablona s tvrzením termínu, který není domluvený (nebo je cizí) | odmítnuto, zákazníkovi nic |
- * | neutrální šablona o přijetí zprávy | zpráva odejde bez ptaní |
+ * | neutrální šablona o přijetí zprávy, řemeslníka se tah zeptal | zpráva odejde bez ptaní |
+ * | potvrzení přijetí, o kterém řemeslník neví (nečeká karta ani otázka) | odmítnuto (`TRADESMAN_UNAWARE`) |
+ * | tvrzení chybí nebo je dvakrát | odmítnuto (`CLAIMS`) |
+ * | termín jiné zakázky téhož zákazníka v tahu nad zakázkou | odmítnuto (`NOT_AGREED`) |
+ * | slibující šablona, i když ji katalog nabídne | odmítnuto (`PROMISES`), zákazníkovi nic |
+ * | tah zrušený řemeslníkem | zákazníkovi nic |
+ * | tah spadne po zařazení zprávy a obnoví se | jedna zpráva, rozhodnutí `acted` |
  * | dvě volání v jedné odpovědi | druhé odmítnuto bránou, odejde jedna zpráva |
  * | volný text bez `template_id` | odmítnuto bránou, zákazníkovi nic, krok tahu |
  * | „mluvím jen já“ | odmítnuto, `ask_for_decision` projde |
  * | slibující šablona | z myšlení zatím neodejde (část 2: samostatnost po oblastech) |
  *
- * Stejnou šablonu téhož dne, čtvrtou zahájenou zprávu a zprávu ve 20:00 hlídá `WatcherTemplateLimitsTest` (skutečné
+ * Stejnou šablonu téhož dne, už potvrzenou zprávu, slib z dřívějška, zákaz kontaktu, čtvrtou zahájenou zprávu, zprávu
+ * ve 20:00 a co se změní mezi zařazením a odesláním (termín, „mluvím jen já“) hlídá `WatcherTemplateLimitsTest` (skutečné
  * odchozí zprávy a hodiny databáze), tvrdý strop `WatcherSpendingCapTest`.
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -62,7 +78,7 @@ beforeEach(function () {
     RecordingOutbound::reset();
 });
 
-/** Podnět `event` nad místností `$room` a myslící tah s odpověďmi `$replies`; vrátí model tahu. @param list<Reply> $replies */
+/** Podnět `event` nad místností `$room` a myslící tah s odpověďmi `$replies`; vrátí model tahu. @param list<Reply|\Closure(Prompt): Reply> $replies */
 function templateTurn(Company $company, string $room, array $replies): FakeModel
 {
     CompanyActions::run($company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
@@ -144,22 +160,99 @@ it('neutrální šablona s domluveným termínem, který už začal: odmítnuto 
     refusedReminder($scene, $appointment);
 });
 
-it('neutrální zpráva o přijetí: zákazník napsal a nic nedostal, zpráva odejde bez ptaní', function () {
+it('neutrální zpráva o přijetí: zákazník napsal, tah se zeptal řemeslníka a zpráva odejde bez ptaní', function () {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
 
-    templateTurn($company, $room, [templateCall(ReceiptConfirmationTemplate::NAME)]);
+    templateTurn($company, $room, [
+        Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Zákazník chce opravit baterii, kdy můžeš?'], id: 'call_ask'),
+        templateCall(ReceiptConfirmationTemplate::NAME),
+    ]);
 
     expect(RecordingOutbound::$sent)->toHaveCount(1)
         ->and(RecordingOutbound::template(RecordingOutbound::$sent[0]['message']))->toBe(ReceiptConfirmationTemplate::NAME)
         ->and(RecordingOutbound::$sent[0]['message']->initiatedBy)->toBe(InitiatedBy::Assistant)
-        ->and(templateCards($company))->toBe([])
+        ->and(array_map(fn (Proposal $card) => $card->type, templateCards($company)))->toBe(['question'])
         ->and(templateDecisions($company)[0]->kind)->toBe(DecisionKind::Acted);
+});
+
+it('potvrzení přijetí, o kterém řemeslník neví: odmítnuto, zákazníkovi nic', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+
+    $model = templateTurn($company, $room, [templateCall(ReceiptConfirmationTemplate::NAME), ReplyTurns::silent()]);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(ReceiptConfirmationOffer::TRADESMAN_UNAWARE)
+        ->and(RecordingOutbound::$sent)->toBe([]);
+});
+
+it('tvrzení chybí nebo je dvakrát: odmítnuto, zákazníkovi nic', function (int $count) {
+    $scene = Appointments::scene();
+    $appointment = $scene->agreed(Appointments::slot('2026-11-10 09:00'));
+
+    $model = templateTurn($scene->company, sceneRoom($scene), [templateCall(TomorrowConfirmTemplate::NAME, array_fill(0, $count, ['kind' => 'appointment', 'id' => $appointment])), ReplyTurns::silent()]);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(SendCustomerTemplateTool::CLAIMS, TomorrowConfirmTemplate::NAME, 'appointment'))
+        ->and(RecordingOutbound::$sent)->toBe([]);
+})->with(['bez tvrzení' => 0, 'dvakrát' => 2]);
+
+it('tah nad zakázkou s termínem jiné zakázky téhož zákazníka: odmítnuto', function () {
+    $scene = Appointments::scene();
+    $other = new Appointments($scene->company, $scene->workerId, $scene->customerId, Jobs::create($scene->company, $scene->customerId, 'Kuchyň Nováková'));
+    $appointment = $other->agreed(Appointments::slot('2026-11-10 09:00'));
+    CompanyActions::run($scene->company, new RecordCue('job', $scene->jobId, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
+    $model = FakeModel::swap([templateCall(TomorrowConfirmTemplate::NAME, [['kind' => 'appointment', 'id' => $appointment]]), ReplyTurns::silent()]);
+
+    app(AssistantTurns::class)->run($scene->company->id, 'job', $scene->jobId, AssistantMode::Watcher);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(TomorrowConfirmOffer::NOT_AGREED, $appointment))
+        ->and(RecordingOutbound::$sent)->toBe([]);
+});
+
+it('slibující šablona, kterou katalog nabídne: odmítnuta zařazením šablony, zákazníkovi nic', function () {
+    PromisingTemplateOffer::register();
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+
+    $model = templateTurn($company, $room, [templateCall((new PromisingTemplateOffer)->name()), ReplyTurns::silent()]);
+
+    expect(ReplyTurns::results($model)[0][0])->toBe(sprintf(SendCustomerTemplateTool::PROMISES, (new PromisingTemplateOffer)->name()))
+        ->and(RecordingOutbound::$sent)->toBe([]);
+});
+
+it('tah, který řemeslník zrušil: zákazníkovi nic', function () {
+    $scene = Appointments::scene();
+    $appointment = $scene->agreed(Appointments::slot('2026-11-10 09:00'));
+    $cancelled = function (Prompt $prompt) use ($appointment): Reply {
+        DB::connection(Connections::OWNER)->table('assistant_turns')->where('state', 'running')->update(['cancelled_at' => now()]);
+
+        return templateCall(TomorrowConfirmTemplate::NAME, [['kind' => 'appointment', 'id' => $appointment]]);
+    };
+
+    templateTurn($scene->company, sceneRoom($scene), [$cancelled, ReplyTurns::silent()]);
+
+    expect(RecordingOutbound::$sent)->toBe([])
+        ->and(Turns::outbound($scene->company, sceneRoom($scene)))->toBe([]);
+});
+
+it('tah spadne po zařazení zprávy a obnoví se: zákazník dostane jednu zprávu a rozhodnutí je acted', function () {
+    $scene = Appointments::scene();
+    $appointment = $scene->agreed(Appointments::slot('2026-11-10 09:00'));
+    $room = sceneRoom($scene);
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+
+    expect(fn () => templateTurn($scene->company, $room, [templateCall(TomorrowConfirmTemplate::NAME, [['kind' => 'appointment', 'id' => $appointment]])]))->toThrow(TurnFailed::class);
+    Turns::repairInserts();
+    Turns::run($scene->company, $room, AssistantMode::Watcher);
+
+    expect(Turns::outbound($scene->company, $room))->toHaveCount(1)
+        ->and(templateDecisions($scene->company)[0]->kind)->toBe(DecisionKind::Acted);
 });
 
 it('dvě volání v jedné odpovědi: druhé odmítne brána a zákazník dostane jednu zprávu', function () {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
+    Proposals::question($company, $room);
     $call = fn (string $id) => new ToolCall($id, SendCustomerTemplateTool::NAME, json_encode(['template_id' => ReceiptConfirmationTemplate::NAME, 'claims' => []], JSON_THROW_ON_ERROR));
 
     templateTurn($company, $room, [new Reply([$call('call_a'), $call('call_b')], StopReason::ToolCall)]);

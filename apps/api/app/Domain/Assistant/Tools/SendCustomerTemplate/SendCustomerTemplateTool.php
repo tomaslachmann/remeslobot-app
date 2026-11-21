@@ -45,14 +45,18 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *
  * Nástroj zprávu jen ověří, pošle ji režim ({@see TurnMode::handOver()}) s původem `assistant` a výslovným stropem
  * verdiktu, jako šablonu v režimu zákazník. Odchozí zprávy pak drží strop 3 zahájených zpráv denně, tiché hodiny,
- * zeď, zákaz kontaktu i oznámení AI (#36). Třída rizika je proto čtení (`Free`): z katalogu jdou zatím jen
- * neutrální šablony (zakladatel 5. 11. 2026: „Neutrální šablony sama (Recommended)“) a slibující nástroj odmítne.
+ * zeď, zákaz kontaktu i oznámení AI (#36). Třída rizika je `Free`, i když zpráva jde ven: výjimka z „bez dopadu ven“
+ * podle rozhodnutí zakladatele 5. 11. 2026 („Neutrální šablony sama (Recommended)“). Z katalogu jdou zatím jen
+ * neutrální šablony a slibující nástroj odmítne ({@see PROMISES}).
  * TODO(#227): slibující šablony a krok brány podle samostatnosti oblasti (část 2); TODO(#58) samostatnost.
  *
  * Pojistky před odesláním ({@see refusal()}): nejvýš jedna zpráva na tah ({@see sent()}), stejná šablona témuž
  * zákazníkovi nejvýš jednou za den, nic v režimu „mluvím jen já“ (tah smí jen otázku a oznámení řemeslníkovi) a nic
- * nad tvrdým stropem útraty (zakladatel u #196). Nad tvrdým stropem se myslící tah nespustí (stráž podnětů), takže
- * se mu nástroj nenabídne; nástroj ho hlídá pro tah, který strop přejde uprostřed.
+ * nad tvrdým stropem útraty (zakladatel u #196). Nad tvrdým stropem se myslící tah nespustí (stráž podnětů); tahu,
+ * který strop přejde uprostřed, se nástroj dál nabízí a odmítne ho až provedení. TODO(#196): nástroje tahu se dnes
+ * nabízejí pevně podle režimu, filtr podle stavu stropu nemají.
+ * „Jednou za den“ se čte bez zámku: dva souběžné tahy různých subjektů téhož zákazníka (místnost a zakázka) by v
+ * krátkém okně mohly zařadit dvě stejné šablony; strop 3 zahájených zpráv denně platí i tak.
  *
  * TODO(#746): popis nástroje a instrukce Hlídače jsou nový text pro model, eval případ chybí.
  *
@@ -84,7 +88,7 @@ final readonly class SendCustomerTemplateTool implements Free, TurnTool
         .'Vyber šablonu a k tvrzením dej ID záznamu (třeba ID termínu ze složky). Zákazníkovi tak pošleš nejvýš jednu zprávu a tím zamyšlení končí. '
         .'Když nesedí žádná šablona, zeptej se řemeslníka (ask_for_decision). Šablony: ';
 
-    public function __construct(private TemplateOffers $offers, private MessageTemplates $templates, private TurnJournal $journal) {}
+    public function __construct(private TemplateOffers $offers, private MessageTemplates $templates, private TurnJournal $journal, private CustomerOutbox $outbox) {}
 
     public function name(): string
     {
@@ -133,38 +137,38 @@ final readonly class SendCustomerTemplateTool implements Free, TurnTool
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         $turn = $run->turn;
-        // Obnovený tah: zpráva pod klíčem volání už je, nic se neověřuje ani neposílá znovu.
-        if ($this->holds($turn, [TurnKey::template($run->idempotencyKey)])) {
-            return new ToolOutcome(self::QUEUED, endsTurn: true);
-        }
-        if ($this->sent($turn)) {
-            return ToolOutcome::endingError(self::ALREADY_SENT);
-        }
         $templateId = $call->input['template_id'] ?? null;
         $offer = is_string($templateId) ? $this->offers->find($templateId) : null;
         if ($offer === null) {
             return ToolOutcome::error(self::UNKNOWN);
         }
-        if (! $this->templates->get($offer->name())->neutral()) {
-            return ToolOutcome::error(sprintf(self::PROMISES, $offer->name()));
-        }
         $ids = $this->ids($call, $offer);
         if ($ids === null) {
             return ToolOutcome::error(sprintf(self::CLAIMS, $offer->name(), implode(', ', $offer->claimKinds())));
         }
+        $key = $offer->messageKey($ids, TurnKey::template($run->idempotencyKey));
+        // Obnovený tah: zpráva pod klíčem volání už je, nic se neověřuje ani neposílá znovu.
+        if ($this->outbox->hasMessageIn($turn->companyId, [$key])) {
+            return new ToolOutcome(self::QUEUED, endsTurn: true);
+        }
+        if ($this->sent($turn)) {
+            return ToolOutcome::endingError(self::ALREADY_SENT);
+        }
+        if (! $this->templates->get($offer->name())->neutral()) {
+            return ToolOutcome::error(sprintf(self::PROMISES, $offer->name()));
+        }
 
-        return CompanyContext::run($turn->companyId, function () use ($turn, $offer, $ids): ToolOutcome {
+        return CompanyContext::run($turn->companyId, function () use ($turn, $offer, $ids, $key): ToolOutcome {
             $focus = $this->focus($turn);
             $room = $focus['room_id'] ?? null;
             if ($focus === null || $room === null) {
                 return ToolOutcome::error(self::NO_CUSTOMER);
             }
-            $refusal = $this->refusal($turn, $room, $offer->name());
-            $claims = $refusal ?? $offer->claims($ids, $focus);
+            $claims = $this->refusal($turn, $room, $offer->name()) ?? $offer->claims($ids, $focus);
 
             return is_string($claims)
                 ? ToolOutcome::error($claims)
-                : new ToolOutcome(self::QUEUED, template: $offer->name(), templateClaims: $claims, endsTurn: true);
+                : new ToolOutcome(self::QUEUED, endsTurn: true, template: $offer->name(), templateClaims: $claims, templateKey: $key);
         });
     }
 
@@ -178,13 +182,14 @@ final readonly class SendCustomerTemplateTool implements Free, TurnTool
     }
 
     /**
-     * Odešla už v tahu zpráva z tohoto nástroje? Podle zpráv pod klíči jeho volání, ne podle výsledků: odmítnutá
-     * se nepočítá a zpráva z tahu, který spadl před zápisem výsledku, ano. Zprávu tah předal, když ji odchozí
-     * zprávy přijaly; jestli opravdu odejde, rozhodnou až ony (strop, okno).
+     * Předal už tah zákazníkovi zprávu z tohoto nástroje? Podle kroků s výsledkem bez chyby: ten zapíše jádro až po
+     * předání režimem, takže zprávu, kterou odchozí zprávy odmítly, nepočítá. Tah, který spadl po zařazení zprávy,
+     * volání po obnově provede znovu a výsledek pod klíčem zprávy doplní. Zprávu tah předal, když ji odchozí zprávy
+     * přijaly; jestli opravdu odejde, rozhodnou až ony (strop, okno).
      */
     public function sent(AssistantTurn $turn): bool
     {
-        return $this->holds($turn, array_map(TurnKey::template(...), $this->journal->steps($turn)->callKeys(self::NAME)));
+        return $this->journal->steps($turn)->succeeded(self::NAME);
     }
 
     /**
@@ -248,9 +253,4 @@ final readonly class SendCustomerTemplateTool implements Free, TurnTool
         });
     }
 
-    /** @param  list<string>  $keys */
-    private function holds(AssistantTurn $turn, array $keys): bool
-    {
-        return $keys !== [] && CompanyContext::run($turn->companyId, fn (): bool => app(CustomerOutbox::class)->hasMessage($keys));
-    }
 }

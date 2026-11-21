@@ -45,6 +45,15 @@ final readonly class ReceiptConfirmationTemplate extends MessageTemplate
     }
 
     /**
+     * Slibuje, že se řemeslník ozve, stejně jako šablona předání: dokud odpověď nepřijde a karta řemeslníkovi čeká,
+     * zákazník slib podruhé nedostane (zakladatel 20. 11. 2026: „Ticho je OK“; review #1261 S2).
+     */
+    public function repeatsWhileAwaitingAnswer(): bool
+    {
+        return false;
+    }
+
+    /**
      * Potvrzení posílá tah jako svou odpověď, ale odpovědí není: zákazník čeká dál, stejně jako po šabloně předání
      * (#529). Proto původ `handoff` a zprávy zákazníka nekryje.
      */

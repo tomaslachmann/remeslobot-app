@@ -42,4 +42,13 @@ interface TemplateOffer extends Named
      * @return list<TemplateClaim>|string
      */
     public function claims(array $ids, array $focus): array|string;
+
+    /**
+     * Klíč zprávy pod klíčem odvozeným z klíče volání `$key` se záznamy `$ids`. Zpráva, kterou může přeověření před
+     * odesláním zastavit podle záznamu (termín, který mezitím přestal platit), ho v klíči nese; jinak je to `$key`.
+     * Totéž volání musí dát vždy týž klíč (idempotence, obnova tahu).
+     *
+     * @param  array<string, string>  $ids
+     */
+    public function messageKey(array $ids, string $key): string;
 }

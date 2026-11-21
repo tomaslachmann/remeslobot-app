@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TomorrowConfirm
 
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\DayBefore\TomorrowConfirmTemplate;
+use App\Domain\Appointments\Templates\AppointmentMessageKey;
 use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Company\Company;
@@ -15,7 +16,9 @@ use Illuminate\Support\Str;
  * Připomenutí domluveného termínu z myšlení ({@see TomorrowConfirmTemplate}, neutrální šablona, #227). Neutrální
  * šablona nesmí nést nic nového (zakladatel 5. 11. 2026: „Neutrální šablony sama (Recommended)“), proto tvrzení
  * termínu musí být termín, který platí jako domluvený ({@see Appointment::standsAgreed()}), ještě nezačal a patří
- * zákazníkovi subjektu tahu. Termín čekající na jednu ze stran, uvolněný nebo cizí šablonu nepustí.
+ * zákazníkovi subjektu tahu. Termín čekající na jednu ze stran, uvolněný nebo cizí šablonu nepustí. Zpráva může
+ * čekat ve frontě (tiché hodiny, okno na vrácení), proto klíč zprávy nese ID termínu ({@see messageKey()}) a přeověření
+ * před odesláním ji zastaví, když termín mezitím přestal platit (review #1261 B1).
  */
 final readonly class TomorrowConfirmOffer implements TemplateOffer
 {
@@ -45,6 +48,11 @@ final readonly class TomorrowConfirmOffer implements TemplateOffer
         }
 
         return [AppointmentTime::in(Company::current()->timezone, $appointment->startsAt())];
+    }
+
+    public function messageKey(array $ids, string $key): string
+    {
+        return AppointmentMessageKey::of($key, $ids['appointment'] ?? '');
     }
 
     /** Patří termín zákazníkovi subjektu `$personId` (a u zakázky zakázce `$jobId`)? Zakázku jiného zákazníka nenajde. */

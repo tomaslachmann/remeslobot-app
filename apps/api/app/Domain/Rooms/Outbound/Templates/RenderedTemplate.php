@@ -16,7 +16,18 @@ use LogicException;
  */
 final readonly class RenderedTemplate implements OutboundContent
 {
-    public function __construct(private MessageTemplate $template, private TemplateClaims $claims) {}
+    /** @param  bool  $answering  šablona jde jako reakce tahu; `false` = zprávu zahajuje parťák sám ({@see initiated()}) */
+    public function __construct(private MessageTemplate $template, private TemplateClaims $claims, private bool $answering = true) {}
+
+    /**
+     * Totéž jako zpráva, kterou parťák zahajuje sám (myšlení, #227): do místnosti, kde mluví jen řemeslník, neodejde
+     * ani šablona, která tam smí jako reakce na zákazníka ({@see MessageTemplate::allowedWhenSilent()}). Platí i po
+     * zařazení: řádek zprávy nese `allowed_when_silent = false`, takže ji režim zapnutý do převzetí zastaví (review #1261 S1).
+     */
+    public function initiated(): self
+    {
+        return new self($this->template, $this->claims, false);
+    }
 
     /**
      * Odmítnutí tu nevzniká: tvrzení ověřil registr při vykreslení.
@@ -30,7 +41,7 @@ final readonly class RenderedTemplate implements OutboundContent
 
     public function allowedWhenSilent(): bool
     {
-        return $this->template->allowedWhenSilent();
+        return $this->answering && $this->template->allowedWhenSilent();
     }
 
     public function partOfConversation(): bool

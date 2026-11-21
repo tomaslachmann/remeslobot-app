@@ -141,7 +141,7 @@ function touchedMemoryBlock(string $result): ?array
     ];
 }
 
-/** Uložené kroky tahů firmy s tím, co se u výsledku vybavilo, jako jeden text. */
+/** Uložené kroky tahů firmy s tím, co se u výsledku vybavilo, jako jeden text. V něm jsou i UUID a časy, proto se v něm hledá věta paměti, ne číslo z ní (číslice se v UUID potkají náhodou). */
 function touchedMemorySteps(Appointments $scene): string
 {
     return (string) json_encode(DB::connection(Connections::OWNER)->table('assistant_turn_steps')->where('company_id', $scene->company->id)->orderBy('seq')->get()->all(), JSON_UNESCAPED_UNICODE);
@@ -327,11 +327,11 @@ it('obnovený tah nevybírá znovu: zopakuje, co se vybavilo napoprvé, bez toho
 
     expect(array_column(touchedMemoryBlock($before['text'])['lines'] ?? [], 'text'))->toBe(['Kód od branky je 4521.', 'U Dvořáků zvonit dvakrát.'])
         // Totéž co napoprvé: nová paměť nepřibyla, zapomenutá už nezazní.
-        ->and($after)->toContain('U Dvořáků zvonit dvakrát.')->not->toContain('4521')->not->toContain('platí hotově')
+        ->and($after)->toContain('U Dvořáků zvonit dvakrát.')->not->toContain('Kód od branky')->not->toContain('platí hotově')
         // Výsledek se neuložil podruhé a krok po zapomenutí žádný text nedrží.
         ->and($recalled)->toHaveCount(1)
         ->and(json_decode((string) $recalled[0], true))->toEqual(['about' => [$person], 'memories' => [$code, $bell], 'omitted' => 0])
-        ->and(touchedMemorySteps($scene))->not->toContain('4521');
+        ->and(touchedMemorySteps($scene))->not->toContain('Kód od branky');
 });
 
 it('obnovený tah k výsledku, u kterého se nic nevybavilo, nepřiloží nic ani potom', function () {

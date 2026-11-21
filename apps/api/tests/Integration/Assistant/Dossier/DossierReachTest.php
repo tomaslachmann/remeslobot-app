@@ -26,7 +26,8 @@ use Tests\Support\Rooms;
 
 /*
  * Kam složka (#225) sahá: přes spojené místnosti (anonymní místnost přiřazená člověku), přes
- * návrhy k subjektu, přesně 14 dní zpátky i pro čas v jiném pásmu a u zakázky jen její termíny.
+ * návrhy k subjektu, přesně 14 dní zpátky i pro čas v jiném pásmu a u zakázky jen její termíny; termín jiného
+ * zákazníka jen jako druhý termín srážky (#352).
  */
 
 uses(CleanDatabase::class);
@@ -110,4 +111,21 @@ it('zakázka: otevřené termíny jen té zakázky', function () {
 
     expect(array_column($open['appointments'], 'id'))->toBe([$own])
         ->and(json_encode($open, JSON_THROW_ON_ERROR))->not->toContain($foreign);
+});
+
+it('srážka: čekající termín ukáže druhý termín srážky i s jeho zakázkou, jiné termíny druhého zákazníka ne', function () {
+    $this->travelTo(Appointments::at('2026-11-09 08:00'));
+    $a = Appointments::scene();
+    $other = $a->otherCustomer();
+    $a->held($a->customer(), Appointments::slot('2026-11-11 09:00'));
+    $theirs = $other->held($other->customer(), Appointments::slot('2026-11-11 09:00'));
+    $elsewhere = $other->held($other->customer(), Appointments::slot('2026-11-12 09:00'));
+    $agreed = $a->agreed(Appointments::slot('2026-11-13 09:00'));
+
+    $open = Dossiers::of($a->company, CueSubject::JOB, $a->jobId)['open_items'];
+
+    expect($open['appointments'][0]['collides_with'])->toHaveCount(1)
+        ->and($open['appointments'][0]['collides_with'][0])->toMatchArray(['id' => $theirs, 'state' => 'awaiting_tradesman', 'job_id' => $other->jobId])
+        ->and($open['appointments'][1])->toMatchArray(['id' => $agreed])->not->toHaveKey('collides_with')
+        ->and(json_encode($open, JSON_THROW_ON_ERROR))->not->toContain($elsewhere);
 });

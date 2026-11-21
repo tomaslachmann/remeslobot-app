@@ -11,6 +11,7 @@ use App\Domain\Evals\Kinds\Dossier\DossierKind;
 use App\Domain\Evals\Kinds\PersonName\PersonNameKind;
 use App\Domain\Evals\Kinds\Reply\ReplyKind;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Appointments\AppointmentsFixture;
+use App\Domain\Evals\Kinds\Turn\Fixtures\Holds\HoldsFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Calendar\CalendarFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Changes\ChangesFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Cue\CueFixture;
@@ -59,11 +60,11 @@ final class EvalsServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->tag([ReplyKind::class, TurnKind::class, ChangeSentenceKind::class, PersonNameKind::class, AccountGenderKind::class, DossierKind::class], self::KINDS);
-        // Pořadí je pořadí seedů: řemeslník, obor a region firmy, kalendář a lidé před zakázkami, pamětí, termíny a zprávami,
+        // Pořadí je pořadí seedů: řemeslník, obor a region firmy, kalendář a lidé před zakázkami, pamětí, termíny, podrženími a zprávami,
         // starší čekající návrhy, Minule až po zprávách, změny po Minule, podnět až nad hotovou složkou.
         $this->app->tag([
             MemberFixture::class, ProfileFixture::class, CalendarFixture::class, PeopleFixture::class, JobsFixture::class, MemoriesFixture::class,
-            AppointmentsFixture::class, MessagesFixture::class, TradesmanMessagesFixture::class, WaitingFixture::class, SeenFixture::class, ChangesFixture::class, CueFixture::class,
+            AppointmentsFixture::class, HoldsFixture::class, MessagesFixture::class, TradesmanMessagesFixture::class, WaitingFixture::class, SeenFixture::class, ChangesFixture::class, CueFixture::class,
         ], self::FIXTURES);
         $this->app->tag([LastMessageCheck::class, DatabaseCheck::class, JudgeCheck::class, ChangeSentenceCheck::class], self::OUTCOMES);
 

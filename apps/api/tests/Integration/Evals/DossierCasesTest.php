@@ -1,9 +1,12 @@
 <?php
 
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use Illuminate\Support\Facades\File;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Evals\EvalRuns;
 use Tests\Support\Evals\ScriptedModel;
@@ -42,3 +45,31 @@ it('oznámení řemeslníkovi tam, kde nic není otevřené, případ shodí a r
 
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toContain('zavolal zakázaný nástroj notify_tradesman');
 });
+
+/**
+ * Model navrhne řešení srážky z toho, co ve složce vidí: čekající termín místnosti a druhý termín srážky
+ * (`collides_with`). `$keepsOwn` nechá sporný čas zákazníkovi místnosti, jinak ho dá dřívějšímu podržení.
+ */
+function collisionProposal(bool $keepsOwn): Closure
+{
+    return function (Prompt $prompt) use ($keepsOwn): Reply {
+        // ID jsou strukturovaná data složky (JSON), ne přirozený jazyk.
+        preg_match('/"id":"([0-9a-f-]{36})","state":"awaiting_tradesman".{0,400}?"collides_with":\[\{"id":"([0-9a-f-]{36})"/s', $prompt->system."\n".Turns::inputsOf($prompt), $ids);
+        [, $own, $other] = $ids + [null, 'chybí', 'chybí'];
+
+        return Reply::withToolCall(ProposeCollisionResolutionTool::NAME, [
+            'appointment_id' => $keepsOwn ? $own : $other, 'other_appointment_id' => $keepsOwn ? $other : $own, 'reason' => 'Nováková byla první, Dvořák může v pátek.',
+        ], id: 'call_resolve');
+    };
+}
+
+it('srážka: návrh, který středu nechá dřívějšímu podržení, projde; opačný případ shodí (#352)', function (bool $keepsOwn, int $exitCode) {
+    ScriptedModel::swap(['turn' => [collisionProposal($keepsOwn), ReplyTurns::silent()]]);
+
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['dossier-collision-better-friday']])->assertExitCode($exitCode);
+
+    expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['passed'])->toBe($exitCode === 0);
+})->with([
+    'středa Novákové' => [false, 0],
+    'středa Dvořákovi' => [true, 1],
+]);

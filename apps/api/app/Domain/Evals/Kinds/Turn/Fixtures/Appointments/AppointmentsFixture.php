@@ -6,17 +6,12 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Appointments\Appointments;
 use App\Domain\Calendar\AppointmentKind;
-use App\Domain\Company\Company;
-use App\Domain\Evals\Cases\Shape;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixture;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Domain\Jobs\Job;
-use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\TimeRange;
-use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Str;
-use InvalidArgumentException;
 use RuntimeException;
 
 /**
@@ -47,28 +42,14 @@ final readonly class AppointmentsFixture implements Fixture
 
     public function prepare(mixed $config): Closure
     {
-        $appointments = array_map(function (mixed $value): array {
-            $appointment = Shape::map($value, 'fixtures.appointments', ['job', 'at', 'minutes']);
-            $at = Shape::string($appointment['at'] ?? null, 'fixtures.appointments.at');
-            if (strtotime($at) === false) {
-                throw new InvalidArgumentException("`fixtures.appointments.at` „{$at}“ není čas ve formátu PHP.");
-            }
-
-            return [
-                'job' => Shape::int($appointment['job'] ?? null, 'fixtures.appointments.job', 0, 0) ?? 0,
-                'at' => $at,
-                'minutes' => Shape::int($appointment['minutes'] ?? null, 'fixtures.appointments.minutes', 1, 60) ?? 60,
-            ];
-        }, Shape::list($config, 'fixtures.appointments', allowEmpty: false));
+        $appointments = FixtureSlots::parse($config, 'fixtures.appointments');
 
         return function (TurnWorld $world) use ($appointments): void {
             $worker = $world->seeds->id('member', 0) ?? throw new RuntimeException('`fixtures.appointments` potřebují řemeslníka z `fixtures.member`.');
-            $timezone = CompanyContext::run($world->companyId, fn () => Company::current()->timezone->name);
 
             foreach ($appointments as $appointment) {
-                $jobId = $world->seeds->id('jobs', $appointment['job']) ?? throw new RuntimeException("`fixtures.appointments` odkazují na zakázku {$appointment['job']}, kterou `fixtures.jobs` nezaložily.");
-                $start = CarbonImmutable::parse($appointment['at'], $timezone);
-                $this->agree($world, $worker, $jobId, new TimeRange($start, $start->addMinutes($appointment['minutes'])));
+                [$jobId, $during] = FixtureSlots::resolve($world, $appointment, 'fixtures.appointments');
+                $this->agree($world, $worker, $jobId, $during);
             }
         };
     }

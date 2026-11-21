@@ -52,6 +52,8 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | prázdná věta | chyba nástroje, karta čeká |
  * | karta už stažená | `ALREADY_WITHDRAWN`, druhá věta nevznikne |
  * | tah po stažení spadne a obnoví se | karta stažená, jedna věta, jedno `acted` |
+ * | tah stáhne kartu před půlnocí a skončí po ní | `acted` nese den začátku tahu |
+ * | tah, který už rozhodl nástrojem (i po stažení karty) | skončí hotový, jedno rozhodnutí, žádné `acted` navíc ani záloha |
  * | kopie výsledku (`reached`, `touching`, `saying`) | věta i ostatní pole zůstanou |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
@@ -280,6 +282,38 @@ it('tah spadne po stažení a obnoví se: karta stažená, jedna věta a jedno a
         ->and($decision->kind)->toBe(DecisionKind::Acted)
         ->and($decision->proposal_id)->toBe($card);
 });
+
+it('tah stáhne kartu před půlnocí a skončí po ní: acted nese den, kdy tah začal', function () {
+    $this->travelTo(Appointments::at('2026-11-09 23:59'));
+    $company = Companies::create('Hájek podlahy');
+    Proposals::tradesman($company);
+    $room = ReplyTurns::room($company);
+    $card = ownCardFrom($company, $room, AssistantMode::Watcher, $room);
+
+    ownCardThinks($company, $room, [ownCardWithdraw($card), function () {
+        $this->travelTo(Appointments::at('2026-11-10 00:01'));
+
+        return Reply::withText('Hotovo.');
+    }]);
+
+    [$decision] = ownCardDecisions($company);
+    expect($decision->kind)->toBe(DecisionKind::Acted)
+        ->and((string) $decision->local_date)->toStartWith('2026-11-09');
+});
+
+it('tah, který už rozhodl nástrojem, skončí hotový: konec tahu druhé rozhodnutí nezkouší a do zálohy nesklouzne', function (bool $withdraws) {
+    $company = Companies::create('Hájek podlahy');
+    Proposals::tradesman($company);
+    $room = ReplyTurns::room($company);
+    $card = ownCardFrom($company, $room, AssistantMode::Watcher, $room);
+
+    ownCardThinks($company, $room, [...($withdraws ? [ownCardWithdraw($card)] : []), ReplyTurns::silent()]);
+
+    // Tah karty (`ownCardFrom`) i tah myšlení skončily hotové a bez chyby; tah myšlení nezapsal `acted` ani zálohu `no_decision`.
+    $watcher = array_values(array_filter(Turns::all($company), fn (object $turn) => $turn->mode === AssistantMode::Watcher->value));
+    expect(array_map(fn (AssistantDecision $decision) => $decision->kind, ownCardDecisions($company)))->toBe([DecisionKind::Silent])
+        ->and(array_map(fn (object $turn) => [$turn->state, $turn->error], $watcher))->toBe([['done', null], ['done', null]]);
+})->with(['jen mlčení' => false, 'stažení a mlčení' => true]);
 
 it('kopie výsledku stažení drží větu i všechna ostatní pole, mění jen to, co má', function () {
     $outcome = new ToolOutcome(

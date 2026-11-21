@@ -363,6 +363,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/drawer/agreements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dohody v pěti oddílech v pevném pořadí
+         * @description Číst je mohou všichni aktivní členové firmy.
+         *
+         *     `autonomy` je, co smí Bára sama; zatím prázdné, žádná oblast povolená není a Bára se vždy zeptá.
+         *     `rules` jsou dohody, které teď platí, od nejnovější: věta, původ, rozsah a jestli je vynucuje kód
+         *     (`enforced`), nebo je to věta, kterou se Bára řídí. `learned` je první stránka toho, co se Bára naučila
+         *     a čtenář to smí vidět, od nejnovějšího, ve stejném tvaru jako výpis záznamů druhu `memories`; další stránky
+         *     čte ten výpis s `next_cursor`. Zapomenout jde každou položku zvlášť. `waiting` jsou návrhy dohod, které
+         *     čekají na „ano“, ve tvaru čekajícího návrhu, od nejstaršího; klíč chybí, když nic nečeká, a oddíl se pak
+         *     nekreslí. `fixed_boundaries` jsou pevné hranice, které nejdou vypnout: stálé kódy v pevném pořadí, větu
+         *     k nim má aplikace; `per_day` je strop zpráv, které Bára zákazníkovi za den zahájí sama.
+         */
+        get: operations["companies.drawer.agreements.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/drawer/days": {
         parameters: {
             query?: never;
@@ -1385,6 +1414,20 @@ export interface components {
             version: string;
             hash: string;
         };
+        /** DrawerAgreementsResource */
+        DrawerAgreementsResource: {
+            autonomy: {
+                area: string;
+                level: string;
+            }[];
+            rules: components["schemas"]["DrawerRuleResource"][];
+            learned: components["schemas"]["DrawerRecordPageResource"];
+            waiting?: components["schemas"]["OpenProposal"][];
+            fixed_boundaries: {
+                code: string;
+                per_day?: number;
+            }[];
+        };
         /** DrawerDayDetailResource */
         DrawerDayDetailResource: {
             day: components["schemas"]["FoldedDayResource"];
@@ -1567,6 +1610,21 @@ export interface components {
             today: string;
             recent_days: components["schemas"]["FoldedDayResource"][];
             sections: components["schemas"]["DrawerSectionResource"][];
+        };
+        /** DrawerRuleResource */
+        DrawerRuleResource: {
+            rule_id: string;
+            rule_version_id: string;
+            kind: string;
+            sentence: string;
+            origin: string;
+            scope: {
+                type: string;
+                id: string;
+                label: string;
+            };
+            enforced: boolean;
+            valid_from: string;
         };
         /** DrawerSearchResource */
         DrawerSearchResource: {
@@ -3080,6 +3138,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrawerResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.drawer.agreements.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerAgreementsResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerAgreementsResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

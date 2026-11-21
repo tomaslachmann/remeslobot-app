@@ -36,9 +36,7 @@ final readonly class RejectionStreak
     /** Druh návrhu `$proposal`, nebo `null`, když druh nemá. */
     public function kindOf(Proposal $proposal): ?string
     {
-        $type = $this->types->find($proposal->type);
-
-        return $type instanceof KindedType ? $type->kind($proposal) : null;
+        return $this->types->kindOf($proposal);
     }
 
     /**

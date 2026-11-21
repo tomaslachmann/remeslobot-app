@@ -1098,6 +1098,54 @@
                 }
             }
         },
+        "/companies/{company}/drawer/agreements": {
+            "get": {
+                "operationId": "companies.drawer.agreements.show",
+                "description": "\u010c\u00edst je mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`autonomy` je, co sm\u00ed B\u00e1ra sama; zat\u00edm pr\u00e1zdn\u00e9, \u017e\u00e1dn\u00e1 oblast povolen\u00e1 nen\u00ed a B\u00e1ra se v\u017edy zept\u00e1.\n`rules` jsou dohody, kter\u00e9 te\u010f plat\u00ed, od nejnov\u011bj\u0161\u00ed: v\u011bta, p\u016fvod, rozsah a jestli je vynucuje k\u00f3d\n(`enforced`), nebo je to v\u011bta, kterou se B\u00e1ra \u0159\u00edd\u00ed. `learned` je prvn\u00ed str\u00e1nka toho, co se B\u00e1ra nau\u010dila\na \u010dten\u00e1\u0159 to sm\u00ed vid\u011bt, od nejnov\u011bj\u0161\u00edho, ve stejn\u00e9m tvaru jako v\u00fdpis z\u00e1znam\u016f druhu `memories`; dal\u0161\u00ed str\u00e1nky\n\u010dte ten v\u00fdpis s `next_cursor`. Zapomenout jde ka\u017edou polo\u017eku zvl\u00e1\u0161\u0165. `waiting` jsou n\u00e1vrhy dohod, kter\u00e9\n\u010dekaj\u00ed na \u201eano\u201c, ve tvaru \u010dekaj\u00edc\u00edho n\u00e1vrhu, od nejstar\u0161\u00edho; kl\u00ed\u010d chyb\u00ed, kdy\u017e nic ne\u010dek\u00e1, a odd\u00edl se pak\nnekresl\u00ed. `fixed_boundaries` jsou pevn\u00e9 hranice, kter\u00e9 nejdou vypnout: st\u00e1l\u00e9 k\u00f3dy v pevn\u00e9m po\u0159ad\u00ed, v\u011btu\nk nim m\u00e1 aplikace; `per_day` je strop zpr\u00e1v, kter\u00e9 B\u00e1ra z\u00e1kazn\u00edkovi za den zah\u00e1j\u00ed sama.",
+                "summary": "Dohody v p\u011bti odd\u00edlech v pevn\u00e9m po\u0159ad\u00ed",
+                "tags": [
+                    "DrawerAgreements"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerAgreementsResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerAgreementsResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/companies/{company}/drawer/days": {
             "get": {
                 "operationId": "companies.drawer.days.index",
@@ -4748,6 +4796,68 @@
                 ],
                 "title": "DocumentViewRequest"
             },
+            "DrawerAgreementsResource": {
+                "type": "object",
+                "properties": {
+                    "autonomy": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "area": {
+                                    "type": "string"
+                                },
+                                "level": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "area",
+                                "level"
+                            ]
+                        }
+                    },
+                    "rules": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DrawerRuleResource"
+                        }
+                    },
+                    "learned": {
+                        "$ref": "#/components/schemas/DrawerRecordPageResource"
+                    },
+                    "waiting": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/OpenProposal"
+                        }
+                    },
+                    "fixed_boundaries": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "code": {
+                                    "type": "string"
+                                },
+                                "per_day": {
+                                    "type": "integer"
+                                }
+                            },
+                            "required": [
+                                "code"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "autonomy",
+                    "rules",
+                    "learned",
+                    "fixed_boundaries"
+                ],
+                "title": "DrawerAgreementsResource"
+            },
             "DrawerDayDetailResource": {
                 "type": "object",
                 "properties": {
@@ -5494,6 +5604,62 @@
                     "sections"
                 ],
                 "title": "DrawerResource"
+            },
+            "DrawerRuleResource": {
+                "type": "object",
+                "properties": {
+                    "rule_id": {
+                        "type": "string"
+                    },
+                    "rule_version_id": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "type": "string"
+                    },
+                    "sentence": {
+                        "type": "string"
+                    },
+                    "origin": {
+                        "type": "string"
+                    },
+                    "scope": {
+                        "type": "object",
+                        "properties": {
+                            "type": {
+                                "type": "string"
+                            },
+                            "id": {
+                                "type": "string"
+                            },
+                            "label": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "type",
+                            "id",
+                            "label"
+                        ]
+                    },
+                    "enforced": {
+                        "type": "boolean"
+                    },
+                    "valid_from": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "rule_id",
+                    "rule_version_id",
+                    "kind",
+                    "sentence",
+                    "origin",
+                    "scope",
+                    "enforced",
+                    "valid_from"
+                ],
+                "title": "DrawerRuleResource"
             },
             "DrawerSearchResource": {
                 "type": "object",

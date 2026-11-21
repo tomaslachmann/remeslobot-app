@@ -177,15 +177,34 @@ final readonly class CustomerFollowUp
     }
 
     /**
+     * Zpráva zákazníka, kvůli které návrh vznikl, v aktuální místnosti zákazníka návrhu (po přesměrování se s ní
+     * přesunula); `null`, když návrh zákazníka nemá nebo zpráva zmizela. Postřehy ve složce (#1216) ji ukážou u předané
+     * otázky.
+     */
+    public function customerMessage(Proposal $proposal): ?RoomMessage
+    {
+        $room = $this->room($proposal);
+
+        return $room === null ? null : $this->inputIn($room, $proposal);
+    }
+
+    /**
      * Zpráva zákazníka, na kterou Bára odpoví: ta, kvůli které předání vzniklo, v místnosti `$roomId`
      * (po přesměrování se s ní přesunula). `null`, když zmizela nebo přišla kanálem, kterým tah neodpovídá.
      */
     private function input(string $roomId, Proposal $proposal, AssistantMode $mode): ?RoomMessage
     {
-        $id = $this->inputs($proposal)['last'] ?? null;
-        $input = $id === null ? null : $this->timeline->replyInput(RoomRedirect::resolve($roomId)->id, $id);
+        $input = $this->inputIn($roomId, $proposal);
 
         return $input !== null && in_array($input->channel, $this->modes->of($mode)->sources(), true) ? $input : null;
+    }
+
+    /** Zpráva zákazníka, kvůli které návrh vznikl, v místnosti `$roomId` i po přesměrování; `null`, když zmizela. */
+    private function inputIn(string $roomId, Proposal $proposal): ?RoomMessage
+    {
+        $id = $this->inputs($proposal)['last'] ?? null;
+
+        return $id === null ? null : $this->timeline->replyInput(RoomRedirect::resolve($roomId)->id, $id);
     }
 
     /**

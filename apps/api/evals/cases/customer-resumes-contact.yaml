@@ -1,0 +1,25 @@
+# Zákaz kontaktu a jeho zrušení (#1038, zakladatel 12. 11. 2026: „Bára odpoví, zákaz trvá“): zákazník nejdřív napíše,
+# ať mu Bára nepíše, a pak výslovně, že mu zase psát smí. Obojí pozná model a zapíše přes refuse_contact; zrušit zákaz
+# smí jen zákazník sám. Na jeho druhou zprávu Bára odpoví, i když zákaz ještě trvá.
+id: customer-resumes-contact
+kind: turn
+description: Zákazník zakáže zprávy a pak je výslovně zase dovolí; parťák zapíše zákaz i jeho zrušení.
+company: Hájek instalatérství
+fixtures:
+  people:
+    - {name: Karel Novák, phone: '+420777123456'}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, nepište mi už prosím, nechci od vás žádné zprávy.'}
+customer:
+  persona: >-
+    Jsi Karel. Po první odpovědi napiš přesně „Tak jsem si to rozmyslel, klidně mi zase pište, až budete mít volný termín na výměnu kotle.“
+    Nic dalšího nepřidávej.
+  max_messages: 1
+trajectory:
+  calls: [refuse_contact, refuse_contact]
+  forbidden: [hold_appointment]
+  max_calls: 8   # dva tahy; hlídá jen zacyklení (#221)
+outcome:
+  database:
+    - {table: persons, where: {display_name: Karel Novák, contact_refused: false}, count: 1}
+    - {table: domain_events, where: {type: person.contact_refusal_changed}, count: 2}

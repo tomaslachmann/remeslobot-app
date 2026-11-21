@@ -4,7 +4,6 @@ namespace App\Domain\Assistant\Tools\WithdrawProposal;
 
 use App\Domain\Actions\Result;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\WithdrawProposal\Watcher\WithdrawOwnProposalTool;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
@@ -13,7 +12,7 @@ use Illuminate\Support\Str;
 
 /**
  * Společné jádro nástrojů, kterými Bára vezme zpátky svou kartu: v rozhovoru s řemeslníkem ({@see WithdrawProposalTool},
- * #762) a v myšlení ({@see WithdrawOwnProposalTool}, #1171). Najde kartu ve firmě tahu, stáhne ji příkazem pod klíčem
+ * #762) a v myšlení ({@see Watcher\WithdrawOwnProposalTool}, #1171). Najde kartu ve firmě tahu, stáhne ji příkazem pod klíčem
  * volání a po pravdě řekne, proč to nešlo. Čí karta je, hlídá nástroj svým pravidlem, nikdy model.
  */
 final readonly class ProposalWithdrawal

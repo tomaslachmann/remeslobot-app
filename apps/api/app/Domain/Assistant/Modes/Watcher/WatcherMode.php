@@ -195,14 +195,17 @@ final readonly class WatcherMode implements ThinkingMode
         return null;
     }
 
-    /** Větu, kterou volání nechává řemeslníkovi, zapíše do jeho Rozhovoru ({@see TradesmanNote}); výsledek beze změny. */
+    /**
+     * Větu, kterou volání nechává řemeslníkovi, zapíše do jeho Rozhovoru ({@see TradesmanNote}) a modelu k výsledku
+     * po pravdě doplní, jestli tam je. Ostatní výsledky beze změny.
+     */
     public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
-        if ($outcome->conversationNote !== null && ! $outcome->isError) {
-            $this->note->leave($turn, $callKey, $outcome->conversationNote);
+        if ($outcome->conversationNote === null || $outcome->isError) {
+            return $outcome;
         }
 
-        return $outcome;
+        return $outcome->saying("{$outcome->text} {$this->note->leave($turn, $callKey, $outcome->conversationNote)}");
     }
 
     /** Konec tahu: právě jedno rozhodnutí ({@see conclusion()}). Nikomu nic nepředá. */

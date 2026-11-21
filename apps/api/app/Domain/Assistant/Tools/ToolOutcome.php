@@ -92,13 +92,19 @@ final readonly class ToolOutcome
     /** Totéž s tím, že se u řemeslníka stalo `$event`; volání, které selhalo, nedokládá nic. */
     public function reached(string $event): self
     {
-        return $this->isError ? $this : new self($this->text, false, $this->actionInvocationId, $this->proposalId, $this->notice, $this->pendingQuestion, $this->block, $this->reply, $this->endsTurn, $event, $this->touched, $this->template, $this->conversationNote);
+        return $this->isError ? $this : $this->copy(reachedTradesman: $event);
     }
 
     /** Totéž s tím, že se výsledek týká záznamů `$addresses` (člověk, zakázka); chyba se netýká ničeho. */
     public function touching(RecordAddress ...$addresses): self
     {
-        return $this->isError ? $this : new self($this->text, false, $this->actionInvocationId, $this->proposalId, $this->notice, $this->pendingQuestion, $this->block, $this->reply, $this->endsTurn, $this->reachedTradesman, array_values($addresses), $this->template, $this->conversationNote);
+        return $this->isError ? $this : $this->copy(touched: array_values($addresses));
+    }
+
+    /** Totéž s textem pro model `$text`; odkazy zůstanou (režim doplní, co sám předal, #1171). */
+    public function saying(string $text): self
+    {
+        return $this->copy(text: $text);
     }
 
     /**
@@ -121,5 +127,29 @@ final readonly class ToolOutcome
         return $proposalId !== null
             ? new self($raised, actionInvocationId: $result->invocationId, proposalId: $proposalId)
             : self::fromAction($result, "{$failed}: {$result->reason}");
+    }
+
+    /**
+     * Kopie s pojmenovanými změnami: každé pole se předá jménem, takže nové pole se při kopii neztratí (review #1270 L1).
+     *
+     * @param  list<RecordAddress>|null  $touched
+     */
+    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null): self
+    {
+        return new self(
+            text: $text ?? $this->text,
+            isError: $this->isError,
+            actionInvocationId: $this->actionInvocationId,
+            proposalId: $this->proposalId,
+            notice: $this->notice,
+            pendingQuestion: $this->pendingQuestion,
+            block: $this->block,
+            reply: $this->reply,
+            endsTurn: $this->endsTurn,
+            reachedTradesman: $reachedTradesman ?? $this->reachedTradesman,
+            touched: $touched ?? $this->touched,
+            template: $this->template,
+            conversationNote: $this->conversationNote,
+        );
     }
 }

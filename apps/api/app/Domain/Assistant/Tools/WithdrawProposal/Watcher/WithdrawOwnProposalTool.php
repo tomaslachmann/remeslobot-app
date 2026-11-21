@@ -7,7 +7,6 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\PersonaBrief;
-use App\Domain\Assistant\Modes\Watcher\Conversation\TradesmanNote;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Assistant\Tools\TextQuestion\TextQuestion;
@@ -29,7 +28,8 @@ use App\Support\Tenancy\CompanyContext;
  * řemeslníkovi vědět oznámením ({@see NotifyTradesmanTool}). Karta jiné firmy je pro něj ID, které neexistuje.
  *
  * Stopa po stažení (zakladatel 18. 11. 2026: „Ano, krátká věta (Recommended)“): větu `note` píše model, nástroj ji jen
- * podá ({@see ToolOutcome::$conversationNote}) a režim ji zapíše do Rozhovoru řemeslníka ({@see TradesmanNote}).
+ * podá ({@see ToolOutcome::$conversationNote}) a režim ji zapíše do Rozhovoru řemeslníka
+ * ({@see \App\Domain\Assistant\Modes\Watcher\Conversation\TradesmanNote}) a modelu řekne, jestli tam je.
  * Výsledek nese stažený návrh, takže tah, který jen stáhl kartu, zapíše `acted` (rozhodnutí orchestrátora v #1171).
  *
  * TODO(#746): případ v eval sadě přibude s evaly Hlídače; evaly se teď nespouštějí.
@@ -38,7 +38,7 @@ final readonly class WithdrawOwnProposalTool implements TurnTool
 {
     public const string NAME = 'withdraw_own_proposal';
 
-    private const string DESCRIPTION = 'Zavolej, když chceš vzít zpátky kartu, kterou jsi řemeslníkovi sama založila v přemýšlení (otázku nebo oznámení, čeká mezi waiting_for_tradesman), a ona mezitím přestala platit: třeba ses ptala, jestli zákazníkovi připomenout nabídku, a on ji mezitím přijal. '
+    private const string DESCRIPTION = 'Zavolej, když chceš vzít zpátky kartu, kterou jsi řemeslníkovi sama založila v přemýšlení (v waiting_for_tradesman má yours: true), a ona mezitím přestala platit: třeba ses ptala, jestli zákazníkovi připomenout nabídku, a on ji mezitím přijal. '
         .'Kartu z rozhovoru s řemeslníkem ani nic, co přišlo od zákazníka, zpátky nevezmeš; když to podle tebe už neplatí, dej mu vědět přes notify_tradesman.';
 
     /** Oslovení a rod jsou data vrstvy 4 ({@see PersonaBrief}), popis se na ně jen odvolává (#398). */
@@ -47,7 +47,8 @@ final readonly class WithdrawOwnProposalTool implements TurnTool
 
     private const string PROPOSAL_DESCRIPTION = 'ID karty z waiting_for_tradesman.';
 
-    public const string WITHDRAWN = 'Vzala jsi to zpět, řemeslník už to neuvidí jako čekající a tvou větu má v rozhovoru.';
+    /** Co se stalo s větou, doplní režim, který ji zapisuje. */
+    public const string WITHDRAWN = 'Vzala jsi to zpět, řemeslník už to neuvidí jako čekající.';
 
     public const string EMPTY_NOTE = 'Chybí věta pro řemeslníka, nic jsi zpátky nevzala. Napiš do note, co bereš zpátky a proč.';
 

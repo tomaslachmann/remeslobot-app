@@ -15,6 +15,7 @@ use App\Domain\Assistant\Context\Dossier\OpenItems\Company\DecisionsSinceBriefin
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Proposals\ProposalItems;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Resends\ResendItems;
 use App\Domain\Assistant\Context\Dossier\Subjects\Company\CompanyDossier;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
@@ -154,6 +155,8 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot\SlotClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\ResendJudgment\Resend\ResendMessageTool;
+use App\Domain\Assistant\Tools\ResendJudgment\Withdraw\WithdrawMessageTool;
 use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
@@ -233,7 +236,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([MessageStart::class, CueStart::class], self::STARTS);
         $this->app->tag([
             AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, UpdateEnquiryBriefTool::class, UpdateJobBriefTool::class, ProposeRoomAssignmentTool::class, ReplyCustomerTool::class, SaveCustomerContactTool::class, SaveJobAddressTool::class, SuggestOtherTimeTool::class, ConfirmOfferedTimeTool::class, RefuseContactTool::class,
-            DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class, DraftCustomerMessageTool::class, WithdrawProposalTool::class, SkipCustomerReplyTool::class, StaySilentTool::class, RevisitAtTool::class, NotifyTradesmanTool::class, RememberTool::class, ForgetMemoryTool::class,
+            DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class, DraftCustomerMessageTool::class, WithdrawProposalTool::class, SkipCustomerReplyTool::class, StaySilentTool::class, RevisitAtTool::class, NotifyTradesmanTool::class, ResendMessageTool::class, WithdrawMessageTool::class, RememberTool::class, ForgetMemoryTool::class,
             SearchRecordsTool::class, ListRecordsTool::class, GetRecordTool::class, GetTotalTool::class, AnswerSearchTool::class,
         ], self::TOOLS);
         $this->app->tag([PersonSubject::class, JobSubject::class, TradesmanSubject::class, NoSubject::class], self::REMEMBER_SUBJECTS);
@@ -254,7 +257,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([SilentModeQuestion::class], RoomsServiceProvider::QUESTIONS);
         $this->app->bind(OpenJobDocuments::class, NoOpenJobDocuments::class);
         $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], self::DOSSIER_SUBJECTS);
-        $this->app->tag([AppointmentItems::class, ProposalItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, DecisionsSinceBriefing::class], self::OPEN_ITEMS);
+        $this->app->tag([AppointmentItems::class, ProposalItems::class, ResendItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, DecisionsSinceBriefing::class], self::OPEN_ITEMS);
 
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(self::TOOLS)));

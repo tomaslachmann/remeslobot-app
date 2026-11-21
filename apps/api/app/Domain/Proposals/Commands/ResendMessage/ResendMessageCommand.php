@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Commands\ResendMessage;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
@@ -41,10 +42,17 @@ use Carbon\CarbonImmutable;
  * pokus pak počká na okno zprávy a do té doby jde vrátit. Ráno se nepřeověřuje (zakladatel 18. 11. 2026:
  * „Nepřeověřovat“). Výpočet se bere z kontejneru až při použití: sahá na svátky, scoped službu, a příkaz
  * drží registr celý běh workeru (`TurnToolsGraphTest`).
+ *
+ * Zákazník mezitím napsal (#199): nový pokus nevznikne a příkaz skončí odmítnutím s kódem `needs_judgment`
+ * ({@see RequeueMessage::NEEDS_JUDGMENT}), ať karta po pravdě řekne, že zpráva znovu neodešla, a v deníku je
+ * „zahodil“ s důvodem. Zastavení zapsala akce (podnět k místnosti); co dál, rozhodne úsudek myslícího tahu.
  */
 final readonly class ResendMessageCommand implements LabelsKind, OffersMorning
 {
     public const string NAME = 'resend_message';
+
+    /** Důvod neprovedeného souhlasu jako fakt; Bára ho uslyší jako konec věty „Schváleno, ale nešlo to: …“. */
+    public const string NEEDS_JUDGMENT = 'zákazník mezitím napsal, zpráva znovu neodešla.';
 
     public function __construct(private Actions $actions, private CustomerOutbox $outbox) {}
 
@@ -91,7 +99,12 @@ final readonly class ResendMessageCommand implements LabelsKind, OffersMorning
         // Nový pokus odejde po konci okna na vrácení jako první zařazení, ne až s další minutou plánovače.
         $waits = ($command->answer[self::ANSWER] ?? false) === true;
 
-        return DispatchMessage::afterQueued($command->companyId, $this->actions->run($actor, new RequeueMessage($input['message_id'], $command->proposalId, $waits), $command->idempotencyKey));
+        $result = $this->actions->run($actor, new RequeueMessage($input['message_id'], $command->proposalId, $waits), $command->idempotencyKey);
+        if (RequeueMessage::needsJudgment($result)) {
+            return new Result(Outcome::Rejected, $result->invocationId, ['code' => RequeueMessage::NEEDS_JUDGMENT], self::NEEDS_JUDGMENT, $result->replayed);
+        }
+
+        return DispatchMessage::afterQueued($command->companyId, $result);
     }
 
     public function morning(array $input, Proposal $proposal): ?CarbonImmutable

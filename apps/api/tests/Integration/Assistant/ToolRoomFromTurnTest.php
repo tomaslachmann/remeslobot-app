@@ -77,6 +77,8 @@ const TOOL_ARGUMENTS = [
     // Zákazníka dává místnost tahu (#1038); model říká jen, jestli zákaz zapsat, nebo zrušit.
     'refuse_contact' => ['refused'],
     'relay_customer_note' => ['about_money', 'text'],
+    // Jen Hlídač (#199): `message_id` najde kód jen v místnosti tahu a jen nad čekajícím úsudkem; zákazníka dává místnost.
+    'resend_message' => ['message_id'],
     // Jen režim řemeslníka (#872): člověka a zakázku dohledá kód ve firmě tahu, řemeslník je ten, s kým Bára mluví.
     'remember' => ['about_money', 'affects_customer_or_money', 'job_id', 'kind', 'name', 'person_id', 'replaces', 'subject', 'text'],
     // Tvrzení odkazují na scénář firmy (`topic_id`), ne na místnost; příjemce dává tah (#623).
@@ -95,6 +97,8 @@ const TOOL_ARGUMENTS = [
     'update_enquiry_brief' => ['about', 'job_id', 'open'],
     // Řemeslník a Hlídač (#1197 část 2B): zakázku ověřuje kód proti zakázkám firmy, osoba je zákazník zakázky, místnost žádná.
     'update_job_brief' => ['about', 'job_id', 'open'],
+    // Jen Hlídač (#199): jako `resend_message`; `reason` jde jen do deníku.
+    'withdraw_message' => ['message_id', 'reason'],
     // Jen režim řemeslníka (#762): stáhne jen kartu z tahu téhož rozhovoru, důvod se neukládá.
     'withdraw_proposal' => ['proposal_id'],
 ];

@@ -12,7 +12,7 @@ Návrh k #143 (krok 1). Podklady, ceny a odkazy: `docs/research/08-dojezdy-geoco
 - Klíč Google pro spike: „Ano, do 50 volání (Recommended)“.
 - GDPR (Google EEA bod 4.2, Controller–Controller): „Právník před 1. zákazníkem (Recommended)“, zapsáno jako bod v #163.
 
-Spike RÚIAN je popsaný v rešerši, bod 6a: část s RÚIAN proběhla, srovnání s Google čeká na potvrzení zakladatele pro čtení klíče.
+Spike RÚIAN je popsaný v rešerši, bod 6a: proběhl na 51 adresách (RÚIAN) a 25 z nich přes Google (47 volání, souhlas zakladatele „Ano, do 50 volání“). Žádná služba není jednoznačně lepší: Google snáší volnou řeč, ale občas vrátí jinou budovu bez varování (Sněmovní 176/6 místo 176/4); RÚIAN je u přesné adresy spolehlivější, ale nesnese skloněné město, PSČ s mezerou a části obcí. Doporučení: RÚIAN jako druhý ovladač k ověření a trvalému uložení místa, ne jako náhrada Google; výchozí zůstává Google do právního posouzení (#163) a měření na větším vzorku.
 
 ## Co je jisté (už rozhodnuto)
 

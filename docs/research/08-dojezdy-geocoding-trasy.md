@@ -54,7 +54,7 @@ Matice se [účtuje za prvek](https://developers.google.com/maps/documentation/r
 
 **Doprava a čas dne:** s `departureTime` v budoucnu se podle [dokumentace](https://developers.google.com/maps/documentation/routes/config_trade_offs) čím dál víc bere v úvahu historický provoz; `TRAFFIC_UNAWARE` je nejrychlejší a nejlevnější. Jediný zdroj z těch, které jsme prověřili, který odpovídá na „kolik to bude v úterý v 7:30“. Plná kvalita provozu pro ČR v dokumentaci není popsaná, neměřeno.
 
-**České adresy:** Places (New) vrací `addressComponents` a typy `street_address`, `premise`, `subpremise`; náš ovladač filtruje na tyto typy. Jak přesně zachází s číslem popisným a orientačním (např. „Vinohradská 1597/174“), jsem nezměřil (nemám klíč a placené volání je zakázané). Měření patří do spiku (viz 6).
+**České adresy:** Places (New) vrací `addressComponents` a typy `street_address`, `premise`, `subpremise`; náš ovladač filtruje na tyto typy. Jak přesně zachází s číslem popisným a orientačním (např. „Vinohradská 1597/174“), jsem nezměřil (nemám klíč a placené volání je zakázané). Změřeno ve spiku, bod 6a.
 
 **Podmínky ukládání** ([Places: zásady](https://developers.google.com/maps/documentation/places/web-service/policies), [EEA Service Specific Terms](https://cloud.google.com/terms/maps-platform/eea/maps-service-terms), poslední změna 28. 10. 2026): `place_id` trvale; souřadnice z Places i Routes nejvýš 30 po sobě jdoucích kalendářních dnů; ostatní obsah (text adresy) ukládat nesmíme, výjimkou je adresa, kterou si uživatel sám vybral při psaní. Zákaz odvozovat obsah (příklad: souřadnice z Places do point-in-polygon).
 
@@ -130,7 +130,7 @@ Předpoklad: 200 řemeslníků, 50 nových adres na každého měsíčně (jako 
 
 ## 6a. Spike RÚIAN (21. 11. 2026): výsledky
 
-**Metoda.** 51 dotazů na bezplatnou službu ČÚZK (`findAddressCandidates`, `outSR=4326`, nejvýš 5 kandidátů), jeden dotaz po druhém s odstupem 0,3 s. Adresy jsou veřejné adresy úřadů a institucí a vymyšlené tvary zápisu, jak je může napsat řemeslník nebo zákazník; žádné osobní údaje skutečných lidí. Skript spiku je jednorázový a mimo repo (repo je mimo PHP jen TypeScript); do PR jde jen výsledek. Počet volání na Google: **0** (viz níže). Vzorek je malý a vybraný ručně, jde o orientační obraz, ne o statistiku.
+**Metoda.** 51 dotazů na bezplatnou službu ČÚZK (`findAddressCandidates`, `outSR=4326`, nejvýš 5 kandidátů), jeden dotaz po druhém s odstupem 0,3 s. Adresy jsou veřejné adresy úřadů a institucí a vymyšlené tvary zápisu, jak je může napsat řemeslník nebo zákazník; žádné osobní údaje skutečných lidí. Skript spiku je jednorázový a mimo repo (repo je mimo PHP jen TypeScript); do PR jde jen výsledek. Google: 47 volání (viz níže). Vzorek je malý a vybraný ručně, jde o orientační obraz, ne o statistiku.
 
 | Druh zápisu | Dotazů | Nějaký kandidát | Právě jeden kandidát | Poznámka |
 |---|---|---|---|---|
@@ -158,9 +158,26 @@ Předpoklad: 200 řemeslníků, 50 nových adres na každého měsíčně (jako 
 4. Adresy bez čísla (jen ulice) vrací jako ulici; port musí takový výsledek brát jako „nenalezeno“ (už filtruje typ).
 5. Reálná česká adresa, kterou nenašla, se vyskytla: „Betlémské náměstí 4, Praha“ a „Husova 12, Pelhřimov“ vrátily nic. U těchto dvou nevím, jestli adresa existuje; nejde o prokázanou chybu služby.
 
-**Google: neproběhlo.** Zakladatel povolil až 50 volání s klíčem (#143, 21. 11. 2026). Ten souhlas je zapsaný jen v komentáři ticketu; zadání implementátora ani paměť projektu čtení klíče nepovolují a pokyn od orchestrátora nestačí. Čtení klíče z `.env` proto čeká na výslovné potvrzení zakladatele v rozhovoru. Skript je hotový, stačí spustit stejných 50 dotazů proti `places:autocomplete` a `places/{id}` (v rozpočtu 50 volání je to asi 25 adres při dvou voláních na adresu). Bez tohoto srovnání zůstává otevřené, jestli je Google u čp/čo a částí obcí lepší.
+**Google (srovnání provedl tester s klíčem zakladatele, 47 volání z povolených 50).** 25 adres z téhož souboru: 25× `places:autocomplete` (parametry jako port `Geocoding`) a 22× `places/{id}` k prvnímu návrhu. Vzorek je malý a jde o první návrh, ne o výběr zákazníkem. Vzdálenost je Haversine proti souřadnicím RÚIAN u 17 adres, které našly obě služby.
 
-**Závěr spiku (jen RÚIAN):** pro přesně zadanou adresu s městem je RÚIAN použitelný a odpovídá správně včetně čp/čo a zkratek; slabý je na volnou řeč, PSČ s mezerou a části obcí. Jako druhý ovladač za portem dává smysl, pokud adresu před voláním normalizuje model a výsledek přes Báru potvrzuje zákazník. Jako náhrada Google by teď stačit nemusel; potvrzení čeká na srovnání na stejných adresách.
+| | Google Places (New) | RÚIAN (ČÚZK) |
+|---|---|---|
+| Nalezeno z 25 stejných adres | 22 (nenašel „Koloděje 1“, neexistující adresu a samotnou ulici, poslední dvě správně) | 17 z 25 stejných adres (zbytek viz tabulka výše) |
+| Správné číslo čp/čo | čp i čo sedí u většiny; chybné číslo orientační u „Sněmovní 176/4“ (vrátil 176/6), jiná budova u „Dolní Vltavice 1“ (173) a „Žďár nad Sázavou 1“ (část 2); u části adres chybí čp nebo čo v textu (Dominikánské, Wilsonova) | vrací čp/čo ve tvaru z registru, u zkoušených adres správné; samotné číslo přiřadí k čp/čo |
+| Souřadnice vůči sobě | 12 ze 17 do 12 m, 3 kolem 36–75 m, 3 daleko (417 m, 759 m, 2 875 m) | – |
+| Překlepy, zkratky, bez diakritiky, bez PSČ a města | zvládl stejně jako přesný zápis | zvládl diakritiku a zkratky; neprojde překlep ve městě ani PSČ s mezerou |
+| Volná řeč („v Praze“, část obce) | „Na Příkopě 22 v Praze“ našel; „Stodůlky … Mukařovská 1“ spletl, „Koloděje 1“ nic | skloněné město a části obcí Prahy nenašel |
+| Víc kandidátů | jeden návrh na adresu, často jiná budova bez varování | víc kandidátů u dvojznačných vstupů, skóre vždy 100 |
+| Rychlost | našeptávání medián 82 ms, detail medián 77 ms (max 153); celkem dvě volání | medián 474 ms, p90 545 ms, jedno volání |
+| Počet volání | 47 (25 + 22) | 51 |
+
+**Závěr srovnání.**
+1. Žádná služba není jednoznačně lepší. Google lépe snáší volnou řeč a překlepy, ale u českých čísel občas vrátí **jinou budovu bez upozornění** (176/6 místo 176/4, čp 173 místo 1, jiná část obce o 2,9 km), a u vesnic má polohu stovky metrů až kilometry jinde než registr. RÚIAN je u přesně zadané adresy spolehlivější, ale nesnese skloněné město, PSČ s mezerou ani části obcí.
+2. Obě služby se tedy musí používat s potvrzením: kód nehádá a Bára přečte zákazníkovi nalezenou adresu a nechá ji potvrdit (ADR 0041, #818). Google navíc nevrací víc kandidátů, takže chybnou budovu pozná jen kontrola textu proti tomu, co zákazník řekl.
+3. Uložit se u Google smí `place_id` a souřadnice 30 dní; formátovaný text adresy Google je nespolehlivý i právně. RÚIAN dovoluje ukládat všechno.
+4. Rychlostí není rozdíl, který by měl vliv: půl vteřiny uprostřed rozhovoru je únosné.
+
+**Doporučení k druhému ovladači.** Přidat RÚIAN jako druhý ovladač za portem `Geocoding` je smysluplné, a to jako **ověření nad Google, ne jako náhrada**: Bára má vždy adresu od zákazníka jako text; ovladače se zkoušejí podle pořadí v registru, a když výsledky nesedí (jiné číslo, jiná obec), zeptá se zákazníka. Nejčistší tvar je ovladač `ruian` pro adresy, kde Google selhal nebo mu nevěříme, a trvalé uložení místa přes RÚIAN (bez 30denního omezení a bez osobních údajů u Googlu). Normalizaci vstupu (ulice, číslo, obec bez skloňování) dělá model před voláním, ne kód. Před přepnutím výchozího ovladače na RÚIAN je potřeba: právní potvrzení (#163), měření na větším vzorku adres od skutečných řemeslníků (50 adres je málo) a souhlas ČÚZK s produkčním používáním veřejné služby. Do té doby zůstává pro pilot Google (varianta A).
 
 ## 7. Návrh rozpadu na tickety (krok 2, nezakládám)
 

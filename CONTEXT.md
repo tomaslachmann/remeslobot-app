@@ -167,6 +167,11 @@ _Avoid_: kontakt (koliduje s kontakty v telefonu)
 Telefon nebo e-mail, který o sobě uvedl sám zákazník v rozhovoru s parťákem. Nikdo ho neověřil, proto to není Identifikátor: podle něj se nepáruje, nic se na něj automaticky neposílá a nepřipojí se k člověku, který ho už ve firmě má. Řemeslník ho vidí u člověka a může se ozvat sám.
 _Kód_: `persons.unverified_contacts`
 
+**Sloučení lidí**:
+Dva záznamy téhož člověka se spojí v jeden, výsledný. Slučuje se jen potvrzením řemeslníka: kód shodu nehádá, Bára sloučení jen navrhne a zákazník ho neprovede nikdy. Sloučený záznam zůstane jako přesměrování: čtení přes jeho ID vrátí výsledného člověka a ve výpisu lidí už není. Identifikátory a role přejdou bez duplicit. Jméno zůstane výsledného i s tvary; když ho výsledný nemá, převezme jméno sloučeného i s tvary. U neověřeného kontaktu stejného druhu vyhraje výsledný a kontakt, který výsledný má jako identifikátor, se zahodí. „Mluvím jen já“ a zákaz kontaktu platí, když je měl aspoň jeden z nich. Co na člověka odkazuje v dalších doménách (zakázky, termíny, paměť, dohody, místnosti), převede každá doména svým krokem sloučení. Ze dvou souběžných sloučení téhož člověka projde jedno, druhé se odmítne jako „už sloučený“.
+_Kód_: `person_merges`, MergePersons, MergeStep
+_Avoid_: spojení kontaktů, deduplikace
+
 **Zákazník**:
 Člověk v roli zákazníka, tedy ten, pro koho řemeslník pracuje.
 _Kód_: Customer
@@ -673,7 +678,7 @@ _Avoid_: týdenní report, shrnutí (bez přívlastku)
 
 **Postřeh**:
 Jeden řádek ve složce firmy, místnosti nebo zakázky, který říká, co se stalo, ne co z toho plyne (třeba „nabídka schválena beze změny“ nebo „řemeslník odpověděl na otázku zákazníka“), s odkazem na záznam, o který se opírá. Z postřehů si parťák všimne, co se opakuje, a nabídne, že si to zapamatuje (rozhodnutí o učení jsou v ADR 0044). Opakování pozná model, ne kód. Text od zákazníka je v postřehu jen data. Není to paměť ani dohoda: je to to, z čeho parťák paměť nebo dohodu navrhne.
-_Kód_: ObservationSource (zdroj postřehů; třída vznikne s #1216)
+_Kód_: ObservationSource (zdroj postřehů), Observations (registr), část `observations` složky
 _Avoid_: signál, vzor, statistika, událost
 
 **Diktát**:

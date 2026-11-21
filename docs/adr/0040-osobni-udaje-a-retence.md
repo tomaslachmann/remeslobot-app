@@ -38,3 +38,9 @@ Upřesnění kontroly virů (#160, rozhodnutí zakladatele u #146 a #160): pří
 Účet, přihlašovací identity, zařízení a `user_action_invocations` patří uživateli. Jejich výmaz či redakci provede privilegovaná role v rámci výmazu účtu; firma tyto záznamy nevidí. Firemní `action_invocations` zůstává firmě a nesmí obsahovat přihlašovací údaje účtu; ve firemní stopě po výmazu zůstane jen pseudonymní identifikátor podle pravidel výmazu. #96 umožňuje privilegované databázové roli mazat v mezích udělených práv; konkrétní postup výmazu a redakce implementuje #73.
 
 - Odložené firemní kurzory konzumentů (`event_consumer_blocks`, #128) odkazují složeným klíčem na událost: řízený výmaz události nebo firmy v #73 musí nejdřív odstranit její odpovídající odložené kurzory.
+
+### Hashe kontaktů (#236, rozhodnutí 21. 11. 2026)
+
+HMAC vzniká v telefonu. Klíč je per uživatel a firma, odvozený na serveru HMAC-SHA256 z odděleného hlavního tajemství z prostředí; hlavní tajemství server nikdy neopustí. Odvozený klíč vrací jen endpoint přihlášeného aktivního člena, bez cachování. Data se nepárují napříč uživateli: při serverovém rozlišení se číslo přepočítá klíčem každého člena zvlášť. Rotace klíče je mimo pilot (TODO(#236)).
+
+Hashe jsou pseudonymizované osobní údaje. Odebrání přístupu je maže spolu s historickými vstupy synchronizace v `action_invocations`; výmaz člověka před odstraněním identifikátorů zavolá `ErasePersonContacts`. Historické vstupy kontaktů dotčených členů se vyprázdní plošně, auditní kostra zůstane. Přechod z plného na omezený přístup zahodí dřívější plný seznam. Rozlišení a ruční potvrzení přináší část B #236; kontakty samy žádné číslo soukromým nedělají.

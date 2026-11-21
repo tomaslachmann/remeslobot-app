@@ -93,6 +93,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/contacts/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Odvozený klíč pouze přihlášeného člena této firmy.
+         *     Telefon dekóduje hex na 32 bajtů a počítá HMAC-SHA256 nad UTF-8 E.164.
+         *     Normalizace odpovídá serverovému registru IdentifierTypes (region firmy, výchozí CZ)
+         */
+        get: operations["contacts.key"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["contacts.state"];
+        /**
+         * Rozdíly kontaktů: jen 64 malých hex znaků HMAC, nikdy čísla ani jména.
+         *     `none` smaže všechny hashe a historické vstupy synchronizace tohoto člena.
+         *     Přechod all -> limited vyprázdní starý seznam; added musí obsahovat celý sdílený výběr.
+         *     Při 409 načti stav a pošli celý aktuální seznam s reset=true a novým klíčem idempotence
+         */
+        put: operations["contacts.sync"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/conversation/day": {
         parameters: {
             query?: never;
@@ -2685,6 +2728,135 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    "contacts.key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        key_hex: string;
+                        /** @constant */
+                        algorithm: "HMAC-SHA256";
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "contacts.state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        access: string;
+                        version: number;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "contacts.sync": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    access: "all" | "limited" | "none";
+                    added: string[];
+                    removed: string[];
+                    version: number;
+                    reset?: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        access: string;
+                        version: number;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     "companies.conversation.day": {

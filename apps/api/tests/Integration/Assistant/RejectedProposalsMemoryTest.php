@@ -5,6 +5,7 @@ use App\Domain\Assistant\Rejections\RememberRejectedKind;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventLog;
+use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\Memories\Memory;
 use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
@@ -12,6 +13,7 @@ use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\Turns;
@@ -76,6 +78,8 @@ function rejectionDebug(Company $company): string
     return CompanyContext::run($company->id, fn () => (string) json_encode([
         'proposals' => Proposal::query()->orderBy('created_at')->get(['id', 'status', 'outcome', 'settled_at'])->toArray(),
         'memories' => Memory::query()->count(),
+        'remember_invocations' => DB::table('action_invocations')->where('command_type', RememberMemory::class)->get(['outcome', 'reason'])->toArray(),
+        'blocked' => app(EventConsumers::class)->blockedInCurrentCompany(),
     ], JSON_UNESCAPED_UNICODE));
 }
 

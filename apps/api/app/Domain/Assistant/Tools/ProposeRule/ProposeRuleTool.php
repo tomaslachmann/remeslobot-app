@@ -10,6 +10,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -88,6 +89,13 @@ final readonly class ProposeRuleTool implements TurnTool
     public const string NO_REPLACEMENT = 'none';
 
     private const string NOT_PROPOSED = 'Nic se nenavrhlo: ';
+
+    /**
+     * Člověk nebo zakázka rozsahu ve firmě není, typicky když Bára poslala jméno nebo telefon místo ID
+     * (živé ověření na Haiku, #261): kudy ID najde, nástrojem, který už má. TODO(#746): změna textu pro model bez evalu.
+     */
+    public const string FIND_SCOPE = 'Nic se nenavrhlo: pro koho dohoda platí, ve firmě nenajdu. Do scope_id patří ID nebo adresa záznamu (%2$s/…), '
+        .'ne jméno ani telefon. Najdeš ji nástrojem %1$s: jméno do query a do kinds %2$s. Pak dohodu navrhni znovu se scope_id z řádku výsledku.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Když ti řemeslník řekne, čím se máš od teď řídit, jak jednat se zákazníky nebo co firma dělá a nedělá '
@@ -186,7 +194,9 @@ final readonly class ProposeRuleTool implements TurnTool
                 $command->validate($input, $subject);
                 $sameScope = $listFirst ? $this->sameScope($module, $scope, $scopeId) : null;
             } catch (Rejection $rejection) {
-                return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
+                return ToolOutcome::error($rejection->reasonCode === AgreeRuleCommand::SCOPE_NOT_FOUND
+                    ? sprintf(self::FIND_SCOPE, SearchRecordsTool::NAME, (string) $scope->recordKind())
+                    : self::NOT_PROPOSED.$rejection->getMessage());
             }
 
             return $sameScope ?? new Deferral($subject, (string) $command->text($input), new CommandCall(AgreeRuleCommand::NAME, $input));

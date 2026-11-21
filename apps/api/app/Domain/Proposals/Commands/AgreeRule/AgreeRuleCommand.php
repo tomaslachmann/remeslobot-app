@@ -34,6 +34,9 @@ final readonly class AgreeRuleCommand implements ComposesText
 {
     public const string NAME = 'agree_rule';
 
+    /** Kód odmítnutí, když člověk nebo zakázka rozsahu ve firmě není: navrhovatel podle něj poradí, jak ID najít. */
+    public const string SCOPE_NOT_FOUND = 'rule_scope_not_found';
+
     /** Karta: věta dohody a pro koho platí. */
     private const string CARD = 'Mám se tím řídit? „%s“ Platí pro: %s.';
 
@@ -74,7 +77,7 @@ final readonly class AgreeRuleCommand implements ComposesText
         try {
             self::rule($input)->describe(CompanyContext::active());
         } catch (ModelNotFoundException) {
-            throw new Rejection('invalid_payload', 'Pro koho dohoda platí, ve firmě není; pošli ID člověka nebo zakázky z výsledku jiného nástroje.');
+            throw new Rejection(self::SCOPE_NOT_FOUND, 'Pro koho dohoda platí, ve firmě není; pošli ID člověka nebo zakázky z výsledku jiného nástroje.');
         }
     }
 

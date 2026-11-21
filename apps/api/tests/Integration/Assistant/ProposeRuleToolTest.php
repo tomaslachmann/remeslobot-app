@@ -11,6 +11,7 @@ use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
+use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -209,12 +210,34 @@ it('neplatný návrh kartu nezaloží a Bára dostane proč', function (Closure 
         ->and(ruleCards($this->scene))->toBe([]);
 })->with([
     'rozsah, na kterém druh platit nemůže' => [fn (Appointments $s) => ['kind' => 'tone', 'sentence' => 'Tady tykám.', 'scope' => 'job', 'scope_id' => $s->jobId], 'Tenhle druh dohody na takovém rozsahu platit nemůže.'],
-    'člověk bez ID' => [fn () => ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'person'], 'Pro koho dohoda platí, ve firmě není; pošli ID člověka nebo zakázky z výsledku jiného nástroje.'],
-    'člověk jiné firmy' => [fn () => ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'person', 'scope_id' => People::create(Companies::create('Svoboda stavby'), 'Petr Svoboda', '+420602111222')], 'Pro koho dohoda platí, ve firmě není; pošli ID člověka nebo zakázky z výsledku jiného nástroje.'],
-    'zakázka jiné firmy' => [fn () => ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'job', 'scope_id' => ruleForeignJob()], 'Pro koho dohoda platí, ve firmě není; pošli ID člověka nebo zakázky z výsledku jiného nástroje.'],
     'firma s ID cizí firmy' => [fn () => ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'company', 'scope_id' => Companies::create('Svoboda stavby')->id], 'Dohoda pro firmu platí jen pro tvoji firmu.'],
     'adresa zakázky u člověka' => [fn (Appointments $s) => ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'person', 'scope_id' => "jobs/{$s->jobId}"], 'u person pošli ID nebo adresu people/… z výsledku jiného nástroje.'],
 ]);
+
+// Živé ověření na Haiku (#261): „Se zákazníkem Dvořákem vždycky vykej“ vedlo ke jménu a telefonu v scope_id.
+it('člověk nebo zakázka rozsahu ve firmě není: Bára se dozví, kterým nástrojem ID najde', function (Closure $input, string $recordKind) {
+    $model = ruleCall($this->scene, 'Se zákazníkem Dvořákem vždycky vykej.', $input());
+
+    expect(ruleResult($model))->toBe([sprintf(ProposeRuleTool::FIND_SCOPE, SearchRecordsTool::NAME, $recordKind), true])
+        ->and(ruleResult($model)[0])->toContain('search_records')->toContain("kinds {$recordKind}")
+        ->and(ruleCards($this->scene))->toBe([]);
+})->with([
+    'jméno a telefon místo ID' => [fn () => ['kind' => 'tone', 'sentence' => 'Panu Dvořákovi vykám.', 'scope' => 'person', 'scope_id' => 'Pavel Dvořák, +420 603 444 555'], 'people'],
+    'člověk bez ID' => [fn () => ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'person'], 'people'],
+    'člověk jiné firmy' => [fn () => ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'person', 'scope_id' => People::create(Companies::create('Svoboda stavby'), 'Petr Svoboda', '+420602111222')], 'people'],
+    'zakázka jiné firmy' => [fn () => ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'job', 'scope_id' => ruleForeignJob()], 'jobs'],
+]);
+
+it('s adresou z výsledku search_records pak karta pro Dvořáka vznikne', function () {
+    $dvorak = People::create($this->scene->company, 'Pavel Dvořák', '+420603444555');
+    $search = TradesmanTurns::ask($this->scene, 'Najdi Dvořáka.', [Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Dvořák', 'kinds' => ['people']], id: 'call_search'), Reply::withText('Našla jsem ho.')]);
+
+    expect(ReplyTurns::results($search)[0][0])->toContain("people/{$dvorak}");
+
+    ruleCall($this->scene, 'Se zákazníkem Dvořákem vždycky vykej.', ['kind' => 'tone', 'sentence' => 'Panu Dvořákovi vykám.', 'scope' => 'person', 'scope_id' => "people/{$dvorak}"]);
+
+    expect(ruleCards($this->scene)[0]['payload']['text'])->toBe('Mám se tím řídit? „Panu Dvořákovi vykám.“ Platí pro: Pavel Dvořák, +420 603 444 555.');
+});
 
 /** Zakázka jiné firmy. */
 function ruleForeignJob(): string

@@ -14,13 +14,13 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Subjects\ExistingSubject;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Subjects\WakesOtherSubjects;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Events\CueSubject;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Support\Str;
 
 /**
  * Porada vyvolá zamyšlení nad jedním člověkem nebo zakázkou `wake_subject(subject_type, subject_id)` (#263,
@@ -28,6 +28,10 @@ use Illuminate\Support\Str;
  * tedy přes stráže a stropy. Porada sama jednotlivým lidem nic neposílá; co se s věcí stane, rozhodne až
  * tah nad ní. Kdy se nad kým zamyslet, posoudí Bára; kód jen ověří, že subjekt je ve firmě (`ExistingSubject`)
  * a že to není firma sama (ta se probouzí časem). Druhé volání pro tentýž subjekt v tahu nic nezaloží (UNIQUE).
+ * Smí jen tah nad subjektem se schopností {@see WakesOtherSubjects}, tedy porada: jinak by se tahy mezi subjekty
+ * budily donekonečna.
+ *
+ * TODO(#746): případ v eval sadě pro `wake_subject` a změněné pokyny porady (evaly teď stojí).
  */
 final readonly class WakeSubjectTool implements TurnTool
 {
@@ -39,6 +43,11 @@ final readonly class WakeSubjectTool implements TurnTool
     public const string WOKEN = 'Hotovo, nad tou věcí se zamyslí samostatný tah.';
 
     public const string ALREADY = 'Nad tou věcí jsi tah už vyvolala, znovu ho nevyvolávej.';
+
+    /** Podnět je založený, ale stráž ho hned nepustila (strop, dávka, úsporný režim): zamyšlení přijde později, nebo vůbec. */
+    public const string LATER = 'Podnět je založený, ale nad tou věcí se tah zamyslí až později, nebo vůbec (strop tahů, úsporný režim). Nic dalšího nedělej.';
+
+    public const string ONLY_BRIEFING = 'Tohle smí jen porada nad firmou. Tady se zamysli nad touhle věcí sama.';
 
     public const string NOT_FOUND = 'Takový člověk ani taková zakázka ve firmě není.';
 
@@ -79,11 +88,16 @@ final readonly class WakeSubjectTool implements TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
+        // Jen tah nad subjektem, který smí budit jiné (porada): tah nad člověkem nebo zakázkou by podněty zacyklil.
+        if (! app(TurnSubjects::class)->get($run->turn->subjectType) instanceof WakesOtherSubjects) {
+            return ToolOutcome::error(self::ONLY_BRIEFING);
+        }
         $type = $call->input['subject_type'] ?? null;
         $id = $call->input['subject_id'] ?? null;
-        if (! is_string($type) || ! in_array($type, self::types(), true) || ! is_string($id) || ! Str::isUuid($id)) {
+        if (! is_string($type) || ! in_array($type, self::types(), true) || ! is_string($id)) {
             return ToolOutcome::error(self::NOT_FOUND);
         }
+        $id = strtolower($id);
         $subject = app(TurnSubjects::class)->get($type);
         $company = $run->turn->companyId;
         if (! $subject instanceof ExistingSubject || ! CompanyContext::run($company, fn () => $subject->existsInCompany($id))) {
@@ -98,12 +112,13 @@ final readonly class WakeSubjectTool implements TurnTool
         if (! $result->ok()) {
             return ToolOutcome::fromAction($result, "Nešlo vyvolat: {$result->reason}");
         }
-        $cueId = $result->data['cue_id'] ?? null;
-        if (($result->data['wake'] ?? false) === true && is_string($cueId)) {
-            $actions->run($run->actor(), new WakeCue($cueId, immediate: true));
+        WakeCue::afterRecord($actions, $run->actor(), $result);
+
+        if (($result->data['created'] ?? false) !== true) {
+            return ToolOutcome::fromAction($result, self::ALREADY);
         }
 
-        return ToolOutcome::fromAction($result, ($result->data['created'] ?? false) === true ? self::WOKEN : self::ALREADY);
+        return ToolOutcome::fromAction($result, ($result->data['wake'] ?? false) === true ? self::WOKEN : self::LATER);
     }
 
     /**

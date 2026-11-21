@@ -7,6 +7,7 @@ use App\Domain\Assistant\Subjects\AddressedProposals;
 use App\Domain\Assistant\Subjects\ExistingSubject;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
+use App\Domain\Assistant\Subjects\WakesOtherSubjects;
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
 use App\Domain\Events\CueSubject;
@@ -19,7 +20,7 @@ use LogicException;
  * nese její složka (`CompanyDossier`). Firma rozhovor nemá: otázka a oznámení z porady jdou do rozhovoru
  * nejstaršího vlastníka ({@see AddressedProposals}).
  */
-final readonly class CompanyTurnSubject implements AddressedProposals, ExistingSubject, TurnSubject
+final readonly class CompanyTurnSubject implements AddressedProposals, ExistingSubject, TurnSubject, WakesOtherSubjects
 {
     public function name(): string
     {
@@ -57,7 +58,12 @@ final readonly class CompanyTurnSubject implements AddressedProposals, ExistingS
     /** Firma bez aktivního vlastníka nemá komu psát; vzniknout nemá (firmu zakládá její vlastník). */
     public function proposalSubjectId(AssistantTurn $turn): string
     {
-        return CompanyContext::run($turn->companyId, fn () => Membership::eldestOwner($turn->companyId))
-            ?? throw new LogicException("Firma {$turn->companyId} nemá aktivního vlastníka, porada nemá komu psát.");
+        return $this->owner($turn->companyId) ?? throw new LogicException("Firma {$turn->companyId} nemá aktivního vlastníka, porada nemá komu psát.");
+    }
+
+    /** Komu porada píše: nejstarší aktivní vlastník firmy, jediné místo pro tah i pro složku. */
+    public function owner(string $companyId): ?string
+    {
+        return CompanyContext::run($companyId, fn () => Membership::eldestOwner($companyId));
     }
 }

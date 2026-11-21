@@ -11,6 +11,7 @@ use App\Domain\Assistant\Modes\ThinkingMode;
 use App\Domain\Assistant\Subjects\HistoryEnvelope;
 use App\Domain\Company\Company;
 use App\Domain\Memories\Recall\Recollections;
+use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Domain\Rooms\RoomMessage;
@@ -62,6 +63,7 @@ final readonly class Dossier
         private DossierAgreements $agreements,
         private DossierClock $clock,
         private Steps $steps,
+        private PendingProposals $pending,
         private Recollections $recollections,
         private MemoryBriefs $briefs,
     ) {}
@@ -140,7 +142,7 @@ final readonly class Dossier
             ->where('created_at', '>=', $since->format('Y-m-d H:i:s.uP'))
             ->where(fn (Builder $about) => $about->whereIn('turn_id', $turns)->when($proposals !== null, fn (Builder $about) => $about->orWhereIn(
                 'proposal_id',
-                Proposal::query()->select('id')->where('subject_type', $proposals?->type)->whereIn('subject_id', $focus['subject_ids']),
+                Proposal::query()->select('id')->where('subject_type', $proposals?->type)->whereIn('subject_id', $proposals === null ? [] : $this->pending->mergedIds($proposals)),
             )))
             ->orderByDesc('created_at')->orderByDesc('id')
             ->limit(self::PER_PART)

@@ -56,9 +56,6 @@ final readonly class CueTrigger implements Consumer
             (string) $event->localDate,
         ));
 
-        $cueId = $result->data['cue_id'] ?? null;
-        if ($result->data['wake'] === true && is_string($cueId)) {
-            $this->actions->run(Actor::system($event->companyId), new WakeCue($cueId, immediate: true));
-        }
+        WakeCue::afterRecord($this->actions, Actor::system($event->companyId), $result);
     }
 }

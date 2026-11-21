@@ -100,7 +100,7 @@ it('strop volání: řemeslník dostane v Šuplíku větu zálohy, předání do
     $limit = app(TurnModes::class)->of(AssistantMode::DrawerSearch)->toolCallLimit();
 
     $model = FakeModel::swap(array_map(
-        fn (int $call) => Reply::withToolCall(GetRecordTool::NAME, ['address' => "people/{$adam->customerId}"], id: "call_{$call}"),
+        fn (int $call) => Reply::withToolCall(GetRecordTool::NAME, ['address' => $call === 1 ? "people/{$adam->customerId}" : sprintf('people/00000000-0000-7000-8000-%012d', $call)], id: "call_{$call}"),
         // Po stropu má Bára ještě místo na odpověď (`answer_search` se nepočítá); další čtení už neprojde a tah končí.
         range(1, $limit + 1),
     ));

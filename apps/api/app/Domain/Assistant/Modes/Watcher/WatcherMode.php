@@ -93,7 +93,6 @@ final readonly class WatcherMode implements ThinkingMode
      * z `cost_microusd` po zkoušce.
      *
      * TODO(#1273): hlavní ochranou mají být peníze tahu (rozpočet v penězích před dalším voláním modelu).
-     * TODO(#1275): a detekce opakovaného volání se stejným vstupem a výsledkem.
      * TODO(#1274): jedna pojistka kol v jádru nahradí `toolCallLimit()` v rozhraní režimu.
      */
     public function toolCallLimit(): int

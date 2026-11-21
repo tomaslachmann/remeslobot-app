@@ -10,6 +10,8 @@ use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\RepeatedCalls\Fingerprint;
+use App\Domain\Assistant\RepeatedCalls\RepeatedCallGuard;
 use App\Domain\Assistant\StepLog\RejectedCallSteps;
 use App\Domain\Assistant\Tools\NotesTool;
 use App\Domain\Assistant\Tools\OpensEnquiry;
@@ -41,6 +43,8 @@ use Illuminate\Support\Facades\Event;
  * by se tiše ztratilo. Odpověď na prvním místě se proto odmítne i s voláním za ní a model je zopakuje po
  * jednom; za jiným voláním se odmítne jen ona.
  *
+ * Třetí stejné volání téhož nástroje se stejným vstupem a výsledkem brána odmítne ({@see RepeatedCallGuard}, #1275).
+ *
  * @phpstan-import-type Recall from TouchedMemories
  */
 final readonly class ToolCalls
@@ -60,6 +64,7 @@ final readonly class ToolCalls
         private TouchedMemories $memories,
         private RejectedCallSteps $rejected,
         private TurnTools $tools,
+        private RepeatedCallGuard $repeats,
     ) {}
 
     /**
@@ -79,7 +84,7 @@ final readonly class ToolCalls
         foreach ($calls as $index => $call) {
             $kind = in_array($call->name, $notes, true) ? 'notes' : 'work';
             $over = $left[$kind]-- <= 0;
-            $verdict = $steps->verdict($replySeq, $index) ?? $this->decide($turn, $mode, $replySeq, $index, $call, $over ? $kind : null, count($calls));
+            $verdict = $steps->verdict($replySeq, $index) ?? $this->decide($turn, $mode, $replySeq, $index, $call, $over ? $kind : null, count($calls), $steps);
             [$outcome, $memory] = $this->apply($turn, $mode, $replySeq, $index, $call, $verdict, $steps, $recalled);
             $results[] = $this->result($turn, $replySeq, $index, $call, $outcome, $memory);
             $endsTurn = $endsTurn || $outcome->endsTurn;
@@ -153,9 +158,9 @@ final readonly class ToolCalls
     }
 
     /** @param  'work'|'notes'|null  $over  který strop volání přetáhlo, nebo `null` */
-    private function decide(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, ?string $over, int $callsInReply): GateVerdict
+    private function decide(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, ?string $over, int $callsInReply, TurnSteps $steps): GateVerdict
     {
-        $refusal = $this->refusal($mode, $call, $index, $over, $callsInReply) ?? ($call->inputRejected ? self::UNSAFE_INPUT : null);
+        $refusal = $this->refusal($mode, $call, $index, $over, $callsInReply) ?? ($call->inputRejected ? self::UNSAFE_INPUT : null) ?? $this->repeatRefusal($mode, $call, $steps);
         $verdict = $refusal === null ? $this->gate->decide($call, $turn) : $this->gate->refuse($call, $refusal);
         $this->journal->recordVerdict($turn, $replySeq, $index, $call, $verdict);
 
@@ -172,6 +177,12 @@ final readonly class ToolCalls
         }
 
         return ! $mode->parallelToolCalls() && ($index > 0 || ($answers && $callsInReply > 1)) ? self::ONE_PER_REPLY : null;
+    }
+
+    /** Opakování téhož volání se stejným výsledkem ({@see RepeatedCallGuard}); nástroj na odpověď se nehlídá, odpověď vrací režim k přepsání sám. */
+    private function repeatRefusal(TurnMode $mode, ToolCall $call, TurnSteps $steps): ?string
+    {
+        return $call->name === $mode->answerTool() ? null : $this->repeats->refusal($steps, $call);
     }
 
     /**
@@ -195,7 +206,7 @@ final readonly class ToolCalls
         // Před krokem s výsledkem: po pádu mezi nimi obnovený tah krok „zahodil“ doplní (klíč z volání).
         $this->rejected->record($turn, $actor, $key, $call, $outcome);
         [$new, $memory] = $this->memories->recall($turn, $outcome, $recalled) ?? [null, null];
-        $this->journal->recordResult($turn, $replySeq, $index, $call, $outcome, (int) round((hrtime(true) - $started) / 1_000_000), $new);
+        $this->journal->recordResult($turn, $replySeq, $index, $call, $outcome, (int) round((hrtime(true) - $started) / 1_000_000), $new, $this->decisions->get($verdict->decision)->runsTool() ? Fingerprint::result($outcome) : null);
 
         if ($new !== null) {
             $recalled[] = $new;

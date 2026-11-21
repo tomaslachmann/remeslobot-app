@@ -267,6 +267,12 @@ final readonly class TurnSteps
         ));
     }
 
+    /** @return list<TurnStepRecord> kroky `tool_result` v pořadí tahu */
+    public function toolResults(): array
+    {
+        return $this->of(TurnStepKind::ToolResult);
+    }
+
     private function callKey(TurnStepRecord $step): string
     {
         return TurnKey::call($step->turn_id, (int) $step->reply_seq, (int) $step->tool_index);

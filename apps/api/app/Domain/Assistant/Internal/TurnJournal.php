@@ -6,6 +6,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Gate\GateVerdict;
+use App\Domain\Assistant\RepeatedCalls\Fingerprint;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -219,8 +220,9 @@ final class TurnJournal
 
     /**
      * @param  Recall|null  $recalled  co se Báře u výsledku vybavilo, jen odkazy ({@see TouchedMemories})
+     * @param  string|null  $resultHash  otisk výsledku volání, které se provedlo ({@see Fingerprint::result()}); odmítnuté ho nemá
      */
-    public function recordResult(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome, int $latencyMs, ?array $recalled = null): void
+    public function recordResult(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome, int $latencyMs, ?array $recalled = null, ?string $resultHash = null): void
     {
         $this->append($turn, TurnStepKind::ToolResult, [
             ...$this->call($replySeq, $index, $call),
@@ -231,6 +233,7 @@ final class TurnJournal
             'recalled' => $recalled,
             'is_error' => $outcome->isError,
             'latency_ms' => $latencyMs,
+            'result_hash' => $resultHash,
         ]);
     }
 
@@ -269,11 +272,11 @@ final class TurnJournal
     }
 
     /**
-     * @return array{reply_seq: int, tool_index: int, tool_name: string, tool_call_id: string}
+     * @return array{reply_seq: int, tool_index: int, tool_name: string, tool_call_id: string, input_hash: string}
      */
     private function call(int $replySeq, int $index, ToolCall $call): array
     {
-        return ['reply_seq' => $replySeq, 'tool_index' => $index, 'tool_name' => $call->name, 'tool_call_id' => $call->id];
+        return ['reply_seq' => $replySeq, 'tool_index' => $index, 'tool_name' => $call->name, 'tool_call_id' => $call->id, 'input_hash' => Fingerprint::input($call)];
     }
 
     /**

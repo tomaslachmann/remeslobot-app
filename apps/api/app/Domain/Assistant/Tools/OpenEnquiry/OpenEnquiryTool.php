@@ -7,7 +7,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Modes\Customer\TurnEnquiryCards;
+use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\OpensEnquiry;
@@ -38,7 +38,8 @@ use App\Domain\Push\SendPush;
  * a model dostane v chybě, ať věc předá řemeslníkovi.
  * Kartu poptávky dostane telefon jako oznámení z worker jobu push ({@see SendPush}, #245).
  *
- * TODO(#746): popis, výsledky a `EXISTING` mluví od #1198 o kartě poptávky místo zprávy; eval se nespouštěl.
+ * TODO(#746): popis, výsledky a `EXISTING` mluví od #1198 o kartě poptávky místo zprávy; eval se nespouštěl. Znění
+ * `enquiry_opened` v `CustomerReplyCheck` („dostal zprávu o nové poptávce“) se přepíše na kartu poptávky spolu s evaly kontroly.
  */
 final readonly class OpenEnquiryTool implements OpensEnquiry
 {

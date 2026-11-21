@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Modes\Customer;
+namespace App\Domain\Assistant\Modes\Customer\EnquiryCard;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Appointment;
@@ -36,12 +36,15 @@ use App\Support\Tenancy\CompanyContext;
  * - termín čekající na řemeslníka čekající kartu poptávky stáhne, řemeslník má k poptávce jen kartu termínu;
  * - zakázka s termínem, který drží čas ({@see AppointmentState::occupiesTime()}), novou kartu nedostane, o termínu
  *   řemeslník rozhoduje nebo rozhodl;
- * - když termín zanikne bez rozhodnutí (vypršel, zákazník ho zrušil), další tah zákazníka kartu založí znovu, s dalším
- *   pořadím v klíči; stažená karta se nevrací.
+ * - když termín zanikne (vyprší, zákazník ho zruší, řemeslník ho odmítne nebo uvolní, prohraje srážku), další tah
+ *   zákazníka kartu založí znovu, s dalším pořadím v klíči: poptávka je dál otevřená, odpadl jen čas; stažená karta se
+ *   nevrací.
  *
- * Volá ji `CustomerMode::finish()` na každém konci tahu u modelu, i před zálohou a vynucenou odpovědí. Konce mimo něj
- * (strop volání, zmizelé vstupy, neobnovitelný záznam, pojistka) kartu nezaloží, dožene ji další tah zákazníka. Stažení
- * i karta nesou tah (klíč, `turn_id`), takže je Hlídač nebere jako podnět zvenku (stráž `customer_step`, #1200).
+ * Volá ji `CustomerMode::finish()` na každém konci tahu u modelu, i před zálohou a vynucenou odpovědí, a
+ * `CustomerMode::afterFallback()` u zálohy mimo něj (strop volání, opakovaný pád, nenastartovaný tah, neobnovitelný
+ * záznam, zmizelé vstupy); dvojí volání je idempotentní. Jen poslední pojistku po selhání zálohy (`lastResort`) dožene
+ * další tah zákazníka. Stažení i karta nesou tah (klíč, `turn_id`), takže je Hlídač nebere jako podnět zvenku (stráž
+ * `customer_step`, #1200).
  *
  * TODO(#1019): režim telefon zakládá poptávku stejně, kartu dostane odsud, až bude registrovaný.
  */
@@ -129,6 +132,8 @@ final readonly class TurnEnquiryCards
 
     /**
      * Poptávky z rozhovoru, které tah zákazníka vidí, od nejstarší.
+     * TODO(#1019): zakázky se čtou podruhé podle ID z `CustomerJobs::open()`, co tah vidí, zná jen `CustomerJobs`;
+     * až ho režim telefon rozšíří, ať vrací i modely.
      *
      * @return list<Job>
      */

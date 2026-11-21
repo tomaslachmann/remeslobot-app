@@ -2,7 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\Modes\Customer\TurnEnquiryCards;
+use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\TurnFailed;
@@ -193,17 +193,18 @@ it('podržení s novou poptávkou kartu poptávky nezaloží: poptávku nese rov
         ->and($list[0]['enquiry'])->toMatchArray(['job_id' => $enquiry->id, 'title' => 'Zaměření koupelny']);
 });
 
-/** Termín `$id` zanikne bez rozhodnutí řemeslníka: vyprší lhůta podržení, nebo ho zákazník zruší. */
+/** Termín `$id` zanikne: vyprší lhůta podržení, zákazník ho zruší, nebo ho řemeslník odmítne (review #1254 L8). */
 dataset('enquiry card ended holds', [
     'podržení vypršelo' => [function (Appointments $scene, string $id) {
         test()->travelTo(Appointments::at('2026-11-10 12:00'));
         Appointments::timers();
     }],
     'zákazník podržení zrušil' => [fn (Appointments $scene, string $id) => Appointments::ok($scene->cancel($scene->customer(), $id))],
+    'řemeslník termín odmítl' => [fn (Appointments $scene, string $id) => Appointments::ok($scene->decline($scene->tradesman(), $id))],
 ]);
 
-// Review #1254 B1: karta termínu zastoupí kartu poptávky, ale když termín zanikne bez rozhodnutí, poptávka kartu zase má.
-it('termín, který zanikl bez rozhodnutí řemeslníka, vrátí poptávku s dalším tahem zákazníka na novou kartu', function (Closure $end) {
+// Review #1254 B1 a L8: karta termínu zastoupí kartu poptávky, ale když termín zanikne, poptávka je dál otevřená a kartu zase má.
+it('termín, který zanikl, vrátí poptávku s dalším tahem zákazníka na novou kartu', function (Closure $end) {
     $scene = HoldTurns::withoutOpenJob($this->scene);
     $jobId = enquiryCardOpened($scene);
     enquiryCardHeld($scene, $jobId);
@@ -237,6 +238,23 @@ it('poptávka z podržení, jehož termín zanikl, dostane kartu poprvé s dalš
         ->and($card->idempotency_key)->toBe(TurnEnquiryCards::key($enquiry->id))
         ->and(array_column(enquiryCardList($this), 'id'))->toContain($card->id);
 })->with('enquiry card ended holds');
+
+// Review #1254 S2: kartu dostane i tah, který skončí zálohou mimo `CustomerMode::finish()`.
+it('poptávka v tahu, který skončí na stropu volání, dostane kartu poptávky vedle předání', function () {
+    $scene = HoldTurns::withoutOpenJob($this->scene);
+    enquiryCardTurn($scene, [
+        Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Oprava podlahy', 'separate_job' => false], id: 'call_enquiry'),
+        ...array_map(fn (int $i) => Reply::withToolCall('lookup', [], id: "call_lookup_{$i}"), range(1, Turns::customerLimit())),
+    ]);
+    [$job] = HoldTurns::enquiries($scene);
+    $cards = enquiryCards($scene);
+
+    expect($cards)->toHaveCount(1)
+        ->and($cards[0]->idempotency_key)->toBe(TurnEnquiryCards::key($job->id))
+        ->and($cards[0]->status)->toBe(ProposalStatus::Pending)
+        ->and(Turns::handoffs($scene->company))->toHaveCount(1)
+        ->and(array_column(enquiryCardList($this), 'id'))->toContain($cards[0]->id);
+});
 
 // Review #1254 L7: kartu stáhne jen termín čekající na řemeslníka; o termínu u zákazníka nebo domluveném už rozhodl.
 it('čekající karta zůstane, když termín čeká na zákazníka nebo je domluvený, a nová nevznikne', function (Closure $appoint, AppointmentState $state) {

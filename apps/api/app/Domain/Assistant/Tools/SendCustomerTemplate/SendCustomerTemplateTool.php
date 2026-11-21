@@ -14,6 +14,7 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Tools\ConditionalOffer;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\HardCap\HardCapReached;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffers;
@@ -29,8 +30,6 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
-use App\Domain\SpendingCap\Cap\SpendingCap;
-use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -133,7 +132,7 @@ final readonly class SendCustomerTemplateTool implements ConditionalOffer, Free
     /** Nad tvrdým stropem útraty se tahu nenabízí (zakladatel u #196); pod ním ano. */
     public function offered(AssistantTurn $turn): bool
     {
-        return ! $this->overCap($turn);
+        return ! HardCapReached::for($turn);
     }
 
     /** Jen Hlídač; zákazníkovi v rozhovoru odpovídá `reply_customer` ({@see ReplyCustomerTool}). */
@@ -210,7 +209,7 @@ final readonly class SendCustomerTemplateTool implements ConditionalOffer, Free
         if (CustomerStop::silent($room, allowedWhenSilent: false) !== null) {
             return self::SILENT;
         }
-        if ($this->overCap($turn)) {
+        if (HardCapReached::for($turn)) {
             return self::OVER_CAP;
         }
         $today = (string) Company::current()->timezone->localDate(app(RoomTimeline::class)->clock());
@@ -218,12 +217,6 @@ final readonly class SendCustomerTemplateTool implements ConditionalOffer, Free
             ->where('template', $template)->where('initiated_by', InitiatedBy::Assistant)->where('local_date', $today)->exists();
 
         return $sentToday ? sprintf(self::SAME_TODAY, $template) : null;
-    }
-
-    /** Je útrata firmy tahu dnes nad tvrdým stropem? */
-    private function overCap(AssistantTurn $turn): bool
-    {
-        return app(SpendingCap::class)->state($turn->companyId) === SpendingCapState::Hard;
     }
 
     /**

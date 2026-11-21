@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\Tool;
 use App\Domain\Appointments\DayBefore\TomorrowConfirmTemplate;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
@@ -16,11 +17,17 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
+use App\Domain\Assistant\Tools\ResendJudgment\Resend\ResendMessageTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
+use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\Tools\WakeSubject\WakeSubjectTool;
+use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\Company;
+use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
 use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
+use App\Domain\SpendingCap\Cap\SpendingCap;
+use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepKind;
@@ -292,4 +299,20 @@ it('událost, kterou typ označí za podnět, probudí tah nad místností hned,
     app(EventConsumers::class)->run();
 
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => [$job->subjectType, $job->subjectId, $job->mode] === ['room', $room, AssistantMode::Watcher]);
+});
+
+it('ranní porada v úsporném režimu z útraty začne nad tvrdým stropem: zprávu zákazníkovi mezi nástroji nemá (#196)', function () {
+    $a = Appointments::scene();
+    CompanyActions::run($a->company, SwitchReducedMode::enter(HardCapReason::NAME));
+    morningBriefing($a->company);
+    $model = FakeModel::swap([ReplyTurns::silent()]);
+
+    runBriefing($a->company);
+
+    $tools = array_map(fn (Tool $tool) => $tool->name, $model->prompts()[0]->tools);
+    expect(CompanyContext::run($a->company->id, fn () => app(SpendingCap::class)->state($a->company->id)))->toBe(SpendingCapState::Hard)
+        ->and($tools)->not->toContain(SendCustomerTemplateTool::NAME)
+        ->and($tools)->not->toContain(ResendMessageTool::NAME)
+        ->and($tools)->toContain(AskForDecisionTool::NAME, NotifyTradesmanTool::NAME, StaySilentTool::NAME)
+        ->and(RecordingOutbound::$sent)->toBe([]);
 });

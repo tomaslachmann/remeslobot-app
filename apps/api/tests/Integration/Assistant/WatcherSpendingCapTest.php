@@ -60,7 +60,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | tvrdý strop, podnět místnosti | model se nevolá, podnět čeká na ranní poradu, zákazník nic |
  * | tah přejde přes tvrdý strop | Hlídač má jen pevný seznam nástrojů, zákazník nic |
  * | tah přejde přes tvrdý strop a chce poslat šablonu zákazníkovi (#227) | odmítnuto, zákazník nic |
- * | tah začne nad tvrdým stropem (#196) | šablona zákazníkovi se mu nenabízí |
+ * | tah začne nad tvrdým stropem (#196) | šablona ani opětovné odeslání zákazníkovi se mu nenabízí (přes tah: `CompanyBriefingTest`) |
  *
  * Seskupení podnětů a večerní poradu nad měkkým stropem hlídá `CueCapsTest`. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -172,8 +172,8 @@ it('Hlídač má jen pevný seznam nástrojů, takže ani tah, který přejde p�
     // Zápis poptávky `update_job_brief` (#1197 část 2B) smí taky: je to poznámka firmy, zákazníkovi nic nejde.
     // Stažení vlastní karty `withdraw_own_proposal` (#1171) smí taky: věta jde řemeslníkovi, zákazníkovi nic.
     // Čtení kalendáře `get_day_schedule`, `get_week_schedule` (#1171) smí taky: jen čte, blok Hlídač nikomu nepředá.
-    // Úsudek nad „Poslat znovu?“ (#199): `withdraw_message` nic neposílá; `resend_message` se nabízí, ale nad tvrdým
-    // stropem provedení odmítne a zpráva zůstane neodeslaná (`ResendJudgmentTurnTest`).
+    // Úsudek nad „Poslat znovu?“ (#199): `withdraw_message` nic neposílá; `resend_message` se nabízí jen tahu, který
+    // začal pod stropem, a nad tvrdým stropem provedení odmítne a zpráva zůstane neodeslaná (`ResendJudgmentTurnTest`).
     expect(array_map(fn (TurnTool $tool) => $tool->name(), app(TurnTools::class)->forMode(AssistantMode::Watcher)))->toEqualCanonicalizing([
         AskForDecisionTool::NAME, NotifyTradesmanTool::NAME, GetRecordTool::NAME, ListRecordsTool::NAME, SearchRecordsTool::NAME, StaySilentTool::NAME, RevisitAtTool::NAME, UpdateJobBriefTool::NAME, WakeSubjectTool::NAME,
         DayScheduleTool::NAME, WeekScheduleTool::NAME, WithdrawOwnProposalTool::NAME, ResendMessageTool::NAME, WithdrawMessageTool::NAME, SendCustomerTemplateTool::NAME,
@@ -209,7 +209,7 @@ it('tah, který přejde přes tvrdý strop, šablonu zákazníkovi nepošle: ná
         ->and(Turns::outbound($company, $room))->toBe([]);
 });
 
-it('tahu Hlídače, který začne nad tvrdým stropem, se šablona zákazníkovi nenabízí; pod ním a nad měkkým ano (#196)', function (int $crowns, SpendingCapState $state, bool $offered) {
+it('tahu Hlídače, který začne nad tvrdým stropem, se šablona ani opětovné odeslání zákazníkovi nenabízí; pod ním a nad měkkým ano (#196)', function (int $crowns, SpendingCapState $state, bool $offered) {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
     if ($crowns > 0) {
@@ -221,6 +221,7 @@ it('tahu Hlídače, který začne nad tvrdým stropem, se šablona zákazníkovi
 
     expect(capStateOf($company))->toBe($state)
         ->and(in_array(SendCustomerTemplateTool::NAME, $names, true))->toBe($offered)
+        ->and(in_array(ResendMessageTool::NAME, $names, true))->toBe($offered)
         ->and($names)->toContain(AskForDecisionTool::NAME, NotifyTradesmanTool::NAME, StaySilentTool::NAME);
 })->with([
     'pod stropem' => [0, SpendingCapState::Below, true],

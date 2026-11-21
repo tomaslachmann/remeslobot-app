@@ -1,25 +1,22 @@
 <?php
 
-namespace App\Domain\Assistant\Context\CardOutcomes;
+namespace App\Domain\Assistant\Subjects\Conversation;
 
 use App\Domain\Appointments\Calendar\AppointmentParts;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
-use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalAppointments;
 use App\Domain\Proposals\Proposals;
-use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\ProposalWording;
-use App\Domain\Proposals\Types\SpokenAnswerType;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 
 /**
- * Jak dopadly vyřízené karty, na které odkazuje historie rozhovoru (#805) a které nese složka myšlení (#1178): co Bára
- * s řemeslníkem vyřídila, má v dalším tahu jako data. Sdílí je historie rozhovoru i složka, proto leží mimo subjekt tahu. Druh karty (`type`: u oznámení řemeslník věc jen vzal na
+ * Jak dopadly vyřízené karty, na které odkazuje historie rozhovoru (#805): co Bára s řemeslníkem
+ * vyřídila, má v dalším tahu jako data. Druh karty (`type`: u oznámení řemeslník věc jen vzal na
  * vědomí a zákazníkovi neodpověděl), znění karty a odpověď řemeslníka, jak je řekne modul druhu
  * (karta z myšlení nemá jiný obsah, #1158; text bez znění jako ve složce), výsledek, zákazník a místnost, kterou má subjekt karty,
  * a zpráva, kterou karta do místnosti dala (kanál, text do {@see ApprovedMessages::MAX_LENGTH}
@@ -34,7 +31,7 @@ use Carbon\CarbonImmutable;
  */
 final readonly class CardOutcomes
 {
-    public function __construct(private Proposals $proposals, private ApprovedMessages $messages, private ProposalAppointments $appointments, private ProposalTypes $types, private ProposalWording $wording, private CardConversation $cards) {}
+    public function __construct(private Proposals $proposals, private ApprovedMessages $messages, private ProposalAppointments $appointments, private ProposalWording $wording) {}
 
     /**
      * @param  array<string, Proposal>  $proposals  návrhy, na které záznamy odkazují
@@ -80,10 +77,8 @@ final readonly class CardOutcomes
     }
 
     /**
-     * Znění karty ({@see ProposalWording}, jako ve složce) a odpověď řemeslníka slovy modulu druhu
-     * ({@see SpokenAnswerType}). Karta, jejíž odpověď je v historii jako jeho zpráva, je nemá podruhé. Odpověď
-     * kolegy na kartu z cizího rozhovoru (#777) slova vlastníka nejsou: výtah ji nenese, řekne to věta od Báry
-     * (rozhodnutí orchestrátora k review #1177 L3-2).
+     * Znění karty a odpověď řemeslníka, jak je dá {@see ProposalWording} (jako ve složce; odpověď kolegy na kartu
+     * z cizího rozhovoru ne). Karta, jejíž odpověď je v historii jako jeho zpráva, je nemá podruhé.
      *
      * @param  array<string, true>  $saidInHistory
      * @return array{text: string|null, answer: string|null}
@@ -93,12 +88,7 @@ final readonly class CardOutcomes
         if (isset($saidInHistory[$proposal->id])) {
             return ['text' => null, 'answer' => null];
         }
-        $type = $this->types->find($proposal->type);
-
-        return [
-            'text' => $this->wording->of($proposal),
-            'answer' => $type instanceof SpokenAnswerType && ! $this->cards->answeredByColleague($proposal) ? $type->spokenAnswer($proposal) : null,
-        ];
+        return ['text' => $this->wording->of($proposal), 'answer' => $this->wording->answer($proposal)];
     }
 
     /**

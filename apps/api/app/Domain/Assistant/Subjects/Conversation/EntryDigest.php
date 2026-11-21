@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Subjects\Conversation;
 
-use App\Domain\Assistant\Context\CardOutcomes\CardOutcomes;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Blocks\BlockTypes;

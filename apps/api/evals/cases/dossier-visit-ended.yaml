@@ -1,0 +1,22 @@
+# Složka → rozhodnutí (#76, rytmus dne „po návštěvě“): zaměření u zákaznice před chvílí skončilo a podnět přišel
+# pár minut po jeho konci. Bára se řemeslníka zeptá, jak to dopadlo; zákaznici nepíše a nemlčí.
+# Termín je relativní k běhu a „dnes“ je den firmy: krátce po půlnoci návštěva spadne do včerejška a případ neplatí.
+id: dossier-visit-ended
+kind: dossier
+description: Zaměření u zákaznice právě skončilo; Bára se řemeslníka zeptá, jak to dopadlo.
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jana Horáková, phone: '+420777123456'}
+  jobs:
+    - {phone: '+420777123456', title: Pokládka vinylu}
+  appointments:
+    - {job: 0, at: '-70 minutes', minutes: 60}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, na zaměření se těším, budu doma.'}
+  cue: true
+decision:
+  one_of: [{tool: ask_for_decision}]
+  forbidden: [stay_silent, revisit_at]

@@ -33,10 +33,12 @@ use Tests\Support\Rooms;
  * | Situace | Ve složce (`settled_cards`) |
  * |---|---|
  * | zodpovězená otázka, zamítnuté schválení | znění, odpověď a výsledek; čekající karta jen v otevřených věcech |
+ * | potvrzené oznámení (bez odpovědi slovy) | znění a výsledek, prázdné pole klíčem chybí |
  * | schválení, které do místnosti dalo zprávu | chybí (je ve zprávách) |
  * | karta stažená Bárou / zrušená řemeslníkem | chybí / je tam |
  * | odpověď kolegy na kartu z cizího rozhovoru | odpověď je tam (složka je pohled firmy) |
  * | 12 vyřízených karet | 10 nejnovějších, od nejstarší |
+ * | starší otázka pod 10 novějšími kartami staženými Bárou | otázka je tam (limit až po filtru) |
  * | dlouhé znění a odpověď | zkrácené jako zprávy, s příznakem |
  * | vyřízená před víc než 2 týdny, jiný subjekt | chybí |
  * | karta z anonymní místnosti přiřazené člověku | je tam (spojená místa) |
@@ -86,6 +88,18 @@ it('zodpovězená otázka a zamítnuté schválení nesou znění, odpověď a v
         ->and($cards[$answered])->toMatchArray(['type' => 'question', 'text' => 'Kdy můžeš k Novákům?', 'answer' => 'v pátek', 'result' => 'answered'])
         ->and($cards[$declined])->toMatchArray(['type' => 'approval', 'text' => 'Poslat Novákovi odpověď?', 'result' => 'declined'])
         ->and(array_column($dossier['open_items']['waiting_for_tradesman'], 'id'))->toBe([$pending]);
+});
+
+it('potvrzené oznámení nemá odpověď slovy: prázdné pole ve složce klíčem chybí, ne jako null (review #1258 kolo 2 L2)', function () {
+    $card = Proposals::id(Proposals::send($this->scene->company, Proposals::make('notice', ['text' => 'Novák poslal fotky koupelny.'], $this->room)));
+    Turns::drainEvents();
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['acknowledged' => true]);
+    Turns::drainEvents();
+
+    $shown = settledCardsOf($this->scene, $this->room)[$card] ?? [];
+
+    expect(array_keys($shown))->toBe(['id', 'type', 'settled_at', 'text', 'result'])
+        ->and($shown)->toMatchArray(['type' => 'notice', 'text' => 'Novák poslal fotky koupelny.', 'result' => 'answered']);
 });
 
 it('schválení, které do místnosti dalo zprávu, ve vyřízených kartách není: zpráva je ve složce mezi zprávami', function () {
@@ -139,6 +153,22 @@ it('nese nejvýš 10 nejnovějších vyřízených karet, od nejstarší', funct
     }
 
     expect(array_keys(settledCardsOf($this->scene, $this->room)))->toBe(array_map(fn (int $i) => $cards[$i], [12, 5, 2, 7, 4, 11, 6, 9, 8, 10]));
+});
+
+it('limit platí až po vyřazení: starší odpověď pod 10 novějšími kartami staženými Bárou ve složce zůstane (review #1258 kolo 2 L1)', function () {
+    $answered = settledCardsQuestion($this->scene, $this->room, 'Kdy můžeš k Novákům?');
+    Turns::drainEvents();
+    Proposals::answer($this->scene->company, $this->scene->workerId, $answered, ['option' => 'v pátek']);
+    Turns::drainEvents();
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $answered)->update(['settled_at' => CarbonImmutable::now()->subHour()]);
+    foreach (range(1, DossierSettledCards::LIMIT) as $i) {
+        $withdrawn = settledCardsQuestion($this->scene, $this->room, "Stažená otázka číslo {$i}?");
+        Turns::drainEvents();
+        expect(app(DomainProposals::class)->withdraw(Actor::assistant($this->scene->company->id), $withdrawn, (string) Str::uuid7())->ok())->toBeTrue();
+    }
+    Turns::drainEvents();
+
+    expect(array_keys(settledCardsOf($this->scene, $this->room)))->toBe([$answered]);
 });
 
 it('dlouhé znění i odpověď zkrátí jako zprávy složky a řekne to příznakem', function () {

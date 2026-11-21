@@ -271,3 +271,17 @@ it('nový pokus na ráno, který čeká přes zakázaný víkend, se hned při z
         ->and(Outbound::zulu(Outbound::message($a, $message->id)->held_until))->toBe('2026-11-07 11:00')
         ->and($asked)->toHaveCount(1);
 });
+
+it('souhlas bez volby u zprávy Báry: nový pokus nečeká na ráno kvůli kartě, drží ho jen tiché hodiny, a Bára slyší hotovo', function () {
+    $card = resendMorningCard($this, 'unknown', InitiatedBy::Assistant);
+    Outbound::at('2026-11-03 23:30');
+
+    resendMorningAnswer($this, $card, ['decision' => 'approve'])->assertOk();
+    $requeued = Outbound::message($card['company'], $card['message']);
+    Outbound::dispatch('2026-11-03 23:32');
+
+    // Věta „na ráno“ patří jen volbě řemeslníka; zprávu Báry drží tiché hodiny jako každou jinou (převzetí).
+    expect([$requeued->status, $requeued->held_until])->toBe([OutboundStatus::Queued, null])
+        ->and(Outbound::zulu(Outbound::message($card['company'], $card['message'])->held_until))->toBe('2026-11-04 07:00')
+        ->and(resendMorningSpoken($card))->toBe('Schváleno, je to hotové.');
+});

@@ -36,9 +36,12 @@ final readonly class MorningSend
      */
     public function at(Company $company, string $window): ?CarbonImmutable
     {
-        return ScopedMemo::remember(self::class.":{$company->id}:{$window}", fn (): ?CarbonImmutable => $this->isNight($company)
-            ? $this->quietHours->opensAt($company, $this->now(), $this->windows->get($window)->of($company))
-            : null);
+        return ScopedMemo::remember(self::class.":{$company->id}:{$window}", function () use ($company, $window): ?CarbonImmutable {
+            // Jedno čtení hodin (#756 A5): noc i ráno ze stejného okamžiku i mimo výpis.
+            $now = $this->now();
+
+            return $this->isNight($company, $now) ? $this->quietHours->opensAt($company, $now, $this->windows->get($window)->of($company)) : null;
+        });
     }
 
     /** {@see self::at()} pro firmu `$companyId` (třeba firmu karty); ve výpisu se firma čte jednou. */
@@ -53,7 +56,7 @@ final readonly class MorningSend
      */
     public function night(string $companyId): bool
     {
-        return $this->isNight(self::company($companyId));
+        return $this->isNight(self::company($companyId), $this->now());
     }
 
     /**
@@ -70,10 +73,9 @@ final readonly class MorningSend
         }
     }
 
-    private function isNight(Company $company): bool
+    private function isNight(Company $company, CarbonImmutable $now): bool
     {
-        return ScopedMemo::remember(self::class.":night:{$company->id}", function () use ($company): bool {
-            $now = $this->now();
+        return ScopedMemo::remember(self::class.":night:{$company->id}", function () use ($company, $now): bool {
             $wallOpens = QuietHours::wall($company)->nextOpening($now, new NoHolidays);
 
             return $wallOpens !== null && ! $wallOpens->equalTo($now);

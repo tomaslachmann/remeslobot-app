@@ -80,13 +80,13 @@ final readonly class ResendMessageTool implements ConditionalOffer
         return null;
     }
 
-    /** Jen Hlídač: úsudek vzniká v myšlení nad místností. */
     /** Nad tvrdým stropem útraty se tahu nenabízí (zakladatel u #196); pod ním ano. */
     public function offered(AssistantTurn $turn): bool
     {
         return ! HardCapReached::for($turn);
     }
 
+    /** Jen Hlídač: úsudek vzniká v myšlení nad místností. */
     public function modes(): array
     {
         return [AssistantMode::Watcher];

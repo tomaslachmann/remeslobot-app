@@ -21,6 +21,9 @@ use App\Support\Json\CanonicalJson;
  * vždy chce podpis zařízení a povolení oblasti ho nenahradí (zakladatel 21. 11. 2026: „Podpis vždy
  * (Recommended)“, ADR 0033 a 0042): akce nenese `GrantReplacesSignature`.
  * Třída rizika (na potvrzení, dokud řemeslník oblast nepovolí) plyne z podpisu, značku nepotřebuje.
+ *
+ * TODO(#634): příkaz návrhu `send_quote` potřebuje `fromApproved()` se zprávou podepsanou při souhlasu
+ * s návrhem jako `ChangePriceListItemPrice`; nástroj vždy navrhuje, povolení podpis nenahradí.
  */
 final readonly class SendQuote implements ConcernsCustomer, CustomerNever, ExpectsVersion, RequiresSignature
 {

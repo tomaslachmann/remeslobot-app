@@ -145,7 +145,8 @@ function approvedActionClasses(): array
         // Nahrazení čekající otázky (#397) spojuje dvě volné akce, bez dopadu ven.
         'App\Domain\Proposals\Actions\SupersedeProposal' => $free,
         'App\Domain\Proposals\Actions\WithdrawProposal' => $free,
-        // Nabídka (#273): koncept bez dopadu ven jako data uživatele; odeslání je závazek na povolení.
+        // Nabídka (#273): koncept bez dopadu ven jako data uživatele; odeslání je závazek na povolení,
+        // vždy s podpisem zařízení, který povolení nenahradí (zakladatel 21. 11. 2026: „Podpis vždy“).
         'App\Domain\Quotes\Actions\CreateQuote' => $people,
         'App\Domain\Quotes\Actions\EditQuote' => $people,
         'App\Domain\Quotes\Actions\SendQuote' => $settings,

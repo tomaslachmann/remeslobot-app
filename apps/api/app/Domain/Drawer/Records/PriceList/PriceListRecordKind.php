@@ -24,7 +24,7 @@ use Illuminate\Database\Eloquent\Model;
  * a ve `status` stav položky: nepotvrzená je odlišená, zákazníkovi z ní parťák
  * nic neřekne (CONTEXT: Ceník).
  *
- * TODO(#1295): počet použití položky přibude s nabídkou, do řádku ani čtení zatím nepatří.
+ * TODO(#1295): počet použití položky v nabídkách zatím nikdo nepočítá, do řádku ani čtení proto nepatří.
  * TODO(#523): pracovník bez práva na finance ceník zatím čte jako každý člen; omezení přijde
  * s rolemi.
  *

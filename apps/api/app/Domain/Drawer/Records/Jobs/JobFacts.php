@@ -95,7 +95,8 @@ final readonly class JobFacts
      * nabídku ale nikdo neodpoví do půl sekundy a ztlumení se rozhoduje po 14 dnech, proto se
      * přesnost nevyrovnává (rozhodnutí v 1. kole recenze); testy dávají zprávám výslovný čas.
      *
-     * TODO(#1295): až bude agregát nabídky, čas je odeslání nabídky, ne změna stavu.
+     * TODO(#1295): čas „nabídnuto“ je zatím změna stavu zakázky; má to být odeslání poslední verze nabídky
+     * (`quote_revisions.sent_at`).
      *
      * @param  list<Job>  $jobs
      * @return array<string, array{quotedAt: CarbonImmutable, answeredAfterQuote: bool}>

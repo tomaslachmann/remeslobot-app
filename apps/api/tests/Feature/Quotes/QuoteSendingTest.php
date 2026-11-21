@@ -40,7 +40,7 @@ it('bez platného podpisu nabídka neodejde a nic se nezmění', function (?stri
         ->and(CompanyActions::events($company, 'quote.sent'))->toBe([]);
 })->with(['bez podpisu' => [null], 'neplatný podpis' => ['forged']]);
 
-it('řemeslník se skutečným klíčem nabídku odešle; podpis jiné nabídky nebo verze neplatí', function () {
+it('řemeslník se skutečným klíčem nabídku odešle; podpis jiné nabídky, verze nebo firmy neplatí', function () {
     $company = Companies::create('Hájek');
     $user = Proposals::tradesman($company);
     $actor = Actor::tradesman($company->id, $user);
@@ -51,6 +51,8 @@ it('řemeslník se skutečným klíčem nabídku odešle; podpis jiné nabídky 
 
     expect($send(new SendQuote($other, 1), new SendQuote($id, 1))->outcome)->toBe(Outcome::RejectedSignature)
         ->and($send(new SendQuote($id, 2), new SendQuote($id, 1))->outcome)->toBe(Outcome::RejectedSignature)
+        ->and(app(Actions::class)->run($actor, new SendQuote($id, 1), signature: $key->sign((new SendQuote($id, 1))->signedMessage(Actor::tradesman((string) Str::uuid7(), $user))))->outcome)
+        ->toBe(Outcome::RejectedSignature)
         ->and($send(new SendQuote($id, 1), new SendQuote($id, 1))->outcome)->toBe(Outcome::Ok)
         ->and(Quotes::load($company, $id)->state)->toBe(Quote::SENT);
 });
@@ -86,3 +88,18 @@ it('odmítnutou i prošlou nabídku jde upravit a poslat znovu jako novou verzi'
         ->and(Quotes::load($company, $id)->state)->toBe(Quote::SENT)
         ->and(Quotes::revision($company, $id)->sent_at)->not->toBeNull();
 })->with([Quote::DECLINED, Quote::EXPIRED]);
+
+it('schválenou nabídku s rozpracovaným konceptem nejde odeslat', function () {
+    $company = Companies::create('Hájek');
+    $id = Quotes::create($company);
+    Quotes::run($company, new SendQuote($id, 1));
+    Quotes::run($company, new EditQuote($id, 2, Quotes::content('Rozpracovaná úprava')));
+    CompanyActions::run($company, new RunStatement('update quotes set state = ? where id = ?', [Quote::ACCEPTED, $id]));
+
+    $send = Quotes::run($company, new SendQuote($id, 3));
+
+    expect($send->outcome)->toBe(Outcome::Rejected)->and($send->data['code'])->toBe('quote_closed')
+        ->and(Quotes::revision($company, $id)->revision_no)->toBe(2)
+        ->and(Quotes::revision($company, $id)->sent_at)->toBeNull()
+        ->and(Quotes::load($company, $id)->state)->toBe(Quote::ACCEPTED);
+});

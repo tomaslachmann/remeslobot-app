@@ -145,7 +145,8 @@ it('neplatná editace zachová koncept i odeslanou historii beze změny', functi
     'neplatná platnost' => [fn () => new QuoteContent(Quotes::content()->lines, 'net', '2026-11-05', '2026-02-30'), 'invalid_quote_date'],
     'neznámý základ ceny' => [fn () => new QuoteContent(Quotes::content()->lines, 'unknown', '2026-11-05'), 'invalid_price_basis'],
     'chybějící název' => [fn () => Quotes::content(' '), 'invalid_quote_line'],
-    'název nad 500 znaků' => [fn () => Quotes::content(str_repeat('a', QuoteLine::NAME_LIMIT + 1)), 'invalid_quote_line'],
+    // Pevná mez, ne konstanta: musí sedět s CHECKem `quote_lines_name_check`.
+    'název nad 500 znaků' => [fn () => Quotes::content(str_repeat('a', 501)), 'invalid_quote_line'],
     'neznámý původ' => [fn () => new QuoteContent([
         new QuoteLine('Práce', '20', Unit::SquareMetre, 35000, 'non_payer', null, 'unknown'),
     ], 'net', '2026-11-05'), 'invalid_quote_line'],
@@ -156,3 +157,27 @@ it('neplatná editace zachová koncept i odeslanou historii beze změny', functi
         new QuoteLine('Práce', 'dvacet', Unit::SquareMetre, 35000, 'non_payer', null, 'said'),
     ], 'net', '2026-11-05'), 'invalid_quantity'],
 ]);
+
+it('název o 500 znacích projde kódem i CHECKem databáze', function () {
+    $company = Companies::create('Hájek');
+    $id = Quotes::create($company);
+
+    expect(CompanyActions::run($company, new EditQuote($id, 1, Quotes::content(str_repeat('a', 500))))->ok())->toBeTrue()
+        ->and(mb_strlen(Quotes::lines($company, $id)[0]['name']))->toBe(500);
+});
+
+it('každá položka dostane sazbu své pozice ve výpočtu, i když se sazby liší', function () {
+    $data = json_decode(file_get_contents(__DIR__.'/../../Fixtures/DocumentTotals/payer-net.json'), true, flags: JSON_THROW_ON_ERROR);
+    $line = $data['input']['lines'][0];
+    $data['input']['lines'] = [
+        ['description' => 'Lepidlo', 'vat_mode' => 'standard', 'vat_code' => 'reduced'] + $line,
+        ['description' => 'Pokládka vinylu'] + $line,
+    ];
+    $company = Companies::create('Hájek');
+    $job = Jobs::create($company, People::create($company, 'Jan Novák', '777123456'));
+    $id = CompanyActions::run($company, new CreateQuote($job, Quotes::fixture($data['input'])))->data['quote_id'];
+
+    expect(array_map(fn (array $row) => [$row['position'], $row['name'], $row['vat_code'], $row['vat_rate_bp']], Quotes::lines($company, $id)))
+        ->toBe([[1, 'Lepidlo', 'reduced', 1200], [2, 'Pokládka vinylu', 'standard', 2100]])
+        ->and(array_column(Quotes::revision($company, $id)->totals['lines'], 'vat_rate_bp'))->toBe([1200, 2100]);
+});

@@ -21,6 +21,9 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *
  * Zákaz má přednost: šablona předání, kterou režim pouští, zákazníkovi se zákazem neodejde. Místnost bez člověka
  * (skryté číslo) nastavení nemá.
+ *
+ * TODO(#260): dohoda „nikdy nezahajuj“ (`never_initiate`) se má vynutit tady, vedle zákazu kontaktu, ať je zastavení
+ * zprávy podle zákazníka na jednom místě.
  */
 final readonly class CustomerStop
 {
@@ -45,7 +48,7 @@ final readonly class CustomerStop
     /** @throws ModelNotFoundException */
     public static function refusal(string $roomId, MessageOrigin $origin): ?self
     {
-        return $origin->stoppedByContactRefusal() && RoomCustomer::person($roomId)?->contact_refused === true
+        return $origin->stoppedByContactRefusal() && RoomCustomer::refused($roomId)
             ? new self(ClaimMessage::CONTACT_REFUSED, null, 'Zákazník nechce, aby mu parťák sám psal: odpoví mu, jen když napíše nebo zavolá sám.')
             : null;
     }

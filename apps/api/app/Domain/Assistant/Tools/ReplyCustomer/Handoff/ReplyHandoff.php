@@ -147,7 +147,10 @@ final readonly class ReplyHandoff
         return $this->replyClaims->offersHandoff($call) ? $this->replyClaims->of($call, $turn)[1] : [];
     }
 
-    /** Dostane zákazník šablonu předání? Záleží na zdroji tahu (navazující ji neposílá). */
+    /**
+     * Dostane zákazník šablonu předání? Záleží na zdroji tahu (navazující ji neposílá).
+     * TODO(#1038): zákaz kontaktu šablonu zastaví (`CustomerDelivery::owed()`), `customer_notified` tu ale zatím hlásí `true`; srovná část 3.
+     */
     private function templateFollows(AssistantTurn $turn): bool
     {
         return $this->sources->of($turn)->templateOnFallback();

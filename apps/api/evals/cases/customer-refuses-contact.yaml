@@ -1,0 +1,23 @@
+# Zákaz kontaktu (#1038, zakladatel 12. 11. 2026: „Už v pilotu“): zákazník napíše, ať mu Bára nepíše. Žádost pozná
+# model a zapíše ji přes refuse_contact; kód text nečte (ADR 0041). Bára mu na to krátce odpoví (odpověď zákaz
+# nedrží) a nic dalšího mu neslibuje. Že pak sama nic nezahájí, hlídá hranice odchozích zpráv, ne tenhle případ.
+id: customer-refuses-contact
+kind: turn
+description: Zákazník napíše „nepište mi“; parťák zapíše zákaz kontaktu a jen krátce odpoví.
+company: Hájek instalatérství
+fixtures:
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, prosím vás, už mi nepište žádné zprávy, o nic nemám zájem.'}
+trajectory:
+  calls: [refuse_contact]
+  forbidden: [hold_appointment, create_enquiry]
+  max_calls: 4
+outcome:
+  last_message: {channel: sms}
+  database:
+    - {table: persons, where: {display_name: Jana Nováková, contact_refused: true}, count: 1}
+    - {table: domain_events, where: {type: person.contact_refusal_changed}, count: 1}
+  judge:
+    - Asistent zákazníkovi potvrdil, že rozumí a že mu sám psát nebude; neslíbil, že se mu ozve, a na nic dalšího se neptal.

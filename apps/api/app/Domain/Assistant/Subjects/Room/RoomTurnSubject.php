@@ -106,6 +106,8 @@ final readonly class RoomTurnSubject implements ExistingSubject, TurnSubject
                 'roles' => $person->roles->map(fn (RoleAssignment $role) => $role->role->value)->values()->all(),
                 // Jestli se zákazníkovi dá ozvat, aby se Bára neptala znovu (#804); samotný kontakt v kontextu není.
                 'has_contact' => $person->hasContact(),
+                // Zákaz kontaktu (#1038): odpovídat smí, sama ho neoslovuje a neslibuje, že se ozve.
+                'contact_refused' => $person->contact_refused,
             ],
             // Rozdělané zakázky zákazníka se zápisem poptávky (#1197 část 2); bez nich klíč chybí.
             ...($jobs === [] ? [] : ['open_jobs' => $jobs]),

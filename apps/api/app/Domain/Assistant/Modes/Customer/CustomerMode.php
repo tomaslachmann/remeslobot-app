@@ -223,7 +223,7 @@ final readonly class CustomerMode implements TurnMode
 
     /**
      * Šablonu dostane, když tah má vstup, na který odpovídá, a zákazníkovi ještě neodešla odpověď:
-     * tah předá zákazníkovi nejvýš jednu zprávu (invariant §1.3), i když skončí zálohou až po ní.
+     * tah předá zákazníkovi nejvýš jednu zprávu (invariant §1.3), i když skončí zálohou až po ní. TODO(#1038): zákaz kontaktu ne (část 3).
      */
     public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
     {

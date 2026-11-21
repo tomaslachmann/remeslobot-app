@@ -4,6 +4,7 @@ namespace App\Domain\Rooms;
 
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\Identifiers\IdentifierTypes;
+use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Channels\Email\EmailChannel;
@@ -32,6 +33,7 @@ use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
 use App\Domain\Rooms\Outbound\Limits\OutboundLimit;
 use App\Domain\Rooms\Outbound\Limits\OutboundLimits;
 use App\Domain\Rooms\Outbound\Origins\Assistant\AssistantOrigin;
+use App\Domain\Rooms\PersonMerge\RoomsMergeStep;
 use App\Domain\Rooms\Outbound\Origins\Handoff\HandoffOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
@@ -102,6 +104,7 @@ final class RoomsServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->tag([StorefrontChannel::class, SmsChannel::class, EmailChannel::class, PhoneChannel::class, ShareChannel::class], self::CHANNELS);
+        $this->app->tag([RoomsMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
 
         // Channels má vlastní konstruktor (křížová kontrola s druhy identifikátorů).
         $this->app->singleton(Channels::class, fn (Application $app) => new Channels($app->tagged(self::CHANNELS), $app->make(IdentifierTypes::class)));

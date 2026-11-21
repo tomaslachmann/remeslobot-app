@@ -6,10 +6,13 @@ use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
 use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
+use Tests\Support\Actions\InsertRow;
 use Tests\Support\AppProcess;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Rooms;
@@ -55,6 +58,8 @@ function lockTestCompany(): Company
 {
     $a = Companies::create('Hájek podlahy');
     Outbound::window($a, array_fill_keys([1, 2, 3, 4, 5], InitiationWindow::DAYTIME) + [6 => [], 7 => []]);
+    // Okno je dohoda (#260), řádek nastavení s privilegii, které test souběžně mění, firma dostane zvlášť.
+    CompanyActions::run($a, new InsertRow('outbound_settings', ['id' => (string) Str::uuid7(), 'company_id' => $a->id]));
 
     return $a;
 }

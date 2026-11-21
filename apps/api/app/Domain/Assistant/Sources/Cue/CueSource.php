@@ -70,7 +70,8 @@ final readonly class CueSource implements TurnSource
         $merged = [];
         $seen = $level = array_map(fn (AssistantCue $cue) => $cue->id, $taken);
         while ($level !== []) {
-            // Navštívené se nečtou znovu: odkazy tvoří strom, ale případný cyklus by smyčku nezacyklil.
+            // Navštívené se nečtou znovu, pro případ cyklu. Pojistka nemá test, protože cyklus nejde založit: každý podnět má
+            // jediný `merged_into` a podnět tahu (`thought`) žádný, takže odkazy dosažitelné z něj tvoří strom.
             $next = AssistantCue::query()->whereIn('merged_into', $level)->whereNotIn('id', $seen)->get()->all();
             $merged = [...$merged, ...$next];
             $level = array_map(fn (AssistantCue $cue) => $cue->id, $next);

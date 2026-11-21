@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Celá firma (porada, #263): kdo to je, kolik má otevřených zakázek a kde je Bára vůči stropům útraty firmy
- * (`spending_cap`: below, soft, hard, #196; porada podle toho jedná jinak), a firemní dohody. Čekající a vyřízené karty jsou v rozhovoru vlastníka (jeho ID je subjekt návrhů). Otevřené věci
+ * (`spending_cap`: below, soft, hard, #196; porada podle toho jedná jinak), a firemní dohody. Otevřené věci
  * napříč lidmi, dnešní a zítřejší termíny a rozhodnutí od poslední porady přinášejí moduly otevřených věcí podle
  * `company_wide` ({@see Dossier}). Kolik zakázek se do složky nevešlo, říká `open_jobs`; zbytek si Bára přečte
  * nástroji pro záznamy.

@@ -29,7 +29,7 @@ use Illuminate\Support\Facades\DB;
  * Složka subjektu (CONTEXT: Složka; ADR 0044): co Bára o člověku, zakázce nebo firmě ví, než se
  * sama od sebe rozhodne, jestli se ozvat. Vrstva 5 kontextu myslícího tahu. Skládá ji kód, ne model:
  * stejná data dají stejnou složku. Je to přehled, jaký by si udělala asistentka, ne výpis tabulek:
- * kdo to je, co je otevřené, co si se zákazníkem psali, co už udělala a rozhodla, co si pamatuje,
+ * kdo to je, co je otevřené, jak řemeslník vyřídil její karty, co si se zákazníkem psali, co už udělala a rozhodla, co si pamatuje,
  * co s řemeslníkem platí a kolik je hodin. Cíl do 3 000 tokenů: za poslední {@see self::DAYS} dní,
  * nejvýš {@see self::PER_PART} položek na část, zprávy zkrácené na {@see self::BODY_LENGTH} znaků.
  *
@@ -60,6 +60,7 @@ final readonly class Dossier
         private OpenItems $openItems,
         private RoomTimeline $timeline,
         private DossierDecisions $decisions,
+        private DossierSettledCards $settledCards,
         private DossierAgreements $agreements,
         private DossierClock $clock,
         private Steps $steps,
@@ -87,6 +88,7 @@ final readonly class Dossier
         $dossier = [
             'who' => $focus['who'],
             'open_items' => $this->openItems->of($focus, $now, self::PER_PART),
+            'settled_cards' => $this->settledCards->of($focus['proposal_subject'], $focus['subject_ids'], $since, $timezone),
             'recent_messages' => $this->messages($focus, $since, $timezone),
             'what_you_did' => $this->steps($turn->subjectType, $focus, $since, $timezone),
             'what_you_decided' => $this->decided($turn->subjectType, $focus['subject_ids'], $since, $timezone),

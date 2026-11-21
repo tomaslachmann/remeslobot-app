@@ -40,7 +40,6 @@ final readonly class StoredDossierDecisions implements DossierDecisions
         $since = is_string($last) ? CarbonImmutable::parse($last) : $fallbackSince;
 
         return array_values(AssistantDecision::query()
-            ->where('subject_type', '!=', $exceptType)
             ->whereIn('kind', [DecisionKind::Silent->value, DecisionKind::Revisit->value])
             ->where('created_at', '>', $since->format('Y-m-d H:i:s.uP'))
             ->where('created_at', '<=', $until)

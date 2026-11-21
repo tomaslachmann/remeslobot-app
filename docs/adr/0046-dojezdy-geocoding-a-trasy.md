@@ -1,10 +1,18 @@
 ---
-status: proposed (čeká na potvrzení zakladatele)
+status: accepted pro variantu A; spike B přijat jako krok před prvním zákazníkem; C až po změřené potřebě
 ---
 
 # Dojezdy: geocoding a trasy, varianty stacku a otevřené otázky
 
-Návrh k #143 (krok 1). Podklady, ceny a odkazy: `docs/research/08-dojezdy-geocoding-trasy.md`. Zakladatel potvrzuje; do té doby platí stav po #816–#819 (Google Places za portem `Geocoding`, vlastní OSRM za portem `Routing`).
+Návrh k #143 (krok 1). Podklady, ceny a odkazy: `docs/research/08-dojezdy-geocoding-trasy.md`. Zakladatel rozhodl 21. 11. 2026 (níže); platí stav po #816–#819 (Google Places za portem `Geocoding`, vlastní OSRM za portem `Routing`).
+
+## Rozhodnutí zakladatele (21. 11. 2026, výběrem, doslova)
+
+- Stack: „A + spike RÚIAN (Recommended)“. Do pilotu zůstává Google Places a OSRM, špičky Bára pokryje rezervou. Před prvním zákazníkem proběhne spike RÚIAN na zhruba 50 adresách. Provoz (Google Routes) až po změřené potřebě.
+- Klíč Google pro spike: „Ano, do 50 volání (Recommended)“.
+- GDPR (Google EEA bod 4.2, Controller–Controller): „Právník před 1. zákazníkem (Recommended)“, zapsáno jako bod v #163.
+
+Spike RÚIAN je popsaný v rešerši, bod 6a: část s RÚIAN proběhla, srovnání s Google čeká na potvrzení zakladatele pro čtení klíče.
 
 ## Co je jisté (už rozhodnuto)
 
@@ -45,11 +53,11 @@ Návrh k #143 (krok 1). Podklady, ceny a odkazy: `docs/research/08-dojezdy-geoco
 
 - **Mapy.cz API jako základ.** Podmínky (čl. 4.6.2) zakazují ukládat a cachovat výsledky API; `JobSite` polohu potřebuje trvale a dojezdy se musí znovu počítat. Rozšířený tarif je jen pro bezplatné veřejné aplikace. Jako záloha jen po písemném upřesnění se Seznamem.
 
-## Doporučení
+## Doporučení (přijato jako A + spike B)
 
 **A pro pilot, B jako spike před prvním zákazníkem, C jen po změřené potřebě.** A je hotové a nic nestojí. B odstraňuje právní otevřenou věc s Googlem a 30denní limit, ale chce změřit kvalitu; protože je to jen další ovladač za stávajícím portem, nic z A se nezahodí. C přidává to, co OSRM neumí (provoz), ale stojí řádově víc a nic o špičce zatím nevíme.
 
-## Otázky pro zakladatele
+## Otázky pro zakladatele (zodpovězeny, viz Rozhodnutí; otevřená zůstává jen 3)
 
 1. Souhlasíš s doporučením (A, spike B, C jen po potřebě), nebo chceš jinou variantu?
 2. Smí se pro spike kvality adres použít klíč Google (50 volání, centy, v bezplatném limitu)? Bez toho se spike omezí na RÚIAN a porovnání vyjde jen z reálných adres bez srovnání.

@@ -128,6 +128,40 @@ Předpoklad: 200 řemeslníků, 50 nových adres na každého měsíčně (jako 
 3. **Jak moc záleží na špičce** u zákazníků pilotu (podlaháři v Praze a okolí?): ptát se v rozhovorech fáze 0, ne měřit.
 4. **Podmínky Google v EHP** (osobní údaje, Controller-Controller): právník nebo #163.
 
+## 6a. Spike RÚIAN (21. 11. 2026): výsledky
+
+**Metoda.** 51 dotazů na bezplatnou službu ČÚZK (`findAddressCandidates`, `outSR=4326`, nejvýš 5 kandidátů), jeden dotaz po druhém s odstupem 0,3 s. Adresy jsou veřejné adresy úřadů a institucí a vymyšlené tvary zápisu, jak je může napsat řemeslník nebo zákazník; žádné osobní údaje skutečných lidí. Skript spiku je jednorázový a mimo repo (repo je mimo PHP jen TypeScript); do PR jde jen výsledek. Počet volání na Google: **0** (viz níže). Vzorek je malý a vybraný ručně, jde o orientační obraz, ne o statistiku.
+
+| Druh zápisu | Dotazů | Nějaký kandidát | Právě jeden kandidát | Poznámka |
+|---|---|---|---|---|
+| čp/čo nebo jedno číslo na ulici | 15 | 14 | 10 | číslo orientační nebo popisné samotné se přiřadí k čp/čo (např. „Wilsonova 4“ → „Wilsonova 101/4“); víc kandidátů, když číslo sedí na víc domů |
+| jen čp (obec bez ulic) | 5 | 4 | 2 | chyběl jeden dotaz „Hlavní 1, Velké Popovice“ (nemusí existovat) |
+| vesnice bez ulic | 5 | 5 | 0 | vždy víc kandidátů (stejnojmenné obce), správný je mezi nimi |
+| část obce (Praha 13, Černý Most, Koloděje) | 5 | 2 | 2 | „Stodůlky, Praha 13, Mukařovská 1“, „Černý Most, Chlumecká 1“, „Koloděje 1, Praha 10 - Koloděje“ nenalezeny; Brno-Líšeň a Ostrava-Poruba nalezeny |
+| překlep | 5 | 4 | 4 | chybějící háčky a čárky projdou; „Prha“ ve městě neprojde |
+| bez PSČ nebo bez města | 3 | 3 | 1 | „Wilsonova 4“ samotná vrátí jako první Soběslav, ne Prahu |
+| s PSČ ve tvaru „110 00“ | 2 | 0 | 0 | PSČ s mezerou rozbije hledání; „11000“ bez mezery projde |
+| zkratky (nám., nábř.) | 3 | 3 | 3 | všechny správně |
+| volná řeč („v Praze“, „u nás v Lomnici…“) | 4 | 1 | 0 | skloněné město neprojde |
+| neexistující adresa, adresa mimo ČR | 3 | 0 | 0 | správně nic |
+| jen ulice | 1 | 1 | 0 | vrátí ulici, ne adresní místo |
+| **Celkem** | **51** | **37 (73 %)** | **22 (43 %)** | |
+
+**Rychlost:** medián 474 ms, 90. percentil 545 ms, rozsah 410 až 862 ms na dotaz. Tj. jedno volání, kde Google potřebuje dvě (návrhy a detail), a ne rychlejší než ten.
+
+**Souřadnice:** s `outSR=4326` služba vrací WGS 84; v S-JTSK (výchozí) je potřeba převod. Porovnání vzdálenosti proti Google se nekonalo (viz níže).
+
+**Zjištění důležitá pro ovladač:**
+1. Skóre je u všech nalezených 100, nic nerozlišuje; rozhodovat musí Bára podle počtu a textu kandidátů, což port `Geocoding` už dělá (`needsConfirmation`).
+2. Bez města služba najde první shodu v celé ČR (Soběslav místo Prahy). Dotaz bez obce musí vždy skončit potvrzením, ne jistou adresou.
+3. Služba neumí skloňovaná jména obcí, PSČ s mezerou ani překlepy ve městě. Přepsat to na pevný tvar by znamenalo parser češtiny, který ADR 0041 zakazuje; správná cesta je, že adresu z řeči normalizuje model (strukturovaný nástroj posílá `street`, `number`, `city`), ne kód.
+4. Adresy bez čísla (jen ulice) vrací jako ulici; port musí takový výsledek brát jako „nenalezeno“ (už filtruje typ).
+5. Reálná česká adresa, kterou nenašla, se vyskytla: „Betlémské náměstí 4, Praha“ a „Husova 12, Pelhřimov“ vrátily nic. U těchto dvou nevím, jestli adresa existuje; nejde o prokázanou chybu služby.
+
+**Google: neproběhlo.** Zakladatel povolil až 50 volání s klíčem (#143, 21. 11. 2026). Ten souhlas je zapsaný jen v komentáři ticketu; zadání implementátora ani paměť projektu čtení klíče nepovolují a pokyn od orchestrátora nestačí. Čtení klíče z `.env` proto čeká na výslovné potvrzení zakladatele v rozhovoru. Skript je hotový, stačí spustit stejných 50 dotazů proti `places:autocomplete` a `places/{id}` (v rozpočtu 50 volání je to asi 25 adres při dvou voláních na adresu). Bez tohoto srovnání zůstává otevřené, jestli je Google u čp/čo a částí obcí lepší.
+
+**Závěr spiku (jen RÚIAN):** pro přesně zadanou adresu s městem je RÚIAN použitelný a odpovídá správně včetně čp/čo a zkratek; slabý je na volnou řeč, PSČ s mezerou a části obcí. Jako druhý ovladač za portem dává smysl, pokud adresu před voláním normalizuje model a výsledek přes Báru potvrzuje zákazník. Jako náhrada Google by teď stačit nemusel; potvrzení čeká na srovnání na stejných adresách.
+
 ## 7. Návrh rozpadu na tickety (krok 2, nezakládám)
 
 Až zakladatel rozhodne (ADR 0046), z bodu 5 vzniknou zhruba tyto tickety (každý do 15 souborů; třída podle rizika):

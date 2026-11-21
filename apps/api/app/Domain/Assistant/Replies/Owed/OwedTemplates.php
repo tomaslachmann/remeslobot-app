@@ -90,7 +90,10 @@ final readonly class OwedTemplates
      * rozhodl) a stažená s rozhodnutím nebo kartou (strop, „mluvím jen já“, zákaz kontaktu, stáří). Pokusem není
      * nedoručená a stažená z tahu, který vrácení přiřazení zneplatnilo ({@see UnassignRoom::REPLY_WITHDRAWN}, #692):
      * nový tah má zákazníkovi na tutéž zprávu odpovědět znovu (rozhodnutí orchestrátora 21. 11. 2026, review #1277 S1).
-     * Přeověření a konec platnosti stahují jen zahajované zprávy, které na zprávu zákazníka neodpovídají.
+     * Stažení přeověřením a koncem platnosti se tu nerozlišuje, protože šablonu, kterou pravidlo hlídá, k téže zprávě
+     * nestáhne: přeověření `customer_wrote` stahuje jen tehdy, když zákazník napsal znovu, a další šablona pak odpovídá
+     * na jinou zprávu (jiné `reply_to_id`); konec platnosti (`past_valid_until`) šablony předání a potvrzení přijetí
+     * nemají (review #1277 kolo 3 L2).
      */
     private function attempted(string $roomId, string $template, string $replyTo): bool
     {

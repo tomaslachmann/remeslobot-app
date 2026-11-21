@@ -31,4 +31,18 @@ final readonly class JobScopeType implements ScopeType
     {
         return $target->jobId === $scopeId;
     }
+
+    /** Název zakázky a jméno jejího zákazníka. */
+    public function label(string $scopeId): string
+    {
+        $job = Job::query()->with('customer.identifiers')->findOrFail($scopeId);
+        $customer = $job->customer?->shownName();
+
+        return "zakázka „{$job->title}“".($customer === null ? '' : " ({$customer})");
+    }
+
+    public function customerId(?string $scopeId): ?string
+    {
+        return $scopeId === null ? null : AggregateLookup::find(Job::class, $scopeId)->customer_person_id;
+    }
 }

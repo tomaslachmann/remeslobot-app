@@ -74,6 +74,8 @@ const TOOL_ARGUMENTS = [
     'notify_tradesman' => ['text'],
     // Místnost je subjekt tahu (#478); `clues` jsou jen vodítko pro kontrolu stranou.
     'propose_room_assignment' => ['clues'],
+    // Jen režim řemeslníka (#261): člověka nebo zakázku rozsahu ověří kód ve firmě tahu; návrh jde do jeho rozhovoru.
+    'propose_rule' => ['kind', 'scope', 'scope_id', 'sentence'],
     // Zákazníka dává místnost tahu (#1038); model říká jen, jestli zákaz zapsat, nebo zrušit.
     'refuse_contact' => ['refused'],
     'relay_customer_note' => ['about_money', 'text'],

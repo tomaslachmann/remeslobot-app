@@ -31,4 +31,15 @@ final readonly class PersonScopeType implements ScopeType
     {
         return $target->personId === $scopeId;
     }
+
+    /** Jméno, jak ho Bára ukazuje (s identifikátorem, ať se stejná jména rozeznají). */
+    public function label(string $scopeId): string
+    {
+        return Person::query()->with('identifiers')->findOrFail($scopeId)->shownName() ?? 'člověk bez jména a kontaktu';
+    }
+
+    public function customerId(?string $scopeId): ?string
+    {
+        return $scopeId === null ? null : AggregateLookup::find(Person::class, $scopeId)->id;
+    }
 }

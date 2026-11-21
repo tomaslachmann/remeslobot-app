@@ -35,8 +35,9 @@ use App\Support\Tenancy\CompanyContext;
  * Co je drobnost a co mění, jak Bára jedná se zákazníkem nebo jaké dává ceny a slevy, posoudí
  * Bára a řekne to polem `affects_customer_or_money`; kód směruje jen podle něj a text nečte
  * (ADR 0041). Bez potvrzení se pamatují jen drobnosti (K5). Co mění jednání se zákazníkem, ceny
- * nebo slevy, se neuloží a Bára řemeslníkovi po pravdě řekne, že si to zatím zapsat neumí
- * (zakladatel 9. 11. 2026: „remember hned, dohody s #261“). Fakt s částkou drobnost je.
+ * nebo slevy, se jako paměť neuloží: je to dohoda a Bára ji navrhne nástrojem `propose_rule`
+ * (zakladatel 18. 11. 2026: „Dohoda, poznámka = paměť (Recommended)“, #261). Fakt s částkou
+ * drobnost je.
  *
  * Že je drobnost o penězích („Novák dluží 12 400 Kč“), řekne Bára polem `about_money` (#975); kód
  * text nečte. Takovou paměť pak slyší jen vlastník firmy ({@see MemoryAudience}). Paměť vznikne
@@ -55,8 +56,9 @@ final readonly class RememberTool implements TurnTool
 {
     public const string NAME = 'remember';
 
-    /** TODO(#261): co mění jednání se zákazníkem, ceny nebo slevy, půjde jako návrh dohody (`propose_rule`). */
-    public const string NOT_YET = 'Nic se neuložilo. Tohle mění, jak jednáš se zákazníkem, nebo jaké dáváš ceny a slevy, a to si zatím zapsat neumíš. Řekni to řemeslníkovi po pravdě a neslibuj, že se tím budeš řídit.';
+    /** Co mění jednání se zákazníkem, je dohoda (#261): Bára ji navrhne přes `propose_rule`. TODO(#746): text pro model bez evalu. */
+    public const string AGREEMENT = 'Nic se neuložilo jako paměť: mění to, jak jednáš se zákazníkem, a to je dohoda. '
+        .'Navrhni ji řemeslníkovi nástrojem propose_rule, potvrdí ji a pak se tím budeš řídit. Ceny a slevy dohodou neslibuj, ty potvrzuje vždy on.';
 
     public const string REMEMBERED = 'Zapamatováno. Řemeslníkovi řekni, k čemu to patří, ať případnou záměnu hned pozná.';
 
@@ -65,8 +67,8 @@ final readonly class RememberTool implements TurnTool
         .'příště mu to neřekneš a opravit ani zapomenout to s ním nepůjde. Řekni mu to.';
 
     private const string DESCRIPTION = 'Zapamatuješ si drobnost, kterou ti řemeslník řekl: fakt, jeho zvyk, nebo jeho slovo. '
-        .'Řekni, ke komu nebo k čemu patří. Co mění, jak jednáš se zákazníkem, nebo jaké dáváš ceny a slevy, drobnost není: '
-        .'pošli to s affects_customer_or_money true a podle výsledku to řemeslníkovi řekni.';
+        .'Řekni, ke komu nebo k čemu patří. Co mění, jak jednáš se zákazníkem, nebo jaké dáváš ceny a slevy, drobnost není, '
+        .'je to dohoda: navrhni ji přes propose_rule (když to sem pošleš s affects_customer_or_money true, nic se neuloží a výsledek tě tam pošle).';
 
     public const string NOTHING_REPLACED = HeldMemoryAddress::NOT_HELD.' Nic se neuložilo.';
 
@@ -122,9 +124,9 @@ final readonly class RememberTool implements TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        // Paměť vznikne jen s výslovným `false`; cokoli jiného se neuloží.
+        // Paměť vznikne jen s výslovným `false`; cokoli jiného je dohoda pro `propose_rule`.
         if (($call->input['affects_customer_or_money'] ?? null) !== false) {
-            return new ToolOutcome(self::NOT_YET);
+            return new ToolOutcome(self::AGREEMENT);
         }
         $actions = app(Actions::class);
         $earlier = $actions->completed($run->actor(), RememberMemory::class, $run->idempotencyKey);

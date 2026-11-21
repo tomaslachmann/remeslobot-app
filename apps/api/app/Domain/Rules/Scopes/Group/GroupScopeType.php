@@ -31,4 +31,18 @@ final readonly class GroupScopeType implements ScopeType
     {
         return in_array(PersonGroup::from($scopeId), $target->groups, true);
     }
+
+    /** Skupina lidí, česky pro řemeslníka (jen popisek). */
+    public function label(string $scopeId): string
+    {
+        return match (PersonGroup::from($scopeId)) {
+            PersonGroup::Regular => 'stálí zákazníci',
+            PersonGroup::New => 'noví zákazníci',
+        };
+    }
+
+    public function customerId(?string $scopeId): null
+    {
+        return null;
+    }
 }

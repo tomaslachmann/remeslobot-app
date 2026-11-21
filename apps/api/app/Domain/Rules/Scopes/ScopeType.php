@@ -3,6 +3,7 @@
 namespace App\Domain\Rules\Scopes;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\RulesServiceProvider;
 use App\Domain\Rules\RuleTarget;
 use App\Support\Registry\Named;
@@ -28,4 +29,20 @@ interface ScopeType extends Named
 
     /** Platí rozsah s tímto `scope_id` pro koho se ptáme? */
     public function covers(string $scopeId, RuleTarget $target): bool;
+
+    /**
+     * Pro koho rozsah s uloženým `scope_id` platí, v 1. pádě pro řemeslníka na kartě dohody (#261):
+     * jméno z databáze, nikdy od modelu. Ve firmě z kontextu.
+     *
+     * @throws ModelNotFoundException
+     */
+    public function label(string $scopeId): string;
+
+    /**
+     * Zákazník, kterého se dohoda na rozsahu týká (člověk, zákazník zakázky), nebo `null`, když
+     * se netýká jednoho zákazníka ({@see AgreeRule::customerId()}). Ve firmě z kontextu.
+     *
+     * @throws ModelNotFoundException
+     */
+    public function customerId(?string $scopeId): ?string;
 }

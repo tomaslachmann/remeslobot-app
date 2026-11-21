@@ -2,6 +2,8 @@
 
 namespace App\Domain\Appointments;
 
+use App\Domain\People\PeopleServiceProvider;
+use App\Domain\Appointments\Offers\PersonMerge\TimeOffersMergeStep;
 use App\Domain\Actions\ActionsServiceProvider;
 use App\Domain\Appointments\Calendar\StoredAppointments;
 use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
@@ -69,6 +71,7 @@ final class AppointmentsServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        $this->app->tag([TimeOffersMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
         $this->app->tag([SurveyRule::class, WorkRule::class], self::KINDS);
         $this->app->tag([TradesmanParty::class, CustomerLinkParty::class, AssistantParty::class, SystemParty::class], self::PARTIES);
         $this->app->tag([ExpireHold::class, HoldExpiring::class, EscalateUnconfirmed::class, ReleaseUnconfirmed::class, EndAppointment::class], self::TIMERS);

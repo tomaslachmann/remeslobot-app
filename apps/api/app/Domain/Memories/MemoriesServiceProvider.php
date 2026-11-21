@@ -2,6 +2,8 @@
 
 namespace App\Domain\Memories;
 
+use App\Domain\People\PeopleServiceProvider;
+use App\Domain\Memories\PersonMerge\MemoriesMergeStep;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Memories\Events\MemoryForgotten;
 use App\Domain\Memories\Events\MemoryRemembered;
@@ -37,6 +39,7 @@ final class MemoriesServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        $this->app->tag([MemoriesMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
         MemoryTraces::bind($this->app, self::TRACES);
         $this->app->tag([MemoryRemembered::class, MemoryForgotten::class], EventsServiceProvider::TYPES);
         $this->app->tag([TradesmanRecall::class, UnboundRecall::class, PersonRecall::class, JobRecall::class], self::RECALL_SUBJECTS);

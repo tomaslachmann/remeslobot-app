@@ -2,6 +2,8 @@
 
 namespace App\Domain\Jobs;
 
+use App\Domain\People\PeopleServiceProvider;
+use App\Domain\Jobs\PersonMerge\JobsMergeStep;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Jobs\Events\JobContactAdded;
 use App\Domain\Jobs\Events\JobContactRemoved;
@@ -17,6 +19,7 @@ final class JobsServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->tag([JobsMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
         $this->app->tag([
             JobCreated::class,
             JobStatusChanged::class,

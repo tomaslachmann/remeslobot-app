@@ -62,8 +62,10 @@ final class QuoteRevision extends Model
             'totals' => $totals->toArray(),
         ])->save();
 
-        // Pořadí položek je pořadí výpočtu: sazba položky je na stejném indexu v součtech.
-        foreach (array_values($content->lines) as $position => $line) {
+        // Pořadí položek je pořadí výpočtu: sazba položky je na stejném indexu v součtech. Index se počítá,
+        // ne bere z klíčů pole, takže sedí i u pole, které za běhu není seznam.
+        $position = 0;
+        foreach ($content->lines as $line) {
             DB::table('quote_lines')->insert([
                 'id' => (string) Str::uuid7(),
                 'company_id' => $quote->company_id,
@@ -79,6 +81,7 @@ final class QuoteRevision extends Model
                 'vat_rate_bp' => $totals->lines[$position]['vat_rate_bp'],
                 'origin' => $line->origin,
             ]);
+            $position++;
         }
 
         return $revision;

@@ -99,12 +99,13 @@ function ruleAnswer(Appointments $scene, string $decision): string
  * Volání `propose_rule` přímo, mimo bránu a schéma vstupu, v posledním tahu rozhovoru: co hlídá
  * nástroj sám (review #1265 L4).
  */
-function ruleDefer(Appointments $scene, array $input): Deferral|ToolOutcome
+function ruleDefer(Appointments $scene, array $input, bool $withPriceFlag = true): Deferral|ToolOutcome
 {
+    $input = $withPriceFlag ? ['about_price_or_discount' => false, ...$input] : $input;
     $turn = new AssistantTurn((string) Str::uuid7(), $scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
     $run = new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($scene->company->id, $scene->workerId));
 
-    return app(ProposeRuleTool::class)->defer(new ToolCall('call_direct', ProposeRuleTool::NAME, json_encode(['about_price_or_discount' => false, ...$input], JSON_THROW_ON_ERROR)), $run);
+    return app(ProposeRuleTool::class)->defer(new ToolCall('call_direct', ProposeRuleTool::NAME, json_encode($input, JSON_THROW_ON_ERROR)), $run);
 }
 
 /** @return list<array<string, mixed>> uložené verze dohod firmy */
@@ -254,6 +255,14 @@ it('dohoda o ceně nebo slevě se nenavrhne: Bára dostane pravdivý důvod', fu
         ->and(ruleCards($this->scene))->toBe([]);
 });
 
+it('bez výslovného about_price_or_discount false se nic nenavrhne ani přímo mimo schéma', function () {
+    $outcome = ruleDefer($this->scene, ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'company'], withPriceFlag: false);
+
+    expect($outcome)->toBeInstanceOf(ToolOutcome::class)
+        ->and([$outcome->text, $outcome->isError])->toBe([ProposeRuleTool::NO_PRICE_RULES, true])
+        ->and(ruleCards($this->scene))->toBe([]);
+});
+
 // Vynucené druhy přijdou s #260 (šablona kanonické věty a jejich cesta zápisu).
 it('katalog nabízí jen druhy, které kód nevynucuje, a jejich popis z modulu druhu', function () {
     $schema = json_decode(app(TurnTools::class)->get(ProposeRuleTool::NAME)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
@@ -286,14 +295,29 @@ it('remember s dopadem na zákazníka nic neuloží a pošle Báru k propose_rul
         ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('memories')->count()))->toBe(0);
 });
 
-it('remember se slevou nic neuloží a k propose_rule Báru nepošle: slevu dává řemeslník na dokladu', function () {
+// Review #1265 kolo 2 S1 (a): ceny a slevy hlídá jen propose_rule; pokyn o penězích, který cenou není, projde jako dohoda.
+it('„Faktury připomínej 3 dny po splatnosti“: remember pošle k propose_rule i s about_money, dohoda vznikne', function () {
+    $model = TradesmanTurns::ask($this->scene, 'Faktury připomínej 3 dny po splatnosti.', [
+        Reply::withToolCall(RememberTool::NAME, ['subject' => 'none', 'kind' => 'preference', 'text' => 'Faktury připomínat 3 dny po splatnosti.', 'affects_customer_or_money' => true, 'about_money' => true], id: 'call_remember'),
+        Reply::withText('Navrhnu ti to jako dohodu.'),
+    ]);
+    ruleCall($this->scene, 'Ano, navrhni.', ['kind' => 'free', 'sentence' => 'Faktury připomínej 3 dny po splatnosti.', 'scope' => 'company']);
+
+    expect(ruleResult($model))->toBe([RememberTool::AGREEMENT, false])
+        ->and(ruleCards($this->scene)[0]['payload']['text'])->toBe('Mám se tím řídit? „Faktury připomínej 3 dny po splatnosti.“ Platí pro: celá firma.')
+        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('memories')->count()))->toBe(0);
+});
+
+it('„Svobodovi slevu 10 %“: remember pošle k propose_rule, a ten ji odmítne pravdivým důvodem', function () {
     $model = TradesmanTurns::ask($this->scene, 'Svobodovi dávej slevu 10 %.', [
         Reply::withToolCall(RememberTool::NAME, ['subject' => 'none', 'kind' => 'preference', 'text' => 'Svobodovi dávat slevu 10 %.', 'affects_customer_or_money' => true, 'about_money' => true], id: 'call_remember'),
-        Reply::withText('Slevu jako pravidlo nastavit nejde.'),
+        Reply::withText('Navrhnu ti to.'),
     ]);
+    $proposed = ruleCall($this->scene, 'Ano.', ['kind' => 'free', 'sentence' => 'Svobodovi dávej slevu 10 %.', 'scope' => 'company', 'about_price_or_discount' => true]);
 
-    expect(ruleResult($model))->toBe([ProposeRuleTool::NO_PRICE_RULES, false])
-        ->and(ProposeRuleTool::NO_PRICE_RULES)->not->toContain(ProposeRuleTool::NAME)
+    expect(ruleResult($model))->toBe([RememberTool::AGREEMENT, false])
+        ->and(ruleResult($proposed))->toBe([ProposeRuleTool::NO_PRICE_RULES, true])
+        ->and(ruleCards($this->scene))->toBe([])
         ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('memories')->count()))->toBe(0);
 });
 
@@ -311,6 +335,30 @@ it('na rozsahu už platí dohoda téhož druhu: Bára ji nejdřív dostane s ID 
         ->and($inForce)->toHaveCount(1)
         ->and($inForce[0])->toMatchArray(['id' => $old, 'sentence' => OFFERS])
         ->and($inForce[0]['valid_from'])->toMatch('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+0[12]:00$/')
+        ->and(ruleCards($this->scene))->toBe([]);
+});
+
+it('výpis platných dohod na rozsahu je od novější a nese jen ten rozsah', function () {
+    $older = Rules::id(Rules::agree($this->scene->company, 'free', 'company', null, OFFERS));
+    $newer = Rules::id(Rules::agree($this->scene->company, 'free', 'company', null, 'Faktury připomínej tři dny po splatnosti.'));
+    Rules::id(Rules::agree($this->scene->company, 'free', 'person', $this->scene->customerId, 'Novákovi volej odpoledne.'));
+
+    $model = ruleCall($this->scene, 'Nabídky urguj po třech dnech.', ['kind' => 'free', 'sentence' => 'Nabídky urguj po třech dnech.', 'scope' => 'company']);
+    $inForce = json_decode(explode("\n\n", ruleResult($model)[0], 2)[0], true, flags: JSON_THROW_ON_ERROR)['body']['in_force'];
+
+    expect(array_column($inForce, 'id'))->toBe([$newer, $older]);
+});
+
+// Review #1265 kolo 2 L1: tón platí vždy jen jeden; `none` by starý tón bez řečí vystřídal, proto výpis a nahrazení.
+it('tón se supersedes none na rozsahu s tónem kartu nezaloží: Bára dostane výpis a pokyn nahradit', function () {
+    $old = Rules::id(Rules::agree($this->scene->company, 'tone', 'company', null, 'Zákazníkům tykám.'));
+
+    $model = ruleCall($this->scene, 'Zákazníkům vykej.', ['kind' => 'tone', 'sentence' => 'Zákazníkům vykám.', 'scope' => 'company', 'supersedes' => ProposeRuleTool::NO_REPLACEMENT]);
+    [$text, $error] = ruleResult($model);
+    [$listing, $instruction] = explode("\n\n", $text, 2);
+
+    expect([$instruction, $error])->toBe([ProposeRuleTool::SAME_SCOPE_SINGLE, false])
+        ->and(array_column(json_decode($listing, true, flags: JSON_THROW_ON_ERROR)['body']['in_force'], 'id'))->toBe([$old])
         ->and(ruleCards($this->scene))->toBe([]);
 });
 
@@ -349,3 +397,13 @@ it('nahradit jde jen platnou dohodu firmy téhož druhu na stejném rozsahu', fu
     'jiná firma' => [fn () => Rules::id(Rules::agree(Companies::create('Svoboda stavby'), 'free', 'company', null, OFFERS))],
     'neexistující' => [fn () => 'neni-to-id'],
 ]);
+
+it('nahradit nejde dohodu jiného člověka, i když je rozsah stejného typu', function () {
+    $other = Rules::id(Rules::agree($this->scene->company, 'free', 'person', $this->scene->customerId, 'Novákovi volej odpoledne.'));
+    $svoboda = People::create($this->scene->company, 'Petr Svoboda', '+420602111222');
+
+    $model = ruleCall($this->scene, 'Svobodovi volej ráno.', ['kind' => 'free', 'sentence' => 'Svobodovi volej ráno.', 'scope' => 'person', 'scope_id' => $svoboda, 'supersedes' => $other]);
+
+    expect(ruleResult($model))->toBe(['Nic se nenavrhlo: Nahradit jde jen dohodu, která na stejném rozsahu platí a je stejného druhu.', true])
+        ->and(ruleCards($this->scene))->toBe([]);
+});

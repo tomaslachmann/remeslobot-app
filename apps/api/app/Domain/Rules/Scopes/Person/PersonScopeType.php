@@ -3,7 +3,6 @@
 namespace App\Domain\Rules\Scopes\Person;
 
 use App\Domain\Actions\AggregateLookup;
-use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\People\Person;
 use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\Scopes\ScopeType;
@@ -51,9 +50,10 @@ final readonly class PersonScopeType implements ScopeType
         return true;
     }
 
+    /** Literál, ať dohody nezávisí na Šuplíku, který je bude číst (review #1265 kolo 2); musí být {@see \App\Domain\Drawer\Records\People\PeopleRecordKind::NAME}. */
     public function recordKind(): string
     {
-        return PeopleRecordKind::NAME;
+        return 'people';
     }
 
     public function guide(): string

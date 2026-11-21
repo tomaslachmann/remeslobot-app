@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use App\Support\Tenancy\CompanyContext;
@@ -56,7 +58,8 @@ it('skupinu kód zatím nepočítá; adresu záznamu má jen člověk a zakázka
     $scopes = app(ScopeTypes::class);
 
     expect(array_map(fn (string $name) => [$scopes->get($name)->countsMembers(), $scopes->get($name)->recordKind()], $scopes->names()))->toBe([
-        [true, null], [true, null], [false, null], [true, 'people'], [true, 'jobs'],
+        // Literál v modulu rozsahu musí sedět na jméno druhu záznamu v Šuplíku.
+        [true, null], [true, null], [false, null], [true, PeopleRecordKind::NAME], [true, JobsRecordKind::NAME],
     ]);
 });
 

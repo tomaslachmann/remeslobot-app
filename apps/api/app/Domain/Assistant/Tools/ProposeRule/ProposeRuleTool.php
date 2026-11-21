@@ -66,7 +66,8 @@ final readonly class ProposeRuleTool implements TurnTool
 
     /**
      * Ceny a slevy trvalým pravidlem nejsou (zakladatel 5. 11. 2026: „Sleva se nepovoluje nikdy, ani
-     * větou“); stejný výsledek dostane `remember`. TODO(#746): změna textu pro model bez evalu.
+     * větou“); jediné místo té hranice, `remember` sem posílá i peníze (review #1265 kolo 2).
+     * TODO(#746): změna textu pro model bez evalu.
      */
     public const string NO_PRICE_RULES = 'Nic se nenastavilo: ceny ani slevy si jako trvalé pravidlo nenastavíš, dohodou ani pamětí. '
         .'Slevu dává řemeslník vždy na konkrétním dokladu, třeba na nabídce. Řekni mu to.';
@@ -76,7 +77,14 @@ final readonly class ProposeRuleTool implements TurnTool
         .'Když nová některou z nich mění nebo jí odporuje, navrhni ji znovu se supersedes = id té dohody, karta řekne, kterou nahrazuje. '
         .'Když žádnou nemění, navrhni ji znovu se supersedes: none. Zrušit dohodu bez náhrady zatím nejde, řekni to řemeslníkovi.';
 
-    /** `supersedes`, když nová dohoda žádnou platnou nemění. */
+    /**
+     * Na rozsahu už platí dohoda druhu, který se nesčítá (tón): nová by ji stejně vystřídala, proto jen
+     * jako nahrazení, které karta řekne (review #1265 kolo 2). TODO(#746): změna textu pro model bez evalu.
+     */
+    public const string SAME_SCOPE_SINGLE = 'Nic se zatím nenavrhlo: pro stejné lidi už platí dohoda tohoto druhu (výše) a platí vždy jen jedna. '
+        .'Nová ji nahradí: navrhni ji znovu se supersedes = id té dohody, karta řekne, kterou nahrazuje. Zrušit dohodu bez náhrady zatím nejde, řekni to řemeslníkovi.';
+
+    /** `supersedes`, když nová volná dohoda žádnou platnou nemění; u druhu, který se nesčítá, je to výpis. */
     public const string NO_REPLACEMENT = 'none';
 
     private const string NOT_PROPOSED = 'Nic se nenavrhlo: ';
@@ -145,7 +153,8 @@ final readonly class ProposeRuleTool implements TurnTool
             return ToolOutcome::error(self::NO_PRICE_RULES);
         }
         $kind = self::text($call->input['kind'] ?? null);
-        if (! in_array($kind, array_map(fn (RuleKind $kind) => $kind->name(), $this->offeredKinds()), true)) {
+        $module = array_find($this->offeredKinds(), fn (RuleKind $offered) => $offered->name() === $kind);
+        if ($module === null) {
             return ToolOutcome::error(self::NOT_PROPOSED.'takový druh dohody neznáš, vyber z kind.');
         }
         $scopeName = trim(self::text($call->input['scope'] ?? null));
@@ -161,6 +170,9 @@ final readonly class ProposeRuleTool implements TurnTool
             return ToolOutcome::error(self::NOT_PROPOSED."u {$scopeName} pošli ID nebo adresu ".(string) $scope->recordKind().'/… z výsledku jiného nástroje.');
         }
         $supersedes = trim(self::text($call->input['supersedes'] ?? null));
+        // Bez `supersedes` Bára nejdřív uvidí, co na rozsahu platí; u druhu, který se nesčítá, i s `none`:
+        // souběžná verze by starou bez řečí vystřídala.
+        $listFirst = $supersedes === '' || ($supersedes === self::NO_REPLACEMENT && ! $module->stacks());
         $input = [
             'kind' => $kind, 'scope_type' => $scopeName, 'sentence' => trim(self::text($call->input['sentence'] ?? null)),
             ...($scopeId === '' ? [] : ['scope_id' => $scopeId]),
@@ -168,11 +180,11 @@ final readonly class ProposeRuleTool implements TurnTool
         ];
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
 
-        return CompanyContext::run($run->turn->companyId, function () use ($input, $subject, $kind, $scope, $scopeId, $supersedes): Deferral|ToolOutcome {
+        return CompanyContext::run($run->turn->companyId, function () use ($input, $subject, $module, $scope, $scopeId, $listFirst): Deferral|ToolOutcome {
             $command = app(AgreeRuleCommand::class);
             try {
                 $command->validate($input, $subject);
-                $sameScope = $supersedes === '' ? $this->sameScope($kind, $scope, $scopeId) : null;
+                $sameScope = $listFirst ? $this->sameScope($module, $scope, $scopeId) : null;
             } catch (Rejection $rejection) {
                 return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
             }
@@ -198,10 +210,10 @@ final readonly class ProposeRuleTool implements TurnTool
      *
      * @throws Rejection
      */
-    private function sameScope(string $kind, ScopeType $scope, string $scopeId): ?ToolOutcome
+    private function sameScope(RuleKind $kind, ScopeType $scope, string $scopeId): ?ToolOutcome
     {
         $company = Company::current();
-        $rules = app(RulesInEffect::class)->onScope($kind, $scope->name(), $scope->scopeId($scopeId === '' ? null : $scopeId, $company->id));
+        $rules = app(RulesInEffect::class)->onScope($kind->name(), $scope->name(), $scope->scopeId($scopeId === '' ? null : $scopeId, $company->id));
         if ($rules === []) {
             return null;
         }
@@ -211,7 +223,7 @@ final readonly class ProposeRuleTool implements TurnTool
             'valid_from' => $rule->validFrom === null ? null : IsoTimeRange::instantIn($rule->validFrom, $company->timezone),
         ], $rules);
 
-        return new ToolOutcome(SourcedResult::of(self::NAME, ['in_force' => $inForce])->text."\n\n".self::SAME_SCOPE);
+        return new ToolOutcome(SourcedResult::of(self::NAME, ['in_force' => $inForce])->text."\n\n".($kind->stacks() ? self::SAME_SCOPE : self::SAME_SCOPE_SINGLE));
     }
 
     /**

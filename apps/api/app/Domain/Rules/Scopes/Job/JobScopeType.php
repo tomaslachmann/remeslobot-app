@@ -3,7 +3,6 @@
 namespace App\Domain\Rules\Scopes\Job;
 
 use App\Domain\Actions\AggregateLookup;
-use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Jobs\Job;
 use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\Scopes\ScopeType;
@@ -52,9 +51,10 @@ final readonly class JobScopeType implements ScopeType
         return true;
     }
 
+    /** Literál, ať dohody nezávisí na Šuplíku, který je bude číst (review #1265 kolo 2); musí být {@see \App\Domain\Drawer\Records\Jobs\JobsRecordKind::NAME}. */
     public function recordKind(): string
     {
-        return JobsRecordKind::NAME;
+        return 'jobs';
     }
 
     public function guide(): string

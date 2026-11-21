@@ -8,7 +8,6 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\ForgetMemory\ForgetMemoryTool;
-use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -127,12 +126,12 @@ it('co mění jednání se zákazníkem, se jako paměť neuloží a Bára se do
         ->and(Memories::inputs($scene->company, RememberMemory::class))->toBe([]);
 });
 
-// Zakladatel 5. 11. 2026: „Sleva se nepovoluje nikdy, ani větou“ (review #1265 S3); v tahu to testuje ProposeRuleToolTest.
-it('cena nebo sleva se neuloží a Bára nedostane cestu k dohodě, jen pravdivý důvod', function (mixed $aboutMoney) {
+// Ceny a slevy odfiltruje jen propose_rule (review #1265 kolo 2): remember posílá k dohodě i pokyn o penězích.
+it('pokyn o penězích se neuloží a Bára jde k propose_rule bez ohledu na about_money', function (mixed $aboutMoney) {
     $scene = Appointments::scene();
-    $direct = rememberDirectly($scene, ['subject' => 'none', 'kind' => 'preference', 'text' => 'Svobodovi dávat slevu 10 %.', 'affects_customer_or_money' => true, 'about_money' => $aboutMoney]);
+    $direct = rememberDirectly($scene, ['subject' => 'none', 'kind' => 'preference', 'text' => 'Faktury připomínat 3 dny po splatnosti.', 'affects_customer_or_money' => true, 'about_money' => $aboutMoney]);
 
-    expect([$direct->text, $direct->isError, Memories::count($scene->company)])->toBe([ProposeRuleTool::NO_PRICE_RULES, false, 0]);
+    expect([$direct->text, $direct->isError, Memories::count($scene->company)])->toBe([RememberTool::AGREEMENT, false, 0]);
 })->with(['true' => [true], 'pole chybí' => [null]]);
 
 it('bez výslovného false se nic neuloží, v tahu ani přímo na nástroji', function (Closure $input) {

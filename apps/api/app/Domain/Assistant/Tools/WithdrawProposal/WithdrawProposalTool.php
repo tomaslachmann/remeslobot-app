@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Tools\WithdrawProposal;
 
-use App\Domain\Actions\Result;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
@@ -13,12 +12,9 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Proposals;
-use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\TurnOrigins;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Support\Str;
 
 /**
  * Bára vezme zpátky svou kartu (#762, návrh rešerše z #216, zakladatel o něm výslovně nerozhodl):
@@ -30,7 +26,8 @@ use Illuminate\Support\Str;
  * Bez `reason`: důvod stažení se nikam neukládá. Příkaz nic neposílá ani nepřevádí a o stažení Báry
  * nikdo nerozhodoval, takže navazující tah nevznikne (`WithdrawnBy`, #761).
  * Obnovu tahu řeší klíč příkazu: původ a viditelnost karty stažení nemění.
- * Jen režim řemeslníka: řemeslník a zákazník nesdílejí nástroje (`ToolModeSidesTest`).
+ * Jen režim řemeslníka: řemeslník a zákazník nesdílejí nástroje (`ToolModeSidesTest`). Hlídač má vlastní variantu se
+ * svým pravidlem původu ({@see Watcher\WithdrawOwnProposalTool}, #1171); jádro sdílí ({@see ProposalWithdrawal}).
  */
 final readonly class WithdrawProposalTool implements TurnTool
 {
@@ -45,20 +42,20 @@ final readonly class WithdrawProposalTool implements TurnTool
 
     public const string WITHDRAWN = 'Vzala jsi to zpět, řemeslník už to neuvidí jako čekající.';
 
-    public const string ALREADY_DECIDED = 'Tohle už na něj nečeká, o tom rozhodl.';
+    public const string ALREADY_DECIDED = ProposalWithdrawal::ALREADY_DECIDED;
 
-    public const string ALREADY_WITHDRAWN = 'Tohle už na něj nečeká, už je to vzaté zpátky.';
+    public const string ALREADY_WITHDRAWN = ProposalWithdrawal::ALREADY_WITHDRAWN;
 
     public const string NOT_YOURS = 'Tohle jsi nenavrhovala ty, to nech na něm.';
 
     /** Karta s nabídkou zrušení: rozhoduje o ní řemeslník, ne Bára ({@see WithdrawProposal}). */
-    public const string HIS_CALL_NOW = 'Tohle už sama zpátky nevezmeš, teď o tom rozhoduje on.';
+    public const string HIS_CALL_NOW = ProposalWithdrawal::HIS_CALL_NOW;
 
     /** Totéž pro ID, které neexistuje, i pro kartu, kterou tenhle řemeslník vidět nesmí. */
-    public const string NOT_FOUND = 'Tohle tu nevidím, takže jsi nic zpátky nevzala.';
+    public const string NOT_FOUND = ProposalWithdrawal::NOT_FOUND;
 
     public function __construct(
-        private Proposals $proposals,
+        private ProposalWithdrawal $withdrawal,
         private ProposalSubjects $subjects,
         private TurnOrigins $origins,
     ) {}
@@ -110,18 +107,15 @@ final readonly class WithdrawProposalTool implements TurnTool
             return ToolOutcome::error(self::NOT_YOURS);
         }
 
-        $result = $this->proposals->withdraw($run->actor(), $card->id, $run->idempotencyKey);
+        $result = $this->withdrawal->withdraw($run, $card);
 
-        return ToolOutcome::fromAction($result, $result->ok() ? self::WITHDRAWN : $this->refused($result));
+        return ToolOutcome::fromAction($result, $result->ok() ? self::WITHDRAWN : $this->withdrawal->refused($result));
     }
 
     /** Karta, kterou řemeslník tahu ve své firmě vidí; rozhodnutá taky, ať se Bára dozví, jak to dopadlo. */
     private function visibleCard(ToolRun $run, mixed $id): ?Proposal
     {
-        if (! is_string($id) || ! Str::isUuid($id)) {
-            return null;
-        }
-        $card = CompanyContext::run($run->turn->companyId, fn (): ?Proposal => Proposal::query()->whereKey(strtolower($id))->first());
+        $card = $this->withdrawal->find($run, $id);
 
         return $card !== null && $this->subjects->visibleTo($card->subject_type, $card->subject_id, $run->actor()->id) ? $card : null;
     }
@@ -132,15 +126,5 @@ final readonly class WithdrawProposalTool implements TurnTool
         $owner = $card->turn_id === null ? null : CompanyContext::run($run->turn->companyId, fn (): ?string => $this->origins->conversationOwner($card->turn_id));
 
         return $owner !== null && $owner === $run->actor()->id;
-    }
-
-    /** Proč to nešlo, po pravdě: rozhodl, už je to stažené, nebo to teď drží on. */
-    private function refused(Result $result): string
-    {
-        if ($result->rejectionCode('') !== 'already_decided') {
-            return self::HIS_CALL_NOW;
-        }
-
-        return ($result->data['status'] ?? null) === ProposalStatus::Withdrawn->value ? self::ALREADY_WITHDRAWN : self::ALREADY_DECIDED;
     }
 }

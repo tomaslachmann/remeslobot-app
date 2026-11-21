@@ -96,6 +96,16 @@ final readonly class CustomerOutbox
     }
 
     /**
+     * Totéž ve firmě `$companyId`, pro volajícího mimo její kontext (nástroj tahu).
+     *
+     * @param  list<string>  $idempotencyKeys
+     */
+    public function hasMessageIn(string $companyId, array $idempotencyKeys): bool
+    {
+        return $idempotencyKeys !== [] && CompanyContext::run($companyId, fn (): bool => $this->hasMessage($idempotencyKeys));
+    }
+
+    /**
      * Stáhla se odpověď na vstup `$inputId` novější než `$afterId` (ID jsou časově řazená)? Čte ve firmě
      * z `CompanyContext::run()` volajícího.
      */

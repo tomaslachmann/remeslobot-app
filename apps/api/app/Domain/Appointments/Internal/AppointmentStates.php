@@ -10,6 +10,7 @@ use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Actions\AcceptOfferedTime;
+use App\Domain\Appointments\Actions\WithdrawHeldTime;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Appointments\Events\AppointmentCancelled;
@@ -57,10 +58,7 @@ final class AppointmentStates
      * řemeslníka s povolením oblasti), takhle domluvit nejde. Jediná cesta do domluveného, kde stranu neurčuje
      * modul aktéra; volá ji jen {@see AcceptOfferedTime}.
      *
-     * Parťák jedná jen pod stropem brány s rozsahem zákazníka (`scoped`): rozsah zákazníka rozhovoru hlídá strop, akce
-     * sama zákazníka nezná, takže parťák bez stropu (konzument) nebo pod stropem bez rozsahu (schválený odložený příkaz,
-     * {@see VerdictCeiling::explicit()}) by potvrdil čas kteréhokoli zákazníka firmy (review #1089 L2, kolo 2 L1).
-     * Zákazník přes odkaz jedná sám za sebe.
+     * Parťák jedná jen pod stropem brány s rozsahem zákazníka ({@see self::boundToCustomer()}).
      *
      * TODO(#58): s povolením oblasti zapíše parťák za uživatele (`Actor::assistantFor`) čas, který vybral sám, jako
      * `Proposer::Tradesman`; až povolení přijdou, rozlišit, kdo čas vybral, ať ho tudy nejde potvrdit.
@@ -72,13 +70,43 @@ final class AppointmentStates
     public static function acceptOffer(ActionContext $context, Appointment $appointment): array
     {
         $transition = Lifecycle::transition(Command::Confirm, $appointment->state, Side::Customer);
-        $actor = $context->actor;
-        $bound = $actor->ceiling?->scoped === true || $actor->kind === ActorKind::CustomerLink;
-        if (! $actor->actsForCustomer() || ! $bound || $appointment->proposed_by !== Proposer::Tradesman) {
+        if (! self::boundToCustomer($context->actor) || $appointment->proposed_by !== Proposer::Tradesman) {
             throw new Rejection(AcceptOfferedTime::NOT_OFFERED, 'Za zákazníka jde potvrdit jen čas, který řemeslník sám schválil.');
         }
 
         return self::enter($context, $appointment, $transition);
+    }
+
+    /**
+     * Zákazník v rozhovoru odvolal vlastní čekající žádost (#1210, zakladatel 18. 11. 2026: „Bára uvolní a řekne to
+     * (Recommended)“) a parťák ji stáhne za stranu zákazníka: stejný řádek automatu jako stažení přes odkaz
+     * (`cancel` termínu čekajícího na řemeslníka, {@see EndReason::Withdrawn}). Jestli zákazník odvolal, posoudil model
+     * (ADR 0041); kód hlídá hranici jako u {@see self::acceptOffer()}: jen aktér na straně zákazníka pod stropem s rozsahem
+     * zákazníka (nebo zákazník přes odkaz) a jen termín čekající na řemeslníka. Domluvený termín tudy nezruší: ruší se
+     * podle dosavadních pravidel. Volá ji jen {@see WithdrawHeldTime}.
+     *
+     * @return array{appointment_id: string, state: string, version: int}
+     *
+     * @throws Rejection
+     */
+    public static function withdrawForCustomer(ActionContext $context, Appointment $appointment): array
+    {
+        if (! self::boundToCustomer($context->actor) || $appointment->state !== AppointmentState::AwaitingTradesman) {
+            throw new Rejection(WithdrawHeldTime::NOT_PENDING, 'Za zákazníka jde stáhnout jen jeho žádost, která čeká na řemeslníka.');
+        }
+
+        return self::enter($context, $appointment, Lifecycle::transition(Command::Cancel, $appointment->state, Side::Customer));
+    }
+
+    /**
+     * Jedná aktér za stranu zákazníka v rozsahu jednoho zákazníka? Parťák jen pod stropem brány s rozsahem zákazníka
+     * (`scoped`): rozsah zákazníka rozhovoru hlídá strop, akce sama zákazníka nezná, takže parťák bez stropu (konzument)
+     * nebo pod stropem bez rozsahu (schválený odložený příkaz, {@see VerdictCeiling::explicit()}) by jednal za kteréhokoli
+     * zákazníka firmy (review #1089 L2, kolo 2 L1). Zákazník přes odkaz jedná sám za sebe.
+     */
+    private static function boundToCustomer(Actor $actor): bool
+    {
+        return $actor->actsForCustomer() && ($actor->ceiling?->scoped === true || $actor->kind === ActorKind::CustomerLink);
     }
 
     /**

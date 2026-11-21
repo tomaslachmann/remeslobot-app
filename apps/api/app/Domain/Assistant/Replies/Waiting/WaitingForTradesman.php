@@ -7,6 +7,8 @@ use App\Domain\Proposals\Types\CustomerLeftWaitingType;
 use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\Outbound\Responses\RoomResponses;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -17,16 +19,20 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final readonly class WaitingForTradesman
 {
-    public function __construct(private RoomResponses $responses) {}
+    public function __construct(private RoomResponses $responses, private MessageTemplates $templates) {}
 
     /**
-     * Zákazník v místnosti `$roomId` má šablonu `$template`, po její poslední zprávě mu nepřišla odpověď
+     * Zákazník v místnosti `$roomId` má šablonu `$template` nebo jiný slib, že se řemeslník ozve (šablonu, která se
+     * neopakuje, {@see MessageTemplate::repeatsWhileAwaitingAnswer()}), po jeho poslední zprávě mu nepřišla odpověď
      * ({@see RoomResponses::awaitsAnswerAfter()}) a řemeslník se neozval: karta mimo tah `$turnId` pořád čeká
-     * ({@see self::cardWaits()}).
+     * ({@see self::cardWaits()}). Slib v kterékoli podobě zákazník podruhé nedostane (#227).
      */
-    public function withholds(string $roomId, string $template, string $turnId): bool
+    public function withholds(string $roomId, string $template, ?string $turnId): bool
     {
-        return $this->responses->awaitsAnswerAfter($roomId, $template) && $this->cardWaits($roomId, $turnId);
+        $promises = array_unique([$template, ...$this->promises()]);
+        $awaits = array_filter($promises, fn (string $promise): bool => $this->responses->awaitsAnswerAfter($roomId, $promise)) !== [];
+
+        return $awaits && $this->cardWaits($roomId, $turnId);
     }
 
     /**
@@ -35,12 +41,21 @@ final readonly class WaitingForTradesman
      * karty (nahrazení, #221). Počítá se jen druh, po jehož vyřízení zákazník čeká na odpověď řemeslníka
      * ({@see CustomerLeftWaitingType}); oznámení je jen informace, odpověď na něj řemeslník nedluží. O tom rozhoduje
      * modul druhu, ne jméno. Vyřízená, stažená nebo prošlá karta znamená, že se řemeslník ozval nebo věc zavřel.
+     * S `$turnId = null` se počítá každá taková karta, i z běžícího tahu (myšlení, které se zeptalo dřív, #227).
      */
-    private function cardWaits(string $roomId, string $turnId): bool
+    public function cardWaits(string $roomId, ?string $turnId): bool
     {
         return RoomSubject::openIn($roomId)->whereIn('type', $this->awaitedTypes())
-            ->where(fn (Builder $card) => $card->whereNull('turn_id')->orWhere('turn_id', '!=', $turnId)->orWhereNotNull('supersedes_id'))
+            ->when($turnId !== null, fn (Builder $cards) => $cards->where(fn (Builder $card) => $card->whereNull('turn_id')->orWhere('turn_id', '!=', $turnId)->orWhereNotNull('supersedes_id')))
             ->exists();
+    }
+
+    /** @return list<string> jména šablon, které slibují, že se ozve řemeslník (neopakují se, dokud odpověď nepřijde) */
+    private function promises(): array
+    {
+        $promises = array_filter($this->templates->all(), fn (MessageTemplate $template): bool => ! $template->repeatsWhileAwaitingAnswer());
+
+        return array_values(array_map(fn (MessageTemplate $template): string => $template->name(), $promises));
     }
 
     /** @return list<string> jména druhů, na jejichž vyřízení zákazník čeká ({@see CustomerLeftWaitingType}) */

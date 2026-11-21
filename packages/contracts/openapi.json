@@ -437,7 +437,12 @@
                                     "type": "object",
                                     "properties": {
                                         "access": {
-                                            "type": "string"
+                                            "type": "string",
+                                            "enum": [
+                                                "all",
+                                                "limited",
+                                                "none"
+                                            ]
                                         },
                                         "version": {
                                             "type": "integer"
@@ -553,7 +558,12 @@
                                     "type": "object",
                                     "properties": {
                                         "access": {
-                                            "type": "string"
+                                            "type": "string",
+                                            "enum": [
+                                                "all",
+                                                "limited",
+                                                "none"
+                                            ]
                                         },
                                         "version": {
                                             "type": "integer"

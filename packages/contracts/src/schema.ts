@@ -2783,7 +2783,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        access: string;
+                        access: "all" | "limited" | "none";
                         version: number;
                     };
                 };
@@ -2832,7 +2832,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        access: string;
+                        access: "all" | "limited" | "none";
                         version: number;
                     };
                 };

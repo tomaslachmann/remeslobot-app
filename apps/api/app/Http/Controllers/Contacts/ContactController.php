@@ -6,6 +6,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Contacts\Actions\SyncContacts;
+use App\Domain\Contacts\ContactKeys;
 use App\Domain\Contacts\Contacts;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireIdempotencyKey;
@@ -32,7 +33,11 @@ final class ContactController extends Controller
     {
         $state = $contacts->ownState();
 
-        return response()->json(['access' => (string) $state['access'], 'version' => (int) $state['version']])->header('Cache-Control', 'no-store, private');
+        return response()->json([
+            /** @var 'all'|'limited'|'none' */
+            'access' => $state['access'],
+            'version' => (int) $state['version'],
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     /**
@@ -41,18 +46,17 @@ final class ContactController extends Controller
      * Přechod all -> limited vyprázdní starý seznam; added musí obsahovat celý sdílený výběr.
      * Při 409 načti stav a pošli celý aktuální seznam s reset=true a novým klíčem idempotence.
      *
-     *
      * @throws Rejection
      */
     public function sync(Request $request, Actions $actions, string $company): JsonResponse
     {
         /** @var array{access: string, added: list<string>, removed: list<string>, version: int, reset?: bool} $input */
         $input = $request->validate([
-            'access' => ['required', 'string', Rule::in(['all', 'limited', 'none'])],
+            'access' => ['required', 'string', Rule::in(SyncContacts::ACCESS)],
             'added' => ['present', 'array', 'list', 'max:10000'],
-            'added.*' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/D'],
+            'added.*' => ['required', 'string', ContactKeys::HASH_RULE],
             'removed' => ['present', 'array', 'list', 'max:10000'],
-            'removed.*' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/D'],
+            'removed.*' => ['required', 'string', ContactKeys::HASH_RULE],
             'version' => ['required', 'integer', 'min:0'],
             'reset' => ['sometimes', 'boolean'],
         ]);
@@ -62,9 +66,13 @@ final class ContactController extends Controller
             return ActionFailure::from($action, $result);
         }
 
-        /** @var array{access: string, version: int} $data */
+        /** @var array{access: 'all'|'limited'|'none', version: int} $data */
         $data = $result->data;
 
-        return response()->json(['access' => (string) $data['access'], 'version' => (int) $data['version']]);
+        return response()->json([
+            /** @var 'all'|'limited'|'none' */
+            'access' => $data['access'],
+            'version' => (int) $data['version'],
+        ]);
     }
 }

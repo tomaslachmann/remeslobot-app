@@ -149,3 +149,56 @@ it('odmítne neautentizované požadavky, neplatné hashe, chybějící idempote
     $this->withToken($token)->getJson($url.'/key')->assertStatus(500);
     expect(contactHashes($company, $user->id))->toBe([]);
 });
+
+function syncInputs(string $company): string
+{
+    return CompanyContext::run($company, fn () => DB::table('action_invocations')->where('command_type', SyncContacts::class)->pluck('input')->toJson());
+}
+
+it('ve vstupech nechá jen poslední úspěšnou dávku a tu jde dál zopakovat se stejným klíčem', function () {
+    ['token' => $token, 'company' => $company] = CompanyDetailsApi::owner($this);
+    $url = "/api/companies/{$company}/contacts";
+    $first = str_repeat('a', 64);
+    $second = str_repeat('b', 64);
+    $this->withToken($token)->putJson($url, ['access' => 'all', 'added' => [$first], 'removed' => [], 'version' => 0], IdempotencyKey::header())->assertOk();
+    $headers = IdempotencyKey::header();
+    $body = ['access' => 'all', 'added' => [$second], 'removed' => [], 'version' => 1];
+    $this->withToken($token)->putJson($url, $body, $headers)->assertOk()->assertJsonPath('version', 2);
+    expect(syncInputs($company))->not->toContain($first)->toContain($second);
+    $this->withToken($token)->putJson($url, $body, $headers)->assertOk()->assertJsonPath('version', 2);
+});
+
+it('odebrání přístupu u jednoho člena nevyprázdní vstupy kolegy', function () {
+    ['company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    $second = Companies::user();
+    Companies::addMember(Companies::find($company), $second, 'member');
+    syncContacts($company, $user->id, [str_repeat('a', 64)]);
+    syncContacts($company, $second->id, [str_repeat('b', 64)]);
+    syncContacts($company, $user->id, [], 1, 'none');
+    expect(syncInputs($company))->not->toContain(str_repeat('a', 64))->toContain(str_repeat('b', 64))
+        ->and(contactHashes($company, $second->id))->toBe([str_repeat('b', 64)]);
+});
+
+it('kontakty nesynchronizuje parťák za řemeslníka ani jiný člen a výmaz spustí jen systém', function () {
+    ['company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    $second = Companies::user();
+    Companies::addMember(Companies::find($company), $second, 'member');
+    syncContacts($company, $user->id, [str_repeat('a', 64)]);
+    $attempts = [Actor::assistantFor($company, $user->id), Actor::tradesman($company, $second->id)];
+    foreach ($attempts as $actor) {
+        $result = UserContext::run($user->id, fn () => app(Actions::class)->run($actor, new SyncContacts('none', [], [], 1)));
+        expect($result->rejectionCode(''))->toBe('member_required');
+    }
+    expect(contactHashes($company, $user->id))->toBe([str_repeat('a', 64)]);
+    $person = app(Actions::class)->run(Actor::system($company), new CreatePerson('individual'))->data['person_id'];
+    $erase = UserContext::run($user->id, fn () => app(Actions::class)->run(Actor::tradesman($company, $user->id), new ErasePersonContacts($person)));
+    expect($erase->rejectionCode(''))->toBe('system_required');
+});
+
+it('odmítne tajemství kratší než 32 bajtů', function () {
+    ['company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    config(['contacts.master_secret' => str_repeat('x', 31)]);
+    expect(fn () => CompanyContext::run($company, fn () => app(ContactKeys::class)->forUser($user->id)))->toThrow(LogicException::class);
+    config(['contacts.master_secret' => str_repeat('x', 32)]);
+    expect(CompanyContext::run($company, fn () => app(ContactKeys::class)->hash($user->id, '+420777123456')))->toMatch('/^[a-f0-9]{64}$/');
+});

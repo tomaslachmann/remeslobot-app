@@ -667,7 +667,7 @@ _Kód_: HardLimit
 _Avoid_: pravidlo, dohoda
 
 **Paměť**:
-Fakt, který parťák ví, s původem: o člověku („zvonit dvakrát, mají psa“), o zakázce („klíče pod rohožkou“), o řemeslníkovi („kolínko = přechodová lišta“, „mezi 12 a 13 má klid“), nebo bez vazby. Parťák si ji smí zapsat sám a jde ji zapomenout. Neříká parťákovi, co dělat; to je dohoda. Co si má parťák podle zákazníka pamatovat, je poznámka od zákazníka: návrh paměti, ne paměť. Řemeslník dostane otázku se slovy zákazníka a paměť vznikne, jen když zvolí „Zapamatovat“; „Zahodit“ ji zahodí. Když řemeslník nechá paměť z poznámky od zákazníka zapomenout, zmizí slova zákazníka i z otázky, ze které paměť vznikla. Co si parťák smí vybavit, určuje posluchač paměti, tedy ten, před kým mluví: člen firmy slyší paměť firmy a z paměti o řemeslníkovi jen tu o sobě (vlastník ani kolega ne); zákazník jen fakta o sobě a svých zakázkách, která řemeslník řekl nebo potvrdil; co parťák zapomněl, neslyší nikdo. Paměť o penězích (kdo kolik dluží nebo zaplatil, kolik co stálo; označí ji parťák, když si ji zapisuje nebo když předává poznámku od zákazníka) slyší a vidí jen vlastník, člen ani zákazník nikdy.
+Fakt, který parťák ví, s původem: o člověku („zvonit dvakrát, mají psa“), o zakázce („klíče pod rohožkou“), o řemeslníkovi („kolínko = přechodová lišta“, „mezi 12 a 13 má klid“), nebo bez vazby. Parťák si ji smí zapsat sám a jde ji zapomenout. Drobnost, které si všiml sám a nikdo mu ji neřekl, si zapíše s původem „všimla jsem si“, v rozhovoru i v myšlení. Neříká parťákovi, co dělat, a co mění jednání se zákazníkem, sám nezapíše: to je dohoda. Co si má parťák podle zákazníka pamatovat, je poznámka od zákazníka: návrh paměti, ne paměť. Řemeslník dostane otázku se slovy zákazníka a paměť vznikne, jen když zvolí „Zapamatovat“; „Zahodit“ ji zahodí. Když řemeslník nechá paměť z poznámky od zákazníka zapomenout, zmizí slova zákazníka i z otázky, ze které paměť vznikla. Co si parťák smí vybavit, určuje posluchač paměti, tedy ten, před kým mluví: člen firmy slyší paměť firmy a z paměti o řemeslníkovi jen tu o sobě (vlastník ani kolega ne); zákazník jen fakta o sobě a svých zakázkách, která řemeslník řekl nebo potvrdil; co parťák zapomněl, neslyší nikdo. Paměť o penězích (kdo kolik dluží nebo zaplatil, kolik co stálo; označí ji parťák, když si ji zapisuje nebo když předává poznámku od zákazníka) slyší a vidí jen vlastník, člen ani zákazník nikdy.
 _Kód_: Memory, MemoryAudience (posluchač paměti), Recollection (co se parťákovi vybavilo)
 _Avoid_: poznámka (kromě poznámky od zákazníka, která je návrh paměti), co si pamatuju, naučené (platí pro název pojmu; nadpis „Co si pamatuju“ u člověka v šuplíku je Bára v první osobě, rozhodnutí zakladatele 4. 11. 2026)
 
@@ -678,7 +678,7 @@ _Avoid_: týdenní report, shrnutí (bez přívlastku)
 
 **Postřeh**:
 Jeden řádek ve složce firmy, místnosti nebo zakázky, který říká, co se stalo, ne co z toho plyne (třeba „nabídka schválena beze změny“ nebo „řemeslník odpověděl na otázku zákazníka“), s odkazem na záznam, o který se opírá. Z postřehů si parťák všimne, co se opakuje, a nabídne, že si to zapamatuje (rozhodnutí o učení jsou v ADR 0044). Opakování pozná model, ne kód. Text od zákazníka je v postřehu jen data. Není to paměť ani dohoda: je to to, z čeho parťák paměť nebo dohodu navrhne.
-_Kód_: ObservationSource (zdroj postřehů; třída vznikne s #1216)
+_Kód_: ObservationSource (zdroj postřehů), Observations (registr), část `observations` složky
 _Avoid_: signál, vzor, statistika, událost
 
 **Diktát**:

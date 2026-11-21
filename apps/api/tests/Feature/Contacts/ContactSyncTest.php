@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Outcome;
 use App\Domain\Contacts\Actions\ErasePersonContacts;
 use App\Domain\Contacts\Actions\SyncContacts;
 use App\Domain\Contacts\ContactKeys;
@@ -154,6 +155,17 @@ function syncInputs(string $company): string
 {
     return CompanyContext::run($company, fn () => DB::table('action_invocations')->where('command_type', SyncContacts::class)->pluck('input')->toJson());
 }
+
+it('stejný hash v added i removed dávku odmítne bez zápisu', function () {
+    ['company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    $hash = str_repeat('a', 64);
+
+    $result = UserContext::run($user->id, fn () => app(Actions::class)->run(Actor::tradesman($company, $user->id), new SyncContacts('all', [$hash], [$hash], 0)));
+
+    expect($result->outcome)->toBe(Outcome::Rejected)->and($result->data['code'])->toBe('invalid_contact_sync')
+        ->and(contactHashes($company, $user->id))->toBe([])
+        ->and(CompanyContext::run($company, fn () => UserContext::run($user->id, fn () => Contacts::state($user->id)->exists())))->toBeFalse();
+});
 
 it('ve vstupech nechá jen poslední úspěšnou dávku a tu jde dál zopakovat se stejným klíčem', function () {
     ['token' => $token, 'company' => $company] = CompanyDetailsApi::owner($this);

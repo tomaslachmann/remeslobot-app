@@ -4,9 +4,12 @@ namespace App\Domain\Assistant\Context\Dossier\Subjects\Company;
 
 use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
+use App\Domain\Assistant\Subjects\Company\CompanyTurnSubject;
 use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
 use App\Domain\Jobs\JobLookup;
+use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rules\RuleTarget;
 use App\Domain\SpendingCap\Cap\SpendingCap;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -20,7 +23,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  */
 final readonly class CompanyDossier implements DossierSubject
 {
-    public function __construct(private JobLookup $jobs, private SpendingCap $cap) {}
+    public function __construct(private JobLookup $jobs, private SpendingCap $cap, private CompanyTurnSubject $subject) {}
 
     public function name(): string
     {
@@ -35,6 +38,8 @@ final readonly class CompanyDossier implements DossierSubject
             throw (new ModelNotFoundException)->setModel(Company::class, [$subjectId]);
         }
 
+        $owner = $this->subject->owner($company->id);
+
         return [
             'who' => [
                 'company_name' => $company->name,
@@ -45,7 +50,8 @@ final readonly class CompanyDossier implements DossierSubject
             'person_id' => null,
             'job_id' => null,
             'room_id' => null,
-            'proposal_subject' => null,
+            // Čekající karty a jejich vyřízení jsou v rozhovoru vlastníka, kterému porada píše.
+            'proposal_subject' => $owner === null ? null : new SubjectRef(ConversationSubject::NAME, $owner),
             'memory' => [],
             'rule_target' => new RuleTarget,
             'company_wide' => true,

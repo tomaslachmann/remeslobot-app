@@ -112,9 +112,19 @@ it('akce nad agregátem zákazníka A deklaruje zákazníka A a pod stropem zák
     'založení zakázky' => [fn (array $a) => new CreateJob($a['scene']->customerId, 'Nová podlaha')],
     'kontakt zakázky' => [fn (array $a, Appointments $b) => new AddJobContact($a['scene']->jobId, $b->customerId)],
     'místo realizace zakázky' => [fn (array $a) => new SetJobSite($a['scene']->jobId, 'Dlouhá 12, Kolín')],
-    'dohoda pro zákazníka' => [fn (array $a) => new AgreeRule('free', 'person', $a['scene']->customerId, 'Panu Novákovi volej odpoledne.', 'sentence')],
-    'dohoda pro zakázku' => [fn (array $a) => new AgreeRule('free', 'job', $a['scene']->jobId, 'Na koupelně se nespěchá.', 'sentence')],
 ]);
+
+// Dohodu navrhuje jen parťák řemeslníka (zákaznický ji nemá vůbec); i jeho strop zákazníka B dohodu pro zákazníka A nepustí (#261, review #1265 L5).
+it('dohoda pro zákazníka A nebo jeho zakázku deklaruje zákazníka A a pod stropem zákazníka B se neprovede', function (string $scopeType) {
+    $scene = Appointments::scene();
+    $b = $scene->otherCustomer();
+    $rule = new AgreeRule('free', $scopeType, $scopeType === 'person' ? $scene->customerId : $scene->jobId, 'Na koupelně se nespěchá.', 'sentence');
+
+    $result = app(Actions::class)->run(GateCeiling::under($scene->assistantFor(), AgreeRule::class, $b->customerId), $rule);
+
+    expect(CompanyContext::run($scene->company->id, fn () => $rule->customerId()))->toBe($scene->customerId)
+        ->and([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, VerdictCeiling::OUTSIDE_SCOPE]);
+})->with(['person', 'job']);
 
 it('akce zákazníka bez zákazníka (místnost bez člověka) rozsah zákazníka A nepřejde ani s povolením pro všechny', function () {
     $scene = Appointments::scene();

@@ -28,7 +28,7 @@ use Illuminate\Support\Collection;
  * Dotazy: výběr volá {@see CustomerFollowUp::relaysAnswer()} na každou zodpovězenou kartu z tahu (jeden dotaz na původ
  * tahu na kartu), dokud nenajde `$limit` předaných; ve složce firmy je to dotaz na každou zodpovězenou otázku firmy za
  * {@see Dossier::DAYS} dní. Každý řádek pak přidá pár dotazů na zprávu zákazníka.
- * TODO(#265): původ tahů číst dávkově pro celou dávku karet, ne kartu po kartě (porada čte zodpovězené otázky celé firmy).
+ * TODO(#1214): původ tahů číst dávkově pro celou dávku karet, ne kartu po kartě.
  *
  * TODO(#1047): otázka z hovoru (režim `phone`) tu není, pravidlo navazujícího tahu bere jen tah se zákazníkem.
  *

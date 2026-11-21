@@ -5,7 +5,6 @@ namespace App\Domain\Assistant\Context\Dossier\Cards;
 use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\Context\Dossier\DossierSettledCards;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
-use App\Domain\Assistant\Evidence\Cards\CardEvidence;
 use App\Domain\Assistant\Rejections\RejectionStreak;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\CardConversation;
@@ -26,8 +25,10 @@ use Illuminate\Support\Collection;
 final readonly class SettledCards
 {
     /**
-     * Druh v odkazu na kartu (`proposals/<uuid>`): odkaz pro poznání téže karty a adresa důkazu nabídky z pozorování,
-     * kterou kód ověří ({@see CardEvidence}, #1214). Karty v registru druhů záznamů nejsou, nástrojem čtení se nepřečtou.
+     * Druh v odkazu na kartu (`proposals/<uuid>`): jen odkaz pro poznání téže karty, ne adresa záznamu, kterou by
+     * šlo přečíst (karty v registru druhů záznamů nejsou).
+     *
+     * TODO(#1214): důkaz nabídky potřebuje čitelnou adresu karty, kterou kód ověří a přečte.
      */
     public const string REF_KIND = 'proposals';
 

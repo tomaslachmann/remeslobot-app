@@ -18,8 +18,10 @@ use LogicException;
  *
  * TODO(#296): výmaz člověka dohledá přes sloučení i jeho stará ID: `action_invocations.input.personId`
  * (`NamePerson`, `RecordPersonNameForms`) a ostatní záznamy nesou ID, které člověk měl v době zápisu.
+ *
  * Čtecí cesty sloučené lidi vynechají ({@see self::withoutMerged()}: hledání podle jména, výpis pro přiřazení místnosti,
- * kandidáti návrhu přiřazení, diktování, Šuplík) nebo přesměrují ({@see self::currentId()}: ID z výsledku nástroje).
+ * kandidáti návrhu přiřazení, diktování, Šuplík) nebo přesměrují ({@see self::currentId()}: ID z výsledku nástroje
+ * i filtr záznamů podle člověka).
  *
  * TODO(#1113): než D zapojí sloučení, musí to platit všude (rozhodnutí koordinátora 21. 11. 2026, dnes to
  * nenastane, `MergePersons` nikdo nevolá):

@@ -198,10 +198,11 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
     {
         [$from, $until] = $query->period($timezone);
 
-        foreach ([FilterSchema::PERSON => 'customer_person_id', self::STATUS => 'status'] as $filter => $column) {
-            if ($query->filter($filter) !== null) {
-                $records->where($column, $query->filter($filter));
-            }
+        if (($person = $query->personId()) !== null) {
+            $records->where('customer_person_id', $person);
+        }
+        if ($query->filter(self::STATUS) !== null) {
+            $records->where('status', $query->filter(self::STATUS));
         }
         if ($query->filter(self::STATE) !== null) {
             $open = $this->openStatuses();

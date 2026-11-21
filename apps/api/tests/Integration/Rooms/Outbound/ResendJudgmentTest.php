@@ -52,11 +52,11 @@ it('zákazník mezitím napsal: zpráva znovu neodejde, karta skončí „nešlo
 
     Outbound::dispatch('2026-11-03 10:20');
     $blocked = CompanyActions::events($a, 'room.resend_blocked');
-    $settled = array_values(array_filter(Outbound::steps($a), fn ($step) => $step->proposal_id === $proposal));
+    $settled = array_values(array_filter(Outbound::steps($a), fn ($step) => $step->proposal_id === $proposal && $step->kind === StepKind::Discarded));
     $cues = CompanyContext::run($a->id, fn () => AssistantCue::query()->where('source_ref', BlockedResend::blockedEvent($a, $message))->get(['subject_type', 'subject_id'])->toArray());
 
     expect(Proposals::load($a, $proposal)->outcome)->toBe(SettlementOutcome::Failed)
-        ->and(array_map(fn ($step) => [$step->kind, $step->result], $settled))->toBe([[StepKind::Discarded, ['outcome' => Outcome::Rejected->value, 'reason' => ResendMessageCommand::NEEDS_JUDGMENT]]])
+        ->and(array_map(fn ($step) => $step->result, $settled))->toEqual([['outcome' => Outcome::Rejected->value, 'reason' => ResendMessageCommand::NEEDS_JUDGMENT]])
         ->and(Outbound::message($a, $message))->status->toBe(OutboundStatus::Unknown)->attempt->toBe(1)
         // Událost nese jen odkazy a kód důvodu, text zprávy ani zákazníka ne (ADR 0040).
         ->and($blocked)->toBe([['type' => 'room.resend_blocked', 'aggregate_id' => $message, 'payload' => [

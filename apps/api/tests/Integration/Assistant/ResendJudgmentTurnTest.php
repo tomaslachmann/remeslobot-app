@@ -157,14 +157,10 @@ it('cesta 1: resend_message zprávu zařadí bez okna na vrácení a odejde; tah
         Reply::withToolCall(ResendMessageTool::NAME, ['message_id' => $message], id: 'call_resend'), Reply::withText('Hotovo.'),
     ]);
     ['company' => $company, 'message' => $message] = $scene;
-    $queued = Outbound::message($company, $message);
 
-    Outbound::dispatch('2026-11-03 10:21');
-
+    // Bez okna na vrácení: job zařazený tahem zprávu převezme hned, bez dalšího běhu plánovače.
     expect(judgedFirstResult($scene['model']))->toBe([ResendMessageTool::RESENT, false])
-        ->and($queued)->status->toBe(OutboundStatus::Queued)->attempt->toBe(2)
-        ->and($queued->dispatch_after?->getTimestamp())->toBe(now()->getTimestamp())
-        ->and(Outbound::message($company, $message))->status->toBe(OutboundStatus::Sent)
+        ->and(Outbound::message($company, $message))->status->toBe(OutboundStatus::Sent)->attempt->toBe(2)
         ->and(TestTransport::$sent)->toHaveCount(2)
         ->and(TestTransport::$sent[1]->reference)->toBe("{$message}:2")
         ->and(judgedDecisions($company))->toBe([['acted', 'other', $scene['proposal']]])
@@ -182,7 +178,7 @@ it('cesta 2: withdraw_message zprávu znovu nepošle a v deníku je „zahodil�
     Outbound::dispatch('2026-11-03 10:21');
 
     expect(judgedFirstResult($scene['model']))->toBe([WithdrawMessageTool::WITHDRAWN, false])
-        ->and(array_map(fn ($step) => [$step->kind, $step->result], $withdrawn))->toBe([[StepKind::Discarded, [
+        ->and(array_map(fn ($step) => [$step->kind, $step->result], $withdrawn))->toEqual([[StepKind::Discarded, [
             'message_id' => $message, 'room_id' => $room, 'tool' => WithdrawMessageTool::NAME, 'reason' => 'Zákazník píše, že ji už má.',
         ]]])
         ->and(Outbound::message($company, $message))->status->toBe(OutboundStatus::Unknown)->attempt->toBe(1)

@@ -8,7 +8,7 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Events\ResendBlocked;
 use App\Domain\Rooms\Outbound\OutboundStatus;
-use App\Domain\Rooms\Outbound\Rechecks\CustomerWrote\CustomerWroteRecheck;
+use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\RoomMessage;
 
 /**
@@ -17,7 +17,7 @@ use App\Domain\Rooms\RoomMessage;
  * ještě čeká a ke které schválené kartě patří. Co se zprávou dál, rozhodne model, ne kód.
  *
  * Úsudek vzniká jen u zprávy, o které se neví, jestli došla (`unknown`): zákazník po ní napsal (přeověření
- * {@see CustomerWroteRecheck}, u potvrzené zprávy jen po souhlasu). Zprávu, kterou dispečer stáhl a řemeslník řekl
+ * `customer_wrote` z registru {@see Rechecks}, u potvrzené zprávy jen po souhlasu). Zprávu, kterou dispečer stáhl a řemeslník řekl
  * „Poslat i tak“, kód nezastaví: o tom, co se do té doby stalo, rozhodl on sám a přeověření při převzetí počítá jen
  * to, co přišlo po jeho souhlasu (#685).
  *
@@ -27,13 +27,16 @@ use App\Domain\Rooms\RoomMessage;
  */
 final readonly class ResendJudgments
 {
-    public function __construct(private EventLog $log, private CustomerWroteRecheck $customerWrote) {}
+    /** Přeověření, které úsudek zakládá: zákazník po zprávě napsal. */
+    private const string CUSTOMER_WROTE = 'customer_wrote';
+
+    public function __construct(private EventLog $log, private Rechecks $rechecks) {}
 
     /** Kód přeověření, které nový pokus zprávy zamčené volajícím zastaví a nechá na úsudku, nebo `null`. */
     public function blocking(RoomMessage $message): ?string
     {
-        return $message->status === OutboundStatus::Unknown && ! $this->customerWrote->stillValid($message)
-            ? $this->customerWrote->name()
+        return $message->status === OutboundStatus::Unknown && ! $this->rechecks->get(self::CUSTOMER_WROTE)->stillValid($message)
+            ? self::CUSTOMER_WROTE
             : null;
     }
 

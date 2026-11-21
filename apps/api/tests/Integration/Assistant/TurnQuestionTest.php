@@ -3,6 +3,7 @@
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Internal\ToolStepJournal;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -77,7 +78,7 @@ it('odkaz na otázku, která už čeká, nahrazuje předání s jakýmkoli obsah
     $a = Companies::create('Hájek instalatérství');
     $journal = app(TurnJournal::class);
     $turn = $journal->start($a->id, AssistantMode::Customer, RoomSubject::NAME, Proposals::room($a), null, (string) Str::uuid7(), 'test-1');
-    $journal->recordResult($turn, 1, 0, new ToolCall('call_wait', AskTradesmanTool::NAME, '{}'), new ToolOutcome('Čeká.', pendingQuestion: $kind), 1);
+    app(ToolStepJournal::class)->recordResult($turn, 1, 0, new ToolCall('call_wait', AskTradesmanTool::NAME, '{}'), new ToolOutcome('Čeká.', pendingQuestion: $kind), 1);
 
     expect(app(TurnQuestion::class)->askedIn($turn))->toBe($asked);
 })->with([

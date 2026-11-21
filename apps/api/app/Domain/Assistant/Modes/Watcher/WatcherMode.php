@@ -90,8 +90,7 @@ final readonly class WatcherMode implements ThinkingMode
      * volání): porada s přehledem, otázkami a upozorněními na jednotlivé věci se do ní vejde. Číslo je odhad, zpřesní se
      * z `cost_microusd` po zkoušce.
      *
-     * Peníze tahu hlídá strop útraty tahu (`TurnBudget`, #1273).
-     * TODO(#1275): hlavní ochranou má být i detekce opakovaného volání se stejným vstupem a výsledkem.
+     * Peníze tahu hlídá strop útraty tahu (`TurnBudget`, #1273), opakované volání brána (`RepeatedCallGuard`, #1275).
      * TODO(#1274): jedna pojistka kol v jádru nahradí `toolCallLimit()` v rozhraní režimu.
      */
     public function toolCallLimit(): int

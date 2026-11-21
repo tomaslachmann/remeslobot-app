@@ -15,6 +15,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Memories;
 use Tests\Support\People;
+use Tests\Support\Rules;
 
 /*
  * Šev 1 (#1111): kroky sloučení lidí v doménách, které na člověka odkazují. Po sloučení patří
@@ -98,4 +99,54 @@ it('nabídnuté časy a paměť o sloučeném patří výslednému člověku', f
 
     expect(CompanyContext::run($company->id, fn () => DB::table('time_offers')->pluck('person_id')->all()))->toBe([$into])
         ->and(CompanyContext::run($company->id, fn () => Memory::query()->whereIn('id', [$memory, $forgotten])->pluck('person_id')->unique()->values()->all()))->toBe([$into]);
+});
+
+/** Verze dohod s rozsahem člověka, od nejstarší. */
+function mergeRuleVersions(Company $company, string $personId): array
+{
+    return CompanyContext::run($company->id, fn () => DB::table('rule_versions')->where('scope_type', 'person')->where('scope_id', $personId)
+        ->orderBy('id')->get(['id', 'rule_id', 'kind', 'params', 'canonical_sentence', 'origin', 'origin_ref', 'confirmed_by', 'supersedes_id', DB::raw('upper_inf(valid_during) as open')])
+        ->map(fn (object $row) => (array) $row)->all());
+}
+
+it('dohody sloučeného se ukončí a vzniknou nové na výsledném s původem ve sloučení', function () {
+    $scene = Appointments::scene();
+    $company = $scene->company;
+    $into = People::create($company, 'Jana Horáková', '+420602000111');
+    $never = Rules::id(Rules::agree($company, 'never_initiate', 'person', $scene->customerId, 'Paní Horákové sama nepiš.', ['forbids' => true]));
+    $tone = Rules::id(Rules::agree($company, 'tone', 'person', $scene->customerId, 'Paní Horákové vykej.'));
+    $ownTone = Rules::id(Rules::agree($company, 'tone', 'person', $into, 'Paní Horákové tykej.'));
+    $merger = (string) Str::uuid7();
+
+    expect(CompanyActions::run($company, new MergePersons($scene->customerId, $into), actor: Actor::tradesman($company->id, $merger))->ok())->toBeTrue();
+
+    $merge = CompanyContext::run($company->id, fn () => (string) DB::table('person_merges')->value('id'));
+    $old = mergeRuleVersions($company, $scene->customerId);
+    $moved = array_values(array_filter(mergeRuleVersions($company, $into), fn (array $row) => $row['id'] !== $ownTone));
+    expect(array_column($old, 'id'))->toBe([$never, $tone])
+        ->and(array_column($old, 'open'))->toBe([false, false])
+        ->and(array_map(fn (array $row) => array_intersect_key($row, array_flip(['kind', 'canonical_sentence', 'origin', 'origin_ref', 'confirmed_by', 'supersedes_id', 'open'])), $moved))->toBe([
+            ['kind' => 'never_initiate', 'canonical_sentence' => 'Paní Horákové sama nepiš.', 'origin' => 'person_merge', 'origin_ref' => $merge, 'confirmed_by' => $merger, 'supersedes_id' => $never, 'open' => true],
+            ['kind' => 'tone', 'canonical_sentence' => 'Paní Horákové vykej.', 'origin' => 'person_merge', 'origin_ref' => $merge, 'confirmed_by' => $merger, 'supersedes_id' => $tone, 'open' => true],
+        ])
+        ->and(json_decode($moved[0]['params'], true))->toBe(['forbids' => true])
+        ->and(array_column($moved, 'rule_id'))->toBe(array_column($old, 'rule_id'))
+        ->and(collect(mergeRuleVersions($company, $into))->firstWhere('id', $ownTone)['open'])->toBeTrue();
+});
+
+it('dvě vynucené dohody stejného druhu sloučení odmítnou a nic se nezmění', function () {
+    $scene = Appointments::scene();
+    $company = $scene->company;
+    $into = People::create($company, 'Jana Horáková', '+420602000111');
+    Rules::agree($company, 'never_initiate', 'person', $scene->customerId, 'Paní H. sama nepiš.', ['forbids' => true]);
+    Rules::agree($company, 'never_initiate', 'person', $into, 'Paní Horákové klidně piš.', ['forbids' => false]);
+    $before = [mergeRuleVersions($company, $scene->customerId), mergeRuleVersions($company, $into)];
+
+    $result = CompanyActions::run($company, new MergePersons($scene->customerId, $into), actor: Actor::tradesman($company->id, (string) Str::uuid7()));
+
+    expect($result->rejectionCode(''))->toBe('merge_rule_conflict')
+        ->and($result->data['kind'])->toBe('never_initiate')
+        ->and([mergeRuleVersions($company, $scene->customerId), mergeRuleVersions($company, $into)])->toBe($before)
+        ->and(People::count($company, 'person_merges'))->toBe(0)
+        ->and(Jobs::load($company, $scene->jobId)->customer_person_id)->toBe($scene->customerId);
 });

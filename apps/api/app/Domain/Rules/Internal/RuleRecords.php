@@ -13,6 +13,7 @@ use App\Domain\Rules\RuleState;
 use App\Domain\Rules\RuleVersion;
 use App\Support\Database\TransactionLock;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -65,6 +66,38 @@ final class RuleRecords
         }
         self::refuseConflict($draft, $now, $old->id);
 
+        return self::replace($context, $rule, $old, $draft, $now);
+    }
+
+    /**
+     * Přesune platnou verzi na jiný rozsah (sloučení lidí, #1111): ukončí ji a založí novou verzi téže
+     * dohody s rozsahem z `$draft`. Verze zůstávají neměnné. Druhou vynucenou dohodu stejného druhu na
+     * cílovém rozsahu odmítne `EXCLUDE`; z chyby je odmítnutí `merge_rule_conflict` a transakce akce se
+     * celá vrátí.
+     *
+     * @throws Rejection `merge_rule_conflict`
+     */
+    public static function move(ActionContext $context, RuleVersion $old, RuleDraft $draft): void
+    {
+        $rule = LockedAggregate::find(Rule::class, $old->rule_id);
+        self::lockScope($context, $draft);
+
+        try {
+            self::replace($context, $rule, $old, $draft, CarbonImmutable::now());
+        } catch (QueryException $e) {
+            if ($e->getCode() === '23P01') {
+                throw new Rejection('merge_rule_conflict', 'Oba lidé mají dohodu stejného druhu, kterou hlídá kód. Nejdřív jednu z nich ukonči, pak je slouč.', ['kind' => $old->kind]);
+            }
+
+            throw $e;
+        }
+    }
+
+    /**
+     * @return array{rule_id: string, rule_version_id: string, version: int}
+     */
+    private static function replace(ActionContext $context, Rule $rule, RuleVersion $old, RuleDraft $draft, CarbonImmutable $now): array
+    {
         DB::update(
             "update rule_versions set valid_during = tstzrange(lower(valid_during), ?, '[)'), updated_at = now() where id = ?",
             [$now->toIso8601ZuluString('microsecond'), $old->id],

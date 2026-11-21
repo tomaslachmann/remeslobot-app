@@ -7,6 +7,7 @@ use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RuleOrigin;
+use App\Domain\Rules\RuleVersion;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
@@ -58,6 +59,26 @@ final readonly class RuleDraft
             $sentence,
             $origin,
             $command->originRef === null ? null : strtolower($command->originRef),
+        );
+    }
+
+    /**
+     * Táž dohoda na jiném rozsahu téhož typu (sloučení lidí, #1111): druh, parametry i kanonická věta
+     * zůstanou, mění se jen ID rozsahu a původ.
+     */
+    public static function movedTo(RuleVersion $version, string $scopeId, RuleOrigin $origin, string $originRef): self
+    {
+        /** @var array<string, mixed> $params */
+        $params = json_decode($version->params, true, flags: JSON_THROW_ON_ERROR);
+
+        return new self(
+            app(RuleKinds::class)->get($version->kind),
+            $version->scope_type,
+            $scopeId,
+            $params,
+            $version->canonical_sentence,
+            $origin,
+            $originRef,
         );
     }
 }

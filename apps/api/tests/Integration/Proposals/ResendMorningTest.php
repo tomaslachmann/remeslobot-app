@@ -9,6 +9,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\UndoMessage;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Testing\TestResponse;
@@ -222,4 +223,51 @@ it('nový pokus na ráno jde do té doby vrátit a ráno neodejde', function () 
 
     expect(Outbound::message($card['company'], $card['message'])->status)->toBe(OutboundStatus::Undone)
         ->and(TestTransport::$sent)->toHaveCount($before);
+});
+
+it('„Poslat i tak?“ po stropu je otázka ke zprávě Báry: ráno nenabízí a volbu odmítne', function () {
+    Outbound::at('2026-11-03 10:00');
+    ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($this);
+    $company = Companies::find($companyId);
+    $customer = Outbound::customer($company, 'sms', '+420731000222');
+    array_map(fn () => Outbound::send($company, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant), range(1, 4));
+    Outbound::dispatch('2026-11-03 10:20');
+    app(EventConsumers::class)->run();
+    app(EventConsumers::class)->run();
+    $limit = array_values(array_filter(Outbound::proposals($company), fn (Proposal $card) => ($card->payload['kind'] ?? null) === 'initiated_limit'));
+    expect($limit)->toHaveCount(1);
+    $card = ['token' => $token, 'company' => $company, 'proposal' => $limit[0]->id];
+    Outbound::at('2026-11-03 23:30');
+
+    $listed = resendMorningListed($this, $card);
+    $answered = resendMorningAnswer($this, $card, ['option' => 'send_anyway', 'morning' => true])->assertUnprocessable();
+
+    expect($listed)->not->toHaveKey('morning_at')
+        ->and(array_filter($listed['answer_options'], fn (array $option) => array_key_exists('morning', $option)))->toBe([])
+        ->and($answered->json('code'))->toBe('invalid_answer')
+        ->and(Proposals::load($company, $card['proposal'])->answer)->toBeNull();
+});
+
+it('nový pokus na ráno, který čeká přes zakázaný víkend, se hned při zdržení zeptá na víkend jako zařazení', function () {
+    Outbound::at('2026-11-06 10:00');
+    $a = Companies::create('Hájek podlahy');
+    Outbound::window($a, array_fill_keys([1, 2, 3, 4, 5], InitiationWindow::DAYTIME) + [6 => [], 7 => []]);
+    $customer = Outbound::customer($a, 'email');
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], Outbound::appointmentReminder('2026-11-07 12:00'), InitiatedBy::Reply, $customer['input']));
+    TestTransport::$send = 'timeout';
+    foreach (range(1, Dispatcher::LOOKUPS + 1) as $minute) {
+        Outbound::dispatch(sprintf('2026-11-06 10:%02d', $minute));
+    }
+    TestTransport::$send = 'sent';
+    $resend = Outbound::proposals($a)[0];
+    Outbound::at('2026-11-06 23:30');
+
+    Proposals::answer($a, Proposals::tradesman($a), $resend->id, ['decision' => 'approve', 'morning' => true]);
+    app(EventConsumers::class)->run();
+    app(EventConsumers::class)->run();
+    $asked = array_values(array_filter(Outbound::proposals($a), fn (Proposal $question) => ($question->payload['kind'] ?? null) === 'weekend_reminders'));
+
+    expect($resend->payload['command']['type'])->toBe('resend_message')
+        ->and(Outbound::zulu(Outbound::message($a, $message->id)->held_until))->toBe('2026-11-07 11:00')
+        ->and($asked)->toHaveCount(1);
 });

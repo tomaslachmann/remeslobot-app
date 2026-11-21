@@ -13,12 +13,12 @@ use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\Morning\MorningResend;
+use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use Carbon\CarbonImmutable;
 
 /**
@@ -95,8 +95,9 @@ final readonly class ResendMessageCommand implements OffersMorning
 
     public function ensureMorningPossible(array $input, Proposal $proposal): void
     {
-        if (app(MorningResend::class)->closed($proposal->company_id, self::messageId($input))) {
-            throw new Rejection(ClaimMessage::INITIATION_CLOSED, 'Řemeslník parťákovi zahajování zpráv vypnul, ráno není kdy poslat.');
+        $window = app(MorningResend::class)->window(self::messageId($input));
+        if ($window !== null) {
+            app(MorningSend::class)->ensureOpen($proposal->company_id, $window);
         }
     }
 

@@ -21,7 +21,6 @@ use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -184,9 +183,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
 
     public function ensureMorningPossible(array $input, Proposal $proposal): void
     {
-        if (app(MorningSend::class)->closed($proposal->company_id, ApprovedReply::WINDOW)) {
-            throw new Rejection(ClaimMessage::INITIATION_CLOSED, 'Řemeslník parťákovi zahajování zpráv vypnul, ráno není kdy poslat.');
-        }
+        app(MorningSend::class)->ensureOpen($proposal->company_id, ApprovedReply::WINDOW);
     }
 
     /** Odpověď nese ID návrhu (`proposal_id`), čeká-li ještě na okno zpráv. */

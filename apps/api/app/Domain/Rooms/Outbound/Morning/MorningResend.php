@@ -24,6 +24,9 @@ final readonly class MorningResend
      */
     public function at(string $companyId, string $messageId): ?CarbonImmutable
     {
+        if (! $this->morning->night($companyId)) {
+            return null; // přes den se zpráva nečte
+        }
         $message = self::message($messageId);
         if ($message?->send_window === null || $message->initiated_by === null || $this->origins->of($message->initiated_by)->heldByQuietHours()) {
             return null;
@@ -32,12 +35,10 @@ final readonly class MorningResend
         return $this->morning->forCompany($companyId, $message->send_window);
     }
 
-    /** Firma okno zprávy `$messageId` vypnula, nový pokus s volbou by nikdy neodešel ({@see MorningSend::closed()}). */
-    public function closed(string $companyId, string $messageId): bool
+    /** Okno zprávy `$messageId` (`send_window`), podle kterého nový pokus počká; `null`, když zpráva není. */
+    public function window(string $messageId): ?string
     {
-        $message = self::message($messageId);
-
-        return $message?->send_window !== null && $this->morning->closed($companyId, $message->send_window);
+        return self::message($messageId)?->send_window;
     }
 
     private static function message(string $messageId): ?RoomMessage

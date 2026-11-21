@@ -89,9 +89,15 @@ final readonly class QuietHours
      */
     public function heldUntil(Company $company, CarbonImmutable $now, WorkingHours $window, ?CarbonImmutable $validUntil): ?CarbonImmutable
     {
-        $opensAt = $this->opensAt($company, $now, $window) ?? throw new Rejection(ClaimMessage::INITIATION_CLOSED, 'Řemeslník parťákovi zahajování zpráv vypnul.');
+        $opensAt = $this->opensAt($company, $now, $window) ?? throw self::initiationClosed();
 
         return $opensAt > $now ? self::holdUntil($opensAt, $validUntil) : null;
+    }
+
+    /** Odmítnutí zprávy, která by nikdy neodešla, protože řemeslník zahajování vypnul: jediné místo kódu i textu. */
+    public static function initiationClosed(): Rejection
+    {
+        return new Rejection(ClaimMessage::INITIATION_CLOSED, 'Řemeslník parťákovi zahajování zpráv vypnul.');
     }
 
     /**

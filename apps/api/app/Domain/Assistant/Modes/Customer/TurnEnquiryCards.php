@@ -124,7 +124,7 @@ final readonly class TurnEnquiryCards
             }
         }
 
-        return [array_values($replaced), $missing];
+        return [$replaced, $missing];
     }
 
     /**

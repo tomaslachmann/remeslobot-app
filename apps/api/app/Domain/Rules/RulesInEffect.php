@@ -16,6 +16,8 @@ use UnexpectedValueException;
  * role > firma). Na stejné úrovni rozsahu vyhraje novější verze (vynucené druhy tam mají nejvýš
  * jednu, `EXCLUDE`). Volné věty platí všechny najednou ({@see all()}, #261). Bez dohody platí
  * výchozí věta druhu, má-li ji. Čte ve firmě z kontextu (RLS).
+ *
+ * @phpstan-type VersionRow object{id: string, rule_id: string, kind: string, params: string, scope_type: string, scope_id: string, canonical_sentence: string, origin: string, origin_ref: ?string, valid_from: string}
  */
 final readonly class RulesInEffect
 {
@@ -62,16 +64,34 @@ final readonly class RulesInEffect
      */
     public function onScope(string $kind, string $scopeType, string $scopeId, ?CarbonInterface $at = null): array
     {
-        $module = $this->kinds->get($kind);
-        $rules = [];
-        foreach ($this->candidates($module->name(), $at ?? CarbonImmutable::now()) as $row) {
-            if ($row->scope_type === $scopeType && $row->scope_id === $scopeId) {
-                $rules[] = ['rank' => [$row->valid_from, $row->id], 'rule' => $this->agreement($module, $row)];
-            }
-        }
-        usort($rules, fn (array $a, array $b): int => $b['rank'] <=> $a['rank']);
+        $rows = array_filter(
+            $this->candidates($this->kinds->get($kind)->name(), $at),
+            fn (object $row) => $row->scope_type === $scopeType && $row->scope_id === $scopeId,
+        );
 
-        return array_column($rules, 'rule');
+        return $this->newestFirst($rows);
+    }
+
+    /**
+     * Všechny platné dohody firmy, každého druhu a rozsahu, od novější: co firma s Bárou teď má dohodnuté
+     * (oddíl Dohody v Šuplíku, `RuleBook`) a které šablony oboru už platí (`AdoptRuleTemplates`, #262).
+     *
+     * @return list<RuleInEffect>
+     */
+    public function everything(?CarbonInterface $at = null): array
+    {
+        return $this->newestFirst($this->candidates(null, $at));
+    }
+
+    /**
+     * @param  array<array-key, VersionRow>  $rows
+     * @return list<RuleInEffect>
+     */
+    private function newestFirst(array $rows): array
+    {
+        usort($rows, fn (object $a, object $b): int => [$b->valid_from, $b->id] <=> [$a->valid_from, $a->id]);
+
+        return array_map($this->agreement(...), $rows);
     }
 
     /**
@@ -83,27 +103,27 @@ final readonly class RulesInEffect
     {
         $covering = [];
 
-        foreach ($this->candidates($module->name(), $at ?? CarbonImmutable::now()) as $row) {
+        foreach ($this->candidates($module->name(), $at) as $row) {
             $scope = $this->scopes->get($row->scope_type);
             if (! $scope->covers($row->scope_id, $target)) {
                 continue;
             }
-            $covering[] = ['rank' => [$scope->specificity(), $row->valid_from, $row->id], 'rule' => $this->agreement($module, $row)];
+            $covering[] = ['rank' => [$scope->specificity(), $row->valid_from, $row->id], 'rule' => $this->agreement($row)];
         }
         usort($covering, fn (array $a, array $b): int => $b['rank'] <=> $a['rank']);
 
         return array_column($covering, 'rule');
     }
 
-    /** @param  object{id: string, params: string, scope_type: string, scope_id: string, canonical_sentence: string, valid_from: string}  $row */
-    private function agreement(RuleKind $module, object $row): RuleInEffect
+    /** @param  VersionRow  $row */
+    private function agreement(object $row): RuleInEffect
     {
         /** @var array<string, mixed> $params */
         $params = json_decode($row->params, true, flags: JSON_THROW_ON_ERROR);
         $validFrom = CarbonImmutable::createFromFormat('Y-m-d\\TH:i:s.u', $row->valid_from, 'UTC')
             ?? throw new UnexpectedValueException("Začátek platnosti {$row->valid_from} nemá tvar.");
 
-        return RuleInEffect::agreement($module->name(), $row->canonical_sentence, $params, $row->id, $row->scope_type, $row->scope_id, $validFrom);
+        return RuleInEffect::agreement($row->kind, $row->canonical_sentence, $params, $row->id, $row->scope_type, $row->scope_id, $validFrom, $row->rule_id, RuleOrigin::from($row->origin), $row->origin_ref);
     }
 
     private function fallback(RuleKind $module): ?RuleInEffect
@@ -114,20 +134,26 @@ final readonly class RulesInEffect
     }
 
     /**
-     * Verze druhu platné v okamžiku `$at` u aktivních dohod; `valid_from` v UTC s mikrosekundami,
-     * takže se dá porovnat jako text.
+     * Jediné místo, které říká, co „platí“: verze platné v okamžiku `$at` (bez něj teď) u aktivních dohod,
+     * jen druhu `$kind`, nebo všech druhů; `valid_from` v UTC s mikrosekundami, takže se dá porovnat jako text.
      *
-     * @return list<object{id: string, params: string, scope_type: string, scope_id: string, canonical_sentence: string, valid_from: string}>
+     * @return list<VersionRow>
      */
-    private function candidates(string $kind, CarbonInterface $at): array
+    private function candidates(?string $kind, ?CarbonInterface $at): array
     {
-        /** @var list<object{id: string, params: string, scope_type: string, scope_id: string, canonical_sentence: string, valid_from: string}> */
-        return DB::select(<<<'SQL'
-            select v.id, v.params, v.scope_type, v.scope_id, v.canonical_sentence,
+        $bindings = [RuleState::Active->value, ($at ?? CarbonImmutable::now())->toIso8601ZuluString('microsecond')];
+        $kindFilter = $kind === null ? '' : 'and v.kind = ?';
+        if ($kind !== null) {
+            $bindings[] = $kind;
+        }
+
+        /** @var list<VersionRow> */
+        return DB::select(<<<SQL
+            select v.id, v.rule_id, v.kind, v.params, v.scope_type, v.scope_id, v.canonical_sentence, v.origin, v.origin_ref,
                    to_char(lower(v.valid_during) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') as valid_from
             from rule_versions v
             join rules r on r.company_id = v.company_id and r.id = v.rule_id
-            where v.kind = ? and r.state = ? and v.valid_during @> ?::timestamptz
-            SQL, [$kind, RuleState::Active->value, $at->toIso8601ZuluString('microsecond')]);
+            where r.state = ? and v.valid_during @> ?::timestamptz {$kindFilter}
+            SQL, $bindings);
     }
 }

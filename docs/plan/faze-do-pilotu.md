@@ -32,7 +32,7 @@ Z toho plyne pravidlo celého plánu: **nejdřív svislý řez od telefonu k mod
 
 **Data (1.–5. 11. 2026):** 136 sloučených PR, 133 zavřených ticketů (4, 24, 34, 55, 16 za den). Velikost PR: 44 do 15 souborů, 55 do 40, 10 do 60, 27 nad 60. Měření N (čtyři PR): druhé kolo review našlo skoro jen to, co mohlo vidět už první (9 z 10 nálezů, všechny L). Zakladatel k propadu tempa 5. 11.: „at nemame proste jeden ticket na 3 hodiny, to bychom deadline nestihli“.
 
-**Předpoklad plánu:** 15–20 ticketů za týden, tedy třetina až polovina pozorovaného tempa. Rozdíl je rezerva na pátek s odladěním, opravy chyb z reálného používání, Vánoce (fáze 7 má tři týdny) a generálku bez nových funkcí (fáze 19). Do fází je zařazeno 248 ticketů (244 otevřených `pilot-must`, 3 nové, #529) v 18 pracovních fázích, tj. průměrně 14 za týden; nejplnější fáze mají 20–23 včetně souhrnných a ručních.
+**Předpoklad plánu:** 15–20 ticketů za týden, tedy třetina až polovina pozorovaného tempa. Rozdíl je rezerva na pátek s odladěním, opravy chyb z reálného používání, Vánoce (fáze 7 má tři týdny) a generálku bez nových funkcí (fáze 19). K 5. 11. 2026 bylo do fází zařazeno 248 ticketů (244 otevřených `pilot-must`, 3 nové, #529) v 18 pracovních fázích, tj. průměrně 14 za týden; nejplnější fáze mají 20–23 včetně souhrnných a ručních.
 
 **Vejde se `pilot-must` do 1. 4. 2027?** Na papíře ano, s rezervou asi 40 % kapacity agentů. Pilot ale nestojí na tempu agentů, nýbrž na čtyřech řetězcích, které začínají u zakladatele:
 
@@ -102,7 +102,7 @@ Zbývá:
 
 **Odladění:** týden rozpočtu. #221 pass^3 na Haiku 5.5 (10 případů, 2–3 kola: do 3 USD). Když zakladatel dodá vstupy do 17. 11., srovnání modelů #333 (Haiku 5.5 low, GPT-6 Luna přes Azure, Mistral Small 4; 20–40 USD) a doporučení modelu. Chyby v logice čekáme v ověření tvrzení proti scénáři (ceny, sloty), v kontrolním volání a v pokračování tahu po odpovědi řemeslníka. Čtyři tickety R s mutacemi před sloučením.
 
-**Po auditu 18. 11. 2026:** srovnání modelů #333 se teď nedělá a #333 se přesouvá později (zakladatel: „Srovnání nechat, živě ověřovat (Recommended)“); #221 se přesouvá za #1197 do fáze 3. Zastaralé je tedy měření #221 i srovnání #333 v odladění výše a vstupy #333 do 17. 11. níže.
+**Po auditu 18. 11. 2026:** srovnání modelů #333 se teď nedělá a #333 se přesouvá později (od 19. 11. je ve fázi 3) (zakladatel: „Srovnání nechat, živě ověřovat (Recommended)“); #221 se přesouvá za #1197 do fáze 3. Zastaralé je tedy měření #221 i srovnání #333 v odladění výše a vstupy #333 do 17. 11. níže.
 
 **Ručně zakladatel:** #19 do 12. 11.; #333 vstupy do 17. 11.; rozhodnutí o rozpočtu po 21. 11.; schválit tabulku testů #28, pokud ještě není (ticket ji má jako návrh).
 

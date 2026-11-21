@@ -21,10 +21,12 @@ Parťák se ozývá, protože se nad věcí zamyslel, ne protože sepnulo pravid
 **Smyčka učení (#1207; mechanismus je návrh Fable, rozhodnutí zakladatele 18. 11. 2026).** Parťák se učí z toho, co se u řemeslníka opakuje, a naučené věci nabízí, ne vnucuje. Je to jeden mechanismus nad tím, co už je: model si všimne v tahu, který běží (rozhovor s řemeslníkem, myšlení po jeho odpovědi na předanou věc, porada), ze složky, kam postřehy dodávají moduly v registru (pojem postřeh v `CONTEXT.md`); kód nic nepočítá na „vzor“ a nečte text (ADR 0041). Co mění jednání se zákazníkem nebo peníze, parťák nabídne jednou kartou „Mám si to pamatovat?“ s důkazem, ze kterého záznamu vychází; po „ano“ vznikne věc přes stávající odložený příkaz, po „ne“ se odmítnutí pamatuje. Drobnost, která jednání ani peníze nemění, si parťák zapíše sám jako paměť s původem „všimla jsem si“. Pozdější fáze přidá jen modul postřehu, jádro, kartu ani pokyny nemění. Režim zákazník se neučí nikdy. Rozhodnutí zakladatele 18. 11. 2026, výběrem, doslova:
 
 - **Kdy se ptát:** „Hned po odpovědi, vzory večer (Recommended)“. Na čerstvou odpověď řemeslníka hned; co vidí z opakování, až večer v poradě, nejvýš jednu věc za poradu.
-- **Po odmítnutí:** „Za měsíc (Recommended)“. Lhůta je otevřená otázka.
+- **Po odmítnutí:** „Za měsíc (Recommended)“. Po „ne“ se parťák měsíc neptá.
 - **Tón z oprav:** „Nabídne dohodu o tónu (Recommended)“. Platí až po „ano“ řemeslníka.
-- **Co vznikne po „ano“:** „Dohoda, poznámka = paměť (Recommended)“. Věc, která mění jednání se zákazníky („malování nedělám“), je dohoda; fakt bez pokynu je paměť. Parťák sám pozná, co je co, a špatné zařazení opraví řemeslník. Řemeslníkovi to zní stejně: parťák říká „pamatuju si“.
-- **Páteční přehled:** „Ano, vše v jednom přehledu (Recommended)“. Drobnosti i potvrzené věci jsou na jednom místě, odkud jde všechno vrátit; týdenní přehled z `CONTEXT.md` (Co se naučila za týden) se tím rozšíří (#1207, U9).
+- **Co vznikne po „ano“:** „Dohoda, poznámka = paměť (Recommended)“. Věc, která mění jednání se zákazníky („malování nedělám“), je dohoda; fakt bez pokynu je paměť. Parťák sám pozná, co je co, a špatné zařazení opraví řemeslník.
+- **Páteční přehled:** „Ano, vše v jednom přehledu (Recommended)“. Drobnosti i potvrzené věci jsou na jednom místě, odkud jde všechno vrátit; týdenní přehled z `CONTEXT.md` (Co se naučila za týden) se tím rozšíří (#1222).
+
+Návrh Fable (ne rozhodnutí zakladatele): řemeslníkovi je rozdíl mezi dohodou a pamětí jedno, parťák mu říká „pamatuju si“.
 
 **Test ticha a eval.** Pevné hranice, podněty a stráže se testují deterministicky. Kvalitu rozhodnutí měří eval sada „složka → rozhodnutí“ nad strukturovaným výstupem; test ticha běží nad 90denní simulací s nahraným modelem a vedle něj deterministický horní odhad ze stráží.
 
@@ -38,7 +40,7 @@ Parťák se ozývá, protože se nad věcí zamyslel, ne protože sepnulo pravid
 - Myslící tah na každou událost bez slučování a bez porady: zamítnuto, nejdražší cesta a bez záchytné sítě pro věci bez události.
 - Jen periodická porada nad celou firmou: zamítnuto, velká složka zhoršuje rozhodnutí a latenci a prázdné porady stojí peníze.
 - Levný model na triáž podnětů: zamítnuto v pilotu, tah na Haiku stojí setinu koruny a triáž by byla druhé místo rozhodování.
-- Všechno, co se parťák naučí, uložit jako paměť bez karty: zamítnuto zakladatelem („Dohoda, poznámka = paměť“, 18. 11. 2026). Co mění jednání se zákazníkem, je dohoda potvrzená řemeslníkem; paměť není návod, co dělat, a zákazník paměť bez vazby neslyší.
+- Všechno, co se parťák naučí, uložit jako paměť bez karty (varianta z návrhu Fable): zamítnuto ve prospěch rozhodnutí zakladatele „Dohoda, poznámka = paměť“ (18. 11. 2026). Podle návrhu Fable by tak vznikla druhá cesta do tahu zákazníka, protože zákazník paměť bez vazby neslyší.
 
 ## Consequences
 

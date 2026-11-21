@@ -105,6 +105,12 @@ export const proposalTexts = {
     remember: 'Zapamatovat',
     discard: 'Zahodit',
   },
+  /** Nabídka z pozorování (#1214): otázka ze S1 kroku 4; podobu karty s důkazem přinese fáze 17. */
+  learning: {
+    question: 'Mám si to pamatovat pro příště?',
+    rule: (sentence: string) => `Dohoda: „${sentence}“`,
+    discard: 'Ne',
+  },
   weekendReminders: {
     sentence: 'Víkend máš v okně zpráv zakázaný. Platí to i pro připomínky termínů?',
     allow: 'Připomínky dovolím.',

@@ -7074,6 +7074,68 @@
                                             "alternatives"
                                         ],
                                         "additionalProperties": false
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "learning"
+                                                ]
+                                            },
+                                            "change": {
+                                                "type": "string"
+                                            },
+                                            "rule_kind": {
+                                                "type": "string"
+                                            },
+                                            "sentence": {
+                                                "type": "string"
+                                            },
+                                            "scopes": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "scope_type": {
+                                                            "type": "string"
+                                                        },
+                                                        "label": {
+                                                            "type": "string"
+                                                        },
+                                                        "scope_id": {
+                                                            "type": "string"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "scope_type",
+                                                        "label"
+                                                    ],
+                                                    "additionalProperties": false
+                                                },
+                                                "minItems": 1
+                                            },
+                                            "evidence": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                },
+                                                "minItems": 1
+                                            },
+                                            "supersedes": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "kind",
+                                            "change",
+                                            "rule_kind",
+                                            "sentence",
+                                            "scopes",
+                                            "evidence"
+                                        ],
+                                        "additionalProperties": false
                                     }
                                 ]
                             }

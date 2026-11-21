@@ -1996,6 +1996,47 @@ export interface components {
                     /** Format: date-time */
                     ends_at: string;
                 }[];
+            } | {
+                /** @enum {string} */
+                kind: "collision_resolution";
+                text: string;
+                /** Format: uuid */
+                appointment_id: string;
+                /** Format: uuid */
+                other_appointment_id: string;
+                command: {
+                    type: string;
+                    input: {
+                        /** Format: uuid */
+                        appointment_id: string;
+                        version: number;
+                        /** Format: uuid */
+                        winner_appointment_id?: string;
+                        parts?: {
+                            /** Format: date-time */
+                            starts_at: string;
+                            /** Format: date-time */
+                            ends_at: string;
+                        }[];
+                    } | {
+                        steps: {
+                            type: string;
+                            input: {
+                                /** Format: uuid */
+                                appointment_id: string;
+                                version: number;
+                                /** Format: uuid */
+                                winner_appointment_id?: string;
+                                parts?: {
+                                    /** Format: date-time */
+                                    starts_at: string;
+                                    /** Format: date-time */
+                                    ends_at: string;
+                                }[];
+                            };
+                        }[];
+                    };
+                };
             };
         } & {
             /**

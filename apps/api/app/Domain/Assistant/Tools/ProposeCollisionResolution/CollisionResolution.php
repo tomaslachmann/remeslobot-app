@@ -91,17 +91,17 @@ final readonly class CollisionResolution
     {
         $timezone = Company::current()->timezone;
         $contested = $winner->parts()[0] ?? throw new LogicException("Termín {$winner->id} nemá čas.");
-        $kept = 'Čas '.SpokenTime::of($contested->start, $timezone).' dostane '.self::name($winner).'.';
+        $kept = 'Čas '.SpokenTime::of($contested->start, $timezone).' dostane '.self::customerName($winner).'.';
 
         return $offer === null
-            ? "{$kept} Druhý zákazník (".self::name($loser).') o něj přijde.'
-            : "{$kept} Druhému zákazníkovi (".self::name($loser).') nabídnu '.SpokenTime::of($offer[0]->start, $timezone).'.';
+            ? "{$kept} Druhý zákazník (".self::customerName($loser).') o něj přijde.'
+            : "{$kept} Druhému zákazníkovi (".self::customerName($loser).') nabídnu '.SpokenTime::of($offer[0]->start, $timezone).'.';
     }
 
-    private static function name(Appointment $appointment): string
+    private static function customerName(Appointment $appointment): string
     {
         $person = Person::query()->find(AppointmentCustomer::ofAppointment($appointment->id));
 
-        return $person?->display_name ?? 'Zákazník bez jména';
+        return $person->display_name ?? 'Zákazník bez jména';
     }
 }

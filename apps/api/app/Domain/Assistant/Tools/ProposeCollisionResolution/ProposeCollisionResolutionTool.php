@@ -2,18 +2,21 @@
 
 namespace App\Domain\Assistant\Tools\ProposeCollisionResolution;
 
-use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\TextQuestion\OneCardPerTopic;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Types\Question\Contents\CollisionResolution\CollisionResolutionContent;
+use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
 use Illuminate\Support\Str;
@@ -25,17 +28,22 @@ use Illuminate\Support\Str;
  * rozhoduje Hlídač v myšlení podle všeho, co ví (ADR 0041); kód hlídá jen srážku, volný nabízený čas a pořadí
  * kroků ({@see CollisionResolution}).
  *
- * Řešení se nikdy neprovede bez řemeslníka, ani s povolením oblasti termínů: třída rizika je „vždy na potvrzení“
- * (`AlwaysConfirm`), brána volání vždy navrhne a kartu složí {@see defer()}. Po souhlasu provede exekutor návrhů
- * přesně kroky z karty. Když řemeslník řekne, co změnit, další myšlení navrhne upravenou kartu.
+ * Nástroj jen položí řemeslníkovi otázku s řešením (třída rizika je založení návrhu, jako `ask_for_decision`);
+ * řešení se provede, až když na kartě zvolí „accept“, a to i s povolením oblasti termínů. Po souhlasu provede
+ * exekutor návrhů přesně kroky z karty ({@see CollisionResolutionContent}). Když řemeslník odpoví vlastními
+ * slovy, co změnit, probudí to myšlení (#1178) a to navrhne upravenou kartu. K tématu termínu čeká nejvýš jedna
+ * karta ({@see OneCardPerTopic}): čekající kartu model dostane a může ji vzít zpátky.
+ *
+ * TODO(#192): pokyn, který řemeslník napíše do Rozhovoru mimo kartu, se k myšlení nad srážkou zatím nedostane.
  */
-final readonly class ProposeCollisionResolutionTool implements AlwaysConfirm, TurnTool
+final readonly class ProposeCollisionResolutionTool implements TurnTool
 {
     public const string NAME = 'propose_collision_resolution';
 
     public const int MAX_REASON_LENGTH = 300;
 
-    public const string ONLY_PROPOSE = 'Řešení srážky jde jen navrhnout, provede ho řemeslník svým souhlasem.';
+    /** Výsledek pro model: odpověď ještě nemá. */
+    public const string ASKED = 'Řešení čeká na řemeslníka, bez jeho souhlasu se nic neprovedlo. Odpověď ti přijde jako další vstup.';
 
     private const string NOT_PROPOSED = 'Nic se nenavrhlo: ';
 
@@ -48,7 +56,11 @@ final readonly class ProposeCollisionResolutionTool implements AlwaysConfirm, Tu
     private const string OTHER_TIME = 'Jiný čas pro druhého zákazníka, jen volný čas z kalendáře řemeslníka (části termínu v ISO 8601 s posunem). '
         .'Vynech, když mu jiný čas teď nenabízíš: o sporný čas přijde a jiné časy mu nabídneš potom.';
 
-    public function __construct(private CollisionResolution $resolution) {}
+    public function __construct(
+        private CollisionResolution $resolution,
+        private TurnQuestion $question,
+        private OneCardPerTopic $topics,
+    ) {}
 
     public function name(): string
     {
@@ -73,7 +85,7 @@ final readonly class ProposeCollisionResolutionTool implements AlwaysConfirm, Tu
 
     public function riskType(): string
     {
-        return self::class;
+        return RaiseProposal::class;
     }
 
     public function person(ToolCall $call, AssistantTurn $turn): ?string
@@ -81,8 +93,18 @@ final readonly class ProposeCollisionResolutionTool implements AlwaysConfirm, Tu
         return null;
     }
 
-    /** Karta řešení, nebo výsledek pro model, proč nevznikla (termín nenajdu, srážka není, čas není volný). */
-    public function defer(ToolCall $call, ToolRun $run): Deferral|ToolOutcome
+    public function modes(): array
+    {
+        return [AssistantMode::Watcher];
+    }
+
+    public function defer(ToolCall $call, ToolRun $run): ?Deferral
+    {
+        return null;
+    }
+
+    /** Karta s řešením, nebo výsledek pro model, proč nevznikla (termín nenajdu, srážka není, čas není volný). */
+    public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         $reason = trim(self::text($call->input['reason'] ?? null));
         if ($reason === '') {
@@ -92,32 +114,30 @@ final readonly class ProposeCollisionResolutionTool implements AlwaysConfirm, Tu
         if (array_key_exists('other_time', $call->input) && $offer === null) {
             return ToolOutcome::error(self::NOT_PROPOSED.'other_time potřebuje části se začátkem a koncem v ISO 8601 s posunem.');
         }
-        $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-
-        return CompanyContext::run($run->turn->companyId, function () use ($call, $offer, $reason, $subject): Deferral|ToolOutcome {
+        $content = CompanyContext::run($run->turn->companyId, function () use ($call, $offer, $reason): array|string {
             $winner = self::appointment($call->input['appointment_id'] ?? null);
             $loser = self::appointment($call->input['other_appointment_id'] ?? null);
             if ($winner === null || $loser === null || $winner->id === $loser->id) {
-                return ToolOutcome::error(self::NOT_PROPOSED.'potřebuju dvě různá ID termínů ze složky.');
+                return 'potřebuju dvě různá ID termínů ze složky.';
             }
             $resolution = $this->resolution->of($winner, $loser, $offer);
             if (is_string($resolution)) {
-                return ToolOutcome::error(self::NOT_PROPOSED.$resolution);
+                return $resolution;
             }
             [$command, $sentence] = $resolution;
 
-            return new Deferral($subject, "{$sentence} {$reason}", $command);
+            return [
+                'kind' => CollisionResolutionContent::NAME, 'text' => "{$sentence} {$reason}",
+                'appointment_id' => $winner->id, 'other_appointment_id' => $loser->id,
+                'command' => ['type' => $command->name, 'input' => $command->input],
+            ];
         });
-    }
+        if (is_string($content)) {
+            return ToolOutcome::error(self::NOT_PROPOSED.$content);
+        }
 
-    public function modes(): array
-    {
-        return [AssistantMode::Watcher];
-    }
-
-    public function run(ToolCall $call, ToolRun $run): ToolOutcome
-    {
-        return ToolOutcome::error(self::ONLY_PROPOSE);
+        return $this->topics->refusal($call, $run, [...$content, DecisionTopic::FIELD => DecisionTopic::WORK_DATE], null)
+            ?? $this->question->ask($call, $run, $content, self::ASKED);
     }
 
     /** Termín ve firmě z kontextu; ID, které UUID není (jméno, čas), žádný termín nenajde. */

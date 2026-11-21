@@ -17,6 +17,7 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
     // kontrolujeme zvlášť, jinak by nadřazená kontrola celou variantu přeskočila.
     $nestedCore = [
         'Assistant/Modes/Watcher/Cues/Guards/CueGuards.php' => 'Assistant/Modes/Watcher/Cues',
+        'Assistant/Tools/ProposeCollisionResolution/Sides/CollisionSides.php' => 'Assistant/Tools/ProposeCollisionResolution',
         'Assistant/Tools/Remember/Subjects/RememberSubjects.php' => 'Assistant/Tools/Remember',
         'Assistant/Tools/ReplyCustomer/Claims/ClaimKinds.php' => 'Assistant/Tools/ReplyCustomer',
         'Assistant/Tools/SendCustomerTemplate/Offers/TemplateOffers.php' => 'Assistant/Tools/SendCustomerTemplate',

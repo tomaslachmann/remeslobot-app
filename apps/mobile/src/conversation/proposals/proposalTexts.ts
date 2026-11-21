@@ -73,6 +73,11 @@ export const proposalTexts = {
     accept: 'Souhlasím',
     decline: gendered('Rozhodnu sama.', 'Rozhodnu sám.'),
   },
+  /** Řešení srážky od Báry (#352); popisky jsou volba agenta, celé UX patří do fáze 17. */
+  collisionResolution: {
+    accept: 'Souhlasím',
+    decline: 'Nesouhlasím',
+  },
   /**
    * `unnamed`: popisek karty kdo a co chtěl u návrhu bez místnosti, volba agenta k #171. `truncated`:
    * co čtečka řekne za zkrácenou zprávou, rozhodl zakladatel 8. 11. 2026. Věty podle tématu předání

@@ -108,3 +108,18 @@ it('otázka na víkendové připomínky je věta a dvě odpovědi, bez karty a m
   await tap(buttonNamed(card, 'Platí i pro ně.'));
   expect(onChoose.mock.calls[0]?.[1].label).toBe('Platí i pro ně.');
 });
+
+it('řešení srážky od Báry: věta ze serveru, pod ní Souhlasím a Nesouhlasím', async () => {
+  const sentence = 'Čas st 11. 11. 9:00 dostane Nováková. Druhý zákazník (Dvořák) o něj přijde. Nováková byla první.';
+  const resolution = question(
+    { kind: 'collision_resolution', text: sentence, appointment_id: 'a-1', other_appointment_id: 'a-2', command: { type: 'confirm_appointment', input: { appointment_id: 'a-1', version: 1 } } },
+    ['accept', 'decline'],
+  );
+  const onChoose = vi.fn<(proposal: OpenProposal, choice: ProposalChoice) => void>();
+
+  const card = await showCard(resolution, { onChoose });
+
+  expect(textsOf(card)).toEqual([sentence, 'Souhlasím', 'Nesouhlasím']);
+  await tap(buttonNamed(card, 'Nesouhlasím'));
+  expect(onChoose.mock.calls[0]?.[1].label).toBe('Nesouhlasím');
+});

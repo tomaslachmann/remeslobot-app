@@ -33,11 +33,12 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
 
     /** Popis poptávky na kartě (#1198). */
     private const string ENQUIRY = 'Poptávka, kterou karta nese (CONTEXT: Karta poptávky): u karty poptávky (oznámení s `payload.job_id`) její zakázka, '
-        .'u karty termínu zakázka jejího termínu; karta termínu kartu poptávky zastupuje. Nahoře fakta ze záznamů: kdo a kontakt jsou `customer`, '
+        .'u karty s termínem zakázka jejího prvního termínu, v jakémkoli stavu a z jakéhokoli zdroje, i ruční; karta termínu kartu poptávky zastupuje. '
+        .'Nahoře fakta ze záznamů: kdo a kontakt jsou `customer`, '
         .'termín `appointments` karty, tady zakázka a místo realizace (`site` ve tvaru jako u zakázky v místnosti, `null` = adresa není). '
         .'Pod nimi zápis poptávky (`brief`): `about` je, o co jde, `open`, co je otevřené a na kom to stojí (prázdný text = nic); `null`, dokud žádný není. '
         .'Zápis píše Bára z řeči zákazníka a může ho doplnit firma: aplikace ho ukáže jako podklad z rozhovoru, ne jako výrok Báry ani závazek. '
-        .'Skládá se při každém čtení z dnešního stavu, takže se karta doplňuje na místě a nová nepřibude. Chybí u karty, která poptávku nenese.';
+        .'Skládá se při každém čtení z dnešního stavu, takže se karta doplňuje na místě. Chybí u karty, která poptávku nenese.';
 
     public function shouldHandle(Type $type): bool
     {

@@ -55,7 +55,7 @@ function recoveredAddressCall(Company $company, string $room, array $input, ?Clo
     return RecordingDecision::output('call_address_0');
 }
 
-// Karta poptávky vzniká až na konci tahu (#1198): pád tam nechá poptávku i adresu uložené a obnova jen doplní kartu.
+// Karta poptávky vzniká až na konci tahu (#1198), před předáním zálohy: pád tam nechá poptávku i adresu uložené a obnova jen doplní kartu.
 it('pád při kartě poptávky na konci tahu: obnovený tah poptávku ani adresu nezdvojí a kartu doplní', function () {
     $a = Companies::create('Hájek instalatérství');
     [$room] = AddressTurns::room($a);
@@ -63,12 +63,12 @@ it('pád při kartě poptávky na konci tahu: obnovený tah poptávku ani adresu
     Turns::breakInserts('proposals');
 
     expect(fn () => Turns::run($a, $room))->toThrow(TurnFailed::class);
-    $crashed = [count(AddressTurns::jobs($a)), count(AddressTurns::notices($a)), AddressTurns::jobs($a)[0]['job_site_address'] ?? null];
+    $crashed = [count(AddressTurns::jobs($a)), count(AddressTurns::notices($a)), AddressTurns::jobs($a)[0]['job_site_address'] ?? null, count(Turns::handoffs($a))];
     Turns::repairInserts();
     Turns::run($a, $room);
     $jobs = AddressTurns::jobs($a);
 
-    expect($crashed)->toBe([1, 0, AddressTurns::TEXT])
+    expect($crashed)->toBe([1, 0, AddressTurns::TEXT, 0])
         ->and($jobs)->toHaveCount(1)
         ->and($jobs[0]['job_site_address'])->toBe(AddressTurns::TEXT)
         ->and(AddressTurns::notices($a))->toBe(['Nová poptávka: Oprava kohoutku'])

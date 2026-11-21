@@ -224,8 +224,8 @@ _Kód_: EnquiryBrief
 _Avoid_: brief, formulář poptávky, karta poptávky (to je karta, která zápis ukazuje)
 
 **Karta poptávky**:
-Jedna karta, kterou řemeslník dostane k poptávce z rozhovoru. Vznikne na konci tahu zákazníka, ne po kouskách během něj, a další zprávy ji nezdvojí: doplňuje se na místě. Nahoře jsou fakta ze záznamů (kdo, kontakt, adresa, termín), pod nimi zápis poptávky jako podklad z řeči zákazníka, ne výrok Báry. Karta termínu ji zastupuje a nese totéž: když k poptávce čeká termín na řemeslníka, karta poptávky se stáhne, a zakázka s termínem ji nedostane (rozhodnutí zakladatele 18. 11. 2026, #1198). Ruční zakázka řemeslníka kartu nemá.
-_Kód_: `EnquiryCards`, oznámení s `payload.job_id`, `enquiry` u návrhu ve výpisu
+Jedna karta, kterou řemeslník dostane k poptávce z rozhovoru. Zakladatel 18. 11. 2026 (#1198): „Jedna karta, doplňuje se (Recommended)“, „Zeptat se jednou, mezera na kartu (Recommended)“ a k obsahu „Ano, pod fakty ze záznamů (Recommended)“. Vznikne na konci tahu zákazníka, ne po kouskách během něj, a další zprávy ji nezdvojí: doplňuje se na místě. Nahoře jsou fakta ze záznamů (kdo, kontakt, adresa, termín), pod nimi zápis poptávky jako podklad z řeči zákazníka, ne výrok Báry. Karta s termínem nese totéž u zakázky svého prvního termínu, ať je zakázka v jakémkoli stavu a z jakéhokoli zdroje, a karta termínu kartu poptávky zastupuje. Provedení #1198: termín čekající na řemeslníka čekající kartu poptávky stáhne; zakázka s termínem, který drží čas, novou kartu nedostane; když termín zanikne bez rozhodnutí, další tah zákazníka kartu založí znovu. Vyřízená karta se nevrací. Ruční zakázka řemeslníka samostatnou kartu poptávky nemá.
+_Kód_: `CarriesEnquiryType`, oznámení s `payload.job_id` (`TurnEnquiryCards`), `enquiry` u návrhu ve výpisu
 _Avoid_: oznámení o nové poptávce, „Zákazník chce novou práci“
 
 **Rozdělaná a hotová zakázka**:

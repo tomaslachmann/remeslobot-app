@@ -7,7 +7,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
+use App\Domain\Assistant\Modes\Customer\TurnEnquiryCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\OpensEnquiry;
@@ -37,6 +37,8 @@ use App\Domain\Push\SendPush;
  * Strop poptávek od zákazníka (3 za den, #235) hlídá akce {@see OpenEnquiry}: nad stropem poptávku nezaloží
  * a model dostane v chybě, ať věc předá řemeslníkovi.
  * Kartu poptávky dostane telefon jako oznámení z worker jobu push ({@see SendPush}, #245).
+ *
+ * TODO(#746): popis, výsledky a `EXISTING` mluví od #1198 o kartě poptávky místo zprávy; eval se nespouštěl.
  */
 final readonly class OpenEnquiryTool implements OpensEnquiry
 {
@@ -45,7 +47,7 @@ final readonly class OpenEnquiryTool implements OpensEnquiry
     /** Událost u řemeslníka pro kontrolu odpovědi (#745). */
     public const string REACHED = 'enquiry_opened';
 
-    public const string EXISTING = 'Když žádost patří k ní (u víc zakázek k jedné z nich), pokračuj s jejím job_id a řemeslník novou zprávu nedostane. '
+    public const string EXISTING = 'Když žádost patří k ní (u víc zakázek k jedné z nich), pokračuj s jejím job_id a řemeslník novou kartu poptávky nedostane. '
         .'Jen když zákazník chce jinou práci, zavolej create_enquiry znovu se separate_job: true.';
 
     private const string DESCRIPTION = 'Založí poptávku, když zákazník chce práci, i bez termínu. Řemeslník ji uvidí na kartě poptávky. '

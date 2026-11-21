@@ -8,7 +8,8 @@ use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposals;
-use App\Domain\Proposals\Types\Notice\Enquiry\EnquiryCards;
+use App\Domain\Proposals\Types\CarriesEnquiryType;
+use App\Domain\Proposals\Types\ProposalTypes;
 
 /**
  * Kam by se jelo, na kartě, kde řemeslník rozhoduje (#867, rozhodnutí zakladatele 9. 11. 2026):
@@ -17,19 +18,20 @@ use App\Domain\Proposals\Types\Notice\Enquiry\EnquiryCards;
  * poptávky svého zákazníka, které už místo mají, od nejstarší. Návrh, jehož termín ve firmě není
  * (`appointments` je prázdné), žádný termín neukazuje, a je to tedy návrh bez termínu.
  *
- * Karta poptávky a karta termínu, která ji zastupuje, nesou poptávku se zápisem poptávky ({@see EnquiryCards}, #1198):
- * fakta ze záznamů (kdo a kontakt v `customer`, adresa, termín v `appointments`) a pod nimi zápis Báry, vždy podle
- * dnešního stavu, takže se karta doplňuje na místě.
+ * Karta nese poptávku zakázky se zápisem poptávky (CONTEXT: Karta poptávky, #1198): karta poptávky svou
+ * ({@see CarriesEnquiryType}), karta s termínem zakázku svého prvního termínu, v jakémkoli stavu a z jakéhokoli zdroje.
+ * Fakta ze záznamů (kdo a kontakt v `customer`, adresa, termín v `appointments`) a pod nimi zápis poptávky jsou vždy
+ * podle dnešního stavu, takže se karta doplňuje na místě.
  *
  * Skládá se až tady, ve výpisu pro aplikaci: {@see Proposals::waiting()} čte i kontext tahu a svět
  * evalů, které adresu nepotřebují a dotaz na zakázky by platily zbytečně. Pro celý výpis nejvýš
- * pět dotazů: zakázky termínů, poptávky zákazníků, zakázky karet poptávky a karet termínu a jejich zápisy.
+ * čtyři dotazy: zakázky termínů, poptávky zákazníků, zakázky karet poptávky a zápisy poptávek.
  *
  * TODO(#596): po zavedení rolí omezit i `job_sites`; člen vidí jen své zakázky.
  */
 final readonly class ProposalCards
 {
-    public function __construct(private JobLookup $jobs, private EnquiryCards $enquiryCards) {}
+    public function __construct(private JobLookup $jobs, private ProposalTypes $types) {}
 
     /**
      * @param  list<OpenProposal>  $proposals
@@ -48,7 +50,7 @@ final readonly class ProposalCards
         }
         $scheduled = AppointmentJob::ofAppointments(array_values(array_unique($appointmentIds)));
         $enquiries = $this->jobs->enquiriesWithSite($customerIds);
-        $carried = $this->enquiryCards->jobsOf(array_map(fn (OpenProposal $open) => $open->proposal, $proposals));
+        $carried = $this->carried($proposals, $scheduled);
         $briefs = EnquiryBrief::ofJobs(array_values(array_unique(array_map(fn (Job $job) => $job->id, $carried))));
 
         return array_map(fn (OpenProposal $open) => new ProposalCard(
@@ -59,6 +61,38 @@ final readonly class ProposalCards
             $carried[$open->proposal->id] ?? null,
             $briefs[$carried[$open->proposal->id]->id ?? ''] ?? null,
         ), $proposals);
+    }
+
+    /**
+     * Zakázka, jejíž poptávku karta nese, podle ID karty: druh, který to řekne sám ({@see CarriesEnquiryType}), jinak
+     * zakázka prvního termínu karty. Karty bez takové zakázky ve výsledku chybí.
+     *
+     * @param  list<OpenProposal>  $proposals
+     * @param  array<string, Job>  $scheduled  zakázka podle ID termínu
+     * @return array<string, Job>
+     */
+    private function carried(array $proposals, array $scheduled): array
+    {
+        $carried = [];
+        $own = [];
+        foreach ($proposals as $open) {
+            $type = $this->types->get($open->proposal->type);
+            $jobId = $type instanceof CarriesEnquiryType ? $type->enquiryJob($open->proposal) : null;
+            $first = isset($open->appointments[0]) ? $scheduled[$open->appointments[0]['appointment_id']] ?? null : null;
+            if ($jobId !== null) {
+                $own[$open->proposal->id] = $jobId;
+            } elseif (! $type instanceof CarriesEnquiryType && $first !== null) {
+                $carried[$open->proposal->id] = $first;
+            }
+        }
+        $jobs = $own === [] ? [] : Job::query()->whereIn('id', array_values(array_unique($own)))->get()->keyBy('id')->all();
+        foreach ($own as $proposalId => $jobId) {
+            if (isset($jobs[$jobId])) {
+                $carried[$proposalId] = $jobs[$jobId];
+            }
+        }
+
+        return $carried;
     }
 
     /**

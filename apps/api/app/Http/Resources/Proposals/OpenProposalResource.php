@@ -35,8 +35,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * žádná taková není. Které to jsou, skládá {@see ProposalCards}.
  * `morning_at` je okamžik, kdy by zpráva zákazníkovi po souhlasu s volbou „Ráno v …“ odešla (#465): je jen v noci
  * u karty, která tu volbu mezi `answer_options` nabízí, jinak chybí.
- * `enquiry` je poptávka, kterou karta nese (CONTEXT: Karta poptávky, #1198): u karty poptávky ta její, u karty termínu
- * zakázka jejího termínu. Fakta ze záznamů jsou zakázka, místo realizace (`site`, `null` = adresa není) a vedle nich
+ * `enquiry` je poptávka, kterou karta nese (CONTEXT: Karta poptávky, #1198): u karty poptávky ta její, u karty s termínem
+ * zakázka jejího prvního termínu v jakémkoli stavu, i ruční. Fakta ze záznamů jsou zakázka, místo realizace (`site`, `null` = adresa není) a vedle nich
  * `customer` a `appointments` karty; pod nimi zápis poptávky (`brief`, `null`, dokud žádný není). Zápis píše Bára
  * z řeči zákazníka a může ho doplnit firma: je to cizí podklad, ne výrok Báry (review #1232 L1). Vždy podle dnešního
  * stavu, takže se karta doplňuje na místě. Chybí u karty, která poptávku nenese.

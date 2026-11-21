@@ -10,9 +10,8 @@ use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
-use App\Domain\Proposals\Types\Notice\Enquiry\EnquiryCards;
+use App\Domain\Proposals\Types\CarriesEnquiryType;
 use App\Domain\Proposals\Types\PayloadSchema;
-use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
 
@@ -24,9 +23,9 @@ use App\Domain\Proposals\Types\Settlement;
  *
  * Nepovinné `job_id` dělá z oznámení kartu poptávky té zakázky (CONTEXT: Karta poptávky, #1198): věta je jen
  * nadpis pro telefon, fakta ze záznamů a zápis poptávky k ní výpis pro aplikaci skládá při každém čtení
- * ({@see EnquiryCards}), takže se karta doplňuje na místě a nová nepřibude.
+ * ({@see self::enquiryJob()}), takže se karta doplňuje na místě. Zakládá ji konec tahu zákazníka.
  */
-final readonly class NoticeType implements ProposalType
+final readonly class NoticeType implements CarriesEnquiryType
 {
     public const string NAME = 'notice';
 
@@ -53,10 +52,10 @@ final readonly class NoticeType implements ProposalType
         }
     }
 
-    /** Zakázka, jejíž kartou poptávky oznámení je, nebo `null`: návrh jiného druhu, nebo oznámení bez zakázky (#1198). */
-    public static function enquiryJobOf(Proposal $proposal): ?string
+    /** Oznámení s `job_id` je kartou poptávky té zakázky; ostatní oznámení poptávku nenesou, ani s termínem (#1198). */
+    public function enquiryJob(Proposal $proposal): ?string
     {
-        $jobId = $proposal->type === self::NAME ? $proposal->payload[self::JOB] ?? null : null;
+        $jobId = $proposal->payload[self::JOB] ?? null;
 
         return is_string($jobId) ? strtolower($jobId) : null;
     }

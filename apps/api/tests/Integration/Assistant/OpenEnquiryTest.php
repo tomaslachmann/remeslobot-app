@@ -67,7 +67,7 @@ function enquiryTurn(Company $company, ?string $from, array $input): array
     return [$message, $model];
 }
 
-/** Tah, který spadne na rozbitém zápisu: vrátí stav po pádu a po obnově (zakázky, karty poptávky). */
+/** Tah, který spadne na rozbitém zápisu: vrátí stav po pádu a po obnově (zakázky, karty poptávky, předání). */
 function enquiryRecovery(Company $company, string $table, ?string $kind = null): array
 {
     $room = (string) Rooms::sms($company, '+420777123456', 'Dobrý den, potřeboval bych vyměnit baterii v koupelně.')->roomId;
@@ -75,12 +75,12 @@ function enquiryRecovery(Company $company, string $table, ?string $kind = null):
     Turns::breakInserts($table, $kind);
 
     expect(fn () => Turns::run($company, $room))->toThrow(TurnFailed::class);
-    $crashed = [count(enquiryJobs($company)), count(enquiryNotices($company))];
+    $crashed = [count(enquiryJobs($company)), count(enquiryNotices($company)), count(Turns::handoffs($company))];
     Turns::repairInserts();
     RecordingDecision::forget();
     Turns::run($company, $room);
 
-    return [$crashed, [count(enquiryJobs($company)), count(enquiryNotices($company))]];
+    return [$crashed, [count(enquiryJobs($company)), count(enquiryNotices($company)), count(Turns::handoffs($company))]];
 }
 
 it('nová práce: poptávka zákazníka místnosti ze zdroje zprávy a na konci tahu karta poptávky k subjektu tahu', function () {
@@ -213,21 +213,21 @@ it('obnovený tah po pádu před výsledkem nástroje druhou poptávku nezalož�
 
     [$crashed, $recovered] = enquiryRecovery($a, 'assistant_turn_steps', 'tool_result');
 
-    expect($crashed)->toBe([1, 0])
-        ->and($recovered)->toBe([1, 1])
+    expect($crashed)->toBe([1, 0, 0])
+        ->and($recovered)->toBe([1, 1, 1])
         ->and(RecordingDecision::output('call_enquiry')->text)->toBe(OpenEnquiryTool::created(enquiryJobs($a)[0]['id']));
 });
 
+// Karta vzniká na konci tahu dřív než předání zálohy (review #1254 L2): pád je při ní, předání ještě není.
 // Výsledek nástroje je uložený před pádem, obnova nástroj nevolá znovu; dokončí jen konec tahu.
 it('pád při kartě poptávky na konci tahu: obnovený tah kartu doplní a poptávku nezdvojí', function () {
     $a = Companies::create('Hájek instalatérství');
 
     [$crashed, $recovered] = enquiryRecovery($a, 'proposals');
 
-    expect($crashed)->toBe([1, 0])
-        ->and($recovered)->toBe([1, 1])
-        ->and(enquiryNotices($a)[0]['text'])->toBe('Nová poptávka: Výměna baterie')
-        ->and(Turns::handoffs($a))->toHaveCount(1);
+    expect($crashed)->toBe([1, 0, 0])
+        ->and($recovered)->toBe([1, 1, 1])
+        ->and(enquiryNotices($a)[0]['text'])->toBe('Nová poptávka: Výměna baterie');
 });
 
 it('místnost bez známého zákazníka poptávku nezaloží a řemeslník žádnou kartu poptávky nedostane', function () {

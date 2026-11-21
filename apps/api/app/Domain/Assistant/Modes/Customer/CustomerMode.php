@@ -12,7 +12,6 @@ use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnAnswer;
 use App\Domain\Assistant\Internal\TurnJournal;
-use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
 use App\Domain\Assistant\Modes\ModeContext;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
@@ -38,14 +37,17 @@ use App\Support\Tenancy\CompanyContext;
 use Closure;
 
 /**
- * Režim zákazník (návrh §1.5): odpověď zákazníkovi, který napsal z výlohy, mailem, SMS nebo sdílením. Haiku-třída nastavení (`effort: low`,
- * `thinking: off`), jeden nástroj na odpověď, rada po 5 voláních ostatních nástrojů (výsledky tlačí k odpovědi) a tvrdá pojistka 20 volání
- * (#1189, rozhodnutí zakladatele), po ní záloha předání (invariant §1.3); provedená odpověď se do nich nepočítá.
+ * Režim zákazník (návrh §1.5): odpověď zákazníkovi, který napsal z výlohy, mailem, SMS nebo
+ * sdílením. Haiku-třída nastavení (`effort: low`, `thinking: off`), jeden nástroj na odpověď,
+ * rada po 5 voláních ostatních nástrojů (výsledky tlačí k odpovědi) a tvrdá pojistka 20 volání (#1189, rozhodnutí zakladatele),
+ * po ní záloha předání (invariant §1.3); provedená odpověď se do nich nepočítá.
  *
- * Zákazníkovi vede jen `reply_customer` po kontrole, nebo šablona z kódu (invariant §1.3); text modelu mimo nástroj ne. Odpovědí tah končí,
- * model se po ní už nevolá; odpovědí na kartě schválení taky (zákazník mezitím šablonu, #630) a samotným předáním (zákazník šablonu
- * předání, #1069). Tah, který skončí textem bez odpovědi, dostane jedno vynucené volání se schématem `reply_customer` ({@see finish()},
- * #1070). Tah bez odeslané odpovědi končí až potom zálohou invariantu: zákazník dostane šablonu předání a řemeslník návrh předání.
+ * Zákazníkovi vede jen `reply_customer` po kontrole, nebo šablona z kódu (invariant §1.3); text
+ * modelu mimo nástroj ne. Odpovědí tah končí, model se po ní už nevolá; odpovědí na kartě schválení
+ * taky (zákazník mezitím šablonu, #630) a samotným předáním (zákazník šablonu předání, #1069). Tah, který
+ * skončí textem bez odpovědi, dostane jedno vynucené volání se schématem `reply_customer` ({@see finish()},
+ * #1070). Tah bez odeslané odpovědi končí až potom zálohou invariantu: zákazník dostane šablonu předání
+ * a řemeslník návrh předání.
  */
 final readonly class CustomerMode implements TurnMode
 {
@@ -120,9 +122,10 @@ final readonly class CustomerMode implements TurnMode
     }
 
     /**
-     * Za firmou scénář (návrh §1.2, §2.2); bere se z kontejneru až tady, registr režimů je singleton. Před subjektem věta o začátku
-     * odpovědi, rozhodnutí zakladatele k #720: „Model ví a nezdraví“. Jen odpověď, kterou opravdu začne oznámení AI, nese větu o něm;
-     * ostatní odpovědi nic takového nedostanou a pozdraví, když se to hodí. Text modelu kód nečte ani nemění (ADR 0041).
+     * Za firmou scénář (návrh §1.2, §2.2); bere se z kontejneru až tady, registr režimů je singleton.
+     * Před subjektem věta o začátku odpovědi, rozhodnutí zakladatele k #720: „Model ví a nezdraví“.
+     * Jen odpověď, kterou opravdu začne oznámení AI, nese větu o něm; ostatní odpovědi nic takového
+     * nedostanou a pozdraví, když se to hodí. Text modelu kód nečte ani nemění (ADR 0041).
      */
     public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
     {
@@ -206,13 +209,12 @@ final readonly class CustomerMode implements TurnMode
     /**
      * Tah bez odpovědi (návrh §1.3, #1070): text modelu mimo nástroj zákazník nedostane, tak jádro jednou zavolá
      * model se schématem `reply_customer` ({@see TurnFinish::answer()}) a záloha předání přijde až po něm.
-     * Nevynucuje se, kde má zákazník dostat šablonu, ne další text ({@see forcesAnswer()}). Vyřízený tah dostane karty poptávek (#1198).
+     * Nevynucuje se, kde má zákazník dostat šablonu, ne další text ({@see forcesAnswer()}).
      */
     public function finish(TurnEnd $end): TurnFinish
     {
+        app(TurnEnquiryCards::class)->settle($end->turn);
         if ($this->answered($end->turn)) {
-            app(TurnEnquiryCards::class)->settle($end->turn);
-
             return TurnFinish::done();
         }
 
@@ -246,22 +248,20 @@ final readonly class CustomerMode implements TurnMode
         $this->delivery->fallbackHandoff($this->actor($turn), $turn, $inputs->last()->id, $fallback->customerTemplate());
     }
 
-    /** Karty poptávek dostane i tah, který skončil zálohou: poptávka z něj zůstala (#1198). */
-    public function afterFallback(AssistantTurn $turn): void
-    {
-        app(TurnEnquiryCards::class)->settle($turn);
-    }
+    public function afterFallback(AssistantTurn $turn): void {}
 
     /**
-     * Smí tah bez odpovědi dostat vynucené volání? Ne po předání, i když šablonu předání odchozí zprávy odmítly (otázka předání z tahu,
-     * nebo odkaz odpovědi na předání, které už čeká, review #1077), ani po kartě schválení, na kterou zákazník čeká (#630, i stažené): věc
-     * je u řemeslníka a další text by šel mimo ně. Ne v navazujícím tahu: schéma odpovědi neumí `skip_customer_reply`
-     * ({@see SkipCustomerReplyTool}, rozhodnutí manažera 14. 11. 2026). A ne v místnosti bez člověka, která nemá kudy odepsat: volání by
-     * zaplatilo odpověď, která neodejde. Kudy odepsat má, vynucuje se: Bára se zeptá, s kým mluví (#478, zakladatel: „Zeptá se, pak
-     * navrhne“; dnes takový kanál není, {@see CustomerOutbox::answersUnknown()}). V režimu „mluvím jen já“ se vynucuje: odpověď z
-     * vynuceného volání jde řemeslníkovi na kartu jako každá jiná (#1071). Výjimky pro předání a odkaz `reply_customer` jsou druhá linie:
-     * tah, který skončil voláním, jádro nevynucuje samo ({@see TurnAnswer::ask()}), takže rozhodují jen u textového konce (obnova po pádu,
-     * karta z jiného nástroje). Zdroje a předání se berou z kontejneru až tady: přes subjekty tahu drží registr režimů.
+     * Smí tah bez odpovědi dostat vynucené volání? Ne po předání, i když šablonu předání odchozí zprávy odmítly
+     * (otázka předání z tahu, nebo odkaz odpovědi na předání, které už čeká, review #1077), ani po kartě schválení,
+     * na kterou zákazník čeká (#630, i stažené): věc je u řemeslníka a další text by šel mimo ně. Ne v navazujícím
+     * tahu: schéma odpovědi neumí `skip_customer_reply` ({@see SkipCustomerReplyTool}, rozhodnutí manažera
+     * 14. 11. 2026). A ne v místnosti bez člověka, která nemá kudy odepsat: volání by zaplatilo odpověď, která
+     * neodejde. Kudy odepsat má, vynucuje se: Bára se zeptá, s kým mluví (#478, zakladatel: „Zeptá se, pak
+     * navrhne“; dnes takový kanál není, {@see CustomerOutbox::answersUnknown()}). V režimu „mluvím jen já“ se vynucuje: odpověď
+     * z vynuceného volání jde řemeslníkovi na kartu jako každá jiná (#1071).
+     * Výjimky pro předání a odkaz `reply_customer` jsou druhá linie: tah, který skončil voláním, jádro nevynucuje
+     * samo ({@see TurnAnswer::ask()}), takže rozhodují jen u textového konce (obnova po pádu, karta z jiného nástroje).
+     * Zdroje a předání se berou z kontejneru až tady: přes subjekty tahu drží registr režimů.
      */
     private function forcesAnswer(AssistantTurn $turn): bool
     {
@@ -273,10 +273,10 @@ final readonly class CustomerMode implements TurnMode
     }
 
     /**
-     * Je v tahu karta, na kterou zákazník čeká (#630)? Karta s příkazem, o kterém zákazník neví ({@see InternalCommand}, přiřazení
-     * místnosti, #478), vynucenou odpověď nevypne: tah po návrhu i bez něj skončí stejně, takže z chování neznámý nepozná, jestli kandidát
-     * byl. Nečitelný příkaz se počítá jako karta, na kterou čeká (dřívější chování). Registr příkazů z kontejneru až tady, kvůli pořadí
-     * sestavení.
+     * Je v tahu karta, na kterou zákazník čeká (#630)? Karta s příkazem, o kterém zákazník neví ({@see InternalCommand},
+     * přiřazení místnosti, #478), vynucenou odpověď nevypne: tah po návrhu i bez něj skončí stejně, takže z chování
+     * neznámý nepozná, jestli kandidát byl. Nečitelný příkaz se počítá jako karta, na kterou čeká (dřívější chování).
+     * Registr příkazů z kontejneru až tady, kvůli pořadí sestavení.
      */
     private function cardAnswers(AssistantTurn $turn): bool
     {

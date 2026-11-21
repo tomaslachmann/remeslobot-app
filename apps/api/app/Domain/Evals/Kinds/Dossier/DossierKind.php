@@ -8,10 +8,10 @@ use App\Domain\Evals\Cases\CaseKind;
 use App\Domain\Evals\Cases\EvalCase;
 use App\Domain\Evals\Cases\Shape;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixtures;
-use App\Domain\Evals\Kinds\Turn\TurnCase;
-use App\Domain\Evals\Kinds\Turn\TurnPlay;
 use App\Domain\Evals\Kinds\Turn\Trajectory\ExpectedCall;
 use App\Domain\Evals\Kinds\Turn\Trajectory\Trajectory;
+use App\Domain\Evals\Kinds\Turn\TurnCase;
+use App\Domain\Evals\Kinds\Turn\TurnPlay;
 use InvalidArgumentException;
 
 /**

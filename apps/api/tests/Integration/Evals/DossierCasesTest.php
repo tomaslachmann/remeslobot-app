@@ -24,7 +24,7 @@ beforeEach(function () {
 afterEach(fn () => File::deleteDirectory($this->reports));
 
 it('mlčení nad složkou, kde už karta čeká, projde', function () {
-    ScriptedModel::swap(['turn' => [ReplyTurns::silent('already_asked')]]);
+    ScriptedModel::swap(['turn' => [ReplyTurns::silent('waiting_for_tradesman')]]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['dossier-card-already-waiting']])->assertSuccessful();
 

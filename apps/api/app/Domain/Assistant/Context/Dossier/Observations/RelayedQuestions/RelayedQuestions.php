@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Context\Dossier\Observations\RelayedQuestions;
 
-use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Context\Dossier\DossierSettledCards;
 use App\Domain\Assistant\Context\Dossier\Observations\FocusedCards;
 use App\Domain\Assistant\Context\Dossier\Observations\ObservationSource;
@@ -10,6 +9,7 @@ use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Subjects\HistoryEnvelope;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\RelayedAnswerType;
 use App\Domain\Rooms\RoomMessage;
@@ -25,12 +25,14 @@ use Illuminate\Support\Collection;
  * ({@see RelayedAnswerType::plainQuestion()}), jeho odpověď a zprávu zákazníka, na kterou ten tah odpovídal (jeho
  * poslední vstup), v obalu se zdrojem ({@see HistoryEnvelope}); všechno zkrácené jako zprávy složky. Kód text
  * nečte, jen vybírá pole.
+ *
+ * @phpstan-import-type Observation from ObservationSource
  */
 final readonly class RelayedQuestions implements ObservationSource
 {
     public const string NAME = 'answered_customer_questions';
 
-    public function __construct(private ProposalTypes $types) {}
+    public function __construct(private ProposalTypes $types, private TurnOrigins $origins) {}
 
     public function name(): string
     {
@@ -49,28 +51,35 @@ final readonly class RelayedQuestions implements ObservationSource
             $type = $this->types->get($card->type);
             $message = $inputs[strtolower((string) $card->turn_id)];
 
-            return array_filter([
+            /** @var Observation $row tvar řádku drží `at` a `address`; zbytek jsou jen vyplněná pole */
+            $row = [
                 'at' => IsoTimeRange::instantIn($card->settled_at ?? $since, $timezone),
                 'address' => FocusedCards::address($card),
-                ...DossierSettledCards::shortened('question', $type instanceof RelayedAnswerType ? $type->plainQuestion($card) : null),
-                ...DossierSettledCards::shortened('answer', $card->answerWords()),
-                'customer_message' => $message === null ? null : [...HistoryEnvelope::of($message, $timezone), ...DossierSettledCards::shortened('body', $message->body)],
-            ], fn (mixed $value) => $value !== null);
+                ...array_filter([
+                    ...DossierSettledCards::shortened('question', $type instanceof RelayedAnswerType ? $type->plainQuestion($card) : null),
+                    ...DossierSettledCards::shortened('answer', $card->answerWords()),
+                    'customer_message' => $message === null ? null : [...HistoryEnvelope::of($message, $timezone), ...DossierSettledCards::shortened('body', $message->body)],
+                ], fn (mixed $value) => $value !== null),
+            ];
+
+            return $row;
         })->all());
     }
 
     /**
-     * Tahy se zákazníkem mezi `$turnIds` a zpráva, na kterou odpovídaly, dvěma dotazy; jiný tah klíčem chybí,
-     * tah, jehož zprávu už nenajdeme, má `null`.
+     * Tahy se zákazníkem mezi `$turnIds` ({@see TurnOrigins::customerAmong()}) a zpráva, na kterou odpovídaly; jiný
+     * tah klíčem chybí, tah, jehož zprávu už nenajdeme, má `null`.
      *
      * @param  list<string>  $turnIds
      * @return array<string, RoomMessage|null> podle ID tahu malými písmeny
      */
     private function customerInputs(array $turnIds): array
     {
+        $customer = $this->origins->customerAmong($turnIds);
         /** @var array<string, string|null> $lastInputs */
-        $lastInputs = $turnIds === [] ? [] : TurnRecord::query()->whereIn('id', $turnIds)->where('mode', AssistantMode::Customer->value)->pluck('last_input_id', 'id')->all();
+        $lastInputs = $customer === [] ? [] : TurnRecord::query()->whereIn('id', $customer)->pluck('last_input_id', 'id')->all();
         $wanted = array_values(array_filter($lastInputs));
+        /** @var Collection<string, RoomMessage> $messages */
         $messages = $wanted === [] ? collect() : RoomMessage::query()->whereIn('id', $wanted)->get()->keyBy(fn (RoomMessage $message) => strtolower($message->id));
 
         $inputs = [];

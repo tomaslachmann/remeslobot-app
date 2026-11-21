@@ -9,6 +9,7 @@ use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Rooms\InitiatedBy;
+use Closure;
 use Illuminate\Support\Str;
 
 /**
@@ -27,8 +28,12 @@ final readonly class ModeTurnOrigins implements TurnOrigins
 
     public function fromCustomer(string $turnId): bool
     {
-        // Model režim přetypuje na AssistantMode (cast), proto se porovnává s případem výčtu.
-        return Str::isUuid($turnId) && TurnRecord::query()->whereKey($turnId)->value('mode') === AssistantMode::Customer;
+        return $this->customerAmong([$turnId]) !== [];
+    }
+
+    public function customerAmong(array $turnIds): array
+    {
+        return self::idsWhere($turnIds, fn (mixed $mode) => $mode === AssistantMode::Customer);
     }
 
     public function fromThinking(string $turnId): bool
@@ -39,11 +44,23 @@ final readonly class ModeTurnOrigins implements TurnOrigins
     /** Myslící je tah, jehož modul režimu je myslící ({@see ThinkingMode}); podle hodnoty režimu se nevětví. */
     public function thinkingAmong(array $turnIds): array
     {
+        return self::idsWhere($turnIds, fn (mixed $mode) => $this->module($mode) instanceof ThinkingMode);
+    }
+
+    /**
+     * Tahy z `$turnIds`, jejichž uložený režim splní `$matches`, jedním dotazem; model režim přetypuje na AssistantMode
+     * (cast i v `pluck`), proto se porovnává s případem výčtu.
+     *
+     * @param  list<string>  $turnIds
+     * @param  Closure(mixed): bool  $matches
+     * @return list<string> ID malými písmeny
+     */
+    private static function idsWhere(array $turnIds, Closure $matches): array
+    {
         $ids = array_values(array_filter($turnIds, fn (string $id) => Str::isUuid($id)));
         $modes = $ids === [] ? [] : TurnRecord::query()->whereIn('id', $ids)->pluck('mode', 'id')->all();
-        $thinking = array_filter($modes, fn (mixed $mode) => $this->module($mode) instanceof ThinkingMode);
 
-        return array_map(fn (int|string $id) => strtolower((string) $id), array_keys($thinking));
+        return array_map(fn (int|string $id) => strtolower((string) $id), array_keys(array_filter($modes, $matches)));
     }
 
     public function conversationOwner(string $turnId): ?string

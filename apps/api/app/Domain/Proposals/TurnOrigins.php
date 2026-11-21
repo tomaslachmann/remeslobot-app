@@ -26,6 +26,15 @@ interface TurnOrigins
     public function fromCustomer(string $turnId): bool;
 
     /**
+     * Které z tahů `$turnIds` jsou tahy rozhovoru se zákazníkem ({@see self::fromCustomer()}), jedním dotazem: postřehy
+     * ve složce takhle poznají předané otázky (#1216). Neznámé tahy ne.
+     *
+     * @param  list<string>  $turnIds
+     * @return list<string> ID tahů se zákazníkem malými písmeny
+     */
+    public function customerAmong(array $turnIds): array;
+
+    /**
      * Je `$turnId` myslící tah (Hlídač, ADR 0044)? Neznámý tah ne. Odpověď na otázku jen z takového tahu
      * založí podnět (#1178): otázka z rozhovoru už navazující tah budí sama.
      */

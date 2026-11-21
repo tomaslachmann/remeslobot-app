@@ -143,7 +143,10 @@ it('první porada: firma bez zakázek má ve složce nic otevřeného a žádné
 
     $dossier = Dossiers::of($company, CueSubject::COMPANY, $company->id);
 
-    expect($dossier['who'])->toBe(['company_name' => 'Hájek podlahy', 'open_jobs' => 0, 'spending_cap' => 'below'])
+    expect($dossier['who'])->toBe([
+        'company_name' => 'Hájek podlahy', 'open_jobs' => 0, 'spending_cap' => 'below',
+        'known_so_far' => ['company_details' => null, 'ico' => false, 'price_list_items' => 0, 'people' => 0],
+    ])
         ->and($dossier['open_items'])->toBe([])
         ->and($dossier['what_you_decided'])->toBe([]);
 });

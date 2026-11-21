@@ -274,3 +274,15 @@ it('událost, kterou typ označí za podnět, probudí tah nad místností hned,
 
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => [$job->subjectType, $job->subjectId, $job->mode] === ['room', $room, AssistantMode::Watcher]);
 });
+
+it('ranní porada dostane ve složce, co Bára o firmě už ví (#76, první ráno)', function () {
+    $a = Appointments::scene();
+    morningBriefing($a->company);
+    $model = FakeModel::swap([Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Je to naše první ráno, zatím nic nečeká.'], id: 'call_first_morning'), Reply::withText('Hotovo.')]);
+
+    runBriefing($a->company);
+
+    expect($model->prompts()[0]->system)->toContain('"known_so_far":{"company_details":null,"ico":false,"price_list_items":0,"people":')
+        ->and(briefingCards($a->company))->toHaveCount(1)
+        ->and(RecordingOutbound::$sent)->toBe([]);
+});

@@ -11,20 +11,29 @@ use App\Domain\Rooms\MoveMessages;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
-use App\Domain\Rooms\RoomTimeline;
 
 /**
  * Krok sloučení lidí pro místnosti a zprávy (#1112): výsledný člověk má jednu místnost se všemi zprávami.
  *
- * - Místnost sloučeného se přesune do místnosti výsledného ({@see MoveMessages::between()}, stejně jako přiřazení
- *   anonymní místnosti) a dostane `assigned_room_id` na ni. Místnost výsledného vznikne, když ještě žádnou nemá.
- *   Další zprávy přes starou místnost i přes anonymní místnosti přiřazené dřív sloučenému vedou přes
+ * - Místnost sloučeného se přesune do místnosti výsledného a přesměruje na ni ({@see MoveMessages::redirect()},
+ *   stejně jako přiřazení anonymní místnosti); anonymní místnosti přiřazené dřív sloučenému vedou rovnou do místnosti
+ *   výsledného. Místnost výsledného vznikne, když ještě žádnou nemá. Další zprávy přes staré místnosti vedou přes
  *   {@see RoomRedirect} do místnosti výsledného; původní místnost zprávy (`origin_room_id`) zůstane.
  * - Autor zpráv sloučeného se přepíše na výsledného člověka, i ve zprávách mimo jeho místnost.
  *
+ * Událost `room.assigned` krok nevydává: přesměrování je důsledek sloučení, které zapisuje `person.merged` na výsledném
+ * člověku, ne přiřazení, o kterém rozhodl řemeslník u místnosti.
+ *
  * Zámky: jádro sloučení drží sdílený zámek nastavení odchozích zpráv a zámky obou lidí; místnosti obou lidí
- * zamkne krok až po nich, v pořadí podle ID člověka jako {@see RoomRecords::lockMany()} (#477). Opakované
+ * zamkne krok až po nich, v pořadí podle ID člověka jako {@see RoomRecords::lockMany()} (#477). Příjem a zařazení,
+ * které na místnost čekaly, jdou po zámku za přesměrováním ({@see RoomRecords::lockCurrent()}). Opakované
  * doručení po sloučení pozná přes přesměrování lidí {@see InboundIdentity}.
+ *
+ * Jestli sloučený místnost má, se čte před zámkem: souběžný první příjem pro něj ji může založit až po sloučení.
+ * Člověk bez místnosti ji po sloučení dostat nesmí; zavře to odmítnutí zápisů přes ID sloučeného (#1113).
+ *
+ * TODO(#1113): přesunuté zprávy nejsou vstupem tahu (`excluded_from_turn`); nezodpovězené zprávy sloučeného vrátí
+ * API sloučení jako `unanswered_ids` u přiřazení místnosti, aby je aplikace ukázala a z tahu se neztratily bez stopy.
  */
 final readonly class RoomsMergeStep implements MergeStep
 {
@@ -40,8 +49,7 @@ final readonly class RoomsMergeStep implements MergeStep
         if (Room::query()->where('person_id', $from->id)->exists()) {
             $rooms = self::lockedRooms($context, $from->id, $into->id);
             [$source, $target] = [$rooms[$from->id], $rooms[$into->id]];
-            MoveMessages::between($context, $source, $target);
-            $source->update(['assigned_room_id' => $target->id, 'assigned_at' => app(RoomTimeline::class)->clock()->format('Y-m-d H:i:s.uP')]);
+            MoveMessages::redirect($context, $source, $target);
         }
         RoomMessage::query()->where('author_person_id', $from->id)->update(['author_person_id' => $into->id]);
     }

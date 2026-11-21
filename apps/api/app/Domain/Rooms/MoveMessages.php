@@ -23,4 +23,16 @@ final class MoveMessages
             'excluded_from_turn' => true,
         ]);
     }
+
+    /**
+     * Přesune zprávy z `$from` do `$to` a přesměruje `$from` na `$to` (přiřazení místnosti, sloučení lidí). Místnosti,
+     * které vedly na `$from` (anonymní místnosti přiřazené sloučenému člověku, #1112), vedou rovnou na `$to`: řetěz
+     * zůstane dlouhý jeden krok a vrácení jejich přiřazení najde zprávy tam, kde jsou.
+     */
+    public static function redirect(ActionContext $context, Room $from, Room $to): void
+    {
+        self::between($context, $from, $to);
+        Room::query()->where('assigned_room_id', $from->id)->update(['assigned_room_id' => $to->id]);
+        $from->update(['assigned_room_id' => $to->id, 'assigned_at' => app(RoomTimeline::class)->clock()->format('Y-m-d H:i:s.uP')]);
+    }
 }

@@ -8,18 +8,8 @@ use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswer
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\SearchAnswer\SearchAnswerCheck;
-use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\AppointmentItems;
-use App\Domain\Assistant\Context\Dossier\OpenItems\Company\CompanyAppointmentItems;
-use App\Domain\Assistant\Context\Dossier\OpenItems\Company\CompanyJobItems;
-use App\Domain\Assistant\Context\Dossier\OpenItems\Company\DecisionsSinceBriefing;
-use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
-use App\Domain\Assistant\Context\Dossier\OpenItems\Proposals\ProposalItems;
-use App\Domain\Assistant\Context\Dossier\Subjects\Company\CompanyDossier;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
-use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
-use App\Domain\Assistant\Context\Dossier\Subjects\Job\JobDossier;
-use App\Domain\Assistant\Context\Dossier\Subjects\Room\RoomDossier;
 use App\Domain\Assistant\Context\HeldMemoryRecall;
 use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\Decisions\Execute\ExecuteDecision;
@@ -254,8 +244,6 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class, PrincipalWillReplyTemplate::class, ReceiptConfirmationTemplate::class], RoomsServiceProvider::TEMPLATES);
         $this->app->tag([SilentModeQuestion::class], RoomsServiceProvider::QUESTIONS);
         $this->app->bind(OpenJobDocuments::class, NoOpenJobDocuments::class);
-        $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], self::DOSSIER_SUBJECTS);
-        $this->app->tag([AppointmentItems::class, ProposalItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, DecisionsSinceBriefing::class], self::OPEN_ITEMS);
 
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(self::TOOLS)));
@@ -263,8 +251,6 @@ final class AssistantServiceProvider extends ServiceProvider
         ClaimKinds::bind($this->app, self::CLAIM_KINDS);
         CheckKinds::bind($this->app, self::CHECK_KINDS);
         TurnSubjects::bind($this->app, self::SUBJECTS);
-        DossierSubjects::bind($this->app, self::DOSSIER_SUBJECTS);
-        OpenItems::bind($this->app, self::OPEN_ITEMS);
         TurnSources::bind($this->app, self::SOURCES);
         TurnStarts::bind($this->app, self::STARTS);
         TurnSkips::bind($this->app, self::SKIPS);

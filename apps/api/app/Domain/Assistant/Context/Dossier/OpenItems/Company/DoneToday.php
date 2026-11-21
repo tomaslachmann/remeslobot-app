@@ -38,14 +38,17 @@ final readonly class DoneToday implements OpenItemSource
             ->toBase()
             ->get();
 
-        return array_values($rows->map(function (object $row): array {
+        $done = [];
+        foreach ($rows as $row) {
             $fields = (array) $row;
+            $kind = $fields['kind'] ?? null;
+            $what = $fields['what'] ?? null;
+            $steps = $fields['steps'] ?? null;
+            if (is_string($kind) && is_numeric($steps)) {
+                $done[] = ['kind' => $kind, ...(is_string($what) ? ['what' => $what] : []), 'count' => (int) $steps];
+            }
+        }
 
-            return [
-                'kind' => (string) $fields['kind'],
-                ...(is_string($fields['what'] ?? null) ? ['what' => $fields['what']] : []),
-                'count' => (int) $fields['steps'],
-            ];
-        })->all());
+        return $done;
     }
 }

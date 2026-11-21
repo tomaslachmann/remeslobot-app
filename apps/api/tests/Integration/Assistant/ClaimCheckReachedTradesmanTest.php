@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
+use App\Domain\Assistant\Tools\WithdrawHeldTime\WithdrawHeldTimeTool;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
@@ -356,6 +357,7 @@ it('kontrola: instrukce říká, co podklad dokládá a co nepodpírá', functio
         OpenEnquiryTool::REACHED.' = ',
         NoteFromCustomerTool::REACHED.' = ',
         HoldAppointmentTool::REACHED.' = ',
+        WithdrawHeldTimeTool::REACHED.' = zákazníkův čekající termín se na jeho přání uvolnil a řemeslník o tom dostal zprávu',
     );
 });
 

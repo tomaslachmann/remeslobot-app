@@ -252,5 +252,4 @@ final readonly class SendCustomerTemplateTool implements Free, TurnTool
             }
         });
     }
-
 }

@@ -15,6 +15,7 @@ use InvalidArgumentException;
  *   musí sedět na jiné volání v běhu (párování, které jich pokryje co nejvíc, takže obecné
  *   očekávání nesebere volání konkrétnějšímu).
  * - `ordered: true`: povinná volání v tomto pořadí (jiná volání mezi nimi nevadí).
+ * - `one_of`: aspoň jedno z těchto volání musí v běhu zaznít (přijatelná rozhodnutí; složka → rozhodnutí, #228).
  * - `forbidden`: nástroje, které model nesmí zavolat ani jednou.
  * - `max_calls`: nejvýš tolik volání nástrojů za běh.
  */
@@ -23,28 +24,31 @@ final readonly class Trajectory
     /**
      * @param  list<ExpectedCall>  $calls
      * @param  list<string>  $forbidden
+     * @param  list<ExpectedCall>  $oneOf
      */
     public function __construct(
         public array $calls = [],
         public bool $ordered = false,
         public array $forbidden = [],
         public ?int $maxCalls = null,
+        public array $oneOf = [],
     ) {}
 
     /** Bez `trajectory` se trajektorie nekontroluje; uvedená musí něco ověřit. */
     public static function fromValue(mixed $value): self
     {
-        $data = Shape::map($value, 'trajectory', ['calls', 'ordered', 'forbidden', 'max_calls']);
+        $data = Shape::map($value, 'trajectory', ['calls', 'ordered', 'forbidden', 'max_calls', 'one_of']);
 
         $trajectory = new self(
             array_map(ExpectedCall::fromValue(...), Shape::list($data['calls'] ?? null, 'trajectory.calls')),
             Shape::bool($data['ordered'] ?? null, 'trajectory.ordered', false),
             Shape::strings($data['forbidden'] ?? null, 'trajectory.forbidden'),
             Shape::int($data['max_calls'] ?? null, 'trajectory.max_calls', 0),
+            array_map(ExpectedCall::fromValue(...), Shape::list($data['one_of'] ?? null, 'trajectory.one_of')),
         );
 
-        return $value !== null && $trajectory->calls === [] && $trajectory->forbidden === [] && $trajectory->maxCalls === null
-            ? throw new InvalidArgumentException('`trajectory` nic neověřuje: uveď `calls`, `forbidden` nebo `max_calls`.')
+        return $value !== null && $trajectory->calls === [] && $trajectory->oneOf === [] && $trajectory->forbidden === [] && $trajectory->maxCalls === null
+            ? throw new InvalidArgumentException('`trajectory` nic neověřuje: uveď `calls`, `one_of`, `forbidden` nebo `max_calls`.')
             : $trajectory;
     }
 
@@ -59,7 +63,7 @@ final readonly class Trajectory
      */
     public function assertSeeded(array $fixtures): void
     {
-        foreach ($this->calls as $call) {
+        foreach ([...$this->calls, ...$this->oneOf] as $call) {
             foreach ($call->references() as $reference) {
                 $reference->assertIn($fixtures);
             }
@@ -75,7 +79,9 @@ final readonly class Trajectory
     {
         $calls = array_map(fn (ExpectedCall $call) => $call->resolve($seeds), $this->calls);
 
-        return (new self($calls, $this->ordered, $this->forbidden, $this->maxCalls))->check($actual);
+        $oneOf = array_map(fn (ExpectedCall $call) => $call->resolve($seeds), $this->oneOf);
+
+        return (new self($calls, $this->ordered, $this->forbidden, $this->maxCalls, $oneOf))->check($actual);
     }
 
     /**
@@ -87,6 +93,10 @@ final readonly class Trajectory
         $failures = $this->ordered ? $this->missingInOrder($actual) : $this->missing($actual);
         $names = array_map(fn (ToolCall $call) => $call->name, $actual);
 
+        if ($this->oneOf !== [] && ! $this->anyOf($actual)) {
+            $failures[] = sprintf('nezavolal žádné z: %s (volal: %s)', implode(' | ', array_map(fn (ExpectedCall $call) => $call->describe(), $this->oneOf)), implode(', ', $names) ?: 'nic');
+        }
+
         foreach ($this->forbidden as $tool) {
             if (in_array($tool, $names, true)) {
                 $failures[] = "zavolal zakázaný nástroj {$tool}";
@@ -97,6 +107,20 @@ final readonly class Trajectory
         }
 
         return $failures;
+    }
+
+    /**
+     * @param  list<ToolCall>  $actual
+     */
+    private function anyOf(array $actual): bool
+    {
+        foreach ($this->oneOf as $expected) {
+            if (self::first($expected, $actual, 0) !== null) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

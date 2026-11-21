@@ -16,6 +16,7 @@ use App\Domain\Assistant\Modes\Customer\ForcedAnswer\ForcedAnswer;
 use App\Domain\Assistant\Modes\ModeContext;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
+use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\JobsUnderReview;
@@ -94,6 +95,16 @@ final readonly class CustomerMode implements TurnMode
     public function toolCallAdvice(): int
     {
         return 5;
+    }
+
+    public function toolCallNotice(): string
+    {
+        return sprintf('Obvykle ti na tah stačí %d volání nástrojů. Žádná informace se nezamlčí a nic se ti nezakazuje, po nich ale výsledky nástrojů připomínají, ať konverzaci dokončíš odpovědí. Při %d voláních tah skončí jako zacyklený a co se do nich nevejde, se ztratí.', $this->toolCallAdvice(), $this->toolCallLimit());
+    }
+
+    public function toolCallReminder(int $calls, int $left): string
+    {
+        return sprintf('V tomto tahu máš za sebou %d volání nástrojů, obvyklých je %d, do pojistky zbývá %d (po ní tah skončí předáním řemeslníkovi). Dokonči konverzaci: odpověz zákazníkovi, a když něco ještě nevíš, řekni mu to. Nástroje dál fungují a vrací všechna data; zavolej další jen tehdy, když bez něj nejde odpovědět správně.', $calls, $this->toolCallAdvice(), $left);
     }
 
     public function atToolLimit(AssistantTurn $turn): TurnFinish
@@ -218,11 +229,11 @@ final readonly class CustomerMode implements TurnMode
 
     /**
      * Šablonu dostane, když tah má vstup, na který odpovídá, a zákazníkovi ještě neodešla odpověď:
-     * tah předá zákazníkovi nejvýš jednu zprávu (invariant §1.3), i když skončí zálohou až po ní. TODO(#1038): zákaz kontaktu ne (část 3).
+     * tah předá zákazníkovi nejvýš jednu zprávu (invariant §1.3), i když skončí zálohou až po ní. Ne se zákazem kontaktu (#1038): stačí šablona předání, všechny šablony zálohy mají její původ (test).
      */
     public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
     {
-        return ! $inputs->isEmpty() && ! $this->answered($turn);
+        return ! $inputs->isEmpty() && ! $this->answered($turn) && ! $this->delivery->refusedTemplate($turn, HandoffTemplate::NAME);
     }
 
     /**

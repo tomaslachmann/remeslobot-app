@@ -357,7 +357,9 @@ it('kontrola: instrukce říká, co podklad dokládá a co nepodpírá', functio
         OpenEnquiryTool::REACHED.' = ',
         NoteFromCustomerTool::REACHED.' = ',
         HoldAppointmentTool::REACHED.' = ',
-        WithdrawHeldTimeTool::REACHED.' = zákazníkův čekající termín se na jeho přání uvolnil a řemeslník o tom dostal zprávu',
+        // Stažení stojí až za obecnou větou: slib „ozve se“ nedědí (review #1266, L1), čas má z content.parts (L2).
+        'Že potvrzený bude, nedokládá. '.WithdrawHeldTimeTool::REACHED.' = zákazníkův čekající termín se na jeho přání uvolnil a řemeslník o tom dostal jen zprávu',
+        'i se dnem a hodinou uvolněného času z content.parts; jiný termín nedokládá a slib, že se parťák nebo řemeslník ozve, nedokládá.',
     );
 });
 

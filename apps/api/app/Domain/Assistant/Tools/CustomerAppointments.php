@@ -41,8 +41,23 @@ final readonly class CustomerAppointments
     /** Jediný termín zákazníka místnosti ve stavu `$state`, který začíná v `$start`, nebo `null` (žádný, nebo víc). */
     public function startingAt(AssistantTurn $turn, CarbonImmutable $start, AppointmentState $state): ?Appointment
     {
-        $found = array_keys(array_filter($this->startsInState($turn, $state), fn (CarbonImmutable $starts) => $starts->equalTo($start)));
+        $found = $this->allStartingAt($turn, $start, $state);
 
-        return count($found) === 1 ? CompanyContext::run($turn->companyId, fn (): ?Appointment => Appointment::query()->find($found[0])) : null;
+        return count($found) === 1 ? $found[0] : null;
+    }
+
+    /**
+     * Všechny termíny zákazníka místnosti ve stavu `$state`, které začínají v `$start` (porovnává se okamžik, ne zápis
+     * s posunem), s `$jobId` jen u té zakázky. Volající tak rozliší „žádný“ od „víc“ a nehádá. `$jobId` musí být
+     * ověřené ID otevřené zakázky zákazníka ({@see CustomerJobs::openId()}).
+     *
+     * @return list<Appointment>
+     */
+    public function allStartingAt(AssistantTurn $turn, CarbonImmutable $start, AppointmentState $state, ?string $jobId = null): array
+    {
+        $ids = array_keys(array_filter($this->startsInState($turn, $state), fn (CarbonImmutable $starts) => $starts->equalTo($start)));
+
+        return $ids === [] ? [] : CompanyContext::run($turn->companyId, fn (): array => array_values(Appointment::query()->whereIn('id', $ids)
+            ->when($jobId !== null, fn ($query) => $query->where('job_id', $jobId))->orderBy('created_at')->orderBy('id')->get()->all()));
     }
 }

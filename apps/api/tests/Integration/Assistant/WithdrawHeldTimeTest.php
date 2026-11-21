@@ -6,6 +6,8 @@ use App\Domain\Appointments\EndReason;
 use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\Tools\WithdrawHeldTime\WithdrawHeldTimeTexts;
 use App\Domain\Assistant\Tools\WithdrawHeldTime\WithdrawHeldTimeTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\AppointmentState;
@@ -21,6 +23,7 @@ use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Jobs;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
@@ -62,15 +65,15 @@ function heldTimeHeldInTurn(Appointments $scene, ?string $jobId): string
 }
 
 /**
- * Další tah: zákazník napíše `$text` a Bára zavolá `withdraw_held_time` se začátkem `$startsAt`, pak mu odpoví.
- * Vrátí výstup volání.
+ * Další tah: zákazník napíše `$text` a Bára zavolá `withdraw_held_time` se začátkem `$startsAt` (a `$jobId`), pak mu
+ * odpoví. Vrátí výstup volání.
  */
-function heldTimeWithdrawnInTurn(mixed $test, mixed $startsAt = HELD_AT, string $text = 'Tak už nic, nakonec to nepotřebuju.'): ToolOutcome
+function heldTimeWithdrawnInTurn(mixed $test, mixed $startsAt = HELD_AT, string $text = 'Tak už nic, nakonec to nepotřebuju.', mixed $jobId = null): ToolOutcome
 {
     Rooms::sms($test->scene->company, HELD_PHONE, $text);
     RecordingDecision::forget();
     FakeModel::swap([
-        Reply::withToolCall(WithdrawHeldTimeTool::NAME, ['starts_at' => $startsAt], id: 'call_withdraw'),
+        Reply::withToolCall(WithdrawHeldTimeTool::NAME, ['starts_at' => $startsAt, 'job_id' => $jobId], id: 'call_withdraw'),
         ReplyTurns::call('Dobře, termín vám už nedržím.', id: 'call_reply_withdrawn'),
         ReplyTurns::checkPasses(),
     ]);
@@ -78,6 +81,12 @@ function heldTimeWithdrawnInTurn(mixed $test, mixed $startsAt = HELD_AT, string 
     HoldTurns::consumers();
 
     return RecordingDecision::output('call_withdraw');
+}
+
+/** Další otevřená zakázka zákazníka scény `$scene` (od téhož řemeslníka). */
+function heldTimeSecondJob(Appointments $scene, string $title = 'Kuchyň'): Appointments
+{
+    return new Appointments($scene->company, $scene->workerId, $scene->customerId, Jobs::create($scene->company, $scene->customerId, $title));
 }
 
 /** @return list<Proposal> návrhy firmy od nejstaršího */
@@ -104,7 +113,7 @@ it('na odvolání Bára podržený termín uvolní, karta termínu se stáhne a 
     expect(Turns::steps($this->scene->company))->toContain('gate_decision:'.($granted ? 'execute_and_notify' : 'execute'))
         ->not->toContain('gate_decision:propose')
         ->and($result->isError)->toBeFalse()
-        ->and($result->text)->toStartWith(WithdrawHeldTimeTool::WITHDRAWN)
+        ->and($result->text)->toStartWith(WithdrawHeldTimeTexts::WITHDRAWN)
         ->and(HoldTurns::facts($result))->toBe(['appointment_id' => $id, 'state' => 'released'])
         ->and($result->reachedTradesman)->toBe(WithdrawHeldTimeTool::REACHED)
         ->and([$this->scene->load($id)->state, $this->scene->load($id)->end_reason])->toBe([AppointmentState::Released, EndReason::Withdrawn])
@@ -113,10 +122,13 @@ it('na odvolání Bára podržený termín uvolní, karta termínu se stáhne a 
         ->and($new[0]->subject_id)->toBe($id)
         ->and($result->proposalId)->toBe($new[0]->id)
         ->and(Turns::handoffs($this->scene->company))->toBe([])
-        ->and(array_slice(array_column(Turns::outbound($this->scene->company, $this->room), 'body'), -1))->toBe(['Dobře, termín vám už nedržím.']);
+        ->and(array_slice(array_column(Turns::outbound($this->scene->company, $this->room), 'body'), -1))->toBe(['Dobře, termín vám už nedržím.'])
+        // Kontrola odpovědi ví, který čas se uvolnil (review #1266, L2).
+        ->and(array_values(array_filter(ReplyTurns::checkedClaims(ReplyTurns::checkCalls(app(FakeModel::class))[0]), fn (array $claim) => $claim['kind'] === ClaimCheck::REACHED_TRADESMAN)))
+        ->toBe([['kind' => ClaimCheck::REACHED_TRADESMAN, 'content' => ['event' => WithdrawHeldTimeTool::REACHED, 'parts' => [['starts_at' => HELD_AT, 'ends_at' => '2026-11-11T10:00:00+01:00']]]]]);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);
 
-it('poptávka bez termínu dostane na konci tahu jednu novou kartu poptávky a vedle ní jen větu o termínu, nic nezdvojí', function () {
+it('poptávka bez termínu: tah se staženým termínem jí kartu poptávky nezaloží, řemeslník dostane jen větu o termínu', function () {
     $scene = HoldTurns::withoutOpenJob($this->scene);
     FakeModel::swap([
         Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Oprava podlahy', 'separate_job' => false], id: 'call_enquiry'),
@@ -133,16 +145,13 @@ it('poptávka bez termínu dostane na konci tahu jednu novou kartu poptávky a v
     $new = array_slice(heldTimeProposals($scene), count($before));
     $cards = array_values(array_filter(heldTimeProposals($scene), fn (Proposal $p) => str_starts_with($p->idempotency_key, 'enquiry-card:')));
 
-    // Karta termínu kartu poptávky zastoupila (#1198); když termín zanikne, poptávka je dál otevřená a kartu zase má.
-    // Věta je o termínu (subjekt termín, bez zakázky), karta o poptávce: jedna každá, žádná otázka ani předání.
+    // Karta termínu kartu poptávky zastoupila (#1198). Rozhodnutí orchestrátora 21. 11. 2026 k review #1266, S2:
+    // „Tah, ve kterém Bára stáhla podržený termín, nezaloží pro tutéž zakázku novou kartu poptávky. Řemeslník dostane
+    // jen jednu větu.“ Co s poptávkou dál, řeší myšlení v dalších tazích.
     expect($this->scene->load($id)->end_reason)->toBe(EndReason::Withdrawn)
-        ->and(array_map(fn (Proposal $p) => [$p->idempotency_key, $p->status], $cards))
-        ->toBe([[TurnEnquiryCards::key($job->id), ProposalStatus::Withdrawn], [TurnEnquiryCards::key($job->id, 1), ProposalStatus::Pending]])
-        ->and(heldTimeShapes($new))->toEqualCanonicalizing([
-            ['notice', 'appointment', 'Zákazník svou žádost o termín stáhl.'],
-            ['notice', 'room', TurnEnquiryCards::heading('Oprava podlahy')],
-        ])
-        ->and(collect($new)->firstWhere('subject_type', 'appointment')->payload)->not->toHaveKey('job_id')
+        ->and(array_map(fn (Proposal $p) => [$p->idempotency_key, $p->status], $cards))->toBe([[TurnEnquiryCards::key($job->id), ProposalStatus::Withdrawn]])
+        ->and(heldTimeShapes($new))->toBe([['notice', 'appointment', 'Zákazník svou žádost o termín stáhl.']])
+        ->and($new[0]->payload)->not->toHaveKey('job_id')
         ->and(Turns::handoffs($scene->company))->toBe([]);
 });
 
@@ -154,7 +163,7 @@ it('domluvený termín Bára nezruší: dozví se to, nic se neuvolní a řemesl
     $result = heldTimeWithdrawnInTurn($this);
 
     expect($result->isError)->toBeTrue()
-        ->and($result->text)->toBe(sprintf(WithdrawHeldTimeTool::AGREED, $id))
+        ->and($result->text)->toBe(sprintf(WithdrawHeldTimeTexts::AGREED, $id))
         ->and($this->scene->load($id)->state)->toBe(AppointmentState::Agreed)
         ->and(array_slice(heldTimeProposals($this->scene), count($before)))->toBe([]);
 });
@@ -167,7 +176,7 @@ it('čas, ve kterém žádná žádost zákazníka nečeká: nic se neuvolní a 
     $result = heldTimeWithdrawnInTurn($this, '2026-11-12T09:00:00+01:00');
 
     expect($result->isError)->toBeTrue()
-        ->and($result->text)->toBe(WithdrawHeldTimeTool::NOT_HELD.' '.sprintf(WithdrawHeldTimeTool::HELD_TIMES, HELD_AT))
+        ->and($result->text)->toBe(WithdrawHeldTimeTexts::NOT_HELD.' '.sprintf(WithdrawHeldTimeTexts::HELD_TIMES, HELD_AT))
         ->and($this->scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and($other->load($otherId)->state)->toBe(AppointmentState::AwaitingTradesman);
 });
@@ -178,8 +187,8 @@ it('zákazník bez čekajícího termínu: nic se neuvolní a Bára se dozví, �
     expect($result->isError)->toBeTrue()
         ->and($result->text)->toBe($text);
 })->with([
-    'žádný termín' => [HELD_AT, WithdrawHeldTimeTool::NOT_HELD],
-    'čas bez posunu' => ['2026-11-11 09:00', WithdrawHeldTimeTool::INVALID_TIME],
+    'žádný termín' => [HELD_AT, WithdrawHeldTimeTexts::NOT_HELD],
+    'čas bez posunu' => ['2026-11-11 09:00', WithdrawHeldTimeTexts::INVALID_TIME],
 ]);
 
 it('druhé volání v témž tahu nic dalšího neuvolní a řemeslník druhou větu nedostane', function () {
@@ -187,8 +196,8 @@ it('druhé volání v témž tahu nic dalšího neuvolní a řemeslník druhou v
     $before = heldTimeProposals($this->scene);
     Rooms::sms($this->scene->company, HELD_PHONE, 'Tak už nic.');
     FakeModel::swap([
-        Reply::withToolCall(WithdrawHeldTimeTool::NAME, ['starts_at' => HELD_AT], id: 'call_withdraw'),
-        Reply::withToolCall(WithdrawHeldTimeTool::NAME, ['starts_at' => HELD_AT], id: 'call_again'),
+        Reply::withToolCall(WithdrawHeldTimeTool::NAME, ['starts_at' => HELD_AT, 'job_id' => null], id: 'call_withdraw'),
+        Reply::withToolCall(WithdrawHeldTimeTool::NAME, ['starts_at' => HELD_AT, 'job_id' => null], id: 'call_again'),
         ReplyTurns::call('Dobře, termín vám už nedržím.', id: 'call_reply_again'),
         ReplyTurns::checkPasses(),
     ]);
@@ -197,7 +206,7 @@ it('druhé volání v témž tahu nic dalšího neuvolní a řemeslník druhou v
     HoldTurns::consumers();
 
     expect(RecordingDecision::output('call_again')->isError)->toBeTrue()
-        ->and(RecordingDecision::output('call_again')->text)->toBe(WithdrawHeldTimeTool::NOT_HELD)
+        ->and(RecordingDecision::output('call_again')->text)->toBe(sprintf(WithdrawHeldTimeTexts::WITHDRAWN_IN_TURN, $id))
         ->and($this->scene->load($id)->end_reason)->toBe(EndReason::Withdrawn)
         ->and(heldTimeShapes(array_slice(heldTimeProposals($this->scene), count($before))))->toBe([['notice', 'appointment', 'Zákazník svou žádost o termín stáhl.']]);
 });
@@ -206,7 +215,7 @@ it('obnovený tah po pádu před větou řemeslníkovi: termín zůstane uvolně
     $id = heldTimeHeldInTurn($this->scene, $this->scene->jobId);
     $before = heldTimeProposals($this->scene);
     Rooms::sms($this->scene->company, HELD_PHONE, 'Tak už nic.');
-    FakeModel::swap([Reply::withToolCall(WithdrawHeldTimeTool::NAME, ['starts_at' => HELD_AT], id: 'call_withdraw'), ReplyTurns::call('Dobře, termín vám už nedržím.', id: 'call_reply_resumed'), ReplyTurns::checkPasses()]);
+    FakeModel::swap([Reply::withToolCall(WithdrawHeldTimeTool::NAME, ['starts_at' => HELD_AT, 'job_id' => null], id: 'call_withdraw'), ReplyTurns::call('Dobře, termín vám už nedržím.', id: 'call_reply_resumed'), ReplyTurns::checkPasses()]);
     Turns::breakInserts('proposals');
 
     expect(fn () => Turns::run($this->scene->company, $this->room))->toThrow(TurnFailed::class);
@@ -215,7 +224,86 @@ it('obnovený tah po pádu před větou řemeslníkovi: termín zůstane uvolně
     Turns::run($this->scene->company, $this->room);
     HoldTurns::consumers();
 
-    expect(RecordingDecision::output('call_withdraw')->text)->toStartWith(WithdrawHeldTimeTool::WITHDRAWN)
+    expect(RecordingDecision::output('call_withdraw')->text)->toStartWith(WithdrawHeldTimeTexts::WITHDRAWN)
         ->and($this->scene->load($id)->end_reason)->toBe(EndReason::Withdrawn)
         ->and(heldTimeShapes(array_slice(heldTimeProposals($this->scene), count($before))))->toBe([['notice', 'appointment', 'Zákazník svou žádost o termín stáhl.']]);
+});
+
+it('nabídka řemeslníka čekající na zákazníka: nic se neuvolní a Bára ji má předat řemeslníkovi', function () {
+    $id = $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+
+    $result = heldTimeWithdrawnInTurn($this);
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->text)->toBe(sprintf(WithdrawHeldTimeTexts::OFFERED, $id))
+        ->and($this->scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer);
+});
+
+it('stažený přesun: uvolní se jen přesun a Bára se dozví, že původní domluvený termín platí dál', function () {
+    $original = $this->scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    $moved = Appointments::id(Appointments::ok($this->scene->propose($this->scene->customer(), $original, Appointments::slot('2026-11-12 09:00'))));
+
+    $result = heldTimeWithdrawnInTurn($this, '2026-11-12T09:00:00+01:00');
+
+    expect($result->text)->toStartWith(WithdrawHeldTimeTexts::WITHDRAWN.' '.sprintf(WithdrawHeldTimeTexts::ORIGINAL_STAYS, $original))
+        ->and($this->scene->load($moved)->end_reason)->toBe(EndReason::Withdrawn)
+        ->and($this->scene->load($original)->state)->toBe(AppointmentState::Agreed);
+});
+
+it('stejný okamžik zapsaný s jiným posunem termín najde a stáhne', function () {
+    $id = heldTimeHeldInTurn($this->scene, $this->scene->jobId);
+
+    $result = heldTimeWithdrawnInTurn($this, '2026-11-11T08:00:00+00:00');
+
+    expect($result->text)->toStartWith(WithdrawHeldTimeTexts::WITHDRAWN)
+        ->and($this->scene->load($id)->end_reason)->toBe(EndReason::Withdrawn);
+});
+
+it('začátky čekajících termínů dostane Bára od nejdřívějšího, ne v pořadí podržení', function () {
+    heldTimeSecondJob($this->scene)->held($this->scene->customer(), Appointments::slot('2026-11-12 09:00'));
+    $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
+
+    $result = heldTimeWithdrawnInTurn($this, '2026-11-13T09:00:00+01:00');
+
+    expect($result->text)->toBe(WithdrawHeldTimeTexts::NOT_HELD.' '.sprintf(WithdrawHeldTimeTexts::HELD_TIMES, HELD_AT.', 2026-11-12T09:00:00+01:00'));
+});
+
+it('dva čekající termíny v tom čase u dvou zakázek: bez job_id nic nevybere a dostane zakázky, s job_id stáhne jen ten jeden', function () {
+    $second = heldTimeSecondJob($this->scene);
+    $first = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
+    $other = $second->held($second->customer(), Appointments::slot('2026-11-11 09:00'));
+    $jobs = json_encode([['job_id' => $this->scene->jobId, 'title' => 'Koupelna Nováková'], ['job_id' => $second->jobId, 'title' => 'Kuchyň']], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+    $unchosen = heldTimeWithdrawnInTurn($this);
+    $chosen = heldTimeWithdrawnInTurn($this, jobId: strtoupper($second->jobId));
+
+    // Rozhodnutí orchestrátora 21. 11. 2026 k review #1266, S1: „Termín se vybere volitelným `job_id`, ověřeným přes
+    // `CustomerJobs::openId`. Když ani tak nejde jednoznačně vybrat, model dostane pokyn předat věc přes `ask_tradesman`.“
+    expect($unchosen->isError)->toBeTrue()
+        ->and($unchosen->text)->toBe(sprintf(WithdrawHeldTimeTexts::AMBIGUOUS, $jobs))
+        ->and($chosen->text)->toStartWith(WithdrawHeldTimeTexts::WITHDRAWN)
+        ->and($this->scene->load($first)->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and($this->scene->load($other)->end_reason)->toBe(EndReason::Withdrawn);
+});
+
+it('dva čekající termíny v tom čase u téže zakázky: nic se neuvolní a Bára to má předat řemeslníkovi', function (bool $withJob) {
+    $first = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
+    $second = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
+
+    $result = heldTimeWithdrawnInTurn($this, jobId: $withJob ? $this->scene->jobId : null);
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->text)->toBe(WithdrawHeldTimeTexts::UNCLEAR)
+        ->and([$this->scene->load($first)->state, $this->scene->load($second)->state])->toBe([AppointmentState::AwaitingTradesman, AppointmentState::AwaitingTradesman]);
+})->with(['bez job_id' => false, 's job_id' => true]);
+
+it('job_id, který není otevřenou zakázkou zákazníka, nic neuvolní', function () {
+    $id = heldTimeHeldInTurn($this->scene, $this->scene->jobId);
+    $foreign = $this->scene->otherCustomer();
+
+    $result = heldTimeWithdrawnInTurn($this, jobId: $foreign->jobId);
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->text)->toBe(WithdrawHeldTimeTexts::NOT_OPEN_JOB)
+        ->and($this->scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman);
 });

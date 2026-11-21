@@ -88,6 +88,12 @@ it('za zákazníka nestáhne nikdo, kdo nestojí na jeho straně', function (Clo
 })->with([
     'řemeslník' => [fn (Appointments $s) => $s->tradesman()],
     'Bára za řemeslníka' => [fn (Appointments $s) => $s->assistantFor()],
+    // I se stropem brány s rozsahem a povolením oblasti: strop sám Báru na stranu zákazníka nestaví (review #1266, L5).
+    'Bára za řemeslníka pod stropem brány' => [function (Appointments $s) {
+        GrantedAreas::install(true, onlyFor: $s->customerId);
+
+        return GateCeiling::under($s->assistantFor(), WithdrawHeldTime::class, $s->customerId);
+    }],
     'systém' => [fn (Appointments $s) => $s->system()],
 ]);
 

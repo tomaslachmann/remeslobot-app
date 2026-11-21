@@ -97,6 +97,8 @@ const TOOL_ARGUMENTS = [
     'update_enquiry_brief' => ['about', 'job_id', 'open'],
     // Řemeslník a Hlídač (#1197 část 2B): zakázku ověřuje kód proti zakázkám firmy, osoba je zákazník zakázky, místnost žádná.
     'update_job_brief' => ['about', 'job_id', 'open'],
+    // Zákazníka a místnost dává tah; začátek a zakázka ověřená proti otevřeným zakázkám zákazníka jen vyberou jeho čekající žádost (#1210).
+    'withdraw_held_time' => ['job_id', 'starts_at'],
     // Jen režim řemeslníka (#762): stáhne jen kartu z tahu téhož rozhovoru, důvod se neukládá.
     'withdraw_proposal' => ['proposal_id'],
 ];

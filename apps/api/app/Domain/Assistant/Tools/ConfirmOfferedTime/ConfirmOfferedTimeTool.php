@@ -8,12 +8,11 @@ use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Actions\AcceptOfferedTime;
-use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Events\AppointmentAgreed;
 use App\Domain\Appointments\Notices\NoticedAppointments;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Tools\CustomerJobs;
+use App\Domain\Assistant\Tools\CustomerAppointments;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AcceptedTime\AcceptedTimeClaim;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -72,7 +71,7 @@ final readonly class ConfirmOfferedTimeTool implements TurnTool
 
     public const string INVALID_TIME = 'starts_at potřebuje čas v ISO 8601 s posunem. Nic se nepotvrdilo; oprav ho a zavolej nástroj znovu.';
 
-    public function __construct(private Actions $actions, private TurnNotice $notice, private CustomerJobs $jobs, private AcceptedTimeClaim $acceptedTime) {}
+    public function __construct(private Actions $actions, private TurnNotice $notice, private CustomerAppointments $appointments, private AcceptedTimeClaim $acceptedTime) {}
 
     public function name(): string
     {
@@ -116,7 +115,7 @@ final readonly class ConfirmOfferedTimeTool implements TurnTool
         if ($start === null) {
             return ToolOutcome::error(self::INVALID_TIME);
         }
-        $offer = $this->startingAt($run->turn, $start, AppointmentState::AwaitingCustomer);
+        $offer = $this->appointments->startingAt($run->turn, $start, AppointmentState::AwaitingCustomer);
         if ($offer === null) {
             return $this->notOffered($run->turn, $start);
         }
@@ -138,29 +137,13 @@ final readonly class ConfirmOfferedTimeTool implements TurnTool
      */
     private function notOffered(AssistantTurn $turn, CarbonImmutable $start): ToolOutcome
     {
-        $agreed = $this->startingAt($turn, $start, AppointmentState::Agreed);
+        $agreed = $this->appointments->startingAt($turn, $start, AppointmentState::Agreed);
         if ($agreed === null) {
             return ToolOutcome::error(self::NOT_OFFERED);
         }
         $inTurn = CompanyContext::run($turn->companyId, fn (): bool => $this->acceptedTime->happenedIn(['appointment_id' => $agreed->id], $turn));
 
         return ToolOutcome::error(sprintf($inTurn ? self::AGREED_IN_TURN : self::ALREADY_AGREED, $agreed->id));
-    }
-
-    /**
-     * Jediný termín zákazníka místnosti ve stavu `$state`, který začíná v `$start`, nebo `null`. Jen na otevřených
-     * zakázkách zákazníka, jak je vidí Bára ({@see CustomerJobs}: zakázka ke kontrole řemeslníka, #738, tu není).
-     * Kdo čas navrhl, ověří akce pod zámkem. Čte ve firmě tahu.
-     */
-    private function startingAt(AssistantTurn $turn, CarbonImmutable $start, AppointmentState $state): ?Appointment
-    {
-        return CompanyContext::run($turn->companyId, function () use ($turn, $start, $state): ?Appointment {
-            $jobs = array_column($this->jobs->open(RoomCustomer::of($turn->subjectId)), 'id');
-            $found = Appointment::query()->where('state', $state->value)->whereIn('job_id', $jobs)->get()
-                ->filter(fn (Appointment $appointment) => $appointment->startsAt()->equalTo($start));
-
-            return $found->count() === 1 ? $found->first() : null;
-        });
     }
 
     /** Potvrzené (i obnovené) volání: zpráva řemeslníkovi pod klíčem volání a fakta pro model. */

@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Internal;
 
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FallbackReason;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -30,6 +31,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property TurnState $state
  * @property int $attempts
  * @property string|null $error
+ * @property FallbackReason|null $fallback_reason důvod zálohy, kterou tah skončil ve smyčce (#1273)
  * @property CarbonImmutable|null $reopened_at odpověď tahu se zastavila, jeho vstupy zase čekají na odpověď
  * @property CarbonImmutable|null $cancelled_at řemeslník vstup tahu zrušil: model se už nevolá, odpověď se neuloží
  * @property CarbonImmutable $created_at
@@ -69,6 +71,7 @@ final class TurnRecord extends Model
         return [
             'mode' => AssistantMode::class,
             'state' => TurnState::class,
+            'fallback_reason' => FallbackReason::class,
             'input_tokens' => 'integer',
             'output_tokens' => 'integer',
             'cost_microusd' => 'integer',

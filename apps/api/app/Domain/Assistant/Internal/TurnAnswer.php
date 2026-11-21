@@ -10,6 +10,8 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Budget\TurnBudget;
+use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\AnswerSchemaTool;
@@ -29,6 +31,9 @@ use InvalidArgumentException;
  * ({@see ToolCalls}: brána, kontrola v nástroji, předání režimem) s běžným klíčem volání z jejího kroku
  * (`turn:{turn_id}:{krok}:0`). Průběh se nestreamuje: je to JSON, ne text pro člověka.
  *
+ * Před vynuceným voláním se hlídá strop útraty tahu ({@see TurnBudget}, #1273): po vyčerpání se nevynucuje a tah skončí
+ * zálohou {@see FallbackReason::TurnBudget}.
+ *
  * Vynutit jde i po stropu volání nástrojů, když to režim chce ({@see TurnMode::atToolLimit()}): rozhovor pak
  * končí výsledky nástrojů poslední odpovědi a vynucené volání jde nad ním.
  *
@@ -46,6 +51,7 @@ final readonly class TurnAnswer
         private TurnTools $tools,
         private ToolCalls $calls,
         private TurnStop $stop,
+        private TurnBudget $budget,
     ) {}
 
     /**
@@ -88,7 +94,15 @@ final readonly class TurnAnswer
         if ($this->stop->endsCancelled($turn)) {
             return null;
         }
-        $forced = $this->ask($turn, $mode, $prompt, $reply);
+        $tool = $this->forceable($turn, $mode, $reply);
+
+        if ($tool === null) {
+            return $finish;
+        }
+        if ($this->budget->exhausted($turn, $mode)) {
+            return TurnFinish::fallBack(FallbackReason::TurnBudget);
+        }
+        $forced = $this->ask($turn, $prompt, $tool);
 
         return $forced === null ? $finish : $this->resume($turn, $mode, $inputs, ...$forced);
     }
@@ -102,14 +116,12 @@ final readonly class TurnAnswer
     }
 
     /**
-     * Vynucené volání modelu nad `$prompt`, ze kterého přišla odpověď `$reply` (`null` = `$prompt` končí
-     * výsledky nástrojů). `null` = vynutit nejde: režim nemá nástroj na odpověď se schématem, odpověď volala
-     * nástroje (k nim patří jejich výsledky, ne nová odpověď), tah to už zkoušel, nebo model selhal; selhání
-     * se neopakuje.
-     *
-     * @return array{Prompt, Reply, int}|null vynucený prompt, odpověď a pořadí jejího kroku
+     * Nástroj na odpověď, jehož schéma jde vynutit po odpovědi `$reply` (`null` = výsledky nástrojů); `null` = vynutit
+     * nejde: režim nemá nástroj na odpověď se schématem, odpověď volala nástroje (k nim patří jejich výsledky, ne nová
+     * odpověď), nebo tah to už zkoušel. Strop útraty tahu ({@see TurnBudget}) se hlídá až u vynutitelné odpovědi, aby
+     * záloha {@see FallbackReason::TurnBudget} byla jen tam, kde by se model opravdu zavolal.
      */
-    private function ask(AssistantTurn $turn, TurnMode $mode, Prompt $prompt, ?Reply $reply): ?array
+    private function forceable(AssistantTurn $turn, TurnMode $mode, ?Reply $reply): ?AnswerSchemaTool
     {
         $name = $mode->answerTool();
         $tool = $name === null ? null : $this->tools->find($name);
@@ -117,6 +129,17 @@ final readonly class TurnAnswer
         if (! $tool instanceof AnswerSchemaTool || ($reply !== null && $reply->toolCalls() !== []) || $this->tried($turn)) {
             return null;
         }
+
+        return $tool;
+    }
+
+    /**
+     * Vynucené volání modelu nad `$prompt` se schématem nástroje `$tool`. `null` = model selhal; selhání se neopakuje.
+     *
+     * @return array{Prompt, Reply, int}|null vynucený prompt, odpověď a pořadí jejího kroku
+     */
+    private function ask(AssistantTurn $turn, Prompt $prompt, AnswerSchemaTool $tool): ?array
+    {
         $forced = $prompt->answering($this->tools->answerSchema($tool));
 
         try {

@@ -31,6 +31,12 @@ final readonly class TomorrowConfirmTemplate extends MessageTemplate
         return self::NAME;
     }
 
+    /** Připomenutí domluveného termínu: nic nového neslibuje (#227). Tvrzení musí být domluvený termín, hlídá to ten, kdo šablonu posílá. */
+    public function neutral(): bool
+    {
+        return true;
+    }
+
     public function requires(): array
     {
         return [AppointmentTime::class];

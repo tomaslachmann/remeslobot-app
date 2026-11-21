@@ -12,6 +12,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\DecisionWords;
 use App\Domain\Proposals\Commands\DescribesDecision;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
+use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -66,7 +67,7 @@ use LogicException;
  * okna zpráv firmy jako držená tichými hodinami a do té doby jde vrátit. Ráno se nepřeověřuje, odejde
  * i když zákazník mezitím napsal (rozhodnutí zakladatele 18. 11. 2026: „Nepřeověřovat“).
  */
-final readonly class CustomerReplyCommand implements AnswersCustomerMessage, DescribesDecision, FailureFactsCommand, OffersMorning
+final readonly class CustomerReplyCommand implements AnswersCustomerMessage, DescribesDecision, FailureFactsCommand, LabelsKind, OffersMorning
 {
     public const string NAME = 'customer_reply';
 
@@ -78,6 +79,11 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function kindLabel(): string
+    {
+        return 'odpověď zákazníkovi';
     }
 
     /**

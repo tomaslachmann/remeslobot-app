@@ -12,4 +12,14 @@ trait NoToolCallAdvice
     {
         return null;
     }
+
+    public function toolCallNotice(): string
+    {
+        return '';
+    }
+
+    public function toolCallReminder(int $calls, int $left): string
+    {
+        return '';
+    }
 }

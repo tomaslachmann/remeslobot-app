@@ -12,15 +12,14 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Jediný zapisovač tahů a jejich kroků (technický log, ADR 0035): každý zápis je krátká
+ * Jediný zápis do tabulek tahů a kroků (technický log, ADR 0035); kroky volání nástrojů skládá {@see ToolStepJournal}
+ * a připisuje přes {@see self::append()}: každý zápis je krátká
  * transakce vlastním spojením `pgsql_log` za firmu tahu, mimo transakci volajícího, takže krok
  * zůstane i po pádu toho, co přišlo po něm. Čte hlavním spojením pod RLS.
  *
  * Krok je zapsaný dřív, než se podle něj jedná (odpověď modelu před prvním nástrojem, rozhodnutí
  * brány před provedením), takže obnovený tah ví, kde skončil. Do kroku nejdou kopie vstupů ani
  * výstupů, jen odkazy (návrh §6.3).
- *
- * @phpstan-import-type Recall from TouchedMemories
  */
 final class TurnJournal
 {

@@ -15,6 +15,7 @@ use App\Domain\Assistant\Tools\NotesTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Proposals\Enquiry\EnquiryCards;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
@@ -28,7 +29,7 @@ use App\Support\Tenancy\CompanyContext;
  * Další tah zákazníka zápis čte v kontextu u rozdělaných zakázek ({@see OpenJobBriefs}). Režim telefon
  * má nástroj stejně jako zákazník (#1197 část 2).
  *
- * TODO(#1198): řemeslník zápis uvidí až na kartě poptávky, jak popis slibuje.
+ * Řemeslník zápis vidí na kartě poptávky, nebo na kartě termínu, která ji zastupuje ({@see EnquiryCards}, #1198).
  */
 final readonly class UpdateEnquiryBriefTool implements NotesTool
 {

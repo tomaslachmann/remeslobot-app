@@ -3,8 +3,10 @@
 namespace App\Http\Resources\Proposals;
 
 use App\Domain\Appointments\AppointmentJob;
+use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
+use App\Domain\Proposals\Enquiry\EnquiryCards;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposals;
 
@@ -15,15 +17,19 @@ use App\Domain\Proposals\Proposals;
  * poptávky svého zákazníka, které už místo mají, od nejstarší. Návrh, jehož termín ve firmě není
  * (`appointments` je prázdné), žádný termín neukazuje, a je to tedy návrh bez termínu.
  *
+ * Karta poptávky a karta termínu, která ji zastupuje, nesou poptávku se zápisem poptávky ({@see EnquiryCards}, #1198):
+ * fakta ze záznamů (kdo a kontakt v `customer`, adresa, termín v `appointments`) a pod nimi zápis Báry, vždy podle
+ * dnešního stavu, takže se karta doplňuje na místě.
+ *
  * Skládá se až tady, ve výpisu pro aplikaci: {@see Proposals::waiting()} čte i kontext tahu a svět
  * evalů, které adresu nepotřebují a dotaz na zakázky by platily zbytečně. Pro celý výpis nejvýš
- * dva dotazy: jeden na zakázky termínů, jeden na poptávky zákazníků.
+ * pět dotazů: zakázky termínů, poptávky zákazníků, zakázky karet poptávky a karet termínu a jejich zápisy.
  *
  * TODO(#596): po zavedení rolí omezit i `job_sites`; člen vidí jen své zakázky.
  */
 final readonly class ProposalCards
 {
-    public function __construct(private JobLookup $jobs) {}
+    public function __construct(private JobLookup $jobs, private EnquiryCards $enquiryCards) {}
 
     /**
      * @param  list<OpenProposal>  $proposals
@@ -42,12 +48,16 @@ final readonly class ProposalCards
         }
         $scheduled = AppointmentJob::ofAppointments(array_values(array_unique($appointmentIds)));
         $enquiries = $this->jobs->enquiriesWithSite($customerIds);
+        $carried = $this->enquiryCards->jobsOf(array_map(fn (OpenProposal $open) => $open->proposal, $proposals));
+        $briefs = EnquiryBrief::ofJobs(array_values(array_unique(array_map(fn (Job $job) => $job->id, $carried))));
 
         return array_map(fn (OpenProposal $open) => new ProposalCard(
             $open,
             $open->appointments === []
                 ? $enquiries[$open->customer->id ?? ''] ?? []
                 : self::withSite($scheduled, array_column($open->appointments, 'appointment_id')),
+            $carried[$open->proposal->id] ?? null,
+            $briefs[$carried[$open->proposal->id]->id ?? ''] ?? null,
         ), $proposals);
     }
 

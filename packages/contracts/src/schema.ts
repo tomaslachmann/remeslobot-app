@@ -1797,6 +1797,8 @@ export interface components {
                 text: string;
                 /** Format: uuid */
                 customer_input_id?: string;
+                /** Format: uuid */
+                job_id?: string;
             };
         } & {
             /**
@@ -1873,6 +1875,20 @@ export interface components {
                     verified: boolean;
                 };
             }[];
+            /** @description Poptávka, kterou karta nese (CONTEXT: Karta poptávky): u karty poptávky (oznámení s `payload.job_id`) její zakázka, u karty termínu zakázka jejího termínu; karta termínu kartu poptávky zastupuje. Nahoře fakta ze záznamů: kdo a kontakt jsou `customer`, termín `appointments` karty, tady zakázka a místo realizace (`site` ve tvaru jako u zakázky v místnosti, `null` = adresa není). Pod nimi zápis poptávky (`brief`): `about` je, o co jde, `open`, co je otevřené a na kom to stojí (prázdný text = nic); `null`, dokud žádný není. Zápis píše Bára z řeči zákazníka a může ho doplnit firma: aplikace ho ukáže jako podklad z rozhovoru, ne jako výrok Báry ani závazek. Skládá se při každém čtení z dnešního stavu, takže se karta doplňuje na místě a nová nepřibude. Chybí u karty, která poptávku nenese. */
+            enquiry?: {
+                /** Format: uuid */
+                job_id: string;
+                title: string;
+                site: {
+                    address: string;
+                    verified: boolean;
+                } | null;
+                brief: {
+                    about: string;
+                    open: string;
+                } | null;
+            };
             /**
              * Format: uuid
              * @description Návrh, který tento návrh právě nahradil (CONTEXT: Nahrazení otázky). Když z výpisu zmizí návrh, na který jiný návrh takto ukazuje, řemeslník ho nerozhodl: patří mu stopa „staženo, nahrazeno novější otázkou“, ne „Už vyřízeno.“. Ukazuje jen o článek zpět; úplný seznam nahrazených otázek dne je v `superseded_proposals` u dne rozhovoru. Chybí, když návrh žádný nenahradil.

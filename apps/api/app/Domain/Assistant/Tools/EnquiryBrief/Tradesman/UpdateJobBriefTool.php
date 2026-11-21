@@ -14,6 +14,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
 use App\Domain\Jobs\Job;
+use App\Domain\Proposals\Enquiry\EnquiryCards;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -23,7 +24,7 @@ use App\Support\Tenancy\CompanyContext;
  * nepřepisuje naslepo. Strana zákazníka má vlastní nástroj (#715); obě jdou společným {@see EnquiryBriefWrite}.
  * Zakázka je kterákoli zakázka firmy (RLS); uzavřenou odmítne akce.
  *
- * TODO(#1198): řemeslník zápis uvidí až na kartě poptávky, jak popis slibuje.
+ * Řemeslník zápis vidí na kartě poptávky, nebo na kartě termínu, která ji zastupuje ({@see EnquiryCards}, #1198).
  */
 final readonly class UpdateJobBriefTool implements NotesTool
 {

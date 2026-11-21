@@ -4,7 +4,7 @@ namespace App\Domain\Assistant\Modes\Watcher\Conversation;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\Tradesman\ConversationDelivery;
-use App\Domain\Company\Membership;
+use App\Domain\Company\Principal\Principal;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Support\Tenancy\CompanyContext;
 
@@ -14,8 +14,8 @@ use App\Support\Tenancy\CompanyContext;
  * zastupovaného člena jako odpověď parťáka, který jedná za něj ({@see ConversationDelivery::appendTo()}). Větu píše
  * model, kód ji jen uloží. Klíč záznamu je odvozený z klíče volání, takže obnovený tah druhou větu nezapíše.
  *
- * TODO(#596): zastupovaný člen je zatím vlastník firmy ({@see Membership::eldestOwner()}), stejně jako u kroku
- * v rozhovoru (`StepEntries::place()`); s přiřazením k zakázce to bude její člen. Firma bez aktivního vlastníka větu nedostane a Bára se to dozví po pravdě ({@see self::NOBODY}).
+ * Komu věta patří, říká jen {@see Principal::memberId()}: myšlení za žádného člena nejedná, tak je to zastupovaný
+ * člen firmy. Firma bez aktivního vlastníka větu nedostane a Bára se to dozví po pravdě ({@see self::NOBODY}).
  */
 final readonly class TradesmanNote
 {
@@ -30,7 +30,7 @@ final readonly class TradesmanNote
     /** Zapíše větu a vrátí, co o ní říct modelu ({@see self::LEFT} nebo {@see self::NOBODY}); po obnově totéž. */
     public function leave(AssistantTurn $turn, string $callKey, string $text): string
     {
-        $owner = CompanyContext::run($turn->companyId, fn (): ?string => Membership::eldestOwner($turn->companyId));
+        $owner = CompanyContext::run($turn->companyId, fn (): ?string => Principal::memberId($turn->companyId));
 
         if ($owner === null) {
             return self::NOBODY;

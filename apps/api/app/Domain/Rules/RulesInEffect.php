@@ -55,6 +55,26 @@ final readonly class RulesInEffect
     }
 
     /**
+     * Platné dohody druhu přesně na rozsahu (typ a uložené `scope_id`), od novější: co nová dohoda
+     * na stejné úrovni může nahradit (`supersedes`, `propose_rule`, #261).
+     *
+     * @return list<RuleInEffect>
+     */
+    public function onScope(string $kind, string $scopeType, string $scopeId, ?CarbonInterface $at = null): array
+    {
+        $module = $this->kinds->get($kind);
+        $rules = [];
+        foreach ($this->candidates($module->name(), $at ?? CarbonImmutable::now()) as $row) {
+            if ($row->scope_type === $scopeType && $row->scope_id === $scopeId) {
+                $rules[] = ['rank' => [$row->valid_from, $row->id], 'rule' => $this->agreement($module, $row)];
+            }
+        }
+        usort($rules, fn (array $a, array $b): int => $b['rank'] <=> $a['rank']);
+
+        return array_column($rules, 'rule');
+    }
+
+    /**
      * Platné dohody druhu, jejichž rozsah cíl pokrývá, od nejkonkrétnější; na stejné úrovni od novější.
      *
      * @return list<RuleInEffect>
@@ -68,19 +88,22 @@ final readonly class RulesInEffect
             if (! $scope->covers($row->scope_id, $target)) {
                 continue;
             }
-            /** @var array<string, mixed> $params */
-            $params = json_decode($row->params, true, flags: JSON_THROW_ON_ERROR);
-            $covering[] = [
-                'rank' => [$scope->specificity(), $row->valid_from, $row->id],
-                'rule' => RuleInEffect::agreement(
-                    $module->name(), $row->canonical_sentence, $params, $row->id, $row->scope_type, $row->scope_id,
-                    CarbonImmutable::createFromFormat('Y-m-d\\TH:i:s.u', $row->valid_from, 'UTC') ?? throw new UnexpectedValueException("Začátek platnosti {$row->valid_from} nemá tvar."),
-                ),
-            ];
+            $covering[] = ['rank' => [$scope->specificity(), $row->valid_from, $row->id], 'rule' => $this->agreement($module, $row)];
         }
         usort($covering, fn (array $a, array $b): int => $b['rank'] <=> $a['rank']);
 
         return array_column($covering, 'rule');
+    }
+
+    /** @param  object{id: string, params: string, scope_type: string, scope_id: string, canonical_sentence: string, valid_from: string}  $row */
+    private function agreement(RuleKind $module, object $row): RuleInEffect
+    {
+        /** @var array<string, mixed> $params */
+        $params = json_decode($row->params, true, flags: JSON_THROW_ON_ERROR);
+        $validFrom = CarbonImmutable::createFromFormat('Y-m-d\\TH:i:s.u', $row->valid_from, 'UTC')
+            ?? throw new UnexpectedValueException("Začátek platnosti {$row->valid_from} nemá tvar.");
+
+        return RuleInEffect::agreement($module->name(), $row->canonical_sentence, $params, $row->id, $row->scope_type, $row->scope_id, $validFrom);
     }
 
     private function fallback(RuleKind $module): ?RuleInEffect

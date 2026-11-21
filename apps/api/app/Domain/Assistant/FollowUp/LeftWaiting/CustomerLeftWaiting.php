@@ -101,9 +101,11 @@ final readonly class CustomerLeftWaiting implements Consumer
      * Bárou. Rozhoduje, co opravdu odešlo, ne dnešní režim: řemeslník ho mohl mezitím přepnout (rozhodnutí
      * orchestrátora 15. 11. 2026, upřesněné po review #1098 na celý tah). Vrácená, stažená nebo nedoručená
      * šablona předání se nepočítá ({@see RoomMessage::keptTemplate()}). Stejně tak zákazník, kterému tah karty nic neposlal,
-     * protože mu šablonu předání ušetřil: po té z dřívějška v místnosti `$room` pořád čeká a řemeslník se neozval
-     * ({@see WaitingForTradesman::withholds()}, #1182). Tah, který mu poslal „ověřím a ozvu se“, slíbil odpověď, ta
-     * šablona přijde. Čte ve firmě z kontextu konzumenta.
+     * protože mu šablonu předání ušetřil: po slibu z dřívějška v místnosti `$room` pořád čeká a řemeslník se neozval
+     * ({@see WaitingForTradesman::withholds()}, #1182). Slibem je každá šablona, která se neopakuje: šablona předání
+     * i potvrzení přijetí (#227). Zákazník s potvrzením přijetí, u kterého čeká jiná karta, proto po vyřízení karty
+     * „ozve se vám sám“ nedostane, slib už má („Ticho je OK“). Tah, který mu poslal „ověřím a ozvu se“, slíbil
+     * odpověď, ta šablona přijde. Čte ve firmě z kontextu konzumenta.
      */
     private function handedOver(Proposal $proposal, string $room): bool
     {

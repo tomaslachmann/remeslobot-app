@@ -24,6 +24,12 @@ final readonly class ReceiptConfirmationTemplate extends MessageTemplate
         return self::NAME;
     }
 
+    /** Zpráva o přijetí, že se řemeslník ozve: nic nového neslibuje (#227). */
+    public function neutral(): bool
+    {
+        return true;
+    }
+
     public function text(TemplateClaims $claims, AssistantPersona $persona): string
     {
         return 'Děkuji za zprávu, předám ji '.$persona->principal()->in(NameCase::Dative).' a ozve se vám, jakmile to půjde.';
@@ -36,6 +42,15 @@ final readonly class ReceiptConfirmationTemplate extends MessageTemplate
     public function allowedWhenSilent(): bool
     {
         return true;
+    }
+
+    /**
+     * Slibuje, že se řemeslník ozve, stejně jako šablona předání: dokud odpověď nepřijde a karta řemeslníkovi čeká,
+     * zákazník slib podruhé nedostane (zakladatel 20. 11. 2026: „Ticho je OK“; #227).
+     */
+    public function repeatsWhileAwaitingAnswer(): bool
+    {
+        return false;
     }
 
     /**

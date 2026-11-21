@@ -55,7 +55,7 @@ final readonly class SyncContacts implements CustomerNever, ExpectsVersion, Forg
         }
         $companyId = $context->companyId();
         if ($this->access === 'none') {
-            Contacts::forgetMember($context, $userId);
+            Contacts::forgetMember($userId);
         } elseif ($this->reset || ($state?->access === 'all' && $this->access === 'limited')) {
             Contacts::hashes($userId)->delete();
         }

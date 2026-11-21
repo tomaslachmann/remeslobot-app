@@ -11,9 +11,9 @@ use App\Domain\People\Person;
 use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /** Hranice kontaktů: žádný seznam hashů ani klíč kolegy nesmí do aplikace. */
 final class Contacts
@@ -27,8 +27,9 @@ final class Contacts
     public static function memberId(): string
     {
         $userId = UserContext::active();
+        // Doménová výjimka jako u ostatních modulů (CalendarRecords): HTTP z ní udělá 404.
         if (Membership::activeFor($userId) === null) {
-            throw new NotFoundHttpException;
+            throw (new ModelNotFoundException)->setModel(Membership::class);
         }
 
         return $userId;
@@ -88,11 +89,13 @@ final class Contacts
         InvocationInput::clearForActor($context, SyncContacts::class, $userId);
     }
 
-    /** Odebrání přístupu: zmizí všechno, co člen o svých kontaktech na server poslal. */
-    public static function forgetMember(ActionContext $context, string $userId): void
+    /**
+     * Odebrání přístupu: zmizí všechno, co člen o svých kontaktech na server poslal. Vstupy
+     * jeho dřívějších akcí vyprázdní `SyncContacts` sám na konci každé úspěšné dávky.
+     */
+    public static function forgetMember(string $userId): void
     {
         self::hashes($userId)->delete();
-        self::forgetSyncInputs($context, $userId);
     }
 
     /**

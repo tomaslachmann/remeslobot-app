@@ -4,6 +4,9 @@ namespace App\Domain\Assistant\Modes\Watcher;
 
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\Context\Dossier\DossierDecisions;
+use App\Domain\Assistant\Context\Dossier\Observations\AnsweredCustomerQuestions\AnsweredCustomerQuestions;
+use App\Domain\Assistant\Context\Dossier\Observations\CardResults\CardResults;
+use App\Domain\Assistant\Context\Dossier\Observations\Observations;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\AppointmentItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Company\CompanyAppointmentItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Company\CompanyJobItems;
@@ -41,7 +44,7 @@ use Illuminate\Support\ServiceProvider;
 
 /**
  * Hlídač mimo samotný režim ({@see WatcherMode} registruje modul tahu): podněty a jejich spouštěč
- * (#222), stráže podnětů (#223), složka myslícího tahu (subjekty a zdroje otevřených věcí), rozhodnutí ve složce
+ * (#222), stráže podnětů (#223), složka myslícího tahu (subjekty, zdroje otevřených věcí a postřehů), rozhodnutí ve složce
  * a jejich události a příkazy `cues` a `silence` (metrika mlčení, #1138) a úsudek nad „Poslat znovu?“ (#199): nástroje,
  * část složky a oznámení řemeslníkovi, když tah nad ním mlčel.
  * Registruje se po modulu tahu parťáka, spouštěč podnětů tak zůstává posledním konzumentem tahu.
@@ -54,6 +57,9 @@ final class WatcherServiceProvider extends ServiceProvider
     /** Přípravy složky před probuzením tahu (`PreparesCue`). */
     public const string CUE_PREPARATIONS = 'assistant.cue_preparations';
 
+    /** Zdroje postřehů složky (`ObservationSource`, #1216). */
+    public const string OBSERVATIONS = 'assistant.observations';
+
     public function register(): void
     {
         $this->app->when(CueTrigger::class)->needs('$preparations')->giveTagged(self::CUE_PREPARATIONS);
@@ -64,6 +70,8 @@ final class WatcherServiceProvider extends ServiceProvider
         $this->app->tag([AppointmentItems::class, ProposalItems::class, ResendItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, DecisionsSinceBriefing::class], AssistantServiceProvider::OPEN_ITEMS);
         DossierSubjects::bind($this->app, AssistantServiceProvider::DOSSIER_SUBJECTS);
         OpenItems::bind($this->app, AssistantServiceProvider::OPEN_ITEMS);
+        $this->app->tag([CardResults::class, AnsweredCustomerQuestions::class], self::OBSERVATIONS);
+        Observations::bind($this->app, self::OBSERVATIONS);
         $this->app->bind(DossierDecisions::class, StoredDossierDecisions::class);
         $this->app->tag([ResendMessageTool::class, WithdrawMessageTool::class], AssistantServiceProvider::TOOLS);
 

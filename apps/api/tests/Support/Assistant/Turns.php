@@ -55,6 +55,7 @@ final class Turns
         LookupTool::$runs = [];
         LookupTool::$crashes = 0;
         LookupTool::$killOnce = false;
+        LookupTool::$texts = [];
         LookupTool::$person = null;
         CountingGate::$decided = [];
         WriteNote::$executed = [];

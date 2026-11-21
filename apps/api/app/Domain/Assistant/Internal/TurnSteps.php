@@ -46,11 +46,7 @@ final readonly class TurnSteps
         return array_values(array_map(fn (TurnStepRecord $step) => (string) $step->model_call_id, $failed));
     }
 
-    /**
-     * Id záznamů volání modelu všech uložených odpovědí, v pořadí tahu.
-     *
-     * @return list<string>
-     */
+    /** @return list<string> id záznamů volání modelu všech uložených odpovědí, v pořadí tahu */
     public function replyCallIds(): array
     {
         return array_map(fn (TurnStepRecord $step) => (string) $step->model_call_id, $this->of(TurnStepKind::ModelReply));
@@ -270,6 +266,12 @@ final readonly class TurnSteps
         ));
     }
 
+    /** @return list<TurnStepRecord> kroky `tool_result` v pořadí tahu */
+    public function toolResults(): array
+    {
+        return $this->of(TurnStepKind::ToolResult);
+    }
+
     private function callKey(TurnStepRecord $step): string
     {
         return TurnKey::call($step->turn_id, (int) $step->reply_seq, (int) $step->tool_index);
@@ -280,9 +282,7 @@ final readonly class TurnSteps
         return array_values(array_filter($this->of($kind), fn (TurnStepRecord $step) => $step->reply_seq === $replySeq && $step->tool_index === $index))[0] ?? null;
     }
 
-    /**
-     * @return list<TurnStepRecord>
-     */
+    /** @return list<TurnStepRecord> */
     private function succeededCalls(string $toolName): array
     {
         return array_values(array_filter($this->of(TurnStepKind::ToolResult), fn (TurnStepRecord $step) => $step->tool_name === $toolName && ! $step->is_error));

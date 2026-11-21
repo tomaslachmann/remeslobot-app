@@ -13,6 +13,7 @@ use App\Domain\Events\EventLog;
 use App\Domain\Events\StoredEvent;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Roles;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -123,6 +124,17 @@ it('čas, den firmy, transakci i pořadí určuje databáze, ne aplikace', funct
         'id' => (string) Str::uuid7(), 'company_id' => $a->id, 'seq' => 1, 'type' => 'test.happened', 'schema_version' => 1,
         'aggregate_type' => 'test', 'aggregate_id' => (string) Str::uuid7(), 'actor_kind' => 'system', 'causation_id' => $invocation, 'payload' => '{}',
     ])))->toThrow(QueryException::class, 'cannot insert a non-DEFAULT value into column "seq"');
+});
+
+it('čas události se přesně rovná now() transakce zápisu, i s mikrosekundami (#1294)', function () {
+    [$a] = Companies::two();
+    $aggregate = (string) Str::uuid7();
+    Jobs::run($a, new RecordEvent(TestEvent::class, $aggregate, ['value' => 1]));
+    $event = CompanyContext::run($a->id, fn () => app(EventLog::class)->latest(TestEvent::class, $aggregate));
+    // Feature test běží v jedné transakci: `now()` je přesně okamžik zápisu, i s mikrosekundami.
+    $now = CarbonImmutable::parse((string) DB::scalar('select now()'));
+
+    expect($event?->occurredAt->format('Y-m-d H:i:s.u'))->toBe($now->utc()->format('Y-m-d H:i:s.u'));
 });
 
 it('firma B nevidí události firmy A a nezapíše událost za ni ani s odkazem na její příkaz', function () {

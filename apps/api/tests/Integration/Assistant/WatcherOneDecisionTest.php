@@ -112,7 +112,7 @@ it('bez rozhodnutí, ani vynucené volání nevyjde: kód zapíše stay_silent(n
 
 it('volání nad pojistkou: první nad ní odmítnuto, tah skončí vynuceným voláním se schématem stay_silent', function () {
     [$a, $room] = decidingRoom();
-    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people'], id: "call_read_{$n}");
+    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people', 'limit' => $n], id: "call_read_{$n}");
     $model = FakeModel::swap([...array_map($read, range(1, WATCHER_OVER_LIMIT)), ReplyTurns::forcedSilence('waiting_for_customer')]);
 
     Turns::run($a, $room, AssistantMode::Watcher);
@@ -136,7 +136,7 @@ it('volání nad pojistkou: první nad ní odmítnuto, tah skončí vynuceným v
 
 it('volání nad pojistkou a vynucené volání nevyjde: stay_silent(no_decision), bez předání', function () {
     [$a, $room] = decidingRoom();
-    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people'], id: "call_read_{$n}");
+    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people', 'limit' => $n], id: "call_read_{$n}");
     $model = FakeModel::swap([...array_map($read, range(1, WATCHER_OVER_LIMIT)), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room, AssistantMode::Watcher);
@@ -151,7 +151,7 @@ it('volání nad pojistkou a vynucené volání nevyjde: stay_silent(no_decision
 
 it('strop volání po pádu uprostřed vynuceného rozhodnutí: obnovený tah model nevolá a zapíše jedno rozhodnutí', function () {
     [$a, $room] = decidingRoom();
-    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people'], id: "call_read_{$n}");
+    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people', 'limit' => $n], id: "call_read_{$n}");
     FakeModel::swap([...array_map($read, range(1, WATCHER_OVER_LIMIT)), ReplyTurns::forcedSilence('nothing_new')]);
     Turns::breakInserts('assistant_decisions');
 
@@ -170,7 +170,7 @@ it('strop volání po pádu uprostřed vynuceného rozhodnutí: obnovený tah mo
 
 it('tah, který jednal a došel na strop volání: zapíše acted s návrhem bez vynuceného volání', function () {
     [$a, $room] = decidingRoom();
-    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people'], id: "call_read_{$n}");
+    $read = fn (int $n) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people', 'limit' => $n], id: "call_read_{$n}");
     $model = FakeModel::swap([
         Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Zákazník čeká na termín opravy baterie, mám mu nabídnout čtvrtek?'], id: 'call_ask'),
         ...array_map($read, range(2, WATCHER_OVER_LIMIT)),

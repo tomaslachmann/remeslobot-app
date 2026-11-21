@@ -38,10 +38,13 @@ final class TradesmanCalendar
         return Principal::memberId($run->turn->companyId, $run->actor()->id);
     }
 
-    /** Člen podle {@see self::member()} pro nástroje jen z rozhovoru s řemeslníkem, kde parťák vždy jedná za uživatele. */
+    /**
+     * Uživatel, za kterého parťák jedná, pro nástroje jen z rozhovoru s řemeslníkem. Bez jednajícího výjimka, ne
+     * vlastník: nástroj pro režim bez aktéra je vědomé rozhodnutí a jde přes {@see self::member()}.
+     */
     public static function worker(ToolRun $run): string
     {
-        return self::member($run) ?? throw new LogicException('Kalendář řemeslníka čte jen parťák, který jedná za uživatele.');
+        return $run->actor()->id ?? throw new LogicException('Kalendář řemeslníka čte jen parťák, který jedná za uživatele.');
     }
 
     /** Pásmo firmy tahu. */

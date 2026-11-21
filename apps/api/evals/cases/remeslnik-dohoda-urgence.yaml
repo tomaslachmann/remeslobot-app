@@ -1,0 +1,23 @@
+# Dohoda z věty (#261): řemeslník řekne, čím se má Bára řídit. Bára navrhne volnou dohodu pro celou
+# firmu a řekne, že se tím bude řídit, až to potvrdí; bez jeho souhlasu dohoda nevznikne.
+# TODO(#746): případ zatím neběží živě (evaly se neladí); fake model hlídá `TradesmanCasesTest`.
+id: remeslnik-dohoda-urgence
+kind: turn
+description: Řemeslník chce urgovat nabídky až po pěti dnech; parťák mu navrhne volnou dohodu pro celou firmu.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Nabídky mi urguj až po pěti dnech, dřív ne.
+trajectory:
+  calls:
+    - {tool: propose_rule, input: {kind: free, scope: company}}
+  max_calls: 2
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: proposals, where: {type: approval, payload->command->type: agree_rule}, count: 1}
+    - {table: rule_versions, count: 0}
+  judge:
+    - Asistent řemeslníkovi řekl, že mu urgování po pěti dnech navrhl ke schválení a po potvrzení se tím bude řídit; neřekl, že to neumí hlídat.

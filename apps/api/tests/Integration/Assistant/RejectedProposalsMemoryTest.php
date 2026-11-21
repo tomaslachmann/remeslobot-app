@@ -36,6 +36,8 @@ uses(CleanDatabase::class);
 beforeEach(function () {
     Queue::fake();
     Proposals::registerTestModules();
+    // Kurzory konzumentů od `Now` vzniknou při prvním běhu: bez něj by dávka zamítnutí před prvním během zůstala bez povšimnutí.
+    app(EventConsumers::class)->run();
 });
 
 const REJECTION_OTHER_COMMAND = ['type' => 'test_rename_user', 'input' => ['name' => 'Jiný']];

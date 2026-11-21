@@ -35,14 +35,12 @@ use Illuminate\Support\Facades\Event;
  * Týká-li se výsledek člověka nebo zakázky, Báře se k němu vybaví, co o nich ví ({@see TouchedMemories}).
  * Příkaz, který `Actions::run` odmítl, je v deníku krok „zahodil“ ({@see RejectedCallSteps}).
  *
- * Strop volání režimu platí i uvnitř odpovědi (návrh §1.7: odpověď se vždy ověří lokálně):
- * volání nad zbývající rozpočet a v režimu bez paralelních volání každé další volání téže
- * odpovědi brána odmítne. Model dostane výsledek ke každému volání, jen se neprovede. Nástroj na
- * odpověď ({@see TurnMode::answerTool()}) se po provedení do stropu nepočítá a strop ho nezastaví. Provedené
- * poznámky ({@see NotesTool}) taky ne: mají vlastní pojistku se stejným stropem ({@see self::NOTES_OVER_LIMIT}). V režimu
- * bez paralelních volání nejde ani s dalším voláním v téže odpovědi: tah by jím skončil a volání za ním
- * by se tiše ztratilo. Odpověď na prvním místě se proto odmítne i s voláním za ní a model je zopakuje po
- * jednom; za jiným voláním se odmítne jen ona.
+ * Počet volání tahu jádro neomezuje (#1274, rozhodnutí zakladatele 21. 11. 2026 „B: peníze + opakování“): zacyklení
+ * zastaví pojistka kol v {@see TurnLoop} ({@see TurnRounds}), peníze rozpočet tahu, opakování {@see RepeatedCallGuard}.
+ * V režimu bez paralelních volání brána každé další volání téže odpovědi odmítne (návrh §1.7: odpověď se vždy ověří
+ * lokálně); model dostane výsledek ke každému volání, jen se neprovede. Nástroj na odpověď ({@see TurnMode::answerTool()})
+ * nejde ani s dalším voláním v téže odpovědi: tah by jím skončil a volání za ním by se tiše ztratilo. Odpověď na prvním
+ * místě se proto odmítne i s voláním za ní a model je zopakuje po jednom; za jiným voláním se odmítne jen ona.
  *
  * Třetí stejné volání téhož nástroje se stejným vstupem a výsledkem brána odmítne ({@see RepeatedCallGuard}, #1275).
  *
@@ -50,10 +48,6 @@ use Illuminate\Support\Facades\Event;
  */
 final readonly class ToolCalls
 {
-    public const string OVER_LIMIT = 'Strop volání nástrojů tahu je vyčerpaný. Odpověz bez dalších nástrojů.';
-
-    public const string NOTES_OVER_LIMIT = 'Zápis už v tomto tahu přepisuješ moc často. Dokonči tah bez dalšího zápisu.';
-
     public const string ONE_PER_REPLY = 'Na jednu odpověď smíš volat jen jeden nástroj. Další zavolej v příští odpovědi.';
 
     public const string UNSAFE_INPUT = NulInJsonb::REASON.' Oprav vstup a zavolej nástroj znovu.';
@@ -74,18 +68,12 @@ final readonly class ToolCalls
      */
     public function run(AssistantTurn $turn, TurnMode $mode, int $replySeq, array $calls, TurnSteps $steps): array
     {
-        $notes = $this->notes($mode);
-        $work = $this->countedBefore($steps, $mode, $replySeq, $notes);
-        // Zbývá do stropu: pracovní volání a provedené poznámky, každé zvlášť se stropem režimu.
-        $left = ['work' => $mode->toolCallLimit() - $work, 'notes' => $mode->toolCallLimit() - ($this->countedBefore($steps, $mode, $replySeq, []) - $work)];
         $results = [];
         $endsTurn = false;
         $recalled = $steps->recalled();
 
         foreach ($calls as $index => $call) {
-            $kind = in_array($call->name, $notes, true) ? 'notes' : 'work';
-            $over = $left[$kind]-- <= 0;
-            $verdict = $steps->verdict($replySeq, $index) ?? $this->decide($turn, $mode, $replySeq, $index, $call, $over ? $kind : null, count($calls), $steps);
+            $verdict = $steps->verdict($replySeq, $index) ?? $this->decide($turn, $mode, $replySeq, $index, $call, count($calls), $steps);
             [$outcome, $memory] = $this->apply($turn, $mode, $replySeq, $index, $call, $verdict, $steps, $recalled);
             $results[] = $this->result($turn, $replySeq, $index, $call, $outcome, $memory);
             $endsTurn = $endsTurn || $outcome->endsTurn;
@@ -95,21 +83,9 @@ final readonly class ToolCalls
     }
 
     /**
-     * Počítaná volání z odpovědí před odpovědí `$replySeq`, bez provedených volání nástrojů `$uncounted`.
-     *
-     * @param  list<string>  $uncounted
-     */
-    private function countedBefore(TurnSteps $steps, TurnMode $mode, int $replySeq, array $uncounted): int
-    {
-        $counted = $steps->countedCalls($mode->answerTool(), $this->decisions, $uncounted);
-
-        return count(array_filter($counted, fn (TurnStepRecord $step) => $step->reply_seq < $replySeq));
-    }
-
-    /**
-     * Kolik volání nástrojů se tahu počítá do rady a stropu ({@see TurnSteps::countedCalls()}), kolik bylo provedených
-     * poznámek ({@see NotesTool}) a jestli poznámky zaostaly za tahem. Provedené poznámky pracovní rozpočet neberou;
-     * proti zacyklení mají vlastní pojistku. Pořadí se pozná z kroků tahu, ne z textu.
+     * Kolik volání nástrojů se tahu počítá do rady ({@see TurnSteps::countedCalls()}, {@see TurnMode::toolCallAdvice()})
+     * a jestli poznámky zaostaly za tahem. Provedené poznámky ({@see NotesTool}) se do rady nepočítají. Pořadí se pozná
+     * z kroků tahu, ne z textu.
      *
      * Zaostaly, když po posledním zápisu přišel další provedený krok, nebo když tah zápis ještě nemá a nástroj
      * u poptávky ({@see OpensEnquiry}: nová poptávka, termín, adresa) v něm uspěl (#1197, živé ověření: po podržení
@@ -125,9 +101,7 @@ final readonly class ToolCalls
             ? (array_diff(array_slice($ran, $lastNote + 1), $notes) !== [] ? $ran[$lastNote] : null)
             : ($this->enquiryTouched($mode, $steps) ? ($notes[0] ?? null) : null);
 
-        $work = count($steps->countedCalls($mode->answerTool(), $this->decisions, $notes));
-
-        return new ToolCallTally($work, count($counted) - $work, $behind);
+        return new ToolCallTally(count($steps->countedCalls($mode->answerTool(), $this->decisions, $notes)), $behind);
     }
 
     /** Uspěl v tahu nástroj u poptávky ({@see OpensEnquiry})? */
@@ -136,16 +110,6 @@ final readonly class ToolCalls
         $tools = array_filter($this->tools->forMode($mode->mode()), fn (TurnTool $tool) => $tool instanceof OpensEnquiry);
 
         return array_filter($tools, fn (TurnTool $tool) => $steps->succeeded($tool->name())) !== [];
-    }
-
-    /**
-     * Došel strop? Po stropu se model už nevolá. Režim s nástrojem na odpověď ({@see TurnMode::answerTool()})
-     * ho po stropu zavolá, aby na odpověď zbylo místo: strop tam došel až voláním jiného nástroje nad
-     * něj, které brána odmítla. Rozhoduje, jestli režim nástroj má, ne jaký režim to je.
-     */
-    public function exhausted(TurnMode $mode, int $calls): bool
-    {
-        return $mode->answerTool() === null ? $calls >= $mode->toolCallLimit() : $calls > $mode->toolCallLimit();
     }
 
     /**
@@ -158,32 +122,26 @@ final readonly class ToolCalls
         return array_values(array_map(fn (TurnTool $tool) => $tool->name(), array_filter($this->tools->forMode($mode->mode()), fn (TurnTool $tool) => $tool instanceof NotesTool)));
     }
 
-    /** @param  'work'|'notes'|null  $over  který strop volání přetáhlo, nebo `null` */
-    private function decide(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, ?string $over, int $callsInReply, TurnSteps $steps): GateVerdict
+    private function decide(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, int $callsInReply, TurnSteps $steps): GateVerdict
     {
         $answers = $call->name === $mode->answerTool();
-        $refusal = $this->refusal($mode, $answers, $index, $over, $callsInReply) ?? ($call->inputRejected ? self::UNSAFE_INPUT : null) ?? $this->repeatRefusal($mode, $call, $answers, $steps);
+        $refusal = $this->refusal($mode, $answers, $index, $callsInReply) ?? ($call->inputRejected ? self::UNSAFE_INPUT : null) ?? $this->repeatRefusal($mode, $call, $answers, $steps);
         $verdict = $refusal === null ? $this->gate->decide($call, $turn) : $this->gate->refuse($call, $refusal);
         $this->journal->recordVerdict($turn, $replySeq, $index, $call, $verdict);
 
         return $verdict;
     }
 
-    /** Proč jádro volání nepustí (strop, jedno volání na odpověď), nebo `null`. */
-    private function refusal(TurnMode $mode, bool $answers, int $index, ?string $over, int $callsInReply): ?string
+    /** Proč jádro volání nepustí (jedno volání na odpověď), nebo `null`. */
+    private function refusal(TurnMode $mode, bool $answers, int $index, int $callsInReply): ?string
     {
-        if ($over !== null && ! $answers) {
-            return $over === 'notes' ? self::NOTES_OVER_LIMIT : self::OVER_LIMIT;
-        }
-
         return ! $mode->parallelToolCalls() && ($index > 0 || ($answers && $callsInReply > 1)) ? self::ONE_PER_REPLY : null;
     }
 
     /**
      * Opakování téhož volání se stejným výsledkem ({@see RepeatedCallGuard}). Nehlídá se nástroj na odpověď (odpověď vrací
      * režim k přepsání sám) ani nástroj s vlastním počítadlem pokusů ({@see OwnAttemptLimit}): jeho přesnější strop a věta
-     * pro model mají přednost. Strop volání režimu se ale vyhodnotí dřív a odmítnuté opakování bere místo ve stropu
-     * jako každé odmítnuté volání ({@see TurnSteps::countedCalls()}).
+     * pro model mají přednost. Odmítnuté opakování se počítá do rady jako každé odmítnuté volání ({@see TurnSteps::countedCalls()}).
      */
     private function repeatRefusal(TurnMode $mode, ToolCall $call, bool $answers, TurnSteps $steps): ?string
     {

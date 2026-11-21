@@ -104,7 +104,7 @@ it('nová práce: poptávka zákazníka místnosti ze zdroje zprávy a na konci 
         ]])
         // Tah poptávku založil a zápis ještě nemá: výsledek připomene zápis (#1197).
         ->and($model->prompts()[1]->messages[2])->toEqual(Message::toolResults(new ToolResult('call_enquiry', OpenEnquiryTool::created($job['id'])
-            ."\n\nV tomto tahu ti zbývá volání nástrojů: ".(Turns::customerLimit() - 1).'. '.sprintf(TurnContext::NOTES_BEHIND, UpdateEnquiryBriefTool::NAME))))
+            ."\n\n".sprintf(TurnContext::NOTES_BEHIND, UpdateEnquiryBriefTool::NAME))))
         // Tah skončil textem bez `reply_customer` a vynucená odpověď (#1070) neprošla, proto předání zůstává.
         ->and(Turns::handoffs($a))->toHaveCount(1);
 });
@@ -237,7 +237,7 @@ it('místnost bez známého zákazníka poptávku nezaloží a řemeslník žád
 
     expect(enquiryJobs($a))->toBe([])
         ->and(enquiryNotices($a))->toBe([])
-        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(Turns::customerLimit() - 1, new ToolResult('call_enquiry', EnquiryOfTurn::NO_CUSTOMER, isError: true)));
+        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(new ToolResult('call_enquiry', EnquiryOfTurn::NO_CUSTOMER, isError: true)));
 });
 
 it('poptávka bez názvu nevznikne a řemeslník žádnou kartu poptávky nedostane', function (string $title) {

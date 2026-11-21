@@ -9,6 +9,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
+use App\Domain\Assistant\Internal\TurnRounds;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\TurnFailed;
@@ -102,26 +103,25 @@ it('parťák muž se představí svým jménem a mužským tvarem', function () 
     ]);
 });
 
-it('po pojistce 20 volání smí model už jen odpovědět: jiný nástroj brána odmítne, tah končí předáním a šablonou a model se už nevolá', function () {
+it('na pojistce kol tah zákazníka končí předáním a šablonou a model se už nevolá', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, CUSTOMER_PHONE, 'Je volno ve čtvrtek?')->roomId;
     $model = FakeModel::swap([
-        ...array_map(fn (int $i) => Reply::withToolCall('lookup', ['n' => $i], id: "call_{$i}"), range(1, Turns::customerLimit() + 1)),
+        ...array_map(fn (int $i) => Reply::withToolCall('lookup', ['n' => $i], id: "call_{$i}"), range(1, TurnRounds::LIMIT)),
         Reply::withText('Tohle se už nezavolá.'),
     ]);
 
     Turns::run($a, $room);
     [$turn] = Turns::all($a);
 
-    expect($model->prompts())->toHaveCount(Turns::customerLimit() + 1)
+    expect($model->prompts())->toHaveCount(TurnRounds::LIMIT)
         ->and($model->remaining())->toBe(1)
-        ->and(LookupTool::$runs)->toHaveCount(Turns::customerLimit())
+        ->and(LookupTool::$runs)->toHaveCount(TurnRounds::LIMIT)
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'tool_limit', customerNotified: true)])
         ->and(Turns::outbound($a, $room))->toBe([['channel' => 'sms', 'body' => DISCLOSURE.' '.HANDOFF]])
         ->and($turn->state)->toBe('done')
         ->and(Turns::steps($a))->toBe([
-            ...array_merge(...array_fill(0, Turns::customerLimit(), ['model_reply', 'gate_decision:execute', 'tool_result'])),
-            'model_reply', 'gate_decision:reject', 'tool_result',
+            ...array_merge(...array_fill(0, TurnRounds::LIMIT, ['model_reply', 'gate_decision:execute', 'tool_result'])),
             'proposal',
         ]);
 });
@@ -156,8 +156,7 @@ it('po pádu uprostřed nástrojů se model znovu nevolá: rozhovor se složí z
         ->and($continued->messages)->toHaveCount(3)
         ->and($continued->messages[0])->toEqual($first->messages[0])
         ->and($continued->messages[1]->toolCallIds())->toBe(['call_note', 'call_lookup'])
-        ->and($continued->messages[2])->toEqual(Turns::toolResults(6,
-            new ToolResult('call_note', 'Zapsáno: {"note":"Zavolat kvůli kotli"}'),
+        ->and($continued->messages[2])->toEqual(Turns::toolResults(new ToolResult('call_note', 'Zapsáno: {"note":"Zavolat kvůli kotli"}'),
             new ToolResult('call_lookup', 'Stav: vše v pořádku.'),
         ))
         ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute', 'tool_result', 'gate_decision:execute', 'tool_result', 'model_reply'])
@@ -312,7 +311,7 @@ it('režim registrovaný jen v testu jádro obslouží beze změny: jeho instruk
     expect(Turns::run($a, $room, AssistantMode::Tradesman))->toBeFalse();
     $prompt = $model->prompts()[0];
 
-    expect($prompt->stablePrefix[1]->text)->toStartWith("Testovací režim řemeslníka.\n")
+    expect($prompt->stablePrefix[1]->text)->toBe('Testovací režim řemeslníka.')
         ->and(array_map(fn ($tool) => $tool->name, $prompt->tools))->toBe(['ask_for_decision', 'close_handoff', 'draft_customer_message', 'forget_memory', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_record', 'get_total', 'get_week_schedule', 'list_records', 'list_visits', 'lookup', 'name_person', 'propose_rule', 'remember', 'search_records', 'update_job_brief', 'withdraw_proposal', 'write_note'])
         ->and($prompt->parallelToolCalls)->toBeTrue()
         ->and($prompt->purpose)->toBe(Prompt::PURPOSE_TURN)

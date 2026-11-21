@@ -115,20 +115,12 @@ final class Turns
     }
 
     /**
-     * Výsledky nástrojů odpovědi, jak je model dostal: poslední nese, kolik volání nástrojů
-     * v tahu zbývá (#399).
+     * Výsledky nástrojů odpovědi, jak je model dostal před radou režimu: bez počtu volání (model pojistku kol
+     * neslyší, #1274).
      */
-    /** Tvrdá pojistka volání nástrojů v tahu zákazníka. */
-    public static function customerLimit(): int
+    public static function toolResults(ToolResult ...$results): Message
     {
-        return app(TurnModes::class)->of(AssistantMode::Customer)->toolCallLimit();
-    }
-
-    public static function toolResults(int $remaining, ToolResult ...$results): Message
-    {
-        $last = array_pop($results) ?? throw new LogicException('Bez výsledků.');
-
-        return Message::toolResults(...[...$results, new ToolResult($last->toolCallId, "{$last->content}\n\nV tomto tahu ti zbývá volání nástrojů: {$remaining}.", $last->isError)]);
+        return Message::toolResults(...$results);
     }
 
     /**

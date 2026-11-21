@@ -12,6 +12,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Internal\TurnRounds;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchTurnSubject;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
@@ -94,22 +95,21 @@ it('otázka z přihrádky Lidé: Bára se podívá do šuplíku, řekne, kde hle
         ->and(Turns::handoffs($scene->company))->toBe([]);
 });
 
-it('strop volání: řemeslník dostane v Šuplíku větu zálohy, předání do rozhovoru nevznikne a stav to říká', function () {
+it('pojistka kol: řemeslník dostane v Šuplíku větu zálohy, předání do rozhovoru nevznikne a stav to říká', function () {
     ['scene' => $scene, 'customers' => [$adam]] = RecordTools::scene();
     $id = DrawerSearches::ask($scene, 'Co všechno mám o Novákovi?');
-    $limit = app(TurnModes::class)->of(AssistantMode::DrawerSearch)->toolCallLimit();
 
     $model = FakeModel::swap(array_map(
         fn (int $call) => Reply::withToolCall(GetRecordTool::NAME, ['address' => $call === 1 ? "people/{$adam->customerId}" : RecordTools::unknownAddress($call)], id: "call_{$call}"),
-        // Po stropu má Bára ještě místo na odpověď (`answer_search` se nepočítá); další čtení už neprojde a tah končí.
-        range(1, $limit + 1),
+        // Po 25 kolech čtení se model už nevolá a tah končí zálohou (#1274).
+        range(1, TurnRounds::LIMIT),
     ));
     DrawerSearches::runTurn($scene);
 
     $search = DrawerSearches::of($scene, $id);
 
-    expect($limit)->toBe(12)
-        ->and($model->remaining())->toBe(0)
+    expect($model->remaining())->toBe(0)
+        ->and($model->prompts())->toHaveCount(TurnRounds::LIMIT)
         ->and($search->state)->toBe(DrawerSearchState::Failed)
         ->and($search->answer)->toEqual(['sentence' => DrawerSearches::FALLBACK, 'records' => []])
         ->and($search->status_text)->toBeNull()

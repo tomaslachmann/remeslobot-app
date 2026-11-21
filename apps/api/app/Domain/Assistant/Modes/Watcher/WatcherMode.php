@@ -107,7 +107,7 @@ final readonly class WatcherMode implements ThinkingMode
     }
 
     /** Na pojistce kol totéž jako na konci tahu ({@see TurnConclusion::conclude()}). */
-    public function atToolLimit(AssistantTurn $turn): TurnFinish
+    public function atRoundGuard(AssistantTurn $turn): TurnFinish
     {
         return $this->conclusion->conclude($turn, $this->actor($turn));
     }

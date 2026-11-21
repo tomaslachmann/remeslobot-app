@@ -725,9 +725,9 @@ _Kód_: SpendingCap, MonthlySpend, `ai.spending_caps`, Degradations, SpendThresh
 _Avoid_: limit tarifu (to jsou minuty hovorů)
 
 **Strop útraty tahu**:
-Kolik smí stát jeden tah parťáka za volání modelu tahu, podle režimu. Hlídá se před každým dalším voláním modelu tahu; po vyčerpání tah skončí zálohou jako na stropu volání nástrojů: řemeslník dostane předání, zákazník šablonu předání. Model ho nezná. Volání stranou uvnitř tahu (kontrola tvrzení, volání z nástrojů) do něj zatím nepatří, jdou jen do útraty firmy. Není to strop útraty firmy ani nabídka zákazníkovi.
+Kolik smí stát jeden tah parťáka za volání modelu tahu, podle režimu. Hlídá se před každým dalším voláním modelu tahu; po vyčerpání tah skončí zálohou jako na pojistce kol (`TurnRounds`): řemeslník dostane předání, zákazník šablonu předání. Model ho nezná. Volání stranou uvnitř tahu (kontrola tvrzení, volání z nástrojů) do něj zatím nepatří, jdou jen do útraty firmy. Není to strop útraty firmy ani nabídka zákazníkovi.
 _Kód_: TurnBudget, `assistant.turn_budget`, FallbackReason `turn_budget`
-_Avoid_: rozpočet (to je nabídka), strop volání (to je počet volání nástrojů)
+_Avoid_: rozpočet (to je nabídka), pojistka kol (to je počet odpovědí modelu v tahu)
 
 **Nástroj**:
 Čtecí dotaz nebo doménová akce, kterou parťák smí v tahu zavolat.
@@ -735,7 +735,7 @@ _Kód_: Tool
 _Avoid_: funkce, plugin, MCP
 
 **Nástroj na odpověď**:
-Nástroj, kterým režim odpovídá, v rozhovoru se zákazníkem odpověď zákazníkovi. Provedené volání se nepočítá do stropu volání nástrojů a jeho parametry jsou zároveň schéma vynucené odpovědi.
+Nástroj, kterým režim odpovídá, v rozhovoru se zákazníkem odpověď zákazníkovi. Provedené volání se nepočítá do rady k počtu volání nástrojů a jeho parametry jsou zároveň schéma vynucené odpovědi.
 _Kód_: TurnMode::answerTool, AnswerSchemaTool
 _Avoid_: hlavní nástroj, finální nástroj
 

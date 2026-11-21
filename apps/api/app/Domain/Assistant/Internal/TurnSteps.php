@@ -251,9 +251,9 @@ final readonly class TurnSteps
     }
 
     /**
-     * Rozhodnutí brány o voláních, která se počítají do stropu, v pořadí tahu (každé volání má právě jedno). Provedené
+     * Rozhodnutí brány o voláních, která se počítají do rady k počtu volání (`TurnMode::toolCallAdvice()`), v pořadí tahu (každé volání má právě jedno). Provedené
      * volání nástroje `$answerTool` ne, to hlídá nástroj; volání, ke kterému se nedostal, ano, jinak by ho nehlídal
-     * nikdo. Provedená volání nástrojů `$uncounted` taky ne (poznámky mimo pracovní rozpočet, {@see NotesTool}).
+     * nikdo. Provedená volání nástrojů `$uncounted` taky ne (poznámky, {@see NotesTool}).
      *
      * @param  list<string>  $uncounted
      * @return list<TurnStepRecord>

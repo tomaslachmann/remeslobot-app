@@ -57,7 +57,7 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
     /**
      * Pravidla otázky (#399; zakladatel: „může otázky logicky slučovat, ale nesmí se ztratit“):
      * různá rozhodnutí zvlášť (#345 Q1), související dotazy smí sloučit, žádný dotaz se neztratí.
-     * Kolik volání v tahu má a kolik zbývá, dává modelu kontext tahu ({@see TurnContext}), ne číslo v popisu.
+     * Radu k počtu volání dává modelu kontext tahu ({@see TurnContext}), ne číslo v popisu.
      */
     private const string DESCRIPTION = 'Položí řemeslníkovi otázku, když bez jeho rozhodnutí nemůžeš pokračovat. '
         .'Žádný nový dotaz zákazníka, na který potřebuješ řemeslníka, se nesmí ztratit: polož na něj otázku, pokud ještě nečeká. '

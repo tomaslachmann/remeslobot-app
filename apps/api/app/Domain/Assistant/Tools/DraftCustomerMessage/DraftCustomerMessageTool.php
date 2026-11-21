@@ -12,6 +12,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationRoom;
+use App\Domain\Assistant\Tools\OwnAttemptLimit;
 use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
@@ -57,7 +58,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * samostatný modul vedle `reply_customer`. Tah po založení karty pokračuje a řemeslníkovo
  * rozhodnutí ho navazujícím tahem vrátí Báře (#761).
  */
-final readonly class DraftCustomerMessageTool implements TurnTool
+final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTool
 {
     public const string NAME = 'draft_customer_message';
 

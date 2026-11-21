@@ -21,7 +21,9 @@ use LogicException;
 /**
  * Co parťák v režimu `tradesman` podá řemeslníkovi: záznam do jeho rozhovoru za parťáka, který
  * jedná za něj (`Actor::assistantFor` ověřeného vlastníka, {@see ConversationOwner}), v jeho
- * `UserContext` (RLS `company_user_owner`). Jen zápis do rozhovoru: zákazníkovi odsud nejde nic.
+ * `UserContext` (RLS `company_user_owner`). Jen zápis do rozhovoru: zákazníkovi odsud nejde nic. Režim bez vlastního
+ * rozhovoru (Hlídač) jím zapíše do rozhovoru člena, kterého určí sám ({@see appendTo()}, #1171).
+ * TODO(#263): až do rozhovoru začne psát i porada, přesunout ze složky režimu řemeslníka do sdílené (review #1270 L5).
  *
  * ID záznamu je odvozené z klíče (konec tahu, volání nástroje), takže obnovený tah druhý záznam
  * nezaloží. Záznam, který pod klíčem už je, se nepřepisuje: čtecí nástroj po obnově čte nový
@@ -43,7 +45,18 @@ final readonly class ConversationDelivery
      */
     public function append(AssistantTurn $turn, string $key, string $kind, array $body): void
     {
-        $owner = ConversationOwner::of($turn);
+        $this->appendTo($turn, ConversationOwner::of($turn), $key, $kind, $body);
+    }
+
+    /**
+     * Totéž do rozhovoru člena `$owner` firmy tahu, za kterého parťák jedná; členství ověří zápis.
+     *
+     * @param  array<string, mixed>  $body
+     *
+     * @throws LogicException rozhovor záznam odmítl (chyba tahu, ne odpověď modelu)
+     */
+    public function appendTo(AssistantTurn $turn, string $owner, string $key, string $kind, array $body): void
+    {
         $entryId = EntryIds::derived($key);
 
         UserContext::run($owner, function () use ($turn, $owner, $entryId, $kind, $body): void {

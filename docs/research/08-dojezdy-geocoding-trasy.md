@@ -162,7 +162,7 @@ Předpoklad: 200 řemeslníků, 50 nových adres na každého měsíčně (jako 
 
 | | Google Places (New) | RÚIAN (ČÚZK) |
 |---|---|---|
-| Nalezeno z 25 stejných adres | 22 (nenašel „Koloděje 1“, neexistující adresu a samotnou ulici, poslední dvě správně) | 17 z 25 stejných adres (zbytek viz tabulka výše) |
+| Nalezeno z 25 stejných adres | 22 (nenašel „Koloděje 1“, neexistující adresu a samotnou ulici, poslední dvě správně) | 17 z 22 adres, které našel Google (zbytek viz tabulka výše) |
 | Správné číslo čp/čo | čp i čo sedí u většiny; chybné číslo orientační u „Sněmovní 176/4“ (vrátil 176/6), jiná budova u „Dolní Vltavice 1“ (173) a „Žďár nad Sázavou 1“ (část 2); u části adres chybí čp nebo čo v textu (Dominikánské, Wilsonova) | vrací čp/čo ve tvaru z registru, u zkoušených adres správné; samotné číslo přiřadí k čp/čo |
 | Souřadnice vůči sobě | 12 ze 17 do 12 m, 3 kolem 36–75 m, 3 daleko (417 m, 759 m, 2 875 m) | – |
 | Překlepy, zkratky, bez diakritiky, bez PSČ a města | zvládl stejně jako přesný zápis | zvládl diakritiku a zkratky; neprojde překlep ve městě ani PSČ s mezerou |

@@ -11,6 +11,7 @@ use App\Domain\Assistant\Modes\ThinkingMode;
 use App\Domain\Assistant\Subjects\HistoryEnvelope;
 use App\Domain\Company\Company;
 use App\Domain\Memories\Recall\Recollections;
+use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Domain\Rooms\RoomMessage;
@@ -28,7 +29,7 @@ use Illuminate\Support\Facades\DB;
  * Složka subjektu (CONTEXT: Složka; ADR 0044): co Bára o člověku, zakázce nebo firmě ví, než se
  * sama od sebe rozhodne, jestli se ozvat. Vrstva 5 kontextu myslícího tahu. Skládá ji kód, ne model:
  * stejná data dají stejnou složku. Je to přehled, jaký by si udělala asistentka, ne výpis tabulek:
- * kdo to je, co je otevřené, co si se zákazníkem psali, co už udělala a rozhodla, co si pamatuje,
+ * kdo to je, co je otevřené, jak řemeslník vyřídil její karty, co si se zákazníkem psali, co už udělala a rozhodla, co si pamatuje,
  * co s řemeslníkem platí a kolik je hodin. Cíl do 3 000 tokenů: za poslední {@see self::DAYS} dní,
  * nejvýš {@see self::PER_PART} položek na část, zprávy zkrácené na {@see self::BODY_LENGTH} znaků.
  *
@@ -59,9 +60,11 @@ final readonly class Dossier
         private OpenItems $openItems,
         private RoomTimeline $timeline,
         private DossierDecisions $decisions,
+        private DossierSettledCards $settledCards,
         private DossierAgreements $agreements,
         private DossierClock $clock,
         private Steps $steps,
+        private PendingProposals $pending,
         private Recollections $recollections,
         private MemoryBriefs $briefs,
     ) {}
@@ -85,6 +88,7 @@ final readonly class Dossier
         $dossier = [
             'who' => $focus['who'],
             'open_items' => $this->openItems->of($focus, $now, self::PER_PART),
+            'settled_cards' => $this->settledCards->of($focus['proposal_subject'], $focus['subject_ids'], $since, $timezone),
             'recent_messages' => $this->messages($focus, $since, $timezone),
             'what_you_did' => $this->steps($turn->subjectType, $focus, $since, $timezone),
             'what_you_decided' => $this->decided($turn->subjectType, $focus['subject_ids'], $since, $timezone),
@@ -93,7 +97,7 @@ final readonly class Dossier
             'autonomy' => [],
             'time' => $this->clock->of($focus['room_id'], $now),
         ];
-        $agreements = $this->agreements->of($focus['rule_target'], $now);
+        $agreements = $this->agreements->of($focus['rule_target'], $now, $timezone);
 
         return self::HEADING."\n".json_encode($dossier, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
             .($agreements === null ? '' : "\n\n".$agreements);
@@ -140,7 +144,7 @@ final readonly class Dossier
             ->where('created_at', '>=', $since->format('Y-m-d H:i:s.uP'))
             ->where(fn (Builder $about) => $about->whereIn('turn_id', $turns)->when($proposals !== null, fn (Builder $about) => $about->orWhereIn(
                 'proposal_id',
-                Proposal::query()->select('id')->where('subject_type', $proposals?->type)->whereIn('subject_id', $focus['subject_ids']),
+                Proposal::query()->select('id')->where('subject_type', $proposals?->type)->whereIn('subject_id', $proposals === null ? [] : $this->pending->mergedIds($proposals)),
             )))
             ->orderByDesc('created_at')->orderByDesc('id')
             ->limit(self::PER_PART)
@@ -161,12 +165,6 @@ final readonly class Dossier
      */
     private function decided(string $subjectType, array $subjectIds, CarbonImmutable $since, Timezone $timezone): array
     {
-        return array_map(fn (array $decision): array => [
-            'at' => IsoTimeRange::instantIn($decision['decided_at'], $timezone),
-            'kind' => $decision['kind'],
-            'reason' => $decision['reason'],
-            ...($decision['note'] === null ? [] : ['note' => $decision['note']]),
-            ...($decision['look_again_at'] === null ? [] : ['look_again_at' => IsoTimeRange::instantIn($decision['look_again_at'], $timezone)]),
-        ], $this->decisions->of($subjectType, $subjectIds, $since, self::PER_PART));
+        return array_map(fn (array $decision): array => DecisionLine::of($decision, $timezone), $this->decisions->of($subjectType, $subjectIds, $since, self::PER_PART));
     }
 }

@@ -16,11 +16,14 @@ final class TurnSubjects extends NamedRegistry
 {
     /**
      * Subjekt návrhu, do kterého jde otázka řemeslníkovi z tahu: druh podle subjektu tahu
-     * ({@see TurnSubject::proposalSubject()}) a ID subjektu tahu, nikdy argument modelu.
+     * ({@see TurnSubject::proposalSubject()}) a ID subjektu tahu, nikdy argument modelu. Subjekt, který
+     * mluví do cizího agregátu (porada do rozhovoru řemeslníka), dá ID sám ({@see AddressedProposals}).
      */
     public function proposalSubjectOf(AssistantTurn $turn): SubjectRef
     {
-        return new SubjectRef($this->get($turn->subjectType)->proposalSubject(), $turn->subjectId);
+        $subject = $this->get($turn->subjectType);
+
+        return new SubjectRef($subject->proposalSubject(), $subject instanceof AddressedProposals ? $subject->proposalSubjectId($turn) : $turn->subjectId);
     }
 
     protected function kind(): string

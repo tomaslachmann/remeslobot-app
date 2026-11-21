@@ -9,7 +9,6 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
-use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Tools\CallRiskTypes;
@@ -21,6 +20,10 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
 use App\Domain\Company\Principal\CustomerPersonas;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\TemplateReply;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
@@ -28,13 +31,13 @@ use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
+use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
 use App\Domain\SpendingCap\Cap\SpendingCap;
 use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Zpráva zákazníkovi z myšlení `send_customer_template(template_id, claims)` (#227, ADR 0044): zákazník z myšlení
@@ -53,8 +56,10 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * samostatnosti oblasti: bez povolení „navrhni“, s povolením „proveď a oznam“ (TODO(#58) samostatnost).
  * Při „proveď a oznam“ dostane řemeslník oznámení s textem zprávy ({@see NOTICE}), ale až po předání režimem
  * ({@see ToolOutcome::$noticeAfterHandOver}): zprávu, kterou odchozí zprávy odmítly, mu jako odeslanou nehlásí.
- * Obnovený tah oznámení nezdvojí (klíč oznámení z klíče volání). TODO(#227): kartu s odloženým příkazem (`defer()`)
- * pro „navrhni“ přidá část 2c; do té doby brána „navrhni“ skončí chybou volání a zákazníkovi nic neodejde.
+ * Obnovený tah oznámení nezdvojí (klíč oznámení z klíče volání). Při „navrhni“ vznikne karta s odloženým příkazem
+ * `customer_reply` ({@see self::defer()}, obsah {@see TemplateReply}): řemeslník vidí text zprávy, po schválení se
+ * tvrzení ověří znovu ({@see TemplateDraft}) a zpráva odejde s původem `assistant`. Zprávu skládá {@see TemplateDraft}
+ * stejně pro provedení, kartu i schválení.
  *
  * Pojistky před odesláním ({@see refusal()}): nejvýš jedna zpráva na tah ({@see sent()}), stejná šablona témuž
  * zákazníkovi nejvýš jednou za den, nic v režimu „mluvím jen já“ (tah smí jen otázku a oznámení řemeslníkovi) a nic
@@ -99,7 +104,10 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free
         .'Vyber šablonu a k tvrzením dej ID záznamu (třeba ID termínu ze složky). Zákazníkovi tak pošleš nejvýš jednu zprávu a tím zamyšlení končí. '
         .'Když nesedí žádná šablona, zeptej se řemeslníka (ask_for_decision). Šablony: ';
 
-    public function __construct(private TemplateOffers $offers, private MessageTemplates $templates, private TurnJournal $journal, private CustomerOutbox $outbox, private CustomerPersonas $personas) {}
+    /** Věta karty se zprávou, která čeká na souhlas: ženský, mužský tvar. */
+    public const array CARD = ['Zákazníkovi bych poslala tuhle zprávu. Můžu ji poslat?', 'Zákazníkovi bych poslal tuhle zprávu. Můžu ji poslat?'];
+
+    public function __construct(private TemplateOffers $offers, private MessageTemplates $templates, private TurnJournal $journal, private CustomerOutbox $outbox, private CustomerPersonas $personas, private TemplateDraft $drafts) {}
 
     public function name(): string
     {
@@ -131,7 +139,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free
     /** Oblast slibující šablony, kterou volání vybírá; neutrální a neznámá šablona nic nepřidá. */
     public function callRiskTypes(ToolCall $call): array
     {
-        $offer = $this->offer($call);
+        $offer = $this->drafts->offer($call);
         $area = $offer === null ? null : $this->templates->get($offer->name())->area();
 
         return $area === null ? [] : [$area];
@@ -143,9 +151,25 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free
         return $this->focus($turn)['person_id'] ?? null;
     }
 
-    public function defer(ToolCall $call, ToolRun $run): ?Deferral
+    /**
+     * Karta „navrhni“ se zprávou ze šablony: tytéž pojistky a tvrzení jako provedení, zpráva se jen nezařadí. Subjekt
+     * karty je místnost zákazníka, i když tah běží nad zakázkou; původ `assistant` je z režimu, ne z modelu.
+     */
+    public function defer(ToolCall $call, ToolRun $run): Deferral|ToolOutcome
     {
-        return null;
+        $turn = $run->turn;
+        $parsed = $this->parsed($call);
+        if ($parsed instanceof ToolOutcome) {
+            return $parsed;
+        }
+        [$offer, $ids] = $parsed;
+        $draft = $this->sent($turn) ? ToolOutcome::endingError(self::ALREADY_SENT) : CompanyContext::run($turn->companyId, fn (): array|ToolOutcome => $this->draft($turn, $offer, $ids));
+
+        return $draft instanceof ToolOutcome ? $draft : new Deferral(
+            new SubjectRef(RoomSubject::NAME, $draft['room']),
+            $this->gendered($turn, self::CARD),
+            CustomerReplyCommand::call(InitiatedBy::Assistant, ['text' => $draft['text'], 'template' => $offer->name(), 'ids' => $ids], null, TemplateReply::NAME),
+        );
     }
 
     /** Jen Hlídač; zákazníkovi v rozhovoru odpovídá `reply_customer` ({@see ReplyCustomerTool}). */
@@ -157,14 +181,11 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         $turn = $run->turn;
-        $offer = $this->offer($call);
-        if ($offer === null) {
-            return ToolOutcome::error(self::UNKNOWN);
+        $parsed = $this->parsed($call);
+        if ($parsed instanceof ToolOutcome) {
+            return $parsed;
         }
-        $ids = $this->ids($call, $offer);
-        if ($ids === null) {
-            return ToolOutcome::error(sprintf(self::CLAIMS, $offer->name(), implode(', ', $offer->claimKinds())));
-        }
+        [$offer, $ids] = $parsed;
         $key = $offer->messageKey($ids, TurnKey::template($run->idempotencyKey));
         // Obnovený tah: zpráva pod klíčem volání už je, nic se neověřuje ani neposílá znovu.
         if ($this->outbox->hasMessageIn($turn->companyId, [$key])) {
@@ -175,19 +196,9 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free
         }
 
         return CompanyContext::run($turn->companyId, function () use ($turn, $offer, $ids, $key): ToolOutcome {
-            $focus = $this->focus($turn);
-            $room = $focus['room_id'] ?? null;
-            if ($focus === null || $room === null) {
-                return ToolOutcome::error(self::NO_CUSTOMER);
-            }
-            $claims = $this->refusal($turn, $room, $offer->name()) ?? $offer->claims($ids, $focus);
+            $draft = $this->draft($turn, $offer, $ids);
 
-            if (is_string($claims)) {
-                return ToolOutcome::error($claims);
-            }
-            $text = $this->templates->render($offer->name(), ...$claims)->text($this->personas->of($turn->companyId));
-
-            return new ToolOutcome(self::QUEUED, notice: sprintf($this->gendered($turn, self::NOTICE), $text), endsTurn: true, template: $offer->name(), templateClaims: $claims, templateKey: $key, noticeAfterHandOver: true);
+            return $draft instanceof ToolOutcome ? $draft : new ToolOutcome(self::QUEUED, notice: sprintf($this->gendered($turn, self::NOTICE), $draft['text']), endsTurn: true, template: $offer->name(), templateClaims: $draft['claims'], templateKey: $key, noticeAfterHandOver: true);
         });
     }
 
@@ -241,52 +252,48 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free
         return $this->personas->of($turn->companyId)->gender->pick(...$forms);
     }
 
-    /** Nabídka z katalogu podle `template_id` volání, nebo `null` (šablona mimo katalog). */
-    private function offer(ToolCall $call): ?TemplateOffer
-    {
-        $templateId = $call->input['template_id'] ?? null;
-
-        return is_string($templateId) ? $this->offers->find($templateId) : null;
-    }
-
     /**
-     * ID záznamů podle druhu tvrzení, nebo `null`, když druhy nejsou přesně ty, které šablona chce.
+     * Nabídka a ID záznamů k tvrzením z volání, nebo chyba volání (šablona mimo katalog, jiné druhy tvrzení).
      *
-     * @return array<string, string>|null
+     * @return array{TemplateOffer, array<string, string>}|ToolOutcome
      */
-    private function ids(ToolCall $call, TemplateOffer $offer): ?array
+    private function parsed(ToolCall $call): array|ToolOutcome
     {
-        $claims = $call->input['claims'] ?? null;
-        $ids = [];
-        foreach (is_array($claims) ? $claims : [null] as $claim) {
-            $kind = is_array($claim) ? ($claim['kind'] ?? null) : null;
-            $id = is_array($claim) ? ($claim['id'] ?? null) : null;
-            if (! is_string($kind) || ! is_string($id) || isset($ids[$kind])) {
-                return null;
-            }
-            $ids[$kind] = $id;
+        $offer = $this->drafts->offer($call);
+        $ids = $offer === null ? null : $this->drafts->ids($call, $offer);
+        if ($offer === null) {
+            return ToolOutcome::error(self::UNKNOWN);
         }
-        $wanted = $offer->claimKinds();
-        $given = array_keys($ids);
-        sort($wanted);
-        sort($given);
 
-        return $given === $wanted ? $ids : null;
+        return $ids === null ? ToolOutcome::error(sprintf(self::CLAIMS, $offer->name(), implode(', ', $offer->claimKinds()))) : [$offer, $ids];
     }
 
     /**
-     * Ohnisko složky subjektu tahu, nebo `null`, když subjekt mezitím zmizel. Čte ve firmě tahu.
+     * Místnost, tvrzení a text zprávy pro zákazníka subjektu tahu, nebo chyba volání (bez zákazníka, pojistka, tvrzení
+     * neplatí). Čte ve firmě tahu.
+     *
+     * @param  array<string, string>  $ids
+     * @return array{room: string, claims: list<TemplateClaim>, text: string}|ToolOutcome
+     */
+    private function draft(AssistantTurn $turn, TemplateOffer $offer, array $ids): array|ToolOutcome
+    {
+        $focus = $this->focus($turn);
+        $room = $focus['room_id'] ?? null;
+        if ($focus === null || $room === null) {
+            return ToolOutcome::error(self::NO_CUSTOMER);
+        }
+        $draft = $this->refusal($turn, $room, $offer->name()) ?? $this->drafts->compose($turn->companyId, $offer, $ids, $focus);
+
+        return is_string($draft) ? ToolOutcome::error($draft) : [...$draft, 'room' => $room];
+    }
+
+    /**
+     * Ohnisko složky subjektu tahu, nebo `null`, když subjekt mezitím zmizel.
      *
      * @return Focus|null
      */
     private function focus(AssistantTurn $turn): ?array
     {
-        return CompanyContext::run($turn->companyId, function () use ($turn): ?array {
-            try {
-                return app(DossierSubjects::class)->get($turn->subjectType)->focus($turn->subjectId);
-            } catch (ModelNotFoundException) {
-                return null;
-            }
-        });
+        return $this->drafts->focus($turn->companyId, $turn->subjectType, $turn->subjectId);
     }
 }

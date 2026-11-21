@@ -152,13 +152,13 @@ it('neutrální šablona s termínem, který není domluvený termín zákazník
     refusedReminder($scene, $appointment);
 })->with(['nabídnutý', 'cizí zákazník']);
 
-it('neutrální šablona s domluveným termínem, který už začal: odmítnuto a zákazníkovi nic', function () {
+it('neutrální šablona s domluveným termínem, který už začal: odmítnuto a zákazníkovi nic', function (string $now) {
     $scene = Appointments::scene();
     $appointment = $scene->agreed(Appointments::slot('2026-11-09 11:00'));
-    $this->travelTo(Appointments::at('2026-11-09 11:30'));
+    $this->travelTo(Appointments::at($now));
 
     refusedReminder($scene, $appointment);
-});
+})->with(['začíná právě teď' => '2026-11-09 11:00', 'běží půl hodiny' => '2026-11-09 11:30']);
 
 it('neutrální zpráva o přijetí: zákazník napsal, tah se zeptal řemeslníka a zpráva odejde bez ptaní', function () {
     $company = Companies::create('Hájek podlahy');

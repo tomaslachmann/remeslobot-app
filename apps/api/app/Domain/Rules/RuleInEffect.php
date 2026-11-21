@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rules;
 
+use App\Domain\Rules\Scopes\ScopeTypes;
 use Carbon\CarbonImmutable;
 
 /**
@@ -35,6 +36,12 @@ final readonly class RuleInEffect
     public static function agreement(string $kind, string $sentence, array $params, string $versionId, string $scopeType, string $scopeId, CarbonImmutable $validFrom, string $ruleId, RuleOrigin $origin, ?string $originRef): self
     {
         return new self($kind, $sentence, RuleSource::Agreement, $params, $versionId, $scopeType, $scopeId, $validFrom, $ruleId, $origin, $originRef);
+    }
+
+    /** Popisek rozsahu dohody pro člověka (celá firma, jméno člověka…); výchozí věta bez dohody rozsah nemá. */
+    public function scopeLabel(ScopeTypes $scopes): ?string
+    {
+        return $this->scopeType === null || $this->scopeId === null ? null : $scopes->get($this->scopeType)->label($this->scopeId);
     }
 
     public static function fallback(string $kind, string $sentence): self

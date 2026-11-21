@@ -3,10 +3,8 @@
 namespace App\Domain\Rules\Book;
 
 use App\Domain\Rules\Kinds\RuleKinds;
-use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\ScopeTypes;
-use LogicException;
 
 /**
  * Čtecí model oddílu Dohody v Šuplíku (#262): všechny dohody firmy, které teď platí ({@see RulesInEffect::everything()}),
@@ -23,15 +21,15 @@ final readonly class RuleBook
     /** @return list<RuleBookEntry> */
     public function entries(): array
     {
-        return array_map($this->entry(...), $this->rules->everything());
-    }
-
-    private function entry(RuleInEffect $rule): RuleBookEntry
-    {
-        if ($rule->scopeType === null || $rule->scopeId === null) {
-            throw new LogicException('Platná dohoda má vždy rozsah.');
+        $entries = [];
+        foreach ($this->rules->everything() as $rule) {
+            // Kniha ukazuje jen dohody; výchozí věta bez dohody rozsah (a tedy popisek) nemá.
+            $label = $rule->scopeLabel($this->scopes);
+            if ($label !== null) {
+                $entries[] = new RuleBookEntry($rule, $this->kinds->get($rule->kind)->enforced(), $label);
+            }
         }
 
-        return new RuleBookEntry($rule, $this->kinds->get($rule->kind)->enforced(), $this->scopes->get($rule->scopeType)->label($rule->scopeId));
+        return $entries;
     }
 }

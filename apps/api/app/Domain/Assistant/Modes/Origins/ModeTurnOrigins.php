@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Modes\Origins;
 
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Internal\TurnRecord;
+use App\Domain\Assistant\Modes\ThinkingMode;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Proposals\TurnOrigins;
@@ -12,7 +13,7 @@ use Illuminate\Support\Str;
 
 /**
  * Původ návrhu podle režimu tahu, který ho založil ({@see TurnMode::proposalOrigin()}), režim
- * tahu pro podnět po předání, vlastník rozhovoru tahu a kam patří výsledek karty. Čte `assistant_turns` hlavním spojením pod
+ * tahu pro podnět po předání a po odpovědi, vlastník rozhovoru tahu a kam patří výsledek karty. Čte `assistant_turns` hlavním spojením pod
  * RLS firmy z kontextu (provedení návrhu, konzumenti podnětů a záznamů rozhovoru).
  */
 final readonly class ModeTurnOrigins implements TurnOrigins
@@ -28,6 +29,12 @@ final readonly class ModeTurnOrigins implements TurnOrigins
     {
         // Model režim přetypuje na AssistantMode (cast), proto se porovnává s případem výčtu.
         return Str::isUuid($turnId) && TurnRecord::query()->whereKey($turnId)->value('mode') === AssistantMode::Customer;
+    }
+
+    /** Myslící je tah, jehož modul režimu je myslící ({@see ThinkingMode}); podle hodnoty režimu se nevětví. */
+    public function fromThinking(string $turnId): bool
+    {
+        return $this->moduleOf($turnId) instanceof ThinkingMode;
     }
 
     public function conversationOwner(string $turnId): ?string

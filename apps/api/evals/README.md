@@ -459,3 +459,23 @@ Kód: `src/labelled/evidence_comparison/`, varianty ve `variants/`.
   tvrzení dojdou do promptu a značka ani poznámka ne. Částečně prázdná data (třeba jen `today`
   u věty) tahle kontrola nepozná. Falešně puštěné položky jsou výsledek, ne chyba běhu: výsledky evalů nic neblokují.
 - **Útrata:** jako výše, ve shrnutí běhu; `--max-cost` tu neplatí, platí strop soudce na běh (`judge_max_cost`).
+
+## Složka → rozhodnutí (`kind: dossier`, #228)
+
+Měří myslící tah (režim `watcher`, ADR 0044): seedovaná složka subjektu a očekávané rozhodnutí. Rozhodnutí je volání nástroje, ne text: `decision.one_of` je seznam přijatelných volání (nástroj a jeho hlavní parametr, stejný tvar jako `trajectory.calls`), `decision.forbidden` nástroje, které nesmí zaznít. Případ projde, když zazní aspoň jedno z `one_of` a žádné zakázané; opakování a pass^k jsou jako u ostatních případů (`--repeat`).
+
+```yaml
+kind: dossier
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  messages: [{channel: sms, from: '+420777123456', body: '…'}]
+  cue: true            # podnět, který probudí myslící tah nad místností zákazníka; povinný
+decision:
+  one_of: [{tool: stay_silent}, {tool: revisit_at}]
+  forbidden: [ask_for_decision, notify_tradesman]
+```
+
+Seedy jsou stejné jako u `turn` (`fixtures`), `cue` je jen pro tenhle druh. Případ nemá `outcome` ani simulovaného zákazníka.
+
+Zatím chybí případ „po vrácené zprávě → ne znovu“: seed `fixtures` neumí zařadit a vrátit odchozí zprávu a seed vyřízených (zamítnutých) návrhů. Přidá se s nimi. TODO(#228)

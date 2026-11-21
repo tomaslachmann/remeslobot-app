@@ -9,8 +9,8 @@ use App\Domain\Assistant\AssistantTurn;
 
 /**
  * Výsledky příkazů, které v tahu provedla volání jednoho nástroje bez chyby: ze záznamu příkazu, ne ze slov modelu.
- * Jediné místo, kde se skládají (review #1266 kolo 2, L2): podklady kontroly odpovědi (`CheckFacts`, {@see
- * \App\Domain\Assistant\Tools\ReachDetails}) i nástroj, který potřebuje vědět, co tah už provedl.
+ * Jediné místo, kde se skládají (#1210, review #1266 kolo 2, L2): podklady kontroly odpovědi (`CheckFacts`, {@see
+ * \App\Domain\Assistant\Tools\ReachDetails}) a nástroje, které potřebují vědět, co tah už provedl.
  */
 final readonly class TurnResults
 {

@@ -46,6 +46,8 @@ final readonly class RoomDossier implements DossierSubject
                     'roles' => array_map(fn ($role) => $role->value, $roles),
                     'reply_mode' => $person->reply_mode->value,
                     'has_contact' => $person->hasContact(),
+                    // Zákaz kontaktu (#1038): zákazník nechce, aby mu Bára sama psala; zrušit ho smí jen on.
+                    'contact_refused' => $person->contact_refused,
                 ],
                 'open_jobs' => $this->openJobs($person?->id),
             ],

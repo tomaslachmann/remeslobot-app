@@ -484,6 +484,11 @@ _Avoid_: storno, smazání zprávy
 Režim u zákazníka, ve kterém parťák za řemeslníka nic neříká: zákazník dostane jen šablonu předání a odpověď jde řemeslníkovi jako návrh.
 _Kód_: ReplyMode::Silent
 
+**Zákaz kontaktu**:
+Zákazník řekl, že od parťáka nechce zprávy. Parťák mu pak sám nepíše žádným kanálem, ani šablonu předání; odpoví mu jen na to, co napíše nebo řekne sám. Řemeslník mu psát smí. Zrušit ho může jen zákazník výslovně. Není to odhlášení z obchodních sdělení (#148).
+_Kód_: `persons.contact_refused`, SetContactRefusal, `refuse_contact`, `contact_refused`
+_Avoid_: odhlášení, blokace
+
 **Zpráva**:
 Jedna věc poslaná do místnosti nebo z ní, vždy s autorem (zákazník, parťák, nebo řemeslník osobně) a kanálem. Hovor je také zpráva, se záznamem a přepisem.
 _Kód_: Message

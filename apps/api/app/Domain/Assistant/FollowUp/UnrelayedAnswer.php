@@ -20,6 +20,7 @@ final readonly class UnrelayedAnswer
 
     /** Proč to nešlo a co dál, podle překážky ({@see CustomerFollowUp::obstacle()}). */
     private const array WHY = [
+        CustomerFollowUp::REFUSED => ['nechce ode mě dostávat zprávy. Ty mu napsat nebo zavolat můžeš.', 'nechce ode mě dostávat zprávy. Vy mu napsat nebo zavolat můžete.'],
         CustomerFollowUp::SILENT => ['máš nastavené, že tomuhle zákazníkovi píšeš jen ty. Napiš nebo zavolej, ať to ví.', 'máte nastavené, že tomuhle zákazníkovi píšete jen vy. Napište nebo zavolejte, ať to ví.'],
         CustomerFollowUp::NO_PERSON => ['nevím, kdo v téhle místnosti je, takže mu nemám jak napsat. Jestli na něj máš kontakt, ozvi se mu.', 'nevím, kdo v téhle místnosti je, takže mu nemám jak napsat. Jestli na něj máte kontakt, ozvěte se mu.'],
         CustomerFollowUp::NO_INPUT => ['zpráva, na kterou mám odpovědět, už tu není. Napiš nebo zavolej, ať to ví.', 'zpráva, na kterou mám odpovědět, už tu není. Napište nebo zavolejte, ať to ví.'],

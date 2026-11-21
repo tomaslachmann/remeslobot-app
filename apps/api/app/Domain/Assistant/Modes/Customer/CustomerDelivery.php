@@ -24,6 +24,8 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\CustomerStop;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\Responses\RoomResponses;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
@@ -239,10 +241,19 @@ final readonly class CustomerDelivery
      * ({@see MessageTemplate::repeatsWhileAwaitingAnswer()}, šablona předání), dokud se řemeslník neozval: po její poslední
      * zprávě nepřišla odpověď a karta řemeslníkovi pořád čeká ({@see WaitingForTradesman::withholds()}; zakladatel 20. 11. 2026:
      * „Ticho je OK“). Rozhoduje stav a původ zpráv a stav karet, text se nečte (ADR 0041). Čte ve firmě z kontextu volajícího.
+     * Nikdy, když šablonu zastaví zákaz kontaktu ({@see CustomerStop::refusal()}, #1038): v `meanwhile()` karta zůstane,
+     * šablona z volání i záloha předání se jen přeskočí a řemeslník věc má.
+     * TODO(#1038): `customer_notified` v předání (`ReplyHandoff::templateFollows()`, `CustomerMode::notifiesCustomer()`) zákaz
+     * zatím nezná a hlásí `true`, i když šablona neodejde; srovná to část 3 s upozorněním řemeslníkovi.
      */
     private function owed(AssistantTurn $turn, string $template, string $replyTo): bool
     {
         $room = $turn->subjectId;
+        $origin = $this->templates->get($template)->turnOrigin();
+        // Zákazník se zákazem kontaktu šablonu nedostane (#1038, výjimka z §1.3): nedluží se mu, takže karta zůstane a tah je vyřízený.
+        if ($origin !== null && CustomerStop::refusal($room, app(MessageOrigins::class)->of($origin)) !== null) {
+            return false;
+        }
 
         return $this->unheard->appointments($room) !== []
             || (! $this->responses->respondedTo($room, $replyTo) && ($this->templates->get($template)->repeatsWhileAwaitingAnswer()

@@ -7,6 +7,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\OpenJobs\OpenJobBriefs;
+use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\EnquiryBrief\EnquiryBriefWrite;
@@ -28,7 +29,10 @@ use App\Support\Tenancy\CompanyContext;
  * Další tah zákazníka zápis čte v kontextu u rozdělaných zakázek ({@see OpenJobBriefs}). Režim telefon
  * má nástroj stejně jako zákazník (#1197 část 2).
  *
- * TODO(#1198): řemeslník zápis uvidí až na kartě poptávky, jak popis slibuje.
+ * Řemeslník zápis vidí na kartě poptávky, nebo na kartě termínu, která ji zastupuje ({@see TurnEnquiryCards}, #1198).
+ *
+ * TODO(#746): živé ověření #1198 na Haiku (21. 11. 2026): v jednom z pěti případů (malování v Brně bez ulice) `open`
+ * o chybějící adrese nic neřekl. Kvalita modelu, případ do evalu.
  */
 final readonly class UpdateEnquiryBriefTool implements NotesTool
 {

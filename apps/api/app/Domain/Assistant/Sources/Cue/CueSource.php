@@ -68,11 +68,13 @@ final readonly class CueSource implements TurnSource
     private function merged(array $taken): array
     {
         $merged = [];
-        $level = array_map(fn (AssistantCue $cue) => $cue->id, $taken);
+        $seen = $level = array_map(fn (AssistantCue $cue) => $cue->id, $taken);
         while ($level !== []) {
-            $next = AssistantCue::query()->whereIn('merged_into', $level)->get()->all();
+            // Navštívené se nečtou znovu: odkazy tvoří strom, ale případný cyklus by smyčku nezacyklil.
+            $next = AssistantCue::query()->whereIn('merged_into', $level)->whereNotIn('id', $seen)->get()->all();
             $merged = [...$merged, ...$next];
             $level = array_map(fn (AssistantCue $cue) => $cue->id, $next);
+            $seen = [...$seen, ...$level];
         }
         usort($merged, fn (AssistantCue $a, AssistantCue $b) => [$a->due_at, $a->id] <=> [$b->due_at, $b->id]);
 

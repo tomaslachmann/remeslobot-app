@@ -224,7 +224,7 @@ it('zakázka: kdo, její kapitola zpráv a zákazníkova místnost; firma s poč
     expect($job['who']['job_details']['id'])->toBe($a->jobId)
         ->and(array_column($job['recent_messages'], 'body'))->toBe(['K té podlaze: mám ji změřenou.'])
         ->and($job['time'])->toHaveKey('written_first_today')
-        ->and($company['who'])->toBe(['company_name' => 'Hájek podlahy', 'open_jobs' => 1])
+        ->and($company['who'])->toBe(['company_name' => 'Hájek podlahy', 'open_jobs' => 1, 'spending_cap' => 'below'])
         ->and($company['recent_messages'])->toBe([])
         ->and($company['time'])->not->toHaveKey('written_first_today')
         ->and(Dossiers::text($a->company, CueSubject::ROOM, $room))->toStartWith('Složka:');

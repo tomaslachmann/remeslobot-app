@@ -33,6 +33,31 @@ final readonly class StoredDossierDecisions implements DossierDecisions
         ])->all());
     }
 
+    public function sinceLast(string $exceptType, CarbonImmutable $fallbackSince, int $limit): array
+    {
+        $last = AssistantDecision::query()->where('subject_type', $exceptType)->max('created_at');
+        $since = is_string($last) ? CarbonImmutable::parse($last) : $fallbackSince;
+
+        return array_values(AssistantDecision::query()
+            ->where('subject_type', '!=', $exceptType)
+            ->whereIn('kind', [DecisionKind::Silent->value, DecisionKind::Revisit->value])
+            ->where('created_at', '>', $since->format('Y-m-d H:i:s.uP'))
+            ->orderBy('created_at')->orderBy('id')
+            ->limit($limit)
+            ->get()
+            ->map(fn (AssistantDecision $decision): array => [
+                'subject_type' => $decision->subject_type,
+                'subject_id' => $decision->subject_id,
+                'decision' => [
+                    'decided_at' => self::time($decision->created_at),
+                    'kind' => $decision->kind->value,
+                    'reason' => $decision->reason->value,
+                    'note' => $decision->note,
+                    'look_again_at' => $decision->revisit_at,
+                ],
+            ])->all());
+    }
+
     private static function time(mixed $value): CarbonImmutable
     {
         return $value instanceof DateTimeInterface ? CarbonImmutable::instance($value) : throw new LogicException('Rozhodnutí nemá čas vzniku.');

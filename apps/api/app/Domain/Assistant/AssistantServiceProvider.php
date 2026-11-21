@@ -11,7 +11,7 @@ use App\Domain\Assistant\ClaimChecks\Kinds\SearchAnswer\SearchAnswerCheck;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\AppointmentItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Company\CompanyAppointmentItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Company\CompanyJobItems;
-use App\Domain\Assistant\Context\Dossier\OpenItems\Company\YesterdayDecisions;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Company\DecisionsSinceBriefing;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Proposals\ProposalItems;
@@ -254,7 +254,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([SilentModeQuestion::class], RoomsServiceProvider::QUESTIONS);
         $this->app->bind(OpenJobDocuments::class, NoOpenJobDocuments::class);
         $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], self::DOSSIER_SUBJECTS);
-        $this->app->tag([AppointmentItems::class, ProposalItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, YesterdayDecisions::class], self::OPEN_ITEMS);
+        $this->app->tag([AppointmentItems::class, ProposalItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, DecisionsSinceBriefing::class], self::OPEN_ITEMS);
 
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(self::TOOLS)));

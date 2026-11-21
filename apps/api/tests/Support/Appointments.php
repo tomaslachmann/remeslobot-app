@@ -36,17 +36,24 @@ final readonly class Appointments
         public string $jobId,
     ) {}
 
-    /** Firma s kalendářem, řemeslník a zákazník se zakázkou; zákazník má místnost z SMS. */
-    public static function scene(?Company $company = null, string $phone = '777123456'): self
+    /**
+     * Firma s kalendářem, řemeslník a zákazník se zakázkou; zákazník má místnost z SMS. S `$workerId` je řemeslníkem
+     * už existující člen firmy (vlastník z přihlášení přes API), jinak scéna přidá nového: tah zná řemeslníka jen
+     * ve firmě s jediným členem.
+     */
+    public static function scene(?Company $company = null, string $phone = '777123456', ?string $workerId = null): self
     {
         $company ??= Companies::create('Hájek podlahy');
-        $worker = Companies::user();
-        Companies::addMember($company, $worker);
+        if ($workerId === null) {
+            $worker = Companies::user();
+            Companies::addMember($company, $worker);
+            $workerId = $worker->id;
+        }
         $hours = [['08:00', '16:00']];
         CompanyActions::run($company, new SetCalendarSettings([1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], self::SURVEY_MINUTES, null));
         $customer = Rooms::sms($company, $phone)->senderPersonId ?? throw new \LogicException('Zpráva nepřiřadila zákazníka.');
 
-        return new self($company, $worker->id, $customer, Jobs::create($company, $customer));
+        return new self($company, $workerId, $customer, Jobs::create($company, $customer));
     }
 
     /** Druhý zákazník se zakázkou u téhož řemeslníka. */

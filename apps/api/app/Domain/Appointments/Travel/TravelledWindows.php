@@ -2,10 +2,9 @@
 
 namespace App\Domain\Appointments\Travel;
 
-use App\Domain\Appointments\Booking\OfferableWindows;
-
-/** Volná okna po započtení cesty a co se o cestě podařilo zjistit. */
+/** Volná okna po započtení dojezdů a co se o dojezdech podařilo zjistit. */
 final readonly class TravelledWindows
 {
-    public function __construct(public OfferableWindows $free, public TravelCoverage $coverage) {}
+    /** @param  list<TravelledWindow>  $windows */
+    public function __construct(public array $windows, public TravelCoverage $coverage) {}
 }

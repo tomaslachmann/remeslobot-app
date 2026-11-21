@@ -3,6 +3,8 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
+use App\Domain\Assistant\Tools\FreeSlots\TravelDestination;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Geocoding\Drivers\Fake\FakeGeocoding;
 use App\Domain\Geocoding\GeocodedPlace;
 use App\Domain\Jobs\Actions\SetJobSite;
@@ -11,6 +13,7 @@ use App\Domain\Rooms\Room;
 use App\Domain\Routing\Drivers\Fake\FakeRouting;
 use App\Domain\Routing\DrivingRoute;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
@@ -19,8 +22,8 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Jobs;
 
 /*
- * `list_free_slots` s dojezdy (#143): okna jsou zkrácená o cestu od termínu před oknem a k termínu
- * po něm; co zjistit nejde, kód nehádá a řekne to. „Teď“ je pondělí 9. 11. 2026 10:00, pracovní doba
+ * `list_free_slots` s dojezdy (#143): okna jsou zkrácená o dojezd od termínu před oknem a k termínu
+ * po něm a nesou minuty jízdy; co zjistit nejde, kód nehádá a řekne to. „Teď“ je pondělí 9. 11. 2026 10:00, pracovní doba
  * 8–16, zaměření hodina. Zákazník bydlí v Praze; řemeslník má ve středu 11. 11. zaměření 9–10
  * u prvního jiného zákazníka a 13–14 u druhého. Podle kalendáře jsou okna 8–9, 10–13 a 14–16.
  */
@@ -32,7 +35,11 @@ beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
 });
 
-const TRAVEL_CALENDAR_WINDOWS = [['08:00', '09:00'], ['10:00', '13:00'], ['14:00', '16:00']];
+/** Okna středy jen podle kalendáře, bez minut dojezdu. */
+const TRAVEL_CALENDAR_WINDOWS = [['08:00', '09:00', '-', '-'], ['10:00', '13:00', '-', '-'], ['14:00', '16:00', '-', '-']];
+
+/** Tatáž okna, když u sousedních termínů dojezd zjistit nešel. */
+const TRAVEL_UNKNOWN_WINDOWS = [['08:00', '09:00', '-', null], ['10:00', '13:00', null, null], ['14:00', '16:00', null, '-']];
 
 /** Zakázka scény dostane ověřené místo `$placeId` s polohou `$point`. */
 function travelSite(Appointments $scene, string $placeId, GeoPoint $point): GeoPoint
@@ -69,41 +76,67 @@ function travelDay(?GeoPoint $morning, bool $customerHasSite = true): array
     return [$scene, $prague, $morning, $pilsen];
 }
 
-/** @return array{travel: string, windows: list<array{string, string}>} věta o cestě a okna středy jako místní hodiny */
-function travelWednesday(Appointments $scene): array
+/** Dojezdy mezi Prahou a Plzní, hodina každým směrem. */
+function travelPilsenAnHour(GeoPoint $prague, GeoPoint $pilsen): void
+{
+    app(FakeRouting::class)->answer($prague, $pilsen, DrivingRoute::found(3600, 93000));
+    app(FakeRouting::class)->answer($pilsen, $prague, DrivingRoute::found(3600, 93000));
+}
+
+/** Tah zákazníka scény, ve kterém se model podívá na středu 11. 11.; vrátí výstup volání. */
+function travelCall(Appointments $scene, array $input = []): ToolOutcome
 {
     RecordingDecision::forget();
-    FakeModel::swap([Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-11', 'to' => '2026-11-11'], id: 'call_travel'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
+    FakeModel::swap([Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-11', 'to' => '2026-11-11', ...$input], id: 'call_travel'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     Turns::run($scene->company, (string) CompanyContext::run($scene->company->id, fn () => Room::query()->where('person_id', $scene->customerId)->value('id')));
-    $outcome = RecordingDecision::output('call_travel');
+
+    return RecordingDecision::output('call_travel');
+}
+
+/**
+ * Věta o dojezdu a okna středy: místní hodiny od–do a minuty dojezdu od předchozího a k dalšímu
+ * termínu (`'-'` = okno to pole nemá, `null` = dojezd se zjistit nepodařilo).
+ *
+ * @return array{travel: string, windows: list<array{string, string, int|string|null, int|string|null}>}
+ */
+function travelWednesday(Appointments $scene, array $input = []): array
+{
+    $outcome = travelCall($scene, $input);
     expect($outcome->isError)->toBeFalse();
     $body = json_decode($outcome->text, true, flags: JSON_THROW_ON_ERROR)['body'];
+    $minutes = fn (array $window, string $field) => array_key_exists($field, $window) ? $window[$field] : '-';
 
     return [
         'travel' => $body['travel'],
-        'windows' => array_map(fn (array $window) => [substr($window['starts_at'], 11, 5), substr($window['ends_at'], 11, 5)], $body['windows']),
+        'windows' => array_map(fn (array $window) => [
+            substr($window['starts_at'], 11, 5),
+            substr($window['ends_at'], 11, 5),
+            $minutes($window, 'drive_from_previous_minutes'),
+            $minutes($window, 'drive_to_next_minutes'),
+        ], $body['windows']),
     ];
 }
 
-it('dvě zakázky v jiných městech: okno začne, až řemeslník dojede, a skončí, aby stihl další', function () {
+it('dvě zakázky v jiných městech: okno začne, až řemeslník dojede, skončí, aby stihl další, a nese minuty jízdy', function () {
     [$scene, $prague, $brno, $pilsen] = travelDay(new GeoPoint(49.1951, 16.6068));
     $routing = app(FakeRouting::class);
     // 50 minut a sekunda se zaokrouhlí nahoru na 51 minut.
     $routing->answer($brno, $prague, DrivingRoute::found(3001, 205000));
     $routing->answer($prague, $brno, DrivingRoute::found(7200, 205000));
-    $routing->answer($prague, $pilsen, DrivingRoute::found(3600, 93000));
-    $routing->answer($pilsen, $prague, DrivingRoute::found(3600, 93000));
+    travelPilsenAnHour($prague, $pilsen);
 
     $result = travelWednesday($scene);
 
     // 8–9 vypadne (do Brna na devátou by musel vyjet v sedm), 10–13 se zúží z obou stran, 14–16 zepředu.
-    expect($result['windows'])->toBe([['10:51', '12:00'], ['15:00', '16:00']])
+    expect($result['windows'])->toBe([['10:51', '12:00', 51, 60], ['15:00', '16:00', 60, '-']])
         ->and($result['travel'])->toBe(FreeSlotsTool::TRAVEL['counted'])
-        ->and($routing->matrixQueries())->toHaveCount(1)
-        ->and($routing->queries())->toBe([]);
+        // Jeden dotaz na matici, jen potřebné směry: cíl a dvě místa na každé straně. Každé místo se hledá jednou.
+        ->and($routing->matrixQueries())->toEqual([[[$prague, $brno, $pilsen], [$prague, $brno, $pilsen]]])
+        ->and($routing->queries())->toBe([])
+        ->and(app(FakeGeocoding::class)->placeQueries())->toBe(['place-prague', 'place-morning', 'place-pilsen']);
 });
 
-it('okno, do kterého se po cestě zaměření nevejde, vypadne', function () {
+it('okno, do kterého se po dojezdu zaměření nevejde, vypadne', function () {
     [$scene, $prague, $brno, $pilsen] = travelDay(new GeoPoint(49.1951, 16.6068));
     $routing = app(FakeRouting::class);
     $routing->answer($brno, $prague, DrivingRoute::found(7200, 205000));
@@ -111,55 +144,95 @@ it('okno, do kterého se po cestě zaměření nevejde, vypadne', function () {
     $routing->answer($prague, $pilsen, DrivingRoute::found(60, 1000));
     $routing->answer($pilsen, $prague, DrivingRoute::found(3660, 93000));
 
-    // 10–13 po dvou hodinách cesty zbude 12:00–12:59, 14–16 po 61 minutách 15:01–16:00: hodina se nevejde.
+    // Z 8–9 zbude 8:00–8:59, z 10–13 po dvou hodinách jízdy 12:00–12:59, ze 14–16 po 61 minutách 15:01–16:00.
     expect(travelWednesday($scene)['windows'])->toBe([]);
 });
 
-it('termín mimo pokrytí map: na jeho straně zůstane okno podle kalendáře, druhá strana se zkrátí', function () {
-    // Ranní termín je ve Vídni, kam trasy neumíme.
-    [$scene, $prague, , $pilsen] = travelDay(new GeoPoint(48.2082, 16.3738));
-    $routing = app(FakeRouting::class);
-    $routing->answer($prague, $pilsen, DrivingRoute::found(3600, 93000));
-    $routing->answer($pilsen, $prague, DrivingRoute::found(3600, 93000));
+it('termín, jehož dojezd zjistit nejde: na jeho straně zůstane okno podle kalendáře, druhá strana se zkrátí', function (?GeoPoint $morning) {
+    [$scene, $prague, , $pilsen] = travelDay($morning);
+    travelPilsenAnHour($prague, $pilsen);
 
     $result = travelWednesday($scene);
 
-    expect($result['windows'])->toBe([['08:00', '09:00'], ['10:00', '12:00'], ['15:00', '16:00']])
-        ->and($result['travel'])->toBe(FreeSlotsTool::TRAVEL['incomplete']);
-});
-
-it('termín u zakázky bez ověřené adresy: jeho cestu kód nehádá', function () {
-    [$scene, $prague, , $pilsen] = travelDay(null);
-    $routing = app(FakeRouting::class);
-    $routing->answer($prague, $pilsen, DrivingRoute::found(3600, 93000));
-    $routing->answer($pilsen, $prague, DrivingRoute::found(3600, 93000));
-
-    $result = travelWednesday($scene);
-
-    expect($result['windows'])->toBe([['08:00', '09:00'], ['10:00', '12:00'], ['15:00', '16:00']])
-        ->and($result['travel'])->toBe(FreeSlotsTool::TRAVEL['incomplete']);
-});
-
-it('výpadek tras nebo geocodingu: okna zůstanou podle kalendáře a Bára ví, že cestu nezná', function (Closure $outage) {
-    [$scene] = travelDay(new GeoPoint(49.1951, 16.6068));
-    $outage();
-
-    $result = travelWednesday($scene);
-
-    expect($result['windows'])->toBe(TRAVEL_CALENDAR_WINDOWS)
+    expect($result['windows'])->toBe([['08:00', '09:00', '-', null], ['10:00', '12:00', null, 60], ['15:00', '16:00', 60, '-']])
         ->and($result['travel'])->toBe(FreeSlotsTool::TRAVEL['incomplete']);
 })->with([
-    'trasy neodpovídají' => [fn () => fn () => app(FakeRouting::class)->unavailable()],
-    'geocoding neodpovídá' => [fn () => fn () => app(FakeGeocoding::class)->unavailable()],
-    'trasy nemají spojení' => [fn () => fn () => null],
+    'ranní termín je ve Vídni, mimo pokrytí map' => [new GeoPoint(48.2082, 16.3738)],
+    'zakázka ranního termínu nemá ověřenou adresu' => [null],
 ]);
 
-it('zákazník bez ověřené adresy: okna podle kalendáře a trasy se neptají', function () {
+it('výpadek tras: okna zůstanou podle kalendáře a Bára ví, že dojezd nezná', function (bool $down) {
+    [$scene] = travelDay(new GeoPoint(49.1951, 16.6068));
+    app(FakeRouting::class)->unavailable($down);
+
+    $result = travelWednesday($scene);
+
+    expect($result['windows'])->toBe(TRAVEL_UNKNOWN_WINDOWS)
+        ->and($result['travel'])->toBe(FreeSlotsTool::TRAVEL['incomplete']);
+})->with(['trasy neodpovídají' => [true], 'trasy nemají spojení' => [false]]);
+
+it('výpadek geocodingu: skončí u prvního místa, trasy se neptají a okna zůstanou podle kalendáře', function () {
+    [$scene] = travelDay(new GeoPoint(49.1951, 16.6068));
+    app(FakeGeocoding::class)->unavailable();
+
+    $result = travelWednesday($scene);
+
+    expect($result['windows'])->toBe(TRAVEL_UNKNOWN_WINDOWS)
+        ->and($result['travel'])->toBe(FreeSlotsTool::TRAVEL['incomplete'])
+        ->and(app(FakeGeocoding::class)->placeQueries())->toBe(['place-prague'])
+        ->and(app(FakeRouting::class)->matrixQueries())->toBe([]);
+});
+
+it('po vyčerpání času na polohy se další místa neptají', function () {
+    [$scene] = travelDay(new GeoPoint(49.1951, 16.6068));
+    config(['routing.travel_lookup_budget' => 0]);
+
+    $result = travelWednesday($scene);
+
+    expect($result['windows'])->toBe(TRAVEL_UNKNOWN_WINDOWS)
+        ->and($result['travel'])->toBe(FreeSlotsTool::TRAVEL['incomplete'])
+        ->and(app(FakeGeocoding::class)->placeQueries())->toBe(['place-prague']);
+});
+
+it('bez cíle jsou okna podle kalendáře, trasy se neptají a Bára dostane pravý důvod', function (Closure $arrange, string $reason) {
     [$scene] = travelDay(new GeoPoint(49.1951, 16.6068), customerHasSite: false);
+    $arrange($scene);
 
     $result = travelWednesday($scene);
 
     expect($result['windows'])->toBe(TRAVEL_CALENDAR_WINDOWS)
-        ->and($result['travel'])->toBe(FreeSlotsTool::TRAVEL['no_destination'])
+        ->and($result['travel'])->toBe(FreeSlotsTool::TRAVEL[$reason])
         ->and(app(FakeRouting::class)->matrixQueries())->toBe([]);
+})->with([
+    'zakázka nemá adresu' => [fn () => fn (Appointments $scene) => null, TravelDestination::NO_ADDRESS],
+    'adresa není ověřená na mapě' => [
+        fn () => fn (Appointments $scene) => Appointments::ok(Jobs::run($scene->company, new SetJobSite($scene->jobId, 'Dlouhá 12, Praha', offeredPlaceIds: ['place-prague']))),
+        TravelDestination::UNVERIFIED_ADDRESS,
+    ],
+    'víc otevřených zakázek a žádné job_id' => [
+        fn () => function (Appointments $scene) {
+            travelSite($scene, 'place-prague', new GeoPoint(50.0875, 14.4213));
+            Jobs::create($scene->company, $scene->customerId, 'Kuchyň');
+        },
+        TravelDestination::MANY_JOBS,
+    ],
+]);
+
+it('s víc otevřenými zakázkami se dojezd počítá k té, kterou model pošle v job_id', function () {
+    [$scene, $prague, , $pilsen] = travelDay(null);
+    Jobs::create($scene->company, $scene->customerId, 'Kuchyň');
+    travelPilsenAnHour($prague, $pilsen);
+
+    $result = travelWednesday($scene, ['job_id' => $scene->jobId]);
+
+    expect($result['windows'])->toBe([['08:00', '09:00', '-', null], ['10:00', '12:00', null, 60], ['15:00', '16:00', 60, '-']]);
+});
+
+it('job_id, které není otevřenou zakázkou zákazníka, je chyba pro model a kalendář se nečte', function () {
+    [$scene] = travelDay(null);
+
+    $outcome = travelCall($scene, ['job_id' => (string) Str::uuid7()]);
+
+    expect($outcome->isError)->toBeTrue()
+        ->and($outcome->text)->toBe(TravelDestination::NOT_OPEN_JOB);
 });

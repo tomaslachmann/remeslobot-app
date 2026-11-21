@@ -8,6 +8,7 @@ use App\Domain\Ai\Message;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Budget\TurnBudget;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
@@ -52,10 +53,15 @@ use InvalidArgumentException;
  * ({@see TurnFinish::answer()}): nejvýš jedno volání za tah, i po obnově ({@see TurnAnswer}). Tah, který
  * přestal platit, končí na jednom místě ({@see TurnStop}).
  *
+ * Před každým voláním modelu tahu smyčka čte útratu tahu proti stropu útraty tahu režimu ({@see TurnBudget}, #1273):
+ * po vyčerpání se model tahu už nezavolá (vynucenou odpověď hlídá {@see TurnAnswer}) a tah skončí zálohou
+ * {@see FallbackReason::TurnBudget}. Volání stranou (kontroly tvrzení, volání z nástrojů) strop nevidí a běží dál,
+ * viz {@see TurnBudget}.
+ *
  * Co tah sám nezvládne, končí zálohou s důvodem ({@see FallbackReason}) na jediném místě
- * ({@see self::fallBack()}): řemeslník dostane návrh předání s odkazy, režim předá, co předává
- * zákazníkovi, a tah skončí podle modulu důvodu. Podle režimu, nástroje, rozhodnutí brány
- * ani důvodu se nevětví.
+ * ({@see self::fallBack()}) a důvod zůstane v deníku tahu (`assistant_turns.fallback_reason`): řemeslník dostane
+ * návrh předání s odkazy, režim předá, co předává zákazníkovi, a tah skončí podle modulu důvodu. Podle režimu,
+ * nástroje, rozhodnutí brány ani důvodu se nevětví.
  */
 final readonly class TurnLoop
 {
@@ -80,6 +86,7 @@ final readonly class TurnLoop
         private TurnStop $stop,
         private TurnRestore $restore,
         private TurnAnswer $answer,
+        private TurnBudget $budget,
     ) {}
 
     public function run(AssistantTurn $turn, TurnSubject $subject): void
@@ -101,6 +108,9 @@ final readonly class TurnLoop
         $last = $steps->lastReply();
 
         if ($last === null) {
+            if ($this->endsOverBudget($turn, $subject, $inputs, $mode)) {
+                return;
+            }
             $prompt = CompanyContext::run($turn->companyId, fn () => $this->context->build($turn, $subject, $inputs));
             [$reply, $replySeq] = $this->ask->ask($turn, $prompt);
         } else {
@@ -149,7 +159,7 @@ final readonly class TurnLoop
                 if ($shifts) {
                     $prompt = $prompt->followedBy(CompanyContext::run($turn->companyId, fn () => $this->context->inputs($arrived)));
                 }
-                if ($this->stop->endsCancelled($turn)) {
+                if ($this->stop->endsCancelled($turn) || $this->endsOverBudget($turn, $subject, $inputs, $mode)) {
                     return;
                 }
                 [$reply, $replySeq] = $this->ask->ask($turn, $prompt, arrivedIds: array_map(fn (TurnInput $input) => $input->id, $arrived->items));
@@ -171,7 +181,7 @@ final readonly class TurnLoop
                 $finish = $finish->withoutRetry();
             }
             if ($finish->retry !== null) {
-                if ($this->stop->endsCancelled($turn)) {
+                if ($this->stop->endsCancelled($turn) || $this->endsOverBudget($turn, $subject, $inputs, $mode)) {
                     return;
                 }
                 [$prompt, $reply, $replySeq] = $this->retry($turn, $prompt, $reply, $finish->retry);
@@ -179,6 +189,17 @@ final readonly class TurnLoop
         } while ($finish->retry !== null);
 
         $this->end($turn, $subject, $inputs, $this->answer->conclude($turn, $mode, $inputs, $prompt, $reply, $finish));
+    }
+
+    /** Vyčerpal tah strop útraty tahu? Pak skončí zálohou stropu a vrátí `true`: model tahu se už nezavolá. */
+    private function endsOverBudget(AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs, TurnMode $mode): bool
+    {
+        if (! $this->budget->exhausted($turn, $mode)) {
+            return false;
+        }
+        $this->fallBack($turn, $subject, $inputs, FallbackReason::TurnBudget);
+
+        return true;
     }
 
     /** Konec tahu podle režimu: záloha s důvodem, nebo hotovo; `null` = tah už skončil, protože přestal platit. */
@@ -257,6 +278,6 @@ final readonly class TurnLoop
         }
         $mode->afterFallback($turn);
         $failed = $fallback->failed();
-        $this->journal->finish($turn, $failed ? TurnState::Failed : TurnState::Done, $failed ? $error ?? $reason->value : null);
+        $this->journal->finish($turn, $failed ? TurnState::Failed : TurnState::Done, $failed ? $error ?? $reason->value : null, $reason);
     }
 }

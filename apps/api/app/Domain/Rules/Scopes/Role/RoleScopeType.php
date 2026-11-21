@@ -31,4 +31,36 @@ final readonly class RoleScopeType implements ScopeType
     {
         return in_array(PersonRole::from($scopeId), $target->roles, true);
     }
+
+    /** Lidé s rolí, česky pro řemeslníka (jen popisek, chování role nemají, #132). */
+    public function label(string $scopeId): string
+    {
+        return match (PersonRole::from($scopeId)) {
+            PersonRole::Customer => 'všichni zákazníci',
+            PersonRole::Shop => 'obchody a dodavatelé',
+            PersonRole::Colleague => 'kolegové',
+            PersonRole::Accountant => 'účetní',
+            PersonRole::Helper => 'pomocníci',
+        };
+    }
+
+    public function customerId(?string $scopeId): null
+    {
+        return null;
+    }
+
+    public function countsMembers(): bool
+    {
+        return true;
+    }
+
+    public function recordKind(): null
+    {
+        return null;
+    }
+
+    public function guide(): string
+    {
+        return 'všichni lidé s rolí, scope_id je jedna z: '.implode(', ', array_column(PersonRole::cases(), 'value')).'.';
+    }
 }

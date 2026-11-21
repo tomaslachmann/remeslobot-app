@@ -37,7 +37,7 @@ abstract readonly class MessageTemplate implements Named
     /**
      * Neutrální šablona nic nového neslibuje (CONTEXT: Šablona zprávy; #227, zakladatel 5. 11. 2026: „Neutrální šablony
      * sama (Recommended)“): připomenutí domluveného termínu, zpráva o přijetí, že se řemeslník ozve, a omluva se dvěma
-     * volnými časy (nabídka není domluva). Z myšlení smí bez ptaní jen neutrální šablona z katalogu nabídek Hlídače;
+     * volnými časy (nabídka není domluva). Z myšlení smí bez ptaní jen neutrální šablona, kterou myšlení nabízí (#227);
      * slibující (nový nebo přeložený termín, jiný slib) z myšlení zatím neodejde vůbec, cestu přes potvrzení
      * řemeslníka podle samostatnosti oblasti přidá #227 část 2.
      *

@@ -17,7 +17,7 @@ use App\Domain\Rooms\RoomRedirect;
 
 /**
  * Dluží se zákazníkovi šablona (#1182)? Jediné místo pravidla pro šablonu tahu se zákazníkem (`CustomerDelivery`)
- * i pro šablonu, kterou zahajuje myšlení (`ReceiptConfirmationOffer`, #227, review #1261 S2). Rozhoduje stav a původ
+ * i pro šablonu, kterou zákazníkovi zahajuje myšlení (potvrzení přijetí, #227). Rozhoduje stav a původ
  * zpráv a stav karet, text se nečte (ADR 0041). Čte ve firmě z kontextu volajícího.
  */
 final readonly class OwedTemplates

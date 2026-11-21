@@ -46,7 +46,7 @@ final readonly class ReceiptConfirmationTemplate extends MessageTemplate
 
     /**
      * Slibuje, že se řemeslník ozve, stejně jako šablona předání: dokud odpověď nepřijde a karta řemeslníkovi čeká,
-     * zákazník slib podruhé nedostane (zakladatel 20. 11. 2026: „Ticho je OK“; review #1261 S2).
+     * zákazník slib podruhé nedostane (zakladatel 20. 11. 2026: „Ticho je OK“; #227).
      */
     public function repeatsWhileAwaitingAnswer(): bool
     {

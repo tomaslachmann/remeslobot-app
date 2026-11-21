@@ -1,0 +1,111 @@
+<?php
+
+use App\Domain\Assistant\Replies\HandoffTemplate;
+use App\Domain\Assistant\Replies\Owed\OwedTemplates;
+use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
+use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Company\Company;
+use App\Domain\People\Actions\SetContactRefusal;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Users\Gender\FillAccountGender;
+use App\Domain\Users\Names\FillAccountNameForms;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\Outbound;
+use Tests\Support\Proposals;
+
+/*
+ * Dluží se zákazníkovi šablona (#1182, #227)? Jedno pravidlo pro tah se zákazníkem i pro šablonu, kterou zahajuje
+ * myšlení. Šev 2 nad skutečnou frontou odchozích zpráv (`reply_to_id`), bez modelu.
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | zákazník napsal a nic nedostal | dluží se |
+ * | šablona k téže zprávě čeká, odešla, je vrácená řemeslníkem nebo stažená | nedluží se |
+ * | šablona k téže zprávě nedoručená | dluží se znovu |
+ * | zákazník má slib (předání nebo potvrzení přijetí), karta řemeslníkovi čeká a napsal znovu | druhý slib se nedluží |
+ * | totéž bez čekající karty | dluží se |
+ * | zákaz kontaktu u původu, který ho drží | nedluží se, `refused()`; odpověď ani šablona bez původu zastavené nejsou |
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    // Zpráva zákazníka spustí tah a člen firmy joby na rod a pády jména; předmětem tu nejsou.
+    Queue::fake([RunAssistantTurn::class, FillAccountGender::class, FillAccountNameForms::class]);
+});
+
+function owedTemplate(Company $company, string $room, string $template, string $replyTo, InitiatedBy $origin = InitiatedBy::Handoff): bool
+{
+    return CompanyContext::run($company->id, fn (): bool => app(OwedTemplates::class)->owed($room, $template, $origin, $replyTo, null));
+}
+
+function owedStatus(string $messageId, OutboundStatus $status): void
+{
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $messageId)->update(['status' => $status->value]);
+}
+
+it('zákazník napsal a nic nedostal: potvrzení přijetí se mu dluží', function () {
+    $company = Companies::create('Hájek podlahy');
+    $customer = Outbound::customer($company);
+
+    expect(owedTemplate($company, $customer['room'], ReceiptConfirmationTemplate::NAME, $customer['input']))->toBeTrue();
+});
+
+it('potvrzení k téže zprávě už je: nedluží se, ani vrácené či stažené; nedoručené znovu ano', function (?OutboundStatus $status, bool $owed) {
+    $company = Companies::create('Hájek podlahy');
+    $customer = Outbound::customer($company);
+    $sent = Outbound::send($company, $customer['room'], new ReceiptConfirmationTemplate, InitiatedBy::Handoff, $customer['input']);
+    expect($sent->ok())->toBeTrue();
+    if ($status !== null) {
+        owedStatus(Outbound::queued($company, $sent)->id, $status);
+    }
+
+    expect(owedTemplate($company, $customer['room'], ReceiptConfirmationTemplate::NAME, $customer['input']))->toBe($owed);
+})->with([
+    'čeká' => [null, false],
+    'odeslané' => [OutboundStatus::Sent, false],
+    'vrácené řemeslníkem' => [OutboundStatus::Undone, false],
+    'stažené' => [OutboundStatus::Withdrawn, false],
+    'nedoručené' => [OutboundStatus::Failed, true],
+]);
+
+it('zákazník má slib, karta čeká a napsal znovu: druhý slib v žádné podobě nedostane, bez karty ano', function (string $first, string $second, bool $card) {
+    $company = Companies::create('Hájek podlahy');
+    $customer = Outbound::customer($company);
+    if ($card) {
+        Proposals::question($company, $customer['room']);
+    }
+    $promise = $first === HandoffTemplate::NAME ? new HandoffTemplate : new ReceiptConfirmationTemplate;
+    expect(Outbound::send($company, $customer['room'], $promise, InitiatedBy::Handoff, $customer['input'])->ok())->toBeTrue();
+    $again = Outbound::write($company, $customer);
+
+    expect(owedTemplate($company, $customer['room'], $second, $again))->toBe(! $card);
+})->with([
+    'předání, pak potvrzení' => [HandoffTemplate::NAME, ReceiptConfirmationTemplate::NAME],
+    'potvrzení, pak předání' => [ReceiptConfirmationTemplate::NAME, HandoffTemplate::NAME],
+    'potvrzení, pak potvrzení' => [ReceiptConfirmationTemplate::NAME, ReceiptConfirmationTemplate::NAME],
+])->with(['karta čeká' => true, 'bez karty' => false]);
+
+it('zákaz kontaktu: šablona s původem, který ho drží, se nedluží', function () {
+    $company = Companies::create('Hájek podlahy');
+    $customer = Outbound::customer($company);
+    $refused = fn (): bool => CompanyContext::run($company->id, fn (): bool => app(OwedTemplates::class)->refused($customer['room'], InitiatedBy::Assistant));
+    expect($refused())->toBeFalse();
+
+    expect(CompanyActions::run($company, new SetContactRefusal($customer['person'], true))->ok())->toBeTrue();
+
+    expect($refused())->toBeTrue()
+        ->and(CompanyContext::run($company->id, fn (): bool => app(OwedTemplates::class)->refused($customer['room'], null)))->toBeFalse()
+        ->and(CompanyContext::run($company->id, fn (): bool => app(OwedTemplates::class)->refused($customer['room'], InitiatedBy::Reply)))->toBeFalse()
+        ->and(owedTemplate($company, $customer['room'], ReceiptConfirmationTemplate::NAME, $customer['input'], InitiatedBy::Assistant))->toBeFalse();
+});

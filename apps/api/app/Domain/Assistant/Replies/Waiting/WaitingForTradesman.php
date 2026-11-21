@@ -25,7 +25,7 @@ final readonly class WaitingForTradesman
      * Zákazník v místnosti `$roomId` má šablonu `$template` nebo jiný slib, že se řemeslník ozve (šablonu, která se
      * neopakuje, {@see MessageTemplate::repeatsWhileAwaitingAnswer()}), po jeho poslední zprávě mu nepřišla odpověď
      * ({@see RoomResponses::awaitsAnswerAfter()}) a řemeslník se neozval: karta mimo tah `$turnId` pořád čeká
-     * ({@see self::cardWaits()}). Slib v kterékoli podobě zákazník podruhé nedostane (review #1261 S2).
+     * ({@see self::cardWaits()}). Slib v kterékoli podobě zákazník podruhé nedostane (#227).
      */
     public function withholds(string $roomId, string $template, ?string $turnId): bool
     {

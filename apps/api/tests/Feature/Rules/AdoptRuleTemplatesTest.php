@@ -20,7 +20,8 @@ use Tests\Support\Rules;
  * | šablona oboru podlahář | přesně čtyři volné dohody slovy ticketu, v tomto pořadí |
  * | řemeslník potvrdí všechny | čtyři dohody firmy s původem `template`, odkazem na šablonu a jeho potvrzením; platí pro celou firmu |
  * | potvrdí znovu | nic nového, z jedné šablony platí jedna dohoda |
- * | potvrzuje parťák nebo systém | `tradesman_only`, nic |
+ * | potvrzuje parťák | odmítne to riziková třída ještě před akcí (`forbidden_for_customer`), nic |
+ * | potvrzuje systém | `tradesman_only`, nic |
  * | mezi potvrzenými je neznámé ID | `rule_template_not_found`, nic, ani ze známých |
  * | neznámý obor | žádná šablona |
  * | potvrdí firma A | firma B dohody nemá |
@@ -44,6 +45,7 @@ it('šablona oboru podlahář má přesně čtyři volné dohody z vize 4.1, bez
 
     expect(array_map(fn (RuleTemplate $template) => [$template->kind, $template->sentence], $templates))->toBe(TEMPLATE_FLOORING)
         ->and(array_column($templates, 'params'))->toBe([[], [], [], []])
+        ->and(array_column($templates, 'scopeType'))->toBe(['company', 'company', 'company', 'company'])
         ->and(app(RuleTemplates::class)->ofTrade('plumbing'))->toBe([]);
 });
 
@@ -77,17 +79,17 @@ it('opakované potvrzení nic nezdvojí: z jedné šablony platí jedna dohoda',
         ->and(Rules::count($a))->toBe(4);
 });
 
-it('šablonu potvrzuje jen řemeslník', function (Closure $actor) {
+it('šablonu potvrzuje jen řemeslník', function (Closure $actor, string $code) {
     $a = Companies::create('Hájek podlahy');
 
     $result = CompanyActions::run($a, new AdoptRuleTemplates(flooringTemplateIds()), actor: $actor($a->id));
 
     expect($result->outcome)->toBe(Outcome::Rejected)
-        ->and($result->data['code'] ?? null)->toBe('tradesman_only')
+        ->and($result->data['code'] ?? null)->toBe($code)
         ->and(Rules::count($a))->toBe(0);
 })->with([
-    'parťák' => [fn (string $company) => Actor::assistant($company)],
-    'systém' => [fn (string $company) => Actor::system($company)],
+    'parťák' => [fn (string $company) => Actor::assistant($company), 'forbidden_for_customer'],
+    'systém' => [fn (string $company) => Actor::system($company), 'tradesman_only'],
 ]);
 
 it('neznámá šablona mezi potvrzenými: nevznikne nic, ani ze známých', function (array $extra) {

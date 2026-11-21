@@ -12,7 +12,6 @@ use App\Domain\Rules\Internal\RuleDraft;
 use App\Domain\Rules\Internal\RuleRecords;
 use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\RuleState;
-use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Domain\Rules\Templates\RuleTemplate;
 use App\Domain\Rules\Templates\RuleTemplates;
 use Carbon\CarbonImmutable;
@@ -50,7 +49,7 @@ final readonly class AdoptRuleTemplates implements Action, AlwaysConfirm, Concer
             if ($this->inEffect($template)) {
                 continue;
             }
-            $agree = new AgreeRule($template->kind, CompanyScopeType::NAME, null, $template->sentence, RuleOrigin::Template->value, $template->params, originRef: $template->id);
+            $agree = new AgreeRule($template->kind, $template->scopeType, null, $template->sentence, RuleOrigin::Template->value, $template->params, originRef: $template->id);
             $adopted[] = RuleRecords::agree($context, RuleDraft::from($agree, $context->companyId()))['rule_version_id'];
         }
 

@@ -36,7 +36,7 @@ it('dohody firmy od nejnovější: věta, původ, rozsah se jménem, vynucená v
     $book = ruleBook($a);
 
     expect(array_map(fn (RuleBookEntry $entry) => [$entry->versionId, $entry->kind, $entry->enforced, $entry->sentence, $entry->origin->value, $entry->scopeType, $entry->scopeId, $entry->scopeLabel], $book))->toBe([
-        [$never, 'never_initiate', true, 'Novákovi sama nepiš.', 'sentence', 'person', $novak, 'Jan Novák'],
+        [$never, 'never_initiate', true, 'Novákovi sama nepiš.', 'sentence', 'person', $novak, 'Jan Novák, +420 777 123 456'],
         [$fromTemplate, 'free', false, $template->sentence, 'template', 'company', $a->id, 'celá firma'],
     ])
         ->and($book[0]->validFrom->toIso8601ZuluString())->toBe('2026-11-04T09:00:00Z')

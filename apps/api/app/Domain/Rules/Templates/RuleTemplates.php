@@ -46,12 +46,14 @@ final readonly class RuleTemplates
     /** @return list<RuleTemplate> */
     private function rows(Builder $query): array
     {
-        return $query->orderBy('trade')->orderBy('position')->get(['id', 'trade', 'kind', 'params', 'canonical_sentence'])
-            ->map(function (object $row): RuleTemplate {
-                /** @var array<string, mixed> $params */
-                $params = json_decode((string) $row->params, true, flags: JSON_THROW_ON_ERROR);
+        $templates = [];
+        /** @var object{id: string, trade: string, kind: string, scope_type: string, params: string, canonical_sentence: string} $row */
+        foreach ($query->orderBy('trade')->orderBy('position')->get(['id', 'trade', 'kind', 'scope_type', 'params', 'canonical_sentence']) as $row) {
+            /** @var array<string, mixed> $params */
+            $params = json_decode($row->params, true, flags: JSON_THROW_ON_ERROR);
+            $templates[] = new RuleTemplate($row->id, $row->trade, $row->kind, $row->scope_type, $params, $row->canonical_sentence);
+        }
 
-                return new RuleTemplate((string) $row->id, (string) $row->trade, (string) $row->kind, $params, (string) $row->canonical_sentence);
-            })->values()->all();
+        return $templates;
     }
 }

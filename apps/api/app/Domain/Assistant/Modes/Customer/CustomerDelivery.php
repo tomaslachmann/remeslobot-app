@@ -211,6 +211,16 @@ final readonly class CustomerDelivery
     }
 
     /**
+     * Zastaví zákaz kontaktu šablonu předání tahu `$turn` (#1038)? Zákazník pak reakci nedostane a předání to řekne
+     * řemeslníkovi (`customer_notified: false`), aby nečekal, že zákazník ví, že se ozve. Rozhoduje původ šablony
+     * na hranici odchozích zpráv ({@see CustomerStop::refusal()}), stejně jako {@see self::owed()}.
+     */
+    public static function handoffRefused(AssistantTurn $turn): bool
+    {
+        return CompanyContext::run($turn->companyId, fn (): bool => CustomerStop::refusal($turn->subjectId, app(MessageOrigins::class)->of(InitiatedBy::Handoff)) !== null);
+    }
+
+    /**
      * Čeká odpověď tahu na kartě schválení a šablonu k ní zákazník nedostal, protože ji nepotřeboval ({@see self::owed()})?
      * Tah je pak vyřízený jako po šabloně: věc má řemeslník na kartě, záloha ani předání nevzniknou (#1182). Karta stažená
      * po odmítnutí šablony nebo po zastavení tahu se nepočítá, tah skončí zálohou jako dřív.

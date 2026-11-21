@@ -5748,6 +5748,9 @@
                                     "null"
                                 ]
                             },
+                            "contact_refused": {
+                                "type": "boolean"
+                            },
                             "unverified_contacts": {
                                 "type": "array",
                                 "items": {
@@ -6520,6 +6523,9 @@
                                     "string",
                                     "null"
                                 ]
+                            },
+                            "contact_refused": {
+                                "type": "boolean"
                             },
                             "unverified_contacts": {
                                 "type": "array",
@@ -7596,6 +7602,9 @@
                                     "string",
                                     "null"
                                 ]
+                            },
+                            "contact_refused": {
+                                "type": "boolean"
                             },
                             "unverified_contacts": {
                                 "type": "array",

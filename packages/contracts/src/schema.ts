@@ -1640,6 +1640,7 @@ export interface components {
                     instrumental: string;
                 } | null;
                 identifier: string | null;
+                contact_refused?: boolean;
                 unverified_contacts?: {
                     type: string;
                     value: string;
@@ -1858,6 +1859,7 @@ export interface components {
                     instrumental: string;
                 } | null;
                 identifier: string | null;
+                contact_refused?: boolean;
                 unverified_contacts?: {
                     type: string;
                     value: string;
@@ -2177,6 +2179,7 @@ export interface components {
                     instrumental: string;
                 } | null;
                 identifier: string | null;
+                contact_refused?: boolean;
                 unverified_contacts?: {
                     type: string;
                     value: string;

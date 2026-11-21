@@ -148,7 +148,7 @@ it('zákazník se zákazem napíše sám: odpověď na jeho zprávu odejde', fun
         ->and(array_column(Turns::all($a), 'state'))->toBe(['done']);
 });
 
-it('předání u zákazníka se zákazem: šablona předání neodejde, řemeslník otázku má a tah je vyřízený', function () {
+it('předání u zákazníka se zákazem: šablona předání neodejde, řemeslník otázku má s customer_notified false a tah je vyřízený', function () {
     $a = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($a);
     refuseBefore($a, $room);
@@ -158,6 +158,7 @@ it('předání u zákazníka se zákazem: šablona předání neodejde, řemesln
 
     expect(refuseTemplates($a, $room))->toBe([])
         ->and(Turns::handoffs($a))->toHaveCount(1)
+        ->and(Turns::handoffs($a)[0]['payload']['customer_notified'])->toBeFalse()
         ->and($model->remaining())->toBe(1)
         ->and(array_column(Turns::all($a), 'state'))->toBe(['done']);
 });
@@ -193,7 +194,7 @@ it('„mluvím jen já“ a zákaz: odpověď jde na kartu, šablona předání 
         ->and(array_column(Turns::all($a), 'state'))->toBe(['done']);
 });
 
-it('tah bez odpovědi u zákazníka se zákazem: záloha šablonu nepošle, řemeslník předání dostane', function () {
+it('tah bez odpovědi u zákazníka se zákazem: záloha šablonu nepošle, řemeslník předání dostane s customer_notified false', function () {
     $a = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($a);
     refuseBefore($a, $room);
@@ -202,7 +203,8 @@ it('tah bez odpovědi u zákazníka se zákazem: záloha šablonu nepošle, řem
     Turns::run($a, $room);
 
     expect(refuseTemplates($a, $room))->toBe([])
-        ->and(Turns::handoffs($a))->toHaveCount(1);
+        ->and(Turns::handoffs($a))->toHaveCount(1)
+        ->and(Turns::handoffs($a)[0]['payload']['customer_notified'])->toBeFalse();
 });
 
 it('bez zákazu odejde šablona předání jako dřív (kontrola, že test výše zkouší zákaz)', function () {
@@ -212,5 +214,6 @@ it('bez zákazu odejde šablona předání jako dřív (kontrola, že test výš
 
     Turns::run($a, $room);
 
-    expect(refuseTemplates($a, $room))->toBe([HandoffTemplate::NAME]);
+    expect(refuseTemplates($a, $room))->toBe([HandoffTemplate::NAME])
+        ->and(Turns::handoffs($a)[0]['payload']['customer_notified'])->toBeTrue();
 });

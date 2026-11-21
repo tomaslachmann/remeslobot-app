@@ -6,6 +6,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Modes\Customer\CustomerDelivery;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Sources\TurnSources;
@@ -109,7 +110,8 @@ final readonly class ReplyHandoff
         $template = $notified ? HandoffTemplate::NAME : null;
 
         if ($waiting === null) {
-            $secured = $this->raise($call, $run, $notified, $topic);
+            // Šablonu, kterou zastaví zákaz kontaktu (#1038), zákazník nedostane: předání to řekne řemeslníkovi.
+            $secured = $this->raise($call, $run, $notified && ! CustomerDelivery::handoffRefused($run->turn), $topic);
 
             return new ToolOutcome(ReplyCustomerTool::HANDED_OFF, endsTurn: true, template: $template, pendingQuestion: $secured);
         }
@@ -147,10 +149,7 @@ final readonly class ReplyHandoff
         return $this->replyClaims->offersHandoff($call) ? $this->replyClaims->of($call, $turn)[1] : [];
     }
 
-    /**
-     * Dostane zákazník šablonu předání? Záleží na zdroji tahu (navazující ji neposílá).
-     * TODO(#1038): zákaz kontaktu šablonu zastaví (`CustomerDelivery::owed()`), `customer_notified` tu ale zatím hlásí `true`; srovná část 3.
-     */
+    /** Dostane zákazník šablonu předání? Záleží na zdroji tahu (navazující ji neposílá). */
     private function templateFollows(AssistantTurn $turn): bool
     {
         return $this->sources->of($turn)->templateOnFallback();

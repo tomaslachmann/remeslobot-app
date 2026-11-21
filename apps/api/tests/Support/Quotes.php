@@ -41,9 +41,10 @@ final class Quotes
         ], 'net', '2026-11-05', '2026-12-05');
     }
 
-    public static function create(Company $company): string
+    /** Koncept u nové zakázky nového zákazníka; druhá nabídka ve firmě potřebuje jiný telefon. */
+    public static function create(Company $company, string $phone = '777123456'): string
     {
-        $job = Jobs::create($company, People::create($company, 'Jan Novák', '777123456'));
+        $job = Jobs::create($company, People::create($company, 'Jan Novák', $phone));
         $result = CompanyActions::run($company, new CreateQuote($job, self::content()));
 
         return $result->data['quote_id'];

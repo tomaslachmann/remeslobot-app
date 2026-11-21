@@ -46,7 +46,7 @@ it('řemeslník se skutečným klíčem nabídku odešle; podpis jiné nabídky 
     $actor = Actor::tradesman($company->id, $user);
     $key = DeviceKey::registeredFor($user);
     $id = Quotes::create($company);
-    $other = Quotes::create($company);
+    $other = Quotes::create($company, '777123457');
     $send = fn (SendQuote $signed, SendQuote $action) => app(Actions::class)->run($actor, $action, signature: $key->sign($signed->signedMessage($actor)));
 
     expect($send(new SendQuote($other, 1), new SendQuote($id, 1))->outcome)->toBe(Outcome::RejectedSignature)

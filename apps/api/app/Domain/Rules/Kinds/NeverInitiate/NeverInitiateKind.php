@@ -52,4 +52,16 @@ final readonly class NeverInitiateKind implements RuleKind
     {
         return null;
     }
+
+    /** Na rozsahu platí jen jedna: konkrétnější dohoda firemní zákaz zruší („Novákovi piš“). */
+    public function stacks(): bool
+    {
+        return false;
+    }
+
+    /** TODO(#260): text zatím nikdo nečte, do modelu půjde s katalogem vynucených druhů v `propose_rule`. */
+    public function guide(): string
+    {
+        return 'Zákaz, abys na rozsahu sama zahajovala zprávy zákazníkům (forbids true), nebo jeho zrušení pro konkrétnější rozsah (forbids false).';
+    }
 }

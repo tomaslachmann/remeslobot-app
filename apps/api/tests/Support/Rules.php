@@ -104,6 +104,19 @@ final class Rules
     }
 
     /**
+     * Všechny dohody druhu, které pro cíl platí ({@see RulesInEffect::all()}), jako `[rozsah, věta, zdroj]`.
+     *
+     * @return list<array{0: string|null, 1: string, 2: string}>
+     */
+    public static function allInEffect(Company $company, string $kind, RuleTarget $target): array
+    {
+        return CompanyContext::run($company->id, fn () => array_map(
+            fn (RuleInEffect $rule) => [$rule->scopeType, $rule->sentence, $rule->source->value],
+            app(RulesInEffect::class)->all($kind, $target),
+        ));
+    }
+
+    /**
      * Verze dohody s rozloženou platností.
      *
      * @return object{id: string, rule_id: string, kind: string, canonical_sentence: string, supersedes_id: string|null, valid_from: string, valid_until: string|null}

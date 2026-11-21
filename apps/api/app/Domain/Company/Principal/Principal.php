@@ -40,19 +40,31 @@ final readonly class Principal
     ) {}
 
     /**
-     * Za koho parťák mluví se zákazníky firmy `$companyId`: vlastník firmy ({@see Membership::eldestOwner()}).
+     * Uživatel zastupovaného člena firmy `$companyId`: člen `$actingUserId`, za kterého parťák jedná, jinak
+     * nejstarší vlastník ({@see Membership::eldestOwner()}); `null`, když za nikoho nejedná a firma aktivního
+     * vlastníka nemá. Jediné místo pravidla „Toho, kdo má zakázku“ (#1061, #1171): jméno pro zákazníka
+     * ({@see self::of()}), kalendář Hlídače, krok v Rozhovoru, pracovní doba ve složce.
+     *
+     * TODO(#596): člen přiřazený k místnosti nebo zakázce (člen termínu nebo zakázky), až přiřazení bude; přibude
+     * parametr subjektu a volající ho předají. Když nikdo, dál vlastník.
+     */
+    public static function memberId(string $companyId, ?string $actingUserId = null): ?string
+    {
+        return $actingUserId ?? CompanyContext::run($companyId, fn () => Membership::eldestOwner($companyId));
+    }
+
+    /**
+     * Za koho parťák mluví se zákazníky firmy `$companyId`: zastupovaný člen ({@see self::memberId()}).
      * `null`, když firma vlastníka nemá, nebo jeho účet ještě nemá rod či tvary jména (job je nedoplnil, model
      * selhal, účet se přejmenoval, stávající člen je nedostal). Tvar se pak nevymýšlí: texty mluví jako dosud
      * ({@see self::placeholder()}).
      *
-     * TODO(#596): člen přiřazený k místnosti nebo zakázce, až přiřazení bude; přibude parametr místnosti
-     * a volající (hranice odchozích zpráv, převzetí zprávy, scénář) ho předají.
      * TODO(#1062): rod je v registraci zatím nepovinný, účet bez rodu dá `null`.
      */
     public static function of(string $companyId): ?self
     {
         return CompanyContext::run($companyId, function () use ($companyId): ?self {
-            $owner = Membership::eldestOwner($companyId);
+            $owner = self::memberId($companyId);
             $user = $owner === null ? null : User::query()->whereKey($owner)->first(['id', 'gender', 'short_name', 'name_forms']);
             $gender = $user?->gender;
             $shortName = $user?->short_name;

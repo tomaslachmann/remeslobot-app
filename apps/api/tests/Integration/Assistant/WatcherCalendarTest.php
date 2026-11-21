@@ -8,12 +8,14 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
+use App\Domain\Assistant\Tools\TradesmanCalendar;
 use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
 use App\Domain\Company\Company;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -31,9 +33,10 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | myšlení nad zakázkou, termín má vlastník | vlastníka: termíny dne v pořadí začátku |
  * | myšlení nad zakázkou, termín má člen, který není vlastník | v pilotu vlastníka, termín člena ne (TODO(#596)) |
  * | myšlení nad místností nebo firmou (subjekt bez člena) | vlastníka |
- * | jiná firma má termíny týž den | jen termíny firmy tahu |
+ * | firma bez aktivního vlastníka | chyba nástroje `NO_MEMBER`, tah nespadne |
+ * | vlastník obou firem má termín týž den v jiné firmě | jen termíny firmy tahu (drží RLS) |
  *
- * Kalendář je jen čtení: zákazník nic nedostane. „Teď“ je pondělí 9. 11. 2026 10:00.
+ * Kalendář je jen čtení: zákazník nic nedostane a blok do Rozhovoru nejde. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
 
 uses(CleanDatabase::class);
@@ -47,24 +50,37 @@ beforeEach(function () {
 });
 
 /**
- * Myšlení nad subjektem z podnětu `event`, ve kterém model zavolá kalendářní nástroj `$tool` a pak mlčí; vrátí ID
- * termínů, které model ve výsledku dostal (v pořadí výsledku).
+ * Myšlení nad subjektem z podnětu `event`, ve kterém model zavolá kalendářní nástroj `$tool` a pak mlčí; vrátí
+ * výsledek nástroje, jak ho dostal model (text bez věty o zbývajících voláních a jestli je to chyba).
  *
  * @param  array<string, mixed>  $input
- * @return list<string>
+ * @return array{string, bool}
  */
-function watcherCalendar(Company $company, string $subjectType, string $subjectId, string $tool, array $input): array
+function watcherCalendarResult(Company $company, string $subjectType, string $subjectId, string $tool, array $input): array
 {
     CompanyActions::run($company, new RecordCue($subjectType, $subjectId, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
     $model = FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_calendar'), ReplyTurns::silent()]);
     app(AssistantTurns::class)->run($company->id, $subjectType, $subjectId, AssistantMode::Watcher);
 
     $results = ReplyTurns::results($model);
-    expect($results)->toHaveCount(1)
-        ->and($results[0][1])->toBeFalse();
+    expect($results)->toHaveCount(1);
     $cut = strpos($results[0][0], "\n\nV tomto tahu");
-    $result = json_decode($cut === false ? $results[0][0] : substr($results[0][0], 0, $cut), true, flags: JSON_THROW_ON_ERROR);
-    expect($result['source'])->toBe($tool);
+
+    return [$cut === false ? $results[0][0] : substr($results[0][0], 0, $cut), $results[0][1]];
+}
+
+/**
+ * Jako {@see watcherCalendarResult()}, výsledek musí projít; vrátí ID termínů, které model dostal (v pořadí výsledku).
+ *
+ * @param  array<string, mixed>  $input
+ * @return list<string>
+ */
+function watcherCalendar(Company $company, string $subjectType, string $subjectId, string $tool, array $input): array
+{
+    [$text, $error] = watcherCalendarResult($company, $subjectType, $subjectId, $tool, $input);
+    $result = json_decode($text, true, flags: JSON_THROW_ON_ERROR);
+    expect($error)->toBeFalse()
+        ->and($result['source'])->toBe($tool);
 
     return array_column($result['body']['appointments'], 'appointment_id');
 }
@@ -78,7 +94,7 @@ function watcherCalendarMember(Appointments $scene): Appointments
     return new Appointments($scene->company, $member->id, $scene->customerId, $scene->jobId);
 }
 
-it('myšlení nad zakázkou s termínem vlastníka: model dostane termíny vlastníka v den, čekající i domluvené', function () {
+it('myšlení nad zakázkou s termínem vlastníka: model dostane termíny vlastníka v den, blok do Rozhovoru nejde', function () {
     $scene = Appointments::scene();
     $held = $scene->held($scene->tradesman(), Appointments::slot('2026-11-10 13:00'));
     $agreed = $scene->agreed(Appointments::slot('2026-11-10 08:00'));
@@ -88,7 +104,9 @@ it('myšlení nad zakázkou s termínem vlastníka: model dostane termíny vlast
     $read = watcherCalendar($scene->company, 'job', $scene->jobId, DayScheduleTool::NAME, ['date' => '2026-11-10']);
 
     expect($read)->toBe([$agreed, $held])
-        ->and(RecordingOutbound::$sent)->toBe([]);
+        ->and(RecordingOutbound::$sent)->toBe([])
+        // Blok kalendáře Hlídač nikomu nepředá: v Rozhovoru vlastníka není blok ani text parťáka.
+        ->and(array_intersect(array_column(TradesmanTurns::entries($scene), 0), ['block', 'text_assistant']))->toBe([]);
 });
 
 it('termín zakázky má člen, který není vlastník: v pilotu Hlídač čte kalendář vlastníka (TODO(#596))', function () {
@@ -112,10 +130,25 @@ it('subjekt bez člena (místnost zákazníka, firma): Hlídač čte kalendář 
     expect(watcherCalendar($scene->company, $subjectType, $subjectId, DayScheduleTool::NAME, ['date' => '2026-11-10']))->toBe([$agreed]);
 })->with(['místnost' => ['room'], 'firma' => ['company']]);
 
-it('izolace firem: Hlídač firmy nikdy nepřečte kalendář jiné firmy, ani když má termíny týž den', function () {
+it('firma bez aktivního vlastníka: model dostane chybu nástroje, ne pád tahu', function () {
+    $company = Companies::create('Hájek podlahy');
+    $member = Companies::user();
+    Companies::addMember($company, $member, 'member');
+    $scene = Appointments::scene($company, workerId: $member->id);
+    $scene->agreed(Appointments::slot('2026-11-10 08:00'));
+
+    [$text, $error] = watcherCalendarResult($company, 'job', $scene->jobId, DayScheduleTool::NAME, ['date' => '2026-11-10']);
+
+    expect($error)->toBeTrue()
+        ->and($text)->toStartWith(TradesmanCalendar::NO_MEMBER);
+});
+
+it('izolace firem: vlastník obou firem má týž den termín v jiné firmě, Hlídač firmy ho nedostane', function () {
     [$first, $second] = Companies::two();
-    $own = Appointments::scene($first);
-    $foreign = Appointments::scene($second);
+    // Týž člen je vlastníkem obou firem: termín druhé firmy neodfiltruje člen, jen firma tahu (RLS).
+    $owner = Companies::memberOfBoth($first, $second);
+    $own = Appointments::scene($first, workerId: $owner->id);
+    $foreign = Appointments::scene($second, workerId: $owner->id);
     $ofFirst = $own->agreed(Appointments::slot('2026-11-10 08:00'));
     $ofSecond = $foreign->agreed(Appointments::slot('2026-11-10 10:00'));
 

@@ -18,7 +18,7 @@ use App\Domain\Conversation\Blocks\ScheduleDay\ScheduleDayBlock;
 /**
  * Čtecí nástroj `get_day_schedule(date)` (#219, „Co mám zítra?“): termíny řemeslníka v jednom dni
  * jako blok dne. Kalendář je uživatele, za kterého parťák jedná, v myšlení zastupovaného člena
- * ({@see TradesmanCalendar::worker()}, #1171). V rozhovoru s řemeslníkem a v myšlení (Hlídač blok nikomu
+ * ({@see TradesmanCalendar::member()}, #1171). V rozhovoru s řemeslníkem a v myšlení (Hlídač blok nikomu
  * nepředá, `WatcherMode::handOver()`); třída rizika je čtení.
  */
 final readonly class DayScheduleTool implements Free, TurnTool

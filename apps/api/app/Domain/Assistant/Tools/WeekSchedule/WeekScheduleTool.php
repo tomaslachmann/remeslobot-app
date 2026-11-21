@@ -19,7 +19,7 @@ use App\Support\Time\LocalDate;
 /**
  * Čtecí nástroj `get_week_schedule(date)` (#219, „Co mám tenhle týden?“): termíny řemeslníka v týdnu
  * (pondělí až neděle), do kterého den patří, jako blok týdne. Kalendář je uživatele, za kterého parťák jedná,
- * v myšlení zastupovaného člena ({@see TradesmanCalendar::worker()}, #1171). V rozhovoru s řemeslníkem
+ * v myšlení zastupovaného člena ({@see TradesmanCalendar::member()}, #1171). V rozhovoru s řemeslníkem
  * a v myšlení (Hlídač blok nikomu nepředá, `WatcherMode::handOver()`); třída rizika je čtení.
  */
 final readonly class WeekScheduleTool implements Free, TurnTool

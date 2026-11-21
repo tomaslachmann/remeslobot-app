@@ -4,7 +4,7 @@ namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Appointments\Calendar\WorkerSchedule;
 use App\Domain\Company\Company;
-use App\Domain\Company\Membership;
+use App\Domain\Company\Principal\Principal;
 use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Support\Tenancy\CompanyContext;
@@ -14,30 +14,34 @@ use LogicException;
 
 /**
  * Společné čtení kalendáře pro nástroje rozhovoru s řemeslníkem (#219) a myšlení (#1171): čí kalendář
- * ({@see self::worker()}) a části termínů ve dnech od–do jako blok. Jediné místo, kde se kalendář
+ * ({@see self::member()}) a části termínů ve dnech od–do jako blok. Jediné místo, kde se kalendář
  * řemeslníka čte pro model, aby den, týden i měsíc vypadaly stejně. Dny ze vstupu: {@see InputDays}.
  *
  * TODO(#746): eval případ Hlídače, který se před rozhodnutím podívá do kalendáře (evaly se teď nespouštějí).
  */
 final class TradesmanCalendar
 {
+    /** Chyba pro model, když firma tahu nemá zastupovaného člena (bez vlastníka), takže čí kalendář číst, není. */
+    public const string NO_MEMBER = 'Firma teď nemá aktivního vlastníka, kalendář nepřečtu.';
+
     /**
-     * Člen, jehož kalendář se čte, nikdy argument modelu: uživatel, za kterého parťák v tahu jedná
-     * (vlastník rozhovoru ověřený režimem). Když za žádného člena nejedná (Hlídač, `WatcherMode::actor()`),
-     * je to zastupovaný člen (CONTEXT: Zastupovaný člen; zakladatel 18. 11. 2026 k #1171: „Toho, kdo má
-     * zakázku“, stejné pravidlo jako #1061), v pilotu vlastník firmy tahu ({@see Membership::eldestOwner()}).
-     * Firma tahu je vždy firma běhu, takže kalendář jiné firmy se nepřečte.
+     * Člen, jehož kalendář se čte, nikdy argument modelu: zastupovaný člen ({@see Principal::memberId()}).
+     * V rozhovoru s řemeslníkem je to uživatel, za kterého parťák jedná (vlastník rozhovoru ověřený režimem);
+     * když za žádného člena nejedná (Hlídač, `WatcherMode::actor()`), nejstarší vlastník firmy tahu (zakladatel
+     * 18. 11. 2026 k #1171: „Toho, kdo má zakázku“, stejné pravidlo jako #1061). Firma tahu je vždy firma
+     * běhu, takže kalendář jiné firmy se nepřečte. `null`, když firma vlastníka nemá.
      *
-     * TODO(#596): člen termínu nebo zakázky, až bude přiřazení; když nikdo, dál vlastník.
-     * TODO(#192): až bude mít myšlení vlastního aktéra, platí první větev.
+     * TODO(#192): až bude mít myšlení vlastního aktéra, předá ho jako jednajícího.
      */
+    public static function member(ToolRun $run): ?string
+    {
+        return Principal::memberId($run->turn->companyId, $run->actor()->id);
+    }
+
+    /** Člen podle {@see self::member()} pro nástroje jen z rozhovoru s řemeslníkem, kde parťák vždy jedná za uživatele. */
     public static function worker(ToolRun $run): string
     {
-        $companyId = $run->turn->companyId;
-
-        return $run->actor()->id
-            ?? CompanyContext::run($companyId, fn () => Membership::eldestOwner($companyId))
-            ?? throw new LogicException('Firma tahu nemá aktivního vlastníka, čí kalendář číst, nevím.');
+        return self::member($run) ?? throw new LogicException('Kalendář řemeslníka čte jen parťák, který jedná za uživatele.');
     }
 
     /** Pásmo firmy tahu. */
@@ -54,8 +58,12 @@ final class TradesmanCalendar
      */
     public static function schedule(ToolRun $run, string $source, string $blockType, LocalDate $from, LocalDate $to, array $slots): ToolOutcome
     {
+        $member = self::member($run);
+        if ($member === null) {
+            return ToolOutcome::error(self::NO_MEMBER);
+        }
         $timezone = self::timezone($run);
-        $parts = CompanyContext::run($run->turn->companyId, fn () => app(WorkerSchedule::class)->between(self::worker($run), $timezone->days($from, $to), $timezone));
+        $parts = CompanyContext::run($run->turn->companyId, fn () => app(WorkerSchedule::class)->between($member, $timezone->days($from, $to), $timezone));
 
         return SourcedResult::of($source, [...$slots, 'appointments' => ScheduleSlots::forModel($parts)], new Block($blockType, [...$slots, 'appointments' => ScheduleSlots::forBlock($parts)]));
     }

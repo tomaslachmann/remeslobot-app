@@ -6,7 +6,6 @@ use App\Domain\Location\GeoPoint;
 use App\Domain\Routing\DrivingRoute;
 use App\Domain\Routing\DrivingRouteMatrix;
 use App\Domain\Routing\RouteStatus;
-use Closure;
 use Illuminate\Http\Client\Response;
 
 /**
@@ -15,24 +14,27 @@ use Illuminate\Http\Client\Response;
  * {@see DrivingRoute::noRoute()}.
  *
  * Bod bez silnice v dosahu shodí celý dotaz kódem `NoSegment` a odpověď neříká strojově, který
- * to byl. Proto se pak každý bod ověří zvlášť a matice se spočítá znovu jen z těch, které silnici
- * mají; ostatní dvojice jsou mimo pokrytí. OSRM bere v jednom dotazu nejvýš 100 bodů
- * (`max-table-size`); víc skončí jako výpadek.
+ * to byl. Proto se pak každý bod ověří zvlášť (trasou z bodu do něj samého, {@see OsrmRoute})
+ * a matice se spočítá znovu jen z těch, které silnici mají; ostatní dvojice jsou mimo pokrytí.
+ * Ověřuje se každý bod jednou a jen do prvního výpadku.
+ *
+ * OSRM odmítne kódem `TooBig` dotaz, kde počet výchozích krát počet cílových poloh přesáhne
+ * `max-table-size` na druhou (výchozí 100, tedy 10 000 dvojic; `src/engine/plugins/table.cpp`
+ * ve v26.11.0). Takový dotaz skončí jako výpadek.
  */
 final readonly class OsrmTable
 {
-    public function __construct(private OsrmClient $client) {}
+    public function __construct(private OsrmClient $client, private OsrmRoute $route) {}
 
     /**
      * @param  list<GeoPoint>  $from
      * @param  list<GeoPoint>  $to
-     * @param  Closure(GeoPoint): RouteStatus  $probe  stav bodu samotného: `Found`, když má silnici v dosahu
      */
-    public function matrix(array $from, array $to, Closure $probe): DrivingRouteMatrix
+    public function matrix(array $from, array $to): DrivingRouteMatrix
     {
         $response = $this->send($from, $to);
         if ($response !== null && $response->json('code') === 'NoSegment') {
-            return $this->withoutUnreachable($from, $to, $probe);
+            return $this->withoutUnreachable($from, $to);
         }
 
         return $this->read($response, count($from), count($to));
@@ -41,26 +43,44 @@ final readonly class OsrmTable
     /**
      * @param  list<GeoPoint>  $from
      * @param  list<GeoPoint>  $to
-     * @param  Closure(GeoPoint): RouteStatus  $probe
      */
-    private function withoutUnreachable(array $from, array $to, Closure $probe): DrivingRouteMatrix
+    private function withoutUnreachable(array $from, array $to): DrivingRouteMatrix
     {
-        $fromStatuses = array_map($probe, $from);
-        $toStatuses = array_map($probe, $to);
-        $statuses = [...$fromStatuses, ...$toStatuses];
+        $reachable = $this->reachable([...$from, ...$to]);
         // Výpadek při ověřování, nebo `NoSegment`, který žádný bod nevysvětlí: dojezdy neznáme.
-        if (in_array(RouteStatus::Unavailable, $statuses, true) || ! in_array(RouteStatus::OutsideCoverage, $statuses, true)) {
+        if ($reachable === null || ! in_array(false, $reachable, true)) {
             return DrivingRouteMatrix::filled(count($from), count($to), DrivingRoute::unavailable());
         }
-        $reachable = fn (RouteStatus $status): bool => $status !== RouteStatus::OutsideCoverage;
 
         return DrivingRouteMatrix::amongCovered(
             $from,
             $to,
-            array_map($reachable, $fromStatuses),
-            array_map($reachable, $toStatuses),
+            array_slice($reachable, 0, count($from)),
+            array_slice($reachable, count($from)),
             fn (array $keptFrom, array $keptTo) => $this->read($this->send($keptFrom, $keptTo), count($keptFrom), count($keptTo)),
         );
+    }
+
+    /**
+     * Má bod silnici v dosahu? Stejná poloha se ptá jednou.
+     *
+     * @param  list<GeoPoint>  $points
+     * @return list<bool>|null pro každý bod ve stejném pořadí; `null`, když ověření některého selhalo
+     */
+    private function reachable(array $points): ?array
+    {
+        $known = [];
+        $reachable = [];
+        foreach ($points as $point) {
+            $key = "{$point->latitude},{$point->longitude}";
+            $known[$key] ??= $this->route->between($point, $point)->status;
+            if ($known[$key] === RouteStatus::Unavailable) {
+                return null;
+            }
+            $reachable[] = $known[$key] !== RouteStatus::OutsideCoverage;
+        }
+
+        return $reachable;
     }
 
     /**
@@ -78,7 +98,9 @@ final readonly class OsrmTable
 
     private function read(?Response $response, int $fromCount, int $toCount): DrivingRouteMatrix
     {
-        $rows = $response !== null && $response->json('code') === 'Ok' ? self::rows($response, $fromCount, $toCount) : null;
+        $rows = $response !== null && $response->json('code') === 'Ok'
+            ? self::rows($response->json('durations'), $response->json('distances'), $fromCount, $toCount)
+            : null;
         if ($rows !== null) {
             return new DrivingRouteMatrix($rows);
         }
@@ -89,14 +111,18 @@ final readonly class OsrmTable
         return DrivingRouteMatrix::filled($fromCount, $toCount, DrivingRoute::unavailable());
     }
 
-    /** @return list<list<DrivingRoute>>|null `null`, když odpověď nemá tvar matice dotazu */
-    private static function rows(Response $response, int $fromCount, int $toCount): ?array
+    /** @return list<list<DrivingRoute>>|null `null`, když odpověď nemá přesně rozměry dotazu */
+    private static function rows(mixed $durations, mixed $distances, int $fromCount, int $toCount): ?array
     {
+        if (! self::hasShape($durations, $fromCount, $toCount) || ! self::hasShape($distances, $fromCount, $toCount)) {
+            return null;
+        }
         $rows = [];
-        for ($row = 0; $row < $fromCount; $row++) {
+        foreach ($durations as $row => $cells) {
             $routes = [];
-            for ($column = 0; $column < $toCount; $column++) {
-                $route = self::cell($response->json("durations.{$row}.{$column}", false), $response->json("distances.{$row}.{$column}", false));
+            foreach ($cells as $column => $duration) {
+                $distance = $distances[$row][$column];
+                $route = $duration === null && $distance === null ? DrivingRoute::noRoute() : OsrmMeasure::route($duration, $distance);
                 if ($route === null) {
                     return null;
                 }
@@ -108,15 +134,10 @@ final readonly class OsrmTable
         return $rows;
     }
 
-    /** Chybějící buňka je `false`, buňka bez spojení `null`. */
-    private static function cell(mixed $duration, mixed $distance): ?DrivingRoute
+    /** @phpstan-assert-if-true list<list<mixed>> $table */
+    private static function hasShape(mixed $table, int $rows, int $columns): bool
     {
-        if ($duration === null && $distance === null) {
-            return DrivingRoute::noRoute();
-        }
-
-        return OsrmClient::isLength($duration) && OsrmClient::isLength($distance)
-            ? DrivingRoute::found((int) round($duration), (int) round($distance))
-            : null;
+        return is_array($table) && array_is_list($table) && count($table) === $rows
+            && array_all($table, fn (mixed $row): bool => is_array($row) && array_is_list($row) && count($row) === $columns);
     }
 }

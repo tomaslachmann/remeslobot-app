@@ -32,6 +32,24 @@ function osrmMatrixStatuses(DrivingRouteMatrix $matrix): array
     return [$matrix->between(0, 0)->status, $matrix->between(0, 1)->status, $matrix->between(1, 0)->status, $matrix->between(1, 1)->status];
 }
 
+/**
+ * OSRM, kde bod se souřadnicí `$unreachable` nemá silnici v dosahu: `route` i `table` s ním vrátí
+ * `NoSegment`. Tabulka bez něj vrátí `$recomputed`.
+ */
+function osrmWithUnreachable(string $unreachable, mixed $recomputed): void
+{
+    Http::fake(function (Request $request) use ($unreachable, $recomputed) {
+        $url = urldecode($request->url());
+        if (str_contains($url, $unreachable)) {
+            return Http::response(['code' => 'NoSegment', 'message' => 'x'], 400);
+        }
+
+        return str_contains($url, '/route/v1/')
+            ? Http::response(['code' => 'Ok', 'routes' => [['duration' => 0, 'distance' => 0]]])
+            : $recomputed;
+    });
+}
+
 it('vrátí dobu jízdy a vzdálenost každé dvojice zaokrouhlené na celé jednotky', function () {
     Http::fake([OSRM_TABLE => Http::response([
         'code' => 'Ok',
@@ -73,24 +91,47 @@ it('dvojice bez spojení je no_route a ostatní dvojice zůstanou', function () 
 
 it('bod bez silnice v dosahu je mimo pokrytí a zbytek se spočítá znovu bez něj', function () {
     // Lipno (druhá cílová poloha) nemá silnici v dosahu.
-    Http::fake(function (Request $request) {
-        $url = urldecode($request->url());
-        if (str_contains($url, '/route/v1/')) {
-            return str_contains($url, '14.221000,48.639000')
-                ? Http::response(['code' => 'NoSegment', 'message' => 'x'], 400)
-                : Http::response(['code' => 'Ok', 'routes' => [['duration' => 0, 'distance' => 0]]]);
-        }
-
-        return str_contains($url, '14.221000,48.639000')
-            ? Http::response(['code' => 'NoSegment', 'message' => 'x'], 400)
-            : Http::response(['code' => 'Ok', 'durations' => [[3600], [10800]], 'distances' => [[93000], [300000]]]);
-    });
+    osrmWithUnreachable('14.221000,48.639000', Http::response(['code' => 'Ok', 'durations' => [[3600], [10800]], 'distances' => [[93000], [300000]]]));
 
     $matrix = osrmMatrix();
 
     expect(osrmMatrixStatuses($matrix))->toBe([RouteStatus::Found, RouteStatus::OutsideCoverage, RouteStatus::Found, RouteStatus::OutsideCoverage])
         ->and([$matrix->between(0, 0)->durationSeconds, $matrix->between(1, 0)->durationSeconds])->toBe([3600, 10800]);
     Http::assertSent(fn (Request $request) => str_contains(urldecode($request->url()), '/table/v1/driving/14.421300,50.087500;16.606800,49.195100;13.373600,49.738400?sources=0;1&destinations=2&'));
+    // Tabulka, ověření čtyř bodů a tabulka bez Lipna.
+    Http::assertSentCount(6);
+});
+
+it('poloha, která je mezi výchozími i cílovými, se ověří jednou', function () {
+    osrmWithUnreachable('14.221000,48.639000', Http::response(['code' => 'Ok', 'durations' => [[0], [7200]], 'distances' => [[0], [205000]]]));
+    $prague = new GeoPoint(50.0875, 14.4213);
+
+    $matrix = app(OsrmRouting::class)->matrix([$prague, new GeoPoint(49.1951, 16.6068)], [$prague, new GeoPoint(48.6390, 14.2210)]);
+
+    expect(osrmMatrixStatuses($matrix))->toBe([RouteStatus::Found, RouteStatus::OutsideCoverage, RouteStatus::Found, RouteStatus::OutsideCoverage]);
+    // Tabulka, ověření tří různých poloh a tabulka bez Lipna.
+    Http::assertSentCount(5);
+});
+
+it('přepočet bez bodu mimo pokrytí, který nevyjde, je unavailable u zbylých dvojic a znovu se nezkouší', function (mixed $recomputed) {
+    osrmWithUnreachable('14.221000,48.639000', $recomputed);
+
+    expect(osrmMatrixStatuses(osrmMatrix()))->toBe([RouteStatus::Unavailable, RouteStatus::OutsideCoverage, RouteStatus::Unavailable, RouteStatus::OutsideCoverage]);
+    Http::assertSentCount(6);
+})->with([
+    'druhý NoSegment' => [fn () => Http::response(['code' => 'NoSegment', 'message' => 'x'], 400)],
+    'výpadek' => [fn () => Http::response('', 502)],
+]);
+
+it('ověřování bodů skončí u prvního výpadku', function () {
+    Http::fake([
+        OSRM_TABLE => Http::response(['code' => 'NoSegment', 'message' => 'x'], 400),
+        OSRM_PROBE => Http::response(['code' => 'InternalError'], 500),
+    ]);
+
+    expect(osrmMatrixStatuses(osrmMatrix()))->toBe(array_fill(0, 4, RouteStatus::Unavailable));
+    // Tabulka a jediné ověření; další body se už neptají.
+    Http::assertSentCount(2);
 });
 
 it('když ověření bodů po NoSegment selže nebo nic nevysvětlí, dojezdy neznáme', function (array $probe, int $status) {
@@ -122,6 +163,9 @@ it('nečekaná odpověď je unavailable u každé dvojice', function (array|stri
     'chybí vzdálenosti' => [['code' => 'Ok', 'durations' => [[1, 1], [1, 1]]], 200],
     'chybí řádek' => [['code' => 'Ok', 'durations' => [[1, 1]], 'distances' => [[1, 1]]], 200],
     'kratší řádek' => [['code' => 'Ok', 'durations' => [[1, 1], [1]], 'distances' => [[1, 1], [1]]], 200],
+    'řádek navíc' => [['code' => 'Ok', 'durations' => [[1, 1], [1, 1], [1, 1]], 'distances' => [[1, 1], [1, 1], [1, 1]]], 200],
+    'sloupec navíc' => [['code' => 'Ok', 'durations' => [[1, 1, 1], [1, 1, 1]], 'distances' => [[1, 1, 1], [1, 1, 1]]], 200],
+    'řádky nejsou seznam' => [['code' => 'Ok', 'durations' => ['a' => [1, 1], 'b' => [1, 1]], 'distances' => [[1, 1], [1, 1]]], 200],
     'doba bez vzdálenosti' => [['code' => 'Ok', 'durations' => [[1, 1], [1, 1]], 'distances' => [[1, null], [1, 1]]], 200],
     'záporná doba' => [['code' => 'Ok', 'durations' => [[1, -1], [1, 1]], 'distances' => [[1, 1], [1, 1]]], 200],
 ]);

@@ -51,12 +51,6 @@ final class OsrmClient
         Log::warning('OSRM vrátil nečekanou odpověď.', ['status' => $response->status(), 'code' => is_string($code) ? $code : null]);
     }
 
-    /** @phpstan-assert-if-true int|float $value */
-    public static function isLength(mixed $value): bool
-    {
-        return (is_int($value) || is_float($value)) && $value >= 0;
-    }
-
     /** OSRM chce pořadí délka, šířka. Šest desetinných míst je přesnost na decimetry. */
     private static function coordinate(GeoPoint $point): string
     {

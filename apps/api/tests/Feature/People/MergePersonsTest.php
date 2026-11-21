@@ -2,9 +2,11 @@
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Company\Company;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\MergePersons;
@@ -72,6 +74,8 @@ it('po sloučení má výsledný člověk identifikátory a role obou bez duplic
         ->and($merged['roles'])->toBe(['colleague', 'customer'])
         ->and($merged['person']->display_name)->toBe('Jana Horáková')
         ->and($merged['person']->nameShapes())->toEqual(['short_name' => 'Horáková', 'initial' => 'H', 'name_forms' => array_slice(mergeForms('Horáková'), 2)])
+        // Bez příznaků u žádného z nich zůstanou výchozí a bez kontaktů zůstane `null`, ne prázdný seznam.
+        ->and($merged['person']->only(['reply_mode', 'contact_refused', 'unverified_contacts']))->toBe(['reply_mode' => ReplyMode::Normal, 'contact_refused' => false, 'unverified_contacts' => null])
         // Starý záznam zůstane jako přesměrování, bez rolí a identifikátorů.
         ->and($old)->toMatchArray(['roles' => [], 'identifiers' => []])
         ->and($old['person']->version)->toBe($versions[0] + 1)
@@ -109,6 +113,13 @@ it('neověřené kontakty sloučí, u druhu vyhraje výsledný a kontakt, který
     People::run($a, new RecordUnverifiedContact($other, null, ['phone' => '+420602111222']));
     expect(merge($a, $other, $into)->ok())->toBeTrue()
         ->and(People::load($a, $into)['person']->unverified_contacts)->toEqual(['email' => 'jana@example.cz', 'phone' => '+420602111222']);
+
+    // Jediný neověřený kontakt, který výsledný dostane jako identifikátor, se zahodí a zůstane `null`.
+    $lone = People::create($a, 'Karel Malý', '+420777000444');
+    $five = People::create($a, 'K. Malý', '+420777000555');
+    People::run($a, new RecordUnverifiedContact($lone, null, ['phone' => '+420777000555']));
+    expect(merge($a, $five, $lone)->ok())->toBeTrue()
+        ->and(People::load($a, $lone)['person']->unverified_contacts)->toBeNull();
 });
 
 it('„mluvím jen já“ a zákaz kontaktu platí, když je má aspoň jeden z lidí', function (bool $onInto) {
@@ -132,7 +143,7 @@ it('čtení přes staré ID vede na výsledného člověka, i přes víc slouče
     merge($a, $first, $second);
     merge($a, $second, $third);
 
-    expect(CompanyContext::run($a->id, fn () => [PersonMerge::currentId($first), PersonMerge::currentId(strtoupper($second)), PersonMerge::currentId($third), PersonMerge::currentId('neni-uuid')]))
+    expect(CompanyContext::run($a->id, fn () => [PersonMerge::currentId($first), PersonMerge::currentId(strtoupper($second)), PersonMerge::currentId(strtoupper($third)), PersonMerge::currentId('neni-uuid')]))
         ->toBe([$third, $third, $third, 'neni-uuid'])
         ->and(People::load($a, $third)['identifiers'])->toBe(['phone:+420777000111', 'phone:+420777000222', 'phone:+420777000333']);
 });
@@ -161,8 +172,46 @@ it('sloučit člověka se sebou nejde a slučuje jen řemeslník', function () {
 
     expect(merge($a, $into, strtoupper($into))->rejectionCode(''))->toBe('same_person')
         ->and(merge($a, $from, $into, Actor::system($a->id))->rejectionCode(''))->toBe('tradesman_only')
-        ->and(merge($a, $from, $into, Actor::customerLink($a->id, $from))->ok())->toBeFalse()
+        ->and(merge($a, $from, $into, Actor::customerLink($a->id, $from))->rejectionCode(''))->toBe('forbidden_for_customer')
         ->and(People::count($a, 'person_merges'))->toBe(0);
+});
+
+it('Bára sloučení jen navrhne, i s povolenou oblastí: nic se nesloučí', function () {
+    [$a] = Companies::two();
+    $into = People::create($a, 'Jana Horáková', '+420777000111');
+    $from = People::create($a, 'Jana H.', '+420777000222');
+    $member = Companies::user();
+    Companies::addMember($a, $member);
+    $assistant = Actor::assistantFor($a->id, $member->id)->under(VerdictCeiling::gate(Verdict::ExecuteAndNotify, $into, true));
+
+    $result = merge($a, $from, $into, $assistant);
+
+    expect($result->rejectionCode(''))->toBe(VerdictCeiling::ABOVE_CEILING)
+        ->and($result->data['risk_class'])->toBe('always_confirm')
+        ->and(People::count($a, 'person_merges'))->toBe(0)
+        ->and(People::load($a, $from)['identifiers'])->toBe(['phone:+420777000222']);
+});
+
+it('sloučení dvou lidí beze jména nikoho nepojmenuje', function () {
+    [$a] = Companies::two();
+    $into = People::messageFrom($a, '+420777000111');
+    $from = People::messageFrom($a, '+420777000222');
+    $events = count(People::events($a));
+
+    expect(merge($a, $from, $into)->ok())->toBeTrue()
+        ->and(People::load($a, $into)['person']->display_name)->toBeNull()
+        ->and(array_column(array_slice(People::events($a), $events), 'type'))->toBe(['person.merged']);
+});
+
+it('přesměrování odmítne cyklus, který by do databáze zapsal někdo jiný než sloučení', function () {
+    [$a] = Companies::two();
+    $first = People::create($a, 'Jana Horáková', '+420777000111');
+    $second = People::create($a, 'Jana H.', '+420777000222');
+    foreach ([[$first, $second], [$second, $first]] as [$from, $into]) {
+        People::run($a, new InsertRow('person_merges', ['id' => (string) Str::uuid7(), 'company_id' => $a->id, 'from_person_id' => $from, 'into_person_id' => $into, 'merged_by' => MERGE_TRADESMAN]));
+    }
+
+    expect(fn () => CompanyContext::run($a->id, fn () => PersonMerge::currentId($first)))->toThrow(LogicException::class, 'cyklus');
 });
 
 it('odmítnutí kteréhokoli kroku vrátí celé sloučení, nic se nezmění', function () {

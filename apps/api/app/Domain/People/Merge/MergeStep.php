@@ -14,6 +14,9 @@ use App\Support\Registry\Named;
  * sloučeného člověka na výsledný. Každá taková doména je modul za tímto rozhraním, registrovaný pod
  * {@see PeopleServiceProvider::MERGE_STEPS}; jádro sloučení ({@see MergePersons}) projde všechny kroky
  * a podle domény se nevětví.
+ *
+ * Krok přesouvá jen odkazy své domény, které v transakci sloučení vidí. Zápis přes staré ID souběžný se
+ * sloučením (nebo po něm) krok neřeší: odmítnutí `person_merged` a čekání na zámek člověka přidá #1113.
  */
 interface MergeStep extends Named
 {

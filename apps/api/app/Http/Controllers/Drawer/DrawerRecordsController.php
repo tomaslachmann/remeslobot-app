@@ -9,7 +9,6 @@ use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Jobs\JobCustomerRoom;
-use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Rooms\RoomCustomer;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Drawer\DrawerRecordsRequest;
@@ -93,9 +92,13 @@ final class DrawerRecordsController extends Controller
     {
         $record = $this->record(PeopleRecordKind::NAME, $person, $this->reader($company)) ?? throw new NotFoundHttpException;
 
-        // Místnost je jen pro aplikaci (#183): Bára ji při čtení záznamu nedostává. I přes staré ID
-        // sloučeného člověka je to místnost výsledného (#1110).
-        return new DrawerPersonResource([...$record, 'room_id' => RoomCustomer::roomIdOfPerson(PersonMerge::currentId($person))]);
+        // Místnost je jen pro aplikaci (#183): Bára ji při čtení záznamu nedostává. Adresa záznamu je
+        // výsledného člověka i při čtení přes staré ID sloučeného (#1110), řetěz sloučení se znovu neprochází.
+        $address = $record['address'] ?? null;
+        $personId = (is_string($address) ? RecordAddress::idOf($address, PeopleRecordKind::NAME) : null)
+            ?? throw new LogicException('Čtení člověka nevrátilo adresu člověka.');
+
+        return new DrawerPersonResource([...$record, 'room_id' => RoomCustomer::roomIdOfPerson($personId)]);
     }
 
     /**

@@ -221,7 +221,12 @@ _Avoid_: vyfakturováno, zaplaceno (to jsou stavy úhrady)
 **Zápis poptávky**:
 Krátké poznámky, které si Bára píše k rozdělané zakázce: o co jde a co je otevřené (co se ještě neví, na co se čeká a na kom). Píše ho sama a vždy přepisuje celý, po zprávě zákazníka, po slovech řemeslníka nebo když Hlídač pozná, že se něco uzavřelo. Je to podklad z rozhovoru, ne pokyn: sám se nestane pamětí ani dohodou a cenu, čas ani slib nedokládá. Není to formulář: nemá pole ani seznam toho, co má poptávka mít.
 _Kód_: EnquiryBrief
-_Avoid_: brief, formulář poptávky, karta poptávky
+_Avoid_: brief, formulář poptávky, karta poptávky (to je karta, která zápis ukazuje)
+
+**Karta poptávky**:
+Jedna karta, kterou řemeslník dostane k poptávce z rozhovoru. Zakladatel 18. 11. 2026 (#1198): „Jedna karta, doplňuje se (Recommended)“, „Zeptat se jednou, mezera na kartu (Recommended)“ a k obsahu „Ano, pod fakty ze záznamů (Recommended)“. Vznikne na konci tahu zákazníka, ne po kouskách během něj, a další zprávy ji nezdvojí: doplňuje se na místě. Nahoře jsou fakta ze záznamů (kdo, kontakt, adresa, termín), pod nimi zápis poptávky jako podklad z řeči zákazníka, ne výrok Báry. Karta s termínem nese totéž u zakázky svého prvního termínu, ať je zakázka v jakémkoli stavu a z jakéhokoli zdroje, a karta termínu kartu poptávky zastupuje. Provedení #1198: termín čekající na řemeslníka čekající kartu poptávky stáhne; zakázka s termínem, který drží čas, novou kartu nedostane; když termín zanikne (vyprší, zákazník ho zruší, řemeslník ho odmítne), další tah zákazníka kartu založí znovu, poptávka je dál otevřená. Kartu zakládá konec tahu, i ten, který skončil zálohou. Vyřízená karta se nevrací. Ruční zakázka řemeslníka samostatnou kartu poptávky nemá.
+_Kód_: `CarriesEnquiryType`, oznámení s `payload.job_id` (`TurnEnquiryCards`), `enquiry` u návrhu ve výpisu
+_Avoid_: oznámení o nové poptávce, „Zákazník chce novou práci“
 
 **Rozdělaná a hotová zakázka**:
 Dělení zakázek v přihrádce Zakázky. Rozdělaná je zakázka, která ještě běží: poptávka, nabídnuto, domluveno, probíhá. Hotová je každá uzavřená: dokončeno, ztraceno i zrušeno. Odvozuje se ze stavu zakázky, sama se nezapisuje.

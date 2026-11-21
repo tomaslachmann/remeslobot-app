@@ -207,7 +207,7 @@ it('nabídka s nepoužitelným place_id uložení nezastaví: adresa se uloží 
         ->and($job->offeredPlaceIds())->toBe([]);
 });
 
-it('zákazníkovi bez otevřené zakázky založí poptávku s názvem od Báry, řemeslník o ní dostane zprávu a adresa je u ní', function () {
+it('zákazníkovi bez otevřené zakázky založí poptávku s názvem od Báry, řemeslník o ní dostane kartu poptávky a adresa je u ní', function () {
     $a = Companies::create('Hájek instalatérství');
     [$room, $customer] = AddressTurns::room($a);
     AddressTurns::offerKolin();
@@ -220,9 +220,9 @@ it('zákazníkovi bez otevřené zakázky založí poptávku s názvem od Báry,
         ->and($outcome->isError)->toBeFalse()
         ->and($outcome->text)->toStartWith('Zákazník neměl otevřenou zakázku')->toContain($jobs[0]['id'], 'place_id place-kolin')
         ->and($outcome->reachedTradesman)->toBe(OpenEnquiryTool::REACHED)
-        ->and($outcome->proposalId)->not->toBeNull()
-        ->and(AddressTurns::notices($a))->toHaveCount(1)
-        ->and(AddressTurns::notices($a)[0])->toContain('Oprava kohoutku')->not->toContain('Dlouhá');
+        // Kartu založí konec tahu, ne nástroj (#1198); adresu nese karta z místa realizace, ne v textu.
+        ->and($outcome->proposalId)->toBeNull()
+        ->and(AddressTurns::notices($a))->toBe(['Nová poptávka: Oprava kohoutku']);
 });
 
 it('bez otevřené zakázky a bez názvu nic nezaloží, neuloží a adresu nikam neposílá', function () {

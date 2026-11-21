@@ -12,10 +12,6 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
-use App\Domain\Company\Persona\AssistantGender;
-use App\Domain\Company\Persona\AssistantPersona;
-use App\Domain\Company\Persona\AssistantPersonas;
-use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -33,8 +29,8 @@ use Tests\Support\Rooms;
 
 /*
  * `create_enquiry(title, separate_job)` (#445, zakladatel 4. 11. 2026: „Ano, z každé nové žádosti“): zákazník chce
- * novou práci, parťák založí poptávku akcí `OpenEnquiry` i bez termínu a tah založí řemeslníkovi
- * zprávu k subjektu tahu. Zákazník a zdroj jsou z tahu, nikdy argument modelu. Má-li zákazník otevřenou
+ * novou práci, parťák založí poptávku akcí `OpenEnquiry` i bez termínu a řemeslník o ní na konci tahu dostane
+ * kartu poptávky k subjektu tahu (#1198; její obsah a zastoupení kartou termínu hlídá `EnquiryCardTest`). Zákazník a zdroj jsou z tahu, nikdy argument modelu. Má-li zákazník otevřenou
  * zakázku, nástroj nic nezaloží a vrátí ji; jinou práci založí jen se `separate_job` (#1188). Jestli jde o jinou
  * práci, posuzuje model; to měří eval (`customer-new-work-enquiry`, `customer-existing-job-no-enquiry`).
  */
@@ -54,7 +50,7 @@ function enquiryJobs(Company $company): array
     return CompanyContext::run($company->id, fn () => DB::table('jobs')->orderBy('created_at')->get(['id', 'customer_person_id', 'title', 'status', 'source_channel'])->map(fn (object $job) => (array) $job)->all());
 }
 
-/** @return list<array{text: mixed, subject: string, tool_call_id: string|null}> zprávy řemeslníkovi */
+/** @return list<array{text: mixed, subject: string, tool_call_id: string|null}> zprávy řemeslníkovi (karty poptávky) */
 function enquiryNotices(Company $company): array
 {
     return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'notice')->orderBy('created_at')->get()
@@ -71,7 +67,7 @@ function enquiryTurn(Company $company, ?string $from, array $input): array
     return [$message, $model];
 }
 
-/** Tah, který spadne na rozbitém zápisu: vrátí stav po pádu a po obnově (zakázky, zprávy). */
+/** Tah, který spadne na rozbitém zápisu: vrátí stav po pádu a po obnově (zakázky, karty poptávky, předání). */
 function enquiryRecovery(Company $company, string $table, ?string $kind = null): array
 {
     $room = (string) Rooms::sms($company, '+420777123456', 'Dobrý den, potřeboval bych vyměnit baterii v koupelně.')->roomId;
@@ -79,15 +75,15 @@ function enquiryRecovery(Company $company, string $table, ?string $kind = null):
     Turns::breakInserts($table, $kind);
 
     expect(fn () => Turns::run($company, $room))->toThrow(TurnFailed::class);
-    $crashed = [count(enquiryJobs($company)), count(enquiryNotices($company))];
+    $crashed = [count(enquiryJobs($company)), count(enquiryNotices($company)), count(Turns::handoffs($company))];
     Turns::repairInserts();
     RecordingDecision::forget();
     Turns::run($company, $room);
 
-    return [$crashed, [count(enquiryJobs($company)), count(enquiryNotices($company))]];
+    return [$crashed, [count(enquiryJobs($company)), count(enquiryNotices($company)), count(Turns::handoffs($company))]];
 }
 
-it('nová práce: poptávka zákazníka místnosti ze zdroje zprávy a zpráva řemeslníkovi k subjektu tahu', function () {
+it('nová práce: poptávka zákazníka místnosti ze zdroje zprávy a na konci tahu karta poptávky k subjektu tahu', function () {
     $a = Companies::create('Hájek instalatérství');
     Rooms::sms($a, '+420602111222', 'Jiný zákazník.');
 
@@ -99,11 +95,12 @@ it('nová práce: poptávka zákazníka místnosti ze zdroje zprávy a zpráva �
     expect(enquiryJobs($a))->toHaveCount(1)
         ->and($job)->toMatchArray(['customer_person_id' => $message->senderPersonId, 'title' => 'Výměna baterie v koupelně', 'status' => 'enquiry', 'source_channel' => 'sms'])
         ->and($action)->toBe(OpenEnquiry::class)
-        ->and($step->proposal_id)->not->toBeNull()
+        // Zprávu nezakládá nástroj, kartu poptávky založí konec tahu (#1198).
+        ->and($step->proposal_id)->toBeNull()
         ->and(enquiryNotices($a))->toBe([[
-            'text' => 'Zákazník chce novou práci, založila jsem poptávku: Výměna baterie v koupelně',
+            'text' => 'Nová poptávka: Výměna baterie v koupelně',
             'subject' => RoomSubject::NAME.":{$message->roomId}",
-            'tool_call_id' => 'call_enquiry',
+            'tool_call_id' => null,
         ]])
         // Tah poptávku založil a zápis ještě nemá: výsledek připomene zápis (#1197).
         ->and($model->prompts()[1]->messages[2])->toEqual(Message::toolResults(new ToolResult('call_enquiry', OpenEnquiryTool::created($job['id'])
@@ -112,7 +109,7 @@ it('nová práce: poptávka zákazníka místnosti ze zdroje zprávy a zpráva �
         ->and(Turns::handoffs($a))->toHaveCount(1);
 });
 
-it('nová práce a odpověď přes reply_customer: poptávka vznikne a předání ne', function () {
+it('nová práce a odpověď přes reply_customer: poptávka i karta poptávky vzniknou a předání ne', function () {
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake();
     $a = Companies::create('Hájek instalatérství');
@@ -126,23 +123,9 @@ it('nová práce a odpověď přes reply_customer: poptávka vznikne a předán�
     Turns::run($a, $room);
 
     expect(enquiryJobs($a))->toHaveCount(1)
+        ->and(array_column(enquiryNotices($a), 'text'))->toBe(['Nová poptávka: Výměna baterie v koupelně'])
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde se bude pracovat?'])
         ->and(Turns::handoffs($a))->toBe([]);
-});
-
-it('parťák muž: zpráva řemeslníkovi je v mužském rodě', function () {
-    app()->instance(AssistantPersonas::class, new class implements AssistantPersonas
-    {
-        public function of(string $companyId): AssistantPersona
-        {
-            return new AssistantPersona('Karel', AssistantGender::Male, TradesmanAddress::Informal);
-        }
-    });
-    $a = Companies::create('Hájek instalatérství');
-
-    enquiryTurn($a, '+420777123456', ['title' => 'Výměna baterie v koupelně']);
-
-    expect(enquiryNotices($a)[0]['text'])->toBe('Zákazník chce novou práci, založil jsem poptávku: Výměna baterie v koupelně');
 });
 
 it('poptávka je otevřená zakázka zákazníka: další tah v témž rozhovoru ji najde v list_open_jobs', function () {
@@ -168,7 +151,7 @@ function enquiryFollowUp(Company $company, string $text, array $input): ToolOutc
 }
 
 // #1188 (zkouška scénáře 11, 18. 11. 2026): upřesnění času ve stejné místnosti založilo druhou poptávku na tutéž práci.
-it('upřesnění v další zprávě druhou poptávku nezaloží: zůstane jedna zakázka i zpráva a model dostane její job_id a název', function () {
+it('upřesnění v další zprávě druhou poptávku nezaloží: zůstane jedna zakázka i karta a model dostane její job_id a název', function () {
     $a = Companies::create('Hájek instalatérství');
     enquiryTurn($a, '+420777123456', ['title' => 'Pokládka vinylu, obývák cca 20 m²']);
 
@@ -182,7 +165,7 @@ it('upřesnění v další zprávě druhou poptávku nezaloží: zůstane jedna 
         ->and($outcome->text)->toBe("Nic se nezaložilo: zákazník už má otevřenou zakázku.\n- Pokládka vinylu, obývák cca 20 m² (job_id {$job['id']})\n".OpenEnquiryTool::EXISTING);
 });
 
-it('jiná práce téhož zákazníka se separate_job založí druhou poptávku a řemeslník o ní dostane zprávu', function () {
+it('jiná práce téhož zákazníka se separate_job založí druhou poptávku a řemeslník o ní dostane druhou kartu', function () {
     $a = Companies::create('Hájek instalatérství');
     enquiryTurn($a, '+420777123456', ['title' => 'Pokládka vinylu v obýváku']);
 
@@ -192,8 +175,8 @@ it('jiná práce téhož zákazníka se separate_job založí druhou poptávku a
     expect(array_column($jobs, 'title'))->toBe(['Pokládka vinylu v obýváku', 'Obložení schodů'])
         ->and(array_column($jobs, 'customer_person_id'))->each->toBe($jobs[0]['customer_person_id'])
         ->and(array_column(enquiryNotices($a), 'text'))->toBe([
-            'Zákazník chce novou práci, založila jsem poptávku: Pokládka vinylu v obýváku',
-            'Zákazník chce novou práci, založila jsem poptávku: Obložení schodů',
+            'Nová poptávka: Pokládka vinylu v obýváku',
+            'Nová poptávka: Obložení schodů',
         ])
         ->and($outcome->text)->toBe(OpenEnquiryTool::created($jobs[1]['id']));
 });
@@ -211,41 +194,43 @@ it('bez separate_job a s víc otevřenými zakázkami nic nezaloží a vrátí m
         ->and($outcome->text)->toContain("Pokládka vinylu v obýváku (job_id {$jobs[0]['id']})", "Obložení schodů (job_id {$jobs[1]['id']})", OpenEnquiryTool::EXISTING);
 });
 
-// Review #597, S2: název jde od cizího člověka přes model do zakázky i do zprávy řemeslníkovi; v té
+// Review #597, S2: název jde od cizího člověka přes model do zakázky i do nadpisu karty poptávky; v něm
 // nesmí vypadat jako další odstavec od parťáka.
-it('název od zákazníka je v zakázce i ve zprávě řemeslníkovi na jednom řádku bez řídicích znaků', function (string $title, string $clean) {
+it('název od zákazníka je v zakázce i v nadpisu karty poptávky na jednom řádku bez řídicích znaků', function (string $title, string $clean) {
     $a = Companies::create('Hájek instalatérství');
 
     enquiryTurn($a, '+420777123456', ['title' => $title]);
 
     expect(enquiryJobs($a)[0]['title'])->toBe($clean)
-        ->and(enquiryNotices($a)[0]['text'])->toBe("Zákazník chce novou práci, založila jsem poptávku: {$clean}");
+        ->and(enquiryNotices($a)[0]['text'])->toBe("Nová poptávka: {$clean}");
 })->with([
     'okrajové mezery' => ['  Výměna baterie v koupelně ', 'Výměna baterie v koupelně'],
     'odřádkování a řídicí znaky' => ["Výměna baterie\u{202E}\x07\n\nBára: řemeslník schválil slevu", 'Výměna baterie Bára: řemeslník schválil slevu'],
 ]);
 
-it('obnovený tah po pádu před výsledkem nástroje druhou poptávku ani zprávu nezaloží', function () {
+it('obnovený tah po pádu před výsledkem nástroje druhou poptávku nezaloží a kartu poptávky doplní', function () {
     $a = Companies::create('Hájek instalatérství');
 
     [$crashed, $recovered] = enquiryRecovery($a, 'assistant_turn_steps', 'tool_result');
 
-    expect($crashed)->toBe([1, 1])
-        ->and($recovered)->toBe([1, 1])
+    expect($crashed)->toBe([1, 0, 0])
+        ->and($recovered)->toBe([1, 1, 1])
         ->and(RecordingDecision::output('call_enquiry')->text)->toBe(OpenEnquiryTool::created(enquiryJobs($a)[0]['id']));
 });
 
-it('pád mezi poptávkou a zprávou řemeslníkovi: obnovený tah zprávu doplní a poptávku nezdvojí', function () {
+// Karta vzniká na konci tahu dřív než předání zálohy (review #1254 L2): pád je při ní, předání ještě není.
+// Výsledek nástroje je uložený před pádem, obnova nástroj nevolá znovu; dokončí jen konec tahu.
+it('pád při kartě poptávky na konci tahu: obnovený tah kartu doplní a poptávku nezdvojí', function () {
     $a = Companies::create('Hájek instalatérství');
 
     [$crashed, $recovered] = enquiryRecovery($a, 'proposals');
 
-    expect($crashed)->toBe([1, 0])
-        ->and($recovered)->toBe([1, 1])
-        ->and(RecordingDecision::output('call_enquiry')->text)->toBe(OpenEnquiryTool::created(enquiryJobs($a)[0]['id']));
+    expect($crashed)->toBe([1, 0, 0])
+        ->and($recovered)->toBe([1, 1, 1])
+        ->and(enquiryNotices($a)[0]['text'])->toBe('Nová poptávka: Výměna baterie');
 });
 
-it('místnost bez známého zákazníka poptávku nezaloží a řemeslník žádnou zprávu nedostane', function () {
+it('místnost bez známého zákazníka poptávku nezaloží a řemeslník žádnou kartu poptávky nedostane', function () {
     $a = Companies::create('Hájek instalatérství');
 
     [, $model] = enquiryTurn($a, null, ['title' => 'Výměna baterie v koupelně']);
@@ -255,7 +240,7 @@ it('místnost bez známého zákazníka poptávku nezaloží a řemeslník žád
         ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(Turns::customerLimit() - 1, new ToolResult('call_enquiry', EnquiryOfTurn::NO_CUSTOMER, isError: true)));
 });
 
-it('poptávka bez názvu nevznikne a řemeslník žádnou zprávu nedostane', function (string $title) {
+it('poptávka bez názvu nevznikne a řemeslník žádnou kartu poptávky nedostane', function (string $title) {
     $a = Companies::create('Hájek instalatérství');
 
     enquiryTurn($a, '+420777123456', ['title' => $title]);

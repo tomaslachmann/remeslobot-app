@@ -10,7 +10,6 @@ use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Tools\Placeholders\ClaimText;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
-use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyDraft;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -23,12 +22,15 @@ use App\Support\Tenancy\CompanyContext;
  * z brány, kontrakt zástupných míst a kontrolní volání. Projde jen celé. Tvrzení bez opory a porušený kontrakt
  * jsou chyby kontraktu (kontrola neběží, nic neodejde), strop z brány a nález kontroly jsou nálezy. Místnost,
  * druh kontroly, pokusy a to, jestli text odejde hned, dává volající ({@see CheckedTextScope}). Dnes je to
- * odpověď `reply_customer` ({@see ReplyDraft}), v A2 nástroj myšlení. Nic neposílá.
+ * odpověď `reply_customer` (`ReplyDraft`), v A2 nástroj myšlení. Nic neposílá.
  *
  * Hotový text je `text` s doplněnými frázemi (zákazník ho dostane a řemeslník ho na kartě vidí), `draft` (text
  * modelu se zástupnými místy `{claim:n}`) a `claims` (tvrzení, jak je poslal model).
  *
- * TODO(#1281): texty pro model mluví o odpovědi; zahajovaná zpráva z myšlení (A2) je dostane od volajícího.
+ * TODO(#1281): texty pro model mluví o odpovědi; zahajovaná zpráva z myšlení (A2) je dostane od volajícího. Jsou na
+ * čtyřech místech: nález stropu brány v {@see of()} (`ReplyCustomerTool::NOT_SENT` a „Odpověď neodešla.“), oba
+ * výsledky {@see unsupported()} (konec tahu „věc převezme řemeslník“ popisuje zálohu předání, kterou myšlení nemá,
+ * a další pokus) a nález kontroly v {@see afterCheck()}.
  *
  * Bere se z kontejneru až při volání (registr rozhodnutí brány závisí na nástrojích).
  */

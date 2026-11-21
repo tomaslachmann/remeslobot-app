@@ -30,7 +30,7 @@ use App\Support\Tenancy\CompanyContext;
  * tvrzení: kontrola je nehodnotí, jen se o ně odpověď opírá, a tvrzení s `rests_on` platí jen v tahu,
  * který ten podklad doopravdy dostal. Za koho parťák mluví (#1061), aby kontrola poznala, že „pan Hájek“
  * je řemeslník. Co v tahu doložil sám nástroj ({@see CheckEvidence}, #1208), třeba pohled do kalendáře.
- * Zvlášť dává zprávy zákazníka z rozhovoru ({@see customerSaid()}, #1208).
+ * Zvlášť dává zprávy zákazníka z rozhovoru ({@see customerSaidIn()}, #1208).
  *
  * @phpstan-import-type Envelope from HistoryEnvelope
  */
@@ -59,16 +59,8 @@ final readonly class CheckFacts
      * ({@see HistoryEnvelope}), i s příznakem karantény: zpráva podezřelá z injekce nic nedokládá. Kód text nečte,
      * jen ho předá. Místnost, která zmizela, zprávy nemá.
      *
-     * @return list<Envelope>
-     */
-    public function customerSaid(AssistantTurn $turn): array
-    {
-        return $this->customerSaidIn($turn, $turn->subjectId);
-    }
-
-    /**
-     * Totéž z místnosti `$roomId`, kterou dává volající (#1281: text z myšlení jde do místnosti zákazníka ze složky,
-     * ne do subjektu tahu).
+     * Místnost dává volající (#1281: odpověď v rozhovoru píše do místnosti subjektu tahu, text z myšlení do místnosti
+     * zákazníka ze složky).
      *
      * @return list<Envelope>
      */

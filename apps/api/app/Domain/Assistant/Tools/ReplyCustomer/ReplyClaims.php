@@ -64,6 +64,8 @@ final readonly class ReplyClaims implements ApprovedClaims
     public function inRoom(ToolCall $call, AssistantTurn $turn, string $roomId): array
     {
         // Druh smí číst i data firmy mimo scénář (#624), proto běží v kontextu firmy tahu.
+        // TODO(#1281): kanál je dál ze vstupu tahu (`TurnChannel::of()`); tah z podnětů vstup ze zpráv nemá a hodí
+        // výjimku, myšlení (A2) musí kanál dodat samo.
         return CompanyContext::run($turn->companyId, function () use ($call, $turn, $roomId): array {
             [$script, $resolved] = $this->resolved(
                 $this->script->for($turn->companyId, RoomCustomer::of($roomId), TurnChannel::of($turn), $turn->startedAt),

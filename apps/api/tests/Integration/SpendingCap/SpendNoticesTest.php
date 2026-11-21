@@ -121,7 +121,6 @@ function spendNoticeSteps(Company $company, int $soft = 10_000, int $nearHard = 
 function spendNoticeUnderSoftCapByOneCall(Company $company): void
 {
     test()->travelBack();
-    CompanySpends::spentToday($company, 0);
     CompanySpends::spent($company, (string) $company->today(), 5_000_000 - 2_000);
 }
 

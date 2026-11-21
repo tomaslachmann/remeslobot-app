@@ -89,7 +89,7 @@ it('neznámé číslo při omezeném a chybějícím přístupu je nevím; při 
 })->with([['limited', 'unknown'], ['none', 'unknown'], ['all', 'work']]);
 
 it('bez souhlasu a bez nastaveného hlavního tajemství vrátí nevím, ne pracovní', function () {
-    ['company' => $company] = CompanyDetailsApi::owner($this);
+    ['company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
     config(['contacts.master_secret' => null]);
     expect(classifyContact($company, $user->id)['classification'])->toBe('unknown');
 });
@@ -265,11 +265,46 @@ it('otázka neposune verzi synchronizace, vstup nabídnutí neprozradí člověk
     $this->withToken($token)->getJson("/api/companies/{$company}/contacts/questions")->assertExactJson(['questions' => []]);
 });
 
-it('serverové rozlišení odmítne uživatelský kontext a systém za řemeslníka neodpoví', function () {
+it('serverové rozlišení odmítne uživatelský kontext, systém za řemeslníka neodpoví a nabídnutí nenechá vstup', function () {
     ['company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
     $person = classifiedPerson($company);
     expect(fn () => CompanyContext::run($company, fn () => UserContext::run($user->id, fn () => app(ContactClassifier::class)->resolve('777 123 456', $user->id))))
         ->toThrow(LogicException::class);
-    $answer = app(Actions::class)->run(Actor::system($company), new ResolveContactConflict($user->id, $person, true));
-    expect($answer->rejectionCode(''))->toBe('invalid_contact_question');
+    // Chybné volání je chyba v kódu: nezapíše se nic, ani záznam se vstupem.
+    expect(fn () => app(Actions::class)->run(Actor::system($company), new ResolveContactConflict($user->id, $person, true)))->toThrow(LogicException::class);
+    // Vlastník mezitím nebyl aktivní člen: otázka nevznikne a vstup nabídnutí je prázdný.
+    $outsider = Companies::user();
+    $offer = app(Actions::class)->run(Actor::system($company), new ResolveContactConflict($outsider->id, $person));
+    expect($offer->data)->toBe(['asked' => false])
+        ->and(classifiedInputs($company, ResolveContactConflict::class))->not->toContain($person)->not->toContain($outsider->id);
+});
+
+it('zrušení označení smaže čekající otázku, jiné označené číslo člověka ji udrží', function () {
+    ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    classifiedSync($company, $user->id);
+    $first = classifiedHash($company, $user->id);
+    $second = classifiedHash($company, $user->id, '+420777123457');
+    classifiedPrivate($company, $user->id, $first);
+    classifiedPrivate($company, $user->id, $second);
+    $person = classifiedPerson($company);
+    app(Actions::class)->run(Actor::system($company), new AddPersonIdentifier($person, 'phone', '+420777123457'));
+    classifyContact($company, $user->id);
+    $url = "/api/companies/{$company}/contacts/privacy";
+    $questions = "/api/companies/{$company}/contacts/questions";
+    $this->withToken($token)->putJson($url, ['hmac' => $first, 'private' => false], IdempotencyKey::header())->assertOk();
+    $this->withToken($token)->getJson($questions)->assertExactJson(['questions' => [['person_id' => $person]]]);
+    $this->withToken($token)->putJson($url, ['hmac' => $second, 'private' => false], IdempotencyKey::header())->assertOk();
+    $this->withToken($token)->getJson($questions)->assertExactJson(['questions' => []]);
+});
+
+it('odebrání přístupu smaže i čekající otázky člena', function () {
+    ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    classifiedSync($company, $user->id);
+    classifiedPrivate($company, $user->id, classifiedHash($company, $user->id));
+    classifiedPerson($company);
+    expect(classifyContact($company, $user->id)['questions'])->toHaveCount(1);
+    $version = $this->withToken($token)->getJson("/api/companies/{$company}/contacts")->json('version');
+    $this->withToken($token)->putJson("/api/companies/{$company}/contacts", ['access' => 'none', 'added' => [], 'removed' => [], 'version' => $version], IdempotencyKey::header())->assertOk();
+    $left = CompanyContext::run($company, fn () => UserContext::run($user->id, fn () => DB::table('contact_questions')->count()));
+    expect($left)->toBe(0);
 });

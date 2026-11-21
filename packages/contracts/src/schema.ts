@@ -104,6 +104,8 @@ export interface paths {
         /**
          * Výslovně označí vlastní kontakt jako soukromý, nebo označení zruší.
          *     HMAC má stejný klíč jako synchronizace; samotný sync soukromý kontakt nikdy nevytvoří
+         * @description Opakování se stejným `Idempotency-Key` po pozdější synchronizaci kontaktů vrátí 422
+         *     `idempotency_key_reused`: změna už proběhla (vstup se vyprázdnil), telefon jen načte stav.
          */
         put: operations["contacts.privacy"];
         post?: never;
@@ -141,6 +143,8 @@ export interface paths {
         /**
          * Je soukromý člověk současně zákazník? true = pro práci, false = soukromý i jako zákazník.
          *     Odpověď platí pro člověka (všechna jeho čísla), otázka se už neopakuje
+         * @description Opakování se stejným `Idempotency-Key` po pozdější synchronizaci kontaktů vrátí 422
+         *     `idempotency_key_reused`: změna už proběhla (vstup se vyprázdnil), telefon jen načte stav.
          */
         put: operations["contacts.answer"];
         post?: never;
@@ -2965,6 +2969,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @enum {string} */
                         access: "all" | "limited" | "none";
                         version: number;
                     };
@@ -3014,6 +3019,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @enum {string} */
                         access: "all" | "limited" | "none";
                         version: number;
                     };

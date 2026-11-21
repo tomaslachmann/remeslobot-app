@@ -82,6 +82,9 @@ final class ContactController extends Controller
      * Výslovně označí vlastní kontakt jako soukromý, nebo označení zruší.
      * HMAC má stejný klíč jako synchronizace; samotný sync soukromý kontakt nikdy nevytvoří.
      *
+     * Opakování se stejným `Idempotency-Key` po pozdější synchronizaci kontaktů vrátí 422
+     * `idempotency_key_reused`: změna už proběhla (vstup se vyprázdnil), telefon jen načte stav.
+     *
      * @throws Rejection
      */
     public function privacy(Request $request, Actions $actions, string $company): JsonResponse
@@ -113,6 +116,9 @@ final class ContactController extends Controller
     /**
      * Je soukromý člověk současně zákazník? true = pro práci, false = soukromý i jako zákazník.
      * Odpověď platí pro člověka (všechna jeho čísla), otázka se už neopakuje.
+     *
+     * Opakování se stejným `Idempotency-Key` po pozdější synchronizaci kontaktů vrátí 422
+     * `idempotency_key_reused`: změna už proběhla (vstup se vyprázdnil), telefon jen načte stav.
      *
      * @throws Rejection
      */

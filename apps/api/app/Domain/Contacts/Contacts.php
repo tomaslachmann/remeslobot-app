@@ -13,9 +13,9 @@ use App\Domain\People\Person;
 use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /** Hranice kontaktů: žádný seznam hashů ani klíč kolegy nesmí do aplikace. */
 final class Contacts
@@ -29,8 +29,9 @@ final class Contacts
     public static function memberId(): string
     {
         $userId = UserContext::active();
+        // Doménová výjimka jako u ostatních modulů (CalendarRecords): HTTP z ní udělá 404.
         if (Membership::activeFor($userId) === null) {
-            throw new NotFoundHttpException;
+            throw (new ModelNotFoundException)->setModel(Membership::class);
         }
 
         return $userId;
@@ -118,13 +119,15 @@ final class Contacts
         }
     }
 
-    /** Odebrání přístupu: zmizí všechno, co člen o svých kontaktech na server poslal. */
-    public static function forgetMember(ActionContext $context, string $userId): void
+    /**
+     * Odebrání přístupu: zmizí všechno, co člen o svých kontaktech na server poslal. Vstupy
+     * jeho dřívějších akcí vyprázdní `SyncContacts` sám na konci každé úspěšné dávky.
+     */
+    public static function forgetMember(string $userId): void
     {
         self::hashes($userId)->delete();
         self::privacy($userId)->delete();
         self::questions($userId)->delete();
-        self::forgetSyncInputs($context, $userId);
     }
 
     /**
@@ -133,11 +136,8 @@ final class Contacts
      */
     public static function forgetPerson(ActionContext $context, string $userId, Person $person): void
     {
-        /** @var list<string> $numbers */
-        $numbers = $person->identifiers()->where('type', 'phone')->pluck('value_normalized')->all();
-        if ($numbers !== [] && (self::hashes($userId)->exists() || self::privacy($userId)->exists())) {
-            $keys = app(ContactKeys::class);
-            $hashes = array_map(fn (string $number) => $keys->hash($userId, $number), $numbers);
+        if (self::hashes($userId)->exists() || self::privacy($userId)->exists()) {
+            $hashes = self::personHashes($userId, $person);
             self::hashes($userId)->whereIn('hmac', $hashes)->delete();
             self::privacy($userId)->whereIn('hmac', $hashes)->delete();
         }
@@ -145,12 +145,41 @@ final class Contacts
         self::forgetSyncInputs($context, $userId);
     }
 
+    /**
+     * Hashe telefonních čísel člověka klíčem člena, stejně jako je spočítá telefon. Bez čísel
+     * prázdný seznam a klíč se neodvozuje.
+     *
+     * @return list<string>
+     */
+    public static function personHashes(string $userId, Person $person): array
+    {
+        $keys = app(ContactKeys::class);
+        /** @var list<string> $numbers */
+        $numbers = $person->identifiers()->where('type', 'phone')->pluck('value_normalized')->all();
+
+        return array_map(fn (string $number) => $keys->hash($userId, $number), $numbers);
+    }
+
+    /** Má člen některé číslo člověka výslovně označené jako soukromé? */
+    public static function marksPrivate(string $userId, Person $person): bool
+    {
+        $hashes = self::personHashes($userId, $person);
+
+        return $hashes !== [] && self::privacy($userId)->whereIn('hmac', $hashes)->exists();
+    }
+
     /** @return list<array{person_id: string}> */
     public function pendingQuestions(): array
     {
-        /** @var list<string> $people */
-        $people = self::questions(self::memberId())->whereNull('use_for_work')->orderBy('id')->pluck('person_id')->all();
+        /** @var list<array{person_id: string}> $questions */
+        $questions = self::questions(self::memberId())->whereNull('use_for_work')->orderBy('id')
+            ->get(['person_id'])->map(function (object $row): array {
+                /** @var string $personId */
+                $personId = $row->person_id;
 
-        return array_map(fn (string $personId) => ['person_id' => $personId], $people);
+                return ['person_id' => (string) $personId];
+            })->all();
+
+        return $questions;
     }
 }

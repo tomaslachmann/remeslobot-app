@@ -11,18 +11,19 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Company\Membership;
-use App\Domain\Contacts\ContactKeys;
 use App\Domain\Contacts\Contacts;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
  * Jedna otázka pro člena a člověka: systém ji nabídne, řemeslník ji zodpoví. Bez hashů ve vstupu.
- * Vstup (člen a člověk) prozradí, kdo má koho jako soukromý kontakt, proto ho systémové nabídnutí
- * hned vyprázdní a odpovědi řemeslníka se vyprazdňují se vstupy synchronizace.
+ * Vstup (člen a člověk) prozradí, kdo má koho jako soukromý kontakt. Systémové nabídnutí proto
+ * nikdy neskončí odmítnutím se vstupem: vstup vyprázdní vždy a chybné volání je chyba v kódu,
+ * po které se nic nezapíše. Odpovědi řemeslníka se vyprazdňují se vstupy synchronizace.
  */
 final readonly class ResolveContactConflict implements Action, CustomerNever, ForgettableInput, FreeForUser
 {
@@ -30,24 +31,15 @@ final readonly class ResolveContactConflict implements Action, CustomerNever, Fo
 
     public function handle(ActionContext $context): array
     {
-        if (Membership::activeFor($this->userId) === null) {
-            throw new Rejection('member_required', 'Otázka patří aktivnímu členovi.');
-        }
-        $person = Person::query()->findOrFail($this->personId);
         Contacts::lock();
         if ($context->actor->kind === ActorKind::System) {
-            if ($this->useForWork !== null || UserContext::current() !== null) {
-                throw new Rejection('invalid_contact_question', 'Systém za řemeslníka neodpovídá.');
-            }
-            $asked = UserContext::run($this->userId, fn () => $this->ask($context, $person));
-            InvocationInput::clear($context, $context->invocationId, self::class);
-
-            return ['asked' => $asked];
+            return ['asked' => $this->offer($context)];
         }
         if ($context->actor->kind !== ActorKind::Tradesman || $context->actor->id !== $this->userId
             || Contacts::memberId() !== $this->userId || $this->useForWork === null) {
             throw new Rejection('answer_required', 'Otázku zodpoví jen její řemeslník.');
         }
+        $person = Person::query()->findOrFail($this->personId);
         /** @var object{id: string, use_for_work: bool|null}|null $question */
         $question = Contacts::questions($this->userId)->where('person_id', $person->id)->first();
         if ($question === null || $question->use_for_work !== null) {
@@ -59,16 +51,26 @@ final readonly class ResolveContactConflict implements Action, CustomerNever, Fo
         return ['asked' => false, 'use_for_work' => $this->useForWork];
     }
 
+    /** Nabídne otázku; člen, který mezitím přestal být aktivní, ani neexistující člověk ji nedostanou. */
+    private function offer(ActionContext $context): bool
+    {
+        if ($this->useForWork !== null || UserContext::current() !== null) {
+            throw new LogicException('Systém otázku jen nabízí v kontextu firmy, za řemeslníka neodpovídá.');
+        }
+        // `findOrFail` by skončil odmítnutím `missing_aggregate` a vstup by ve stopě zůstal.
+        $person = Person::query()->find($this->personId);
+        $asked = false;
+        if ($person instanceof Person && Membership::activeFor($this->userId) !== null) {
+            $asked = UserContext::run($this->userId, fn (): bool => $this->ask($context, $person));
+        }
+        InvocationInput::clear($context, $context->invocationId, self::class);
+
+        return $asked;
+    }
+
     private function ask(ActionContext $context, Person $person): bool
     {
-        if (! $person->roles()->where('role', PersonRole::Customer)->exists()) {
-            return false;
-        }
-        $keys = app(ContactKeys::class);
-        /** @var list<string> $numbers */
-        $numbers = $person->identifiers()->where('type', 'phone')->pluck('value_normalized')->all();
-        $hashes = array_map(fn (string $number) => $keys->hash($this->userId, $number), $numbers);
-        if (! Contacts::privacy($this->userId)->whereIn('hmac', $hashes)->exists()) {
+        if (! $person->roles()->where('role', PersonRole::Customer)->exists() || ! Contacts::marksPrivate($this->userId, $person)) {
             return false;
         }
         $added = DB::table('contact_questions')->insertOrIgnore([

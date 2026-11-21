@@ -112,6 +112,18 @@ function spendNoticeSteps(Company $company, int $soft = 10_000, int $nearHard = 
     }
 }
 
+/**
+ * Placené volání modelu zapisuje útratu ke dni, který určí databáze z jejího skutečného času
+ * (`now()` v SQL), ne z času zmrazeného `travelTo`. Test s voláním proto čas rozmrazí a útratu
+ * nasype na dnešek firmy; jinak by volání spadlo do jiného dne než hlídání (past z 21. 11. 2026).
+ * Volání stojí 2 000 mikro-USD, takže s ním je útrata přesně 100 Kč (měkký strop).
+ */
+function spendNoticeUnderSoftCapByOneCall(Company $company): void
+{
+    test()->travelBack();
+    CompanySpends::spent($company, (string) $company->today(), 5_000_000 - 2_000);
+}
+
 /** @return list<string> */
 function spendNoticesOf(string ...$thresholds): array
 {
@@ -369,8 +381,7 @@ it('placené volání modelu zařadí hlídání a oznámení přijde až z fron
     CompanySpends::rate('2026-10-01', 20_000);
     config(['ai.model' => 'claude-sonnet-5-5']);
     FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);
-    // Volání stojí 2 000 mikro-USD = 4 haléře; s ním je útrata přesně 100 Kč.
-    CompanySpends::spent($this->company, '2026-11-20', 5_000_000 - 2_000);
+    spendNoticeUnderSoftCapByOneCall($this->company);
 
     expect(ModelCallRecords::callFor($this->company)->text())->toBe('ok')
         ->and(spendNoticeTexts($this->company, $this->owner->id))->toBe([])
@@ -386,7 +397,7 @@ it('hlídání přežije rollback tahu: zařazuje se mimo jeho transakci', funct
     CompanySpends::rate('2026-10-01', 20_000);
     config(['ai.model' => 'claude-sonnet-5-5']);
     FakeModel::swap([Reply::withText('ok', new Usage(inputTokens: 1000))]);
-    CompanySpends::spent($this->company, '2026-11-20', 5_000_000 - 2_000);
+    spendNoticeUnderSoftCapByOneCall($this->company);
 
     DB::beginTransaction();
     ModelCallRecords::callFor($this->company);

@@ -4,7 +4,10 @@ use App\Domain\Company\Company;
 use App\Domain\Rules\Actions\AdoptRuleTemplates;
 use App\Domain\Rules\Book\RuleBook;
 use App\Domain\Rules\Book\RuleBookEntry;
+use App\Domain\Rules\RuleInEffect;
+use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleState;
+use App\Domain\Rules\Scopes\ScopeTypes;
 use App\Domain\Rules\Templates\RuleTemplate;
 use App\Domain\Rules\Templates\RuleTemplates;
 use App\Support\Tenancy\CompanyContext;
@@ -59,4 +62,12 @@ it('nahrazená verze, ukončená dohoda ani dohoda jiné firmy v něm nejsou', f
     Rules::id(Rules::agree($b, 'tone', 'company', null, 'Zákazníkům tykáme.'));
 
     expect(array_map(fn (RuleBookEntry $entry) => $entry->rule->versionId, ruleBook($a)))->toBe([$new]);
+});
+
+it('výchozí věta bez dohody rozsah ani popisek nemá, dohoda ano', function () {
+    $a = Companies::create('Hájek podlahy');
+    Rules::agree($a, 'tone', 'company', null, 'Zákazníkům tykám.');
+
+    expect(RuleInEffect::fallback('tone', 'Zákazníkovi vykáš.')->scopeLabel(app(ScopeTypes::class)))->toBeNull()
+        ->and(CompanyContext::run($a->id, fn () => app(RulesInEffect::class)->everything()[0]->scopeLabel(app(ScopeTypes::class))))->toBe('celá firma');
 });

@@ -5,7 +5,6 @@ namespace App\Domain\Assistant\Context\CustomerAgreements;
 use App\Domain\Assistant\Context\Dossier\DossierAgreements;
 use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Assistant\Tools\CustomerJobs;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Agreement\AgreementClaim;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\RoleAssignment;
 use App\Domain\Rules\Kinds\Free\FreeKind;
@@ -24,7 +23,7 @@ use Illuminate\Support\Str;
  * Hlídače ({@see DossierAgreements}). Dohody pro všechny zákazníky (rozsah firma) jdou do vrstvy 4 za scénář,
  * dohody jen pro tohoto zákazníka (jeho role, on sám, jeho otevřené zakázky) do vrstvy 5: prefix firmy tak zůstává
  * pro všechny zákazníky stejný. Každý řádek nese ID verze, o které se odpověď opře tvrzením `agreement`
- * ({@see AgreementClaim}). Zakázky jsou ty, které zákazník v tahu vidí ({@see CustomerJobs::open()}): zakázka
+ * (modul tvrzení v registru, jádro na něj neodkazuje). Zakázky jsou ty, které zákazník v tahu vidí ({@see CustomerJobs::open()}): zakázka
  * ke kontrole a její dohody tu nejsou. Skupiny rozsah nenabízí (`TODO(#260)`), proto je cíl bez nich jako ve
  * složce místnosti. Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
  */

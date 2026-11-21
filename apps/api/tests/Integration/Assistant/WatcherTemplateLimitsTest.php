@@ -9,6 +9,7 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\AssistantDecision;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ReceiptConfirmation\ReceiptConfirmationOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
@@ -22,6 +23,7 @@ use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -38,6 +40,8 @@ use Tests\Support\Outbound\ReminderTemplate;
  * |---|---|
  * | zákazník dnes dostal 3 zahájené zprávy, myšlení pošle šablonu | zpráva se stáhne (`initiated_limit`), řemeslník dostane otázku |
  * | myšlení pošle šablonu ve 20:00 | zpráva čeká ve frontě na okno firmy |
+ * | stejná šablona témuž zákazníkovi podruhé téhož dne | odmítnuto (`SAME_TODAY`) |
+ * | druhý den znovu potvrzení přijetí téže zprávy | odmítnuto (`NOTHING_TO_CONFIRM`), zákazník má jedno potvrzení |
  *
  * „Teď“ je pondělí 9. 11. 2026, okno firmy je otevřené od rána.
  */
@@ -56,12 +60,14 @@ afterEach(function () {
     Outbound::resetClock();
 });
 
-/** Myslící tah nad místností `$room`, který zákazníkovi potvrdí přijetí zprávy. */
-function receiptThought(Company $company, string $room): void
+/** Myslící tah nad místností `$room`, který zákazníkovi potvrdí přijetí zprávy a pak odpoví `$after`; vrátí model tahu. */
+function receiptThought(Company $company, string $room, Reply ...$after): FakeModel
 {
     CompanyActions::run($company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
-    FakeModel::swap([Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => ReceiptConfirmationTemplate::NAME, 'claims' => []], id: 'call_receipt')]);
+    $model = FakeModel::swap([Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => ReceiptConfirmationTemplate::NAME, 'claims' => []], id: 'call_receipt'), ...$after]);
     Turns::run($company, $room, AssistantMode::Watcher);
+
+    return $model;
 }
 
 function receiptMessage(Company $company, string $room): RoomMessage
@@ -111,4 +117,20 @@ it('šablona z myšlení ve 20:00: zpráva čeká ve frontě na okno firmy', fun
         ->and($queued->initiated_by)->toBe(InitiatedBy::Assistant)
         ->and($queued->held_until?->greaterThan($evening))->toBeTrue()
         ->and(receiptDecisions($company)[0]->kind)->toBe(DecisionKind::Acted);
+});
+
+it('stejná šablona podruhé téhož dne neodejde; druhý den potvrzení téže zprávy taky ne', function () {
+    $company = Companies::create('Hájek podlahy');
+    Outbound::at('2026-11-09 10:00');
+    $customer = Outbound::customer($company, 'sms');
+
+    receiptThought($company, $customer['room']);
+    Outbound::dispatch('2026-11-09 10:05');
+    $again = receiptThought($company, $customer['room'], ReplyTurns::silent());
+    Outbound::at('2026-11-10 10:00');
+    $nextDay = receiptThought($company, $customer['room'], ReplyTurns::silent());
+
+    expect(ReplyTurns::results($again)[0][0])->toStartWith(sprintf(SendCustomerTemplateTool::SAME_TODAY, ReceiptConfirmationTemplate::NAME))
+        ->and(ReplyTurns::results($nextDay)[0][0])->toStartWith(ReceiptConfirmationOffer::NOTHING_TO_CONFIRM)
+        ->and(receiptMessage($company, $customer['room'])->initiated_by)->toBe(InitiatedBy::Assistant);
 });

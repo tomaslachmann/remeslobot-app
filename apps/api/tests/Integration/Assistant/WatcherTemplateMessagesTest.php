@@ -14,7 +14,6 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
-use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ReceiptConfirmation\ReceiptConfirmationOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TomorrowConfirm\TomorrowConfirmOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Company\Company;
@@ -46,10 +45,10 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | dvě volání v jedné odpovědi | druhé odmítnuto bránou, odejde jedna zpráva |
  * | volný text bez `template_id` | odmítnuto bránou, zákazníkovi nic, krok tahu |
  * | „mluvím jen já“ | odmítnuto, `ask_for_decision` projde |
- * | stejná šablona témuž zákazníkovi podruhé téhož dne | odmítnuto |
  * | slibující šablona | z myšlení zatím neodejde (část 2: samostatnost po oblastech) |
  *
- * Čtvrtou zahájenou zprávu a zprávu ve 20:00 hlídá `WatcherTemplateLimitsTest`, tvrdý strop `WatcherSpendingCapTest`.
+ * Stejnou šablonu téhož dne, čtvrtou zahájenou zprávu a zprávu ve 20:00 hlídá `WatcherTemplateLimitsTest` (skutečné
+ * odchozí zprávy a hodiny databáze), tvrdý strop `WatcherSpendingCapTest`.
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
 
@@ -158,18 +157,6 @@ it('neutrální zpráva o přijetí: zákazník napsal a nic nedostal, zpráva o
         ->and(templateDecisions($company)[0]->kind)->toBe(DecisionKind::Acted);
 });
 
-it('zpráva o přijetí, když zákazník na svou zprávu už odpověď má: odmítnuto', function () {
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
-    RecordingOutbound::write($company, $room);
-
-    $model = templateTurn($company, $room, [templateCall(ReceiptConfirmationTemplate::NAME), ReplyTurns::silent()]);
-
-    expect([array_map(fn ($p) => $p->purpose, $model->prompts()), $model->remaining(), Turns::steps($company)])->toBe(['DEBUG']);
-    expect(ReplyTurns::results($model)[0][0])->toStartWith(ReceiptConfirmationOffer::NOTHING_TO_CONFIRM)
-        ->and(RecordingOutbound::$sent)->toBe([]);
-});
-
 it('dvě volání v jedné odpovědi: druhé odmítne brána a zákazník dostane jednu zprávu', function () {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
@@ -210,22 +197,6 @@ it('člověk v režimu „mluvím jen já“: šablona odmítnutá, otázka řem
         ->and(ReplyTurns::results($model)[1][0])->toStartWith(AskForDecisionTool::ASKED)
         ->and(array_map(fn (Proposal $card) => $card->type, templateCards($company)))->toBe(['question'])
         ->and(RecordingOutbound::$sent)->toBe([]);
-});
-
-it('stejná šablona témuž zákazníkovi podruhé téhož dne: odmítnuto, druhý den projde', function () {
-    $scene = Appointments::scene();
-    $appointment = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
-    $room = sceneRoom($scene);
-    $call = fn (string $id) => templateCall(TomorrowConfirmTemplate::NAME, [['kind' => 'appointment', 'id' => $appointment]], $id);
-
-    templateTurn($scene->company, $room, [$call('call_first')]);
-    $again = templateTurn($scene->company, $room, [$call('call_again'), ReplyTurns::silent()]);
-    $this->travelTo(Appointments::at('2026-11-10 10:00'));
-    templateTurn($scene->company, $room, [$call('call_next_day')]);
-
-    expect([array_map(fn ($p) => $p->purpose, $again->prompts()), $again->remaining(), Turns::steps($scene->company)])->toBe(['DEBUG']);
-    expect(ReplyTurns::results($again)[0][0])->toStartWith(sprintf(SendCustomerTemplateTool::SAME_TODAY, TomorrowConfirmTemplate::NAME))
-        ->and(RecordingOutbound::$sent)->toHaveCount(2);
 });
 
 it('šablona mimo katalog myšlení (slibující, předání) neodejde', function (string $template) {

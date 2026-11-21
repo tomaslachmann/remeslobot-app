@@ -83,6 +83,14 @@ final readonly class ToolOutcome
          * termínu, ať zprávu podle něj zastaví přeověření před odesláním (#227). `null` = klíč z klíče volání.
          */
         public ?string $templateKey = null,
+        /**
+         * Oznámení „proveď a oznam“ až po předání výsledku režimem ({@see TurnMode::handOver()}): výsledek nese zprávu
+         * zákazníkovi, kterou odchozí zprávy můžou odmítnout, a řemeslník se o neodeslané nemá dozvědět jako o
+         * odeslané (#227). U jiného rozhodnutí než „proveď a oznam“ příznak nic nemění.
+         */
+        public bool $noticeAfterHandOver = false,
+        /** Oznámení řemeslníkovi, které jádro tahu založí po předání, když předání neskončilo chybou ({@see PendingNotice}). */
+        public ?PendingNotice $pendingNotice = null,
     ) {}
 
     public static function error(string $text): self
@@ -99,13 +107,19 @@ final readonly class ToolOutcome
     /** Totéž s tím, že se u řemeslníka stalo `$event`; volání, které selhalo, nedokládá nic. */
     public function reached(string $event): self
     {
-        return $this->isError ? $this : $this->with($event, $this->touched);
+        return $this->isError ? $this : $this->with($event, $this->touched, $this->proposalId, $this->pendingNotice);
     }
 
     /** Totéž s tím, že se výsledek týká záznamů `$addresses` (člověk, zakázka); chyba se netýká ničeho. */
     public function touching(RecordAddress ...$addresses): self
     {
-        return $this->isError ? $this : $this->with($this->reachedTradesman, array_values($addresses));
+        return $this->isError ? $this : $this->with($this->reachedTradesman, array_values($addresses), $this->proposalId, $this->pendingNotice);
+    }
+
+    /** Totéž s odloženým oznámením založeným jako návrh `$proposalId`; další už nečeká. */
+    public function notified(string $proposalId): self
+    {
+        return $this->with($this->reachedTradesman, $this->touched, $proposalId, null);
     }
 
     /**
@@ -131,18 +145,18 @@ final readonly class ToolOutcome
     }
 
     /**
-     * Kopie s tím, co se stalo u řemeslníka, a záznamy, kterých se výsledek týká; ostatní pole beze změny. Pojmenovaně,
-     * ať pořadí parametrů konstruktoru nehraje roli (review #1261 L1).
+     * Kopie s tím, co se stalo u řemeslníka, záznamy, kterých se výsledek týká, odkazem na návrh a odloženým oznámením;
+     * ostatní pole beze změny. Pojmenovaně, ať pořadí parametrů konstruktoru nehraje roli (review #1261 L1).
      *
      * @param  list<RecordAddress>  $touched
      */
-    private function with(?string $reachedTradesman, array $touched): self
+    private function with(?string $reachedTradesman, array $touched, ?string $proposalId, ?PendingNotice $pendingNotice): self
     {
         return new self(
             text: $this->text,
             isError: $this->isError,
             actionInvocationId: $this->actionInvocationId,
-            proposalId: $this->proposalId,
+            proposalId: $proposalId,
             notice: $this->notice,
             pendingQuestion: $this->pendingQuestion,
             block: $this->block,
@@ -153,6 +167,8 @@ final readonly class ToolOutcome
             template: $this->template,
             templateClaims: $this->templateClaims,
             templateKey: $this->templateKey,
+            noticeAfterHandOver: $this->noticeAfterHandOver,
+            pendingNotice: $pendingNotice,
         );
     }
 }

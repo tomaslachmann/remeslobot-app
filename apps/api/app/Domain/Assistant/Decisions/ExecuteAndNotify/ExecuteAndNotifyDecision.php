@@ -6,6 +6,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Decisions\GateDecision;
 use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
@@ -18,7 +19,9 @@ use LogicException;
  * jinak shrnutí odloženého volání. Subjekt zprávy je subjekt odloženého volání, u zprávy z výsledku
  * nástroje a bez odloženého volání subjekt tahu.
  * Pevné hranice, podpis a idempotence dál hlídá `Actions::run` uvnitř nástroje; zprávu zakládá
- * {@see TurnNotice} s klíčem odvozeným z klíče volání.
+ * {@see TurnNotice} s klíčem odvozeným z klíče volání. Výsledek, který chce oznámení až po předání režimem
+ * ({@see ToolOutcome::$noticeAfterHandOver}), dostane zprávu přiloženou ({@see PendingNotice}) a založí ji
+ * jádro tahu, jen když předání neskončilo chybou (#227).
  */
 final readonly class ExecuteAndNotifyDecision implements GateDecision
 {
@@ -49,10 +52,11 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
             ? "Provedeno bez ptaní, oblast je povolená: {$deferral->summary}"
             : throw new LogicException("Nástroj {$call->name} nemá shrnutí pro zprávu řemeslníkovi."));
         $subject = $deferral instanceof Deferral ? $deferral->subject : null;
-        $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o provedení', $subject);
+        $pending = $outcome->noticeAfterHandOver ? new PendingNotice($text, $subject) : null;
+        $proposalId = $pending === null ? $this->notice->tell($call, $run, $text, PendingNotice::WHAT, $subject) : null;
 
-        // Co volání podává (blok, odpověď po kontrole), předá dál režim: zpráva řemeslníkovi to nenahrazuje.
-        return new ToolOutcome($outcome->text, false, $outcome->actionInvocationId, $proposalId, pendingQuestion: $outcome->pendingQuestion, block: $outcome->block, reply: $outcome->reply, endsTurn: $outcome->endsTurn, reachedTradesman: $outcome->reachedTradesman, template: $outcome->template, templateClaims: $outcome->templateClaims, templateKey: $outcome->templateKey);
+        // Co volání podává (blok, odpověď po kontrole, šablona), předá dál režim: zpráva řemeslníkovi to nenahrazuje.
+        return new ToolOutcome($outcome->text, false, $outcome->actionInvocationId, $proposalId, pendingQuestion: $outcome->pendingQuestion, block: $outcome->block, reply: $outcome->reply, endsTurn: $outcome->endsTurn, reachedTradesman: $outcome->reachedTradesman, template: $outcome->template, templateClaims: $outcome->templateClaims, templateKey: $outcome->templateKey, pendingNotice: $pending);
     }
 
     public function runsTool(): bool

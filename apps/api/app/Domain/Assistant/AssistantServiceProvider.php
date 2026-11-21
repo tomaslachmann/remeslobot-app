@@ -130,6 +130,7 @@ use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\ProposeRoomAssignmentTool;
+use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\Remember\Subjects\Job\JobSubject;
@@ -166,6 +167,7 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\Tools\Visits\VisitsTool;
 use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
+use App\Domain\Assistant\Tools\WithdrawHeldTime\WithdrawHeldTimeTool;
 use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
 use App\Domain\Conversation\Changes\ChangeSentence;
 use App\Domain\Events\EventsServiceProvider;
@@ -233,8 +235,8 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([SubjectSource::class, FollowUpSource::class, CueSource::class], self::SOURCES);
         $this->app->tag([MessageStart::class, CueStart::class], self::STARTS);
         $this->app->tag([
-            AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, UpdateEnquiryBriefTool::class, UpdateJobBriefTool::class, ProposeRoomAssignmentTool::class, ReplyCustomerTool::class, SaveCustomerContactTool::class, SaveJobAddressTool::class, SuggestOtherTimeTool::class, ConfirmOfferedTimeTool::class, RefuseContactTool::class,
-            DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class, DraftCustomerMessageTool::class, WithdrawProposalTool::class, SkipCustomerReplyTool::class, StaySilentTool::class, RevisitAtTool::class, NotifyTradesmanTool::class, RememberTool::class, ForgetMemoryTool::class,
+            AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, UpdateEnquiryBriefTool::class, UpdateJobBriefTool::class, ProposeRoomAssignmentTool::class, ReplyCustomerTool::class, SaveCustomerContactTool::class, SaveJobAddressTool::class, SuggestOtherTimeTool::class, ConfirmOfferedTimeTool::class, WithdrawHeldTimeTool::class, RefuseContactTool::class,
+            DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class, DraftCustomerMessageTool::class, WithdrawProposalTool::class, SkipCustomerReplyTool::class, StaySilentTool::class, RevisitAtTool::class, NotifyTradesmanTool::class, RememberTool::class, ForgetMemoryTool::class, ProposeRuleTool::class,
             SearchRecordsTool::class, ListRecordsTool::class, GetRecordTool::class, GetTotalTool::class, AnswerSearchTool::class,
         ], self::TOOLS);
         $this->app->tag([PersonSubject::class, JobSubject::class, TradesmanSubject::class, NoSubject::class], self::REMEMBER_SUBJECTS);

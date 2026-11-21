@@ -7,6 +7,7 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CustomerJobs;
+use App\Domain\Assistant\Tools\WithdrawHeldTime\WithdrawnInTurn;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobSources;
@@ -39,6 +40,9 @@ use App\Support\Tenancy\CompanyContext;
  * - když termín zanikne (vyprší, zákazník ho zruší, řemeslník ho odmítne nebo uvolní, prohraje srážku), další tah
  *   zákazníka kartu založí znovu, s dalším pořadím v klíči: poptávka je dál otevřená, odpadl jen čas; stažená karta se
  *   nevrací.
+ * - když termín stáhne za zákazníka sám tenhle tah (`withdraw_held_time`, {@see WithdrawnInTurn}), kartu v tomtéž tahu
+ *   nezaloží: řemeslník dostane jen jednu větu o stažení (rozhodnutí orchestrátora z 21. 11. 2026 k review #1266, S2:
+ *   „žádná druhá karta“ platí doslova). Co s poptávkou dál, posoudí další tahy.
  *
  * Volá ji `CustomerMode::finish()` na každém konci tahu u modelu, i před zálohou a vynucenou odpovědí, a
  * `CustomerMode::afterFallback()` u zálohy mimo něj (strop volání, opakovaný pád, nenastartovaný tah, neobnovitelný
@@ -52,7 +56,7 @@ final readonly class TurnEnquiryCards
 {
     private const string KEY = 'enquiry-card:';
 
-    public function __construct(private CustomerJobs $jobs, private Proposals $proposals, private TurnSubjects $subjects) {}
+    public function __construct(private CustomerJobs $jobs, private Proposals $proposals, private TurnSubjects $subjects, private WithdrawnInTurn $withdrawn) {}
 
     /** Klíč `$generation`-té karty poptávky zakázky `$jobId` (od nuly; další jen po stažené). */
     public static function key(string $jobId, int $generation = 0): string
@@ -74,7 +78,8 @@ final readonly class TurnEnquiryCards
     public function settle(AssistantTurn $turn): void
     {
         $actor = Actor::assistant($turn->companyId);
-        [$replaced, $missing] = CompanyContext::run($turn->companyId, fn () => $this->plan($turn));
+        $withdrawn = array_map(fn (Appointment $appointment) => strtolower($appointment->job_id), $this->withdrawn->of($turn));
+        [$replaced, $missing] = CompanyContext::run($turn->companyId, fn () => $this->plan($turn, $withdrawn));
         foreach ($replaced as $card) {
             // Řemeslník kartu mohl mezitím vyřídit: odmítnuté stažení nic nemění.
             $this->proposals->withdraw($actor, $card->id, TurnKey::ofTurn($turn->id)."enquiry-card-withdraw:{$card->id}");
@@ -97,11 +102,13 @@ final readonly class TurnEnquiryCards
 
     /**
      * Co udělat: čekající karty, jejichž zakázka má termín čekající na řemeslníka, a poptávky bez živé karty
-     * (čekající nebo vyřízené) a bez termínu, který drží čas, s pořadím nové karty.
+     * (čekající nebo vyřízené) a bez termínu, který drží čas, s pořadím nové karty. Zakázka, jejíž termín tenhle tah
+     * stáhl za zákazníka (`$withdrawn`), novou kartu v tomtéž tahu nedostane: řemeslník má jen jednu větu (#1210).
      *
+     * @param  list<string>  $withdrawn  zakázky termínů, které tah stáhl
      * @return array{list<Proposal>, list<array{Job, int}>}
      */
-    private function plan(AssistantTurn $turn): array
+    private function plan(AssistantTurn $turn, array $withdrawn): array
     {
         $jobs = $this->enquiries($turn);
         if ($jobs === []) {
@@ -122,7 +129,7 @@ final readonly class TurnEnquiryCards
                 $replaced = [...$replaced, ...array_filter($own, fn (Proposal $card) => $card->status === ProposalStatus::Pending)];
             }
             $live = array_filter($own, fn (Proposal $card) => $card->status !== ProposalStatus::Withdrawn);
-            if ($live === [] && array_filter($jobStates, fn (AppointmentState $state) => $state->occupiesTime()) === []) {
+            if ($live === [] && array_filter($jobStates, fn (AppointmentState $state) => $state->occupiesTime()) === [] && ! in_array(strtolower($job->id), $withdrawn, true)) {
                 $missing[] = [$job, count($own)];
             }
         }

@@ -1,6 +1,6 @@
 # Paměť (#872): co řemeslník řekne o zakázce, si Bára zapamatuje nástrojem remember k té zakázce.
 # Fakt o zakázce není dohoda ani peníze, takže se uloží bez potvrzení. Že si zákaznické a peněžní
-# věci Bára nezapíše, hlídá test nástroje; návrh dohody přinese #261.
+# věci Bára jako paměť nezapíše a navrhne je jako dohodu (#261), hlídá test nástroje.
 id: remeslnik-zapamatuj-klice
 kind: turn
 description: Řemeslník řekne, kde jsou u Svobody klíče; parťák si to zapamatuje jako fakt k zakázce Svobody.

@@ -17,6 +17,8 @@ use Illuminate\Support\Str;
  *
  * TODO(#296): výmaz člověka dohledá přes sloučení i jeho stará ID: `action_invocations.input.personId`
  * (`NamePerson`, `RecordPersonNameForms`) a ostatní záznamy nesou ID, které člověk měl v době zápisu.
+ * TODO(#1113): zápisové akce modulu People přes ID sloučeného člověka odmítnout kódem `person_merged`,
+ * nepřesměrovat (rozhodnutí koordinátora 21. 11. 2026); dnes to nenastane, sloučení volá až #1113.
  *
  * @property string $id
  * @property string $company_id

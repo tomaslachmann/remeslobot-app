@@ -166,6 +166,7 @@ function approvedActionClasses(): array
         'App\Domain\Rooms\Outbound\RefuseOutbound' => $free,
         'App\Domain\Rooms\Outbound\Settings\SetInitiationWindow' => $always,
         'App\Domain\Rooms\Outbound\Settings\SetWeekendReminders' => $always,
+        'App\Domain\Rules\Actions\AdoptRuleTemplates' => $always,
         'App\Domain\Rules\Actions\AgreeRule' => $always,
         'App\Domain\Steps\Actions\RecordStep' => $free,
         'App\Domain\Steps\Actions\UpdateStepResult' => $free,

@@ -109,7 +109,7 @@ final class RuleRecords
      * Vynucená dohoda téhož druhu, která na stejné úrovni rozsahu platí od `$now` dál, je
      * nabídka nahrazení: odmítnutí s jejím ID. Volné druhy se můžou překrývat. Stav dohody se
      * tu (stejně jako v `EXCLUDE`) nečte, rozhoduje jen platnost verze.
-     * TODO(#262): ukončení dohody (vypínač) musí zavřít `valid_during` platné verze, jinak by tu
+     * TODO(#295): ukončení dohody (vypínač v Šuplíku) musí zavřít `valid_during` platné verze, jinak by tu
      * ukončená vynucená dohoda dál blokovala novou a nešla by ani nahradit.
      *
      * @throws Rejection

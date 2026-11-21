@@ -4,8 +4,8 @@ namespace App\Domain\Rooms\Outbound\Templates;
 
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\Templates\Areas\Messages\MessagesArea;
-use App\Domain\Rooms\Outbound\Templates\Areas\TemplateArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Registry\Named;
@@ -44,13 +44,15 @@ abstract readonly class MessageTemplate implements Named
      * své oblasti: brána ji rozhodne třídou rizika oblasti (nástroj `send_customer_template`, #227).
      *
      * Zařazení nese modul, ne text ani model (ADR 0041, zakladatel 5. 11. 2026: „Zařazení se proto bere z modulu
-     * šablony“): model vybírá jen `template_id`. Výchozí je oblast zpráv, takže nový modul, který zařazení neřekne,
-     * bez ptaní neodejde (fail-closed).
+     * šablony“): model vybírá jen `template_id`. Výchozí je oblast zpráv: nový modul, který zařazení neřekne, bez
+     * ptaní neodejde, jen dokud oblasti nejde povolit (#58). Po povolení oblasti zpráv by šablona, která zařazení
+     * zapomněla, odešla pod jejím povolením (review #1278 S1, rozhodnutí orchestrátora 21. 11. 2026).
      *
      * @return class-string<TemplateArea>|null
      */
     public function area(): ?string
     {
+        // TODO(#58): před povolením oblastí zrušit výchozí hodnotu, zařazení každé šablony výslovně.
         return MessagesArea::class;
     }
 

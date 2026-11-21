@@ -1,9 +1,9 @@
 <?php
 
-namespace App\Domain\Rooms\Outbound\Templates\Areas\Appointments;
+namespace App\Domain\Rooms\Outbound\TemplateAreas\Appointments;
 
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
-use App\Domain\Rooms\Outbound\Templates\Areas\TemplateArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 
 /**
  * Oblast termínů: šablona, která zákazníkovi slibuje termín nebo jeho potvrzení (potvrzený termín, „ozvu se do …“).

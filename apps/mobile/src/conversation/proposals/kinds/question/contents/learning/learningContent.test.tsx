@@ -54,7 +54,7 @@ it('ťuknutí na rozsah vybere ten rozsah', async () => {
 });
 
 it('nabídka s nahrazením řekne, kterou platnou dohodu volba ukončí', async () => {
-  const card = await show(undefined, { ...offer, payload: { ...offer.payload, kind: 'learning', rule_kind: 'tone', sentence: 'Zákazníkům vykej.', supersedes: 'r-1', replaces: 'Zákazníkům tykej.' } } as OpenProposal);
+  const card = await show(undefined, { ...offer, payload: { ...offer.payload, kind: 'learning', rule_kind: 'tone', sentence: 'Zákazníkům vykej.', replaces: { rule_id: 'r-1', sentence: 'Zákazníkům tykej.' } } } as OpenProposal);
 
   expect(textsOf(card).slice(0, 2)).toEqual([`${CHANGE} Nahradí dohodu „Zákazníkům tykej.“ Mám si to pamatovat pro příště?`, 'Dohoda: „Zákazníkům vykej.“']);
 });

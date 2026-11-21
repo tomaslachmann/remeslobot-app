@@ -7123,11 +7123,21 @@
                                                 },
                                                 "minItems": 1
                                             },
-                                            "supersedes": {
-                                                "type": "string"
-                                            },
                                             "replaces": {
-                                                "type": "string"
+                                                "type": "object",
+                                                "properties": {
+                                                    "rule_id": {
+                                                        "type": "string"
+                                                    },
+                                                    "sentence": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "rule_id",
+                                                    "sentence"
+                                                ],
+                                                "additionalProperties": false
                                             }
                                         },
                                         "required": [

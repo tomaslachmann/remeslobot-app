@@ -2008,8 +2008,10 @@ export interface components {
                     scope_id?: string;
                 }[];
                 evidence: string[];
-                supersedes?: string;
-                replaces?: string;
+                replaces?: {
+                    rule_id: string;
+                    sentence: string;
+                };
             };
         } & {
             /**

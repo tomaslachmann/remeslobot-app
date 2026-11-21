@@ -531,7 +531,8 @@ export interface paths {
          *     `null`, dokud je nedodal. `identifier` je identifikátor, kterým se člověk ukazuje; `jobs` nese
          *     nejvýš dvacet nejnovějších zakázek (`jobs_count` je počet všech) s `state`: `open` rozdělaná,
          *     `closed` hotová včetně ztracených a zrušených. `room_id` je místnost člověka, kam vede
-         *     „Do místnosti“; `null`, dokud nenapsal. Člověk jiné firmy je 404.
+         *     „Do místnosti“; `null`, dokud nenapsal. Člověk jiné firmy je 404. Přes ID sloučeného člověka
+         *     přijde výsledný člověk, do kterého se sloučil; `address` je pak jeho.
          */
         get: operations["companies.drawer.records.people.show"];
         put?: never;

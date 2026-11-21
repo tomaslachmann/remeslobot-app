@@ -8,14 +8,18 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\MessageApproval;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\Outbound\UndoWindow;
+use App\Domain\Rooms\Outbound\Windows\MessageWindows;
+use App\Domain\Rooms\Outbound\Windows\WindowQuestion;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
@@ -35,13 +39,17 @@ use Carbon\CarbonImmutable;
  * Nový pokus má vlastní referenci u poskytovatele a okno na vrácení jako první zařazení
  * ({@see UndoWindow}, #752); tiché hodiny a strop platí dál. Akci smí provést jen odložený příkaz
  * schváleného návrhu „Poslat znovu?“ k této zprávě (ověří ho sama, `not_approved`).
+ *
+ * S volbou „Ráno v …“ (`waitsForWindow`, #465) nový pokus počká na okno zpráv firmy stejně jako zařazení
+ * ({@see QueueMessage}) a do té doby jde vrátit; firma s vypnutým oknem ho odmítne `initiation_closed`.
  */
 final readonly class RequeueMessage implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
     /**
      * @param  string  $proposalId  schválený návrh „Poslat znovu?“ právě k této zprávě
+     * @param  bool  $waitsForWindow  nový pokus počká na okno zpráv firmy („Ráno v …“)
      */
-    public function __construct(public string $messageId, public string $proposalId) {}
+    public function __construct(public string $messageId, public string $proposalId, public bool $waitsForWindow = false) {}
 
     /** Zákazník místnosti zprávy: pod stropem neprojde krok nad zprávou jiného zákazníka. */
     public function customerId(): ?string
@@ -81,11 +89,14 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
         }
         // Jedno čtení hodin databáze (#756 A5): okno nového pokusu i hranice souhlasu z téhož okamžiku.
         $now = app(RoomTimeline::class)->clock();
+        $company = Company::current();
+        $window = app(MessageWindows::class)->get((string) $message->send_window);
+        $heldUntil = $this->waitsForWindow ? app(QuietHours::class)->heldUntil($company, $now, $window->of($company), $message->valid_until) : null;
         StatusChange::apply($context, $message, OutboundStatus::Queued, [
             'attempt' => $message->attempt + 1,
             'lookups' => 0,
             'dispatch_after' => app(UndoWindow::class)->endsAt($message->channel, $now),
-            'held_until' => null,
+            'held_until' => $heldUntil,
             // Stáří nového pokusu se počítá od jeho okna, ne od dřívějšího „Poslat i tak“ u stropu.
             'age_since' => null,
             // Dřívější pokus mohl dojít: „Vrátit“ v okně zruší jen tento pokus ({@see UndoMessage}). Příznak patří
@@ -94,6 +105,9 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
             'status_reason' => null,
             'confirmed_at' => $reason === null ? $message->confirmed_at : $this->confirmedAt($now),
         ]);
+        if ($heldUntil !== null) {
+            app(WindowQuestion::class)->askIfHeld($context, $company, $window, $message, $now);
+        }
 
         return ['message_id' => $message->id, 'attempt' => $message->attempt, ...DispatchMessage::times($message)];
     }

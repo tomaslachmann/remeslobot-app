@@ -42,7 +42,7 @@ use Tests\Support\Risk\RiskTool;
  * dnes registrovaný `customer`, `tradesman`, `dictation` (bez nástrojů, #268) a `watcher` (kostra,
  * #222): `phone` test ověří, až se jeho režim zaregistruje.
  */
-const MODE_CALL_LIMITS = ['customer' => 20, 'phone' => 20, 'tradesman' => 8, 'dictation' => 0, 'watcher' => 4, 'drawer_search' => 12];
+const MODE_CALL_LIMITS = ['customer' => 20, 'phone' => 20, 'tradesman' => 8, 'dictation' => 0, 'watcher' => 20, 'drawer_search' => 12];
 
 /** Režimy zákazníka: jeden nástroj na odpověď modelu (návrh §1.3). */
 const CUSTOMER_MODES = ['customer', 'phone'];
@@ -75,12 +75,13 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 20
  * 9. 11. 2026: „Hlídač čte“), zákazník a telefon nikdy. Hledání z lišty v Šuplíku (`drawer_search`, #896)
  * má jen tahle tři čtení, součet `get_total` (#930) a nástroj na odpověď `answer_search` (#845), který jinde není.
  * Součet `get_total` má i řemeslník v rozhovoru (#923, zakladatel 9. 11. 2026: „I v rozhovoru“), zákazník nikdy.
+ * Kalendář dne a týdne `get_day_schedule`, `get_week_schedule` má řemeslník a Hlídač (#1171, kalendář zastupovaného člena).
  */
 const MODE_TOOLS = [
     'tradesman' => ['ask_for_decision', 'close_handoff', 'draft_customer_message', 'forget_memory', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_record', 'get_total', 'get_week_schedule', 'list_records', 'list_visits', 'name_person', 'propose_rule', 'remember', 'search_records', 'update_job_brief', 'withdraw_proposal'],
     'customer' => ['ask_tradesman', 'confirm_offered_time', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'propose_room_assignment', 'refuse_contact', 'relay_customer_note', 'reply_customer', 'save_customer_contact', 'save_job_address', 'skip_customer_reply', 'suggest_other_time', 'update_enquiry_brief'],
     'phone' => ['ask_tradesman', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'refuse_contact', 'relay_customer_note', 'update_enquiry_brief'],
-    'watcher' => ['ask_for_decision', 'get_record', 'list_records', 'notify_tradesman', 'revisit_at', 'search_records', 'stay_silent', 'update_job_brief'],
+    'watcher' => ['ask_for_decision', 'get_day_schedule', 'get_record', 'get_week_schedule', 'list_records', 'notify_tradesman', 'revisit_at', 'search_records', 'stay_silent', 'update_job_brief'],
     'dictation' => [],
     'drawer_search' => ['answer_search', 'get_record', 'get_total', 'list_records', 'search_records'],
 ];

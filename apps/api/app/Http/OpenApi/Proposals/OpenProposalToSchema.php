@@ -31,6 +31,15 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
 
     private const string BASE = 'OpenProposalBase';
 
+    /** Popis poptávky na kartě (#1198). */
+    private const string ENQUIRY = 'Poptávka, kterou karta nese (CONTEXT: Karta poptávky): u karty poptávky (oznámení s `payload.job_id`) její zakázka, '
+        .'u karty s termínem zakázka jejího prvního termínu, v jakémkoli stavu a z jakéhokoli zdroje, i ruční; karta termínu kartu poptávky zastupuje. '
+        .'Nahoře fakta ze záznamů: kdo a kontakt jsou `customer`, '
+        .'termín `appointments` karty, tady zakázka a místo realizace (`site` ve tvaru jako u zakázky v místnosti, `null` = adresa není). '
+        .'Pod nimi zápis poptávky (`brief`): `about` je, o co jde, `open`, co je otevřené a na kom to stojí (prázdný text = nic); `null`, dokud žádný není. '
+        .'Zápis píše Bára z řeči zákazníka a může ho doplnit firma: aplikace ho ukáže jako podklad z rozhovoru, ne jako výrok Báry ani závazek. '
+        .'Skládá se při každém čtení z dnešního stavu, takže se karta doplňuje na místě. Chybí u karty, která poptávku nenese.';
+
     public function shouldHandle(Type $type): bool
     {
         return $type instanceof ObjectType && $type->name === OpenProposalResource::class;
@@ -79,7 +88,7 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
                     'initial' => ['type' => ['string', 'null']],
                     'name_forms' => ['type' => ['object', 'null'], 'properties' => array_fill_keys(NameCase::values(), PayloadSchema::TEXT), 'required' => NameCase::values(), 'additionalProperties' => false],
                     'identifier' => ['type' => ['string', 'null']],
-                ], ['unverified_contacts' => ['type' => 'array', 'items' => PayloadSchema::object(['type' => ['type' => 'string'], 'value' => ['type' => 'string']])]]),
+                ], ['contact_refused' => ['type' => 'boolean'], 'unverified_contacts' => ['type' => 'array', 'items' => PayloadSchema::object(['type' => ['type' => 'string'], 'value' => ['type' => 'string']])]]),
                 'description' => 'Člověk místnosti `room_id`, ve stejném tvaru jako `person` u místnosti. Chybí u návrhu bez místnosti a u místnosti bez člověka: když `room_id` je a `customer` chybí, jde o neznámého ze skrytého čísla.',
             ],
             'job_sites' => [
@@ -89,6 +98,15 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
                     'site' => PayloadSchema::object(['address' => PayloadSchema::TEXT, 'verified' => ['type' => 'boolean']]),
                 ])),
                 'description' => 'Zakázky, jejichž místo realizace karta ukáže. U návrhu s termínem (`appointments`) je to zakázka toho termínu v jakémkoli stavu, pokud místo má; poptávky zákazníka se k ní nepřidávají. U návrhu bez termínu jsou to poptávky člověka `customer`, které už místo realizace mají, od nejstarší. `site` je ve stejném tvaru jako u zakázky v místnosti: `address` je text, jak ho řekl zákazník nebo zapsal řemeslník, `verified` říká, jestli ho potvrdil návrh geocodingu. Chybí, když žádná taková zakázka není.',
+            ],
+            'enquiry' => [
+                ...PayloadSchema::object([
+                    'job_id' => PayloadSchema::ID,
+                    'title' => PayloadSchema::TEXT,
+                    'site' => ['type' => ['object', 'null'], 'properties' => ['address' => PayloadSchema::TEXT, 'verified' => ['type' => 'boolean']], 'required' => ['address', 'verified'], 'additionalProperties' => false],
+                    'brief' => ['type' => ['object', 'null'], 'properties' => ['about' => PayloadSchema::TEXT, 'open' => PayloadSchema::TEXT], 'required' => ['about', 'open'], 'additionalProperties' => false],
+                ]),
+                'description' => self::ENQUIRY,
             ],
             'supersedes_id' => [
                 ...PayloadSchema::ID,

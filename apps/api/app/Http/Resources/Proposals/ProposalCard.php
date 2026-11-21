@@ -2,15 +2,17 @@
 
 namespace App\Http\Resources\Proposals;
 
+use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Jobs\Job;
 use App\Domain\Proposals\OpenProposal;
 
 /**
  * Karta návrhu ve výpisu pro aplikaci: čekající návrh a zakázky, jejichž místo realizace karta
- * řemeslníkovi ukáže (#867). Která to jsou, skládá {@see ProposalCards}.
+ * řemeslníkovi ukáže (#867), a poptávka, kterou karta nese (karta poptávky nebo karta termínu, #1198),
+ * se zápisem poptávky (`null`, dokud žádný nevznikl). Která to jsou, skládá {@see ProposalCards}.
  */
 final readonly class ProposalCard
 {
     /** @param  list<Job>  $jobSites  jen zakázky s místem realizace */
-    public function __construct(public OpenProposal $open, public array $jobSites) {}
+    public function __construct(public OpenProposal $open, public array $jobSites, public ?Job $enquiry = null, public ?EnquiryBrief $brief = null) {}
 }

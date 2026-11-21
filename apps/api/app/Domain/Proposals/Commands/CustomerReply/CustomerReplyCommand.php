@@ -7,12 +7,12 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
-use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\DecisionWords;
 use App\Domain\Proposals\Commands\DescribesDecision;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
+use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -22,7 +22,6 @@ use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -68,7 +67,7 @@ use LogicException;
  * okna zpráv firmy jako držená tichými hodinami a do té doby jde vrátit. Ráno se nepřeověřuje, odejde
  * i když zákazník mezitím napsal (rozhodnutí zakladatele 18. 11. 2026: „Nepřeověřovat“).
  */
-final readonly class CustomerReplyCommand implements AnswersCustomerMessage, DescribesDecision, FailureFactsCommand, OffersMorning
+final readonly class CustomerReplyCommand implements AnswersCustomerMessage, DescribesDecision, FailureFactsCommand, LabelsKind, OffersMorning
 {
     public const string NAME = 'customer_reply';
 
@@ -80,6 +79,11 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function kindLabel(): string
+    {
+        return 'odpověď zákazníkovi';
     }
 
     /**
@@ -177,17 +181,21 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
         if ($claimed === null) {
             return null;
         }
-        $at = app(MorningSend::class)->at(self::company($proposal->company_id), ApprovedReply::WINDOW);
+        $at = app(MorningSend::class)->forCompany($proposal->company_id, ApprovedReply::WINDOW);
         $replyTo = $input['reply_to_input_id'] ?? null;
 
         return $at === null || $this->messageOrigins->of($this->allowedIn($proposal->turn_id, $claimed, is_string($replyTo) ? $replyTo : null))->heldByQuietHours() ? null : $at;
     }
 
-    public function ensureMorningPossible(Proposal $proposal): void
+    public function ensureMorningPossible(array $input, Proposal $proposal): void
     {
-        if (app(MorningSend::class)->closed(self::company($proposal->company_id), ApprovedReply::WINDOW)) {
-            throw new Rejection(ClaimMessage::INITIATION_CLOSED, 'Řemeslník parťákovi zahajování zpráv vypnul, ráno není kdy poslat.');
-        }
+        app(MorningSend::class)->ensureOpen($proposal->company_id, ApprovedReply::WINDOW);
+    }
+
+    /** Odpověď nese ID návrhu (`proposal_id`), čeká-li ještě na okno zpráv. */
+    public function waitingUntil(array $input, Proposal $proposal): ?CarbonImmutable
+    {
+        return app(ApprovedMessages::class)->heldUntil($proposal->id);
     }
 
     public function failureFacts(array $calls): array
@@ -247,11 +255,5 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
         $allowed = $turnId === null ? null : ScopedMemo::remember(TurnOrigins::class.":{$turnId}", fn (): ?InitiatedBy => $this->origins->allowed($turnId));
 
         return $claimed === $allowed && ($claimed !== InitiatedBy::Reply || $replyTo !== null) ? $claimed : InitiatedBy::Assistant;
-    }
-
-    /** Firma návrhu; ve výpisu se čte jednou ({@see ScopedMemo}). */
-    private static function company(string $companyId): Company
-    {
-        return ScopedMemo::remember(Company::class.":{$companyId}", fn (): Company => Company::query()->findOrFail($companyId));
     }
 }

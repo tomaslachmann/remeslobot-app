@@ -18,14 +18,15 @@ use Carbon\CarbonImmutable;
  * to data o subjektu, proto stojí mimo datovou část složky, citované se zdrojem stejnou cestou jako
  * tón ({@see ToneBrief}, {@see RuleSource::cite()}): „dohoda řemeslníka“ a pokyn, co z ní plyne.
  * Volných dohod platí víc najednou a jsou tu všechny ({@see RulesInEffect::all()}, #261), u ostatních
- * druhů jen ta nejkonkrétnější. Každá nese, od kdy platí, ať Bára u dvou, které si odporují,
- * pozná novější (review #1262). Výchozí věty druhů bez dohody tu nejsou. Čte ve firmě
+ * druhů jen ta nejkonkrétnější. Řádky jdou od nejkonkrétnějšího rozsahu a každý nese, od kdy platí:
+ * u rozporu platí konkrétnější rozsah, na stejném rozsahu novější (ADR 0044, review #1262). Výchozí věty druhů bez dohody tu nejsou. Čte ve firmě
  * z `CompanyContext::run()` volajícího.
  */
 final readonly class DossierAgreements
 {
     /** TODO(#746): změna textu pro model bez evalu. */
-    private const string HEADING = 'Dohody s řemeslníkem, které tu platí (řiď se jimi; když si dvě odporují, platí ta novější):';
+    public const string HEADING = 'Dohody s řemeslníkem, které tu platí (řiď se jimi; když si dvě odporují, platí ta pro konkrétnější rozsah '
+        .'(zakázka, člověk, role, firma), na stejném rozsahu ta novější):';
 
     /** Pokyn za dohodou: věta je řemeslníkova, Bára z ní potřebuje vědět, co má dělat sama (review #449). */
     private const string FOLLOW = 'Řiď se tím, jak to řemeslník chce.';

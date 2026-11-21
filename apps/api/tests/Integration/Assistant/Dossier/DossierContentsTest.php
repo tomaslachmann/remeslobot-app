@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\Context\Dossier\Dossier;
+use App\Domain\Assistant\Context\Dossier\DossierAgreements;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
 use App\Domain\Assistant\Tools\JobsUnderReview;
@@ -42,7 +43,7 @@ use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
-const DOSSIER_AGREEMENTS = 'Dohody s řemeslníkem, které tu platí (řiď se jimi; když si dvě odporují, platí ta novější):';
+const DOSSIER_AGREEMENTS = DossierAgreements::HEADING;
 
 /** Blok dohod složky místnosti; začátek platnosti běží s hodinami databáze, proto místo něj „…“. */
 function dossierAgreementLines(Company $company, string $room): string
@@ -208,6 +209,21 @@ it('volné dohody jsou ve složce všechny, které subjekt pokrývají, vedle ne
     ]));
 });
 
+// Review #1262 kolo 2 S1: konkrétnější rozsah vyhrává i nad novější obecnější dohodou (ADR 0044); hlavička to říká.
+it('starší dohoda pro člověka je ve složce před novější firemní a hlavička řekne, že platí konkrétnější', function () {
+    $a = Appointments::scene();
+    $room = Dossiers::room($a->company, $a->customerId);
+    Rules::id(Rules::agree($a->company, 'free', 'person', $a->customerId, 'Panu Novákovi urguj až po deseti dnech.'));
+    Rules::id(Rules::agree($a->company, 'free', 'company', null, 'Nabídky urguj po třech dnech.'));
+
+    expect(dossierAgreementLines($a->company, $room))->toBe(implode("\n", [
+        DOSSIER_AGREEMENTS,
+        '- (dohoda řemeslníka, rozsah person, platí od …): „Panu Novákovi urguj až po deseti dnech.“ Řiď se tím, jak to řemeslník chce.',
+        '- (dohoda řemeslníka, rozsah company, platí od …): „Nabídky urguj po třech dnech.“ Řiď se tím, jak to řemeslník chce.',
+    ]))
+        ->and(DOSSIER_AGREEMENTS)->toContain('konkrétnější rozsah')->toContain('na stejném rozsahu ta novější');
+});
+
 // Review #1262 L1: dvě volné dohody na stejném rozsahu si můžou odporovat; každá nese, od kdy platí, novější je první.
 it('volné dohody na stejném rozsahu nesou začátek platnosti v pásmu firmy a novější je první', function () {
     $a = Appointments::scene();
@@ -251,7 +267,7 @@ it('zahajované zprávy dnes počítá podle dne z hodin databáze, jako strop p
     Outbound::resetClock();
 });
 
-it('zakázka: kdo, její kapitola zpráv a zákazníkova místnost; firma jako kostra', function () {
+it('zakázka: kdo, její kapitola zpráv a zákazníkova místnost; firma s počtem otevřených zakázek', function () {
     $a = Appointments::scene();
     $room = Dossiers::room($a->company, $a->customerId);
     $chapter = (string) Rooms::sms($a->company, '777123456', 'K té podlaze: mám ji změřenou.')->messageId;
@@ -263,7 +279,7 @@ it('zakázka: kdo, její kapitola zpráv a zákazníkova místnost; firma jako k
     expect($job['who']['job_details']['id'])->toBe($a->jobId)
         ->and(array_column($job['recent_messages'], 'body'))->toBe(['K té podlaze: mám ji změřenou.'])
         ->and($job['time'])->toHaveKey('written_first_today')
-        ->and($company['who'])->toBe(['company_name' => 'Hájek podlahy'])
+        ->and($company['who'])->toBe(['company_name' => 'Hájek podlahy', 'open_jobs' => 1, 'spending_cap' => 'below'])
         ->and($company['recent_messages'])->toBe([])
         ->and($company['time'])->not->toHaveKey('written_first_today')
         ->and(Dossiers::text($a->company, CueSubject::ROOM, $room))->toStartWith('Složka:');

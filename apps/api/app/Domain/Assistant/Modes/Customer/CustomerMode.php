@@ -10,13 +10,14 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
-use App\Domain\Assistant\Internal\TurnAnswer;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
+use App\Domain\Assistant\Modes\Customer\ForcedAnswer\ForcedAnswer;
 use App\Domain\Assistant\Modes\ModeContext;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
+use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Script\Script;
-use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
@@ -24,12 +25,7 @@ use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
-use App\Domain\Assistant\TurnHandoff;
 use App\Domain\Memories\MemoryAudience;
-use App\Domain\Proposals\Commands\DeferredCommands;
-use App\Domain\Proposals\Commands\InternalCommand;
-use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomCustomer;
@@ -58,7 +54,7 @@ final readonly class CustomerMode implements TurnMode
         private CustomerDelivery $delivery,
         private ReplyCustomerTool $reply,
         private SkipCustomerReplyTool $skip,
-        private TurnJournal $journal,
+        private ForcedAnswer $forced,
     ) {}
 
     public function name(): string
@@ -99,6 +95,16 @@ final readonly class CustomerMode implements TurnMode
     public function toolCallAdvice(): int
     {
         return 5;
+    }
+
+    public function toolCallNotice(): string
+    {
+        return sprintf('Obvykle ti na tah stačí %d volání nástrojů. Žádná informace se nezamlčí a nic se ti nezakazuje, po nich ale výsledky nástrojů připomínají, ať konverzaci dokončíš odpovědí. Při %d voláních tah skončí jako zacyklený a co se do nich nevejde, se ztratí.', $this->toolCallAdvice(), $this->toolCallLimit());
+    }
+
+    public function toolCallReminder(int $calls, int $left): string
+    {
+        return sprintf('V tomto tahu máš za sebou %d volání nástrojů, obvyklých je %d, do pojistky zbývá %d (po ní tah skončí předáním řemeslníkovi). Dokonči konverzaci: odpověz zákazníkovi, a když něco ještě nevíš, řekni mu to. Nástroje dál fungují a vrací všechna data; zavolej další jen tehdy, když bez něj nejde odpovědět správně.', $calls, $this->toolCallAdvice(), $left);
     }
 
     public function atToolLimit(AssistantTurn $turn): TurnFinish
@@ -209,24 +215,25 @@ final readonly class CustomerMode implements TurnMode
     /**
      * Tah bez odpovědi (návrh §1.3, #1070): text modelu mimo nástroj zákazník nedostane, tak jádro jednou zavolá
      * model se schématem `reply_customer` ({@see TurnFinish::answer()}) a záloha předání přijde až po něm.
-     * Nevynucuje se, kde má zákazník dostat šablonu, ne další text ({@see forcesAnswer()}).
+     * Nevynucuje se, kde má zákazník dostat šablonu, ne další text ({@see ForcedAnswer::forcesAnswer()}).
      */
     public function finish(TurnEnd $end): TurnFinish
     {
+        app(TurnEnquiryCards::class)->settle($end->turn);
         if ($this->answered($end->turn)) {
             return TurnFinish::done();
         }
 
-        return $this->forcesAnswer($end->turn) ? TurnFinish::answer(FallbackReason::NoCustomerReply) : TurnFinish::fallBack(FallbackReason::NoCustomerReply);
+        return $this->forced->forcesAnswer($end->turn) ? TurnFinish::answer(FallbackReason::NoCustomerReply) : TurnFinish::fallBack(FallbackReason::NoCustomerReply);
     }
 
     /**
      * Šablonu dostane, když tah má vstup, na který odpovídá, a zákazníkovi ještě neodešla odpověď:
-     * tah předá zákazníkovi nejvýš jednu zprávu (invariant §1.3), i když skončí zálohou až po ní. TODO(#1038): zákaz kontaktu ne (část 3).
+     * tah předá zákazníkovi nejvýš jednu zprávu (invariant §1.3), i když skončí zálohou až po ní. Ne se zákazem kontaktu (#1038): stačí šablona předání, všechny šablony zálohy mají její původ (test).
      */
     public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
     {
-        return ! $inputs->isEmpty() && ! $this->answered($turn);
+        return ! $inputs->isEmpty() && ! $this->answered($turn) && ! $this->delivery->refusedTemplate($turn, HandoffTemplate::NAME);
     }
 
     /**
@@ -247,48 +254,10 @@ final readonly class CustomerMode implements TurnMode
         $this->delivery->fallbackHandoff($this->actor($turn), $turn, $inputs->last()->id, $fallback->customerTemplate());
     }
 
-    public function afterFallback(AssistantTurn $turn): void {}
-
-    /**
-     * Smí tah bez odpovědi dostat vynucené volání? Ne po předání, i když šablonu předání odchozí zprávy odmítly
-     * (otázka předání z tahu, nebo odkaz odpovědi na předání, které už čeká, review #1077), ani po kartě schválení,
-     * na kterou zákazník čeká (#630, i stažené): věc je u řemeslníka a další text by šel mimo ně. Ne v navazujícím
-     * tahu: schéma odpovědi neumí `skip_customer_reply` ({@see SkipCustomerReplyTool}, rozhodnutí manažera
-     * 14. 11. 2026). A ne v místnosti bez člověka, která nemá kudy odepsat: volání by zaplatilo odpověď, která
-     * neodejde. Kudy odepsat má, vynucuje se: Bára se zeptá, s kým mluví (#478, zakladatel: „Zeptá se, pak
-     * navrhne“; dnes takový kanál není, {@see CustomerOutbox::answersUnknown()}). V režimu „mluvím jen já“ se vynucuje: odpověď
-     * z vynuceného volání jde řemeslníkovi na kartu jako každá jiná (#1071).
-     * Výjimky pro předání a odkaz `reply_customer` jsou druhá linie: tah, který skončil voláním, jádro nevynucuje
-     * samo ({@see TurnAnswer::ask()}), takže rozhodují jen u textového konce (obnova po pádu, karta z jiného nástroje).
-     * Zdroje a předání se berou z kontejneru až tady: přes subjekty tahu drží registr režimů.
-     */
-    private function forcesAnswer(AssistantTurn $turn): bool
+    /** Kartu poptávky dostane i tah, který skončil zálohou mimo {@see finish()} (strop volání, opakovaný pád, zmizelé vstupy). */
+    public function afterFallback(AssistantTurn $turn): void
     {
-        return ! app(TurnSources::class)->of($turn)->followsUp()
-            && ! app(TurnHandoff::class)->exists($turn)
-            && $this->journal->steps($turn)->pendingQuestions(ReplyCustomerTool::NAME) === []
-            && CompanyContext::run($turn->companyId, fn (): bool => (RoomCustomer::of($turn->subjectId) !== null || $this->outbox->answersUnknown($turn->subjectId))
-                && ! $this->cardAnswers($turn));
-    }
-
-    /**
-     * Je v tahu karta, na kterou zákazník čeká (#630)? Karta s příkazem, o kterém zákazník neví ({@see InternalCommand},
-     * přiřazení místnosti, #478), vynucenou odpověď nevypne: tah po návrhu i bez něj skončí stejně, takže z chování
-     * neznámý nepozná, jestli kandidát byl. Nečitelný příkaz se počítá jako karta, na kterou čeká (dřívější chování).
-     * Registr příkazů z kontejneru až tady, kvůli pořadí sestavení.
-     */
-    private function cardAnswers(AssistantTurn $turn): bool
-    {
-        $commands = app(DeferredCommands::class);
-
-        return Proposal::query()->where('turn_id', $turn->id)->where('type', ApprovalType::NAME)->get(['payload'])
-            ->contains(function (Proposal $card) use ($commands): bool {
-                $call = $card->payload['command'] ?? null;
-                $name = is_array($call) ? ($call['type'] ?? null) : null;
-                $command = is_string($name) ? $commands->find($name) : null;
-
-                return ! $command instanceof InternalCommand;
-            });
+        app(TurnEnquiryCards::class)->settle($turn);
     }
 
     /** Zákazník místnosti tahu; `null` = místnost bez člověka. */

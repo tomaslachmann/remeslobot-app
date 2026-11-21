@@ -8,6 +8,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
+use App\Domain\Proposals\Types\AnswerCuesThinkingType;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\ClosableInConversationType;
 use App\Domain\Proposals\Types\CustomerLeftWaitingType;
@@ -24,9 +25,10 @@ use App\Domain\Proposals\Types\SupersedableType;
  * nevětví. Řemeslník vybere jednu z možností, které obsah nabízí (`{"option": …}`), nebo
  * odpoví vlastními slovy (`{"text": …}`); odpověď dostane parťák v dalším tahu a kód jí
  * nerozumí. Obsah smí k vybrané možnosti určit odložený příkaz, který exekutor provede
- * (`QuestionContent::command`). Bez odpovědi se jednou připomene.
+ * (`QuestionContent::command`). Bez odpovědi se jednou připomene. Odpověď na otázku, kterou položil Hlídač, ho probudí
+ * ({@see AnswerCuesThinkingType}, #1178).
  */
-final readonly class QuestionType implements ClosableInConversationType, CustomerLeftWaitingType, RelayedAnswerType, SpokenAnswerType, SupersedableType
+final readonly class QuestionType implements AnswerCuesThinkingType, ClosableInConversationType, CustomerLeftWaitingType, RelayedAnswerType, SpokenAnswerType, SupersedableType
 {
     public const string NAME = 'question';
 

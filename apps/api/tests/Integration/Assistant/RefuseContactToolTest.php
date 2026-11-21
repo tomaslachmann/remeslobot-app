@@ -2,6 +2,8 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Fallbacks\TurnFallbacks;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
 use App\Domain\Company\Company;
@@ -10,6 +12,7 @@ use App\Domain\People\Person;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -148,7 +151,7 @@ it('zákazník se zákazem napíše sám: odpověď na jeho zprávu odejde', fun
         ->and(array_column(Turns::all($a), 'state'))->toBe(['done']);
 });
 
-it('předání u zákazníka se zákazem: šablona předání neodejde, řemeslník otázku má a tah je vyřízený', function () {
+it('předání u zákazníka se zákazem: šablona předání neodejde, řemeslník otázku má s customer_notified false a tah je vyřízený', function () {
     $a = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($a);
     refuseBefore($a, $room);
@@ -158,6 +161,7 @@ it('předání u zákazníka se zákazem: šablona předání neodejde, řemesln
 
     expect(refuseTemplates($a, $room))->toBe([])
         ->and(Turns::handoffs($a))->toHaveCount(1)
+        ->and(Turns::handoffs($a)[0]['payload']['customer_notified'])->toBeFalse()
         ->and($model->remaining())->toBe(1)
         ->and(array_column(Turns::all($a), 'state'))->toBe(['done']);
 });
@@ -193,7 +197,7 @@ it('„mluvím jen já“ a zákaz: odpověď jde na kartu, šablona předání 
         ->and(array_column(Turns::all($a), 'state'))->toBe(['done']);
 });
 
-it('tah bez odpovědi u zákazníka se zákazem: záloha šablonu nepošle, řemeslník předání dostane', function () {
+it('tah bez odpovědi u zákazníka se zákazem: záloha šablonu nepošle, řemeslník předání dostane s customer_notified false', function () {
     $a = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($a);
     refuseBefore($a, $room);
@@ -202,7 +206,8 @@ it('tah bez odpovědi u zákazníka se zákazem: záloha šablonu nepošle, řem
     Turns::run($a, $room);
 
     expect(refuseTemplates($a, $room))->toBe([])
-        ->and(Turns::handoffs($a))->toHaveCount(1);
+        ->and(Turns::handoffs($a))->toHaveCount(1)
+        ->and(Turns::handoffs($a)[0]['payload']['customer_notified'])->toBeFalse();
 });
 
 it('bez zákazu odejde šablona předání jako dřív (kontrola, že test výše zkouší zákaz)', function () {
@@ -212,5 +217,15 @@ it('bez zákazu odejde šablona předání jako dřív (kontrola, že test výš
 
     Turns::run($a, $room);
 
-    expect(refuseTemplates($a, $room))->toBe([HandoffTemplate::NAME]);
+    expect(refuseTemplates($a, $room))->toBe([HandoffTemplate::NAME])
+        ->and(Turns::handoffs($a)[0]['payload']['customer_notified'])->toBeTrue();
+});
+
+it('každá šablona zálohy má původ šablony předání, takže `notifiesCustomer()` se smí ptát na šablonu předání', function () {
+    $templates = app(MessageTemplates::class);
+    $origin = fn (string $template) => $templates->get($template)->turnOrigin()?->value;
+    $fallbacks = array_map(fn (FallbackReason $reason) => $origin(app(TurnFallbacks::class)->of($reason)->customerTemplate()), FallbackReason::cases());
+
+    expect(array_values(array_unique($fallbacks)))->toBe([$origin(HandoffTemplate::NAME)])
+        ->and($origin(HandoffTemplate::NAME))->not->toBeNull();
 });

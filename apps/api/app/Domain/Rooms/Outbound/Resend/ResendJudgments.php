@@ -44,7 +44,7 @@ final readonly class ResendJudgments
             'room_id' => $message->room_id,
             'proposal_id' => $proposalId,
             'reason' => $reason,
-            'message_version' => $message->version,
+            'version' => $message->version,
         ]);
     }
 
@@ -88,7 +88,7 @@ final readonly class ResendJudgments
         $pending = [];
         foreach ($messages as $message) {
             $event = $blocked[$message->id] ?? null;
-            if ($event !== null && ($event->payload['message_version'] ?? null) === $message->version) {
+            if ($event !== null && ($event->payload['version'] ?? null) === $message->version) {
                 $pending[$message->id] = $event;
             }
         }

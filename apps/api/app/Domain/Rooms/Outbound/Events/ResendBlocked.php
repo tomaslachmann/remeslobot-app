@@ -41,7 +41,7 @@ final class ResendBlocked implements Cueing
             'room_id' => Field::id(),
             'proposal_id' => Field::id(),
             'reason' => Field::code(),
-            'message_version' => Field::integer(),
+            'version' => Field::integer(),
         ];
     }
 

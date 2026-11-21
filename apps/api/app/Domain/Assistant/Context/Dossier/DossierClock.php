@@ -13,6 +13,7 @@ use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
 use App\Domain\Rooms\RoomTimeline;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
+use App\Support\Time\WeekText;
 use App\Support\Time\WorkingHours;
 use Carbon\CarbonImmutable;
 
@@ -24,9 +25,6 @@ use Carbon\CarbonImmutable;
  */
 final readonly class DossierClock
 {
-    /** Dny týdne podle ISO (1 = pondělí), jak je píše člověk. */
-    private const array WEEKDAYS = [1 => 'po', 2 => 'út', 3 => 'st', 4 => 'čt', 5 => 'pá', 6 => 'so', 7 => 'ne'];
-
     public function __construct(private CompanyCalendar $calendar, private InitiatedLimit $limit) {}
 
     /**
@@ -81,7 +79,7 @@ final readonly class DossierClock
         $days = [];
         foreach ($hours->toArray() as $day => $ranges) {
             foreach ($ranges as [$from, $to]) {
-                $days[] = (self::WEEKDAYS[$day] ?? (string) $day)." {$from}–{$to}";
+                $days[] = (WeekText::DAYS[$day] ?? (string) $day).' '.WeekText::range([$from, $to]);
             }
         }
 

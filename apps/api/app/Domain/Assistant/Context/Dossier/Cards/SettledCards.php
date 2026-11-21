@@ -10,7 +10,6 @@ use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -18,8 +17,8 @@ use Illuminate\Support\Collection;
 
 /**
  * Jedno čtení vyřízených karet pro složku a myšlení (#1216, review S2): `settled_cards` ({@see DossierSettledCards}),
- * postřehy nad kartami i řada zahozených návrhů ({@see RejectionStreak}, #228) berou dotaz, pravidlo „vyřídil člověk“
- * a zkrácení textu odsud. Čte ve firmě z `CompanyContext::run()` volajícího.
+ * postřehy nad kartami i řada zahozených návrhů ({@see RejectionStreak}, #228) berou dotaz a pravidlo „vyřídil člověk“
+ * odsud; zkrácení textu je společné celé složce ({@see Dossier::shortened()}). Čte ve firmě z `CompanyContext::run()` volajícího.
  *
  * @phpstan-import-type Focus from DossierSubject
  */
@@ -106,18 +105,6 @@ final readonly class SettledCards
     public static function ref(Proposal $card): string
     {
         return (new RecordAddress(self::REF_KIND, $card->id))->toString();
-    }
-
-    /**
-     * Pole `$key` zkrácené jako zprávy složky ({@see Dossier::BODY_LENGTH}) s příznakem `{$key}_truncated`.
-     *
-     * @return array<string, string|true|null>
-     */
-    public static function shortened(string $key, ?string $text): array
-    {
-        $short = $text === null ? null : CustomerMessages::shortened($text, Dossier::BODY_LENGTH);
-
-        return [$key => $short, ...($short === $text ? [] : ["{$key}_truncated" => true])];
     }
 
     /** @return Builder<Proposal> */

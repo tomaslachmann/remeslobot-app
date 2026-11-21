@@ -58,8 +58,8 @@ final readonly class DossierSettledCards
             'id' => $card->id,
             'type' => $card->type,
             'settled_at' => IsoTimeRange::instantIn($card->settled_at ?? $since, $timezone),
-            ...SettledCards::shortened('text', $this->wording->of($card)),
-            ...SettledCards::shortened('answer', $this->wording->answer($card)),
+            ...Dossier::shortened('text', $this->wording->of($card)),
+            ...Dossier::shortened('answer', $this->wording->answer($card)),
             'result' => $card->outcome?->value,
         ], fn (mixed $value) => $value !== null))->all());
     }

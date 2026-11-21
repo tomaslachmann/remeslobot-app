@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Context\Dossier\Observations\AnsweredCustomerQuestions;
 
 use App\Domain\Assistant\Context\Dossier\Cards\SettledCards;
+use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\Context\Dossier\Observations\ObservationSource;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Subjects\HistoryEnvelope;
@@ -18,10 +19,16 @@ use Illuminate\Support\Collection;
 /**
  * Postřeh „otázka od zákazníka předaná řemeslníkovi a jeho odpověď“ (#1216, smyčka učení #1207 zdroj 2): karta, jejíž
  * odpověď Bára zákazníkovi předává, podle stejného pravidla jako navazující tah ({@see CustomerFollowUp::relaysAnswer()}:
- * otázka z tahu se zákazníkem, odpověď, která se předává), a řemeslník na ni odpověděl. Poznámka od zákazníka ani
- * žádost o termín sem nepatří. Řádek nese znění otázky pro člověka ({@see RelayedAnswerType::plainQuestion()}), jeho
+ * otázka z tahu se zákazníkem, odpověď, která se předává), a řemeslník na ni odpověděl. Poznámka od zákazníka a prosté
+ * potvrzení či odmítnutí žádosti o termín sem nepatří; žádost o termín, na kterou řemeslník navrhl jiný čas nebo
+ * odpověděl vlastními slovy, se předává, a tak tu je (s tlačítkem „navrhnout“ nese `answer` jen hodnotu volby). Řádek nese znění otázky pro člověka ({@see RelayedAnswerType::plainQuestion()}), jeho
  * odpověď a zprávu zákazníka, kvůli které otázka vznikla ({@see CustomerFollowUp::customerMessage()}), v obalu se
  * zdrojem ({@see HistoryEnvelope}); všechno zkrácené jako zprávy složky. Kód text nečte, jen vybírá pole.
+ *
+ * Dotazy: výběr volá {@see CustomerFollowUp::relaysAnswer()} na každou zodpovězenou kartu z tahu (jeden dotaz na původ
+ * tahu na kartu), dokud nenajde `$limit` předaných; ve složce firmy je to dotaz na každou zodpovězenou otázku firmy za
+ * {@see Dossier::DAYS} dní. Každý řádek pak přidá pár dotazů na zprávu zákazníka.
+ * TODO(#1214): původ tahů číst dávkově pro celou dávku karet, ne kartu po kartě.
  *
  * TODO(#1047): otázka z hovoru (režim `phone`) tu není, pravidlo navazujícího tahu bere jen tah se zákazníkem.
  *
@@ -60,9 +67,9 @@ final readonly class AnsweredCustomerQuestions implements ObservationSource
             'at' => IsoTimeRange::instantIn($card->settled_at ?? $since, $timezone),
             'ref' => SettledCards::ref($card),
             ...array_filter([
-                ...SettledCards::shortened('question', $type instanceof RelayedAnswerType ? $type->plainQuestion($card) : null),
-                ...SettledCards::shortened('answer', $card->answerWords()),
-                'customer_message' => $message === null ? null : [...HistoryEnvelope::of($message, $timezone), ...SettledCards::shortened('body', $message->body)],
+                ...Dossier::shortened('question', $type instanceof RelayedAnswerType ? $type->plainQuestion($card) : null),
+                ...Dossier::shortened('answer', $card->answerWords()),
+                'customer_message' => $message === null ? null : [...HistoryEnvelope::of($message, $timezone), ...Dossier::shortened('body', $message->body)],
             ], fn (mixed $value) => $value !== null),
         ];
 

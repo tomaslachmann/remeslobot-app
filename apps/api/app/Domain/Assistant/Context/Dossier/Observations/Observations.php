@@ -13,6 +13,10 @@ use Carbon\CarbonImmutable;
  * zahazují nejstarší řádky napříč zdroji, nejnovější zůstanou. Odhad tokenů v repu není, proto strop ve znacích
  * zakódované části (s UUID a češtinou zhruba 2 000 tokenů).
  *
+ * Týž strop platí i pro složku místnosti a zakázky. Mimo firmu má část jen předané otázky (výsledky karet jsou jen ve složce
+ * firmy) a ty jsou i v `settled_cards`, takže se tam opakují a strop může složku místnosti nebo zakázky posunout přes
+ * její cíl 3 000 tokenů; ve složce firmy je táž karta v `card_results` i v `answered_customer_questions`.
+ *
  * @phpstan-import-type Focus from DossierSubject
  * @phpstan-import-type Observation from ObservationSource
  *

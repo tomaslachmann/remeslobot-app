@@ -42,6 +42,14 @@ use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
+const DOSSIER_AGREEMENTS = 'Dohody s řemeslníkem, které tu platí (řiď se jimi; když si dvě odporují, platí ta novější):';
+
+/** Blok dohod složky místnosti; začátek platnosti běží s hodinami databáze, proto místo něj „…“. */
+function dossierAgreementLines(Company $company, string $room): string
+{
+    return (string) preg_replace('/, platí od [^)]+\)/u', ', platí od …)', Dossiers::agreements($company, CueSubject::ROOM, $room));
+}
+
 beforeEach(fn () => Outbound::registerTestModules());
 
 /** Zpráva parťáka zákazníkovi, kterou pak test posune do stavu `$status`. */
@@ -176,9 +184,9 @@ it('paměť k člověku v datech, dohody mimo data jako pokyn se zdrojem, samost
     expect($dossier['memory'])->toContain('Má psa, zvonit dvakrát.')
         ->and($dossier)->not->toHaveKey('agreements')
         ->and(json_encode($dossier, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->not->toContain('Panu Novákovi')
-        ->and(Dossiers::agreements($a->company, CueSubject::ROOM, $room))->toBe(implode("\n", [
-            'Dohody s řemeslníkem, které tu platí (řiď se jimi):',
-            '- (dohoda řemeslníka, rozsah person): „Panu Novákovi sama nepiš.“ Řiď se tím, jak to řemeslník chce.',
+        ->and(dossierAgreementLines($a->company, $room))->toBe(implode("\n", [
+            DOSSIER_AGREEMENTS,
+            '- (dohoda řemeslníka, rozsah person, platí od …): „Panu Novákovi sama nepiš.“ Řiď se tím, jak to řemeslník chce.',
         ]))
         ->and($dossier['autonomy'])->toBe([]);
 });
@@ -192,12 +200,26 @@ it('volné dohody jsou ve složce všechny, které subjekt pokrývají, vedle ne
     Rules::id(Rules::agree($a->company, 'free', 'person', $a->customerId, 'Panu Novákovi volej jen odpoledne.'));
     Rules::id(Rules::agree($a->company, 'tone', 'person', $a->customerId, 'Panu Novákovi vykám.'));
 
-    expect(Dossiers::agreements($a->company, CueSubject::ROOM, $room))->toBe(implode("\n", [
-        'Dohody s řemeslníkem, které tu platí (řiď se jimi):',
-        '- (dohoda řemeslníka, rozsah person): „Panu Novákovi vykám.“ Řiď se tím, jak to řemeslník chce.',
-        '- (dohoda řemeslníka, rozsah person): „Panu Novákovi volej jen odpoledne.“ Řiď se tím, jak to řemeslník chce.',
-        '- (dohoda řemeslníka, rozsah company): „Nabídky urguj po pěti dnech.“ Řiď se tím, jak to řemeslník chce.',
+    expect(dossierAgreementLines($a->company, $room))->toBe(implode("\n", [
+        DOSSIER_AGREEMENTS,
+        '- (dohoda řemeslníka, rozsah person, platí od …): „Panu Novákovi vykám.“ Řiď se tím, jak to řemeslník chce.',
+        '- (dohoda řemeslníka, rozsah person, platí od …): „Panu Novákovi volej jen odpoledne.“ Řiď se tím, jak to řemeslník chce.',
+        '- (dohoda řemeslníka, rozsah company, platí od …): „Nabídky urguj po pěti dnech.“ Řiď se tím, jak to řemeslník chce.',
     ]));
+});
+
+// Review #1262 L1: dvě volné dohody na stejném rozsahu si můžou odporovat; každá nese, od kdy platí, novější je první.
+it('volné dohody na stejném rozsahu nesou začátek platnosti v pásmu firmy a novější je první', function () {
+    $a = Appointments::scene();
+    $room = Dossiers::room($a->company, $a->customerId);
+    Rules::id(Rules::agree($a->company, 'free', 'company', null, 'Nabídky urguj po pěti dnech.'));
+    Rules::id(Rules::agree($a->company, 'free', 'company', null, 'Nabídky urguj po třech dnech.'));
+
+    preg_match_all('/^- \(dohoda řemeslníka, rozsah company, platí od (\S+)\): „([^“]+)“/mu', Dossiers::agreements($a->company, CueSubject::ROOM, $room), $lines);
+
+    expect($lines[2])->toBe(['Nabídky urguj po třech dnech.', 'Nabídky urguj po pěti dnech.'])
+        ->and($lines[1][0])->toMatch('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+0[12]:00$/')
+        ->and(CarbonImmutable::parse($lines[1][0])->greaterThanOrEqualTo(CarbonImmutable::parse($lines[1][1])))->toBeTrue();
 });
 
 it('čas firmy: pracovní doba, tiché hodiny, zahajované zprávy dnes a úsporný režim', function () {

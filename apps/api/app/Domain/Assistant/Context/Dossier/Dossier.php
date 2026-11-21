@@ -93,7 +93,7 @@ final readonly class Dossier
             'autonomy' => [],
             'time' => $this->clock->of($focus['room_id'], $now),
         ];
-        $agreements = $this->agreements->of($focus['rule_target'], $now);
+        $agreements = $this->agreements->of($focus['rule_target'], $now, $timezone);
 
         return self::HEADING."\n".json_encode($dossier, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
             .($agreements === null ? '' : "\n\n".$agreements);

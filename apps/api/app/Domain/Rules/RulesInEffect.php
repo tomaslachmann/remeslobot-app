@@ -8,6 +8,7 @@ use App\Domain\Rules\Scopes\ScopeTypes;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use UnexpectedValueException;
 
 /**
  * Která dohoda daného druhu pro cíl platí (ADR 0044, #259): ze všech platných verzí aktivních
@@ -71,7 +72,10 @@ final readonly class RulesInEffect
             $params = json_decode($row->params, true, flags: JSON_THROW_ON_ERROR);
             $covering[] = [
                 'rank' => [$scope->specificity(), $row->valid_from, $row->id],
-                'rule' => RuleInEffect::agreement($module->name(), $row->canonical_sentence, $params, $row->id, $row->scope_type, $row->scope_id),
+                'rule' => RuleInEffect::agreement(
+                    $module->name(), $row->canonical_sentence, $params, $row->id, $row->scope_type, $row->scope_id,
+                    CarbonImmutable::createFromFormat('Y-m-d\\TH:i:s.u', $row->valid_from, 'UTC') ?? throw new UnexpectedValueException("Začátek platnosti {$row->valid_from} nemá tvar."),
+                ),
             ];
         }
         usort($covering, fn (array $a, array $b): int => $b['rank'] <=> $a['rank']);

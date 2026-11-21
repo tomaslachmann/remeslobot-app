@@ -7,10 +7,13 @@ use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\People\Person;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\ApiContract;
 use Tests\Support\Assistant\ReplyTurns;
@@ -93,4 +96,17 @@ it('stejný stav znovu krok nepřidá: deník má jen skutečnou změnu', functi
     refusalStepTurn($this, true);
 
     expect(array_column(refusalStepRows($this), 'change'))->toBe(['contact_refused']);
+});
+
+it('selhání zápisu kroku tah nezastaví: zákaz platí, chyba se nahlásí a tah doběhne bez kroku', function () {
+    Turns::breakInserts('assistant_steps', 'did');
+    Exceptions::fake();
+
+    refusalStepTurn($this, true);
+    $turns = array_filter(Turns::all($this->firm), fn (object $turn) => $turn->mode === AssistantMode::Customer->value);
+
+    Exceptions::assertReported(QueryException::class);
+    expect(array_column($turns, 'state'))->toBe(['done'])
+        ->and(CompanyContext::run($this->firm->id, fn () => Person::query()->findOrFail((string) RoomCustomer::of($this->room))->contact_refused))->toBeTrue()
+        ->and(CompanyContext::run($this->firm->id, fn () => AssistantStep::query()->where('kind', 'did')->count()))->toBe(0);
 });

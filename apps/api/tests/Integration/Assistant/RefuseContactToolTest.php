@@ -2,6 +2,8 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Fallbacks\TurnFallbacks;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
 use App\Domain\Company\Company;
@@ -10,6 +12,7 @@ use App\Domain\People\Person;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -216,4 +219,13 @@ it('bez zákazu odejde šablona předání jako dřív (kontrola, že test výš
 
     expect(refuseTemplates($a, $room))->toBe([HandoffTemplate::NAME])
         ->and(Turns::handoffs($a)[0]['payload']['customer_notified'])->toBeTrue();
+});
+
+it('každá šablona zálohy má původ šablony předání, takže `notifiesCustomer()` se smí ptát na šablonu předání', function () {
+    $templates = app(MessageTemplates::class);
+    $origin = fn (string $template) => $templates->get($template)->turnOrigin()?->value;
+    $fallbacks = array_map(fn (FallbackReason $reason) => $origin(app(TurnFallbacks::class)->of($reason)->customerTemplate()), FallbackReason::cases());
+
+    expect(array_values(array_unique($fallbacks)))->toBe([$origin(HandoffTemplate::NAME)])
+        ->and($origin(HandoffTemplate::NAME))->not->toBeNull();
 });

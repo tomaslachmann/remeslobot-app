@@ -111,7 +111,7 @@ final readonly class ReplyHandoff
 
         if ($waiting === null) {
             // Šablonu, kterou zastaví zákaz kontaktu (#1038), zákazník nedostane: předání to řekne řemeslníkovi.
-            $secured = $this->raise($call, $run, $notified && ! CustomerDelivery::handoffRefused($run->turn), $topic);
+            $secured = $this->raise($call, $run, $template !== null && ! app(CustomerDelivery::class)->refusedTemplate($run->turn, $template), $topic);
 
             return new ToolOutcome(ReplyCustomerTool::HANDED_OFF, endsTurn: true, template: $template, pendingQuestion: $secured);
         }

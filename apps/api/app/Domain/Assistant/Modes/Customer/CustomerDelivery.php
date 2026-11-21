@@ -211,13 +211,21 @@ final readonly class CustomerDelivery
     }
 
     /**
-     * Zastaví zákaz kontaktu šablonu předání tahu `$turn` (#1038)? Zákazník pak reakci nedostane a předání to řekne
-     * řemeslníkovi (`customer_notified: false`), aby nečekal, že zákazník ví, že se ozve. Rozhoduje původ šablony
-     * na hranici odchozích zpráv ({@see CustomerStop::refusal()}), stejně jako {@see self::owed()}.
+     * Zastaví zákaz kontaktu šablonu `$template` jako odpověď tahu `$turn` (#1038)? Rozhoduje původ, se kterým ji tah posílá
+     * ({@see MessageTemplate::turnOrigin()}), na hranici odchozích zpráv ({@see CustomerStop::refusal()}). Jediné místo pro
+     * {@see self::owed()} i pro předání, které podle toho řekne řemeslníkovi, jestli zákazník reakci dostal (`customer_notified`).
      */
-    public static function handoffRefused(AssistantTurn $turn): bool
+    public function refusedTemplate(AssistantTurn $turn, string $template): bool
     {
-        return CompanyContext::run($turn->companyId, fn (): bool => CustomerStop::refusal($turn->subjectId, app(MessageOrigins::class)->of(InitiatedBy::Handoff)) !== null);
+        return CompanyContext::run($turn->companyId, fn (): bool => $this->refused($turn, $template));
+    }
+
+    /** {@see self::refusedTemplate()} ve firmě z kontextu volajícího. */
+    private function refused(AssistantTurn $turn, string $template): bool
+    {
+        $origin = $this->templates->get($template)->turnOrigin();
+
+        return $origin !== null && CustomerStop::refusal($turn->subjectId, app(MessageOrigins::class)->of($origin)) !== null;
     }
 
     /**
@@ -257,9 +265,8 @@ final readonly class CustomerDelivery
     private function owed(AssistantTurn $turn, string $template, string $replyTo): bool
     {
         $room = $turn->subjectId;
-        $origin = $this->templates->get($template)->turnOrigin();
         // Zákazník se zákazem kontaktu šablonu nedostane (#1038, výjimka z §1.3): nedluží se mu, takže karta zůstane a tah je vyřízený.
-        if ($origin !== null && CustomerStop::refusal($room, app(MessageOrigins::class)->of($origin)) !== null) {
+        if ($this->refused($turn, $template)) {
             return false;
         }
 

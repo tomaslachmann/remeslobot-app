@@ -16,6 +16,7 @@ use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Calendar\Sources\AbsenceSource;
 use App\Domain\Calendar\Sources\BusyTimeSource;
 use App\Domain\Company\Company;
+use App\Domain\Routing\Drivers\Fake\FakeRouting;
 use App\Domain\Rooms\Room;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
@@ -90,6 +91,7 @@ it('vrátí okna období v pásmu firmy, až od lhůty a bez dní mimo pracovní
         'to' => '2026-11-15',
         'earliest_start' => '2026-11-10T12:00:00+01:00',
         'minutes' => 60,
+        'travel' => FreeSlotsTool::TRAVEL['counted'],
         'windows' => [
             freeWindow('2026-11-10T12:00', '2026-11-10T16:00'),
             freeWindow('2026-11-11T08:00', '2026-11-11T16:00'),
@@ -115,7 +117,10 @@ it('termíny, obsazení a nepřítomnost okna děraví, ale z výsledku není po
         freeWindow('2026-11-11T10:00', '2026-11-11T13:00'),
         freeWindow('2026-11-11T14:00', '2026-11-11T16:00'),
         freeWindow('2026-11-12T10:00', '2026-11-12T16:00'),
-    ])->and(array_keys(freeSlotsBody($outcome)))->toBe(['from', 'to', 'earliest_start', 'minutes', 'windows']);
+    ])->and(array_keys(freeSlotsBody($outcome)))->toBe(['from', 'to', 'earliest_start', 'minutes', 'travel', 'windows'])
+        // Zákazník nemá ověřenou adresu: okna jsou jen podle kalendáře a Bára to ví.
+        ->and(freeSlotsBody($outcome)['travel'])->toBe(FreeSlotsTool::TRAVEL['no_destination'])
+        ->and(app(FakeRouting::class)->matrixQueries())->toBe([]);
 
     foreach ([$agreed, $held, $other->jobId, $other->customerId, $scene->jobId, $scene->customerId, $scene->workerId, 'Koupelna', '602111222'] as $secret) {
         expect($outcome->text)->not->toContain($secret);

@@ -2,8 +2,13 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
+use App\Domain\Appointments\Confirmations\ConfirmationKey;
+use App\Domain\Appointments\Confirmations\UnheardConfirmations;
 use App\Domain\Appointments\DayBefore\TomorrowConfirmTemplate;
 use App\Domain\Appointments\Templates\AppointmentMessageKey;
+use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
@@ -23,11 +28,14 @@ use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
@@ -39,6 +47,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Proposals;
+use Tests\Support\Rooms;
 
 /*
  * Šablona z myšlení přes skutečné odchozí zprávy (#227 část 1/2, #36): zprávu parťák zahajuje sám, proto ji drží
@@ -53,6 +62,8 @@ use Tests\Support\Proposals;
  * | stejná šablona témuž zákazníkovi podruhé téhož dne | odmítnuto (`SAME_TODAY`) |
  * | druhý den znovu potvrzení přijetí téže zprávy, i vráceného řemeslníkem | odmítnuto (`NOTHING_TO_CONFIRM`) |
  * | zákazník má z dřívějška slib předání, karta čeká a napsal znovu | odmítnuto (`NOTHING_TO_CONFIRM`) |
+ * | totéž a v místnosti je termín, o kterém zákazník neví (#793) | odmítnuto, výjimka je jen pro tah se zákazníkem (review #1261 S1) |
+ * | myšlení připomene termín, o kterém zákazník neví | pojistka #793 čas znovu nepošle (review #1261 L3) |
  * | připomenutí čeká na ráno a řemeslník termín zruší | zpráva se stáhne (`appointment_not_agreed`) |
  * | potvrzení čeká na ráno a řemeslník zapne „mluvím jen já“ | zpráva se stáhne (`silent_mode`) |
  * | zákazník se zákazem kontaktu | odchozí zprávy šablonu odmítnou (`NOT_SENT`), tah pokračuje, zákazníkovi nic |
@@ -189,6 +200,51 @@ it('zákazník má z dřívějška slib předání a karta čeká: na další je
 
     expect(ReplyTurns::results($model)[0][0])->toStartWith(ReceiptConfirmationOffer::NOTHING_TO_CONFIRM)
         ->and(array_filter(Outbound::outgoing($company, $customer['room']), fn (RoomMessage $message) => $message->template === ReceiptConfirmationTemplate::NAME))->toBe([]);
+});
+
+/**
+ * Domluvený termín, jehož potvrzení stáhla zákazníkova zpráva (#793): zákazník termín neslyšel a po zprávě parťáka mu
+ * ho řekne pojistka. Vrátí scénu, termín, místnost a první zprávu zákazníka.
+ *
+ * @return array{Appointments, string, string, string}
+ */
+function unheardScene(): array
+{
+    Outbound::at('2026-11-09 10:00');
+    $scene = Appointments::scene();
+    $appointment = $scene->agreed(Appointments::slot('2026-11-12 11:00'));
+    $room = (string) CompanyContext::run($scene->company->id, fn () => RoomCustomer::roomIdOfPerson($scene->customerId));
+    $input = (string) Rooms::sms($scene->company, '777123456', 'Ještě dotaz.')->messageId;
+    $startsAt = CompanyContext::run($scene->company->id, fn () => Appointment::query()->findOrFail($appointment)->startsAt());
+    $confirmation = Outbound::send($scene->company, $room, app(MessageTemplates::class)->render(AppointmentConfirmedTemplate::NAME, AppointmentTime::in($scene->company->timezone, $startsAt)), InitiatedBy::Assistant, key: ConfirmationKey::of($appointment));
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', Outbound::queued($scene->company, $confirmation)->id)->update(['status' => 'withdrawn', 'status_reason' => 'customer_wrote']);
+    Outbound::at('2026-11-09 10:01');
+    Rooms::sms($scene->company, '777123456', 'A ještě jedna věc.');
+    expect(CompanyContext::run($scene->company->id, fn () => app(UnheardConfirmations::class)->appointments($room)))->toHaveCount(1);
+
+    return [$scene, $appointment, $room, $input];
+}
+
+it('nepotvrzený termín v místnosti nepřebije slib předání s čekající kartou: myšlení potvrzení nepošle (review #1261 S1)', function () {
+    [$scene, , $room, $input] = unheardScene();
+    Proposals::question($scene->company, $room);
+    expect(Outbound::send($scene->company, $room, new HandoffTemplate, InitiatedBy::Reply, $input)->ok())->toBeTrue();
+
+    $model = receiptThought($scene->company, $room, ReplyTurns::silent());
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(ReceiptConfirmationOffer::NOTHING_TO_CONFIRM)
+        ->and(array_filter(Outbound::outgoing($scene->company, $room), fn (RoomMessage $message) => $message->template === ReceiptConfirmationTemplate::NAME))->toBe([]);
+});
+
+it('připomenutí termínu, který zákazník neslyšel: pojistka #793 po něm čas znovu nepošle (review #1261 L3)', function () {
+    app(EventConsumers::class)->run();
+    [$scene, $appointment, $room] = unheardScene();
+
+    limitThought($scene->company, $room, Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => TomorrowConfirmTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $appointment]]], id: 'call_reminder'));
+    app(EventConsumers::class)->run();
+
+    expect(array_map(fn (RoomMessage $message) => $message->template, Outbound::outgoing($scene->company, $room)))->toBe([AppointmentConfirmedTemplate::NAME, TomorrowConfirmTemplate::NAME])
+        ->and(CompanyContext::run($scene->company->id, fn () => app(UnheardConfirmations::class)->appointments($room)))->toBe([]);
 });
 
 it('připomenutí čeká na ráno a řemeslník termín zruší: ráno se stáhne a zákazník čas, který neplatí, nedostane', function () {

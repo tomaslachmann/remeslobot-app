@@ -7,6 +7,7 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Budget\TurnBudget;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
@@ -24,7 +25,7 @@ use Closure;
 
 /**
  * Režim registrovaný jen v testu: jádro tahu ho obslouží bez jediné změny. Vstupy bere z kanálu
- * `phone` (v aplikaci ho žádný režim nemá), konce i zálohy tahu si jen zapamatuje. Strop volání,
+ * `phone` (v aplikaci ho žádný režim nemá), konce i zálohy tahu si jen zapamatuje. Strop volání, rozpočet tahu,
  * paralelní volání, nástroj na odpověď, výtky a konce, se kterými konec vrátí, jde v testu přenastavit.
  */
 final class TradesmanTestMode implements TurnMode
@@ -52,6 +53,9 @@ final class TradesmanTestMode implements TurnMode
 
     public static int $limit = 8;
 
+    /** Rozpočet tahu v mikro-USD ({@see TurnMode::turnBudget()}); `null` = štědrá výchozí hodnota jako v aplikaci. */
+    public static ?int $budget = null;
+
     public static bool $parallel = true;
 
     /** Uživatel, za kterého parťák v testovacím rozhovoru jedná; `null` = parťák sám za sebe. */
@@ -67,6 +71,7 @@ final class TradesmanTestMode implements TurnMode
         self::$answerTool = null;
         self::$finishing = null;
         self::$limit = 8;
+        self::$budget = null;
         self::$parallel = true;
     }
 
@@ -104,6 +109,11 @@ final class TradesmanTestMode implements TurnMode
     public function atToolLimit(AssistantTurn $turn): TurnFinish
     {
         return TurnFinish::fallBack(FallbackReason::ToolLimit);
+    }
+
+    public function turnBudget(): TurnBudget
+    {
+        return self::$budget === null ? TurnBudget::generous() : new TurnBudget(self::$budget);
     }
 
     public function answerTool(): ?string

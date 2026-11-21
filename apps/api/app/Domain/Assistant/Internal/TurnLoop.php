@@ -52,10 +52,13 @@ use InvalidArgumentException;
  * ({@see TurnFinish::answer()}): nejvýš jedno volání za tah, i po obnově ({@see TurnAnswer}). Tah, který
  * přestal platit, končí na jednom místě ({@see TurnStop}).
  *
+ * Před každým voláním modelu smyčka čte útratu tahu proti rozpočtu režimu ({@see TurnMode::turnBudget()}, #1273):
+ * vyčerpaný rozpočet model už nezavolá, ani vynuceně, a tah skončí zálohou {@see FallbackReason::TurnBudget}.
+ *
  * Co tah sám nezvládne, končí zálohou s důvodem ({@see FallbackReason}) na jediném místě
- * ({@see self::fallBack()}): řemeslník dostane návrh předání s odkazy, režim předá, co předává
- * zákazníkovi, a tah skončí podle modulu důvodu. Podle režimu, nástroje, rozhodnutí brány
- * ani důvodu se nevětví.
+ * ({@see self::fallBack()}) a důvod zůstane v deníku tahu (`assistant_turns.fallback_reason`): řemeslník dostane
+ * návrh předání s odkazy, režim předá, co předává zákazníkovi, a tah skončí podle modulu důvodu. Podle režimu,
+ * nástroje, rozhodnutí brány ani důvodu se nevětví.
  */
 final readonly class TurnLoop
 {
@@ -101,6 +104,9 @@ final readonly class TurnLoop
         $last = $steps->lastReply();
 
         if ($last === null) {
+            if ($this->spent($turn, $subject, $inputs, $mode)) {
+                return;
+            }
             $prompt = CompanyContext::run($turn->companyId, fn () => $this->context->build($turn, $subject, $inputs));
             [$reply, $replySeq] = $this->ask->ask($turn, $prompt);
         } else {
@@ -139,7 +145,7 @@ final readonly class TurnLoop
                     if ($this->stop->endsCancelled($turn)) {
                         return;
                     }
-                    $this->end($turn, $subject, $inputs, $this->answer->conclude($turn, $mode, $inputs, $prompt, null, $mode->atToolLimit($turn)));
+                    $this->end($turn, $subject, $inputs, $this->answer->conclude($turn, $mode, $inputs, $prompt, null, $this->affordable($turn, $mode, $mode->atToolLimit($turn))));
 
                     return;
                 }
@@ -149,7 +155,7 @@ final readonly class TurnLoop
                 if ($shifts) {
                     $prompt = $prompt->followedBy(CompanyContext::run($turn->companyId, fn () => $this->context->inputs($arrived)));
                 }
-                if ($this->stop->endsCancelled($turn)) {
+                if ($this->stop->endsCancelled($turn) || $this->spent($turn, $subject, $inputs, $mode)) {
                     return;
                 }
                 [$reply, $replySeq] = $this->ask->ask($turn, $prompt, arrivedIds: array_map(fn (TurnInput $input) => $input->id, $arrived->items));
@@ -171,14 +177,36 @@ final readonly class TurnLoop
                 $finish = $finish->withoutRetry();
             }
             if ($finish->retry !== null) {
-                if ($this->stop->endsCancelled($turn)) {
+                if ($this->stop->endsCancelled($turn) || $this->spent($turn, $subject, $inputs, $mode)) {
                     return;
                 }
                 [$prompt, $reply, $replySeq] = $this->retry($turn, $prompt, $reply, $finish->retry);
             }
         } while ($finish->retry !== null);
 
-        $this->end($turn, $subject, $inputs, $this->answer->conclude($turn, $mode, $inputs, $prompt, $reply, $finish));
+        $this->end($turn, $subject, $inputs, $this->answer->conclude($turn, $mode, $inputs, $prompt, $reply, $this->affordable($turn, $mode, $finish)));
+    }
+
+    /** Vyčerpal tah rozpočet režimu? Pak skončí zálohou rozpočtu a vrátí `true`: model se už nevolá. */
+    private function spent(AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs, TurnMode $mode): bool
+    {
+        if (! $this->overBudget($turn, $mode)) {
+            return false;
+        }
+        $this->fallBack($turn, $subject, $inputs, FallbackReason::TurnBudget);
+
+        return true;
+    }
+
+    /** Konec, který chce vynucenou odpověď ({@see TurnFinish::answer()}), po vyčerpaném rozpočtu skončí zálohou rozpočtu bez ní. */
+    private function affordable(AssistantTurn $turn, TurnMode $mode, TurnFinish $finish): TurnFinish
+    {
+        return $finish->answer && $this->overBudget($turn, $mode) ? TurnFinish::fallBack(FallbackReason::TurnBudget) : $finish;
+    }
+
+    private function overBudget(AssistantTurn $turn, TurnMode $mode): bool
+    {
+        return $mode->turnBudget()->exhaustedBy($this->journal->spent($turn));
     }
 
     /** Konec tahu podle režimu: záloha s důvodem, nebo hotovo; `null` = tah už skončil, protože přestal platit. */
@@ -257,6 +285,6 @@ final readonly class TurnLoop
         }
         $mode->afterFallback($turn);
         $failed = $fallback->failed();
-        $this->journal->finish($turn, $failed ? TurnState::Failed : TurnState::Done, $failed ? $error ?? $reason->value : null);
+        $this->journal->finish($turn, $failed ? TurnState::Failed : TurnState::Done, $failed ? $error ?? $reason->value : null, $reason);
     }
 }

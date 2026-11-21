@@ -7,6 +7,7 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Budget\GenerousTurnBudget;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
@@ -53,6 +54,7 @@ use Closure;
  */
 final readonly class TradesmanMode implements TurnMode
 {
+    use GenerousTurnBudget;
     use NoModeContext;
     use NoToolCallAdvice;
 

@@ -14,6 +14,8 @@ enum FallbackReason: string
 {
     /** Tah došel na strop volání nástrojů režimu. */
     case ToolLimit = 'tool_limit';
+    /** Tah vyčerpal rozpočet v penězích svého režimu (#1273): model se už nevolá. */
+    case TurnBudget = 'turn_budget';
     /** Režim vrátil k přepsání víc odpovědí, než jádro pustí (`TurnFinish::retry()`, #923). */
     case RetryLimit = 'retry_limit';
     /** Režim odpověď modelu zákazníkovi předat nemůže (bez `reply_customer`, #104). */

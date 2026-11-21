@@ -8,6 +8,7 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Budget\GenerousTurnBudget;
 use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
@@ -54,6 +55,8 @@ use Closure;
  */
 final readonly class WatcherMode implements ThinkingMode
 {
+    use GenerousTurnBudget;
+
     public function __construct(private TurnJournal $journal) {}
 
     public function name(): string
@@ -92,8 +95,8 @@ final readonly class WatcherMode implements ThinkingMode
      * volání): porada s přehledem, otázkami a upozorněními na jednotlivé věci se do ní vejde. Číslo je odhad, zpřesní se
      * z `cost_microusd` po zkoušce.
      *
-     * TODO(#1273): hlavní ochranou mají být peníze tahu (rozpočet v penězích před dalším voláním modelu).
-     * TODO(#1275): a detekce opakovaného volání se stejným vstupem a výsledkem.
+     * Peníze tahu hlídá rozpočet tahu ({@see turnBudget()}, #1273).
+     * TODO(#1275): hlavní ochranou má být i detekce opakovaného volání se stejným vstupem a výsledkem.
      * TODO(#1274): jedna pojistka kol v jádru nahradí `toolCallLimit()` v rozhraní režimu.
      */
     public function toolCallLimit(): int

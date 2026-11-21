@@ -8,6 +8,7 @@ use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Budget\GenerousTurnBudget;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
@@ -33,6 +34,8 @@ use Closure;
  */
 final readonly class PhoneTestMode implements TurnMode
 {
+    use GenerousTurnBudget;
+
     public function __construct(private CustomerMode $customer) {}
 
     /** Registr režimů, ve kterém místo zákaznického režimu stojí tento (po `Turns::registerTestModules()`). */

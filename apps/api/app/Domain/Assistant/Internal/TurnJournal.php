@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Internal;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Support\Tenancy\CompanyContext;
@@ -146,6 +147,14 @@ final class TurnJournal
         return is_int($attempts) ? $attempts : 0;
     }
 
+    /** Kolik tah zatím stál v mikro-USD (`cost_microusd`, součet jeho volání modelu): rozpočet tahu (#1273). */
+    public function spent(AssistantTurn $turn): int
+    {
+        $cost = CompanyContext::run($turn->companyId, fn () => TurnRecord::query()->whereKey($turn->id)->value('cost_microusd'));
+
+        return is_int($cost) ? $cost : 0;
+    }
+
     public function steps(AssistantTurn $turn): TurnSteps
     {
         return new TurnSteps(CompanyContext::run($turn->companyId, fn () => array_values(
@@ -245,13 +254,13 @@ final class TurnJournal
         $this->append($turn, TurnStepKind::Proposal, ['proposal_id' => $proposalId]);
     }
 
-    /** Ukončí běžící tah; tah, který už neběží, nezmění. */
-    public function finish(AssistantTurn $turn, TurnState $state, ?string $error = null): void
+    /** Ukončí běžící tah, se zálohou i s jejím důvodem (#1273); tah, který už neběží, nezmění. */
+    public function finish(AssistantTurn $turn, TurnState $state, ?string $error = null, ?FallbackReason $fallback = null): void
     {
         $this->write($turn->companyId, fn () => TurnRecord::on(Connections::LOG)
             ->whereKey($turn->id)
             ->where('state', TurnState::Running)
-            ->update(['state' => $state, 'error' => $error, 'updated_at' => DB::raw('now()')]));
+            ->update(['state' => $state, 'error' => $error, 'fallback_reason' => $fallback, 'updated_at' => DB::raw('now()')]));
     }
 
     /**

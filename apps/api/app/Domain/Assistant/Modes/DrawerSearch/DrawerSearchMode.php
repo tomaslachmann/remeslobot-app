@@ -13,6 +13,7 @@ use App\Domain\Ai\Stream\ToolCallStart;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Budget\GenerousTurnBudget;
 use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
@@ -48,10 +49,8 @@ use Throwable;
  *
  * Kam co jde: věta, kterou Bára napíše před nástrojem na hledání, je stav („kde zrovna hledám“);
  * odpověď je věta se záznamy z `answer_search` ({@see handOver()}), nebo závěrečný text bez
- * záznamů ({@see finish()}). Všechno se zapisuje k hledání ({@see AdvanceDrawerSearch}).
- *
- * Bára hledá za toho, kdo se ptá: subjekt tahu je on, otázka je vstup tahu a zapisuje se v jeho `UserContext`.
- *
+ * záznamů ({@see finish()}). Všechno se zapisuje k hledání ({@see AdvanceDrawerSearch}). Bára hledá za toho,
+ * kdo se ptá: subjekt tahu je on, otázka je vstup tahu a zapisuje se v jeho `UserContext`.
  * Když tah sečetl peníze nebo mu věta neprošla, jde k hledání jen věta přes `answer_search`: stav ani
  * závěrečný text kontrolou neprojdou, takže by nesly číslo bez opory ({@see unchecked()}, #930).
  *
@@ -60,6 +59,7 @@ use Throwable;
  */
 final readonly class DrawerSearchMode implements TurnMode
 {
+    use GenerousTurnBudget;
     use NoModeContext;
     use NoToolCallAdvice;
 

@@ -124,7 +124,7 @@ it('nová práce: na konci tahu jedna karta poptávky a výpis ji ukáže s fakt
     expect(enquiryCards($scene))->toHaveCount(1)
         ->and($card->type)->toBe('notice')
         ->and($card->payload)->toEqual(['text' => 'Nová poptávka: Oprava podlahy', 'job_id' => $jobId])
-        ->and($card->idempotency_key)->toBe(TurnEnquiryCards::key($jobId))
+        ->and($card->idempotency_key)->toBe('enquiry-card:'.$jobId)
         ->and($card->turn_id)->toBe(Turns::all($scene->company)[0]->id)
         ->and($card->tool_call_id)->toBeNull()
         ->and(Turns::handoffs($scene->company))->toBe([])
@@ -218,7 +218,7 @@ it('termín, který zanikl, vrátí poptávku s dalším tahem zákazníka na no
     $list = collect(enquiryCardList($this));
 
     expect(array_map(fn (Proposal $card) => $card->status, $cards))->toBe([ProposalStatus::Withdrawn, ProposalStatus::Pending])
-        ->and($cards[1]->idempotency_key)->toBe(TurnEnquiryCards::key($jobId, 1))
+        ->and($cards[1]->idempotency_key)->toBe("enquiry-card:{$jobId}:1")
         ->and($list->firstWhere('id', $cards[1]->id)['enquiry']['job_id'] ?? null)->toBe($jobId)
         ->and($list->pluck('payload.kind')->filter()->all())->not->toContain('appointment_request');
 })->with('enquiry card ended holds');

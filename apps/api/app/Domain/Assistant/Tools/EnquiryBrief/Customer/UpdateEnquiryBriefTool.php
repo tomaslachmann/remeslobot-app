@@ -30,6 +30,9 @@ use App\Support\Tenancy\CompanyContext;
  * má nástroj stejně jako zákazník (#1197 část 2).
  *
  * Řemeslník zápis vidí na kartě poptávky, nebo na kartě termínu, která ji zastupuje ({@see TurnEnquiryCards}, #1198).
+ *
+ * TODO(#746): živé ověření #1198 na Haiku (21. 11. 2026): v jednom z pěti případů (malování v Brně bez ulice) `open`
+ * o chybějící adrese nic neřekl. Kvalita modelu, případ do evalu.
  */
 final readonly class UpdateEnquiryBriefTool implements NotesTool
 {

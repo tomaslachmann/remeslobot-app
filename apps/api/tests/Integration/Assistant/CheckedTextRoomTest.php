@@ -64,14 +64,17 @@ function checkedTextCall(string $appointment): ToolCall
     ], JSON_THROW_ON_ERROR));
 }
 
-/**
- * Jádro s místností `$room` za asistenta pod stropem „proveď a oznam“ pro zákazníka `$person`; bez `$person` za
- * asistenta bez stropu z brány.
- */
-function checkedTextOf(AssistantTurn $turn, string $room, ?string $person, bool $sends, string $appointment): mixed
+/** Strop brány „proveď a oznam“ s povolenou oblastí v rozsahu zákazníka `$person`. */
+function checkedTextGranted(string $person): VerdictCeiling
+{
+    return VerdictCeiling::gate(Verdict::ExecuteAndNotify, $person, true);
+}
+
+/** Jádro s místností `$room` za asistenta pod stropem `$ceiling`; bez `$ceiling` za asistenta bez stropu z brány. */
+function checkedTextOf(AssistantTurn $turn, string $room, ?VerdictCeiling $ceiling, bool $sends, string $appointment): mixed
 {
     $actor = Actor::assistant($turn->companyId);
-    $actor = $person === null ? $actor : $actor->under(VerdictCeiling::gate(Verdict::ExecuteAndNotify, $person, true));
+    $actor = $ceiling === null ? $actor : $actor->under($ceiling);
     $scope = new CheckedTextScope($room, CustomerReplyCheck::NAME, app(ReplyAttempts::class), $sends);
 
     return app(CheckedText::class)->of(checkedTextCall($appointment), new ToolRun($turn, "turn:{$turn->id}:1:0", $actor), $scope);
@@ -95,7 +98,7 @@ it('zprávy zákazníka pro kontrolu jsou z místnosti, kterou dá volající', 
 it('jádro složí text z tvrzení zákazníka B a kontrola dostane jeho zprávy', function () {
     $model = FakeModel::swap([ReplyTurns::checkPasses()]);
 
-    $text = checkedTextOf($this->turn, $this->roomB, $this->b->customerId, false, $this->appointment);
+    $text = checkedTextOf($this->turn, $this->roomB, checkedTextGranted($this->b->customerId), false, $this->appointment);
 
     expect($text)->toBeArray()
         ->and($text['text'])->toStartWith('Přijedeme ve středu 11. listopadu')
@@ -106,7 +109,7 @@ it('strop brány se u textu, který odejde hned, počítá v rozsahu zákazníka
     GrantedAreas::install(true, onlyFor: $this->b->customerId);
     FakeModel::swap([ReplyTurns::checkPasses()]);
 
-    $text = checkedTextOf($this->turn, $this->roomB, $this->b->customerId, true, $this->appointment);
+    $text = checkedTextOf($this->turn, $this->roomB, checkedTextGranted($this->b->customerId), true, $this->appointment);
 
     expect(GrantedAreas::$scopes)->toBe([$this->b->customerId])
         ->and($text)->toBeArray();
@@ -117,6 +120,17 @@ it('text, který odejde hned, bez stropu z brány neodejde ani s povolenou oblas
     $model = FakeModel::swap([ReplyTurns::checkPasses()]);
 
     $text = checkedTextOf($this->turn, $this->roomB, null, true, $this->appointment);
+
+    expect($text)->toBeInstanceOf(ToolOutcome::class)
+        ->and($text->text)->toStartWith(ReplyCustomerTool::NOT_SENT)
+        ->and(ReplyTurns::checkCalls($model))->toBe([]);
+});
+
+it('text, který odejde hned, pod stropem brány nižším než rozhodnutí o tvrzení neodejde ani s povolenou oblastí', function () {
+    GrantedAreas::install(true, onlyFor: $this->b->customerId);
+    $model = FakeModel::swap([ReplyTurns::checkPasses()]);
+
+    $text = checkedTextOf($this->turn, $this->roomB, VerdictCeiling::gate(Verdict::Execute, $this->b->customerId, false), true, $this->appointment);
 
     expect($text)->toBeInstanceOf(ToolOutcome::class)
         ->and($text->text)->toStartWith(ReplyCustomerTool::NOT_SENT)

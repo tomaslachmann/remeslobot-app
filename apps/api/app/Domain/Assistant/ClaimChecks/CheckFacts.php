@@ -81,6 +81,8 @@ final readonly class CheckFacts
      * Okno tahu to není přesně: tah počítá historii před prvním vstupem a vstupy filtruje podle kanálu, takže u tahu
      * s jedním vstupem tu může být až o dávku starších zpráv víc. Navíc tu jsou jen slova zákazníka, která nic
      * nedokládají (instrukce kontroly), proto se přesná logika tahu neopakuje (review #1225, kolo 2).
+     * Místnost, která není subjektem tahu (text do jiné místnosti, #1281), poslední vstup tahu nemá: `$lastInputId`
+     * se v ní nenajde a čte se, jako by tah vstup neměl, do konce místnosti.
      *
      * @return list<RoomMessage>
      */

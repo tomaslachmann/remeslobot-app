@@ -9,6 +9,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\WakeCue;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\Cueing;
 use App\Domain\Events\EventTypes;
+use App\Domain\Events\PreparesCue;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 

@@ -4,8 +4,7 @@ namespace App\Domain\Assistant\Rejections;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
-use App\Domain\Assistant\Modes\Watcher\Cues\CueTrigger;
-use App\Domain\Assistant\Modes\Watcher\Cues\PreparesCue;
+use App\Domain\Events\PreparesCue;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\Memories\HeldMemories;
@@ -25,7 +24,7 @@ use App\Domain\Proposals\Subjects\ProposalSubjects;
  * pozná řadu a zapíše; kdy a jak se Bára řemeslníkovi ozve, posuzuje model v myslícím tahu nad vyřízením karty:
  * paměť je v jeho složce a instrukce říká, že to má řemeslníkovi jednou větou říct (`Watcher/instructions.md`).
  *
- * Běží jako příprava složky ({@see PreparesCue}) uvnitř {@see CueTrigger}, ve stejné transakci jako založení podnětu
+ * Běží jako příprava složky (`PreparesCue`) uvnitř spouštěče podnětů (`CueTrigger`), ve stejné transakci jako založení podnětu
  * a před probuzením tahu: tah paměť ve složce vždy najde, bez ohledu na pořadí konzumentů, workerů nebo odložení.
  *
  * Řada se počítá od zamítnutého návrhu, o jehož událost jde ({@see RejectionStreak::of()}), takže nezáleží na tom,

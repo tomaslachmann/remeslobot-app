@@ -46,7 +46,9 @@ const REJECTION_TEXT = 'Nenavrhovat testovací příkaz: řemeslník u tohoto z�
  */
 function rejectionAnswer(Company $company, string $userId, string $room, string $decision, array $command = ['type' => 'test_command', 'input' => []], string $subjectType = 'room'): string
 {
-    $card = Proposals::id(Proposals::raise($company, 'approval', ['text' => 'Poslat Novákovi odpověď?', 'command' => $command], $room, subjectType: $subjectType));
+    // Každá karta má vlastní text: stejný obsah čekajícího návrhu by se sloučil s předchozí kartou.
+    static $number = 0;
+    $card = Proposals::id(Proposals::raise($company, 'approval', ['text' => 'Poslat Novákovi odpověď č. '.++$number.'?', 'command' => $command], $room, subjectType: $subjectType));
     Proposals::answer($company, $userId, $card, ['decision' => $decision]);
 
     return $card;

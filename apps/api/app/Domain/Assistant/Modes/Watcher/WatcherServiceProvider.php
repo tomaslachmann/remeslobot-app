@@ -34,7 +34,7 @@ final class WatcherServiceProvider extends ServiceProvider
     /** Stráže podnětů ({@see CueGuard}); pořadí registrace je pořadí, ve kterém se ptají. */
     public const string CUE_GUARDS = 'assistant.cue_guards';
 
-    /** Přípravy složky před probuzením tahu ({@see PreparesCue}). */
+    /** Přípravy složky před probuzením tahu (`PreparesCue`). */
     public const string CUE_PREPARATIONS = 'assistant.cue_preparations';
 
     public function register(): void

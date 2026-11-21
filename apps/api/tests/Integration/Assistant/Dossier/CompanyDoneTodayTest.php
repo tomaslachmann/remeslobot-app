@@ -1,13 +1,12 @@
 <?php
 
 use App\Domain\Actions\Actor;
-use App\Domain\Assistant\Context\Dossier\OpenItems\Company\DoneToday;
+use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepKind;
 use App\Domain\Steps\Steps;
-use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\CleanDatabase;
@@ -80,15 +79,17 @@ it('done_today je jen ve složce firmy a kroky jiné firmy v ní nejsou', functi
         ->and(Dossiers::of($a->company, CueSubject::JOB, $a->jobId)['open_items'])->not->toHaveKey('done_today');
 });
 
-it('skupiny nad limit sečte do položky rest, součet zůstává celý', function () {
+it('skupiny nad limit složky sečte do položky rest, součet zůstává celý', function () {
     $company = Companies::create('Hájek podlahy');
-    doneStep($company, StepKind::Did, 'send_message');
-    doneStep($company, StepKind::Did, 'send_message');
-    doneStep($company, StepKind::Proposed, 'send_message');
-    doneStep($company, StepKind::Discarded, 'send_message');
-    doneStep($company, StepKind::Did);
+    $groups = Dossier::PER_PART + 1;
+    foreach (range(1, $groups) as $n) {
+        doneStep($company, StepKind::Did, 'command_'.chr(ord('a') + $n - 1));
+    }
 
-    $done = CompanyContext::run($company->id, fn () => app(DoneToday::class)->of(['company_wide' => true], now()->toImmutable(), 2));
+    $done = Dossiers::of($company, CueSubject::COMPANY, $company->id)['open_items']['done_today'];
 
-    expect($done)->toBe([['kind' => 'did', 'what' => 'send_message', 'count' => 2], ['rest' => true, 'count' => 3]]);
+    expect($done)->toHaveCount(Dossier::PER_PART)
+        ->and($done[0])->toBe(['kind' => 'did', 'what' => 'command_a', 'count' => 1])
+        ->and(end($done))->toBe(['rest' => true, 'count' => 2])
+        ->and(array_sum(array_column($done, 'count')))->toBe($groups);
 });

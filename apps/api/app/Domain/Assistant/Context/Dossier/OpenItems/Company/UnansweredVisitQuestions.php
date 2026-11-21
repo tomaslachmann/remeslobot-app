@@ -15,7 +15,6 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\ProposalWording;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Support\Time\IsoTimeRange;
-use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 
@@ -27,7 +26,8 @@ use DateTimeInterface;
  * Bez téhle části by je porada neviděla: otázka „jak to dopadlo“ je karta nad místností zákazníka (nebo zakázkou,
  * když místnost nemá), kdežto čekající karty složky firmy jsou jen z rozhovoru vlastníka. A krok `proposed`, který
  * otázka zapíše, by v řádku zakázky vypadal jako pohyb po návštěvě. Kód jen páruje kartu s návštěvou podle místa
- * a času; o čem otázka je, čte Bára z jejího znění. Jen složka firmy (`company_wide`).
+ * a času; o čem otázka je, čte Bára z jejího znění, takže je tu i jiná otázka u téhož zákazníka (třeba na slevu)
+ * položená po návštěvě. Jen složka firmy (`company_wide`).
  *
  * TODO(#192): eval případ večerní uzávěrky (nezodpovězená návštěva patří mezi věci k potvrzení, součet dne, prázdný
  *   stav) chybí, protože eval druh `dossier` umí podnět jen nad místností zákazníka, ne nad firmou.
@@ -58,11 +58,10 @@ final readonly class UnansweredVisitQuestions implements OpenItemSource
             $row = $rows[$visit->job_id] ?? [];
             $room = $row['room_id'] ?? null;
             $subject = is_string($room) ? new SubjectRef(RoomSubject::NAME, $room) : new SubjectRef(JobSubject::NAME, $visit->job_id);
-            $ends = array_map(fn (TimeRange $part) => $part->end, $visit->parts());
-            if ($ends === []) {
+            $endedAt = $visit->endsAt();
+            if ($endedAt === null) {
                 continue;
             }
-            $endedAt = max($ends);
 
             foreach ($this->pending->ofMerged($subject, QuestionType::NAME) as $question) {
                 if ($question->created_at !== null && $question->created_at >= $endedAt) {

@@ -6,6 +6,7 @@ use App\Domain\Assistant\Internal\TurnStepRecord;
 use App\Domain\Assistant\Internal\TurnSteps;
 use App\Domain\Assistant\RepeatedCalls\Fingerprint;
 use App\Domain\Assistant\RepeatedCalls\RepeatedCallGuard;
+use App\Domain\Assistant\Tools\ToolOutcome;
 
 /*
  * Hranice detekce opakování (#1275), které tah s fake modelem nepokryje: příkaz provedený mezi voláními počítadlo
@@ -52,4 +53,18 @@ it('otisk vstupu nezávisí na pořadí klíčů a rozlišuje pořadí položek 
     expect($call('{"a":1,"b":{"x":1,"y":2}}'))->toBe($call('{"b":{"y":2,"x":1},"a":1}'))
         ->and($call('{"a":[1,2]}'))->not->toBe($call('{"a":[2,1]}'))
         ->and($call('{"a":1}'))->not->toBe($call('{"a":"1"}'));
+});
+
+it('jiný nástroj se stejným vstupem a stejným výsledkem počítadlo nezvedne', function () {
+    expect(repeatsOf(guardStep('a', null, 'other'), guardStep('a', null, 'other')))->toBeNull()
+        ->and(repeatsOf(guardStep('a'), guardStep('a', null, 'other')))->toBeNull();
+});
+
+it('opakovaný příkaz téhož nástroje se stejným vstupem počítadlo nenuluje: shoda má přednost', function () {
+    expect(repeatsOf(guardStep('a', 'invocation-1'), guardStep('a', 'invocation-2')))->toBe(RepeatedCallGuard::REFUSAL);
+});
+
+it('otisk výsledku rozliší chybu od úspěchu se stejným textem', function () {
+    expect(Fingerprint::result(new ToolOutcome('Hotovo.')))->not->toBe(Fingerprint::result(ToolOutcome::error('Hotovo.')))
+        ->and(Fingerprint::result(new ToolOutcome('Hotovo.')))->toBe(Fingerprint::result(new ToolOutcome('Hotovo.')));
 });

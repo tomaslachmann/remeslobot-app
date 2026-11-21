@@ -12,14 +12,18 @@ use App\Domain\Assistant\Internal\TurnSteps;
  * Třetí stejné volání brána odmítne, když dvě předchozí provedená volání téhož nástroje se stejným vstupem
  * (otisk, {@see Fingerprint}) skončila stejným výsledkem: další opakování nic nového nepřinese. Jiný vstup
  * nebo jiný výsledek projde. Provedený příkaz jiného nástroje mezi nimi počítadlo vynuluje: čtení po zápisu
- * může vrátit nový stav, takže se nepočítá jako opakování.
+ * může vrátit nový stav, takže se nepočítá jako opakování. Opakovaný příkaz téhož nástroje se stejným vstupem nenuluje:
+ * shoda má přednost, třetí stejný příkaz se stejným výsledkem je opakování. Strop volání režimu se vyhodnotí dřív.
+ * Tři stejná volání v jedné odpovědi (paralelní režimy) se vidí až od další odpovědi: kroky se čtou na začátku odpovědi,
+ * po obnově tahu je ale vidět hned. Odmítnuté opakování bere místo ve stropu volání jako každé odmítnuté volání.
  */
 final readonly class RepeatedCallGuard
 {
     /** Kolikrát po sobě smí stejné volání skončit stejným výsledkem, než se další odmítne. */
     public const int SAME_RESULTS = 2;
 
-    public const string REFUSAL = 'Tohle volání jsi v tomto tahu už dvakrát provedl se stejným vstupem a stejným výsledkem, opakování nic nového nepřinese. Použij, co už víš, nebo zkus jiný vstup či jiný nástroj.';
+    /** TODO(#746): věta je nová, měření evalem (zatím se evaly nespouštějí). */
+    public const string REFUSAL = 'Tohle volání už v tomto tahu dvakrát proběhlo se stejným vstupem a stejným výsledkem, opakování nic nového nepřinese. Použij, co už víš, nebo zkus jiný vstup či jiný nástroj.';
 
     /** Proč brána volání nepustí, nebo `null`. */
     public function refusal(TurnSteps $steps, ToolCall $call): ?string

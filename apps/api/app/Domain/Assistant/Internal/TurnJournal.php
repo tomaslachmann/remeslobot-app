@@ -251,10 +251,14 @@ final class TurnJournal
     /** Ukončí běžící tah; tah, který už neběží, nezmění. */
     public function finish(AssistantTurn $turn, TurnState $state, ?string $error = null): void
     {
-        $this->write($turn->companyId, fn () => TurnRecord::on(Connections::LOG)
-            ->whereKey($turn->id)
-            ->where('state', TurnState::Running)
-            ->update(['state' => $state, 'error' => $error, 'updated_at' => DB::raw('now()')]));
+        $this->write($turn->companyId, function () use ($turn, $state, $error): void {
+            $running = TurnRecord::on(Connections::LOG)->whereKey($turn->id)->where('state', TurnState::Running);
+
+            // Otisky volání (#1275) jsou pseudonym osobních údajů a slouží jen běžícímu tahu (ADR 0040).
+            if ($running->update(['state' => $state, 'error' => $error, 'updated_at' => DB::raw('now()')]) > 0) {
+                TurnStepRecord::on(Connections::LOG)->where('turn_id', $turn->id)->update(['input_hash' => null, 'result_hash' => null]);
+            }
+        });
     }
 
     /**

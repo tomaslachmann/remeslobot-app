@@ -15,6 +15,7 @@ use App\Domain\Assistant\RepeatedCalls\RepeatedCallGuard;
 use App\Domain\Assistant\StepLog\RejectedCallSteps;
 use App\Domain\Assistant\Tools\NotesTool;
 use App\Domain\Assistant\Tools\OpensEnquiry;
+use App\Domain\Assistant\Tools\OwnAttemptLimit;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -160,7 +161,8 @@ final readonly class ToolCalls
     /** @param  'work'|'notes'|null  $over  který strop volání přetáhlo, nebo `null` */
     private function decide(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, ?string $over, int $callsInReply, TurnSteps $steps): GateVerdict
     {
-        $refusal = $this->refusal($mode, $call, $index, $over, $callsInReply) ?? ($call->inputRejected ? self::UNSAFE_INPUT : null) ?? $this->repeatRefusal($mode, $call, $steps);
+        $answers = $call->name === $mode->answerTool();
+        $refusal = $this->refusal($mode, $answers, $index, $over, $callsInReply) ?? ($call->inputRejected ? self::UNSAFE_INPUT : null) ?? $this->repeatRefusal($mode, $call, $answers, $steps);
         $verdict = $refusal === null ? $this->gate->decide($call, $turn) : $this->gate->refuse($call, $refusal);
         $this->journal->recordVerdict($turn, $replySeq, $index, $call, $verdict);
 
@@ -168,10 +170,8 @@ final readonly class ToolCalls
     }
 
     /** Proč jádro volání nepustí (strop, jedno volání na odpověď), nebo `null`. */
-    private function refusal(TurnMode $mode, ToolCall $call, int $index, ?string $over, int $callsInReply): ?string
+    private function refusal(TurnMode $mode, bool $answers, int $index, ?string $over, int $callsInReply): ?string
     {
-        $answers = $call->name === $mode->answerTool();
-
         if ($over !== null && ! $answers) {
             return $over === 'notes' ? self::NOTES_OVER_LIMIT : self::OVER_LIMIT;
         }
@@ -179,10 +179,17 @@ final readonly class ToolCalls
         return ! $mode->parallelToolCalls() && ($index > 0 || ($answers && $callsInReply > 1)) ? self::ONE_PER_REPLY : null;
     }
 
-    /** Opakování téhož volání se stejným výsledkem ({@see RepeatedCallGuard}); nástroj na odpověď se nehlídá, odpověď vrací režim k přepsání sám. */
-    private function repeatRefusal(TurnMode $mode, ToolCall $call, TurnSteps $steps): ?string
+    /**
+     * Opakování téhož volání se stejným výsledkem ({@see RepeatedCallGuard}). Nehlídá se nástroj na odpověď (odpověď vrací
+     * režim k přepsání sám) ani nástroj s vlastním počítadlem pokusů ({@see OwnAttemptLimit}): jeho přesnější strop a věta
+     * pro model mají přednost. Strop volání režimu se ale vyhodnotí dřív a odmítnuté opakování bere místo ve stropu
+     * jako každé odmítnuté volání ({@see TurnSteps::countedCalls()}).
+     */
+    private function repeatRefusal(TurnMode $mode, ToolCall $call, bool $answers, TurnSteps $steps): ?string
     {
-        return $call->name === $mode->answerTool() ? null : $this->repeats->refusal($steps, $call);
+        $limited = array_filter($this->tools->forMode($mode->mode()), fn (TurnTool $tool) => $tool instanceof OwnAttemptLimit && $tool->name() === $call->name);
+
+        return $answers || $limited !== [] ? null : $this->repeats->refusal($steps, $call);
     }
 
     /**

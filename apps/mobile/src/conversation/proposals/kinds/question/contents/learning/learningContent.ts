@@ -11,7 +11,7 @@ const texts = proposalTexts.learning;
  * kartu s důkazem přinese fáze 17.
  */
 export const learningContent: QuestionContent<'learning'> = ({ change, replaces, sentence, scopes }) => ({
-  sentence: [change, ...(replaces === undefined ? [] : [texts.replaces(replaces)]), texts.question].join(' '),
+  sentence: [change, ...(replaces === undefined ? [] : [texts.replaces(replaces.sentence)]), texts.question].join(' '),
   note: texts.rule(sentence),
   labelOf: labelsFrom({ ...Object.fromEntries(scopes.map((scope) => [scope.scope_type, scope.label])), discard: texts.discard }),
 });

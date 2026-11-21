@@ -2,8 +2,8 @@
 
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
-use App\Domain\Proposals\Types\Question\Contents\Learning\LearningContent;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\Question\Contents\Learning\LearningContent;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +25,7 @@ use Tests\Support\Rules;
  * | karta s nahrazením | znění řekne, kterou dohodu nahradí; po volbě firmy nová verze nahradí platnou |
  * | „Ne“ nebo vlastní slova | nic nevznikne, odpověď zůstane v záznamu karty |
  * | odpověď jako zpráva řemeslníka | popisek rozsahu, „Ne“, vlastní slova; nikdy kód možnosti |
- * | rozsah dvakrát, rozsah bez popisku, nahrazení bez věty nahrazované dohody | karta nevznikne (`invalid_payload`) |
+ * | rozsah dvakrát, rozsah bez popisku, nahrazení bez ID nebo věty nahrazované dohody | karta nevznikne (`invalid_payload`) |
  * | karta schválení dohody s původem ze vstupu jiným než `proposal` | návrh nevznikne (`invalid_payload`) |
  *
  * Kdo kartu položí (`propose_rule` s důkazem), testuje LearningProposalTest.
@@ -81,7 +81,7 @@ it('po volbě rozsahu vznikne dohoda na něm s původem proposal a odkazem na ka
 
 it('karta s nahrazením řekne, kterou dohodu nahradí, a po volbě rozsahu ji nahradí', function () {
     $old = Rules::id(Rules::agree($this->scene->company, 'tone', 'company', null, 'Zákazníkům tykej.'));
-    $payload = learningCard($this->scene, ['rule_kind' => 'tone', 'sentence' => 'Zákazníkům vykej.', 'supersedes' => $old, 'replaces' => 'Zákazníkům tykej.']);
+    $payload = learningCard($this->scene, ['rule_kind' => 'tone', 'sentence' => 'Zákazníkům vykej.', 'replaces' => ['rule_id' => $old, 'sentence' => 'Zákazníkům tykej.']]);
     $card = Proposals::id(learningRaise($this->scene, $payload));
     $spoken = app(QuestionContents::class)->of($payload, 'invalid_payload')->spokenQuestion($payload);
     Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['option' => 'company']);
@@ -125,8 +125,9 @@ it('karta s rozsahem dvakrát, bez popisku nebo s nahrazením bez věty nahrazov
     'rozsah dvakrát' => [['scopes' => [['scope_type' => 'company', 'label' => 'celá firma'], ['scope_type' => 'company', 'label' => 'firma']]]],
     'bez popisku' => [['scopes' => [['scope_type' => 'company', 'label' => ' ']]]],
     'rozsah navíc pole' => [['scopes' => [['scope_type' => 'company', 'label' => 'celá firma', 'kind' => 'tone']]]],
-    'nahrazení bez věty' => [['supersedes' => '0193a0f2-0000-7000-8000-000000000000']],
-    'věta bez nahrazení' => [['replaces' => 'Zákazníkům tykej.']],
+    'nahrazení bez věty' => [['replaces' => ['rule_id' => '0193a0f2-0000-7000-8000-000000000000']]],
+    'nahrazení bez ID' => [['replaces' => ['sentence' => 'Zákazníkům tykej.']]],
+    'nahrazení s polem navíc' => [['replaces' => ['rule_id' => '0193a0f2-0000-7000-8000-000000000000', 'sentence' => 'Zákazníkům tykej.', 'scope' => 'company']]],
 ]);
 
 it('ze vstupu příkazu dohody jde jen původ proposal', function (string $origin, string $code) {

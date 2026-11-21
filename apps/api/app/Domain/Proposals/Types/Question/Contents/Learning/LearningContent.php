@@ -13,9 +13,9 @@ use App\Domain\Rules\RuleOrigin;
 /**
  * Nabídka z pozorování (#1214, návrh #1207 §2.4): „Příště zákazníkům řeknu, že maluješ jen po svých podlahách. Mám si
  * to pamatovat pro příště?“ Jedna karta pro všechno, co se Bára učí s potvrzením. Nese větu, co se změní (`change`,
- * slova Báry), dohodu (`rule_kind`, `sentence`, u nahrazení `supersedes` a větu nahrazované dohody `replaces`, ať
- * karta řekne, kterou dohodu volba ukončí), nabídnuté rozsahy s popiskem (`scopes`, každý typ nejvýš jednou) a důkaz
- * (`evidence`, adresy záznamů).
+ * slova Báry), dohodu (`rule_kind`, `sentence`, u nahrazení `replaces`: ID a věta nahrazované dohody, ať karta řekne,
+ * kterou dohodu volba ukončí), nabídnuté rozsahy s popiskem (`scopes`, každý typ nejvýš jednou) a důkaz (`evidence`,
+ * adresy záznamů).
  *
  * Možnosti jsou typy rozsahů a „Ne“ (`discard`). Po volbě rozsahu karta provede odložený příkaz potvrzení dohody
  * ({@see AgreeRuleCommand}, původ `proposal`, odkaz na kartu); dohodu tak zapíše řemeslník, který vybral. „Ne“ ani
@@ -51,17 +51,20 @@ final readonly class LearningContent extends QuestionContentModule
             'sentence' => PayloadSchema::TEXT,
             'scopes' => [...PayloadSchema::listOf(self::scopeShape()), 'minItems' => 1],
             'evidence' => [...PayloadSchema::listOf(PayloadSchema::TEXT), 'minItems' => 1],
-        ], ['supersedes' => PayloadSchema::TEXT, 'replaces' => PayloadSchema::TEXT]);
+        ], ['replaces' => self::replacesShape()]);
     }
 
     public function validate(array $payload, string $code): void
     {
         PayloadSchema::only($payload, $this->shape(), $code);
-        if (array_key_exists('supersedes', $payload) !== array_key_exists('replaces', $payload)) {
-            throw new Rejection($code, 'Nahrazení (supersedes) nese i větu nahrazované dohody (replaces), jedno bez druhého ne.');
-        }
-        foreach (['change', 'rule_kind', 'sentence', ...array_keys(array_intersect_key($payload, ['supersedes' => true, 'replaces' => true]))] as $field) {
+        foreach (['change', 'rule_kind', 'sentence'] as $field) {
             PayloadFields::text($payload, $field, $code);
+        }
+        if (array_key_exists('replaces', $payload)) {
+            $replaces = PayloadFields::object($payload, 'replaces', $code);
+            PayloadSchema::only($replaces, self::replacesShape(), $code);
+            PayloadFields::text($replaces, 'rule_id', $code);
+            PayloadFields::text($replaces, 'sentence', $code);
         }
         PayloadFields::texts($payload, 'evidence', $code);
         $scopes = $payload['scopes'] ?? null;
@@ -97,7 +100,7 @@ final readonly class LearningContent extends QuestionContentModule
             'scope_type' => $scope['scope_type'],
             'sentence' => $payload['sentence'] ?? null,
             ...array_intersect_key($scope, ['scope_id' => true]),
-            ...array_intersect_key($payload, ['supersedes' => true]),
+            ...(is_array($payload['replaces'] ?? null) ? ['supersedes' => $payload['replaces']['rule_id'] ?? null] : []),
             'origin' => RuleOrigin::Proposal->value,
         ]);
     }
@@ -105,7 +108,7 @@ final readonly class LearningContent extends QuestionContentModule
     /** Věta, co se změní, u nahrazení i kterou dohodu volba ukončí, a otázka; řemeslník ji uslyší i v rozhovoru a v pushi. */
     public function spokenQuestion(array $payload): string
     {
-        $replaces = $payload['replaces'] ?? null;
+        $replaces = is_array($payload['replaces'] ?? null) ? $payload['replaces']['sentence'] ?? null : null;
 
         return implode(' ', array_filter([
             is_string($payload['change'] ?? null) ? $payload['change'] : null,
@@ -149,6 +152,16 @@ final readonly class LearningContent extends QuestionContentModule
     private static function scopeShape(): array
     {
         return PayloadSchema::object(['scope_type' => PayloadSchema::TEXT, 'label' => PayloadSchema::TEXT], ['scope_id' => PayloadSchema::TEXT]);
+    }
+
+    /**
+     * Nahrazovaná dohoda: ID verze pro příkaz a její věta, kterou karta řekne.
+     *
+     * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
+     */
+    private static function replacesShape(): array
+    {
+        return PayloadSchema::object(['rule_id' => PayloadSchema::TEXT, 'sentence' => PayloadSchema::TEXT]);
     }
 
     /**

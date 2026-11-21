@@ -1,0 +1,20 @@
+<?php
+
+namespace App\Domain\Rooms\Outbound\Templates\Areas\Appointments;
+
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Rooms\Outbound\Templates\Areas\TemplateArea;
+
+/**
+ * Oblast termínů: šablona, která zákazníkovi slibuje termín nebo jeho potvrzení (potvrzený termín, „ozvu se do …“).
+ * Na potvrzení, dokud řemeslník oblast nepovolí (#227 ticket: samostatnost `appointments` = `ask` / `do_and_tell`).
+ */
+final readonly class AppointmentsArea implements ConfirmUntilGranted, TemplateArea
+{
+    public const string NAME = 'appointments';
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+}

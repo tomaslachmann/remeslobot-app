@@ -5,6 +5,7 @@ namespace App\Domain\Appointments\Waiting;
 use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\People\Names\NameCase;
+use App\Domain\Rooms\Outbound\Templates\Areas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 use App\Support\Time\SpokenTime;
@@ -33,6 +34,12 @@ final readonly class StillConfirmingTemplate extends MessageTemplate
     public function name(): string
     {
         return self::NAME;
+    }
+
+    /** Slibuje, že se řemeslník k termínu ozve do daného času: oblast termínů (#227, ticket řádky 4 a 9). */
+    public function area(): ?string
+    {
+        return AppointmentsArea::class;
     }
 
     public function requires(): array

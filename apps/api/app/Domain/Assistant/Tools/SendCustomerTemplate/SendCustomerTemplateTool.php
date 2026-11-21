@@ -12,19 +12,20 @@ use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Tools\CallRiskTypes;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffers;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\CustomerStop;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
@@ -45,10 +46,12 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *
  * Nástroj zprávu jen ověří, pošle ji režim ({@see TurnMode::handOver()}) s původem `assistant` a výslovným stropem
  * verdiktu, jako šablonu v režimu zákazník. Odchozí zprávy pak drží strop 3 zahájených zpráv denně, tiché hodiny,
- * zeď, zákaz kontaktu i oznámení AI (#36). Třída rizika je `Free`, i když zpráva jde ven: výjimka z „bez dopadu ven“
- * podle rozhodnutí zakladatele 5. 11. 2026 („Neutrální šablony sama (Recommended)“). Z katalogu jdou zatím jen
- * neutrální šablony a slibující nástroj odmítne ({@see PROMISES}).
- * TODO(#227): slibující šablony a krok brány podle samostatnosti oblasti (část 2); TODO(#58) samostatnost.
+ * zeď, zákaz kontaktu i oznámení AI (#36). Statická třída rizika je `Free`, i když zpráva jde ven: výjimka z „bez
+ * dopadu ven“ podle rozhodnutí zakladatele 5. 11. 2026 („Neutrální šablony sama (Recommended)“). Slibující šablona
+ * přidá typ své oblasti ({@see callRiskTypes()}, {@see MessageTemplate::area()}) a brána ji rozhodne podle
+ * samostatnosti oblasti: bez povolení „navrhni“, s povolením „proveď a oznam“ (TODO(#58) samostatnost).
+ * TODO(#227): kartu s odloženým příkazem (`defer()`) a oznámení řemeslníkovi přidá část 2b; do té doby nástroj
+ * slibující šablonu odmítne i po bráně ({@see PROMISES}) a katalog Hlídače ji nenabízí.
  *
  * Pojistky před odesláním ({@see refusal()}): nejvýš jedna zpráva na tah ({@see sent()}), stejná šablona témuž
  * zákazníkovi nejvýš jednou za den, nic v režimu „mluvím jen já“ (tah smí jen otázku a oznámení řemeslníkovi) a nic
@@ -62,7 +65,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *
  * @phpstan-import-type Focus from DossierSubject
  */
-final readonly class SendCustomerTemplateTool implements Free, TurnTool
+final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free
 {
     public const string NAME = 'send_customer_template';
 
@@ -117,6 +120,15 @@ final readonly class SendCustomerTemplateTool implements Free, TurnTool
         return self::class;
     }
 
+    /** Oblast slibující šablony, kterou volání vybírá; neutrální a neznámá šablona nic nepřidá. */
+    public function callRiskTypes(ToolCall $call): array
+    {
+        $offer = $this->offer($call);
+        $area = $offer === null ? null : $this->templates->get($offer->name())->area();
+
+        return $area === null ? [] : [$area];
+    }
+
     /** Zákazník místnosti, kam zpráva půjde, ze složky subjektu tahu; nikdy z argumentu modelu. */
     public function person(ToolCall $call, AssistantTurn $turn): ?string
     {
@@ -137,8 +149,7 @@ final readonly class SendCustomerTemplateTool implements Free, TurnTool
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         $turn = $run->turn;
-        $templateId = $call->input['template_id'] ?? null;
-        $offer = is_string($templateId) ? $this->offers->find($templateId) : null;
+        $offer = $this->offer($call);
         if ($offer === null) {
             return ToolOutcome::error(self::UNKNOWN);
         }
@@ -154,7 +165,7 @@ final readonly class SendCustomerTemplateTool implements Free, TurnTool
         if ($this->sent($turn)) {
             return ToolOutcome::endingError(self::ALREADY_SENT);
         }
-        if (! $this->templates->get($offer->name())->neutral()) {
+        if ($this->templates->get($offer->name())->area() !== null) {
             return ToolOutcome::error(sprintf(self::PROMISES, $offer->name()));
         }
 
@@ -210,6 +221,14 @@ final readonly class SendCustomerTemplateTool implements Free, TurnTool
             ->where('template', $template)->where('initiated_by', InitiatedBy::Assistant)->where('local_date', $today)->exists();
 
         return $sentToday ? sprintf(self::SAME_TODAY, $template) : null;
+    }
+
+    /** Nabídka z katalogu podle `template_id` volání, nebo `null` (šablona mimo katalog). */
+    private function offer(ToolCall $call): ?TemplateOffer
+    {
+        $templateId = $call->input['template_id'] ?? null;
+
+        return is_string($templateId) ? $this->offers->find($templateId) : null;
     }
 
     /**

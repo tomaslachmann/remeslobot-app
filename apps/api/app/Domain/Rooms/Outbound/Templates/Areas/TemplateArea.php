@@ -1,0 +1,18 @@
+<?php
+
+namespace App\Domain\Rooms\Outbound\Templates\Areas;
+
+use App\Domain\Actions\Risk\AreaPermissions;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
+
+/**
+ * Oblast samostatnosti, do které patří slibující šablona zprávy ({@see MessageTemplate::area()}; #227, ticket:
+ * `work_kind` `appointments`, `money`, `messages`). Oblast je typ se značkou třídy rizika: brána o šabloně, kterou
+ * parťák zákazníkovi zahajuje, rozhodne třídou rizika oblasti a samostatností pro ni ({@see AreaPermissions}, #58).
+ * Každá oblast je modul v podsložce; jádro se podle oblasti nevětví. Oblast `money` přibude s první šablonou peněz.
+ */
+interface TemplateArea
+{
+    /** Jméno oblasti v nastavení samostatnosti (`work_kind`). */
+    public function name(): string;
+}

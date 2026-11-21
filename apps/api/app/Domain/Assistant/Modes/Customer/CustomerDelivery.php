@@ -243,8 +243,6 @@ final readonly class CustomerDelivery
      * „Ticho je OK“). Rozhoduje stav a původ zpráv a stav karet, text se nečte (ADR 0041). Čte ve firmě z kontextu volajícího.
      * Nikdy, když šablonu zastaví zákaz kontaktu ({@see CustomerStop::refusal()}, #1038): v `meanwhile()` karta zůstane,
      * šablona z volání i záloha předání se jen přeskočí a řemeslník věc má.
-     * TODO(#1038): `customer_notified` v předání (`ReplyHandoff::templateFollows()`, `CustomerMode::notifiesCustomer()`) zákaz
-     * zatím nezná a hlásí `true`, i když šablona neodejde; srovná to část 3 s upozorněním řemeslníkovi.
      */
     private function owed(AssistantTurn $turn, string $template, string $replyTo): bool
     {

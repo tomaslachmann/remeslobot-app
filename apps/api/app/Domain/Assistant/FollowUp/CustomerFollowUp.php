@@ -42,12 +42,6 @@ final readonly class CustomerFollowUp
 
     public const string SILENT = 'Tohle se ale zákazník nedozví: u tohohle zákazníka má řemeslník nastavené, že s ním mluví jen on sám. Řekni to řemeslníkovi po pravdě a ať se zákazníkovi ozve sám.';
 
-    /**
-     * Zákazník řekl „nepište mi“ (#1038): Bára mu sama nepíše a odpověď řemeslníka na kartu je zpráva, o kterou si
-     * zákazník teď neřekl. Zákaz platí jen pro Báru, řemeslník se mu ozvat smí.
-     */
-    public const string REFUSED = 'Tohle se ale zákazník ode mě nedozví: nechce ode mě dostávat zprávy. Řekni to řemeslníkovi po pravdě a ať se zákazníkovi ozve sám.';
-
     /** Slib při zavření nevznikl a přesný důvod už při obnově tahu neznáme. */
     public const string NOT_RELAYED = 'Tohle se ale zákazník nedozví: teď mu napsat nešlo. Řekni to řemeslníkovi po pravdě a ať se zákazníkovi ozve sám.';
 
@@ -122,9 +116,6 @@ final readonly class CustomerFollowUp
         }
         if (RoomCustomer::of($room) === null) {
             return self::NO_PERSON;
-        }
-        if (RoomCustomer::refused($room)) {
-            return self::REFUSED;
         }
         if (! RoomCustomer::reachable($room)) {
             return self::SILENT;

@@ -1,8 +1,5 @@
 <?php
 
-use App\Domain\Assistant\FollowUp\CustomerFollowUp;
-use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
-use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\People\Actions\SetContactRefusal;
@@ -19,12 +16,13 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
-use Tests\Support\People;
 
 /*
- * Odpověď řemeslníka zákazníkovi se zákazem kontaktu (#1038 část 2): o tu zprávu si zákazník neřekl, takže ji Bára
- * sama nepředá. Navazující tah nevznikne (ani po zavření předání, ani po ťuknutí na kartu) a řemeslník se dozví, že se
- * má zákazníkovi ozvat sám. Přes šev: tah řemeslníka s `close_handoff`, konzumenti událostí, job tahu pro zákazníka.
+ * Odpověď řemeslníka zákazníkovi se zákazem kontaktu (#1038 část 2; rozhodnutí orchestrátora 21. 11. 2026 podle volby
+ * zakladatele z 12. 11. „Bára odpoví, zákaz trvá“): na otázku, kterou zákazník položil sám, mu Bára odpověď řemeslníka
+ * předá navazujícím tahem s původem `reply`, po zavření předání i po ťuknutí na kartu. Zahajované zprávy, šablona
+ * předání a připomínky se dál neposílají (`ContactRefusalTest`, `RefuseContactToolTest`). Přes šev: tah řemeslníka
+ * s `close_handoff`, konzumenti událostí, job tahu pro zákazníka s fake modelem.
  */
 
 uses(CleanDatabase::class);
@@ -47,46 +45,27 @@ function refusedFollowUpRoom(Company $company, string $room): void
     expect(CompanyActions::run($company, new SetContactRefusal($person, true))->ok())->toBeTrue();
 }
 
-it('zavření předání u zákazníka se zákazem: tah se nespustí a Bára řekne řemeslníkovi, ať se ozve sám', function () {
-    People::create($this->company, 'Jana Nováková', '+420602111222');
+it('zavření předání u zákazníka se zákazem: navazující tah mu odpověď řemeslníka předá', function () {
     $room = FollowUpTurns::room($this->company);
     $handoff = FollowUpTurns::handoff($this->company, $room);
     refusedFollowUpRoom($this->company, $room);
 
-    $result = FollowUpTurns::close($this->scene, $handoff);
+    FollowUpTurns::close($this->scene, $handoff, FollowUpTurns::PLAIN);
+    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Řemeslník si to projde a ozve se vám.'), ReplyTurns::checkPasses()]);
 
-    expect($result)->toBe(CloseHandoffTool::blockedFor('Jana Nováková', CustomerFollowUp::REFUSED))
-        ->and(FollowUpTurns::turns($this->company))->toBe([]);
-    FollowUpTurns::assertNoJob();
+    expect(FollowUpTurns::outbound($this->company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, 'Řemeslník si to projde a ozve se vám.'])
+        ->and(array_column(FollowUpTurns::turns($this->company), 'state'))->toBe(['done']);
 });
 
-it('zákaz až po zavření: tah bez modelu, zákazník nic dalšího nedostane a řemeslník ví, že se k němu nic nedostalo', function () {
-    $room = FollowUpTurns::room($this->company);
-    FollowUpTurns::close($this->scene, FollowUpTurns::handoff($this->company, $room), FollowUpTurns::PLAIN);
-    $job = FollowUpTurns::job();
-    refusedFollowUpRoom($this->company, $room);
-
-    $model = FollowUpTurns::run($job, []);
-
-    expect(FollowUpTurns::turns($this->company))->toHaveCount(1)
-        ->and(FollowUpTurns::turns($this->company)[0])->state->toBe('failed')->error->toBe('not_started')
-        ->and($model->prompts())->toBe([])
-        ->and(FollowUpTurns::outbound($this->company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
-        ->and(Turns::handoffs($this->company)[1]['payload']['customer_notified'])->toBeFalse()
-        ->and(Queue::pushed(RunFollowUpTurn::class))->toHaveCount(1);
-});
-
-it('ťuknutí na kartu u zákazníka se zákazem: žádná zpráva, řemeslník se dozví proč a že mu napsat může sám', function () {
-    People::create($this->company, 'Jana Nováková', '+420602111222');
+it('ťuknutí na kartu u zákazníka se zákazem: odpověď na jeho otázku odejde a řemeslník žádnou zprávu o nepředání nedostane', function () {
     $room = FollowUpTurns::room($this->company);
     $card = CardAnswers::ask($this->company, $room);
     $before = FollowUpTurns::outbound($this->company, $room);
     refusedFollowUpRoom($this->company, $room);
 
     CardAnswers::answer($this->scene, $card, ['option' => CardAnswers::OPTION]);
+    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call(CardAnswers::REPLY), ReplyTurns::checkPasses()]);
 
-    FollowUpTurns::assertNoJob();
-    expect(FollowUpTurns::turns($this->company))->toBe([])
-        ->and(FollowUpTurns::outbound($this->company, $room))->toBe($before)
-        ->and(CardAnswers::notices($this->company))->toBe(['Tvoji odpověď „'.CardAnswers::OPTION.'“ se mi nepodařilo předat. Jana Nováková se to ode mě nedozví: nechce ode mě dostávat zprávy. Ty mu napsat nebo zavolat můžeš.']);
+    expect(FollowUpTurns::outbound($this->company, $room))->toBe([...$before, CardAnswers::REPLY])
+        ->and(CardAnswers::notices($this->company))->toBe([]);
 });

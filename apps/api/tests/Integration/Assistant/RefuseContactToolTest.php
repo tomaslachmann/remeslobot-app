@@ -30,7 +30,7 @@ use Tests\Support\Rooms;
 /*
  * `refuse_contact` (#1038 část 2, zakladatel 12. 11. 2026: „Už v pilotu“, „Bára odpoví, zákaz trvá“): zákazník řekne
  * „nepište mi“ a Bára zákaz zapíše k člověku místnosti tahu; „zase pište“ ho zruší. Model o zákazu ví ze složky
- * (`contact_refused`). Zákazníkovi se zákazem se šablona předání ani „ověřím a ozvu se“ nedluží: neodejde, karta
+ * (`contact_refused` v popisu místnosti). Zákazníkovi se zákazem se šablona předání ani „ověřím a ozvu se“ nedluží: neodejde, karta
  * řemeslníkovi zůstane a tah je vyřízený; odpověď na to, co napsal sám, odejde. Šev 3: tah s fake modelem nad
  * skutečným režimem zákazník a odchozími zprávami místnosti. Tah zapisuje vlastním spojením, proto čistá databáze.
  */
@@ -123,7 +123,7 @@ it('místnost bez člověka: nic se nezapíše a Bára se to dozví', function (
         ->and(CompanyContext::run($a->id, fn () => Person::query()->where('contact_refused', true)->count()))->toBe(0);
 });
 
-it('model o zákazu ví ze složky místnosti', function () {
+it('model o zákazu ví z popisu místnosti tahu', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
     $before = refuseTurn($a, $room, ['refused' => true])->prompts()[0]->system;

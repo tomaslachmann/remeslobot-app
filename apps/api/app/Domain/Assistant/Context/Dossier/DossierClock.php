@@ -78,8 +78,8 @@ final readonly class DossierClock
     {
         $days = [];
         foreach ($hours->toArray() as $day => $ranges) {
-            foreach ($ranges as [$from, $to]) {
-                $days[] = (WeekText::DAYS[$day] ?? (string) $day).' '.WeekText::range([$from, $to]);
+            foreach ($ranges as $range) {
+                $days[] = (WeekText::DAYS[$day] ?? (string) $day).' '.WeekText::range($range);
             }
         }
 

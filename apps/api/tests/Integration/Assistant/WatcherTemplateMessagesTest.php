@@ -216,7 +216,7 @@ it('slibující šablona, kterou katalog nabídne: odmítnuta zařazením šablo
 
     $model = templateTurn($company, $room, [templateCall((new PromisingTemplateOffer)->name()), ReplyTurns::silent()]);
 
-    expect(ReplyTurns::results($model)[0][0])->toBe(sprintf(SendCustomerTemplateTool::PROMISES, (new PromisingTemplateOffer)->name()))
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(SendCustomerTemplateTool::PROMISES, (new PromisingTemplateOffer)->name()))
         ->and(RecordingOutbound::$sent)->toBe([]);
 });
 

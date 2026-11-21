@@ -106,7 +106,9 @@ it('aplikace tabulky nabídky nevyprázdní: TRUNCATE by obešel řádkové poji
     $company = Companies::create('Hájek');
     Quotes::create($company);
 
-    expect(fn () => CompanyActions::run($company, new RunStatement("truncate {$table} cascade")))
+    // Každá tabulka zvlášť a bez `cascade`: kaskáda by selhala na první tabulce bez práva a právo
+    // na ostatních by neověřila. PostgreSQL kontroluje právo dřív než cizí klíče.
+    expect(fn () => CompanyActions::run($company, new RunStatement("truncate {$table}")))
         ->toThrow(QueryException::class, 'permission denied');
 })->with(['quotes', 'quote_revisions', 'quote_lines']);
 

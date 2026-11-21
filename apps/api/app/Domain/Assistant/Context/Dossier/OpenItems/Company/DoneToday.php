@@ -12,6 +12,9 @@ use Carbon\CarbonImmutable;
  * firmy za dnešek v jejím pásmu, sečtené podle druhu kroku a toho, čeho se týkal (příkaz, nebo nástroj). Kroky
  * složky firmy (`what_you_did`) jsou jen z tahů nad firmou; tohle je celý den napříč lidmi a zakázkami, ať uzávěrka
  * neříká počet od oka. Jen počty: o koho šlo, je v deníku. Jen složka firmy (`company_wide`).
+ *
+ * Součet je vždy celý: skupiny nad `$limit` se sečtou do poslední položky `rest`, ať Bára neřekne menší číslo,
+ * než je v deníku.
  */
 final readonly class DoneToday implements OpenItemSource
 {
@@ -34,7 +37,6 @@ final readonly class DoneToday implements OpenItemSource
             ->selectRaw("kind, coalesce(deferred_command, result->>'tool') as what, count(*) as steps")
             ->groupByRaw('1, 2')
             ->orderByRaw('3 desc, 1, 2')
-            ->limit($limit)
             ->toBase()
             ->get();
 
@@ -49,6 +51,11 @@ final readonly class DoneToday implements OpenItemSource
             }
         }
 
-        return $done;
+        if (count($done) <= $limit) {
+            return $done;
+        }
+        $shown = array_slice($done, 0, max(0, $limit - 1));
+
+        return [...$shown, ['rest' => true, 'count' => array_sum(array_column($done, 'count')) - array_sum(array_column($shown, 'count'))]];
     }
 }

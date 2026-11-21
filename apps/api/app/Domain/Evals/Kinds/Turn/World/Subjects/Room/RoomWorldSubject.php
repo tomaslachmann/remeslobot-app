@@ -26,7 +26,7 @@ final readonly class RoomWorldSubject implements WorldSubject
         return $this->roomId;
     }
 
-    public function roomId(): ?string
+    public function roomId(): string
     {
         return $this->roomId;
     }

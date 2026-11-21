@@ -43,6 +43,9 @@ final readonly class RuleDraft
             throw new Rejection('scope_not_allowed', 'Tenhle druh dohody na takovém rozsahu platit nemůže.');
         }
         $origin = RuleOrigin::tryFrom($command->origin) ?? throw new Rejection('invalid_rule_origin', 'Neznámý původ dohody.');
+        if ($origin === RuleOrigin::PersonMerge) {
+            throw new Rejection('invalid_rule_origin', 'Tenhle původ vzniká jen sloučením lidí.');
+        }
         if ($command->originRef !== null && ! Str::isUuid($command->originRef)) {
             throw new Rejection('invalid_rule_origin', 'Původ dohody musí odkazovat na záznam.');
         }

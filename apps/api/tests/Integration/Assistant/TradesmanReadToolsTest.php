@@ -371,3 +371,20 @@ it('kalendář kolegy v bloku není: den, týden, měsíc ani návštěvy', func
     'měsíc' => [MonthScheduleTool::NAME, ['month' => '2026-11'], 'appointments'],
     'návštěvy' => [VisitsTool::NAME, ['name' => 'Jana Nováková'], 'visits'],
 ]);
+
+it('na kalendář se ptá člen, který není nejstarší vlastník: dostane svůj kalendář, ne vlastníka (#1171)', function (string $tool, array $input) {
+    $owner = Appointments::scene();
+    $member = Companies::user();
+    Companies::addMember($owner->company, $member, 'member');
+    $ofMember = new Appointments($owner->company, $member->id, $owner->customerId, $owner->jobId);
+    $owner->agreed(Appointments::slot('2026-11-10 08:00'));
+    $ofMember->agreed(Appointments::slot('2026-11-10 12:00'));
+
+    readTool($ofMember, $tool, $input);
+
+    expect(array_column(TradesmanTurns::lastBlock($ofMember)['slots']['appointments'], 'start'))->toBe(['2026-11-10T12:00:00+01:00'])
+        ->and(TradesmanTurns::lastBlock($owner))->toBeNull();
+})->with([
+    'den' => [DayScheduleTool::NAME, ['date' => '2026-11-10']],
+    'týden' => [WeekScheduleTool::NAME, ['date' => '2026-11-10']],
+]);

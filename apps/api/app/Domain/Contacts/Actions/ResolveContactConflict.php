@@ -5,21 +5,26 @@ namespace App\Domain\Contacts\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
+use App\Domain\Actions\ForgettableInput;
+use App\Domain\Actions\InvocationInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Company\Membership;
 use App\Domain\Contacts\ContactKeys;
 use App\Domain\Contacts\Contacts;
-use App\Domain\Contacts\Events\ContactsChanged;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-/** Jedna otázka pro člena a člověka: systém ji nabídne, řemeslník ji zodpoví. Bez hashů ve vstupu. */
-final readonly class ResolveContactConflict implements Action, CustomerNever, FreeForUser
+/**
+ * Jedna otázka pro člena a člověka: systém ji nabídne, řemeslník ji zodpoví. Bez hashů ve vstupu.
+ * Vstup (člen a člověk) prozradí, kdo má koho jako soukromý kontakt, proto ho systémové nabídnutí
+ * hned vyprázdní a odpovědi řemeslníka se vyprazdňují se vstupy synchronizace.
+ */
+final readonly class ResolveContactConflict implements Action, CustomerNever, ForgettableInput, FreeForUser
 {
     public function __construct(public string $userId, public string $personId, public ?bool $useForWork = null) {}
 
@@ -34,8 +39,10 @@ final readonly class ResolveContactConflict implements Action, CustomerNever, Fr
             if ($this->useForWork !== null || UserContext::current() !== null) {
                 throw new Rejection('invalid_contact_question', 'Systém za řemeslníka neodpovídá.');
             }
+            $asked = UserContext::run($this->userId, fn () => $this->ask($context, $person));
+            InvocationInput::clear($context, $context->invocationId, self::class);
 
-            return UserContext::run($this->userId, fn () => $this->ask($context, $person));
+            return ['asked' => $asked];
         }
         if ($context->actor->kind !== ActorKind::Tradesman || $context->actor->id !== $this->userId
             || Contacts::memberId() !== $this->userId || $this->useForWork === null) {
@@ -47,40 +54,32 @@ final readonly class ResolveContactConflict implements Action, CustomerNever, Fr
             throw new Rejection('question_not_pending', 'Otázka už nečeká na odpověď.');
         }
         Contacts::questions($this->userId)->where('id', $question->id)->update(['use_for_work' => $this->useForWork]);
-        $this->changed($context);
+        Contacts::announce($context, $this->userId);
 
         return ['asked' => false, 'use_for_work' => $this->useForWork];
     }
 
-    /** @return array{asked: bool} */
-    private function ask(ActionContext $context, Person $person): array
+    private function ask(ActionContext $context, Person $person): bool
     {
         if (! $person->roles()->where('role', PersonRole::Customer)->exists()) {
-            return ['asked' => false];
+            return false;
         }
+        $keys = app(ContactKeys::class);
         /** @var list<string> $numbers */
         $numbers = $person->identifiers()->where('type', 'phone')->pluck('value_normalized')->all();
-        $key = app(ContactKeys::class)->forUser($this->userId);
-        $hashes = array_map(fn (string $number) => hash_hmac('sha256', $number, $key), $numbers);
+        $hashes = array_map(fn (string $number) => $keys->hash($this->userId, $number), $numbers);
         if (! Contacts::privacy($this->userId)->whereIn('hmac', $hashes)->exists()) {
-            return ['asked' => false];
+            return false;
         }
         $added = DB::table('contact_questions')->insertOrIgnore([
             'id' => (string) Str::uuid7(), 'company_id' => $context->companyId(),
             'user_id' => $this->userId, 'person_id' => $person->id,
         ]) > 0;
         if ($added) {
-            $this->changed($context);
+            // Otázka nemění seznam hashů: verze synchronizace se neposouvá (jinak 409 a plný seznam).
+            Contacts::announce($context, $this->userId);
         }
 
-        return ['asked' => $added];
-    }
-
-    private function changed(ActionContext $context): void
-    {
-        /** @var object{id: string, version: int} $state */
-        $state = Contacts::state($this->userId)->first();
-        Contacts::state($this->userId)->update(['version' => $state->version + 1]);
-        $context->record(ContactsChanged::class, $state->id, ['version' => $state->version + 1]);
+        return $added;
     }
 }

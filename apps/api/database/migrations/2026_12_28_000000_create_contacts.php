@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Contacts\ContactKeys;
 use App\Support\Tenancy\CompanyTable;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -13,13 +14,15 @@ return new class extends Migration
         Schema::create('contact_syncs', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             CompanyTable::scope($table);
-            $table->foreignUuid('user_id')->constrained('users')->restrictOnDelete();
+            // Člen téže firmy (ADR 0038): odebrání člena musí jeho kontakty nejdřív smazat.
+            $table->uuid('user_id');
+            $table->foreign(['company_id', 'user_id'])->references(['company_id', 'user_id'])->on('memberships')->restrictOnDelete();
             $table->string('access', 8);
             $table->integer('version');
             $table->timestampTz('synced_at');
             $table->unique(['company_id', 'user_id']);
         });
-        DB::statement("alter table contact_syncs add check (access in ('all', 'limited', 'none')), add check (version > 0)");
+        DB::statement("alter table contact_syncs add check (access in ('all', 'limited', 'none')), add check (version >= 0)");
         CompanyTable::enableRls('contact_syncs');
         CompanyTable::ownedByUser('contact_syncs');
         Schema::create('contact_hashes', function (Blueprint $table): void {
@@ -31,7 +34,7 @@ return new class extends Migration
             $table->unique(['company_id', 'user_id', 'hmac']);
             $table->foreign(['company_id', 'user_id'])->references(['company_id', 'user_id'])->on('contact_syncs')->restrictOnDelete();
         });
-        DB::statement("alter table contact_hashes add check (hmac ~ '^[a-f0-9]{64}$')");
+        DB::statement("alter table contact_hashes add check (hmac ~ '".ContactKeys::HASH."')");
         CompanyTable::enableRls('contact_hashes');
         CompanyTable::ownedByUser('contact_hashes');
     }

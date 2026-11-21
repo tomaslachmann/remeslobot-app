@@ -3,30 +3,22 @@
 namespace App\Domain\Contacts;
 
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\Actions;
-use App\Domain\Actions\Actor;
 use App\Domain\Actions\InvocationInput;
 use App\Domain\Company\Membership;
 use App\Domain\Contacts\Actions\ResolveContactConflict;
 use App\Domain\Contacts\Actions\SetContactPrivacy;
 use App\Domain\Contacts\Actions\SyncContacts;
-use App\Domain\Contacts\Classification\ClassificationRule;
-use App\Domain\People\Identifiers\IdentifierTypes;
-use App\Domain\People\Identifiers\InvalidIdentifier;
-use App\Domain\People\PersonLookup;
-use App\Domain\People\Roles\PersonRole;
+use App\Domain\Contacts\Events\ContactsChanged;
+use App\Domain\People\Person;
 use App\Support\Database\TransactionLock;
-use App\Support\Registry\NamedRegistry;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
-use LogicException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /** Hranice kontaktů: žádný seznam hashů ani klíč kolegy nesmí do aplikace. */
-/** @extends NamedRegistry<ClassificationRule> */
-final class Contacts extends NamedRegistry
+final class Contacts
 {
     public static function lock(): void
     {
@@ -49,10 +41,10 @@ final class Contacts extends NamedRegistry
         return bin2hex(app(ContactKeys::class)->forUser(self::memberId()));
     }
 
-    /** @return array{access: string, version: int} */
+    /** @return array{access: 'all'|'limited'|'none', version: int} */
     public function ownState(): array
     {
-        /** @var object{access: string, version: int}|null $row */
+        /** @var object{access: 'all'|'limited'|'none', version: int}|null $row */
         $row = self::state(self::memberId())->first();
 
         return ['access' => $row->access ?? 'none', 'version' => $row->version ?? 0];
@@ -70,109 +62,95 @@ final class Contacts extends NamedRegistry
         return DB::table('contact_syncs')->where('company_id', CompanyContext::active())->where('user_id', $userId);
     }
 
-    /** Plošně pro člena: historický delta batch může nést i už odebraný hash. */
-    public static function forgetSyncInputs(ActionContext $context, string $userId): void
-    {
-        InvocationInput::clearForActor($context, SyncContacts::class, $userId);
-        InvocationInput::clearForActor($context, SetContactPrivacy::class, $userId);
-    }
-
-    /** @internal */
+    /** @internal Výslovná soukromá označení člena (#236 B). */
     public static function privacy(string $userId): Builder
     {
         return DB::table('contact_privacy')->where('company_id', CompanyContext::active())->where('user_id', $userId);
     }
 
-    /** @internal */
+    /** @internal Jednorázové otázky člena u soukromého zákazníka. */
     public static function questions(string $userId): Builder
     {
         return DB::table('contact_questions')->where('company_id', CompanyContext::active())->where('user_id', $userId);
     }
 
     /**
-     * Serverový šev #237: ve firemním kontextu, bez uživatelského kontextu.
-     * Porovnání proběhne pro každého člena zvlášť, žádné sdílení hashů mezi uživateli.
-     * Nabídnutí jednorázové otázky jde přes Actions::run; nic z hovoru ani zprávy se neukládá.
-     *
-     * @return array{classification: string, questions: list<array{user_id: string, person_id: string}>}
-     *
-     * @throws InvalidIdentifier
+     * Jediné místo, kde se posouvá verze synchronizace člena a hlásí změna. Opožděná dávka
+     * se starou verzí pak dostane 409. Bez řádku synchronizace není co posouvat (`null`).
      */
-    public function resolve(string $phone): array
+    public static function bump(ActionContext $context, string $userId): ?int
     {
-        if (UserContext::current() !== null) {
-            throw new LogicException('Serverové rozlišení kontaktu vyžaduje kontext firmy bez uživatele.');
+        /** @var object{id: string, version: int}|null $state */
+        $state = self::state($userId)->first();
+        if ($state === null) {
+            return null;
         }
-        self::lock();
-        $number = app(IdentifierTypes::class)->identify('phone', $phone)->value;
-        $person = app(PersonLookup::class)->byIdentifier('phone', $number);
-        $customer = $person?->roles()->where('role', PersonRole::Customer)->exists() ?? false;
-        $members = Membership::activeUserIds();
-        $facts = ['private' => false, 'unresolved' => false, 'known' => $person !== null, 'incomplete' => $members === []];
-        $questions = [];
-        foreach ($members as $userId) {
-            $read = UserContext::run($userId, function () use ($userId, $number, $person): array {
-                $access = app(self::class)->ownState()['access'];
-                if ($access === 'none') {
-                    return ['private' => false, 'in_contacts' => false, 'incomplete' => true, 'answer' => null, 'asked' => false];
-                }
-                $hash = hash_hmac('sha256', $number, app(ContactKeys::class)->forUser($userId));
-                /** @var object{use_for_work: bool|null}|null $question */
-                $question = self::questions($userId)->where('person_id', $person?->id)->first();
+        $version = $state->version + 1;
+        self::state($userId)->update(['version' => $version]);
+        $context->record(ContactsChanged::class, $state->id, ['version' => $version]);
 
-                return [
-                    'in_contacts' => self::hashes($userId)->where('hmac', $hash)->exists(),
-                    'asked' => $question !== null,
-                    'private' => self::privacy($userId)->where('hmac', $hash)->exists(),
-                    'incomplete' => $access !== 'all',
-                    'answer' => $question?->use_for_work,
-                ];
-            });
-            $facts['incomplete'] = $facts['incomplete'] || $read['incomplete'];
-            if (! $read['private']) {
-                $facts['unresolved'] = $facts['unresolved'] || ($read['in_contacts'] && $person === null);
+        return $version;
+    }
 
-                continue;
-            }
-            $facts['private'] = $facts['private'] || ! $customer || $read['answer'] === false;
-            $facts['unresolved'] = $facts['unresolved'] || ($customer && $read['answer'] === null);
-            if ($customer && ! $read['asked']) {
-                $result = app(Actions::class)->run(Actor::system(CompanyContext::active()), new ResolveContactConflict($userId, $person->id));
-                if (($result->data['asked'] ?? false) === true) {
-                    $questions[] = ['user_id' => $userId, 'person_id' => $person->id];
-                }
-            }
+    /**
+     * Ohlásí změnu otázek bez posunu verze: otázky nejsou součástí seznamu hashů, takže
+     * telefon kvůli nim nemá posílat celý seznam znovu (409).
+     */
+    public static function announce(ActionContext $context, string $userId): void
+    {
+        /** @var object{id: string, version: int}|null $state */
+        $state = self::state($userId)->first();
+        if ($state !== null) {
+            $context->record(ContactsChanged::class, $state->id, ['version' => $state->version]);
         }
-        foreach ($this->all() as $rule) {
-            if ($rule->accepts($facts)) {
-                return ['classification' => $rule->name(), 'questions' => $questions];
-            }
+    }
+
+    /**
+     * Vyprázdní dřívější vstupy kontaktových akcí člena v `action_invocations` (firemní RLS,
+     * ne uživatelská): synchronizace, ruční označení i odpovědi na otázku, protože prozradí, kdo
+     * má koho v kontaktech. Volá se po každé úspěšné synchronizaci, takže ve vstupu zůstane
+     * nejvýš běžící dávka; ta jde dál idempotentně zopakovat, starší akce už ne.
+     */
+    public static function forgetSyncInputs(ActionContext $context, string $userId): void
+    {
+        foreach ([SyncContacts::class, SetContactPrivacy::class, ResolveContactConflict::class] as $type) {
+            InvocationInput::clearForActor($context, $type, $userId);
         }
-        throw new LogicException('Registr rozlišení kontaktů není úplný.');
+    }
+
+    /** Odebrání přístupu: zmizí všechno, co člen o svých kontaktech na server poslal. */
+    public static function forgetMember(ActionContext $context, string $userId): void
+    {
+        self::hashes($userId)->delete();
+        self::privacy($userId)->delete();
+        self::questions($userId)->delete();
+        self::forgetSyncInputs($context, $userId);
+    }
+
+    /**
+     * Výmaz člověka u jednoho člena: hashe a soukromá označení jeho telefonních čísel členovým
+     * klíčem, otázky k němu a dřívější vstupy. Klíč se odvodí jen u člena, který nějaké hashe drží.
+     */
+    public static function forgetPerson(ActionContext $context, string $userId, Person $person): void
+    {
+        /** @var list<string> $numbers */
+        $numbers = $person->identifiers()->where('type', 'phone')->pluck('value_normalized')->all();
+        if ($numbers !== [] && (self::hashes($userId)->exists() || self::privacy($userId)->exists())) {
+            $keys = app(ContactKeys::class);
+            $hashes = array_map(fn (string $number) => $keys->hash($userId, $number), $numbers);
+            self::hashes($userId)->whereIn('hmac', $hashes)->delete();
+            self::privacy($userId)->whereIn('hmac', $hashes)->delete();
+        }
+        self::questions($userId)->where('person_id', $person->id)->delete();
+        self::forgetSyncInputs($context, $userId);
     }
 
     /** @return list<array{person_id: string}> */
     public function pendingQuestions(): array
     {
-        /** @var list<array{person_id: string}> $questions */
-        $questions = self::questions(self::memberId())->whereNull('use_for_work')->orderBy('id')
-            ->get(['person_id'])->map(function (object $row): array {
-                /** @var string $personId */
-                $personId = $row->person_id;
+        /** @var list<string> $people */
+        $people = self::questions(self::memberId())->whereNull('use_for_work')->orderBy('id')->pluck('person_id')->all();
 
-                return ['person_id' => (string) $personId];
-            })->all();
-
-        return $questions;
-    }
-
-    protected function kind(): string
-    {
-        return 'Rozlišení kontaktu';
-    }
-
-    protected function type(): string
-    {
-        return ClassificationRule::class;
+        return array_map(fn (string $personId) => ['person_id' => $personId], $people);
     }
 }

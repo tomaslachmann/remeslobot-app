@@ -74,6 +74,8 @@ const TOOL_ARGUMENTS = [
     'notify_tradesman' => ['text'],
     // Místnost je subjekt tahu (#478); `clues` jsou jen vodítko pro kontrolu stranou.
     'propose_room_assignment' => ['clues'],
+    // Jen režim řemeslníka (#261): člověka nebo zakázku rozsahu ověří kód ve firmě tahu; návrh jde do jeho rozhovoru.
+    'propose_rule' => ['about_price_or_discount', 'kind', 'scope', 'scope_id', 'sentence', 'supersedes'],
     // Zákazníka dává místnost tahu (#1038); model říká jen, jestli zákaz zapsat, nebo zrušit.
     'refuse_contact' => ['refused'],
     'relay_customer_note' => ['about_money', 'text'],
@@ -95,6 +97,8 @@ const TOOL_ARGUMENTS = [
     'update_enquiry_brief' => ['about', 'job_id', 'open'],
     // Řemeslník a Hlídač (#1197 část 2B): zakázku ověřuje kód proti zakázkám firmy, osoba je zákazník zakázky, místnost žádná.
     'update_job_brief' => ['about', 'job_id', 'open'],
+    // Zákazníka a místnost dává tah; začátek a zakázka ověřená proti otevřeným zakázkám zákazníka jen vyberou jeho čekající žádost (#1210).
+    'withdraw_held_time' => ['job_id', 'starts_at'],
     // Jen režim řemeslníka (#762): stáhne jen kartu z tahu téhož rozhovoru, důvod se neukládá.
     'withdraw_proposal' => ['proposal_id'],
 ];

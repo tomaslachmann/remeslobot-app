@@ -13,6 +13,7 @@ final class UnknownContact implements ClassificationRule
 
     public function accepts(array $facts): bool
     {
-        return true;
+        // Čeká na rozhodnutí, nebo neznámé číslo při omezeném či chybějícím přístupu.
+        return ! $facts['private'] && ($facts['unresolved'] || (! $facts['known'] && $facts['incomplete']));
     }
 }

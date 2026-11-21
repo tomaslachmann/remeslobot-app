@@ -13,6 +13,7 @@ final class WorkContact implements ClassificationRule
 
     public function accepts(array $facts): bool
     {
-        return ! $facts['unresolved'] && ($facts['known'] || ! $facts['incomplete']);
+        // Známý člověk, nebo úplný přístup bez shody; nic nečeká na rozhodnutí.
+        return ! $facts['private'] && ! $facts['unresolved'] && ($facts['known'] || ! $facts['incomplete']);
     }
 }

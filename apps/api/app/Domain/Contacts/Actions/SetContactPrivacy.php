@@ -9,8 +9,8 @@ use App\Domain\Actions\ForgettableInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\Contacts\ContactKeys;
 use App\Domain\Contacts\Contacts;
-use App\Domain\Contacts\Events\ContactsChanged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -25,7 +25,7 @@ final readonly class SetContactPrivacy implements Action, CustomerNever, Forgett
         if ($context->actor->kind !== ActorKind::Tradesman || $context->actor->id !== $userId) {
             throw new Rejection('confirmation_required', 'Soukromý kontakt potvrzuje řemeslník sám.');
         }
-        if (preg_match('/^[a-f0-9]{64}$/D', $this->hmac) !== 1) {
+        if (! ContactKeys::isHash($this->hmac)) {
             throw new Rejection('invalid_contact_hash', 'Neplatný hash kontaktu.');
         }
         Contacts::lock();
@@ -41,11 +41,7 @@ final readonly class SetContactPrivacy implements Action, CustomerNever, Forgett
         } else {
             Contacts::privacy($userId)->where('hmac', $this->hmac)->delete();
         }
-        /** @var object{id: string, version: int} $sync */
-        $sync = Contacts::state($userId)->first();
-        Contacts::state($userId)->update(['version' => $sync->version + 1]);
-        $context->record(ContactsChanged::class, $sync->id, ['version' => $sync->version + 1]);
 
-        return ['private' => $this->private, 'version' => $sync->version + 1];
+        return ['private' => $this->private, 'version' => Contacts::bump($context, $userId)];
     }
 }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Contacts\ContactKeys;
 use App\Support\Tenancy\CompanyTable;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -18,7 +19,7 @@ return new class extends Migration
             $table->unique(['company_id', 'user_id', 'hmac']);
             $table->foreign(['company_id', 'user_id'])->references(['company_id', 'user_id'])->on('contact_syncs')->restrictOnDelete();
         });
-        DB::statement("alter table contact_privacy add check (hmac ~ '^[a-f0-9]{64}$')");
+        DB::statement("alter table contact_privacy add check (hmac ~ '".ContactKeys::HASH."')");
         CompanyTable::enableRls('contact_privacy');
         CompanyTable::ownedByUser('contact_privacy');
         Schema::create('contact_questions', function (Blueprint $table): void {

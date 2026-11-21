@@ -7,6 +7,9 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnResults;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\RecordingDecision;
@@ -48,4 +51,19 @@ it('vrátí výsledky příkazů úspěšných volání nástroje v tahu; chybn�
         ->and(array_map(fn (Result $result) => $result->data['appointment_id'] ?? null, $results->of($turn, HoldAppointmentTool::NAME)))->toBe([$appointment->id])
         ->and($results->of($turn, HoldAppointmentTool::NAME, app(TurnJournal::class)->steps($turn)))->toEqual($results->of($turn, HoldAppointmentTool::NAME))
         ->and($results->of($turn, OpenEnquiryTool::NAME))->toBe([]);
+});
+
+it('krok volání, jehož záznam příkazu už není (vlastní retence, výmaz), přeskočí: výsledek bez příkazu nevrátí', function () {
+    $scene = Appointments::scene();
+    HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId));
+    $turn = Turns::first($scene->company);
+    $invocation = RecordingDecision::output('call_hold')->actionInvocationId;
+    expect(app(TurnResults::class)->of($turn, HoldAppointmentTool::NAME))->toHaveCount(1);
+
+    // Odkaz kroku na záznam příkazu je bez cizího klíče (záznam má vlastní retenci a výmaz, kostra kroku zůstane):
+    // krok teď ukazuje na záznam, který už není.
+    DB::connection(Connections::OWNER)->table('assistant_turn_steps')->where('action_invocation_id', $invocation)->update(['action_invocation_id' => (string) Str::uuid()]);
+
+    expect(app(TurnJournal::class)->steps($turn)->invocations(HoldAppointmentTool::NAME))->toHaveCount(1)
+        ->and(app(TurnResults::class)->of($turn, HoldAppointmentTool::NAME))->toBe([]);
 });

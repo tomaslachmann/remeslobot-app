@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { createApiClient } from './index.ts';
 
 describe('kontakty: kontrakt pro telefon (#236 A)', () => {
@@ -27,6 +27,8 @@ describe('kontakty: kontrakt pro telefon (#236 A)', () => {
     expect(await sent?.json()).toEqual(body);
     expect(sent?.headers.get('Idempotency-Key')).toBe('sync-3');
     expect(data).toEqual({ access: 'limited', version: 3 });
+    // Přístup je v kontraktu výčet, mobil ho nepřetypovává (#238).
+    expectTypeOf(data?.access).toEqualTypeOf<'all' | 'limited' | 'none' | undefined>();
   });
   it('potvrdí soukromí a zodpoví jednorázovou otázku vlastníka', async () => {
     const sent: Request[] = [];

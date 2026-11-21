@@ -48,11 +48,12 @@ final readonly class CompanyJobRows
 
         foreach ($jobs as $job) {
             $room = $rooms[$job->customer_person_id] ?? null;
+            $site = $job->site();
             $step = $this->newer($steps[$job->id] ?? null, $room === null ? null : ($steps[$room] ?? null));
             $decision = $this->newer($decisions[$job->id] ?? null, $room === null ? null : ($decisions[$room] ?? null));
             $rows[$job->id] = [
                 ...CustomerJobs::facts($job),
-                ...($job->site() === null ? [] : ['place' => $job->site()?->address]),
+                ...($site === null ? [] : ['place' => $site->address]),
                 'customer_name' => $names[$job->customer_person_id] ?? null,
                 ...($room === null ? [] : ['room_id' => $room]),
                 'since' => IsoTimeRange::instantIn($job->created_at ?? $now, $timezone),

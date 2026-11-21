@@ -54,7 +54,7 @@ final readonly class RejectionStreak
             ->whereIn('subject_id', $this->merged->mergedIds(new SubjectRef($anchor->subject_type, $anchor->subject_id)))
             ->whereIn('outcome', [SettlementOutcome::Approved, SettlementOutcome::Declined])
             ->orderByDesc('settled_at')->orderByDesc('id')->limit(self::LOOKBACK)->get()->keyBy('id');
-        $seqs = array_map(fn (StoredEvent $event) => $event->seq, $this->log->latestOf(ProposalSettled::class, $decided->keys()->all()));
+        $seqs = array_map(fn (StoredEvent $event) => $event->seq, $this->log->latestOf(ProposalSettled::class, array_values(array_map(strval(...), $decided->keys()->all()))));
         $upTo = $decided->filter(fn (Proposal $proposal) => ($seqs[$proposal->id] ?? PHP_INT_MAX) <= $settled->seq)
             ->sortByDesc(fn (Proposal $proposal) => $seqs[$proposal->id] ?? PHP_INT_MAX);
 

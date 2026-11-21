@@ -29,6 +29,7 @@ use App\Domain\Rooms\Outbound\Events\MessageHeld;
 use App\Domain\Rooms\Outbound\Events\MessageQueued;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
 use App\Domain\Rooms\Outbound\Events\OutboundSettingsChanged;
+use App\Domain\Rooms\Outbound\Events\ResendBlocked;
 use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
 use App\Domain\Rooms\Outbound\Limits\OutboundLimit;
 use App\Domain\Rooms\Outbound\Limits\OutboundLimits;
@@ -133,7 +134,7 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->tag([RecordMessageSteps::class, AskTradesman::class], EventsServiceProvider::CONSUMERS);
         $this->app->bind(OutboundMessages::class, OutboundQueue::class);
 
-        $this->app->tag([MessageReceived::class, RoomAssigned::class, RoomUnassigned::class, MessageQueued::class, MessageStatusChanged::class, MessageHeld::class, OutboundSettingsChanged::class], EventsServiceProvider::TYPES);
+        $this->app->tag([MessageReceived::class, RoomAssigned::class, RoomUnassigned::class, MessageQueued::class, MessageStatusChanged::class, MessageHeld::class, ResendBlocked::class, OutboundSettingsChanged::class], EventsServiceProvider::TYPES);
     }
 
     public function boot(): void

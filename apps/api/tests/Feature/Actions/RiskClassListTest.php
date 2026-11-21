@@ -147,6 +147,11 @@ function approvedActionClasses(): array
         // Nahrazení čekající otázky (#397) spojuje dvě volné akce, bez dopadu ven.
         'App\Domain\Proposals\Actions\SupersedeProposal' => $free,
         'App\Domain\Proposals\Actions\WithdrawProposal' => $free,
+        // Nabídka (#273): koncept bez dopadu ven jako data uživatele; odeslání je závazek na povolení,
+        // vždy s podpisem zařízení, který povolení nenahradí (zakladatel 21. 11. 2026: „Podpis vždy“).
+        'App\Domain\Quotes\Actions\CreateQuote' => $people,
+        'App\Domain\Quotes\Actions\EditQuote' => $people,
+        'App\Domain\Quotes\Actions\SendQuote' => $settings,
         'App\Domain\Rooms\Actions\AssignRoom' => ['always_confirm', 'customer_never'],
         'App\Domain\Rooms\Actions\ReceiveMessage' => $free,
         // Ukázková místnost pro demo:seed (#1187): jako ukázkový kalendář; zapisuje jen systém.
@@ -157,14 +162,18 @@ function approvedActionClasses(): array
         'App\Domain\Rooms\Outbound\Actions\QueueMessage' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\RecordDispatch' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\RecordLookup' => $untilGranted,
+        // Úsudek nad „Poslat znovu?“ (#199): o novém pokusu rozhodl řemeslník souhlasem, stažení nic neposílá.
+        'App\Domain\Rooms\Outbound\Actions\RequeueJudgedMessage' => ['request_until_granted'],
         'App\Domain\Rooms\Outbound\Actions\RequeueMessage' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\RequeueOverInitiatedLimit' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\UndoMessage' => $settings,
+        'App\Domain\Rooms\Outbound\Actions\WithdrawJudgedMessage' => $free,
         // Zastavení zařazených odpovědí tahu po vrácení přiřazení (#692): nic neodešle, jen stáhne.
         'App\Domain\Rooms\Outbound\Actions\WithdrawTurnReplies' => $free,
         'App\Domain\Rooms\Outbound\RefuseOutbound' => $free,
         'App\Domain\Rooms\Outbound\Settings\SetInitiationWindow' => $always,
         'App\Domain\Rooms\Outbound\Settings\SetWeekendReminders' => $always,
+        'App\Domain\Rules\Actions\AdoptRuleTemplates' => $always,
         'App\Domain\Rules\Actions\AgreeRule' => $always,
         'App\Domain\Steps\Actions\RecordStep' => $free,
         'App\Domain\Steps\Actions\UpdateStepResult' => $free,

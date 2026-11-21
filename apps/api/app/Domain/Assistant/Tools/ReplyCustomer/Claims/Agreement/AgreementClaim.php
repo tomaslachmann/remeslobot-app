@@ -17,10 +17,12 @@ use Carbon\CarbonImmutable;
  * větu a rozsah dá kód z dohod, které pro zákazníka scénáře platí teď: dohoda jiného zákazníka, jiné firmy, ukončená
  * nebo vymyšlená oporu nedá. Je to opora pro kontrolu, ne věta z kódu: Bára to řekne vlastními slovy, proto nemá frázi.
  *
- * Cenu, slevu, termín, slib ani dostupnost tvrzení nepodepře, ani když jsou ve větě dohody (cena je jen z ceníku, termín
- * z kalendáře, sleva vždy na potvrzení, slib bez opory neodejde nikdy: zakladatel 7. 11. 2026): drží to kontrola odpovědi ({@see CustomerReplyCheck}), kód text dohody nečte
- * (ADR 0041). Proto odpověď s ním odejde sama jako `info` (zakladatel 7. 11. 2026: „Bez ceny a termínu sama
- * (Recommended)“); dohodu potvrdil řemeslník a zákazník ji nezmění (`AgreeRule`).
+ * Cenu a lhůtu tvrzení podepře, ale jen tu, kterou věta dohody sama obsahuje (zakladatel 21. 11. 2026, #1220: „Ano,
+ * z dohody smí“; co si řemeslník sám napsal do dohody pro všechny, smí Bára říct beze schválení). Slevu, konkrétní
+ * termín, dostupnost ani slib nad rámec věty nepodepře (termín je z kalendáře, sleva vždy na potvrzení, slib bez
+ * opory neodejde nikdy: zakladatel 7. 11. 2026). Drží to kontrola odpovědi ({@see CustomerReplyCheck}), kód text
+ * dohody nečte (ADR 0041). Proto odpověď s ním odejde sama jako `info`; dohodu potvrdil řemeslník a zákazník ji
+ * nezmění (`AgreeRule`).
  */
 final readonly class AgreementClaim implements ClaimKind, Free
 {
@@ -40,7 +42,7 @@ final readonly class AgreementClaim implements ClaimKind, Free
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
             'agreement_id' => [
                 'type' => 'string',
-                'description' => 'id dohody s řemeslníkem z kontextu (řádek „- id …“), o kterou se odpověď opírá. Co z ní pro zákazníka plyne, řekni vlastními slovy. Cenu, slevu, termín, slib ani dostupnost nedokládá.',
+                'description' => 'id dohody s řemeslníkem z kontextu (řádek „- id …“), o kterou se odpověď opírá. Co z ní pro zákazníka plyne, řekni vlastními slovy. Cenu a lhůtu dokládá jen tu, kterou věta dohody sama obsahuje. Slevu, konkrétní termín, dostupnost ani slib nad rámec věty dohody nedokládá.',
             ],
         ]);
     }

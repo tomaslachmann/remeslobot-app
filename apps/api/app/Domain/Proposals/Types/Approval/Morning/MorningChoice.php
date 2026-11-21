@@ -42,7 +42,7 @@ final class MorningChoice
             throw new Rejection('invalid_answer', 'Ráno jde poslat jen schválenou zprávu zákazníkovi.');
         }
         if ($morning) {
-            $command->ensureMorningPossible($proposal);
+            $command->ensureMorningPossible($stored[1]->input, $proposal);
         }
 
         return [OffersMorning::ANSWER => $morning];
@@ -57,5 +57,18 @@ final class MorningChoice
     public static function at(Proposal $proposal, ?array $stored): ?CarbonImmutable
     {
         return $stored !== null && $stored[0] instanceof OffersMorning ? $stored[0]->morning($stored[1]->input, $proposal) : null;
+    }
+
+    /**
+     * Do kdy zpráva souhlasu s „Ráno v …“ ještě čeká ({@see OffersMorning::waitingUntil()}); `null` u souhlasu
+     * bez volby nebo když už nečeká.
+     *
+     * @param  array{DeferredCommand, CommandCall}|null  $stored
+     */
+    public static function waitingUntil(Proposal $proposal, ?array $stored): ?CarbonImmutable
+    {
+        $morning = ($proposal->answer[OffersMorning::ANSWER] ?? false) === true;
+
+        return $morning && $stored !== null && $stored[0] instanceof OffersMorning ? $stored[0]->waitingUntil($stored[1]->input, $proposal) : null;
     }
 }

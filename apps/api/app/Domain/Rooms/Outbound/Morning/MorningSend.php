@@ -15,7 +15,7 @@ use Carbon\CarbonImmutable;
  * Volba „Ráno v …“ (#465): v noci řemeslník místo „Poslat“ zvolí, že zpráva počká na začátek okna
  * zpráv firmy jako držená tichými hodinami (`held_until`), a do té doby ji jde vrátit. Nabízí ji
  * „Píšu sám“ (rozhodnutí zakladatele 16. 11. 2026, varianta B) i schválení karty se zprávou
- * zákazníkovi (rozhodnutí zakladatele 9. 11. 2026: „Ano, nabídnout i u karet“). Jediné místo
+ * zákazníkovi, odpovědi i „Poslat znovu?“ (rozhodnutí zakladatele 9. 11. 2026: „Ano, nabídnout i u karet“). Jediné místo
  * výpočtu, kdy by taková zpráva odešla; čekání samo drží zařazení zprávy (`waitsForWindow`).
  */
 final readonly class MorningSend
@@ -47,12 +47,25 @@ final readonly class MorningSend
         });
     }
 
-    /**
-     * Firma okno zpráv `$window` vypnula, takže zpráva s volbou „Ráno v …“ by nikdy neodešla: volbu je
-     * třeba odmítnout hned (`initiation_closed`), jako to dělá zařazení zprávy.
-     */
-    public function closed(Company $company, string $window): bool
+    /** {@see self::at()} pro firmu `$companyId` (třeba firmu karty); ve výpisu se firma čte jednou. */
+    public function forCompany(string $companyId, string $window): ?CarbonImmutable
     {
+        return $this->at(self::company($companyId), $window);
+    }
+
+    /**
+     * Firma `$companyId` okno zpráv `$window` vypnula, takže zpráva s volbou „Ráno v …“ by nikdy neodešla:
+     * volbu je třeba odmítnout hned (`initiation_closed`), jako to dělá zařazení zprávy.
+     */
+    public function closed(string $companyId, string $window): bool
+    {
+        $company = self::company($companyId);
+
         return $this->quietHours->opensAt($company, $this->timeline->clock(), $this->windows->get($window)->of($company)) === null;
+    }
+
+    private static function company(string $companyId): Company
+    {
+        return ScopedMemo::remember(Company::class.":{$companyId}", fn (): Company => Company::query()->findOrFail($companyId));
     }
 }

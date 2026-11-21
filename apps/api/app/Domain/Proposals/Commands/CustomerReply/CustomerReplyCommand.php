@@ -7,7 +7,6 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
-use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\DecisionWords;
@@ -177,17 +176,23 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
         if ($claimed === null) {
             return null;
         }
-        $at = app(MorningSend::class)->at(self::company($proposal->company_id), ApprovedReply::WINDOW);
+        $at = app(MorningSend::class)->forCompany($proposal->company_id, ApprovedReply::WINDOW);
         $replyTo = $input['reply_to_input_id'] ?? null;
 
         return $at === null || $this->messageOrigins->of($this->allowedIn($proposal->turn_id, $claimed, is_string($replyTo) ? $replyTo : null))->heldByQuietHours() ? null : $at;
     }
 
-    public function ensureMorningPossible(Proposal $proposal): void
+    public function ensureMorningPossible(array $input, Proposal $proposal): void
     {
-        if (app(MorningSend::class)->closed(self::company($proposal->company_id), ApprovedReply::WINDOW)) {
+        if (app(MorningSend::class)->closed($proposal->company_id, ApprovedReply::WINDOW)) {
             throw new Rejection(ClaimMessage::INITIATION_CLOSED, 'Řemeslník parťákovi zahajování zpráv vypnul, ráno není kdy poslat.');
         }
+    }
+
+    /** Odpověď nese ID návrhu (`proposal_id`), čeká-li ještě na okno zpráv. */
+    public function waitingUntil(array $input, Proposal $proposal): ?CarbonImmutable
+    {
+        return app(ApprovedMessages::class)->heldUntil($proposal->id);
     }
 
     public function failureFacts(array $calls): array
@@ -247,11 +252,5 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
         $allowed = $turnId === null ? null : ScopedMemo::remember(TurnOrigins::class.":{$turnId}", fn (): ?InitiatedBy => $this->origins->allowed($turnId));
 
         return $claimed === $allowed && ($claimed !== InitiatedBy::Reply || $replyTo !== null) ? $claimed : InitiatedBy::Assistant;
-    }
-
-    /** Firma návrhu; ve výpisu se čte jednou ({@see ScopedMemo}). */
-    private static function company(string $companyId): Company
-    {
-        return ScopedMemo::remember(Company::class.":{$companyId}", fn (): Company => Company::query()->findOrFail($companyId));
     }
 }

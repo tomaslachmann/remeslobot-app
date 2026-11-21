@@ -2,7 +2,9 @@
 
 namespace App\Domain\Rooms\Outbound;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
+use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindow;
 use App\Support\Time\HolidayCalendar;
@@ -76,6 +78,20 @@ final readonly class QuietHours
         }
 
         return null;
+    }
+
+    /**
+     * Do kdy zařazovaná zpráva, kterou tiché hodiny drží (zpráva parťáka nebo „Ráno v …“, #465), počká na okno
+     * `$window` od `$now`; `null`, když je okno otevřené a zpráva odejde hned. Jediné místo pro zařazení i nový
+     * pokus po souhlasu.
+     *
+     * @throws Rejection `initiation_closed`, když okno do roka nezačne (řemeslník zahajování vypnul)
+     */
+    public function heldUntil(Company $company, CarbonImmutable $now, WorkingHours $window, ?CarbonImmutable $validUntil): ?CarbonImmutable
+    {
+        $opensAt = $this->opensAt($company, $now, $window) ?? throw new Rejection(ClaimMessage::INITIATION_CLOSED, 'Řemeslník parťákovi zahajování zpráv vypnul.');
+
+        return $opensAt > $now ? self::holdUntil($opensAt, $validUntil) : null;
     }
 
     /**

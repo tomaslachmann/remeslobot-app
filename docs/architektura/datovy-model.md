@@ -95,6 +95,7 @@ Upřesnění z implementace (#1110, sloučení lidí):
 - Slučuje akce `MergePersons` (vždy na potvrzení, zákazník nikdy, provede ji jen řemeslník, `tradesman_only`). Zámky: sdílený zámek nastavení odchozích zpráv, pak oba lidé v pořadí podle ID (stejné pořadí jako přiřazení místnosti, #477). Po zámcích akce odmítne člověka, který už je sloučený, i sloučení do něj (`person_already_merged`), a sloučení se sebou (`same_person`).
 - Co na člověka odkazuje, převádějí kroky sloučení: rozhraní `MergeStep` v registru `MergeSteps`, každá doména svůj modul registrovaný pod `PeopleServiceProvider::MERGE_STEPS`; jádro se podle domény nevětví. Odmítnutí kroku vrátí celé sloučení. Krok domény lidí přepíše člověka identifikátorů, převede role bez duplicit (sloučenému žádná nezůstane), jméno s tvary podle pravidla v `CONTEXT.md` (převzaté jméno zapíše `person.named`), neověřené kontakty, `reply_mode` a `contact_refused`.
 - Starý záznam zůstane, posune se mu verze a čtení přes jeho ID vede na výsledný záznam i přes víc sloučení za sebou (`PersonMerge::currentId`); výpis lidí v Šuplíku sloučené vynechá. Událost `person.merged` na výsledném člověku nese jen `from_person_id`.
+- Zápis přes ID sloučeného člověka se odmítne kódem `person_merged` (data nesou výsledného člověka) a nepřesměruje se (#1113). Stráž `UnmergedPerson` zamkne člověka: úpravu jeho záznamu `FOR NO KEY UPDATE`, odkaz z jiné domény `FOR SHARE`. Oba zámky kolidují se zámkem sloučení, takže souběžný zápis počká a sloučení po zámku uvidí. Zákazník akce (`PersonCustomer`) je u sloučeného výsledný člověk.
 
 ---
 

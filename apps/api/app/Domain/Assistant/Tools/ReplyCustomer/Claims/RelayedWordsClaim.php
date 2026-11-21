@@ -9,7 +9,7 @@ use App\Domain\Assistant\Script\ScriptContent;
 /**
  * Společný základ tvrzení o tom, co řekl řemeslník a tenhle tah to má předat (#731, #830). Co v jeho slovech
  * je, posoudí kontrolní volání proti faktu {@see ClaimCheck::TRADESMAN_WORDS}; mimo navazující tah opora
- * neplatí (hlídá `ReplyDraft`). Modul říká jen jméno, popis pro model a třídu rizika, kterou nese.
+ * neplatí (hlídá `CheckedText`). Modul říká jen jméno, popis pro model a třídu rizika, kterou nese.
  */
 abstract readonly class RelayedWordsClaim implements ClaimKind
 {

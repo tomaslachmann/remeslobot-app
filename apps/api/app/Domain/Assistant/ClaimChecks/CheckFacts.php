@@ -63,8 +63,19 @@ final readonly class CheckFacts
      */
     public function customerSaid(AssistantTurn $turn): array
     {
-        return CompanyContext::run($turn->companyId, function () use ($turn): array {
-            $room = RoomRedirect::find($turn->subjectId);
+        return $this->customerSaidIn($turn, $turn->subjectId);
+    }
+
+    /**
+     * Totéž z místnosti `$roomId`, kterou dává volající (#1281: text z myšlení jde do místnosti zákazníka ze složky,
+     * ne do subjektu tahu).
+     *
+     * @return list<Envelope>
+     */
+    public function customerSaidIn(AssistantTurn $turn, string $roomId): array
+    {
+        return CompanyContext::run($turn->companyId, function () use ($turn, $roomId): array {
+            $room = RoomRedirect::find($roomId);
             $customer = array_filter($room === null ? [] : $this->seen($room->id, $turn->lastInputId), fn (RoomMessage $message) => $message->author_kind === AuthorKind::Customer);
             $timezone = TurnClock::timezone();
 

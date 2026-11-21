@@ -14,6 +14,7 @@ use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Sources\TurnSources;
+use App\Domain\Assistant\Tools\CheckedText\CheckedText;
 use App\Domain\Assistant\Tools\Placeholders\ClaimText;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
@@ -45,16 +46,27 @@ final readonly class ReplyClaims implements ApprovedClaims
 
     /**
      * Scénář tahu a tvrzení volání v pořadí odpovědi: druh (`null` = druh, který registr nezná)
-     * a opora (`null` = tvrzení oporu nemá).
+     * a opora (`null` = tvrzení oporu nemá). Scénář je pro zákazníka místnosti subjektu tahu.
      *
      * @return array{ScriptContent, list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>}
      */
     public function of(ToolCall $call, AssistantTurn $turn): array
     {
+        return $this->inRoom($call, $turn, $turn->subjectId);
+    }
+
+    /**
+     * Totéž pro text do místnosti `$roomId`, kterou dává volající ({@see CheckedText}, #1281): scénář je
+     * pro zákazníka té místnosti.
+     *
+     * @return array{ScriptContent, list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>}
+     */
+    public function inRoom(ToolCall $call, AssistantTurn $turn, string $roomId): array
+    {
         // Druh smí číst i data firmy mimo scénář (#624), proto běží v kontextu firmy tahu.
-        return CompanyContext::run($turn->companyId, function () use ($call, $turn): array {
+        return CompanyContext::run($turn->companyId, function () use ($call, $turn, $roomId): array {
             [$script, $resolved] = $this->resolved(
-                $this->script->for($turn->companyId, RoomCustomer::of($turn->subjectId), TurnChannel::of($turn), $turn->startedAt),
+                $this->script->for($turn->companyId, RoomCustomer::of($roomId), TurnChannel::of($turn), $turn->startedAt),
                 self::claims($call),
             );
 

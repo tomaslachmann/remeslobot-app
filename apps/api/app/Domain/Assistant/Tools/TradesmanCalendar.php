@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Appointments\Calendar\WorkerSchedule;
 use App\Domain\Company\Company;
+use App\Domain\Company\Membership;
 use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Support\Tenancy\CompanyContext;
@@ -12,19 +13,31 @@ use App\Support\Time\Timezone;
 use LogicException;
 
 /**
- * Společné čtení kalendáře pro nástroje rozhovoru s řemeslníkem (#219): čí kalendář (uživatel, za
- * kterého parťák jedná) a části termínů ve dnech od–do jako blok. Jediné místo, kde se kalendář
+ * Společné čtení kalendáře pro nástroje rozhovoru s řemeslníkem (#219) a myšlení (#1171): čí kalendář
+ * ({@see self::worker()}) a části termínů ve dnech od–do jako blok. Jediné místo, kde se kalendář
  * řemeslníka čte pro model, aby den, týden i měsíc vypadaly stejně. Dny ze vstupu: {@see InputDays}.
+ *
+ * TODO(#746): eval případ Hlídače, který se před rozhodnutím podívá do kalendáře (evaly se teď nespouštějí).
  */
 final class TradesmanCalendar
 {
     /**
-     * Člen, jehož kalendář se čte: uživatel, za kterého parťák v tahu jedná (vlastník rozhovoru
-     * ověřený režimem), nikdy argument modelu.
+     * Člen, jehož kalendář se čte, nikdy argument modelu: uživatel, za kterého parťák v tahu jedná
+     * (vlastník rozhovoru ověřený režimem). Když za žádného člena nejedná (Hlídač, `WatcherMode::actor()`),
+     * je to zastupovaný člen (CONTEXT: Zastupovaný člen; zakladatel 18. 11. 2026 k #1171: „Toho, kdo má
+     * zakázku“, stejné pravidlo jako #1061), v pilotu vlastník firmy tahu ({@see Membership::eldestOwner()}).
+     * Firma tahu je vždy firma běhu, takže kalendář jiné firmy se nepřečte.
+     *
+     * TODO(#596): člen termínu nebo zakázky, až bude přiřazení; když nikdo, dál vlastník.
+     * TODO(#192): až bude mít myšlení vlastního aktéra, platí první větev.
      */
     public static function worker(ToolRun $run): string
     {
-        return $run->actor()->id ?? throw new LogicException('Kalendář řemeslníka čte jen parťák, který jedná za uživatele.');
+        $companyId = $run->turn->companyId;
+
+        return $run->actor()->id
+            ?? CompanyContext::run($companyId, fn () => Membership::eldestOwner($companyId))
+            ?? throw new LogicException('Firma tahu nemá aktivního vlastníka, čí kalendář číst, nevím.');
     }
 
     /** Pásmo firmy tahu. */

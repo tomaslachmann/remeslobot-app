@@ -11,8 +11,9 @@ use Closure;
 /**
  * `fixtures.decided`: karty nad místností případu, které řemeslník už rozhodl, v pořadí z případu (#228). Složka
  * je pak nese jako vyřízené a kód z nich odvodí totéž co v aplikaci: tři zamítnuté karty téhož druhu za sebou
- * zapíšou paměť „nenavrhovat“ ({@see DecidedCards}). Odpověď má tvar, jaký bere typ návrhu. ID návrhů zapíše
- * do seedu světa.
+ * zapíšou paměť „nenavrhovat“ ({@see DecidedCards}). Odpověď má tvar, jaký bere typ návrhu. Schválená karta se
+ * provede hned, ale zpráva, kterou zařadí, zákazníkovi odejde až po měřeném tahu: Bára se zamýšlí nad zprávou ve
+ * frontě. ID návrhů zapíše do seedu světa.
  *
  * ```yaml
  * decided:
@@ -39,7 +40,7 @@ final readonly class DecidedFixture implements Fixture
         $cards = array_map(function (mixed $item): array {
             $item = Shape::map($item, 'fixtures.decided', ['proposal', 'answer']);
 
-            return [ProposalSeeds::parse($item['proposal'] ?? null, 'fixtures.decided.proposal', withRoom: false), Shape::map($item['answer'] ?? null, 'fixtures.decided.answer')];
+            return [ProposalSeeds::parseForCaseRoom($item['proposal'] ?? null, 'fixtures.decided.proposal'), Shape::map($item['answer'] ?? null, 'fixtures.decided.answer')];
         }, Shape::list($config, 'fixtures.decided', allowEmpty: false));
 
         return function (TurnWorld $world) use ($cards): void {

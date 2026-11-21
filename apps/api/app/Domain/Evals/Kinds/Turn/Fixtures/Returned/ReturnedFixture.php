@@ -80,7 +80,6 @@ final readonly class ReturnedFixture implements Fixture
         $proposalId = $this->cards->decide($world, [
             'type' => ApprovalType::NAME,
             'payload' => ['text' => $message['card'], 'command' => ['type' => $call->name, 'input' => $call->input]],
-            'room' => null,
         ], ['decision' => 'approve'], 'fixtures.returned');
         $id = $world->read(fn () => RoomMessage::query()->where('proposal_id', $proposalId)->where('direction', MessageDirection::Outbound)->value('id'));
 
@@ -91,8 +90,9 @@ final readonly class ReturnedFixture implements Fixture
     {
         $result = $this->actions->run(Actor::tradesman($world->companyId, $member), new UndoMessage($messageId), 'eval:'.Str::uuid7());
 
-        if (! $result->ok() || ($result->data['status'] ?? null) !== OutboundStatus::Undone->value) {
-            throw new RuntimeException("Zprávu z `fixtures.returned` nešlo vrátit: {$result->reason}");
+        $status = $result->data['status'] ?? null;
+        if (! $result->ok() || $status !== OutboundStatus::Undone->value) {
+            throw new RuntimeException(sprintf('Zprávu z `fixtures.returned` nešlo vrátit: %s.', $result->reason ?? 'skončila ve stavu '.(is_string($status) ? $status : 'neznámém')));
         }
 
         return $messageId;

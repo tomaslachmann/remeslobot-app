@@ -28,14 +28,32 @@ final readonly class ProposalSeeds
     /**
      * @return array{type: string, payload: array<string, mixed>, room: ?string}
      */
-    public static function parse(mixed $config, string $key, bool $withRoom = true): array
+    public static function parse(mixed $config, string $key): array
     {
-        $proposal = Shape::map($config, $key, $withRoom ? ['type', 'payload', 'room'] : ['type', 'payload']);
+        $proposal = Shape::map($config, $key, ['type', 'payload', 'room']);
 
+        return [...self::content($proposal, $key), 'room' => array_key_exists('room', $proposal) ? Shape::string($proposal['room'], "{$key}.room") : null];
+    }
+
+    /**
+     * Karta nad místností případu ({@see self::raiseInCaseRoom()}): jen typ a obsah, místnost se nevolí.
+     *
+     * @return array{type: string, payload: array<string, mixed>}
+     */
+    public static function parseForCaseRoom(mixed $config, string $key): array
+    {
+        return self::content(Shape::map($config, $key, ['type', 'payload']), $key);
+    }
+
+    /**
+     * @param  array<string, mixed>  $proposal
+     * @return array{type: string, payload: array<string, mixed>}
+     */
+    private static function content(array $proposal, string $key): array
+    {
         return [
             'type' => Shape::string($proposal['type'] ?? null, "{$key}.type"),
             'payload' => Shape::map(SeedTime::fill($proposal['payload'] ?? null), "{$key}.payload"),
-            'room' => array_key_exists('room', $proposal) ? Shape::string($proposal['room'], "{$key}.room") : null,
         ];
     }
 
@@ -51,17 +69,19 @@ final readonly class ProposalSeeds
 
     /**
      * Návrh nad místností případu (subjekt tahů, kterou otevřely `fixtures.messages`), bez další zprávy.
-     * Případ nad rozhovorem řemeslníka místnost nemá a návrh se nezaloží.
+     * Případ nad rozhovorem řemeslníka místnost nemá: seed `$owner` (jméno pro hlášku) v něm skončí chybou.
      *
-     * @param  array{type: string, payload: array<string, mixed>, room: ?string}  $proposal
+     * @param  array{type: string, payload: array<string, mixed>}  $proposal
      */
-    public function raiseInCaseRoom(TurnWorld $world, array $proposal): string
+    public function raiseInCaseRoom(TurnWorld $world, array $proposal, string $owner): string
     {
-        return $this->store($world, $proposal, RoomSubject::NAME, $world->subject()->id());
+        $roomId = $world->subject()->roomId() ?? throw new RuntimeException("`{$owner}` potřebují místnost zákazníka z `fixtures.messages`.");
+
+        return $this->store($world, $proposal, RoomSubject::NAME, $roomId);
     }
 
     /**
-     * @param  array{type: string, payload: array<string, mixed>, room: ?string}  $proposal
+     * @param  array{type: string, payload: array<string, mixed>}  $proposal
      */
     private function store(TurnWorld $world, array $proposal, string $subjectType, string $subjectId): string
     {

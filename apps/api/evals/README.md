@@ -489,6 +489,8 @@ fixtures:
     - {card: 'Poslat paní Novákové připomenutí termínu?', text: 'Dobrý den, připomínám čtvrtek v 9.'}
 ```
 
-Tři zamítnuté karty téhož druhu za sebou v `decided` zapíšou paměť „nenavrhovat“ (`RememberRejectedKind`) a Bára ji má ve složce (`dossier-thrice-declined`). Vrácená zpráva je ve složce se stavem `undone` (`dossier-returned-message`). Schválená odpověď má původ `assistant`: mimo okno zpráv firmy ji drží tiché hodiny, vrátit jde i tak.
+Tři zamítnuté karty téhož druhu za sebou v `decided` zapíšou paměť „nenavrhovat“ (`RememberRejectedKind`) a Bára ji má ve složce (`dossier-thrice-declined`). Vrácená zpráva je ve složce se stavem `undone` (`dossier-returned-message`). Schválená odpověď má původ `assistant`: mimo okno zpráv firmy ji drží tiché hodiny, vrátit jde i tak. Karta schválená v `decided` zprávu zařadí, ale zákazníkovi odejde až po měřeném tahu: Bára se zamýšlí nad zprávou ve frontě (`queued`).
 
-Zatím chybí případ „už to řemeslníkovi řekla, podruhé to neopakuje“: seed neumí dřívější rozhodnutí a kroky Hlídače. TODO(#746)
+Případy s `decided` nebo `returned` se od ostatních případů `dossier` liší: konzumenti v seedu zpracují všechny dosavadní události seedu (příchozí zprávy, vznik a vyřízení karet), takže tah vedle umělého podnětu z `cue: true` vezme i skutečné podněty z nich, jako v provozu. Oba seedy potřebují místnost zákazníka; nad rozhovorem řemeslníka (`tradesman_messages`) skončí chybou.
+
+Zatím chybí případ „už to řemeslníkovi řekla, podruhé to neopakuje“: seed neumí dřívější rozhodnutí a kroky Hlídače. Oba nové případy zatím neběžely živě. TODO(#228)

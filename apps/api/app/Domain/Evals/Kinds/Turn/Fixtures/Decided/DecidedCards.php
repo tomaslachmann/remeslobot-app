@@ -14,8 +14,11 @@ use RuntimeException;
  * Karta, kterou řemeslník v seedu už rozhodl: vznikne nad místností případu ({@see ProposalSeeds::raiseInCaseRoom()}),
  * řemeslník z `fixtures.member` na ni odpoví stejnou cestou jako z telefonu ({@see Proposals::answer()}) a konzumenti
  * logu událostí hned provedou, co z odpovědi plyne (vyřízení exekutorem, paměť zahozeného druhu, podnět), jako by
- * mezi rozhodnutím a zamyšlením Báry běžela aplikace. Zprávy, které tím vznikly, se neodešlou: čekají ve frontě,
- * dokud je po seedu nevezme práce na pozadí běhu ({@see BackgroundWork::settle()}).
+ * mezi rozhodnutím a zamyšlením Báry běžela aplikace. Konzumenti přitom zpracují i starší události seedu (příchozí
+ * zprávy, vznik karet), takže z nich vzniknou skutečné podněty.
+ *
+ * Zpráva, kterou schválená karta zařadila, se v seedu neodešle: během měřeného tahu čeká ve frontě (složka ji nese
+ * jako `queued`) a odejde až po něm, s prací na pozadí běhu ({@see BackgroundWork::settle()}).
  */
 final readonly class DecidedCards
 {
@@ -34,13 +37,13 @@ final readonly class DecidedCards
     /**
      * Založí kartu `$proposal`, odpoví na ni `$answer` a nechá odpověď provést. Vrátí ID návrhu.
      *
-     * @param  array{type: string, payload: array<string, mixed>, room: ?string}  $proposal
+     * @param  array{type: string, payload: array<string, mixed>}  $proposal
      * @param  array<string, mixed>  $answer
      */
     public function decide(TurnWorld $world, array $proposal, array $answer, string $owner): string
     {
         $member = $this->member($world, $owner);
-        $id = $this->seeds->raiseInCaseRoom($world, $proposal);
+        $id = $this->seeds->raiseInCaseRoom($world, $proposal, $owner);
         $result = $this->proposals->answer(Actor::tradesman($world->companyId, $member), $id, $answer, 'eval:'.Str::uuid7());
 
         if (! $result->ok()) {

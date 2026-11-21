@@ -7,7 +7,6 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Budget\GenerousTurnBudget;
 use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
@@ -48,8 +47,6 @@ use Closure;
  */
 final readonly class CustomerMode implements TurnMode
 {
-    use GenerousTurnBudget;
-
     private const string OPENING = 'Před tvoji odpověď se v této zprávě sama přidá věta „%s“. Pozdrav i představení tedy zákazník dostane v ní, ty se v textu nezdrav, nepředstavuj a jdi rovnou k věci.';
 
     public function __construct(

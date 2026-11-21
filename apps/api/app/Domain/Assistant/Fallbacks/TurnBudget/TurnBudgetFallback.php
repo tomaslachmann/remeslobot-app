@@ -7,7 +7,7 @@ use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\FallbackModule;
 
 /**
- * Vyčerpaný rozpočet tahu v penězích ({@see TurnBudget}, #1273): model se už nevolá. Jako strop volání nástrojů:
+ * Vyčerpaný strop útraty tahu ({@see TurnBudget}, #1273): model tahu se už nezavolá. Jako strop volání nástrojů:
  * tah odvedl, co mohl, a skončí jako hotový (ne `failed`, ať ho řetěz selhání neopakuje a neplatí znovu); zbytek
  * předá řemeslníkovi a zákazník dostane šablonu předání.
  */

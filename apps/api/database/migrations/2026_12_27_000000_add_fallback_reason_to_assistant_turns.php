@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Důvod zálohy v deníku tahu (#1273): tah, který skončil zálohou (`TurnLoop::fallBack`), si nese její důvod
  * (`FallbackReason`), i když skončil jako hotový a předání nevzniklo (myšlení, šuplík). Bez něj nejde po zkoušce
- * fáze 2 spočítat, kolik tahů narazilo na rozpočet tahu. Prázdný = tah zálohou neskončil.
+ * fáze 2 spočítat, kolik tahů narazilo na strop útraty tahu. Prázdný = tah zálohou ve smyčce neskončil; poslední
+ * pojistky mimo smyčku (`AssistantTurns::lastResort`, tah ukončený po selhané záloze) ho nepíšou, důvod je jen v `error`.
  */
 return new class extends Migration
 {

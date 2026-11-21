@@ -147,7 +147,7 @@ final class TurnJournal
         return is_int($attempts) ? $attempts : 0;
     }
 
-    /** Kolik tah zatím stál v mikro-USD (`cost_microusd`, součet jeho volání modelu): rozpočet tahu (#1273). */
+    /** Kolik tah zatím stál v mikro-USD (`cost_microusd`, součet jeho volání modelu): strop útraty tahu (#1273). */
     public function spent(AssistantTurn $turn): int
     {
         $cost = CompanyContext::run($turn->companyId, fn () => TurnRecord::query()->whereKey($turn->id)->value('cost_microusd'));

@@ -9,7 +9,6 @@ use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Budget\TurnBudget;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Starts\TurnStart;
@@ -25,7 +24,7 @@ use Closure;
 /**
  * Modul režimu tahu ({@see AssistantMode}) v podsložce `Modes/<Režim>`, registrovaný pod
  * {@see AssistantServiceProvider::MODES}; jméno modulu je hodnota režimu. Jádro tahu se podle
- * režimu nevětví: strop volání, rozpočet tahu, instrukce (vrstva 3 kontextu), nastavení modelu, kanály, ze
+ * režimu nevětví: strop volání, instrukce (vrstva 3 kontextu), nastavení modelu, kanály, ze
  * kterých režim tah spouští, kam jde stream odpovědi, kam bloky z nástrojů a co s odpovědí na
  * konci, říká modul.
  */
@@ -89,12 +88,6 @@ interface TurnMode extends Named
      * po kontrole zrušení tahu a po pádu znovu, takže zápis musí být idempotentní pod klíčem tahu.
      */
     public function atToolLimit(AssistantTurn $turn): TurnFinish;
-
-    /**
-     * Kolik smí tah režimu stát v penězích ({@see TurnBudget}, #1273): jádro ho hlídá před každým voláním modelu
-     * a po vyčerpání tah skončí zálohou {@see FallbackReason::TurnBudget}, bez dalšího volání. Model ho nezná.
-     */
-    public function turnBudget(): TurnBudget;
 
     /**
      * Nástroj, kterým režim odpovídá: provedené volání se do stropu nepočítá a model ho smí zavolat i po

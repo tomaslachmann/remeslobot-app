@@ -28,7 +28,8 @@ use Carbon\CarbonImmutable;
  *
  * TODO(#143): vybírat podle vzdálenosti od domu a od ostatních zakázek toho dne (dojezdy), ne jen
  * první volné místo v okně; zakladatel: „i podle vzdálenosti od domu/ostatbivh zakazek atd, proste
- * idealni asistent“.
+ * idealni asistent“. Dojezdy víc poloh najednou dává `DrivingRoutes::matrix()`. Rezervu na cestu a na
+ * špičku kód nepočítá: dojezd je bez provozu a rezervu určí Bára (ADR 0046).
  *
  * Jiné časy jsou jen návrh v otázce: když je spočítat nejde (člen už není aktivní, kalendář
  * není nastavený nebo nemá napojené zdroje), otázka je nemá. Konzument kvůli nim neselže.

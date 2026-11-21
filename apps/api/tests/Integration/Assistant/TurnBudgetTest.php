@@ -8,6 +8,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\Usage;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Budget\TurnBudget;
+use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
@@ -18,6 +19,7 @@ use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\TurnFailed;
+use App\Domain\Assistant\TurnFinish;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -36,14 +38,15 @@ use Tests\Support\Rooms;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | zákazník, první volání stojí celý štědrý rozpočet, pak chce nástroj | model se už nezavolá; řemeslník předání `turn_budget`, zákazník šablonu předání jako na stropu volání |
- * | zákazník, text bez nástroje za celý rozpočet | vynucená odpověď se nezavolá, záloha `turn_budget` a šablona předání |
- * | útrata přesně na rozpočtu | model se už nezavolá, tah `done` s důvodem `turn_budget` v deníku tahu |
- * | útrata o 1 µUSD pod rozpočtem | tah běží beze změny: model se zavolá znovu, bez zálohy a bez důvodu v deníku |
+ * | zákazník, první volání stojí celý štědrý strop útraty tahu, pak chce nástroj | model se už nezavolá; řemeslník předání `turn_budget`, zákazník šablonu předání jako na stropu volání |
+ * | zákazník, text bez nástroje za celý strop útraty tahu | vynucená odpověď se nezavolá, záloha `turn_budget` a šablona předání |
+ * | útrata přesně na stropu útraty tahu | model se už nezavolá, tah `done` s důvodem `turn_budget` v deníku tahu |
+ * | útrata o 1 µUSD pod stropem útraty tahu | tah běží beze změny: model se zavolá znovu, bez zálohy a bez důvodu v deníku |
  * | režim vrátí odpověď s výtkou po vyčerpání | další pokus se nezavolá, záloha `turn_budget` |
- * | obnova tahu, jehož selhané volání vyčerpalo rozpočet | první volání obnovy se nezavolá, záloha `turn_budget` |
- * | Hlídač na pojistce volání s vyčerpaným rozpočtem | vynucené mlčení se nezavolá, mlčení `no_decision` a důvod `turn_budget` |
- * | poslední volání vyčerpá rozpočet a režim konec přijme | tah skončí beze změny, bez zálohy (řemeslník i zákazník s odpovědí) |
+ * | obnova tahu, jehož selhané volání vyčerpalo strop útraty tahu | první volání obnovy se nezavolá, záloha `turn_budget` |
+ * | Hlídač na pojistce volání s vyčerpaným stropem útraty tahu | vynucené mlčení se nezavolá, mlčení `no_decision` a důvod `turn_budget` |
+ * | poslední volání vyčerpá strop útraty tahu a režim konec přijme | tah skončí beze změny, bez zálohy (řemeslník i zákazník s odpovědí) |
+ * | strop vyčerpaný, ale vynutit odpověď nejde (režim bez nástroje na odpověď) | zůstane důvod režimu (`no_customer_reply`), ne `turn_budget` |
  * | strop podle jména režimu v konfiguraci | vlastní strop režimu, jinak výchozí; nekladný strop je chyba konfigurace |
  * | záloha jiného důvodu (strop volání) | deník tahu nese její důvod (`tool_limit`) |
  */
@@ -72,7 +75,7 @@ function costing(int $microusd): Usage
     return new Usage(inputTokens: intdiv($microusd, 2));
 }
 
-it('zákazník: po volání, které vyčerpá rozpočet, se model už nezavolá a zákazník dostane šablonu předání jako na stropu', function () {
+it('zákazník: po volání, které vyčerpá strop útraty tahu, se model už nezavolá a zákazník dostane šablonu předání jako na stropu', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, BUDGET_PHONE, 'Je volno ve čtvrtek?')->roomId;
     $model = FakeModel::swap([
@@ -92,7 +95,7 @@ it('zákazník: po volání, které vyčerpá rozpočet, se model už nezavolá 
         ->and(Turns::outbound($a, $room))->toBe([['channel' => 'sms', 'body' => BUDGET_HANDOFF_SMS]]);
 });
 
-it('zákazník: text bez nástroje za celý rozpočet vynucenou odpověď nezavolá, tah skončí zálohou rozpočtu', function () {
+it('zákazník: text bez nástroje za celý strop útraty tahu vynucenou odpověď nezavolá, tah skončí zálohou stropu', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, BUDGET_PHONE, 'Kolik stojí výměna baterie?')->roomId;
     $model = FakeModel::swap([Reply::withText('Stojí to 500 Kč.', costing(budgetDefault())), ReplyTurns::forcedFails()]);
@@ -107,7 +110,7 @@ it('zákazník: text bez nástroje za celý rozpočet vynucenou odpověď nezavo
         ->and(Turns::outbound($a, $room))->toBe([['channel' => 'sms', 'body' => BUDGET_HANDOFF_SMS]]);
 });
 
-it('útrata přesně na rozpočtu režimu: model se už nezavolá a deník tahu nese důvod rozpočtu', function () {
+it('útrata přesně na stropu útraty tahu režimu: model se už nezavolá a deník tahu nese důvod stropu', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::hiddenCall($a, 'call-1')->roomId;
     config(['assistant.turn_budget.modes.tradesman' => 2000]);
@@ -125,7 +128,7 @@ it('útrata přesně na rozpočtu režimu: model se už nezavolá a deník tahu 
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'turn_budget', customerNotified: false)]);
 });
 
-it('tah pod rozpočtem běží beze změny: model se zavolá znovu a tah skončí bez zálohy', function () {
+it('tah pod stropem útraty tahu běží beze změny: model se zavolá znovu a tah skončí bez zálohy', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::hiddenCall($a, 'call-1')->roomId;
     config(['assistant.turn_budget.modes.tradesman' => 2001]);
@@ -142,7 +145,7 @@ it('tah pod rozpočtem běží beze změny: model se zavolá znovu a tah skonč�
         ->and(Turns::handoffs($a))->toBe([]);
 });
 
-it('odpověď vrácená s výtkou po vyčerpání rozpočtu další pokus nezavolá', function () {
+it('odpověď vrácená s výtkou po vyčerpání stropu útraty tahu další pokus nezavolá', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::hiddenCall($a, 'call-1')->roomId;
     config(['assistant.turn_budget.modes.tradesman' => 2000]);
@@ -158,7 +161,7 @@ it('odpověď vrácená s výtkou po vyčerpání rozpočtu další pokus nezavo
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'turn_budget', customerNotified: false)]);
 });
 
-it('obnova tahu, jehož selhané volání rozpočet vyčerpalo, model znovu nezavolá', function () {
+it('obnova tahu, jehož selhané volání strop útraty tahu vyčerpalo, model znovu nezavolá', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::hiddenCall($a, 'call-1')->roomId;
     config(['assistant.turn_budget.modes.tradesman' => 2000]);
@@ -176,14 +179,14 @@ it('obnova tahu, jehož selhané volání rozpočet vyčerpalo, model znovu neza
         ->and(Turns::steps($a))->toBe(['model_failure', 'proposal']);
 });
 
-it('Hlídač na pojistce volání s vyčerpaným rozpočtem vynucené mlčení nezavolá: mlčení `no_decision` a důvod rozpočtu', function () {
+it('Hlídač na pojistce volání s vyčerpaným stropem útraty tahu vynucené mlčení nezavolá: mlčení `no_decision` a důvod stropu', function () {
     Queue::fake([RunAssistantTurn::class]);
     $a = Companies::create('Hájek podlahy');
     $room = (string) Rooms::sms($a, BUDGET_PHONE, 'Kape mi baterie.')->roomId;
     CompanyActions::run($a, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $a->today()));
     $limit = app(TurnModes::class)->of(AssistantMode::Watcher)->toolCallLimit();
     $read = fn (int $n, ?Usage $usage = null) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people'], id: "call_read_{$n}", usage: $usage);
-    // Rozpočet vyčerpá až poslední čtení pod pojistkou: smyčka do té doby volá model dál.
+    // Strop útraty tahu vyčerpá až poslední čtení pod pojistkou: smyčka do té doby volá model dál.
     $model = FakeModel::swap([
         ...array_map($read, range(1, $limit - 1)),
         $read($limit, costing(budgetDefault())),
@@ -214,7 +217,7 @@ it('záloha jiného důvodu zapíše do deníku tahu svůj důvod', function () 
     expect(Turns::all($a)[0]->fallback_reason)->toBe('tool_limit');
 });
 
-it('poslední volání vyčerpá rozpočet a režim konec přijme: tah skončí beze změny, bez zálohy', function () {
+it('poslední volání vyčerpá strop útraty tahu a režim konec přijme: tah skončí beze změny, bez zálohy', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::hiddenCall($a, 'call-1')->roomId;
     config(['assistant.turn_budget.modes.tradesman' => 2000]);
@@ -232,7 +235,24 @@ it('poslední volání vyčerpá rozpočet a režim konec přijme: tah skončí 
         ->and(Turns::handoffs($a))->toBe([]);
 });
 
-it('zákazník: odpověď, která vyčerpá rozpočet, odejde a šablona předání za ní nepřijde', function () {
+it('strop vyčerpaný, ale vynutit odpověď nejde: zůstane důvod zálohy režimu, ne `turn_budget`', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::hiddenCall($a, 'call-1')->roomId;
+    config(['assistant.turn_budget.modes.tradesman' => 2000]);
+    // Režim chce vynucenou odpověď, ale nástroj na odpověď nemá (`$answerTool` = null): model by se nezavolal.
+    TradesmanTestMode::$finishes = [TurnFinish::answer(FallbackReason::NoCustomerReply)];
+    $model = FakeModel::swap([Reply::withText('Poznamenáno.', costing(2000))]);
+
+    Turns::run($a, $room, AssistantMode::Tradesman);
+    [$turn] = Turns::all($a);
+
+    expect($model->remaining())->toBe(0)
+        ->and($turn->cost_microusd)->toBe(2000)
+        ->and($turn->fallback_reason)->toBe('no_customer_reply')
+        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'no_customer_reply', customerNotified: false)]);
+});
+
+it('zákazník: odpověď, která vyčerpá strop útraty tahu, odejde a šablona předání za ní nepřijde', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, BUDGET_PHONE, 'Je volno ve čtvrtek?')->roomId;
     // Kontrola tvrzení je volání stranou: do stropu tahu nepatří a odpověď po ní odejde.

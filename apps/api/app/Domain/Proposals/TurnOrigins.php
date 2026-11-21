@@ -26,8 +26,8 @@ interface TurnOrigins
     public function fromCustomer(string $turnId): bool;
 
     /**
-     * Je `$turnId` myslící tah (Hlídač, ADR 0044)? Neznámý tah ne. Hlídač vezme zpátky jen kartu
-     * z takového tahu (#1171): karty z rozhovoru a od zákazníka nechá řemeslníkovi.
+     * Je `$turnId` myslící tah (Hlídač, ADR 0044)? Neznámý tah ne. Odpověď na otázku jen z takového tahu
+     * založí podnět (#1178): otázka z rozhovoru už navazující tah budí sama.
      */
     public function fromThinking(string $turnId): bool;
 

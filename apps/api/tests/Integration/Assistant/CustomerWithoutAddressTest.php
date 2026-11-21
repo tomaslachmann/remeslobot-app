@@ -40,8 +40,8 @@ beforeEach(function () {
 afterEach(fn () => HoldTurns::repair());
 
 it('termín bez adresy: čas se podrží, zakázka adresu nemá a věta o tom je v zápisu poptávky na kartě termínu', function () {
-    ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($this);
-    $scene = Appointments::scene(Companies::find($companyId));
+    ['token' => $token, 'company' => $companyId, 'user' => $owner] = CompanyDetailsApi::owner($this);
+    $scene = Appointments::scene(Companies::find($companyId), workerId: $owner->id);
 
     FakeModel::swap([
         HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId)),

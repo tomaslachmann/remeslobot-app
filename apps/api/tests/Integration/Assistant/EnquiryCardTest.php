@@ -6,9 +6,9 @@ use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\AppointmentState;
-use App\Domain\Proposals\Enquiry\EnquiryCards;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Types\Notice\Enquiry\EnquiryCards;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
@@ -44,8 +44,8 @@ beforeEach(function () {
     Queue::fake();
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     GrantedAreas::install(false);
-    ['token' => $this->token, 'company' => $companyId] = CompanyDetailsApi::owner($this);
-    $this->scene = Appointments::scene(Companies::find($companyId), ENQUIRY_CARD_PHONE);
+    ['token' => $this->token, 'company' => $companyId, 'user' => $owner] = CompanyDetailsApi::owner($this);
+    $this->scene = Appointments::scene(Companies::find($companyId), ENQUIRY_CARD_PHONE, $owner->id);
 });
 
 afterEach(fn () => HoldTurns::repair());

@@ -6,9 +6,9 @@ use App\Domain\Appointments\AppointmentJob;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
-use App\Domain\Proposals\Enquiry\EnquiryCards;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\Types\Notice\Enquiry\EnquiryCards;
 
 /**
  * Kam by se jelo, na kartě, kde řemeslník rozhoduje (#867, rozhodnutí zakladatele 9. 11. 2026):

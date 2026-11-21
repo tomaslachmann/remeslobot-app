@@ -14,7 +14,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
 use App\Domain\Jobs\Job;
-use App\Domain\Proposals\Enquiry\EnquiryCards;
+use App\Domain\Proposals\Types\Notice\Enquiry\EnquiryCards;
 use App\Support\Tenancy\CompanyContext;
 
 /**

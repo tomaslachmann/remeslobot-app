@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Proposals\Enquiry;
+namespace App\Domain\Proposals\Types\Notice\Enquiry;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\AppointmentJob;

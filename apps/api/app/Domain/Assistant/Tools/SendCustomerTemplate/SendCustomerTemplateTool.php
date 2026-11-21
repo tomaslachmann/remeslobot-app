@@ -48,7 +48,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * verdiktu, jako šablonu v režimu zákazník. Odchozí zprávy pak drží strop 3 zahájených zpráv denně, tiché hodiny,
  * zeď, zákaz kontaktu i oznámení AI (#36). Statická třída rizika je `Free`, i když zpráva jde ven: výjimka z „bez
  * dopadu ven“ podle rozhodnutí zakladatele 5. 11. 2026 („Neutrální šablony sama (Recommended)“). Slibující šablona
- * přidá typ své oblasti ({@see callRiskTypes()}, {@see MessageTemplate::area()}) a brána ji rozhodne podle
+ * přidá typ své oblasti ({@see self::callRiskTypes()}, {@see MessageTemplate::area()}) a brána ji rozhodne podle
  * samostatnosti oblasti: bez povolení „navrhni“, s povolením „proveď a oznam“ (TODO(#58) samostatnost).
  * TODO(#227): kartu s odloženým příkazem (`defer()`) a oznámení řemeslníkovi přidá část 2b; do té doby nástroj
  * slibující šablonu odmítne i po bráně ({@see PROMISES}) a katalog Hlídače ji nenabízí.

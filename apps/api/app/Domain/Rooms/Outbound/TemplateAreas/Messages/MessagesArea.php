@@ -1,9 +1,9 @@
 <?php
 
-namespace App\Domain\Rooms\Outbound\Templates\Areas\Messages;
+namespace App\Domain\Rooms\Outbound\TemplateAreas\Messages;
 
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
-use App\Domain\Rooms\Outbound\Templates\Areas\TemplateArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 
 /**

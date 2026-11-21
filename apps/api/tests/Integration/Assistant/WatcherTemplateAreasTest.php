@@ -12,13 +12,16 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffers;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Rooms\Outbound\Templates\Areas\Appointments\AppointmentsArea;
-use App\Domain\Rooms\Outbound\Templates\Areas\Messages\MessagesArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
@@ -42,7 +45,9 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | neutrální šablona, bez povolení | brána „proveď“, na oblast se neptá |
  * | slibující šablona (oblast `appointments`), bez povolení | brána „navrhni“, nikdy „proveď“; karta zatím nevznikne (2b), zákazníkovi nic |
  * | slibující šablona, oblast povolená | brána „proveď a oznam“; nástroj ji do 2b odmítne (`PROMISES`), zákazníkovi nic |
+ * | slibující šablona, oblast povolená jen pro tohoto / jiného zákazníka | „proveď a oznam“ / „navrhni“ |
  * | slibující šablona, povolená jen jiná oblast | brána „navrhni“ |
+ * | každá nabídka katalogu | má šablonu v registru šablon |
  * | zařazení šablon | neutrální bez oblasti, potvrzený termín a „ozvu se do …“ v termínech, šablona bez zařazení ve zprávách |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
@@ -68,10 +73,16 @@ function areaTurn(Company $company, string $room, string $template, array $claim
     return $model;
 }
 
-/** Rozhodnutí brány o volání nástroje v tahu (kroky `gate_decision`). @return list<string> */
+/**
+ * Rozhodnutí brány o volání šablony v tahu (kroky `gate_decision` nástroje `send_customer_template`); `stay_silent`
+ * ze `ReplyTurns::silent()` po chybovém výsledku sem nepatří.
+ *
+ * @return list<string>
+ */
 function areaDecisions(Company $company): array
 {
-    return array_values(array_filter(Turns::steps($company), fn (string $step): bool => str_starts_with($step, 'gate_decision:')));
+    return CompanyContext::run($company->id, fn () => DB::table('assistant_turn_steps')->where('tool_name', SendCustomerTemplateTool::NAME)
+        ->whereNotNull('gate_decision')->orderBy('created_at')->orderBy('seq')->pluck('gate_decision')->map(fn (string $decision) => "gate_decision:{$decision}")->all());
 }
 
 /** @return list<Proposal> */
@@ -121,6 +132,22 @@ it('slibující šablona s povolenou oblastí: brána „proveď a oznam“, ná
         ->and(RecordingOutbound::$sent)->toBe([]);
 });
 
+it('slibující šablona s oblastí povolenou jen pro jednoho zákazníka: rozsah platí i pro typ oblasti', function (bool $forThisCustomer, string $decision) {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+    $customer = (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room));
+    GrantedAreas::install(true, onlyFor: $forThisCustomer ? $customer : (string) Str::uuid7(), onlyType: AppointmentsArea::class);
+    PromisingTemplateOffer::register();
+
+    areaTurn($company, $room, StillConfirmingTemplate::NAME);
+
+    expect(areaDecisions($company))->toBe([$decision])
+        ->and(GrantedAreas::$scopes)->toContain($customer);
+})->with([
+    'povolená pro tohoto zákazníka' => [true, 'gate_decision:execute_and_notify'],
+    'povolená pro jiného zákazníka' => [false, 'gate_decision:propose'],
+]);
+
 it('slibující šablona, povolená jen jiná oblast: brána „navrhni“', function () {
     GrantedAreas::install(true, onlyType: MessagesArea::class);
     PromisingTemplateOffer::register();
@@ -131,6 +158,15 @@ it('slibující šablona, povolená jen jiná oblast: brána „navrhni“', fun
 
     expect(areaDecisions($company))->toBe(['gate_decision:propose'])
         ->and(RecordingOutbound::$sent)->toBe([]);
+});
+
+it('každá nabídka katalogu myšlení má šablonu v registru šablon (review #1278 L4)', function () {
+    $offers = app(TemplateOffers::class)->all();
+
+    expect($offers)->not->toBe([]);
+    foreach ($offers as $offer) {
+        expect(app(MessageTemplates::class)->get($offer->name())->name())->toBe($offer->name());
+    }
 });
 
 it('zařazení šablony nese modul: oblast je typ se třídou rizika na potvrzení', function (string $template, ?string $area) {

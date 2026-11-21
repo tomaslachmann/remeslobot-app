@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Rooms\Outbound\Templates\Areas;
+namespace App\Domain\Rooms\Outbound\TemplateAreas;
 
 use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
@@ -13,6 +13,10 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
  */
 interface TemplateArea
 {
-    /** Jméno oblasti v nastavení samostatnosti (`work_kind`). */
+    /**
+     * Jméno oblasti v nastavení samostatnosti (`work_kind`).
+     *
+     * TODO(#58): `AreaPermissions` dostane jméno oblasti z `name()`; dnes ho nic nečte.
+     */
     public function name(): string;
 }

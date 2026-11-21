@@ -199,7 +199,7 @@ it('tón z oprav: platný tón firmy Bára nejdřív uvidí; se supersedes ho ka
         ->and(learningCards($this->scene->company))->toBe([]);
 
     expect(learningOffer($this->scene, [...$input, 'supersedes' => $old]))->toBe([LearningOffer::ASKED, false])
-        ->and(learningCards($this->scene->company)[0]['payload'])->toMatchArray(['supersedes' => $old, 'replaces' => 'Zákazníkům tykej.']);
+        ->and(learningCards($this->scene->company)[0]['payload'])->toMatchArray(['replaces' => ['rule_id' => $old, 'sentence' => 'Zákazníkům tykej.']]);
     learningAnswer($this->scene, ['option' => 'company']);
 
     expect(Rules::inEffect($this->scene->company, 'tone', Rules::customer($this->scene->customerId))?->sentence)->toBe('Zákazníkům vykej.')

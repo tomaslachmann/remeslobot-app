@@ -93,7 +93,7 @@ final readonly class LearningOffer
      * @param  list<string>  $evidence
      * @param  list<array{ScopeType, string}>  $scopes
      * @param  array{kind: string, sentence: string, supersedes?: string}  $rule  vstup příkazu dohody bez rozsahu
-     * @return array{rule_kind: string, sentence: string, supersedes?: string, replaces?: string, scopes: list<array<string, string>>}|ToolOutcome
+     * @return array{rule_kind: string, sentence: string, replaces?: array{rule_id: string, sentence: string}, scopes: list<array<string, string>>}|ToolOutcome
      */
     private function verified(array $evidence, array $scopes, array $rule, RuleKind $kind, bool $listFirst, SubjectRef $subject): array|ToolOutcome
     {
@@ -123,7 +123,7 @@ final readonly class LearningOffer
         }
 
         // Nahrazení nese i větu nahrazované dohody, ať ji karta řekne; bez ní karta nevznikne (fail-closed).
-        $replacing = isset($rule['supersedes']) ? ['supersedes' => $rule['supersedes'], 'replaces' => (string) $replaces] : [];
+        $replacing = isset($rule['supersedes']) ? ['replaces' => ['rule_id' => $rule['supersedes'], 'sentence' => (string) $replaces]] : [];
 
         return ['rule_kind' => $rule['kind'], 'sentence' => $sentence, ...$replacing, 'scopes' => $offered];
     }

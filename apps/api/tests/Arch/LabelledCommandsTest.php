@@ -12,17 +12,17 @@ use Tests\TestCase;
 
 uses(TestCase::class);
 
-/** Příkazy bez popisu, s důvodem. */
+/** Příkazy bez popisu, s důvodem: obsah otázky, ze kterého příkaz vzniká (karta schválení jsou jen příkazy s popisem). */
 const UNLABELLED_COMMANDS = [
-    'confirm_appointment' => 'běží z otázky (obsah otázky), ne ze schválení: zamítnout ho nejde',
-    'decline_appointment' => 'běží z otázky (obsah otázky), ne ze schválení: zamítnout ho nejde',
-    'extend_appointment_hold' => 'běží z otázky (obsah otázky), ne ze schválení: zamítnout ho nejde',
-    'propose_appointment_time' => 'běží z otázky (obsah otázky), ne ze schválení: zamítnout ho nejde',
-    'release_appointment' => 'běží z otázky (obsah otázky), ne ze schválení: zamítnout ho nejde',
-    'release_lost_collision' => 'běží z otázky (obsah otázky), ne ze schválení: zamítnout ho nejde',
-    'remember_customer_note' => 'běží z otázky (obsah otázky), ne ze schválení: zamítnout ho nejde',
-    'send_over_initiated_limit' => 'běží z otázky (obsah otázky), ne ze schválení: zamítnout ho nejde',
-    'set_weekend_reminders' => 'běží z otázky (obsah otázky), ne ze schválení: zamítnout ho nejde',
+    'confirm_appointment' => 'vzniká z odpovědi na otázku `RequestContent` (žádost o termín) a `CollisionContent` (srážka termínů), ne ze schválení',
+    'decline_appointment' => 'vzniká z odpovědi na otázku `RequestContent` (žádost o termín), ne ze schválení',
+    'extend_appointment_hold' => 'vzniká z odpovědi „počkat“ na otázku `UnconfirmedContent` (nepotvrzený termín), ne ze schválení',
+    'propose_appointment_time' => 'vzniká z odpovědi na otázku `TimeContent` (jiný čas termínu), ne ze schválení',
+    'release_appointment' => 'vzniká z odpovědi „uvolnit“ na otázku `UnconfirmedContent` (nepotvrzený termín), ne ze schválení',
+    'release_lost_collision' => 'vzniká z odpovědi na otázku `OfferCollisionContent` (prohraná srážka nabídky), ne ze schválení',
+    'remember_customer_note' => 'vzniká z odpovědi na otázku `CustomerNoteContent` (poznámka od zákazníka), ne ze schválení',
+    'send_over_initiated_limit' => 'vzniká z odpovědi na otázku `InitiatedLimitContent` (strop zahajovaných zpráv), ne ze schválení',
+    'set_weekend_reminders' => 'vzniká z odpovědi na otázku `WeekendRemindersContent` (připomínky o víkendu), ne ze schválení',
 ];
 
 test('každý odložený příkaz má český popis druhu, nebo výslovnou výjimku s důvodem', function () {

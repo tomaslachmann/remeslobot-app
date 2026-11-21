@@ -51,7 +51,7 @@ final readonly class JobScopeType implements ScopeType
         return true;
     }
 
-    /** Literál, ať dohody nezávisí na Šuplíku, který je bude číst (review #1265 kolo 2); musí být {@see \App\Domain\Drawer\Records\Jobs\JobsRecordKind::NAME}. */
+    /** Literál, ať dohody nezávisí na Šuplíku, který je bude číst (review #1265 kolo 2); musí sedět na `Drawer\Records\Jobs\JobsRecordKind::NAME` (hlídá ScopeLabelsTest). */
     public function recordKind(): string
     {
         return 'jobs';

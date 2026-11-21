@@ -50,7 +50,7 @@ final readonly class PersonScopeType implements ScopeType
         return true;
     }
 
-    /** Literál, ať dohody nezávisí na Šuplíku, který je bude číst (review #1265 kolo 2); musí být {@see \App\Domain\Drawer\Records\People\PeopleRecordKind::NAME}. */
+    /** Literál, ať dohody nezávisí na Šuplíku, který je bude číst (review #1265 kolo 2); musí sedět na `Drawer\Records\People\PeopleRecordKind::NAME` (hlídá ScopeLabelsTest). */
     public function recordKind(): string
     {
         return 'people';

@@ -63,6 +63,18 @@ it('databáze drží pořadí a pevný seznam jednotek i původů', function (st
         ->toThrow(QueryException::class, 'check constraint');
 })->with(["unit = 'bm'", "origin = 'invented'", 'position = 0']);
 
+it('cena položky drží mez ceníku ±(2^53 − 1), aby prošla JSON a klientem', function () {
+    $company = Companies::create('Hájek');
+    $id = Quotes::create($company);
+    $revision = Quotes::revision($company, $id)->id;
+    $set = fn (string $price) => CompanyActions::run($company, new RunStatement("update quote_lines set unit_price = {$price} where revision_id = ?", [$revision]));
+
+    expect($set('9007199254740991')->ok())->toBeTrue()
+        ->and($set('-9007199254740991')->ok())->toBeTrue()
+        ->and(fn () => $set('9007199254740992'))->toThrow(QueryException::class, 'quote_lines_unit_price_check')
+        ->and(fn () => $set('-9007199254740992'))->toThrow(QueryException::class, 'quote_lines_unit_price_check');
+});
+
 it('verze nabídky má ve firmě jedinečné číslo', function () {
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);

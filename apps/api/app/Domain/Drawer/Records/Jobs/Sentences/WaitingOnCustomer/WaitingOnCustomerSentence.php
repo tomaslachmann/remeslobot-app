@@ -10,7 +10,7 @@ use App\Domain\Jobs\JobStatus;
  * „Čeká na Novákovou“ (návrh 11c, „Čeká na ni“): zakázka je nabídnutá a rozhodnutí je na
  * zákazníkovi. Jméno ve 4. pádě má aplikace z tvarů jména zákazníka v řádku (`name_forms`).
  *
- * TODO(#273): nabídka se zatím pozná jen ze stavu zakázky; až bude agregát nabídky, platí věta
+ * TODO(#1295): nabídka se zatím pozná jen ze stavu zakázky; až bude agregát nabídky, platí věta
  * podle odeslané nabídky.
  */
 final readonly class WaitingOnCustomerSentence implements JobSentence

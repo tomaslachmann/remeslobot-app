@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Jeden tvar řádku zakázky ve složce firmy (#263): fakta zakázky jako ve čtení zakázky (`CustomerJobs::facts`,
- * tedy název, stav a jestli má adresu), zákazník a jeho místnost (`room_id`, ať má Bára na koho ukázat), od kdy
+ * tedy název, stav a jestli má adresu a `place`, kde to je), zákazník a jeho místnost (`room_id`, ať má Bára na koho ukázat), od kdy
  * zakázka je, jestli čeká na kontrolu řemeslníka a poslední pohyb: poslední krok deníku a poslední rozhodnutí
  * z tahů nad zakázkou i nad místností zákazníka. Skládá ho `CompanyJobItems` i termíny.
  */
@@ -42,8 +42,8 @@ final readonly class CompanyJobRows
         $jobIds = array_map(fn (Job $job) => $job->id, $jobs);
         $held = $this->reviews->among($jobIds);
         $roomIds = array_values($rooms);
-        $steps = [...$this->latest('assistant_steps', CueSubject::JOB, $jobIds), ...$this->latest('assistant_steps', CueSubject::ROOM, $roomIds)];
-        $decisions = [...$this->latest('assistant_decisions', CueSubject::JOB, $jobIds), ...$this->latest('assistant_decisions', CueSubject::ROOM, $roomIds)];
+        $steps = [...$this->latestSteps(CueSubject::JOB, $jobIds), ...$this->latestSteps(CueSubject::ROOM, $roomIds)];
+        $decisions = [...$this->latestDecisions(CueSubject::JOB, $jobIds), ...$this->latestDecisions(CueSubject::ROOM, $roomIds)];
         $rows = [];
 
         foreach ($jobs as $job) {
@@ -52,6 +52,7 @@ final readonly class CompanyJobRows
             $decision = $this->newer($decisions[$job->id] ?? null, $room === null ? null : ($decisions[$room] ?? null));
             $rows[$job->id] = [
                 ...CustomerJobs::facts($job),
+                ...($job->site() === null ? [] : ['place' => $job->site()?->address]),
                 'customer_name' => $names[$job->customer_person_id] ?? null,
                 ...($room === null ? [] : ['room_id' => $room]),
                 'since' => IsoTimeRange::instantIn($job->created_at ?? $now, $timezone),
@@ -65,21 +66,42 @@ final readonly class CompanyJobRows
     }
 
     /**
-     * Poslední krok deníku (`assistant_steps`) nebo rozhodnutí (`assistant_decisions`) z tahů nad subjekty druhu
-     * `$subjectType` s ID `$subjectIds`, jedním dotazem; podle ID subjektu.
+     * Poslední krok deníku z tahů nad subjekty druhu `$subjectType` s ID `$subjectIds`, jedním dotazem; podle ID subjektu.
      *
      * @param  list<string>  $subjectIds
      * @return array<string, array{kind: string, created_at: string}>
      */
-    private function latest(string $table, string $subjectType, array $subjectIds): array
+    private function latestSteps(string $subjectType, array $subjectIds): array
     {
-        if ($subjectIds === []) {
-            return [];
-        }
-        $marks = implode(',', array_fill(0, count($subjectIds), '?'));
-        $rows = $table === 'assistant_steps'
-            ? DB::select("select distinct on (t.subject_id) t.subject_id as subject, s.kind, s.created_at from assistant_steps s join assistant_turns t on t.id = s.turn_id where t.subject_type = ? and t.subject_id in ({$marks}) order by t.subject_id, s.created_at desc, s.id desc", [$subjectType, ...$subjectIds])
-            : DB::select("select distinct on (subject_id) subject_id as subject, kind, created_at from assistant_decisions where subject_type = ? and subject_id in ({$marks}) order by subject_id, created_at desc, id desc", [$subjectType, ...$subjectIds]);
+        return $this->bySubject($subjectIds === [] ? [] : DB::table('assistant_steps as s')
+            ->join('assistant_turns as t', 't.id', '=', 's.turn_id')
+            ->where('t.subject_type', $subjectType)->whereIn('t.subject_id', $subjectIds)
+            ->selectRaw('distinct on (t.subject_id) t.subject_id as subject, s.kind, s.created_at')
+            ->orderBy('t.subject_id')->orderByDesc('s.created_at')->orderByDesc('s.id')
+            ->get()->all());
+    }
+
+    /**
+     * Poslední rozhodnutí myslícího tahu nad subjekty druhu `$subjectType` s ID `$subjectIds`, jedním dotazem.
+     *
+     * @param  list<string>  $subjectIds
+     * @return array<string, array{kind: string, created_at: string}>
+     */
+    private function latestDecisions(string $subjectType, array $subjectIds): array
+    {
+        return $this->bySubject($subjectIds === [] ? [] : DB::table('assistant_decisions')
+            ->where('subject_type', $subjectType)->whereIn('subject_id', $subjectIds)
+            ->selectRaw('distinct on (subject_id) subject_id as subject, kind, created_at')
+            ->orderBy('subject_id')->orderByDesc('created_at')->orderByDesc('id')
+            ->get()->all());
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $rows  řádky se `subject`, `kind` a `created_at`
+     * @return array<string, array{kind: string, created_at: string}>
+     */
+    private function bySubject(array $rows): array
+    {
         $bySubject = [];
         foreach ($rows as $row) {
             $fields = (array) $row;

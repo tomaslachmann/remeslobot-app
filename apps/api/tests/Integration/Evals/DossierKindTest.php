@@ -5,14 +5,11 @@ use App\Domain\Evals\EvalsServiceProvider;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixture;
 use Illuminate\Support\Facades\File;
 use Tests\Support\Evals\TestDirectories;
-use Tests\TestCase;
 
 /*
  * Druh eval případu `dossier` (#228): případ se při načtení ověří dřív, než se zavolá model. Jak běží s fake
  * modelem, je v `DossierCasesTest`.
  */
-
-uses(TestCase::class);
 
 function dossierCase(string $body): string
 {

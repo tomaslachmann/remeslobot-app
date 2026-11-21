@@ -271,6 +271,6 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
      */
     private function holds(AssistantTurn $turn, array $keys): bool
     {
-        return CompanyContext::run($turn->companyId, fn () => app(CustomerOutbox::class)->hasMessage($keys));
+        return app(CustomerOutbox::class)->hasMessageIn($turn->companyId, $keys);
     }
 }

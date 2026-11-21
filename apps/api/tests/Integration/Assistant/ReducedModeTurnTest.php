@@ -264,6 +264,21 @@ it('vrácené, stažené ani nedoručené potvrzení se nepočítá: další zpr
         ->and(Turns::handoffs($a)[1])->toEqual(Turns::handoff($second, 'reduced_mode', customerNotified: true));
 })->with(OutboundStatus::dropped());
 
+it('druhý den s čekající kartou předání: potvrzení je slib, druhé zákazník nedostane, řemeslník předání ano (#227)', function () {
+    $a = Companies::create('Hájek instalatérství');
+    CompanyActions::run($a, SwitchReducedMode::enter(HardCapReason::NAME));
+    $model = FakeModel::swap([]);
+    [$room, $first] = receiptRun($a);
+
+    $this->travelTo(CarbonImmutable::now()->addDay());
+    $second = receiptAgain($a, $room, 'Haló?');
+
+    expect($model->prompts())->toBe([])
+        ->and(array_column(receiptSent(), 'key'))->toBe([TurnKey::final($first->id)])
+        ->and(receiptOrigins($a, $room))->toBe([[ReceiptConfirmationTemplate::NAME, 'handoff']])
+        ->and(array_column(Turns::handoffs($a), 'turn_id'))->toBe([$first->id, $second->id]);
+});
+
 it('potvrzení v jiné místnosti se nepočítá: zákazník je místnost jako u denního stropu', function () {
     $a = Companies::create('Hájek instalatérství');
     CompanyActions::run($a, SwitchReducedMode::enter(HardCapReason::NAME));

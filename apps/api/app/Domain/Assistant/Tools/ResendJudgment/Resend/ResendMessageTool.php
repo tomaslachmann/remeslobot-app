@@ -103,12 +103,12 @@ final readonly class ResendMessageTool implements TurnTool
             : ToolOutcome::fromAction($result, (string) $result->reason);
     }
 
-    /** Co řemeslník uslyší, když parťák zprávu poslal bez ptaní (povolená oblast); rod podle persony firmy. */
+    /** Co řemeslník uslyší, když parťák zprávu zařadil bez ptaní (povolená oblast); o doručení nic netvrdí (tiché hodiny). */
     private function notice(string $companyId): string
     {
         $gender = CompanyContext::run($companyId, fn () => app(AssistantPersonas::class)->of($companyId)->gender);
 
-        return 'Zákazník mezitím napsal; podle toho, co napsal, jsem mu tu zprávu '.$gender->pick('poslala', 'poslal').' znovu.';
+        return 'Zákazník mezitím napsal; podle toho, co napsal, jsem mu tu zprávu znovu '.$gender->pick('zařadila', 'zařadil').' k odeslání.';
     }
 
     private function resend(ToolCall $call, ToolRun $run, Actions $actions): Result|ToolOutcome

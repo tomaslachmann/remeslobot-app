@@ -26,6 +26,9 @@ use App\Domain\Rooms\RoomMessage;
  * „Poslat i tak“, kód nezastaví: o tom, co se do té doby stalo, rozhodl on sám a přeověření při převzetí počítá jen
  * to, co přišlo po jeho souhlasu (#685).
  *
+ * Vědomý okraj (#199): když podnět zastavení nikdy nevezme tah nad místností (nad tvrdým stropem ho stráž sloučí do
+ * ranní porady firmy, nebo ho zahodí stráž zavřeného subjektu), úsudek visí bez oznámení. Naslepo se nic nepošle.
+ *
  * Čeká, dokud se zpráva od zastavení nezměnila: událost {@see ResendBlocked} nese její verzi, každá změna zprávy
  * (nový pokus, stažení úsudkem, pozdní doručenka) verzi posune a úsudek tím uzavře. Čte ve firmě
  * z `CompanyContext::run()` volajícího.
@@ -52,7 +55,11 @@ final readonly class ResendJudgments
             : null;
     }
 
-    /** Schválená karta úsudku nad zprávou zamčenou volajícím; když úsudek nečeká, akci odmítne. */
+    /**
+     * Schválená karta úsudku nad zprávou zamčenou volajícím; když úsudek nečeká, akci odmítne.
+     *
+     * @throws Rejection
+     */
     public function requirePending(RoomMessage $message): string
     {
         return $this->pendingProposal($message) ?? throw new Rejection(self::NOT_PENDING, self::NOT_PENDING_REASON);

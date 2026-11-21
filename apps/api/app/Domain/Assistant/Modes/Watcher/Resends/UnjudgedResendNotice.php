@@ -4,7 +4,6 @@ namespace App\Domain\Assistant\Modes\Watcher\Resends;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
-use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Watcher\Decisions\AssistantDecision;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
@@ -24,7 +23,6 @@ use App\Domain\Rooms\RoomMessage;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepKind;
 use App\Domain\Steps\Steps;
-use Carbon\CarbonImmutable;
 
 /**
  * Myšlení nad místností skončilo mlčením a úsudek nad „Poslat znovu?“ pořád čeká (#199, akceptační kritérium „bez
@@ -33,11 +31,13 @@ use Carbon\CarbonImmutable;
  * zprávě rozhodl, úsudek uzavřel ({@see ResendJudgments}) a oznámení nevznikne.
  *
  * Jen zastavení, které mlčící tah viděl: vzniklo nejpozději, když tah začal (složka se skládá na začátku tahu). O
- * pozdějším rozhodne tah z jeho vlastního podnětu. Spolu s oznámením se úsudek uzavře (krok „zahodil“ s kódem
- * {@see self::REASON}): rozhoduje pak řemeslník, pozdější tah zprávu poslat nemůže.
+ * pozdějším rozhodne tah z jeho vlastního podnětu. Pořadí bere z UUIDv7 zastavení a tahu (milisekundy z hodin
+ * aplikace), ne z `occurred_at`: ten se ukládá zaokrouhlený na celé sekundy, takže zastavení těsně před tahem by
+ * vypadalo jako pozdější a úsudek by zůstal viset bez oznámení. Spolu s oznámením se úsudek uzavře (krok „zahodil“
+ * s kódem {@see self::REASON}): rozhoduje pak řemeslník, pozdější tah zprávu poslat nemůže.
  *
  * Konzument logu nad `assistant.decision_recorded`, takže oznámení po pádu workeru nezmizí. Klíče jsou ze zastavení
- * zprávy; pořadí oznámení, krok, uzavření drží opakování po pádu bez ztráty i bez zdvojení.
+ * zprávy; pořadí uzavření, krok, oznámení drží opakování po pádu bez ztráty i bez zdvojení.
  */
 final readonly class UnjudgedResendNotice implements Consumer
 {
@@ -62,9 +62,9 @@ final readonly class UnjudgedResendNotice implements Consumer
         if (! $event->is(DecisionRecorded::class) || ($payload['kind'] ?? null) !== DecisionKind::Silent->value || ($payload['target_type'] ?? null) !== CueSubject::ROOM || ! is_string($payload['target_id'] ?? null)) {
             return;
         }
-        $startedAt = $this->turnStart($event->aggregateId);
+        $turnId = $this->turnId($event->aggregateId);
         foreach ($this->judgments->inRoom($payload['target_id'], limit: 20) as $waiting) {
-            if ($startedAt !== null && $waiting['blocked']->occurredAt->lte($startedAt)) {
+            if ($turnId !== null && strcmp($waiting['blocked']->id, $turnId) < 0) {
                 $this->close($event->companyId, $waiting['message'], $waiting['blocked']->id);
             }
         }
@@ -74,21 +74,24 @@ final readonly class UnjudgedResendNotice implements Consumer
     {
         $key = "resend:{$message->id}:{$blockedId}:unjudged";
         $system = Actor::system($companyId);
+        // Nejdřív uzavřít: když úsudek mezitím rozhodl jiný tah, oznámení ani krok by nebyly pravda. Obnova po pádu
+        // vezme uložený výsledek pod klíčem a dopíše, co chybí.
+        if (! $this->actions->run($system, new WithdrawJudgedMessage($message->id), "{$key}:withdraw")->ok()) {
+            return;
+        }
+        $this->steps->record($system, new RecordStep(StepKind::Discarded, result: ['message_id' => $message->id, 'room_id' => $message->room_id, 'reason' => self::REASON]), "{$key}:step");
         RaisedProposal::require(
             $this->proposals->raise(Actor::assistant($companyId), new RaiseProposal(NoticeType::NAME, RoomSubject::NAME, $message->room_id, ['text' => $this->text($companyId)], $key)),
             "Oznámení o neodeslané zprávě po úsudku ({$key})",
         );
-        $this->steps->record($system, new RecordStep(StepKind::Discarded, result: ['message_id' => $message->id, 'room_id' => $message->room_id, 'reason' => self::REASON]), "{$key}:step");
-        $this->actions->run($system, new WithdrawJudgedMessage($message->id), "{$key}:withdraw");
     }
 
-    /** Začátek tahu, který rozhodnutí `$decisionId` zapsal, nebo `null`. */
-    private function turnStart(string $decisionId): ?CarbonImmutable
+    /** UUIDv7 tahu, který rozhodnutí `$decisionId` zapsal (vzniká se začátkem tahu), nebo `null`. */
+    private function turnId(string $decisionId): ?string
     {
         $turnId = AssistantDecision::query()->whereKey($decisionId)->value('turn_id');
-        $turn = is_string($turnId) ? TurnRecord::query()->find($turnId) : null;
 
-        return $turn?->turn()->startedAt;
+        return is_string($turnId) ? $turnId : null;
     }
 
     /** Oslovení a rod podle persony firmy. */

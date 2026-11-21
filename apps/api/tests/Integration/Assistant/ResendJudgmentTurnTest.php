@@ -18,6 +18,7 @@ use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Assistant\Tools\ResendJudgment\JudgedMessages;
 use App\Domain\Assistant\Tools\ResendJudgment\Resend\ResendMessageTool;
 use App\Domain\Assistant\Tools\ResendJudgment\Withdraw\WithdrawMessageTool;
+use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
@@ -28,6 +29,7 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Steps\StepKind;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -60,7 +62,7 @@ use Tests\Support\Risk\GrantedAreas;
  * | mlčící tah začal před zastavením | oznámení nevznikne, úsudek čeká na tah z podnětu zastavení |
  * | povolená oblast („proveď a oznam“) | zpráva odejde a řemeslník má oznámení z výsledku nástroje |
  * | zpráva, nad kterou úsudek nečeká, prázdný důvod | chyba nástroje, nic se nestane |
- * | tah přejde přes tvrdý strop | `resend_message` zprávu nezařadí |
+ * | tah přejde přes tvrdý strop | `resend_message` zprávu nezařadí, mlčení úsudek uzavře oznámením |
  * | obnovené volání (stejný klíč) | původní výsledek, druhý pokus ani druhý krok nevznikne |
  *
  * TODO(#746): evaly 1 („nic mi nepřišlo“), 2 („díky, už to mám“) a 3 („a kolik by stála i chodba?“) se skutečným
@@ -274,24 +276,27 @@ it('s povolenou oblastí resend_message zprávu pošle a řemeslník dostane ozn
 
     expect(judgedFirstResult($scene['model']))->toBe([ResendMessageTool::RESENT, false])
         ->and(Outbound::message($scene['company'], $scene['message']))->status->toBe(OutboundStatus::Sent)->attempt->toBe(2)
-        ->and(judgedNotices($scene['company']))->toBe(['Zákazník mezitím napsal; podle toho, co napsal, jsem mu tu zprávu poslala znovu.']);
+        ->and(judgedNotices($scene['company']))->toBe(['Zákazník mezitím napsal; podle toho, co napsal, jsem mu tu zprávu znovu zařadila k odeslání.']);
 });
 
 it('zpráva, nad kterou úsudek nečeká, nebo prázdný důvod: chyba nástroje a zpráva zůstane, jak je', function (string $tool, Closure $input, string $error) {
     $scene = judgedTurn(fn (Company $c, string $message) => [
-        Reply::withToolCall($tool, $input($message), id: 'call_wrong'), ReplyTurns::silent(),
+        // Tah skončí vrácením se později, ne mlčením: mlčení by úsudek uzavřelo oznámením (`UnjudgedResendNotice`).
+        Reply::withToolCall($tool, $input($message), id: 'call_wrong'), Reply::withToolCall(RevisitAtTool::NAME, ['when' => '2026-11-03T12:00:00+01:00', 'reason' => 'waiting_for_customer'], id: 'call_revisit'),
     ]);
 
     expect(judgedFirstResult($scene['model']))->toBe([$error, true])
+        ->and(judgedDecisions($scene['company'])[0][0])->toBe('revisit')
         ->and(Outbound::message($scene['company'], $scene['message']))->status->toBe(OutboundStatus::Unknown)->attempt->toBe(1)
-        ->and(judgedFolder($scene['company'], $scene['room']))->toHaveCount(1);
+        ->and(judgedFolder($scene['company'], $scene['room']))->toHaveCount(1)
+        ->and(judgedNotices($scene['company']))->toBe([]);
 })->with([
     'poslat cizí ID' => [ResendMessageTool::NAME, fn (string $message) => ['message_id' => (string) Str::uuid7()], JudgedMessages::NOT_PENDING],
     'stáhnout cizí ID' => [WithdrawMessageTool::NAME, fn (string $message) => ['message_id' => (string) Str::uuid7(), 'reason' => 'Už ji má.'], JudgedMessages::NOT_PENDING],
     'stáhnout bez důvodu' => [WithdrawMessageTool::NAME, fn (string $message) => ['message_id' => $message, 'reason' => '   '], WithdrawMessageTool::EMPTY_REASON],
 ]);
 
-it('tah přejde přes tvrdý strop útraty: resend_message zprávu nezařadí', function () {
+it('tah přejde přes tvrdý strop útraty: resend_message zprávu nezařadí a mlčení úsudek uzavře oznámením', function () {
     $scene = judgedTurn(fn (Company $c, string $message) => [
         function (Prompt $prompt) use ($c, $message): Reply {
             CompanySpends::spentToday($c, 300);
@@ -301,9 +306,13 @@ it('tah přejde přes tvrdý strop útraty: resend_message zprávu nezařadí', 
         ReplyTurns::silent(),
     ]);
 
+    // Tah skončí mlčením, takže úsudek uzavře oznámení jako u každého mlčení; konzument nesmí tiše spadnout
+    // (`EventConsumers` výjimku spolkne a zapíše jen selhání kurzoru).
     expect(judgedFirstResult($scene['model']))->toBe([ResendMessageTool::OVER_CAP, true])
         ->and(Outbound::message($scene['company'], $scene['message']))->status->toBe(OutboundStatus::Unknown)->attempt->toBe(1)
-        ->and(judgedFolder($scene['company'], $scene['room']))->toHaveCount(1);
+        ->and(judgedNotices($scene['company']))->toBe(['Zákazník mezitím napsal, tak jsem mu tu zprávu znovu neposlala. Čeká na tvoje slovo: když ji chceš poslat, napiš mu po svém.'])
+        ->and(judgedFolder($scene['company'], $scene['room']))->toBe([])
+        ->and(DB::connection(Connections::OWNER)->table('event_consumers')->where('name', app(UnjudgedResendNotice::class)->name())->value('failures'))->toBe(0);
 });
 
 it('obnovené volání se stejným klíčem vrátí původní výsledek: druhý pokus ani druhý krok nevznikne', function (string $tool, array $input, string $result) {

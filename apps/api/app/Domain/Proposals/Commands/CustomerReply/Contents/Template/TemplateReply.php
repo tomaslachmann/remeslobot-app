@@ -40,6 +40,12 @@ final readonly class TemplateReply implements ReplyContent
         return app(ApprovedTemplates::class)->refusal($command->companyId, $command->proposalId, $reply);
     }
 
+    /** Klíč a platnost zprávy skládá port stejně jako provedení (klíč s ID termínu, lhůta šablony). */
+    public function delivery(ApprovedCommand $command, array $reply): array
+    {
+        return app(ApprovedTemplates::class)->delivery($command->companyId, $command->proposalId, $command->idempotencyKey, $reply);
+    }
+
     /** Ze šablony se po odeslání nic dalšího nezapisuje. */
     public function sent(ApprovedCommand $command, array $reply, ?string $replyTo, Result $sent): void {}
 }

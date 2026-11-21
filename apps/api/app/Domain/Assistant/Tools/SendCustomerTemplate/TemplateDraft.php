@@ -14,7 +14,9 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use LogicException;
 
 /**
  * Zpráva ze šablony z myšlení složená z volání `send_customer_template` (#227): nabídka z katalogu, ID záznamů
@@ -80,18 +82,22 @@ final readonly class TemplateDraft implements ApprovedTemplates
     }
 
     /**
-     * Tvrzení a text zprávy ze šablony nabídky `$offer`, nebo proč neodejde (odmítnutí modulu nabídky). Čte ve firmě
-     * volajícího.
+     * Tvrzení, text a platnost zprávy ze šablony nabídky `$offer`, nebo proč neodejde (odmítnutí modulu nabídky). Čte
+     * ve firmě volajícího.
      *
      * @param  array<string, string>  $ids
      * @param  Focus  $focus
-     * @return array{claims: list<TemplateClaim>, text: string}|string
+     * @return array{claims: list<TemplateClaim>, text: string, valid_until: CarbonImmutable|null}|string
      */
     public function compose(string $companyId, TemplateOffer $offer, array $ids, array $focus): array|string
     {
         $claims = $offer->claims($ids, $focus);
+        if (is_string($claims)) {
+            return $claims;
+        }
+        $rendered = $this->templates->render($offer->name(), ...$claims);
 
-        return is_string($claims) ? $claims : ['claims' => $claims, 'text' => $this->templates->render($offer->name(), ...$claims)->text($this->personas->of($companyId))];
+        return ['claims' => $claims, 'text' => $rendered->text($this->personas->of($companyId)), 'valid_until' => $rendered->validUntil()];
     }
 
     /**
@@ -100,7 +106,28 @@ final readonly class TemplateDraft implements ApprovedTemplates
      */
     public function refusal(string $companyId, string $proposalId, array $reply): ?string
     {
-        return CompanyContext::run($companyId, function () use ($companyId, $proposalId, $reply): ?string {
+        return $this->approved($companyId, $proposalId, $reply) === null ? self::CHANGED : null;
+    }
+
+    /** Klíč z nabídky (u termínu s jeho ID) a lhůta šablony, stejně jako při provedení (review #1314 S1). */
+    public function delivery(string $companyId, string $proposalId, string $key, array $reply): array
+    {
+        $approved = $this->approved($companyId, $proposalId, $reply) ?? throw new LogicException('Schválená zpráva ze šablony se nedá složit; refusal() ji měl odmítnout.');
+
+        return ['key' => $approved['offer']->messageKey($approved['ids'], $key), 'valid_until' => $approved['valid_until']];
+    }
+
+    /**
+     * Nabídka, ID záznamů a platnost zprávy z odpovědi `$reply` karty `$proposalId`, když z aktuálních hodnot nad
+     * subjektem tahu, který kartu založil, vyjde přesně text z karty; jinak `null` (zmizelý tah, subjekt, šablona mimo
+     * katalog, tvrzení neplatí nebo jiný text).
+     *
+     * @param  array<string, mixed>  $reply
+     * @return array{offer: TemplateOffer, ids: array<string, string>, valid_until: CarbonImmutable|null}|null
+     */
+    private function approved(string $companyId, string $proposalId, array $reply): ?array
+    {
+        return CompanyContext::run($companyId, function () use ($companyId, $proposalId, $reply): ?array {
             $turnId = Proposal::query()->whereKey($proposalId)->value('turn_id');
             $turn = is_string($turnId) ? TurnRecord::query()->find($turnId) : null;
             $template = $reply['template'] ?? null;
@@ -108,12 +135,9 @@ final readonly class TemplateDraft implements ApprovedTemplates
             $focus = $turn instanceof TurnRecord ? $this->focus($companyId, $turn->subject_type, $turn->subject_id) : null;
             /** @var array<string, string> $ids TemplateReply::validate() hlídá objekt s řetězci */
             $ids = $reply['ids'] ?? [];
-            if ($offer === null || $focus === null) {
-                return self::CHANGED;
-            }
-            $draft = $this->compose($companyId, $offer, $ids, $focus);
+            $draft = $offer === null || $focus === null ? null : $this->compose($companyId, $offer, $ids, $focus);
 
-            return is_array($draft) && $draft['text'] === ($reply['text'] ?? null) ? null : self::CHANGED;
+            return $offer !== null && is_array($draft) && $draft['text'] === ($reply['text'] ?? null) ? ['offer' => $offer, 'ids' => $ids, 'valid_until' => $draft['valid_until']] : null;
         });
     }
 }

@@ -33,6 +33,8 @@ final readonly class ApprovedReply implements OutboundContent
         public string $approvedBy,
         /** Diktát řemeslníka, který schválil ({@see MessageOrigin::writtenByTradesman()}): jeho zpráva, ne zpráva parťáka (#1211). */
         public bool $writtenByTradesman = false,
+        /** Do kdy zpráva dává smysl (lhůta šablony z myšlení, #227); `null` = platí stále. */
+        public ?CarbonImmutable $validUntil = null,
     ) {}
 
     public function text(AssistantPersona $persona): string
@@ -71,7 +73,7 @@ final readonly class ApprovedReply implements OutboundContent
 
     public function validUntil(): ?CarbonImmutable
     {
-        return null;
+        return $this->validUntil;
     }
 
     public function references(): array

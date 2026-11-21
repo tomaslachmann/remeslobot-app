@@ -78,14 +78,14 @@ beforeEach(function () {
  *
  * @return array{Appointments, string, string, list<Proposal>}
  */
-function cardTurn(string $subject = 'room'): array
+function templateCardTurn(string $subject = 'room'): array
 {
     $scene = Appointments::scene();
     $appointment = $scene->held($scene->customer(), Appointments::slot('2026-11-11 09:00'));
     $room = (string) CompanyContext::run($scene->company->id, fn () => RoomCustomer::roomIdOfPerson($scene->customerId));
     $id = $subject === 'room' ? $room : $scene->jobId;
     if ($subject === 'room') {
-        cardCall($scene->company, $room, $appointment);
+        templateCardCall($scene->company, $room, $appointment);
     } else {
         CompanyActions::run($scene->company, new RecordCue($subject, $id, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
         FakeModel::swap([Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => StillConfirmingTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $appointment]]], id: 'call_card'), ReplyTurns::silent()]);
@@ -97,7 +97,7 @@ function cardTurn(string $subject = 'room'): array
 }
 
 /** Myslící tah nad místností `$room`, který zavolá „ozvu se do …“ k termínu `$appointment` a pak mlčí; vrátí model. */
-function cardCall(Company $company, string $room, string $appointment): FakeModel
+function templateCardCall(Company $company, string $room, string $appointment): FakeModel
 {
     CompanyActions::run($company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
     $model = FakeModel::swap([Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => StillConfirmingTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $appointment]]], id: 'call_card'), ReplyTurns::silent()]);
@@ -107,7 +107,7 @@ function cardCall(Company $company, string $room, string $appointment): FakeMode
 }
 
 /** Schválí kartu `$card` a nechá doběhnout konzumenty. */
-function cardApprove(Company $company, string $card): void
+function templateCardApprove(Company $company, string $card): void
 {
     Proposals::answer($company, Proposals::tradesman($company), $card, ['decision' => 'approve']);
     do {
@@ -116,7 +116,7 @@ function cardApprove(Company $company, string $card): void
 }
 
 /** @return list<array<string, mixed>> schválené odpovědi, které odešly zákazníkovi, s původem */
-function cardSent(): array
+function templateCardSent(): array
 {
     $approved = array_filter(RecordingOutbound::$sent, fn (array $sent) => $sent['message']->content instanceof ApprovedReply);
 
@@ -124,7 +124,7 @@ function cardSent(): array
 }
 
 it('slibující šablona bez povolení: karta s textem zprávy nad místností, zákazníkovi nic', function () {
-    [, $appointment, $room, $cards] = cardTurn();
+    [, $appointment, $room, $cards] = templateCardTurn();
 
     expect($cards)->toHaveCount(1);
     $payload = $cards[0]->payload;
@@ -143,29 +143,29 @@ it('slibující šablona bez povolení: karta s textem zprávy nad místností, 
 });
 
 it('tah nad zakázkou: karta je nad místností zákazníka zakázky', function () {
-    [, , $room, $cards] = cardTurn('job');
+    [, , $room, $cards] = templateCardTurn('job');
 
     expect(array_map(fn (Proposal $card) => [$card->subject_type, $card->subject_id], $cards))->toBe([['room', $room]])
         ->and(RecordingOutbound::$sent)->toBe([]);
 });
 
 it('schválená karta: zákazník dostane text z karty s původem assistant', function () {
-    [$scene, , , [$card]] = cardTurn();
+    [$scene, , , [$card]] = templateCardTurn();
 
-    cardApprove($scene->company, $card->id);
+    templateCardApprove($scene->company, $card->id);
 
     expect(Proposals::load($scene->company, $card->id)->outcome)->toBe(SettlementOutcome::Approved)
-        ->and(cardSent())->toBe([[...$card->payload['command']['input']['reply'], 'origin' => InitiatedBy::Assistant]]);
+        ->and(templateCardSent())->toBe([[...$card->payload['command']['input']['reply'], 'origin' => InitiatedBy::Assistant]]);
 });
 
 it('po schválené kartě nese zpráva šablonu: táž šablona téhož dne z myšlení neodejde', function () {
     // Skutečná fronta odchozích zpráv: vstup zákazníka u zprávy (`reply_to_id`) doplňuje ona, záznam testu ne.
     app()->bind(OutboundMessages::class, OutboundQueue::class);
-    [$scene, $appointment, $room, [$card]] = cardTurn();
-    cardApprove($scene->company, $card->id);
+    [$scene, $appointment, $room, [$card]] = templateCardTurn();
+    templateCardApprove($scene->company, $card->id);
     $sent = CompanyContext::run($scene->company->id, fn () => RoomMessage::query()->where('room_id', $room)->where('template', StillConfirmingTemplate::NAME)->get()->all());
 
-    $model = cardCall($scene->company, $room, $appointment);
+    $model = templateCardCall($scene->company, $room, $appointment);
     $lastInput = CompanyContext::run($scene->company->id, fn () => RoomMessage::query()->where('room_id', $room)->where('direction', MessageDirection::Inbound)->latest('id')->value('id'));
 
     // Šablona a vstup zákazníka u zprávy jsou to, podle čeho pojistky šablon (stejná šablona za den, už poslaná) hledají.
@@ -175,15 +175,15 @@ it('po schválené kartě nese zpráva šablonu: táž šablona téhož dne z my
 });
 
 it('termín se mezi kartou a schválením potvrdil: zpráva neodejde a návrh skončí s důvodem', function () {
-    [$scene, $appointment, , [$card]] = cardTurn();
+    [$scene, $appointment, , [$card]] = templateCardTurn();
     expect($scene->confirm($scene->tradesman(), $appointment)->ok())->toBeTrue();
 
-    cardApprove($scene->company, $card->id);
+    templateCardApprove($scene->company, $card->id);
     $settled = CompanyContext::run($scene->company->id, fn () => AssistantStep::query()->where('proposal_id', $card->id)->where('kind', 'discarded')->first());
 
     expect(Proposals::load($scene->company, $card->id)->outcome)->toBe(SettlementOutcome::Failed)
         ->and($settled?->result['reason'])->toBe(TemplateDraft::CHANGED)
-        ->and(cardSent())->toBe([]);
+        ->and(templateCardSent())->toBe([]);
 });
 
 it('upomínka bez povolení oblasti zpráv: karta s odloženou odpovědí s původem assistant', function () {

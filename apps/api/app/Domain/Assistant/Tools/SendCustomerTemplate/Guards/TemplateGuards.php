@@ -4,6 +4,8 @@ namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Guards;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\CustomerStop;
@@ -16,7 +18,9 @@ use App\Domain\SpendingCap\Cap\SpendingCapState;
 /**
  * Pojistky zprávy ze šablony z myšlení před odesláním (#227, vyčleněné z nástroje v review #1286 L6): nic v režimu
  * „mluvím jen já“ (tah smí jen otázku a oznámení řemeslníkovi), nic nad tvrdým stropem útraty (zakladatel u #196)
- * a stejná šablona témuž zákazníkovi nejvýš jednou za den. Nejvýš jednu zprávu na tah hlídá nástroj sám.
+ * a stejná šablona témuž zákazníkovi nejvýš jednou za den, ani když na ni zatím jen čeká karta řemeslníkovi (review #1314
+ * L1: dva tahy nezaloží dvě stejné karty, ani nepošlou zprávu vedle čekající karty). Nejvýš jednu zprávu nebo kartu na
+ * tah hlídá nástroj sám.
  *
  * „Jednou za den“ se čte bez zámku: dva souběžné tahy různých subjektů téhož zákazníka (místnost a zakázka) by v
  * krátkém okně mohly zařadit dvě stejné šablony; strop 3 zahájených zpráv denně platí i tak. Strop a hodiny se berou
@@ -30,6 +34,8 @@ final readonly class TemplateGuards
 
     public const string SAME_TODAY = 'Šablonu %s dostal tenhle zákazník dnes už jednou, druhá neodejde.';
 
+    public const string CARD_WAITS = 'Na zprávu se šablonou %s tomuhle zákazníkovi už u řemeslníka čeká karta; druhá nevznikne a zpráva bez ní neodejde.';
+
     /**
      * Proč zpráva se šablonou `$template` do místnosti `$room` z myšlení neodejde, nebo `null`. Čte ve firmě tahu.
      * Stejná šablona téhož dne se počítá v jakémkoli stavu: zprávu, kterou řemeslník vrátil nebo strop stáhl, tah
@@ -42,6 +48,9 @@ final readonly class TemplateGuards
         }
         if (app(SpendingCap::class)->state($turn->companyId) === SpendingCapState::Hard) {
             return self::OVER_CAP;
+        }
+        if (RoomSubject::openIn($room)->where('payload->command->type', CustomerReplyCommand::NAME)->where('payload->command->input->reply->template', $template)->exists()) {
+            return sprintf(self::CARD_WAITS, $template);
         }
         $today = (string) Company::current()->timezone->localDate(app(RoomTimeline::class)->clock());
         $sentToday = RoomMessage::query()->whereIn('room_id', RoomRedirect::merged($room))->where('direction', MessageDirection::Outbound)

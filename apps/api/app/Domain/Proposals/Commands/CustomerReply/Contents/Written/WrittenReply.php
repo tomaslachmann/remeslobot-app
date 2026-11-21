@@ -38,6 +38,12 @@ final readonly class WrittenReply implements ReplyContent
         return self::hasClaims($reply) ? app(ApprovedClaims::class)->refusal($command->companyId, $command->subject->id, (string) $replyTo, $reply) : null;
     }
 
+    /** Napsaná odpověď jde pod klíčem příkazu a platí stále. */
+    public function delivery(ApprovedCommand $command, array $reply): array
+    {
+        return ['key' => $command->idempotencyKey, 'valid_until' => null];
+    }
+
     public function sent(ApprovedCommand $command, array $reply, ?string $replyTo, Result $sent): void
     {
         if (! self::hasClaims($reply)) {

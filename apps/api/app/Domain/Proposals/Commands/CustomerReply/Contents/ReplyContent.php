@@ -7,6 +7,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Support\Registry\Named;
+use Carbon\CarbonImmutable;
 
 /**
  * Obsah odpovědi na kartě `customer_reply` (#227): co odpověď nese a co se s ním děje při ověření karty, při
@@ -32,6 +33,16 @@ interface ReplyContent extends Named
      * @param  array<string, mixed>  $reply
      */
     public function refusal(ApprovedCommand $command, array $reply, ?string $replyTo): ?string;
+
+    /**
+     * Klíč a platnost odchozí zprávy, se kterou schválená odpověď `$reply` odejde; volá se až po {@see refusal()} bez
+     * důvodu. Zpráva ze šablony nese klíč a platnost jako při provedení (#227), ať ji přeověření před odesláním
+     * (termín, který přestal platit, lhůta, kterou slibuje) zastaví stejně; jinak je to klíč příkazu bez platnosti.
+     *
+     * @param  array<string, mixed>  $reply
+     * @return array{key: string, valid_until: CarbonImmutable|null}
+     */
+    public function delivery(ApprovedCommand $command, array $reply): array;
 
     /**
      * Co obsah zapíše po předání odpovědi odchozím zprávám s výsledkem `$sent` (i odmítnutým); volá se v transakci exekutora.

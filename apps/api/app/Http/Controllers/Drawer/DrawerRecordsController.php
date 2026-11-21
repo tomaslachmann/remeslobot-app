@@ -9,6 +9,7 @@ use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Jobs\JobCustomerRoom;
+use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Rooms\RoomCustomer;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Drawer\DrawerRecordsRequest;
@@ -85,14 +86,16 @@ final class DrawerRecordsController extends Controller
      * `null`, dokud je nedodal. `identifier` je identifikátor, kterým se člověk ukazuje; `jobs` nese
      * nejvýš dvacet nejnovějších zakázek (`jobs_count` je počet všech) s `state`: `open` rozdělaná,
      * `closed` hotová včetně ztracených a zrušených. `room_id` je místnost člověka, kam vede
-     * „Do místnosti“; `null`, dokud nenapsal. Člověk jiné firmy je 404.
+     * „Do místnosti“; `null`, dokud nenapsal. Člověk jiné firmy je 404. Přes ID sloučeného člověka
+     * přijde výsledný člověk, do kterého se sloučil; `address` je pak jeho.
      */
     public function person(string $company, string $person): DrawerPersonResource
     {
         $record = $this->record(PeopleRecordKind::NAME, $person, $this->reader($company)) ?? throw new NotFoundHttpException;
 
-        // Místnost je jen pro aplikaci (#183): Bára ji při čtení záznamu nedostává.
-        return new DrawerPersonResource([...$record, 'room_id' => RoomCustomer::roomIdOfPerson(strtolower($person))]);
+        // Místnost je jen pro aplikaci (#183): Bára ji při čtení záznamu nedostává. I přes staré ID
+        // sloučeného člověka je to místnost výsledného (#1110).
+        return new DrawerPersonResource([...$record, 'room_id' => RoomCustomer::roomIdOfPerson(PersonMerge::currentId($person))]);
     }
 
     /**

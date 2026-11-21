@@ -1,0 +1,28 @@
+<?php
+
+namespace App\Domain\People\Merge;
+
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Rejection;
+use App\Domain\People\Actions\MergePersons;
+use App\Domain\People\PeopleServiceProvider;
+use App\Domain\People\Person;
+use App\Support\Registry\Named;
+
+/**
+ * Krok sloučení lidí (#1110): jedna doména, která odkazuje na člověka, převede svoje záznamy ze
+ * sloučeného člověka na výsledný. Každá taková doména je modul za tímto rozhraním, registrovaný pod
+ * {@see PeopleServiceProvider::MERGE_STEPS}; jádro sloučení ({@see MergePersons}) projde všechny kroky
+ * a podle domény se nevětví.
+ */
+interface MergeStep extends Named
+{
+    /**
+     * Převede, co doména drží u `$from`, na `$into`, bez duplicit. Běží v transakci sloučení pod
+     * zámky obou lidí (nejdřív sdílený zámek nastavení odchozích zpráv, pak lidé v pořadí podle ID);
+     * vlastní zámky bere krok až po nich. Odmítnutí vrátí celé sloučení, nic se nezmění.
+     *
+     * @throws Rejection
+     */
+    public function merge(ActionContext $context, Person $from, Person $into): void;
+}

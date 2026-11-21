@@ -60,6 +60,18 @@ final class RoomCustomer
         return $person !== null && self::silentPerson($person);
     }
 
+    /**
+     * Řekl zákazník místnosti „nepište mi“ (zákaz kontaktu, #1038): Bára mu sama nepíše žádným kanálem, odpovídat mu smí.
+     * Místnost bez člověka zákaz nemá. Odpověď zákazníkovi zákaz nedrží, proto o něm {@see self::reachable()} neví;
+     * co drží, rozhoduje původ zprávy na hranici odchozích zpráv.
+     *
+     * @throws ModelNotFoundException
+     */
+    public static function refused(string $roomId): bool
+    {
+        return self::person($roomId)?->contact_refused === true;
+    }
+
     /** Je člověk v režimu „mluvím jen já“? Jediné místo pravidla pro bránu i hranici odchozích zpráv. */
     public static function silentPerson(Person $person): bool
     {

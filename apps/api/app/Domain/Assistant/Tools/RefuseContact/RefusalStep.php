@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Conversation\Kinds\StepRef\StepEntries;
+use App\Domain\Rooms\Outbound\MessageSteps;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepChange;
 use App\Domain\Steps\StepKind;
@@ -14,7 +15,7 @@ use Throwable;
 
 /**
  * Zapnutí a zrušení zákazu kontaktu (#1038) jako krok „udělal“ v deníku, stejně jako zpráva parťáka
- * ({@see \App\Domain\Rooms\Outbound\MessageSteps}): řemeslník v přihrádce Co udělala Bára vidí, že zákazník
+ * ({@see MessageSteps}): řemeslník v přihrádce Co udělala Bára vidí, že zákazník
  * Báře psát zakázal nebo dovolil, u které místnosti a z kterého tahu. Původ nese tah a volání akce, výsledek
  * jen místnost a změnu ({@see StepChange}), ne text zákazníka. Krok vzniká jen při změně stavu; místo
  * v rozhovoru má toho, za koho Bára v tahu jednala, v tahu strany zákazníka vlastníka firmy

@@ -111,7 +111,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
         }
         PayloadFields::id($input, 'reply_to_input_id', 'invalid_payload', nullable: true);
         PayloadFields::oneOf($input, 'initiated_by', array_column(InitiatedBy::cases(), 'value'), 'invalid_payload');
-        PayloadFields::object($input, 'reply', 'invalid_payload');
+        $reply = PayloadFields::object($input, 'reply', 'invalid_payload');
 
         if ($subject->type !== RoomSubject::NAME) {
             throw new Rejection('invalid_subject', 'Odpověď zákazníkovi patří do místnosti.');
@@ -121,7 +121,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
         if (is_string($replyTo) && ! $this->outbox->canReplyTo($subject->id, $replyTo)) {
             throw new Rejection('invalid_payload', 'Vstup, na který odpověď odpovídá, není příchozí zpráva místnosti.');
         }
-        self::content($input)->validate($input['reply'], is_string($replyTo) ? $replyTo : null);
+        self::content($input)->validate($reply, is_string($replyTo) ? $replyTo : null);
     }
 
     public function requiresSignature(): bool

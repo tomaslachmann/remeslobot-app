@@ -106,7 +106,8 @@ final readonly class TemplateDraft implements ApprovedTemplates
             $template = $reply['template'] ?? null;
             $offer = is_string($template) ? $this->offers->find($template) : null;
             $focus = $turn instanceof TurnRecord ? $this->focus($companyId, $turn->subject_type, $turn->subject_id) : null;
-            $ids = array_filter(is_array($reply['ids'] ?? null) ? $reply['ids'] : [], 'is_string');
+            /** @var array<string, string> $ids TemplateReply::validate() hlídá objekt s řetězci */
+            $ids = $reply['ids'] ?? [];
             if ($offer === null || $focus === null) {
                 return self::CHANGED;
             }

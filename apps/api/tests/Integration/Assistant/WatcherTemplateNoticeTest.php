@@ -10,6 +10,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
@@ -43,7 +44,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * |---|---|---|
  * | oblast povolená, zpráva přijatá | zpráva „ozvu se do …“ | jedno oznámení s textem zprávy, založené až po předání |
  * | oblast povolená, odchozí zprávy zprávu odmítnou | nic | žádné oznámení, model dostane chybu |
- * | pád po zařazení zprávy, před oznámením | jedna zpráva | jedno oznámení bez textu (obnova zprávu neskládá) |
+ * | pád po zařazení zprávy, před oznámením | jedna zpráva | jedno oznámení s textem uložené zprávy (obnova zprávu neskládá, review #1286 L1) |
  * | pád po oznámení, před výsledkem | jedna zpráva | jedno oznámení s textem |
  * | režim zákazník, `reply_customer` s povolenou cenou | odpověď | oznámení založené před předáním, jako dřív |
  *
@@ -130,7 +131,7 @@ it('oblast povolená: zpráva odejde a řemeslník dostane jedno oznámení s je
         ->and(RecordingOutbound::template(RecordingOutbound::$sent[0]['message']))->toBe(StillConfirmingTemplate::NAME)
         ->and($seen->getArrayCopy())->toBe([0]);
     $text = RecordingOutbound::$sent[0]['message']->content->text(RecordingOutbound::$sent[0]['message']->persona);
-    expect(templateNotices($company))->toBe([sprintf(SendCustomerTemplateTool::NOTICE[0], $text)]);
+    expect(templateNotices($company))->toBe([sprintf(TemplateNotice::NOTICE[0], $text)]);
 });
 
 it('odchozí zprávy šablonu odmítnou: řemeslník oznámení nedostane a model chybu', function () {
@@ -157,7 +158,7 @@ it('obnovený tah oznámení nezdvojí: pád kolem oznámení, nový běh, jedna
     $text = $sent['message']->content->text($sent['message']->persona);
     expect(RecordingOutbound::$sent)->toHaveCount(1)
         ->and(Turns::outbound($company, $room))->toHaveCount(1)
-        ->and(templateNotices($company))->toBe([$withText ? sprintf(SendCustomerTemplateTool::NOTICE[0], $text) : SendCustomerTemplateTool::NOTICE_RESUMED[0]]);
+        ->and(templateNotices($company))->toBe([sprintf(TemplateNotice::NOTICE[0], $withText ? $text : Turns::outbound($company, $room)[0]['body'])]);
 })->with([
     'pád po zařazení zprávy, před oznámením' => ['proposals', null, false],
     'pád po oznámení, před výsledkem nástroje' => ['assistant_turn_steps', 'tool_result', true],

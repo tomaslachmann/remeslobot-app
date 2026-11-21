@@ -24,6 +24,11 @@ use Illuminate\Support\Str;
  * zprávu, kterou řemeslník vrátil, myšlení znovu neposílá a zákazník termín nedostane dvakrát. Klíč zprávy nese ID
  * termínu ({@see AppointmentMessageKey}), takže přeověření před odesláním zprávu zastaví, když termín mezitím přestal
  * platit.
+ *
+ * TODO(#58): `ALREADY` hlídá jen směr „myšlení po kódu“. Konzument {@see CustomerConfirmations} nevidí potvrzení,
+ * které právě poslalo myšlení v povolené oblasti, ani termín, který Bára řekla v odpovědi tvrzením; po povolení oblastí
+ * by zákazník mohl dostat potvrzení dvakrát. Nabídka i konzument mají číst jedno sdílené „potvrzení termínu v místnosti“
+ * (review #1286 L5).
  */
 final readonly class AppointmentConfirmedOffer implements TemplateOffer
 {
@@ -55,7 +60,9 @@ final readonly class AppointmentConfirmedOffer implements TemplateOffer
         if ($appointment === null || ! $appointment->standsAgreed()) {
             return sprintf(self::NOT_AGREED, $id);
         }
-        if ($focus['room_id'] === null || $this->confirmed($focus['room_id'], $appointment->id)) {
+        // Bez místnosti zákazníka nástroj nabídku nevolá (`NO_CUSTOMER` dřív), takže tu není co hledat (review #1286 L3).
+        $room = $focus['room_id'];
+        if ($room !== null && $this->confirmed($room, $appointment->id)) {
             return sprintf(self::ALREADY, $id);
         }
 
@@ -73,6 +80,6 @@ final readonly class AppointmentConfirmedOffer implements TemplateOffer
         $keys = RoomMessage::query()->whereIn('room_id', RoomRedirect::merged($roomId))->where('direction', MessageDirection::Outbound)
             ->where('template', AppointmentConfirmedTemplate::NAME)->pluck('idempotency_key');
 
-        return $keys->contains(fn (?string $key): bool => Str::lower((string) (ConfirmationKey::appointmentId((string) $key) ?? AppointmentMessageKey::appointmentId((string) $key))) === Str::lower($appointmentId));
+        return $keys->contains(fn (?string $key): bool => Str::lower((string) AppointmentMessageKey::appointmentOf((string) $key)) === Str::lower($appointmentId));
     }
 }

@@ -18,6 +18,7 @@ use App\Domain\Assistant\Modes\Watcher\WatcherDelivery;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ReceiptConfirmation\ReceiptConfirmationOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Company\Company;
@@ -170,7 +171,7 @@ it('stejná šablona podruhé téhož dne neodejde; druhý den potvrzení téže
     Outbound::at('2026-11-10 10:00');
     $nextDay = receiptThought($company, $customer['room'], ReplyTurns::silent());
 
-    expect(ReplyTurns::results($again)[0][0])->toStartWith(sprintf(SendCustomerTemplateTool::SAME_TODAY, ReceiptConfirmationTemplate::NAME))
+    expect(ReplyTurns::results($again)[0][0])->toStartWith(sprintf(TemplateGuards::SAME_TODAY, ReceiptConfirmationTemplate::NAME))
         ->and(ReplyTurns::results($nextDay)[0][0])->toStartWith(ReceiptConfirmationOffer::NOTHING_TO_CONFIRM)
         ->and(templateMessage($company, $customer['room'], ReceiptConfirmationTemplate::NAME)->initiated_by)->toBe(InitiatedBy::Assistant);
 });

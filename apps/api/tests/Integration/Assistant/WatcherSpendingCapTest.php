@@ -18,6 +18,7 @@ use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -184,7 +185,7 @@ it('tah, který přejde přes tvrdý strop, šablonu zákazníkovi nepošle: ná
     Turns::run($company, $room, AssistantMode::Watcher);
 
     expect(capStateOf($company))->toBe(SpendingCapState::Hard)
-        ->and(ReplyTurns::results($model)[0][0])->toStartWith(SendCustomerTemplateTool::OVER_CAP)
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(TemplateGuards::OVER_CAP)
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(RecordingOutbound::$sent)->toBe([])
         ->and(Turns::outbound($company, $room))->toBe([]);

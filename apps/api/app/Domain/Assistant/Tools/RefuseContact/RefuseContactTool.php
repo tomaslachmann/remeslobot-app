@@ -18,8 +18,8 @@ use App\Support\Tenancy\CompanyContext;
 /**
  * Zápisový nástroj `refuse_contact(refused)` (#1038, zakladatel 12. 11. 2026: „Už v pilotu“). Zákazník řekl, že od Báry
  * nechce zprávy (`true`), nebo výslovně, že mu zase psát smí (`false`); žádost pozná model, kód text nečte (ADR 0041).
- * Zákaz zapíše akce {@see SetContactRefusal} k člověku místnosti tahu, nikdy k člověku z argumentu modelu, a krok
- * v deníku s původem zapíše brána jako u každého zápisu. Odeslání pak hlídá hranice odchozích zpráv (`CustomerStop`):
+ * Zákaz zapíše akce {@see SetContactRefusal} k člověku místnosti tahu, nikdy k člověku z argumentu modelu, a změnu
+ * stavu ukáže řemeslníkovi krok „udělal“ v deníku s místností a původem ({@see RefusalStep}). Odeslání pak hlídá hranice odchozích zpráv (`CustomerStop`):
  * Bára zákazníkovi sama nepíše žádným kanálem, odpoví mu, když napíše nebo zavolá sám (zakladatel: „Bára odpoví,
  * zákaz trvá“), a řemeslník mu psát smí. Jen v režimech strany zákazníka: zákaz je přání zákazníka o něm samém.
  */
@@ -79,6 +79,7 @@ final readonly class RefuseContactTool implements TurnTool
         }
         $refused = ($call->input['refused'] ?? null) === true;
         $result = app(Actions::class)->run($run->actor(), new SetContactRefusal($customerId, $refused), $run->idempotencyKey);
+        app(RefusalStep::class)->record($run, $refused, $result);
 
         return ToolOutcome::fromAction($result, $result->ok() ? ($refused ? self::REFUSED : self::RESUMED) : "Nic se nezapsalo: {$result->reason}");
     }

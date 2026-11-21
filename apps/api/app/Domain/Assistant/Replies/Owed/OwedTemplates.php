@@ -45,7 +45,7 @@ final readonly class OwedTemplates
      */
     public function owed(string $roomId, string $template, ?InitiatedBy $origin, string $replyTo, ?string $turnId): bool
     {
-        if ($origin !== null && CustomerStop::refusal($roomId, $this->origins->of($origin)) !== null) {
+        if ($this->refused($roomId, $origin)) {
             return false;
         }
         if ($this->attempted($roomId, $template, $replyTo)) {
@@ -55,6 +55,15 @@ final readonly class OwedTemplates
         return $this->unheard->appointments($roomId) !== []
             || (! $this->responses->respondedTo($roomId, $replyTo) && ($this->templates->get($template)->repeatsWhileAwaitingAnswer()
                 || ! $this->waiting->withholds($roomId, $template, $turnId)));
+    }
+
+    /**
+     * Zastaví zákaz kontaktu zprávu s původem `$origin` zákazníkovi v místnosti `$roomId` (#1038)? Rozhoduje hranice
+     * odchozích zpráv ({@see CustomerStop::refusal()}); šablona bez původu (`null`) se nezastaví.
+     */
+    public function refused(string $roomId, ?InitiatedBy $origin): bool
+    {
+        return $origin !== null && CustomerStop::refusal($roomId, $this->origins->of($origin)) !== null;
     }
 
     /** Odešla nebo čeká šablona `$template` k téže zprávě zákazníka `$replyTo` (i vrácená a stažená, ne nedoručená)? */

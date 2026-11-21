@@ -97,6 +97,25 @@ function drawerStepUndo(mixed $test, array $row): TestResponse
         ->postJson("/api/companies/{$test->company}/rooms/{$row['message']['room_id']}/messages/{$row['message']['id']}/undo", [], IdempotencyKey::header());
 }
 
+it('místnost kroku bere ze zprávy, pak z návrhu a teprve pak z `room_id` ve výsledku kroku (#1038)', function () {
+    $first = Outbound::customer($this->firm, 'sms');
+    $second = Outbound::customer($this->firm, 'sms', '+420731000222');
+    $reminder = Outbound::queued($this->firm, Outbound::send($this->firm, $first['room'], new ReminderTemplate, InitiatedBy::Assistant))->id;
+    $approval = Proposals::approval($this->firm, $first['room']);
+    // Výsledek kroku ukazuje jinam: zpráva i návrh mají přednost.
+    $ofMessage = drawerStep($this, StepKind::Did, result: ['message_id' => $reminder, 'room_id' => $second['room'], 'status' => 'queued']);
+    $ofProposal = drawerStep($this, StepKind::Did, $approval, 'test_command', ['outcome' => 'ok', 'reason' => null, 'room_id' => $second['room']]);
+    $ofResult = drawerStep($this, StepKind::Did, result: ['room_id' => $second['room'], 'change' => 'contact_refused']);
+
+    $log = drawerSteps($this)->assertOk();
+    $rows = collect($log->json('items'))->keyBy('id');
+
+    ApiContract::matches($log, 'GET', '/companies/{company}/drawer/steps');
+    expect([$rows[$ofMessage]['room_id'], $rows[$ofProposal]['room_id'], $rows[$ofResult]['room_id']])->toBe([$first['room'], $first['room'], $second['room']])
+        ->and($rows[$ofResult]['change'])->toBe('contact_refused')
+        ->and($rows[$ofMessage])->not->toHaveKey('change');
+});
+
 it('vypíše kroky od nejnovějšího se stálými hodnotami, návrhem, zákazníkem a zprávou', function () {
     $customer = Outbound::customer($this->firm, 'sms');
     $approval = Proposals::approval($this->firm, $customer['room']);

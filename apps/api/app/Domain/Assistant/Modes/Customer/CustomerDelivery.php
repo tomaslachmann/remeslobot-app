@@ -205,6 +205,16 @@ final readonly class CustomerDelivery
     }
 
     /**
+     * Zastaví zákaz kontaktu šablonu `$template` jako odpověď tahu `$turn` (#1038)? Rozhoduje původ, se kterým ji tah posílá
+     * ({@see MessageTemplate::turnOrigin()}); pravidlo drží {@see OwedTemplates::refused()}, totéž pro {@see self::owed()}
+     * i pro předání, které podle toho řekne řemeslníkovi, jestli zákazník reakci dostal (`customer_notified`).
+     */
+    public function refusedTemplate(AssistantTurn $turn, string $template): bool
+    {
+        return CompanyContext::run($turn->companyId, fn (): bool => $this->owed->refused($turn->subjectId, $this->templates->get($template)->turnOrigin()));
+    }
+
+    /**
      * Čeká odpověď tahu na kartě schválení a šablonu k ní zákazník nedostal, protože ji nepotřeboval ({@see self::owed()})?
      * Tah je pak vyřízený jako po šabloně: věc má řemeslník na kartě, záloha ani předání nevzniknou (#1182). Karta stažená
      * po odmítnutí šablony nebo po zastavení tahu se nepočítá, tah skončí zálohou jako dřív.

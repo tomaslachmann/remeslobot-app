@@ -16,6 +16,7 @@ use App\Domain\Assistant\Modes\Customer\ForcedAnswer\ForcedAnswer;
 use App\Domain\Assistant\Modes\ModeContext;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
+use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\JobsUnderReview;
@@ -218,11 +219,11 @@ final readonly class CustomerMode implements TurnMode
 
     /**
      * Šablonu dostane, když tah má vstup, na který odpovídá, a zákazníkovi ještě neodešla odpověď:
-     * tah předá zákazníkovi nejvýš jednu zprávu (invariant §1.3), i když skončí zálohou až po ní. TODO(#1038): zákaz kontaktu ne (část 3).
+     * tah předá zákazníkovi nejvýš jednu zprávu (invariant §1.3), i když skončí zálohou až po ní. Ne se zákazem kontaktu (#1038): stačí šablona předání, všechny šablony zálohy mají její původ (test).
      */
     public function notifiesCustomer(AssistantTurn $turn, TurnInputs $inputs): bool
     {
-        return ! $inputs->isEmpty() && ! $this->answered($turn);
+        return ! $inputs->isEmpty() && ! $this->answered($turn) && ! $this->delivery->refusedTemplate($turn, HandoffTemplate::NAME);
     }
 
     /**

@@ -2,12 +2,14 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Outcome;
 use App\Domain\Contacts\Actions\ErasePersonContacts;
 use App\Domain\Contacts\Actions\ResolveContactConflict;
 use App\Domain\Contacts\Actions\SetContactPrivacy;
 use App\Domain\Contacts\Actions\SyncContacts;
 use App\Domain\Contacts\Classification\ContactClassifier;
 use App\Domain\Contacts\ContactKeys;
+use App\Domain\Contacts\Contacts;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\AddPersonRole;
 use App\Domain\People\Actions\CreatePerson;
@@ -307,4 +309,31 @@ it('odebrání přístupu smaže i čekající otázky člena', function () {
     $this->withToken($token)->putJson("/api/companies/{$company}/contacts", ['access' => 'none', 'added' => [], 'removed' => [], 'version' => $version], IdempotencyKey::header())->assertOk();
     $left = CompanyContext::run($company, fn () => UserContext::run($user->id, fn () => DB::table('contact_questions')->count()));
     expect($left)->toBe(0);
+});
+
+it('odebrání přístupu ke kontaktům smaže i soukromá označení', function () {
+    ['company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    $hash = classifiedHash($company, $user->id);
+    classifiedSync($company, $user->id, hashes: [$hash]);
+    classifiedPrivate($company, $user->id, $hash);
+    expect(classifiedMarks($company, $user->id))->toBe([$hash]);
+
+    $version = CompanyContext::run($company, fn () => UserContext::run($user->id, fn () => (int) Contacts::state($user->id)->value('version')));
+    $none = UserContext::run($user->id, fn () => app(Actions::class)->run(Actor::tradesman($company, $user->id), new SyncContacts('none', [], [], $version)));
+
+    expect($none->ok())->toBeTrue()->and(classifiedMarks($company, $user->id))->toBe([]);
+});
+
+it('odpověď řemeslníka bez hodnoty odmítne a otázka dál čeká', function () {
+    ['company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    classifiedSync($company, $user->id);
+    classifiedPrivate($company, $user->id, classifiedHash($company, $user->id));
+    $person = classifiedPerson($company);
+    expect(classifyContact($company, $user->id)['questions'])->toBe([['user_id' => $user->id, 'person_id' => $person]]);
+
+    $answer = UserContext::run($user->id, fn () => app(Actions::class)->run(Actor::tradesman($company, $user->id), new ResolveContactConflict($user->id, $person)));
+    $pending = CompanyContext::run($company, fn () => UserContext::run($user->id, fn () => Contacts::questions($user->id)->where('person_id', $person)->whereNull('use_for_work')->count()));
+
+    expect($answer->outcome)->toBe(Outcome::Rejected)->and($answer->data['code'])->toBe('answer_required')
+        ->and($pending)->toBe(1);
 });

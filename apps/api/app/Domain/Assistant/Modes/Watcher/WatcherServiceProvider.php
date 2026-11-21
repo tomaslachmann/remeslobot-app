@@ -34,8 +34,12 @@ final class WatcherServiceProvider extends ServiceProvider
     /** Stráže podnětů ({@see CueGuard}); pořadí registrace je pořadí, ve kterém se ptají. */
     public const string CUE_GUARDS = 'assistant.cue_guards';
 
+    /** Přípravy složky před probuzením tahu (`PreparesCue`). */
+    public const string CUE_PREPARATIONS = 'assistant.cue_preparations';
+
     public function register(): void
     {
+        $this->app->when(CueTrigger::class)->needs('$preparations')->giveTagged(self::CUE_PREPARATIONS);
         $this->app->tag([ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, EveningBriefingGuard::class, SpendingCapGuard::class, SoftCapBatchGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class, CustomerStepGuard::class], self::CUE_GUARDS);
         CueGuards::bind($this->app, self::CUE_GUARDS);
         $this->app->bind(DossierDecisions::class, StoredDossierDecisions::class);

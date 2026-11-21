@@ -2,17 +2,20 @@
 
 namespace App\Domain\Rules;
 
+use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
+use UnexpectedValueException;
 
 /**
  * Která dohoda daného druhu pro cíl platí (ADR 0044, #259): ze všech platných verzí aktivních
  * dohod, jejichž rozsah cíl pokrývá, vyhraje ta nejkonkrétnější (zakázka > člověk > skupina >
  * role > firma). Na stejné úrovni rozsahu vyhraje novější verze (vynucené druhy tam mají nejvýš
- * jednu, `EXCLUDE`). Bez dohody platí výchozí věta druhu, má-li ji. Čte ve firmě z kontextu (RLS).
+ * jednu, `EXCLUDE`). Volné věty platí všechny najednou ({@see all()}, #261). Bez dohody platí
+ * výchozí věta druhu, má-li ji. Čte ve firmě z kontextu (RLS).
  */
 final readonly class RulesInEffect
 {
@@ -21,29 +24,67 @@ final readonly class RulesInEffect
         private ScopeTypes $scopes,
     ) {}
 
+    /**
+     * Jedna dohoda druhu pro cíl: nejkonkrétnější, na stejné úrovni novější; bez dohody výchozí
+     * věta druhu, nebo `null`. U druhu, jehož dohody platí najednou, je to jen ta první z {@see all()}.
+     */
     public function of(string $kind, RuleTarget $target, ?CarbonInterface $at = null): ?RuleInEffect
     {
         $module = $this->kinds->get($kind);
-        $winner = null;
-        $winnerRank = null;
+
+        return $this->covering($module, $target, $at)[0] ?? $this->fallback($module);
+    }
+
+    /**
+     * Všechny dohody druhu, které pro cíl platí: u druhu, jehož dohody platí najednou (volné věty,
+     * {@see RuleKind::stacks()}), každá, která cíl pokrývá, od nejkonkrétnější a na stejné úrovni od
+     * novější; u ostatních jen ta z {@see of()}. Bez dohody výchozí věta druhu, má-li ji.
+     *
+     * @return list<RuleInEffect>
+     */
+    public function all(string $kind, RuleTarget $target, ?CarbonInterface $at = null): array
+    {
+        $module = $this->kinds->get($kind);
+        $covering = $this->covering($module, $target, $at);
+        if (! $module->stacks()) {
+            $covering = array_slice($covering, 0, 1);
+        }
+        $fallback = $this->fallback($module);
+
+        return $covering !== [] || $fallback === null ? $covering : [$fallback];
+    }
+
+    /**
+     * Platné dohody druhu, jejichž rozsah cíl pokrývá, od nejkonkrétnější; na stejné úrovni od novější.
+     *
+     * @return list<RuleInEffect>
+     */
+    private function covering(RuleKind $module, RuleTarget $target, ?CarbonInterface $at): array
+    {
+        $covering = [];
 
         foreach ($this->candidates($module->name(), $at ?? CarbonImmutable::now()) as $row) {
             $scope = $this->scopes->get($row->scope_type);
             if (! $scope->covers($row->scope_id, $target)) {
                 continue;
             }
-            $rank = [$scope->specificity(), $row->valid_from, $row->id];
-            if ($winnerRank === null || $rank > $winnerRank) {
-                [$winner, $winnerRank] = [$row, $rank];
-            }
-        }
-
-        if ($winner !== null) {
             /** @var array<string, mixed> $params */
-            $params = json_decode($winner->params, true, flags: JSON_THROW_ON_ERROR);
-
-            return RuleInEffect::agreement($module->name(), $winner->canonical_sentence, $params, $winner->id, $winner->scope_type, $winner->scope_id);
+            $params = json_decode($row->params, true, flags: JSON_THROW_ON_ERROR);
+            $covering[] = [
+                'rank' => [$scope->specificity(), $row->valid_from, $row->id],
+                'rule' => RuleInEffect::agreement(
+                    $module->name(), $row->canonical_sentence, $params, $row->id, $row->scope_type, $row->scope_id,
+                    CarbonImmutable::createFromFormat('Y-m-d\\TH:i:s.u', $row->valid_from, 'UTC') ?? throw new UnexpectedValueException("Začátek platnosti {$row->valid_from} nemá tvar."),
+                ),
+            ];
         }
+        usort($covering, fn (array $a, array $b): int => $b['rank'] <=> $a['rank']);
+
+        return array_column($covering, 'rule');
+    }
+
+    private function fallback(RuleKind $module): ?RuleInEffect
+    {
         $fallback = $module->fallback();
 
         return $fallback === null ? null : RuleInEffect::fallback($module->name(), $fallback);

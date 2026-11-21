@@ -8,7 +8,7 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
-use App\Domain\Proposals\Commands\DeferredCommand;
+use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use RuntimeException;
 use Tests\Support\Actions\ReturnData;
@@ -18,7 +18,7 @@ use Tests\Support\Actions\ReturnData;
  * ho nechá odmítnout akcí, `{"no_reason": true}` vrátí odmítnutí bez důvodu a bez záznamu příkazu,
  * `{"throw_once": true}` při prvním provedení vyhodí výjimku (porušení kontraktu), jinak provede prázdný příkaz s klíčem od exekutoru.
  */
-final class TestCommand implements DeferredCommand
+final class TestCommand implements LabelsKind
 {
     /** @var list<array{actor: Actor, command: ApprovedCommand}> */
     public static array $executed = [];
@@ -28,6 +28,11 @@ final class TestCommand implements DeferredCommand
     public function name(): string
     {
         return 'test_command';
+    }
+
+    public function kindLabel(): string
+    {
+        return 'testovací příkaz';
     }
 
     public function validate(array $input, SubjectRef $subject): void

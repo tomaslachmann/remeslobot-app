@@ -15,7 +15,7 @@ use Tests\Support\Outbound;
  * Cesta zprávy z výlohy přes fronty jako v docker-compose (#357): konzumenti logu
  * (`events:work`), worker fronty `assistant` s fake modelem a worker fronty `default`
  * (odeslání), každý jako samostatný proces. Měří prodlevu z časů zápisu (čas zprávy a tahu
- * z hodin databáze, odeslání z `updated_at` odeslané zprávy; čas události má jen sekundy):
+ * z hodin databáze, odeslání z `updated_at` odeslané zprávy):
  *
  * - `before_turn`: příchozí zpráva zapsaná → tah založený (konzument a fronta `assistant`);
  * - `turn`: tah založený → odpověď zařazená (tah sám: jedno volání fake modelu a šablona);

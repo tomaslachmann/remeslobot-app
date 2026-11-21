@@ -135,7 +135,7 @@ it('zápis se sám nestane pamětí ani kartou řemeslníka', function () {
 
 it('zápis nebere radu ani strop: zbývá tolik, kolik vzala čtení', function () {
     $scene = $this->scene;
-    $reads = array_map(fn (int $i) => Reply::withToolCall(OpenJobsTool::NAME, [], id: "call_jobs_{$i}"), range(1, 4));
+    $reads = array_map(fn (int $i) => Reply::withToolCall(OpenJobsTool::NAME, ['n' => $i], id: "call_jobs_{$i}"), range(1, 4));
 
     $model = briefTurn($scene, [...$reads, briefCall($scene->jobId), Reply::withText('Vyřídím.')]);
     [$text] = ReplyTurns::results($model)[4];

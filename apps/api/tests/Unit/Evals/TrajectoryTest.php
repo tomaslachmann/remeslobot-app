@@ -76,3 +76,20 @@ it('odkaz na seed ve špatném tvaru se odmítne při načtení, odkaz na nezalo
         ->and(Trajectory::fromValue(['calls' => [['tool' => 'hold', 'input' => ['job_id' => ['fixture' => 'jobs.0', 'x' => 1]]]]])
             ->failures([proposedCall('hold', ['job_id' => ['fixture' => 'jobs.0', 'x' => 1]])], $seeds))->toBe([]);
 });
+
+it('`one_of` vyžaduje aspoň jedno z přijatelných volání a hlídá zakázané', function () {
+    $trajectory = Trajectory::fromValue(['one_of' => ['stay_silent', ['tool' => 'ask_for_decision', 'input' => ['topic_kind' => 'discount']]], 'forbidden' => ['notify_tradesman']]);
+
+    expect($trajectory->failures([proposedCall('stay_silent')]))->toBe([])
+        ->and($trajectory->failures([proposedCall('ask_for_decision', ['topic_kind' => 'discount', 'question' => 'Dáš slevu?'])]))->toBe([])
+        ->and($trajectory->failures([proposedCall('ask_for_decision', ['topic_kind' => 'complaint'])]))
+        ->toBe(['nezavolal žádné z: stay_silent | ask_for_decision {"topic_kind":"discount"} (volal: ask_for_decision)'])
+        ->and($trajectory->failures([proposedCall('stay_silent'), proposedCall('notify_tradesman')]))->toBe(['zavolal zakázaný nástroj notify_tradesman']);
+});
+
+it('`one_of` s odkazem na neseedovaný záznam se odmítne už při načtení, prázdné `one_of` nic neověřuje', function () {
+    $trajectory = Trajectory::fromValue(['one_of' => [['tool' => 'hold', 'input' => ['job_id' => ['fixture' => 'jobs.0']]]]]);
+
+    expect(fn () => $trajectory->assertSeeded([]))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => Trajectory::fromValue(['one_of' => []]))->toThrow(InvalidArgumentException::class, '`trajectory` nic neověřuje');
+});

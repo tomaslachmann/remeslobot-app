@@ -54,7 +54,7 @@ final readonly class DossierSettledCards
             ->where('settled_at', '>=', $since->format('Y-m-d H:i:s.uP'))
             ->orderByDesc('settled_at')->orderByDesc('id')
             ->get()->toBase();
-        $messaged = $this->messages->ofProposals(array_values($settled->pluck('id')->all()));
+        $messaged = $this->messages->ofProposals(array_values($settled->map(fn (Proposal $card) => $card->id)->all()));
         $shown = $settled
             ->filter(fn (Proposal $card) => ! isset($messaged[$card->id]) && $this->cards->decider($card) !== null)
             ->take(self::LIMIT)->reverse();

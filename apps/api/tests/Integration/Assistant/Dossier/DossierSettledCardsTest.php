@@ -8,6 +8,7 @@ use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\IncomingMessage;
+use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -21,6 +22,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
+use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
@@ -87,12 +89,14 @@ it('zodpovězená otázka a zamítnuté schválení nesou znění, odpověď a v
 });
 
 it('schválení, které do místnosti dalo zprávu, ve vyřízených kartách není: zpráva je ve složce mezi zprávami', function () {
-    $card = Proposals::id(Proposals::send($this->scene->company, Proposals::make('approval', ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => [
-        'initiated_by' => 'tradesman', 'reply' => ['text' => 'Dobrý den, dorazím v pátek v 8.'], 'reply_to_input_id' => null,
-    ]]], $this->room, turnId: Turns::finished($this->scene->company, AssistantMode::Watcher, $this->room))));
+    $card = Proposals::approval($this->scene->company, $this->room);
     Turns::drainEvents();
     Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['decision' => 'approve']);
     Turns::drainEvents();
+    expect(settledCardsOf($this->scene, $this->room))->toHaveKey($card);
+    // Zpráva karty: odchozí zpráva místnosti s odkazem na návrh, jak ji zakládá příkaz odpovědi zákazníkovi.
+    $message = Outbound::queued($this->scene->company, Outbound::send($this->scene->company, $this->room, new ReminderTemplate, InitiatedBy::Assistant));
+    Dossiers::patchMessage($message->id, ['proposal_id' => $card]);
 
     expect(CompanyContext::run($this->scene->company->id, fn () => app(ApprovedMessages::class)->ofProposals([$card])))->toHaveKey($card)
         ->and(settledCardsOf($this->scene, $this->room))->toBe([]);

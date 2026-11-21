@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Proposal;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
@@ -30,7 +31,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | další den | `visits_ended_today` ve složce není |
  * | zrušený termín po svém čase | `visits_ended_today` ve složce není |
  * | dvě firmy, každá se skončenou návštěvou | každá vidí jen svou |
- * | 10 minut po konci termínu (`appointment.ended`), model zavolá `ask_for_decision` | podnět nad místností, složka tahu nese návštěvu, otázka je kartou řemeslníkovi, zákazníkovi nic neodejde |
+ * | 10 minut po konci termínu (`appointment.ended`), model zavolá `ask_for_decision` | podnět nad místností vezme tah, otázka je kartou řemeslníkovi, zákazníkovi nic neodejde |
  *
  * Termín je středa 11. 11. 2026 9:00–10:00, domlouvá se v pondělí 9. 11. 2026 8:00.
  */
@@ -112,12 +113,14 @@ it('deset minut po konci termínu se Hlídač z podnětu appointment.ended zept�
 
     Turns::run($a->company, $room, AssistantMode::Watcher);
 
-    $taken = CompanyContext::run($a->company->id, fn () => AssistantCue::ofSubject(CueSubject::ROOM, $room)->where('status', '!=', CueStatus::Pending)->count());
+    // Tah začíná na hodinách databáze, které běží skutečně: obsah složky po návštěvě drží první test, tady cesta podnětu.
+    $taken = CompanyContext::run($a->company->id, fn () => AssistantCue::ofSubject(CueSubject::ROOM, $room)
+        ->where('source_ref', DB::table('domain_events')->where('type', 'appointment.ended')->where('aggregate_id', $id)->value('id'))->sole());
     $questions = CompanyContext::run($a->company->id, fn () => Proposal::query()->where('type', 'question')->where('subject_id', $room)->get()
         ->filter(fn (Proposal $card) => ($card->payload['text'] ?? null) === 'Byl jsi u Novákové na zaměření. Jak to dopadlo?')->values()->all());
     expect($a->events('appointment.ended'))->toHaveCount(1)
-        ->and($taken)->toBeGreaterThan(0)
-        ->and($model->prompts()[0]->system)->toContain('"visits_ended_today":[{"id":"'.$id.'"')
+        ->and($taken->status)->toBe(CueStatus::Thought)
+        ->and($model->prompts())->toHaveCount(2)
         ->and($questions)->toHaveCount(1)
         ->and(ReplyTurns::results($model)[0][0])->toStartWith(AskForDecisionTool::ASKED)
         ->and(RecordingOutbound::$sent)->toBe($sentBefore)

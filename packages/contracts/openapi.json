@@ -5655,6 +5655,10 @@
                             }
                         ]
                     },
+                    "change": {
+                        "description": "Co krok zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (`contact_refused`, `contact_allowed`); chyb\u00ed u kroku bez takov\u00e9 zm\u011bny.",
+                        "$ref": "#/components/schemas/StepChange"
+                    },
                     "proposal": {
                         "type": [
                             "object",
@@ -8175,6 +8179,15 @@
                     "question"
                 ],
                 "title": "StartDrawerSearchRequest"
+            },
+            "StepChange": {
+                "type": "string",
+                "description": "Co krok \u201eud\u011blal\u201c zm\u011bnil bez zpr\u00e1vy, n\u00e1vrhu a p\u0159\u00edkazu (CONTEXT: Krok), a\u0165 ho aplikace v den\u00edku pojmenuje ze st\u00e1l\u00e9 hodnoty: `contact_refused` z\u00e1kazn\u00edk B\u00e1\u0159e zak\u00e1zal ps\u00e1t, `contact_allowed` j\u00ed to zase dovolil (#1038). Nov\u00e1 zm\u011bna je nov\u00e1 hodnota tady, j\u00e1dro den\u00edku se podle n\u00ed nev\u011btv\u00ed.\n",
+                "enum": [
+                    "contact_refused",
+                    "contact_allowed"
+                ],
+                "title": "StepChange"
             },
             "StepKind": {
                 "type": "string",

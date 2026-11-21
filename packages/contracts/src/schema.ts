@@ -1620,6 +1620,8 @@ export interface components {
             /** @description Odložený příkaz návrhu, který krok provedl nebo neprovedl (`customer_reply`…); `null` u kroku bez příkazu. */
             command: string | null;
             command_outcome: components["schemas"]["Outcome"] | null;
+            /** @description Co krok změnil bez zprávy a návrhu (`contact_refused`, `contact_allowed`); chybí u kroku bez takové změny. */
+            change?: components["schemas"]["StepChange"];
             /** @description Návrh, ze kterého krok vznikl: jeho druh a jak ho řemeslník vyřídil (`null` = čeká); `null` u kroku bez návrhu. */
             proposal: {
                 id: string;
@@ -2350,6 +2352,12 @@ export interface components {
             /** @enum {string|null} */
             section?: "people" | "jobs" | "documents" | "money" | "days" | "notebook" | "price_list" | "agreements" | "step_log" | null;
         };
+        /**
+         * StepChange
+         * @description Co krok „udělal“ změnil bez zprávy, návrhu a příkazu (CONTEXT: Krok), ať ho aplikace v deníku pojmenuje ze stálé hodnoty: `contact_refused` zákazník Báře zakázal psát, `contact_allowed` jí to zase dovolil (#1038). Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
+         * @enum {string}
+         */
+        StepChange: "contact_refused" | "contact_allowed";
         /**
          * StepKind
          * @description Druh kroku v deníku (CONTEXT: Krok): parťák něco udělal, navrhl, nebo zahodil.

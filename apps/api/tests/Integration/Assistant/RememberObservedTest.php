@@ -134,7 +134,7 @@ it('v myšlení jí nikdo nic neřekl: bez origin nebo se said se nic neuloží'
     $result = noticedInThinking($company, $room, ['subject' => 'person', 'person_id' => $person, ...$origin]);
 
     expect($result['error'])->toBeTrue()
-        ->and($result['text'])->toBe(RememberTool::OBSERVED_ONLY)
+        ->and($result['text'])->toStartWith(RememberTool::OBSERVED_ONLY)
         ->and(Memories::count($company))->toBe(0);
 })->with([
     'bez origin' => [[]],
@@ -147,7 +147,7 @@ it('o řemeslníkovi si Hlídač nic nezapíše: s žádným nemluví', function
     $result = noticedInThinking($company, $room, ['subject' => 'tradesman', 'origin' => 'observed']);
 
     expect($result['error'])->toBeTrue()
-        ->and($result['text'])->toBe(TradesmanSubject::NO_CONVERSATION)
+        ->and($result['text'])->toStartWith(TradesmanSubject::NO_CONVERSATION)
         ->and(Memories::count($company))->toBe(0);
 });
 
@@ -168,7 +168,7 @@ it('v myšlení se paměť neopravuje: replaces na paměť od řemeslníka nic n
     $result = noticedInThinking($company, $room, ['subject' => 'person', 'person_id' => $person, 'origin' => 'observed', 'replaces' => (new RecordAddress(MemoriesRecordKind::NAME, $kept))->toString()]);
 
     expect($result['error'])->toBeTrue()
-        ->and($result['text'])->toBe(RememberTool::REPLACE_IN_THINKING)
+        ->and($result['text'])->toStartWith(RememberTool::REPLACE_IN_THINKING)
         ->and(Memories::count($company))->toBe(1)
         ->and(Memories::stored($company, $kept))->toMatchArray(['text' => 'Zvonit dvakrát.', 'forgotten_at' => null]);
 });

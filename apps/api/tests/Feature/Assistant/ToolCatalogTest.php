@@ -72,7 +72,7 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 20
  * Zápis poptávky (#1197) má zákazník a telefon `update_enquiry_brief`, řemeslník a Hlídač `update_job_brief` (#715).
  * Porada vyvolá zamyšlení nad člověkem nebo zakázkou nástrojem `wake_subject` (#263), který má jen Hlídač.
  * S řemeslníkem mluví Hlídač otázkou `ask_for_decision` a oznámením `notify_tradesman`, které má jen on (#1157).
- * Zákazníkovi píše Hlídač jen šablonou z kódu `send_customer_template` (#227), kterou nemá nikdo jiný.
+ * Zákazníkovi píše Hlídač zatím (do #1281) jen šablonou z kódu `send_customer_template` (#227), kterou nemá nikdo jiný.
  * Svou kartu z myšlení vezme Hlídač zpátky přes `withdraw_own_proposal` (#1171), řemeslník v rozhovoru přes `withdraw_proposal`.
  * Čtení šuplíku `search_records`, `list_records` a `get_record` (#843) má řemeslník a Hlídač (zakladatel
  * 9. 11. 2026: „Hlídač čte“), zákazník a telefon nikdy. Hledání z lišty v Šuplíku (`drawer_search`, #896)

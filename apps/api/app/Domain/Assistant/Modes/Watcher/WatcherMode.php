@@ -40,8 +40,8 @@ use Closure;
  * `WatcherSpendingCapTest` drží pevný seznam nástrojů Hlídače, takže každý další nástroj je vědomé rozhodnutí o tvrdém
  * stropu.
  *
- * Podrežim `background` (porada, 0 zpráv zákazníkovi) dnes drží subjekt: tah nad celou firmou zákazníka nemá
- * a nástroj tam nic nepošle. TODO(#263): porada ho zapne výslovně, až vznikne.
+ * Podrežim `background` (porada, 0 zpráv zákazníkovi) drží subjekt: porada nad celou firmou zákazníka subjektu nemá
+ * a `send_customer_template` tam vrátí `NO_CUSTOMER`; drží to `CompanyBriefingTest`.
  *
  * S řemeslníkem mluví Hlídač otázkou (`ask_for_decision`) a oznámením (`notify_tradesman`), obojí bez schválení
  * (#1157). Obojí smí i nad tvrdým stropem: jde řemeslníkovi, ne zákazníkovi (#196), a nestojí nic navíc. Svou kartu,

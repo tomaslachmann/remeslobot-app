@@ -2,7 +2,7 @@
 
 namespace App\Domain\Assistant\Context\Dossier;
 
-use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
+use App\Domain\Assistant\Context\CardOutcomes\CardOutcomes;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Support\Time\IsoTimeRange;

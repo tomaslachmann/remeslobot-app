@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Subjects\Conversation;
+namespace App\Domain\Assistant\Context\CardOutcomes;
 
 use App\Domain\Appointments\Calendar\AppointmentParts;
 use App\Domain\Company\Company;
@@ -18,8 +18,8 @@ use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 
 /**
- * Jak dopadly vyřízené karty, na které odkazuje historie rozhovoru (#805): co Bára s řemeslníkem
- * vyřídila, má v dalším tahu jako data. Druh karty (`type`: u oznámení řemeslník věc jen vzal na
+ * Jak dopadly vyřízené karty, na které odkazuje historie rozhovoru (#805) a které nese složka myšlení (#1178): co Bára
+ * s řemeslníkem vyřídila, má v dalším tahu jako data. Sdílí je historie rozhovoru i složka, proto leží mimo subjekt tahu. Druh karty (`type`: u oznámení řemeslník věc jen vzal na
  * vědomí a zákazníkovi neodpověděl), znění karty a odpověď řemeslníka, jak je řekne modul druhu
  * (karta z myšlení nemá jiný obsah, #1158; text bez znění jako ve složce), výsledek, zákazník a místnost, kterou má subjekt karty,
  * a zpráva, kterou karta do místnosti dala (kanál, text do {@see ApprovedMessages::MAX_LENGTH}

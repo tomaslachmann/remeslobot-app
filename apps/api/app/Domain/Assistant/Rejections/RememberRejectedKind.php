@@ -17,6 +17,7 @@ use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
+use RuntimeException;
 
 /**
  * Řemeslník zahodil třetí návrh téhož druhu k témuž zákazníkovi za sebou: kód zapíše paměť s původem `observed`
@@ -61,9 +62,14 @@ final readonly class RememberRejectedKind implements PreparesCue
         $text = self::text($label);
 
         if ($this->streak->of($proposal, $event, $kind) >= self::THRESHOLD && ! $this->remembered($personId, $text)) {
-            $this->actions->run(Actor::system($event->companyId), new RememberMemory(
+            $result = $this->actions->run(Actor::system($event->companyId), new RememberMemory(
                 MemorySubject::Person->value, $personId, MemoryKind::Preference->value, $text, MemoryOrigin::Observed->value, originRef: $proposal->id,
             ), "rejected-kind:{$proposal->id}");
+
+            // Odmítnutá akce nesmí zastavit podněty firmy (výjimka by to udělala), ale nesmí zmizet bez stopy.
+            if (! $result->ok()) {
+                report(new RuntimeException("Paměť o zahozeném druhu návrhu {$proposal->id} se nezapsala: {$result->reason}"));
+            }
         }
     }
 

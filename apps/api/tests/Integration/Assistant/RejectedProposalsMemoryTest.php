@@ -1,6 +1,5 @@
 <?php
 
-use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Rejections\RememberRejectedKind;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
@@ -13,6 +12,8 @@ use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -27,7 +28,7 @@ use Tests\Support\Rooms;
 
 /*
  * Třikrát zahozený druh návrhu k zákazníkovi za sebou (#228): kód zapíše paměť `observed` „nenavrhovat“ jako
- * příprava složky před probuzením myslícího tahu; kdy a jak se Bára ozve, posuzuje model (eval, TODO(#746)).
+ * příprava složky před probuzením myslícího tahu (pořadí: `CuePreparationsTest`); kdy a jak se Bára ozve, posuzuje model (eval, TODO(#746)).
  * Šev 1: zápis paměti přes konzumenty logu událostí.
  */
 
@@ -259,18 +260,34 @@ it('zamítnutí ve firmě A nezapíše paměť ve firmě B', function () {
     expect(rejectionMemories($company))->toHaveCount(1)->and(rejectionMemories($other))->toBe([]);
 });
 
-it('myslící tah nad zamítnutou kartou vidí paměť ve složce: paměť vznikne dřív než podnět', function () {
+it('druh bez popisu paměť nezaloží a nic nespadne', function () {
     [$company, $user, $room] = rejectionScene();
 
-    foreach (range(1, 2) as $_) {
-        rejectionDecide($company, $user, $room, 'decline');
+    foreach (range(1, 3) as $_) {
+        rejectionDecide($company, $user, $room, 'decline', ['type' => 'test_money', 'input' => []]);
     }
-    rejectionAnswer($company, $user, $room, 'decline');
-    // Jeden průchod konzumentů: kdyby paměť vznikala až po spouštěči podnětů, podnět by už stál bez ní.
-    app(EventConsumers::class)->run();
-    app(EventConsumers::class)->run();
 
-    $cueAt = CompanyContext::run($company->id, fn () => AssistantCue::query()->orderByDesc('created_at')->value('created_at'));
-    $memoryAt = rejectionMemories($company)[0]->created_at;
-    expect($cueAt)->not->toBeNull()->and($memoryAt->lessThanOrEqualTo($cueAt))->toBeTrue();
+    expect(rejectionMemories($company))->toBe([], rejectionDebug($company));
+});
+
+it('řada se počítá přes zamítnutí jiného druhu mezi nimi (A B A B A)', function () {
+    [$company, $user, $room] = rejectionScene();
+
+    foreach ([null, REJECTION_OTHER_COMMAND, null, REJECTION_OTHER_COMMAND, null] as $command) {
+        rejectionDecide($company, $user, $room, 'decline', $command ?? ['type' => 'test_command', 'input' => []]);
+    }
+
+    expect(rejectionMemories($company))->toHaveCount(1);
+});
+
+it('návrh bez události vyřízení se do řady nepočítá', function () {
+    [$company, $user, $room] = rejectionScene();
+
+    rejectionDecide($company, $user, $room, 'decline');
+    // Vyřízený řádek, ke kterému událost `proposal.settled` v logu není: do řady nepatří.
+    $orphan = Proposals::id(Proposals::raise($company, 'approval', ['text' => 'Osiřelá karta?', 'command' => ['type' => 'test_command', 'input' => []]], $room));
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $orphan)->update(['outcome' => 'declined', 'settled_at' => now(), 'status' => 'answered']);
+    rejectionDecide($company, $user, $room, 'decline');
+
+    expect(rejectionMemories($company))->toBe([]);
 });

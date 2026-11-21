@@ -85,14 +85,20 @@ final class DrawerRecordsController extends Controller
      * `null`, dokud je nedodal. `identifier` je identifikátor, kterým se člověk ukazuje; `jobs` nese
      * nejvýš dvacet nejnovějších zakázek (`jobs_count` je počet všech) s `state`: `open` rozdělaná,
      * `closed` hotová včetně ztracených a zrušených. `room_id` je místnost člověka, kam vede
-     * „Do místnosti“; `null`, dokud nenapsal. Člověk jiné firmy je 404.
+     * „Do místnosti“; `null`, dokud nenapsal. Člověk jiné firmy je 404. Přes ID sloučeného člověka
+     * přijde výsledný člověk, do kterého se sloučil; `address` je pak jeho.
      */
     public function person(string $company, string $person): DrawerPersonResource
     {
         $record = $this->record(PeopleRecordKind::NAME, $person, $this->reader($company)) ?? throw new NotFoundHttpException;
 
-        // Místnost je jen pro aplikaci (#183): Bára ji při čtení záznamu nedostává.
-        return new DrawerPersonResource([...$record, 'room_id' => RoomCustomer::roomIdOfPerson(strtolower($person))]);
+        // Místnost je jen pro aplikaci (#183): Bára ji při čtení záznamu nedostává. Adresa záznamu je
+        // výsledného člověka i při čtení přes staré ID sloučeného (#1110), řetěz sloučení se znovu neprochází.
+        $address = $record['address'] ?? null;
+        $personId = (is_string($address) ? RecordAddress::idOf($address, PeopleRecordKind::NAME) : null)
+            ?? throw new LogicException('Čtení člověka nevrátilo adresu člověka.');
+
+        return new DrawerPersonResource([...$record, 'room_id' => RoomCustomer::roomIdOfPerson($personId)]);
     }
 
     /**

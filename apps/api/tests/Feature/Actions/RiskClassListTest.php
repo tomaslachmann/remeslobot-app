@@ -115,7 +115,8 @@ function approvedActionClasses(): array
         'App\Domain\Jobs\Actions\SetJobSite' => $free,
         // Paměť (#284, zakladatel 9. 11. 2026: „Schvaluji (Recommended)“): drobnosti zapíše a zapomene, kdo jedná za řemeslníka; zákazník nikdy.
         'App\Domain\Memories\Actions\ForgetMemory' => ['customer_never', 'free_for_user'],
-        'App\Domain\Memories\Actions\RememberMemory' => ['customer_never', 'free_for_user'],
+        // Drobnost si parťák zapíše sám i v myšlení; odkaz zákazníka odmítne akce (zakladatel 21. 11. 2026, #1221: „Hranice jinde, akce volná (Recommended)“).
+        'App\Domain\Memories\Actions\RememberMemory' => $free,
         'App\Domain\People\Actions\AddPersonIdentifier' => $people,
         'App\Domain\People\Actions\AddPersonRole' => $people,
         'App\Domain\People\Actions\CreatePerson' => $people,

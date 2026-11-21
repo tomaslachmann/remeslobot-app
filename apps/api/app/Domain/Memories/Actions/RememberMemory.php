@@ -4,12 +4,12 @@ namespace App\Domain\Memories\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\ForgettableInput;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
-use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
-use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Memories\Events\MemoryRemembered;
 use App\Domain\Memories\HeldMemories;
 use App\Domain\Memories\Memory;
@@ -30,9 +30,12 @@ use Illuminate\Support\Str;
  * ({@see ForgetMemory}).
  *
  * Co je paměť a co dohoda, rozhoduje model dřív, než akci zavolá; akce text nečte a nic z něj
- * neodvozuje. Bez potvrzení se pamatují jen drobnosti (K5), proto ji zapíše, kdo jedná za
- * řemeslníka (`FreeForUser`). Zákazník Báře nic nenasadí, ani odkazem, ani textem zprávy
- * (`CustomerNever`): jeho slova jdou přes otázku řemeslníkovi.
+ * neodvozuje. Bez potvrzení se pamatují jen drobnosti (K5), a ty si parťák zapíše sám, i v myšlení
+ * (#1221; návrh #1207 §2.5: „Drobnost kartu nemá: remember ji uloží hned … i z myšlení“), proto je akce
+ * volná (`Free`). Zákazník Báře nic nenasadí (zakladatel 21. 11. 2026: „Hranice jinde, akce volná
+ * (Recommended)“): režim zákazník nástroj `remember` nemá, v myšlení smí jen původ `observed`, ten
+ * zákazník nikdy neslyší ({@see MemoryAudience}), a odkaz zákazníka akce odmítne sama
+ * ({@see self::CUSTOMER_LINK}). Slova zákazníka jdou přes otázku řemeslníkovi.
  *
  * Text paměti je ve vstupu příkazu, proto akce nese {@see ForgettableInput}: zapomenutí ho
  * odtud vyprázdní podle `invocation_id`. Výsledek ani událost text nenesou.
@@ -42,13 +45,16 @@ use Illuminate\Support\Str;
  * u opravy příznak chybí: nové znění téže věci nesmí zaznít před kolegou, před kterým nezaznělo
  * staré.
  *
- * Volá ji nástroj `remember` v režimu `tradesman` (#872) a s původem `from_customer` odložený
+ * Volá ji nástroj `remember` v režimu `tradesman` (#872) a Hlídač (#1221), s původem `from_customer` odložený
  * příkaz po odpovědi „Zapamatovat“ na poznámku od zákazníka (#873).
  */
-final readonly class RememberMemory implements Action, CustomerNever, ForgettableInput, FreeForUser
+final readonly class RememberMemory implements Action, ForgettableInput, Free
 {
     /** Paměť je jedna věc, kterou jde říct jednou větou; stejná mez jako u poznámky od zákazníka. */
     public const int MAX_TEXT_LENGTH = 500;
+
+    /** Odmítnutí odkazu zákazníka: paměť mu nepatří (zakladatel 21. 11. 2026, #1221). */
+    public const string CUSTOMER_LINK = 'customer_link_cannot_remember';
 
     /**
      * @param  string|null  $subjectId  ID člověka, zakázky, nebo uživatele (člena firmy), o kterém paměť je; u paměti bez vazby `null`
@@ -71,6 +77,9 @@ final readonly class RememberMemory implements Action, CustomerNever, Forgettabl
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
+        if ($context->actor->kind === ActorKind::CustomerLink) {
+            throw new Rejection(self::CUSTOMER_LINK, 'Zákazník si přes odkaz nic zapamatovat nenechá.');
+        }
         $now = CarbonImmutable::now();
         $subject = MemorySubject::tryFrom($this->subjectType) ?? throw new Rejection('invalid_subject', 'Paměť patří k člověku, k zakázce, k řemeslníkovi, nebo je bez vazby.');
         $kind = MemoryKind::tryFrom($this->kind) ?? throw new Rejection('invalid_kind', 'Neznámý druh paměti.');

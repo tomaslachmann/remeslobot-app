@@ -31,4 +31,33 @@ final readonly class PersonScopeType implements ScopeType
     {
         return $target->personId === $scopeId;
     }
+
+    /** Jméno a první identifikátor, ať řemeslník na kartě rozezná dva stejné jmenovce (review #1265). */
+    public function label(string $scopeId): string
+    {
+        $person = Person::query()->with('identifiers')->findOrFail($scopeId);
+
+        return implode(', ', array_filter([$person->display_name, $person->shownIdentifier()], fn (?string $part) => $part !== null)) ?: 'člověk bez jména a kontaktu';
+    }
+
+    public function customerId(?string $scopeId): ?string
+    {
+        return $scopeId === null ? null : AggregateLookup::find(Person::class, $scopeId)->id;
+    }
+
+    public function countsMembers(): bool
+    {
+        return true;
+    }
+
+    /** Literál, ať dohody nezávisí na Šuplíku, který je bude číst (review #1265 kolo 2); musí sedět na `Drawer\Records\People\PeopleRecordKind::NAME` (hlídá ScopeLabelsTest). */
+    public function recordKind(): string
+    {
+        return 'people';
+    }
+
+    public function guide(): string
+    {
+        return 'jeden člověk, scope_id je jeho ID nebo adresa (people/…) z výsledku jiného nástroje.';
+    }
 }

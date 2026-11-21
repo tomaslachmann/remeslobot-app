@@ -3,7 +3,7 @@
 namespace App\Domain\Company\Profile;
 
 use App\Domain\Company\Company;
-use App\Domain\Company\Membership;
+use App\Domain\Company\Principal\Principal;
 use App\Domain\Users\Gender\AccountGender;
 use App\Models\User;
 use Illuminate\Support\Str;
@@ -83,10 +83,10 @@ final readonly class TradesmanProfile
         return array_filter(User::query()->whereKey($userIds)->get(['id', 'gender'])->mapWithKeys(fn (User $user): array => [$user->id => $user->gender])->all());
     }
 
-    /** Jméno vlastníka firmy ({@see Membership::eldestOwner()}). Čte ve firmě z `CompanyContext::run()`. */
+    /** Jméno zastupovaného člena firmy, v pilotu vlastníka ({@see Principal::memberId()}). Čte ve firmě z `CompanyContext::run()`. */
     public static function ownerName(string $companyId): ?string
     {
-        $owner = Membership::eldestOwner($companyId);
+        $owner = Principal::memberId($companyId);
 
         return $owner === null ? null : self::accountName($owner);
     }

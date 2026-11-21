@@ -96,6 +96,7 @@ final class RuleRecords
         if ($conflicting->same !== true) {
             throw new Rejection('merge_rule_conflict', 'Oba mají vlastní dohodu stejného druhu s jiným nastavením. Uprav jednu tak, ať jsou stejné, a slouč znovu.', ['kind' => $old->kind]);
         }
+        // TODO(#295): dohoda sloučeného tu zůstane `active` bez platné verze; stav nebo událost ukončení přijde s vypínačem.
         self::end($rule, $old, $now);
     }
 

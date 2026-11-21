@@ -9,6 +9,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
+use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -41,7 +42,7 @@ use Carbon\CarbonImmutable;
  * „Nepřeověřovat“). Výpočet se bere z kontejneru až při použití: sahá na svátky, scoped službu, a příkaz
  * drží registr celý běh workeru (`TurnToolsGraphTest`).
  */
-final readonly class ResendMessageCommand implements OffersMorning
+final readonly class ResendMessageCommand implements LabelsKind, OffersMorning
 {
     public const string NAME = 'resend_message';
 
@@ -50,6 +51,11 @@ final readonly class ResendMessageCommand implements OffersMorning
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function kindLabel(): string
+    {
+        return 'opětovné odeslání zprávy';
     }
 
     public function validate(array $input, SubjectRef $subject): void

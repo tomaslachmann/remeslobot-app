@@ -3,6 +3,7 @@
 namespace App\Domain\Rules\Kinds;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RulesServiceProvider;
 use App\Domain\Rules\Scopes\ScopeType;
 use App\Support\Registry\Named;
@@ -40,4 +41,16 @@ interface RuleKind extends Named
 
     /** Věta, která platí, když žádná dohoda tohoto druhu není (`null` = nic neplatí). */
     public function fallback(): ?string;
+
+    /**
+     * Platí pro cíl všechny dohody druhu, které ho pokrývají (volné věty: každá je jiná věc), a ne
+     * jen ta nejkonkrétnější ({@see RulesInEffect::all()})? Co si mezi nimi odporuje, posoudí model.
+     */
+    public function stacks(): bool;
+
+    /**
+     * Co dohoda tohoto druhu je, jednou větou pro model, který větu řemeslníka zařazuje do katalogu
+     * (#261). TODO(#746): změna textu pro model bez evalu.
+     */
+    public function guide(): string;
 }

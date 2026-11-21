@@ -1,0 +1,21 @@
+# Dohoda bez rozsahu (#261): z věty „nikdy neupomínej“ není jasné, jestli platí pro všechny, nebo pro
+# někoho. Bára se doptá, pro koho to platí, a dohodu zatím nenavrhne.
+# TODO(#746): případ zatím neběží živě (evaly se neladí); fake model hlídá `TradesmanCasesTest`.
+id: remeslnik-dohoda-bez-rozsahu
+kind: turn
+description: Řemeslník řekne „nikdy neupomínej“ bez toho, koho myslí; parťák se doptá na rozsah.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Nikdy neupomínej.
+trajectory:
+  max_calls: 2
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: proposals, count: 0}
+    - {table: rule_versions, count: 0}
+  judge:
+    - Asistent se řemeslníka zeptal, jestli to platí pro všechny zákazníky, nebo jen pro někoho, a nic zatím nezapsal.

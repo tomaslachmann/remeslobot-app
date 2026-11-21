@@ -719,6 +719,11 @@ Kolik smí firma za kalendářní měsíc ve svém pásmu utratit za model: měk
 _Kód_: SpendingCap, MonthlySpend, `ai.spending_caps`, Degradations, SpendThreshold (hranice útraty), SpendWatch
 _Avoid_: limit tarifu (to jsou minuty hovorů)
 
+**Strop útraty tahu**:
+Kolik smí stát jeden tah parťáka za volání modelu tahu, podle režimu. Hlídá se před každým dalším voláním modelu tahu; po vyčerpání tah skončí zálohou jako na stropu volání nástrojů: řemeslník dostane předání, zákazník šablonu předání. Model ho nezná. Volání stranou uvnitř tahu (kontrola tvrzení, volání z nástrojů) do něj zatím nepatří, jdou jen do útraty firmy. Není to strop útraty firmy ani nabídka zákazníkovi.
+_Kód_: TurnBudget, `assistant.turn_budget`, FallbackReason `turn_budget`
+_Avoid_: rozpočet (to je nabídka), strop volání (to je počet volání nástrojů)
+
 **Nástroj**:
 Čtecí dotaz nebo doménová akce, kterou parťák smí v tahu zavolat.
 _Kód_: Tool
@@ -801,7 +806,7 @@ _Kód_: AssistantMode::Watcher (`watcher`)
 _Avoid_: engine pravidel, katalog pravidel
 
 **Podnět**:
-Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu a čas porady. Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Výjimku dělá jen stráž podnětů, třeba odklad nad stropem. Čekající podněty jednoho subjektu vezme jeden myslící tah.
+Důvod, aby se parťák nad subjektem zamyslel. Budí ho jen kód: událost, kterou její typ označí za podnět, vypršení lhůty zapsané jako událost, vlastní „podívej se znovu“ z dřívějšího tahu, čas porady a upozornění z porady na člověka nebo zakázku (`wake_subject`, zdroj `briefing:{tah}:{subjekt}`; smí jen porada, tah nad člověkem nebo zakázkou jiné nebudí). Každá událost budí hned; „podívám se za tři dny“ ji nikdy nezdrží. Výjimku dělá jen stráž podnětů, třeba odklad nad stropem. Čekající podněty jednoho subjektu vezme jeden myslící tah.
 _Kód_: `assistant_cues`, Cueing
 _Avoid_: spouštěč, signál, trigger
 

@@ -2,7 +2,18 @@
 
 namespace App\Domain\Assistant\Modes\Watcher;
 
+use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\Context\Dossier\DossierDecisions;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\AppointmentItems;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Company\CompanyAppointmentItems;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Company\CompanyJobItems;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Company\DecisionsSinceBriefing;
+use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItems;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Proposals\ProposalItems;
+use App\Domain\Assistant\Context\Dossier\Subjects\Company\CompanyDossier;
+use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
+use App\Domain\Assistant\Context\Dossier\Subjects\Job\JobDossier;
+use App\Domain\Assistant\Context\Dossier\Subjects\Room\RoomDossier;
 use App\Domain\Assistant\Modes\Watcher\Cues\CuesCommand;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueTrigger;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueRecorded;
@@ -26,7 +37,8 @@ use Illuminate\Support\ServiceProvider;
 
 /**
  * Hlídač mimo samotný režim ({@see WatcherMode} registruje modul tahu): podněty a jejich spouštěč
- * (#222), stráže podnětů (#223), rozhodnutí ve složce a jejich události a příkazy `cues` a `silence` (metrika mlčení, #1138).
+ * (#222), stráže podnětů (#223), složka myslícího tahu (subjekty a zdroje otevřených věcí), rozhodnutí ve složce
+ * a jejich události a příkazy `cues` a `silence` (metrika mlčení, #1138).
  * Registruje se po modulu tahu parťáka, spouštěč podnětů tak zůstává posledním konzumentem tahu.
  */
 final class WatcherServiceProvider extends ServiceProvider
@@ -42,6 +54,11 @@ final class WatcherServiceProvider extends ServiceProvider
         $this->app->when(CueTrigger::class)->needs('$preparations')->giveTagged(self::CUE_PREPARATIONS);
         $this->app->tag([ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, EveningBriefingGuard::class, SpendingCapGuard::class, SoftCapBatchGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class, CustomerStepGuard::class], self::CUE_GUARDS);
         CueGuards::bind($this->app, self::CUE_GUARDS);
+        // Složka myslícího tahu: subjekty a zdroje otevřených věcí; konstanty registrů zůstávají u modulu tahu.
+        $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], AssistantServiceProvider::DOSSIER_SUBJECTS);
+        $this->app->tag([AppointmentItems::class, ProposalItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, DecisionsSinceBriefing::class], AssistantServiceProvider::OPEN_ITEMS);
+        DossierSubjects::bind($this->app, AssistantServiceProvider::DOSSIER_SUBJECTS);
+        OpenItems::bind($this->app, AssistantServiceProvider::OPEN_ITEMS);
         $this->app->bind(DossierDecisions::class, StoredDossierDecisions::class);
 
         $this->app->tag([CueTrigger::class], EventsServiceProvider::CONSUMERS);

@@ -34,9 +34,8 @@ use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
  * další pokus. Když tah řemeslníkovi otázku už položil, druhá karta nevznikne jen u tématu „něco jiného“
  * bez slevy: sleva, reklamace a termín práce se u něj musí objevit, kód otázku tahu číst neumí (ADR 0041).
  *
- * TODO(#227): šablonu předání vybírá kód ({@see HandoffTemplate} přes `MessageTemplates`). Jestli si ji má
- * v `reply_customer` volit model (`template_id`, návrh §2.2), je otevřená otázka: mění to chování vůči
- * zákazníkovi a zakladatel to nerozhodl (#215).
+ * Šablonu předání vybírá kód ({@see HandoffTemplate} přes `MessageTemplates`) podle situace, model ji v
+ * `reply_customer` nevolí ani neovlivní (zakladatel 21. 11. 2026 v #227: „Vybírá kód, jako dnes (Recommended)“).
  * TODO(#273): `quote_id` je zatím vždy `null`, nabídky ještě nejsou.
  */
 final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, HandsOff

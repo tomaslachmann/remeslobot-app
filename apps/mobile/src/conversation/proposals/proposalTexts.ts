@@ -8,7 +8,8 @@ const forCustomer = 'Pro zákazníka';
  * agenta k #171: návrh a kontrakt je nemají, server posílá jen odkazy. „Uvolnit“, „Ještě počkat“,
  * „Zapamatovat“ a „Zahodit“ jsou z `CONTEXT.md`, věta o víkendu ze serveru (`WeekendRemindersContent`).
  * „Poslat i tak“ a „Neposílat“ u stropu zpráv rozhodl zakladatel 7. 11. 2026, otázka za větou je
- * volba agenta k #665 podle `approval.resendAnyway`. „Otevřít místnost“ je z #547 a z plánu fází (fáze 3); návrh tu volbu nekreslí.
+ * volba agenta k #665 podle `approval.resendAnyway`. „Otevřít místnost“ je z #547 a z plánu fází (fáze 3);
+ * návrh tu volbu nekreslí.
  * Co věty a volby říkají o tom, kdo čte, je v rodě jeho účtu (bez rodu dosavadní tvar), rozhodnutí
  * zakladatele 11. 11. 2026 (#992).
  */

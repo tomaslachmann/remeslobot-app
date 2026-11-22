@@ -104,3 +104,40 @@ it('převzetí po souběžném přiřazení načte změnu a počká na zámek c�
     expect(queueRace($script, $company, $person, $source, $target, $message->id))->toBe('dispatching')
         ->and(Outbound::message($company, $message->id)->room_id)->toBe($target);
 });
+
+it('převzetí jde za zprávou i přes druhý přesun během čekání na její místnost (přiřazení, pak sloučení lidí)', function () {
+    // Zpráva je v místnosti X člověka s původem H (přiřazení); převzetí zamkne H a čeká na X. Mezitím sloučení lidí
+    // přesune zprávu X→Y: po zámku X ji převzetí musí najít v Y a počkat i na zámek Y (#1113).
+    [$company, $person, $source, , $input] = queueRaceScene();
+    $message = Outbound::queued($company, Outbound::send($company, $source, new HandoffTemplate, InitiatedBy::Reply, $input));
+    expect(CompanyActions::run($company, new AssignRoom($source, $person), actor: Actor::tradesman($company->id, Proposals::tradesman($company)))->ok())->toBeTrue();
+    $into = People::create($company, 'Jana Horáková', '+420731000222');
+    $further = (string) Rooms::sms($company, '+420731000222', 'Dobrý den.')->roomId;
+    $owner = DB::connection(Connections::OWNER);
+    $roomKey = fn (string $personId) => TransactionLock::key('room', "{$company->id}:person:{$personId}");
+    [$roomX, $roomY] = [$roomKey($person), $roomKey($into)];
+    $owner->select('select pg_advisory_lock(hashtextextended(?, 0))', [$roomX]);
+    $owner->select('select pg_advisory_lock(hashtextextended(?, 0))', [$roomY]);
+    $script = <<<'CODE'
+        Illuminate\Support\Facades\DB::statement("set application_name = 'assignment_queue_race'");
+        $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::system($argv[1]), new App\Domain\Rooms\Outbound\Actions\ClaimMessage($argv[3]));
+        echo $result->data['outcome'] ?? $result->outcome->value;
+        CODE;
+    $process = AppProcess::start($script, [$company->id, $source, $message->id]);
+    try {
+        AppProcess::waitUntilBlocked('assignment_queue_race', 1, [$process]);
+        $owner->table('room_messages')->where('id', $message->id)->update(['room_id' => $further]);
+        $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$roomX]);
+        // Převzetí vzalo X a čeká na Y, kam zpráva mezitím odešla.
+        AppProcess::waitUntil(fn () => AppProcess::sessions('assignment_queue_race', "wait_event_type = 'Lock'") === 1
+            && ! $owner->scalar('select pg_try_advisory_xact_lock(hashtextextended(?, 0))', [$roomX]), [$process], 'Převzetí nečeká na zámek nové místnosti zprávy');
+    } finally {
+        $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$roomX]);
+        $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$roomY]);
+    }
+    $process->wait();
+
+    expect($process->isSuccessful())->toBeTrue($process->getErrorOutput())
+        ->and(trim($process->getOutput()))->toBe('dispatching')
+        ->and(Outbound::message($company, $message->id)->room_id)->toBe($further);
+});

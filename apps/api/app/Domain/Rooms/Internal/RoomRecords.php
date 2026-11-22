@@ -54,10 +54,8 @@ final class RoomRecords
     /**
      * Místnost, do které `$room` (zamčená a načtená volajícím) teď vede, pod zámkem. Cíl přesměrování se po zámku
      * načte znovu a jde se dál, dokud nevede nikam: zatímco akce čekala na zámek cíle, mohlo ho sloučení lidí
-     * přesměrovat dál (#1112). Bez přesměrování vrátí `$room`.
-     *
-     * TODO(#1113): `ClaimMessage` místnost zprávy po zámku znovu nenačítá. Stačí jedno přiřazení a jedno sloučení:
-     * převzetí zamkne původ H, čeká na místnost X, mezitím sloučení přesune zprávu X→Y a převezme ji bez zámku Y.
+     * přesměrovat dál (#1112). Bez přesměrování vrátí `$room`. Převzetí zprávy jde stejně za místností zprávy
+     * (`ClaimMessage`, #1113).
      */
     public static function lockCurrent(ActionContext $context, Room $room): Room
     {

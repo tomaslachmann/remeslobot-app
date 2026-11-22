@@ -12,6 +12,8 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Company\Membership;
 use App\Domain\Contacts\Contacts;
+use App\Domain\People\Merge\PersonMerge;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
 use App\Support\Tenancy\UserContext;
@@ -39,7 +41,8 @@ final readonly class ResolveContactConflict implements Action, CustomerNever, Fo
             || Contacts::memberId() !== $this->userId || $this->useForWork === null) {
             throw new Rejection('answer_required', 'Otázku zodpoví jen její řemeslník.');
         }
-        $person = Person::query()->findOrFail($this->personId);
+        // Sloučení přesouvá otázky pod zámkem kontaktů, takže po něm je hotové; sloučeného odmítne stráž (#1113).
+        $person = UnmergedPerson::find($this->personId);
         /** @var object{id: string, use_for_work: bool|null}|null $question */
         $question = Contacts::questions($this->userId)->where('person_id', $person->id)->first();
         if ($question === null || $question->use_for_work !== null) {
@@ -57,8 +60,9 @@ final readonly class ResolveContactConflict implements Action, CustomerNever, Fo
         if ($this->useForWork !== null || UserContext::current() !== null) {
             throw new LogicException('Systém otázku jen nabízí v kontextu firmy, za řemeslníka neodpovídá.');
         }
-        // `findOrFail` by skončil odmítnutím `missing_aggregate` a vstup by ve stopě zůstal.
-        $person = Person::query()->find($this->personId);
+        // `findOrFail` by skončil odmítnutím `missing_aggregate` a vstup by ve stopě zůstal. Sloučeného nabídka vede
+        // na výsledného (#1113): otázka patří člověku, kterého řemeslník v Šuplíku vidí.
+        $person = Person::query()->find(PersonMerge::currentId($this->personId));
         $asked = false;
         if ($person instanceof Person && Membership::activeFor($this->userId) !== null) {
             $asked = UserContext::run($this->userId, fn (): bool => $this->ask($context, $person));

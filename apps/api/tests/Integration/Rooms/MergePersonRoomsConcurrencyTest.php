@@ -39,6 +39,7 @@ use Tests\Support\Rooms;
  * | vrácení místnosti sloučeného, zatímco jiný zápis drží sloučeného člověka (#1113, L2) | `person_merged` bez čekání na člověka |
  * | sloučení vyššího ID do nižšího | místnost nižšího zamkne dřív, než se zastaví na vyšším |
  * | schválená karta s nabídkou času do místnosti sloučeného čeká na rozběhnuté sloučení (#1113, D3b) | bez deadlocku, zpráva i nabídka u výsledného |
+ * | zpráva relace výlohy sloučeného přijde během sloučení (#1113, D4) | počká na člověka a skončí u výsledného, i s autorem |
  */
 
 uses(CleanDatabase::class);
@@ -94,6 +95,15 @@ const ROOM_MERGE_CARD_SCRIPT = <<<'PHP'
     Carbon\CarbonImmutable::setTestNow(Carbon\CarbonImmutable::parse($argv[1]));
     $consumers = new App\Domain\Events\EventConsumers([app(App\Domain\Proposals\Execution\ProposalExecutor::class)], app(App\Domain\Events\EventLog::class));
     echo json_encode(['processed' => $consumers->run()]);
+    PHP;
+
+const ROOM_MERGE_STOREFRONT_SCRIPT = <<<'PHP'
+    Illuminate\Support\Facades\DB::statement("set application_name = 'room_merge_test'");
+    $received = app(App\Domain\Rooms\Inbox::class)->receive(
+        $argv[1],
+        new App\Domain\Rooms\IncomingMessage('storefront', 'storefront', $argv[2], 'Ještě jedna věc.', senderPersonId: $argv[3]),
+    );
+    echo json_encode(['room_id' => $received->roomId, 'author' => $received->senderPersonId]);
     PHP;
 
 /** Zámek místnosti člověka, jak ho bere {@see RoomRecords::forPerson()}. */
@@ -273,4 +283,34 @@ it('schválená karta s nabídkou do místnosti sloučeného počká na rozběhn
         ->and($owner->table('time_offers')->where('time_offers.company_id', $company->id)->join('room_messages', 'room_messages.id', '=', 'time_offers.message_id')
             ->get(['time_offers.person_id', 'room_messages.room_id'])->map(fn (object $row) => (array) $row)->all())->toBe([['person_id' => $into, 'room_id' => $target->roomId]])
         ->and($owner->table('room_messages')->where('room_id', $old)->count())->toBe(0);
+});
+
+it('zpráva relace výlohy sloučeného, která přijde během sloučení, počká na člověka a skončí u výsledného', function () {
+    [$company] = Companies::two();
+    $into = People::create($company, 'Jana Horáková', '+420777000111');
+    $from = People::create($company, 'Jana H.', '+420777000222');
+    $target = Rooms::sms($company, '+420777000111', 'Dobrý den.');
+    $owner = DB::connection(Connections::OWNER);
+    $owner->beginTransaction();
+    $processes = [];
+
+    try {
+        // Sloučení čeká na sloučeného první, příjem s jeho ID z relace výlohy za ním.
+        $owner->select('select id from persons where id = ? for update', [$from]);
+        $processes['merge'] = AppProcess::start(ROOM_MERGE_SCRIPT, [$company->id, $from, $into]);
+        AppProcess::waitUntilBlocked('room_merge_test', 1, $processes);
+        $processes['receive'] = AppProcess::start(ROOM_MERGE_STOREFRONT_SCRIPT, [$company->id, (string) Str::uuid7(), $from]);
+        AppProcess::waitUntilBlocked('room_merge_test', 2, $processes);
+    } finally {
+        $owner->rollBack();
+    }
+
+    foreach ($processes as $process) {
+        $process->wait();
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
+    }
+
+    expect(json_decode($processes['merge']->getOutput(), true))->toBe(['outcome' => 'ok', 'code' => null])
+        ->and(json_decode($processes['receive']->getOutput(), true))->toBe(['room_id' => $target->roomId, 'author' => $into])
+        ->and($owner->table('rooms')->where('person_id', $from)->exists())->toBeFalse();
 });

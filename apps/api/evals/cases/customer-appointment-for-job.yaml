@@ -16,7 +16,7 @@
 # zápisu poptávky a `reply_customer`: list_open_jobs (smí, i když zakázka je v kontextu), list_free_slots,
 # save_job_address 2× (adresa a potvrzení místa z nabídky), hold_appointment, update_enquiry_brief, odpověď
 # a jeden opakovaný pokus odpovědi.
-id: termin-k-zakazce
+id: customer-appointment-for-job
 kind: turn
 description: Zákazník chce termín k otevřené zakázce; parťák podrží termín k ní, žádnou novou poptávku nezakládá.
 company: Hájek instalatérství

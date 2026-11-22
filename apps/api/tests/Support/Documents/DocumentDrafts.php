@@ -12,7 +12,9 @@ use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use App\Support\Time\LocalDate;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\CompanyActions;
@@ -31,7 +33,8 @@ final class DocumentDrafts
         'state' => "'issued'",
         'issued_at' => 'now()',
         'taxable_date' => 'current_date',
-        'issue_date' => 'current_date',
+        // Místní den okamžiku `now()` v pásmu firmy, jak ho trigger `protect_document` ověří.
+        'issue_date' => '(now() at time zone (select timezone from companies where id = company_id))::date',
         'price_basis' => "'net'",
         'supplier_snapshot' => "'{}'",
         'buyer_snapshot' => "'{}'",
@@ -60,6 +63,18 @@ final class DocumentDrafts
     public static function load(Company $company, string $id): Document
     {
         return CompanyContext::run($company->id, fn () => Document::query()->findOrFail($id));
+    }
+
+    /**
+     * Posune řadu faktur firmy na `$next` pod vlastníkem schématu, mimo trigger, který dovolí jen posun o jedna.
+     * Změnu vidí jen testy bez obalující transakce (Integration).
+     */
+    public static function moveInvoiceSeries(Company $company, int $next): void
+    {
+        DB::connection(Connections::OWNER)->transaction(function ($owner) use ($company, $next) {
+            $owner->statement('set local session_replication_role = replica');
+            $owner->table('number_series')->where('company_id', $company->id)->where('doc_type', InvoiceType::NAME)->update(['next_no' => $next]);
+        });
     }
 
     /** Vystaví novou fakturu u nové zakázky a vrátí její číslo: další číslo řady faktur letošního roku firmy. */

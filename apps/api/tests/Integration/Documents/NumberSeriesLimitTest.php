@@ -4,7 +4,6 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Internal\NumberSeries;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\CleanDatabase;
@@ -16,16 +15,14 @@ uses(CleanDatabase::class);
 
 /*
  * Mez řady (#48): rok a pořadí na 6 míst dají číslo dokladu a VS o 10 číslicích. K mezi se řada dostane jen
- * posunem pod vlastníkem databáze s vypnutým triggerem, který jinak dovolí jen posun o jedna; proto Integration.
+ * posunem pod vlastníkem databáze ({@see DocumentDrafts::moveInvoiceSeries()}); proto Integration. Souběh na mezi
+ * je v `NumberSeriesConcurrencyTest`.
  */
 
 it('poslední pořadí řady se vystaví, za mezí řada vystavení odmítne a nic nezapečetí', function () {
     $company = Companies::create('Hájek');
     DocumentDrafts::take($company);
-    DB::connection(Connections::OWNER)->transaction(function ($owner) use ($company) {
-        $owner->statement('set local session_replication_role = replica');
-        $owner->table('number_series')->where('company_id', $company->id)->update(['next_no' => NumberSeries::MAX_NUMBER]);
-    });
+    DocumentDrafts::moveInvoiceSeries($company, NumberSeries::MAX_NUMBER);
 
     $last = DocumentDrafts::issue($company, DocumentDrafts::create($company));
     $draft = DocumentDrafts::create($company);

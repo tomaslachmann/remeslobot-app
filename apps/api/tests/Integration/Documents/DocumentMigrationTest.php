@@ -3,6 +3,7 @@
 use App\Domain\Documents\Document;
 use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Units\Unit;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\CheckConstraints;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -37,4 +38,8 @@ it('výčty v CHECKech dokladů se shodují s kódem', function () {
         ->and(CheckConstraints::values('document_lines_unit_check'))->toEqualCanonicalizing(Unit::values())
         // Položku ceníku smí nést položka z ceníku a položka s řečenou cenou (#1224).
         ->and(CheckConstraints::values('document_lines_price_list_item_check'))->toBe(['price_list', 'said']);
+});
+
+it('CHECK snímku je ověřený i nad řádky, které byly před migrací dne vystavení', function () {
+    expect(DB::scalar("select convalidated from pg_constraint where conname = 'documents_snapshot_check'"))->toBeTrue();
 });

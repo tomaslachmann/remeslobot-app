@@ -25,7 +25,8 @@ use Illuminate\Support\Facades\Config;
  * selháním). Odkládá ho po minutě ({@see CueVerdict::postpone()}, budí plánovač) a znovu se ptá; `batched_at` ho tu
  * nezastaví, odklad se opakuje. Když navazující tah do `assistant.cues.follow_up_wait_minutes` od vyřízení karty
  * nevznikne ani neskončí (překážka, `UnrelayedAnswer`, nebo job čeká na cizí tah), podnět pustí: odpověď se neztratí.
- * Odpověď na otázku myšlení ani jiný podnět se jí netýká.
+ * Odpověď na otázku myšlení ani jiný podnět se jí netýká. V registru stojí až za stropy: nad stropem podnět
+ * nejdřív odčeká dávku a teprve po ní ho stráž posoudí (strop počítá od vyřízení karty, ne od `batched_at`).
  */
 final readonly class FollowUpPendingGuard implements CueGuard
 {

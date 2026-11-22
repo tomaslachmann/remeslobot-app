@@ -20,6 +20,7 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\TurnHandoff;
 use App\Domain\Proposals\TurnKey;
+use App\Support\Tenancy\CompanyContext;
 
 /**
  * Předání v odpovědi `reply_customer` (#629): Bára věc nechává na řemeslníkovi tvrzením, které umí
@@ -43,15 +44,18 @@ final readonly class ReplyHandoff
 
     /**
      * Věc necháváme na řemeslníkovi a nic jiného zákazníkovi neříkáme: řeší se před složením odpovědi,
-     * text modelu nikam nejde, kontrola ani místnost „mluvím jen já“ se ho netýkají. `null` = odpověď
-     * pokračuje do {@see ReplyDraft::compose()}, tam se opraví i víc předání v jedné odpovědi.
+     * text modelu nikam nejde, kontrola ani místnost „mluvím jen já“ se ho netýkají. Tak dopadne samotné
+     * předání i předání, u kterého modul druhu text Báry nepustí ani vedle jiných tvrzení
+     * ({@see HandsOff::withholdsReply()}, #64). `null` = odpověď pokračuje do {@see ReplyDraft::compose()},
+     * tam se opraví i víc předání v jedné odpovědi.
      */
     public function handedOff(ToolCall $call, ToolRun $run): ?ToolOutcome
     {
         $resolved = $this->claims($call, $run->turn);
-        $topics = $this->replyClaims->handoffs($resolved);
+        $topics = $this->handoffs($resolved, $run->turn);
+        $alone = count($resolved) === 1 || $this->replyClaims->withheld($resolved) !== [];
 
-        return count($topics) === 1 && count($resolved) === 1 ? $this->handOff($call, $run, $topics[0]) : null;
+        return count($topics) === 1 && $alone ? $this->handOff($call, $run, $topics[0]) : null;
     }
 
     /**
@@ -62,7 +66,7 @@ final readonly class ReplyHandoff
      */
     public function topics(ToolCall $call, AssistantTurn $turn): array
     {
-        return $this->replyClaims->handoffs($this->claims($call, $turn));
+        return $this->handoffs($this->claims($call, $turn), $turn);
     }
 
     /**
@@ -147,6 +151,17 @@ final readonly class ReplyHandoff
     private function claims(ToolCall $call, AssistantTurn $turn): array
     {
         return $this->replyClaims->offersHandoff($call) ? $this->replyClaims->of($call, $turn)[1] : [];
+    }
+
+    /**
+     * Témata předání; modul tématu čte data firmy (volby slevy z nabídky, #64), proto v kontextu firmy tahu.
+     *
+     * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved
+     * @return list<array<string, mixed>>
+     */
+    private function handoffs(array $resolved, AssistantTurn $turn): array
+    {
+        return CompanyContext::run($turn->companyId, fn (): array => $this->replyClaims->handoffs($resolved));
     }
 
     /** Dostane zákazník šablonu předání? Záleží na zdroji tahu (navazující ji neposílá). */

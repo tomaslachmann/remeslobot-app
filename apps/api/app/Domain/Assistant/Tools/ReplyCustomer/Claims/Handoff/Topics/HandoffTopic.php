@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics;
+
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\HandoffClaim;
+use App\Domain\People\Names\NameCase;
+use App\Domain\Proposals\Types\Question\DecisionTopic;
+use App\Support\Registry\Named;
+
+/**
+ * Téma předání (`topic_kind` tvrzení {@see HandoffClaim}, #64): modul v registru {@see HandoffTopics}, jméno je
+ * téma rozhodnutí ({@see DecisionTopic}). Tvrzení ani karta se podle tématu nevětví: co zákazník uslyší, jestli
+ * smí jít ven i text Báry a jaké volby dostane řemeslník, říká modul.
+ */
+interface HandoffTopic extends Named
+{
+    /**
+     * Část věty pro zákazníka vedle jiné odpovědi, v první osobě bez rodu a bez slibu: `%s` je zastupovaný člen
+     * v pádě, který fráze chce („na slevu se zeptám %s“ s genitivem).
+     *
+     * @return array{string, NameCase}
+     */
+    public function phrase(): array;
+
+    /**
+     * Zákazník k tématu dostane jen šablonu předání, i když Bára odpovídá ještě něčím jiným: její slova k němu
+     * nejdou vůbec, takže nemůže nic slíbit, přiznat ani odmítnout.
+     */
+    public function withholdsReply(): bool;
+
+    /**
+     * Pole navíc, která dostane otázka předání pro řemeslníka (třeba volby s částkami). Nabídka už je ověřená
+     * oporou tvrzení: patří zákazníkovi a odešla.
+     *
+     * @param  int|null  $requestedBp  sleva, kterou zákazník chce, v setinách procenta; `null`, když ji neřekl
+     * @return array<string, mixed>
+     */
+    public function questionFields(?int $requestedBp, ?string $quoteId): array;
+}

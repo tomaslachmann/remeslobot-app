@@ -2157,6 +2157,11 @@ export interface components {
                 requested_discount_bp?: number | null;
                 /** Format: uuid */
                 quote_id?: string | null;
+                discount_options?: {
+                    discount_bp: number;
+                    payable: number;
+                    currency: string;
+                }[];
             } | {
                 /** @enum {string} */
                 kind: "appointment_request" | "appointment_unconfirmed";

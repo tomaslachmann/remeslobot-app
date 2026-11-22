@@ -10,11 +10,12 @@ use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Sources\TurnSource;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\HandoffTopic;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\HandoffTopics;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\QuoteClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\TurnHandoff;
-use App\Domain\People\Names\NameCase;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 
 /**
@@ -43,28 +44,18 @@ use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
  * Platí jen nabídka tohoto zákazníka, která už odešla ({@see QuoteClaim::shownTo()}); cizí, neodeslaná nebo
  * vymyšlená se bere jako neřečená a téma zůstává, stejně jako sleva mimo rozsah (moje volba k #634).
  * Jiná nabídka než u čekající karty je jiná věc a založí novou kartu ({@see TurnHandoff::waiting()}).
+ *
+ * Podle tématu se tvrzení nevětví (#64): frázi pro zákazníka, to, jestli smí ven i text Báry, a volby řemeslníka
+ * (u slevy z nabídky částky po slevě) dává modul tématu ({@see HandoffTopics}).
  */
 final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, HandsOff
 {
     public const string NAME = 'handoff';
 
-    /**
-     * Co Bára zákazníkovi řekne vedle jiné odpovědi; první osoba je bez rodu a nic nepřiznává. `%s` je
-     * zastupovaný člen v pádě u fráze („pana Hájka“, „panu Hájkovi“, #1061), bez něj „řemeslník“ jako dosud.
-     *
-     * @var array<string, array{string, NameCase}>
-     */
-    private const array PHRASES = [
-        'discount' => ['na slevu se zeptám %s', NameCase::Genitive],
-        'complaint' => ['reklamaci předám %s', NameCase::Dative],
-        'work_date' => ['na termín práce se zeptám %s', NameCase::Genitive],
-        'other' => ['na to se zeptám %s', NameCase::Genitive],
-    ];
-
     /** Řemeslník už odpověděl; Bára to zákazníkovi řekne sama. */
     private const string ALREADY_ANSWERED = 'Řemeslník už odpověděl, tak mu to znovu nepředávej, nic neodešlo. Řekni zákazníkovi vlastními slovy, co z odpovědi řemeslníka platí. Když ti v ní něco chybí, zeptej se řemeslníka přes ask_tradesman. Když řemeslník nechce, aby se zákazníkovi psalo, zavolej skip_customer_reply.';
 
-    public function __construct(private QuoteClaim $quotes) {}
+    public function __construct(private QuoteClaim $quotes, private HandoffTopics $topics) {}
 
     public function name(): string
     {
@@ -104,14 +95,14 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
     }
 
     /**
-     * Téma hlídá strict schéma; u samotného předání se fráze nepoužije, text nikam nejde. Jméno je ze
-     * scénáře: schválená karta ho skládá znovu nad aktuálním scénářem, takže když se mezitím změní tvary
-     * jména, text se liší a karta neodejde ({@see ReplyClaims::refusal()}, `CHANGED`).
+     * Fráze modulu tématu ({@see HandoffTopic::phrase()}); téma hlídá strict schéma. U samotného předání se
+     * fráze nepoužije, text nikam nejde. Jméno je ze scénáře: schválená karta ho skládá znovu nad aktuálním
+     * scénářem, takže když se mezitím změní tvary jména, text se liší a karta neodejde
+     * ({@see ReplyClaims::refusal()}, `CHANGED`).
      */
     public function phrase(array $claim, ScriptContent $script): ?string
     {
-        $topic = $claim['topic_kind'] ?? null;
-        $phrase = is_string($topic) ? self::PHRASES[$topic] ?? null : null;
+        $phrase = $this->topicOf($claim)?->phrase();
 
         return $phrase === null ? null : sprintf($phrase[0], $script->principal()->in($phrase[1]));
     }
@@ -143,16 +134,39 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
         return $claim['topic_kind'] === 'other' && self::discount($claim) === null;
     }
 
-    /** Nabídku ověřila opora ({@see support()}) nad daty firmy; z tvrzení modelu se sama nebere. */
+    /**
+     * Nabídku ověřila opora ({@see support()}) nad daty firmy; z tvrzení modelu se sama nebere. Pole navíc
+     * (volby s částkou) dá modul tématu ({@see HandoffTopic::questionFields()}).
+     */
     public function topic(array $claim, array $support): array
     {
         $content = is_array($support['content'] ?? null) ? $support['content'] : [];
+        $discount = self::discount($claim);
+        $quote = is_string($content['quote_id'] ?? null) ? $content['quote_id'] : null;
 
         return [
             'topic_kind' => $claim['topic_kind'],
-            'requested_discount_bp' => self::discount($claim),
-            'quote_id' => is_string($content['quote_id'] ?? null) ? $content['quote_id'] : null,
+            'requested_discount_bp' => $discount,
+            'quote_id' => $quote,
+            ...($this->topicOf($claim)?->questionFields($discount, $quote) ?? []),
         ];
+    }
+
+    public function withholdsReply(array $claim): bool
+    {
+        return $this->topicOf($claim)?->withholdsReply() ?? false;
+    }
+
+    /**
+     * Modul tématu tvrzení; `null` u tématu, které registr nezná (strict schéma ho nepustí).
+     *
+     * @param  array<string, mixed>  $claim
+     */
+    private function topicOf(array $claim): ?HandoffTopic
+    {
+        $topic = $claim['topic_kind'] ?? null;
+
+        return is_string($topic) ? $this->topics->find($topic) : null;
     }
 
     /**

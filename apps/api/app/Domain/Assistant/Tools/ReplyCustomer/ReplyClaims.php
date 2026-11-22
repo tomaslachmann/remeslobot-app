@@ -195,7 +195,7 @@ final readonly class ReplyClaims implements ApprovedClaims
     /**
      * Nejpřísnější rozhodnutí tříd rizika druhů tvrzení ({@see ClaimKind::riskType()}) za aktéra
      * v rozsahu zákazníka `$personId`; `null` = žádné tvrzení, nebo některé bez opory (o odpovědi
-     * pak rozhodne nástroj podle druhu). Podle druhu se nevětví.
+     * pak rozhodne nástroj podle druhu). Zadržené předání ({@see withheld()}) rozhoduje samo. Podle druhu se nevětví.
      *
      * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved  z {@see of()}
      */
@@ -203,7 +203,7 @@ final readonly class ReplyClaims implements ApprovedClaims
     {
         $strictest = null;
 
-        foreach ($resolved as ['kind' => $kind, 'support' => $support]) {
+        foreach ($this->withheld($resolved) ?: $resolved as ['kind' => $kind, 'support' => $support]) {
             if ($kind === null || $support === null) {
                 return null;
             }
@@ -212,6 +212,18 @@ final readonly class ReplyClaims implements ApprovedClaims
         }
 
         return $strictest;
+    }
+
+    /**
+     * Předání s oporou, u kterých zákazník dostane jen šablonu ({@see HandsOff::withholdsReply()}, #64): text Báry
+     * nikam nejde, takže o odpovědi rozhodují jen ona.
+     *
+     * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $resolved  z {@see of()}
+     * @return list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>
+     */
+    public function withheld(array $resolved): array
+    {
+        return array_values(array_filter($resolved, fn (array $item): bool => $item['kind'] instanceof HandsOff && $item['support'] !== null && $item['kind']->withholdsReply($item['claim'])));
     }
 
     /** Nechává Bára v odpovědi něco na řemeslníkovi? Bez čtení scénáře, ptá se jen na druh. */

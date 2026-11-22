@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\Handoff;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
@@ -22,10 +23,11 @@ use App\Support\Registry\Named;
  * - `topic_kind`, `requested_discount_bp`, `quote_id`: nepovinné, když to Bára předala sama tvrzením
  *   `handoff` (#629): o čem má řemeslník rozhodnout a jakou slevu zákazník chce (setiny procenta).
  *   Téma je i téma rozhodnutí karty ({@see DecisionTopic}, #1181); záloha tahu ho nemá.
+ * - `discount_options`: nepovinné volby s částkou (#64), které složil modul tématu nad odeslanou nabídkou: sleva
+ *   v setinách procenta (0 = bez slevy), částka k zaplacení po ní v haléřích a měna. Karta se podle tématu
+ *   nevětví, možnosti jsou prostě tyhle volby.
  *
  * Tah je v `proposals.turn_id`.
- *
- * TODO(#64): volby s částkami složí až #64; téma a slevu ukáže karta v aplikaci s #712.
  */
 final readonly class HandoffContent extends QuestionContentModule
 {
@@ -33,6 +35,9 @@ final readonly class HandoffContent extends QuestionContentModule
 
     /** O čem má řemeslník rozhodnout (návrh §2.2): sdílený výčet témat rozhodnutí (#1181). */
     public const array TOPICS = DecisionTopic::TOPICS;
+
+    /** Pole voleb s částkou (#64). */
+    public const string DISCOUNT_OPTIONS = 'discount_options';
 
     private const int MAX_DISCOUNT_BP = 10000;
 
@@ -54,6 +59,21 @@ final readonly class HandoffContent extends QuestionContentModule
             'topic_kind' => PayloadSchema::names(...self::TOPICS),
             'requested_discount_bp' => ['type' => ['integer', 'null'], 'minimum' => 1, 'maximum' => self::MAX_DISCOUNT_BP],
             'quote_id' => PayloadSchema::NULLABLE_ID,
+            self::DISCOUNT_OPTIONS => PayloadSchema::listOf(self::discountOption()),
+        ]);
+    }
+
+    /**
+     * Volba s částkou v seznamu `discount_options`.
+     *
+     * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
+     */
+    private static function discountOption(): array
+    {
+        return PayloadSchema::object([
+            'discount_bp' => ['type' => 'integer', 'minimum' => 0, 'maximum' => self::MAX_DISCOUNT_BP],
+            'payable' => ['type' => 'integer'],
+            'currency' => PayloadSchema::TEXT,
         ]);
     }
 
@@ -117,11 +137,52 @@ final readonly class HandoffContent extends QuestionContentModule
         if (! self::validDiscount($payload['requested_discount_bp'] ?? null)) {
             throw new Rejection($code, 'Sleva je celé číslo v setinách procenta od 1 do 10000, nebo null.');
         }
+        $options = $payload[self::DISCOUNT_OPTIONS] ?? [];
+        if (! is_array($options) || ! array_is_list($options)) {
+            throw new Rejection($code, 'Volby slevy jsou seznam.');
+        }
+        foreach ($options as $option) {
+            /** @var array<string, mixed> $option */
+            $option = is_array($option) ? $option : [];
+            PayloadSchema::only($option, self::discountOption(), $code);
+            $discount = PayloadFields::count($option, 'discount_bp', $code);
+            $payable = $option['payable'];
+            PayloadFields::text($option, 'currency', $code);
+            if ($discount > self::MAX_DISCOUNT_BP || ! is_int($payable)) {
+                throw new Rejection($code, 'Volba slevy má slevu od 0 do 10000 setin procenta a celočíselnou částku.');
+            }
+        }
     }
 
+    /**
+     * Volby s částkou slovy, jak je řemeslník uvidí a jak je Bára uslyší jako jeho odpověď: „Po slevě 10 %:
+     * 6 300 Kč“, „Bez slevy: 7 000 Kč“. Bez voleb jen vlastní slova.
+     */
     public function options(array $payload): array
     {
-        return [];
+        /** @var list<array{discount_bp: int, payable: int, currency: string}> $options validate() hlídá tvar */
+        $options = $payload[self::DISCOUNT_OPTIONS] ?? [];
+
+        return array_map(fn (array $option): string => ($option['discount_bp'] === 0 ? 'Bez slevy' : 'Po slevě '.self::percent($option['discount_bp']))
+            .': '.SpokenAmount::of($option['payable'], $option['currency']), $options);
+    }
+
+    /** Procenta ze setin procenta: „10 %“, „12,5 %“. */
+    private static function percent(int $basisPoints): string
+    {
+        $hundredths = $basisPoints % 100;
+
+        return intdiv($basisPoints, 100).($hundredths === 0 ? '' : ','.rtrim(sprintf('%02d', $hundredths), '0')).' %';
+    }
+
+    /**
+     * Vybraná volba je odpověď, kterou chce zákazník slyšet: Bára mu ji předá sama, stejně jako tlačítko u otázky
+     * z `ask_tradesman` (#810), a slevu pošle přes kartu (`relayed_discount`). Vlastní slova u předání zůstávají
+     * na rozhovoru s řemeslníkem (#616).
+     */
+    public function relaysAnswer(array $answer): bool
+    {
+        return is_string($answer['option'] ?? null);
     }
 
     public function command(array $payload, array $answer): null

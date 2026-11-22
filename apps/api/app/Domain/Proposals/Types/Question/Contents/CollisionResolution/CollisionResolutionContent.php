@@ -174,6 +174,16 @@ final readonly class CollisionResolutionContent extends QuestionContentModule
         return DecisionTopic::WORK_DATE;
     }
 
+    /**
+     * Kartu zakládá myšlení probuzené událostí srážky, mimo tah zákazníka, který termín podržel: tah se o ní dozví
+     * z výsledku nástroje podržení (`ToolOutcome::$pendingQuestion`) a druhou kartu k termínu nepoloží (#1181). Odkaz
+     * na kartu, která už čeká (`ALREADY_PROPOSED`), `pendingQuestion` nenese, takže se k tématu nepočítá (review #1343, L2).
+     */
+    public function raisedOutsideTurn(): bool
+    {
+        return true;
+    }
+
     /** Bára se ptá a čeká: odpověď tlačítkem i vlastními slovy je odpověď na větu karty i s důvodem. */
     public function spokenQuestion(array $payload): ?string
     {

@@ -164,7 +164,7 @@ final readonly class TurnQuestion
      * Položil už tah řemeslníkovi z volání nástroje otázku, která nahrazuje předání? Rozhoduje modul
      * obsahu ({@see QuestionContent::replacesHandoff()}), ne druh (#345 Q2). Počítají se otázky
      * z volání tahu i otázky, které volání zajistilo mimo tah a které ještě nemusí existovat
-     * (otázka srážky z konzumenta logu, {@see ToolOutcome::$pendingQuestion}). Otázka z dřívějšího
+     * (návrh řešení srážky z myšlení, {@see ToolOutcome::$pendingQuestion}). Otázka z dřívějšího
      * tahu se počítá jen při výslovném odkazu na čekání v aktuálním tahu, ať má obsah jakýkoli:
      * to, co zákazník chtěl dřív, u řemeslníka už je a nové pokryje oznámení z {@see self::waiting()}.
      * Obsah, který registr nezná, předání nenahradí (fail-closed).
@@ -192,7 +192,7 @@ final readonly class TurnQuestion
      * znění, na co se tah ptal, jak ho říká modul obsahu ({@see QuestionContent::plainQuestion()}, #1179, #1235: bez pokynu pro Báru), aby kontrola
      * poznala, k jaké věci otázka je; nic dalšího nedokládá. Krok nese jen druh odkazu, proto
      * čekající otázky toho druhu; každá je u řemeslníka doopravdy, takže opora je pravdivá. Otázka, která
-     * ještě nevznikla (srážka z konzumenta logu), je prázdný obsah: čeká, co přesně, tah neví.
+     * ještě nevznikla (návrh řešení srážky z myšlení), je prázdný obsah: čeká, co přesně, tah neví.
      *
      * @return list<array<string, mixed>>
      */

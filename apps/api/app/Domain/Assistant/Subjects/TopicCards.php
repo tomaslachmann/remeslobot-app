@@ -81,10 +81,11 @@ final readonly class TopicCards
     /**
      * Druh otázky k tématu `$topic`, kterou volání tahu zajistilo mimo tah a která ještě nemusí existovat
      * ({@see ToolOutcome::$pendingQuestion}, {@see QuestionContent::raisedOutsideTurn()}:
-     * srážka z konzumenta logu po podržení), nebo `null`. Podle tématu modulu obsahu. Odkaz kroku na existující kartu
-     * (odmítnutí pravidlem jedna karta k tématu, `waiting_for`) se nepočítá: když ji řemeslník mezitím vyřídil,
-     * otázka smí vzniknout, a obnova volání složí výsledek ze stejných dat. Okraj: otázka srážky, kterou řemeslník
-     * vyřídí ještě v běhu tahu, se počítá dál. Jediné místo pro `ask_tradesman` i předání z tvrzení `handoff`.
+     * návrh řešení srážky z myšlení po podržení), nebo `null`. Podle tématu modulu obsahu. Odkaz kroku na existující kartu
+     * (odmítnutí pravidlem jedna karta k tématu, `waiting_for`, čekající karta řešení srážky `ALREADY_PROPOSED`) se
+     * nepočítá: když ji řemeslník mezitím vyřídil, otázka smí vzniknout, a obnova volání složí výsledek ze stejných dat.
+     * Nástroj řešení srážky proto k existující kartě `pendingQuestion` nenese. Okraj: karta řešení srážky, na kterou
+     * odkázalo pravidlo jedna karta k tématu a kterou řemeslník vyřídí ještě v běhu tahu, se počítá dál. Jediné místo pro `ask_tradesman` i předání z tvrzení `handoff`.
      */
     public function securedInTurn(AssistantTurn $turn, string $topic): ?string
     {

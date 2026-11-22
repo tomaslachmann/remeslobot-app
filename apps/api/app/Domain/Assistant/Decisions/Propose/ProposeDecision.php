@@ -59,9 +59,9 @@ final readonly class ProposeDecision implements GateDecision
 
     /**
      * Návrh skládá nástroj ({@see TurnTool::defer()}), u odpovědi zákazníkovi i s kontrolou tvrzení
-     * (#630): neúspěšný návrh spotřebuje pokus nástroje jako provedení a karta s odpovědí se do stropu
-     * volání nepočítá, stejně jako odeslaná odpověď. U ostatních nástrojů nic nemění: strop počítá
-     * každé jejich volání a pokusy hlídá jen nástroj na odpověď.
+     * (#630): neúspěšný návrh spotřebuje pokus nástroje jako provedení a karta s odpovědí se do rady k počtu
+     * volání (`TurnMode::toolCallAdvice()`) nepočítá, stejně jako odeslaná odpověď. U ostatních nástrojů nic
+     * nemění: rada počítá každé jejich volání a pokusy hlídá jen nástroj na odpověď.
      */
     public function runsTool(): bool
     {

@@ -23,7 +23,7 @@ use Carbon\CarbonImmutable;
  * třída rizika, režim, obnova po pádu a zápis přes {@see RecordDecision}. Jedno rozhodnutí končí
  * tah. Nástroj dodá jen definici, text po zápisu ({@see self::recorded()}) a případně čas.
  *
- * `stay_silent` je nástroj na odpověď Hlídače a do stropu volání se nepočítá, proto neúspěšná podání
+ * `stay_silent` je nástroj na odpověď Hlídače a do rady k počtu volání se nepočítá, proto neúspěšná podání
  * hlídá počítadlo pokusů ({@see AnswerAttempts}, jako `reply_customer`): s posledním pokusem tah skončí
  * a bez rozhodnutí ho dokončí záloha `no_decision`. Model tak nemůže zkoušet donekonečna.
  */

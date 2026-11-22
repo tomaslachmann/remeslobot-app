@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
@@ -18,8 +19,11 @@ use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
+use App\Domain\Proposals\Actions\RestoreProposal;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\TurnCardCap;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -46,6 +50,8 @@ use Tests\Support\Proposals;
  * | Situace | Výsledek |
  * |---|---|
  * | dnes 5 karet Hlídače, myšlení chce šestou | karta nevznikne s textem stropu, podnět subjektu se sloučí do večerní porady |
+ * | schválení z myslícího tahu na plném stropu | nevznikne, jako otázka |
+ * | nástupce a obnovená otázka na plném stropu | vzniknou, strop zůstane 5 |
  * | dnes 4 karty Hlídače | pátá vznikne |
  * | 5 oznámení, karty z tahu řemeslníka, karty ze včerejška | do stropu se nepočítají |
  * | strop 1, karta ve 23:50 a v 0:30 Prahy (= 23:30 UTC předchozího dne) | 0:30 patří do nového dne firmy |
@@ -70,10 +76,14 @@ beforeEach(function () {
     $this->room = ReplyTurns::room($this->company);
 });
 
-/** Karta `$type` založená tahem `$turnId` (výchozí je nový doběhlý tah v režimu `$mode`). */
-function capCard(Company $company, string $room, AssistantMode $mode = AssistantMode::Watcher, string $type = 'question', ?string $turnId = null): Result
+/**
+ * Karta `$type` založená tahem `$turnId` (výchozí je nový doběhlý tah v režimu `$mode`).
+ *
+ * @param  array<string, mixed>|null  $payload
+ */
+function capCard(Company $company, string $room, AssistantMode $mode = AssistantMode::Watcher, string $type = 'question', ?string $turnId = null, ?array $payload = null): Result
 {
-    $payload = $type === 'question' ? ['kind' => 'text', 'text' => 'Mám Novákovi nabídnout čtvrtek? '.Str::random(6)] : ['text' => 'Novák nezaplatil. '.Str::random(6)];
+    $payload ??= $type === 'question' ? ['kind' => 'text', 'text' => 'Mám Novákovi nabídnout čtvrtek? '.Str::random(6)] : ['text' => 'Novák nezaplatil. '.Str::random(6)];
 
     return Proposals::send($company, Proposals::make($type, $payload, $room, turnId: $turnId ?? Turns::finished($company, $mode, $room)));
 }
@@ -147,7 +157,37 @@ it('dnes 5 karet Hlídače: šestá nevznikne a věc dostane večerní porada', 
         ->and($overflows[0]->source_ref)->toBe(DeferCardToBriefing::sourceRef($turn))
         ->and([$overflows[0]->kind, $overflows[0]->subject_type, $overflows[0]->subject_id])->toBe([CueKind::Revisit, 'room', $this->room])
         ->and($overflows[0]->status)->toBe(CueStatus::Merged)
-        ->and(capBriefingOf($this->company, $overflows[0]))->toBe('briefing:evening:2026-11-09');
+        ->and(capBriefingOf($this->company, $overflows[0]))->toBe('briefing:evening:2026-11-09')
+        ->and(array_map(fn (array $event) => $event['payload']['guard'], CompanyActions::events($this->company, 'assistant.cue_updated')))->toBe([DailyCardCap::NAME]);
+});
+
+it('schválení z myslícího tahu je karta: na plném stropu nevznikne', function () {
+    Proposals::registerTestModules();
+    capCards($this->company, $this->room, 5);
+
+    $refused = capCard($this->company, $this->room, type: ApprovalType::NAME, payload: ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => []]]);
+
+    expect($refused->rejectionCode(''))->toBe(TurnCardCap::CODE)
+        ->and(capTypes($this->company))->not->toContain(ApprovalType::NAME)
+        ->and(capOverflows($this->company))->toHaveCount(1);
+});
+
+it('nástupce a obnovená otázka na plném stropu vzniknou a kartu nepřidají', function () {
+    capCards($this->company, $this->room, 4);
+    $turn = Turns::finished($this->company, AssistantMode::Watcher, $this->room);
+    $original = Proposals::id(capCard($this->company, $this->room, turnId: $turn, payload: ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']]));
+    $replacement = Proposals::make('question', ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům? Spěchá to.', 'options' => ['zítra']], $this->room, turnId: $turn);
+    $actor = Actor::assistant($this->company->id);
+
+    $superseded = app(DomainProposals::class)->supersede($actor, $original, $replacement);
+    $successor = Proposals::id($superseded);
+    expect(app(DomainProposals::class)->withdraw($actor, $successor, 'test:withdraw:'.$successor)->ok())->toBeTrue();
+    $restored = CompanyActions::run($this->company, new RestoreProposal($original, $successor, $successor));
+
+    expect($superseded->ok())->toBeTrue()
+        ->and($restored->ok())->toBeTrue()
+        ->and(capOn($this->company, '2026-11-09'))->toBe(5)
+        ->and(capOverflows($this->company))->toBe([]);
 });
 
 it('dnes 4 karty Hlídače: pátá vznikne', function () {
@@ -171,7 +211,7 @@ it('oznámení, karty z tahu řemeslníka a včerejší karty se do stropu nepo�
 });
 
 it('den stropu je den firmy: karta v 0:30 Prahy patří do nového dne, i když je v UTC ještě předchozí', function () {
-    Config::set('assistant.cues.company_daily_cards', 1);
+    Config::set('assistant.cards.company_daily', 1);
     $this->travelTo(Appointments::at('2026-11-08 23:50'));
     $late = capCard($this->company, $this->room);
     $this->travelTo(Appointments::at('2026-11-09 00:30'));
@@ -202,7 +242,7 @@ it('tah na plném stropu proběhne: podnět vezme, otázku strop odmítne, ozná
 });
 
 it('tah pod stropem se zeptá dvakrát: druhou otázku strop odmítne', function () {
-    Config::set('assistant.cues.company_daily_cards', 1);
+    Config::set('assistant.cards.company_daily', 1);
     capEvent($this->company, $this->room);
     $model = FakeModel::swap([
         Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Nabídnu Novákovi čtvrtek?'], id: 'call_first'),
@@ -289,7 +329,7 @@ it('dva souběžné tahy na 4 kartách skončí na 5 kartách', function () {
 });
 
 it('na plném stropu se ptá Bára v rozhovoru s řemeslníkem: karta vznikne', function () {
-    Config::set('assistant.cues.company_daily_cards', 0);
+    Config::set('assistant.cards.company_daily', 0);
     $scene = Appointments::scene();
     $model = TradesmanTurns::ask($scene, 'Zeptej se mě na čtvrtek.', [
         Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Platí čtvrtek u Nováků?'], id: 'call_ask'),

@@ -20,6 +20,9 @@ use App\Domain\Company\Company;
  * podnět `revisit` subjektu tahu sloučený do porady stejně jako podnět nad stropem tahů ({@see CueVerdict::mergeInto()}).
  * Porada ho dostane jako vstup s `merged_from`, takže ví, nad kým se zamyslet. Jeden podnět na tah (zdroj
  * `card_cap:{turn_id}`), i když tah narazí víckrát. Ve večerní poradě samotné je nejbližší čekající ta další.
+ *
+ * Podnět nese jen subjekt, ne znění karty: u porady na plném stropu je subjektem firma, takže věc drží jen oznámení,
+ * které má podle {@see DailyCardCap::FULL} poslat model. TODO(#746): eval „porada na plném stropu věc řekne oznámením“.
  */
 final readonly class DeferCardToBriefing implements Action, Free
 {

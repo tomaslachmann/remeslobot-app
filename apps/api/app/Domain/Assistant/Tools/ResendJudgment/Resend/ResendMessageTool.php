@@ -9,16 +9,15 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Resends\ResendItems;
+use App\Domain\Assistant\Tools\ConditionalOffer;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\HardCap\HardCapReached;
 use App\Domain\Assistant\Tools\ResendJudgment\JudgedMessages;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Rooms\Outbound\Actions\RequeueJudgedMessage;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
-use App\Domain\SpendingCap\Cap\SpendingCap;
-use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -27,18 +26,17 @@ use App\Support\Tenancy\CompanyContext;
  * (ADR 0041); kód jen hlídá, že nad zprávou úsudek čeká ({@see JudgedMessages}). Zpráva se zařadí jako nový pokus
  * bez okna na vrácení ({@see RequeueJudgedMessage}); tiché hodiny, zeď a stropy platí při převzetí dál.
  *
- * Nad tvrdým stropem útraty myslící tah nepředá #36 žádnou zprávu zákazníkovi (zakladatel u #196): nástroj se dál
- * nabízí (nástroje tahu se filtrují jen podle režimu) a odmítne až provedení. Výsledek nese schválenou kartu, takže
- * tah, který jen poslal zprávu, zapíše `acted` k ní.
+ * Nad tvrdým stropem útraty myslící tah nepředá #36 žádnou zprávu zákazníkovi (zakladatel u #196): tahu, který začne
+ * nad ním, se nástroj nenabízí ({@see offered()}), a tahu, který ho přejde uprostřed, provedení odmítne. Obojí je
+ * jedna kontrola ({@see HardCapReached}). Výsledek nese schválenou kartu, takže tah, který jen poslal zprávu, zapíše
+ * `acted` k ní.
  *
  * S povolenou oblastí („proveď a oznam“) dostane řemeslník oznámení z výsledku (`notice`), jako u sousedních nástrojů
  * téže třídy rizika; bez povolení se oznámení nezakládá.
  *
- * TODO(#227): pojistka tvrdého stropu je stejná jako `TemplateGuards` z #1286 (šablona zákazníkovi z přemýšlení);
- * až bude v main, převezmou obě jednu sdílenou pojistku Hlídače.
  * TODO(#746): popis nástroje a výsledky jsou nový text pro model; eval případ 1 („nic mi nepřišlo“ → poslat) chybí.
  */
-final readonly class ResendMessageTool implements TurnTool
+final readonly class ResendMessageTool implements ConditionalOffer
 {
     public const string NAME = 'resend_message';
 
@@ -82,6 +80,12 @@ final readonly class ResendMessageTool implements TurnTool
         return null;
     }
 
+    /** Nad tvrdým stropem útraty se tahu nenabízí (zakladatel u #196); pod ním ano. */
+    public function offered(AssistantTurn $turn): bool
+    {
+        return ! HardCapReached::for($turn);
+    }
+
     /** Jen Hlídač: úsudek vzniká v myšlení nad místností. */
     public function modes(): array
     {
@@ -118,7 +122,7 @@ final readonly class ResendMessageTool implements TurnTool
         if ($judged === null) {
             return ToolOutcome::error(JudgedMessages::NOT_PENDING);
         }
-        if (CompanyContext::run($turn->companyId, fn (): SpendingCapState => app(SpendingCap::class)->state($turn->companyId)) === SpendingCapState::Hard) {
+        if (HardCapReached::for($turn)) {
             return ToolOutcome::error(self::OVER_CAP);
         }
 

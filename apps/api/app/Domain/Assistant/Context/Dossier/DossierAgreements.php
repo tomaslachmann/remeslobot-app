@@ -29,7 +29,7 @@ final readonly class DossierAgreements
         .'(zakázka, člověk, role, firma), na stejném rozsahu ta novější):';
 
     /** Pokyn za dohodou: věta je řemeslníkova, Bára z ní potřebuje vědět, co má dělat sama (review #449). */
-    private const string FOLLOW = 'Řiď se tím, jak to řemeslník chce.';
+    public const string FOLLOW = 'Řiď se tím, jak to řemeslník chce.';
 
     public function __construct(private RulesInEffect $rules, private RuleKinds $kinds) {}
 

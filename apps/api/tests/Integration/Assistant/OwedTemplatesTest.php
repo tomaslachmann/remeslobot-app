@@ -25,6 +25,7 @@ use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
@@ -38,7 +39,7 @@ use Tests\Support\Rooms;
  * | zákazník napsal a nic nedostal | dluží se |
  * | šablona k téže zprávě čeká, odešla, je vrácená řemeslníkem nebo stažená s rozhodnutím nebo kartou | nedluží se |
  * | šablona k téže zprávě nedoručená nebo stažená vrácením přiřazení (`room_unassigned`, review #1277 S1) | dluží se znovu |
- * | zákazník má slib (předání nebo potvrzení přijetí), karta řemeslníkovi čeká a napsal znovu | druhý slib se nedluží |
+ * | zákazník má slib (předání nebo potvrzení přijetí), karta řemeslníkovi čeká (v místnosti nebo nad jeho zakázkou) a napsal znovu | druhý slib se nedluží |
  * | totéž bez čekající karty | dluží se |
  * | karta z téhož tahu čeká | nepočítá se, dluží se; nástupce dřívější karty z téhož tahu se počítá, nedluží se |
  * | k téže zprávě vrácená jiná šablona | pokusem o tuhle šablonu není, dluží se |
@@ -94,22 +95,25 @@ it('potvrzení k téže zprávě už je: nedluží se, ani vrácené či stažen
     'nedoručené' => [OutboundStatus::Failed, true],
 ]);
 
-it('zákazník má slib, karta čeká a napsal znovu: druhý slib v žádné podobě nedostane, bez karty ano', function (string $first, string $second, bool $card) {
+it('zákazník má slib, karta čeká a napsal znovu: druhý slib v žádné podobě nedostane, bez karty ano', function (string $first, string $second, ?string $card) {
     $company = Companies::create('Hájek podlahy');
     $customer = Outbound::customer($company);
-    if ($card) {
-        Proposals::question($company, $customer['room']);
-    }
+    match ($card) {
+        'room' => Proposals::question($company, $customer['room']),
+        // Karta nad zakázkou zákazníka (myšlení nad zakázkou, review #1261 L2) se počítá i v rozhovoru se zákazníkem.
+        'job' => Proposals::raise($company, 'question', ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']], Jobs::create($company, $customer['person']), subjectType: 'job'),
+        null => null,
+    };
     $promise = $first === HandoffTemplate::NAME ? new HandoffTemplate : new ReceiptConfirmationTemplate;
     expect(Outbound::send($company, $customer['room'], $promise, InitiatedBy::Handoff, $customer['input'])->ok())->toBeTrue();
     $again = Outbound::write($company, $customer);
 
-    expect(owedTemplate($company, $customer['room'], $second, $again))->toBe(! $card);
+    expect(owedTemplate($company, $customer['room'], $second, $again))->toBe($card === null);
 })->with([
     'předání, pak potvrzení' => [HandoffTemplate::NAME, ReceiptConfirmationTemplate::NAME],
     'potvrzení, pak předání' => [ReceiptConfirmationTemplate::NAME, HandoffTemplate::NAME],
     'potvrzení, pak potvrzení' => [ReceiptConfirmationTemplate::NAME, ReceiptConfirmationTemplate::NAME],
-])->with(['karta čeká' => true, 'bez karty' => false]);
+])->with(['karta čeká' => 'room', 'karta nad zakázkou zákazníka čeká' => 'job', 'bez karty' => null]);
 
 it('karta z téhož tahu slib nezadrží, nástupce dřívější karty ano', function (bool $successor) {
     $company = Companies::create('Hájek podlahy');

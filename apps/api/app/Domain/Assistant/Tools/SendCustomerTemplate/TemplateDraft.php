@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\SendCustomerTemplate;
+
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
+use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
+use App\Domain\Assistant\Internal\TurnRecord;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffers;
+use App\Domain\Company\Principal\CustomerPersonas;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\ApprovedTemplates;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
+use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
+use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use LogicException;
+
+/**
+ * Zpráva ze šablony z myšlení složená z volání `send_customer_template` (#227): nabídka z katalogu, ID záznamů
+ * k tvrzením, tvrzení ověřená modulem nabídky proti skutečnosti a text vykreslený personou firmy. Totéž skládá
+ * provedení, karta „navrhni“ i schválení karty ({@see ApprovedTemplates}): řemeslník schválil text, který viděl,
+ * a zpráva odejde, jen když z aktuálních hodnot vyjde stejně. Model dává jen `template_id` a ID záznamů.
+ *
+ * @phpstan-import-type Focus from DossierSubject
+ */
+final readonly class TemplateDraft implements ApprovedTemplates
+{
+    public const string CHANGED = 'Údaj ve schválené zprávě už neplatí.';
+
+    public function __construct(private TemplateOffers $offers, private MessageTemplates $templates, private CustomerPersonas $personas) {}
+
+    /** Nabídka z katalogu podle `template_id` volání, nebo `null` (šablona mimo katalog). */
+    public function offer(ToolCall $call): ?TemplateOffer
+    {
+        $templateId = $call->input['template_id'] ?? null;
+
+        return is_string($templateId) ? $this->offers->find($templateId) : null;
+    }
+
+    /**
+     * ID záznamů podle druhu tvrzení, nebo `null`, když druhy nejsou přesně ty, které šablona chce.
+     *
+     * @return array<string, string>|null
+     */
+    public function ids(ToolCall $call, TemplateOffer $offer): ?array
+    {
+        $claims = $call->input['claims'] ?? null;
+        $ids = [];
+        foreach (is_array($claims) ? $claims : [null] as $claim) {
+            $kind = is_array($claim) ? ($claim['kind'] ?? null) : null;
+            $id = is_array($claim) ? ($claim['id'] ?? null) : null;
+            if (! is_string($kind) || ! is_string($id) || isset($ids[$kind])) {
+                return null;
+            }
+            $ids[$kind] = $id;
+        }
+        $wanted = $offer->claimKinds();
+        $given = array_keys($ids);
+        sort($wanted);
+        sort($given);
+
+        return $given === $wanted ? $ids : null;
+    }
+
+    /**
+     * Ohnisko složky subjektu `$subjectType`/`$subjectId`, nebo `null`, když subjekt mezitím zmizel. Čte ve firmě.
+     *
+     * @return Focus|null
+     */
+    public function focus(string $companyId, string $subjectType, string $subjectId): ?array
+    {
+        return CompanyContext::run($companyId, function () use ($subjectType, $subjectId): ?array {
+            try {
+                return app(DossierSubjects::class)->get($subjectType)->focus($subjectId);
+            } catch (ModelNotFoundException) {
+                return null;
+            }
+        });
+    }
+
+    /**
+     * Tvrzení, text a platnost zprávy ze šablony nabídky `$offer`, nebo proč neodejde (odmítnutí modulu nabídky). Čte
+     * ve firmě volajícího.
+     *
+     * @param  array<string, string>  $ids
+     * @param  Focus  $focus
+     * @return array{claims: list<TemplateClaim>, text: string, valid_until: CarbonImmutable|null}|string
+     */
+    public function compose(string $companyId, TemplateOffer $offer, array $ids, array $focus): array|string
+    {
+        $claims = $offer->claims($ids, $focus);
+        if (is_string($claims)) {
+            return $claims;
+        }
+        $rendered = $this->templates->render($offer->name(), ...$claims);
+
+        return ['claims' => $claims, 'text' => $rendered->text($this->personas->of($companyId)), 'valid_until' => $rendered->validUntil()];
+    }
+
+    /**
+     * Při schválení karty: tvrzení se ověří znovu nad subjektem tahu, který kartu založil, a šablona musí vyjít přesně
+     * jako text na kartě. Zmizelý tah, subjekt nebo šablona mimo katalog je změna, zpráva neodejde.
+     */
+    public function refusal(string $companyId, string $proposalId, array $reply): ?string
+    {
+        return $this->approved($companyId, $proposalId, $reply) === null ? self::CHANGED : null;
+    }
+
+    /** Klíč z nabídky (u termínu s jeho ID) a lhůta šablony, stejně jako při provedení (review #1314 S1). */
+    public function delivery(string $companyId, string $proposalId, string $key, array $reply): array
+    {
+        $approved = $this->approved($companyId, $proposalId, $reply) ?? throw new LogicException('Schválená zpráva ze šablony se nedá složit; refusal() ji měl odmítnout.');
+
+        return ['key' => $approved['offer']->messageKey($approved['ids'], $key), 'valid_until' => $approved['valid_until']];
+    }
+
+    /**
+     * Nabídka, ID záznamů a platnost zprávy z odpovědi `$reply` karty `$proposalId`, když z aktuálních hodnot nad
+     * subjektem tahu, který kartu založil, vyjde přesně text z karty; jinak `null` (zmizelý tah, subjekt, šablona mimo
+     * katalog, tvrzení neplatí nebo jiný text).
+     *
+     * @param  array<string, mixed>  $reply
+     * @return array{offer: TemplateOffer, ids: array<string, string>, valid_until: CarbonImmutable|null}|null
+     */
+    private function approved(string $companyId, string $proposalId, array $reply): ?array
+    {
+        return CompanyContext::run($companyId, function () use ($companyId, $proposalId, $reply): ?array {
+            $turnId = Proposal::query()->whereKey($proposalId)->value('turn_id');
+            $turn = is_string($turnId) ? TurnRecord::query()->find($turnId) : null;
+            $template = $reply['template'] ?? null;
+            $offer = is_string($template) ? $this->offers->find($template) : null;
+            $focus = $turn instanceof TurnRecord ? $this->focus($companyId, $turn->subject_type, $turn->subject_id) : null;
+            /** @var array<string, string> $ids TemplateReply::validate() hlídá objekt s řetězci */
+            $ids = $reply['ids'] ?? [];
+            $draft = $offer === null || $focus === null ? null : $this->compose($companyId, $offer, $ids, $focus);
+
+            return $offer !== null && is_array($draft) && $draft['text'] === ($reply['text'] ?? null) ? ['offer' => $offer, 'ids' => $ids, 'valid_until' => $draft['valid_until']] : null;
+        });
+    }
+}

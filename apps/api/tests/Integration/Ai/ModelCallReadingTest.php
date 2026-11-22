@@ -55,7 +55,7 @@ function downgradeFormat(string $callId): void
 }
 
 it('zapíše request i response v kanonickém formátu s verzí', function () {
-    FakeModel::swap([Reply::withToolCall('preda_remeslnikovi', [], text: 'Předám to.', id: 'call_1', usage: new Usage(10, 5))]);
+    FakeModel::swap([Reply::withToolCall('hand_to_tradesman', [], text: 'Předám to.', id: 'call_1', usage: new Usage(10, 5))]);
 
     $reply = callModelFor($this->company, turnPrompt());
     $row = DB::connection(Connections::RETENTION)->table('model_calls')->sole();
@@ -63,7 +63,7 @@ it('zapíše request i response v kanonickém formátu s verzí', function () {
     // jsonb mění pořadí klíčů, proto toEqual.
     expect(json_decode($row->request, true)['format_version'])->toBe(Codec::FORMAT_VERSION)
         ->and(json_decode($row->response, true))->toMatchArray(['format_version' => Codec::FORMAT_VERSION, 'stop_reason' => 'tool_call'])
-        ->and(json_decode($row->response, true)['content'][1])->toEqual(['kind' => 'tool_call', 'id' => 'call_1', 'name' => 'preda_remeslnikovi', 'input' => []])
+        ->and(json_decode($row->response, true)['content'][1])->toEqual(['kind' => 'tool_call', 'id' => 'call_1', 'name' => 'hand_to_tradesman', 'input' => []])
         ->and($row->stop_reason)->toBe('tool_call')
         ->and($row->id)->toBe($reply->callId);
 });
@@ -80,7 +80,7 @@ it('obrázek uloží jen jako odkaz a otisk', function () {
 });
 
 it('obnova tahu přečte záznam kodekem: tentýž prompt a odpověď s id záznamu', function () {
-    FakeModel::swap([Reply::withToolCall('preda_remeslnikovi', ['shrnuti' => 'Baterie'], id: 'call_1')]);
+    FakeModel::swap([Reply::withToolCall('hand_to_tradesman', ['summary' => 'Baterie'], id: 'call_1')]);
     $prompt = turnPrompt();
     $reply = callModelFor($this->company, $prompt);
 

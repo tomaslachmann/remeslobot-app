@@ -3,6 +3,7 @@
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\AppProcess;
@@ -30,7 +31,7 @@ const NUMBER_RACE_SCRIPT = <<<'PHP'
  * Pustí dvě vystavení, počká, až obě narazí na zámek drženého `$hold`, pak zámek uvolní (rollback)
  * a vrátí čísla, která vystavení dostala.
  *
- * @param  Closure(Illuminate\Database\Connection): void  $hold
+ * @param  Closure(Connection): void  $hold
  * @return list<string>
  */
 function raceForNumbers(string $companyId, Closure $hold): array

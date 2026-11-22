@@ -18,7 +18,7 @@ final readonly class CreditNoteType implements DocumentType
         return self::NAME;
     }
 
-    public function corrects(): ?string
+    public function corrects(): string
     {
         return InvoiceType::NAME;
     }

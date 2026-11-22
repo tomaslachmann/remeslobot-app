@@ -2,20 +2,18 @@
 
 namespace Tests\Support\Assistant\Silence;
 
-/** Jeden den simulace ticha (#248): co Hlídač ten den založil a kolik zahájených zpráv odešlo. */
+/** Jeden den simulace ticha (#248): co Hlídač ten den založil a kolik zahájených zpráv odešlo, spočítané z tabulek. */
 final readonly class SilenceDay
 {
     public function __construct(
         public string $date,
-        /** Karty Hlídače do denního stropu (`DailyCards`). */
+        /** Karty Hlídače: otázky z myslících tahů. */
         public int $cards,
         /** Oznámení řemeslníkovi; do stropu se nepočítají, jen se měří. */
         public int $notices,
-        /** Otázky „Poslat i tak“ nad stropem zpráv, které zakládá kód; jen se měří. */
-        public int $limitQuestions,
-        /** Nejvíc zahájených zpráv jedné místnosti. */
+        /** Nejvíc zahájených zpráv jedné místnosti, které odešly. */
         public int $maxRoomMessages,
-        /** Zahájené zprávy všech místností. */
+        /** Zahájené zprávy všech místností, které odešly. */
         public int $messages,
     ) {}
 }

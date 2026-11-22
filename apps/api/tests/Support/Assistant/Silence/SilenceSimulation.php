@@ -9,7 +9,7 @@ use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Decisions\Reject\RejectDecision;
 use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Modes\TurnModes;
-use App\Domain\Assistant\Modes\Watcher\Cards\DailyCards;
+use App\Domain\Assistant\Modes\Watcher\Cards\DailyCardCap;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
@@ -24,26 +24,31 @@ use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TurnKey;
-use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Tenancy\Connections;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
+use Tests\Support\Assistant\Turns;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 
 /**
- * Simulace 90 dní pro test ticha (#248): podněty a stráže jádra se skutečnými akcemi, s myšlením, které chce
- * mluvit pokaždé. Každý myslící tah, který podněty vezme, se zeptá řemeslníka novou otázkou (`ask_for_decision`
- * přes skutečnou bránu a nástroj, jako v jádru tahu) a nad místností zákazníkovi zahájí zprávu přes odchozí zprávy
- * s původem `assistant`, jako to dělá Hlídač. Model se nevolá: rozhodnutí „mluv“ je pevné, takže výsledek je horní
- * odhad toho, co pustí samy stráže, a test je rychlý a deterministický (pevný seed událostí).
+ * Simulace 90 dní pro test ticha (#248): podněty, stráže a stropy jádra se skutečnými akcemi, s myšlením, které chce
+ * mluvit pokaždé. Každý myslící tah, který podněty vezme, se zeptá řemeslníka {@see self::QUESTIONS_PER_TURN} novými
+ * otázkami (`ask_for_decision` přes skutečnou bránu a nástroj, jako v jádru tahu) a nad místností zákazníkovi
+ * {@see self::MESSAGES_PER_TURN}krát zahájí zprávu přes odchozí zprávy s původem `assistant`, jako to dělá Hlídač.
+ * Model se nevolá: rozhodnutí „mluv“ je pevné, takže výsledek je horní odhad toho, co pustí samy stráže, a test je
+ * rychlý a deterministický (vlastní generátor s pevným seedem).
+ *
+ * Oba stropy se tím opravdu zkoušejí (review #1324, S1): každý archetyp má za pracovní den víc myslících tahů krát
+ * otázek než strop karet a víc událostí než místností, takže aspoň jedna místnost dostane přes dva tahy víc pokusů
+ * o zprávu než strop zpráv.
  *
  * Čas běží přes {@see Outbound::at()}, které posune hodiny PHP i databáze (`travelTo` hodiny databáze neposune).
  * Pořadí dne: ranní porada v 7:00, události od 8 do 17 h, večerní porada v 18:00; víkend bez událostí.
@@ -58,22 +63,41 @@ final class SilenceSimulation
 
     public const int SEED = 248;
 
+    public const int QUESTIONS_PER_TURN = 2;
+
+    public const int MESSAGES_PER_TURN = 2;
+
+    /** Výsledek otázky, kterou odmítl denní strop karet. */
+    public const string REFUSED = 'Otázku nešlo položit: '.DailyCardCap::FULL;
+
     /** Pondělí; den firmy v Praze. */
     private const string FIRST_DAY = '2026-11-09';
+
+    /** Stavy zprávy, která k zákazníkovi odešla; vypsané zvlášť, ať měření nečte stejný kód jako strop. */
+    private const array LEFT = ['dispatching', 'sent', 'unknown', 'delivered', 'read'];
 
     /** @var list<SilenceDay> */
     public array $days = [];
 
-    /** Odmítnuté otázky (brána, třeba strop karet). */
+    /** Otázky, které vznikly jako karta. */
+    public int $askedQuestions = 0;
+
+    /** Otázky, které odmítl denní strop karet. */
     public int $refusedQuestions = 0;
 
-    /** Podněty, které stráž nepustila hned (sloučené do porady). */
-    public int $mergedCues = 0;
+    /** Podněty z událostí, které stráž nepustila hned (sloučené do porady nebo odložené). */
+    public int $guardedCues = 0;
+
+    /** Pokusy zahájit zprávu zákazníkovi. */
+    public int $messageAttempts = 0;
+
+    /** @var list<string> výsledky otázek, které nejsou ani karta, ani odmítnutí stropem */
+    public array $unexpected = [];
 
     private int $calls = 0;
 
     /** @param  list<string>  $rooms */
-    private function __construct(private readonly Company $company, private readonly array $rooms) {}
+    private function __construct(private readonly Company $company, private readonly array $rooms, private readonly Randomizer $random) {}
 
     public static function run(SilenceArchetype $archetype): self
     {
@@ -81,18 +105,33 @@ final class SilenceSimulation
         $company = Companies::create('Test ticha');
         Companies::addMember($company, Companies::user());
         $rooms = array_map(fn (int $i) => Outbound::customer($company, 'sms', sprintf('+420731%06d', $i))['room'], range(1, $archetype->subjects));
-        $simulation = new self($company, $rooms);
+        $simulation = new self($company, $rooms, new Randomizer(new Mt19937(self::SEED)));
 
-        mt_srand(self::SEED);
-        try {
-            foreach (range(0, self::DAYS - 1) as $offset) {
-                $simulation->day(CarbonImmutable::parse(self::FIRST_DAY, 'Europe/Prague')->addDays($offset), $archetype);
-            }
-        } finally {
-            mt_srand();
+        foreach (range(0, self::DAYS - 1) as $offset) {
+            $simulation->day(CarbonImmutable::parse(self::FIRST_DAY, 'Europe/Prague')->addDays($offset), $archetype);
         }
 
         return $simulation;
+    }
+
+    /**
+     * Návrhy, které za celou simulaci založil kód bez tahu (`WeekendQuestion`, `ResendQuestion`, „Poslat i tak“…),
+     * podle druhu a druhu obsahu; jen se měří (review #1328, L5).
+     *
+     * @return array<string, int> `typ` nebo `typ/druh obsahu` → počet
+     */
+    public function codeProposals(): array
+    {
+        $proposals = CompanyContext::run($this->company->id, fn () => Proposal::query()->whereNull('turn_id')->get(['type', 'payload'])->all());
+        $counts = [];
+        foreach ($proposals as $proposal) {
+            $kind = $proposal->payload['kind'] ?? null;
+            $key = is_string($kind) ? "{$proposal->type}/{$kind}" : $proposal->type;
+            $counts[$key] = ($counts[$key] ?? 0) + 1;
+        }
+        ksort($counts);
+
+        return $counts;
     }
 
     private function day(CarbonImmutable $date, SilenceArchetype $archetype): void
@@ -101,8 +140,8 @@ final class SilenceSimulation
             $this->briefing($date->setTime(7, 0), morning: true);
             $slot = intdiv(9 * 60, $archetype->eventsPerDay);
             foreach (range(0, $archetype->eventsPerDay - 1) as $i) {
-                Outbound::at($date->setTime(8, 0)->addMinutes($i * $slot + mt_rand(0, $slot - 1))->format('Y-m-d H:i'));
-                $this->event($this->rooms[mt_rand(0, count($this->rooms) - 1)]);
+                Outbound::at($date->setTime(8, 0)->addMinutes($i * $slot + $this->random->getInt(0, $slot - 1))->format('Y-m-d H:i'));
+                $this->event($this->rooms[$this->random->getInt(0, count($this->rooms) - 1)]);
             }
             $this->briefing($date->setTime(18, 0), morning: false);
         }
@@ -126,60 +165,73 @@ final class SilenceSimulation
         if ($status === CueStatus::Pending) {
             $this->think(RoomTurnSubject::NAME, $room);
         } else {
-            $this->mergedCues++;
+            $this->guardedCues++;
         }
     }
 
     /** Myslící tah nad subjektem: vezme čekající podněty a mluví, řemeslníkovi i zákazníkovi. */
     private function think(string $subjectType, string $subjectId): void
     {
-        $turnId = (string) Str::uuid7();
-        // Tah z podnětů bez vstupů ze zpráv, zapsaný rovnou jako doběhlý (jako `Turns::finished`): model se nevolá.
-        DB::connection(Connections::OWNER)->table('assistant_turns')->insert([
-            'id' => $turnId, 'company_id' => $this->company->id, 'mode' => AssistantMode::Watcher->value, 'subject_type' => $subjectType,
-            'subject_id' => $subjectId, 'trigger' => CueStart::TRIGGER, 'agent_version' => 'test-1', 'state' => 'done', 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        // Tah z podnětů zapsaný rovnou jako doběhlý: model se nevolá.
+        $turnId = Turns::finished($this->company, AssistantMode::Watcher, $subjectId, $subjectType, CueStart::TRIGGER);
         if (CompanyActions::run($this->company, new TakeCues($subjectType, $subjectId, $turnId))->data['cue_ids'] === []) {
             return;
         }
         $turn = new AssistantTurn($turnId, $this->company->id, AssistantMode::Watcher, $subjectType, $subjectId, null, null, 'test-1', now()->toImmutable(), CueStart::TRIGGER);
-        $this->ask($turn);
+        foreach (range(0, self::QUESTIONS_PER_TURN - 1) as $index) {
+            $this->ask($turn, $index);
+        }
 
         if ($subjectType === RoomTurnSubject::NAME) {
-            Outbound::send($this->company, $subjectId, new ReminderTemplate, InitiatedBy::Assistant);
-            Outbound::dispatch();
+            foreach (range(1, self::MESSAGES_PER_TURN) as $_) {
+                $this->messageAttempts++;
+                Outbound::send($this->company, $subjectId, new ReminderTemplate, InitiatedBy::Assistant);
+                Outbound::dispatch();
+            }
         }
     }
 
     /** Otázka řemeslníkovi přes bránu, rozhodnutí a nástroj jako v jádru tahu (`ToolCalls`), bez deníku tahu. */
-    private function ask(AssistantTurn $turn): void
+    private function ask(AssistantTurn $turn, int $index): void
     {
         $call = new ToolCall('call_'.++$this->calls, AskForDecisionTool::NAME, json_encode(['topic_kind' => 'other', 'question' => "Mám u zakázky udělat krok {$this->calls}?"], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
         $verdict = app(ToolGate::class)->decide($call, $turn);
         if ($verdict->decision === RejectDecision::NAME) {
-            $this->refusedQuestions++;
+            $this->unexpected[] = "brána: {$verdict->reason}";
 
             return;
         }
         $mode = app(TurnModes::class)->of(AssistantMode::Watcher);
-        $key = TurnKey::call($turn->id, 1, 0);
+        $key = TurnKey::call($turn->id, 1, $index);
         $outcome = app(GateDecisions::class)->get($verdict->decision)->apply($call, new ToolRun($turn, $key, $mode->actor($turn)->under($verdict->ceiling)), $verdict);
         $mode->handOver($turn, $key, $outcome);
+
+        match (true) {
+            ! $outcome->isError && $outcome->proposalId !== null => $this->askedQuestions++,
+            $outcome->isError && $outcome->text === self::REFUSED => $this->refusedQuestions++,
+            default => $this->unexpected[] = $outcome->text,
+        };
     }
 
+    /**
+     * Počty dne přímo z tabulek návrhů a zpráv, ne přes `DailyCards` a `InitiatedLimit`, které strop samy drží (review
+     * #1328, S2). Každý tah simulace je myslící, takže karta je tu každá otázka s tahem.
+     */
     private function measure(LocalDate $date): SilenceDay
     {
         return CompanyContext::run($this->company->id, function () use ($date): SilenceDay {
             $day = $this->company->timezone->days($date, $date);
             $proposals = Proposal::query()->where('created_at', '>=', $day->start)->where('created_at', '<', $day->end);
-            $sent = array_map(fn (string $room) => app(InitiatedLimit::class)->sentOn($room, (string) $date), $this->rooms);
+            /** @var list<int> $sent */
+            $sent = DB::table('room_messages')->where('direction', 'outbound')->where('initiated_by', InitiatedBy::Assistant->value)
+                ->whereIn('status', self::LEFT)->where('local_date', (string) $date)
+                ->groupBy('room_id')->selectRaw('count(*) as sent')->pluck('sent')->map(fn (mixed $count) => (int) $count)->all();
 
             return new SilenceDay(
                 (string) $date,
-                app(DailyCards::class)->on($date),
-                (clone $proposals)->where('type', NoticeType::NAME)->count(),
-                (clone $proposals)->whereNull('turn_id')->where('payload->kind', InitiatedLimit::NAME)->count(),
-                max($sent),
+                (clone $proposals)->whereNotNull('turn_id')->where('type', 'question')->count(),
+                (clone $proposals)->where('type', 'notice')->count(),
+                $sent === [] ? 0 : max($sent),
                 array_sum($sent),
             );
         });

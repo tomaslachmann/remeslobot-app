@@ -2175,6 +2175,22 @@ export interface components {
                     /** Format: date-time */
                     ends_at: string;
                 }[];
+            } | {
+                /** @enum {string} */
+                kind: "learning";
+                change: string;
+                rule_kind: string;
+                sentence: string;
+                scopes: {
+                    scope_type: string;
+                    label: string;
+                    scope_id?: string;
+                }[];
+                evidence: string[];
+                replaces?: {
+                    rule_id: string;
+                    sentence: string;
+                };
             };
         } & {
             /**

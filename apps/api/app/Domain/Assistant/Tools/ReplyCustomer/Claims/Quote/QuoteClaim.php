@@ -14,9 +14,7 @@ use App\Domain\Documents\VatModes\VatMode;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
-use App\Support\Time\LocalDate;
 use App\Support\Time\SpokenTime;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
 /**
@@ -88,7 +86,7 @@ final readonly class QuoteClaim implements ClaimKind, ConfirmUntilGranted
             return null;
         }
         [$quote, $revision, $total] = $standing;
-        $until = $quote->state === Quote::SENT ? self::validUntil($revision) : null;
+        $until = $quote->state === Quote::SENT ? $revision->validUntil() : null;
 
         return $total.($until === null ? '' : ' s platností do '.SpokenTime::date($until));
     }
@@ -139,16 +137,12 @@ final readonly class QuoteClaim implements ClaimKind, ConfirmUntilGranted
     /**
      * Poslední odeslaná verze nabídky, jejíž částka pro zákazníka pořád platí: nabídka čeká na zákazníka a den
      * platnosti neprošel, nebo je schválená; jinak `null`. Pravidlo sdílí i volby slevy (#64). Čte ve firmě
-     * z kontextu volajícího.
-     *
-     * TODO(#274): nahradit pravidlem `QuoteRevision::lapsedOn` z #1385, až bude na `main`.
+     * z kontextu volajícího. Platnost posuzuje {@see QuoteRevision::lapsedOn()} k dnešku firmy.
      */
     public static function standingRevision(Quote $quote): ?QuoteRevision
     {
         $revision = in_array($quote->state, self::STANDING, true) ? SentQuotes::latest($quote->id) : null;
-        $until = $revision === null ? null : self::validUntil($revision);
-        $lapsed = $quote->state === Quote::SENT && $until !== null
-            && $until->compare(Company::current()->timezone->localDate(CarbonImmutable::now())) < 0;
+        $lapsed = $revision !== null && $quote->state === Quote::SENT && $revision->lapsedOn(Company::current()->today());
 
         return $lapsed ? null : $revision;
     }
@@ -163,10 +157,5 @@ final readonly class QuoteClaim implements ClaimKind, ConfirmUntilGranted
         $taxNote = TaxNote::of($revision->totals);
 
         return is_int($payable) && $taxNote !== null ? SpokenAmount::of($payable, $revision->currency).$taxNote : null;
-    }
-
-    private static function validUntil(QuoteRevision $revision): ?LocalDate
-    {
-        return $revision->valid_until === null ? null : LocalDate::fromString($revision->valid_until);
     }
 }

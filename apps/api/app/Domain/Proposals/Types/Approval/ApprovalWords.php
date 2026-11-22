@@ -2,10 +2,14 @@
 
 namespace App\Domain\Proposals\Types\Approval;
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\DecisionWords;
+use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\DescribesDecision;
+use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Execution\FailedSteps;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
@@ -23,7 +27,7 @@ use Carbon\CarbonImmutable;
  */
 final readonly class ApprovalWords
 {
-    public function __construct(private DeferredCommands $commands, private Steps $steps, private WithdrawnBy $withdrawnBy) {}
+    public function __construct(private DeferredCommands $commands, private Steps $steps, private WithdrawnBy $withdrawnBy, private Actions $actions) {}
 
     /** Text karty, jak ho řemeslník viděl; karta bez textu znění nemá. */
     public function spokenQuestion(Proposal $proposal): ?string
@@ -39,11 +43,12 @@ final readonly class ApprovalWords
      * zavřela sama), jeho zprávou není a tah nespustí.
      *
      * @param  CarbonImmutable|null  $waitsUntil  do kdy zpráva souhlasu s „Ráno v …“ ještě čeká ({@see MorningChoice::waitingUntil()})
+     * @param  DeferredCommand|null  $command  příkaz karty; null, když ho dnešní tvar obsahu nepřečte
      */
-    public function spokenAnswer(Proposal $proposal, ?CarbonImmutable $waitsUntil): ?string
+    public function spokenAnswer(Proposal $proposal, ?CarbonImmutable $waitsUntil, ?DeferredCommand $command = null): ?string
     {
         return match ($proposal->outcome) {
-            SettlementOutcome::Approved => $this->approved($proposal, $waitsUntil),
+            SettlementOutcome::Approved => $this->approved($proposal, $waitsUntil, $command),
             SettlementOutcome::Failed => $this->notDone($proposal),
             SettlementOutcome::Declined => 'Nechci to.',
             SettlementOutcome::Withdrawn => $this->withdrawnBy->person($proposal->id) === null ? null : 'Zrušeno, už to nechci.',
@@ -57,11 +62,27 @@ final readonly class ApprovalWords
      *
      * TODO(#746): eval, že Bára po souhlasu na ráno neříká, že zpráva už odešla.
      */
-    private function approved(Proposal $proposal, ?CarbonImmutable $waits): string
+    private function approved(Proposal $proposal, ?CarbonImmutable $waits, ?DeferredCommand $command): string
     {
-        return $waits === null
-            ? 'Schváleno, je to hotové.'
-            : 'Schváleno na ráno: zpráva zákazníkovi čeká a odejde '.SpokenTime::on($waits, Company::query()->findOrFail($proposal->company_id)->timezone).'.';
+        if ($waits !== null) {
+            return 'Schváleno na ráno: zpráva zákazníkovi čeká a odejde '.SpokenTime::on($waits, Company::query()->findOrFail($proposal->company_id)->timezone).'.';
+        }
+        $note = $command instanceof ReportsOutcome ? $this->outcomeNote($proposal, $command) : null;
+
+        return $note === null ? 'Schváleno, je to hotové.' : "Schváleno, je to hotové. {$note}";
+    }
+
+    /**
+     * Fakt z výsledku provedení ({@see ReportsOutcome}, #1113): výsledek je v záznamu příkazu, na který odkazuje krok
+     * „udělal“ k návrhu. Ten exekutor zapíše jen u úspěšného provedení (`Settlement::stepKind`), neprovedený příkaz
+     * má krok „zahodil“ a nic nedodá; stejně tak příkaz bez záznamu.
+     */
+    private function outcomeNote(Proposal $proposal, ReportsOutcome $command): ?string
+    {
+        $invocationId = $this->steps->log()->whereKey($this->steps->ofProposal($proposal->id))->value('action_invocation_id');
+        $result = is_string($invocationId) ? $this->actions->outcomeOf(Actor::system($proposal->company_id), $invocationId) : null;
+
+        return $result === null ? null : $command->outcomeNote($result);
     }
 
     /**

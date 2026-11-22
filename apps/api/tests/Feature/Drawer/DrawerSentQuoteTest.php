@@ -9,7 +9,6 @@ use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Quote;
 use Carbon\CarbonImmutable;
-use Tests\Support\Actions\RunStatement;
 use Tests\Support\ApiContract;
 use Tests\Support\Appointments;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
@@ -90,7 +89,7 @@ it('zakázka jen s nabídkami mimo sent na zákazníka nečeká, ani ve stavu na
     if ($state === null) {
         CompanyActions::run($this->firm, new CreateQuote($job, Quotes::content()));
     } else {
-        CompanyActions::run($this->firm, new RunStatement('update quotes set state = ? where id = ?', [$state, sentQuote($this, $job)]));
+        Quotes::setState($this->firm, sentQuote($this, $job), $state);
     }
 
     expect(sentQuoteRow($this, $job))->toMatchArray(['sentence' => null, 'quoted_at' => null, 'muted' => false]);

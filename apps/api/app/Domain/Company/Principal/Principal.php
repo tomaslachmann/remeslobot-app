@@ -58,9 +58,7 @@ final readonly class Principal
      * Za koho parťák mluví se zákazníky firmy `$companyId`: zastupovaný člen ({@see self::memberId()}).
      * `null`, když firma vlastníka nemá, nebo jeho účet ještě nemá rod či tvary jména (job je nedoplnil, model
      * selhal, účet se přejmenoval, stávající člen je nedostal). Tvar se pak nevymýšlí: texty mluví jako dosud
-     * ({@see self::placeholder()}).
-     *
-     * TODO(#1062): rod je v registraci zatím nepovinný, účet bez rodu dá `null`.
+     * ({@see self::placeholder()}). Rod má každý účet z registrace (#1062); bez něj je jen účet založený jinudy.
      */
     public static function of(string $companyId): ?self
     {

@@ -102,6 +102,8 @@ function approvedActionClasses(): array
         // Koncept dokladu (#48 část A): bez čísla a bez dopadu ven, volný jako koncept nabídky; zákazník doklady nezakládá.
         'App\Domain\Documents\Actions\CreateDocumentDraft' => $people,
         'App\Domain\Documents\Actions\DeleteDocumentDraft' => $people,
+        // Vystavení faktury (#48 část B): peníze, na povolení; podpis nahradí povolení oblasti (#275). Zákazník doklady nevystavuje.
+        'App\Domain\Documents\Actions\IssueDocument' => $settings,
         // Průběh a výsledek hledání v šuplíku (#896): zápis bez dopadu ven, strana zákazníka do šuplíku nesahá.
         'App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch' => ['customer_never', 'free'],
         // Zrušení hledání křížkem v liště (#924): zastaví tah a odpověď, ven nejde nic; strana zákazníka do šuplíku nesahá.
@@ -166,6 +168,7 @@ function approvedActionClasses(): array
         'App\Domain\Proposals\Actions\WithdrawProposal' => $free,
         // Nabídka (#273): koncept bez dopadu ven jako data uživatele; odeslání je závazek na povolení,
         // vždy s podpisem zařízení, který povolení nenahradí (zakladatel 21. 11. 2026: „Podpis vždy“).
+        'App\Domain\Quotes\Actions\AcceptQuote' => $untilGranted,
         'App\Domain\Quotes\Actions\CreateQuote' => $people,
         'App\Domain\Quotes\Actions\EditQuote' => $people,
         'App\Domain\Quotes\Actions\SendQuote' => $settings,

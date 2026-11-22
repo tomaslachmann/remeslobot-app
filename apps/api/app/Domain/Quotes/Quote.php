@@ -7,7 +7,9 @@ use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Events\EventType;
+use App\Domain\Quotes\Actions\AcceptQuote;
 use App\Support\Tenancy\BelongsToCompany;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
@@ -23,6 +25,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $job_id
  * @property string $state
  * @property int $version
+ * @property string|null $accepted_revision_id verze, kterou zákazník přijal (ADR 0006); jen ve stavu `accepted`
+ * @property CarbonImmutable|null $accepted_at
  */
 final class Quote extends Model
 {
@@ -34,7 +38,7 @@ final class Quote extends Model
     /** Poslední odeslaná verze čeká na zákazníka. */
     public const string SENT = 'sent';
 
-    /** Zákazník schválil: měnit už nejde, vícepráce jsou nová nabídka. */
+    /** Zákazník schválil verzi `accepted_revision_id` ({@see AcceptQuote}): měnit už nejde, vícepráce jsou nová nabídka. */
     public const string ACCEPTED = 'accepted';
 
     /** Zákazník odmítl; úprava a nové odeslání jsou dovolené. */
@@ -50,7 +54,7 @@ final class Quote extends Model
 
     protected function casts(): array
     {
-        return ['version' => 'integer'];
+        return ['version' => 'integer', 'accepted_at' => 'immutable_datetime'];
     }
 
     /** Poslední verze, i rozpracovaný koncept. */

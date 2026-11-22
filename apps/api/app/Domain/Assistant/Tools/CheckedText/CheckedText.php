@@ -109,7 +109,8 @@ final readonly class CheckedText
 
     /**
      * Kontrola dostane text Báry se zástupnými místy, tvrzení ověřená kódem i s frázemi, podklady od kódu
-     * ({@see CheckFacts}) a zprávy zákazníka z místnosti textu (#1208): posuzuje jen, co Bára napsala sama.
+     * ({@see CheckFacts}), zprávy zákazníka z místnosti textu (#1208) a co mu Bára dřív poslala, aby poznala opravu
+     * (#84): posuzuje jen, co Bára napsala sama.
      * Výtka Báru nevede k dalšímu tvrzení: na otázku zákazníkovi žádné nepotřebuje (#854).
      *
      * @param  array{text: string, draft: string, claims: list<array<string, mixed>>}  $reply
@@ -119,7 +120,13 @@ final readonly class CheckedText
      */
     private function afterCheck(AssistantTurn $turn, CheckedTextScope $scope, array $reply, array $supports, array $facts): array|ToolOutcome
     {
-        $findings = $this->check->findings($turn->companyId, $scope->checkKind, ['reply' => $reply['draft'], 'claims' => $supports, 'facts' => $facts, 'customer_said' => $this->facts->customerSaidIn($turn, $scope->roomId)]);
+        $findings = $this->check->findings($turn->companyId, $scope->checkKind, [
+            'reply' => $reply['draft'],
+            'claims' => $supports,
+            'facts' => $facts,
+            'customer_said' => $this->facts->customerSaidIn($turn, $scope->roomId),
+            'assistant_said' => $this->facts->assistantSaidIn($turn, $scope->roomId),
+        ]);
 
         if ($findings === []) {
             return $reply;

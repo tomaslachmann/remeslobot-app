@@ -32,17 +32,18 @@ it('smazání konceptu je povolené a v řadě nenechá díru', function () {
     $company = Companies::create('Hájek');
     $first = DocumentDrafts::create($company);
     expect(DocumentDrafts::issue($company, $first))->toBe(1);
-    $draft = DocumentDrafts::create($company, job: DocumentDrafts::job($company, '777123457'));
+    $draft = DocumentDrafts::create($company);
     DocumentDrafts::addLine($company, $draft);
     DocumentDrafts::addLine($company, $draft, 2);
 
     $deleted = CompanyActions::run($company, new DeleteDocumentDraft($draft, 1));
-    $next = DocumentDrafts::create($company, job: DocumentDrafts::job($company, '777123458'));
+    $next = DocumentDrafts::create($company);
 
     expect($deleted->ok())->toBeTrue()
         ->and($deleted->data)->toMatchArray(['document_id' => $draft, 'version' => 1])
         ->and(fn () => DocumentDrafts::load($company, $draft))->toThrow(ModelNotFoundException::class)
-        ->and(DocumentDrafts::count($company, 'document_lines'))->toBe(0)
+        // Zůstala jen položka první, vystavené faktury.
+        ->and(DocumentDrafts::count($company, 'document_lines'))->toBe(1)
         ->and(DocumentDrafts::issue($company, $next))->toBe(2)
         ->and(array_column(CompanyActions::events($company, 'document.draft_deleted'), 'aggregate_id'))->toBe([$draft]);
 });
@@ -52,7 +53,7 @@ it('vystavený doklad smazat nejde: oprava je jen dobropisem', function () {
     $id = DocumentDrafts::create($company);
     DocumentDrafts::issue($company, $id);
 
-    $result = CompanyActions::run($company, new DeleteDocumentDraft($id, 1));
+    $result = CompanyActions::run($company, new DeleteDocumentDraft($id, 2));
 
     expect($result->outcome)->toBe(Outcome::Rejected)
         ->and($result->rejectionCode('none'))->toBe('document_issued')
@@ -116,7 +117,7 @@ it('odkaz na opravovaný doklad musí sedět s typem, stavem i zakázkou', funct
         'issued' => $issued,
         'draft' => DocumentDrafts::create($company, job: $job),
         'credit_note' => $creditNote,
-        'other_job' => DocumentDrafts::job($company, '777123457'),
+        'other_job' => DocumentDrafts::job($company),
     ];
     $before = DocumentDrafts::count($company);
 

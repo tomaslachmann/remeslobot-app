@@ -37,7 +37,27 @@ function portalStepToken(Appointments $scene, bool $viaContact = false): string
 /** @param array<string, mixed> $fields */
 function portalStep(string $token, string $appointmentId, string $step, array $fields = []): TestResponse
 {
-    return test()->post("/p/{$token}/appointments/{$appointmentId}/{$step}", [...['key' => (string) Str::uuid7()], ...$fields]);
+    return test()->post("/p/{$token}", [...['key' => (string) Str::uuid7(), 'step' => $step, 'subject' => $appointmentId], ...$fields]);
+}
+
+/**
+ * Skrytá pole formuláře kroku `$step` tak, jak je stránka vykreslila (`$index`-tý takový formulář).
+ *
+ * @return array<string, string>
+ */
+function portalRenderedForm(string $token, string $step, int $index = 0): array
+{
+    $html = new DOMDocument;
+    @$html->loadHTML('<?xml encoding="utf-8"?>'.test()->get("/p/{$token}")->assertOk()->content());
+    $form = (new DOMXPath($html))->query("//form[input[@name='step'][@value='{$step}']]")->item($index) ?? throw new LogicException("Formulář {$step} na stránce není.");
+    $fields = [];
+    foreach ((new DOMXPath($html))->query('.//input', $form) ?: [] as $input) {
+        if ($input instanceof DOMElement) {
+            $fields[$input->getAttribute('name')] = $input->getAttribute('value');
+        }
+    }
+
+    return $fields;
 }
 
 /** @return array{starts_at: string, ends_at: string} */
@@ -90,7 +110,7 @@ it('zrušení domluveného termínu ho zruší', function () {
     expect($scene->load($id)->state)->toBe(AppointmentState::Cancelled);
 });
 
-it('po uvolnění výběr času vytvoří novou žádost, dvojí odeslání jen jednu a stránku vykreslí znovu', function () {
+it('po uvolnění výběr času vytvoří novou žádost, dvojí odeslání se přehraje a vznikne jen jedna', function () {
     $scene = Appointments::scene();
     $token = portalStepToken($scene);
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
@@ -98,8 +118,8 @@ it('po uvolnění výběr času vytvoří novou žádost, dvojí odeslání jen 
     $fields = ['key' => (string) Str::uuid7(), ...portalTime('2026-11-12 09:00')];
 
     portalStep($token, $id, 'pick', $fields)->assertStatus(303);
-    // Druhé odeslání už vidí živou žádost a stránku vykreslí znovu; nová žádost nevznikne.
-    portalStep($token, $id, 'pick', $fields)->assertStatus(422)->assertSee('K zakázce už je jiný termín');
+    // Druhé odeslání téhož formuláře se přehraje dřív, než se ověří živý termín, který založilo první.
+    portalStep($token, $id, 'pick', $fields)->assertStatus(303);
 
     expect(Jobs::count($scene->company, 'appointments'))->toBe(2)
         ->and(portalJobStates($scene))->toBe(['released', 'awaiting_tradesman']);
@@ -195,3 +215,62 @@ it('odmítnutí akce zákazník vidí jen jako svůj text, bez pokynu pro parť�
     'čas jiného domluveného termínu' => ['2026-11-12 09:00', 'Ten čas už není volný', 'v kalendáři'],
     'čas před lhůtou na potvrzení' => ['2026-11-10 09:00', 'Ten čas už nejde nabídnout', 'Dřívější čas domluví'],
 ]);
+
+it('neznámý krok se neprovede a dá stránku neplatného odkazu', function () {
+    $scene = Appointments::scene();
+    $token = portalStepToken($scene);
+    $id = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+
+    portalStep($token, $id, 'decline', ['version' => $scene->load($id)->version])->assertNotFound()->assertSee('Tento odkaz už neplatí');
+
+    expect($scene->load($id)->state)->toBe(AppointmentState::Agreed);
+});
+
+it('formulář odeslaný přesně tak, jak ho stránka vykreslila, krok provede', function () {
+    $scene = Appointments::scene();
+    $token = portalStepToken($scene);
+    $offered = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+
+    test()->post("/p/{$token}", portalRenderedForm($token, 'confirm'))->assertStatus(303);
+    test()->post("/p/{$token}", portalRenderedForm($token, 'move', 1))->assertStatus(303);
+    $moved = portalReschedule($scene, $offered);
+
+    expect($scene->load($offered)->state)->toBe(AppointmentState::Agreed)
+        ->and($moved?->state)->toBe(AppointmentState::AwaitingTradesman);
+});
+
+it('výběr času po uvolnění odeslaný z vykreslené stránky založí novou žádost', function () {
+    $scene = Appointments::scene();
+    $token = portalStepToken($scene);
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    Appointments::ok($scene->release($scene->tradesman(), $id));
+
+    test()->post("/p/{$token}", portalRenderedForm($token, 'pick'))->assertStatus(303);
+
+    expect(portalJobStates($scene))->toBe(['released', 'awaiting_tradesman']);
+});
+
+it('přesun ani výběr bez času se neprovedou', function (bool $released, string $step) {
+    $scene = Appointments::scene();
+    $token = portalStepToken($scene);
+    $id = $released ? $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00')) : $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    if ($released) {
+        Appointments::ok($scene->release($scene->tradesman(), $id));
+    }
+
+    portalStep($token, $id, $step, ['version' => $scene->load($id)->version])->assertStatus(422)->assertSee('Vybraný čas se nepodařilo přečíst');
+
+    expect(Jobs::count($scene->company, 'appointments'))->toBe(1);
+})->with(['přesun domluveného' => [false, 'move'], 'výběr po uvolnění' => [true, 'pick']]);
+
+it('odmítnutí s kódem, pro který text není, ukáže zákazníkovi obecný text', function () {
+    $scene = Appointments::scene();
+    $token = portalStepToken($scene);
+    $id = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    $half = Appointments::slot('2026-11-12 09:00', 30);
+
+    portalStep($token, $id, 'move', ['version' => $scene->load($id)->version, ...IsoTimeRange::toFieldsIn($half, Timezone::fromName(Appointments::TIMEZONE))])
+        ->assertStatus(422)->assertSee('Tenhle krok se nepodařil')->assertDontSee(['portal.rejection', 'trvá']);
+
+    expect(portalReschedule($scene, $id))->toBeNull();
+});

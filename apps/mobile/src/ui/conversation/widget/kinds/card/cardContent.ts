@@ -17,6 +17,8 @@ export type CardContent = {
   readonly text?: { readonly title?: string; readonly spokenTitle?: string; readonly body: string; readonly spoken?: string };
   /** Řádky položek pod sebou (řádek seznamu `ListRow`: dlaždice kategorie nebo avatar, dva řádky textu, hodnota vpravo); karta mezi ně dá oddělovače. */
   readonly rows?: readonly ReactElement[];
+  /** Podklad pod řádky: z čeho karta vychází, slova někoho jiného na vlastním podkladu jako `quote`. */
+  readonly source?: Pick<CardContent, 'header' | 'text'>;
   /** Patička se součtem („Celkem“, „15 130 Kč“). */
   readonly total?: { readonly label: string; readonly value: string };
 };

@@ -49,7 +49,7 @@ use Tests\Support\Rooms;
  * | poslední volání vyčerpá strop útraty tahu a režim konec přijme | tah skončí beze změny, bez zálohy (řemeslník i zákazník s odpovědí) |
  * | strop vyčerpaný, ale vynutit odpověď nejde (režim bez nástroje na odpověď) | zůstane důvod režimu (`no_customer_reply`), ne `turn_budget` |
  * | strop podle jména režimu v konfiguraci | vlastní strop režimu, jinak výchozí; nekladný strop je chyba konfigurace |
- * | záloha jiného důvodu (strop volání) | deník tahu nese její důvod (`tool_limit`) |
+ * | záloha jiného důvodu (pojistka kol) | deník tahu nese její důvod (`tool_limit`) |
  */
 
 uses(CleanDatabase::class);
@@ -61,7 +61,7 @@ beforeEach(function () {
 
 const BUDGET_PHONE = '+420777123456';
 
-/** Šablona předání s oznámením AI výchozí persony: tutéž zákazník dostane na stropu volání nástrojů. */
+/** Šablona předání s oznámením AI výchozí persony: tutéž zákazník dostane na pojistce kol. */
 const BUDGET_HANDOFF_SMS = 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Tohle vám řekne řemeslník sám, napíšu mu to.';
 
 /** Výchozí strop útraty tahu z konfigurace: štědrá hodnota, kterou mají všechny režimy. */

@@ -79,7 +79,7 @@ const TOOL_ARGUMENTS = [
     // Místnost je subjekt tahu (#478); `clues` jsou jen vodítko pro kontrolu stranou.
     'propose_room_assignment' => ['clues'],
     // Jen režim řemeslníka (#261): člověka nebo zakázku rozsahu ověří kód ve firmě tahu; návrh jde do jeho rozhovoru.
-    'propose_rule' => ['about_price_or_discount', 'kind', 'scope', 'scope_id', 'sentence', 'supersedes'],
+    'propose_rule' => ['about_price_or_discount', 'basis', 'change', 'evidence', 'kind', 'scope', 'scope_id', 'scopes', 'scopes.scope', 'scopes.scope_id', 'sentence', 'supersedes'],
     // Zákazníka dává místnost tahu (#1038); model říká jen, jestli zákaz zapsat, nebo zrušit.
     'refuse_contact' => ['refused'],
     'relay_customer_note' => ['about_money', 'text'],

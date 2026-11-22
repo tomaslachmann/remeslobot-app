@@ -22,6 +22,7 @@ use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
+use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\ResendJudgment\Resend\ResendMessageTool;
 use App\Domain\Assistant\Tools\ResendJudgment\Withdraw\WithdrawMessageTool;
@@ -191,11 +192,12 @@ it('Hlídač má jen pevný seznam nástrojů, takže ani tah, který přejde p�
     // Čtení kalendáře `get_day_schedule`, `get_week_schedule` (#1171) smí taky: jen čte, blok Hlídač nikomu nepředá.
     // Jiné volné časy `alternative_slots` (#231 část 4) smí taky: jen čte kalendář, zákazníkovi nic nejde.
     // Drobnost `remember` s původem observed (#1221) smí taky: zákazník ji nikdy neslyší, zákazníkovi nic nejde.
+    // Nabídka dohody s důkazem `propose_rule` (#1214) smí taky: položí jen kartu řemeslníkovi, zákazníkovi nic nejde.
     // Úsudek nad „Poslat znovu?“ (#199): `withdraw_message` nic neposílá; `resend_message` se nabízí jen tahu, který
     // začal pod stropem, a nad tvrdým stropem provedení odmítne a zpráva zůstane neodeslaná (`ResendJudgmentTurnTest`).
     expect(array_map(fn (TurnTool $tool) => $tool->name(), app(TurnTools::class)->forMode(AssistantMode::Watcher)))->toEqualCanonicalizing([
         AskForDecisionTool::NAME, NotifyTradesmanTool::NAME, GetRecordTool::NAME, ListRecordsTool::NAME, SearchRecordsTool::NAME, StaySilentTool::NAME, RevisitAtTool::NAME, UpdateJobBriefTool::NAME, WakeSubjectTool::NAME,
-        DayScheduleTool::NAME, WeekScheduleTool::NAME, WithdrawOwnProposalTool::NAME, ResendMessageTool::NAME, WithdrawMessageTool::NAME, ProposeCollisionResolutionTool::NAME, SendCustomerTemplateTool::NAME, WriteCustomerTool::NAME, RememberTool::NAME, AlternativeSlotsTool::NAME,
+        DayScheduleTool::NAME, WeekScheduleTool::NAME, WithdrawOwnProposalTool::NAME, ResendMessageTool::NAME, WithdrawMessageTool::NAME, ProposeCollisionResolutionTool::NAME, SendCustomerTemplateTool::NAME, WriteCustomerTool::NAME, RememberTool::NAME, AlternativeSlotsTool::NAME, ProposeRuleTool::NAME,
     ])
         ->and(capStateOf($company))->toBe(SpendingCapState::Hard)
         ->and($model->prompts())->toHaveCount(2)

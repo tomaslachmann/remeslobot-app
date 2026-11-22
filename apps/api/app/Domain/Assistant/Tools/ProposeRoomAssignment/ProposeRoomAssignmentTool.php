@@ -15,11 +15,9 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\AssignRoom\AssignRoomCommand;
-use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -40,9 +38,7 @@ use App\Support\Tenancy\CompanyContext;
  * Zeptat se neznámého jde jen v místnosti, kam jde odepsat; dnes žádná taková není a funguje jen návrh.
  * TODO(#244): „zeptá se“ začne platit s odesíláním e-mailu ({@see CustomerOutbox::answersUnknown()}).
  *
- * TODO(#477): karta na `RoomAssigned` (ruční přiřazení) nezmizí: řemeslník dál vidí starý návrh, ten po vrácení
- * přiřazení blokuje nový a jeho schválení pak místnost přiřadí navrženému. Dokud místnost člověka má, skončí
- * schválení `room_already_assigned` ({@see AssignRoomCommand}). Stáhnout kartu při přiřazení patří k #477.
+ * Když řemeslník místnost mezitím přiřadí ručně, Bára otevřenou kartu stáhne ({@see WithdrawAssignedRoomCards}, #477).
  *
  * Třída nástroje je zápis bez dopadu ven (`RaiseProposal`, jako `relay_customer_note`): zakládá jen kartu.
  */
@@ -143,11 +139,8 @@ final readonly class ProposeRoomAssignmentTool implements TurnTool
         if (RoomCustomer::of($subject->id) !== null) {
             return ToolOutcome::error(self::HAS_PERSON);
         }
-        $pending = Proposal::query()->where('subject_type', $subject->type)->where('subject_id', $subject->id)
-            ->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
-            ->where('payload->command->type', AssignRoomCommand::NAME)->exists();
 
-        return $pending ? new ToolOutcome(self::HANDED_OVER) : null;
+        return AssignmentCards::of($subject, [ProposalStatus::Pending])->exists() ? new ToolOutcome(self::HANDED_OVER) : null;
     }
 
     /**

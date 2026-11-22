@@ -7,20 +7,15 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
-use App\Domain\Company\Company;
 use App\Domain\People\Actions\MergePersons;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\LabelsKind;
+use App\Domain\Proposals\Commands\Outcome\SpokenMessageTimes;
 use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Rooms\RoomMessage;
-use App\Support\Tenancy\CompanyContext;
-use App\Support\Time\SpokenTime;
-use Carbon\CarbonImmutable;
-use DateTimeInterface;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
@@ -119,9 +114,7 @@ final readonly class MergePersonsCommand implements ComposesText, LabelsKind, Re
         if (! is_array($ids) || $ids === [] || ! is_string($into)) {
             return null;
         }
-        $timezone = Company::query()->findOrFail(CompanyContext::active())->timezone;
-        $times = RoomMessage::query()->whereIn('id', $ids)->orderBy('created_at')->orderBy('id')->pluck('created_at')
-            ->map(fn (mixed $at): string => SpokenTime::of(CarbonImmutable::parse(is_string($at) || $at instanceof DateTimeInterface ? $at : null), $timezone))->all();
+        $times = SpokenMessageTimes::of($ids);
         if ($times === []) {
             return null;
         }

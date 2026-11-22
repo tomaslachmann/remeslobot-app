@@ -47,8 +47,8 @@ use Carbon\CarbonImmutable;
  *
  * Okna jsou zkrácená o dojezd od termínu, který má řemeslník ten den před oknem, a k termínu po něm
  * ({@see WindowTravel}, #143). Jede se na ověřené místo realizace zakázky zákazníka ({@see TravelDestination});
- * s víc otevřenými zakázkami ji model řekne volitelným `job_id`. U okna jsou minuty jízdy, o které je
- * zkrácené, aby rezervu určila Bára (ADR 0046). Co okna o dojezdu vědí a co se zjistit nepodařilo, říká `travel`.
+ * s víc otevřenými zakázkami ji model řekne volitelným `job_id`. U okna jsou minuty jízdy od sousedních
+ * termínů, aby rezervu určila Bára (ADR 0046). Co okna o dojezdu vědí a co se zjistit nepodařilo, říká `travel`.
  * Kalendář se čte v transakci firmy, geocoding a trasy až po ní.
  *
  * TODO(#746): eval na výsledek s dojezdy (pole `travel`, minuty u okna, `job_id`); evaly se teď nepouštějí.
@@ -173,9 +173,10 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
         $unknown = 'Kam by řemeslník k zákazníkovi jel, není známo: '.($reason === null ? 'cíl se nepodařilo určit.' : self::NO_DESTINATION[$reason]);
 
         return match ($coverage) {
+            TravelCoverage::NoWindows => 'V těchto dnech nemá řemeslník žádné volné okno, takže dojezd nebylo k čemu počítat.'.($reason === null ? '' : " {$unknown}"),
             TravelCoverage::NoNeighbours => 'V těchto dnech nemá řemeslník před žádným oknem ani po něm jiný termín, takže okna dojezd nezkracuje.'.self::HOME_NOT_COUNTED.($reason === null ? '' : " {$unknown}"),
-            TravelCoverage::Counted => 'Okna už počítají s dojezdem od termínu, který má řemeslník ten den před oknem, a k termínu po něm. drive_from_previous_minutes a drive_to_next_minutes u okna jsou minuty jízdy bez provozu, o které je zkrácené; rezervu k nim nikdo nepřidal.'.self::HOME_NOT_COUNTED,
-            TravelCoverage::Incomplete => 'Okna počítají s dojezdem od termínu před oknem a k termínu po něm jen tam, kde šel zjistit: kde je u okna drive_from_previous_minutes nebo drive_to_next_minutes null, dojezd neznáš a okno je na té straně jen podle kalendáře. Čísla jsou minuty jízdy bez provozu, rezervu k nim nikdo nepřidal.'.self::HOME_NOT_COUNTED,
+            TravelCoverage::Counted => 'Okna už počítají s dojezdem od termínu, který má řemeslník ten den před oknem, a k termínu po něm. drive_from_previous_minutes je u okna počet minut jízdy bez provozu od toho předchozího termínu k zákazníkovi, drive_to_next_minutes od zákazníka k dalšímu termínu; okno začíná nejdřív po dojezdu a končí tak, aby řemeslník další termín stihl. Rezervu k tomu nikdo nepřidal.'.self::HOME_NOT_COUNTED,
+            TravelCoverage::Incomplete => 'Okna počítají s dojezdem od termínu před oknem a k termínu po něm jen tam, kde šel zjistit: kde je u okna drive_from_previous_minutes nebo drive_to_next_minutes null, dojezd neznáš a okno je na té straně jen podle kalendáře. Čísla jsou minuty jízdy bez provozu mezi sousedním termínem a zákazníkem, rezervu k nim nikdo nepřidal.'.self::HOME_NOT_COUNTED,
             TravelCoverage::NoDestination => "Okna jsou jen podle kalendáře, s dojezdem od ostatních termínů toho dne nepočítají. {$unknown}",
         };
     }

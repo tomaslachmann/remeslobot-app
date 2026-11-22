@@ -8,7 +8,9 @@ use App\Domain\Assistant\Tools\FreeSlots\TravelDestination;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Geocoding\Drivers\Fake\FakeGeocoding;
 use App\Domain\Geocoding\GeocodedPlace;
+use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Actions\SetJobSite;
+use App\Domain\Jobs\JobStatus;
 use App\Domain\Location\GeoPoint;
 use App\Domain\Rooms\Room;
 use App\Domain\Routing\Drivers\Fake\FakeRouting;
@@ -201,6 +203,12 @@ function travelUnverifiedAddress(Appointments $scene): void
     Appointments::ok(Jobs::run($scene->company, new SetJobSite($scene->jobId, 'Dlouhá 12, Praha', offeredPlaceIds: ['place-prague'])));
 }
 
+/** Zákazník nemá žádnou otevřenou zakázku: jediná je dokončená. */
+function travelNoOpenJob(Appointments $scene): void
+{
+    Appointments::ok(Jobs::run($scene->company, new OverrideJobStatus($scene->jobId, JobStatus::Completed, 1)));
+}
+
 /** Zákazník má dvě otevřené zakázky, první s ověřenou adresou. */
 function travelTwoJobs(Appointments $scene): void
 {
@@ -220,6 +228,7 @@ it('bez cíle jsou okna podle kalendáře, trasy se neptají a Bára dostane pra
         ->and($result['travel'])->toBe(FreeSlotsTool::travel(TravelCoverage::NoDestination, $reason))
         ->and(app(FakeRouting::class)->matrixQueries())->toBe([]);
 })->with([
+    'zákazník nemá otevřenou zakázku' => ['travelNoOpenJob', TravelDestination::NO_JOB],
     'zakázka nemá adresu' => [null, TravelDestination::NO_ADDRESS],
     'adresa není ověřená na mapě' => ['travelUnverifiedAddress', TravelDestination::UNVERIFIED_ADDRESS],
     'víc otevřených zakázek a žádné job_id' => ['travelTwoJobs', TravelDestination::MANY_JOBS],
@@ -262,3 +271,15 @@ it('bez sousedních termínů okna dojezd nezkracuje a věta to říká; chybí-
     'zakázka má ověřenou adresu' => [true, null],
     'zakázka nemá adresu' => [false, TravelDestination::NO_ADDRESS],
 ]);
+
+it('plně obsazený den nemá okno a věta netvrdí, že řemeslník nemá jiný termín', function () {
+    $scene = Appointments::scene();
+    $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-11 08:00+01,2026-11-11 16:00+01)']);
+
+    $result = travelWednesday($scene);
+
+    expect($result['windows'])->toBe([])
+        ->and($result['travel'])->toBe(FreeSlotsTool::travel(TravelCoverage::NoWindows, TravelDestination::NO_ADDRESS))
+        ->and($result['travel'])->toContain('žádné volné okno')
+        ->and($result['travel'])->not->toContain('jiný termín');
+});

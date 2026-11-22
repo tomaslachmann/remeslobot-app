@@ -44,6 +44,9 @@ final readonly class WindowTravel
     public function shorten(string $companyId, array $legs, ?int $minutes, ?string $destinationPlaceId): TravelledWindows
     {
         OutsideTransaction::assert('WindowTravel::shorten', 'volá síť (geocoding, trasy), nesmí běžet v otevřené transakci');
+        if ($legs === []) {
+            return new TravelledWindows([], TravelCoverage::NoWindows);
+        }
         $unchanged = array_map(fn (WindowLegs $leg) => new TravelledWindow($leg->window), $legs);
         if (array_all($legs, fn (WindowLegs $leg) => $leg->before === null && $leg->after === null)) {
             return new TravelledWindows($unchanged, TravelCoverage::NoNeighbours);

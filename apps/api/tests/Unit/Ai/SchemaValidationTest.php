@@ -27,7 +27,7 @@ function schemaPrompt(bool $strict = true, ?OutputSchema $outputSchema = null): 
 
 function summarySchema(): OutputSchema
 {
-    return new OutputSchema('shrnuti', '{"type":"object","properties":{"shrnuti":{"type":"string"}},"required":["shrnuti"],"additionalProperties":false}');
+    return new OutputSchema('summary', '{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false}');
 }
 
 it('vstup strict nástroje podle schématu projde', function () {
@@ -55,13 +55,13 @@ it('vstup nestrict nástroje v odpovědi neověřuje', function () {
 it('odpověď se schématem: platný JSON podle schématu projde, jiný typ ani text ne', function () {
     $prompt = schemaPrompt(outputSchema: summarySchema());
 
-    expect(ReplyCheck::violations($prompt, Reply::withText('{"shrnuti":"Kape baterie."}')))->toBe([])
-        ->and(ReplyCheck::violations($prompt, Reply::withText('{"shrnuti":1}'))[0])->toStartWith('odpověď podle schématu `shrnuti`: /shrnuti')
+    expect(ReplyCheck::violations($prompt, Reply::withText('{"summary":"Kape baterie."}')))->toBe([])
+        ->and(ReplyCheck::violations($prompt, Reply::withText('{"summary":1}'))[0])->toStartWith('odpověď podle schématu `summary`: /summary')
         ->and(ReplyCheck::violations($prompt, Reply::withText('Kape baterie.'))[0])->toContain('není platný JSON');
 });
 
 it('useknutou ani odmítnutou odpověď neověřuje; neplatnost říká důvod zastavení', function (StopReason $stopReason) {
-    expect(ReplyCheck::violations(schemaPrompt(outputSchema: summarySchema()), new Reply([new Text('{"shrnuti":')], $stopReason)))->toBe([]);
+    expect(ReplyCheck::violations(schemaPrompt(outputSchema: summarySchema()), new Reply([new Text('{"summary":')], $stopReason)))->toBe([]);
 })->with([StopReason::MaxTokens, StopReason::Refused]);
 
 it('veřejný validátor ověří vstup nestrict nástroje stejným kódem', function () {
@@ -72,7 +72,7 @@ it('veřejný validátor ověří vstup nestrict nástroje stejným kódem', fun
 
 it('rozbité schéma odmítne už při sestavení nástroje i schématu odpovědi, s místem chyby', function (string $schema, string $error) {
     expect(fn () => new Tool('reply_customer', 'Odpoví zákazníkovi.', $schema))->toThrow(InvalidArgumentException::class, $error)
-        ->and(fn () => new OutputSchema('shrnuti', $schema))->toThrow(InvalidArgumentException::class, $error);
+        ->and(fn () => new OutputSchema('summary', $schema))->toThrow(InvalidArgumentException::class, $error);
 })->with([
     '$ref na neexistující definici' => ['{"type":"object","properties":{"a":{"$ref":"#/$defs/chybi"}}}', 'v `/properties/a`'],
     'špatný regex v pattern' => ['{"type":"object","properties":{"a":{"type":"string","pattern":"(["}}}', 'pattern value must be a valid regex'],

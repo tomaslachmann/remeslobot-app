@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Message;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
@@ -17,7 +18,6 @@ use App\Domain\Company\Persona\TradesmanAddress;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Assistant\ReplyTurns;
-use Tests\Support\Assistant\TradesmanTestMode;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -47,7 +47,7 @@ function personaTurnPrompt(?Company $company = null): Prompt
     return $model->prompts()[0];
 }
 
-/** Prompt tahu testovacího režimu řemeslníka (zdroj `phone`) s jiným stropem volání. */
+/** Prompt tahu testovacího režimu řemeslníka (zdroj `phone`). */
 function tradesmanTurnPrompt(): Prompt
 {
     $company = Companies::create('Hájek instalatérství');
@@ -117,18 +117,18 @@ it('verze agenta a vrstvy 1–3 se se změnou persony nemění, vrstva 4 ano', f
         ->and(array_unique(array_column(Turns::all($company), 'agent_version')))->toHaveCount(1);
 });
 
-it('vrstva 3 nese počet volání nástrojů v tahu ze stropu režimu: zákazník radu a pojistku, řemeslník jen strop', function () {
+it('vrstva 3 nese radu režimu, ne pojistku: zákazník radu, řemeslník žádnou větu o počtu volání', function () {
     $mode = app(TurnModes::class)->of(AssistantMode::Customer);
-    TradesmanTestMode::$limit = 3;
+    $customer = personaTurnPrompt()->stablePrefix[1]->text;
 
-    expect(personaTurnPrompt()->stablePrefix[1]->text)->toContain("Obvykle ti na tah stačí {$mode->toolCallAdvice()} volání nástrojů.", "Při {$mode->toolCallLimit()} voláních tah skončí", 'Žádná informace se nezamlčí', 'Odpověď přes reply_customer se do nich nepočítá')
-        ->and(tradesmanTurnPrompt()->stablePrefix[1]->text)->toBe("Testovací režim řemeslníka.\nNa tento tah máš nejvýš 3 volání nástrojů. Po posledním tah skončí a co se do nich nevejde, se ztratí.");
+    expect($customer)->toContain("Obvykle ti na tah stačí {$mode->toolCallAdvice()} volání nástrojů.", 'Žádná informace se nezamlčí', 'Odpověď přes reply_customer se do nich nepočítá.')
+        ->and($customer)->not->toContain('zacyklený')->not->toContain('nejvýš')
+        ->and(tradesmanTurnPrompt()->stablePrefix[1]->text)->toBe('Testovací režim řemeslníka.');
 });
 
-it('výsledek posledního nástroje odpovědi nese, kolik volání v tahu zbývá, podle stropu režimu a kroků tahu', function () {
+it('výsledek posledního nástroje odpovědi nenese, kolik volání v tahu zbývá: model pojistku neslyší', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'odvezete kotel? a můžu platit kartou?')->roomId;
-    $limit = app(TurnModes::class)->of(AssistantMode::Customer)->toolCallLimit();
     $model = FakeModel::swap([
         Reply::withToolCall('lookup', [], id: 'call_1'),
         Reply::withToolCall('lookup', [], id: 'call_2'),
@@ -139,18 +139,17 @@ it('výsledek posledního nástroje odpovědi nese, kolik volání v tahu zbýv�
     Turns::run($a, $room);
     [, $second, $third] = $model->prompts();
 
-    expect($second->messages[2])->toEqual(Turns::toolResults($limit - 1, new ToolResult('call_1', 'Stav: vše v pořádku.')))
-        ->and($third->messages[4])->toEqual(Turns::toolResults($limit - 2, new ToolResult('call_2', 'Stav: vše v pořádku.')));
+    expect($second->messages[2])->toEqual(Message::toolResults(new ToolResult('call_1', 'Stav: vše v pořádku.')))
+        ->and($third->messages[4])->toEqual(Message::toolResults(new ToolResult('call_2', 'Stav: vše v pořádku.')));
 });
 
-it('popis ask_tradesman: žádný dotaz se neztratí, různá rozhodnutí zvlášť, sloučit jen tutéž věc nebo zbytek nad volání', function () {
+it('popis ask_tradesman: žádný dotaz se neztratí, různá rozhodnutí zvlášť, sloučit jen tutéž věc', function () {
     $definition = app(TurnTools::class)->get(AskTradesmanTool::NAME)->definition();
     $schema = json_decode($definition->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
 
     expect($definition->description)->toContain('Žádný nový dotaz zákazníka, na který potřebuješ řemeslníka, se nesmí ztratit: polož na něj otázku, pokud ještě nečeká.')
         ->toContain('Různá rozhodnutí polož jako samostatné otázky, jednu po druhé, i když přišla v jedné zprávě')
         ->toContain('Do jedné otázky smíš sloučit jen dotazy na tutéž věc')
-        ->toContain('nebo zbylé dotazy, když by se samostatné otázky nevešly do volání nástrojů, která v tahu máš')
         ->toContain('Kombinace odpovědí na různé dotazy nejsou možnosti: takovou otázku polož bez možností.')
         ->not->toContain('nespojuj')
         ->and($schema['properties']['question']['description'])->toContain('oslovuješ ho a o sobě mluvíš, jak stojí v části „Parťák“, ne podle zprávy zákazníka')
@@ -174,7 +173,7 @@ it('instrukce režimu zákazník: žádný dotaz se neztratí, bez pevného poč
 
     expect($instructions)->toContain('žádný dotaz zákazníka se nesmí ztratit')
         ->toContain('Různá rozhodnutí polož jako samostatné otázky, jednu po druhé, i když přišla v jedné zprávě')
-        ->toContain('Sloučit smíš jen dotazy na tutéž věc, nebo zbylé dotazy')
+        ->toContain('Sloučit smíš jen dotazy na tutéž věc.')
         ->toContain('Otázka na víc rozhodnutí je bez možností.')
         ->not->toContain('vykáš')
         ->not->toContain('s vlastními možnostmi')

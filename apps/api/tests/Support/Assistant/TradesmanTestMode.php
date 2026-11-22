@@ -53,8 +53,6 @@ final class TradesmanTestMode implements TurnMode
     /** @var (Closure(TurnEnd): void)|null co se stane uvnitř konce tahu, než ho režim vrátí nebo přijme */
     public static ?Closure $finishing = null;
 
-    public static int $limit = 8;
-
     public static bool $parallel = true;
 
     /** Uživatel, za kterého parťák v testovacím rozhovoru jedná; `null` = parťák sám za sebe. */
@@ -70,7 +68,6 @@ final class TradesmanTestMode implements TurnMode
         self::$finishes = [];
         self::$answerTool = null;
         self::$finishing = null;
-        self::$limit = 8;
         self::$parallel = true;
     }
 
@@ -98,11 +95,6 @@ final class TradesmanTestMode implements TurnMode
     public function memoryAudience(AssistantTurn $turn): MemoryAudience
     {
         return self::$actsFor === null ? MemoryAudience::firm() : MemoryAudience::member(self::$actsFor);
-    }
-
-    public function toolCallLimit(): int
-    {
-        return self::$limit;
     }
 
     public function atToolLimit(AssistantTurn $turn): TurnFinish

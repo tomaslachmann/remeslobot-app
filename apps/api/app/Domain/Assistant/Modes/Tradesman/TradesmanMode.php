@@ -91,12 +91,7 @@ final readonly class TradesmanMode implements TurnMode
         return MemoryAudience::member(ConversationOwner::of($turn));
     }
 
-    public function toolCallLimit(): int
-    {
-        return 8;
-    }
-
-    /** Po stropu záloha: řemeslník dostane, co tah nestihl. */
+    /** Na pojistce kol záloha: řemeslník dostane, co tah nestihl. */
     public function atToolLimit(AssistantTurn $turn): TurnFinish
     {
         return TurnFinish::fallBack(FallbackReason::ToolLimit);

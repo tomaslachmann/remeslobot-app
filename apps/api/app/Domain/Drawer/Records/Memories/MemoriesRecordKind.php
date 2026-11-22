@@ -187,7 +187,7 @@ final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
     private function filtered(Builder $records, RecordQuery $query, Timezone $timezone): Builder
     {
         [$from, $until] = $query->period($timezone);
-        $person = $query->filter(FilterSchema::PERSON);
+        $person = $query->personId();
 
         // „Co jsem si poznamenal ke Svobodovi“ je i to, co Bára ví o jeho zakázkách (návrh §4.2).
         if ($person !== null) {

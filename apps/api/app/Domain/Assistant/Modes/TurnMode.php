@@ -11,6 +11,7 @@ use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
+use App\Domain\Assistant\Internal\TurnRounds;
 use App\Domain\Assistant\Starts\TurnStart;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -24,7 +25,7 @@ use Closure;
 /**
  * Modul režimu tahu ({@see AssistantMode}) v podsložce `Modes/<Režim>`, registrovaný pod
  * {@see AssistantServiceProvider::MODES}; jméno modulu je hodnota režimu. Jádro tahu se podle
- * režimu nevětví: strop volání, instrukce (vrstva 3 kontextu), nastavení modelu, kanály, ze
+ * režimu nevětví: rada k počtu volání, instrukce (vrstva 3 kontextu), nastavení modelu, kanály, ze
  * kterých režim tah spouští, kam jde stream odpovědi, kam bloky z nástrojů a co s odpovědí na
  * konci, říká modul.
  */
@@ -54,46 +55,40 @@ interface TurnMode extends Named
     public function memoryAudience(AssistantTurn $turn): MemoryAudience;
 
     /**
-     * Kolik volání nástrojů smí tah udělat (návrh §1.3), i uvnitř jedné odpovědi modelu: volání
-     * nad strop brána odmítne. Po stropu se model už volá nejvýš jednou, vynuceně, a jen když to režim
-     * chce ({@see atToolLimit()}); výjimka je {@see answerTool()}.
-     */
-    public function toolCallLimit(): int;
-
-    /**
      * Od kolika volání nástrojů výsledky tlačí model, aby tah dokončil (zákazník odpovědí, Hlídač rozhodnutím), nebo `null` = netlačí.
-     * Je to rada pod tvrdým stropem {@see toolCallLimit()}: nic nezakazuje a nic nezamlčuje, nástroje dál
-     * vracejí data. Rozhodnutí zakladatele k #1189 a #1272: „nemůžeme odepřít informace“, tvrdá je až vysoká pojistka.
+     * Je to jen rada: nic nezakazuje a nic nezamlčuje, nástroje dál vracejí data. Rozhodnutí zakladatele k #1189 a #1272:
+     * „nemůžeme odepřít informace“. Počet volání režim neomezuje; proti zacyklení je jedna pojistka kol v jádru
+     * ({@see TurnRounds}, #1274), kterou model neslyší, rozpočet tahu v penězích (#1273) a detekce opakování (#1275).
      */
     public function toolCallAdvice(): ?int;
 
     /**
-     * Věta do instrukcí režimu o radě a pojistce ({@see toolCallAdvice()}, {@see toolCallLimit()}); prázdná, když rada není.
+     * Věta do instrukcí režimu o radě ({@see toolCallAdvice()}); prázdná, když rada není. O pojistce kol nemluví.
      * Text dává režim: mluví o jeho konci tahu (odpověď zákazníkovi, rozhodnutí Hlídače).
      */
     public function toolCallNotice(): string;
 
     /**
-     * Připomínka za výsledkem nástroje po {@see toolCallAdvice()} voláních: `$calls` volání za sebou, `$left` do pojistky.
-     * Prázdná, když rada není.
+     * Připomínka za výsledkem nástroje po {@see toolCallAdvice()} voláních: `$calls` volání za sebou. Počet do pojistky
+     * kol nenese (model ho neslyší jako rozpočet). Prázdná, když rada není.
      */
-    public function toolCallReminder(int $calls, int $left): string;
+    public function toolCallReminder(int $calls): string;
 
     /**
-     * Jak tah skončí, když dojde na strop volání ({@see toolCallLimit()}): zálohou stropu
+     * Jak tah skončí, když dojde na pojistku kol jádra ({@see TurnRounds}): zálohou
      * ({@see TurnFinish::fallBack()}), nebo jedním vynuceným voláním se schématem nástroje na odpověď
      * a zálohou až po něm ({@see TurnFinish::answer()}). Invariant odchozí zprávy (návrh §1.3) říká,
-     * který konec režim po stropu má; jádro se podle režimu nevětví. Stejně jako {@see finish()} smí
+     * který konec režim na pojistce má; jádro se podle režimu nevětví. Stejně jako {@see finish()} smí
      * vrátit i {@see TurnFinish::done()} a smí zapisovat (Hlídač tu zapíše `acted`); jádro ho volá až
      * po kontrole zrušení tahu a po pádu znovu, takže zápis musí být idempotentní pod klíčem tahu.
      */
     public function atToolLimit(AssistantTurn $turn): TurnFinish;
 
     /**
-     * Nástroj, kterým režim odpovídá: provedené volání se do stropu nepočítá a model ho smí zavolat i po
-     * stropu, aby odpověď měla místo vždycky, i s dalším pokusem (kolik pokusů, hlídá nástroj). Volání
-     * odpovědi, které brána odmítla, a jiný nástroj se do stropu počítají; nad stropem tah skončí, jak říká
-     * {@see atToolLimit()}. `null` = režim takový nástroj nemá.
+     * Nástroj, kterým režim odpovídá: provedené volání se do rady ({@see toolCallAdvice()}) nepočítá a jádro
+     * ho smí vynutit i na pojistce kol ({@see atToolLimit()}), aby odpověď měla místo vždycky (kolik pokusů,
+     * hlídá nástroj). Volání odpovědi, které brána odmítla, a jiný nástroj se do rady počítají.
+     * `null` = režim takový nástroj nemá.
      */
     public function answerTool(): ?string;
 

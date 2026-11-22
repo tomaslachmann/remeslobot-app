@@ -6,7 +6,6 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
-use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\People\Events\PersonNamed;
@@ -15,8 +14,8 @@ use App\Domain\People\Identifiers\AcceptsUnverified;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Internal\PersonRecords;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Names\NameForms;
-use App\Domain\People\Person;
 use App\Domain\People\PersonCustomer;
 use App\Domain\People\PersonLookup;
 
@@ -64,7 +63,7 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
             fn (string $type) => $types->identifyUnverified($type, $this->contacts[$type]),
             array_keys($this->contacts),
         ));
-        $person = LockedAggregate::find(Person::class, $this->personId);
+        $person = UnmergedPerson::lock($this->personId);
         $lookup = app(PersonLookup::class);
         $stored = $person->unverified_contacts ?? [];
         $matched = [];

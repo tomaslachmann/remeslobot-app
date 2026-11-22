@@ -18,13 +18,18 @@ use LogicException;
  *
  * TODO(#296): výmaz člověka dohledá přes sloučení i jeho stará ID: `action_invocations.input.personId`
  * (`NamePerson`, `RecordPersonNameForms`) a ostatní záznamy nesou ID, které člověk měl v době zápisu.
+ *
+ * Čtecí cesty sloučené lidi vynechají ({@see self::withoutMerged()}: hledání podle jména, výpis pro přiřazení místnosti,
+ * kandidáti návrhu přiřazení, diktování, Šuplík) nebo přesměrují ({@see self::currentId()}: ID z výsledku nástroje
+ * i filtr záznamů podle člověka).
+ *
  * TODO(#1113): než D zapojí sloučení, musí to platit všude (rozhodnutí koordinátora 21. 11. 2026, dnes to
  * nenastane, `MergePersons` nikdo nevolá):
- * - Čtecí cesty sloučené lidi vynechají nebo přesměrují, ne jen Šuplík: `PersonSearch::byName`,
- *   `PersonTargets`, `RoomAssignmentController`, `RoomAssignmentMatch` a `DictationContext`.
  * - Zápisy přes ID sloučeného člověka se odmítnou kódem `person_merged`, nepřesměrují se, a to ve všech
  *   modulech (lidé, místnosti i `AssignRoom`, zakázky, paměť, pravidla s rozsahem člověka). Vložení
  *   s odkazem na člověka souběžné se sloučením musí počkat na zámek člověka, nebo skončit odmítnutím.
+ * - Výjimky se přesměrují na výsledného člověka: zápisy Báry přes `PersonTargets::certain` (`name_person`,
+ *   `remember`, `draft_customer_message`, rozhodnutí v #1113) a příchozí zprávy a výloha (D4).
  *
  * @property string $id
  * @property string $company_id

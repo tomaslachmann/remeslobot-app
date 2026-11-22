@@ -23,7 +23,8 @@ interface MergeStep extends Named
     /**
      * Převede, co doména drží u `$from`, na `$into`, bez duplicit. Běží v transakci sloučení pod
      * zámky obou lidí (nejdřív sdílený zámek nastavení odchozích zpráv, pak lidé v pořadí podle ID);
-     * vlastní zámky bere krok až po nich. Odmítnutí vrátí celé sloučení, nic se nezmění.
+     * vlastní zámky bere krok až po nich. Řádek `person_merges` (od `$from` do `$into`) už existuje,
+     * krok na něj smí odkázat (původ verze dohody, #1111). Odmítnutí vrátí celé sloučení, nic se nezmění.
      *
      * @throws Rejection
      */

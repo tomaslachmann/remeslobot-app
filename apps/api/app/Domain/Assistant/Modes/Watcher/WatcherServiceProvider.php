@@ -42,6 +42,11 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Silence\SilenceCommand;
 use App\Domain\Assistant\Modes\Watcher\Decisions\StoredDossierDecisions;
 use App\Domain\Assistant\Modes\Watcher\Resends\UnjudgedResendNotice;
+use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
+use App\Domain\Assistant\Tools\ProposeCollisionResolution\Sides\CollisionSide;
+use App\Domain\Assistant\Tools\ProposeCollisionResolution\Sides\CollisionSides;
+use App\Domain\Assistant\Tools\ProposeCollisionResolution\Sides\Held\HeldSide;
+use App\Domain\Assistant\Tools\ProposeCollisionResolution\Sides\Offered\OfferedSide;
 use App\Domain\Assistant\Tools\ResendJudgment\Resend\ResendMessageTool;
 use App\Domain\Assistant\Tools\ResendJudgment\Withdraw\WithdrawMessageTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\TemplateDraft;
@@ -66,6 +71,9 @@ final class WatcherServiceProvider extends ServiceProvider
     /** Přípravy složky před probuzením tahu (`PreparesCue`). */
     public const string CUE_PREPARATIONS = 'assistant.cue_preparations';
 
+    /** Strany srážky podle stavu termínu pro návrh řešení srážky ({@see CollisionSide}, #352). */
+    public const string COLLISION_SIDES = 'assistant.collision_sides';
+
     /** Zdroje postřehů složky (`ObservationSource`, #1216). */
     public const string OBSERVATIONS = 'assistant.observations';
 
@@ -83,7 +91,9 @@ final class WatcherServiceProvider extends ServiceProvider
         Observations::bind($this->app, self::OBSERVATIONS);
         $this->app->bind(DossierDecisions::class, StoredDossierDecisions::class);
         $this->app->bind(TurnCardCap::class, DailyCardCap::class);
-        $this->app->tag([ResendMessageTool::class, WithdrawMessageTool::class], AssistantServiceProvider::TOOLS);
+        $this->app->tag([ResendMessageTool::class, WithdrawMessageTool::class, ProposeCollisionResolutionTool::class], AssistantServiceProvider::TOOLS);
+        $this->app->tag([HeldSide::class, OfferedSide::class], self::COLLISION_SIDES);
+        CollisionSides::bind($this->app, self::COLLISION_SIDES);
         // Schválená karta se šablonou z myšlení skládá zprávu stejně jako nástroj (#227).
         $this->app->bind(ApprovedTemplates::class, TemplateDraft::class);
 

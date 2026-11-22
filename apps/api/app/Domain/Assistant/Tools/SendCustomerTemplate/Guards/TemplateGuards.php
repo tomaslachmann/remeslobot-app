@@ -50,6 +50,9 @@ final readonly class TemplateGuards
 
     public const string REFUSED = 'Tenhle zákazník si nepřeje, aby se mu firma sama ozývala (zákaz kontaktu): z přemýšlení mu nic nepíšeš. Řemeslníkovi se ozvi otázkou nebo oznámením, nebo mlč.';
 
+    /** TODO(#746): nový text pro model bez evalu. */
+    public const string AGREEMENT = 'S řemeslníkem máš dohodu „%s“, takže tomuhle zákazníkovi tuhle zprávu sama nezahajuješ (agreement_forbids): nic neodešlo. Řemeslníkovi se ozvi otázkou nebo oznámením, nebo mlč.';
+
     public const string OVER_CAP = 'Útrata firmy dnes přešla tvrdý strop: zákazníkovi z přemýšlení nic nepíšeš. Řemeslníkovi se ozvi otázkou nebo oznámením, nebo mlč.';
 
     public const string SAME_TODAY = 'Šablonu %s dostal tenhle zákazník dnes už jednou, druhá neodejde.';
@@ -65,7 +68,7 @@ final readonly class TemplateGuards
      */
     public function refusal(AssistantTurn $turn, string $room, string $template): ?string
     {
-        $refusal = $this->initiating($turn, $room);
+        $refusal = $this->initiating($turn, $room, $template);
         if ($refusal !== null) {
             return $refusal;
         }
@@ -80,16 +83,22 @@ final readonly class TemplateGuards
     }
 
     /**
-     * Proč myšlení do místnosti `$room` teď žádnou zprávu nezahájí, ať je to šablona, nebo vlastní text: zákaz
-     * kontaktu, režim „mluvím jen já“ a tvrdý strop útraty; jinak `null`. Čte ve firmě tahu. Zákaz i režim jsou pravidla
-     * odchozích zpráv ({@see CustomerStop}), která by zprávu stejně zastavila; tady běží předem, ať se za zprávu, která
-     * odejít nemůže, neplatí kontrola tvrzení (review #1348 S1). Tiché hodiny a strop 3 zahájených zpráv denně tu
+     * Proč myšlení do místnosti `$room` teď zprávu nezahájí, ať je to šablona `$template`, nebo vlastní text (`null`):
+     * zákaz kontaktu, dohoda „nikdy nezahajuj“ pro oblast šablony (#260), režim „mluvím jen já“ a tvrdý strop útraty;
+     * jinak `null`. Čte ve firmě tahu. Zákaz, dohoda i režim jsou pravidla odchozích zpráv ({@see CustomerStop}), která by
+     * zprávu stejně zastavila; tady běží předem, ať se za zprávu, která odejít nemůže, neplatí kontrola tvrzení a nevznikne
+     * karta (review #1348 S1). Otázce ani oznámení řemeslníkovi nebrání. Tiché hodiny a strop 3 zahájených zpráv denně tu
      * nejsou: zprávu neodmítají, jen ji podrží nebo stáhnou s otázkou řemeslníkovi, a rozhodují až při převzetí.
      */
-    public function initiating(AssistantTurn $turn, string $room): ?string
+    public function initiating(AssistantTurn $turn, string $room, ?string $template = null): ?string
     {
-        if (CustomerStop::refusal($room, app(MessageOrigins::class)->of(InitiatedBy::Assistant)) !== null) {
+        $origin = app(MessageOrigins::class)->of(InitiatedBy::Assistant);
+        if (CustomerStop::refusal($room, $origin) !== null) {
             return self::REFUSED;
+        }
+        $agreement = CustomerStop::agreement($room, $origin, $template);
+        if ($agreement !== null) {
+            return sprintf(self::AGREEMENT, $agreement->sentence);
         }
         if (CustomerStop::silent($room, allowedWhenSilent: false) !== null) {
             return self::SILENT;

@@ -4,6 +4,7 @@ namespace App\Domain\Appointments\DayBefore;
 
 use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
@@ -35,6 +36,12 @@ final readonly class TomorrowConfirmTemplate extends MessageTemplate
     public function area(): ?string
     {
         return null;
+    }
+
+    /** Je o termínu: drží ho zákaz zahajovat zprávy o termínech (#260). */
+    public function topic(): string
+    {
+        return AppointmentsArea::class;
     }
 
     public function requires(): array

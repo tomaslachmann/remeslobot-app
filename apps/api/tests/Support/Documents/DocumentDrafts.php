@@ -6,6 +6,7 @@ use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\DocumentContent;
+use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Totals\DocumentTotals;
 use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\Totals\PaymentMethod;
@@ -35,6 +36,8 @@ final class DocumentDrafts
         'taxable_date' => 'current_date',
         // Místní den okamžiku `now()` v pásmu firmy, jak ho trigger `protect_document` ověří.
         'issue_date' => '(now() at time zone (select timezone from companies where id = company_id))::date',
+        'due_date' => '(now() at time zone (select timezone from companies where id = company_id))::date + 14',
+        'payment_method' => "'cash'",
         'price_basis' => "'net'",
         'supplier_snapshot' => "'{}'",
         'buyer_snapshot' => "'{}'",
@@ -121,7 +124,7 @@ final class DocumentDrafts
         return implode(', ', array_map(fn (string $column, string $value) => "{$column} = {$value}", array_keys($columns), $columns));
     }
 
-    /** Obsah s jednou položkou neplátce: 20 m² po 350 Kč. */
+    /** Obsah s jednou položkou neplátce: 20 m² po 350 Kč, placený v hotovosti se splatností 14 dní. */
     public static function content(): DocumentContent
     {
         $line = new LineItem('20.000', 35000, 'non_payer');
@@ -137,7 +140,7 @@ final class DocumentDrafts
             'vat_rate_bp' => 0,
             'origin' => 'said',
             'price_list_item_id' => null,
-        ]], DocumentTotals::compute([$line], 'net', $date, PaymentMethod::Cashless, new VatRateSchedule([])), 'net', $date);
+        ]], DocumentTotals::compute([$line], 'net', $date, PaymentMethod::Cash, new VatRateSchedule([])), 'net', $date, new PaymentTerms(PaymentMethod::Cash));
     }
 
     /** Položka dokladu zapsaná přímo do tabulky, mimo cestu vystavení. */

@@ -57,6 +57,18 @@ final readonly class RulesInEffect
     }
 
     /**
+     * Každá platná dohoda druhu, jejíž rozsah cíl pokrývá, od nejkonkrétnější a na stejné úrovni od novější, i u druhu,
+     * kde jinak platí jen jedna ({@see of()}); bez výchozí věty. Pro druh, jehož dohoda mluví jen o části věci (oblast
+     * „nikdy nezahajuj“, #260): ten si z vrstev sám vybere první, která se na věc vztahuje.
+     *
+     * @return list<RuleInEffect>
+     */
+    public function layered(string $kind, RuleTarget $target, ?CarbonInterface $at = null): array
+    {
+        return $this->covering($this->kinds->get($kind), $target, $at);
+    }
+
+    /**
      * Platné dohody druhu přesně na rozsahu (typ a uložené `scope_id`), od novější: co nová dohoda
      * na stejné úrovni může nahradit (`supersedes`, `propose_rule`, #261).
      *

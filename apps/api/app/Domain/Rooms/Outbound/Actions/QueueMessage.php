@@ -44,7 +44,8 @@ use Carbon\CarbonImmutable;
  * Strop zahajovaných zpráv počítá odeslané zprávy, hlídá ho až převzetí ({@see OutboundLimits}).
  *
  * Zákazníkovi se zákazem kontaktu (#1038) neodejde zpráva s původem, který zákaz drží: odmítnutí
- * `contact_refused` ({@see CustomerStop}).
+ * `contact_refused` ({@see CustomerStop}); zahajovaná zpráva, kterou zakazuje dohoda „nikdy nezahajuj“ (#260), odmítnutí
+ * `agreement_forbids`.
  * Režim „mluvím jen já“ pustí jen obsah, který smí ven bez řemeslníka (šablona předání,
  * schválená odpověď); jiný odmítne `silent_mode`. Jestli zpráva ven smí, uloží řádek
  * (`allowed_when_silent`, #1175): režim zapnutý po zařazení zprávu zastaví až při převzetí
@@ -110,8 +111,8 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         }
 
         $origin = app(MessageOrigins::class)->of($this->initiatedBy);
-        // Zákaz kontaktu a režim „mluvím jen já“ (#1038, #1175): stejná kontrola jako při převzetí.
-        $stop = CustomerStop::of($room->id, $origin, $this->allowedWhenSilent);
+        // Zákaz kontaktu, dohoda „nikdy nezahajuj“ a režim „mluvím jen já“ (#1038, #260, #1175): stejná kontrola jako při převzetí.
+        $stop = CustomerStop::of($room->id, $origin, $this->allowedWhenSilent, $this->template);
         if ($stop !== null) {
             throw new Rejection($stop->reason, $stop->text);
         }

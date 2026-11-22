@@ -4,9 +4,12 @@ namespace App\Domain\Assistant\Context\Dossier\OpenItems\Appointments;
 
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Booking\CollisionGuard;
+use App\Domain\Appointments\Side;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
+use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
+use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -14,13 +17,17 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Termíny, které ještě platí: čekají na jednu ze stran, nebo jsou domluvené, a ještě neskončily.
  * U zakázky její termíny, u člověka termíny jeho otevřených zakázek. Stejná fakta o termínu jako
- * v `get_job_status` ({@see Appointment::facts()}) a zakázka, ke které patří.
+ * v `get_job_status` ({@see Appointment::facts()}) a zakázka, ke které patří. Termín, který na někoho čeká,
+ * nese navíc, na koho (`waiting_for`), do kdy (`confirm_by`) a jestli už lhůtu jednou prodloužili (`hold_extended`):
+ * podle toho se myšlení rozhodne, jestli a kdy připomenout (#231).
  *
  * Čekající termín ve srážce dvou zákazníků (#352), jak ji určila jediná definice srážky
  * ({@see CollisionGuard::standing()}), nese v `collides_with` fakta druhých termínů (nejvýš `$limit`) i s jejich
  * zakázkou, i když patří jinému zákazníkovi: bez nich myšlení řešení nenavrhne (`propose_collision_resolution`).
  * Bez srážky pole chybí. Volné časy si myšlení najde
  * v kalendáři nástroji (`get_day_schedule`, `get_week_schedule`).
+ *
+ * @phpstan-import-type Focus from DossierSubject
  */
 final readonly class AppointmentItems implements OpenItemSource
 {
@@ -57,9 +64,29 @@ final readonly class AppointmentItems implements OpenItemSource
         ], $appointments);
     }
 
-    /** @return array{id: string, state: string, parts: list<array{starts_at: string, ends_at: string}>, job_id: string} */
+    /** @return array<string, mixed> */
     private static function item(Appointment $appointment, Timezone $timezone): array
     {
-        return [...$appointment->facts($timezone), 'job_id' => $appointment->job_id];
+        return [...$appointment->facts($timezone), ...self::waiting($appointment, $timezone), 'job_id' => $appointment->job_id];
+    }
+
+    /**
+     * Na koho a do kdy termín čeká; domluvený termín nic z toho nemá.
+     *
+     * @return array<string, string|bool>
+     */
+    private static function waiting(Appointment $appointment, Timezone $timezone): array
+    {
+        $side = array_values(array_filter(Side::cases(), fn (Side $side) => $side->awaiting() === $appointment->state))[0] ?? null;
+        if ($side === null) {
+            return [];
+        }
+
+        return [
+            'waiting_for' => $side->value,
+            // Čekající termín lhůtu má vždy (`appointments_hold_check`); podmínka je jen pro typ sloupce.
+            ...($appointment->hold_expires_at === null ? [] : ['confirm_by' => IsoTimeRange::instantIn($appointment->hold_expires_at, $timezone)]),
+            'hold_extended' => $appointment->hold_extended_at !== null,
+        ];
     }
 }

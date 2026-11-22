@@ -38,8 +38,8 @@ final class ContactClassifier extends NamedRegistry
      * jen klíčem vlastníka a porovná jen s jeho hashi. Jednorázovou otázku nabídne přes
      * `Actions::run`; obsah hovoru ani zprávy se neukládá.
      *
-     * TODO(#237): vazba „číslo, na které zákazník volá nebo píše → člen firmy“ v kódu zatím není;
-     * volající musí vlastníka čísla dodat sám.
+     * Volá ho filtr odesílatelů `private_contact` (#237). Vlastníka čísla dodá adaptér kanálu
+     * v `IncomingMessage::$recipientUserId`.
      *
      * @return array{classification: string, questions: list<array{user_id: string, person_id: string}>}
      *

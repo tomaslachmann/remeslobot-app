@@ -11,10 +11,13 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Question\Contents\CollisionResolution\CollisionResolutionContent;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\AppProcess;
 use Tests\Support\Assistant\CollisionTurns;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\Turns;
@@ -24,10 +27,11 @@ use Tests\Support\Proposals;
 /*
  * Karta řešení srážky (#352, review #1322 S1, S2 a L3): k jedné srážce čeká nejvýš jedna karta, ať ji založilo myšlení
  * nad místností kteréhokoli ze zákazníků, i když nese jen jeden z jejích termínů (tři zákazníci, kolo 2 L2), a to i pod
- * zámkem v transakci založení; cizí karta termínu v místnosti ji neblokuje a sama zastaví jinou kartu tématu `work_date`
- * (kolo 2 L4); karta se stáhne, když se
- * změní kterýkoli z jejích dvou termínů; obsah pustí jen kroky, které strany srážky vyrábějí, na termíny karty v její
- * verzi. Řešení, které nejde, kartu nezaloží a model se dozví proč. „Teď“ je pondělí 9. 11. 2026 10:00.
+ * zámkem v transakci založení, když se dvě založení potkají souběžně (kolo 3, mutace 19); cizí karta termínu v místnosti
+ * ji neblokuje a sama zastaví jinou kartu tématu `work_date` (kolo 2 L4); karta se stáhne, když se změní kterýkoli z jejích
+ * dvou termínů nebo když čas vítěze podrží nový zákazník, o kterém věta karty neví (kolo 3 L2); obsah pustí jen kroky,
+ * které strany srážky vyrábějí, na termíny karty v její verzi. Řešení, které nejde, kartu nezaloží a model se dozví proč.
+ * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
 
 uses(CleanDatabase::class);
@@ -107,6 +111,44 @@ it('založení karty čekající kartu ověří znovu v transakci: druhá karta 
         ->and(CollisionTurns::cards($this->a->company))->toHaveCount(1);
 });
 
+it('dvě souběžná založení karet k téže srážce z obou místností: jedno projde, druhé po zámku termínů dostane already_pending', function () {
+    $owner = DB::connection(Connections::OWNER);
+    $owner->beginTransaction();
+    $processes = [];
+
+    try {
+        // Zámek řádků termínů pustí obě založení až k ověření pod zámkem a tam je zastaví.
+        $owner->select('select id from appointments where id in (?, ?) for update', [$this->first, $this->second]);
+        $script = <<<'PHP'
+            Illuminate\Support\Facades\DB::statement("set application_name = 'collision_card_test'");
+            $result = app(App\Domain\Proposals\Proposals::class)->raise(
+                App\Domain\Actions\Actor::assistant($argv[1]), Tests\Support\Proposals::make('question', json_decode($argv[2], true), $argv[3]),
+            );
+            echo json_encode(['outcome' => $result->outcome->value, 'code' => $result->data['code'] ?? null]);
+            PHP;
+        foreach ([[$this->first, $this->second, $this->roomB], [$this->second, $this->first, HoldTurns::room($this->a)]] as [$kept, $other, $room]) {
+            $payload = collisionPayload($this, ['type' => 'confirm_appointment', 'input' => ['appointment_id' => $kept, 'version' => 1]], ['appointment_id' => $kept, 'other_appointment_id' => $other]);
+            $processes[] = AppProcess::start($script, [$this->a->company->id, (string) json_encode($payload), $room]);
+        }
+        AppProcess::waitUntilBlocked('collision_card_test', 2, $processes);
+    } finally {
+        $owner->rollBack();
+    }
+
+    $results = [];
+    foreach ($processes as $process) {
+        $process->wait();
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
+        $results[] = json_decode($process->getOutput(), true);
+    }
+    $outcomes = array_column($results, 'outcome');
+    sort($outcomes);
+
+    expect($outcomes)->toBe(['ok', 'rejected'])
+        ->and(array_values(array_filter(array_column($results, 'code'))))->toBe([RaiseProposal::ALREADY_PENDING])
+        ->and(CollisionTurns::cards($this->a->company))->toHaveCount(1);
+});
+
 it('čekající karta srážky je rozhodnutí o termínu: ask_for_decision s work_date v téže místnosti druhou kartu nezaloží', function () {
     collisionCard($this);
     [$card] = CollisionTurns::cards($this->a->company);
@@ -130,7 +172,24 @@ it('karta se stáhne, když se změní kterýkoli z jejích termínů', function
     'poražený dostane nový čas' => [fn (object $t) => Appointments::ok($t->b->propose($t->b->customer(), $t->second, Appointments::slot('2026-11-13 10:00')))],
     'vítěz dostane nový čas' => [fn (object $t) => Appointments::ok($t->a->propose($t->a->customer(), $t->first, Appointments::slot('2026-11-12 10:00')))],
     'vítěz skončí' => [fn (object $t) => Appointments::ok($t->a->decline($t->a->tradesman(), $t->first))],
+    'nové podržení přes čas vítěze' => [function (object $t) {
+        $c = $t->a->otherCustomer('603333444');
+        $c->held($c->customer(), $t->contested);
+    }],
 ]);
+
+it('podržení, které karta už zná, ani nové podržení mimo čas vítěze kartu nestáhne', function () {
+    $c = $this->a->otherCustomer('603333444');
+    $c->held($c->customer(), $this->contested);
+    collisionCard($this);
+    [$card] = CollisionTurns::cards($this->a->company);
+    $d = $this->a->otherCustomer('604444555');
+
+    $d->held($d->customer(), Appointments::slot('2026-11-12 13:00'));
+    Turns::drainEvents();
+
+    expect(Proposals::load($this->a->company, $card->id)->status)->toBe(ProposalStatus::Pending);
+});
 
 it('accept na kartě nad starou verzí termínu skončí failed a nic nezmění', function () {
     // Karta vznikla nad verzí 1, A se mezitím posunul; stažení karty konzumentem ještě neproběhlo.

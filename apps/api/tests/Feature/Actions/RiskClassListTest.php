@@ -69,6 +69,11 @@ function approvedActionClasses(): array
         'App\Domain\Company\Actions\SetTradeAndRegion' => $settings,
         // Přepínač úsporného režimu (#1118): přepíná systém, parťák ho jen navrhne, zákazník nikdy.
         'App\Domain\Company\Actions\SwitchReducedMode' => $always,
+        // Kontakty (#236): osobní data člena, bez dopadu ven; zákazník nikdy.
+        'App\Domain\Contacts\Actions\ErasePersonContacts' => $people,
+        'App\Domain\Contacts\Actions\ResolveContactConflict' => $people,
+        'App\Domain\Contacts\Actions\SetContactPrivacy' => $people,
+        'App\Domain\Contacts\Actions\SyncContacts' => $people,
         // Záznam rozhovoru (#218): volný, ale zákazník do rozhovoru řemeslníka nepíše nikdy (#212).
         'App\Domain\Conversation\Actions\AppendEntry' => ['customer_never', 'free'],
         // Přemýšlení k bloku (#760): stejně jako záznam, strana zákazníka do rozhovoru nesahá.

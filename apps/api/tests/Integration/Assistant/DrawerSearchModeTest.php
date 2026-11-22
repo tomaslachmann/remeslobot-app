@@ -46,7 +46,7 @@ use Tests\Support\Proposals;
  * Tah hledání ze Šuplíku (#896, část B rozděleného #845): řemeslník se zeptá z lišty v Šuplíku
  * a Bára mu odpoví tam, větou u hledání; do rozhovoru nejde nic a předání nevznikne nikdy, ani
  * když tah skončí zálohou. Hledání vidí jen ten, kdo se ptal. Tabulka testů schválená zakladatelem
- * 9. 11. 2026 (#845): konec textem uloží větu bez záznamů, strop volání větu zálohy bez předání
+ * 9. 11. 2026 (#845): konec textem uloží větu bez záznamů, pojistka kol větu zálohy bez předání
  * do rozhovoru. Hledání si testy zakládají samy; přes API ho zakládá `StartDrawerSearch` (#848).
  */
 

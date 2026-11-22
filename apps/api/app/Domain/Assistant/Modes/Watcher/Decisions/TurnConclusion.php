@@ -14,7 +14,7 @@ use App\Domain\Assistant\TurnFinish;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Tah Hlídače skončí právě jedním rozhodnutím (#1094, ADR 0044), na konci tahu i na stropu volání: zapsané nástrojem
+ * Tah Hlídače skončí právě jedním rozhodnutím (#1094, ADR 0044), na konci tahu i na pojistce kol: zapsané nástrojem
  * rozhodnutí stačí. Tah, který jednal (volání nástroje založilo návrh, nebo vzalo zpátky vlastní kartu) a nerozhodl,
  * zapíše `acted` s tím návrhem a důvodem `other` (rozhodnutí orchestrátora 16. 11. 2026, u stažení 18. 11. 2026
  * v #1171). Stejně tah, kterému odchozí zprávy přijaly šablonu zákazníkovi ({@see WatcherDelivery::sent()}, #227);
@@ -25,7 +25,7 @@ final readonly class TurnConclusion
 {
     public function __construct(private TurnJournal $journal) {}
 
-    /** Konec tahu nebo strop volání (tabulka testů #224, řádek „volání nad pojistkou“): `acted`, hotovo, nebo vynucené rozhodnutí. */
+    /** Konec tahu nebo pojistka kol (tabulka testů #224, řádek „volání nad pojistkou“): `acted`, hotovo, nebo vynucené rozhodnutí. */
     public function conclude(AssistantTurn $turn, Actor $actor): TurnFinish
     {
         if (CompanyContext::run($turn->companyId, fn () => AssistantDecision::query()->where('turn_id', $turn->id)->exists())) {

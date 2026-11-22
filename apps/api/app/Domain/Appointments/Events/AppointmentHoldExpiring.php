@@ -8,7 +8,7 @@ use App\Domain\Events\Schema\Field;
 
 /**
  * Lhůta na potvrzení termínu, který čeká na zákazníka, se blíží (#229). Jen podnět: zprávu
- * sama neposílá, připomínku zákazníkovi z ní dělá do #231 dočasný konzument.
+ * sama neposílá, jestli zákazníkovi termín připomenout, rozhodne myšlení (#231).
  */
 final class AppointmentHoldExpiring implements Cueing, LinksAggregates
 {

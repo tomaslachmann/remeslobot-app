@@ -38,7 +38,7 @@ final readonly class ScriptPrice
     /** Sazba „od“; položka za 0 Kč žádnou nemá. */
     public function rate(): ?string
     {
-        return $this->item->unit_price <= 0 ? null : 'od '.SpokenAmount::of($this->item->unit_price).'/'.$this->item->unit->label().$this->taxNote();
+        return $this->item->unit_price <= 0 ? null : 'od '.$this->item->spokenUnitPrice().$this->taxNote();
     }
 
     /**

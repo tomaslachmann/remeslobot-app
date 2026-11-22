@@ -13,7 +13,7 @@ import { RoomComposer } from './composer/RoomComposer';
 import type { ComposerState } from './composer/useRoomComposer';
 import { jobOfOption, jobOptions, optionOfJob } from './header/jobFilter';
 import { roomContext, roomPerson } from './header/roomPerson';
-import type { RoomHistoryState } from './history/RoomHistory';
+import type { RoomHistoryState } from './history/useRoomHistory';
 import { RoomMessages } from './messages/RoomMessages';
 import { roomTexts } from './roomTexts';
 

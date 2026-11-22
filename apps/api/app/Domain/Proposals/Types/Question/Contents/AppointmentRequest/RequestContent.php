@@ -17,8 +17,8 @@ use App\Domain\Proposals\Types\RoomReturn;
  * Podržení parťáka čeká na řemeslníka (rozhodnutí manažera G1 k #345, tabulka #27): jediná otázka
  * k termínu, „potvrdit, jiný čas, nebo odmítnout“. Položí ji nástroj podržení v tahu, takže patří do
  * subjektu tahu (místnost zákazníka); řemeslník se v ní dozví i o poptávce, kterou nástroj založil
- * (G5). Se subjektem termínu ji založí i konzument logu místo otázky srážky, kterou složit nejde
- * (chybí dřívější termín), aby čekající podržení nezůstalo bez otázky (fail-closed). `{"kind": "appointment_request", "appointment_id": …, "version": …}`; větu složí aplikace
+ * (G5). U srážky ji nástroj nepoloží: kartu termínu dá návrh řešení z myšlení (#352, část 4a).
+ * `{"kind": "appointment_request", "appointment_id": …, "version": …}`; větu složí aplikace
  * z termínu, verze je verze termínu v době otázky (stará odpověď po novém čase skončí konfliktem).
  *
  * `confirm` termín potvrdí za řemeslníka, `decline` ho odmítne. `propose` ani vlastní slova kód neprovede:

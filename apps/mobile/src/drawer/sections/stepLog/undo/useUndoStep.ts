@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { answer } from '@/api/answer';
 import { useIdempotentMutation } from '@/api/idempotency/useIdempotentMutation';
 import { isRejection, isTemporaryFailure } from '@/api/rejection';
+import { undoResultOf } from '@/room/messages/undo/undoResults';
 import { useServices } from '@/services/ServicesContext';
 import { announce } from '@/ui/accessibility/useAnnouncement';
 import { useDrawerKey } from '../../../source/useDrawerRead';
@@ -16,9 +17,11 @@ export type StepUndo = { readonly run: (message: StepMessage) => void; readonly 
 /**
  * Vrácení zprávy, kterou krok nese, tímtéž příkazem jako v místnosti (`POST …/messages/{message}/undo`,
  * #464). O tom, jestli ještě jde, rozhoduje server: zprávu, která už odchází nebo nečeká, odmítne
- * a řádek to řekne lidskou větou (`undoRefused`), jiný kód větou ze serveru. Po vrácení i po
- * odmítnutí se šuplík firmy načte znovu, ať řádek ukáže, kde zpráva doopravdy je. Po výpadku sítě
- * nese další ťuknutí stejný idempotenční klíč (ADR 0043), nic nečeká ve frontě.
+ * a řádek to řekne lidskou větou (`undoRefused`), jiný kód větou ze serveru. Co po vrácení ohlásit,
+ * určí stav zprávy v odpovědi (`undoResults`): nový pokus po neznámém doručení zůstává „neznámý“
+ * (#1055). Po vrácení i po odmítnutí se šuplík firmy načte znovu, ať řádek ukáže, kde zpráva
+ * doopravdy je. Po výpadku sítě nese další ťuknutí stejný idempotenční klíč (ADR 0043), nic nečeká
+ * ve frontě.
  */
 export function useUndoStep(companyId: string): StepUndo {
   const { api } = useServices();
@@ -38,8 +41,9 @@ export function useUndoStep(companyId: string): StepUndo {
   return {
     run: (message) =>
       mutate(message, {
-        onSuccess: async () => {
-          announce(stepLogTexts.undone);
+        onSuccess: async ({ status }) => {
+          const { notice } = undoResultOf(status);
+          if (notice !== null) announce(notice);
           await refresh();
         },
       }),

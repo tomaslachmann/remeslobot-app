@@ -15,8 +15,8 @@ use Tests\Support\Risk\GrantedAreas;
 /*
  * Tabulka testů hranice „Bára termín bez povolení nedomluví“ (#753), jak ji schválil zakladatel
  * 14. 11. 2026 („Schvaluju (Recommended)“), a test hypotetické další cesty do domluveného. Každý
- * řádek jde přes `Actions::run` (šev `Appointments`). Otázka řemeslníkovi vzniká z logu událostí,
- * proto bez obalující transakce. „Teď“ je pondělí 9. 11. 2026 10:00.
+ * řádek jde přes `Actions::run` (šev `Appointments`). Srážku nese událost a řešení navrhne myšlení (#352,
+ * část 4a); konzumenti logu běží, proto bez obalující transakce. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
 uses(CleanDatabase::class);
 
@@ -47,7 +47,7 @@ it('Bára u zákazníka podrží s povolením oblasti bez srážky: termín je d
         ->and(array_column($scene->events(), 'type'))->toBe(['appointment.requested', 'appointment.agreed']);
 });
 
-it('Bára u zákazníka podrží s povolením oblasti čas jiného čekajícího termínu: čeká a řemeslník dostane otázku', function () {
+it('Bára u zákazníka podrží s povolením oblasti čas jiného čekajícího termínu: čeká a srážka jde do myšlení, ne do otázky z kódu', function () {
     $a = Appointments::scene();
     $b = $a->otherCustomer();
     GrantedAreas::install(true, onlyFor: $b->customerId);
@@ -61,8 +61,8 @@ it('Bára u zákazníka podrží s povolením oblasti čas jiného čekajícího
     expect([$hold->data['state'], $hold->data['collides_with_appointment_id']])->toBe(['awaiting_tradesman', $ofA])
         ->and($b->load(Appointments::id($hold))->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and($a->events('appointment.agreed'))->toBe([])
-        ->and(array_map(fn ($question) => [$question->subject_id, $question->payload['kind'], $question->payload['kept_appointment_id']], $a->proposals('question')))
-        ->toBe([[Appointments::id($hold), 'appointment_collision', $ofA]]);
+        // Řešení srážky navrhne myšlení kartou `collision_resolution` (#352, část 4a).
+        ->and($a->proposals('question'))->toBe([]);
 });
 
 it('Bára u zákazníka potvrdí bez povolení oblasti: odmítnutí pevnou hranicí se stopou v záznamu příkazů', function () {

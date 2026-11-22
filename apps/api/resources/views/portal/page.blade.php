@@ -15,7 +15,7 @@
             <p role="alert">{{ $notice }}</p>
         @endisset
         @foreach ($page->appointments as $appointment)
-            @include('portal.appointment', ['appointment' => $appointment, 'token' => $token])
+            @include('portal.appointment', ['appointment' => $appointment])
         @endforeach
         <p>{{ $page->assistantSignature }}</p>
     </main>

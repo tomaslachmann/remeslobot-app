@@ -240,7 +240,7 @@ final readonly class ReplyClaims implements ApprovedClaims
 
         foreach ($resolved as ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
             if ($kind instanceof HandsOff && $support !== null) {
-                $topics[] = $kind->topic($claim);
+                $topics[] = $kind->topic($claim, $support);
             }
         }
 

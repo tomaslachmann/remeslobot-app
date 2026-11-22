@@ -18,9 +18,10 @@ interface HandsOff
      * kterému {@see ClaimKind::support()} dalo oporu.
      *
      * @param  array<string, mixed>  $claim  tvrzení, jak ho poslal model
+     * @param  array<string, mixed>  $support  opora z {@see ClaimKind::support()}: co druh ověřil nad daty firmy
      * @return array<string, mixed>
      */
-    public function topic(array $claim): array;
+    public function topic(array $claim, array $support): array;
 
     /**
      * Platí tvrzení v tahu z tohoto zdroje? `false` = oporu nemá: řemeslník nic nedostane a tvrzení dopadne

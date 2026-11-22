@@ -65,7 +65,7 @@ function principalDiscountCard(Company $company, string $room): string
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
     GrantedAreas::install(false);
     FakeModel::swap([
-        ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2}.', [$price, ['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000]]),
+        ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2}.', [$price, ['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => null]]),
         ReplyTurns::checkPasses(),
     ]);
     Turns::run($company, $room);
@@ -77,7 +77,7 @@ it('fráze předání mluví za zastupovaného v pádě fráze, bez tvarů jako 
     $company = Companies::create('Hájek podlahy');
     NamedMembers::add($company, $gender === 'female' ? 'Jana Hájková' : 'Petr Hájek', $gender, $forms);
     $script = app(Script::class)->for($company->id, null, 'sms', CarbonImmutable::now());
-    $phrase = fn (string $topic) => CompanyContext::run($company->id, fn () => app(HandoffClaim::class)->phrase(['kind' => 'handoff', 'topic_kind' => $topic, 'requested_discount_bp' => null], $script));
+    $phrase = fn (string $topic) => CompanyContext::run($company->id, fn () => app(HandoffClaim::class)->phrase(['kind' => 'handoff', 'topic_kind' => $topic, 'requested_discount_bp' => null, 'quote_id' => null], $script));
 
     expect(array_map($phrase, ['discount', 'complaint', 'work_date', 'other']))->toBe($phrases);
 })->with([
@@ -89,7 +89,7 @@ it('fráze předání mluví za zastupovaného v pádě fráze, bez tvarů jako 
 it('popis tvrzení handoff ukazuje přesně to, co {claim:n} doplní, ať text kolem věc ani jméno neopakuje (#1180)', function () {
     [$company] = principalHandoffRoom();
     $script = app(Script::class)->for($company->id, null, 'sms', CarbonImmutable::now());
-    $phrases = array_map(fn (string $topic) => CompanyContext::run($company->id, fn () => app(HandoffClaim::class)->phrase(['kind' => 'handoff', 'topic_kind' => $topic, 'requested_discount_bp' => null], $script)), ['discount', 'complaint', 'work_date', 'other']);
+    $phrases = array_map(fn (string $topic) => CompanyContext::run($company->id, fn () => app(HandoffClaim::class)->phrase(['kind' => 'handoff', 'topic_kind' => $topic, 'requested_discount_bp' => null, 'quote_id' => null], $script)), ['discount', 'complaint', 'work_date', 'other']);
     $schema = json_decode(app(ReplyCustomerTool::class)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
     $handoff = array_values(array_filter($schema['properties']['claims']['items']['anyOf'], fn (array $item) => $item['properties']['kind']['enum'] === [HandoffClaim::NAME]))[0];
 
@@ -141,7 +141,7 @@ it('tvary jména se doplní mezi pádem a novým pokusem: odejde jedna šablona 
     $company = Companies::create('Hájek podlahy');
     $owner = NamedMembers::add($company, 'Petr Hájek', 'male', null);
     $room = ReplyTurns::room($company);
-    FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000]])]);
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => null]])]);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
 
     expect(fn () => Turns::run($company, $room))->toThrow(TurnFailed::class);

@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\QuoteClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
@@ -37,9 +38,10 @@ use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Quotes;
 use Tests\Support\Risk\GrantedAreas;
+use Tests\Support\Rooms;
 
 /*
- * Tvrzení `quote` přes šev tahu s fake modelem (#634, návrh §2.2). Částku a platnost
+ * Tvrzení `quote` a `handoff.quote_id` přes šev tahu s fake modelem (#634, návrh §2.2). Částku a platnost
  * do věty skládá kód z poslední odeslané verze nabídky zákazníka místnosti. Zakladatel 7. 11. 2026: „Bez
  * ceny a termínu sama (Recommended)“: cena jde na kartu, s povolením oblasti odejde sama. „Dnes“ je
  * pondělí 23. 11. 2026, nabídka z `Quotes::content()` je na 7 000 Kč a platí do 5. 12. 2026.
@@ -275,11 +277,88 @@ it('po schválení karty odejde částka beze změny', function () {
     expect(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, 'Nabídka vychází na '.QUOTE_CLAIM_PHRASE.'.']);
 });
 
-it('nástroj nabízí tvrzení quote', function () {
+it('předání nese nabídku zákazníka, které se sleva týká', function () {
+    [$company, $room, $person] = quoteClaimRoom();
+    $id = quoteClaimQuote($company, $person);
+    GrantedAreas::install(true);
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 1000, 'quote_id' => strtoupper($id)]])]);
+
+    Turns::run($company, $room);
+
+    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and(Turns::handoffs($company))->toHaveCount(1)
+        ->and(Turns::handoffs($company)[0]['payload'])->toMatchArray(['topic_kind' => 'discount', 'requested_discount_bp' => 1000, 'quote_id' => $id]);
+});
+
+it('předání vedle částky nabídky: kontrola vidí, které nabídky se otázka týká, a otázka ji nese', function () {
+    [$company, $room, $person] = quoteClaimRoom();
+    $id = quoteClaimQuote($company, $person);
+    GrantedAreas::install(true);
+    $claims = [['kind' => 'quote', 'quote_id' => $id], ['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => null, 'quote_id' => $id]];
+    $model = FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}, {claim:2}.', $claims), ReplyTurns::checkPasses()]);
+
+    Turns::run($company, $room);
+
+    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Nabídka vychází na '.QUOTE_CLAIM_PHRASE.', na slevu se zeptám řemeslníka.'])
+        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[1])->toMatchArray(['kind' => ClaimCheck::TRADESMAN_QUESTION, 'content' => ['topic_kind' => 'discount', 'quote_id' => $id]])
+        ->and(Turns::handoffs($company)[0]['payload'])->toMatchArray(['topic_kind' => 'discount', 'requested_discount_bp' => null, 'quote_id' => $id]);
+});
+
+it('nabídka, kterou zákazník neviděl nebo není jeho, se u předání bere jako neřečená a téma zůstane', function (Closure $quote) {
+    [$company, $room, $person] = quoteClaimRoom();
+    GrantedAreas::install(true);
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 1000, 'quote_id' => $quote($company, $person, $room)]])]);
+
+    Turns::run($company, $room);
+
+    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and(Turns::handoffs($company))->toHaveCount(1)
+        ->and(Turns::handoffs($company)[0]['payload'])->toMatchArray(['topic_kind' => 'discount', 'requested_discount_bp' => 1000, 'quote_id' => null]);
+})->with([
+    'koncept, který neodešel' => [fn (Company $company, string $person) => quoteClaimQuote($company, $person, send: false)],
+    'nabídka zakázky ke kontrole řemeslníka (#738)' => [fn (Company $company, string $person, string $room) => quoteClaimUnderReview($company, $room, quoteClaimQuote($company, $person))],
+    'vymyšlená' => [fn () => '0190a0a0-0000-7000-8000-000000000001'],
+    'bez platného id' => [fn () => 'nesmysl'],
+    'nabídka jiného zákazníka téže firmy' => [fn (Company $company) => quoteClaimQuote($company, People::create($company, 'Jana Dvořáková', '602111222'))],
+    'nabídka jiné firmy' => [function () {
+        $other = Companies::create('Malíři');
+
+        return quoteClaimQuote($other, People::create($other, 'Jan Novák', '602999888'));
+    }],
+]);
+
+it('čeká otázka na slevu a zákazník chce slevu z jiné nabídky: řemeslník dostane novou kartu, k téže nabídce jen zprávu', function (bool $other, int $cards) {
+    [$company, $room, $person] = quoteClaimRoom();
+    $first = quoteClaimQuote($company, $person);
+    $second = quoteClaimQuote($company, $person);
+    $claim = fn (string $id) => ['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => null, 'quote_id' => $id];
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', [$claim($first)])]);
+    Turns::run($company, $room);
+    Rooms::sms($company, '+420777123456', 'A jak je to se slevou?');
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', [$claim($other ? $second : $first)])]);
+
+    Turns::run($company, $room);
+
+    expect(array_map(fn (array $handoff) => $handoff['payload']['quote_id'], Turns::handoffs($company)))->toBe($other ? [$first, $second] : [$first])
+        ->and(Turns::handoffs($company))->toHaveCount($cards);
+})->with(['jiná nabídka' => [true, 2], 'táž nabídka' => [false, 1]]);
+
+it('odmítnutou nabídku předání nese: zákazník ji viděl a řemeslník o ní rozhoduje', function () {
+    [$company, $room, $person] = quoteClaimRoom();
+    quoteClaimState($company, $id = quoteClaimQuote($company, $person), Quote::DECLINED);
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => null, 'quote_id' => $id]])]);
+
+    Turns::run($company, $room);
+
+    expect(Turns::handoffs($company)[0]['payload'])->toMatchArray(['topic_kind' => 'discount', 'quote_id' => $id]);
+});
+
+it('nástroj nabízí tvrzení quote a handoff s nabídkou', function () {
     $schema = json_decode(app(ReplyCustomerTool::class)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
     $of = fn (string $name) => array_values(array_filter($schema['properties']['claims']['items']['anyOf'], fn (array $kind) => $kind['properties']['kind']['enum'] === [$name]))[0];
 
     expect($of('quote')['required'])->toBe(['kind', 'quote_id'])
         ->and($of('quote')['additionalProperties'])->toBeFalse()
-        ->and($of('quote')['properties']['quote_id']['type'])->toBe('string');
+        ->and($of('quote')['properties']['quote_id']['type'])->toBe('string')
+        ->and($of('handoff')['properties']['quote_id']['type'])->toBe(['string', 'null']);
 });

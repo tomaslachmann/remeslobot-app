@@ -144,7 +144,7 @@ it('confirm_offered_time bez nabídnutého času, pak podržení a otázka na te
 it('podržení a pak tvrzení handoff s work_date v jednom tahu: jedna karta termínu, předání nevznikne', function () {
     $scene = Appointments::scene();
 
-    flowTurn($scene, [flowHold($scene), ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => DecisionTopic::WORK_DATE, 'requested_discount_bp' => null]])]);
+    flowTurn($scene, [flowHold($scene), ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => DecisionTopic::WORK_DATE, 'requested_discount_bp' => null, 'quote_id' => null]])]);
     HoldTurns::consumers();
 
     expect(HoldTurns::questions($scene))->toBe(['appointment_request'])
@@ -156,7 +156,7 @@ it('podržení se srážkou a pak tvrzení handoff s work_date v jednom tahu: p�
     $other = $scene->otherCustomer();
     $other->held($other->customer(), Appointments::slot('2026-11-11 09:00'));
 
-    flowTurn($scene, [flowHold($scene), ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => DecisionTopic::WORK_DATE, 'requested_discount_bp' => null]])]);
+    flowTurn($scene, [flowHold($scene), ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => DecisionTopic::WORK_DATE, 'requested_discount_bp' => null, 'quote_id' => null]])]);
     HoldTurns::consumers();
 
     expect(HoldTurns::questions($scene))->toBe([])
@@ -214,7 +214,7 @@ it('k tématu čeká karta, další tah předá věc tvrzením: totéž rozhodnu
     $id = Proposals::id(Proposals::send($scene->company, new RaiseProposal('question', RoomSubject::NAME, $room, $card, (string) Str::uuid7())));
     Rooms::sms($scene->company, '+420777123456', 'Tak jak to bude?');
 
-    flowTurn($scene, [ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', ...$claim]])]);
+    flowTurn($scene, [ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', ...$claim, 'quote_id' => null]])]);
 
     expect(array_map(fn (Proposal $question) => $question->id, flowProposals($scene, 'question'))[0])->toBe($id)
         ->and(flowProposals($scene, 'question'))->toHaveCount(1 + $handoffs)

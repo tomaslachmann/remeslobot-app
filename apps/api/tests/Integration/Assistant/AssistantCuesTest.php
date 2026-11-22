@@ -170,12 +170,13 @@ it('appointment.released s důvodem lost_collision: podnět k místnosti zákazn
     $novak = Appointments::scene();
     $dvorak = $novak->otherCustomer();
     runCueConsumers();
-    $novak->held($novak->assistant(), Appointments::slot('2026-11-11 09:00'));
+    $kept = $novak->held($novak->assistant(), Appointments::slot('2026-11-11 09:00'));
     $lost = $dvorak->held($novak->assistant(), Appointments::slot('2026-11-11 09:00'));
     runCueConsumers();
     runCueConsumers();
 
-    Proposals::answer($novak->company, $novak->workerId, $novak->proposals('question')[0]->id, ['option' => 'accept']);
+    // Srážku řemeslník rozhodne potvrzením dřívějšího podržení (#352, část 4a: otázka srážky z kódu není).
+    Appointments::ok($novak->confirm($novak->tradesman(), $kept));
     runCueConsumers();
     runCueConsumers();
 

@@ -381,7 +381,9 @@ export interface paths {
          *     čte ten výpis s `next_cursor`. Zapomenout jde každou položku zvlášť. `waiting` jsou návrhy dohod, které
          *     čekají na „ano“, ve tvaru čekajícího návrhu, od nejstaršího; klíč chybí, když nic nečeká, a oddíl se pak
          *     nekreslí. `fixed_boundaries` jsou pevné hranice, které nejdou vypnout: stálé kódy v pevném pořadí, větu
-         *     k nim má aplikace; `per_day` je strop zpráv, které Bára zákazníkovi za den zahájí sama.
+         *     k nim má aplikace; `per_day` je strop zpráv, které Bára zákazníkovi za den zahájí sama,
+         *     `from` a `until` u `quiet_hours` hodiny noční zdi v čase firmy, kdy sama nezačne nikdy. Okno zpráv firmy, které
+         *     řemeslník mění, mezi pevnými hranicemi není.
          */
         get: operations["companies.drawer.agreements.show"];
         put?: never;
@@ -1426,6 +1428,8 @@ export interface components {
             fixed_boundaries: {
                 code: string;
                 per_day?: number;
+                from?: string;
+                until?: string;
             }[];
         };
         /** DrawerDayDetailResource */
@@ -1617,7 +1621,7 @@ export interface components {
             rule_version_id: string;
             kind: string;
             sentence: string;
-            origin: string;
+            origin: components["schemas"]["RuleOrigin"];
             scope: {
                 type: string;
                 id: string;
@@ -2278,6 +2282,12 @@ export interface components {
             possibly_sent_messages: components["schemas"]["RoomMessageResource"][];
             withdrawn_messages: components["schemas"]["RoomMessageResource"][];
         };
+        /**
+         * RuleOrigin
+         * @description Odkud verze dohody přišla (ADR 0044, datový model §6): věta řemeslníka, seznámení, šablona oboru, nebo návrh parťáka. Vždy ji potvrdil řemeslník. Stejné hodnoty hlídá CHECK `rule_versions_origin_check`.
+         * @enum {string}
+         */
+        RuleOrigin: "sentence" | "onboarding" | "template" | "proposal";
         /** ScheduleDayBlock */
         ScheduleDayBlock: {
             /**

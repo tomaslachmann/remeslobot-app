@@ -1,11 +1,13 @@
 <?php
 
+use App\Domain\Drawer\Sections\Agreements\Agreements;
 use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Companies;
 use Tests\Support\Memories;
+use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rules;
@@ -49,7 +51,9 @@ it('prázdná firma: žádná pravidla ani paměť, oddíl „Čeká na tvoje an
         ->and($agreements->json('learned'))->toBe(['items' => [], 'count' => 0, 'next_cursor' => null])
         ->and($agreements->json())->not->toHaveKey('waiting')
         ->and($agreements->json('fixed_boundaries.*.code'))->toBe(['money_never_alone', 'says_it_is_ai', 'quiet_hours', 'initiated_daily_limit', 'no_discount_cancel_document'])
-        ->and($agreements->json('fixed_boundaries.3.per_day'))->toBe(InitiatedLimit::PER_DAY);
+        // Čísla ve větách hranic jsou od vlastníků: noční zeď a strop zahajovaných zpráv.
+        ->and($agreements->json('fixed_boundaries.2'))->toBe(['code' => 'quiet_hours', 'from' => '22:00', 'until' => '06:00'])
+        ->and($agreements->json('fixed_boundaries.3'))->toBe(['code' => 'initiated_daily_limit', 'per_day' => InitiatedLimit::PER_DAY]);
 });
 
 it('pravidla jsou platné dohody od nejnovější: věta, původ, rozsah se jménem, vynucená vs. volná a od kdy platí', function () {
@@ -134,11 +138,58 @@ it('firma A nevidí dohody, paměť ani návrhy firmy B a cizí firmu nepřečte
     $otherFirm = Companies::find($other['company']);
     Rules::agree($otherFirm, 'tone', 'company', null, 'Zákazníkům tykám.');
     Memories::remember($otherFirm, 'Cizí paměť.');
+    Proposals::raise($otherFirm, 'approval', ['command' => ['type' => 'agree_rule', 'input' => ['kind' => 'tone', 'scope_type' => 'company', 'sentence' => 'Zákazníkům tykám.']]], $other['user']->id, subjectType: 'conversation');
     Rules::agree($this->firm, 'tone', 'company', null, 'Zákazníkům vykám.');
 
     $own = drawerAgreements($this)->assertOk();
 
     expect($own->json('rules.*.sentence'))->toBe(['Zákazníkům vykám.'])
-        ->and($own->json('learned.count'))->toBe(0);
+        ->and($own->json('learned.count'))->toBe(0)
+        ->and($own->json())->not->toHaveKey('waiting')
+        // Návrh ve firmě B opravdu čeká: její vlastník ho v oddílu má.
+        ->and(drawerAgreements($this, $other['token'], $other['company'])->assertOk()->json('waiting'))->toHaveCount(1);
     drawerAgreements($this, company: $other['company'])->assertNotFound();
+});
+
+it('změněné okno zpráv firmy na pevné hranice nesáhne: pevná je jen noční zeď', function () {
+    Outbound::window($this->firm, [1 => [['07:00', '19:00']], 6 => [['07:00', '19:00']]]);
+
+    expect(drawerAgreements($this)->assertOk()->json('fixed_boundaries.2'))->toBe(['code' => 'quiet_hours', 'from' => '22:00', 'until' => '06:00']);
+});
+
+it('„Co se naučila“ ukáže dvacet nejnovějších a kurzor naváže na výpis záznamů druhu memories', function () {
+    foreach (range(1, Agreements::LEARNED_LIMIT + 1) as $number) {
+        Memories::remember($this->firm, "Paměť číslo {$number}.");
+        $this->travel(1)->minutes();
+    }
+
+    $learned = drawerAgreements($this)->assertOk()->json('learned');
+    $rest = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/records?".http_build_query(['kind' => 'memories', 'cursor' => $learned['next_cursor']]))->assertOk();
+
+    expect($learned['items'])->toHaveCount(Agreements::LEARNED_LIMIT)
+        ->and($learned['count'])->toBe(Agreements::LEARNED_LIMIT + 1)
+        ->and($learned['items'][0]['title'])->toBe('Paměť číslo 21.')
+        ->and($rest->json('items.*.title'))->toBe(['Paměť číslo 1.'])
+        ->and($rest->json('next_cursor'))->toBeNull();
+});
+
+it('kolega nedostane paměť o řemeslníkovi ani návrh dohody z jeho soukromého rozhovoru; řemeslník sám ano', function () {
+    ['token' => $colleagueToken, 'user' => $colleague] = CompanyDetailsApi::owner($this);
+    Companies::addMember($this->firm, $colleague, 'member');
+    Memories::remember($this->firm, 'Materiál bereme u Hornbachu.');
+    $this->travel(1)->minutes();
+    Memories::remember($this->firm, 'Mezi 12 a 13 má klid.', 'tradesman', $this->user->id, 'preference');
+    $proposal = drawerRuleProposal($this, 'Zákazníkům vykám.');
+    Rules::agree($this->firm, 'tone', 'company', null, 'Zákazníkům tykám.');
+
+    $mine = drawerAgreements($this)->assertOk();
+    $theirs = drawerAgreements($this, $colleagueToken)->assertOk();
+
+    expect($mine->json('learned.items.*.title'))->toBe(['Mezi 12 a 13 má klid.', 'Materiál bereme u Hornbachu.'])
+        ->and($mine->json('waiting.*.id'))->toBe([$proposal])
+        ->and($theirs->json('learned.items.*.title'))->toBe(['Materiál bereme u Hornbachu.'])
+        ->and($theirs->json('learned.count'))->toBe(1)
+        ->and($theirs->json())->not->toHaveKey('waiting')
+        // Dohody jsou firmy: vidí je každý aktivní člen.
+        ->and($theirs->json('rules.*.sentence'))->toBe(['Zákazníkům tykám.']);
 });

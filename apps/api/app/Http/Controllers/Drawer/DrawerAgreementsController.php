@@ -24,7 +24,9 @@ final class DrawerAgreementsController extends Controller
      * čte ten výpis s `next_cursor`. Zapomenout jde každou položku zvlášť. `waiting` jsou návrhy dohod, které
      * čekají na „ano“, ve tvaru čekajícího návrhu, od nejstaršího; klíč chybí, když nic nečeká, a oddíl se pak
      * nekreslí. `fixed_boundaries` jsou pevné hranice, které nejdou vypnout: stálé kódy v pevném pořadí, větu
-     * k nim má aplikace; `per_day` je strop zpráv, které Bára zákazníkovi za den zahájí sama.
+     * k nim má aplikace; `per_day` je strop zpráv, které Bára zákazníkovi za den zahájí sama,
+     * `from` a `until` u `quiet_hours` hodiny noční zdi v čase firmy, kdy sama nezačne nikdy. Okno zpráv firmy, které
+     * řemeslník mění, mezi pevnými hranicemi není.
      */
     public function show(Agreements $agreements, ProposalCards $cards, string $company): DrawerAgreementsResource
     {

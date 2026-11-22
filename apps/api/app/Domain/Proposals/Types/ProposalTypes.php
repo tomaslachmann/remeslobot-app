@@ -36,6 +36,14 @@ final class ProposalTypes extends NamedRegistry
         return $type instanceof KindedType ? $type->kind($proposal) : null;
     }
 
+    /** Český popis druhu návrhu `$proposal` pro řemeslníka ({@see KindedType::kindLabel()}); `null` jako u {@see self::kindOf()}. */
+    public function kindLabelOf(Proposal $proposal): ?string
+    {
+        $type = $this->find($proposal->type);
+
+        return $type instanceof KindedType ? $type->kindLabel($proposal) : null;
+    }
+
     /** Každý navazující krok, který druhy uvádějí, je registrovaný. */
     public function assertFollowUps(FollowUps $followUps): void
     {

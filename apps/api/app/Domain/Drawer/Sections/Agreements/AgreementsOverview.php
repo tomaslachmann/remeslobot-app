@@ -16,7 +16,7 @@ final readonly class AgreementsOverview
      * @param  list<RuleBookEntry>  $rules  platné dohody od nejnovější
      * @param  RecordPage  $learned  první stránka pamětí, které čtenář smí vidět, od nejnovější
      * @param  list<OpenProposal>  $waiting  návrhy dohod, které čekají na „ano“, od nejstaršího
-     * @param  list<array{code: string, per_day?: int}>  $fixedBoundaries
+     * @param  list<array{code: string, per_day?: int, from?: string, until?: string}>  $fixedBoundaries
      */
     public function __construct(
         public array $autonomy,

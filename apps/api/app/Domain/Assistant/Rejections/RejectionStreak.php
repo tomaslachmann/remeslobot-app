@@ -28,9 +28,7 @@ final readonly class RejectionStreak
     /** Český popis druhu návrhu `$proposal` pro řemeslníka, nebo `null`, když ho druh nemá. */
     public function labelOf(Proposal $proposal): ?string
     {
-        $type = $this->types->find($proposal->type);
-
-        return $type instanceof KindedType ? $type->kindLabel($proposal) : null;
+        return $this->types->kindLabelOf($proposal);
     }
 
     /** Druh návrhu `$proposal`, nebo `null`, když druh nemá. */

@@ -4,13 +4,13 @@ namespace App\Domain\Drawer\Sections\Agreements;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposals;
-use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rules\Book\RuleBook;
 use LogicException;
 
@@ -19,6 +19,9 @@ use LogicException;
  * naučila. Nic vlastního neukládá, skládá čtecí modely vlastníků: dohody z {@see RuleBook}, paměť z druhu záznamu
  * `memories` (stejné řádky a stejná hranice jako výpis záznamů), čekající návrhy dohod z {@see Proposals}.
  * Čte ve firmě z `CompanyContext::run()` volajícího a za uživatele z `UserContext`.
+ *
+ * TODO(#596): po zavedení rolí omezit dohody s rozsahem člověk a zakázka (popisek nese jméno a kontakt zákazníka);
+ * člen vidí jen své zakázky.
  */
 final readonly class Agreements
 {
@@ -29,7 +32,6 @@ final readonly class Agreements
         private RuleBook $rules,
         private RecordKinds $kinds,
         private Proposals $proposals,
-        private ProposalTypes $types,
     ) {}
 
     public function overview(Actor $actor): AgreementsOverview
@@ -40,14 +42,14 @@ final readonly class Agreements
             rules: $this->rules->entries(),
             learned: $this->learned($actor),
             waiting: $this->waiting(),
-            fixedBoundaries: FixedBoundaries::all(),
+            fixedBoundaries: FixedBoundaries::of(Company::current()),
         );
     }
 
     /** Údaj na dlaždici přihrádky: kolik dohod teď platí. */
     public function count(): int
     {
-        return count($this->rules->entries());
+        return $this->rules->count();
     }
 
     private function learned(Actor $actor): RecordPage
@@ -61,17 +63,14 @@ final readonly class Agreements
     }
 
     /**
-     * Čekající návrhy dohod (`agree_rule` z věty řemeslníka, #261), které čtenář vidí. Druh návrhu říká jeho typ
-     * ({@see ProposalTypes::kindOf()}), text se nečte.
+     * Čekající návrhy dohod (`agree_rule` z věty řemeslníka, #261), které čtenář vidí. Výběr podle druhu
+     * dělá modul návrhů ({@see Proposals::waiting()}), text se nečte.
      * TODO(#193): návrhy dohod z porady (z pozorování, třeba změna ceníku) přibudou s poradou.
      *
      * @return list<OpenProposal>
      */
     private function waiting(): array
     {
-        return array_values(array_filter(
-            $this->proposals->waiting(),
-            fn (OpenProposal $open): bool => $this->types->kindOf($open->proposal) === AgreeRuleCommand::NAME,
-        ));
+        return $this->proposals->waiting(kind: AgreeRuleCommand::NAME);
     }
 }

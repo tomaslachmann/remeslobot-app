@@ -33,4 +33,10 @@ final readonly class RuleBook
 
         return $entries;
     }
+
+    /** Kolik dohod firmy teď platí (údaj na dlaždici přihrádky); popisky rozsahů kvůli počtu nečte. */
+    public function count(): int
+    {
+        return count($this->rules->everything());
+    }
 }

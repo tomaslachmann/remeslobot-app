@@ -28,7 +28,7 @@ final class DrawerAgreementsResource extends JsonResource
         parent::__construct($overview);
     }
 
-    /** @return array{autonomy: list<array{area: string, level: string}>, rules: AnonymousResourceCollection<int, DrawerRuleResource>, learned: DrawerRecordPageResource, waiting: MissingValue|AnonymousResourceCollection<int, OpenProposalResource>, fixed_boundaries: list<array{code: string, per_day?: int}>} */
+    /** @return array{autonomy: list<array{area: string, level: string}>, rules: AnonymousResourceCollection<int, DrawerRuleResource>, learned: DrawerRecordPageResource, waiting: MissingValue|AnonymousResourceCollection<int, OpenProposalResource>, fixed_boundaries: list<array{code: string, per_day?: int, from?: string, until?: string}>} */
     public function toArray(Request $request): array
     {
         $overview = $this->resource;

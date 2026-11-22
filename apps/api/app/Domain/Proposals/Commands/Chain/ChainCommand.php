@@ -11,8 +11,6 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ChainableCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
-use App\Domain\Proposals\Commands\DescribesDecision;
-use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\StepwiseCommand;
 use App\Domain\Proposals\Execution\ProposalExecutor;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -39,8 +37,11 @@ final readonly class ChainCommand implements StepwiseCommand
 
     public const int STEPS = 2;
 
-    /** Schopnosti, které krok příkazu mít smí: v řetězu se nic z nich neztratí. */
-    public const array SUPPORTED = [Named::class, DeferredCommand::class, ChainableCommand::class, LabelsKind::class, DescribesDecision::class];
+    /**
+     * Schopnosti, které krok příkazu mít smí: jen ty, které řetěz nese. Na každou jinou (i popis druhu nebo slova
+     * rozhodnutí) se schválení ptá jen řetězu, takže by se u kroku ztratila.
+     */
+    public const array SUPPORTED = [Named::class, DeferredCommand::class, ChainableCommand::class];
 
     private const string CODE = 'invalid_payload';
 

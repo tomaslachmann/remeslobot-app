@@ -13,6 +13,7 @@ use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Execution\ProposalExecutor;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Steps\AssistantStep;
+use App\Domain\Steps\Steps;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,7 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\ChainStepCommand;
 use Tests\Support\Proposals\TestCommand;
 
 /*
@@ -38,6 +40,7 @@ uses(CleanDatabase::class);
 
 beforeEach(function () {
     Proposals::registerTestModules();
+    ChainStepCommand::register();
     Queue::fake();
 });
 
@@ -49,7 +52,7 @@ beforeEach(function () {
 function chainOf(bool ...$fails): array
 {
     return ['type' => ChainCommand::NAME, 'input' => ['steps' => array_map(
-        fn (bool $fail) => ['type' => 'test_command', 'input' => $fail ? ['fail' => true] : []],
+        fn (bool $fail) => ['type' => ChainStepCommand::NAME, 'input' => $fail ? ['fail' => true] : []],
         array_values($fails),
     )]];
 }
@@ -115,7 +118,7 @@ it('schválený řetěz provede kroky po jednom, každý se svým klíčem a kro
         ->and(chainEvents($a, 'proposal.settled'))->toBe([])
         ->and(Proposals::load($a, $approval)->settled_at)->toBeNull()
         ->and(chainSteps($a)[1] ?? null)->toEqual([
-            'kind' => 'did', 'deferred_command' => 'test_command', 'result' => ['outcome' => 'ok', 'reason' => null, 'step' => 0],
+            'kind' => 'did', 'deferred_command' => ChainStepCommand::NAME, 'result' => ['outcome' => 'ok', 'reason' => null, 'step' => 0],
             'action_invocation_id' => chainInvocation($a, "proposal:{$approval}:command"),
         ]);
 
@@ -130,7 +133,10 @@ it('schválený řetěz provede kroky po jednom, každý se svým klíčem a kro
         ->and(chainSteps($a)[2])->toEqual([
             'kind' => 'did', 'deferred_command' => ChainCommand::NAME, 'result' => ['outcome' => 'ok', 'reason' => null, 'step' => 1],
             'action_invocation_id' => chainInvocation($a, "proposal:{$approval}:command:1"),
-        ]);
+        ])
+        // Deník zpráv páruje změnu stavu zprávy návrhu s posledním krokem „udělal“: u řetězu s krokem vyřízení.
+        ->and(CompanyContext::run($a->id, fn () => app(Steps::class)->ofProposal($approval)))
+        ->toBe(CompanyContext::run($a->id, fn () => AssistantStep::query()->where('proposal_id', $approval)->where('deferred_command', ChainCommand::NAME)->value('id')));
 });
 
 it('opakované zpracování proposal.command_step_executed další krok neprovede dvakrát ani návrh nevyřídí dvakrát', function () {
@@ -175,7 +181,7 @@ it('když druhý krok neprojde, první platí a má krok deníku, návrh je fail
     expect(chainKeys())->toHaveCount(2)
         ->and($firstOk)->toBe(Outcome::Ok->value)
         ->and(array_column(chainSteps($a), 'kind'))->toBe(['proposed', 'did', 'discarded'])
-        ->and(chainSteps($a)[1]['deferred_command'])->toBe('test_command')
+        ->and(chainSteps($a)[1]['deferred_command'])->toBe(ChainStepCommand::NAME)
         ->and(chainSteps($a)[1]['result'])->toEqual(['outcome' => 'ok', 'reason' => null, 'step' => 0])
         ->and(chainSteps($a)[2]['result'])->toEqual(['outcome' => Outcome::Rejected->value, 'reason' => 'Testovací příkaz odmítnut.', 'step' => 1])
         ->and(array_column(chainEvents($a, 'proposal.settled'), 'outcome'))->toBe(['failed'])
@@ -200,7 +206,7 @@ it('výjimka v druhém kroku vrátí jen jeho transakci: první krok platí a po
     [$a] = Companies::two();
     $room = Proposals::room($a);
     $approval = Proposals::approval($a, $room, ['type' => ChainCommand::NAME, 'input' => ['steps' => [
-        ['type' => 'test_command', 'input' => []], ['type' => 'test_command', 'input' => ['throw_once' => true]],
+        ['type' => ChainStepCommand::NAME, 'input' => []], ['type' => ChainStepCommand::NAME, 'input' => ['throw_once' => true]],
     ]]]);
     Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'approve']);
 

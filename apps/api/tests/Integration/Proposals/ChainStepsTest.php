@@ -8,12 +8,14 @@ use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Commands\ChainableCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\ChainStepCommand;
 
 /*
  * Co řetěz schválení přijme za kroky příkazu (#352, D7; review #1319 S1 a L2): jen přesně dva odložené příkazy,
@@ -26,6 +28,7 @@ uses(CleanDatabase::class);
 
 beforeEach(function () {
     Proposals::registerTestModules();
+    ChainStepCommand::register();
     Queue::fake();
 });
 
@@ -40,7 +43,7 @@ function raiseChain(array $input): Result
 /** Krok testovacího příkazu, který řetěz přijme. */
 function okStep(): array
 {
-    return ['type' => 'test_command', 'input' => []];
+    return ['type' => ChainStepCommand::NAME, 'input' => []];
 }
 
 it('řetěz, který nejde provést po krocích, návrh nezaloží a řekne proč', function (array $input, string $reason) {
@@ -55,12 +58,13 @@ it('řetěz, který nejde provést po krocích, návrh nezaloží a řekne proč
     'kroky jako objekt' => [['steps' => ['a' => okStep(), 'b' => okStep()]], 'Řetěz má právě 2 kroky.'],
     'pole navíc vedle kroků' => [['steps' => [okStep(), okStep()], 'navic' => true], 'Navíc [navic]'],
     'řetěz v řetězu' => [['steps' => [okStep(), ['type' => ChainCommand::NAME, 'input' => ['steps' => [okStep(), okStep()]]]]], 'Příkaz chain krokem řetězu být nemůže.'],
+    'příkaz s popisem druhu, který se do řetězu nehlásí' => [['steps' => [okStep(), ['type' => 'test_command', 'input' => []]]], 'Příkaz test_command krokem řetězu být nemůže.'],
     'příkaz, který se do řetězu nehlásí' => [['steps' => [okStep(), ['type' => 'test_rename_user', 'input' => ['name' => 'Jan']]]], 'Příkaz test_rename_user krokem řetězu být nemůže.'],
     'neznámý příkaz' => [['steps' => [okStep(), ['type' => 'neexistuje', 'input' => []]]], 'Odložený příkaz neexistuje neexistuje.'],
     'příkaz s podpisem, který se do řetězu nehlásí' => [['steps' => [okStep(), ['type' => 'test_money', 'input' => []]]], 'Příkaz test_money krokem řetězu být nemůže.'],
-    'neplatný vstup kroku' => [['steps' => [okStep(), ['type' => 'test_command', 'input' => ['navic' => true]]]], 'Testovací příkaz bere jen fail, no_reason a throw_once.'],
+    'neplatný vstup kroku' => [['steps' => [okStep(), ['type' => ChainStepCommand::NAME, 'input' => ['navic' => true]]]], 'Testovací příkaz bere jen fail, no_reason a throw_once.'],
     'pole navíc v kroku' => [['steps' => [okStep(), [...okStep(), 'navic' => true]]], 'Navíc [navic]'],
-    'krok bez vstupu' => [['steps' => [okStep(), ['type' => 'test_command']]], 'chybí [input]'],
+    'krok bez vstupu' => [['steps' => [okStep(), ['type' => ChainStepCommand::NAME]]], 'chybí [input]'],
 ]);
 
 /** Zaregistruje testovací příkaz pod jménem `$name` (krok, který testovací moduly nemají). */
@@ -116,6 +120,13 @@ it('krok, který se do řetězu hlásí, se odmítne s podpisem i se schopností
             return 'Složená věta.';
         }
     }, 'Příkaz test_composed_step krokem řetězu být nemůže.'],
+    's popisem druhu, který řetěz nenese' => [fn () => new class('test_labelled_step') extends ChainStepProbe implements LabelsKind
+    {
+        public function kindLabel(): string
+        {
+            return 'testovací krok';
+        }
+    }, 'Příkaz test_labelled_step krokem řetězu být nemůže.'],
 ]);
 
 it('krok, který se do řetězu hlásí a nic navíc nemá, řetěz přijme', function () {

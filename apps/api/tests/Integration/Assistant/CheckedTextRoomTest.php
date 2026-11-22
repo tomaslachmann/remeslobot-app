@@ -45,6 +45,7 @@ use Tests\Support\Rooms;
  * | tah z podnětů bez kanálu od volajícího | chyba programu (`LogicException`), kontrola se nevolá |
  * | kontrola najde slib bez opory | text neprojde, výsledek začíná slovy volajícího |
  * | text po kontrole jako zahajovaná zpráva | není odpovědí tahu v rozhovoru |
+ * | strop brány u textu s jinými slovy volajícího | výsledek začíná jeho slovy |
  */
 
 uses(CleanDatabase::class);
@@ -84,11 +85,11 @@ function checkedTextGranted(string $person): VerdictCeiling
 }
 
 /** Jádro s místností `$room` za asistenta pod stropem `$ceiling`; bez `$ceiling` za asistenta bez stropu z brány. */
-function checkedTextOf(AssistantTurn $turn, string $room, ?VerdictCeiling $ceiling, bool $sends, string $appointment): mixed
+function checkedTextOf(AssistantTurn $turn, string $room, ?VerdictCeiling $ceiling, bool $sends, string $appointment, string $unsent = ReplyCustomerTool::UNSENT): mixed
 {
     $actor = Actor::assistant($turn->companyId);
     $actor = $ceiling === null ? $actor : $actor->under($ceiling);
-    $scope = new CheckedTextScope($room, CustomerReplyCheck::NAME, app(ReplyAttempts::class), $sends, 'Odpověď neodešla');
+    $scope = new CheckedTextScope($room, CustomerReplyCheck::NAME, app(ReplyAttempts::class), $sends, $unsent);
 
     return app(CheckedText::class)->of(checkedTextCall($appointment), new ToolRun($turn, "turn:{$turn->id}:1:0", $actor), $scope);
 }
@@ -139,6 +140,16 @@ it('text, který odejde hned, bez stropu z brány neodejde ani s povolenou oblas
         ->and(ReplyTurns::checkCalls($model))->toBe([]);
 });
 
+it('nález stropu brány začíná slovy volajícího, ne slovy odpovědi', function () {
+    GrantedAreas::install(true, onlyFor: $this->b->customerId);
+    FakeModel::swap([ReplyTurns::checkPasses()]);
+
+    $text = checkedTextOf($this->turn, $this->roomB, null, true, $this->appointment, 'Zpráva neodešla');
+
+    expect($text)->toBeInstanceOf(ToolOutcome::class)
+        ->and($text->text)->toStartWith('Zpráva neodešla, přepiš ji');
+});
+
 it('text, který odejde hned, pod stropem brány nižším než rozhodnutí o tvrzení neodejde ani s povolenou oblastí', function () {
     GrantedAreas::install(true, onlyFor: $this->b->customerId);
     $model = FakeModel::swap([ReplyTurns::checkPasses()]);
@@ -183,7 +194,7 @@ it('tah z podnětů s kanálem od volajícího: text bez tvrzení projde kontrol
 it('tah z podnětů bez kanálu od volajícího je chyba programu a kontrola se nevolá', function () {
     $model = FakeModel::swap([ReplyTurns::checkPasses()]);
 
-    expect(fn () => initiatedTextOf($this->b->company->id, $this->roomB, null))->toThrow(LogicException::class)
+    expect(fn () => initiatedTextOf($this->b->company->id, $this->roomB, null))->toThrow(LogicException::class, 'nebere vstupy ze zpráv')
         ->and($model->prompts())->toBe([]);
 });
 

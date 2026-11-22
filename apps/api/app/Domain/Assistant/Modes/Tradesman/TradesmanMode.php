@@ -92,7 +92,7 @@ final readonly class TradesmanMode implements TurnMode
     }
 
     /** Na pojistce kol záloha: řemeslník dostane, co tah nestihl. */
-    public function atToolLimit(AssistantTurn $turn): TurnFinish
+    public function atRoundGuard(AssistantTurn $turn): TurnFinish
     {
         return TurnFinish::fallBack(FallbackReason::ToolLimit);
     }
@@ -213,7 +213,7 @@ final readonly class TradesmanMode implements TurnMode
         return TurnFinish::done();
     }
 
-    /** Tah, který skončil zálohou (třeba strop nástrojů), nechá přemýšlení u posledního bloku stejně jako {@see finish()}. */
+    /** Tah, který skončil zálohou (třeba na pojistce kol), nechá přemýšlení u posledního bloku stejně jako {@see finish()}. */
     public function afterFallback(AssistantTurn $turn): void
     {
         $this->keepThinkingOnLastBlock($turn);

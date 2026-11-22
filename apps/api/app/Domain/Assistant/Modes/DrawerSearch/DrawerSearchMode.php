@@ -94,7 +94,7 @@ final readonly class DrawerSearchMode implements TurnMode
     }
 
     /** Na pojistce kol záloha: hledání skončí bez vynucené odpovědi. */
-    public function atToolLimit(AssistantTurn $turn): TurnFinish
+    public function atRoundGuard(AssistantTurn $turn): TurnFinish
     {
         return TurnFinish::fallBack(FallbackReason::ToolLimit);
     }

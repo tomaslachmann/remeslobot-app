@@ -105,12 +105,12 @@ final readonly class CustomerMode implements TurnMode
         return sprintf('V tomto tahu máš za sebou %d volání nástrojů, obvyklých je %d. Dokonči konverzaci: odpověz zákazníkovi, a když něco ještě nevíš, řekni mu to. Nástroje dál fungují a vrací všechna data; zavolej další jen tehdy, když bez něj nejde odpovědět správně.', $calls, $this->toolCallAdvice());
     }
 
-    public function atToolLimit(AssistantTurn $turn): TurnFinish
+    public function atRoundGuard(AssistantTurn $turn): TurnFinish
     {
         return TurnFinish::fallBack(FallbackReason::ToolLimit);
     }
 
-    /** Místo na odpověď je vždycky (§2.2); pokusy hlídá nástroj ({@see ReplyCustomerTool::MAX_FAILED_CALLS}), na pojistce kol jde zákazníkovi šablona ({@see atToolLimit()}). */
+    /** Místo na odpověď je vždycky (§2.2); pokusy hlídá nástroj ({@see ReplyCustomerTool::MAX_FAILED_CALLS}), na pojistce kol jde zákazníkovi šablona ({@see atRoundGuard()}). */
     public function answerTool(): string
     {
         return ReplyCustomerTool::NAME;
@@ -262,7 +262,7 @@ final readonly class CustomerMode implements TurnMode
         $this->delivery->fallbackHandoff($this->actor($turn), $turn, $inputs->last()->id, $fallback->customerTemplate());
     }
 
-    /** Kartu poptávky dostane i tah, který skončil zálohou mimo {@see finish()} (strop volání, opakovaný pád, zmizelé vstupy). */
+    /** Kartu poptávky dostane i tah, který skončil zálohou mimo {@see finish()} (pojistka kol, opakovaný pád, zmizelé vstupy). */
     public function afterFallback(AssistantTurn $turn): void
     {
         app(TurnEnquiryCards::class)->settle($turn);

@@ -92,7 +92,7 @@ function capEvent(Company $company, string $room): string
     return (string) CompanyActions::run($company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->today()))->data['cue_id'];
 }
 
-function capCue(Company $company, string $id): AssistantCue
+function cardCapCue(Company $company, string $id): AssistantCue
 {
     return CompanyContext::run($company->id, fn () => AssistantCue::query()->findOrFail($id));
 }
@@ -106,7 +106,7 @@ function capOverflows(Company $company): array
 /** Zdroj porady, do které se podnět sloučil. */
 function capBriefingOf(Company $company, AssistantCue $cue): string
 {
-    return capCue($company, (string) $cue->merged_into)->source_ref;
+    return cardCapCue($company, (string) $cue->merged_into)->source_ref;
 }
 
 /** @return list<string> druhy návrhů firmy v pořadí vzniku */
@@ -192,7 +192,7 @@ it('tah na plném stropu proběhne: podnět vezme, otázku strop odmítne, ozná
     Turns::run($this->company, $this->room, AssistantMode::Watcher);
     $results = ReplyTurns::results($model);
 
-    expect(capCue($this->company, $event)->status)->toBe(CueStatus::Thought)
+    expect(cardCapCue($this->company, $event)->status)->toBe(CueStatus::Thought)
         ->and($results[0][0])->toStartWith(CAP_REFUSED)
         ->and($results[0][1])->toBeTrue()
         ->and($results[1][0])->toStartWith(NotifyTradesmanTool::NOTIFIED)

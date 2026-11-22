@@ -6,10 +6,10 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
-use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\People\Events\PersonReplyModeChanged;
-use App\Domain\People\Person;
+use App\Domain\People\Merge\UnmergedPerson;
+use App\Domain\People\PersonCustomer;
 use App\Domain\People\ReplyMode;
 
 /**
@@ -24,12 +24,12 @@ final readonly class SetReplyMode implements Action, AlwaysConfirm, ConcernsCust
 
     public function customerId(): string
     {
-        return Person::query()->findOrFail($this->personId)->id;
+        return PersonCustomer::of($this->personId);
     }
 
     public function handle(ActionContext $context): array
     {
-        $person = LockedAggregate::find(Person::class, $this->personId);
+        $person = UnmergedPerson::lock($this->personId);
 
         if ($person->reply_mode !== $this->mode) {
             $person->reply_mode = $this->mode;

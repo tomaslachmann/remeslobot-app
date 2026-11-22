@@ -31,7 +31,6 @@ use App\Domain\Rooms\ReturnedAssignment;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
-use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
 use Carbon\CarbonImmutable;
 
@@ -87,10 +86,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         OutboundSettingsLock::shared($context);
         RoomRecords::lock($context, $room);
         $room->refresh();
-        if ($room->assigned_room_id !== null) {
-            $room = RoomRedirect::resolve($room->assigned_room_id);
-            RoomRecords::lock($context, $room);
-        }
+        $room = RoomRecords::lockCurrent($context, $room);
 
         // Pod zámkem místnosti: vrácení je buď hotové a odpověď tahu, který předběhlo, neodejde, nebo počká na ni (#692).
         $turnId = TurnKey::turnId($this->idempotencyKey);

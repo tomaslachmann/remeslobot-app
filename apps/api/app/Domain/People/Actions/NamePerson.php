@@ -5,12 +5,12 @@ namespace App\Domain\People\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
-use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\People\Events\PersonNamed;
 use App\Domain\People\Events\PersonNameFormsRecorded;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Names\NameForms;
 use App\Domain\People\Person;
 
@@ -37,7 +37,7 @@ final readonly class NamePerson implements Action, CustomerNever, FreeForUser
      */
     public function handle(ActionContext $context): array
     {
-        $person = LockedAggregate::find(Person::class, $this->personId);
+        $person = UnmergedPerson::lock($this->personId);
         $displayName = trim((string) $this->displayName);
         if ($displayName === '' && $person->display_name === null) {
             throw new Rejection('person_has_no_name', 'Člověk zatím nemá jméno, napiš ho.');

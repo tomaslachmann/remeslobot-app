@@ -45,6 +45,20 @@ final class InvocationInput
     }
 
     /**
+     * Vyprázdní historické dávky citlivého vstupu jednoho aktéra ve firmě (#236).
+     * Záznam i idempotence zůstanou; starý vstup se už nedá přehrát.
+     *
+     * @param  class-string<Action>  $type
+     */
+    public static function clearForActor(ActionContext $context, string $type, string $actorId): void
+    {
+        if (! is_a($type, ForgettableInput::class, true)) {
+            throw new LogicException('Akce nenese ForgettableInput.');
+        }
+        self::emptied($context, $type, fn (Builder $attempt) => $attempt->where('actor_id', $actorId)->where('id', '<>', $context->invocationId));
+    }
+
+    /**
      * Užší vyprázdnění pro akci se značkou {@see ForgettableRecordInput}: jen záznam
      * `$invocationId` a odmítnuté pokusy se stejným idempotenčním klíčem, tedy dřívější pokusy
      * o totéž. Ostatní záznamy typu `$type`, i odmítnuté, nechá být. Jinak platí totéž co pro

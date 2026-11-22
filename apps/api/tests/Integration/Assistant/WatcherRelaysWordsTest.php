@@ -46,6 +46,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | otázka Hlídače z dřívějšího zamyšlení u řemeslníka pořád čeká | podklad `tradesman_question` s jejím zněním: „zeptala jsem se, ozvu se“ má oporu; otázku z tahu zákazníka podklad nenese |
  * | otázka položená v témž zamyšlení a další z dřívějška | každá v podkladech jednou |
  * | tah se zeptá k tématu, ke kterému karta z dřívějška čeká (odkaz místo nové karty) | karta je v podkladech jednou |
+ * | texty pro model (popis nástroje, instrukce kontroly) | říkají, že zpráva může odejít později a relativní den je nález |
  * | karta s časem (`appointment_time`) zodpovězená vlastními slovy | `question` v podkladu je znění pro člověka (`plainQuestion`), bez „confirm“ a ID termínu |
  * | řemeslník ťukl na možnost z karty | podklad nese možnost i otázku, na kterou odpovídal |
  * | kontrola najde, co řemeslník neřekl | nic neodejde |
@@ -273,4 +274,14 @@ it('otázka k tématu, ke kterému karta z dřívějška už čeká: tah na ni o
     expect(ReplyTurns::results($model)[0][0])->toStartWith(Str::before(OneCardPerTopic::ALREADY_DECIDING, '%s'))
         ->and($ids)->toEqualCanonicalizing([$this->question, $discount])
         ->and(array_filter(Outbound::proposals($this->company), fn ($card) => ($card->payload['topic_kind'] ?? null) === 'discount'))->toHaveCount(1);
+});
+
+it('popis nástroje i instrukce kontroly říkají, že zahajovaná zpráva může odejít později a den se jmenuje dnem a datem', function () {
+    // Text ze 21:00 „přijedu zítra“ odešel až druhý den po tichých hodinách (živé ověření #1350); jazyk kód nečte,
+    // pravidlo je jen v textech pro model.
+    expect((new InitiatedMessageCheck)->instructions())
+        ->toContain('večer a v noci čeká do rána')
+        ->toContain('Den řečený vůči dnešku (dnes, zítra, pozítří, včera) je nález')
+        ->and(app(WriteCustomerTool::class)->definition()->description)
+        ->toContain('nepiš „dnes“ ani „zítra“: den jmenuj dnem v týdnu a datem');
 });

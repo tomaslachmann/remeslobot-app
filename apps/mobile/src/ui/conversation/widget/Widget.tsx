@@ -1,7 +1,7 @@
 import type { ComponentRef, Ref } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { Button } from '@/ui/controls/button/Button';
-import { arrivalGlow, spacing } from '@/ui/theme';
+import { arrivalGlow, colors, outlineWidths, spacing } from '@/ui/theme';
 import { SuggestedReplies, type SuggestedReply } from '@/ui/conversation/suggestedReply/SuggestedReplies';
 import { useArrival } from './arrival/useArrival';
 import { widgetKinds, type WidgetContent, type WidgetKindName } from './widgetKinds';
@@ -12,6 +12,12 @@ type KindProps = { [Kind in WidgetKindName]: { readonly kind: Kind; readonly con
 /** Schválení pod kartou: jediná hlavní akce (primary), třeba „Pošli e-mail“. */
 type Approval = { readonly label: string; readonly onPress: () => void; readonly disabled?: boolean; readonly busy?: boolean; readonly accessibilityHint?: string | undefined };
 
+/**
+ * Připnutí k odpovědi (7j, „ťukni a řekni“): ťuknutí na rám widget připne k tomu, co řemeslník řekne,
+ * druhé ho pustí. Připnutý rám je orámovaný. `hint` řekne čtečce, co ťuknutí udělá.
+ */
+type Pin = { readonly pinned: boolean; readonly onPress: () => void; readonly hint: string; readonly disabled?: boolean };
+
 type Props = KindProps & {
   /** Widget právě přišel: karta jednou vyjede a zazáří (bez „Omezit pohyb“). */
   arriving?: boolean;
@@ -20,6 +26,8 @@ type Props = KindProps & {
   replies?: { readonly options: readonly SuggestedReply[]; readonly onReply: (reply: SuggestedReply) => void; readonly disabled?: boolean; readonly hint?: string | undefined };
   /** Čtečka může přejít na rám: je pak jeden prvek, který přečte celý. */
   anchor?: Ref<ComponentRef<typeof View>> | undefined;
+  /** Rám jde ťuknutím připnout k odpovědi; pro čtečku je pak jedno tlačítko, které přečte celý. */
+  pin?: Pin | undefined;
 };
 
 /**
@@ -28,16 +36,30 @@ type Props = KindProps & {
  * druhy dokladů ani se podle druhu nevětví.
  */
 export function Widget(props: Props) {
-  const { arriving = false, approval, replies, anchor } = props;
+  const { arriving = false, approval, replies, anchor, pin } = props;
   const arrival = useArrival(arriving);
 
   return (
     <View style={styles.widget}>
       <Animated.View style={arrival.card}>
         <WidgetGlow kind={props.kind} opacity={arrival.glow.opacity} />
-        <View ref={anchor} accessible={anchor !== undefined} collapsable={anchor === undefined}>
-          <WidgetFrame kind={props.kind} content={props.content} />
-        </View>
+        {pin ? (
+          <Pressable
+            ref={anchor}
+            accessibilityRole="button"
+            accessibilityState={{ selected: pin.pinned, disabled: pin.disabled === true }}
+            accessibilityHint={pin.hint}
+            disabled={pin.disabled}
+            onPress={pin.onPress}
+          >
+            <WidgetFrame kind={props.kind} content={props.content} />
+            {pin.pinned ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.pinned, { borderRadius: widgetKinds[props.kind].radius }]} /> : null}
+          </Pressable>
+        ) : (
+          <View ref={anchor} accessible={anchor !== undefined} collapsable={anchor === undefined}>
+            <WidgetFrame kind={props.kind} content={props.content} />
+          </View>
+        )}
       </Animated.View>
       {approval ? <Button variant="primary" {...approval} /> : null}
       {replies ? <SuggestedReplies replies={replies.options} onReply={replies.onReply} disabled={replies.disabled} hint={replies.hint} /> : null}
@@ -66,4 +88,8 @@ function WidgetGlow({ kind, opacity }: { kind: WidgetKindName; opacity: Animated
   );
 }
 
-const styles = StyleSheet.create({ widget: { gap: spacing.sm } });
+const styles = StyleSheet.create({
+  widget: { gap: spacing.sm },
+  // Okraj přes rám, ne kolem něj: připnutí kartou nepohne.
+  pinned: { borderWidth: outlineWidths.pressed, borderColor: colors.line.strong },
+});

@@ -72,6 +72,28 @@ function Arrival() {
   );
 }
 
+/** Ťukni na kartu: připne se k odpovědi a orámuje, druhé ťuknutí ji pustí (7j, „ťukni a řekni“). */
+export const Pin: Story = { name: 'Připnutí k odpovědi', render: () => <PinAndRelease /> };
+
+function PinAndRelease() {
+  const [pinned, setPinned] = useState(false);
+  const pin = (state: boolean, onPress: () => void) => ({ pinned: state, onPress, hint: 'Připne kartu k tvé odpovědi.' });
+
+  return (
+    <StoryPage>
+      <StorySection title="Nepřipnutá" layout="column">
+        <Widget kind="card" content={invoice} pin={pin(false, noop)} approval={{ label: 'Pošli e-mail', onPress: noop }} />
+      </StorySection>
+      <StorySection title="Připnutá" layout="column">
+        <Widget kind="card" content={invoice} pin={pin(true, noop)} approval={{ label: 'Pošli e-mail', onPress: noop }} />
+      </StorySection>
+      <StorySection title="Vyzkoušej" layout="column">
+        <Widget kind="card" content={email} pin={pin(pinned, () => setPinned(!pinned))} />
+      </StorySection>
+    </StoryPage>
+  );
+}
+
 /** Ťukni na schválení: karta se složí do stopy, „Vrátit“ ji vrátí zpátky. */
 export const Approve: Story = { name: 'Schval a vrať', render: () => <ApproveAndUndo /> };
 

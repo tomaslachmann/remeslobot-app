@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IdempotentWrite } from '@/api/idempotency/IdempotentWrite';
-import { isRejection, rejectionOf } from '@/api/rejection';
+import { isRejection, networkFailure, rejectionOf } from '@/api/rejection';
+import { isOnline } from '@/connectivity/onlineSignal';
 import { useFailuresInView } from '@/conversation/failures/useFailuresInView';
 import { useServices } from '@/services/ServicesContext';
 import { announceAfterSpeech } from '@/ui/accessibility/useAnnouncement';
@@ -28,6 +29,11 @@ type PendingChoice = { readonly label: string; readonly write: IdempotentWrite; 
 export type ProposalCards = {
   readonly stateOf: (proposalId: string) => ProposalState;
   readonly choose: (proposal: OpenProposal, choice: ProposalChoice) => void;
+  /**
+   * Odpověď z lišty ke kartě (7j): `true`, když ji server vzal; jinak text zůstává tomu, kdo ho psal.
+   * Bez signálu nezačne a karta řekne proč (ADR 0043).
+   */
+  readonly answer: (proposal: OpenProposal, choice: ProposalChoice) => Promise<boolean>;
 };
 
 /**
@@ -132,9 +138,9 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   }, [explainVanished, keep, kept, open.data, settle, states]);
 
   const decide = useCallback(
-    async (proposal: OpenProposal, { label, send }: ProposalChoice) => {
+    async (proposal: OpenProposal, { label, send }: ProposalChoice): Promise<boolean> => {
       const previous = pending.current.get(proposal.id);
-      if (previous?.running) return;
+      if (previous?.running) return false;
       const choice = previous?.label === label ? previous : { label, write: new IdempotentWrite(newUuid), running: false };
       pending.current.set(proposal.id, choice);
       choice.running = true;
@@ -143,6 +149,8 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
         await choice.write.run((requestKey) => send(source.target(proposal.id), requestKey.headers()));
         settle(proposal, proposalTexts.answered(label));
         void client.invalidateQueries({ queryKey: key });
+
+        return true;
       } catch (error) {
         const { code, message, successorId } = isRejection(error) ? error : rejectionOf(error);
         if (code === 'already_decided') {
@@ -159,6 +167,8 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
             if (!lastOpen.current.some(({ id }) => id === proposal.id)) explainVanished([proposal], null);
           } else settle(proposal, verdict);
         }
+
+        return false;
       } finally {
         choice.running = false;
         verdicts.current.delete(proposal.id);
@@ -187,6 +197,12 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
       return state.failure === null || failures.has(proposalId) ? state : { ...state, failure: null };
     },
     choose: (proposal, choice) => void decide(proposal, choice),
+    answer: async (proposal, choice) => {
+      if (isOnline()) return decide(proposal, choice);
+      update(proposal.id, { ...IDLE, failure: networkFailure.message });
+
+      return false;
+    },
   };
 
   return {

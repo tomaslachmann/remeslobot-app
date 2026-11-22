@@ -2,12 +2,12 @@
 
 namespace App\Domain\Assistant\Context\Dossier\Observations\AppointmentChanges;
 
-use App\Domain\Appointments\Events\ChangeNotice;
-use App\Domain\Appointments\Notices\NoticedAppointment;
-use App\Domain\Appointments\Notices\NoticedAppointments;
+use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Notices\ChangeNotices;
 use App\Domain\Assistant\Context\Dossier\Observations\ObservationSource;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\AppointmentItems;
 use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\Events\Cueing;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
@@ -21,8 +21,10 @@ use Carbon\CarbonImmutable;
  * Uvolněný termín v otevřených věcech není, a tak by se Bára o propadlém termínu jinak nedozvěděla; podnět jí řekne jen
  * to, že se něco stalo (ADR 0044: co se u subjektu stalo, ukáže složka).
  *
- * Řádek nese jméno události, kdo ji způsobil (`by`, druh aktéra), důvod z payloadu, je-li, a u změny, o které se řemeslník
- * dozvídá, i větu „kdo a na kdy“ z typu události ({@see ChangeNotice::noticeText()}); kód text nečte, jen vybírá pole.
+ * Řádek nese jméno události, kdo ji způsobil (`by`, druh aktéra), důvod z payloadu, je-li, a u změny, která je zprávou pro
+ * řemeslníka, i větu „kdo a na kdy“ ({@see ChangeNotices}, stejné pravidlo jako oznámení řemeslníkovi): krok řemeslníka
+ * větu o zákazníkovi nedostane. Kód text nečte, jen vybírá pole. Událost, nad kterou se Bára nezamýšlí (typ pro ni nemá
+ * subjekt podnětu, třeba uvolnění po vráceném přiřazení), ve složce není: o té nemá komu nic říct (review #1329 L3).
  * Složka firmy ho nemá: termíny firmy jsou v její části termínů.
  *
  * @phpstan-import-type Observation from ObservationSource
@@ -31,9 +33,6 @@ final readonly class AppointmentChanges implements ObservationSource
 {
     public const string NAME = 'appointment_changes';
 
-    /** Druh agregátu událostí termínu (`BelongsToAppointment::aggregate()`). */
-    private const string AGGREGATE = 'appointment';
-
     /** Druh záznamu v odkazu řádku. */
     public const string REF_KIND = 'appointments';
 
@@ -41,7 +40,7 @@ final readonly class AppointmentChanges implements ObservationSource
         private EventLog $log,
         private EventTypes $types,
         private AppointmentItems $appointments,
-        private NoticedAppointments $noticed,
+        private ChangeNotices $notices,
     ) {}
 
     public function name(): string
@@ -51,17 +50,13 @@ final readonly class AppointmentChanges implements ObservationSource
 
     public function of(array $focus, CarbonImmutable $since, Timezone $timezone, int $limit): array
     {
-        $events = $this->log->ofJobs(self::AGGREGATE, $this->appointments->jobsOf($focus), $since, $limit);
-        /** @var array<string, NoticedAppointment|null> $noticed */
-        $noticed = [];
+        $events = array_values(array_filter(
+            $this->log->ofJobs(Appointment::AGGREGATE, $this->appointments->jobsOf($focus), $since, $limit),
+            fn (StoredEvent $event): bool => $this->cues($event),
+        ));
+        $texts = $this->notices->textsOf($events);
 
-        return array_map(function (StoredEvent $event) use ($timezone, &$noticed): array {
-            $type = $this->types->named($event->type);
-            $what = null;
-            if ($type instanceof ChangeNotice) {
-                $noticed[$event->aggregateId] ??= $this->noticed->of($event->aggregateId);
-                $what = $type->noticeText($event->payload, $noticed[$event->aggregateId]);
-            }
+        return array_map(function (StoredEvent $event) use ($timezone, $texts): array {
             $reason = $event->payload['reason'] ?? null;
 
             return [
@@ -70,8 +65,16 @@ final readonly class AppointmentChanges implements ObservationSource
                 'event' => $event->type,
                 'by' => $event->actorKind,
                 ...(is_string($reason) ? ['reason' => $reason] : []),
-                ...($what === null ? [] : ['what' => $what]),
+                ...(isset($texts[$event->id]) ? ['what' => $texts[$event->id]] : []),
             ];
         }, $events);
+    }
+
+    /** Budí událost myšlení? Typ bez podnětu (nebo bez subjektu podnětu pro tuhle událost) do složky nepatří. */
+    private function cues(StoredEvent $event): bool
+    {
+        $type = $this->types->named($event->type);
+
+        return $type instanceof Cueing && $type->cueSubject($event) !== null;
     }
 }

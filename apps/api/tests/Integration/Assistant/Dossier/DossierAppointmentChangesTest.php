@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Appointments\Actions\ReleaseReturnedHold;
 use App\Domain\Assistant\Context\Dossier\Observations\AppointmentChanges\AppointmentChanges;
 use App\Domain\Events\CueSubject;
 use App\Support\Tenancy\Connections;
@@ -7,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
 
 /*
  * Termíny ve složce myšlení (#231 část 1a): na koho a do kdy termín čeká a co se s termíny zákazníka stalo. Uvolněný
@@ -19,6 +21,8 @@ use Tests\Support\CleanDatabase;
  * | domluvený termín | bez `waiting_for` a lhůty |
  * | řemeslník po lhůtě řekl „ještě počkat“ | `hold_extended`, nová lhůta, události v postřezích |
  * | zákazník přes odkaz nabídku odmítl | řádek `appointment.released` s důvodem, aktérem a větou pro řemeslníka; termín mezi otevřenými chybí |
+ * | řemeslník nabídne termín nebo zamítne podržení zákazníka | řádek bez věty „Zákazník…“; podržení zákazníka větu má |
+ * | podržení uvolněné po vráceném přiřazení | řádek uvolnění chybí (Hlídače nebudí) |
  * | událost starší než 14 dní | chybí |
  * | složka firmy | část `appointment_changes` nemá |
  */
@@ -75,7 +79,28 @@ it('zákazník nabídku odmítl: složka řekne, co se stalo, kdo to udělal a p
             'what' => 'Zákazník nabídnutý termín odmítl.',
         ])
         ->and($changes[1]['at'])->toBeString()
-        ->and($changes[0]['by'])->toBe('tradesman');
+        ->and($changes[0]['by'])->toBe('tradesman')
+        ->and($changes[0])->not->toHaveKey('what');
+});
+
+it('krok řemeslníka větu o zákazníkovi nedostane, krok zákazníka ano (review #1329 S1)', function () {
+    $held = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
+    Appointments::ok($this->scene->decline($this->scene->tradesman(), $held));
+
+    $changes = changesOf($this->scene, CueSubject::ROOM, $this->room);
+
+    expect(array_map(fn (array $row) => [$row['event'], $row['by'], $row['what'] ?? null], $changes))->toBe([
+        ['appointment.requested', 'customer_link', 'Zákazník si vybral termín, čeká na tvoje potvrzení.'],
+        ['appointment.released', 'tradesman', null],
+    ]);
+});
+
+it('podržení uvolněné po vráceném přiřazení ve složce jako uvolnění není (review #1329 L3)', function () {
+    $held = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
+    Appointments::ok(CompanyActions::run($this->scene->company, new ReleaseReturnedHold($held, $this->scene->load($held)->version)));
+
+    expect($this->scene->events('appointment.released'))->toHaveCount(1)
+        ->and(array_column(changesOf($this->scene, CueSubject::ROOM, $this->room), 'event'))->toBe(['appointment.requested']);
 });
 
 it('událost starší než 14 dní ve složce není a složka firmy postřehy o termínech nemá', function () {

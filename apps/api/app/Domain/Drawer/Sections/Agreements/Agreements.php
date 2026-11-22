@@ -4,7 +4,6 @@ namespace App\Domain\Drawer\Sections\Agreements;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
-use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordPage;
@@ -42,7 +41,7 @@ final readonly class Agreements
             rules: $this->rules->entries(),
             learned: $this->learned($actor),
             waiting: $this->waiting(),
-            fixedBoundaries: FixedBoundaries::of(Company::current()),
+            fixedBoundaries: FixedBoundaries::all(),
         );
     }
 

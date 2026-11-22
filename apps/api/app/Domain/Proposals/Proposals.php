@@ -183,7 +183,7 @@ final readonly class Proposals
      * Otevřené návrhy firmy z kontextu ({@see open()}) pro výpis v aplikaci (#170), od nejstaršího,
      * každý s odpověďmi, které nabízí jeho druh, s termíny, na které odkazuje (#614), a s tím, kdo a
      * co chtěl (#645), s místností zákazníka a jejím člověkem (#547). Termíny, zprávy, místnosti i lidé se
-     * čtou najednou pro celý výpis; termín, který ve firmě není, v seznamu návrhu chybí. S `$latest` jen tolik nejnovějších, pořád od nejstaršího (kontext tahu, #644). S `$kind` jen návrhy toho druhu ({@see ProposalTypes::kindOf()}), ostatní se ani nedočítají (oddíl Dohody, #295).
+     * čtou najednou pro celý výpis; termín, který ve firmě není, v seznamu návrhu chybí. S `$latest` jen tolik nejnovějších, pořád od nejstaršího (kontext tahu, #644). S `$kind` jen návrhy toho druhu ({@see ProposalTypes::kindOf()}), ostatní se ani nedočítají (oddíl Dohody, #295); druh se vybírá až po `$latest`, takže s oběma je to „z posledních `$latest` ty druhu `$kind`“, ne posledních `$latest` toho druhu.
      *
      * TODO(#596): po zavedení rolí omezit výpis návrhů včetně `appointments`, zprávy zákazníka, `customer` a `room_id`; člen vidí jen své zakázky.
      *

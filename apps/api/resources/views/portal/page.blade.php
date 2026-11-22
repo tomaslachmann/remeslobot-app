@@ -1,3 +1,4 @@
+@use('App\Http\Input\CustomerMessageText')
 <!doctype html>
 <html lang="cs">
 <head>
@@ -26,7 +27,7 @@
                     <input type="hidden" name="subject" value="{{ $question['quote_id'] }}">
                     <input type="hidden" name="key" value="{{ $question['key'] }}">
                     <label for="question-{{ $question['key'] }}">{{ __('portal.quote.question.label') }}</label>
-                    <textarea id="question-{{ $question['key'] }}" name="text" required></textarea>
+                    <textarea id="question-{{ $question['key'] }}" name="text" maxlength="{{ CustomerMessageText::MAX_LENGTH }}" required>{{ ($draft['subject'] ?? null) === $question['quote_id'] ? $draft['text'] : '' }}</textarea>
                     <button type="submit">{{ __('portal.quote.question.send') }}</button>
                 </form>
             </section>

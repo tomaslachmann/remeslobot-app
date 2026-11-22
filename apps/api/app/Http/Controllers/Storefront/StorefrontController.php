@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Storefront;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Profile\PublicStorefront;
 use App\Domain\Rooms\Channels\Storefront\StorefrontMessages;
+use App\Http\Input\CustomerMessageText;
 use App\Http\Requests\Rooms\WriteRoomMessageRequest;
 use App\Http\Storefront\StorefrontLiveAccess;
 use Illuminate\Http\RedirectResponse;
@@ -26,7 +27,7 @@ final readonly class StorefrontController
     {
         $profile = self::find($slug);
         $text = $request->input('text');
-        if (! WriteRoomMessageRequest::isMessage($text)) {
+        if (! CustomerMessageText::valid($text)) {
             return $this->page($request, $slug, $profile, 'Napište zprávu o délce nejvýše '.WriteRoomMessageRequest::MAX_TEXT.' znaků.');
         }
 
@@ -46,7 +47,7 @@ final readonly class StorefrontController
     {
         $text = $request->input('text');
 
-        return $this->page($request, $slug, self::find($slug), self::TOO_MANY_MESSAGES, 429, WriteRoomMessageRequest::isMessage($text) ? $text : '')
+        return $this->page($request, $slug, self::find($slug), self::TOO_MANY_MESSAGES, 429, CustomerMessageText::valid($text) ? $text : '')
             ->header('Retry-After', (string) $retryAfter);
     }
 

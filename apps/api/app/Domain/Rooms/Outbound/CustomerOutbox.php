@@ -257,14 +257,16 @@ final readonly class CustomerOutbox
 
     /**
      * Kanál, kterým jde zpráva odpovídající na vstup `$inbound` bez volby: kanál psané odpovědi
-     * na kanál vstupu ({@see Channel::replyVia()}), u kanálu bez vlastní cesty k zákazníkovi podle místnosti
-     * ({@see RoomReplyChannel}, portál). Jediné místo tohoto pravidla.
+     * na kanál vstupu ({@see Channel::replyVia()}). U kanálu bez vlastní cesty k zákazníkovi ({@see RoomReplyChannel},
+     * portál) místo něj kanál poslední příchozí zprávy téhož autora z jiného kanálu; bez ní záloha kanálu (SMS).
+     * Jediné místo tohoto pravidla.
      */
     private function defaultChannel(RoomMessage $inbound): string
     {
         $channel = $this->channels->get($inbound->channel);
+        $source = $channel instanceof RoomReplyChannel ? $this->timeline->lastInboundChannel($inbound->room_id, $inbound->author_person_id, $channel->name()) : null;
 
-        return $channel instanceof RoomReplyChannel ? $channel->replyFor($inbound) : $channel->replyVia();
+        return ($source === null ? $channel : $this->channels->get($source))->replyVia();
     }
 
     /** Komu by zpráva odpovídající na vstup `$inbound` patřila (pravidlo {@see Addressee}). */

@@ -3,12 +3,14 @@
 namespace App\Domain\Quotes;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Čtení odeslaných nabídek pro jiné moduly (#1295): kdy zakázce naposledy odešla nabídka, na kterou čeká
- * zákazník, v kolika odeslaných nabídkách je položka ceníku a poslední odeslaná verze nabídky (#634). Seznamy
+ * zákazník, které nabídky zakázky odešly (#274), v kolika odeslaných nabídkách je položka ceníku a poslední odeslaná
+ * verze nabídky (#634). Seznamy
  * vždy jedním dotazem pro celou stránku, ve firmě z `CompanyContext::run()` volajícího (RLS).
  */
 final class SentQuotes
@@ -54,6 +56,22 @@ final class SentQuotes
     public static function latest(string $quoteId): ?QuoteRevision
     {
         return QuoteRevision::query()->where('quote_id', $quoteId)->whereNotNull('sent_at')->orderByDesc('revision_no')->first();
+    }
+
+    /**
+     * Nabídky zakázky, které už odešly (aspoň jedna verze má `sent_at`), od nejstarší; jedním dotazem.
+     *
+     * @return list<string> ID nabídek
+     */
+    public static function ofJob(string $jobId): array
+    {
+        /** @var list<string> $ids */
+        $ids = Quote::query()->where('job_id', $jobId)
+            ->whereExists(fn (QueryBuilder $sent) => $sent->from('quote_revisions')->whereColumn('quote_revisions.company_id', 'quotes.company_id')
+                ->whereColumn('quote_revisions.quote_id', 'quotes.id')->whereNotNull('quote_revisions.sent_at'))
+            ->orderBy('created_at')->orderBy('id')->pluck('id')->all();
+
+        return $ids;
     }
 
     /**

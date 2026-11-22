@@ -9,8 +9,6 @@ use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\CustomerPortal\Steps\PortalStep;
 use App\Domain\CustomerPortal\Steps\PortalStepInput;
 use App\Domain\CustomerPortal\Steps\StepRejection;
-use App\Domain\Jobs\JobCustomer;
-use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\SentQuotes;
 use App\Domain\Rooms\Inbox;
 use App\Domain\Rooms\IncomingMessage;
@@ -18,9 +16,10 @@ use App\Support\Tenancy\CompanyContext;
 
 /**
  * „Mám dotaz“ k nabídce (#274, návrh 18b a 34c): text zákazníka jde jedinou cestou příchozích zpráv
- * ({@see Inbox::receive()}, kanál `portal`) do místnosti zákazníka zakázky. Tah nad ní pak, jako u každé
- * příchozí zprávy, připraví řemeslníkovi návrh (#31). Odesílatel je příjemce odkazu a místnost je zákazníka
- * zakázky odkazu, obojí jen z odkazu, nikdy ze vstupu (kontaktní osoba píše do místnosti zákazníka).
+ * ({@see Inbox::receive()}, kanál `portal`) do místnosti autora. Tah nad ní pak, jako u každé příchozí zprávy,
+ * připraví řemeslníkovi návrh (#31). Odesílatel je příjemce odkazu, jen z odkazu, nikdy ze vstupu. Místnost
+ * je jeho vlastní jako u jeho SMS: kontaktní osoba tak nedostane tah v rozsahu celého zákazníka, tedy ani
+ * k jeho jiným zakázkám (rozhodnutí orchestrátora k review #1388, ADR 0047).
  *
  * Předmětem je nabídka zakázky odkazu, která už odešla (zákazník ji viděl). Vazbu dotazu na nabídku zpráva
  * nenese: příchozí zpráva pro ni strukturované pole nemá a nový sloupec se kvůli tomu nepřidává (rozhodnutí
@@ -30,7 +29,10 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class AskStep implements PortalStep
 {
-    /** Zpráva se do místnosti neuložila (odesílatel vyřazený filtrem, odmítnutí příjmu). */
+    /**
+     * Zpráva se do místnosti neuložila: týž klíč s jiným textem (`provider_message_conflict`, třeba zpět
+     * v prohlížeči a upravený text), nebo odesílatel odkazu už není známý (smazaný či sloučený člověk).
+     */
     public const string NOT_RECEIVED = 'question_not_received';
 
     public function __construct(private Inbox $inbox) {}
@@ -42,13 +44,9 @@ final readonly class AskStep implements PortalStep
 
     public function run(Actor $actor, PortalLink $link, PortalStepInput $input): ?Result
     {
-        $room = CompanyContext::run($link->company_id, function () use ($link, $input): ?string {
-            $quote = Quote::query()->where('job_id', $link->job_id)->whereKey($input->subject)->first();
-
-            return $quote === null || SentQuotes::latest($quote->id) === null ? null : JobCustomer::of($link->job_id);
-        });
+        $sent = CompanyContext::run($link->company_id, fn (): array => SentQuotes::ofJob($link->job_id));
         // Formulář bez textu stránka nevykresluje; nabídku, která neodešla, stránka neukazuje.
-        if ($room === null || $input->text === null) {
+        if (! in_array($input->subject, $sent, true) || $input->text === null) {
             return null;
         }
         // Zprávu vkládá systém firmy jako u výlohy: příjem není akce zakázky, strop odkazu by ho odmítl.
@@ -58,7 +56,6 @@ final readonly class AskStep implements PortalStep
             providerMessageId: $input->key,
             body: $input->text,
             senderPersonId: $link->person_id,
-            roomPersonId: $room,
         ));
 
         return $received->messageId !== null

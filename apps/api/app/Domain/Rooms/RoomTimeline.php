@@ -118,12 +118,10 @@ final readonly class RoomTimeline
     }
 
     /**
-     * Historie místnosti pro řemeslníka v aplikaci (#183): posledních `$limit` zpráv obou směrů
-     * před zprávou `$beforeId` (bez ní do konce), od nejstarší; s `$jobId` jen zprávy té
-     * kapitoly zakázky. Kurzor i zakázku ověří volající ({@see self::contains()}, zakázky
-     * místnosti). Na rozdíl od
-     * {@see self::before()} v ní je i nedoručená a stažená zpráva se svým stavem, ať řemeslník
-     * vidí, co k zákazníkovi nedošlo; jen zprávu, kterou sám vrátil, ne.
+     * Historie místnosti pro řemeslníka v aplikaci (#183): posledních `$limit` zpráv obou směrů před zprávou `$beforeId`
+     * (bez ní do konce), od nejstarší; s `$jobId` jen zprávy té kapitoly zakázky. Kurzor i zakázku ověří volající
+     * ({@see self::contains()}, zakázky místnosti). Na rozdíl od {@see self::before()} v ní je i nedoručená a stažená
+     * zpráva se svým stavem, ať řemeslník vidí, co k zákazníkovi nedošlo; jen zprávu, kterou sám vrátil, ne.
      *
      * @return list<RoomMessage>
      */
@@ -193,10 +191,7 @@ final readonly class RoomTimeline
      */
     public function jobIds(string $roomId): array
     {
-        return array_values(array_filter(
-            $this->messages($roomId)->whereNotNull('job_id')->distinct()->pluck('job_id')->all(),
-            'is_string',
-        ));
+        return array_values(array_filter($this->messages($roomId)->whereNotNull('job_id')->distinct()->pluck('job_id')->all(), 'is_string'));
     }
 
     /**
@@ -238,12 +233,17 @@ final readonly class RoomTimeline
         return $query->first();
     }
 
-    /**
-     * Kanál, kterým odpovědět: kanál příchozí zprávy {@see self::replyInput()}.
-     */
+    /** Kanál, kterým odpovědět: kanál příchozí zprávy {@see self::replyInput()}. */
     public function replyChannel(string $roomId, ?string $messageId): ?string
     {
         return $this->replyInput($roomId, $messageId)?->channel;
+    }
+
+    /** Kanál poslední příchozí zprávy autora `$personId` v místnosti mimo kanál `$except` (#274); `null`, když není. */
+    public function lastInboundChannel(string $roomId, ?string $personId, string $except): ?string
+    {
+        return $personId === null ? null : $this->messages($roomId)->where('direction', MessageDirection::Inbound)->where('author_person_id', $personId)
+            ->where('channel', '<>', $except)->orderByDesc('created_at')->orderByDesc('id')->first()?->channel;
     }
 
     /**

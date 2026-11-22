@@ -10,7 +10,6 @@ use App\Domain\Company\Profile\PublicStorefront;
 use App\Domain\CustomerPortal\Appointments\JobAppointments;
 use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\Jobs\Job;
-use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\SentQuotes;
 use App\Domain\Rooms\Outbound\AiDisclosure;
 use App\Support\Tenancy\CompanyContext;
@@ -52,9 +51,7 @@ final readonly class PortalPage
             $slots = app(AlternativeSlots::class);
             $appointments = array_map(fn (Appointment $appointment) => PortalAppointment::of($appointment, $company->timezone, $slots), JobAppointments::shown($job->id));
 
-            $sent = Quote::query()->where('job_id', $job->id)->orderBy('created_at')->get()
-                ->filter(fn (Quote $quote) => SentQuotes::latest($quote->id) !== null);
-            $questions = array_values($sent->map(fn (Quote $quote) => ['quote_id' => $quote->id, 'key' => (string) Str::uuid7()])->all());
+            $questions = array_map(fn (string $quoteId) => ['quote_id' => $quoteId, 'key' => (string) Str::uuid7()], SentQuotes::ofJob($job->id));
 
             return new self(PublicStorefront::of($company)->name, $job->title, $appointments, AiDisclosure::text(app(CustomerPersonas::class)->of($company->id)), $questions);
         });

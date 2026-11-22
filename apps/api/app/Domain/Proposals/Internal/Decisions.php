@@ -85,6 +85,9 @@ final class Decisions
             'answered_by' => $context->actor->id,
             'answered_at' => $now,
             'signature' => $signature,
+            // Zařízení se po odhlášení maže i s klíčem; souhlas si proto nese jeho ID a otisk klíče sám (#516).
+            'answered_by_device_id' => $signature === null ? null : $context->signedBy?->deviceId,
+            'answered_by_key_fingerprint' => $signature === null ? null : $context->signedBy?->keyFingerprint,
         ]);
         $context->record(ProposalAnswered::class, $proposal->id, ['answered_by' => $context->actor->id]);
 

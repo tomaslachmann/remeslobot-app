@@ -207,16 +207,16 @@ final class Actions
             }
         }
 
-        $verifiedSignature = null;
+        $verifiedSignature = $signedBy = null;
         if ($action instanceof RequiresSignature && ! $this->grantReplacesSignature($actor, $action)) {
-            if (! $this->signatures->verify($actor, $action, $signature)) {
+            if (($signedBy = $this->signatures->verify($actor, $action, $signature)) === null) {
                 return $this->finish($actor, $invocation, Outcome::RejectedSignature, reason: 'Chybí platný podpis zařízení.', createsOwner: $createsOwner);
             }
             $verifiedSignature = $signature;
         }
 
         try {
-            $data = Transaction::run(fn () => $action->handle(new ActionContext($actor, $invocation, $this->events, $verifiedSignature)));
+            $data = Transaction::run(fn () => $action->handle(new ActionContext($actor, $invocation, $this->events, $verifiedSignature, $signedBy)));
         } catch (ConflictException $e) {
             return $this->finish($actor, $invocation, Outcome::Conflict, reason: $e->getMessage(), createsOwner: $createsOwner);
         } catch (Rejection $e) {

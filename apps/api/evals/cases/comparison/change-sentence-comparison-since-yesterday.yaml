@@ -1,0 +1,18 @@
+# Věta o změnách (#461): Rozhovor viděl včera odpoledne, dvě změny u dvou lidí.
+id: change-sentence-comparison-since-yesterday
+kind: change_sentence
+description: 'Rozhovor viděl včera odpoledne, dvě změny u dvou lidí.'
+company: Malby Kos
+compare: true
+names: [Kučer, Beneš]
+claims:
+  from_yesterday: 'Věta začíná slovy „Od včerejška“.'
+  both: 'Věta jmenuje Kučeru i Benešovou.'
+fixtures:
+  member: {name: Marek Kos}
+  tradesman_messages:
+    - Co je nového?
+  seen: {at: 'yesterday 16:40'}
+  changes:
+    - {at: 'yesterday 18:10', kind: text_assistant, body: {text: 'Kučera potvrdil středu {date:+6 days} v 8:00.'}}
+    - {at: '-2 hours', kind: text_assistant, body: {text: 'Benešová zaplatila fakturu za malování.'}}

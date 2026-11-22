@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Message;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\ToolCall;
@@ -25,10 +26,10 @@ use Tests\Support\Companies;
 use Tests\Support\Rooms;
 
 /*
- * Hranice tahu (review #157): strop volání nástrojů i uvnitř jedné odpovědi modelu, vstupy nad
+ * Hranice tahu (review #157): jedno volání na odpověď v režimu bez paralelních volání, vstupy nad
  * strop tahu se nepřeskočí, kurzor vstupů je pro každý režim zvlášť a zámek subjektu je vždy
- * v databázové cache. Pojistka kol jádra (#1274, {@see TurnRounds}) platí v každém režimu, i když
- * strop volání režimu stojí výš, i před odpovědí vrácenou s výtkou a i po pádu tahu.
+ * v databázové cache. Pojistka kol jádra (#1274, {@see TurnRounds}) platí v každém režimu, i před
+ * odpovědí vrácenou s výtkou a i po pádu tahu; strop volání režimy nemají.
  */
 
 uses(CleanDatabase::class);
@@ -54,41 +55,6 @@ function roundNotes(int $from, int $to): array
     return array_map(roundNote(...), range($from, $to));
 }
 
-it('odpověď s víc voláními, než zbývá ze stropu, provede jen ty pod stropem; zbylé brána odmítne a tah skončí zálohou', function () {
-    $a = Companies::create('Hájek instalatérství');
-    $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
-    TradesmanTestMode::$limit = 2;
-    $model = FakeModel::swap([lookupCalls(3), Reply::withText('Tohle se nezavolá.')]);
-
-    Turns::run($a, $room, AssistantMode::Tradesman);
-    [$turn] = Turns::all($a);
-
-    expect(LookupTool::$runs)->toHaveCount(2)
-        ->and($model->remaining())->toBe(1)
-        ->and(Turns::steps($a))->toBe([
-            'model_reply',
-            'gate_decision:execute', 'tool_result', 'gate_decision:execute', 'tool_result', 'gate_decision:reject', 'tool_result',
-            'proposal',
-        ])
-        ->and($turn->state)->toBe('done')
-        ->and(TradesmanTestMode::$fellBack)->toBe([$turn->id])
-        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'tool_limit', customerNotified: false)]);
-});
-
-it('odpověď, která strop přesně vyčerpá, model už nevolá a tah skončí zálohou stropu', function () {
-    $a = Companies::create('Hájek instalatérství');
-    $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
-    TradesmanTestMode::$limit = 2;
-    $model = FakeModel::swap([lookupCalls(2), Reply::withText('Tohle se nezavolá.')]);
-
-    Turns::run($a, $room, AssistantMode::Tradesman);
-    [$turn] = Turns::all($a);
-
-    expect(LookupTool::$runs)->toHaveCount(2)
-        ->and($model->remaining())->toBe(1)
-        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'tool_limit', customerNotified: false)]);
-});
-
 it('v režimu bez paralelních volání brána odmítne každé další volání téže odpovědi; model dostane výsledek ke každému', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, LIMITS_PHONE, 'Je volno ve čtvrtek?')->roomId;
@@ -97,13 +63,26 @@ it('v režimu bez paralelních volání brána odmítne každé další volání
     Turns::run($a, $room);
 
     expect(LookupTool::$runs)->toHaveCount(1)
-        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(Turns::customerLimit() - 2,
-            new ToolResult('call_1', 'Stav: vše v pořádku.'),
+        ->and($model->prompts()[1]->messages[2])->toEqual(Message::toolResults(new ToolResult('call_1', 'Stav: vše v pořádku.'),
             new ToolResult('call_2', ToolCalls::ONE_PER_REPLY, true),
         ))
         ->and(Turns::steps($a))->toBe([
             'model_reply', 'gate_decision:execute', 'tool_result', 'gate_decision:reject', 'tool_result', 'model_reply', 'model_failure', 'proposal',
         ]);
+});
+
+it('odpověď s víc voláními, než měl starý strop 8, provede všechna: počet volání v jedné odpovědi nic neomezuje (TODO(#196))', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
+    $calls = array_map(fn (int $i) => new ToolCall("call_note_{$i}", 'write_note', json_encode(['text' => "Poznámka {$i}"], JSON_THROW_ON_ERROR)), range(1, 12));
+    $model = FakeModel::swap([new Reply($calls, StopReason::ToolCall), Reply::withText('Hotovo.')]);
+
+    Turns::run($a, $room, AssistantMode::Tradesman);
+    $results = array_values(array_filter($model->prompts()[1]->messages[2]->content, fn ($block) => $block instanceof ToolResult));
+
+    expect(Turns::notesWritten($a))->toBe(12)
+        ->and($results)->toHaveCount(12)
+        ->and(array_filter($results, fn (ToolResult $result) => $result->isError))->toBe([]);
 });
 
 it('vstupy nad strop tahu se nepřeskočí: tah vezme nejstarší a zbytek další tah', function () {
@@ -158,27 +137,26 @@ it('zámek subjektu tahu je v databázové cache, i když výchozí cache je arr
         ->and($model->prompts())->toBe([]);
 });
 
-it('pojistka kol: po 25 kolech se model už nevolá a tah skončí jako na stropu, i když strop volání režimu stojí výš', function () {
+it('pojistka kol: po 25 kolech se model už nevolá a tah skončí zálohou režimu', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
-    TradesmanTestMode::$limit = 100;
     $model = FakeModel::swap([...roundNotes(1, TurnRounds::LIMIT + 5), Reply::withText('Tohle se nezavolá.')]);
 
     Turns::run($a, $room, AssistantMode::Tradesman);
     [$turn] = Turns::all($a);
 
-    expect($model->prompts())->toHaveCount(TurnRounds::LIMIT)
+    // Výši pojistky drží číslo, ne konstanta: přepsání `TurnRounds::LIMIT` musí test shodit.
+    expect($model->prompts())->toHaveCount(25)
         ->and($model->remaining())->toBe(6)
-        ->and(Turns::notesWritten($a))->toBe(TurnRounds::LIMIT)
+        ->and(Turns::notesWritten($a))->toBe(25)
         ->and($turn->state)->toBe('done')
         ->and(TradesmanTestMode::$fellBack)->toBe([$turn->id])
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'tool_limit', customerNotified: false)]);
 });
 
-it('pojistka kol platí i před odpovědí vrácenou s výtkou: na posledním kole se výtka nepošle a tah skončí jako na stropu', function () {
+it('pojistka kol platí i před odpovědí vrácenou s výtkou: na posledním kole se výtka nepošle a tah skončí zálohou režimu', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
-    TradesmanTestMode::$limit = 100;
     TradesmanTestMode::$rebukes = ['Přepiš to.'];
     $model = FakeModel::swap([...roundNotes(1, TurnRounds::LIMIT - 1), Reply::withText('Hotovo.'), Reply::withText('Tohle se nezavolá.')]);
 
@@ -195,7 +173,6 @@ it('pojistka kol platí i před odpovědí vrácenou s výtkou: na posledním ko
 it('zrušený tah na pojistce kol nic nezapíše: režim se o konci nedozví a předání nevznikne', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
-    TradesmanTestMode::$limit = 100;
     $model = FakeModel::swap([...roundNotes(1, TurnRounds::LIMIT + 5)]);
     $results = 0;
     // Zrušení přijde s výsledkem nástroje posledního kola: až po kontrole na začátku kola, před pojistkou.
@@ -219,7 +196,6 @@ it('zrušený tah na pojistce kol nic nezapíše: režim se o konci nedozví a p
 it('obnovený tah počítá kola dál: po pádu uprostřed nástrojů pojistka nezačne od nuly', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
-    TradesmanTestMode::$limit = 100;
     // Ve 20. kole spadne worker uprostřed nástroje.
     $crash = function () {
         LookupTool::$crashes = 1;

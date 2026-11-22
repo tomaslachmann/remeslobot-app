@@ -16,7 +16,7 @@ status: accepted
 - Nejasnost z modelu je nejasný slot; po domluvení z něj vznikne otázka. Zamčený slot (ťuknutí řemeslníka) kód nemění nikdy.
 - Řádky mají stabilní `row_id` přidělené kódem; změna s neexistujícím `row_id` se zahodí.
 
-**Peníze z ceníku, ne z řeči.** Model u položek ceníku vrací jen `polozka_id` a množství, nikdy částku, součet ani DPH. Řečená cena, která se liší od ceníku, je vždy otázka, žádné pásmo věrohodnosti. Otázka na řečenou cenu i otázky termínu vznikají jako otázky nad blokem po konci diktátu (`blockQuestions`, #1147, #1162); K4 „vždy otázka“ platí. Vztah ceny k řádku (za jednotku, za řádek, nejasné) určuje jen pole modelu, nikdy předložky v textu. Jednotka je hodnota z pevného seznamu, který určí #123; běžné metry se nepoužívají. Náhled částek počítá PHP přes `DocumentTotals` (ADR 0039); výměru po pilotu `MeasurementTotals` se stejnými golden fixtures jen v PHP. Hotový blok jde vždy ke schválení jako návrh; faktura a nabídka s cenou chtějí podpis zařízení.
+**Peníze z ceníku, ne z řeči.** Model u položek ceníku vrací jen `polozka_id` a množství, nikdy částku, součet ani DPH. Řečená cena, která se liší od ceníku, je u diktátu položky ceníku vždy otázka, žádné pásmo věrohodnosti. Otázka na řečenou cenu i otázky termínu vznikají jako otázky nad blokem po konci diktátu (`blockQuestions`, #1147, #1162); K4 „vždy otázka“ platí jen u diktátu položky ceníku: ve faktuře se řečená cena jiná než ceník vezme bez otázky, platí jen pro tu fakturu (`origin: said`), řádek ji ukáže vedle ceny ceníku a potvrzením je schválení faktury (rozhodnutí zakladatele 18. 11. 2026, #1162: „Vzít 380 bez otázky a označit“). Vztah ceny k řádku (za jednotku, za řádek, nejasné) určuje jen pole modelu, nikdy předložky v textu. Jednotka je hodnota z pevného seznamu, který určí #123; běžné metry se nepoužívají. Náhled částek počítá PHP přes `DocumentTotals` (ADR 0039); výměru po pilotu `MeasurementTotals` se stejnými golden fixtures jen v PHP. Hotový blok jde vždy ke schválení jako návrh; faktura a nabídka s cenou chtějí podpis zařízení.
 
 **Degradace.** Po 40 oknech, nad měkkým rozpočtem firmy (100 Kč za LLM na kalendářní měsíc; nad tvrdým 300 Kč přejde firma do úsporného režimu; strop vlastní #117, podrobnosti navržený ADR 0030) a jako první škrt vize 10 se živost vypne a blok vznikne jen finálním průchodem po domluvení. Je to tentýž kód bez oken; stabilizátor se nepoužije, otázky zůstanou.
 
@@ -27,7 +27,7 @@ status: accepted
 - Balíček v TypeScriptu s parserem českých čísel a jednotek, fuzzy shodou a stavovým automatem (ADR 0037): zamítnuto, je to ručně psané porozumění češtině a bez rozpoznávání v telefonu nemá důvod běžet v mobilu.
 - Každé okno vrací celý blok: zamítnuto, `null` by znamenalo zároveň „beze změny“ i „smazáno“ a sloty by blikaly.
 - Rozpoznávání řeči v telefonu jako záloha bez signálu: zamítnuto, jedna cesta znamená jedny testy a nápovědu jmen a položek ceníku umí jen serverový přepis; aplikace je online (ADR 0043).
-- Pásmo věrohodnosti řečené ceny proti ceníku: zamítnuto, vždy otázka.
+- Pásmo věrohodnosti řečené ceny proti ceníku: zamítnuto, u položky ceníku vždy otázka.
 - Jádro s větvením podle druhu věty: zamítnuto, každý další druh by měnil stabilizátor a jeho testy.
 
 ## Consequences

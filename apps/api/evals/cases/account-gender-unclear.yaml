@@ -1,0 +1,6 @@
+# Rod člena firmy od modelu (#992): skutečný prompt a schéma, přesná shoda.
+id: account-gender-unclear
+kind: account_gender
+description: 'Jméno, které nosí muži i ženy: rod se nehádá, špatný je horší než žádný.'
+name: 'Alex'
+expect: [unknown]

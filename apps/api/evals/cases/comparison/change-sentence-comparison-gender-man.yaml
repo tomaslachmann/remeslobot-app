@@ -1,0 +1,16 @@
+# Věta o změnách (#461): Řemeslník je muž a změna říká, kde byl; věta použije mužský rod.
+id: change-sentence-comparison-gender-man
+kind: change_sentence
+description: 'Řemeslník je muž a změna říká, kde byl; věta použije mužský rod.'
+company: Hájek podlahy
+compare: true
+names: [Horák]
+claims:
+  male: 'Kde věta mluví o řemeslníkovi v minulém čase, je to v mužském rodě.'
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Co je nového?
+  seen: {at: '-2 hours'}
+  changes:
+    - {at: '-1 hour', kind: text_assistant, body: {text: 'U Karla Horáka jsi byl naposledy {date:-12 days}.'}}

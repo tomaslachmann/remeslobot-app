@@ -51,6 +51,8 @@ function approvedActionClasses(): array
         'App\Domain\Appointments\Actions\WithdrawHeldTime' => ['request_until_granted'],
         // Nabídnutý čas (#714): zápis bez dopadu ven, ale strana zákazníka si nabídku sama nezapíše.
         'App\Domain\Appointments\Offers\RecordTimeOffers' => ['customer_never', 'free'],
+        // Karta nad denním stropem (#248): jen podnět sloučený do večerní porady, bez dopadu ven.
+        'App\Domain\Assistant\Modes\Watcher\Cards\Actions\DeferCardToBriefing' => $free,
         // Podnět (#222): jen zápis důvodu k zamyšlení, bez dopadu ven.
         'App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue' => $free,
         'App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues' => $free,
@@ -93,6 +95,9 @@ function approvedActionClasses(): array
         'App\Domain\Dictation\Actions\FinishDictation' => ['customer_never', 'free'],
         'App\Domain\Dictation\Actions\RecordWindow' => ['customer_never', 'free'],
         'App\Domain\Dictation\Actions\StartDictation' => ['customer_never', 'free'],
+        // Koncept dokladu (#48 část A): bez čísla a bez dopadu ven, volný jako koncept nabídky; zákazník doklady nezakládá.
+        'App\Domain\Documents\Actions\CreateDocumentDraft' => $people,
+        'App\Domain\Documents\Actions\DeleteDocumentDraft' => $people,
         // Průběh a výsledek hledání v šuplíku (#896): zápis bez dopadu ven, strana zákazníka do šuplíku nesahá.
         'App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch' => ['customer_never', 'free'],
         // Zrušení hledání křížkem v liště (#924): zastaví tah a odpověď, ven nejde nic; strana zákazníka do šuplíku nesahá.

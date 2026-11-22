@@ -1,0 +1,240 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\QuoteClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Company\Company;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\EditQuote;
+use App\Domain\Quotes\Actions\SendQuote;
+use App\Domain\Quotes\Content\QuoteContent;
+use App\Domain\Quotes\Content\QuoteLine;
+use App\Domain\Quotes\Quote;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Steps\AssistantStep;
+use App\Domain\Units\Unit;
+use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\Actions\RunStatement;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
+use Tests\Support\People;
+use Tests\Support\Proposals;
+use Tests\Support\Quotes;
+use Tests\Support\Risk\GrantedAreas;
+
+/*
+ * Tvrzení `quote` přes šev tahu s fake modelem (#634, návrh §2.2). Částku a platnost
+ * do věty skládá kód z poslední odeslané verze nabídky zákazníka místnosti. Zakladatel 7. 11. 2026: „Bez
+ * ceny a termínu sama (Recommended)“: cena jde na kartu, s povolením oblasti odejde sama. „Dnes“ je
+ * pondělí 23. 11. 2026, nabídka z `Quotes::content()` je na 7 000 Kč a platí do 5. 12. 2026.
+ */
+
+uses(CleanDatabase::class);
+
+const QUOTE_CLAIM_PHRASE = '7 000 Kč s platností do 5. prosince';
+
+beforeEach(function () {
+    Proposals::registerTestModules();
+    Turns::registerTestModules();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Queue::fake();
+    $this->travelTo(CarbonImmutable::parse('2026-11-23 10:00', 'Europe/Prague'));
+});
+
+afterEach(fn () => Turns::repairInserts());
+
+/** @return array{Company, string, string} firma, místnost a její zákazník */
+function quoteClaimRoom(string $name = 'Hájek podlahy'): array
+{
+    $company = Companies::create($name);
+    $room = ReplyTurns::room($company);
+
+    return [$company, $room, (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room))];
+}
+
+/** Nabídka u nové zakázky člověka `$personId`; `$send` ji odešle (verze agregátu je pak 2). */
+function quoteClaimQuote(Company $company, string $personId, ?QuoteContent $content = null, bool $send = true): string
+{
+    $id = CompanyActions::run($company, new CreateQuote(Jobs::create($company, $personId), $content ?? Quotes::content()))->data['quote_id'];
+    if ($send) {
+        expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
+    }
+
+    return $id;
+}
+
+function quoteClaimContent(int $unitPrice = 35000, string $vatMode = 'non_payer', ?string $vatCode = null, ?string $validUntil = '2026-12-05'): QuoteContent
+{
+    return new QuoteContent([new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, $unitPrice, $vatMode, $vatCode, 'said')], 'net', '2026-11-05', $validUntil);
+}
+
+function quoteClaimState(Company $company, string $id, string $state): void
+{
+    CompanyActions::run($company, new RunStatement('update quotes set state = ? where id = ?', [$state, $id]));
+}
+
+/** @return list<object> karty schválení firmy */
+function quoteClaimCards(Company $company): array
+{
+    return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->orderBy('created_at')->get()->all());
+}
+
+it('bez povolení jde částka nabídky na kartu, složená kódem, a zákazník dostane jen „ověřím a ozvu se“', function () {
+    [$company, $room, $person] = quoteClaimRoom();
+    $id = quoteClaimQuote($company, $person);
+    GrantedAreas::install(false);
+    $model = FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => $id]]), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
+
+    Turns::run($company, $room);
+    $payload = json_decode(quoteClaimCards($company)[0]->payload, true);
+
+    expect(Turns::steps($company))->toContain('gate_decision:propose')
+        ->and($model->remaining())->toBe(1)
+        ->and($payload['command']['input']['reply']['text'])->toBe('Nabídka vychází na '.QUOTE_CLAIM_PHRASE.'.')
+        ->and(GrantedAreas::$asked)->toContain(QuoteClaim::class)
+        ->and(GrantedAreas::$scopes)->each->toBe($person)
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
+});
+
+it('s povolením odejde částka a platnost sama a kontrola vidí oporu z odeslané verze', function () {
+    [$company, $room, $person] = quoteClaimRoom();
+    $id = quoteClaimQuote($company, $person);
+    GrantedAreas::install(true, onlyFor: $person, onlyType: QuoteClaim::class);
+    $model = FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => strtoupper($id)]]), ReplyTurns::checkPasses()]);
+
+    Turns::run($company, $room);
+
+    expect(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toBe([
+        'kind' => 'quote', 'id' => $id, 'state' => 'sent', 'revision_no' => 1, 'total' => '7 000 Kč', 'valid_until' => '2026-12-05', 'phrase' => QUOTE_CLAIM_PHRASE,
+    ])->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Nabídka vychází na '.QUOTE_CLAIM_PHRASE.'.'])
+        ->and(Turns::handoffs($company))->toBe([]);
+});
+
+it('říká poslední odeslanou verzi, rozpracovanou úpravu ne', function () {
+    [$company, $room, $person] = quoteClaimRoom();
+    $id = quoteClaimQuote($company, $person);
+    expect(CompanyActions::run($company, new EditQuote($id, 2, quoteClaimContent(50000)))->ok())->toBeTrue();
+    GrantedAreas::install(true);
+    $model = FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => $id]]), ReplyTurns::checkPasses()]);
+
+    Turns::run($company, $room);
+
+    expect(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toMatchArray(['revision_no' => 1, 'total' => '7 000 Kč'])
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Nabídka vychází na '.QUOTE_CLAIM_PHRASE.'.']);
+});
+
+it('částku a platnost skládá kód podle nabídky', function (Closure $content, ?string $state, string $phrase) {
+    [$company, $room, $person] = quoteClaimRoom();
+    $id = quoteClaimQuote($company, $person, $content());
+    if ($state !== null) {
+        quoteClaimState($company, $id, $state);
+    }
+    GrantedAreas::install(true);
+    FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => $id]]), ReplyTurns::checkPasses()]);
+
+    Turns::run($company, $room);
+
+    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe(["Nabídka vychází na {$phrase}."]);
+})->with([
+    'plátce: částka s daní a „s DPH“' => [fn () => quoteClaimContent(vatMode: 'standard', vatCode: 'standard'), null, '8 470 Kč s DPH s platností do 5. prosince'],
+    'bez platnosti jen částka' => [fn () => quoteClaimContent(validUntil: null), null, '7 000 Kč'],
+    'platnost končí dnes: ještě platí' => [fn () => quoteClaimContent(validUntil: '2026-11-23'), null, '7 000 Kč s platností do 23. listopadu'],
+    'schválená: částka bez platnosti' => [fn () => quoteClaimContent(), Quote::ACCEPTED, '7 000 Kč'],
+    'schválená po dni platnosti: částka platí dál' => [fn () => quoteClaimContent(validUntil: '2026-11-20'), Quote::ACCEPTED, '7 000 Kč'],
+]);
+
+it('nabídka bez opory se zákazníkovi neřekne ani s povolením: tah skončí předáním', function (Closure $quote) {
+    [$company, $room, $person] = quoteClaimRoom();
+    $id = $quote($company, $person);
+    GrantedAreas::install(true);
+    $model = FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => $id]]), Reply::withText('Tohle se už nezavolá.')]);
+
+    Turns::run($company, $room);
+    $turn = Turns::all($company)[0];
+
+    expect($model->remaining())->toBe(1)
+        ->and(ReplyTurns::checkCalls($model))->toBe([])
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and(Turns::handoffs($company))->toEqual([Turns::handoff($turn, 'no_customer_reply', true)]);
+})->with([
+    'koncept, který neodešel' => [fn (Company $company, string $person) => quoteClaimQuote($company, $person, send: false)],
+    'odmítnutá' => [function (Company $company, string $person) {
+        quoteClaimState($company, $id = quoteClaimQuote($company, $person), Quote::DECLINED);
+
+        return $id;
+    }],
+    'prošlá' => [function (Company $company, string $person) {
+        quoteClaimState($company, $id = quoteClaimQuote($company, $person), Quote::EXPIRED);
+
+        return $id;
+    }],
+    'po dni platnosti' => [fn (Company $company, string $person) => quoteClaimQuote($company, $person, quoteClaimContent(validUntil: '2026-11-22'))],
+    'vymyšlená' => [fn () => '0190a0a0-0000-7000-8000-000000000001'],
+    'bez platného id' => [fn () => 'nesmysl'],
+    'nabídka jiného zákazníka téže firmy' => [fn (Company $company) => quoteClaimQuote($company, People::create($company, 'Jana Dvořáková', '602111222'))],
+    'nabídka jiné firmy' => [function () {
+        $other = Companies::create('Malíři');
+
+        return quoteClaimQuote($other, People::create($other, 'Jan Novák', '602999888'));
+    }],
+]);
+
+it('nabídka se mezi kartou a schválením změnila: odpověď neodejde', function (Closure $change) {
+    [$company, $room, $person] = quoteClaimRoom();
+    $id = quoteClaimQuote($company, $person);
+    GrantedAreas::install(false);
+    FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => $id]]), ReplyTurns::checkPasses()]);
+    Turns::run($company, $room);
+    $card = quoteClaimCards($company)[0]->id;
+    $change($company, $id);
+
+    Proposals::answer($company, Proposals::tradesman($company), $card, ['decision' => 'approve']);
+    app(EventConsumers::class)->run();
+    $settled = CompanyContext::run($company->id, fn () => AssistantStep::query()->where('proposal_id', $card)->where('kind', 'discarded')->first());
+
+    expect(Proposals::load($company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and($settled?->result['reason'])->toBe(ReplyClaims::CHANGED)
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
+})->with([
+    'odešla nová verze s jinou cenou' => [function (Company $company, string $id) {
+        expect(CompanyActions::run($company, new EditQuote($id, 2, quoteClaimContent(50000)))->ok())->toBeTrue()
+            ->and(Quotes::run($company, new SendQuote($id, 3))->ok())->toBeTrue();
+    }],
+    'zákazník ji odmítl' => [fn (Company $company, string $id) => quoteClaimState($company, $id, Quote::DECLINED)],
+    'platnost mezitím uplynula' => [fn () => test()->travelTo(CarbonImmutable::parse('2026-12-06 08:00', 'Europe/Prague'))],
+]);
+
+it('po schválení karty odejde částka beze změny', function () {
+    [$company, $room, $person] = quoteClaimRoom();
+    $id = quoteClaimQuote($company, $person);
+    GrantedAreas::install(false);
+    FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => $id]]), ReplyTurns::checkPasses()]);
+    Turns::run($company, $room);
+
+    Proposals::answer($company, Proposals::tradesman($company), quoteClaimCards($company)[0]->id, ['decision' => 'approve']);
+    app(EventConsumers::class)->run();
+
+    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, 'Nabídka vychází na '.QUOTE_CLAIM_PHRASE.'.']);
+});
+
+it('nástroj nabízí tvrzení quote', function () {
+    $schema = json_decode(app(ReplyCustomerTool::class)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
+    $of = fn (string $name) => array_values(array_filter($schema['properties']['claims']['items']['anyOf'], fn (array $kind) => $kind['properties']['kind']['enum'] === [$name]))[0];
+
+    expect($of('quote')['required'])->toBe(['kind', 'quote_id'])
+        ->and($of('quote')['additionalProperties'])->toBeFalse()
+        ->and($of('quote')['properties']['quote_id']['type'])->toBe('string');
+});

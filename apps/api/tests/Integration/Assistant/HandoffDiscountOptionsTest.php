@@ -4,9 +4,11 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\HandoffClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Discount\DiscountTopic;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\HandoffTopics;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Totals\PaymentMethod;
+use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
@@ -15,11 +17,14 @@ use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
+use App\Domain\Quotes\Quote;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -172,6 +177,27 @@ it('volby jsou z poslední odeslané verze: koncept nad ní je nemění, odeslan
     'odeslaná verze 2' => [true, ['Po slevě 10 %: 9 000 Kč', 'Po slevě 5 %: 9 500 Kč', 'Bez slevy: 10 000 Kč']],
 ]);
 
+it('volby jsou ze sazeb snímku verze: změna tabulky sazeb po odeslání je nezmění', function () {
+    $company = Companies::create('Hájek podlahy');
+    $id = discountOptionsQuote($company, ReplyTurns::room($company), discountOptionsPayer('net'));
+    // Zápis vlastníka do sdílené tabulky sazeb úklid nečistí: transakce s rollbackem a čtení týmž spojením.
+    $owner = DB::connection(Connections::OWNER);
+    $default = DB::getDefaultConnection();
+    $owner->beginTransaction();
+    DB::setDefaultConnection(Connections::OWNER);
+    try {
+        $owner->table('vat_rates')->where('code', 'standard')->update(['rate_bp' => 2300]);
+        $changed = VatRateSchedule::fromTable()->rateBp('standard', LocalDate::fromString('2026-11-05'));
+        $fields = CompanyContext::run($company->id, fn () => app(DiscountTopic::class)->questionFields(1000, $id));
+    } finally {
+        DB::setDefaultConnection($default);
+        $owner->rollBack();
+    }
+
+    expect($changed)->toBe(2300)
+        ->and(array_column($fields[HandoffContent::DISCOUNT_OPTIONS] ?? [], 'payable'))->toBe([863100, 911050, 959000]);
+});
+
 it('čeká karta se slevou a odejde nová verze nabídky: řemeslník dostane novou kartu s novými částkami', function () {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
@@ -201,7 +227,7 @@ it('volby nejsou z nabídky, jejíž částku zákazníkovi nejde říct', funct
     'nabídka jiného zákazníka' => [fn (Company $company, string $room) => discountOptionsQuote($company, $room, person: People::create($company, 'Jana Dvořáková', '602111222'))],
     'odmítnutá' => [function (Company $company, string $room) {
         $id = discountOptionsQuote($company, $room);
-        CompanyActions::run($company, new RunStatement('update quotes set state = ? where id = ?', ['declined', $id]));
+        expect(CompanyActions::run($company, new RunStatement('update quotes set state = ? where id = ?', [Quote::DECLINED, $id]))->ok())->toBeTrue();
 
         return $id;
     }],

@@ -41,7 +41,7 @@ final readonly class JobBriefEdits implements ObservationSource
 
     public function of(array $focus, CarbonImmutable $since, Timezone $timezone, int $limit): array
     {
-        $edits = InvocationHistory::successions(KeepEnquiryBrief::class, 'jobId', $this->jobs->ids($focus), $since);
+        $edits = InvocationHistory::successions(KeepEnquiryBrief::class, $this->jobs->ids($focus), $since);
         $rows = [];
         foreach ($edits as $edit) {
             $jobId = $edit['input']['jobId'] ?? null;
@@ -61,7 +61,7 @@ final readonly class JobBriefEdits implements ObservationSource
             $rows[] = $row;
         }
 
-        return array_slice($rows, -$limit);
+        return $limit <= 0 ? [] : array_slice($rows, -$limit);
     }
 
     /**

@@ -10,19 +10,20 @@ use Illuminate\Support\Facades\DB;
  * je znění před). Jediné místo, kudy se na vstupy příkazů čte po věcech; do tabulky záznamů sahá jen tady a
  * {@see InvocationAuthors}. Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
  *
- * Věc je pole `$key` ve vstupu příkazu (třeba `jobId`). Vstup, který akce zapomněla (ForgettableInput), je prázdný objekt.
+ * Věc je zakázka, tedy pole `jobId` ve vstupu příkazu; dotaz má přesně výraz indexu `action_invocations_job_history`. Pořadí je podle `id` (uuid7 z {@see Internal\InvocationLog}), tedy podle začátku příkazu,
+ * ne dokončení: při souběhu dvou příkazů téže věci může `before` ukazovat na příkaz, který skončil později. Vstup, který akce zapomněla (ForgettableInput), je prázdný objekt.
  */
 final class InvocationHistory
 {
     /**
-     * Povedené příkazy typu `$type` nad věcmi `$things` od `$since`, od nejstaršího; `before` je vstup předchozího
+     * Povedené příkazy typu `$type` nad zakázkami `$things` od `$since`, od nejstaršího; `before` je vstup předchozího
      * povedeného příkazu téže věci, i staršího než `$since`, nebo `null`, když žádný nebyl.
      *
      * @param  class-string<Action>  $type
-     * @param  list<string>  $things  hodnoty pole `$key`, malými písmeny
+     * @param  list<string>  $things  ID zakázek
      * @return list<array{at: CarbonImmutable, actor: Actor, input: array<string, mixed>, before: array<string, mixed>|null}>
      */
-    public static function successions(string $type, string $key, array $things, CarbonImmutable $since): array
+    public static function successions(string $type, array $things, CarbonImmutable $since): array
     {
         if ($things === []) {
             return [];
@@ -32,11 +33,11 @@ final class InvocationHistory
         $rows = DB::select(
             "select * from (
                 select id, created_at, actor_kind, company_id, actor_id, input,
-                       lag(input) over (partition by lower(input->>?) order by id) as previous
+                       lag(input) over (partition by lower(input->>'jobId') order by id) as previous
                 from action_invocations
-                where command_type = ? and outcome = ? and lower(input->>?) in ({$in})
+                where command_type = ? and outcome = 'ok' and lower(input->>'jobId') in ({$in})
             ) as history where created_at >= ? order by id",
-            [$key, $type, Outcome::Ok->value, $key, ...$things, $since],
+            [$type, ...array_map(strtolower(...), $things), $since],
         );
 
         $successions = [];

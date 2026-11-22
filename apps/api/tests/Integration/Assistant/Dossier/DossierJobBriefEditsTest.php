@@ -9,6 +9,7 @@ use App\Domain\Jobs\Actions\KeepEnquiryBrief;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\CleanDatabase;
@@ -29,6 +30,7 @@ use Tests\Support\Jobs;
  * | zápis starší než 14 dní, ale předchozí znění z doby před oknem | řádek jen za změny v okně, před je ze starší doby |
  * | dlouhé znění | zkrácené s příznakem |
  * | víc změn, než je limit zdroje | nejnovější |
+ * | limit 0; dotaz na historii příkazů | nic; plán dotazu používá index `action_invocations_job_history` |
  * | zakázka bez zápisu; složka firmy | bez části |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
@@ -140,6 +142,22 @@ it('dlouhé znění se zkrátí a nese příznak', function () {
 
     expect(mb_strlen($after['about']))->toBeLessThanOrEqual(Dossier::BODY_LENGTH)
         ->and($after['about_truncated'])->toBeTrue();
+});
+
+it('limit 0 nevrátí nic; dotaz na historii příkazů použije index', function () {
+    briefEdit($this->scene, $this->scene->tradesman(), 'Vinyl.');
+    $focus = CompanyContext::run($this->scene->company->id, fn () => app(DossierSubjects::class)->get(CueSubject::JOB)->focus($this->scene->jobId));
+    $since = CarbonImmutable::now()->subDays(Dossier::DAYS);
+
+    $rows = CompanyContext::run($this->scene->company->id, fn () => app(JobBriefEdits::class)->of($focus, $since, $this->scene->company->timezone, 0));
+    $plan = DB::transaction(function () {
+        DB::statement('set local enable_seqscan = off');
+
+        return implode("\n", array_map(fn ($row) => $row->{'QUERY PLAN'}, DB::select("explain select id from action_invocations where command_type = 'x' and outcome = 'ok' and lower(input->>'jobId') in ('a')")));
+    });
+
+    expect($rows)->toBe([])
+        ->and($plan)->toContain('action_invocations_job_history');
 });
 
 it('zakázka bez zápisu řádek nemá', function () {

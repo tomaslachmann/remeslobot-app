@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Types\Question;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\ProposalsServiceProvider;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RoomReturn;
@@ -76,6 +77,16 @@ interface QuestionContent extends Named
      * @param  array<string, mixed>  $payload  ověřený obsah
      */
     public function spokenQuestion(array $payload): ?string;
+
+    /**
+     * Co řemeslník odpovědí `$answer` řekl, slovy, která se zapíšou do rozhovoru jako jeho zpráva (#1214). Výchozí
+     * ({@see QuestionContentModule}): vybraná možnost, nebo jeho vlastní slova ({@see Answer::wordsOf()}). Obsah,
+     * jehož možnosti jsou kódy, řekne jejich popisek, ať řemeslník v rozhovoru nevidí slovo, které neřekl.
+     *
+     * @param  array<string, mixed>  $payload  ověřený obsah
+     * @param  array<string, mixed>  $answer  uložená odpověď
+     */
+    public function spokenAnswer(array $payload, array $answer): ?string;
 
     /**
      * Téma rozhodnutí, o kterém řemeslník touto kartou rozhoduje ({@see DecisionTopic}, #1181), nebo `null`.

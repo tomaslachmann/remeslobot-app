@@ -3,9 +3,16 @@
 namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Guards;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Tools\HardCap\HardCapReached;
+use App\Domain\Assistant\Tools\InitiatesCustomerMessage;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
@@ -13,17 +20,21 @@ use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
+use App\Support\Tenancy\CompanyContext;
 
 /**
  * Pojistky zprávy ze šablony z myšlení před odesláním (#227, vyčleněné z nástroje v review #1286 L6): nic v režimu
  * „mluvím jen já“ (tah smí jen otázku a oznámení řemeslníkovi), nic nad tvrdým stropem útraty (zakladatel u #196)
  * a stejná šablona témuž zákazníkovi nejvýš jednou za den, ani když na ni zatím jen čeká karta řemeslníkovi (review #1314
- * L1: dva tahy nezaloží dvě stejné karty, ani nepošlou zprávu vedle čekající karty). Nejvýš jednu zprávu nebo kartu na
- * tah hlídá nástroj sám.
+ * L1: dva tahy nezaloží dvě stejné karty, ani nepošlou zprávu vedle čekající karty).
+ *
+ * První dvě pojistky ({@see initiating()}) a nejvýš jedna zpráva nebo karta na tah ({@see already()}) platí pro každý
+ * nástroj, kterým myšlení zákazníkovi zahajuje zprávu ({@see InitiatesCustomerMessage}), i pro vlastní text po kontrole
+ * (#1281), a počítají se přes všechny dohromady: šablona a vlastní text v jednom tahu nejdou.
  *
  * „Jednou za den“ se čte bez zámku: dva souběžné tahy různých subjektů téhož zákazníka (místnost a zakázka) by v
  * krátkém okně mohly zařadit dvě stejné šablony; strop 3 zahájených zpráv denně platí i tak. Strop a hodiny se berou
- * z kontejneru až při volání: nástroj drží registr, který žije celý běh workeru (`TurnToolsGraphTest`).
+ * a nástroje z kontejneru až při volání: nástroj drží registr, který žije celý běh workeru (`TurnToolsGraphTest`).
  */
 final readonly class TemplateGuards
 {
@@ -42,11 +53,9 @@ final readonly class TemplateGuards
      */
     public function refusal(AssistantTurn $turn, string $room, string $template): ?string
     {
-        if (CustomerStop::silent($room, allowedWhenSilent: false) !== null) {
-            return self::SILENT;
-        }
-        if (HardCapReached::for($turn)) {
-            return self::OVER_CAP;
+        $refusal = $this->initiating($turn, $room);
+        if ($refusal !== null) {
+            return $refusal;
         }
         if (RoomSubject::openIn($room)->where('payload->command->type', CustomerReplyCommand::NAME)->where('payload->command->input->reply->template', $template)->exists()) {
             return sprintf(self::CARD_WAITS, $template);
@@ -56,5 +65,58 @@ final readonly class TemplateGuards
             ->where('template', $template)->where('initiated_by', InitiatedBy::Assistant)->where('local_date', $today)->exists();
 
         return $sentToday ? sprintf(self::SAME_TODAY, $template) : null;
+    }
+
+    /**
+     * Proč myšlení do místnosti `$room` teď žádnou zprávu nezahájí, ať je to šablona, nebo vlastní text: režim „mluvím
+     * jen já“ a tvrdý strop útraty; jinak `null`. Čte ve firmě tahu.
+     */
+    public function initiating(AssistantTurn $turn, string $room): ?string
+    {
+        if (CustomerStop::silent($room, allowedWhenSilent: false) !== null) {
+            return self::SILENT;
+        }
+
+        return HardCapReached::for($turn) ? self::OVER_CAP : null;
+    }
+
+    /**
+     * Chyba dalšího volání v tahu: tah už zákazníkovi zprávu předal, nebo na ni založil kartu (nejvýš jedno na tah,
+     * přes všechny nástroje {@see InitiatesCustomerMessage}); `null`, když ještě ne. Model se dozví, co z toho, ať kartu
+     * nevydává za odeslanou zprávu.
+     */
+    public function already(AssistantTurn $turn): ?ToolOutcome
+    {
+        if (! $this->handed($turn)) {
+            return null;
+        }
+
+        return ToolOutcome::endingError($this->carded($turn) ? SendCustomerTemplateTool::ALREADY_CARD : SendCustomerTemplateTool::ALREADY_SENT);
+    }
+
+    /**
+     * Předal už tah zákazníkovi zprávu z myšlení? Podle kroků s výsledkem bez chyby: ten zapíše jádro až po předání
+     * režimem, takže zprávu, kterou odchozí zprávy odmítly, nepočítá. Tah, který spadl po zařazení zprávy, volání po
+     * obnově provede znovu a výsledek pod klíčem zprávy doplní. Zprávu tah předal, když ji odchozí zprávy přijaly;
+     * jestli opravdu odejde, rozhodnou až ony (strop, okno). Karta „navrhni“ zprávou není: zákazníkovi nic neodešlo,
+     * čeká na řemeslníka (review #1314 L2).
+     */
+    public function sent(AssistantTurn $turn): bool
+    {
+        return $this->handed($turn) && ! $this->carded($turn);
+    }
+
+    /** Skončilo v tahu bez chyby volání některého nástroje, kterým myšlení zákazníkovi zahajuje zprávu? */
+    private function handed(AssistantTurn $turn): bool
+    {
+        $steps = app(TurnJournal::class)->steps($turn);
+
+        return array_any(app(TurnTools::class)->all(), fn (TurnTool $tool): bool => $tool instanceof InitiatesCustomerMessage && $steps->succeeded($tool->name()));
+    }
+
+    /** Založil tah kartu se zprávou zákazníkovi? Jinou kartu `customer_reply` myšlení nezakládá. */
+    private function carded(AssistantTurn $turn): bool
+    {
+        return CompanyContext::run($turn->companyId, fn (): bool => Proposal::query()->where('turn_id', $turn->id)->where('payload->command->type', CustomerReplyCommand::NAME)->exists());
     }
 }

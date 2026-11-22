@@ -9,6 +9,7 @@ use App\Domain\Rules\Kinds\ComposesSentence;
 use App\Domain\Rules\Kinds\LocksBeforeAgreement;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Support\Time\Timezone;
+use App\Support\Time\WeekText;
 use App\Support\Time\WorkingHours;
 use InvalidArgumentException;
 
@@ -24,8 +25,6 @@ use InvalidArgumentException;
 final readonly class InitiationWindowKind implements ComposesSentence, LocksBeforeAgreement
 {
     public const string NAME = 'initiation_window';
-
-    private const array DAYS = [1 => 'po', 2 => 'út', 3 => 'st', 4 => 'čt', 5 => 'pá', 6 => 'so', 7 => 'ne'];
 
     public function name(): string
     {
@@ -107,12 +106,12 @@ final readonly class InitiationWindowKind implements ComposesSentence, LocksBefo
         $week = $params['week'] ?? [];
         $open = [];
         $forbidden = [];
-        foreach (self::DAYS as $day => $name) {
+        foreach (WeekText::DAYS as $day => $name) {
             $ranges = $week[$day] ?? null;
             if ($ranges === []) {
                 $forbidden[] = $name;
             } elseif ($ranges !== null) {
-                $open[] = $name.' '.implode(' a ', array_map(fn (array $range) => "{$range[0]}–{$range[1]}", $ranges));
+                $open[] = $name.' '.implode(' a ', array_map(WeekText::range(...), $ranges));
             }
         }
         if ($open === []) {

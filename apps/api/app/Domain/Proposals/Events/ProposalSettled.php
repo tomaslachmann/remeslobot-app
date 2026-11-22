@@ -8,6 +8,7 @@ use App\Domain\Events\Schema\Field;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\RelayedAnswers;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
@@ -20,10 +21,14 @@ use App\Domain\Proposals\WithdrawnBy;
  * Exekutor návrh po rozhodnutí vyřídil: událost v místnosti nebo rozhovoru subjektu, na kterou navazuje další tah parťáka (návrh §2.4).
  *
  * Nad návrhem, který nevyšel (zamítnutý, stažený, neprovedený), se parťák zamyslí (#522); schválený
- * návrh podnět nezaloží. Zodpovězený jen tehdy, když na odpověď myšlení čeká (#1178): druh odpovědí budí
- * ({@see AnswerCuesThinkingType}, otázka ano, potvrzení oznámení ne) a kartu založil myslící tah
- * ({@see TurnOrigins::fromThinking()}). Odpověď na otázku z rozhovoru se zákazníkem nebo s řemeslníkem už
- * navazující tah budí sama, podnět by byl druhé volání modelu. Stažený jen tehdy, když ho stáhl člověk (zakladatel
+ * návrh podnět nezaloží. Zodpovězený jen tehdy, když odpověď myšlení potřebuje ({@see self::answerCues()}):
+ * - na odpověď čeká myšlení (#1178): druh odpovědí budí ({@see AnswerCuesThinkingType}, otázka ano, potvrzení
+ *   oznámení ne) a kartu založil myslící tah ({@see TurnOrigins::fromThinking()});
+ * - odpověď na předanou otázku od zákazníka ({@see RelayedAnswers::toCustomer()}, #1218; návrh #1207 oddíl 2.2
+ *   bod 2): navazující tah zákazníka ji předá, ale učit se nesmí, a tak se nad místností zamyslí Hlídač, jestli
+ *   z ní nenabídne zapamatování. Je to tatáž odpověď, kterou složka ukáže jako postřeh (#1216).
+ * Odpověď na jinou otázku z rozhovoru se zákazníkem nebo s řemeslníkem už navazující tah budí sama, podnět by byl
+ * druhé volání modelu. Stažený jen tehdy, když ho stáhl člověk (zakladatel
  * 8. 11. 2026 v PR #675): když parťák sám stáhne nebo nahradí svou otázku (`SupersedeProposal`,
  * `StaleQuestions` u termínů), podnět by ho budil vlastní technickou výměnou. Kdo stáhl, říká
  * aktér události `proposal.withdrawn` ({@see WithdrawnBy}; řeší se až při čtení, typy událostí se
@@ -81,11 +86,16 @@ final class ProposalSettled implements Cueing
             : app(ProposalSubjects::class)->find($proposal->subject_type)?->cueSubject($proposal->subject_id);
     }
 
-    /** Čeká myšlení na odpověď na tuhle kartu? Druh odpovědí budí a kartu založil myslící tah (#1178). */
+    /**
+     * Potřebuje myšlení odpověď na tuhle kartu? Čeká na ni (druh odpovědí budí a kartu založil myslící tah, #1178),
+     * nebo je to odpověď na předanou otázku od zákazníka (#1218).
+     */
     private function answerCues(Proposal $proposal): bool
     {
-        return app(ProposalTypes::class)->find($proposal->type) instanceof AnswerCuesThinkingType
+        $awaited = app(ProposalTypes::class)->find($proposal->type) instanceof AnswerCuesThinkingType
             && $proposal->turn_id !== null
             && app(TurnOrigins::class)->fromThinking($proposal->turn_id);
+
+        return $awaited || app(RelayedAnswers::class)->toCustomer($proposal);
     }
 }

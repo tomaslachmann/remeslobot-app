@@ -17,6 +17,7 @@ use App\Domain\Events\EventLog;
 use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\TurnOrigins;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 
@@ -117,7 +118,7 @@ final readonly class CueSource implements TurnSource
 
     /**
      * Slova řemeslníka z karet, jejichž odpověď tenhle tah probudila (#1281 A3): podněty tahu, jejichž zdrojem je
-     * vyřízení karty odpovědí (`proposal.settled` s výsledkem `answered`, #1178), dají podklad `tradesman_words`
+     * vyřízení karty odpovědí (`proposal.settled` s výsledkem `answered`, #1178) na otázku myšlení, dají podklad `tradesman_words`
      * i s časem odpovědi, o který se opře zpráva zákazníkovi. Bára tak předá, co řemeslník odpověděl na otázku Hlídače,
      * bez další karty (zakladatel 21. 11. 2026: „Předá to sama (Recommended)“). Jen výsledek `answered`: otázka
      * s příkazem, který po odpovědi neprošel (`failed`, třeba termín, který se kvůli kolizi nepodržel), slova na kartě
@@ -137,11 +138,22 @@ final readonly class CueSource implements TurnSource
         foreach (AssistantCue::query()->where('turn_id', $turn->id)->orderBy('due_at')->orderBy('id')->get() as $cue) {
             $event = $this->events->findById($cue->source_ref);
             $answered = $event !== null && $event->is(ProposalSettled::class) && ($event->payload['outcome'] ?? null) === SettlementOutcome::Answered->value;
-            $words = $answered ? $this->words->dated(Proposal::query()->find($event->aggregateId)) : null;
+            $card = $answered ? Proposal::query()->find($event->aggregateId) : null;
+            $words = $card !== null && $this->askedByThinking($card) ? $this->words->dated($card) : null;
             $facts = $words === null ? $facts : [...$facts, $words];
         }
 
         return $facts;
+    }
+
+    /**
+     * Položil kartu myslící tah? Odpověď na předanou otázku od zákazníka myšlení taky budí (#1218), ale zákazníkovi ji
+     * předá navazující tah zákazníka; s podkladem jeho slov by mu ji Hlídač mohl poslat podruhé. Port z kontejneru až
+     * tady, stejně jako {@see AskedByThinking}: původ tahu závisí na registru režimů.
+     */
+    private function askedByThinking(Proposal $card): bool
+    {
+        return $card->turn_id !== null && app(TurnOrigins::class)->fromThinking($card->turn_id);
     }
 
     public function templateOnFallback(): bool

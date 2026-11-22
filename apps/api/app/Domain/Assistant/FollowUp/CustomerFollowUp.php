@@ -13,10 +13,9 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Events\CueSubject;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\RelayedAnswers;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
-use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\ProposalTypes;
-use App\Domain\Proposals\Types\RelayedAnswerType;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
@@ -54,25 +53,22 @@ final readonly class CustomerFollowUp
         private ProposalSubjects $subjects,
         private TurnModes $modes,
         private ProposalTypes $types,
-        private TurnOrigins $origins,
+        private RelayedAnswers $relayed,
     ) {}
 
     /**
-     * Má Bára odpověď z karty předat zákazníkovi (#810)? Jen na otázku, kterou položila kvůli němu v jeho
-     * tahu; která odpověď se předává, říká druh návrhu ({@see RelayedAnswerType}). Karty z tahu řemeslníka
-     * mají cestu do jeho rozhovoru (#761).
+     * Má Bára odpověď z karty předat zákazníkovi (#810)? Pravidlo je v modulu návrhů ({@see RelayedAnswers::toCustomer()}),
+     * podle něj budí odpověď i myšlení (#1218).
      */
     public function relaysAnswer(Proposal $proposal): bool
     {
-        $type = $this->types->find($proposal->type);
-
-        return $type instanceof RelayedAnswerType && $type->relaysAnswer($proposal) && $this->fromCustomerTurn($proposal);
+        return $this->relayed->toCustomer($proposal);
     }
 
     /** Založila návrh Bára v tahu se zákazníkem (režim `customer`)? Návrh bez tahu ne. */
     public function fromCustomerTurn(Proposal $proposal): bool
     {
-        return $proposal->turn_id !== null && $this->origins->fromCustomer($proposal->turn_id);
+        return $this->relayed->fromCustomerTurn($proposal);
     }
 
     /**

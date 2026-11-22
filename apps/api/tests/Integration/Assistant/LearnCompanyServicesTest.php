@@ -4,11 +4,15 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Context\Dossier\Observations\AnsweredCustomerQuestions\AnsweredCustomerQuestions;
+use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
+use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Company\Company;
+use App\Domain\Events\EventLog;
 use App\Domain\Proposals\Types\Question\Contents\Learning\LearningContent;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -33,7 +37,8 @@ use Tests\Support\Rules;
  * | Situace | Výsledek |
  * |---|---|
  * | zákazník se ptá, co firma v profilu ani ceníku nemá | otázka řemeslníkovi (`ask_tradesman`) |
- * | řemeslník odpoví, Hlídač se nad místností zamyslí | ve složce předaná otázka s odpovědí a odkazem na kartu; z ní karta `learning`, žádná dohoda |
+ * | řemeslník odpoví | podnět nad místností a myšlení (#1218) vedle navazujícího tahu zákazníka |
+ * | Hlídač se nad místností zamyslí z toho podnětu | ve složce předaná otázka s odpovědí a odkazem na kartu; z ní karta `learning`, žádná dohoda |
  * | další zamyšlení, karta čeká | karta je ve složce mezi čekajícími: podruhé se neptá |
  * | řemeslník vybere rozsah | volná dohoda s původem `proposal` |
  * | jiný zákazník se ptá na totéž | dohoda je v jeho kontextu, odpověď o ni opřená odejde, řemeslníka se Bára neptá |
@@ -41,7 +46,6 @@ use Tests\Support\Rules;
  *
  * Že Bára nabídne zapamatování jen u odpovědi, co firma dělá, a příště se neptá, měří eval (TODO(#746), případ
  * v komentáři #1201). Předání odpovědi Horákové testuje `CardAnswerFollowUpTest`, tady navazující tah neběží.
- * TODO(#1218): zamyšlení hned po odpovědi zakládá podnět z odpovědi; do té doby ho test založí sám.
  */
 
 uses(CleanDatabase::class);
@@ -94,13 +98,14 @@ function servicesThinking(Company $company, string $room, array $replies): FakeM
     return $model;
 }
 
-/** Hlídač nabídne zapamatování odpovědi z karty `$card`; vrátí model a kartu `learning`. */
+/** Hlídač se zamyslí z podnětu, který založila odpověď na kartu `$card` (#1218), a nabídne zapamatování; vrátí model a kartu `learning`. */
 function servicesOffered(Appointments $scene, string $room, string $card): array
 {
-    $model = servicesThinking($scene->company, $room, [Reply::withToolCall(ProposeRuleTool::NAME, [
+    $model = FakeModel::swap([Reply::withToolCall(ProposeRuleTool::NAME, [
         'kind' => 'free', 'sentence' => SERVICES_SENTENCE, 'about_price_or_discount' => false, 'basis' => 'answer', 'change' => SERVICES_CHANGE,
         'evidence' => ["proposals/{$card}"], 'scopes' => [['scope' => 'company'], ['scope' => 'person', 'scope_id' => $scene->customerId]],
     ], id: 'call_learning'), Reply::withText('Zeptala jsem se.')]);
+    Turns::run($scene->company, $room, AssistantMode::Watcher);
     Turns::drainEvents();
     $learning = CompanyContext::run($scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->>'kind' = ?", [LearningContent::NAME])->get()->all());
 
@@ -125,6 +130,17 @@ function servicesNextCustomer(Company $company, array $replies): array
 
 it('odpověď řemeslníka: Hlídač ji ve složce vidí a nabídne kartu learning; dohoda vznikne až po volbě a další zákazník dostane odpověď bez otázky', function () {
     [$room, $card] = servicesAsked($this->scene);
+
+    // Odpověď založí podnět nad místností a pošle myšlení; zákazník dostane navazující tah jako dřív.
+    [$cue, $source] = CompanyContext::run($this->scene->company->id, function () use ($room): array {
+        $cue = AssistantCue::query()->where('subject_id', $room)->sole();
+
+        return [$cue->only(['subject_type', 'kind']), app(EventLog::class)->findById($cue->source_ref)?->aggregateId];
+    });
+    expect($cue)->toBe(['subject_type' => 'room', 'kind' => CueKind::Event])
+        ->and($source)->toBe($card)
+        ->and(Queue::pushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->mode === AssistantMode::Watcher && $job->subjectId === $room))->toHaveCount(1)
+        ->and(Queue::pushed(RunFollowUpTurn::class, fn (RunFollowUpTurn $job) => $job->proposalId === $card))->toHaveCount(1);
 
     [$model, $learning] = servicesOffered($this->scene, $room, $card);
 

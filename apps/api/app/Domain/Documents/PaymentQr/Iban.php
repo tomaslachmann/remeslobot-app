@@ -3,25 +3,35 @@
 namespace App\Domain\Documents\PaymentQr;
 
 /**
- * IBAN (ISO 13616) v elektronickém tvaru: kód země, dvě kontrolní číslice a 11 až 30 písmen či číslic, celkem
- * nejvýš 34 znaků, a zbytek modulo 97 roven 1. Strukturovaný identifikátor, ne přirozený jazyk (CLAUDE.md,
- * ADR 0041): kontrola jen převede tištěný zápis po čtveřicích na jeden tvar, nic nehádá. Délku podle země
- * neověřuje; špatnou délku s nesedící kontrolou modulo 97 odmítne stejně. Z českého čísla účtu ho skládá
+ * IBAN (ISO 13616) v elektronickém tvaru: tvar podle země z {@see self::FORMATS} a zbytek modulo 97 roven 1.
+ * Strukturovaný identifikátor, ne přirozený jazyk (CLAUDE.md, ADR 0041): kontrola jen převede tištěný zápis
+ * po čtveřicích na jeden tvar, nic nehádá.
+ *
+ * Délku a znaky hlídá tvar země, ne modulo 97: IBAN s dopočtenými kontrolními číslicemi (třeba z českého čísla
+ * účtu) má zbytek 1 vždy, i když by se v něm číslo doplnilo špatně. Z českého čísla účtu ho skládá
  * {@see \App\Domain\Company\BankAccounts\CzechAccountNumber}.
  */
 final readonly class Iban
 {
+    /**
+     * Tvar celého IBAN podle kódu země. Zatím jen české účty: QR platba (SPAYD) je formát tuzemského platebního
+     * styku a účet firmy řemeslník zadává českým číslem (rozhodnutí zakladatele 22. 11. 2026 v #271). Jiná země je
+     * odmítnutí, dokud ji sem někdo nepřidá.
+     */
+    private const array FORMATS = ['CZ' => '/\ACZ[0-9]{22}\z/'];
+
     private function __construct(public string $value) {}
 
     /**
-     * Mezery z tištěného zápisu („CZ58 5500 …“) se vynechají a písmena převedou na velká.
+     * Mezery z tištěného zápisu („CZ65 0800 …“) se vynechají a písmena převedou na velká.
      *
-     * @throws InvalidIban hodnota nemá tvar IBAN nebo nesedí kontrolní číslice
+     * @throws InvalidIban země mimo {@see self::FORMATS}, jiná délka nebo znaky, nebo nesedí kontrolní číslice
      */
     public static function parse(string $value): self
     {
         $iban = strtoupper((string) preg_replace('/\s+/u', '', $value));
-        if (preg_match('/\A[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}\z/', $iban) !== 1 || self::remainder($iban) !== 1) {
+        $format = self::FORMATS[substr($iban, 0, 2)] ?? null;
+        if ($format === null || preg_match($format, $iban) !== 1 || self::remainder($iban) !== 1) {
             throw InvalidIban::create();
         }
 
@@ -30,15 +40,13 @@ final readonly class Iban
 
     /**
      * IBAN z kódu země a národního čísla účtu (BBAN): kontrolní číslice dopočítá jako 98 minus zbytek modulo 97
-     * s nulami místo nich. Výsledek ještě projde {@see parse()}, takže tvar hlídá jedno místo.
+     * s nulami místo nich. Výsledek ještě projde {@see parse()}, takže délku a znaky hlídá tvar země.
      *
-     * @throws InvalidIban kód země nebo BBAN nemá tvar IBAN
+     * @throws InvalidIban země mimo {@see self::FORMATS} nebo BBAN jiného tvaru
      */
     public static function compose(string $country, string $bban): self
     {
-        $check = 98 - self::remainder($country.'00'.$bban);
-
-        return self::parse($country.sprintf('%02d', $check).$bban);
+        return self::parse($country.sprintf('%02d', 98 - self::remainder($country.'00'.$bban)).$bban);
     }
 
     /**

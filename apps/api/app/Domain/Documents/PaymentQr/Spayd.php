@@ -8,7 +8,10 @@ namespace App\Domain\Documents\PaymentQr;
  *
  * Pole jdou v pevném pořadí podle klíče (`ACC`, `AM`, `CC`, `DT`, `MSG`, `X-VS`), stejné údaje tedy dají vždy
  * stejný řetězec. Je to i pořadí kanonického tvaru pro `CRC32`, které se zatím nepřidává (je volitelné).
- * Text zprávy zůstává v UTF-8; jak ho čtou banky, ověří QR z PDF (#272).
+ * Zpráva přichází bez diakritiky ({@see QrPayment}), takže řetězec je celý v ASCII.
+ *
+ * TODO(#272): QR z PDF ručně načíst ve 3 bankovních aplikacích: částka, VS, splatnost, zpráva o 60 znacích
+ * s odstraněnou diakritikou, `%` (`%25`) a `*` (`%2A`).
  *
  * TODO(#271): napojení na snapshot vystaveného dokladu (zvolený účet firmy, částka k úhradě, měna, splatnost, VS
  * z roku a pořadí a zpráva; hotovost QR nedostane) podle rozhodnutí zakladatele 22. 11. 2026 v #271. Účet, splatnost,

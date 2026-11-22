@@ -61,11 +61,27 @@ it('escapuje hvězdičku i procento ve zprávě', function () {
         ->toContain('*MSG:Sleva 10%25 %2Aakce%2A*');
 });
 
-it('zprávu nechá v UTF-8 a délku počítá ve znacích po escapování', function () {
-    expect(Spayd::encode(qrPayment(message: str_repeat('ř', 60))))->toContain('*MSG:'.str_repeat('ř', 60).'*')
+it('ve zprávě odstraní diakritiku po znacích a délku počítá až po ní a po escapování', function () {
+    expect(Spayd::encode(qrPayment(message: 'Oprava střechy, Říčany')))->toContain('*MSG:Oprava strechy, Ricany*')
+        ->and(Spayd::encode(qrPayment(message: str_repeat('ř', 60))))->toContain('*MSG:'.str_repeat('r', 60).'*')
+        ->and(fn () => qrPayment(message: str_repeat('ř', 61)))->toThrow(InvalidArgumentException::class)
         ->and(fn () => qrPayment(message: str_repeat('a', 58).'*'))->toThrow(InvalidArgumentException::class)
         ->and(Spayd::encode(qrPayment(message: str_repeat('a', 57).'*')))->toContain('*MSG:'.str_repeat('a', 57).'%2A*');
 });
+
+it('odmítnutí údajů QR platby hodnotu v důvodu neopakuje', function (Closure $payment, string $value) {
+    try {
+        $payment();
+        $this->fail('Údaje měly být odmítnuté.');
+    } catch (InvalidArgumentException $error) {
+        expect($error->getMessage())->not->toContain($value);
+    }
+})->with([
+    'VS' => [fn () => qrPayment(variableSymbol: '98765432109'), '98765432109'],
+    'měna' => [fn () => qrPayment(currency: 'QQQQ'), 'QQQQ'],
+    'částka' => [fn () => qrPayment(amount: 1_234_567_890), '1234567890'],
+    'zpráva' => [fn () => qrPayment(message: 'Tajná zpráva '.str_repeat('x', 60)), 'Tajn'],
+]);
 
 it('stejné údaje dají vždy stejný řetězec', function () {
     $first = Spayd::encode(qrPayment(amount: 237500, dueDate: '2026-12-06', message: 'Faktura 15', variableSymbol: '15'));
@@ -93,4 +109,7 @@ it('odmítne údaje mimo meze specifikace celé, nic nezkracuje', function (Clos
     'zpráva s 61 znaky' => [fn () => qrPayment(message: str_repeat('a', 61))],
     'zpráva, která se escapováním nevejde' => [fn () => qrPayment(message: str_repeat('%', 21))],
     'zpráva v neplatném UTF-8' => [fn () => qrPayment(message: "Faktura \xC3")],
+    'zpráva se znakem, který na ASCII nejde' => [fn () => qrPayment(message: 'Záloha 100 €')],
+    'zpráva s emoji' => [fn () => qrPayment(message: 'Díky 👍')],
+    'zpráva jen z kombinující diakritiky' => [fn () => qrPayment(message: "\u{030C}")],
 ]);

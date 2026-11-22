@@ -1,7 +1,8 @@
 <?php
 
-namespace App\Domain\Documents\NumberSeries;
+namespace App\Domain\Documents\Internal;
 
+use App\Domain\Documents\Issuance\Issuance;
 use App\Domain\Documents\Types\DocumentType;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,9 @@ use stdClass;
  * nevznikne díra. Proto žádná sekvence databáze, ta by při rollbacku číslo ztratila.
  *
  * Formát čísla na dokladu, který si firma nastaví, tu není: řada dává jen pořadí v roce.
+ *
+ * Vnitřek modulu: číslo bere jen vystavení ({@see Issuance}), které k němu v téže transakci zapíše doklad.
+ * Posun řady bez dokladu databáze při commitu odmítne (`number_series_moved_without_document`).
  */
 final class NumberSeries
 {
@@ -25,6 +29,7 @@ final class NumberSeries
      *
      * Rok je rok dne vystavení v časovém pásmu firmy (`companies.timezone`, u pilotních firem
      * Europe/Prague), ne v UTC: doklad vystavený 1. 1. v 00:30 pražského času patří do řady nového roku.
+     * Rok určuje volající z okamžiku vystavení a databáze ho s `issued_at` dokladu porovná.
      *
      * @return array{series_id: string, number: int}
      */

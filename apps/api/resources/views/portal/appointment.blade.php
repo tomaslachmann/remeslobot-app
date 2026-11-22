@@ -1,12 +1,13 @@
 {{-- Termín na stránce portálu (#35): stav, kroky zákazníka a jiné časy. Kroky i klíče dává PortalAppointment. --}}
-{{-- TODO(#35): navazující PR posílá kroky bez `action`, token pak v HTML není. --}}
-@php($route = fn (string $step) => route('portal.appointment.'.$step, ['token' => $token, 'appointment' => $appointment->id]))
+{{-- Formuláře jsou bez `action`: POST jde na tutéž adresu `/p/{token}` a token v HTML není (ADR 0047). --}}
 <section>
     <h2>{{ __($appointment->copy.'.title') }}</h2>
     <p>{{ __($appointment->copy.'.text', ['when' => $appointment->when, 'deadline' => $appointment->deadline ?? '']) }}</p>
 
     @if ($appointment->confirmKey !== null)
-        <form method="post" action="{{ $route('confirm') }}">
+        <form method="post">
+            <input type="hidden" name="step" value="confirm">
+            <input type="hidden" name="subject" value="{{ $appointment->id }}">
             <input type="hidden" name="key" value="{{ $appointment->confirmKey }}">
             <input type="hidden" name="version" value="{{ $appointment->version }}">
             <button type="submit">Potvrdit termín</button>
@@ -17,7 +18,9 @@
         @if ($times !== [])
             <p>{{ $label }}</p>
             @foreach ($times as $time)
-                <form method="post" action="{{ $route($step) }}">
+                <form method="post">
+                    <input type="hidden" name="step" value="{{ $step }}">
+                    <input type="hidden" name="subject" value="{{ $appointment->id }}">
                     <input type="hidden" name="key" value="{{ $time['key'] }}">
                     <input type="hidden" name="version" value="{{ $appointment->version }}">
                     <input type="hidden" name="starts_at" value="{{ $time['starts_at'] }}">
@@ -29,7 +32,9 @@
     @endforeach
 
     @if ($appointment->cancelKey !== null)
-        <form method="post" action="{{ $route('cancel') }}">
+        <form method="post">
+            <input type="hidden" name="step" value="cancel">
+            <input type="hidden" name="subject" value="{{ $appointment->id }}">
             <input type="hidden" name="key" value="{{ $appointment->cancelKey }}">
             <input type="hidden" name="version" value="{{ $appointment->version }}">
             <button type="submit">{{ __($appointment->copy.'.cancel') }}</button>

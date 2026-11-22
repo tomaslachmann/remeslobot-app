@@ -1,6 +1,6 @@
 <?php
 
-use App\Domain\Documents\NumberSeries\NumberSeries;
+use App\Domain\Documents\Internal\NumberSeries;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 
 /*

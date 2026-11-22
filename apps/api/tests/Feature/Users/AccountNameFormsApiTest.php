@@ -15,7 +15,7 @@ use Tests\TestCase;
 
 /*
  * Pády jména účtu v Nastavení (#1060, zakladatel 14. 11. 2026: „Navrhne model, opraví v Nastavení“)
- * a rod v registraci (povinný bude s mobilní registrací, TODO(#1062); zatím ho bez rodu doplní model).
+ * a rod v registraci (zakladatel 14. 11. 2026: „Rod povinný v registraci“, #1062).
  */
 
 function nameFormsBody(array $override = []): array
@@ -102,19 +102,36 @@ it('bez přihlášení tvary nejdou ani číst, ani opravit', function () {
     $this->putJson('/api/me/name-forms', putBody(nameFormsBody()), ['Idempotency-Key' => (string) Str::uuid7()])->assertUnauthorized();
 });
 
-it('registrace s rodem ho uloží, bez rodu projde a účet zůstane bez rodu (doplní ho model)', function () {
-    $body = fn (string $phone) => ['phone' => $phone, 'code' => SignIns::lastCode($phone), 'device' => SignIns::device(), ...SignIns::acceptance()];
+it('registrace s rodem ho uloží', function () {
     $phone = SignIns::freshPhone();
     SignIns::requestCode($this, $phone)->assertStatus(202);
-    $registered = $this->postJson('/api/auth/phone', [...$body($phone), 'gender' => 'male'])->assertCreated();
-    $this->withToken((string) $registered->json('token'))->getJson('/api/me')->assertJsonPath('gender', 'male');
+    $registered = $this->postJson('/api/auth/phone', ['phone' => $phone, 'code' => SignIns::lastCode($phone), 'device' => SignIns::device(), ...SignIns::acceptance(), 'gender' => 'male'])->assertCreated();
 
-    $other = SignIns::freshPhone();
-    SignIns::requestCode($this, $other)->assertStatus(202);
-    $without = $body($other);
-    unset($without['gender']);
-    $registered = $this->postJson('/api/auth/phone', $without)->assertCreated();
-    $this->withToken((string) $registered->json('token'))->getJson('/api/me')->assertJsonPath('gender', null);
+    $this->withToken((string) $registered->json('token'))->getJson('/api/me')->assertJsonPath('gender', 'male');
+});
+
+it('registrace bez rodu se nedokončí a nic nezaloží; s rodem pak projde stejným kódem', function (bool $sendsNull) {
+    $phone = SignIns::freshPhone();
+    SignIns::requestCode($this, $phone)->assertStatus(202);
+    $body = ['phone' => $phone, 'code' => SignIns::lastCode($phone), 'device' => SignIns::device(), ...SignIns::acceptance()];
+    unset($body['gender']);
+
+    $before = DB::connection('pgsql_owner')->table('users')->count();
+    $rejected = $this->postJson('/api/auth/phone', $sendsNull ? [...$body, 'gender' => null] : $body)
+        ->assertStatus(422)->assertJsonPath('code', 'gender_required');
+    ApiContract::matches($rejected, 'POST', '/auth/{method}');
+    expect(DB::connection('pgsql_owner')->table('users')->count())->toBe($before)
+        ->and(DB::connection('pgsql_owner')->table('user_identities')->where('identifier', $phone)->exists())->toBeFalse();
+
+    $this->postJson('/api/auth/phone', [...$body, 'gender' => 'female'])->assertCreated();
+})->with(['rod chybí' => [false], 'rod je null' => [true]]);
+
+it('bez souhlasů i bez rodu mají přednost souhlasy', function () {
+    $phone = SignIns::freshPhone();
+    SignIns::requestCode($this, $phone)->assertStatus(202);
+
+    $this->postJson('/api/auth/phone', ['phone' => $phone, 'code' => SignIns::lastCode($phone), 'device' => SignIns::device()])
+        ->assertStatus(422)->assertJsonPath('code', 'consents_required');
 });
 
 it('neznámý rod je chyba ověření', function () {

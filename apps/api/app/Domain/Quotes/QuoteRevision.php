@@ -5,6 +5,7 @@ namespace App\Domain\Quotes;
 use App\Domain\Actions\Rejection;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Support\Tenancy\BelongsToCompany;
+use App\Support\Time\LocalDate;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -86,6 +87,23 @@ final class QuoteRevision extends Model
         }
 
         return $revision;
+    }
+
+    /** Poslední den platnosti verze; `null` = verze platnost nemá. */
+    public function validUntil(): ?LocalDate
+    {
+        return $this->valid_until === null ? null : LocalDate::fromString($this->valid_until);
+    }
+
+    /**
+     * Uplynula platnost verze ke dni `$today` (dnešek firmy v jejím pásmu)? Poslední den platnosti ještě
+     * platí, verze bez platnosti neuplyne nikdy.
+     */
+    public function lapsedOn(LocalDate $today): bool
+    {
+        $until = $this->validUntil();
+
+        return $until !== null && $until->compare($today) < 0;
     }
 
     /** @return list<array<string, mixed>> */

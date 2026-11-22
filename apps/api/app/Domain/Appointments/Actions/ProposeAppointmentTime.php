@@ -42,7 +42,7 @@ use App\Support\Time\TimeRange;
  */
 final readonly class ProposeAppointmentTime implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion
 {
-    public const string COLLIDES = 'Ten čas mezitím drží jiný čekající termín řemeslníka, podržení zůstalo na původním čase. Navrhni řemeslníkovi jiný čas.';
+    public const string COLLIDES = 'Ten čas mezitím drží jiný čekající termín řemeslníka, podržení zůstalo na původním čase.';
 
     /**
      * @param  list<TimeRange>  $during

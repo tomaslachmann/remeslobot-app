@@ -21,18 +21,20 @@ use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
+use App\Domain\Events\Consumer;
 use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventLog;
+use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\Questions\AskTradesman;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use LogicException;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 use Tests\Support\Assistant\Turns;
@@ -53,11 +55,10 @@ use Tests\Support\Outbound\ReminderTemplate;
  * otázek než strop karet a víc událostí než místností, takže aspoň jedna místnost dostane přes dva tahy víc pokusů
  * o zprávu než strop zpráv.
  *
- * Na konci každého dne doběhne konzument otázek ke staženým zprávám ({@see AskTradesman}), takže otázky bez tahu
+ * Na konci každého dne doběhne konzument otázek ke staženým zprávám (`rooms.outbound_questions`), takže otázky bez tahu
  * („Poslat i tak“, „Poslat znovu?“, víkendové připomínky) vzniknou jako v provozu, jen s posunem na konec dne. Ostatní
- * konzumenti logu neběží: na žádném z nich nestojí další krok simulace ani tvrzení o N a M (orchestrátor 22. 11. 2026:
- * konzumenty jen tam, kde na nich další krok závisí; cíl ticketu je běh pod minutu). Se všemi konzumenty jednou za den
- * vyšla stejná čísla a běh trval půl hodiny.
+ * konzumenti logu neběží: na žádném z nich nestojí další krok simulace ani tvrzení o N a M, a běh má zůstat krátký
+ * (orchestrátor 22. 11. 2026: konzumenty jen tam, kde na nich další krok závisí).
  *
  * Čas běží přes {@see Outbound::at()}, které posune hodiny PHP i databáze (`travelTo` hodiny databáze neposune).
  * Pořadí dne: ranní porada v 7:00, události od 8 do 17 h, večerní porada v 18:00; víkend bez událostí.
@@ -80,6 +81,9 @@ final class SilenceSimulation
 
     /** Výsledek otázky, kterou odmítl denní strop karet. */
     public const string REFUSED = 'Otázku nešlo položit: '.DailyCardCap::FULL;
+
+    /** Konzument logu, který zakládá otázky ke staženým zprávám. */
+    private const string WITHDRAWAL_QUESTIONS = 'rooms.outbound_questions';
 
     /** Pondělí; den firmy v Praze. */
     private const string FIRST_DAY = '2026-11-09';
@@ -112,7 +116,11 @@ final class SilenceSimulation
     /** @param  list<string>  $rooms */
     private function __construct(private readonly Company $company, private readonly array $rooms, private readonly Randomizer $random)
     {
-        $this->withdrawals = new EventConsumers([app(AskTradesman::class)], app(EventLog::class));
+        /** @var iterable<Consumer> $consumers */
+        $consumers = app()->tagged(EventsServiceProvider::CONSUMERS);
+        $questions = array_values(array_filter(iterator_to_array($consumers, false), fn (Consumer $consumer) => $consumer->name() === self::WITHDRAWAL_QUESTIONS))
+            ?: throw new LogicException('Konzument '.self::WITHDRAWAL_QUESTIONS.' není v registru.');
+        $this->withdrawals = new EventConsumers($questions, app(EventLog::class));
     }
 
     public static function run(SilenceArchetype $archetype): self

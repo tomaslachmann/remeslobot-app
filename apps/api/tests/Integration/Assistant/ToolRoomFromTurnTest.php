@@ -114,6 +114,8 @@ const TOOL_ARGUMENTS = [
     'withdraw_own_proposal' => ['note', 'proposal_id'],
     // Jen režim řemeslníka (#762): stáhne jen kartu z tahu téhož rozhovoru, důvod se neukládá.
     'withdraw_proposal' => ['proposal_id'],
+    // Jen Hlídač (#1281): vlastní text bez tvrzení; místnost a zákazník jsou ze složky subjektu tahu.
+    'write_customer' => ['text'],
 ];
 
 /**

@@ -162,7 +162,7 @@ final readonly class Inbox
 
         $sender = $message->senderPersonId !== null
             ? Sender::known($message->senderPersonId)
-            : $this->senders->identify($companyId, $channel, $message->senderAddress);
+            : $this->senders->identify($companyId, $channel, $message->senderAddress, $message->recipientUserId);
 
         if ($sender->kind === SenderKind::Excluded) {
             return ReceivedMessage::excluded((string) $sender->excludedBy);

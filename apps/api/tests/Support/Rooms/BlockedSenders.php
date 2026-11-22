@@ -21,7 +21,7 @@ final readonly class BlockedSenders implements SenderScreen
         return $this->screenName;
     }
 
-    public function excludes(Identifier $sender): bool
+    public function excludes(Identifier $sender, ?string $recipientUserId): bool
     {
         return in_array($sender->value, $this->values, true);
     }

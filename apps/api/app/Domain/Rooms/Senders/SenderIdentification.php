@@ -10,6 +10,7 @@ use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\PersonLookup;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rooms\Channels\Channel;
+use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\Screening\SenderScreens;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
@@ -34,8 +35,10 @@ final readonly class SenderIdentification
 
     /**
      * @param  string|null  $address  číslo nebo adresa od poskytovatele; `null`, když ji neposlal
+     * @param  string|null  $recipientUserId  člen, kterému patří číslo, na které odesílatel píše nebo volá
+     *                                        ({@see IncomingMessage::$recipientUserId}); podle něj se pozná soukromý kontakt
      */
-    public function identify(string $companyId, Channel $channel, ?string $address): Sender
+    public function identify(string $companyId, Channel $channel, ?string $address, ?string $recipientUserId = null): Sender
     {
         $type = $channel->senderIdentifierType();
 
@@ -43,7 +46,7 @@ final readonly class SenderIdentification
             return Sender::hidden();
         }
 
-        return CompanyContext::run($companyId, function () use ($type, $address, $channel): Sender {
+        return CompanyContext::run($companyId, function () use ($type, $address, $channel, $recipientUserId): Sender {
             try {
                 $identifier = $this->identifierTypes->identify($type, $address);
             } catch (InvalidIdentifier) {
@@ -53,7 +56,7 @@ final readonly class SenderIdentification
                 return Sender::hidden();
             }
 
-            if (($screen = $this->screens->excluding($identifier)) !== null) {
+            if (($screen = $this->screens->excluding($identifier, $recipientUserId)) !== null) {
                 return Sender::excluded($screen);
             }
 

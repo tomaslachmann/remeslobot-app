@@ -48,9 +48,11 @@ final readonly class UnassignRoom implements Action, AlwaysConfirm, ConcernsCust
         if ($source->assigned_room_id === null) {
             throw new Rejection('room_not_assigned', 'Tato místnost nemá přiřazeného člověka.');
         }
+        // TODO(#1113): místnost sloučeného člověka (má `person_id` i `assigned_room_id`, #1112) vrátit nejde, jinak by
+        // se zprávy vrátily sloučenému; odmítnout jako ostatní zápisy přes ID sloučeného člověka (`person_merged`).
 
-        $target = AggregateLookup::find(Room::class, $source->assigned_room_id);
-        RoomRecords::lock($context, $target);
+        // Cíl mohlo sloučení lidí přesměrovat dál, zatímco se čekalo na jeho zámek (#1112).
+        $target = RoomRecords::lockCurrent($context, $source);
         [$outbound, $reopened, $settled] = $this->settleOutbound($context, $source, $target);
         // Vstupy, které mohl vzít tah nad cílem: přesunutá historie se do tahů nepočítá (#692).
         /** @var list<string> $turnInputs */

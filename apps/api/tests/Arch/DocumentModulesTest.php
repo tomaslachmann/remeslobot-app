@@ -3,12 +3,12 @@
 use Tests\Support\Arch\RegistryModules;
 
 /*
- * Režimy DPH a základy ceny jsou moduly v registrech (CLAUDE.md, #46): jádro dokladů se podle nich
- * nevětví, jejich jména ani třídy nezná. Výpočet běží bez kontejneru, proto je registruje sám
- * registr, ne service provider.
+ * Režimy DPH, základy ceny a typy dokladu jsou moduly v registrech (CLAUDE.md, #46, #48): jádro dokladů
+ * se podle nich nevětví, jejich jména ani třídy nezná. Režimy a základy registruje sám registr, protože
+ * výpočet běží bez kontejneru; typy dokladu service provider.
  */
 dataset('registry dokladů', [
-    'doklady' => ['app/Domain/Documents', ['VatModes', 'PriceBases']],
+    'doklady' => ['app/Domain/Documents', ['VatModes', 'PriceBases', 'Types']],
 ]);
 
 test('jádro dokladů nezná jména modulů, ta jsou jen v jejich podsložkách', function (string $dir, array $registries) {

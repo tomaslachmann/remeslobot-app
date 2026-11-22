@@ -16,6 +16,7 @@ use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AcceptedTime\AcceptedTimeClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Agreement\AgreementClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
@@ -266,6 +267,7 @@ it('strany: tvrzení je jen ve zprávě na pokyn řemeslníka, odpověď zákazn
         ->and(array_map(fn (ClaimKind $kind) => $kind::class, $kinds->side(tradesman: false)))->toBe([
             InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class,
             AcceptedTimeClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class,
+            AgreementClaim::class,
         ])
         // Tah zákazníka běží bez rozhovoru řemeslníka: opora není ani u jeho skutečné zprávy.
         ->and(CompanyContext::run($this->scene->company->id, $support))->toBeNull()

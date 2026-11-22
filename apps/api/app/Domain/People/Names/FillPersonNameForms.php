@@ -6,6 +6,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\People\Actions\RecordPersonNameForms;
+use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -18,7 +19,8 @@ use RuntimeException;
  * Po vyčerpání pokusů tvary chybí a člověk se dál ukazuje svým jménem: kód nic neodvozuje, řemeslník
  * je doplní větou (nástroj `name_person`).
  *
- * Model se nevolá, když není co doplnit: člověk bez jména, nebo s tvary (dodal je nástroj rovnou).
+ * Model se nevolá, když není co doplnit: člověk bez jména, s tvary (dodal je nástroj rovnou), nebo
+ * sloučený do jiného.
  * Zápis nepřepíše nic novějšího ({@see RecordPersonNameForms}).
  */
 final class FillPersonNameForms implements ShouldQueue
@@ -37,7 +39,8 @@ final class FillPersonNameForms implements ShouldQueue
      */
     public function handle(PersonNameAsk $ask, Actions $actions): void
     {
-        $person = CompanyContext::run($this->companyId, fn () => Person::query()->find($this->personId));
+        // Sloučený člověk je jen přesměrování: jeho tvary by stráž zápisu odmítla, model by se volal zbytečně.
+        $person = CompanyContext::run($this->companyId, fn () => PersonMerge::anyMerged($this->personId) ? null : Person::query()->find($this->personId));
         if ($person === null || $person->display_name === null || $person->short_name !== null) {
             return;
         }

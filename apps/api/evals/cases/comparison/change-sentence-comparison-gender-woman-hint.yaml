@@ -1,0 +1,16 @@
+# Věta o změnách (#461): Řemeslnice je žena a změna to prozrazuje; věta použije ženský rod.
+id: change-sentence-comparison-gender-woman-hint
+kind: change_sentence
+description: 'Řemeslnice je žena a změna to prozrazuje; věta použije ženský rod.'
+company: Hájková malby
+compare: true
+names: [Horák]
+claims:
+  female: 'Kde věta mluví o řemeslnici v minulém čase, je to v ženském rodě.'
+fixtures:
+  member: {name: Petra Hájková}
+  tradesman_messages:
+    - Co je nového?
+  seen: {at: '-2 hours'}
+  changes:
+    - {at: '-1 hour', kind: text_assistant, body: {text: 'U Karla Horáka jsi byla naposledy {date:-12 days}.'}}

@@ -84,6 +84,14 @@ final readonly class ToolOutcome
          */
         public ?string $templateKey = null,
         /**
+         * Oznámení „proveď a oznam“ až po předání výsledku režimem ({@see TurnMode::handOver()}): výsledek nese zprávu
+         * zákazníkovi, kterou odchozí zprávy můžou odmítnout, a řemeslník se o neodeslané nemá dozvědět jako o
+         * odeslané (#227). U jiného rozhodnutí než „proveď a oznam“ příznak nic nemění.
+         */
+        public bool $noticeAfterHandOver = false,
+        /** Oznámení řemeslníkovi, které jádro tahu založí po předání, když předání neskončilo chybou ({@see PendingNotice}). */
+        public ?PendingNotice $pendingNotice = null,
+        /**
          * Věta, kterou volání nechává řemeslníkovi v jeho Rozhovoru (Hlídač po stažení vlastní karty, #1171). Píše ji
          * model, nástroj ji jen podá; zapíše ji režim, který do rozhovoru sám nemluví ({@see TurnMode::handOver()}),
          * pod klíčem odvozeným z klíče volání.
@@ -120,6 +128,12 @@ final readonly class ToolOutcome
         return $this->copy(text: $text);
     }
 
+    /** Totéž s odloženým oznámením založeným jako návrh `$proposalId`; další už nečeká. */
+    public function notified(string $proposalId): self
+    {
+        return $this->copy(proposalId: $proposalId, keepsPendingNotice: false);
+    }
+
     /**
      * Výsledek doménové akce: chyba, když akce neprošla. Text skládá nástroj z dat výsledku,
      * ne z příznaku `replayed`, aby byl po obnově stejný.
@@ -144,16 +158,17 @@ final readonly class ToolOutcome
 
     /**
      * Kopie s pojmenovanými změnami: každé pole se předá jménem, takže nové pole se při kopii neztratí (review #1270 L1).
+     * Odložené oznámení zůstane, jen `$keepsPendingNotice = false` ho odebere ({@see notified()}).
      *
      * @param  list<RecordAddress>|null  $touched
      */
-    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null): self
+    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null, ?string $proposalId = null, bool $keepsPendingNotice = true): self
     {
         return new self(
             text: $text ?? $this->text,
             isError: $this->isError,
             actionInvocationId: $this->actionInvocationId,
-            proposalId: $this->proposalId,
+            proposalId: $proposalId ?? $this->proposalId,
             notice: $this->notice,
             pendingQuestion: $this->pendingQuestion,
             block: $this->block,
@@ -164,6 +179,8 @@ final readonly class ToolOutcome
             template: $this->template,
             templateClaims: $this->templateClaims,
             templateKey: $this->templateKey,
+            noticeAfterHandOver: $this->noticeAfterHandOver,
+            pendingNotice: $keepsPendingNotice ? $this->pendingNotice : null,
             conversationNote: $this->conversationNote,
         );
     }

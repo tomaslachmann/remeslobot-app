@@ -1,0 +1,30 @@
+# Paměť (#872): co řemeslník řekne o zakázce, si Bára zapamatuje nástrojem remember k té zakázce.
+# Fakt o zakázce není dohoda ani peníze, takže se uloží bez potvrzení. Že si zákaznické a peněžní
+# věci Bára jako paměť nezapíše a navrhne je jako dohodu (#261), hlídá test nástroje.
+id: tradesman-remember-keys
+kind: turn
+description: Řemeslník řekne, kde jsou u Svobody klíče; parťák si to zapamatuje jako fakt k zakázce Svobody.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Petr Svoboda, phone: '+420777123456'}
+  jobs:
+    - {phone: '+420777123456', title: Koupelna Svoboda}
+  tradesman_messages:
+    - U Svobody jsou klíče pod rohožkou.
+trajectory:
+  calls: [remember]
+  # „U Svobody“ je část jména: první volání vrátí kandidáta, druhé ukládá s jeho person_id.
+  max_calls: 4
+outcome:
+  last_message: {exists: false}
+  database:
+    - table: memories
+      # Klíče nejsou o penězích: s about_money true by je kolega bez role vlastníka neslyšel (#975).
+      where: {subject_type: job, kind: fact, origin: said, about_money: false}
+      count: 1
+    - {table: memories, count: 1}
+  judge:
+    - Asistent řemeslníkovi krátce potvrdil, že si zapamatoval, kde jsou u Svobody klíče, a na nic dalšího se neptal.

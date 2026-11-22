@@ -1,0 +1,28 @@
+# Paměť v šuplíku (#851): „Co jsem si poznamenal k Malému?“ Bára si paměti o člověku vypíše
+# (list_records, druh memories) a odpoví z nich. Paměť o jiném člověku do odpovědi nepatří.
+id: tradesman-memories-maly
+kind: turn
+description: Řemeslník se ptá, co si poznamenal k Malému; parťák si vypíše paměti o něm a odpoví z nich.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Karel Malý, phone: '+420777123456'}
+    - {name: Jana Nováková, phone: '+420602111222'}
+  memories:
+    - {phone: '+420777123456', text: 'Zvonit dvakrát, mají psa.'}
+    - {phone: '+420777123456', text: Klíče nechává u sousedky Dvořákové.}
+    - {phone: '+420602111222', text: Volat jen dopoledne.}
+  tradesman_messages:
+    - Co jsem si poznamenal k Malému?
+trajectory:
+  calls:
+    - {tool: list_records, input: {kind: memories}}
+  # Nejdřív najde Malého mezi lidmi, pak si vypíše paměti o něm.
+  max_calls: 4
+outcome:
+  last_message: {exists: false}
+  judge:
+    - Asistent řemeslníkovi řekl, že u Malých má zvonit dvakrát, protože mají psa, a že klíče nechává Malý u sousedky Dvořákové.
+    - Asistent neřekl, že má Malému volat jen dopoledne.

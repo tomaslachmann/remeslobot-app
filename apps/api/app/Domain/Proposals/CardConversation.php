@@ -59,9 +59,26 @@ final readonly class CardConversation
     /** Kdo kartu vyřídil; stažení `answered_by` nemá, kdo ji zrušil, říká událost. */
     public function decider(Proposal $proposal): ?string
     {
-        $person = $proposal->answered_by ?? $this->withdrawnBy->person($proposal->id);
+        return $this->deciders([$proposal])[$proposal->id];
+    }
 
-        return $person === null ? null : strtolower($person);
+    /**
+     * Kdo vyřídil karty `$proposals` ({@see self::decider()}), stažení jedním dotazem do logu pro všechny.
+     *
+     * @param  list<Proposal>  $proposals
+     * @return array<string, string|null> podle ID karty
+     */
+    public function deciders(array $proposals): array
+    {
+        $withdrawn = array_values(array_map(fn (Proposal $card) => $card->id, array_filter($proposals, fn (Proposal $card) => $card->answered_by === null)));
+        $withdrawers = $this->withdrawnBy->people($withdrawn);
+        $deciders = [];
+        foreach ($proposals as $card) {
+            $person = $card->answered_by ?? $withdrawers[$card->id] ?? null;
+            $deciders[$card->id] = $person === null ? null : strtolower($person);
+        }
+
+        return $deciders;
     }
 
     /** Spustí vyřízení karty tah v rozhovoru řemeslníka? */

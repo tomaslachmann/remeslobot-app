@@ -110,7 +110,7 @@ it('odmítne model pro nepodporovaný režim pozdějšího případu ještě př
 
     $this->artisan('evals:run', [
         '--model' => 'fake-incompatible',
-        '--case' => ['predstaveni-jako-ai', 'remeslnik-navstevy'],
+        '--case' => ['predstaveni-jako-ai', 'tradesman-visits'],
     ])
         ->expectsOutputToContain('Eval sada odmítnuta před prvním voláním modelu')
         ->expectsOutputToContain('Režim tradesman: Model fake-incompatible neumí přemýšlení off')

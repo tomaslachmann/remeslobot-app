@@ -3,13 +3,11 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\Internal\ToolCalls;
 use App\Domain\Assistant\RepeatedCalls\RepeatedCallGuard;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Assistant\LookupTool;
 use Tests\Support\Assistant\ReplyTurns;
-use Tests\Support\Assistant\TradesmanTestMode;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -18,7 +16,7 @@ use Tests\Support\Rooms;
 /*
  * Detekce opakovaného volání (#1275), šev 3 s fake modelem: třetí stejné volání téhož nástroje se stejným vstupem
  * a stejným výsledkem v jednom tahu brána odmítne a model dostane větu, že opakování nic nového nepřinese. Jiný vstup
- * nebo jiný výsledek projde. Režim je testovací, strop volání 8 (jedna odpověď modelu = jedno volání).
+ * nebo jiný výsledek projde. Režim je testovací (jedna odpověď modelu = jedno volání), tah hlídá jen pojistka kol.
  */
 
 uses(CleanDatabase::class);
@@ -89,21 +87,6 @@ it('po odmítnutí zůstane odmítnuto: čtvrté a páté stejné volání brán
     expect(LookupTool::$runs)->toHaveCount(2)
         ->and(array_column($results, 1))->toBe([false, false, true, true, true])
         ->and(array_slice(array_column($results, 0), 2))->toBe([RepeatedCallGuard::REFUSAL, RepeatedCallGuard::REFUSAL, RepeatedCallGuard::REFUSAL]);
-});
-
-it('strop volání má přednost před opakováním: stejné volání nad stropem dostane větu o stropu', function () {
-    // S nástrojem na odpověď tah po stropu pokračuje, jedno volání nad strop brána odmítne.
-    TradesmanTestMode::$limit = 2;
-    TradesmanTestMode::$answerTool = 'answer_unused';
-    $a = Companies::create('Hájek instalatérství');
-    $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
-    FakeModel::swap([repeatLookup('call_1'), repeatLookup('call_2'), repeatLookup('call_3'), Reply::withText('Hotovo.')]);
-
-    Turns::run($a, $room, AssistantMode::Tradesman);
-    $reason = CompanyContext::run($a->id, fn () => DB::table('assistant_turn_steps')->where('kind', 'gate_decision')->where('tool_call_id', 'call_3')->value('gate_reason'));
-
-    expect(LookupTool::$runs)->toHaveCount(2)
-        ->and($reason)->toBe(ToolCalls::OVER_LIMIT);
 });
 
 it('otisky vstupu a výsledku žijí jen po dobu tahu: po jeho konci kroky žádný nenesou', function () {

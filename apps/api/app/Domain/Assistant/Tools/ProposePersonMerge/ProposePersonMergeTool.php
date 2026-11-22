@@ -19,7 +19,10 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\People\Actions\MergePersons;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\MergePersons\MergePersonsCommand;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Tenancy\CompanyContext;
 
@@ -31,8 +34,8 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Jen v režimu řemeslník: zákazník sloučení nezaloží ani nenavrhne a Hlídač s nikým nemluví. Kdo je kdo, pozná
  * model (ADR 0041); kód shodu nehádá, jen ověří, že oba lidé jsou ve firmě, nejsou sloučení a nejsou tentýž
- * záznam. Staré ID sloučeného z dřívějšího výsledku vede na výsledného ({@see PersonTargets::byId()}), kartu
- * řemeslník posoudí se jmény z databáze.
+ * záznam. Druhou kartu téže dvojice, dokud první čeká, nezaloží. Staré ID sloučeného z dřívějšího výsledku
+ * vede na výsledného ({@see PersonTargets::byId()}), kartu řemeslník posoudí se jmény z databáze.
  *
  * Třída nástroje je zápis bez dopadu ven (`RaiseProposal`, jako `propose_room_assignment`): zakládá jen kartu.
  */
@@ -122,7 +125,26 @@ final readonly class ProposePersonMergeTool implements TurnTool
         } catch (Rejection $rejection) {
             return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
         }
+        if (self::pending($input)) {
+            return new ToolOutcome(ProposeDecision::PENDING);
+        }
 
         return new Deferral($subject, (string) $this->command->text($input), new CommandCall(MergePersonsCommand::NAME, $input));
+    }
+
+    /**
+     * Čeká už karta sloučení téže dvojice, v kterémkoli směru? Druhá by po schválení první skončila „nešlo to“,
+     * i když sloučení proběhlo (jako čekající návrh přiřazení, #478).
+     *
+     * @param  array{from_person_id: string, into_person_id: string}  $input
+     */
+    private static function pending(array $input): bool
+    {
+        $pair = array_values($input);
+
+        return Proposal::query()->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
+            ->where('payload->command->type', MergePersonsCommand::NAME)
+            ->whereIn('payload->command->input->from_person_id', $pair)
+            ->whereIn('payload->command->input->into_person_id', $pair)->exists();
     }
 }

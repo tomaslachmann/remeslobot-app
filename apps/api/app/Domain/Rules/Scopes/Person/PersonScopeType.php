@@ -40,9 +40,7 @@ final readonly class PersonScopeType implements ScopeType
     /** Jméno a první identifikátor, ať řemeslník na kartě rozezná dva stejné jmenovce (review #1265). */
     public function label(string $scopeId): string
     {
-        $person = Person::query()->with('identifiers')->findOrFail($scopeId);
-
-        return implode(', ', array_filter([$person->display_name, $person->shownIdentifier()], fn (?string $part) => $part !== null)) ?: 'člověk bez jména a kontaktu';
+        return Person::query()->with('identifiers')->findOrFail($scopeId)->cardLabel();
     }
 
     public function customerId(?string $scopeId): ?string

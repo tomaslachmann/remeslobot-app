@@ -15,7 +15,10 @@ use App\Domain\People\Actions\MergePersons;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Proposals\Commands\MergePersons\MergePersonsCommand;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\SpokenTime;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -24,8 +27,10 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Rooms;
 
 /*
  * Sloučení lidí od Báry (#1113 D5, zakladatel 16. 11. 2026: „Bára navrhne, vy potvrdíte“) přes šev tahu s fake
@@ -135,6 +140,7 @@ it('karta nevznikne pro člověka, kterého ve firmě nenajde, ani pro jednoho a
 })->with([
     'jméno místo ID' => [fn (Appointments $scene, string $novak) => ['from_person_id' => $scene->customerId, 'into_person_id' => 'Jan Novák'], ProposePersonMergeTool::FIND_PERSONS],
     'neznámé ID' => [fn (Appointments $scene, string $novak) => ['from_person_id' => (string) Str::uuid7(), 'into_person_id' => $novak], ProposePersonMergeTool::FIND_PERSONS],
+    'člověk jiné firmy' => [fn (Appointments $scene, string $novak) => ['from_person_id' => $scene->customerId, 'into_person_id' => People::create(Companies::create('Jiná firma'), 'Jan Novák', '+420602111222')], ProposePersonMergeTool::FIND_PERSONS],
     'tentýž člověk' => [fn (Appointments $scene, string $novak) => ['from_person_id' => $novak, 'into_person_id' => "people/{$novak}"], ProposePersonMergeTool::NOT_PROPOSED.'Člověka nejde sloučit se sebou samým.'],
 ]);
 
@@ -147,15 +153,58 @@ it('staré ID sloučeného vede na výsledného: návrh sloučit ho s výsledný
         ->and(mergeCards($this->scene))->toBe([]);
 });
 
-it('člověka, kterého mezitím sloučili do jiného, karta nesloučí: schválení skončí neprovedeno', function () {
+it('člověka, kterého mezitím sloučili do jiného, karta nesloučí: schválení skončí neprovedeno', function (bool $mergedInto) {
     mergeCall($this->scene, ['from_person_id' => $this->scene->customerId, 'into_person_id' => $this->novak]);
     $other = People::create($this->scene->company, 'Karel Svoboda', '+420603333444');
-    People::merge($this->scene->company, $this->scene->customerId, $other);
+    $merged = $mergedInto ? $this->novak : $this->scene->customerId;
+    People::merge($this->scene->company, $merged, $other);
 
     mergeAnswer($this->scene, 'approve');
 
     expect(mergeCards($this->scene)[0]['outcome'])->toBe('failed')
-        ->and(currentPerson($this->scene, $this->scene->customerId))->toBe($other);
+        ->and(currentPerson($this->scene, $merged))->toBe($other);
+})->with(['sloučený' => false, 'výsledný' => true]);
+
+it('když výsledný jméno nemá, karta řekne jméno sloučeného a to po sloučení zůstane', function () {
+    mergeCall($this->scene, ['from_person_id' => $this->novak, 'into_person_id' => $this->scene->customerId]);
+
+    expect(mergeCards($this->scene)[0]['payload']['text'])->toBe('Jsou Jan Novák, +420 602 111 222 a +420 777 123 456 jeden člověk? Mám je sloučit? Kontakty, zakázky, termíny a zprávy budou u jednoho se jménem Jan Novák.');
+
+    mergeAnswer($this->scene, 'approve');
+
+    expect(People::load($this->scene->company, $this->scene->customerId)['person']->display_name)->toBe('Jan Novák');
+});
+
+it('když jméno nemá ani jeden, karta žádné jméno neslibuje', function () {
+    $unnamed = People::create($this->scene->company, null, '+420604555666');
+
+    mergeCall($this->scene, ['from_person_id' => $unnamed, 'into_person_id' => $this->scene->customerId]);
+
+    expect(mergeCards($this->scene)[0]['payload']['text'])->toBe('Jsou +420 604 555 666 a +420 777 123 456 jeden člověk? Mám je sloučit? Kontakty, zakázky, termíny a zprávy budou u jednoho.');
+});
+
+it('druhou kartu téže dvojice, ani v opačném směru, dokud první čeká, nezaloží', function () {
+    mergeCall($this->scene, ['from_person_id' => $this->scene->customerId, 'into_person_id' => $this->novak]);
+
+    $again = mergeCall($this->scene, ['from_person_id' => $this->novak, 'into_person_id' => $this->scene->customerId]);
+
+    expect(mergeResult($again))->toBe([ProposeDecision::PENDING, false])
+        ->and(mergeCards($this->scene))->toHaveCount(1);
+});
+
+it('po souhlasu Bára v rozhovoru uvidí nezodpovězené zprávy sloučeného: kdy přišly a u koho jsou', function () {
+    // Zákazník scény napsal z 777 123 456 už při vzniku scény; druhá zpráva taky zůstane bez odpovědi.
+    Rooms::sms($this->scene->company, '777123456', 'Kdy přijdete?');
+    mergeCall($this->scene, ['from_person_id' => $this->scene->customerId, 'into_person_id' => $this->novak]);
+
+    mergeAnswer($this->scene, 'approve');
+    $times = CompanyContext::run($this->scene->company->id, fn () => RoomMessage::query()->where('direction', MessageDirection::Inbound)->orderBy('created_at')->pluck('created_at')
+        ->map(fn (mixed $at) => SpokenTime::of(CarbonImmutable::parse($at), $this->scene->company->timezone))->all());
+    $said = array_values(array_filter(TradesmanTurns::entries($this->scene), fn (array $entry) => $entry[0] === 'text_user'));
+
+    // Výsledný se ukáže prvním identifikátorem, který dostal: číslo sloučeného je starší.
+    expect($times)->toHaveCount(2)
+        ->and(end($said)[1]['text'])->toBe("Schváleno, je to hotové. Ze sloučeného záznamu zůstaly bez odpovědi zprávy ({$times[0]}; {$times[1]}), teď jsou u Jan Novák, +420 777 123 456.");
 });
 
 it('obnovené volání po pádu vrátí týž výsledek a druhou kartu nezaloží', function () {

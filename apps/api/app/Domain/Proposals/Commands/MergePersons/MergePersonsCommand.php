@@ -7,13 +7,20 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Company\Company;
 use App\Domain\People\Actions\MergePersons;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\LabelsKind;
+use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Rooms\RoomMessage;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\SpokenTime;
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
@@ -29,9 +36,12 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * Člověka, kterého mezitím sloučili do jiného, odmítne už {@see validate()} (`person_merged`), po schválení
  * akce (`person_already_merged`) a návrh skončí „neprovedeno“.
  *
+ * Nezodpovězené zprávy sloučeného přejdou k výslednému mimo vstup tahu (`excluded_from_turn`, #1112). Aby se neztratily
+ * bez stopy (kritérium S3 z review #1307), řekne je věta souhlasu ({@see ReportsOutcome}): kdy přišly a u koho jsou.
+ *
  * TODO(#296): věta karty je kopie osobních údajů v obsahu návrhu; výmaz člověka ji musí smazat.
  */
-final readonly class MergePersonsCommand implements ComposesText, LabelsKind
+final readonly class MergePersonsCommand implements ComposesText, LabelsKind, ReportsOutcome
 {
     public const string NAME = 'merge_persons';
 
@@ -39,6 +49,11 @@ final readonly class MergePersonsCommand implements ComposesText, LabelsKind
     private const string CARD = 'Jsou %s a %s jeden člověk? Mám je sloučit? Kontakty, zakázky, termíny a zprávy budou u jednoho%s.';
 
     private const string KEPT_NAME = ' se jménem %s';
+
+    /** Doplněk věty souhlasu: kdy nezodpovězené zprávy přišly a u koho teď jsou. */
+    private const string UNANSWERED = 'Ze sloučeného záznamu zůstaly bez odpovědi zprávy (%s), teď jsou u %s.';
+
+    private const string UNANSWERED_ONE = 'Ze sloučeného záznamu zůstala bez odpovědi zpráva (%s), teď je u %s.';
 
     public function __construct(private Actions $actions) {}
 
@@ -94,6 +109,24 @@ final readonly class MergePersonsCommand implements ComposesText, LabelsKind
         $input = $command->input;
 
         return $this->actions->run($actor, new MergePersons($input['from_person_id'], $input['into_person_id']), $command->idempotencyKey);
+    }
+
+    public function outcomeNote(Result $result): ?string
+    {
+        $ids = $result->data['unanswered_ids'] ?? [];
+        $into = $result->data['person_id'] ?? null;
+        if (! is_array($ids) || $ids === [] || ! is_string($into)) {
+            return null;
+        }
+        $timezone = Company::query()->findOrFail(CompanyContext::active())->timezone;
+        $times = RoomMessage::query()->whereIn('id', $ids)->orderBy('created_at')->orderBy('id')->pluck('created_at')
+            ->map(fn (mixed $at): string => SpokenTime::of(CarbonImmutable::parse(is_string($at) || $at instanceof DateTimeInterface ? $at : null), $timezone))->all();
+        if ($times === []) {
+            return null;
+        }
+        $who = Person::query()->with('identifiers')->findOrFail($into)->cardLabel();
+
+        return sprintf(count($times) === 1 ? self::UNANSWERED_ONE : self::UNANSWERED, implode('; ', $times), $who);
     }
 
     /**

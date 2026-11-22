@@ -13,6 +13,7 @@ use App\Domain\Proposals\Types\DecisionCardType;
  * karet, např. 5 (Recommended)“; zbytek jde do večerní porady). Hlídá se tam, kde karta vzniká ({@see RaiseProposal}),
  * ať ho chytí každá cesta z tahu (otázka, schválení po bráně, karta z nástroje), ne výčet nástrojů. Co je karta, řekne
  * druh návrhu ({@see DecisionCardType}); jestli je tah myslící, ví jen modul Assistant, který port implementuje.
+ * Karty, které zakládá kód bez tahu (odchozí zprávy a termíny: „Poslat i tak“, „Poslat znovu?“, víkendové připomínky, otázky z termínů), do stropu nepatří, aby je strop potichu nezahodil (rozhodnutí orchestrátora 22. 11. 2026).
  */
 interface TurnCardCap
 {

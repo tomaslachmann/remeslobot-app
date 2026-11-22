@@ -23,7 +23,8 @@ function customerRow(proposal: OpenProposal): readonly ReactElement[] {
   const person = proposalPerson(proposal);
   if (person === null) return [];
   const contact = proposal.customer?.identifier ?? null;
-  const named = proposal.customer_message !== undefined || proposal.appointments.length > 0;
+  // Řádek termínu bere jméno z `customer` termínu (`customerOf`); bez něj nikoho nejmenuje.
+  const named = proposal.customer_message !== undefined || proposal.appointments.some((part) => part.customer !== null);
   const lines = [named ? null : person.shown, contact === person.shown && (!named || proposal.customer_message !== undefined) ? null : contact].flatMap((line) => line ?? []);
   const [title, subtitle] = lines;
   if (title === undefined) return [];

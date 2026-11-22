@@ -182,3 +182,11 @@ it('věta i tichá varianta od modulu: text tiché varianty zůstane v kartě', 
   expect(face.sentence).toBe('Věta.');
   expect(face.widget).toMatchObject({ kind: 'card', content: { text: { body: 'Tichý text.' } } });
 });
+
+it('zákazník bez jména a bez zprávy s termínem: termín ho nejmenuje, řádek ho ukáže kontaktem jednou', async () => {
+  const nameless = { customer: { ...customer, name: null, short_name: null }, appointments: [{ ...appointment, customer: null, customer_short: undefined, state: 'awaiting_customer' }] };
+  const shown = await renderNative(card(enquiryCard(full, nameless)));
+
+  expect(byLabel(shown, '+420 777 123 456')).toBeDefined();
+  expect(textsOf(shown).filter((text) => typeof text === 'string' && text.includes('+420 777 123 456'))).toHaveLength(1);
+});

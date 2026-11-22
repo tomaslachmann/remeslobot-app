@@ -6,11 +6,9 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\Tool;
 use App\Domain\Appointments\DayBefore\TomorrowConfirmTemplate;
 use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
-use App\Domain\Assistant\Modes\Watcher\Cues\Briefings\Briefings;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Decisions\AssistantDecision;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
@@ -36,6 +34,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BriefingTurns;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -73,20 +72,6 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-/** Ranní porada firmy: podnět `clock`, jak ho zakládá plánovač; vrátí jeho ID. */
-function morningBriefing(Company $company): string
-{
-    $record = CompanyContext::run($company->id, fn () => app(Briefings::class)->forToday(now()->toImmutable())[0]);
-
-    return (string) CompanyActions::run($company, $record)->data['cue_id'];
-}
-
-/** Jeden běh porady nad firmou, jak ho pustí job. */
-function runBriefing(Company $company): void
-{
-    app(AssistantTurns::class)->run($company->id, CueSubject::COMPANY, $company->id, AssistantMode::Watcher);
-}
-
 /** @return list<Proposal> */
 function briefingCards(Company $company): array
 {
@@ -95,10 +80,10 @@ function briefingCards(Company $company): array
 
 it('ranní porada pošle přehled oznámením do rozhovoru vlastníka, tah rozhodl a zákazníkovi nic neodejde', function () {
     $a = Appointments::scene();
-    morningBriefing($a->company);
+    BriefingTurns::start($a->company);
     $model = FakeModel::swap([Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Dnes nic nehoří.'], id: 'call_overview'), Reply::withText('Hotovo.')]);
 
-    runBriefing($a->company);
+    BriefingTurns::run($a->company);
 
     [$card] = briefingCards($a->company);
     $decisions = CompanyContext::run($a->company->id, fn () => AssistantDecision::query()->get()->all());
@@ -117,14 +102,14 @@ it('ranní porada pošle přehled oznámením do rozhovoru vlastníka, tah rozho
 it('wake_subject na člověka založí podnět event se zdrojem briefing:{tah}:{místnost} a probudí tah nad ním, podruhé nic', function () {
     $a = Appointments::scene();
     $room = Dossiers::room($a->company, $a->customerId);
-    morningBriefing($a->company);
+    BriefingTurns::start($a->company);
     $model = FakeModel::swap([
         Reply::withToolCall(WakeSubjectTool::NAME, ['subject_type' => 'room', 'subject_id' => $room], id: 'call_wake'),
         Reply::withToolCall(WakeSubjectTool::NAME, ['subject_type' => 'room', 'subject_id' => $room], id: 'call_again'),
         ReplyTurns::silent(),
     ]);
 
-    runBriefing($a->company);
+    BriefingTurns::run($a->company);
 
     [$turn] = Turns::all($a->company);
     $cues = CompanyContext::run($a->company->id, fn () => AssistantCue::ofSubject('room', $room)->get()->all());
@@ -140,14 +125,14 @@ it('wake_subject na člověka založí podnět event se zdrojem briefing:{tah}:{
 it('wake_subject na neexistující místnost nebo zakázku jiné firmy: chyba nástroje a žádný podnět', function () {
     $a = Appointments::scene();
     $b = Appointments::scene(Companies::create('Novák střechy'));
-    morningBriefing($a->company);
+    BriefingTurns::start($a->company);
     $model = FakeModel::swap([
         Reply::withToolCall(WakeSubjectTool::NAME, ['subject_type' => 'room', 'subject_id' => (string) Str::uuid7()], id: 'call_missing'),
         Reply::withToolCall(WakeSubjectTool::NAME, ['subject_type' => 'job', 'subject_id' => $b->jobId], id: 'call_foreign'),
         ReplyTurns::silent(),
     ]);
 
-    runBriefing($a->company);
+    BriefingTurns::run($a->company);
 
     $cues = CompanyContext::run($a->company->id, fn () => AssistantCue::query()->where('kind', CueKind::Event)->get()->all());
     expect(ReplyTurns::results($model)[0][0])->toStartWith(WakeSubjectTool::NOT_FOUND)
@@ -159,14 +144,14 @@ it('wake_subject na neexistující místnost nebo zakázku jiné firmy: chyba n�
 it('wake_subject: stejná místnost s jinou velikostí písmen je tentýž podnět', function () {
     $a = Appointments::scene();
     $room = Dossiers::room($a->company, $a->customerId);
-    morningBriefing($a->company);
+    BriefingTurns::start($a->company);
     $model = FakeModel::swap([
         Reply::withToolCall(WakeSubjectTool::NAME, ['subject_type' => 'room', 'subject_id' => $room], id: 'call_lower'),
         Reply::withToolCall(WakeSubjectTool::NAME, ['subject_type' => 'room', 'subject_id' => strtoupper($room)], id: 'call_upper'),
         ReplyTurns::silent(),
     ]);
 
-    runBriefing($a->company);
+    BriefingTurns::run($a->company);
 
     expect(ReplyTurns::results($model)[1][0])->toStartWith(WakeSubjectTool::ALREADY)
         ->and(CompanyContext::run($a->company->id, fn () => AssistantCue::ofSubject('room', $room)->count()))->toBe(1);
@@ -174,13 +159,13 @@ it('wake_subject: stejná místnost s jinou velikostí písmen je tentýž podn�
 
 it('wake_subject na firmu samu: chyba vstupu nástroje a žádný podnět', function () {
     $a = Appointments::scene();
-    morningBriefing($a->company);
+    BriefingTurns::start($a->company);
     $model = FakeModel::swap([
         Reply::withToolCall(WakeSubjectTool::NAME, ['subject_type' => 'company', 'subject_id' => $a->company->id], id: 'call_company'),
         ReplyTurns::silent(),
     ]);
 
-    runBriefing($a->company);
+    BriefingTurns::run($a->company);
 
     expect(ReplyTurns::results($model)[0][0])->toStartWith(ToolInputStep::INVALID_INPUT)
         ->and(CompanyContext::run($a->company->id, fn () => AssistantCue::query()->where('kind', CueKind::Event)->count()))->toBe(0);
@@ -207,7 +192,7 @@ it('tah Hlídače nad místností wake_subject nesmí: chyba nástroje a žádn�
 it('podnět, který stráž nepustí (tvrdý strop útraty), je založený a text neslibuje zamyšlení hned', function () {
     $a = Appointments::scene();
     $room = Dossiers::room($a->company, $a->customerId);
-    morningBriefing($a->company);
+    BriefingTurns::start($a->company);
     $model = FakeModel::swap([
         function () use ($a): Reply {
             CompanySpends::spentToday($a->company, 300);
@@ -217,7 +202,7 @@ it('podnět, který stráž nepustí (tvrdý strop útraty), je založený a tex
         ReplyTurns::silent(),
     ]);
 
-    runBriefing($a->company);
+    BriefingTurns::run($a->company);
 
     expect(ReplyTurns::results($model)[0][0])->toStartWith(WakeSubjectTool::LATER)
         ->and(CompanyContext::run($a->company->id, fn () => AssistantCue::ofSubject('room', $room)->count()))->toBe(1);
@@ -227,13 +212,13 @@ it('podnět, který stráž nepustí (tvrdý strop útraty), je založený a tex
 it('porada se zeptá otázkou do rozhovoru vlastníka a zákazníkovi nic neodejde', function () {
     $a = Appointments::scene();
     $room = Dossiers::room($a->company, $a->customerId);
-    morningBriefing($a->company);
+    BriefingTurns::start($a->company);
     $model = FakeModel::swap([
         Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Mám Novákovým potvrdit čtvrtek?'], id: 'call_ask'),
         Reply::withText('Hotovo.'),
     ]);
 
-    runBriefing($a->company);
+    BriefingTurns::run($a->company);
 
     [$card] = briefingCards($a->company);
     expect($card->type)->toBe('question')
@@ -247,14 +232,14 @@ it('porada se zeptá otázkou do rozhovoru vlastníka a zákazníkovi nic neodej
 it('porada zavolá send_customer_template: odmítnuto a zákazníkovi nic neodejde (#227)', function () {
     $a = Appointments::scene();
     $appointment = $a->agreed(Appointments::slot('2026-11-10 09:00'));
-    morningBriefing($a->company);
+    BriefingTurns::start($a->company);
     $model = FakeModel::swap([
         Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => TomorrowConfirmTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $appointment]]], id: 'call_send'),
         Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Zítra v 9:00 jste u Nováků.'], id: 'call_overview'),
         Reply::withText('Hotovo.'),
     ]);
 
-    runBriefing($a->company);
+    BriefingTurns::run($a->company);
 
     expect(ReplyTurns::results($model)[0][0])->toStartWith(SendCustomerTemplateTool::NO_CUSTOMER)
         ->and(RecordingOutbound::$sent)->toBe([]);
@@ -262,9 +247,9 @@ it('porada zavolá send_customer_template: odmítnuto a zákazníkovi nic neodej
 
 it('krok deníku ke kartě z porady je v další složce firmy', function () {
     $a = Appointments::scene();
-    morningBriefing($a->company);
+    BriefingTurns::start($a->company);
     FakeModel::swap([Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Dnes nic nehoří.'], id: 'call_notice'), Reply::withText('Hotovo.')]);
-    runBriefing($a->company);
+    BriefingTurns::run($a->company);
     [$card] = briefingCards($a->company);
     app(Steps::class)->record(Actor::system($a->company->id), new RecordStep(StepKind::Did, proposalId: $card->id), 'test:card-step');
 
@@ -276,11 +261,11 @@ it('krok deníku ke kartě z porady je v další složce firmy', function () {
 it('wake_subject probudí jen vlastní podnět hned, starší čekající podnět téhož subjektu nechá plánovači', function () {
     $a = Appointments::scene();
     $room = Dossiers::room($a->company, $a->customerId);
-    morningBriefing($a->company);
+    BriefingTurns::start($a->company);
     $older = (string) CompanyActions::run($a->company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->subMinutes(5)->toIso8601ZuluString('microsecond'), '2026-11-09'))->data['cue_id'];
     FakeModel::swap([Reply::withToolCall(WakeSubjectTool::NAME, ['subject_type' => 'room', 'subject_id' => $room], id: 'call_wake'), ReplyTurns::silent()]);
 
-    runBriefing($a->company);
+    BriefingTurns::run($a->company);
 
     $cues = CompanyContext::run($a->company->id, fn () => AssistantCue::ofSubject('room', $room)->get()->keyBy('id'));
     $woken = $cues->first(fn (AssistantCue $cue) => str_starts_with($cue->source_ref, 'briefing:'));
@@ -304,10 +289,10 @@ it('událost, kterou typ označí za podnět, probudí tah nad místností hned,
 it('ranní porada v úsporném režimu z útraty začne nad tvrdým stropem: zprávu zákazníkovi mezi nástroji nemá (#196)', function () {
     $a = Appointments::scene();
     CompanyActions::run($a->company, SwitchReducedMode::enter(HardCapReason::NAME));
-    morningBriefing($a->company);
+    BriefingTurns::start($a->company);
     $model = FakeModel::swap([ReplyTurns::silent()]);
 
-    runBriefing($a->company);
+    BriefingTurns::run($a->company);
 
     $tools = array_map(fn (Tool $tool) => $tool->name, $model->prompts()[0]->tools);
     expect(CompanyContext::run($a->company->id, fn () => app(SpendingCap::class)->state($a->company->id)))->toBe(SpendingCapState::Hard)
@@ -319,10 +304,10 @@ it('ranní porada v úsporném režimu z útraty začne nad tvrdým stropem: zpr
 
 it('ranní porada dostane ve složce, co Bára o firmě už ví (#76, první ráno)', function () {
     $a = Appointments::scene();
-    morningBriefing($a->company);
+    BriefingTurns::start($a->company);
     $model = FakeModel::swap([Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Je to naše první ráno, zatím nic nečeká.'], id: 'call_first_morning'), Reply::withText('Hotovo.')]);
 
-    runBriefing($a->company);
+    BriefingTurns::run($a->company);
 
     expect($model->prompts()[0]->system)->toContain('"known_so_far":{"company_details":null,"ico":false,"price_list_items":0,"people":')
         ->and(briefingCards($a->company))->toHaveCount(1)

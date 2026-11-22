@@ -74,6 +74,7 @@ final readonly class Totals
         $unknown = [];
         $lines = [];
         $priced = [];
+        $pricedLines = [];
         $listPrices = [];
 
         foreach ($block->rowValues($fields) as $row) {
@@ -87,11 +88,12 @@ final readonly class Totals
                 $rows[] = $rowId;
                 $lines[] = $line->line;
                 $priced[] = $line->price();
+                $pricedLines[] = $line;
                 $listPrices += $line->listPrice === null ? [] : [$rowId => $line->listPrice];
             }
         }
 
-        return new TotalsPreview($rows, $unknown, $prices->priceBasis, $priced, DocumentTotals::compute($lines, $prices->priceBasis, $prices->taxableDate, PaymentMethod::Cashless, $prices->rates), $listPrices);
+        return new TotalsPreview($rows, $unknown, $prices->priceBasis, $priced, DocumentTotals::compute($lines, $prices->priceBasis, $prices->taxableDate, PaymentMethod::Cashless, $prices->rates), $listPrices, $pricedLines);
     }
 
     /** @return list<string> pole řádků druhu věty bloku */
@@ -178,13 +180,13 @@ final readonly class Totals
         // Cena ceníku jen bez řečené ceny, nebo když je řečená stejná. Cokoli jiného v poli ceny (i bez částky nebo
         // s částkou, která není celé číslo) je řečená cena: buď se s ní počítat dá, nebo je řádek neznámý.
         if ($price !== null && ! (is_array($price) && PriceValue::isListPrice($price, $item->unit_price))) {
-            return $this->said($row, $prices, $item->vat_code, $item->unit_price);
+            return $this->said($row, $prices, $item->vat_code, $item);
         }
         $line = $prices->line(self::quantity($row), $item->unit_price, $item->vat_code);
         // Původ ceny pro kontrolu proti ceníku (#99) jen bez řečené ceny: cenu, kterou řemeslník řekl, změna ceníku
         // nemění, i když se ceníku rovnala (#1162).
 
-        return $line === null ? null : new PricedLine($line, PriceOrigin::PriceList, PriceValue::PER_UNIT, listPrice: $price === null ? new PreviewedPrice($item->id, $item->unit_price) : null);
+        return $line === null ? null : new PricedLine($line, PriceOrigin::PriceList, PriceValue::PER_UNIT, listPrice: $price === null ? new PreviewedPrice($item->id, $item->unit_price) : null, item: $item);
     }
 
     /**
@@ -206,9 +208,9 @@ final readonly class Totals
      * potvrzení) a halucinovaná obří cena nesmí shodit celý náhled.
      *
      * @param  array<string, mixed>  $row
-     * @param  int|null  $listUnitPrice  cena ceníku za jednotku, když je řádek položka z ceníku
+     * @param  PriceListItem|null  $listed  položka ceníku, když je řádek položka z ceníku
      */
-    private function said(array $row, CompanyPrices $prices, ?string $vatCode, ?int $listUnitPrice): ?PricedLine
+    private function said(array $row, CompanyPrices $prices, ?string $vatCode, ?PriceListItem $listed): ?PricedLine
     {
         $amount = self::field($row, 'price', 'amount');
         $relation = self::field($row, 'price', 'relation');
@@ -222,7 +224,10 @@ final readonly class Totals
         }
         $line = $prices->line($quantity, $amount, $vatCode);
 
-        return $line === null ? null : new PricedLine($line, PriceOrigin::Said, $relation, $listUnitPrice);
+        $item = self::item($row);
+        $unit = self::field($row, 'unit', 'value');
+
+        return $line === null ? null : new PricedLine($line, PriceOrigin::Said, $relation, $listed?->unit_price, item: $listed, saidName: $listed !== null || $item === null ? null : $this->values->rowName($item), saidUnit: is_string($unit) ? $unit : null);
     }
 
     /**

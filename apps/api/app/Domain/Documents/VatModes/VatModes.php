@@ -18,9 +18,7 @@ final class VatModes extends NamedRegistry
 {
     /**
      * Tvar jména režimu: `reverse_charge_92e` předepisuje ADR 0039 a číslice jsou v něm kvůli
-     * paragrafu.
-     *
-     * TODO(#48): CHECK sloupce `vat_mode` vznikne z této konstanty, ne z `Named::PATTERN`.
+     * paragrafu. Z této konstanty vzniká i CHECK sloupce `vat_mode` položek dokladu.
      */
     public const string NAME_PATTERN = '^[a-z][a-z0-9_]{0,31}$';
 

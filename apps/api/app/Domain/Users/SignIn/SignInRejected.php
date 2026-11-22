@@ -87,6 +87,12 @@ final class SignInRejected extends Rejection
         return new self('consents_outdated', 'Znění souhlasů se změnilo. Přečti si nové znění a potvrď ho znovu.');
     }
 
+    /** Registrace bez rodu (#1062): rod říká člověk v registraci, ze jména se neodvozuje. */
+    public static function genderRequired(): self
+    {
+        return new self('gender_required', 'K registraci je potřeba vybrat, jestli jsi pan, nebo paní.');
+    }
+
     public static function invalidIdentityToken(): self
     {
         return new self('invalid_identity_token', 'Přihlášení přes poskytovatele se nepodařilo ověřit.');

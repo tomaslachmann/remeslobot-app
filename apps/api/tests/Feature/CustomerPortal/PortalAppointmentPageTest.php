@@ -21,7 +21,7 @@ function portalAppointmentToken(Appointments $scene, ?string $jobId = null): str
 /** Kolik formulářů kroku `$step` stránka nabízí. */
 function portalSteps(TestResponse $response, string $step): int
 {
-    return substr_count((string) $response->content(), '/'.$step.'"');
+    return substr_count((string) $response->content(), 'name="step" value="'.$step.'"');
 }
 
 it('čekající termín říká, dokdy zákazník dostane odpověď, a nabídne stažení žádosti i přesun', function () {
@@ -88,6 +88,22 @@ it('každý formulář karty nese vlastní klíč idempotence', function () {
 
     expect($keys[1])->toHaveCount(3)->and(array_unique($keys[1]))->toHaveCount(3);
 });
+
+it('formuláře kroků jsou bez action a token v HTML stránky není', function (Closure $arrange) {
+    $scene = Appointments::scene();
+    $arrange($scene);
+    $token = portalAppointmentToken($scene);
+
+    $response = $this->get('/p/'.$token)->assertOk()->assertDontSee([$token, 'action='], false);
+
+    expect(substr_count((string) $response->content(), '<form '))->toBe(substr_count((string) $response->content(), '<form method="post">'))
+        ->and(substr_count((string) $response->content(), '<form '))->toBeGreaterThan(0);
+})->with([
+    // Potvrzení a přesun, přesun a zrušení, výběr po uvolnění: každý druh formuláře aspoň jednou.
+    'navržený řemeslníkem' => [fn (Appointments $scene) => $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'))],
+    'domluvený' => [fn (Appointments $scene) => $scene->agreed(Appointments::slot('2026-11-11 09:00'))],
+    'uvolněný' => [fn (Appointments $scene) => Appointments::ok($scene->release($scene->tradesman(), $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'))))],
+]);
 
 it('zrušený termín jen oznámí, že je zrušený', function () {
     $scene = Appointments::scene();

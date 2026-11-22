@@ -14,9 +14,7 @@ use App\Domain\Events\CueSubject;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
-use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\ProposalTypes;
-use App\Domain\Proposals\Types\RelayedAnswerType;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
@@ -54,26 +52,7 @@ final readonly class CustomerFollowUp
         private ProposalSubjects $subjects,
         private TurnModes $modes,
         private ProposalTypes $types,
-        private TurnOrigins $origins,
     ) {}
-
-    /**
-     * Má Bára odpověď z karty předat zákazníkovi (#810)? Jen na otázku, kterou položila kvůli němu v jeho
-     * tahu; která odpověď se předává, říká druh návrhu ({@see RelayedAnswerType}). Karty z tahu řemeslníka
-     * mají cestu do jeho rozhovoru (#761).
-     */
-    public function relaysAnswer(Proposal $proposal): bool
-    {
-        $type = $this->types->find($proposal->type);
-
-        return $type instanceof RelayedAnswerType && $type->relaysAnswer($proposal) && $this->fromCustomerTurn($proposal);
-    }
-
-    /** Založila návrh Bára v tahu se zákazníkem (režim `customer`)? Návrh bez tahu ne. */
-    public function fromCustomerTurn(Proposal $proposal): bool
-    {
-        return $proposal->turn_id !== null && $this->origins->fromCustomer($proposal->turn_id);
-    }
 
     /**
      * Provede odpověď na kartě příkaz (potvrzený jiný čas podržení, #1073)? Pak tah smí vzniknout až po jeho

@@ -126,7 +126,8 @@ final readonly class ProposeCollisionResolutionTool implements TurnTool
             }
             $card = $this->pending->of($winner->id, $loser->id);
             if ($card !== null) {
-                return new ToolOutcome(sprintf(self::ALREADY_PROPOSED, $card->id, self::text($card->payload['text'] ?? null)), pendingQuestion: CollisionResolutionContent::NAME);
+                // Odkaz na existující kartu tah nezajistil: `pendingQuestion` by ji počítal k tématu (review #1343, L2).
+                return new ToolOutcome(sprintf(self::ALREADY_PROPOSED, $card->id, self::text($card->payload['text'] ?? null)));
             }
             $resolution = $this->resolution->of($winner, $loser, $offer);
             if (is_string($resolution)) {

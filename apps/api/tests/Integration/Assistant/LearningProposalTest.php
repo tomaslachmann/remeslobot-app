@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\ActorKind;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
@@ -11,6 +12,9 @@ use App\Domain\Assistant\Tools\ProposeRule\Learning\LearningOffer;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
+use App\Domain\Events\EventCause;
+use App\Domain\Events\EventLog;
+use App\Domain\Proposals\Events\ProposalWithdrawn;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\Types\Question\Contents\Learning\LearningContent;
 use App\Domain\Proposals\Types\Question\QuestionContents;
@@ -67,7 +71,8 @@ const LEARNED_CHANGE = 'Příště zákazníkům řeknu, že maluješ jen po sv�
 /**
  * `$count` otázek v rozhovoru s řemeslníkem firmy jako adresy důkazu (bez zprávy zákazníka, ať se nespustí jeho tah).
  * Důkazem je jen karta vyřízená člověkem, proto na ně řemeslník odpoví a vyřízení doběhne (`settled`). Jinak:
- * `pending` je nechá čekat, `answered` odpoví bez doběhnutí vyřízení, `withdrawn` je stáhne Bára.
+ * `pending` je nechá čekat, `answered` odpoví bez doběhnutí vyřízení, `withdrawn` je stáhne Bára a `customer` je po
+ * Báře stáhne ještě zákazník přes odkaz ({@see learningCustomerWithdrawal()}).
  */
 function learningEvidence(Company $company, int $count, ?string $userId = null, string $state = 'settled'): array
 {
@@ -77,15 +82,32 @@ function learningEvidence(Company $company, int $count, ?string $userId = null, 
     foreach ($cards as $card) {
         match ($state) {
             'settled', 'answered' => Proposals::answer($company, $userId, $card, ['text' => 'Stěny ne, jen podlahy.']),
-            'withdrawn' => app(DomainProposals::class)->withdraw(Actor::assistant($company->id), $card, (string) Str::uuid7()),
+            'withdrawn', 'customer' => app(DomainProposals::class)->withdraw(Actor::assistant($company->id), $card, (string) Str::uuid7()),
             default => null,
         };
     }
     if ($state !== 'answered') {
         Turns::drainEvents();
     }
+    if ($state === 'customer') {
+        array_map(fn (string $card) => learningCustomerWithdrawal($company, $card), $cards);
+    }
 
     return array_map(fn (string $card) => "proposals/{$card}", $cards);
+}
+
+/**
+ * Stažení karty zákazníkem přes odkaz: dnes ho žádný příkaz nezapíše (stahuje jen Bára, kód a řemeslník), proto je to
+ * událost `proposal.withdrawn` s aktérem `customer_link` přímo v logu (zápis jako v akci, RLS), se stejným příkazem jako
+ * předchozí stažení.
+ */
+function learningCustomerWithdrawal(Company $company, string $card): void
+{
+    CompanyContext::run($company->id, fn () => DB::transaction(function () use ($company, $card) {
+        $withdrawal = DB::table('domain_events')->where('aggregate_id', $card)->where('type', 'proposal.withdrawn')->sole();
+        DB::select("select set_config('app.in_action', ?, true)", [$company->id]);
+        app(EventLog::class)->append(new EventCause($company->id, ActorKind::CustomerLink->value, (string) Str::uuid7(), $withdrawal->causation_id), ProposalWithdrawn::class, $card, json_decode($withdrawal->payload, true));
+    }));
 }
 
 /** Vstup nabídky z jedné odpovědi pro celou firmu a zákazníka scény, přebitý `$input` (`null` pole vynechá). */
@@ -185,6 +207,7 @@ it('neplatná, cizí, neexistující a neznámá adresa i karta, kterou nevyří
     'čekající karta' => [fn (Appointments $scene) => learningEvidence($scene->company, 1, $scene->workerId, 'pending')[0]],
     'odpověď, jejíž vyřízení nedoběhlo' => [fn (Appointments $scene) => learningEvidence($scene->company, 1, $scene->workerId, 'answered')[0]],
     'kartu stáhla Bára' => [fn (Appointments $scene) => learningEvidence($scene->company, 1, $scene->workerId, 'withdrawn')[0]],
+    'kartu stáhl zákazník přes odkaz, ne člen firmy' => [fn (Appointments $scene) => learningEvidence($scene->company, 1, $scene->workerId, 'customer')[0]],
 ]);
 
 it('s důkazem platí hranice z věty: ceny a slevy dohodou nejsou', function () {

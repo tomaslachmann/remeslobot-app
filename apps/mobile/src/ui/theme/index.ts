@@ -8,7 +8,7 @@ export { gradientColorAt } from './colors/gradient';
 export { contrastRatio, minimumTextContrast } from './colors/contrast';
 export { listeningPaint } from './colors/listeningPaint';
 export type { ColorPair } from './colors/pair';
-export { personColor, personSoftFill } from './colors/people';
+export { personColor, personLine, personSoftFill } from './colors/people';
 export type { FillColor, LineColor, TextColor } from './colors/roles';
 export { glyphShadow, shadows } from './colors/shadows';
 export { mixSkies } from './colors/skyMix';

@@ -44,7 +44,7 @@ use LogicException;
  * přechodem jako zákazník přes odkaz ({@see EndReason::Withdrawn}). Domluvený termín nezruší: ruší se podle dosavadních
  * pravidel, Bára ho předá řemeslníkovi. Zákazníka ani místnost argument neurčuje.
  *
- * Kartu termínu (otázku k podržení i srážku) stáhne konzument {@see StaleQuestions} z události uvolnění, stejně jako po
+ * Kartu termínu (otázku k podržení i návrh řešení srážky) stáhne konzument {@see StaleQuestions} z události uvolnění, stejně jako po
  * stažení přes odkaz. Řemeslník dostane jedinou větu {@see TurnNotice} nad termínem, se stejným textem jako po stažení
  * přes odkaz ({@see AppointmentReleased::noticeText()}): konzument změn od zákazníka změny od parťáka neoznamuje, takže
  * druhá nevznikne, a s povolením oblasti ji „proveď a oznam“ vezme pod týmž klíčem. Žádná otázka ani předání (#1181).

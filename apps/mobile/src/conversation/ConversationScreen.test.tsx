@@ -46,7 +46,7 @@ it('blok kalendáře se ukáže jako karta pod větou Báry, v pořadí ze serve
   }));
   const texts = textsOf(screen);
 
-  expect(texts).toEqual(expect.arrayContaining(['Zítra jsi do dvou u Svobody.', 'Pátek 30. října', 'Svoboda', '7:30']));
+  expect(texts).toEqual(expect.arrayContaining(['Zítra jsi do dvou u Svobody.', 'Pátek 30. října', 'Svoboda · Bubenečská 12, Praha 6', '7:30']));
   expect(texts.indexOf('Zítra jsi do dvou u Svobody.')).toBeLessThan(texts.indexOf('Pátek 30. října'));
   await layOut(screen);
   expect(byLabel(screen, 'od 15:00 do 16:00, Horáková, Podlaha 2026, zaměření, návrh')).toBeDefined();

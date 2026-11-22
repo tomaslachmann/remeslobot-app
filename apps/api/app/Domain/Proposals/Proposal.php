@@ -25,6 +25,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $answered_by
  * @property CarbonImmutable|null $answered_at
  * @property string|null $signature
+ * @property string|null $answered_by_device_id
+ * @property string|null $answered_by_key_fingerprint
  * @property string|null $follow_up
  * @property CarbonImmutable|null $follow_up_at
  * @property int $follow_up_failures

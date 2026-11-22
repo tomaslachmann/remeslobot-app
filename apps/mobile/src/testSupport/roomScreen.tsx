@@ -1,6 +1,8 @@
+import { defaultScheduler, notifyManager, onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, vi } from 'vitest';
+import { createQueryClient } from '@/query/createQueryClient';
 import { RoomScreen } from '@/room/RoomScreen';
 import type { Room, RoomMessage } from '@/room/history/roomSource';
 import type { Recorded } from './fakeServer';
@@ -19,15 +21,26 @@ import { provideServices } from './servicesMock';
 /** Středa 4. 11. 2026 odpoledne v časovém pásmu telefonu. */
 const roomNow = new Date(2026, 10, 4, 16, 0);
 
-/** Každý test začíná s čistým nativním stavem a s hodinami na `roomNow`, „dnes“ tak nezávisí na dni běhu. */
+/**
+ * Každý test začíná s čistým nativním stavem a s hodinami na `roomNow`, „dnes“ tak nezávisí na dni běhu.
+ * Výsledky dotazů chodí do Reactu v mikroúloze místo časovače: testy s falešným `setTimeout` by je
+ * jinak nedostaly a `settle` počká na odpověď i překreslení stejně jako dřív. Změna připojení posune
+ * hodiny o milisekundu jako na telefonu: chyba čtení po připojení je novější než ta z výpadku
+ * (`useReadFailure` je rozliší podle času).
+ */
 export function setUpRoomScreen(): void {
+  let unsubscribe = () => undefined as void;
   beforeEach(() => {
     resetNativeSystem();
+    notifyManager.setScheduler(queueMicrotask);
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(roomNow);
+    unsubscribe = onlineManager.subscribe(() => vi.setSystemTime(Date.now() + 1));
   });
   afterEach(async () => {
+    unsubscribe();
     await unmountAll();
+    notifyManager.setScheduler(defaultScheduler);
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -121,9 +134,18 @@ export async function layOut(screen: TestInstance, content = listGeometry.conten
   await settle();
 }
 
+/** Obrazovka místnosti s vlastní cache dotazů, jako pod `AppQueryProvider` v aplikaci. */
+export function roomElement(jobId: string | null = null) {
+  return (
+    <QueryClientProvider client={createQueryClient()}>
+      <RoomScreen companyId={company} roomId={roomId} jobId={jobId} />
+    </QueryClientProvider>
+  );
+}
+
 /** Otevře místnost a nechá seznam rozvrhnout (po otevření stojí dole u nejnovější zprávy). */
 export async function openRoom(jobId: string | null = null) {
-  const screen = await renderNative(<RoomScreen companyId={company} roomId={roomId} jobId={jobId} />);
+  const screen = await renderNative(roomElement(jobId));
   await settle();
   await layOut(screen);
 

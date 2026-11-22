@@ -10,6 +10,7 @@ use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use App\Support\Time\Timezone;
+use Closure;
 use LogicException;
 
 /**
@@ -60,8 +61,9 @@ final class TradesmanCalendar
      * zdrojem, řemeslník jako blok `$blockType` se sloty `$slots` a `appointments`.
      *
      * @param  array<string, mixed>  $slots
+     * @param  (Closure(string, Timezone): array<string, mixed>)|null  $blockOnly  sloty, které má jen blok a model je nedostane, z člena a pásma
      */
-    public static function schedule(ToolRun $run, string $source, string $blockType, LocalDate $from, LocalDate $to, array $slots): ToolOutcome
+    public static function schedule(ToolRun $run, string $source, string $blockType, LocalDate $from, LocalDate $to, array $slots, ?Closure $blockOnly = null): ToolOutcome
     {
         $member = self::member($run);
         if ($member === null) {
@@ -70,6 +72,6 @@ final class TradesmanCalendar
         $timezone = self::timezone($run);
         $parts = CompanyContext::run($run->turn->companyId, fn () => app(WorkerSchedule::class)->between($member, $timezone->days($from, $to), $timezone));
 
-        return SourcedResult::of($source, [...$slots, 'appointments' => ScheduleSlots::forModel($parts)], new Block($blockType, [...$slots, 'appointments' => ScheduleSlots::forBlock($parts)]));
+        return SourcedResult::of($source, [...$slots, 'appointments' => ScheduleSlots::forModel($parts)], new Block($blockType, [...$slots, 'appointments' => ScheduleSlots::forBlock($parts), ...($blockOnly === null ? [] : $blockOnly($member, $timezone))]));
     }
 }

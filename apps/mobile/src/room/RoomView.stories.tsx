@@ -1,8 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { useState } from 'react';
 import { networkFailure } from '@/api/rejection';
+import { createQueryClient } from '@/query/createQueryClient';
 import { useRoomComposer } from './composer/useRoomComposer';
-import { RoomHistory } from './history/RoomHistory';
+import { useRoomHistoryOf } from './history/useRoomHistory';
 import type { Room, RoomMessage, RoomSource } from './history/roomSource';
 import { RoomView } from './RoomView';
 
@@ -112,14 +114,27 @@ const waiting: readonly RoomMessage[] = [...messages, { id: 'q1', author_kind: '
 
 const newKey = () => `story-key-${Date.now()}-${Math.random()}`;
 
-function Room17({ source, jobId }: { source: RoomSource; jobId: string | null }) {
-  const [history] = useState(() => new RoomHistory(source, jobId));
-  const state = useSyncExternalStore(history.subscribe, history.state);
+type Props = { source: RoomSource; jobId: string | null };
+
+const storyRoom = ['story-room'];
+
+function RoomWithHistory({ source, jobId }: Props) {
+  const { state, history } = useRoomHistoryOf(source, storyRoom, jobId);
   const [now] = useState(() => new Date());
   const composer = useRoomComposer(history, state.room, newKey);
-  useEffect(() => void history.load(), [history]);
 
-  return <RoomView state={state} composer={composer} now={now} onBack={() => undefined} onNarrow={(job) => void history.narrow(job)} onOlder={() => undefined} onRetry={() => void history.retry()} />;
+  return <RoomView state={state} composer={composer} now={now} onBack={() => undefined} onNarrow={history.narrow} onOlder={() => undefined} onRetry={history.retry} />;
+}
+
+/** Každý příběh má vlastní cache, ať si příběhy historii nepůjčují. */
+function Room17(props: Props) {
+  const [client] = useState(createQueryClient);
+
+  return (
+    <QueryClientProvider client={client}>
+      <RoomWithHistory {...props} />
+    </QueryClientProvider>
+  );
 }
 
 const meta = {

@@ -173,6 +173,29 @@ it('víkend výslovně zakázaný, ale lhůta padla do zdi: stažení se na vík
         ->and(statusChanges($a, $message->id)[0])->toMatchArray(['reason' => 'past_valid_until', 'ask' => null]);
 });
 
+it('„Piš zprávy do 9“ (dohoda initiation_window Po–Pá 9–18): zahajovaná zpráva v 8:30 čeká do 9:00', function () {
+    $a = Companies::create('Hájek podlahy');
+    Outbound::window($a, array_fill_keys([1, 2, 3, 4, 5], [['09:00', '18:00']]));
+    Outbound::at('2026-11-03 08:30');
+    $customer = Outbound::customer($a, 'sms');
+
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
+
+    expect(Outbound::zulu($message->held_until))->toBe('2026-11-03 08:00')
+        ->and(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Queued);
+});
+
+it('dohoda o okně zeď 22–06 neposune: okno celý den, zahajovaná zpráva ve 23:00 čeká do 6:00', function () {
+    $a = Companies::create('Hájek podlahy');
+    Outbound::window($a, array_fill_keys([1, 2, 3, 4, 5, 6, 7], [['00:00', '24:00']]));
+    Outbound::at('2026-11-03 23:00');
+    $customer = Outbound::customer($a, 'sms');
+
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
+
+    expect(Outbound::zulu($message->held_until))->toBe('2026-11-04 05:00');
+});
+
 it('řemeslník zahajování vypnul: připomínka termínu neodejde ani o víkendu', function () {
     $a = Companies::create('Hájek podlahy');
     $reminder = Outbound::appointmentReminder('2026-11-07 12:00');

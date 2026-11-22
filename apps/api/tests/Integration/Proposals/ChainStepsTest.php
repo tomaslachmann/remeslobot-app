@@ -7,6 +7,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Commands\ChainableCommand;
 use App\Domain\Proposals\Commands\ComposesText;
+use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\ProposalsServiceProvider;
@@ -68,7 +69,7 @@ it('řetěz, který nejde provést po krocích, návrh nezaloží a řekne proč
 ]);
 
 /** Zaregistruje testovací příkaz pod jménem `$name` (krok, který testovací moduly nemají). */
-function bindChainStep(ChainableCommand $command): void
+function bindChainStep(DeferredCommand $command): void
 {
     app()->bind("test.{$command->name()}", fn () => $command);
     app()->tag(["test.{$command->name()}"], ProposalsServiceProvider::COMMANDS);
@@ -128,6 +129,40 @@ it('krok, který se do řetězu hlásí, se odmítne s podpisem i se schopností
         }
     }, 'Příkaz test_labelled_step krokem řetězu být nemůže.'],
 ]);
+
+it('příkaz bez jiné schopnosti, který se do řetězu nehlásí, se odmítne', function () {
+    // Jen Named a DeferredCommand: odmítne ho jedině chybějící přihláška (ChainableCommand), ne seznam schopností.
+    bindChainStep(new class implements DeferredCommand
+    {
+        public function name(): string
+        {
+            return 'test_unlisted_step';
+        }
+
+        public function validate(array $input, SubjectRef $subject): void {}
+
+        public function requiresSignature(): bool
+        {
+            return false;
+        }
+
+        public function actor(ApprovedCommand $command): Actor
+        {
+            return Actor::system($command->companyId);
+        }
+
+        public function execute(Actor $actor, ApprovedCommand $command): Result
+        {
+            return new Result(Outcome::Ok, null);
+        }
+    });
+
+    $result = raiseChain(['steps' => [okStep(), ['type' => 'test_unlisted_step', 'input' => []]]]);
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data['code'] ?? null)->toBe('invalid_payload')
+        ->and($result->reason)->toBe('Příkaz test_unlisted_step krokem řetězu být nemůže.');
+});
 
 it('krok, který se do řetězu hlásí a nic navíc nemá, řetěz přijme', function () {
     bindChainStep(new class('test_plain_step') extends ChainStepProbe {});

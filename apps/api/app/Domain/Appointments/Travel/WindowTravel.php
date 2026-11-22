@@ -46,7 +46,7 @@ final readonly class WindowTravel
         OutsideTransaction::assert('WindowTravel::shorten', 'volá síť (geocoding, trasy), nesmí běžet v otevřené transakci');
         $unchanged = array_map(fn (WindowLegs $leg) => new TravelledWindow($leg->window), $legs);
         if (array_all($legs, fn (WindowLegs $leg) => $leg->before === null && $leg->after === null)) {
-            return new TravelledWindows($unchanged, TravelCoverage::Counted);
+            return new TravelledWindows($unchanged, TravelCoverage::NoNeighbours);
         }
         if ($destinationPlaceId === null) {
             return new TravelledWindows($unchanged, TravelCoverage::NoDestination);

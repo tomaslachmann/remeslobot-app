@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Appointments\Travel\TravelCoverage;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\FreeSlots\TravelDestination;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -129,7 +130,7 @@ it('dvě zakázky v jiných městech: okno začne, až řemeslník dojede, skon�
 
     // 8–9 vypadne (do Brna na devátou by musel vyjet v sedm), 10–13 se zúží z obou stran, 14–16 zepředu.
     expect($result['windows'])->toBe([['10:51', '12:00', 51, 60], ['15:00', '16:00', 60, '-']])
-        ->and($result['travel'])->toBe(FreeSlotsTool::TRAVEL['counted'])
+        ->and($result['travel'])->toBe(FreeSlotsTool::travel(TravelCoverage::Counted, null))
         // Jeden dotaz na matici, jen potřebné směry: cíl a dvě místa na každé straně. Každé místo se hledá jednou.
         ->and($routing->matrixQueries())->toEqual([[[$prague, $brno, $pilsen], [$prague, $brno, $pilsen]]])
         ->and($routing->queries())->toBe([])
@@ -155,7 +156,7 @@ it('termín, jehož dojezd zjistit nejde: na jeho straně zůstane okno podle ka
     $result = travelWednesday($scene);
 
     expect($result['windows'])->toBe([['08:00', '09:00', '-', null], ['10:00', '12:00', null, 60], ['15:00', '16:00', 60, '-']])
-        ->and($result['travel'])->toBe(FreeSlotsTool::TRAVEL['incomplete']);
+        ->and($result['travel'])->toBe(FreeSlotsTool::travel(TravelCoverage::Incomplete, null));
 })->with([
     'ranní termín je ve Vídni, mimo pokrytí map' => [new GeoPoint(48.2082, 16.3738)],
     'zakázka ranního termínu nemá ověřenou adresu' => [null],
@@ -168,7 +169,7 @@ it('výpadek tras: okna zůstanou podle kalendáře a Bára ví, že dojezd nezn
     $result = travelWednesday($scene);
 
     expect($result['windows'])->toBe(TRAVEL_UNKNOWN_WINDOWS)
-        ->and($result['travel'])->toBe(FreeSlotsTool::TRAVEL['incomplete']);
+        ->and($result['travel'])->toBe(FreeSlotsTool::travel(TravelCoverage::Incomplete, null));
 })->with(['trasy neodpovídají' => [true], 'trasy nemají spojení' => [false]]);
 
 it('výpadek geocodingu: skončí u prvního místa, trasy se neptají a okna zůstanou podle kalendáře', function () {
@@ -178,7 +179,7 @@ it('výpadek geocodingu: skončí u prvního místa, trasy se neptají a okna z�
     $result = travelWednesday($scene);
 
     expect($result['windows'])->toBe(TRAVEL_UNKNOWN_WINDOWS)
-        ->and($result['travel'])->toBe(FreeSlotsTool::TRAVEL['incomplete'])
+        ->and($result['travel'])->toBe(FreeSlotsTool::travel(TravelCoverage::Incomplete, null))
         ->and(app(FakeGeocoding::class)->placeQueries())->toBe(['place-prague'])
         ->and(app(FakeRouting::class)->matrixQueries())->toBe([]);
 });
@@ -190,7 +191,7 @@ it('po vyčerpání času na polohy se další místa neptají', function () {
     $result = travelWednesday($scene);
 
     expect($result['windows'])->toBe(TRAVEL_UNKNOWN_WINDOWS)
-        ->and($result['travel'])->toBe(FreeSlotsTool::TRAVEL['incomplete'])
+        ->and($result['travel'])->toBe(FreeSlotsTool::travel(TravelCoverage::Incomplete, null))
         ->and(app(FakeGeocoding::class)->placeQueries())->toBe(['place-prague']);
 });
 
@@ -216,7 +217,7 @@ it('bez cíle jsou okna podle kalendáře, trasy se neptají a Bára dostane pra
     $result = travelWednesday($scene);
 
     expect($result['windows'])->toBe(TRAVEL_CALENDAR_WINDOWS)
-        ->and($result['travel'])->toBe(FreeSlotsTool::TRAVEL[$reason])
+        ->and($result['travel'])->toBe(FreeSlotsTool::travel(TravelCoverage::NoDestination, $reason))
         ->and(app(FakeRouting::class)->matrixQueries())->toBe([]);
 })->with([
     'zakázka nemá adresu' => [null, TravelDestination::NO_ADDRESS],
@@ -242,3 +243,22 @@ it('job_id, které není otevřenou zakázkou zákazníka, je chyba pro model a 
     expect($outcome->isError)->toBeTrue()
         ->and($outcome->text)->toBe(TravelDestination::NOT_OPEN_JOB);
 });
+
+it('bez sousedních termínů okna dojezd nezkracuje a věta to říká; chybí-li adresa, řekne i to', function (bool $hasSite, ?string $reason) {
+    $scene = Appointments::scene();
+    if ($hasSite) {
+        travelSite($scene, 'place-prague', new GeoPoint(50.0875, 14.4213));
+    }
+
+    $result = travelWednesday($scene);
+
+    expect($result['windows'])->toBe([['08:00', '16:00', '-', '-']])
+        ->and($result['travel'])->toBe(FreeSlotsTool::travel(TravelCoverage::NoNeighbours, $reason))
+        ->and($result['travel'])->toContain('nemá řemeslník před žádným oknem ani po něm jiný termín')
+        ->and(str_contains($result['travel'], 'nemá adresu'))->toBe(! $hasSite)
+        ->and(app(FakeGeocoding::class)->placeQueries())->toBe([])
+        ->and(app(FakeRouting::class)->matrixQueries())->toBe([]);
+})->with([
+    'zakázka má ověřenou adresu' => [true, null],
+    'zakázka nemá adresu' => [false, TravelDestination::NO_ADDRESS],
+]);

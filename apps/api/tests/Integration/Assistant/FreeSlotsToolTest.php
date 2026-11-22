@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Appointments\Travel\TravelCoverage;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
@@ -92,7 +93,7 @@ it('vrátí okna období v pásmu firmy, až od lhůty a bez dní mimo pracovní
         'to' => '2026-11-15',
         'earliest_start' => '2026-11-10T12:00:00+01:00',
         'minutes' => 60,
-        'travel' => FreeSlotsTool::TRAVEL['counted'],
+        'travel' => FreeSlotsTool::travel(TravelCoverage::NoNeighbours, TravelDestination::NO_ADDRESS),
         'windows' => [
             freeWindow('2026-11-10T12:00', '2026-11-10T16:00'),
             freeWindow('2026-11-11T08:00', '2026-11-11T16:00'),
@@ -120,7 +121,7 @@ it('termíny, obsazení a nepřítomnost okna děraví, ale z výsledku není po
         freeWindow('2026-11-12T10:00', '2026-11-12T16:00'),
     ])->and(array_keys(freeSlotsBody($outcome)))->toBe(['from', 'to', 'earliest_start', 'minutes', 'travel', 'windows'])
         // Zakázka zákazníka nemá adresu: okna jsou jen podle kalendáře a Bára ví proč.
-        ->and(freeSlotsBody($outcome)['travel'])->toBe(FreeSlotsTool::TRAVEL[TravelDestination::NO_ADDRESS])
+        ->and(freeSlotsBody($outcome)['travel'])->toBe(FreeSlotsTool::travel(TravelCoverage::NoDestination, TravelDestination::NO_ADDRESS))
         ->and(app(FakeRouting::class)->matrixQueries())->toBe([]);
 
     foreach ([$agreed, $held, $other->jobId, $other->customerId, $scene->jobId, $scene->customerId, $scene->workerId, 'Koupelna', '602111222'] as $secret) {

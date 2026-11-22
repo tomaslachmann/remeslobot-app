@@ -5,7 +5,9 @@ namespace App\Domain\Appointments\Travel;
 /** Co okna vědí o dojezdu od sousedních termínů dne ({@see WindowTravel}). */
 enum TravelCoverage: string
 {
-    /** Každé okno je zkrácené o dojezd od termínu před ním a k termínu po něm (i když žádný nemá). */
+    /** Žádné okno nemá ten den termín před sebou ani po sobě: dojezd nebylo od čeho počítat. */
+    case NoNeighbours = 'no_neighbours';
+    /** Každé okno je zkrácené o dojezd od termínu před ním a k termínu po něm. */
     case Counted = 'counted';
     /** Neznáme místo, kam se jede: okna jsou jen podle kalendáře. */
     case NoDestination = 'no_destination';

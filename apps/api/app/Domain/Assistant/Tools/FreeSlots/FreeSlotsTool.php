@@ -48,7 +48,7 @@ use Carbon\CarbonImmutable;
  * Okna jsou zkrácená o dojezd od termínu, který má řemeslník ten den před oknem, a k termínu po něm
  * ({@see WindowTravel}, #143). Jede se na ověřené místo realizace zakázky zákazníka ({@see TravelDestination});
  * s víc otevřenými zakázkami ji model řekne volitelným `job_id`. U okna jsou minuty jízdy, o které je
- * zkrácené, aby rezervu určila Bára (ADR 0046). Co se o dojezdu zjistit nepodařilo a proč, říká `travel`.
+ * zkrácené, aby rezervu určila Bára (ADR 0046). Co okna o dojezdu vědí a co se zjistit nepodařilo, říká `travel`.
  * Kalendář se čte v transakci firmy, geocoding a trasy až po ní.
  *
  * TODO(#746): eval na výsledek s dojezdy (pole `travel`, minuty u okna, `job_id`); evaly se teď nepouštějí.
@@ -70,20 +70,15 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
 
     public const string TOO_FAR = 'Tak daleko řemeslník kalendář nemá. Žádný čas neříkej; termín domluví řemeslník.';
 
-    /**
-     * Co okna vědí o dojezdu: podle {@see TravelCoverage}, bez cíle podle důvodu z {@see TravelDestination}.
-     * Věta je pro Báru, ne pro zákazníka.
-     */
-    public const array TRAVEL = [
-        'counted' => 'Okna už počítají s dojezdem od termínu, který má řemeslník ten den před oknem, a k termínu po něm. drive_from_previous_minutes a drive_to_next_minutes u okna jsou minuty jízdy bez provozu, o které je zkrácené; rezervu k nim nikdo nepřidal. Dojezd z domu nebo dílny řemeslníka okna nepočítají.',
-        'incomplete' => 'Okna počítají s dojezdem od termínu před oknem a k termínu po něm jen tam, kde šel zjistit: kde je u okna drive_from_previous_minutes nebo drive_to_next_minutes null, dojezd neznáš a okno je na té straně jen podle kalendáře. Čísla jsou minuty jízdy bez provozu, rezervu k nim nikdo nepřidal. Dojezd z domu nebo dílny řemeslníka okna nepočítají.',
-        // Bez cíle má {@see TravelDestination} vždy důvod; obecná věta je jen pojistka.
-        'no_destination' => 'Okna jsou jen podle kalendáře, s dojezdem od ostatních termínů toho dne nepočítají: není známo, kam by řemeslník jel.',
-        TravelDestination::NO_JOB => 'Okna jsou jen podle kalendáře, s dojezdem od ostatních termínů toho dne nepočítají: zákazník nemá otevřenou zakázku, takže není známo, kam by řemeslník jel.',
-        TravelDestination::MANY_JOBS => 'Okna jsou jen podle kalendáře, s dojezdem od ostatních termínů toho dne nepočítají: zákazník má víc otevřených zakázek a není jasné, ke které se ptá. Pošli job_id té zakázky.',
-        TravelDestination::NO_ADDRESS => 'Okna jsou jen podle kalendáře, s dojezdem od ostatních termínů toho dne nepočítají: zakázka zákazníka nemá adresu, kde se bude pracovat.',
-        TravelDestination::UNVERIFIED_ADDRESS => 'Okna jsou jen podle kalendáře, s dojezdem od ostatních termínů toho dne nepočítají: adresu zakázky se nepodařilo ověřit na mapě.',
+    /** Proč není známo, kam by řemeslník jel, podle důvodu z {@see TravelDestination}. */
+    private const array NO_DESTINATION = [
+        TravelDestination::NO_JOB => 'zákazník nemá otevřenou zakázku.',
+        TravelDestination::MANY_JOBS => 'zákazník má víc otevřených zakázek a není jasné, ke které se ptá. Pošli job_id té zakázky.',
+        TravelDestination::NO_ADDRESS => 'zakázka zákazníka nemá adresu, kde se bude pracovat.',
+        TravelDestination::UNVERIFIED_ADDRESS => 'adresu zakázky se nepodařilo ověřit na mapě.',
     ];
+
+    private const string HOME_NOT_COUNTED = ' Dojezd z domu nebo dílny řemeslníka okna nepočítají.';
 
     private const string JOB_ID_SCHEMA = '{"type":["string","null"],"description":"Otevřená zakázka zákazníka, ke které se na termín ptá (z open_jobs v kontextu nebo z list_open_jobs). Nutné, jen když jich má víc: podle její adresy se počítá dojezd."}';
 
@@ -163,9 +158,26 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
             'to' => (string) $input->to,
             'earliest_start' => IsoTimeRange::instantIn($free->earliest, $timezone),
             'minutes' => $free->minutes,
-            'travel' => self::TRAVEL[($travelled->coverage === TravelCoverage::NoDestination ? $destination->reason : null) ?? $travelled->coverage->value],
+            'travel' => self::travel($travelled->coverage, $destination->reason),
             'windows' => array_map(fn (TravelledWindow $window) => ['id' => new FreeWindow($company->id, $worker, $kind, $window->during, $free->minutes)->id, ...IsoTimeRange::toFieldsIn($window->during, $timezone), ...self::drive($window)], $travelled->windows),
         ]);
+    }
+
+    /**
+     * Co okna vědí o dojezdu. Věta je pro Báru, ne pro zákazníka, a neříká víc, než kód spočítal.
+     *
+     * @param  key-of<self::NO_DESTINATION>|null  $reason  proč není známo, kam by řemeslník jel
+     */
+    public static function travel(TravelCoverage $coverage, ?string $reason): string
+    {
+        $unknown = 'Kam by řemeslník k zákazníkovi jel, není známo: '.($reason === null ? 'cíl se nepodařilo určit.' : self::NO_DESTINATION[$reason]);
+
+        return match ($coverage) {
+            TravelCoverage::NoNeighbours => 'V těchto dnech nemá řemeslník před žádným oknem ani po něm jiný termín, takže okna dojezd nezkracuje.'.self::HOME_NOT_COUNTED.($reason === null ? '' : " {$unknown}"),
+            TravelCoverage::Counted => 'Okna už počítají s dojezdem od termínu, který má řemeslník ten den před oknem, a k termínu po něm. drive_from_previous_minutes a drive_to_next_minutes u okna jsou minuty jízdy bez provozu, o které je zkrácené; rezervu k nim nikdo nepřidal.'.self::HOME_NOT_COUNTED,
+            TravelCoverage::Incomplete => 'Okna počítají s dojezdem od termínu před oknem a k termínu po něm jen tam, kde šel zjistit: kde je u okna drive_from_previous_minutes nebo drive_to_next_minutes null, dojezd neznáš a okno je na té straně jen podle kalendáře. Čísla jsou minuty jízdy bez provozu, rezervu k nim nikdo nepřidal.'.self::HOME_NOT_COUNTED,
+            TravelCoverage::NoDestination => "Okna jsou jen podle kalendáře, s dojezdem od ostatních termínů toho dne nepočítají. {$unknown}",
+        };
     }
 
     /** @return array<string, int|null> minuty dojezdu u okna pod jmény, která zná věta `travel` */

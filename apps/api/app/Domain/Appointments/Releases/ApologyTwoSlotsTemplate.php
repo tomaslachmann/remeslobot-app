@@ -5,6 +5,7 @@ namespace App\Domain\Appointments\Releases;
 use App\Domain\Appointments\Templates\AlternativeTimes;
 use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 use App\Support\Time\SpokenTime;
@@ -37,6 +38,12 @@ final readonly class ApologyTwoSlotsTemplate extends MessageTemplate
     public function area(): ?string
     {
         return null;
+    }
+
+    /** Je o termínech: drží ji zákaz zahajovat zprávy o termínech (#260). */
+    public function topic(): string
+    {
+        return AppointmentsArea::class;
     }
 
     public function requires(): array

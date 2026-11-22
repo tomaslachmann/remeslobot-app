@@ -63,7 +63,7 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
         .'Žádný nový dotaz zákazníka, na který potřebuješ řemeslníka, se nesmí ztratit: polož na něj otázku, pokud ještě nečeká. '
         .'Různá rozhodnutí polož jako samostatné otázky, jednu po druhé, i když přišla v jedné zprávě '
         .'(třeba termín a platba kartou jsou dvě otázky). Do jedné otázky smíš sloučit jen dotazy na tutéž věc '
-        .'(třeba montáž a cenu té montáže), nebo zbylé dotazy, když by se samostatné otázky nevešly do volání nástrojů, která v tahu máš. '
+        .'(třeba montáž a cenu té montáže). '
         .'Kombinace odpovědí na různé dotazy nejsou možnosti: takovou otázku polož bez možností. '
         .'Čas, který jsi podržela (hold_appointment), už má u řemeslníka kartu: na tentýž čas se neptej znovu. '
         .'V rozhovoru se zákazníkem: když se jen ptá na stav již položené otázky, pošli pouze waiting_for; žádná nová otázka nevznikne. '

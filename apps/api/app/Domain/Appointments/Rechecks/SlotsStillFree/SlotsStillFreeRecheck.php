@@ -21,6 +21,10 @@ use Carbon\CarbonImmutable;
  * jinudy než nabídkou z myšlení) přeověření nechá být. Stažená zpráva je podnět myšlení, které může poslat omluvu
  * s jinými časy. Ostatních zpráv se to netýká.
  *
+ * TODO(#231): člena brát z řádku zprávy, ne z tvaru klíče, ať se přeověří každá `apology_two_slots` bez ohledu na
+ * odesílatele (review #1349 kolo 3 L1). Tvrzení šablony ID nenese (bílá listina hodnot v `OutboundBoundaryTest`),
+ * takže to chce nový druh tvrzení pro člena; dnes omluvu posílá jen nabídka z myšlení s klíčem `released()`.
+ *
  * Kalendář dostává v konstruktoru (review #1349 L3): registr přeověření se skládá z kontejneru při každém volání
  * (`RoomsServiceProvider`), takže scoped svátky kalendáře nedrží nic, co žije celý běh workeru.
  */

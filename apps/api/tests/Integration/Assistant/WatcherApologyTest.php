@@ -6,6 +6,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\EndReason;
+use App\Domain\Appointments\Rechecks\SlotsStillFree\SlotsStillFreeRecheck;
 use App\Domain\Appointments\Releases\ApologyNoSlotsTemplate;
 use App\Domain\Appointments\Releases\ApologyTwoSlotsTemplate;
 use App\Domain\Appointments\Templates\AlternativeTimes;
@@ -61,6 +62,8 @@ use Tests\Support\Risk\GrantedAreas;
  * | dva jiné časy kalendář nemá a otázka chybí | `apology_no_slots` odmítnuta (`TRADESMAN_UNAWARE`, review #1349 S1) |
  * | omluva se dvěma časy čeká na ráno, čas mezitím obsadí | stažená (`offered_slots_taken`), týž den odejde nová s jinými časy, třetí odmítnuta (`SAME_TODAY`, review #1349 S2, L1) |
  * | obnovený tah po změně kalendáře | týž klíč, druhá omluva nevznikne (review #1349 L2) |
+ * | přeověření: obsazený první nebo jen druhý čas, klíč bez uvolněného termínu | stažená / stažená / nechá být (`TODO(#231)`, review #1349 kolo 3) |
+ * | tvrzení jiných časů přijde obráceně | řádek nese oba časy s konci popořadě |
  * | kalendář má jen jeden jiný čas | `alternative_slots` s radou (`FEWER`), `apology_two_slots` odmítnuta (`NO_SLOTS`) |
  * | „mluvím jen já“ | zákazníkovi nic (`TemplateGuards::SILENT`), otázka řemeslníkovi s oběma časy z `alternative_slots` |
  * | omluva k témuž termínu už odešla | druhá odmítnuta (`ALREADY`) |
@@ -242,7 +245,10 @@ it('omluva se dvěma časy čeká na ráno a jeden čas mezitím obsadí: stáhn
 
     expect($waiting)->toHaveCount(1)
         ->and($waiting[0]->held_until)->not->toBeNull()
-        ->and($waiting[0]->claims)->toEqual([AlternativeTimes::in(Timezone::fromName('Europe/Prague'), Appointments::slot('2026-11-12 12:00'), Appointments::slot('2026-11-13 08:00'))->recorded()])
+        ->and($waiting[0]->claims)->toEqual([['kind' => 'alternative_times', 'slots' => [
+            ['start' => '2026-11-12T12:00:00+01:00', 'end' => '2026-11-12T13:00:00+01:00'],
+            ['start' => '2026-11-13T08:00:00+01:00', 'end' => '2026-11-13T09:00:00+01:00'],
+        ]]])
         ->and(Outbound::message($scene->company, $waiting[0]->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('offered_slots_taken')
         // Obě omluvy téhož dne: druhá prošla pojistkou „jednou za den“ jen proto, že první stáhlo přeověření.
         ->and($again)->toHaveCount(1)
@@ -286,6 +292,34 @@ it('jen jeden jiný čas v kalendáři: omluva se dvěma časy neodejde', functi
         ->and($slots[0])->toContain('"starts_at":"2026-11-11T12:00:00+01:00"')
         ->and($refused[0])->toContain(sprintf(ApologyTwoSlotsOffer::NO_SLOTS, $id))
         ->and(apologies($scene))->toBe([]);
+});
+
+it('přeověření nabízených časů: zpráva neodejde, když obsadili kterýkoli z nich; bez uvolněného termínu v klíči ji nechá být', function (?string $busy, bool $keyed, bool $valid) {
+    $scene = Appointments::scene();
+    $id = expiredHold($scene);
+    if ($busy !== null) {
+        $scene->calendarRow('busy_times', ['source' => 'said', 'during' => $busy]);
+    }
+    $times = AlternativeTimes::in(Timezone::fromName('Europe/Prague'), Appointments::slot('2026-11-12 12:00'), Appointments::slot('2026-11-13 08:00'));
+    $message = new RoomMessage(['idempotency_key' => $keyed ? AppointmentMessageKey::released('turn:call', $id) : 'turn:call', 'claims' => [$times->recorded()]]);
+
+    expect(CompanyContext::run($scene->company->id, fn () => app(SlotsStillFreeRecheck::class)->stillValid($message)))->toBe($valid);
+})->with([
+    'oba časy volné' => [null, true, true],
+    'obsazený jen první' => ['[2026-11-12 12:00+01,2026-11-12 13:00+01)', true, false],
+    'obsazený jen druhý' => ['[2026-11-13 08:00+01,2026-11-13 09:00+01)', true, false],
+    // TODO(#231): člen z řádku zprávy, ne z klíče; pak i tady `false`.
+    'obsazený, ale klíč bez uvolněného termínu' => ['[2026-11-13 08:00+01,2026-11-13 09:00+01)', false, true],
+]);
+
+it('tvrzení jiných časů nese v řádku oba časy i s konci popořadě, i když přišly obráceně', function () {
+    $later = Appointments::slot('2026-11-13 08:00', 120);
+    $earlier = Appointments::slot('2026-11-12 12:00');
+
+    expect(AlternativeTimes::in(Timezone::fromName('Europe/Prague'), $later, $earlier)->recorded())->toBe(['kind' => 'alternative_times', 'slots' => [
+        ['start' => '2026-11-12T12:00:00+01:00', 'end' => '2026-11-12T13:00:00+01:00'],
+        ['start' => '2026-11-13T08:00:00+01:00', 'end' => '2026-11-13T10:00:00+01:00'],
+    ]]);
 });
 
 it('„mluvím jen já“: zákazníkovi omluva neodejde a řemeslník dostane otázku s oběma jinými časy', function () {

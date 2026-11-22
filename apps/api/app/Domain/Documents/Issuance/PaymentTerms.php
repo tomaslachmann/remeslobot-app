@@ -34,10 +34,10 @@ final readonly class PaymentTerms
         }
     }
 
-    /** Den splatnosti: den vystavení plus lhůta v kalendářních dnech (počítá se v UTC, kde má každý den 24 hodin). */
+    /** Den splatnosti: den vystavení plus lhůta v kalendářních dnech, takže změna času den neposune. */
     public function dueDate(LocalDate $issueDate): LocalDate
     {
-        return LocalDate::fromString(gmdate('Y-m-d', $issueDate->utcMidnight() + $this->dueDays * 86400));
+        return $issueDate->plusDays($this->dueDays);
     }
 
     /**

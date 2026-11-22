@@ -14,12 +14,14 @@ use App\Domain\Dictation\Dictation;
 use App\Domain\Dictation\Preview\Totals;
 use App\Domain\Dictation\Preview\TotalsPreview;
 use App\Domain\Documents\Totals\ComputedTotals;
+use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\PriceList\Check\PreviewedPrice;
 use App\Domain\PriceList\Check\PriceListCheck;
 use App\Domain\Units\Unit;
 use App\Support\Json\CanonicalJson;
 use App\Support\Time\LocalDate;
 use DateTimeInterface;
+use LogicException;
 
 /**
  * Obsah, se kterým se doklad vystaví ({@see Issuance}): položky v pořadí, součty z `DocumentTotals`, základ ceny,
@@ -37,8 +39,17 @@ final readonly class DocumentContent
      * @param  non-empty-list<ContentLine>  $lines  položky ve tvaru sloupců `document_lines`
      * @param  ComputedTotals  $totals  součty týchž položek ve stejném pořadí, spočítané se způsobem platby z `$payment`
      * @param  string  $priceBasis  jméno modulu z `PriceBases`
+     *
+     * @throws LogicException když součty nejsou spočítané se způsobem platby z `$payment`: zapečetil by se
+     *                        bezhotovostní doklad se zaokrouhlením hotovosti nebo hotovostní s haléři k úhradě
+     * @throws Rejection když je částka mimo rozsah (`ExactAmount`)
      */
-    public function __construct(public array $lines, public ComputedTotals $totals, public string $priceBasis, public LocalDate $taxableDate, public PaymentTerms $payment) {}
+    public function __construct(public array $lines, public ComputedTotals $totals, public string $priceBasis, public LocalDate $taxableDate, public PaymentTerms $payment)
+    {
+        if ($totals->payable !== ExactAmount::roundToMultiple($totals->total, $payment->method->roundingUnit())) {
+            throw new LogicException('Součty dokladu nejsou spočítané se způsobem platby dokladu.');
+        }
+    }
 
     /**
      * Obsah z úplného náhledu částek. Položka z ceníku nese svou položku ceníku i s řečenou cenou (`origin: said`,

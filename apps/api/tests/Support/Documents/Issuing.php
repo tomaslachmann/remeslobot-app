@@ -31,7 +31,8 @@ use UnexpectedValueException;
  * Harness vystavení dokladu z diktátu akcí `IssueDocument`: hotový diktát s blokem faktury zapsaný rovnou do
  * tabulky, náhled částek jako v diktátu a akce se vstupem z toho náhledu, podepsaná testovacím podpisem.
  *
- * Bez zadaných platebních podmínek vystavuje v hotovosti s výchozí lhůtou ({@see self::cash()}): řádky harnessu
+ * Bez zadaných platebních podmínek vystavuje v hotovosti s výchozí lhůtou ({@see self::cash()}): hotovostní doklad
+ * nepotřebuje bankovní účet firmy, který bude bezhotovostní vystavení vyžadovat (#271, část 3b), a řádky harnessu
  * jsou na celé koruny, takže částka vyjde jako bezhotovostně. Způsob platby a splatnost zkouší vlastní testy.
  */
 final class Issuing

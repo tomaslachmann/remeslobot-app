@@ -287,6 +287,19 @@ it('otisk náhledu váže i součty, rozpis, způsob platby a lhůtu splatnosti,
         ->and(DocumentDrafts::content()->digest())->toBe($content->digest());
 });
 
+it('obsah odmítne součty spočítané s jiným způsobem platby, než jaký se zapečetí', function (PaymentMethod $computed, PaymentMethod $sealed) {
+    $content = DocumentDrafts::content();
+    // 1 ks za 1 400,49 Kč: v hotovosti zaokrouhlení +0,51 Kč.
+    $totals = DocumentTotals::compute([new LineItem('1.000', 140049, 'non_payer')], 'net', $content->taxableDate, $computed, new VatRateSchedule([]));
+
+    expect(fn () => new DocumentContent($content->lines, $totals, $content->priceBasis, $content->taxableDate, new PaymentTerms($sealed)))
+        ->toThrow(LogicException::class, 'Součty dokladu nejsou spočítané se způsobem platby dokladu.')
+        ->and((new DocumentContent($content->lines, $totals, $content->priceBasis, $content->taxableDate, new PaymentTerms($computed)))->totals)->toBe($totals);
+})->with([
+    'bezhotovostní doklad se zaokrouhlením hotovosti' => [PaymentMethod::Cash, PaymentMethod::Cashless],
+    'hotovostní doklad s haléři k úhradě' => [PaymentMethod::Cashless, PaymentMethod::Cash],
+]);
+
 it('okamžik vystavení je na celé sekundy, takže pečeť sedí s tím, co drží databáze', function () {
     $company = Companies::create('Hájek');
     $this->travelTo('2026-11-05 12:00:00.700000 UTC');

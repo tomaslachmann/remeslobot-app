@@ -3,8 +3,9 @@
 namespace App\Domain\Documents\Totals;
 
 /**
- * Jak se doklad platí (CONTEXT: Způsob platby); rozhoduje jen o zaokrouhlení hotovosti. Jedno
- * pravidlo s jedním parametrem, proto výčet, ne modul v registru.
+ * Jak se doklad platí (CONTEXT: Způsob platby); rozhoduje o zaokrouhlení hotovosti a o QR platbě (hotovost ji
+ * nedostane, #271). Zapečetí se do vystaveného dokladu. Zaokrouhlení je jedno pravidlo s jedním parametrem,
+ * proto výčet, ne modul v registru.
  */
 enum PaymentMethod: string
 {

@@ -54,12 +54,18 @@ final readonly class LocalDate implements Stringable
 
     public function next(): self
     {
-        return self::fromString(gmdate('Y-m-d', $this->utcMidnight() + 86400));
+        return $this->plusDays(1);
     }
 
     public function previous(): self
     {
-        return self::fromString(gmdate('Y-m-d', $this->utcMidnight() - 86400));
+        return $this->plusDays(-1);
+    }
+
+    /** Den o `$days` kalendářních dní dál (záporné `$days` zpět); počítá se v UTC, kde má každý den 86 400 s. */
+    public function plusDays(int $days): self
+    {
+        return self::fromString(gmdate('Y-m-d', $this->utcMidnight() + $days * 86400));
     }
 
     /** První den kalendářního měsíce, do kterého den patří (měsíc stropu útraty, #1118). */

@@ -33,4 +33,10 @@ interface VatMode extends Named
 
     /** Smí se položka v tomto režimu zadat cenou s DPH (výpočet shora). */
     public function allowsGrossPrices(): bool;
+
+    /**
+     * Kód předmětu plnění v tuzemském přenesení daňové povinnosti (číselník `LocalReverseChargeCode`
+     * ISDOC 6.0.2, týž jako v kontrolním hlášení), `null` u režimu bez přenesení.
+     */
+    public function reverseChargeCode(): ?string;
 }

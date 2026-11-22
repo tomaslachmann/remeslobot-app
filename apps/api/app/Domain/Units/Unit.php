@@ -31,8 +31,8 @@ enum Unit: string
     }
 
     /**
-     * UN/ECE Rec 20; XPK a XRO jsou kódy Rec 21 s předponou X podle konvence Peppol.
-     * TODO(#270): export dokladů použije tento kód jako jednotku množství.
+     * UN/ECE Rec 20; XPK a XRO jsou kódy Rec 21 s předponou X podle konvence Peppol. ISDOC ho píše jako
+     * jednotku množství položky (`InvoicedQuantity/@unitCode`, #270).
      */
     public function documentCode(): string
     {

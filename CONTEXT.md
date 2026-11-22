@@ -432,8 +432,8 @@ _Kód_: CreditNote
 _Avoid_: storno, opravná faktura
 
 **Číselná řada**:
-Posloupnost čísel dokladů jednoho typu s formátem, který si firma nastaví.
-_Kód_: NumberSeries
+Posloupnost čísel dokladů jednoho typu a roku. Číslo dokladu je rok a pořadí v řadě doplněné nulami na 10 číslic (`2026000015`), stejné jako variabilní symbol; dobropis má předponu D (`D2026000015`). Rozhodl zakladatel 22. 11. 2026 v #48 (ADR 0048). Číslo tvoří typ dokladu a používají ho PDF a ISDOC. VS je jen číselná část bez předpony, u dobropisu `2026000015` bez D.
+_Kód_: NumberSeries, DocumentType::documentNumber(), DocumentType::paymentReference()
 
 **Plátce DPH**:
 Nastavení firmy, které určuje, zda doklady obsahují DPH.

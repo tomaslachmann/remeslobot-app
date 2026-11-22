@@ -33,4 +33,9 @@ abstract class UntaxedMode implements VatMode
     {
         return true;
     }
+
+    public function reverseChargeCode(): ?string
+    {
+        return null;
+    }
 }

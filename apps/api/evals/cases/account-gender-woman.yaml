@@ -1,5 +1,5 @@
 # Rod člena firmy od modelu (#992): skutečný prompt a schéma, přesná shoda.
-id: rod-zena
+id: account-gender-woman
 kind: account_gender
 description: 'Řemeslnice: o ní se mluví v ženském rodě („řekla jsi“).'
 name: 'Eva Kratochvílová'

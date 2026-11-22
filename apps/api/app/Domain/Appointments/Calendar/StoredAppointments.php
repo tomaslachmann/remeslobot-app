@@ -8,6 +8,8 @@ use App\Domain\Calendar\BookedTime;
 use App\Domain\Calendar\Sources\AppointmentSource;
 use App\Support\Time\TimeRange;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Části termínů člena uložené v `appointment_days`, ve firmě z kontextu. Jako zdroj termínů pro
@@ -89,6 +91,41 @@ final readonly class StoredAppointments implements AppointmentSource
     public function pendingIn(string $workerUserId, array $ranges, array $except): array
     {
         return $this->inStates($workerUserId, $ranges, $except, [AppointmentState::AwaitingTradesman, AppointmentState::AwaitingCustomer]);
+    }
+
+    /**
+     * Jiné čekající termíny téhož pracovníka, se kterými se čekající termíny `$appointmentIds` teď kryjí (aspoň
+     * jednou částí), jedním dotazem pro všechny; v pořadí začátku. Termín, který nečeká, ve výsledku není.
+     *
+     * @param  list<string>  $appointmentIds
+     * @return array<string, list<string>> podle ID termínu
+     */
+    public function pendingOverlaps(array $appointmentIds): array
+    {
+        if ($appointmentIds === []) {
+            return [];
+        }
+        $states = [AppointmentState::AwaitingTradesman->value, AppointmentState::AwaitingCustomer->value];
+        $rows = DB::table('appointment_days as own')
+            ->join('appointment_days as other', function (JoinClause $join) {
+                $join->on('other.worker_user_id', '=', 'own.worker_user_id')
+                    ->on('other.appointment_id', '<>', 'own.appointment_id')
+                    ->whereRaw('other.during && own.during');
+            })
+            ->whereIn('own.appointment_id', $appointmentIds)
+            ->whereIn('own.state', $states)
+            ->whereIn('other.state', $states)
+            ->groupBy('own.appointment_id', 'other.appointment_id')
+            ->orderByRaw('min(lower(other.during))')
+            ->get(['own.appointment_id as own', 'other.appointment_id as other']);
+
+        $overlaps = [];
+        foreach ($rows as $row) {
+            /** @var object{own: string, other: string} $row */
+            $overlaps[$row->own][] = $row->other;
+        }
+
+        return $overlaps;
     }
 
     /**

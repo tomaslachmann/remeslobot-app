@@ -7,9 +7,13 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Calendar\StoredAppointments;
 use App\Domain\Appointments\Consumers\TradesmanQuestions;
+use App\Domain\Appointments\Events\AppointmentRequested;
 use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Appointments\Parties\Party;
+use App\Domain\Events\EventLog;
+use App\Domain\Events\StoredEvent;
 use App\Support\Time\TimeRange;
+use LogicException;
 
 /**
  * Srážku dvou zákazníků parťák nerozhodne sám ani s povolením oblasti (zakladatel 3. 11. 2026:
@@ -26,6 +30,7 @@ final readonly class CollisionGuard
         private LostHolds $lostHolds,
         private StoredAppointments $appointments,
         private Parties $parties,
+        private EventLog $events,
     ) {}
 
     /** @throws Rejection */
@@ -57,5 +62,42 @@ final readonly class CollisionGuard
             : $this->appointments->heldIn($appointment->worker_user_id, $ranges, [$appointment->id]);
 
         return $ids[0] ?? null;
+    }
+
+    /**
+     * Srážky čekajících termínů `$appointments` pro složku myšlení (#352, review #1325 S1): ke každému čekajícímu
+     * termínu nejvýš `$limit` jiných čekajících termínů pracovníka, se kterými se teď kryje a které jako srážku
+     * určila {@see self::collision()}, když jeden z dvojice dostal svůj současný čas (`collides_with_appointment_id`
+     * v posledním `appointment.requested` kteréhokoli z nich). Definice srážky je jen jedna: kdo čas nastavil
+     * (parťák s povolením, zákazník, řemeslník) a v jakém pořadí, ze stavu termínů nepoznat, proto se čte její
+     * výsledek, ne druhá kopie pravidla. Nabídka řemeslníka, kterou si jiný zákazník podrží odkazem, tak srážkou
+     * není; domluvený termín srážku nemá. Překryvy, události i druhé termíny se načtou jedním dotazem pro všechny.
+     *
+     * @param  list<Appointment>  $appointments
+     * @return array<string, list<Appointment>> podle ID termínu, v pořadí začátku; termín bez srážky chybí
+     */
+    public function standing(array $appointments, int $limit): array
+    {
+        $overlaps = $this->appointments->pendingOverlaps(array_map(fn (Appointment $appointment) => $appointment->id, $appointments));
+        if ($overlaps === []) {
+            return [];
+        }
+        $named = array_map(
+            fn (StoredEvent $event) => $event->payload['collides_with_appointment_id'] ?? null,
+            $this->events->latestOf(AppointmentRequested::class, array_values(array_unique([...array_keys($overlaps), ...array_merge(...array_values($overlaps))]))),
+        );
+        $standing = [];
+        foreach ($overlaps as $id => $others) {
+            $colliding = array_values(array_filter($others, fn (string $other) => ($named[$id] ?? null) === $other || ($named[$other] ?? null) === $id));
+            if ($colliding !== []) {
+                $standing[$id] = array_slice($colliding, 0, $limit);
+            }
+        }
+        if ($standing === []) {
+            return [];
+        }
+        $loaded = Appointment::query()->whereIn('id', array_merge(...array_values($standing)))->get()->keyBy('id');
+
+        return array_map(fn (array $ids) => array_map(fn (string $other) => $loaded->get($other) ?? throw new LogicException("Termín {$other} srážky chybí."), $ids), $standing);
     }
 }

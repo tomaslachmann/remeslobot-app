@@ -45,6 +45,9 @@ use Closure;
  *   stropem nesmí nabídnout ani provést. `WatcherSpendingCapTest` drží pevný seznam nástrojů Hlídače, takže
  *   nový nástroj je vědomé rozhodnutí o tvrdém stropu.
  *
+ * TODO(#495): rytmus dne (#76) chce drobnosti až cestou („ozvu se, až nastartuješ“, návrh 9a). Signál, že řemeslník
+ *   vyjel, dá až mobil a další zastávka; do té doby je ranní porada říká na konci přehledu dne (`instructions.md`).
+ *
  * S řemeslníkem mluví Hlídač otázkou (`ask_for_decision`) a oznámením (`notify_tradesman`), obojí bez schválení
  * (#1157). Obojí smí i nad tvrdým stropem: jde řemeslníkovi, ne zákazníkovi (#196), a nestojí nic navíc. Svou kartu,
  * která přestala platit, vezme zpátky (`withdraw_own_proposal`, #1171) a větu k tomu nechá řemeslníkovi v Rozhovoru

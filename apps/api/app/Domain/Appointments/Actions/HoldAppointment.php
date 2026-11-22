@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\RequestUntilGranted\RequestUntilGranted;
 use App\Domain\Appointments\Booking\CollisionGuard;
@@ -38,7 +39,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * nese srážku a řemeslník dostane otázku s návrhem řešení. Čas domluveného termínu odmítne
  * databáze (`time_taken`).
  */
-final readonly class HoldAppointment implements Action, ConcernsCustomer, RequestUntilGranted
+final readonly class HoldAppointment implements Action, ConcernsCustomer, ConcernsJob, RequestUntilGranted
 {
     /**
      * @param  list<TimeRange>  $during  části termínu, u zaměření jedna
@@ -53,6 +54,11 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Reques
     public function customerId(): string
     {
         return JobCustomer::of($this->jobId);
+    }
+
+    public function jobId(): string
+    {
+        return $this->jobId;
     }
 
     /** @throws Rejection */

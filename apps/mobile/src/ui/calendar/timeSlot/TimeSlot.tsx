@@ -1,39 +1,53 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { Avatar } from '@/ui/identity/avatar/Avatar';
 import { calendarSizes, colors, radii, spacing, textColorStyle, typography } from '@/ui/theme';
-import { slotLooks, slotOutline, type SlotLookName } from '@/ui/calendar/slotLook/slotLooks';
+import { slotLookOf, slotOutline, type SlotLookName } from '@/ui/calendar/slotLook/slotLooks';
 
 type Props = {
-  /** Začátek a konec („7:30“, „14:00“). */
+  /** Začátek a konec („7:30“, „14:00“); volno mezi termíny ukazuje jen začátek. */
   start: string;
-  end: string;
-  /** Kdo („Horáková“). */
+  end?: string;
+  /** Kdo a kde („Svoboda · Bubeneč“), u volna co („Volno do večera“). */
   title: string;
+  /** Totéž, jak to řekne čtečka („Svoboda, Bubeneč“); bez něj přečte `title`. */
+  spokenTitle?: string;
   /** Co („Pokládka vinylu · práce“). */
   detail?: string;
   /** Totéž, jak to řekne čtečka („Pokládka vinylu, práce“); bez něj přečte `detail`. */
   spokenDetail?: string;
   look: SlotLookName;
+  /** Čí termín je: plocha v jeho barvě a s iniciálou avatar (návrh 7f); bez něj vzhled jen podle stavu. */
+  person?: { readonly id: string; readonly initial?: string };
 };
 
 /**
  * Termín v dni (návrh 7f, „Co mám zítra?“): vlevo začátek a konec, vpravo plocha s tím, kdo
- * a co. Domluvený termín má plný podklad, návrh obrys a slovo „návrh“. Čtečka přečte termín
- * jako jeden celek: „od 13:00 do 14:00, Horáková, …“.
+ * a co, u člověka s iniciálou jeho avatar. Domluvený termín má plný podklad, návrh obrys
+ * a slovo „návrh“, volno šedou plochu. Čtečka přečte termín jako jeden celek: „od 13:00 do
+ * 14:00, Horáková, …“.
  */
-export function TimeSlot({ start, end, title, detail, spokenDetail = detail, look }: Props) {
-  const tone = slotLooks[look];
-  const spoken = [`od ${start} do ${end}`, title, spokenDetail, tone.note].filter(Boolean).join(', ');
+export function TimeSlot({ start, end, title, spokenTitle = title, detail, spokenDetail = detail, look, person }: Props) {
+  const tone = slotLookOf(look, person?.id);
+  const spoken = [end === undefined ? `od ${start}` : `od ${start} do ${end}`, spokenTitle, spokenDetail, tone.note].filter(Boolean).join(', ');
 
   return (
     <View accessible accessibilityLabel={spoken} style={styles.row}>
       <View style={styles.times}>
         <Text style={styles.start}>{start}</Text>
-        <Text style={styles.end}>{end}</Text>
+        {end === undefined ? null : <Text style={styles.end}>{end}</Text>}
       </View>
       <View style={[styles.tile, { backgroundColor: tone.fill }, slotOutline(tone)]}>
-        <Text style={[styles.title, textColorStyle(tone.title)]}>{title}</Text>
-        {detail ? <Text style={[styles.detail, textColorStyle(tone.detail)]}>{detail}</Text> : null}
-        {tone.note ? <Text style={[styles.note, textColorStyle(tone.detail)]}>{tone.note}</Text> : null}
+        {person?.initial ? (
+          // Jméno řekne celý termín, avatar je pro oko.
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Avatar kind="person" personId={person.id} initials={person.initial} name={title} size="small" ring="paper" />
+          </View>
+        ) : null}
+        <View style={styles.text}>
+          <Text style={[styles.title, textColorStyle(tone.title)]}>{title}</Text>
+          {detail ? <Text style={[styles.detail, textColorStyle(tone.detail)]}>{detail}</Text> : null}
+          {tone.note ? <Text style={[styles.note, textColorStyle(tone.detail)]}>{tone.note}</Text> : null}
+        </View>
       </View>
     </View>
   );
@@ -44,7 +58,8 @@ const styles = StyleSheet.create({
   times: { minWidth: calendarSizes.timeColumn },
   start: { ...typography.calloutStrong, color: colors.text.ink },
   end: { ...typography.note, color: colors.text.gray },
-  tile: { flex: 1, borderRadius: radii.field, paddingVertical: spacing.m, paddingHorizontal: spacing.ml },
+  tile: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.m, borderRadius: radii.field, paddingVertical: spacing.m, paddingHorizontal: spacing.ml },
+  text: { flex: 1 },
   title: typography.calloutStrong,
   detail: typography.footnote,
   note: typography.caption,

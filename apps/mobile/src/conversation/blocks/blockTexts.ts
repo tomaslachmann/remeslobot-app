@@ -3,6 +3,17 @@ import type { BlockSlots, BlockType } from './blockModule';
 
 type UnknownSource = BlockSlots<'free_time'>['unknown'][number];
 
+/** Jakou část pracovního dne volné okno zabírá; server ho počítá z pracovní doby (#602). */
+export type WindowExtent = NonNullable<BlockSlots<'free_time'>['windows'][number]['extent']>;
+
+/** Mezera dne podle toho, kde končí: do konce pracovní doby „do večera“, jinak do kdy (návrh 7f). */
+const freeUntil: Readonly<Record<WindowExtent, (end: string) => string>> = {
+  whole_day: () => 'Volno do večera',
+  until_end: () => 'Volno do večera',
+  from_start: (end) => `Volno do ${end}`,
+  part: (end) => `Volno do ${end}`,
+};
+
 /** Části kalendáře, o kterých Bára zatím neví (`unknown` v bloku volna, #79, #80). */
 const unknownSources: Readonly<Record<UnknownSource, string>> = { busy_time: 'o tvých soukromých věcech', absence: 'o tom, kdy nejsi v práci' };
 
@@ -12,6 +23,10 @@ const isNamedSource = (source: string) => Object.hasOwn(unknownSources, source);
 /** Texty bloků kalendáře a návštěv v rozhovoru na jednom místě (návrh 7f). */
 export const blockTexts = {
   emptyDay: 'Nic v kalendáři',
+  /** Odkud den je, vpravo v hlavičce (návrh 7f). */
+  fromCalendar: 'z kalendáře',
+  /** Mezera mezi termíny dne („Volno do večera“, „Volno do 12:00“); starší blok bez `extent` řekne do kdy. */
+  freeUntil: (extent: WindowExtent | undefined, end: string) => freeUntil[extent ?? 'part'](end),
   emptyWeek: 'Celý týden nic v kalendáři',
   emptyMonth: 'Celý měsíc nic v kalendáři',
   /** Den měsíce bez termínů pro čtečku: neznámé není volné, proto ne „volno“. */

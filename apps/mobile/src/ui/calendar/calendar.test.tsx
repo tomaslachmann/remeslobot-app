@@ -31,6 +31,22 @@ it('termín dne: čtečka dostane popisek bez oddělovače, když ho blok podá 
   expect(labels(slot)).toEqual(['od 7:30 do 14:00, Svoboda, Pokládka, práce']);
 });
 
+it('termín člověka: avatar s iniciálou je pro oko, čtečka přečte jméno a místo jednou; volno jen od kdy (#602)', async () => {
+  const slot = await renderNative(<TimeSlot start="7:30" end="14:00" title="Svoboda · Bubeneč" spokenTitle="Svoboda, Bubeneč" look="agreed" person={{ id: 'svoboda', initial: 'S' }} />);
+  const free = await renderNative(<TimeSlot start="14:00" title="Volno do večera" look="free" />);
+
+  expect(textsOf(slot)).toEqual(['7:30', '14:00', 'S', 'Svoboda · Bubeneč']);
+  expect(labels(slot)).toEqual(['od 7:30 do 14:00, Svoboda, Bubeneč']);
+  expect(textsOf(free)).toEqual(['14:00', 'Volno do večera']);
+  expect(labels(free)).toEqual(['od 14:00, Volno do večera']);
+});
+
+it('termín člověka bez iniciály avatar nemá', async () => {
+  const slot = await renderNative(<TimeSlot start="7:30" end="14:00" title="Svoboda" look="proposed" person={{ id: 'svoboda' }} />);
+
+  expect(textsOf(slot)).toEqual(['7:30', '14:00', 'Svoboda', 'návrh']);
+});
+
 it('řádek s datem: čtečka přečte větu od bloku místo dlaždice a zkratek, bez popisku jen nadpis', async () => {
   const row = await renderNative(<DateRow when="today" tile={{ label: 'PO', number: '2' }} spoken="pondělí 2. listopadu, od 7:00 do 17:00" title="7:00–17:00" />);
   const visit = await renderNative(
@@ -56,6 +72,19 @@ it('týden je obrázek: čtečka ho přeskočí celý i s legendou', async () =>
   );
 
   expect(textsOf(week)).toEqual(['čt', '29', 'domluveno', 'návrh']);
+  expect(labels(week)).toEqual([]);
+});
+
+it('legenda týdne: nejdřív lidé se jménem, pak slova stavů; čtečka ji přeskočí (#602)', async () => {
+  const week = await renderNative(
+    <WeekGrid
+      legend={['proposed']}
+      people={[{ id: 'svoboda', name: 'Svoboda' }, { id: 'horakova', name: 'Horáková' }]}
+      days={[{ key: '29', dayName: 'čt', dayNumber: '29', today: false, bars: [{ key: 'a', top: 0, height: 0.5, look: 'agreed', personId: 'svoboda' }] }]}
+    />,
+  );
+
+  expect(textsOf(week)).toEqual(['čt', '29', 'Svoboda', 'Horáková', 'návrh']);
   expect(labels(week)).toEqual([]);
 });
 

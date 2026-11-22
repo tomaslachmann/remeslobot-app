@@ -7,8 +7,11 @@ import type { BadgeKindName } from '@/ui/status/badge/badgeKinds';
  * text, řádky a součet, které podá obrazovka.
  */
 export type CardContent = {
-  /** Hlavička: ikona, název („Faktura 2026-042“), odznak stavu („Koncept“) a název větou pro čtečku, když se napsaný nedá přečíst („26. 10. – 1. 11.“). */
-  readonly header?: { readonly icon?: IconName; readonly title: string; readonly badge?: BadgeKindName; readonly spoken?: string };
+  /**
+   * Hlavička: ikona, název („Faktura 2026-042“), odznak stavu („Koncept“), název větou pro čtečku, když se napsaný nedá přečíst
+   * („26. 10. – 1. 11.“), a šedá poznámka vpravo, odkud karta je („z kalendáře“).
+   */
+  readonly header?: { readonly icon?: IconName; readonly title: string; readonly badge?: BadgeKindName; readonly spoken?: string; readonly note?: string };
   /** Řádky nad textem bez oddělovačů, když karta nejdřív říká, komu a kudy (`ListRow`, 7j). */
   readonly lead?: readonly ReactElement[];
   /** Slova někoho jiného nad textem, odlišená podkladem, ať se nepletou s tím, co říká karta. */

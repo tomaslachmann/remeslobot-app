@@ -5,6 +5,7 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\ClaimChecks\Facts\TradesmanWords;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
@@ -15,6 +16,7 @@ use App\Domain\Assistant\Sources\Cue\CueSource;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\Question\Contents\AppointmentTime\TimeContent;
 use App\Domain\Rooms\InitiatedBy;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
@@ -39,6 +41,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | myšlení po odpovědi řemeslníka předá jeho slova zákazníkovi | kontrola dostane podklad `tradesman_words` se slovy, otázkou a časem odpovědi; zpráva odejde bez další karty |
  * | řemeslník odpoví večer a myšlení běží až ráno | podklad nese den a čas odpovědi v pásmu firmy, ne čas zamyšlení; tutéž hodnotu má model ve složce |
  * | otázka s příkazem, který po odpovědi neprošel (`failed`), slova na kartě má | myšlení se probudí, podklad `tradesman_words` se nedá |
+ * | karta s časem (`appointment_time`) zodpovězená vlastními slovy | `question` v podkladu je znění pro člověka (`plainQuestion`), bez „confirm“ a ID termínu |
  * | řemeslník ťukl na možnost z karty | podklad nese možnost i otázku, na kterou odpovídal |
  * | kontrola najde, co řemeslník neřekl | nic neodejde |
  * | další zamyšlení z jiného podnětu po téže odpovědi | podklad `tradesman_words` kontrola nedostane (odpověď z dřívějšího tahu oporou není) |
@@ -197,4 +200,18 @@ it('otázka s příkazem, který po odpovědi neprošel: slova na kartě zůstal
     expect($card->outcome)->toBe(SettlementOutcome::Failed)
         ->and($card->answerWords())->toBe('remember')
         ->and($facts)->toBe([1, []]);
+});
+
+it('otázka v podkladu je znění pro člověka: u karty s časem bez pokynů pro Báru a bez ID termínu', function () {
+    $appointment = '0190a0a0-0000-7000-8000-000000000001';
+    $payload = ['kind' => TimeContent::NAME, 'appointment_id' => $appointment, 'version' => 1, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']], 'held_parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]];
+    $card = Proposals::id(Proposals::send($this->company, Proposals::make('question', $payload, $this->room)));
+    expect(Proposals::answer($this->company, $this->tradesman, $card, ['text' => 'Radši ve čtvrtek v deset.'])->ok())->toBeTrue();
+
+    $words = CompanyContext::run($this->company->id, fn () => app(TradesmanWords::class)->of(Proposals::load($this->company, $card)));
+    $plain = (new TimeContent)->plainQuestion($payload);
+
+    expect($plain)->not->toBeNull()
+        ->and($words['content'] ?? null)->toBe(['said' => 'Radši ve čtvrtek v deset.', 'question' => $plain])
+        ->and($plain)->not->toContain('confirm')->not->toContain($appointment);
 });

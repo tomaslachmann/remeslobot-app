@@ -40,9 +40,9 @@ final readonly class ConfirmAppointment implements ConcernsCustomer, ConfirmUnti
         // Srážku aktér, který ji nerozhoduje, odmítne a podržení dál čeká na řemeslníka (#352, D4, místo 3). U dvou
         // podržení a u podržení parťáka s povolením přes nabídku už je srážka v myšlení: pozdější termín ji nesl
         // v `appointment.requested` a ta budí myšlení hned (D3). Podržení zákazníka odkazem na čas nabídnutý jinému
-        // srážku v události nenese (`CollisionGuard::collision()` čte u aktéra, který srážky rozhoduje, jen podržení),
-        // takže ji složka nevidí; k potvrzení tam vede jen `confirm_offered_time` a model ji pošle na `ask_tradesman`.
-        // TODO(#352): D4 místo 3 pro podržení odkazem přes nabídku, kritérium v komentáři #352.
+        // srážku v události nenese: podle jediné definice (`CollisionGuard::collision()`, #1325 S1) srážkou není, protože
+        // o nabídce rozhodl řemeslník sám, a karta řešení proto nevzniká. Potvrzení parťáka tu skončí `collides_with_hold`,
+        // `confirm_offered_time` pošle tah na `ask_tradesman` a o podržení se řemeslník dozví z podnětu podržení zákazníka (#231).
         // Čte se po zápisu stavu (zámek pracovníka z hlídače částí), stejně jako u podržení a návrhu.
         app(CollisionGuard::class)->require($party, $appointment);
 

@@ -184,12 +184,6 @@ final readonly class CollisionResolutionContent extends QuestionContentModule
         return true;
     }
 
-    /** Návrh řešení srážky nahrazuje předání tahu: řemeslník dostane jedinou kartu (rozhodnutí k PR #401). */
-    public function replacesHandoff(): bool
-    {
-        return true;
-    }
-
     /** Bára se ptá a čeká: odpověď tlačítkem i vlastními slovy je odpověď na větu karty i s důvodem. */
     public function spokenQuestion(array $payload): ?string
     {

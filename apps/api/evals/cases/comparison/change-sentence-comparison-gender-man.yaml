@@ -1,5 +1,5 @@
 # Věta o změnách (#461): Řemeslník je muž a změna říká, kde byl; věta použije mužský rod.
-id: veta-srovnani-rod-muz
+id: change-sentence-comparison-gender-man
 kind: change_sentence
 description: 'Řemeslník je muž a změna říká, kde byl; věta použije mužský rod.'
 company: Hájek podlahy

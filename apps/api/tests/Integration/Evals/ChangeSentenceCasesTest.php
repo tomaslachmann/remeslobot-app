@@ -95,7 +95,7 @@ it('případ srovnání bez nápovědy ve změnách: rod řemeslnice je v datech
     config(['ai.evals.change_sentence_variants' => [['name' => 'a', 'model' => 'claude-haiku-5-5', 'thinking' => 'off', 'effort' => 'low']]]);
     $model = ScriptedModel::swap(['sentence' => [ChangeSentences::reply('Od včerejška máš u Horáka návštěvu.')]]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['veta-srovnani-rod-zena-bez-napovedy']]);
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['change-sentence-comparison-gender-woman-no-hint']]);
 
     $data = ChangeSentences::data(ChangeSentences::prompts($model)[0]);
     expect($data['tradesman_name'])->toBe('Petra Hájková')

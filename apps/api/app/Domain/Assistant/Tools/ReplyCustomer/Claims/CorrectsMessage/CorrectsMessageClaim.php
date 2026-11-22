@@ -16,9 +16,12 @@ use Illuminate\Support\Str;
  * Tvrzení `corrects_message` (návrh §2.2 `corrects_message_id`, #633): odpověď opravuje dřívější
  * zprávu Báry. Oporu dá jen zpráva, kterou Bára psala zákazníkovi tahu ({@see ScriptContent::$personId})
  * a která odešla nebo možná odešla ({@see RoomMessage::mayHaveLeft()}); zakladatel 14. 11. 2026: „Jen odeslané
- * zprávy Báry (Recommended)“. Příchozí zpráva, zpráva řemeslníka, zpráva, která nikdy neodešla, zpráva
- * jiné místnosti ani jiné firmy oporu nedá a všechny dopadnou stejně, model se nedozví, jestli cizí zpráva
- * existuje. Firma je vždy z tahu (RLS), nikdy z tvrzení modelu.
+ * zprávy Báry (Recommended)“. Zákazník tahu má jedinou místnost (`rooms` je unikátní podle firmy a člověka,
+ * přiřazení i sloučení zprávy do ní přesunou a přesměrovaná místnost se na ni přeloží, `MoveMessages`), takže
+ * porovnání zákazníka zprávy se zákazníkem tahu je porovnání místnosti. Příchozí zpráva, zpráva řemeslníka,
+ * zpráva, která nikdy neodešla, zpráva místnosti jiného člověka (i místnosti bez člověka) ani jiné firmy oporu
+ * nedá a všechny dopadnou stejně, model se nedozví, jestli cizí zpráva existuje. Firma je vždy z tahu (RLS),
+ * nikdy z tvrzení modelu.
  *
  * Oprava jde vždy ke schválení (#84, návrh §2.2), trvale: třída rizika jako u slevy z řemeslníkových slov
  * (`RelayedDiscountClaim`), takže odpověď s opravou jde na kartu, i když by jinak odešla sama, a krok brány
@@ -27,10 +30,12 @@ use Illuminate\Support\Str;
  *
  * Pravidlo: povolení oblasti opravu bez karty nikdy nepustí, ani po samostatnosti (#58); tenhle typ
  * povolení dostat nesmí (manažer 14. 11. 2026 v #633: „Vždy schválení“ platí i po #58).
- * TODO(#84): historie místnosti v kontextu tahu ID zpráv nenese, model zatím nemá čím opravu označit;
- * omluvu a zobrazení opravy s odkazem na původní zprávu řeší #84. „Vždy schválení“ dnes drží jen u opravy
- * s tímhle tvrzením: oprava bez něj je pro bránu obyčejná odpověď a může odejít sama. #84 musí zajistit,
- * aby oprava bez tvrzení sama neodešla.
+ *
+ * Kdy se Bára spletla, pozná model, ne kód (#84, ADR 0041): id opravované zprávy vidí v historii místnosti
+ * (`RoomTurnSubject::describe`), a opravu, která tvrzení nemá, najde kontrolní volání (`CustomerReplyCheck`) i bez
+ * omluvy podle toho, co Bára zákazníkovi dřív poslala (`assistant_said`): model dostane nález a další pokus, takže
+ * oprava bez tvrzení sama neodejde. Popis tvrzení i nález mu řeknou, ať opravu pošle s tvrzením a nevynechá ji. Původní zpráva se nemění
+ * ani nemaže; oprava je nová zpráva a odkaz na původní nese ve svých tvrzeních (`room_messages.claims`).
  */
 final readonly class CorrectsMessageClaim implements ClaimKind, ConfirmUntilGranted
 {
@@ -44,8 +49,8 @@ final readonly class CorrectsMessageClaim implements ClaimKind, ConfirmUntilGran
     public function schema(): array
     {
         return StrictSchema::object([
-            'kind' => ['type' => 'string', 'enum' => [self::NAME], 'description' => 'Odpověď opravuje dřívější zprávu, kterou zákazník od nás dostal. Oprava počká na souhlas řemeslníka.'],
-            'message_id' => ['type' => 'string', 'description' => 'id tvé zprávy v této místnosti, která zákazníkovi odešla a kterou opravuješ. Opravu napiš vlastními slovy, bez {claim:n}.'],
+            'kind' => ['type' => 'string', 'enum' => [self::NAME], 'description' => 'Odpověď opravuje tvou dřívější zprávu zákazníkovi, ve které byla chyba: omluv se a řekni, co platí. Oprava počká na souhlas řemeslníka. Když kontrola najde opravu bez tohoto tvrzení, pošli ji znovu s ním: opravu nevynechávej a opravený údaj bez něj neposílej. Když id zprávy nemáš, zeptej se řemeslníka.'],
+            'message_id' => ['type' => 'string', 'description' => 'id tvé zprávy z historie této místnosti, která zákazníkovi odešla a kterou opravuješ. Opravu napiš vlastními slovy, bez {claim:n}; opravený údaj (cena, termín) potřebuje vlastní tvrzení jako jinde.'],
         ]);
     }
 

@@ -16,10 +16,10 @@ final class SenderScreens extends NamedRegistry
     /**
      * Jméno prvního modulu, který odesílatele vyřadí, jinak `null`.
      */
-    public function excluding(Identifier $sender): ?string
+    public function excluding(Identifier $sender, ?string $recipientUserId): ?string
     {
         foreach ($this->all() as $screen) {
-            if ($screen->excludes($sender)) {
+            if ($screen->excludes($sender, $recipientUserId)) {
                 return $screen->name();
             }
         }

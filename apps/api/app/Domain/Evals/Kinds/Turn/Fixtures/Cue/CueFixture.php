@@ -17,9 +17,10 @@ use RuntimeException;
 
 /**
  * `fixtures.cue`: podnět, který probudí myslící tah nad subjektem případu (CONTEXT: Podnět), tedy důvod, proč se
- * Bára nad složkou zamyslí. Zakládá ho stejná akce jako v aplikaci ({@see RecordCue}); události seedu se
- * v běhu nezpracují, takže podnět, který by jinak založil konzument, musí být tady. Seed jde jako poslední, ať
- * je složka hotová, než na ni přijde řada.
+ * Bára nad složkou zamyslí. Zakládá ho stejná akce jako v aplikaci ({@see RecordCue}). Události seedu se před
+ * měřeným tahem samy nezpracují, takže podnět, který by jinak založil konzument, musí být tady. Výjimkou jsou
+ * případy se seedy `decided` a `returned`: ty konzumenty pouští už v seedu, z jejich událostí vzniknou i skutečné
+ * podněty a tah vezme je i tenhle. Seed jde jako poslední, ať je složka hotová, než na ni přijde řada.
  *
  * ```yaml
  * cue: true

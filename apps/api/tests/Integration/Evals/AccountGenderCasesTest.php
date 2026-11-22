@@ -33,19 +33,19 @@ it('správný rod projde, i nejistý „unknown“', function (string $case, str
 
     expect($result['passed'])->toBeTrue()->and($result['details']['gender'])->toBe($gender);
 })->with([
-    'řemeslnice' => ['rod-zena', 'female'],
-    'řemeslník s titulem' => ['rod-muz-s-titulem', 'male'],
-    'jméno pro muže i ženy' => ['rod-nejasny', 'unknown'],
+    'řemeslnice' => ['account-gender-woman', 'female'],
+    'řemeslník s titulem' => ['account-gender-man-with-title', 'male'],
+    'jméno pro muže i ženy' => ['account-gender-unclear', 'unknown'],
 ]);
 
 it('špatný rod případ shodí a report ho jmenuje', function () {
-    $result = genderCase('rod-nejasny', '{"gender":"male"}');
+    $result = genderCase('account-gender-unclear', '{"gender":"male"}');
 
     expect($result['passed'])->toBeFalse()->and($result['failures'])->toBe(['gender: „male“, čekáno unknown']);
 });
 
 it('odpověď mimo tvar případ shodí', function () {
-    $result = genderCase('rod-zena', '{"gender":"other"}');
+    $result = genderCase('account-gender-woman', '{"gender":"other"}');
 
     expect($result['passed'])->toBeFalse()->and($result['failures'][0])->toStartWith('volání selhalo: Odpověď neodpovídá schématu');
 });

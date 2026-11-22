@@ -16,8 +16,10 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\TurnCardCap;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\CompletesPayload;
+use App\Domain\Proposals\Types\DecisionCardType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Json\CanonicalJson;
 use Carbon\CarbonImmutable;
@@ -37,6 +39,9 @@ use Carbon\CarbonImmutable;
  * vyplní, kdo návrh zakládá (otázka z volání nástroje tahu, `TurnQuestion`); částečný unikátní index ho
  * drží i při souběhu.
  * Nástupce při nahrazení (#397) projde: předchůdce je v téže transakci už stažený.
+ *
+ * Denní strop karet z myšlení (#248): nová karta druhu {@see DecisionCardType} z tahu jde přes port {@see TurnCardCap},
+ * který ji na plném stropu odmítne. Nástupce a obnovená otázka kartu nepřidávají, strop je nehlídá.
  *
  * Obsah návrhu je ve vstupu příkazu. U poznámky od zákazníka jsou to slova, která jde nechat
  * zapomenout, proto akce nese {@see ForgettableRecordInput}: vyprázdnit jde jen vstup záznamu
@@ -110,6 +115,9 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         $waiting = $groupKey === null ? null : Proposal::query()->where('group_key', $groupKey)->whereIn('status', ProposalStatus::open())->value('id');
         if (is_string($waiting)) {
             throw new Rejection(self::ALREADY_PENDING, 'Stejný návrh už čeká na odpověď.', ['pending_proposal_id' => $waiting]);
+        }
+        if ($this->turnId !== null && $prior === null && $restored === null && $type instanceof DecisionCardType) {
+            app(TurnCardCap::class)->admit($this->turnId, $context);
         }
         // Podpis určuje obsah (příkaz s penězi); příznak volajícího ho jen přidá.
         $requiresSignature = $this->requiresSignature || $type->requiresSignature($payload);

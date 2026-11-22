@@ -30,7 +30,7 @@ use Tests\Support\Risk\CommitToCustomer;
 use Tests\Support\Risk\RiskTool;
 
 /*
- * Katalog nástrojů a režimy (#345, návrh §1.3, §1.7, §2.1): stropy volání podle režimu, jeden
+ * Katalog nástrojů a režimy (#345, návrh §1.3, §1.7, §2.1): jeden
  * nástroj na odpověď v režimech zákazníka, rozpočet strict schémat každého režimu a v režimech
  * zákazníka jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen
  * `relay_customer_note`, `create_enquiry` (#445), `save_customer_contact` (#804), `save_job_address` (#866)
@@ -42,20 +42,21 @@ use Tests\Support\Risk\RiskTool;
  * dnes registrovaný `customer`, `tradesman`, `dictation` (bez nástrojů, #268) a `watcher` (kostra,
  * #222): `phone` test ověří, až se jeho režim zaregistruje.
  */
-const MODE_CALL_LIMITS = ['customer' => 20, 'phone' => 20, 'tradesman' => 8, 'dictation' => 0, 'watcher' => 20, 'drawer_search' => 12];
+/** Rada k počtu volání (#1189, #1272); strop volání režimy nemají, tah hlídá pojistka kol jádra (#1274). */
+const MODE_CALL_ADVICE = ['customer' => 5, 'phone' => 5, 'tradesman' => null, 'dictation' => null, 'watcher' => 6, 'drawer_search' => null];
 
 /** Režimy zákazníka: jeden nástroj na odpověď modelu (návrh §1.3). */
 const CUSTOMER_MODES = ['customer', 'phone'];
 
-it('strop volání a paralelní volání registrovaných režimů: zákazník 20 a jedno na odpověď (telefon 20 a řemeslník 8 až s jejich režimem)', function () {
+it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a jedno na odpověď, Hlídač rada po 6', function () {
     $registry = app(TurnModes::class);
     $modes = array_combine($registry->names(), $registry->all());
-    $limits = array_map(fn (TurnMode $mode) => $mode->toolCallLimit(), $modes);
+    $limits = array_map(fn (TurnMode $mode) => $mode->toolCallAdvice(), $modes);
     $parallel = array_map(fn (TurnMode $mode) => $mode->parallelToolCalls(), array_intersect_key($modes, array_flip(CUSTOMER_MODES)));
 
     expect($modes)->toHaveKey('customer')
-        ->and($limits)->toBe(array_intersect_key(MODE_CALL_LIMITS, $limits))
-        ->and(array_diff_key($limits, MODE_CALL_LIMITS))->toBe([])
+        ->and($limits)->toBe(array_intersect_key(MODE_CALL_ADVICE, $limits))
+        ->and(array_diff_key($limits, MODE_CALL_ADVICE))->toBe([])
         ->and(array_filter($parallel))->toBe([]);
 });
 
@@ -66,7 +67,7 @@ it('strop volání a paralelní volání registrovaných režimů: zákazník 20
  * customer a phone“) a `list_free_slots` (#435) jsou v režimech zákazníka. Samostatný `propose_*` v1 nemá
  * (G4): návrh vzniká rozhodnutím brány „navrhni“, explicitní `propose_*` přijdou s doménami
  * (#1160, #48). Dohodu z věty řemeslníka navrhuje `propose_rule` (#261), jen v režimu řemeslník. `reply_customer` (#623) je zatím jen v režimu zákazník: telefon přinese #632;
- * řemeslník má vlastní `draft_customer_message` (#631) a paměť si zapisuje a zapomíná jen s ním (`remember`, #872; `forget_memory`, #905). `skip_customer_reply` (#827) projde jen v navazujícím tahu, stejně jako jiný čas podržení `suggest_other_time` (#1073). Nabídnutý čas na „ano“ zákazníka potvrdí `confirm_offered_time` (#1083), jen v režimu zákazník. Odvolaný podržený termín zákazníka uvolní `withdraw_held_time` (#1210), taky jen v režimu zákazník.
+ * řemeslník má vlastní `draft_customer_message` (#631) a paměť si zapisuje a zapomíná s ním (`remember`, #872; `forget_memory`, #905); drobnost, které si všimla sama, si zapíše i Hlídač (`remember`, #1221). `skip_customer_reply` (#827) projde jen v navazujícím tahu, stejně jako jiný čas podržení `suggest_other_time` (#1073). Nabídnutý čas na „ano“ zákazníka potvrdí `confirm_offered_time` (#1083), jen v režimu zákazník. Odvolaný podržený termín zákazníka uvolní `withdraw_held_time` (#1210), taky jen v režimu zákazník.
  * Zákaz kontaktu „nepište mi“ zapíše `refuse_contact` (#1038) v režimech zákazníka a telefonu.
  * Rozhodnutí myslícího tahu `stay_silent` a `revisit_at` (#1092) má jen Hlídač.
  * Zápis poptávky (#1197) má zákazník a telefon `update_enquiry_brief`, řemeslník a Hlídač `update_job_brief` (#715).
@@ -86,7 +87,7 @@ const MODE_TOOLS = [
     'tradesman' => ['ask_for_decision', 'close_handoff', 'draft_customer_message', 'forget_memory', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_record', 'get_total', 'get_week_schedule', 'list_records', 'list_visits', 'name_person', 'propose_rule', 'remember', 'search_records', 'update_job_brief', 'withdraw_proposal'],
     'customer' => ['ask_tradesman', 'confirm_offered_time', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'propose_room_assignment', 'refuse_contact', 'relay_customer_note', 'reply_customer', 'save_customer_contact', 'save_job_address', 'skip_customer_reply', 'suggest_other_time', 'update_enquiry_brief', 'withdraw_held_time'],
     'phone' => ['ask_tradesman', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'refuse_contact', 'relay_customer_note', 'update_enquiry_brief'],
-    'watcher' => ['ask_for_decision', 'get_day_schedule', 'get_record', 'get_week_schedule', 'list_records', 'notify_tradesman', 'propose_collision_resolution', 'resend_message', 'revisit_at', 'search_records', 'send_customer_template', 'stay_silent', 'update_job_brief', 'wake_subject', 'withdraw_message', 'withdraw_own_proposal'],
+    'watcher' => ['ask_for_decision', 'get_day_schedule', 'get_record', 'get_week_schedule', 'list_records', 'notify_tradesman', 'propose_collision_resolution', 'remember', 'resend_message', 'revisit_at', 'search_records', 'send_customer_template', 'stay_silent', 'update_job_brief', 'wake_subject', 'withdraw_message', 'withdraw_own_proposal'],
     'dictation' => [],
     'drawer_search' => ['answer_search', 'get_record', 'get_total', 'list_records', 'search_records'],
 ];

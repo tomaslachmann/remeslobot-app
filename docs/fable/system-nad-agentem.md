@@ -325,12 +325,12 @@ Běží v Laravelu (`App\Domain\Crystallization\Stabilizer`), čistá funkce `(S
 - Zamčení řemeslníkem (ťuknutí na slot) je stav `zamceny`: posílá se modelu jako „locked“, kód změnu ignoruje vždy.
 - **Deterministická pravidla nad strukturovanou hodnotou** (ne nad textem): čas termínu v rozmezí 0:00–5:59 je vždy nejasný slot s možnostmi „v noci“ a „odpoledne + 12 h“ a otázkou po domluvení; čas termínu v minulosti je nejasný; množství ≤ 0 je nejasné. Kód tu pracuje jen s číslem, které model vrátil.
 
-Částky: `Totals::preview(Block, PriceList)` v PHP (N14): položky z ceníku cenou ceníku, volný text cenou řečenou, celkem přes `DocumentTotals` (ADR 0039) s `price_basis` a DPH firmy. Náhled je označený jako náhled; závazek vzniká až vystavením.
+Částky: `Totals::preview(Block, PriceList)` v PHP (N14): položky z ceníku cenou ceníku (ve faktuře řečenou cenou, když ji řemeslník řekl jinou; řádek ji nese vedle ceny ceníku, #1162), volný text cenou řečenou, celkem přes `DocumentTotals` (ADR 0039) s `price_basis` a DPH firmy. Náhled je označený jako náhled; závazek vzniká až vystavením.
 
 ### 3.4 Výslovné opravy, nejasnosti a ceny
 
 - Oprava mění právě jeden slot; položka `opravy` se dvěma sloty se zahodí celá a kód se po domluvení zeptá.
-- Řečená cena u položky ceníku: pokud `cena_recena` existuje a liší se od ceníku, kód **nic nepřepočítá** a vytvoří nejasný slot s otázkou „Vinyl: ceník 350 Kč/m², řekl jsi 380. Kterou?“; odpověď „380“ je jednorázová (`origin: said`), odpověď „změň ceník“ je návrh schválení změny ceníku. Pásmo věrohodnosti se **nepoužívá**; doporučení v K4.
+- Řečená cena u položky ceníku: pokud `cena_recena` existuje a liší se od ceníku, kód **nic nepřepočítá** a vytvoří nejasný slot s otázkou „Vinyl: ceník 350 Kč/m², řekl jsi 380. Kterou?“; odpověď „380“ je jednorázová (`origin: said`), odpověď „změň ceník“ je návrh schválení změny ceníku. Pásmo věrohodnosti se **nepoužívá**; doporučení v K4. Zúženo 18. 11. 2026 (#1162): otázka je jen u diktátu položky ceníku; ve faktuře se řečená cena vezme bez otázky, platí jen pro tu fakturu a řádek ji označí vedle ceny ceníku.
 - Vztah ceny k řádku (`za_jednotku`, `za_radek`, `nejasne`) určuje jen model v poli `vztah`; kód reaguje výhradně na toto pole, nikdy na předložky v textu. `nejasne` = otázka. Pravidla z tabulky v #59 (co znamená „po“, „za“, holá částka) se tím přesouvají z kódu do promptu a eval sady (N5).
 - Minuty na tisíciny hodiny (half-up) zůstávají z rozhodnutí PR #93: množství v dokladu je `numeric(12,3)`.
 
@@ -528,7 +528,7 @@ Vlny a kritické cesty počítá `node docs/fable/system-nad-agentem-vlny.ts [--
 | K1 | Ano: pilot na Haiku 5.5 (Bedrock EU), volba po evalu N8. **Podmínka:** systém nesmí držet tvar odpovědi Anthropic; port a `model_calls` mají vlastní kanonický formát, převod jen v překladači (1.7), a zapracuje se do ticketů (N0a, N0b a tickety, které na tvar sahají). |
 | K2 | Ano: Deepgram Nova-3 EU primární, Soniox EU záloha, ElevenLabs jen ve spiku N7. |
 | K3 | Ano, varianta (d): pro pilot Telnyx Call Control + Media Streaming → služba `voice` v Node na EU VPS, **bez skákání do řeči (barge-in)**, to přijde v další fázi. Self-host LiveKit a LiveKit Cloud jsou zálohy (`system-nad-agentem-telefon.md`). |
-| K4 | Ano: vždy otázka, žádné pásmo. |
+| K4 | Ano: vždy otázka, žádné pásmo. Zúženo 18. 11. 2026 (#1162): platí jen u diktátu položky ceníku; ve faktuře se řečená cena vezme bez otázky a řádek ji označí. |
 | K5 | Ano, bez potvrzení jen drobnosti; a musí být vidět, že se spolupráce zlepšuje: „Co se naučila“ v Dohodách a týdenní shrnutí v rozhovoru (4.3). |
 | K6 | Ano: 100 / 300 Kč za kalendářní měsíc s degradací, živá krystalizace výchozí. |
 | K7 | Ano: bez externí observability (Langfuse), ani po pilotu; stačí tabulky tahů a admin pohled. |

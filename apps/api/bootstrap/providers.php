@@ -8,8 +8,10 @@ use App\Domain\Assistant\Modes\Watcher\WatcherServiceProvider;
 use App\Domain\BusinessRegister\BusinessRegisterServiceProvider;
 use App\Domain\Calendar\CalendarServiceProvider;
 use App\Domain\Company\CompanyServiceProvider;
+use App\Domain\Contacts\ContactsServiceProvider;
 use App\Domain\Conversation\ConversationServiceProvider;
 use App\Domain\Crystallization\CrystallizationServiceProvider;
+use App\Domain\Documents\DocumentsServiceProvider;
 use App\Domain\Drawer\DrawerServiceProvider;
 use App\Domain\Evals\EvalsServiceProvider;
 use App\Domain\Events\EventsServiceProvider;
@@ -46,9 +48,11 @@ return [
     SubscriptionsServiceProvider::class,
     CalendarServiceProvider::class,
     PeopleServiceProvider::class,
+    ContactsServiceProvider::class,
     PriceListServiceProvider::class,
     JobsServiceProvider::class,
     QuotesServiceProvider::class,
+    DocumentsServiceProvider::class,
     AppointmentsServiceProvider::class,
     DrawerServiceProvider::class,
     RoomsServiceProvider::class,

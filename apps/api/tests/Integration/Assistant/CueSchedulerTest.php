@@ -15,6 +15,7 @@ use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Company\Company;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -24,6 +25,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
@@ -180,6 +182,36 @@ it('plánovač znovu použije porady podle času firmy a vynechá den pracovníh
     $this->artisan('assistant:cues')->assertSuccessful();
     expect($refs())->toHaveCount(2)
         ->and(schedulerJobs($company, 'company', $company->id))->toBe(2);
+});
+
+it('„Ozvi se v šest“ (dohoda briefing_time): ranní porada v 6:00, ne v 7:00', function () {
+    $company = Companies::create('Hájek podlahy');
+    $this->travelTo(Appointments::at('2026-11-08 19:00'));
+    Rules::agree($company, 'briefing_time', 'company', null, 'Ozvi se v šest.', ['morning' => '06:00', 'evening' => '18:00']);
+    $cues = fn () => CompanyContext::run($company->id, fn () => AssistantCue::query()->where('kind', CueKind::Clock)->get(['source_ref', 'due_at'])
+        ->map(fn (AssistantCue $cue) => [$cue->source_ref, $cue->due_at->equalTo(Appointments::at('2026-11-09 06:00'))])->all());
+
+    $this->travelTo(Appointments::at('2026-11-09 05:59'));
+    $this->artisan('assistant:cues')->assertSuccessful();
+    expect($cues())->toBe([]);
+
+    $this->travelTo(Appointments::at('2026-11-09 06:00'));
+    $this->artisan('assistant:cues')->assertSuccessful();
+    expect($cues())->toBe([['briefing:morning:2026-11-09', true]])
+        ->and(schedulerJobs($company, 'company', $company->id))->toBe(1);
+});
+
+it('porada, do které se slučují podněty, má čas z dohody: ranní 6:00, večerní 19:30', function () {
+    $company = Companies::create('Hájek podlahy');
+    $this->travelTo(Appointments::at('2026-11-08 19:00'));
+    Rules::agree($company, 'briefing_time', 'company', null, 'Ozvi se v šest.', ['morning' => '06:00', 'evening' => '19:30']);
+
+    [$morning, $evening] = CompanyContext::run($company->id, fn () => [
+        app(Briefings::class)->morning(now()->toImmutable()), app(Briefings::class)->evening(now()->toImmutable()),
+    ]);
+
+    expect(CarbonImmutable::parse($morning->dueAt)->equalTo(Appointments::at('2026-11-09 06:00')))->toBeTrue()
+        ->and(CarbonImmutable::parse($evening->dueAt)->equalTo(Appointments::at('2026-11-09 19:30')))->toBeTrue();
 });
 
 it('poradu dožene jen do dvou hodin po jejím čase, později ne', function () {

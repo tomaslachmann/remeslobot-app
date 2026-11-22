@@ -145,8 +145,8 @@ it('složí volání nástroje s {} ve vstupu, neprůhledný blok s formátem a 
         ->and(json_decode($opaque->json)->type)->toBe($opaqueType)
         ->and($text)->toEqual(new Text('Dobrý den, jsem Bára, AI asistentka. Cenu vám potvrdí pan Hájek.'))
         ->and($call)->toBeInstanceOf(ToolCall::class)
-        ->and($call->input)->toBe(['shrnuti' => 'Kape baterie', 'filtry' => []])
-        ->and(Codec::toCanonical($reply))->toContain('"input":{"shrnuti":"Kape baterie","filtry":{}}')
+        ->and($call->input)->toBe(['summary' => 'Kape baterie', 'filters' => []])
+        ->and(Codec::toCanonical($reply))->toContain('"input":{"summary":"Kape baterie","filters":{}}')
         // OpenAI počítá cache čtení do vstupních tokenů, doména mimo ně.
         ->and($reply->usage)->toEqual(new Usage(inputTokens: 1200, outputTokens: 85, cacheReadTokens: 800));
 })->with([
@@ -162,9 +162,9 @@ it('streamuje stejné události portu z obou formátů', function () {
         ->and($anthropic)->toBe([
             ['type' => 'text_delta', 'text' => 'Dobrý den, jsem Bára, AI asistentka. '],
             ['type' => 'text_delta', 'text' => 'Cenu vám potvrdí pan Hájek.'],
-            ['type' => 'tool_call_start', 'tool_call_id' => 'toolu_01T1x1fJ34qAmk2tNTrN7Up6', 'index' => 2, 'name' => 'preda_remeslnikovi'],
-            ['type' => 'tool_call_delta', 'index' => 2, 'partial_json' => '{"shrnuti": "Kape baterie", '],
-            ['type' => 'tool_call_delta', 'index' => 2, 'partial_json' => '"filtry": {}}'],
+            ['type' => 'tool_call_start', 'tool_call_id' => 'toolu_01T1x1fJ34qAmk2tNTrN7Up6', 'index' => 2, 'name' => 'hand_to_tradesman'],
+            ['type' => 'tool_call_delta', 'index' => 2, 'partial_json' => '{"summary": "Kape baterie", '],
+            ['type' => 'tool_call_delta', 'index' => 2, 'partial_json' => '"filters": {}}'],
             ['type' => 'tool_call_end', 'index' => 2],
         ]);
 });
@@ -173,8 +173,8 @@ it('skládá volání nástrojů podle index, i když id přijde jen v prvním k
     ['reply' => $reply, 'events' => $events] = replayed(OpenAiTranslator::FORMAT, 'two-tool-calls');
 
     expect(array_map(fn (ToolCall $call) => [$call->id, $call->name, $call->inputJson], $reply->toolCalls()))->toBe([
-        ['call_A1b2C3d4E5f6G7h8', 'najdi_zakaznika', '{}'],
-        ['call_H8g7F6e5D4c3B2a1', 'hledej_cenik', '{"dotaz":"baterie","filtry":{}}'],
+        ['call_A1b2C3d4E5f6G7h8', 'find_customer', '{}'],
+        ['call_H8g7F6e5D4c3B2a1', 'search_price_list', '{"query":"baterie","filters":{}}'],
     ])->and(array_column($events, 'type'))->toBe([
         'tool_call_start', 'tool_call_start', 'tool_call_delta', 'tool_call_delta', 'tool_call_delta', 'tool_call_end', 'tool_call_end',
     ]);
@@ -189,13 +189,13 @@ it('složí request ve tvaru API: výsledek i chyba nástroje, obrázek z úlož
                 new OpaqueBlock('{"type":"thinking","thinking":"Hledám v ceníku.","signature":"sig-1"}', AnthropicTranslator::FORMAT, CONTRACT_MODEL),
                 new OpaqueBlock('{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"gAAAAABoobLE"}', OpenAiTranslator::FORMAT, CONTRACT_MODEL),
                 new Text('Podívám se do ceníku.'),
-                new ToolCall('call_1', 'najdi_zakaznika', '{}'),
-                new ToolCall('call_2', 'hledej_cenik', '{"dotaz":"baterie","filtry":{}}'),
+                new ToolCall('call_1', 'find_customer', '{}'),
+                new ToolCall('call_2', 'search_price_list', '{"query":"baterie","filters":{}}'),
             ]),
             Message::toolResults(new ToolResult('call_1', 'Zákaznice Jana Nováková.'), new ToolResult('call_2', 'Ceník tuhle položku nemá.', isError: true)),
         ],
         purpose: 'test',
-        tools: [new Tool('hledej_cenik', 'Hledá v ceníku.', '{"type":"object","properties":{"dotaz":{"type":"string"},"filtry":{"type":"object","properties":{}}},"required":["dotaz"],"additionalProperties":false}')],
+        tools: [new Tool('search_price_list', 'Hledá v ceníku.', '{"type":"object","properties":{"query":{"type":"string"},"filters":{"type":"object","properties":{}}},"required":["query"],"additionalProperties":false}')],
         effort: Effort::Low,
     );
 
@@ -249,9 +249,9 @@ function optionsPrompt(): Prompt
         purpose: 'test',
         tools: [
             new Tool('reply_customer', 'Odpoví zákazníkovi.', '{"type":"object","properties":{"text":{"type":"string"},"price_item_id":{"type":["string","null"]}},"required":["text","price_item_id"],"additionalProperties":false}', strict: true),
-            new Tool('hledej_cenik', 'Hledá v ceníku.', '{"type":"object","properties":{"dotaz":{"type":"string"}},"required":["dotaz"],"additionalProperties":false}'),
+            new Tool('search_price_list', 'Hledá v ceníku.', '{"type":"object","properties":{"query":{"type":"string"}},"required":["query"],"additionalProperties":false}'),
         ],
-        outputSchema: new OutputSchema('shrnuti', '{"type":"object","properties":{"shrnuti":{"type":"string"}},"required":["shrnuti"],"additionalProperties":false}'),
+        outputSchema: new OutputSchema('summary', '{"type":"object","properties":{"summary":{"type":"string"}},"required":["summary"],"additionalProperties":false}'),
         effort: Effort::High,
         thinking: Thinking::Minimal,
         parallelToolCalls: false,
@@ -294,7 +294,7 @@ it('kodek pole Promptu uloží a přečte beze změny', function () {
                 ['text' => 'Firma: Hájek instalace.', 'lifetime' => 'long'],
             ],
         ])
-        ->and($request['output_schema']['name'])->toBe('shrnuti')
+        ->and($request['output_schema']['name'])->toBe('summary')
         ->and(array_column($request['tools'], 'strict'))->toBe([true, false]);
 });
 

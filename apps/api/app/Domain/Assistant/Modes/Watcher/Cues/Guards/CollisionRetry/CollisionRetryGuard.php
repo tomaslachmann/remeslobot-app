@@ -23,7 +23,7 @@ use Carbon\CarbonImmutable;
  * - kterýkoli z obou termínů má novější `appointment.requested` (nový čas): ta srážku buď nese a založila
  *   vlastní řadu, nebo podle jediné definice srážkou už není; k jedné dvojici tak běží nejvýš jedna řada
  *   (review #1345, S3);
- * - srážku řeší karta ({@see PendingResolutions::settledSince()}: čekající, nebo přijatá po události).
+ * - srážku řeší karta ({@see PendingResolutions::resolving()}: čekající, nebo přijatá a ještě neprovedená).
  * Závěrečnou kontrolu zahodí s `collision_unresolved` a oznámení řemeslníkovi pošle {@see CollisionRetries}.
  * Ostatních podnětů se netýká. V registru stráží je první (viz `WatcherServiceProvider`).
  */
@@ -68,6 +68,6 @@ final readonly class CollisionRetryGuard implements CueGuard
             }
         }
 
-        return $this->resolutions->settledSince($id, $otherId, $event->occurredAt);
+        return $this->resolutions->resolving($id, $otherId);
     }
 }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Outcome;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnState;
@@ -37,6 +38,7 @@ use Tests\Support\Proposals;
  * | Stav při pokusu | Pokus |
  * |---|---|
  * | karta srážky čeká | zahozený `collision_settled`, žádné opakování ani oznámení |
+ * | řemeslník s kartou souhlasil, řešení ještě neproběhlo | zahozený `collision_settled` |
  * | karta stažená nebo odmítnutá | myšlení ho vezme |
  * | srážka skončila (termín odmítnutý) | zahozený `collision_settled` |
  * | termín dostal nový čas a srážka trvá | stará řada `collision_settled`, nová řada a jedno oznámení |
@@ -149,6 +151,20 @@ it('karta srážky čeká: pokusy se zahodí, myšlení se znovu nebudí a ozná
         ->and(collisionRetryTake($this, '2026-11-09 11:30'))->toBe([])
         ->and(collisionRetryStates($this))->toBe(array_fill(0, 3, [CueStatus::Dropped, CueDropReason::CollisionSettled]))
         ->and(collisionRetryNotices($this))->toBe([]);
+});
+
+it('souhlas s kartou, kterou exekutor ještě neprovedl: srážka je rozhodnutá a pokus se zahodí', function () {
+    CollisionTurns::resolve($this->a->company, $this->room, ['appointment_id' => $this->first, 'other_appointment_id' => $this->second, 'reason' => 'Nováková byla první.']);
+    $card = CollisionTurns::cards($this->a->company)[0];
+    // Bez doběhnutí logu: řešení provede až konzument (exekutor), srážka zatím stojí.
+    expect(Proposals::answer($this->a->company, $this->a->workerId, $card->id, ['option' => 'accept'])->outcome)->toBe(Outcome::Ok);
+    $this->travelTo(Appointments::at('2026-11-09 10:30'));
+
+    $taken = CompanyActions::run($this->a->company, new TakeCues('room', $this->room, (string) Str::uuid7()))->data['cue_ids'];
+
+    expect($taken)->not->toContain(collisionRetryCues($this)[0]->id)
+        ->and(collisionRetryStates($this)[0])->toBe([CueStatus::Dropped, CueDropReason::CollisionSettled])
+        ->and(Proposals::load($this->a->company, $card->id)->settled_at)->toBeNull();
 });
 
 it('karta stažená nebo odmítnutá srážku neřeší: pokus vezme myšlení', function (Closure $end) {

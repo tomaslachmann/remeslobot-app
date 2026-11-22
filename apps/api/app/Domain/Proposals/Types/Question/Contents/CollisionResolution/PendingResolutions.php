@@ -7,8 +7,6 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
-use App\Domain\Proposals\SettlementOutcome;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -31,18 +29,19 @@ final readonly class PendingResolutions
     }
 
     /**
-     * Má srážka termínů `$appointmentId` a `$otherId` kartu, která ji řeší? Čekající karta (i z doby před `$since`),
-     * nebo karta, se kterou řemeslník od `$since` souhlasil a jejíž řešení neselhalo. Stažená, odmítnutá ani selhaná karta
-     * srážku neřeší (review #1345, L2); ve firmě z kontextu.
+     * Řeší srážku termínů `$appointmentId` a `$otherId` karta? Čekající karta, nebo karta, se kterou řemeslník souhlasil
+     * a jejíž řešení exekutor ještě nevyřídil (`settled_at` je prázdné): provádí ho konzument logu (`ProposalExecutor`)
+     * až po odpovědi, takže mezi souhlasem a prvním krokem srážka ještě stojí, ale je rozhodnutá (review #1345, kolo 2,
+     * L1). Stažená, odmítnutá ani vyřízená karta srážku neřeší; vyřízené řešení srážku samo ukončí, a když selhalo,
+     * srážka stojí dál (kolo 1, L2). Ve firmě z kontextu.
      */
-    public function settledSince(string $appointmentId, string $otherId, CarbonImmutable $since): bool
+    public function resolving(string $appointmentId, string $otherId): bool
     {
         return self::carrying($appointmentId, $otherId)
             ->where(fn (Builder $query) => $query->where('status', ProposalStatus::Pending->value)->orWhere(fn (Builder $query) => $query
                 ->where('status', ProposalStatus::Answered->value)
                 ->where('answer->option', CollisionResolutionContent::ACCEPT)
-                ->where('answered_at', '>=', $since)
-                ->where(fn (Builder $query) => $query->whereNull('outcome')->orWhere('outcome', '<>', SettlementOutcome::Failed->value))))
+                ->whereNull('settled_at')))
             ->exists();
     }
 

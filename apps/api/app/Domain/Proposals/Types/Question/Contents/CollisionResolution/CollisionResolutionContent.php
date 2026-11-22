@@ -35,7 +35,7 @@ final readonly class CollisionResolutionContent extends QuestionContentModule
 {
     public const string NAME = 'collision_resolution';
 
-    /** Souhlas s řešením; čte ho i {@see PendingResolutions::settledSince()}. */
+    /** Souhlas s řešením; čte ho i {@see PendingResolutions::resolving()}. */
     public const string ACCEPT = 'accept';
 
     private const string DECLINE = 'decline';

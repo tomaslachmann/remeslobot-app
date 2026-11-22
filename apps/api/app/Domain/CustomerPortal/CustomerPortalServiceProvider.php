@@ -6,21 +6,21 @@ use App\Domain\CustomerPortal\Appointments\Steps\Cancel\CancelStep;
 use App\Domain\CustomerPortal\Appointments\Steps\Confirm\ConfirmStep;
 use App\Domain\CustomerPortal\Appointments\Steps\Move\MoveStep;
 use App\Domain\CustomerPortal\Appointments\Steps\Pick\PickStep;
-use App\Domain\CustomerPortal\Appointments\Steps\PortalSteps;
 use App\Domain\CustomerPortal\Events\PortalLinkIssued;
 use App\Domain\CustomerPortal\Events\PortalLinkRevoked;
 use App\Domain\CustomerPortal\PersonMerge\PortalLinksMergeStep;
+use App\Domain\CustomerPortal\Steps\PortalSteps;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
 /**
  * Modul portálu (CONTEXT: Portál): odkazy do portálu, jejich události, krok sloučení lidí a kroky
- * s termínem ze stránky portálu.
+ * ze stránky portálu.
  */
 final class CustomerPortalServiceProvider extends ServiceProvider
 {
-    /** Kroky s termínem ze stránky portálu ({@see PortalSteps}). */
+    /** Kroky ze stránky portálu ({@see PortalSteps}). */
     public const string STEPS = 'customer_portal.steps';
 
     public function register(): void

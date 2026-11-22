@@ -7,7 +7,7 @@
     @if ($appointment->confirmKey !== null)
         <form method="post">
             <input type="hidden" name="step" value="confirm">
-            <input type="hidden" name="appointment" value="{{ $appointment->id }}">
+            <input type="hidden" name="subject" value="{{ $appointment->id }}">
             <input type="hidden" name="key" value="{{ $appointment->confirmKey }}">
             <input type="hidden" name="version" value="{{ $appointment->version }}">
             <button type="submit">Potvrdit termín</button>
@@ -20,7 +20,7 @@
             @foreach ($times as $time)
                 <form method="post">
                     <input type="hidden" name="step" value="{{ $step }}">
-                    <input type="hidden" name="appointment" value="{{ $appointment->id }}">
+                    <input type="hidden" name="subject" value="{{ $appointment->id }}">
                     <input type="hidden" name="key" value="{{ $time['key'] }}">
                     <input type="hidden" name="version" value="{{ $appointment->version }}">
                     <input type="hidden" name="starts_at" value="{{ $time['starts_at'] }}">
@@ -34,7 +34,7 @@
     @if ($appointment->cancelKey !== null)
         <form method="post">
             <input type="hidden" name="step" value="cancel">
-            <input type="hidden" name="appointment" value="{{ $appointment->id }}">
+            <input type="hidden" name="subject" value="{{ $appointment->id }}">
             <input type="hidden" name="key" value="{{ $appointment->cancelKey }}">
             <input type="hidden" name="version" value="{{ $appointment->version }}">
             <button type="submit">{{ __($appointment->copy.'.cancel') }}</button>

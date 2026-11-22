@@ -6,11 +6,11 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Appointments;
-use App\Domain\CustomerPortal\Appointments\Steps\PortalStep;
-use App\Domain\CustomerPortal\Appointments\Steps\PortalStepInput;
+use App\Domain\CustomerPortal\Appointments\Steps\AppointmentStep;
+use App\Domain\CustomerPortal\Steps\PortalStepInput;
 
 /** Potvrdí termín, který navrhl řemeslník. */
-final readonly class ConfirmStep implements PortalStep
+final readonly class ConfirmStep extends AppointmentStep
 {
     public function __construct(private Appointments $appointments) {}
 
@@ -19,7 +19,7 @@ final readonly class ConfirmStep implements PortalStep
         return 'confirm';
     }
 
-    public function run(Actor $actor, Appointment $appointment, PortalStepInput $input): Result
+    protected function runOn(Actor $actor, Appointment $appointment, PortalStepInput $input): Result
     {
         return $this->appointments->confirm($actor, $appointment->id, $input->key, $input->version);
     }

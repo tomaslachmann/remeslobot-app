@@ -1,12 +1,12 @@
 <?php
 
-namespace App\Domain\CustomerPortal\Appointments\Steps;
+namespace App\Domain\CustomerPortal\Steps;
 
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
 
 /**
- * Krok s termínem, který se neprovede ještě před akcí: odmítnutí s kódem, podle kterého stránka
+ * Krok, který se neprovede ještě před akcí: odmítnutí s kódem, podle kterého stránka
  * vybere text pro zákazníka (`lang/cs/portal.php`). Důvod je jen pro záznam, zákazník ho nevidí.
  */
 final class StepRejection

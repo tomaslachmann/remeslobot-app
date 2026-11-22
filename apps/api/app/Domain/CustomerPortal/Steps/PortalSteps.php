@@ -1,12 +1,12 @@
 <?php
 
-namespace App\Domain\CustomerPortal\Appointments\Steps;
+namespace App\Domain\CustomerPortal\Steps;
 
 use App\Domain\CustomerPortal\CustomerPortalServiceProvider;
 use App\Support\Registry\NamedRegistry;
 
 /**
- * Registr kroků s termínem ze stránky portálu podle jména (pod {@see CustomerPortalServiceProvider::STEPS}).
+ * Registr kroků ze stránky portálu podle jména (pod {@see CustomerPortalServiceProvider::STEPS}).
  *
  * @extends NamedRegistry<PortalStep>
  */
@@ -19,7 +19,7 @@ final class PortalSteps extends NamedRegistry
 
     protected function kind(): string
     {
-        return 'Krok s termínem v portálu';
+        return 'Krok v portálu';
     }
 
     protected function type(): string

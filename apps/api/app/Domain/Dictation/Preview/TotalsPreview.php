@@ -3,6 +3,7 @@
 namespace App\Domain\Dictation\Preview;
 
 use App\Domain\Documents\Totals\ComputedTotals;
+use App\Domain\Documents\Totals\LineItem;
 use App\Domain\PriceList\Check\PreviewedPrice;
 use App\Domain\PriceList\Check\PriceListCheck;
 
@@ -19,9 +20,10 @@ final readonly class TotalsPreview
      * @param  list<string>  $unknownRows  `row_id` řádků, jejichž částku náhled nezná
      * @param  'net'|'gross'  $priceBasis  základ ceny firmy: jsou částky řádků bez DPH, nebo s DPH
      * @param  list<array{origin: string, amount: int, relation: string, list_unit_price?: int}>  $prices  cena každého započteného řádku ve stejném pořadí jako `$rows` ({@see PricedLine::price()})
+     * @param  list<LineItem>  $lineItems  položka výpočtu každého započteného řádku ve stejném pořadí jako `$rows`: s čím náhled počítal, to převezme vystavení dokladu (#48), aby řemeslník schválil částku, kterou viděl
      * @param  array<string, PreviewedPrice>  $listPrices  podle `row_id`: položka ceníku a cena za jednotku u řádků bez řečené ceny, počítaných cenou ceníku. Původ ceny pro akci, která blok přijme ({@see PriceListCheck}, #99); řádek s řečenou cenou na ceníku nezávisí a tady není, ani když se ceníku rovnala (#1162)
      */
-    public function __construct(public array $rows, public array $unknownRows, public string $priceBasis, public array $prices, public ComputedTotals $totals, public array $listPrices = []) {}
+    public function __construct(public array $rows, public array $unknownRows, public string $priceBasis, public array $prices, public ComputedTotals $totals, public array $listPrices = [], public array $lineItems = []) {}
 
     public function complete(): bool
     {

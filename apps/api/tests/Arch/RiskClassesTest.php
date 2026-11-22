@@ -11,6 +11,7 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Actions\Risk\RequestUntilGranted\RequestUntilGranted;
 use App\Domain\Actions\Risk\RiskClass;
+use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\People\Actions\CreatePerson;
 use Tests\Support\Arch\ActionTypes;
 use Tests\Support\Arch\PhpFiles;
@@ -97,11 +98,11 @@ test('test deklarace zákazníka umí selhat: akce bez deklarace neprojde', func
 
 /*
  * Povolení oblasti nahrazuje podpis jen u příkazů z tohoto seznamu (#275, zakladatel 5. 11. 2026).
- * Dnes je prázdný: faktura v aplikaci ještě není. Každý přidaný příkaz je vidět v diffu a v review.
+ * Dnes je v něm jen vystavení faktury (#48). Každý přidaný příkaz je vidět v diffu a v review.
  * Příkaz „vždy na potvrzení“ (sleva, dobropis) mezi ně patřit nesmí, brána by ho stejně jen navrhla.
  */
 test('povolení nahrazuje podpis jen u schváleného seznamu příkazů a žádný z nich není AlwaysConfirm', function () {
-    $approved = [];
+    $approved = [IssueDocument::class];
     $replacing = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, GrantReplacesSignature::class, true)));
 
     expect($replacing)->toEqualCanonicalizing($approved)

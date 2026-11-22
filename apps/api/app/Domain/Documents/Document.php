@@ -11,7 +11,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * Kořen dokladu (CONTEXT: Doklad; ADR 0003). Koncept se dá měnit i smazat a nemá číslo; vystavením
- * dostane číslo z řady svého typu (`series_id`, `number`) a od té doby se nemění. Verze agregátu
+ * dostane číslo z řady svého typu (`series_id`, `number`), snapshot stran a součtů a pečeť a od té doby
+ * se nemění (hlídá to i databáze). Verze agregátu
  * chrání příkazy (ADR 0038). Typ je jméno modulu z `DocumentTypes`, stav úhrady se sem nepíše.
  *
  * @property string $id
@@ -24,6 +25,14 @@ use Illuminate\Support\Carbon;
  * @property int|null $number
  * @property Carbon|null $issued_at
  * @property string|null $original_document_id
+ * @property string|null $taxable_date den plnění (CONTEXT: Datum plnění), `Y-m-d`
+ * @property string|null $price_basis jméno modulu z `PriceBases`
+ * @property array<string, mixed>|null $supplier_snapshot dodavatel v okamžiku vystavení
+ * @property array<string, mixed>|null $buyer_snapshot odběratel v okamžiku vystavení (CONTEXT: Odběratel)
+ * @property array<string, mixed>|null $totals součty z `DocumentTotals`, už se nepřepočítají
+ * @property int|null $seal_no pořadí v řetězu pečetí firmy
+ * @property string|null $seal_hash pečeť (CONTEXT: Pečeť)
+ * @property string|null $prev_seal_hash pečeť předchozího dokladu firmy
  */
 final class Document extends Model
 {
@@ -42,18 +51,27 @@ final class Document extends Model
 
     protected function casts(): array
     {
-        return ['version' => 'integer', 'number' => 'integer', 'issued_at' => 'immutable_datetime'];
+        return [
+            'version' => 'integer',
+            'number' => 'integer',
+            'issued_at' => 'immutable_datetime',
+            'supplier_snapshot' => 'array',
+            'buyer_snapshot' => 'array',
+            'totals' => 'array',
+            'seal_no' => 'integer',
+        ];
     }
 
     /**
      * Událost s vazbou na zakázku a typem dokladu, bez obsahu, a výsledek akce.
      *
      * @param  class-string<EventType>  $event
+     * @param  array<string, int>  $payload  další pole schématu události, bez obsahu dokladu
      * @return array{document_id: string, version: int}
      */
-    public function recorded(ActionContext $context, string $event): array
+    public function recorded(ActionContext $context, string $event, array $payload = []): array
     {
-        $context->record($event, $this->id, ['job_id' => $this->job_id, 'doc_type' => $this->doc_type]);
+        $context->record($event, $this->id, ['job_id' => $this->job_id, 'doc_type' => $this->doc_type, ...$payload]);
 
         return ['document_id' => $this->id, 'version' => $this->version];
     }

@@ -91,7 +91,7 @@ final readonly class Totals
             }
         }
 
-        return new TotalsPreview($rows, $unknown, $prices->priceBasis, $priced, DocumentTotals::compute($lines, $prices->priceBasis, $prices->taxableDate, PaymentMethod::Cashless, $prices->rates), $listPrices);
+        return new TotalsPreview($rows, $unknown, $prices->priceBasis, $priced, DocumentTotals::compute($lines, $prices->priceBasis, $prices->taxableDate, PaymentMethod::Cashless, $prices->rates), $listPrices, $lines);
     }
 
     /** @return list<string> pole řádků druhu věty bloku */

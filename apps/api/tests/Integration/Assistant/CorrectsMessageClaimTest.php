@@ -181,6 +181,22 @@ it('historie místnosti nese id zpráv: model má čím opravu označit', functi
     expect(array_column($history, 'author', 'id'))->toBe([(string) $first->messageId => 'customer', $sent => 'assistant']);
 });
 
+it('kontrola dostane zprávy, které Bára zákazníkovi poslala a které odešly, s id: pozná i opravu bez omluvy', function () {
+    $company = Companies::create('Hájek instalatérství');
+    ['room' => $room, 'outbound' => $outbound] = correctionRoom($company);
+    correctionMessage($company, $room, ['status' => 'queued']);
+    correctionMessage($company, $room, ['status' => 'failed']);
+    correctionMessage($company, $room, ['author_kind' => 'tradesman']);
+    $model = FakeModel::swap([ReplyTurns::call('Přijedeme v pátek.'), ReplyTurns::checkPasses()]);
+
+    Turns::run($company, $room);
+    $said = ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['assistant_said'];
+
+    expect(array_column($said, 'id'))->toBe([$outbound])
+        ->and($said[0])->toMatchArray(['author' => 'assistant', 'body' => 'Ozvu se.'])
+        ->and(array_keys($said[0]))->toContain('source', 'received_at');
+});
+
 it('po schválení odejde oprava, kterou řemeslník na kartě viděl, s odkazem na původní zprávu, která zůstává beze změny', function () {
     $company = Companies::create('Hájek instalatérství');
     ['room' => $room, 'outbound' => $outbound] = correctionRoom($company);

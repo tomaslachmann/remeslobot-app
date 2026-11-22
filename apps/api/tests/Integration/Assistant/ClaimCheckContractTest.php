@@ -62,7 +62,7 @@ it('kontrola dostane text Báry se zástupným místem, tvrzení s frází zvlá
     Turns::run($scene->company, $room);
     $input = ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0]);
 
-    expect(array_keys($input))->toBe(['reply', 'claims', 'facts', 'customer_said'])
+    expect(array_keys($input))->toBe(['reply', 'claims', 'facts', 'customer_said', 'assistant_said'])
         ->and($input['reply'])->toBe('Můžu vám nabídnout {claim:1}.')
         ->and($input['claims'])->toHaveCount(1)
         ->and($input['claims'][0])->toMatchArray(['kind' => 'slot', 'phrase' => CONTRACT_TUESDAY])

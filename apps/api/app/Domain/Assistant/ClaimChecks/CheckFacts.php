@@ -18,10 +18,13 @@ use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\CustomerTurnWindow;
+use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\Timezone;
+use Closure;
 
 /**
  * Podklady kontroly ({@see ClaimCheck}): co ví kód a model neposílá. Otázky řemeslníkovi, které tah
@@ -30,7 +33,8 @@ use App\Support\Tenancy\CompanyContext;
  * tvrzení: kontrola je nehodnotí, jen se o ně odpověď opírá, a tvrzení s `rests_on` platí jen v tahu,
  * který ten podklad doopravdy dostal. Za koho parťák mluví (#1061), aby kontrola poznala, že „pan Hájek“
  * je řemeslník. Co v tahu doložil sám nástroj ({@see CheckEvidence}, #1208), třeba pohled do kalendáře.
- * Zvlášť dává zprávy zákazníka z rozhovoru ({@see customerSaidIn()}, #1208).
+ * Zvlášť dává zprávy zákazníka z rozhovoru ({@see customerSaidIn()}, #1208) a co mu parťák dřív poslal
+ * ({@see assistantSaidIn()}, #84).
  *
  * @phpstan-import-type Envelope from HistoryEnvelope
  */
@@ -66,12 +70,45 @@ final readonly class CheckFacts
      */
     public function customerSaidIn(AssistantTurn $turn, string $roomId): array
     {
-        return CompanyContext::run($turn->companyId, function () use ($turn, $roomId): array {
+        return $this->saidIn($turn, $roomId, fn (RoomMessage $message): bool => $message->author_kind === AuthorKind::Customer, HistoryEnvelope::of(...));
+    }
+
+    /**
+     * Co parťák zákazníkovi dřív poslal (#84): jeho odchozí zprávy ze stejného okna jako {@see customerSaidIn()},
+     * které odešly nebo možná odešly ({@see RoomMessage::mayHaveLeft()}; opravit jde jen takovou, zakladatel 14. 11. 2026).
+     * Kontrola z nich pozná, že text mění dřív sdělený údaj, i když se za opravu nevydává; nic nedokládají. Obal
+     * historie s `id`, ať kontrola vidí, na kterou zprávu tvrzení `corrects_message` míří. Kód text nečte.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function assistantSaidIn(AssistantTurn $turn, string $roomId): array
+    {
+        return $this->saidIn(
+            $turn,
+            $roomId,
+            fn (RoomMessage $message): bool => $message->direction === MessageDirection::Outbound && $message->author_kind === AuthorKind::Assistant && $message->mayHaveLeft(),
+            fn (RoomMessage $message, Timezone $timezone): array => ['id' => $message->id, ...HistoryEnvelope::of($message, $timezone)],
+        );
+    }
+
+    /**
+     * Zprávy místnosti `$roomId` z okna, které tah viděl ({@see seen()}), vybrané `$keep`, od nejstarší v obalu `$envelope`.
+     * Místnost, která zmizela, zprávy nemá.
+     *
+     * @template T of array<string, mixed>
+     *
+     * @param  Closure(RoomMessage): bool  $keep
+     * @param  Closure(RoomMessage, Timezone): T  $envelope
+     * @return list<T>
+     */
+    private function saidIn(AssistantTurn $turn, string $roomId, Closure $keep, Closure $envelope): array
+    {
+        return CompanyContext::run($turn->companyId, function () use ($turn, $roomId, $keep, $envelope): array {
             $room = RoomRedirect::find($roomId);
-            $customer = array_filter($room === null ? [] : $this->seen($room->id, $turn->lastInputId), fn (RoomMessage $message) => $message->author_kind === AuthorKind::Customer);
+            $kept = array_filter($room === null ? [] : $this->seen($room->id, $turn->lastInputId), $keep);
             $timezone = TurnClock::timezone();
 
-            return array_values(array_map(fn (RoomMessage $message) => HistoryEnvelope::of($message, $timezone), $customer));
+            return array_values(array_map(fn (RoomMessage $message) => $envelope($message, $timezone), $kept));
         });
     }
 

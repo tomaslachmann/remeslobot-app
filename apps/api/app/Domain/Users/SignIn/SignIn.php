@@ -116,8 +116,11 @@ final readonly class SignIn
         VerifiedIdentity::write($kind, $identifier, fn () => $this->succeeded(
             $this->actions->run(Actor::user($userId), new RegisterUser($kind, $identifier, $consents, $name, $gender)),
         ));
-        // TODO(#1062): rod je podle zakladatele v registraci povinný; odmítnout registraci bez rodu (až po souhlasech),
-        // až ji mobil posílá. Do té doby ho bez rodu doplní model (FillAccountGender).
+        // Rod je v registraci povinný (zakladatel 14. 11. 2026, #1062). Až po souhlasech: komu chybí obojí,
+        // dostane `consents_required`. Odmítnutí vrátí celou transakci, kód z SMS platí dál.
+        if ($gender === null) {
+            throw SignInRejected::genderRequired();
+        }
 
         // Firma, členství a role jsou data firmy: zapisuje je akce firmy za nového vlastníka.
         // Zástupný název a slug do hotového onboardingu (#75), který název dodá (rozhodnutí v #13).

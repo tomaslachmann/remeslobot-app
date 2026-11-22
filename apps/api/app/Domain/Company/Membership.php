@@ -9,6 +9,7 @@ use App\Support\Tenancy\BelongsToCompany;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -48,6 +49,20 @@ final class Membership extends Model
         }
 
         return self::query()->where('user_id', $userId)->where('state', MembershipState::Active->value)->first();
+    }
+
+    /**
+     * Uživatel aktivního člena firmy z kontextu, kterému patří ověřené telefonní číslo, jinak `null`.
+     * Telefony uživatelů jsou pod uživatelskou RLS a v kontextu firmy je nejde číst, proto se ptá
+     * úzké funkce `SECURITY DEFINER` `find_member_id_by_phone` (#237), která vrací jen ID.
+     *
+     * @param  string  $phone  číslo v E.164
+     */
+    public static function userIdByPhone(string $phone): ?string
+    {
+        $userId = DB::scalar('select public.find_member_id_by_phone(?)', [$phone]);
+
+        return is_string($userId) ? $userId : null;
     }
 
     /**

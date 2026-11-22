@@ -3,6 +3,7 @@
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\QueueMessage;
@@ -172,10 +173,11 @@ arch('šablonu zprávy vykreslí jen registr MessageTemplates')
     ->expect(RenderedTemplate::class)
     ->toOnlyBeUsedIn([MessageTemplates::class, CustomerOutbox::class, OutboundMessage::class, 'Tests']);
 
-// Text modelu jde zákazníkovi jen z `reply_customer` po tvrzeních a kontrole (invariant §1.3, #623).
-arch('odpověď po kontrole skládá jen nástroj reply_customer')
+// Text modelu jde zákazníkovi jen po tvrzeních a kontrole (invariant §1.3): z `reply_customer` v rozhovoru (#623)
+// a z `write_customer` z myšlení (#1281).
+arch('text po kontrole skládají jen nástroje reply_customer a write_customer')
     ->expect(CheckedReply::class)
-    ->toOnlyBeUsedIn([ReplyCustomerTool::class, ToolOutcome::class, CustomerOutbox::class, OutboundMessage::class, OutboundMessages::class, 'Tests']);
+    ->toOnlyBeUsedIn([ReplyCustomerTool::class, WriteCustomerTool::class, ToolOutcome::class, CustomerOutbox::class, OutboundMessage::class, OutboundMessages::class, 'Tests']);
 
 // Schválenou odpověď skládá jen odložený příkaz, který před tím ověří tvrzení karty (#630).
 arch('schválenou odpověď skládá jen příkaz customer_reply')

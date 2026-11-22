@@ -16,6 +16,7 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\AnswerSchemaTool;
+use App\Domain\Assistant\Tools\CheckedText\CheckedText;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
@@ -89,7 +90,10 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
 
     public const string CANNOT_REPLY = 'Tady odpověď neodejde.';
 
-    public const string NOT_SENT = 'Odpověď neodešla, přepiš ji a zavolej nástroj znovu.';
+    /** Jak jádro textu po kontrole říká odpovědi, která neprošla (`CheckedTextScope::$unsent`). */
+    public const string UNSENT = 'Odpověď neodešla';
+
+    public const string NOT_SENT = self::UNSENT.CheckedText::REWRITE;
 
     public const string HANDED_OFF = 'Řemeslník to má u sebe, zákazníkovi přijde, že mu to řekne sám.';
 

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\Types\Question;
 
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RoomReturn;
 
@@ -45,6 +46,12 @@ abstract readonly class QuestionContentModule implements QuestionContent
     public function spokenQuestion(array $payload): ?string
     {
         return null;
+    }
+
+    /** Výchozí: vybraná možnost, nebo jeho vlastní slova. */
+    public function spokenAnswer(array $payload, array $answer): ?string
+    {
+        return Answer::wordsOf($answer);
     }
 
     /** Výchozí: Bára ji sama nezavře, řemeslník odpoví ťuknutím (fail-closed, #616). */

@@ -6,6 +6,7 @@ import { register } from './register';
 import type { Registration } from './RegistrationTexts';
 
 const registration: Registration = {
+  gender: 'female',
   consents: [
     { name: 'terms', version: '2026-11-03.1', hash: 'a'.repeat(64) },
     { name: 'ai_assistant', version: '2026-11-03.1', hash: 'b'.repeat(64) },

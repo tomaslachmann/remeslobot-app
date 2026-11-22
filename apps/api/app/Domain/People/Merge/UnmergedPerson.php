@@ -12,6 +12,7 @@ use App\Domain\People\Person;
  * Stráž zápisu přes ID člověka (#1113): člověk zamčený do konce transakce akce, sloučený
  * odmítnutý kódem `person_merged`. Zápis se nepřesměruje: akce lidí i Báry se starým ID se
  * odmítnou (rozhodnutí koordinátora 21. 11. 2026); data odmítnutí nesou výsledného člověka.
+ * Záznam o tom, co už odešlo, se přesměruje ({@see self::shareCurrent()}).
  *
  * Zámek koliduje s `FOR NO KEY UPDATE`, kterým lidi zamyká {@see MergePersons}, takže zápis
  * souběžný se sloučením počká na jeho konec a sloučení po zámku uvidí. Bez zámku by souběžný
@@ -40,6 +41,28 @@ final class UnmergedPerson
     public static function share(string $personId): Person
     {
         return self::unmerged(AggregateLookup::shared(Person::class, $personId));
+    }
+
+    /**
+     * Výsledný člověk pro záznam o tom, co už se stalo (nabídka v odeslané zprávě): sloučeného
+     * přesměruje, neodmítne. Zamkne `FOR SHARE` člověka z ID a pak konec viditelné cesty sloučení
+     * ({@see PersonMerge::currentId()}); mezilehlé lidi nezamyká, jsou už sloučení a nic se na nich
+     * nemění. Zápis souběžný se sloučením tak počká a skončí na výsledném.
+     *
+     * Pořadí zámků je po cestě sloučení (sloučený, pak výsledný). `MergePersons` ale zamyká oba lidi
+     * podle ID dřív, než zkontroluje `anyMerged`: opakované sloučení téže dvojice během jednoho zápisu
+     * může skončit deadlockem jedné strany. Data se tím neztratí.
+     * TODO(#1113): v D3b zamknout člověka před místností už v `QueueMessage`. Odpověď s nabídkou dnes
+     * drží zámek místnosti dřív než člověka, sloučení místností (#1307) zamyká obráceně.
+     */
+    public static function shareCurrent(string $personId): Person
+    {
+        $person = AggregateLookup::shared(Person::class, $personId);
+        while (($current = PersonMerge::currentId($person->id)) !== $person->id) {
+            $person = AggregateLookup::shared(Person::class, $current);
+        }
+
+        return $person;
     }
 
     /** @throws Rejection */

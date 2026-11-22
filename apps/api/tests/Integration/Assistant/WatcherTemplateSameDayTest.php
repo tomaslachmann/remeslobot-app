@@ -1,0 +1,140 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Appointments\Reminders\ReminderTemplate;
+use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
+use App\Domain\Rooms\RoomMessage;
+use App\Domain\Users\Gender\FillAccountGender;
+use App\Domain\Users\Names\FillAccountNameForms;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\Assistant\WatcherThoughts;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Outbound;
+use Tests\Support\Outbound\PaidRecheck;
+use Tests\Support\Risk\GrantedAreas;
+use Tests\Support\Rooms;
+
+/*
+ * Pojistka „stejná šablona témuž zákazníkovi nejvýš jednou za den“ (`TemplateGuards::SAME_TODAY`) a zprávy, které
+ * přeověření stáhlo (review #1349 L1). Pravidlo platí pro všechny šablony, ne jen pro omluvu: zpráva stažená, protože
+ * její obsah přestal platit (přeověření, které se při opakování neptá, `Recheck::askOnRetry()`), se nepočítá. Jiná
+ * stažená nebo vrácená zpráva se počítá dál. Na připomínce nepotvrzeného termínu (`confirm_reminder`). Šev 3 s fake
+ * modelem nad podnětem, skutečná fronta odchozích zpráv s hodinami databáze. Řemeslník v pondělí 9. 11. 2026 nabídl
+ * středu 11. 11. v 9:00, připomínka se zařadí v úterý v 6:30 a čeká na okno firmy.
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | řemeslník mezitím změní čas nabídky | stažená (`appointment_not_awaiting`), týž den odejde připomínka nového času |
+ * | zákazník mezitím napíše, nebo řemeslník zprávu vrátí | druhá připomínka téhož dne odmítnuta (`SAME_TODAY`) |
+ * | registr bez přeověření, které se neptá | `withoutStale()` nic nevynechá |
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    Outbound::registerTestModules();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Queue::fake([RunAssistantTurn::class, FillAccountGender::class, FillAccountNameForms::class]);
+    GrantedAreas::install(granted: true);
+    Outbound::at('2026-11-09 10:00');
+});
+
+afterEach(function () {
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
+
+/** Myslící tah nad místností zákazníka scény, který připomene termín `$appointment`; vrátí model. */
+function sameDayReminder(Appointments $scene, string $appointment): FakeModel
+{
+    WatcherThoughts::cue($scene);
+
+    return WatcherThoughts::think($scene, Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => ReminderTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $appointment]]], id: 'call_reminder'));
+}
+
+/**
+ * Připomínky v místnosti zákazníka scény.
+ *
+ * @return list<RoomMessage>
+ */
+function sameDayReminders(Appointments $scene): array
+{
+    return array_values(array_filter(Outbound::outgoing($scene->company, WatcherThoughts::room($scene)), fn (RoomMessage $message) => $message->template === ReminderTemplate::NAME));
+}
+
+/** Nabídka řemeslníka na středu 11. 11. v 9:00 a připomínka k ní, zařazená v úterý v 6:30; vrátí termín a zprávu. */
+function sameDayQueued(Appointments $scene): array
+{
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    Outbound::at('2026-11-10 06:30');
+    sameDayReminder($scene, $id);
+    $queued = sameDayReminders($scene);
+    expect($queued)->toHaveCount(1)
+        ->and($queued[0]->held_until)->not->toBeNull();
+
+    return [$id, $queued[0]];
+}
+
+it('řemeslník změní čas nabídky: stažená připomínka se nepočítá a týž den odejde připomínka nového času', function () {
+    $scene = Appointments::scene();
+    [$id, $queued] = sameDayQueued($scene);
+    Outbound::at('2026-11-10 07:00');
+    Appointments::ok($scene->propose($scene->tradesman(), $id, Appointments::slot('2026-11-12 14:00')));
+    Outbound::dispatch('2026-11-10 09:00');
+
+    sameDayReminder($scene, $id);
+    $again = array_values(array_filter(sameDayReminders($scene), fn (RoomMessage $message) => $message->id !== $queued->id));
+    Outbound::dispatch('2026-11-10 09:02');
+
+    expect(Outbound::message($scene->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('appointment_not_awaiting')
+        ->and($again)->toHaveCount(1)
+        ->and([$queued->local_date, $again[0]->local_date])->toBe(['2026-11-10', '2026-11-10'])
+        ->and(Outbound::message($scene->company, $again[0]->id))
+        ->status->toBe(OutboundStatus::Sent)
+        ->body->toContain('čtvrtek 12. 11. ve 14:00');
+});
+
+it('zpráva stažená jinak než pro neplatný obsah, nebo vrácená řemeslníkem, se počítá: druhá připomínka téhož dne neodejde', function (Closure $meanwhile, OutboundStatus $status, ?string $reason) {
+    $scene = Appointments::scene();
+    [$id, $queued] = sameDayQueued($scene);
+    Outbound::at('2026-11-10 07:00');
+    $meanwhile($scene, $queued);
+    Outbound::dispatch('2026-11-10 09:00');
+
+    $model = sameDayReminder($scene, $id);
+
+    expect(Outbound::message($scene->company, $queued->id))->status->toBe($status)->status_reason->toBe($reason)
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(TemplateGuards::SAME_TODAY, ReminderTemplate::NAME))
+        ->and(sameDayReminders($scene))->toHaveCount(1);
+})->with([
+    'zákazník mezitím napsal' => [function (Appointments $scene): void {
+        Rooms::sms($scene->company, '777123456', 'Ještě se ozvu.');
+    }, OutboundStatus::Withdrawn, 'customer_wrote'],
+    'řemeslník zprávu vrátil' => [function (Appointments $scene, RoomMessage $queued): void {
+        expect(Outbound::undo($scene->company, $queued->id)->ok())->toBeTrue();
+    }, OutboundStatus::Undone, null],
+]);
+
+it('registr bez přeověření, které se při opakování neptá, žádnou staženou zprávu nevynechá', function () {
+    $scene = Appointments::scene();
+    [$id, $queued] = sameDayQueued($scene);
+    Outbound::at('2026-11-10 07:00');
+    Appointments::ok($scene->propose($scene->tradesman(), $id, Appointments::slot('2026-11-12 14:00')));
+    Outbound::dispatch('2026-11-10 09:00');
+    $counted = fn (Rechecks $rechecks): int => CompanyContext::run($scene->company->id, fn () => $rechecks->withoutStale(RoomMessage::query()->whereKey($queued->id))->count());
+
+    expect(Outbound::message($scene->company, $queued->id)->status_reason)->toBe('appointment_not_awaiting')
+        ->and($counted(new Rechecks([new PaidRecheck])))->toBe(1)
+        ->and($counted(app(Rechecks::class)))->toBe(0);
+});

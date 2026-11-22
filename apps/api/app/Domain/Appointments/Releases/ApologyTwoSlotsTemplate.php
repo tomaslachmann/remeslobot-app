@@ -49,6 +49,12 @@ final readonly class ApologyTwoSlotsTemplate extends MessageTemplate
         return $claims->get(AlternativeTimes::class)->earliest();
     }
 
+    /** Nabízené časy nese řádek zprávy: přeověření je před odesláním ověří v kalendáři (review #1349 S2). */
+    public function recorded(TemplateClaims $claims): array
+    {
+        return [$claims->get(AlternativeTimes::class)->recorded()];
+    }
+
     public function text(TemplateClaims $claims, AssistantPersona $persona): string
     {
         $released = $claims->get(AppointmentTime::class);

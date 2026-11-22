@@ -25,7 +25,8 @@ use App\Domain\SpendingCap\Cap\SpendingCapState;
  *
  * „Jednou za den“ se čte bez zámku: dva souběžné tahy různých subjektů téhož zákazníka (místnost a zakázka) by v
  * krátkém okně mohly zařadit dvě stejné šablony; strop 3 zahájených zpráv denně platí i tak. Strop a hodiny se berou
- * z kontejneru až při volání: nástroj drží registr, který žije celý běh workeru (`TurnToolsGraphTest`).
+ * z kontejneru až při volání: nástroj drží registr, který žije celý běh workeru (`TurnToolsGraphTest`). Stejně registr
+ * přeověření (review #1349 L3): přeověření `offered_slots_taken` drží kalendář se scoped svátky.
  */
 final readonly class TemplateGuards
 {

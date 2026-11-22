@@ -42,19 +42,17 @@ final readonly class WatcherDelivery
      */
     public function handOver(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
-        if ($outcome->template === null && $outcome->reply === null) {
+        $reply = $outcome->reply;
+        if ($outcome->template === null && $reply === null) {
             return $outcome;
         }
         $room = $this->tool->room($turn);
         if ($room === null || app(TurnStop::class)->applies($turn)) {
             return ToolOutcome::endingError(self::STOPPED);
         }
-        [$content, $key] = $outcome->template === null
-            ? [$outcome->reply?->initiated(), $callKey]
-            : [$this->templates->render($outcome->template, ...$outcome->templateClaims)->initiated(), $outcome->templateKey ?? TurnKey::template($callKey)];
-        if ($content === null) {
-            return $outcome;
-        }
+        [$content, $key] = $reply !== null
+            ? [$reply->initiated(), $callKey]
+            : [$this->templates->render((string) $outcome->template, ...$outcome->templateClaims)->initiated(), $outcome->templateKey ?? TurnKey::template($callKey)];
         $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $content, InitiatedBy::Assistant, $key);
 
         if ($result->ok()) {

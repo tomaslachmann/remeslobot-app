@@ -162,7 +162,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
      */
     private function notSent(ToolRun $run): ?ToolOutcome
     {
-        return $this->journal->steps($run->turn)->hasResultUnder($run->idempotencyKey) ? $this->attempts()->replayed($run->turn, self::UNSENT.', přepiš ji a zavolej nástroj znovu.') : null;
+        return $this->journal->steps($run->turn)->hasResultUnder($run->idempotencyKey) ? $this->attempts()->replayed($run->turn, self::UNSENT.CheckedText::REWRITE) : null;
     }
 
     /**

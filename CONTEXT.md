@@ -487,7 +487,7 @@ _Kód_: Storefront
 _Avoid_: profil, vizitka, mini-web, poptávkový formulář
 
 **Kanál**:
-Cesta, kudy zpráva přišla nebo odešla: výloha, SMS, e-mail, telefon, nebo sdílení (řemeslník do místnosti vloží, co mu zákazník poslal jinudy).
+Cesta, kudy zpráva přišla nebo odešla: výloha, SMS, e-mail, telefon, sdílení (řemeslník do místnosti vloží, co mu zákazník poslal jinudy), nebo portál (dotaz „Mám dotaz“ ze stránky z osobního odkazu; do portálu se neodpovídá, odpověď jde kanálem, kterým autor naposledy psal jinudy, jinak SMS).
 _Kód_: Channel
 
 **Původ zprávy**:
@@ -641,7 +641,7 @@ _Kód_: ChangeSentence
 _Avoid_: souhrn, notifikace
 
 **Místnost**:
-Veškerá komunikace s jedním člověkem (typicky zákazníkem, ale bez ohledu na roli) napříč zakázkami a kanály, kde píše on, parťák i řemeslník osobně. Když za zákazníka píše kontaktní osoba, zpráva je v místnosti zákazníka a autorem je ona. Zpráva ze skrytého nebo neplatného čísla jde do místnosti bez člověka: jedné na rozhovor (třeba hovor), jinak vlastní, aby se neztratila a nesmíchala se zprávami jiných neznámých lidí. Parťák se v ní přirozeně zeptá, s kým mluví, když má kudy odepsat (dnes žádný kanál místnosti bez člověka nedoručí, #244); když ze zpráv jde poznat, kdo píše, navrhne řemeslníkovi přiřazení a sám nikdy nepřiřadí (rozhodnutí zakladatele „Zeptá se, pak navrhne“, #478). Řemeslník ji může přiřadit člověku; zprávy přejdou do jeho místnosti v pořadí času a ID. Další zprávy stejného rozhovoru patří do téže místnosti člověka. Řemeslník může přiřazení vrátit: zprávy se vrátí do původní místnosti a další zprávy rozhovoru zase míří tam. Co už odešlo přiřazenému člověku, u něj zůstane a řemeslník to uvidí; zařazené odpovědi na vrácené zprávy se zastaví a neodejdou, parťák pak odpoví znovu v původní místnosti.
+Veškerá komunikace s jedním člověkem (typicky zákazníkem, ale bez ohledu na roli) napříč zakázkami a kanály, kde píše on, parťák i řemeslník osobně. Když za zákazníka píše kontaktní osoba, zpráva je v místnosti zákazníka a autorem je ona. Z portálu ale kontaktní osoba píše do vlastní místnosti, stejně jako svou SMS, aby tah nad jejím dotazem neměl rozsah celého zákazníka (ADR 0047). Zpráva ze skrytého nebo neplatného čísla jde do místnosti bez člověka: jedné na rozhovor (třeba hovor), jinak vlastní, aby se neztratila a nesmíchala se zprávami jiných neznámých lidí. Parťák se v ní přirozeně zeptá, s kým mluví, když má kudy odepsat (dnes žádný kanál místnosti bez člověka nedoručí, #244); když ze zpráv jde poznat, kdo píše, navrhne řemeslníkovi přiřazení a sám nikdy nepřiřadí (rozhodnutí zakladatele „Zeptá se, pak navrhne“, #478). Řemeslník ji může přiřadit člověku; zprávy přejdou do jeho místnosti v pořadí času a ID. Další zprávy stejného rozhovoru patří do téže místnosti člověka. Řemeslník může přiřazení vrátit: zprávy se vrátí do původní místnosti a další zprávy rozhovoru zase míří tam. Co už odešlo přiřazenému člověku, u něj zůstane a řemeslník to uvidí; zařazené odpovědi na vrácené zprávy se zastaví a neodejdou, parťák pak odpoví znovu v původní místnosti.
 _Kód_: Room
 _Avoid_: vlákno, chat, thread, konverzace
 

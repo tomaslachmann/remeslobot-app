@@ -1,13 +1,14 @@
 import type { ChannelKind } from './channelKind';
 import { emailChannel } from './kinds/email/emailChannel';
 import { phoneChannel } from './kinds/phone/phoneChannel';
+import { portalChannel } from './kinds/portal/portalChannel';
 import { shareChannel } from './kinds/share/shareChannel';
 import { smsChannel } from './kinds/sms/smsChannel';
 import { storefrontChannel } from './kinds/storefront/storefrontChannel';
 
 /**
  * Registr kanálů v popisku zprávy: výloha a SMS z návrhu (17a–c), e-mail, telefon a sdílení
- * z historie místnosti (#183, zatím jen slovem). Nový kanál = nový modul a záznam tady, popisek
+ * z historie místnosti (#183, zatím jen slovem), portál (#274, jen slovem). Nový kanál = nový modul a záznam tady, popisek
  * se podle kanálu nevětví.
  */
 export const channelKinds = {
@@ -16,6 +17,7 @@ export const channelKinds = {
   email: emailChannel,
   phone: phoneChannel,
   share: shareChannel,
+  portal: portalChannel,
 } as const satisfies Record<string, ChannelKind>;
 
 export type ChannelName = keyof typeof channelKinds;

@@ -67,11 +67,11 @@ final readonly class RememberTool implements TurnTool
         .'Navrhni ji řemeslníkovi nástrojem propose_rule, potvrdí ji a pak se tím budeš řídit.';
 
     /**
-     * Totéž v myšlení: Hlídač `propose_rule` zatím nemá. TODO(#1214): nabídka s důkazem přinese `propose_rule` i Hlídači.
+     * Totéž v myšlení: Hlídač dohodu nabídne s důkazem (`propose_rule` s `evidence`, #1214).
      * TODO(#746): text pro model bez evalu.
      */
     public const string AGREEMENT_IN_THINKING = 'Nic se neuložilo jako paměť: mění to, jak jednáš se zákazníkem, a to je dohoda, kterou potvrzuje řemeslník. '
-        .'Sama ji tady nezapíšeš.';
+        .'Sama ji tady nezapíšeš. Nabídni mu ji nástrojem propose_rule s důkazem (evidence), vybere na kartě, pro koho platí.';
 
     /** V myšlení s nikým nemluví: co si pamatuje, si všimla sama. TODO(#746): text pro model bez evalu. */
     public const string OBSERVED_ONLY = 'Nic se neuložilo: teď s nikým nemluvíš, nikdo ti to neřekl. Když si to chceš zapamatovat, pošli origin observed.';

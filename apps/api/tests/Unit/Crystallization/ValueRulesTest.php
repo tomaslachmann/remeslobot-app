@@ -188,6 +188,18 @@ test('cena položky ceníku za jednotku je kandidát', function () {
     expect(afterRow('item', 'price', priceValue('per_unit'))->state)->toBe(SlotState::Candidate);
 });
 
+test('cena řádku faktury s nejasným vztahem je nejasná s možnostmi za jednotku a za celý řádek', function () {
+    $row = afterRow('invoice', 'price', priceValue('unclear'));
+
+    expect($row->state)->toBe(SlotState::Unclear)
+        ->and($row->question?->text)->toBe('Je ta cena za jednotku, nebo za celý řádek?')
+        ->and($row->question?->options)->toEqual([priceValue('per_unit'), priceValue('per_line')]);
+});
+
+test('cena řádku faktury za jednotku i za celý řádek je kandidát', function (string $relation) {
+    expect(afterRow('invoice', 'price', priceValue($relation))->state)->toBe(SlotState::Candidate);
+})->with(['per_unit', 'per_line']);
+
 test('pravidla patří jen svým druhům a polím', function () {
     expect(afterRow('invoice', 'price', priceValue('per_line'))->state)->toBe(SlotState::Candidate)
         ->and(afterWindow('appointment', 'who', new SlotValue(['kind' => 'person', 'person_id' => 'p1', 'said' => 'Novák']))->state)->toBe(SlotState::Candidate)

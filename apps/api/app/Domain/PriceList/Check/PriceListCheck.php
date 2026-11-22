@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Domain\PriceList\Check;
+
+use App\Domain\Actions\Rejection;
+use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\PriceList\PriceListItem;
+use App\Domain\PriceList\PriceListItemState;
+use Illuminate\Support\Str;
+
+/**
+ * Kontrola ceny proti ceníku při přijetí hotového bloku (#99): jediné místo, kde se ceny, které řemeslník viděl
+ * v náhledu, porovnávají s ceníkem. Volá ji akce, která blok přijímá (faktura, nabídka); nekopíruje se po akcích.
+ *
+ * Když se ceník mezi náhledem a přijetím změnil, nic se potichu nepřepočítá: akce skončí otázkou řemeslníkovi
+ * a doklad ani nabídka nevzniknou. Otázka je vždy, i u nižší ceny a u nepotvrzené položky (zakladatel
+ * 5. 11. 2026: „Vždy otázka (Recommended)“); pásmo věrohodnosti se nepoužívá. Položka, která v ceníku není,
+ * je „zastaralé“ (ADR 0038): odmítnutí `stale_price_list_item` jako `stale_version` u návrhu „Změň ceník“, ne
+ * konflikt verze, protože ten patří jen akci s očekávanou verzí (`Result::rejectionCode()`).
+ */
+final class PriceListCheck
+{
+    /** Kód odmítnutí s otázkou; v datech `changes` s cenou z náhledu a cenou ceníku každé položky. */
+    public const string CHANGED = 'price_list_changed';
+
+    /** Kód odmítnutí „zastaralé“: položka z náhledu v ceníku firmy není. */
+    public const string STALE = 'stale_price_list_item';
+
+    /**
+     * Platí ceny z náhledu pořád? Čte ceník firmy z kontextu. Uvnitř transakce akce drží položky sdíleným zámkem,
+     * takže se cena mezi kontrolou a zápisem dokladu nezmění.
+     *
+     * @param  list<PreviewedPrice>  $previewed  ceny řádků s položkou ceníku
+     *
+     * @throws Rejection `stale_price_list_item`, když položka v ceníku není; `price_list_changed`, když se cena liší
+     *                   nebo položka není potvrzená
+     */
+    public static function assertCurrent(array $previewed): void
+    {
+        $ids = array_values(array_unique(array_map(fn (PreviewedPrice $price) => $price->itemId, $previewed)));
+        $known = array_values(array_filter($ids, Str::isUuid(...)));
+        /** @var array<string, PriceListItem> $items */
+        $items = $known === [] ? [] : PriceListItem::query()->whereIn('id', $known)->orderBy('id')->sharedLock()->get()->keyBy('id')->all();
+        $changed = [];
+
+        foreach ($previewed as $price) {
+            $item = $items[$price->itemId] ?? throw new Rejection(self::STALE, 'Ceník se mezitím změnil: položka už v něm není.');
+
+            if (! self::confirmed($item) || $item->unit_price !== $price->unitPrice) {
+                $changed[$item->id.':'.$price->unitPrice] = $price;
+            }
+        }
+        $changed = array_values($changed);
+
+        if ($changed !== []) {
+            throw new Rejection(self::CHANGED, self::question($changed, $items), ['changes' => array_map(fn (PreviewedPrice $price) => [
+                'item_id' => $price->itemId,
+                'previewed_unit_price' => $price->unitPrice,
+                'unit_price' => $items[$price->itemId]->unit_price,
+                'confirmed' => self::confirmed($items[$price->itemId]),
+            ], $changed)]);
+        }
+    }
+
+    private static function confirmed(PriceListItem $item): bool
+    {
+        return $item->state === PriceListItemState::Confirmed;
+    }
+
+    /**
+     * „Ceník se změnil: Pokládka vinylu 350 → 380 Kč/m². Počítat novou cenou?“; nepotvrzené položky vlastní větou.
+     *
+     * @param  list<PreviewedPrice>  $changed
+     * @param  array<string, PriceListItem>  $items
+     */
+    private static function question(array $changed, array $items): string
+    {
+        $current = fn (PriceListItem $item) => SpokenAmount::of($item->unit_price, $item->currency).'/'.$item->unit->label();
+        $moved = [];
+        $unconfirmed = [];
+
+        foreach ($changed as $price) {
+            $item = $items[$price->itemId];
+
+            if (self::confirmed($item)) {
+                $moved[] = sprintf('%s %s → %s', $item->name, SpokenAmount::number($price->unitPrice), $current($item));
+            } else {
+                $unconfirmed[] = sprintf('%s %s', $item->name, $current($item));
+            }
+        }
+
+        return implode(' ', [
+            ...($moved === [] ? [] : ['Ceník se změnil: '.implode(', ', $moved).'.']),
+            ...($unconfirmed === [] ? [] : ['V ceníku není potvrzené: '.implode(', ', $unconfirmed).'.']),
+            $unconfirmed === [] ? 'Počítat novou cenou?' : 'Počítat i tak?',
+        ]);
+    }
+}

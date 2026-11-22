@@ -13,9 +13,8 @@ use App\Domain\People\Person;
  * Odběratel) ze zákazníka zakázky. Pozdější změna firmy ani zákazníka vystavený doklad nezmění. Snapshot je
  * osobní údaj: patří jen do dokladu, ne do logu událostí.
  *
- * TODO(#48): vystavení odmítne doklad bez jména, sídla a IČO dodavatele a bez jména odběratele; další údaje
- * odběratele (adresa, DIČ u plátce) určí návrh faktury z diktátu podle zákona o DPH (rozhodnutí orchestrátora
- * 22. 11. 2026 v #48). Do té doby snapshot bere, co firma a zákazník mají, a nic neodmítá.
+ * Povinné údaje stran hlídá vystavení ({@see RequiredDetails}). TODO(#48): adresu, IČO a DIČ odběratele zákazník
+ * v datech nemá; čekají na rozhodnutí o fakturačních údajích zákazníka.
  */
 final class Parties
 {
@@ -49,7 +48,7 @@ final class Parties
     }
 
     /**
-     * Zákazník zakázky `$jobId` ve firmě z kontextu. Víc než jméno o něm zatím nevíme.
+     * Zákazník zakázky `$jobId` ve firmě z kontextu. Víc než jméno o něm zatím nevíme (TODO(#48) výše).
      *
      * @return array{person_id: string, name: string|null}
      */

@@ -11,6 +11,7 @@ use App\Domain\Documents\Internal\NumberSeries;
 use App\Domain\Documents\PriceBases\PriceBases;
 use App\Domain\Documents\Seal\Seal;
 use App\Domain\Documents\Snapshot\Parties;
+use App\Domain\Documents\Snapshot\RequiredDetails;
 use App\Domain\Documents\Types\DocumentTypes;
 use App\Support\Database\TransactionLock;
 use Carbon\CarbonImmutable;
@@ -23,7 +24,8 @@ use LogicException;
  * a pečeť. Volá ho akce vystavení ve své transakci s konceptem zamčeným pro úpravu; podle typu dokladu se
  * nevětví, takže ho použije i akce jiného typu dokladu.
  *
- * Pořadí je pevné: položky, číslo z řady typu a roku pod `FOR UPDATE`, zámek řetězu pečetí firmy, pečeť a jediný
+ * Pořadí je pevné: strany dokladu a jejich povinné údaje ({@see RequiredDetails}), položky, číslo z řady typu
+ * a roku pod `FOR UPDATE`, zámek řetězu pečetí firmy, pečeť a jediný
  * zápis, kterým se koncept stane vystaveným dokladem. Odmítnutí kdekoli po cestě vrátí celou transakci i s posunem
  * řady, takže číslo nepropadne. Po tom zápisu už databáze žádnou změnu dokladu ani položek nedovolí.
  *
@@ -38,7 +40,8 @@ final class Issuance
      * @param  CarbonImmutable  $issuedAt  okamžik vystavení na celé sekundy
      * @return array{document_id: string, version: int, year: int, number: int, seal_hash: string}
      *
-     * @throws Rejection `document_already_issued`, `invalid_price_basis`, `number_series_exhausted`
+     * @throws Rejection `document_already_issued`, `invalid_price_basis`, povinné údaje stran z {@see RequiredDetails},
+     *                   `number_series_exhausted`
      */
     public static function issue(ActionContext $context, Document $document, DocumentContent $content, CarbonImmutable $issuedAt): array
     {
@@ -55,6 +58,9 @@ final class Issuance
         $company = Company::current();
         $issueDate = $company->timezone->localDate($issuedAt);
         $year = $issueDate->year;
+        $supplier = Parties::supplier($company);
+        $buyer = Parties::buyer($document->job_id);
+        RequiredDetails::check($supplier, $buyer);
         self::writeLines($document, $content);
 
         $taken = NumberSeries::take(app(DocumentTypes::class)->get($document->doc_type), $year);
@@ -64,8 +70,8 @@ final class Issuance
             'taxable_date' => (string) $content->taxableDate,
             'issue_date' => (string) $issueDate,
             'price_basis' => $content->priceBasis,
-            'supplier_snapshot' => Parties::supplier($company),
-            'buyer_snapshot' => Parties::buyer($document->job_id),
+            'supplier_snapshot' => $supplier,
+            'buyer_snapshot' => $buyer,
             'totals' => $content->totals->toArray(),
             'seal_no' => $lastNo + 1,
         ];

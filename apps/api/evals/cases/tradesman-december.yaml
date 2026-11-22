@@ -1,6 +1,6 @@
 # Měsíc řemeslníka (#219): „prosinec“ je měsíc, parťák ho ukáže blokem měsíce (`get_month_schedule`).
 # Termín je 10. prosince roku běhu, takže případ platí kdykoli v roce.
-id: remeslnik-prosinec
+id: tradesman-december
 kind: turn
 description: Řemeslník se ptá na prosinec; parťák zavolá get_month_schedule pro prosinec.
 mode: tradesman

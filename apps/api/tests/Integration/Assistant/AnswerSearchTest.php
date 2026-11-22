@@ -4,8 +4,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\ToolCall;
-use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Internal\TurnRounds;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
@@ -243,13 +242,12 @@ it('pád po třetím neúspěšném podání: obnovený tah ho přehraje jako po
         ->and(Turns::all($scene->company)[0]->state)->toBe('done');
 });
 
-it('odpověď se do stropu volání nepočítá: po posledním čtení má Bára pořád místo odpovědět', function () {
+it('odpověď v posledním kole pojistky ještě projde: po 24 čteních Bára odpoví', function () {
     ['scene' => $scene, 'customers' => [$adam]] = RecordTools::scene();
     $id = DrawerSearches::ask($scene, 'Co všechno mám o Novákovi?');
-    $limit = app(TurnModes::class)->of(AssistantMode::DrawerSearch)->toolCallLimit();
     $address = "people/{$adam->customerId}";
     FakeModel::swap([
-        ...array_map(fn (int $call) => Reply::withToolCall(GetRecordTool::NAME, ['address' => $call === 1 ? $address : RecordTools::unknownAddress($call)], id: "call_{$call}"), range(1, $limit)),
+        ...array_map(fn (int $call) => Reply::withToolCall(GetRecordTool::NAME, ['address' => $call === 1 ? $address : RecordTools::unknownAddress($call)], id: "call_{$call}"), range(1, TurnRounds::LIMIT - 1)),
         answerSearchCall('Máš tu Nováka.', [$address]),
     ]);
 

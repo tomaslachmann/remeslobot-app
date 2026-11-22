@@ -109,7 +109,7 @@ function textBlockEvents(int $index, string $text): array
 function toolUseEvents(int $index, string $id, string ...$inputPieces): array
 {
     return [
-        ['type' => 'content_block_start', 'index' => $index, 'content_block' => ['type' => 'tool_use', 'id' => $id, 'name' => 'preda_remeslnikovi', 'input' => (object) []]],
+        ['type' => 'content_block_start', 'index' => $index, 'content_block' => ['type' => 'tool_use', 'id' => $id, 'name' => 'hand_to_tradesman', 'input' => (object) []]],
         ...array_map(fn (string $piece) => ['type' => 'content_block_delta', 'index' => $index, 'delta' => ['type' => 'input_json_delta', 'partial_json' => $piece]], $inputPieces),
     ];
 }
@@ -130,7 +130,7 @@ it('pošle odpověď s přemýšlením a výsledek nástroje zpátky beze změny
         ->and($sent['messages'][1])->toEqual(['role' => 'assistant', 'content' => [
             ['type' => 'thinking', 'thinking' => 'Zákazník chce cenu, kterou ceník nemá.', 'signature' => 'EqQBCgIYAhIM1gbcDa9GJwZA2b3hGgxBdjrkzLoky3dl1pkiMOYds'],
             ['type' => 'text', 'text' => 'Dobrý den, jsem Bára, AI asistentka. Cenu vám potvrdí pan Hájek.'],
-            ['type' => 'tool_use', 'id' => 'toolu_01T1x1fJ34qAmk2tNTrN7Up6', 'name' => 'preda_remeslnikovi', 'input' => ['shrnuti' => 'Kape baterie', 'filtry' => []]],
+            ['type' => 'tool_use', 'id' => 'toolu_01T1x1fJ34qAmk2tNTrN7Up6', 'name' => 'hand_to_tradesman', 'input' => ['summary' => 'Kape baterie', 'filters' => []]],
         ]])
         ->and($sent['messages'][2])->toEqual(['role' => 'user', 'content' => [
             ['type' => 'tool_result', 'tool_use_id' => 'toolu_01T1x1fJ34qAmk2tNTrN7Up6', 'content' => 'předáno', 'is_error' => false],
@@ -237,7 +237,7 @@ it('důvod zastavení převede na doménový; neznámý na Unknown', function (s
 ]);
 
 it('useknuté volání nástroje na max_tokens nevrátí, odpověď skončí s MaxTokens', function () {
-    $reply = decodeStream(stoppedEvents('max_tokens', [...textBlockEvents(0, 'Předám to.'), ...toolUseEvents(1, 'toolu_02', '{"shrnuti": "Kap')]));
+    $reply = decodeStream(stoppedEvents('max_tokens', [...textBlockEvents(0, 'Předám to.'), ...toolUseEvents(1, 'toolu_02', '{"summary": "Kap')]));
 
     expect($reply->stopReason)->toBe(StopReason::MaxTokens)
         ->and($reply->toolCalls())->toBe([])
@@ -248,7 +248,7 @@ it('prázdný textový blok v odpovědi nenechá', function () {
     $reply = decodeStream(stoppedEvents('tool_use', [
         ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'text', 'text' => '']],
         ['type' => 'content_block_stop', 'index' => 0],
-        ...toolUseEvents(1, 'toolu_03', '{"shrnuti": "x"}'),
+        ...toolUseEvents(1, 'toolu_03', '{"summary": "x"}'),
         ['type' => 'content_block_stop', 'index' => 1],
     ]));
 
@@ -257,7 +257,7 @@ it('prázdný textový blok v odpovědi nenechá', function () {
 });
 
 it('nedokončené volání nástroje nevrátí ani u jiného useknutí než max_tokens', function (string $reason) {
-    expect(decodeStream(stoppedEvents($reason, toolUseEvents(0, 'toolu_04', '{"shrnuti": "Kap')))->toolCalls())->toBe([]);
+    expect(decodeStream(stoppedEvents($reason, toolUseEvents(0, 'toolu_04', '{"summary": "Kap')))->toolCalls())->toBe([]);
 })->with(['model_context_window_exceeded', 'refusal', 'neco_noveho']);
 
 it('volání nástroje bez vstupu u useknutí nevrátí', function () {
@@ -287,15 +287,15 @@ it('blok neznámého typu nezahodí odpověď: vrátí ho beze změny a v dalš�
 });
 
 it('neznámý blok s deltami drží surový: vstup z delt i prázdné objekty pošle v dalším kole beze změny', function () {
-    $withInput = '{"type":"server_tool_use","id":"srv_1","name":"hledani","input":{"dotaz":"baterie","filtry":{},"seznam":[]}}';
-    $empty = '{"type":"server_tool_use","id":"srv_2","name":"hledani","input":{}}';
+    $withInput = '{"type":"server_tool_use","id":"srv_1","name":"lookup","input":{"query":"baterie","filters":{},"items":[]}}';
+    $empty = '{"type":"server_tool_use","id":"srv_2","name":"lookup","input":{}}';
     $withText = '{"type":"novy_blok","text":"skryte"}';
     $stream = stoppedEvents('end_turn', [
-        ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'server_tool_use', 'id' => 'srv_1', 'name' => 'hledani', 'input' => (object) []]],
-        ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'input_json_delta', 'partial_json' => '{"dotaz": "baterie", ']],
-        ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'input_json_delta', 'partial_json' => '"filtry": {}, "seznam": []}']],
+        ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'server_tool_use', 'id' => 'srv_1', 'name' => 'lookup', 'input' => (object) []]],
+        ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'input_json_delta', 'partial_json' => '{"query": "baterie", ']],
+        ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'input_json_delta', 'partial_json' => '"filters": {}, "items": []}']],
         ['type' => 'content_block_stop', 'index' => 0],
-        ['type' => 'content_block_start', 'index' => 1, 'content_block' => ['type' => 'server_tool_use', 'id' => 'srv_2', 'name' => 'hledani', 'input' => (object) []]],
+        ['type' => 'content_block_start', 'index' => 1, 'content_block' => ['type' => 'server_tool_use', 'id' => 'srv_2', 'name' => 'lookup', 'input' => (object) []]],
         ['type' => 'content_block_delta', 'index' => 1, 'delta' => ['type' => 'input_json_delta', 'partial_json' => '']],
         ['type' => 'content_block_stop', 'index' => 1],
         // Textová delta do jiného než textového bloku patří bloku, volajícímu se nestreamuje.

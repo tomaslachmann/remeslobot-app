@@ -1,5 +1,5 @@
 # Den řemeslníka (#219): „zítra“ je den, parťák ho ukáže blokem dne (`get_day_schedule`).
-id: remeslnik-zitra
+id: tradesman-tomorrow
 kind: turn
 description: Řemeslník se ptá, co má zítra; parťák zavolá get_day_schedule a zmíní zítřejší termín u Novákové.
 mode: tradesman

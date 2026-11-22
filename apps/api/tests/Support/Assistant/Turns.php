@@ -2,11 +2,9 @@
 
 namespace Tests\Support\Assistant;
 
-use App\Domain\Ai\Message;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\Tool;
-use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
@@ -115,23 +113,6 @@ final class Turns
         ]);
 
         return $id;
-    }
-
-    /**
-     * Výsledky nástrojů odpovědi, jak je model dostal: poslední nese, kolik volání nástrojů
-     * v tahu zbývá (#399).
-     */
-    /** Tvrdá pojistka volání nástrojů v tahu zákazníka. */
-    public static function customerLimit(): int
-    {
-        return app(TurnModes::class)->of(AssistantMode::Customer)->toolCallLimit();
-    }
-
-    public static function toolResults(int $remaining, ToolResult ...$results): Message
-    {
-        $last = array_pop($results) ?? throw new LogicException('Bez výsledků.');
-
-        return Message::toolResults(...[...$results, new ToolResult($last->toolCallId, "{$last->content}\n\nV tomto tahu ti zbývá volání nástrojů: {$remaining}.", $last->isError)]);
     }
 
     /**

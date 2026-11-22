@@ -27,7 +27,7 @@ use LogicException;
  *
  * 1. nástroje režimu ve stabilním pořadí, bez těch, které se tahu podle stavu firmy nenabízejí
  * ({@see TurnTools::forTurn()}); 2. sdílený systém (`constitution.md`); 3. instrukce
- * režimu a počet volání nástrojů v tahu ze stropu režimu; 4. firma, obor a region ({@see TradesmanProfile}), persona parťáka ({@see PersonaBrief}),
+ * režimu a jeho rada k počtu volání nástrojů ({@see TurnMode::toolCallNotice()}); 4. firma, obor a region ({@see TradesmanProfile}), persona parťáka ({@see PersonaBrief}),
  * tón firmy k zákazníkovi ({@see ToneBrief}) a za nimi, co přidá režim (scénář, {@see TurnMode::context()}); 5. subjekt
  * ({@see TurnSubject::describe()}) a před ním tón jen pro jeho člověka, vždy jako první, a za tónem pokyny režimu
  * (věta o začátku odpovědi, `ModeContext::$beforeSubject`), za ním data režimu (složka myslícího tahu, {@see Dossier}); 6. vstupy v obalu `{source, received_at, body}`, podnět ve vlastním obalu. Vrstvy 2–4
@@ -40,16 +40,11 @@ use LogicException;
 final readonly class TurnContext
 {
     /**
-     * Kolik volání nástrojů tah má a kolik po každé odpovědi zbývá (#399: „nesmí se ztratit“,
-     * rozhodnutí manažera): čísla dává {@see TurnMode::toolCallLimit()} a kroky tahu, ne text.
-     * Po posledním volání tah končí bez dalšího volání modelu, proto model musí s počtem počítat.
-     * Nástroj na odpověď ({@see TurnMode::answerTool()}) stojí mimo strop, větu o něm má jen režim, který ho má.
+     * Nástroj na odpověď ({@see TurnMode::answerTool()}) se do rady režimu nepočítá; větu o něm má jen režim s radou
+     * i nástrojem. Počet volání do pojistky kol model neslyší (#1274: pojistka není rozpočet).
+     * TODO(#746): texty pro model se ladí s evaly.
      */
-    private const string TOOL_CALLS = 'Na tento tah máš nejvýš %d volání nástrojů. Po posledním tah skončí a co se do nich nevejde, se ztratí.';
-
-    private const string ANSWER_TOOL = ' Odpověď přes %s se do nich nepočítá a místo na ni máš vždycky, i po posledním.';
-
-    private const string REMAINING = 'V tomto tahu ti zbývá volání nástrojů: %d.';
+    private const string ANSWER_TOOL = ' Odpověď přes %s se do nich nepočítá.';
 
     /** Poznámky tahu ({@see ToolCallTally::$notesBehind}) se píšou až po ostatních nástrojích (#1197). */
     public const string NOTES_BEHIND = 'Zápis přes %s ještě nemá poslední kroky tahu. Je to paměť pro řemeslníka i pro další tah: když se ho jejich výsledky týkají, přepiš ho před odpovědí.';
@@ -109,22 +104,22 @@ final readonly class TurnContext
 
     /**
      * Výsledky nástrojů jedné odpovědi modelu jako další zpráva rozhovoru; poslední výsledek nese
-     * i to, kolik volání nástrojů v tahu zbývá (#399). Zpráva s výsledky smí nést jen výsledky
-     * (tvar rozhovoru, {@see Prompt}), proto je počet v textu výsledku. Obnovený tah ji složí
-     * stejně: počet dávají kroky tahu.
+     * i připomínku rady režimu po {@see TurnMode::toolCallAdvice()} voláních a připomínku zápisu
+     * ({@see ToolCallTally::$notesBehind}). Zpráva s výsledky smí nést jen výsledky (tvar rozhovoru,
+     * {@see Prompt}), proto jsou v textu výsledku. Obnovený tah ji složí stejně: počet dávají kroky tahu.
      */
     public function toolResults(TurnMode $mode, ToolCallTally $tally, ToolResult ...$results): Message
     {
         $last = array_pop($results) ?? throw new LogicException('Odpověď modelu bez výsledků nástrojů.');
         $advice = $mode->toolCallAdvice();
-        $left = max(0, $mode->toolCallLimit() - $tally->calls);
         // Text rady dává režim: zákazník dokončuje odpovědí, Hlídač rozhodnutím.
-        $remaining = $advice !== null && $tally->calls >= $advice
-            ? $mode->toolCallReminder($tally->calls, $left)
-            : sprintf(self::REMAINING, $left);
-        $remaining .= $tally->notesBehind === null ? '' : ' '.sprintf(self::NOTES_BEHIND, $tally->notesBehind);
+        $notes = array_filter([
+            $advice !== null && $tally->calls >= $advice ? $mode->toolCallReminder($tally->calls) : '',
+            $tally->notesBehind === null ? '' : sprintf(self::NOTES_BEHIND, $tally->notesBehind),
+        ], fn (string $note) => $note !== '');
+        $content = $notes === [] ? $last->content : $last->content."\n\n".implode(' ', $notes);
 
-        return Message::toolResults(...[...$results, new ToolResult($last->toolCallId, "{$last->content}\n\n{$remaining}", $last->isError)]);
+        return Message::toolResults(...[...$results, new ToolResult($last->toolCallId, $content, $last->isError)]);
     }
 
     /**
@@ -135,17 +130,15 @@ final readonly class TurnContext
         return array_map(fn (TurnTool $tool) => $tool->definition(), $this->tools->forMode($mode));
     }
 
-    /** Vrstva 3: instrukce režimu a počet volání nástrojů v tahu. */
+    /** Vrstva 3: instrukce režimu a jeho rada k počtu volání nástrojů, když ji má. */
     private function modeLayer(TurnMode $mode): string
     {
         $answerTool = $mode->answerTool();
+        $notice = $mode->toolCallNotice();
 
-        $advice = $mode->toolCallAdvice();
-        $calls = $advice === null
-            ? sprintf(self::TOOL_CALLS, $mode->toolCallLimit())
-            : $mode->toolCallNotice();
-
-        return rtrim($mode->instructions())."\n".$calls.($answerTool === null ? '' : sprintf(self::ANSWER_TOOL, $answerTool));
+        return $notice === ''
+            ? rtrim($mode->instructions())
+            : rtrim($mode->instructions())."\n".$notice.($answerTool === null ? '' : sprintf(self::ANSWER_TOOL, $answerTool));
     }
 
     private function company(ModeContext $context, AssistantTurn $turn): string

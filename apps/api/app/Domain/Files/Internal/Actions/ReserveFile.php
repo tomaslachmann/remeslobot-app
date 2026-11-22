@@ -5,6 +5,7 @@ namespace App\Domain\Files\Internal\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Files\FileCustomer;
 use App\Domain\Files\FileObjectStatus;
@@ -36,7 +37,10 @@ final readonly class ReserveFile implements Action, ConcernsCustomer, ConfirmUnt
         return FileCustomer::ofSubject($this->subjectType, $this->subjectId);
     }
 
-    /** @throws FileRejected */
+    /**
+     * @throws FileRejected
+     * @throws Rejection subjekt, ke kterému soubor nesmí (sloučený člověk)
+     */
     public function handle(ActionContext $context): array
     {
         if (app(RetentionClasses::class)->find($this->retentionClass) === null) {

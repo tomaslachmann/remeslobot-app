@@ -12,7 +12,7 @@ use App\Domain\Assistant\Modes\TurnMode;
  * smí smyčka ({@see TurnLoop}) udělat, ve všech režimech stejně. Je to záchrana proti zacyklení, ne rozpočet:
  * peníze tahu hlídá strop útraty tahu (`TurnBudget`, #1273), opakované volání detekce opakování (#1275). Model ji
  * neslyší. Počet volání režimy neomezují (`toolCallLimit()` zmizel, #1274 část b); jak tah na pojistce skončí, říká
- * režim ({@see TurnMode::atToolLimit()}).
+ * režim ({@see TurnMode::atRoundGuard()}).
  *
  * Kolo je jedna odpověď modelu tahu a v rozhovoru tahu je každá zprávou asistenta: jiné zprávy asistenta
  * kontext tahu nemá (historie je ve vrstvě 6 jako text). Proto se kola počítají z rozhovoru, který se má poslat:

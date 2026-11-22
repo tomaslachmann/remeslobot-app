@@ -4,7 +4,6 @@ namespace App\Domain\Drawer\Records\PriceList;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
-use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\NothingToExclude;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -136,7 +135,7 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
         return new RecordRow(
             new RecordAddress(self::NAME, $item->id),
             $item->name,
-            SpokenAmount::of($item->unit_price).'/'.$item->unit->label(),
+            $item->spokenUnitPrice(),
             $item->created_at?->toImmutable()->setTimezone(Company::current()->timezone->name),
             $item->state->value,
         );

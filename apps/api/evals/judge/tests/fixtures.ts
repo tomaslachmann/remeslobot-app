@@ -4,8 +4,8 @@ import Judge from '../src/Judge.ts';
 
 /** Export ve tvaru #565 s vymyšlenými daty (ADR 0045): rozhovor, věta a věta, která nevznikla. */
 const conversation: ExportItem = {
-  id: 'termin-k-zakazce:1:conversation::1',
-  case: 'termin-k-zakazce',
+  id: 'customer-appointment-for-job:1:conversation::1',
+  case: 'customer-appointment-for-job',
   run: 1,
   kind: 'conversation',
   variant: null,

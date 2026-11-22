@@ -19,9 +19,8 @@ interface ToolGate
     public function decide(ToolCall $call, AssistantTurn $turn): GateVerdict;
 
     /**
-     * Odmítnutí volání, které jádro tahu nepustí bez ohledu na tabulku (strop volání nástrojů,
-     * druhé volání v jedné odpovědi režimu bez paralelních volání). `$reason` je instruktivní
-     * text pro model.
+     * Odmítnutí volání, které jádro tahu nepustí bez ohledu na tabulku (druhé volání v jedné odpovědi
+     * režimu bez paralelních volání). `$reason` je instruktivní text pro model.
      */
     public function refuse(ToolCall $call, string $reason): GateVerdict;
 }

@@ -36,8 +36,9 @@ use Closure;
  * ({@see answerTool()}); když ani to nevyjde, tah skončí zálohou, nikomu nic nepředá a zapíše mlčení `no_decision`
  * ({@see TurnConclusion::afterFallback()}).
  *
- * Zákazníkovi píše Hlídač zatím (do #1281) jen šablonou z kódu (`send_customer_template`, #227), nejvýš jednou za tah;
- * pošle ji {@see WatcherDelivery} s původem `assistant`. Nad tvrdým stropem útraty myslící tah zákazníkovi nic nepředá
+ * Zákazníkovi píše Hlídač šablonou z kódu (`send_customer_template`, #227), nebo vlastním textem po kontrole tvrzení,
+ * když nic nového neslibuje (`write_customer`, #1281), dohromady nejvýš jednou za tah; pošle ji {@see WatcherDelivery}
+ * s původem `assistant`. Nad tvrdým stropem útraty myslící tah zákazníkovi nic nepředá
  * (zakladatel u #196): tah se nad ním nespustí a nástroj zprávu odmítne, když tah strop přejde uprostřed. Tahu, který
  * nad ním začne (ranní porada), se nástroje se zprávou zákazníkovi nenabízí ({@see ConditionalOffer}).
  * `WatcherSpendingCapTest` drží pevný seznam nástrojů Hlídače, takže každý další nástroj je vědomé rozhodnutí o tvrdém
@@ -112,7 +113,7 @@ final readonly class WatcherMode implements ThinkingMode
     }
 
     /** Na pojistce kol totéž jako na konci tahu ({@see TurnConclusion::conclude()}). */
-    public function atToolLimit(AssistantTurn $turn): TurnFinish
+    public function atRoundGuard(AssistantTurn $turn): TurnFinish
     {
         return $this->conclusion->conclude($turn, $this->actor($turn));
     }
@@ -206,7 +207,7 @@ final readonly class WatcherMode implements ThinkingMode
     }
 
     /**
-     * Zákazníkovi jde jen šablona z výsledku volání ({@see WatcherDelivery}). Větu, kterou volání nechává řemeslníkovi,
+     * Zákazníkovi jde jen šablona nebo text po kontrole z výsledku volání ({@see WatcherDelivery}). Větu, kterou volání nechává řemeslníkovi,
      * zapíše do jeho Rozhovoru ({@see TradesmanNote}) a modelu k výsledku po pravdě doplní, jestli tam je. Ostatní
      * výsledky beze změny.
      */

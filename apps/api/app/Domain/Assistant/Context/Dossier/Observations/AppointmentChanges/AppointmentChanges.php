@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Context\Dossier\Observations\AppointmentChanges;
 
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Notices\ChangeNotices;
+use App\Domain\Appointments\Notices\SkippedChangeNotice;
 use App\Domain\Assistant\Context\Dossier\Observations\ObservationSource;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\AppointmentItems;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -23,7 +24,8 @@ use Carbon\CarbonImmutable;
  *
  * Řádek nese jméno události, kdo ji způsobil (`by`, druh aktéra), důvod z payloadu, je-li, a u změny, která je zprávou pro
  * řemeslníka, i větu „kdo a na kdy“ ({@see ChangeNotices}; o té mu řekne myšlení, #231): krok řemeslníka
- * větu o zákazníkovi nedostane. Kód text nečte, jen vybírá pole. Událost, nad kterou se Bára nezamýšlí (typ pro ni nemá
+ * větu o zákazníkovi nedostane. Změna, o které řemeslník už dostal oznámení od kódu, protože její podnět stráž zahodila
+ * nebo sloučila ({@see SkippedChangeNotice}), nese `tradesman_notified` (review #1344 L2). Kód text nečte, jen vybírá pole. Událost, nad kterou se Bára nezamýšlí (typ pro ni nemá
  * subjekt podnětu, třeba uvolnění po vráceném přiřazení), ve složce není: o té nemá komu nic říct (review #1329 L3).
  * Složka firmy ho nemá: termíny firmy jsou v její části termínů.
  *
@@ -41,6 +43,7 @@ final readonly class AppointmentChanges implements ObservationSource
         private EventTypes $types,
         private AppointmentItems $appointments,
         private ChangeNotices $notices,
+        private SkippedChangeNotice $skipped,
     ) {}
 
     public function name(): string
@@ -58,8 +61,9 @@ final readonly class AppointmentChanges implements ObservationSource
             },
         ));
         $texts = $this->notices->textsOf($events);
+        $notified = $this->skipped->notified(array_values(array_filter($events, fn (StoredEvent $event) => isset($texts[$event->id]))));
 
-        return array_map(function (StoredEvent $event) use ($timezone, $texts): array {
+        return array_map(function (StoredEvent $event) use ($timezone, $texts, $notified): array {
             $reason = $event->payload['reason'] ?? null;
 
             return [
@@ -69,6 +73,7 @@ final readonly class AppointmentChanges implements ObservationSource
                 'by' => $event->actorKind,
                 ...(is_string($reason) ? ['reason' => $reason] : []),
                 ...(isset($texts[$event->id]) ? ['what' => $texts[$event->id]] : []),
+                ...(isset($notified[$event->id]) ? ['tradesman_notified' => true] : []),
             ];
         }, $events);
     }

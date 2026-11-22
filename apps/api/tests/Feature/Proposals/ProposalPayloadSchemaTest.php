@@ -41,8 +41,8 @@ function payloadSamples(): array
         'handoff' => ['question', [
             'kind' => 'handoff', 'reason' => 'not_started', 'after_input_id' => null, 'last_input_id' => $id,
             'pending_tools' => [['reply_seq' => 1, 'tool_index' => 0, 'tool_name' => 'get_day_schedule']], 'customer_notified' => false,
-            'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => $id,
-            'discount_options' => [['discount_bp' => 2000, 'payable' => 560000, 'currency' => 'CZK'], ['discount_bp' => 0, 'payable' => 700000, 'currency' => 'CZK']],
+            'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => $id, 'quote_revision_id' => $id,
+            'discount_options' => [['discount_bp' => 2000, 'payable' => 560000, 'currency' => 'CZK', 'tax_note' => 's DPH'], ['discount_bp' => 0, 'payable' => 700000, 'currency' => 'CZK', 'tax_note' => 's DPH']],
         ]],
         'appointment_request' => ['question', ['kind' => 'appointment_request', 'appointment_id' => $id, 'version' => 1]],
         'appointment_time' => ['question', ['kind' => 'appointment_time', 'appointment_id' => $id, 'version' => 1, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']], 'held_parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]]],

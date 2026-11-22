@@ -34,8 +34,8 @@ use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
  * a tah skončí obyčejným předáním.
  *
  * Po odpovědi řemeslníka už není co předávat (#830): v navazujícím tahu tvrzení neplatí a Bára dostane
- * další pokus. Když tah řemeslníkovi otázku už položil, druhá karta nevznikne jen u tématu „něco jiného“
- * bez slevy: sleva, reklamace a termín práce se u něj musí objevit, kód otázku tahu číst neumí (ADR 0041).
+ * další pokus. Když tah řemeslníkovi otázku už položil, jestli stačí, říká modul tématu (dnes jen „něco jiného“
+ * bez slevy): sleva, reklamace a termín práce se u něj musí objevit, kód otázku tahu číst neumí (ADR 0041).
  *
  * Šablonu předání vybírá kód ({@see HandoffTemplate} přes `MessageTemplates`) podle situace, model ji v
  * `reply_customer` nevolí ani neovlivní (zakladatel 21. 11. 2026 v #227: „Vybírá kód, jako dnes (Recommended)“).
@@ -46,7 +46,7 @@ use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
  * Jiná nabídka než u čekající karty je jiná věc a založí novou kartu ({@see TurnHandoff::waiting()}).
  *
  * Podle tématu se tvrzení nevětví (#64): frázi pro zákazníka, to, jestli smí ven i text Báry, a volby řemeslníka
- * (u slevy z nabídky částky po slevě) dává modul tématu ({@see HandoffTopics}).
+ * (u slevy z nabídky částky po slevě) i to, jestli stačí už položená otázka, dává modul tématu ({@see HandoffTopics}).
  */
 final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, HandsOff
 {
@@ -131,7 +131,7 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
 
     public function questionSuffices(array $claim): bool
     {
-        return $claim['topic_kind'] === 'other' && self::discount($claim) === null;
+        return $this->topicOf($claim)?->questionSuffices(self::discount($claim)) ?? false;
     }
 
     /**
@@ -152,9 +152,10 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
         ];
     }
 
+    /** Téma, které registr nezná, text Báry nepustí: bezpečnější je jen šablona. */
     public function withholdsReply(array $claim): bool
     {
-        return $this->topicOf($claim)?->withholdsReply() ?? false;
+        return $this->topicOf($claim)?->withholdsReply() ?? true;
     }
 
     /**

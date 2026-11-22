@@ -2,13 +2,11 @@
 
 namespace App\Domain\Assistant\Tools\ReplyCustomer;
 
-use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\RiskDecision;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Ai\ToolCall;
-use App\Domain\Appointments\Offers\RecordTimeOffers;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Script\Script;
@@ -20,7 +18,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HappenedInTurn;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\OffersTime;
+use App\Domain\Assistant\Tools\ReplyCustomer\Offers\OfferedTimes;
 use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Rooms\RoomCustomer;
@@ -28,8 +26,6 @@ use App\Domain\Rooms\RoomMessage;
 use App\Support\Json\JsonObjects;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
-use Closure;
-use RuntimeException;
 
 /**
  * Tvrzení volání `reply_customer` ověřená proti scénáři firmy tahu: jediné místo, kde se druh
@@ -127,69 +123,26 @@ final readonly class ReplyClaims implements ApprovedClaims
     }
 
     /**
-     * Odpověď z tahu přijatá odchozími zprávami (`$sent`): časy, které nabídla, si firma zapamatuje (#714).
-     * TODO(#1281): místnost subjektu a kanál vstupu tahu; tvrzení z myšlení (A4) je musí dát jako `CheckedTextScope`.
+     * Časy, které odpověď nabídla, zapíše {@see OfferedTimes} (#714), z tahu i ze schválené karty.
      *
      * @param  list<array<string, mixed>>  $claims
      */
     public function recordOffers(AssistantTurn $turn, array $claims, Result $sent, string $idempotencyKey): void
     {
-        $this->record($turn->companyId, $turn->subjectId, $claims, $sent, $idempotencyKey, $turn->startedAt, fn (): ScriptContent => $this->script->for($turn->companyId, RoomCustomer::of($turn->subjectId), TurnChannel::of($turn), $turn->startedAt));
+        app(OfferedTimes::class)->ofTurn($turn, $claims, $sent, $idempotencyKey);
     }
 
     public function recordApprovedOffers(string $companyId, string $roomId, string $inputId, array $reply, Result $sent, string $idempotencyKey, CarbonImmutable $offeredAt): void
     {
-        $this->record($companyId, $roomId, JsonObjects::listed($reply['claims'] ?? null), $sent, $idempotencyKey, $offeredAt, fn (): ?ScriptContent => $this->approvalScript($companyId, $roomId, $inputId));
+        app(OfferedTimes::class)->ofApproval($companyId, $roomId, $inputId, $reply, $sent, $idempotencyKey, $offeredAt);
     }
 
     /** Scénář schválení pro kanál zprávy `$inputId`; `null`, když zpráva zmizela. Čte v kontextu firmy volajícího. */
-    private function approvalScript(string $companyId, string $roomId, string $inputId): ?ScriptContent
+    public function approvalScript(string $companyId, string $roomId, string $inputId): ?ScriptContent
     {
         $channel = RoomMessage::query()->whereKey($inputId)->value('channel');
 
         return is_string($channel) ? $this->script->forApproval($companyId, RoomCustomer::of($roomId), $channel, CarbonImmutable::now()) : null;
-    }
-
-    /**
-     * Zapíše časy tvrzení {@see OffersTime} ze zprávy, kterou odchozí zprávy přijaly. Přehraná zpráva ani
-     * odmítnutá nic nezapisuje; podle druhu se nevětví. Scénář se kvůli tomu čte, jen když odpověď čas nabízí.
-     *
-     * @param  list<array<string, mixed>>  $claims
-     * @param  CarbonImmutable  $offeredAt  chvíle, kdy čas prošel lhůtou při sestavení nabídky
-     * @param  Closure(): ?ScriptContent  $scriptOf
-     */
-    private function record(string $companyId, string $roomId, array $claims, Result $sent, string $idempotencyKey, CarbonImmutable $offeredAt, Closure $scriptOf): void
-    {
-        if (! $sent->ok() || $sent->replayed || ! array_any($claims, fn (array $claim): bool => $this->kindOf($claim) instanceof OffersTime)) {
-            return;
-        }
-        $messageId = $sent->data['message_id'] ?? null;
-        CompanyContext::run($companyId, function () use ($companyId, $roomId, $claims, $idempotencyKey, $offeredAt, $scriptOf, $messageId): void {
-            $personId = RoomCustomer::of($roomId);
-            $current = $scriptOf();
-            if ($current === null) {
-                return;
-            }
-            [$script, $resolved] = $this->resolved($current, $claims);
-            $offers = [];
-            foreach ($resolved as ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
-                if ($kind instanceof OffersTime && $support !== null) {
-                    $offers = [...$offers, ...$kind->offeredTimes($claim, $script)];
-                }
-            }
-            if ($personId === null || ! is_string($messageId) || $offers === []) {
-                return;
-            }
-            $recorded = app(Actions::class)->run(Actor::system($companyId), new RecordTimeOffers($personId, $messageId, $offeredAt->toIso8601String(), array_map(fn (array $offer): array => [
-                'worker_user_id' => $offer['worker_user_id'],
-                'kind' => $offer['kind']->value,
-                'starts_at' => $offer['during']->start->toIso8601String(),
-                'ends_at' => $offer['during']->end->toIso8601String(),
-            ], $offers)), $idempotencyKey);
-            if (! $recorded->ok()) {
-                throw new RuntimeException("Nabídnuté časy se nezapsaly: {$recorded->reason}");
-            }
-        });
     }
 
     /**
@@ -232,10 +185,20 @@ final readonly class ReplyClaims implements ApprovedClaims
         return array_any(self::claims($call), fn (array $claim): bool => $this->kindOf($claim) instanceof HandsOff);
     }
 
-    /** Stačí místo předání z téhle odpovědi otázka, kterou tah už položil? Rozhoduje modul druhu. */
+    /**
+     * Stačí místo předání z téhle odpovědi otázka, kterou tah už položil? Rozhoduje modul druhu; když odpověď
+     * nese předání, které text Báry zadrží, jen ono: předává se právě to ({@see withheld()}).
+     */
     public function questionSuffices(ToolCall $call): bool
     {
-        return array_any(self::claims($call), fn (array $claim): bool => ($kind = $this->kindOf($claim)) instanceof HandsOff && $kind->questionSuffices($claim));
+        $handoffs = [];
+        foreach (self::claims($call) as $claim) {
+            $kind = $this->kindOf($claim);
+            $handoffs = $kind instanceof HandsOff ? [...$handoffs, [$claim, $kind]] : $handoffs;
+        }
+        $withheld = array_filter($handoffs, fn (array $item): bool => $item[1]->withholdsReply($item[0]));
+
+        return array_any($withheld ?: $handoffs, fn (array $item): bool => $item[1]->questionSuffices($item[0]));
     }
 
     /**
@@ -276,7 +239,7 @@ final readonly class ReplyClaims implements ApprovedClaims
      * @param  list<array<string, mixed>>  $claims
      * @return array{ScriptContent, list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>}
      */
-    private function resolved(ScriptContent $script, array $claims): array
+    public function resolved(ScriptContent $script, array $claims): array
     {
         $resolved = [];
 
@@ -289,7 +252,7 @@ final readonly class ReplyClaims implements ApprovedClaims
     }
 
     /** @param  array<string, mixed>  $claim */
-    private function kindOf(array $claim): ?ClaimKind
+    public function kindOf(array $claim): ?ClaimKind
     {
         $name = $claim['kind'] ?? null;
 

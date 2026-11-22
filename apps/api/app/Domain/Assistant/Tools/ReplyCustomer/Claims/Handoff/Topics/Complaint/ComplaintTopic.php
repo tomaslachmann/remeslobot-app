@@ -9,7 +9,8 @@ use App\Domain\Proposals\Types\Question\DecisionTopic;
 /**
  * Reklamace (#64): Bára vinu nepřizná ani neodmítne, a to hlídá kód, ne zákaz v promptu. Zákazník proto dostane
  * jen šablonu předání, i když Bára vedle reklamace odpovídá něčím jiným; její text k reklamaci nikam nejde.
- * Řemeslník odpovídá vlastními slovy, termín opravy pak Bára nabídne přes volné časy (moje volba k #64).
+ * Volby nemá a řemeslník odpovídá vlastními slovy (tabulka zakladatele 22. 11. 2026); termín opravy pak Bára
+ * nabídne přes volné časy.
  */
 final readonly class ComplaintTopic implements HandoffTopic
 {
@@ -26,6 +27,11 @@ final readonly class ComplaintTopic implements HandoffTopic
     public function withholdsReply(): bool
     {
         return true;
+    }
+
+    public function questionSuffices(?int $requestedBp): bool
+    {
+        return false;
     }
 
     public function questionFields(?int $requestedBp, ?string $quoteId): array

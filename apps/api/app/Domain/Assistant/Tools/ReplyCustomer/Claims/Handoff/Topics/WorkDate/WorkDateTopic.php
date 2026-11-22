@@ -24,6 +24,11 @@ final readonly class WorkDateTopic implements HandoffTopic
         return false;
     }
 
+    public function questionSuffices(?int $requestedBp): bool
+    {
+        return false;
+    }
+
     public function questionFields(?int $requestedBp, ?string $quoteId): array
     {
         return [];

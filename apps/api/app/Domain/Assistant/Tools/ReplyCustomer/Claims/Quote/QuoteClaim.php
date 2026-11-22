@@ -9,12 +9,11 @@ use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Documents\Totals\TaxNote;
 use App\Domain\Documents\VatModes\VatMode;
-use App\Domain\Documents\VatModes\VatModes;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
-use App\Support\Json\JsonObjects;
 use App\Support\Time\LocalDate;
 use App\Support\Time\SpokenTime;
 use Carbon\CarbonImmutable;
@@ -131,51 +130,39 @@ final readonly class QuoteClaim implements ClaimKind, ConfirmUntilGranted
     private function standing(array $claim, ScriptContent $script): ?array
     {
         $quote = $this->shownTo($claim, $script);
-        $revision = $quote !== null && in_array($quote->state, self::STANDING, true) ? SentQuotes::latest($quote->id) : null;
+        $revision = $quote === null ? null : self::standingRevision($quote);
         $total = $revision === null ? null : self::total($revision);
-        if ($quote === null || $revision === null || $total === null) {
-            return null;
-        }
-        $until = self::validUntil($revision);
+
+        return $quote === null || $revision === null || $total === null ? null : [$quote, $revision, $total];
+    }
+
+    /**
+     * Poslední odeslaná verze nabídky, jejíž částka pro zákazníka pořád platí: nabídka čeká na zákazníka a den
+     * platnosti neprošel, nebo je schválená; jinak `null`. Pravidlo sdílí i volby slevy (#64). Čte ve firmě
+     * z kontextu volajícího.
+     *
+     * TODO(#274): nahradit pravidlem `QuoteRevision::lapsedOn` z #1385, až bude na `main`.
+     */
+    public static function standingRevision(Quote $quote): ?QuoteRevision
+    {
+        $revision = in_array($quote->state, self::STANDING, true) ? SentQuotes::latest($quote->id) : null;
+        $until = $revision === null ? null : self::validUntil($revision);
         $lapsed = $quote->state === Quote::SENT && $until !== null
             && $until->compare(Company::current()->timezone->localDate(CarbonImmutable::now())) < 0;
 
-        return $lapsed ? null : [$quote, $revision, $total];
+        return $lapsed ? null : $revision;
     }
 
     /**
      * Částka k úhradě ze součtů verze, jak ji čte člověk, a jak je to s daní; `null` = verze částku nemá,
-     * nebo o dani nejde říct pravdivou větu ({@see taxNote()}).
+     * nebo o dani nejde říct pravdivou větu ({@see TaxNote::of()}).
      */
     private static function total(QuoteRevision $revision): ?string
     {
         $payable = $revision->totals['payable'] ?? null;
-        $taxNote = self::taxNote($revision->totals);
+        $taxNote = TaxNote::of($revision->totals);
 
         return is_int($payable) && $taxNote !== null ? SpokenAmount::of($payable, $revision->currency).$taxNote : null;
-    }
-
-    /**
-     * Co k částce říct o dani podle režimů v rekapitulaci verze: daň odvede zákazník „bez DPH“, daň v částce
-     * „s DPH“, žádná daň nic. `null` = neznámý režim, daň zčásti v částce a zčásti u zákazníka, nebo součty
-     * bez celočíselné daně: chybějící údaj u peněz oporu nedá, stejně jako chybějící částka.
-     *
-     * @param  array<string, mixed>  $totals
-     */
-    private static function taxNote(array $totals): ?string
-    {
-        $vat = $totals['vat'] ?? null;
-        $recap = JsonObjects::listed($totals['recap'] ?? null);
-        $modes = array_map(fn (array $row): ?VatMode => is_string($row['vat_mode'] ?? null) ? VatModes::registered()->find($row['vat_mode']) : null, $recap);
-        if (! is_int($vat) || in_array(null, $modes, true)) {
-            return null;
-        }
-        $owed = count(array_filter($modes, fn (VatMode $mode): bool => $mode->customerOwesVat()));
-        if ($owed === 0) {
-            return $vat > 0 ? ' s DPH' : '';
-        }
-
-        return $owed === count($modes) ? ' bez DPH' : null;
     }
 
     private static function validUntil(QuoteRevision $revision): ?LocalDate

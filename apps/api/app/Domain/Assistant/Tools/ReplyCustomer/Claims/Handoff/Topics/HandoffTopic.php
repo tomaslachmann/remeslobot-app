@@ -29,6 +29,14 @@ interface HandoffTopic extends Named
     public function withholdsReply(): bool;
 
     /**
+     * Stačí řemeslníkovi otázka, kterou mu tah už položil (#830)? Kód otázku tahu číst neumí (ADR 0041), takže
+     * jen u tématu, které se v ní nemusí objevit.
+     *
+     * @param  int|null  $requestedBp  sleva, kterou zákazník chce; `null`, když ji neřekl
+     */
+    public function questionSuffices(?int $requestedBp): bool;
+
+    /**
      * Pole navíc, která dostane otázka předání pro řemeslníka (třeba volby s částkami). Nabídka už je ověřená
      * oporou tvrzení: patří zákazníkovi a odešla.
      *

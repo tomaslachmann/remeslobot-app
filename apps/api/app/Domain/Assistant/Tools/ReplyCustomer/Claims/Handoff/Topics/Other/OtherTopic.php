@@ -24,6 +24,12 @@ final readonly class OtherTopic implements HandoffTopic
         return false;
     }
 
+    /** „Něco jiného“ bez slevy: druhá karta nevznikne, když se tah řemeslníka už zeptal (#830). */
+    public function questionSuffices(?int $requestedBp): bool
+    {
+        return $requestedBp === null;
+    }
+
     public function questionFields(?int $requestedBp, ?string $quoteId): array
     {
         return [];

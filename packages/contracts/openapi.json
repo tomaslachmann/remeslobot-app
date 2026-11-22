@@ -7731,6 +7731,13 @@
                                                 ],
                                                 "format": "uuid"
                                             },
+                                            "quote_revision_id": {
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ],
+                                                "format": "uuid"
+                                            },
                                             "discount_options": {
                                                 "type": "array",
                                                 "items": {
@@ -7746,12 +7753,16 @@
                                                         },
                                                         "currency": {
                                                             "type": "string"
+                                                        },
+                                                        "tax_note": {
+                                                            "type": "string"
                                                         }
                                                     },
                                                     "required": [
                                                         "discount_bp",
                                                         "payable",
-                                                        "currency"
+                                                        "currency",
+                                                        "tax_note"
                                                     ],
                                                     "additionalProperties": false
                                                 }

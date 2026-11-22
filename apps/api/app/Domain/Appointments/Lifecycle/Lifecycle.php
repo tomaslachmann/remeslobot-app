@@ -30,7 +30,7 @@ use App\Domain\Calendar\AppointmentState;
  *   (zakladatel 3. 11. 2026, bod 7, a k review #185, kolo 2).
  * - Systém uvolní čekající přesun se zrušeným původním termínem (bod 2) a podržení, jehož čas
  *   dostal jiný, domluvený termín (bod 8). Podržení, které prohrálo srážku s čekající nabídkou,
- *   uvolní řemeslník odpovědí na otázku srážky (review #348, kolo 4; rozhodnutí manažera
+ *   uvolní řemeslník souhlasem s návrhem řešení srážky (#352; review #348, kolo 4; rozhodnutí manažera
  *   z „proste idealni asistent“).
  */
 final class Lifecycle

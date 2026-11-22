@@ -15,7 +15,7 @@ use App\Domain\Events\WakesAtOnce;
  * Termín čeká na stranu (`state`) s novým časem: nový termín (`initial`, podržení nebo nabídka),
  * návrh jiného času, nebo přesun domluveného termínu (`replaces_appointment_id`). `collides_with_appointment_id`
  * je jiný čekající termín pracovníka, který se s tímto časem překrývá a o kterém rozhodne
- * řemeslník otázkou (srážka, rozhodnutí 3; které termíny to jsou, říká {@see CollisionGuard::collision()}).
+ * řemeslník podle návrhu řešení z myšlení (srážka, rozhodnutí 3; které termíny to jsou, říká {@see CollisionGuard::collision()}).
  * Podnět ze srážky budí myšlení hned, i po kroku tahu zákazníka: řešení navrhne myšlení (#352, D1 a D3).
  */
 final class AppointmentRequested implements ChangeNotice, LinksAggregates, WakesAtOnce

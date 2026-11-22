@@ -4,12 +4,15 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
+use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Tools\CheckedText\CheckedText;
 use App\Domain\Assistant\Tools\CheckedText\CheckedTextScope;
@@ -19,6 +22,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Rooms\Outbound\CheckedReply;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
@@ -32,6 +36,15 @@ use Tests\Support\Rooms;
  * Šev sdíleného jádra textu po kontrole (#1281 A1): místnost dává volající, ne subjekt tahu. Tah je nad místností
  * zákaznice A a text jde do místnosti zákazníka B (jako v A2 z myšlení). Opora tvrzení, rozsah povolení oblasti
  * u stropu brány i zprávy zákazníka pro kontrolu jsou z místnosti B. „Teď“ je pondělí 9. 11. 2026 10:00.
+ *
+ * A2a: tah z podnětů vstup ze zpráv nemá, takže kanál scénáře, druh kontroly i to, jak textu říká, dává volající:
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | tah z podnětů, kanál od volajícího, text bez tvrzení | projde kontrolou zahajované zprávy se zprávami zákazníka místnosti |
+ * | tah z podnětů bez kanálu od volajícího | chyba programu (`LogicException`), kontrola se nevolá |
+ * | kontrola najde slib bez opory | text neprojde, výsledek začíná slovy volajícího |
+ * | text po kontrole jako zahajovaná zpráva | není odpovědí tahu v rozhovoru |
  */
 
 uses(CleanDatabase::class);
@@ -75,7 +88,7 @@ function checkedTextOf(AssistantTurn $turn, string $room, ?VerdictCeiling $ceili
 {
     $actor = Actor::assistant($turn->companyId);
     $actor = $ceiling === null ? $actor : $actor->under($ceiling);
-    $scope = new CheckedTextScope($room, CustomerReplyCheck::NAME, app(ReplyAttempts::class), $sends);
+    $scope = new CheckedTextScope($room, CustomerReplyCheck::NAME, app(ReplyAttempts::class), $sends, 'Odpověď neodešla');
 
     return app(CheckedText::class)->of(checkedTextCall($appointment), new ToolRun($turn, "turn:{$turn->id}:1:0", $actor), $scope);
 }
@@ -135,4 +148,60 @@ it('text, který odejde hned, pod stropem brány nižším než rozhodnutí o tv
     expect($text)->toBeInstanceOf(ToolOutcome::class)
         ->and($text->text)->toStartWith(ReplyCustomerTool::NOT_SENT)
         ->and(ReplyTurns::checkCalls($model))->toBe([]);
+});
+
+/** Jádro nad tahem z podnětů (bez vstupu ze zpráv) s textem bez tvrzení do místnosti `$room`, kontrolou zahajované zprávy. */
+function initiatedTextOf(string $companyId, string $room, ?string $channel): mixed
+{
+    $turn = app(TurnJournal::class)->start($companyId, AssistantMode::Watcher, RoomTurnSubject::NAME, $room, null, null, 'test', CueStart::TRIGGER)
+        ?? throw new LogicException('Tah z podnětů nevznikl.');
+    $call = new ToolCall('call_write', 'write_customer', json_encode(['text' => 'Poslal jste už ty fotky?'], JSON_THROW_ON_ERROR));
+    $scope = new CheckedTextScope($room, InitiatedMessageCheck::NAME, app(ReplyAttempts::class), true, 'Zpráva neodešla', $channel);
+
+    return app(CheckedText::class)->of($call, new ToolRun($turn, "turn:{$turn->id}:1:0", Actor::assistant($companyId)), $scope);
+}
+
+/** @return list<Prompt> kontrolní volání zahajované zprávy */
+function initiatedChecks(FakeModel $model): array
+{
+    return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME));
+}
+
+it('tah z podnětů s kanálem od volajícího: text bez tvrzení projde kontrolou zahajované zprávy', function () {
+    $model = FakeModel::swap([ReplyTurns::checkPasses()]);
+
+    $text = initiatedTextOf($this->b->company->id, $this->roomB, 'sms');
+
+    $checks = initiatedChecks($model);
+    expect($text)->toBe(['text' => 'Poslal jste už ty fotky?', 'draft' => 'Poslal jste už ty fotky?', 'claims' => []])
+        ->and($checks)->toHaveCount(1)
+        ->and(ReplyTurns::checkInput($checks[0])['reply'])->toBe('Poslal jste už ty fotky?')
+        ->and(ReplyTurns::checkInput($checks[0])['claims'])->toBe([])
+        ->and(array_column(ReplyTurns::checkInput($checks[0])['customer_said'], 'body'))->toBe(['Dobrý den, kape mi baterie.', 'Tady zákazník B.']);
+});
+
+it('tah z podnětů bez kanálu od volajícího je chyba programu a kontrola se nevolá', function () {
+    $model = FakeModel::swap([ReplyTurns::checkPasses()]);
+
+    expect(fn () => initiatedTextOf($this->b->company->id, $this->roomB, null))->toThrow(LogicException::class)
+        ->and($model->prompts())->toBe([]);
+});
+
+it('nález kontroly zahajované zprávy: text neprojde a výsledek začíná slovy volajícího', function () {
+    FakeModel::swap([ReplyTurns::checkFinds('Poslal jste už ty fotky?')]);
+
+    $text = initiatedTextOf($this->b->company->id, $this->roomB, 'sms');
+
+    expect($text)->toBeInstanceOf(ToolOutcome::class)
+        ->and($text->isError)->toBeTrue()
+        ->and($text->text)->toStartWith('Zpráva neodešla, tohle v ní nemá oporu: „Poslal jste už ty fotky?“');
+});
+
+it('text po kontrole jako zahajovaná zpráva není odpovědí tahu v rozhovoru a tvrzení si nese dál', function () {
+    $reply = new CheckedReply('Poslal jste už ty fotky?', [['kind' => 'info']]);
+
+    expect($reply->partOfConversation())->toBeTrue()
+        ->and($reply->initiated()->partOfConversation())->toBeFalse()
+        ->and($reply->initiated()->claims)->toBe($reply->claims)
+        ->and($reply->initiated()->allowedWhenSilent())->toBeFalse();
 });

@@ -57,18 +57,16 @@ final readonly class ReplyClaims implements ApprovedClaims
 
     /**
      * Totéž pro text do místnosti `$roomId`, kterou dává volající ({@see CheckedText}, #1281): scénář je
-     * pro zákazníka té místnosti.
+     * pro zákazníka té místnosti a kanál `$channel`; bez něj pro kanál vstupu tahu (tah z podnětů ho nemá a dává ho sám).
      *
      * @return array{ScriptContent, list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>}
      */
-    public function inRoom(ToolCall $call, AssistantTurn $turn, string $roomId): array
+    public function inRoom(ToolCall $call, AssistantTurn $turn, string $roomId, ?string $channel = null): array
     {
         // Druh smí číst i data firmy mimo scénář (#624), proto běží v kontextu firmy tahu.
-        // TODO(#1281): kanál je dál ze vstupu tahu (`TurnChannel::of()`); tah z podnětů vstup ze zpráv nemá a hodí
-        // výjimku, myšlení (A2) musí kanál dodat samo.
-        return CompanyContext::run($turn->companyId, function () use ($call, $turn, $roomId): array {
+        return CompanyContext::run($turn->companyId, function () use ($call, $turn, $roomId, $channel): array {
             [$script, $resolved] = $this->resolved(
-                $this->script->for($turn->companyId, RoomCustomer::of($roomId), TurnChannel::of($turn), $turn->startedAt),
+                $this->script->for($turn->companyId, RoomCustomer::of($roomId), $channel ?? TurnChannel::of($turn), $turn->startedAt),
                 self::claims($call),
             );
 

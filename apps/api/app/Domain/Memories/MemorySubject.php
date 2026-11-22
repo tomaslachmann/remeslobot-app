@@ -3,9 +3,10 @@
 namespace App\Domain\Memories;
 
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\Rejection;
 use App\Domain\Company\Membership;
 use App\Domain\Jobs\Job;
-use App\Domain\People\Person;
+use App\Domain\People\Merge\UnmergedPerson;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
@@ -36,14 +37,16 @@ enum MemorySubject: string
 
     /**
      * Ověří, že subjekt s tímto ID ve firmě z kontextu je: člověk, zakázka, nebo aktivní člen.
-     * Cizí nebo neexistující ID není ničí (404), stejně jako u {@see AggregateLookup}.
+     * Cizí nebo neexistující ID není ničí (404), stejně jako u {@see AggregateLookup}. Člověka zamkne
+     * do konce transakce a sloučeného odmítne (`person_merged`, {@see UnmergedPerson}).
      *
      * @throws ModelNotFoundException
+     * @throws Rejection
      */
     public function mustExist(string $id): void
     {
         $found = match ($this) {
-            self::Person => AggregateLookup::exists(Person::class, $id),
+            self::Person => UnmergedPerson::share($id)->exists,
             self::Job => AggregateLookup::exists(Job::class, $id),
             self::Tradesman => Membership::activeFor($id) !== null,
             self::None => false,

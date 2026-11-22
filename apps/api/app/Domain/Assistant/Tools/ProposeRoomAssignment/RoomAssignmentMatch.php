@@ -14,6 +14,7 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
+use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
 use UnexpectedValueException;
@@ -79,9 +80,10 @@ final readonly class RoomAssignmentMatch
     {
         $openJobs = Job::query()->whereNotNull('customer_person_id')
             ->whereIn('status', array_map(fn (JobStatus $status) => $status->value, $this->statuses->openStatuses()));
-        $withJobs = Person::query()->whereIn('id', (clone $openJobs)->select('customer_person_id'))
+        // Sloučený člověk kandidátem není: jeho záznam je jen přesměrování (#1113).
+        $withJobs = PersonMerge::withoutMerged(Person::query())->whereIn('id', (clone $openJobs)->select('customer_person_id'))
             ->orderByDesc('created_at')->orderByDesc('id')->limit(self::MAX_CANDIDATES)->get();
-        $named = Person::query()->whereNotNull('display_name')->whereNotIn('id', $withJobs->modelKeys())
+        $named = PersonMerge::withoutMerged(Person::query())->whereNotNull('display_name')->whereNotIn('id', $withJobs->modelKeys())
             ->orderByDesc('created_at')->orderByDesc('id')->limit(self::MAX_CANDIDATES - $withJobs->count())->get();
         $open = [];
         foreach ($openJobs->whereIn('customer_person_id', $withJobs->modelKeys())->orderBy('created_at')->orderBy('id')->get() as $job) {

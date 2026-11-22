@@ -8,6 +8,7 @@ use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Rules\Events\RuleAgreed;
+use App\Domain\Rules\Kinds\LocksBeforeAgreement;
 use App\Domain\Rules\Rule;
 use App\Domain\Rules\RuleState;
 use App\Domain\Rules\RuleVersion;
@@ -19,7 +20,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Zápisy dohod: nová dohoda s první verzí a nahrazení verze. Zápisy na stejném druhu a rozsahu
  * jdou za sebou (zámek rozsahu), takže kontrola vynucené dohody na stejné úrovni vidí i souběžnou;
- * `EXCLUDE` v databázi je pojistka. Každý zápis zaznamená `rule.agreed`.
+ * `EXCLUDE` v databázi je pojistka. Druh, jehož dohodu kód čte pod vlastním zámkem ({@see LocksBeforeAgreement}),
+ * si ho vezme před řádkem a zámkem rozsahu té dohody. Každý zápis zaznamená `rule.agreed`.
  */
 final class RuleRecords
 {
@@ -30,6 +32,7 @@ final class RuleRecords
      */
     public static function agree(ActionContext $context, RuleDraft $draft): array
     {
+        self::lockKind($context, $draft);
         $now = CarbonImmutable::now();
         self::lockScope($context, $draft);
         self::refuseConflict($draft, $now, null);
@@ -50,6 +53,7 @@ final class RuleRecords
      */
     public static function supersede(ActionContext $context, RuleDraft $draft, string $supersededId): array
     {
+        self::lockKind($context, $draft);
         $now = CarbonImmutable::now();
         $old = AggregateLookup::find(RuleVersion::class, $supersededId);
         $rule = LockedAggregate::find(Rule::class, $old->rule_id);
@@ -155,7 +159,8 @@ final class RuleRecords
      * nabídka nahrazení: odmítnutí s jejím ID. Volné druhy se můžou překrývat. Stav dohody se
      * tu (stejně jako v `EXCLUDE`) nečte, rozhoduje jen platnost verze.
      * TODO(#295): ukončení dohody (vypínač v Šuplíku) musí zavřít `valid_during` platné verze, jinak by tu
-     * ukončená vynucená dohoda dál blokovala novou a nešla by ani nahradit.
+     * ukončená vynucená dohoda dál blokovala novou a nešla by ani nahradit. Ukončení bere zámek druhu
+     * ({@see LocksBeforeAgreement}) stejně jako zápis, jinak by změnilo platné okno mimo zámek čtenářů.
      *
      * @throws Rejection
      */
@@ -193,6 +198,13 @@ final class RuleRecords
     private static function open(string $versionId): bool
     {
         return DB::table('rule_versions')->where('id', $versionId)->whereRaw('upper_inf(valid_during)')->exists();
+    }
+
+    private static function lockKind(ActionContext $context, RuleDraft $draft): void
+    {
+        if ($draft->kind instanceof LocksBeforeAgreement) {
+            $draft->kind->lockBeforeAgreement($context);
+        }
     }
 
     private static function lockScope(ActionContext $context, RuleDraft $draft): void

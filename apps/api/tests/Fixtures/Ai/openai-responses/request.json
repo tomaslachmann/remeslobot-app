@@ -12,17 +12,17 @@
     },
     {"type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "gAAAAABoobLE"},
     {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Podívám se do ceníku."}]},
-    {"type": "function_call", "call_id": "call_1", "name": "najdi_zakaznika", "arguments": "{}"},
-    {"type": "function_call", "call_id": "call_2", "name": "hledej_cenik", "arguments": "{\"dotaz\":\"baterie\",\"filtry\":{}}"},
+    {"type": "function_call", "call_id": "call_1", "name": "find_customer", "arguments": "{}"},
+    {"type": "function_call", "call_id": "call_2", "name": "search_price_list", "arguments": "{\"query\":\"baterie\",\"filters\":{}}"},
     {"type": "function_call_output", "call_id": "call_1", "output": "Zákaznice Jana Nováková."},
     {"type": "function_call_output", "call_id": "call_2", "output": "Chyba nástroje: Ceník tuhle položku nemá."}
   ],
   "tools": [
     {
       "type": "function",
-      "name": "hledej_cenik",
+      "name": "search_price_list",
       "description": "Hledá v ceníku.",
-      "parameters": {"type": "object", "properties": {"dotaz": {"type": "string"}, "filtry": {"type": "object", "properties": {}}}, "required": ["dotaz"], "additionalProperties": false},
+      "parameters": {"type": "object", "properties": {"query": {"type": "string"}, "filters": {"type": "object", "properties": {}}}, "required": ["query"], "additionalProperties": false},
       "strict": false
     }
   ],

@@ -74,11 +74,6 @@ final readonly class PhoneTestMode implements TurnMode
         return $this->customer->memoryAudience($turn);
     }
 
-    public function toolCallLimit(): int
-    {
-        return $this->customer->toolCallLimit();
-    }
-
     public function toolCallAdvice(): ?int
     {
         return $this->customer->toolCallAdvice();
@@ -89,9 +84,9 @@ final readonly class PhoneTestMode implements TurnMode
         return $this->customer->toolCallNotice();
     }
 
-    public function toolCallReminder(int $calls, int $left): string
+    public function toolCallReminder(int $calls): string
     {
-        return $this->customer->toolCallReminder($calls, $left);
+        return $this->customer->toolCallReminder($calls);
     }
 
     public function atToolLimit(AssistantTurn $turn): TurnFinish

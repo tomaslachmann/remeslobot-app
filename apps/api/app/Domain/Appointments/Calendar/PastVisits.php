@@ -18,6 +18,9 @@ use UnexpectedValueException;
  * je a jak se filtruje; stojí na něm `list_visits` ({@see WorkerSchedule::visits()}) i druh
  * záznamu šuplíku `visits`. Návštěva je celý termín: vícedenní práce je jedna návštěva.
  *
+ * Proběhlá návštěva ještě nemusí být u konce: vícedenní práce proběhla už prvním dnem, ale skončila
+ * až poslední částí. Kdo se ptá, jak návštěva dopadla, bere {@see finishedBetween()}.
+ *
  * @phpstan-type Visit array{id: string, kind: string, job_id: string, job: string, job_site_address: string|null, customer_person_id: string, customer: string|null, during: TimeRange, parts: list<TimeRange>}
  */
 final readonly class PastVisits
@@ -27,6 +30,9 @@ final readonly class PastVisits
 
     /** Začátek návštěvy (první části termínu) jako výraz, podle kterého se návštěvy řadí a stránkují. */
     public const string STARTS_AT = '(select min(lower(d.during)) from appointment_days d where d.appointment_id = appointments.id)';
+
+    /** Konec návštěvy (poslední části termínu) jako výraz: do té doby návštěva neskončila, i když už proběhla. */
+    public const string ENDS_AT = '(select max(upper(d.during)) from appointment_days d where d.appointment_id = appointments.id)';
 
     /**
      * Sloupce, ve kterých se návštěva hledá textem: zakázka a její zákazník z joinu v {@see all()}.
@@ -63,6 +69,23 @@ final readonly class PastVisits
             ->select(['appointments.*', 'jobs.title as job_title', 'jobs.job_site_address as job_site_address', 'jobs.customer_person_id as customer_person_id', 'persons.display_name as customer_name'])
             ->whereIn('appointments.id', $this->ended($before))
             ->with('days');
+    }
+
+    /**
+     * Návštěvy, které v období skončily celé: domluvené termíny, jejichž poslední část skončila po `$after`
+     * a nejpozději v `$until`, od té, která skončila první. Stejný okamžik bere časovač konce termínu
+     * (`EndAppointment`). Bez zakázky a zákazníka; volající si dotaz zúží.
+     *
+     * @return Builder<Appointment>
+     */
+    public function finishedBetween(CarbonImmutable $after, CarbonImmutable $until): Builder
+    {
+        return Appointment::query()
+            ->where('appointments.state', AppointmentState::Agreed->value)
+            ->whereRaw(self::ENDS_AT.' > ?', [$after])
+            ->whereRaw(self::ENDS_AT.' <= ?', [$until])
+            ->orderByRaw(self::ENDS_AT)
+            ->orderBy('appointments.id');
     }
 
     /**

@@ -116,8 +116,10 @@ final readonly class CheckFacts
      * Zprávy místnosti končící posledním vstupem tahu včetně, nejvýš historie a dávka vstupů zákaznického tahu
      * ({@see CustomerTurnWindow}); tah bez vstupu ze zpráv (tah z podnětů, #1093) do konce místnosti.
      * Okno tahu to není přesně: tah počítá historii před prvním vstupem a vstupy filtruje podle kanálu, takže u tahu
-     * s jedním vstupem tu může být až o dávku starších zpráv víc. Navíc tu jsou jen slova zákazníka, která nic
-     * nedokládají (instrukce kontroly), proto se přesná logika tahu neopakuje (review #1225, kolo 2).
+     * s jedním vstupem tu může být až o dávku starších zpráv víc. Čtou se z něj slova zákazníka a dřívější zprávy
+     * parťáka (#84); ani jedno nic nedokládá (instrukce kontroly) a okno je širší než historie tahu, takže kontrola
+     * vidí aspoň to, co tah, a podle zpráv parťáka pozná i tichou opravu. Přesná logika tahu se proto neopakuje
+     * (review #1225, kolo 2).
      * Místnost, která není subjektem tahu (text do jiné místnosti, #1281), poslední vstup tahu nemá: `$lastInputId`
      * se v ní nenajde a čte se, jako by tah vstup neměl, do konce místnosti.
      *

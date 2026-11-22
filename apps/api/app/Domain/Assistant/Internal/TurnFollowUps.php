@@ -7,6 +7,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 
 /**
@@ -75,9 +76,28 @@ final readonly class TurnFollowUps
     /** Vznikl už k návrhu navazující tah? */
     public function exists(string $companyId, string $proposalId): bool
     {
+        return $this->followUpAmong($companyId, $proposalId, TurnRecord::query());
+    }
+
+    /**
+     * Vznikl k návrhu navazující tah a skončil, jakkoli (odpověděl, mlčel, selhal, zrušil se)? Myšlení po předané
+     * odpovědi čeká na konec navazujícího tahu (#1218, stráž `follow_up_pending`).
+     */
+    public function ended(string $companyId, string $proposalId): bool
+    {
+        return $this->followUpAmong($companyId, $proposalId, TurnRecord::query()->where('state', '!=', TurnState::Running));
+    }
+
+    /**
+     * Je mezi tahy `$turns` navazující tah k návrhu?
+     *
+     * @param  Builder<TurnRecord>  $turns
+     */
+    private function followUpAmong(string $companyId, string $proposalId, Builder $turns): bool
+    {
         return CompanyContext::run($companyId, fn () => TurnStepRecord::query()
             ->where(['kind' => TurnStepKind::Proposal, 'proposal_id' => $proposalId])
-            ->whereIn('turn_id', TurnRecord::query()->where('trigger', self::TRIGGER)->select('id'))
+            ->whereIn('turn_id', $turns->where('trigger', self::TRIGGER)->select('id'))
             ->exists());
     }
 

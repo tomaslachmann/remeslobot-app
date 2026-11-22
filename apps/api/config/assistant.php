@@ -15,6 +15,9 @@ return [
         'batch_minutes' => (int) env('ASSISTANT_CUES_BATCH_MINUTES', 30),
         // Jak dlouho se odkládá podnět z události, kterou způsobil vlastní krok Báry v tahu zákazníka.
         'customer_step_minutes' => (int) env('ASSISTANT_CUES_CUSTOMER_STEP_MINUTES', 60),
+        // Myšlení po předané odpovědi zákazníka čeká na konec navazujícího tahu (#1218, rozhodnutí orchestrátora
+        // 22. 11. 2026): stráž ho odkládá po minutě, a když navazující tah do stropu nevznikne ani neskončí, pustí ho.
+        'follow_up_wait_minutes' => (int) env('ASSISTANT_CUES_FOLLOW_UP_WAIT_MINUTES', 10),
         // Odstup pokusů o kartu srážky po události srážky, když karta nevznikla (#352, část 4c).
         'collision_retry_minutes' => (int) env('ASSISTANT_CUES_COLLISION_RETRY_MINUTES', 30),
         // Nejkratší odstup pokusu od události srážky i mezi pokusy: první tah myšlení má doběhnout dřív.

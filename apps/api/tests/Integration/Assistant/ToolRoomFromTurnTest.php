@@ -80,7 +80,7 @@ const TOOL_ARGUMENTS = [
     'refuse_contact' => ['refused'],
     'relay_customer_note' => ['about_money', 'text'],
     // Jen režim řemeslníka (#872): člověka a zakázku dohledá kód ve firmě tahu, řemeslník je ten, s kým Bára mluví.
-    'remember' => ['about_money', 'affects_customer_or_money', 'job_id', 'kind', 'name', 'person_id', 'replaces', 'subject', 'text'],
+    'remember' => ['about_money', 'affects_customer_or_money', 'job_id', 'kind', 'name', 'origin', 'person_id', 'replaces', 'subject', 'text'],
     // Tvrzení odkazují na scénář firmy (`topic_id`), ne na místnost; příjemce dává tah (#623).
     'reply_customer' => ['claims', 'text'],
     // Jen Hlídač (#199): `message_id` najde kód jen v místnosti tahu a jen nad čekajícím úsudkem; zákazníka dává místnost.
@@ -91,6 +91,8 @@ const TOOL_ARGUMENTS = [
     // Zakázku ověřuje kód proti otevřeným zakázkám zákazníka místnosti (#866); `title` je název nové poptávky.
     'save_job_address' => ['address', 'job_id', 'place_id', 'title'],
     'search_records' => ['from', 'job_id', 'kinds', 'limit', 'person_id', 'query', 'to'],
+    // Jen Hlídač (#227): šablona a ID záznamů k tvrzením; místnost a zákazník jsou ze složky subjektu tahu.
+    'send_customer_template' => ['claims', 'claims.id', 'claims.kind', 'template_id'],
     // Jen navazující tah zákazníka (#827): co řemeslník chce, posoudí Bára z jeho slov, argument žádný.
     'skip_customer_reply' => [],
     'stay_silent' => ['reason'],

@@ -98,7 +98,7 @@ function textTurnEvents(string $text): array
  */
 function handOverTool(): Tool
 {
-    return new Tool('preda_remeslnikovi', 'Předá dotaz řemeslníkovi.', '{"type": "object", "properties": {"shrnuti": {"type": "string"}}, "required": ["shrnuti"], "additionalProperties": false}');
+    return new Tool('hand_to_tradesman', 'Předá dotaz řemeslníkovi.', '{"type": "object", "properties": {"summary": {"type": "string"}}, "required": ["summary"], "additionalProperties": false}');
 }
 
 /**

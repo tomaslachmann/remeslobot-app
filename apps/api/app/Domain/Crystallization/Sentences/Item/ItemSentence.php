@@ -127,7 +127,7 @@ final readonly class ItemSentence extends RuledSentence
         $item = $itemId === null ? null : PriceListItem::confirmed()->find($itemId);
         $unit = $line['unit']['value'] ?? null;
 
-        if ($item === null || ! is_int($amount) || $item->unit_price === $amount || ! $item->matchesUnit(is_string($unit) ? $unit : null)) {
+        if ($item === null || ! is_int($amount) || PriceValue::isListPrice($line['price'], $item->unit_price) || ! $item->matchesUnit(is_string($unit) ? $unit : null)) {
             return null;
         }
 

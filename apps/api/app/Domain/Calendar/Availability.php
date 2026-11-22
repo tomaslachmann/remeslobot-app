@@ -33,23 +33,20 @@ final readonly class Availability
         }
         $result = [];
         while ($day->compare($last) <= 0) {
-            if (! $this->isAbsent($calendar, $day)) {
-                foreach ($calendar->workingHours->on($day, $this->holidays) as [$from, $to]) {
-                    $working = new TimeRange($from, $to);
-                    if ($working->intersection($range) === null) {
-                        continue;
-                    }
-                    if (! $calendar->coverage->contains($working)) {
-                        throw new LogicException('Snímek kalendáře nepokrývá celý pracovní úsek.');
-                    }
-                    $free = [$working];
-                    foreach ($blocked as $busy) {
-                        $free = array_merge(...array_map(fn (TimeRange $part) => $part->without($busy), $free));
-                    }
-                    foreach ($free as $window) {
-                        if ($window->intersection($range) !== null) {
-                            $result[] = $window;
-                        }
+            foreach ($this->workingRanges($calendar, $day) as $working) {
+                if ($working->intersection($range) === null) {
+                    continue;
+                }
+                if (! $calendar->coverage->contains($working)) {
+                    throw new LogicException('Snímek kalendáře nepokrývá celý pracovní úsek.');
+                }
+                $free = [$working];
+                foreach ($blocked as $busy) {
+                    $free = array_merge(...array_map(fn (TimeRange $part) => $part->without($busy), $free));
+                }
+                foreach ($free as $window) {
+                    if ($window->intersection($range) !== null) {
+                        $result[] = $window;
                     }
                 }
             }
@@ -57,6 +54,18 @@ final readonly class Availability
         }
 
         return $result;
+    }
+
+    /**
+     * Pracovní úseky člena v den `$day` od prvního; ve svátek, v den bez pracovní doby a v den
+     * nepřítomnosti žádné. Z nich se počítají volná okna i to, jakou část dne okno zabírá ({@see WindowExtent}).
+     *
+     * @return list<TimeRange>
+     */
+    public function workingRanges(CalendarSnapshot $calendar, LocalDate $day): array
+    {
+        return $this->isAbsent($calendar, $day) ? []
+            : array_map(fn (array $range) => new TimeRange($range[0], $range[1]), $calendar->workingHours->on($day, $this->holidays));
     }
 
     private function isAbsent(CalendarSnapshot $calendar, LocalDate $date): bool

@@ -84,7 +84,10 @@ it('zodpovězená otázka a zamítnuté schválení nesou znění, odpověď a v
     $cards = array_column($dossier['settled_cards'], null, 'id');
 
     expect(array_keys($cards))->toEqualCanonicalizing([$answered, $declined])
-        ->and(array_keys($cards[$answered]))->toBe(['id', 'type', 'settled_at', 'text', 'answer', 'result'])
+        ->and(array_keys($cards[$answered]))->toBe(['id', 'type', 'settled_at', 'text', 'answer', 'answered', 'result'])
+        // Kdy řemeslník odpověděl, ve stejném tvaru jako podklad kontroly (#1281 A3): podle něj model převede „zítra“ na den.
+        ->and(array_keys($cards[$answered]['answered']))->toBe(['date', 'weekday', 'time'])
+        ->and($cards[$declined])->not->toHaveKey('answered')
         ->and($cards[$answered])->toMatchArray(['type' => 'question', 'text' => 'Kdy můžeš k Novákům?', 'answer' => 'v pátek', 'result' => 'answered'])
         ->and($cards[$declined])->toMatchArray(['type' => 'approval', 'text' => 'Poslat Novákovi odpověď?', 'result' => 'declined'])
         ->and(array_column($dossier['open_items']['waiting_for_tradesman'], 'id'))->toBe([$pending]);

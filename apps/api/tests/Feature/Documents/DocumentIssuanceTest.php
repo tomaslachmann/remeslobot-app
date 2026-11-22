@@ -1,9 +1,17 @@
 <?php
 
 use App\Domain\Actions\Outcome;
+use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Issuance\DocumentContent;
+use App\Domain\Documents\Seal\Seal;
+use App\Domain\Documents\Seal\SealChain;
+use App\Domain\Documents\Totals\DocumentTotals;
+use App\Domain\Documents\Totals\LineItem;
+use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
+use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\PriceList\Check\PriceListCheck;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -247,6 +255,51 @@ it('dobropis akce vystavení z diktátu nevystaví', function () {
 
     expect($result->rejectionCode('none'))->toBe('corrective_document_not_supported')
         ->and(DocumentDrafts::load($company, $creditNote)->state)->toBe(Document::DRAFT);
+});
+
+it('náhled počítaný k jinému dni, než je den plnění z okamžiku vystavení, se nepřevezme', function () {
+    $company = Companies::create('Hájek');
+    $customer = Jobs::load($company, DocumentDrafts::job($company))->customer_person_id;
+    $dictation = Issuing::dictation($company, ['r1' => Issuing::freeRow()]);
+    $digest = Issuing::digest($company, Issuing::preview($company, $dictation));
+    $content = fn (DateTimeInterface $issuedAt) => CompanyContext::run($company->id, fn () => DocumentContent::fromDictation($dictation, $customer, $issuedAt, [], 280000, $digest));
+
+    // Okamžik vystavení je včera firmy, náhled ale počítá sazby ke dnešku.
+    expect(fn () => $content(now()->subDay()))->toThrow(fn (Rejection $rejection) => expect($rejection->reasonCode)->toBe('preview_changed'))
+        ->and((string) $content(now())->taxableDate)->toBe((string) $company->today());
+});
+
+it('otisk náhledu váže i součty a rozpis, ne jen položky', function () {
+    $content = DocumentDrafts::content();
+    $other = DocumentTotals::compute([new LineItem('20.000', 35001, 'non_payer')], 'net', $content->taxableDate, PaymentMethod::Cashless, new VatRateSchedule([]));
+
+    expect((new DocumentContent($content->lines, $other, $content->priceBasis, $content->taxableDate))->digest())->not->toBe($content->digest())
+        ->and((new DocumentContent($content->lines, $content->totals, 'gross', $content->taxableDate))->digest())->not->toBe($content->digest())
+        ->and(DocumentDrafts::content()->digest())->toBe($content->digest());
+});
+
+it('okamžik vystavení je na celé sekundy, takže pečeť sedí s tím, co drží databáze', function () {
+    $company = Companies::create('Hájek');
+    $this->travelTo('2026-11-05 12:00:00.700000 UTC');
+
+    $result = Issuing::issue($company, ['r1' => Issuing::freeRow()]);
+
+    expect($result->ok())->toBeTrue($result->reason ?? '')
+        ->and(DocumentDrafts::load($company, $result->data['document_id'])->issued_at->format('Y-m-d H:i:s.u'))->toBe('2026-11-05 12:00:00.000000')
+        ->and(CompanyContext::run($company->id, fn () => SealChain::firstBreak()))->toBeNull();
+});
+
+it('pečeť dokladu závisí na pečeti předchozího dokladu', function () {
+    $company = Companies::create('Hájek');
+    $document = DocumentDrafts::load($company, DocumentDrafts::issuedWithLine($company));
+    $hash = fn (?string $previous) => CompanyContext::run($company->id, fn () => Seal::hash([
+        'id' => $document->id, 'doc_type' => $document->doc_type, 'year' => $company->today()->year, 'number' => $document->number, 'issued_at' => $document->issued_at,
+        'taxable_date' => $document->taxable_date, 'price_basis' => $document->price_basis, 'original_document_id' => null,
+        'supplier_snapshot' => $document->supplier_snapshot, 'buyer_snapshot' => $document->buyer_snapshot, 'totals' => $document->totals, 'seal_no' => $document->seal_no,
+    ], $previous));
+
+    expect($hash(null))->toBe($document->seal_hash)
+        ->and($hash(str_repeat('a', 64)))->not->toBe($document->seal_hash);
 });
 
 it('rok řady je rok dne vystavení v časovém pásmu firmy, ne v UTC', function () {

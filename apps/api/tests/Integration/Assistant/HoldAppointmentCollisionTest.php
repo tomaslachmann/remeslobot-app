@@ -45,8 +45,8 @@ it('srážka bez povolení: žádná otázka z kódu ani předání, myšlení n
         ->and($result->text)->toContain('Kryje se s jiným čekajícím termínem a srážku rozhodne řemeslník.')
         ->and(HoldTurns::questions($scene))->toBe([])
         ->and(Turns::handoffs($scene->company))->toBe([])
-        // Jen oznámení o podržení druhého zákazníka, z tahu nic.
-        ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Zákazník si vybral termín, čeká na tvoje potvrzení.']])
+        // Z tahu nic; o podržení druhého zákazníka řekne řemeslníkovi myšlení (#231 část 3).
+        ->and(HoldTurns::otherProposals($scene))->toBe([])
         ->and(Turns::all($scene->company)[0]->state)->toBe('done');
 
     $input = ['appointment_id' => $earlier, 'other_appointment_id' => $later->id, 'reason' => 'Dvořák byl první.'];
@@ -72,7 +72,6 @@ it('srážka s povolením: zpráva řemeslníkovi, žádná otázka z kódu ani 
         ->and(HoldTurns::appointments($scene)[1]->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and(HoldTurns::otherProposals($scene))->toBe([
             ['notice', 'Podržela jsem termín středa 11. 11. v 9:00, čeká na tvoje potvrzení. Kryje se s jiným čekajícím termínem, řešení srážky ti navrhnu zvlášť.'],
-            ['notice', 'Zákazník si vybral termín, čeká na tvoje potvrzení.'],
         ])
         ->and(HoldTurns::questions($scene))->toBe([])
         ->and(Turns::handoffs($scene->company))->toBe([])

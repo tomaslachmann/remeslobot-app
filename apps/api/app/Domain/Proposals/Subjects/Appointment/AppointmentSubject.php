@@ -10,8 +10,9 @@ use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 
 /**
- * Návrh k termínu (#27): otázka po lhůtě, srážka dvou podržení, oznámení o změně od zákazníka.
- * Podrobnosti (zákazník, čas) ukáže aplikace podle termínu.
+ * Návrh k termínu (#27): otázka po lhůtě, srážka dvou podržení, oznámení o změně od zákazníka nebo systému
+ * (kód ho zakládá jen za podnět, který stráž zahodí nebo sloučí do porady, `SkippedChangeNotice`; jinak oznámení
+ * dá myšlení nad místností, #231). Podrobnosti (zákazník, čas) ukáže aplikace podle termínu.
  */
 final readonly class AppointmentSubject implements ProposalSubject
 {

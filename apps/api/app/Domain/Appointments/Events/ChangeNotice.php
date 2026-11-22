@@ -2,17 +2,19 @@
 
 namespace App\Domain\Appointments\Events;
 
+use App\Domain\Appointments\Notices\ChangeNotices;
 use App\Domain\Appointments\Notices\NoticedAppointment;
 
 /**
- * Událost termínu, o které se řemeslník dozví oznámením, když ji způsobil zákazník
- * (rozhodnutí zakladatele 4 v #27: o každé změně push řemeslníkovi).
+ * Událost termínu, kterou jde říct větou „kdo a na kdy“ (#708). Když ji způsobil zákazník (nebo systém), je zprávou pro
+ * řemeslníka ({@see ChangeNotices}): složka myšlení ji ukáže v `appointment_changes` a myšlení mu ji řekne
+ * (`notify_tradesman`, #231; rozhodnutí zakladatele 4 v #27). Nástroje termínů ji vrací ve svém oznámení.
  */
 interface ChangeNotice
 {
     /**
-     * Text oznámení pro řemeslníka, nebo `null`, když tahle událost oznámení nemá.
-     * Text se ukládá do návrhu při vzniku, takže věta, která říká kdo a na kdy, je bere z `$appointment`:
+     * Věta o změně pro řemeslníka, nebo `null`, když ji tahle událost nemá.
+     * Věta zůstává v oznámení i ve složce, takže věta, která říká kdo a na kdy, je bere z `$appointment`:
      * ze záznamů, ne z payloadu, kde osobní údaje nemají co dělat (ADR 0040). `null` znamená, že termín
      * už nejde přečíst; událost kvůli tomu nesmí selhat.
      *

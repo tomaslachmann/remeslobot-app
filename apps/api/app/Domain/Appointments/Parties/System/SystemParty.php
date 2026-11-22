@@ -41,9 +41,9 @@ final readonly class SystemParty implements Party
     public function authorize(Actor $actor, Job $job): void {}
 
     /**
-     * Oznámení dostane řemeslník jen o událostech, které text mají: termín, který zákazník
-     * nepotvrdil ani v prodloužené lhůtě nebo do začátku termínu. Lhůta podržení,
-     * přesun se zrušeným původním a prohraná srážka text nemají.
+     * Zprávou pro řemeslníka jsou jen události, které větu mají: termín, který zákazník
+     * nepotvrdil ani v prodloužené lhůtě nebo do začátku termínu, a podržení, které řemeslník
+     * do lhůty nepotvrdil (#231). Přesun se zrušeným původním a prohraná srážka text nemají.
      */
     public function notifiesTradesman(): bool
     {

@@ -1,4 +1,5 @@
 import type { RoomMessage } from '@/room/history/roomSource';
+import { roomTexts } from '@/room/roomTexts';
 
 /**
  * Jak „Vrátit“ dopadlo. `retracted`: zpráva z historie mizí a její text jde opravit a poslat znovu;
@@ -17,8 +18,8 @@ const kept: UndoResult = { retracted: false, notice: null };
  * nesmí tvrdit, že nic neodešlo. Nový stav z odpovědi = nový záznam.
  */
 const undoResults: { readonly [Status in NonNullable<RoomMessage['status']>]?: UndoResult } = {
-  undone: { retracted: true, notice: 'Vráceno, nic neodešlo.' },
-  unknown: { retracted: false, notice: 'Vráceno, nový pokus neodejde. Nevím ale, jestli ta první došla.' },
+  undone: { retracted: true, notice: roomTexts.undone },
+  unknown: { retracted: false, notice: roomTexts.undoneToUnknown },
 };
 
 export function undoResultOf(status: RoomMessage['status']): UndoResult {

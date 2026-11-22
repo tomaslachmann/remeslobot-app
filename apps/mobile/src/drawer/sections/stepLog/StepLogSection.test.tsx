@@ -268,7 +268,7 @@ it('„Vrátit“ nového pokusu po neznámém doručení: krok zůstane „nev�
   await settle();
 
   expect(read()).toHaveLength(2);
-  expect(nativeSystem.announcements).toContain('Vráceno, nový pokus neodejde. Nevím ale, jestli ta první došla.');
+  expect(nativeSystem.announcements).toContain('Vráceno, nový pokus neodejde. Nevím ale, jestli zpráva došla.');
   expect(nativeSystem.announcements.join(' ')).not.toContain('nic neodešlo');
   expect(rows(screen)).toEqual(['15:07, Odpověď Horákové, poslala, nevím, jestli došla']);
   expect(buttonNamed(screen, UNDO)).toBeUndefined();

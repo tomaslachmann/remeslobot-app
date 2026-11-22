@@ -74,8 +74,8 @@ it('po Vrátit nového pokusu po neznámém doručení zpráva zůstane jako nez
   expect(heardMessages(screen).at(-1)).toContain('Nevím, jestli došla');
   expect(undoButton(screen)).toBeUndefined();
   expect(typed(screen)).toBe('A ještě něco.');
-  expect(textsOf(screen)).toContain('Vráceno, nový pokus neodejde. Nevím ale, jestli ta první došla.');
-  expect(nativeSystem.announcements).toContain('Vráceno, nový pokus neodejde. Nevím ale, jestli ta první došla.');
+  expect(textsOf(screen)).toContain('Vráceno, nový pokus neodejde. Nevím ale, jestli zpráva došla.');
+  expect(nativeSystem.announcements).toContain('Vráceno, nový pokus neodejde. Nevím ale, jestli zpráva došla.');
   expect(nativeSystem.announcements.join(' ')).not.toContain('nic neodešlo');
 });
 

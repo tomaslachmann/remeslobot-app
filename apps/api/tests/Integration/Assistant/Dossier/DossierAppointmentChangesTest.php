@@ -4,6 +4,7 @@ use App\Domain\Appointments\Actions\ReleaseReturnedHold;
 use App\Domain\Assistant\Context\Dossier\Observations\AppointmentChanges\AppointmentChanges;
 use App\Domain\Events\CueSubject;
 use App\Support\Tenancy\Connections;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
@@ -19,6 +20,7 @@ use Tests\Support\CompanyActions;
  * |---|---|
  * | podržení zákazníka čeká na řemeslníka, nabídka řemeslníka na zákazníka | `waiting_for`, `confirm_by`, `hold_extended` |
  * | domluvený termín | bez `waiting_for` a lhůty |
+ * | čekající termín bez lhůty na potvrzení | nevznikne (pojistka `appointments_hold_check`), takže čekající termín ve složce lhůtu má vždy |
  * | řemeslník po lhůtě řekl „ještě počkat“ | `hold_extended`, nová lhůta, události v postřezích |
  * | zákazník přes odkaz nabídku odmítl | řádek `appointment.released` s důvodem, aktérem a větou pro řemeslníka; termín mezi otevřenými chybí |
  * | řemeslník nabídne termín nebo zamítne podržení zákazníka | řádek bez věty „Zákazník…“; podržení zákazníka větu má |
@@ -63,6 +65,14 @@ it('termín, který na někoho čeká, nese stranu, lhůtu a prodloužení; doml
         ->and($waiting['confirm_by'])->toBe('2026-11-10T12:00:00+01:00')
         ->and($offer)->toMatchArray(['waiting_for' => 'customer', 'confirm_by' => '2026-11-10T12:00:00+01:00', 'hold_extended' => false])
         ->and($standing)->not->toHaveKeys(['waiting_for', 'confirm_by', 'hold_extended']);
+});
+
+it('čekající termín bez lhůty na potvrzení nevznikne: složka proto u čekajícího termínu lhůtu uvede vždy (mutace #1329)', function () {
+    $held = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
+
+    expect(fn () => DB::connection(Connections::OWNER)->update('update appointments set hold_expires_at = null where id = ?', [$held]))
+        ->toThrow(QueryException::class, 'appointments_hold_check')
+        ->and(changesFolderAppointment($this->scene, $this->room, $held))->toHaveKey('confirm_by');
 });
 
 it('zákazník nabídku odmítl: složka řekne, co se stalo, kdo to udělal a proč, i když termín mezi otevřenými už není', function () {

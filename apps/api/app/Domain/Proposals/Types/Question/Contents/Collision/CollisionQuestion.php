@@ -21,6 +21,9 @@ use App\Support\Time\IsoTimeRange;
  * Větu složí aplikace. `accept` provede návrh řešení ({@see self::accepted()}), `decline` nic:
  * srážku pak řemeslník rozhodne sám. Jak návrh přijmout, říká modul podle toho, na koho dřívější
  * termín čeká.
+ *
+ * TODO(#352): od části 4a tuhle otázku nic nezakládá, srážku řeší návrh z myšlení (`collision_resolution`). Druhy
+ * zůstávají v registru jen do části 4b, která je smaže i s kontraktem a mobilem.
  */
 abstract readonly class CollisionQuestion extends QuestionContentModule
 {
@@ -104,7 +107,7 @@ abstract readonly class CollisionQuestion extends QuestionContentModule
         return DecisionTopic::WORK_DATE;
     }
 
-    /** Otázku srážky zakládá konzument logu z události termínu, mimo tah (`TradesmanQuestions`). */
+    /** Otázku srážky zakládal konzument logu z události termínu, mimo tah. */
     public function raisedOutsideTurn(): bool
     {
         return true;

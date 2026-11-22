@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Domain\Appointments\Notices;
+
+use App\Domain\Appointments\Events\ChangeNotice;
+use App\Domain\Appointments\Parties\Parties;
+use App\Domain\Appointments\Parties\Party;
+use App\Domain\Events\EventTypes;
+use App\Domain\Events\StoredEvent;
+
+/**
+ * Která změna termínu je zpráva pro řemeslníka a jakou větou ji říct (#708, #231): jen událost typu {@see ChangeNotice}
+ * od aktéra, o jehož změnách se řemeslník dozvídá ({@see Party::notifiesTradesman()}). Věty mluví o zákazníkovi, takže
+ * krok řemeslníka nebo parťáka větu nedostane. Jedno pravidlo pro oznámení řemeslníkovi i pro složku myšlení
+ * (review #1329 S1). Čte ve firmě volajícího.
+ */
+final readonly class ChangeNotices
+{
+    public function __construct(
+        private EventTypes $types,
+        private Parties $parties,
+        private NoticedAppointments $noticed,
+    ) {}
+
+    /** Věta pro řemeslníka o události `$event`, nebo `null`, když zprávou pro něj není. */
+    public function textOf(StoredEvent $event): ?string
+    {
+        return $this->textsOf([$event])[$event->id] ?? null;
+    }
+
+    /**
+     * Věty pro řemeslníka podle ID události, jen u událostí, které zprávou pro něj jsou. Termín se kvůli větě
+     * „kdo a na kdy“ čte jednou, i když má víc událostí.
+     *
+     * @param  list<StoredEvent>  $events
+     * @return array<string, string>
+     */
+    public function textsOf(array $events): array
+    {
+        $noticed = [];
+        $texts = [];
+        foreach ($events as $event) {
+            $type = $this->types->named($event->type);
+            if (! $type instanceof ChangeNotice || $this->parties->named($event->actorKind)?->notifiesTradesman() !== true) {
+                continue;
+            }
+            if (! array_key_exists($event->aggregateId, $noticed)) {
+                $noticed[$event->aggregateId] = $this->noticed->of($event->aggregateId);
+            }
+            $text = $type->noticeText($event->payload, $noticed[$event->aggregateId]);
+            if ($text !== null) {
+                $texts[$event->id] = $text;
+            }
+        }
+
+        return $texts;
+    }
+}

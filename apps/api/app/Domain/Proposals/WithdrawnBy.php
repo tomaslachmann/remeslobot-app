@@ -12,8 +12,11 @@ use App\Domain\Proposals\Events\ProposalWithdrawn;
  */
 final readonly class WithdrawnBy
 {
-    /** Aktéři, kteří jsou člověk. */
-    private const array PEOPLE = [ActorKind::Tradesman, ActorKind::User, ActorKind::CustomerLink];
+    /** Aktéři, kteří jsou členem firmy. */
+    public const array MEMBERS = [ActorKind::Tradesman, ActorKind::User];
+
+    /** Aktéři, kteří jsou člověk: člen firmy i zákazník přes odkaz. */
+    public const array PEOPLE = [...self::MEMBERS, ActorKind::CustomerLink];
 
     public function __construct(private EventLog $log) {}
 
@@ -24,16 +27,17 @@ final readonly class WithdrawnBy
     }
 
     /**
-     * Kdo stáhl návrhy `$proposalIds` ({@see self::person()}), jedním dotazem do logu.
+     * Kdo stáhl návrhy `$proposalIds` ({@see self::person()}), jedním dotazem do logu; jen aktéři druhů `$kinds`.
      *
      * @param  list<string>  $proposalIds
+     * @param  list<ActorKind>  $kinds  kdo se počítá ({@see self::PEOPLE}, {@see self::MEMBERS})
      * @return array<string, string> ID člověka podle ID návrhu; bez člověka návrh chybí
      */
-    public function people(array $proposalIds): array
+    public function people(array $proposalIds, array $kinds = self::PEOPLE): array
     {
         $people = [];
         foreach ($this->log->latestOf(ProposalWithdrawn::class, $proposalIds) as $proposalId => $withdrawn) {
-            if (in_array(ActorKind::tryFrom($withdrawn->actorKind), self::PEOPLE, true) && $withdrawn->actorId !== null) {
+            if (in_array(ActorKind::tryFrom($withdrawn->actorKind), $kinds, true) && $withdrawn->actorId !== null) {
                 $people[(string) $proposalId] = $withdrawn->actorId;
             }
         }

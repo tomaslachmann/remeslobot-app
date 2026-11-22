@@ -13,9 +13,9 @@ use App\Domain\Assistant\Internal\TurnSteps;
  * (otisk, {@see Fingerprint}) skončila stejným výsledkem: další opakování nic nového nepřinese. Jiný vstup
  * nebo jiný výsledek projde. Provedený příkaz jiného nástroje mezi nimi počítadlo vynuluje: čtení po zápisu
  * může vrátit nový stav, takže se nepočítá jako opakování. Opakovaný příkaz téhož nástroje se stejným vstupem nenuluje:
- * shoda má přednost, třetí stejný příkaz se stejným výsledkem je opakování. Strop volání režimu se vyhodnotí dřív.
+ * shoda má přednost, třetí stejný příkaz se stejným výsledkem je opakování.
  * Tři stejná volání v jedné odpovědi (paralelní režimy) se vidí až od další odpovědi: kroky se čtou na začátku odpovědi,
- * po obnově tahu je ale vidět hned. Odmítnuté opakování bere místo ve stropu volání jako každé odmítnuté volání.
+ * po obnově tahu je ale vidět hned. Odmítnuté opakování se počítá do rady k počtu volání jako každé odmítnuté volání.
  */
 final readonly class RepeatedCallGuard
 {

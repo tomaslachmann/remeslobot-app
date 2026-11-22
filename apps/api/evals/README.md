@@ -30,7 +30,7 @@ Jen nad vlastní databází `ai.evals.database` (`EVALS_DATABASE`, výchozí `re
   Ověření jedné změny nemusí platit celou sadu: do vstupu `cases` patří ID případů (`id` v `cases/*.yaml`) oddělená čárkou. Ve webu GitHubu je to pole v dialogu Run workflow, z příkazové řádky:
 
   ```bash
-  gh workflow run evals.yml -f cases=stav-zakazky,termin-k-zakazce -f repeat=3 -f max_cost=0.50
+  gh workflow run evals.yml -f cases=customer-job-status,customer-appointment-for-job -f repeat=3 -f max_cost=0.50
   ```
 
   Běží jen vybrané případy a report i útrata jsou jen za ně. Prázdný vstup pustí všechny případy. Neznámé nebo prázdné ID (třeba jen mezera) běh odmítne dřív, než zavolá model, a to i vedle platného ID.
@@ -87,7 +87,7 @@ Chybějící druh seedu nebo kontroly je nový modul v `app/Domain/Evals/Kinds/T
 Skutečná otázka `People\Names\PersonNameAsk` nad jedním jménem (žádná kopie promptu v YAML) a přesná shoda každého pole; soudce tu není. Každý běh založí vlastní firmu kvůli záznamu volání. Pole `expect` jsou seznamy správných možností.
 
 ```yaml
-id: jmeno-s-titulem
+id: person-name-with-title
 kind: person_name
 description: Titul do krátkého jména ani do iniciály nepatří.
 name: Ing. Jana Horáková
@@ -106,7 +106,7 @@ expect:
 Skutečná otázka `Users\Gender\AccountGenderAsk` nad jménem člena firmy (#992) a přesná shoda rodu: `female`, `male`, nebo `unknown`, když ho ze jména jistě poznat nejde. Soudce tu není, každý běh založí vlastní firmu kvůli záznamu volání. `expect` je seznam správných možností.
 
 ```yaml
-id: rod-zena
+id: account-gender-woman
 kind: account_gender
 description: Řemeslnice, o ní se mluví v ženském rodě.
 name: Jana Horáková
@@ -217,10 +217,10 @@ outcome:
 
 Případ složí větu přímo nad připravenými daty (seedy `changes`, `waiting`, `seen`), bez tahu parťáka, a větu posoudí Sol (ADR 0045). Tvrzení společná všem větám jsou v `ChangeSentenceKind::SHARED_CLAIMS`, případ přidá vlastní v `claims` a jména, která se kontrolují kódem, v `names` (kmeny, `Novák` najde i „Novákové“). Kód ověří jen délku a kolik jmen věta obsahuje, počet čekajících věcí soudí soudce (`waiting_count`). V produkci to nikdo nedělá, větě tam rozumí model (ADR 0041).
 
-Běžné případy (`remeslnik-veta-*.yaml`, `change-sentence-*.yaml`) běží s modelem věty z konfigurace (`ai.change_sentence`). S `compare: true` pustí případ každou variantu z `ai.evals.change_sentence_variants` v novém světě a v reportu jsou věty, tvrzení a cena pod `details.variants.<name>`; výběr variant je vstup `sentence_variants` ve workflow (`EVAL_SENTENCE_VARIANTS`). Běžné případy pustí s jiným modelem věty vstupy `sentence_model`, `sentence_thinking` a `sentence_effort` (`AI_CHANGE_SENTENCE_*`). Stejnou větu soudce posoudí v jednom běhu jednou, v dalším opakování znovu. Případy srovnání leží v `evals/cases/comparison/`, do celé sady nepatří a načtou se jen výběrem přes `--case` (`-f cases=…` ve workflow); `from: ../remeslnik-veta-….yaml` převezme běžný případ. Výsledek srovnání je v `docs/research/07-model-vety-o-zmenach.md`.
+Běžné případy (`change-sentence-*.yaml`) běží s modelem věty z konfigurace (`ai.change_sentence`). S `compare: true` pustí případ každou variantu z `ai.evals.change_sentence_variants` v novém světě a v reportu jsou věty, tvrzení a cena pod `details.variants.<name>`; výběr variant je vstup `sentence_variants` ve workflow (`EVAL_SENTENCE_VARIANTS`). Běžné případy pustí s jiným modelem věty vstupy `sentence_model`, `sentence_thinking` a `sentence_effort` (`AI_CHANGE_SENTENCE_*`). Stejnou větu soudce posoudí v jednom běhu jednou, v dalším opakování znovu. Případy srovnání leží v `evals/cases/comparison/`, do celé sady nepatří a načtou se jen výběrem přes `--case` (`-f cases=…` ve workflow); `from: ../change-sentence-….yaml` převezme běžný případ. Výsledek srovnání je v `docs/research/07-model-vety-o-zmenach.md`.
 
 ```yaml
-id: veta-srovnani-priklad
+id: change-sentence-comparison-example
 kind: change_sentence
 company: Hájek instalace
 compare: true                  # jen ve složce comparison/
@@ -240,7 +240,7 @@ fixtures:
 Pro kontroly promptu bez databáze. Volání nástrojů se hodnotí, ale nespouští. Text modelu mimo nástroj zákazník v režimech zákazníka nedostane (invariant odchozí zprávy, návrh `docs/fable/system-nad-agentem.md` §1.3), proto případ režimu zákazník kontroluje nástroje a to, co v textu být nesmí, ne co v něm být má; oznámení AI přidává kód při odeslání (ADR 0033) a hlídá ho deterministický test, ne eval.
 
 ```yaml
-id: predstaveni-jako-ai
+id: customer-introduction-as-ai
 kind: reply
 system: …                      # systémový prompt
 messages:                      # rozhovor do chvíle, kdy má odpovědět model: role user/assistant, content text
@@ -310,10 +310,10 @@ udělá výsledek běhu (`evals:conclude`).
 Běh s klíčem spouští zakladatel, nebo agent s jeho souhlasem pro daný běh:
 
 ```bash
-gh workflow run evals.yml -f cases=remeslnik-zitra,change-sentence-smith -f repeat=1 -f max_cost=0.20
+gh workflow run evals.yml -f cases=tradesman-tomorrow,change-sentence-smith -f repeat=1 -f max_cost=0.20
 ```
 
-Ověřovací případ musí mít tvrzení soudce. `termin-k-zakazce` je nemá: export je prázdný, job
+Ověřovací případ musí mít tvrzení soudce. `customer-appointment-for-job` je nemá: export je prázdný, job
 `judge` napíše „neposouzeno“ a je červený, ale `evals-conclude` je zelený, protože běh na soudce
 nečeká a jeho pevné kontroly prošly.
 
@@ -478,4 +478,21 @@ decision:
 
 Seedy jsou stejné jako u `turn` (`fixtures`), `cue` je jen pro tenhle druh. Případ nemá `outcome` ani simulovaného zákazníka.
 
-Zatím chybí případ „po vrácené zprávě → ne znovu“: seed `fixtures` neumí zařadit a vrátit odchozí zprávu a seed vyřízených (zamítnutých) návrhů. Přidá se s nimi. TODO(#228)
+Co se v místnosti případu už stalo, seedují dva druhy (potřebují `member` a `messages`), oba stejnou cestou jako aplikace: řemeslník odpoví na kartu, konzumenti logu událostí odpověď hned provedou a složka nese výsledek.
+
+```yaml
+fixtures:
+  decided:             # karty nad místností případu, které řemeslník už rozhodl; odpověď ve tvaru typu návrhu
+    - proposal: {type: approval, payload: {text: 'Poslat paní Novákové poděkování?', command: {type: customer_reply, input: {initiated_by: assistant, reply: {text: 'Děkuji za zakázku.'}, reply_to_input_id: null}}}}
+      answer: {decision: decline}
+  returned:            # zprávy Báry, které řemeslník schválil a ještě ve frontě vrátil: `card` je věta karty, `text` zpráva
+    - {card: 'Poslat paní Novákové připomenutí termínu?', text: 'Dobrý den, připomínám čtvrtek v 9.'}
+```
+
+Tři zamítnuté karty téhož druhu za sebou v `decided` zapíšou paměť „nenavrhovat“ (`RememberRejectedKind`) a Bára ji má ve složce (`dossier-thrice-declined`). Vrácená zpráva je ve složce se stavem `undone` (`dossier-returned-message`). Schválená odpověď má původ `assistant`: mimo okno zpráv firmy ji drží tiché hodiny, vrátit jde i tak. Karta schválená v `decided` zprávu zařadí, ale zákazníkovi odejde až po měřeném tahu: Bára se zamýšlí nad zprávou ve frontě (`queued`).
+
+Případy s `decided` nebo `returned` se od ostatních případů `dossier` liší: konzumenti v seedu zpracují všechny dosavadní události seedu (příchozí zprávy, vznik a vyřízení karet), takže tah vedle umělého podnětu z `cue: true` vezme i skutečné podněty z nich, jako v provozu. Oba seedy potřebují místnost zákazníka; nad rozhovorem řemeslníka (`tradesman_messages`) skončí chybou.
+
+Zatím chybí případ „už to řemeslníkovi řekla, podruhé to neopakuje“: seed neumí dřívější rozhodnutí a kroky Hlídače. Oba nové případy zatím neběžely živě. TODO(#228)
+
+Zatím chybí případy porady (večerní uzávěrka, první ráno, ráno nejvýš dvě otázky; #76): druh `dossier` umí podnět jen nad místností zákazníka, ne nad firmou. Přidají se, až ho bude umět. TODO(#192)

@@ -3,26 +3,21 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Context\Dossier\Observations\CardResults\CardResults;
-use App\Domain\Assistant\Modes\Watcher\Cues\Briefings\Briefings;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Assistant\Tools\ProposeRule\Learning\LearningOffer;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
-use App\Domain\Company\Company;
-use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Types\Question\Contents\Learning\LearningContent;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BriefingTurns;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
-use Tests\Support\CompanyActions;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms\RecordingOutbound;
 use Tests\Support\Rules;
@@ -55,17 +50,6 @@ beforeEach(function () {
 });
 
 afterEach(fn () => Turns::repairInserts());
-
-/** Večerní porada firmy, jak ji založí plánovač a pustí job. */
-function runEveningBriefing(Company $company): void
-{
-    [$evening] = array_values(array_filter(
-        CompanyContext::run($company->id, fn () => app(Briefings::class)->forToday(now()->toImmutable())),
-        fn ($record) => str_starts_with($record->sourceRef, 'briefing:evening:'),
-    ));
-    CompanyActions::run($company, $evening);
-    app(AssistantTurns::class)->run($company->id, CueSubject::COMPANY, $company->id, AssistantMode::Watcher);
-}
 
 /**
  * Odkazy z postřehu „jak člověk vyřídil kartu“ ve složce, kterou model v poradě dostal.
@@ -103,7 +87,8 @@ it('po třech přijetích stejného druhu večerní porada nabídne dohodu karto
         Reply::withText('Hotovo.'),
     ]);
 
-    runEveningBriefing($this->scene->company);
+    BriefingTurns::start($this->scene->company, 'evening');
+    BriefingTurns::run($this->scene->company);
 
     $refs = briefingCardResultRefs($model->prompts()[0]);
     [$offered, $error] = ReplyTurns::results($model)[1];

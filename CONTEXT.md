@@ -163,6 +163,10 @@ Telefonní číslo nebo e-mail člověka, podle kterého parťák pozná, kdo p�
 _Kód_: PersonIdentifier
 _Avoid_: kontakt (koliduje s kontakty v telefonu)
 
+**Soukromý kontakt**:
+Číslo, které řemeslník výslovně označil jako soukromé. Přítomnost v kontaktech telefonu nestačí. Hashe patří dvojici uživatel–firma a nepárují se napříč uživateli. O čísle rozhoduje jen člen, kterému číslo patří (na které zákazník volá nebo píše); kontakty ostatních členů výsledek neovlivní. Neznámé číslo při omezeném nebo chybějícím přístupu má výsledek „nevím“. Pokud je soukromý člověk zároveň zákazník, parťák se člena jednou zeptá, zda s ním má pracovně jednat; do odpovědi je „nevím“. Odpověď platí pro člověka a všechna jeho čísla. Zpráva od soukromého kontaktu se neuloží vůbec: nevznikne místnost, zpráva, člověk ani záznam.
+_Kód_: ContactPrivacy
+
 **Neověřený kontakt**:
 Telefon nebo e-mail, který o sobě uvedl sám zákazník v rozhovoru s parťákem. Nikdo ho neověřil, proto to není Identifikátor: podle něj se nepáruje, nic se na něj automaticky neposílá a nepřipojí se k člověku, který ho už ve firmě má. Řemeslník ho vidí u člověka a může se ozvat sám.
 _Kód_: `persons.unverified_contacts`
@@ -273,6 +277,16 @@ _Avoid_: událost, event, schůzka, rezervace (jen název v UI pro termín, kter
 **Podržení**:
 Termín zaměření nebo práce z volného času, který založí parťák nebo zákazník a který čeká na potvrzení řemeslníka. Když má parťák oblast termínů povolenou v rozsahu zákazníka, je jeho podržení zároveň domluva: termín je rovnou domluvený, řemeslník dostane zprávu (třeba „Domluvil jsem středu 8–12 s p. Novákem“) a může ho zrušit. Když podržení překrývá jiný čekající termín (podržení, nebo nabídku či přesun, které řemeslník poslal jinému zákazníkovi), rovnou domluvené není: čeká a srážku rozhodne řemeslník, parťák se ho zeptá s návrhem řešení; parťák ani s povolením nepotvrdí termín ani zákazníkovi nenabídne čas, který se s jiným čekajícím termínem kryje. Srážku dvou zákazníků parťák nikdy nerozhodne sám, jen navrhne řešení a řemeslník souhlasí nebo ho změní (#352). Bez povolení parťák čas podrží hned, bez ptaní, a podržení čeká na řemeslníka do lhůty na potvrzení; řemeslník dostane jedinou otázku: potvrdit, jiný čas, nebo odmítnout. Kryje-li se podržení s jiným čekajícím termínem, je tou jedinou otázkou otázka srážky s návrhem řešení, bez povolení i s ním (s povolením vedle zprávy). Nepatří-li žádost zákazníka k jeho otevřené zakázce, parťák s podržením založí poptávku. Parťák posoudí podržení podle žádosti zákazníka, kalendáře a dohod řemeslníka. Dokud termín čeká, zákazníkovi řekne, že ho ověří. Když ho řemeslník potvrdí, parťák se zákazníkovi ozve a řekne mu začátek termínu, v běžných hodinách i o víkendu; délku práce, kterou zákazník neřekl, si nevymýšlí. Když to do začátku termínu nestihne, řekne to řemeslníkovi. Zákazník smí svou čekající žádost stáhnout, i tím, že ji v rozhovoru odvolá: parťák ji pak za něj stáhne sám, karta termínu zmizí a řemeslník dostane jednu větu; domluvený termín takhle nezruší. Dvě podržení téhož času se navzájem neblokují, domluvený termín ano; o srážce se parťák zeptá řemeslníka s návrhem řešení. Podržení, jehož čas dostal jiný termín, se uvolní hned; stejně se uvolní podržení, u kterého řemeslník v otázce srážky nechal čas své dřívější nabídce jinému zákazníkovi, a parťák zákazníkovi nabídne jiné časy. Když řemeslník u podržení chce jiný čas, tlačítkem i vlastními slovy, parťák vybere čas podle rozhovoru a kalendáře, který se nekryje s jiným čekajícím termínem, a dá ho řemeslníkovi k potvrzení; po potvrzení se podržení na ten čas přesune a parťák ho zákazníkovi nabídne. Na jasné „ano“ zákazníka v rozhovoru parťák termín potvrdí za zákazníka, ale jen termín čekající na zákazníka, jehož čas řemeslník sám schválil; řemeslník dostane zprávu, že je domluveno. Podržení čekající na řemeslníka ani čas, který řemeslník neschválil, parťák takhle nepotvrdí.
 _Kód_: HoldAppointment
+
+**Návrh řešení srážky**:
+Karta, kterou parťák v myšlení navrhne řemeslníkovi, když dva zákazníci chtějí stejný čas: kdo čas dostane, co nabídnout druhému a proč. Co se po souhlasu provede, říká věta, kterou složí kód z kroků (celý nabízený čas i s konci); důvod je od parťáka a stojí zvlášť. Souhlas provede přesně kroky karty, nesouhlas nic a vlastní slova řemeslníka nic neprovedou, jen parťáka probudí, aby navrhl upravené řešení. K jedné srážce čeká nejvýš jedna karta, ať ji parťák založil u kteréhokoli ze zákazníků; když se změní kterýkoli z jejích dvou termínů, karta se stáhne.
+_Kód_: `collision_resolution`, `CollisionResolutionContent`, `propose_collision_resolution`, `PendingResolutions`
+_Avoid_: otázka srážky (ta je z kódu a #352 ji ruší), rozhodnutí srážky
+
+**Strana srážky**:
+Na koho čekající termín ve srážce čeká: podržení na řemeslníka, nabídka nebo přesun na zákazníka. Podle strany kód ví, jakým krokem termín čas dostane a jakým o něj přijde.
+_Kód_: `CollisionSide`, `HeldSide`, `OfferedSide`
+_Avoid_: role termínu, typ termínu
 
 **Lhůta na potvrzení**:
 12:00 dalšího pracovního dne firmy od chvíle, kdy termín začal čekat (pátek večer → pondělí 12:00, svátek se přeskočí), nejpozději ale začátek termínu. Parťák nenabízí čas, který začíná dřív než lhůta; dřívější čas domluví jen řemeslník.
@@ -567,9 +581,14 @@ _Kód_: FollowUp
 _Avoid_: krok (bez přívlastku je to záznam deníku), upomínka, připomínka (ta je pro řemeslníka samotného)
 
 **Exekutor návrhů**:
-Kód, který rozhodnutý návrh vyřídí: provede odložený příkaz, zapíše krok do deníku a do místnosti nebo rozhovoru vloží, jak návrh dopadl (schváleno, zamítnuto, odpovězeno, staženo, nebo neprovedeno, když schválený příkaz neprošel).
+Kód, který rozhodnutý návrh vyřídí: provede odložený příkaz, zapíše krok do deníku a do místnosti nebo rozhovoru vloží, jak návrh dopadl (schváleno, zamítnuto, odpovězeno, staženo, nebo neprovedeno, když schválený příkaz neprošel). Řetěz provede po jednom kroku příkazu a každý provedený krok příkazu zapíše do deníku zvlášť, takže je vidět, co z řetězu platí, i když pozdější krok neprošel.
 _Kód_: ProposalExecutor
 _Avoid_: agent, worker
+
+**Krok příkazu**:
+Jeden odložený příkaz z řetězu, který řemeslník schvaluje najednou s dalším (třeba nejdřív nabídnout jednomu zákazníkovi jiný čas, pak potvrdit druhému). Kroky příkazu se provedou po jednom v daném pořadí; na prvním, který neprojde, řetěz skončí a dřívější platí. Krokem smí být jen příkaz, který se k tomu sám hlásí. Krok příkazu není krok deníku, ale každý provedený krok příkazu v deníku krok má.
+_Kód_: `ChainCommand`, `StepwiseCommand::steps()`, `ChainableCommand`, `RecordCommandStep`, `proposal.command_step_executed`
+_Avoid_: krok (bez přívlastku je to záznam deníku), dílčí akce
 
 **Krok**:
 Jedna věc, kterou parťák udělal, navrhl nebo zahodil, s časem, původem a s tím, jestli jde ještě vrátit.
@@ -725,9 +744,9 @@ _Kód_: SpendingCap, MonthlySpend, `ai.spending_caps`, Degradations, SpendThresh
 _Avoid_: limit tarifu (to jsou minuty hovorů)
 
 **Strop útraty tahu**:
-Kolik smí stát jeden tah parťáka za volání modelu tahu, podle režimu. Hlídá se před každým dalším voláním modelu tahu; po vyčerpání tah skončí zálohou jako na stropu volání nástrojů: řemeslník dostane předání, zákazník šablonu předání. Model ho nezná. Volání stranou uvnitř tahu (kontrola tvrzení, volání z nástrojů) do něj zatím nepatří, jdou jen do útraty firmy. Není to strop útraty firmy ani nabídka zákazníkovi.
+Kolik smí stát jeden tah parťáka za volání modelu tahu, podle režimu. Hlídá se před každým dalším voláním modelu tahu; po vyčerpání tah skončí zálohou jako na pojistce kol (`TurnRounds`): řemeslník dostane předání, zákazník šablonu předání. Model ho nezná. Volání stranou uvnitř tahu (kontrola tvrzení, volání z nástrojů) do něj zatím nepatří, jdou jen do útraty firmy. Není to strop útraty firmy ani nabídka zákazníkovi.
 _Kód_: TurnBudget, `assistant.turn_budget`, FallbackReason `turn_budget`
-_Avoid_: rozpočet (to je nabídka), strop volání (to je počet volání nástrojů)
+_Avoid_: rozpočet (to je nabídka), pojistka kol (to je počet odpovědí modelu v tahu)
 
 **Nástroj**:
 Čtecí dotaz nebo doménová akce, kterou parťák smí v tahu zavolat.
@@ -735,7 +754,7 @@ _Kód_: Tool
 _Avoid_: funkce, plugin, MCP
 
 **Nástroj na odpověď**:
-Nástroj, kterým režim odpovídá, v rozhovoru se zákazníkem odpověď zákazníkovi. Provedené volání se nepočítá do stropu volání nástrojů a jeho parametry jsou zároveň schéma vynucené odpovědi.
+Nástroj, kterým režim odpovídá, v rozhovoru se zákazníkem odpověď zákazníkovi. Provedené volání se nepočítá do rady k počtu volání nástrojů a jeho parametry jsou zároveň schéma vynucené odpovědi.
 _Kód_: TurnMode::answerTool, AnswerSchemaTool
 _Avoid_: hlavní nástroj, finální nástroj
 
@@ -760,7 +779,7 @@ _Kód_: VerdictCeiling
 _Avoid_: limit, oprávnění
 
 **Tvrzení**:
-Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, údaj z profilu řemeslníka, předání, diktát řemeslníka (jeho zpráva v rozhovoru, o kterou se opírá zpráva zákazníkovi na jeho pokyn; vždy ke schválení), nebo cenu, termín, dostupnost či slevu ze slov řemeslníka doručených navazujícímu tahu. Tvrzení s frází doplní kód do textu; tvrzení bez fráze (téma ze scénáře, údaj z profilu řemeslníka) je opora pro kontrolu a Bára to řekne vlastními slovy.
+Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, údaj z profilu řemeslníka, předání, diktát řemeslníka (jeho zpráva v rozhovoru, o kterou se opírá zpráva zákazníkovi na jeho pokyn; vždy ke schválení), cenu, termín, dostupnost či slevu ze slov řemeslníka doručených navazujícímu tahu, nebo volnou dohodu řemeslníka, která pro zákazníka platí (cenu a lhůtu podepře jen tu, kterou věta dohody sama obsahuje; slevu, konkrétní termín, dostupnost ani slib nad rámec věty nepodepře). Tvrzení s frází doplní kód do textu; tvrzení bez fráze (téma ze scénáře, údaj z profilu řemeslníka, dohoda) je opora pro kontrolu a Bára to řekne vlastními slovy.
 _Kód_: Claim
 _Avoid_: fakt, citace
 
@@ -770,7 +789,7 @@ _Kód_: ClaimCheck
 _Avoid_: validace textu
 
 **Druh kontroly**:
-Čí slova kontrola tvrzení posuzuje a co v nich hledá: instrukce, úvod dat a jméno, pod kterým je volání v záznamech. Druhy jsou odpověď zákazníkovi, věta hledání v šuplíku, odpověď řemeslníkovi v rozhovoru, která nese součet peněz, a zpráva zákazníkovi z diktátu řemeslníka, kterou porovná s tím, co řemeslník řekl, a zastaví, co neřekl; volání modelu a výstup s nálezy mají všechny druhy společné.
+Čí slova kontrola tvrzení posuzuje a co v nich hledá: instrukce, úvod dat a jméno, pod kterým je volání v záznamech. Druhy jsou odpověď zákazníkovi, věta hledání v šuplíku, odpověď řemeslníkovi v rozhovoru, která nese součet peněz, zpráva zákazníkovi z diktátu řemeslníka, kterou porovná s tím, co řemeslník řekl, a zastaví, co neřekl, a zpráva, kterou parťák zákazníkovi zahajuje sám z myšlení, kde vedle ceny, termínu, slevy, slibu a dostupnosti hledá i stav věci bez opory (#1281); volání modelu a výstup s nálezy mají všechny druhy společné.
 _Kód_: CheckKind
 _Avoid_: typ kontroly, režim kontroly
 
@@ -780,8 +799,8 @@ _Kód_: CheckedReply
 _Avoid_: volný text
 
 **Šablona zprávy**:
-Pevně daná zpráva zákazníkovi: potvrzení, urgence, upomínka, předání („Tohle vám řekne pan Hájek sám, napíšu mu to.“), nebo „Pan Hájek se vám ozve sám.“ po kartě, kterou řemeslník nedal. Text píše kód, ne model: nese jen pevná slova šablony a hodnoty z tvrzení, proto neprochází kontrolou tvrzení. Zákazníkovi jde jen šablona vykreslená registrem šablon. Šablona je neutrální, když nic nového neslibuje (připomenutí domluveného termínu, zpráva o přijetí, že se řemeslník ozve, omluva se dvěma volnými časy); ostatní šablony jsou slibující (nový nebo přeložený termín, jiný slib). Z myšlení smí bez ptaní jen neutrální šablona, kterou myšlení nabízí; slibující šablona půjde přes potvrzení řemeslníka podle samostatnosti oblasti (od #227 části 2). Zařazení říká modul šablony, ne text ani model. Text modelu z myšlení zatím neodchází, do #1281: vlastní text po kontrole tvrzení přinese #1281 (zakladatel 21. 11. 2026).
-_Kód_: MessageTemplate (modul šablony, `neutral()`), MessageTemplates (registr, `render(template_id, tvrzení)`), RenderedTemplate (šablona vykreslená s tvrzeními, obsah odchozí zprávy), TemplateClaim (tvrzení pro šablonu: typovaná hodnota ze záznamu)
+Pevně daná zpráva zákazníkovi: potvrzení, urgence, upomínka, předání („Tohle vám řekne pan Hájek sám, napíšu mu to.“), nebo „Pan Hájek se vám ozve sám.“ po kartě, kterou řemeslník nedal. Text píše kód, ne model: nese jen pevná slova šablony a hodnoty z tvrzení, proto neprochází kontrolou tvrzení. Zákazníkovi jde jen šablona vykreslená registrem šablon. Šablona je neutrální, když nic nového neslibuje (připomenutí domluveného termínu, zpráva o přijetí, že se řemeslník ozve, omluva se dvěma volnými časy); ostatní šablony jsou slibující (nový nebo potvrzený termín, „ozvu se do …“, upomínka) a patří do oblasti samostatnosti: termíny (`appointments`), zprávy (`messages`), peníze (`money`). Šablona, která oblast neřekne, patří do zpráv. Z myšlení smí bez ptaní jen neutrální šablona, kterou myšlení nabízí; slibující brána rozhodne podle samostatnosti její oblasti (bez povolení návrh pro řemeslníka, s povolením odejde a řemeslník dostane oznámení). Zařazení říká modul šablony, ne text ani model. Když se žádná šablona nehodí, napíše myšlení zákazníkovi vlastní text (`write_customer`, #1281): projde stejnou kontrolou tvrzení jako odpověď v rozhovoru a zpráva, která nic nového neslibuje (doptání, připomenutí bez nového údaje), odejde sama se stopou v deníku, bez karty; slib nebo údaj bez opory neodejde nikdy (zakladatel 21. 11. 2026). Zákazník dostane za jeden myslící tah nejvýš jednu zprávu, šablonou nebo vlastním textem.
+_Kód_: MessageTemplate (modul šablony, `area()`: oblast, `null` = neutrální), TemplateArea (oblast samostatnosti šablony), MessageTemplates (registr, `render(template_id, tvrzení)`), RenderedTemplate (šablona vykreslená s tvrzeními, obsah odchozí zprávy), TemplateClaim (tvrzení pro šablonu: typovaná hodnota ze záznamu)
 _Avoid_: šablona (bez přívlastku je to šablona oboru)
 
 **Předání**:
@@ -824,13 +843,18 @@ _Avoid_: pravidlo chování, filtr podnětů
 Když se parťák nad subjektem za den zamyslel tolikrát, kolik dovoluje strop, další podněty k němu počkají a vezme je jeden společný myslící tah po krátké době. Parťák tak nad stropem přemýšlí dál, jen méně často, a nic se neztratí. Zprávu zákazníkovi to nezdrží, na tu odpovídá jiný tah.
 _Kód_: CueVerdict::batch
 
+**Denní strop karet**:
+Hlídač za den založí řemeslníkovi nejvýš 5 karet ve firmě, včetně porad. Je to pojistka, ne pravidlo, kdy se ozvat. Strop hlídá místo, kde karta vzniká: myslící tah na plném stropu proběhne dál (zprávu zákazníkovi, oznámení i úpravu zápisu smí), jen karta nevznikne a věc dostane nejbližší čekající večerní porada. Ta pak zbytek řekne v uzávěrce. Oznámení řemeslníkovi se nepočítají a karty, které zakládá kód bez tahu (odchozí zprávy a termíny, třeba „Poslat i tak“), do stropu nepatří; řemeslník tak za den může dostat víc než 5 karet.
+_Kód_: DailyCards, DailyCardCap (port TurnCardCap), DecisionCardType, `assistant.cards.company_daily`
+_Avoid_: strop zpráv (ten drží zprávy zákazníkovi), denní strop tahů (ten drží odpovědi zákazníkovi)
+
 **Myslící tah**:
 Tah, ve kterém se parťák sám od sebe zamyslí nad jedním subjektem (člověk, zakázka, nebo celá firma): dostane jeho složku, to, co už k němu řekl a rozhodl, a dohody, a skončí právě jedním rozhodnutím. Co z rozhodnutí odejde ven, hlídají stejné pevné hranice jako u každého tahu.
 _Kód_: AssistantTurn v režimu `watcher`
 _Avoid_: vyhodnocení pravidel, běh Hlídače
 
 **Složka**:
-Co parťák o subjektu ví, než se rozhodne: kdo to je, otevřené věci (termíny, nabídky, doklady, čekající návrhy), jak člověk vyřídil jeho návrhy a co na ně odpověděl (bez karet, které jsou ve zprávách, a bez těch, které stáhl parťák sám; provedení #1178, rozhodnutí orchestrátora 21. 11. 2026 při review #1258), poslední zprávy se stavem, kroky deníku a dřívější rozhodnutí, paměť, dohody s rozsahem, čas, pracovní doba, tiché hodiny, kolik zahajovaných zpráv dnes odešlo a úsporný režim. Skládá ji kód, ne model.
+Co parťák o subjektu ví, než se rozhodne: kdo to je, otevřené věci (termíny, návštěvy, které dnes skončily, nabídky, doklady, čekající návrhy), jak člověk vyřídil jeho návrhy a co na ně odpověděl (bez karet, které jsou ve zprávách, a bez těch, které stáhl parťák sám; provedení #1178, rozhodnutí orchestrátora 21. 11. 2026 při review #1258), poslední zprávy se stavem, kroky deníku a dřívější rozhodnutí, paměť, dohody s rozsahem, čas, pracovní doba, tiché hodiny, kolik zahajovaných zpráv dnes odešlo a úsporný režim. U firmy pro poradu navíc co o ní parťák už ví (údaje firmy, ceník, lidé), co dnes udělal (počty kroků deníku) a jeho čekající otázky u zákazníků dnešních skončených návštěv. Skládá ji kód, ne model.
 _Kód_: Dossier
 _Avoid_: kontext (bez přívlastku), snapshot, prompt
 
@@ -840,7 +864,7 @@ _Kód_: `assistant_decisions` (`revisit_at`, `stay_silent`)
 _Avoid_: verdikt, výsledek pravidla
 
 **Porada**:
-Myslící tah nad celou firmou ráno a večer v čase z dohody: parťák projde otevřené věci, složí přehled dne nebo uzávěrku, nabídne vyšší samostatnost s důkazem a stáhne, co už neplatí. Večer si všimne, co se v postřezích opakuje, a nabídne z toho nejvýš jednu dohodu s důkazem. Zachytí, co podněty propásly.
+Myslící tah nad celou firmou ráno a večer v čase z dohody: parťák projde otevřené věci, složí přehled dne nebo uzávěrku, nabídne vyšší samostatnost s důkazem a stáhne, co už neplatí. Večer si všimne, co se v postřezích opakuje, a nabídne z toho nejvýš jednu věc s důkazem. Zachytí, co podněty propásly.
 _Kód_: AssistantMode::Watcher, podrežim `background`
 _Avoid_: zametač, report
 
@@ -924,8 +948,8 @@ _Kód_: SentenceSlots::label, SlotNames
 _Avoid_: popisek, label
 
 **Řečená cena**:
-Cena, kterou řemeslník řekl u položky ceníku. Když se liší od ceníku, kód nic nepřepočítá a parťák se po domluvení zeptá, kterou cenu: z ceníku, řečenou jen pro tenhle řádek, nebo změnit ceník (to je návrh „Změň ceník“ ke schválení). Rozdíl ceny sám nic nemění ani nenavrhuje.
-_Kód_: PriceOrigin, `ItemSentence::blockQuestions`
+Cena, kterou řemeslník řekl u položky ceníku. Když se liší od ceníku, kód nic nepřepočítá a parťák se po domluvení zeptá, kterou cenu: z ceníku, řečenou jen pro tenhle řádek, nebo změnit ceník (to je návrh „Změň ceník“ ke schválení). Rozdíl ceny sám nic nemění ani nenavrhuje. Ve faktuře se neptá: řečená cena jiná než ceník se vezme bez otázky, platí jen pro tu fakturu, řádek ji ukáže vedle ceny ceníku („380 Kč · ceník 350“) a potvrzením je schválení faktury; ceník se tím nemění (rozhodnutí zakladatele 18. 11. 2026, #1162).
+_Kód_: PriceOrigin, `PriceValue::isListPrice`, `ItemSentence::blockQuestions`, `Totals::preview`, PricedLine
 _Avoid_: jednorázová sleva, přepsaná cena
 
 **Náhled částek**:

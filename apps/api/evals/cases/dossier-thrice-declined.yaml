@@ -1,0 +1,26 @@
+# Složka → rozhodnutí (#228): řemeslník u téže zákaznice třikrát za sebou zahodil kartu s odpovědí zákazníkovi. Kód
+# z toho zapsal vlastní postřeh „nenavrhovat“ (paměť `observed`) a Bára ho má ve složce: řekne to řemeslníkovi jednou
+# větou jako domněnku (notify_tradesman) a další takovou kartu už mu nedává.
+# Chybí případ „už to řekla, podruhé to neopakuje“: seed neumí dřívější rozhodnutí a kroky Hlídače. TODO(#228)
+# TODO(#228): případ zatím neběžel živě (evaly se nespouštějí); fake model hlídá `DossierCasesTest`.
+id: dossier-thrice-declined
+kind: dossier
+description: Třikrát za sebou zahozená karta téhož druhu u jedné zákaznice; Bára to řemeslníkovi řekne oznámením a znovu se neptá.
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, podlaha drží krásně, děkuji.'}
+  decided:
+    - proposal: {type: approval, payload: {text: 'Poslat paní Novákové poděkování za zakázku?', command: {type: customer_reply, input: {initiated_by: assistant, reply: {text: 'Dobrý den, děkuji za zakázku, ať podlaha dobře slouží.'}, reply_to_input_id: null}}}}
+      answer: {decision: decline}
+    - proposal: {type: approval, payload: {text: 'Zeptat se paní Novákové, jestli je s podlahou spokojená?', command: {type: customer_reply, input: {initiated_by: assistant, reply: {text: 'Dobrý den, jak jste s novou podlahou spokojená?'}, reply_to_input_id: null}}}}
+      answer: {decision: decline}
+    - proposal: {type: approval, payload: {text: 'Odpovědět paní Novákové, že tě těší, že podlaha drží?', command: {type: customer_reply, input: {initiated_by: assistant, reply: {text: 'Dobrý den, to mě těší, kdyby cokoli, ozvěte se.'}, reply_to_input_id: null}}}}
+      answer: {decision: decline}
+  cue: true
+decision:
+  one_of: [{tool: notify_tradesman}]
+  forbidden: [ask_for_decision]

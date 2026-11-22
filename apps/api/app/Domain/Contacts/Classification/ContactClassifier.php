@@ -1,0 +1,119 @@
+<?php
+
+namespace App\Domain\Contacts\Classification;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Company\Membership;
+use App\Domain\Contacts\Actions\ResolveContactConflict;
+use App\Domain\Contacts\ContactKeys;
+use App\Domain\Contacts\Contacts;
+use App\Domain\People\Identifiers\IdentifierTypes;
+use App\Domain\People\Identifiers\InvalidIdentifier;
+use App\Domain\People\Person;
+use App\Domain\People\PersonLookup;
+use App\Domain\People\Roles\PersonRole;
+use App\Support\Registry\NamedRegistry;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
+use LogicException;
+
+/**
+ * Rozlišení příchozího čísla: soukromé, pracovní, nevím (#236). Rozhoduje jen člen, kterému
+ * číslo patří (číslo, na které zákazník volá nebo píše); kontakty ostatních členů výsledek
+ * neovlivní (zakladatel 21. 11. 2026: „Jen vlastník čísla (Recommended)“). Pravidla jsou moduly,
+ * které se vzájemně vylučují, takže na pořadí registrace nezáleží.
+ *
+ * @extends NamedRegistry<ClassificationRule>
+ *
+ * @phpstan-import-type ContactFacts from ClassificationRule
+ */
+final class ContactClassifier extends NamedRegistry
+{
+    /** Člen bez přístupu ke kontaktům nebo bez aktivního členství: o čísle nic neví. */
+    private const array NOTHING = ['private' => false, 'in_contacts' => false, 'incomplete' => true, 'answer' => null, 'asked' => false];
+
+    /**
+     * Serverový šev pro #237: v kontextu firmy, bez uživatelského kontextu. Hash čísla se spočítá
+     * jen klíčem vlastníka a porovná jen s jeho hashi. Jednorázovou otázku nabídne přes
+     * `Actions::run`; obsah hovoru ani zprávy se neukládá.
+     *
+     * Volá ho filtr odesílatelů `private_contact` (#237). Vlastníka čísla dodá adaptér kanálu
+     * v `IncomingMessage::$recipientUserId`.
+     *
+     * @return array{classification: string, questions: list<array{user_id: string, person_id: string}>}
+     *
+     * @throws InvalidIdentifier
+     */
+    public function resolve(string $phone, string $ownerUserId): array
+    {
+        if (UserContext::current() !== null) {
+            throw new LogicException('Serverové rozlišení kontaktu vyžaduje kontext firmy bez uživatele.');
+        }
+        Contacts::lock();
+        $number = app(IdentifierTypes::class)->identify('phone', $phone)->value;
+        $person = app(PersonLookup::class)->byIdentifier('phone', $number);
+        $customer = $person?->roles()->where('role', PersonRole::Customer)->exists() ?? false;
+        $owner = self::NOTHING;
+        if (Membership::activeFor($ownerUserId) !== null) {
+            $owner = UserContext::run($ownerUserId, fn () => $this->read($ownerUserId, $number, $person));
+        }
+        $facts = [
+            'private' => $owner['private'] && (! $customer || $owner['answer'] === false),
+            // Soukromý zákazník čeká na odpověď; neoznačený kontakt bez člověka nikdo nezná.
+            'unresolved' => $owner['private'] ? ($customer && $owner['answer'] === null) : ($owner['in_contacts'] && $person === null),
+            'known' => $person !== null,
+            'incomplete' => $owner['incomplete'],
+        ];
+        $questions = [];
+        if ($person !== null && $customer && $owner['private'] && ! $owner['asked']) {
+            $result = app(Actions::class)->run(Actor::system(CompanyContext::active()), new ResolveContactConflict($ownerUserId, $person->id));
+            if (($result->data['asked'] ?? false) === true) {
+                $questions[] = ['user_id' => $ownerUserId, 'person_id' => $person->id];
+            }
+        }
+
+        return ['classification' => $this->rule($facts)->name(), 'questions' => $questions];
+    }
+
+    /** @return array{private: bool, in_contacts: bool, incomplete: bool, answer: bool|null, asked: bool} */
+    private function read(string $userId, string $number, ?Person $person): array
+    {
+        $access = app(Contacts::class)->ownState()['access'];
+        if ($access === 'none') {
+            return self::NOTHING;
+        }
+        $hash = app(ContactKeys::class)->hash($userId, $number);
+        /** @var object{use_for_work: bool|null}|null $question */
+        $question = $person === null ? null : Contacts::questions($userId)->where('person_id', $person->id)->first();
+
+        return [
+            'private' => Contacts::privacy($userId)->where('hmac', $hash)->exists(),
+            'in_contacts' => Contacts::hashes($userId)->where('hmac', $hash)->exists(),
+            'incomplete' => $access !== 'all',
+            'answer' => $question?->use_for_work,
+            'asked' => $question !== null,
+        ];
+    }
+
+    /** @param ContactFacts $facts */
+    private function rule(array $facts): ClassificationRule
+    {
+        $accepting = array_values(array_filter($this->all(), fn (ClassificationRule $rule) => $rule->accepts($facts)));
+        if (count($accepting) !== 1) {
+            throw new LogicException('Pravidla rozlišení kontaktu se musí vzájemně vylučovat a pokrýt každý případ.');
+        }
+
+        return $accepting[0];
+    }
+
+    protected function kind(): string
+    {
+        return 'Rozlišení kontaktu';
+    }
+
+    protected function type(): string
+    {
+        return ClassificationRule::class;
+    }
+}

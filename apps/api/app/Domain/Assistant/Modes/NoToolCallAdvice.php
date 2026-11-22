@@ -3,8 +3,8 @@
 namespace App\Domain\Assistant\Modes;
 
 /**
- * Pro režim, jehož strop volání nástrojů je jen tvrdý a výsledky nástrojů nikam netlačí
- * ({@see TurnMode::toolCallAdvice()}).
+ * Pro režim, jehož výsledky nástrojů nikam netlačí ({@see TurnMode::toolCallAdvice()}): tah hlídá jen pojistka
+ * kol jádra (`TurnRounds`, #1274).
  */
 trait NoToolCallAdvice
 {
@@ -18,7 +18,7 @@ trait NoToolCallAdvice
         return '';
     }
 
-    public function toolCallReminder(int $calls, int $left): string
+    public function toolCallReminder(int $calls): string
     {
         return '';
     }

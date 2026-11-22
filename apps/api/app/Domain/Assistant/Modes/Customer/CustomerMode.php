@@ -7,6 +7,7 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\CustomerAgreements\CustomerAgreements;
 use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
@@ -18,6 +19,7 @@ use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Script\Script;
+use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
@@ -87,11 +89,6 @@ final readonly class CustomerMode implements TurnMode
         return MemoryAudience::customer($customer, CompanyContext::run($turn->companyId, fn () => app(JobsUnderReview::class)->ofPerson($customer)));
     }
 
-    public function toolCallLimit(): int
-    {
-        return 20;
-    }
-
     public function toolCallAdvice(): int
     {
         return 5;
@@ -99,20 +96,21 @@ final readonly class CustomerMode implements TurnMode
 
     public function toolCallNotice(): string
     {
-        return sprintf('Obvykle ti na tah stačí %d volání nástrojů. Žádná informace se nezamlčí a nic se ti nezakazuje, po nich ale výsledky nástrojů připomínají, ať konverzaci dokončíš odpovědí. Při %d voláních tah skončí jako zacyklený a co se do nich nevejde, se ztratí.', $this->toolCallAdvice(), $this->toolCallLimit());
+        return sprintf('Obvykle ti na tah stačí %d volání nástrojů. Žádná informace se nezamlčí a nic se ti nezakazuje, po nich ale výsledky nástrojů připomínají, ať konverzaci dokončíš odpovědí.', $this->toolCallAdvice());
     }
 
-    public function toolCallReminder(int $calls, int $left): string
+    /** TODO(#746): texty pro model se ladí s evaly. */
+    public function toolCallReminder(int $calls): string
     {
-        return sprintf('V tomto tahu máš za sebou %d volání nástrojů, obvyklých je %d, do pojistky zbývá %d (po ní tah skončí předáním řemeslníkovi). Dokonči konverzaci: odpověz zákazníkovi, a když něco ještě nevíš, řekni mu to. Nástroje dál fungují a vrací všechna data; zavolej další jen tehdy, když bez něj nejde odpovědět správně.', $calls, $this->toolCallAdvice(), $left);
+        return sprintf('V tomto tahu máš za sebou %d volání nástrojů, obvyklých je %d. Dokonči konverzaci: odpověz zákazníkovi, a když něco ještě nevíš, řekni mu to. Nástroje dál fungují a vrací všechna data; zavolej další jen tehdy, když bez něj nejde odpovědět správně.', $calls, $this->toolCallAdvice());
     }
 
-    public function atToolLimit(AssistantTurn $turn): TurnFinish
+    public function atRoundGuard(AssistantTurn $turn): TurnFinish
     {
         return TurnFinish::fallBack(FallbackReason::ToolLimit);
     }
 
-    /** Místo na odpověď je vždycky (§2.2); odmítnutá volání se do pojistky počítají ({@see ReplyCustomerTool::MAX_FAILED_CALLS}), po ní jde zákazníkovi šablona ({@see atToolLimit()}). */
+    /** Místo na odpověď je vždycky (§2.2); pokusy hlídá nástroj ({@see ReplyCustomerTool::MAX_FAILED_CALLS}), na pojistce kol jde zákazníkovi šablona ({@see atRoundGuard()}). */
     public function answerTool(): string
     {
         return ReplyCustomerTool::NAME;
@@ -121,6 +119,8 @@ final readonly class CustomerMode implements TurnMode
     /**
      * Instrukce režimu (`instructions.md`, vrstva 3). Tón a oslovení zákazníka v nich nejsou: jsou
      * to dohody řemeslníka ve vrstvě 4 a 5 ({@see ToneBrief}, #408).
+     *
+     * TODO(#746): věta o dohodách s řemeslníkem a tvrzení agreement (#1220) bez evalu.
      */
     public function instructions(): string
     {
@@ -132,13 +132,21 @@ final readonly class CustomerMode implements TurnMode
      * Před subjektem věta o začátku odpovědi, rozhodnutí zakladatele k #720: „Model ví a nezdraví“.
      * Jen odpověď, kterou opravdu začne oznámení AI, nese větu o něm; ostatní odpovědi nic takového
      * nedostanou a pozdraví, když se to hodí. Text modelu kód nečte ani nemění (ADR 0041).
+     *
+     * Před scénářem volné dohody řemeslníka pro všechny zákazníky, před subjektem dohody jen pro tohoto zákazníka
+     * ({@see CustomerAgreements}, #1220); Hlídač je má ve složce, proto nejsou v popisu místnosti.
      */
     public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
     {
         $script = app(Script::class)->for($turn->companyId, $inputs->personId, $inputs->last()->source, $turn->startedAt);
         $disclosure = $this->outbox->openingDisclosure($turn->subjectId, $inputs->last()->id);
+        [$everyone, $customer] = app(CustomerAgreements::class)->briefs($inputs->personId, $turn->startedAt, TurnClock::timezone());
 
-        return new ModeContext(company: ["Scénář:\n".$script->promptText()], beforeSubject: $disclosure === null ? [] : [sprintf(self::OPENING, $disclosure)]);
+        return new ModeContext(
+            // Dohody pro všechny jsou stálé, scénář se mění s časem a zákazníkem: dohody stojí před ním kvůli prefixu cache.
+            company: array_values(array_filter([$everyone, "Scénář:\n".$script->promptText()], 'is_string')),
+            beforeSubject: array_values(array_filter([$disclosure === null ? null : sprintf(self::OPENING, $disclosure), $customer], 'is_string')),
+        );
     }
 
     /**
@@ -254,7 +262,7 @@ final readonly class CustomerMode implements TurnMode
         $this->delivery->fallbackHandoff($this->actor($turn), $turn, $inputs->last()->id, $fallback->customerTemplate());
     }
 
-    /** Kartu poptávky dostane i tah, který skončil zálohou mimo {@see finish()} (strop volání, opakovaný pád, zmizelé vstupy). */
+    /** Kartu poptávky dostane i tah, který skončil zálohou mimo {@see finish()} (pojistka kol, opakovaný pád, zmizelé vstupy). */
     public function afterFallback(AssistantTurn $turn): void
     {
         app(TurnEnquiryCards::class)->settle($turn);

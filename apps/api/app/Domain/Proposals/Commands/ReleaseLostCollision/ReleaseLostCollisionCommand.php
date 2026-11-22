@@ -5,13 +5,14 @@ namespace App\Domain\Proposals\Commands\ReleaseLostCollision;
 use App\Domain\Actions\Action;
 use App\Domain\Appointments\Actions\ReleaseLostHold;
 use App\Domain\Proposals\Commands\Appointment\AppointmentCommand;
+use App\Domain\Proposals\Commands\ChainableCommand;
 
 /**
  * Řemeslník přijal návrh řešení srážky s jeho nabídkou: pozdější podržení prohrálo srážku
  * s termínem `winner_appointment_id` a uvolní se jako po domluvě vítěze (`lost_collision`,
  * stejná akce {@see ReleaseLostHold}).
  */
-final readonly class ReleaseLostCollisionCommand extends AppointmentCommand
+final readonly class ReleaseLostCollisionCommand extends AppointmentCommand implements ChainableCommand
 {
     private const string WINNER = 'winner_appointment_id';
 

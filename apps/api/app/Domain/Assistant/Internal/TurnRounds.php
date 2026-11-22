@@ -11,7 +11,8 @@ use App\Domain\Assistant\Modes\TurnMode;
  * Pojistka kol tahu (#1274, varianta B z #1272; obdoba volitelné pojistky kol v Agent SDK): kolik kol modelu tahu
  * smí smyčka ({@see TurnLoop}) udělat, ve všech režimech stejně. Je to záchrana proti zacyklení, ne rozpočet:
  * peníze tahu hlídá strop útraty tahu (`TurnBudget`, #1273), opakované volání detekce opakování (#1275). Model ji
- * neslyší. Na pojistce tah skončí jako na stropu volání režimu ({@see TurnMode::atToolLimit()}).
+ * neslyší. Počet volání režimy neomezují (`toolCallLimit()` zmizel, #1274 část b); jak tah na pojistce skončí, říká
+ * režim ({@see TurnMode::atRoundGuard()}).
  *
  * Kolo je jedna odpověď modelu tahu a v rozhovoru tahu je každá zprávou asistenta: jiné zprávy asistenta
  * kontext tahu nemá (historie je ve vrstvě 6 jako text). Proto se kola počítají z rozhovoru, který se má poslat:

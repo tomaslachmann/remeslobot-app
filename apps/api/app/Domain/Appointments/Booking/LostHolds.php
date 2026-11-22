@@ -23,9 +23,18 @@ final readonly class LostHolds
     /** @return list<string> */
     public function of(Appointment $winner): array
     {
-        return $winner->state === AppointmentState::Agreed
-            ? $this->appointments->heldIn($winner->worker_user_id, $winner->parts(), $this->except($winner))
-            : [];
+        return $winner->state === AppointmentState::Agreed ? $this->ifAgreed($winner) : [];
+    }
+
+    /**
+     * Podržení, která by srážku prohrála, kdyby se termín `$winner` v současném čase domluvil ({@see self::of()}):
+     * karta řešení srážky je řemeslníkovi řekne dřív, než potvrzení schválí (review #1322 kolo 2, L3).
+     *
+     * @return list<string>
+     */
+    public function ifAgreed(Appointment $winner): array
+    {
+        return $this->appointments->heldIn($winner->worker_user_id, $winner->parts(), $this->except($winner));
     }
 
     /**

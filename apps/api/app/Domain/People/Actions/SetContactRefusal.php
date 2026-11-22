@@ -6,10 +6,10 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
-use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\People\Events\PersonContactRefusalChanged;
-use App\Domain\People\Person;
+use App\Domain\People\Merge\UnmergedPerson;
+use App\Domain\People\PersonCustomer;
 
 /**
  * Zákaz kontaktu (#1038, zakladatel 12. 11. 2026: „Už v pilotu“): zákazník řekl „nepište mi“ (`refused = true`),
@@ -24,12 +24,12 @@ final readonly class SetContactRefusal implements Action, ConcernsCustomer, Free
 
     public function customerId(): string
     {
-        return Person::query()->findOrFail($this->personId)->id;
+        return PersonCustomer::of($this->personId);
     }
 
     public function handle(ActionContext $context): array
     {
-        $person = LockedAggregate::find(Person::class, $this->personId);
+        $person = UnmergedPerson::lock($this->personId);
         $changed = $person->contact_refused !== $this->refused;
 
         if ($changed) {

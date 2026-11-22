@@ -2,18 +2,13 @@
 
 namespace App\Domain\Assistant\Tools\ReplyCustomer\Draft;
 
-use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\ClaimChecks\CheckFacts;
-use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
-use App\Domain\Assistant\Tools\Placeholders\ClaimText;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
+use App\Domain\Assistant\Tools\CheckedText\CheckedText;
+use App\Domain\Assistant\Tools\CheckedText\CheckedTextScope;
 use App\Domain\Assistant\Tools\ReplyCustomer\Handoff\ReplyHandoff;
-use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -22,8 +17,9 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Složení a kontrola odpovědi `reply_customer` (návrh §2.2): pokusy ({@see ReplyAttempts}), místnost, tvrzení
- * ověřená scénářem, strop verdiktu z brány, kontrakt zástupných míst a kontrolní volání. Jediná cesta pro
+ * Složení a kontrola odpovědi `reply_customer` (návrh §2.2): pokusy ({@see ReplyAttempts}), místnost, a pak
+ * sdílené jádro textu po kontrole ({@see CheckedText}: tvrzení ověřená scénářem, strop verdiktu z brány,
+ * kontrakt zástupných míst a kontrolní volání). Jediná cesta pro
  * odpověď, která odejde hned, i pro odpověď na kartu schválení (#630): řemeslník schvaluje text, který
  * prošel stejnou kontrolou. Nic neposílá; předání vedle odpovědi a víc předání v jedné odpovědi řeší
  * s {@see ReplyHandoff} ({@see compose()}). Vrátí hotovou odpověď, nebo výsledek pro model.
@@ -37,9 +33,7 @@ final readonly class ReplyDraft
     public function __construct(
         private TurnJournal $journal,
         private ReplyAttempts $attempts,
-        private ReplyClaims $replyClaims,
-        private ClaimCheck $check,
-        private CheckFacts $facts,
+        private CheckedText $text,
         private ReplyHandoff $handoff,
         private CustomerOutbox $outbox,
     ) {}
@@ -98,93 +92,13 @@ final readonly class ReplyDraft
     }
 
     /**
-     * Tvrzení, kontrakt zástupných míst a kontrolní volání; projde jen celé. Tvrzení bez opory a porušený
-     * kontrakt jsou chyby kontraktu (kontrola neběží, nic neodejde), strop z brány a nález kontroly nález.
+     * Text po kontrole sdíleným jádrem ({@see CheckedText}): do místnosti subjektu tahu, kontrolou odpovědi
+     * zákazníkovi a s pokusy odpovědi.
      *
      * @return array{text: string, draft: string, claims: list<array<string, mixed>>}|ToolOutcome
      */
     private function checked(ToolCall $call, ToolRun $run, bool $sends): array|ToolOutcome
     {
-        $turn = $run->turn;
-        [$script, $claims] = $this->replyClaims->of($call, $turn);
-        $phrases = [];
-        $supports = [];
-        $facts = $this->facts->of($turn);
-        $delivered = array_column($facts, 'kind');
-
-        foreach ($claims as $index => ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
-            // Tvrzení s `rests_on` platí jen v tahu, který ten druh podkladu doopravdy dostal. Konkrétní věc z tahu
-            // (třeba termín, který Bára v tahu potvrdila) hlídá schopnost druhu `HappenedInTurn` už v `ReplyClaims`.
-            if ($kind === null || $support === null || ! in_array($support['rests_on'] ?? null, [null, ...$delivered], true)) {
-                $advice = $kind instanceof GuidesRetry ? CompanyContext::run($turn->companyId, fn () => $kind->retryAdvice($claim, $script)) : null;
-
-                return $advice === null ? $this->unsupported($turn, $index + 1, $kind) : $this->attempts->malformed($turn, $advice);
-            }
-            $phrase = CompanyContext::run($turn->companyId, fn () => $kind->phrase($claim, $script));
-            $phrases[] = $phrase;
-            $supports[] = ['kind' => $kind->name(), ...$support, ...($phrase === null ? [] : ['phrase' => $phrase])];
-        }
-        if ($sends && $this->aboveGate($claims, $run)) {
-            return $this->attempts->finding($turn, ReplyCustomerTool::NOT_SENT, 'Odpověď neodešla.');
-        }
-        $input = $call->input['text'] ?? null;
-        $draft = is_string($input) ? $input : '';
-        $text = new ClaimText($draft, $phrases);
-        $violation = $text->violation();
-
-        return $violation === null
-            ? $this->afterCheck($turn, ['text' => $text->rendered(), 'draft' => $draft, 'claims' => ReplyClaims::claims($call)], $supports, $facts)
-            : $this->attempts->malformed($turn, $violation);
-    }
-
-    /**
-     * Tvrzení slibují víc, než brána pustila? Brána rozhodla nad svým snímkem scénáře; když položka
-     * mezi bránou a nástrojem (i po obnově tahu) dostala oporu, rozhodnutí tříd rizika tvrzení teď
-     * přesáhne strop verdiktu z brány a odpověď neodejde. Bez stropu platí nejpřísnější (fail-closed).
-     *
-     * @param  list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>  $claims
-     */
-    private function aboveGate(array $claims, ToolRun $run): bool
-    {
-        $actor = $run->actor();
-        $person = CompanyContext::run($run->turn->companyId, fn () => RoomCustomer::of($run->turn->subjectId));
-        $decision = $this->replyClaims->decision($claims, $actor, $person);
-
-        return $decision !== null && ($actor->ceiling ?? VerdictCeiling::freeOnly())->refusal($decision) !== null;
-    }
-
-    /**
-     * Tvrzení `$number` nemá oporu: druh rozhodne, jestli model dostane další pokus, nebo tah hned
-     * skončí zálohou předání ({@see ClaimKind::endsTurnWithoutSupport()}).
-     */
-    private function unsupported(AssistantTurn $turn, int $number, ?ClaimKind $kind): ToolOutcome
-    {
-        if ($kind?->endsTurnWithoutSupport() === true) {
-            return ToolOutcome::endingError("Tvrzení {$number} není ve scénáři, zákazník ho neuslyší. Nic neodešlo, věc převezme řemeslník.");
-        }
-
-        return $this->attempts->malformed($turn, "Tvrzení {$number} nemá oporu, nic neodešlo. Oprav ho, nebo se na to zeptej řemeslníka.", "Tvrzení {$number} nemá oporu.");
-    }
-
-    /**
-     * Kontrola dostane text Báry se zástupnými místy, tvrzení ověřená kódem i s frázemi, podklady od kódu
-     * ({@see CheckFacts}) a zprávy zákazníka (#1208): posuzuje jen, co Bára napsala sama. Výtka Báru nevede k dalšímu tvrzení: na
-     * otázku zákazníkovi žádné nepotřebuje (#854).
-     *
-     * @param  array{text: string, draft: string, claims: list<array<string, mixed>>}  $reply
-     * @param  list<array<string, mixed>>  $supports
-     * @param  list<array{kind: string, content: array<string, mixed>}>  $facts
-     * @return array{text: string, draft: string, claims: list<array<string, mixed>>}|ToolOutcome
-     */
-    private function afterCheck(AssistantTurn $turn, array $reply, array $supports, array $facts): array|ToolOutcome
-    {
-        $findings = $this->check->findings($turn->companyId, CustomerReplyCheck::NAME, ['reply' => $reply['draft'], 'claims' => $supports, 'facts' => $facts, 'customer_said' => $this->facts->customerSaid($turn)]);
-
-        if ($findings === []) {
-            return $reply;
-        }
-        $reason = 'Odpověď neodešla, tohle v ní nemá oporu: '.implode('; ', $findings).'.';
-
-        return $this->attempts->finding($turn, "{$reason} Vynech to a zavolej nástroj znovu (na otázku zákazníkovi tvrzení nepotřebuješ), nebo se na to zeptej řemeslníka.", $reason);
+        return $this->text->of($call, $run, new CheckedTextScope($run->turn->subjectId, CustomerReplyCheck::NAME, $this->attempts, $sends, ReplyCustomerTool::UNSENT));
     }
 }

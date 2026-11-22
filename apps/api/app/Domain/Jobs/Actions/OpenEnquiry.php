@@ -10,6 +10,7 @@ use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Company\Company;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobSources;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\PersonCustomer;
 use App\Domain\Rooms\ReturnedAssignment;
 use App\Support\Database\TransactionLock;
@@ -64,6 +65,8 @@ final readonly class OpenEnquiry implements Action, ConcernsCustomer, Free
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
+        // Člověk před místností, ve stejném pořadí jako sloučení lidí: jinak by se se sloučením zamkly navzájem.
+        UnmergedPerson::share($this->customerPersonId);
         ReturnedAssignment::refuseOvertaken($context, $this->turnRoomId, $this->turnId);
         TransactionLock::acquire('enquiry_daily_limit', "{$context->companyId()}:{$this->customerPersonId}");
         if ($this->openedToday() >= self::PER_DAY) {

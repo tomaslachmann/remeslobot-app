@@ -61,6 +61,9 @@ it('řetěz, který nejde provést po krocích, návrh nezaloží a řekne proč
     'řetěz v řetězu' => [['steps' => [okStep(), ['type' => ChainCommand::NAME, 'input' => ['steps' => [okStep(), okStep()]]]]], 'Příkaz chain krokem řetězu být nemůže.'],
     'příkaz s popisem druhu, který se do řetězu nehlásí' => [['steps' => [okStep(), ['type' => 'test_command', 'input' => []]]], 'Příkaz test_command krokem řetězu být nemůže.'],
     'příkaz, který se do řetězu nehlásí' => [['steps' => [okStep(), ['type' => 'test_rename_user', 'input' => ['name' => 'Jan']]]], 'Příkaz test_rename_user krokem řetězu být nemůže.'],
+    // Příkazy termínu, které řešení srážky nepoužívá, se do řetězu nehlásí (review #1322 kolo 2, L1).
+    'odmítnutí termínu' => [['steps' => [okStep(), ['type' => 'decline_appointment', 'input' => []]]], 'Příkaz decline_appointment krokem řetězu být nemůže.'],
+    'prodloužení podržení' => [['steps' => [okStep(), ['type' => 'extend_appointment_hold', 'input' => []]]], 'Příkaz extend_appointment_hold krokem řetězu být nemůže.'],
     'neznámý příkaz' => [['steps' => [okStep(), ['type' => 'neexistuje', 'input' => []]]], 'Odložený příkaz neexistuje neexistuje.'],
     'příkaz s podpisem, který se do řetězu nehlásí' => [['steps' => [okStep(), ['type' => 'test_money', 'input' => []]]], 'Příkaz test_money krokem řetězu být nemůže.'],
     'neplatný vstup kroku' => [['steps' => [okStep(), ['type' => ChainStepCommand::NAME, 'input' => ['navic' => true]]]], 'Testovací příkaz bere jen fail, no_reason a throw_once.'],

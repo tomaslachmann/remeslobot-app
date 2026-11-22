@@ -25,6 +25,15 @@ export const proposalTexts = {
   openRoom: 'Otevřít místnost',
   /** Místo realizace na kartě (#867), u zakázky termínu i u poptávky: název zakázky a adresa, jak ji dá `roomTexts.site`. */
   jobSite: (job: string, site: string) => `${job}: ${site}`,
+  /**
+   * Karta poptávky (#1199): mezera v adrese a zápis poptávky jako podklad z rozhovoru, ne výrok Báry.
+   * Znění jsou volby agenta, návrh kartu nekreslí; ke kontrole zakladatelem.
+   */
+  enquiry: {
+    noSite: 'Adresa není',
+    fromConversation: 'Podklad z rozhovoru',
+    open: (text: string) => `Co je otevřené: ${text}`,
+  },
   /** Stopa nahrazené otázky, znění z `CONTEXT.md` (Nahrazení otázky). */
   replaced: 'Staženo, nahrazeno novější otázkou.',
   answered: (choice: string) => `Tvoje odpověď: ${choice}`,
@@ -73,6 +82,11 @@ export const proposalTexts = {
     accept: 'Souhlasím',
     decline: gendered('Rozhodnu sama.', 'Rozhodnu sám.'),
   },
+  /** Řešení srážky od Báry (#352); popisky jsou volba agenta, celé UX patří do fáze 17. */
+  collisionResolution: {
+    accept: 'Souhlasím',
+    decline: 'Nesouhlasím',
+  },
   /**
    * `unnamed`: popisek karty kdo a co chtěl u návrhu bez místnosti, volba agenta k #171. `truncated`:
    * co čtečka řekne za zkrácenou zprávou, rozhodl zakladatel 8. 11. 2026. Věty podle tématu předání
@@ -104,6 +118,13 @@ export const proposalTexts = {
     title: 'Od zákazníka',
     remember: 'Zapamatovat',
     discard: 'Zahodit',
+  },
+  /** Nabídka z pozorování (#1214): otázka ze S1 kroku 4; podobu karty s důkazem přinese fáze 17. */
+  learning: {
+    question: 'Mám si to pamatovat pro příště?',
+    rule: (sentence: string) => `Dohoda: „${sentence}“`,
+    replaces: (sentence: string) => `Nahradí dohodu „${sentence}“`,
+    discard: 'Ne',
   },
   weekendReminders: {
     sentence: 'Víkend máš v okně zpráv zakázaný. Platí to i pro připomínky termínů?',

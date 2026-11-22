@@ -22,7 +22,10 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Str;
 
-/** Podklady scénáře, vybrané pod RLS firmy. Scénář nic nezapisuje a nedává povolení k akci. */
+/**
+ * Podklady scénáře, vybrané pod RLS firmy. Scénář nic nezapisuje a nedává povolení k akci. Volné dohody řemeslníka
+ * podklad nejsou, jsou to jeho pokyny: stojí za scénářem se zdrojem (`CustomerAgreements`, #1220).
+ */
 final readonly class CompanyScript implements Script
 {
     public function __construct(
@@ -118,8 +121,6 @@ final readonly class CompanyScript implements Script
     /**
      * Volné časy zaměření a den návratu; nejasný člověk nebo řemeslník žádné nedává. Volná okna
      * za období, na které se zákazník ptá, i pro práci, čte Bára nástrojem `list_free_slots` (#435).
-     *
-     * TODO(#1220): volné dohody řemeslníka (i o termínech) v kontextu zákaznického tahu.
      *
      * @return array{list<ScriptSlot>, LocalDate|null}
      */

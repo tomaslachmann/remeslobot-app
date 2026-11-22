@@ -11,6 +11,7 @@ use App\Domain\Events\EventLog;
 use App\Domain\Jobs\Events\JobStatusChanged;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
+use App\Domain\Quotes\SentQuotes;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
@@ -27,7 +28,8 @@ final readonly class JobFacts
     /**
      * @param  list<Side>  $awaitedSides  strany, na které čeká některý termín zakázky
      * @param  list<TimeRange>  $plannedParts  části domluvených termínů zakázky, všech členů firmy
-     * @param  CarbonImmutable|null  $quotedAt  kdy zakázka přešla do stavu nabídnuto; `null`, když nabídnutá není
+     * @param  CarbonImmutable|null  $quotedAt  kdy zakázce odešla nabídka, na kterou čeká zákazník ({@see self::quoted()});
+     *                                          `null`, když na zákazníka žádná nabídka nečeká
      * @param  bool  $answeredAfterQuote  přišla od té doby do místnosti zákazníka nějaká zpráva
      */
     public function __construct(
@@ -84,37 +86,64 @@ final readonly class JobFacts
     }
 
     /**
-     * Kdy nabídnuté zakázky přešly do stavu nabídnuto (poslední změna stavu, u zakázky založené
-     * rovnou jako nabídnutá její vznik) a jestli od té doby do místnosti zákazníka přišla zpráva.
-     * Odpověď je jakákoli příchozí zpráva, i od kontaktní osoby; obsah se nečte (zakladatel
-     * 10. 11. 2026: „Jakákoli zpráva v místnosti“). Pro celou stránku naráz dvěma dotazy: poslední
-     * změny stavu a poslední příchozí zprávy v místnostech zákazníků.
+     * Kdy zakázce odešla nabídka, na kterou čeká zákazník, a jestli od té doby do místnosti zákazníka přišla
+     * zpráva (rozhodnutí orchestrátora 21. 11. 2026 „2A“, #1295):
+     * - zakázka s nabídkou ve stavu `sent`: čas odeslání poslední verze, i u domluvené zakázky (vícepráce);
+     * - zakázka jen s nabídkami mimo `sent` (koncept, schválená, odmítnutá, prošlá): na zákazníka nic nečeká;
+     * - zakázka bez nabídky ve stavu nabídnuto (třeba importovaná): poslední změna stavu, u zakázky založené
+     *   rovnou jako nabídnutá její vznik.
      *
-     * Čas změny stavu i zprávy má mikrosekundy (#1294), takže i zpráva těsně kolem nabídky padne
-     * na správnou stranu.
-     *
-     * TODO(#1295): čas „nabídnuto“ je zatím změna stavu zakázky; má to být odeslání poslední verze nabídky
-     * (`quote_revisions.sent_at`).
+     * Odpověď je jakákoli příchozí zpráva, i od kontaktní osoby; obsah se nečte (zakladatel 10. 11. 2026:
+     * „Jakákoli zpráva v místnosti“). Pro celou stránku naráz: odeslané nabídky, poslední změny stavu a poslední
+     * příchozí zprávy v místnostech zákazníků. Časy mají mikrosekundy (#1294), takže i zpráva těsně kolem
+     * nabídky padne na správnou stranu.
      *
      * @param  list<Job>  $jobs
      * @return array<string, array{quotedAt: CarbonImmutable, answeredAfterQuote: bool}>
      */
     private static function quoted(array $jobs): array
     {
-        $quoted = array_values(array_filter($jobs, fn (Job $job) => $job->status === JobStatus::Quoted));
+        // `$sent` má každou zakázku s aspoň jednou nabídkou; hodnota `null` je nabídka, na kterou zákazník nečeká.
+        $sent = SentQuotes::awaitingCustomer(array_map(fn (Job $job) => $job->id, $jobs));
+        $awaiting = array_filter($sent, fn (?CarbonImmutable $at) => $at !== null);
+        $at = $awaiting + self::quotedWithoutQuote($jobs, $sent);
+        $quoted = array_values(array_filter($jobs, fn (Job $job) => isset($at[$job->id])));
         if ($quoted === []) {
             return [];
         }
-        $changes = app(EventLog::class)->latestOf(JobStatusChanged::class, array_map(fn (Job $job) => $job->id, $quoted));
         $written = RoomCustomer::lastInboundOfPeople(array_values(array_unique(array_map(fn (Job $job) => $job->customer_person_id, $quoted))));
         $facts = [];
-
         foreach ($quoted as $job) {
-            $at = $changes[$job->id]->occurredAt ?? CarbonImmutable::instance($job->created_at ?? throw new LogicException("Zakázka {$job->id} nemá čas vzniku."));
             $last = $written[$job->customer_person_id] ?? null;
-            $facts[$job->id] = ['quotedAt' => $at, 'answeredAfterQuote' => $last !== null && $last > $at];
+            $facts[$job->id] = ['quotedAt' => $at[$job->id], 'answeredAfterQuote' => $last !== null && $last > $at[$job->id]];
         }
 
         return $facts;
+    }
+
+    /**
+     * Zakázky bez jediné nabídky ve stavu nabídnuto: poslední změna stavu, jinak vznik zakázky.
+     *
+     * @param  list<Job>  $jobs
+     * @param  array<string, CarbonImmutable|null>  $sent  zakázky s aspoň jednou nabídkou ({@see SentQuotes::awaitingCustomer()})
+     * @return array<string, CarbonImmutable>
+     */
+    private static function quotedWithoutQuote(array $jobs, array $sent): array
+    {
+        $withoutQuote = array_values(array_filter(
+            $jobs,
+            fn (Job $job) => $job->status === JobStatus::Quoted && ! array_key_exists($job->id, $sent),
+        ));
+        if ($withoutQuote === []) {
+            return [];
+        }
+        $changes = app(EventLog::class)->latestOf(JobStatusChanged::class, array_map(fn (Job $job) => $job->id, $withoutQuote));
+        $at = [];
+        foreach ($withoutQuote as $job) {
+            $at[$job->id] = $changes[$job->id]->occurredAt
+                ?? CarbonImmutable::instance($job->created_at ?? throw new LogicException("Zakázka {$job->id} nemá čas vzniku."));
+        }
+
+        return $at;
     }
 }

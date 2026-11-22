@@ -118,7 +118,7 @@ it('firma A se vším, co složka umí, nic z toho nepustí do složky firmy B, 
             expect($text)->not->toContain($secret);
         }
         expect($data['what_you_did'])->toBe([])->and($data['what_you_decided'])->toBe([])->and($data['memory'])->toBeEmpty()
-            ->and($data['settled_cards'])->toBe([]);
+            ->and($data['settled_cards'])->toBe([])->and($data['observations'])->toBe([]);
     }
 });
 

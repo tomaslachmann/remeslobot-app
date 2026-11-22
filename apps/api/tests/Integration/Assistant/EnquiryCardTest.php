@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Internal\TurnRounds;
 use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
@@ -240,11 +241,11 @@ it('poptávka z podržení, jehož termín zanikl, dostane kartu poprvé s dalš
 })->with('enquiry card ended holds');
 
 // Review #1254 S2: kartu dostane i tah, který skončí zálohou mimo `CustomerMode::finish()`.
-it('poptávka v tahu, který skončí na stropu volání, dostane kartu poptávky vedle předání', function () {
+it('poptávka v tahu, který skončí na pojistce kol, dostane kartu poptávky vedle předání', function () {
     $scene = HoldTurns::withoutOpenJob($this->scene);
     enquiryCardTurn($scene, [
         Reply::withToolCall(OpenEnquiryTool::NAME, ['title' => 'Oprava podlahy', 'separate_job' => false], id: 'call_enquiry'),
-        ...array_map(fn (int $i) => Reply::withToolCall('lookup', ['n' => $i], id: "call_lookup_{$i}"), range(1, Turns::customerLimit())),
+        ...array_map(fn (int $i) => Reply::withToolCall('lookup', ['n' => $i], id: "call_lookup_{$i}"), range(1, TurnRounds::LIMIT - 1)),
     ]);
     [$job] = HoldTurns::enquiries($scene);
     $cards = enquiryCards($scene);

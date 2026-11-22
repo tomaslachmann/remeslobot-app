@@ -30,7 +30,7 @@ use Tests\Support\Risk\CommitToCustomer;
 use Tests\Support\Risk\RiskTool;
 
 /*
- * Katalog nástrojů a režimy (#345, návrh §1.3, §1.7, §2.1): stropy volání podle režimu, jeden
+ * Katalog nástrojů a režimy (#345, návrh §1.3, §1.7, §2.1): jeden
  * nástroj na odpověď v režimech zákazníka, rozpočet strict schémat každého režimu a v režimech
  * zákazníka jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen
  * `relay_customer_note`, `create_enquiry` (#445), `save_customer_contact` (#804), `save_job_address` (#866)
@@ -42,20 +42,21 @@ use Tests\Support\Risk\RiskTool;
  * dnes registrovaný `customer`, `tradesman`, `dictation` (bez nástrojů, #268) a `watcher` (kostra,
  * #222): `phone` test ověří, až se jeho režim zaregistruje.
  */
-const MODE_CALL_LIMITS = ['customer' => 20, 'phone' => 20, 'tradesman' => 8, 'dictation' => 0, 'watcher' => 20, 'drawer_search' => 12];
+/** Rada k počtu volání (#1189, #1272); strop volání režimy nemají, tah hlídá pojistka kol jádra (#1274). */
+const MODE_CALL_ADVICE = ['customer' => 5, 'phone' => 5, 'tradesman' => null, 'dictation' => null, 'watcher' => 6, 'drawer_search' => null];
 
 /** Režimy zákazníka: jeden nástroj na odpověď modelu (návrh §1.3). */
 const CUSTOMER_MODES = ['customer', 'phone'];
 
-it('strop volání a paralelní volání registrovaných režimů: zákazník 20 a jedno na odpověď (telefon 20 a řemeslník 8 až s jejich režimem)', function () {
+it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a jedno na odpověď, Hlídač rada po 6', function () {
     $registry = app(TurnModes::class);
     $modes = array_combine($registry->names(), $registry->all());
-    $limits = array_map(fn (TurnMode $mode) => $mode->toolCallLimit(), $modes);
+    $limits = array_map(fn (TurnMode $mode) => $mode->toolCallAdvice(), $modes);
     $parallel = array_map(fn (TurnMode $mode) => $mode->parallelToolCalls(), array_intersect_key($modes, array_flip(CUSTOMER_MODES)));
 
     expect($modes)->toHaveKey('customer')
-        ->and($limits)->toBe(array_intersect_key(MODE_CALL_LIMITS, $limits))
-        ->and(array_diff_key($limits, MODE_CALL_LIMITS))->toBe([])
+        ->and($limits)->toBe(array_intersect_key(MODE_CALL_ADVICE, $limits))
+        ->and(array_diff_key($limits, MODE_CALL_ADVICE))->toBe([])
         ->and(array_filter($parallel))->toBe([]);
 });
 

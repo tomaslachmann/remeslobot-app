@@ -1,0 +1,13 @@
+# Tvary jména od modelu (#458): skutečný prompt a schéma, přesná shoda s tím, co se česky říká.
+id: person-name-foreign-woman
+kind: person_name
+description: 'Cizí ženské příjmení se česky neskloňuje.'
+name: 'Jennifer Smith'
+person_kind: individual
+expect:
+  short_name: ['Smith']
+  initial: ['S']
+  genitive: ['Smith']
+  dative: ['Smith']
+  accusative: ['Smith']
+  instrumental: ['Smith']

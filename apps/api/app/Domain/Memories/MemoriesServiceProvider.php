@@ -6,6 +6,7 @@ use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Memories\Events\MemoryForgotten;
 use App\Domain\Memories\Events\MemoryRemembered;
 use App\Domain\Memories\Learned\LearnedWeekCommand;
+use App\Domain\Memories\PersonMerge\MemoriesMergeStep;
 use App\Domain\Memories\Recall\Subjects\Job\JobRecall;
 use App\Domain\Memories\Recall\Subjects\None\UnboundRecall;
 use App\Domain\Memories\Recall\Subjects\Person\PersonRecall;
@@ -14,6 +15,7 @@ use App\Domain\Memories\Recall\Subjects\RecallSubjects;
 use App\Domain\Memories\Recall\Subjects\Tradesman\TradesmanRecall;
 use App\Domain\Memories\Traces\MemoryTrace;
 use App\Domain\Memories\Traces\MemoryTraces;
+use App\Domain\People\PeopleServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -37,6 +39,7 @@ final class MemoriesServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        $this->app->tag([MemoriesMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
         MemoryTraces::bind($this->app, self::TRACES);
         $this->app->tag([MemoryRemembered::class, MemoryForgotten::class], EventsServiceProvider::TYPES);
         $this->app->tag([TradesmanRecall::class, UnboundRecall::class, PersonRecall::class, JobRecall::class], self::RECALL_SUBJECTS);

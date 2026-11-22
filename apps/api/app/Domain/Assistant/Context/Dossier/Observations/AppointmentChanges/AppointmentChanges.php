@@ -5,7 +5,7 @@ namespace App\Domain\Assistant\Context\Dossier\Observations\AppointmentChanges;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Notices\ChangeNotices;
 use App\Domain\Assistant\Context\Dossier\Observations\ObservationSource;
-use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\AppointmentItems;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\SubjectJobs;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Events\Cueing;
 use App\Domain\Events\EventLog;
@@ -17,7 +17,7 @@ use Carbon\CarbonImmutable;
 
 /**
  * Postřeh „co se stalo s termíny“ (#231): události termínů na zakázkách ohniska složky (u člověka jeho otevřené
- * zakázky, {@see AppointmentItems::jobsOf()}), třeba blížící se lhůta, uvolnění i s důvodem, nebo změna od zákazníka.
+ * zakázky, {@see SubjectJobs}), třeba blížící se lhůta, uvolnění i s důvodem, nebo změna od zákazníka.
  * Uvolněný termín v otevřených věcech není, a tak by se Bára o propadlém termínu jinak nedozvěděla; podnět jí řekne jen
  * to, že se něco stalo (ADR 0044: co se u subjektu stalo, ukáže složka).
  *
@@ -39,7 +39,7 @@ final readonly class AppointmentChanges implements ObservationSource
     public function __construct(
         private EventLog $log,
         private EventTypes $types,
-        private AppointmentItems $appointments,
+        private SubjectJobs $jobs,
         private ChangeNotices $notices,
     ) {}
 
@@ -52,7 +52,7 @@ final readonly class AppointmentChanges implements ObservationSource
     {
         $cues = [];
         $events = array_values(array_filter(
-            $this->log->ofJobs(Appointment::AGGREGATE, $this->appointments->jobsOf($focus), $since, $limit),
+            $this->log->ofJobs(Appointment::AGGREGATE, $this->jobs->ids($focus), $since, $limit),
             function (StoredEvent $event) use (&$cues): bool {
                 return $this->cues($event, $cues);
             },

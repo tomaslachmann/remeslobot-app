@@ -83,6 +83,7 @@ it('hledá se v názvu a celá položka nese cenu v haléřích, sazbu a původ'
             'vat_code' => null,
             'state' => 'unconfirmed',
             'origin' => 'dictation',
+            'quotes_count' => 0,
         ]);
 });
 

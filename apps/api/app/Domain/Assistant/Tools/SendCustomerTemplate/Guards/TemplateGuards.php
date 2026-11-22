@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Guards;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\HardCap\HardCapReached;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -12,8 +13,6 @@ use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
-use App\Domain\SpendingCap\Cap\SpendingCap;
-use App\Domain\SpendingCap\Cap\SpendingCapState;
 
 /**
  * Pojistky zprávy ze šablony z myšlení před odesláním (#227, vyčleněné z nástroje v review #1286 L6): nic v režimu
@@ -46,7 +45,7 @@ final readonly class TemplateGuards
         if (CustomerStop::silent($room, allowedWhenSilent: false) !== null) {
             return self::SILENT;
         }
-        if (app(SpendingCap::class)->state($turn->companyId) === SpendingCapState::Hard) {
+        if (HardCapReached::for($turn)) {
             return self::OVER_CAP;
         }
         if (RoomSubject::openIn($room)->where('payload->command->type', CustomerReplyCommand::NAME)->where('payload->command->input->reply->template', $template)->exists()) {

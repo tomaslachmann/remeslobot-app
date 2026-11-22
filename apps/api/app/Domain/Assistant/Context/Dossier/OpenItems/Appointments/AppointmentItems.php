@@ -8,8 +8,6 @@ use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
-use App\Domain\Jobs\Job;
-use App\Domain\Jobs\JobLookup;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
@@ -28,7 +26,7 @@ final readonly class AppointmentItems implements OpenItemSource
 {
     public const string NAME = 'appointments';
 
-    public function __construct(private JobLookup $jobs) {}
+    public function __construct(private SubjectJobs $jobs) {}
 
     public function name(): string
     {
@@ -37,7 +35,7 @@ final readonly class AppointmentItems implements OpenItemSource
 
     public function of(array $focus, CarbonImmutable $now, int $limit): array
     {
-        $jobIds = $this->jobsOf($focus);
+        $jobIds = $this->jobs->ids($focus);
         if ($jobIds === []) {
             return [];
         }
@@ -73,23 +71,5 @@ final readonly class AppointmentItems implements OpenItemSource
             ...($appointment->hold_expires_at === null ? [] : ['confirm_by' => IsoTimeRange::instantIn($appointment->hold_expires_at, $timezone)]),
             'hold_extended' => $appointment->hold_extended_at !== null,
         ];
-    }
-
-    /**
-     * Zakázky ohniska složky: u zakázky ta jedna, u člověka jeho otevřené zakázky, jinak žádné. Sdílí ji část termínů
-     * i postřehy o změnách termínů.
-     *
-     * @param  Focus  $focus
-     * @return list<string>
-     */
-    public function jobsOf(array $focus): array
-    {
-        return $focus['job_id'] !== null ? [$focus['job_id']] : $this->openJobsOf($focus['person_id']);
-    }
-
-    /** @return list<string> otevřené zakázky člověka; bez člověka žádné */
-    private function openJobsOf(?string $personId): array
-    {
-        return $personId === null ? [] : array_map(fn (Job $job) => $job->id, $this->jobs->forPerson($personId));
     }
 }

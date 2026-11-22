@@ -6,7 +6,7 @@ use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\FallbackModule;
 
 /**
- * Strop volání nástrojů: tah odvedl, co mohl, a skončí jako hotový; zbytek předá řemeslníkovi a zákazník dostane šablonu předání.
+ * Pojistka kol jádra (`TurnRounds`, #1274): tah odvedl, co mohl, a skončí jako hotový; zbytek předá řemeslníkovi a zákazník dostane šablonu předání.
  */
 final readonly class ToolLimitFallback extends FallbackModule
 {

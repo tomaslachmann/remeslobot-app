@@ -89,9 +89,9 @@ final readonly class PhoneTestMode implements TurnMode
         return $this->customer->toolCallReminder($calls);
     }
 
-    public function atToolLimit(AssistantTurn $turn): TurnFinish
+    public function atRoundGuard(AssistantTurn $turn): TurnFinish
     {
-        return $this->customer->atToolLimit($turn);
+        return $this->customer->atRoundGuard($turn);
     }
 
     public function answerTool(): ?string

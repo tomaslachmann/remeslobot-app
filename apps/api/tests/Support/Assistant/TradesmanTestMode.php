@@ -38,7 +38,7 @@ final class TradesmanTestMode implements TurnMode
     /** @var list<string> id tahů, které skončily zálohou */
     public static array $fellBack = [];
 
-    /** @var list<string> id tahů, kterým jádro řeklo, že došly na strop nebo pojistku kol ({@see atToolLimit()}) */
+    /** @var list<string> id tahů, kterým jádro řeklo, že došly na pojistku kol ({@see atRoundGuard()}) */
     public static array $atLimit = [];
 
     /** @var list<string> výtky, se kterými režim vrátí další konce tahu ({@see TurnFinish::retry()}), v pořadí */
@@ -97,7 +97,7 @@ final class TradesmanTestMode implements TurnMode
         return self::$actsFor === null ? MemoryAudience::firm() : MemoryAudience::member(self::$actsFor);
     }
 
-    public function atToolLimit(AssistantTurn $turn): TurnFinish
+    public function atRoundGuard(AssistantTurn $turn): TurnFinish
     {
         self::$atLimit[] = $turn->id;
 

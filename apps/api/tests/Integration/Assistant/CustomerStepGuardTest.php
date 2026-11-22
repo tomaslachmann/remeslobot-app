@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Appointments\Appointments as DomainAppointments;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
@@ -25,6 +26,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Proposals;
+use Tests\Support\Risk\GateCeiling;
 use Tests\Support\Risk\GrantedAreas;
 
 /*
@@ -40,6 +42,8 @@ use Tests\Support\Risk\GrantedAreas;
  * | do minuty po tahu zákazníka jedná parťák za řemeslníka (bez klíče tahu, s uživatelem) | podnět budí hned |
  * | krok Hlídače nebo tahu řemeslníka (klíč jejich tahu) nad touž místností hned po tahu zákazníka | podnět budí hned |
  * | tah zákazníka podrží termín, pak řemeslník podrží jiný a časovač vyvolá `hold_expiring` | podnět z časovače budí hned |
+ * | tah zákazníka podrží čas, který už čeká pro jiného zákazníka (srážka, #352 D3) | podnět ze srážky budí hned |
+ * | nabídka parťáka s povolením, pak podržení B parťákem s povolením (srážka, #352 D6); nabídka se blíží konci (`hold_expiring`, D2) | podnět budí hned, ještě před uvolněním |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -180,4 +184,44 @@ it('nad měkkým stropem se časovač nepřidá k odkladu z tahu zákazníka: č
     $cue = CompanyContext::run($this->scene->company->id, fn () => AssistantCue::query()->findOrFail($timer['cue_id']));
 
     expect($cue->due_at->toIso8601String())->toBe(now()->addMinutes(30)->toIso8601String());
+});
+
+it('srážka z tahu zákazníka budí hned: řešení navrhne myšlení (#352, D3)', function () {
+    $other = $this->scene->otherCustomer();
+    $other->held($other->customer(), Appointments::slot('2026-11-12 09:00'));
+    HoldTurns::consumers();
+    customerStepHold($this->scene);
+    $room = HoldTurns::room($this->scene);
+    $collision = customerStepCueOf($this->scene->company, 'appointment.requested');
+
+    expect($collision->batched_at)->toBeNull()
+        ->and($collision->subject_id)->toBe($room)
+        ->and(customerStepWatcherJobs($this->scene->company))->toContain($room);
+});
+
+it('nabídka parťáka s povolením a pak podržení B na stejný čas (D6): hold_expiring nabídky probudí myšlení hned, dřív než se uvolní (#352, D2)', function () {
+    $other = $this->scene->otherCustomer();
+    // Parťák s povolením oblasti nabídne druhému zákazníkovi jiný čas jeho podržení: nabídka čeká na zákazníka.
+    $offer = $other->held($other->customer(), Appointments::slot('2026-11-13 09:00'));
+    GrantedAreas::install(true);
+    Appointments::ok($other->propose(GateCeiling::under($other->assistant(), ProposeAppointmentTime::class, $other->customerId), $offer, Appointments::slot('2026-11-12 09:00')));
+    expect(CompanyContext::run($this->scene->company->id, fn () => DB::table('appointments')->where('id', $offer)->value('proposed_by')))->toBe('assistant');
+    GrantedAreas::install(true);
+    customerStepHold($this->scene);
+    $otherRoom = HoldTurns::room($other);
+    $requested = CompanyContext::run($this->scene->company->id, fn () => DB::table('domain_events')->where('type', 'appointment.requested')->orderByDesc('seq')->value('payload'));
+    $this->travelTo(Appointments::at('2026-11-10 09:00'));
+    Appointments::timers();
+    HoldTurns::consumers();
+    $expiring = CompanyContext::run($this->scene->company->id, fn () => AssistantCue::query()->where('subject_id', $otherRoom)
+        ->whereIn('source_ref', DB::table('domain_events')->where('type', 'appointment.hold_expiring')->pluck('id')->all())->get()->all());
+    $states = CompanyContext::run($this->scene->company->id, fn () => [
+        DB::table('appointments')->where('id', $offer)->value('state'), DB::table('appointments')->where('job_id', $this->scene->jobId)->value('state'),
+    ]);
+
+    expect(json_decode((string) $requested, true)['collides_with_appointment_id'])->toBe($offer)
+        ->and($expiring)->toHaveCount(1)
+        ->and($expiring[0]->batched_at)->toBeNull()
+        ->and($states)->toBe(['awaiting_customer', 'awaiting_tradesman'])
+        ->and(customerStepWatcherJobs($this->scene->company))->toContain($otherRoom);
 });

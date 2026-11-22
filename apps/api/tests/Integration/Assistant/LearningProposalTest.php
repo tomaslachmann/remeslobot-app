@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
@@ -10,6 +11,7 @@ use App\Domain\Assistant\Tools\ProposeRule\Learning\LearningOffer;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\Types\Question\Contents\Learning\LearningContent;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Support\Tenancy\CompanyContext;
@@ -36,7 +38,7 @@ use Tests\Support\Rules;
  * | rozhovor, důkaz z jedné odpovědi (`answer`, 1 karta), dva rozsahy | karta `learning`: věta, co se změní, rozsahy s popiskem, „Ne“, důkaz; žádná dohoda |
  * | řemeslník vybere rozsah | dohoda na něm, původ `proposal`, odkaz na kartu, potvrdil on |
  * | vzor (`pattern`) se dvěma různými kartami (třetí je opakování) | chyba, nic se nenavrhne; se třemi karta |
- * | adresa neplatná, cizí firmy, neexistující, neznámého druhu, karta, na kterou nikdo neodpověděl | stejná chyba, nic se nenavrhne |
+ * | adresa neplatná, cizí firmy, neexistující, neznámého druhu; karta čekající, odpovězená bez doběhnutého vyřízení, stažená Bárou | stejná chyba, nic se nenavrhne |
  * | řemeslník vybere rozsah | v jeho rozhovoru je jeho zpráva s popiskem rozsahu, ne kód |
  * | myšlení (Hlídač) s důkazem | karta `learning` |
  * | myšlení bez důkazu | chyba, nic se nenavrhne (karta z věty jen v rozhovoru) |
@@ -64,16 +66,24 @@ const LEARNED_CHANGE = 'Příště zákazníkům řeknu, že maluješ jen po sv�
 
 /**
  * `$count` otázek v rozhovoru s řemeslníkem firmy jako adresy důkazu (bez zprávy zákazníka, ať se nespustí jeho tah).
- * Důkazem je jen karta vyřízená člověkem, proto na ně řemeslník odpoví; `$answered = false` je nechá čekat.
+ * Důkazem je jen karta vyřízená člověkem, proto na ně řemeslník odpoví a vyřízení doběhne (`settled`). Jinak:
+ * `pending` je nechá čekat, `answered` odpoví bez doběhnutí vyřízení, `withdrawn` je stáhne Bára.
  */
-function learningEvidence(Company $company, int $count, ?string $userId = null, bool $answered = true): array
+function learningEvidence(Company $company, int $count, ?string $userId = null, string $state = 'settled'): array
 {
     $userId ??= Proposals::tradesman($company);
     $cards = array_map(fn () => Proposals::id(Proposals::raise($company, 'question', ['kind' => 'text', 'text' => 'Malujete i stěny?'], $userId, subjectType: 'conversation')), range(1, $count));
-    foreach ($answered ? $cards : [] as $card) {
-        Proposals::answer($company, $userId, $card, ['text' => 'Stěny ne, jen podlahy.']);
-    }
     Turns::drainEvents();
+    foreach ($cards as $card) {
+        match ($state) {
+            'settled', 'answered' => Proposals::answer($company, $userId, $card, ['text' => 'Stěny ne, jen podlahy.']),
+            'withdrawn' => app(DomainProposals::class)->withdraw(Actor::assistant($company->id), $card, (string) Str::uuid7()),
+            default => null,
+        };
+    }
+    if ($state !== 'answered') {
+        Turns::drainEvents();
+    }
 
     return array_map(fn (string $card) => "proposals/{$card}", $cards);
 }
@@ -83,7 +93,8 @@ function learningInput(Appointments $scene, array $input = []): array
 {
     return array_filter([
         'kind' => 'free', 'sentence' => LEARNED, 'about_price_or_discount' => false, 'basis' => 'answer', 'change' => LEARNED_CHANGE,
-        'evidence' => learningEvidence($scene->company, 1, $scene->workerId),
+        // Vlastní důkaz ze vstupu nechá stát: výchozí by doběhnutím vyřízení vyřídil i ten.
+        'evidence' => array_key_exists('evidence', $input) ? null : learningEvidence($scene->company, 1, $scene->workerId),
         'scopes' => [['scope' => 'company'], ['scope' => 'person', 'scope_id' => $scene->customerId]],
         ...$input,
     ], fn (mixed $value) => $value !== null);
@@ -93,8 +104,9 @@ function learningInput(Appointments $scene, array $input = []): array
 function learningOffer(Appointments $scene, array $input): array
 {
     $model = TradesmanTurns::ask($scene, 'Malování neděláme.', [Reply::withToolCall(ProposeRuleTool::NAME, $input, id: 'call_learning'), Reply::withText('Potvrď to na kartě.')]);
-    Turns::drainEvents();
+    // Výsledek z tahu nabídky: doběhnutí vyřízení karet důkazu může spustit další tah.
     [$text, $error] = ReplyTurns::results($model)[0];
+    Turns::drainEvents();
 
     return [explode("\n\nV tomto tahu", $text)[0], $error];
 }
@@ -160,7 +172,7 @@ it('vzor potřebuje tři různé záznamy: opakovaná adresa se nepočítá', fu
         ->and(learningCards($this->scene->company))->toHaveCount(1);
 });
 
-it('neplatná, cizí, neexistující i neznámá adresa důkazu skončí stejně: nic se nenavrhne', function (Closure $address) {
+it('neplatná, cizí, neexistující a neznámá adresa i karta, kterou nevyřídil člověk, skončí stejně: nic se nenavrhne', function (Closure $address) {
     $evidence = $address($this->scene);
 
     expect(learningOffer($this->scene, learningInput($this->scene, ['evidence' => [$evidence]])))->toBe([sprintf(LearningOffer::UNKNOWN_EVIDENCE, $evidence), true])
@@ -170,7 +182,9 @@ it('neplatná, cizí, neexistující i neznámá adresa důkazu skončí stejně
     'cizí firmy' => [fn () => learningEvidence(Companies::create('Cizí podlahy'), 1)[0]],
     'neexistující' => [fn () => 'proposals/'.Str::uuid7()],
     'neznámý druh' => [fn (Appointments $scene) => "people/{$scene->customerId}"],
-    'čekající karta' => [fn (Appointments $scene) => learningEvidence($scene->company, 1, $scene->workerId, answered: false)[0]],
+    'čekající karta' => [fn (Appointments $scene) => learningEvidence($scene->company, 1, $scene->workerId, 'pending')[0]],
+    'odpověď, jejíž vyřízení nedoběhlo' => [fn (Appointments $scene) => learningEvidence($scene->company, 1, $scene->workerId, 'answered')[0]],
+    'kartu stáhla Bára' => [fn (Appointments $scene) => learningEvidence($scene->company, 1, $scene->workerId, 'withdrawn')[0]],
 ]);
 
 it('s důkazem platí hranice z věty: ceny a slevy dohodou nejsou', function () {

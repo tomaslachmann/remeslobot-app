@@ -1,12 +1,16 @@
 <?php
 
 use App\Domain\Actions\Outcome;
+use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Question\Contents\CollisionResolution\CollisionResolutionContent;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 use Illuminate\Support\Facades\Queue;
@@ -19,7 +23,9 @@ use Tests\Support\Proposals;
 
 /*
  * Karta řešení srážky (#352, review #1322 S1, S2 a L3): k jedné srážce čeká nejvýš jedna karta, ať ji založilo myšlení
- * nad místností kteréhokoli ze zákazníků, a cizí karta termínu v místnosti ji neblokuje; karta se stáhne, když se
+ * nad místností kteréhokoli ze zákazníků, i když nese jen jeden z jejích termínů (tři zákazníci, kolo 2 L2), a to i pod
+ * zámkem v transakci založení; cizí karta termínu v místnosti ji neblokuje a sama zastaví jinou kartu tématu `work_date`
+ * (kolo 2 L4); karta se stáhne, když se
  * změní kterýkoli z jejích dvou termínů; obsah pustí jen kroky, které strany srážky vyrábějí, na termíny karty v její
  * verzi. Řešení, které nejde, kartu nezaloží a model se dozví proč. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -72,6 +78,43 @@ it('cizí karta termínu v místnosti návrh řešení srážky neblokuje', func
 
     expect($foreign->outcome)->toBe(Outcome::Ok)
         ->and(CollisionTurns::cards($this->a->company))->toHaveCount(1);
+});
+
+it('tři zákazníci na jeden čas: karta blokuje i dvojici, ve které je její termín jen druhým termínem srážky', function () {
+    $c = $this->a->otherCustomer('603333444');
+    $third = $c->held($c->customer(), $this->contested);
+    collisionCard($this);
+    [$card] = CollisionTurns::cards($this->a->company);
+
+    $result = CollisionTurns::resolve($this->a->company, HoldTurns::room($c), ['appointment_id' => $this->second, 'other_appointment_id' => $third, 'reason' => 'Dvořák spěchá.']);
+
+    expect($card->payload['other_appointment_id'])->toBe($this->second)
+        ->and($result)->toStartWith(sprintf(ProposeCollisionResolutionTool::ALREADY_PROPOSED, $card->id, $card->payload['text']))
+        ->and(CollisionTurns::cards($this->a->company))->toHaveCount(1);
+});
+
+it('založení karty čekající kartu ověří znovu v transakci: druhá karta k téže srážce nevznikne ani mimo nástroj', function () {
+    collisionCard($this);
+    [$card] = CollisionTurns::cards($this->a->company);
+
+    $raised = Proposals::raise($this->a->company, 'question', collisionPayload($this, ['type' => 'confirm_appointment', 'input' => ['appointment_id' => $this->second, 'version' => 1]], [
+        'appointment_id' => $this->second, 'other_appointment_id' => $this->first,
+    ]), HoldTurns::room($this->a));
+
+    expect($raised->outcome)->toBe(Outcome::Rejected)
+        ->and($raised->data['code'] ?? null)->toBe(RaiseProposal::ALREADY_PENDING)
+        ->and($raised->data['pending_proposal_id'] ?? null)->toBe($card->id)
+        ->and(CollisionTurns::cards($this->a->company))->toHaveCount(1);
+});
+
+it('čekající karta srážky je rozhodnutí o termínu: ask_for_decision s work_date v téže místnosti druhou kartu nezaloží', function () {
+    collisionCard($this);
+    [$card] = CollisionTurns::cards($this->a->company);
+
+    $result = CollisionTurns::call($this->a->company, $this->roomB, AskForDecisionTool::NAME, ['topic_kind' => DecisionTopic::WORK_DATE, 'question' => 'Mám Dvořákovi nabídnout pátek?']);
+
+    expect($result)->toStartWith('K tomuhle tématu už u řemeslníka čeká karta (id '.$card->id)
+        ->and(CompanyContext::run($this->a->company->id, fn () => Proposal::query()->where('type', 'question')->count()))->toBe(1);
 });
 
 it('karta se stáhne, když se změní kterýkoli z jejích termínů', function (Closure $change) {

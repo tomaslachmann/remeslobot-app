@@ -9,6 +9,7 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryFacts;
 use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Domain\Proposals\Execution\FailedSteps;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\FailureFactsType;
@@ -27,7 +28,7 @@ final readonly class EntryDigest
     /** Kolik znaků věty před nástrojem nese historie (moje volba, #806). */
     private const int THINKING_LENGTH = 200;
 
-    public function __construct(private EntryKinds $kinds, private ProposalTypes $types, private CardOutcomes $outcomes, private BlockTypes $blocks) {}
+    public function __construct(private EntryKinds $kinds, private ProposalTypes $types, private CardOutcomes $outcomes, private BlockTypes $blocks, private FailedSteps $failedSteps) {}
 
     /**
      * Záznamy historie tahu: text, nebo výtah bloku ({@see BlockTypes::brief()}, #806), s větou, kterou
@@ -151,17 +152,22 @@ final readonly class EntryDigest
                 'in_reply_to' => $question === null ? null : ['question' => $question, 'asked_at' => $this->raisedAt($proposal, $timezone)],
                 'from' => $isFailure ? TurnInput::FROM_FAILED_DECISION : null,
             ];
-            if ($isFailure && $type instanceof FailureFactsType) {
+            if ($isFailure) {
                 $failed[$entry->id] = $proposal->id;
+            }
+            if ($isFailure && $type instanceof FailureFactsType) {
                 $groups[$type->name()][$proposal->id] = $proposal;
             }
         }
 
-        $facts = [];
+        // Řetěz kroků (#352): co z něj už platí a proč další krok neprošel, u každého druhu návrhu stejně.
+        $facts = $this->failedSteps->ofChains(array_values(array_unique($failed)));
         foreach ($groups as $name => $group) {
             $type = $this->types->get($name);
             if ($type instanceof FailureFactsType) {
-                $facts += $type->failureFacts($group);
+                foreach ($type->failureFacts($group) as $proposalId => $details) {
+                    $facts[$proposalId] = [...($facts[$proposalId] ?? []), ...$details];
+                }
             }
         }
         foreach ($answers as $entryId => $answer) {

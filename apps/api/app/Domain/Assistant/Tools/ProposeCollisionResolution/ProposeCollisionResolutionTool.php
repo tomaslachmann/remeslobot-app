@@ -9,14 +9,12 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
-use App\Domain\Assistant\Tools\TextQuestion\OneCardPerTopic;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Types\Question\Contents\CollisionResolution\CollisionResolutionContent;
-use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
 use Illuminate\Support\Str;
@@ -31,8 +29,9 @@ use Illuminate\Support\Str;
  * Nástroj jen položí řemeslníkovi otázku s řešením (třída rizika je založení návrhu, jako `ask_for_decision`);
  * řešení se provede, až když na kartě zvolí „accept“, a to i s povolením oblasti termínů. Po souhlasu provede
  * exekutor návrhů přesně kroky z karty ({@see CollisionResolutionContent}). Když řemeslník odpoví vlastními
- * slovy, co změnit, probudí to myšlení (#1178) a to navrhne upravenou kartu. K tématu termínu čeká nejvýš jedna
- * karta ({@see OneCardPerTopic}): čekající kartu model dostane a může ji vzít zpátky.
+ * slovy, co změnit, probudí to myšlení (#1178) a to navrhne upravenou kartu. K jedné srážce čeká nejvýš jedna
+ * karta, ať ji založilo myšlení nad místností kteréhokoli ze zákazníků ({@see PendingResolutions}): čekající kartu
+ * model dostane a může ji vzít zpátky. Karta nese větu z kroků (`text`) a důvod od modelu (`reason`) zvlášť.
  *
  * TODO(#192): pokyn, který řemeslník napíše do Rozhovoru mimo kartu, se k myšlení nad srážkou zatím nedostane.
  */
@@ -47,6 +46,10 @@ final readonly class ProposeCollisionResolutionTool implements TurnTool
 
     private const string NOT_PROPOSED = 'Nic se nenavrhlo: ';
 
+    /** Pro model, když k srážce už karta čeká; `%s` je ID karty, druhé `%s` její věta. */
+    public const string ALREADY_PROPOSED = 'K téhle srážce už u řemeslníka čeká karta (id %s: %s). Druhou nezakládej, odpověď přijde z ní; '
+        .'když víš něco nového, vezmi ji zpátky a navrhni novou.';
+
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Když dva zákazníci chtějí stejný čas (dva čekající termíny se kryjí), navrhni řemeslníkovi, jak srážku vyřešit: '
         .'kdo čas dostane a co nabídnout druhému. Vezmi v potaz všechno, co víš: kdo byl dřív, co zákazníci řekli a jak spěchají, '
@@ -59,7 +62,7 @@ final readonly class ProposeCollisionResolutionTool implements TurnTool
     public function __construct(
         private CollisionResolution $resolution,
         private TurnQuestion $question,
-        private OneCardPerTopic $topics,
+        private PendingResolutions $pending,
     ) {}
 
     public function name(): string
@@ -114,11 +117,15 @@ final readonly class ProposeCollisionResolutionTool implements TurnTool
         if (array_key_exists('other_time', $call->input) && $offer === null) {
             return ToolOutcome::error(self::NOT_PROPOSED.'other_time potřebuje části se začátkem a koncem v ISO 8601 s posunem.');
         }
-        $content = CompanyContext::run($run->turn->companyId, function () use ($call, $offer, $reason): array|string {
+        $content = CompanyContext::run($run->turn->companyId, function () use ($call, $offer, $reason): array|string|ToolOutcome {
             $winner = self::appointment($call->input['appointment_id'] ?? null);
             $loser = self::appointment($call->input['other_appointment_id'] ?? null);
             if ($winner === null || $loser === null || $winner->id === $loser->id) {
                 return 'potřebuju dvě různá ID termínů ze složky.';
+            }
+            $card = $this->pending->of($winner->id, $loser->id);
+            if ($card !== null) {
+                return new ToolOutcome(sprintf(self::ALREADY_PROPOSED, $card->id, self::text($card->payload['text'] ?? null)), pendingQuestion: CollisionResolutionContent::NAME);
             }
             $resolution = $this->resolution->of($winner, $loser, $offer);
             if (is_string($resolution)) {
@@ -127,17 +134,18 @@ final readonly class ProposeCollisionResolutionTool implements TurnTool
             [$command, $sentence] = $resolution;
 
             return [
-                'kind' => CollisionResolutionContent::NAME, 'text' => "{$sentence} {$reason}",
-                'appointment_id' => $winner->id, 'other_appointment_id' => $loser->id,
+                'kind' => CollisionResolutionContent::NAME, 'text' => $sentence, 'reason' => $reason,
+                'appointment_id' => $winner->id, 'version' => $winner->version,
+                'other_appointment_id' => $loser->id, 'other_version' => $loser->version,
                 'command' => ['type' => $command->name, 'input' => $command->input],
             ];
         });
-        if (is_string($content)) {
-            return ToolOutcome::error(self::NOT_PROPOSED.$content);
-        }
 
-        return $this->topics->refusal($call, $run, [...$content, DecisionTopic::FIELD => DecisionTopic::WORK_DATE], null)
-            ?? $this->question->ask($call, $run, $content, self::ASKED);
+        return match (true) {
+            is_string($content) => ToolOutcome::error(self::NOT_PROPOSED.$content),
+            $content instanceof ToolOutcome => $content,
+            default => $this->question->ask($call, $run, $content, self::ASKED),
+        };
     }
 
     /** Termín ve firmě z kontextu; ID, které UUID není (jméno, čas), žádný termín nenajde. */

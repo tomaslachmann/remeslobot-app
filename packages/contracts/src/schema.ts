@@ -2000,12 +2000,16 @@ export interface components {
                 /** @enum {string} */
                 kind: "collision_resolution";
                 text: string;
+                reason: string;
                 /** Format: uuid */
                 appointment_id: string;
+                version: number;
                 /** Format: uuid */
                 other_appointment_id: string;
+                other_version: number;
                 command: {
-                    type: string;
+                    /** @enum {string} */
+                    type: "chain" | "confirm_appointment" | "release_lost_collision" | "release_appointment" | "propose_appointment_time";
                     input: {
                         /** Format: uuid */
                         appointment_id: string;
@@ -2020,7 +2024,8 @@ export interface components {
                         }[];
                     } | {
                         steps: {
-                            type: string;
+                            /** @enum {string} */
+                            type: "confirm_appointment" | "release_lost_collision" | "release_appointment" | "propose_appointment_time";
                             input: {
                                 /** Format: uuid */
                                 appointment_id: string;

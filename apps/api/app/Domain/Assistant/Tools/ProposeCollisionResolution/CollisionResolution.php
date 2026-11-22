@@ -2,9 +2,11 @@
 
 namespace App\Domain\Assistant\Tools\ProposeCollisionResolution;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\Booking\LostHolds;
+use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\Sides\CollisionSide;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\Sides\CollisionSides;
 use App\Domain\Company\Company;
@@ -15,6 +17,7 @@ use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\TimeRange;
+use App\Support\Time\Timezone;
 use LogicException;
 
 /**
@@ -30,7 +33,7 @@ use LogicException;
  */
 final readonly class CollisionResolution
 {
-    public function __construct(private CollisionSides $sides, private LostHolds $lostHolds) {}
+    public function __construct(private CollisionSides $sides, private LostHolds $lostHolds, private AppointmentKinds $kinds) {}
 
     /**
      * Příkaz karty a věta pro řemeslníka, nebo důvod pro model, proč řešení nejde navrhnout.
@@ -51,12 +54,21 @@ final readonly class CollisionResolution
         if ($offer !== null && $this->lostHolds->pendingAgainstAt($loser, $offer) !== []) {
             return 'Čas, který chceš nabídnout, drží jiný čekající termín. Vyber jiný volný čas.';
         }
+        try {
+            // Tvar času podle druhu termínu (zaměření je jeden úsek), ať souhlas neskončí odmítnutím nabídky.
+            if ($offer !== null) {
+                $this->kinds->of($loser->kind)->validate($offer);
+            }
+        } catch (Rejection $rejection) {
+            return "Jiný čas k tomu termínu nesedí: {$rejection->getMessage()}";
+        }
         $wins = $winnerSide->wins($winner);
         $steps = $offer === null
             ? [...$wins, ...$loserSide->loses($loser, $winner, $wins !== [])]
             : [self::offer($loser, $offer), ...$wins];
         if ($steps === []) {
-            return 'Takové řešení nic nemění: oba termíny by zůstaly, jak jsou. Rozhodni, kdo čas dostane.';
+            // Každá strana bez nabídky buď čas vezme krokem, nebo ho krokem ztratí (D7); prázdné řešení je chyba strany.
+            throw new LogicException("Řešení srážky {$winner->id} a {$loser->id} nemá žádný krok.");
         }
 
         return [self::command($steps), $this->sentence($winner, $loser, $offer)];
@@ -83,25 +95,33 @@ final readonly class CollisionResolution
     }
 
     /**
-     * Co se po souhlasu stane, složené z kroků, ne ze slov modelu: karta nemůže říkat jiné řešení, než jaké se provede.
+     * Co se po souhlasu stane, složené kódem ze stejných vstupů jako kroky (kdo čas dostane, celý nabízený čas
+     * i s konci), ne ze slov modelu. Důvod od modelu je na kartě zvlášť (`reason`) a kód ho neověřuje (ADR 0041).
      *
      * @param  non-empty-list<TimeRange>|null  $offer
      */
     private function sentence(Appointment $winner, Appointment $loser, ?array $offer): string
     {
         $timezone = Company::current()->timezone;
-        $contested = $winner->parts()[0] ?? throw new LogicException("Termín {$winner->id} nemá čas.");
-        $kept = 'Čas '.SpokenTime::of($contested->start, $timezone).' dostane '.self::customerName($winner).'.';
+        $kept = 'Čas '.self::spoken($winner->parts(), $timezone).' dostane '.self::customerName($winner).'.';
 
         return $offer === null
             ? "{$kept} Druhý zákazník (".self::customerName($loser).') o něj přijde.'
-            : "{$kept} Druhému zákazníkovi (".self::customerName($loser).') nabídnu '.SpokenTime::of($offer[0]->start, $timezone).'.';
+            : "{$kept} Druhému zákazníkovi (".self::customerName($loser).') nabídnu '.self::spoken($offer, $timezone).'.';
+    }
+
+    /**
+     * Každá část času i s koncem („ve středu 11. listopadu od 9:00 do 10:00 a …“).
+     *
+     * @param  list<TimeRange>  $parts
+     */
+    private static function spoken(array $parts, Timezone $timezone): string
+    {
+        return implode(' a ', array_map(fn (TimeRange $part) => SpokenTime::between($part, $timezone), $parts));
     }
 
     private static function customerName(Appointment $appointment): string
     {
-        $person = Person::query()->find(AppointmentCustomer::ofAppointment($appointment->id));
-
-        return $person->display_name ?? 'Zákazník bez jména';
+        return Person::query()->find(AppointmentCustomer::ofAppointment($appointment->id))?->shownName() ?? 'zákazník bez jména a telefonu';
     }
 }

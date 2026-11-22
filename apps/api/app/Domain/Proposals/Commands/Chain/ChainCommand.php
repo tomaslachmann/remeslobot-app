@@ -8,11 +8,14 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\ChainableCommand;
+use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\StepwiseCommand;
 use App\Domain\Proposals\Execution\ProposalExecutor;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Support\Registry\Named;
 use LogicException;
 
 /**
@@ -22,14 +25,23 @@ use LogicException;
  * skončí: dřívější kroky platí a návrh je `failed`. Pořadí volí ten, kdo kartu skládá, tak, aby selhání
  * pozdějšího kroku nikoho nenechalo hůř, než byl.
  *
- * Krok je běžný odložený příkaz: zvolí si aktéra a provede se svou akcí. Řetěz v řetězu ani krok s podpisem
- * zařízení se nepřijme (podpis patří k celému návrhu, ne ke kroku).
+ * Krok příkazu je běžný odložený příkaz: zvolí si aktéra a provede se svou akcí. Řetěz přijme jen krok, který se
+ * k tomu sám hlásí ({@see ChainableCommand}) a nemá jinou schopnost než {@see self::SUPPORTED} (fail-closed, review
+ * #1319 S1): schválení se na schopnosti příkazu (složený text, „Ráno v …“, odpověď na zprávu zákazníka, fakta
+ * selhání, vnitřní příkaz) ptá jen řetězu, takže krok s nimi by je ztratil. Krok s podpisem zařízení se nepřijme
+ * (podpis patří k celému návrhu, ne ke kroku); řetěz v řetězu se nepřihlásí.
  */
 final readonly class ChainCommand implements StepwiseCommand
 {
     public const string NAME = 'chain';
 
     public const int STEPS = 2;
+
+    /**
+     * Schopnosti, které krok příkazu mít smí: jen ty, které řetěz nese. Na každou jinou (i popis druhu nebo slova
+     * rozhodnutí) se schválení ptá jen řetězu, takže by se u kroku ztratila.
+     */
+    public const array SUPPORTED = [Named::class, DeferredCommand::class, ChainableCommand::class];
 
     private const string CODE = 'invalid_payload';
 
@@ -50,9 +62,7 @@ final readonly class ChainCommand implements StepwiseCommand
             // Registr se čte až tady: řetěz je sám v registru příkazů.
             $command = app(DeferredCommands::class)->find($call->name)
                 ?? throw new Rejection(self::CODE, "Odložený příkaz {$call->name} neexistuje.");
-            if ($command instanceof StepwiseCommand || $command->requiresSignature()) {
-                throw new Rejection(self::CODE, 'Krokem řetězu nemůže být další řetěz ani příkaz s podpisem.');
-            }
+            self::accepts($command);
             $command->validate($call->input, $subject);
         }
     }
@@ -86,6 +96,18 @@ final readonly class ChainCommand implements StepwiseCommand
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
         return new Result(Outcome::Rejected, null, ['code' => 'stepwise_command'], 'Řetěz provádí exekutor po krocích.');
+    }
+
+    /** @throws Rejection */
+    private static function accepts(DeferredCommand $command): void
+    {
+        $unsupported = array_diff(array_values(class_implements($command)), self::SUPPORTED);
+        if (! $command instanceof ChainableCommand || $unsupported !== []) {
+            throw new Rejection(self::CODE, "Příkaz {$command->name()} krokem řetězu být nemůže.");
+        }
+        if ($command->requiresSignature()) {
+            throw new Rejection(self::CODE, "Příkaz {$command->name()} vyžaduje podpis, krokem řetězu být nemůže.");
+        }
     }
 
     /** @throws Rejection */

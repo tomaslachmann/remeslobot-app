@@ -77,9 +77,6 @@ final readonly class ProposeRoomAssignmentTool implements TurnTool
     /** Věta karty: co pisatel napsal a koho Bára navrhuje (celé jméno, nebo identifikátor). */
     private const string CARD = 'Píše někdo, koho neznám: „%s“. Myslím, že je to %s. Mám zprávy přiřadit k tomuto člověku?';
 
-    /** Kandidát bez jména i kontaktu (nabídnutý jen podle zakázky). */
-    private const string UNNAMED = 'člověk bez jména a kontaktu';
-
     public function __construct(private Actions $actions, private Proposals $proposals) {}
 
     public function name(): string
@@ -160,12 +157,8 @@ final readonly class ProposeRoomAssignmentTool implements TurnTool
      */
     private function sentence(AssistantTurn $turn, Person $person, string $clues): string
     {
-        $who = CompanyContext::run($turn->companyId, function () use ($person): string {
-            $person->loadMissing('identifiers');
+        $who = CompanyContext::run($turn->companyId, fn (): string => $person->loadMissing('identifiers')->cardLabel());
 
-            return implode(', ', array_filter([$person->display_name, $person->shownIdentifier()], fn (?string $part) => $part !== null));
-        });
-
-        return sprintf(self::CARD, $clues, $who === '' ? self::UNNAMED : $who);
+        return sprintf(self::CARD, $clues, $who);
     }
 }

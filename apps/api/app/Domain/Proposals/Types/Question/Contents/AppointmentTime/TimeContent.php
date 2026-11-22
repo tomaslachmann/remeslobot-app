@@ -8,6 +8,7 @@ use App\Domain\Appointments\Actions\ReleaseReturnedHold;
 use App\Domain\Proposals\Commands\ProposeAppointmentTime\ProposeAppointmentTimeCommand;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\ConfirmsOfferedTime;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
@@ -29,7 +30,7 @@ use Carbon\CarbonImmutable;
  * ({@see ProposeAppointmentTimeCommand}); po provedení ho Bára zákazníkovi nabídne navazujícím tahem. Vlastní slova
  * kód neprovede: dostane je Bára v navazujícím tahu a navrhne podle nich jiný čas novou kartou.
  */
-final readonly class TimeContent extends QuestionContentModule
+final readonly class TimeContent extends QuestionContentModule implements ConfirmsOfferedTime
 {
     public const string NAME = 'appointment_time';
 
@@ -97,6 +98,15 @@ final readonly class TimeContent extends QuestionContentModule
             : null;
     }
 
+    /** Čas z karty jen u potvrzení tlačítkem; vlastní slova termín nehnou (review #1389 S3). */
+    public function confirmedTime(array $payload, array $answer): ?array
+    {
+        $id = $payload['appointment_id'] ?? null;
+        $parts = IsoTimeRange::listFromFields($payload['parts'] ?? null);
+
+        return ($answer['option'] ?? null) === self::CONFIRM && is_string($id) && $parts !== null ? ['appointment_id' => $id, 'parts' => $parts] : null;
+    }
+
     public function appointmentIds(array $payload): array
     {
         return [(string) PayloadFields::id($payload, 'appointment_id', 'invalid_payload')];
@@ -130,8 +140,9 @@ final readonly class TimeContent extends QuestionContentModule
 
     /**
      * Pro navazující tah: věta s přesnými časy z karty (ISO 8601 s posunem, jak je Bára zná z nástrojů) a pokyn, jak
-     * Bára potvrzený čas zákazníkovi řekne. Potvrzený čas je termín čekající na zákazníka: řekne ho tvrzením
-     * `appointment`, ne jako volný (#1184).
+     * Bára potvrzený čas zákazníkovi řekne. Potvrzený čas je termín čekající na zákazníka, domluvený ještě není: nabídne
+     * ho tvrzením `accepted_time`, které tady odejde bez druhého schválení, ne jako volný, a zeptá se, jestli se mu hodí
+     * (#1184; oprava #1073, varianta A, rozšířené `accepted_time`; review #1389 S2).
      */
     public function relayedQuestion(array $payload): ?string
     {
@@ -142,7 +153,7 @@ final readonly class TimeContent extends QuestionContentModule
         $question = "{$sentence} Potvrdíš ho (confirm), nebo napíšeš jiný?";
         $id = $payload['appointment_id'] ?? null;
 
-        return ! is_string($id) ? $question : "{$question} Když řemeslník potvrdí, čas už je jeho termín čekající na zákazníka (appointment_id {$id}): řekni ho zákazníkovi tvrzením appointment, ne jako volný.";
+        return ! is_string($id) ? $question : "{$question} Když řemeslník potvrdí, čas je termín čekající na zákazníka (appointment_id {$id}), domluvený ještě není: nabídni ho zákazníkovi tvrzením accepted_time, ne jako volný, a zeptej se ho, jestli se mu hodí; že je domluveno, nepiš.";
     }
 
     /**

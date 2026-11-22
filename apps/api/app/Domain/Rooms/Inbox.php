@@ -24,7 +24,7 @@ use LogicException;
 
 /**
  * Jediný vstup příchozích zpráv do místností (šev 1). Adaptér kanálu (výloha #23, SMS #37,
- * mail #38, telefon #45, sdílení #85) zná firmu, které zpráva přišla, a předá zprávu, jak
+ * mail #38, telefon #45, sdílení #85, portál #274) zná firmu, které zpráva přišla, a předá zprávu, jak
  * ji dostal.
  *
  * Nejdřív jen čte a kontroluje: kanál, ID poskytovatele, lidé z adaptéru, odesílatel
@@ -35,7 +35,7 @@ use LogicException;
  * příkazy (agregát = jedna transakce, ADR 0038): `ResolveSender` u nového odesílatele
  * a {@see ReceiveMessage}, který kontroly pod zámkem zopakuje proti souběhu.
  *
- * Zprávu kanálu s karanténou ({@see QuarantinedChannel}: mail, SMS, sdílení) mezi kontrolou
+ * Zprávu kanálu s karanténou ({@see QuarantinedChannel}: mail, SMS, sdílení, portál) mezi kontrolou
  * a zápisem přečte karanténa ({@see Quarantine}) a výsledek se uloží u zprávy; tah ho dostane
  * vedle textu. Když karanténa selže, zpráva se uloží taky a tah ji dostane s příznakem.
  *

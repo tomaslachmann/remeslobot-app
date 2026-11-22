@@ -3,6 +3,7 @@
 namespace App\Domain\Documents\Snapshot;
 
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Company\BankAccounts\BankAccount;
 use App\Domain\Company\Company;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Person;
@@ -19,9 +20,15 @@ use App\Domain\People\Person;
 final class Parties
 {
     /**
-     * Údaje firmy pro doklady (CONTEXT: Údaje firmy), jak je firma v okamžiku vystavení má.
+     * Údaje firmy pro doklady (CONTEXT: Údaje firmy), jak je firma v okamžiku vystavení má, s výchozím bankovním
+     * účtem (`null`, dokud firma žádný nemá). Účet je ve snapshotu, a tak i v pečeti dokladu.
      *
-     * @return array{name: string, ico: string|null, dic: string|null, vat_payer: bool, address: array{street: string|null, building_number: string|null, city: string|null, postal_code: string|null, country: string|null}}
+     * TODO(#271): jiný účet u jedné faktury (diktátem nebo na kartě) a odmítnutí bezhotovostního dokladu bez účtu
+     * přijdou se splatností a způsobem platby ve snapshotu vystavení. Zvolený účet (IBAN) pak musí být v obsahu
+     * dokladu, v otisku náhledu (`DocumentContent::digest()`) a tím i v `IssueDocument::signedMessage()`: dnes se
+     * výchozí účet čte až při vystavení, takže jeho změnu mezi náhledem a vystavením podpis nechytí.
+     *
+     * @return array{name: string, ico: string|null, dic: string|null, vat_payer: bool, address: array{street: string|null, building_number: string|null, city: string|null, postal_code: string|null, country: string|null}, bank_account: array{number: string, iban: string}|null}
      */
     public static function supplier(Company $company): array
     {
@@ -37,6 +44,7 @@ final class Parties
                 'postal_code' => $company->address_postal_code,
                 'country' => $company->address_country,
             ],
+            'bank_account' => BankAccount::defaultAccount()?->snapshot(),
         ];
     }
 

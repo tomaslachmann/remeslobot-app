@@ -15,9 +15,10 @@ final readonly class IncomingMessage
      * @param  string|null  $senderAddress  číslo nebo adresa odesílatele, jak ji poslal poskytovatel; `null`, když ji neposlal (skryté číslo)
      * @param  string|null  $senderPersonId  odesílatel, kterého adaptér už zná (relace výlohy, odkaz do portálu); páruje se pak jen tímto
      * @param  string|null  $roomPersonId  čí je místnost, když za zákazníka píše kontaktní osoba. Adaptér ho smí předat
-     *                                     jen s prokázaným původem (podepsaný token odkazu, vlastní směrování
-     *                                     poskytovatele), nikdy z parametru požadavku: jinak by kdokoli psal do cizí
-     *                                     místnosti. Neznámá kontaktní osoba pak vznikne bez role zákazník.
+     *                                     jen s prokázaným původem (vlastní směrování poskytovatele), nikdy z parametru
+     *                                     požadavku: jinak by kdokoli psal do cizí místnosti. Neznámá kontaktní osoba pak
+     *                                     vznikne bez role zákazník. Portál ho nepředává: kontaktní osoba z odkazu píše
+     *                                     do vlastní místnosti, ať tah nad dotazem nemá rozsah celého zákazníka (ADR 0047)
      * @param  string|null  $conversationKey  rozhovor u poskytovatele (`call_id`, vlákno mailu), stálý pro celý rozhovor.
      *                                        Jen u odesílatele bez člověka: zprávy téhož rozhovoru jdou do jedné místnosti
      *                                        bez člověka; bez klíče (i prázdného) má každá taková zpráva vlastní

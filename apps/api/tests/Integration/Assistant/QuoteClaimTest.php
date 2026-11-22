@@ -96,7 +96,7 @@ function quoteClaimUnderReview(Company $company, string $room, string $id): stri
 
 function quoteClaimState(Company $company, string $id, string $state): void
 {
-    CompanyActions::run($company, new RunStatement('update quotes set state = ? where id = ?', [$state, $id]));
+    Quotes::setState($company, $id, $state);
 }
 
 /** @return list<object> karty schválení firmy */

@@ -81,7 +81,10 @@ final class UnmergedPerson
      * Výslední lidé k více ID najednou ({@see self::shareCurrent()} pro zápis, který odkazuje na víc lidí, třeba
      * příjem s autorem a člověkem místnosti). Bez zámku zjistí výsledné lidi a zamkne je `FOR SHARE` v pořadí podle
      * ID, stejně jako sloučení; už sloučené ID nezamyká, sloučení je nevratné. Po zámcích výsledné lidi přečte
-     * znovu a když se mezitím někdo sloučil, zamkne i nové výsledné.
+     * znovu a když se mezitím někdo sloučil, zamkne i nové výsledné. Pořadí podle ID platí jen v prvním kole: nové
+     * výsledné z dalšího kola se zamyká až po už zamčených, i když má nižší ID (řádkový zámek uvnitř transakce bez
+     * savepointu uvolnit nejde). Deadlock tím hrozí jen při dalším souběžném sloučení nového výsledného, stejně
+     * jako u opakovaného sloučení v {@see self::shareCurrent()}; data se neztratí.
      *
      * @param  list<string>  $personIds
      * @return array<string, Person> výsledný člověk podle ID ze vstupu (malými písmeny)

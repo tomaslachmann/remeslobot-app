@@ -87,7 +87,7 @@ Chybějící druh seedu nebo kontroly je nový modul v `app/Domain/Evals/Kinds/T
 Skutečná otázka `People\Names\PersonNameAsk` nad jedním jménem (žádná kopie promptu v YAML) a přesná shoda každého pole; soudce tu není. Každý běh založí vlastní firmu kvůli záznamu volání. Pole `expect` jsou seznamy správných možností.
 
 ```yaml
-id: jmeno-s-titulem
+id: person-name-with-title
 kind: person_name
 description: Titul do krátkého jména ani do iniciály nepatří.
 name: Ing. Jana Horáková

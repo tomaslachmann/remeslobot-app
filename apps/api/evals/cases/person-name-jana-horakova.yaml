@@ -1,8 +1,8 @@
 # Tvary jména od modelu (#458): skutečný prompt a schéma, přesná shoda s tím, co se česky říká.
-id: jmeno-s-titulem
+id: person-name-jana-horakova
 kind: person_name
-description: 'Titul do krátkého jména ani do iniciály nepatří.'
-name: 'Ing. Jana Horáková'
+description: 'Běžné ženské jméno, jako 17a: krátce příjmení.'
+name: 'Jana Horáková'
 person_kind: individual
 expect:
   short_name: ['Horáková']

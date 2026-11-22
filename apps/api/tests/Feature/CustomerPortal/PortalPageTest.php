@@ -14,7 +14,7 @@ use Tests\Support\Rules;
  * dá stránku s výzvou napsat řemeslníkovi a URL s tokenem se nedostane do cache ani dál.
  */
 
-/** @return array{company: Company, job: string, token: string} */
+/** @return array{company: Company, customer: string, job: string, token: string} */
 function portalPageScene(string $title = 'Koupelna Horáková'): array
 {
     $company = Companies::create('Podlahy Hájek');
@@ -22,7 +22,7 @@ function portalPageScene(string $title = 'Koupelna Horáková'): array
     $customer = People::create($company, 'Jana Horáková', '+420777000111');
     $job = Jobs::create($company, $customer, $title);
 
-    return ['company' => $company, 'job' => $job, 'token' => app(PortalLinks::class)->issue(Rules::tradesman($company), $job, $customer)];
+    return ['company' => $company, 'customer' => $customer, 'job' => $job, 'token' => app(PortalLinks::class)->issue(Rules::tradesman($company), $job, $customer)];
 }
 
 /** Stránka neplatného odkazu: stejná pro každý důvod, bez údajů firmy a zakázky. */
@@ -46,6 +46,15 @@ it('odkaz ukáže zákazníkovi jeho zakázku pod jménem řemeslníka a nic ciz
         ->assertSee(['Karel Hájek', 'Zakázka: Koupelna Horáková'])
         ->assertDontSee(['Kuchyň Malý', 'Petr Malý', $scene['token'], 'Napsat řemeslníkovi'])
         ->assertDontSee('<script', escape: false)->assertDontSee('<a ', escape: false);
+});
+
+it('odkaz ukáže svou zakázku, ne jinou zakázku téhož zákazníka', function () {
+    $scene = portalPageScene();
+    $terrace = Jobs::create($scene['company'], $scene['customer'], 'Terasa Horáková');
+    $terraceToken = app(PortalLinks::class)->issue(Rules::tradesman($scene['company']), $terrace, $scene['customer']);
+
+    $this->get('/p/'.$scene['token'])->assertOk()->assertSee('Zakázka: Koupelna Horáková')->assertDontSee('Terasa');
+    $this->get('/p/'.$terraceToken)->assertOk()->assertSee('Zakázka: Terasa Horáková')->assertDontSee('Koupelna');
 });
 
 it('odpověď portálu nejde do cache, nepředává adresu dál, není k indexování a nenastavuje cookie', function (bool $valid) {

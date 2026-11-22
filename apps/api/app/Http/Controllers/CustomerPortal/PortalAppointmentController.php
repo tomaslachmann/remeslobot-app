@@ -4,12 +4,10 @@ namespace App\Http\Controllers\CustomerPortal;
 
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Actions\Outcome;
-use App\Domain\Actions\Result;
 use App\Domain\CustomerPortal\Appointments\PortalAppointmentRequests;
+use App\Domain\CustomerPortal\Appointments\Steps\PortalStepInput;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Support\Time\IsoTimeRange;
-use App\Support\Time\TimeRange;
-use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -17,58 +15,31 @@ use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Str;
 
 /**
- * Kroky s termínem ze stránky portálu (#35): potvrdit, zrušit, přesunout a po uvolnění vybrat nový čas.
- * Portál nemá relaci ani cookie, takže ani CSRF token: oprávnění je token v cestě, dvojí odeslání chytí
- * klíč idempotence ze skrytého pole a souběžnou změnu verze z vykreslené stránky (rozhodnutí
- * orchestrátora 22. 11. 2026, ADR 0047). Hotový krok přesměruje zpět na stránku; neprovedený ji vykreslí
- * znovu s textem pro zákazníka podle kódu odmítnutí (`lang/cs/portal.php`), nikdy s důvodem akce psaným
- * pro parťáka nebo řemeslníka: konflikt verze 409, odmítnutí a nečitelný vstup 422 (jako `ActionFailure`).
- *
- * TODO(#35): token je zatím v `action` formulářů; navazující PR posílá kroky bez `action` na `/p/{token}`.
+ * Kroky s termínem ze stránky portálu (#35): formulář bez `action` posílá POST na tutéž adresu
+ * `/p/{token}` a nese krok, termín, klíč idempotence a verzi ve skrytých polích; token je jen v adrese
+ * (rozhodnutí orchestrátora 22. 11. 2026, ADR 0047). Portál nemá relaci ani cookie, takže ani CSRF token:
+ * oprávnění je token v cestě, dvojí odeslání chytí klíč a souběžnou změnu verze z vykreslené stránky.
+ * Hotový krok přesměruje zpět na stránku; neprovedený ji vykreslí znovu s textem pro zákazníka podle
+ * kódu odmítnutí (`lang/cs/portal.php`), nikdy s důvodem akce psaným pro parťáka nebo řemeslníka:
+ * konflikt verze 409, odmítnutí a nečitelný vstup 422 (jako `ActionFailure`).
  */
 final readonly class PortalAppointmentController
 {
     public function __construct(private PortalAppointmentRequests $requests, private PortalLinks $links) {}
 
-    public function confirm(Request $request, string $token, string $appointment): Response|RedirectResponse
-    {
-        return $this->respond($token, $request, fn (string $key, int $version) => $this->requests->confirm($token, $appointment, $version, $key));
-    }
-
-    public function cancel(Request $request, string $token, string $appointment): Response|RedirectResponse
-    {
-        return $this->respond($token, $request, fn (string $key, int $version) => $this->requests->cancel($token, $appointment, $version, $key));
-    }
-
-    public function move(Request $request, string $token, string $appointment): Response|RedirectResponse
-    {
-        return $this->respondAt($token, $request, fn (string $key, int $version, TimeRange $during) => $this->requests->move($token, $appointment, $version, $during, $key));
-    }
-
-    public function pick(Request $request, string $token, string $appointment): Response|RedirectResponse
-    {
-        return $this->respondAt($token, $request, fn (string $key, int $version, TimeRange $during) => $this->requests->pick($token, $appointment, $during, $key));
-    }
-
-    /** @param Closure(string, int, TimeRange): ?Result $step */
-    private function respondAt(string $token, Request $request, Closure $step): Response|RedirectResponse
-    {
-        $during = IsoTimeRange::fromFields($request->only(['starts_at', 'ends_at']));
-
-        return $during === null
-            ? $this->page($token, 'invalid_times', 422)
-            : $this->respond($token, $request, fn (string $key, int $version) => $step($key, $version, $during));
-    }
-
-    /** @param Closure(string, int): ?Result $step */
-    private function respond(string $token, Request $request, Closure $step): Response|RedirectResponse
+    public function step(Request $request, string $token): Response|RedirectResponse
     {
         $key = $request->string('key')->toString();
         if (! Str::isUuid($key)) {
             return $this->page($token, 'stale_page', 422);
         }
+        $times = $request->only(['starts_at', 'ends_at']);
+        $during = IsoTimeRange::fromFields($times);
+        if ($times !== [] && $during === null) {
+            return $this->page($token, PortalStepInput::INVALID_TIMES, 422);
+        }
         try {
-            $result = $step('portal:'.$key, $request->integer('version'));
+            $result = $this->requests->run($token, $request->string('step')->toString(), $request->string('appointment')->toString(), 'portal:'.$key, $request->integer('version'), $during);
         } catch (IdempotencyKeyConflict) {
             // Klíč už nese jiný krok nebo se týž právě provádí (formulář odeslaný z jiné, starší stránky).
             return $this->page($token, 'stale_page', 422);
@@ -91,6 +62,6 @@ final readonly class PortalAppointmentController
 
         return $page === null
             ? response()->view('portal.invalid', [], 404)
-            : response()->view('portal.page', ['page' => $page, 'token' => $token, 'notice' => __(Lang::has($notice) ? $notice : 'portal.rejection.default')], $status);
+            : response()->view('portal.page', ['page' => $page, 'notice' => __(Lang::has($notice) ? $notice : 'portal.rejection.default')], $status);
     }
 }

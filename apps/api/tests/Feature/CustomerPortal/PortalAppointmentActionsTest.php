@@ -37,7 +37,7 @@ function portalStepToken(Appointments $scene, bool $viaContact = false): string
 /** @param array<string, mixed> $fields */
 function portalStep(string $token, string $appointmentId, string $step, array $fields = []): TestResponse
 {
-    return test()->post("/p/{$token}/appointments/{$appointmentId}/{$step}", [...['key' => (string) Str::uuid7()], ...$fields]);
+    return test()->post("/p/{$token}", [...['key' => (string) Str::uuid7(), 'step' => $step, 'appointment' => $appointmentId], ...$fields]);
 }
 
 /** @return array{starts_at: string, ends_at: string} */
@@ -195,3 +195,13 @@ it('odmítnutí akce zákazník vidí jen jako svůj text, bez pokynu pro parť�
     'čas jiného domluveného termínu' => ['2026-11-12 09:00', 'Ten čas už není volný', 'v kalendáři'],
     'čas před lhůtou na potvrzení' => ['2026-11-10 09:00', 'Ten čas už nejde nabídnout', 'Dřívější čas domluví'],
 ]);
+
+it('neznámý krok se neprovede a dá stránku neplatného odkazu', function () {
+    $scene = Appointments::scene();
+    $token = portalStepToken($scene);
+    $id = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+
+    portalStep($token, $id, 'decline', ['version' => $scene->load($id)->version])->assertNotFound()->assertSee('Tento odkaz už neplatí');
+
+    expect($scene->load($id)->state)->toBe(AppointmentState::Agreed);
+});

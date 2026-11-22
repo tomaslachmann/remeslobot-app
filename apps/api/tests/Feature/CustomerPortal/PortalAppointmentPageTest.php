@@ -21,7 +21,7 @@ function portalAppointmentToken(Appointments $scene, ?string $jobId = null): str
 /** Kolik formulářů kroku `$step` stránka nabízí. */
 function portalSteps(TestResponse $response, string $step): int
 {
-    return substr_count((string) $response->content(), '/'.$step.'"');
+    return substr_count((string) $response->content(), 'name="step" value="'.$step.'"');
 }
 
 it('čekající termín říká, dokdy zákazník dostane odpověď, a nabídne stažení žádosti i přesun', function () {
@@ -87,6 +87,15 @@ it('každý formulář karty nese vlastní klíč idempotence', function () {
     preg_match_all('/name="key" value="([^"]+)"/', (string) $this->get('/p/'.portalAppointmentToken($scene))->content(), $keys);
 
     expect($keys[1])->toHaveCount(3)->and(array_unique($keys[1]))->toHaveCount(3);
+});
+
+it('formuláře kroků jsou bez action a token v HTML stránky není', function () {
+    $scene = Appointments::scene();
+    $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    $token = portalAppointmentToken($scene);
+
+    $this->get('/p/'.$token)->assertOk()->assertSee('<form method="post">', false)
+        ->assertDontSee([$token, 'action='], false);
 });
 
 it('zrušený termín jen oznámí, že je zrušený', function () {

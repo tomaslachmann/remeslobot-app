@@ -7,6 +7,7 @@ use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
+use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\SearchAnswer\SearchAnswerCheck;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
@@ -245,7 +246,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([PersonSubject::class, JobSubject::class, TradesmanSubject::class, NoSubject::class], self::REMEMBER_SUBJECTS);
         $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, AcceptedTimeClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class, AgreementClaim::class, TradesmanSaidClaim::class], self::CLAIM_KINDS);
         $this->app->tag([TomorrowConfirmOffer::class, ReceiptConfirmationOffer::class, AppointmentConfirmedOffer::class, StillConfirmingOffer::class], self::TEMPLATE_OFFERS);
-        $this->app->tag([CustomerReplyCheck::class, SearchAnswerCheck::class, ConversationAnswerCheck::class, DictatedMessageCheck::class], self::CHECK_KINDS);
+        $this->app->tag([CustomerReplyCheck::class, SearchAnswerCheck::class, ConversationAnswerCheck::class, DictatedMessageCheck::class, InitiatedMessageCheck::class], self::CHECK_KINDS);
         $this->app->tag([ModeAllowlistStep::class, SourceStep::class, ToolInputStep::class, CharsetStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class, SilentCustomerStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([

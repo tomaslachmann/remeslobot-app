@@ -789,7 +789,7 @@ _Kód_: ClaimCheck
 _Avoid_: validace textu
 
 **Druh kontroly**:
-Čí slova kontrola tvrzení posuzuje a co v nich hledá: instrukce, úvod dat a jméno, pod kterým je volání v záznamech. Druhy jsou odpověď zákazníkovi, věta hledání v šuplíku, odpověď řemeslníkovi v rozhovoru, která nese součet peněz, a zpráva zákazníkovi z diktátu řemeslníka, kterou porovná s tím, co řemeslník řekl, a zastaví, co neřekl; volání modelu a výstup s nálezy mají všechny druhy společné.
+Čí slova kontrola tvrzení posuzuje a co v nich hledá: instrukce, úvod dat a jméno, pod kterým je volání v záznamech. Druhy jsou odpověď zákazníkovi, věta hledání v šuplíku, odpověď řemeslníkovi v rozhovoru, která nese součet peněz, zpráva zákazníkovi z diktátu řemeslníka, kterou porovná s tím, co řemeslník řekl, a zastaví, co neřekl, a zpráva, kterou parťák zákazníkovi zahajuje sám z myšlení, kde vedle ceny, termínu, slevy, slibu a dostupnosti hledá i stav věci bez opory (#1281); volání modelu a výstup s nálezy mají všechny druhy společné.
 _Kód_: CheckKind
 _Avoid_: typ kontroly, režim kontroly
 

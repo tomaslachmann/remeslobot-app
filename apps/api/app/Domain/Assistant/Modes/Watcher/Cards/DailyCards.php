@@ -5,7 +5,9 @@ namespace App\Domain\Assistant\Modes\Watcher\Cards;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TurnOrigins;
-use App\Domain\Proposals\Types\Notice\NoticeType;
+use App\Domain\Proposals\Types\DecisionCardType;
+use App\Domain\Proposals\Types\ProposalType;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Time\LocalDate;
 use Illuminate\Support\Facades\Config;
 
@@ -14,18 +16,16 @@ use Illuminate\Support\Facades\Config;
  * (Recommended)“. Karty, které Hlídač sám založí řemeslníkovi, mají denní strop, zbytek jde do večerní porady.
  * Je to pojistka, ne pravidlo, kdy se ozvat.
  *
- * Karta je návrh, který založil myslící tah ({@see TurnOrigins::thinkingAmong()}), i z porady. Oznámení
- * ({@see NoticeType}) se nepočítá a otázka „Poslat i tak“ nad stropem zpráv taky ne, protože ji zakládá kód bez tahu
- * (rozhodnutí orchestrátora 22. 11. 2026). Den je kalendářní den firmy podle vzniku karty.
- *
- * Strop drží dvě vrstvy: stráž podnětů `company_daily_cards` sloučí nad stropem podnět do večerní porady a krok
- * brány `card_cap` odmítne další kartu i uprostřed tahu a v poradě. Večerní uzávěrka („3 až 5 věcí k potvrzení“,
- * #76) je tím omezená taky: nad stropem nové karty nezakládá a zbytek řekne v uzávěrce oznámením.
- * Čte v `CompanyContext::run()` volajícího.
+ * Karta je návrh druhu, který čeká na rozhodnutí řemeslníka ({@see DecisionCardType}), založený myslícím tahem
+ * ({@see TurnOrigins::thinkingAmong()}), i z porady. Oznámení se nepočítá a otázka „Poslat i tak“ nad stropem zpráv
+ * taky ne, protože ji zakládá kód bez tahu (rozhodnutí orchestrátora 22. 11. 2026). Nástupce karty (`supersedes_id`)
+ * kartu nepřidává. Den je kalendářní den firmy podle vzniku karty. Strop vynucuje {@see DailyCardCap} tam, kde karta
+ * vzniká. Večerní uzávěrka („3 až 5 věcí k potvrzení“, #76) je tím omezená taky: nad stropem karty nezakládá
+ * a zbytek řekne v uzávěrce oznámením. Čte v `CompanyContext::run()` volajícího.
  */
 final readonly class DailyCards
 {
-    public function __construct(private TurnOrigins $origins) {}
+    public function __construct(private TurnOrigins $origins, private ProposalTypes $types) {}
 
     /** Strop karet na firmu a den (`assistant.cues.company_daily_cards`). */
     public static function cap(): int
@@ -37,10 +37,12 @@ final readonly class DailyCards
     public function on(LocalDate $date): int
     {
         $day = Company::current()->timezone->days($date, $date);
+        $cards = array_map(fn (ProposalType $type) => $type->name(), array_filter($this->types->all(), fn (ProposalType $type) => $type instanceof DecisionCardType));
         /** @var list<string> $turns */
         $turns = Proposal::query()
             ->whereNotNull('turn_id')
-            ->where('type', '<>', NoticeType::NAME)
+            ->whereNull('supersedes_id')
+            ->whereIn('type', array_values($cards))
             ->where('created_at', '>=', $day->start)
             ->where('created_at', '<', $day->end)
             ->pluck('turn_id')

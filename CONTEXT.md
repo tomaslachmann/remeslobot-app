@@ -825,8 +825,8 @@ Když se parťák nad subjektem za den zamyslel tolikrát, kolik dovoluje strop,
 _Kód_: CueVerdict::batch
 
 **Denní strop karet**:
-Hlídač za den založí řemeslníkovi nejvýš 5 karet ve firmě, včetně porad. Je to pojistka, ne pravidlo, kdy se ozvat. Nad stropem se podnět sloučí do večerní porady a další otázku řemeslníkovi parťák nezaloží ani uprostřed tahu. Večerní porada pak zbytek řekne v uzávěrce. Oznámení řemeslníkovi a otázka „Poslat i tak“ nad stropem zpráv se nepočítají.
-_Kód_: DailyCards, stráž `company_daily_cards`, krok brány `card_cap`, `assistant.cues.company_daily_cards`
+Hlídač za den založí řemeslníkovi nejvýš 5 karet ve firmě, včetně porad. Je to pojistka, ne pravidlo, kdy se ozvat. Strop hlídá místo, kde karta vzniká: myslící tah na plném stropu proběhne dál (zprávu zákazníkovi, oznámení i úpravu zápisu smí), jen karta nevznikne a věc dostane nejbližší čekající večerní porada. Ta pak zbytek řekne v uzávěrce. Oznámení řemeslníkovi a otázka „Poslat i tak“ nad stropem zpráv se nepočítají.
+_Kód_: DailyCards, DailyCardCap (port TurnCardCap), DecisionCardType, `assistant.cues.company_daily_cards`
 _Avoid_: strop zpráv (ten drží zprávy zákazníkovi), denní strop tahů (ten drží odpovědi zákazníkovi)
 
 **Myslící tah**:

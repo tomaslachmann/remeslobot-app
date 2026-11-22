@@ -8,8 +8,6 @@ use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Company\Company;
-use App\Domain\Documents\Totals\SpokenAmount;
-use App\Domain\Documents\Totals\TaxNote;
 use App\Domain\Documents\VatModes\VatMode;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
@@ -129,7 +127,7 @@ final readonly class QuoteClaim implements ClaimKind, ConfirmUntilGranted
     {
         $quote = $this->shownTo($claim, $script);
         $revision = $quote === null ? null : self::standingRevision($quote);
-        $total = $revision === null ? null : self::total($revision);
+        $total = $revision === null ? null : $revision->spokenPayable();
 
         return $quote === null || $revision === null || $total === null ? null : [$quote, $revision, $total];
     }
@@ -145,17 +143,5 @@ final readonly class QuoteClaim implements ClaimKind, ConfirmUntilGranted
         $lapsed = $revision !== null && $quote->state === Quote::SENT && $revision->lapsedOn(Company::current()->today());
 
         return $lapsed ? null : $revision;
-    }
-
-    /**
-     * Částka k úhradě ze součtů verze, jak ji čte člověk, a jak je to s daní; `null` = verze částku nemá,
-     * nebo o dani nejde říct pravdivou větu ({@see TaxNote::of()}).
-     */
-    private static function total(QuoteRevision $revision): ?string
-    {
-        $payable = $revision->totals['payable'] ?? null;
-        $taxNote = TaxNote::of($revision->totals);
-
-        return is_int($payable) && $taxNote !== null ? SpokenAmount::of($payable, $revision->currency).$taxNote : null;
     }
 }

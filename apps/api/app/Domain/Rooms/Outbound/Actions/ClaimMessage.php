@@ -52,7 +52,8 @@ use LogicException;
  *   řemeslník schválil, ji kód tiše nezahodí: zeptá se ho znovu (viz `ask`), pokud by zpráva
  *   s jeho souhlasem vůbec mohla odejít ({@see Recheck::askOnRetry()});
  * - zákaz kontaktu (#1038) zapnutý po zařazení: zpráva s původem, který ho drží, se stáhne s důvodem
- *   {@see self::CONTACT_REFUSED} bez otázky ({@see CustomerStop}), hned, ještě před tichými hodinami;
+ *   {@see self::CONTACT_REFUSED} bez otázky ({@see CustomerStop}), hned, ještě před tichými hodinami; stejně dohoda
+ *   „nikdy nezahajuj“ uzavřená po zařazení ({@see self::AGREEMENT_FORBIDS}, #260);
  * - režim „mluvím jen já“ zapnutý po zařazení (#1175): zpráva, která v něm ven nesmí (`allowed_when_silent`
  *   z obsahu, {@see QueueMessage}), se stáhne s důvodem {@see self::SILENT_MODE} a otázkou téhož jména; ta podle
  *   původu zprávy rozhodne o kartě pro řemeslníka a šabloně předání (jako krok brány `silent_customer`);
@@ -95,6 +96,12 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
      */
     public const string CONTACT_REFUSED = 'contact_refused';
 
+    /**
+     * Zahajovanou zprávu zakazuje platná dohoda „nikdy nezahajuj“ (#260): kód odmítnutí při zařazení i důvod stažení při
+     * převzetí, bez otázky řemeslníkovi; dohodu dal on ({@see CustomerStop::agreement()}).
+     */
+    public const string AGREEMENT_FORBIDS = 'agreement_forbids';
+
     /** Jiná zpráva parťáka kanálu se odesílá a o oznámení AI se rozhodne až po ní: zpráva zůstane ve frontě. */
     public const string AWAITS_DISCLOSURE = 'awaits_disclosure';
 
@@ -132,7 +139,8 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         $today = (string) Company::current()->timezone->localDate($now);
         // Zákaz kontaktu (#1038) zapnutý po zařazení: hned, pro každý původ, který ho drží, a bez otázky; stáří, přeověření
         // ani tiché hodiny se pak řemeslníka na zprávu, která odejít nemůže, neptají ({@see CustomerStop::refusal()}).
-        $refused = CustomerStop::refusal($message->room_id, $origin);
+        // Dohoda „nikdy nezahajuj“ uzavřená po zařazení (#260) stejně: hned a bez otázky.
+        $refused = CustomerStop::refusal($message->room_id, $origin) ?? CustomerStop::agreement($message->room_id, $origin, $message->template);
         if ($refused !== null) {
             return $this->withdraw($context, $message, $refused->reason, $refused->ask, $today);
         }

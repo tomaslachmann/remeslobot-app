@@ -100,7 +100,7 @@ it('vstup dohody ověří druh, rozsah, parametry, původ a větu', function (ar
     'tón s parametry' => [['params' => ['formal' => true]], 'invalid_rule_params'],
     'nikdy nezahajuj bez forbids' => [['kind' => 'never_initiate'], 'invalid_rule_params'],
     'forbids není ano/ne' => [['kind' => 'never_initiate', 'params' => ['forbids' => 'yes']], 'invalid_rule_params'],
-    'forbids s dalším parametrem' => [['kind' => 'never_initiate', 'params' => ['forbids' => true, 'area' => 'money']], 'invalid_rule_params'],
+    'forbids s neznámým parametrem' => [['kind' => 'never_initiate', 'params' => ['forbids' => true, 'channel' => 'sms']], 'invalid_rule_params'],
     'neznámý původ' => [['origin' => 'customer'], 'invalid_rule_origin'],
     'původ ze sloučení lidí' => [['origin' => 'person_merge'], 'invalid_rule_origin'],
     'původ bez UUID' => [['originRef' => 'zprava-1'], 'invalid_rule_origin'],

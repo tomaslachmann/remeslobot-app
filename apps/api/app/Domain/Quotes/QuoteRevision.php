@@ -3,6 +3,8 @@
 namespace App\Domain\Quotes;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Documents\Totals\TaxNote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Support\Tenancy\BelongsToCompany;
 use App\Support\Time\LocalDate;
@@ -106,14 +108,40 @@ final class QuoteRevision extends Model
         return $until !== null && $until->compare($today) < 0;
     }
 
+    /**
+     * Částka k úhradě ze snímku verze, jak ji čte člověk, s větou o dani („8 470 Kč s DPH“); `null` = verze
+     * částku nemá, nebo o dani nejde říct pravdivou větu ({@see TaxNote::of()}). Sdílí ji parťák i portál.
+     */
+    public function spokenPayable(): ?string
+    {
+        $payable = $this->totals['payable'] ?? null;
+        $taxNote = TaxNote::of($this->totals);
+
+        return is_int($payable) && $taxNote !== null ? SpokenAmount::of($payable, $this->currency).$taxNote : null;
+    }
+
     /** @return list<array<string, mixed>> */
     public function lines(): array
     {
+        return self::linesOf([$this->id])[$this->id] ?? [];
+    }
+
+    /**
+     * Položky verzí `$revisionIds` v pořadí položek jedním dotazem (stránka s víc nabídkami); verze bez položek
+     * ve výsledku není.
+     *
+     * @param  list<string>  $revisionIds
+     * @return array<string, list<array<string, mixed>>> podle ID verze
+     */
+    public static function linesOf(array $revisionIds): array
+    {
         $lines = [];
-        foreach (DB::table('quote_lines')->where('revision_id', $this->id)->orderBy('position')->get() as $row) {
+        foreach (DB::table('quote_lines')->whereIn('revision_id', $revisionIds)->orderBy('position')->get() as $row) {
             /** @var array<string, mixed> $attributes Sloupce vrácené databází mají textové názvy. */
             $attributes = get_object_vars($row);
-            $lines[] = $attributes;
+            if (is_string($attributes['revision_id'] ?? null)) {
+                $lines[$attributes['revision_id']][] = $attributes;
+            }
         }
 
         return $lines;

@@ -50,6 +50,9 @@ use Tests\Support\Outbound\ReminderTemplate;
  * otázek než strop karet a víc událostí než místností, takže aspoň jedna místnost dostane přes dva tahy víc pokusů
  * o zprávu než strop zpráv.
  *
+ * Po každém tahu doběhne log událostí ({@see Turns::drainEvents()}), takže reakce kódu (otázky bez tahu, oznámení,
+ * podněty z událostí) vzniknou jako v provozu.
+ *
  * Čas běží přes {@see Outbound::at()}, které posune hodiny PHP i databáze (`travelTo` hodiny databáze neposune).
  * Pořadí dne: ranní porada v 7:00, události od 8 do 17 h, večerní porada v 18:00; víkend bez událostí.
  *
@@ -189,6 +192,9 @@ final class SilenceSimulation
                 Outbound::dispatch();
             }
         }
+        // Konzumenti logu běží jako v provozu: zprávu staženou stropem zpráv dostane řemeslník jako „Poslat i tak“,
+        // další otázky a oznámení z kódu i podněty z událostí vzniknou stejně.
+        Turns::drainEvents();
     }
 
     /** Otázka řemeslníkovi přes bránu, rozhodnutí a nástroj jako v jádru tahu (`ToolCalls`), bez deníku tahu. */

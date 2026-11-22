@@ -21,12 +21,6 @@ Route::get('/p/{token}', [CustomerPortalController::class, 'show'])->withoutMidd
 Route::post('/p/{token}', [PortalAppointmentController::class, 'step'])->withoutMiddleware('web')
     ->middleware([KeepUrlPrivate::class, 'throttle:'.RateLimits::PORTAL])->name('portal.step');
 
-// Kroky s termínem ze stránky portálu (#35): stejné hlavičky a limit jako stránka, bez relace, a proto bez CSRF.
-foreach (['confirm', 'cancel', 'move', 'pick'] as $step) {
-    Route::post("/p/{token}/appointments/{appointment}/{$step}", [PortalAppointmentController::class, $step])->withoutMiddleware('web')
-        ->middleware([KeepUrlPrivate::class, 'throttle:'.RateLimits::PORTAL])->name("portal.appointment.{$step}");
-}
-
 // Výloha je záložní trasa: `/{slug}` se zkouší až po všech ostatních, takže jednosegmentové
 // trasy registrované později (`then:`, testy) nepřebírá.
 Route::get('/{slug}', [StorefrontController::class, 'show'])->name('storefront.show')->fallback();

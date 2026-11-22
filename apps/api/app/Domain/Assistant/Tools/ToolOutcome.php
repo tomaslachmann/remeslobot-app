@@ -8,6 +8,7 @@ use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Rooms\Outbound\CheckedReply;
+use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 
 /**
  * Výsledek volání nástroje: instruktivní text pro model, i při odmítnutí (návrh §1.3), a odkazy
@@ -63,13 +64,25 @@ final readonly class ToolOutcome
          */
         public array $touched = [],
         /**
-         * Šablona zprávy (jméno z registru `MessageTemplates`), kterou volání posílá zákazníkovi místo
-         * odpovědi, třeba šablona předání u samotného tvrzení `handoff` (#1069). Nástroj ji neposílá,
-         * pošle ji režim, který zákazníkovi odpovídá ({@see TurnMode::handOver()}), pod klíčem odvozeným
-         * z klíče volání. U kteréhokoli nástroje je to odpověď tahu: druhá odpověď ani šablona zálohy po
-         * ní neodejde (`ReplyCustomerTool::replied()`).
+         * Šablona zprávy (jméno z registru `MessageTemplates`), kterou volání posílá zákazníkovi, třeba šablona předání
+         * u samotného tvrzení `handoff` (#1069), nebo šablona, kterou zákazníkovi zahajuje myšlení (`send_customer_template`,
+         * #227). Nástroj ji neposílá, pošle ji režim ({@see TurnMode::handOver()}) pod klíčem odvozeným z klíče volání
+         * ({@see $templateKey}). V režimu zákazník je to odpověď tahu: druhá odpověď ani šablona zálohy po ní neodejde
+         * (`ReplyCustomerTool::replied()`); myšlení pošle nejvýš jednu zprávu na tah.
          */
         public ?string $template = null,
+        /**
+         * Tvrzení šablony {@see $template} ze záznamů, která ověřilo volání (šablona, kterou zákazníkovi zahajuje
+         * myšlení, #227). Šablonu s nimi vykreslí a pošle režim přes `MessageTemplates::render()`; bez šablony je prázdné.
+         *
+         * @var list<TemplateClaim>
+         */
+        public array $templateClaims = [],
+        /**
+         * Klíč zprávy se šablonou {@see $template}, když ho volání určuje samo: myšlení ho skládá z klíče volání a ID
+         * termínu, ať zprávu podle něj zastaví přeověření před odesláním (#227). `null` = klíč z klíče volání.
+         */
+        public ?string $templateKey = null,
         /**
          * Věta, kterou volání nechává řemeslníkovi v jeho Rozhovoru (Hlídač po stažení vlastní karty, #1171). Píše ji
          * model, nástroj ji jen podá; zapíše ji režim, který do rozhovoru sám nemluví ({@see TurnMode::handOver()}),
@@ -149,6 +162,8 @@ final readonly class ToolOutcome
             reachedTradesman: $reachedTradesman ?? $this->reachedTradesman,
             touched: $touched ?? $this->touched,
             template: $this->template,
+            templateClaims: $this->templateClaims,
+            templateKey: $this->templateKey,
             conversationNote: $this->conversationNote,
         );
     }

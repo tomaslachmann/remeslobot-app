@@ -10,6 +10,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\Verdict;
 use App\Domain\CustomerPortal\Actions\RevokePortalLink;
 use App\Domain\CustomerPortal\Internal\Actions\IssuePortalLink;
+use App\Domain\CustomerPortal\Page\PortalPage;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobStatusPolicy;
@@ -82,6 +83,14 @@ final readonly class PortalLinks
 
             return $link !== null && $job !== null && $this->jobStillOpen($job) && PortalLink::isRecipient($job, $link->person_id) ? $link : null;
         });
+    }
+
+    /** Co ukáže stránka portálu k tokenu z URL, nebo `null` pro neplatný odkaz ({@see open()}). */
+    public function page(string $token): ?PortalPage
+    {
+        $link = $this->open($token);
+
+        return $link === null ? null : PortalPage::of($link);
     }
 
     /**

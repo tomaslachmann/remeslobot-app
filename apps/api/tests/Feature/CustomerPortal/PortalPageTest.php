@@ -41,11 +41,11 @@ it('odkaz ukáže zákazníkovi jeho zakázku pod jménem řemeslníka a nic ciz
     $other = People::create($scene['company'], 'Petr Malý', '+420777000333');
     Jobs::create($scene['company'], $other, 'Kuchyň Malý');
 
+    // Odkaz na výlohu tu není: výloha by zákazníka neznala a založila nový rozhovor (review #1361).
     $this->get('/p/'.$scene['token'])->assertOk()
-        ->assertSee(['Karel Hájek', 'Zakázka: Koupelna Horáková', 'Napsat řemeslníkovi'])
-        ->assertSee('href="'.route('storefront.show', ['slug' => $scene['company']->slug]).'"', escape: false)
-        ->assertDontSee(['Kuchyň Malý', 'Petr Malý', $scene['token']])
-        ->assertDontSee('<script', escape: false);
+        ->assertSee(['Karel Hájek', 'Zakázka: Koupelna Horáková'])
+        ->assertDontSee(['Kuchyň Malý', 'Petr Malý', $scene['token'], 'Napsat řemeslníkovi'])
+        ->assertDontSee('<script', escape: false)->assertDontSee('<a ', escape: false);
 });
 
 it('odpověď portálu nejde do cache, nepředává adresu dál, není k indexování a nenastavuje cookie', function (bool $valid) {
@@ -92,5 +92,11 @@ it('otevírání portálu z jedné adresy má limit', function () {
         $this->get('/p/neplatny-'.$attempt)->assertNotFound();
     }
 
-    $this->get('/p/'.$scene['token'])->assertStatus(429)->assertDontSee(['Karel Hájek', 'Koupelna']);
+    $response = $this->get('/p/'.$scene['token'])->assertStatus(429)->assertDontSee(['Karel Hájek', 'Koupelna']);
+
+    // Hlavičky proti úniku URL dává trasa před `throttle`, takže je má i odpověď 429.
+    expect($response->headers->get('Cache-Control'))->toContain('no-store')->toContain('private')
+        ->and($response->headers->get('Referrer-Policy'))->toBe('no-referrer')
+        ->and($response->headers->get('X-Robots-Tag'))->toBe('noindex, nofollow')
+        ->and($response->headers->getCookies())->toBe([]);
 });

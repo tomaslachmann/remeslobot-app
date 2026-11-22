@@ -58,6 +58,7 @@ use App\Domain\Proposals\Types\Question\Contents\CustomerNote\CustomerNoteConten
 use App\Domain\Proposals\Types\Question\Contents\CustomerNote\CustomerNoteTrace;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Proposals\Types\Question\Contents\InitiatedLimit\InitiatedLimitContent;
+use App\Domain\Proposals\Types\Question\Contents\Learning\LearningContent;
 use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
 use App\Domain\Proposals\Types\Question\Contents\WeekendReminders\WeekendRemindersContent;
 use App\Domain\Proposals\Types\Question\QuestionContent;
@@ -97,7 +98,7 @@ final class ProposalsServiceProvider extends ServiceProvider
         $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, SendOverInitiatedLimitCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, DeclineAppointmentCommand::class, ReleaseLostCollisionCommand::class, ExtendAppointmentHoldCommand::class, ProposeAppointmentTimeCommand::class, ChainCommand::class, WeekendRemindersCommand::class, RememberCustomerNoteCommand::class, AssignRoomCommand::class, AgreeRuleCommand::class], self::COMMANDS);
         $this->app->tag([RoomSubject::class, FileSubject::class, AppointmentSubject::class, ConversationSubject::class, JobSubject::class], self::SUBJECTS);
         // Pořadí obsahů je pořadí variant `payload` otázky v kontraktu API (#558).
-        $this->app->tag([TextContent::class, CustomerNoteContent::class, WeekendRemindersContent::class, InitiatedLimitContent::class, HandoffContent::class, RequestContent::class, TimeContent::class, UnconfirmedContent::class, CollisionContent::class, OfferCollisionContent::class], self::QUESTION_CONTENTS);
+        $this->app->tag([TextContent::class, CustomerNoteContent::class, WeekendRemindersContent::class, InitiatedLimitContent::class, HandoffContent::class, RequestContent::class, TimeContent::class, UnconfirmedContent::class, CollisionContent::class, OfferCollisionContent::class, LearningContent::class], self::QUESTION_CONTENTS);
 
         $this->app->tag([WrittenReply::class, TemplateReply::class], self::REPLY_CONTENTS);
 

@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -38,6 +39,7 @@ use Tests\Support\Risk\GrantedAreas;
  * | Situace | Výsledek |
  * |---|---|
  * | zákazník podržel termín, Bára si naplánuje návrat na úterý 9:00 | plánovač v 9:00 vzbudí Hlídače; řemeslník dostane oznámení, zákazník „pořád ověřuju“ s lhůtou |
+ * | podržení od Báry, u řemeslníka k němu čeká karta | oznámení vedle karty projde (výjimka z „neptej se znovu“), druhá otázka nevznikne (review #1351 L2) |
  *
  * TODO(#232): eval případy tabulky #41 (připomínky řemeslníkovi, večerní podržení bez připomínek ve 17:00 a 20:00,
  * `still_confirming` ráno, nic po potvrzení).
@@ -90,4 +92,23 @@ it('návrat k termínu, který čeká na řemeslníka: řemeslník dostane přip
         ->and(Outbound::message($scene->company, $still[0]->id))
         ->status->toBe(OutboundStatus::Sent)
         ->body->toEndWith('Termín ve středu 11. listopadu v 9:00 pro vás pořád ověřuju s řemeslníkem. Ozvu se vám nejpozději v úterý 10. listopadu ve 12:00.');
+});
+
+it('podržení od Báry s čekající kartou: připomínka oznámením projde vedle karty a druhá otázka nevznikne', function () {
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
+    Turns::drainEvents();
+    $cards = fn (string $type) => CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', $type)->where('status', ProposalStatus::Pending)->count());
+    $waiting = $cards('question');
+    Outbound::at('2026-11-10 09:00');
+    $reminder = 'Novákovi pořád čeká potvrzení termínu ve středu v 9:00, lhůta je dnes ve 12:00.';
+
+    WatcherThoughts::cue($scene);
+    $model = WatcherThoughts::think($scene, Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => $reminder], id: 'call_notice'));
+
+    expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and($waiting)->toBe(1)
+        ->and(ReplyTurns::results($model)[0][1])->toBeFalse()
+        ->and($cards('question'))->toBe(1)
+        ->and(CompanyContext::run($scene->company->id, fn () => Proposal::query()->whereNotNull('turn_id')->where('type', 'notice')->pluck('payload')->map(fn (array $payload) => $payload['text'] ?? null)->all()))->toBe([$reminder]);
 });

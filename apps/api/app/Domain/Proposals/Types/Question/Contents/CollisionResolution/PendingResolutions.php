@@ -18,9 +18,7 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * Nástroj se ptá předem ({@see self::of()}), ať model dostane čekající kartu. Založení karty to ověří znovu pod
  * zámkem řádků obou termínů v transakci založení ({@see self::requireNoneLocked()}), takže dva souběžné myslící tahy
- * nad místnostmi téže srážky dvě karty nezaloží.
- *
- * TODO(#352): otázku srážky z kódu (`TradesmanQuestions`, subjekt termín) tohle nevidí; část 4 ji ruší.
+ * nad místnostmi téže srážky dvě karty nezaloží. Otázku srážky z kódu od části 4a nic nezakládá (#352).
  */
 final readonly class PendingResolutions
 {

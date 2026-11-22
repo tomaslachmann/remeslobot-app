@@ -11,24 +11,19 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Room;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
-use App\Support\Time\IsoTimeRange;
-use App\Support\Time\TimeRange;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
-use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms\RecordingOutbound;
 
 /*
- * Otázky a připomínky k termínům z logu podle review PR #185: konzument nesmí na legitimní
- * změnu stavu selhat, otázky k termínu, který už nečeká, parťák stáhne, a připomínka zákazníkovi
- * jde trvale zapojeným portem odchozích zpráv (#36); odmítnutí firmu neodloží. Bez obalující
- * transakce.
+ * Otázky a připomínky k termínům z logu podle review PR #185: konzument nesmí na legitimní změnu stavu
+ * selhat (ani u srážky, jejíž otázku od #352 části 4a kód nezakládá), otázky k termínu, který už nečeká,
+ * parťák stáhne, a připomínka zákazníkovi jde trvale zapojeným portem odchozích zpráv (#36); odmítnutí
+ * firmu neodloží. Bez obalující transakce.
  * „Teď“ je pondělí 9. 11. 2026 10:00, lhůta na potvrzení úterý 10. 11. 12:00.
  */
 uses(CleanDatabase::class);
@@ -38,67 +33,17 @@ beforeEach(function () {
     RecordingOutbound::reset();
 });
 
-/** Dvě podržení stejného času u Nováka a Dvořáka; vrátí scénu, první a druhé podržení. */
-function appointmentCollision(): array
-{
-    $novak = Appointments::scene();
-    $kept = $novak->held($novak->assistant(), Appointments::slot('2026-11-11 09:00'));
-    $later = $novak->otherCustomer()->held($novak->assistant(), Appointments::slot('2026-11-11 09:00'));
-
-    return [$novak, $kept, $later];
-}
-
-it('pracovník, který přestal být aktivní, konzumenta nezasekne: otázka vznikne bez jiných časů', function () {
-    [$scene, , $later] = appointmentCollision();
+it('pracovník, který přestal být aktivní, konzumenta nezasekne ani u srážky dvou podržení', function () {
+    $scene = Appointments::scene();
+    $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
+    $scene->otherCustomer()->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
     DB::connection(Connections::OWNER)->update("update memberships set state = 'pending' where user_id = ?", [$scene->workerId]);
 
     app(EventConsumers::class)->run();
-    $questions = $scene->proposals('question');
 
-    expect($questions)->toHaveCount(1)
-        ->and($questions[0]->subject_id)->toBe($later)
-        ->and($questions[0]->payload['alternatives'])->toBe([])
+    // Otázku srážky kód nezakládá, řešení navrhne myšlení (#352, část 4a); stažení karty je v `CollisionResolutionCardTest`.
+    expect($scene->proposals('question'))->toBe([])
         ->and(DB::connection(Connections::OWNER)->table('event_consumer_blocks')->count())->toBe(0);
-});
-
-it('jiné časy ve srážce začínají lhůtou podržení v době otázky, ne lhůtou prohraného podržení', function () {
-    [$scene] = appointmentCollision();
-
-    Outbound::at('2026-11-10 10:00');
-    app(EventConsumers::class)->run();
-
-    expect($scene->proposals('question')[0]->payload['alternatives'][0]['starts_at'])->toBe('2026-11-11T12:00:00+01:00');
-});
-
-it('jiné časy ve srážce mají posun pásma firmy a stejný okamžik', function (string $timezone, string $now, string $held, string $local, string $expected) {
-    $company = Companies::create('Hájek podlahy');
-    CompanyActions::run($company, new SetRawTimezone($timezone));
-    $this->travelTo(CarbonImmutable::parse($now, $timezone));
-    $scene = Appointments::scene($company);
-    $start = CarbonImmutable::parse($held, $timezone);
-    $slot = new TimeRange($start, $start->addHour());
-    $scene->held($scene->assistant(), $slot);
-    $scene->otherCustomer()->held($scene->assistant(), $slot);
-
-    app(EventConsumers::class)->run();
-    $first = $scene->proposals('question')[0]->payload['alternatives'][0];
-
-    expect($first['starts_at'])->toBe($expected)
-        ->and(IsoTimeRange::fromFields($first)?->start->equalTo(CarbonImmutable::parse($local, $timezone)))->toBeTrue();
-})->with([
-    'léto v Praze' => ['Europe/Prague', '2026-06-08 10:00', '2026-06-10 09:00', '2026-06-09 12:00', '2026-06-09T12:00:00+02:00'],
-    'New York v listopadu' => ['America/New_York', '2026-11-09 10:00', '2026-11-11 09:00', '2026-11-10 12:00', '2026-11-10T12:00:00-05:00'],
-]);
-
-it('otázku o srážce parťák stáhne, když obě podržení po lhůtě skončí', function () {
-    [$scene] = appointmentCollision();
-    app(EventConsumers::class)->run();
-
-    Outbound::at('2026-11-10 12:00');
-    Appointments::timers();
-    app(EventConsumers::class)->run();
-
-    expect(Proposals::load($scene->company, $scene->proposals('question')[0]->id)->status)->toBe(ProposalStatus::Withdrawn);
 });
 
 it('otázku „Uvolnit, nebo ještě počkat?“ parťák stáhne, když zákazník mezitím potvrdí', function () {

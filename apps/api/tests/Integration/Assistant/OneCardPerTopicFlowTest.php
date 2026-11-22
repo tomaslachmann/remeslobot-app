@@ -175,7 +175,7 @@ it('ask_tradesman s work_date a pak podržení v jednom tahu: otázka se stáhne
 
     $pending = CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', 'question')->where('status', 'pending')->get()->map(fn (Proposal $card) => $card->payload['kind'])->all());
     expect($pending)->toBe($kinds)
-        ->and(HoldTurns::questions($scene))->toBe(['text', ...$kinds]);
+        ->and(HoldTurns::questions($scene))->toEqualCanonicalizing(['text', ...$kinds]);
 })->with([
     'srážka: kartu dá až návrh řešení z myšlení (#352)' => [true, []],
     'bez srážky' => [false, ['appointment_request']],

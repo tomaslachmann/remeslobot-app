@@ -111,6 +111,11 @@ Jméno, IČO, DIČ, plátcovství DPH a sídlo firmy pro doklady; při převzet�
 _Kód_: CompanyDetails
 _Avoid_: profil firmy, fakturační údaje
 
+**Bankovní účet firmy**:
+Účet, na který firmě platí zákazníci. Řemeslník ho zadá českým číslem účtu, IBAN se dopočítá. Firma jich může mít víc a jeden z nich je výchozí: ten dostane doklad, pokud řemeslník u dokladu nezvolí jiný. Přidání účtu i změna výchozího chce vždy potvrzení řemeslníka a podpis zařízení, povolení parťákovi to nenahradí. Účet dokladu se zapečetí do vystaveného dokladu (rozhodnutí zakladatele 22. 11. 2026, #271).
+_Kód_: BankAccount
+_Avoid_: účet (bez přívlastku je to účet člověka v aplikaci), bankovní spojení
+
 **Ekonomická činnost z registru**:
 Činnost evidovaná u ekonomického subjektu podle klasifikace CZ-NACE. Firma jich může mít více. Není to obor řemeslníka, který se zjišťuje při seznámení, ani údaj o živnostenském oprávnění.
 _Kód_: EconomicActivity

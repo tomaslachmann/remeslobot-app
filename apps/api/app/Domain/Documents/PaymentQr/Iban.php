@@ -2,13 +2,19 @@
 
 namespace App\Domain\Documents\PaymentQr;
 
+use App\Domain\Company\BankAccounts\CzechAccountNumber;
+
 /**
  * IBAN (ISO 13616) v elektronickém tvaru: tvar podle země z {@see self::FORMATS} a zbytek modulo 97 roven 1.
  * Strukturovaný identifikátor, ne přirozený jazyk (CLAUDE.md, ADR 0041): kontrola jen převede tištěný zápis
  * po čtveřicích na jeden tvar, nic nehádá.
  *
  * Délku a znaky hlídá tvar země, ne modulo 97: IBAN s dopočtenými kontrolními číslicemi (třeba z českého čísla
- * účtu) má zbytek 1 vždy, i když by se v něm číslo doplnilo špatně.
+ * účtu) má zbytek 1 vždy, i když by se v něm číslo doplnilo špatně. Z českého čísla účtu ho skládá
+ * {@see CzechAccountNumber}.
+ *
+ * TODO(#271): přesunout k účtům firmy (`Company\BankAccounts`), QR platba IBAN jen spotřebovává. Dnes vzniká cyklus
+ * Company → Documents (`Iban`) a Documents → Company (`Parties`); přesun se nevešel do stropu souborů části 2.
  */
 final readonly class Iban
 {
@@ -35,6 +41,17 @@ final readonly class Iban
         }
 
         return new self($iban);
+    }
+
+    /**
+     * IBAN z kódu země a národního čísla účtu (BBAN): kontrolní číslice dopočítá jako 98 minus zbytek modulo 97
+     * s nulami místo nich. Výsledek ještě projde {@see parse()}, takže délku a znaky hlídá tvar země.
+     *
+     * @throws InvalidIban země mimo {@see self::FORMATS} nebo BBAN jiného tvaru
+     */
+    public static function compose(string $country, string $bban): self
+    {
+        return self::parse($country.sprintf('%02d', 98 - self::remainder($country.'00'.$bban)).$bban);
     }
 
     /**

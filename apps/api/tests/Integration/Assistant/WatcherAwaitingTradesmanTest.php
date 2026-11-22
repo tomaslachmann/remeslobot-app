@@ -22,6 +22,8 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\HoldTurns;
+use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WatcherThoughts;
@@ -96,8 +98,11 @@ it('návrat k termínu, který čeká na řemeslníka: řemeslník dostane přip
 
 it('podržení od Báry s čekající kartou: připomínka oznámením projde vedle karty a druhá otázka nevznikne', function () {
     $scene = Appointments::scene();
-    $id = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
-    Turns::drainEvents();
+    // Podržení v rozhovoru se zákazníkem: Bára termín podrží a řemeslník k němu dostane kartu.
+    RecordingDecision::install();
+    $hold = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId));
+    HoldTurns::consumers();
+    $id = HoldTurns::appointments($scene)[0]->id;
     $cards = fn (string $type) => CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', $type)->where('status', ProposalStatus::Pending)->count());
     $waiting = $cards('question');
     Outbound::at('2026-11-10 09:00');
@@ -106,7 +111,8 @@ it('podržení od Báry s čekající kartou: připomínka oznámením projde ve
     WatcherThoughts::cue($scene);
     $model = WatcherThoughts::think($scene, Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => $reminder], id: 'call_notice'));
 
-    expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman)
+    expect($hold->isError)->toBeFalse()
+        ->and($scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and($waiting)->toBe(1)
         ->and(ReplyTurns::results($model)[0][1])->toBeFalse()
         ->and($cards('question'))->toBe(1)

@@ -16,7 +16,7 @@ use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
  * napsala sama; hodnoty za místy vidí, aby poznala rozpor se slovy řemeslníka, ne aby je ověřovala znovu.
  * Co napsal zákazník, smí Bára zopakovat jako jeho slova (#1208), proto kontrola dostane i jeho zprávy. Bářin vlastní
  * další krok oporu nepotřebuje a „ten čas nejde“ po pohledu do kalendáře nebo podle slov řemeslníka (zakladatel 19. 11. 2026, #1208).
- * Data skládá ten, kdo kontrolu volá (`ReplyDraft`): `reply`, `claims`, `facts` a `customer_said`, jak o nich mluví instrukce.
+ * Data skládá ten, kdo kontrolu volá (`CheckedText`, pro `reply_customer` přes `ReplyDraft`): `reply`, `claims`, `facts` a `customer_said`, jak o nich mluví instrukce.
  */
 final readonly class CustomerReplyCheck implements CheckKind
 {

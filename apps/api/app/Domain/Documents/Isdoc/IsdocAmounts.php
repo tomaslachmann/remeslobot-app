@@ -34,12 +34,12 @@ final readonly class IsdocAmounts
         $xml->startElement('InvoiceLines');
         foreach ($lines as $index => $line) {
             $amounts = $computed[$index];
-            $code = $modes->get(self::text($line->vat_mode))->reverseChargeCode();
+            $code = $modes->get(IsdocText::of($line->vat_mode))->reverseChargeCode();
             $xml->startElement('InvoiceLine');
-            $xml->writeElement('ID', self::text($line->position));
+            $xml->writeElement('ID', IsdocText::of($line->position));
             $xml->startElement('InvoicedQuantity');
-            $xml->writeAttribute('unitCode', Unit::from(self::text($line->unit))->documentCode());
-            $xml->text(self::text($line->quantity));
+            $xml->writeAttribute('unitCode', Unit::from(IsdocText::of($line->unit))->documentCode());
+            $xml->text(IsdocText::of($line->quantity));
             $xml->endElement();
             $xml->writeElement('LineExtensionAmount', self::money($amounts['base']));
             $xml->writeElement('LineExtensionAmountTaxInclusive', self::money($amounts['total']));
@@ -56,7 +56,7 @@ final readonly class IsdocAmounts
             }
             $xml->endElement();
             $xml->startElement('Item');
-            $xml->writeElement('Description', self::text($line->name));
+            $xml->writeElement('Description', IsdocText::of($line->name));
             $xml->endElement();
             $xml->endElement();
         }
@@ -81,7 +81,7 @@ final readonly class IsdocAmounts
             }
             $xml->startElement('TaxCategory');
             $xml->writeElement('Percent', self::percent($row['vat_rate_bp']));
-            $xml->writeElement('LocalReverseChargeFlag', $modes->get(self::text($row['vat_mode']))->reverseChargeCode() !== null ? 'true' : 'false');
+            $xml->writeElement('LocalReverseChargeFlag', $modes->get(IsdocText::of($row['vat_mode']))->reverseChargeCode() !== null ? 'true' : 'false');
             $xml->endElement();
             $xml->endElement();
         }
@@ -137,11 +137,10 @@ final readonly class IsdocAmounts
     /** Sazba v basis pointech jako procenta (2100 → 21.00). */
     private static function percent(mixed $basisPoints): string
     {
-        return bcdiv(self::text($basisPoints) === '' ? '0' : self::text($basisPoints), '100', 2);
-    }
+        if (! is_int($basisPoints)) {
+            throw new LogicException('Sazba ve snímku součtů není celé číslo basis pointů.');
+        }
 
-    private static function text(mixed $value): string
-    {
-        return is_scalar($value) ? (string) $value : '';
+        return bcdiv((string) $basisPoints, '100', 2);
     }
 }

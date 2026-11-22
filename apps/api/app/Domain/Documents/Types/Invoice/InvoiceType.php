@@ -2,6 +2,7 @@
 
 namespace App\Domain\Documents\Types\Invoice;
 
+use App\Domain\Documents\Internal\NumberSeries;
 use App\Domain\Documents\Types\DocumentType;
 use LogicException;
 
@@ -9,9 +10,6 @@ use LogicException;
 final readonly class InvoiceType implements DocumentType
 {
     public const string NAME = 'invoice';
-
-    /** Nejvyšší pořadí v roce: rok a pořadí dají 10 číslic jako variabilní symbol. */
-    public const int MAX_NUMBER = 999999;
 
     public function name(): string
     {
@@ -23,10 +21,13 @@ final readonly class InvoiceType implements DocumentType
         return null;
     }
 
-    /** Rok a pořadí doplněné nulami na 10 číslic (`2026000015`), stejné jako VS. */
+    /**
+     * Rok a pořadí doplněné nulami na 10 číslic (`2026000015`), stejné jako VS (ADR 0048). Mez pořadí hlídá už
+     * řada při vystavení; výjimka tu je pojistka.
+     */
     public function documentNumber(int $year, int $number): string
     {
-        if ($year < 1000 || $year > 9999 || $number < 1 || $number > self::MAX_NUMBER) {
+        if ($year < 1000 || $year > 9999 || $number < 1 || $number > NumberSeries::MAX_NUMBER) {
             throw new LogicException("Číslo {$number} roku {$year} se do čísla dokladu nevejde.");
         }
 

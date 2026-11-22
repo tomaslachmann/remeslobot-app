@@ -15,6 +15,7 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use Tests\Support\Actions\RunStatement;
+use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
@@ -40,7 +41,7 @@ const ISDOC_ISSUED_AT = '2026-11-05T09:00:00Z';
  *
  * @param  array<string, mixed>  $input  vstup golden fixture (`GoldenTotals`)
  */
-function issueGolden(Company $company, string $id, array $input): Document
+function issueGolden(Company $company, string $id, array $input, string $issuedAt = ISDOC_ISSUED_AT): Document
 {
     /** @var list<array{description: string, quantity: string, unit: string, unit_price: int, vat_mode: string, vat_code: string|null}> $lines */
     $lines = $input['lines'];
@@ -57,13 +58,13 @@ function issueGolden(Company $company, string $id, array $input): Document
         'price_list_item_id' => null,
     ], $lines, array_keys($lines)), $totals, (string) $input['price_basis'], LocalDate::fromString((string) $input['taxable_date']));
 
-    CompanyActions::run($company, new readonly class($id, $content) implements Action, Free
+    CompanyActions::run($company, new readonly class($id, $content, $issuedAt) implements Action, Free
     {
-        public function __construct(private string $documentId, private DocumentContent $content) {}
+        public function __construct(private string $documentId, private DocumentContent $content, private string $issuedAt) {}
 
         public function handle(ActionContext $context): array
         {
-            return Issuance::issue($context, LockedAggregate::find(Document::class, $this->documentId), $this->content, CarbonImmutable::parse(ISDOC_ISSUED_AT));
+            return Issuance::issue($context, LockedAggregate::find(Document::class, $this->documentId), $this->content, CarbonImmutable::parse($this->issuedAt));
         }
     });
 
@@ -152,15 +153,60 @@ it('jednotka položky je kód dokladu jednotky, i KMT, XPK a XRO', function () {
         ->and(validIsdoc($xml))->toBeTrue();
 });
 
-it('dobropis má typ 2 a číslo s předponou D', function () {
+it('dobropis: golden ISDOC typu 2 s číslem s předponou D, záporné částky a XSD', function () {
     $company = isdocCompany(false);
     $invoice = DocumentDrafts::create($company);
     DocumentDrafts::issue($company, $invoice);
     $credit = DocumentDrafts::create($company, CreditNoteType::NAME, DocumentDrafts::load($company, $invoice)->job_id, $invoice);
-    $xml = simplexml_load_string(isdoc($company, issueGolden($company, $credit, GoldenTotals::all()['credit-note']['input'])));
+    $xml = isdocGolden($company, issueGolden($company, $credit, GoldenTotals::all()['credit-note']['input']));
+    $doc = simplexml_load_string($xml);
 
-    expect([(string) $xml->DocumentType, (string) $xml->ID])->toBe(['2', 'D2026000001']);
+    expect($xml)->toBe(file_get_contents(ISDOC_FIXTURES.'/credit-note.xml'))
+        ->and(validIsdoc($xml))->toBeTrue()
+        ->and([(string) $doc->DocumentType, (string) $doc->ID])->toBe(['2', 'D2026000001'])
+        ->and([
+            (string) $doc->InvoiceLines->InvoiceLine->InvoicedQuantity,
+            (string) $doc->InvoiceLines->InvoiceLine->LineExtensionAmount,
+            (string) $doc->InvoiceLines->InvoiceLine->UnitPrice,
+            (string) $doc->TaxTotal->TaxSubTotal->TaxableAmount,
+            (string) $doc->LegalMonetaryTotal->PayableAmount,
+        ])->toBe(['-1.000', '-650.00', '650.00', '-650.00', '-650.00']);
 });
+
+it('den vystavení je ze snímku: místní den vystavení ve 23:30Z a změna pásma firmy ISDOC nezmění', function () {
+    $company = isdocCompany(true);
+    // 4. 11. ve 23:30 UTC je v Praze už 5. 11.
+    $document = issueGolden($company, DocumentDrafts::create($company), GoldenTotals::all()['payer-net-split']['input'], '2026-11-04T23:30:00Z');
+    $before = isdoc($company, $document);
+
+    CompanyActions::run($company, new SetRawTimezone('UTC'));
+
+    expect((string) simplexml_load_string($before)->IssueDate)->toBe('2026-11-05')
+        ->and(isdoc($company, DocumentDrafts::load($company, $document->id)))->toBe($before);
+});
+
+it('řídicí znaky, které XML 1.0 nedovoluje, z textu vypadnou a ISDOC je well-formed a validní', function () {
+    $company = isdocCompany(false);
+    $input = GoldenTotals::all()['non-payer']['input'];
+    $input['lines'][0]['description'] = "Pokládka\x0B vinylu\x01\tvčetně lišt";
+    $xml = isdoc($company, issueGolden($company, DocumentDrafts::create($company), $input));
+    $dom = new DOMDocument;
+
+    expect($dom->loadXML($xml))->toBeTrue()
+        ->and(validIsdoc($xml))->toBeTrue()
+        ->and((string) simplexml_load_string($xml)->InvoiceLines->InvoiceLine->Item->Description)->toBe("Pokládka vinylu\tvčetně lišt");
+});
+
+it('poškozený snímek součtů je chyba, ne tichý doklad', function (Closure $damage, string $message) {
+    $company = isdocCompany(true);
+    $document = issueGolden($company, DocumentDrafts::create($company), GoldenTotals::all()['payer-net-split']['input']);
+    $document->totals = $damage($document->totals ?? []);
+
+    expect(fn () => isdoc($company, $document))->toThrow(LogicException::class, $message);
+})->with([
+    'chybí částky položky' => [fn (array $totals) => [...$totals, 'lines' => array_slice($totals['lines'], 1)], 'nemá částky ke všem položkám'],
+    'sazba položky bez hodnoty' => [fn (array $totals) => [...$totals, 'lines' => [[...$totals['lines'][0], 'vat_rate_bp' => null], ...array_slice($totals['lines'], 1)]], 'Sazba'],
+]);
 
 it('z konceptu ISDOC nevznikne', function () {
     $company = isdocCompany(false);

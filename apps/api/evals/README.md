@@ -168,6 +168,8 @@ fixtures:
   appointments:                # domluvené termíny řemeslníka; `job` = pořadí zakázky, `at` relativně k běhu (formát PHP, pásmo firmy)
     - {job: 0, at: 'tomorrow 09:00', minutes: 60}
     - {job: 0, at: '-10 days 09:00'}   # proběhlá návštěva
+  holds:                       # podržení zákazníka zakázky, čekají na řemeslníka (#352); čas jako `appointments`, ID v seedu `holds.N`
+    - {job: 0, at: 'wednesday next week 09:00'}
   tradesman_messages:          # zprávy řemeslníka parťákovi v pořadí
     - Co mám zítra?
 ```

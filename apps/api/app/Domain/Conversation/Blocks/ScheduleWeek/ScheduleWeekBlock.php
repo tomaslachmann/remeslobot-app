@@ -20,7 +20,7 @@ final readonly class ScheduleWeekBlock implements BlockType
 
     public function schema(): string
     {
-        return StrictSchema::objectJson(['from' => ScheduleSlots::DATE, 'to' => ScheduleSlots::DATE, 'appointments' => ScheduleSlots::appointments()]);
+        return StrictSchema::objectJson(['from' => ScheduleSlots::DATE, 'to' => ScheduleSlots::DATE, 'appointments' => ScheduleSlots::calendarParts()]);
     }
 
     public function brief(array $slots): array

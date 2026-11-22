@@ -170,12 +170,13 @@ it('appointment.released s důvodem lost_collision: podnět k místnosti zákazn
     $novak = Appointments::scene();
     $dvorak = $novak->otherCustomer();
     runCueConsumers();
-    $novak->held($novak->assistant(), Appointments::slot('2026-11-11 09:00'));
+    $kept = $novak->held($novak->assistant(), Appointments::slot('2026-11-11 09:00'));
     $lost = $dvorak->held($novak->assistant(), Appointments::slot('2026-11-11 09:00'));
     runCueConsumers();
     runCueConsumers();
 
-    Proposals::answer($novak->company, $novak->workerId, $novak->proposals('question')[0]->id, ['option' => 'accept']);
+    // Srážku řemeslník rozhodne potvrzením dřívějšího podržení (#352, část 4a: otázka srážky z kódu není).
+    Appointments::ok($novak->confirm($novak->tradesman(), $kept));
     runCueConsumers();
     runCueConsumers();
 
@@ -185,7 +186,8 @@ it('appointment.released s důvodem lost_collision: podnět k místnosti zákazn
     expect($event->aggregateId)->toBe($lost)
         ->and($event->payload['reason'])->toBe('lost_collision')
         ->and(cueFrom($novak->company, $event)?->only(['subject_type', 'subject_id', 'kind']))->toBe(['subject_type' => 'room', 'subject_id' => $room, 'kind' => CueKind::Event])
-        ->and(thinkingTurns($novak->company))->toHaveCount(count(cuesOf($novak->company)));
+        // Odložené pokusy o kartu srážky (#352, část 4c) ještě nejsou splatné, tah budí jen podněty z událostí.
+        ->and(thinkingTurns($novak->company))->toHaveCount(count(array_filter(cuesOf($novak->company), fn (AssistantCue $cue) => $cue->kind === CueKind::Event)));
 });
 
 it('termín u zákazníka bez místnosti: podnět k zakázce a job watcher nad ní projde tahem bez pádu', function () {

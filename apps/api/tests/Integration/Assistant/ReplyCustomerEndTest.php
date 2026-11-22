@@ -393,7 +393,7 @@ it('kontrola: podržení se srážkou dá prázdný obsah, tah je hotový a pře
 
     Turns::run($scene->company, $room);
 
-    expect(RecordingDecision::output('call_hold')->pendingQuestion)->toBe('appointment_collision')
+    expect(RecordingDecision::output('call_hold')->pendingQuestion)->toBe('collision_resolution')
         ->and(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->toContain('"kind":"tradesman_question","content":[]')
         ->and(Turns::all($scene->company)[0]->state)->toBe('done')
         ->and(Turns::handoffs($scene->company))->toBe([]);

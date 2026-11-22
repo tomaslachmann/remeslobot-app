@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\FreeTime;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Appointments\Calendar\WorkerSchedule;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
@@ -13,21 +14,18 @@ use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
+use App\Domain\Assistant\Tools\TradesmanFreeTime;
 use App\Domain\Assistant\Tools\TurnTool;
-use App\Domain\Calendar\Availability;
 use App\Domain\Calendar\CalendarNotConfigured;
-use App\Domain\Calendar\CompanyCalendar;
 use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Conversation\Blocks\FreeTime\FreeTimeBlock;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Time\IsoTimeRange;
-use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 
 /**
  * Čtecí nástroj `get_free_time(from, to)` (#219, „Kdy mám volno?“): celá volná okna řemeslníka ve dnech
- * od–do z kalendáře ({@see Availability}, #26) jako blok volna. Kalendář je vždy uživatele, za
+ * od–do z kalendáře ({@see TradesmanFreeTime}, #26) jako blok volna. Kalendář je vždy uživatele, za
  * kterého parťák jedná. Okno, které už začalo, ukáže od teď; co už proběhlo, ne.
  *
  * Obsazení a nepřítomnosti jsou z databáze (#603). Co v nich není, je volno (zakladatel 7. 11. 2026:
@@ -86,19 +84,21 @@ final readonly class FreeTimeTool implements Free, TurnTool
         if ($days->end <= $now) {
             return ToolOutcome::error('Ty dny už jsou pryč, volno v nich není.');
         }
-        $range = new TimeRange(max($days->start, $now), $days->end);
-        $known = CompanyContext::run($run->turn->companyId, fn () => app(CompanyCalendar::class)->known(TradesmanCalendar::worker($run), $range));
+        $worker = TradesmanCalendar::worker($run);
+        $free = TradesmanFreeTime::windows($run, $worker, $days, $now, $timezone);
 
-        if ($known instanceof CalendarNotConfigured) {
+        if ($free instanceof CalendarNotConfigured) {
             return ToolOutcome::error('Firma ještě nemá nastavenou pracovní dobu, volno z kalendáře spočítat nejde. Řekni to řemeslníkovi.');
         }
-        // Blok volna má okno jako `{start, end}` (kontrakt bloku, mobil); převod času je v IsoTimeRange.
-        $slots = ['from' => (string) $input->from, 'to' => (string) $input->to, 'windows' => array_map(
-            fn (TimeRange $free) => ['start' => IsoTimeRange::instantIn(max($free->start, $now), $timezone), 'end' => IsoTimeRange::instantIn($free->end, $timezone)],
-            app(Availability::class)->slots($known->snapshot, $range),
-        ), 'unknown' => $known->unknown];
+        $slots = ['from' => (string) $input->from, 'to' => (string) $input->to, ...$free];
+        // Blok navíc nese termíny těch dnů, ať okno, které není celý den, řekne, co den zabírá (#602).
+        $parts = CompanyContext::run($run->turn->companyId, fn () => app(WorkerSchedule::class)->between($worker, $days, $timezone));
 
-        // Model u každého okna dostane i den v týdnu, blok ho ve schématu nemá.
-        return SourcedResult::of(self::NAME, [...$slots, 'windows' => ScheduleSlots::withWeekday($slots['windows'])], new Block(FreeTimeBlock::NAME, $slots));
+        // Model dostane okno jen s časem a dnem v týdnu, jako dřív: `extent` a termíny jsou pro blok.
+        return SourcedResult::of(
+            self::NAME,
+            [...$slots, 'windows' => ScheduleSlots::withWeekday(array_map(fn (array $window) => array_diff_key($window, ['extent' => true]), $free['windows']))],
+            new Block(FreeTimeBlock::NAME, [...$slots, 'appointments' => ScheduleSlots::forBlock($parts)]),
+        );
     }
 }

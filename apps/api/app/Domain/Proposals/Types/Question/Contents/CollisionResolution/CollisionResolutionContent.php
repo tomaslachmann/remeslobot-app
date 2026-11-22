@@ -35,7 +35,8 @@ final readonly class CollisionResolutionContent extends QuestionContentModule
 {
     public const string NAME = 'collision_resolution';
 
-    private const string ACCEPT = 'accept';
+    /** Souhlas s řešením; čte ho i {@see PendingResolutions::resolving()}. */
+    public const string ACCEPT = 'accept';
 
     private const string DECLINE = 'decline';
 
@@ -172,6 +173,16 @@ final readonly class CollisionResolutionContent extends QuestionContentModule
     public function decisionTopic(array $payload): string
     {
         return DecisionTopic::WORK_DATE;
+    }
+
+    /**
+     * Kartu zakládá myšlení probuzené událostí srážky, mimo tah zákazníka, který termín podržel: tah se o ní dozví
+     * z výsledku nástroje podržení (`ToolOutcome::$pendingQuestion`) a druhou kartu k termínu nepoloží (#1181). Odkaz
+     * na kartu, která už čeká (`ALREADY_PROPOSED`), `pendingQuestion` nenese, takže se k tématu nepočítá (review #1343, L2).
+     */
+    public function raisedOutsideTurn(): bool
+    {
+        return true;
     }
 
     /** Bára se ptá a čeká: odpověď tlačítkem i vlastními slovy je odpověď na větu karty i s důvodem. */

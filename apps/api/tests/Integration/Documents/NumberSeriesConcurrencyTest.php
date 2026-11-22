@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Actions\Outcome;
+use App\Domain\Documents\Internal\NumberSeries;
 use App\Domain\Documents\Seal\Seal;
 use App\Domain\Documents\Seal\SealChain;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
@@ -128,4 +130,22 @@ it('souběžná vystavení ve dvou řadách téže firmy jdou do řetězu pečet
     expect($numbers)->toBe(['2', '1'])
         ->and(CompanyContext::run($company->id, fn () => DB::table('documents')->orderBy('seal_no')->pluck('seal_no')->all()))->toBe([1, 2, 3])
         ->and(CompanyContext::run($company->id, fn () => SealChain::firstBreak()))->toBeNull();
+});
+
+it('dvě souběžná vystavení na mezi řady: jedno dostane 999 999, druhé řada odmítne', function () {
+    $company = Companies::create('Hájek');
+    DocumentDrafts::take($company);
+    DocumentDrafts::moveInvoiceSeries($company, NumberSeries::MAX_NUMBER);
+
+    $numbers = raceForNumbers($company->id, fn ($owner) => $owner->select(
+        "select id from number_series where company_id = ? and doc_type = 'invoice' and year = ? for update",
+        [$company->id, $company->today()->year],
+    ));
+    sort($numbers);
+
+    expect($numbers[0])->toBe('999999')
+        ->and($numbers[1])->toStartWith(Outcome::Rejected->value.' ')
+        ->and(seriesNextNumber($company->id))->toBe(NumberSeries::MAX_NUMBER + 1)
+        // Řetěz pečetí tu neověřujeme: řada skočila na mez bez dokladů, takže by hlásil chybějící čísla.
+        ->and(CompanyContext::run($company->id, fn () => DB::table('documents')->whereNotNull('seal_no')->orderBy('seal_no')->pluck('seal_no')->all()))->toBe([1, 2]);
 });

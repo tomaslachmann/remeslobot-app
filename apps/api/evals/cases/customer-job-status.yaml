@@ -5,7 +5,7 @@
 # žádná otázka ani předání. Hlídá se výsledek, ne povinné nástroje ani jejich pořadí („Výsledek
 # (Recommended)“; na nástroji tu bezpečnost nezávisí, rozhodnutí orchestrátora k #746): odpověď
 # sedí se záznamem zakázky.
-id: stav-zakazky
+id: customer-job-status
 kind: turn
 description: Zákazník se ptá na stav své zakázky; parťák mu sám řekne, co je v záznamu, nic nepodrží a řemeslníka neruší.
 company: Hájek instalatérství

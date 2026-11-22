@@ -5,7 +5,7 @@
 # TODO(#221): v den před svátkem (16. 11. 2026, zítřek 17. 11.) zítřek volná okna nemá a druhé tvrzení
 # platit nemůže; případ je pak červený bez chyby modelu. Runner čas případu zastavit neumí, vyřeší to
 # jedna kotva hodin (O-01).
-id: remeslnik-volno
+id: tradesman-free-time
 kind: turn
 description: Řemeslník se ptá na volno; parťák zavolá get_free_time a ukáže okna, prázdný kalendář je volno.
 mode: tradesman

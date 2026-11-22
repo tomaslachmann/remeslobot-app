@@ -15,7 +15,6 @@ use App\Domain\Rooms\Internal\InboundIdentity;
 use App\Domain\Rooms\Internal\RoomRecords;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\MessageRejected;
-use App\Domain\Rooms\RoomRedirect;
 use App\Support\Database\TransactionLock;
 
 /**
@@ -82,10 +81,7 @@ final readonly class ReceiveMessage implements Action, Free
             : RoomRecords::forPerson($context, $identity->roomPersonId);
 
         $origin = $room->assigned_room_id === null ? null : $room->id;
-        if ($origin !== null) {
-            $room = RoomRedirect::resolve($room->assigned_room_id);
-            RoomRecords::lock($context, $room);
-        }
+        $room = RoomRecords::lockCurrent($context, $room);
 
         $message = $room->messages()->create([
             'origin_room_id' => $origin,
@@ -106,6 +102,9 @@ final readonly class ReceiveMessage implements Action, Free
     /**
      * ID člověka této firmy, nebo `null`, když žádné nepřišlo. ID, které ve firmě není
      * (cizí firma, není UUID), je 404, ne chyba cizího klíče.
+     *
+     * TODO(#1113): ID sloučeného člověka mimo `ResolveSender` (relace výlohy přes `senderPersonId`, odkaz do portálu)
+     * vede přes sloučení: autor i místnost výsledného, ne nová místnost a autor sloučeného (#1112, review S4).
      */
     private function person(?string $personId): ?string
     {

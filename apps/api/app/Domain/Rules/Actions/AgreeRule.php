@@ -10,6 +10,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Rules\Internal\RuleDraft;
 use App\Domain\Rules\Internal\RuleRecords;
+use App\Domain\Rules\Kinds\ComposesSentence;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\ScopeTypes;
@@ -33,6 +34,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustomer
 {
     /**
+     * @param  string  $canonicalSentence  věta, kterou řemeslník potvrdil; druh, který ji skládá sám z parametrů
+     *                                     ({@see ComposesSentence}), ji nečte
      * @param  array<mixed>  $params  parametry druhu (ověří modul druhu)
      */
     public function __construct(

@@ -3,6 +3,7 @@
 namespace App\Domain\Conversation\Blocks;
 
 use App\Domain\Ai\Schemas\StrictSchema;
+use App\Domain\Calendar\WindowExtent;
 use App\Support\Text\Shortened;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\SpokenTime;
@@ -12,8 +13,8 @@ use Closure;
  * Společné části schémat bloků s kalendářem (den, týden, měsíc, volno, návštěvy), aby termín
  * a čas vypadaly ve všech blocích stejně. Časy jsou ISO 8601 s posunem pásma firmy, dny
  * `YYYY-MM-DD` v pásmu firmy. Objekty staví {@see StrictSchema} (všechny vlastnosti povinné,
- * nic navíc), jen krátké jméno zákazníka je volitelné. Část termínu z kalendáře nese celé
- * i krátké jméno; model dostane jen celé, blok obě.
+ * nic navíc), volitelné je jen to, co starší bloky nemají ({@see self::withOptional()}). Část termínu
+ * z kalendáře nese celé i krátké jméno; model dostane jen celé, blok obě.
  */
 final class ScheduleSlots
 {
@@ -23,6 +24,13 @@ final class ScheduleSlots
     /** Okamžik s posunem pásma firmy. */
     public const string TIME = '{"type":"string"}';
 
+    /** Povinné vlastnosti části termínu, schéma každé v JSON. */
+    private const array PART = [
+        'appointment_id' => '{"type":"string"}', 'start' => self::TIME, 'end' => self::TIME,
+        'kind' => '{"type":"string"}', 'state' => '{"type":"string"}',
+        'customer' => '{"type":["string","null"]}', 'job' => '{"type":"string"}',
+    ];
+
     /** Kolik položek seznamu a kolik znaků textu nese výtah bloku v historii (moje volba, #806). */
     private const int BRIEF_ITEMS = 10;
 
@@ -31,10 +39,26 @@ final class ScheduleSlots
     /** Co z položky řemeslník v bloku vidí; ID a krátké jméno výtah nenese. */
     private const array BRIEF_FIELDS = ['start' => true, 'end' => true, 'kind' => true, 'state' => true, 'customer' => true, 'job' => true];
 
-    /** Časové okno `[start, end)`. */
+    /**
+     * Co má část termínu v blocích kalendáře a návštěv navíc a model to nedostává (#602): krátké jméno, čí
+     * termín je (ID zákazníka a jeho iniciála od modelu: barva člověka a avatar) a místo realizace zakázky.
+     * Všechno volitelné: část to mít nemusí a starší bloky to nemají.
+     */
+    private const array PART_EXTRAS = ['customer_short' => '{"type":"string"}', 'person_id' => '{"type":"string"}', 'initial' => '{"type":"string"}', 'place' => '{"type":"string"}'];
+
+    /**
+     * Volné okno `[start, end)`; `extent` říká, jakou část pracovního dne zabírá ({@see WindowExtent}, #602),
+     * starší bloky ho nemají.
+     */
     public static function window(): string
     {
-        return StrictSchema::objectJson(['start' => self::TIME, 'end' => self::TIME]);
+        return self::withOptional(['start' => self::TIME, 'end' => self::TIME], ['extent' => json_encode(['type' => 'string', 'enum' => array_column(WindowExtent::cases(), 'value')], JSON_THROW_ON_ERROR)]);
+    }
+
+    /** Seznam volných oken. */
+    public static function windows(): string
+    {
+        return '{"type":"array","items":'.self::window().'}';
     }
 
     /**
@@ -43,38 +67,43 @@ final class ScheduleSlots
      */
     public static function appointments(): string
     {
-        return '{"type":"array","items":'.self::withCustomerShort([
-            'appointment_id' => '{"type":"string"}', 'start' => self::TIME, 'end' => self::TIME,
-            'kind' => '{"type":"string"}', 'state' => '{"type":"string"}',
-            'customer' => '{"type":["string","null"]}', 'job' => '{"type":"string"}',
-        ]).'}';
+        return '{"type":"array","items":'.self::withOptional(self::PART, ['customer_short' => self::PART_EXTRAS['customer_short']]).'}';
+    }
+
+    /** Části termínů v blocích kalendáře a návštěv: navíc smí nést {@see self::PART_EXTRAS}. */
+    public static function calendarParts(): string
+    {
+        return '{"type":"array","items":'.self::withOptional(self::PART, self::PART_EXTRAS).'}';
     }
 
     /**
-     * Objekt jako ze {@see StrictSchema}, navíc s volitelným `customer_short`: člověk krátké jméno
-     * mít nemusí a starší bloky ho nemají.
+     * Objekt jako ze {@see StrictSchema} s povinnými `$required`, navíc s volitelnými `$optional`.
      *
-     * @param  array<string, string>  $properties  schéma každé povinné vlastnosti v JSON
+     * @param  array<string, string>  $required  schéma každé povinné vlastnosti v JSON
+     * @param  array<string, string>  $optional  schéma každé volitelné vlastnosti v JSON
      */
-    public static function withCustomerShort(array $properties): string
+    public static function withOptional(array $required, array $optional): string
     {
         /** @var object{properties: \stdClass} $schema */
-        $schema = json_decode(StrictSchema::objectJson($properties), flags: JSON_THROW_ON_ERROR);
-        $schema->properties->customer_short = (object) ['type' => 'string'];
+        $schema = json_decode(StrictSchema::objectJson($required), flags: JSON_THROW_ON_ERROR);
+        foreach ($optional as $name => $json) {
+            $schema->properties->{$name} = json_decode($json, flags: JSON_THROW_ON_ERROR);
+        }
 
         return json_encode($schema, StrictSchema::JSON_FLAGS);
     }
 
     /**
-     * Části termínů pro model: celé jméno zákazníka, krátké je ve výsledku nástroje zbytečný kontext;
-     * u každé `weekday`, aby den v týdnu model nepočítal z data ({@see self::withWeekday()}).
+     * Části termínů pro model: celé jméno zákazníka; krátké jméno a to, co má navíc jen blok
+     * ({@see self::PART_EXTRAS}), je ve výsledku nástroje zbytečný kontext. U každé `weekday`, aby den
+     * v týdnu model nepočítal z data ({@see self::withWeekday()}).
      *
      * @param  list<array<string, mixed>>  $parts
      * @return list<array<string, mixed>>
      */
     public static function forModel(array $parts): array
     {
-        return self::withWeekday(array_map(fn (array $part): array => array_diff_key($part, ['customer_short' => true]), $parts));
+        return self::withWeekday(array_map(fn (array $part): array => array_diff_key($part, self::PART_EXTRAS), $parts));
     }
 
     /**
@@ -91,14 +120,14 @@ final class ScheduleSlots
     }
 
     /**
-     * Části termínů pro blok: celé jméno zákazníka a krátké, když ho má.
+     * Části termínů pro blok: celé jméno zákazníka a z {@see self::PART_EXTRAS} to, co část má.
      *
      * @param  list<array<string, mixed>>  $parts
      * @return list<array<string, mixed>>
      */
     public static function forBlock(array $parts): array
     {
-        return array_map(self::withoutMissingShort(...), $parts);
+        return array_map(fn (array $part): array => self::withoutMissing($part, array_keys(self::PART_EXTRAS)), $parts);
     }
 
     /**
@@ -240,6 +269,18 @@ final class ScheduleSlots
      */
     public static function withoutMissingShort(array $slots): array
     {
-        return array_filter($slots, fn (mixed $value, string $key) => $key !== 'customer_short' || $value !== null, ARRAY_FILTER_USE_BOTH);
+        return self::withoutMissing($slots, ['customer_short']);
+    }
+
+    /**
+     * Sloty bez volitelných `$optional`, které hodnotu nemají: volitelný slot v bloku buď je, nebo chybí.
+     *
+     * @param  array<string, mixed>  $slots
+     * @param  list<string>  $optional
+     * @return array<string, mixed>
+     */
+    public static function withoutMissing(array $slots, array $optional): array
+    {
+        return array_filter($slots, fn (mixed $value, string $key) => $value !== null || ! in_array($key, $optional, true), ARRAY_FILTER_USE_BOTH);
     }
 }

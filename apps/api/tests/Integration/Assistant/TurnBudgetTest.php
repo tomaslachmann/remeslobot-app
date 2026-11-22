@@ -9,6 +9,7 @@ use App\Domain\Ai\Usage;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Budget\TurnBudget;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Internal\TurnRounds;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
@@ -179,12 +180,12 @@ it('obnova tahu, jehož selhané volání strop útraty tahu vyčerpalo, model z
         ->and(Turns::steps($a))->toBe(['model_failure', 'proposal']);
 });
 
-it('Hlídač na pojistce volání s vyčerpaným stropem útraty tahu vynucené mlčení nezavolá: mlčení `no_decision` a důvod stropu', function () {
+it('Hlídač na pojistce kol s vyčerpaným stropem útraty tahu vynucené mlčení nezavolá: mlčení `no_decision` a důvod stropu', function () {
     Queue::fake([RunAssistantTurn::class]);
     $a = Companies::create('Hájek podlahy');
     $room = (string) Rooms::sms($a, BUDGET_PHONE, 'Kape mi baterie.')->roomId;
     CompanyActions::run($a, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $a->today()));
-    $limit = app(TurnModes::class)->of(AssistantMode::Watcher)->toolCallLimit();
+    $limit = TurnRounds::LIMIT;
     $read = fn (int $n, ?Usage $usage = null) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people'], id: "call_read_{$n}", usage: $usage);
     // Strop útraty tahu vyčerpá až poslední čtení pod pojistkou: smyčka do té doby volá model dál.
     $model = FakeModel::swap([
@@ -209,8 +210,8 @@ it('Hlídač na pojistce volání s vyčerpaným stropem útraty tahu vynucené 
 it('záloha jiného důvodu zapíše do deníku tahu svůj důvod', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::hiddenCall($a, 'call-1')->roomId;
-    TradesmanTestMode::$limit = 1;
-    FakeModel::swap([new Reply([new ToolCall('call_1', 'lookup', '{}')], StopReason::ToolCall), Reply::withText('Tohle se nezavolá.')]);
+    $note = fn (int $i) => new Reply([new ToolCall("call_{$i}", 'write_note', json_encode(['text' => "Poznámka {$i}"], JSON_THROW_ON_ERROR))], StopReason::ToolCall);
+    FakeModel::swap([...array_map($note, range(1, TurnRounds::LIMIT)), Reply::withText('Tohle se nezavolá.')]);
 
     Turns::run($a, $room, AssistantMode::Tradesman);
 

@@ -93,6 +93,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/contacts/privacy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Výslovně označí vlastní kontakt jako soukromý, nebo označení zruší.
+         *     HMAC má stejný klíč jako synchronizace; samotný sync soukromý kontakt nikdy nevytvoří
+         * @description Opakování se stejným `Idempotency-Key` po pozdější synchronizaci kontaktů vrátí 422
+         *     `idempotency_key_reused`: změna už proběhla (vstup se vyprázdnil), telefon jen načte stav.
+         */
+        put: operations["contacts.privacy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/contacts/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Jednorázové otázky přihlášeného člena; čísla ani hashe kolegů se nevracejí */
+        get: operations["contacts.questions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/contacts/questions/{person}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Je soukromý člověk současně zákazník? true = pro práci, false = soukromý i jako zákazník.
+         *     Odpověď platí pro člověka (všechna jeho čísla), otázka se už neopakuje
+         * @description Opakování se stejným `Idempotency-Key` po pozdější synchronizaci kontaktů vrátí 422
+         *     `idempotency_key_reused`: změna už proběhla (vstup se vyprázdnil), telefon jen načte stav.
+         */
+        put: operations["contacts.answer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/contacts/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Odvozený klíč pouze přihlášeného člena této firmy.
+         *     Telefon dekóduje hex na 32 bajtů a počítá HMAC-SHA256 nad UTF-8 E.164.
+         *     Normalizace odpovídá serverovému registru IdentifierTypes (region firmy, výchozí CZ)
+         */
+        get: operations["contacts.key"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["contacts.state"];
+        /**
+         * Rozdíly kontaktů: jen 64 malých hex znaků HMAC, nikdy čísla ani jména.
+         *     `none` smaže všechny hashe a historické vstupy synchronizace tohoto člena.
+         *     Přechod all -> limited vyprázdní starý seznam; added musí obsahovat celý sdílený výběr.
+         *     Při 409 načti stav a pošli celý aktuální seznam s reset=true a novým klíčem idempotence
+         */
+        put: operations["contacts.sync"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/conversation/day": {
         parameters: {
             query?: never;
@@ -355,6 +459,37 @@ export interface paths {
          *     která ho má: u `jobs` počet rozdělaných zakázek.
          */
         get: operations["companies.drawer.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/drawer/agreements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dohody v pěti oddílech v pevném pořadí
+         * @description Číst je mohou všichni aktivní členové firmy.
+         *
+         *     `autonomy` je, co smí Bára sama; zatím prázdné, žádná oblast povolená není a Bára se vždy zeptá.
+         *     `rules` jsou dohody, které teď platí, od nejnovější: věta, původ, rozsah a jestli je vynucuje kód
+         *     (`enforced`), nebo je to věta, kterou se Bára řídí. `learned` je první stránka toho, co se Bára naučila
+         *     a čtenář to smí vidět, od nejnovějšího, ve stejném tvaru jako výpis záznamů druhu `memories`; další stránky
+         *     čte ten výpis s `next_cursor`. Zapomenout jde každou položku zvlášť. `waiting` jsou návrhy dohod, které
+         *     čekají na „ano“, ve tvaru čekajícího návrhu, od nejstaršího; klíč chybí, když nic nečeká, a oddíl se pak
+         *     nekreslí. `fixed_boundaries` jsou pevné hranice, které nejdou vypnout: stálé kódy v pevném pořadí, větu
+         *     k nim má aplikace; `per_day` je strop zpráv, které Bára zákazníkovi za den zahájí sama,
+         *     `from` a `until` u `quiet_hours` hodiny noční zdi v čase firmy, kdy sama nezačne nikdy. Okno zpráv firmy, které
+         *     řemeslník mění, mezi pevnými hranicemi není.
+         */
+        get: operations["companies.drawer.agreements.show"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1341,6 +1476,14 @@ export interface components {
                     row_id: string;
                     amount: number;
                     vat_rate_bp: number;
+                    price: {
+                        /** @enum {string} */
+                        origin: "price_list" | "said";
+                        amount: number;
+                        /** @enum {string} */
+                        relation: "per_unit" | "per_line";
+                        list_unit_price?: number;
+                    };
                 }[];
                 recap: {
                     vat_mode: string;
@@ -1384,6 +1527,22 @@ export interface components {
             name: "privacy_notice";
             version: string;
             hash: string;
+        };
+        /** DrawerAgreementsResource */
+        DrawerAgreementsResource: {
+            autonomy: {
+                area: string;
+                level: string;
+            }[];
+            rules: components["schemas"]["DrawerRuleResource"][];
+            learned: components["schemas"]["DrawerRecordPageResource"];
+            waiting?: components["schemas"]["OpenProposal"][];
+            fixed_boundaries: {
+                code: string;
+                per_day?: number;
+                from?: string;
+                until?: string;
+            }[];
         };
         /** DrawerDayDetailResource */
         DrawerDayDetailResource: {
@@ -1572,6 +1731,21 @@ export interface components {
             today: string;
             recent_days: components["schemas"]["FoldedDayResource"][];
             sections: components["schemas"]["DrawerSectionResource"][];
+        };
+        /** DrawerRuleResource */
+        DrawerRuleResource: {
+            rule_id: string;
+            rule_version_id: string;
+            kind: string;
+            sentence: string;
+            origin: components["schemas"]["RuleOrigin"];
+            scope: {
+                type: string;
+                id: string;
+                label: string;
+            };
+            enforced: boolean;
+            valid_from: string;
         };
         /** DrawerSearchResource */
         DrawerSearchResource: {
@@ -2225,6 +2399,12 @@ export interface components {
             possibly_sent_messages: components["schemas"]["RoomMessageResource"][];
             withdrawn_messages: components["schemas"]["RoomMessageResource"][];
         };
+        /**
+         * RuleOrigin
+         * @description Odkud verze dohody přišla (ADR 0044, datový model §6): věta řemeslníka, seznámení, šablona oboru, návrh parťáka, nebo sloučení lidí (#1111: dohodu přesunulo na výsledného člověka sloučení, `origin_ref` je řádek `person_merges`). Vždy ji potvrdil řemeslník. Stejné hodnoty hlídá CHECK `rule_versions_origin_check`.
+         * @enum {string}
+         */
+        RuleOrigin: "sentence" | "onboarding" | "template" | "proposal" | "person_merge";
         /** ScheduleDayBlock */
         ScheduleDayBlock: {
             /**
@@ -2693,6 +2873,262 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    "contacts.privacy": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    hmac: string;
+                    private: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        private: boolean;
+                        version: number;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "contacts.questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        questions: {
+                            person_id: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "contacts.answer": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+                person: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    use_for_work: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        use_for_work: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "contacts.key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        key_hex: string;
+                        /** @constant */
+                        algorithm: "HMAC-SHA256";
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "contacts.state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        access: "all" | "limited" | "none";
+                        version: number;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "contacts.sync": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    access: "all" | "limited" | "none";
+                    added: string[];
+                    removed: string[];
+                    version: number;
+                    reset?: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        access: "all" | "limited" | "none";
+                        version: number;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
     "companies.conversation.day": {
         parameters: {
             query?: {
@@ -3085,6 +3521,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrawerResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.drawer.agreements.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerAgreementsResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerAgreementsResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

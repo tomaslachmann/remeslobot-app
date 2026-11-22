@@ -22,7 +22,8 @@ use App\Domain\Rules\Scopes\Role\RoleScopeType;
  * Bez dohody nic nezakazuje.
  *
  * Volitelný parametr `area` (oblast samostatnosti, {@see TemplateArea}: `appointments`, `money`, `messages`) omezí
- * dohodu na zprávy té oblasti („Tchánovi nikdy nepřipomínej“ = oblast zpráv); bez něj platí pro každou zahajovanou
+ * dohodu na zprávy té oblasti („Panu Novákovi sama nepiš o penězích“ = zákaz zahajovat
+ * člověku zprávy v oblasti peněz); bez něj platí pro každou zahajovanou
  * zprávu. Která dohoda pro zprávu rozhodne, říká {@see NeverInitiateRules}; vynucuje ji zastavení zprávy podle
  * zákazníka (`CustomerStop`, kód `agreement_forbids`) při zařazení, převzetí i v pojistce myšlení.
  *

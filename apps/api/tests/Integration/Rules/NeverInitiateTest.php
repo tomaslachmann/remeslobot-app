@@ -20,6 +20,8 @@ use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
+use App\Domain\Rooms\RoomsServiceProvider;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
@@ -32,6 +34,7 @@ use Tests\Support\Assistant\WatcherThoughts;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Outbound;
+use Tests\Support\Outbound\InvoiceReminderTemplate;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
@@ -46,6 +49,7 @@ use Tests\Support\Rules;
  *
  * | Situace | Výsledek |
  * |---|---|
+ * | zákaz zpráv o penězích (člověk), upomínka na fakturu (šablona s tématem `money`) na hranici odchozích zpráv | odmítnuto `agreement_forbids`, nic se nezařadí; při zákazu termínů se zařadí |
  * | zákaz zpráv o penězích (člověk), myšlení chce vlastním textem upomínku na fakturu | `agreement_forbids` bez kontroly, zákazníkovi nic; otázka řemeslníkovi (`ask_for_decision`) projde |
  * | po odmítnuté šabloně v témže tahu vlastní text (review #1398 B1) | i ten `agreement_forbids`, zákazníkovi nic |
  * | zákaz zpráv o penězích, myšlení připomene domluvený termín | zpráva odejde (téma šablony `appointments`) |
@@ -127,6 +131,21 @@ function bannedChecks(FakeModel $model): array
 }
 
 const INVOICE_REMINDER = 'Dobrý den, připomínám nezaplacenou fakturu za podlahu.';
+
+it('upomínka na fakturu na hranici: zákaz peněz ji odmítne agreement_forbids, zákaz termínů ji pustí', function (string $area, ?string $code, int $queued) {
+    [$a, $customer] = outboxCustomer();
+    app()->tag([InvoiceReminderTemplate::class], RoomsServiceProvider::TEMPLATES);
+    app()->forgetInstance(MessageTemplates::class);
+    Rules::agree($a, 'never_initiate', 'person', $customer['person'], MONEY_BAN, ['forbids' => true, 'area' => $area]);
+
+    $result = Outbound::send($a, $customer['room'], new InvoiceReminderTemplate, InitiatedBy::Assistant, $customer['input']);
+
+    expect($result->data['code'] ?? null)->toBe($code)
+        ->and(Outbound::outgoing($a, $customer['room']))->toHaveCount($queued);
+})->with([
+    'zákaz peněz' => ['money', ClaimMessage::AGREEMENT_FORBIDS, 0],
+    'zákaz termínů' => ['appointments', null, 1],
+]);
 
 it('myšlení chce upomínku na fakturu: agreement_forbids bez kontroly, zákazníkovi nic a otázka řemeslníkovi projde', function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));

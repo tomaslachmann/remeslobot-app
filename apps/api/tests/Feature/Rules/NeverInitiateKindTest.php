@@ -8,6 +8,7 @@ use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
@@ -110,6 +111,15 @@ it('šablony, které nic neslibují, mají téma: termíny, nebo ostatní zpráv
     'omluva se dvěma časy' => [ApologyTwoSlotsTemplate::class, AppointmentsArea::class],
     'potvrzení přijetí' => [ReceiptConfirmationTemplate::class, MessagesArea::class],
 ]);
+
+it('každá šablona v registru má téma, žádná nespadne pod každý zákaz jen proto, že ho zapomněla (review #1398 k2 L1)', function () {
+    $templates = app(MessageTemplates::class)->all();
+
+    expect($templates)->not->toBe([]);
+    foreach ($templates as $template) {
+        expect($template->topic())->not->toBeNull("Šablona {$template->name()} nemá téma.");
+    }
+});
 
 it('slibující šablona má téma své oblasti', function () {
     expect(app(ReminderTemplate::class)->topic())->toBe(AppointmentsArea::class);

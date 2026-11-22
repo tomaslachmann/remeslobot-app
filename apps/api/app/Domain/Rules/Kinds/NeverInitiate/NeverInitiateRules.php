@@ -10,8 +10,8 @@ use Carbon\CarbonInterface;
 /**
  * Zakazuje dohoda „nikdy nezahajuj“ ({@see NeverInitiateKind}) zahajovanou zprávu pro cíl? Dohoda s oblastí mluví jen
  * o zprávách té oblasti, proto rozhodne nejkonkrétnější dohoda, která se na zprávu vztahuje: bez oblasti, nebo s oblastí
- * zprávy ({@see RulesInEffect::layered()}). Konkrétnější dohoda jiné oblasti obecnější zákaz nezruší: „Tchánovi
- * nepiš o penězích“ nepustí člověku termín, když firma má „nikdy nezahajuj“. Zprávu bez známé oblasti (`null`) drží
+ * zprávy ({@see RulesInEffect::layered()}). Konkrétnější dohoda jiné oblasti obecnější zákaz nezruší: „Panu
+ * Novákovi sama nepiš o penězích“ nepustí Novákovi zprávu o termínu, když firma má „nikdy nezahajuj“. Zprávu bez známé oblasti (`null`) drží
  * každý zákaz: zakázaná je, když by byla zakázaná v kterékoli oblasti (orchestrátor 22. 11. 2026: „Při pochybnosti
  * se zpráva zastaví“). Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
  *

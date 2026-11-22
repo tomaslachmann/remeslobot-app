@@ -4,6 +4,8 @@ namespace App\Domain\Appointments\Confirmations;
 
 use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
@@ -27,6 +29,16 @@ final readonly class AppointmentConfirmedTemplate extends MessageTemplate
     public function name(): string
     {
         return self::NAME;
+    }
+
+    /**
+     * Potvrzuje zákazníkovi termín, tedy závazek: oblast termínů (#227, ticket řádky 4 a 9).
+     *
+     * @return class-string<TemplateArea>
+     */
+    public function area(): string
+    {
+        return AppointmentsArea::class;
     }
 
     public function requires(): array

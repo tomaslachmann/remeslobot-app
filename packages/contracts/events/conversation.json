@@ -1,7 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://kontrakt.remeslobot/events/conversation.json",
-  "$comment": "TODO(#507): doména kontraktu kontrakt.remeslobot se přejmenuje s packages/contracts (platí pro $id i odkazy $ref níž).",
+  "$id": "https://contract.remeslobot/events/conversation.json",
   "title": "ConversationStreamMessage",
   "description": "Zprávy streamu do aplikace řemeslníka: co se děje v jeho rozhovoru s parťákem (#219) a že vznikl návrh mimo rozhovor (#615). API je předá gateway, gateway je pošle otevřeným spojením aplikací uživatele. Stream nic nezaručuje; co aplikace nestihla, dočte z rozhovoru po kurzoru seq a návrhy mimo rozhovor obnovou výpisu návrhů. Zákazníkovi nejde nikdy.",
   "oneOf": [
@@ -19,9 +18,9 @@
         "event": {
           "oneOf": [
             { "$ref": "#/$defs/thinking_delta" },
-            { "$ref": "https://kontrakt.remeslobot/events/model.json#/$defs/text_delta" },
-            { "$ref": "https://kontrakt.remeslobot/events/model.json#/$defs/done" },
-            { "$ref": "https://kontrakt.remeslobot/events/model.json#/$defs/error" }
+            { "$ref": "https://contract.remeslobot/events/model.json#/$defs/text_delta" },
+            { "$ref": "https://contract.remeslobot/events/model.json#/$defs/done" },
+            { "$ref": "https://contract.remeslobot/events/model.json#/$defs/error" }
           ]
         }
       },

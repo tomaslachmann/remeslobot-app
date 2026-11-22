@@ -23,6 +23,7 @@ use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\MessageDirection;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
@@ -212,8 +213,27 @@ final class Turns
             SQL);
     }
 
+    /**
+     * Tahy založené od teď začínají v `$at`: `assistant_turns.created_at` dává databáze, jejíž hodiny s testem
+     * necestují, a složka myslícího tahu se skládá k začátku tahu. Vrátí {@see repairInserts()}.
+     */
+    public static function startAt(CarbonImmutable $at): void
+    {
+        $instant = $at->utc()->format('Y-m-d H:i:s.u');
+        DB::connection(Connections::OWNER)->unprepared(<<<SQL
+            create or replace function test_turn_start() returns trigger language plpgsql as \$\$
+            begin
+                new.created_at := timestamptz '{$instant}+00';
+                return new;
+            end
+            \$\$;
+            create trigger test_turn_start before insert on assistant_turns for each row execute function test_turn_start();
+            SQL);
+    }
+
     public static function repairInserts(): void
     {
+        DB::connection(Connections::OWNER)->unprepared('drop trigger if exists test_turn_start on assistant_turns; drop function if exists test_turn_start();');
         foreach (self::BREAKABLE as $table) {
             DB::connection(Connections::OWNER)->unprepared("drop trigger if exists test_break_inserts on {$table};");
         }

@@ -5,10 +5,8 @@ use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\JobStatus;
-use App\Domain\Rooms\ReceivedMessage;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\Actions\RunStatement;
 use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\ApiContract;
 use Tests\Support\Appointments;
@@ -41,15 +39,6 @@ function drawerProgressAgreed(mixed $test, string $job, string $worker, array $p
 {
     $calendar = new Appointments($test->firm, $worker, $test->customer, $job);
     Appointments::ok($calendar->confirm($calendar->customer(), Appointments::id($calendar->hold($calendar->tradesman(), $parts, $kind))));
-}
-
-/**
- * Zpráva zákazníka `$message` dostane čas `$at` místo času zápisu. Hodiny databáze hlídají jen
- * zápis nové zprávy; test běží v transakci, proto v akci téže firmy, ne pod vlastníkem.
- */
-function drawerProgressWrittenAt(mixed $test, ReceivedMessage $message, string $at): void
-{
-    CompanyActions::run($test->firm, new RunStatement('update room_messages set created_at = ? where id = ?', [$at, $message->messageId]));
 }
 
 /** Řádek zakázky z výpisu a její detail. */
@@ -123,8 +112,8 @@ it('nabídka bez odpovědi je ztlumená až po 14 dnech; zpráva zákazníka po 
     }
     // Zprávy dostanou výslovný čas minutu po nabídce, nebo před ní, ne čas zápisu.
     $minute = fn (string $job, int $minutes): string => CarbonImmutable::parse(drawerProgressJob($this, $job)[0]['quoted_at'])->addMinutes($minutes)->toIso8601String();
-    drawerProgressWrittenAt($this, Rooms::sms($this->firm, '+420777000122', 'Ještě si to rozmyslím.'), $minute($answered, 1));
-    drawerProgressWrittenAt($this, Rooms::sms($this->firm, '+420777000123', 'Kdy byste mohl přijet?'), $minute($early, -1));
+    Rooms::writtenAt($this->firm, Rooms::sms($this->firm, '+420777000122', 'Ještě si to rozmyslím.'), $minute($answered, 1));
+    Rooms::writtenAt($this->firm, Rooms::sms($this->firm, '+420777000123', 'Kdy byste mohl přijet?'), $minute($early, -1));
 
     // Čas nabídky dávají hodiny databáze (v testu začátek transakce, s mikrosekundami; API ho vrací
     // na sekundy), proto se dny počítají od `now()`. Dny jsou kalendářní dny firmy: přes změnu času má
@@ -157,7 +146,7 @@ it('rozhoduje poslední zpráva zákazníka: starší před nabídkou ztlumení 
     // Petr napsal před nabídkou a znovu po ní; Evina zpráva po nabídce se zapsala dřív než ta před ní.
     foreach (['+420777000122' => [-1, 1], '+420777000123' => [1, -1]] as $phone => $minutes) {
         foreach ($minutes as $minute) {
-            drawerProgressWrittenAt($this, Rooms::sms($this->firm, $phone, 'Ještě se ozvu.'), $at($minute));
+            Rooms::writtenAt($this->firm, Rooms::sms($this->firm, $phone, 'Ještě se ozvu.'), $at($minute));
         }
     }
     $this->travelTo($quotedAt->addDays(15));
@@ -173,8 +162,8 @@ it('zpráva milisekundu po nabídce ztlumení ruší, milisekundu před ní ne: 
     }
     // Čas nabídky je začátek transakce testu s mikrosekundami, ne čas vrácený API (ten má sekundy).
     $quotedAt = CarbonImmutable::parse((string) DB::scalar('select now()'));
-    drawerProgressWrittenAt($this, Rooms::sms($this->firm, '+420777000122', 'Děkuji, beru.'), $quotedAt->addMilliseconds(1)->format('Y-m-d H:i:s.uP'));
-    drawerProgressWrittenAt($this, Rooms::sms($this->firm, '+420777000123', 'Kdy byste mohl přijet?'), $quotedAt->subMilliseconds(1)->format('Y-m-d H:i:s.uP'));
+    Rooms::writtenAt($this->firm, Rooms::sms($this->firm, '+420777000122', 'Děkuji, beru.'), $quotedAt->addMilliseconds(1)->format('Y-m-d H:i:s.uP'));
+    Rooms::writtenAt($this->firm, Rooms::sms($this->firm, '+420777000123', 'Kdy byste mohl přijet?'), $quotedAt->subMilliseconds(1)->format('Y-m-d H:i:s.uP'));
     $this->travelTo($quotedAt->addDays(15));
 
     expect(array_map(fn (string $quoted) => drawerProgressJob($this, $quoted)[0]['muted'], $jobs))->toBe(['after' => false, 'before' => true]);

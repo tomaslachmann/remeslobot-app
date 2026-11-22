@@ -11,6 +11,13 @@
     <main>
         <h1>{{ $page->tradesmanName }}</h1>
         <p>Zakázka: {{ $page->jobTitle }}</p>
+        @isset($notice)
+            <p role="alert">{{ $notice }}</p>
+        @endisset
+        @foreach ($page->appointments as $appointment)
+            @include('portal.appointment', ['appointment' => $appointment, 'token' => $token])
+        @endforeach
+        <p>{{ $page->assistantSignature }}</p>
     </main>
     <footer>Remeslobot</footer>
 </body>

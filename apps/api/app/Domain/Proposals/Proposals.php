@@ -33,12 +33,20 @@ use Illuminate\Support\Str;
  */
 final readonly class Proposals
 {
-    public function __construct(private Actions $actions, private ProposalTypes $types, private ProposalSubjects $subjects, private ProposalAppointments $appointments, private CustomerMessages $customerMessages, private StoredProposals $stored) {}
+    public function __construct(private Actions $actions, private ProposalTypes $types, private ProposalSubjects $subjects, private ProposalAppointments $appointments, private CustomerMessages $customerMessages, private StoredProposals $stored, private TurnCardCap $cards) {}
 
-    /** Klíč příkazu je klíč návrhu: opakování vrátí uložený výsledek, druhý návrh nevznikne. */
+    /**
+     * Klíč příkazu je klíč návrhu: opakování vrátí uložený výsledek, druhý návrh nevznikne. Karta nad denním stropem
+     * z myšlení se nezaloží a věc dostane večerní porada ({@see TurnCardCap::overflow()}, #248).
+     */
     public function raise(Actor $actor, RaiseProposal $proposal): Result
     {
-        return $this->actions->run($actor, $proposal, $proposal->idempotencyKey);
+        $result = $this->actions->run($actor, $proposal, $proposal->idempotencyKey);
+        if ($proposal->turnId !== null && $result->rejectionCode('') === TurnCardCap::CODE) {
+            $this->cards->overflow($actor, $proposal->turnId);
+        }
+
+        return $result;
     }
 
     public function supersede(Actor $actor, string $predecessorId, RaiseProposal $replacement): Result

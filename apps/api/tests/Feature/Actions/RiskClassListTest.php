@@ -51,6 +51,8 @@ function approvedActionClasses(): array
         'App\Domain\Appointments\Actions\WithdrawHeldTime' => ['request_until_granted'],
         // Nabídnutý čas (#714): zápis bez dopadu ven, ale strana zákazníka si nabídku sama nezapíše.
         'App\Domain\Appointments\Offers\RecordTimeOffers' => ['customer_never', 'free'],
+        // Karta nad denním stropem (#248): jen podnět sloučený do večerní porady, bez dopadu ven.
+        'App\Domain\Assistant\Modes\Watcher\Cards\Actions\DeferCardToBriefing' => $free,
         // Podnět (#222): jen zápis důvodu k zamyšlení, bez dopadu ven.
         'App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue' => $free,
         'App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues' => $free,

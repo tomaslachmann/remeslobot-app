@@ -494,3 +494,5 @@ Tři zamítnuté karty téhož druhu za sebou v `decided` zapíšou paměť „n
 Případy s `decided` nebo `returned` se od ostatních případů `dossier` liší: konzumenti v seedu zpracují všechny dosavadní události seedu (příchozí zprávy, vznik a vyřízení karet), takže tah vedle umělého podnětu z `cue: true` vezme i skutečné podněty z nich, jako v provozu. Oba seedy potřebují místnost zákazníka; nad rozhovorem řemeslníka (`tradesman_messages`) skončí chybou.
 
 Zatím chybí případ „už to řemeslníkovi řekla, podruhé to neopakuje“: seed neumí dřívější rozhodnutí a kroky Hlídače. Oba nové případy zatím neběžely živě. TODO(#228)
+
+Zatím chybí případy porady (večerní uzávěrka, první ráno, ráno nejvýš dvě otázky; #76): druh `dossier` umí podnět jen nad místností zákazníka, ne nad firmou. Přidají se, až ho bude umět. TODO(#192)

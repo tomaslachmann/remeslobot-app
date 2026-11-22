@@ -28,7 +28,7 @@ use App\Support\Tenancy\CompanyContext;
  * nahradí s novou informací odkaz `replaces` ({@see TurnQuestion}); nahrazovaná karta se proto nepočítá. Kartu,
  * kterou nahradit nejde (termín), dostane řemeslník s oznámením, že zákazník píše znovu ({@see TurnQuestion::waiting()}),
  * ať se nová informace neztratí; jen v režimu, který čekající otázky vidí (Hlídač zákazníka nezastupuje).
- * Otázka, kterou volání tahu zajistilo mimo tah a která ještě nemusí existovat (srážka z konzumenta logu po
+ * Otázka, kterou volání tahu zajistilo mimo tah a která ještě nemusí existovat (návrh řešení srážky z myšlení po
  * podržení), se počítá také ({@see TopicCards::securedInTurn()}).
  *
  * TODO(#1200): karta zatím nenese zakázku, takže „stejná zakázka“ je subjekt tahu (místnost zákazníka); až karty
@@ -41,7 +41,7 @@ final readonly class OneCardPerTopic
     /** Pro model, když k tématu už karta čeká; `%s` je ID karty, druhé `%s` její znění (nebo nic). */
     public const string ALREADY_DECIDING = 'K tomuhle tématu už u řemeslníka čeká karta (id %s%s). Druhou nezakládej, odpověď přijde z ní.';
 
-    /** Pro model, když otázku k tématu už v tahu zajistilo jiné volání a karta ještě nevznikla (srážka termínu). */
+    /** Pro model, když otázku k tématu už v tahu zajistilo jiné volání a karta ještě nevznikla (návrh řešení srážky z myšlení). */
     public const string ASKED_IN_TURN = 'K tomuhle tématu už řemeslník z tohoto tahu otázku dostane. Druhou nezakládej, odpověď přijde z ní.';
 
     /** Rada k {@see self::ALREADY_DECIDING} jen u karty, kterou tah vidí a smí nahradit (`replaceable`). */

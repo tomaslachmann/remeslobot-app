@@ -1868,8 +1868,23 @@ export interface components {
                 windows: {
                     start: string;
                     end: string;
+                    /** @enum {string} */
+                    extent?: "whole_day" | "until_end" | "from_start" | "part";
                 }[];
                 unknown: ("busy_time" | "absence")[];
+                appointments?: {
+                    appointment_id: string;
+                    start: string;
+                    end: string;
+                    kind: string;
+                    state: string;
+                    customer: string | null;
+                    job: string;
+                    customer_short?: string;
+                    person_id?: string;
+                    initial?: string;
+                    place?: string;
+                }[];
             };
         };
         /** IdentityRequest */
@@ -2155,21 +2170,6 @@ export interface components {
                     ends_at: string;
                 }[];
                 held_parts: {
-                    /** Format: date-time */
-                    starts_at: string;
-                    /** Format: date-time */
-                    ends_at: string;
-                }[];
-            } | {
-                /** @enum {string} */
-                kind: "appointment_collision" | "appointment_offer_collision";
-                /** Format: uuid */
-                appointment_id: string;
-                version: number;
-                /** Format: uuid */
-                kept_appointment_id: string;
-                kept_version: number;
-                alternatives: {
                     /** Format: date-time */
                     starts_at: string;
                     /** Format: date-time */
@@ -2485,6 +2485,15 @@ export interface components {
                     customer: string | null;
                     job: string;
                     customer_short?: string;
+                    person_id?: string;
+                    initial?: string;
+                    place?: string;
+                }[];
+                free?: {
+                    start: string;
+                    end: string;
+                    /** @enum {string} */
+                    extent?: "whole_day" | "until_end" | "from_start" | "part";
                 }[];
             };
         };
@@ -2506,6 +2515,9 @@ export interface components {
                     customer: string | null;
                     job: string;
                     customer_short?: string;
+                    person_id?: string;
+                    initial?: string;
+                    place?: string;
                 }[];
             };
         };
@@ -2528,6 +2540,9 @@ export interface components {
                     customer: string | null;
                     job: string;
                     customer_short?: string;
+                    person_id?: string;
+                    initial?: string;
+                    place?: string;
                 }[];
             };
         };
@@ -2660,8 +2675,14 @@ export interface components {
                     customer: string | null;
                     job: string;
                     customer_short?: string;
+                    person_id?: string;
+                    initial?: string;
+                    place?: string;
                 }[];
                 customer_short?: string;
+                person_id?: string;
+                initial?: string;
+                total?: number;
             };
         };
         /**

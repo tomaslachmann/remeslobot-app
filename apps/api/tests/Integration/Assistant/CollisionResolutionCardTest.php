@@ -3,6 +3,7 @@
 use App\Domain\Actions\Outcome;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
+use App\Domain\Assistant\Tools\TextQuestion\OneCardPerTopic;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposal;
@@ -147,6 +148,23 @@ it('dvě souběžná založení karet k téže srážce z obou místností: jedn
     expect($outcomes)->toBe(['ok', 'rejected'])
         ->and(array_values(array_filter(array_column($results, 'code'))))->toBe([RaiseProposal::ALREADY_PENDING])
         ->and(CollisionTurns::cards($this->a->company))->toHaveCount(1);
+});
+
+it('odkaz na čekající kartu z myšlení nad druhou místností se k tématu nepočítá: ask_for_decision s work_date otázku položí (review #1343, L2)', function () {
+    collisionCard($this);
+    $roomA = HoldTurns::room($this->a);
+
+    [$proposed, $asked] = CollisionTurns::calls($this->a->company, $roomA, [
+        [ProposeCollisionResolutionTool::NAME, ['appointment_id' => $this->second, 'other_appointment_id' => $this->first, 'reason' => 'Dvořák spěchá.']],
+        [AskForDecisionTool::NAME, ['topic_kind' => DecisionTopic::WORK_DATE, 'question' => 'Mám Novákové nabídnout pátek?']],
+    ]);
+
+    [$card] = CollisionTurns::cards($this->a->company);
+
+    expect($proposed)->toStartWith(sprintf(ProposeCollisionResolutionTool::ALREADY_PROPOSED, $card->id, $card->payload['text']))
+        ->and($asked)->not->toBe(OneCardPerTopic::ASKED_IN_TURN)
+        ->and($asked)->toContain(AskForDecisionTool::ASKED)
+        ->and(CompanyContext::run($this->a->company->id, fn () => Proposal::query()->where('type', 'question')->where('subject_id', $roomA)->count()))->toBe(1);
 });
 
 it('čekající karta srážky je rozhodnutí o termínu: ask_for_decision s work_date v téže místnosti druhou kartu nezaloží', function () {

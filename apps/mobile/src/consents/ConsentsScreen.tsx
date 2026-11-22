@@ -9,15 +9,17 @@ import { Checkbox } from '@/ui/controls/checkbox/Checkbox';
 import { Loading } from '@/ui/screen/Loading';
 import { Screen } from '@/ui/screen/Screen';
 import { colors, typography } from '@/ui/theme';
+import { GenderChoice } from './gender/GenderChoice';
 import { register } from './register';
 import { useRegistrationFlow } from './RegistrationFlow';
-import { registrationOf, type ConsentName, type Registration } from './RegistrationTexts';
+import { registrationOf, type ConsentName, type Registration, type RegistrationGender } from './RegistrationTexts';
 import { useRegistrationTexts } from './useRegistrationTexts';
 
 /**
- * Registrace nového uživatele: povinné souhlasy, na začátku nezaškrtnuté (#13, #163 A5, A6).
- * Texty jsou z `GET /legal-documents` (prostý text, zalomení řádků zůstávají). Bez všech
- * zaškrtnutých se registrace neodešle; každý souhlas odejde s verzí a otiskem znění.
+ * Registrace nového uživatele: povinný rod („pan“, „paní“, #1062) a povinné souhlasy, na začátku
+ * nevybrané a nezaškrtnuté (#13, #163 A5, A6). Texty souhlasů jsou z `GET /legal-documents` (prostý
+ * text, zalomení řádků zůstávají). Bez rodu a všech zaškrtnutých se registrace neodešle; každý
+ * souhlas odejde s verzí a otiskem znění.
  * Pod informací pod políčky je samostatný odkaz na každý dokument k přečtení s textem z API
  * (zakladatel u #178: „Samostatný odkaz pod textem“); otevřené dokumenty odejdou s registrací.
  */
@@ -26,6 +28,7 @@ export function ConsentsScreen() {
   const services = useServices();
   const { views } = useRegistrationFlow();
   const { state, reload } = useRegistrationTexts();
+  const [gender, setGender] = useState<RegistrationGender | null>(null);
   const [accepted, setAccepted] = useState<ReadonlySet<ConsentName>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const action = useCallback((key: RequestKey, registration: Registration) => register(services, registration, key), [services]);
@@ -45,7 +48,13 @@ export function ConsentsScreen() {
   // Nové znění se načítá: staré texty zůstanou vidět, ale nejde je potvrdit.
   const reloading = state.status === 'loading';
   // Otevřené dokumenty se čtou až při odeslání: návrat z dokumentu obrazovku nepřekreslí.
-  const ready = registrationOf(texts, accepted, []) !== null;
+  const ready = registrationOf(texts, gender, accepted, []) !== null;
+
+  // Změna vstupu mění tělo požadavku: další odeslání je nová akce s novým klíčem.
+  const chooseGender = (next: RegistrationGender) => {
+    reset();
+    setGender(next);
+  };
 
   const toggle = (name: ConsentName) => {
     const next = new Set(accepted);
@@ -60,7 +69,7 @@ export function ConsentsScreen() {
   };
 
   const submit = async () => {
-    const registration = registrationOf(texts, accepted, views.all());
+    const registration = registrationOf(texts, gender, accepted, views.all());
     if (registration === null) return;
     setError(null);
     const outcome = await run(registration);
@@ -81,6 +90,7 @@ export function ConsentsScreen() {
       error={error}
       actions={<Button label={texts.submit} onPress={() => void submit()} disabled={!ready || reloading} busy={busy} />}
     >
+      <GenderChoice value={gender} onChange={chooseGender} />
       {texts.consents.map((field) => (
         <Checkbox key={field.name} label={field.label} checked={accepted.has(field.name)} disabled={reloading} onToggle={() => toggle(field.name)} />
       ))}

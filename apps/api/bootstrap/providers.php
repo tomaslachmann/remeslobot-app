@@ -5,12 +5,14 @@ use App\Domain\Ai\AiServiceProvider;
 use App\Domain\Appointments\AppointmentsServiceProvider;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\Modes\Watcher\WatcherServiceProvider;
+use App\Domain\Assistant\Tools\ProposeRule\Learning\EvidenceServiceProvider;
 use App\Domain\BusinessRegister\BusinessRegisterServiceProvider;
 use App\Domain\Calendar\CalendarServiceProvider;
 use App\Domain\Company\CompanyServiceProvider;
 use App\Domain\Contacts\ContactsServiceProvider;
 use App\Domain\Conversation\ConversationServiceProvider;
 use App\Domain\Crystallization\CrystallizationServiceProvider;
+use App\Domain\CustomerPortal\CustomerPortalServiceProvider;
 use App\Domain\Documents\DocumentsServiceProvider;
 use App\Domain\Drawer\DrawerServiceProvider;
 use App\Domain\Evals\EvalsServiceProvider;
@@ -51,6 +53,7 @@ return [
     ContactsServiceProvider::class,
     PriceListServiceProvider::class,
     JobsServiceProvider::class,
+    CustomerPortalServiceProvider::class,
     QuotesServiceProvider::class,
     DocumentsServiceProvider::class,
     AppointmentsServiceProvider::class,
@@ -62,6 +65,7 @@ return [
     RulesServiceProvider::class,
     MemoriesServiceProvider::class,
     AssistantServiceProvider::class,
+    EvidenceServiceProvider::class,
     WatcherServiceProvider::class,
     SpendingCapServiceProvider::class,
     // Po asistentovi: chybu celé konfigurace modelu (ovladač, AI_EFFORT) nahlásí kontrola režimů.

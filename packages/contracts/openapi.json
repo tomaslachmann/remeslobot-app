@@ -6649,6 +6649,15 @@
                                         },
                                         "end": {
                                             "type": "string"
+                                        },
+                                        "extent": {
+                                            "type": "string",
+                                            "enum": [
+                                                "whole_day",
+                                                "until_end",
+                                                "from_start",
+                                                "part"
+                                            ]
                                         }
                                     },
                                     "required": [
@@ -6666,6 +6675,60 @@
                                         "busy_time",
                                         "absence"
                                     ]
+                                }
+                            },
+                            "appointments": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "appointment_id": {
+                                            "type": "string"
+                                        },
+                                        "start": {
+                                            "type": "string"
+                                        },
+                                        "end": {
+                                            "type": "string"
+                                        },
+                                        "kind": {
+                                            "type": "string"
+                                        },
+                                        "state": {
+                                            "type": "string"
+                                        },
+                                        "customer": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
+                                        "job": {
+                                            "type": "string"
+                                        },
+                                        "customer_short": {
+                                            "type": "string"
+                                        },
+                                        "person_id": {
+                                            "type": "string"
+                                        },
+                                        "initial": {
+                                            "type": "string"
+                                        },
+                                        "place": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "appointment_id",
+                                        "start",
+                                        "end",
+                                        "kind",
+                                        "state",
+                                        "customer",
+                                        "job"
+                                    ],
+                                    "additionalProperties": false
                                 }
                             }
                         },
@@ -7752,64 +7815,6 @@
                                             "kind": {
                                                 "type": "string",
                                                 "enum": [
-                                                    "appointment_collision",
-                                                    "appointment_offer_collision"
-                                                ]
-                                            },
-                                            "appointment_id": {
-                                                "type": "string",
-                                                "format": "uuid"
-                                            },
-                                            "version": {
-                                                "type": "integer",
-                                                "minimum": 0
-                                            },
-                                            "kept_appointment_id": {
-                                                "type": "string",
-                                                "format": "uuid"
-                                            },
-                                            "kept_version": {
-                                                "type": "integer",
-                                                "minimum": 0
-                                            },
-                                            "alternatives": {
-                                                "type": "array",
-                                                "items": {
-                                                    "type": "object",
-                                                    "properties": {
-                                                        "starts_at": {
-                                                            "type": "string",
-                                                            "format": "date-time"
-                                                        },
-                                                        "ends_at": {
-                                                            "type": "string",
-                                                            "format": "date-time"
-                                                        }
-                                                    },
-                                                    "required": [
-                                                        "starts_at",
-                                                        "ends_at"
-                                                    ],
-                                                    "additionalProperties": false
-                                                }
-                                            }
-                                        },
-                                        "required": [
-                                            "kind",
-                                            "appointment_id",
-                                            "version",
-                                            "kept_appointment_id",
-                                            "kept_version",
-                                            "alternatives"
-                                        ],
-                                        "additionalProperties": false
-                                    },
-                                    {
-                                        "type": "object",
-                                        "properties": {
-                                            "kind": {
-                                                "type": "string",
-                                                "enum": [
                                                     "collision_resolution"
                                                 ]
                                             },
@@ -8832,6 +8837,15 @@
                                         },
                                         "customer_short": {
                                             "type": "string"
+                                        },
+                                        "person_id": {
+                                            "type": "string"
+                                        },
+                                        "initial": {
+                                            "type": "string"
+                                        },
+                                        "place": {
+                                            "type": "string"
                                         }
                                     },
                                     "required": [
@@ -8842,6 +8856,34 @@
                                         "state",
                                         "customer",
                                         "job"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            },
+                            "free": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "start": {
+                                            "type": "string"
+                                        },
+                                        "end": {
+                                            "type": "string"
+                                        },
+                                        "extent": {
+                                            "type": "string",
+                                            "enum": [
+                                                "whole_day",
+                                                "until_end",
+                                                "from_start",
+                                                "part"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "start",
+                                        "end"
                                     ],
                                     "additionalProperties": false
                                 }
@@ -8907,6 +8949,15 @@
                                             "type": "string"
                                         },
                                         "customer_short": {
+                                            "type": "string"
+                                        },
+                                        "person_id": {
+                                            "type": "string"
+                                        },
+                                        "initial": {
+                                            "type": "string"
+                                        },
+                                        "place": {
                                             "type": "string"
                                         }
                                     },
@@ -8987,6 +9038,15 @@
                                             "type": "string"
                                         },
                                         "customer_short": {
+                                            "type": "string"
+                                        },
+                                        "person_id": {
+                                            "type": "string"
+                                        },
+                                        "initial": {
+                                            "type": "string"
+                                        },
+                                        "place": {
                                             "type": "string"
                                         }
                                     },
@@ -9396,6 +9456,15 @@
                                         },
                                         "customer_short": {
                                             "type": "string"
+                                        },
+                                        "person_id": {
+                                            "type": "string"
+                                        },
+                                        "initial": {
+                                            "type": "string"
+                                        },
+                                        "place": {
+                                            "type": "string"
                                         }
                                     },
                                     "required": [
@@ -9412,6 +9481,16 @@
                             },
                             "customer_short": {
                                 "type": "string"
+                            },
+                            "person_id": {
+                                "type": "string"
+                            },
+                            "initial": {
+                                "type": "string"
+                            },
+                            "total": {
+                                "type": "integer",
+                                "minimum": 0
                             }
                         },
                         "required": [

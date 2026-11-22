@@ -4,8 +4,7 @@ import { StoryPage, StorySection } from '@/ui/stories/StorySection';
 import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal, ProposalOf } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
-import type { ReaderGender } from '@/session/useReaderGender';
-import { appointment, base, collision, collisionKeptGone, collisionNoAlternatives, offerCollision } from './proposalSamples';
+import { appointment, base, collisionResolution } from './proposalSamples';
 
 /** Návrh termínu z 28a: podržení čeká na řemeslníka. */
 const appointmentRequest: ProposalOf<'question'> = {
@@ -121,8 +120,8 @@ const notice: ProposalOf<'notice'> = {
 const idle: ProposalState = { busy: null, failure: null, outcome: null };
 const noop = () => undefined;
 
-const Shown = ({ proposal, state = idle, arriving = false, reader = null }: { proposal: OpenProposal; state?: ProposalState; arriving?: boolean; reader?: ReaderGender }) => (
-  <ProposalCard proposal={proposal} state={state} arriving={arriving} onChoose={noop} onOpenRoom={noop} reader={reader} />
+const Shown = ({ proposal, state = idle, arriving = false }: { proposal: OpenProposal; state?: ProposalState; arriving?: boolean }) => (
+  <ProposalCard proposal={proposal} state={state} arriving={arriving} onChoose={noop} onOpenRoom={noop} />
 );
 
 const meta = { title: 'Rozhovor/Návrhy', component: ProposalCard, args: { proposal: appointmentRequest, state: idle, arriving: false, onChoose: noop, onOpenRoom: noop } } satisfies Meta<typeof ProposalCard>;
@@ -152,15 +151,6 @@ export const Design: Story = {
     <StoryPage>
       <StorySection title="Návrh termínu · 28a" layout="column">
         <Shown proposal={appointmentRequest} />
-      </StorySection>
-      <StorySection title="Stejný čas · návrh řešení" layout="column">
-        <Shown proposal={collision} />
-      </StorySection>
-      <StorySection title="Stejný čas · první termín mezitím smazaný" layout="column">
-        <Shown proposal={collisionKeptGone} />
-      </StorySection>
-      <StorySection title="Stejný čas · bez jiných časů" layout="column">
-        <Shown proposal={collisionNoAlternatives} />
       </StorySection>
       <StorySection title="Návrh termínu · práce přes víc dní" layout="column">
         <Shown proposal={appointmentRequestLong} />
@@ -207,20 +197,8 @@ export const QuestionKinds: Story = {
       <StorySection title="Víkendové připomínky · otázka větou" layout="column">
         <Shown proposal={weekendReminders} />
       </StorySection>
-    </StoryPage>
-  ),
-};
-
-/** Co karta říká o tom, kdo čte, je v rodě jeho účtu: „jsi už nabídla“, „Rozhodnu sama.“ (#992). */
-export const ByReader: Story = {
-  name: 'Rod toho, kdo čte',
-  render: () => (
-    <StoryPage>
-      <StorySection title="Už nabídnutý čas · čte řemeslnice" layout="column">
-        <Shown proposal={offerCollision} reader="female" />
-      </StorySection>
-      <StorySection title="Už nabídnutý čas · čte řemeslník nebo účet bez rodu" layout="column">
-        <Shown proposal={offerCollision} />
+      <StorySection title="Řešení srážky · zatím jen věta a volby" layout="column">
+        <Shown proposal={collisionResolution} />
       </StorySection>
     </StoryPage>
   ),

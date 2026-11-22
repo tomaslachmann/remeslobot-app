@@ -64,7 +64,7 @@ const TOOL_ARGUMENTS = [
     'get_week_schedule' => ['date'],
     'hold_appointment' => ['job_id', 'kind', 'parts', 'parts.ends_at', 'parts.starts_at', 'title'],
     // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.
-    'list_free_slots' => ['from', 'kind', 'to'],
+    'list_free_slots' => ['from', 'job_id', 'kind', 'to'],
     'list_open_jobs' => [],
     'list_records' => ['cursor', 'filters', 'filters.from', 'filters.group', 'filters.job_id', 'filters.kind', 'filters.order', 'filters.person_id', 'filters.role', 'filters.state', 'filters.status', 'filters.subject', 'filters.to', 'kind', 'limit', 'sort'],
     'list_visits' => ['name', 'person_id'],
@@ -77,7 +77,7 @@ const TOOL_ARGUMENTS = [
     // Místnost je subjekt tahu (#478); `clues` jsou jen vodítko pro kontrolu stranou.
     'propose_room_assignment' => ['clues'],
     // Jen režim řemeslníka (#261): člověka nebo zakázku rozsahu ověří kód ve firmě tahu; návrh jde do jeho rozhovoru.
-    'propose_rule' => ['about_price_or_discount', 'kind', 'scope', 'scope_id', 'sentence', 'supersedes'],
+    'propose_rule' => ['about_price_or_discount', 'basis', 'change', 'evidence', 'kind', 'scope', 'scope_id', 'scopes', 'scopes.scope', 'scopes.scope_id', 'sentence', 'supersedes'],
     // Zákazníka dává místnost tahu (#1038); model říká jen, jestli zákaz zapsat, nebo zrušit.
     'refuse_contact' => ['refused'],
     'relay_customer_note' => ['about_money', 'text'],

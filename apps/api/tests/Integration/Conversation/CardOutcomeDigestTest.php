@@ -183,10 +183,10 @@ it('firma v New Yorku: pozdě večer je den podle pásma firmy, ne podle UTC ani
         ->not->toHaveKey('start')->not->toHaveKey('end');
 });
 
-it('poškozený obsah karty nad termínem tah neshodí, termíny jen chybí', function (array $content, array $answer, string $field) {
+it('poškozený obsah karty nad termínem tah neshodí, termíny jen chybí', function (Closure $content, array $answer, string $field) {
     [$scene, $room] = digestNamedScene($this->scene);
     $appointment = digestAwaiting($scene);
-    $card = digestAppointmentCard($scene, $room, ['appointment_id' => $appointment, ...$content]);
+    $card = digestAppointmentCard($scene, $room, $content($appointment));
     digestDecide($scene, $card, $answer);
     $broken = [...Proposals::load($scene->company, $card)->payload, $field => 'neni-uuid'];
 
@@ -194,9 +194,9 @@ it('poškozený obsah karty nad termínem tah neshodí, termíny jen chybí', fu
 
     expect(digestOutcome($scene, $card))->toHaveKey('result')->not->toHaveKey('appointments');
 })->with([
-    'žádost o termín' => [['kind' => 'appointment_request'], ['option' => 'propose'], 'appointment_id'],
-    'nepotvrzený termín' => [['kind' => 'appointment_unconfirmed'], ['option' => 'wait'], 'appointment_id'],
-    'srážka, druhý termín' => [['kind' => 'appointment_collision', 'kept_appointment_id' => '0190a0a0-0000-7000-8000-000000000001', 'kept_version' => 1, 'alternatives' => []], ['option' => 'decline'], 'kept_appointment_id'],
+    'žádost o termín' => [fn (string $id) => ['kind' => 'appointment_request', 'appointment_id' => $id], ['option' => 'propose'], 'appointment_id'],
+    'nepotvrzený termín' => [fn (string $id) => ['kind' => 'appointment_unconfirmed', 'appointment_id' => $id], ['option' => 'wait'], 'appointment_id'],
+    'řešení srážky, druhý termín' => [fn (string $id) => Proposals::collisionResolution($id, '0190a0a0-0000-7000-8000-000000000001'), ['option' => 'decline'], 'other_appointment_id'],
 ]);
 
 it('karta termínu nad zákazníkem z SMS bez jména: zákazníka nese podle identifikátoru', function () {
@@ -248,11 +248,11 @@ it('pozdější zrušení: výtah nese aktuální stav termínu, ne stav z chví
     expect(digestOutcome($scene, $card)['appointments'][0]['state'])->toBe('cancelled');
 });
 
-it('karta nad víc termíny (srážka) nese všechny', function () {
+it('karta nad víc termíny (řešení srážky) nese všechny', function () {
     [$scene, $room] = digestNamedScene($this->scene);
     $later = digestAwaiting($scene);
     $kept = digestAwaiting($this->scene->otherCustomer(), '2026-11-12 09:00');
-    $card = digestAppointmentCard($scene, $room, ['kind' => 'appointment_collision', 'appointment_id' => $later, 'kept_appointment_id' => $kept, 'kept_version' => 1, 'alternatives' => []]);
+    $card = digestAppointmentCard($scene, $room, Proposals::collisionResolution($later, $kept));
 
     digestDecide($scene, $card, ['option' => 'decline']);
 

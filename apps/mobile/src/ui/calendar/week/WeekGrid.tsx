@@ -1,10 +1,10 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { calendarSizes, colors, radii, spacing, textColorStyle, typography } from '@/ui/theme';
-import { SlotLegend } from '@/ui/calendar/legend/SlotLegend';
-import { slotLooks, slotOutline, type SlotLookName } from '@/ui/calendar/slotLook/slotLooks';
+import { SlotLegend, type LegendPerson } from '@/ui/calendar/legend/SlotLegend';
+import { slotLookOf, slotOutline, type SlotLookName } from '@/ui/calendar/slotLook/slotLooks';
 
-/** Termín ve sloupci dne: kde začíná a jak je vysoký jako podíl sloupce (0 až 1). */
-export type WeekBar = { readonly key: string; readonly top: number; readonly height: number; readonly look: SlotLookName };
+/** Termín ve sloupci dne: kde začíná a jak je vysoký jako podíl sloupce (0 až 1), u člověka v jeho barvě. */
+export type WeekBar = { readonly key: string; readonly top: number; readonly height: number; readonly look: SlotLookName; readonly personId?: string };
 
 /** Den týdne: zkratka, číslo a pruhy termínů. */
 export type WeekDay = {
@@ -23,10 +23,10 @@ const circles = {
 
 /**
  * Týden (návrh 7f, „Co mám tenhle týden?“): sloupec pro každý den, v něm pruhy termínů podle
- * času, pod tím legenda stavů. Je to obrázek týdne: čtečka ho přeskočí, termíny jmény a časy
+ * času v barvě člověka, pod tím legenda lidí (`people`) a stavů. Je to obrázek týdne: čtečka ho přeskočí, termíny jmény a časy
  * přečtou řádky dnů pod ním, které skládá blok.
  */
-export function WeekGrid({ days, legend }: { readonly days: readonly WeekDay[]; readonly legend: readonly SlotLookName[] }) {
+export function WeekGrid({ days, legend, people }: { readonly days: readonly WeekDay[]; readonly legend: readonly SlotLookName[]; readonly people?: readonly LegendPerson[] }) {
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.week}>
       <View style={styles.days}>
@@ -41,7 +41,7 @@ export function WeekGrid({ days, legend }: { readonly days: readonly WeekDay[]; 
               </View>
               <View style={styles.column}>
                 {day.bars.map((bar) => {
-                  const look = slotLooks[bar.look];
+                  const look = slotLookOf(bar.look, bar.personId);
 
                   return (
                     <View
@@ -59,7 +59,7 @@ export function WeekGrid({ days, legend }: { readonly days: readonly WeekDay[]; 
           );
         })}
       </View>
-      <SlotLegend looks={legend} />
+      <SlotLegend looks={legend} people={people} />
     </View>
   );
 }

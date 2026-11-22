@@ -12,6 +12,7 @@ use App\Http\Controllers\Contacts\ContactController;
 use App\Http\Controllers\Conversation\ConversationController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\Dictation\DictationController;
+use App\Http\Controllers\Drawer\DrawerAgreementsController;
 use App\Http\Controllers\Drawer\DrawerController;
 use App\Http\Controllers\Drawer\DrawerDaysController;
 use App\Http\Controllers\Drawer\DrawerRecordsController;
@@ -89,6 +90,8 @@ Route::middleware('user')->group(function () {
             ->name('companies.drawer.days.show');
         // Přihrádka Co udělala Bára (#291): deník kroků parťáka.
         Route::get('/companies/{company}/drawer/steps', [DrawerStepsController::class, 'index'])->whereUuid('company')->name('companies.drawer.steps.index');
+        // Přihrádka Dohody (#295): pět oddílů v pevném pořadí.
+        Route::get('/companies/{company}/drawer/agreements', [DrawerAgreementsController::class, 'show'])->whereUuid('company')->name('companies.drawer.agreements.show');
         // Hledání ze Šuplíku (#848): řemeslník se zeptá Báry z lišty a čte, kde hledá a co odpověděla.
         Route::post('/companies/{company}/drawer/searches', [DrawerSearchController::class, 'start'])->whereUuid('company')
             ->middleware('idempotent')->name('companies.drawer.searches.start');

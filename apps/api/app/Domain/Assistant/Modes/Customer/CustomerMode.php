@@ -89,11 +89,6 @@ final readonly class CustomerMode implements TurnMode
         return MemoryAudience::customer($customer, CompanyContext::run($turn->companyId, fn () => app(JobsUnderReview::class)->ofPerson($customer)));
     }
 
-    public function toolCallLimit(): int
-    {
-        return 20;
-    }
-
     public function toolCallAdvice(): int
     {
         return 5;
@@ -101,12 +96,13 @@ final readonly class CustomerMode implements TurnMode
 
     public function toolCallNotice(): string
     {
-        return sprintf('Obvykle ti na tah stačí %d volání nástrojů. Žádná informace se nezamlčí a nic se ti nezakazuje, po nich ale výsledky nástrojů připomínají, ať konverzaci dokončíš odpovědí. Při %d voláních tah skončí jako zacyklený a co se do nich nevejde, se ztratí.', $this->toolCallAdvice(), $this->toolCallLimit());
+        return sprintf('Obvykle ti na tah stačí %d volání nástrojů. Žádná informace se nezamlčí a nic se ti nezakazuje, po nich ale výsledky nástrojů připomínají, ať konverzaci dokončíš odpovědí.', $this->toolCallAdvice());
     }
 
-    public function toolCallReminder(int $calls, int $left): string
+    /** TODO(#746): texty pro model se ladí s evaly. */
+    public function toolCallReminder(int $calls): string
     {
-        return sprintf('V tomto tahu máš za sebou %d volání nástrojů, obvyklých je %d, do pojistky zbývá %d (po ní tah skončí předáním řemeslníkovi). Dokonči konverzaci: odpověz zákazníkovi, a když něco ještě nevíš, řekni mu to. Nástroje dál fungují a vrací všechna data; zavolej další jen tehdy, když bez něj nejde odpovědět správně.', $calls, $this->toolCallAdvice(), $left);
+        return sprintf('V tomto tahu máš za sebou %d volání nástrojů, obvyklých je %d. Dokonči konverzaci: odpověz zákazníkovi, a když něco ještě nevíš, řekni mu to. Nástroje dál fungují a vrací všechna data; zavolej další jen tehdy, když bez něj nejde odpovědět správně.', $calls, $this->toolCallAdvice());
     }
 
     public function atToolLimit(AssistantTurn $turn): TurnFinish
@@ -114,7 +110,7 @@ final readonly class CustomerMode implements TurnMode
         return TurnFinish::fallBack(FallbackReason::ToolLimit);
     }
 
-    /** Místo na odpověď je vždycky (§2.2); odmítnutá volání se do pojistky počítají ({@see ReplyCustomerTool::MAX_FAILED_CALLS}), po ní jde zákazníkovi šablona ({@see atToolLimit()}). */
+    /** Místo na odpověď je vždycky (§2.2); pokusy hlídá nástroj ({@see ReplyCustomerTool::MAX_FAILED_CALLS}), na pojistce kol jde zákazníkovi šablona ({@see atToolLimit()}). */
     public function answerTool(): string
     {
         return ReplyCustomerTool::NAME;

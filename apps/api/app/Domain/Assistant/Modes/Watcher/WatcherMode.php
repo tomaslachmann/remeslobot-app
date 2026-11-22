@@ -32,8 +32,9 @@ use Closure;
  *
  * Tah skončí právě jedním rozhodnutím (#1094, ADR 0044): `stay_silent` nebo `revisit_at`, a když tah
  * jednal (návrh řemeslníkovi, stažení vlastní karty, zpráva zákazníkovi) bez nich, zapíše se `acted` ({@see TurnConclusion}).
- * Bez rozhodnutí i na stropu volání dostane jedno vynucené volání se schématem `stay_silent` ({@see answerTool()}); když
- * ani to nevyjde, tah skončí zálohou, nikomu nic nepředá a zapíše mlčení `no_decision` ({@see TurnConclusion::afterFallback()}).
+ * Bez rozhodnutí i na pojistce kol jádra (`TurnRounds`, #1274) dostane jedno vynucené volání se schématem `stay_silent`
+ * ({@see answerTool()}); když ani to nevyjde, tah skončí zálohou, nikomu nic nepředá a zapíše mlčení `no_decision`
+ * ({@see TurnConclusion::afterFallback()}).
  *
  * Zákazníkovi píše Hlídač zatím (do #1281) jen šablonou z kódu (`send_customer_template`, #227), nejvýš jednou za tah;
  * pošle ji {@see WatcherDelivery} s původem `assistant`. Nad tvrdým stropem útraty myslící tah zákazníkovi nic nepředá
@@ -89,19 +90,11 @@ final readonly class WatcherMode implements ThinkingMode
     }
 
     /**
-     * Vysoká záchranná pojistka (#1272, rozhodnutí zakladatele 21. 11. 2026: ochrana proti zacyklení není nízký počet
-     * volání): porada s přehledem, otázkami a upozorněními na jednotlivé věci se do ní vejde. Číslo je odhad, zpřesní se
-     * z `cost_microusd` po zkoušce.
-     *
-     * Peníze tahu hlídá strop útraty tahu (`TurnBudget`, #1273), opakované volání brána (`RepeatedCallGuard`, #1275).
-     * TODO(#1274): jedna pojistka kol v jádru nahradí `toolCallLimit()` v rozhraní režimu.
+     * Od tolika volání výsledky nástrojů tlačí Hlídače k rozhodnutí; nic se nezakazuje (jako u zákazníka, #1189).
+     * Počet volání neomezuje (#1272, rozhodnutí zakladatele 21. 11. 2026: ochrana proti zacyklení není nízký počet
+     * volání): peníze tahu hlídá strop útraty tahu (`TurnBudget`, #1273), opakované volání brána (`RepeatedCallGuard`,
+     * #1275) a zacyklení pojistka kol jádra (`TurnRounds`, #1274).
      */
-    public function toolCallLimit(): int
-    {
-        return 20;
-    }
-
-    /** Od tolika volání výsledky nástrojů tlačí Hlídače k rozhodnutí; nic se nezakazuje (jako u zákazníka, #1189). */
     public function toolCallAdvice(): int
     {
         return 6;
@@ -109,15 +102,16 @@ final readonly class WatcherMode implements ThinkingMode
 
     public function toolCallNotice(): string
     {
-        return sprintf('Obvykle ti na zamyšlení stačí %d volání nástrojů. Nic se ti nezakazuje, po nich ale výsledky nástrojů připomínají, ať zamyšlení dokončíš rozhodnutím. Při %d voláních tah skončí jako zacyklený a co se do nich nevejde, se ztratí.', $this->toolCallAdvice(), $this->toolCallLimit());
+        return sprintf('Obvykle ti na zamyšlení stačí %d volání nástrojů. Nic se ti nezakazuje, po nich ale výsledky nástrojů připomínají, ať zamyšlení dokončíš rozhodnutím.', $this->toolCallAdvice());
     }
 
-    public function toolCallReminder(int $calls, int $left): string
+    /** TODO(#746): texty pro model se ladí s evaly. */
+    public function toolCallReminder(int $calls): string
     {
-        return sprintf('V tomto tahu máš za sebou %d volání nástrojů, obvyklých je %d, do pojistky zbývá %d (po ní tah skončí zapsaným rozhodnutím). Dokonči zamyšlení: udělej, co je potřeba, vrať se k věci později, nebo mlč. Nástroje dál fungují a vrací všechna data; zavolej další jen tehdy, když bez něj nejde rozhodnout správně.', $calls, $this->toolCallAdvice(), $left);
+        return sprintf('V tomto tahu máš za sebou %d volání nástrojů, obvyklých je %d. Dokonči zamyšlení: udělej, co je potřeba, vrať se k věci později, nebo mlč. Nástroje dál fungují a vrací všechna data; zavolej další jen tehdy, když bez něj nejde rozhodnout správně.', $calls, $this->toolCallAdvice());
     }
 
-    /** Na stropu volání totéž jako na konci tahu ({@see TurnConclusion::conclude()}). */
+    /** Na pojistce kol totéž jako na konci tahu ({@see TurnConclusion::conclude()}). */
     public function atToolLimit(AssistantTurn $turn): TurnFinish
     {
         return $this->conclusion->conclude($turn, $this->actor($turn));
@@ -125,7 +119,7 @@ final readonly class WatcherMode implements ThinkingMode
 
     /**
      * Vynucené rozhodnutí je mlčení s důvodem (rozhodnutí orchestrátora 16. 11. 2026): jediné, co jde
-     * vynutit bez dalšího zjišťování. `revisit_at` nad stropem brána odmítne jako jiný nástroj.
+     * vynutit bez dalšího zjišťování. Vynucené volání má jen schéma `stay_silent`.
      */
     public function answerTool(): string
     {

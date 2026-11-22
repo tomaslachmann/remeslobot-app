@@ -89,7 +89,7 @@ it('z volání vznikne karta schválení s příkazem assign_room k místnosti t
         ->and($card['payload']['text'])->toBe('Píše někdo, koho neznám: „píše o koupelně v Lipové“. Myslím, že je to Jana Nováková, +420 777 123 456. Mám zprávy přiřadit k tomuto člověku?')
         ->and(Rooms::room($this->company, $this->room)->person_id)->toBeNull()
         ->and(Rooms::room($this->company, $this->room)->assigned_room_id)->toBeNull()
-        ->and(ReplyTurns::results($model)[0])->toBe([ProposeRoomAssignmentTool::HANDED_OVER."\n\nV tomto tahu ti zbývá volání nástrojů: ".(Turns::customerLimit() - 1).'.', false])
+        ->and(ReplyTurns::results($model)[0])->toBe([ProposeRoomAssignmentTool::HANDED_OVER, false])
         // Kontrola stranou dostane, co Bára o pisateli ví, a lidi firmy s otevřenými zakázkami.
         ->and(ReplyTurns::firstMessage($match))->toContain('píše o koupelně v Lipové', 'Jana Nováková', 'Rekonstrukce koupelny', 'Lipová 12, Brno');
 });
@@ -137,7 +137,7 @@ it('bez přesvědčivé shody návrh nevznikne a místnost zůstane bez člověk
 
     expect(assignmentCards($this->company))->toBe([])
         ->and(Rooms::room($this->company, $this->room)->assigned_room_id)->toBeNull()
-        ->and(ReplyTurns::results($model)[0])->toBe([ProposeRoomAssignmentTool::HANDED_OVER."\n\nV tomto tahu ti zbývá volání nástrojů: ".(Turns::customerLimit() - 1).'.', false]);
+        ->and(ReplyTurns::results($model)[0])->toBe([ProposeRoomAssignmentTool::HANDED_OVER, false]);
 });
 
 it('místnost s člověkem nic nenavrhuje a kontrolu stranou nezaplatí', function () {
@@ -211,7 +211,7 @@ it('shoda i neshoda skončí pro neznámého stejně: stejný výsledek volání
     Turns::run($this->company, $room);
 
     expect(assignmentCards($this->company))->toHaveCount($matches ? 1 : 0)
-        ->and(ReplyTurns::results($model)[0])->toBe([ProposeRoomAssignmentTool::HANDED_OVER."\n\nV tomto tahu ti zbývá volání nástrojů: ".(Turns::customerLimit() - 1).'.', false])
+        ->and(ReplyTurns::results($model)[0])->toBe([ProposeRoomAssignmentTool::HANDED_OVER, false])
         // Karta přiřazení vynucenou odpověď nevypne (review #1116 S2): kam jde odepsat, přijde odpověď, jinak záloha.
         ->and(array_column(Turns::outbound($this->company, $room), 'body'))->toBe($sent)
         ->and(Turns::handoffs($this->company))->toHaveCount($channel === 'email' ? 0 : 1);

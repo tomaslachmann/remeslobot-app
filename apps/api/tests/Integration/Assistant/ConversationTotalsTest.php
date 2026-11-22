@@ -122,7 +122,7 @@ it('výsledek get_total nese částku tak, jak ji kód řekne, a součet od vlas
     $model = TradesmanTurns::ask($scene, 'Kolik mi lidi dluží?', [conversationTotalCall(), Reply::withText('Hotovo.'), ReplyTurns::checkPasses()]);
 
     $result = $model->prompts()[1]->messages[2]->content[0];
-    $body = json_decode(substr($result->content, 0, (int) strpos($result->content, "\n\nV tomto tahu")), true, 8, JSON_THROW_ON_ERROR)['body'];
+    $body = json_decode(explode("\n\nV tomto tahu", $result->content)[0], true, 8, JSON_THROW_ON_ERROR)['body'];
 
     expect($result->isError)->toBeFalse()
         ->and($body['phrase'])->toBe(conversationOwed($scene))

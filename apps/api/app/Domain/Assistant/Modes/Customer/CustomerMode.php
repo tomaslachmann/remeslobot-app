@@ -7,6 +7,7 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\CustomerAgreements\CustomerAgreements;
 use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
@@ -18,6 +19,7 @@ use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Script\Script;
+use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
@@ -121,6 +123,8 @@ final readonly class CustomerMode implements TurnMode
     /**
      * Instrukce režimu (`instructions.md`, vrstva 3). Tón a oslovení zákazníka v nich nejsou: jsou
      * to dohody řemeslníka ve vrstvě 4 a 5 ({@see ToneBrief}, #408).
+     *
+     * TODO(#746): věta o dohodách s řemeslníkem a tvrzení agreement (#1220) bez evalu.
      */
     public function instructions(): string
     {
@@ -132,13 +136,21 @@ final readonly class CustomerMode implements TurnMode
      * Před subjektem věta o začátku odpovědi, rozhodnutí zakladatele k #720: „Model ví a nezdraví“.
      * Jen odpověď, kterou opravdu začne oznámení AI, nese větu o něm; ostatní odpovědi nic takového
      * nedostanou a pozdraví, když se to hodí. Text modelu kód nečte ani nemění (ADR 0041).
+     *
+     * Před scénářem volné dohody řemeslníka pro všechny zákazníky, před subjektem dohody jen pro tohoto zákazníka
+     * ({@see CustomerAgreements}, #1220); Hlídač je má ve složce, proto nejsou v popisu místnosti.
      */
     public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
     {
         $script = app(Script::class)->for($turn->companyId, $inputs->personId, $inputs->last()->source, $turn->startedAt);
         $disclosure = $this->outbox->openingDisclosure($turn->subjectId, $inputs->last()->id);
+        [$everyone, $customer] = app(CustomerAgreements::class)->briefs($inputs->personId, $turn->startedAt, TurnClock::timezone());
 
-        return new ModeContext(company: ["Scénář:\n".$script->promptText()], beforeSubject: $disclosure === null ? [] : [sprintf(self::OPENING, $disclosure)]);
+        return new ModeContext(
+            // Dohody pro všechny jsou stálé, scénář se mění s časem a zákazníkem: dohody stojí před ním kvůli prefixu cache.
+            company: array_values(array_filter([$everyone, "Scénář:\n".$script->promptText()], 'is_string')),
+            beforeSubject: array_values(array_filter([$disclosure === null ? null : sprintf(self::OPENING, $disclosure), $customer], 'is_string')),
+        );
     }
 
     /**

@@ -7,15 +7,17 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
-use App\Domain\Proposals\Events\ProposalStepExecuted;
+use App\Domain\Proposals\Events\ProposalCommandStepExecuted;
 use App\Domain\Proposals\Internal\ProposalCustomer;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Steps\Actions\RecordStep;
 
 /**
- * Exekutor zapíše, že provedl krok `$step` schváleného příkazu po krocích a že na řadě je další
- * (`proposal.step_executed`, #352, D7). Vyřízený návrh nechá být.
+ * Exekutor zapíše, že provedl krok příkazu `$step` schváleného příkazu po krocích a že na řadě je další
+ * (`proposal.command_step_executed`, #352, D7). Vyřízený návrh nechá být. Krok deníku k provedenému kroku
+ * příkazu zapisuje exekutor zvlášť ({@see RecordStep}).
  */
-final readonly class RecordExecutedStep implements Action, ConcernsCustomer, ConfirmUntilGranted
+final readonly class RecordCommandStep implements Action, ConcernsCustomer, ConfirmUntilGranted
 {
     public function __construct(
         public string $proposalId,
@@ -33,7 +35,7 @@ final readonly class RecordExecutedStep implements Action, ConcernsCustomer, Con
         $proposal = LockedAggregate::find(Proposal::class, $this->proposalId);
 
         if ($proposal->settled_at === null) {
-            $context->record(ProposalStepExecuted::class, $proposal->id, ['step' => $this->step]);
+            $context->record(ProposalCommandStepExecuted::class, $proposal->id, ['step' => $this->step]);
         }
 
         return ['proposal_id' => $proposal->id, 'step' => $this->step];

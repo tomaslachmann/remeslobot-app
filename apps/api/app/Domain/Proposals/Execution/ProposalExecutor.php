@@ -10,14 +10,14 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
+use App\Domain\Proposals\Actions\RecordCommandStep;
 use App\Domain\Proposals\Actions\SettleProposal;
 use App\Domain\Proposals\Commands\ApprovedCommand;
-use App\Domain\Proposals\Actions\RecordExecutedStep;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\StepwiseCommand;
 use App\Domain\Proposals\Events\ProposalAnswered;
+use App\Domain\Proposals\Events\ProposalCommandStepExecuted;
 use App\Domain\Proposals\Events\ProposalRaised;
-use App\Domain\Proposals\Events\ProposalStepExecuted;
 use App\Domain\Proposals\Events\ProposalWithdrawn;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -39,11 +39,13 @@ use LogicException;
  * zpracování nic neprovede dvakrát; výjimka v příkazu vrátí celou transakci konzumenta a událost
  * se zpracuje znovu. Podle druhu návrhu ani příkazu se nevětví.
  *
- * Příkaz po krocích ({@see StepwiseCommand}, #352, D7) provede po jednom kroku: každý krok ve vlastní
- * transakci konzumenta s klíčem `proposal:{id}:command` (první) a `proposal:{id}:command:{n}` (další). Po
- * kroku, za kterým další čeká, zapíše `proposal.step_executed` a další krok provede až na tu událost. Návrh
- * vyřídí po posledním kroku, nebo po prvním, který neprošel (dřívější platí, výsledek `failed`); krok v deníku
- * nese výsledek kroku, kterým provedení skončilo.
+ * Příkaz po krocích ({@see StepwiseCommand}, #352, D7) provede po jednom kroku příkazu: každý ve vlastní
+ * transakci konzumenta s klíčem `proposal:{id}:command` (první) a `proposal:{id}:command:{n}` (další). Po kroku
+ * příkazu, za kterým další čeká, zapíše krok deníku `did` s příkazem kroku a jeho záznamem (D7: nic se neztratí
+ * potichu, deník i myšlení vidí, že dřívější krok platí; review #1319 S2) a `proposal.command_step_executed`; další
+ * krok příkazu provede až na tu událost. Návrh vyřídí po posledním kroku příkazu, nebo po prvním, který neprošel
+ * (dřívější platí, výsledek `failed`); krok deníku vyřízení nese výsledek a pořadí (`step`) kroku příkazu, kterým
+ * provedení skončilo.
  */
 final readonly class ProposalExecutor implements Consumer
 {
@@ -69,7 +71,7 @@ final readonly class ProposalExecutor implements Consumer
         match (true) {
             $event->is(ProposalRaised::class) => $this->proposed($this->proposal($event)),
             $event->is(ProposalAnswered::class) => $this->answered($this->proposal($event), 0),
-            $event->is(ProposalStepExecuted::class) => $this->answered($this->proposal($event), self::step($event) + 1),
+            $event->is(ProposalCommandStepExecuted::class) => $this->answered($this->proposal($event), self::step($event) + 1),
             $event->is(ProposalWithdrawn::class) => $this->withdrawn($this->proposal($event)),
             default => null,
         };
@@ -100,15 +102,27 @@ final readonly class ProposalExecutor implements Consumer
             return;
         }
         $steps = $this->stepsOf($settlement->command);
-        $call = $steps[$step] ?? throw new LogicException("Návrh {$proposal->id} nemá krok {$step}.");
+        $call = $steps[$step] ?? throw new LogicException("Návrh {$proposal->id} nemá krok příkazu {$step}.");
         $executed = $this->execute($proposal, $call, $step === 0 ? "proposal:{$proposal->id}:command" : "proposal:{$proposal->id}:command:{$step}");
+        $order = count($steps) > 1 ? ['step' => $step] : [];
 
         if ($executed->result->ok() && isset($steps[$step + 1])) {
-            $this->actions->run(Actor::system($proposal->company_id), new RecordExecutedStep($proposal->id, $step), "proposal:{$proposal->id}:step:{$step}:executed");
+            $this->steps->record(
+                Actor::system($proposal->company_id),
+                new RecordStep(StepKind::Did, $proposal->id, $call->name, [...self::outcome($executed), ...$order], $executed->companyInvocationId(), $proposal->turn_id),
+                "proposal:{$proposal->id}:step:command:{$step}",
+            );
+            $this->actions->run(Actor::system($proposal->company_id), new RecordCommandStep($proposal->id, $step), "proposal:{$proposal->id}:command:{$step}:executed");
 
             return;
         }
-        $this->settle($proposal, $settlement, command: $executed);
+        $this->settle($proposal, $settlement, command: $executed, order: $order);
+    }
+
+    /** @return array{outcome: string, reason: string|null} */
+    private static function outcome(ExecutedCommand $command): array
+    {
+        return ['outcome' => $command->result->outcome->value, 'reason' => $command->result->reason];
     }
 
     /**
@@ -127,7 +141,7 @@ final readonly class ProposalExecutor implements Consumer
     {
         $step = $event->payload['step'] ?? null;
 
-        return is_int($step) ? $step : throw new LogicException("Událost {$event->id} nemá krok.");
+        return is_int($step) ? $step : throw new LogicException("Událost {$event->id} nemá krok příkazu.");
     }
 
     /** `successor_id` je stopa v deníku; aplikace stopu „staženo, nahrazeno novější otázkou“ čte ze dne rozhovoru. */
@@ -137,8 +151,11 @@ final readonly class ProposalExecutor implements Consumer
         $this->settle($proposal, Settlement::withdrawn(), $successor === null ? null : ['successor_id' => $successor]);
     }
 
-    /** @param array{successor_id: string}|null $trace */
-    private function settle(Proposal $proposal, Settlement $settlement, ?array $trace = null, ?ExecutedCommand $command = null): void
+    /**
+     * @param  array{successor_id: string}|null  $trace
+     * @param  array{step?: int}  $order  pořadí kroku příkazu, kterým provedení řetězu skončilo
+     */
+    private function settle(Proposal $proposal, Settlement $settlement, ?array $trace = null, ?ExecutedCommand $command = null, array $order = []): void
     {
         $stepKind = $settlement->stepKind($command?->result);
         $step = $stepKind === null ? null : $this->steps->record(
@@ -147,7 +164,7 @@ final readonly class ProposalExecutor implements Consumer
                 $stepKind,
                 $proposal->id,
                 $settlement->command?->name,
-                $command === null ? $trace : ['outcome' => $command->result->outcome->value, 'reason' => $command->result->reason],
+                $command === null ? $trace : [...self::outcome($command), ...$order],
                 $command?->companyInvocationId(),
                 $proposal->turn_id,
             ),

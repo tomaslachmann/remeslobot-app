@@ -42,10 +42,10 @@ it('příchozí zprávu spáruje podle regionu její firmy', function () {
     [$cz, $sk] = Companies::two();
     app(Actions::class)->run(phoneRegionOwner($sk), new SetPhoneRegion('SK', 1));
     $person = People::create($sk, 'Jana', '+421905123456');
-    $sender = app(SenderIdentification::class)->identify($sk->id, new SmsChannel, '0905 123 456');
+    $sender = app(SenderIdentification::class)->identify($sk->id, new SmsChannel, '0905 123 456', null);
 
     expect($sender->kind)->toBe(SenderKind::Known)->and($sender->personId)->toBe($person)
-        ->and(app(SenderIdentification::class)->identify($cz->id, new SmsChannel, '0905 123 456')->personId)->toBeNull();
+        ->and(app(SenderIdentification::class)->identify($cz->id, new SmsChannel, '0905 123 456', null)->personId)->toBeNull();
 });
 
 it('neplatný region odmítne a zastaralou verzi nezapíše', function () {
@@ -98,7 +98,7 @@ it('při změně regionu se uložené číslo nepřepíše a číslo s jinou př
     [$company] = Companies::two();
     $person = People::create($company, 'Jana', '905 123 456');
     app(Actions::class)->run(phoneRegionOwner($company), new SetPhoneRegion('SK', 1));
-    $sender = app(SenderIdentification::class)->identify($company->id, new SmsChannel, '+421905123456');
+    $sender = app(SenderIdentification::class)->identify($company->id, new SmsChannel, '+421905123456', null);
 
     expect(People::load($company, $person)['identifiers'])->toBe(['phone:+420905123456'])
         ->and($sender->kind)->toBe(SenderKind::New)

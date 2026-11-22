@@ -2,15 +2,17 @@
 
 namespace App\Domain\Rooms\Screening\TeamMember;
 
+use App\Domain\Company\Membership;
 use App\Domain\People\Identifiers\Identifier;
 use App\Domain\People\Identifiers\Phone\PhoneType;
 use App\Domain\Rooms\Screening\SenderScreen;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Číslo aktivního člena firmy: řemeslník ani jeho lidé se nezaloží jako zákazník (#237).
- * Telefony uživatelů jsou pod uživatelskou RLS, proto se ptá úzké funkce `SECURITY DEFINER`
- * `find_member_id_by_phone`, která zná jen ověřená čísla členů firmy z kontextu.
+ * Číslo pozná {@see Membership::userIdByPhone()}: jen ověřená čísla aktivních členů firmy z kontextu.
+ *
+ * TODO(#237): zpráva člena se dnes jen zahodí (nic se neuloží, adaptér dostane `team_member`).
+ * Jestli ji má něco zpracovat, čeká na rozhodnutí zakladatele (otevřená otázka 2 v PR #1352).
  */
 final readonly class TeamMemberScreen implements SenderScreen
 {
@@ -24,6 +26,6 @@ final readonly class TeamMemberScreen implements SenderScreen
     public function excludes(Identifier $sender, ?string $recipientUserId): bool
     {
         return $sender->type === PhoneType::NAME
-            && DB::scalar('select public.find_member_id_by_phone(?)', [$sender->value]) !== null;
+            && Membership::userIdByPhone($sender->value) !== null;
     }
 }

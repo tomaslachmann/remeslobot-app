@@ -4,10 +4,12 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Actions\AddMember;
 use App\Domain\Company\Company;
+use App\Domain\Company\Membership;
 use App\Domain\Contacts\Actions\SetContactPrivacy;
 use App\Domain\Contacts\Actions\SyncContacts;
 use App\Domain\Contacts\ContactKeys;
 use App\Domain\People\Roles\PersonRole;
+use App\Domain\Rooms\Channels\Email\EmailChannel;
 use App\Domain\Rooms\Channels\Phone\PhoneChannel;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\ReceivedMessage;
@@ -200,13 +202,51 @@ it('filtr platí i pro hovor přes sdílenou identifikaci odesílatele', functio
         ->and([$known->kind, $known->personId])->toBe([SenderKind::Known, $customer]);
 });
 
+it('když rozlišení kontaktu spadne, výjimka ani její zápis do logu nenese číslo ani text', function () {
+    ['company' => $company, 'user' => $user] = screenedOwner($this);
+    screenedContact($company, $user, SCREENED_NUMBER, private: true);
+    $before = screenedTraces($company);
+    config(['contacts.master_secret' => '']);
+    $logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $log) use (&$logged) {
+        $logged[] = $log->message.' '.implode(' ', array_map(fn (mixed $value) => $value instanceof Throwable ? (string) $value : json_encode($value), $log->context));
+    });
+
+    $thrown = null;
+    try {
+        screenedSms($company, '602 111 222', $user);
+    } catch (LogicException $exception) {
+        $thrown = $exception;
+        // Tak ji zapíše obsluha výjimek: zpráva a celá stopa včetně předchozích výjimek.
+        report($exception);
+    }
+
+    // Stopu bez argumentů volání drží `zend.exception_ignore_args` (apps/api/Dockerfile); bez něj
+    // by `(string)` výjimky číslo nesl jako argument `resolve()` a `hash()`.
+    $seen = (string) $thrown.json_encode($thrown?->getTrace()).implode("\n", $logged);
+    expect($thrown)->not->toBeNull()
+        ->and($logged)->not->toBe([])
+        ->and($seen)->toContain('ContactClassifier')
+        ->not->toContain('602111222')->not->toContain('602 111 222')->not->toContain('máma')
+        ->and(screenedTraces($company))->toBe($before);
+});
+
+it('e-mailová adresa odesílatele soukromým kontaktem není a s členem, kterému zpráva patří, nespadne', function () {
+    ['company' => $company, 'user' => $user] = screenedOwner($this);
+
+    $sender = app(SenderIdentification::class)->identify($company->id, new EmailChannel, 'Jana.Novakova@example.com', $user);
+
+    expect([$sender->kind, $sender->excludedBy])->toBe([SenderKind::New, null]);
+});
+
 it('oba filtry jsou v registru a čísla členů čte jen úzká funkce SECURITY DEFINER', function () {
     ['company' => $company, 'user' => $user, 'phone' => $phone] = screenedOwner($this);
     $function = 'public.find_member_id_by_phone(text)';
-    $lookup = fn (string $number) => DB::scalar('select public.find_member_id_by_phone(?)', [$number]);
+    $lookup = fn (string $number) => Membership::userIdByPhone($number);
+    $definition = DB::selectOne('select pg_get_function_result(p.oid) as result, p.prosecdef, p.proconfig::text as config from pg_proc p where p.oid = ?::regprocedure', [$function]);
 
     expect(app(SenderScreens::class)->names())->toEqualCanonicalizing(['team_member', 'private_contact'])
-        ->and(DB::scalar('select prosecdef from pg_proc where oid = ?::regprocedure', [$function]))->toBeTrue()
+        ->and([$definition->result, $definition->prosecdef, $definition->config])->toBe(['uuid', true, '{"search_path=pg_catalog, pg_temp"}'])
         ->and(DB::scalar("select has_function_privilege('public', ?, 'execute')", [$function]))->toBeFalse()
         ->and(DB::scalar("select has_function_privilege(?, ?, 'execute')", [Roles::APP, $function]))->toBeTrue()
         // Bez kontextu firmy funkce nenajde nikoho, v kontextu jen aktivního člena té firmy.

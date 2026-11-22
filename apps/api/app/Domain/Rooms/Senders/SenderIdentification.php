@@ -36,9 +36,10 @@ final readonly class SenderIdentification
     /**
      * @param  string|null  $address  číslo nebo adresa od poskytovatele; `null`, když ji neposlal
      * @param  string|null  $recipientUserId  člen, kterému patří číslo, na které odesílatel píše nebo volá
-     *                                        ({@see IncomingMessage::$recipientUserId}); podle něj se pozná soukromý kontakt
+     *                                        ({@see IncomingMessage::$recipientUserId}); podle něj se pozná soukromý kontakt.
+     *                                        Bez výchozí hodnoty: `null` (soukromé kontakty se nefiltrují) píše volající vědomě
      */
-    public function identify(string $companyId, Channel $channel, ?string $address, ?string $recipientUserId = null): Sender
+    public function identify(string $companyId, Channel $channel, ?string $address, ?string $recipientUserId): Sender
     {
         $type = $channel->senderIdentifierType();
 

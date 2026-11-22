@@ -37,12 +37,10 @@ final readonly class ConfirmAppointment implements ConcernsCustomer, ConfirmUnti
     {
         [$appointment, $party] = AppointmentAccess::locked($context, $this->appointmentId, $this->expectedVersion);
         $result = AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::Confirm, $appointment->state, $party->side($context->actor)));
-        // Srážku aktér, který ji nerozhoduje, odmítne a podržení dál čeká na řemeslníka (#352, D4, místo 3). U dvou
-        // podržení a u podržení parťáka s povolením přes nabídku už je srážka v myšlení: pozdější termín ji nesl
-        // v `appointment.requested` a ta budí myšlení hned (D3). Podržení zákazníka odkazem na čas nabídnutý jinému
-        // srážku v události nenese: podle jediné definice (`CollisionGuard::collision()`, #1325 S1) srážkou není, protože
-        // o nabídce rozhodl řemeslník sám, a karta řešení proto nevzniká. Potvrzení parťáka tu skončí `collides_with_hold`,
-        // `confirm_offered_time` pošle tah na `ask_tradesman` a o podržení se řemeslník dozví z podnětu podržení zákazníka (#231).
+        // Srážku aktér, který ji nerozhoduje, odmítne (`collides_with_hold`) a podržení dál čeká na řemeslníka (#352, D4,
+        // místo 3). U dvou podržení a u podržení parťáka s povolením přes nabídku už je srážka v myšlení: pozdější termín
+        // ji nesl v `appointment.requested` a ta budí myšlení hned (D3). Nabídku, ke které zákazník v rozhovoru řekl ano,
+        // potvrzuje nástroj `confirm_offered_time` jinou akcí (`AcceptOfferedTime`) se stejnou stráží, ne touto.
         // Čte se po zápisu stavu (zámek pracovníka z hlídače částí), stejně jako u podržení a návrhu.
         app(CollisionGuard::class)->require($party, $appointment);
 

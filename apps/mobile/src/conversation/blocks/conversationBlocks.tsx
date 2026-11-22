@@ -33,9 +33,9 @@ function contentOf<Type extends BlockType>(type: Type, slots: BlockSlots<Type>, 
 }
 
 /**
- * Blok, jak ho Bára podá v rozhovoru: karta widgetu s obsahem z modulu druhu.
- * TODO(#602): animace karty při příchodu (`arriving`) a „Otevřít v šuplíku“.
+ * Blok, jak ho Bára podá v rozhovoru: karta widgetu s obsahem z modulu druhu. Blok, který právě
+ * přišel (`arriving`), jednou vyjede a zazáří jako každý widget; starší v rozhovoru stojí.
  */
-export function BlockView({ block, ...context }: { readonly block: ConversationBlock } & BlockContext) {
-  return <Widget kind="card" content={contentOf(block.type, block.slots, context)} />;
+export function BlockView({ block, arriving = false, ...context }: { readonly block: ConversationBlock; readonly arriving?: boolean } & BlockContext) {
+  return <Widget kind="card" content={contentOf(block.type, block.slots, context)} arriving={arriving} />;
 }

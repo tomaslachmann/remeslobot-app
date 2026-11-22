@@ -14,6 +14,21 @@ const freeUntil: Readonly<Record<WindowExtent, (end: string) => string>> = {
   part: (end) => `Volno do ${end}`,
 };
 
+/** Co okno volna ukáže: titulek z hodin („Od 11:00“) a pod ním rozmezí, nebo co zbytek dne zabírá. */
+type WindowText = {
+  readonly title: (start: string, end: string, range: string) => string;
+  /** Popisek z rozmezí a termínů dne („Kučerová 8:00 · návrh“); `null`, když den nic jiného nemá. */
+  readonly detail: (range: string, appointments: string | null) => string | undefined;
+};
+
+/** Okno volna podle toho, jakou část pracovního dne zabírá (návrh 7f): celý den s rozmezím, jinak od kdy, do kdy, nebo rozmezí, a pod tím termíny dne. */
+const windowTexts: Readonly<Record<WindowExtent, WindowText>> = {
+  whole_day: { title: () => 'Celý den', detail: (range) => range },
+  until_end: { title: (start) => `Od ${start}`, detail: (range, appointments) => appointments ?? range },
+  from_start: { title: (_start, end) => `Do ${end}`, detail: (range, appointments) => appointments ?? range },
+  part: { title: (_start, _end, range) => range, detail: (_range, appointments) => appointments ?? undefined },
+};
+
 /** Části kalendáře, o kterých Bára zatím neví (`unknown` v bloku volna, #79, #80). */
 const unknownSources: Readonly<Record<UnknownSource, string>> = { busy_time: 'o tvých soukromých věcech', absence: 'o tom, kdy nejsi v práci' };
 
@@ -27,6 +42,8 @@ export const blockTexts = {
   fromCalendar: 'z kalendáře',
   /** Mezera mezi termíny dne („Volno do večera“, „Volno do 12:00“); starší blok bez `extent` řekne do kdy. */
   freeUntil: (extent: WindowExtent | undefined, end: string) => freeUntil[extent ?? 'part'](end),
+  /** Okno volna („Celý den“, „Od 11:00“, „Do 14:00“); starší blok bez `extent` jen rozmezím. */
+  window: (extent: WindowExtent | undefined): WindowText => windowTexts[extent ?? 'part'],
   emptyWeek: 'Celý týden nic v kalendáři',
   emptyMonth: 'Celý měsíc nic v kalendáři',
   /** Den měsíce bez termínů pro čtečku: neznámé není volné, proto ne „volno“. */
@@ -39,6 +56,11 @@ export const blockTexts = {
   visits: (count: number) => countForm(count, { zero: '0 návštěv', one: 'návštěva', few: 'návštěvy', many: 'návštěv' }),
   latestVisits: 'poslední návštěvy',
   noVisits: 'Zatím žádná návštěva',
+  /** Odkud návštěvy jsou, za počtem (návrh 7f, „2 návštěvy · ze šuplíku“). */
+  fromDrawer: 'ze šuplíku',
+  openInDrawer: 'Otevřít v šuplíku',
+  /** Délka návštěvy z časů v hodinách na desetiny („2,5 h“). */
+  hours: (minutes: number) => `${String(Math.round(minutes / 6) / 10).replace('.', ',')} h`,
   /** Týdenní shrnutí (#286): nadpis, pod ním věty pamětí beze změny, a odkaz do Dohod. */
   learnedWeek: { title: 'Tento týden jsem se naučila', inAgreements: 'Všechno, co jsem se naučila, je v Dohodách' },
   /** Druh termínu (`kind`) slovem. */

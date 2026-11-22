@@ -1,48 +1,76 @@
 import { DateRow } from '@/ui/calendar/dateRow/DateRow';
-import type { BlockModule } from '@/conversation/blocks/blockModule';
+import { ListRow } from '@/ui/drawer/listRow/ListRow';
+import { Icon } from '@/ui/icon/Icon';
+import { Avatar } from '@/ui/identity/avatar/Avatar';
+import { colors, widgetSizes } from '@/ui/theme';
+import type { BlockModule, BlockSlots } from '@/conversation/blocks/blockModule';
 import { blockTexts } from '@/conversation/blocks/blockTexts';
-import { customerOf, spokenWorkOf } from '@/conversation/blocks/calendar/appointmentParts';
+import { customerOf, spokenWorkOf, type AppointmentPart } from '@/conversation/blocks/calendar/appointmentParts';
 import { calendarDay, clockRange, dateOf, monthShortYear, spokenDate, spokenRange } from '@/time/calendar/calendarDates';
 
 /**
- * Server pošle nejvýš tolik návštěv (`VisitsTool::VISITS`): od tohoto počtu by číslo mohlo lhát.
- * TODO(#602): skutečný celkový počet ze serveru.
+ * Starší blok bez `total` nese nejvýš tolik návštěv (`VisitsTool::VISITS`): od tohoto počtu by číslo
+ * mohlo lhát, proto „poslední návštěvy“. Nový blok říká skutečný počet (`total`, #602).
  */
 const VISITS_LIMIT = 20;
 
-/** Hlavička: zákazník a počet, čtečce čárkou místo „·“; bez návštěv jen zákazník, to řekne věta pod ním. */
-function headerOf(customer: string, count: number) {
-  const parts = count === 0 ? [customer] : [customer, count >= VISITS_LIMIT ? blockTexts.latestVisits : blockTexts.visits(count)];
+type VisitsSlots = BlockSlots<'visits'>;
 
-  return { icon: 'users', title: parts.join(' · '), spoken: parts.join(', ') } as const;
+/** Kolik návštěv („2 návštěvy“), bez nich věta; u staršího bloku od stropu „poslední návštěvy“. */
+function countOf({ total, visits }: VisitsSlots): string {
+  const count = total ?? visits.length;
+
+  return count === 0 ? blockTexts.noVisits : total === undefined && count >= VISITS_LIMIT ? blockTexts.latestVisits : blockTexts.visits(count);
+}
+
+/** Zákazník: avatar s iniciálou (bez ní ikona), jméno a pod ním počet „ze šuplíku“ (návrh 7f). */
+function customerRow(slots: VisitsSlots) {
+  const { person_id, initial } = slots;
+  const name = customerOf(slots);
+  const leading =
+    person_id !== undefined && initial !== undefined ? (
+      <Avatar kind="person" personId={person_id} initials={initial} name={name} size="medium" />
+    ) : (
+      <Icon name="users" size={widgetSizes.headerIconSize} tint={colors.text.ink} />
+    );
+
+  return <ListRow key="customer" leading={leading} title={name} subtitle={[countOf(slots), blockTexts.fromDrawer].join(' · ')} />;
 }
 
 /**
- * Návštěvy u zákazníka (návrh 7f, „Kdy jsem byl u Malého?“): zákazník a počet návštěv, pod
- * tím návštěvy od nejnovější s datem, zakázkou, druhem a časem. Zákazník krátkým jménem,
- * bez něj celým (#484).
- * TODO(#602): délka, částka a zaplaceno; avatar zákazníka a „ze šuplíku“ místo ikony v hlavičce.
+ * Návštěva: den, zakázka s délkou z časů („Oprava prahu · 2,5 h“), druh a čas.
+ * TODO(#293): částka a „zaplaceno“ u návštěvy (návrh 7f), až budou platby.
  */
-export const visitsBlock: BlockModule<'visits'> = ({ customer, customer_short, visits }) => {
-  const header = headerOf(customerOf({ customer, customer_short }), visits.length);
+function visitRow(part: AppointmentPart) {
+  const day = calendarDay(dateOf(part.start));
+  const minutes = (Date.parse(part.end) - Date.parse(part.start)) / 60000;
 
-  return visits.length === 0
-    ? { header, text: { body: blockTexts.noVisits } }
-    : {
-        header,
-        rows: visits.map((part) => {
-          const day = calendarDay(dateOf(part.start));
+  return (
+    <DateRow
+      key={`${part.appointment_id}:${part.start}`}
+      when="earlier"
+      tile={{ label: monthShortYear(day), number: String(day.day), order: 'numberFirst' }}
+      spoken={[spokenDate(day), spokenWorkOf(part), spokenRange(part.start, part.end)].join(', ')}
+      title={[part.job, blockTexts.hours(minutes)].join(' · ')}
+      detail={[blockTexts.kinds[part.kind], clockRange(part.start, part.end)].filter(Boolean).join(' · ')}
+    />
+  );
+}
 
-          return (
-            <DateRow
-              key={`${part.appointment_id}:${part.start}`}
-              when="earlier"
-              tile={{ label: monthShortYear(day), number: String(day.day), order: 'numberFirst' }}
-              spoken={[spokenDate(day), spokenWorkOf(part), spokenRange(part.start, part.end)].join(', ')}
-              title={part.job}
-              detail={[blockTexts.kinds[part.kind], clockRange(part.start, part.end)].filter(Boolean).join(' · ')}
-            />
-          );
-        }),
-      };
+/**
+ * Návštěvy u zákazníka (návrh 7f, „Kdy jsem byl u Malého?“): zákazník s avatarem a skutečným
+ * počtem návštěv ze šuplíku, pod tím návštěvy od nejnovější s datem, zakázkou, délkou, druhem
+ * a časem, nakonec odkaz na detail zákazníka v šuplíku. Zákazník krátkým jménem, bez něj celým
+ * (#484). Starší blok bez ID zákazníka odkaz nemá.
+ */
+export const visitsBlock: BlockModule<'visits'> = (slots, { openPerson }) => {
+  const { person_id, visits } = slots;
+
+  return {
+    rows: [
+      customerRow(slots),
+      ...visits.map(visitRow),
+      ...(person_id === undefined ? [] : [<ListRow key="drawer" title={blockTexts.openInDrawer} onPress={() => openPerson(person_id)} />]),
+    ],
+  };
 };

@@ -12,9 +12,10 @@ export type BlockSlots<Type extends BlockType> = Extract<ConversationBlock, { ty
 
 /**
  * Co blok potřebuje mimo svá data: dnešek firmy (`YYYY-MM-DD`), ať zvýrazní dnešní den, a jak otevřít
- * přihrádku šuplíku, kam blok odkazuje (shrnutí toho, co se Bára naučila, vede do Dohod).
+ * šuplík, kam blok odkazuje: přihrádku (shrnutí toho, co se Bára naučila, vede do Dohod) nebo detail
+ * člověka (návštěvy vedou k zákazníkovi, #602).
  */
-export type BlockContext = { readonly today: string; readonly openSection: (name: DrawerSectionName) => void };
+export type BlockContext = { readonly today: string; readonly openSection: (name: DrawerSectionName) => void; readonly openPerson: (personId: string) => void };
 
 /**
  * Modul bloku: z dat bloku složí obsah karty widgetu (návrh 7f: hlavička, řádky, věta). Nový

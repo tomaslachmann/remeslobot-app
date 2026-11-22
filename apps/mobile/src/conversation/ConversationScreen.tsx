@@ -76,6 +76,7 @@ function Conversation({ userId, companyId }: Props) {
   const openRoom = (room: string) => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room } });
   const openSection = (section: DrawerSectionName) =>
     router.navigate({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section } });
+  const openPerson = (person: string) => router.navigate({ pathname: '/(app)/companies/[company]/drawer/people/[person]', params: { company: companyId, person } });
   // List šuplíku vyjede přes rozhovor: vytažená klávesnice by zůstala trčet nad ním, proto ji pilulka zavře.
   const openDrawer = () => {
     Keyboard.dismiss();
@@ -123,7 +124,7 @@ function Conversation({ userId, companyId }: Props) {
                 style={[styles.fill, startAtNewest.style]}
                 data={rows}
                 keyExtractor={(row) => row.key}
-                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: cards, openRoom, openSection, anchorCard: pinned.anchorCard, reader })}
+                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: cards, openRoom, openSection, openPerson, anchorCard: pinned.anchorCard, reader })}
                 ListHeaderComponent={
                   previous ? (
                     <Pressable accessibilityRole="button" onPress={loadOlder} style={styles.previous}>

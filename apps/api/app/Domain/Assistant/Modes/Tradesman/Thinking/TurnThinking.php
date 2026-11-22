@@ -30,7 +30,7 @@ final readonly class TurnThinking
     public function of(AssistantTurn $turn): ?EntryThinking
     {
         $steps = $this->journal->steps($turn);
-        // I poslední odpověď: tah, který došel na strop nástrojů, končí voláním nástroje a její text je přemýšlení.
+        // I poslední odpověď: tah, který došel na pojistku kol, končí voláním nástroje a její text je přemýšlení.
         // TODO(#214): `finish()` s textem u tahu ukončeného nástrojem by dal stejný text do odpovědi i do přemýšlení.
         $ids = $steps->replyCallIds();
         $calls = $ids === [] ? [] : CompanyContext::run($turn->companyId, fn () => ModelCalls::readable(...$ids));

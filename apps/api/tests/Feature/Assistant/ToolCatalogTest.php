@@ -30,7 +30,7 @@ use Tests\Support\Risk\CommitToCustomer;
 use Tests\Support\Risk\RiskTool;
 
 /*
- * Katalog nástrojů a režimy (#345, návrh §1.3, §1.7, §2.1): stropy volání podle režimu, jeden
+ * Katalog nástrojů a režimy (#345, návrh §1.3, §1.7, §2.1): jeden
  * nástroj na odpověď v režimech zákazníka, rozpočet strict schémat každého režimu a v režimech
  * zákazníka jen čtení, otázky a úkony vůči zákazníkovi; zápis bez dopadu ven jen
  * `relay_customer_note`, `create_enquiry` (#445), `save_customer_contact` (#804), `save_job_address` (#866)

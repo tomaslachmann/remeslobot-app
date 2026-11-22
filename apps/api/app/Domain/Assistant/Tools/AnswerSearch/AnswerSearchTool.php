@@ -49,7 +49,7 @@ use App\Support\Tenancy\CompanyContext;
  * Odpověď má tah jednu. Režim smí volat nástroje souběžně a jádro provede i zbytek odpovědi modelu,
  * proto další podání po úspěšném nic neplatí ani neukládá; platí první.
  *
- * Je to nástroj na odpověď režimu ({@see TurnMode::answerTool()}), do stropu volání se nepočítá,
+ * Je to nástroj na odpověď režimu ({@see TurnMode::answerTool()}), do rady k počtu volání se nepočítá,
  * proto si neúspěšné pokusy hlídá sám ({@see MAX_FAILED_CALLS}, {@see AnswerAttempts}).
  */
 final readonly class AnswerSearchTool implements Free, TurnTool
@@ -141,7 +141,7 @@ final readonly class AnswerSearchTool implements Free, TurnTool
         $actor = $run->actor();
 
         // Délku věty a počet záznamů odmítne už brána podle schématu (`ToolInputStep`). Takové
-        // volání se k nástroji nedostane: nepočítá se do jeho pokusů, ale do stropu volání režimu.
+        // volání se k nástroji nedostane: nepočítá se do jeho pokusů, ale do rady k počtu volání.
         try {
             [$records, $measured, $totals] = CompanyContext::run($run->turn->companyId, fn (): array => [
                 ...$this->records(self::strings($call->input['refs'] ?? null), $actor),

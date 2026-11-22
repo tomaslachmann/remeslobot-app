@@ -33,7 +33,7 @@ use InvalidArgumentException;
  * dokud model neskončí bez nástrojů nebo některé volání tah neukončí (konec podle režimu,
  * {@see ToolOutcome::$endsTurn}), nebo tah nedojde na pojistku kol jádra ({@see TurnRounds}, #1274; hlídá se před
  * každým dalším voláním modelu tahu, ve všech režimech stejně). Jak tah na pojistce skončí (záloha, nebo vynucená
- * odpověď), říká režim ({@see TurnMode::atToolLimit()}).
+ * odpověď), říká režim ({@see TurnMode::atRoundGuard()}).
  *
  * Rozpracovaný tah pokračuje od posledního kroku `model_reply`: rozhovor složí ze záznamu toho
  * volání modelu (kodekem portu, {@see TurnRestore}), model znovu nevolá, dokud nejsou hotové nástroje té odpovědi.
@@ -69,7 +69,7 @@ final readonly class TurnLoop
     /**
      * Kolikrát nejvýš smí režim v jednom tahu vrátit odpověď k přepsání ({@see TurnFinish::retry()}).
      * Kolikrát vracet, rozhoduje režim; jádro jen hlídá, aby další pokusy neplatily volání modelu bez
-     * konce, obdobně stropu nástrojů. Dva: nejvíc, co dnes režim potřebuje, je jeden další pokus
+     * konce, obdobně pojistce kol ({@see TurnRounds}). Dva: nejvíc, co dnes režim potřebuje, je jeden další pokus
      * (kontrola částek v rozhovoru), druhý je rezerva, aby pojistka nebyla jeho pravidlem.
      */
     public const int MAX_RETURNED_ANSWERS = 2;
@@ -219,7 +219,7 @@ final readonly class TurnLoop
     }
 
     /**
-     * Konec na pojistce kol ({@see TurnRounds}): jak říká režim ({@see TurnMode::atToolLimit()}).
+     * Konec na pojistce kol ({@see TurnRounds}): jak říká režim ({@see TurnMode::atRoundGuard()}).
      * `$reply` je odpověď, kterou režim vrátil s výtkou a která v `$prompt` ještě není; `null`, když `$prompt` končí
      * výsledky nástrojů. Zrušený tah nic nezapíše, ani tenhle konec (stejně jako před `finish()`).
      */
@@ -228,7 +228,7 @@ final readonly class TurnLoop
         if ($this->stop->endsCancelled($turn)) {
             return;
         }
-        $this->end($turn, $subject, $inputs, $this->answer->conclude($turn, $mode, $inputs, $prompt, $reply, $mode->atToolLimit($turn)));
+        $this->end($turn, $subject, $inputs, $this->answer->conclude($turn, $mode, $inputs, $prompt, $reply, $mode->atRoundGuard($turn)));
     }
 
     /**

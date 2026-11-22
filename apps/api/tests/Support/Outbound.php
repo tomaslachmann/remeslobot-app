@@ -49,6 +49,12 @@ use Tests\Support\Outbound\VisitTemplate;
  */
 final class Outbound
 {
+    /** Od kdy platí okno zpráv nastavené v testu ({@see self::window()}). */
+    private const string WINDOW_FROM = '2026-01-01 00:00:00 UTC';
+
+    /** Kolikáté okno test nastavuje: každé další platí o sekundu později, nahrazená verze tak není prázdná. */
+    private static int $windows = 0;
+
     public static function registerTestModules(): void
     {
         app()->bind('test.transport.email', fn () => new TestTransport('email'));
@@ -211,13 +217,27 @@ final class Outbound
     }
 
     /**
-     * Řemeslník nastaví okno, kdy parťák smí zákazníkům sám psát.
+     * Řemeslník nastaví okno, kdy parťák smí zákazníkům sám psát. Okno je dohoda (#260) a dohoda platí od zápisu;
+     * zápis proto proběhne na začátku roku 2026, ať okno platí i v čase, kam test hodiny posune (i dozadu).
+     * Hodiny databáze zápis nepotřebuje, platnost dohody počítá z hodin PHP.
+     * Past: test, který posune hodiny před {@see self::WINDOW_FROM} (plus sekundu za každé okno), dostane tiše výchozí
+     * okno, protože dohoda ještě neplatí. Takový test pomocník nepodporuje; zápis změny okna pak patří přímo do testu.
      *
      * @param  array<mixed>  $week
      */
     public static function window(Company $company, array $week, ?Actor $actor = null): Result
     {
-        return CompanyActions::run($company, new SetInitiationWindow($week), actor: $actor ?? self::tradesman($company));
+        $carbon = Carbon::getTestNow();
+        $immutable = CarbonImmutable::getTestNow();
+        $at = CarbonImmutable::parse(self::WINDOW_FROM)->addSeconds(++self::$windows);
+        Carbon::setTestNow($at);
+        CarbonImmutable::setTestNow($at);
+        try {
+            return CompanyActions::run($company, new SetInitiationWindow($week), actor: $actor ?? self::tradesman($company));
+        } finally {
+            Carbon::setTestNow($carbon);
+            CarbonImmutable::setTestNow($immutable);
+        }
     }
 
     /** Řemeslník ťukne „Vrátit“. */

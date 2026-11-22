@@ -220,7 +220,7 @@ Případ složí větu přímo nad připravenými daty (seedy `changes`, `waitin
 Běžné případy (`change-sentence-*.yaml`) běží s modelem věty z konfigurace (`ai.change_sentence`). S `compare: true` pustí případ každou variantu z `ai.evals.change_sentence_variants` v novém světě a v reportu jsou věty, tvrzení a cena pod `details.variants.<name>`; výběr variant je vstup `sentence_variants` ve workflow (`EVAL_SENTENCE_VARIANTS`). Běžné případy pustí s jiným modelem věty vstupy `sentence_model`, `sentence_thinking` a `sentence_effort` (`AI_CHANGE_SENTENCE_*`). Stejnou větu soudce posoudí v jednom běhu jednou, v dalším opakování znovu. Případy srovnání leží v `evals/cases/comparison/`, do celé sady nepatří a načtou se jen výběrem přes `--case` (`-f cases=…` ve workflow); `from: ../change-sentence-….yaml` převezme běžný případ. Výsledek srovnání je v `docs/research/07-model-vety-o-zmenach.md`.
 
 ```yaml
-id: veta-srovnani-priklad
+id: change-sentence-comparison-example
 kind: change_sentence
 company: Hájek instalace
 compare: true                  # jen ve složce comparison/

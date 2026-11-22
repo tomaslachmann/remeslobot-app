@@ -363,7 +363,7 @@
   },
   {
    "id": "74d435ccda",
-   "case": "veta-srovnani-hodne-zmen",
+   "case": "change-sentence-comparison-many-changes",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -436,7 +436,7 @@
   },
   {
    "id": "10f8e84fbb",
-   "case": "veta-srovnani-hodne-zmen",
+   "case": "change-sentence-comparison-many-changes",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -509,7 +509,7 @@
   },
   {
    "id": "f98cf0a68a",
-   "case": "veta-srovnani-hodne-zmen",
+   "case": "change-sentence-comparison-many-changes",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -1524,7 +1524,7 @@
   },
   {
    "id": "ab3dae7753",
-   "case": "veta-srovnani-tri-dny",
+   "case": "change-sentence-comparison-three-days",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -1590,7 +1590,7 @@
   },
   {
    "id": "208ad59f88",
-   "case": "veta-srovnani-tri-dny",
+   "case": "change-sentence-comparison-three-days",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -1656,7 +1656,7 @@
   },
   {
    "id": "7a2345a1f9",
-   "case": "veta-srovnani-tri-dny",
+   "case": "change-sentence-comparison-three-days",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -2482,7 +2482,7 @@
   },
   {
    "id": "65780d6fe2",
-   "case": "veta-srovnani-rod-zena-napoveda",
+   "case": "change-sentence-comparison-gender-woman-hint",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -2515,7 +2515,7 @@
   },
   {
    "id": "96dc020e84",
-   "case": "veta-srovnani-rod-zena-napoveda",
+   "case": "change-sentence-comparison-gender-woman-hint",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -2548,7 +2548,7 @@
   },
   {
    "id": "ab1bbf6613",
-   "case": "veta-srovnani-rod-zena-napoveda",
+   "case": "change-sentence-comparison-gender-woman-hint",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -4061,7 +4061,7 @@
   },
   {
    "id": "fc0421c1c8",
-   "case": "veta-srovnani-hodne-zmen",
+   "case": "change-sentence-comparison-many-changes",
    "kind": "change_sentence",
    "batch": 2,
    "claims": [
@@ -4134,7 +4134,7 @@
   },
   {
    "id": "5aadc8e113",
-   "case": "veta-srovnani-hodne-zmen",
+   "case": "change-sentence-comparison-many-changes",
    "kind": "change_sentence",
    "batch": 2,
    "claims": [
@@ -4207,7 +4207,7 @@
   },
   {
    "id": "18cdd38676",
-   "case": "veta-srovnani-hodne-zmen",
+   "case": "change-sentence-comparison-many-changes",
    "kind": "change_sentence",
    "batch": 2,
    "claims": [

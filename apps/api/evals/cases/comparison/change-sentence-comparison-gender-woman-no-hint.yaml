@@ -1,5 +1,5 @@
 # Věta o změnách (#461): Řemeslnice je žena, změna je jen blok návštěv; rod je jen v datech řemeslníka (účet), ne ve změně.
-id: veta-srovnani-rod-zena-bez-napovedy
+id: change-sentence-comparison-gender-woman-no-hint
 kind: change_sentence
 description: 'Řemeslnice je žena, změna je jen blok návštěv; rod je jen v datech řemeslníka (účet), ne ve změně.'
 company: Hájková malby

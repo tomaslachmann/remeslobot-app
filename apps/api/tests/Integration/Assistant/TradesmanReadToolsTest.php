@@ -7,6 +7,7 @@ use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
 use App\Domain\Assistant\Tools\MonthSchedule\MonthScheduleTool;
 use App\Domain\Assistant\Tools\Visits\VisitsTool;
 use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
+use App\Domain\Calendar\Sources\BusyTimeSource;
 use App\Domain\Conversation\Blocks\BlockTypes;
 use App\Domain\Conversation\Blocks\Visits\VisitsBlock;
 use App\Domain\People\Actions\NamePerson;
@@ -32,11 +33,11 @@ beforeEach(function () {
 });
 
 /** Zákazník se jménem a zakázkou u řemeslníka scény. */
-function namedCustomer(Appointments $scene, string $name, string $phone, string $job = 'Koupelna'): Appointments
+function namedCustomer(Appointments $scene, string $name, string $phone, string $job = 'Koupelna', ?string $place = null): Appointments
 {
     $person = People::create($scene->company, $name, $phone);
 
-    return new Appointments($scene->company, $scene->workerId, $person, Jobs::create($scene->company, $person, $job));
+    return new Appointments($scene->company, $scene->workerId, $person, Jobs::create($scene->company, $person, $job, $place));
 }
 
 /**
@@ -66,10 +67,10 @@ function part(string $start, string $end, string $state, ?string $customer, stri
     return ['start' => $start, 'end' => $end, 'kind' => 'survey', 'state' => $state, 'customer' => $customer, 'job' => $job];
 }
 
-/** @return list<array<string, mixed>> části termínů posledního bloku bez ID termínů */
+/** @return list<array<string, mixed>> části termínů posledního bloku bez ID termínů a zákazníka (ta má vlastní test) */
 function blockParts(Appointments $scene, string $field = 'appointments'): array
 {
-    return array_map(fn (array $part) => array_diff_key($part, ['appointment_id' => true]), TradesmanTurns::lastBlock($scene)['slots'][$field]);
+    return array_map(fn (array $part) => array_diff_key($part, ['appointment_id' => true, 'person_id' => true]), TradesmanTurns::lastBlock($scene)['slots'][$field]);
 }
 
 it('get_day_schedule: termíny řemeslníka v den, čekající i domluvené, v pořadí, se zákazníkem a zakázkou', function () {
@@ -85,6 +86,11 @@ it('get_day_schedule: termíny řemeslníka v den, čekající i domluvené, v p
 
     expect(TradesmanTurns::lastBlock($scene))->type->toBe('schedule_day')
         ->and(TradesmanTurns::lastBlock($scene)['slots']['date'])->toBe('2026-11-10')
+        // Mezery dne (#602): okna pracovní doby 8–16 mezi termíny, s tím, jakou část dne zabírají.
+        ->and(TradesmanTurns::lastBlock($scene)['slots']['free'])->toEqual([
+            ['start' => '2026-11-10T09:00:00+01:00', 'end' => '2026-11-10T13:00:00+01:00', 'extent' => 'part'],
+            ['start' => '2026-11-10T14:00:00+01:00', 'end' => '2026-11-10T16:00:00+01:00', 'extent' => 'until_end'],
+        ])
         ->and(blockParts($scene))->toEqual([
             part('2026-11-10T08:00:00+01:00', '2026-11-10T09:00:00+01:00', 'agreed', 'Jana Nováková'),
             part('2026-11-10T13:00:00+01:00', '2026-11-10T14:00:00+01:00', 'awaiting_customer', 'Jana Nováková'),
@@ -167,7 +173,83 @@ it('list_visits: víc lidí se jménem dá modelu kandidáty bez bloku, person_i
 
     readTool($scene, VisitsTool::NAME, ['name' => 'Nováková', 'person_id' => $jana->customerId]);
 
-    expect(TradesmanTurns::lastBlock($scene)['slots'])->toEqual(['customer' => 'Jana Nováková', 'visits' => []]);
+    expect(TradesmanTurns::lastBlock($scene)['slots'])->toEqual(['customer' => 'Jana Nováková', 'person_id' => $jana->customerId, 'total' => 0, 'visits' => []]);
+});
+
+it('blok nese, čí termín je a kde: ID zákazníka, iniciálu a místo realizace, když je má; model je nedostane (#602)', function (string $tool, array $input, string $type, string $field) {
+    $scene = Appointments::scene();
+    $marie = namedCustomer($scene, 'Ing. Marie Horáková', '+420777555444', place: 'Na Výšinách 12, Praha 6');
+    shortName($marie, 'Horáková');
+    $jan = namedCustomer($scene, 'Jan Kos', '+420777555333');
+    appointmentFor($marie, $tool);
+    $jan->agreed(Appointments::slot('2026-11-10 12:00'));
+
+    $body = json_decode(readTool($scene, $tool, $input)['text'], true)['body'];
+    $block = TradesmanTurns::lastBlock($scene);
+    $ofMarie = $block['slots'][$field][0];
+
+    expect(array_intersect_key($ofMarie, ['person_id' => true, 'initial' => true, 'place' => true]))->toEqual(['person_id' => $marie->customerId, 'initial' => 'H', 'place' => 'Na Výšinách 12, Praha 6'])
+        ->and($body[$field][0])->not->toHaveKeys(['person_id', 'initial', 'place']);
+    if ($field === 'appointments') {
+        // Člověk bez iniciály a zakázka bez místa je v bloku nemají vůbec.
+        expect($block['slots'][$field][1])->toMatchArray(['person_id' => $jan->customerId])->not->toHaveKeys(['initial', 'place']);
+    }
+    app(BlockTypes::class)->validate($type, $block['slots']);
+})->with('kalendář a návštěvy');
+
+it('list_visits: blok říká, kolik návštěv je celkem, i když jich nese jen strop, a nese ID a iniciálu zákazníka (#602)', function () {
+    $scene = Appointments::scene();
+    $marie = customerWithOptionalShortName($scene, 'Horáková');
+    $this->travelTo(Appointments::at('2026-09-01 10:00'));
+    foreach (range(1, VisitsTool::VISITS + 2) as $day) {
+        $marie->agreed(Appointments::slot(sprintf('2026-09-%02d 08:00', $day + 1)));
+    }
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    // Budoucí termín se nepočítá.
+    $marie->agreed(Appointments::slot('2026-11-12 08:00'));
+
+    $body = json_decode(readTool($scene, VisitsTool::NAME, ['name' => 'Horáková'])['text'], true)['body'];
+    $slots = TradesmanTurns::lastBlock($scene)['slots'];
+
+    expect($slots['visits'])->toHaveCount(VisitsTool::VISITS)
+        ->and(array_intersect_key($slots, ['total' => true, 'person_id' => true, 'initial' => true]))->toEqual(['total' => VisitsTool::VISITS + 2, 'person_id' => $marie->customerId, 'initial' => 'H'])
+        ->and($body)->not->toHaveKeys(['total', 'person_id', 'initial']);
+    app(BlockTypes::class)->validate(VisitsBlock::NAME, $slots);
+});
+
+it('get_day_schedule: mezery nemá den, který už skončil, ani kalendář s neznámým zdrojem; firma bez pracovní doby taky ne', function () {
+    $scene = Appointments::scene();
+    $scene->agreed(Appointments::slot('2026-11-06 09:00'));
+
+    readTool($scene, DayScheduleTool::NAME, ['date' => '2026-11-06']);
+    expect(TradesmanTurns::lastBlock($scene)['slots']['free'])->toEqual([]);
+
+    // Dnešek od teď (10:00), ne od rána.
+    readTool($scene, DayScheduleTool::NAME, ['date' => '2026-11-09']);
+    expect(TradesmanTurns::lastBlock($scene)['slots']['free'])->toEqual([['start' => '2026-11-09T10:00:00+01:00', 'end' => '2026-11-09T16:00:00+01:00', 'extent' => 'until_end']]);
+
+    app()->offsetUnset(BusyTimeSource::class);
+    readTool($scene, DayScheduleTool::NAME, ['date' => '2026-11-10']);
+    expect(TradesmanTurns::lastBlock($scene)['slots']['free'])->toEqual([]);
+    app(BlockTypes::class)->validate('schedule_day', TradesmanTurns::lastBlock($scene)['slots']);
+});
+
+it('get_free_time: blok nese termíny těch dnů a u okna, jakou část pracovního dne zabírá; model ne (#602)', function () {
+    $scene = Appointments::scene();
+    $jana = namedCustomer($scene, 'Jana Nováková', '+420777555444');
+    $jana->held($jana->tradesman(), Appointments::slot('2026-11-10 08:00'));
+
+    $body = json_decode(readTool($scene, FreeTimeTool::NAME, ['from' => '2026-11-10', 'to' => '2026-11-11'])['text'], true)['body'];
+    $slots = TradesmanTurns::lastBlock($scene)['slots'];
+
+    expect($slots['windows'])->toEqual([
+        ['start' => '2026-11-10T09:00:00+01:00', 'end' => '2026-11-10T16:00:00+01:00', 'extent' => 'until_end'],
+        ['start' => '2026-11-11T08:00:00+01:00', 'end' => '2026-11-11T16:00:00+01:00', 'extent' => 'whole_day'],
+    ])
+        ->and(blockParts($scene))->toEqual([part('2026-11-10T08:00:00+01:00', '2026-11-10T09:00:00+01:00', 'awaiting_customer', 'Jana Nováková')])
+        ->and($body)->not->toHaveKey('appointments')
+        ->and($body['windows'][0])->not->toHaveKey('extent');
+    app(BlockTypes::class)->validate('free_time', $slots);
 });
 
 dataset('kalendář a návštěvy', [

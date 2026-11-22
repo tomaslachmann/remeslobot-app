@@ -20,7 +20,7 @@ final readonly class ScheduleMonthBlock implements BlockType
 
     public function schema(): string
     {
-        return StrictSchema::objectJson(['month' => '{"type":"string","pattern":"^\\\\d{4}-\\\\d{2}$"}', 'appointments' => ScheduleSlots::appointments()]);
+        return StrictSchema::objectJson(['month' => '{"type":"string","pattern":"^\\\\d{4}-\\\\d{2}$"}', 'appointments' => ScheduleSlots::calendarParts()]);
     }
 
     public function brief(array $slots): array

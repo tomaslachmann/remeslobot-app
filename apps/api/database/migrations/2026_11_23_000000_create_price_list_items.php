@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Schema;
  * s technickým výchozím `net` (rozhodnutí manažera). Seznam v CHECKu je v souladu s registrem
  * `PriceBases`, hlídá to test.
  *
- * TODO(#273): `use_count` z datového modelu přibude s počtem použití, dnes ho nikdo nepočítá.
+ * Počet použití položky v nabídkách se počítá dotazem z položek nabídky (#1295), sloupec `use_count` nevzniká.
  * TODO(#525): unikát se zúží na nevyřazené položky.
  * TODO(#526): akce a API pro změnu základu ceny přes registr `PriceBases`.
  */

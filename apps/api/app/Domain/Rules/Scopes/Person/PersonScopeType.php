@@ -2,8 +2,9 @@
 
 namespace App\Domain\Rules\Scopes\Person;
 
-use App\Domain\Actions\AggregateLookup;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
+use App\Domain\People\PersonCustomer;
 use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\Scopes\ScopeType;
 
@@ -22,9 +23,13 @@ final readonly class PersonScopeType implements ScopeType
         return 3;
     }
 
+    /**
+     * Na sloučeného člověka dohoda nevznikne: odmítne ji stráž `person_merged` s výsledným člověkem (#1113),
+     * jeho dohody převedl na výsledného krok sloučení. Zámek člověka drží do konce transakce zápisu dohody.
+     */
     public function scopeId(?string $scopeId, string $companyId): string
     {
-        return AggregateLookup::find(Person::class, (string) $scopeId)->id;
+        return UnmergedPerson::share((string) $scopeId)->id;
     }
 
     public function covers(string $scopeId, RuleTarget $target): bool
@@ -42,7 +47,7 @@ final readonly class PersonScopeType implements ScopeType
 
     public function customerId(?string $scopeId): ?string
     {
-        return $scopeId === null ? null : AggregateLookup::find(Person::class, $scopeId)->id;
+        return $scopeId === null ? null : PersonCustomer::of($scopeId);
     }
 
     public function countsMembers(): bool

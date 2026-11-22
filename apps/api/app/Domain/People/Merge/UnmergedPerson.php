@@ -52,8 +52,8 @@ final class UnmergedPerson
      * Pořadí zámků je po cestě sloučení (sloučený, pak výsledný). `MergePersons` ale zamyká oba lidi
      * podle ID dřív, než zkontroluje `anyMerged`: opakované sloučení téže dvojice během jednoho zápisu
      * může skončit deadlockem jedné strany. Data se tím neztratí.
-     * TODO(#1113): v D3b zamknout člověka před místností už v `QueueMessage`. Odpověď s nabídkou dnes
-     * drží zámek místnosti dřív než člověka, sloučení místností (#1307) zamyká obráceně.
+     * Odchozí zpráva zamyká takhle zákazníka místnosti před místností (`QueueMessage`), ve stejném pořadí
+     * jako sloučení (lidé, pak místnosti, #1307).
      */
     public static function shareCurrent(string $personId): Person
     {

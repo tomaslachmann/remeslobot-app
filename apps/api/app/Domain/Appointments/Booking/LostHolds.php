@@ -23,9 +23,18 @@ final readonly class LostHolds
     /** @return list<string> */
     public function of(Appointment $winner): array
     {
-        return $winner->state === AppointmentState::Agreed
-            ? $this->appointments->heldIn($winner->worker_user_id, $winner->parts(), $this->except($winner))
-            : [];
+        return $winner->state === AppointmentState::Agreed ? $this->ifAgreed($winner) : [];
+    }
+
+    /**
+     * Podržení, která by srážku prohrála, kdyby se termín `$winner` v současném čase domluvil ({@see self::of()}):
+     * karta řešení srážky je řemeslníkovi řekne dřív, než potvrzení schválí (review #1322 kolo 2, L3).
+     *
+     * @return list<string>
+     */
+    public function ifAgreed(Appointment $winner): array
+    {
+        return $this->appointments->heldIn($winner->worker_user_id, $winner->parts(), $this->except($winner));
     }
 
     /**
@@ -66,7 +75,7 @@ final readonly class LostHolds
     /**
      * Prohrálo podržení srážku s termínem `$winner`? Po domluvě vítěze vždy ({@see self::of()}).
      * S vítězem, který ještě čeká, jen když srážku rozhodl aktér, který srážky rozhoduje
-     * ({@see Party::decidesCollisions()}): řemeslník odpovědí na otázku srážky (review #348, kolo 4,
+     * ({@see Party::decidesCollisions()}): řemeslník souhlasem s návrhem řešení srážky (#352; review #348, kolo 4,
      * S1; rozhodnutí manažera z „proste idealni asistent“). Čekající vítěz je jakýkoli čekající
      * termín, se kterým se podržení kryje ({@see self::pendingAgainst()}): nabídka řemeslníka jinému
      * zákazníkovi i jiné podržení, které čeká na řemeslníka; komu čas dá, rozhoduje řemeslník

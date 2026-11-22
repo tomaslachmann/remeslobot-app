@@ -7,6 +7,7 @@ use App\Domain\Crystallization\Sentences\Item\ItemSentence;
 use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Dictation\Preview\Totals;
 use App\Domain\Dictation\Preview\TotalsPreview;
+use App\Domain\PriceList\Check\PreviewedPrice;
 use App\Domain\PriceList\PriceListItem;
 use Tests\Support\Dictation\PreviewBlocks as P;
 use Tests\TestCase;
@@ -50,6 +51,19 @@ it('řečená cena za celý řádek u položky z ceníku se počítá jednou a n
     // Za řádek 350 Kč není cena ceníku 350 Kč/m²: dvacet metrů by jinak stálo 7 000 Kč.
     'stejné číslo jako cena ceníku za jednotku' => [35000],
 ]);
+
+it('řádek bez řečené ceny nese položku ceníku a cenu náhledu; řádek s řečenou cenou, i ve výši ceníku, a volná položka ne', function () {
+    $preview = previewOf([
+        'r1' => ['item' => P::listed(), 'quantity' => P::quantity(20)],
+        'r2' => ['item' => P::listed(), 'quantity' => P::quantity(2), 'price' => P::price(38000)],
+        'r3' => ['item' => P::free(), 'price' => P::price(50000, 'per_line')],
+        'r4' => ['item' => P::listed(), 'quantity' => P::quantity(1), 'price' => P::price(35000)],
+    ]);
+
+    expect($preview->listPrices)->toEqual(['r1' => new PreviewedPrice(P::VINYL, 35000)])
+        // Řečených 350 Kč se počítá jako cena ceníku, ale změna ceníku se řemeslníka neptá (#1162).
+        ->and($preview->toArray()['lines'][3]['price']['origin'])->toBe('price_list');
+});
 
 it('řečená cena platí se sazbou položky ceníku', function () {
     $preview = previewOf(['r1' => ['item' => P::listed(), 'quantity' => P::quantity(20), 'price' => P::price(38000)]], P::prices([P::item(vatCode: 'standard')], vatPayer: true));

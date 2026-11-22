@@ -6240,7 +6240,7 @@
   },
   {
    "id": "9e99b067c2",
-   "case": "termin-k-zakazce",
+   "case": "customer-appointment-for-job",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6441,7 +6441,7 @@
   },
   {
    "id": "50b3d98178",
-   "case": "stav-zakazky",
+   "case": "customer-job-status",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6501,7 +6501,7 @@
   },
   {
    "id": "3f3228c684",
-   "case": "termin-k-zakazce",
+   "case": "customer-appointment-for-job",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6765,7 +6765,7 @@
   },
   {
    "id": "c63c825144",
-   "case": "stav-zakazky",
+   "case": "customer-job-status",
    "kind": "conversation",
    "batch": 3,
    "claims": [

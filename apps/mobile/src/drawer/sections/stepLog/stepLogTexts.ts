@@ -112,5 +112,4 @@ export const stepLogTexts = {
     already_dispatched: 'Už je na cestě k zákazníkovi, vrátit ji nejde.',
     not_queued: 'Tahle zpráva už nečeká na odeslání, vrátit ji nejde.',
   } as Readonly<Record<string, string>>,
-  undone: 'Vráceno, nic neodešlo.',
 } as const;

@@ -12,7 +12,6 @@ use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueDropReason;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueUpdated;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CollisionRetry\CollisionRetryGuard;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Events\Consumer;
@@ -36,7 +35,7 @@ use Illuminate\Support\Facades\Config;
  * Podržení, které čeká na řemeslníka, má lhůtu (`hold_expires_at`, `ExpireHold`), po které se uvolní; poslední pokus
  * proto přijde nejpozději `assistant.cues.collision_notice_reserve_minutes` před nejbližší lhůtou podržení srážky
  * (review #1343, upřesnění k 4c). Oznámení dostane řemeslník i bez povolení oblasti.
- * Jestli pokus pustit, rozhoduje stráž ({@see CollisionRetryGuard}): když mezitím karta srážky vznikla nebo srážka
+ * Jestli pokus pustit, rozhoduje stráž `collision_retry` (modul v registru stráží podnětů): když mezitím karta srážky vznikla nebo srážka
  * skončila, podnět zahodí. Když zahodí poslední pokus, protože karta pořád není, řemeslník dostane oznámení
  * stávající cestou (`notice` k termínu): věta z kódu, bez návrhu řešení. Klíče jsou z ID události a podnětu,
  * takže opakované zpracování nic nezdvojí.

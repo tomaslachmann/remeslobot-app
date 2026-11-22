@@ -11,6 +11,7 @@ use App\Domain\Company\CompanyServiceProvider;
 use App\Domain\Contacts\ContactsServiceProvider;
 use App\Domain\Conversation\ConversationServiceProvider;
 use App\Domain\Crystallization\CrystallizationServiceProvider;
+use App\Domain\CustomerPortal\CustomerPortalServiceProvider;
 use App\Domain\Documents\DocumentsServiceProvider;
 use App\Domain\Drawer\DrawerServiceProvider;
 use App\Domain\Evals\EvalsServiceProvider;
@@ -20,7 +21,6 @@ use App\Domain\Geocoding\GeocodingServiceProvider;
 use App\Domain\Jobs\JobsServiceProvider;
 use App\Domain\Memories\MemoriesServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
-use App\Domain\Portal\PortalServiceProvider;
 use App\Domain\PriceList\PriceListServiceProvider;
 use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Push\PushServiceProvider;
@@ -52,7 +52,7 @@ return [
     ContactsServiceProvider::class,
     PriceListServiceProvider::class,
     JobsServiceProvider::class,
-    PortalServiceProvider::class,
+    CustomerPortalServiceProvider::class,
     QuotesServiceProvider::class,
     DocumentsServiceProvider::class,
     AppointmentsServiceProvider::class,

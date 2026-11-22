@@ -1,7 +1,7 @@
 <?php
 
 use App\Domain\Company\Company;
-use App\Domain\Portal\PortalLinks;
+use App\Domain\CustomerPortal\PortalLinks;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\Companies;

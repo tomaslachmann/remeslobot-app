@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Portal;
 use App\Domain\Company\Company;
 use App\Domain\Company\Profile\PublicStorefront;
 use App\Domain\Jobs\Job;
-use App\Domain\Portal\PortalLink;
-use App\Domain\Portal\PortalLinks;
+use App\Domain\CustomerPortal\PortalLink;
+use App\Domain\CustomerPortal\PortalLinks;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Http\Response;
 

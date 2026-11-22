@@ -163,9 +163,18 @@ Telefonní číslo nebo e-mail člověka, podle kterého parťák pozná, kdo p�
 _Kód_: PersonIdentifier
 _Avoid_: kontakt (koliduje s kontakty v telefonu)
 
+**Soukromý kontakt**:
+Číslo, které řemeslník výslovně označil jako soukromé. Přítomnost v kontaktech telefonu nestačí. Hashe patří dvojici uživatel–firma a nepárují se napříč uživateli. O čísle rozhoduje jen člen, kterému číslo patří (na které zákazník volá nebo píše); kontakty ostatních členů výsledek neovlivní. Neznámé číslo při omezeném nebo chybějícím přístupu má výsledek „nevím“. Pokud je soukromý člověk zároveň zákazník, parťák se člena jednou zeptá, zda s ním má pracovně jednat; do odpovědi je „nevím“. Odpověď platí pro člověka a všechna jeho čísla.
+_Kód_: ContactPrivacy
+
 **Neověřený kontakt**:
 Telefon nebo e-mail, který o sobě uvedl sám zákazník v rozhovoru s parťákem. Nikdo ho neověřil, proto to není Identifikátor: podle něj se nepáruje, nic se na něj automaticky neposílá a nepřipojí se k člověku, který ho už ve firmě má. Řemeslník ho vidí u člověka a může se ozvat sám.
 _Kód_: `persons.unverified_contacts`
+
+**Sloučení lidí**:
+Dva záznamy téhož člověka se spojí v jeden, výsledný. Slučuje se jen potvrzením řemeslníka: kód shodu nehádá, Bára sloučení jen navrhne a zákazník ho neprovede nikdy. Sloučený záznam zůstane jako přesměrování: čtení přes jeho ID vrátí výsledného člověka a ve výpisu lidí už není. Identifikátory a role přejdou bez duplicit. Jméno zůstane výsledného i s tvary; když ho výsledný nemá, převezme jméno sloučeného i s tvary. U neověřeného kontaktu stejného druhu vyhraje výsledný a kontakt, který výsledný má jako identifikátor, se zahodí. „Mluvím jen já“ a zákaz kontaktu platí, když je měl aspoň jeden z nich. Co na člověka odkazuje v dalších doménách (zakázky, termíny, paměť, dohody, místnosti), převede každá doména svým krokem sloučení. Ze dvou souběžných sloučení téhož člověka projde jedno, druhé se odmítne jako „už sloučený“.
+_Kód_: `person_merges`, MergePersons, MergeStep
+_Avoid_: spojení kontaktů, deduplikace
 
 **Zákazník**:
 Člověk v roli zákazníka, tedy ten, pro koho řemeslník pracuje.
@@ -662,7 +671,7 @@ _Kód_: HardLimit
 _Avoid_: pravidlo, dohoda
 
 **Paměť**:
-Fakt, který parťák ví, s původem: o člověku („zvonit dvakrát, mají psa“), o zakázce („klíče pod rohožkou“), o řemeslníkovi („kolínko = přechodová lišta“, „mezi 12 a 13 má klid“), nebo bez vazby. Parťák si ji smí zapsat sám a jde ji zapomenout. Neříká parťákovi, co dělat; to je dohoda. Co si má parťák podle zákazníka pamatovat, je poznámka od zákazníka: návrh paměti, ne paměť. Řemeslník dostane otázku se slovy zákazníka a paměť vznikne, jen když zvolí „Zapamatovat“; „Zahodit“ ji zahodí. Když řemeslník nechá paměť z poznámky od zákazníka zapomenout, zmizí slova zákazníka i z otázky, ze které paměť vznikla. Co si parťák smí vybavit, určuje posluchač paměti, tedy ten, před kým mluví: člen firmy slyší paměť firmy a z paměti o řemeslníkovi jen tu o sobě (vlastník ani kolega ne); zákazník jen fakta o sobě a svých zakázkách, která řemeslník řekl nebo potvrdil; co parťák zapomněl, neslyší nikdo. Paměť o penězích (kdo kolik dluží nebo zaplatil, kolik co stálo; označí ji parťák, když si ji zapisuje nebo když předává poznámku od zákazníka) slyší a vidí jen vlastník, člen ani zákazník nikdy.
+Fakt, který parťák ví, s původem: o člověku („zvonit dvakrát, mají psa“), o zakázce („klíče pod rohožkou“), o řemeslníkovi („kolínko = přechodová lišta“, „mezi 12 a 13 má klid“), nebo bez vazby. Parťák si ji smí zapsat sám a jde ji zapomenout. Drobnost, které si všiml sám a nikdo mu ji neřekl, si zapíše s původem „všimla jsem si“, v rozhovoru i v myšlení. Neříká parťákovi, co dělat, a co mění jednání se zákazníkem, sám nezapíše: to je dohoda. Co si má parťák podle zákazníka pamatovat, je poznámka od zákazníka: návrh paměti, ne paměť. Řemeslník dostane otázku se slovy zákazníka a paměť vznikne, jen když zvolí „Zapamatovat“; „Zahodit“ ji zahodí. Když řemeslník nechá paměť z poznámky od zákazníka zapomenout, zmizí slova zákazníka i z otázky, ze které paměť vznikla. Co si parťák smí vybavit, určuje posluchač paměti, tedy ten, před kým mluví: člen firmy slyší paměť firmy a z paměti o řemeslníkovi jen tu o sobě (vlastník ani kolega ne); zákazník jen fakta o sobě a svých zakázkách, která řemeslník řekl nebo potvrdil; co parťák zapomněl, neslyší nikdo. Paměť o penězích (kdo kolik dluží nebo zaplatil, kolik co stálo; označí ji parťák, když si ji zapisuje nebo když předává poznámku od zákazníka) slyší a vidí jen vlastník, člen ani zákazník nikdy.
 _Kód_: Memory, MemoryAudience (posluchač paměti), Recollection (co se parťákovi vybavilo)
 _Avoid_: poznámka (kromě poznámky od zákazníka, která je návrh paměti), co si pamatuju, naučené (platí pro název pojmu; nadpis „Co si pamatuju“ u člověka v šuplíku je Bára v první osobě, rozhodnutí zakladatele 4. 11. 2026)
 
@@ -673,7 +682,7 @@ _Avoid_: týdenní report, shrnutí (bez přívlastku)
 
 **Postřeh**:
 Jeden řádek ve složce firmy, místnosti nebo zakázky, který říká, co se stalo, ne co z toho plyne (třeba „nabídka schválena beze změny“ nebo „řemeslník odpověděl na otázku zákazníka“), s odkazem na záznam, o který se opírá. Z postřehů si parťák všimne, co se opakuje, a nabídne, že si to zapamatuje (rozhodnutí o učení jsou v ADR 0044). Opakování pozná model, ne kód. Text od zákazníka je v postřehu jen data. Není to paměť ani dohoda: je to to, z čeho parťák paměť nebo dohodu navrhne.
-_Kód_: ObservationSource (zdroj postřehů; třída vznikne s #1216)
+_Kód_: ObservationSource (zdroj postřehů), Observations (registr), část `observations` složky
 _Avoid_: signál, vzor, statistika, událost
 
 **Diktát**:
@@ -755,7 +764,7 @@ _Kód_: VerdictCeiling
 _Avoid_: limit, oprávnění
 
 **Tvrzení**:
-Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, údaj z profilu řemeslníka, předání, diktát řemeslníka (jeho zpráva v rozhovoru, o kterou se opírá zpráva zákazníkovi na jeho pokyn; vždy ke schválení), nebo cenu, termín, dostupnost či slevu ze slov řemeslníka doručených navazujícímu tahu. Tvrzení s frází doplní kód do textu; tvrzení bez fráze (téma ze scénáře, údaj z profilu řemeslníka) je opora pro kontrolu a Bára to řekne vlastními slovy.
+Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, údaj z profilu řemeslníka, předání, diktát řemeslníka (jeho zpráva v rozhovoru, o kterou se opírá zpráva zákazníkovi na jeho pokyn; vždy ke schválení), cenu, termín, dostupnost či slevu ze slov řemeslníka doručených navazujícímu tahu, nebo volnou dohodu řemeslníka, která pro zákazníka platí (cenu a lhůtu podepře jen tu, kterou věta dohody sama obsahuje; slevu, konkrétní termín, dostupnost ani slib nad rámec věty nepodepře). Tvrzení s frází doplní kód do textu; tvrzení bez fráze (téma ze scénáře, údaj z profilu řemeslníka, dohoda) je opora pro kontrolu a Bára to řekne vlastními slovy.
 _Kód_: Claim
 _Avoid_: fakt, citace
 

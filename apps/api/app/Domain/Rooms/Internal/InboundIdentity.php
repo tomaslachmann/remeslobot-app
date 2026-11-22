@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rooms\Internal;
 
+use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
@@ -33,7 +34,6 @@ final readonly class InboundIdentity
 
     public function matches(RoomMessage $stored, Room $room): bool
     {
-        // TODO(#240): sloučení lidí musí zachovat shodu identit i po přesměrování původního autora.
         return $stored->channel === $this->channel
             && $stored->author_kind === $this->authorKind
             && self::sameId($stored->author_person_id, $this->authorPersonId)
@@ -42,9 +42,16 @@ final readonly class InboundIdentity
             && $stored->body === $this->body;
     }
 
-    /** UUID z databáze je malými písmeny, od adaptéru nemusí. */
+    /**
+     * UUID z databáze je malými písmeny, od adaptéru nemusí. Po sloučení lidí (#1112) je táž zpráva i od sloučeného
+     * člověka, nebo z jeho staré místnosti: oba se porovnají přes přesměrování ({@see PersonMerge::currentId()}).
+     */
     private static function sameId(?string $stored, ?string $expected): bool
     {
-        return $stored === null || $expected === null ? $stored === $expected : strtolower($stored) === strtolower($expected);
+        if ($stored === null || $expected === null) {
+            return $stored === $expected;
+        }
+
+        return strtolower($stored) === strtolower($expected) || PersonMerge::currentId($stored) === PersonMerge::currentId($expected);
     }
 }

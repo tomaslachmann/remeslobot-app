@@ -136,8 +136,11 @@ type Props = {
  * sám (#804). Nic neposílá, jen přejde na obrazovku, takže nečeká na signál ani na rozběhlou odpověď
  * (ADR 0043). Místo realizace zakázky termínu nebo poptávek zákazníka (#867) je na kartě, kde
  * řemeslník rozhoduje, i bez místnosti: termín zakázky zákazníka, který ještě nenapsal, místnost
- * nemá a adresu má. Místo zakázky, jejíž poptávku karta nese (`enquiry`), je mezi fakty v kartě. Bez signálu jsou schválení i odpovědi neaktivní: jedno místo pro všechny druhy,
+ * nemá a adresu má. Bez signálu jsou schválení i odpovědi neaktivní: jedno místo pro všechny druhy,
  * moduly o signálu nevědí.
+ *
+ * Místo zakázky, jejíž poptávku karta nese (`enquiry`), je mezi fakty v kartě (#1199) a pod kartou
+ * se neopakuje; místa jiných zakázek z `job_sites` pod kartou zůstávají.
  * TODO(#184): „Napíšu sám.“ otevře místnost rovnou s psaním (17b).
  * TODO(#489): schválení s rozbalením „příště se neptat“.
  */

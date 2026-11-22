@@ -34,6 +34,10 @@ const scheduled = enquiryCard('p-enquiry-scheduled', full, {
   appointments: [{ ...appointment('a-5', 'Eva Kučerová', 'Kučerová', '2026-11-11T10:00', '2026-11-11T10:30', 'Podlaha v kuchyni'), state: 'awaiting_customer' }],
 });
 
+const withMessage = enquiryCard('p-enquiry-message', full, {
+  customer_message: { customer: 'Eva Kučerová', customer_short: 'Kučerová', text: 'Dobrý den, potřebovala bych položit vinyl v kuchyni a v chodbě.', truncated: false, channel: 'sms', received_at: new Date(Date.now() - 25 * 60_000).toISOString() },
+});
+
 /** Karta termínu, která kartu poptávky zastupuje: nese tytéž řádky a zápis. */
 const appointmentRequest: ProposalOf<'question'> = {
   ...base,
@@ -83,6 +87,9 @@ export const EnquiryCard: Story = {
       </StorySection>
       <StorySection title="S termínem ve výpisu" layout="column">
         <Shown proposal={scheduled} />
+      </StorySection>
+      <StorySection title="Se zprávou zákazníka · jméno jen v hlavičce" layout="column">
+        <Shown proposal={withMessage} />
       </StorySection>
       <StorySection title="Bez jména · číslo" layout="column">
         <Shown proposal={nameless} />

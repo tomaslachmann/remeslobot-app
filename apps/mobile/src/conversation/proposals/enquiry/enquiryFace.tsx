@@ -14,18 +14,26 @@ type Enquiry = NonNullable<OpenProposal['enquiry']>;
 
 const texts = proposalTexts.enquiry;
 
-/** Kdo a kontakt na jednom řádku. Člověk bez jména se ukazuje identifikátorem, ten se pak neopakuje. Návrh bez místnosti řádek nemá. */
+/**
+ * Kdo a kontakt na jednom řádku. Když kartu už někdo jmenuje (hlavička zprávy zákazníka, řádek termínu),
+ * jméno se neopakuje a řádek nese jen kontakt; rozhodují data výpisu, ne druh návrhu. Člověk bez jména
+ * se ukazuje kontaktem, ten se pak neopakuje. Návrh bez místnosti řádek nemá.
+ */
 function customerRow(proposal: OpenProposal): readonly ReactElement[] {
   const person = proposalPerson(proposal);
   if (person === null) return [];
   const contact = proposal.customer?.identifier ?? null;
+  const named = proposal.customer_message !== undefined || proposal.appointments.length > 0;
+  const lines = [named ? null : person.shown, contact === person.shown && (!named || proposal.customer_message !== undefined) ? null : contact].flatMap((line) => line ?? []);
+  const [title, subtitle] = lines;
+  if (title === undefined) return [];
 
   return [
     <ListRow
       key="enquiry-customer"
       leading={<Avatar kind="person" personId={person.personId} initials={person.initial} name={person.shown} size="small" />}
-      title={person.shown}
-      {...(contact === null || contact === person.shown ? {} : { subtitle: contact })}
+      title={title}
+      {...(subtitle === undefined ? {} : { subtitle })}
     />,
   ];
 }
@@ -62,15 +70,18 @@ function briefSource({ brief }: Enquiry): CardContent['source'] | undefined {
  * Poptávka, kterou návrh nese (`enquiry`, CONTEXT: Karta poptávky): pod to, co karta druhu ukazuje,
  * přidá fakta ze záznamů a pod ně zápis poptávky. Jedno místo pro všechny druhy, moduly o poptávce
  * nevědí: karta termínu tak nese tytéž řádky jako karta poptávky. Návrh bez karty (oznámení, otázka
- * větou) kartu poptávky dostane a věta tiché varianty se stane větou nad ní. Skládá se z výpisu při
- * každém vykreslení, takže se karta doplňuje na místě.
+ * větou) kartu poptávky dostane a věta tiché varianty se stane větou nad ní; kdyby druh vrátil větu
+ * i tichou variantu, její text zůstane jako text karty. Skládá se z výpisu při každém vykreslení, takže
+ * se karta doplňuje na místě.
  */
 export function withEnquiry(face: ProposalFace, proposal: OpenProposal): ProposalFace {
   const { enquiry } = proposal;
   if (enquiry === undefined) return face;
   const { widget, approval, ...rest } = face;
-  const card: CardContent = widget?.kind === 'card' ? widget.content : { header: { icon: 'hammer', title: enquiry.title } };
-  const sentence = face.sentence ?? (widget?.kind === 'quiet' ? widget.content.text : undefined);
+  const quiet = widget?.kind === 'quiet' ? widget.content.text : undefined;
+  const sentence = face.sentence ?? quiet;
+  const card: CardContent =
+    widget?.kind === 'card' ? widget.content : { header: { icon: 'hammer', title: enquiry.title }, ...(quiet === undefined || quiet === sentence ? {} : { text: { body: quiet } }) };
   const rows = card.rows ?? [];
   const source = briefSource(enquiry);
 

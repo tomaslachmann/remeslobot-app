@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byLabel, labelledOf, renderNative, rerenderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { withEnquiry } from '@/conversation/proposals/enquiry/enquiryFace';
 import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal, ProposalChoice } from '@/conversation/proposals/proposalModule';
 
@@ -26,7 +27,7 @@ const SOURCE = 'Podklad z rozhovoru';
 const BRIEF = 'Chce obložit koupelnu, asi 12 m².\n\nCo je otevřené: Čeká se na fotky od zákazníka.';
 
 /** Karta poptávky: oznámení s `payload.job_id`, obsah skládá výpis do `enquiry`. */
-const enquiryCard = (enquiry: Enquiry, references: Partial<Pick<OpenProposal, 'customer' | 'appointments'>> = {}): OpenProposal => ({
+const enquiryCard = (enquiry: Enquiry, references: Partial<Pick<OpenProposal, 'customer' | 'appointments' | 'customer_message' | 'job_sites'>> = {}): OpenProposal => ({
   ...base,
   id: 'p-enquiry',
   type: 'notice',
@@ -131,6 +132,7 @@ it('karta termínu nese tytéž řádky a zápis, termín i adresu jen jednou', 
   const texts = textsOf(shown);
 
   expect(texts).toEqual(expect.arrayContaining(['Žádost o termín', '+420 777 123 456', ADDRESS, SOURCE, BRIEF]));
+  expect(texts.filter((text) => typeof text === 'string' && text.includes('Novák'))).toEqual(['Novák · Koupelna · zaměření']);
   expect(count(texts, ADDRESS)).toBe(1);
   expect(texts).not.toContain(`Koupelna: ${ADDRESS}`);
   expect(labelledOf(shown).filter((node) => String(node.props.accessibilityLabel).startsWith('Novák, Koupelna'))).toHaveLength(1);
@@ -144,4 +146,39 @@ it('karta termínu s poptávkou se dál potvrzuje', async () => {
   await tap(buttonNamed(shown, 'Potvrdit'));
 
   expect(onChoose).toHaveBeenCalledWith(proposal, expect.objectContaining({ label: 'Potvrdit' }));
+});
+
+it('oznámení se zprávou zákazníka jmenuje zákazníka jednou, v hlavičce zprávy, a kontakt má v řádku', async () => {
+  const message = { customer: 'Karel Novák', customer_short: 'Novák', text: 'Potřebuju obložit koupelnu.', truncated: false, channel: 'sms', received_at: '2026-11-08T10:02:00Z' };
+  const texts = textsOf(await renderNative(card(enquiryCard(full, { customer_message: message }))));
+
+  expect(texts.filter((text) => typeof text === 'string' && text.includes('Novák'))).toHaveLength(1);
+  expect(count(texts, '+420 777 123 456')).toBe(1);
+  expect(texts).toEqual(expect.arrayContaining([ADDRESS, BRIEF]));
+});
+
+it('zákazník bez jména se zprávou: kontakt z hlavičky zprávy se v řádku neopakuje', async () => {
+  const message = { customer: null, text: 'Potřebuju obložit koupelnu.', truncated: false, channel: 'sms', received_at: '2026-11-08T10:02:00Z' };
+  const texts = textsOf(await renderNative(card(enquiryCard(full, { customer: { ...customer, name: null, short_name: null }, customer_message: message }))));
+
+  expect(texts.filter((text) => typeof text === 'string' && text.includes('+420 777 123 456'))).toHaveLength(1);
+});
+
+it('místo jiné zakázky z `job_sites` pod kartou zůstane, místo zakázky poptávky se neopakuje', async () => {
+  const sites = [
+    { id: 'job-1', title: 'Koupelna', site },
+    { id: 'job-2', title: 'Kuchyň', site: { address: 'U Hřiště 3, Kutná Hora', verified: true } },
+  ];
+  const texts = textsOf(await renderNative(card(enquiryCard(full, { job_sites: sites }))));
+
+  expect(texts).toContain('Kuchyň: U Hřiště 3, Kutná Hora');
+  expect(texts).not.toContain(`Koupelna: ${ADDRESS}`);
+  expect(count(texts, ADDRESS)).toBe(1);
+});
+
+it('věta i tichá varianta od modulu: text tiché varianty zůstane v kartě', () => {
+  const face = withEnquiry({ sentence: 'Věta.', widget: { kind: 'quiet', content: { text: 'Tichý text.' } }, replies: [] }, enquiryCard(full));
+
+  expect(face.sentence).toBe('Věta.');
+  expect(face.widget).toMatchObject({ kind: 'card', content: { text: { body: 'Tichý text.' } } });
 });

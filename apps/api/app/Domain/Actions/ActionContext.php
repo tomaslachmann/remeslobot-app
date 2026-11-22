@@ -18,6 +18,8 @@ final readonly class ActionContext
          * ho nedostanou. Není ve vstupu příkazu, porovnávaném při opakování.
          */
         public ?string $signature = null,
+        /** Zařízení, jehož klíč ten podpis ověřil (#516); `null` právě tehdy, když je `null` podpis. */
+        public ?SigningDevice $signedBy = null,
     ) {}
 
     public function companyId(): string

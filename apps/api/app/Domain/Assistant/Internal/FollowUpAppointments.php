@@ -7,7 +7,10 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\ConfirmsOfferedTime;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Support\Time\TimeRange;
 
 /**
  * Termíny, na které odkazuje karta, ke které navazující tah patří ({@see TurnFollowUps}); které to jsou,
@@ -21,8 +24,7 @@ final readonly class FollowUpAppointments
     /** @return list<string> */
     public function of(AssistantTurn $turn): array
     {
-        $proposalId = $this->followUps->of($turn);
-        $proposal = $proposalId === null ? null : Proposal::query()->find($proposalId);
+        $proposal = $this->card($turn);
         try {
             return $proposal === null ? [] : ($this->types->find($proposal->type)?->appointmentIds($proposal) ?? []);
         } catch (Rejection) {
@@ -41,5 +43,28 @@ final readonly class FollowUpAppointments
 
         /** @var list<string> */
         return $ids === [] ? [] : Appointment::query()->whereKey($ids)->where('state', AppointmentState::AwaitingCustomer->value)->pluck('id')->all();
+    }
+
+    /**
+     * Termín a čas, který řemeslník na kartě tahu potvrdil tlačítkem ({@see ConfirmsOfferedTime}), když se příkaz karty
+     * provedl a termín z karty teď čeká na zákazníka tahu (review #1389 S3); jinak `null`. Jestli má termín pořád
+     * ten čas, posoudí volající.
+     *
+     * @return array{appointment_id: string, parts: non-empty-list<TimeRange>}|null
+     */
+    public function confirmedTime(AssistantTurn $turn): ?array
+    {
+        $card = $this->card($turn);
+        $type = $card === null ? null : $this->types->find($card->type);
+        $confirmed = $card?->outcome === SettlementOutcome::Answered && $type instanceof ConfirmsOfferedTime ? $type->confirmedTime($card->payload, $card->answer ?? []) : null;
+
+        return $confirmed !== null && in_array($confirmed['appointment_id'], $this->awaitingCustomer($turn), true) ? $confirmed : null;
+    }
+
+    private function card(AssistantTurn $turn): ?Proposal
+    {
+        $proposalId = $this->followUps->of($turn);
+
+        return $proposalId === null ? null : Proposal::query()->find($proposalId);
     }
 }

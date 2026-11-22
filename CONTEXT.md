@@ -571,9 +571,14 @@ _Kód_: FollowUp
 _Avoid_: krok (bez přívlastku je to záznam deníku), upomínka, připomínka (ta je pro řemeslníka samotného)
 
 **Exekutor návrhů**:
-Kód, který rozhodnutý návrh vyřídí: provede odložený příkaz, zapíše krok do deníku a do místnosti nebo rozhovoru vloží, jak návrh dopadl (schváleno, zamítnuto, odpovězeno, staženo, nebo neprovedeno, když schválený příkaz neprošel).
+Kód, který rozhodnutý návrh vyřídí: provede odložený příkaz, zapíše krok do deníku a do místnosti nebo rozhovoru vloží, jak návrh dopadl (schváleno, zamítnuto, odpovězeno, staženo, nebo neprovedeno, když schválený příkaz neprošel). Řetěz provede po jednom kroku příkazu a každý provedený krok příkazu zapíše do deníku zvlášť, takže je vidět, co z řetězu platí, i když pozdější krok neprošel.
 _Kód_: ProposalExecutor
 _Avoid_: agent, worker
+
+**Krok příkazu**:
+Jeden odložený příkaz z řetězu, který řemeslník schvaluje najednou s dalším (třeba nejdřív nabídnout jednomu zákazníkovi jiný čas, pak potvrdit druhému). Kroky příkazu se provedou po jednom v daném pořadí; na prvním, který neprojde, řetěz skončí a dřívější platí. Krokem smí být jen příkaz, který se k tomu sám hlásí. Krok příkazu není krok deníku, ale každý provedený krok příkazu v deníku krok má.
+_Kód_: `ChainCommand`, `StepwiseCommand::steps()`, `ChainableCommand`, `RecordCommandStep`, `proposal.command_step_executed`
+_Avoid_: krok (bez přívlastku je to záznam deníku), dílčí akce
 
 **Krok**:
 Jedna věc, kterou parťák udělal, navrhl nebo zahodil, s časem, původem a s tím, jestli jde ještě vrátit.
@@ -928,8 +933,8 @@ _Kód_: SentenceSlots::label, SlotNames
 _Avoid_: popisek, label
 
 **Řečená cena**:
-Cena, kterou řemeslník řekl u položky ceníku. Když se liší od ceníku, kód nic nepřepočítá a parťák se po domluvení zeptá, kterou cenu: z ceníku, řečenou jen pro tenhle řádek, nebo změnit ceník (to je návrh „Změň ceník“ ke schválení). Rozdíl ceny sám nic nemění ani nenavrhuje.
-_Kód_: PriceOrigin, `ItemSentence::blockQuestions`
+Cena, kterou řemeslník řekl u položky ceníku. Když se liší od ceníku, kód nic nepřepočítá a parťák se po domluvení zeptá, kterou cenu: z ceníku, řečenou jen pro tenhle řádek, nebo změnit ceník (to je návrh „Změň ceník“ ke schválení). Rozdíl ceny sám nic nemění ani nenavrhuje. Ve faktuře se neptá: řečená cena jiná než ceník se vezme bez otázky, platí jen pro tu fakturu, řádek ji ukáže vedle ceny ceníku („380 Kč · ceník 350“) a potvrzením je schválení faktury; ceník se tím nemění (rozhodnutí zakladatele 18. 11. 2026, #1162).
+_Kód_: PriceOrigin, `PriceValue::isListPrice`, `ItemSentence::blockQuestions`, `Totals::preview`, PricedLine
 _Avoid_: jednorázová sleva, přepsaná cena
 
 **Náhled částek**:

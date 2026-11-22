@@ -42,7 +42,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | Situace | Výsledek |
  * |---|---|
  * | neutrální šablona, bez povolení | brána „proveď“, na oblast se neptá |
- * | slibující šablona (oblast `appointments`), bez povolení | brána „navrhni“, nikdy „proveď“; karta zatím nevznikne (2c), model dostane `PROMISES`, zákazníkovi nic |
+ * | slibující šablona (oblast `appointments`), bez povolení | brána „navrhni“, nikdy „proveď“; karta `customer_reply` (podrobně `WatcherTemplateCardsTest`), zákazníkovi nic |
  * | slibující šablona, oblast povolená | brána „proveď a oznam“, zpráva odejde (oznámení hlídá `WatcherTemplateNoticeTest`) |
  * | slibující šablona, oblast povolená jen pro tohoto / jiného zákazníka | „proveď a oznam“ / „navrhni“ |
  * | slibující šablona, povolená jen jiná oblast | brána „navrhni“ |
@@ -120,14 +120,12 @@ it('neutrální šablona bez povolení: brána „proveď“ a na oblast se nept
         ->and(RecordingOutbound::$sent)->toHaveCount(1);
 });
 
-it('slibující šablona bez povolení oblasti: brána „navrhni“, nikdy „proveď“, a zákazníkovi nic', function () {
-    [$company, $model] = promisingTurn(fn () => GrantedAreas::install());
+it('slibující šablona bez povolení oblasti: brána „navrhni“, nikdy „proveď“, karta a zákazníkovi nic', function () {
+    [$company] = promisingTurn(fn () => GrantedAreas::install());
 
     expect(areaDecisions($company))->toBe(['gate_decision:propose'])
         ->and(GrantedAreas::$asked)->toContain(AppointmentsArea::class)
-        ->and(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(SendCustomerTemplateTool::PROMISES, StillConfirmingTemplate::NAME))
-        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
-        ->and(areaCards($company))->toBe([])
+        ->and(array_map(fn (Proposal $card) => $card->payload['command']['type'], areaCards($company)))->toBe(['customer_reply'])
         ->and(RecordingOutbound::$sent)->toBe([]);
 });
 

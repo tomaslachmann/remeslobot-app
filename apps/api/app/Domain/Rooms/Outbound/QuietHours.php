@@ -21,6 +21,12 @@ use Carbon\CarbonImmutable;
  */
 final readonly class QuietHours
 {
+    /** Od kdy pevná zeď v čase firmy platí: po této hodině parťák zákazníkovi sám nezačne. */
+    public const string WALL_FROM = '22:00';
+
+    /** Do kdy pevná zeď v čase firmy platí. */
+    public const string WALL_UNTIL = '06:00';
+
     /** Bezpečnostní mez hledání průniku okna a zdi; skutečná okna se protnou za pár kroků. */
     private const int MAX_STEPS = 32;
 
@@ -115,6 +121,6 @@ final readonly class QuietHours
      */
     public static function wall(Company $company): WorkingHours
     {
-        return WorkingHours::fromArray($company->timezone, array_fill(1, 7, [['06:00', '22:00']]));
+        return WorkingHours::fromArray($company->timezone, array_fill(1, 7, [[self::WALL_UNTIL, self::WALL_FROM]]));
     }
 }

@@ -42,14 +42,17 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\StoredDossierDecisions;
 use App\Domain\Assistant\Modes\Watcher\Resends\UnjudgedResendNotice;
 use App\Domain\Assistant\Tools\ResendJudgment\Resend\ResendMessageTool;
 use App\Domain\Assistant\Tools\ResendJudgment\Withdraw\WithdrawMessageTool;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\TemplateDraft;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\ApprovedTemplates;
 use Illuminate\Support\ServiceProvider;
 
 /**
  * Hlídač mimo samotný režim ({@see WatcherMode} registruje modul tahu): podněty a jejich spouštěč
  * (#222), stráže podnětů (#223), složka myslícího tahu (subjekty, zdroje otevřených věcí a postřehů), rozhodnutí ve složce
- * a jejich události a příkazy `cues` a `silence` (metrika mlčení, #1138) a úsudek nad „Poslat znovu?“ (#199): nástroje,
- * část složky a oznámení řemeslníkovi, když tah nad ním mlčel.
+ * a jejich události a příkazy `cues` a `silence` (metrika mlčení, #1138), úsudek nad „Poslat znovu?“ (#199): nástroje,
+ * část složky a oznámení řemeslníkovi, když tah nad ním mlčel, a ověření schválené karty se zprávou ze šablony
+ * z myšlení (#227).
  * Registruje se po modulu tahu parťáka, spouštěč podnětů tak zůstává posledním konzumentem tahu.
  */
 final class WatcherServiceProvider extends ServiceProvider
@@ -77,6 +80,8 @@ final class WatcherServiceProvider extends ServiceProvider
         Observations::bind($this->app, self::OBSERVATIONS);
         $this->app->bind(DossierDecisions::class, StoredDossierDecisions::class);
         $this->app->tag([ResendMessageTool::class, WithdrawMessageTool::class], AssistantServiceProvider::TOOLS);
+        // Schválená karta se šablonou z myšlení skládá zprávu stejně jako nástroj (#227).
+        $this->app->bind(ApprovedTemplates::class, TemplateDraft::class);
 
         $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([CueRecorded::class, CueUpdated::class, DecisionRecorded::class], EventsServiceProvider::TYPES);

@@ -143,14 +143,13 @@ it('výsledek posledního nástroje odpovědi nenese, kolik volání v tahu zbý
         ->and($third->messages[4])->toEqual(Message::toolResults(new ToolResult('call_2', 'Stav: vše v pořádku.')));
 });
 
-it('popis ask_tradesman: žádný dotaz se neztratí, různá rozhodnutí zvlášť, sloučit jen tutéž věc nebo zbytek nad volání', function () {
+it('popis ask_tradesman: žádný dotaz se neztratí, různá rozhodnutí zvlášť, sloučit jen tutéž věc', function () {
     $definition = app(TurnTools::class)->get(AskTradesmanTool::NAME)->definition();
     $schema = json_decode($definition->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
 
     expect($definition->description)->toContain('Žádný nový dotaz zákazníka, na který potřebuješ řemeslníka, se nesmí ztratit: polož na něj otázku, pokud ještě nečeká.')
         ->toContain('Různá rozhodnutí polož jako samostatné otázky, jednu po druhé, i když přišla v jedné zprávě')
         ->toContain('Do jedné otázky smíš sloučit jen dotazy na tutéž věc')
-        ->toContain('nebo zbylé dotazy, když by se samostatné otázky nevešly do volání nástrojů, která v tahu máš')
         ->toContain('Kombinace odpovědí na různé dotazy nejsou možnosti: takovou otázku polož bez možností.')
         ->not->toContain('nespojuj')
         ->and($schema['properties']['question']['description'])->toContain('oslovuješ ho a o sobě mluvíš, jak stojí v části „Parťák“, ne podle zprávy zákazníka')
@@ -174,7 +173,7 @@ it('instrukce režimu zákazník: žádný dotaz se neztratí, bez pevného poč
 
     expect($instructions)->toContain('žádný dotaz zákazníka se nesmí ztratit')
         ->toContain('Různá rozhodnutí polož jako samostatné otázky, jednu po druhé, i když přišla v jedné zprávě')
-        ->toContain('Sloučit smíš jen dotazy na tutéž věc, nebo zbylé dotazy')
+        ->toContain('Sloučit smíš jen dotazy na tutéž věc.')
         ->toContain('Otázka na víc rozhodnutí je bez možností.')
         ->not->toContain('vykáš')
         ->not->toContain('s vlastními možnostmi')

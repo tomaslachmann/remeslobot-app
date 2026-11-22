@@ -156,6 +156,9 @@ final readonly class Totals
      * ceníku je cena ceníku. Řečená cena, se kterou počítat nejde ({@see said()}: nejasný vztah, mimo mez), cenu
      * ceníku tiše nevrátí: řádek je neznámý, ať řemeslník neschválí jinou částku, než řekl.
      *
+     * TODO(#746): eval případ, co model dává do `price` u položky z ceníku: cena neřečena → pole prázdné, ne
+     * dopočítaný součet řádku ani nula (pokyn diktátu mluví o `price` jen u volné položky).
+     *
      * @param  array<string, mixed>  $row
      */
     private function listed(Reference $reference, array $row, CompanyPrices $prices): ?PricedLine
@@ -166,15 +169,17 @@ final readonly class Totals
         if ($item === null || ! $item->matchesUnit(is_string($unit) ? $unit : null)) {
             return null;
         }
-        $said = self::field($row, 'price', 'amount');
-        $listPrice = ! is_int($said) || ($said === $item->unit_price && self::field($row, 'price', 'relation') === PriceValue::PER_UNIT);
+        /** @var array<string, mixed>|scalar|null $price */
+        $price = $row['price'] ?? null;
 
-        if (! $listPrice) {
+        // Cena ceníku jen bez řečené ceny, nebo když je řečená stejná. Cokoli jiného v poli ceny (i bez částky nebo
+        // s částkou, která není celé číslo) je řečená cena: buď se s ní počítat dá, nebo je řádek neznámý.
+        if ($price !== null && ! (is_array($price) && PriceValue::isListPrice($price, $item->unit_price))) {
             return $this->said($row, $prices, $item->vat_code, $item->unit_price);
         }
         $line = $prices->line(self::quantity($row), $item->unit_price, $item->vat_code);
 
-        return $line === null ? null : new PricedLine($line, PriceOrigin::PriceList, $item->unit_price, PriceValue::PER_UNIT);
+        return $line === null ? null : new PricedLine($line, PriceOrigin::PriceList, PriceValue::PER_UNIT);
     }
 
     /**
@@ -194,6 +199,9 @@ final readonly class Totals
      * (návrh §3.4); nejasný vztah částku nedá. Cena mimo mez ceny ceníku ({@see PriceListItem::isPrice()}) částku
      * nedá taky: záporná cena není sleva (slevy jsou na potvrzení) a halucinovaná obří cena nesmí shodit celý náhled.
      *
+     * TODO(#99): faktura se na nejasný vztah ceny neptá (`InvoiceSentence::rules()` má jen množství), takže řádek jen
+     * vypadne ze součtu a řemeslník musí cenu říct znovu; otázku doplní kontrola ceny proti ceníku.
+     *
      * @param  array<string, mixed>  $row
      * @param  int|null  $listUnitPrice  cena ceníku za jednotku, když je řádek položka z ceníku
      */
@@ -211,7 +219,7 @@ final readonly class Totals
         }
         $line = $prices->line($quantity, $amount, $vatCode);
 
-        return $line === null ? null : new PricedLine($line, PriceOrigin::Said, $amount, $relation, $listUnitPrice);
+        return $line === null ? null : new PricedLine($line, PriceOrigin::Said, $relation, $listUnitPrice);
     }
 
     /**

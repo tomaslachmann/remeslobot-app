@@ -121,6 +121,9 @@ it('řádek, jehož částku nejde spočítat, v součtu není a nespadne', func
     'položka z ceníku s nejasným vztahem řečené ceny' => [['item' => P::listed(), 'quantity' => P::quantity(20), 'price' => P::price(38000, 'unclear')]],
     'položka z ceníku se zápornou řečenou cenou' => [['item' => P::listed(), 'quantity' => P::quantity(20), 'price' => P::price(-38000)]],
     'položka z ceníku s řečenou cenou nad mezí ceny' => [['item' => P::listed(), 'quantity' => P::quantity(20), 'price' => P::price(PriceListItem::MAX_PRICE + 1)]],
+    'položka z ceníku s cenou bez částky' => [['item' => P::listed(), 'quantity' => P::quantity(20), 'price' => ['kind' => 'price', 'relation' => 'per_unit']]],
+    'položka z ceníku s částkou, která není celé číslo' => [['item' => P::listed(), 'quantity' => P::quantity(20), 'price' => ['kind' => 'price', 'amount' => 38000.0, 'relation' => 'per_unit']]],
+    'položka z ceníku s částkou ceníku jako desetinným číslem' => [['item' => P::listed(), 'quantity' => P::quantity(20), 'price' => ['kind' => 'price', 'amount' => 35000.0, 'relation' => 'per_unit']]],
     'položka z ceníku s řečenou cenou a nejasnou cenou ve slotu' => [['item' => P::listed(), 'quantity' => P::quantity(20), 'price' => P::price(38000)], [RowSlot::key('r1', 'price')]],
 ]);
 

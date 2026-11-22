@@ -14,14 +14,12 @@ use App\Domain\Documents\Totals\LineItem;
 final readonly class PricedLine
 {
     /**
-     * @param  int  $amount  cena v haléřích, se kterou se řádek počítá
      * @param  string  $relation  vztah ceny k řádku: za jednotku, nebo za celý řádek
      * @param  int|null  $listUnitPrice  cena ceníku za jednotku u položky z ceníku počítané řečenou cenou
      */
     public function __construct(
         public LineItem $line,
         public PriceOrigin $origin,
-        public int $amount,
         public string $relation,
         public ?int $listUnitPrice = null,
     ) {}
@@ -33,7 +31,8 @@ final readonly class PricedLine
     {
         return [
             'origin' => $this->origin->value,
-            'amount' => $this->amount,
+            // Cena, se kterou se počítá, je jen jedna: ta v položce výpočtu.
+            'amount' => $this->line->unitPrice,
             'relation' => $this->relation,
             ...($this->listUnitPrice === null ? [] : ['list_unit_price' => $this->listUnitPrice]),
         ];

@@ -325,12 +325,12 @@ Běží v Laravelu (`App\Domain\Crystallization\Stabilizer`), čistá funkce `(S
 - Zamčení řemeslníkem (ťuknutí na slot) je stav `zamceny`: posílá se modelu jako „locked“, kód změnu ignoruje vždy.
 - **Deterministická pravidla nad strukturovanou hodnotou** (ne nad textem): čas termínu v rozmezí 0:00–5:59 je vždy nejasný slot s možnostmi „v noci“ a „odpoledne + 12 h“ a otázkou po domluvení; čas termínu v minulosti je nejasný; množství ≤ 0 je nejasné. Kód tu pracuje jen s číslem, které model vrátil.
 
-Částky: `Totals::preview(Block, PriceList)` v PHP (N14): položky z ceníku cenou ceníku, volný text cenou řečenou, celkem přes `DocumentTotals` (ADR 0039) s `price_basis` a DPH firmy. Náhled je označený jako náhled; závazek vzniká až vystavením.
+Částky: `Totals::preview(Block, PriceList)` v PHP (N14): položky z ceníku cenou ceníku (ve faktuře řečenou cenou, když ji řemeslník řekl jinou; řádek ji nese vedle ceny ceníku, #1162), volný text cenou řečenou, celkem přes `DocumentTotals` (ADR 0039) s `price_basis` a DPH firmy. Náhled je označený jako náhled; závazek vzniká až vystavením.
 
 ### 3.4 Výslovné opravy, nejasnosti a ceny
 
 - Oprava mění právě jeden slot; položka `opravy` se dvěma sloty se zahodí celá a kód se po domluvení zeptá.
-- Řečená cena u položky ceníku: pokud `cena_recena` existuje a liší se od ceníku, kód **nic nepřepočítá** a vytvoří nejasný slot s otázkou „Vinyl: ceník 350 Kč/m², řekl jsi 380. Kterou?“; odpověď „380“ je jednorázová (`origin: said`), odpověď „změň ceník“ je návrh schválení změny ceníku. Pásmo věrohodnosti se **nepoužívá**; doporučení v K4.
+- Řečená cena u položky ceníku: pokud `cena_recena` existuje a liší se od ceníku, kód **nic nepřepočítá** a vytvoří nejasný slot s otázkou „Vinyl: ceník 350 Kč/m², řekl jsi 380. Kterou?“; odpověď „380“ je jednorázová (`origin: said`), odpověď „změň ceník“ je návrh schválení změny ceníku. Pásmo věrohodnosti se **nepoužívá**; doporučení v K4. Zúženo 18. 11. 2026 (#1162): otázka je jen u diktátu položky ceníku; ve faktuře se řečená cena vezme bez otázky, platí jen pro tu fakturu a řádek ji označí vedle ceny ceníku.
 - Vztah ceny k řádku (`za_jednotku`, `za_radek`, `nejasne`) určuje jen model v poli `vztah`; kód reaguje výhradně na toto pole, nikdy na předložky v textu. `nejasne` = otázka. Pravidla z tabulky v #59 (co znamená „po“, „za“, holá částka) se tím přesouvají z kódu do promptu a eval sady (N5).
 - Minuty na tisíciny hodiny (half-up) zůstávají z rozhodnutí PR #93: množství v dokladu je `numeric(12,3)`.
 

@@ -109,10 +109,20 @@ it('otázka na víkendové připomínky je věta a dvě odpovědi, bez karty a m
   expect(onChoose.mock.calls[0]?.[1].label).toBe('Platí i pro ně.');
 });
 
-it('řešení srážky od Báry: věta ze serveru, pod ní Souhlasím a Nesouhlasím', async () => {
-  const sentence = 'Čas st 11. 11. 9:00 dostane Nováková. Druhý zákazník (Dvořák) o něj přijde. Nováková byla první.';
+it('řešení srážky od Báry: věta ze serveru a důvod, pod nimi Souhlasím a Nesouhlasím', async () => {
+  const text = 'Čas ve středu 11. listopadu od 9:00 do 10:00 dostane Nováková. Druhý zákazník (Dvořák) o něj přijde.';
+  const sentence = `${text} Nováková byla první.`;
   const resolution = question(
-    { kind: 'collision_resolution', text: sentence, appointment_id: 'a-1', other_appointment_id: 'a-2', command: { type: 'confirm_appointment', input: { appointment_id: 'a-1', version: 1 } } },
+    {
+      kind: 'collision_resolution',
+      text,
+      reason: 'Nováková byla první.',
+      appointment_id: 'a-1',
+      version: 1,
+      other_appointment_id: 'a-2',
+      other_version: 1,
+      command: { type: 'confirm_appointment', input: { appointment_id: 'a-1', version: 1 } },
+    },
     ['accept', 'decline'],
   );
   const onChoose = vi.fn<(proposal: OpenProposal, choice: ProposalChoice) => void>();

@@ -52,7 +52,8 @@ function payloadSamples(): array
         'appointment_collision' => ['question', ['kind' => 'appointment_collision', ...$collision]],
         'appointment_offer_collision' => ['question', ['kind' => 'appointment_offer_collision', ...$collision]],
         'collision_resolution' => ['question', [
-            'kind' => 'collision_resolution', 'text' => 'Čas dostane Nováková.', 'appointment_id' => $id, 'other_appointment_id' => '00000000-0000-4000-8000-000000000002',
+            'kind' => 'collision_resolution', 'text' => 'Čas dostane Nováková.', 'reason' => 'Byla první.', 'appointment_id' => $id, 'version' => 1,
+            'other_appointment_id' => '00000000-0000-4000-8000-000000000002', 'other_version' => 1,
             'command' => ['type' => 'confirm_appointment', 'input' => ['appointment_id' => $id, 'version' => 1]],
         ]],
         'test_yes_no' => ['question', ['kind' => 'test_yes_no', 'text' => 'Platí?']],

@@ -5,13 +5,14 @@ import { labelsFrom } from '@/conversation/proposals/kinds/question/contents/opt
 const texts = proposalTexts.collisionResolution;
 
 /**
- * Návrh řešení srážky dvou zákazníků od Báry (#352): věta je ze serveru (kdo čas dostane, co bude s druhým a proč),
- * „Souhlasím“ řešení provede, „Nesouhlasím“ nic. Co změnit, řemeslník napíše vlastními slovy.
+ * Návrh řešení srážky dvou zákazníků od Báry (#352): věta je ze serveru, `text` říká, co se po souhlasu provede (složil ho
+ * kód z kroků), `reason` proč (od Báry). „Souhlasím“ řešení provede, „Nesouhlasím“ nic. Co změnit, řemeslník napíše
+ * vlastními slovy.
  *
  * TODO(#112): karta s oběma termíny a jiným časem pod větou patří do fáze 17; teď je to jen věta a volby.
  */
-export const collisionResolutionContent: QuestionContent<'collision_resolution'> = ({ text }) => ({
-  sentence: text,
+export const collisionResolutionContent: QuestionContent<'collision_resolution'> = ({ text, reason }) => ({
+  sentence: `${text} ${reason}`,
   primary: 'accept',
   labelOf: labelsFrom({ accept: texts.accept, decline: texts.decline }),
 });

@@ -32,7 +32,7 @@ use Tests\Support\Rooms;
  * návrhy k subjektu, přesně 14 dní zpátky i pro čas v jiném pásmu a u zakázky jen její termíny; termín jiného
  * zákazníka jen jako druhý termín srážky, kterou určila stráž (#352): nabídka řemeslníka podržená odkazem srážkou
  * není, podržení parťáka s povolením přes nabídku ano a obě strany ho vidí, domluvený termín ani termín posunutý
- * mimo sporný čas srážku nemají.
+ * mimo sporný čas srážku nemají. U tří podržení na jeden čas jmenuje událost jen první překrytý termín (známá mez).
  */
 
 uses(CleanDatabase::class);
@@ -200,4 +200,21 @@ it('termín srážky, který se po události posune mimo sporný čas, ve složc
 
     expect(dossierAppointments($other)[$second])->not->toHaveKey('collides_with')
         ->and(dossierAppointments($a)[$first])->not->toHaveKey('collides_with');
+});
+
+it('tři podržení na jeden čas: událost jmenuje jen první překrytý termín, po jeho konci zbylá dvojice collides_with nemá', function () {
+    $this->travelTo(Appointments::at('2026-11-09 08:00'));
+    $a = Appointments::scene();
+    $b = $a->otherCustomer();
+    $c = $a->otherCustomer('603333444');
+    $first = $a->held($a->customer(), Appointments::slot('2026-11-11 09:00'));
+    $second = $b->held($b->customer(), Appointments::slot('2026-11-11 09:00'));
+    $third = $c->held($c->customer(), Appointments::slot('2026-11-11 09:00'));
+    expect(array_column(dossierAppointments($c)[$third]['collides_with'], 'id'))->toBe([$first]);
+
+    Appointments::ok($a->decline($a->tradesman(), $first));
+
+    // Známá mez (review #1325 kolo 2, L1): B a C se kryjí, ale ani jedna událost nejmenuje druhého.
+    expect(dossierAppointments($b)[$second])->not->toHaveKey('collides_with')
+        ->and(dossierAppointments($c)[$third])->not->toHaveKey('collides_with');
 });

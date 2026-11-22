@@ -72,6 +72,8 @@ final readonly class CollisionGuard
      * (parťák s povolením, zákazník, řemeslník) a v jakém pořadí, ze stavu termínů nepoznat, proto se čte její
      * výsledek, ne druhá kopie pravidla. Nabídka řemeslníka, kterou si jiný zákazník podrží odkazem, tak srážkou
      * není; domluvený termín srážku nemá. Překryvy, události i druhé termíny se načtou jedním dotazem pro všechny.
+     * Událost jmenuje jen první překrytý termín: u tří podržení na jeden čas po stažení toho prvního zbylá dvojice
+     * `collides_with` nemá; řemeslník má k oběma podržením jejich karty (review #1325 kolo 2, L1).
      *
      * @param  list<Appointment>  $appointments
      * @return array<string, list<Appointment>> podle ID termínu, v pořadí začátku; termín bez srážky chybí

@@ -108,7 +108,8 @@ final readonly class StoredAppointments implements AppointmentSource
         $states = [AppointmentState::AwaitingTradesman->value, AppointmentState::AwaitingCustomer->value];
         $rows = DB::table('appointment_days as own')
             ->join('appointment_days as other', function (JoinClause $join) {
-                $join->on('other.worker_user_id', '=', 'own.worker_user_id')
+                $join->on('other.company_id', '=', 'own.company_id')
+                    ->on('other.worker_user_id', '=', 'own.worker_user_id')
                     ->on('other.appointment_id', '<>', 'own.appointment_id')
                     ->whereRaw('other.during && own.during');
             })

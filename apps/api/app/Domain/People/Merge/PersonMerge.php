@@ -24,17 +24,19 @@ use LogicException;
  * i filtr záznamů podle člověka).
  *
  * Zápisy přes ID sloučeného člověka se odmítnou kódem `person_merged`, nepřesměrují se (rozhodnutí koordinátora
- * 21. 11. 2026): dnes v modulech lidé, místnosti, zakázky, paměť, soubory a dohody s rozsahem člověka
- * ({@see UnmergedPerson}). Vložení s odkazem na člověka souběžné se sloučením počká na zámek člověka.
+ * 21. 11. 2026): v modulech lidé, místnosti, zakázky, paměť, soubory, dohody s rozsahem člověka a kontakty
+ * (odpověď na otázku u soukromého kontaktu; {@see UnmergedPerson}). Vložení s odkazem na člověka souběžné se
+ * sloučením počká na zámek člověka.
  *
  * Výjimky se přesměrují na výsledného člověka (rozhodnutí v #1113):
  * - záznam o tom, co už odešlo: nabídnuté časy (`RecordTimeOffers`, `UnmergedPerson::shareCurrent`);
  * - odchozí zpráva do místnosti sloučeného (`QueueMessage`, za přesměrováním místnosti);
- * - zápisy Báry přes `PersonTargets::certain` (`name_person`, `remember`, `draft_customer_message`).
+ * - zápisy Báry přes `PersonTargets::certain` (`name_person`, `remember`, `draft_customer_message`);
+ * - příchozí zprávy (`ReceiveMessage`: autor i místnost) a odpovědi relace výlohy (`StorefrontReplies`);
+ * - rozsah stropu verdiktu (`RiskPolicy::ceilingRefusal`), souměrně se zákazníkem akce (`PersonCustomer`);
+ * - systémová nabídka otázky u soukromého kontaktu (`ResolveContactConflict`).
  *
- * TODO(#1113): D4 přesměruje i příchozí zprávy a výlohu a doplní Contacts (`contact_questions.person_id`): krok
- * sloučení pro otázky u soukromých kontaktů a stráž v `ResolveContactConflict`. Teprve pak D5 zapojí sloučení
- * (dnes `MergePersons` nikdo nevolá).
+ * TODO(#1113): sloučení zapojí D5 (odložený příkaz a návrh od Báry); dnes `MergePersons` nikdo nevolá.
  *
  * @property string $id
  * @property string $company_id

@@ -39,3 +39,18 @@ Upřesnění kontroly virů (#160, rozhodnutí zakladatele u #146 a #160): pří
 Účet, přihlašovací identity, zařízení a `user_action_invocations` patří uživateli. Jejich výmaz či redakci provede privilegovaná role v rámci výmazu účtu; firma tyto záznamy nevidí. Firemní `action_invocations` zůstává firmě a nesmí obsahovat přihlašovací údaje účtu; ve firemní stopě po výmazu zůstane jen pseudonymní identifikátor podle pravidel výmazu. #96 umožňuje privilegované databázové roli mazat v mezích udělených práv; konkrétní postup výmazu a redakce implementuje #73.
 
 - Odložené firemní kurzory konzumentů (`event_consumer_blocks`, #128) odkazují složeným klíčem na událost: řízený výmaz události nebo firmy v #73 musí nejdřív odstranit její odpovídající odložené kurzory.
+
+### Hashe kontaktů (#236, rozhodnutí 21. 11. 2026)
+
+HMAC vzniká v telefonu. Klíč je per uživatel a firma, odvozený na serveru HMAC-SHA256 z odděleného hlavního tajemství z prostředí; hlavní tajemství server nikdy neopustí. Odvozený klíč vrací jen endpoint přihlášeného aktivního člena, bez cachování. Data se nepárují napříč uživateli: server počítá hash čísla vždy klíčem konkrétního člena a porovná ho jen s hashi téhož člena (při výmazu člověka u každého člena zvlášť). Rotace klíče je mimo pilot (TODO(#236)).
+
+Hashe jsou pseudonymizované osobní údaje. Ve firemních `action_invocations` (jen firemní RLS) zůstane vstup nejvýš poslední úspěšné dávky synchronizace člena: každá úspěšná synchronizace vyprázdní vstupy jeho dřívějších dávek, auditní kostra zůstane. Odebrání přístupu smaže hashe člena i všechny vstupy jeho kontaktových akcí. Přechod z plného na omezený přístup a reset zahodí dřívější seznam. Výmaz člověka před odstraněním identifikátorů zavolá `ErasePersonContacts` (řízený výmaz #296): u každého člena se jeho klíčem smažou hashe čísel člověka a vyprázdní vstupy. Výmaz posune verzi synchronizace, takže telefon pošle celý seznam znovu; když má řemeslník číslo vymazaného člověka pořád v telefonu, jeho hash se znovu nahraje. To není chyba výmazu: jde o vlastní kontakty řemeslníka, ne o údaj firmy o člověku.
+
+Část B #236 přidává dvě tabulky se stejnou ochranou (firemní i uživatelská RLS, per člen):
+
+- `contact_privacy`: výslovné soukromé označení hashe řemeslníkem. Kontakty samy žádné číslo soukromým nedělají (rozhodnutí zakladatele 3. 11. 2026).
+- `contact_questions`: jednorázová otázka člena u člověka, který je jeho soukromý kontakt i zákazník, a jeho odpověď.
+
+Odebrání přístupu smaže obě tabulky člena. Výmaz člověka smaže jeho označená čísla a jeho otázky. Vstupy ručního označení (`SetContactPrivacy`) a odpovědi na otázku (`ResolveContactConflict`) se vyprazdňují spolu se vstupy synchronizace. Systémové nabídnutí otázky si vstup vyprázdní hned, protože by ve firemní stopě prozradilo, kdo má koho jako soukromý kontakt.
+
+Rozlišení čísla (soukromé, pracovní, nevím) rozhoduje jen člen, kterému číslo patří (číslo, na které zákazník volá nebo píše); kontakty ostatních členů výsledek neovlivní (rozhodnutí zakladatele 21. 11. 2026: „Jen vlastník čísla (Recommended)“).

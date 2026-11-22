@@ -352,6 +352,267 @@
                 }
             }
         },
+        "/companies/{company}/contacts/key": {
+            "get": {
+                "operationId": "contacts.key",
+                "summary": "Odvozen\u00fd kl\u00ed\u010d pouze p\u0159ihl\u00e1\u0161en\u00e9ho \u010dlena t\u00e9to firmy.\nTelefon dek\u00f3duje hex na 32 bajt\u016f a po\u010d\u00edt\u00e1 HMAC-SHA256 nad UTF-8 E.164.\nNormalizace odpov\u00edd\u00e1 serverov\u00e9mu registru IdentifierTypes (region firmy, v\u00fdchoz\u00ed CZ)",
+                "tags": [
+                    "Contact"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "key_hex": {
+                                            "type": "string"
+                                        },
+                                        "algorithm": {
+                                            "type": "string",
+                                            "const": "HMAC-SHA256"
+                                        }
+                                    },
+                                    "required": [
+                                        "key_hex",
+                                        "algorithm"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/companies/{company}/contacts": {
+            "get": {
+                "operationId": "contacts.state",
+                "tags": [
+                    "Contact"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "access": {
+                                            "type": "string",
+                                            "enum": [
+                                                "all",
+                                                "limited",
+                                                "none"
+                                            ]
+                                        },
+                                        "version": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "access",
+                                        "version"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "operationId": "contacts.sync",
+                "summary": "Rozd\u00edly kontakt\u016f: jen 64 mal\u00fdch hex znak\u016f HMAC, nikdy \u010d\u00edsla ani jm\u00e9na.\n`none` sma\u017ee v\u0161echny hashe a historick\u00e9 vstupy synchronizace tohoto \u010dlena.\nP\u0159echod all -> limited vypr\u00e1zdn\u00ed star\u00fd seznam; added mus\u00ed obsahovat cel\u00fd sd\u00edlen\u00fd v\u00fdb\u011br.\nP\u0159i 409 na\u010dti stav a po\u0161li cel\u00fd aktu\u00e1ln\u00ed seznam s reset=true a nov\u00fdm kl\u00ed\u010dem idempotence",
+                "tags": [
+                    "Contact"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "access": {
+                                        "type": "string",
+                                        "enum": [
+                                            "all",
+                                            "limited",
+                                            "none"
+                                        ]
+                                    },
+                                    "added": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "pattern": "^[a-f0-9]{64}$"
+                                        },
+                                        "maxItems": 10000
+                                    },
+                                    "removed": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "pattern": "^[a-f0-9]{64}$"
+                                        },
+                                        "maxItems": 10000
+                                    },
+                                    "version": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                    },
+                                    "reset": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "access",
+                                    "added",
+                                    "removed",
+                                    "version"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "access": {
+                                            "type": "string",
+                                            "enum": [
+                                                "all",
+                                                "limited",
+                                                "none"
+                                            ]
+                                        },
+                                        "version": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "access",
+                                        "version"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
         "/companies/{company}/conversation/day": {
             "get": {
                 "operationId": "companies.conversation.day",

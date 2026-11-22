@@ -23,7 +23,7 @@ type Props = {
 /**
  * Termín v dni (návrh 7f, „Co mám zítra?“): vlevo začátek a konec, vpravo plocha s tím, kdo
  * a co, u člověka s iniciálou jeho avatar. Domluvený termín má plný podklad, návrh obrys
- * a slovo „návrh“, volno šedou plochu. Čtečka přečte termín jako jeden celek: „od 13:00 do
+ * a slovo „návrh“, volno šedou plochu se šedým začátkem a obyčejným textem. Čtečka přečte termín jako jeden celek: „od 13:00 do
  * 14:00, Horáková, …“.
  */
 export function TimeSlot({ start, end, title, spokenTitle = title, detail, spokenDetail = detail, look, person }: Props) {
@@ -33,7 +33,7 @@ export function TimeSlot({ start, end, title, spokenTitle = title, detail, spoke
   return (
     <View accessible accessibilityLabel={spoken} style={styles.row}>
       <View style={styles.times}>
-        <Text style={styles.start}>{start}</Text>
+        <Text style={[styles.start, textColorStyle(tone.title)]}>{start}</Text>
         {end === undefined ? null : <Text style={styles.end}>{end}</Text>}
       </View>
       <View style={[styles.tile, { backgroundColor: tone.fill }, slotOutline(tone)]}>
@@ -44,7 +44,7 @@ export function TimeSlot({ start, end, title, spokenTitle = title, detail, spoke
           </View>
         ) : null}
         <View style={styles.text}>
-          <Text style={[styles.title, textColorStyle(tone.title)]}>{title}</Text>
+          <Text style={[typography[tone.titleType], textColorStyle(tone.title)]}>{title}</Text>
           {detail ? <Text style={[styles.detail, textColorStyle(tone.detail)]}>{detail}</Text> : null}
           {tone.note ? <Text style={[styles.note, textColorStyle(tone.detail)]}>{tone.note}</Text> : null}
         </View>
@@ -56,11 +56,10 @@ export function TimeSlot({ start, end, title, spokenTitle = title, detail, spoke
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: spacing.ml, paddingVertical: spacing.s, paddingHorizontal: spacing.l },
   times: { minWidth: calendarSizes.timeColumn },
-  start: { ...typography.calloutStrong, color: colors.text.ink },
+  start: typography.calloutStrong,
   end: { ...typography.note, color: colors.text.gray },
   tile: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.m, borderRadius: radii.field, paddingVertical: spacing.m, paddingHorizontal: spacing.ml },
   text: { flex: 1 },
-  title: typography.calloutStrong,
   detail: typography.footnote,
   note: typography.caption,
 });

@@ -1,11 +1,14 @@
-import { calendarSizes, colors, personColor, personLine, type FillColor, type LineColor, type TextColor } from '@/ui/theme';
+import { calendarSizes, colors, personColor, personLine, type FillColor, type LineColor, type TextColor, type TypographyRole } from '@/ui/theme';
 
 /** Vzhled termínu v kalendáři: podklad, okraj, barvy textu a slovo stavu. */
 export type SlotLook = {
   readonly fill: FillColor;
   /** Obrys návrhu; domluvený termín ho nemá. */
   readonly line: LineColor | null;
+  /** Barva začátku a titulku; volno má obojí šedé (návrh 7f). */
   readonly title: TextColor;
+  /** Písmo titulku: termín má jméno polotučně, volno obyčejný text (návrh 7f). */
+  readonly titleType: TypographyRole;
   readonly detail: TextColor;
   /** Slovo stavu v legendě a pro čtečku (návrh 8b, pravidlo 3: stav nikdy jen barvou). */
   readonly word: string;
@@ -27,6 +30,7 @@ export const slotLooks = {
     fill: colors.status.done.background,
     line: null,
     title: colors.text.ink,
+    titleType: 'calloutStrong',
     detail: colors.status.done.foreground,
     word: 'domluveno',
     note: null,
@@ -36,12 +40,22 @@ export const slotLooks = {
     fill: colors.fill.paper,
     line: colors.line.strong,
     title: colors.text.ink,
+    titleType: 'calloutStrong',
     detail: colors.text.gray,
     word: 'návrh',
     note: 'návrh',
     person: (personId) => ({ line: personLine(personId) }),
   },
-  free: { fill: colors.fill.surfaceSoft, line: null, title: colors.text.gray, detail: colors.text.gray, word: 'volno', note: null, person: () => ({}) },
+  free: {
+    fill: colors.fill.surfaceSoft,
+    line: null,
+    title: colors.text.gray,
+    titleType: 'remark',
+    detail: colors.text.gray,
+    word: 'volno',
+    note: null,
+    person: () => ({}),
+  },
 } as const satisfies Record<string, SlotLookEntry>;
 
 export type SlotLookName = keyof typeof slotLooks;

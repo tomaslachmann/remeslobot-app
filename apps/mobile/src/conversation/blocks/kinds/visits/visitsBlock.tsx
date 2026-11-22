@@ -60,17 +60,14 @@ function visitRow(part: AppointmentPart) {
 /**
  * Návštěvy u zákazníka (návrh 7f, „Kdy jsem byl u Malého?“): zákazník s avatarem a skutečným
  * počtem návštěv ze šuplíku, pod tím návštěvy od nejnovější s datem, zakázkou, délkou, druhem
- * a časem, nakonec odkaz na detail zákazníka v šuplíku. Zákazník krátkým jménem, bez něj celým
+ * a časem, pod kartou odkaz na detail zákazníka v šuplíku. Zákazník krátkým jménem, bez něj celým
  * (#484). Starší blok bez ID zákazníka odkaz nemá.
  */
 export const visitsBlock: BlockModule<'visits'> = (slots, { openPerson }) => {
   const { person_id, visits } = slots;
 
   return {
-    rows: [
-      customerRow(slots),
-      ...visits.map(visitRow),
-      ...(person_id === undefined ? [] : [<ListRow key="drawer" title={blockTexts.openInDrawer} onPress={() => openPerson(person_id)} />]),
-    ],
+    rows: [customerRow(slots), ...visits.map(visitRow)],
+    ...(person_id === undefined ? {} : { link: { label: blockTexts.openInDrawer, onPress: () => openPerson(person_id) } }),
   };
 };

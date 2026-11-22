@@ -1,4 +1,5 @@
 import { countForm } from '@/text/countForm';
+import { decimalComma } from '@/text/decimalComma';
 import type { BlockSlots, BlockType } from './blockModule';
 
 type UnknownSource = BlockSlots<'free_time'>['unknown'][number];
@@ -60,7 +61,7 @@ export const blockTexts = {
   fromDrawer: 'ze šuplíku',
   openInDrawer: 'Otevřít v šuplíku',
   /** Délka návštěvy z časů v hodinách na desetiny („2,5 h“). */
-  hours: (minutes: number) => `${String(Math.round(minutes / 6) / 10).replace('.', ',')} h`,
+  hours: (minutes: number) => `${decimalComma(Math.round(minutes / 6) / 10)} h`,
   /** Týdenní shrnutí (#286): nadpis, pod ním věty pamětí beze změny, a odkaz do Dohod. */
   learnedWeek: { title: 'Tento týden jsem se naučila', inAgreements: 'Všechno, co jsem se naučila, je v Dohodách' },
   /** Druh termínu (`kind`) slovem. */

@@ -17,8 +17,15 @@ export type BlockSlots<Type extends BlockType> = Extract<ConversationBlock, { ty
  */
 export type BlockContext = { readonly today: string; readonly openSection: (name: DrawerSectionName) => void; readonly openPerson: (personId: string) => void };
 
+/** Odkaz pod kartou bloku jako podtržený text (návrh 7f, „Otevřít v šuplíku“). */
+export type BlockLink = { readonly label: string; readonly onPress: () => void };
+
+/** Co blok ukáže: obsah karty a pod kartou nanejvýš jeden odkaz. */
+export type BlockContent = CardContent & { readonly link?: BlockLink };
+
 /**
- * Modul bloku: z dat bloku složí obsah karty widgetu (návrh 7f: hlavička, řádky, věta). Nový
- * druh bloku = nový modul a záznam v `conversationBlocks`, rozhovor se podle druhu nevětví.
+ * Modul bloku: z dat bloku složí obsah karty widgetu (návrh 7f: hlavička, řádky, věta) a případný
+ * odkaz pod kartou. Nový druh bloku = nový modul a záznam v `conversationBlocks`, rozhovor se
+ * podle druhu nevětví.
  */
-export type BlockModule<Type extends BlockType> = (slots: BlockSlots<Type>, context: BlockContext) => CardContent;
+export type BlockModule<Type extends BlockType> = (slots: BlockSlots<Type>, context: BlockContext) => BlockContent;

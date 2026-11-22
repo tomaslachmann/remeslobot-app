@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
-import { buttonNamed, byLabel, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { buttonNamed, byLabel, labelledOf, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import type { ConversationBlock } from './blockModule';
 import { BlockView } from './conversationBlocks';
 import { dayLook, dayPerson } from './kinds/scheduleMonth/scheduleMonthBlock';
@@ -223,19 +223,20 @@ it('okno volna přes půlnoc ukáže den konce a čtečka ho řekne celý, v lé
   ]);
 });
 
-it('návštěvy: zákazník s avatarem, skutečný počet „ze šuplíku“, délka z časů a odkaz do šuplíku (#602)', async () => {
+it('návštěvy: zákazník s avatarem, skutečný počet „ze šuplíku“, délka z časů a pod kartou odkaz do šuplíku (#602)', async () => {
   const openPerson = vi.fn();
   const visits = await show(blockSamples.visits, vi.fn(), openPerson);
 
   expect(textsOf(visits)).toEqual(expect.arrayContaining(['M', 'Malý', '2 návštěvy · ze šuplíku', 'říj 26', '14', 'Oprava prahu · 2,5 h', 'Pokládka · koupelna · 8 h']));
-  expect(readableOf(visits).map((node) => node.props.accessibilityLabel)).toEqual([
+  expect(labelledOf(visits).map((node) => node.props.accessibilityLabel)).toEqual([
     'Malý, 2 návštěvy · ze šuplíku',
     'středa 14. října, Oprava prahu, práce, od 8:00 do 10:30',
     'úterý 3. června, Pokládka · koupelna, práce, od 8:00 do 16:00',
-    expect.stringContaining('Otevřít v šuplíku'),
+    'Otevřít v šuplíku',
   ]);
-  await tap(buttonNamed(visits, readableOf(visits).at(-1)?.props.accessibilityLabel));
-  expect(openPerson).toHaveBeenCalledWith(blockSamples.visits.slots.person_id);
+  const link = buttonNamed(visits, 'Otevřít v šuplíku');
+  await tap(link);
+  expect(openPerson).toHaveBeenCalledExactlyOnceWith(blockSamples.visits.slots.person_id);
 });
 
 it('návštěvy: počet ze serveru i nad stropem; starší blok bez počtu od stropu přesné číslo netvrdí a odkaz nemá', async () => {

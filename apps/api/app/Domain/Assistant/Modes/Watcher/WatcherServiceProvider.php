@@ -34,6 +34,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\ReducedMode\ReducedModeGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SoftCapBatch\SoftCapBatchGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyCapGuard;
+use App\Domain\Assistant\Modes\Watcher\Cues\Skipped\SkippedCueCovers;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Silence\SilenceCommand;
 use App\Domain\Assistant\Modes\Watcher\Decisions\StoredDossierDecisions;
@@ -61,12 +62,16 @@ final class WatcherServiceProvider extends ServiceProvider
     /** Přípravy složky před probuzením tahu (`PreparesCue`). */
     public const string CUE_PREPARATIONS = 'assistant.cue_preparations';
 
+    /** Pojistky za myšlení u podnětu, který stráž zahodila nebo sloučila do porady (`CoversSkippedCue`, review #1344 S1). */
+    public const string SKIPPED_CUE_COVERS = 'assistant.skipped_cue_covers';
+
     /** Zdroje postřehů složky (`ObservationSource`, #1216). */
     public const string OBSERVATIONS = 'assistant.observations';
 
     public function register(): void
     {
         $this->app->when(CueTrigger::class)->needs('$preparations')->giveTagged(self::CUE_PREPARATIONS);
+        $this->app->when(SkippedCueCovers::class)->needs('$covers')->giveTagged(self::SKIPPED_CUE_COVERS);
         $this->app->tag([ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, EveningBriefingGuard::class, SpendingCapGuard::class, SoftCapBatchGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class, CustomerStepGuard::class], self::CUE_GUARDS);
         CueGuards::bind($this->app, self::CUE_GUARDS);
         // Složka myslícího tahu: subjekty a zdroje otevřených věcí; konstanty registrů zůstávají u modulu tahu.
@@ -81,7 +86,7 @@ final class WatcherServiceProvider extends ServiceProvider
         // Schválená karta se šablonou z myšlení skládá zprávu stejně jako nástroj (#227).
         $this->app->bind(ApprovedTemplates::class, TemplateDraft::class);
 
-        $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class, SkippedCueCovers::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([CueRecorded::class, CueUpdated::class, DecisionRecorded::class], EventsServiceProvider::TYPES);
     }
 

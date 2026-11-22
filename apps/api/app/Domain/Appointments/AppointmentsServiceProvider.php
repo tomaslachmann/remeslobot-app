@@ -26,6 +26,7 @@ use App\Domain\Appointments\Kinds\KindRule;
 use App\Domain\Appointments\Kinds\Survey\SurveyRule;
 use App\Domain\Appointments\Kinds\Work\WorkRule;
 use App\Domain\Appointments\Limits\AssistantNeverConfirms\AssistantNeverConfirms;
+use App\Domain\Appointments\Notices\SkippedChangeNotice;
 use App\Domain\Appointments\Parties\Assistant\AssistantParty;
 use App\Domain\Appointments\Parties\Customer\CustomerLinkParty;
 use App\Domain\Appointments\Parties\Parties;
@@ -44,6 +45,7 @@ use App\Domain\Appointments\Timers\HoldExpiring\HoldExpiring;
 use App\Domain\Appointments\Timers\ReleaseUnconfirmed\ReleaseUnconfirmed;
 use App\Domain\Appointments\Timers\Timer;
 use App\Domain\Appointments\Waiting\StillConfirmingTemplate;
+use App\Domain\Assistant\Modes\Watcher\WatcherServiceProvider;
 use App\Domain\Calendar\Sources\AppointmentSource;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Rooms\RoomsServiceProvider;
@@ -87,6 +89,8 @@ final class AppointmentsServiceProvider extends ServiceProvider
             TradesmanQuestions::class, StaleQuestions::class,
             OrphanedReschedules::class, LostCollisions::class, CustomerConfirmations::class, UndeliveredConfirmations::class,
         ], EventsServiceProvider::CONSUMERS);
+        // Změnu termínu oznámí myšlení; jen podnět, ke kterému myšlení nedojde, oznámí kód (review #1344 S1).
+        $this->app->tag([SkippedChangeNotice::class], WatcherServiceProvider::SKIPPED_CUE_COVERS);
         $this->app->tag([StillAgreedRecheck::class, StillAwaitingRecheck::class], RoomsServiceProvider::RECHECKS);
         // Šablony zpráv k termínům jsou moduly registru odchozích zpráv (#215).
         $this->app->tag([

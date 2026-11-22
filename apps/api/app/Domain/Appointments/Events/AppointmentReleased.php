@@ -50,9 +50,10 @@ final class AppointmentReleased implements ChangeNotice, Cueing, LinksAggregates
     }
 
     /**
-     * Oznámení jen o tom, co řemeslník sám nezpůsobil a jinak by se nedozvěděl: zákazník termín
-     * odmítl, stáhl, nebo nepotvrdil ani v prodloužené lhůtě či do začátku termínu. Uvolnění přesunu se zrušeným
-     * původním oznámí už zrušení, prohranou srážku rozhodl řemeslník.
+     * Oznámení o tom, co řemeslník sám neudělal a jinak by se nedozvěděl: zákazník termín odmítl, stáhl, nebo
+     * nepotvrdil ani v prodloužené lhůtě či do začátku termínu, a podržení, které řemeslník do lhůty nepotvrdil,
+     * se uvolnilo (#231, review #1344 S1). Uvolnění přesunu se zrušeným původním oznámí už zrušení, prohranou
+     * srážku rozhodl řemeslník. TODO(#746): eval věty o vypršelém podržení.
      */
     public function noticeText(array $payload, ?NoticedAppointment $appointment): ?string
     {
@@ -60,6 +61,7 @@ final class AppointmentReleased implements ChangeNotice, Cueing, LinksAggregates
             EndReason::Declined => 'Zákazník nabídnutý termín odmítl.',
             EndReason::Withdrawn => 'Zákazník svou žádost o termín stáhl.',
             EndReason::Unconfirmed => 'Zákazník termín nepotvrdil, uvolnil se.',
+            EndReason::Expired => 'Podržený termín se uvolnil: lhůta na potvrzení vypršela.',
             default => null,
         };
     }

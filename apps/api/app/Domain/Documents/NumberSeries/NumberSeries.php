@@ -23,6 +23,9 @@ final class NumberSeries
      * Další číslo řady typu `$type` a roku `$year` ve firmě z kontextu. Řada vznikne prvním vystavením
      * v roce; souběžné založení stejné řady počká na první a pokračuje jejím dalším číslem.
      *
+     * Rok je rok dne vystavení v časovém pásmu firmy (`companies.timezone`, u pilotních firem
+     * Europe/Prague), ne v UTC: doklad vystavený 1. 1. v 00:30 pražského času patří do řady nového roku.
+     *
      * @return array{series_id: string, number: int}
      */
     public static function take(DocumentType $type, int $year): array

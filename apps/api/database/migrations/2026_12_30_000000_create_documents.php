@@ -39,11 +39,18 @@ return new class extends Migration
         });
         DB::statement("alter table number_series add check (doc_type ~ '{$name}'), add check (year between 2000 and 9999), add check (next_no >= 1)");
         CompanyTable::enableRls('number_series');
-        // Řada jde jen dopředu po jedné: přeskočené ani vrácené číslo nevznikne ani mimo cestu vystavení.
-        // Počáteční číslo hlídá kód (1); databáze ho nevynucuje, kdyby firma přecházela z jiného systému.
+        // Řada začíná jedničkou a jde jen dopředu po jedné: přeskočené ani vrácené číslo nevznikne ani mimo
+        // cestu vystavení. Jiný začátek (firma přechází z jiného systému) by zavedla vlastní akce
+        // s rozhodnutím zakladatele a trigger by se jí přizpůsobil; dnes žádná není.
         DB::unprepared(<<<'SQL'
             create function protect_number_series() returns trigger language plpgsql as $$
             begin
+                if TG_OP = 'INSERT' then
+                    if NEW.next_no <> 1 then
+                        raise exception 'number_series_must_start_at_one' using errcode = '23514';
+                    end if;
+                    return NEW;
+                end if;
                 if TG_OP = 'DELETE' then
                     raise exception 'number_series_cannot_be_deleted' using errcode = '23514';
                 end if;
@@ -56,7 +63,7 @@ return new class extends Migration
                 return NEW;
             end
             $$;
-            create trigger number_series_forward before update or delete on number_series
+            create trigger number_series_forward before insert or update or delete on number_series
                 for each row execute function protect_number_series();
             SQL);
     }

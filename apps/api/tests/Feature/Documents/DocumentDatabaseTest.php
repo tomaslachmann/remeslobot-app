@@ -17,6 +17,9 @@ it('koncept nemá číslo, řadu ani okamžik vystavení a vystavený doklad má
 })->with([
     'koncept s číslem' => ['number = 1'],
     'koncept s okamžikem vystavení' => ['issued_at = now()'],
+    // Porušují jen prostřední rovnost: řada a číslo nesedí, krajní rovnosti platí.
+    'koncept s číslem a okamžikem' => ['number = 1, issued_at = now()'],
+    'vystavený jen s řadou' => ["state = 'issued', series_id = (select id from number_series limit 1)"],
     'vystavený bez čísla' => ["state = 'issued'"],
     'vystavený bez okamžiku' => ["state = 'issued', series_id = (select id from number_series limit 1), number = 1"],
 ]);
@@ -64,6 +67,7 @@ it('položka dokladu drží pořadí, pevný seznam jednotek a původů a vazbu 
     'position = 0',
     "name = '  '",
     "vat_mode = 'Standard'",
+    "vat_code = 'Standard'",
     'vat_rate_bp = 10001',
     "currency = 'EUR'",
     'unit_price = 9007199254740992',

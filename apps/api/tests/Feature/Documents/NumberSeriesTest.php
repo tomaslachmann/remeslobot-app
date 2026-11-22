@@ -48,7 +48,23 @@ it('řada má ve firmě pro typ a rok jediný řádek', function () {
     DocumentDrafts::take($company);
 
     expect(fn () => CompanyActions::run($company, new RunStatement(
-        "insert into number_series (id, company_id, doc_type, year, next_no) values (gen_random_uuid(), ?, 'invoice', 2026, 5)",
+        "insert into number_series (id, company_id, doc_type, year, next_no) values (gen_random_uuid(), ?, 'invoice', 2026, 1)",
         [$company->id],
     )))->toThrow(QueryException::class, 'unique constraint');
 });
+
+it('nová řada začíná jedničkou a jen v rozsahu let', function (int $year, int $nextNo, string $error) {
+    $company = Companies::create('Hájek');
+
+    expect(fn () => CompanyActions::run($company, new RunStatement(
+        "insert into number_series (id, company_id, doc_type, year, next_no) values (gen_random_uuid(), ?, 'invoice', ?, ?)",
+        [$company->id, $year, $nextNo],
+    )))->toThrow(QueryException::class, $error)
+        ->and(DocumentDrafts::take($company))->toBe(1);
+})->with([
+    'začátek za jedničkou' => [2026, 5, 'number_series_must_start_at_one'],
+    // `next_no >= 1` je pojistka pro budoucí jiný začátek řady; dnes nulu odmítne už trigger.
+    'nulový začátek' => [2026, 0, 'number_series_must_start_at_one'],
+    'rok před 2000' => [1999, 1, 'check constraint'],
+    'rok za 9999' => [10000, 1, 'check constraint'],
+]);

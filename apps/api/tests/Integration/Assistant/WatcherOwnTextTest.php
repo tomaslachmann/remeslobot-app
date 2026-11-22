@@ -41,6 +41,8 @@ use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\ReplyTurns;
@@ -71,6 +73,7 @@ use Tests\Support\Proposals;
  * | zákaz kontaktu zapsaný až mezi kontrolou a předáním | odchozí zprávy text odmítnou (`NOT_SENT`), tah pokračuje |
  * | obnovený tah přehraje volání, které kontrola zamítla | kontrola se neplatí podruhé, model dostane výzvu k přepsání |
  * | subjekt bez zákazníka (firma) | odmítnuto bez kontroly (`NO_CUSTOMER`) |
+ * | místnost zákazníka bez příchozí zprávy | odmítnuto bez kontroly (`NO_CUSTOMER`) |
  * | vlastní text a šablona v jedné odpovědi | druhé volání odmítne brána, odejde jedna zpráva |
  * | po vlastním textu šablona, po šabloně vlastní text (týž tah) | druhá neodejde (`ALREADY_SENT`), kontrola se nevolá |
  * | tah spadne po zařazení zprávy a obnoví se | jedna zpráva, kontrola podruhé neběží |
@@ -351,6 +354,20 @@ it('subjekt bez zákazníka (firma): vlastní text odmítnutý bez kontroly', fu
     $outcome = app(WriteCustomerTool::class)->run(new ToolCall('call_write', WriteCustomerTool::NAME, json_encode(['text' => OWN_TEXT], JSON_THROW_ON_ERROR)), new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistant($this->company->id)));
 
     expect($outcome->text)->toBe(WriteCustomerTool::NO_CUSTOMER)
+        ->and($outcome->isError)->toBeTrue()
+        ->and($model->prompts())->toBe([]);
+});
+
+it('místnost zákazníka bez příchozí zprávy nemá kudy odepsat: vlastní text odmítnutý bez kontroly', function () {
+    DB::connection(Connections::OWNER)->table('room_messages')->where('room_id', $this->customer['room'])->delete();
+    $turn = app(TurnJournal::class)->start($this->company->id, AssistantMode::Watcher, CueSubject::ROOM, $this->customer['room'], null, null, 'test', CueStart::TRIGGER)
+        ?? throw new LogicException('Tah nad místností nevznikl.');
+    $model = FakeModel::swap([ReplyTurns::checkPasses()]);
+
+    $outcome = app(WriteCustomerTool::class)->run(new ToolCall('call_write', WriteCustomerTool::NAME, json_encode(['text' => OWN_TEXT], JSON_THROW_ON_ERROR)), new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistant($this->company->id)));
+
+    expect(Outbound::roomPerson($this->company, $this->customer['room']))->toBe($this->customer['person'])
+        ->and($outcome->text)->toBe(WriteCustomerTool::NO_CUSTOMER)
         ->and($outcome->isError)->toBeTrue()
         ->and($model->prompts())->toBe([]);
 });

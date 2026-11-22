@@ -1,13 +1,17 @@
 <?php
 
-namespace App\Domain\Assistant\Evidence;
+namespace App\Domain\Assistant\Tools\ProposeRule\Learning;
 
 use App\Domain\Assistant\Evidence\Cards\CardEvidence;
+use App\Domain\Assistant\Evidence\EvidenceKind;
+use App\Domain\Assistant\Evidence\EvidenceKinds;
 use Illuminate\Support\ServiceProvider;
 
 /**
  * Druhy důkazu nabídky z pozorování (`propose_rule` s `evidence`, #1214): registr {@see EvidenceKinds} a jeho
- * moduly. Další druh (zápis poptávky #1217, kroky #433) přidá jeho ticket modulem a registrací tady.
+ * moduly. Leží u nabídky ({@see LearningOffer}), jediného čtenáře registru: jádro Assistantu na moduly registrů
+ * neodkazuje (NamedRegistryModulesTest) a `AssistantServiceProvider` je u stropu délky. Další druh (zápis poptávky
+ * #1217, kroky #433) přidá jeho ticket modulem a registrací tady.
  */
 final class EvidenceServiceProvider extends ServiceProvider
 {

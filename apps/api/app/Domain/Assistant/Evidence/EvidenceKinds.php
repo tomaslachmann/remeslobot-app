@@ -7,7 +7,8 @@ use App\Domain\Drawer\Records\RecordAddress;
 use App\Support\Registry\NamedRegistry;
 
 /**
- * Registr druhů důkazu nabídky z pozorování (pod {@see EvidenceServiceProvider::EVIDENCE_KINDS}).
+ * Registr druhů důkazu nabídky z pozorování (tag `assistant.evidence_kinds`, registruje ho `EvidenceServiceProvider`
+ * u nabídky v `Tools/ProposeRule/Learning`).
  *
  * @extends NamedRegistry<EvidenceKind>
  */

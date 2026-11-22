@@ -58,8 +58,10 @@ use App\Domain\Rooms\Outbound\Windows\MessageWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
 use App\Domain\Rooms\PersonMerge\RoomsMergeStep;
+use App\Domain\Rooms\Screening\PrivateContact\PrivateContactScreen;
 use App\Domain\Rooms\Screening\SenderScreen;
 use App\Domain\Rooms\Screening\SenderScreens;
+use App\Domain\Rooms\Screening\TeamMember\TeamMemberScreen;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
@@ -73,8 +75,8 @@ final class RoomsServiceProvider extends ServiceProvider
     public const string CHANNELS = 'rooms.channels';
 
     /**
-     * Filtry odesílatelů ({@see SenderScreen}) se registrují pod tímto tagem v modulu,
-     * kterému patří. Zatím žádný: soukromé kontakty a čísla řemeslníka a jeho lidí přidá #44.
+     * Filtry odesílatelů ({@see SenderScreen}) se registrují pod tímto tagem: čísla členů firmy
+     * a soukromé kontakty (#237).
      */
     public const string SENDER_SCREENS = 'rooms.sender_screens';
 
@@ -111,6 +113,7 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->singleton(Channels::class, fn (Application $app) => new Channels($app->tagged(self::CHANNELS), $app->make(IdentifierTypes::class)));
 
         // Ne singleton: testy přidávají filtry pod tag a registr se má sestavit znovu.
+        $this->app->tag([TeamMemberScreen::class, PrivateContactScreen::class], self::SENDER_SCREENS);
         $this->app->bind(SenderScreens::class, fn (Application $app) => new SenderScreens($app->tagged(self::SENDER_SCREENS)));
 
         // Ne singletony: testy přidávají moduly pod tag a registr se má sestavit znovu.

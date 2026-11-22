@@ -25,6 +25,12 @@ interface VatMode extends Named
     /** Text, který musí být na dokladu s touto položkou. */
     public function notice(): ?string;
 
+    /**
+     * Je daň z položky mimo částku dokladu a odvede ji odběratel? Pak částka člověku zazní „bez DPH“,
+     * i když řemeslník žádnou daň neúčtuje. Obdoba `PriceBasis::excludesVat()` pro režim položky.
+     */
+    public function customerOwesVat(): bool;
+
     /** Smí se položka v tomto režimu zadat cenou s DPH (výpočet shora). */
     public function allowsGrossPrices(): bool;
 }

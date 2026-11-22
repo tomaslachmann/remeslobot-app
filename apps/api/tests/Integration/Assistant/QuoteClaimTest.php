@@ -210,6 +210,17 @@ it('nabídka bez opory se zákazníkovi neřekne ani s povolením: tah skončí 
 
         return $id;
     }],
+    'daň zčásti v částce a zčásti ji odvede zákazník' => [fn (Company $company, string $person) => quoteClaimQuote($company, $person, new QuoteContent([
+        new QuoteLine('Materiál', '1.000', Unit::Piece, 100000, 'standard', 'standard', 'said'),
+        new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, 35000, 'reverse_charge_92e', null, 'said'),
+    ], 'net', '2026-11-05', '2026-12-05'))],
+    'režim DPH, který registr nezná' => [function (Company $company, string $person) {
+        $id = quoteClaimQuote($company, $person, send: false);
+        CompanyActions::run($company, new RunStatement("update quote_revisions set totals = jsonb_set(totals, '{recap,0,vat_mode}', '\"unknown\"') where quote_id = ?", [$id]));
+        expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
+
+        return $id;
+    }],
     'nabídka zakázky ke kontrole řemeslníka (#738)' => [fn (Company $company, string $person, string $room) => quoteClaimUnderReview($company, $room, quoteClaimQuote($company, $person))],
     'vymyšlená' => [fn () => '0190a0a0-0000-7000-8000-000000000001'],
     'bez platného id' => [fn () => 'nesmysl'],

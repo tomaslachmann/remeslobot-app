@@ -18,6 +18,11 @@ final class ReverseCharge92eMode extends UntaxedMode
         return 'Daň odvede zákazník (přenesení daňové povinnosti podle § 92e zákona o DPH).';
     }
 
+    public function customerOwesVat(): bool
+    {
+        return true;
+    }
+
     /**
      * Rozhodnutí manažera z review #496: cena s DPH by se tu potichu spočítala jako základ.
      *

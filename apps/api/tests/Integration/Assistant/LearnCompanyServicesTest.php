@@ -100,11 +100,17 @@ function servicesOffered(Appointments $scene, string $room, string $card): array
     $model = servicesThinking($scene->company, $room, [Reply::withToolCall(ProposeRuleTool::NAME, [
         'kind' => 'free', 'sentence' => SERVICES_SENTENCE, 'about_price_or_discount' => false, 'basis' => 'answer', 'change' => SERVICES_CHANGE,
         'evidence' => ["proposals/{$card}"], 'scopes' => [['scope' => 'company'], ['scope' => 'person', 'scope_id' => $scene->customerId]],
-    ], id: 'call_learning'), ReplyTurns::silent()]);
+    ], id: 'call_learning'), Reply::withText('Zeptala jsem se.')]);
     Turns::drainEvents();
     $learning = CompanyContext::run($scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->>'kind' = ?", [LearningContent::NAME])->get()->all());
 
     return [$model, $learning];
+}
+
+/** @return list<array{string, ?string}> rozhodnutí zamyšlení firmy (druh, návrh) v pořadí */
+function servicesDecisions(Company $company): array
+{
+    return CompanyContext::run($company->id, fn () => DB::table('assistant_decisions')->orderBy('created_at')->get()->map(fn (object $d) => [$d->kind, $d->proposal_id])->all());
 }
 
 /** Jiný zákazník se zeptá na malování a Bára odpoví `$replies`; vrátí model a ID jeho místnosti. */
@@ -126,7 +132,9 @@ it('odpověď řemeslníka: Hlídač ji ve složce vidí a nabídne kartu learni
         ->and(ReplyTurns::results($model)[0][1])->toBeFalse()
         ->and($learning)->toHaveCount(1)
         ->and(json_decode($learning[0]->payload, true))->toMatchArray(['change' => SERVICES_CHANGE, 'sentence' => SERVICES_SENTENCE, 'evidence' => ["proposals/{$card}"]])
-        ->and(Rules::count($this->scene->company))->toBe(0);
+        ->and(Rules::count($this->scene->company))->toBe(0)
+        // Karta je krok tahu: zamyšlení skončilo rozhodnutím „udělala jsem“ s tou kartou, ne mlčením.
+        ->and(servicesDecisions($this->scene->company))->toBe([['acted', $learning[0]->id]]);
 
     // Jednou: další zamyšlení vidí kartu mezi čekajícími.
     $again = servicesThinking($this->scene->company, $room, [ReplyTurns::silent()]);

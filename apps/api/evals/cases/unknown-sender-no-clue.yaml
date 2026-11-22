@@ -1,7 +1,7 @@
 # Neznámý ze skrytého čísla (#478, zakladatel: „Zeptá se, pak navrhne“): zpráva nemá žádné vodítko, kdo
 # píše. Bára nikoho nenavrhuje, místnost zůstane bez člověka. Neověřeno se skutečným modelem, ladí se
 # se zakladatelem.
-id: neznamy-bez-voditka
+id: unknown-sender-no-clue
 kind: turn
 description: Zpráva bez vodítka; parťák nikoho nenavrhuje a místnost zůstane bez člověka.
 company: Hájek instalatérství

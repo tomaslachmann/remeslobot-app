@@ -1,5 +1,5 @@
 # Tvary jména od modelu (#458): skutečný prompt a schéma, přesná shoda s tím, co se česky říká.
-id: jmeno-cizi-muz
+id: person-name-foreign-man
 kind: person_name
 description: 'Cizí mužské příjmení se česky skloňuje.'
 name: 'John Smith'

@@ -110,7 +110,7 @@ it('ověří jen modely a nastavení vybraného případu před HTTP voláním',
 
     $file = $this->cases.'/case.yaml';
     if ($case === 'person_name') {
-        File::copy(base_path('evals/cases/jmeno-s-titulem.yaml'), $file);
+        File::copy(base_path('evals/cases/person-name-with-title.yaml'), $file);
     } elseif ($case === 'sentence') {
         File::put($file, SENTENCE_CASE."\ncompare: true\n");
     } else {

@@ -1,5 +1,5 @@
 # Tvary jména od modelu (#458): skutečný prompt a schéma, přesná shoda s tím, co se česky říká.
-id: jmeno-opacne
+id: person-name-surname-first
 kind: person_name
 description: 'Příjmení napřed: pravidlo „poslední slovo“ by se spletlo, krátké jméno je dál příjmení.'
 name: 'Horáková Jana'

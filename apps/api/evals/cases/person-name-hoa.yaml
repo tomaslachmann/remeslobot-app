@@ -1,5 +1,5 @@
 # Tvary jména od modelu (#458): skutečný prompt a schéma, přesná shoda s tím, co se česky říká.
-id: jmeno-svj
+id: person-name-hoa
 kind: person_name
 description: 'Organizace: krátce bez čísla domu, nesklonně.'
 name: 'SVJ Lipová 12'

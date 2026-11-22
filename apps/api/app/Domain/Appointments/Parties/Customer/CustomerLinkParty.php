@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Zákazník přes odkaz: strana zákazníka, jen termíny vlastní zakázky. Zrušit i přesunout smí
- * kdykoli (rozhodnutí zakladatele 4); o každé změně dostane řemeslník oznámení.
+ * kdykoli (rozhodnutí zakladatele 4); o každé změně řemeslníkovi řekne myšlení (#231).
  */
 final readonly class CustomerLinkParty implements Party
 {

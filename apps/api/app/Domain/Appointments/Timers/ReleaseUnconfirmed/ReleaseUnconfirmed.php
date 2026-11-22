@@ -13,8 +13,8 @@ use Carbon\CarbonImmutable;
 
 /**
  * Termín čekající na zákazníka, na který se řemeslník už dostal otázku, nikde nevisí: uvolní se
- * (`unconfirmed`) a řemeslník dostane oznámení. Kdy (zakladatel 3. 11. 2026, bod 7, a k review
- * #185, kolo 2):
+ * (`unconfirmed`) a řemeslník dostane oznámení (dá mu ho myšlení, kód jen za podnět, který stráž zahodí
+ * nebo sloučí do porady, #231). Kdy (zakladatel 3. 11. 2026, bod 7, a k review #185, kolo 2):
  * - po prodloužené lhůtě („Ještě počkat“), která končí nejpozději začátkem termínu;
  * - jinak začátkem termínu, ať řemeslník neodpověděl, nebo odpoví pozdě.
  * Druhá otázka nepřijde. Naplánuje ho otázka po lhůtě a prodloužení.

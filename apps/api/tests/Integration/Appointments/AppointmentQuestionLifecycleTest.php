@@ -109,13 +109,11 @@ it('otázku „Uvolnit, nebo ještě počkat?“ parťák stáhne, když zákazn
         ->and($scene->load($id)->state)->toBe(AppointmentState::Agreed);
 });
 
-it('první podržení zákazníkem má oznámení o novém termínu, ne o jiném čase', function () {
+it('první podržení zákazníkem má větu o novém termínu, ne o jiném čase', function () {
     $scene = Appointments::scene();
-    $scene->held($scene->customer(), Appointments::slot('2026-11-11 09:00'));
+    $id = $scene->held($scene->customer(), Appointments::slot('2026-11-11 09:00'));
 
-    app(EventConsumers::class)->run();
-
-    expect(array_map(fn ($notice) => $notice->payload['text'], $scene->proposals('notice')))->toBe(['Zákazník si vybral termín, čeká na tvoje potvrzení.']);
+    expect($scene->changeTexts())->toBe([[$id, 'Zákazník si vybral termín, čeká na tvoje potvrzení.']]);
 });
 
 /** Nabídka na středu 9:00, otázka po lhůtě (úterý 12:00), pak zákazník čtvrtek 13:00 a řemeslník pátek 9:00. */
@@ -156,7 +154,7 @@ it('stará odpověď „Uvolnit“ neuvolní novější nabídku: příkaz nese 
         ->and($scene->load($id)->end_reason)->toBeNull();
 });
 
-it('termín čekající na zákazníka, kterému po výpadku uběhl začátek, se uvolní a řemeslník dostane oznámení', function () {
+it('termín čekající na zákazníka, kterému po výpadku uběhl začátek, se uvolní a složka má větu pro řemeslníka', function () {
     $scene = Appointments::scene();
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
     Outbound::at('2026-11-11 10:00');
@@ -166,10 +164,11 @@ it('termín čekající na zákazníka, kterému po výpadku uběhl začátek, s
 
     expect($scene->load($id)->end_reason?->value)->toBe('unconfirmed')
         ->and($scene->proposals('question'))->toBe([])
-        ->and(array_map(fn ($notice) => $notice->payload['text'], $scene->proposals('notice')))->toBe(['Zákazník termín nepotvrdil, uvolnil se.']);
+        ->and($scene->proposals('notice'))->toBe([])
+        ->and($scene->changeTexts())->toBe([[$id, 'Zákazník termín nepotvrdil, uvolnil se.']]);
 });
 
-it('otázka před začátkem bez odpovědi: termín se začátkem uvolní s oznámením, pozdní „počkat“ ho neprodlouží', function () {
+it('otázka před začátkem bez odpovědi: termín se začátkem uvolní s větou pro řemeslníka, pozdní „počkat“ ho neprodlouží', function () {
     $scene = Appointments::scene();
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
     Outbound::at('2026-11-10 12:00');
@@ -188,7 +187,8 @@ it('otázka před začátkem bez odpovědi: termín se začátkem uvolní s ozn�
     app(EventConsumers::class)->run();
     expect($scene->load($id)->end_reason?->value)->toBe('unconfirmed')
         ->and(Proposals::load($scene->company, $question)->status)->toBe(ProposalStatus::Withdrawn)
-        ->and(array_map(fn ($notice) => $notice->payload['text'], $scene->proposals('notice')))->toBe(['Zákazník termín nepotvrdil, uvolnil se.']);
+        ->and($scene->proposals('notice'))->toBe([])
+        ->and($scene->changeTexts())->toBe([[$id, 'Zákazník termín nepotvrdil, uvolnil se.']]);
 
     expect($scene->extend($scene->tradesman(), $id)->data['code'])->toBe('transition_not_allowed')
         ->and($scene->load($id)->hold_extended_at)->toBeNull();

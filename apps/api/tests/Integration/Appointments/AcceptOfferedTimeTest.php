@@ -188,15 +188,15 @@ it('čas, který mezitím drží jiný čekající termín, Bára nepotvrdí: sr
         ->and($this->scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer);
 });
 
-it('domluvu Bárou neoznamuje konzument změn od zákazníka: zprávu řemeslníkovi dává nástroj', function () {
+it('domluva Bárou věta o změně od zákazníka nemá: zprávu řemeslníkovi dává nástroj', function () {
     $id = movedByTradesman($this->scene);
-    app(EventConsumers::class)->run();
-    $before = count($this->scene->proposals('notice'));
+    $before = count($this->scene->changeTexts());
 
     Appointments::ok(acceptOffer($this->scene, acceptingAssistant($this->scene), $id));
     app(EventConsumers::class)->run();
 
-    expect($this->scene->proposals('notice'))->toHaveCount($before);
+    expect($this->scene->changeTexts())->toHaveCount($before)
+        ->and($this->scene->proposals('notice'))->toBe([]);
 });
 
 it('cestu do domluveného za zákazníka mimo stranu aktéra volá jen AcceptOfferedTime a tu zakládá jen nástroj rozhovoru', function () {

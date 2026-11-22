@@ -46,8 +46,8 @@ use LogicException;
  *
  * Kartu termínu (otázku k podržení i srážku) stáhne konzument {@see StaleQuestions} z události uvolnění, stejně jako po
  * stažení přes odkaz. Řemeslník dostane jedinou větu {@see TurnNotice} nad termínem, se stejným textem jako po stažení
- * přes odkaz ({@see AppointmentReleased::noticeText()}): konzument změn od zákazníka změny od parťáka neoznamuje, takže
- * druhá nevznikne, a s povolením oblasti ji „proveď a oznam“ vezme pod týmž klíčem. Žádná otázka ani předání (#1181).
+ * přes odkaz ({@see AppointmentReleased::noticeText()}): krok parťáka ve složce větu o změně od zákazníka nemá, takže
+ * druhou nedá myšlení ani pojistka kódem (#231), a s povolením oblasti ji „proveď a oznam“ vezme pod týmž klíčem. Žádná otázka ani předání (#1181).
  * Kartu poptávky zakázce staženého termínu konec téhož tahu nezaloží ({@see TurnEnquiryCards}, {@see WithdrawnInTurn}).
  * Kontrola odpovědi dostane podklad {@see self::REACHED} s časem staženého termínu ({@see self::reachDetails()}).
  *

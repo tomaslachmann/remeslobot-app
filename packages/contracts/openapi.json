@@ -8515,12 +8515,13 @@
             },
             "RuleOrigin": {
                 "type": "string",
-                "description": "Odkud verze dohody p\u0159i\u0161la (ADR 0044, datov\u00fd model \u00a76): v\u011bta \u0159emesln\u00edka, sezn\u00e1men\u00ed, \u0161ablona oboru, nebo n\u00e1vrh par\u0165\u00e1ka. V\u017edy ji potvrdil \u0159emesln\u00edk. Stejn\u00e9 hodnoty hl\u00edd\u00e1 CHECK `rule_versions_origin_check`.\n",
+                "description": "Odkud verze dohody p\u0159i\u0161la (ADR 0044, datov\u00fd model \u00a76): v\u011bta \u0159emesln\u00edka, sezn\u00e1men\u00ed, \u0161ablona oboru, n\u00e1vrh par\u0165\u00e1ka, nebo slou\u010den\u00ed lid\u00ed (#1111: dohodu p\u0159esunulo na v\u00fdsledn\u00e9ho \u010dlov\u011bka slou\u010den\u00ed, `origin_ref` je \u0159\u00e1dek `person_merges`). V\u017edy ji potvrdil \u0159emesln\u00edk. Stejn\u00e9 hodnoty hl\u00edd\u00e1 CHECK `rule_versions_origin_check`.\n",
                 "enum": [
                     "sentence",
                     "onboarding",
                     "template",
-                    "proposal"
+                    "proposal",
+                    "person_merge"
                 ],
                 "title": "RuleOrigin"
             },

@@ -194,9 +194,24 @@ it('po vyčerpání času na polohy se další místa neptají', function () {
         ->and(app(FakeGeocoding::class)->placeQueries())->toBe(['place-prague']);
 });
 
-it('bez cíle jsou okna podle kalendáře, trasy se neptají a Bára dostane pravý důvod', function (Closure $arrange, string $reason) {
+/** Zakázka zákazníka dostane adresu, kterou mapa nabídla, ale nikdo ji nepotvrdil. */
+function travelUnverifiedAddress(Appointments $scene): void
+{
+    Appointments::ok(Jobs::run($scene->company, new SetJobSite($scene->jobId, 'Dlouhá 12, Praha', offeredPlaceIds: ['place-prague'])));
+}
+
+/** Zákazník má dvě otevřené zakázky, první s ověřenou adresou. */
+function travelTwoJobs(Appointments $scene): void
+{
+    travelSite($scene, 'place-prague', new GeoPoint(50.0875, 14.4213));
+    Jobs::create($scene->company, $scene->customerId, 'Kuchyň');
+}
+
+it('bez cíle jsou okna podle kalendáře, trasy se neptají a Bára dostane pravý důvod', function (?string $arrange, string $reason) {
     [$scene] = travelDay(new GeoPoint(49.1951, 16.6068), customerHasSite: false);
-    $arrange($scene);
+    if ($arrange !== null) {
+        $arrange($scene);
+    }
 
     $result = travelWednesday($scene);
 
@@ -204,18 +219,9 @@ it('bez cíle jsou okna podle kalendáře, trasy se neptají a Bára dostane pra
         ->and($result['travel'])->toBe(FreeSlotsTool::TRAVEL[$reason])
         ->and(app(FakeRouting::class)->matrixQueries())->toBe([]);
 })->with([
-    'zakázka nemá adresu' => [fn () => fn (Appointments $scene) => null, TravelDestination::NO_ADDRESS],
-    'adresa není ověřená na mapě' => [
-        fn () => fn (Appointments $scene) => Appointments::ok(Jobs::run($scene->company, new SetJobSite($scene->jobId, 'Dlouhá 12, Praha', offeredPlaceIds: ['place-prague']))),
-        TravelDestination::UNVERIFIED_ADDRESS,
-    ],
-    'víc otevřených zakázek a žádné job_id' => [
-        fn () => function (Appointments $scene) {
-            travelSite($scene, 'place-prague', new GeoPoint(50.0875, 14.4213));
-            Jobs::create($scene->company, $scene->customerId, 'Kuchyň');
-        },
-        TravelDestination::MANY_JOBS,
-    ],
+    'zakázka nemá adresu' => [null, TravelDestination::NO_ADDRESS],
+    'adresa není ověřená na mapě' => ['travelUnverifiedAddress', TravelDestination::UNVERIFIED_ADDRESS],
+    'víc otevřených zakázek a žádné job_id' => ['travelTwoJobs', TravelDestination::MANY_JOBS],
 ]);
 
 it('s víc otevřenými zakázkami se dojezd počítá k té, kterou model pošle v job_id', function () {

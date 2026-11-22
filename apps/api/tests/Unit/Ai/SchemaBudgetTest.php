@@ -95,7 +95,7 @@ it('selže nad 10 union parametry; nullable pole i anyOf se počítají napří�
 });
 
 it('nestrict nástroje do rozpočtu nepatří', function () {
-    $loose = strictTool('hledej_cenik', [...nullableProperties(20), 'dotaz' => ['type' => 'string']], ['dotaz'], strict: false);
+    $loose = strictTool('search_price_list', [...nullableProperties(20), 'query' => ['type' => 'string']], ['query'], strict: false);
 
     expect(SchemaBudget::of([...strictTools(12), $loose])->violations())->toBe([]);
 });

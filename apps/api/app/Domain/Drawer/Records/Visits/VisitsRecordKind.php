@@ -156,7 +156,7 @@ final readonly class VisitsRecordKind implements NothingToExclude, RecordKind
 
         $takenAt = $this->takenAt[$records] ?? throw new LogicException('Návštěvy jdou filtrovat jen nad dotazem ze source().');
 
-        return $this->visits->narrow($records, $takenAt, $reference(FilterSchema::PERSON), $reference(FilterSchema::JOB), $from, $until);
+        return $this->visits->narrow($records, $takenAt, $query->personId(), $reference(FilterSchema::JOB), $from, $until);
     }
 
     private function row(Appointment $row, Timezone $timezone): RecordRow

@@ -65,6 +65,19 @@ it('job se zeptá modelu na jméno jako data se schématem a uloží odpověď',
         ->and($person->display_name)->toBe('Ing. Jana Horáková');
 });
 
+it('sloučený člověk model nevolá: tvary by stráž zápisu odmítla', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $into = People::create($a, 'Jana Horáková', '+420 777 123 456');
+    $from = People::create($a, 'Jana H.', '+420 777 123 457');
+    People::merge($a, $from, $into);
+    $model = FakeModel::swap([Reply::withText(janaFormsJson())]);
+
+    dispatch_sync(new FillPersonNameForms($a->id, $from));
+
+    expect($model->prompts())->toBe([])
+        ->and(People::load($a, $from)['person']->short_name)->toBeNull();
+});
+
 it('firma jde modelu jako organizace', function () {
     $a = Companies::create('Hájek instalatérství');
     $created = People::run($a, new CreatePerson('SVJ Lipová 12', PersonKind::Organization));

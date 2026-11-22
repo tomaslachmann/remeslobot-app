@@ -9,30 +9,33 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Calendar\CalendarSettings;
 use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
+use App\Domain\Rules\Kinds\BriefingTime\BriefingTimeKind;
+use App\Domain\Rules\RuleInEffect;
+use App\Domain\Rules\RulesInEffect;
+use App\Domain\Rules\RuleTarget;
 use App\Support\Time\HolidayCalendar;
 use App\Support\Time\LocalDate;
-use App\Support\Time\LocalTime;
 use App\Support\Time\WorkingDays;
 use App\Support\Time\WorkingHours;
 use Carbon\CarbonImmutable;
+use LogicException;
 
 /**
  * Najde poradu, do které se dá sloučit: nejbližší ještě nezpracovanou v pracovní den firmy, jedna
  * porada na firmu podle firemního týdne. Vrací akci, která ji najde nebo založí (`source_ref`).
  *
- * Poradu v `due_at` budí plánovač. Do té doby čeká i se sloučenými podněty.
+ * Poradu v `due_at` budí plánovač. Do té doby čeká i se sloučenými podněty. Čas porad je dohoda řemeslníka
+ * (`briefing_time`, #260), bez ní 7:00 a 18:00 v časovém pásmu firmy.
  */
 final readonly class Briefings
 {
-    private const array TIMES = ['morning' => '07:00', 'evening' => '18:00'];
-
     /**
      * Jak dlouho po svém čase se porada ještě dožene (rozhodnutí manažera 8. 11. 2026). Krátký výpadek
      * se dožene, ale ranní poradu nikdo nedělá ve 23:30.
      */
     private const int CATCH_UP_HOURS = 2;
 
-    public function __construct(private HolidayCalendar $holidays) {}
+    public function __construct(private HolidayCalendar $holidays, private RulesInEffect $rules) {}
 
     public function morning(CarbonImmutable $now): RecordCue
     {
@@ -68,7 +71,8 @@ final readonly class Briefings
         if ($this->hours($company)->on($date, $this->holidays) === []) {
             return [];
         }
-        $records = array_map(fn (string $period) => $this->record($company, $date, $period), array_keys(self::TIMES));
+        $times = $this->times($now);
+        $records = array_map(fn (string $period) => $this->record($company, $date, $period, $times), array_keys(BriefingTimeKind::DEFAULT));
 
         return array_values(array_filter($records, fn (RecordCue $record) => self::isTimeFor($record, $now)));
     }
@@ -82,18 +86,24 @@ final readonly class Briefings
     /** Kolik porad má firma za den. */
     public static function perDay(): int
     {
-        return count(self::TIMES);
+        return count(BriefingTimeKind::DEFAULT);
     }
 
+    /**
+     * Nejbližší porada `$period`, do které se dá sloučit, s časem z dohody, která platí teď. Okraj změny času (#260):
+     * porada, která už čeká se starým časem, se nepřeplánuje; po posunu na dřívější čas (7:00 na 6:00) v 6:30 nový
+     * dnešní čas už minul, takže nové podněty jdou až do zítřejší porady a dnešní čekající dostane jen to, co už má.
+     */
     private function next(string $period, CarbonImmutable $now): RecordCue
     {
         $company = Company::current();
         $hours = $this->hours($company);
         $date = $company->timezone->localDate($now);
+        $times = $this->times($now);
 
         // Dní se projde konečně mnoho: každý další už zpracovanou poradu nemá.
         while (true) {
-            $record = $this->record($company, $date, $period);
+            $record = $this->record($company, $date, $period, $times);
             if (CarbonImmutable::parse($record->dueAt) >= $now && $this->isOpen($hours, $date)
                 && ! AssistantCue::query()->where('kind', CueKind::Clock)->where('source_ref', $record->sourceRef)
                     ->where('status', '!=', CueStatus::Pending)->exists()) {
@@ -104,10 +114,15 @@ final readonly class Briefings
         }
     }
 
-    private function record(Company $company, LocalDate $date, string $period): RecordCue
+    /** Dohoda o čase porad, která platí teď (bez ní výchozí věta druhu s výchozími časy). */
+    private function times(CarbonImmutable $now): RuleInEffect
     {
-        // TODO(#260): čas porady má přijít z dohody briefing_time.
-        [$dueAt] = $company->timezone->day($date)->occurrences(LocalTime::fromString(self::TIMES[$period]));
+        return $this->rules->of(BriefingTimeKind::NAME, new RuleTarget, $now) ?? throw new LogicException('Druh briefing_time nemá výchozí větu.');
+    }
+
+    private function record(Company $company, LocalDate $date, string $period, RuleInEffect $times): RecordCue
+    {
+        [$dueAt] = $company->timezone->day($date)->occurrences(BriefingTimeKind::time($times, $period));
 
         return new RecordCue(CueSubject::COMPANY, $company->id, CueKind::Clock, self::sourceRef($period, (string) $date), $dueAt->toIso8601ZuluString('microsecond'), (string) $date);
     }

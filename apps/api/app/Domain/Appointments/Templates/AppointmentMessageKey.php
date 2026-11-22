@@ -2,6 +2,7 @@
 
 namespace App\Domain\Appointments\Templates;
 
+use App\Domain\Appointments\Confirmations\ConfirmationKey;
 use Illuminate\Support\Str;
 
 /**
@@ -29,5 +30,14 @@ final class AppointmentMessageKey
         $id = Str::afterLast($key, self::MARKER);
 
         return Str::isUuid($id) ? $id : null;
+    }
+
+    /**
+     * Termín zprávy podle jejího klíče v obou tvarech, které termín nesou: potvrzení termínu od kódu ({@see ConfirmationKey})
+     * i zpráva z myšlení ({@see self::of()}); `null`, když klíč termín nenese (review #1286 L2).
+     */
+    public static function appointmentOf(string $key): ?string
+    {
+        return ConfirmationKey::appointmentId($key) ?? self::appointmentId($key);
     }
 }

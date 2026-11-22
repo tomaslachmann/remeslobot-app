@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Person;
 use App\Domain\People\PersonLookup;
 use App\Domain\People\PersonSearch;
@@ -35,7 +36,8 @@ final class PersonTargets
         $id = self::personId($call);
 
         if ($id !== null) {
-            $person = $id === '' ? null : Person::query()->find($id);
+            // Staré ID sloučeného člověka (z dřívějšího výsledku) vede na výsledného (#1113).
+            $person = $id === '' ? null : Person::query()->find(PersonMerge::currentId($id));
 
             return $person === null ? [] : [$person];
         }

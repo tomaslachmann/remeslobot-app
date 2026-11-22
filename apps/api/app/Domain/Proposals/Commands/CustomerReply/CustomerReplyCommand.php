@@ -9,6 +9,8 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContents;
 use App\Domain\Proposals\Commands\DecisionWords;
 use App\Domain\Proposals\Commands\DescribesDecision;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
@@ -31,7 +33,6 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Support\Json\JsonObjects;
 use App\Support\Memo\ScopedMemo;
 use Carbon\CarbonImmutable;
-use LogicException;
 
 /**
  * Odpověď zákazníkovi ke schválení (návrh §1.4, §2.4): po souhlasu ji exekutor předá odchozí
@@ -56,12 +57,13 @@ use LogicException;
  * skončí `failed`. Odchozí zprávy (#36) v transakci exekutora zprávu jen zařadí, odešle ji
  * dispečer po commitu (kontrakt {@see DeferredCommand::execute()}).
  *
- * Odpověď s tvrzeními (karta z `reply_customer`, #630) nese text, který řemeslník viděl, text modelu
- * se zástupnými místy a tvrzení. Před odesláním je port ({@see ApprovedClaims}) ověří znovu proti
- * aktuálnímu scénáři: když položka mezitím přestala platit nebo by text vyšel jinak, zpráva
- * neodejde, příkaz vrátí odmítnutí `claims_changed` s důvodem, návrh skončí „neprovedeno“ a
- * schvalujícímu se Bára ozve v jeho rozhovoru (#823). Port se bere z kontejneru až tady: ověření sahá na scoped služby a příkaz
- * drží registr, který žije celý běh workeru (`TurnToolsGraphTest`).
+ * Co odpověď nese, je obsah z registru ({@see ReplyContents}, #227) podle nepovinného `content`; bez něj je to
+ * napsaná odpověď (`written`), jak ji karta nesla vždy. Obsah ověří odpověď při vzniku karty a před odesláním
+ * řekne, jestli to, o co se opírá, pořád platí: odpověď s tvrzeními (karta z `reply_customer`, #630) i zpráva ze
+ * šablony z myšlení se ověří znovu. Když něco přestalo platit, zpráva neodejde, příkaz vrátí odmítnutí
+ * `claims_changed` s důvodem, návrh skončí „neprovedeno“ a schvalujícímu se Bára ozve v jeho rozhovoru (#823).
+ * Registr se bere z kontejneru až tady: ověření sahá na scoped služby a příkaz drží registr, který žije celý běh
+ * workeru (`TurnToolsGraphTest`).
  *
  * V noci nabídne vedle „Poslat“ i „Ráno v …“ ({@see OffersMorning}, #465): odpověď pak počká na začátek
  * okna zpráv firmy jako držená tichými hodinami a do té doby jde vrátit. Ráno se nepřeověřuje, odejde
@@ -73,6 +75,9 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
 
     /** Kód odmítnutí odpovědi, jejíž tvrzení mezi kartou a schválením přestala platit (#630). */
     public const string CLAIMS_CHANGED = 'claims_changed';
+
+    /** Obsah odpovědi bez `content`: napsaná odpověď (text, případně s tvrzeními). */
+    public const string WRITTEN = 'written';
 
     public function __construct(private CustomerOutbox $outbox, private TurnOrigins $origins, private Channels $channels, private MessageOrigins $messageOrigins) {}
 
@@ -90,25 +95,29 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
      * Příkaz pro odpověď na kartě: jediné místo, kde se skládá jeho vstup. UUID v tvrzeních ukládá malými písmeny
      * jako odchozí zprávy, aby čekající kartu s tvrzením šlo najít přesnou shodou (#793).
      *
-     * @param  array<string, mixed>  $reply  odpověď v tvaru `reply_customer`
+     * @param  array<string, mixed>  $reply  odpověď v tvaru obsahu `$content` (bez něj v tvaru `reply_customer`)
+     * @param  string|null  $content  obsah odpovědi z registru ({@see ReplyContents}); `null` = napsaná odpověď
      */
-    public static function call(InitiatedBy $initiatedBy, array $reply, ?string $replyToInputId): CommandCall
+    public static function call(InitiatedBy $initiatedBy, array $reply, ?string $replyToInputId, ?string $content = null): CommandCall
     {
         $claims = JsonObjects::listed($reply['claims'] ?? null);
         $stored = $claims === [] ? $reply : [...$reply, 'claims' => JsonObjects::canonicalUuids($claims)];
 
-        return new CommandCall(self::NAME, ['initiated_by' => $initiatedBy->value, 'reply' => $stored, 'reply_to_input_id' => $replyToInputId]);
+        return new CommandCall(self::NAME, ['initiated_by' => $initiatedBy->value, 'reply' => $stored, 'reply_to_input_id' => $replyToInputId, ...($content === null ? [] : ['content' => $content])]);
     }
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        PayloadFields::only($input, ['initiated_by', 'reply', 'reply_to_input_id'], ['channel'], 'invalid_payload');
+        PayloadFields::only($input, ['initiated_by', 'reply', 'reply_to_input_id'], ['channel', 'content'], 'invalid_payload');
         if (array_key_exists('channel', $input)) {
             PayloadFields::oneOf($input, 'channel', $this->channels->names(), 'invalid_payload');
         }
+        if (array_key_exists('content', $input)) {
+            PayloadFields::oneOf($input, 'content', app(ReplyContents::class)->names(), 'invalid_payload');
+        }
         PayloadFields::id($input, 'reply_to_input_id', 'invalid_payload', nullable: true);
         PayloadFields::oneOf($input, 'initiated_by', array_column(InitiatedBy::cases(), 'value'), 'invalid_payload');
-        PayloadFields::object($input, 'reply', 'invalid_payload');
+        $reply = PayloadFields::object($input, 'reply', 'invalid_payload');
 
         if ($subject->type !== RoomSubject::NAME) {
             throw new Rejection('invalid_subject', 'Odpověď zákazníkovi patří do místnosti.');
@@ -118,9 +127,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
         if (is_string($replyTo) && ! $this->outbox->canReplyTo($subject->id, $replyTo)) {
             throw new Rejection('invalid_payload', 'Vstup, na který odpověď odpovídá, není příchozí zpráva místnosti.');
         }
-        if ($replyTo === null && self::hasClaims($input['reply'])) {
-            throw new Rejection('invalid_payload', 'Odpověď s tvrzeními odpovídá na zprávu zákazníka.');
-        }
+        self::content($input)->validate($reply, is_string($replyTo) ? $replyTo : null);
     }
 
     public function requiresSignature(): bool
@@ -142,28 +149,28 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
 
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
-        /** @var array{initiated_by: string, reply: array<string, mixed>, reply_to_input_id: string|null, channel?: string} $input */
+        /** @var array{initiated_by: string, reply: array<string, mixed>, reply_to_input_id: string|null, channel?: string, content?: string} $input */
         $input = $command->input;
-        $refusal = self::hasClaims($input['reply']) ? app(ApprovedClaims::class)->refusal($command->companyId, $command->subject->id, (string) $input['reply_to_input_id'], $input['reply']) : null;
+        $content = self::content($input);
+        $refusal = $content->refusal($command, $input['reply'], $input['reply_to_input_id']);
 
         if ($refusal !== null) {
             return new Result(Outcome::Rejected, null, ['code' => self::CLAIMS_CHANGED], $refusal);
         }
 
         $origin = $this->origin(InitiatedBy::from($input['initiated_by']), $command->proposalId, $input['reply_to_input_id']);
+        $delivery = $content->delivery($command, $input['reply']);
         $sent = $this->outbox->send(
             $actor,
             $command->subject->id,
-            new ApprovedReply($command->proposalId, $input['reply'], $command->approvedBy, $this->messageOrigins->of($origin)->writtenByTradesman()),
+            new ApprovedReply($command->proposalId, $input['reply'], $command->approvedBy, $this->messageOrigins->of($origin)->writtenByTradesman(), $delivery['valid_until']),
             $origin,
-            $command->idempotencyKey,
+            $delivery['key'],
             $input['reply_to_input_id'],
             $input['channel'] ?? null,
             waitsForWindow: ($command->answer[self::ANSWER] ?? false) === true,
         );
-        if (self::hasClaims($input['reply'])) {
-            app(ApprovedClaims::class)->recordApprovedOffers($command->companyId, $command->subject->id, (string) $input['reply_to_input_id'], $input['reply'], $sent, "{$command->idempotencyKey}:offers", Proposal::query()->whereKey($command->proposalId)->firstOrFail()->created_at?->toImmutable() ?? throw new LogicException('Návrh nemá čas vzniku.'));
-        }
+        $content->sent($command, $input['reply'], $input['reply_to_input_id'], $sent);
 
         return $sent;
     }
@@ -236,9 +243,16 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
         return new DecisionWords("Odpověď pro {$whom}", 'schválenou', 'zamítnutou', 'zrušenou', 'odeslat se ji nepovedlo');
     }
 
-    private static function hasClaims(mixed $reply): bool
+    /**
+     * Obsah odpovědi podle `content` vstupu, bez něj napsaná odpověď; neznámý obsah odmítne už `validate()`.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private static function content(array $input): ReplyContent
     {
-        return is_array($reply) && ($reply['claims'] ?? []) !== [];
+        $content = $input['content'] ?? self::WRITTEN;
+
+        return app(ReplyContents::class)->get(is_string($content) ? $content : self::WRITTEN);
     }
 
     /** Tvrzený původ, pokud ho dovolí tah návrhu; jinak `assistant` (nejpřísnější hranice). */

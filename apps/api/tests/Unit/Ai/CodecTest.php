@@ -31,7 +31,7 @@ function canonicalPrompt(): Prompt
             Message::toolResults(new ToolResult('call_1', 'Hledání nic nenašlo.'), new ToolResult('call_2', 'Nástroj nejde použít.', isError: true)),
         ],
         purpose: Prompt::PURPOSE_TURN,
-        tools: [new Tool('hledej', 'Hledá v ceníku.', '{"type":"object","properties":{"filtry":{"type":"object","properties":{}}},"required":[]}')],
+        tools: [new Tool('search', 'Hledá v ceníku.', '{"type":"object","properties":{"filters":{"type":"object","properties":{}}},"required":[]}')],
         maxTokens: 512,
         stablePrefix: [PrefixSegment::short('Jsi Bára, AI asistentka.'), PrefixSegment::long('Firma: Hájek instalace.')],
         mode: 'customer',
@@ -44,8 +44,8 @@ function canonicalReply(): Reply
         [
             new OpaqueBlock('{"type":"thinking","thinking":"","signature":"sig","extra":{}}', 'anthropic-messages', 'claude-haiku-5-5'),
             new Text('Podívám se.'),
-            new ToolCall('call_1', 'hledej', '{}'),
-            new ToolCall('call_2', 'hledej', '{"filtry":{},"seznam":[],"pocet":1.0}'),
+            new ToolCall('call_1', 'search', '{}'),
+            new ToolCall('call_2', 'search', '{"filters":{},"items":[],"count":1.0}'),
         ],
         StopReason::ToolCall,
         new Usage(1200, 85, 800, 10, 20),
@@ -65,9 +65,9 @@ it('drží surový JSON: {} zůstane objektem, [] polem', function () {
     $response = Codec::toCanonical(canonicalReply());
 
     expect($response)->toContain('"input":{}')
-        ->and($response)->toContain('"input":{"filtry":{},"seznam":[],"pocet":1.0}')
+        ->and($response)->toContain('"input":{"filters":{},"items":[],"count":1.0}')
         ->and($response)->toContain('"data":{"type":"thinking","thinking":"","signature":"sig","extra":{}}')
-        ->and(Codec::toCanonical(canonicalPrompt()))->toContain('"parameters_schema":{"type":"object","properties":{"filtry":{"type":"object","properties":{}}},"required":[]}');
+        ->and(Codec::toCanonical(canonicalPrompt()))->toContain('"parameters_schema":{"type":"object","properties":{"filters":{"type":"object","properties":{}}},"required":[]}');
 });
 
 it('má vlastní tvar s verzí: druhy bloků, parameters_schema, doménový důvod zastavení', function () {
@@ -214,7 +214,7 @@ it('blok neznámého druhu nebo v nečekaném tvaru odmítne', function (string 
         ->toThrow(InvalidArgumentException::class);
 })->with([
     'neznámý druh' => '{"kind":"video","ref":"x"}',
-    'vstup volání jako pole' => '{"kind":"tool_call","id":"call_1","name":"hledej","input":[]}',
+    'vstup volání jako pole' => '{"kind":"tool_call","id":"call_1","name":"search","input":[]}',
     'výsledek nástroje v odpovědi' => '{"kind":"tool_result","tool_call_id":"call_1","content":"x","is_error":false}',
 ]);
 
@@ -223,6 +223,6 @@ it('odmítne surový JSON, který není objekt', function (Closure $create) {
         ->and(fn () => $create('{'))->toThrow(InvalidArgumentException::class, 'není platný JSON');
 })->with([
     'blok odpovědi' => fn (string $json) => new OpaqueBlock($json, 'anthropic-messages', 'model'),
-    'schéma parametrů' => fn (string $json) => new Tool('hledej', 'Hledá.', $json),
-    'vstup nástroje' => fn (string $json) => new ToolCall('call_1', 'hledej', $json),
+    'schéma parametrů' => fn (string $json) => new Tool('search', 'Hledá.', $json),
+    'vstup nástroje' => fn (string $json) => new ToolCall('call_1', 'search', $json),
 ]);

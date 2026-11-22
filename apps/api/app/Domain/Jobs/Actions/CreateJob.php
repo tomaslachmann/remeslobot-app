@@ -4,7 +4,6 @@ namespace App\Domain\Jobs\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
@@ -14,7 +13,7 @@ use App\Domain\Jobs\JobSite;
 use App\Domain\Jobs\JobSources;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
-use App\Domain\People\Person;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\PersonCustomer;
 
 /**
@@ -23,7 +22,8 @@ use App\Domain\People\PersonCustomer;
  * uživatel firmy podle aktéra příkazu ({@see JobStatusPolicy::allowsInitial()}), zdroj o tom
  * nerozhoduje. Uzavřená zakázka chce důvod.
  * Zákazník z jiné firmy je 404, ne tichý záznam bez vazby (složený cizí klíč to drží
- * i v databázi). Místo realizace bez adresy je odmítnutí `invalid_job_site`.
+ * i v databázi). Místo realizace bez adresy je odmítnutí `invalid_job_site`. Sloučený zákazník je
+ * odmítnutí `person_merged` ({@see UnmergedPerson}); souběžné sloučení zakázka počká.
  *
  * Idempotenční klíč řeší `Actions::run`: druhé volání se stejným klíčem vrátí uložený
  * výsledek a nic nezaloží.
@@ -62,7 +62,7 @@ final readonly class CreateJob implements Action, ConcernsCustomer, FreeForUser
         }
 
         $site = $this->jobSite?->forNewJob();
-        $customer = AggregateLookup::find(Person::class, $this->customerPersonId);
+        $customer = UnmergedPerson::share($this->customerPersonId);
         $job = JobRecords::create($context, $customer, $title, $site, $this->sourceChannel, $status, $this->closeReason, $this->closeNote);
 
         return ['job_id' => $job->id, 'version' => $job->version];

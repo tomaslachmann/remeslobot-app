@@ -149,6 +149,24 @@ it('chyba kontraktu poslední pokus nespotřebuje: po nálezu a nepoužitém tvr
         ->and(Turns::handoffs($scene->company))->toBe([]);
 });
 
+it('tvrzení bez opory je chyba kontraktu: po nálezu pokus nespotřebuje a otázka zákazníkovi bez tvrzení ještě odejde', function () {
+    $scene = $this->scene;
+    $room = HoldTurns::room($scene);
+    GrantedAreas::install(false);
+    $model = FakeModel::swap([
+        ReplyTurns::call('Hodí se vám v úterý v 10?'), ReplyTurns::checkFinds('v úterý v 10'),
+        ReplyTurns::call('Jak jsme psali, přijedeme.', [['kind' => 'info', 'topic_id' => 'neexistuje']], 'call_second'),
+        ReplyTurns::call('V kolik se vám hodí?', [], 'call_third'), ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($scene->company, $room);
+    $results = ReplyTurns::results($model);
+
+    expect($results[1][0])->toContain('Tvrzení 1 nemá oporu, nic neodešlo')
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(2)
+        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['V kolik se vám hodí?']);
+});
+
 it('tři chyby kontraktu tah ukončí: kontrola neběží, model se už nevolá, zákazník dostane šablonu', function () {
     $scene = $this->scene;
     $room = HoldTurns::room($scene);

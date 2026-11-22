@@ -13,6 +13,10 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 /**
  * Zákazník přes odkaz: strana zákazníka, jen termíny vlastní zakázky. Zrušit i přesunout smí
  * kdykoli (rozhodnutí zakladatele 4); o každé změně řemeslníkovi řekne myšlení (#231).
+ *
+ * Kontaktní osoba zakázky s odkazem jedná za stranu zákazníka stejně (zakladatel 22. 11. 2026, #35:
+ * „Totéž co zákazník“): potvrdí, navrhne jiný čas, zruší a po uvolnění vybere nový čas. Zakázku
+ * odkazu hlídá strop aktéra (`PortalLinks::actor`, ADR 0047).
  */
 final readonly class CustomerLinkParty implements Party
 {
@@ -43,7 +47,7 @@ final readonly class CustomerLinkParty implements Party
 
     public function authorize(Actor $actor, Job $job): void
     {
-        if ($actor->id === null || strtolower($job->customer_person_id) !== strtolower($actor->id)) {
+        if ($actor->id === null || ! $job->involves($actor->id)) {
             throw (new ModelNotFoundException)->setModel(Job::class, [$job->id]);
         }
     }

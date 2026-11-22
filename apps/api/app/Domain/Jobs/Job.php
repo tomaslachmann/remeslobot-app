@@ -65,6 +65,13 @@ final class Job extends Model
         return $this->hasMany(JobContact::class);
     }
 
+    /** Jedná člověk o této zakázce: je její zákazník, nebo její kontaktní osoba? */
+    public function involves(string $personId): bool
+    {
+        return strtolower($this->customer_person_id) === strtolower($personId)
+            || $this->contacts()->where('person_id', $personId)->exists();
+    }
+
     public function site(): ?JobSite
     {
         $site = JobSite::fromText($this->job_site_address);

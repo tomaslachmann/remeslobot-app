@@ -4,10 +4,12 @@ namespace App\Domain\Appointments\Actions;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Appointments\AppointmentCustomer;
+use App\Domain\Appointments\AppointmentJob;
 use App\Domain\Appointments\Booking\CollisionGuard;
 use App\Domain\Appointments\Internal\AppointmentAccess;
 use App\Domain\Appointments\Internal\AppointmentStates;
@@ -20,7 +22,7 @@ use App\Domain\Appointments\Lifecycle\Lifecycle;
  * čekajícím termínem pracovníka, parťák nepotvrdí ani s povolením ({@see CollisionGuard}): srážku
  * rozhodne řemeslník (review #348, kolo 3, B1 a L1).
  */
-final readonly class ConfirmAppointment implements ConcernsCustomer, ConfirmUntilGranted, ExpectsVersion
+final readonly class ConfirmAppointment implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion
 {
     public function __construct(
         public string $appointmentId,
@@ -30,6 +32,11 @@ final readonly class ConfirmAppointment implements ConcernsCustomer, ConfirmUnti
     public function customerId(): string
     {
         return AppointmentCustomer::ofAppointment($this->appointmentId);
+    }
+
+    public function jobId(): string
+    {
+        return AppointmentJob::ofAppointment($this->appointmentId);
     }
 
     /** @throws Rejection */

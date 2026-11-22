@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Čtení odeslaných nabídek pro jiné moduly (#1295): kdy zakázce naposledy odešla nabídka, na kterou čeká
- * zákazník, které nabídky zakázky odešly (#274), v kolika odeslaných nabídkách je položka ceníku a poslední
+ * zákazník, které nabídky zakázky odešly a jejich poslední odeslané verze (#274), v kolika odeslaných nabídkách je položka ceníku a poslední
  * odeslaná verze nabídky (#634). Seznamy vždy jedním dotazem pro celou stránku, ve firmě z `CompanyContext::run()`
  * volajícího (RLS).
  */
@@ -53,7 +53,26 @@ final class SentQuotes
      */
     public static function latest(string $quoteId): ?QuoteRevision
     {
-        return QuoteRevision::query()->where('quote_id', $quoteId)->whereNotNull('sent_at')->orderByDesc('revision_no')->first();
+        return self::latestOf([$quoteId])[$quoteId] ?? null;
+    }
+
+    /**
+     * Poslední odeslané verze nabídek `$quoteIds` ({@see self::latest()}) jedním dotazem; nabídka, která ještě
+     * neodešla, ve výsledku není.
+     *
+     * @param  list<string>  $quoteIds
+     * @return array<string, QuoteRevision> podle ID nabídky
+     */
+    public static function latestOf(array $quoteIds): array
+    {
+        $latest = [];
+        $revisions = QuoteRevision::query()->select(DB::raw('distinct on (quote_id) quote_revisions.*'))
+            ->whereIn('quote_id', $quoteIds)->whereNotNull('sent_at')->orderBy('quote_id')->orderByDesc('revision_no')->get();
+        foreach ($revisions as $revision) {
+            $latest[$revision->quote_id] = $revision;
+        }
+
+        return $latest;
     }
 
     /**

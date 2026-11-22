@@ -15,6 +15,7 @@ use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemState;
+use App\Domain\Quotes\SentQuotes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -24,7 +25,7 @@ use Illuminate\Database\Eloquent\Model;
  * a ve `status` stav položky: nepotvrzená je odlišená, zákazníkovi z ní parťák
  * nic neřekne (CONTEXT: Ceník).
  *
- * TODO(#1295): počet použití položky v nabídkách zatím nikdo nepočítá, do řádku ani čtení proto nepatří.
+ * Celá položka nese i `quotes_count`, v kolika nabídkách s odeslanou verzí je (#1295, počítá se dotazem).
  * TODO(#523): pracovník bez práva na finance ceník zatím čte jako každý člen; omezení přijde
  * s rolemi.
  *
@@ -87,6 +88,7 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
             'vat_code' => $item->vat_code,
             'state' => $item->state->value,
             'origin' => $item->origin->value,
+            'quotes_count' => SentQuotes::priceListUses([$item->id])[$item->id] ?? 0,
         ];
     }
 
@@ -123,7 +125,12 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
         return $records;
     }
 
-    /** Podtitul je cena v jednotce položky („350 Kč/m²“). */
+    /**
+     * Podtitul je cena v jednotce položky („350 Kč/m²“).
+     *
+     * TODO(#67): řádek ceníku má dostat „použito N×“ přes {@see SentQuotes::priceListUses()} pro celou stránku;
+     * zatím je počet jen v celé položce (`read`).
+     */
     private function row(PriceListItem $item): RecordRow
     {
         return new RecordRow(

@@ -8,6 +8,7 @@ use Tests\Support\Arch\RegistryModules;
 test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů', function () {
     // Jinak jsou varianty v podsložkách složky registru a jádrem je zbytek domény.
     $modulePaths = [
+        'Contacts/Classification/ContactClassifier.php' => 'Classification/Rules',
         'Evals/Cases/CaseKinds.php' => 'Kinds',
         'Files/Scanning/VirusScanners.php' => 'Scanning/Scanners',
         'Proposals/Types/Question/QuestionContents.php' => 'Contents',
@@ -19,6 +20,7 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
         'Assistant/Modes/Watcher/Cues/Guards/CueGuards.php' => 'Assistant/Modes/Watcher/Cues',
         'Assistant/Tools/Remember/Subjects/RememberSubjects.php' => 'Assistant/Tools/Remember',
         'Assistant/Tools/ReplyCustomer/Claims/ClaimKinds.php' => 'Assistant/Tools/ReplyCustomer',
+        'Assistant/Tools/SendCustomerTemplate/Offers/TemplateOffers.php' => 'Assistant/Tools/SendCustomerTemplate',
         'Drawer/Records/Jobs/Sentences/JobSentences.php' => 'Drawer/Records/Jobs',
         'Evals/Kinds/Turn/Fixtures/Fixtures.php' => 'Evals/Kinds/Turn',
         'Evals/Kinds/Turn/Outcome/OutcomeChecks.php' => 'Evals/Kinds/Turn',

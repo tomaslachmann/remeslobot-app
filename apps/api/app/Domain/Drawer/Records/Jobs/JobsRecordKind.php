@@ -198,10 +198,11 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
     {
         [$from, $until] = $query->period($timezone);
 
-        foreach ([FilterSchema::PERSON => 'customer_person_id', self::STATUS => 'status'] as $filter => $column) {
-            if ($query->filter($filter) !== null) {
-                $records->where($column, $query->filter($filter));
-            }
+        if (($person = $query->personId()) !== null) {
+            $records->where('customer_person_id', $person);
+        }
+        if ($query->filter(self::STATUS) !== null) {
+            $records->where('status', $query->filter(self::STATUS));
         }
         if ($query->filter(self::STATE) !== null) {
             $open = $this->openStatuses();
@@ -266,7 +267,8 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
 
     /**
      * Co o zakázce ukáže řádek výpisu i hlavička detailu: větu stavu z registru vět, průběh
-     * z domluvených termínů a nabídku bez odpovědi. Uzavřená zakázka větu ani průběh nemá; odznak
+     * z domluvených termínů a nabídku bez odpovědi. Uzavřená zakázka větu, průběh ani nabídku nemá (i když
+     * nabídka visí ve stavu `sent`, na zákazníka už nic nečeká, #1295); odznak
      * hotové, ztracené a zrušené zakázky je otevřená otázka zakladatele a aplikace u ní ukáže
      * slovo stavu. Průběh má každá otevřená zakázka s domluveným termínem, i nabídnutá se
      * zaměřením (zakladatel 10. 11. 2026: „I domluvená a nabídnutá“). Průběh je jen pro aplikaci:
@@ -284,8 +286,8 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
         return [
             'sentence' => $closed ? null : $this->sentences->of($facts),
             'progress' => new AppOnly($closed ? null : JobProgress::of($facts->plannedParts, $now, $timezone)),
-            'quoted_at' => $facts->quotedAt === null ? null : IsoTimeRange::instantIn($facts->quotedAt, $timezone),
-            'muted' => UnansweredQuote::muted($facts, $now, $timezone),
+            'quoted_at' => $closed || $facts->quotedAt === null ? null : IsoTimeRange::instantIn($facts->quotedAt, $timezone),
+            'muted' => ! $closed && UnansweredQuote::muted($facts, $now, $timezone),
         ];
     }
 }

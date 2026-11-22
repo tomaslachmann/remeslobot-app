@@ -77,6 +77,7 @@ it('změněný doklad v řetězu ověření pečetí najde', function (string $s
     'odběratel' => ["update documents set buyer_snapshot = jsonb_set(buyer_snapshot, '{name}', '\"Jiný\"') where id = ?"],
     'dodavatel' => ["update documents set supplier_snapshot = jsonb_set(supplier_snapshot, '{ico}', '\"12345678\"') where id = ?"],
     'den plnění' => ['update documents set taxable_date = taxable_date + 1 where id = ?'],
+    'den vystavení' => ['update documents set issue_date = issue_date + 1 where id = ?'],
     'okamžik vystavení' => ["update documents set issued_at = issued_at - interval '1 second' where id = ?"],
     'opravovaný doklad' => ['update documents set original_document_id = null where id = ?'],
     'číslo' => ['update documents set number = number + 10 where id = ?'],

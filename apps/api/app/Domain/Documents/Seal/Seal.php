@@ -14,7 +14,7 @@ use stdClass;
  * pořadím v řetězu firmy a pečetí předchozího dokladu. Změněný doklad má jiný otisk a chybějící doklad přeruší
  * řetěz; ověřuje to {@see SealChain}.
  *
- * Do otisku jde obsah dokladu: číslo, typ, rok řady, okamžik vystavení, den plnění, základ ceny, opravovaný
+ * Do otisku jde obsah dokladu: číslo, typ, rok řady, okamžik a den vystavení, den plnění, základ ceny, opravovaný
  * doklad, dodavatel, odběratel, součty a položky. Přiřazení k zakázce v něm není (ADR 0003: neměnnost se týká
  * obsahu dokladu, ne jeho přiřazení k zakázce).
  *
@@ -26,7 +26,7 @@ final class Seal
     public const string LOCK = 'document_seal';
 
     /**
-     * @param  array{id: string, doc_type: string, year: int, number: int, issued_at: DateTimeInterface, taxable_date: string, price_basis: string, original_document_id: string|null, supplier_snapshot: array<string, mixed>, buyer_snapshot: array<string, mixed>, totals: array<string, mixed>, seal_no: int}  $document
+     * @param  array{id: string, doc_type: string, year: int, number: int, issued_at: DateTimeInterface, taxable_date: string, issue_date: string, price_basis: string, original_document_id: string|null, supplier_snapshot: array<string, mixed>, buyer_snapshot: array<string, mixed>, totals: array<string, mixed>, seal_no: int}  $document
      * @param  string|null  $previous  pečeť předchozího dokladu firmy; `null` u prvního
      */
     public static function hash(array $document, ?string $previous): string

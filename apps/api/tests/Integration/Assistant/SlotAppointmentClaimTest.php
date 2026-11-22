@@ -4,7 +4,6 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Script\Script;
-use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\DatedTopic\DatedTopicClaim;
@@ -25,12 +24,12 @@ use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use App\Support\Time\TimeRange;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\ScriptClock;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -57,22 +56,7 @@ beforeEach(function () {
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake();
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
-    // Tah bere „teď“ z hodin databáze, které `travelTo` neposune; volné časy na něm závisí. Schválení
-    // karty jde z hodin aplikace, proto ho tohle nepřibíjí a `travelTo` ho posune.
-    app()->extend(Script::class, fn (Script $script) => new readonly class($script) implements Script
-    {
-        public function __construct(private Script $script) {}
-
-        public function for(string $companyId, ?string $personId, string $channel, CarbonImmutable $now): ScriptContent
-        {
-            return $this->script->for($companyId, $personId, $channel, Appointments::at('2026-11-09 10:00'));
-        }
-
-        public function forApproval(string $companyId, ?string $personId, string $channel, CarbonImmutable $now): ScriptContent
-        {
-            return $this->script->forApproval($companyId, $personId, $channel, $now);
-        }
-    });
+    ScriptClock::pin(Appointments::at('2026-11-09 10:00'));
 });
 
 afterEach(function () {

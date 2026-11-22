@@ -44,6 +44,18 @@ final class UnmergedPerson
     }
 
     /**
+     * Člověk bez zámku, sloučený odmítnutý: jen tam, kde akce o sloučení ví už z jiného zámku, a zámek člověka by
+     * tak jen obrátil pořadí „člověk před místností“. Místnost sloučeného přesměrovává jen sloučení pod zámkem téže
+     * místnosti, takže po jejím zámku je sloučení potvrzené (`UnassignRoom`).
+     *
+     * @throws Rejection
+     */
+    public static function find(string $personId): Person
+    {
+        return self::unmerged(AggregateLookup::find(Person::class, $personId));
+    }
+
+    /**
      * Výsledný člověk pro záznam o tom, co už se stalo (nabídka v odeslané zprávě): sloučeného
      * přesměruje, neodmítne. Zamkne `FOR SHARE` člověka z ID a pak konec viditelné cesty sloučení
      * ({@see PersonMerge::currentId()}); mezilehlé lidi nezamyká, jsou už sloučení a nic se na nich
@@ -52,8 +64,8 @@ final class UnmergedPerson
      * Pořadí zámků je po cestě sloučení (sloučený, pak výsledný). `MergePersons` ale zamyká oba lidi
      * podle ID dřív, než zkontroluje `anyMerged`: opakované sloučení téže dvojice během jednoho zápisu
      * může skončit deadlockem jedné strany. Data se tím neztratí.
-     * TODO(#1113): v D3b zamknout člověka před místností už v `QueueMessage`. Odpověď s nabídkou dnes
-     * drží zámek místnosti dřív než člověka, sloučení místností (#1307) zamyká obráceně.
+     * Odchozí zpráva zamyká takhle zákazníka místnosti před místností (`QueueMessage`), ve stejném pořadí
+     * jako sloučení (lidé, pak místnosti, #1307).
      */
     public static function shareCurrent(string $personId): Person
     {
@@ -63,6 +75,34 @@ final class UnmergedPerson
         }
 
         return $person;
+    }
+
+    /**
+     * Výslední lidé k více ID najednou ({@see self::shareCurrent()} pro zápis, který odkazuje na víc lidí, třeba
+     * příjem s autorem a člověkem místnosti). Bez zámku zjistí výsledné lidi a zamkne je `FOR SHARE` v pořadí podle
+     * ID, stejně jako sloučení; už sloučené ID nezamyká, sloučení je nevratné. Po zámcích výsledné lidi přečte
+     * znovu a když se mezitím někdo sloučil, zamkne i nové výsledné. Pořadí podle ID platí jen v prvním kole: nové
+     * výsledné z dalšího kola se zamyká až po už zamčených, i když má nižší ID (řádkový zámek uvnitř transakce bez
+     * savepointu uvolnit nejde). Deadlock tím hrozí jen při dalším souběžném sloučení nového výsledného, stejně
+     * jako u opakovaného sloučení v {@see self::shareCurrent()}; data se neztratí.
+     *
+     * @param  list<string>  $personIds
+     * @return array<string, Person> výsledný člověk podle ID ze vstupu (malými písmeny)
+     */
+    public static function shareCurrentMany(array $personIds): array
+    {
+        $ids = array_values(array_unique(array_map(strtolower(...), $personIds)));
+        $locked = [];
+        do {
+            $current = array_combine($ids, array_map(PersonMerge::currentId(...), $ids));
+            $pending = array_values(array_diff(array_unique($current), array_keys($locked)));
+            sort($pending, SORT_STRING);
+            foreach ($pending as $id) {
+                $locked[$id] = AggregateLookup::shared(Person::class, $id);
+            }
+        } while ($pending !== []);
+
+        return array_map(fn (string $id) => $locked[$id], $current);
     }
 
     /** @throws Rejection */

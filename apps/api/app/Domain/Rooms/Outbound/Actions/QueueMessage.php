@@ -9,6 +9,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Company\Company;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Channels\Channels;
@@ -84,11 +85,18 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         $room = AggregateLookup::find(Room::class, $this->roomId);
         // Nastavení před místností: okno se čte pod sdíleným zámkem, změna nastavení počká (L-2).
         OutboundSettingsLock::shared($context);
-        // TODO(#1113): v D3b zamknout zákazníka místnosti (`UnmergedPerson::shareCurrent`) před místností, ve stejném
-        // pořadí jako sloučení lidí; jinak odpověď s nabídkou (`RecordTimeOffers`) a sloučení místností skončí deadlockem.
+        // Zákazník místnosti před místností, ve stejném pořadí jako sloučení lidí (lidé, pak místnosti, #1113). Odpověď
+        // s nabídkou zamyká člověka i v `RecordTimeOffers`; bez zámku tady by držela místnost a čekala na člověka, zatímco
+        // sloučení drží člověka a čeká na místnost. Sloučeného zákazníka zpráva neodmítne, vede za ním na výsledného.
+        $customer = RoomCustomer::of($room->id);
+        $locked = $customer === null ? null : UnmergedPerson::shareCurrent($customer)->id;
         RoomRecords::lock($context, $room);
         $room->refresh();
         $room = RoomRecords::lockCurrent($context, $room);
+        // Přiřazení místnosti bez člověka mezi čtením zákazníka a zámkem: člověk by se zamykal až po místnosti.
+        if ($room->person_id !== $locked) {
+            throw new Rejection(RefuseOutbound::ROOM_ASSIGNED, 'Místnost mezitím dostala člověka, odpověď neodejde.');
+        }
 
         // Pod zámkem místnosti: vrácení je buď hotové a odpověď tahu, který předběhlo, neodejde, nebo počká na ni (#692).
         $turnId = TurnKey::turnId($this->idempotencyKey);

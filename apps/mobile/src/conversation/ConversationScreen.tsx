@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
+import { personHref } from '@/drawer/sections/people/personHref';
 import { useReaderGender } from '@/session/useReaderGender';
 import { useStartAtNewest } from '@/room/messages/scroll/useStartAtNewest';
 import { AskBar } from '@/ui/bar/AskBar';
@@ -17,6 +18,8 @@ import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
 import { useFailuresInView } from './failures/useFailuresInView';
 import { PIN_INSET, usePinnedCard } from './pinned/usePinnedCard';
+import { AttachedCard } from './proposals/reply/AttachedCard';
+import { useCardReply } from './proposals/reply/useCardReply';
 import { useProposals } from './proposals/useProposals';
 import { isSpeaking } from './rows/cardReveal';
 import { conversationRows, renderRow, shownProposals, type ConversationRow } from './rows/conversationRows';
@@ -44,7 +47,6 @@ function Conversation({ userId, companyId }: Props) {
   // Místnost rozhovor překryje, ale Stack ho nechá připojený: co se děje pod ní, čtenář nevidí ani neslyší.
   const focused = useIsFocused();
   const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, thinking, loading, error, clearSendError, explainBusy, send, seen, supersededToday, retry, loadOlder } = useConversation(userId, companyId);
-  const { shownText, waiting, onChangeText, submit } = useComposer(send, clearSendError, explainBusy);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
   const [now] = useState(() => new Date());
   const startAtNewest = useStartAtNewest<ConversationRow>(noop);
@@ -52,6 +54,9 @@ function Conversation({ userId, companyId }: Props) {
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
   const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null, focused, supersededToday);
+  // Karta, ke které se odpovídá (7j): text z lišty je odpověď na ni, jinak zpráva Báře.
+  const reply = useCardReply(proposals, cards);
+  const { shownText, waiting, onChangeText, submit } = useComposer(reply.send ?? send, clearSendError, explainBusy);
   const allRows = useMemo(
     () => (pages ? placeThinking(conversationRows(pages, draft, settledSeq, proposals, isNew, liveTurns), pages, thinking) : []),
     [pages, draft, settledSeq, proposals, isNew, liveTurns, thinking],
@@ -76,6 +81,7 @@ function Conversation({ userId, companyId }: Props) {
   const openRoom = (room: string) => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room } });
   const openSection = (section: DrawerSectionName) =>
     router.navigate({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section } });
+  const openPerson = (person: string) => router.navigate(personHref(companyId, person));
   // List šuplíku vyjede přes rozhovor: vytažená klávesnice by zůstala trčet nad ním, proto ji pilulka zavře.
   const openDrawer = () => {
     Keyboard.dismiss();
@@ -123,7 +129,7 @@ function Conversation({ userId, companyId }: Props) {
                 style={[styles.fill, startAtNewest.style]}
                 data={rows}
                 keyExtractor={(row) => row.key}
-                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: cards, openRoom, openSection, anchorCard: pinned.anchorCard, reader })}
+                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: cards, openRoom, openSection, openPerson, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf })}
                 ListHeaderComponent={
                   previous ? (
                     <Pressable accessibilityRole="button" onPress={loadOlder} style={styles.previous}>
@@ -146,6 +152,7 @@ function Conversation({ userId, companyId }: Props) {
             </View>
           ) : null}
           <View style={styles.bar}>
+            {reply.attached ? <AttachedCard onDetach={reply.detach} disabled={reply.busy} /> : null}
             <AskBar
               kind="conversation"
               voice="idle"
@@ -174,5 +181,5 @@ const styles = StyleSheet.create({
   previous: { alignSelf: 'center', justifyContent: 'center', minHeight: minimumTouchTarget },
   previousLine: { ...typography.callout, ...textColorStyle(colors.text.inkSoft) },
   error: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },
-  bar: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },
+  bar: { paddingHorizontal: spacing.l, paddingBottom: spacing.s, gap: spacing.s },
 });

@@ -12,6 +12,7 @@ use App\Domain\Company\CompanyServiceProvider;
 use App\Domain\Contacts\ContactsServiceProvider;
 use App\Domain\Conversation\ConversationServiceProvider;
 use App\Domain\Crystallization\CrystallizationServiceProvider;
+use App\Domain\CustomerPortal\CustomerPortalServiceProvider;
 use App\Domain\Documents\DocumentsServiceProvider;
 use App\Domain\Drawer\DrawerServiceProvider;
 use App\Domain\Evals\EvalsServiceProvider;
@@ -52,6 +53,7 @@ return [
     ContactsServiceProvider::class,
     PriceListServiceProvider::class,
     JobsServiceProvider::class,
+    CustomerPortalServiceProvider::class,
     QuotesServiceProvider::class,
     DocumentsServiceProvider::class,
     AppointmentsServiceProvider::class,

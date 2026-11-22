@@ -8,6 +8,8 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Rejection;
+use App\Domain\People\Merge\PersonMerge;
+use App\Domain\People\PersonCustomer;
 use Closure;
 use LogicException;
 
@@ -60,6 +62,10 @@ final readonly class RiskPolicy
      * {@see VerdictCeiling::scopeRefusal()}), ne pro typ a zákazníka, kterého brána dostala od
      * nástroje. Akce, která zákazníka nedeklaruje ani nenese {@see ConcernsNoCustomer}, povolení
      * oblasti nedostane (fail-closed, review #348 S3): pod stropem z brány projde jen jako volná.
+     *
+     * Rozsah stropu sloučeného člověka (brána rozhodla před sloučením) vede na výsledného, stejně jako zákazník akce
+     * ({@see PersonCustomer}): akci se starým ID pak odmítne až stráž kódem `person_merged` s výsledným, ne
+     * `outside_ceiling_scope` (#1113). Jádro stropu zákazníka dál porovnává přesně.
      */
     public function ceilingRefusal(Actor $actor, Action $action): ?Rejection
     {
@@ -71,7 +77,10 @@ final readonly class RiskPolicy
             $customerId = $action->customerId();
             $decision = $this->decide($actor, $action::class, $customerId);
 
-            return $ceiling->scopeRefusal($decision, $customerId) ?? $ceiling->refusal($decision);
+            $scope = $ceiling->personId === null ? null : PersonMerge::currentId($ceiling->personId);
+            $inScope = $customerId !== null && $scope === strtolower($customerId) ? $ceiling->personId : $customerId;
+
+            return $ceiling->scopeRefusal($decision, $inScope) ?? $ceiling->refusal($decision);
         }
 
         return $ceiling->refusal($action instanceof ConcernsNoCustomer

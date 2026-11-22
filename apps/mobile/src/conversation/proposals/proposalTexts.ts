@@ -1,4 +1,3 @@
-import { gendered, ungendered, type ByGender } from '@/text/byGender';
 import type { ProposalType } from './proposalModule';
 
 const forCustomer = 'Pro zákazníka';
@@ -6,13 +5,13 @@ const forCustomer = 'Pro zákazníka';
 /**
  * Texty návrhů v rozhovoru na jednom místě. „Ke schválení“, „Schválit“, „Ještě ne.“ a „Dobře.“ jsou
  * z návrhu (16b, 9a), „Jiný čas“ a „Odmítnout“ z 28a, „Potvrdit“ z ticketu. Věty otázek jsou volby
- * agenta k #171: návrh a kontrakt je nemají, server posílá jen odkazy. Popisky řádků srážky
- * rozhodl zakladatel 7. 11. 2026. „Uvolnit“, „Ještě počkat“, „Zapamatovat“ a „Zahodit“ jsou
- * z `CONTEXT.md`, věta o víkendu ze serveru (`WeekendRemindersContent`). „Poslat i tak“ a „Neposílat“
- * u stropu zpráv rozhodl zakladatel 7. 11. 2026, otázka za větou je volba agenta k #665 podle
- * `approval.resendAnyway`. „Otevřít místnost“ je z #547 a z plánu fází (fáze 3); návrh tu volbu nekreslí.
- * Co věty a volby říkají o tom, kdo čte, je v rodě jeho účtu („nabídla“, „Rozhodnu sama.“; bez rodu
- * dosavadní tvar), rozhodnutí zakladatele 11. 11. 2026 (#992).
+ * agenta k #171: návrh a kontrakt je nemají, server posílá jen odkazy. „Uvolnit“, „Ještě počkat“,
+ * „Zapamatovat“ a „Zahodit“ jsou z `CONTEXT.md`, věta o víkendu ze serveru (`WeekendRemindersContent`).
+ * „Poslat i tak“ a „Neposílat“ u stropu zpráv rozhodl zakladatel 7. 11. 2026, otázka za větou je
+ * volba agenta k #665 podle `approval.resendAnyway`. „Otevřít místnost“ je z #547 a z plánu fází (fáze 3);
+ * návrh tu volbu nekreslí.
+ * Co věty a volby říkají o tom, kdo čte, je v rodě jeho účtu (bez rodu dosavadní tvar), rozhodnutí
+ * zakladatele 11. 11. 2026 (#992).
  */
 export const proposalTexts = {
   /** Co řekne čtečka, když návrh přijde, až když je rozhovor otevřený. */
@@ -37,6 +36,16 @@ export const proposalTexts = {
   /** Stopa nahrazené otázky, znění z `CONTEXT.md` (Nahrazení otázky). */
   replaced: 'Staženo, nahrazeno novější otázkou.',
   answered: (choice: string) => `Tvoje odpověď: ${choice}`,
+  /**
+   * Karta, ke které se odpovídá (7j, #1084). Nápověda drží slova návrhu 7j („připne se k tvé odpovědi“),
+   * proužek a křížek „připnutou kartu“ neříkají: to je od #650 karta nahoře v rozhovoru. Znění je volba agenta.
+   */
+  reply: {
+    attachHint: 'Připne kartu k tvé odpovědi. Co napíšeš, bude patřit jí.',
+    detachHint: 'Pustí kartu z tvé odpovědi.',
+    attached: 'Odpovídáš na vybranou kartu.',
+    detach: 'Pustit kartu z odpovědi',
+  },
   notice: { acknowledge: 'Dobře.' },
   approval: {
     title: 'Ke schválení',
@@ -66,22 +75,6 @@ export const proposalTexts = {
     held: 'Teď podrženo:',
     proposed: 'Nový čas:',
     confirm: 'Potvrdit',
-  },
-  appointmentCollision: {
-    sentence: {
-      appointment_collision: ungendered('Dva zákazníci chtějí stejný čas. Navrhuju ho nechat prvnímu a druhému nabídnout jiný.'),
-      appointment_offer_collision: gendered(
-        'Zákazník chce čas, který jsi už nabídla někomu jinému. Navrhuju nechat platit tvoji nabídku a jemu nabídnout jiný.',
-        'Zákazník chce čas, který jsi už nabídl někomu jinému. Navrhuju nechat platit tvoji nabídku a jemu nabídnout jiný.',
-      ),
-    } satisfies Record<'appointment_collision' | 'appointment_offer_collision', ByGender<string>>,
-    title: 'Stejný čas',
-    kept: 'Čas zůstane',
-    offered: 'Nabídnu jiný čas',
-    released: 'Uvolním termín',
-    alternatives: 'Jiné časy',
-    accept: 'Souhlasím',
-    decline: gendered('Rozhodnu sama.', 'Rozhodnu sám.'),
   },
   /** Řešení srážky od Báry (#352); popisky jsou volba agenta, celé UX patří do fáze 17. */
   collisionResolution: {

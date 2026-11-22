@@ -1,0 +1,155 @@
+<?php
+
+use App\Domain\Actions\Outcome;
+use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\Question\Contents\CollisionResolution\CollisionResolutionContent;
+use App\Domain\Proposals\Types\Question\DecisionTopic;
+use App\Support\Time\IsoTimeRange;
+use App\Support\Time\Timezone;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\CollisionTurns;
+use Tests\Support\Assistant\HoldTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Proposals;
+
+/*
+ * Karta řešení srážky (#352, review #1322 S1, S2 a L3): k jedné srážce čeká nejvýš jedna karta, ať ji založilo myšlení
+ * nad místností kteréhokoli ze zákazníků, a cizí karta termínu v místnosti ji neblokuje; karta se stáhne, když se
+ * změní kterýkoli z jejích dvou termínů; obsah pustí jen kroky, které strany srážky vyrábějí, na termíny karty v její
+ * verzi. Řešení, které nejde, kartu nezaloží a model se dozví proč. „Teď“ je pondělí 9. 11. 2026 10:00.
+ */
+
+uses(CleanDatabase::class);
+
+afterEach(fn () => Turns::repairInserts());
+
+beforeEach(function () {
+    Queue::fake();
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $this->a = Appointments::scene();
+    $this->b = $this->a->otherCustomer('602111222');
+    $this->contested = Appointments::slot('2026-11-11 09:00');
+    $this->roomB = HoldTurns::room($this->b);
+    $this->first = $this->a->held($this->a->customer(), $this->contested);
+    $this->second = $this->b->held($this->b->customer(), $this->contested);
+});
+
+/** Karta „čas dostane A, B o něj přijde“ z myšlení nad místností B. */
+function collisionCard(object $test): void
+{
+    CollisionTurns::resolve($test->a->company, $test->roomB, ['appointment_id' => $test->first, 'other_appointment_id' => $test->second, 'reason' => 'Nováková byla první.']);
+}
+
+/** Obsah karty se zadaným příkazem nad termíny scény. */
+function collisionPayload(object $test, array $command, array $overrides = []): array
+{
+    return [
+        'kind' => CollisionResolutionContent::NAME, 'text' => 'Čas dostane Nováková.', 'reason' => 'Byla první.',
+        'appointment_id' => $test->first, 'version' => 1, 'other_appointment_id' => $test->second, 'other_version' => 1,
+        'command' => $command, ...$overrides,
+    ];
+}
+
+it('myšlení nad místností druhého zákazníka k téže srážce druhou kartu nezaloží a dostane tu čekající', function () {
+    collisionCard($this);
+    [$card] = CollisionTurns::cards($this->a->company);
+
+    $result = CollisionTurns::resolve($this->a->company, HoldTurns::room($this->a), ['appointment_id' => $this->second, 'other_appointment_id' => $this->first, 'reason' => 'Dvořák spěchá.']);
+
+    expect($result)->toStartWith(sprintf(ProposeCollisionResolutionTool::ALREADY_PROPOSED, $card->id, $card->payload['text']))
+        ->and(CollisionTurns::cards($this->a->company))->toHaveCount(1);
+});
+
+it('cizí karta termínu v místnosti návrh řešení srážky neblokuje', function () {
+    $foreign = Proposals::raise($this->a->company, 'question', ['kind' => 'text', 'text' => 'Kdy přijet k druhé zakázce?', DecisionTopic::FIELD => DecisionTopic::WORK_DATE], $this->roomB);
+
+    collisionCard($this);
+
+    expect($foreign->outcome)->toBe(Outcome::Ok)
+        ->and(CollisionTurns::cards($this->a->company))->toHaveCount(1);
+});
+
+it('karta se stáhne, když se změní kterýkoli z jejích termínů', function (Closure $change) {
+    collisionCard($this);
+    [$card] = CollisionTurns::cards($this->a->company);
+
+    $change($this);
+    Turns::drainEvents();
+
+    expect(Proposals::load($this->a->company, $card->id)->status)->toBe(ProposalStatus::Withdrawn);
+})->with([
+    'poražený skončí' => [fn (object $t) => Appointments::ok($t->b->decline($t->b->tradesman(), $t->second))],
+    'poražený dostane nový čas' => [fn (object $t) => Appointments::ok($t->b->propose($t->b->customer(), $t->second, Appointments::slot('2026-11-13 10:00')))],
+    'vítěz dostane nový čas' => [fn (object $t) => Appointments::ok($t->a->propose($t->a->customer(), $t->first, Appointments::slot('2026-11-12 10:00')))],
+    'vítěz skončí' => [fn (object $t) => Appointments::ok($t->a->decline($t->a->tradesman(), $t->first))],
+]);
+
+it('accept na kartě nad starou verzí termínu skončí failed a nic nezmění', function () {
+    // Karta vznikla nad verzí 1, A se mezitím posunul; stažení karty konzumentem ještě neproběhlo.
+    Appointments::ok($this->a->propose($this->a->customer(), $this->first, Appointments::slot('2026-11-11 09:30')));
+    $moved = [$this->a->load($this->first)->state, $this->a->load($this->first)->version];
+    $raised = Proposals::raise($this->a->company, 'question', collisionPayload($this, ['type' => 'confirm_appointment', 'input' => ['appointment_id' => $this->first, 'version' => 1]]), $this->roomB);
+    $card = Proposals::load($this->a->company, (string) $raised->data['proposal_id']);
+
+    CollisionTurns::answer($this->a, $card, ['option' => 'accept']);
+
+    expect(Proposals::load($this->a->company, $card->id)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and([$this->a->load($this->first)->state, $this->a->load($this->first)->version])->toBe($moved)
+        ->and($moved[0])->toBe(AppointmentState::AwaitingTradesman);
+});
+
+it('obsah karty pustí jen kroky stran srážky na termíny karty v její verzi', function (Closure $payload) {
+    $elsewhere = $this->b->held($this->b->customer(), Appointments::slot('2026-11-12 13:00'));
+
+    $result = Proposals::raise($this->a->company, 'question', $payload($this, $elsewhere), $this->roomB);
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data['code'] ?? null)->toBe('invalid_payload')
+        ->and(CollisionTurns::cards($this->a->company))->toBe([]);
+})->with([
+    'krok na termín mimo srážku' => [fn (object $t, string $elsewhere) => collisionPayload($t, ['type' => 'confirm_appointment', 'input' => ['appointment_id' => $elsewhere, 'version' => 1]])],
+    'příkaz, který strany nevyrábějí' => [fn (object $t) => collisionPayload($t, ['type' => 'decline_appointment', 'input' => ['appointment_id' => $t->first, 'version' => 1]])],
+    'krok v jiné verzi než karta' => [fn (object $t) => collisionPayload($t, ['type' => 'confirm_appointment', 'input' => ['appointment_id' => $t->first, 'version' => 2]])],
+    'vítěz mimo kartu' => [fn (object $t, string $elsewhere) => collisionPayload($t, ['type' => 'release_lost_collision', 'input' => ['appointment_id' => $t->second, 'version' => 1, 'winner_appointment_id' => $elsewhere]])],
+    'stejný termín dvakrát' => [fn (object $t) => collisionPayload($t, ['type' => 'confirm_appointment', 'input' => ['appointment_id' => $t->first, 'version' => 1]], ['other_appointment_id' => $t->first])],
+    'druhý krok řetězu mimo srážku' => [fn (object $t, string $elsewhere) => collisionPayload($t, ['type' => 'chain', 'input' => ['steps' => [
+        ['type' => 'confirm_appointment', 'input' => ['appointment_id' => $t->first, 'version' => 1]],
+        ['type' => 'release_appointment', 'input' => ['appointment_id' => $elsewhere, 'version' => 1]],
+    ]]])],
+]);
+
+it('řešení, které nejde, kartu nezaloží a model se dozví proč', function (Closure $input, string $reason) {
+    $elsewhere = $this->b->held($this->b->customer(), Appointments::slot('2026-11-12 13:00'));
+
+    $result = CollisionTurns::resolve($this->a->company, $this->roomB, $input($this, $elsewhere));
+
+    expect($result)->toStartWith('Nic se nenavrhlo: ')
+        ->and($result)->toContain($reason)
+        ->and(CollisionTurns::cards($this->a->company))->toBe([]);
+})->with([
+    'termíny se nekryjí' => [fn (object $t, string $elsewhere) => ['appointment_id' => $t->first, 'other_appointment_id' => $elsewhere, 'reason' => 'Proto.'], 'nekryjí'],
+    'stejný termín' => [fn (object $t) => ['appointment_id' => $t->first, 'other_appointment_id' => $t->first, 'reason' => 'Proto.'], 'dvě různá ID'],
+    'jméno místo ID' => [fn (object $t) => ['appointment_id' => $t->first, 'other_appointment_id' => 'Dvořák', 'reason' => 'Proto.'], 'dvě různá ID'],
+    'nabízený čas drží A' => [fn (object $t) => [
+        'appointment_id' => $t->first, 'other_appointment_id' => $t->second, 'reason' => 'Proto.',
+        'other_time' => [IsoTimeRange::toFieldsIn($t->contested, Timezone::fromName(Appointments::TIMEZONE))],
+    ], 'drží jiný čekající termín'],
+    'chybí důvod' => [fn (object $t) => ['appointment_id' => $t->first, 'other_appointment_id' => $t->second, 'reason' => ' '], 'chybí reason'],
+    'termín, který už nečeká' => [function (object $t) {
+        Appointments::ok($t->a->confirm($t->a->tradesman(), $t->first));
+
+        return ['appointment_id' => $t->first, 'other_appointment_id' => $t->second, 'reason' => 'Proto.'];
+    }, 'už nečeká'],
+    'špatný tvar other_time' => [fn (object $t) => [
+        'appointment_id' => $t->first, 'other_appointment_id' => $t->second, 'reason' => 'Proto.', 'other_time' => [['starts_at' => 'pátek dopoledne', 'ends_at' => 'pátek poledne']],
+    ], 'other_time potřebuje části'],
+    'jiný čas o dvou částech pro zaměření' => [fn (object $t) => [
+        'appointment_id' => $t->first, 'other_appointment_id' => $t->second, 'reason' => 'Proto.',
+        'other_time' => [IsoTimeRange::toFieldsIn(Appointments::slot('2026-11-13 10:00'), Timezone::fromName(Appointments::TIMEZONE)), IsoTimeRange::toFieldsIn(Appointments::slot('2026-11-13 13:00'), Timezone::fromName(Appointments::TIMEZONE))],
+    ], 'Zaměření je jeden úsek v jednom dni.'],
+]);

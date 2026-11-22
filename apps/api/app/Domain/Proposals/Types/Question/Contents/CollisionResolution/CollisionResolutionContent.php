@@ -16,14 +16,18 @@ use LogicException;
 
 /**
  * Návrh řešení srážky dvou zákazníků od Hlídače (#352, rozhodnutí orchestrátora 22. 11. 2026, D1 a volba A):
- * `{"kind": "collision_resolution", "text": …, "appointment_id": …, "other_appointment_id": …, "command": {"type": …,
- * "input": {…}}}`. `appointment_id` sporný čas dostane, `other_appointment_id` o něj přijde; `text` je věta karty
- * složená z kroků a důvod od modelu. `command` je přesně schválené řešení: jeden odložený příkaz termínu, nebo
- * řetěz dvou ({@see StepwiseCommand}).
+ * `{"kind": "collision_resolution", "text": …, "reason": …, "appointment_id": …, "version": …, "other_appointment_id": …,
+ * "other_version": …, "command": {"type": …, "input": {…}}}`. `appointment_id` sporný čas dostane, `other_appointment_id`
+ * o něj přijde, oba ve verzi, nad kterou karta vznikla. `text` je věta karty, kterou složil kód z kroků (co se po
+ * souhlasu provede), `reason` důvod od modelu, který kód neověřuje (ADR 0041). `command` je přesně schválené řešení:
+ * jeden odložený příkaz termínu, nebo řetěz dvou ({@see StepwiseCommand}).
  *
  * `accept` provede `command`, `decline` nic. Vlastní slova řemeslníka („dej to Dvořákovi“) nic neprovedou: otázka
- * z myšlení ho probudí (#1178) a myšlení navrhne upravené řešení. Kód hlídá jen, že kroky jdou na termíny karty,
- * takže návrh nezmění termín jiného zákazníka mimo schválení.
+ * z myšlení ho probudí (#1178) a myšlení navrhne upravené řešení. Kód hlídá, že každý krok je jeden z příkazů, které
+ * strany srážky vyrábějí ({@see self::STEP_COMMANDS}), jde na termín karty v její verzi a vítěz prohrané srážky je
+ * druhý termín karty, takže návrh nezmění termín jiného zákazníka mimo schválení. Karta přestane platit, když se
+ * kterýkoli z obou termínů změní (stáhne ji `StaleQuestions` podle `appointment_id`/`version`
+ * a `other_appointment_id`/`other_version`).
  */
 final readonly class CollisionResolutionContent extends QuestionContentModule
 {
@@ -32,6 +36,12 @@ final readonly class CollisionResolutionContent extends QuestionContentModule
     private const string ACCEPT = 'accept';
 
     private const string DECLINE = 'decline';
+
+    /** Příkazy, které strany srážky vyrábějí: potvrzení podržení, ztráta srážky, stažení nabídky, jiný čas. */
+    public const array STEP_COMMANDS = ['confirm_appointment', 'release_lost_collision', 'release_appointment', 'propose_appointment_time'];
+
+    /** Řetěz dvou kroků příkazu. */
+    private const string CHAIN = 'chain';
 
     public function __construct(private DeferredCommands $commands) {}
 
@@ -45,21 +55,28 @@ final readonly class CollisionResolutionContent extends QuestionContentModule
         return PayloadSchema::object([
             'kind' => PayloadSchema::names(self::NAME),
             'text' => PayloadSchema::TEXT,
+            'reason' => PayloadSchema::TEXT,
             'appointment_id' => PayloadSchema::ID,
+            'version' => PayloadSchema::COUNT,
             'other_appointment_id' => PayloadSchema::ID,
-            'command' => self::call(['anyOf' => [self::stepInput(), PayloadSchema::object(['steps' => PayloadSchema::listOf(self::call(self::stepInput()))])]]),
+            'other_version' => PayloadSchema::COUNT,
+            'command' => self::call(
+                [self::CHAIN, ...self::STEP_COMMANDS],
+                ['anyOf' => [self::stepInput(), PayloadSchema::object(['steps' => PayloadSchema::listOf(self::call(self::STEP_COMMANDS, self::stepInput()))])]],
+            ),
         ]);
     }
 
     /**
-     * Odložený příkaz `{type, input}` se vstupem `$input`.
+     * Odložený příkaz `{type, input}` jednoho z příkazů `$types` se vstupem `$input`.
      *
+     * @param  list<string>  $types
      * @param  array<string, mixed>  $input
      * @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false}
      */
-    private static function call(array $input): array
+    private static function call(array $types, array $input): array
     {
-        return PayloadSchema::object(['type' => PayloadSchema::TEXT, 'input' => $input]);
+        return PayloadSchema::object(['type' => PayloadSchema::names(...$types), 'input' => $input]);
     }
 
     /**
@@ -82,17 +99,45 @@ final readonly class CollisionResolutionContent extends QuestionContentModule
     {
         PayloadSchema::only($payload, $this->shape(), $code);
         PayloadFields::text($payload, 'text', $code);
-        $ids = [PayloadFields::id($payload, 'appointment_id', $code), PayloadFields::id($payload, 'other_appointment_id', $code)];
+        PayloadFields::text($payload, 'reason', $code);
+        $versions = [
+            (string) PayloadFields::id($payload, 'appointment_id', $code) => PayloadFields::count($payload, 'version', $code),
+            (string) PayloadFields::id($payload, 'other_appointment_id', $code) => PayloadFields::count($payload, 'other_version', $code),
+        ];
+        if (count($versions) !== 2) {
+            throw new Rejection($code, 'Srážka je mezi dvěma různými termíny.');
+        }
         $call = self::commandOf($payload, $code);
-        $command = $this->commands->find($call->name) ?? throw new Rejection($code, "Odložený příkaz {$call->name} neexistuje.");
+        $command = in_array($call->name, [self::CHAIN, ...self::STEP_COMMANDS], true) ? $this->commands->find($call->name) : null;
+        if ($command === null) {
+            throw new Rejection($code, "Příkaz {$call->name} řešením srážky není.");
+        }
         // Příkazy termínu patří k termínu karty, ne k místnosti, kde karta čeká.
-        $command->validate($call->input, new SubjectRef(AppointmentSubject::NAME, (string) $ids[0]));
+        $command->validate($call->input, new SubjectRef(AppointmentSubject::NAME, (string) array_key_first($versions)));
 
-        $steps = $command instanceof StepwiseCommand ? $command->steps($call->input) : [$call];
-        foreach ($steps as $step) {
-            if (! in_array($step->input['appointment_id'] ?? null, $ids, true)) {
-                throw new Rejection($code, 'Řešení srážky mění jen termíny, o kterých karta je.');
-            }
+        foreach ($command instanceof StepwiseCommand ? $command->steps($call->input) : [$call] as $step) {
+            self::checkStep($step, $versions, $code);
+        }
+    }
+
+    /**
+     * Krok jde na termín karty v její verzi; vítěz prohrané srážky je druhý termín karty.
+     *
+     * @param  array<string, int>  $versions  verze termínů karty podle ID
+     *
+     * @throws Rejection
+     */
+    private static function checkStep(CommandCall $step, array $versions, string $code): void
+    {
+        $id = $step->input['appointment_id'] ?? null;
+        $valid = in_array($step->name, self::STEP_COMMANDS, true) && is_string($id) && array_key_exists($id, $versions)
+            && ($step->input['version'] ?? null) === $versions[$id];
+        if (array_key_exists('winner_appointment_id', $step->input)) {
+            $winner = $step->input['winner_appointment_id'];
+            $valid = $valid && is_string($winner) && $winner !== $id && array_key_exists($winner, $versions);
+        }
+        if (! $valid) {
+            throw new Rejection($code, 'Řešení srážky mění jen termíny, o kterých karta je, v jejich verzi.');
         }
     }
 
@@ -140,12 +185,13 @@ final readonly class CollisionResolutionContent extends QuestionContentModule
         return true;
     }
 
-    /** Bára se ptá a čeká: odpověď tlačítkem i vlastními slovy je odpověď na tuhle větu. */
+    /** Bára se ptá a čeká: odpověď tlačítkem i vlastními slovy je odpověď na větu karty i s důvodem. */
     public function spokenQuestion(array $payload): ?string
     {
         $text = $payload['text'] ?? null;
+        $reason = $payload['reason'] ?? null;
 
-        return is_string($text) ? $text : null;
+        return is_string($text) ? trim($text.' '.(is_string($reason) ? $reason : '')) : null;
     }
 
     /**
@@ -156,7 +202,7 @@ final readonly class CollisionResolutionContent extends QuestionContentModule
     private static function commandOf(array $payload, string $code): CommandCall
     {
         $command = PayloadFields::object($payload, 'command', $code);
-        PayloadSchema::only($command, self::call([]), $code);
+        PayloadSchema::only($command, self::call([], []), $code);
 
         return new CommandCall(PayloadFields::text($command, 'type', $code), PayloadFields::object($command, 'input', $code));
     }

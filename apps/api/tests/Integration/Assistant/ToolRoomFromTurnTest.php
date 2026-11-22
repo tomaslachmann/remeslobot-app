@@ -30,6 +30,8 @@ uses(CleanDatabase::class);
  * jejíhož zákazníka brána porovná se zákazníkem místnosti tahu (`TurnTool::person()`).
  */
 const TOOL_ARGUMENTS = [
+    // Jen Hlídač (#231 část 4): termín je ID agregátu (nebo adresa `appointments/uuid`) ve složce subjektu tahu, žádné ID místnosti.
+    'alternative_slots' => ['appointment'],
     // Jen režim hledání v šuplíku (#845): adresy v `refs` čte registr ve firmě tahu za toho, kdo se ptá.
     // Zákazníka ani místnost neurčují (`TurnTool::person()` vrací `null`).
     'answer_search' => ['refs', 'text', 'totals'],

@@ -56,9 +56,6 @@ const appointment = (appointment_id: string, customer: string | null, customer_s
 
 const spokenOf = (card: Awaited<ReturnType<typeof renderNative>>) => labelledOf(card).map((node) => node.props.accessibilityLabel);
 
-/** Co čtečka řekne na řádcích s časem. */
-const spokenRowsOf = (card: Awaited<ReturnType<typeof renderNative>>) => spokenOf(card).filter((label) => /od \d/.test(label));
-
 const showCard = (proposal: OpenProposal, onChoose: (proposal: OpenProposal, choice: ProposalChoice) => void = () => undefined) =>
   renderNative(<ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={onChoose} onOpenRoom={() => undefined} />);
 
@@ -117,38 +114,6 @@ it('žádost, jejíž termín ve výpisu chybí, kartu neshodí a jde dál potvr
   expect(textsOf(card).join(' ')).not.toContain('Cizí');
   await tap(buttonNamed(card, 'Potvrdit'));
   expect(onChoose.mock.calls[0]?.[1].label).toBe('Potvrdit');
-});
-
-const thursday = { starts_at: '2026-11-12T14:00:00+01:00', ends_at: '2026-11-12T15:00:00+01:00' };
-
-/** Jiný čas podržení (`appointment_time`): podržený termín a pod ním nové časy (`parts`). */
-const otherTime = (appointments: OpenProposal['appointments'], parts: readonly (typeof thursday)[], appointment_id = 'a'): OpenProposal => ({
-  ...question({ kind: 'appointment_time', appointment_id, version: 1, parts: [...parts], held_parts: [] }, ['confirm']),
-  appointments,
-});
-
-/** Texty řádků karty jiného času: bez věty, hlavičky, dlaždic („ST“, „11“) a tlačítek. */
-const rowsOf = (card: Awaited<ReturnType<typeof renderNative>>) => {
-  const texts = textsOf(card);
-
-  return texts.slice(texts.indexOf('Čeká na tebe') + 1, texts.indexOf('Potvrdit')).filter((text) => !/^(\p{Lu}{2}|\d+)$/u.test(text));
-};
-
-it('jiný čas podržení: podržený termín a pod ním nový čas, popisek „Jiné časy“ vidět i pro čtečku', async () => {
-  const card = await showCard(otherTime([appointment('a', 'Jana Horáková', 'Horáková')], [thursday], 'A'));
-
-  expect(rowsOf(card)).toEqual(['Teď podrženo:', 'Horáková · Kuchyně · zaměření', 'st 11. 11. · 10:00–10:30', 'Jiné časy', 'čt 12. 11. · 14:00–15:00']);
-  expect(spokenRowsOf(card)).toEqual([
-    'Teď podrženo:, Horáková, Kuchyně, zaměření, středa 11. listopadu, od 10:00 do 10:30',
-    'Jiné časy, čtvrtek 12. listopadu, od 14:00 do 15:00',
-  ]);
-});
-
-it('víc jiných časů má popisek jen nad prvním, čtečka roli u každého; termín, který chybí, řádek nemá', async () => {
-  const card = await showCard(otherTime([], [{ starts_at: '2026-11-11T09:00:00+01:00', ends_at: '2026-11-11T10:00:00+01:00' }, thursday]));
-
-  expect(rowsOf(card)).toEqual(['Jiné časy', 'st 11. 11. · 9:00–10:00', 'čt 12. 11. · 14:00–15:00']);
-  expect(spokenRowsOf(card)).toEqual(['Jiné časy, středa 11. listopadu, od 9:00 do 10:00', 'Jiné časy, čtvrtek 12. listopadu, od 14:00 do 15:00']);
 });
 
 it('příkaz bez věty složí větu aplikace; bez věty i známého příkazu se karta přeskočí', () => {

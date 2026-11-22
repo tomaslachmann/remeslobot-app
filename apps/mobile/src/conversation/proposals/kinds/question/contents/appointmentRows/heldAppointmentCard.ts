@@ -11,5 +11,5 @@ type HeldTexts = { readonly title: string; readonly held: string };
  */
 export const heldAppointmentCard = ({ title, held }: HeldTexts, appointments: readonly AppointmentPart[], id: string): ProposalWidget => ({
   kind: 'card',
-  content: { header: { icon: 'calendar', title, badge: 'waitingForYou' }, text: { body: held }, rows: appointmentRows(appointments, { id }) },
+  content: { header: { icon: 'calendar', title, badge: 'waitingForYou' }, text: { body: held }, rows: appointmentRows(appointments, [{ id }]) },
 });

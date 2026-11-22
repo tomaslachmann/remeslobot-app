@@ -58,16 +58,13 @@ export const proposalTexts = {
     propose: 'Jiný čas',
     decline: 'Odmítnout',
   },
-  /** Jiný čas podržení, který navrhla Bára (#1073); věta a popisky jsou volby agenta, celé UX patří do fáze 17. */
+  /** Jiný čas podržení, který navrhla Bára (#1073); věta a popisky jsou volby agenta (#1084). */
   appointmentTime: {
     sentence: 'Místo podrženého času navrhuju zákazníkovi jiný. Potvrdíš ho, nebo napíšeš jiný?',
     title: 'Jiný čas',
     held: 'Teď podrženo:',
+    proposed: 'Nový čas:',
     confirm: 'Potvrdit',
-  },
-  /** Řádky jiných časů pod termínem v kartě (`alternativeRows`): popisek nad prvním, čtečka ho řekne u každého. */
-  appointmentRows: {
-    alternatives: 'Jiné časy',
   },
   /** Řešení srážky od Báry (#352); popisky jsou volba agenta, celé UX patří do fáze 17. */
   collisionResolution: {

@@ -9,8 +9,9 @@ const labelOf = labelsFrom({ confirm: texts.confirm });
 
 /**
  * Jiný čas podržení, který Bára vybrala po „Jiný čas“ (#1073): věta, karta s podrženým termínem a pod ním
- * nový čas (`parts`), Potvrdit, nebo oprava vlastními slovy. Jen minimální modul, ať karta jde přečíst;
- * TODO(#1084): celé UX karty.
+ * nový čas (`parts`, u práce na víc částí řádek na část) a jediné schválení Potvrdit. Potvrzení přesune
+ * podržení na nový čas a Bára ho nabídne zákazníkovi; opravu vlastními slovy bere server v `free_text_field`
+ * a Bára podle ní dá novou kartu. Podržený termín, který ve výpisu chybí, řádek nemá.
  */
 export const appointmentTimeContent: QuestionContent<'appointment_time'> = ({ appointment_id, parts }, { appointments }) => ({
   sentence: texts.sentence,
@@ -18,7 +19,7 @@ export const appointmentTimeContent: QuestionContent<'appointment_time'> = ({ ap
     kind: 'card',
     content: {
       header: { icon: 'calendar', title: texts.title, badge: 'waitingForYou' },
-      rows: [...appointmentRows(appointments, { id: appointment_id, caption: texts.held }), ...alternativeRows(parts)],
+      rows: [...appointmentRows(appointments, [{ id: appointment_id, caption: texts.held }]), ...alternativeRows(parts, texts.proposed)],
     },
   },
   primary: 'confirm',

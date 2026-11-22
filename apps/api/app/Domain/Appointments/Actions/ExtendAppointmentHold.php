@@ -18,7 +18,8 @@ use Carbon\CarbonImmutable;
 /**
  * Řemeslník odpověděl „Ještě počkat“ na otázku po lhůtě (zakladatel 3. 11. 2026, bod 7): lhůta
  * se jednou prodlouží, nejpozději do začátku termínu. Po ní se termín uvolní sám a řemeslník
- * dostane oznámení; druhá otázka nepřijde.
+ * dostane oznámení (dá mu ho myšlení, kód jen za podnět, který stráž zahodí nebo sloučí do porady,
+ * #231); druhá otázka nepřijde.
  *
  * Délka je dočasná do myšlení Báry: zakladatel chce délku variabilní a připomínání oběma
  * stranám (review #185, kolo 2), to převezme ticket proaktivity. Do té doby platí moje

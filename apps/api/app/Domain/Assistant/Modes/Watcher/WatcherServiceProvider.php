@@ -8,6 +8,7 @@ use App\Domain\Assistant\Context\Dossier\Observations\AnsweredCustomerQuestions\
 use App\Domain\Assistant\Context\Dossier\Observations\AppointmentChanges\AppointmentChanges;
 use App\Domain\Assistant\Context\Dossier\Observations\CardResults\CardResults;
 use App\Domain\Assistant\Context\Dossier\Observations\DeclinedOffers\DeclinedOffers;
+use App\Domain\Assistant\Context\Dossier\Observations\JobBriefEdits\JobBriefEdits;
 use App\Domain\Assistant\Context\Dossier\Observations\Observations;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\AppointmentItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\EndedVisitItems;
@@ -41,6 +42,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\ReducedMode\ReducedModeGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SoftCapBatch\SoftCapBatchGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SpendingCap\SpendingCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyCapGuard;
+use App\Domain\Assistant\Modes\Watcher\Cues\Skipped\SkippedCueCovers;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Silence\SilenceCommand;
 use App\Domain\Assistant\Modes\Watcher\Decisions\StoredDossierDecisions;
@@ -84,6 +86,7 @@ final class WatcherServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->when(CueTrigger::class)->needs('$preparations')->giveTagged(self::CUE_PREPARATIONS);
+        $this->app->when(SkippedCueCovers::class)->needs('$covers')->giveTagged(EventsServiceProvider::SKIPPED_CUE_COVERS);
         // Třikrát zahozený druh návrhu k zákazníkovi se zapamatuje (#228) dřív, než spouštěč podnětů probudí myslící tah.
         $this->app->tag([RememberRejectedKind::class], self::CUE_PREPARATIONS);
         // Pořadí je pořadí dotazu ({@see CueGuards::admit()}, první verdikt vyhrává). `CollisionRetryGuard` je první: závěrečná
@@ -96,7 +99,7 @@ final class WatcherServiceProvider extends ServiceProvider
         $this->app->tag([AppointmentItems::class, EndedVisitItems::class, ProposalItems::class, ResendItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, DecisionsSinceBriefing::class, DoneToday::class, UnansweredVisitQuestions::class], AssistantServiceProvider::OPEN_ITEMS);
         DossierSubjects::bind($this->app, AssistantServiceProvider::DOSSIER_SUBJECTS);
         OpenItems::bind($this->app, AssistantServiceProvider::OPEN_ITEMS);
-        $this->app->tag([CardResults::class, AnsweredCustomerQuestions::class, AppointmentChanges::class, DeclinedOffers::class], self::OBSERVATIONS);
+        $this->app->tag([CardResults::class, AnsweredCustomerQuestions::class, AppointmentChanges::class, JobBriefEdits::class, DeclinedOffers::class], self::OBSERVATIONS);
         Observations::bind($this->app, self::OBSERVATIONS);
         $this->app->bind(DossierDecisions::class, StoredDossierDecisions::class);
         $this->app->bind(TurnCardCap::class, DailyCardCap::class);
@@ -106,7 +109,7 @@ final class WatcherServiceProvider extends ServiceProvider
         // Schválená karta se šablonou z myšlení skládá zprávu stejně jako nástroj (#227).
         $this->app->bind(ApprovedTemplates::class, TemplateDraft::class);
 
-        $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class, CollisionRetries::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class, CollisionRetries::class, SkippedCueCovers::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([CueRecorded::class, CueUpdated::class, DecisionRecorded::class], EventsServiceProvider::TYPES);
     }
 

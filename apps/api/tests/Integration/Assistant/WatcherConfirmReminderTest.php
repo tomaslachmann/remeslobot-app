@@ -9,10 +9,7 @@ use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Appointments\Side;
 use App\Domain\Appointments\Templates\AppointmentMessageKey;
 use App\Domain\Appointments\Waiting\StillConfirmingTemplate;
-use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Internal\TurnRecord;
-use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
-use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ConfirmReminder\ConfirmReminderOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
@@ -26,7 +23,6 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
-use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
@@ -36,6 +32,7 @@ use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
+use Tests\Support\Assistant\WatcherThoughts;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
@@ -75,26 +72,18 @@ afterEach(function () {
     Outbound::resetClock();
 });
 
-function reminderRoom(Appointments $scene): string
-{
-    return (string) CompanyContext::run($scene->company->id, fn () => RoomCustomer::roomIdOfPerson($scene->customerId));
-}
-
 /** Myslící tah nad místností zákazníka scény, který zavolá šablonu `$template` k termínu `$appointment`; vrátí model. */
 function reminderThought(Appointments $scene, string $template, string $appointment): FakeModel
 {
-    $company = $scene->company;
-    CompanyActions::run($company, new RecordCue('room', reminderRoom($scene), CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
-    $model = FakeModel::swap([Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => $template, 'claims' => [['kind' => 'appointment', 'id' => $appointment]]], id: 'call_reminder'), ReplyTurns::silent()]);
-    Turns::run($company, reminderRoom($scene), AssistantMode::Watcher);
+    WatcherThoughts::cue($scene);
 
-    return $model;
+    return WatcherThoughts::think($scene, Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => $template, 'claims' => [['kind' => 'appointment', 'id' => $appointment]]], id: 'call_reminder'));
 }
 
 /** Jediná zpráva se šablonou `$template` v místnosti zákazníka. */
 function reminderQueued(Appointments $scene, string $template): RoomMessage
 {
-    $messages = array_values(array_filter(Outbound::outgoing($scene->company, reminderRoom($scene)), fn (RoomMessage $message) => $message->template === $template));
+    $messages = array_values(array_filter(Outbound::outgoing($scene->company, WatcherThoughts::room($scene)), fn (RoomMessage $message) => $message->template === $template));
     expect($messages)->toHaveCount(1);
 
     return $messages[0];
@@ -137,7 +126,7 @@ it('bez povolené oblasti termínů vznikne karta pro řemeslníka a zákazníko
 
     expect($cards)->toHaveCount(1)
         ->and($cards[0]->payload['command']['input']['reply']['template'])->toBe(ReminderTemplate::NAME)
-        ->and(Outbound::outgoing($scene->company, reminderRoom($scene)))->toBe([]);
+        ->and(Outbound::outgoing($scene->company, WatcherThoughts::room($scene)))->toBe([]);
 });
 
 it('řemeslník kartu s připomínkou schválí a termín se nezmění: připomínka odejde', function () {
@@ -205,7 +194,7 @@ it('připomínka k termínu, který čeká na řemeslníka, neodejde: model se d
     $model = reminderThought($scene, ReminderTemplate::NAME, $id);
 
     expect(ReplyTurns::results($model)[0][0])->toContain(sprintf(ConfirmReminderOffer::NOT_AWAITING, $id))
-        ->and(Outbound::outgoing($scene->company, reminderRoom($scene)))->toBe([]);
+        ->and(Outbound::outgoing($scene->company, WatcherThoughts::room($scene)))->toBe([]);
 });
 
 it('lhůta na potvrzení už uplynula (časovač ještě neběžel): připomínka neodejde', function () {
@@ -219,7 +208,7 @@ it('lhůta na potvrzení už uplynula (časovač ještě neběžel): připomínk
 
     expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
         ->and(ReplyTurns::results($model)[0][0])->toContain(sprintf(ConfirmReminderOffer::NOT_AWAITING, $id))
-        ->and(Outbound::outgoing($scene->company, reminderRoom($scene)))->toBe([]);
+        ->and(Outbound::outgoing($scene->company, WatcherThoughts::room($scene)))->toBe([]);
 });
 
 it('připomínka čeká na ráno a termín se mezitím změní: zpráva se starým časem neodejde', function (Closure $change) {
@@ -308,6 +297,6 @@ it('obnovený tah nad termínem, který se mezitím změnil: druhá připomínka
 
     expect($runKey)->toBeString()
         ->and($outcome->text)->toBe(SendCustomerTemplateTool::ALREADY_SENT)
-        ->and(array_filter(Outbound::outgoing($scene->company, reminderRoom($scene)), fn (RoomMessage $message) => $message->template === ReminderTemplate::NAME))->toHaveCount(1)
+        ->and(array_filter(Outbound::outgoing($scene->company, WatcherThoughts::room($scene)), fn (RoomMessage $message) => $message->template === ReminderTemplate::NAME))->toHaveCount(1)
         ->and(Outbound::message($scene->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('appointment_not_awaiting');
 });

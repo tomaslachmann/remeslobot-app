@@ -18,15 +18,15 @@
       "strict": true
     },
     {
-      "name": "hledej_cenik",
+      "name": "search_price_list",
       "description": "Hledá v ceníku.",
-      "input_schema": {"type": "object", "properties": {"dotaz": {"type": "string"}}, "required": ["dotaz"], "additionalProperties": false}
+      "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"], "additionalProperties": false}
     }
   ],
   "tool_choice": {"type": "auto", "disable_parallel_tool_use": true},
   "thinking": {"type": "disabled"},
   "output_config": {
     "effort": "high",
-    "format": {"type": "json_schema", "schema": {"type": "object", "properties": {"shrnuti": {"type": "string"}}, "required": ["shrnuti"], "additionalProperties": false}}
+    "format": {"type": "json_schema", "schema": {"type": "object", "properties": {"summary": {"type": "string"}}, "required": ["summary"], "additionalProperties": false}}
   }
 }

@@ -6,8 +6,6 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
-use App\Domain\Jobs\Job;
-use App\Domain\Jobs\JobLookup;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -20,7 +18,7 @@ final readonly class AppointmentItems implements OpenItemSource
 {
     public const string NAME = 'appointments';
 
-    public function __construct(private JobLookup $jobs) {}
+    public function __construct(private SubjectJobs $jobs) {}
 
     public function name(): string
     {
@@ -29,7 +27,7 @@ final readonly class AppointmentItems implements OpenItemSource
 
     public function of(array $focus, CarbonImmutable $now, int $limit): array
     {
-        $jobIds = $focus['job_id'] !== null ? [$focus['job_id']] : $this->openJobsOf($focus['person_id']);
+        $jobIds = $this->jobs->ids($focus);
         if ($jobIds === []) {
             return [];
         }
@@ -45,11 +43,5 @@ final readonly class AppointmentItems implements OpenItemSource
             ->get()
             ->map(fn (Appointment $appointment) => [...$appointment->facts($timezone), 'job_id' => $appointment->job_id])
             ->all());
-    }
-
-    /** @return list<string> otevřené zakázky člověka; bez člověka žádné */
-    private function openJobsOf(?string $personId): array
-    {
-        return $personId === null ? [] : array_map(fn (Job $job) => $job->id, $this->jobs->forPerson($personId));
     }
 }

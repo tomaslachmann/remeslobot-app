@@ -40,7 +40,7 @@ function judgedConversation(array $question): array
         ],
     ]);
 
-    test()->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-navstevy']])->assertExitCode(3);
+    test()->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['tradesman-visits']])->assertExitCode(3);
 
     return EvalRuns::judgments(test()->reports)['items'][0]['context']['conversation'];
 }

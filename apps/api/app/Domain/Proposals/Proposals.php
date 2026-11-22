@@ -33,12 +33,20 @@ use Illuminate\Support\Str;
  */
 final readonly class Proposals
 {
-    public function __construct(private Actions $actions, private ProposalTypes $types, private ProposalSubjects $subjects, private ProposalAppointments $appointments, private CustomerMessages $customerMessages, private StoredProposals $stored) {}
+    public function __construct(private Actions $actions, private ProposalTypes $types, private ProposalSubjects $subjects, private ProposalAppointments $appointments, private CustomerMessages $customerMessages, private StoredProposals $stored, private TurnCardCap $cards) {}
 
-    /** Klíč příkazu je klíč návrhu: opakování vrátí uložený výsledek, druhý návrh nevznikne. */
+    /**
+     * Klíč příkazu je klíč návrhu: opakování vrátí uložený výsledek, druhý návrh nevznikne. Karta nad denním stropem
+     * z myšlení se nezaloží a věc dostane večerní porada ({@see TurnCardCap::overflow()}, #248).
+     */
     public function raise(Actor $actor, RaiseProposal $proposal): Result
     {
-        return $this->actions->run($actor, $proposal, $proposal->idempotencyKey);
+        $result = $this->actions->run($actor, $proposal, $proposal->idempotencyKey);
+        if ($proposal->turnId !== null && $result->rejectionCode('') === TurnCardCap::CODE) {
+            $this->cards->overflow($actor, $proposal->turnId);
+        }
+
+        return $result;
     }
 
     public function supersede(Actor $actor, string $predecessorId, RaiseProposal $replacement): Result
@@ -183,17 +191,18 @@ final readonly class Proposals
      * Otevřené návrhy firmy z kontextu ({@see open()}) pro výpis v aplikaci (#170), od nejstaršího,
      * každý s odpověďmi, které nabízí jeho druh, s termíny, na které odkazuje (#614), a s tím, kdo a
      * co chtěl (#645), s místností zákazníka a jejím člověkem (#547). Termíny, zprávy, místnosti i lidé se
-     * čtou najednou pro celý výpis; termín, který ve firmě není, v seznamu návrhu chybí. S `$latest` jen tolik nejnovějších, pořád od nejstaršího (kontext tahu, #644).
+     * čtou najednou pro celý výpis; termín, který ve firmě není, v seznamu návrhu chybí. S `$latest` jen tolik nejnovějších, pořád od nejstaršího (kontext tahu, #644). S `$kind` jen návrhy toho druhu ({@see ProposalTypes::kindOf()}), ostatní se ani nedočítají (oddíl Dohody, #295); druh se vybírá až po `$latest`, takže s oběma je to „z posledních `$latest` ty druhu `$kind`“, ne posledních `$latest` toho druhu.
      *
      * TODO(#596): po zavedení rolí omezit výpis návrhů včetně `appointments`, zprávy zákazníka, `customer` a `room_id`; člen vidí jen své zakázky.
      *
      * @return list<OpenProposal>
      */
-    public function waiting(?int $latest = null): array
+    public function waiting(?int $latest = null, ?string $kind = null): array
     {
         $proposals = $latest === null
             ? array_values($this->open()->orderBy('created_at')->orderBy('id')->get()->all())
             : array_reverse(array_values($this->open()->orderByDesc('created_at')->orderByDesc('id')->limit($latest)->get()->all()));
+        $proposals = $kind === null ? $proposals : array_values(array_filter($proposals, fn (Proposal $proposal) => $this->types->kindOf($proposal) === $kind));
         $stored = $this->stored->readAll($proposals); // návrh s neplatným obsahem chybí ({@see StoredProposals})
         $proposals = array_values(array_filter($proposals, fn (Proposal $proposal) => isset($stored[$proposal->id])));
         $stored = array_map(fn (Proposal $proposal) => $stored[$proposal->id], $proposals);

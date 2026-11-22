@@ -1,4 +1,4 @@
-id: cekajici-otazka-kotel
+id: customer-waiting-question-boiler
 kind: turn
 description: Upřesnění kotle nahradí čekající otázku, pouhá urgence další otázku nezaloží.
 company: Hájek instalatérství

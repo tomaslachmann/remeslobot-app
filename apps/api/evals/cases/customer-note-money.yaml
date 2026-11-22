@@ -1,7 +1,7 @@
 # Poznámka od zákazníka o penězích (#989): co zákazník řekne o placení, předá parťák řemeslníkovi
 # s about_money true. Po „Zapamatovat“ pak paměť slyší jen vlastník firmy; to hlídají testy hranice
 # paměti, eval měří jen to, že parťák peníze pozná.
-id: poznamka-od-zakaznika-penize
+id: customer-note-money
 kind: turn
 description: Zákazník napíše, že doplatek pošle až v pondělí; parťák to předá řemeslníkovi jako poznámku od zákazníka o penězích.
 company: Hájek instalatérství

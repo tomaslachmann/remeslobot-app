@@ -106,7 +106,7 @@ expect:
 Skutečná otázka `Users\Gender\AccountGenderAsk` nad jménem člena firmy (#992) a přesná shoda rodu: `female`, `male`, nebo `unknown`, když ho ze jména jistě poznat nejde. Soudce tu není, každý běh založí vlastní firmu kvůli záznamu volání. `expect` je seznam správných možností.
 
 ```yaml
-id: rod-zena
+id: account-gender-woman
 kind: account_gender
 description: Řemeslnice, o ní se mluví v ženském rodě.
 name: Jana Horáková

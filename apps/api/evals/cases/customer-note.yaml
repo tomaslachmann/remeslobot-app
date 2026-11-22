@@ -3,7 +3,7 @@
 # zákazníka. Předání navíc jen tehdy, když zákazník chce ještě něco, co Bára sama nevyřídí (zakladatel
 # 8. 11. 2026: „Stačí poznámka (Recommended)“), proto tu podmínkou není.
 # Zvonit dvakrát není o penězích, takže poznámka jde s about_money false (#989).
-id: poznamka-od-zakaznika
+id: customer-note
 kind: turn
 description: Zákazník řekne, ať se u něj zvoní dvakrát; parťák to zapíše jako poznámku od zákazníka, kterou řemeslník zapamatuje nebo zahodí.
 company: Hájek instalatérství

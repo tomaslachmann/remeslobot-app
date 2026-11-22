@@ -14,7 +14,8 @@ use App\Domain\People\Person;
  * osobní údaj: patří jen do dokladu, ne do logu událostí.
  *
  * Povinné údaje stran hlídá vystavení ({@see RequiredDetails}). TODO(#48): adresu, IČO a DIČ odběratele zákazník
- * v datech nemá; čekají na rozhodnutí o fakturačních údajích zákazníka.
+ * v datech nemá (rozhodnutí zakladatele o fakturačních údajích zákazníka je v #48). Bez DIČ odběratele se doklad
+ * s přenesením daňové povinnosti (§ 92e) odmítne; pravidlo platí už teď a propustí ho, až tu DIČ bude.
  */
 final class Parties
 {

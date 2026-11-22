@@ -61,7 +61,7 @@ final class Issuance
         $year = $issueDate->year;
         $supplier = Parties::supplier($company);
         $buyer = Parties::buyer($document->job_id);
-        RequiredDetails::check($supplier, $buyer);
+        RequiredDetails::check($supplier, $buyer, $content->lines);
         self::writeLines($document, $content);
 
         $taken = NumberSeries::take(app(DocumentTypes::class)->get($document->doc_type), $year);

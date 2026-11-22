@@ -1,8 +1,10 @@
 <?php
 
 use App\Domain\Actions\Outcome;
+use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Snapshot\RequiredDetails;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Companies;
@@ -89,3 +91,36 @@ it('vystavení, které chybějící údaj odmítl, po doplnění údaje projde s
     expect(DocumentDrafts::issue($company, $draft))->toBe(1)
         ->and(DocumentDrafts::load($company, $draft)->supplier_snapshot['ico'] ?? null)->toBe('12345678');
 });
+
+it('doklad s přenesením daňové povinnosti (§ 92e) bez DIČ odběratele se nevystaví', function () {
+    $company = Companies::create('Hájek');
+    CompanyActions::run($company, new RunStatement('update companies set vat_payer = true where id = ?', [$company->id]));
+    $draft = DocumentDrafts::create($company);
+
+    $result = CompanyActions::run($company, new IssueDocumentContent($draft, vatMode: 'reverse_charge_92e'));
+
+    expect($result->rejectionCode('none'))->toBe('buyer_vat_id_missing')
+        ->and(DocumentDrafts::load($company, $draft)->state)->toBe(Document::DRAFT)
+        ->and(DocumentDrafts::count($company, 'number_series'))->toBe(0);
+});
+
+it('DIČ odběratele pravidlo čte ze stran: s DIČ odběratele doklad § 92e projde, bez něj ne', function (?string $dic, array $missing) {
+    $supplier = ['name' => 'Hájek', 'ico' => '12345678', 'dic' => 'CZ12345678', 'vat_payer' => true, 'address' => ['building_number' => '12', 'city' => 'Praha', 'postal_code' => '11000', 'country' => 'CZ']];
+    $check = fn (array $lines) => RequiredDetails::check($supplier, ['name' => 'Jan Novák', 'dic' => $dic], $lines);
+    $missingOf = function (Closure $run): array {
+        try {
+            $run();
+        } catch (Rejection $rejection) {
+            return $rejection->data['missing'];
+        }
+
+        return [];
+    };
+
+    expect($missingOf(fn () => $check([['vat_mode' => 'standard'], ['vat_mode' => 'reverse_charge_92e']])))->toBe($missing)
+        ->and($missingOf(fn () => $check([['vat_mode' => 'standard']])))->toBe([]);
+})->with([
+    'odběratel s DIČ' => ['CZ87654321', []],
+    'odběratel bez DIČ' => [null, ['buyer_vat_id_missing']],
+    'odběratel s prázdným DIČ' => [' ', ['buyer_vat_id_missing']],
+]);

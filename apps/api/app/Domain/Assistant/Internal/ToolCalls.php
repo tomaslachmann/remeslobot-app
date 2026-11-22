@@ -36,7 +36,10 @@ use Illuminate\Support\Facades\Event;
  * Příkaz, který `Actions::run` odmítl, je v deníku krok „zahodil“ ({@see RejectedCallSteps}).
  *
  * Počet volání tahu jádro neomezuje (#1274, rozhodnutí zakladatele 21. 11. 2026 „B: peníze + opakování“): zacyklení
- * zastaví pojistka kol v {@see TurnLoop} ({@see TurnRounds}), peníze rozpočet tahu, opakování {@see RepeatedCallGuard}.
+ * zastaví pojistka kol v {@see TurnLoop} ({@see TurnRounds}), opakování {@see RepeatedCallGuard}. Počet volání v jedné
+ * odpovědi nehlídá nic jiného než ta pojistka (po kolech) a strop útraty firmy: rozpočet tahu se čte až před dalším voláním
+ * modelu tahu a volání stranou (kontrola diktátu, koncept odpovědi) nevidí. TODO(#196): rozpočet tahu má počítat i volání
+ * stranou; tam se rozhodne, jestli hlídat i počet volání v jedné odpovědi.
  * V režimu bez paralelních volání brána každé další volání téže odpovědi odmítne (návrh §1.7: odpověď se vždy ověří
  * lokálně); model dostane výsledek ke každému volání, jen se neprovede. Nástroj na odpověď ({@see TurnMode::answerTool()})
  * nejde ani s dalším voláním v téže odpovědi: tah by jím skončil a volání za ním by se tiše ztratilo. Odpověď na prvním

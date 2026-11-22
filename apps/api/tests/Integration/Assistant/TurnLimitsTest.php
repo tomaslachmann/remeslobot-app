@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Message;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\ToolCall;
@@ -62,12 +63,26 @@ it('v režimu bez paralelních volání brána odmítne každé další volání
     Turns::run($a, $room);
 
     expect(LookupTool::$runs)->toHaveCount(1)
-        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(new ToolResult('call_1', 'Stav: vše v pořádku.'),
+        ->and($model->prompts()[1]->messages[2])->toEqual(Message::toolResults(new ToolResult('call_1', 'Stav: vše v pořádku.'),
             new ToolResult('call_2', ToolCalls::ONE_PER_REPLY, true),
         ))
         ->and(Turns::steps($a))->toBe([
             'model_reply', 'gate_decision:execute', 'tool_result', 'gate_decision:reject', 'tool_result', 'model_reply', 'model_failure', 'proposal',
         ]);
+});
+
+it('odpověď s víc voláními, než měl starý strop 8, provede všechna: počet volání v jedné odpovědi nic neomezuje (TODO(#196))', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: ozvěte se.')->roomId;
+    $calls = array_map(fn (int $i) => new ToolCall("call_note_{$i}", 'write_note', json_encode(['text' => "Poznámka {$i}"], JSON_THROW_ON_ERROR)), range(1, 12));
+    $model = FakeModel::swap([new Reply($calls, StopReason::ToolCall), Reply::withText('Hotovo.')]);
+
+    Turns::run($a, $room, AssistantMode::Tradesman);
+    $results = array_values(array_filter($model->prompts()[1]->messages[2]->content, fn ($block) => $block instanceof ToolResult));
+
+    expect(Turns::notesWritten($a))->toBe(12)
+        ->and($results)->toHaveCount(12)
+        ->and(array_filter($results, fn (ToolResult $result) => $result->isError))->toBe([]);
 });
 
 it('vstupy nad strop tahu se nepřeskočí: tah vezme nejstarší a zbytek další tah', function () {
@@ -130,9 +145,10 @@ it('pojistka kol: po 25 kolech se model už nevolá a tah skončí zálohou rež
     Turns::run($a, $room, AssistantMode::Tradesman);
     [$turn] = Turns::all($a);
 
-    expect($model->prompts())->toHaveCount(TurnRounds::LIMIT)
+    // Výši pojistky drží číslo, ne konstanta: přepsání `TurnRounds::LIMIT` musí test shodit.
+    expect($model->prompts())->toHaveCount(25)
         ->and($model->remaining())->toBe(6)
-        ->and(Turns::notesWritten($a))->toBe(TurnRounds::LIMIT)
+        ->and(Turns::notesWritten($a))->toBe(25)
         ->and($turn->state)->toBe('done')
         ->and(TradesmanTestMode::$fellBack)->toBe([$turn->id])
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'tool_limit', customerNotified: false)]);

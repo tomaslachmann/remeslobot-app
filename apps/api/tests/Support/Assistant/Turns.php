@@ -2,7 +2,6 @@
 
 namespace Tests\Support\Assistant;
 
-use App\Domain\Ai\Message;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\Tool;
@@ -112,15 +111,6 @@ final class Turns
         ]);
 
         return $id;
-    }
-
-    /**
-     * Výsledky nástrojů odpovědi, jak je model dostal před radou režimu: bez počtu volání (model pojistku kol
-     * neslyší, #1274).
-     */
-    public static function toolResults(ToolResult ...$results): Message
-    {
-        return Message::toolResults(...$results);
     }
 
     /**

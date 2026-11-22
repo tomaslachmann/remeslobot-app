@@ -34,6 +34,17 @@ return [
         ],
     ],
     'quote' => [
+        'title' => 'Nabídka',
+        'total' => 'Celkem k úhradě :amount',
+        'valid_until' => 'Platí do :date.',
+        'state' => [
+            'accepted' => 'Nabídku jste přijali.',
+            'lapsed' => 'Platnost nabídky uplynula. Napište prosím řemeslníkovi, pošle vám novou.',
+            'closed' => 'Nabídka už neplatí.',
+        ],
+        'accept' => [
+            'send' => 'Přijímám',
+        ],
         'question' => [
             'title' => 'Máte k nabídce dotaz?',
             'label' => 'Napište, na co se chcete zeptat',
@@ -56,6 +67,8 @@ return [
         'stale_page' => 'Stránka je zastaralá. Zkuste to prosím znovu.',
         'job_closed' => 'Zakázka už je uzavřená. Napište prosím řemeslníkovi.',
         'invalid_text' => 'Dotaz se nepodařilo přečíst. Zkraťte ho prosím, nebo ho napište znovu.',
+        'quote_changed' => 'Nabídka se mezitím změnila. Podívejte se prosím na novou verzi.',
+        'quote_not_awaiting_acceptance' => 'Nabídku už nejde přijmout. Napište prosím řemeslníkovi.',
         'question_not_received' => 'Dotaz se nepodařilo odeslat. Napište prosím řemeslníkovi.',
     ],
 ];

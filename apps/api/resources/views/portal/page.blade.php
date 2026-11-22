@@ -18,16 +18,40 @@
         @foreach ($page->appointments as $appointment)
             @include('portal.appointment', ['appointment' => $appointment])
         @endforeach
-        {{-- Dotaz k nabídce (#274): POST bez `action` na tutéž adresu, token v HTML není (ADR 0047). --}}
-        @foreach ($page->questions as $question)
+        {{-- Nabídky (#274): obsah poslední odeslané verze, dotaz a přijetí. Formuláře jdou POST bez `action`
+             na tutéž adresu, token v HTML není (ADR 0047). Přijetí nese verzi, kterou stránka ukázala. --}}
+        @foreach ($page->quotes as $quote)
             <section>
-                <h2>{{ __('portal.quote.question.title') }}</h2>
+                <h2>{{ __('portal.quote.title') }}</h2>
+                <table>
+                    @foreach ($quote->lines as $line)
+                        <tr><td>{{ $line['name'] }}</td><td>{{ $line['quantity'] }}</td><td>{{ $line['amount'] }}</td></tr>
+                    @endforeach
+                </table>
+                @if ($quote->total !== null)
+                    <p>{{ __('portal.quote.total', ['amount' => $quote->total]) }}</p>
+                @endif
+                @if ($quote->validUntil !== null)
+                    <p>{{ __('portal.quote.valid_until', ['date' => $quote->validUntil]) }}</p>
+                @endif
+                @if ($quote->state !== null)
+                    <p>{{ __('portal.quote.state.'.$quote->state) }}</p>
+                @endif
+                @if ($quote->acceptKey !== null)
+                    <form method="post">
+                        <input type="hidden" name="step" value="accept">
+                        <input type="hidden" name="subject" value="{{ $quote->revisionId }}">
+                        <input type="hidden" name="key" value="{{ $quote->acceptKey }}">
+                        <button type="submit">{{ __('portal.quote.accept.send') }}</button>
+                    </form>
+                @endif
+                <h3>{{ __('portal.quote.question.title') }}</h3>
                 <form method="post">
                     <input type="hidden" name="step" value="ask">
-                    <input type="hidden" name="subject" value="{{ $question['quote_id'] }}">
-                    <input type="hidden" name="key" value="{{ $question['key'] }}">
-                    <label for="question-{{ $question['key'] }}">{{ __('portal.quote.question.label') }}</label>
-                    <textarea id="question-{{ $question['key'] }}" name="text" maxlength="{{ CustomerMessageText::MAX_LENGTH }}" required>{{ ($draft['subject'] ?? null) === $question['quote_id'] ? $draft['text'] : '' }}</textarea>
+                    <input type="hidden" name="subject" value="{{ $quote->quoteId }}">
+                    <input type="hidden" name="key" value="{{ $quote->questionKey }}">
+                    <label for="question-{{ $quote->questionKey }}">{{ __('portal.quote.question.label') }}</label>
+                    <textarea id="question-{{ $quote->questionKey }}" name="text" maxlength="{{ CustomerMessageText::MAX_LENGTH }}" required>{{ ($draft['subject'] ?? null) === $quote->quoteId ? $draft['text'] : '' }}</textarea>
                     <button type="submit">{{ __('portal.quote.question.send') }}</button>
                 </form>
             </section>

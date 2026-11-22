@@ -1,11 +1,15 @@
 <?php
 
-// Texty stránky termínu v portálu podle stavu termínu (#35). `:when` je čas termínu, `:deadline` jeho lhůta.
+// Texty stránky termínu v portálu (#35). Karta podle stavu termínu, skončený termín podle stavu a důvodu
+// konce (`<stav>_<důvod>`), když pro důvod vlastní text je. `:when` je čas termínu, `:deadline` jeho lhůta.
+// Odmítnutí kroku podle kódu odmítnutí akce: zákazník nikdy nevidí důvod psaný pro parťáka nebo řemeslníka
+// a nedozví se nic o jiných termínech řemeslníka.
 return [
     'appointment' => [
         'awaiting_tradesman' => [
             'title' => 'Čeká na potvrzení',
             'text' => 'Termín :when čeká, až ho řemeslník potvrdí. Odpověď budete mít nejpozději :deadline.',
+            'cancel' => 'Stáhnout žádost',
         ],
         'awaiting_customer' => [
             'title' => 'Navržený termín',
@@ -14,14 +18,35 @@ return [
         'agreed' => [
             'title' => 'Potvrzeno',
             'text' => 'Termín :when je domluvený.',
+            'cancel' => 'Zrušit termín',
         ],
         'released' => [
             'title' => 'Termín se uvolnil',
             'text' => 'Termín :when nevyšel. Omlouváme se. Vyberte prosím jiný čas.',
         ],
+        'released_withdrawn' => [
+            'title' => 'Žádost stažena',
+            'text' => 'Žádost o termín :when jste stáhli. Když budete chtít, vyberte jiný čas.',
+        ],
         'cancelled' => [
             'title' => 'Zrušeno',
             'text' => 'Termín :when je zrušený.',
         ],
+    ],
+    'rejection' => [
+        'default' => 'Tenhle krok se nepodařil. Zkuste to prosím znovu, nebo napište řemeslníkovi.',
+        'conflict' => 'Termín se mezitím změnil. Podívejte se prosím, jak vypadá teď.',
+        'transition_not_allowed' => 'Termín se mezitím změnil. Podívejte se prosím, jak vypadá teď.',
+        'reschedule_pending' => 'Přesun tohoto termínu už čeká na řemeslníka.',
+        'original_cancelled' => 'Původní termín mezitím zrušili, přesun s ním skončil.',
+        'live_appointment' => 'K zakázce už je jiný termín. Podívejte se prosím, jak vypadá teď.',
+        'time_not_free' => 'Ten čas už není volný. Vyberte prosím jiný.',
+        'time_taken' => 'Ten čas už není volný. Vyberte prosím jiný.',
+        'collides_with_hold' => 'Ten čas už není volný. Vyberte prosím jiný.',
+        'collides_with_pending' => 'Ten čas už není volný. Vyberte prosím jiný.',
+        'before_hold_deadline' => 'Ten čas už nejde nabídnout. Vyberte prosím jiný.',
+        'invalid_times' => 'Vybraný čas se nepodařilo přečíst. Vyberte ho prosím znovu.',
+        'stale_page' => 'Stránka je zastaralá. Zkuste to prosím znovu.',
+        'job_closed' => 'Zakázka už je uzavřená. Napište prosím řemeslníkovi.',
     ],
 ];

@@ -90,7 +90,7 @@ it('zrušení domluveného termínu ho zruší', function () {
     expect($scene->load($id)->state)->toBe(AppointmentState::Cancelled);
 });
 
-it('po uvolnění výběr času vytvoří novou žádost, dvojí odeslání jen jednu', function () {
+it('po uvolnění výběr času vytvoří novou žádost, dvojí odeslání jen jednu a stránku vykreslí znovu', function () {
     $scene = Appointments::scene();
     $token = portalStepToken($scene);
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
@@ -98,7 +98,8 @@ it('po uvolnění výběr času vytvoří novou žádost, dvojí odeslání jen 
     $fields = ['key' => (string) Str::uuid7(), ...portalTime('2026-11-12 09:00')];
 
     portalStep($token, $id, 'pick', $fields)->assertStatus(303);
-    portalStep($token, $id, 'pick', $fields)->assertStatus(303);
+    // Druhé odeslání už vidí živou žádost a stránku vykreslí znovu; nová žádost nevznikne.
+    portalStep($token, $id, 'pick', $fields)->assertStatus(422)->assertSee('K zakázce už je jiný termín');
 
     expect(Jobs::count($scene->company, 'appointments'))->toBe(2)
         ->and(portalJobStates($scene))->toBe(['released', 'awaiting_tradesman']);
@@ -120,7 +121,8 @@ it('termín, který se mezitím změnil, nezmění: stránka se vykreslí znovu 
     $id = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
     $stale = $scene->load($id)->version - 1;
 
-    portalStep($token, $id, 'cancel', ['version' => $stale])->assertStatus(409)->assertSee(['Potvrzeno', 'role="alert"'], false);
+    portalStep($token, $id, 'cancel', ['version' => $stale])->assertStatus(409)
+        ->assertSee(['Potvrzeno', 'role="alert"', 'Termín se mezitím změnil'], false);
 
     expect($scene->load($id)->state)->toBe(AppointmentState::Agreed);
 });
@@ -141,12 +143,55 @@ it('na termín jiné zakázky, cizí ID ani s neplatným odkazem nedosáhne', fu
     'ID, které není UUID' => [fn (string $token, string $id) => [$token, 'neni-uuid']],
 ]);
 
-it('krok bez klíče idempotence se neprovede', function () {
+it('krok bez platného klíče idempotence nebo s nečitelným časem se neprovede (422)', function () {
     $scene = Appointments::scene();
     $token = portalStepToken($scene);
     $id = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
 
-    portalStep($token, $id, 'cancel', ['key' => 'neni-uuid', 'version' => $scene->load($id)->version])->assertStatus(409);
+    portalStep($token, $id, 'cancel', ['key' => 'neni-uuid', 'version' => $scene->load($id)->version])->assertStatus(422)->assertSee('Stránka je zastaralá');
+    portalStep($token, $id, 'move', ['version' => $scene->load($id)->version, 'starts_at' => 'zítra'])->assertStatus(422)->assertSee('Vybraný čas se nepodařilo přečíst');
 
     expect($scene->load($id)->state)->toBe(AppointmentState::Agreed);
 });
+
+it('dva různé kroky se stejným klíčem: druhý se neprovede a stránka se vykreslí znovu, ne 500', function () {
+    $scene = Appointments::scene();
+    $token = portalStepToken($scene);
+    $id = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    $key = (string) Str::uuid7();
+    $version = $scene->load($id)->version;
+
+    portalStep($token, $id, 'move', ['key' => $key, 'version' => $version, ...portalTime('2026-11-12 09:00')])->assertStatus(303);
+    portalStep($token, $id, 'move', ['key' => $key, 'version' => $version, ...portalTime('2026-11-13 09:00')])->assertStatus(422)->assertSee('Stránka je zastaralá');
+    portalStep($token, $id, 'cancel', ['key' => $key, 'version' => $version])->assertStatus(422);
+
+    expect($scene->load($id)->state)->toBe(AppointmentState::Agreed)
+        ->and(Jobs::count($scene->company, 'appointments'))->toBe(2);
+});
+
+it('z jednoho uvolněného termínu vznikne jen jedna nová žádost, i s různými klíči', function () {
+    $scene = Appointments::scene();
+    $token = portalStepToken($scene);
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    Appointments::ok($scene->release($scene->tradesman(), $id));
+
+    portalStep($token, $id, 'pick', portalTime('2026-11-12 09:00'))->assertStatus(303);
+    portalStep($token, $id, 'pick', portalTime('2026-11-13 09:00'))->assertStatus(422)->assertSee('K zakázce už je jiný termín');
+
+    expect(portalJobStates($scene))->toBe(['released', 'awaiting_tradesman']);
+});
+
+it('odmítnutí akce zákazník vidí jen jako svůj text, bez pokynu pro parťáka a bez cizích termínů', function (string $local, string $shown, string $hidden) {
+    $scene = Appointments::scene();
+    $token = portalStepToken($scene);
+    $id = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    $scene->otherCustomer()->agreed(Appointments::slot('2026-11-12 09:00'));
+
+    portalStep($token, $id, 'move', ['version' => $scene->load($id)->version, ...portalTime($local)])
+        ->assertStatus(422)->assertSee(['role="alert"', $shown], false)->assertDontSee($hidden);
+
+    expect(portalReschedule($scene, $id))->toBeNull();
+})->with([
+    'čas jiného domluveného termínu' => ['2026-11-12 09:00', 'Ten čas už není volný', 'v kalendáři'],
+    'čas před lhůtou na potvrzení' => ['2026-11-10 09:00', 'Ten čas už nejde nabídnout', 'Dřívější čas domluví'],
+]);

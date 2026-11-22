@@ -24,12 +24,13 @@ function portalSteps(TestResponse $response, string $step): int
     return substr_count((string) $response->content(), '/'.$step.'"');
 }
 
-it('čekající termín říká, dokdy zákazník dostane odpověď, a nabídne zrušení i přesun', function () {
+it('čekající termín říká, dokdy zákazník dostane odpověď, a nabídne stažení žádosti i přesun', function () {
     $scene = Appointments::scene();
     $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
 
     $response = $this->get('/p/'.portalAppointmentToken($scene))->assertOk()
-        ->assertSee(['Čeká na potvrzení', 've středu 11. listopadu od 9:00 do 10:00', 'nejpozději v úterý 10. listopadu ve 12:00', 'Zrušit termín'])
+        ->assertSee(['Čeká na potvrzení', 've středu 11. listopadu od 9:00 do 10:00', 'nejpozději v úterý 10. listopadu ve 12:00', 'Stáhnout žádost'])
+        ->assertDontSee('Zrušit termín')
         ->assertSee('AI asistent')
         ->assertDontSee('Potvrdit termín');
 
@@ -42,7 +43,7 @@ it('termín navržený řemeslníkem jde potvrdit nebo přesunout, odmítnutí s
 
     $response = $this->get('/p/'.portalAppointmentToken($scene))->assertOk()
         ->assertSee(['Navržený termín', 'Potvrdit termín'])
-        ->assertDontSee(['Zrušit termín', 'decline']);
+        ->assertDontSee(['Zrušit termín', 'Stáhnout žádost', 'decline']);
 
     expect(portalSteps($response, 'confirm'))->toBe(1)->and(portalSteps($response, 'move'))->toBe(2);
 });
@@ -63,9 +64,29 @@ it('uvolněný termín nabídne dva volné časy k nové žádosti', function ()
     Appointments::ok($scene->release($scene->tradesman(), $id));
 
     $response = $this->get('/p/'.portalAppointmentToken($scene))->assertOk()
-        ->assertSee(['Termín se uvolnil', 'Volné časy'])->assertDontSee(['Zrušit termín', 'Potvrdit termín']);
+        ->assertSee(['Termín se uvolnil', 'Omlouváme se', 'Volné časy'])->assertDontSee(['Zrušit termín', 'Potvrdit termín']);
 
     expect(portalSteps($response, 'pick'))->toBe(2)->and(portalSteps($response, 'move'))->toBe(0);
+});
+
+it('žádost, kterou zákazník sám stáhl, stránka neomlouvá a nabídne jiný čas', function () {
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
+    Appointments::ok($scene->cancel($scene->customer(), $id));
+
+    $response = $this->get('/p/'.portalAppointmentToken($scene))->assertOk()
+        ->assertSee(['Žádost stažena', 'jste stáhli'])->assertDontSee(['Termín se uvolnil', 'Omlouváme se', 'nevyšel']);
+
+    expect(portalSteps($response, 'pick'))->toBe(2);
+});
+
+it('každý formulář karty nese vlastní klíč idempotence', function () {
+    $scene = Appointments::scene();
+    $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+
+    preg_match_all('/name="key" value="([^"]+)"/', (string) $this->get('/p/'.portalAppointmentToken($scene))->content(), $keys);
+
+    expect($keys[1])->toHaveCount(3)->and(array_unique($keys[1]))->toHaveCount(3);
 });
 
 it('zrušený termín jen oznámí, že je zrušený', function () {

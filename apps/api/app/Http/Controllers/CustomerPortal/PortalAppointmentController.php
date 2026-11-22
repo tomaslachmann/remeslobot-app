@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\CustomerPortal;
 
+use App\Domain\Actions\IdempotencyKeyConflict;
+use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
-use App\Domain\CustomerPortal\PortalAppointmentRequests;
+use App\Domain\CustomerPortal\Appointments\PortalAppointmentRequests;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
@@ -11,14 +13,18 @@ use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Str;
 
 /**
  * Kroky s termínem ze stránky portálu (#35): potvrdit, zrušit, přesunout a po uvolnění vybrat nový čas.
  * Portál nemá relaci ani cookie, takže ani CSRF token: oprávnění je token v cestě, dvojí odeslání chytí
  * klíč idempotence ze skrytého pole a souběžnou změnu verze z vykreslené stránky (rozhodnutí
- * orchestrátora 22. 11. 2026). Hotový krok přesměruje zpět na stránku; odmítnutý ji vykreslí znovu
- * s důvodem z akce a novými klíči.
+ * orchestrátora 22. 11. 2026, ADR 0047). Hotový krok přesměruje zpět na stránku; neprovedený ji vykreslí
+ * znovu s textem pro zákazníka podle kódu odmítnutí (`lang/cs/portal.php`), nikdy s důvodem akce psaným
+ * pro parťáka nebo řemeslníka: konflikt verze 409, odmítnutí a nečitelný vstup 422 (jako `ActionFailure`).
+ *
+ * TODO(#35): token je zatím v `action` formulářů; navazující PR posílá kroky bez `action` na `/p/{token}`.
  */
 final readonly class PortalAppointmentController
 {
@@ -50,7 +56,7 @@ final readonly class PortalAppointmentController
         $during = IsoTimeRange::fromFields($request->only(['starts_at', 'ends_at']));
 
         return $during === null
-            ? $this->page($token, 'Vybraný čas se nepodařilo přečíst. Vyberte ho prosím znovu.')
+            ? $this->page($token, 'invalid_times', 422)
             : $this->respond($token, $request, fn (string $key, int $version) => $step($key, $version, $during));
     }
 
@@ -59,20 +65,32 @@ final readonly class PortalAppointmentController
     {
         $key = $request->string('key')->toString();
         if (! Str::isUuid($key)) {
-            return $this->page($token, 'Stránka je zastaralá. Zkuste to prosím znovu.');
+            return $this->page($token, 'stale_page', 422);
         }
-        $result = $step('portal:'.$key, $request->integer('version'));
+        try {
+            $result = $step('portal:'.$key, $request->integer('version'));
+        } catch (IdempotencyKeyConflict) {
+            // Klíč už nese jiný krok nebo se týž právě provádí (formulář odeslaný z jiné, starší stránky).
+            return $this->page($token, 'stale_page', 422);
+        }
         if ($result === null) {
             return response()->view('portal.invalid', [], 404);
         }
+        if ($result->ok()) {
+            return redirect()->route('portal.show', ['token' => $token], 303);
+        }
 
-        return $result->ok() ? redirect()->route('portal.show', ['token' => $token], 303) : $this->page($token, $result->reason ?? 'Tenhle krok se nepodařil.');
+        return $result->outcome === Outcome::Conflict ? $this->page($token, 'conflict', 409) : $this->page($token, $result->rejectionCode($result->outcome->value), 422);
     }
 
-    private function page(string $token, string $notice): Response
+    /** Stránka znovu s textem odmítnutí pro zákazníka podle kódu, neznámý kód obecným textem. */
+    private function page(string $token, string $code, int $status): Response
     {
         $page = $this->links->page($token);
+        $notice = 'portal.rejection.'.$code;
 
-        return $page === null ? response()->view('portal.invalid', [], 404) : response()->view('portal.page', ['page' => $page, 'token' => $token, 'notice' => $notice], 409);
+        return $page === null
+            ? response()->view('portal.invalid', [], 404)
+            : response()->view('portal.page', ['page' => $page, 'token' => $token, 'notice' => __(Lang::has($notice) ? $notice : 'portal.rejection.default')], $status);
     }
 }

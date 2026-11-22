@@ -15,9 +15,11 @@ use Illuminate\Support\Str;
  * Termín zákazníka subjektu tahu, který čeká na jednu ze stran a jeho lhůta na potvrzení ještě neuplynula, pro šablony,
  * které o takovém termínu mluví (připomínka potvrzení zákazníkovi, „pořád ověřuju“, #231). Tvrzení nese začátek i lhůtu;
  * klíč zprávy nese termín, stranu, na kterou čeká, a verzi termínu, ať zprávu z fronty stáhne `StillAwaitingRecheck`, když
- * termín na tu stranu přestane čekat nebo se změní (review #1330 S1). Totéž volání nad nezměněným termínem dá týž klíč;
- * obnovený tah nad změněným termínem dá jiný a starou zprávu z fronty stáhne přeověření. Čte ve firmě z
- * `CompanyContext::run()` volajícího.
+ * termín na tu stranu přestane čekat nebo se změní (review #1330 S1). Verze chybuje směrem „neposlat“: posune ji i změna,
+ * která větu nemění (třeba `HoldExpiring::fire()` u lhůty brzy ráno, když připomínka čeká ve frontě), a pak se stáhne
+ * i platná připomínka; zpráva se špatným časem nebo lhůtou ale neodejde nikdy. Totéž volání nad nezměněným termínem
+ * dá týž klíč; obnovený tah nad změněným termínem dá jiný, druhou zprávu zastaví nástroj (jedna na zamyšlení)
+ * a `TemplateGuards` (jednou za den) a starou z fronty stáhne přeověření. Čte ve firmě z `CompanyContext::run()` volajícího.
  *
  * @phpstan-import-type Focus from DossierSubject
  */

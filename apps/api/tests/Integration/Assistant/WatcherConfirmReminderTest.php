@@ -1,22 +1,27 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Rechecks\StillAwaiting\StillAwaitingRecheck;
 use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Appointments\Side;
 use App\Domain\Appointments\Templates\AppointmentMessageKey;
 use App\Domain\Appointments\Waiting\StillConfirmingTemplate;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ConfirmReminder\ConfirmReminderOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
+use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -45,7 +50,7 @@ use Tests\Support\Risk\GrantedAreas;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | firma pracuje v sobotu, lhůta v sobotu, povolená jen oblast termínů | připomínka odejde v sobotu v okně o víkendu, platí do lhůty, klíč nese termín a stranu |
+ * | firma pracuje v sobotu, lhůta v sobotu, povolená jen oblast termínů | připomínka odejde v sobotu v okně o víkendu, platí do lhůty, klíč nese termín, stranu a verzi |
  * | oblast termínů nepovolená | karta pro řemeslníka, zákazníkovi nic neodešlo |
  * | řemeslník kartu schválí, termín se nezmění | připomínka odejde; klíč nese verzi termínu i po schválení |
  * | připomínka čeká na ráno, zákazník mezitím termín potvrdí | stažená (`appointment_not_awaiting`) |
@@ -53,6 +58,7 @@ use Tests\Support\Risk\GrantedAreas;
  * | připomínka čeká na ráno, řemeslník změní čas nabídky, zákazník navrhne jiný, kolo tam a zpět, řemeslník nabídku uvolní | stažená (review #1330 S1, L2) |
  * | „pořád ověřuju“ čeká na ráno, zákazník mezitím navrhne jiný čas | stažená (review #1330 S1) |
  * | zpráva k termínu bez strany v klíči | přeověření čekajícího termínu ji nechá být |
+ * | obnovený tah nad termínem, který se mezitím změnil, zavolá šablonu znovu | jiný klíč, ale druhá zpráva nevznikne (`ALREADY_SENT`, jedna zpráva na tah; jinak `TemplateGuards`); stará se stáhne |
  * | připomínka k termínu, který čeká na řemeslníka, nebo po uplynulé lhůtě | odmítnuto (`NOT_AWAITING`), nic neodešlo |
  */
 
@@ -279,4 +285,29 @@ it('zprávu k termínu bez strany v klíči přeověření čekajícího termín
 
     expect(AppointmentMessageKey::awaitingOf((string) $message->idempotency_key))->toBeNull()
         ->and(CompanyContext::run($scene->company->id, fn () => app(StillAwaitingRecheck::class)->stillValid($message)))->toBeTrue();
+});
+
+it('obnovený tah nad termínem, který se mezitím změnil: druhá připomínka nevznikne a stará se stáhne (review #1330 kolo 2, L2)', function () {
+    GrantedAreas::install(granted: true);
+    Outbound::at('2026-11-09 10:00');
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    Outbound::at('2026-11-09 21:30');
+    reminderThought($scene, ReminderTemplate::NAME, $id);
+    $queued = reminderQueued($scene, ReminderTemplate::NAME);
+    Outbound::at('2026-11-09 21:45');
+    Appointments::ok($scene->propose($scene->tradesman(), $id, Appointments::slot('2026-11-12 14:00')));
+
+    // Totéž volání téhož kroku tahu, jako když se tah po pádu obnoví: klíč kroku je ten, pod kterým zpráva vznikla.
+    $turn = CompanyContext::run($scene->company->id, fn () => TurnRecord::query()->sole()->turn());
+    $runKey = collect(range(0, 5))->map(fn (int $seq) => TurnKey::call($turn->id, $seq, 0))
+        ->first(fn (string $key) => str_starts_with((string) $queued->idempotency_key, TurnKey::template($key)));
+    $call = new ToolCall('call_reminder', SendCustomerTemplateTool::NAME, json_encode(['template_id' => ReminderTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $id]]], JSON_THROW_ON_ERROR));
+    $outcome = app(SendCustomerTemplateTool::class)->run($call, new ToolRun($turn, (string) $runKey, Actor::assistant($scene->company->id)));
+    Outbound::dispatch('2026-11-10 09:00');
+
+    expect($runKey)->toBeString()
+        ->and($outcome->text)->toBe(SendCustomerTemplateTool::ALREADY_SENT)
+        ->and(array_filter(Outbound::outgoing($scene->company, reminderRoom($scene)), fn (RoomMessage $message) => $message->template === ReminderTemplate::NAME))->toHaveCount(1)
+        ->and(Outbound::message($scene->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('appointment_not_awaiting');
 });

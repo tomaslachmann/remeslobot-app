@@ -13,6 +13,7 @@ use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -101,13 +102,14 @@ final class Turns
      * Doběhlý tah v režimu `$mode` nad subjektem (výchozí je místnost) zapsaný rovnou (pod vlastníkem
      * schématu, mimo transakci testu); vrátí ID tahu. Pro návrhy, které mají skutečný tah, bez běhu modelu.
      * Tah s vyvolávačem navázání (`$trigger`) neposouvá kurzor vstupů, další zprávy zákazníka tak dál čekají na tah.
+     * Tah z podnětů ({@see CueStart::TRIGGER}) vstup ze zpráv nemá, stejně jako to hlídá CHECK `assistant_turns_last_input_check`.
      */
     public static function finished(Company $company, AssistantMode $mode, ?string $roomId = null, string $subjectType = RoomTurnSubject::NAME, string $trigger = 'message'): string
     {
         $id = (string) Str::uuid7();
         DB::connection(Connections::OWNER)->table('assistant_turns')->insert([
             'id' => $id, 'company_id' => $company->id, 'mode' => $mode->value, 'subject_type' => $subjectType, 'subject_id' => $roomId ?? (string) Str::uuid7(),
-            'trigger' => $trigger, 'last_input_id' => (string) Str::uuid7(), 'agent_version' => 'test-1', 'state' => 'done',
+            'trigger' => $trigger, 'last_input_id' => $trigger === CueStart::TRIGGER ? null : (string) Str::uuid7(), 'agent_version' => 'test-1', 'state' => 'done',
         ]);
 
         return $id;

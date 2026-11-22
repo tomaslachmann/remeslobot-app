@@ -54,6 +54,23 @@ final readonly class RecordAddress
         return $parsed->kind === $kind ? $parsed->id : null;
     }
 
+    /**
+     * ID záznamu z toho, co poslal model: holé UUID, nebo adresa `druh/uuid` libovolného druhu (třeba `ref` řádku
+     * pozorování, review #1349 živé ověření); `null`, když text nemá ani jeden tvar. Jen rozloží text: jestli záznam
+     * je a jakého druhu, rozhodne až čtení ve firmě.
+     */
+    public static function uuidOf(string $given): ?string
+    {
+        if (Str::isUuid(trim($given))) {
+            return strtolower(trim($given));
+        }
+        try {
+            return self::parse($given)->id;
+        } catch (Rejection) {
+            return null;
+        }
+    }
+
     public function toString(): string
     {
         return "{$this->kind}/{$this->id}";

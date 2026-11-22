@@ -9,6 +9,7 @@ use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffers;
 use App\Domain\Company\Principal\CustomerPersonas;
+use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\ApprovedTemplates;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
@@ -41,7 +42,8 @@ final readonly class TemplateDraft implements ApprovedTemplates
     }
 
     /**
-     * ID záznamů podle druhu tvrzení, nebo `null`, když druhy nejsou přesně ty, které šablona chce.
+     * ID záznamů podle druhu tvrzení, nebo `null`, když druhy nejsou přesně ty, které šablona chce, nebo ID nemá tvar
+     * UUID ani adresy `druh/uuid` (adresu z `ref` pozorování model posílá tak, jak ji dostal; {@see RecordAddress::uuidOf()}).
      *
      * @return array<string, string>|null
      */
@@ -51,8 +53,9 @@ final readonly class TemplateDraft implements ApprovedTemplates
         $ids = [];
         foreach (is_array($claims) ? $claims : [null] as $claim) {
             $kind = is_array($claim) ? ($claim['kind'] ?? null) : null;
-            $id = is_array($claim) ? ($claim['id'] ?? null) : null;
-            if (! is_string($kind) || ! is_string($id) || isset($ids[$kind])) {
+            $given = is_array($claim) ? ($claim['id'] ?? null) : null;
+            $id = is_string($given) ? RecordAddress::uuidOf($given) : null;
+            if (! is_string($kind) || $id === null || isset($ids[$kind])) {
                 return null;
             }
             $ids[$kind] = $id;

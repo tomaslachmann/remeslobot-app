@@ -13,6 +13,7 @@ use App\Domain\Appointments\Templates\AlternativeTimes;
 use App\Domain\Appointments\Templates\AppointmentMessageKey;
 use App\Domain\Appointments\Waiting\StillConfirmingTemplate;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Context\Dossier\Observations\AppointmentChanges\AppointmentChanges;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AlternativeSlots\AlternativeSlotsTool;
@@ -24,6 +25,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ReleasedAppointment;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TurnKey;
@@ -64,6 +66,7 @@ use Tests\Support\Risk\GrantedAreas;
  * | obnovený tah po změně kalendáře | týž klíč, druhá omluva nevznikne (review #1349 L2) |
  * | přeověření: obsazený první nebo jen druhý čas, klíč bez uvolněného termínu | stažená / stažená / nechá být (`TODO(#231)`, review #1349 kolo 3) |
  * | tvrzení jiných časů přijde obráceně | řádek nese oba časy s konci popořadě |
+ * | adresa termínu z `ref` pozorování (`appointments/uuid`), nebo špatný tvar | `alternative_slots` i omluva ji vezmou; špatný tvar `MALFORMED` / `CLAIMS` (živé ověření #1349) |
  * | kalendář má jen jeden jiný čas | `alternative_slots` s radou (`FEWER`), `apology_two_slots` odmítnuta (`NO_SLOTS`) |
  * | „mluvím jen já“ | zákazníkovi nic (`TemplateGuards::SILENT`), otázka řemeslníkovi s oběma časy z `alternative_slots` |
  * | omluva k témuž termínu už odešla | druhá odmítnuta (`ALREADY`) |
@@ -167,6 +170,29 @@ it('po slibu „ještě ověřuju“ a vypršelém podržení Bára pošle omluv
         ->and(Outbound::zulu($queued[0]->valid_until))->toBe('2026-11-11 11:00')
         ->and(AppointmentMessageKey::releasedOf((string) $queued[0]->idempotency_key))->toBe(Str::lower($id))
         ->and(array_map(fn (RoomMessage $message) => $message->template, Outbound::outgoing($scene->company, WatcherThoughts::room($scene))))->toBe([StillConfirmingTemplate::NAME, ApologyTwoSlotsTemplate::NAME]);
+});
+
+it('adresa termínu z ref pozorování: alternative_slots i omluva ji vezmou, špatný tvar dostane pravdivou chybu (živé ověření #1349)', function () {
+    $scene = Appointments::scene();
+    $id = expiredHold($scene);
+    $ref = (new RecordAddress(AppointmentChanges::REF_KIND, $id))->toString();
+
+    $model = apologyThought(
+        $scene,
+        Reply::withToolCall(AlternativeSlotsTool::NAME, ['appointment' => 'termín ve čtvrtek'], id: 'call_bad'),
+        apologyCall(ApologyTwoSlotsTemplate::NAME, 'ctvrtek-8', 'call_bad_claim'),
+        Reply::withToolCall(AlternativeSlotsTool::NAME, ['appointment' => $ref], id: 'call_slots'),
+        apologyCall(ApologyTwoSlotsTemplate::NAME, $ref),
+    );
+    $results = ReplyTurns::results($model);
+    $queued = apologies($scene);
+
+    expect($ref)->toStartWith('appointments/')
+        ->and($results[0][0])->toContain(sprintf(AlternativeSlotsTool::MALFORMED, 'termín ve čtvrtek'))
+        ->and($results[1][0])->toContain(sprintf(SendCustomerTemplateTool::CLAIMS, ApologyTwoSlotsTemplate::NAME, 'appointment'))
+        ->and($results[2][0])->toContain('"starts_at":"2026-11-11T12:00:00+01:00"')
+        ->and($queued)->toHaveCount(1)
+        ->and(AppointmentMessageKey::releasedOf((string) $queued[0]->idempotency_key))->toBe(Str::lower($id));
 });
 
 it('podržení prohrálo srážku: zákazník, který prohrál, dostane omluvu se dvěma jinými časy', function () {

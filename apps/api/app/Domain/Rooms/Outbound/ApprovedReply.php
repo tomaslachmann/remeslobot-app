@@ -15,9 +15,9 @@ use Carbon\CarbonImmutable;
  * při zařazení, takže řemeslník v okně na vrácení vidí přesně to, co odejde.
  *
  * Text je pole `text` beze změny: u odpovědi s tvrzeními (karta z `reply_customer`, #630) je to text
- * s doplněnými frázemi, který řemeslník na kartě viděl; tvrzení ověří odložený příkaz při schválení
- * znovu proti aktuálnímu scénáři dřív, než odpověď předá (`CustomerReplyCommand`). Prázdný text
- * odmítne (`unrenderable_reply`).
+ * s doplněnými frázemi, u zprávy ze šablony z myšlení (#227) vykreslená šablona, vždy jak ji řemeslník na kartě
+ * viděl; tvrzení ověří odložený příkaz při schválení znovu proti aktuálnímu scénáři dřív, než odpověď předá
+ * (`CustomerReplyCommand`). Prázdný text odmítne (`unrenderable_reply`).
  */
 final readonly class ApprovedReply implements OutboundContent
 {
@@ -33,6 +33,8 @@ final readonly class ApprovedReply implements OutboundContent
         public string $approvedBy,
         /** Diktát řemeslníka, který schválil ({@see MessageOrigin::writtenByTradesman()}): jeho zpráva, ne zpráva parťáka (#1211). */
         public bool $writtenByTradesman = false,
+        /** Do kdy zpráva dává smysl (lhůta šablony z myšlení, #227); `null` = platí stále. */
+        public ?CarbonImmutable $validUntil = null,
     ) {}
 
     public function text(AssistantPersona $persona): string
@@ -71,7 +73,7 @@ final readonly class ApprovedReply implements OutboundContent
 
     public function validUntil(): ?CarbonImmutable
     {
-        return null;
+        return $this->validUntil;
     }
 
     public function references(): array
@@ -82,6 +84,7 @@ final readonly class ApprovedReply implements OutboundContent
             'approved_by' => $this->approvedBy,
             ...($this->writtenByTradesman ? ['author_user_id' => $this->approvedBy] : []),
             ...$this->claims(),
+            ...$this->template(),
         ];
     }
 
@@ -95,5 +98,18 @@ final readonly class ApprovedReply implements OutboundContent
         $claims = JsonObjects::listed($this->reply['claims'] ?? null);
 
         return $claims === [] ? [] : ['claims' => $claims];
+    }
+
+    /**
+     * Šablona, ze které odpověď vznikla (karta se šablonou z myšlení, #227), zůstane u zprávy jako u každé šablony:
+     * pojistky šablon (stejná šablona jednou za den, už poslaná šablona k téže zprávě) ji tak vidí. Bez ní nic.
+     *
+     * @return array{template?: string}
+     */
+    private function template(): array
+    {
+        $template = $this->reply['template'] ?? null;
+
+        return is_string($template) ? ['template' => $template] : [];
     }
 }

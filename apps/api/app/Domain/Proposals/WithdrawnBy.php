@@ -20,8 +20,24 @@ final readonly class WithdrawnBy
     /** ID člověka, který návrh stáhl; `null`, když ho stáhl parťák nebo systém, nebo stažený není. */
     public function person(string $proposalId): ?string
     {
-        $withdrawn = $this->log->latest(ProposalWithdrawn::class, $proposalId);
+        return $this->people([$proposalId])[strtolower($proposalId)] ?? null;
+    }
 
-        return $withdrawn !== null && in_array(ActorKind::tryFrom($withdrawn->actorKind), self::PEOPLE, true) ? $withdrawn->actorId : null;
+    /**
+     * Kdo stáhl návrhy `$proposalIds` ({@see self::person()}), jedním dotazem do logu.
+     *
+     * @param  list<string>  $proposalIds
+     * @return array<string, string> ID člověka podle ID návrhu; bez člověka návrh chybí
+     */
+    public function people(array $proposalIds): array
+    {
+        $people = [];
+        foreach ($this->log->latestOf(ProposalWithdrawn::class, $proposalIds) as $proposalId => $withdrawn) {
+            if (in_array(ActorKind::tryFrom($withdrawn->actorKind), self::PEOPLE, true) && $withdrawn->actorId !== null) {
+                $people[(string) $proposalId] = $withdrawn->actorId;
+            }
+        }
+
+        return $people;
     }
 }

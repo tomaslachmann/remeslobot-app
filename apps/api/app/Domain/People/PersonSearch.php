@@ -2,6 +2,7 @@
 
 namespace App\Domain\People;
 
+use App\Domain\People\Merge\PersonMerge;
 use App\Support\Search\TextMatch;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -24,7 +25,8 @@ final readonly class PersonSearch
 
     /**
      * Nejvýš `$limit` lidí, jejichž jméno nebo krátké jméno vyhovuje `$name`, od nejlepší shody, při shodě podle
-     * jména, včetně identifikátorů: kandidáty se stejným jménem rozliší {@see Person::shownIdentifier()}.
+     * jména, včetně identifikátorů: kandidáty se stejným jménem rozliší {@see Person::shownIdentifier()}. Sloučený
+     * člověk mezi nimi není, jeho záznam je jen přesměrování ({@see PersonMerge::withoutMerged()}, #1113).
      *
      * @return list<Person>
      */
@@ -36,7 +38,7 @@ final readonly class PersonSearch
             return [];
         }
 
-        return array_values($this->among(Person::query()->with('identifiers'), $name)->limit($limit)->get()->all());
+        return array_values($this->among(PersonMerge::withoutMerged(Person::query()->with('identifiers')), $name)->limit($limit)->get()->all());
     }
 
     /**

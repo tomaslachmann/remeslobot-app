@@ -2,16 +2,18 @@
 
 namespace App\Domain\Assistant\Replies\Waiting;
 
+use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Subjects\Job\JobSubject;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
-use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CustomerLeftWaitingType;
 use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\Outbound\Responses\RoomResponses;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
+use App\Domain\Rooms\RoomCustomer;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -45,14 +47,16 @@ final readonly class WaitingForTradesman
      * ({@see CustomerLeftWaitingType}); oznámení je jen informace, odpověď na něj řemeslník nedluží. O tom rozhoduje
      * modul druhu, ne jméno. Vyřízená, stažená nebo prošlá karta znamená, že se řemeslník ozval nebo věc zavřel.
      * S `$turnId = null` se počítá každá taková karta, i z běžícího tahu (myšlení, které se zeptalo dřív, #227).
-     * Karta nad jiným subjektem `$about` se počítá taky: tah nad zakázkou zákazníka místnosti zakládá karty nad zakázkou
-     * (review #1261 L2).
+     * Karta nad zakázkou zákazníka místnosti se počítá taky (review #1261 L2): myšlení nad zakázkou zakládá karty nad
+     * zakázkou, a slib z rozhovoru i z myšlení tak zákazník kvůli téže čekající kartě nedostane dvakrát.
      */
-    public function cardWaits(string $roomId, ?string $turnId, ?SubjectRef $about = null): bool
+    public function cardWaits(string $roomId, ?string $turnId): bool
     {
         $open = [RoomSubject::openIn($roomId)];
-        if ($about !== null) {
-            $open[] = Proposal::query()->where('subject_type', $about->type)->where('subject_id', $about->id)->whereIn('status', ProposalStatus::open());
+        $person = RoomCustomer::of($roomId);
+        if ($person !== null) {
+            $open[] = Proposal::query()->where('subject_type', JobSubject::NAME)->whereIn('subject_id', Job::query()->where('customer_person_id', $person)->select('id'))
+                ->whereIn('status', ProposalStatus::open());
         }
 
         return array_filter($open, fn (Builder $cards): bool => $this->awaited($cards, $turnId)->exists()) !== [];

@@ -6,8 +6,8 @@ use stdClass;
 
 /**
  * Blok obsahu zprávy nebo odpovědi. Kanonický tvar bloku (pro záznam volání, obnovu tahu a eval)
- * skládá {@see Canonical\Codec}; blok dodá jen svá pole. Nový druh bloku = nová třída a registrace
- * v kodeku a v překladačích.
+ * skládá {@see Canonical\Codec}; blok dodá jen svá pole. Nový druh bloku = nová třída, řádek
+ * v {@see Message::ALLOWED} (seznam čte i kodek) a v překladačích.
  */
 interface Block
 {

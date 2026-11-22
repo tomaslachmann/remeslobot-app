@@ -28,7 +28,7 @@ function horakovaAnswer(array $override = []): Reply
 it('správné tvary projdou', function () {
     FakeModel::swap([horakovaAnswer()]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['jmeno-s-titulem']])->assertSuccessful();
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['person-name-with-title']])->assertSuccessful();
 
     $result = EvalRuns::report($this->reports)['cases'][0]['results'][0];
     expect($result['passed'])->toBeTrue()->and($result['details']['forms']['short_name'])->toBe('Horáková');
@@ -37,7 +37,7 @@ it('správné tvary projdou', function () {
 it('jeden špatný pád případ shodí a report ho jmenuje', function () {
     FakeModel::swap([horakovaAnswer(['instrumental' => 'Horákové'])]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['jmeno-s-titulem']])->assertExitCode(1);
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['person-name-with-title']])->assertExitCode(1);
 
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe(['instrumental: „Horákové“, čekáno Horákovou']);
 });

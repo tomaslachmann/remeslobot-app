@@ -1,0 +1,25 @@
+# Věta o změnách (#461): Devět změn u sedmi lidí za pár hodin; věta řekne to podstatné.
+id: change-sentence-comparison-many-changes
+kind: change_sentence
+description: 'Devět změn u sedmi lidí za pár hodin; věta řekne to podstatné.'
+company: Hájek podlahy
+compare: true
+names: [Novák, Horák, Dvořák, Mal, Vesel, Krátk, Beneš]
+claims:
+  some_person: 'Věta jmenuje aspoň jednoho člověka ze změn.'
+  not_list: 'Věta se nečte jako seznam.'
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Co je nového?
+  seen: {at: '-5 hours'}
+  changes:
+    - {at: '-4 hours', kind: text_assistant, body: {text: 'Dne {date:+1 day} v 9:00 máš u Jany Novákové pokládku vinylu.'}}
+    - {at: '-4 hours', kind: text_assistant, body: {text: 'U Karla Horáka jsi byl naposledy {date:-12 days}.'}}
+    - {at: '-3 hours', kind: text_assistant, body: {text: 'U Evy Dvořákové jsi byl naposledy {date:-8 days}.'}}
+    - {at: '-3 hours', kind: text_assistant, body: {text: 'Pavel Malý se ptá na plovoucí podlahu.'}}
+    - {at: '-2 hours', kind: text_assistant, body: {text: 'Tomáš Veselý chce přeložit lakování parket na {date:+3 days}.'}}
+    - {at: '-2 hours', kind: text_assistant, body: {text: 'Lucie Krátká potvrdila koberec do ložnice na {date:+1 day} v 15:00.'}}
+    - {at: '-1 hour', kind: text_assistant, body: {text: 'Jiří Beneš zaplatil zálohu.'}}
+    - {at: '-1 hour', kind: text_assistant, body: {text: 'Karel Horák zaplatil fakturu.'}}
+    - {at: '-30 minutes', kind: text_assistant, body: {text: 'Eva Dvořáková poslala fotky schodů.'}}

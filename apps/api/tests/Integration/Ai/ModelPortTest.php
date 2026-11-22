@@ -55,7 +55,7 @@ it('vrací připravenou odpověď, streamuje ji a nevolá síť', function () {
 
 it('vrací volání nástrojů volajícímu a ten pošle výsledek zpátky', function () {
     $fake = FakeModel::swap([
-        Reply::withToolCall('preda_remeslnikovi', ['shrnuti' => 'Výměna baterie'], text: 'Předám to panu Hájkovi.', id: 'toolu_1'),
+        Reply::withToolCall('hand_to_tradesman', ['summary' => 'Výměna baterie'], text: 'Předám to panu Hájkovi.', id: 'toolu_1'),
         function (Prompt $prompt): Reply {
             $result = $prompt->messages[2]->content[0];
 
@@ -68,8 +68,8 @@ it('vrací volání nástrojů volajícímu a ten pošle výsledek zpátky', fun
 
     expect($reply->stopReason)->toBe(StopReason::ToolCall)
         ->and($reply->toolCalls())->toHaveCount(1)
-        ->and($reply->toolCalls()[0]->name)->toBe('preda_remeslnikovi')
-        ->and($reply->toolCalls()[0]->input)->toBe(['shrnuti' => 'Výměna baterie']);
+        ->and($reply->toolCalls()[0]->name)->toBe('hand_to_tradesman')
+        ->and($reply->toolCalls()[0]->input)->toBe(['summary' => 'Výměna baterie']);
 
     $second = new Prompt(
         system: $first->system,
@@ -144,7 +144,7 @@ it('vrátí id záznamu volání', function () {
 
 it('v tahu je nezaznamenané volání selháním: nástroje se nevrátí a stream skončí chybou', function () {
     Exceptions::fake();
-    FakeModel::swap([Reply::withToolCall('preda_remeslnikovi', ['shrnuti' => 'Výměna baterie'])]);
+    FakeModel::swap([Reply::withToolCall('hand_to_tradesman', ['summary' => 'Výměna baterie'])]);
     $events = [];
     $turn = new Prompt(
         system: 'Jsi parťák.',

@@ -30,8 +30,8 @@ it('každá událost portu odpovídá slovníku událostí', function (Event $ev
     expect($result->isValid())->toBeTrue(json_encode($result->error() !== null ? (new ErrorFormatter)->format($result->error()) : [], JSON_UNESCAPED_UNICODE));
 })->with([
     'text_delta' => fn () => new TextDelta('Dobrý den'),
-    'tool_call_start' => fn () => new ToolCallStart('call_1', 2, 'preda_remeslnikovi'),
-    'tool_call_delta' => fn () => new ToolCallDelta(2, '{"shrnuti":'),
+    'tool_call_start' => fn () => new ToolCallStart('call_1', 2, 'hand_to_tradesman'),
+    'tool_call_delta' => fn () => new ToolCallDelta(2, '{"summary":'),
     'tool_call_end' => fn () => new ToolCallEnd(2),
     'done' => fn () => new Done(StopReason::ToolCall),
     'error: poskytovatel' => fn () => new Failed(FailureCategory::Provider),

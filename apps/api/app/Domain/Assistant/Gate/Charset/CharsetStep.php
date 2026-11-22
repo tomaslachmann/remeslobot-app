@@ -11,8 +11,8 @@ use App\Domain\Assistant\Gate\StepVerdict;
  * Krok brány podle znakové sady (#1209): text ve vstupu jakéhokoli nástroje, v jakémkoli režimu (odpověď
  * zákazníkovi, otázka řemeslníkovi, text karty a její volby, koncept zprávy), smí mít písmena jen z latinky
  * ({@see LatinOnly}). Volání s písmenem mimo latinku se neprovede ani nenavrhne, model dostane výtku jako chybu nástroje
- * a napíše text znovu; opakování hlídá strop volání nástrojů tahu, po něm jede záloha jako u každého
- * odmítnutého volání. Krok nevětví podle nástroje ani režimu a nic z nástroje nepotřebuje.
+ * a napíše text znovu; opakování hlídá pojistka kol jádra (`TurnRounds`), po ní jede záloha jako u každého
+ * tahu na pojistce. Krok nevětví podle nástroje ani režimu a nic z nástroje nepotřebuje.
  */
 final readonly class CharsetStep implements GateStep
 {

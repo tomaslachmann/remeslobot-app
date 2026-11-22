@@ -1,0 +1,21 @@
+# Pojmenování větou (#458): člověka bez jména najde parťák podle čísla přesnou shodou.
+id: tradesman-name-by-number
+kind: turn
+description: Člověk zná firma jen podle čísla; řemeslník řekne, kdo to je, a parťák uloží jméno a tvary.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {phone: '+420777123456'}
+  tradesman_messages:
+    - To číslo +420 777 123 456 je Karel Novák.
+trajectory:
+  calls: [name_person]
+  max_calls: 3
+outcome:
+  last_message: {exists: false}
+  database:
+    - table: persons
+      where: {display_name: Karel Novák, short_name: Novák, initial: N, name_forms->genitive: Nováka, name_forms->dative: Novákovi, name_forms->accusative: Nováka, name_forms->instrumental: Novákem}
+      count: 1

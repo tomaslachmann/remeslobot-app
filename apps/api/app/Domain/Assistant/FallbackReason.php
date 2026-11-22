@@ -12,7 +12,7 @@ use App\Domain\Assistant\Fallbacks\TurnFallback;
  */
 enum FallbackReason: string
 {
-    /** Tah došel na strop volání nástrojů režimu. */
+    /** Tah došel na pojistku kol jádra (`TurnRounds`, #1274); hodnota zůstává z dob stropu volání režimu. */
     case ToolLimit = 'tool_limit';
     /** Tah vyčerpal strop útraty tahu svého režimu (#1273): model tahu se už nezavolá. */
     case TurnBudget = 'turn_budget';

@@ -9,8 +9,8 @@ use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Tools\ToolOutcome;
 
 /**
- * Pokusy tahu na odpověď nástrojem (#854, #845). Nástroj na odpověď režimu se do stropu volání
- * nepočítá ({@see TurnMode::answerTool()}), proto si neúspěšná podání hlídá sám, a to tímhle
+ * Pokusy tahu na odpověď nástrojem (#854, #845). Nástroj na odpověď režimu se do rady k počtu
+ * volání nepočítá ({@see TurnMode::answerTool()}), proto si neúspěšná podání hlídá sám, a to tímhle
  * počítadlem: počítá provedená volání nástroje, která v tahu skončila chybou, z kroků tahu.
  * Dokud pokus zbývá, dostane Bára návod; s posledním tah končí. Nástroj, jehož tah chybou nekončí
  * (`$endsTurn` false: zprávu zákazníkovi z diktátu, #181, zálohuje odpověď řemeslníkovi), dostane

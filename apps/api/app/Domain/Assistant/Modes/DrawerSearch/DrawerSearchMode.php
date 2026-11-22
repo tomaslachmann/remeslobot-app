@@ -93,13 +93,8 @@ final readonly class DrawerSearchMode implements TurnMode
         return MemoryAudience::member(ConversationOwner::of($turn));
     }
 
-    public function toolCallLimit(): int
-    {
-        return 12;
-    }
-
-    /** Po stropu záloha: hledání skončí bez vynucené odpovědi. */
-    public function atToolLimit(AssistantTurn $turn): TurnFinish
+    /** Na pojistce kol záloha: hledání skončí bez vynucené odpovědi. */
+    public function atRoundGuard(AssistantTurn $turn): TurnFinish
     {
         return TurnFinish::fallBack(FallbackReason::ToolLimit);
     }

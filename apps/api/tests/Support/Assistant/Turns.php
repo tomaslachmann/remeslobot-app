@@ -2,11 +2,9 @@
 
 namespace Tests\Support\Assistant;
 
-use App\Domain\Ai\Message;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\Tool;
-use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
@@ -15,6 +13,7 @@ use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -103,33 +102,17 @@ final class Turns
      * Doběhlý tah v režimu `$mode` nad subjektem (výchozí je místnost) zapsaný rovnou (pod vlastníkem
      * schématu, mimo transakci testu); vrátí ID tahu. Pro návrhy, které mají skutečný tah, bez běhu modelu.
      * Tah s vyvolávačem navázání (`$trigger`) neposouvá kurzor vstupů, další zprávy zákazníka tak dál čekají na tah.
+     * Tah z podnětů ({@see CueStart::TRIGGER}) vstup ze zpráv nemá, stejně jako to hlídá CHECK `assistant_turns_last_input_check`.
      */
     public static function finished(Company $company, AssistantMode $mode, ?string $roomId = null, string $subjectType = RoomTurnSubject::NAME, string $trigger = 'message'): string
     {
         $id = (string) Str::uuid7();
         DB::connection(Connections::OWNER)->table('assistant_turns')->insert([
             'id' => $id, 'company_id' => $company->id, 'mode' => $mode->value, 'subject_type' => $subjectType, 'subject_id' => $roomId ?? (string) Str::uuid7(),
-            'trigger' => $trigger, 'last_input_id' => (string) Str::uuid7(), 'agent_version' => 'test-1', 'state' => 'done',
+            'trigger' => $trigger, 'last_input_id' => $trigger === CueStart::TRIGGER ? null : (string) Str::uuid7(), 'agent_version' => 'test-1', 'state' => 'done',
         ]);
 
         return $id;
-    }
-
-    /**
-     * Výsledky nástrojů odpovědi, jak je model dostal: poslední nese, kolik volání nástrojů
-     * v tahu zbývá (#399).
-     */
-    /** Tvrdá pojistka volání nástrojů v tahu zákazníka. */
-    public static function customerLimit(): int
-    {
-        return app(TurnModes::class)->of(AssistantMode::Customer)->toolCallLimit();
-    }
-
-    public static function toolResults(int $remaining, ToolResult ...$results): Message
-    {
-        $last = array_pop($results) ?? throw new LogicException('Bez výsledků.');
-
-        return Message::toolResults(...[...$results, new ToolResult($last->toolCallId, "{$last->content}\n\nV tomto tahu ti zbývá volání nástrojů: {$remaining}.", $last->isError)]);
     }
 
     /**

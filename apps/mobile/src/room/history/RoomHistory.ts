@@ -1,6 +1,7 @@
 import { isNetworkFailure, isRejection, type Rejection } from '@/api/rejection';
 import type { IdempotencyHeader } from '@/api/idempotency/RequestKey';
 import { isOnline } from '@/connectivity/onlineSignal';
+import { undoResultOf } from '@/room/messages/undo/undoResults';
 import { ROOM_PAGE, type Room, type RoomDraft, type RoomMessage, type RoomSource } from './roomSource';
 
 /**
@@ -37,6 +38,8 @@ export class RoomHistory {
   /** Co se v historii změnilo od začátku posledního čtení; server to v odpovědi mít nemusí. */
   private readonly writtenDuringRead = new Map<string, RoomMessage>();
   private readonly undoneDuringRead = new Set<string>();
+  /** Zprávy, které po „Vrátit“ v historii zůstaly (`unknown`): odpověď čtení je může nést ještě jako čekající. */
+  private readonly keptDuringRead = new Map<string, RoomMessage>();
 
   constructor(
     private readonly source: RoomSource,
@@ -59,6 +62,7 @@ export class RoomHistory {
     const { jobId } = this.current;
     this.writtenDuringRead.clear();
     this.undoneDuringRead.clear();
+    this.keptDuringRead.clear();
     this.set({ loading: true, failure: null });
     try {
       const [room, fresh] = await Promise.all([this.current.room ?? this.source.room(), this.source.messages({ jobId })]);
@@ -121,14 +125,23 @@ export class RoomHistory {
     this.changeMessages((messages) => [...messages.filter(({ id }) => id !== written.id), written]);
   };
 
-  /** Vrátí čekající zprávu a vyřadí ji z historie (vrácenou API v historii nemá); vrátí ji i s textem. */
+  /**
+   * Vrátí čekající zprávu a vrátí ji i s textem. Vrácenou (`undone`) vyřadí z historie (API ji v ní
+   * nemá). Zpráva, která po vrácení nového pokusu zůstává (`unknown`, #1055), se v historii nahradí
+   * tou z odpovědi.
+   */
   readonly undo = async (messageId: string, key: IdempotencyHeader): Promise<RoomMessage> => {
-    const undone = await this.source.undo(messageId, key);
-    this.writtenDuringRead.delete(messageId);
-    this.undoneDuringRead.add(messageId);
-    this.changeMessages((messages) => messages.filter(({ id }) => id !== messageId));
+    const result = await this.source.undo(messageId, key);
+    if (undoResultOf(result.status).retracted) {
+      this.writtenDuringRead.delete(messageId);
+      this.undoneDuringRead.add(messageId);
+      this.changeMessages((messages) => messages.filter(({ id }) => id !== messageId));
+    } else {
+      this.keptDuringRead.set(messageId, result);
+      this.changeMessages((messages) => messages.map((each) => (each.id === messageId ? result : each)));
+    }
 
-    return undone;
+    return result;
   };
 
   /** Znovu načte hlavičku s nabídkou kanálů; historii nechá být. */
@@ -178,7 +191,7 @@ export class RoomHistory {
   private withChangesDuringRead(read: readonly RoomMessage[]): readonly RoomMessage[] {
     const ids = new Set(read.map(({ id }) => id));
 
-    return [...read, ...[...this.writtenDuringRead.values()].filter(({ id }) => !ids.has(id))].filter(({ id }) => !this.undoneDuringRead.has(id));
+    return [...read, ...[...this.writtenDuringRead.values()].filter(({ id }) => !ids.has(id))].filter(({ id }) => !this.undoneDuringRead.has(id)).map((each) => this.keptDuringRead.get(each.id) ?? each);
   }
 
   private readFailed(failure: unknown, again: () => Promise<void>): void {

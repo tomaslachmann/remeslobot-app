@@ -11,7 +11,8 @@ use App\Support\Text\Shortened;
  * Co se Bára tento týden naučila (#286, K5: zlepšování musí být vidět): paměti od nejstarší, každá
  * s adresou, větou, o kom nebo o čem je (`about`, jméno člověka nebo název zakázky; `null`
  * u paměti o řemeslníkovi a bez vazby), odkud to Bára ví a kdy si to zapamatovala. Větu i nadpis
- * skládá aplikace ze šablony, text paměti je beze změny.
+ * skládá aplikace ze šablony, text paměti je beze změny. Vedle pamětí dohody, které z návrhu Báry
+ * řemeslník potvrdil (#1222): ID verze, věta dohody, pro koho platí (`scope`) a kdy začala platit.
  */
 final readonly class LearnedWeekBlock implements BlockType
 {
@@ -38,7 +39,17 @@ final readonly class LearnedWeekBlock implements BlockType
             'remembered_at' => '{"type":"string"}',
         ]);
 
-        return StrictSchema::objectJson(['memories' => '{"type":"array","items":'.$memory.'}']);
+        $agreement = StrictSchema::objectJson([
+            'id' => '{"type":"string"}',
+            'sentence' => '{"type":"string"}',
+            'scope' => '{"type":"string"}',
+            'agreed_at' => '{"type":"string"}',
+        ]);
+
+        return StrictSchema::objectJson([
+            'memories' => '{"type":"array","items":'.$memory.'}',
+            'agreements' => '{"type":"array","items":'.$agreement.'}',
+        ]);
     }
 
     /**
@@ -47,13 +58,34 @@ final readonly class LearnedWeekBlock implements BlockType
      */
     public function brief(array $slots): array
     {
-        $memories = is_array($slots['memories'] ?? null) ? array_values(array_filter($slots['memories'], is_array(...))) : [];
+        $memories = $this->items($slots['memories'] ?? null);
         $omitted = count($memories) - self::BRIEF_ITEMS;
-        $briefs = array_map(fn (array $memory): array => array_map(
-            fn (mixed $value): mixed => is_string($value) ? Shortened::to($value, self::BRIEF_TEXT) : $value,
-            array_intersect_key($memory, ['address' => true, 'text' => true, 'about' => true]),
-        ), array_slice($memories, 0, self::BRIEF_ITEMS));
 
-        return ['memories' => $briefs, ...($omitted > 0 ? ['omitted' => $omitted] : [])];
+        return [
+            'memories' => $this->shortened($memories, ['address', 'text', 'about']),
+            'agreements' => $this->shortened($this->items($slots['agreements'] ?? null), ['sentence', 'scope']),
+            ...($omitted > 0 ? ['omitted' => $omitted] : []),
+        ];
+    }
+
+    /** @return list<array<mixed>> */
+    private function items(mixed $slot): array
+    {
+        return is_array($slot) ? array_values(array_filter($slot, is_array(...))) : [];
+    }
+
+    /**
+     * Prvních {@see self::BRIEF_ITEMS} položek jen s polem `$keys`, dlouhé texty zkrácené.
+     *
+     * @param  list<array<mixed>>  $items
+     * @param  list<string>  $keys
+     * @return list<array<mixed>>
+     */
+    private function shortened(array $items, array $keys): array
+    {
+        return array_map(fn (array $item): array => array_map(
+            fn (mixed $value): mixed => is_string($value) ? Shortened::to($value, self::BRIEF_TEXT) : $value,
+            array_intersect_key($item, array_flip($keys)),
+        ), array_slice($items, 0, self::BRIEF_ITEMS));
     }
 }

@@ -20,7 +20,8 @@ use Throwable;
 
 /**
  * Týdenní shrnutí „Tento týden jsem se naučila“ (#286): po konci týdne firmy ({@see LearnedWeek})
- * připíše každému členovi do rozhovoru, co si Bára za týden zapamatovala a on to smí vidět. Bez
+ * připíše každému členovi do rozhovoru, co si Bára za týden zapamatovala a on to smí vidět, a dohody,
+ * které z jejího návrhu řemeslník potvrdil ({@see LearnedAgreements}, #1222). Bez
  * modelu a jen když něco přibylo. Zákazníkovi nic: rozhovor je jen řemeslníka.
  *
  * Jedno shrnutí na člena, firmu a týden: ID záznamu je odvozené z firmy, člena a dne konce týdne,
@@ -34,7 +35,7 @@ final class LearnedWeekCommand extends Command
 
     protected $description = 'Připíše řemeslníkům týdenní shrnutí toho, co se Bára naučila';
 
-    public function handle(Conversation $conversation, LearnedWeek $week): int
+    public function handle(Conversation $conversation, LearnedWeek $week, LearnedAgreements $agreements): int
     {
         $limit = max(1, (int) $this->option('limit'));
         $now = now()->toImmutable();
@@ -47,7 +48,7 @@ final class LearnedWeekCommand extends Command
             foreach ($companies as $row) {
                 $after = $row->company_id;
                 try {
-                    $failed = CompanyContext::run($after, fn (): bool => $this->summarize($conversation, $week, $after, $now)) || $failed;
+                    $failed = CompanyContext::run($after, fn (): bool => $this->summarize($conversation, $week, $agreements, $after, $now)) || $failed;
                 } catch (Throwable $error) {
                     report($error);
                     $failed = true;
@@ -62,22 +63,24 @@ final class LearnedWeekCommand extends Command
      * Shrnutí týdne pro každého aktivního člena firmy z kontextu, kterému něco přibylo. Vrátí, jestli
      * u některého člena selhalo; selhání nahlásí a pokračuje dalším členem.
      */
-    private function summarize(Conversation $conversation, LearnedWeek $week, string $companyId, CarbonImmutable $now): bool
+    private function summarize(Conversation $conversation, LearnedWeek $week, LearnedAgreements $agreements, string $companyId, CarbonImmutable $now): bool
     {
         $due = $week->due(Company::current()->timezone, $now);
         if ($due === null) {
             return false;
         }
+        $proposed = $agreements->learned($due);
         $failed = false;
         foreach (Membership::activeUserIds() as $userId) {
             try {
                 // Celý člen ve vlastním `UserContext::run` (savepoint v transakci firmy): chyba SQL
                 // u jednoho člena transakci nezablokuje a ostatním se shrnutí zapíše.
-                UserContext::run($userId, function () use ($conversation, $week, $companyId, $userId, $due): void {
+                UserContext::run($userId, function () use ($conversation, $week, $companyId, $userId, $due, $proposed): void {
                     $learned = $week->learned($userId, $due);
-                    if ($learned !== []) {
+                    if ($learned !== [] || $proposed !== []) {
                         $entryId = EntryIds::derived(LearnedWeekKind::NAME.":{$companyId}:{$userId}:{$due['week']}");
-                        $this->append($conversation, $companyId, new AppendEntry($entryId, $userId, LearnedWeekKind::NAME, ['memory_ids' => $learned]));
+                        $body = array_filter([LearnedWeekKind::MEMORY_IDS => $learned, LearnedWeekKind::RULE_VERSION_IDS => $proposed]);
+                        $this->append($conversation, $companyId, new AppendEntry($entryId, $userId, LearnedWeekKind::NAME, $body));
                     }
                 });
             } catch (Throwable $error) {

@@ -63,7 +63,7 @@ export const blockTexts = {
   /** Délka návštěvy z časů v hodinách na desetiny („2,5 h“). */
   hours: (minutes: number) => `${decimalComma(Math.round(minutes / 6) / 10)} h`,
   /** Týdenní shrnutí (#286): nadpis, pod ním věty pamětí beze změny, a odkaz do Dohod. */
-  learnedWeek: { title: 'Tento týden jsem se naučila', inAgreements: 'Všechno, co jsem se naučila, je v Dohodách' },
+  learnedWeek: { title: 'Tento týden jsem se naučila', agreementFromProposal: 'Z mého návrhu', inAgreements: 'Všechno, co jsem se naučila, je v Dohodách' },
   /** Druh termínu (`kind`) slovem. */
   kinds: { survey: 'zaměření', work: 'práce' } as Record<string, string>,
   /** Co řekne čtečka, když Bára pošle kartu bez věty. */

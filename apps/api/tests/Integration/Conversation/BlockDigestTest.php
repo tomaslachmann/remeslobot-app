@@ -95,11 +95,13 @@ function blockBriefCases(): array
             ['from' => '2026-11-10', 'to' => '2026-11-10', 'windows' => [['start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T09:00:00+01:00']], 'unknown' => ['busy_time']],
             ['from' => '2026-11-10', 'to' => '2026-11-10', 'unknown' => ['busy_time'], 'windows' => [['n' => 1, 'day' => 'úterý', 'start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T09:00:00+01:00']]],
         ],
-        // Týdenní shrnutí: věta, o kom a adresa, aby šlo „to s tím psem“ zapomenout; původ a čas ne.
+        // Týdenní shrnutí: věta, o kom a adresa, aby šlo „to s tím psem“ zapomenout; u dohody věta a pro koho; původ, ID a čas ne.
         'co se naučila' => [
             'learned_week',
-            ['memories' => [['address' => 'memories/0192f0c1-7a3e-7000-8000-000000000001', 'text' => 'Zvonit dvakrát, mají psa.', 'about' => 'Jana Nováková', 'origin' => 'said', 'remembered_at' => '2026-11-09T09:00:00+01:00']]],
-            ['memories' => [['address' => 'memories/0192f0c1-7a3e-7000-8000-000000000001', 'text' => 'Zvonit dvakrát, mají psa.', 'about' => 'Jana Nováková']]],
+            ['memories' => [['address' => 'memories/0192f0c1-7a3e-7000-8000-000000000001', 'text' => 'Zvonit dvakrát, mají psa.', 'about' => 'Jana Nováková', 'origin' => 'said', 'remembered_at' => '2026-11-09T09:00:00+01:00']],
+                'agreements' => [['id' => '0192f0c1-7a3e-7000-8000-000000000002', 'sentence' => 'S Janou Novákovou si tykáme.', 'scope' => 'Jana Nováková', 'agreed_at' => '2026-11-10T09:00:00+01:00']]],
+            ['memories' => [['address' => 'memories/0192f0c1-7a3e-7000-8000-000000000001', 'text' => 'Zvonit dvakrát, mají psa.', 'about' => 'Jana Nováková']],
+                'agreements' => [['sentence' => 'S Janou Novákovou si tykáme.', 'scope' => 'Jana Nováková']]],
         ],
     ];
 }

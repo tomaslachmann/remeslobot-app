@@ -17,6 +17,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Memories;
 use Tests\Support\People;
+use Tests\Support\Rules;
 use Tests\Support\Users\SignIns;
 
 /*
@@ -88,7 +89,7 @@ it('shrnutí ukáže, co se Bára za týden naučila, od nejstaršího s adresou
     $this->travelTo('2026-11-12 09:30:00');
     $knee = Memories::id(Memories::remember($this->firm, 'Kolínko je přechodová lišta.', 'tradesman', $this->user->id, 'vocabulary'));
     $this->travelTo('2026-11-13 17:00:00');
-    Memories::remember($this->firm, 'Až po konci týdne.');
+    Memories::remember($this->firm, 'Ve středu.');
 
     learnedWeekRun($this);
 
@@ -245,4 +246,73 @@ it('zákazníkovi nic neodejde: shrnutí je jen v rozhovoru řemeslníka', funct
 
     expect(learnedWeekTexts($this))->toBe([['Zvonit dvakrát, mají psa.']])
         ->and(CompanyActions::count($this->firm, 'room_messages'))->toBe(0);
+});
+
+/**
+ * Dohody ve shrnutích v dnešku rozhovoru: věty v pořadí bloku, jeden seznam na každé shrnutí.
+ *
+ * @return list<list<string>>
+ */
+function learnedWeekAgreements(mixed $test): array
+{
+    $blocks = array_values(array_filter(array_column(learnedWeekDay($test)->json('entries'), 'block'), fn (?array $block) => ($block['type'] ?? null) === 'learned_week'));
+
+    return array_map(fn (array $block): array => array_column($block['slots']['agreements'], 'sentence'), $blocks);
+}
+
+it('páteční přehled ukáže vedle pamětí dohody z návrhu Báry, každou s tím, pro koho platí a od kdy', function () {
+    $this->travelTo('2026-11-10 09:00:00');
+    $id = Rules::id(Rules::agree($this->firm, 'free', 'company', null, 'Nabídky urguj po pěti dnech.', origin: 'proposal'));
+    $this->travelTo('2026-11-11 09:00:00');
+    Memories::remember($this->firm, 'Lepidlo bereme u Nováka.');
+
+    learnedWeekRun($this);
+
+    $day = learnedWeekDay($this);
+    ApiContract::matches($day, 'GET', '/companies/{company}/conversation/day');
+    expect($day->json('entries'))->toHaveCount(1)
+        ->and(learnedWeekTexts($this))->toBe([['Lepidlo bereme u Nováka.']])
+        ->and($day->json('entries.0.block.slots.agreements'))->toBe([
+            ['id' => $id, 'sentence' => 'Nabídky urguj po pěti dnech.', 'scope' => $day->json('entries.0.block.slots.agreements.0.scope'), 'agreed_at' => '2026-11-10T10:00:00+01:00'],
+        ])
+        ->and($day->json('entries.0.block.slots.agreements.0.scope'))->not->toBe('');
+});
+
+it('týden jen s dohodou z návrhu má přehled taky; dohoda z věty řemeslníka, z jiného týdne a nahrazená v něm nejsou', function () {
+    $this->travelTo('2026-11-05 09:00:00');
+    Rules::agree($this->firm, 'free', 'company', null, 'Minulý týden.', origin: 'proposal');
+    $this->travelTo('2026-11-09 09:00:00');
+    Rules::agree($this->firm, 'free', 'company', null, 'Řemeslník to řekl sám.');
+    $replaced = Rules::id(Rules::agree($this->firm, 'free', 'company', null, 'Později nahrazená.', origin: 'proposal'));
+    $this->travelTo('2026-11-10 09:00:00');
+    Rules::agree($this->firm, 'free', 'company', null, 'Platí pořád.', origin: 'proposal', supersedes: $replaced);
+    $this->travelTo('2026-11-11 09:00:00');
+    Rules::agree($this->firm, 'free', 'company', null, 'Ve středu.', origin: 'proposal');
+    $this->travelTo('2026-11-13 17:00:00');
+    Rules::agree($this->firm, 'free', 'company', null, 'Přesně na konci týdne.', origin: 'proposal');
+
+    learnedWeekRun($this);
+
+    expect(learnedWeekTexts($this))->toBe([[]])
+        ->and(learnedWeekAgreements($this))->toBe([['Platí pořád.', 'Ve středu.']]);
+});
+
+it('týden bez nové paměti i bez dohody z návrhu nic nepřipíše', function () {
+    $this->travelTo('2026-11-09 09:00:00');
+    Rules::agree($this->firm, 'free', 'company', null, 'Řemeslník to řekl sám.');
+
+    learnedWeekRun($this);
+
+    expect(learnedWeekDay($this)->json('entries'))->toBe([]);
+});
+
+it('dohodu z návrhu, kterou řemeslník do pátku nahradil, shrnutí neukáže ani zpětně', function () {
+    $this->travelTo('2026-11-09 09:00:00');
+    $old = Rules::id(Rules::agree($this->firm, 'free', 'company', null, 'Nabídky urguj po pěti dnech.', origin: 'proposal'));
+    learnedWeekRun($this);
+    $this->travelTo('2026-11-14 09:00:00');
+    Rules::agree($this->firm, 'free', 'company', null, 'Nabídky neurguj.', supersedes: $old);
+
+    expect(learnedWeekAgreements($this))->toBe([])
+        ->and(learnedWeekDay($this)->json('entries.0.block'))->toBeNull();
 });

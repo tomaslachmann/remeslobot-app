@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\Portal\PortalController;
+use App\Http\Controllers\CustomerPortal\CustomerPortalController;
 use App\Http\Controllers\Storefront\StorefrontController;
 use App\Http\Controllers\Storefront\StorefrontLiveController;
 use App\Http\Middleware\Input\RequireValidUtf8;
@@ -14,7 +14,7 @@ Route::get('/api/storefront/{slug}/live', StorefrontLiveController::class)
 
 // Portál zákazníka (#34): token z URL je jediné oprávnění. Bez skupiny `web`, portál nemá relaci ani cookie.
 // Hlavičky proti úniku URL jsou před `throttle`, takže je má i odpověď 429 a stránka chyby.
-Route::get('/p/{token}', [PortalController::class, 'show'])->withoutMiddleware('web')
+Route::get('/p/{token}', [CustomerPortalController::class, 'show'])->withoutMiddleware('web')
     ->middleware([KeepUrlPrivate::class, 'throttle:'.RateLimits::PORTAL])->name('portal.show');
 
 // Výloha je záložní trasa: `/{slug}` se zkouší až po všech ostatních, takže jednosegmentové

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Portal;
+namespace App\Http\Controllers\CustomerPortal;
 
 use App\Domain\CustomerPortal\PortalLinks;
 use Illuminate\Http\Response;
@@ -14,7 +14,7 @@ use Illuminate\Http\Response;
  * stránky nenačítají nic z cizích domén. Trasa běží bez skupiny `web`: portál nemá relaci ani
  * cookie, platnost odkazu se ověřuje při každém požadavku.
  */
-final readonly class PortalController
+final readonly class CustomerPortalController
 {
     public function __construct(private PortalLinks $links) {}
 

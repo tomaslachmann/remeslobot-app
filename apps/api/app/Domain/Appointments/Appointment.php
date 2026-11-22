@@ -2,6 +2,7 @@
 
 namespace App\Domain\Appointments;
 
+use App\Domain\Appointments\Events\BelongsToAppointment;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Support\Tenancy\BelongsToCompany;
@@ -39,6 +40,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 final class Appointment extends Model
 {
     use BelongsToCompany, HasUuids;
+
+    /** Druh agregátu událostí termínu v logu událostí ({@see BelongsToAppointment::aggregate()}). */
+    public const string AGGREGATE = 'appointment';
 
     protected $table = 'appointments';
 
@@ -128,6 +132,17 @@ final class Appointment extends Model
     public function startsAt(): CarbonImmutable
     {
         return $this->days()->firstOrFail()->starts_at;
+    }
+
+    /**
+     * Konec termínu (konec poslední části), `null` u termínu bez částí. Jediné místo, které to v PHP počítá; v dotazu
+     * říká totéž `PastVisits::ENDS_AT`.
+     */
+    public function endsAt(): ?CarbonImmutable
+    {
+        $ends = array_map(fn (TimeRange $part) => $part->end, $this->parts());
+
+        return $ends === [] ? null : max($ends);
     }
 
     /**

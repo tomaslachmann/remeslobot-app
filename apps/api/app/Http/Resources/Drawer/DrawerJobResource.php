@@ -63,7 +63,8 @@ final class DrawerJobResource extends JsonResource
              */
             'progress' => $job['progress'],
             /**
-             * Kdy byla zakázka nabídnutá; `null`, když nabídnutá není.
+             * Kdy zakázce odešla nabídka, na kterou čeká zákazník (u zakázky bez nabídky ve stavu nabídnuto
+             * kdy do něj přešla); `null`, když na zákazníka nic nečeká, i u uzavřené zakázky.
              *
              * @var string|null
              */

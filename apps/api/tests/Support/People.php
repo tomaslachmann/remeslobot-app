@@ -3,9 +3,11 @@
 namespace Tests\Support;
 
 use App\Domain\Actions\Action;
+use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\People\Actions\CreatePerson;
+use App\Domain\People\Actions\MergePersons;
 use App\Domain\People\Actions\ResolveSender;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
@@ -41,6 +43,13 @@ final class People
         $result = self::run($company, new ResolveSender('phone', $phone));
 
         return CompanyActions::string($result->data['person_id'] ?? null, 'Akce nevrátila ID člověka.');
+    }
+
+    /** Sloučí `$from` do `$into` za řemeslníka (#1110); nepovedené sloučení shodí test. */
+    public static function merge(Company $company, string $from, string $into): void
+    {
+        $result = CompanyActions::run($company, new MergePersons($from, $into), actor: Actor::tradesman($company->id, '0190a000-0000-7000-8000-000000000001'));
+        $result->ok() || throw new \UnexpectedValueException("Sloučení se nepovedlo: {$result->reason}");
     }
 
     /**

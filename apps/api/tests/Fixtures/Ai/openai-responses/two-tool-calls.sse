@@ -2,31 +2,31 @@ event: response.created
 data: {"type":"response.created","sequence_number":0,"response":{"id":"resp_69f0e1d2c3b4a5968778695a4b3c2d1e","object":"response","created_at":1793600200,"status":"in_progress","model":"gpt-6-luna","output":[],"usage":null}}
 
 event: response.output_item.added
-data: {"type":"response.output_item.added","sequence_number":1,"output_index":0,"item":{"id":"fc_69f0e1d3a1b28190a1b2c3d4e5f60718","type":"function_call","status":"in_progress","arguments":"","call_id":"call_A1b2C3d4E5f6G7h8","name":"najdi_zakaznika"}}
+data: {"type":"response.output_item.added","sequence_number":1,"output_index":0,"item":{"id":"fc_69f0e1d3a1b28190a1b2c3d4e5f60718","type":"function_call","status":"in_progress","arguments":"","call_id":"call_A1b2C3d4E5f6G7h8","name":"find_customer"}}
 
 event: response.output_item.added
-data: {"type":"response.output_item.added","sequence_number":2,"output_index":1,"item":{"id":"fc_69f0e1d3b2c38190b2c3d4e5f6071829","type":"function_call","status":"in_progress","arguments":"","call_id":"call_H8g7F6e5D4c3B2a1","name":"hledej_cenik"}}
+data: {"type":"response.output_item.added","sequence_number":2,"output_index":1,"item":{"id":"fc_69f0e1d3b2c38190b2c3d4e5f6071829","type":"function_call","status":"in_progress","arguments":"","call_id":"call_H8g7F6e5D4c3B2a1","name":"search_price_list"}}
 
 event: response.function_call_arguments.delta
-data: {"type":"response.function_call_arguments.delta","sequence_number":3,"item_id":"fc_69f0e1d3b2c38190b2c3d4e5f6071829","output_index":1,"delta":"{\"dotaz\": \"baterie\","}
+data: {"type":"response.function_call_arguments.delta","sequence_number":3,"item_id":"fc_69f0e1d3b2c38190b2c3d4e5f6071829","output_index":1,"delta":"{\"query\": \"baterie\","}
 
 event: response.function_call_arguments.delta
 data: {"type":"response.function_call_arguments.delta","sequence_number":4,"item_id":"fc_69f0e1d3a1b28190a1b2c3d4e5f60718","output_index":0,"delta":"{}"}
 
 event: response.function_call_arguments.delta
-data: {"type":"response.function_call_arguments.delta","sequence_number":5,"item_id":"fc_69f0e1d3b2c38190b2c3d4e5f6071829","output_index":1,"delta":" \"filtry\": {}}"}
+data: {"type":"response.function_call_arguments.delta","sequence_number":5,"item_id":"fc_69f0e1d3b2c38190b2c3d4e5f6071829","output_index":1,"delta":" \"filters\": {}}"}
 
 event: response.function_call_arguments.done
 data: {"type":"response.function_call_arguments.done","sequence_number":6,"item_id":"fc_69f0e1d3a1b28190a1b2c3d4e5f60718","output_index":0,"arguments":"{}"}
 
 event: response.output_item.done
-data: {"type":"response.output_item.done","sequence_number":7,"output_index":0,"item":{"id":"fc_69f0e1d3a1b28190a1b2c3d4e5f60718","type":"function_call","status":"completed","arguments":"{}","call_id":"call_A1b2C3d4E5f6G7h8","name":"najdi_zakaznika"}}
+data: {"type":"response.output_item.done","sequence_number":7,"output_index":0,"item":{"id":"fc_69f0e1d3a1b28190a1b2c3d4e5f60718","type":"function_call","status":"completed","arguments":"{}","call_id":"call_A1b2C3d4E5f6G7h8","name":"find_customer"}}
 
 event: response.function_call_arguments.done
-data: {"type":"response.function_call_arguments.done","sequence_number":8,"item_id":"fc_69f0e1d3b2c38190b2c3d4e5f6071829","output_index":1,"arguments":"{\"dotaz\": \"baterie\", \"filtry\": {}}"}
+data: {"type":"response.function_call_arguments.done","sequence_number":8,"item_id":"fc_69f0e1d3b2c38190b2c3d4e5f6071829","output_index":1,"arguments":"{\"query\": \"baterie\", \"filters\": {}}"}
 
 event: response.output_item.done
-data: {"type":"response.output_item.done","sequence_number":9,"output_index":1,"item":{"id":"fc_69f0e1d3b2c38190b2c3d4e5f6071829","type":"function_call","status":"completed","arguments":"{\"dotaz\": \"baterie\", \"filtry\": {}}","call_id":"call_H8g7F6e5D4c3B2a1","name":"hledej_cenik"}}
+data: {"type":"response.output_item.done","sequence_number":9,"output_index":1,"item":{"id":"fc_69f0e1d3b2c38190b2c3d4e5f6071829","type":"function_call","status":"completed","arguments":"{\"query\": \"baterie\", \"filters\": {}}","call_id":"call_H8g7F6e5D4c3B2a1","name":"search_price_list"}}
 
 event: response.completed
 data: {"type":"response.completed","sequence_number":10,"response":{"id":"resp_69f0e1d2c3b4a5968778695a4b3c2d1e","object":"response","created_at":1793600200,"status":"completed","model":"gpt-6-luna","output":[],"usage":{"input_tokens":300,"input_tokens_details":{"cached_tokens":0},"output_tokens":40,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":340}}}

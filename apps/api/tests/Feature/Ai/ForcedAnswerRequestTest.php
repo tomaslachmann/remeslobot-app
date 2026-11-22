@@ -47,13 +47,13 @@ function readToolPrompt(): Prompt
         system: 'Jsi Bára.',
         messages: [
             Message::user('Kolik stojí výměna baterie?'),
-            new Message(Role::Assistant, [new Text('Podívám se.'), new ToolCall('call_1', 'hledej_cenik', '{"dotaz":"baterie"}')]),
+            new Message(Role::Assistant, [new Text('Podívám se.'), new ToolCall('call_1', 'search_price_list', '{"query":"baterie"}')]),
             Message::toolResults(new ToolResult('call_1', 'Baterie: 500 Kč.')),
         ],
         purpose: Prompt::PURPOSE_TURN,
         tools: [
             new Tool('answer', 'Odpoví.', FORCED_SCHEMA, strict: true),
-            new Tool('hledej_cenik', 'Hledá v ceníku.', '{"type":"object","properties":{"dotaz":{"type":"string"}},"required":["dotaz"],"additionalProperties":false}'),
+            new Tool('search_price_list', 'Hledá v ceníku.', '{"type":"object","properties":{"query":{"type":"string"}},"required":["query"],"additionalProperties":false}'),
         ],
         thinking: Thinking::Off,
         parallelToolCalls: false,
@@ -68,7 +68,7 @@ function forcedBody(string $format, Prompt $prompt): stdClass
 it('Anthropic: nástroje zůstanou bez strict, tool_choice none, schéma v output_config a historie s tool_use', function () {
     $body = forcedBody(AnthropicTranslator::FORMAT, readToolPrompt()->answering(new OutputSchema('answer', FORCED_SCHEMA)));
 
-    expect(array_column($body->tools, 'name'))->toBe(['answer', 'hledej_cenik'])
+    expect(array_column($body->tools, 'name'))->toBe(['answer', 'search_price_list'])
         ->and(array_filter($body->tools, fn (stdClass $tool) => isset($tool->strict)))->toBe([])
         ->and($body->tool_choice)->toEqual((object) ['type' => 'none'])
         ->and($body->output_config->format->type)->toBe('json_schema')
@@ -79,7 +79,7 @@ it('Anthropic: nástroje zůstanou bez strict, tool_choice none, schéma v outpu
 it('OpenAI Responses: nástroje zůstanou s strict false, tool_choice none a schéma v text.format', function () {
     $body = forcedBody(OpenAiTranslator::FORMAT, readToolPrompt()->answering(new OutputSchema('answer', FORCED_SCHEMA)));
 
-    expect(array_column($body->tools, 'name'))->toBe(['answer', 'hledej_cenik'])
+    expect(array_column($body->tools, 'name'))->toBe(['answer', 'search_price_list'])
         ->and(array_column($body->tools, 'strict'))->toBe([false, false])
         ->and($body->tool_choice)->toBe('none')
         ->and($body->text->format->name)->toBe('answer');
@@ -88,7 +88,7 @@ it('OpenAI Responses: nástroje zůstanou s strict false, tool_choice none a sch
 it('Chat Completions: nástroje zůstanou, tool_choice none a schéma v response_format', function () {
     $body = forcedBody(ChatTranslator::FORMAT, readToolPrompt()->answering(new OutputSchema('answer', FORCED_SCHEMA)));
 
-    expect(array_map(fn (stdClass $tool) => $tool->function->name, $body->tools))->toBe(['answer', 'hledej_cenik'])
+    expect(array_map(fn (stdClass $tool) => $tool->function->name, $body->tools))->toBe(['answer', 'search_price_list'])
         ->and(array_map(fn (stdClass $tool) => $tool->function->strict, $body->tools))->toBe([false, false])
         ->and($body->tool_choice)->toBe('none')
         ->and($body->response_format->json_schema->name)->toBe('answer');

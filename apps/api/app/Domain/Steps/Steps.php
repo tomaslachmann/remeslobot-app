@@ -24,10 +24,14 @@ final readonly class Steps
         return $this->actions->run($actor, $step, $idempotencyKey);
     }
 
-    /** Krok „udělal“ k vyřízenému návrhu (krok exekutora), nebo `null`. */
+    /**
+     * Poslední krok „udělal“ k návrhu, nebo `null`. Jednoduchý návrh ho má jeden (krok exekutora); řetěz má krok za
+     * každý provedený krok příkazu a krok vyřízení (#352), takže deterministicky platí poslední zapsaný.
+     */
     public function ofProposal(string $proposalId): ?string
     {
-        $id = AssistantStep::query()->where('proposal_id', $proposalId)->where('kind', StepKind::Did)->value('id');
+        $id = AssistantStep::query()->where('proposal_id', $proposalId)->where('kind', StepKind::Did)
+            ->orderByDesc('created_at')->orderByDesc('id')->value('id');
 
         return is_string($id) ? $id : null;
     }

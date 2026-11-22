@@ -21,6 +21,18 @@ final readonly class PriceValue extends StructuredValue
     /** Vztah ceny k řádku: za jednotku, za celý řádek, nejasné. */
     public const array RELATIONS = [self::PER_UNIT, self::PER_LINE, 'unclear'];
 
+    /**
+     * Je cena `$price` (`SlotValue::$data`) cena ceníku `$listUnitPrice`? Jen cena za jednotku v téže výši; cena za
+     * celý řádek se s cenou ceníku za jednotku neporovnává. Jediné místo toho pravidla: podle něj se u položky ceníku
+     * ptá krystalizace (`ItemSentence`) a náhled faktury bere řečenou cenu (`Totals`, #1162).
+     *
+     * @param  array<string, mixed>|null  $price
+     */
+    public static function isListPrice(?array $price, int $listUnitPrice): bool
+    {
+        return ($price['relation'] ?? null) === self::PER_UNIT && ($price['amount'] ?? null) === $listUnitPrice;
+    }
+
     public function name(): string
     {
         return self::NAME;

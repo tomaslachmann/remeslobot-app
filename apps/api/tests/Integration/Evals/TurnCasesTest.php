@@ -6,6 +6,7 @@ use App\Domain\Ai\OpaqueBlock;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Usage;
+use App\Domain\Assistant\Internal\TurnRounds;
 use App\Domain\Evals\Running\Isolation\EvalTransport;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Rooms\Channels\Transports;
@@ -17,7 +18,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Tests\Support\Assistant\ReplyTurns;
-use Tests\Support\Assistant\TradesmanTestMode;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WriteNote;
 use Tests\Support\CleanDatabase;
@@ -435,9 +435,8 @@ function expectJudgmentPrompt(array $actual, Prompt $prompt): void
     expect(array_intersect_key($actual, $keys))->toEqual(array_intersect_key($expected, $keys));
 }
 
-it('export řemeslníka zachytí kontext i poslední výsledek na stropu nástrojů', function () {
+it('export řemeslníka zachytí kontext i poslední výsledek na pojistce kol', function () {
     $this->travelTo(Carbon::parse('2026-11-06 10:00', 'Europe/Prague'));
-    TradesmanTestMode::$limit = 2;
     $dir = TestDirectories::unique('eval-terminal-tool');
     File::ensureDirectoryExists($dir);
     $yaml = str_replace('  last_message:', "  judge: [Zapsal poznámku.]\n  last_message:", File::get(EXAMPLES.'/poznamka-z-hovoru.yaml'));
@@ -445,7 +444,11 @@ it('export řemeslníka zachytí kontext i poslední výsledek na stropu nástro
     $first = Reply::withToolCall('lookup', [], id: 'lookup');
     $opaque = new OpaqueBlock('{"type":"thinking","signature":"never-export-this-signature"}', 'anthropic-messages', 'fake');
     $model = scriptedModel([
-        'turn' => [new Reply([$opaque, ...$first->content], $first->stopReason), Reply::withToolCall('write_note', ['text' => 'Zavolat kvůli kotli'], id: 'last-note')],
+        'turn' => [
+            new Reply([$opaque, ...$first->content], $first->stopReason),
+            ...array_map(fn (int $i) => Reply::withToolCall('write_note', ['text' => "Poznámka {$i}"], id: "note-{$i}"), range(2, TurnRounds::LIMIT - 1)),
+            Reply::withToolCall('write_note', ['text' => 'Zavolat kvůli kotli'], id: 'last-note'),
+        ],
     ]);
 
     try {
@@ -454,9 +457,10 @@ it('export řemeslníka zachytí kontext i poslední výsledek na stropu nástro
         File::deleteDirectory($dir);
     }
     $evidence = EvalRuns::judgments($this->reports)['items'][0]['evidence'];
-    expectJudgmentPrompt($evidence['contexts'][1], $model->prompts()[1]);
+    $last = TurnRounds::LIMIT - 1;
+    expectJudgmentPrompt($evidence['contexts'][$last], $model->prompts()[$last]);
     expect(json_encode($evidence, JSON_THROW_ON_ERROR))->not->toContain('never-export-this-signature')
-        ->and($evidence['contexts'][1]['response']['content'][0]['input'])->toBe(['text' => 'Zavolat kvůli kotli'])
+        ->and($evidence['contexts'][$last]['response']['content'][0]['input'])->toBe(['text' => 'Zavolat kvůli kotli'])
         ->and($evidence['terminal_tool_results'])->toHaveCount(1)
         ->and($evidence['terminal_tool_results'][0]['result'])->toMatchArray(['kind' => 'tool_result', 'tool_call_id' => 'last-note', 'is_error' => false])
         ->and($evidence['terminal_tool_results'][0]['result']['content'])->toContain('Zavolat kvůli kotli');

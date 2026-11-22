@@ -30,7 +30,7 @@ use App\Support\Tenancy\CompanyContext;
  * tvrzení: kontrola je nehodnotí, jen se o ně odpověď opírá, a tvrzení s `rests_on` platí jen v tahu,
  * který ten podklad doopravdy dostal. Za koho parťák mluví (#1061), aby kontrola poznala, že „pan Hájek“
  * je řemeslník. Co v tahu doložil sám nástroj ({@see CheckEvidence}, #1208), třeba pohled do kalendáře.
- * Zvlášť dává zprávy zákazníka z rozhovoru ({@see customerSaid()}, #1208).
+ * Zvlášť dává zprávy zákazníka z rozhovoru ({@see customerSaidIn()}, #1208).
  *
  * @phpstan-import-type Envelope from HistoryEnvelope
  */
@@ -59,12 +59,15 @@ final readonly class CheckFacts
      * ({@see HistoryEnvelope}), i s příznakem karantény: zpráva podezřelá z injekce nic nedokládá. Kód text nečte,
      * jen ho předá. Místnost, která zmizela, zprávy nemá.
      *
+     * Místnost dává volající (#1281: odpověď v rozhovoru píše do místnosti subjektu tahu, text z myšlení do místnosti
+     * zákazníka ze složky).
+     *
      * @return list<Envelope>
      */
-    public function customerSaid(AssistantTurn $turn): array
+    public function customerSaidIn(AssistantTurn $turn, string $roomId): array
     {
-        return CompanyContext::run($turn->companyId, function () use ($turn): array {
-            $room = RoomRedirect::find($turn->subjectId);
+        return CompanyContext::run($turn->companyId, function () use ($turn, $roomId): array {
+            $room = RoomRedirect::find($roomId);
             $customer = array_filter($room === null ? [] : $this->seen($room->id, $turn->lastInputId), fn (RoomMessage $message) => $message->author_kind === AuthorKind::Customer);
             $timezone = TurnClock::timezone();
 
@@ -78,6 +81,8 @@ final readonly class CheckFacts
      * Okno tahu to není přesně: tah počítá historii před prvním vstupem a vstupy filtruje podle kanálu, takže u tahu
      * s jedním vstupem tu může být až o dávku starších zpráv víc. Navíc tu jsou jen slova zákazníka, která nic
      * nedokládají (instrukce kontroly), proto se přesná logika tahu neopakuje (review #1225, kolo 2).
+     * Místnost, která není subjektem tahu (text do jiné místnosti, #1281), poslední vstup tahu nemá: `$lastInputId`
+     * se v ní nenajde a čte se, jako by tah vstup neměl, do konce místnosti.
      *
      * @return list<RoomMessage>
      */

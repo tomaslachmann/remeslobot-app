@@ -38,4 +38,9 @@ final class StandardMode implements VatMode
     {
         return true;
     }
+
+    public function reverseChargeCode(): ?string
+    {
+        return null;
+    }
 }

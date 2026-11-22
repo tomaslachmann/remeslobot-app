@@ -22,4 +22,22 @@ final readonly class CreditNoteType implements DocumentType
     {
         return InvoiceType::NAME;
     }
+
+    /** Číslo ve tvaru faktury s předponou `D` (`D2026000015`). */
+    public function documentNumber(int $year, int $number): string
+    {
+        return 'D'.$this->paymentReference($year, $number);
+    }
+
+    /** VS ve tvaru faktury, bez předpony `D` (`2026000015`). */
+    public function paymentReference(int $year, int $number): string
+    {
+        return (new InvoiceType)->paymentReference($year, $number);
+    }
+
+    /** 2: opravný daňový doklad (dobropis). */
+    public function isdocCode(): int
+    {
+        return 2;
+    }
 }

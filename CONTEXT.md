@@ -112,7 +112,7 @@ _Kód_: CompanyDetails
 _Avoid_: profil firmy, fakturační údaje
 
 **Bankovní účet firmy**:
-Účet, na který firmě platí zákazníci. Řemeslník ho zadá českým číslem účtu, IBAN se dopočítá. Firma jich může mít víc a jeden z nich je výchozí: ten dostane doklad, pokud řemeslník u dokladu nezvolí jiný. Přidání účtu i změna výchozího chce vždy potvrzení řemeslníka a podpis zařízení, povolení parťákovi to nenahradí. Účet dokladu se zapečetí do vystaveného dokladu (rozhodnutí zakladatele 22. 11. 2026, #271).
+Účet, na který firmě platí zákazníci. Řemeslník ho zadá českým číslem účtu, IBAN se dopočítá. Firma jich může mít víc a jeden z nich je výchozí: ten dostane doklad, pokud řemeslník u dokladu nezvolí jiný. Přidání účtu i změna výchozího chce vždy potvrzení řemeslníka a podpis zařízení, povolení parťákovi to nenahradí. Účet dokladu je v náhledu, který řemeslník schvaluje, a zapečetí se do vystaveného dokladu. Bezhotovostní doklad bez účtu nejde vystavit, hotovostní účet mít může i nemusí (rozhodnutí zakladatele 22. 11. 2026, #271).
 _Kód_: BankAccount
 _Avoid_: účet (bez přívlastku je to účet člověka v aplikaci), bankovní spojení
 
@@ -432,8 +432,8 @@ _Kód_: CreditNote
 _Avoid_: storno, opravná faktura
 
 **Číselná řada**:
-Posloupnost čísel dokladů jednoho typu s formátem, který si firma nastaví.
-_Kód_: NumberSeries
+Posloupnost čísel dokladů jednoho typu a roku. Číslo dokladu je rok a pořadí v řadě doplněné nulami na 10 číslic (`2026000015`), stejné jako variabilní symbol; dobropis má předponu D (`D2026000015`). Rozhodl zakladatel 22. 11. 2026 v #48 (ADR 0048). Číslo tvoří typ dokladu a používají ho PDF a ISDOC. VS je jen číselná část bez předpony, u dobropisu `2026000015` bez D.
+_Kód_: NumberSeries, DocumentType::documentNumber(), DocumentType::paymentReference()
 
 **Plátce DPH**:
 Nastavení firmy, které určuje, zda doklady obsahují DPH.
@@ -466,8 +466,13 @@ Samostatný řádek dokladu placeného v hotovosti, který dorovná částku na 
 _Kód_: `cash_rounding`
 
 **Způsob platby**:
-Jak se doklad platí: v hotovosti, nebo bezhotovostně. Rozhoduje jen o zaokrouhlení hotovosti.
+Jak se doklad platí: v hotovosti, nebo bezhotovostně. Rozhoduje o zaokrouhlení hotovosti a o QR platbě: hotovost ji nedostane. Zapečetí se do vystaveného dokladu (rozhodnutí zakladatele 22. 11. 2026, #271).
 _Kód_: PaymentMethod (`cash`, `cashless`)
+
+**Splatnost**:
+Den, do kdy má odběratel doklad zaplatit: den vystavení plus lhůta splatnosti, výchozí 14 dní. Zapečetí se do vystaveného dokladu (rozhodnutí zakladatele 22. 11. 2026, #271).
+_Kód_: `due_date`, lhůta PaymentTerms (`due_days`)
+_Avoid_: termín (Termín je domluvený čas u zákazníka)
 
 **Platba**:
 Přijaté peníze přiřazené k dokladu. Zdroj je buď banka, nebo ručně, když řemeslník řekl, že dostal zaplaceno.

@@ -27,8 +27,11 @@ use LogicException;
  * zápis, kterým se koncept stane vystaveným dokladem. Odmítnutí kdekoli po cestě vrátí celou transakci i s posunem
  * řady, takže číslo nepropadne. Po tom zápisu už databáze žádnou změnu dokladu ani položek nedovolí.
  *
- * Rok řady je rok okamžiku vystavení v časovém pásmu firmy, ne v UTC. Okamžik bere volající jednou, na celé
- * sekundy (tolik drží sloupec `issued_at` a tolik jde do pečeti), a odvozuje z něj i den plnění obsahu.
+ * Rok řady i den vystavení (`issue_date`) jsou z okamžiku vystavení v časovém pásmu firmy, ne v UTC. Den
+ * vystavení jde do snímku a pečeti, takže pozdější změna pásma firmy doklad nezmění. Okamžik bere volající
+ * jednou, na celé sekundy (tolik drží sloupec `issued_at` a tolik jde do pečeti), a odvozuje z něj i den
+ * plnění obsahu. Splatnost je den vystavení plus lhůta z platebních podmínek obsahu a zapečetí se se způsobem
+ * platby ({@see PaymentTerms}).
  */
 final class Issuance
 {
@@ -36,7 +39,7 @@ final class Issuance
      * @param  CarbonImmutable  $issuedAt  okamžik vystavení na celé sekundy
      * @return array{document_id: string, version: int, year: int, number: int, seal_hash: string}
      *
-     * @throws Rejection `document_already_issued`, `invalid_price_basis`
+     * @throws Rejection `document_already_issued`, `invalid_price_basis`, `number_series_exhausted`
      */
     public static function issue(ActionContext $context, Document $document, DocumentContent $content, CarbonImmutable $issuedAt): array
     {
@@ -51,7 +54,8 @@ final class Issuance
             throw new LogicException('Okamžik vystavení musí být na celé sekundy.');
         }
         $company = Company::current();
-        $year = $company->timezone->localDate($issuedAt)->year;
+        $issueDate = $company->timezone->localDate($issuedAt);
+        $year = $issueDate->year;
         self::writeLines($document, $content);
 
         $taken = NumberSeries::take(app(DocumentTypes::class)->get($document->doc_type), $year);
@@ -59,8 +63,11 @@ final class Issuance
         [$lastNo, $lastHash] = Seal::last();
         $snapshot = [
             'taxable_date' => (string) $content->taxableDate,
+            'issue_date' => (string) $issueDate,
+            'due_date' => (string) $content->payment->dueDate($issueDate),
+            'payment_method' => $content->payment->method->value,
             'price_basis' => $content->priceBasis,
-            'supplier_snapshot' => Parties::supplier($company),
+            'supplier_snapshot' => Parties::supplier($company, $content->payment->bankAccount),
             'buyer_snapshot' => Parties::buyer($document->job_id),
             'totals' => $content->totals->toArray(),
             'seal_no' => $lastNo + 1,

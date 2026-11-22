@@ -32,4 +32,10 @@ final class ReverseCharge92eMode extends UntaxedMode
     {
         return false;
     }
+
+    /** „4“: poskytnutí stavebních nebo montážních prací (§ 92e ZDPH). */
+    public function reverseChargeCode(): string
+    {
+        return '4';
+    }
 }

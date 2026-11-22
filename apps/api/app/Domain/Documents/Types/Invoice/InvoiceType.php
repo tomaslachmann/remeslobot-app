@@ -2,7 +2,9 @@
 
 namespace App\Domain\Documents\Types\Invoice;
 
+use App\Domain\Documents\Internal\NumberSeries;
 use App\Domain\Documents\Types\DocumentType;
+use LogicException;
 
 /** Faktura (CONTEXT: Faktura): daňový doklad za provedenou práci, žádný jiný doklad neopravuje. */
 final readonly class InvoiceType implements DocumentType
@@ -17,5 +19,30 @@ final readonly class InvoiceType implements DocumentType
     public function corrects(): ?string
     {
         return null;
+    }
+
+    /**
+     * Rok a pořadí doplněné nulami na 10 číslic (`2026000015`), stejné jako VS (ADR 0048). Mez pořadí hlídá už
+     * řada při vystavení; výjimka tu je pojistka.
+     */
+    public function documentNumber(int $year, int $number): string
+    {
+        return $this->paymentReference($year, $number);
+    }
+
+    /** Faktura má VS rovný číslu dokladu. */
+    public function paymentReference(int $year, int $number): string
+    {
+        if ($year < 1000 || $year > 9999 || $number < 1 || $number > NumberSeries::MAX_NUMBER) {
+            throw new LogicException("Číslo {$number} roku {$year} se do čísla dokladu nevejde.");
+        }
+
+        return sprintf('%04d%06d', $year, $number);
+    }
+
+    /** 1: faktura, daňový doklad. */
+    public function isdocCode(): int
+    {
+        return 1;
     }
 }

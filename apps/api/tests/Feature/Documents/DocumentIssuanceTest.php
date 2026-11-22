@@ -2,12 +2,12 @@
 
 use App\Domain\Actions\Outcome;
 use App\Domain\Company\Company;
-use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\PriceList\Check\PriceListCheck;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Dictation\PreviewBlocks;
@@ -111,12 +111,75 @@ it('stará částka s novou cenou ceníku neprojde: řemeslník schvaluje část
     $dictation = Issuing::dictation($company, ['r1' => Issuing::listedRow($vinyl)]);
     $seen = Issuing::preview($company, $dictation);
     PriceList::changePrice($company, $vinyl, 38000);
-    $action = new IssueDocument($id, 1, $dictation, [['row_id' => 'r1', 'item_id' => $vinyl, 'unit_price' => 38000]], $seen->totals->payable);
+    $action = Issuing::input($company, $id, $dictation, [['row_id' => 'r1', 'item_id' => $vinyl, 'unit_price' => 38000]], $seen->totals->payable);
 
     $result = Issuing::run($company, $action);
 
     expect($result->rejectionCode('none'))->toBe('total_changed')
         ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT);
+});
+
+/** Firma plátce s cenami s DPH a potvrzenou položkou ceníku v základní sazbě. */
+function grossPayerWithItem(Company $company): string
+{
+    CompanyActions::run($company, new RunStatement("update companies set vat_payer = true, price_basis = 'gross' where id = ?", [$company->id]));
+    $item = CompanyActions::string(PriceList::add($company, vatCode: 'standard')->data['item_id'] ?? null, 'Položka nevznikla.');
+    PriceList::confirm($company, $item);
+
+    return $item;
+}
+
+it('jiný rozpis při stejné částce k úhradě neprojde: řemeslník schvaluje i základ a DPH, které viděl', function (string $change, string $code) {
+    $company = Companies::create('Hájek');
+    $vinyl = grossPayerWithItem($company);
+    $id = DocumentDrafts::create($company);
+    $dictation = Issuing::dictation($company, ['r1' => Issuing::listedRow($vinyl)]);
+    $seen = Issuing::preview($company, $dictation);
+    $action = Issuing::action($company, $id, $dictation, $seen);
+    // Mezi náhledem a schválením se změní sazba položky, její název nebo plátcovství firmy; cena ceníku zůstává.
+    CompanyActions::run($company, new RunStatement($change));
+
+    $result = Issuing::run($company, $action);
+
+    expect($seen->totals->payable)->toBe(700000)
+        ->and($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->rejectionCode('none'))->toBe($code)
+        ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT)
+        ->and(DocumentDrafts::count($company, 'number_series'))->toBe(0);
+})->with([
+    // U cen s DPH je částka k úhradě na sazbě nezávislá: 7 000 Kč zůstává, mění se základ a DPH.
+    'jiná sazba položky ceníku' => ["update price_list_items set vat_code = 'reduced'", 'preview_changed'],
+    'jiný název položky ceníku' => ["update price_list_items set name = 'Pokládka koberce'", 'preview_changed'],
+    // Sazba položky k plátcovství nesedí, řádek nejde spočítat.
+    'firma přestala být plátce' => ['update companies set vat_payer = false', 'document_incomplete'],
+]);
+
+it('rozpis, který se nezměnil, plátci s cenami s DPH projde a doklad nese základ a DPH z náhledu', function () {
+    $company = Companies::create('Hájek');
+    $vinyl = grossPayerWithItem($company);
+    $id = DocumentDrafts::create($company);
+
+    $result = Issuing::issue($company, ['r1' => Issuing::listedRow($vinyl)], $id);
+    $document = DocumentDrafts::load($company, $id);
+
+    expect($result->ok())->toBeTrue($result->reason ?? '')
+        ->and([$document->price_basis, $document->totals['payable'], $document->totals['vat'], $document->supplier_snapshot['vat_payer']])->toBe(['gross', 700000, 121488, true])
+        ->and(documentLines($company, $id)[0])->toMatchArray(['vat_code' => 'standard', 'vat_mode' => 'standard', 'vat_rate_bp' => 2100]);
+});
+
+it('vystavení odmítne diktát pro jiného zákazníka, než má zakázka konceptu', function () {
+    $company = Companies::create('Hájek');
+    $id = DocumentDrafts::create($company);
+    $customer = Jobs::load($company, DocumentDrafts::load($company, $id)->job_id)->customer_person_id;
+    $other = Jobs::load($company, DocumentDrafts::job($company))->customer_person_id;
+    $foreign = Issuing::dictation($company, ['r1' => Issuing::freeRow()], who: $other);
+
+    $rejected = Issuing::run($company, Issuing::action($company, $id, $foreign));
+
+    expect($rejected->rejectionCode('none'))->toBe('dictation_job_mismatch')
+        ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT)
+        ->and(DocumentDrafts::count($company, 'number_series'))->toBe(0)
+        ->and(Issuing::run($company, Issuing::action($company, $id, Issuing::dictation($company, ['r1' => Issuing::freeRow()], who: $customer)))->ok())->toBeTrue();
 });
 
 it('řádek s řečenou cenou se při změně ceníku neptá', function () {
@@ -146,15 +209,15 @@ it('vystavení odmítne vstup, který nesedí s náhledem, a číslo nespotřebu
         ->and(DocumentDrafts::count($company, 'document_lines'))->toBe(0)
         ->and(DocumentDrafts::take($company))->toBe(1);
 })->with([
-    'řádek z ceníku bez ceny z náhledu' => [fn ($company, $id, $vinyl) => new IssueDocument($id, 1, Issuing::dictation($company, ['r1' => Issuing::listedRow($vinyl)]), [], 700000), 'preview_changed'],
-    'cena z náhledu u řádku, který ji nemá' => [fn ($company, $id, $vinyl) => new IssueDocument($id, 1, Issuing::dictation($company, ['r1' => Issuing::freeRow()]), [['row_id' => 'r1', 'item_id' => $vinyl, 'unit_price' => 35000]], 280000), 'preview_changed'],
-    'dvě ceny jednoho řádku' => [fn ($company, $id, $vinyl) => new IssueDocument($id, 1, Issuing::dictation($company, ['r1' => Issuing::listedRow($vinyl)]), [['row_id' => 'r1', 'item_id' => $vinyl, 'unit_price' => 35000], ['row_id' => 'r1', 'item_id' => $vinyl, 'unit_price' => 35000]], 700000), 'invalid_list_prices'],
-    'jiná částka k úhradě' => [fn ($company, $id) => new IssueDocument($id, 1, Issuing::dictation($company, ['r1' => Issuing::freeRow()]), [], 280001), 'total_changed'],
-    'položka mimo ceník' => [fn ($company, $id) => new IssueDocument($id, 1, Issuing::dictation($company, ['r1' => Issuing::freeRow()]), [['row_id' => 'r1', 'item_id' => '019a0000-0000-7000-8000-00000000dead', 'unit_price' => 35000]], 280000), PriceListCheck::STALE],
-    'řádek, který nejde spočítat' => [fn ($company, $id) => new IssueDocument($id, 1, Issuing::dictation($company, ['r1' => Issuing::freeRow(), 'r2' => ['item' => PreviewBlocks::free('lišta')]]), [], 280000), 'document_incomplete'],
-    'volná položka bez jednotky' => [fn ($company, $id) => new IssueDocument($id, 1, Issuing::dictation($company, ['r1' => array_diff_key(Issuing::freeRow(), ['unit' => true])]), [], 280000), 'invalid_document_line'],
-    'diktát čeká na odpověď' => [fn ($company, $id) => new IssueDocument($id, 1, Issuing::dictation($company, ['r1' => Issuing::freeRow()], [['slot' => 'who', 'question' => 'Komu?']]), [], 280000), 'dictation_not_ready'],
-    'diktát ještě běží' => [fn ($company, $id) => new IssueDocument($id, 1, Issuing::dictation($company, ['r1' => Issuing::freeRow()], null), [], 280000), 'dictation_not_ready'],
+    'řádek z ceníku bez ceny z náhledu' => [fn ($company, $id, $vinyl) => Issuing::input($company, $id, Issuing::dictation($company, ['r1' => Issuing::listedRow($vinyl)]), [], 700000), 'preview_changed'],
+    'cena z náhledu u řádku, který ji nemá' => [fn ($company, $id, $vinyl) => Issuing::input($company, $id, Issuing::dictation($company, ['r1' => Issuing::freeRow()]), [['row_id' => 'r1', 'item_id' => $vinyl, 'unit_price' => 35000]], 280000), 'preview_changed'],
+    'dvě ceny jednoho řádku' => [fn ($company, $id, $vinyl) => Issuing::input($company, $id, Issuing::dictation($company, ['r1' => Issuing::listedRow($vinyl)]), [['row_id' => 'r1', 'item_id' => $vinyl, 'unit_price' => 35000], ['row_id' => 'r1', 'item_id' => $vinyl, 'unit_price' => 35000]], 700000), 'invalid_list_prices'],
+    'jiná částka k úhradě' => [fn ($company, $id) => Issuing::input($company, $id, Issuing::dictation($company, ['r1' => Issuing::freeRow()]), [], 280001), 'total_changed'],
+    'položka mimo ceník' => [fn ($company, $id) => Issuing::input($company, $id, Issuing::dictation($company, ['r1' => Issuing::freeRow()]), [['row_id' => 'r1', 'item_id' => '019a0000-0000-7000-8000-00000000dead', 'unit_price' => 35000]], 280000), PriceListCheck::STALE],
+    'řádek, který nejde spočítat' => [fn ($company, $id) => Issuing::input($company, $id, Issuing::dictation($company, ['r1' => Issuing::freeRow(), 'r2' => ['item' => PreviewBlocks::free('lišta')]]), [], 280000), 'document_incomplete'],
+    'volná položka bez jednotky' => [fn ($company, $id) => Issuing::input($company, $id, Issuing::dictation($company, ['r1' => array_diff_key(Issuing::freeRow(), ['unit' => true])]), [], 280000), 'invalid_document_line'],
+    'diktát čeká na odpověď' => [fn ($company, $id) => Issuing::input($company, $id, Issuing::dictation($company, ['r1' => Issuing::freeRow()], [['slot' => 'who', 'question' => 'Komu?']]), [], 280000), 'dictation_not_ready'],
+    'diktát ještě běží' => [fn ($company, $id) => Issuing::input($company, $id, Issuing::dictation($company, ['r1' => Issuing::freeRow()], null), [], 280000), 'dictation_not_ready'],
 ]);
 
 it('vystavení chce podpis zařízení, platnou verzi a koncept', function () {

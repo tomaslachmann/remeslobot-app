@@ -79,13 +79,15 @@ return new class extends Migration
                     select year, next_no into series_year, series_next from number_series
                         where company_id = NEW.company_id and id = NEW.series_id;
                     select timezone into zone from companies where id = NEW.company_id;
-                    if found and series_year is not null then
-                        if series_year <> extract(year from NEW.issued_at at time zone zone)::integer then
-                            raise exception 'document_series_year_mismatch' using errcode = '23514';
-                        end if;
-                        if NEW.number >= series_next then
-                            raise exception 'document_number_not_taken' using errcode = '23514';
-                        end if;
+                    -- Bez řady nebo pásma nejde rok ani číslo ověřit: odmítnout, ne přeskočit.
+                    if series_year is null or series_next is null or zone is null then
+                        raise exception 'document_series_not_found' using errcode = '23503';
+                    end if;
+                    if series_year <> extract(year from NEW.issued_at at time zone zone)::integer then
+                        raise exception 'document_series_year_mismatch' using errcode = '23514';
+                    end if;
+                    if NEW.number >= series_next then
+                        raise exception 'document_number_not_taken' using errcode = '23514';
                     end if;
                     if not exists (select 1 from document_lines where company_id = NEW.company_id and document_id = NEW.id) then
                         raise exception 'document_lines_required' using errcode = '23514';

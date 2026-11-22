@@ -19,6 +19,7 @@ use App\Domain\Documents\Types\DocumentTypes;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\PriceList\Check\PreviewedPrice;
 use App\Support\Json\CanonicalJson;
+use Carbon\CarbonImmutable;
 
 /**
  * Vystaví koncept dokladu z hotového bloku diktátu (CONTEXT: Vystavení; ADR 0003 a 0039): doklad dostane číslo
@@ -27,10 +28,11 @@ use App\Support\Json\CanonicalJson;
  * (zakladatel 5. 11. 2026, #275: faktura je `RequiresSignature` a `GrantReplacesSignature`). Zákazník doklady
  * nevystavuje.
  *
- * Řemeslník schvaluje částku, kterou viděl: vstup nese částku k úhradě z náhledu (`$payable`) a u řádků počítaných
- * ceníkem položku a cenu, se kterou náhled počítal (`$listPrices`, `TotalsPreview::$listPrices`). Když se ceník
+ * Řemeslník schvaluje, co viděl: vstup nese částku k úhradě z náhledu (`$payable`), otisk celého rozpisu
+ * (`$previewDigest`: položky, sazby, základ a DPH po sazbách) a u řádků počítaných ceníkem položku a cenu, se
+ * kterou náhled počítal (`$listPrices`, `TotalsPreview::$listPrices`). Když se ceník
  * mezitím změnil, akce skončí otázkou `price_list_changed` a doklad nevznikne (#99). Odpověď „ano, počítat novou
- * cenou“ je nové vystavení se vstupem z nového náhledu (nové ceny ceníku a nová částka k úhradě) a s novým
+ * cenou“ je nové vystavení se vstupem z nového náhledu (nové ceny ceníku, nová částka a nový otisk) a s novým
  * podpisem; starý souhlas se na novou částku nepřenáší. Nepotvrzenou položku ceníku je nejdřív potřeba potvrdit
  * v ceníku, z nepotvrzené se nepočítá. Řádek s řečenou cenou se při změně ceníku neptá (#1162).
  *
@@ -45,6 +47,7 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
     /**
      * @param  list<array{row_id: string, item_id: string, unit_price: int}>  $listPrices  řádky náhledu počítané cenou ceníku
      * @param  int  $payable  částka k úhradě z náhledu v haléřích
+     * @param  string  $previewDigest  otisk náhledu, který řemeslník viděl ({@see DocumentContent::digest()})
      */
     public function __construct(
         public string $documentId,
@@ -52,6 +55,7 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
         public string $dictationId,
         public array $listPrices,
         public int $payable,
+        public string $previewDigest,
     ) {}
 
     public function customerId(): string
@@ -71,12 +75,16 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
             throw new Rejection('corrective_document_not_supported', 'Doklad, který opravuje jiný doklad, takhle vystavit nejde.');
         }
 
-        return Issuance::issue($context, $document, DocumentContent::fromDictation($this->dictationId, $this->previewed(), $this->payable));
+        // Jeden okamžik vystavení pro den plnění i rok řady; sloupec `issued_at` drží celé sekundy.
+        $issuedAt = CarbonImmutable::instance(now())->startOfSecond();
+        $content = DocumentContent::fromDictation($this->dictationId, JobCustomer::of($document->job_id), $issuedAt, $this->previewed(), $this->payable, $this->previewDigest);
+
+        return Issuance::issue($context, $document, $content, $issuedAt);
     }
 
     /**
-     * Podpis váže firmu, koncept a jeho verzi, diktát, ceny ceníku a částku k úhradě, kterou řemeslník viděl:
-     * vystavením se verze posune, takže týž podpis nic dalšího nevystaví, a jinou částku nepodepisuje.
+     * Podpis váže firmu, koncept a jeho verzi, diktát, ceny ceníku, částku k úhradě a otisk rozpisu, který
+     * řemeslník viděl: vystavením se verze posune, takže týž podpis nic dalšího nevystaví, a jiný rozpis nepodepisuje.
      */
     public function signedMessage(Actor $actor): string
     {
@@ -91,6 +99,7 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
             'dictation_id' => strtolower($this->dictationId),
             'list_prices' => array_map(fn (array $price) => ['row_id' => $price['row_id'], 'item_id' => strtolower($price['item_id']), 'unit_price' => $price['unit_price']], $prices),
             'payable' => $this->payable,
+            'preview_digest' => $this->previewDigest,
         ]);
     }
 

@@ -26,16 +26,18 @@ use Illuminate\Support\Str;
  * zápis, kterým se koncept stane vystaveným dokladem. Odmítnutí kdekoli po cestě vrátí celou transakci i s posunem
  * řady, takže číslo nepropadne. Po tom zápisu už databáze žádnou změnu dokladu ani položek nedovolí.
  *
- * Rok řady je rok okamžiku vystavení v časovém pásmu firmy, ne v UTC.
+ * Rok řady je rok okamžiku vystavení v časovém pásmu firmy, ne v UTC. Okamžik bere volající jednou, na celé
+ * sekundy (tolik drží sloupec `issued_at` a tolik jde do pečeti), a odvozuje z něj i den plnění obsahu.
  */
 final class Issuance
 {
     /**
+     * @param  CarbonImmutable  $issuedAt  okamžik vystavení na celé sekundy
      * @return array{document_id: string, version: int, year: int, number: int, seal_hash: string}
      *
      * @throws Rejection `document_already_issued`, `invalid_price_basis`
      */
-    public static function issue(ActionContext $context, Document $document, DocumentContent $content): array
+    public static function issue(ActionContext $context, Document $document, DocumentContent $content, CarbonImmutable $issuedAt): array
     {
         if ($document->state !== Document::DRAFT) {
             throw new Rejection('document_already_issued', 'Doklad už je vystavený.');
@@ -44,8 +46,6 @@ final class Issuance
             throw new Rejection('invalid_price_basis', 'Neznámý základ ceny dokladu.');
         }
         $company = Company::current();
-        // Sloupec drží celé sekundy; do pečeti jde stejný okamžik, jaký pak vrátí databáze.
-        $issuedAt = CarbonImmutable::instance(now())->startOfSecond();
         $year = $company->timezone->localDate($issuedAt)->year;
         self::writeLines($document, $content);
 

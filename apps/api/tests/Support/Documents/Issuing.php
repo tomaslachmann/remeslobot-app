@@ -4,13 +4,18 @@ namespace Tests\Support\Documents;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Company\Company;
+use App\Domain\Crystallization\Sentences\SentenceSlots;
+use App\Domain\Crystallization\Slots\Slot;
+use App\Domain\Crystallization\Slots\SlotValue;
 use App\Domain\Dictation\Dictation;
 use App\Domain\Dictation\Preview\Totals;
 use App\Domain\Dictation\Preview\TotalsPreview;
 use App\Domain\Documents\Actions\IssueDocument;
+use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\PriceList\Check\PreviewedPrice;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
@@ -33,13 +38,18 @@ final class Issuing
      *
      * @param  array<string, array<string, array<string, mixed>>>  $rows
      * @param  list<array<string, mixed>>|null  $questions  otázky po domluvení; `null` = diktát ještě běží
+     * @param  string|null  $who  člověk z kontextu firmy ve slotu „komu“
      */
-    public static function dictation(Company $company, array $rows, ?array $questions = []): string
+    public static function dictation(Company $company, array $rows, ?array $questions = [], ?string $who = null): string
     {
         $id = (string) Str::uuid7();
+        $block = PreviewBlocks::block($rows);
+        if ($who !== null) {
+            $block = $block->with(Slot::empty(SentenceSlots::WHO)->changed(new SlotValue(['kind' => 'person', 'person_id' => $who])));
+        }
         CompanyActions::run($company, new RunStatement(
             'insert into dictations (id, company_id, user_id, started_at, block, questions, finished_at, created_at, updated_at) values (?, ?, ?, now(), ?::jsonb, ?::jsonb, '.($questions === null ? 'null' : 'now()').', now(), now())',
-            [$id, $company->id, (string) Str::uuid7(), json_encode(PreviewBlocks::block($rows)->toArray()), $questions === null ? null : json_encode($questions)],
+            [$id, $company->id, (string) Str::uuid7(), json_encode($block->toArray()), $questions === null ? null : json_encode($questions)],
         ));
 
         return $id;
@@ -70,7 +80,30 @@ final class Issuing
         $preview ??= self::preview($company, $dictationId);
         $prices = array_map(fn (string $rowId, PreviewedPrice $price) => ['row_id' => $rowId, 'item_id' => $price->itemId, 'unit_price' => $price->unitPrice], array_keys($preview->listPrices), $preview->listPrices);
 
-        return new IssueDocument($documentId, $version, $dictationId, $prices, $preview->totals->payable);
+        return new IssueDocument($documentId, $version, $dictationId, $prices, $preview->totals->payable, self::digest($company, $preview));
+    }
+
+    /**
+     * Akce s ručně zadanými cenami ceníku a částkou; otisk je z aktuálního náhledu diktátu, takže neprojde jen to,
+     * co test sám pokazil. Diktát bez úplného náhledu dostane otisk, který nesedí s ničím.
+     *
+     * @param  list<array{row_id: string, item_id: string, unit_price: int}>  $prices
+     */
+    public static function input(Company $company, string $documentId, string $dictationId, array $prices, int $payable): IssueDocument
+    {
+        try {
+            $digest = self::digest($company, self::preview($company, $dictationId));
+        } catch (Rejection|UnexpectedValueException) {
+            $digest = str_repeat('0', 64);
+        }
+
+        return new IssueDocument($documentId, 1, $dictationId, $prices, $payable, $digest);
+    }
+
+    /** Otisk náhledu, který řemeslník viděl. */
+    public static function digest(Company $company, TotalsPreview $preview): string
+    {
+        return DocumentContent::fromPreview($preview, $company->today())->digest();
     }
 
     public static function run(Company $company, IssueDocument $action, ?string $signature = self::SIGNED, ?string $key = null): Result

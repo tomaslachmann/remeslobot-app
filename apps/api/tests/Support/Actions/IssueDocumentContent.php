@@ -9,6 +9,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\Issuance;
+use Carbon\CarbonImmutable;
 use Tests\Support\Documents\DocumentDrafts;
 
 /**
@@ -22,7 +23,7 @@ final readonly class IssueDocumentContent implements Action, Free
 
     public function handle(ActionContext $context): array
     {
-        $result = Issuance::issue($context, LockedAggregate::find(Document::class, $this->documentId), DocumentDrafts::content());
+        $result = Issuance::issue($context, LockedAggregate::find(Document::class, $this->documentId), DocumentDrafts::content(), CarbonImmutable::instance(now())->startOfSecond());
         if ($this->reject) {
             throw new Rejection('issue_failed', 'Vystavení selhalo po vzetí čísla.');
         }

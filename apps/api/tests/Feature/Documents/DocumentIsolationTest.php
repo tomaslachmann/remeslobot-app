@@ -39,8 +39,8 @@ it('vystavení nepřečte doklad ani diktát cizí firmy: vrátí 404', function
     $foreign = Issuing::dictation($b, ['r1' => Issuing::freeRow()]);
     $foreignDraft = DocumentDrafts::create($b);
 
-    expect(fn () => Issuing::run($a, new IssueDocument($own, 1, $foreign, [], 280000)))->toThrow(ModelNotFoundException::class)
-        ->and(fn () => Issuing::run($a, new IssueDocument($foreignDraft, 1, Issuing::dictation($a, ['r1' => Issuing::freeRow()]), [], 280000)))->toThrow(ModelNotFoundException::class)
+    expect(fn () => Issuing::run($a, new IssueDocument($own, 1, $foreign, [], 280000, str_repeat('0', 64))))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => Issuing::run($a, Issuing::input($a, $foreignDraft, Issuing::dictation($a, ['r1' => Issuing::freeRow()]), [], 280000)))->toThrow(ModelNotFoundException::class)
         ->and(DocumentDrafts::load($b, $foreignDraft)->state)->toBe(Document::DRAFT)
         ->and(DocumentDrafts::load($a, $own)->state)->toBe(Document::DRAFT)
         ->and(DocumentDrafts::count($a, 'number_series'))->toBe(0);

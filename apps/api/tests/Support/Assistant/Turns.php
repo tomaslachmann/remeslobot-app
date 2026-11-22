@@ -5,7 +5,6 @@ namespace Tests\Support\Assistant;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\Tool;
-use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;

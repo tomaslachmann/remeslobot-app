@@ -276,12 +276,12 @@ it('otázka k tématu, ke kterému karta z dřívějška už čeká: tah na ni o
         ->and(array_filter(Outbound::proposals($this->company), fn ($card) => ($card->payload['topic_kind'] ?? null) === 'discount'))->toHaveCount(1);
 });
 
-it('popis nástroje i instrukce kontroly říkají, že zahajovaná zpráva může odejít později a den se jmenuje dnem a datem', function () {
+it('popis nástroje i instrukce kontroly říkají, že zahajovaná zpráva může odejít později a den se jmenuje dnem v týdnu nebo datem', function () {
     // Text ze 21:00 „přijedu zítra“ odešel až druhý den po tichých hodinách (živé ověření #1350); jazyk kód nečte,
     // pravidlo je jen v textech pro model.
     expect((new InitiatedMessageCheck)->instructions())
         ->toContain('večer a v noci čeká do rána')
         ->toContain('Den řečený vůči dnešku (dnes, zítra, pozítří, včera) je nález')
         ->and(app(WriteCustomerTool::class)->definition()->description)
-        ->toContain('nepiš „dnes“ ani „zítra“: den jmenuj dnem v týdnu a datem');
+        ->toContain('nepiš „dnes“ ani „zítra“: den jmenuj dnem v týdnu nebo datem');
 });

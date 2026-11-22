@@ -44,13 +44,13 @@ final readonly class CustomerStop
     ) {}
 
     /**
-     * Všechna pravidla pro zařazení, zákaz první; `$template` je šablona zprávy, nebo `null`.
+     * Všechna pravidla pro zařazení, zákaz první; `$area` je oblast zprávy ({@see self::agreement()}), nebo `null`.
      *
      * @throws ModelNotFoundException
      */
-    public static function of(string $roomId, MessageOrigin $origin, bool $allowedWhenSilent, ?string $template): ?self
+    public static function of(string $roomId, MessageOrigin $origin, bool $allowedWhenSilent, ?string $area): ?self
     {
-        return self::refusal($roomId, $origin) ?? self::agreement($roomId, $origin, $template) ?? self::silent($roomId, $allowedWhenSilent);
+        return self::refusal($roomId, $origin) ?? self::agreement($roomId, $origin, $area) ?? self::silent($roomId, $allowedWhenSilent);
     }
 
     /** @throws ModelNotFoundException */
@@ -64,22 +64,32 @@ final readonly class CustomerStop
     /**
      * Dohoda „nikdy nezahajuj“ pro zákazníka místnosti (#260). Týká se jen zprávy, kterou parťák zahajuje: té, kterou
      * počítá strop zahajovaných zpráv ({@see MessageOrigin::countsTowardLimit()}); odpověď, předání a zprávu řemeslníka
-     * nedrží. Oblast zprávy je téma její šablony (`$template`, {@see MessageTemplate::topic()}, {@see TemplateArea}).
-     * Zprávu bez známé oblasti (vlastní text po kontrole, šablona bez tématu, šablona, kterou registr nezná) drží každý
-     * zákaz (orchestrátor 22. 11. 2026: „Při pochybnosti se zpráva zastaví“); převzetí kvůli neznámé šabloně nespadne.
-     * TODO(#260): oblast, kterou u vlastního textu označí Bára (zakladatel 22. 11. 2026: „Bára oblast označí“).
+     * nedrží. `$area` je jméno oblasti zprávy ({@see TemplateArea}): téma šablony ({@see self::topicOf()}), nebo oblast,
+     * kterou u vlastního textu označila Bára (zakladatel 22. 11. 2026: „Bára oblast označí“). Zprávu bez známé oblasti
+     * (`null`: vlastní text bez označení, šablona bez tématu, šablona, kterou registr nezná) drží každý zákaz
+     * (orchestrátor 22. 11. 2026: „Při pochybnosti se zpráva zastaví“).
      *
      * @throws ModelNotFoundException
      */
-    public static function agreement(string $roomId, MessageOrigin $origin, ?string $template): ?self
+    public static function agreement(string $roomId, MessageOrigin $origin, ?string $area): ?self
     {
         if (! $origin->countsTowardLimit()) {
             return null;
         }
-        $area = $template === null ? null : app(MessageTemplates::class)->find($template)?->topic();
-        $forbidding = app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer(RoomCustomer::person($roomId)), $area === null ? null : (new $area)->name());
+        $forbidding = app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer(RoomCustomer::person($roomId)), $area);
 
         return $forbidding === null ? null : new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$forbidding->sentence}", $forbidding->sentence);
+    }
+
+    /**
+     * Jméno oblasti zprávy se šablonou `$template` ({@see MessageTemplate::topic()}), nebo `null`: zpráva bez šablony,
+     * šablona bez tématu a šablona, kterou registr nezná (převzetí kvůli ní nespadne).
+     */
+    public static function topicOf(?string $template): ?string
+    {
+        $topic = $template === null ? null : app(MessageTemplates::class)->find($template)?->topic();
+
+        return $topic === null ? null : (new $topic)->name();
     }
 
     /** @throws ModelNotFoundException */

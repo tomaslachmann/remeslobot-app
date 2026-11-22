@@ -16,7 +16,9 @@ use App\Domain\Assistant\ClaimChecks\Kinds\Guides\CheckFactsGuide;
  * (zakladatel 21. 11. 2026). Odstavce o podkladech společných s odpovědí jsou sdílené ({@see CheckFactsGuide}).
  *
  * Data skládá sdílené jádro textu po kontrole (`CheckedText`) ve stejném tvaru jako pro odpověď: `reply`, `claims`,
- * `facts` ({@see CheckFacts}), `customer_said` a `assistant_said` (#84).
+ * `facts` ({@see CheckFacts}), `customer_said` a `assistant_said` (#84). Navíc `area`: oblast, kterou parťák u zprávy
+ * označil (`write_customer`, #260; zakladatel 22. 11. 2026: „Bára oblast označí“); nesedí-li s textem, je to nález, ať
+ * zprávu v zakázané oblasti nepustí špatné označení.
  *
  * Slova řemeslníka z karty, jejíž odpověď myšlení probudila (podklad `tradesman_words`, A3), dokládají, co v nich je,
  * přímo: zpráva z myšlení tvrzení zatím nemá, takže se neopírá o `relayed_terms` jako odpověď v rozhovoru. Slevu
@@ -38,6 +40,8 @@ final readonly class InitiatedMessageCheck implements CheckKind
     // řemeslníka, termín, cena a stav věci bez opory mají nález; totéž s podkladem tradesman_words projde, přidaný
     // údaj a sleva mají nález. Oprava dřívější zprávy (#84): bez souhlasu řemeslníka v tradesman_words nález (i tichá změna
     // údaje ze zprávy v assistant_said), s ním projde; připomenutí dřívější zprávy opravou není.
+    // TODO(#746): věta o oblasti (area, #260) bez evalu; případy: upomínka na fakturu s area appointments nebo messages
+    // je nález, s money ne; doptání na fotky s messages projde, připomenutí termínu s appointments projde.
     // TODO(#746): věta o vině za vadu (#64, `CheckFactsGuide::FAULT`) bez evalu; případy: Hlídač po kartě
     // k reklamaci napíše „Je to naše chyba, opravíme to.“ bez tradesman_words s tím: nález; „mrzí mě to“ ne.
     private const string INSTRUCTIONS = <<<'TEXT'
@@ -50,6 +54,7 @@ final readonly class InitiatedMessageCheck implements CheckKind
         Stav věci zprávy zákazníka taky nepodpírají.
         Oprava (co to je, říká odstavec o assistant_said) jde zákazníkovi jen se souhlasem řemeslníka: oporu má, jen když řemeslník v tradesman_words opravu odsouhlasil, a opravený údaj musí sedět na jeho slova. Bez toho je to nález a do nálezu napiš: opravený údaj bez souhlasu řemeslníka neposílej, ani bez omluvy, a nejdřív se ho zeptej, jestli opravu poslat.
         Nehodnoť tón, styl, pozdrav, představení ani doptávání: otázka na zákazníka není tvrzení.
+        Když dostaneš area, parťák jím říká, čeho se zpráva týká: appointments termínů, money peněz (faktura, záloha, platba, cena), messages všeho ostatního. Podle area kód pozná, jestli zprávu smí poslat, proto musí sedět s textem: zpráva, která je hlavně o něčem jiném, než říká area (třeba upomínka na fakturu s area appointments), je nález a do nálezu napiš, že oblast nesedí a jakou zpráva má. Bez area oblast neposuzuj.
         TEXT."\n".CheckFactsGuide::DATA;
 
     public function name(): string

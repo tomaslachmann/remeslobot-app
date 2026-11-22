@@ -17,8 +17,9 @@ final readonly class CheckedReply implements OutboundContent
 {
     /**
      * @param  list<array<string, mixed>>  $claims  tvrzení odpovědi, jak je poslal model; zůstanou u ní, ať je kdo odešle zná
+     * @param  string|null  $topic  oblast zahajovaného textu, kterou označila Bára (dohoda „nikdy nezahajuj“, #260)
      */
-    public function __construct(private string $text, public array $claims = [], private bool $answering = true) {}
+    public function __construct(private string $text, public array $claims = [], private bool $answering = true, private ?string $topic = null) {}
 
     /**
      * Totéž jako zpráva, kterou parťák zahajuje sám (#1281): není odpovědí tahu v rozhovoru, takže po hovoru jde psaně
@@ -26,7 +27,7 @@ final readonly class CheckedReply implements OutboundContent
      */
     public function initiated(): self
     {
-        return new self($this->text, $this->claims, false);
+        return new self($this->text, $this->claims, false, $this->topic);
     }
 
     public function text(AssistantPersona $persona): string
@@ -61,9 +62,12 @@ final readonly class CheckedReply implements OutboundContent
         return null;
     }
 
-    /** Text není ze šablony ani z návrhu: odkud je, říká krok tahu pod klíčem zprávy. Tvrzení zůstanou u zprávy (#793). */
+    /**
+     * Text není ze šablony ani z návrhu: odkud je, říká krok tahu pod klíčem zprávy. Tvrzení zůstanou u zprávy (#793),
+     * oblast, kterou Bára označila (#260), taky.
+     */
     public function references(): array
     {
-        return $this->claims === [] ? [] : ['claims' => $this->claims];
+        return [...($this->claims === [] ? [] : ['claims' => $this->claims]), ...($this->topic === null ? [] : ['topic' => $this->topic])];
     }
 }

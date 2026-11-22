@@ -74,6 +74,8 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         public ?string $authorUserId = null,
         /** @var list<array<string, mixed>>|null tvrzení odpovědi parťáka, jak prošla kontrolou (#793) */
         public ?array $claims = null,
+        /** Oblast vlastního textu, kterou označila Bára (#260); u šablony platí její téma. */
+        public ?string $topic = null,
     ) {}
 
     public function customerId(): ?string
@@ -112,7 +114,9 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
 
         $origin = app(MessageOrigins::class)->of($this->initiatedBy);
         // Zákaz kontaktu, dohoda „nikdy nezahajuj“ a režim „mluvím jen já“ (#1038, #260, #1175): stejná kontrola jako při převzetí.
-        $stop = CustomerStop::of($room->id, $origin, $this->allowedWhenSilent, $this->template);
+        // Oblast zprávy pro dohodu (#260): téma šablony, jinak oblast označená Bárou; uloží se pro převzetí.
+        $topic = $this->template === null ? $this->topic : CustomerStop::topicOf($this->template);
+        $stop = CustomerStop::of($room->id, $origin, $this->allowedWhenSilent, $topic);
         if ($stop !== null) {
             throw new Rejection($stop->reason, $stop->text);
         }
@@ -147,6 +151,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
             'approved_by' => $this->approvedBy,
             'author_user_id' => $this->authorUserId,
             'claims' => $this->claims,
+            'topic' => $topic,
         ]);
         $context->record(MessageQueued::class, $message->id, ['room_id' => $room->id, 'channel' => $message->channel, 'initiated_by' => $this->initiatedBy->value]);
 

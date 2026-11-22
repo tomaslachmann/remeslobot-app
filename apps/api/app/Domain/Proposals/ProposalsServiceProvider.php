@@ -6,6 +6,7 @@ use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Memories\MemoriesServiceProvider;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Commands\AssignRoom\AssignRoomCommand;
+use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Commands\ConfirmAppointment\ConfirmAppointmentCommand;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\DeclineAppointment\DeclineAppointmentCommand;
@@ -22,6 +23,7 @@ use App\Domain\Proposals\Commands\WeekendReminders\WeekendRemindersCommand;
 use App\Domain\Proposals\Events\AnswerRelayRequested;
 use App\Domain\Proposals\Events\ProposalAnswered;
 use App\Domain\Proposals\Events\ProposalCancelOffered;
+use App\Domain\Proposals\Events\ProposalCommandStepExecuted;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Events\ProposalReminded;
 use App\Domain\Proposals\Events\ProposalSettled;
@@ -85,7 +87,7 @@ final class ProposalsServiceProvider extends ServiceProvider
     {
         $this->app->tag([NoticeType::class, QuestionType::class, ApprovalType::class], self::TYPES);
         $this->app->tag([RemindOnce::class, OfferCancel::class], self::FOLLOW_UPS);
-        $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, SendOverInitiatedLimitCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, DeclineAppointmentCommand::class, ReleaseLostCollisionCommand::class, ExtendAppointmentHoldCommand::class, ProposeAppointmentTimeCommand::class, WeekendRemindersCommand::class, RememberCustomerNoteCommand::class, AssignRoomCommand::class, AgreeRuleCommand::class], self::COMMANDS);
+        $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, SendOverInitiatedLimitCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, DeclineAppointmentCommand::class, ReleaseLostCollisionCommand::class, ExtendAppointmentHoldCommand::class, ProposeAppointmentTimeCommand::class, ChainCommand::class, WeekendRemindersCommand::class, RememberCustomerNoteCommand::class, AssignRoomCommand::class, AgreeRuleCommand::class], self::COMMANDS);
         $this->app->tag([RoomSubject::class, FileSubject::class, AppointmentSubject::class, ConversationSubject::class, JobSubject::class], self::SUBJECTS);
         // Pořadí obsahů je pořadí variant `payload` otázky v kontraktu API (#558).
         $this->app->tag([TextContent::class, CustomerNoteContent::class, WeekendRemindersContent::class, InitiatedLimitContent::class, HandoffContent::class, RequestContent::class, TimeContent::class, UnconfirmedContent::class, CollisionContent::class, OfferCollisionContent::class], self::QUESTION_CONTENTS);
@@ -102,7 +104,7 @@ final class ProposalsServiceProvider extends ServiceProvider
 
         $this->app->tag([
             ProposalRaised::class, ProposalAnswered::class, AnswerRelayRequested::class, ProposalWithdrawn::class,
-            ProposalReminded::class, ProposalCancelOffered::class, ProposalSettled::class,
+            ProposalReminded::class, ProposalCancelOffered::class, ProposalSettled::class, ProposalCommandStepExecuted::class,
         ], EventsServiceProvider::TYPES);
         $this->app->tag([ProposalExecutor::class], EventsServiceProvider::CONSUMERS);
     }

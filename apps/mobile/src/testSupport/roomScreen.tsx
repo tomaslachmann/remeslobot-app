@@ -1,4 +1,4 @@
-import { defaultScheduler, notifyManager, QueryClientProvider } from '@tanstack/react-query';
+import { defaultScheduler, notifyManager, onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, vi } from 'vitest';
@@ -24,16 +24,21 @@ const roomNow = new Date(2026, 10, 4, 16, 0);
 /**
  * Každý test začíná s čistým nativním stavem a s hodinami na `roomNow`, „dnes“ tak nezávisí na dni běhu.
  * Výsledky dotazů chodí do Reactu v mikroúloze místo časovače: testy s falešným `setTimeout` by je
- * jinak nedostaly a `settle` počká na odpověď i překreslení stejně jako dřív.
+ * jinak nedostaly a `settle` počká na odpověď i překreslení stejně jako dřív. Změna připojení posune
+ * hodiny o milisekundu jako na telefonu: chyba čtení po připojení je novější než ta z výpadku
+ * (`useReadFailure` je rozliší podle času).
  */
 export function setUpRoomScreen(): void {
+  let unsubscribe = () => undefined as void;
   beforeEach(() => {
     resetNativeSystem();
     notifyManager.setScheduler(queueMicrotask);
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(roomNow);
+    unsubscribe = onlineManager.subscribe(() => vi.setSystemTime(Date.now() + 1));
   });
   afterEach(async () => {
+    unsubscribe();
     await unmountAll();
     notifyManager.setScheduler(defaultScheduler);
     vi.useRealTimers();

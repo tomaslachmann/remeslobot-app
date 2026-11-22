@@ -6,11 +6,10 @@ import { coveredByOfflineBar } from '@/connectivity/coveredByOfflineBar';
 import { useOnline } from '@/connectivity/useOnline';
 import { useOnReconnect } from '@/connectivity/useOnReconnect';
 import { useReadFailure } from '@/connectivity/useReadFailure';
-import { throwUnlessRejection } from '@/drawer/source/useDrawerRead';
+import { throwUnlessRejection } from '@/query/throwUnlessRejection';
 import { useServices } from '@/services/ServicesContext';
 import { useSessionState } from '@/session/useSession';
-import { changesDuringRead } from './changesDuringRead';
-import { headerKey, messagesKey, readPage, roomKey, shownMessages, withUndone, withWritten, type RoomPage, type RoomPages } from './roomPages';
+import { changesDuringRead, headerKey, messagesKey, readPage, roomKey, shownMessages, withUndone, withWritten, type RoomPage, type RoomPages } from './roomPages';
 import { apiRoomSource, type Room, type RoomDraft, type RoomMessage, type RoomSource } from './roomSource';
 import { useNarrowing } from './useNarrowing';
 
@@ -118,12 +117,15 @@ export function useRoomHistoryOf(source: RoomSource, room: QueryKey, initialJob:
 
   useOnReconnect(useCallback(() => void reconnected(), [reconnected]));
 
+  useEffect(() => duringRead.clear, [duringRead]);
+
   // Čtení doběhlo. Když se mezitím vrátil signál a čtení spadlo na síti, obnoví se jednou po něm;
   // když výpadek přerušil čtení nového zúžení, vrátí se, co bylo vidět.
   useEffect(() => {
     const settled = wasFetching.current && !messages.isFetching;
     wasFetching.current = messages.isFetching;
     if (!settled) return;
+    duringRead.clear();
     const outage = messages.isError && isNetworkFailure(messages.error);
     if (reconnectedDuringRead.current) {
       reconnectedDuringRead.current = false;
@@ -135,7 +137,7 @@ export function useRoomHistoryOf(source: RoomSource, room: QueryKey, initialJob:
 
   /** Promítne zápis nebo vrácení do historie všech zúžení i do odpovědi rozběhlého čtení. */
   const change = (update: (data: RoomPages) => RoomPages) => {
-    duringRead.record(update);
+    if (client.isFetching({ queryKey: messagesKey(room) }) > 0) duringRead.record(update);
     client.setQueriesData<RoomPages>({ queryKey: messagesKey(room) }, (data) => (data === undefined ? data : update(data)));
   };
 

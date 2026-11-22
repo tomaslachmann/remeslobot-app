@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createQueryClient } from '@/query/createQueryClient';
 import { useRoomHistoryOf, type RoomHistory } from '@/room/history/useRoomHistory';
 import { ROOM_PAGE, type MessagesQuery, type Room, type RoomMessage, type RoomSource } from '@/room/history/roomSource';
-import { renderNative } from './renderNative';
+import { renderNative, unmountAll } from './renderNative';
 import { settle } from './roomScreen';
 
 /**
@@ -34,17 +34,21 @@ export async function roomHistory(jobId: string | null = null) {
     undo: async (id) => ({ ...shown(id), status: undoing.status }),
   };
   const probe: { current: ReturnType<typeof useRoomHistoryOf> | null } = { current: null };
-  function Probe() {
-    probe.current = useRoomHistoryOf(source, ['room-test'], jobId);
+  function Probe({ shownJob }: { shownJob: string | null }) {
+    probe.current = useRoomHistoryOf(source, ['room-test'], shownJob);
 
     return null;
   }
-  await renderNative(
-    <QueryClientProvider client={createQueryClient()}>
-      <Probe />
-    </QueryClientProvider>,
-  );
-  await settle();
+  const client = createQueryClient();
+  const open = async (shownJob: string | null) => {
+    await renderNative(
+      <QueryClientProvider client={client}>
+        <Probe shownJob={shownJob} />
+      </QueryClientProvider>,
+    );
+    await settle();
+  };
+  await open(jobId);
 
   const state = () => {
     if (probe.current === null) throw new Error('Historie se nevykreslila.');
@@ -78,6 +82,11 @@ export async function roomHistory(jobId: string | null = null) {
     fail: async (failure: unknown) => {
       await act(async () => reads.shift()?.reject(failure));
       await settle();
+    },
+    /** Odejde z místnosti a otevře ji znovu zúženou na `shownJob`; cache dotazů zůstává jako v aplikaci. */
+    reopen: async (shownJob: string | null) => {
+      await unmountAll();
+      await open(shownJob);
     },
     setOnline: async (online: boolean) => {
       await act(async () => onlineManager.setOnline(online));

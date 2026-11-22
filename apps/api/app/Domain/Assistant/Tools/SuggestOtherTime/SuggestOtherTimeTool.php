@@ -51,7 +51,7 @@ final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
         .'nebo opravil vlastními slovy čas z tvé karty. Když jiný čas nechce, nevolej ho. Vyber čas, který se podle rozhovoru hodí zákazníkovi '
         .'a podle list_free_slots je volný, a dej ho řemeslníkovi na kartu k potvrzení. Zákazníkovi ho zatím neslibuj.';
 
-    public const string ASKED = 'Karta s tím časem čeká na řemeslníka. Zákazníkovi teď napiš jen, že jiný čas ověřuješ, bez konkrétního času; nabídneš mu ho, až ho řemeslník potvrdí.';
+    public const string ASKED = 'Karta s tím časem čeká na řemeslníka. Když zákazníkovi teď píšeš, řekni mu, že jiný čas ověřuješ, bez konkrétního času; nabídneš mu ho, až ho řemeslník potvrdí.';
 
     public const string NOT_HERE = 'Jiný čas navrhuješ jen v navazujícím tahu, když řemeslník u podrženého termínu požádal o jiný čas.';
 

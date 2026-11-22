@@ -1,6 +1,8 @@
 <?php
 
 use App\Domain\Ai\SchemaBudget;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Tools\TurnTools;
 use Tests\Support\AppProcess;
 use Tests\Support\BoundedProcess;
 
@@ -80,37 +82,46 @@ function httpWithModel(string $model): array
 }
 
 /**
- * Zavede aplikaci jako příkaz s modelem `$model`, ve které katalog navíc dostane `$strict` strict
- * nástrojů zákaznického režimu (registrace těsně před startem poskytovatelů); vrátí, jestli
+ * Zavede aplikaci jako příkaz s modelem `$model`, ve které katalog navíc dostane `$count` nástrojů zákaznického
+ * režimu, strict, nebo se `$strict` = `false` nestrict (registrace těsně před startem poskytovatelů); vrátí, jestli
  * nastartovala, a celý výstup.
  *
  * @return array{bool, string}
  */
-function startWithStrictTools(int $strict, string $model): array
+function startWithStrictTools(int $count, string $model, bool $strict = true): array
 {
     $register = <<<'PHP'
         $app->beforeBootstrapping(Illuminate\Foundation\Bootstrap\BootProviders::class, function ($app) {
             foreach (range(1, (int) $_SERVER['argv'][1]) as $i) {
-                $app->bind("test.strict.{$i}", fn () => new Tests\Support\Assistant\StrictCatalogTool("strict_".chr(96 + $i)));
+                $app->bind("test.strict.{$i}", fn () => new Tests\Support\Assistant\StrictCatalogTool("strict_".chr(97 + intdiv($i, 26)).chr(97 + $i % 26), strict: $_SERVER['argv'][2] === '1'));
                 $app->tag(["test.strict.{$i}"], App\Domain\Assistant\AssistantServiceProvider::TOOLS);
             }
         });
 
         PHP;
 
-    return startWith(modelEnv($model), [(string) $strict], $register);
+    return startWith(modelEnv($model), [(string) $count, $strict ? '1' : '0'], $register);
 }
 
-it('katalog, jehož strict schémata se do rozpočtu režimu nevejdou, odmítne start aplikace; i jeden strict nástroj navíc přeroste strop velikosti', function () {
+it('katalog, jehož strict nástroje se do rozpočtu režimu nevejdou, odmítne start aplikace; nestrict nástroj navíc nastartuje', function () {
     [$started, $output] = startWithStrictTools(SchemaBudget::MAX_STRICT_TOOLS + 1, 'claude-haiku-5-5');
-    // Režim customer je na stropu velikosti změřeném na `main` (oprava #1073): zvýšit ho smí jen živé volání.
-    [$oneMore, $oneMoreOutput] = startWithStrictTools(1, 'claude-haiku-5-5');
 
     expect($started)->toBeFalse()
         ->and($output)->not->toContain('nastartováno')
         ->and($output)->toContain('Nástroje režimu customer se nevejdou do rozpočtu schémat: ')
-        ->and($oneMore)->toBeFalse()
-        ->and($oneMoreOutput)->toContain('velikost strict schémat (podschémata a hodnoty výčtů), nejvýš '.SchemaBudget::MAX_SCHEMA_SIZE);
+        ->and($output)->toContain('strict nástrojů, nejvýš '.SchemaBudget::MAX_STRICT_TOOLS)
+        ->and(startWithStrictTools(1, 'claude-haiku-5-5', strict: false))->toBe([true, 'nastartováno']);
+});
+
+it('strict schémata režimu nad stropem velikosti odmítnou start aplikace (oprava #1073)', function () {
+    $size = app(TurnTools::class)->budget(AssistantMode::Customer)->schemaSize;
+    // Každý testovací strict nástroj bez polí je jedno podschéma; přidá jich tolik, ať režim strop přeroste o jedno.
+    $extra = max(1, SchemaBudget::MAX_SCHEMA_SIZE - $size + 1);
+
+    [$started, $output] = startWithStrictTools($extra, 'claude-haiku-5-5');
+
+    expect($started)->toBeFalse()
+        ->and($output)->toContain(($size + $extra).' velikost strict schémat (odhad: podschémata, hodnoty výčtů a typy), nejvýš '.SchemaBudget::MAX_SCHEMA_SIZE.' (strop zvýšit jen po živém volání zákaznického tahu, zmenšit gramatiku #104)');
 });
 
 it('režim bez přemýšlení s modelem, který přemýšlení vypnout neumí, odmítne start aplikace', function () {

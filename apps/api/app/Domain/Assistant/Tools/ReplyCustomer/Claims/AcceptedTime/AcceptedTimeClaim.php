@@ -8,7 +8,7 @@ use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Events\AppointmentAgreed;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Internal\TurnFollowUps;
+use App\Domain\Assistant\Internal\FollowUpAppointments;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
@@ -19,10 +19,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HappenedInTurn;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventLog;
-use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentTime\TimeContent;
-use App\Support\Time\IsoTimeRange;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\TimeRange;
 use Illuminate\Support\Str;
@@ -38,14 +35,16 @@ use Illuminate\Support\Str;
  * Třída rizika volná: o čase rozhodl řemeslník, když ho nabídl, a zprávu o domluvě dostal od nástroje, takže
  * odpověď odejde bez karty a bez druhé zprávy řemeslníkovi. Čas do věty doplní kód.
  *
- * Druhá opora (oprava #1073, rozhodnutí orchestrátora 22. 11. 2026, varianta A): nabídka času, který řemeslník právě
- * potvrdil na kartě s jiným časem podržení ({@see TimeContent}), na kterou tah navazuje. Zakladatel v #1073: „Řemeslník
- * ho potvrdí nebo opraví na kartě a pak ho Bára zákazníkovi nabídne.“; 9. 11. 2026: „Odpověď odejde rovnou
- * (Recommended)“, „klikne na to, takze je to schvaleni vpodstate“. Oporu dá jen termín čekající na zákazníka, když tah
- * navazuje na kartu `appointment_time` vyřízenou s provedeným příkazem, karta míří na ten termín a termín má přesně
- * její čas (všechny části, začátek i konec). Jiný čas, jiná karta, běžný tah ani myšlení ji nemají a čas dál říká
- * `appointment` ke schválení. Nový druh tvrzení nevznikl kvůli stropu gramatiky strict schémat: s jednou větví
- * `anyOf` navíc v `reply_customer` Anthropic request zákaznického tahu odmítl ({@see SchemaBudget::MAX_SCHEMA_NODES}).
+ * Druhá opora (oprava #1073, rozhodnutí orchestrátora 22. 11. 2026: varianta A (rozšířené `accepted_time`) + strop
+ * velikosti schématu): nabídka času, který řemeslník právě potvrdil na kartě s jiným časem podržení ({@see TimeContent}),
+ * na kterou tah navazuje. Zakladatel v #1073: „Řemeslník ho potvrdí nebo opraví na kartě a pak ho Bára zákazníkovi
+ * nabídne.“; 9. 11. 2026: „Odpověď odejde rovnou (Recommended)“, „klikne na to, takze je to schvaleni vpodstate“.
+ * Termín tím domluvený není, Bára ho zákazníkovi nabízí. Oporu dá jen termín čekající na zákazníka, když tah navazuje
+ * na kartu, na které řemeslník čas potvrdil tlačítkem a příkaz karty se provedl ({@see FollowUpAppointments::confirmedTime()}),
+ * karta míří na ten termín a termín má přesně její čas (všechny části, začátek i konec). Vlastní slova, jiný čas, jiná
+ * karta, běžný tah ani myšlení ji nemají a čas dál říká `appointment` ke schválení. Nový druh tvrzení nevznikl kvůli
+ * stropu gramatiky strict schémat: s jednou větví `anyOf` navíc v `reply_customer` Anthropic request zákaznického tahu
+ * odmítl ({@see SchemaBudget::MAX_SCHEMA_SIZE}).
  */
 final readonly class AcceptedTimeClaim implements ClaimKind, Free, GuidesRetry, HappenedInTurn
 {
@@ -55,7 +54,7 @@ final readonly class AcceptedTimeClaim implements ClaimKind, Free, GuidesRetry, 
 
     public const string NOT_AGREED = 'Tenhle termín domluvený není a jeho čas řemeslník nepotvrdil na kartě, na kterou tah navazuje. Nic neodešlo. Domluvu ani čas zákazníkovi neříkej; když confirm_offered_time nic nepotvrdil, řiď se jeho výsledkem.';
 
-    public function __construct(private AppointmentClaim $appointments, private EventLog $events, private TurnJournal $journal, private TurnFollowUps $followUps) {}
+    public function __construct(private AppointmentClaim $appointments, private EventLog $events, private TurnJournal $journal) {}
 
     public function name(): string
     {
@@ -66,7 +65,7 @@ final readonly class AcceptedTimeClaim implements ClaimKind, Free, GuidesRetry, 
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            'appointment_id' => ['type' => 'string', 'description' => 'appointment_id z výsledku confirm_offered_time v tomto tahu (termín je teď domluvený), nebo z otázky karty, na kterou tah navazuje, když na ní řemeslník nový čas právě potvrdil (termín čeká na zákazníka, nabídni mu ho). Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve čtvrtek 12. listopadu v 9:00“.'],
+            'appointment_id' => ['type' => 'string', 'description' => 'appointment_id jednoho ze dvou termínů: z výsledku confirm_offered_time v tomto tahu (termín je domluvený, napiš, že platí), nebo z otázky karty, na kterou tah navazuje, když na ní řemeslník nový čas právě potvrdil (termín ještě domluvený není: jen ho zákazníkovi nabízíš a zeptáš se, jestli se mu hodí). Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve čtvrtek 12. listopadu v 9:00“.'],
         ]);
     }
 
@@ -137,21 +136,13 @@ final readonly class AcceptedTimeClaim implements ClaimKind, Free, GuidesRetry, 
         return $agreement !== null && in_array($agreement->causationId, $this->journal->steps($turn)->invocations(ConfirmOfferedTimeTool::NAME), true);
     }
 
-    /** Tah navazuje na kartu s jiným časem vyřízenou s provedeným příkazem, karta míří na termín a termín má přesně její čas. */
+    /** Tah navazuje na kartu, na které řemeslník čas termínu potvrdil tlačítkem, a termín má přesně její čas. */
     private function confirmedOnCard(Appointment $appointment, AssistantTurn $turn): bool
     {
-        $cardId = $this->followUps->of($turn);
-        $card = $cardId === null ? null : Proposal::query()->find($cardId);
+        // Z kontejneru až při čtení: druhy návrhů vedou přes odložené příkazy zpět k registru tvrzení (cyklus závislostí).
+        $confirmed = app(FollowUpAppointments::class)->confirmedTime($turn);
 
-        return $card !== null && ($card->payload['kind'] ?? null) === TimeContent::NAME && $card->outcome === SettlementOutcome::Answered
-            && ($card->payload['appointment_id'] ?? null) === $appointment->id && self::sameTime($card->payload['parts'] ?? null, $appointment);
-    }
-
-    private static function sameTime(mixed $cardParts, Appointment $appointment): bool
-    {
-        $parts = IsoTimeRange::listFromFields($cardParts);
-
-        return $parts !== null && self::instants($parts) === self::instants($appointment->parts());
+        return $confirmed !== null && $confirmed['appointment_id'] === $appointment->id && self::instants($confirmed['parts']) === self::instants($appointment->parts());
     }
 
     /**

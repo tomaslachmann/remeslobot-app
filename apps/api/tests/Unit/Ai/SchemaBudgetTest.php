@@ -10,8 +10,8 @@ use Illuminate\Container\Container;
 
 /*
  * Rozpočet strict schémat na request v průniku poskytovatelů (H5, návrh §1.7): nejvýš 12 strict
- * nástrojů, 0 volitelných a 10 union parametrů (nullable pole je union), a strop velikosti, nad kterým Anthropic
- * odmítl gramatiku (oprava #1073).
+ * nástrojů, 0 volitelných a 10 union parametrů (nullable pole je union), a strop odhadu velikosti, nad kterým
+ * Anthropic odmítl gramatiku (oprava #1073).
  */
 
 /**
@@ -112,7 +112,24 @@ it('strop velikosti strict schémat: podschémata a hodnoty výčtů napříč n
     expect(SchemaBudget::of($fitting)->schemaSize)->toBeLessThanOrEqual($limit)
         ->and(SchemaBudget::of($fitting)->violations())->toBe([])
         ->and(SchemaBudget::of($long)->schemaSize)->toBe(SchemaBudget::of($fitting)->schemaSize)
-        ->and(SchemaBudget::of([...$fitting, strictTool('c', $fields(1, ''))])->violations())->toBe([sprintf('%d velikost strict schémat (podschémata a hodnoty výčtů), nejvýš %d', SchemaBudget::of($fitting)->schemaSize + 4, $limit)]);
+        ->and(SchemaBudget::of([...$fitting, strictTool('c', $fields(1, ''))])->violations())->toBe([sprintf('%d velikost strict schémat (odhad: podschémata, hodnoty výčtů a typy), nejvýš %d (strop zvýšit jen po živém volání zákaznického tahu, zmenšit gramatiku #104)', SchemaBudget::of($fitting)->schemaSize + 4, $limit)]);
+});
+
+it('odhad velikosti počítá i typ navíc v poli; klíčová slova, která odhad nezná, strict schéma mít nesmí, nestrict ano (review #1389 L4)', function () {
+    $nullable = SchemaBudget::of([strictTool('a', ['pole' => ['type' => ['string', 'null']]])]);
+    $plain = SchemaBudget::of([strictTool('a', ['pole' => ['type' => 'string']])]);
+    $keywords = fn (bool $strict) => SchemaBudget::of([strictTool('a', [
+        'text' => ['type' => 'string', 'maxLength' => 10, 'format' => 'date-time'],
+        'list' => ['type' => 'array', 'minItems' => 1, 'items' => ['type' => 'string', 'pattern' => '^a$']],
+    ], strict: $strict)]);
+
+    expect($nullable->schemaSize - $plain->schemaSize)->toBe(1)
+        ->and($keywords(true)->violations())->toBe(['4 klíčových slov mimo odhad velikosti (maxLength, minLength, minItems, maxItems, pattern, format), nejvýš 0'])
+        ->and($keywords(false)->violations())->toBe([]);
+});
+
+it('strop velikosti je změřený na `main` 22. 11. 2026 pod stavem, který Anthropic odmítl (103): zvýšit ho smí jen živé volání zákaznického tahu a s ním tenhle test', function () {
+    expect(SchemaBudget::MAX_SCHEMA_SIZE)->toBe(99);
 });
 
 it('nestrict nástroje do rozpočtu nepatří', function () {

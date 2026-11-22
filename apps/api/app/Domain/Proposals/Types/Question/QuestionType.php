@@ -11,6 +11,7 @@ use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerCuesThinkingType;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\ClosableInConversationType;
+use App\Domain\Proposals\Types\ConfirmsOfferedTime;
 use App\Domain\Proposals\Types\CustomerLeftWaitingType;
 use App\Domain\Proposals\Types\DecisionCardType;
 use App\Domain\Proposals\Types\PayloadSchema;
@@ -29,7 +30,7 @@ use App\Domain\Proposals\Types\SupersedableType;
  * (`QuestionContent::command`). Bez odpovědi se jednou připomene. Odpověď na otázku, kterou položil Hlídač, ho probudí
  * ({@see AnswerCuesThinkingType}, #1178).
  */
-final readonly class QuestionType implements AnswerCuesThinkingType, ClosableInConversationType, CustomerLeftWaitingType, DecisionCardType, RelayedAnswerType, SpokenAnswerType, SupersedableType
+final readonly class QuestionType implements AnswerCuesThinkingType, ClosableInConversationType, ConfirmsOfferedTime, CustomerLeftWaitingType, DecisionCardType, RelayedAnswerType, SpokenAnswerType, SupersedableType
 {
     public const string NAME = 'question';
 
@@ -190,6 +191,14 @@ final readonly class QuestionType implements AnswerCuesThinkingType, ClosableInC
     public function relayedQuestion(Proposal $proposal): ?string
     {
         return $this->contents->tryOf($proposal->payload)?->relayedQuestion($proposal->payload);
+    }
+
+    /** Potvrzený čas říká obsah otázky, který tu schopnost má; ostatní obsahy a obsah, který registr nezná, žádný (fail-closed). */
+    public function confirmedTime(array $payload, array $answer): ?array
+    {
+        $content = $this->contents->tryOf($payload);
+
+        return $content instanceof ConfirmsOfferedTime ? $content->confirmedTime($payload, $answer) : null;
     }
 
     /** Co se stane, říká obsah; neznámý obsah se zavře jako každá jiná otázka. */

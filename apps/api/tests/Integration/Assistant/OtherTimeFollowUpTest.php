@@ -1,15 +1,11 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Ai\ToolResult;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Appointments\AppointmentDay;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\RunAssistantTurn;
-use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AcceptedTime\AcceptedTimeClaim;
 use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
@@ -37,14 +33,13 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
-use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 
 /*
  * „Jiný čas“ u podržení (#1073; zakladatel 14. 11. 2026: „Bára navrhne čas sama (Recommended)“): řemeslník ťukne
  * „Jiný čas“, Bára v navazujícím tahu vybere čas a dá ho řemeslníkovi na kartu; po potvrzení se podržení přesune
- * na nový čas, čeká na zákazníka a Bára mu čas nabídne. Přes šev: tah zákazníka s `hold_appointment`, odpovědi
- * řemeslníka, konzumenti událostí a joby navazujících tahů s fake modelem.
+ * na nový čas, čeká na zákazníka a Bára mu čas nabídne (co mu smí říct, hlídá `AcceptedTimeOfferTest`). Přes šev:
+ * tah zákazníka s `hold_appointment`, odpovědi řemeslníka, konzumenti událostí a joby navazujících tahů s fake modelem.
  * „Teď“ je pondělí 9. 11. 2026 10:00, lhůta podržení úterý 10. 11. 12:00.
  */
 
@@ -62,9 +57,6 @@ beforeEach(function () {
     $this->company = $this->scene->company;
     $this->room = HoldTurns::room($this->scene);
 });
-
-const OFFER = 'Pan Hájek vám může nabídnout zaměření {claim:1}. Hodí se vám?';
-const OFFERED = 'Pan Hájek vám může nabídnout zaměření ve čtvrtek 12. listopadu v 9:00. Hodí se vám?';
 
 /**
  * Zákazník si v tahu podrží středu 9:00 (nebo `$slot` druhu `$kind`); vrátí ID termínu a karty k podržení.
@@ -165,38 +157,6 @@ it('1: „Jiný čas“ spustí navazující tah; Bára dostane, na co řemesln�
         ->and($card->turn_id)->toBe(FollowUpTurns::turns($this->company)[0]->id)
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::AwaitingTradesman)
         ->and(startsOf($this, $appointment))->toBe(['2026-11-11 09:00']);
-});
-
-it('2: potvrzený čas: podržení se přesune, čeká na zákazníka a Bára mu ho nabídne až po provedení, s `accepted_time` bez druhého schválení', function () {
-    [$appointment, $request] = heldBySuggestion($this);
-    otherTimeAsked($this, $request, Appointments::slot('2026-11-12 09:00'));
-    [$card] = timeCards($this);
-    $before = FollowUpTurns::outbound($this->company, $this->room);
-
-    CardAnswers::answer($this->scene, $card->id, ['option' => 'confirm']);
-    $jobs = Queue::pushed(RunFollowUpTurn::class);
-    $model = FollowUpTurns::run($jobs[1], [ReplyTurns::call(OFFER, [['kind' => AcceptedTimeClaim::NAME, 'appointment_id' => $appointment]]), ReplyTurns::checkPasses()]);
-    $input = json_decode(Turns::inputsOf(FollowUpTurns::turnPrompt($model)), true)[0];
-    $words = collect(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]))->firstWhere('kind', 'tradesman_words');
-
-    // Původní čas se uvolnil přesunem téhož termínu: nový termín ani uvolnění nevznikly (rozhodnutí orchestrátora k #1073).
-    expect($jobs)->toHaveCount(2)
-        ->and($jobs[1]->proposalId)->toBe($card->id)
-        ->and(Proposals::load($this->company, $card->id)->outcome)->toBe(SettlementOutcome::Answered)
-        ->and(HoldTurns::appointments($this->scene))->toHaveCount(1)
-        ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::AwaitingCustomer)
-        ->and(startsOf($this, $appointment))->toBe(['2026-11-12 09:00'])
-        ->and(array_column($this->scene->events(), 'type'))->not->toContain('appointment.released')
-        ->and($input)->toMatchArray(['body' => 'confirm', 'from' => 'tradesman_answer'])
-        ->and($input['in_reply_to']['question'])->toContain('2026-11-12T09:00:00+01:00')
-        ->and($input['in_reply_to']['question'])->toContain("appointment_id {$appointment}")
-        ->and($words['content']['question'])->toContain('čtvrtek 12. 11. od 9:00 do 10:00')
-        ->not->toContain('appointment_id')->not->toContain('2026-11-12T09:00:00+01:00')
-        // Původní podržený čas termín po přesunu už nemá; otázka karty ho nese, aby věta o něm oporu měla (#1184).
-        ->and($input['in_reply_to']['question'])->toContain('Místo podrženého času 2026-11-11T09:00:00+01:00 až 2026-11-11T10:00:00+01:00, který ti nevyhovoval')
-        ->and($words['content']['question'])->toContain('Místo podrženého času středa 11. 11. od 9:00 do 10:00')
-        ->and(FollowUpTurns::outbound($this->company, $this->room))->toBe([...$before, OFFERED])
-        ->and(CompanyContext::run($this->company->id, fn () => Proposal::query()->where('type', 'approval')->count()))->toBe(0);
 });
 
 it('2: příkaz karty neprojde: navazující tah nevznikne, zákazník nic nedostane a řemeslníkovi se nic nezapíše', function (Closure $meanwhile, bool $collides) {
@@ -461,40 +421,4 @@ it('9: práce na dvě části: srážka jen druhé části s podržením jiného
 
     expect(ReplyTurns::results($model)[0][0])->toStartWith(SuggestOtherTimeTool::COLLIDES)
         ->and(timeCards($this))->toBe([]);
-});
-
-it('13: po potvrzení Bára řekne zákazníkovi čas přes free_window a appointment; cizí čekající termín dál blokuje (#1184)', function () {
-    [$appointment, $request] = heldBySuggestion($this);
-    otherTimeAsked($this, $request, Appointments::slot('2026-11-12 09:00'));
-    [$card] = timeCards($this);
-    CardAnswers::answer($this->scene, $card->id, ['option' => 'confirm']);
-    GrantedAreas::install(true);
-    $other = $this->scene->otherCustomer();
-    $other->held($other->customer(), Appointments::slot('2026-11-12 10:00'));
-    // První okno z výsledku `list_free_slots`, jak ho model dostal v promptu.
-    $window = function (Prompt $prompt): string {
-        foreach ($prompt->messages as $message) {
-            foreach ($message->content as $block) {
-                if ($block instanceof ToolResult) {
-                    return json_decode(explode("\n", $block->content)[0], true)['body']['windows'][0]['id'];
-                }
-            }
-        }
-        throw new LogicException('Model nedostal výsledek list_free_slots.');
-    };
-
-    $model = FollowUpTurns::run(Queue::pushed(RunFollowUpTurn::class)[1], [
-        Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-12', 'to' => '2026-11-12'], id: 'call_slots'),
-        fn (Prompt $prompt) => ReplyTurns::call('Mám volno {claim:1}.', [['kind' => 'free_window', 'window_id' => $window($prompt), 'starts_at' => ['2026-11-12T09:00:00+01:00']]], 'call_first'),
-        ReplyTurns::call('Počítáme s vámi {claim:1}.', [['kind' => 'appointment', 'appointment_id' => $appointment]], 'call_second'),
-        ReplyTurns::checkPasses(),
-    ]);
-    $windows = json_decode(explode("\n", ReplyTurns::results($model)[0][0])[0], true)['body']['windows'];
-
-    // Okno 10–11 blokuje podržení jiného zákazníka, 9–10 je termín, který se tomuhle zákazníkovi nabízí.
-    expect(array_map(fn (array $item) => [$item['starts_at'], $item['ends_at']], $windows))
-        ->toBe([['2026-11-12T08:00:00+01:00', '2026-11-12T10:00:00+01:00'], ['2026-11-12T11:00:00+01:00', '2026-11-12T16:00:00+01:00']])
-        ->and(ReplyTurns::results($model)[1][0])->toContain($appointment)
-        ->and(ReplyTurns::results($model)[1][1])->toBeTrue()
-        ->and(FollowUpTurns::outbound($this->company, $this->room))->toContain('Počítáme s vámi ve čtvrtek 12. listopadu v 9:00.');
 });

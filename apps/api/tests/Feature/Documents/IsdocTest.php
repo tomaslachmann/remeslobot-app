@@ -10,12 +10,14 @@ use App\Domain\Documents\Isdoc\IsdocWriter;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\Issuance;
 use App\Domain\Documents\Issuance\PaymentTerms;
+use App\Domain\Documents\Snapshot\Parties;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\Companies;
@@ -116,15 +118,52 @@ it('dá golden ISDOC ze snímku a ten projde oficiálním XSD 6.0.2', function (
     'neplátce s hotovostním zaokrouhlením' => ['cash', false, 'non-payer-cash'],
 ]);
 
-// TODO(#48): doklad § 92e se bez DIČ odběratele nevystaví (`buyer_vat_id_missing`) a snímek odběratele DIČ zatím
-// nenese. Až ho ponese, test se zapne a golden XML dostane `PartyTaxScheme` odběratele.
-it('§ 92e: golden ISDOC s kódem přenesení 4 projde oficiálním XSD 6.0.2', function () {
-    $company = isdocCompany(true);
-    $xml = isdocGolden($company, issueGolden($company, DocumentDrafts::create($company), GoldenTotals::all()['reverse-charge-92e']['input']));
+/**
+ * Doklad § 92e v paměti, bez `Issuance`: vystavení ho bez DIČ odběratele odmítne (`buyer_vat_id_missing`) a snímek
+ * odběratele DIČ zatím nenese (TODO(#48)). Položky jsou v konceptu, řada vznikne skutečným vystavením jiného
+ * dokladu; stav, číslo, dny, součty a strany dostane jen model v paměti, nic se neukládá.
+ *
+ * @param  array<string, mixed>  $input  vstup golden fixture (`GoldenTotals`)
+ */
+function inMemoryIssued(Company $company, array $input): Document
+{
+    /** @var list<array{description: string, quantity: string, unit: string, unit_price: int, vat_mode: string, vat_code: string|null}> $lines */
+    $lines = $input['lines'];
+    $totals = GoldenTotals::compute($input);
+    $id = DocumentDrafts::create($company);
+    foreach ($lines as $index => $line) {
+        CompanyActions::run($company, new RunStatement(
+            "insert into document_lines (id, company_id, document_id, position, name, quantity, unit, unit_price, currency, vat_code, vat_mode, vat_rate_bp, origin) values (gen_random_uuid(), ?, ?, ?, ?, ?, ?, ?, 'CZK', ?, ?, ?, 'said')",
+            [$company->id, $id, $index + 1, $line['description'], $line['quantity'], $line['unit'], $line['unit_price'], $line['vat_code'], $line['vat_mode'], $totals->lines[$index]['vat_rate_bp']],
+        ));
+    }
+    DocumentDrafts::take($company);
+    $document = DocumentDrafts::load($company, $id);
+    $document->forceFill([
+        'state' => Document::ISSUED,
+        'series_id' => CompanyContext::run($company->id, fn () => DB::table('number_series')->value('id')),
+        'number' => 1,
+        'issued_at' => CarbonImmutable::parse(ISDOC_ISSUED_AT),
+        'issue_date' => '2026-11-05',
+        'taxable_date' => (string) $input['taxable_date'],
+        'price_basis' => (string) $input['price_basis'],
+        'totals' => $totals->toArray(),
+        'supplier_snapshot' => CompanyContext::run($company->id, fn () => Parties::supplier(Company::current())),
+        'buyer_snapshot' => ['name' => 'Jan Novák', 'dic' => 'CZ87654321'],
+    ]);
 
+    return $document;
+}
+
+it('§ 92e: golden ISDOC s kódem přenesení 4 projde oficiálním XSD 6.0.2', function () {
+    $this->travelTo(ISDOC_ISSUED_AT);
+    $company = isdocCompany(true);
+    $xml = isdocGolden($company, inMemoryIssued($company, GoldenTotals::all()['reverse-charge-92e']['input']));
+
+    // TODO(#48): DIČ odběratele zatím ISDOC nezapisuje (`IsdocWriter::buyer()`), golden je bez `PartyTaxScheme` odběratele.
     expect($xml)->toBe(file_get_contents(ISDOC_FIXTURES.'/reverse-charge-92e.xml'))
         ->and(validIsdoc($xml))->toBeTrue();
-})->skip('TODO(#48): snímek odběratele zatím nenese DIČ, bez něj se doklad § 92e nevystaví.');
+});
 
 it('ceny s DPH: DPH shora, částky položky ze snímku a jednotková cena bez DPH', function () {
     $company = isdocCompany(true);

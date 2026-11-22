@@ -41,6 +41,7 @@ it('chybějící údaj dodavatele odmítne vystavení vlastním kódem, než se 
         ->and(DocumentDrafts::count($company, 'document_lines'))->toBe(0);
 })->with([
     'jméno dodavatele prázdné' => ["name = ' '", 'supplier_name_missing'],
+    'jméno dodavatele jen pevná mezera (NBSP)' => ["name = E'\\u00A0'", 'supplier_name_missing'],
     'bez IČO' => ['ico = null', 'supplier_ico_missing'],
     'bez čísla domu' => ['address_building_number = null', 'supplier_address_missing'],
     'bez obce' => ['address_city = null', 'supplier_address_missing'],

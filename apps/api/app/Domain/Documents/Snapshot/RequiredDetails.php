@@ -56,6 +56,7 @@ final class RequiredDetails
 
     private static function blank(?string $value): bool
     {
-        return $value === null || trim($value) === '';
+        // Bílé znaky i Unicode mezery (NBSP z registru nebo diktátu): třída znaků, ne zpracování jazyka.
+        return $value === null || preg_match('/^[\s\p{Z}]*$/u', $value) === 1;
     }
 }

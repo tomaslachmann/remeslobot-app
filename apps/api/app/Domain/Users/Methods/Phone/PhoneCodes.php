@@ -2,6 +2,7 @@
 
 namespace App\Domain\Users\Methods\Phone;
 
+use App\Domain\Sms\SmsDailyCap;
 use App\Domain\Sms\SmsSender;
 use App\Domain\Users\SignIn\SignInOrigin;
 use App\Domain\Users\SignIn\SignInRejected;
@@ -19,7 +20,7 @@ use stdClass;
  * Délka, platnost a odstup kódu jsou v `sign_in.code` (rozhodnutí zakladatele v #13). Špatné
  * kódy zamykají {@see CodeLocks}; během zámku neprojde ani správný kód a nový kód nejde poslat.
  * Kód jde jen na mobilní čísla z povolených regionů a na jedno číslo jich za 24 hodin odejde
- * nejvýš `sign_in.limits.codes_per_phone_per_day`.
+ * nejvýš `sign_in.limits.codes_per_phone_per_day`; všechny kódy platformy hlídá globální denní strop ({@see SmsDailyCap}).
  */
 final readonly class PhoneCodes
 {
@@ -30,7 +31,7 @@ final readonly class PhoneCodes
     /**
      * @param  string  $phone  číslo v E.164
      *
-     * @throws SignInRejected nepodporované nebo zamčené číslo, kód poslaný před chvílí, denní strop čísla
+     * @throws SignInRejected nepodporované nebo zamčené číslo, kód poslaný před chvílí, denní strop čísla či platformy
      */
     public function send(string $phone, SignInOrigin $origin): void
     {
@@ -52,6 +53,10 @@ final readonly class PhoneCodes
             $sent = $fresh || ! is_numeric($row->sent_count) ? 0 : (int) $row->sent_count;
             if ($window !== null && ! $fresh && $sent >= SignInSettings::positive('limits.codes_per_phone_per_day')) {
                 throw SignInRejected::dailyLimit(DatabaseTime::secondsUntil($window->addSeconds(self::DAY_SECONDS), $now));
+            }
+            // Globální strop až po všech kontrolách čísla: počítá jen kód, který odejde (vyčerpaný strop transakci vrátí).
+            if (! SmsDailyCap::take()) {
+                throw SignInRejected::rateLimited(SmsDailyCap::retryAfter());
             }
             DB::table('sign_in_codes')->where('id', $row->id)->update([
                 'sent_count' => $sent + 1,

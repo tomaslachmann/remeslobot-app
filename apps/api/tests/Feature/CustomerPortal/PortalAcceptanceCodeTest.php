@@ -1,18 +1,31 @@
 <?php
 
+use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\CustomerPortal\Quotes\Steps\Accept\AcceptanceCode;
 use App\Domain\CustomerPortal\Steps\PortalStepInput;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\People\Actions\SetContactRefusal;
+use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
+use App\Domain\Quotes\Content\QuoteContent;
+use App\Domain\Quotes\Content\QuoteLine;
+use App\Domain\Quotes\Quote;
+use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Sms\Drivers\Fake\FakeSmsSender;
+use App\Domain\Units\Unit;
+use App\Domain\Users\Methods\Phone\PhoneCodes;
+use App\Domain\Users\SignIn\SignInOrigin;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
+use Illuminate\Cache\RateLimiter as Limiter;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -32,7 +45,7 @@ beforeEach(fn () => $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00', '
 /**
  * Odkaz zákazníka (nebo kontaktní osoby) k odeslané nabídce a ID její verze.
  *
- * @return array{PortalLink, string, string} odkaz, verze, ID zakázky
+ * @return array{PortalLink, string, string, string} odkaz, verze, ID zakázky, token
  */
 function acceptanceCodeScene(string $companyName = 'Hájek podlahy', ?string $contactPhone = null): array
 {
@@ -47,7 +60,26 @@ function acceptanceCodeScene(string $companyName = 'Hájek podlahy', ?string $co
     }
     $token = app(PortalLinks::class)->issue(Rules::tradesman($company), $job, $person);
 
-    return [app(PortalLinks::class)->open($token) ?? throw new LogicException('Odkaz neplatí.'), Quotes::revision($company, $id)->id, $job];
+    return [app(PortalLinks::class)->open($token) ?? throw new LogicException('Odkaz neplatí.'), Quotes::revision($company, $id)->id, $job, $token];
+}
+
+/**
+ * Stav kódu a limity v cache `$store`: testy běží nad `array`, produkce nad `database` (atomické `add` a `increment`
+ * v transakci se zámkem řádku; chybějící čítač tam `increment` nevytvoří).
+ */
+function acceptanceCodeStore(string $store): void
+{
+    config(['cache.default' => $store]);
+    app()->forgetInstance(Limiter::class);
+    RateLimiter::clearResolvedInstance(Limiter::class);
+}
+
+/** Další odkaz téhož příjemce k téže zakázce. */
+function acceptanceCodeSecondLink(PortalLink $link): PortalLink
+{
+    $token = app(PortalLinks::class)->issue(Rules::tradesman(Companies::find($link->company_id)), $link->job_id, $link->person_id);
+
+    return app(PortalLinks::class)->open($token) ?? throw new LogicException('Odkaz neplatí.');
 }
 
 /** Vyžádá kód (klíč formuláře `$requestKey`) a vrátí vstup přijetí s kódem z poslední SMS, nebo kód odmítnutí. */
@@ -94,12 +126,13 @@ it('kód má 6 číslic a pro každý text odmítnutí je text pro zákazníka',
     [$link, $revision] = acceptanceCodeScene();
 
     expect(acceptanceCodeIssue($link, $revision)->code)->toMatch('/^\d{6}$/');
-    foreach ([AcceptanceCode::MISSING, AcceptanceCode::WRONG, AcceptanceCode::EXPIRED, AcceptanceCode::EXHAUSTED, AcceptanceCode::TOO_SOON, AcceptanceCode::LIMIT] as $refusal) {
+    foreach ([AcceptanceCode::MISSING, AcceptanceCode::WRONG, AcceptanceCode::EXPIRED, AcceptanceCode::EXHAUSTED, AcceptanceCode::TOO_SOON, AcceptanceCode::LIMIT, AcceptanceCode::PHONE_LIMIT, AcceptanceCode::UNAVAILABLE] as $refusal) {
         expect(Lang::has("portal.rejection.{$refusal}"))->toBeTrue($refusal);
     }
 });
 
-it('po pěti pokusech kód neplatí ani správný; pátý pokus ještě projde, je-li správný', function (int $wrong, ?string $expected) {
+it('po pěti pokusech kód neplatí ani správný; pátý pokus ještě projde, je-li správný', function (int $wrong, ?string $expected, string $store) {
+    acceptanceCodeStore($store);
     [$link, $revision] = acceptanceCodeScene();
     $input = acceptanceCodeIssue($link, $revision);
     $code = app(AcceptanceCode::class);
@@ -114,9 +147,20 @@ it('po pěti pokusech kód neplatí ani správný; pátý pokus ještě projde, 
 })->with([
     'čtyři špatné' => [4, null],
     'pět špatných' => [5, AcceptanceCode::EXHAUSTED],
-]);
+])->with(['array', 'database']);
 
-it('kód platí 10 minut, potom je prošlý a stránka ho nečeká', function (int $seconds, ?string $expected) {
+it('chybějící čítač pokusů (vyprázdněná cache) kód nepustí ani správný', function (string $store) {
+    acceptanceCodeStore($store);
+    [$link, $revision] = acceptanceCodeScene();
+    $input = acceptanceCodeIssue($link, $revision);
+    $key = app(AcceptanceCode::class)->pendingKey($link, $revision);
+    Cache::forget("portal-acceptance-code:{$link->company_id}:{$link->id}:attempts:{$key}");
+
+    expect(app(AcceptanceCode::class)->proven($link, $input))->toBe(AcceptanceCode::EXHAUSTED);
+})->with(['array', 'database']);
+
+it('kód platí 10 minut, potom je prošlý a stránka ho nečeká', function (int $seconds, ?string $expected, string $store) {
+    acceptanceCodeStore($store);
     [$link, $revision] = acceptanceCodeScene();
     $input = acceptanceCodeIssue($link, $revision);
     $this->travel($seconds)->seconds();
@@ -125,9 +169,10 @@ it('kód platí 10 minut, potom je prošlý a stránka ho nečeká', function (i
 })->with([
     'po 9:59' => [599, null],
     'po 10 minutách' => [600, AcceptanceCode::EXPIRED],
-]);
+])->with(['array', 'database']);
 
-it('dvojí odeslání vyžádání pošle jednu SMS; nový kód nejdřív po 60 s a starý formulář pak neplatí', function () {
+it('dvojí odeslání vyžádání pošle jednu SMS; nový kód nejdřív po 60 s a starý formulář pak neplatí', function (string $store) {
+    acceptanceCodeStore($store);
     [$link, $revision] = acceptanceCodeScene();
     $request = (string) Str::uuid7();
     $first = acceptanceCodeIssue($link, $revision, $request);
@@ -142,12 +187,15 @@ it('dvojí odeslání vyžádání pošle jednu SMS; nový kód nejdřív po 60 
     expect(app(FakeSmsSender::class)->sent())->toHaveCount(2)
         ->and($code->proven($link, $first))->toBe(AcceptanceCode::MISSING)
         ->and($code->proven($link, $second))->toBeNull();
-});
+})->with(['array', 'database']);
 
-it('na odkaz odejde nejvýš 5 kódů za hodinu', function () {
+it('na odkaz odejde nejvýš 5 kódů za hodinu; odmítnutí „moc brzy“ se do nich nepočítá', function () {
     [$link, $revision] = acceptanceCodeScene();
     for ($i = 0; $i < 5; $i++) {
         expect(acceptanceCodeIssue($link, $revision))->toBeInstanceOf(PortalStepInput::class);
+        if ($i === 0) {
+            expect([acceptanceCodeIssue($link, $revision), acceptanceCodeIssue($link, $revision), acceptanceCodeIssue($link, $revision)])->toBe(array_fill(0, 3, AcceptanceCode::TOO_SOON));
+        }
         $this->travel(61)->seconds();
     }
 
@@ -185,4 +233,89 @@ it('kód odejde i v noci a i zákazníkovi, který Báře zakázal psát: vyžá
 
     expect(acceptanceCodeIssue($link, $revision))->toBeInstanceOf(PortalStepInput::class)
         ->and(app(FakeSmsSender::class)->sent())->toHaveCount(1);
+});
+
+it('na číslo příjemce odejde nejvýš 10 kódů za 24 hodin přes všechny jeho odkazy', function () {
+    [$link, $revision] = acceptanceCodeScene();
+    $second = acceptanceCodeSecondLink($link);
+    for ($i = 0; $i < 5; $i++) {
+        expect(acceptanceCodeIssue($link, $revision))->toBeInstanceOf(PortalStepInput::class)
+            ->and(acceptanceCodeIssue($second, $revision))->toBeInstanceOf(PortalStepInput::class);
+        $this->travel(61)->seconds();
+    }
+    $this->travel(1)->hours();
+
+    expect(acceptanceCodeIssue($link, $revision))->toBe(AcceptanceCode::PHONE_LIMIT)
+        ->and(acceptanceCodeIssue($second, $revision))->toBe(AcceptanceCode::PHONE_LIMIT)
+        ->and(app(FakeSmsSender::class)->sent())->toHaveCount(10);
+    $this->travel(1)->days();
+    expect(acceptanceCodeIssue($link, $revision))->toBeInstanceOf(PortalStepInput::class);
+});
+
+it('kód k přijetí se počítá do globálního denního stropu SMS s kódem, který sdílí s přihlášením', function () {
+    config(['sign_in.limits.codes_per_day' => 2]);
+    Log::spy();
+    [$link, $revision] = acceptanceCodeScene();
+    app(PhoneCodes::class)->send('+420777999888', new SignInOrigin('10.0.0.1'));
+    expect(acceptanceCodeIssue($link, $revision))->toBeInstanceOf(PortalStepInput::class);
+    $this->travel(61)->seconds();
+
+    expect(acceptanceCodeIssue($link, $revision))->toBe(AcceptanceCode::UNAVAILABLE)
+        ->and(app(FakeSmsSender::class)->sent())->toHaveCount(2);
+    // Odmítnutí strop nezapočítá ani nezablokuje odstup: další den kód odejde hned.
+    $this->travel(1)->days();
+    expect(acceptanceCodeIssue($link, $revision))->toBeInstanceOf(PortalStepInput::class);
+    Log::shouldHaveReceived('critical')->once();
+});
+
+it('dokud ovladač SMS nedoručuje (fake mimo local a testing), „Přijímám“ se nenabídne', function () {
+    [$link, , , $token] = acceptanceCodeScene();
+    app()->detectEnvironment(fn () => 'production');
+
+    expect(app(AcceptanceCode::class)->offered($link))->toBeFalse();
+    $this->get("/p/{$token}")->assertOk()->assertDontSee('value="request_code"', false)->assertSee('value="ask"', false);
+});
+
+it('kód neodejde k verzi, kterou nejde přijmout: starší verze, přijatá nabídka, cena bez pravdivé věty o dani', function (Closure $change, string $refusal) {
+    [$link, $revision, , $token] = acceptanceCodeScene();
+    $company = Companies::find($link->company_id);
+    $id = CompanyContext::run($company->id, fn () => QuoteRevision::query()->findOrFail($revision)->quote_id);
+    $subject = $change($company, $id) ?? $revision;
+
+    $this->post("/p/{$token}", ['step' => 'request_code', 'subject' => $subject, 'key' => (string) Str::uuid7()])
+        ->assertStatus(422)->assertSee(__("portal.rejection.{$refusal}"));
+    expect(app(FakeSmsSender::class)->sent())->toBe([]);
+})->with([
+    'odešla novější verze' => [function (Company $company, string $id) {
+        expect(Quotes::run($company, new EditQuote($id, 2, Quotes::content('Jen obývák')))->ok())->toBeTrue()
+            ->and(Quotes::run($company, new SendQuote($id, 3))->ok())->toBeTrue();
+    }, 'quote_changed'],
+    'přijatá' => [fn (Company $company, string $id) => Quotes::setState($company, $id, Quote::ACCEPTED), 'quote_not_awaiting_acceptance'],
+    'daň zčásti v částce a zčásti ji odvede zákazník' => [function (Company $company, string $id) {
+        expect(Quotes::run($company, new EditQuote($id, 2, new QuoteContent([
+            new QuoteLine('Materiál', '1.000', Unit::Piece, 100000, 'standard', 'standard', 'said'),
+            new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, 35000, 'reverse_charge_92e', null, 'said'),
+        ], 'net', '2026-11-05', '2026-12-05')))->ok())->toBeTrue()
+            ->and(Quotes::run($company, new SendQuote($id, 3))->ok())->toBeTrue();
+
+        return Quotes::revision($company, $id)->id;
+    }, 'quote_not_awaiting_acceptance'],
+]);
+
+it('kód s mezerami okolo projde: okraje ořízne globální TrimStrings', function () {
+    [$link, $revision, , $token] = acceptanceCodeScene();
+    $input = acceptanceCodeIssue($link, $revision);
+    $key = app(AcceptanceCode::class)->pendingKey($link, $revision);
+
+    $this->post("/p/{$token}", ['step' => 'accept', 'subject' => $revision, 'key' => $key, 'code' => " {$input->code} "])->assertStatus(303);
+});
+
+it('přijetí jiným formulářem čekající kód nespotřebuje', function () {
+    [$link, $revision] = acceptanceCodeScene();
+    $input = acceptanceCodeIssue($link, $revision);
+    $code = app(AcceptanceCode::class);
+
+    $code->used($link, new PortalStepInput($revision, PortalStepInput::actionKey((string) Str::uuid7()), 0, null, null, $input->code));
+
+    expect($code->pendingKey($link, $revision))->not->toBeNull()->and($code->proven($link, $input))->toBeNull();
 });

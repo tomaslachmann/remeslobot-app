@@ -82,5 +82,7 @@ return [
         'acceptance_code_exhausted' => 'Kód jste zadali špatně příliš mnohokrát. Nechte si prosím poslat nový.',
         'acceptance_code_too_soon' => 'Kód jsme poslali před chvílí. Nový půjde poslat za minutu.',
         'acceptance_code_limit' => 'Za poslední hodinu odešlo kódů moc. Zkuste to prosím později, nebo napište řemeslníkovi.',
+        'acceptance_code_phone_limit' => 'Na vaše číslo dnes odešlo kódů moc. Zkuste to prosím zítra, nebo napište řemeslníkovi.',
+        'acceptance_code_unavailable' => 'Kód teď nejde poslat. Zkuste to prosím později, nebo napište řemeslníkovi.',
     ],
 ];

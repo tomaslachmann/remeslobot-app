@@ -8,6 +8,7 @@ use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\CustomerPortal\Steps\PortalStepInput;
 use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Identifiers\Phone\PhoneType;
+use App\Domain\Sms\SmsDailyCap;
 use App\Domain\Sms\SmsSender;
 use App\Domain\Users\Methods\Phone\PhoneNumbers;
 use App\Domain\Users\SignIn\SignInRejected;
@@ -26,10 +27,13 @@ use Illuminate\Support\Str;
  * Kód si vyžádal zákazník sám, je to odpověď na jeho krok: tiché hodiny, zeď 22–06, strop zahajovaných zpráv, okno
  * ani `contact_refused` se na něj neuplatní, jako na kód pro přihlášení (ADR 0047).
  *
+ * Stropy (rozhodnutí zakladatele a orchestrátora): nový kód nejdřív po 60 s, nejvýš 5 za hodinu na odkaz, 10 za 24 hodin na
+ * číslo příjemce přes všechny jeho odkazy (klíč je otisk čísla) a globální denní strop SMS s kódem ({@see SmsDailyCap}).
+ *
  * Stav kódu je krátkodobý provozní záznam v cache (jako limity kroků): zápis do firemní tabulky jde jen v akci
  * a pokus o kód akce není. Klíč cache nese firmu i odkaz; stránka ho zná jen z odkazu otevřeného tokenem.
  *
- * @phpstan-type State array{revision: string, form_key: string, hash: string, expires_at: int, request_key: string, used: bool}
+ * @phpstan-type State array{revision: string, form_key: string, hash: string, expires_at: int, used: bool}
  */
 final readonly class AcceptanceCode
 {
@@ -45,6 +49,11 @@ final readonly class AcceptanceCode
 
     public const string LIMIT = 'acceptance_code_limit';
 
+    public const string PHONE_LIMIT = 'acceptance_code_phone_limit';
+
+    /** Globální denní strop SMS s kódem je vyčerpaný. */
+    public const string UNAVAILABLE = 'acceptance_code_unavailable';
+
     /** Číslic kódu; pole kódu na stránce jich víc nepřijme. */
     public const int DIGITS = 6;
 
@@ -56,6 +65,8 @@ final readonly class AcceptanceCode
 
     private const int CODES_PER_HOUR = 5;
 
+    private const int CODES_PER_PHONE_PER_DAY = 10;
+
     /** Jak dlouho cache stav drží: po platnosti ještě rozliší prošlý kód od žádného a přehraje dvojí odeslání. */
     private const int STATE_SECONDS = 3600;
 
@@ -64,17 +75,19 @@ final readonly class AcceptanceCode
     public function __construct(private SmsSender $sms) {}
 
     /**
-     * Nabízí odkaz přijetí s kódem? Jen příjemci s číslem, na které jde poslat SMS s kódem ({@see PhoneNumbers::assertTextable()}).
+     * Nabízí odkaz přijetí s kódem? Jen když SMS opravdu dojde ({@see SmsSender::delivers()}, TODO(#17)) a příjemce má
+     * číslo, na které jde poslat SMS s kódem ({@see PhoneNumbers::assertTextable()}).
      * TODO(#244): příjemce jen s e-mailem „Přijímám“ nedostane, dokud kód nepůjde e-mailem; dotaz mu zůstává.
      */
     public function offered(PortalLink $link): bool
     {
-        return $this->phone($link) !== null;
+        return $this->sms->delivers() && $this->phone($link) !== null;
     }
 
     /**
      * Vydá nový kód k odeslané verzi a pošle ho SMS příjemci odkazu. `null` = kód odešel, nebo jde o dvojí odeslání
-     * téhož formuláře (`$requestKey`), které druhou SMS neposílá; jinak kód odmítnutí (moc brzy, hodinový strop odkazu).
+     * téhož formuláře (`$requestKey`), které druhou SMS neposílá; jinak kód odmítnutí (moc brzy, některý strop).
+     * Dvojí odeslání pozná atomická značka klíče formuláře zapsaná jako první, takže i souběžné; odmítnutí ji smaže.
      */
     public function issue(PortalLink $link, string $revisionId, string $requestKey): ?string
     {
@@ -82,17 +95,16 @@ final readonly class AcceptanceCode
         if ($phone === null) {
             return self::MISSING;
         }
-        if (($this->state($link)['request_key'] ?? null) === $requestKey) {
+        $request = $this->key($link, 'request:'.$requestKey);
+        if (! Cache::add($request, true, self::STATE_SECONDS)) {
             return null;
         }
-        $hourly = $this->key($link, 'hour');
-        if (RateLimiter::tooManyAttempts($hourly, self::CODES_PER_HOUR)) {
-            return self::LIMIT;
+        $refusal = $this->limit($link, $phone);
+        if ($refusal !== null) {
+            Cache::forget($request);
+
+            return $refusal;
         }
-        if (! Cache::add($this->key($link, 'resend'), true, self::RESEND_SECONDS)) {
-            return self::TOO_SOON;
-        }
-        RateLimiter::hit($hourly, 3600);
         $code = OneTimeCode::generate(self::DIGITS);
         $formKey = (string) Str::uuid7();
         Cache::put($this->key($link), [
@@ -100,7 +112,6 @@ final readonly class AcceptanceCode
             'form_key' => $formKey,
             'hash' => OneTimeCode::hash(self::PURPOSE, $this->bound($link, $revisionId, PortalStepInput::actionKey($formKey), $code)),
             'expires_at' => now()->getTimestamp() + self::VALID_SECONDS,
-            'request_key' => $requestKey,
             'used' => false,
         ], self::STATE_SECONDS);
         Cache::put($this->key($link, 'attempts:'.$formKey), 0, self::STATE_SECONDS);
@@ -128,7 +139,9 @@ final readonly class AcceptanceCode
         if (now()->getTimestamp() >= $state['expires_at']) {
             return self::EXPIRED;
         }
-        $attempts = Cache::increment($this->key($link, 'attempts:'.$state['form_key']));
+        // Chybějící čítač (vyprázdněná cache) nové pokusy neotevře, ať `increment` chybějící klíč v daném store vytvoří, nebo ne.
+        $counter = $this->key($link, 'attempts:'.$state['form_key']);
+        $attempts = is_int(Cache::get($counter)) ? Cache::increment($counter) : false;
         if (! is_int($attempts) || $attempts > self::MAX_ATTEMPTS) {
             return self::EXHAUSTED;
         }
@@ -160,6 +173,32 @@ final readonly class AcceptanceCode
         return is_int($attempts) && $attempts < self::MAX_ATTEMPTS ? $state['form_key'] : null;
     }
 
+    /** Pustí stropy kód k odeslání a započítá ho? `null` = ano; jinak kód odmítnutí a nic se nezapočítá. */
+    private function limit(PortalLink $link, string $phone): ?string
+    {
+        $hourly = $this->key($link, 'hour');
+        $daily = 'portal-acceptance-code:phone:'.OneTimeCode::hash(self::PURPOSE.'_phone', $phone);
+        if (RateLimiter::tooManyAttempts($hourly, self::CODES_PER_HOUR)) {
+            return self::LIMIT;
+        }
+        if (RateLimiter::tooManyAttempts($daily, self::CODES_PER_PHONE_PER_DAY)) {
+            return self::PHONE_LIMIT;
+        }
+        $resend = $this->key($link, 'resend');
+        if (! Cache::add($resend, true, self::RESEND_SECONDS)) {
+            return self::TOO_SOON;
+        }
+        if (! SmsDailyCap::take()) {
+            Cache::forget($resend);
+
+            return self::UNAVAILABLE;
+        }
+        RateLimiter::hit($hourly, 3600);
+        RateLimiter::hit($daily, 86400);
+
+        return null;
+    }
+
     /** @return State|null */
     private function state(PortalLink $link): ?array
     {
@@ -167,7 +206,7 @@ final readonly class AcceptanceCode
 
         return is_array($state) && is_string($state['revision'] ?? null) && is_string($state['form_key'] ?? null)
             && is_string($state['hash'] ?? null) && is_int($state['expires_at'] ?? null)
-            && is_string($state['request_key'] ?? null) && is_bool($state['used'] ?? null) ? $state : null;
+            && is_bool($state['used'] ?? null) ? $state : null;
     }
 
     private function key(PortalLink $link, ?string $part = null): string

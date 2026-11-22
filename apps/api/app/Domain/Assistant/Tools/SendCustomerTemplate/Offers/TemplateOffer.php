@@ -16,7 +16,7 @@ use App\Support\Registry\Named;
  * ({@see claimKinds()}); tvrzení šablony z nich složí a proti skutečnosti ověří modul ({@see claims()}), takže do
  * šablony nejde nic, co by tvrdil jen model. Šablona, která tu modul nemá, z myšlení neodejde.
  *
- * Zařazení neutrální, nebo slibující tady není: nese ho modul šablony ({@see MessageTemplate::neutral()}).
+ * Zařazení (neutrální, nebo oblast slibující šablony) tady není: nese ho modul šablony ({@see MessageTemplate::area()}).
  *
  * @phpstan-import-type Focus from DossierSubject
  */

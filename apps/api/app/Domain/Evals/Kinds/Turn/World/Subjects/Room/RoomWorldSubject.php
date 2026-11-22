@@ -26,6 +26,11 @@ final readonly class RoomWorldSubject implements WorldSubject
         return $this->roomId;
     }
 
+    public function roomId(): string
+    {
+        return $this->roomId;
+    }
+
     public function transcript(TurnWorld $world): array
     {
         return $world->read(fn () => array_values(RoomMessage::query()->where('room_id', $this->roomId)

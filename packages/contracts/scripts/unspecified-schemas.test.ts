@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findUnspecifiedSchemas } from './prazdna-schemata.ts';
+import { findUnspecifiedSchemas } from './unspecified-schemas.ts';
 
 const json = (schema: unknown) => ({ description: '', content: { 'application/json': { schema } } });
 
@@ -28,8 +28,8 @@ describe('findUnspecifiedSchemas', () => {
                   type: 'object',
                   properties: {
                     data: {},
-                    stitky: { type: 'array', items: {} },
-                    adresa: { allOf: [{ type: 'object', properties: { mesto: {} } }] },
+                    labels: { type: 'array', items: {} },
+                    address: { allOf: [{ type: 'object', properties: { city: {} } }] },
                   },
                 }),
                 '500': json({}),
@@ -38,16 +38,16 @@ describe('findUnspecifiedSchemas', () => {
           },
         },
         components: {
-          schemas: { Zakazka: { type: 'object', properties: { meta: {} } } },
-          responses: { Chyba: json({}) },
+          schemas: { Job: { type: 'object', properties: { meta: {} } } },
+          responses: { Error: json({}) },
         },
       }),
     ).toEqual([
-      '#/components/schemas/Zakazka/properties/meta',
-      '#/components/responses/Chyba/content/application~1json/schema',
+      '#/components/schemas/Job/properties/meta',
+      '#/components/responses/Error/content/application~1json/schema',
       '#/paths/~1jobs~1{job}/get/responses/200/content/application~1json/schema/properties/data',
-      '#/paths/~1jobs~1{job}/get/responses/200/content/application~1json/schema/properties/stitky/items',
-      '#/paths/~1jobs~1{job}/get/responses/200/content/application~1json/schema/properties/adresa/allOf/0/properties/mesto',
+      '#/paths/~1jobs~1{job}/get/responses/200/content/application~1json/schema/properties/labels/items',
+      '#/paths/~1jobs~1{job}/get/responses/200/content/application~1json/schema/properties/address/allOf/0/properties/city',
       '#/paths/~1jobs~1{job}/get/responses/500/content/application~1json/schema',
     ]);
   });

@@ -17,6 +17,7 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ReceiptConfirmation\ReceiptConfirmationOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TomorrowConfirm\TomorrowConfirmOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
@@ -32,7 +33,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
-use Tests\Support\Assistant\PromisingTemplateOffer;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -56,17 +56,16 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | potvrzení přijetí, o kterém řemeslník neví (nečeká karta ani otázka) | odmítnuto (`TRADESMAN_UNAWARE`) |
  * | tvrzení chybí nebo je dvakrát | odmítnuto (`CLAIMS`) |
  * | termín jiné zakázky téhož zákazníka v tahu nad zakázkou | odmítnuto (`NOT_AGREED`) |
- * | slibující šablona, i když ji katalog nabídne | odmítnuto (`PROMISES`), zákazníkovi nic |
  * | tah zrušený řemeslníkem | zákazníkovi nic |
  * | tah spadne po zařazení zprávy a obnoví se | jedna zpráva, rozhodnutí `acted` |
  * | dvě volání v jedné odpovědi | druhé odmítnuto bránou, odejde jedna zpráva |
  * | volný text bez `template_id` | odmítnuto bránou, zákazníkovi nic, krok tahu |
  * | „mluvím jen já“ | odmítnuto, `ask_for_decision` projde |
- * | slibující šablona | z myšlení zatím neodejde (část 2: samostatnost po oblastech) |
  *
  * Stejnou šablonu téhož dne, už potvrzenou zprávu, slib z dřívějška, zákaz kontaktu, čtvrtou zahájenou zprávu, zprávu
  * ve 20:00 a co se změní mezi zařazením a odesláním (termín, „mluvím jen já“) hlídá `WatcherTemplateLimitsTest` (skutečné
- * odchozí zprávy a hodiny databáze), tvrdý strop `WatcherSpendingCapTest`.
+ * odchozí zprávy a hodiny databáze), tvrdý strop `WatcherSpendingCapTest`, slibující šablonu a bránu podle oblasti
+ * `WatcherTemplateAreasTest`.
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
 
@@ -154,13 +153,13 @@ it('neutrální šablona s termínem, který není domluvený termín zákazník
     refusedReminder($scene, $appointment);
 })->with(['nabídnutý', 'cizí zákazník']);
 
-it('neutrální šablona s domluveným termínem, který už začal: odmítnuto a zákazníkovi nic', function () {
+it('neutrální šablona s domluveným termínem, který už začal: odmítnuto a zákazníkovi nic', function (string $now) {
     $scene = Appointments::scene();
     $appointment = $scene->agreed(Appointments::slot('2026-11-09 11:00'));
-    $this->travelTo(Appointments::at('2026-11-09 11:30'));
+    $this->travelTo(Appointments::at($now));
 
     refusedReminder($scene, $appointment);
-});
+})->with(['začíná právě teď' => '2026-11-09 11:00', 'běží půl hodiny' => '2026-11-09 11:30']);
 
 it('neutrální zpráva o přijetí: zákazník napsal, tah se zeptal řemeslníka a zpráva odejde bez ptaní', function () {
     $company = Companies::create('Hájek podlahy');
@@ -225,17 +224,6 @@ it('tah nad zakázkou s termínem jiné zakázky téhož zákazníka: odmítnuto
     app(AssistantTurns::class)->run($scene->company->id, 'job', $scene->jobId, AssistantMode::Watcher);
 
     expect(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(TomorrowConfirmOffer::NOT_AGREED, $appointment))
-        ->and(RecordingOutbound::$sent)->toBe([]);
-});
-
-it('slibující šablona, kterou katalog nabídne: odmítnuta zařazením šablony, zákazníkovi nic', function () {
-    PromisingTemplateOffer::register();
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
-
-    $model = templateTurn($company, $room, [templateCall((new PromisingTemplateOffer)->name()), ReplyTurns::silent()]);
-
-    expect(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(SendCustomerTemplateTool::PROMISES, (new PromisingTemplateOffer)->name()))
         ->and(RecordingOutbound::$sent)->toBe([]);
 });
 
@@ -313,7 +301,7 @@ it('člověk v režimu „mluvím jen já“: šablona odmítnutá, otázka řem
         Reply::withText('Zeptala jsem se.'),
     ]);
 
-    expect(ReplyTurns::results($model)[0][0])->toStartWith(SendCustomerTemplateTool::SILENT)
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(TemplateGuards::SILENT)
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(ReplyTurns::results($model)[1][0])->toStartWith(AskForDecisionTool::ASKED)
         ->and(array_map(fn (Proposal $card) => $card->type, templateCards($company)))->toBe(['question'])

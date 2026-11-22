@@ -25,7 +25,8 @@ use LogicException;
 /**
  * Kontext tahu ve vrstvách 1–6 (návrh §1.2): deterministicky z režimu, firmy, subjektu a vstupů.
  *
- * 1. nástroje režimu ve stabilním pořadí; 2. sdílený systém (`constitution.md`); 3. instrukce
+ * 1. nástroje režimu ve stabilním pořadí, bez těch, které se tahu podle stavu firmy nenabízejí
+ * ({@see TurnTools::forTurn()}); 2. sdílený systém (`constitution.md`); 3. instrukce
  * režimu a počet volání nástrojů v tahu ze stropu režimu; 4. firma, obor a region ({@see TradesmanProfile}), persona parťáka ({@see PersonaBrief}),
  * tón firmy k zákazníkovi ({@see ToneBrief}) a za nimi, co přidá režim (scénář, {@see TurnMode::context()}); 5. subjekt
  * ({@see TurnSubject::describe()}) a před ním tón jen pro jeho člověka, vždy jako první, a za tónem pokyny režimu
@@ -72,7 +73,7 @@ final readonly class TurnContext
             system: $this->subject($context, $turn, $subject, $inputs),
             messages: [$this->inputs($inputs)],
             purpose: Prompt::PURPOSE_TURN,
-            tools: $this->definitions($turn->mode),
+            tools: array_map(fn (TurnTool $tool) => $tool->definition(), $this->tools->forTurn($turn)),
             effort: $this->modes->effortOf($turn->mode),
             thinking: $this->modes->thinkingOf($turn->mode),
             parallelToolCalls: $mode->parallelToolCalls(),

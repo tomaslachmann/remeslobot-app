@@ -66,12 +66,18 @@ final readonly class BackgroundWork
     /** Jen práce, bez kontrol: úklid po běhu, který spadl. */
     public function cleanUp(TurnWorld $world): void
     {
+        Rounds::untilIdle(self::MAX_ROUNDS, fn () => $this->consume() + $this->delivery->deliver($world), 'Po %d kolech pořád čekají události nebo odchozí zprávy.');
+    }
+
+    /**
+     * Jen konzumenti, dokud mají co zpracovat, bez odeslání zpráv: pro seed, ve kterém se má provést, co řemeslník
+     * rozhodl (vyřízení karty a co z něj plyne), ale zpráva, kterou tím zařadil, má ještě čekat. Vrátí, kolik práce
+     * udělali.
+     */
+    public function consume(): int
+    {
         $consumers = $this->container->make(EventConsumers::class);
 
-        Rounds::untilIdle(self::MAX_ROUNDS, fn () => Rounds::untilIdle(
-            self::MAX_BATCHES,
-            fn () => $consumers->run(),
-            'Konzumenti událostí mají pořád co zpracovat po %d dávkách.',
-        ) + $this->delivery->deliver($world), 'Po %d kolech pořád čekají události nebo odchozí zprávy.');
+        return Rounds::untilIdle(self::MAX_BATCHES, fn () => $consumers->run(), 'Konzumenti událostí mají pořád co zpracovat po %d dávkách.');
     }
 }

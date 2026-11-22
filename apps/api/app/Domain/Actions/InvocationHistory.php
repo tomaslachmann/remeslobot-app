@@ -28,17 +28,8 @@ final class InvocationHistory
         if ($things === []) {
             return [];
         }
-        $in = implode(',', array_fill(0, count($things), '?'));
         /** @var list<object{created_at: string, actor_kind: string, company_id: string, actor_id: string|null, input: string, previous: string|null}> $rows */
-        $rows = DB::select(
-            "select * from (
-                select id, created_at, actor_kind, company_id, actor_id, input,
-                       lag(input) over (partition by lower(input->>'jobId') order by id) as previous
-                from action_invocations
-                where command_type = ? and outcome = 'ok' and lower(input->>'jobId') in ({$in})
-            ) as history where created_at >= ? order by id",
-            [$type, ...array_map(strtolower(...), $things), $since],
-        );
+        $rows = DB::select(self::sql(count($things)), [$type, ...array_map(strtolower(...), $things), $since]);
 
         $successions = [];
         foreach ($rows as $row) {
@@ -51,6 +42,22 @@ final class InvocationHistory
         }
 
         return $successions;
+    }
+
+    /**
+     * Dotaz na `$count` zakázek; `outcome = 'ok'` je {@see Outcome::Ok} a musí sedět s podmínkou indexu
+     * `action_invocations_job_history`. Veřejný jen pro test plánu dotazu.
+     */
+    public static function sql(int $count): string
+    {
+        $in = implode(',', array_fill(0, $count, '?'));
+
+        return "select * from (
+                select id, created_at, actor_kind, company_id, actor_id, input,
+                       lag(input) over (partition by lower(input->>'jobId') order by id) as previous
+                from action_invocations
+                where command_type = ? and outcome = 'ok' and lower(input->>'jobId') in ({$in})
+            ) as history where created_at >= ? order by id";
     }
 
     /** @return array<string, mixed>|null */

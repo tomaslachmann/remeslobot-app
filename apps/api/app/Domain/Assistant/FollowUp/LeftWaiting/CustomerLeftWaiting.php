@@ -12,6 +12,7 @@ use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\RelayedAnswers;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\CustomerLeftWaitingType;
 use App\Domain\Proposals\Types\ProposalTypes;
@@ -39,7 +40,7 @@ use Illuminate\Support\Facades\Log;
  * (vrstva 5, {@see Dossier}) ukáže odeslanou zprávu i to, že ji zahájila Bára, takže zákazníkovi po
  * zamítnuté kartě nepíše znovu, jako by nic nedostal.
  *
- * TODO(#1047): karta z hovoru (`phone`) šablonu nepošle, tah hovoru za zákazníka nemluví ({@see CustomerFollowUp::fromCustomerTurn()}).
+ * TODO(#1047): karta z hovoru (`phone`) šablonu nepošle, tah hovoru za zákazníka nemluví ({@see RelayedAnswers::fromCustomerTurn()}).
  *
  * Začíná od nasazení: starším vyřízeným kartám šablona nepatří.
  */
@@ -48,6 +49,7 @@ final readonly class CustomerLeftWaiting implements Consumer
     public function __construct(
         private ProposalTypes $types,
         private CustomerFollowUp $followUps,
+        private RelayedAnswers $relayed,
         private CustomerOutbox $outbox,
         private MessageTemplates $templates,
         private UnsentWillReply $unsent,
@@ -121,6 +123,6 @@ final readonly class CustomerLeftWaiting implements Consumer
     {
         $type = $this->types->find($proposal->type);
 
-        return $type instanceof CustomerLeftWaitingType && $type->leavesCustomerWaiting($proposal) && $this->followUps->fromCustomerTurn($proposal);
+        return $type instanceof CustomerLeftWaitingType && $type->leavesCustomerWaiting($proposal) && $this->relayed->fromCustomerTurn($proposal);
     }
 }

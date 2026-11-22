@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Sources\Cue;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
+use App\Domain\Assistant\Sources\TradesmanWords;
 use App\Domain\Assistant\Sources\TurnSource;
 use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\Subjects\ExistingSubject;
@@ -11,6 +12,10 @@ use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Events\EventLog;
+use App\Domain\Proposals\Events\ProposalSettled;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 
@@ -30,6 +35,8 @@ use App\Support\Time\Timezone;
 final readonly class CueSource implements TurnSource
 {
     public const string SOURCE = 'cue';
+
+    public function __construct(private EventLog $events, private TradesmanWords $words) {}
 
     public function name(): string
     {
@@ -107,9 +114,24 @@ final readonly class CueSource implements TurnSource
         return new TurnInputs([], null);
     }
 
+    /**
+     * Slova řemeslníka z karet, jejichž odpověď tenhle tah probudila (#1281 A3): podněty tahu, jejichž zdrojem je
+     * vyřízení karty odpovědí (#1178), dají podklad `tradesman_words`, o který se opře zpráva zákazníkovi. Bára tak
+     * předá, co řemeslník odpověděl na otázku Hlídače, bez další karty (zakladatel 21. 11. 2026: „Předá to sama
+     * (Recommended)“). Odpověď z dřívějšího tahu podkladem není: je jen ve složce a kontrola ji nedostane. Podněty
+     * slité do porady se nepočítají, porada zákazníkovi nepíše.
+     */
     public function checkFacts(AssistantTurn $turn): array
     {
-        return [];
+        $facts = [];
+        foreach (AssistantCue::query()->where('turn_id', $turn->id)->orderBy('due_at')->orderBy('id')->pluck('source_ref') as $sourceRef) {
+            $event = $this->events->findById((string) $sourceRef);
+            $answered = $event !== null && $event->is(ProposalSettled::class) && ($event->payload['outcome'] ?? null) === SettlementOutcome::Answered->value;
+            $words = $answered ? $this->words->of(Proposal::query()->find($event->aggregateId)) : null;
+            $facts = $words === null ? $facts : [...$facts, $words];
+        }
+
+        return $facts;
     }
 
     public function templateOnFallback(): bool

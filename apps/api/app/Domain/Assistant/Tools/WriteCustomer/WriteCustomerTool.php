@@ -38,7 +38,9 @@ use App\Support\Tenancy\CompanyContext;
  * pro zahajovanou zprávu ({@see InitiatedMessageCheck}). V téhle části text tvrzení nemá: smí jen to, co nic nového
  * neslibuje (doptání, připomenutí bez nového údaje), a odejde sám se stopou v deníku, bez karty a bez oznámení
  * (zakladatel 21. 11. 2026: „Odejde sama, stopa v deníku (Recommended)“). Slib nebo údaj bez opory neodejde nikdy
- * (zakladatel 7. 11. 2026 pro rozhovor): model dostane důvod a buď to vynechá, nebo se zeptá řemeslníka.
+ * (zakladatel 7. 11. 2026 pro rozhovor): model dostane důvod a buď to vynechá, nebo se zeptá řemeslníka. Oporou jsou
+ * i slova řemeslníka z karty, jejíž odpověď tah probudila (A3, `CueSource::checkFacts()`): co odpověděl na otázku
+ * Hlídače, předá Bára zákazníkovi vlastními slovy bez další karty (zakladatel 21. 11. 2026: „Předá to sama (Recommended)“).
  *
  * Jiné jméno než `reply_customer`: myšlení nikomu neodpovídá, zahajuje. Nástroj zprávu jen ověří, pošle ji režim
  * ({@see TurnMode::handOver()}) s původem `assistant`; odchozí zprávy pak drží strop 3 zahájených zpráv denně, tiché
@@ -51,7 +53,7 @@ use App\Support\Tenancy\CompanyContext;
  * nástroj nenabízí ({@see offered()}). Místnost bez příchozí zprávy nemá kam psát. Pokusy si nástroj hlídá sám
  * ({@see TextAttempts}): nález a jeden další pokus; když dojdou, tah nekončí a Bára se může zeptat řemeslníka.
  *
- * TODO(#1281): slova řemeslníka z vyřízené karty jako podklad (A3); tvrzení (termín, volný čas) s bránou podle druhu
+ * TODO(#1281): tvrzení (termín, volný čas, sleva ze slov řemeslníka) s bránou podle druhu
  * tvrzení (`ClaimsStep` nad rozhraním místo `ReplyCustomerTool`) a karta s textem pro „navrhni“ (A4), do té doby
  * schéma tvrzení nemá a {@see defer()} kartu nezakládá.
  * TODO(#746): popis nástroje je nový text pro model, eval případ chybí.
@@ -80,7 +82,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     private const string UNSENT = 'Zpráva neodešla';
 
     private const string DESCRIPTION = 'Napíše zákazníkovi tvou vlastní zprávu, když se nehodí žádná šablona (send_customer_template). '
-        .'Smí jen to, co zákazníkovi nic nového neříká ani neslibuje: doptat se ho nebo mu připomenout, co se čeká od něj. '
+        .'Smí to, co zákazníkovi nic nového neříká ani neslibuje (doptat se ho, připomenout mu, co se čeká od něj), a to, co ti řemeslník právě odpověděl na tvou otázku (vstup zamyšlení je jeho odpověď na tvou kartu): předej to vlastními slovy, nic nepřidávej a slevu takhle nepředávej. '
         .'Před odesláním proběhne kontrola: cena, termín, sleva, slib, dostupnost ani stav věci bez opory neodejdou. Když kontrola něco najde, dostaneš důvod a máš jeden další pokus. '
         .'Co má slíbit, potvrdit nebo rozhodnout řemeslník, nepiš a zeptej se ho (ask_for_decision). '
         .'Nezdrav a nepředstavuj se: pozdrav i to, že jsi AI, se doplní samo. '

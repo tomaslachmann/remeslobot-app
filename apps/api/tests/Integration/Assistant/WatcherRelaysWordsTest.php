@@ -1,0 +1,153 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
+use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
+use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
+use App\Domain\Company\Company;
+use App\Domain\Proposals\Proposals as DomainProposals;
+use App\Domain\Rooms\InitiatedBy;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\Outbound;
+use Tests\Support\Proposals;
+use Tests\Support\Rooms\RecordingOutbound;
+
+/*
+ * Slova řemeslníka z vyřízené karty jako podklad kontroly vlastního textu z myšlení (#1281 A3; zakladatel
+ * 21. 11. 2026: „Předá to sama (Recommended)“), šev 3 s fake modelem a konzumenty podnětů, šev 1 jako záznam odchozí
+ * zprávy. Hlídač se nad místností zeptal, řemeslník odpověděl a odpověď probudila myšlení (#1178):
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | myšlení po odpovědi řemeslníka předá jeho slova zákazníkovi | kontrola dostane podklad `tradesman_words` se slovy a otázkou; zpráva odejde bez další karty |
+ * | řemeslník ťukl na možnost z karty | podklad nese možnost i otázku, na kterou odpovídal |
+ * | kontrola najde, co řemeslník neřekl | nic neodejde |
+ * | další zamyšlení z jiného podnětu po téže odpovědi | podklad `tradesman_words` kontrola nedostane (odpověď z dřívějšího tahu oporou není) |
+ * | zamyšlení z běžného podnětu, žádná odpověď | podklad `tradesman_words` kontrola nedostane |
+ * | řemeslník otázku stáhl | myšlení se probudí, ale podklad `tradesman_words` kontrola nedostane |
+ *
+ * Konzumenti vidí jen commitnuté události, proto čistá databáze. „Teď“ je pondělí 9. 11. 2026 10:00.
+ */
+
+uses(CleanDatabase::class);
+
+const RELAYED = 'Pan Hájek přijede ve čtvrtek dopoledne.';
+
+afterEach(fn () => Turns::repairInserts());
+
+beforeEach(function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    Queue::fake([RunAssistantTurn::class]);
+    RecordingOutbound::reset();
+    $this->company = Companies::create('Hájek podlahy');
+    $this->room = ReplyTurns::room($this->company);
+    $this->tradesman = Proposals::tradesman($this->company);
+    // Otázka z myšlení nad místností: jen její odpověď myšlení probudí (#1178).
+    $turn = Turns::finished($this->company, AssistantMode::Watcher, $this->room);
+    $this->question = Proposals::id(Proposals::send($this->company, Proposals::make('question', ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 've čtvrtek dopoledne']], $this->room, turnId: $turn)));
+    Turns::drainEvents();
+});
+
+/** Myslící tah nad místností z čekajících podnětů; odpovědi modelu v pořadí volání (tah, kontrola…). @param list<Reply> $replies */
+function relayThought(Company $company, string $room, array $replies): FakeModel
+{
+    $model = FakeModel::swap($replies);
+    Turns::run($company, $room, AssistantMode::Watcher);
+
+    return $model;
+}
+
+function relayCall(string $text = RELAYED): Reply
+{
+    return Reply::withToolCall(WriteCustomerTool::NAME, ['text' => $text], id: 'call_write');
+}
+
+/** Podklady `tradesman_words`, které dostalo první kontrolní volání zahajované zprávy. @return list<array<string, mixed>> */
+function relayedWords(FakeModel $model): array
+{
+    $checks = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME));
+    expect($checks)->not->toBe([]);
+
+    return array_column(array_values(array_filter(ReplyTurns::checkInput($checks[0])['facts'], fn (array $fact) => $fact['kind'] === ClaimCheck::TRADESMAN_WORDS)), 'content');
+}
+
+/** Běžný podnět nad místností, který s kartou nesouvisí. */
+function plainCue(Company $company, string $room): void
+{
+    CompanyActions::run($company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
+}
+
+it('myšlení po odpovědi řemeslníka předá jeho slova zákazníkovi: opora jsou jeho slova a další karta nevznikne', function () {
+    expect(Proposals::answer($this->company, $this->tradesman, $this->question, ['text' => 'Přijedu ve čtvrtek dopoledne.'])->ok())->toBeTrue();
+    Turns::drainEvents();
+
+    $model = relayThought($this->company, $this->room, [relayCall(), ReplyTurns::checkPasses()]);
+
+    expect(relayedWords($model))->toBe([['said' => 'Přijedu ve čtvrtek dopoledne.', 'question' => 'Kdy můžeš k Novákům?']])
+        ->and(RecordingOutbound::$sent)->toHaveCount(1)
+        ->and(RecordingOutbound::$sent[0]['message']->initiatedBy)->toBe(InitiatedBy::Assistant)
+        ->and(array_column(Turns::outbound($this->company, $this->room), 'body')[0])->toEndWith(RELAYED)
+        ->and(array_map(fn ($card) => $card->id, Outbound::proposals($this->company)))->toBe([$this->question]);
+});
+
+it('řemeslník ťukl na možnost z karty: podklad nese možnost i otázku, na kterou odpovídal', function () {
+    expect(Proposals::answer($this->company, $this->tradesman, $this->question, ['option' => 've čtvrtek dopoledne'])->ok())->toBeTrue();
+    Turns::drainEvents();
+
+    $model = relayThought($this->company, $this->room, [relayCall(), ReplyTurns::checkPasses()]);
+
+    expect(relayedWords($model))->toBe([['said' => 've čtvrtek dopoledne', 'question' => 'Kdy můžeš k Novákům?']])
+        ->and(RecordingOutbound::$sent)->toHaveCount(1);
+});
+
+it('kontrola najde, co řemeslník neřekl: nic neodejde', function () {
+    expect(Proposals::answer($this->company, $this->tradesman, $this->question, ['text' => 'Přijedu ve čtvrtek dopoledne.'])->ok())->toBeTrue();
+    Turns::drainEvents();
+
+    $model = relayThought($this->company, $this->room, [relayCall('Pan Hájek přijede ve čtvrtek dopoledne a udělá to za 5 000 Kč.'), ReplyTurns::checkFinds('udělá to za 5 000 Kč'), ReplyTurns::silent()]);
+
+    expect(relayedWords($model))->toHaveCount(1)
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith('Zpráva neodešla, tohle v ní nemá oporu: „udělá to za 5 000 Kč“')
+        ->and(RecordingOutbound::$sent)->toBe([]);
+});
+
+it('podklad platí jen v tahu, který odpověď probudila: další zamyšlení z jiného podnětu ho nedostane', function () {
+    expect(Proposals::answer($this->company, $this->tradesman, $this->question, ['text' => 'Přijedu ve čtvrtek dopoledne.'])->ok())->toBeTrue();
+    Turns::drainEvents();
+    relayThought($this->company, $this->room, [ReplyTurns::silent()]);
+    $this->travelTo(Appointments::at('2026-11-09 12:00'));
+    plainCue($this->company, $this->room);
+
+    $model = relayThought($this->company, $this->room, [relayCall(), ReplyTurns::checkFinds(RELAYED), ReplyTurns::silent()]);
+
+    expect(relayedWords($model))->toBe([])
+        ->and(RecordingOutbound::$sent)->toBe([]);
+});
+
+it('zamyšlení bez odpovědi řemeslníka podklad jeho slov nemá', function (bool $withdrawn) {
+    if ($withdrawn) {
+        expect(app(DomainProposals::class)->withdraw(Actor::tradesman($this->company->id, $this->tradesman), $this->question, (string) Str::uuid7())->ok())->toBeTrue();
+        Turns::drainEvents();
+    } else {
+        plainCue($this->company, $this->room);
+    }
+
+    $model = relayThought($this->company, $this->room, [relayCall(), ReplyTurns::checkFinds(RELAYED), ReplyTurns::silent()]);
+
+    expect(relayedWords($model))->toBe([])
+        ->and(RecordingOutbound::$sent)->toBe([]);
+})->with(['běžný podnět' => false, 'řemeslník otázku stáhl' => true]);

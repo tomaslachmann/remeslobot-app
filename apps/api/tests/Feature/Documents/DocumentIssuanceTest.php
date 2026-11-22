@@ -3,8 +3,10 @@
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
+use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\DocumentContent;
+use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Seal\Seal;
 use App\Domain\Documents\Seal\SealChain;
 use App\Domain\Documents\Totals\DocumentTotals;
@@ -17,6 +19,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Actions\SetRawTimezone;
+use Tests\Support\CheckConstraints;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Dictation\PreviewBlocks;
@@ -263,19 +266,24 @@ it('náhled počítaný k jinému dni, než je den plnění z okamžiku vystaven
     $customer = Jobs::load($company, DocumentDrafts::job($company))->customer_person_id;
     $dictation = Issuing::dictation($company, ['r1' => Issuing::freeRow()]);
     $digest = Issuing::digest($company, Issuing::preview($company, $dictation));
-    $content = fn (DateTimeInterface $issuedAt) => CompanyContext::run($company->id, fn () => DocumentContent::fromDictation($dictation, $customer, $issuedAt, [], 280000, $digest));
+    $content = fn (DateTimeInterface $issuedAt) => CompanyContext::run($company->id, fn () => DocumentContent::fromDictation($dictation, $customer, $issuedAt, [], 280000, $digest, Issuing::cash()));
 
     // Okamžik vystavení je včera firmy, náhled ale počítá sazby ke dnešku.
     expect(fn () => $content(now()->subDay()))->toThrow(fn (Rejection $rejection) => expect($rejection->reasonCode)->toBe('preview_changed'))
         ->and((string) $content(now())->taxableDate)->toBe((string) $company->today());
 });
 
-it('otisk náhledu váže i součty a rozpis, ne jen položky', function () {
+it('otisk náhledu váže i součty, rozpis, způsob platby a lhůtu splatnosti, ne jen položky', function () {
     $content = DocumentDrafts::content();
-    $other = DocumentTotals::compute([new LineItem('20.000', 35001, 'non_payer')], 'net', $content->taxableDate, PaymentMethod::Cashless, new VatRateSchedule([]));
+    $other = DocumentTotals::compute([new LineItem('20.000', 35001, 'non_payer')], 'net', $content->taxableDate, PaymentMethod::Cash, new VatRateSchedule([]));
+    $with = fn (PaymentTerms $payment) => (new DocumentContent($content->lines, $content->totals, $content->priceBasis, $content->taxableDate, $payment))->digest();
 
-    expect((new DocumentContent($content->lines, $other, $content->priceBasis, $content->taxableDate))->digest())->not->toBe($content->digest())
-        ->and((new DocumentContent($content->lines, $content->totals, 'gross', $content->taxableDate))->digest())->not->toBe($content->digest())
+    expect((new DocumentContent($content->lines, $other, $content->priceBasis, $content->taxableDate, $content->payment))->digest())->not->toBe($content->digest())
+        ->and((new DocumentContent($content->lines, $content->totals, 'gross', $content->taxableDate, $content->payment))->digest())->not->toBe($content->digest())
+        // Částka na celé koruny je v hotovosti i bezhotovostně stejná, otisk ne.
+        ->and($with(new PaymentTerms(PaymentMethod::Cashless)))->not->toBe($content->digest())
+        ->and($with(new PaymentTerms(PaymentMethod::Cash, 15)))->not->toBe($content->digest())
+        ->and($with(new PaymentTerms(PaymentMethod::Cash, 14)))->toBe($content->digest())
         ->and(DocumentDrafts::content()->digest())->toBe($content->digest());
 });
 
@@ -295,7 +303,7 @@ it('pečeť dokladu závisí na pečeti předchozího dokladu', function () {
     $document = DocumentDrafts::load($company, DocumentDrafts::issuedWithLine($company));
     $hash = fn (?string $previous) => CompanyContext::run($company->id, fn () => Seal::hash([
         'id' => $document->id, 'doc_type' => $document->doc_type, 'year' => $company->today()->year, 'number' => $document->number, 'issued_at' => $document->issued_at,
-        'taxable_date' => $document->taxable_date, 'issue_date' => $document->issue_date, 'price_basis' => $document->price_basis, 'original_document_id' => null,
+        'taxable_date' => $document->taxable_date, 'issue_date' => $document->issue_date, 'due_date' => $document->due_date, 'payment_method' => $document->payment_method, 'price_basis' => $document->price_basis, 'original_document_id' => null,
         'supplier_snapshot' => $document->supplier_snapshot, 'buyer_snapshot' => $document->buyer_snapshot, 'totals' => $document->totals, 'seal_no' => $document->seal_no,
     ], $previous));
 
@@ -334,3 +342,83 @@ it('změna pásma firmy po vystavení den vystavení nezmění a řetěz pečet�
     expect(DocumentDrafts::load($company, $id)->issue_date)->toBe('2026-11-05')
         ->and(CompanyContext::run($company->id, fn () => SealChain::firstBreak()))->toBeNull();
 });
+
+it('splatnost je místní den vystavení plus lhůta, i přes konec měsíce, roku, únor a změnu času', function (string $now, int $days, string $issueDate, string $dueDate) {
+    $company = Companies::create('Hájek');
+    $this->travelTo($now);
+    $id = DocumentDrafts::create($company);
+
+    $result = Issuing::run($company, Issuing::action($company, $id, Issuing::dictation($company, ['r1' => Issuing::freeRow()]), payment: new PaymentTerms(PaymentMethod::Cash, $days)));
+    $document = DocumentDrafts::load($company, $id);
+
+    expect($result->ok())->toBeTrue($result->reason ?? '')
+        ->and([$document->issue_date, $document->due_date, $document->payment_method])->toBe([$issueDate, $dueDate, 'cash'])
+        ->and(CompanyContext::run($company->id, fn () => SealChain::firstBreak()))->toBeNull();
+})->with([
+    'přes konec měsíce' => ['2026-11-20 09:00:00 UTC', 14, '2026-11-20', '2026-12-04'],
+    // 31. 12. ve 23:30 pražského času.
+    'přes konec roku' => ['2026-12-31 22:30:00 UTC', 14, '2026-12-31', '2027-01-14'],
+    // 1. 1. v 00:30 pražského času je v UTC ještě 31. 12.: lhůta běží od místního dne.
+    'od místního dne, ne od UTC' => ['2026-12-31 23:30:00 UTC', 14, '2027-01-01', '2027-01-15'],
+    'přes únor' => ['2027-02-20 09:00:00 UTC', 14, '2027-02-20', '2027-03-06'],
+    'přes únor přestupného roku' => ['2028-02-20 09:00:00 UTC', 14, '2028-02-20', '2028-03-05'],
+    // 27. 3. ve 23:30 pražského času, v noci na 28. 3. 2027 začíná letní čas: den má 23 hodin.
+    'přes změnu času' => ['2027-03-27 22:30:00 UTC', 1, '2027-03-27', '2027-03-28'],
+    'v den vystavení' => ['2026-11-20 09:00:00 UTC', 0, '2026-11-20', '2026-11-20'],
+    'nejdelší lhůta' => ['2026-11-20 09:00:00 UTC', PaymentTerms::MAX_DUE_DAYS, '2026-11-20', '2027-11-20'],
+]);
+
+it('bez zadaných podmínek se vystaví bezhotovostně se splatností za 14 dní', function () {
+    $company = Companies::create('Hájek');
+    $this->travelTo('2026-11-20 09:00:00 UTC');
+    $id = DocumentDrafts::create($company);
+    $dictation = Issuing::dictation($company, ['r1' => Issuing::freeRow()]);
+    $cashless = new PaymentTerms(PaymentMethod::Cashless);
+    $preview = Issuing::preview($company, $dictation, $cashless);
+
+    $result = Issuing::run($company, new IssueDocument($id, 1, $dictation, [], $preview->totals->payable, Issuing::digest($company, $preview, $cashless)));
+    $document = DocumentDrafts::load($company, $id);
+
+    expect($result->ok())->toBeTrue($result->reason ?? '')
+        ->and([$document->due_date, $document->payment_method])->toBe(['2026-12-04', 'cashless']);
+});
+
+it('hotovost zaokrouhlí částku k úhradě na koruny, bezhotovostní platba ne, a způsob platby se zapečetí', function (PaymentMethod $method, int $payable, int $rounding) {
+    $company = Companies::create('Hájek');
+    $id = DocumentDrafts::create($company);
+    // 2 ks po 1 400,49 Kč: 2 800,98 Kč.
+    $dictation = Issuing::dictation($company, ['r1' => [...Issuing::freeRow(), 'price' => PreviewBlocks::price(140049)]]);
+
+    $result = Issuing::run($company, Issuing::action($company, $id, $dictation, payment: new PaymentTerms($method)));
+    $document = DocumentDrafts::load($company, $id);
+
+    expect($result->ok())->toBeTrue($result->reason ?? '')
+        ->and([$document->payment_method, $document->totals['total'], $document->totals['cash_rounding'], $document->totals['payable']])->toBe([$method->value, 280098, $rounding, $payable])
+        ->and(CheckConstraints::values('documents_payment_method_check'))->toBe(array_column(PaymentMethod::cases(), 'value'))
+        ->and(CompanyContext::run($company->id, fn () => SealChain::firstBreak()))->toBeNull();
+})->with([
+    'hotovost' => [PaymentMethod::Cash, 280100, 2],
+    'bezhotovostně' => [PaymentMethod::Cashless, 280098, 0],
+]);
+
+it('jiný způsob platby nebo lhůta, než s jakými řemeslník viděl náhled, neprojde a číslo nespotřebuje', function (int $price, PaymentMethod $seenMethod, PaymentMethod $method, int $days, string $code) {
+    $company = Companies::create('Hájek');
+    $id = DocumentDrafts::create($company);
+    $dictation = Issuing::dictation($company, ['r1' => [...Issuing::freeRow(), 'price' => PreviewBlocks::price($price)]]);
+    $seen = new PaymentTerms($seenMethod);
+    $preview = Issuing::preview($company, $dictation, $seen);
+
+    $result = Issuing::run($company, new IssueDocument($id, 1, $dictation, [], $preview->totals->payable, Issuing::digest($company, $preview, $seen), $method, $days));
+
+    expect($result->rejectionCode('none'))->toBe($code)
+        ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT)
+        ->and(DocumentDrafts::count($company, 'number_series'))->toBe(0);
+})->with([
+    // Náhled se lhůtou 14 dní; 140 000 = 1 400 Kč za kus, 140 049 = 1 400,49 Kč.
+    'hotovost místo bezhotovostní, částka na koruny stejná' => [140000, PaymentMethod::Cashless, PaymentMethod::Cash, 14, 'preview_changed'],
+    'hotovost místo bezhotovostní, částka s haléři' => [140049, PaymentMethod::Cashless, PaymentMethod::Cash, 14, 'total_changed'],
+    'bezhotovostní místo hotovosti' => [140000, PaymentMethod::Cash, PaymentMethod::Cashless, 14, 'preview_changed'],
+    'jiná lhůta' => [140000, PaymentMethod::Cash, PaymentMethod::Cash, 30, 'preview_changed'],
+    'záporná lhůta' => [140000, PaymentMethod::Cash, PaymentMethod::Cash, -1, 'invalid_due_term'],
+    'lhůta nad mez' => [140000, PaymentMethod::Cash, PaymentMethod::Cash, PaymentTerms::MAX_DUE_DAYS + 1, 'invalid_due_term'],
+]);

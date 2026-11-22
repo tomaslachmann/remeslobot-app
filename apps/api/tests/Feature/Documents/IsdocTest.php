@@ -9,6 +9,8 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Isdoc\IsdocWriter;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\Issuance;
+use App\Domain\Documents\Issuance\PaymentTerms;
+use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
@@ -56,7 +58,7 @@ function issueGolden(Company $company, string $id, array $input, string $issuedA
         'vat_rate_bp' => $totals->lines[$index]['vat_rate_bp'],
         'origin' => 'said',
         'price_list_item_id' => null,
-    ], $lines, array_keys($lines)), $totals, (string) $input['price_basis'], LocalDate::fromString((string) $input['taxable_date']));
+    ], $lines, array_keys($lines)), $totals, (string) $input['price_basis'], LocalDate::fromString((string) $input['taxable_date']), new PaymentTerms(PaymentMethod::from((string) $input['payment_method'])));
 
     CompanyActions::run($company, new readonly class($id, $content, $issuedAt) implements Action, Free
     {

@@ -30,7 +30,8 @@ use LogicException;
  * Rok řady i den vystavení (`issue_date`) jsou z okamžiku vystavení v časovém pásmu firmy, ne v UTC. Den
  * vystavení jde do snímku a pečeti, takže pozdější změna pásma firmy doklad nezmění. Okamžik bere volající
  * jednou, na celé sekundy (tolik drží sloupec `issued_at` a tolik jde do pečeti), a odvozuje z něj i den
- * plnění obsahu.
+ * plnění obsahu. Splatnost je den vystavení plus lhůta z platebních podmínek obsahu a zapečetí se se způsobem
+ * platby ({@see PaymentTerms}).
  */
 final class Issuance
 {
@@ -63,6 +64,8 @@ final class Issuance
         $snapshot = [
             'taxable_date' => (string) $content->taxableDate,
             'issue_date' => (string) $issueDate,
+            'due_date' => (string) $content->payment->dueDate($issueDate),
+            'payment_method' => $content->payment->method->value,
             'price_basis' => $content->priceBasis,
             'supplier_snapshot' => Parties::supplier($company),
             'buyer_snapshot' => Parties::buyer($document->job_id),

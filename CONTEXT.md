@@ -466,8 +466,13 @@ Samostatný řádek dokladu placeného v hotovosti, který dorovná částku na 
 _Kód_: `cash_rounding`
 
 **Způsob platby**:
-Jak se doklad platí: v hotovosti, nebo bezhotovostně. Rozhoduje jen o zaokrouhlení hotovosti.
+Jak se doklad platí: v hotovosti, nebo bezhotovostně. Rozhoduje o zaokrouhlení hotovosti a o QR platbě: hotovost ji nedostane. Zapečetí se do vystaveného dokladu (rozhodnutí zakladatele 22. 11. 2026, #271).
 _Kód_: PaymentMethod (`cash`, `cashless`)
+
+**Splatnost**:
+Den, do kdy má odběratel doklad zaplatit: den vystavení plus lhůta splatnosti, výchozí 14 dní. Zapečetí se do vystaveného dokladu (rozhodnutí zakladatele 22. 11. 2026, #271).
+_Kód_: `due_date`, lhůta PaymentTerms (`due_days`)
+_Avoid_: termín (Termín je domluvený čas u zákazníka)
 
 **Platba**:
 Přijaté peníze přiřazené k dokladu. Zdroj je buď banka, nebo ručně, když řemeslník řekl, že dostal zaplaceno.

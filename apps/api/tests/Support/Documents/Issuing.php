@@ -16,6 +16,8 @@ use App\Domain\Dictation\Preview\Totals;
 use App\Domain\Dictation\Preview\TotalsPreview;
 use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Issuance\DocumentContent;
+use App\Domain\Documents\Issuance\PaymentTerms;
+use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\PriceList\Check\PreviewedPrice;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
@@ -28,6 +30,9 @@ use UnexpectedValueException;
 /**
  * Harness vystavení dokladu z diktátu akcí `IssueDocument`: hotový diktát s blokem faktury zapsaný rovnou do
  * tabulky, náhled částek jako v diktátu a akce se vstupem z toho náhledu, podepsaná testovacím podpisem.
+ *
+ * Bez zadaných platebních podmínek vystavuje v hotovosti s výchozí lhůtou ({@see self::cash()}): řádky harnessu
+ * jsou na celé koruny, takže částka vyjde jako bezhotovostně. Způsob platby a splatnost zkouší vlastní testy.
  */
 final class Issuing
 {
@@ -67,20 +72,29 @@ final class Issuing
         return ['item' => PreviewBlocks::listed($itemId), 'quantity' => PreviewBlocks::quantity(20), 'unit' => PreviewBlocks::unit('square_metre'), ...($said === null ? [] : ['price' => PreviewBlocks::price($said)])];
     }
 
-    /** Náhled částek diktátu, jak ho řemeslník vidí. */
-    public static function preview(Company $company, string $dictationId): TotalsPreview
+    /** Hotovost s výchozí lhůtou splatnosti. */
+    public static function cash(): PaymentTerms
     {
-        return CompanyContext::run($company->id, fn () => app(Totals::class)->current(Dictation::query()->findOrFail($dictationId)->block()))
+        return new PaymentTerms(PaymentMethod::Cash);
+    }
+
+    /** Náhled částek diktátu, jak ho řemeslník vidí, se způsobem platby z `$payment`. */
+    public static function preview(Company $company, string $dictationId, ?PaymentTerms $payment = null): TotalsPreview
+    {
+        $method = ($payment ?? self::cash())->method;
+
+        return CompanyContext::run($company->id, fn () => app(Totals::class)->current(Dictation::query()->findOrFail($dictationId)->block(), $method))
             ?? throw new UnexpectedValueException('Diktát nemá náhled částek.');
     }
 
-    /** Akce vystavení se vstupem z náhledu `$preview`, bez něj z aktuálního náhledu diktátu. */
-    public static function action(Company $company, string $documentId, string $dictationId, ?TotalsPreview $preview = null, int $version = 1): IssueDocument
+    /** Akce vystavení se vstupem z náhledu `$preview` s podmínkami `$payment`, bez něj z aktuálního náhledu diktátu. */
+    public static function action(Company $company, string $documentId, string $dictationId, ?TotalsPreview $preview = null, int $version = 1, ?PaymentTerms $payment = null): IssueDocument
     {
-        $preview ??= self::preview($company, $dictationId);
+        $payment ??= self::cash();
+        $preview ??= self::preview($company, $dictationId, $payment);
         $prices = array_map(fn (string $rowId, PreviewedPrice $price) => ['row_id' => $rowId, 'item_id' => $price->itemId, 'unit_price' => $price->unitPrice], array_keys($preview->listPrices), $preview->listPrices);
 
-        return new IssueDocument($documentId, $version, $dictationId, $prices, $preview->totals->payable, self::digest($company, $preview));
+        return new IssueDocument($documentId, $version, $dictationId, $prices, $preview->totals->payable, self::digest($company, $preview, $payment), $payment->method, $payment->dueDays);
     }
 
     /**
@@ -97,13 +111,13 @@ final class Issuing
             $digest = str_repeat('0', 64);
         }
 
-        return new IssueDocument($documentId, 1, $dictationId, $prices, $payable, $digest);
+        return new IssueDocument($documentId, 1, $dictationId, $prices, $payable, $digest, PaymentMethod::Cash);
     }
 
-    /** Otisk náhledu, který řemeslník viděl. */
-    public static function digest(Company $company, TotalsPreview $preview): string
+    /** Otisk náhledu, který řemeslník viděl, s podmínkami `$payment`. */
+    public static function digest(Company $company, TotalsPreview $preview, ?PaymentTerms $payment = null): string
     {
-        return DocumentContent::fromPreview($preview, $company->today())->digest();
+        return DocumentContent::fromPreview($preview, $company->today(), $payment ?? self::cash())->digest();
     }
 
     public static function run(Company $company, IssueDocument $action, ?string $signature = self::SIGNED, ?string $key = null): Result

@@ -27,6 +27,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $original_document_id
  * @property string|null $taxable_date den plnění (CONTEXT: Datum plnění), `Y-m-d`
  * @property string|null $issue_date den vystavení v časovém pásmu firmy v okamžiku vystavení, `Y-m-d`
+ * @property string|null $due_date splatnost (CONTEXT: Splatnost): den vystavení plus lhůta, `Y-m-d`
+ * @property string|null $payment_method způsob platby z `PaymentMethod`
  * @property string|null $price_basis jméno modulu z `PriceBases`
  * @property array<string, mixed>|null $supplier_snapshot dodavatel v okamžiku vystavení
  * @property array<string, mixed>|null $buyer_snapshot odběratel v okamžiku vystavení (CONTEXT: Odběratel)

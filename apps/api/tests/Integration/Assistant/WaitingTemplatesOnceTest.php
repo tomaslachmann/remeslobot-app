@@ -93,7 +93,7 @@ function waitingOncePriceCall(string $item, int $quantity, string $callId): Repl
 /** Předání slevy tvrzením `handoff`: zákazník šablonu předání, řemeslník otázku. */
 function waitingOnceHandoff(string $callId = 'call_reply'): Reply
 {
-    return ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000]], $callId);
+    return ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => null]], $callId);
 }
 
 /**

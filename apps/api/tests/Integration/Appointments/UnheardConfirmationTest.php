@@ -459,7 +459,7 @@ it('čekající karta s tvrzením v jiné místnosti fakt neschová', function (
 
 it('předání čeká a zákazník termín neslyšel: druhá šablona předání odejde a potvrzení hned po ní (#1182)', function () {
     $id = confirmedAfterHold($this->scene, Appointments::slot('2026-11-12 11:00'));
-    $handoff = fn (string $callId) => ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000]], $callId);
+    $handoff = fn (string $callId) => ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => null]], $callId);
     customerTurn($this->scene, 'Dáte mi slevu?', [$handoff('call_first')]);
     drainConsumers();
     // Zákazník napíše dřív, než pojistka po první šabloně předání odejde: přeověření ji stáhne.

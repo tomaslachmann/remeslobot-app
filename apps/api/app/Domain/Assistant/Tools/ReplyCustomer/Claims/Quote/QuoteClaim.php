@@ -39,6 +39,9 @@ use Illuminate\Support\Str;
  *
  * Třída rizika a konec tahu bez opory jako u ceny (`price`): zakladatel 7. 11. 2026: „Bez ceny a termínu
  * sama (Recommended)“.
+ *
+ * TODO(#47): model zatím nemá odkud `quote_id` vzít: tah zákazníka nabídky nečte (`get_job_status` je nevrací).
+ * Dokud je kontext tahu nebo čtecí nástroj nedodá, tvrzení `quote` ani `handoff.quote_id` nenaplní.
  */
 final readonly class QuoteClaim implements ClaimKind, ConfirmUntilGranted
 {

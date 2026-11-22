@@ -37,11 +37,16 @@ final readonly class WakeCue implements Action, Free
         if (! (clone $ready)->whereKey($cue->id)->exists()) {
             return ['queued' => false];
         }
+        $guards = app(CueGuards::class);
         if (! $this->immediate && app(AssistantTurns::class)->retrying($context->companyId(), $cue->subject_type, $cue->subject_id, AssistantMode::Watcher, RecoverAssistantTurn::chainSeconds())) {
             // Plánovač nebudí podnět, který poslední tah nezabral, dokud jeho řetěz jobů může žít: ten ho
             // zkouší po kolech se stropem, ten platí pro podnět. Značka odloží další kontrolu jako u
             // zařazeného jobu. Po okně řetězu plánovač začne nový řetěz od kola 0; nový podnět
-            // z konzumenta (`immediate`) začne od nuly hned.
+            // z konzumenta (`immediate`) začne od nuly hned. Stráže rozhodnou i tak: co nepustí, nečeká na řetěz, takže
+            // závěrečná kontrola srážky dá oznámení i během obnovy selhaného tahu (#352, review #1345, L3).
+            foreach ((clone $ready)->orderByDesc('due_at')->orderByDesc('id')->get() as $waiting) {
+                $guards->admit($waiting, $now, $context);
+            }
             $ready->update(['wake_requested_at' => $now]);
 
             return ['queued' => false];
@@ -49,7 +54,6 @@ final readonly class WakeCue implements Action, Free
 
         $ready = $this->immediate ? $ready->whereKey($cue->id) : $ready;
         $queued = false;
-        $guards = app(CueGuards::class);
 
         // Jako TakeCues: přetlak nejdřív odloží nejnovější podněty.
         foreach ($ready->orderByDesc('due_at')->orderByDesc('id')->get() as $waiting) {

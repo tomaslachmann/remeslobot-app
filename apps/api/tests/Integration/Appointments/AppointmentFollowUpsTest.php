@@ -8,9 +8,10 @@ use Tests\Support\Proposals;
 use Tests\Support\Rooms\RecordingOutbound;
 
 /*
- * Řádky tabulky testů #27, jejichž výsledek vzniká z logu událostí: otázky řemeslníkovi
- * (srážka dvou podržení, zákazník nepotvrdil) a věta o změně od zákazníka. Připomínku zákazníkovi i oznámení
- * řemeslníkovi posílá myšlení (#231, `WatcherConfirmReminderTest`, `WatcherAppointmentNoticeTest`); kód sám oznámení nezakládá. Konzumenti vidí jen commitnuté události, proto bez obalující transakce.
+ * Řádky tabulky testů #27, jejichž výsledek vzniká z logu událostí: srážka dvou podržení (otázku kód
+ * nezaloží, #352 část 4a), otázka řemeslníkovi, když zákazník nepotvrdil, a věta o změně od zákazníka.
+ * Připomínku zákazníkovi i oznámení řemeslníkovi posílá myšlení (#231, `WatcherConfirmReminderTest`,
+ * `WatcherAppointmentNoticeTest`); kód sám oznámení nezakládá. Konzumenti vidí jen commitnuté události, proto bez obalující transakce.
  * „Teď“ je pondělí 9. 11. 2026 10:00, lhůta na potvrzení úterý 10. 11. 12:00.
  */
 uses(CleanDatabase::class);
@@ -25,7 +26,7 @@ function runAppointmentConsumers(): void
     app(EventConsumers::class)->run();
 }
 
-it('srážka dvou podržení: vznikne otázka řemeslníkovi s návrhem řešení a dvěma jinými časy', function () {
+it('srážka dvou podržení: otázku řemeslníkovi kód nezaloží, domluva dřívějšího pozdější uvolní bez oznámení', function () {
     $novak = Appointments::scene();
     $dvorak = $novak->otherCustomer();
     $kept = $novak->held($novak->assistant(), Appointments::slot('2026-11-11 09:00'));
@@ -33,24 +34,11 @@ it('srážka dvou podržení: vznikne otázka řemeslníkovi s návrhem řešen�
 
     runAppointmentConsumers();
     runAppointmentConsumers();
-    $questions = $novak->proposals('question');
 
-    expect($questions)->toHaveCount(1)
-        ->and($questions[0]->subject_id)->toBe($later)
-        ->and($questions[0]->payload)->toEqual([
-            'kind' => 'appointment_collision',
-            'appointment_id' => $later,
-            'version' => 1,
-            'kept_appointment_id' => $kept,
-            'kept_version' => 1,
-            // Po lhůtě (úterý 12:00), mimo sporný čas, nejvýš jeden za den.
-            'alternatives' => [
-                ['starts_at' => '2026-11-10T12:00:00+01:00', 'ends_at' => '2026-11-10T13:00:00+01:00'],
-                ['starts_at' => '2026-11-11T08:00:00+01:00', 'ends_at' => '2026-11-11T09:00:00+01:00'],
-            ],
-        ]);
+    // Řešení srážky navrhne myšlení kartou `collision_resolution` (#352, část 4a), ne konzument logu.
+    expect($novak->proposals('question'))->toBe([]);
 
-    Proposals::answer($novak->company, $novak->workerId, $questions[0]->id, ['option' => 'accept']);
+    Appointments::ok($novak->confirm($novak->tradesman(), $kept));
     runAppointmentConsumers();
     runAppointmentConsumers();
 

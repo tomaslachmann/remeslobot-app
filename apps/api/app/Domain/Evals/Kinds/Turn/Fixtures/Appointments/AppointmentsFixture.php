@@ -7,6 +7,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Appointments\Appointments;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixture;
+use App\Domain\Evals\Kinds\Turn\Fixtures\FixtureSlots;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Domain\Jobs\Job;
 use App\Support\Time\TimeRange;

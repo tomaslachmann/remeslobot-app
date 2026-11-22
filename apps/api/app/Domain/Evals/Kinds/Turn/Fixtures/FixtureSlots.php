@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Evals\Kinds\Turn\Fixtures\Appointments;
+namespace App\Domain\Evals\Kinds\Turn\Fixtures;
 
 use App\Domain\Company\Company;
 use App\Domain\Evals\Cases\Shape;

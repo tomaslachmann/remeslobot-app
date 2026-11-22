@@ -15,7 +15,8 @@ use App\Domain\Company\Company;
  * Omluva a dva jiné časy z myšlení ({@see ApologyTwoSlotsTemplate}, neutrální, #231 část 4): termín zákazníka nevyšel
  * ({@see ReleasedAppointment}) a Bára mu nabídne dva jiné volné časy. Model dá jen ID uvolněného termínu; oba časy
  * spočítá kód z kalendáře ({@see AlternativeSlots::instead()}), takže zákazník nedostane čas, který by tvrdil jen model.
- * Když dva jiné časy nejsou, nabídka odmítne a řekne modelu, ať pošle {@see ApologyNoSlotsTemplate}.
+ * Když dva jiné časy nejsou, nabídka odmítne a řekne modelu, ať pošle {@see ApologyNoSlotsTemplate}. Zpráva čeká na
+ * okno firmy, proto jsou časy i v klíči a před odesláním se přeověří ({@see messageKey()}).
  */
 final readonly class ApologyTwoSlotsOffer implements TemplateOffer
 {
@@ -54,8 +55,15 @@ final readonly class ApologyTwoSlotsOffer implements TemplateOffer
         return [AlternativeTimes::in($timezone, $slots[0], $slots[1]), AppointmentTime::in($timezone, $appointment->startsAt())];
     }
 
+    /**
+     * Klíč nese i oba nabízené časy (review #1349 S2): zpráva může čekat na okno firmy a `SlotsStillFreeRecheck` ji před
+     * odesláním stáhne, když některý z časů mezitím obsadili. Časy počítá stejný kalendář v témž volání jako tvrzení.
+     */
     public function messageKey(array $ids, string $key): string
     {
-        return $this->appointments->key($ids, $key);
+        $appointment = $this->appointments->byId($ids);
+        $slots = $appointment === null ? [] : $this->slots->instead($appointment);
+
+        return $this->appointments->key($ids, $key, count($slots) < 2 ? [] : $slots);
     }
 }

@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\Company;
+use App\Domain\Drawer\Records\RecordAddress;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
@@ -39,6 +40,8 @@ final readonly class AlternativeSlotsTool implements Free, TurnTool
 
     public const string NOT_FOUND = 'Termín %s není budoucí termín zákazníka, nad kterým přemýšlíš.';
 
+    public const string MALFORMED = '„%s“ není ID termínu: pošli UUID termínu, nebo adresu appointments/uuid tak, jak je v ref; nic se nenačetlo.';
+
     public const string FEWER = 'Dva jiné volné časy v kalendáři řemeslníka nejsou; víc, než je tady, mu nenabízej.';
 
     private const string DESCRIPTION = 'Dva jiné volné časy z kalendáře řemeslníka místo termínu zákazníka, který nevyšel (uvolnil se, prohrál srážku). '
@@ -53,7 +56,7 @@ final readonly class AlternativeSlotsTool implements Free, TurnTool
 
     public function definition(): Tool
     {
-        return new Tool(self::NAME, self::DESCRIPTION, '{"type":"object","properties":{"appointment":{"type":"string","description":"ID termínu zákazníka ze složky."}},"required":["appointment"]}');
+        return new Tool(self::NAME, self::DESCRIPTION, '{"type":"object","properties":{"appointment":{"type":"string","description":"ID termínu zákazníka ze složky: UUID, nebo adresa appointments/uuid tak, jak je v ref."}},"required":["appointment"]}');
     }
 
     public function riskType(): string
@@ -80,7 +83,11 @@ final readonly class AlternativeSlotsTool implements Free, TurnTool
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         $turn = $run->turn;
-        $id = is_string($call->input['appointment'] ?? null) ? $call->input['appointment'] : '';
+        $given = is_string($call->input['appointment'] ?? null) ? $call->input['appointment'] : '';
+        $id = RecordAddress::uuidOf($given);
+        if ($id === null) {
+            return ToolOutcome::error(sprintf(self::MALFORMED, $given));
+        }
 
         return CompanyContext::run($turn->companyId, function () use ($turn, $id): ToolOutcome {
             $focus = $this->drafts->focus($turn->companyId, $turn->subjectType, $turn->subjectId);

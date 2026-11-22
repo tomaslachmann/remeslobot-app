@@ -81,7 +81,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free
     /** TODO(#1281): vlastní text z myšlení po kontrole tvrzení; do té doby se volný text odmítá. */
     public const string UNKNOWN = 'Takovou šablonu z přemýšlení posílat nejde, nic neodešlo. Vlastní text zákazníkovi z přemýšlení nepíšeš; vyber šablonu z popisu nástroje, nebo se zeptej řemeslníka (ask_for_decision).';
 
-    public const string CLAIMS = 'Šablona %s chce tvrzení [%s] s ID záznamu, každé jednou; nic neodešlo.';
+    public const string CLAIMS = 'Šablona %s chce tvrzení [%s], každé jednou, s ID záznamu: UUID, nebo adresu druh/uuid tak, jak je v ref; nic neodešlo.';
 
     public const string NO_CUSTOMER = 'Tady není zákazník, kterému psát, nic neodešlo.';
 
@@ -111,7 +111,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free
                 'description' => 'Tvrzení, která šablona chce; šablona bez tvrzení dostane prázdný seznam.',
                 'items' => StrictSchema::object([
                     'kind' => ['type' => 'string', 'enum' => $this->offers->claimKinds()],
-                    'id' => ['type' => 'string', 'description' => 'ID záznamu, o který se tvrzení opírá.'],
+                    'id' => ['type' => 'string', 'description' => 'ID záznamu, o který se tvrzení opírá: UUID, nebo adresa druh/uuid tak, jak je v ref.'],
                 ]),
             ],
         ]), StrictSchema::JSON_FLAGS));

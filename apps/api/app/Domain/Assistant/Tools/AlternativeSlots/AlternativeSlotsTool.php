@@ -28,7 +28,8 @@ use App\Support\Time\TimeRange;
  *
  * Termín musí být budoucí termín zákazníka subjektu tahu ({@see SubjectAppointment}); cizí termín nenajde. Výsledek
  * jsou jen časy v pásmu firmy, 0–2: když kalendář dva nemá (nebo ho nezná), je jich míň a model to ví. Čte pod RLS
- * firmy tahu. Třída rizika je čtení.
+ * firmy tahu. Třída rizika je čtení. Kalendář se bere z kontejneru až při volání: nástroj žije celý běh workeru a
+ * kalendář drží scoped svátky (`TurnToolsGraphTest`).
  *
  * TODO(#746): eval, že myšlení u „mluvím jen já“ dá řemeslníkovi do otázky oba časy z tohoto nástroje.
  */
@@ -43,7 +44,7 @@ final readonly class AlternativeSlotsTool implements Free, TurnTool
     private const string DESCRIPTION = 'Dva jiné volné časy z kalendáře řemeslníka místo termínu zákazníka, který nevyšel (uvolnil se, prohrál srážku). '
         .'Stejné časy nabídne zákazníkovi omluva apology_two_slots; když zákazníkovi psát nesmíš, dej je řemeslníkovi do otázky.';
 
-    public function __construct(private TemplateDraft $drafts, private SubjectAppointment $appointments, private AlternativeSlots $slots) {}
+    public function __construct(private TemplateDraft $drafts, private SubjectAppointment $appointments) {}
 
     public function name(): string
     {
@@ -88,7 +89,7 @@ final readonly class AlternativeSlotsTool implements Free, TurnTool
                 return ToolOutcome::error(sprintf(self::NOT_FOUND, $id));
             }
             $timezone = Company::current()->timezone;
-            $slots = $this->slots->instead($appointment);
+            $slots = app(AlternativeSlots::class)->instead($appointment);
             $body = ['appointment' => $appointment->id, 'slots' => array_map(fn (TimeRange $slot): array => IsoTimeRange::toFieldsIn($slot, $timezone), $slots)];
 
             return SourcedResult::of(self::NAME, count($slots) < 2 ? [...$body, 'hint' => self::FEWER] : $body);

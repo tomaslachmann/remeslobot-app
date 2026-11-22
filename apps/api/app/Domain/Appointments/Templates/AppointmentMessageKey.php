@@ -4,8 +4,6 @@ namespace App\Domain\Appointments\Templates;
 
 use App\Domain\Appointments\Confirmations\ConfirmationKey;
 use App\Domain\Appointments\Side;
-use App\Support\Time\TimeRange;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
 /**
@@ -20,7 +18,7 @@ use Illuminate\Support\Str;
  *
  * Omluva po uvolněném termínu (#231 část 4) nese termín ve vlastním tvaru ({@see self::released()}): termín už skončil,
  * přeověření domluveného ani čekajícího termínu ji nezastaví, a podle klíče se pozná, že omluva k termínu už je.
- * Omluva s nabídnutými časy je nese v klíči taky: před odesláním je přeověří `SlotsStillFreeRecheck` (review #1349 S2).
+ * Nabídnuté časy omluvy klíč nenese, jsou v řádku zprávy (`AlternativeTimes::recorded()`, review #1349 L2).
  */
 final class AppointmentMessageKey
 {
@@ -29,8 +27,6 @@ final class AppointmentMessageKey
     private const string AWAITING = ':awaiting-%s-v';
 
     private const string RELEASED = ':released:';
-
-    private const string SLOTS = ':slots:';
 
     /** Klíč zprávy pod klíčem `$key` k termínu `$appointmentId`. */
     public static function of(string $key, string $appointmentId): string
@@ -83,46 +79,17 @@ final class AppointmentMessageKey
         return null;
     }
 
-    /**
-     * Klíč omluvy pod klíčem `$key` k uvolněnému termínu `$appointmentId`, s časy `$slots`, které nabízí (začátek a
-     * konec v sekundách od epochy).
-     *
-     * @param  list<TimeRange>  $slots
-     */
-    public static function released(string $key, string $appointmentId, array $slots = []): string
+    /** Klíč omluvy pod klíčem `$key` k uvolněnému termínu `$appointmentId`. */
+    public static function released(string $key, string $appointmentId): string
     {
-        $times = implode(',', array_map(fn (TimeRange $slot): string => $slot->start->getTimestamp().'-'.$slot->end->getTimestamp(), $slots));
-
-        return $key.self::RELEASED.Str::lower($appointmentId).($slots === [] ? '' : self::SLOTS.$times);
+        return $key.self::RELEASED.Str::lower($appointmentId);
     }
 
     /** Uvolněný termín omluvy podle klíče ({@see self::released()}); `null`, když je klíč odjinud. */
     public static function releasedOf(string $key): ?string
     {
-        $id = str_contains($key, self::RELEASED) ? Str::before(Str::afterLast($key, self::RELEASED), ':') : '';
+        $id = str_contains($key, self::RELEASED) ? Str::afterLast($key, self::RELEASED) : '';
 
         return Str::isUuid($id) ? $id : null;
-    }
-
-    /**
-     * Časy, které omluva nabízí, podle klíče ({@see self::released()}); prázdné, když je klíč nenese.
-     *
-     * @return list<TimeRange>
-     */
-    public static function releasedSlotsOf(string $key): array
-    {
-        if (self::releasedOf($key) === null || ! str_contains($key, self::SLOTS)) {
-            return [];
-        }
-        $slots = [];
-        foreach (explode(',', Str::afterLast($key, self::SLOTS)) as $pair) {
-            [$start, $end] = explode('-', $pair, 2) + ['', ''];
-            if (! ctype_digit($start) || ! ctype_digit($end)) {
-                return [];
-            }
-            $slots[] = new TimeRange(CarbonImmutable::createFromTimestamp((int) $start), CarbonImmutable::createFromTimestamp((int) $end));
-        }
-
-        return $slots;
     }
 }

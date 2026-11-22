@@ -13,7 +13,6 @@ use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
-use App\Support\Time\TimeRange;
 use Illuminate\Support\Str;
 
 /**
@@ -26,6 +25,9 @@ use Illuminate\Support\Str;
  * jednou, ať s časy, nebo bez nich; pozná se podle klíče zprávy ({@see AppointmentMessageKey::released()}). Omluva,
  * kterou přeověření stáhlo, protože nabízený čas mezitím obsadili ({@see Rechecks::withoutStale()}), se nepočítá: nová
  * s jinými časy odejít smí (review #1349 S2).
+ *
+ * Registr přeověření se bere z kontejneru až při volání (review #1349 L3): nabídky žijí v katalogu nástrojů celý běh
+ * workeru a přeověření `offered_slots_taken` drží kalendář se scoped svátky (`TurnToolsGraphTest`).
  *
  * @phpstan-import-type Focus from DossierSubject
  */
@@ -58,26 +60,13 @@ final readonly class ReleasedAppointment
     }
 
     /**
-     * Klíč omluvy s ID termínu a s časy `$slots`, které omluva nabízí (přeověří je před odesláním).
-     *
-     * @param  array<string, string>  $ids
-     * @param  list<TimeRange>  $slots
-     */
-    public function key(array $ids, string $key, array $slots = []): string
-    {
-        return AppointmentMessageKey::released($key, $ids['appointment'] ?? '', $slots);
-    }
-
-    /**
-     * Termín z ID tvrzení bez ověření subjektu (jen pro klíč zprávy; tvrzení ověří {@see self::find()}).
+     * Klíč omluvy s ID termínu.
      *
      * @param  array<string, string>  $ids
      */
-    public function byId(array $ids): ?Appointment
+    public function key(array $ids, string $key): string
     {
-        $id = $ids['appointment'] ?? '';
-
-        return Str::isUuid($id) ? Appointment::query()->find($id) : null;
+        return AppointmentMessageKey::released($key, $ids['appointment'] ?? '');
     }
 
     /** Je v místnosti `$roomId` (i spojené) omluva k termínu `$appointmentId` v jakémkoli stavu, kromě stažené jako neplatné? */

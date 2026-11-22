@@ -1,14 +1,18 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Appointments\Releases\ApologyNoSlotsTemplate;
 use App\Domain\Appointments\Releases\ApologyTwoSlotsTemplate;
+use App\Domain\Appointments\Templates\AlternativeTimes;
 use App\Domain\Appointments\Templates\AppointmentMessageKey;
 use App\Domain\Appointments\Waiting\StillConfirmingTemplate;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AlternativeSlots\AlternativeSlotsTool;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
@@ -17,9 +21,11 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ApologyNoSlots\Apolog
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ApologyTwoSlots\ApologyTwoSlotsOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ReleasedAppointment;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
+use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -28,6 +34,7 @@ use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\Timezone;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
@@ -52,7 +59,9 @@ use Tests\Support\Risk\GrantedAreas;
  * | podržení prohrálo srážku | omluva se dvěma časy odejde zákazníkovi, který srážku prohrál |
  * | dva jiné časy kalendář nemá, Bára se zeptá řemeslníka | `alternative_slots` bez časů s radou (`FEWER`), `apology_two_slots` odmítnuta (`NO_SLOTS`), po otázce `apology_no_slots` odejde |
  * | dva jiné časy kalendář nemá a otázka chybí | `apology_no_slots` odmítnuta (`TRADESMAN_UNAWARE`, review #1349 S1) |
- * | omluva se dvěma časy čeká na ráno, čas mezitím obsadí | stažená (`offered_slots_taken`), nová omluva s jinými časy odejde (review #1349 S2) |
+ * | omluva se dvěma časy čeká na ráno, čas mezitím obsadí | stažená (`offered_slots_taken`), týž den odejde nová s jinými časy, třetí odmítnuta (`SAME_TODAY`, review #1349 S2, L1) |
+ * | obnovený tah po změně kalendáře | týž klíč, druhá omluva nevznikne (review #1349 L2) |
+ * | kalendář má jen jeden jiný čas | `alternative_slots` s radou (`FEWER`), `apology_two_slots` odmítnuta (`NO_SLOTS`) |
  * | „mluvím jen já“ | zákazníkovi nic (`TemplateGuards::SILENT`), otázka řemeslníkovi s oběma časy z `alternative_slots` |
  * | omluva k témuž termínu už odešla | druhá odmítnuta (`ALREADY`) |
  * | stažená žádost, odmítnutí, uvolnění řemeslníkem, nepotvrzení zákazníkem, žádost o přesun, začatý a domluvený termín | odmítnuto (`NOT_RELEASED`) |
@@ -217,27 +226,66 @@ it('omluva bez časů bez otázky řemeslníkovi neodejde: slib „ozve se vám�
         ->and(apologies($scene))->toBe([]);
 });
 
-it('omluva se dvěma časy čeká na ráno a jeden čas mezitím obsadí: stáhne se a odejde omluva s jinými časy', function () {
+it('omluva se dvěma časy čeká na ráno a jeden čas mezitím obsadí: stáhne se, týž den odejde omluva s jinými časy a třetí už ne', function () {
+    $scene = Appointments::scene();
+    $id = expiredHold($scene);
+    Outbound::at('2026-11-11 06:30');
+    apologyThought($scene, apologyCall(ApologyTwoSlotsTemplate::NAME, $id));
+    $waiting = apologies($scene);
+    $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-12 12:00+01,2026-11-12 13:00+01)']);
+    Outbound::dispatch('2026-11-11 09:00');
+
+    apologyThought($scene, apologyCall(ApologyTwoSlotsTemplate::NAME, $id, 'call_again'));
+    $again = array_values(array_filter(apologies($scene), fn (RoomMessage $message) => $message->id !== $waiting[0]->id));
+    Outbound::dispatch('2026-11-11 09:02');
+    $third = apologyThought($scene, apologyCall(ApologyTwoSlotsTemplate::NAME, $id, 'call_third'));
+
+    expect($waiting)->toHaveCount(1)
+        ->and($waiting[0]->held_until)->not->toBeNull()
+        ->and($waiting[0]->claims)->toEqual([AlternativeTimes::in(Timezone::fromName('Europe/Prague'), Appointments::slot('2026-11-12 12:00'), Appointments::slot('2026-11-13 08:00'))->recorded()])
+        ->and(Outbound::message($scene->company, $waiting[0]->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('offered_slots_taken')
+        // Obě omluvy téhož dne: druhá prošla pojistkou „jednou za den“ jen proto, že první stáhlo přeověření.
+        ->and($again)->toHaveCount(1)
+        ->and([$waiting[0]->local_date, $again[0]->local_date])->toBe(['2026-11-11', '2026-11-11'])
+        ->and(Outbound::message($scene->company, $again[0]->id))
+        ->status->toBe(OutboundStatus::Sent)
+        ->body->toEndWith('Můžu vám nabídnout jiný čas: ve čtvrtek 12. listopadu ve 13:00, nebo v pátek 13. listopadu v 8:00. Napište mi, který se vám hodí.')
+        ->and(ReplyTurns::results($third)[0][0])->toStartWith(sprintf(TemplateGuards::SAME_TODAY, ApologyTwoSlotsTemplate::NAME))
+        ->and(apologies($scene))->toHaveCount(2);
+});
+
+it('obnovený tah po změně kalendáře najde omluvu pod týmž klíčem a druhou nepošle (review #1349 L2)', function () {
     $scene = Appointments::scene();
     $id = expiredHold($scene);
     Outbound::at('2026-11-10 21:30');
     apologyThought($scene, apologyCall(ApologyTwoSlotsTemplate::NAME, $id));
-    $waiting = apologies($scene);
+    $queued = apologies($scene)[0];
     $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-11 12:00+01,2026-11-11 13:00+01)']);
-    Outbound::dispatch('2026-11-11 08:00');
 
-    apologyThought($scene, apologyCall(ApologyTwoSlotsTemplate::NAME, $id, 'call_again'));
-    $again = array_values(array_filter(apologies($scene), fn (RoomMessage $message) => $message->id !== $waiting[0]->id));
-    Outbound::dispatch('2026-11-11 08:02');
+    // Totéž volání téhož kroku tahu, jako když se tah po pádu obnoví: klíč kroku je ten, pod kterým zpráva vznikla.
+    $turn = CompanyContext::run($scene->company->id, fn () => TurnRecord::query()->latest('created_at')->firstOrFail()->turn());
+    $runKey = collect(range(0, 5))->map(fn (int $seq) => TurnKey::call($turn->id, $seq, 0))
+        ->first(fn (string $key) => str_starts_with((string) $queued->idempotency_key, TurnKey::template($key)));
+    $call = new ToolCall('call_apology', SendCustomerTemplateTool::NAME, json_encode(['template_id' => ApologyTwoSlotsTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $id]]], JSON_THROW_ON_ERROR));
+    $outcome = app(SendCustomerTemplateTool::class)->run($call, new ToolRun($turn, (string) $runKey, Actor::assistant($scene->company->id)));
 
-    expect($waiting)->toHaveCount(1)
-        ->and($waiting[0]->held_until)->not->toBeNull()
-        ->and(AppointmentMessageKey::releasedSlotsOf((string) $waiting[0]->idempotency_key))->toHaveCount(2)
-        ->and(Outbound::message($scene->company, $waiting[0]->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('offered_slots_taken')
-        ->and($again)->toHaveCount(1)
-        ->and(Outbound::message($scene->company, $again[0]->id))
-        ->status->toBe(OutboundStatus::Sent)
-        ->body->toEndWith('Můžu vám nabídnout jiný čas: ve čtvrtek 12. listopadu ve 12:00, nebo v pátek 13. listopadu v 8:00. Napište mi, který se vám hodí.');
+    expect($runKey)->toBeString()
+        ->and($outcome->text)->toBe(SendCustomerTemplateTool::QUEUED)
+        ->and(apologies($scene))->toHaveCount(1);
+});
+
+it('jen jeden jiný čas v kalendáři: omluva se dvěma časy neodejde', function () {
+    $scene = Appointments::scene();
+    $id = expiredHold($scene);
+    $scene->calendarRow('absences', ['state' => 'active', 'during' => '[2026-11-12,2026-12-01)']);
+
+    $model = apologyThought($scene, Reply::withToolCall(AlternativeSlotsTool::NAME, ['appointment' => $id], id: 'call_slots'), apologyCall(ApologyTwoSlotsTemplate::NAME, $id));
+    [$slots, $refused] = ReplyTurns::results($model);
+
+    expect($slots[0])->toContain('"hint":"'.AlternativeSlotsTool::FEWER.'"')
+        ->and($slots[0])->toContain('"starts_at":"2026-11-11T12:00:00+01:00"')
+        ->and($refused[0])->toContain(sprintf(ApologyTwoSlotsOffer::NO_SLOTS, $id))
+        ->and(apologies($scene))->toBe([]);
 });
 
 it('„mluvím jen já“: zákazníkovi omluva neodejde a řemeslník dostane otázku s oběma jinými časy', function () {

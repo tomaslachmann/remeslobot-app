@@ -128,6 +128,7 @@ final readonly class ReplyClaims implements ApprovedClaims
 
     /**
      * Odpověď z tahu přijatá odchozími zprávami (`$sent`): časy, které nabídla, si firma zapamatuje (#714).
+     * TODO(#1281): místnost subjektu a kanál vstupu tahu; tvrzení z myšlení (A4) je musí dát jako `CheckedTextScope`.
      *
      * @param  list<array<string, mixed>>  $claims
      */

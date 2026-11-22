@@ -34,6 +34,9 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class CheckedText
 {
+    /** Výzva za slovy volajícího ({@see CheckedTextScope::$unsent}), když text neprošel a model má další pokus. */
+    public const string REWRITE = ', přepiš ji a zavolej nástroj znovu.';
+
     public function __construct(private ReplyClaims $replyClaims, private ClaimCheck $check, private CheckFacts $facts) {}
 
     /**
@@ -63,7 +66,7 @@ final readonly class CheckedText
             $supports[] = ['kind' => $kind->name(), ...$support, ...($phrase === null ? [] : ['phrase' => $phrase])];
         }
         if ($scope->sends && $this->aboveGate($claims, $run, $scope->roomId)) {
-            return $scope->attempts->finding($turn, "{$scope->unsent}, přepiš ji a zavolej nástroj znovu.", "{$scope->unsent}.");
+            return $scope->attempts->finding($turn, $scope->unsent.self::REWRITE, "{$scope->unsent}.");
         }
         $input = $call->input['text'] ?? null;
         $draft = is_string($input) ? $input : '';

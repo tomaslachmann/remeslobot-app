@@ -239,7 +239,7 @@ it('„Vrátit“ vrátí zprávu kroku a deník se načte znovu; krok pak řekn
     () => {
       undone = true;
 
-      return { status: 200, body: {} };
+      return { status: 200, body: { id: 'm-1', status: 'undone', undo_until: null } };
     },
   );
 
@@ -250,6 +250,27 @@ it('„Vrátit“ vrátí zprávu kroku a deník se načte znovu; krok pak řekn
   expect(read()).toHaveLength(2);
   expect(nativeSystem.announcements).toContain('Vráceno, nic neodešlo.');
   expect(rows(screen)).toEqual(['15:07, Odpověď Horákové, vrátil jsi, nic neodešlo']);
+  expect(buttonNamed(screen, UNDO)).toBeUndefined();
+});
+
+it('„Vrátit“ nového pokusu po neznámém doručení: krok zůstane „nevím, jestli došla“ a hláška netvrdí, že nic neodešlo', async () => {
+  let returned = false;
+  const { screen, read } = await openLog(
+    () => ({ status: 200, body: page([returned ? queuedReply({ status: 'unknown', undo_until: null }) : queuedReply()]) }),
+    () => {
+      returned = true;
+
+      return { status: 200, body: { id: 'm-1', status: 'unknown', undo_until: null } };
+    },
+  );
+
+  await tap(buttonNamed(screen, UNDO));
+  await settle();
+
+  expect(read()).toHaveLength(2);
+  expect(nativeSystem.announcements).toContain('Vráceno, nový pokus neodejde. Nevím ale, jestli zpráva došla.');
+  expect(nativeSystem.announcements.join(' ')).not.toContain('nic neodešlo');
+  expect(rows(screen)).toEqual(['15:07, Odpověď Horákové, poslala, nevím, jestli došla']);
   expect(buttonNamed(screen, UNDO)).toBeUndefined();
 });
 

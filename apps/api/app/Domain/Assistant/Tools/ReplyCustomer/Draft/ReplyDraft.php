@@ -99,6 +99,6 @@ final readonly class ReplyDraft
      */
     private function checked(ToolCall $call, ToolRun $run, bool $sends): array|ToolOutcome
     {
-        return $this->text->of($call, $run, new CheckedTextScope($run->turn->subjectId, CustomerReplyCheck::NAME, $this->attempts, $sends));
+        return $this->text->of($call, $run, new CheckedTextScope($run->turn->subjectId, CustomerReplyCheck::NAME, $this->attempts, $sends, ReplyCustomerTool::UNSENT));
     }
 }

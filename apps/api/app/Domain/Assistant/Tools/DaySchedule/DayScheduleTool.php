@@ -12,8 +12,12 @@ use App\Domain\Assistant\Tools\InputDays;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
+use App\Domain\Assistant\Tools\TradesmanFreeTime;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Conversation\Blocks\ScheduleDay\ScheduleDayBlock;
+use App\Support\Time\LocalDate;
+use App\Support\Time\Timezone;
+use Carbon\CarbonImmutable;
 
 /**
  * Čtecí nástroj `get_day_schedule(date)` (#219, „Co mám zítra?“): termíny řemeslníka v jednom dni
@@ -63,6 +67,22 @@ final readonly class DayScheduleTool implements Free, TurnTool
         $date = InputDays::date($call, 'date');
 
         return $date === null ? ToolOutcome::error(InputDays::INVALID_DATE)
-            : TradesmanCalendar::schedule($run, self::NAME, ScheduleDayBlock::NAME, $date, $date, ['date' => (string) $date]);
+            : TradesmanCalendar::schedule($run, self::NAME, ScheduleDayBlock::NAME, $date, $date, ['date' => (string) $date],
+                fn (string $member, Timezone $timezone): array => ['free' => self::free($run, $member, $date, $timezone)]);
+    }
+
+    /**
+     * Volná okna dne pro blok (mezery mezi termíny, #602). Den, který už skončil, firma bez pracovní doby
+     * a kalendář s neznámým zdrojem je nemají: neznámé není volné a blok dne to nemá jak říct.
+     *
+     * @return list<array{start: string, end: string, extent: string}>
+     */
+    private static function free(ToolRun $run, string $member, LocalDate $date, Timezone $timezone): array
+    {
+        $day = $timezone->days($date, $date);
+        $now = CarbonImmutable::now();
+        $free = $day->end <= $now ? null : TradesmanFreeTime::windows($run, $member, $day, $now, $timezone);
+
+        return is_array($free) && $free['unknown'] === [] ? $free['windows'] : [];
     }
 }

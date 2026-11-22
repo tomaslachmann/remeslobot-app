@@ -14,7 +14,6 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Decisions\AssistantDecision;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
-use App\Domain\Assistant\Modes\Watcher\WatcherDelivery;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
@@ -67,7 +66,7 @@ use Tests\Support\Rooms;
  * | myšlení připomene termín, o kterém zákazník neví | pojistka #793 čas znovu nepošle (review #1261 L3) |
  * | připomenutí čeká na ráno a řemeslník termín zruší | zpráva se stáhne (`appointment_not_agreed`) |
  * | potvrzení čeká na ráno a řemeslník zapne „mluvím jen já“ | zpráva se stáhne (`silent_mode`) |
- * | zákazník se zákazem kontaktu | odchozí zprávy šablonu odmítnou (`NOT_SENT`), tah pokračuje, zákazníkovi nic |
+ * | zákazník se zákazem kontaktu | pojistka myšlení šablonu odmítne předem (`REFUSED`, #1281), tah pokračuje, zákazníkovi nic |
  *
  * „Teď“ je pondělí 9. 11. 2026, okno firmy je otevřené od rána.
  */
@@ -279,7 +278,7 @@ it('potvrzení čeká na ráno a řemeslník zapne „mluvím jen já“: ráno 
         ->and(Outbound::message($company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(ClaimMessage::SILENT_MODE);
 });
 
-it('zákazník se zákazem kontaktu: odchozí zprávy šablonu odmítnou, tah pokračuje a zákazník nic nedostane', function () {
+it('zákazník se zákazem kontaktu: pojistka myšlení šablonu odmítne, tah pokračuje a zákazník nic nedostane', function () {
     Outbound::at('2026-11-09 10:00');
     $scene = Appointments::scene();
     $appointment = $scene->agreed(Appointments::slot('2026-11-10 09:00'));
@@ -288,7 +287,7 @@ it('zákazník se zákazem kontaktu: odchozí zprávy šablonu odmítnou, tah po
 
     $model = limitThought($scene->company, $room, Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => TomorrowConfirmTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $appointment]]], id: 'call_reminder'), ReplyTurns::silent());
 
-    expect(ReplyTurns::results($model)[0][0])->toStartWith(Str::before(WatcherDelivery::NOT_SENT, '%s'))
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(TemplateGuards::REFUSED)
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(Outbound::outgoing($scene->company, $room))->toBe([])
         ->and(receiptDecisions($scene->company)[0]->kind)->toBe(DecisionKind::Silent);

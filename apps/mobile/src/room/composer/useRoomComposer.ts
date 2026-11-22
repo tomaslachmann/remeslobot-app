@@ -2,8 +2,9 @@ import { useRef, useState } from 'react';
 import { IdempotentWrite } from '@/api/idempotency/IdempotentWrite';
 import { isRejection, isTemporaryFailure, rejectionOf, type Rejection } from '@/api/rejection';
 import { roomTexts } from '@/room/roomTexts';
-import type { RoomHistory } from '@/room/history/RoomHistory';
+import type { RoomHistory } from '@/room/history/useRoomHistory';
 import type { Room, RoomMessage } from '@/room/history/roomSource';
+import { undoResultOf } from '@/room/messages/undo/undoResults';
 import { hasText } from '@/ui/bar/field/hasText';
 import { defaultChannel, offeredChannels, type WritableChannel } from './channel/writableChannels';
 
@@ -22,7 +23,7 @@ export type ComposerState = {
   readonly busy: boolean;
   /** Kolik zpráv se z téhle obrazovky odeslalo. */
   readonly sent: number;
-  /** Proč poslední odeslání nebo vrácení neprošlo. */
+  /** Proč poslední odeslání nebo vrácení neprošlo, nebo co vrácení nechalo v historii (`undoResults`). */
   readonly failure: string | null;
   readonly changeText: (text: string) => void;
   readonly chooseChannel: (channel: WritableChannel) => void;
@@ -43,6 +44,7 @@ type UndoAttempt = { readonly write: IdempotentWrite; running: boolean };
  * tentýž klíč, ať se mezi tím v poli dělo cokoli. Druhé ťuknutí během odesílání nic nepošle
  * (stav by se překreslil pozdě, hlídají to refy); odeslání a vrácení neběží přes sebe.
  * Vrácený text se vrátí do pole k opravě (rozhodnutí manažera k #180) a rozepsaný text nepřepíše.
+ * Zpráva, která po vrácení nového pokusu zůstala „neznámá“, se do pole nevrací (možná došla, #1055).
  */
 export function useRoomComposer(history: RoomHistory, room: Room | null, newKey: () => string): ComposerState {
   const [text, setText] = useState('');
@@ -131,9 +133,11 @@ export function useRoomComposer(history: RoomHistory, room: Room | null, newKey:
     publishUndos();
     setFailure(null);
     try {
-      const undone = await attempt.write.run((key) => history.undo(id, key.headers()));
+      const returned = await attempt.write.run((key) => history.undo(id, key.headers()));
       undoAttempts.current.delete(id);
-      takeBack(undone);
+      const { retracted, notice } = undoResultOf(returned.status);
+      if (retracted) takeBack(returned);
+      else setFailure(notice);
     } catch (error) {
       // Server vrácení odmítl: zpráva zůstává a čerstvá historie ukáže, v jakém je stavu.
       if (!isTemporaryFailure(refuse(attempt.write, error))) {

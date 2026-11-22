@@ -12,6 +12,7 @@ import type { IconName } from '@/ui/icon/icons';
 import { conversationTexts } from '@/conversation/conversationTexts';
 import { roomTexts } from '@/room/roomTexts';
 import type { ReaderGender } from '@/session/useReaderGender';
+import { withEnquiry } from './enquiry/enquiryFace';
 import { approvalProposal } from './kinds/approval/approvalProposal';
 import { noticeProposal } from './kinds/notice/noticeProposal';
 import { questionProposal } from './kinds/question/questionProposal';
@@ -88,12 +89,13 @@ function JobSites({ jobs }: { readonly jobs: NonNullable<OpenProposal['job_sites
 
 /**
  * Jak návrh vypadá podle modulu svého druhu, v rodě toho, kdo čte (`reader`, bez něj jako dosud);
- * `null`: tahle verze aplikace ho ukázat neumí.
+ * poptávku, kterou návrh nese, k tomu přidá {@link withEnquiry}. `null`: tahle verze aplikace ho ukázat neumí.
  */
 export function faceOf(proposal: OpenProposal, reader: ReaderGender = null, registry: ProposalRegistry = conversationProposals): ProposalFace | null {
   if (!Object.hasOwn(registry, proposal.type)) return null;
   const module = registry[proposal.type] as (proposal: OpenProposal, reader: ReaderGender) => ProposalFace | null;
-  const face = module(proposal, reader);
+  const own = module(proposal, reader);
+  const face = own && withEnquiry(own, proposal);
 
   return face && (statusFaces.get(proposal.status)?.(face) ?? face);
 }
@@ -143,6 +145,9 @@ export type CardReplyAttachment = { readonly attached: boolean; readonly onToggl
  * moduly o signálu nevědí. Kartu, na kterou server bere odpověď vlastními slovy (`free_text_field`),
  * jde ťuknutím připojit k liště (7j, #1084): co pak řemeslník napíše, patří jí. Formulář karta nemá.
  * Připojení nic neposílá, jde proto i bez signálu; jen během rozběhlé odpovědi ne.
+ *
+ * Místo zakázky, jejíž poptávku karta nese (`enquiry`), je mezi fakty v kartě (#1199) a pod kartou
+ * se neopakuje; místa jiných zakázek z `job_sites` pod kartou zůstávají.
  * TODO(#184): „Napíšu sám.“ otevře místnost rovnou s psaním (17b).
  * TODO(#489): schválení s rozbalením „příště se neptat“.
  */
@@ -153,7 +158,9 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, 
   if (face === null) return null;
   const locked = state.busy !== null || !online;
   const hint = online ? undefined : offlineMessage;
-  const { room_id: roomId, job_sites: sites = [] } = proposal;
+  const { room_id: roomId, enquiry } = proposal;
+  // Místo zakázky, jejíž poptávku karta nese, je už v kartě mezi fakty (#1199).
+  const sites = (proposal.job_sites ?? []).filter(({ id }) => id !== enquiry?.job_id);
   const attachment =
     reply && proposal.free_text_field !== null
       ? { attached: reply.attached, onPress: reply.onToggle, hint: reply.attached ? proposalTexts.reply.detachHint : proposalTexts.reply.attachHint, disabled: state.busy !== null }

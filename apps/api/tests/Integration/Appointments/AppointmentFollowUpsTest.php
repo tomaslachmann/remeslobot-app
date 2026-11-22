@@ -1,20 +1,17 @@
 <?php
 
-use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
-use App\Domain\Rooms\InitiatedBy;
 use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
-use Tests\Support\Jobs;
-use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms\RecordingOutbound;
 
 /*
- * Řádky tabulky testů #27, jejichž výsledek vzniká z logu událostí: otázky řemeslníkovi
- * (srážka dvou podržení, zákazník nepotvrdil), oznámení o změně od zákazníka (push) a jediná
- * připomínka zákazníkovi. Konzumenti vidí jen commitnuté události, proto bez obalující transakce.
+ * Řádky tabulky testů #27, jejichž výsledek vzniká z logu událostí: srážka dvou podržení (otázku kód
+ * nezaloží, #352 část 4a), otázka řemeslníkovi, když zákazník nepotvrdil, a oznámení o změně od zákazníka (push).
+ * Připomínku zákazníkovi posílá myšlení (#231, `WatcherConfirmReminderTest`). Konzumenti vidí jen commitnuté
+ * události, proto bez obalující transakce.
  * „Teď“ je pondělí 9. 11. 2026 10:00, lhůta na potvrzení úterý 10. 11. 12:00.
  */
 uses(CleanDatabase::class);
@@ -29,7 +26,7 @@ function runAppointmentConsumers(): void
     app(EventConsumers::class)->run();
 }
 
-it('srážka dvou podržení: vznikne otázka řemeslníkovi s návrhem řešení a dvěma jinými časy', function () {
+it('srážka dvou podržení: otázku řemeslníkovi kód nezaloží, domluva dřívějšího pozdější uvolní bez oznámení', function () {
     $novak = Appointments::scene();
     $dvorak = $novak->otherCustomer();
     $kept = $novak->held($novak->assistant(), Appointments::slot('2026-11-11 09:00'));
@@ -37,24 +34,11 @@ it('srážka dvou podržení: vznikne otázka řemeslníkovi s návrhem řešen�
 
     runAppointmentConsumers();
     runAppointmentConsumers();
-    $questions = $novak->proposals('question');
 
-    expect($questions)->toHaveCount(1)
-        ->and($questions[0]->subject_id)->toBe($later)
-        ->and($questions[0]->payload)->toEqual([
-            'kind' => 'appointment_collision',
-            'appointment_id' => $later,
-            'version' => 1,
-            'kept_appointment_id' => $kept,
-            'kept_version' => 1,
-            // Po lhůtě (úterý 12:00), mimo sporný čas, nejvýš jeden za den.
-            'alternatives' => [
-                ['starts_at' => '2026-11-10T12:00:00+01:00', 'ends_at' => '2026-11-10T13:00:00+01:00'],
-                ['starts_at' => '2026-11-11T08:00:00+01:00', 'ends_at' => '2026-11-11T09:00:00+01:00'],
-            ],
-        ]);
+    // Řešení srážky navrhne myšlení kartou `collision_resolution` (#352, část 4a), ne konzument logu.
+    expect($novak->proposals('question'))->toBe([]);
 
-    Proposals::answer($novak->company, $novak->workerId, $questions[0]->id, ['option' => 'accept']);
+    Appointments::ok($novak->confirm($novak->tradesman(), $kept));
     runAppointmentConsumers();
     runAppointmentConsumers();
 
@@ -68,7 +52,7 @@ it('srážka dvou podržení: vznikne otázka řemeslníkovi s návrhem řešen�
         ->and($novak->proposals('notice'))->toBe([]);
 });
 
-it('zákazník nepotvrdil: jedna připomínka v okně zahajovaných zpráv, po lhůtě otázka „Uvolnit, nebo ještě počkat?“', function () {
+it('zákazník nepotvrdil: kód sám nic nepřipomene (rozhoduje myšlení, #231), po lhůtě otázka „Uvolnit, nebo ještě počkat?“', function () {
     $scene = Appointments::scene();
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
 
@@ -77,9 +61,8 @@ it('zákazník nepotvrdil: jedna připomínka v okně zahajovaných zpráv, po l
     runAppointmentConsumers();
     runAppointmentConsumers();
 
-    expect(RecordingOutbound::$sent)->toHaveCount(1)
-        ->and(RecordingOutbound::$sent[0]['message']->initiatedBy)->toBe(InitiatedBy::Assistant)
-        ->and(RecordingOutbound::template(RecordingOutbound::$sent[0]['message']))->toBe(ReminderTemplate::NAME)
+    expect(RecordingOutbound::$sent)->toBe([])
+        ->and($scene->events('appointment.hold_expiring'))->toHaveCount(1)
         ->and($scene->proposals('question'))->toBe([]);
 
     $this->travelTo(Appointments::at('2026-11-10 12:00'));
@@ -90,29 +73,13 @@ it('zákazník nepotvrdil: jedna připomínka v okně zahajovaných zpráv, po l
     expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
         ->and($questions)->toHaveCount(1)
         ->and($questions[0]->payload)->toEqual(['kind' => 'appointment_unconfirmed', 'appointment_id' => $id, 'version' => $scene->load($id)->version])
-        ->and(RecordingOutbound::$sent)->toHaveCount(1);
+        ->and(RecordingOutbound::$sent)->toBe([]);
 
     Proposals::answer($scene->company, $scene->workerId, $questions[0]->id, ['option' => 'release']);
     runAppointmentConsumers();
 
     expect($scene->load($id)->state)->toBe(AppointmentState::Released)
         ->and($scene->load($id)->end_reason?->value)->toBe('released');
-});
-
-it('zákazník bez místnosti: připomínka se neodešle a konzument firmu neodloží', function () {
-    $scene = Appointments::scene();
-    $customer = People::create($scene->company, 'Jan Novák', '777999888');
-    $withoutRoom = new Appointments($scene->company, $scene->workerId, $customer, Jobs::create($scene->company, $customer));
-    $id = $withoutRoom->held($withoutRoom->tradesman(), Appointments::slot('2026-11-11 09:00'));
-
-    $this->travelTo(Appointments::at('2026-11-10 09:00'));
-    Appointments::timers();
-    expect(array_column($withoutRoom->events('appointment.hold_expiring'), 'aggregate_id'))->toBe([$id]);
-
-    runAppointmentConsumers();
-
-    expect(RecordingOutbound::$sent)->toBe([])
-        ->and(array_column(app(EventConsumers::class)->blocked(), 'consumer'))->not->toContain('appointments.customer_reminders');
 });
 
 it('řemeslník odpoví „ještě počkat“: lhůta se jednou prodlouží, pak se termín uvolní sám s oznámením a bez druhé otázky', function () {

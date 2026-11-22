@@ -26,6 +26,10 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
  *
  * „Navrhni“ založí kartu s odpovědí, kterou nástroj složil a zkontroloval stejně jako při odeslání
  * ({@see ReplyCustomerTool::defer()}, #630); zákazník mezitím dostane šablonu a tah končí.
+ *
+ * TODO(#1281): tvrzení z myšlení (A4) potřebují rozhraní místo `instanceof ReplyCustomerTool` a místnost i kanál ze
+ * stejného zdroje, jaký dává nástroj jádru (`CheckedTextScope`): {@see ReplyClaims::of()} čte místnost subjektu tahu
+ * a kanál vstupu tahu, takže by u tahu z podnětů hodil výjimku nebo počítal strop pro jiného zákazníka (review #1347 L3).
  */
 final readonly class ClaimsStep implements GateStep
 {

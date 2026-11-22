@@ -3,7 +3,7 @@ import { act } from 'react';
 import { buttonNamed, byLabel, readableOf, renderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
 import type { ConversationBlock } from './blockModule';
 import { BlockView } from './conversationBlocks';
-import { dayLook } from './kinds/scheduleMonth/scheduleMonthBlock';
+import { dayLook, dayPerson } from './kinds/scheduleMonth/scheduleMonthBlock';
 import { blockSamples, part, sampleToday } from './stories/blockSamples';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -14,14 +14,54 @@ afterEach(unmountAll);
 const show = (block: ConversationBlock, openSection = vi.fn()) => renderNative(<BlockView block={block} today={sampleToday} openSection={openSection} />);
 const spoken = async (block: ConversationBlock) => readableOf(await show(block)).map((node) => node.props.accessibilityLabel);
 
-it('den ukáže nadpis dne a termíny s časem, kdo a co; návrh se slovem', async () => {
+it('den ukáže nadpis „z kalendáře“, termíny s tím, kdo, kde a co, a mezi nimi volno v pořadí času (#602)', async () => {
   const day = await show(blockSamples.day);
 
-  expect(textsOf(day)).toEqual(['Pátek 30. října', '7:30', '14:00', 'Svoboda', 'Pokládka, 2. den · práce', '15:00', '16:00', 'Horáková', 'Podlaha 2026 · zaměření', 'návrh']);
+  expect(textsOf(day)).toEqual([
+    'Pátek 30. října',
+    'z kalendáře',
+    '7:30',
+    '14:00',
+    'S',
+    'Svoboda · Bubenečská 12, Praha 6',
+    'Pokládka, 2. den · práce',
+    '14:00',
+    'Volno do 15:00',
+    '15:00',
+    '16:00',
+    'H',
+    'Horáková',
+    'Podlaha 2026 · zaměření',
+    'návrh',
+    '16:00',
+    'Volno do večera',
+  ]);
+  // Avatar čtečka nečte zvlášť: jméno řekne celý termín.
+  expect(readableOf(day).map((node) => node.props.accessibilityLabel)).toEqual([
+    'od 7:30 do 14:00, Svoboda, Bubenečská 12, Praha 6, Pokládka, 2. den, práce',
+    'od 14:00, Volno do 15:00',
+    'od 15:00 do 16:00, Horáková, Podlaha 2026, zaměření, návrh',
+    'od 16:00, Volno do večera',
+  ]);
+});
+
+it('den ze staršího serveru a termín bez zákazníka: bez avataru, místa a mezer', async () => {
+  const day = await show(blockSamples.dayWithoutPeople);
+
+  expect(textsOf(day)).not.toContain('S');
+  expect(textsOf(day)).not.toContain('Volno do večera');
   expect(readableOf(day).map((node) => node.props.accessibilityLabel)).toEqual([
     'od 7:30 do 14:00, Svoboda, Pokládka, 2. den, práce',
     'od 15:00 do 16:00, Horáková, Podlaha 2026, zaměření, návrh',
+    expect.stringContaining('od 17:00 do 18:00, '),
   ]);
+});
+
+it('den bez termínů s volnem celý den: věta a mezera do večera', async () => {
+  const free = [{ start: '2026-10-30T07:00:00+01:00', end: '2026-10-30T17:00:00+01:00', extent: 'whole_day' as const }];
+  const day = await show({ type: 'schedule_day', slots: { date: '2026-10-30', appointments: [], free } });
+
+  expect(textsOf(day)).toEqual(['Pátek 30. října', 'z kalendáře', 'Nic v kalendáři', '7:00', 'Volno do večera']);
 });
 
 it('týden ukáže dny s termíny jako „Horáková 13:00“, člověka bez krátkého jména celým jménem', async () => {
@@ -34,6 +74,24 @@ it('týden ukáže dny s termíny jako „Horáková 13:00“, člověka bez kr�
     'čtvrtek 29. října, Svoboda od 8:00 do 12:00, Horáková od 13:00 do 14:00, návrh',
     'pátek 30. října, Svoboda od 7:30 do 16:00',
   ]);
+});
+
+it('legenda týdne: lidé se jménem jednou, v pořadí, jak přijdou, a „návrh“; čtečka ji přeskočí (#602)', async () => {
+  const week = await show(blockSamples.week);
+  const texts = textsOf(week);
+
+  expect(texts).toEqual(expect.arrayContaining(['Jan Kučera', 'Svoboda', 'Horáková', 'návrh']));
+  expect(texts.filter((text) => text === 'Svoboda')).toHaveLength(1);
+  expect(texts.indexOf('Jan Kučera')).toBeLessThan(texts.indexOf('Svoboda'));
+  expect(texts).not.toContain('domluveno');
+  expect(readableOf(week).map((node) => node.props.accessibilityLabel)).not.toContain('Svoboda');
+});
+
+it('legenda týdne bez lidí (starší server) říká stav slovy „domluveno“ a „návrh“', async () => {
+  const texts = textsOf(await show(blockSamples.weekWithoutPeople));
+
+  expect(texts).toEqual(expect.arrayContaining(['domluveno', 'návrh']));
+  expect(texts).not.toContain('Svoboda');
 });
 
 it('měsíc začíná pondělím: 1. listopadu 2026 je neděle, stojí v prvním týdnu na posledním místě', async () => {
@@ -73,6 +131,15 @@ it('den s domluveným termínem i návrhem je plný, jen s návrhem obrys, bez t
   expect(dayLook([proposed, agreed])).toBe('agreed');
   expect(dayLook([proposed])).toBe('proposed');
   expect(dayLook([])).toBeNull();
+});
+
+it('kolečko dne má barvu člověka, jehož termín dal dni vzhled; termín bez člověka žádnou (#602)', () => {
+  const proposed = part('Horáková', '2026-11-03T08:00', '2026-11-03T09:00', { state: 'awaiting_customer', person_id: 'horakova' });
+  const agreed = part('Svoboda', '2026-11-03T13:00', '2026-11-03T14:00', { person_id: 'svoboda' });
+
+  expect(dayPerson([proposed, agreed], dayLook([proposed, agreed]))).toBe('svoboda');
+  expect(dayPerson([proposed], dayLook([proposed]))).toBe('horakova');
+  expect(dayPerson([part(null, '2026-11-03T13:00', '2026-11-03T14:00')], 'agreed')).toBeUndefined();
 });
 
 it('prázdný měsíc to řekne jednou větou a čtečka nečte třicetkrát totéž', async () => {
@@ -157,7 +224,7 @@ it('zákazník bez krátkého jména se ukáže celým jménem, bez jména slovy
 });
 
 it('prázdný den a prázdný týden to řeknou větou', async () => {
-  expect(textsOf(await show({ type: 'schedule_day', slots: { date: '2026-10-30', appointments: [] } }))).toEqual(['Pátek 30. října', 'Nic v kalendáři']);
+  expect(textsOf(await show({ type: 'schedule_day', slots: { date: '2026-10-30', appointments: [] } }))).toEqual(['Pátek 30. října', 'z kalendáře', 'Nic v kalendáři']);
   expect(textsOf(await show({ type: 'schedule_week', slots: { from: '2026-11-02', to: '2026-11-04', appointments: [] } }))).toEqual(
     expect.arrayContaining(['Celý týden nic v kalendáři']),
   );

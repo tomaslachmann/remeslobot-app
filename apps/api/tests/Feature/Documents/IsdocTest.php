@@ -22,6 +22,7 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenTotals;
+use Tests\Support\Documents\Issuing;
 
 /*
  * ISDOC 6.0.2 ze snímku vystaveného dokladu (#270). Golden XML v `tests/Fixtures/Isdoc` je ručně zkontrolovaný
@@ -58,7 +59,7 @@ function issueGolden(Company $company, string $id, array $input, string $issuedA
         'vat_rate_bp' => $totals->lines[$index]['vat_rate_bp'],
         'origin' => 'said',
         'price_list_item_id' => null,
-    ], $lines, array_keys($lines)), $totals, (string) $input['price_basis'], LocalDate::fromString((string) $input['taxable_date']), new PaymentTerms(PaymentMethod::from((string) $input['payment_method'])));
+    ], $lines, array_keys($lines)), $totals, (string) $input['price_basis'], LocalDate::fromString((string) $input['taxable_date']), new PaymentTerms(PaymentMethod::from((string) $input['payment_method']), bankAccount: ['number' => '19-2000145399/0800', 'iban' => Issuing::ACCOUNT_IBAN]));
 
     CompanyActions::run($company, new readonly class($id, $content, $issuedAt) implements Action, Free
     {

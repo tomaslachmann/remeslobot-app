@@ -266,7 +266,7 @@ it('náhled počítaný k jinému dni, než je den plnění z okamžiku vystaven
     $customer = Jobs::load($company, DocumentDrafts::job($company))->customer_person_id;
     $dictation = Issuing::dictation($company, ['r1' => Issuing::freeRow()]);
     $digest = Issuing::digest($company, Issuing::preview($company, $dictation));
-    $content = fn (DateTimeInterface $issuedAt) => CompanyContext::run($company->id, fn () => DocumentContent::fromDictation($dictation, $customer, $issuedAt, [], 280000, $digest, Issuing::cash()));
+    $content = fn (DateTimeInterface $issuedAt) => CompanyContext::run($company->id, fn () => DocumentContent::fromDictation($dictation, $customer, $issuedAt, [], 280000, $digest, Issuing::terms($company)));
 
     // Okamžik vystavení je včera firmy, náhled ale počítá sazby ke dnešku.
     expect(fn () => $content(now()->subDay()))->toThrow(fn (Rejection $rejection) => expect($rejection->reasonCode)->toBe('preview_changed'))
@@ -277,11 +277,14 @@ it('otisk náhledu váže i součty, rozpis, způsob platby a lhůtu splatnosti,
     $content = DocumentDrafts::content();
     $other = DocumentTotals::compute([new LineItem('20.000', 35001, 'non_payer')], 'net', $content->taxableDate, PaymentMethod::Cash, new VatRateSchedule([]));
     $with = fn (PaymentTerms $payment) => (new DocumentContent($content->lines, $content->totals, $content->priceBasis, $content->taxableDate, $payment))->digest();
+    $account = ['number' => '123/0600', 'iban' => Issuing::OTHER_IBAN];
 
     expect((new DocumentContent($content->lines, $other, $content->priceBasis, $content->taxableDate, $content->payment))->digest())->not->toBe($content->digest())
         ->and((new DocumentContent($content->lines, $content->totals, 'gross', $content->taxableDate, $content->payment))->digest())->not->toBe($content->digest())
         // Částka na celé koruny je v hotovosti i bezhotovostně stejná, otisk ne.
-        ->and($with(new PaymentTerms(PaymentMethod::Cashless)))->not->toBe($content->digest())
+        ->and($with(new PaymentTerms(PaymentMethod::Cashless, bankAccount: $account)))->not->toBe($content->digest())
+        ->and($with(new PaymentTerms(PaymentMethod::Cash, bankAccount: $account)))->not->toBe($content->digest())
+        ->and($with(new PaymentTerms(PaymentMethod::Cash, bankAccount: ['number' => '19-2000145399/0800', 'iban' => Issuing::ACCOUNT_IBAN])))->not->toBe($with(new PaymentTerms(PaymentMethod::Cash, bankAccount: $account)))
         ->and($with(new PaymentTerms(PaymentMethod::Cash, 15)))->not->toBe($content->digest())
         ->and($with(new PaymentTerms(PaymentMethod::Cash, 14)))->toBe($content->digest())
         ->and(DocumentDrafts::content()->digest())->toBe($content->digest());
@@ -291,10 +294,11 @@ it('obsah odmítne součty spočítané s jiným způsobem platby, než jaký se
     $content = DocumentDrafts::content();
     // 1 ks za 1 400,49 Kč: v hotovosti zaokrouhlení +0,51 Kč.
     $totals = DocumentTotals::compute([new LineItem('1.000', 140049, 'non_payer')], 'net', $content->taxableDate, $computed, new VatRateSchedule([]));
+    $account = ['number' => '123/0600', 'iban' => Issuing::OTHER_IBAN];
 
-    expect(fn () => new DocumentContent($content->lines, $totals, $content->priceBasis, $content->taxableDate, new PaymentTerms($sealed)))
+    expect(fn () => new DocumentContent($content->lines, $totals, $content->priceBasis, $content->taxableDate, new PaymentTerms($sealed, bankAccount: $account)))
         ->toThrow(LogicException::class, 'Součty dokladu nejsou spočítané se způsobem platby dokladu.')
-        ->and((new DocumentContent($content->lines, $totals, $content->priceBasis, $content->taxableDate, new PaymentTerms($computed)))->totals)->toBe($totals);
+        ->and((new DocumentContent($content->lines, $totals, $content->priceBasis, $content->taxableDate, new PaymentTerms($computed, bankAccount: $account)))->totals)->toBe($totals);
 })->with([
     'bezhotovostní doklad se zaokrouhlením hotovosti' => [PaymentMethod::Cash, PaymentMethod::Cashless],
     'hotovostní doklad s haléři k úhradě' => [PaymentMethod::Cashless, PaymentMethod::Cash],
@@ -386,7 +390,8 @@ it('bez zadaných podmínek se vystaví bezhotovostně se splatností za 14 dní
     $this->travelTo('2026-11-20 09:00:00 UTC');
     $id = DocumentDrafts::create($company);
     $dictation = Issuing::dictation($company, ['r1' => Issuing::freeRow()]);
-    $cashless = new PaymentTerms(PaymentMethod::Cashless);
+    Issuing::bankAccount($company);
+    $cashless = Issuing::terms($company, PaymentMethod::Cashless);
     $preview = Issuing::preview($company, $dictation, $cashless);
 
     $result = Issuing::run($company, new IssueDocument($id, 1, $dictation, [], $preview->totals->payable, Issuing::digest($company, $preview, $cashless)));
@@ -401,8 +406,9 @@ it('hotovost zaokrouhlí částku k úhradě na koruny, bezhotovostní platba ne
     $id = DocumentDrafts::create($company);
     // 2 ks po 1 400,49 Kč: 2 800,98 Kč.
     $dictation = Issuing::dictation($company, ['r1' => [...Issuing::freeRow(), 'price' => PreviewBlocks::price(140049)]]);
+    Issuing::bankAccount($company);
 
-    $result = Issuing::run($company, Issuing::action($company, $id, $dictation, payment: new PaymentTerms($method)));
+    $result = Issuing::run($company, Issuing::action($company, $id, $dictation, payment: Issuing::terms($company, $method)));
     $document = DocumentDrafts::load($company, $id);
 
     expect($result->ok())->toBeTrue($result->reason ?? '')
@@ -418,7 +424,8 @@ it('jiný způsob platby nebo lhůta, než s jakými řemeslník viděl náhled,
     $company = Companies::create('Hájek');
     $id = DocumentDrafts::create($company);
     $dictation = Issuing::dictation($company, ['r1' => [...Issuing::freeRow(), 'price' => PreviewBlocks::price($price)]]);
-    $seen = new PaymentTerms($seenMethod);
+    Issuing::bankAccount($company);
+    $seen = Issuing::terms($company, $seenMethod);
     $preview = Issuing::preview($company, $dictation, $seen);
 
     $result = Issuing::run($company, new IssueDocument($id, 1, $dictation, [], $preview->totals->payable, Issuing::digest($company, $preview, $seen), $method, $days));

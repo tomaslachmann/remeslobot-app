@@ -161,6 +161,7 @@ it('databáze odmítne druhý výchozí účet a IBAN, který k číslu nepatř�
 })->with([
     'druhý výchozí' => ["insert into company_bank_accounts (id, company_id, number, bank_code, iban, is_default, created_at, updated_at) values (gen_random_uuid(), ?, '123', '0600', 'CZ9106000000000000000123', true, now(), now())", 'company_bank_accounts_one_default'],
     'IBAN jiného účtu' => ["insert into company_bank_accounts (id, company_id, number, bank_code, iban, created_at, updated_at) values (gen_random_uuid(), ?, '123', '0600', 'CZ6508000000192000145399', now(), now())", 'company_bank_accounts_iban_check'],
+    'IBAN se špatnou kontrolní číslicí' => ["insert into company_bank_accounts (id, company_id, number, bank_code, iban, created_at, updated_at) values (gen_random_uuid(), ?, '123', '0600', 'CZ9206000000000000000123', now(), now())", 'company_bank_accounts_iban_mod97_check'],
     'číslo s nulami zleva' => ["insert into company_bank_accounts (id, company_id, number, bank_code, iban, created_at, updated_at) values (gen_random_uuid(), ?, '0123', '0600', 'CZ9106000000000000000123', now(), now())", 'company_bank_accounts_number_check'],
 ]);
 

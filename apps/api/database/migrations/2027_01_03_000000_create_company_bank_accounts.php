@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\Schema;
  * výchozí. Řemeslník zadá české číslo účtu, IBAN se dopočítá a databáze hlídá, že k číslu patří. Unikát
  * `(company_id, id)` je cíl složených cizích klíčů; zapisuje se jen akcí v `Actions::run` (RLS).
  *
- * Kontrolní číslice IBAN (modulo 97) CHECK nehlídá, v SQL je to drahé: dopočítává je `Iban::compose` a IBAN se
- * jinak než přes akci `AddBankAccount` nezapisuje.
+ * Kontrolní číslice IBAN dopočítává `Iban::compose` a databáze je hlídá CHECKem modulo 97 (`CZ` jako `1235`);
+ * počítá se jen při zápisu řádku.
  */
 return new class extends Migration
 {
@@ -39,6 +39,9 @@ return new class extends Migration
                 add constraint company_bank_accounts_iban_check check (
                     iban ~ '^CZ[0-9]{2}[0-9]{20}$'
                     and substr(iban, 5) = bank_code || lpad(coalesce(prefix, ''), 6, '0') || lpad(number, 10, '0')
+                ),
+                add constraint company_bank_accounts_iban_mod97_check check (
+                    mod((substr(iban, 5) || '1235' || substr(iban, 3, 2))::numeric, 97) = 1
                 )
             SQL);
         DB::statement('create unique index company_bank_accounts_one_default on company_bank_accounts (company_id) where is_default');

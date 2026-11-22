@@ -691,7 +691,7 @@ _Kód_: Memory, MemoryAudience (posluchač paměti), Recollection (co se parťá
 _Avoid_: poznámka (kromě poznámky od zákazníka, která je návrh paměti), co si pamatuju, naučené (platí pro název pojmu; nadpis „Co si pamatuju“ u člověka v šuplíku je Bára v první osobě, rozhodnutí zakladatele 4. 11. 2026)
 
 **Co se naučila za týden**:
-Záznam v rozhovoru člena firmy po konci týdne firmy: paměti, které si parťák za týden zapamatoval a člen je smí vidět (jako ve výpisu paměti), každá svou větou, s tím, o kom je, odkud to parťák ví a kdy. Skládá ho kód bez modelu a jen když něco přibylo; co parťák mezitím zapomněl, v něm není ani zpětně. Zákazník ho nedostane nikdy. Vrátit paměť znamená nechat ji zapomenout. Není to shrnutí rozhovoru.
+Záznam v rozhovoru člena firmy po konci týdne firmy: paměti, které si parťák za týden zapamatoval a člen je smí vidět (jako ve výpisu paměti), každá svou větou, s tím, o kom je, odkud to parťák ví a kdy, a vedle nich dohody, které ten týden vznikly z návrhu parťáka a řemeslník je potvrdil (každá svou větou, pro koho platí a od kdy; vše na jednom místě, zakladatel 18. 11. 2026). Skládá ho kód bez modelu a jen když něco přibylo; co parťák mezitím zapomněl nebo co řemeslník vypnul či nahradil, v něm není ani zpětně. Zákazník ho nedostane nikdy. Vrátit paměť znamená nechat ji zapomenout, vrátit dohodu ji vypnout v Dohodách. Není to shrnutí rozhovoru.
 _Kód_: LearnedWeek (druh záznamu i bloku `learned_week`)
 _Avoid_: týdenní report, shrnutí (bez přívlastku)
 

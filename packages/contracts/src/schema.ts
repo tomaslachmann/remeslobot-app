@@ -1928,6 +1928,12 @@ export interface components {
                     origin: "said" | "observed" | "onboarding" | "from_customer";
                     remembered_at: string;
                 }[];
+                agreements: {
+                    id: string;
+                    sentence: string;
+                    scope: string;
+                    agreed_at: string;
+                }[];
             };
         };
         /** LookupResource */

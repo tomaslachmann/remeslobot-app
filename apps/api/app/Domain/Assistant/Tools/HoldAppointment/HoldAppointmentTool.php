@@ -14,7 +14,6 @@ use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Appointments\Parties\Parties;
-use App\Domain\Appointments\Questions\CollisionQuestions;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\Room\MootCards\MootCards;
@@ -34,6 +33,7 @@ use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Jobs\Job;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
+use App\Domain\Proposals\Types\Question\Contents\CollisionResolution\CollisionResolutionContent;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Support\Tenancy\CompanyContext;
 use Closure;
@@ -48,9 +48,9 @@ use LogicException;
  *   a řemeslník dostane jedinou otázku (potvrdit / jiný čas / odmítnout, {@see RequestContent}),
  *   žádný návrh „smím podržet?“. Nabízí se jen čas po lhůtě ({@see OfferedTimes}).
  * - S povolením oblasti je termín rovnou domluvený a řemeslník dostane zprávu („proveď a oznam“).
- * - Kryje-li se s jiným čekajícím termínem, čeká a řemeslník dostane jedinou otázku, otázku srážky
- *   ({@see CollisionQuestions}, s povolením navíc zprávu); ta nahrazuje předání tahu (rozhodnutí
- *   k PR #401, srážka termínu v tahu zákazníka).
+ * - Kryje-li se s jiným čekajícím termínem, čeká a řemeslník dostane jedinou kartu, návrh řešení srážky
+ *   z myšlení ({@see CollisionResolutionContent}, #352, D1; s povolením navíc zprávu); ta nahrazuje předání
+ *   tahu (rozhodnutí k PR #401, srážka termínu v tahu zákazníka).
  * - `job_id` null: zakázku určí sdílené místo poptávky ({@see HoldScene}, #1188). Má-li zákazník jednu
  *   otevřenou zakázku, termín patří k ní; nemá-li žádnou, založí poptávku zákazníka tahu ({@see OpenEnquiry}).
  *   Název je z argumentu, zákazník a subjekt vždy z tahu. Jinou práci téhož zákazníka zakládá jen
@@ -237,21 +237,21 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
 
     /**
      * Podržení, které prošlo (i obnovené): texty ze stavu termínu. Čeká-li na řemeslníka, dostane
-     * řemeslník jedinou otázku (G1): otázku k podržení, nebo u srážky otázku srážky, kterou založí
-     * konzument logu; tu výsledek nese jako otázku zajištěnou mimo tah, aby tah nepřidal předání
+     * řemeslník jedinou otázku (G1): otázku k podržení, nebo u srážky návrh řešení, který založí myšlení
+     * probuzené událostí srážky (#352, D1 a D3); ten výsledek nese jako otázku zajištěnou mimo tah, aby tah nepřidal předání
      * (rozhodnutí k PR #401, srážka termínu v tahu zákazníka). Starší otázky tahu se stahují až po úspěšném založení karty;
      * test pro selhání založení chybí, protože šev (fake model) ho nevyvolá a `TurnQuestion` i `RequestContent` jsou final.
      */
     private function held(ToolCall $call, ToolRun $run, Result $hold, HoldRequest $request, ?string $enquiryJobId): ToolOutcome
     {
         $kept = HoldTexts::collidesWith($hold);
-        [$slots, $collision, $notice, $timezone, $picked] = CompanyContext::run($run->turn->companyId, function () use ($hold, $kept, $request, $enquiryJobId, $run): array {
+        $collision = $kept === null ? null : CollisionResolutionContent::NAME;
+        [$slots, $notice, $timezone, $picked] = CompanyContext::run($run->turn->companyId, function () use ($hold, $kept, $request, $enquiryJobId, $run): array {
             $timezone = Company::current()->timezone;
             $appointment = Appointment::query()->whereKey($hold->data['appointment_id'] ?? null)->firstOrFail();
 
             return [
                 $kept === null ? [] : app(AlternativeSlots::class)->for($appointment),
-                $kept === null ? null : app(CollisionQuestions::class)->kind($kept),
                 HoldTexts::notice($hold, $request->parts[0]->start, $timezone, $enquiryJobId, app(AssistantPersonas::class)->of($run->turn->companyId)),
                 $timezone,
                 self::pickedJob($request, $appointment->job_id, $enquiryJobId),
@@ -260,7 +260,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
         $text = HoldTexts::held($hold, $enquiryJobId, $slots, $timezone, $picked);
         $awaiting = $hold->data['state'] === AppointmentState::AwaitingTradesman->value;
         if (! $awaiting || $collision !== null) {
-            // Karta termínu (rovnou domluvený termín, otázka srážky) je jediná karta k rozhodnutí o termínu (#1181).
+            // Karta termínu (rovnou domluvený termín, návrh řešení srážky) je jediná karta k rozhodnutí o termínu (#1181).
             $this->moot->withdrawOfTurn($run->turn, DecisionTopic::WORK_DATE, $run->idempotencyKey);
 
             return new ToolOutcome($text, false, $hold->invocationId, notice: $notice, pendingQuestion: $collision, reachedTradesman: $awaiting ? self::REACHED : null);

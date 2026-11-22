@@ -52,7 +52,6 @@ final readonly class UndoMessage implements Action, ConcernsCustomer, ConfirmUnt
         if ($message->status !== OutboundStatus::Queued) {
             throw new Rejection('already_dispatched', 'Zpráva už odešla nebo se odesílá, vrátit ji nejde.', ['status' => $message->status->value]);
         }
-        // TODO(#1055): mobil po „Vrátit“ s odpovědí `unknown` zatím počítá jen s `undone` (schová zprávu, vrátí text do psaní).
         if ($message->retries_unknown) {
             StatusChange::apply($context, $message, OutboundStatus::Unknown, ['retries_unknown' => false, 'lookups' => Dispatcher::LOOKUPS]);
 

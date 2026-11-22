@@ -8,16 +8,26 @@ use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use Carbon\CarbonImmutable;
 
 /**
- * Odpověď parťáka zákazníkovi po kontrole (`reply_customer`, invariant §1.3): text napsal model,
- * fráze tvrzení doplnil kód a kontrolní volání v něm nenašlo nic bez opory. Skládá ji jen nástroj
- * `reply_customer` (hlídá architektonický test), jiný volný text parťáka ven nejde.
+ * Text parťáka zákazníkovi po kontrole (invariant §1.3): text napsal model, fráze tvrzení doplnil kód a kontrolní
+ * volání v něm nenašlo nic bez opory. Skládá ho jen nástroj, který text takhle ověřil (`reply_customer`; hlídá
+ * architektonický test), jiný volný text parťáka ven nejde. Odpověď v rozhovoru je výchozí; text, kterým se parťák
+ * ozývá sám od sebe (myšlení, #1281), je {@see initiated()}.
  */
 final readonly class CheckedReply implements OutboundContent
 {
     /**
      * @param  list<array<string, mixed>>  $claims  tvrzení odpovědi, jak je poslal model; zůstanou u ní, ať je kdo odešle zná
      */
-    public function __construct(private string $text, public array $claims = []) {}
+    public function __construct(private string $text, public array $claims = [], private bool $answering = true) {}
+
+    /**
+     * Totéž jako zpráva, kterou parťák zahajuje sám (#1281): není odpovědí tahu v rozhovoru, takže po hovoru jde psaně
+     * jako každá zahajovaná zpráva (`CustomerOutbox::send()`).
+     */
+    public function initiated(): self
+    {
+        return new self($this->text, $this->claims, false);
+    }
 
     public function text(AssistantPersona $persona): string
     {
@@ -30,10 +40,10 @@ final readonly class CheckedReply implements OutboundContent
         return false;
     }
 
-    /** Odpověď tahu v rozhovoru, stejně jako šablona předání. */
+    /** Odpověď tahu v rozhovoru, stejně jako šablona předání; zahajovaná zpráva ne. */
     public function partOfConversation(): bool
     {
-        return true;
+        return $this->answering;
     }
 
     public function author(): AuthorKind

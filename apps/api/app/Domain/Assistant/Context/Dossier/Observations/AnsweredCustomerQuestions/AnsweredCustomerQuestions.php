@@ -8,6 +8,7 @@ use App\Domain\Assistant\Context\Dossier\Observations\ObservationSource;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Subjects\HistoryEnvelope;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\RelayedAnswers;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\RelayedAnswerType;
@@ -18,14 +19,14 @@ use Illuminate\Support\Collection;
 
 /**
  * Postřeh „otázka od zákazníka předaná řemeslníkovi a jeho odpověď“ (#1216, smyčka učení #1207 zdroj 2): karta, jejíž
- * odpověď Bára zákazníkovi předává, podle stejného pravidla jako navazující tah ({@see CustomerFollowUp::relaysAnswer()}:
+ * odpověď Bára zákazníkovi předává, podle stejného pravidla jako navazující tah ({@see RelayedAnswers::toCustomer()}:
  * otázka z tahu se zákazníkem, odpověď, která se předává), a řemeslník na ni odpověděl. Poznámka od zákazníka a prosté
  * potvrzení či odmítnutí žádosti o termín sem nepatří; žádost o termín, na kterou řemeslník navrhl jiný čas nebo
  * odpověděl vlastními slovy, se předává, a tak tu je (s tlačítkem „navrhnout“ nese `answer` jen hodnotu volby). Řádek nese znění otázky pro člověka ({@see RelayedAnswerType::plainQuestion()}), jeho
  * odpověď a zprávu zákazníka, kvůli které otázka vznikla ({@see CustomerFollowUp::customerMessage()}), v obalu se
  * zdrojem ({@see HistoryEnvelope}); všechno zkrácené jako zprávy složky. Kód text nečte, jen vybírá pole.
  *
- * Dotazy: výběr volá {@see CustomerFollowUp::relaysAnswer()} na každou zodpovězenou kartu z tahu (jeden dotaz na původ
+ * Dotazy: výběr volá {@see RelayedAnswers::toCustomer()} na každou zodpovězenou kartu z tahu (jeden dotaz na původ
  * tahu na kartu), dokud nenajde `$limit` předaných; ve složce firmy je to dotaz na každou zodpovězenou otázku firmy za
  * {@see Dossier::DAYS} dní. Každý řádek pak přidá pár dotazů na zprávu zákazníka.
  * TODO(#265): původ tahů číst dávkově pro celou dávku karet, ne kartu po kartě (porada čte zodpovězené otázky celé firmy).
@@ -38,7 +39,7 @@ final readonly class AnsweredCustomerQuestions implements ObservationSource
 {
     public const string NAME = 'answered_customer_questions';
 
-    public function __construct(private SettledCards $cards, private CustomerFollowUp $followUp, private ProposalTypes $types) {}
+    public function __construct(private SettledCards $cards, private CustomerFollowUp $followUp, private ProposalTypes $types, private RelayedAnswers $relayed) {}
 
     public function name(): string
     {
@@ -51,7 +52,7 @@ final readonly class AnsweredCustomerQuestions implements ObservationSource
         if ($answered === null) {
             return [];
         }
-        $shown = $this->cards->decided($answered, $limit, fn (Collection $batch) => $batch->filter(fn (Proposal $card) => $this->followUp->relaysAnswer($card)));
+        $shown = $this->cards->decided($answered, $limit, fn (Collection $batch) => $batch->filter(fn (Proposal $card) => $this->relayed->toCustomer($card)));
 
         return array_values($shown->reverse()->map(fn (Proposal $card): array => $this->row($card, $since, $timezone))->all());
     }

@@ -13,7 +13,6 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Events\CueSubject;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\RelayedAnswers;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\RoomCustomer;
@@ -53,23 +52,7 @@ final readonly class CustomerFollowUp
         private ProposalSubjects $subjects,
         private TurnModes $modes,
         private ProposalTypes $types,
-        private RelayedAnswers $relayed,
     ) {}
-
-    /**
-     * Má Bára odpověď z karty předat zákazníkovi (#810)? Pravidlo je v modulu návrhů ({@see RelayedAnswers::toCustomer()}),
-     * podle něj budí odpověď i myšlení (#1218).
-     */
-    public function relaysAnswer(Proposal $proposal): bool
-    {
-        return $this->relayed->toCustomer($proposal);
-    }
-
-    /** Založila návrh Bára v tahu se zákazníkem (režim `customer`)? Návrh bez tahu ne. */
-    public function fromCustomerTurn(Proposal $proposal): bool
-    {
-        return $this->relayed->fromCustomerTurn($proposal);
-    }
 
     /**
      * Provede odpověď na kartě příkaz (potvrzený jiný čas podržení, #1073)? Pak tah smí vzniknout až po jeho

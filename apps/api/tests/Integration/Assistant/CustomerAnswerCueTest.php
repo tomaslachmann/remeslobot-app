@@ -10,6 +10,7 @@ use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Sources\Cue\CueSource;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventLog;
+use App\Domain\Jobs\JobCustomerRoom;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -31,6 +32,7 @@ use Tests\Support\Proposals;
  * | otázka z tahu zákazníka, odpověď se předává | podnět `event` k místnosti a myšlení nad ní (že vznikne i navazující tah zákazníka, hlídá `LearnCompanyServicesTest`) |
  * | poznámka od zákazníka z jeho tahu („Zahodit“) | podnět ne, myšlení ne (odpověď se nepředává) |
  * | oznámení z tahu zákazníka | podnět ne, myšlení ne |
+ * | žádost o termín z tahu zákazníka: prosté potvrzení / jiný čas (`propose`) | potvrzení podnět z vyřízení karty nezaloží (odpověď se nepředává), jiný čas ano |
  * | myšlení probuzené odpovědí z tahu zákazníka | podklad `tradesman_words` kontrola nedostane, odpověď předá navazující tah |
  * | myšlení probuzené odpovědí na otázku myšlení | podklad `tradesman_words` dostane (#1281 A3, beze změny) |
  *
@@ -95,6 +97,21 @@ it('odpověď z tahu zákazníka, která se nepředává, myšlení nebudí', fu
     'oznámení' => ['notice', ['text' => 'Novák poslal fotky koupelny.'], ['acknowledged' => true]],
 ]);
 
+it('žádost o termín z tahu zákazníka: prosté potvrzení myšlení nebudí, jiný čas ano', function (string $option, bool $cues) {
+    $scene = Appointments::scene($this->company, '602333444', $this->tradesman);
+    $room = (string) CompanyContext::run($this->company->id, fn () => JobCustomerRoom::of($scene->jobId));
+    $appointment = $scene->held($scene->assistant(), Appointments::slot('2026-11-12 09:00'));
+    $version = CompanyContext::run($this->company->id, fn () => $scene->load($appointment)->version);
+    $card = customerAnswered($this->company, $room, $this->tradesman, AssistantMode::Customer, 'question', ['kind' => 'appointment_request', 'appointment_id' => $appointment, 'version' => $version], ['option' => $option]);
+
+    expect(array_column(array_column(CompanyActions::events($this->company, 'proposal.settled'), 'payload'), 'outcome'))->toBe(['answered'])
+        // Jen podnět z vyřízení karty: potvrzený termín budí myšlení sám (`appointment.agreed`), to je jiný podnět.
+        ->and(customerAnswerCue($this->company, $card)?->only(['subject_type', 'subject_id']))->toBe($cues ? ['subject_type' => 'room', 'subject_id' => $room] : null);
+})->with([
+    'potvrzení' => ['confirm', false],
+    'jiný čas' => ['propose', true],
+]);
+
 it('podklad slov řemeslníka dostane jen myšlení po odpovědi na otázku myšlení, ne po předané otázce od zákazníka', function (AssistantMode $mode, bool $words) {
     $card = customerAnswered($this->company, $this->room, $this->tradesman, $mode, 'question', ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']], ['option' => 'v pátek']);
     $asking = Proposals::load($this->company, $card)->turn_id;
@@ -108,7 +125,7 @@ it('podklad slov řemeslníka dostane jen myšlení po odpovědi na otázku myš
     });
 
     expect($cues)->toBe(1)
-        ->and(array_column($facts, 'kind') === ['tradesman_words'])->toBe($words);
+        ->and(array_column($facts, 'kind'))->toBe($words ? ['tradesman_words'] : []);
 })->with([
     'otázka myšlení' => [AssistantMode::Watcher, true],
     'předaná otázka od zákazníka' => [AssistantMode::Customer, false],

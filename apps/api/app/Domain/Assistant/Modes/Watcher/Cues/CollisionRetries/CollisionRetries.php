@@ -4,7 +4,6 @@ namespace App\Domain\Assistant\Modes\Watcher\Cues\CollisionRetries;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
-use App\Domain\Actions\ConsumerActions;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Events\AppointmentRequested;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
@@ -14,14 +13,15 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueUpdated;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
+use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\Cueing;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
-use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
+use App\Domain\Proposals\Types\Notice\NoticeOnce;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Config;
 
@@ -30,23 +30,22 @@ use Illuminate\Support\Facades\Config;
  * nezůstane bez řešení jen proto, že myslící tah po události srážky kartu nezaložil (tah selhal, model řešení
  * nenavrhl). Podržení, které čeká na řemeslníka, nemá `hold_expiring`, takže jiný podnět by nepřišel.
  *
- * Po `appointment.requested` se srážkou založí nad týmž subjektem odložené podněty `timer` po
- * `assistant.cues.collision_retry_minutes` ({@see CollisionRetry}): dva pokusy myšlení a poslední, který už nebudí.
- * Podržení, které čeká na řemeslníka, má lhůtu (`hold_expires_at`, `ExpireHold`), po které se uvolní; poslední pokus
- * proto přijde nejpozději `assistant.cues.collision_notice_reserve_minutes` před nejbližší lhůtou podržení srážky
- * (review #1343, upřesnění k 4c). Oznámení dostane řemeslník i bez povolení oblasti.
- * Jestli pokus pustit, rozhoduje stráž `collision_retry` (modul v registru stráží podnětů): když mezitím karta srážky vznikla nebo srážka
- * skončila, podnět zahodí. Když zahodí poslední pokus, protože karta pořád není, řemeslník dostane oznámení
- * stávající cestou (`notice` k termínu): věta z kódu, bez návrhu řešení. Klíče jsou z ID události a podnětu,
- * takže opakované zpracování nic nezdvojí.
+ * Po `appointment.requested` se srážkou založí nad týmž subjektem odložené podněty `timer` ({@see CollisionRetry}):
+ * pokusy myšlení a závěrečnou kontrolu, která už nebudí. Podržení, které čeká na řemeslníka, má lhůtu
+ * (`hold_expires_at`, `ExpireHold`), po které se uvolní; závěrečná kontrola proto přijde s rezervou
+ * `assistant.cues.collision_notice_reserve_minutes` před nejbližší lhůtou podržení srážky, a když je lhůta moc blízko,
+ * zbude jen ona (review #1345, S1).
+ * Jestli pokus pustit, rozhoduje stráž `collision_retry` (modul v registru stráží podnětů): když mezitím srážku
+ * vyřešila karta, srážka skončila nebo ji nese novější událost, řadu zahodí. Když zahodí závěrečnou kontrolu, protože
+ * karta pořád není, řemeslník dostane oznámení stávající cestou (`notice` k termínu, {@see CollisionNotice}), i bez
+ * povolení oblasti. Klíč oznámení je z dvojice termínů, takže k jedné srážce přijde jednou (S3).
  */
 final readonly class CollisionRetries implements Consumer
 {
-    public const string NOTICE = 'Dva čekající termíny se kryjí a čekají na tvoje rozhodnutí; návrh řešení srážky nevznikl.';
-
     public function __construct(
         private Actions $actions,
-        private ConsumerActions $consumerActions,
+        private NoticeOnce $notices,
+        private AssistantPersonas $personas,
         private EventTypes $types,
         private EventLog $events,
     ) {}
@@ -74,21 +73,20 @@ final readonly class CollisionRetries implements Consumer
     {
         $type = $this->types->named($event->type);
         $subject = $type instanceof Cueing ? $type->cueSubject($event) : null;
-        if (! is_string($event->payload['collides_with_appointment_id'] ?? null) || $subject === null) {
+        $other = $event->payload['collides_with_appointment_id'] ?? null;
+        if (! is_string($other) || $subject === null) {
             return;
         }
         $timezone = Company::current()->timezone;
-        $deadline = Appointment::query()->whereIn('id', [$event->aggregateId, $event->payload['collides_with_appointment_id']])
-            ->where('state', AppointmentState::AwaitingTradesman)->whereNotNull('hold_expires_at')->min('hold_expires_at');
         $times = CollisionRetry::dueTimes(
             CarbonImmutable::now(),
             Config::integer('assistant.cues.collision_retry_minutes'),
-            is_string($deadline) ? CarbonImmutable::parse($deadline) : null,
+            Config::integer('assistant.cues.collision_retry_min_minutes'),
+            self::deadline($event->aggregateId, $other),
             Config::integer('assistant.cues.collision_notice_reserve_minutes'),
         );
 
-        foreach ($times as $i => $dueAt) {
-            $attempt = $i + 1;
+        foreach ($times as $attempt => $dueAt) {
             $this->actions->run(Actor::system($event->companyId), new RecordCue(
                 $subject->type,
                 $subject->id,
@@ -105,10 +103,25 @@ final readonly class CollisionRetries implements Consumer
         $sourceRef = AssistantCue::query()->whereKey($event->aggregateId)->value('source_ref');
         $retry = is_string($sourceRef) ? CollisionRetry::of($sourceRef) : null;
         $collision = $retry === null ? null : $this->events->findById($retry->eventId);
-        if ($collision === null) {
+        $other = $collision?->payload['collides_with_appointment_id'] ?? null;
+        if ($collision === null || ! is_string($other)) {
             return;
         }
-        $key = "appointment:{$collision->aggregateId}:collision_unresolved:{$event->aggregateId}";
-        $this->consumerActions->run(Actor::system($event->companyId), new RaiseProposal('notice', AppointmentSubject::NAME, $collision->aggregateId, ['text' => self::NOTICE], $key), $key);
+        $pair = [$collision->aggregateId, $other];
+        sort($pair);
+        $this->notices->raise($event->companyId, AppointmentSubject::NAME, $collision->aggregateId, "appointments:{$pair[0]}:{$pair[1]}:collision_unresolved", fn (): string => CollisionNotice::text(
+            $this->personas->of($event->companyId)->tradesmanAddress,
+            self::deadline(...$pair),
+            Company::current()->timezone,
+        ));
+    }
+
+    /** Nejbližší lhůta podržení z dvojice, které čeká na řemeslníka; `null`, když žádné takové není. */
+    private static function deadline(string $appointmentId, string $otherId): ?CarbonImmutable
+    {
+        $deadline = Appointment::query()->whereIn('id', [$appointmentId, $otherId])
+            ->where('state', AppointmentState::AwaitingTradesman)->whereNotNull('hold_expires_at')->min('hold_expires_at');
+
+        return is_string($deadline) ? CarbonImmutable::parse($deadline) : null;
     }
 }

@@ -67,6 +67,9 @@ final class WatcherServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->when(CueTrigger::class)->needs('$preparations')->giveTagged(self::CUE_PREPARATIONS);
+        // Pořadí je pořadí dotazu ({@see CueGuards::admit()}, první verdikt vyhrává). `CollisionRetryGuard` je první: závěrečná
+        // kontrola srážky musí skončit `collision_unresolved` (oznámení řemeslníkovi) dřív, než ji úsporný režim zahodí
+        // nebo strop sloučí do porady (#352, review #1345, S2; hlídá `CollisionRetriesTest`).
         $this->app->tag([CollisionRetryGuard::class, ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, EveningBriefingGuard::class, SpendingCapGuard::class, SoftCapBatchGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class, CustomerStepGuard::class], self::CUE_GUARDS);
         CueGuards::bind($this->app, self::CUE_GUARDS);
         // Složka myslícího tahu: subjekty a zdroje otevřených věcí; konstanty registrů zůstávají u modulu tahu.

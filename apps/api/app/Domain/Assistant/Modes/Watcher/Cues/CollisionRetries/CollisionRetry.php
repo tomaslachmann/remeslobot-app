@@ -6,9 +6,9 @@ use Carbon\CarbonImmutable;
 
 /**
  * Pokus o kartu srážky (#352, část 4c): kolikátý odložený podnět po události srážky `appointment.requested` to je.
- * Pokusy `1…ATTEMPTS` budí myšlení znovu, poslední (`ATTEMPTS + 1`) už nebudí a jen řekne, že karta nevznikla.
- * Pokusy jdou po stejném odstupu ({@see self::dueTimes()}) a poslední vždy s rezervou před lhůtou podržení, ať se
- * podržení neuvolní tiše (upřesnění orchestrátora k 4c v review #1343).
+ * Pokusy `1…ATTEMPTS` budí myšlení znovu, závěrečná kontrola (`ATTEMPTS + 1`) už nebudí a jen ověří, že karta je.
+ * Časy jsou v okně od události do lhůty podržení mínus rezerva ({@see self::dueTimes()}), ať se podržení neuvolní
+ * tiše (upřesnění orchestrátora k 4c v review #1343).
  * Zapisuje se do `source_ref` podnětu jako `{event_id}:collision_retry:{attempt}`: tentýž pokus podruhé
  * nevznikne (UNIQUE `company_id`, `kind`, `source_ref`).
  */
@@ -35,24 +35,31 @@ final readonly class CollisionRetry
     }
 
     /**
-     * Časy pokusů `1…ATTEMPTS + 1` od `$from`: po `$minutes`, ale poslední nejpozději `$reserveMinutes` před `$deadline`
-     * (lhůta nejbližšího podržení srážky, které čeká na řemeslníka); když se pokusy nevejdou, rozloží se rovnoměrně do
-     * zbylé doby, a když už žádná nezbývá, přijdou hned.
+     * Časy pokusů podle čísla pokusu, od `$from`. Okno sahá do `$deadline` mínus `$reserveMinutes` (lhůta nejbližšího
+     * podržení srážky, které čeká na řemeslníka), bez lhůty na `ATTEMPTS + 1` odstupů po `$minutes`. Když se do okna
+     * vejdou všechny pokusy aspoň po `$minMinutes`, jdou rovnoměrně po `$minutes`, nejvýš do konce okna. Jinak zbude
+     * jen závěrečná kontrola v polovině okna, nejdřív za `$minMinutes`: nikdy není splatná v tahu, který budí sama
+     * událost srážky, takže myšlení dostane aspoň jednu šanci kartu založit (review #1345, S1).
      *
-     * @return list<CarbonImmutable>
+     * @return array<int, CarbonImmutable> čas podle čísla pokusu
      */
-    public static function dueTimes(CarbonImmutable $from, int $minutes, ?CarbonImmutable $deadline, int $reserveMinutes): array
+    public static function dueTimes(CarbonImmutable $from, int $minutes, int $minMinutes, ?CarbonImmutable $deadline, int $reserveMinutes): array
     {
         $count = self::ATTEMPTS + 1;
-        $span = $minutes * 60 * $count;
-        if ($deadline !== null) {
-            $span = max(0, min($span, $deadline->subMinutes($reserveMinutes)->getTimestamp() - $from->getTimestamp()));
+        $window = $deadline === null ? $minutes * 60 * $count : $deadline->subMinutes($reserveMinutes)->getTimestamp() - $from->getTimestamp();
+        if ($window < $minMinutes * 60 * $count) {
+            return [$count => $from->addSeconds(max(intdiv($window, 2), $minMinutes * 60))];
+        }
+        $span = min($minutes * 60 * $count, $window);
+        $times = [];
+        foreach (range(1, $count) as $attempt) {
+            $times[$attempt] = $from->addSeconds(intdiv($span * $attempt, $count));
         }
 
-        return array_map(fn (int $attempt) => $from->addSeconds(intdiv($span * $attempt, $count)), range(1, $count));
+        return $times;
     }
 
-    /** Poslední pokus myšlení nebudí: když karta pořád není, řemeslník dostane oznámení. */
+    /** Závěrečná kontrola myšlení nebudí: když karta pořád není, řemeslník dostane oznámení. */
     public function exhausted(): bool
     {
         return $this->attempt > self::ATTEMPTS;

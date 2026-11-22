@@ -17,8 +17,11 @@ return [
         'customer_step_minutes' => (int) env('ASSISTANT_CUES_CUSTOMER_STEP_MINUTES', 60),
         // Odstup pokusů o kartu srážky po události srážky, když karta nevznikla (#352, část 4c).
         'collision_retry_minutes' => (int) env('ASSISTANT_CUES_COLLISION_RETRY_MINUTES', 30),
-        // Rezerva posledního pokusu (oznámení řemeslníkovi) před lhůtou podržení srážky, které čeká na řemeslníka.
-        'collision_notice_reserve_minutes' => (int) env('ASSISTANT_CUES_COLLISION_NOTICE_RESERVE_MINUTES', 60),
+        // Nejkratší odstup pokusu od události srážky i mezi pokusy: první tah myšlení má doběhnout dřív.
+        'collision_retry_min_minutes' => (int) env('ASSISTANT_CUES_COLLISION_RETRY_MIN_MINUTES', 5),
+        // Rezerva závěrečné kontroly (oznámení řemeslníkovi) před lhůtou podržení srážky, které čeká na řemeslníka;
+        // řemeslník po oznámení ještě stihne rozhodnout (review #1345, L3).
+        'collision_notice_reserve_minutes' => (int) env('ASSISTANT_CUES_COLLISION_NOTICE_RESERVE_MINUTES', 120),
     ],
     'revisit' => [
         'min_minutes' => (int) env('ASSISTANT_REVISIT_MIN_MINUTES', 5),

@@ -69,6 +69,7 @@ final readonly class AppointmentItems implements OpenItemSource
 
         return [
             'waiting_for' => $side->value,
+            // Čekající termín lhůtu má vždy (`appointments_hold_check`); podmínka je jen pro typ sloupce.
             ...($appointment->hold_expires_at === null ? [] : ['confirm_by' => IsoTimeRange::instantIn($appointment->hold_expires_at, $timezone)]),
             'hold_extended' => $appointment->hold_extended_at !== null,
         ];

@@ -2,11 +2,14 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\QuoteClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Company\Company;
+use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\EditQuote;
@@ -76,9 +79,17 @@ function quoteClaimQuote(Company $company, string $personId, ?QuoteContent $cont
     return $id;
 }
 
-function quoteClaimContent(int $unitPrice = 35000, string $vatMode = 'non_payer', ?string $vatCode = null, ?string $validUntil = '2026-12-05'): QuoteContent
+function quoteClaimContent(int $unitPrice = 35000, string $vatMode = 'non_payer', ?string $vatCode = null, ?string $validUntil = '2026-12-05', PaymentMethod $paymentMethod = PaymentMethod::Cashless): QuoteContent
 {
-    return new QuoteContent([new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, $unitPrice, $vatMode, $vatCode, 'said')], 'net', '2026-11-05', $validUntil);
+    return new QuoteContent([new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, $unitPrice, $vatMode, $vatCode, 'said')], 'net', '2026-11-05', $validUntil, $paymentMethod);
+}
+
+/** Zakázka nabídky čeká na kontrolu řemeslníka (#738): Bára na ni u zákazníka nenaváže. */
+function quoteClaimUnderReview(Company $company, string $room, string $id): string
+{
+    Proposals::send($company, new RaiseProposal('notice', 'room', $room, ['text' => 'Zakázka ke kontrole.'], JobsUnderReview::key(Quotes::load($company, $id)->job_id)));
+
+    return $id;
 }
 
 function quoteClaimState(Company $company, string $id, string $state): void
@@ -150,6 +161,8 @@ it('částku a platnost skládá kód podle nabídky', function (Closure $conten
     expect(array_column(Turns::outbound($company, $room), 'body'))->toBe(["Nabídka vychází na {$phrase}."]);
 })->with([
     'plátce: částka s daní a „s DPH“' => [fn () => quoteClaimContent(vatMode: 'standard', vatCode: 'standard'), null, '8 470 Kč s DPH s platností do 5. prosince'],
+    'přenesená daňová povinnost: daň odvede zákazník, „bez DPH“' => [fn () => quoteClaimContent(vatMode: 'reverse_charge_92e'), null, '7 000 Kč bez DPH s platností do 5. prosince'],
+    'hotově s haléři: částka k úhradě po zaokrouhlení, ne součet' => [fn () => quoteClaimContent(35033, paymentMethod: PaymentMethod::Cash), null, '7 007 Kč s platností do 5. prosince'],
     'bez platnosti jen částka' => [fn () => quoteClaimContent(validUntil: null), null, '7 000 Kč'],
     'platnost končí dnes: ještě platí' => [fn () => quoteClaimContent(validUntil: '2026-11-23'), null, '7 000 Kč s platností do 23. listopadu'],
     'schválená: částka bez platnosti' => [fn () => quoteClaimContent(), Quote::ACCEPTED, '7 000 Kč'],
@@ -158,7 +171,7 @@ it('částku a platnost skládá kód podle nabídky', function (Closure $conten
 
 it('nabídka bez opory se zákazníkovi neřekne ani s povolením: tah skončí předáním', function (Closure $quote) {
     [$company, $room, $person] = quoteClaimRoom();
-    $id = $quote($company, $person);
+    $id = $quote($company, $person, $room);
     GrantedAreas::install(true);
     $model = FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => $id]]), Reply::withText('Tohle se už nezavolá.')]);
 
@@ -182,6 +195,20 @@ it('nabídka bez opory se zákazníkovi neřekne ani s povolením: tah skončí 
         return $id;
     }],
     'po dni platnosti' => [fn (Company $company, string $person) => quoteClaimQuote($company, $person, quoteClaimContent(validUntil: '2026-11-22'))],
+    'den po platnosti krátce po půlnoci v pásmu firmy (v UTC je ještě den platnosti)' => [function (Company $company, string $person) {
+        $id = quoteClaimQuote($company, $person);
+        test()->travelTo(CarbonImmutable::parse('2026-12-06 00:30', 'Europe/Prague'));
+
+        return $id;
+    }],
+    'verze bez celočíselné částky k úhradě' => [function (Company $company, string $person) {
+        $id = quoteClaimQuote($company, $person, send: false);
+        CompanyActions::run($company, new RunStatement("update quote_revisions set totals = totals - 'payable' where quote_id = ?", [$id]));
+        expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
+
+        return $id;
+    }],
+    'nabídka zakázky ke kontrole řemeslníka (#738)' => [fn (Company $company, string $person, string $room) => quoteClaimUnderReview($company, $room, quoteClaimQuote($company, $person))],
     'vymyšlená' => [fn () => '0190a0a0-0000-7000-8000-000000000001'],
     'bez platného id' => [fn () => 'nesmysl'],
     'nabídka jiného zákazníka téže firmy' => [fn (Company $company) => quoteClaimQuote($company, People::create($company, 'Jana Dvořáková', '602111222'))],

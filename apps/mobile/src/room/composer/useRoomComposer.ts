@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { IdempotentWrite } from '@/api/idempotency/IdempotentWrite';
 import { isRejection, isTemporaryFailure, rejectionOf, type Rejection } from '@/api/rejection';
 import { roomTexts } from '@/room/roomTexts';
-import type { RoomHistory } from '@/room/history/RoomHistory';
+import type { RoomHistory } from '@/room/history/useRoomHistory';
 import type { Room, RoomMessage } from '@/room/history/roomSource';
 import { undoResultOf } from '@/room/messages/undo/undoResults';
 import { hasText } from '@/ui/bar/field/hasText';

@@ -1,7 +1,8 @@
 import { useInfiniteQuery, type QueryKey } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
+import { throwUnlessRejection } from '@/query/throwUnlessRejection';
 import { useServices } from '@/services/ServicesContext';
-import { throwUnlessRejection, useDrawerKey, useFailureMessage } from '../source/useDrawerRead';
+import { useDrawerKey, useFailureMessage } from '../source/useDrawerRead';
 import { apiRecordSource, recordsKeyTail, type RecordFilters, type RecordRow } from './recordSource';
 
 /**

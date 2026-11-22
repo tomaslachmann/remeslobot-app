@@ -6,10 +6,10 @@ use App\Domain\Sms\SmsSender;
 use App\Domain\Users\SignIn\SignInOrigin;
 use App\Domain\Users\SignIn\SignInRejected;
 use App\Domain\Users\SignInSettings;
+use App\Support\Codes\OneTimeCode;
 use App\Support\Database\Transaction;
 use App\Support\Time\DatabaseTime;
 use Closure;
-use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use stdClass;
@@ -37,7 +37,7 @@ final readonly class PhoneCodes
         PhoneNumbers::assertTextable($phone);
         $phoneHash = $this->hash('phone', $phone);
         $digits = SignInSettings::positive('code.digits');
-        $code = str_pad((string) random_int(0, 10 ** $digits - 1), $digits, '0', STR_PAD_LEFT);
+        $code = OneTimeCode::generate($digits);
 
         Transaction::run(function () use ($phoneHash, $code, $origin) {
             $row = $this->row($phoneHash, create: true) ?? throw new \LogicException('Záznam kódu chybí.');
@@ -91,8 +91,8 @@ final readonly class PhoneCodes
             }
             $locks = $this->locks->acquire($this->lockKeys($phoneHash, $origin));
             $this->locks->assertUnlocked($locks);
-            $valid = is_string($row->code_hash) && DatabaseTime::parse($row->expires_at)?->isFuture() === true
-                && hash_equals($row->code_hash, $this->hash('code', $phoneHash.':'.$code));
+            $valid = DatabaseTime::parse($row->expires_at)?->isFuture() === true
+                && OneTimeCode::matches(is_string($row->code_hash) ? $row->code_hash : null, 'code', $phoneHash.':'.$code);
             if (! $valid) {
                 [$rejection, $invalidateCode] = $this->locks->fail($locks);
                 if ($invalidateCode) {
@@ -150,6 +150,6 @@ final readonly class PhoneCodes
 
     private function hash(string $purpose, string $value): string
     {
-        return hash_hmac('sha256', "{$purpose}:{$value}", Config::string('app.key'));
+        return OneTimeCode::hash($purpose, $value);
     }
 }

@@ -51,12 +51,15 @@ final readonly class PortalStepController
         $subject = $request->string('subject')->toString();
         // Rozepsaný platný text se po odmítnutí vrátí do formuláře své nabídky, ať se neztratí (jako na výloze).
         $draft = $text === null ? [] : ['subject' => $subject, 'text' => $text];
+        // Kód před přijetím nabídky (#274 část E) ověří krok; tady jen bez okrajových mezer.
+        $code = $request->exists('code') ? $request->string('code')->trim()->toString() : null;
         $input = new PortalStepInput(
             $subject,
-            'portal:'.$key,
+            PortalStepInput::actionKey($key),
             $request->integer('version'),
             $during,
             $text,
+            $code,
         );
         try {
             $result = $this->requests->run($token, $request->string('step')->toString(), $input);

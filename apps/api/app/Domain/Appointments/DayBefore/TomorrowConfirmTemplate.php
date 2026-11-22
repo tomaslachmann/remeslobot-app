@@ -31,10 +31,10 @@ final readonly class TomorrowConfirmTemplate extends MessageTemplate
         return self::NAME;
     }
 
-    /** Připomenutí domluveného termínu: nic nového neslibuje (#227). Tvrzení musí být domluvený termín, hlídá to ten, kdo šablonu posílá. */
-    public function neutral(): bool
+    /** Připomenutí domluveného termínu: nic nového neslibuje, je neutrální (#227). Tvrzení musí být domluvený termín, hlídá to ten, kdo šablonu posílá. */
+    public function area(): ?string
     {
-        return true;
+        return null;
     }
 
     public function requires(): array

@@ -16,8 +16,10 @@ use App\Domain\Assistant\StepLog\RejectedCallSteps;
 use App\Domain\Assistant\Tools\NotesTool;
 use App\Domain\Assistant\Tools\OpensEnquiry;
 use App\Domain\Assistant\Tools\OwnAttemptLimit;
+use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TurnNotice;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Proposals\TurnKey;
@@ -32,6 +34,8 @@ use Illuminate\Support\Facades\Event;
  * zápisový dostane uložený výsledek z `Actions::run`. Chybějící krok `tool_result` se doplní.
  * Co volání podává (blok, odpověď po kontrole), předá režim ({@see TurnMode::handOver()}) se stejným
  * klíčem. Do kroku `tool_result` a modelu jde výsledek, který režim vrátí: když předání odmítli, chyba.
+ * Odložené oznámení řemeslníkovi ({@see PendingNotice}, „proveď a oznam“) se založí až po předání a jen
+ * když předání neskončilo chybou (#227); obnovený tah ho pod klíčem volání nezaloží podruhé ({@see TurnNotice}).
  * Týká-li se výsledek člověka nebo zakázky, Báře se k němu vybaví, co o nich ví ({@see TouchedMemories}).
  * Příkaz, který `Actions::run` odmítl, je v deníku krok „zahodil“ ({@see RejectedCallSteps}).
  *
@@ -63,6 +67,7 @@ final readonly class ToolCalls
         private RejectedCallSteps $rejected,
         private TurnTools $tools,
         private RepeatedCallGuard $repeats,
+        private TurnNotice $notice,
     ) {}
 
     /**
@@ -165,8 +170,9 @@ final readonly class ToolCalls
         $started = hrtime(true);
         $key = TurnKey::call($turn->id, $replySeq, $index);
         $actor = $mode->actor($turn)->under($verdict->ceiling);
-        $outcome = $this->decisions->get($verdict->decision)->apply($call, new ToolRun($turn, $key, $actor), $verdict);
-        $outcome = $mode->handOver($turn, $key, $outcome);
+        $run = new ToolRun($turn, $key, $actor);
+        $decided = $this->decisions->get($verdict->decision)->apply($call, $run, $verdict);
+        $outcome = $this->notified($call, $run, $decided->pendingNotice, $mode->handOver($turn, $key, $decided));
 
         if ($steps->hasResult($replySeq, $index)) {
             return [$outcome, $this->memories->again($turn, $steps->recalledAt($replySeq, $index))];
@@ -181,6 +187,19 @@ final readonly class ToolCalls
         }
 
         return [$outcome, $memory];
+    }
+
+    /**
+     * Předaný výsledek `$outcome` s oznámením `$pending` založeným po předání; chyba předání (zpráva neodešla)
+     * oznámení nezaloží. Rozhoduje jen to, jestli výsledek oznámení nese, ne nástroj ani režim.
+     */
+    private function notified(ToolCall $call, ToolRun $run, ?PendingNotice $pending, ToolOutcome $outcome): ToolOutcome
+    {
+        if ($pending === null || $outcome->isError) {
+            return $outcome;
+        }
+
+        return $outcome->notified($this->notice->tell($call, $run, $pending->text, PendingNotice::WHAT, $pending->subject));
     }
 
     private function result(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome, ?string $memory): ToolResult

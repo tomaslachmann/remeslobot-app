@@ -14,6 +14,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Sources\Cue\CueSource;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
+use App\Domain\Assistant\Tools\TextQuestion\OneCardPerTopic;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\SettlementOutcome;
@@ -44,6 +45,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | otázka s příkazem, který po odpovědi neprošel (`failed`), slova na kartě má | myšlení se probudí, podklad `tradesman_words` se nedá |
  * | otázka Hlídače z dřívějšího zamyšlení u řemeslníka pořád čeká | podklad `tradesman_question` s jejím zněním: „zeptala jsem se, ozvu se“ má oporu; otázku z tahu zákazníka podklad nenese |
  * | otázka položená v témž zamyšlení a další z dřívějška | každá v podkladech jednou |
+ * | tah se zeptá k tématu, ke kterému karta z dřívějška čeká (odkaz místo nové karty) | karta je v podkladech jednou |
  * | karta s časem (`appointment_time`) zodpovězená vlastními slovy | `question` v podkladu je znění pro člověka (`plainQuestion`), bez „confirm“ a ID termínu |
  * | řemeslník ťukl na možnost z karty | podklad nese možnost i otázku, na kterou odpovídal |
  * | kontrola najde, co řemeslník neřekl | nic neodejde |
@@ -233,9 +235,8 @@ it('otázka Hlídače z dřívějšího zamyšlení pořád čeká: kontrola dos
     $model = relayThought($this->company, $this->room, [relayCall('Zeptala jsem se pana Hájka a ozvu se vám.'), ReplyTurns::checkPasses()]);
 
     $asked = checkFactsOf($model, ClaimCheck::TRADESMAN_QUESTION);
-    expect($asked)->toHaveCount(1)
-        ->and($asked[0])->toMatchArray(['id' => $this->question, 'question' => 'Kdy můžeš k Novákům?'])
-        ->and(array_keys($asked[0]))->toBe(['id', 'created_at', 'question'])
+    // Stejný tvar a klíče jako u otázky z téhož tahu; čas založení karty v pásmu firmy, možnosti karty ne.
+    expect($asked)->toBe([['id' => $this->question, 'created_at' => '2026-11-09T10:00:00+01:00', 'text' => 'Kdy můžeš k Novákům?']])
         ->and(RecordingOutbound::$sent)->toHaveCount(1);
 });
 
@@ -250,5 +251,26 @@ it('otázka položená v témž zamyšlení a další z dřívějška: každá j
     $asked = checkFactsOf($model, ClaimCheck::TRADESMAN_QUESTION);
     expect($asked)->toHaveCount(2)
         ->and(array_unique(array_column($asked, 'id')))->toHaveCount(2)
-        ->and(array_values(array_filter([...array_column($asked, 'text'), ...array_column($asked, 'question')])))->toEqualCanonicalizing(['Mám Novákovi slíbit čtvrtek?', 'Kdy můžeš k Novákům?']);
+        ->and(array_column($asked, 'text'))->toEqualCanonicalizing(['Mám Novákovi slíbit čtvrtek?', 'Kdy můžeš k Novákům?']);
+});
+
+it('otázka k tématu, ke kterému karta z dřívějška už čeká: tah na ni odkáže a v podkladech je jednou', function () {
+    plainCue($this->company, $this->room);
+    relayThought($this->company, $this->room, [
+        Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'discount', 'question' => 'Mám Novákovi dát slevu deset procent?'], id: 'call_ask'),
+        Reply::withText('Zeptala jsem se.'),
+    ]);
+    $discount = array_values(array_filter(Outbound::proposals($this->company), fn ($card) => ($card->payload['topic_kind'] ?? null) === 'discount'))[0]->id;
+    Outbound::at('2026-11-09 12:00');
+    plainCue($this->company, $this->room);
+
+    $model = relayThought($this->company, $this->room, [
+        Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'discount', 'question' => 'Dáme Novákovi tu slevu?'], id: 'call_again'),
+        relayCall('Zeptala jsem se pana Hájka a ozvu se vám.'), ReplyTurns::checkPasses(),
+    ]);
+
+    $ids = array_column(checkFactsOf($model, ClaimCheck::TRADESMAN_QUESTION), 'id');
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(Str::before(OneCardPerTopic::ALREADY_DECIDING, '%s'))
+        ->and($ids)->toEqualCanonicalizing([$this->question, $discount])
+        ->and(array_filter(Outbound::proposals($this->company), fn ($card) => ($card->payload['topic_kind'] ?? null) === 'discount'))->toHaveCount(1);
 });

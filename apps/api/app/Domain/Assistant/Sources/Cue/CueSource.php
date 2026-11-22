@@ -123,7 +123,7 @@ final readonly class CueSource implements TurnSource
      * s příkazem, který po odpovědi neprošel (`failed`, třeba termín, který se kvůli kolizi nepodržel), slova na kartě
      * má dál, ale systém je právě odmítl provést, takže oporou nejsou (review #1350 S1); stejné pravidlo má navazující
      * tah v rozhovoru (`FollowUpTrigger::relayedNow()`). Podněty slité do porady se nepočítají, porada zákazníkovi nepíše.
-     * Před nimi jdou otázky z dřívějších zamyšlení, které u řemeslníka pořád čekají ({@see AskedByThinking}).
+     * Před nimi jdou otázky myšlení, které u řemeslníka pořád čekají a tah je kontrole nedává sám ({@see AskedByThinking}).
      *
      * TODO(#1281): podklad platí jen v zamyšlení, které odpověď probudila. Když v něm zpráva neodejde (záloha tahu,
      * došly pokusy, přeověření ji stáhne), další zamyšlení odpověď vidí jen ve složce, kontrola ji zamítne a Hlídač se
@@ -131,8 +131,9 @@ final readonly class CueSource implements TurnSource
      */
     public function checkFacts(AssistantTurn $turn): array
     {
-        // Otázky, které u řemeslníka čekají z dřívějších zamyšlení; z kontejneru až tady (původ tahu závisí na registru režimů).
-        $facts = app(AskedByThinking::class)->before($turn);
+        // Otázky myšlení, které u řemeslníka čekají a tah je kontrole nedává sám; z kontejneru až tady (původ tahu
+        // závisí na registru režimů).
+        $facts = app(AskedByThinking::class)->waiting($turn);
         foreach (AssistantCue::query()->where('turn_id', $turn->id)->orderBy('due_at')->orderBy('id')->get() as $cue) {
             $event = $this->events->findById($cue->source_ref);
             $answered = $event !== null && $event->is(ProposalSettled::class) && ($event->payload['outcome'] ?? null) === SettlementOutcome::Answered->value;

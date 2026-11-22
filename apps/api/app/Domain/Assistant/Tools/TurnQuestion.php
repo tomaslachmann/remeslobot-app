@@ -210,8 +210,23 @@ final readonly class TurnQuestion
         // Jen otázky položené tímto tahem: znění otázky odjinud tah znát nesmí (zakladatel: „Text jen z tahů zákazníka“).
         $payloads = CompanyContext::run($turn->companyId, fn () => Proposal::query()->whereIn('id', array_column($asked, 'id'))->where('turn_id', $turn->id)->get(['id', 'payload'])->mapWithKeys(fn (Proposal $question) => [$question->id => $question->payload])->all());
 
-        // Příznak nahrazení je pokyn pro tah (#221), kontrole odpovědi nic nedokládá.
-        return array_map(fn (array $question) => [...array_diff_key($question, ['replaceable' => true]), ...$this->asking($question, $payloads)], $asked);
+        return $this->described($asked, $payloads);
+    }
+
+    /**
+     * Obsah podkladu `tradesman_question` z otázek v podobě, jakou smí tah znát ({@see PendingQuestions::view()}):
+     * `id`, čas a text, když ho tah vidí; k otázce bez textu, jejíž obsah `$payloads` tah číst smí, znění pro člověka
+     * (`question`, {@see self::asking()}). Jedno složení pro každého, kdo kontrole říká, na co se Bára řemeslníka
+     * zeptala: otázky tahu ({@see self::askedContents()}) i otázky myšlení z dřívějška (#1281, review #1350 L2).
+     * Příznak nahrazení je pokyn pro tah (#221), kontrole nic nedokládá.
+     *
+     * @param  list<array<string, mixed>>  $viewed
+     * @param  array<string, array<string, mixed>>  $payloads  obsah otázek podle ID, které tah smí číst
+     * @return list<array<string, mixed>>
+     */
+    public function described(array $viewed, array $payloads): array
+    {
+        return array_map(fn (array $question) => [...array_diff_key($question, ['replaceable' => true]), ...$this->asking($question, $payloads)], $viewed);
     }
 
     /**

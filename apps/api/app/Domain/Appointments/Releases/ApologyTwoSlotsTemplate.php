@@ -22,8 +22,7 @@ use Carbon\CarbonImmutable;
  *
  * Drží se okna firmy (výchozí) a platí do začátku dřívějšího z nabízených časů.
  *
- * TODO(#231): `AlternativeSlots` vrací 0–2 časy; co zákazníkovi poslat, když dva jiné časy nejsou
- * (hlavně po slibu ze `still_confirming`), rozhodne #231.
+ * Když dva jiné časy nejsou (`AlternativeSlots` vrací 0–2), posílá myšlení {@see ApologyNoSlotsTemplate} (#231 část 4).
  */
 final readonly class ApologyTwoSlotsTemplate extends MessageTemplate
 {

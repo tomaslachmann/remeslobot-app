@@ -23,15 +23,18 @@ use LogicException;
  * kandidáti návrhu přiřazení, diktování, Šuplík) nebo přesměrují ({@see self::currentId()}: ID z výsledku nástroje
  * i filtr záznamů podle člověka).
  *
- * TODO(#1113): než D zapojí sloučení, musí to platit všude (rozhodnutí koordinátora 21. 11. 2026, dnes to
- * nenastane, `MergePersons` nikdo nevolá):
- * - Zápisy přes ID sloučeného člověka se odmítnou kódem `person_merged`, nepřesměrují se, a to ve všech
- *   modulech (lidé, místnosti i `AssignRoom`, zakázky, paměť, pravidla s rozsahem člověka). Vložení
- *   s odkazem na člověka souběžné se sloučením musí počkat na zámek člověka, nebo skončit odmítnutím.
- * - Záznam o tom, co už odešlo, se přesměruje na výsledného: nabídnuté časy (`RecordTimeOffers`,
- *   `UnmergedPerson::shareCurrent`, rozhodnutí v #1113).
- * - Výjimky se přesměrují na výsledného člověka: zápisy Báry přes `PersonTargets::certain` (`name_person`,
- *   `remember`, `draft_customer_message`, rozhodnutí v #1113) a příchozí zprávy a výloha (D4).
+ * Zápisy přes ID sloučeného člověka se odmítnou kódem `person_merged`, nepřesměrují se (rozhodnutí koordinátora
+ * 21. 11. 2026): dnes v modulech lidé, místnosti, zakázky, paměť, soubory a dohody s rozsahem člověka
+ * ({@see UnmergedPerson}). Vložení s odkazem na člověka souběžné se sloučením počká na zámek člověka.
+ *
+ * Výjimky se přesměrují na výsledného člověka (rozhodnutí v #1113):
+ * - záznam o tom, co už odešlo: nabídnuté časy (`RecordTimeOffers`, `UnmergedPerson::shareCurrent`);
+ * - odchozí zpráva do místnosti sloučeného (`QueueMessage`, za přesměrováním místnosti);
+ * - zápisy Báry přes `PersonTargets::certain` (`name_person`, `remember`, `draft_customer_message`).
+ *
+ * TODO(#1113): D4 přesměruje i příchozí zprávy a výlohu a doplní Contacts (`contact_questions.person_id`): krok
+ * sloučení pro otázky u soukromých kontaktů a stráž v `ResolveContactConflict`. Teprve pak D5 zapojí sloučení
+ * (dnes `MergePersons` nikdo nevolá).
  *
  * @property string $id
  * @property string $company_id

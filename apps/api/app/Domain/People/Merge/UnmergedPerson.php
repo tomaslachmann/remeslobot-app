@@ -44,6 +44,18 @@ final class UnmergedPerson
     }
 
     /**
+     * Člověk bez zámku, sloučený odmítnutý: jen tam, kde akce o sloučení ví už z jiného zámku, a zámek člověka by
+     * tak jen obrátil pořadí „člověk před místností“. Místnost sloučeného přesměrovává jen sloučení pod zámkem téže
+     * místnosti, takže po jejím zámku je sloučení potvrzené (`UnassignRoom`).
+     *
+     * @throws Rejection
+     */
+    public static function find(string $personId): Person
+    {
+        return self::unmerged(AggregateLookup::find(Person::class, $personId));
+    }
+
+    /**
      * Výsledný člověk pro záznam o tom, co už se stalo (nabídka v odeslané zprávě): sloučeného
      * přesměruje, neodmítne. Zamkne `FOR SHARE` člověka z ID a pak konec viditelné cesty sloučení
      * ({@see PersonMerge::currentId()}); mezilehlé lidi nezamyká, jsou už sloučení a nic se na nich
@@ -52,8 +64,8 @@ final class UnmergedPerson
      * Pořadí zámků je po cestě sloučení (sloučený, pak výsledný). `MergePersons` ale zamyká oba lidi
      * podle ID dřív, než zkontroluje `anyMerged`: opakované sloučení téže dvojice během jednoho zápisu
      * může skončit deadlockem jedné strany. Data se tím neztratí.
-     * TODO(#1113): v D3b zamknout člověka před místností už v `QueueMessage`. Odpověď s nabídkou dnes
-     * drží zámek místnosti dřív než člověka, sloučení místností (#1307) zamyká obráceně.
+     * Odchozí zpráva zamyká takhle zákazníka místnosti před místností (`QueueMessage`), ve stejném pořadí
+     * jako sloučení (lidé, pak místnosti, #1307).
      */
     public static function shareCurrent(string $personId): Person
     {

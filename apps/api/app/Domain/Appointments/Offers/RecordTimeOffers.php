@@ -42,8 +42,8 @@ final readonly class RecordTimeOffers implements Action, ConcernsCustomer, Custo
     public function handle(ActionContext $context): array
     {
         // Zpráva už odešla, odmítnout nejde: sloučený zákazník se přesměruje na výsledného (#1113). První zámek
-        // akce, takže nabídka souběžná se sloučením skončí na výsledném.
-        // TODO(#1113): z odpovědi běží až po `QueueMessage`, který drží místnost; pořadí člověk před místností opraví D3b.
+        // akce, takže nabídka souběžná se sloučením skončí na výsledném. Z odpovědi běží až po `QueueMessage`, který
+        // člověka zamkl stejně už před místností.
         $person = UnmergedPerson::shareCurrent($this->personId);
         // Lhůta z chvíle nabídky se ukládá: pondělní nabídku nepřepočítá dnešní pracovní doba.
         $holdDeadline = app(HoldDeadline::class)->after(CarbonImmutable::parse($this->offeredAt))->toIso8601String();

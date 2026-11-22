@@ -1,0 +1,32 @@
+<?php
+
+namespace Tests\Support\Assistant;
+
+use App\Domain\Assistant\Script\Script;
+use App\Domain\Assistant\Script\ScriptContent;
+use Carbon\CarbonImmutable;
+
+/**
+ * Tah bere „teď“ z hodin databáze, které `travelTo` neposune; volné časy scénáře na něm závisí. Schválení karty jde
+ * z hodin aplikace, proto ho tohle nepřibíjí a `travelTo` ho posune.
+ */
+final class ScriptClock
+{
+    public static function pin(CarbonImmutable $at): void
+    {
+        app()->extend(Script::class, fn (Script $script) => new readonly class($script, $at) implements Script
+        {
+            public function __construct(private Script $script, private CarbonImmutable $at) {}
+
+            public function for(string $companyId, ?string $personId, string $channel, CarbonImmutable $now): ScriptContent
+            {
+                return $this->script->for($companyId, $personId, $channel, $this->at);
+            }
+
+            public function forApproval(string $companyId, ?string $personId, string $channel, CarbonImmutable $now): ScriptContent
+            {
+                return $this->script->forApproval($companyId, $personId, $channel, $now);
+            }
+        });
+    }
+}

@@ -23,6 +23,12 @@ abstract class UntaxedMode implements VatMode
         return null;
     }
 
+    /** Bez daně úplně: neplátce ji neúčtuje a osvobozené plnění ji nemá, odběratel nic neodvádí. */
+    public function customerOwesVat(): bool
+    {
+        return false;
+    }
+
     public function allowsGrossPrices(): bool
     {
         return true;

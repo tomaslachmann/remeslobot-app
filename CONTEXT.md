@@ -112,7 +112,7 @@ _Kód_: CompanyDetails
 _Avoid_: profil firmy, fakturační údaje
 
 **Bankovní účet firmy**:
-Účet, na který firmě platí zákazníci. Řemeslník ho zadá českým číslem účtu, IBAN se dopočítá. Firma jich může mít víc a jeden z nich je výchozí: ten dostane doklad, pokud řemeslník u dokladu nezvolí jiný. Přidání účtu i změna výchozího chce vždy potvrzení řemeslníka a podpis zařízení, povolení parťákovi to nenahradí. Účet dokladu se zapečetí do vystaveného dokladu (rozhodnutí zakladatele 22. 11. 2026, #271).
+Účet, na který firmě platí zákazníci. Řemeslník ho zadá českým číslem účtu, IBAN se dopočítá. Firma jich může mít víc a jeden z nich je výchozí: ten dostane doklad, pokud řemeslník u dokladu nezvolí jiný. Přidání účtu i změna výchozího chce vždy potvrzení řemeslníka a podpis zařízení, povolení parťákovi to nenahradí. Účet dokladu je v náhledu, který řemeslník schvaluje, a zapečetí se do vystaveného dokladu. Bezhotovostní doklad bez účtu nejde vystavit, hotovostní účet mít může i nemusí (rozhodnutí zakladatele 22. 11. 2026, #271).
 _Kód_: BankAccount
 _Avoid_: účet (bez přívlastku je to účet člověka v aplikaci), bankovní spojení
 

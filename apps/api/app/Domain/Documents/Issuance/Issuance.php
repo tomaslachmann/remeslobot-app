@@ -67,7 +67,7 @@ final class Issuance
             'due_date' => (string) $content->payment->dueDate($issueDate),
             'payment_method' => $content->payment->method->value,
             'price_basis' => $content->priceBasis,
-            'supplier_snapshot' => Parties::supplier($company),
+            'supplier_snapshot' => Parties::supplier($company, $content->payment->bankAccount),
             'buyer_snapshot' => Parties::buyer($document->job_id),
             'totals' => $content->totals->toArray(),
             'seal_no' => $lastNo + 1,

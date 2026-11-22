@@ -263,7 +263,8 @@ it('dva souběžné tahy na 4 kartách skončí na 5 kartách', function () {
         // Podproces má vlastní hodiny: „teď“ testu mu jde v argumentu.
         $processes = array_map(fn (string $turn) => AppProcess::start(<<<'PHP'
             Illuminate\Support\Facades\DB::statement("set application_name = 'card_cap_lock_test'");
-            Illuminate\Support\Carbon::setTestNow(Illuminate\Support\Carbon::parse($argv[4]));
+            Carbon\Carbon::setTestNow(Carbon\Carbon::parse($argv[4]));
+            Carbon\CarbonImmutable::setTestNow(Carbon\CarbonImmutable::parse($argv[4]));
             $result = app(App\Domain\Proposals\Proposals::class)->raise(
                 App\Domain\Actions\Actor::assistant($argv[1]),
                 new App\Domain\Proposals\Actions\RaiseProposal('question', 'room', $argv[2], ['kind' => 'text', 'text' => 'Souběžná otázka '.$argv[3]], App\Domain\Proposals\TurnKey::call($argv[3], 1, 0), turnId: $argv[3]),

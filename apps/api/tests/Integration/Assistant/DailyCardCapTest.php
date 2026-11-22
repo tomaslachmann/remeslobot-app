@@ -176,7 +176,7 @@ it('nástupce a obnovená otázka na plném stropu vzniknou a kartu nepřidají'
     capCards($this->company, $this->room, 4);
     $turn = Turns::finished($this->company, AssistantMode::Watcher, $this->room);
     $original = Proposals::id(capCard($this->company, $this->room, turnId: $turn, payload: ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']]));
-    $replacement = Proposals::make('question', ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům? Spěchá to.', 'options' => ['zítra']], $this->room, turnId: $turn);
+    $replacement = Proposals::make('question', ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům? Spěchá to.', 'options' => ['zítra']], $this->room, key: 'test:supersede:'.$turn, turnId: $turn);
     $actor = Actor::assistant($this->company->id);
 
     $superseded = app(DomainProposals::class)->supersede($actor, $original, $replacement);

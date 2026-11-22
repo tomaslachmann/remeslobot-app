@@ -180,4 +180,19 @@
     <PaidDepositsAmount>0.00</PaidDepositsAmount>
     <PayableAmount>8423.45</PayableAmount>
   </LegalMonetaryTotal>
+  <PaymentMeans>
+    <Payment>
+      <PaidAmount>8423.45</PaidAmount>
+      <PaymentMeansCode>42</PaymentMeansCode>
+      <Details>
+        <PaymentDueDate>2026-11-19</PaymentDueDate>
+        <ID>19-2000145399</ID>
+        <BankCode>0800</BankCode>
+        <Name></Name>
+        <IBAN>CZ6508000000192000145399</IBAN>
+        <BIC></BIC>
+        <VariableSymbol>2026000001</VariableSymbol>
+      </Details>
+    </Payment>
+  </PaymentMeans>
 </Invoice>

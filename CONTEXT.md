@@ -469,6 +469,10 @@ _Kód_: `cash_rounding`
 Jak se doklad platí: v hotovosti, nebo bezhotovostně. Rozhoduje o zaokrouhlení hotovosti a o QR platbě: hotovost ji nedostane. Zapečetí se do vystaveného dokladu (rozhodnutí zakladatele 22. 11. 2026, #271).
 _Kód_: PaymentMethod (`cash`, `cashless`)
 
+**QR platba**:
+Platební údaje vystaveného dokladu v QR kódu formátu SPD 1.0 (ČBA): účet dodavatele, částka k úhradě, splatnost, variabilní symbol a číslo dokladu jako zpráva. Vzniká jednou funkcí pro PDF i zprávu s fakturou. Hotovostní doklad ji nedostane, ani dobropis (záporná částka) (rozhodnutí zakladatele 22. 11. 2026, #271).
+_Kód_: DocumentQr, Spayd
+
 **Splatnost**:
 Den, do kdy má odběratel doklad zaplatit: den vystavení plus lhůta splatnosti, výchozí 14 dní. Zapečetí se do vystaveného dokladu (rozhodnutí zakladatele 22. 11. 2026, #271).
 _Kód_: `due_date`, lhůta PaymentTerms (`due_days`)

@@ -3,6 +3,7 @@
 namespace App\Domain\Documents\Isdoc;
 
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\PriceBases\PriceBases;
 use App\Domain\Documents\Types\DocumentTypes;
 use Illuminate\Support\Facades\DB;
@@ -13,8 +14,8 @@ use XMLWriter;
 
 /**
  * ISDOC 6.0.2 vystaveného dokladu (ADR 0039, #270). Čte jen zapečetěné: snímek vystavení (strany, den
- * vystavení a plnění, součty a částky položek z `DocumentTotals`), položky z `document_lines` a rok neměnné
- * číselné řady dokladu. Nic nepřepočítává a živá data firmy ani zákazníka nečte. UUID je `documents.id` velkými
+ * vystavení a plnění, součty a částky položek z `DocumentTotals`, platba ze splatnosti, způsobu platby a účtu
+ * dodavatele), položky z `document_lines` a rok neměnné číselné řady dokladu. Nic nepřepočítává a živá data firmy ani zákazníka nečte. UUID je `documents.id` velkými
  * písmeny: vzniká s konceptem a databáze ho po vystavení nedovolí změnit.
  *
  * Jediné, co nepochází z dokladu, je český název státu podle kódu ISO 3166 z dat ICU v PHP (`intl`). Opakovaný
@@ -22,7 +23,7 @@ use XMLWriter;
  *
  * Volá se v kontextu firmy dokladu. Texty ze snímku jdou přes {@see IsdocText}.
  *
- * TODO(#271): `PaymentMeans` (účet, splatnost, VS) chybí; snímek je nenese a rozhodnutí o nich čeká.
+ * Platbu (`PaymentMeans`) a číslo dokladu bere z {@see IssuedPayment} stejně jako QR platba, takže se nerozejdou.
  * TODO(#54): dobropis potřebuje odkaz na opravovaný doklad (`OriginalDocumentReferences`).
  */
 final class IsdocWriter
@@ -46,8 +47,9 @@ final class IsdocWriter
         $xml->startDocument('1.0', 'UTF-8');
         $xml->startElementNs(null, 'Invoice', self::NAMESPACE);
         $xml->writeAttribute('version', self::VERSION);
+        $payment = IssuedPayment::of($document);
 
-        self::header($xml, $document, IsdocText::of($lines[0]->currency ?? null));
+        self::header($xml, $document, $payment);
         self::party($xml, 'AccountingSupplierParty', self::supplier($document->supplier_snapshot ?? []));
         self::party($xml, 'AccountingCustomerParty', self::buyer($document->buyer_snapshot ?? []));
 
@@ -55,6 +57,7 @@ final class IsdocWriter
         $amounts->lines($xml, $lines);
         $amounts->taxTotal($xml);
         $amounts->monetaryTotal($xml);
+        IsdocPaymentMeans::write($xml, $payment);
 
         $xml->endElement();
         $xml->endDocument();
@@ -62,15 +65,13 @@ final class IsdocWriter
         return $xml->outputMemory();
     }
 
-    private static function header(XMLWriter $xml, Document $document, string $currency): void
+    private static function header(XMLWriter $xml, Document $document, IssuedPayment $payment): void
     {
-        $year = DB::table('number_series')->where('id', $document->series_id)->value('year');
         $supplier = $document->supplier_snapshot ?? [];
         $notices = $document->totals['notices'] ?? [];
 
-        $type = app(DocumentTypes::class)->get($document->doc_type);
-        $xml->writeElement('DocumentType', (string) $type->isdocCode());
-        $xml->writeElement('ID', $type->documentNumber((int) IsdocText::of($year), (int) $document->number));
+        $xml->writeElement('DocumentType', (string) app(DocumentTypes::class)->get($document->doc_type)->isdocCode());
+        $xml->writeElement('ID', $payment->documentNumber);
         $xml->writeElement('UUID', strtoupper($document->id));
         $xml->writeElement('IssueDate', (string) $document->issue_date);
         $xml->writeElement('TaxPointDate', (string) $document->taxable_date);
@@ -79,7 +80,7 @@ final class IsdocWriter
         if (is_array($notices) && $notices !== []) {
             $xml->writeElement('Note', implode(' ', array_map(IsdocText::of(...), $notices)));
         }
-        $xml->writeElement('LocalCurrencyCode', $currency);
+        $xml->writeElement('LocalCurrencyCode', $payment->currency);
         $xml->writeElement('CurrRate', '1');
         $xml->writeElement('RefCurrRate', '1');
     }

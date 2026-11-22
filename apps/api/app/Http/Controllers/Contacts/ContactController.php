@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Contacts;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Contacts\Actions\ResolveContactConflict;
+use App\Domain\Contacts\Actions\SetContactPrivacy;
 use App\Domain\Contacts\Actions\SyncContacts;
 use App\Domain\Contacts\ContactKeys;
 use App\Domain\Contacts\Contacts;
@@ -74,5 +76,61 @@ final class ContactController extends Controller
             'access' => $data['access'],
             'version' => (int) $data['version'],
         ]);
+    }
+
+    /**
+     * Výslovně označí vlastní kontakt jako soukromý, nebo označení zruší.
+     * HMAC má stejný klíč jako synchronizace; samotný sync soukromý kontakt nikdy nevytvoří.
+     *
+     * Opakování se stejným `Idempotency-Key` po pozdější synchronizaci kontaktů vrátí 422
+     * `idempotency_key_reused`: změna už proběhla (vstup se vyprázdnil), telefon jen načte stav.
+     *
+     * @throws Rejection
+     */
+    public function privacy(Request $request, Actions $actions, string $company): JsonResponse
+    {
+        /** @var array{hmac: string, private: bool} $input */
+        $input = $request->validate([
+            'hmac' => ['required', 'string', ContactKeys::HASH_RULE],
+            'private' => ['required', 'boolean'],
+        ]);
+        $result = $actions->run(Actor::tradesman($company, UserContext::active()), new SetContactPrivacy($input['hmac'], $input['private']), RequireIdempotencyKey::key($request));
+        if (! $result->ok()) {
+            throw ActionFailure::rejection($result);
+        }
+        /** @var array{private: bool, version: int} $data */
+        $data = $result->data;
+
+        return response()->json(['private' => (bool) $data['private'], 'version' => (int) $data['version']]);
+    }
+
+    /** Jednorázové otázky přihlášeného člena; čísla ani hashe kolegů se nevracejí. */
+    public function questions(Contacts $contacts): JsonResponse
+    {
+        /** @var list<array{person_id: string}> $questions */
+        $questions = $contacts->pendingQuestions();
+
+        return response()->json(['questions' => $questions])->header('Cache-Control', 'no-store, private');
+    }
+
+    /**
+     * Je soukromý člověk současně zákazník? true = pro práci, false = soukromý i jako zákazník.
+     * Odpověď platí pro člověka (všechna jeho čísla), otázka se už neopakuje.
+     *
+     * Opakování se stejným `Idempotency-Key` po pozdější synchronizaci kontaktů vrátí 422
+     * `idempotency_key_reused`: změna už proběhla (vstup se vyprázdnil), telefon jen načte stav.
+     *
+     * @throws Rejection
+     */
+    public function answer(Request $request, Actions $actions, string $company, string $person): JsonResponse
+    {
+        /** @var array{use_for_work: bool} $input */
+        $input = $request->validate(['use_for_work' => ['required', 'boolean']]);
+        $result = $actions->run(Actor::tradesman($company, UserContext::active()), new ResolveContactConflict(UserContext::active(), $person, $input['use_for_work']), RequireIdempotencyKey::key($request));
+        if (! $result->ok()) {
+            throw ActionFailure::rejection($result);
+        }
+
+        return response()->json(['use_for_work' => (bool) $input['use_for_work']]);
     }
 }

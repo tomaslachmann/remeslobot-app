@@ -5,6 +5,8 @@ namespace App\Domain\Contacts;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\InvocationInput;
 use App\Domain\Company\Membership;
+use App\Domain\Contacts\Actions\ResolveContactConflict;
+use App\Domain\Contacts\Actions\SetContactPrivacy;
 use App\Domain\Contacts\Actions\SyncContacts;
 use App\Domain\Contacts\Events\ContactsChanged;
 use App\Domain\People\Person;
@@ -61,6 +63,18 @@ final class Contacts
         return DB::table('contact_syncs')->where('company_id', CompanyContext::active())->where('user_id', $userId);
     }
 
+    /** @internal Výslovná soukromá označení člena (#236 B). */
+    public static function privacy(string $userId): Builder
+    {
+        return DB::table('contact_privacy')->where('company_id', CompanyContext::active())->where('user_id', $userId);
+    }
+
+    /** @internal Jednorázové otázky člena u soukromého zákazníka. */
+    public static function questions(string $userId): Builder
+    {
+        return DB::table('contact_questions')->where('company_id', CompanyContext::active())->where('user_id', $userId);
+    }
+
     /**
      * Jediné místo, kde se posouvá verze synchronizace člena a hlásí změna. Opožděná dávka
      * se starou verzí pak dostane 409. Bez řádku synchronizace není co posouvat (`null`).
@@ -80,13 +94,29 @@ final class Contacts
     }
 
     /**
+     * Ohlásí změnu otázek bez posunu verze: otázky nejsou součástí seznamu hashů, takže
+     * telefon kvůli nim nemá posílat celý seznam znovu (409).
+     */
+    public static function announce(ActionContext $context, string $userId): void
+    {
+        /** @var object{id: string, version: int}|null $state */
+        $state = self::state($userId)->first();
+        if ($state !== null) {
+            $context->record(ContactsChanged::class, $state->id, ['version' => $state->version]);
+        }
+    }
+
+    /**
      * Vyprázdní dřívější vstupy kontaktových akcí člena v `action_invocations` (firemní RLS,
-     * ne uživatelská). Volá se po každé úspěšné synchronizaci, takže ve vstupu zůstane nejvýš
-     * běžící dávka; ta jde dál idempotentně zopakovat.
+     * ne uživatelská): synchronizace, ruční označení i odpovědi na otázku, protože prozradí, kdo
+     * má koho v kontaktech. Volá se po každé úspěšné synchronizaci, takže ve vstupu zůstane
+     * nejvýš běžící dávka; ta jde dál idempotentně zopakovat, starší akce už ne.
      */
     public static function forgetSyncInputs(ActionContext $context, string $userId): void
     {
-        InvocationInput::clearForActor($context, SyncContacts::class, $userId);
+        foreach ([SyncContacts::class, SetContactPrivacy::class, ResolveContactConflict::class] as $type) {
+            InvocationInput::clearForActor($context, $type, $userId);
+        }
     }
 
     /**
@@ -96,20 +126,60 @@ final class Contacts
     public static function forgetMember(string $userId): void
     {
         self::hashes($userId)->delete();
+        self::privacy($userId)->delete();
+        self::questions($userId)->delete();
     }
 
     /**
-     * Výmaz člověka u jednoho člena: hashe jeho telefonních čísel členovým klíčem a dřívější
-     * vstupy. Klíč se odvodí jen u člena, který nějaké hashe drží.
+     * Výmaz člověka u jednoho člena: hashe a soukromá označení jeho telefonních čísel členovým
+     * klíčem, otázky k němu a dřívější vstupy. Klíč se odvodí jen u člena, který nějaké hashe drží.
      */
     public static function forgetPerson(ActionContext $context, string $userId, Person $person): void
     {
+        if (self::hashes($userId)->exists() || self::privacy($userId)->exists()) {
+            $hashes = self::personHashes($userId, $person);
+            self::hashes($userId)->whereIn('hmac', $hashes)->delete();
+            self::privacy($userId)->whereIn('hmac', $hashes)->delete();
+        }
+        self::questions($userId)->where('person_id', $person->id)->delete();
+        self::forgetSyncInputs($context, $userId);
+    }
+
+    /**
+     * Hashe telefonních čísel člověka klíčem člena, stejně jako je spočítá telefon. Bez čísel
+     * prázdný seznam a klíč se neodvozuje.
+     *
+     * @return list<string>
+     */
+    public static function personHashes(string $userId, Person $person): array
+    {
+        $keys = app(ContactKeys::class);
         /** @var list<string> $numbers */
         $numbers = $person->identifiers()->where('type', 'phone')->pluck('value_normalized')->all();
-        if ($numbers !== [] && self::hashes($userId)->exists()) {
-            $keys = app(ContactKeys::class);
-            self::hashes($userId)->whereIn('hmac', array_map(fn (string $number) => $keys->hash($userId, $number), $numbers))->delete();
-        }
-        self::forgetSyncInputs($context, $userId);
+
+        return array_map(fn (string $number) => $keys->hash($userId, $number), $numbers);
+    }
+
+    /** Má člen některé číslo člověka výslovně označené jako soukromé? */
+    public static function marksPrivate(string $userId, Person $person): bool
+    {
+        $hashes = self::personHashes($userId, $person);
+
+        return $hashes !== [] && self::privacy($userId)->whereIn('hmac', $hashes)->exists();
+    }
+
+    /** @return list<array{person_id: string}> */
+    public function pendingQuestions(): array
+    {
+        /** @var list<array{person_id: string}> $questions */
+        $questions = self::questions(self::memberId())->whereNull('use_for_work')->orderBy('id')
+            ->get(['person_id'])->map(function (object $row): array {
+                /** @var string $personId */
+                $personId = $row->person_id;
+
+                return ['person_id' => (string) $personId];
+            })->all();
+
+        return $questions;
     }
 }

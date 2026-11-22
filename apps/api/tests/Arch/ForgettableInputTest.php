@@ -3,6 +3,8 @@
 use App\Domain\Actions\ForgettableInput;
 use App\Domain\Actions\ForgettableRecordInput;
 use App\Domain\Actions\InvocationInput;
+use App\Domain\Contacts\Actions\ResolveContactConflict;
+use App\Domain\Contacts\Actions\SetContactPrivacy;
 use App\Domain\Contacts\Actions\SyncContacts;
 use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\Proposals\Actions\RaiseProposal;
@@ -14,7 +16,7 @@ use Tests\Support\Arch\ActionTypes;
  * a v review, stejně jako modul, který vyprázdnění volá.
  */
 test('vstup příkazu jde vyprázdnit jen u schváleného seznamu akcí', function () {
-    $approved = [RememberMemory::class, SyncContacts::class];
+    $approved = [RememberMemory::class, SyncContacts::class, SetContactPrivacy::class, ResolveContactConflict::class];
     $forgettable = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, ForgettableInput::class, true)));
 
     expect($forgettable)->toEqualCanonicalizing($approved);

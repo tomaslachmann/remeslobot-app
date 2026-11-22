@@ -39,7 +39,7 @@ use App\Domain\Proposals\WithdrawnBy;
  * zakladatel 8. 11. 2026: „Ano, pokračovat“), Bára tak ví, jak to dopadlo, a sama pokračuje
  * ({@see ApprovalWords}).
  */
-final readonly class ApprovalType implements DecisionCardType, CompletesPayload, CustomerLeftWaitingType, FailureFactsType, KindedType
+final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, KindedType
 {
     public const string NAME = 'approval';
 

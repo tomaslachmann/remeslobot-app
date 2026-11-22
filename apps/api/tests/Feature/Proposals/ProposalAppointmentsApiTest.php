@@ -46,12 +46,6 @@ function appointmentQuestion(mixed $test, string $kind, array $fields): array
     return $payload;
 }
 
-/** @return array<string, mixed> */
-function collisionFields(string $appointment, string $kept): array
-{
-    return ['appointment_id' => $appointment, 'kept_appointment_id' => $kept, 'kept_version' => 1, 'alternatives' => []];
-}
-
 /** Termín jiné firmy se zakázkou „Tajná zakázka“; vrátí jeho ID. */
 function foreignAppointment(): string
 {
@@ -156,13 +150,13 @@ it('nese celé i krátké jméno zákazníka, když ho člověk má', function (
     expect($appointment['customer'])->toBe('Jana Horáková')->and($appointment['customer_short'])->toBe('Horáková');
 });
 
-it('srážka nese oba termíny', function (string $kind) {
+it('návrh řešení srážky nese oba termíny', function () {
     $later = $this->scene->held($this->scene->assistant(), Appointments::slot('2026-11-11 09:00'));
     $kept = $this->scene->otherCustomer()->held($this->scene->tradesman(), Appointments::slot('2026-11-12 09:00'));
-    appointmentQuestion($this, $kind, collisionFields($later, $kept));
+    appointmentQuestion($this, 'collision_resolution', Proposals::collisionResolution($later, $kept));
 
     expect(listedProposals($this)->json('proposals.0.appointments.*.appointment_id'))->toBe([$later, $kept]);
-})->with(['appointment_collision', 'appointment_offer_collision']);
+});
 
 it('vícedenní termín je jedna položka od začátku první části do konce poslední', function () {
     $id = Appointments::id($this->scene->hold($this->scene->tradesman(), [
@@ -206,7 +200,7 @@ it('návrh bez termínu má prázdný seznam, i když jiný návrh ve výpisu te
 it('termín, který neexistuje, v seznamu chybí a výpis nespadne', function () {
     $kept = $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
     appointmentQuestion($this, 'appointment_request', ['appointment_id' => (string) Str::uuid7()]);
-    appointmentQuestion($this, 'appointment_collision', collisionFields((string) Str::uuid7(), $kept));
+    appointmentQuestion($this, 'collision_resolution', Proposals::collisionResolution((string) Str::uuid7(), $kept));
 
     $list = listedProposals($this);
 
@@ -230,10 +224,10 @@ it('ID termínu velkými písmeny najde stejný termín', function () {
     expect(listedProposals($this)->json('proposals.0.appointments.0.appointment_id'))->toBe($id);
 });
 
-it('stejný termín ve dvou návrzích i srážka sama se sebou dají termín jednou na návrh', function () {
+it('stejný termín ve dvou návrzích dá termín jednou na návrh', function () {
     $id = $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
     appointmentQuestion($this, 'appointment_request', ['appointment_id' => $id]);
-    appointmentQuestion($this, 'appointment_collision', collisionFields($id, $id));
+    appointmentQuestion($this, 'appointment_unconfirmed', ['appointment_id' => $id]);
 
     $list = listedProposals($this);
 

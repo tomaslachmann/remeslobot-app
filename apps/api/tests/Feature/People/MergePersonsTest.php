@@ -69,7 +69,7 @@ it('po sloučení má výsledný člověk identifikátory a role obou bez duplic
     $merged = People::load($a, $into);
     $old = People::load($a, $from);
     expect($result->ok())->toBeTrue()
-        ->and($result->data)->toEqual(['person_id' => $into, 'merged_person_id' => $from, 'version' => $versions[1] + 1])
+        ->and($result->data)->toEqual(['unanswered_ids' => [], 'person_id' => $into, 'merged_person_id' => $from, 'version' => $versions[1] + 1])
         ->and($merged['identifiers'])->toBe(['email:jana@example.cz', 'phone:+420777000111', 'phone:+420777000222'])
         ->and($merged['roles'])->toBe(['colleague', 'customer'])
         ->and($merged['person']->display_name)->toBe('Jana Horáková')

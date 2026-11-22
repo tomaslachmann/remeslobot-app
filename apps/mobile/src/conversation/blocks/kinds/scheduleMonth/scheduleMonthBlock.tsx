@@ -13,10 +13,13 @@ export function dayLook(parts: readonly AppointmentPart[]): SlotLookName | null 
   return looks.includes('agreed') ? 'agreed' : (looks[0] ?? null);
 }
 
+/** Čí barvu má kolečko dne: člověka prvního termínu se vzhledem dne; termín bez člověka žádnou. */
+export const dayPerson = (parts: readonly AppointmentPart[], look: SlotLookName | null) => parts.find((part) => lookOf(part) === look)?.person_id;
+
 /**
  * Měsíc (návrh 7f, „Jak vypadá listopad?“): mřížka dnů s plným kolečkem u domluvených dnů
- * a obrysem u návrhů, pod ní věta. Čtečka přečte každý den se jmény a časy, den bez termínů
- * jako „nic v kalendáři“; prázdný měsíc jen jednou větou. TODO(#602): barvy lidí v kolečkách.
+ * a obrysem u návrhů, obojí v barvě člověka, pod ní věta. Čtečka přečte každý den se jmény
+ * a časy, den bez termínů jako „nic v kalendáři“; prázdný měsíc jen jednou větou.
  */
 export const scheduleMonthBlock: BlockModule<'schedule_month'> = ({ month, appointments }) => {
   const days = daysOfMonth(month);
@@ -33,11 +36,13 @@ export const scheduleMonthBlock: BlockModule<'schedule_month'> = ({ month, appoi
         reader={empty ? 'note' : 'days'}
         days={days.map((day) => {
           const parts = appointments.filter((part) => dateOf(part.start) === day.date);
+          const look = dayLook(parts);
 
           return {
             key: day.date,
             number: String(day.day),
-            look: dayLook(parts),
+            look,
+            personId: dayPerson(parts, look),
             spoken: [spokenDate(day), ...(parts.length === 0 ? [blockTexts.emptyMonthDay] : parts.map(spokenHeadlineOf))].join(', '),
           };
         })}

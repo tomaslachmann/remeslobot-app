@@ -2,7 +2,6 @@ import { DateRow } from '@/ui/calendar/dateRow/DateRow';
 import { customerOf, spokenWorkOf, workOf, type AppointmentPart } from '@/conversation/blocks/calendar/appointmentParts';
 import { appointmentSpan, calendarDay, clockSpan, dateOf, datedSpan, spokenAppointmentRange, spokenDate, spokenRange } from '@/time/calendar/calendarDates';
 import { dayTileOf } from '@/time/calendar/dayTile';
-import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 
 /** Termín, na který návrh odkazuje, a co řádek v kartě znamená; popisek patří k ID, ne k pozici. */
 type AppointmentRef = { readonly id: string; readonly caption?: string };
@@ -46,10 +45,11 @@ export function appointmentRows(appointments: readonly AppointmentPart[], refs: 
     });
 }
 
-/** Řádky jiných časů: popisek je vidět jen nad prvním, čtečka řekne roli u každého. Návrh dnešek neukazuje. */
-export function alternativeRows(alternatives: readonly Alternative[]) {
-  const { alternatives: role } = proposalTexts.appointmentCollision;
-
+/**
+ * Řádky jiných časů: popisek `role` je vidět jen nad prvním, čtečka řekne roli u každého. Návrh dnešek
+ * neukazuje.
+ */
+export function alternativeRows(alternatives: readonly Alternative[], role: string) {
   return alternatives.map(({ starts_at: start, ends_at: end }, index) => {
     const day = calendarDay(dateOf(start));
 

@@ -2,6 +2,7 @@ import { useQuery, type QueryKey } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { isRejection } from '@/api/rejection';
 import { useReadFailure } from '@/connectivity/useReadFailure';
+import { throwUnlessRejection } from '@/query/throwUnlessRejection';
 import { useSessionState } from '@/session/useSession';
 import { drawerKey } from './drawerSource';
 
@@ -25,9 +26,6 @@ export function useDrawerKey(companyId: string, tail: QueryKey): QueryKey {
 
   return [...drawerKey(session.status === 'signedIn' ? session.me.id : null, companyId), ...tail];
 }
-
-/** Chybu v kódu (ne odmítnutí z API) dotaz vyhodí při renderu, ať ji chytí error boundary. */
-export const throwUnlessRejection = (error: unknown) => !isRejection(error);
 
 /** Věta o neúspěchu čtení, nebo `null`; síťová chyba nad daty, která už jsou vidět, mlčí a řekne ji lišta (`useReadFailure`). */
 export function useFailureMessage(query: Parameters<typeof useReadFailure>[0]): string | null {

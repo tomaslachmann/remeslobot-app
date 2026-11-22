@@ -25,14 +25,17 @@ final readonly class PublicStorefront
 
         return CompanyContext::run($companyId, function () use ($companyId): ?self {
             $company = Company::query()->find($companyId);
-            if ($company === null) {
-                return null;
-            }
 
-            $profile = TradesmanProfile::of($company);
-
-            return new self($companyId, TradesmanProfile::ownerName($companyId) ?? $company->name, $profile->trade, $profile->region);
+            return $company === null ? null : self::of($company);
         });
+    }
+
+    /** Údaje výlohy už načtené firmy; volá se v `CompanyContext::run` této firmy. */
+    public static function of(Company $company): self
+    {
+        $profile = TradesmanProfile::of($company);
+
+        return new self($company->id, TradesmanProfile::ownerName($company->id) ?? $company->name, $profile->trade, $profile->region);
     }
 
     public static function companyId(string $slug): ?string

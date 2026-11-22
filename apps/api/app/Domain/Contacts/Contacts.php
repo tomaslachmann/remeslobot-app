@@ -51,6 +51,20 @@ final class Contacts
         return ['access' => $row->access ?? 'none', 'version' => $row->version ?? 0];
     }
 
+    /**
+     * Členové firmy, u kterých můžou být data kontaktů, seřazení podle ID. Každá synchronizace má složený FK na
+     * členství (i čekající), takže stačí projít členství; data kontaktů jsou pod RLS člena a jinak je nenajdeme.
+     *
+     * @return list<string>
+     */
+    public static function memberIds(): array
+    {
+        /** @var list<string> $users */
+        $users = Membership::query()->orderBy('user_id')->pluck('user_id')->unique()->values()->all();
+
+        return $users;
+    }
+
     /** @internal Dotazy vždy pod firemní i uživatelskou RLS. */
     public static function hashes(string $userId): Builder
     {

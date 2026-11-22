@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\SignatureVerifier;
+use App\Domain\Actions\SigningDevice;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use OpenSSLAsymmetricKey;
@@ -17,7 +18,8 @@ use OpenSSLAsymmetricKey;
  * Vektory pro telefon jsou v `packages/contracts/signatures/device-signature.json`.
  *
  * Platí klíč kteréhokoli zařízení uživatele. Odhlášené zařízení se smaže i s klíčem, takže jeho
- * podpis neprojde. Podepisuje jen člověk: parťák ani systém zařízení nemají.
+ * podpis neprojde. Podepisuje jen člověk: parťák ani systém zařízení nemají. Ověření vrací zařízení,
+ * jehož klíč podpis ověřil, a otisk toho klíče ({@see SigningDevice}, #516).
  */
 final class DeviceSignatures implements SignatureVerifier
 {
@@ -26,22 +28,28 @@ final class DeviceSignatures implements SignatureVerifier
 
     private const int KEY_BYTES = 91;
 
-    public function verify(Actor $actor, RequiresSignature $action, ?string $signature): bool
+    public function verify(Actor $actor, RequiresSignature $action, ?string $signature): ?SigningDevice
     {
         $decoded = base64_decode((string) $signature, true);
         if ($actor->kind !== ActorKind::Tradesman || $actor->id === null || $decoded === false || $decoded === '') {
-            return false;
+            return null;
         }
         $message = $action->signedMessage($actor);
 
-        foreach (self::keysOf($actor->id) as $key) {
+        foreach (self::keysOf($actor->id) as $deviceId => $key) {
             $public = self::publicKey($key);
             if ($public !== null && openssl_verify($message, $decoded, $public, OPENSSL_ALGO_SHA256) === 1) {
-                return true;
+                return new SigningDevice($deviceId, self::fingerprint($key));
             }
         }
 
-        return false;
+        return null;
+    }
+
+    /** Otisk uloženého klíče, který právě ověřil podpis: SHA-256 (malá hex) jeho bajtů DER. */
+    private static function fingerprint(string $key): string
+    {
+        return hash('sha256', (string) base64_decode($key, true));
     }
 
     /**
@@ -59,12 +67,12 @@ final class DeviceSignatures implements SignatureVerifier
         return self::publicKey($canonical) === null ? null : $canonical;
     }
 
-    /** @return list<string> */
+    /** @return array<string, string> klíč podle ID zařízení */
     private static function keysOf(string $userId): array
     {
-        /** @var list<string> */
+        /** @var array<string, string> */
         return UserContext::run($userId, fn () => DB::table('devices')->where('user_id', $userId)
-            ->whereNotNull('signing_public_key')->pluck('signing_public_key')->all());
+            ->whereNotNull('signing_public_key')->orderBy('id')->pluck('signing_public_key', 'id')->all());
     }
 
     private static function publicKey(string $base64): ?OpenSSLAsymmetricKey

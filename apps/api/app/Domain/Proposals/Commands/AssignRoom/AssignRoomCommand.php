@@ -8,6 +8,7 @@ use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\InternalCommand;
@@ -25,7 +26,8 @@ use App\Domain\Rooms\Room;
  * ji provést nesmí (`CustomerNever`), takže Bára sama nikdy nepřiřadí.
  *
  * Místnost, kterou mezitím přiřadil někdo jiný, akce odmítne (`room_already_assigned`) a návrh skončí
- * „neprovedeno“; při vzniku návrhu ji odmítne už {@see validate()} (`invalid_subject`).
+ * „neprovedeno“; při vzniku návrhu ji odmítne už {@see validate()} (`invalid_subject`). Stejně dopadne člověk,
+ * kterého mezitím sloučili do jiného (`person_merged`, #1113).
  */
 final readonly class AssignRoomCommand implements InternalCommand, LabelsKind
 {
@@ -58,6 +60,8 @@ final readonly class AssignRoomCommand implements InternalCommand, LabelsKind
         if (! AggregateLookup::exists(Person::class, $personId)) {
             throw new Rejection('invalid_payload', 'Člověk, kterému má místnost patřit, ve firmě není.');
         }
+        // Sloučený člověk místnost nedostane, karta by se po schválení stejně odmítla (`person_merged`, #1113).
+        UnmergedPerson::share($personId);
     }
 
     public function requiresSignature(): bool

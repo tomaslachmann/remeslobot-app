@@ -61,13 +61,11 @@ it('oznámení bez zakázky poptávku nenese, ani když je k termínu', function
         ->and($card)->not->toHaveKey('enquiry');
 });
 
-it('srážka nese poptávku zakázky prvního termínu, ne druhého', function () {
+it('návrh řešení srážky nese poptávku zakázky prvního termínu, ne druhého', function () {
     $later = $this->scene->held($this->scene->assistant(), Appointments::slot('2026-11-11 09:00'));
     $other = $this->scene->otherCustomer();
     $kept = $other->held($this->scene->tradesman(), Appointments::slot('2026-11-12 09:00'));
-    Proposals::raise($this->scene->company, 'question', [
-        'kind' => 'appointment_collision', 'appointment_id' => $later, 'version' => 1, 'kept_appointment_id' => $kept, 'kept_version' => 1, 'alternatives' => [],
-    ], $this->room);
+    Proposals::raise($this->scene->company, 'question', Proposals::collisionResolution($later, $kept), $this->room);
 
     [$card] = listedEnquiryCards($this);
 

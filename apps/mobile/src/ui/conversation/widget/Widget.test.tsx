@@ -3,7 +3,7 @@ import { Text } from 'react-native';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nativeSystem, resetNativeSystem, setReduceMotion } from '@/testSupport/nativeMock';
-import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, touchableOf, unmountAll } from '@/testSupport/renderNative';
 import { Widget } from './Widget';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -124,4 +124,36 @@ it('vypnutí a zapnutí pohybu za běhu příchod nezopakuje', async () => {
   await act(async () => setReduceMotion(false));
 
   expect(nativeSystem.timings).toBe(2);
+});
+
+const HINT = 'Připne kartu k tvé odpovědi.';
+
+/** Rám, který jde ťuknutím připojit k odpovědi: tlačítko s nápovědou. */
+const attachFrame = (widget: TestInstance) => touchableOf(widget).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityHint === HINT);
+
+it('rám, který jde připojit k odpovědi, je pro čtečku tlačítko s nápovědou a ťuknutí ho připojí', async () => {
+  const onPress = vi.fn();
+  const widget = await renderNative(<Widget kind="card" content={email} attachment={{ attached: false, onPress, hint: HINT }} approval={{ label: 'Pošli e-mail', onPress: vi.fn() }} />);
+
+  expect(attachFrame(widget)?.props.accessibilityState).toEqual({ selected: false, disabled: false });
+  await tap(attachFrame(widget));
+
+  expect(onPress).toHaveBeenCalledOnce();
+  expect(buttonNamed(widget, 'Pošli e-mail')).toBeDefined();
+});
+
+it('připojený rám to čtečce řekne stavem a vypnutý ťuknutí nepustí', async () => {
+  const onPress = vi.fn();
+  const widget = await renderNative(<Widget kind="card" content={email} attachment={{ attached: true, onPress, hint: HINT, disabled: true }} />);
+
+  expect(attachFrame(widget)?.props.accessibilityState).toEqual({ selected: true, disabled: true });
+  await tap(attachFrame(widget));
+
+  expect(onPress).not.toHaveBeenCalled();
+});
+
+it('bez připojení k odpovědi rám tlačítko není', async () => {
+  const widget = await renderNative(<Widget kind="card" content={email} />);
+
+  expect(touchableOf(widget).filter((node) => node.props.accessibilityRole === 'button')).toEqual([]);
 });

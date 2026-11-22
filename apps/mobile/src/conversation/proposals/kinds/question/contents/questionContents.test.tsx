@@ -3,6 +3,7 @@ import { resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, labelledOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { faceOf, ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal, ProposalChoice } from '@/conversation/proposals/proposalModule';
+import { collisionResolution } from '@/conversation/proposals/stories/proposalSamples';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
@@ -110,24 +111,10 @@ it('otázka na víkendové připomínky je věta a dvě odpovědi, bez karty a m
 });
 
 it('řešení srážky od Báry: věta ze serveru a důvod, pod nimi Souhlasím a Nesouhlasím', async () => {
-  const text = 'Čas ve středu 11. listopadu od 9:00 do 10:00 dostane Nováková. Druhý zákazník (Dvořák) o něj přijde.';
-  const sentence = `${text} Nováková byla první.`;
-  const resolution = question(
-    {
-      kind: 'collision_resolution',
-      text,
-      reason: 'Nováková byla první.',
-      appointment_id: 'a-1',
-      version: 1,
-      other_appointment_id: 'a-2',
-      other_version: 1,
-      command: { type: 'confirm_appointment', input: { appointment_id: 'a-1', version: 1 } },
-    },
-    ['accept', 'decline'],
-  );
+  const sentence = 'Čas ve středu 11. listopadu od 9:00 do 10:00 dostane Nováková. Druhý zákazník (Dvořák) o něj přijde. Nováková byla první.';
   const onChoose = vi.fn<(proposal: OpenProposal, choice: ProposalChoice) => void>();
 
-  const card = await showCard(resolution, { onChoose });
+  const card = await showCard(collisionResolution, { onChoose });
 
   expect(textsOf(card)).toEqual([sentence, 'Souhlasím', 'Nesouhlasím']);
   await tap(buttonNamed(card, 'Nesouhlasím'));

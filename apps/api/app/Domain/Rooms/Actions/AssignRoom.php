@@ -9,7 +9,8 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
-use App\Domain\People\Person;
+use App\Domain\People\Merge\UnmergedPerson;
+use App\Domain\People\PersonCustomer;
 use App\Domain\Rooms\Events\RoomAssigned;
 use App\Domain\Rooms\Internal\RoomRecords;
 use App\Domain\Rooms\MoveMessages;
@@ -17,23 +18,27 @@ use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomTimeline;
 
-/** Přiřadí místnost bez člověka existujícímu člověku. */
+/**
+ * Přiřadí místnost bez člověka existujícímu člověku. Sloučenému ne: odmítne to stráž `person_merged`
+ * s výsledným člověkem (#1113), jinak by místnost dostal člověk, který je jen přesměrování.
+ */
 final readonly class AssignRoom implements Action, AlwaysConfirm, ConcernsCustomer, CustomerNever
 {
     public function __construct(public string $roomId, public string $personId) {}
 
     public function customerId(): string
     {
-        return AggregateLookup::find(Person::class, $this->personId)->id;
+        return PersonCustomer::of($this->personId);
     }
 
     public function handle(ActionContext $context): array
     {
         $source = AggregateLookup::find(Room::class, $this->roomId);
-        $person = AggregateLookup::find(Person::class, $this->personId);
         // HeldMessages drží výhradní zámek nastavení a pak zamyká více místností.
         // Stejné pořadí brání cyklu při souběžném přiřazení a uvolnění zpráv.
         OutboundSettingsLock::shared($context);
+        // Člověk před místnostmi, ve stejném pořadí jako sloučení lidí; souběžné sloučení počká, nebo ho stráž uvidí.
+        $person = UnmergedPerson::share($this->personId);
         RoomRecords::lock($context, $source);
         $source->refresh();
         if ($source->person_id !== null || $source->assigned_room_id !== null) {

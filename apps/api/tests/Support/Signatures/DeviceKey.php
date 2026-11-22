@@ -37,13 +37,24 @@ final readonly class DeviceKey
     /** Vytvoří klíč a zaregistruje ho na novém zařízení uživatele. */
     public static function registeredFor(string $userId): self
     {
-        $key = self::generate();
-        $result = app(Actions::class)->run(Actor::user($userId), new RegisterSigningKey($key->deviceId, 'ios', null, $key->public));
+        return self::generate()->registerFor($userId);
+    }
+
+    /** Zaregistruje tento klíč na jeho zařízení (`deviceId`) uživatele `$userId`. */
+    public function registerFor(string $userId): self
+    {
+        $result = app(Actions::class)->run(Actor::user($userId), new RegisterSigningKey($this->deviceId, 'ios', null, $this->public));
         if (! $result->ok()) {
             throw new LogicException('Testovací klíč nejde zaregistrovat: '.$result->reason);
         }
 
-        return $key;
+        return $this;
+    }
+
+    /** Tentýž pár klíčů na jiném zařízení, třeba po přeinstalaci, kdy klíč zůstane v klíčence telefonu. */
+    public function onDevice(string $deviceId): self
+    {
+        return new self($this->private, $this->public, $deviceId);
     }
 
     public function sign(string $message): string

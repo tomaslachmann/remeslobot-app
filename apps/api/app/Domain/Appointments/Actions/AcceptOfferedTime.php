@@ -25,6 +25,11 @@ use App\Domain\Appointments\Limits\AssistantNeverConfirms\AssistantNeverConfirms
  * Verze je povinná: potvrdí se jen termín ve verzi, ve které volající ověřil čas, ke kterému zákazník řekl ano;
  * termín, který se mezitím změnil, skončí konfliktem. Srážku s jiným čekajícím
  * termínem parťák nerozhodne ani tady ({@see CollisionGuard}); zákazník přes odkaz ano, jako u potvrzení.
+ *
+ * Čas nabídky si mezitím může podržet odkazem jiný zákazník. Podle jediné definice (`CollisionGuard::collision()`,
+ * #1325 S1) to srážka není, protože o nabídce rozhodl řemeslník sám, a karta řešení proto nevzniká (#352, D4,
+ * místo 3). Potvrzení tu skončí `collides_with_hold`, nástroj `confirm_offered_time` pošle tah na `ask_tradesman`
+ * a o podržení se řemeslník dozví z podnětu podržení zákazníka (#231).
  */
 final readonly class AcceptOfferedTime implements ConcernsCustomer, ExpectsVersion, RequestUntilGranted
 {

@@ -15,6 +15,13 @@ return [
         'batch_minutes' => (int) env('ASSISTANT_CUES_BATCH_MINUTES', 30),
         // Jak dlouho se odkládá podnět z události, kterou způsobil vlastní krok Báry v tahu zákazníka.
         'customer_step_minutes' => (int) env('ASSISTANT_CUES_CUSTOMER_STEP_MINUTES', 60),
+        // Odstup pokusů o kartu srážky po události srážky, když karta nevznikla (#352, část 4c).
+        'collision_retry_minutes' => (int) env('ASSISTANT_CUES_COLLISION_RETRY_MINUTES', 30),
+        // Nejkratší odstup pokusu od události srážky i mezi pokusy: první tah myšlení má doběhnout dřív.
+        'collision_retry_min_minutes' => (int) env('ASSISTANT_CUES_COLLISION_RETRY_MIN_MINUTES', 5),
+        // Rezerva závěrečné kontroly (oznámení řemeslníkovi) před lhůtou podržení srážky, které čeká na řemeslníka;
+        // řemeslník po oznámení ještě stihne rozhodnout (review #1345, L3).
+        'collision_notice_reserve_minutes' => (int) env('ASSISTANT_CUES_COLLISION_NOTICE_RESERVE_MINUTES', 120),
     ],
     // Denní strop karet Hlídače (#248, zakladatel 18. 11. 2026: „Denní strop karet, např. 5 (Recommended)“): drží ho
     // zakládání návrhu (`DailyCardCap`), ne stráž podnětů, proto mimo `cues`.

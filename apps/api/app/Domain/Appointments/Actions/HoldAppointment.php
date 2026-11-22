@@ -75,10 +75,9 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Reques
         // 3. 11. 2026 k PR #348: „Rovnou domluvený“). Řemeslník dostane zprávu z brány a může ho zrušit.
         // Stranu aktéra ověří jediný bod hranice v přechodu do domluveného (`AppointmentStates::apply`, #753).
         // Jen když se nekryje s jiným čekajícím termínem pracovníka (podržení i nabídka řemeslníka):
-        // srážku rozhodne řemeslník otázkou a dřívější čas dostane (#27, rozhodnutí 3; review #348,
+        // srážku rozhodne řemeslník podle návrhu řešení z myšlení (#352, D1; review #348,
         // kolo 2, B2, kolo 3, B1 a kolo 4, S1: událost nese srážku i s nabídkou, {@see CollisionGuard::collision()}).
         // Čte se po zápisu částí pod zámkem pracovníka, takže souběžný termín téhož času uvidí.
-        // TODO(#352): místo otázky řemeslníkovi parťák navrhne řešení; řemeslník souhlasí, nebo ho změní.
         $side = $party->side($context->actor);
         if ($side?->awaiting() === $appointment->state) {
             if (app(LostHolds::class)->collidesIfAgreed($appointment)) {

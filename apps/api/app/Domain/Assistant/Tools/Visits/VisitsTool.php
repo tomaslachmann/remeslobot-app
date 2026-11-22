@@ -84,12 +84,20 @@ final readonly class VisitsTool implements Free, TurnTool
                 return $person;
             }
             $timezone = TradesmanCalendar::timezone($run);
-            $visits = app(WorkerSchedule::class)->visits(TradesmanCalendar::worker($run), $person->id, CarbonImmutable::now(), $timezone, self::VISITS);
+            $now = CarbonImmutable::now();
+            $worker = TradesmanCalendar::worker($run);
+            $schedule = app(WorkerSchedule::class);
+            $visits = $schedule->visits($worker, $person->id, $now, $timezone, self::VISITS);
+            // TODO(#293): částka a zaplaceno u návštěvy (návrh 7f), až budou platby.
+            $slots = [
+                'customer' => (string) $person->display_name, 'customer_short' => $person->short_name, 'person_id' => $person->id, 'initial' => $person->initial,
+                'total' => $schedule->visitCount($worker, $person->id, $now), 'visits' => ScheduleSlots::forBlock($visits),
+            ];
 
             return SourcedResult::of(
                 self::NAME,
                 ['customer' => (string) $person->display_name, 'visits' => ScheduleSlots::forModel($visits)],
-                new Block(VisitsBlock::NAME, ScheduleSlots::withoutMissingShort(['customer' => (string) $person->display_name, 'customer_short' => $person->short_name, 'visits' => ScheduleSlots::forBlock($visits)])),
+                new Block(VisitsBlock::NAME, ScheduleSlots::withoutMissing($slots, ['customer_short', 'initial'])),
             );
         });
     }

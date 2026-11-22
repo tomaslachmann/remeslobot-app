@@ -164,7 +164,7 @@ final readonly class TurnQuestion
      * Položil už tah řemeslníkovi z volání nástroje otázku, která nahrazuje předání? Rozhoduje modul
      * obsahu ({@see QuestionContent::replacesHandoff()}), ne druh (#345 Q2). Počítají se otázky
      * z volání tahu i otázky, které volání zajistilo mimo tah a které ještě nemusí existovat
-     * (otázka srážky z konzumenta logu, {@see ToolOutcome::$pendingQuestion}). Otázka z dřívějšího
+     * (návrh řešení srážky z myšlení, {@see ToolOutcome::$pendingQuestion}). Otázka z dřívějšího
      * tahu se počítá jen při výslovném odkazu na čekání v aktuálním tahu, ať má obsah jakýkoli:
      * to, co zákazník chtěl dřív, u řemeslníka už je a nové pokryje oznámení z {@see self::waiting()}.
      * Obsah, který registr nezná, předání nenahradí (fail-closed).
@@ -192,7 +192,7 @@ final readonly class TurnQuestion
      * znění, na co se tah ptal, jak ho říká modul obsahu ({@see QuestionContent::plainQuestion()}, #1179, #1235: bez pokynu pro Báru), aby kontrola
      * poznala, k jaké věci otázka je; nic dalšího nedokládá. Krok nese jen druh odkazu, proto
      * čekající otázky toho druhu; každá je u řemeslníka doopravdy, takže opora je pravdivá. Otázka, která
-     * ještě nevznikla (srážka z konzumenta logu), je prázdný obsah: čeká, co přesně, tah neví.
+     * ještě nevznikla (návrh řešení srážky z myšlení), je prázdný obsah: čeká, co přesně, tah neví.
      *
      * @return list<array<string, mixed>>
      */
@@ -210,8 +210,23 @@ final readonly class TurnQuestion
         // Jen otázky položené tímto tahem: znění otázky odjinud tah znát nesmí (zakladatel: „Text jen z tahů zákazníka“).
         $payloads = CompanyContext::run($turn->companyId, fn () => Proposal::query()->whereIn('id', array_column($asked, 'id'))->where('turn_id', $turn->id)->get(['id', 'payload'])->mapWithKeys(fn (Proposal $question) => [$question->id => $question->payload])->all());
 
-        // Příznak nahrazení je pokyn pro tah (#221), kontrole odpovědi nic nedokládá.
-        return array_map(fn (array $question) => [...array_diff_key($question, ['replaceable' => true]), ...$this->asking($question, $payloads)], $asked);
+        return $this->described($asked, $payloads);
+    }
+
+    /**
+     * Obsah podkladu `tradesman_question` z otázek v podobě, jakou smí tah znát ({@see PendingQuestions::view()}):
+     * `id`, čas a text, když ho tah vidí; k otázce bez textu, jejíž obsah `$payloads` tah číst smí, znění pro člověka
+     * (`question`, {@see self::asking()}). Jedno složení pro každého, kdo kontrole říká, na co se Bára řemeslníka
+     * zeptala: otázky tahu ({@see self::askedContents()}) i otázky myšlení z dřívějška (#1281, review #1350 L2).
+     * Příznak nahrazení je pokyn pro tah (#221), kontrole nic nedokládá.
+     *
+     * @param  list<array<string, mixed>>  $viewed
+     * @param  array<string, array<string, mixed>>  $payloads  obsah otázek podle ID, které tah smí číst
+     * @return list<array<string, mixed>>
+     */
+    public function described(array $viewed, array $payloads): array
+    {
+        return array_map(fn (array $question) => [...array_diff_key($question, ['replaceable' => true]), ...$this->asking($question, $payloads)], $viewed);
     }
 
     /**

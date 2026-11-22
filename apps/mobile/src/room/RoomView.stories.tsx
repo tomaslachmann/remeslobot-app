@@ -1,8 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { useState } from 'react';
 import { networkFailure } from '@/api/rejection';
+import { createQueryClient } from '@/query/createQueryClient';
 import { useRoomComposer } from './composer/useRoomComposer';
-import { RoomHistory } from './history/RoomHistory';
+import { useRoomHistoryOf } from './history/useRoomHistory';
 import type { Room, RoomMessage, RoomSource } from './history/roomSource';
 import { RoomView } from './RoomView';
 
@@ -99,6 +101,9 @@ const memory = (shown: readonly RoomMessage[], shownRoom: Room = room): RoomSour
   undo: async (messageId) => undone(messageId),
 });
 
+/** „Vrátit“ u nového pokusu po neznámém doručení: zpráva zůstane v historii jako „neznámá“ (#1055). */
+const returnsToUnknown = (shown: readonly RoomMessage[]): RoomSource => ({ ...memory(shown), undo: async (messageId) => ({ ...undone(messageId), status: 'unknown' }) });
+
 const offline: RoomSource = { ...memory([]), messages: async () => Promise.reject(networkFailure) };
 
 /** Odeslání bez signálu: chyba, text zůstane v poli. */
@@ -109,14 +114,27 @@ const waiting: readonly RoomMessage[] = [...messages, { id: 'q1', author_kind: '
 
 const newKey = () => `story-key-${Date.now()}-${Math.random()}`;
 
-function Room17({ source, jobId }: { source: RoomSource; jobId: string | null }) {
-  const [history] = useState(() => new RoomHistory(source, jobId));
-  const state = useSyncExternalStore(history.subscribe, history.state);
+type Props = { source: RoomSource; jobId: string | null };
+
+const storyRoom = ['story-room'];
+
+function RoomWithHistory({ source, jobId }: Props) {
+  const { state, history } = useRoomHistoryOf(source, storyRoom, jobId);
   const [now] = useState(() => new Date());
   const composer = useRoomComposer(history, state.room, newKey);
-  useEffect(() => void history.load(), [history]);
 
-  return <RoomView state={state} composer={composer} now={now} onBack={() => undefined} onNarrow={(job) => void history.narrow(job)} onOlder={() => undefined} onRetry={() => void history.retry()} />;
+  return <RoomView state={state} composer={composer} now={now} onBack={() => undefined} onNarrow={history.narrow} onOlder={() => undefined} onRetry={history.retry} />;
+}
+
+/** Každý příběh má vlastní cache, ať si příběhy historii nepůjčují. */
+function Room17(props: Props) {
+  const [client] = useState(createQueryClient);
+
+  return (
+    <QueryClientProvider client={client}>
+      <RoomWithHistory {...props} />
+    </QueryClientProvider>
+  );
 }
 
 const meta = {
@@ -171,6 +189,9 @@ export const OdeslaniBezSignalu: Story = { name: 'Psaní · bez signálu', args:
 
 /** Čekající zpráva s „Vrátit“. */
 export const Vratit: Story = { name: 'Vrátit', args: { source: memory(waiting) } };
+
+/** „Vrátit“ nového pokusu po neznámém doručení: zpráva zůstane s „Nevím, jestli došla“, text se do pole nevrátí. */
+export const VratitNeznamy: Story = { name: 'Vrátit · nový pokus po neznámém', args: { source: returnsToUnknown(waiting) } };
 
 /** Bez signálu (27d): historie nepřišla, proužek a „Zkusit znovu“. */
 export const BezSignalu: Story = { name: 'Bez signálu', args: { source: offline } };

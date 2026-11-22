@@ -55,9 +55,14 @@ it('na „kdy mám volno?“ dostane řemeslník blok s volnými okny z Availabi
     $model = askFreeTime($scene);
 
     $windows = [['start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T09:00:00+01:00'], ['start' => '2026-11-10T10:00:00+01:00', 'end' => '2026-11-10T16:00:00+01:00']];
-    expect(TradesmanTurns::entries($scene))->toEqual([
+    // Blok navíc říká, jakou část pracovního dne okno zabírá, a nese termíny dne (#602); model je nedostane.
+    $shown = [[...$windows[0], 'extent' => 'from_start'], [...$windows[1], 'extent' => 'until_end']];
+    $entries = TradesmanTurns::entries($scene);
+    expect(array_column($entries[1][1]['slots']['appointments'], 'start'))->toBe(['2026-11-10T09:00:00+01:00']);
+    unset($entries[1][1]['slots']['appointments']);
+    expect($entries)->toEqual([
         ['text_user', ['text' => 'Kdy mám zítra volno?']],
-        ['block', ['type' => 'free_time', 'slots' => ['from' => '2026-11-10', 'to' => '2026-11-10', 'windows' => $windows, 'unknown' => []]]],
+        ['block', ['type' => 'free_time', 'slots' => ['from' => '2026-11-10', 'to' => '2026-11-10', 'windows' => $shown, 'unknown' => []]]],
         ['text_assistant', ['text' => FREE_TIME_ANSWER]],
     ])
         // Model dostal okna v obalu se zdrojem, aby je mohl shrnout.
@@ -74,9 +79,9 @@ it('bez soukromého kalendáře (#79, #80) je volno z pracovní doby a termínů
     app()->offsetUnset(AbsenceSource::class);
     askFreeTime($scene);
 
-    expect(TradesmanTurns::lastBlock($scene)['slots'])->toEqual(['from' => '2026-11-10', 'to' => '2026-11-10', 'unknown' => ['busy_time', 'absence'], 'windows' => [
-        ['start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T09:00:00+01:00'],
-        ['start' => '2026-11-10T10:00:00+01:00', 'end' => '2026-11-10T16:00:00+01:00'],
+    expect(array_diff_key(TradesmanTurns::lastBlock($scene)['slots'], ['appointments' => true]))->toEqual(['from' => '2026-11-10', 'to' => '2026-11-10', 'unknown' => ['busy_time', 'absence'], 'windows' => [
+        ['start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T09:00:00+01:00', 'extent' => 'from_start'],
+        ['start' => '2026-11-10T10:00:00+01:00', 'end' => '2026-11-10T16:00:00+01:00', 'extent' => 'until_end'],
     ]])
         // Neznámé není prázdné: podržení z kalendáře pro zákazníka dál odmítne.
         ->and($scene->hold($scene->assistant(), Appointments::slot('2026-11-11 09:00'))->data['code'] ?? null)->toBe('calendar_sources_missing');
@@ -89,7 +94,7 @@ it('volno dnes začíná od teď: co už proběhlo, v bloku není', function () 
         Reply::withText('Dnes máš volno až do čtyř.'),
     ]);
 
-    expect(TradesmanTurns::lastBlock($scene)['slots']['windows'])->toEqual([['start' => '2026-11-09T10:00:00+01:00', 'end' => '2026-11-09T16:00:00+01:00']]);
+    expect(TradesmanTurns::lastBlock($scene)['slots']['windows'])->toEqual([['start' => '2026-11-09T10:00:00+01:00', 'end' => '2026-11-09T16:00:00+01:00', 'extent' => 'until_end']]);
 });
 
 it('odpověď parťáka jde do aplikace řemeslníka jako stream text_delta a končí done; celá pak jako záznam', function () {
@@ -142,7 +147,7 @@ it('parťák čte jen kalendář řemeslníka, se kterým mluví, ne kalendář 
     $colleague->agreed(Appointments::slot('2026-11-10 12:00'));
     askFreeTime($scene);
 
-    expect(TradesmanTurns::lastBlock($scene)['slots']['windows'])->toEqual([['start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T16:00:00+01:00']]);
+    expect(TradesmanTurns::lastBlock($scene)['slots']['windows'])->toEqual([['start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T16:00:00+01:00', 'extent' => 'whole_day']]);
 });
 
 it('invariant §1.3: tah řemeslníka zákazníkovi nic nepošle ani při záloze; předání má jen řemeslník', function () {

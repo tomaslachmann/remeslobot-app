@@ -25,9 +25,28 @@ export const proposalTexts = {
   openRoom: 'Otevřít místnost',
   /** Místo realizace na kartě (#867), u zakázky termínu i u poptávky: název zakázky a adresa, jak ji dá `roomTexts.site`. */
   jobSite: (job: string, site: string) => `${job}: ${site}`,
+  /**
+   * Karta poptávky (#1199): mezera v adrese a zápis poptávky jako podklad z rozhovoru, ne výrok Báry.
+   * Znění jsou volby agenta, návrh kartu nekreslí; ke kontrole zakladatelem.
+   */
+  enquiry: {
+    noSite: 'Adresa není',
+    fromConversation: 'Podklad z rozhovoru',
+    open: (text: string) => `Co je otevřené: ${text}`,
+  },
   /** Stopa nahrazené otázky, znění z `CONTEXT.md` (Nahrazení otázky). */
   replaced: 'Staženo, nahrazeno novější otázkou.',
   answered: (choice: string) => `Tvoje odpověď: ${choice}`,
+  /**
+   * Karta, ke které se odpovídá (7j, #1084). Nápověda drží slova návrhu 7j („připne se k tvé odpovědi“),
+   * proužek a křížek „připnutou kartu“ neříkají: to je od #650 karta nahoře v rozhovoru. Znění je volba agenta.
+   */
+  reply: {
+    attachHint: 'Připne kartu k tvé odpovědi. Co napíšeš, bude patřit jí.',
+    detachHint: 'Pustí kartu z tvé odpovědi.',
+    attached: 'Odpovídáš na vybranou kartu.',
+    detach: 'Pustit kartu z odpovědi',
+  },
   notice: { acknowledge: 'Dobře.' },
   approval: {
     title: 'Ke schválení',
@@ -50,11 +69,12 @@ export const proposalTexts = {
     propose: 'Jiný čas',
     decline: 'Odmítnout',
   },
-  /** Jiný čas podržení, který navrhla Bára (#1073); věta a popisky jsou volby agenta, celé UX patří do fáze 17. */
+  /** Jiný čas podržení, který navrhla Bára (#1073); věta a popisky jsou volby agenta (#1084). */
   appointmentTime: {
     sentence: 'Místo podrženého času navrhuju zákazníkovi jiný. Potvrdíš ho, nebo napíšeš jiný?',
     title: 'Jiný čas',
     held: 'Teď podrženo:',
+    proposed: 'Nový čas:',
     confirm: 'Potvrdit',
   },
   appointmentCollision: {
@@ -72,6 +92,11 @@ export const proposalTexts = {
     alternatives: 'Jiné časy',
     accept: 'Souhlasím',
     decline: gendered('Rozhodnu sama.', 'Rozhodnu sám.'),
+  },
+  /** Řešení srážky od Báry (#352); popisky jsou volba agenta, celé UX patří do fáze 17. */
+  collisionResolution: {
+    accept: 'Souhlasím',
+    decline: 'Nesouhlasím',
   },
   /**
    * `unnamed`: popisek karty kdo a co chtěl u návrhu bez místnosti, volba agenta k #171. `truncated`:
@@ -104,6 +129,13 @@ export const proposalTexts = {
     title: 'Od zákazníka',
     remember: 'Zapamatovat',
     discard: 'Zahodit',
+  },
+  /** Nabídka z pozorování (#1214): otázka ze S1 kroku 4; podobu karty s důkazem přinese fáze 17. */
+  learning: {
+    question: 'Mám si to pamatovat pro příště?',
+    rule: (sentence: string) => `Dohoda: „${sentence}“`,
+    replaces: (sentence: string) => `Nahradí dohodu „${sentence}“`,
+    discard: 'Ne',
   },
   weekendReminders: {
     sentence: 'Víkend máš v okně zpráv zakázaný. Platí to i pro připomínky termínů?',

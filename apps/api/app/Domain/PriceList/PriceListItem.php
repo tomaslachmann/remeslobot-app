@@ -9,6 +9,7 @@ use App\Domain\Actions\ConflictException;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\BelongsToCompany;
@@ -121,6 +122,12 @@ final class PriceListItem extends Model
         if ($vatCode !== null) {
             VatRateSchedule::fromTable()->rateBp($vatCode, $company->today());
         }
+    }
+
+    /** Cena v jednotce položky, jak ji čte člověk: „350 Kč/m²“. Jediné místo toho tvaru. */
+    public function spokenUnitPrice(): string
+    {
+        return SpokenAmount::of($this->unit_price, $this->currency).'/'.$this->unit->label();
     }
 
     /**

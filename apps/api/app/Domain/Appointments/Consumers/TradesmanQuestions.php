@@ -54,7 +54,7 @@ final readonly class TradesmanQuestions implements Consumer
         if ($appointment?->state !== AppointmentState::AwaitingCustomer) {
             return;
         }
-        $this->raise($event, $appointment, 'unconfirmed', ['kind' => 'appointment_unconfirmed', 'appointment_id' => $appointment->id, 'version' => $appointment->version]);
+        $this->raise($event, $appointment, ['kind' => 'appointment_unconfirmed', 'appointment_id' => $appointment->id, 'version' => $appointment->version]);
     }
 
     /** Termín ve verzi z události; termín, který se mezitím změnil, otázku nedostane. */
@@ -66,9 +66,9 @@ final readonly class TradesmanQuestions implements Consumer
     }
 
     /** @param array<string, mixed> $payload */
-    private function raise(StoredEvent $event, Appointment $appointment, string $topic, array $payload): void
+    private function raise(StoredEvent $event, Appointment $appointment, array $payload): void
     {
-        $key = "appointment:{$appointment->id}:{$topic}:{$event->id}";
+        $key = "appointment:{$appointment->id}:unconfirmed:{$event->id}";
         $this->actions->run(Actor::assistant($event->companyId), new RaiseProposal('question', AppointmentSubject::NAME, $appointment->id, $payload, $key), $key);
     }
 }

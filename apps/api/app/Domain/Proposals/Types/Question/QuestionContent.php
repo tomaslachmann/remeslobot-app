@@ -88,8 +88,9 @@ interface QuestionContent extends Named
     public function decisionTopic(array $payload): ?string;
 
     /**
-     * Zakládá otázku s tímto obsahem konzument logu mimo tah (srážka, nepotvrzený termín)? Volání, které ji
-     * zajistilo, ji pak nese jako `pendingQuestion` dřív, než vznikne, a k tématu karty se počítá (#1181).
+     * Zakládá otázku s tímto obsahem někdo mimo tah volání: konzument logu (nepotvrzený termín) nebo jiný tah
+     * (návrh řešení srážky z myšlení po podržení, #352)? Volání, které ji zajistilo, ji pak nese jako
+     * `pendingQuestion` dřív, než vznikne, a k tématu karty se počítá (#1181).
      * Odkaz na kartu, která už existuje, se tak nepočítá: o tom, jestli čeká, rozhoduje sama karta.
      * Výchozí `false`.
      */

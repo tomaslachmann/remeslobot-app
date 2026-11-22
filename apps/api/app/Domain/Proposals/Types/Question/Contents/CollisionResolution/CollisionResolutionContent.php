@@ -176,7 +176,8 @@ final readonly class CollisionResolutionContent extends QuestionContentModule
 
     /**
      * Kartu zakládá myšlení probuzené událostí srážky, mimo tah zákazníka, který termín podržel: tah se o ní dozví
-     * z výsledku nástroje podržení (`ToolOutcome::$pendingQuestion`) a druhou kartu k termínu nepoloží (#1181).
+     * z výsledku nástroje podržení (`ToolOutcome::$pendingQuestion`) a druhou kartu k termínu nepoloží (#1181). Odkaz
+     * na kartu, která už čeká (`ALREADY_PROPOSED`), `pendingQuestion` nenese, takže se k tématu nepočítá (review #1343, L2).
      */
     public function raisedOutsideTurn(): bool
     {

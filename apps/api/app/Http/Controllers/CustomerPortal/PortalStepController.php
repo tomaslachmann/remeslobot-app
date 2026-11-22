@@ -8,6 +8,7 @@ use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\CustomerPortal\Steps\PortalStepInput;
 use App\Domain\CustomerPortal\Steps\PortalStepRequests;
 use App\Domain\CustomerPortal\Steps\StepRejection;
+use App\Http\Input\CustomerMessageText;
 use App\Support\Time\IsoTimeRange;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -39,17 +40,29 @@ final readonly class PortalStepController
         if ($times !== [] && $during === null) {
             return $this->page($token, StepRejection::INVALID_TIMES, 422);
         }
+        // Formulář s textem (dotaz) ho musí nést platný; prázdný text sem po ořezu přijde jako `null`.
+        $text = null;
+        if ($request->exists('text')) {
+            $text = $request->input('text');
+            if (! CustomerMessageText::valid($text)) {
+                return $this->page($token, StepRejection::INVALID_TEXT, 422);
+            }
+        }
+        $subject = $request->string('subject')->toString();
+        // Rozepsaný platný text se po odmítnutí vrátí do formuláře své nabídky, ať se neztratí (jako na výloze).
+        $draft = $text === null ? [] : ['subject' => $subject, 'text' => $text];
         $input = new PortalStepInput(
-            $request->string('subject')->toString(),
+            $subject,
             'portal:'.$key,
             $request->integer('version'),
             $during,
+            $text,
         );
         try {
             $result = $this->requests->run($token, $request->string('step')->toString(), $input);
         } catch (IdempotencyKeyConflict) {
             // Klíč už nese jiný krok nebo se týž právě provádí (formulář odeslaný z jiné, starší stránky).
-            return $this->page($token, 'stale_page', 422);
+            return $this->page($token, 'stale_page', 422, $draft);
         }
         if ($result === null) {
             return response()->view('portal.invalid', [], 404);
@@ -58,17 +71,23 @@ final readonly class PortalStepController
             return redirect()->route('portal.show', ['token' => $token], 303);
         }
 
-        return $result->outcome === Outcome::Conflict ? $this->page($token, 'conflict', 409) : $this->page($token, $result->rejectionCode($result->outcome->value), 422);
+        return $result->outcome === Outcome::Conflict
+            ? $this->page($token, 'conflict', 409, $draft)
+            : $this->page($token, $result->rejectionCode($result->outcome->value), 422, $draft);
     }
 
-    /** Stránka znovu s textem odmítnutí pro zákazníka podle kódu, neznámý kód obecným textem. */
-    private function page(string $token, string $code, int $status): Response
+    /**
+     * Stránka znovu s textem odmítnutí pro zákazníka podle kódu, neznámý kód obecným textem.
+     *
+     * @param  array{subject?: string, text?: string}  $draft  rozepsaný text formuláře nabídky `subject`
+     */
+    private function page(string $token, string $code, int $status, array $draft = []): Response
     {
         $page = $this->links->page($token);
         $notice = 'portal.rejection.'.$code;
 
         return $page === null
             ? response()->view('portal.invalid', [], 404)
-            : response()->view('portal.page', ['page' => $page, 'notice' => __(Lang::has($notice) ? $notice : 'portal.rejection.default')], $status);
+            : response()->view('portal.page', ['page' => $page, 'notice' => __(Lang::has($notice) ? $notice : 'portal.rejection.default'), 'draft' => $draft], $status);
     }
 }

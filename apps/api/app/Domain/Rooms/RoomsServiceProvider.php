@@ -9,6 +9,7 @@ use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Channels\Email\EmailChannel;
 use App\Domain\Rooms\Channels\Phone\PhoneChannel;
+use App\Domain\Rooms\Channels\Portal\PortalChannel;
 use App\Domain\Rooms\Channels\Share\ShareChannel;
 use App\Domain\Rooms\Channels\Sms\SmsChannel;
 use App\Domain\Rooms\Channels\Sms\SmsTransport;
@@ -106,7 +107,7 @@ final class RoomsServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([StorefrontChannel::class, SmsChannel::class, EmailChannel::class, PhoneChannel::class, ShareChannel::class], self::CHANNELS);
+        $this->app->tag([StorefrontChannel::class, SmsChannel::class, EmailChannel::class, PhoneChannel::class, ShareChannel::class, PortalChannel::class], self::CHANNELS);
         $this->app->tag([RoomsMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
 
         // Channels má vlastní konstruktor (křížová kontrola s druhy identifikátorů).

@@ -30,11 +30,13 @@ const fullPageEndingWith = (first: string) => [shown(first), ...Array.from({ len
 function harness() {
   const reads: ((messages: readonly RoomMessage[]) => void)[] = [];
   const offer = { channels: [] as string[] };
+  /** Stav, se kterým server zprávu po „Vrátit“ vrátí. */
+  const undoing = { status: 'undone' as RoomMessage['status'] };
   const source: RoomSource = {
     room: async () => ({ id: 'room', person: null, jobs: [], channels: offer.channels, reply_channel: null, reply_mode: null }),
     messages: () => new Promise((resolve) => reads.push(resolve)),
     write: async ({ text }) => shown(text),
-    undo: async (id) => ({ ...shown(id), status: 'undone' }),
+    undo: async (id) => ({ ...shown(id), status: undoing.status }),
   };
   const history = new RoomHistory(source, null);
   const ids = () => history.state().messages?.map(({ id }) => id);
@@ -44,7 +46,7 @@ function harness() {
     await new Promise((resolve) => setImmediate(resolve));
   };
 
-  return { history, ids, answer, offer };
+  return { history, ids, answer, offer, undoing };
 }
 
 async function opened(first: readonly RoomMessage[]) {
@@ -89,6 +91,29 @@ it('zpráva zapsaná během načítání zůstane a vrácená se neobjeví', asy
   await load;
 
   expect(ids()).toEqual(['a', 'nova']);
+});
+
+it('nový pokus vrácený do „neznámý“ v historii zůstane se stavem z odpovědi', async () => {
+  const { history, ids, undoing } = await opened(page('a', 'b'));
+  undoing.status = 'unknown';
+
+  const returned = await history.undo('b', key);
+
+  expect(returned.status).toBe('unknown');
+  expect(ids()).toEqual(['a', 'b']);
+  expect(history.state().messages?.map(({ status }) => status)).toEqual(['sent', 'unknown']);
+});
+
+it('nový pokus vrácený do „neznámý“ během načítání nepřepíše odpověď čtení, která ho ještě vede jako čekající', async () => {
+  const { history, answer, undoing } = await opened(page('a', 'b'));
+  undoing.status = 'unknown';
+
+  const load = history.load();
+  await history.undo('b', key);
+  await answer([shown('a'), { ...shown('b'), status: 'queued', undo_until: '2026-11-04T15:01:00.000000Z' }]);
+  await load;
+
+  expect(history.state().messages?.map(({ id, status, undo_until }) => [id, status, undo_until])).toEqual([['a', 'sent', null], ['b', 'unknown', null]]);
 });
 
 it('zapsaná zpráva, kterou odpověď čtení už má, se nezdvojí', async () => {

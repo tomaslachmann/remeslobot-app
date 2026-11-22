@@ -150,13 +150,13 @@ it('číslo kolegy jde do jeho místnosti a zákazníkem se nestane', function (
 
 it('odesílatele vyřazeného filtrem nespáruje a zprávu do místnosti neuloží', function () {
     [$a] = Companies::two();
-    app()->instance(BlockedSenders::class, new BlockedSenders(['+420602111222'], 'private_contact'));
+    app()->instance(BlockedSenders::class, new BlockedSenders(['+420602111222']));
     app()->tag([BlockedSenders::class], RoomsServiceProvider::SENDER_SCREENS);
 
     $excluded = Rooms::sms($a, '602 111 222', 'Ahoj, tady máma.');
     $customer = Rooms::sms($a, '731 000 111');
 
-    expect($excluded->excludedBy)->toBe('private_contact')
+    expect($excluded->excludedBy)->toBe('test_blocked')
         ->and($excluded->messageId)->toBeNull()
         ->and($customer->excludedBy)->toBeNull()
         ->and(People::count($a))->toBe(1)

@@ -22,7 +22,7 @@ use Carbon\CarbonImmutable;
  * to, že se něco stalo (ADR 0044: co se u subjektu stalo, ukáže složka).
  *
  * Řádek nese jméno události, kdo ji způsobil (`by`, druh aktéra), důvod z payloadu, je-li, a u změny, která je zprávou pro
- * řemeslníka, i větu „kdo a na kdy“ ({@see ChangeNotices}, stejné pravidlo jako oznámení řemeslníkovi): krok řemeslníka
+ * řemeslníka, i větu „kdo a na kdy“ ({@see ChangeNotices}; o té mu řekne myšlení, #231): krok řemeslníka
  * větu o zákazníkovi nedostane. Kód text nečte, jen vybírá pole. Událost, nad kterou se Bára nezamýšlí (typ pro ni nemá
  * subjekt podnětu, třeba uvolnění po vráceném přiřazení), ve složce není: o té nemá komu nic říct (review #1329 L3).
  * Složka firmy ho nemá: termíny firmy jsou v její části termínů.

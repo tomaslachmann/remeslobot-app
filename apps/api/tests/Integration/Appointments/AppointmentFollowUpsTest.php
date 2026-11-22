@@ -9,8 +9,8 @@ use Tests\Support\Rooms\RecordingOutbound;
 
 /*
  * Řádky tabulky testů #27, jejichž výsledek vzniká z logu událostí: otázky řemeslníkovi
- * (srážka dvou podržení, zákazník nepotvrdil) a oznámení o změně od zákazníka (push). Připomínku zákazníkovi
- * posílá myšlení (#231, `WatcherConfirmReminderTest`). Konzumenti vidí jen commitnuté události, proto bez obalující transakce.
+ * (srážka dvou podržení, zákazník nepotvrdil) a věta o změně od zákazníka. Připomínku zákazníkovi i oznámení
+ * řemeslníkovi posílá myšlení (#231, `WatcherConfirmReminderTest`, `WatcherAppointmentNoticeTest`); kód sám oznámení nezakládá. Konzumenti vidí jen commitnuté události, proto bez obalující transakce.
  * „Teď“ je pondělí 9. 11. 2026 10:00, lhůta na potvrzení úterý 10. 11. 12:00.
  */
 uses(CleanDatabase::class);
@@ -120,44 +120,37 @@ it('řemeslník odpoví „ještě počkat“: lhůta se jednou prodlouží, pak
     expect($scene->load($id)->state)->toBe(AppointmentState::Released)
         ->and($scene->load($id)->end_reason?->value)->toBe('unconfirmed')
         ->and($scene->proposals('question'))->toHaveCount(1)
-        ->and(array_column(array_map(fn ($notice) => $notice->payload, $scene->proposals('notice')), 'text'))
-        ->toBe(['Zákazník termín nepotvrdil, uvolnil se.']);
+        ->and($scene->proposals('notice'))->toBe([])
+        ->and($scene->changeTexts())->toBe([[$id, 'Zákazník termín nepotvrdil, uvolnil se.']]);
 });
 
-it('zákazník přes odkaz zruší domluvený termín: řemeslník dostane oznámení', function () {
+it('zákazník přes odkaz zruší domluvený termín: složka má větu pro řemeslníka, kód oznámení nezaloží', function () {
     $scene = Appointments::scene();
     $id = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
-    runAppointmentConsumers();
-    $before = count($scene->proposals('notice'));
 
     Appointments::ok($scene->cancel($scene->customer(), $id));
     runAppointmentConsumers();
     runAppointmentConsumers();
-    $notices = array_slice($scene->proposals('notice'), $before);
 
     expect($scene->load($id)->state)->toBe(AppointmentState::Cancelled)
-        ->and($notices)->toHaveCount(1)
-        ->and($notices[0]->subject_id)->toBe($id)
-        ->and($notices[0]->payload)->toBe(['text' => 'Zákazník zrušil domluvený termín.']);
+        ->and($scene->proposals('notice'))->toBe([])
+        ->and(array_slice($scene->changeTexts(), -1))->toBe([[$id, 'Zákazník zrušil domluvený termín.']]);
 });
 
-it('zákazník přes odkaz přesune domluvený termín: řemeslník dostane oznámení, původní zůstává domluvený', function () {
+it('zákazník přes odkaz přesune domluvený termín: složka má větu o přesunu, původní zůstává domluvený', function () {
     $scene = Appointments::scene();
     $id = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
-    runAppointmentConsumers();
-    $before = count($scene->proposals('notice'));
 
     $moved = Appointments::id(Appointments::ok($scene->propose($scene->customer(), $id, Appointments::slot('2026-11-12 10:00'))));
     runAppointmentConsumers();
-    $notices = array_slice($scene->proposals('notice'), $before);
 
     expect($scene->load($id)->state)->toBe(AppointmentState::Agreed)
         ->and($scene->load($moved)->state)->toBe(AppointmentState::AwaitingTradesman)
-        ->and($notices)->toHaveCount(1)
-        ->and($notices[0]->subject_id)->toBe($moved);
+        ->and($scene->proposals('notice'))->toBe([])
+        ->and(array_slice($scene->changeTexts(), -1))->toBe([[$moved, 'Zákazník chce domluvený termín přesunout. Původní termín platí, dokud přesun nepotvrdíš.']]);
 });
 
-it('změna od řemeslníka oznámení řemeslníkovi nemá', function () {
+it('změna od řemeslníka větu pro řemeslníka nemá', function () {
     $scene = Appointments::scene();
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
     Appointments::ok($scene->decline($scene->customer(), $id));
@@ -165,9 +158,7 @@ it('změna od řemeslníka oznámení řemeslníkovi nemá', function () {
     Appointments::ok($scene->confirm($scene->customer(), $other));
     Appointments::ok($scene->cancel($scene->tradesman(), $other));
 
-    runAppointmentConsumers();
-
-    expect(array_column(array_map(fn ($notice) => $notice->payload, $scene->proposals('notice')), 'text'))->toBe([
+    expect(array_column($scene->changeTexts(), 1))->toBe([
         'Zákazník nabídnutý termín odmítl.',
         'Zákazník potvrdil termín: ve čtvrtek 12. listopadu v 9:00.',
     ]);

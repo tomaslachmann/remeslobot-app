@@ -5,6 +5,7 @@ namespace App\Domain\Appointments\Parties;
 use App\Domain\Actions\Actor;
 use App\Domain\Appointments\AppointmentsServiceProvider;
 use App\Domain\Appointments\Booking\LostHolds;
+use App\Domain\Appointments\Notices\ChangeNotices;
 use App\Domain\Appointments\Proposer;
 use App\Domain\Appointments\Side;
 use App\Domain\Jobs\Job;
@@ -50,6 +51,10 @@ interface Party extends Named
      */
     public function authorize(Actor $actor, Job $job): void;
 
-    /** Dostane řemeslník o změně od tohoto aktéra oznámení, když ho událost má (push, rozhodnutí zakladatele 4)? */
+    /**
+     * Je změna od tohoto aktéra zpráva pro řemeslníka (rozhodnutí zakladatele 4)? Složka myšlení u ní ukáže větu
+     * a myšlení mu o ní řekne ({@see ChangeNotices}, #231). Řemeslník ví, co udělal sám, a parťák své kroky oznamuje
+     * nástrojem, proto jejich kroky zprávou nejsou.
+     */
     public function notifiesTradesman(): bool;
 }

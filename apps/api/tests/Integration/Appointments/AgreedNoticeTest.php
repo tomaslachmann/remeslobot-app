@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Calendar\AppointmentKind;
-use App\Domain\Events\EventConsumers;
 use App\Support\Time\TimeRange;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
@@ -11,8 +10,8 @@ use Tests\Support\Jobs;
 use Tests\Support\People;
 
 /*
- * #708: oznámení o potvrzeném termínu říká kdo a na kdy. Konzumenti vidí jen commitnuté události,
- * proto bez obalující transakce. „Teď“ je pondělí 9. 11. 2026 10:00.
+ * #708: věta o potvrzeném termínu říká kdo a na kdy. Oznámení řemeslníkovi z ní dělá myšlení (#231 část 3), věta je
+ * ve složce (`ChangeNotices`). „Teď“ je pondělí 9. 11. 2026 10:00.
  */
 uses(CleanDatabase::class);
 
@@ -28,12 +27,10 @@ function sceneWithNamedCustomer(string $name): Appointments
     return new Appointments($scene->company, $scene->workerId, $customer, Jobs::create($scene->company, $customer));
 }
 
-/** @return array<string, string> text oznámení podle termínu */
+/** @return array<string, string> věta pro řemeslníka podle termínu */
 function agreedNotices(Appointments $scene): array
 {
-    app(EventConsumers::class)->run();
-
-    return collect($scene->proposals('notice'))->mapWithKeys(fn ($notice) => [$notice->subject_id => $notice->payload['text']])->all();
+    return collect($scene->changeTexts())->mapWithKeys(fn (array $change) => [$change[0] => $change[1]])->all();
 }
 
 /** @param list<TimeRange> $parts */
@@ -90,11 +87,10 @@ it('zákazník bez jména: věta řekne na kdy a o člověku netvrdí nic navíc
     expect(agreedNotices($scene))->toBe([$id => 'Zákazník potvrdil termín: ve středu 11. listopadu v 9:00.']);
 });
 
-it('termín, který nejde přečíst, oznámení nezastaví a firmu neodloží', function () {
+it('termín, který nejde přečíst, větu nezastaví', function () {
     $scene = sceneWithNamedCustomer('Jana Nováková');
     $id = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
     CompanyActions::run($scene->company, new RunStatement('delete from appointment_days where appointment_id = ?', [$id]));
 
-    expect(agreedNotices($scene))->toBe([$id => 'Zákazník potvrdil termín.'])
-        ->and(array_column(app(EventConsumers::class)->blocked(), 'consumer'))->not->toContain('appointments.tradesman_notices');
+    expect(agreedNotices($scene))->toBe([$id => 'Zákazník potvrdil termín.']);
 });

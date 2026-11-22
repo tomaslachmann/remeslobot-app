@@ -9,7 +9,6 @@ use App\Domain\Appointments\Consumers\CustomerConfirmations;
 use App\Domain\Appointments\Consumers\LostCollisions;
 use App\Domain\Appointments\Consumers\OrphanedReschedules;
 use App\Domain\Appointments\Consumers\StaleQuestions;
-use App\Domain\Appointments\Consumers\TradesmanNotices;
 use App\Domain\Appointments\Consumers\TradesmanQuestions;
 use App\Domain\Appointments\Consumers\UndeliveredConfirmations;
 use App\Domain\Appointments\DayBefore\TomorrowConfirmTemplate;
@@ -52,9 +51,9 @@ use Illuminate\Support\ServiceProvider;
 
 /**
  * Modul termínů (#27): druhy termínu, aktéři a časovače jako moduly v registrech, pevné
- * hranice parťáka, typy událostí, konzumenti (otázky a oznámení řemeslníkovi, potvrzení termínu zákazníkovi,
+ * hranice parťáka, typy událostí, konzumenti (otázky řemeslníkovi, potvrzení termínu zákazníkovi,
  * uvolnění přesunu se zrušeným původním a prohraných podržení), přeověření zpráv k termínům a zdroj termínů pro kalendář.
- * Připomínku zákazníkovi posílá myšlení (#231). Nový druh, aktér nebo časovač = nový modul a registrace tady.
+ * Připomínku zákazníkovi i oznámení řemeslníkovi o změnách posílá myšlení (#231). Nový druh, aktér nebo časovač = nový modul a registrace tady.
  */
 final class AppointmentsServiceProvider extends ServiceProvider
 {
@@ -85,7 +84,7 @@ final class AppointmentsServiceProvider extends ServiceProvider
             AppointmentHoldExtended::class,
         ], EventsServiceProvider::TYPES);
         $this->app->tag([
-            TradesmanQuestions::class, TradesmanNotices::class, StaleQuestions::class,
+            TradesmanQuestions::class, StaleQuestions::class,
             OrphanedReschedules::class, LostCollisions::class, CustomerConfirmations::class, UndeliveredConfirmations::class,
         ], EventsServiceProvider::CONSUMERS);
         $this->app->tag([StillAgreedRecheck::class, StillAwaitingRecheck::class], RoomsServiceProvider::RECHECKS);

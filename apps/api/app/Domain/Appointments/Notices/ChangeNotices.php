@@ -11,8 +11,8 @@ use App\Domain\Events\StoredEvent;
 /**
  * Která změna termínu je zpráva pro řemeslníka a jakou větou ji říct (#708, #231): jen událost typu {@see ChangeNotice}
  * od aktéra, o jehož změnách se řemeslník dozvídá ({@see Party::notifiesTradesman()}). Věty mluví o zákazníkovi, takže
- * krok řemeslníka nebo parťáka větu nedostane. Jedno pravidlo pro oznámení řemeslníkovi i pro složku myšlení
- * (review #1329 S1). Čte ve firmě volajícího.
+ * krok řemeslníka nebo parťáka větu nedostane (review #1329 S1). Větu ukáže složka myšlení (`appointment_changes`)
+ * a řemeslníkovi ji řekne myšlení (`notify_tradesman`, #231); konzument oznámení už není. Čte ve firmě volajícího.
  */
 final readonly class ChangeNotices
 {

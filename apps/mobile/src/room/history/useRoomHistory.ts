@@ -9,7 +9,8 @@ import { useReadFailure } from '@/connectivity/useReadFailure';
 import { throwUnlessRejection } from '@/query/throwUnlessRejection';
 import { useServices } from '@/services/ServicesContext';
 import { useSessionState } from '@/session/useSession';
-import { changesDuringRead, headerKey, messagesKey, readPage, roomKey, shownMessages, withUndone, withWritten, type RoomPage, type RoomPages } from './roomPages';
+import { changesDuringRead } from './changesDuringRead';
+import { headerKey, messagesKey, readPage, roomKey, shownMessages, withUndone, withWritten, type RoomPage, type RoomPages } from './roomPages';
 import { apiRoomSource, type Room, type RoomDraft, type RoomMessage, type RoomSource } from './roomSource';
 import { useNarrowing } from './useNarrowing';
 

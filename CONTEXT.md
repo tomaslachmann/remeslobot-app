@@ -840,7 +840,7 @@ _Kód_: `assistant_decisions` (`revisit_at`, `stay_silent`)
 _Avoid_: verdikt, výsledek pravidla
 
 **Porada**:
-Myslící tah nad celou firmou ráno a večer v čase z dohody: parťák projde otevřené věci, složí přehled dne nebo uzávěrku, nabídne vyšší samostatnost s důkazem a stáhne, co už neplatí. Zachytí, co podněty propásly.
+Myslící tah nad celou firmou ráno a večer v čase z dohody: parťák projde otevřené věci, složí přehled dne nebo uzávěrku, nabídne vyšší samostatnost s důkazem a stáhne, co už neplatí. Večer si všimne, co se v postřezích opakuje, a nabídne z toho nejvýš jednu dohodu s důkazem. Zachytí, co podněty propásly.
 _Kód_: AssistantMode::Watcher, podrežim `background`
 _Avoid_: zametač, report
 

@@ -30,20 +30,18 @@ use Closure;
  * zprávy ho nespouští ({@see sources()} je prázdné).
  *
  * Tah skončí právě jedním rozhodnutím (#1094, ADR 0044): `stay_silent` nebo `revisit_at`, a když tah
- * jednal (návrh řemeslníkovi, stažení vlastní karty) bez nich, zapíše se `acted` ({@see TurnConclusion}). Bez rozhodnutí i na stropu
- * volání dostane jedno vynucené volání se schématem `stay_silent` ({@see answerTool()}); když ani to
- * nevyjde, tah skončí zálohou, nikomu nic nepředá a zapíše mlčení `no_decision` ({@see TurnConclusion::afterFallback()}).
+ * jednal (návrh řemeslníkovi, stažení vlastní karty, zpráva zákazníkovi) bez nich, zapíše se `acted` ({@see TurnConclusion}).
+ * Bez rozhodnutí i na stropu volání dostane jedno vynucené volání se schématem `stay_silent` ({@see answerTool()}); když
+ * ani to nevyjde, tah skončí zálohou, nikomu nic nepředá a zapíše mlčení `no_decision` ({@see TurnConclusion::afterFallback()}).
  *
- * Podrežim `background` (porada nad firmou, 0 zpráv zákazníkovi) dnes platí sám: Hlídač nástroj pro psaní
- * zákazníkovi nemá a firma nemá zákazníka subjektu (`person_id` a `room_id` ve složce jsou `null`).
- * TODO(#227): až Hlídač zákazníkovi psát začne (`send_customer_template`), musí porada nad firmou dál nic
- *   zákazníkovi poslat nesmět. `CompanyBriefingTest` dnes drží oznámení a otázku; případ „porada zavolá
- *   `send_customer_template`: odmítnuto a `RecordingOutbound::$sent === []`“ se přidá po sloučení #1261.
+ * Zákazníkovi píše Hlídač zatím (do #1281) jen šablonou z kódu (`send_customer_template`, #227), nejvýš jednou za tah;
+ * pošle ji {@see WatcherDelivery} s původem `assistant`. Nad tvrdým stropem útraty myslící tah zákazníkovi nic nepředá
+ * (zakladatel u #196): tah se nad ním nespustí a nástroj zprávu odmítne, když tah strop přejde uprostřed.
+ * `WatcherSpendingCapTest` drží pevný seznam nástrojů Hlídače, takže každý další nástroj je vědomé rozhodnutí o tvrdém
+ * stropu.
  *
- * TODO(#227): nad tvrdým stropem útraty myslící tah nepředá #36 žádnou zprávu zákazníkovi (zakladatel u #196).
- *   Dnes to drží jen to, že Hlídač nástroj pro zákazníka nemá; jeho nástroj pro zákazníka se nad tvrdým
- *   stropem nesmí nabídnout ani provést. `WatcherSpendingCapTest` drží pevný seznam nástrojů Hlídače, takže
- *   nový nástroj je vědomé rozhodnutí o tvrdém stropu.
+ * Podrežim `background` (porada, 0 zpráv zákazníkovi) drží subjekt: porada nad celou firmou zákazníka subjektu nemá
+ * a `send_customer_template` tam vrátí `NO_CUSTOMER`; drží to `CompanyBriefingTest`.
  *
  * S řemeslníkem mluví Hlídač otázkou (`ask_for_decision`) a oznámením (`notify_tradesman`), obojí bez schválení
  * (#1157). Obojí smí i nad tvrdým stropem: jde řemeslníkovi, ne zákazníkovi (#196), a nestojí nic navíc. Svou kartu,
@@ -209,11 +207,13 @@ final readonly class WatcherMode implements ThinkingMode
     }
 
     /**
-     * Větu, kterou volání nechává řemeslníkovi, zapíše do jeho Rozhovoru ({@see TradesmanNote}) a modelu k výsledku
-     * po pravdě doplní, jestli tam je. Ostatní výsledky beze změny.
+     * Zákazníkovi jde jen šablona z výsledku volání ({@see WatcherDelivery}). Větu, kterou volání nechává řemeslníkovi,
+     * zapíše do jeho Rozhovoru ({@see TradesmanNote}) a modelu k výsledku po pravdě doplní, jestli tam je. Ostatní
+     * výsledky beze změny.
      */
     public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
+        $outcome = app(WatcherDelivery::class)->handOver($this->actor($turn), $turn, $callKey, $outcome);
         if ($outcome->conversationNote === null || $outcome->isError) {
             return $outcome;
         }

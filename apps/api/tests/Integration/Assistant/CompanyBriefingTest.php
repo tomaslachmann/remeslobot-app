@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Appointments\DayBefore\TomorrowConfirmTemplate;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
@@ -15,6 +16,7 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\WakeSubject\WakeSubjectTool;
 use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
@@ -44,6 +46,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * |---|---|
  * | ranní podnět `clock`, model pošle `notify_tradesman` | oznámení je kartou v rozhovoru vlastníka, tah zapíše `acted`, zákazníkovi nic neodejde |
  * | porada zavolá `ask_for_decision` | karta `question` v rozhovoru vlastníka, zákazníkovi nic neodejde |
+ * | porada zavolá `send_customer_template` (#227) | odmítnuto, firma zákazníka subjektu nemá; zákazníkovi nic neodejde |
  * | porada zavolá `wake_subject` na místnost | podnět `event` `briefing:{turn_id}:{room}` a probuzený tah nad místností; podruhé i s jinou velikostí písmen nic |
  * | podnět stráž nepustí (tvrdý strop) | podnět je založený, text říká, že zamyšlení přijde později |
  * | `wake_subject` na neexistující místnost, zakázku jiné firmy, nebo na firmu samu | chyba nástroje, žádný podnět |
@@ -232,6 +235,22 @@ it('porada se zeptá otázkou do rozhovoru vlastníka a zákazníkovi nic neodej
         ->and(RecordingOutbound::$sent)->toBe([])
         ->and(Turns::outbound($a->company, $room))->toBe([])
         ->and(Turns::handoffs($a->company))->toBe([]);
+});
+
+it('porada zavolá send_customer_template: odmítnuto a zákazníkovi nic neodejde (#227)', function () {
+    $a = Appointments::scene();
+    $appointment = $a->agreed(Appointments::slot('2026-11-10 09:00'));
+    morningBriefing($a->company);
+    $model = FakeModel::swap([
+        Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => TomorrowConfirmTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $appointment]]], id: 'call_send'),
+        Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Zítra v 9:00 jste u Nováků.'], id: 'call_overview'),
+        Reply::withText('Hotovo.'),
+    ]);
+
+    runBriefing($a->company);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(SendCustomerTemplateTool::NO_CUSTOMER)
+        ->and(RecordingOutbound::$sent)->toBe([]);
 });
 
 it('krok deníku ke kartě z porady je v další složce firmy', function () {

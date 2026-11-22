@@ -20,8 +20,8 @@ use App\Domain\Appointments\Lifecycle\Lifecycle;
 /**
  * Podržení prohrálo srážku, takže se uvolní hned, ne až po lhůtě (`lost_collision`, zakladatel
  * 3. 11. 2026, bod 8): jeho čas dostal jiný, domluvený termín (systém z logu, {@see LostCollisions}),
- * nebo srážku s čekající nabídkou rozhodl řemeslník odpovědí na otázku srážky
- * (odložený příkaz `release_lost_collision`; rozhodnutí manažera z „proste idealni asistent“). Kdy
+ * nebo srážku s čekající nabídkou rozhodl řemeslník souhlasem s návrhem řešení srážky (krok karty
+ * `release_lost_collision`, #352; rozhodnutí manažera z „proste idealni asistent“). Kdy
  * podržení prohrálo, říká {@see LostHolds::lostTo()}. Jiné časy zákazníkovi nabídne parťák
  * v myslícím tahu (ADR 0044); událost s tímto důvodem je pro něj podnět.
  */

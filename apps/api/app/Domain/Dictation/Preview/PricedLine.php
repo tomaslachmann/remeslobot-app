@@ -4,6 +4,7 @@ namespace App\Domain\Dictation\Preview;
 
 use App\Domain\Crystallization\Values\Price\PriceOrigin;
 use App\Domain\Documents\Totals\LineItem;
+use App\Domain\PriceList\Check\PreviewedPrice;
 
 /**
  * Řádek náhledu částek s tím, odkud je jeho cena ({@see Totals}): položka výpočtu pro `DocumentTotals` a cena, se
@@ -16,12 +17,14 @@ final readonly class PricedLine
     /**
      * @param  string  $relation  vztah ceny k řádku: za jednotku, nebo za celý řádek
      * @param  int|null  $listUnitPrice  cena ceníku za jednotku u položky z ceníku počítané řečenou cenou
+     * @param  PreviewedPrice|null  $listPrice  položka ceníku a její cena u řádku bez řečené ceny, počítaného cenou ceníku (#99)
      */
     public function __construct(
         public LineItem $line,
         public PriceOrigin $origin,
         public string $relation,
         public ?int $listUnitPrice = null,
+        public ?PreviewedPrice $listPrice = null,
     ) {}
 
     /**

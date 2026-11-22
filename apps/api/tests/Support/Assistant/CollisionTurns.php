@@ -31,11 +31,24 @@ final class CollisionTurns
     /** Myslící tah nad místností `$room`, ve kterém model zavolá nástroj `$tool` se vstupem `$input`; vrátí výsledek volání. */
     public static function call(Company $company, string $room, string $tool, array $input): string
     {
+        return self::calls($company, $room, [[$tool, $input]])[0];
+    }
+
+    /**
+     * Jeden myslící tah nad místností `$room`, ve kterém model postupně zavolá nástroje `[$tool, $input]`; vrátí výsledky
+     * volání v pořadí.
+     *
+     * @param  list<array{string, array<string, mixed>}>  $calls
+     * @return list<string>
+     */
+    public static function calls(Company $company, string $room, array $calls): array
+    {
         CompanyActions::run($company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
-        $model = FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_resolve'), ReplyTurns::silent()]);
+        $replies = array_map(fn (array $call, int $i) => Reply::withToolCall($call[0], $call[1], id: "call_resolve_{$i}"), $calls, array_keys($calls));
+        $model = FakeModel::swap([...$replies, ReplyTurns::silent()]);
         Turns::run($company, $room, AssistantMode::Watcher);
 
-        return ReplyTurns::results($model)[0][0];
+        return array_column(ReplyTurns::results($model), 0);
     }
 
     /** @return list<Proposal> karty řešení srážky firmy od nejstarší */

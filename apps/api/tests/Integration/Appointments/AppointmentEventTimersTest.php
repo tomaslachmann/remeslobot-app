@@ -9,8 +9,8 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Rooms\RecordingOutbound;
 
 /*
- * Časovače termínu jako události (#229): `appointment.hold_expiring` jen zapíše událost, zprávu
- * pošle až (do #231 dočasný) konzument; lhůta brzy ráno posune událost na začátek posledního
+ * Časovače termínu jako události (#229): `appointment.hold_expiring` jen zapíše událost, kód sám zprávu
+ * nepošle, o připomínce rozhoduje myšlení (#231, `WatcherConfirmReminderTest`); lhůta brzy ráno posune událost na začátek posledního
  * otevřeného okna; domluvený termín 10 minut po konci zapíše `appointment.ended`. Konzumenti vidí
  * jen commitnuté události, proto bez obalující transakce. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -21,7 +21,7 @@ beforeEach(function () {
     RecordingOutbound::reset();
 });
 
-it('časovač lhůty jen zapíše appointment.hold_expiring, připomínku pošle až konzument', function () {
+it('časovač lhůty jen zapíše appointment.hold_expiring, kód sám připomínku nepošle', function () {
     $scene = Appointments::scene();
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
 
@@ -34,7 +34,7 @@ it('časovač lhůty jen zapíše appointment.hold_expiring, připomínku pošle
     app(EventConsumers::class)->run();
     app(EventConsumers::class)->run();
 
-    expect(RecordingOutbound::$sent)->toHaveCount(1);
+    expect(RecordingOutbound::$sent)->toBe([]);
 });
 
 it('lhůta brzy ráno: appointment.hold_expiring přijde na začátku posledního otevřeného okna před ní', function () {
@@ -54,7 +54,7 @@ it('lhůta brzy ráno: appointment.hold_expiring přijde na začátku posledníh
     app(EventConsumers::class)->run();
 
     expect($scene->events('appointment.hold_expiring'))->toHaveCount(1)
-        ->and(RecordingOutbound::$sent)->toHaveCount(1);
+        ->and(RecordingOutbound::$sent)->toBe([]);
 });
 
 it('plánovač doběhne pozdě a okno do lhůty už neotevře: appointment.hold_expiring ani připomínka nevznikne', function () {
@@ -161,7 +161,7 @@ it('nabídka na dnešek s dost velkým odstupem: připomínka zůstává 3 h př
     app(EventConsumers::class)->run();
 
     expect($scene->events('appointment.hold_expiring'))->toHaveCount(1)
-        ->and(RecordingOutbound::$sent)->toHaveCount(1);
+        ->and(RecordingOutbound::$sent)->toBe([]);
 });
 
 it('připomínka odchází ve stejném okně, se kterým počítá časovač lhůty', function () {

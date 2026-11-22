@@ -37,7 +37,7 @@ use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
 use App\Domain\Assistant\Tools\WithdrawProposal\Watcher\WithdrawOwnProposalTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
-use App\Domain\Events\EventConsumers;
+use App\Domain\Rooms\RoomCustomer;
 use App\Domain\SpendingCap\Cap\SpendingCap;
 use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Support\Tenancy\CompanyContext;
@@ -52,6 +52,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\CompanySpends;
+use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms\RecordingOutbound;
 
 /*
@@ -60,7 +61,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | měkký strop, připomínka termínu | zpráva ze šablony zákazníkovi odejde |
+ * | měkký strop, lhůta termínu čekajícího na zákazníka (#231) | tah po dávce pošle připomínku ze šablony, zákazníkovi odejde |
  * | měkký strop, podnět místnosti | tah po dávce 30 minut položí otázku řemeslníkovi |
  * | tvrdý strop, podnět místnosti | model se nevolá, podnět čeká na ranní poradu, zákazník nic |
  * | tah přejde přes tvrdý strop | Hlídač má jen pevný seznam nástrojů, zákazník nic |
@@ -97,16 +98,26 @@ function cappedCueOf(Company $company, string $id): AssistantCue
     return CompanyContext::run($company->id, fn () => AssistantCue::query()->findOrFail($id));
 }
 
-it('měkký strop: připomínka termínu ze šablony zákazníkovi odejde', function () {
+it('měkký strop: podnět lhůty termínu vezme tah po dávce a připomínka ze šablony zákazníkovi odejde', function () {
+    GrantedAreas::install(granted: true);
     $scene = Appointments::scene();
-    $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
     $this->travelTo(Appointments::at('2026-11-10 09:00'));
     CompanySpends::spentToday($scene->company, 100);
     expect(capStateOf($scene->company))->toBe(SpendingCapState::Soft);
+    $room = (string) CompanyContext::run($scene->company->id, fn () => RoomCustomer::roomIdOfPerson($scene->customerId));
 
     Appointments::timers();
-    app(EventConsumers::class)->run();
-    app(EventConsumers::class)->run();
+    // Podnět, který by z `appointment.hold_expiring` založil spouštěč podnětů (ten v testu čte jen nové události).
+    $cue = cappedCue($scene->company, $room);
+    expect($scene->events('appointment.hold_expiring'))->toHaveCount(1)
+        ->and(cappedCueOf($scene->company, $cue)->due_at->equalTo(now()->addMinutes(30)))->toBeTrue();
+    $this->travelTo(now()->addMinutes(30));
+    FakeModel::swap([
+        Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => ReminderTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $id]]], id: 'call_reminder'),
+        ReplyTurns::silent(),
+    ]);
+    Turns::run($scene->company, $room, AssistantMode::Watcher);
 
     expect(RecordingOutbound::$sent)->toHaveCount(1)
         ->and(RecordingOutbound::template(RecordingOutbound::$sent[0]['message']))->toBe(ReminderTemplate::NAME);

@@ -2,9 +2,11 @@
 
 namespace App\Domain\Appointments\Calendar;
 
+use App\Domain\Appointments\AppointmentDay;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Kalendář člena, jak ho čte parťák řemeslníkovi (#219): části termínů se zákazníkem a zakázkou,
@@ -12,7 +14,7 @@ use Carbon\CarbonImmutable;
  * mezikrok pro bloky dne, týdne, měsíce i návštěv a ven jde jen přes `ScheduleSlots::forModel`
  * a `forBlock`; časy s posunem pásma firmy. Které části drží čas, říká {@see StoredAppointments}.
  *
- * @phpstan-import-type AppointmentPart from AppointmentParts
+ * @phpstan-import-type CalendarPart from AppointmentParts
  */
 final readonly class WorkerSchedule
 {
@@ -22,7 +24,7 @@ final readonly class WorkerSchedule
      * Části termínů člena, které zasahují do `$range` a drží čas (čekající i domluvené), v pořadí
      * začátku.
      *
-     * @return list<AppointmentPart>
+     * @return list<CalendarPart>
      */
     public function between(string $workerUserId, TimeRange $range, Timezone $timezone): array
     {
@@ -33,15 +35,33 @@ final readonly class WorkerSchedule
      * Domluvené části termínů člena u zákazníka `$personId`, které skončily před `$before`, od
      * nejnovější; nejvýš `$limit`. Co je návštěva a čí je, říká {@see PastVisits}.
      *
-     * @return list<AppointmentPart>
+     * @return list<CalendarPart>
      */
     public function visits(string $workerUserId, string $personId, CarbonImmutable $before, Timezone $timezone, int $limit): array
     {
-        $ofCustomer = $this->visits->narrow($this->visits->of($workerUserId, $before), $before, $personId)->select('appointments.id');
-        $days = array_values($this->visits->parts($before)
-            ->whereIn('appointment_id', $ofCustomer)
-            ->orderByRaw('lower(during) desc')->limit($limit)->get()->all());
+        $days = array_values($this->visitParts($workerUserId, $personId, $before)->orderByRaw('lower(during) desc')->limit($limit)->get()->all());
 
         return $this->parts->ofDays($days, $timezone);
+    }
+
+    /**
+     * Kolik částí termínů {@see self::visits()} má celkem, bez stropu: blok návštěv ukazuje jen
+     * nejnovější a počet nesmí lhát (#602).
+     */
+    public function visitCount(string $workerUserId, string $personId, CarbonImmutable $before): int
+    {
+        return $this->visitParts($workerUserId, $personId, $before)->count();
+    }
+
+    /**
+     * Proběhlé části domluvených termínů člena u zákazníka; jediné místo, které říká, co blok návštěv počítá a ukazuje.
+     *
+     * @return Builder<AppointmentDay>
+     */
+    private function visitParts(string $workerUserId, string $personId, CarbonImmutable $before): Builder
+    {
+        $ofCustomer = $this->visits->narrow($this->visits->of($workerUserId, $before), $before, $personId)->select('appointments.id');
+
+        return $this->visits->parts($before)->whereIn('appointment_id', $ofCustomer);
     }
 }

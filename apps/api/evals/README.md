@@ -479,3 +479,5 @@ decision:
 Seedy jsou stejné jako u `turn` (`fixtures`), `cue` je jen pro tenhle druh. Případ nemá `outcome` ani simulovaného zákazníka.
 
 Zatím chybí případ „po vrácené zprávě → ne znovu“: seed `fixtures` neumí zařadit a vrátit odchozí zprávu a seed vyřízených (zamítnutých) návrhů. Přidá se s nimi. TODO(#228)
+
+Zatím chybí případy porady (večerní uzávěrka, první ráno, ráno nejvýš dvě otázky; #76): druh `dossier` umí podnět jen nad místností zákazníka, ne nad firmou. Přidají se, až ho bude umět. TODO(#192)

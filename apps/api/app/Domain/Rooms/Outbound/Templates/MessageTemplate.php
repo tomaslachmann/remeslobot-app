@@ -4,6 +4,8 @@ namespace App\Domain\Rooms\Outbound\Templates;
 
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Registry\Named;
@@ -35,18 +37,23 @@ abstract readonly class MessageTemplate implements Named
     abstract public function text(TemplateClaims $claims, AssistantPersona $persona): string;
 
     /**
-     * Neutrální šablona nic nového neslibuje (CONTEXT: Šablona zprávy; #227, zakladatel 5. 11. 2026: „Neutrální šablony
-     * sama (Recommended)“): připomenutí domluveného termínu, zpráva o přijetí, že se řemeslník ozve, a omluva se dvěma
-     * volnými časy (nabídka není domluva). Z myšlení smí bez ptaní jen neutrální šablona, kterou myšlení nabízí (#227);
-     * slibující (nový nebo přeložený termín, jiný slib) z myšlení zatím neodejde vůbec, cestu přes potvrzení
-     * řemeslníka podle samostatnosti oblasti přidá #227 část 2.
+     * Oblast samostatnosti slibující šablony ({@see TemplateArea}), `null` = neutrální šablona (CONTEXT: Šablona zprávy;
+     * #227). Neutrální šablona nic nového neslibuje (zakladatel 5. 11. 2026: „Neutrální šablony sama (Recommended)“):
+     * připomenutí domluveného termínu, zpráva o přijetí, že se řemeslník ozve, a omluva se dvěma volnými časy (nabídka
+     * není domluva). Slibující (nový nebo potvrzený termín, „ozvu se do …“, upomínka) jde z myšlení podle samostatnosti
+     * své oblasti: brána ji rozhodne třídou rizika oblasti (nástroj `send_customer_template`, #227).
      *
-     * Zařazení nese modul, ne text ani model (ADR 0041): model vybírá jen `template_id`, zařazení bere kód odsud.
-     * Výchozí je slibující, takže nový modul, který zařazení neřekne, bez ptaní neodejde.
+     * Zařazení nese modul, ne text ani model (ADR 0041, zakladatel 5. 11. 2026: „Zařazení se proto bere z modulu
+     * šablony“): model vybírá jen `template_id`. Výchozí je oblast zpráv: nový modul, který zařazení neřekne, bez
+     * ptaní neodejde, jen dokud oblasti nejde povolit (#58). Po povolení oblasti zpráv by šablona, která zařazení
+     * zapomněla, odešla pod jejím povolením (review #1278 S1, rozhodnutí orchestrátora 21. 11. 2026).
+     *
+     * @return class-string<TemplateArea>|null
      */
-    public function neutral(): bool
+    public function area(): ?string
     {
-        return false;
+        // TODO(#58): před povolením oblastí zrušit výchozí hodnotu, zařazení každé šablony výslovně.
+        return MessagesArea::class;
     }
 
     /** Šablona mluví za řemeslníka; v režimu „mluvím jen já“ smí jen ta, která předává. */

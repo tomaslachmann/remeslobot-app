@@ -7,6 +7,7 @@ use App\Domain\Ai\SchemaBudget;
 use App\Domain\Ai\Tool;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnAnswer;
 use App\Support\Registry\NamedRegistry;
 use LogicException;
@@ -55,6 +56,20 @@ final class TurnTools extends NamedRegistry
         usort($tools, fn (TurnTool $a, TurnTool $b) => strcmp($a->name(), $b->name()));
 
         return $tools;
+    }
+
+    /**
+     * Nástroje, které tah dostane: nástroje jeho režimu bez těch, které se mu podle stavu firmy nenabízejí
+     * ({@see ConditionalOffer}). Rozpočet schémat a verze agenta počítají se všemi nástroji režimu.
+     *
+     * @return list<TurnTool>
+     */
+    public function forTurn(AssistantTurn $turn): array
+    {
+        return array_values(array_filter(
+            $this->forMode($turn->mode),
+            fn (TurnTool $tool) => ! $tool instanceof ConditionalOffer || $tool->offered($turn),
+        ));
     }
 
     /**

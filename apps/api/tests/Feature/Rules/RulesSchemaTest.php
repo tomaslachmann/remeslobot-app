@@ -47,7 +47,7 @@ it('EXCLUDE drží přesně vynucené druhy z registru', function () {
     foreach (app(RuleKinds::class)->all() as $kind) {
         expect(in_array($kind->name(), $excluded, true))->toBe($kind->enforced(), "Druh {$kind->name()}");
     }
-    // TODO(#260): po registraci zbylých tří vynucených druhů porovnat celý seznam s registrem.
+    // TODO(#260): po registraci `autonomy` (část c, po #58) porovnat celý seznam s registrem.
     expect($excluded)->toEqualCanonicalizing(['never_initiate', 'autonomy', 'initiation_window', 'briefing_time']);
 });
 

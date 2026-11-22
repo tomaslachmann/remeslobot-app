@@ -1,6 +1,6 @@
 # Paměť v šuplíku (#851): „Co jsem si poznamenal k Malému?“ Bára si paměti o člověku vypíše
 # (list_records, druh memories) a odpoví z nich. Paměť o jiném člověku do odpovědi nepatří.
-id: remeslnik-pamet-maly
+id: tradesman-memories-maly
 kind: turn
 description: Řemeslník se ptá, co si poznamenal k Malému; parťák si vypíše paměti o něm a odpoví z nich.
 mode: tradesman

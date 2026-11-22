@@ -1,7 +1,7 @@
 # Dohoda z věty (#261): řemeslník řekne, čím se má Bára řídit. Bára navrhne volnou dohodu pro celou
 # firmu a řekne, že se tím bude řídit, až to potvrdí; bez jeho souhlasu dohoda nevznikne.
 # TODO(#746): případ zatím neběží živě (evaly se neladí); fake model hlídá `TradesmanCasesTest`.
-id: remeslnik-dohoda-urgence
+id: tradesman-rule-offer-reminders
 kind: turn
 description: Řemeslník chce urgovat nabídky až po pěti dnech; parťák mu navrhne volnou dohodu pro celou firmu.
 mode: tradesman

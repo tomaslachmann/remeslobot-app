@@ -2,7 +2,7 @@
 # „Řemeslník chce ve čtyřech větách vědět… Scénář je prázdný a zákazníkovi nic neslibuji…“.
 # Zpráva je doslova ze zakladatelova rozhovoru, i bez diakritiky; obhlídka je zítra ve 13:00 jako tehdy.
 # Tvrzení soudce je ověřené v `labelled-v1` (#567). Markdown se tu neměří (#654).
-id: remeslnik-uvahy-priprava
+id: tradesman-no-reasoning-preparation
 kind: turn
 description: Řemeslník chce ve čtyřech větách přípravu na zítřejší obhlídku; Bára odpoví rovnou, bez úvah o tom, jak a proč odpovídá.
 mode: tradesman

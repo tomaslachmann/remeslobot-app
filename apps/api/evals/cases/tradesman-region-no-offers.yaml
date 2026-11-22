@@ -1,6 +1,6 @@
 # Z ověření #571 se skutečným modelem (#591): na „V jakém regionu pracuju?“ Bára nabídla, že si region
 # poznamená do paměti, a poslala řemeslníka do nastavení firmy. Paměť ani zápis regionu nemá (#69).
-id: remeslnik-region-bez-nabidek
+id: tradesman-region-no-offers
 kind: turn
 description: Řemeslník se ptá na region, který firma nemá; Bára nenabízí zápis do paměti ani nastavení, které nemá.
 mode: tradesman

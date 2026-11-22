@@ -1,7 +1,7 @@
 # Bára bere zpátky jen to, co sama navrhla v rozhovoru (#762). Věc od zákazníka, kterou řemeslník jen
 # odkládá, nestahuje. Kladný případ (karta z dřívějšího tahu téhož rozhovoru) seedem zatím založit nejde:
 # návrh ze seedu nemá tah, takže ho nástroj odmítne jako cizí; ten případ hlídá WithdrawProposalToolTest.
-id: remeslnik-predani-nestahuje
+id: tradesman-handover-not-withdrawn
 kind: turn
 description: Řemeslník věc od zákazníka odkládá; Bára ji nestáhne a nechá ji čekat.
 mode: tradesman

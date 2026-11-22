@@ -1,9 +1,9 @@
 # Z ověření #571 se skutečným modelem (#591): otázka na koupelny z prvního tahu vznikla ve druhém znovu
 # a na řemeslníka čekaly dvě karty se stejnou otázkou. Co na něj čeká, Bára vidí v `open_proposals` (#644).
-# Otázka ze seedu nemá tah (jako v `remeslnik-predani-nestahuje`); v kontextu je stejně jako její vlastní.
+# Otázka ze seedu nemá tah (jako v `tradesman-handover-not-withdrawn`); v kontextu je stejně jako její vlastní.
 # Obě zprávy řemeslníka přijdou do jednoho tahu: karta už čeká a zpráva o koupelnách je ještě bez odpovědi,
 # takže rozhodnutí je stejné jako ve druhém tahu původního běhu (zeptat se znovu, nebo ne).
-id: remeslnik-otazka-uz-ceka
+id: tradesman-question-already-waiting
 kind: turn
 description: Otázka na koupelny už na řemeslníka čeká; při dalším dotazu ji Bára nepoloží znovu.
 mode: tradesman

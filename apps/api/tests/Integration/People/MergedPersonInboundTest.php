@@ -20,6 +20,7 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\AppProcess;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -38,6 +39,7 @@ use Tests\Support\Rooms;
  * | příjem s ID sloučeného (relace výlohy, autor i člověk místnosti) | zpráva v místnosti výsledného s jeho autorstvím, sloučenému místnost nevznikne |
  * | relace výlohy sloučeného čte odpovědi | místnost výsledného a odpovědi na vstupy relace i po sloučení |
  * | sloučení člověka s nezodpovězenými zprávami | výsledek nese `unanswered_ids`; bez místnosti prázdné |
+ * | příjem s autorem sloučeným do člověka s vyšším ID než člověk místnosti | zamkne lidi podle ID výsledných, ne podle vstupu |
  * | strop brány rozhodnutý v rozsahu sloučeného | akce se starým ID skončí `person_merged` s výsledným, jiný zákazník `outside_ceiling_scope` |
  */
 
@@ -137,4 +139,36 @@ it('strop brány v rozsahu sloučeného pustí akci se starým ID ke stráži, j
         ->and($merged->data['person_id'])->toBe($into)
         ->and($foreign->rejectionCode(''))->toBe(VerdictCeiling::OUTSIDE_SCOPE)
         ->and(CompanyActions::count($company, 'jobs'))->toBe(0);
+});
+
+// Review #1372, L1: autor A je sloučený do C a píše za zákazníka B, A < B < C. Příjem zamkne B a C podle ID; kdyby šel
+// po cestě sloučení (A, C, pak B), držel by C a čekal na B, zatímco sloučení B a C drží B a čeká na C.
+it('příjem zamkne výsledné lidi podle ID, ne podle cesty sloučení ze vstupu', function () {
+    $company = Companies::create('Hájek podlahy');
+    [$author, $customer, $into] = [People::create($company, 'Petr', '+420777000111'), People::create($company, 'Jana', '+420777000222'), People::create($company, 'Petr Malý', '+420777000333')];
+    expect([$author, $customer, $into])->toBe(collect([$author, $customer, $into])->sort()->values()->all());
+    People::merge($company, $author, $into);
+    $owner = DB::connection(Connections::OWNER);
+    $owner->beginTransaction();
+
+    try {
+        $owner->select('select id from persons where id = ? for update', [$customer]);
+        $process = AppProcess::start(<<<'PHP'
+            Illuminate\Support\Facades\DB::statement("set application_name = 'merged_inbound_order'");
+            $result = app(App\Domain\Actions\Actions::class)->run(
+                App\Domain\Actions\Actor::system($argv[1]),
+                new App\Domain\Rooms\Actions\ReceiveMessage('storefront', 'storefront', $argv[4], 'Píšu za Janu.', authorPersonId: $argv[2], roomPersonId: $argv[3]),
+            );
+            echo json_encode(['author' => $result->data['author_person_id'] ?? null]);
+            PHP, [$company->id, $author, $customer, (string) Str::uuid7()]);
+        AppProcess::waitUntilBlocked('merged_inbound_order', 1, [$process]);
+        // Příjem čeká na B a výsledného C ještě nedrží.
+        expect($owner->select('select id from persons where id = ? for update skip locked', [$into]))->toHaveCount(1);
+    } finally {
+        $owner->rollBack();
+    }
+
+    $process->wait();
+    expect($process->isSuccessful())->toBeTrue(AppProcess::output($process))
+        ->and(json_decode($process->getOutput(), true))->toBe(['author' => $into]);
 });

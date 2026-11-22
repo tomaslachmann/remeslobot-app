@@ -77,6 +77,31 @@ final class UnmergedPerson
         return $person;
     }
 
+    /**
+     * Výslední lidé k více ID najednou ({@see self::shareCurrent()} pro zápis, který odkazuje na víc lidí, třeba
+     * příjem s autorem a člověkem místnosti). Bez zámku zjistí výsledné lidi a zamkne je `FOR SHARE` v pořadí podle
+     * ID, stejně jako sloučení; už sloučené ID nezamyká, sloučení je nevratné. Po zámcích výsledné lidi přečte
+     * znovu a když se mezitím někdo sloučil, zamkne i nové výsledné.
+     *
+     * @param  list<string>  $personIds
+     * @return array<string, Person> výsledný člověk podle ID ze vstupu (malými písmeny)
+     */
+    public static function shareCurrentMany(array $personIds): array
+    {
+        $ids = array_values(array_unique(array_map(strtolower(...), $personIds)));
+        $locked = [];
+        do {
+            $current = array_combine($ids, array_map(PersonMerge::currentId(...), $ids));
+            $pending = array_values(array_diff(array_unique($current), array_keys($locked)));
+            sort($pending, SORT_STRING);
+            foreach ($pending as $id) {
+                $locked[$id] = AggregateLookup::shared(Person::class, $id);
+            }
+        } while ($pending !== []);
+
+        return array_map(fn (string $id) => $locked[$id], $current);
+    }
+
     /** @throws Rejection */
     private static function unmerged(Person $person): Person
     {

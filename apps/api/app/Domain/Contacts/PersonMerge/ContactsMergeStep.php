@@ -3,7 +3,6 @@
 namespace App\Domain\Contacts\PersonMerge;
 
 use App\Domain\Actions\ActionContext;
-use App\Domain\Company\Membership;
 use App\Domain\Contacts\Contacts;
 use App\Domain\People\Merge\MergeStep;
 use App\Domain\People\Person;
@@ -17,8 +16,8 @@ use App\Support\Tenancy\UserContext;
  * odkazují na čísla, ne na člověka; čísla převádí krok lidí.
  *
  * Zámek kontaktů bere až po zámcích lidí, jak krok smí. Odpověď na otázku (`ResolveContactConflict`) bere
- * stejný zámek, takže na sloučení počká a sloučeného pak odmítne. Otázky jsou pod RLS člena, proto krok projde členství firmy
- * (jako výmaz člověka, `ErasePersonContacts`) a u každého člena běží v jeho kontextu.
+ * stejný zámek, takže na sloučení počká a sloučeného pak odmítne. Otázky jsou pod RLS člena, proto krok projde
+ * členy firmy ({@see Contacts::memberIds()}, jako výmaz člověka) a u každého běží v jeho kontextu.
  */
 final readonly class ContactsMergeStep implements MergeStep
 {
@@ -30,9 +29,7 @@ final readonly class ContactsMergeStep implements MergeStep
     public function merge(ActionContext $context, Person $from, Person $into): void
     {
         Contacts::lock();
-        /** @var list<string> $users */
-        $users = Membership::query()->orderBy('user_id')->pluck('user_id')->unique()->values()->all();
-        foreach ($users as $userId) {
+        foreach (Contacts::memberIds() as $userId) {
             UserContext::run($userId, fn () => self::moveQuestion($context, $userId, $from, $into));
         }
     }

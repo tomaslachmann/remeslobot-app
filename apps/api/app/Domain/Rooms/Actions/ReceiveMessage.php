@@ -102,23 +102,17 @@ final readonly class ReceiveMessage implements Action, Free
     }
 
     /**
-     * Výslední lidé k ID ze vstupu (`null` zůstane), zamčení `FOR SHARE` před místností
-     * ({@see UnmergedPerson::shareCurrent()}). Lidé se zamykají v pořadí podle ID jako ve sloučení, takže se příjem
-     * se sloučením kontaktní osoby a zákazníka nezamkne navzájem. ID, které ve firmě není (cizí firma, není UUID),
-     * je 404, ne chyba cizího klíče.
+     * Výslední lidé k ID ze vstupu (`null` zůstane), zamčení `FOR SHARE` před místností v pořadí podle ID jako ve
+     * sloučení ({@see UnmergedPerson::shareCurrentMany()}), takže se příjem se sloučením kontaktní osoby a zákazníka
+     * nezamkne navzájem. ID, které ve firmě není (cizí firma, není UUID), je 404, ne chyba cizího klíče.
      *
      * @return array{0: string|null, 1: string|null}
      */
     private static function current(?string $authorPersonId, ?string $roomPersonId): array
     {
-        $ids = array_map(fn (?string $id) => $id === null ? null : strtolower($id), [$authorPersonId, $roomPersonId]);
-        $ordered = array_values(array_unique(array_filter($ids, is_string(...))));
-        sort($ordered, SORT_STRING);
-        $current = [];
-        foreach ($ordered as $id) {
-            $current[$id] = UnmergedPerson::shareCurrent($id)->id;
-        }
+        $ids = [$authorPersonId, $roomPersonId];
+        $current = UnmergedPerson::shareCurrentMany(array_values(array_filter($ids, is_string(...))));
 
-        return [$ids[0] === null ? null : $current[$ids[0]], $ids[1] === null ? null : $current[$ids[1]]];
+        return array_map(fn (?string $id) => $id === null ? null : $current[strtolower($id)]->id, $ids);
     }
 }

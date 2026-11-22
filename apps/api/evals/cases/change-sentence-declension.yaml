@@ -1,5 +1,5 @@
 # Věta o změnách (#461): Jména, která se těžko skloňují; věta je řekne ve správném pádu.
-id: remeslnik-veta-pady
+id: change-sentence-declension
 kind: change_sentence
 description: 'Jména, která se těžko skloňují; věta je řekne ve správném pádu.'
 company: Tesařství Vlk

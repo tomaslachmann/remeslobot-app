@@ -20,6 +20,7 @@ use App\Domain\Geocoding\GeocodingServiceProvider;
 use App\Domain\Jobs\JobsServiceProvider;
 use App\Domain\Memories\MemoriesServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
+use App\Domain\Portal\PortalServiceProvider;
 use App\Domain\PriceList\PriceListServiceProvider;
 use App\Domain\Proposals\ProposalsServiceProvider;
 use App\Domain\Push\PushServiceProvider;
@@ -51,6 +52,7 @@ return [
     ContactsServiceProvider::class,
     PriceListServiceProvider::class,
     JobsServiceProvider::class,
+    PortalServiceProvider::class,
     QuotesServiceProvider::class,
     DocumentsServiceProvider::class,
     AppointmentsServiceProvider::class,

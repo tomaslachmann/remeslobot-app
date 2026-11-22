@@ -1,0 +1,33 @@
+---
+status: accepted
+---
+
+# Odkaz do portálu je náhodný token vázaný na zakázku a příjemce
+
+Realizace ADR 0005 pro #34. Vychází z návrhu `docs/fable/adr-navrhy/0021-odkaz-do-portalu.md`; jako technický návrh realizace ho přijal orchestrátor 22. 11. 2026. Části návrhu, které #34 neřeší, jsou níž jako zatím neřešené, ne jako přijaté.
+
+## Rozhodnutí
+
+- **Token.** Odkaz je `/p/<token>`, token je 32 bajtů z CSPRNG v base64url (`RandomToken`). Server drží jen jeho SHA-256 (`portal_links.token_hash`, unikát napříč firmami). Token není v databázi, v záznamu příkazu ani v logu událostí, takže vydaný odkaz nejde ukázat znovu: vydá se nový a starší platí dál.
+- **Rozsah.** Odkaz patří jedné zakázce a jednomu příjemci, zákazníkovi zakázky nebo její kontaktní osobě. Jinému člověku ho akce nevydá.
+- **Platnost.** Odkaz platí, dokud ho nikdo neodvolal (`RevokePortalLink`, nejde vrátit), dokud je příjemce zákazníkem nebo kontaktní osobou zakázky a dokud zakázka neskončila před víc než 90 dny. Zakázka čas konce nemá; bere se čas její poslední změny v koncovém stavu, takže lhůta může být jen delší. Platnost se ověřuje při každém požadavku, žádná relace ji nepřežije.
+- **Neplatný odkaz.** Neznámý, odvolaný i prošlý token dají stejnou stránku s výzvou napsat řemeslníkovi. Stránka neříká, proč odkaz neplatí, ani jestli kdy existoval.
+- **Hledání.** Firmu k tokenu najde jen úzká funkce `find_company_id_by_portal_token` (`SECURITY DEFINER`, vrací jen ID firmy, spustit ji smí jen aplikace). Odkaz, zakázka a všechno další se čte pod RLS této firmy.
+- **Aktér.** Portál jedná jako `Actor::customerLink` (příjemce odkazu) pod stropem verdiktu s rozsahem zákazníka zakázky (`PortalLinks::actor`). `Actions::run` tak odmítne akci, která se týká jiného zákazníka (`outside_ceiling_scope`); dohody, ceník a data lidí odmítá třída rizika (`forbidden_for_customer`). Zakázku odkazu drží stránky portálu: berou ji z odkazu, nikdy ze vstupu.
+- **Kdo vydává a odvolává.** Obě akce mají třídy „na potvrzení, dokud řemeslník oblast nepovolí“ a „zákazník nikdy“: řemeslník a systém je provedou, parťák za uživatele bez povolení jen navrhne, zákazník přes odkaz ani parťák v rozhovoru se zákazníkem je neprovedou.
+- **Únik odkazu.** Stránky portálu posílají `Referrer-Policy: no-referrer` a `Cache-Control: private, no-store`, nejsou k indexování a nenačítají nic z cizích domén. Aplikace token ani URL s ním nezapisuje do logu. Přístupový log webového serveru nesmí cestu `/p/…` zapisovat celou (nastavení serveru, #119).
+- **Sloučení lidí.** Odkazy sloučeného člověka přejdou na výsledného (krok sloučení `portal_links`).
+
+## Zvažované možnosti
+
+- Podepsané URL Laravelu (`temporarySignedRoute`): zamítnuto, nejdou zneplatnit jednotlivě a mají pevnou expiraci.
+- Odkaz na zákazníka napříč zakázkami: zamítnuto, kontaktní osoba by viděla zakázky jiných kontaktních osob.
+
+## Zatím neřešené
+
+- Jednorázový kód pro citlivé akce (schválení nabídky, podpis protokolu, ADR 0005): přijde s první citlivou akcí v portálu (#274).
+- Událost „zákazník otevřel“: #278.
+- Výměna tokenu za krátkou portálovou relaci v samostatné cookie (návrh 0021): není. Token je v cestě každého požadavku a ověřuje se pokaždé, takže odvolání platí hned.
+- Vydání a odvolání odkazu z mobilu a nástrojem parťáka: akce existují, API ani nástroj zatím ne.
+- Zakázka odkazu v `Actions::run`: strop hlídá zákazníka, ne zakázku. Druhou zakázku téhož zákazníka drží mimo dosah jen stránky portálu.
+- Kontaktní osoba a termíny: modul strany termínů (`CustomerLinkParty`) pouští jen zákazníka zakázky; kontaktní osobu doplní #35.

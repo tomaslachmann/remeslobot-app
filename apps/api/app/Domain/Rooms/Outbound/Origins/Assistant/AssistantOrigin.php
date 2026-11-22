@@ -37,7 +37,7 @@ final readonly class AssistantOrigin implements MessageOrigin
         return true;
     }
 
-    /** Bára se ozývá sama s novým tématem, proto pozdraví. TODO(#1281): až Hlídač bude psát vlastním textem modelu, model sám pozdravit nesmí. */
+    /** Bára se ozývá sama s novým tématem, proto pozdraví. Vlastní text z myšlení (`write_customer`, #1281) proto model píše bez pozdravu, říká mu to popis nástroje. */
     public function greets(): bool
     {
         return true;

@@ -170,6 +170,7 @@ use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
 use App\Domain\Assistant\Tools\WithdrawHeldTime\WithdrawHeldTimeTool;
 use App\Domain\Assistant\Tools\WithdrawProposal\Watcher\WithdrawOwnProposalTool;
 use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Conversation\Changes\ChangeSentence;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
@@ -239,7 +240,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([SubjectSource::class, FollowUpSource::class, CueSource::class], self::SOURCES);
         $this->app->tag([MessageStart::class, CueStart::class], self::STARTS);
         $this->app->tag([
-            AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, UpdateEnquiryBriefTool::class, UpdateJobBriefTool::class, ProposeRoomAssignmentTool::class, ReplyCustomerTool::class, SendCustomerTemplateTool::class, SaveCustomerContactTool::class, SaveJobAddressTool::class, SuggestOtherTimeTool::class, ConfirmOfferedTimeTool::class, WithdrawHeldTimeTool::class, RefuseContactTool::class,
+            AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, UpdateEnquiryBriefTool::class, UpdateJobBriefTool::class, ProposeRoomAssignmentTool::class, ReplyCustomerTool::class, SendCustomerTemplateTool::class, WriteCustomerTool::class, SaveCustomerContactTool::class, SaveJobAddressTool::class, SuggestOtherTimeTool::class, ConfirmOfferedTimeTool::class, WithdrawHeldTimeTool::class, RefuseContactTool::class,
             DayScheduleTool::class, WeekScheduleTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class, DraftCustomerMessageTool::class, WithdrawProposalTool::class, WithdrawOwnProposalTool::class, SkipCustomerReplyTool::class, StaySilentTool::class, RevisitAtTool::class, NotifyTradesmanTool::class, WakeSubjectTool::class, RememberTool::class, ForgetMemoryTool::class, ProposeRuleTool::class,
             SearchRecordsTool::class, ListRecordsTool::class, GetRecordTool::class, GetTotalTool::class, AnswerSearchTool::class,
         ], self::TOOLS);

@@ -19,7 +19,7 @@ use Closure;
  *
  * @phpstan-import-type Stored from Extraction
  *
- * @phpstan-type AnswerContext array{question?: string, asked_at?: string|null, customer?: string, approved_message?: string, approved_message_truncated?: true}
+ * @phpstan-type AnswerContext array{question?: string, asked_at?: string|null, customer?: string, approved_message?: string, approved_message_truncated?: true, done_steps?: list<string>, failure_reason?: string}
  * @phpstan-type InputEnvelope array{id?: string, source: string, received_at: string, body: string, room_id?: string, quarantine?: Stored, in_reply_to?: AnswerContext, from?: string}
  * @phpstan-type CueEnvelope array{source: string, kind: string, source_ref: string, due_at: string, merged_from?: array{subject_type: string, subject_id: string}}
  */

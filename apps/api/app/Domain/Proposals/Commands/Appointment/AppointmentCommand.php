@@ -8,7 +8,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
-use App\Domain\Proposals\Commands\ChainableCommand;
+use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Subjects\SubjectRef;
 
 /**
@@ -18,10 +18,8 @@ use App\Domain\Proposals\Subjects\SubjectRef;
  * ({@see self::relatedIds()}). Běží za řemeslníka, který odpověděl (strana řemeslníka v automatu
  * termínu), bez podpisu. Termín, který mezitím změnil stav, akce odmítne a návrh skončí `failed`.
  * Modul určí jméno a akci termínu.
- *
- * Smí být krokem příkazu v řetězu (řešení srážky, #352).
  */
-abstract readonly class AppointmentCommand implements ChainableCommand
+abstract readonly class AppointmentCommand implements DeferredCommand
 {
     public function __construct(private Actions $actions) {}
 

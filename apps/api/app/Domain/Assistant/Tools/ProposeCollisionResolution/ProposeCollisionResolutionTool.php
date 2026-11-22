@@ -15,6 +15,7 @@ use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Types\Question\Contents\CollisionResolution\CollisionResolutionContent;
+use App\Domain\Proposals\Types\Question\Contents\CollisionResolution\PendingResolutions;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
 use Illuminate\Support\Str;
@@ -46,9 +47,9 @@ final readonly class ProposeCollisionResolutionTool implements TurnTool
 
     private const string NOT_PROPOSED = 'Nic se nenavrhlo: ';
 
-    /** Pro model, když k srážce už karta čeká; `%s` je ID karty, druhé `%s` její věta. */
-    public const string ALREADY_PROPOSED = 'K téhle srážce už u řemeslníka čeká karta (id %s: %s). Druhou nezakládej, odpověď přijde z ní; '
-        .'když víš něco nového, vezmi ji zpátky a navrhni novou.';
+    /** Pro model, když k jednomu z obou termínů už karta řešení čeká; `%s` je ID karty, druhé `%s` její věta. */
+    public const string ALREADY_PROPOSED = 'K jednomu z těch termínů už u řemeslníka čeká karta řešení srážky (id %s: %s). Druhou nezakládej, '
+        .'odpověď přijde z ní; když víš něco nového, vezmi ji zpátky a navrhni novou.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Když dva zákazníci chtějí stejný čas (dva čekající termíny se kryjí), navrhni řemeslníkovi, jak srážku vyřešit: '

@@ -71,7 +71,10 @@ final readonly class CollisionResolution
             throw new LogicException("Řešení srážky {$winner->id} a {$loser->id} nemá žádný krok.");
         }
 
-        return [self::command($steps), $this->sentence($winner, $loser, $offer)];
+        // Domluvou vítěze prohrají i další podržení téhož času (třetí zákazník); uvolní je systém, věta je řekne.
+        $alsoLost = $wins === [] ? [] : array_values(array_diff($this->lostHolds->ifAgreed($winner), [$loser->id]));
+
+        return [self::command($steps), $this->sentence($winner, $loser, $offer, $alsoLost)];
     }
 
     /** @param non-empty-list<TimeRange> $offer */
@@ -98,16 +101,21 @@ final readonly class CollisionResolution
      * Co se po souhlasu stane, složené kódem ze stejných vstupů jako kroky (kdo čas dostane, celý nabízený čas
      * i s konci), ne ze slov modelu. Důvod od modelu je na kartě zvlášť (`reason`) a kód ho neověřuje (ADR 0041).
      *
+     * Podržení `$alsoLost`, která domluva vítěze uvolní jako prohranou srážku, věta jmenuje zvlášť.
+     *
      * @param  non-empty-list<TimeRange>|null  $offer
+     * @param  list<string>  $alsoLost
      */
-    private function sentence(Appointment $winner, Appointment $loser, ?array $offer): string
+    private function sentence(Appointment $winner, Appointment $loser, ?array $offer, array $alsoLost): string
     {
         $timezone = Company::current()->timezone;
         $kept = 'Čas '.self::spoken($winner->parts(), $timezone).' dostane '.self::customerName($winner).'.';
-
-        return $offer === null
+        $sentence = $offer === null
             ? "{$kept} Druhý zákazník (".self::customerName($loser).') o něj přijde.'
             : "{$kept} Druhému zákazníkovi (".self::customerName($loser).') nabídnu '.self::spoken($offer, $timezone).'.';
+        $others = array_map(fn (Appointment $hold) => self::customerName($hold), Appointment::query()->whereIn('id', $alsoLost)->orderBy('created_at')->orderBy('id')->get()->all());
+
+        return $others === [] ? $sentence : $sentence.' O čas přijde i '.implode(', ', $others).'.';
     }
 
     /**

@@ -22,11 +22,17 @@ use Tests\Support\Proposals;
 /** Myslící tahy nad srážkou dvou zákazníků (#352): návrh řešení modelem, karty a odpovědi řemeslníka. */
 final class CollisionTurns
 {
-    /** Myslící tah nad místností `$room`, ve kterém model zavolá nástroj se vstupem `$input`; vrátí výsledek volání. */
+    /** Myslící tah nad místností `$room`, ve kterém model navrhne řešení se vstupem `$input`; vrátí výsledek volání. */
     public static function resolve(Company $company, string $room, array $input): string
     {
+        return self::call($company, $room, ProposeCollisionResolutionTool::NAME, $input);
+    }
+
+    /** Myslící tah nad místností `$room`, ve kterém model zavolá nástroj `$tool` se vstupem `$input`; vrátí výsledek volání. */
+    public static function call(Company $company, string $room, string $tool, array $input): string
+    {
         CompanyActions::run($company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
-        $model = FakeModel::swap([Reply::withToolCall(ProposeCollisionResolutionTool::NAME, $input, id: 'call_resolve'), ReplyTurns::silent()]);
+        $model = FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_resolve'), ReplyTurns::silent()]);
         Turns::run($company, $room, AssistantMode::Watcher);
 
         return ReplyTurns::results($model)[0][0];

@@ -2,11 +2,11 @@
 
 namespace App\Domain\Proposals\Types\Approval;
 
-use App\Domain\Actions\Outcome;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\DecisionWords;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\DescribesDecision;
+use App\Domain\Proposals\Execution\FailedSteps;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -102,9 +102,8 @@ final readonly class ApprovalWords
      */
     private function notDone(Proposal $proposal): string
     {
-        $result = $this->steps->discardedResult($proposal->id);
-        $reason = ($result['outcome'] ?? null) === Outcome::Conflict->value ? 'mezitím se to změnilo.' : ($result['reason'] ?? null);
+        $reason = FailedSteps::reason($this->steps->discardedResult($proposal->id));
 
-        return is_string($reason) ? "Schváleno, ale nešlo to: {$reason}" : 'Schváleno, ale nešlo to.';
+        return $reason !== null ? "Schváleno, ale nešlo to: {$reason}" : 'Schváleno, ale nešlo to.';
     }
 }

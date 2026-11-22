@@ -73,6 +73,11 @@ export const proposalTexts = {
     accept: 'Souhlasím',
     decline: gendered('Rozhodnu sama.', 'Rozhodnu sám.'),
   },
+  /** Řešení srážky od Báry (#352); popisky jsou volba agenta, celé UX patří do fáze 17. */
+  collisionResolution: {
+    accept: 'Souhlasím',
+    decline: 'Nesouhlasím',
+  },
   /**
    * `unnamed`: popisek karty kdo a co chtěl u návrhu bez místnosti, volba agenta k #171. `truncated`:
    * co čtečka řekne za zkrácenou zprávou, rozhodl zakladatel 8. 11. 2026. Věty podle tématu předání
@@ -104,6 +109,13 @@ export const proposalTexts = {
     title: 'Od zákazníka',
     remember: 'Zapamatovat',
     discard: 'Zahodit',
+  },
+  /** Nabídka z pozorování (#1214): otázka ze S1 kroku 4; podobu karty s důkazem přinese fáze 17. */
+  learning: {
+    question: 'Mám si to pamatovat pro příště?',
+    rule: (sentence: string) => `Dohoda: „${sentence}“`,
+    replaces: (sentence: string) => `Nahradí dohodu „${sentence}“`,
+    discard: 'Ne',
   },
   weekendReminders: {
     sentence: 'Víkend máš v okně zpráv zakázaný. Platí to i pro připomínky termínů?',

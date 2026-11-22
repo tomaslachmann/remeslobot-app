@@ -82,11 +82,11 @@ interface TurnMode extends Named
      * vrátit i {@see TurnFinish::done()} a smí zapisovat (Hlídač tu zapíše `acted`); jádro ho volá až
      * po kontrole zrušení tahu a po pádu znovu, takže zápis musí být idempotentní pod klíčem tahu.
      */
-    public function atToolLimit(AssistantTurn $turn): TurnFinish;
+    public function atRoundGuard(AssistantTurn $turn): TurnFinish;
 
     /**
      * Nástroj, kterým režim odpovídá: provedené volání se do rady ({@see toolCallAdvice()}) nepočítá a jádro
-     * ho smí vynutit i na pojistce kol ({@see atToolLimit()}), aby odpověď měla místo vždycky (kolik pokusů,
+     * ho smí vynutit i na pojistce kol ({@see atRoundGuard()}), aby odpověď měla místo vždycky (kolik pokusů,
      * hlídá nástroj). Volání odpovědi, které brána odmítla, a jiný nástroj se do rady počítají.
      * `null` = režim takový nástroj nemá.
      */

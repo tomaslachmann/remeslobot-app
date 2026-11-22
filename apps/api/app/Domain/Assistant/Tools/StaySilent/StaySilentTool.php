@@ -19,7 +19,7 @@ use App\Domain\Assistant\Tools\ToolRun;
  * mlčet, posoudí Bára; kód jen zapíše, proč (pevný výčet důvodů). Mlčení nikdy neznamená souhlas.
  * Zapisuje jen rozhodnutí (třída rizika Free, {@see RecordDecision}). Rozhodnutí končí tah.
  *
- * Je to nástroj na odpověď Hlídače ({@see AnswerSchemaTool}, #1094): tah bez rozhodnutí i tah na stropu volání
+ * Je to nástroj na odpověď Hlídače ({@see AnswerSchemaTool}, #1094): tah bez rozhodnutí i tah na pojistce kol
  * dostane jedno vynucené volání s jeho schématem, takže vynucené rozhodnutí je mlčení s důvodem.
  */
 final readonly class StaySilentTool implements AnswerSchemaTool

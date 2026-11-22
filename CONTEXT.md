@@ -278,6 +278,16 @@ _Avoid_: událost, event, schůzka, rezervace (jen název v UI pro termín, kter
 Termín zaměření nebo práce z volného času, který založí parťák nebo zákazník a který čeká na potvrzení řemeslníka. Když má parťák oblast termínů povolenou v rozsahu zákazníka, je jeho podržení zároveň domluva: termín je rovnou domluvený, řemeslník dostane zprávu (třeba „Domluvil jsem středu 8–12 s p. Novákem“) a může ho zrušit. Když podržení překrývá jiný čekající termín (podržení, nebo nabídku či přesun, které řemeslník poslal jinému zákazníkovi), rovnou domluvené není: čeká a srážku rozhodne řemeslník, parťák se ho zeptá s návrhem řešení; parťák ani s povolením nepotvrdí termín ani zákazníkovi nenabídne čas, který se s jiným čekajícím termínem kryje. Srážku dvou zákazníků parťák nikdy nerozhodne sám, jen navrhne řešení a řemeslník souhlasí nebo ho změní (#352). Bez povolení parťák čas podrží hned, bez ptaní, a podržení čeká na řemeslníka do lhůty na potvrzení; řemeslník dostane jedinou otázku: potvrdit, jiný čas, nebo odmítnout. Kryje-li se podržení s jiným čekajícím termínem, je tou jedinou otázkou otázka srážky s návrhem řešení, bez povolení i s ním (s povolením vedle zprávy). Nepatří-li žádost zákazníka k jeho otevřené zakázce, parťák s podržením založí poptávku. Parťák posoudí podržení podle žádosti zákazníka, kalendáře a dohod řemeslníka. Dokud termín čeká, zákazníkovi řekne, že ho ověří. Když ho řemeslník potvrdí, parťák se zákazníkovi ozve a řekne mu začátek termínu, v běžných hodinách i o víkendu; délku práce, kterou zákazník neřekl, si nevymýšlí. Když to do začátku termínu nestihne, řekne to řemeslníkovi. Zákazník smí svou čekající žádost stáhnout, i tím, že ji v rozhovoru odvolá: parťák ji pak za něj stáhne sám, karta termínu zmizí a řemeslník dostane jednu větu; domluvený termín takhle nezruší. Dvě podržení téhož času se navzájem neblokují, domluvený termín ano; o srážce se parťák zeptá řemeslníka s návrhem řešení. Podržení, jehož čas dostal jiný termín, se uvolní hned; stejně se uvolní podržení, u kterého řemeslník v otázce srážky nechal čas své dřívější nabídce jinému zákazníkovi, a parťák zákazníkovi nabídne jiné časy. Když řemeslník u podržení chce jiný čas, tlačítkem i vlastními slovy, parťák vybere čas podle rozhovoru a kalendáře, který se nekryje s jiným čekajícím termínem, a dá ho řemeslníkovi k potvrzení; po potvrzení se podržení na ten čas přesune a parťák ho zákazníkovi nabídne. Na jasné „ano“ zákazníka v rozhovoru parťák termín potvrdí za zákazníka, ale jen termín čekající na zákazníka, jehož čas řemeslník sám schválil; řemeslník dostane zprávu, že je domluveno. Podržení čekající na řemeslníka ani čas, který řemeslník neschválil, parťák takhle nepotvrdí.
 _Kód_: HoldAppointment
 
+**Návrh řešení srážky**:
+Karta, kterou parťák v myšlení navrhne řemeslníkovi, když dva zákazníci chtějí stejný čas: kdo čas dostane, co nabídnout druhému a proč. Co se po souhlasu provede, říká věta, kterou složí kód z kroků (celý nabízený čas i s konci); důvod je od parťáka a stojí zvlášť. Souhlas provede přesně kroky karty, nesouhlas nic a vlastní slova řemeslníka nic neprovedou, jen parťáka probudí, aby navrhl upravené řešení. K jedné srážce čeká nejvýš jedna karta, ať ji parťák založil u kteréhokoli ze zákazníků; když se změní kterýkoli z jejích dvou termínů, karta se stáhne.
+_Kód_: `collision_resolution`, `CollisionResolutionContent`, `propose_collision_resolution`, `PendingResolutions`
+_Avoid_: otázka srážky (ta je z kódu a #352 ji ruší), rozhodnutí srážky
+
+**Strana srážky**:
+Na koho čekající termín ve srážce čeká: podržení na řemeslníka, nabídka nebo přesun na zákazníka. Podle strany kód ví, jakým krokem termín čas dostane a jakým o něj přijde.
+_Kód_: `CollisionSide`, `HeldSide`, `OfferedSide`
+_Avoid_: role termínu, typ termínu
+
 **Lhůta na potvrzení**:
 12:00 dalšího pracovního dne firmy od chvíle, kdy termín začal čekat (pátek večer → pondělí 12:00, svátek se přeskočí), nejpozději ale začátek termínu. Parťák nenabízí čas, který začíná dřív než lhůta; dřívější čas domluví jen řemeslník.
 _Kód_: HoldDeadline, `appointments.hold_expires_at`
@@ -734,9 +744,9 @@ _Kód_: SpendingCap, MonthlySpend, `ai.spending_caps`, Degradations, SpendThresh
 _Avoid_: limit tarifu (to jsou minuty hovorů)
 
 **Strop útraty tahu**:
-Kolik smí stát jeden tah parťáka za volání modelu tahu, podle režimu. Hlídá se před každým dalším voláním modelu tahu; po vyčerpání tah skončí zálohou jako na stropu volání nástrojů: řemeslník dostane předání, zákazník šablonu předání. Model ho nezná. Volání stranou uvnitř tahu (kontrola tvrzení, volání z nástrojů) do něj zatím nepatří, jdou jen do útraty firmy. Není to strop útraty firmy ani nabídka zákazníkovi.
+Kolik smí stát jeden tah parťáka za volání modelu tahu, podle režimu. Hlídá se před každým dalším voláním modelu tahu; po vyčerpání tah skončí zálohou jako na pojistce kol (`TurnRounds`): řemeslník dostane předání, zákazník šablonu předání. Model ho nezná. Volání stranou uvnitř tahu (kontrola tvrzení, volání z nástrojů) do něj zatím nepatří, jdou jen do útraty firmy. Není to strop útraty firmy ani nabídka zákazníkovi.
 _Kód_: TurnBudget, `assistant.turn_budget`, FallbackReason `turn_budget`
-_Avoid_: rozpočet (to je nabídka), strop volání (to je počet volání nástrojů)
+_Avoid_: rozpočet (to je nabídka), pojistka kol (to je počet odpovědí modelu v tahu)
 
 **Nástroj**:
 Čtecí dotaz nebo doménová akce, kterou parťák smí v tahu zavolat.
@@ -744,7 +754,7 @@ _Kód_: Tool
 _Avoid_: funkce, plugin, MCP
 
 **Nástroj na odpověď**:
-Nástroj, kterým režim odpovídá, v rozhovoru se zákazníkem odpověď zákazníkovi. Provedené volání se nepočítá do stropu volání nástrojů a jeho parametry jsou zároveň schéma vynucené odpovědi.
+Nástroj, kterým režim odpovídá, v rozhovoru se zákazníkem odpověď zákazníkovi. Provedené volání se nepočítá do rady k počtu volání nástrojů a jeho parametry jsou zároveň schéma vynucené odpovědi.
 _Kód_: TurnMode::answerTool, AnswerSchemaTool
 _Avoid_: hlavní nástroj, finální nástroj
 

@@ -12,10 +12,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/**
- * Bloky z návrhu 7f pod sebou, jak je Bára podá v rozhovoru (#531). TODO(#602): barvy lidí
- * návrh má, blok je zatím nemá: server neposílá ID zákazníka (barva člověka je z jeho ID).
- */
+/** Bloky z návrhu 7f pod sebou, jak je Bára podá v rozhovoru (#531, #602): lidé v barvě z jejich ID. */
 export const Design: Story = {
   name: 'Jako v návrhu 7f',
   render: () => (
@@ -38,6 +35,17 @@ export const Design: Story = {
       <StorySection title="Po konci týdne · co se Bára naučila" layout="column">
         <BlockView block={blockSamples.learnedWeek} today={sampleToday} openSection={noop} />
       </StorySection>
+    </StoryPage>
+  ),
+};
+
+/** Blok ze staršího serveru (bez lidí, míst a mezer) a termín bez zákazníka: vzhled jen podle stavu. */
+export const WithoutPeople: Story = {
+  name: 'Bez lidí',
+  render: () => (
+    <StoryPage>
+      <BlockView block={blockSamples.dayWithoutPeople} today={sampleToday} openSection={noop} />
+      <BlockView block={blockSamples.weekWithoutPeople} today={sampleToday} openSection={noop} />
     </StoryPage>
   ),
 };

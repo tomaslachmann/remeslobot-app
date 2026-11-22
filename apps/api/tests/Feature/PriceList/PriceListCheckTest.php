@@ -70,6 +70,25 @@ it('nepotvrzená položka je otázka a nic se nezapíše, i se stejnou cenou', f
         ->and(companyName($this->company))->toBe('Dvořák podlahy');
 });
 
+it('změněná i nepotvrzená položka zároveň je jedna otázka se dvěma větami', function () {
+    $draft = PriceList::item($this->company, 'Lišty', 4000);
+    PriceList::changePrice($this->company, $this->vinyl, 38000);
+
+    $result = acceptBlock($this->company, [$this->vinyl => 35000, $draft => 4000]);
+
+    expect($result->reason)->toBe('Ceník se změnil: Pokládka vinylu 350 → 380 Kč/m². V ceníku není potvrzené: Lišty 40 Kč/m². Počítat i tak?')
+        ->and(array_column($result->data['changes'], 'confirmed', 'item_id'))->toBe([$this->vinyl => true, $draft => false]);
+});
+
+it('zastaralá položka má přednost před změněnou, v obou pořadích řádků', function (bool $staleFirst) {
+    PriceList::changePrice($this->company, $this->vinyl, 38000);
+    $gone = '019a0000-0000-7000-8000-00000000ffff';
+
+    $result = acceptBlock($this->company, $staleFirst ? [$gone => 4000, $this->vinyl => 35000] : [$this->vinyl => 35000, $gone => 4000]);
+
+    expect($result->data)->toMatchArray(['code' => 'stale_price_list_item', 'item_id' => $gone]);
+})->with(['zastaralá první' => true, 'změněná první' => false]);
+
 it('víc změněných položek je jedna otázka; táž položka na dvou řádcích se neopakuje', function () {
     $strips = PriceList::confirmedItem($this->company, 'Lišty', 4000);
     PriceList::changePrice($this->company, $this->vinyl, 38000);
@@ -83,10 +102,11 @@ it('víc změněných položek je jedna otázka; táž položka na dvou řádcí
 });
 
 it('položka, která v ceníku firmy není, je zastaralé a nic se nezapíše', function (Closure $id) {
-    $result = acceptBlock($this->company, [$this->vinyl => 35000, $id() => 35000]);
+    $gone = $id();
+    $result = acceptBlock($this->company, [$this->vinyl => 35000, $gone => 35000]);
 
     expect($result->outcome)->toBe(Outcome::Rejected)
-        ->and($result->data['code'] ?? null)->toBe('stale_price_list_item')
+        ->and($result->data)->toMatchArray(['code' => 'stale_price_list_item', 'item_id' => $gone])
         ->and(companyName($this->company))->toBe('Dvořák podlahy');
 })->with([
     'neexistuje' => [fn () => '019a0000-0000-7000-8000-00000000ffff'],

@@ -181,8 +181,10 @@ final readonly class Totals
             return $this->said($row, $prices, $item->vat_code, $item->unit_price);
         }
         $line = $prices->line(self::quantity($row), $item->unit_price, $item->vat_code);
+        // Původ ceny pro kontrolu proti ceníku (#99) jen bez řečené ceny: cenu, kterou řemeslník řekl, změna ceníku
+        // nemění, i když se ceníku rovnala (#1162).
 
-        return $line === null ? null : new PricedLine($line, PriceOrigin::PriceList, PriceValue::PER_UNIT, listPrice: new PreviewedPrice($item->id, $item->unit_price));
+        return $line === null ? null : new PricedLine($line, PriceOrigin::PriceList, PriceValue::PER_UNIT, listPrice: $price === null ? new PreviewedPrice($item->id, $item->unit_price) : null);
     }
 
     /**
@@ -199,8 +201,9 @@ final readonly class Totals
 
     /**
      * Řádek cenou řečenou: za jednotku krát množství, za řádek jednou. Vztah určuje jen pole `relation`
-     * (návrh §3.4); nejasný vztah částku nedá a druh věty se na něj ptá (`PriceRelationUnclearRule`). Cena mimo mez ceny ceníku ({@see PriceListItem::isPrice()}) částku
-     * nedá taky: záporná cena není sleva (slevy jsou na potvrzení) a halucinovaná obří cena nesmí shodit celý náhled.
+     * (návrh §3.4); nejasný vztah částku nedá a druh věty se na něj ptá (`PriceRelationUnclearRule`). Cena mimo mez
+     * ceny ceníku ({@see PriceListItem::isPrice()}) částku nedá taky: záporná cena není sleva (slevy jsou na
+     * potvrzení) a halucinovaná obří cena nesmí shodit celý náhled.
      *
      * @param  array<string, mixed>  $row
      * @param  int|null  $listUnitPrice  cena ceníku za jednotku, když je řádek položka z ceníku

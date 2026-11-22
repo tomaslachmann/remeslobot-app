@@ -17,7 +17,7 @@ final readonly class PricedLine
     /**
      * @param  string  $relation  vztah ceny k řádku: za jednotku, nebo za celý řádek
      * @param  int|null  $listUnitPrice  cena ceníku za jednotku u položky z ceníku počítané řečenou cenou
-     * @param  PreviewedPrice|null  $listPrice  položka ceníku a její cena u řádku počítaného cenou ceníku (#99)
+     * @param  PreviewedPrice|null  $listPrice  položka ceníku a její cena u řádku bez řečené ceny, počítaného cenou ceníku (#99)
      */
     public function __construct(
         public LineItem $line,

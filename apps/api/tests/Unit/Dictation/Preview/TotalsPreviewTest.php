@@ -52,7 +52,7 @@ it('řečená cena za celý řádek u položky z ceníku se počítá jednou a n
     'stejné číslo jako cena ceníku za jednotku' => [35000],
 ]);
 
-it('řádek počítaný cenou ceníku nese položku ceníku a cenu náhledu; řádek s řečenou cenou a volná položka ne', function () {
+it('řádek bez řečené ceny nese položku ceníku a cenu náhledu; řádek s řečenou cenou, i ve výši ceníku, a volná položka ne', function () {
     $preview = previewOf([
         'r1' => ['item' => P::listed(), 'quantity' => P::quantity(20)],
         'r2' => ['item' => P::listed(), 'quantity' => P::quantity(2), 'price' => P::price(38000)],
@@ -60,7 +60,9 @@ it('řádek počítaný cenou ceníku nese položku ceníku a cenu náhledu; ř�
         'r4' => ['item' => P::listed(), 'quantity' => P::quantity(1), 'price' => P::price(35000)],
     ]);
 
-    expect($preview->listPrices)->toEqual(['r1' => new PreviewedPrice(P::VINYL, 35000), 'r4' => new PreviewedPrice(P::VINYL, 35000)]);
+    expect($preview->listPrices)->toEqual(['r1' => new PreviewedPrice(P::VINYL, 35000)])
+        // Řečených 350 Kč se počítá jako cena ceníku, ale změna ceníku se řemeslníka neptá (#1162).
+        ->and($preview->toArray()['lines'][3]['price']['origin'])->toBe('price_list');
 });
 
 it('řečená cena platí se sazbou položky ceníku', function () {

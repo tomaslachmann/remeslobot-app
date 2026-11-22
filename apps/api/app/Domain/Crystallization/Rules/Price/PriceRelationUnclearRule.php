@@ -11,15 +11,14 @@ use App\Domain\Crystallization\Values\Price\PriceValue;
 /**
  * Řečená cena řádku dokladu s nejasným vztahem k řádku je nejasný slot (návrh §3.4: „`nejasne` = otázka“): bez
  * otázky by řádek jen vypadl z náhledu částek a řemeslník by cenu musel říct znovu (#99). Možnosti jsou táž cena
- * za jednotku a za celý řádek. Kód reaguje jen na pole `relation`, nikdy na předložky v textu.
+ * za jednotku a za celý řádek. Nejasné je všechno mimo ty dva vztahy, i cena bez pole `relation` nebo s neznámým
+ * vztahem: náhled s ní počítat neumí. Kód reaguje jen na pole `relation`, nikdy na předložky v textu.
  */
 final readonly class PriceRelationUnclearRule implements ValueRule
 {
     public function question(string $slot, SlotValue $value, ValueContext $context): ?SlotQuestion
     {
-        $relation = $value->data['relation'] ?? null;
-
-        if (! is_string($relation) || in_array($relation, [PriceValue::PER_UNIT, PriceValue::PER_LINE], true)) {
+        if (in_array($value->data['relation'] ?? null, [PriceValue::PER_UNIT, PriceValue::PER_LINE], true)) {
             return null;
         }
 

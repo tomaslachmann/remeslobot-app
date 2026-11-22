@@ -23,11 +23,12 @@ final class PriceListCheck
     /** Kód odmítnutí s otázkou; v datech `changes` s cenou z náhledu a cenou ceníku každé položky. */
     public const string CHANGED = 'price_list_changed';
 
-    /** Kód odmítnutí „zastaralé“: položka z náhledu v ceníku firmy není. */
+    /** Kód odmítnutí „zastaralé“: položka z náhledu v ceníku firmy není; v datech její `item_id`, jak ho nesl řádek. */
     public const string STALE = 'stale_price_list_item';
 
     /**
-     * Platí ceny z náhledu pořád? Čte ceník firmy z kontextu. Uvnitř transakce akce drží položky sdíleným zámkem,
+     * Platí ceny z náhledu pořád? Čte ceník firmy z kontextu. Zastaralá položka má přednost před otázkou: řádky se
+     * berou v pořadí bloku a první položka mimo ceník kontrolu ukončí. Uvnitř transakce akce drží položky sdíleným zámkem,
      * takže se cena mezi kontrolou a zápisem dokladu nezmění.
      *
      * @param  list<PreviewedPrice>  $previewed  ceny řádků s položkou ceníku
@@ -44,7 +45,7 @@ final class PriceListCheck
         $changed = [];
 
         foreach ($previewed as $price) {
-            $item = $items[$price->itemId] ?? throw new Rejection(self::STALE, 'Ceník se mezitím změnil: položka už v něm není.');
+            $item = $items[$price->itemId] ?? throw new Rejection(self::STALE, 'Ceník se mezitím změnil: položka už v něm není.', ['item_id' => $price->itemId]);
 
             if (! self::confirmed($item) || $item->unit_price !== $price->unitPrice) {
                 $changed[$item->id.':'.$price->unitPrice] = $price;
@@ -75,7 +76,6 @@ final class PriceListCheck
      */
     private static function question(array $changed, array $items): string
     {
-        $current = fn (PriceListItem $item) => SpokenAmount::of($item->unit_price, $item->currency).'/'.$item->unit->label();
         $moved = [];
         $unconfirmed = [];
 
@@ -83,9 +83,9 @@ final class PriceListCheck
             $item = $items[$price->itemId];
 
             if (self::confirmed($item)) {
-                $moved[] = sprintf('%s %s → %s', $item->name, SpokenAmount::number($price->unitPrice), $current($item));
+                $moved[] = sprintf('%s %s → %s', $item->name, SpokenAmount::number($price->unitPrice), $item->spokenUnitPrice());
             } else {
-                $unconfirmed[] = sprintf('%s %s', $item->name, $current($item));
+                $unconfirmed[] = sprintf('%s %s', $item->name, $item->spokenUnitPrice());
             }
         }
 

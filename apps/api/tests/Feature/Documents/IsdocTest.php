@@ -1,0 +1,170 @@
+<?php
+
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\Company\Company;
+use App\Domain\Documents\Document;
+use App\Domain\Documents\Isdoc\IsdocWriter;
+use App\Domain\Documents\Issuance\DocumentContent;
+use App\Domain\Documents\Issuance\Issuance;
+use App\Domain\Documents\Types\CreditNote\CreditNoteType;
+use App\Domain\Units\Unit;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\LocalDate;
+use Carbon\CarbonImmutable;
+use Tests\Support\Actions\RunStatement;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\GoldenTotals;
+
+/*
+ * ISDOC 6.0.2 ze snímku vystaveného dokladu (#270). Golden XML v `tests/Fixtures/Isdoc` je ručně zkontrolovaný
+ * zápis golden fixtures součtů; UUID dokladu se v něm nahrazuje nulami, protože vzniká s konceptem.
+ *
+ * Schéma `tests/Fixtures/Isdoc/schema` je oficiální XSD ISDOC 6.0.2 (`isdoc-invoice-6.0.2.xsd`
+ * a `isdoc-core-6.0.2.xsd`) z https://github.com/isdoc/schema, commit 01da93d86911ff8dfde35443183f8f458f9d280d
+ * (2022-01-18), beze změny. Licence je v hlavičce souborů: volné užití, kopírování a šíření s ponecháním
+ * copyrightu (© MVČR, ICT UNIE, SPIS). Používá se jen v testech (rozhodnutí zakladatele 22. 11. 2026 v #270).
+ */
+
+const ISDOC_FIXTURES = __DIR__.'/../../Fixtures/Isdoc';
+
+/** Okamžik vystavení golden dokladů: 5. 11. 2026 10:00 v Praze. */
+const ISDOC_ISSUED_AT = '2026-11-05T09:00:00Z';
+
+/**
+ * Vystaví koncept `$id` skutečným `Issuance` s obsahem z golden fixture součtů `$fixture`.
+ *
+ * @param  array<string, mixed>  $input  vstup golden fixture (`GoldenTotals`)
+ */
+function issueGolden(Company $company, string $id, array $input): Document
+{
+    /** @var list<array{description: string, quantity: string, unit: string, unit_price: int, vat_mode: string, vat_code: string|null}> $lines */
+    $lines = $input['lines'];
+    $totals = GoldenTotals::compute($input);
+    $content = new DocumentContent(array_map(fn (array $line, int $index) => [
+        'name' => $line['description'],
+        'quantity' => $line['quantity'],
+        'unit' => $line['unit'],
+        'unit_price' => $line['unit_price'],
+        'vat_code' => $line['vat_code'],
+        'vat_mode' => $line['vat_mode'],
+        'vat_rate_bp' => $totals->lines[$index]['vat_rate_bp'],
+        'origin' => 'said',
+        'price_list_item_id' => null,
+    ], $lines, array_keys($lines)), $totals, (string) $input['price_basis'], LocalDate::fromString((string) $input['taxable_date']));
+
+    CompanyActions::run($company, new readonly class($id, $content) implements Action, Free
+    {
+        public function __construct(private string $documentId, private DocumentContent $content) {}
+
+        public function handle(ActionContext $context): array
+        {
+            return Issuance::issue($context, LockedAggregate::find(Document::class, $this->documentId), $this->content, CarbonImmutable::parse(ISDOC_ISSUED_AT));
+        }
+    });
+
+    return DocumentDrafts::load($company, $id);
+}
+
+/** Firma s údaji pro doklady; plátce s DIČ. */
+function isdocCompany(bool $vatPayer): Company
+{
+    $company = Companies::create('Hájek podlahy');
+    CompanyActions::run($company, new RunStatement(
+        "update companies set ico = '12345678', dic = ?, vat_payer = ?, address_street = 'Dlouhá', address_building_number = '12', address_city = 'Praha', address_postal_code = '11000', address_country = 'CZ' where id = ?",
+        [$vatPayer ? 'CZ12345678' : null, $vatPayer, $company->id],
+    ));
+
+    return $company;
+}
+
+function isdoc(Company $company, Document $document): string
+{
+    return CompanyContext::run($company->id, fn () => IsdocWriter::write($document));
+}
+
+/** ISDOC s UUID dokladu nahrazeným nulami, jak je v golden XML. */
+function isdocGolden(Company $company, Document $document): string
+{
+    return str_replace(strtoupper($document->id), '00000000-0000-0000-0000-000000000000', isdoc($company, $document));
+}
+
+function validIsdoc(string $xml): bool
+{
+    $dom = new DOMDocument;
+    $dom->loadXML($xml);
+
+    return $dom->schemaValidate(ISDOC_FIXTURES.'/schema/isdoc-invoice-6.0.2.xsd');
+}
+
+it('dá golden ISDOC ze snímku a ten projde oficiálním XSD 6.0.2', function (string $fixture, bool $vatPayer, string $golden) {
+    $company = isdocCompany($vatPayer);
+    $document = issueGolden($company, DocumentDrafts::create($company), GoldenTotals::all()[$fixture]['input']);
+    $xml = isdocGolden($company, $document);
+
+    expect($xml)->toBe(file_get_contents(ISDOC_FIXTURES."/{$golden}.xml"))
+        ->and(validIsdoc($xml))->toBeTrue();
+})->with([
+    'plátce, 21 % a 12 % s rozpočtem haléřů' => ['payer-net-split', true, 'payer-net-split'],
+    'neplátce s hotovostním zaokrouhlením' => ['cash', false, 'non-payer-cash'],
+    'přenesená daňová povinnost § 92e' => ['reverse-charge-92e', true, 'reverse-charge-92e'],
+]);
+
+it('ceny s DPH: DPH shora, částky položky ze snímku a jednotková cena bez DPH', function () {
+    $company = isdocCompany(true);
+    $xml = isdoc($company, issueGolden($company, DocumentDrafts::create($company), GoldenTotals::all()['payer-gross']['input']));
+    $line = simplexml_load_string($xml)->InvoiceLines->InvoiceLine;
+
+    expect([
+        (string) $line->ClassifiedTaxCategory->VATCalculationMethod,
+        (string) $line->LineExtensionAmount,
+        (string) $line->LineExtensionTaxAmount,
+        (string) $line->LineExtensionAmountTaxInclusive,
+        (string) $line->UnitPrice,
+        (string) $line->UnitPriceTaxInclusive,
+    ])->toBe(['1', '6611.57', '1388.43', '8000.00', '330.58', '400.00'])
+        ->and(validIsdoc($xml))->toBeTrue();
+});
+
+it('opakovaný zápis dá týž ISDOC se stejným UUID, i po novém načtení dokladu', function () {
+    $company = isdocCompany(true);
+    $id = DocumentDrafts::create($company);
+    $first = isdoc($company, issueGolden($company, $id, GoldenTotals::all()['payer-net-split']['input']));
+    $again = isdoc($company, DocumentDrafts::load($company, $id));
+
+    expect($again)->toBe($first)
+        ->and(simplexml_load_string($first)->UUID ?? null)->toEqual(strtoupper($id));
+});
+
+it('jednotka položky je kód dokladu jednotky, i KMT, XPK a XRO', function () {
+    $company = isdocCompany(false);
+    $input = GoldenTotals::all()['non-payer']['input'];
+    $input['lines'] = array_map(fn (Unit $unit) => [...$input['lines'][0], 'unit' => $unit->value], Unit::cases());
+    $xml = isdoc($company, issueGolden($company, DocumentDrafts::create($company), $input));
+    $codes = array_map(fn (SimpleXMLElement $quantity) => (string) $quantity['unitCode'], simplexml_load_string($xml)->xpath('//*[local-name()="InvoicedQuantity"]') ?: []);
+
+    expect($codes)->toBe(array_map(fn (Unit $unit) => $unit->documentCode(), Unit::cases()))
+        ->and($codes)->toContain('KMT', 'XPK', 'XRO')
+        ->and(validIsdoc($xml))->toBeTrue();
+});
+
+it('dobropis má typ 2 a číslo s předponou D', function () {
+    $company = isdocCompany(false);
+    $invoice = DocumentDrafts::create($company);
+    DocumentDrafts::issue($company, $invoice);
+    $credit = DocumentDrafts::create($company, CreditNoteType::NAME, DocumentDrafts::load($company, $invoice)->job_id, $invoice);
+    $xml = simplexml_load_string(isdoc($company, issueGolden($company, $credit, GoldenTotals::all()['credit-note']['input'])));
+
+    expect([(string) $xml->DocumentType, (string) $xml->ID])->toBe(['2', 'D2026000001']);
+});
+
+it('z konceptu ISDOC nevznikne', function () {
+    $company = isdocCompany(false);
+    $draft = DocumentDrafts::load($company, DocumentDrafts::create($company));
+
+    expect(fn () => isdoc($company, $draft))->toThrow(LogicException::class, 'vystaveného');
+});

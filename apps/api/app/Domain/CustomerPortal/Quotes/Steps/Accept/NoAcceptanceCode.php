@@ -13,13 +13,17 @@ use App\Domain\CustomerPortal\Steps\PortalStepInput;
  */
 final readonly class NoAcceptanceCode implements AcceptanceCode
 {
-    public function offered(): bool
+    /** Kód zatím není. */
+    public const string MISSING = 'acceptance_code_missing';
+
+    public function offered(PortalLink $link): bool
     {
         return false;
     }
 
-    public function proven(PortalLink $link, PortalStepInput $input): bool
+    /** Bez nabídnutí se sem krok nedostane; kdyby ano, kód neplatí. */
+    public function proven(PortalLink $link, PortalStepInput $input): string
     {
-        return false;
+        return self::MISSING;
     }
 }

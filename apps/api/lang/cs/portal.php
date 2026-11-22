@@ -36,6 +36,7 @@ return [
     'quote' => [
         'title' => 'Nabídka',
         'total' => 'Celkem k úhradě :amount',
+        'no_total' => 'Cenu vám potvrdí řemeslník.',
         'valid_until' => 'Platí do :date.',
         'state' => [
             'accepted' => 'Nabídku jste přijali.',

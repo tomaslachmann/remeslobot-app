@@ -1,21 +1,27 @@
 <?php
 
 use App\Domain\Company\Company;
+use App\Domain\CustomerPortal\Page\PortalPage;
 use App\Domain\CustomerPortal\Page\PortalQuote;
 use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\CustomerPortal\Quotes\Steps\Accept\AcceptanceCode;
 use App\Domain\CustomerPortal\Steps\PortalStepInput;
 use App\Domain\Jobs\Actions\AddJobContact;
+use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Quotes;
@@ -46,21 +52,21 @@ function portalQuoteToken(Company $company, string $job, string $person): string
     return app(PortalLinks::class)->issue(Rules::tradesman($company), $job, $person);
 }
 
-/** Kód před přijetím, jako by ho část E vydala a zákazník ho prokázal (`$proven`). */
-function portalQuoteCode(bool $proven = true): void
+/** Kód před přijetím, jako by ho část E u odkazu nabídla; `$refusal` = zákazník ho neprokázal (kód odmítnutí). */
+function portalQuoteCode(?string $refusal = null): void
 {
-    app()->instance(AcceptanceCode::class, new readonly class($proven) implements AcceptanceCode
+    app()->instance(AcceptanceCode::class, new readonly class($refusal) implements AcceptanceCode
     {
-        public function __construct(private bool $proven) {}
+        public function __construct(private ?string $refusal) {}
 
-        public function offered(): bool
+        public function offered(PortalLink $link): bool
         {
             return true;
         }
 
-        public function proven(PortalLink $link, PortalStepInput $input): bool
+        public function proven(PortalLink $link, PortalStepInput $input): ?string
         {
-            return $this->proven;
+            return $this->refusal;
         }
     });
 }
@@ -111,8 +117,17 @@ it('bez jednorázového kódu stránka „Přijímám“ nenabízí a krok přij
 
     expect(portalQuoteForm($token, 'accept'))->toBeNull()->and(portalQuoteForm($token, 'ask'))->not->toBeNull();
     portalQuoteAccept($token, $form)->assertNotFound()->assertSee('Tento odkaz už neplatí');
-    portalQuoteCode(proven: false);
-    portalQuoteAccept($token, $form)->assertNotFound();
+
+    expect(Quotes::load($company, $id)->state)->toBe(Quote::SENT);
+});
+
+it('nabídnutý, ale neprokázaný kód přijetí neprovede a zákazník dostane text odmítnutí', function () {
+    [$company, $id, $job, $customer] = portalQuoteScene();
+    $token = portalQuoteToken($company, $job, $customer);
+    portalQuoteCode('acceptance_code_wrong');
+    $form = portalQuoteForm($token, 'accept') ?? throw new LogicException('Stránka přijetí nenabízí.');
+
+    portalQuoteAccept($token, $form)->assertStatus(422)->assertSee(__('portal.rejection.default'));
 
     expect(Quotes::load($company, $id)->state)->toBe(Quote::SENT);
 });
@@ -203,17 +218,95 @@ it('předmětem přijetí je jen odeslaná verze nabídky zakázky odkazu, jinak
     'není UUID' => [fn () => 'nabidka-1'],
 ]);
 
-it('bez pravdivé věty o dani stránka částku neřekne a „Přijímám“ nenabídne', function (array $recap, bool $offered) {
-    $quote = new Quote(['state' => Quote::SENT]);
+/** Nabídka na stránce z verze se snímkem o jedné položce za 7 000 Kč, bez databáze. */
+function portalQuoteOf(string $state, string $vatMode = 'non_payer', ?string $validUntil = null): PortalQuote
+{
+    $quote = new Quote(['state' => $state]);
     $quote->id = (string) Str::uuid7();
-    $revision = new QuoteRevision(['currency' => 'CZK', 'valid_until' => null, 'totals' => ['payable' => 700000, 'vat' => 0, 'recap' => $recap, 'lines' => []]]);
+    $totals = ['payable' => 700000, 'vat' => 0, 'recap' => [['vat_mode' => $vatMode]], 'lines' => [['total' => 700000]]];
+    $revision = new QuoteRevision(['currency' => 'CZK', 'valid_until' => $validUntil, 'totals' => $totals]);
     $revision->id = (string) Str::uuid7();
+    $line = ['position' => 1, 'name' => 'Pokládka vinylu', 'quantity' => '20.000', 'unit' => 'square_metre'];
 
-    $page = PortalQuote::of($quote, $revision, [], LocalDate::fromString('2026-11-20'), offersAcceptance: true);
+    return PortalQuote::of($quote, $revision, [$line], LocalDate::fromString('2026-11-20'), offersAcceptance: true);
+}
 
-    expect($page->acceptKey !== null)->toBe($offered)
-        ->and($page->total)->toBe($offered ? '7 000 Kč' : null);
+it('bez pravdivé věty o dani stránka neřekne žádnou částku, ani u položek, a „Přijímám“ nenabídne', function (string $vatMode, bool $priced) {
+    $quote = portalQuoteOf(Quote::SENT, $vatMode);
+    $html = view('portal.page', ['page' => new PortalPage('Hájek podlahy', 'Podlaha', [], 'Bára', [$quote])])->render();
+
+    expect($quote->acceptKey !== null)->toBe($priced)
+        ->and($quote->total)->toBe($priced ? '7 000 Kč' : null)
+        ->and($quote->lines[0]['amount'])->toBe($priced ? '7 000 Kč' : null)
+        ->and(str_contains($html, __('portal.quote.no_total')))->toBe(! $priced)
+        ->and(str_contains($html, '7 000 Kč'))->toBe($priced);
 })->with([
-    'neplátce' => [[['vat_mode' => 'non_payer']], true],
-    'režim, který registr nezná' => [[['vat_mode' => 'neznamy']], false],
+    'neplátce' => ['non_payer', true],
+    'režim, který registr nezná' => ['neznamy', false],
 ]);
+
+it('stav nabídky: přijatá má přednost před uplynutím, mimo čekání se „Přijímám“ nenabízí', function (string $state, ?string $validUntil, ?string $shown) {
+    $quote = portalQuoteOf($state, validUntil: $validUntil);
+
+    expect($quote->state)->toBe($shown)
+        ->and($quote->acceptKey !== null)->toBe($shown === null)
+        ->and($quote->acceptKey)->not->toBe($quote->questionKey);
+})->with([
+    'čeká' => [Quote::SENT, '2026-11-20', null],
+    'po platnosti' => [Quote::SENT, '2026-11-19', 'lapsed'],
+    'přijatá i po platnosti' => [Quote::ACCEPTED, '2026-11-19', 'accepted'],
+    'odmítnutá' => [Quote::DECLINED, null, 'closed'],
+    'prošlá' => [Quote::EXPIRED, null, 'closed'],
+]);
+
+it('dvě nabídky na stránce ukážou každá jen své položky a název položky se neprovede jako HTML', function () {
+    [$company, $id, $job, $customer] = portalQuoteScene();
+    $other = CompanyActions::run($company, new CreateQuote($job, Quotes::content('<script>alert(1)</script>')))->data['quote_id'];
+    expect(Quotes::run($company, new SendQuote($other, 1))->ok())->toBeTrue();
+    $html = new DOMDocument;
+    $page = $this->get('/p/'.portalQuoteToken($company, $job, $customer))->assertOk()
+        ->assertSee('<script>alert(1)</script>')->assertDontSee('<script>alert(1)</script>', false);
+    @$html->loadHTML('<?xml encoding="utf-8"?>'.$page->content());
+    $sections = array_map(fn (DOMNode $section) => $section->textContent, iterator_to_array((new DOMXPath($html))->query('//section') ?: []));
+
+    expect($sections)->toHaveCount(2)
+        ->and($sections[0])->toContain('Pokládka vinylu')->not->toContain('alert(1)')
+        ->and($sections[1])->toContain('alert(1)')->not->toContain('Pokládka vinylu');
+});
+
+it('dotaz a přijetí z téže stránky mají různé klíče: po dotazu přijetí projde', function () {
+    [$company, $id, $job, $customer] = portalQuoteScene();
+    $token = portalQuoteToken($company, $job, $customer);
+    portalQuoteCode();
+    $ask = portalQuoteForm($token, 'ask') ?? throw new LogicException('Stránka dotaz nenabízí.');
+    $accept = portalQuoteForm($token, 'accept') ?? throw new LogicException('Stránka přijetí nenabízí.');
+
+    test()->post("/p/{$token}", [...$ask, 'text' => 'Platí to i pro chodbu?'])->assertStatus(303);
+    portalQuoteAccept($token, $accept)->assertStatus(303);
+
+    expect(Quotes::load($company, $id)->state)->toBe(Quote::ACCEPTED);
+});
+
+it('položky verze jdou v pořadí položek, ne v pořadí uložení, a k nim jejich částky ze snímku', function () {
+    $company = Companies::create('Hájek podlahy');
+    $id = Quotes::create($company);
+    expect(Quotes::run($company, new EditQuote($id, 1, Quotes::fixture(['lines' => [
+        ['description' => 'Lepidlo', 'quantity' => '1', 'unit_price' => 120000, 'vat_mode' => 'non_payer'],
+        ['description' => 'Pokládka', 'quantity' => '2', 'unit_price' => 350000, 'vat_mode' => 'non_payer'],
+    ], 'price_basis' => 'net', 'taxable_date' => '2026-11-05', 'payment_method' => 'cashless'])))->ok())->toBeTrue();
+    // Položky konceptu uložené obráceně: čtení je musí seřadit podle `position`, ne podle pořadí v tabulce.
+    $draft = Quotes::revision($company, $id)->id;
+    $owner = DB::connection(Connections::OWNER);
+    $rows = $owner->table('quote_lines')->where('revision_id', $draft)->orderByDesc('position')->get()->map(fn ($row) => (array) $row)->all();
+    $owner->table('quote_lines')->where('revision_id', $draft)->delete();
+    $owner->table('quote_lines')->insert($rows);
+    expect(Quotes::run($company, new SendQuote($id, 2))->ok())->toBeTrue();
+    $revision = Quotes::revision($company, $id);
+
+    $lines = CompanyContext::run($company->id, fn () => QuoteRevision::linesOf([$revision->id]))[$revision->id];
+    // Stránka řadí sama podle `position`, i když dostane položky v jiném pořadí.
+    $quote = PortalQuote::of(Quotes::load($company, $id), $revision, array_reverse($lines), LocalDate::fromString('2026-11-20'), false);
+
+    expect(array_column($lines, 'name'))->toBe(['Lepidlo', 'Pokládka'])
+        ->and(array_map(fn (array $line) => [$line['name'], $line['amount']], $quote->lines))->toBe([['Lepidlo', '1 200 Kč'], ['Pokládka', '7 000 Kč']]);
+});

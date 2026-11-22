@@ -16,7 +16,12 @@ use Illuminate\Support\Str;
  * Nabídka na stránce portálu (#274 část C): poslední odeslaná verze, kterou zákazník vidí, s položkami
  * a částkou ze snímku verze (žádný vlastní výpočet peněz; částku s větou o dani dá {@see QuoteRevision::spokenPayable()}), platnost a stav.
  * K nabídce jde vždy poslat dotaz; „Přijímám“ jen k nabídce, která na přijetí čeká, má platnou částku
- * a jen když portál umí jednorázový kód (`$offersAcceptance`, ADR 0005).
+ * a jen když portál odkazu nabízí jednorázový kód (`$offersAcceptance`, ADR 0005). Když o dani verze nejde
+ * říct pravdivou větu ({@see QuoteRevision::spokenPayable()}), stránka neukáže ani částky položek: u smíšené
+ * daně by část byla bez DPH a část s ní a nic by je neodlišilo (TODO(#487)).
+ *
+ * Stav `closed` (odmítnutá nebo prošlá nabídka) dnes nic nenastavuje; stránka ho přesto drží bez přijetí,
+ * ať nabídka mimo `sent` nikdy nedostane „Přijímám“.
  *
  * Texty jsou v `lang/cs/portal.php` pod `portal.quote.`; stav je klíč jejich textu.
  *
@@ -53,11 +58,13 @@ final readonly class PortalQuote
         $total = $revision->spokenPayable();
         $until = $revision->validUntil();
         $computed = JsonObjects::listed($revision->totals['lines'] ?? null);
+        // Pořadí položek je `position` ze snímku, ne pořadí, ve kterém je volající přečetl.
+        usort($lines, fn (array $a, array $b): int => self::position($a) <=> self::position($b));
 
         return new self(
             $quote->id,
             $revision->id,
-            array_map(fn (array $line, int $index) => self::line($line, $computed[$index] ?? [], $revision->currency), $lines, array_keys($lines)),
+            array_map(fn (array $line) => self::line($line, $total === null ? null : self::computed($computed, $line), $revision->currency), $lines),
             $total,
             $until === null ? null : SpokenTime::date($until),
             $state,
@@ -67,13 +74,32 @@ final readonly class PortalQuote
     }
 
     /**
-     * Položka verze a její částky ze snímku součtů (stejný index, `QuoteRevision::write()`).
+     * Částky položky ze snímku součtů: součty jsou v pořadí položek, položka `position` je na indexu `position - 1`
+     * (`QuoteRevision::write()`), ať je pořadí čtení položek jakékoli.
+     *
+     * @param  list<array<string, mixed>>  $computed
+     * @param  array<string, mixed>  $line
+     * @return array<string, mixed>
+     */
+    private static function computed(array $computed, array $line): array
+    {
+        return $computed[self::position($line) - 1] ?? [];
+    }
+
+    /** @param  array<string, mixed>  $line */
+    private static function position(array $line): int
+    {
+        return is_numeric($line['position'] ?? null) ? (int) $line['position'] : 0;
+    }
+
+    /**
+     * Položka verze a její částky ze snímku součtů; bez `$computed` (o dani verze nejde říct pravdu) bez částky.
      *
      * @param  array<string, mixed>  $line
-     * @param  array<string, mixed>  $computed
+     * @param  array<string, mixed>|null  $computed
      * @return Line
      */
-    private static function line(array $line, array $computed, string $currency): array
+    private static function line(array $line, ?array $computed, string $currency): array
     {
         $unit = is_string($line['unit'] ?? null) ? Unit::tryFrom($line['unit']) : null;
         $quantity = is_numeric($line['quantity'] ?? null) ? (new Quantity((float) $line['quantity']))->spoken() : '';

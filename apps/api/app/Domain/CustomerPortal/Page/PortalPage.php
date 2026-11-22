@@ -50,18 +50,18 @@ final readonly class PortalPage
             $slots = app(AlternativeSlots::class);
             $appointments = array_map(fn (Appointment $appointment) => PortalAppointment::of($appointment, $company->timezone, $slots), JobAppointments::shown($job->id));
 
-            return new self(PublicStorefront::of($company)->name, $job->title, $appointments, AiDisclosure::text(app(CustomerPersonas::class)->of($company->id)), self::quotes($job->id, $company));
+            return new self(PublicStorefront::of($company)->name, $job->title, $appointments, AiDisclosure::text(app(CustomerPersonas::class)->of($company->id)), self::quotes($link, $company));
         });
     }
 
     /** @return list<PortalQuote> */
-    private static function quotes(string $jobId, Company $company): array
+    private static function quotes(PortalLink $link, Company $company): array
     {
-        $ids = SentQuotes::ofJob($jobId);
+        $ids = SentQuotes::ofJob($link->job_id);
         $quotes = Quote::query()->whereKey($ids)->get()->keyBy('id');
         $revisions = SentQuotes::latestOf($ids);
         $lines = QuoteRevision::linesOf(array_values(array_map(fn (QuoteRevision $revision) => $revision->id, $revisions)));
-        $offers = app(AcceptanceCode::class)->offered();
+        $offers = app(AcceptanceCode::class)->offered($link);
         $today = $company->today();
 
         return array_values(array_filter(array_map(function (string $id) use ($quotes, $revisions, $lines, $offers, $today): ?PortalQuote {

@@ -28,9 +28,7 @@
                         <tr><td>{{ $line['name'] }}</td><td>{{ $line['quantity'] }}</td><td>{{ $line['amount'] }}</td></tr>
                     @endforeach
                 </table>
-                @if ($quote->total !== null)
-                    <p>{{ __('portal.quote.total', ['amount' => $quote->total]) }}</p>
-                @endif
+                <p>{{ $quote->total !== null ? __('portal.quote.total', ['amount' => $quote->total]) : __('portal.quote.no_total') }}</p>
                 @if ($quote->validUntil !== null)
                     <p>{{ __('portal.quote.valid_until', ['date' => $quote->validUntil]) }}</p>
                 @endif

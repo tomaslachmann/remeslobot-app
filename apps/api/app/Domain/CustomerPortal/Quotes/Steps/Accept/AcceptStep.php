@@ -21,14 +21,16 @@ use Illuminate\Support\Str;
  * váže na cenu, kterou zákazník viděl ({@see AcceptQuote}, ADR 0006). Verze se hledá jen u nabídek zakázky
  * odkazu, které odešly; jiná krok nenajde. Co smí, hlídá akce (jen strana z odkazu, `Job::involves`).
  *
- * Bez prokázaného jednorázového kódu ({@see AcceptanceCode}) krok není, stejně jako krok, který stránka nenabízí.
+ * Jednorázový kód ({@see AcceptanceCode}) se čte až při běhu kroku, ne v konstruktoru: registr kroků je singleton
+ * a vazbu kódu dosazuje část E (a testy). Když ho odkaz nemá nabídnutý, krok není (404), stejně jako krok, který
+ * stránka nenabízí; neprokázaný kód je odmítnutí s kódem pro text zákazníkovi (422).
  */
 final readonly class AcceptStep implements PortalStep
 {
     /** Mezitím odešla novější verze: zákazník ji má nejdřív vidět. */
     public const string CHANGED = 'quote_changed';
 
-    public function __construct(private Actions $actions, private AcceptanceCode $code) {}
+    public function __construct(private Actions $actions) {}
 
     public function name(): string
     {
@@ -42,8 +44,14 @@ final readonly class AcceptStep implements PortalStep
 
             return is_string($quoteId) && in_array($quoteId, SentQuotes::ofJob($link->job_id), true) ? $quoteId : null;
         });
-        if ($quoteId === null || ! $this->code->proven($link, $input)) {
+        /** @var AcceptanceCode $code rozhraní, ne dnešní vazba: provedení dosadí část E */
+        $code = app(AcceptanceCode::class);
+        if ($quoteId === null || ! $code->offered($link)) {
             return null;
+        }
+        $refusal = $code->proven($link, $input);
+        if ($refusal !== null) {
+            return StepRejection::of($refusal, 'Jednorázový kód k přijetí nabídky neplatí.');
         }
         // Verze agregátu se nehlídá: koncept nad odeslanou verzí přijetí nebrání, vazbu drží ID verze.
         $result = $this->actions->run($actor, new AcceptQuote($quoteId, $input->subject), $input->key);

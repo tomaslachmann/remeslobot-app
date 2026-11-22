@@ -22,7 +22,7 @@ final class IsdocPaymentMeans
         if ($account !== null) {
             $xml->startElement('Details');
             $xml->writeElement('PaymentDueDate', (string) $payment->dueDate);
-            $xml->writeElement('ID', ($account->prefix === null ? '' : $account->prefix.'-').$account->number);
+            $xml->writeElement('ID', $account->accountId());
             $xml->writeElement('BankCode', $account->bankCode);
             $xml->writeElement('Name', '');
             $xml->writeElement('IBAN', $account->iban->value);

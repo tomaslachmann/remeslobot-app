@@ -11,6 +11,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Documents\GoldenTotals;
+use Tests\Support\Documents\Issuing;
 
 /*
  * ISDOC 6.0.2 ze snímku vystaveného dokladu (#270). Golden XML v `tests/Fixtures/Isdoc` je ručně zkontrolovaný
@@ -162,5 +163,16 @@ it('platba: hotovost bez účtu má jen částku a kód 10, bez detailu, který 
     $payment = simplexml_load_string($xml)->PaymentMeans->Payment;
 
     expect([(string) $payment->PaidAmount, (string) $payment->PaymentMeansCode, isset($payment->Details)])->toBe(['15130.00', '10', false])
+        ->and(validIsdoc($xml))->toBeTrue();
+});
+
+it('platba: účet bez předčíslí má v ISDOC číslo bez pomlčky a dokument projde XSD', function () {
+    $company = GoldenDocuments::company(true);
+    $account = ['number' => '123/0600', 'iban' => Issuing::OTHER_IBAN];
+    $xml = isdoc($company, GoldenDocuments::issue($company, DocumentDrafts::create($company), GoldenTotals::all()['payer-net-split']['input'], account: $account));
+    $details = simplexml_load_string($xml)->PaymentMeans->Payment->Details;
+
+    expect([(string) $details->ID, (string) $details->BankCode, (string) $details->IBAN])->toBe(['123', '0600', Issuing::OTHER_IBAN])
+        ->and(str_contains($xml, '<ID>123</ID>'))->toBeTrue()
         ->and(validIsdoc($xml))->toBeTrue();
 });

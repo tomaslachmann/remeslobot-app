@@ -16,7 +16,6 @@ use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Support\Actions\RunStatement;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
@@ -85,7 +84,7 @@ it('schválenou nabídku nelze přepsat, vícepráce jsou další nabídka stejn
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);
     Quotes::run($company, new SendQuote($id, 1));
-    CompanyActions::run($company, new RunStatement('update quotes set state = ? where id = ?', [Quote::ACCEPTED, $id]));
+    Quotes::setState($company, $id, Quote::ACCEPTED);
     $edit = CompanyActions::run($company, new EditQuote($id, 2, Quotes::content('Vícepráce')));
     $next = CompanyActions::run($company, new CreateQuote(Quotes::load($company, $id)->job_id, Quotes::content('Vícepráce')));
 

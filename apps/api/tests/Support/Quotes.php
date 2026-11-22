@@ -16,6 +16,7 @@ use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Proposals\AcceptSignatures;
 
 /**
@@ -48,6 +49,22 @@ final class Quotes
         $result = CompanyActions::run($company, new CreateQuote($job, self::content()));
 
         return $result->data['quote_id'];
+    }
+
+    /**
+     * Stav nabídky přímo v databázi, bez akce. Schválená váže poslední odeslanou verzi jako přijetí
+     * (`quotes_acceptance_check`); skutečné přijetí zákazníkem testuje `QuoteAcceptanceTest`.
+     */
+    public static function setState(Company $company, string $id, string $state): void
+    {
+        CompanyActions::run($company, new RunStatement(<<<'SQL'
+            update quotes set state = ?,
+                accepted_revision_id = case when ? = 'accepted' then (select r.id from quote_revisions r
+                    where r.company_id = quotes.company_id and r.quote_id = quotes.id and r.sent_at is not null
+                    order by r.revision_no desc limit 1) end,
+                accepted_at = case when ? = 'accepted' then now() end
+            where id = ?
+            SQL, [$state, $state, $state, $id]));
     }
 
     public static function load(Company $company, string $id): Quote

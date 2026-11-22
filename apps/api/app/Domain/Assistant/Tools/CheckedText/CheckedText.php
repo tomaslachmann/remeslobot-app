@@ -11,7 +11,6 @@ use App\Domain\Assistant\Tools\Placeholders\ClaimText;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
-use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Rooms\RoomCustomer;
@@ -22,20 +21,22 @@ use App\Support\Tenancy\CompanyContext;
  * z brány, kontrakt zástupných míst a kontrolní volání. Projde jen celé. Tvrzení bez opory a porušený kontrakt
  * jsou chyby kontraktu (kontrola neběží, nic neodejde), strop z brány a nález kontroly jsou nálezy. Místnost,
  * druh kontroly, pokusy a to, jestli text odejde hned, dává volající ({@see CheckedTextScope}). Dnes je to
- * odpověď `reply_customer` (`ReplyDraft`), v A2 nástroj myšlení. Nic neposílá.
+ * odpověď `reply_customer` (`ReplyDraft`), po ní nástroj myšlení (#1281 A2). Nic neposílá.
  *
  * Hotový text je `text` s doplněnými frázemi (zákazník ho dostane a řemeslník ho na kartě vidí), `draft` (text
  * modelu se zástupnými místy `{claim:n}`) a `claims` (tvrzení, jak je poslal model).
  *
- * TODO(#1281): texty pro model mluví o odpovědi; zahajovaná zpráva z myšlení (A2) je dostane od volajícího. Jsou na
- * čtyřech místech: nález stropu brány v {@see of()} (`ReplyCustomerTool::NOT_SENT` a „Odpověď neodešla.“), oba
- * výsledky {@see unsupported()} (konec tahu „věc převezme řemeslník“ popisuje zálohu předání, kterou myšlení nemá,
- * a další pokus) a nález kontroly v {@see afterCheck()}.
+ * Jak nástroj svému textu říká (odpověď, zpráva), dává volající ({@see CheckedTextScope::$unsent}): nález stropu brány
+ * i nález kontroly jím začínají. TODO(#1281): konec tahu v {@see unsupported()} („věc převezme řemeslník“) popisuje
+ * zálohu předání, kterou myšlení nemá; text bez tvrzení (A2) se k němu nedostane, s tvrzeními z myšlení (A4) ho dá volající.
  *
  * Bere se z kontejneru až při volání (registr rozhodnutí brány závisí na nástrojích).
  */
 final readonly class CheckedText
 {
+    /** Výzva za slovy volajícího ({@see CheckedTextScope::$unsent}), když text neprošel a model má další pokus. */
+    public const string REWRITE = ', přepiš ji a zavolej nástroj znovu.';
+
     public function __construct(private ReplyClaims $replyClaims, private ClaimCheck $check, private CheckFacts $facts) {}
 
     /**
@@ -46,7 +47,7 @@ final readonly class CheckedText
     public function of(ToolCall $call, ToolRun $run, CheckedTextScope $scope): array|ToolOutcome
     {
         $turn = $run->turn;
-        [$script, $claims] = $this->replyClaims->inRoom($call, $turn, $scope->roomId);
+        [$script, $claims] = $this->replyClaims->inRoom($call, $turn, $scope->roomId, $scope->channel);
         $phrases = [];
         $supports = [];
         $facts = $this->facts->of($turn);
@@ -65,7 +66,7 @@ final readonly class CheckedText
             $supports[] = ['kind' => $kind->name(), ...$support, ...($phrase === null ? [] : ['phrase' => $phrase])];
         }
         if ($scope->sends && $this->aboveGate($claims, $run, $scope->roomId)) {
-            return $scope->attempts->finding($turn, ReplyCustomerTool::NOT_SENT, 'Odpověď neodešla.');
+            return $scope->attempts->finding($turn, $scope->unsent.self::REWRITE, "{$scope->unsent}.");
         }
         $input = $call->input['text'] ?? null;
         $draft = is_string($input) ? $input : '';
@@ -123,7 +124,7 @@ final readonly class CheckedText
         if ($findings === []) {
             return $reply;
         }
-        $reason = 'Odpověď neodešla, tohle v ní nemá oporu: '.implode('; ', $findings).'.';
+        $reason = "{$scope->unsent}, tohle v ní nemá oporu: ".implode('; ', $findings).'.';
 
         return $scope->attempts->finding($turn, "{$reason} Vynech to a zavolej nástroj znovu (na otázku zákazníkovi tvrzení nepotřebuješ), nebo se na to zeptej řemeslníka.", $reason);
     }

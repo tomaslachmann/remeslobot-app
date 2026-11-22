@@ -128,7 +128,8 @@ it('odkaz platí 90 dní po konci zakázky, pak už ne', function () {
     expect(portalLinks()->open($token))->not->toBeNull('rozdělaná zakázka lhůtu nemá');
 
     Jobs::run($company, new OverrideJobStatus($job, JobStatus::Completed, 1), actor: Rules::tradesman($company));
-    $this->travel(PortalLinks::VALID_DAYS_AFTER_JOB_END - 1)->days();
+    // Lhůta je 90 dní (ADR 0047), číslem, ne konstantou: jiná lhůta v kódu test shodí.
+    $this->travel(89)->days();
     expect(portalLinks()->open($token))->not->toBeNull();
 
     $this->travel(2)->days();

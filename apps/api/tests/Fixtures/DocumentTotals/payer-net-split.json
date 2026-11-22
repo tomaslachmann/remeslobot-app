@@ -1,0 +1,139 @@
+{
+  "case": "plátce, víc položek v sazbě 21 % a 12 %",
+  "note": "Ceny bez DPH. Rekapitulace: 21 % základ 3 793,50, DPH 796,635 → 796,64; 12 % základ 3 422,60, DPH 410,712 → 410,71. DPH položek ze své částky dá 796,65 a 410,72, tedy o haléř víc; ten haléř se v každé sazbě odečte největší položce (pokládka 653,62, broušení 324,21), takže součet DPH položek je přesně DPH rekapitulace. Jednotková cena s DPH je cena bez DPH plus DPH z ní, half-up. Rozpočet i zaokrouhlení jednotkové ceny zkontroluje účetní (#487).",
+  "input": {
+    "price_basis": "net",
+    "taxable_date": "2026-11-05",
+    "issue_date": "2026-11-05",
+    "payment_method": "cashless",
+    "rates": [
+      {
+        "code": "standard",
+        "rate_bp": 2100,
+        "valid_from": "2013-01-01",
+        "valid_until": null
+      },
+      {
+        "code": "reduced",
+        "rate_bp": 1200,
+        "valid_from": "2024-01-01",
+        "valid_until": null
+      }
+    ],
+    "lines": [
+      {
+        "description": "Pokládka vinylu",
+        "quantity": "12.500",
+        "unit": "square_metre",
+        "unit_price": 24900,
+        "vat_mode": "standard",
+        "vat_code": "standard"
+      },
+      {
+        "description": "Broušení parket",
+        "quantity": "18.000",
+        "unit": "square_metre",
+        "unit_price": 15010,
+        "vat_mode": "standard",
+        "vat_code": "reduced"
+      },
+      {
+        "description": "Lišty",
+        "quantity": "15.000",
+        "unit": "metre",
+        "unit_price": 4230,
+        "vat_mode": "standard",
+        "vat_code": "standard"
+      },
+      {
+        "description": "Lak na parkety",
+        "quantity": "8.000",
+        "unit": "litre",
+        "unit_price": 9010,
+        "vat_mode": "standard",
+        "vat_code": "reduced"
+      },
+      {
+        "description": "Doprava",
+        "quantity": "2.500",
+        "unit": "kilometre",
+        "unit_price": 1860,
+        "vat_mode": "standard",
+        "vat_code": "standard"
+      }
+    ]
+  },
+  "expected": {
+    "lines": [
+      {
+        "amount": 311250,
+        "vat_rate_bp": 2100,
+        "base": 311250,
+        "vat": 65362,
+        "total": 376612,
+        "unit_price_net": 24900,
+        "unit_price_gross": 30129
+      },
+      {
+        "amount": 270180,
+        "vat_rate_bp": 1200,
+        "base": 270180,
+        "vat": 32421,
+        "total": 302601,
+        "unit_price_net": 15010,
+        "unit_price_gross": 16811
+      },
+      {
+        "amount": 63450,
+        "vat_rate_bp": 2100,
+        "base": 63450,
+        "vat": 13325,
+        "total": 76775,
+        "unit_price_net": 4230,
+        "unit_price_gross": 5118
+      },
+      {
+        "amount": 72080,
+        "vat_rate_bp": 1200,
+        "base": 72080,
+        "vat": 8650,
+        "total": 80730,
+        "unit_price_net": 9010,
+        "unit_price_gross": 10091
+      },
+      {
+        "amount": 4650,
+        "vat_rate_bp": 2100,
+        "base": 4650,
+        "vat": 977,
+        "total": 5627,
+        "unit_price_net": 1860,
+        "unit_price_gross": 2251
+      }
+    ],
+    "recap": [
+      {
+        "vat_mode": "standard",
+        "vat_code": "standard",
+        "vat_rate_bp": 2100,
+        "base": 379350,
+        "vat": 79664,
+        "total": 459014
+      },
+      {
+        "vat_mode": "standard",
+        "vat_code": "reduced",
+        "vat_rate_bp": 1200,
+        "base": 342260,
+        "vat": 41071,
+        "total": 383331
+      }
+    ],
+    "base": 721610,
+    "vat": 120735,
+    "total": 842345,
+    "cash_rounding": 0,
+    "payable": 842345,
+    "notices": []
+  }
+}

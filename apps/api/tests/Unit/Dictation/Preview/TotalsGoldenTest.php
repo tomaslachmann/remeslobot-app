@@ -26,6 +26,8 @@ const PREVIEW_OUTSIDE = [
     'cash' => 'náhled počítá jako převod, bez hotovostního zaokrouhlení',
     'credit-note' => 'záporné množství je otázka',
     'reverse-charge-92e' => 'režim určuje plátcovství firmy',
+    // TODO(#524): až volná položka plátce dostane výchozí sazbu firmy, půjde fixture i do náhledu.
+    'payer-net-split' => 'dvě sazby na jednom dokladu: volná položka v testu má jednu sazbu z fixture',
 ];
 
 /**

@@ -35,7 +35,12 @@
     "lines": [
       {
         "amount": -65000,
-        "vat_rate_bp": 0
+        "vat_rate_bp": 0,
+        "base": -65000,
+        "vat": 0,
+        "total": -65000,
+        "unit_price_net": 65000,
+        "unit_price_gross": 65000
       }
     ],
     "recap": [

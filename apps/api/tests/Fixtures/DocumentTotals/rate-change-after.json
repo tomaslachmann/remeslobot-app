@@ -35,7 +35,12 @@
     "lines": [
       {
         "amount": 100000,
-        "vat_rate_bp": 1200
+        "vat_rate_bp": 1200,
+        "base": 100000,
+        "vat": 12000,
+        "total": 112000,
+        "unit_price_net": 10000,
+        "unit_price_gross": 11200
       }
     ],
     "recap": [

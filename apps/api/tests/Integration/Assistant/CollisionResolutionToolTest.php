@@ -41,7 +41,8 @@ use Tests\Support\Risk\GrantedAreas;
  * | podržení | nabídka | ne | potvrzení A, stažení nabídky B | A domluvená, B uvolněná |
  * | podržení | nabídka | ano | nový čas B (přesun nabídky), potvrzení A | A domluvená, B čeká na zákazníka v novém čase |
  *
- * Tři podržení stejného času: věta řekne i třetího, kterého domluva vítěze uvolní. Druhý krok neprojde (A mezitím
+ * Tři podržení stejného času: věta řekne i třetího, kterého domluva vítěze uvolní; vítěz nabídka nikoho neuvolní,
+ * takže věta třetího nejmenuje a třetí dál čeká (kolo 3 L1). Druhý krok neprojde (A mezitím
  * odmítnutý): první platí, karta skončí `failed` a tah v Rozhovoru řemeslníka dostane `failed_decision` s kroky, které
  * platí, důvodem a termíny po prvním kroku (review #1322 kolo 2, S1 a L3).
  *
@@ -173,6 +174,26 @@ it('tři podržení stejného času: věta řekne i třetího, kterého domluva 
     expect($this->a->load($first)->state)->toBe(AppointmentState::Agreed)
         ->and($this->b->load($second)->state)->toBe(AppointmentState::Released)
         ->and($c->load($third)->state)->toBe(AppointmentState::Released);
+});
+
+it('vítěz je nabídka a třetí podržení zůstává: věta třetího nejmenuje a po accept dál čeká na řemeslníka', function () {
+    $c = $this->a->otherCustomer('603333444');
+    $first = $this->a->held($this->a->tradesman(), $this->contested);
+    $second = $this->b->held($this->b->customer(), $this->contested);
+    $third = $c->held($c->customer(), $this->contested);
+
+    CollisionTurns::resolve($this->a->company, $this->roomB, ['appointment_id' => $first, 'other_appointment_id' => $second, 'reason' => 'Nováková má nabídku.']);
+    [$card] = CollisionTurns::cards($this->a->company);
+
+    expect(CollisionTurns::steps($card))->toBe(['release_lost_collision'])
+        ->and($card->payload['text'])->toBe('Čas ve středu 11. listopadu od 9:00 do 10:00 dostane '.collisionName($this->a).'. Druhý zákazník ('
+            .collisionName($this->b).') o něj přijde.');
+
+    CollisionTurns::answer($this->a, $card, ['option' => 'accept']);
+
+    expect($this->a->load($first)->state)->toBe(AppointmentState::AwaitingCustomer)
+        ->and($this->b->load($second)->state)->toBe(AppointmentState::Released)
+        ->and($c->load($third)->state)->toBe(AppointmentState::AwaitingTradesman);
 });
 
 it('druhý krok řešení neprojde: Bára v Rozhovoru dostane failed_decision s kroky, které platí, důvodem a termíny po prvním kroku', function () {

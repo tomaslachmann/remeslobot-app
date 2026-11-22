@@ -21,6 +21,8 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentTime\TimeContent;
 use App\Domain\Rooms\InitiatedBy;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\ReplyTurns;
@@ -46,6 +48,8 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | otázka Hlídače z dřívějšího zamyšlení u řemeslníka pořád čeká | podklad `tradesman_question` s jejím zněním: „zeptala jsem se, ozvu se“ má oporu; otázku z tahu zákazníka podklad nenese |
  * | otázka položená v témž zamyšlení a další z dřívějška | každá v podkladech jednou |
  * | tah se zeptá k tématu, ke kterému karta z dřívějška čeká (odkaz místo nové karty) | karta je v podkladech jednou |
+ * | karta myšlení, kterou tah nesmí nahradit (založená nad jiným místem) | podklad nese `question` (znění pro člověka), žádné možnosti |
+ * | otázka myšlení v místnosti spojené s místností tahu | je v podkladu taky |
  * | texty pro model (popis nástroje, instrukce kontroly) | říkají, že zpráva může odejít později; nález je jen holý relativní den bez dne v týdnu i data |
  * | karta s časem (`appointment_time`) zodpovězená vlastními slovy | `question` v podkladu je znění pro člověka (`plainQuestion`), bez „confirm“ a ID termínu |
  * | řemeslník ťukl na možnost z karty | podklad nese možnost i otázku, na kterou odpovídal |
@@ -286,4 +290,30 @@ it('popis nástroje i instrukce kontroly říkají, že zahajovaná zpráva mů�
         ->toContain('Relativní slovo vedle dne v týdnu nebo data nález není')
         ->and(app(WriteCustomerTool::class)->definition()->description)
         ->toContain('nepiš „dnes“ ani „zítra“: den jmenuj dnem v týdnu nebo datem');
+});
+
+it('karta myšlení, kterou tah nesmí nahradit, nese v podkladu znění pro člověka a žádné možnosti', function () {
+    // Myšlení nad jiným místem založilo kartu k téhle místnosti: text karty tah nevidí (není „replaceable“),
+    // znění dá obsah karty (`question`); možnosti by mohly podepřít cenu nebo termín, proto v podkladu nejsou.
+    $elsewhere = Turns::finished($this->company, AssistantMode::Watcher, (string) Rooms::hiddenCall($this->company, 'call-9')->roomId);
+    $card = Proposals::id(Proposals::send($this->company, Proposals::make('question', ['kind' => 'text', 'text' => 'Bereš i obklady?', 'options' => ['ano, za 500 Kč', 'ne']], $this->room, turnId: $elsewhere)));
+    plainCue($this->company, $this->room);
+
+    $model = relayThought($this->company, $this->room, [relayCall('Zeptala jsem se pana Hájka a ozvu se vám.'), ReplyTurns::checkPasses()]);
+
+    $asked = array_column(checkFactsOf($model, ClaimCheck::TRADESMAN_QUESTION), null, 'id');
+    expect(array_keys($asked))->toEqualCanonicalizing([$this->question, $card])
+        ->and($asked[$card])->toBe(['id' => $card, 'created_at' => '2026-11-09T10:00:00+01:00', 'question' => 'Bereš i obklady?'])
+        ->and($asked[$this->question])->toHaveKey('text')->not->toHaveKey('question');
+});
+
+it('otázka myšlení čekající v místnosti spojené s místností tahu je v podkladu taky', function () {
+    $joined = (string) Rooms::hiddenCall($this->company, 'call-7')->roomId;
+    $card = Proposals::id(Proposals::send($this->company, Proposals::make('question', ['kind' => 'text', 'text' => 'Mám mu zavolat zpátky?'], $joined, turnId: Turns::finished($this->company, AssistantMode::Watcher, $joined))));
+    DB::connection(Connections::OWNER)->table('rooms')->where('id', $joined)->update(['assigned_room_id' => $this->room]);
+    plainCue($this->company, $this->room);
+
+    $model = relayThought($this->company, $this->room, [relayCall('Zeptala jsem se pana Hájka a ozvu se vám.'), ReplyTurns::checkPasses()]);
+
+    expect(array_column(checkFactsOf($model, ClaimCheck::TRADESMAN_QUESTION), 'id'))->toEqualCanonicalizing([$this->question, $card]);
 });

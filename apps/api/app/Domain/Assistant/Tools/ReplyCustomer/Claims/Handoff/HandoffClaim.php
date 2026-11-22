@@ -11,6 +11,7 @@ use App\Domain\Assistant\Sources\TurnSource;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\QuoteClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\People\Names\NameCase;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
@@ -36,7 +37,10 @@ use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
  *
  * Šablonu předání vybírá kód ({@see HandoffTemplate} přes `MessageTemplates`) podle situace, model ji v
  * `reply_customer` nevolí ani neovlivní (zakladatel 21. 11. 2026 v #227: „Vybírá kód, jako dnes (Recommended)“).
- * TODO(#634): `quote_id` je zatím vždy `null`; povolí ho tvrzení `quote` nad agregátem nabídky (#273).
+ *
+ * `quote_id` (#634) říká, které nabídky se věc týká (třeba sleva z nabídky), aby ji řemeslník viděl u otázky.
+ * Platí jen nabídka tohoto zákazníka, která už odešla ({@see QuoteClaim::shownTo()}); cizí, neodeslaná nebo
+ * vymyšlená se bere jako neřečená a téma zůstává, stejně jako sleva mimo rozsah (moje volba k #634).
  */
 final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, HandsOff
 {
@@ -58,6 +62,8 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
     /** Řemeslník už odpověděl; Bára to zákazníkovi řekne sama. */
     private const string ALREADY_ANSWERED = 'Řemeslník už odpověděl, tak mu to znovu nepředávej, nic neodešlo. Řekni zákazníkovi vlastními slovy, co z odpovědi řemeslníka platí. Když ti v ní něco chybí, zeptej se řemeslníka přes ask_tradesman. Když řemeslník nechce, aby se zákazníkovi psalo, zavolej skip_customer_reply.';
 
+    public function __construct(private QuoteClaim $quotes) {}
+
     public function name(): string
     {
         return self::NAME;
@@ -77,14 +83,19 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
                 'type' => ['integer', 'null'],
                 'description' => 'Kolik slevy zákazník chce, v setinách procenta (20 % = 2000), ať to řemeslník vidí přesně. Když žádnou částku neřekl, null. Slevu neslibuj ani neodmítej.',
             ],
+            'quote_id' => [
+                'type' => ['string', 'null'],
+                'description' => 'id odeslané nabídky tohoto zákazníka, které se věc týká, třeba sleva z nabídky. Když se žádné nabídky netýká, null.',
+            ],
         ]);
     }
 
     public function support(array $claim, ScriptContent $script): ?array
     {
         $template = $script->template(HandoffTemplate::NAME);
+        $quote = $this->quotes->shownTo($claim, $script);
 
-        return $template === null ? null : ['kind' => ClaimCheck::TRADESMAN_QUESTION, 'template_id' => $template->id, 'content' => ['topic_kind' => $claim['topic_kind']]];
+        return $template === null ? null : ['kind' => ClaimCheck::TRADESMAN_QUESTION, 'template_id' => $template->id, 'content' => ['topic_kind' => $claim['topic_kind'], ...($quote === null ? [] : ['quote_id' => $quote->id])]];
     }
 
     /**
@@ -124,17 +135,30 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
 
     public function questionSuffices(array $claim): bool
     {
-        return $claim['topic_kind'] === 'other' && $this->topic($claim)['requested_discount_bp'] === null;
+        return $claim['topic_kind'] === 'other' && self::discount($claim) === null;
     }
 
-    public function topic(array $claim): array
+    /** Nabídku ověřila opora ({@see support()}) nad daty firmy; z tvrzení modelu se sama nebere. */
+    public function topic(array $claim, array $support): array
     {
-        $discount = $claim['requested_discount_bp'] ?? null;
+        $content = is_array($support['content'] ?? null) ? $support['content'] : [];
 
         return [
             'topic_kind' => $claim['topic_kind'],
-            'requested_discount_bp' => HandoffContent::validDiscount($discount) ? $discount : null,
-            'quote_id' => null,
+            'requested_discount_bp' => self::discount($claim),
+            'quote_id' => is_string($content['quote_id'] ?? null) ? $content['quote_id'] : null,
         ];
+    }
+
+    /**
+     * Sleva, kterou zákazník chce; mimo rozsah se bere jako neřečená.
+     *
+     * @param  array<string, mixed>  $claim
+     */
+    private static function discount(array $claim): ?int
+    {
+        $discount = $claim['requested_discount_bp'] ?? null;
+
+        return is_int($discount) && HandoffContent::validDiscount($discount) ? $discount : null;
     }
 }

@@ -181,7 +181,7 @@ it('předání téhož tématu z přiřazené místnosti řemeslník znovu nedos
     ], (string) Str::uuid7(), turnId: Turns::finished($this->company, AssistantMode::Customer, $this->petr->roomId), toolCallId: 'call_seed')));
     assignPetrToJana($this);
 
-    assignedRoomTurn($this, [ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000]])]);
+    assignedRoomTurn($this, [ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => null]])]);
 
     expect(Turns::handoffs($this->company))->toHaveCount(1)
         ->and(Proposals::load($this->company, $waiting)->status)->toBe(ProposalStatus::Pending)

@@ -68,7 +68,7 @@ function handoffClaimWaiting(Company $company, string $room, string $message): v
 
 function handoffClaim(string $topic = 'discount', ?int $discount = 2000): array
 {
-    return ['kind' => 'handoff', 'topic_kind' => $topic, 'requested_discount_bp' => $discount];
+    return ['kind' => 'handoff', 'topic_kind' => $topic, 'requested_discount_bp' => $discount, 'quote_id' => null];
 }
 
 /** @return list<string> texty zpráv řemeslníkovi (oznámení) */
@@ -275,7 +275,7 @@ it('obnova tahu s odpovědí vedle předání: druhá otázka nevznikne', functi
 
 it('sleva mimo rozsah se bere jako neřečená částka a téma zůstane', function (int $discount) {
     [$company, $room] = handoffClaimRoom();
-    $model = FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => $discount]]), Reply::withText('Tohle se už nezavolá.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => $discount, 'quote_id' => null]]), Reply::withText('Tohle se už nezavolá.')]);
 
     Turns::run($company, $room);
 
@@ -474,7 +474,7 @@ it('nástroj nabízí tvrzení handoff s tématem a slevou a řekne Báře, že 
     $handoff = array_values(array_filter($schema['properties']['claims']['items']['anyOf'], fn (array $kind) => $kind['properties']['kind']['enum'] === ['handoff']));
 
     expect($handoff)->toHaveCount(1)
-        ->and($handoff[0]['required'])->toBe(['kind', 'topic_kind', 'requested_discount_bp'])
+        ->and($handoff[0]['required'])->toBe(['kind', 'topic_kind', 'requested_discount_bp', 'quote_id'])
         ->and($handoff[0]['additionalProperties'])->toBeFalse()
         ->and($handoff[0]['properties']['topic_kind']['enum'])->toBe(HandoffContent::TOPICS)
         ->and($handoff[0]['properties']['requested_discount_bp']['type'])->toBe(['integer', 'null'])

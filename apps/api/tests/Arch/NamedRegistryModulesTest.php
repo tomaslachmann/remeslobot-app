@@ -24,6 +24,7 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
         'Drawer/Records/Jobs/Sentences/JobSentences.php' => 'Drawer/Records/Jobs',
         'Evals/Kinds/Turn/Fixtures/Fixtures.php' => 'Evals/Kinds/Turn',
         'Evals/Kinds/Turn/Outcome/OutcomeChecks.php' => 'Evals/Kinds/Turn',
+        'Proposals/Commands/CustomerReply/Contents/ReplyContents.php' => 'Proposals/Commands/CustomerReply',
         'Proposals/Types/Question/QuestionContents.php' => 'Proposals/Types/Question',
         'Rooms/Channels/Storefront/Authors/StorefrontAuthors.php' => 'Rooms/Channels/Storefront',
     ];

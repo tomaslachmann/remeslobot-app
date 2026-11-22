@@ -14,7 +14,6 @@ use App\Domain\Company\Company;
 use App\Domain\Rooms\InitiatedBy;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
-use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -31,24 +30,29 @@ use Tests\Support\Rooms\RecordingOutbound;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | myšlení po odpovědi řemeslníka předá jeho slova zákazníkovi | kontrola dostane podklad `tradesman_words` se slovy a otázkou; zpráva odejde bez další karty |
+ * | myšlení po odpovědi řemeslníka předá jeho slova zákazníkovi | kontrola dostane podklad `tradesman_words` se slovy, otázkou a časem odpovědi; zpráva odejde bez další karty |
+ * | řemeslník odpoví večer a myšlení běží až ráno | podklad nese den a čas odpovědi v pásmu firmy, ne čas zamyšlení |
  * | řemeslník ťukl na možnost z karty | podklad nese možnost i otázku, na kterou odpovídal |
  * | kontrola najde, co řemeslník neřekl | nic neodejde |
  * | další zamyšlení z jiného podnětu po téže odpovědi | podklad `tradesman_words` kontrola nedostane (odpověď z dřívějšího tahu oporou není) |
  * | zamyšlení z běžného podnětu, žádná odpověď | podklad `tradesman_words` kontrola nedostane |
  * | řemeslník zrušil jinou kartu (vyřízení bez odpovědi) | myšlení se probudí, ale podklad `tradesman_words` kontrola nedostane |
  *
- * Konzumenti vidí jen commitnuté události, proto čistá databáze. „Teď“ je pondělí 9. 11. 2026 10:00.
+ * Konzumenti vidí jen commitnuté události, proto čistá databáze. „Teď“ je pondělí 9. 11. 2026 10:00 na hodinách PHP
+ * i databáze (čas odpovědi na kartu je z hodin databáze).
  */
 
 uses(CleanDatabase::class);
 
 const RELAYED = 'Pan Hájek přijede ve čtvrtek dopoledne.';
 
-afterEach(fn () => Turns::repairInserts());
+afterEach(function () {
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
 
 beforeEach(function () {
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    Outbound::at('2026-11-09 10:00');
     Queue::fake([RunAssistantTurn::class]);
     RecordingOutbound::reset();
     $this->company = Companies::create('Hájek podlahy');
@@ -95,7 +99,7 @@ it('myšlení po odpovědi řemeslníka předá jeho slova zákazníkovi: opora 
 
     $model = relayThought($this->company, $this->room, [relayCall(), ReplyTurns::checkPasses()]);
 
-    expect(relayedWords($model))->toBe([['said' => 'Přijedu ve čtvrtek dopoledne.', 'question' => 'Kdy můžeš k Novákům?']])
+    expect(relayedWords($model))->toBe([['said' => 'Přijedu ve čtvrtek dopoledne.', 'question' => 'Kdy můžeš k Novákům?', 'answered' => ['date' => '2026-11-09', 'weekday' => 'pondělí', 'time' => '10:00']]])
         ->and(RecordingOutbound::$sent)->toHaveCount(1)
         ->and(RecordingOutbound::$sent[0]['message']->initiatedBy)->toBe(InitiatedBy::Assistant)
         ->and(array_column(Turns::outbound($this->company, $this->room), 'body')[0])->toEndWith(RELAYED)
@@ -108,7 +112,7 @@ it('řemeslník ťukl na možnost z karty: podklad nese možnost i otázku, na k
 
     $model = relayThought($this->company, $this->room, [relayCall(), ReplyTurns::checkPasses()]);
 
-    expect(relayedWords($model))->toBe([['said' => 've čtvrtek dopoledne', 'question' => 'Kdy můžeš k Novákům?']])
+    expect(relayedWords($model))->toBe([['said' => 've čtvrtek dopoledne', 'question' => 'Kdy můžeš k Novákům?', 'answered' => ['date' => '2026-11-09', 'weekday' => 'pondělí', 'time' => '10:00']]])
         ->and(RecordingOutbound::$sent)->toHaveCount(1);
 });
 
@@ -127,7 +131,7 @@ it('podklad platí jen v tahu, který odpověď probudila: další zamyšlení z
     expect(Proposals::answer($this->company, $this->tradesman, $this->question, ['text' => 'Přijedu ve čtvrtek dopoledne.'])->ok())->toBeTrue();
     Turns::drainEvents();
     relayThought($this->company, $this->room, [ReplyTurns::silent()]);
-    $this->travelTo(Appointments::at('2026-11-09 12:00'));
+    Outbound::at('2026-11-09 12:00');
     plainCue($this->company, $this->room);
 
     $model = relayThought($this->company, $this->room, [relayCall(), ReplyTurns::checkFinds(RELAYED), ReplyTurns::silent()]);
@@ -150,3 +154,15 @@ it('zamyšlení bez odpovědi řemeslníka podklad jeho slov nemá', function (b
     expect(relayedWords($model))->toBe([])
         ->and(RecordingOutbound::$sent)->toBe([]);
 })->with(['běžný podnět' => false, 'řemeslník zrušil jinou kartu' => true]);
+
+it('řemeslník odpoví večer a myšlení běží až ráno: podklad nese den a čas odpovědi v pásmu firmy', function () {
+    Outbound::at('2026-11-09 21:00');
+    expect(Proposals::answer($this->company, $this->tradesman, $this->question, ['text' => 'Přijedu zítra v osm.'])->ok())->toBeTrue();
+    Turns::drainEvents();
+    Outbound::at('2026-11-10 08:30');
+
+    $model = relayThought($this->company, $this->room, [relayCall('Pan Hájek přijede v úterý 10. listopadu v osm.'), ReplyTurns::checkPasses()]);
+
+    expect(relayedWords($model))->toBe([['said' => 'Přijedu zítra v osm.', 'question' => 'Kdy můžeš k Novákům?', 'answered' => ['date' => '2026-11-09', 'weekday' => 'pondělí', 'time' => '21:00']]])
+        ->and(RecordingOutbound::$sent)->toHaveCount(1);
+});

@@ -1,8 +1,9 @@
 <?php
 
-namespace App\Domain\Assistant\Sources;
+namespace App\Domain\Assistant\Sources\Words;
 
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\RelayedAnswerType;
@@ -32,6 +33,22 @@ final readonly class TradesmanWords
         $question = $this->plainQuestion($proposal);
 
         return ['kind' => ClaimCheck::TRADESMAN_WORDS, 'content' => ['said' => $said, ...($message === null ? [] : ['message' => $message]), ...($question === null ? [] : ['question' => $question])]];
+    }
+
+    /**
+     * Totéž s tím, kdy řemeslník odpověděl (`answered`: datum, den v týdnu a čas v pásmu firmy), pro zprávu, která
+     * neodchází hned (review #1350 S1): zahajovaná zpráva z myšlení může čekat na okno zpráv do rána a „přijedu zítra“
+     * by zákazník četl o den později. Kód jeho slova nečte ani nepřepočítává (ADR 0041): relativní den převede na
+     * konkrétní model a kontrola převod posoudí podle času odpovědi. Čte v pásmu firmy z `CompanyContext::run()` volajícího.
+     *
+     * @return array{kind: string, content: array<string, mixed>}|null
+     */
+    public function dated(?Proposal $proposal): ?array
+    {
+        $words = $this->of($proposal);
+        $at = $proposal?->answered_at?->setTimezone(TurnClock::timezone()->name);
+
+        return $words === null || $at === null ? $words : [...$words, 'content' => [...$words['content'], 'answered' => ['date' => $at->format('Y-m-d'), 'weekday' => TurnClock::weekday($at), 'time' => $at->format('H:i')]]];
     }
 
     /** Na co se Bára ptala, jak to říká obsah karty ({@see RelayedAnswerType::plainQuestion()}); předání svou otázku nemá. */

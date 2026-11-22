@@ -7730,6 +7730,42 @@
                                                     "null"
                                                 ],
                                                 "format": "uuid"
+                                            },
+                                            "quote_revision_id": {
+                                                "type": [
+                                                    "string",
+                                                    "null"
+                                                ],
+                                                "format": "uuid"
+                                            },
+                                            "discount_options": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "discount_bp": {
+                                                            "type": "integer",
+                                                            "minimum": 0,
+                                                            "maximum": 10000
+                                                        },
+                                                        "payable": {
+                                                            "type": "integer"
+                                                        },
+                                                        "currency": {
+                                                            "type": "string"
+                                                        },
+                                                        "tax_note": {
+                                                            "type": "string"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "discount_bp",
+                                                        "payable",
+                                                        "currency",
+                                                        "tax_note"
+                                                    ],
+                                                    "additionalProperties": false
+                                                }
                                             }
                                         },
                                         "required": [

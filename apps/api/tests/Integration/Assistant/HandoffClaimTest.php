@@ -321,7 +321,7 @@ it('obnova tahu: druhá otázka ani druhá šablona nevznikne', function () {
 it('dvě předání v jedné odpovědi: model je opraví na jedno a sleva se neztratí', function () {
     [$company, $room] = handoffClaimRoom();
     $model = FakeModel::swap([
-        ReplyTurns::call('Zeptám se.', [handoffClaim('complaint', null), handoffClaim()]),
+        ReplyTurns::call('Zeptám se.', [handoffClaim('work_date', null), handoffClaim()]),
         ReplyTurns::call('Zeptám se.', [handoffClaim()], 'call_second'),
     ]);
 
@@ -336,7 +336,7 @@ it('dvě předání v jedné odpovědi: model je opraví na jedno a sleva se nez
 
 it('dvě předání i napodruhé a napotřetí: tah skončí obyčejným předáním, zákazník jen šablonu', function () {
     [$company, $room] = handoffClaimRoom();
-    $twice = [handoffClaim('complaint', null), handoffClaim()];
+    $twice = [handoffClaim('work_date', null), handoffClaim()];
     $model = FakeModel::swap([ReplyTurns::call('Zeptám se.', $twice), ReplyTurns::call('Zeptám se.', $twice, 'call_second'), ReplyTurns::call('Zeptám se.', $twice, 'call_third'), Reply::withText('Tohle se už nezavolá.')]);
 
     Turns::run($company, $room);
@@ -418,7 +418,7 @@ it('dvě předání na cestě přes kartu: karta ani otázka nevznikne, model to
     $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
     GrantedAreas::install(false);
     $model = FakeModel::swap([
-        ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2} a {claim:3}.', [$price, handoffClaim('complaint', null), handoffClaim()]),
+        ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2} a {claim:3}.', [$price, handoffClaim('work_date', null), handoffClaim()]),
         ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2}.', [$price, handoffClaim()], 'call_second'),
         ReplyTurns::checkPasses(),
     ]);

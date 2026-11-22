@@ -45,6 +45,9 @@ final readonly class LearnedAgreements
      */
     public function held(array $ids, Timezone $timezone): array
     {
+        if ($ids === []) {
+            return [];
+        }
         $byId = [];
         foreach ($this->book->entries() as $entry) {
             $byId[(string) $entry->rule->versionId] = $entry;

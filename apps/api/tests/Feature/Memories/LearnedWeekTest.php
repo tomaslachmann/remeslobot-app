@@ -3,9 +3,12 @@
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Actions\AddMember;
+use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Memories\Learned\LearnedAgreements;
 use App\Domain\Users\AccessTokens;
 use App\Models\User;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
@@ -89,7 +92,7 @@ it('shrnutí ukáže, co se Bára za týden naučila, od nejstaršího s adresou
     $this->travelTo('2026-11-12 09:30:00');
     $knee = Memories::id(Memories::remember($this->firm, 'Kolínko je přechodová lišta.', 'tradesman', $this->user->id, 'vocabulary'));
     $this->travelTo('2026-11-13 17:00:00');
-    Memories::remember($this->firm, 'Ve středu.');
+    Memories::remember($this->firm, 'Až po konci týdne.');
 
     learnedWeekRun($this);
 
@@ -253,9 +256,9 @@ it('zákazníkovi nic neodejde: shrnutí je jen v rozhovoru řemeslníka', funct
  *
  * @return list<list<string>>
  */
-function learnedWeekAgreements(mixed $test): array
+function learnedWeekAgreements(mixed $test, ?string $token = null): array
 {
-    $blocks = array_values(array_filter(array_column(learnedWeekDay($test)->json('entries'), 'block'), fn (?array $block) => ($block['type'] ?? null) === 'learned_week'));
+    $blocks = array_values(array_filter(array_column(learnedWeekDay($test, $token)->json('entries'), 'block'), fn (?array $block) => ($block['type'] ?? null) === 'learned_week'));
 
     return array_map(fn (array $block): array => array_column($block['slots']['agreements'], 'sentence'), $blocks);
 }
@@ -315,4 +318,35 @@ it('dohodu z návrhu, kterou řemeslník do pátku nahradil, shrnutí neukáže 
 
     expect(learnedWeekAgreements($this))->toBe([])
         ->and(learnedWeekDay($this)->json('entries.0.block'))->toBeNull();
+});
+
+it('dva členi dostanou tytéž dohody a dvě firmy každá jen své, i když má firma jen dohodu', function () {
+    [$colleague, $colleagueToken] = learnedWeekColleague($this);
+    $second = Companies::create('Novák instalace');
+    $both = Companies::memberOfBoth($this->firm, $second);
+    $this->travelTo('2026-11-10 09:00:00');
+    Rules::agree($this->firm, 'free', 'company', null, 'První firma.', origin: 'proposal');
+    Rules::agree($second, 'free', 'company', null, 'Druhá firma.', origin: 'proposal');
+
+    learnedWeekRun($this);
+
+    expect(learnedWeekAgreements($this))->toBe([['První firma.']])
+        ->and(learnedWeekAgreements($this, $colleagueToken))->toBe([['První firma.']])
+        ->and(array_column(array_column(Conversations::events($this->company), 'payload'), 'user_id'))->toEqualCanonicalizing([$this->user->id, $colleague, $both->id])
+        ->and(array_column(array_column(Conversations::events($second->id), 'payload'), 'user_id'))->toBe([$both->id]);
+});
+
+it('záznam jen s paměťmi dohody nehledá: bez ID se kniha dohod nečte', function () {
+    Rules::agree($this->firm, 'free', 'company', null, 'Nabídky urguj po pěti dnech.', origin: 'proposal');
+
+    $queries = CompanyContext::run($this->company, function () {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $held = app(LearnedAgreements::class)->held([], Company::current()->timezone);
+        DB::disableQueryLog();
+
+        return [$held, array_values(array_filter(array_column(DB::getQueryLog(), 'query'), fn (string $sql) => str_contains($sql, 'rule')))];
+    });
+
+    expect($queries)->toBe([[], []]);
 });

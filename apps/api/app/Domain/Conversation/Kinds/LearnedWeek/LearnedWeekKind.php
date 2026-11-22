@@ -19,10 +19,10 @@ use App\Domain\Memories\Learned\LearnedWeek;
 use Illuminate\Support\Str;
 
 /**
- * Týdenní shrnutí „Tento týden jsem se naučila“ (#286): `{"memory_ids": […], "rule_version_ids": […]}` (aspoň jedno, každé neprázdné), co si Bára
- * v týdnu zapamatovala a vlastník rozhovoru to smí vidět, a které dohody z jejího návrhu řemeslník
- * potvrdil (#1222). Píše ho systém plánovačem bez modelu, jen když
- * něco přibylo ({@see LearnedWeek}).
+ * Týdenní shrnutí „Tento týden jsem se naučila“ (#286): `{"memory_ids": […], "rule_version_ids": […]}`
+ * (aspoň jedno pole, každé neprázdné). Nese, co si Bára v týdnu zapamatovala a vlastník rozhovoru
+ * to smí vidět, a které dohody z jejího návrhu řemeslník potvrdil (#1222). Píše ho systém
+ * plánovačem bez modelu, jen když něco přibylo ({@see LearnedWeek}).
  *
  * Záznam drží jen ID, žádný text paměti ani dohody: aplikace i historie tahu ho vidí jako blok
  * {@see LearnedWeekBlock} s tím, co Bára z těch pamětí a dohod drží teď. Co mezitím zapomněla nebo

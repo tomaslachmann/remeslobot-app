@@ -26,8 +26,8 @@ function agreementDetailOf({ scope, agreed_at }: LearnedAgreement): string {
 /**
  * Co se Bára tento týden naučila (#286): nadpis ze šablony, pod ním paměti od nejstarší, každá svou
  * větou beze změny, pak dohody, které z jejího návrhu řemeslník potvrdil (#1222, věta beze změny;
- * klepnutí otevře Dohody, kde jde vypnout), a nakonec odkaz do Dohod, kde je všechno, co se naučila, i s vrácením. Shrnutí
- * přijde jen, když něco přibylo; co Bára mezitím zapomněla, server neposílá.
+ * klepnutí otevře Dohody, kde jde vypnout), a nakonec odkaz do Dohod, kde je všechno, co se naučila,
+ * i s vrácením. Shrnutí přijde jen, když něco přibylo; co Bára mezitím zapomněla, server neposílá.
  * TODO(#295): oddíl „Co se naučila“ v Dohodách; do té doby přihrádka ukáže svůj prázdný stav.
  */
 export const learnedWeekBlock: BlockModule<'learned_week'> = ({ memories, agreements }, { openSection }) => ({

@@ -25,6 +25,7 @@ return new class extends Migration
 
     private static function definition(bool $withAgreements): string
     {
+        $select = $withAgreements ? 'select' : 'select distinct';
         $agreements = $withAgreements ? <<<'SQL'
                 union
                 select v.company_id
@@ -38,7 +39,7 @@ return new class extends Migration
             language sql stable security definer set search_path = pg_catalog, pg_temp
             as \$\$
                 select c.company_id from (
-                    select m.company_id
+                    {$select} m.company_id
                     from public.memories m
                     where m.created_at >= created_since and m.forgotten_at is null
                     {$agreements}

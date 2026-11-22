@@ -161,6 +161,17 @@ it('strop: nejvýš deset položek v pořadí bloku, kolik se nevešlo a texty d
         ->and(strlen(json_encode($brief, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)))->toBeLessThan(5000);
 });
 
+it('co se naučila: strop platí zvlášť pro paměti i dohody a zbytek se sečte', function () {
+    $memories = array_map(fn (int $i): array => ['address' => "memories/{$i}", 'text' => "Paměť {$i}.", 'about' => null], range(1, 12));
+    $agreements = array_map(fn (int $i): array => ['id' => "id-{$i}", 'sentence' => "Dohoda {$i}.", 'scope' => 'Firma', 'agreed_at' => '2026-11-10T09:00:00+01:00'], range(1, 13));
+
+    $brief = app(BlockTypes::class)->brief(new Block('learned_week', ['memories' => $memories, 'agreements' => $agreements]))->body()['slots'];
+
+    expect($brief['memories'])->toHaveCount(10)
+        ->and($brief['agreements'])->toHaveCount(10)
+        ->and($brief['omitted'])->toBe(5);
+});
+
 it('seznam, který se vejde, nepřidá údaj o zbytku', function () {
     $brief = shownBrief(Appointments::scene(), 'block', ['type' => 'schedule_day', 'slots' => ['date' => '2026-11-10', 'appointments' => shownParts(10)]])['block']['slots'];
 

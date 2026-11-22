@@ -59,11 +59,12 @@ final readonly class LearnedWeekBlock implements BlockType
     public function brief(array $slots): array
     {
         $memories = $this->items($slots['memories'] ?? null);
-        $omitted = count($memories) - self::BRIEF_ITEMS;
+        $agreements = $this->items($slots['agreements'] ?? null);
+        $omitted = max(0, count($memories) - self::BRIEF_ITEMS) + max(0, count($agreements) - self::BRIEF_ITEMS);
 
         return [
             'memories' => $this->shortened($memories, ['address', 'text', 'about']),
-            'agreements' => $this->shortened($this->items($slots['agreements'] ?? null), ['sentence', 'scope']),
+            'agreements' => $this->shortened($agreements, ['sentence', 'scope']),
             ...($omitted > 0 ? ['omitted' => $omitted] : []),
         ];
     }

@@ -6,7 +6,8 @@ namespace App\Domain\Documents\PaymentQr;
  * IBAN (ISO 13616) v elektronickém tvaru: kód země, dvě kontrolní číslice a 11 až 30 písmen či číslic, celkem
  * nejvýš 34 znaků, a zbytek modulo 97 roven 1. Strukturovaný identifikátor, ne přirozený jazyk (CLAUDE.md,
  * ADR 0041): kontrola jen převede tištěný zápis po čtveřicích na jeden tvar, nic nehádá. Délku podle země
- * neověřuje; špatnou délku s nesedící kontrolou modulo 97 odmítne stejně.
+ * neověřuje; špatnou délku s nesedící kontrolou modulo 97 odmítne stejně. Z českého čísla účtu ho skládá
+ * {@see \App\Domain\Company\BankAccounts\CzechAccountNumber}.
  */
 final readonly class Iban
 {
@@ -25,6 +26,19 @@ final readonly class Iban
         }
 
         return new self($iban);
+    }
+
+    /**
+     * IBAN z kódu země a národního čísla účtu (BBAN): kontrolní číslice dopočítá jako 98 minus zbytek modulo 97
+     * s nulami místo nich. Výsledek ještě projde {@see parse()}, takže tvar hlídá jedno místo.
+     *
+     * @throws InvalidIban kód země nebo BBAN nemá tvar IBAN
+     */
+    public static function compose(string $country, string $bban): self
+    {
+        $check = 98 - self::remainder($country.'00'.$bban);
+
+        return self::parse($country.sprintf('%02d', $check).$bban);
     }
 
     /**

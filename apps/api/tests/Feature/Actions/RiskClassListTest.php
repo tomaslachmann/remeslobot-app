@@ -61,10 +61,13 @@ function approvedActionClasses(): array
         'App\Domain\Calendar\Actions\SetCalendarSettings' => $settings,
         'App\Domain\Calendar\Actions\SetMemberWorkingHours' => $settings,
         'App\Domain\Company\Actions\AcceptMembership' => $always,
+        // Bankovní účet firmy (#271) je údaj firmy pro doklady jako `ConfirmCompanyDetails`: nastavení firmy na povolení.
+        'App\Domain\Company\Actions\AddBankAccount' => $settings,
         'App\Domain\Company\Actions\AddMember' => $always,
         'App\Domain\Company\Actions\ConfirmCompanyDetails' => $settings,
         'App\Domain\Company\Actions\CreateCompany' => $always,
         'App\Domain\Company\Actions\RenameCompany' => $settings,
+        'App\Domain\Company\Actions\SetDefaultBankAccount' => $settings,
         // Výchozí místo člena (#819): nastavení jako pracovní doba člena, zákazník ho nezmění nikdy.
         'App\Domain\Company\Actions\SetHomeBase' => $settings,
         'App\Domain\Company\Actions\SetPhoneRegion' => $settings,

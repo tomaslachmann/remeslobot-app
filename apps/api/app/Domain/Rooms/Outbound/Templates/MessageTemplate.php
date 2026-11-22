@@ -102,4 +102,15 @@ abstract readonly class MessageTemplate implements Named
     {
         return null;
     }
+
+    /**
+     * Tvrzení, která zpráva nese v řádku (`room_messages.claims`), ať je přeověření před odesláním čte z téže zprávy,
+     * ne z nového výpočtu (review #1349 L2). Výchozí žádná: text stačí.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function recorded(TemplateClaims $claims): array
+    {
+        return [];
+    }
 }

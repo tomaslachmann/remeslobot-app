@@ -4,6 +4,7 @@ use App\Domain\Actions\ActionsServiceProvider;
 use App\Domain\Ai\AiServiceProvider;
 use App\Domain\Appointments\AppointmentsServiceProvider;
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\Modes\Watcher\TemplateOffersServiceProvider;
 use App\Domain\Assistant\Modes\Watcher\WatcherServiceProvider;
 use App\Domain\Assistant\Tools\ProposeRule\Learning\EvidenceServiceProvider;
 use App\Domain\BusinessRegister\BusinessRegisterServiceProvider;
@@ -65,6 +66,7 @@ return [
     RulesServiceProvider::class,
     MemoriesServiceProvider::class,
     AssistantServiceProvider::class,
+    TemplateOffersServiceProvider::class,
     EvidenceServiceProvider::class,
     WatcherServiceProvider::class,
     SpendingCapServiceProvider::class,

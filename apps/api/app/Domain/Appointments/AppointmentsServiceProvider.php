@@ -34,8 +34,10 @@ use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Appointments\Parties\Party;
 use App\Domain\Appointments\Parties\System\SystemParty;
 use App\Domain\Appointments\Parties\Tradesman\TradesmanParty;
+use App\Domain\Appointments\Rechecks\SlotsStillFree\SlotsStillFreeRecheck;
 use App\Domain\Appointments\Rechecks\StillAgreed\StillAgreedRecheck;
 use App\Domain\Appointments\Rechecks\StillAwaiting\StillAwaitingRecheck;
+use App\Domain\Appointments\Releases\ApologyNoSlotsTemplate;
 use App\Domain\Appointments\Releases\ApologyTwoSlotsTemplate;
 use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Appointments\Timers\AppointmentTimers;
@@ -93,11 +95,11 @@ final class AppointmentsServiceProvider extends ServiceProvider
         ], EventsServiceProvider::CONSUMERS);
         // Změnu termínu oznámí myšlení; jen podnět, ke kterému myšlení nedojde, oznámí kód (review #1344 S1).
         $this->app->tag([SkippedChangeNotice::class], EventsServiceProvider::SKIPPED_CUE_COVERS);
-        $this->app->tag([StillAgreedRecheck::class, StillAwaitingRecheck::class], RoomsServiceProvider::RECHECKS);
+        $this->app->tag([StillAgreedRecheck::class, StillAwaitingRecheck::class, SlotsStillFreeRecheck::class], RoomsServiceProvider::RECHECKS);
         // Šablony zpráv k termínům jsou moduly registru odchozích zpráv (#215).
         $this->app->tag([
             ReminderTemplate::class, AppointmentConfirmedTemplate::class, StillConfirmingTemplate::class,
-            ApologyTwoSlotsTemplate::class, TomorrowConfirmTemplate::class,
+            ApologyTwoSlotsTemplate::class, ApologyNoSlotsTemplate::class, TomorrowConfirmTemplate::class,
         ], RoomsServiceProvider::TEMPLATES);
     }
 

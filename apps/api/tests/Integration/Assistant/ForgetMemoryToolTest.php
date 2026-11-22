@@ -122,6 +122,11 @@ it('co Bára před řemeslníkem nedrží, nezapomene', function (Closure $addre
     'adresa jiného druhu záznamu' => [fn (Appointments $scene) => [$scene->company, null, 'jobs/'.$scene->jobId]],
     'paměť, která není' => [fn (Appointments $scene) => [$scene->company, null, 'memories/'.Str::uuid7()]],
     'není to adresa' => [fn (Appointments $scene) => [$scene->company, null, 'to o psovi']],
+    'holé UUID paměti, kterou drží, bez adresy (#1349 kolo 5)' => [function (Appointments $scene) {
+        $id = forgetHeld($scene, 'Kolínko je přechodová lišta.');
+
+        return [$scene->company, $id, $id];
+    }],
     'už zapomenutá paměť' => [function (Appointments $scene) {
         $id = forgetHeld($scene, 'Kolínko je přechodová lišta.');
         Memories::forget($scene->company, $id);

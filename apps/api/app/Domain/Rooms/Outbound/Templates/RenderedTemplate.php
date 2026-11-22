@@ -76,8 +76,11 @@ final readonly class RenderedTemplate implements OutboundContent
         return $this->template->validUntil($this->claims);
     }
 
+    /** Šablona a tvrzení, která chce mít v řádku zprávy ({@see MessageTemplate::recorded()}). */
     public function references(): array
     {
-        return ['template' => $this->template->name()];
+        $recorded = $this->template->recorded($this->claims);
+
+        return ['template' => $this->template->name()] + ($recorded === [] ? [] : ['claims' => $recorded]);
     }
 }

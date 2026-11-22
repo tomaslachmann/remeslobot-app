@@ -2,8 +2,8 @@
 
 namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers;
 
-use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
+use App\Domain\Assistant\Modes\Watcher\TemplateOffersServiceProvider;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
@@ -11,7 +11,7 @@ use App\Support\Registry\Named;
 
 /**
  * Šablona zprávy, kterou smí poslat myšlení ({@see SendCustomerTemplateTool}, #227): modul pod
- * {@see AssistantServiceProvider::TEMPLATE_OFFERS} v podsložce `Offers/<Šablona>`. Jméno je jméno modulu šablony
+ * {@see TemplateOffersServiceProvider::TEMPLATE_OFFERS} v podsložce `Offers/<Šablona>`. Jméno je jméno modulu šablony
  * v registru `MessageTemplates`, které model posílá jako `template_id`. Model dá jen ID záznamů k tvrzením
  * ({@see claimKinds()}); tvrzení šablony z nich složí a proti skutečnosti ověří modul ({@see claims()}), takže do
  * šablony nejde nic, co by tvrdil jen model. Šablona, která tu modul nemá, z myšlení neodejde.

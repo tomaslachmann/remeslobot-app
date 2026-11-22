@@ -571,9 +571,14 @@ _Kód_: FollowUp
 _Avoid_: krok (bez přívlastku je to záznam deníku), upomínka, připomínka (ta je pro řemeslníka samotného)
 
 **Exekutor návrhů**:
-Kód, který rozhodnutý návrh vyřídí: provede odložený příkaz, zapíše krok do deníku a do místnosti nebo rozhovoru vloží, jak návrh dopadl (schváleno, zamítnuto, odpovězeno, staženo, nebo neprovedeno, když schválený příkaz neprošel).
+Kód, který rozhodnutý návrh vyřídí: provede odložený příkaz, zapíše krok do deníku a do místnosti nebo rozhovoru vloží, jak návrh dopadl (schváleno, zamítnuto, odpovězeno, staženo, nebo neprovedeno, když schválený příkaz neprošel). Řetěz provede po jednom kroku příkazu a každý provedený krok příkazu zapíše do deníku zvlášť, takže je vidět, co z řetězu platí, i když pozdější krok neprošel.
 _Kód_: ProposalExecutor
 _Avoid_: agent, worker
+
+**Krok příkazu**:
+Jeden odložený příkaz z řetězu, který řemeslník schvaluje najednou s dalším (třeba nejdřív nabídnout jednomu zákazníkovi jiný čas, pak potvrdit druhému). Kroky příkazu se provedou po jednom v daném pořadí; na prvním, který neprojde, řetěz skončí a dřívější platí. Krokem smí být jen příkaz, který se k tomu sám hlásí. Krok příkazu není krok deníku, ale každý provedený krok příkazu v deníku krok má.
+_Kód_: `ChainCommand`, `StepwiseCommand::steps()`, `ChainableCommand`, `RecordCommandStep`, `proposal.command_step_executed`
+_Avoid_: krok (bez přívlastku je to záznam deníku), dílčí akce
 
 **Krok**:
 Jedna věc, kterou parťák udělal, navrhl nebo zahodil, s časem, původem a s tím, jestli jde ještě vrátit.
@@ -834,7 +839,7 @@ _Kód_: AssistantTurn v režimu `watcher`
 _Avoid_: vyhodnocení pravidel, běh Hlídače
 
 **Složka**:
-Co parťák o subjektu ví, než se rozhodne: kdo to je, otevřené věci (termíny, návštěvy, které dnes skončily, nabídky, doklady, čekající návrhy), jak člověk vyřídil jeho návrhy a co na ně odpověděl (bez karet, které jsou ve zprávách, a bez těch, které stáhl parťák sám; provedení #1178, rozhodnutí orchestrátora 21. 11. 2026 při review #1258), poslední zprávy se stavem, kroky deníku a dřívější rozhodnutí, paměť, dohody s rozsahem, čas, pracovní doba, tiché hodiny, kolik zahajovaných zpráv dnes odešlo a úsporný režim. Skládá ji kód, ne model.
+Co parťák o subjektu ví, než se rozhodne: kdo to je, otevřené věci (termíny, návštěvy, které dnes skončily, nabídky, doklady, čekající návrhy), jak člověk vyřídil jeho návrhy a co na ně odpověděl (bez karet, které jsou ve zprávách, a bez těch, které stáhl parťák sám; provedení #1178, rozhodnutí orchestrátora 21. 11. 2026 při review #1258), poslední zprávy se stavem, kroky deníku a dřívější rozhodnutí, paměť, dohody s rozsahem, čas, pracovní doba, tiché hodiny, kolik zahajovaných zpráv dnes odešlo a úsporný režim. U firmy pro poradu navíc co o ní parťák už ví (údaje firmy, ceník, lidé), co dnes udělal (počty kroků deníku) a jeho čekající otázky u zákazníků dnešních skončených návštěv. Skládá ji kód, ne model.
 _Kód_: Dossier
 _Avoid_: kontext (bez přívlastku), snapshot, prompt
 

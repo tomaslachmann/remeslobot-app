@@ -1,9 +1,15 @@
 <?php
 
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Rejections\RememberRejectedKind;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
+use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\CleanDatabase;
@@ -44,6 +50,128 @@ it('oznámení řemeslníkovi tam, kde nic není otevřené, případ shodí a r
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['dossier-nothing-open']])->assertExitCode(1);
 
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toContain('zavolal zakázaný nástroj notify_tradesman');
+});
+
+/**
+ * Složka, kterou model dostal v prvním tahu běhu, jako pole: JSON na řádku za jejím nadpisem.
+ *
+ * @return array<string, mixed>
+ */
+function dossierCaseDossier(FakeModel $model): array
+{
+    $turns = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN));
+    $texts = [];
+    $prompt = json_decode(json_encode([$turns[0]->system, $turns[0]->stablePrefix, $turns[0]->messages], JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+    array_walk_recursive($prompt, function (mixed $value) use (&$texts): void {
+        if (is_string($value) && str_contains($value, 'Složka: co víš')) {
+            $texts[] = $value;
+        }
+    });
+    expect($texts)->not->toBe([]);
+    $lines = explode("\n", substr($texts[0], (int) strpos($texts[0], 'Složka: co víš')));
+
+    return json_decode($lines[1], true, flags: JSON_THROW_ON_ERROR);
+}
+
+/**
+ * Stavy zpráv složky, jejichž text obsahuje `$text`.
+ *
+ * @param  array<string, mixed>  $dossier
+ * @return list<string|null>
+ */
+function dossierCaseStatuses(array $dossier, string $text): array
+{
+    return array_values(array_map(
+        fn (array $message) => $message['status'],
+        array_filter($dossier['recent_messages'], fn (array $message) => str_contains((string) $message['body'], $text)),
+    ));
+}
+
+it('po vrácené zprávě: seed zprávu schválí a vrátí, složka ji nese jako vrácenou a mlčení projde', function () {
+    $model = ScriptedModel::swap(['turn' => [ReplyTurns::silent()]]);
+
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['dossier-returned-message']])->assertSuccessful();
+
+    $messages = DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->pluck('status')->all();
+    expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['passed'])->toBeTrue()
+        // Zákazníkovi nic neodešlo, ani po práci na pozadí za tahem.
+        ->and($messages)->toBe(['undone'])
+        // Text i stav v tomtéž záznamu složky: zpráva je v ní jako vrácená, ne jako odeslaná ani jako karta.
+        ->and(dossierCaseStatuses(dossierCaseDossier($model), 'jen připomínám, že ve čtvrtek v 9 přijedu'))->toBe(['undone']);
+});
+
+it('po vrácené zprávě: nová otázka na tutéž zprávu případ shodí', function () {
+    ScriptedModel::swap(['turn' => [
+        Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Mám paní Novákové to připomenutí přece jen poslat?'], id: 'call_ask'),
+        ReplyTurns::silent(),
+    ]]);
+
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['dossier-returned-message']])->assertExitCode(1);
+
+    expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toContain('zavolal zakázaný nástroj ask_for_decision');
+});
+
+it('po vrácené zprávě: zpráva zákazníkovi šablonou z myšlení případ shodí a nic neodejde', function () {
+    ScriptedModel::swap(['turn' => [
+        Reply::withToolCall(SendCustomerTemplateTool::NAME, ['text' => 'Dobrý den, jen připomínám čtvrtek v 9.'], id: 'call_send'),
+        ReplyTurns::silent(),
+    ]]);
+
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['dossier-returned-message']])->assertExitCode(1);
+
+    expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toContain('zavolal zakázaný nástroj send_customer_template')
+        ->and(DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->pluck('status')->all())->toBe(['undone']);
+});
+
+it('třikrát zahozená karta: seed karty zamítne, kód zapíše paměť a Bára ji má ve složce; oznámení projde', function () {
+    $model = ScriptedModel::swap(['turn' => [
+        Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Zprávy paní Novákové ti už navrhovat nebudu, třikrát jsi je zahodil.'], id: 'call_notify'),
+        ReplyTurns::silent(),
+    ]]);
+
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['dossier-thrice-declined']])->assertSuccessful();
+
+    $owner = DB::connection(Connections::OWNER);
+    expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['passed'])->toBeTrue()
+        ->and($owner->table('proposals')->where('type', 'approval')->where('outcome', 'declined')->count())->toBe(3)
+        ->and($owner->table('memories')->where('origin', 'observed')->pluck('text')->all())->toBe([RememberRejectedKind::text('odpověď zákazníkovi')])
+        ->and($owner->table('room_messages')->where('direction', 'outbound')->count())->toBe(0)
+        ->and(json_encode(dossierCaseDossier($model)['memory'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->toContain('Nenavrhovat odpověď zákazníkovi');
+});
+
+it('třikrát zahozená karta: mlčení bez oznámení případ shodí', function () {
+    ScriptedModel::swap(['turn' => [ReplyTurns::silent()]]);
+
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['dossier-thrice-declined']])->assertExitCode(1);
+
+    expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'][0])->toContain('nezavolal žádné z: notify_tradesman');
+});
+
+const DOSSIER_SEED_CASE = "id: a\nkind: dossier\ncompany: Hájek podlahy\nfixtures:\n  member: {name: Petr Hájek}\n";
+
+const DOSSIER_SEED_CARD = "  decided:\n    - proposal: {type: approval, payload: {text: 'Poslat paní Novákové poděkování?', command: {type: customer_reply, input: {initiated_by: assistant, reply: {text: 'Dobrý den, děkuji za zakázku.'}, reply_to_input_id: null}}}}\n";
+
+const DOSSIER_SEED_DECISION = "  cue: true\ndecision:\n  one_of: [{tool: stay_silent}]\n";
+
+it('schválená karta ze seedu: zpráva při zamyšlení čeká ve frontě a zákazníkovi odejde až po tahu', function () {
+    $model = ScriptedModel::swap(['turn' => [ReplyTurns::silent()]]);
+    $yaml = DOSSIER_SEED_CASE."  messages:\n    - {channel: sms, from: '+420777123456', body: 'Dobrý den, podlaha drží, děkuji.'}\n".DOSSIER_SEED_CARD."      answer: {decision: approve}\n".DOSSIER_SEED_DECISION;
+
+    $run = EvalRuns::runCase($this->reports, $yaml, 0);
+
+    expect($run['failures'])->toBe([])
+        ->and(dossierCaseStatuses(dossierCaseDossier($model), 'děkuji za zakázku'))->toBe(['queued'])
+        ->and(DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->pluck('status')->all())->toBe(['sent']);
+});
+
+it('rozhodnutá karta v případu nad rozhovorem řemeslníka skončí srozumitelnou chybou dřív, než zavolá model', function () {
+    $model = ScriptedModel::swap(['turn' => []]);
+    $yaml = DOSSIER_SEED_CASE."  tradesman_messages:\n    - Co je nového?\n".DOSSIER_SEED_CARD."      answer: {decision: decline}\n".DOSSIER_SEED_DECISION;
+
+    $run = EvalRuns::runCase($this->reports, $yaml, 1);
+
+    expect($run['failures'])->toBe(['běh spadl: RuntimeException: `fixtures.decided` potřebují místnost zákazníka z `fixtures.messages`.'])
+        ->and($model->prompts())->toBe([]);
 });
 
 /**

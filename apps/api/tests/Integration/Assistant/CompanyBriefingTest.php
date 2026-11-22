@@ -316,3 +316,15 @@ it('ranní porada v úsporném režimu z útraty začne nad tvrdým stropem: zpr
         ->and($tools)->toContain(AskForDecisionTool::NAME, NotifyTradesmanTool::NAME, StaySilentTool::NAME)
         ->and(RecordingOutbound::$sent)->toBe([]);
 });
+
+it('ranní porada dostane ve složce, co Bára o firmě už ví (#76, první ráno)', function () {
+    $a = Appointments::scene();
+    morningBriefing($a->company);
+    $model = FakeModel::swap([Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Je to naše první ráno, zatím nic nečeká.'], id: 'call_first_morning'), Reply::withText('Hotovo.')]);
+
+    runBriefing($a->company);
+
+    expect($model->prompts()[0]->system)->toContain('"known_so_far":{"company_details":null,"ico":false,"price_list_items":0,"people":')
+        ->and(briefingCards($a->company))->toHaveCount(1)
+        ->and(RecordingOutbound::$sent)->toBe([]);
+});

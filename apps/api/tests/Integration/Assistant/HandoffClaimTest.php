@@ -159,6 +159,10 @@ it('věta pro zákazníka podle tématu nic nepřiznává ani neslibuje', functi
     'cokoli jiného' => ['other', 'na to se zeptám řemeslníka'],
 ]);
 
+it('bez šablony předání ve scénáři tvrzení oporu nemá (scénář tahu ji má vždy, šev ten stav nevyrobí)', function () {
+    expect(app(HandoffClaim::class)->support(handoffClaim(), new ScriptContent([], [], [], [], [])))->toBeNull();
+});
+
 it('první pokus s předáním neprošel a druhý předání nemá: otázka nevznikne', function () {
     [$company, $room] = handoffClaimRoom();
     FakeModel::swap([

@@ -90,6 +90,21 @@ function mergeInvocations(Appointments $scene): array
     return CompanyContext::run($scene->company->id, fn () => DB::table('action_invocations')->where('command_type', MergePersons::class)->get()->all());
 }
 
+/** Poslední zpráva řemeslníka v jeho rozhovoru: věta, kterou Bára po vyřízení karty uvidí. */
+function lastSpoken(Appointments $scene): string
+{
+    $said = array_values(array_filter(TradesmanTurns::entries($scene), fn (array $entry) => $entry[0] === 'text_user'));
+
+    return (string) end($said)[1]['text'];
+}
+
+/** Časy příchozích zpráv firmy scény, jak je řekne věta souhlasu. */
+function inboundTimes(Appointments $scene): array
+{
+    return CompanyContext::run($scene->company->id, fn () => RoomMessage::query()->where('direction', MessageDirection::Inbound)->orderBy('created_at')->pluck('created_at')
+        ->map(fn (mixed $at) => SpokenTime::of(CarbonImmutable::parse($at), $scene->company->timezone))->all());
+}
+
 function currentPerson(Appointments $scene, string $personId): string
 {
     return CompanyContext::run($scene->company->id, fn () => PersonMerge::currentId($personId));
@@ -162,7 +177,9 @@ it('člověka, kterého mezitím sloučili do jiného, karta nesloučí: schvál
     mergeAnswer($this->scene, 'approve');
 
     expect(mergeCards($this->scene)[0]['outcome'])->toBe('failed')
-        ->and(currentPerson($this->scene, $merged))->toBe($other);
+        ->and(currentPerson($this->scene, $merged))->toBe($other)
+        // Neprovedené sloučení nic nepřesunulo: věta bez doplňku o zprávách.
+        ->and(lastSpoken($this->scene))->toBe('Schváleno, ale nešlo to: Jeden z lidí už je sloučený.');
 })->with(['sloučený' => false, 'výsledný' => true]);
 
 it('když výsledný jméno nemá, karta řekne jméno sloučeného a to po sloučení zůstane', function () {
@@ -172,7 +189,9 @@ it('když výsledný jméno nemá, karta řekne jméno sloučeného a to po slou
 
     mergeAnswer($this->scene, 'approve');
 
-    expect(People::load($this->scene->company, $this->scene->customerId)['person']->display_name)->toBe('Jan Novák');
+    // Sloučený (Novák) místnost ani zprávy nemá: věta souhlasu zůstane obecná.
+    expect(People::load($this->scene->company, $this->scene->customerId)['person']->display_name)->toBe('Jan Novák')
+        ->and(lastSpoken($this->scene))->toBe('Schváleno, je to hotové.');
 });
 
 it('když jméno nemá ani jeden, karta žádné jméno neslibuje', function () {
@@ -198,13 +217,45 @@ it('po souhlasu Bára v rozhovoru uvidí nezodpovězené zprávy sloučeného: k
     mergeCall($this->scene, ['from_person_id' => $this->scene->customerId, 'into_person_id' => $this->novak]);
 
     mergeAnswer($this->scene, 'approve');
-    $times = CompanyContext::run($this->scene->company->id, fn () => RoomMessage::query()->where('direction', MessageDirection::Inbound)->orderBy('created_at')->pluck('created_at')
-        ->map(fn (mixed $at) => SpokenTime::of(CarbonImmutable::parse($at), $this->scene->company->timezone))->all());
-    $said = array_values(array_filter(TradesmanTurns::entries($this->scene), fn (array $entry) => $entry[0] === 'text_user'));
+    $times = inboundTimes($this->scene);
 
     // Výsledný se ukáže prvním identifikátorem, který dostal: číslo sloučeného je starší.
     expect($times)->toHaveCount(2)
-        ->and(end($said)[1]['text'])->toBe("Schváleno, je to hotové. Ze sloučeného záznamu zůstaly bez odpovědi zprávy ({$times[0]}; {$times[1]}), teď jsou u Jan Novák, +420 777 123 456.");
+        ->and(lastSpoken($this->scene))->toBe("Schváleno, je to hotové. Ze sloučeného záznamu zůstaly bez odpovědi zprávy ({$times[0]}; {$times[1]}), teď jsou u Jan Novák, +420 777 123 456.");
+});
+
+it('jedna nezodpovězená zpráva sloučeného má větu v jednotném čísle', function () {
+    mergeCall($this->scene, ['from_person_id' => $this->scene->customerId, 'into_person_id' => $this->novak]);
+
+    mergeAnswer($this->scene, 'approve');
+    $times = inboundTimes($this->scene);
+
+    expect($times)->toHaveCount(1)
+        ->and(lastSpoken($this->scene))->toBe("Schváleno, je to hotové. Ze sloučeného záznamu zůstala bez odpovědi zpráva ({$times[0]}), teď je u Jan Novák, +420 777 123 456.");
+});
+
+it('čekající karta nezablokuje jinou dvojici se společným člověkem ani tutéž dvojici po zamítnutí', function (bool $declineFirst) {
+    mergeCall($this->scene, ['from_person_id' => $this->scene->customerId, 'into_person_id' => $this->novak]);
+    $declineFirst && mergeAnswer($this->scene, 'decline');
+    $into = $declineFirst ? $this->novak : People::create($this->scene->company, 'Karel Svoboda', '+420603333444');
+
+    $again = mergeCall($this->scene, ['from_person_id' => $this->scene->customerId, 'into_person_id' => $into]);
+
+    expect(mergeResult($again))->toBe([ProposeDecision::PENDING, false])
+        ->and(array_map(fn (array $card) => $card['payload']['command']['input']['into_person_id'], mergeCards($this->scene)))->toBe([$this->novak, $into]);
+})->with(['jiná dvojice' => false, 'po zamítnutí' => true]);
+
+it('karta téže dvojice v rozhovoru jiného člena novou kartu nezablokuje: tu by řemeslník neviděl', function () {
+    mergeCall($this->scene, ['from_person_id' => $this->scene->customerId, 'into_person_id' => $this->novak]);
+    $colleague = Companies::user();
+    Companies::addMember($this->scene->company, $colleague);
+    $turn = new AssistantTurn((string) Str::uuid7(), $this->scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $colleague->id, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+    $call = new ToolCall('call_merge', ProposePersonMergeTool::NAME, json_encode(['from_person_id' => $this->novak, 'into_person_id' => $this->scene->customerId], JSON_THROW_ON_ERROR));
+
+    $outcome = app(ProposePersonMergeTool::class)->run($call, new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($this->scene->company->id, $colleague->id)));
+
+    expect([$outcome->text, $outcome->isError])->toBe([ProposeDecision::PENDING, false])
+        ->and(array_map(fn (array $card) => $card['subject'], mergeCards($this->scene)))->toBe(["conversation:{$this->scene->workerId}", "conversation:{$colleague->id}"]);
 });
 
 it('obnovené volání po pádu vrátí týž výsledek a druhou kartu nezaloží', function () {

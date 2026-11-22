@@ -22,6 +22,7 @@ use App\Domain\Proposals\Commands\MergePersons\MergePersonsCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Tenancy\CompanyContext;
@@ -125,7 +126,7 @@ final readonly class ProposePersonMergeTool implements TurnTool
         } catch (Rejection $rejection) {
             return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
         }
-        if (self::pending($input)) {
+        if (self::pending($input, $subject)) {
             return new ToolOutcome(ProposeDecision::PENDING);
         }
 
@@ -133,16 +134,18 @@ final readonly class ProposePersonMergeTool implements TurnTool
     }
 
     /**
-     * Čeká už karta sloučení téže dvojice, v kterémkoli směru? Druhá by po schválení první skončila „nešlo to“,
-     * i když sloučení proběhlo (jako čekající návrh přiřazení, #478).
+     * Čeká už v tomto rozhovoru karta sloučení téže dvojice, v kterémkoli směru? Druhá by po schválení první skončila
+     * „nešlo to“, i když sloučení proběhlo (jako čekající návrh přiřazení, #478). Kartu v rozhovoru jiného člena
+     * řemeslník nevidí, proto se hledá jen na subjektu tahu; souběh karet dvou členů skončí u druhé „nešlo to“.
      *
      * @param  array{from_person_id: string, into_person_id: string}  $input
      */
-    private static function pending(array $input): bool
+    private static function pending(array $input, SubjectRef $subject): bool
     {
         $pair = array_values($input);
 
-        return Proposal::query()->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
+        return Proposal::query()->where('subject_type', $subject->type)->where('subject_id', $subject->id)
+            ->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
             ->where('payload->command->type', MergePersonsCommand::NAME)
             ->whereIn('payload->command->input->from_person_id', $pair)
             ->whereIn('payload->command->input->into_person_id', $pair)->exists();

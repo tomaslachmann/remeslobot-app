@@ -39,7 +39,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * Nezodpovězené zprávy sloučeného přejdou k výslednému mimo vstup tahu (`excluded_from_turn`, #1112). Aby se neztratily
  * bez stopy (kritérium S3 z review #1307), řekne je věta souhlasu ({@see ReportsOutcome}): kdy přišly a u koho jsou.
  *
- * TODO(#296): věta karty je kopie osobních údajů v obsahu návrhu; výmaz člověka ji musí smazat.
+ * TODO(#296): věta karty (obsah návrhu) i doplněk věty souhlasu (záznam rozhovoru řemeslníka) jsou kopie osobních
+ * údajů; výmaz člověka je musí smazat.
  */
 final readonly class MergePersonsCommand implements ComposesText, LabelsKind, ReportsOutcome
 {

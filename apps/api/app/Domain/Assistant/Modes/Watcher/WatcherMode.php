@@ -16,6 +16,7 @@ use App\Domain\Assistant\Modes\Watcher\Conversation\TradesmanNote;
 use App\Domain\Assistant\Modes\Watcher\Decisions\TurnConclusion;
 use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Tools\ConditionalOffer;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
@@ -36,12 +37,16 @@ use Closure;
  *
  * Zákazníkovi píše Hlídač zatím (do #1281) jen šablonou z kódu (`send_customer_template`, #227), nejvýš jednou za tah;
  * pošle ji {@see WatcherDelivery} s původem `assistant`. Nad tvrdým stropem útraty myslící tah zákazníkovi nic nepředá
- * (zakladatel u #196): tah se nad ním nespustí a nástroj zprávu odmítne, když tah strop přejde uprostřed.
+ * (zakladatel u #196): tah se nad ním nespustí a nástroj zprávu odmítne, když tah strop přejde uprostřed. Tahu, který
+ * nad ním začne (ranní porada), se nástroje se zprávou zákazníkovi nenabízí ({@see ConditionalOffer}).
  * `WatcherSpendingCapTest` drží pevný seznam nástrojů Hlídače, takže každý další nástroj je vědomé rozhodnutí o tvrdém
  * stropu.
  *
  * Podrežim `background` (porada, 0 zpráv zákazníkovi) drží subjekt: porada nad celou firmou zákazníka subjektu nemá
  * a `send_customer_template` tam vrátí `NO_CUSTOMER`; drží to `CompanyBriefingTest`.
+ *
+ * TODO(#495): rytmus dne (#76) chce drobnosti až cestou („ozvu se, až nastartuješ“, návrh 9a). Signál, že řemeslník
+ *   vyjel, dá až mobil a další zastávka; do té doby je ranní porada říká na konci přehledu dne (`instructions.md`).
  *
  * S řemeslníkem mluví Hlídač otázkou (`ask_for_decision`) a oznámením (`notify_tradesman`), obojí bez schválení
  * (#1157). Obojí smí i nad tvrdým stropem: jde řemeslníkovi, ne zákazníkovi (#196), a nestojí nic navíc. Svou kartu,

@@ -6,11 +6,9 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\DayBefore\TomorrowConfirmTemplate;
 use App\Domain\Appointments\Templates\AppointmentMessageKey;
 use App\Domain\Appointments\Templates\AppointmentTime;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\SubjectAppointment;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Company\Company;
-use App\Domain\Jobs\JobLookup;
-use Carbon\CarbonImmutable;
-use Illuminate\Support\Str;
 
 /**
  * Připomenutí domluveného termínu z myšlení ({@see TomorrowConfirmTemplate}, neutrální šablona, #227). Neutrální
@@ -23,6 +21,8 @@ use Illuminate\Support\Str;
 final readonly class TomorrowConfirmOffer implements TemplateOffer
 {
     public const string NOT_AGREED = 'Termín %s není domluvený termín tohoto zákazníka, který ještě nezačal. Připomenout jde jen domluvený termín; nic neodešlo.';
+
+    public function __construct(private SubjectAppointment $appointments) {}
 
     public function name(): string
     {
@@ -42,8 +42,8 @@ final readonly class TomorrowConfirmOffer implements TemplateOffer
     public function claims(array $ids, array $focus): array|string
     {
         $id = $ids['appointment'] ?? '';
-        $appointment = Str::isUuid($id) ? Appointment::query()->whereKey($id)->first() : null;
-        if ($appointment === null || ! $this->ofSubject($appointment, $focus['person_id'], $focus['job_id']) || ! $appointment->standsAgreed() || $appointment->startsAt() <= CarbonImmutable::now()) {
+        $appointment = $this->appointments->find($id, $focus);
+        if ($appointment === null || ! $appointment->standsAgreed()) {
             return sprintf(self::NOT_AGREED, $id);
         }
 
@@ -53,12 +53,5 @@ final readonly class TomorrowConfirmOffer implements TemplateOffer
     public function messageKey(array $ids, string $key): string
     {
         return AppointmentMessageKey::of($key, $ids['appointment'] ?? '');
-    }
-
-    /** Patří termín zákazníkovi subjektu `$personId` (a u zakázky zakázce `$jobId`)? Zakázku jiného zákazníka nenajde. */
-    private function ofSubject(Appointment $appointment, ?string $personId, ?string $jobId): bool
-    {
-        return $personId !== null && ($jobId === null || $jobId === $appointment->job_id)
-            && app(JobLookup::class)->ofPerson($personId, $appointment->job_id) !== null;
     }
 }

@@ -163,6 +163,10 @@ Telefonní číslo nebo e-mail člověka, podle kterého parťák pozná, kdo p�
 _Kód_: PersonIdentifier
 _Avoid_: kontakt (koliduje s kontakty v telefonu)
 
+**Soukromý kontakt**:
+Číslo, které řemeslník výslovně označil jako soukromé. Přítomnost v kontaktech telefonu nestačí. Hashe patří dvojici uživatel–firma a nepárují se napříč uživateli. O čísle rozhoduje jen člen, kterému číslo patří (na které zákazník volá nebo píše); kontakty ostatních členů výsledek neovlivní. Neznámé číslo při omezeném nebo chybějícím přístupu má výsledek „nevím“. Pokud je soukromý člověk zároveň zákazník, parťák se člena jednou zeptá, zda s ním má pracovně jednat; do odpovědi je „nevím“. Odpověď platí pro člověka a všechna jeho čísla.
+_Kód_: ContactPrivacy
+
 **Neověřený kontakt**:
 Telefon nebo e-mail, který o sobě uvedl sám zákazník v rozhovoru s parťákem. Nikdo ho neověřil, proto to není Identifikátor: podle něj se nepáruje, nic se na něj automaticky neposílá a nepřipojí se k člověku, který ho už ve firmě má. Řemeslník ho vidí u člověka a může se ozvat sám.
 _Kód_: `persons.unverified_contacts`
@@ -567,9 +571,14 @@ _Kód_: FollowUp
 _Avoid_: krok (bez přívlastku je to záznam deníku), upomínka, připomínka (ta je pro řemeslníka samotného)
 
 **Exekutor návrhů**:
-Kód, který rozhodnutý návrh vyřídí: provede odložený příkaz, zapíše krok do deníku a do místnosti nebo rozhovoru vloží, jak návrh dopadl (schváleno, zamítnuto, odpovězeno, staženo, nebo neprovedeno, když schválený příkaz neprošel).
+Kód, který rozhodnutý návrh vyřídí: provede odložený příkaz, zapíše krok do deníku a do místnosti nebo rozhovoru vloží, jak návrh dopadl (schváleno, zamítnuto, odpovězeno, staženo, nebo neprovedeno, když schválený příkaz neprošel). Řetěz provede po jednom kroku příkazu a každý provedený krok příkazu zapíše do deníku zvlášť, takže je vidět, co z řetězu platí, i když pozdější krok neprošel.
 _Kód_: ProposalExecutor
 _Avoid_: agent, worker
+
+**Krok příkazu**:
+Jeden odložený příkaz z řetězu, který řemeslník schvaluje najednou s dalším (třeba nejdřív nabídnout jednomu zákazníkovi jiný čas, pak potvrdit druhému). Kroky příkazu se provedou po jednom v daném pořadí; na prvním, který neprojde, řetěz skončí a dřívější platí. Krokem smí být jen příkaz, který se k tomu sám hlásí. Krok příkazu není krok deníku, ale každý provedený krok příkazu v deníku krok má.
+_Kód_: `ChainCommand`, `StepwiseCommand::steps()`, `ChainableCommand`, `RecordCommandStep`, `proposal.command_step_executed`
+_Avoid_: krok (bez přívlastku je to záznam deníku), dílčí akce
 
 **Krok**:
 Jedna věc, kterou parťák udělal, navrhl nebo zahodil, s časem, původem a s tím, jestli jde ještě vrátit.
@@ -667,7 +676,7 @@ _Kód_: HardLimit
 _Avoid_: pravidlo, dohoda
 
 **Paměť**:
-Fakt, který parťák ví, s původem: o člověku („zvonit dvakrát, mají psa“), o zakázce („klíče pod rohožkou“), o řemeslníkovi („kolínko = přechodová lišta“, „mezi 12 a 13 má klid“), nebo bez vazby. Parťák si ji smí zapsat sám a jde ji zapomenout. Neříká parťákovi, co dělat; to je dohoda. Co si má parťák podle zákazníka pamatovat, je poznámka od zákazníka: návrh paměti, ne paměť. Řemeslník dostane otázku se slovy zákazníka a paměť vznikne, jen když zvolí „Zapamatovat“; „Zahodit“ ji zahodí. Když řemeslník nechá paměť z poznámky od zákazníka zapomenout, zmizí slova zákazníka i z otázky, ze které paměť vznikla. Co si parťák smí vybavit, určuje posluchač paměti, tedy ten, před kým mluví: člen firmy slyší paměť firmy a z paměti o řemeslníkovi jen tu o sobě (vlastník ani kolega ne); zákazník jen fakta o sobě a svých zakázkách, která řemeslník řekl nebo potvrdil; co parťák zapomněl, neslyší nikdo. Paměť o penězích (kdo kolik dluží nebo zaplatil, kolik co stálo; označí ji parťák, když si ji zapisuje nebo když předává poznámku od zákazníka) slyší a vidí jen vlastník, člen ani zákazník nikdy.
+Fakt, který parťák ví, s původem: o člověku („zvonit dvakrát, mají psa“), o zakázce („klíče pod rohožkou“), o řemeslníkovi („kolínko = přechodová lišta“, „mezi 12 a 13 má klid“), nebo bez vazby. Parťák si ji smí zapsat sám a jde ji zapomenout. Drobnost, které si všiml sám a nikdo mu ji neřekl, si zapíše s původem „všimla jsem si“, v rozhovoru i v myšlení. Neříká parťákovi, co dělat, a co mění jednání se zákazníkem, sám nezapíše: to je dohoda. Co si má parťák podle zákazníka pamatovat, je poznámka od zákazníka: návrh paměti, ne paměť. Řemeslník dostane otázku se slovy zákazníka a paměť vznikne, jen když zvolí „Zapamatovat“; „Zahodit“ ji zahodí. Když řemeslník nechá paměť z poznámky od zákazníka zapomenout, zmizí slova zákazníka i z otázky, ze které paměť vznikla. Co si parťák smí vybavit, určuje posluchač paměti, tedy ten, před kým mluví: člen firmy slyší paměť firmy a z paměti o řemeslníkovi jen tu o sobě (vlastník ani kolega ne); zákazník jen fakta o sobě a svých zakázkách, která řemeslník řekl nebo potvrdil; co parťák zapomněl, neslyší nikdo. Paměť o penězích (kdo kolik dluží nebo zaplatil, kolik co stálo; označí ji parťák, když si ji zapisuje nebo když předává poznámku od zákazníka) slyší a vidí jen vlastník, člen ani zákazník nikdy.
 _Kód_: Memory, MemoryAudience (posluchač paměti), Recollection (co se parťákovi vybavilo)
 _Avoid_: poznámka (kromě poznámky od zákazníka, která je návrh paměti), co si pamatuju, naučené (platí pro název pojmu; nadpis „Co si pamatuju“ u člověka v šuplíku je Bára v první osobě, rozhodnutí zakladatele 4. 11. 2026)
 
@@ -760,7 +769,7 @@ _Kód_: VerdictCeiling
 _Avoid_: limit, oprávnění
 
 **Tvrzení**:
-Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, údaj z profilu řemeslníka, předání, diktát řemeslníka (jeho zpráva v rozhovoru, o kterou se opírá zpráva zákazníkovi na jeho pokyn; vždy ke schválení), nebo cenu, termín, dostupnost či slevu ze slov řemeslníka doručených navazujícímu tahu. Tvrzení s frází doplní kód do textu; tvrzení bez fráze (téma ze scénáře, údaj z profilu řemeslníka) je opora pro kontrolu a Bára to řekne vlastními slovy.
+Část odpovědi zákazníkovi, která odkazuje na ověřitelný záznam: položku ceníku, volný čas, termín, fakturu, nabídku, téma ze scénáře, údaj z profilu řemeslníka, předání, diktát řemeslníka (jeho zpráva v rozhovoru, o kterou se opírá zpráva zákazníkovi na jeho pokyn; vždy ke schválení), cenu, termín, dostupnost či slevu ze slov řemeslníka doručených navazujícímu tahu, nebo volnou dohodu řemeslníka, která pro zákazníka platí (cenu a lhůtu podepře jen tu, kterou věta dohody sama obsahuje; slevu, konkrétní termín, dostupnost ani slib nad rámec věty nepodepře). Tvrzení s frází doplní kód do textu; tvrzení bez fráze (téma ze scénáře, údaj z profilu řemeslníka, dohoda) je opora pro kontrolu a Bára to řekne vlastními slovy.
 _Kód_: Claim
 _Avoid_: fakt, citace
 
@@ -780,8 +789,8 @@ _Kód_: CheckedReply
 _Avoid_: volný text
 
 **Šablona zprávy**:
-Pevně daná zpráva zákazníkovi: potvrzení, urgence, upomínka, předání („Tohle vám řekne pan Hájek sám, napíšu mu to.“), nebo „Pan Hájek se vám ozve sám.“ po kartě, kterou řemeslník nedal. Text píše kód, ne model: nese jen pevná slova šablony a hodnoty z tvrzení, proto neprochází kontrolou tvrzení. Zákazníkovi jde jen šablona vykreslená registrem šablon. Šablona je neutrální, když nic nového neslibuje (připomenutí domluveného termínu, zpráva o přijetí, že se řemeslník ozve, omluva se dvěma volnými časy); ostatní šablony jsou slibující (nový nebo přeložený termín, jiný slib). Z myšlení smí bez ptaní jen neutrální šablona, kterou myšlení nabízí; slibující šablona půjde přes potvrzení řemeslníka podle samostatnosti oblasti (od #227 části 2). Zařazení říká modul šablony, ne text ani model. Text modelu z myšlení zatím neodchází, do #1281: vlastní text po kontrole tvrzení přinese #1281 (zakladatel 21. 11. 2026).
-_Kód_: MessageTemplate (modul šablony, `neutral()`), MessageTemplates (registr, `render(template_id, tvrzení)`), RenderedTemplate (šablona vykreslená s tvrzeními, obsah odchozí zprávy), TemplateClaim (tvrzení pro šablonu: typovaná hodnota ze záznamu)
+Pevně daná zpráva zákazníkovi: potvrzení, urgence, upomínka, předání („Tohle vám řekne pan Hájek sám, napíšu mu to.“), nebo „Pan Hájek se vám ozve sám.“ po kartě, kterou řemeslník nedal. Text píše kód, ne model: nese jen pevná slova šablony a hodnoty z tvrzení, proto neprochází kontrolou tvrzení. Zákazníkovi jde jen šablona vykreslená registrem šablon. Šablona je neutrální, když nic nového neslibuje (připomenutí domluveného termínu, zpráva o přijetí, že se řemeslník ozve, omluva se dvěma volnými časy); ostatní šablony jsou slibující (nový nebo potvrzený termín, „ozvu se do …“, upomínka) a patří do oblasti samostatnosti: termíny (`appointments`), zprávy (`messages`), peníze (`money`). Šablona, která oblast neřekne, patří do zpráv. Z myšlení smí bez ptaní jen neutrální šablona, kterou myšlení nabízí; slibující brána rozhodne podle samostatnosti její oblasti (bez povolení návrh pro řemeslníka, s povolením odejde a řemeslník dostane oznámení). Zařazení říká modul šablony, ne text ani model. Text modelu z myšlení zatím neodchází, do #1281: vlastní text po kontrole tvrzení přinese #1281 (zakladatel 21. 11. 2026).
+_Kód_: MessageTemplate (modul šablony, `area()`: oblast, `null` = neutrální), TemplateArea (oblast samostatnosti šablony), MessageTemplates (registr, `render(template_id, tvrzení)`), RenderedTemplate (šablona vykreslená s tvrzeními, obsah odchozí zprávy), TemplateClaim (tvrzení pro šablonu: typovaná hodnota ze záznamu)
 _Avoid_: šablona (bez přívlastku je to šablona oboru)
 
 **Předání**:
@@ -835,7 +844,7 @@ _Kód_: AssistantTurn v režimu `watcher`
 _Avoid_: vyhodnocení pravidel, běh Hlídače
 
 **Složka**:
-Co parťák o subjektu ví, než se rozhodne: kdo to je, otevřené věci (termíny, nabídky, doklady, čekající návrhy), jak člověk vyřídil jeho návrhy a co na ně odpověděl (bez karet, které jsou ve zprávách, a bez těch, které stáhl parťák sám; provedení #1178, rozhodnutí orchestrátora 21. 11. 2026 při review #1258), poslední zprávy se stavem, kroky deníku a dřívější rozhodnutí, paměť, dohody s rozsahem, čas, pracovní doba, tiché hodiny, kolik zahajovaných zpráv dnes odešlo a úsporný režim. Skládá ji kód, ne model.
+Co parťák o subjektu ví, než se rozhodne: kdo to je, otevřené věci (termíny, návštěvy, které dnes skončily, nabídky, doklady, čekající návrhy), jak člověk vyřídil jeho návrhy a co na ně odpověděl (bez karet, které jsou ve zprávách, a bez těch, které stáhl parťák sám; provedení #1178, rozhodnutí orchestrátora 21. 11. 2026 při review #1258), poslední zprávy se stavem, kroky deníku a dřívější rozhodnutí, paměť, dohody s rozsahem, čas, pracovní doba, tiché hodiny, kolik zahajovaných zpráv dnes odešlo a úsporný režim. U firmy pro poradu navíc co o ní parťák už ví (údaje firmy, ceník, lidé), co dnes udělal (počty kroků deníku) a jeho čekající otázky u zákazníků dnešních skončených návštěv. Skládá ji kód, ne model.
 _Kód_: Dossier
 _Avoid_: kontext (bez přívlastku), snapshot, prompt
 
@@ -929,8 +938,8 @@ _Kód_: SentenceSlots::label, SlotNames
 _Avoid_: popisek, label
 
 **Řečená cena**:
-Cena, kterou řemeslník řekl u položky ceníku. Když se liší od ceníku, kód nic nepřepočítá a parťák se po domluvení zeptá, kterou cenu: z ceníku, řečenou jen pro tenhle řádek, nebo změnit ceník (to je návrh „Změň ceník“ ke schválení). Rozdíl ceny sám nic nemění ani nenavrhuje.
-_Kód_: PriceOrigin, `ItemSentence::blockQuestions`
+Cena, kterou řemeslník řekl u položky ceníku. Když se liší od ceníku, kód nic nepřepočítá a parťák se po domluvení zeptá, kterou cenu: z ceníku, řečenou jen pro tenhle řádek, nebo změnit ceník (to je návrh „Změň ceník“ ke schválení). Rozdíl ceny sám nic nemění ani nenavrhuje. Ve faktuře se neptá: řečená cena jiná než ceník se vezme bez otázky, platí jen pro tu fakturu, řádek ji ukáže vedle ceny ceníku („380 Kč · ceník 350“) a potvrzením je schválení faktury; ceník se tím nemění (rozhodnutí zakladatele 18. 11. 2026, #1162).
+_Kód_: PriceOrigin, `PriceValue::isListPrice`, `ItemSentence::blockQuestions`, `Totals::preview`, PricedLine
 _Avoid_: jednorázová sleva, přepsaná cena
 
 **Náhled částek**:

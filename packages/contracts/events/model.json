@@ -1,7 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://kontrakt.remeslobot/events/model.json",
-  "$comment": "TODO(#507): doména kontraktu kontrakt.remeslobot se přejmenuje s packages/contracts.",
+  "$id": "https://contract.remeslobot/events/model.json",
   "title": "ModelEvent",
   "description": "Události streamu odpovědi modelu (port App\\Domain\\Ai, návrh §1.7). Události živé výlohy (typing, message) jsou ve storefront.json. Odpověď platí až po done: nástroj se smí provést až po done, ne po tool_call_end.",
   "oneOf": [

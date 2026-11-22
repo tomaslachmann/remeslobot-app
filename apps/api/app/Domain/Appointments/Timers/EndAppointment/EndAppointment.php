@@ -9,7 +9,6 @@ use App\Domain\Appointments\Events\AppointmentEnded;
 use App\Domain\Appointments\Internal\AppointmentRecords;
 use App\Domain\Appointments\Timers\Timer;
 use App\Domain\Calendar\AppointmentState;
-use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 
 /**
@@ -35,9 +34,7 @@ final readonly class EndAppointment implements Timer
 
     public function dueAt(Appointment $appointment): CarbonImmutable
     {
-        $ends = array_map(fn (TimeRange $part) => $part->end, $appointment->parts());
-
-        return ($ends === [] ? CarbonImmutable::now() : max($ends))->addMinutes(self::MINUTES_AFTER_END);
+        return ($appointment->endsAt() ?? CarbonImmutable::now())->addMinutes(self::MINUTES_AFTER_END);
     }
 
     public function fire(ActionContext $context, Appointment $appointment): void

@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Schema;
  * odešla (`message_id`, stav čte {@see OfferedTimes}). `hold_deadline` je lhůta vypočtená při zápisu.
  *
  * TODO(#296): retence a výmaz člověka: řádky odkazují na člověka a zprávu přes `restrictOnDelete` (ADR 0040).
- * TODO(#240): sloučení lidí musí převést `person_id` na výsledný záznam.
+ * Sloučení lidí převede `person_id` na výsledný záznam (`TimeOffersMergeStep`, #1111).
  */
 return new class extends Migration
 {

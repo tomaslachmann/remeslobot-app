@@ -24,10 +24,10 @@ final readonly class ReceiptConfirmationTemplate extends MessageTemplate
         return self::NAME;
     }
 
-    /** Zpráva o přijetí, že se řemeslník ozve: nic nového neslibuje (#227). */
-    public function neutral(): bool
+    /** Zpráva o přijetí, že se řemeslník ozve: nic nového neslibuje, je neutrální (#227). */
+    public function area(): ?string
     {
-        return true;
+        return null;
     }
 
     public function text(TemplateClaims $claims, AssistantPersona $persona): string

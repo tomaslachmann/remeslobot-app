@@ -40,7 +40,6 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * `customer` a `appointments` karty; pod nimi zápis poptávky (`brief`, `null`, dokud žádný není). Zápis píše Bára
  * z řeči zákazníka a může ho doplnit firma: je to cizí podklad, ne výrok Báry (review #1232 L1). Vždy podle dnešního
  * stavu, takže se karta doplňuje na místě. Chybí u karty, která poptávku nenese.
- * TODO(#1199): aplikace ukáže řádky faktů a pod nimi oba odstavce zápisu jako podklad z rozhovoru.
  *
  * @property ProposalCard $resource
  */

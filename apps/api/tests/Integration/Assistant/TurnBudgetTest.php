@@ -9,6 +9,7 @@ use App\Domain\Ai\Usage;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Budget\TurnBudget;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Internal\TurnRounds;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
@@ -38,7 +39,7 @@ use Tests\Support\Rooms;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | zákazník, první volání stojí celý štědrý strop útraty tahu, pak chce nástroj | model se už nezavolá; řemeslník předání `turn_budget`, zákazník šablonu předání jako na stropu volání |
+ * | zákazník, první volání stojí celý štědrý strop útraty tahu, pak chce nástroj | model se už nezavolá; řemeslník předání `turn_budget`, zákazník šablonu předání jako na pojistce kol |
  * | zákazník, text bez nástroje za celý strop útraty tahu | vynucená odpověď se nezavolá, záloha `turn_budget` a šablona předání |
  * | útrata přesně na stropu útraty tahu | model se už nezavolá, tah `done` s důvodem `turn_budget` v deníku tahu |
  * | útrata o 1 µUSD pod stropem útraty tahu | tah běží beze změny: model se zavolá znovu, bez zálohy a bez důvodu v deníku |
@@ -48,7 +49,7 @@ use Tests\Support\Rooms;
  * | poslední volání vyčerpá strop útraty tahu a režim konec přijme | tah skončí beze změny, bez zálohy (řemeslník i zákazník s odpovědí) |
  * | strop vyčerpaný, ale vynutit odpověď nejde (režim bez nástroje na odpověď) | zůstane důvod režimu (`no_customer_reply`), ne `turn_budget` |
  * | strop podle jména režimu v konfiguraci | vlastní strop režimu, jinak výchozí; nekladný strop je chyba konfigurace |
- * | záloha jiného důvodu (strop volání) | deník tahu nese její důvod (`tool_limit`) |
+ * | záloha jiného důvodu (pojistka kol) | deník tahu nese její důvod (`tool_limit`) |
  */
 
 uses(CleanDatabase::class);
@@ -60,7 +61,7 @@ beforeEach(function () {
 
 const BUDGET_PHONE = '+420777123456';
 
-/** Šablona předání s oznámením AI výchozí persony: tutéž zákazník dostane na stropu volání nástrojů. */
+/** Šablona předání s oznámením AI výchozí persony: tutéž zákazník dostane na pojistce kol. */
 const BUDGET_HANDOFF_SMS = 'Dobrý den, jsem Bára, AI asistentka řemeslníka. Tohle vám řekne řemeslník sám, napíšu mu to.';
 
 /** Výchozí strop útraty tahu z konfigurace: štědrá hodnota, kterou mají všechny režimy. */
@@ -179,12 +180,12 @@ it('obnova tahu, jehož selhané volání strop útraty tahu vyčerpalo, model z
         ->and(Turns::steps($a))->toBe(['model_failure', 'proposal']);
 });
 
-it('Hlídač na pojistce volání s vyčerpaným stropem útraty tahu vynucené mlčení nezavolá: mlčení `no_decision` a důvod stropu', function () {
+it('Hlídač na pojistce kol s vyčerpaným stropem útraty tahu vynucené mlčení nezavolá: mlčení `no_decision` a důvod stropu', function () {
     Queue::fake([RunAssistantTurn::class]);
     $a = Companies::create('Hájek podlahy');
     $room = (string) Rooms::sms($a, BUDGET_PHONE, 'Kape mi baterie.')->roomId;
     CompanyActions::run($a, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $a->today()));
-    $limit = app(TurnModes::class)->of(AssistantMode::Watcher)->toolCallLimit();
+    $limit = TurnRounds::LIMIT;
     $read = fn (int $n, ?Usage $usage = null) => Reply::withToolCall(ListRecordsTool::NAME, ['kind' => 'people'], id: "call_read_{$n}", usage: $usage);
     // Strop útraty tahu vyčerpá až poslední čtení pod pojistkou: smyčka do té doby volá model dál.
     $model = FakeModel::swap([
@@ -209,8 +210,8 @@ it('Hlídač na pojistce volání s vyčerpaným stropem útraty tahu vynucené 
 it('záloha jiného důvodu zapíše do deníku tahu svůj důvod', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::hiddenCall($a, 'call-1')->roomId;
-    TradesmanTestMode::$limit = 1;
-    FakeModel::swap([new Reply([new ToolCall('call_1', 'lookup', '{}')], StopReason::ToolCall), Reply::withText('Tohle se nezavolá.')]);
+    $note = fn (int $i) => new Reply([new ToolCall("call_{$i}", 'write_note', json_encode(['text' => "Poznámka {$i}"], JSON_THROW_ON_ERROR))], StopReason::ToolCall);
+    FakeModel::swap([...array_map($note, range(1, TurnRounds::LIMIT)), Reply::withText('Tohle se nezavolá.')]);
 
     Turns::run($a, $room, AssistantMode::Tradesman);
 

@@ -35,6 +35,11 @@ final readonly class ConversationWorldSubject implements WorldSubject
         return $this->userId;
     }
 
+    public function roomId(): ?string
+    {
+        return null;
+    }
+
     public function transcript(TurnWorld $world): array
     {
         $kinds = app(EntryKinds::class);

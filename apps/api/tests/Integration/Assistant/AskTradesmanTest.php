@@ -1,9 +1,11 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Message;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
+use App\Domain\Assistant\Internal\TurnRounds;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\TurnFailed;
@@ -87,7 +89,7 @@ it('otázka z tahu zákazníka čeká na řemeslníka s možnostmi, tahem, volá
         'tool_call_id' => 'call_ask',
         'agent_version' => $turn->agent_version,
     ]])
-        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(Turns::customerLimit() - 1, new ToolResult('call_ask', AskTradesmanTool::ASKED)))
+        ->and($model->prompts()[1]->messages[2])->toEqual(Message::toolResults(new ToolResult('call_ask', AskTradesmanTool::ASKED)))
         // Instruktivní výsledek (návrh §1.3): model nesmí slíbit, co závisí na odpovědi.
         ->and(AskTradesmanTool::ASKED)->toBe('Otázka čeká na řemeslníka. Odpověď zatím nemáš; nic, co na ní závisí, neslibuj. Jestli od řemeslníka potřebuješ ještě jiné rozhodnutí, polož další otázku hned.')
         ->and(Turns::steps($a))->toContain('gate_decision:execute');
@@ -192,19 +194,19 @@ it('tah, ve kterém otázka nevznikla, dostane předání jako dřív', function
     expect(questionKinds($a))->toBe(['handoff']);
 });
 
-it('po ask_tradesman tah, který skončí jinou zálohou (strop volání), předání dostane', function () {
+it('po ask_tradesman tah, který skončí jinou zálohou (pojistka kol), předání dostane', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Můžete ve čtvrtek?')->roomId;
     FakeModel::swap([
         Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask'),
-        ...array_map(fn (int $i) => Reply::withToolCall('lookup', ['n' => $i], id: "call_{$i}"), range(1, Turns::customerLimit())),
+        ...array_map(fn (int $i) => Reply::withToolCall('lookup', ['n' => $i], id: "call_{$i}"), range(1, TurnRounds::LIMIT - 1)),
         Reply::withText('Tohle se už nezavolá.'),
     ]);
 
     Turns::run($a, $room);
     [$turn] = Turns::all($a);
 
-    // Strop volání otázku za dostatečnou nemá: řemeslník se dozví i čekající nástroje.
+    // Pojistka kol otázku za dostatečnou nemá: řemeslník se dozví i čekající nástroje.
     expect(questionKinds($a))->toEqualCanonicalizing(['text', 'handoff'])
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'tool_limit', customerNotified: true)]);
 });

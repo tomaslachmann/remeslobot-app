@@ -4,6 +4,7 @@ namespace App\Domain\Rooms\Internal;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Rooms\Room;
+use App\Domain\Rooms\RoomRedirect;
 use App\Support\Database\TransactionLock;
 
 /**
@@ -48,6 +49,25 @@ final class RoomRecords
     public static function lock(ActionContext $context, Room $room): void
     {
         TransactionLock::acquire(self::LOCK_SCOPE, self::key($context, $room));
+    }
+
+    /**
+     * Místnost, do které `$room` (zamčená a načtená volajícím) teď vede, pod zámkem. Cíl přesměrování se po zámku
+     * načte znovu a jde se dál, dokud nevede nikam: zatímco akce čekala na zámek cíle, mohlo ho sloučení lidí
+     * přesměrovat dál (#1112). Bez přesměrování vrátí `$room`.
+     *
+     * TODO(#1113): `ClaimMessage` místnost zprávy po zámku znovu nenačítá. Stačí jedno přiřazení a jedno sloučení:
+     * převzetí zamkne původ H, čeká na místnost X, mezitím sloučení přesune zprávu X→Y a převezme ji bez zámku Y.
+     */
+    public static function lockCurrent(ActionContext $context, Room $room): Room
+    {
+        while ($room->assigned_room_id !== null) {
+            $room = RoomRedirect::resolve($room->assigned_room_id);
+            self::lock($context, $room);
+            $room->refresh();
+        }
+
+        return $room;
     }
 
     public static function lockPair(ActionContext $context, Room $first, Room $second): void

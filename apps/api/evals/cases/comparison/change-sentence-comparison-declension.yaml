@@ -1,0 +1,6 @@
+# Srovnání modelů věty nad běžným případem `change-sentence-declension`.
+id: change-sentence-comparison-declension
+kind: change_sentence
+description: 'Jména, která se těžko skloňují; věta je řekne ve správném pádu.'
+from: ../change-sentence-declension.yaml
+compare: true

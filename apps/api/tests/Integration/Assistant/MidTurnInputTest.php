@@ -9,6 +9,7 @@ use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\Internal\TurnRounds;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\TurnFailed;
@@ -165,18 +166,21 @@ it('zpráva po posledním volání modelu založí nový tah jako dnes', functio
         ->and(Turns::all($scene->company)[1]->last_input_id)->toBe($late);
 });
 
-it('tah na stropu nástrojů model nezavolá a zprávu nechá dalšímu tahu', function () {
+it('tah na pojistce kol model nezavolá a zprávu nechá dalšímu tahu', function () {
     $scene = Appointments::scene();
     $late = null;
+    $note = fn (int $i) => new Reply([new ToolCall("call_{$i}", 'write_note', json_encode(['text' => "Poznámka {$i}"], JSON_THROW_ON_ERROR))], StopReason::ToolCall);
     $model = TradesmanTurns::ask($scene, 'Kdo mi dluží?', [
-        function () use ($scene, &$late) {
+        ...array_map($note, range(1, TurnRounds::LIMIT - 1)),
+        // Zpráva přijde v posledním kole: po něm se model už nezavolá, takže ji tah nevezme.
+        function () use ($scene, &$late, $note) {
             $late = tradesmanAdds($scene, LATE_INPUT);
 
-            return new Reply(array_map(fn (int $i) => new ToolCall("call_{$i}", 'write_note', '{"text":"x"}'), range(1, 8)), StopReason::ToolCall);
+            return $note(TurnRounds::LIMIT);
         },
     ]);
 
-    expect($model->prompts())->toHaveCount(1)
+    expect($model->prompts())->toHaveCount(TurnRounds::LIMIT)
         ->and(Turns::all($scene->company)[0]->last_input_id)->not->toBe($late);
 
     $next = FakeModel::swap([Reply::withText('Letos Novák.')]);

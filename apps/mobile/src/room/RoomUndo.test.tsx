@@ -60,6 +60,25 @@ it('po Vrátit zpráva z historie zmizí a text se vrátí do pole; dvojí klepn
   expect(typed(screen)).toBe('Zítra se ozvu.');
 });
 
+it('po Vrátit nového pokusu po neznámém doručení zpráva zůstane jako neznámá, text se do pole nevrátí a hláška netvrdí, že nic neodešlo', async () => {
+  const shown = waiting();
+  serve({ list: listOf(shown), undo: () => ({ status: 200, body: { ...shown, status: 'unknown', undo_until: null } }) });
+  const screen = await open();
+
+  await type(screen, 'A ještě něco.');
+  await tap(undoButton(screen));
+  await settle();
+
+  expect(heardMessages(screen)).toHaveLength(1);
+  expect(heardMessages(screen).at(-1)).toContain('Zítra se ozvu.');
+  expect(heardMessages(screen).at(-1)).toContain('Nevím, jestli došla');
+  expect(undoButton(screen)).toBeUndefined();
+  expect(typed(screen)).toBe('A ještě něco.');
+  expect(textsOf(screen)).toContain('Vráceno, nový pokus neodejde. Nevím ale, jestli zpráva došla.');
+  expect(nativeSystem.announcements).toContain('Vráceno, nový pokus neodejde. Nevím ale, jestli zpráva došla.');
+  expect(nativeSystem.announcements.join(' ')).not.toContain('nic neodešlo');
+});
+
 it('rozepsaný text se vrácením nepřepíše', async () => {
   const shown = waiting();
   serve({ list: () => ({ status: 200, body: { messages: [shown] } }), undo: () => ({ status: 200, body: { ...shown, status: 'undone', undo_until: null } }) });

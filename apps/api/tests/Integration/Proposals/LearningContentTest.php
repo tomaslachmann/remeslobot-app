@@ -25,7 +25,7 @@ use Tests\Support\Rules;
  * | karta s nahrazením | znění řekne, kterou dohodu nahradí; po volbě firmy nová verze nahradí platnou |
  * | „Ne“ nebo vlastní slova | nic nevznikne, odpověď zůstane v záznamu karty |
  * | odpověď jako zpráva řemeslníka | popisek rozsahu, „Ne“, vlastní slova; nikdy kód možnosti |
- * | rozsah dvakrát, rozsah bez popisku, nahrazení bez ID nebo věty nahrazované dohody | karta nevznikne (`invalid_payload`) |
+ * | rozsah dvakrát, rozsah bez popisku, nahrazení bez ID nebo věty nahrazované dohody, s prázdnými nebo s ID, které není text | karta nevznikne (`invalid_payload`) |
  * | karta schválení dohody s původem ze vstupu jiným než `proposal` | návrh nevznikne (`invalid_payload`) |
  *
  * Kdo kartu položí (`propose_rule` s důkazem), testuje LearningProposalTest.
@@ -127,6 +127,9 @@ it('karta s rozsahem dvakrát, bez popisku nebo s nahrazením bez věty nahrazov
     'rozsah navíc pole' => [['scopes' => [['scope_type' => 'company', 'label' => 'celá firma', 'kind' => 'tone']]]],
     'nahrazení bez věty' => [['replaces' => ['rule_id' => '0193a0f2-0000-7000-8000-000000000000']]],
     'nahrazení bez ID' => [['replaces' => ['sentence' => 'Zákazníkům tykej.']]],
+    'nahrazení s prázdným ID' => [['replaces' => ['rule_id' => ' ', 'sentence' => 'Zákazníkům tykej.']]],
+    'nahrazení s prázdnou větou' => [['replaces' => ['rule_id' => '0193a0f2-0000-7000-8000-000000000000', 'sentence' => ' ']]],
+    'nahrazení s ID, které není text' => [['replaces' => ['rule_id' => 5, 'sentence' => 'Zákazníkům tykej.']]],
     'nahrazení s polem navíc' => [['replaces' => ['rule_id' => '0193a0f2-0000-7000-8000-000000000000', 'sentence' => 'Zákazníkům tykej.', 'scope' => 'company']]],
 ]);
 

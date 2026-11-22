@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://kontrakt.remeslobot/events/storefront.json",
+  "$id": "https://contract.remeslobot/events/storefront.json",
   "title": "StorefrontEvent",
   "description": "Události živé výlohy: stav psaní a celé doručené zprávy s autorem.",
   "oneOf": [

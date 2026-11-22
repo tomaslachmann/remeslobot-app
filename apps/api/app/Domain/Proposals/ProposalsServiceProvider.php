@@ -6,7 +6,12 @@ use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Memories\MemoriesServiceProvider;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Commands\AssignRoom\AssignRoomCommand;
+use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Commands\ConfirmAppointment\ConfirmAppointmentCommand;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContents;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\TemplateReply;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\Written\WrittenReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\DeclineAppointment\DeclineAppointmentCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
@@ -22,6 +27,7 @@ use App\Domain\Proposals\Commands\WeekendReminders\WeekendRemindersCommand;
 use App\Domain\Proposals\Events\AnswerRelayRequested;
 use App\Domain\Proposals\Events\ProposalAnswered;
 use App\Domain\Proposals\Events\ProposalCancelOffered;
+use App\Domain\Proposals\Events\ProposalCommandStepExecuted;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Events\ProposalReminded;
 use App\Domain\Proposals\Events\ProposalSettled;
@@ -81,14 +87,19 @@ final class ProposalsServiceProvider extends ServiceProvider
     /** Obsahy otázky ({@see QuestionContent}). */
     public const string QUESTION_CONTENTS = 'proposals.question_contents';
 
+    /** Obsahy odpovědi na kartě `customer_reply` ({@see ReplyContent}, #227). */
+    public const string REPLY_CONTENTS = 'proposals.reply_contents';
+
     public function register(): void
     {
         $this->app->tag([NoticeType::class, QuestionType::class, ApprovalType::class], self::TYPES);
         $this->app->tag([RemindOnce::class, OfferCancel::class], self::FOLLOW_UPS);
-        $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, SendOverInitiatedLimitCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, DeclineAppointmentCommand::class, ReleaseLostCollisionCommand::class, ExtendAppointmentHoldCommand::class, ProposeAppointmentTimeCommand::class, WeekendRemindersCommand::class, RememberCustomerNoteCommand::class, AssignRoomCommand::class, AgreeRuleCommand::class], self::COMMANDS);
+        $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, SendOverInitiatedLimitCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, DeclineAppointmentCommand::class, ReleaseLostCollisionCommand::class, ExtendAppointmentHoldCommand::class, ProposeAppointmentTimeCommand::class, ChainCommand::class, WeekendRemindersCommand::class, RememberCustomerNoteCommand::class, AssignRoomCommand::class, AgreeRuleCommand::class], self::COMMANDS);
         $this->app->tag([RoomSubject::class, FileSubject::class, AppointmentSubject::class, ConversationSubject::class, JobSubject::class], self::SUBJECTS);
         // Pořadí obsahů je pořadí variant `payload` otázky v kontraktu API (#558).
         $this->app->tag([TextContent::class, CustomerNoteContent::class, WeekendRemindersContent::class, InitiatedLimitContent::class, HandoffContent::class, RequestContent::class, TimeContent::class, UnconfirmedContent::class, CollisionContent::class, OfferCollisionContent::class], self::QUESTION_CONTENTS);
+
+        $this->app->tag([WrittenReply::class, TemplateReply::class], self::REPLY_CONTENTS);
 
         $this->app->tag([CustomerNoteTrace::class], MemoriesServiceProvider::TRACES);
 
@@ -97,12 +108,13 @@ final class ProposalsServiceProvider extends ServiceProvider
         DeferredCommands::bind($this->app, self::COMMANDS);
         ProposalSubjects::bind($this->app, self::SUBJECTS);
         QuestionContents::bind($this->app, self::QUESTION_CONTENTS);
+        ReplyContents::bind($this->app, self::REPLY_CONTENTS);
         // Druh s neznámým navazujícím krokem je chyba registrace, ne až prvního návrhu.
         $this->app->afterResolving(ProposalTypes::class, fn (ProposalTypes $types, Application $app) => $types->assertFollowUps($app->make(FollowUps::class)));
 
         $this->app->tag([
             ProposalRaised::class, ProposalAnswered::class, AnswerRelayRequested::class, ProposalWithdrawn::class,
-            ProposalReminded::class, ProposalCancelOffered::class, ProposalSettled::class,
+            ProposalReminded::class, ProposalCancelOffered::class, ProposalSettled::class, ProposalCommandStepExecuted::class,
         ], EventsServiceProvider::TYPES);
         $this->app->tag([ProposalExecutor::class], EventsServiceProvider::CONSUMERS);
     }

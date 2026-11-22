@@ -5147,12 +5147,43 @@
                                         },
                                         "vat_rate_bp": {
                                             "type": "integer"
+                                        },
+                                        "price": {
+                                            "type": "object",
+                                            "properties": {
+                                                "origin": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "price_list",
+                                                        "said"
+                                                    ]
+                                                },
+                                                "amount": {
+                                                    "type": "integer"
+                                                },
+                                                "relation": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "per_unit",
+                                                        "per_line"
+                                                    ]
+                                                },
+                                                "list_unit_price": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "origin",
+                                                "amount",
+                                                "relation"
+                                            ]
                                         }
                                     },
                                     "required": [
                                         "row_id",
                                         "amount",
-                                        "vat_rate_bp"
+                                        "vat_rate_bp",
+                                        "price"
                                     ]
                                 }
                             },

@@ -1476,6 +1476,14 @@ export interface components {
                     row_id: string;
                     amount: number;
                     vat_rate_bp: number;
+                    price: {
+                        /** @enum {string} */
+                        origin: "price_list" | "said";
+                        amount: number;
+                        /** @enum {string} */
+                        relation: "per_unit" | "per_line";
+                        list_unit_price?: number;
+                    };
                 }[];
                 recap: {
                     vat_mode: string;

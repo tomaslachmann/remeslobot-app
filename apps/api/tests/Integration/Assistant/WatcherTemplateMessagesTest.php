@@ -17,6 +17,7 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ReceiptConfirmation\ReceiptConfirmationOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TomorrowConfirm\TomorrowConfirmOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
@@ -53,6 +54,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | neutrální šablona s tvrzením termínu, který není domluvený (nebo je cizí) | odmítnuto, zákazníkovi nic |
  * | neutrální šablona o přijetí zprávy, řemeslníka se tah zeptal | zpráva odejde bez ptaní |
  * | potvrzení přijetí, o kterém řemeslník neví (nečeká karta ani otázka) | odmítnuto (`TRADESMAN_UNAWARE`) |
+ * | zákazník napíše znovu po slibu, otázka nad zakázkou pořád čeká | druhé potvrzení neodejde (`NOTHING_TO_CONFIRM`) |
  * | tvrzení chybí nebo je dvakrát | odmítnuto (`CLAIMS`) |
  * | termín jiné zakázky téhož zákazníka v tahu nad zakázkou | odmítnuto (`NOT_AGREED`) |
  * | tah zrušený řemeslníkem | zákazníkovi nic |
@@ -193,6 +195,27 @@ it('zpráva o přijetí v tahu nad zakázkou: otázka nad zakázkou se počítá
         ->and(RecordingOutbound::template(RecordingOutbound::$sent[0]['message']))->toBe(ReceiptConfirmationTemplate::NAME);
 });
 
+it('slib z dřívějška kvůli otázce nad zakázkou: zákazník napíše znovu a druhé potvrzení přijetí neodejde (review #1261 L2)', function () {
+    $scene = Appointments::scene();
+    Rooms::sms($scene->company, '777123456', 'Kdy přijdete?');
+    $jobTurn = function (string $day, array $replies) use ($scene): FakeModel {
+        CompanyActions::run($scene->company, new RecordCue('job', $scene->jobId, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), $day));
+        $model = FakeModel::swap($replies);
+        app(AssistantTurns::class)->run($scene->company->id, 'job', $scene->jobId, AssistantMode::Watcher);
+
+        return $model;
+    };
+    $jobTurn('2026-11-09', [Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Zákazník se ptá, kdy přijdeš. Kdy můžeš?'], id: 'call_ask'), templateCall(ReceiptConfirmationTemplate::NAME)]);
+    // Další den (stejná šablona téhož dne by neodešla tak jako tak), otázka nad zakázkou pořád čeká.
+    $this->travelTo(Appointments::at('2026-11-10 10:00'));
+    Rooms::sms($scene->company, '777123456', 'Haló, ozvete se?');
+
+    $model = $jobTurn('2026-11-10', [templateCall(ReceiptConfirmationTemplate::NAME, id: 'call_again'), ReplyTurns::silent()]);
+
+    expect(RecordingOutbound::$sent)->toHaveCount(1)
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(ReceiptConfirmationOffer::NOTHING_TO_CONFIRM);
+});
+
 it('potvrzení přijetí, o kterém řemeslník neví: odmítnuto, zákazníkovi nic', function () {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
@@ -300,7 +323,7 @@ it('člověk v režimu „mluvím jen já“: šablona odmítnutá, otázka řem
         Reply::withText('Zeptala jsem se.'),
     ]);
 
-    expect(ReplyTurns::results($model)[0][0])->toStartWith(SendCustomerTemplateTool::SILENT)
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(TemplateGuards::SILENT)
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(ReplyTurns::results($model)[1][0])->toStartWith(AskForDecisionTool::ASKED)
         ->and(array_map(fn (Proposal $card) => $card->type, templateCards($company)))->toBe(['question'])

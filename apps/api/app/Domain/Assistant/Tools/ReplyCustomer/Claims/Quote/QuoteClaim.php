@@ -154,20 +154,22 @@ final readonly class QuoteClaim implements ClaimKind, ConfirmUntilGranted
 
     /**
      * Co k částce říct o dani podle režimů v rekapitulaci verze: daň odvede zákazník „bez DPH“, daň v částce
-     * „s DPH“, žádná daň nic. `null` = neznámý režim, nebo daň zčásti v částce a zčásti u zákazníka.
+     * „s DPH“, žádná daň nic. `null` = neznámý režim, daň zčásti v částce a zčásti u zákazníka, nebo součty
+     * bez celočíselné daně: chybějící údaj u peněz oporu nedá, stejně jako chybějící částka.
      *
      * @param  array<string, mixed>  $totals
      */
     private static function taxNote(array $totals): ?string
     {
+        $vat = $totals['vat'] ?? null;
         $recap = JsonObjects::listed($totals['recap'] ?? null);
         $modes = array_map(fn (array $row): ?VatMode => is_string($row['vat_mode'] ?? null) ? VatModes::registered()->find($row['vat_mode']) : null, $recap);
-        if (in_array(null, $modes, true)) {
+        if (! is_int($vat) || in_array(null, $modes, true)) {
             return null;
         }
         $owed = count(array_filter($modes, fn (VatMode $mode): bool => $mode->customerOwesVat()));
         if ($owed === 0) {
-            return is_int($totals['vat'] ?? null) && $totals['vat'] > 0 ? ' s DPH' : '';
+            return $vat > 0 ? ' s DPH' : '';
         }
 
         return $owed === count($modes) ? ' bez DPH' : null;

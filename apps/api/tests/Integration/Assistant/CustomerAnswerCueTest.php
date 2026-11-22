@@ -1,26 +1,35 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
+use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Sources\Cue\CueSource;
+use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventLog;
 use App\Domain\Jobs\JobCustomerRoom;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\FollowUpTurns;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Proposals;
+use Tests\Support\Rooms;
 
 /*
  * Odpověď na předanou otázku od zákazníka probudí myšlení (#1218; návrh #1207 oddíl 2.2 bod 2, U5), šev 3
@@ -29,12 +38,15 @@ use Tests\Support\Proposals;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | otázka z tahu zákazníka, odpověď se předává | podnět `event` k místnosti a myšlení nad ní (že vznikne i navazující tah zákazníka, hlídá `LearnCompanyServicesTest`) |
+ * | otázka z tahu zákazníka, odpověď se předává | podnět `event` k místnosti; myšlení až po navazujícím tahu (níž, celá cesta `LearnCompanyServicesTest`) |
  * | poznámka od zákazníka z jeho tahu („Zahodit“) | podnět ne, myšlení ne (odpověď se nepředává) |
  * | oznámení z tahu zákazníka | podnět ne, myšlení ne |
  * | žádost o termín z tahu zákazníka: prosté potvrzení / jiný čas (`propose`) | potvrzení podnět z vyřízení karty nezaloží (odpověď se nepředává), jiný čas ano |
  * | myšlení probuzené odpovědí z tahu zákazníka | podklad `tradesman_words` kontrola nedostane, odpověď předá navazující tah |
  * | myšlení probuzené odpovědí na otázku myšlení | podklad `tradesman_words` dostane (#1281 A3, beze změny) |
+ * | navazující tah ještě neběžel (stráž `follow_up_pending`) | podnět čeká: žádný job myšlení, myslící tah ho nevezme ani po minutě |
+ * | navazující tah skončil | plánovač podnět pustí a myšlení ho vezme |
+ * | navazující tah nevznikl (zákazníkovi nejde odpovědět) | podnět čeká jen do stropu (`assistant.cues.follow_up_wait_minutes`), pak ho plánovač pustí |
  *
  * Konzumenti vidí jen commitnuté události, proto čistá databáze. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -79,11 +91,11 @@ function customerAnswerThoughts(Company $company): array
         ->map(fn (RunAssistantTurn $job) => [$job->subjectType, $job->subjectId])->values()->all();
 }
 
-it('odpověď na předanou otázku z tahu zákazníka: podnět nad místností a myšlení nad ní', function () {
+it('odpověď na předanou otázku z tahu zákazníka: podnět nad místností, myšlení počká na navazující tah', function () {
     $card = customerAnswered($this->company, $this->room, $this->tradesman, AssistantMode::Customer, 'question', ['kind' => 'text', 'text' => 'Děláte i malování?'], ['text' => 'Jo, ale jen po svých podlahách.']);
 
     expect(customerAnswerCue($this->company, $card)?->only(['subject_type', 'subject_id', 'kind']))->toBe(['subject_type' => 'room', 'subject_id' => $this->room, 'kind' => CueKind::Event])
-        ->and(customerAnswerThoughts($this->company))->toBe([['room', $this->room]]);
+        ->and(customerAnswerThoughts($this->company))->toBe([]);
 });
 
 it('odpověď z tahu zákazníka, která se nepředává, myšlení nebudí', function (string $type, array $payload, array $answer) {
@@ -115,6 +127,8 @@ it('žádost o termín z tahu zákazníka: prosté potvrzení myšlení nebudí,
 it('podklad slov řemeslníka dostane jen myšlení po odpovědi na otázku myšlení, ne po předané otázce od zákazníka', function (AssistantMode $mode, bool $words) {
     $card = customerAnswered($this->company, $this->room, $this->tradesman, $mode, 'question', ['kind' => 'text', 'text' => 'Kdy můžeš k Novákům?', 'options' => ['zítra', 'v pátek']], ['option' => 'v pátek']);
     $asking = Proposals::load($this->company, $card)->turn_id;
+    // Navazující tah tu nevznikne (tah bez zprávy zákazníka): stráž `follow_up_pending` podnět pustí až po svém stropu.
+    $this->travel(Config::integer('assistant.cues.follow_up_wait_minutes'))->minutes();
     FakeModel::swap([ReplyTurns::silent()]);
     Turns::run($this->company, $this->room, AssistantMode::Watcher);
 
@@ -130,3 +144,88 @@ it('podklad slov řemeslníka dostane jen myšlení po odpovědi na otázku myš
     'otázka myšlení' => [AssistantMode::Watcher, true],
     'předaná otázka od zákazníka' => [AssistantMode::Customer, false],
 ]);
+
+/** Scéna s řemeslníkem a zákazníkem, odchozí zprávy do fronty, tah řemeslníka nainstalovaný (navazující tah). */
+function followUpScene(): Appointments
+{
+    TradesmanTurns::install();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    $scene = Appointments::scene();
+    Turns::drainEvents();
+
+    return $scene;
+}
+
+/** @return list<string> místnosti, nad kterými je ve frontě job myšlení */
+function pendingThoughts(Company $company): array
+{
+    return Queue::pushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->mode === AssistantMode::Watcher && $job->companyId === $company->id)
+        ->map(fn (RunAssistantTurn $job) => $job->subjectId)->values()->all();
+}
+
+/** Myslící tah nad místností; vrátí, kolikrát se volal model. */
+function thoughtCalls(Company $company, string $room): int
+{
+    $model = FakeModel::swap([ReplyTurns::silent()]);
+    Turns::run($company, $room, AssistantMode::Watcher);
+
+    return count($model->prompts());
+}
+
+/** Plánovač podnětů o `$minutes` minut později. */
+function cuesAfter(int $minutes): void
+{
+    test()->travel($minutes)->minutes();
+    test()->artisan('assistant:cues')->assertSuccessful();
+}
+
+it('myšlení po předané odpovědi neproběhne dřív než navazující tah, po jeho konci ano', function () {
+    $scene = followUpScene();
+    $company = $scene->company;
+    $room = (string) Rooms::sms($company, '777123456', 'A vymalovali byste mi potom i obývák?')->roomId;
+    FakeModel::swap([
+        Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Paní se ptá, jestli byste jí vymaloval i obývák.', 'topic_kind' => 'other'], id: 'call_ask'),
+        Reply::withText('Zeptám se.'),
+        ReplyTurns::forcedFails(),
+    ]);
+    Turns::run($company, $room);
+    $card = CompanyContext::run($company->id, fn () => DB::table('proposals')->where('subject_id', $room)->where('type', 'question')->sole()->id);
+    Proposals::answer($company, $scene->workerId, $card, ['text' => 'Jo, ale jen po svých podlahách.']);
+    Turns::drainEvents();
+
+    // Navazující tah je ve frontě, ale neběžel: podnět je založený a čeká.
+    expect(CompanyContext::run($company->id, fn () => AssistantCue::query()->where('subject_id', $room)->count()))->toBe(1)
+        ->and(pendingThoughts($company))->toBe([])
+        ->and(thoughtCalls($company, $room))->toBe(0);
+    cuesAfter(1);
+    expect(pendingThoughts($company))->toBe([])
+        ->and(thoughtCalls($company, $room))->toBe(0);
+
+    FollowUpTurns::run(Queue::pushed(RunFollowUpTurn::class, fn (RunFollowUpTurn $job) => $job->proposalId === $card)->sole(), [ReplyTurns::call('Pan Hájek maluje, ale jen po svých podlahách.'), ReplyTurns::checkPasses()]);
+    Turns::drainEvents();
+    expect(app(TurnFollowUps::class)->ended($company->id, $card))->toBeTrue();
+
+    cuesAfter(1);
+    expect(pendingThoughts($company))->toBe([$room])
+        ->and(thoughtCalls($company, $room))->toBe(1)
+        ->and(CompanyContext::run($company->id, fn () => TurnRecord::query()->where('mode', AssistantMode::Watcher)->count()))->toBe(1);
+});
+
+it('navazující tah nevznikl: podnět čeká jen do stropu, pak myšlení proběhne', function () {
+    $scene = followUpScene();
+    $company = $scene->company;
+    $room = Proposals::room($company, '+420602555666');
+    $turn = Turns::finished($company, AssistantMode::Customer, $room);
+    $card = Proposals::id(Proposals::send($company, Proposals::make('question', ['kind' => 'text', 'text' => 'Děláte i malování?'], $room, turnId: $turn)));
+    Turns::drainEvents();
+    Proposals::answer($company, $scene->workerId, $card, ['text' => 'Jo, ale jen po svých podlahách.']);
+    Turns::drainEvents();
+    $wait = Config::integer('assistant.cues.follow_up_wait_minutes');
+
+    expect(app(TurnFollowUps::class)->exists($company->id, $card))->toBeFalse();
+    cuesAfter($wait - 1);
+    expect(pendingThoughts($company))->toBe([]);
+    cuesAfter(1);
+    expect(pendingThoughts($company))->toBe([$room])
+        ->and(thoughtCalls($company, $room))->toBe(1);
+});

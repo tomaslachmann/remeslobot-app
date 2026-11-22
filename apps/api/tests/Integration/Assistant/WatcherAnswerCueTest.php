@@ -34,7 +34,7 @@ use Tests\Support\Proposals;
  * | Hlídač se nad zakázkou zeptá, řemeslník odpoví | podnět `event` k zakázce, myšlení nad zakázkou; další myšlení ho vezme a má ve složce znění i odpověď |
  * | odpověď na otázku z myšlení nad místností | podnět k místnosti a myšlení nad ní |
  * | potvrzené oznámení z myšlení | podnět ne, myšlení ne |
- * | odpověď na otázku z tahu zákazníka, která se předává | podnět k místnosti (#1218, navazující tah zákazníka se učit nesmí; víc v `CustomerAnswerCueTest`) |
+ * | odpověď na otázku z tahu zákazníka, která se předává | podnět k místnosti (#1218), myšlení až po navazujícím tahu (`CustomerAnswerCueTest`) |
  * | odpověď na otázku z rozhovoru s řemeslníkem | podnět ne, jen tah v jeho rozhovoru (jedna karta, jedna reakce) |
  * | adaptér `TurnOrigins::fromThinking` | jen tah `watcher`; jiný režim, neznámý tah ani ne-UUID ne |
  *
@@ -97,7 +97,7 @@ it('Hlídač se nad zakázkou zeptá a řemeslník odpoví: podnět k zakázce a
         ->toContain('Jo, připomeň jí to zítra ráno.');
 });
 
-it('odpověď budí u otázky z myšlení a u předané otázky od zákazníka: oznámení ani rozhovor s řemeslníkem podnět nezaloží', function (AssistantMode $mode, string $type, array $answer, bool $cues, int $conversationTurns) {
+it('odpověď budí u otázky z myšlení a u předané otázky od zákazníka: oznámení ani rozhovor s řemeslníkem podnět nezaloží', function (AssistantMode $mode, string $type, array $answer, bool $cues, int $conversationTurns, bool $thinksNow) {
     $a = Companies::create('Hájek podlahy');
     $room = Proposals::room($a);
     $user = Proposals::tradesman($a);
@@ -111,14 +111,15 @@ it('odpověď budí u otázky z myšlení a u předané otázky od zákazníka: 
 
     expect(array_column(array_column(CompanyActions::events($a, 'proposal.settled'), 'payload'), 'outcome'))->toBe(['answered'])
         ->and(answerCueOfSettled($a)?->only(['subject_type', 'subject_id', 'kind']))->toBe($cues ? ['subject_type' => 'room', 'subject_id' => $room, 'kind' => CueKind::Event] : null)
-        ->and(answerCueThoughts($a))->toBe($cues ? [['room', $room]] : [])
+        ->and(answerCueThoughts($a))->toBe($thinksNow ? [['room', $room]] : [])
         // Jedna karta, jedna reakce: odpověď z rozhovoru spustí tah tam, kde karta je.
         ->and(Queue::pushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectType === 'conversation' && $job->subjectId === $user))->toHaveCount($conversationTurns);
 })->with([
-    'otázka z myšlení nad místností' => [AssistantMode::Watcher, 'question', ['option' => 'v pátek'], true, 0],
-    'potvrzené oznámení z myšlení' => [AssistantMode::Watcher, 'notice', ['acknowledged' => true], false, 0],
-    'předaná otázka z tahu zákazníka' => [AssistantMode::Customer, 'question', ['text' => 'V pátek po obědě.'], true, 0],
-    'otázka z rozhovoru s řemeslníkem' => [AssistantMode::Tradesman, 'question', ['option' => 'zítra'], false, 1],
+    'otázka z myšlení nad místností' => [AssistantMode::Watcher, 'question', ['option' => 'v pátek'], true, 0, true],
+    'potvrzené oznámení z myšlení' => [AssistantMode::Watcher, 'notice', ['acknowledged' => true], false, 0, false],
+    // Předaná otázka budí, ale myšlení počká na navazující tah (stráž `follow_up_pending`, `CustomerAnswerCueTest`).
+    'předaná otázka z tahu zákazníka' => [AssistantMode::Customer, 'question', ['text' => 'V pátek po obědě.'], true, 0, false],
+    'otázka z rozhovoru s řemeslníkem' => [AssistantMode::Tradesman, 'question', ['option' => 'zítra'], false, 1, false],
 ]);
 
 it('adaptér pozná myslící tah: jen watcher, jiný režim, neznámý tah ani ne-UUID ne', function () {

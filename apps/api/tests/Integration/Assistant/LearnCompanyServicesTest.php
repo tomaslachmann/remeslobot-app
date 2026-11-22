@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\FollowUpTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -37,7 +38,7 @@ use Tests\Support\Rules;
  * | Situace | Výsledek |
  * |---|---|
  * | zákazník se ptá, co firma v profilu ani ceníku nemá | otázka řemeslníkovi (`ask_tradesman`) |
- * | řemeslník odpoví | podnět nad místností a myšlení (#1218) vedle navazujícího tahu zákazníka |
+ * | řemeslník odpoví | podnět nad místností (#1218) a navazující tah zákazníka; myšlení počká, než navazující tah skončí |
  * | Hlídač se nad místností zamyslí z toho podnětu | ve složce předaná otázka s odpovědí a odkazem na kartu; z ní karta `learning`, žádná dohoda |
  * | další zamyšlení, karta čeká | karta je ve složce mezi čekajícími: podruhé se neptá |
  * | řemeslník vybere rozsah | volná dohoda s původem `proposal` |
@@ -45,7 +46,7 @@ use Tests\Support\Rules;
  * | řemeslník na kartě řekne „Ne“ | dohoda nevznikne a další zákazník ji v kontextu nemá |
  *
  * Že Bára nabídne zapamatování jen u odpovědi, co firma dělá, a příště se neptá, měří eval (TODO(#746), případ
- * v komentáři #1201). Předání odpovědi Horákové testuje `CardAnswerFollowUpTest`, tady navazující tah neběží.
+ * v komentáři #1201). Předání odpovědi Horákové testuje `CardAnswerFollowUpTest`, tady navazující tah jen proběhne s fake modelem.
  */
 
 uses(CleanDatabase::class);
@@ -98,15 +99,25 @@ function servicesThinking(Company $company, string $room, array $replies): FakeM
     return $model;
 }
 
-/** Hlídač se zamyslí z podnětu, který založila odpověď na kartu `$card` (#1218), a nabídne zapamatování; vrátí model a kartu `learning`. */
+/**
+ * Navazující tah předá odpověď Horákové; plánovač pak pustí podnět z odpovědi (stráž `follow_up_pending`) a Hlídač se
+ * zamyslí (#1218) a nabídne zapamatování; vrátí model a kartu `learning`.
+ */
 function servicesOffered(Appointments $scene, string $room, string $card): array
 {
+    FollowUpTurns::run(Queue::pushed(RunFollowUpTurn::class, fn (RunFollowUpTurn $job) => $job->proposalId === $card)->sole(), [ReplyTurns::call('Pan Hájek maluje, ale jen po svých podlahách.'), ReplyTurns::checkPasses()]);
+    Turns::drainEvents();
+    test()->travel(1)->minutes();
+    test()->artisan('assistant:cues')->assertSuccessful();
+    expect(Queue::pushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->mode === AssistantMode::Watcher && $job->subjectId === $room))->toHaveCount(1);
     $model = FakeModel::swap([Reply::withToolCall(ProposeRuleTool::NAME, [
         'kind' => 'free', 'sentence' => SERVICES_SENTENCE, 'about_price_or_discount' => false, 'basis' => 'answer', 'change' => SERVICES_CHANGE,
         'evidence' => ["proposals/{$card}"], 'scopes' => [['scope' => 'company'], ['scope' => 'person', 'scope_id' => $scene->customerId]],
     ], id: 'call_learning'), Reply::withText('Zeptala jsem se.')]);
     Turns::run($scene->company, $room, AssistantMode::Watcher);
     Turns::drainEvents();
+    // Zpátky na čas databáze: dohoda platí od času aplikace a tah dalšího zákazníka začíná časem databáze.
+    test()->travelBack();
     $learning = CompanyContext::run($scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->>'kind' = ?", [LearningContent::NAME])->get()->all());
 
     return [$model, $learning];
@@ -131,7 +142,7 @@ function servicesNextCustomer(Company $company, array $replies): array
 it('odpověď řemeslníka: Hlídač ji ve složce vidí a nabídne kartu learning; dohoda vznikne až po volbě a další zákazník dostane odpověď bez otázky', function () {
     [$room, $card] = servicesAsked($this->scene);
 
-    // Odpověď založí podnět nad místností a pošle myšlení; zákazník dostane navazující tah jako dřív.
+    // Odpověď založí podnět nad místností a navazující tah zákazníka; myšlení zatím ne, počká na konec navazujícího tahu.
     [$cue, $source] = CompanyContext::run($this->scene->company->id, function () use ($room): array {
         $cue = AssistantCue::query()->where('subject_id', $room)->sole();
 
@@ -139,7 +150,7 @@ it('odpověď řemeslníka: Hlídač ji ve složce vidí a nabídne kartu learni
     });
     expect($cue)->toBe(['subject_type' => 'room', 'kind' => CueKind::Event])
         ->and($source)->toBe($card)
-        ->and(Queue::pushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->mode === AssistantMode::Watcher && $job->subjectId === $room))->toHaveCount(1)
+        ->and(Queue::pushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->mode === AssistantMode::Watcher && $job->subjectId === $room))->toHaveCount(0)
         ->and(Queue::pushed(RunFollowUpTurn::class, fn (RunFollowUpTurn $job) => $job->proposalId === $card))->toHaveCount(1);
 
     [$model, $learning] = servicesOffered($this->scene, $room, $card);

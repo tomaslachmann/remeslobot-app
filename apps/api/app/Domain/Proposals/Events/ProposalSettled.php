@@ -26,7 +26,8 @@ use App\Domain\Proposals\WithdrawnBy;
  *   oznámení ne) a kartu založil myslící tah ({@see TurnOrigins::fromThinking()});
  * - odpověď na předanou otázku od zákazníka ({@see RelayedAnswers::toCustomer()}, #1218; návrh #1207 oddíl 2.2
  *   bod 2): navazující tah zákazníka ji předá, ale učit se nesmí, a tak se nad místností zamyslí Hlídač, jestli
- *   z ní nenabídne zapamatování. Je to tatáž odpověď, kterou složka ukáže jako postřeh (#1216).
+ *   z ní nenabídne zapamatování. Je to tatáž odpověď, kterou složka ukáže jako postřeh (#1216). Myšlení počká, než
+ *   navazující tah skončí; to hlídá stráž podnětů `follow_up_pending` v modulu Hlídače, ne tahle událost.
  * Odpověď na jinou otázku z rozhovoru se zákazníkem nebo s řemeslníkem už navazující tah budí sama, podnět by byl
  * druhé volání modelu. Stažený jen tehdy, když ho stáhl člověk (zakladatel
  * 8. 11. 2026 v PR #675): když parťák sám stáhne nebo nahradí svou otázku (`SupersedeProposal`,

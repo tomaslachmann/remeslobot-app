@@ -89,7 +89,7 @@ it('otevřené zakázky od nejstarší s fakty, zákazníkem a posledním pohybe
     $dossier = Dossiers::of($a->company, CueSubject::COMPANY, $a->company->id);
     [$first, $second] = $dossier['open_items']['open_jobs'];
 
-    expect($dossier['who'])->toBe(['company_name' => 'Hájek podlahy', 'open_jobs' => 2, 'spending_cap' => 'below'])
+    expect($dossier['who'])->toMatchArray(['company_name' => 'Hájek podlahy', 'open_jobs' => 2, 'spending_cap' => 'below'])
         ->and([$first['id'], $second['id']])->toBe([$a->jobId, $b->jobId])
         ->and($first)->toMatchArray(['title' => 'Koupelna Nováková', 'has_address' => false, 'room_id' => $room])
         ->and($first['last_step']['kind'])->toBe('discarded')

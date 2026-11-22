@@ -19,7 +19,16 @@ use Tests\TestCase;
 uses(TestCase::class);
 
 /** Fixtures, které náhled umí: plátce i neplátce, oba základy ceny, změna sazby. */
-const PREVIEW_GOLDEN = ['payer-net', 'payer-gross', 'non-payer', 'rate-change-before', 'rate-change-after'];
+const PREVIEW_GOLDEN = ['payer-net', 'payer-gross', 'non-payer', 'rate-change-before', 'rate-change-after', 'payer-net-split', 'payer-gross-split'];
+
+/**
+ * Fixtures mimo test volných položek a proč. TODO(#524): až volná položka plátce dostane výchozí sazbu
+ * firmy, půjde `payer-net-split` i do testu volných položek.
+ */
+const PREVIEW_FREE_OUTSIDE = [
+    'payer-net-split' => 'dvě sazby na jednom dokladu: volná položka v testu má jednu sazbu z fixture',
+    'payer-gross-split' => 'sleva: zápornou řečenou cenu náhled nespočítá (#1162), z ceníku ano',
+];
 
 /** Fixtures mimo náhled a proč. */
 const PREVIEW_OUTSIDE = [
@@ -77,6 +86,12 @@ function goldenPreview(array $input, Closure $row, ?CompanyPrices $prices = null
 
 dataset('preview golden', fn () => array_map(fn (string $name) => [GoldenTotals::all()[$name]], array_combine(PREVIEW_GOLDEN, PREVIEW_GOLDEN)));
 
+dataset('preview golden free', function () {
+    $names = array_values(array_diff(PREVIEW_GOLDEN, array_keys(PREVIEW_FREE_OUTSIDE)));
+
+    return array_map(fn (string $name) => [GoldenTotals::all()[$name]], array_combine($names, $names));
+});
+
 it('položky z ceníku dají součty golden fixture na haléř', function (array $case) {
     $listed = fn (array $line, int $n) => ['item' => P::listed("item-{$n}"), 'quantity' => P::quantity((float) $line['quantity']), 'unit' => P::unit($line['unit'])];
 
@@ -89,7 +104,7 @@ it('volné položky s řečenou cenou za jednotku dají součty golden fixture n
     $prices = goldenPrices($case['input'], $case['input']['lines'][0]['vat_code']);
 
     expect(goldenPreview($case['input'], $free, $prices))->toBe($case['expected']);
-})->with('preview golden');
+})->with('preview golden free');
 
 it('každá golden fixture je v náhledu, nebo má důvod, proč ne', function () {
     $names = array_keys(GoldenTotals::all());

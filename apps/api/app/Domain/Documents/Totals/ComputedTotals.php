@@ -5,12 +5,13 @@ namespace App\Domain\Documents\Totals;
 /**
  * Výsledek {@see DocumentTotals}: všechny částky jsou celé haléře. `$cashRounding` je samostatný
  * řádek mimo základ a DPH, `$payable` = `$total` + `$cashRounding`. `$lines` jsou ve stejném
- * pořadí jako vstup a nesou snapshot sazby položky.
+ * pořadí jako vstup a nesou snapshot sazby položky a částky položky: `amount` je součin množství
+ * a ceny tak, jak ji zadává základ ceny, `base` + `vat` = `total` je rozdělení rekapitulace na položky (součet
+ * `vat` položek skupiny je přesně `vat` jejího řádku rekapitulace) a `unit_price_net`
+ * a `unit_price_gross` jsou jednotková cena bez DPH a s DPH, kterou daňový doklad uvádí
+ * (§ 29 odst. 1 písm. i ZDPH).
  *
- * TODO(#48): na cestě `gross` chybí jednotková cena bez daně, kterou daňový doklad musí uvést
- * (§ 29 odst. 1 písm. i ZDPH). `$lines` ji zatím nenesou.
- *
- * @phpstan-type ComputedLine array{amount: int, vat_rate_bp: int}
+ * @phpstan-type ComputedLine array{amount: int, vat_rate_bp: int, base: int, vat: int, total: int, unit_price_net: int, unit_price_gross: int}
  */
 final readonly class ComputedTotals
 {

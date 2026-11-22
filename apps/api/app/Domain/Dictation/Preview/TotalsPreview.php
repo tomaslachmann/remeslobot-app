@@ -45,7 +45,8 @@ final readonly class TotalsPreview
             'unknown_rows' => $this->unknownRows,
             'price_basis' => $this->priceBasis,
             ...$this->totals->toArray(),
-            'lines' => array_map(fn (string $rowId, array $line, array $price) => ['row_id' => $rowId, ...$line, 'price' => $price], $this->rows, $this->totals->lines, $this->prices),
+            // Řádek náhledu nese jen částku a sazbu; částky položky z rozdělení DPH (#270) jsou pro vystavený doklad.
+            'lines' => array_map(fn (string $rowId, array $line, array $price) => ['row_id' => $rowId, 'amount' => $line['amount'], 'vat_rate_bp' => $line['vat_rate_bp'], 'price' => $price], $this->rows, $this->totals->lines, $this->prices),
         ];
     }
 }

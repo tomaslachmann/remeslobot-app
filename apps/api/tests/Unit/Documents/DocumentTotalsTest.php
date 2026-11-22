@@ -251,3 +251,101 @@ it('prázdný doklad je nula', function () {
 
     expect($totals->toArray())->toBe(['lines' => [], 'recap' => [], 'base' => 0, 'vat' => 0, 'total' => 0, 'cash_rounding' => 0, 'payable' => 0, 'notices' => []]);
 });
+
+it('rozdělí DPH skupiny na položky tak, že součet dá přesně rekapitulaci', function () {
+    // Po položkách 12 hal × 21 % = 2,52 → 3, dohromady 9; rekapitulace 8. Haléř nese první z největších.
+    $totals = totals([standard('1.000', 12), standard('1.000', 12), standard('1.000', 12)]);
+
+    expect(array_column($totals->lines, 'vat'))->toBe([2, 3, 3])
+        ->and(array_column($totals->lines, 'base'))->toBe([12, 12, 12])
+        ->and(array_column($totals->lines, 'total'))->toBe([14, 15, 15]);
+});
+
+it('haléř z rozdělení nese položka s největší částkou, ne první v pořadí', function () {
+    // 10,5 → 11, 52,5 → 53, 31,5 → 32 dá 96; rekapitulace 450 × 21 % = 94,5 → 95.
+    $totals = totals([standard('1.000', 50), standard('1.000', 250), standard('1.000', 150)]);
+
+    expect(array_column($totals->lines, 'vat'))->toBe([11, 52, 32])->and($totals->vat)->toBe(95);
+});
+
+it('u cen s DPH rozdělí DPH shora a základ položky je zbytek', function () {
+    // 100 × 21 / 121 = 17,36 → 17 po položkách, 51; rekapitulace 300 × 21 / 121 = 52,07 → 52.
+    $totals = totals([standard('1.000', 100), standard('1.000', 100), standard('1.000', 100)], 'gross');
+
+    expect(array_column($totals->lines, 'vat'))->toBe([18, 17, 17])
+        ->and(array_column($totals->lines, 'base'))->toBe([82, 83, 83])
+        ->and(array_column($totals->lines, 'total'))->toBe([100, 100, 100])
+        ->and(array_column($totals->lines, 'unit_price_net'))->toBe([83, 83, 83])
+        ->and(array_column($totals->lines, 'unit_price_gross'))->toBe([100, 100, 100]);
+});
+
+it('dobropis je zrcadlem faktury i v rozdělení haléřů', function () {
+    $invoice = totals([standard('1.000', 12), standard('1.000', 12), standard('1.000', 12)]);
+    $credit = totals([standard('-1.000', 12), standard('-1.000', 12), standard('-1.000', 12)]);
+
+    expect(array_column($credit->lines, 'vat'))->toBe(array_map(fn (int $vat) => -$vat, array_column($invoice->lines, 'vat')))
+        ->and($credit->vat)->toBe(-$invoice->vat);
+});
+
+it('jednotkovou cenu uvede bez DPH i s DPH, half-up od nuly', function (string $basis, int $unitPrice, int $net, int $gross) {
+    $line = totals([standard('3.000', $unitPrice)], $basis)->lines[0];
+
+    expect($line['unit_price_net'])->toBe($net)->and($line['unit_price_gross'])->toBe($gross);
+})->with([
+    // 42,30 × 21 % = 8,883 → 8,88
+    'bez DPH' => ['net', 4230, 4230, 5118],
+    // 400 × 21 / 121 = 69,42 → základ 330,58
+    's DPH' => ['gross', 40000, 33058, 40000],
+    'záporná bez DPH' => ['net', -4230, -4230, -5118],
+]);
+
+it('v každé skupině dá součet položek základ, DPH i celkem jejího řádku rekapitulace', function (string $basis, array $lines) {
+    $totals = totals($lines, $basis);
+    $groups = [];
+    foreach ($lines as $index => $line) {
+        $key = "{$line->vatMode}|{$line->vatCode}";
+        $groups[$key] ??= ['base' => 0, 'vat' => 0, 'total' => 0];
+        foreach (['base', 'vat', 'total'] as $amount) {
+            $groups[$key][$amount] += $totals->lines[$index][$amount];
+        }
+        expect($totals->lines[$index]['base'] + $totals->lines[$index]['vat'])->toBe($totals->lines[$index]['total']);
+    }
+
+    expect(array_values($groups))->toBe(array_map(fn ($row) => ['base' => $row->base, 'vat' => $row->vat, 'total' => $row->total], $totals->recap));
+})->with([
+    'bez DPH, dvě sazby a sleva' => ['net', [standard('2.500', 1999), standard('1.333', 777, 'reduced'), standard('-1.000', 333), standard('7.000', 11, 'reduced')]],
+    's DPH, dvě sazby a sleva' => ['gross', [standard('2.500', 1999), standard('1.333', 777, 'reduced'), standard('-1.000', 333), standard('7.000', 11, 'reduced')]],
+    'neplátce' => ['net', [untaxed('3.000', 333), untaxed('1.000', 1)]],
+    'jen sleva bez DPH' => ['net', [standard('-1.000', 50), standard('-1.000', 50), standard('-1.000', 50)]],
+]);
+
+it('ve smíšené skupině nese haléř sleva, má-li největší částku v absolutní hodnotě', function () {
+    // 10,02 + 10,52 − 20,50 Kč, 21 %: po položkách 2,10 + 2,21 − 4,31 = 0, rekapitulace 0,04 × 21 % → 0,01.
+    $totals = totals([standard('1.000', 1002), standard('1.000', 1052), standard('-1.000', 2050)]);
+
+    expect(array_column($totals->lines, 'vat'))->toBe([210, 221, -430])->and($totals->vat)->toBe(1);
+});
+
+it('haléř nezmění znaménko DPH proti částce položky', function (string $negative, string $positive, array $vats) {
+    // 4 × 0,02 Kč (jedna záporně), 21 %: po položkách 0, rekapitulace 0,04 × 21 % → 0,01. Haléř nedostane
+    // záporná položka s nulovou DPH, i když je první z největších; dobropis je zrcadlem.
+    $totals = totals([standard($negative, 2), standard($positive, 2), standard($positive, 2), standard($positive, 2)]);
+
+    expect(array_column($totals->lines, 'vat'))->toBe($vats);
+})->with([
+    'faktura' => ['-1.000', '1.000', [0, 1, 0, 0]],
+    'dobropis' => ['1.000', '-1.000', [0, -1, 0, 0]],
+]);
+
+it('rozdíl víc haléřů rozdělí po haléři mezi víc položek', function () {
+    // 4 × 0,50 Kč, 21 %: po položkách 4 × 0,11 = 0,44, rekapitulace 2,00 × 21 % = 0,42.
+    $totals = totals([standard('1.000', 50), standard('1.000', 50), standard('1.000', 50), standard('1.000', 50)]);
+
+    expect(array_column($totals->lines, 'vat'))->toBe([10, 10, 11, 11])->and($totals->vat)->toBe(42);
+});
+
+it('položky v poli s jinými klíči spočítá v pořadí pole', function () {
+    $totals = totals([3 => standard('1.000', 10000, 'reduced'), 1 => standard('1.000', 10000)]);
+
+    expect(array_column($totals->lines, 'vat_rate_bp'))->toBe([1200, 2100]);
+});

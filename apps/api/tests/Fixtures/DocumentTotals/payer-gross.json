@@ -35,7 +35,12 @@
     "lines": [
       {
         "amount": 800000,
-        "vat_rate_bp": 2100
+        "vat_rate_bp": 2100,
+        "base": 661157,
+        "vat": 138843,
+        "total": 800000,
+        "unit_price_net": 33058,
+        "unit_price_gross": 40000
       }
     ],
     "recap": [

@@ -45,6 +45,6 @@ final readonly class StillConfirmingOffer implements TemplateOffer
 
     public function messageKey(array $ids, string $key): string
     {
-        return AwaitingAppointment::key($ids, $key, Side::Tradesman);
+        return $this->appointments->key($ids, $key, Side::Tradesman);
     }
 }

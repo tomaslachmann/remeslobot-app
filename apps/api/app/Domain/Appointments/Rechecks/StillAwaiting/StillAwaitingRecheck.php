@@ -10,8 +10,9 @@ use App\Domain\Rooms\RoomMessage;
 /**
  * Zpráva z myšlení k termínu, který na někoho čekal (připomínka potvrzení zákazníkovi, „pořád ověřuju“, #231), čeká
  * na odeslání (tiché hodiny, okno na vrácení) a termín mezitím na tu stranu přestal čekat: zákazník ho potvrdil,
- * řemeslník ho potvrdil nebo zamítl, termín se uvolnil. Zákazníkovi by přišla věta, která už neplatí, proto neodejde.
- * Stranu nese klíč zprávy ({@see AppointmentMessageKey::awaiting()}); ostatních zpráv se to netýká.
+ * řemeslník ho potvrdil nebo zamítl, termín se uvolnil, nebo se termín změnil (jiný čas i se stejnou stranou, kolo tam
+ * a zpět, nová lhůta). Zákazníkovi by přišla věta, která už neplatí, proto neodejde. Stranu a verzi termínu nese klíč
+ * zprávy ({@see AppointmentMessageKey::awaiting()}); ostatních zpráv se to netýká.
  */
 final readonly class StillAwaitingRecheck implements Recheck
 {
@@ -32,8 +33,9 @@ final readonly class StillAwaitingRecheck implements Recheck
         if ($awaiting === null) {
             return true;
         }
-        [$appointmentId, $side] = $awaiting;
+        [$appointmentId, $side, $version] = $awaiting;
+        $appointment = Appointment::query()->find($appointmentId);
 
-        return Appointment::query()->find($appointmentId)?->state === $side->awaiting();
+        return $appointment?->state === $side->awaiting() && $appointment->version === $version;
     }
 }

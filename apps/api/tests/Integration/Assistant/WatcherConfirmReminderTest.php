@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Appointments\Rechecks\StillAwaiting\StillAwaitingRecheck;
 use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Appointments\Side;
 use App\Domain\Appointments\Templates\AppointmentMessageKey;
@@ -33,6 +34,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
+use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 
 /*
@@ -45,8 +47,12 @@ use Tests\Support\Risk\GrantedAreas;
  * |---|---|
  * | firma pracuje v sobotu, lhůta v sobotu, povolená jen oblast termínů | připomínka odejde v sobotu v okně o víkendu, platí do lhůty, klíč nese termín a stranu |
  * | oblast termínů nepovolená | karta pro řemeslníka, zákazníkovi nic neodešlo |
+ * | řemeslník kartu schválí, termín se nezmění | připomínka odejde; klíč nese verzi termínu i po schválení |
  * | připomínka čeká na ráno, zákazník mezitím termín potvrdí | stažená (`appointment_not_awaiting`) |
  * | „pořád ověřuju“ čeká na ráno, řemeslník mezitím termín potvrdí | stažená (`appointment_not_awaiting`) |
+ * | připomínka čeká na ráno, řemeslník změní čas nabídky, zákazník navrhne jiný, kolo tam a zpět, řemeslník nabídku uvolní | stažená (review #1330 S1, L2) |
+ * | „pořád ověřuju“ čeká na ráno, zákazník mezitím navrhne jiný čas | stažená (review #1330 S1) |
+ * | zpráva k termínu bez strany v klíči | přeověření čekajícího termínu ji nechá být |
  * | připomínka k termínu, který čeká na řemeslníka, nebo po uplynulé lhůtě | odmítnuto (`NOT_AWAITING`), nic neodešlo |
  */
 
@@ -106,9 +112,11 @@ it('firma pracuje v sobotu: Bára připomene termín k sobotní lhůtě v sobotu
     expect($scene->events('appointment.hold_expiring'))->toHaveCount(1)
         ->and([$sent->status, $sent->status_reason])->toBe([OutboundStatus::Sent, null])
         ->and($sent->send_window)->toBe('weekends')
-        ->and($sent->body)->toContain('Připomínám nabídnutý termín pondělí 16. 11. v 9:00.')
+        ->and($sent->ai_disclosure)->toBeTrue()
+        ->and($sent->channel)->toBe('sms')
+        ->and($sent->body)->toBe('Dobrý den, jsem Bára, AI asistentka řemeslníka. Připomínám nabídnutý termín pondělí 16. 11. v 9:00. Hodí se vám? Potvrďte ho prosím, ať ho můžu držet.')
         ->and(Outbound::zulu($sent->valid_until))->toBe('2026-11-14 11:00')
-        ->and(AppointmentMessageKey::awaitingOf((string) $sent->idempotency_key))->toBe([Str::lower($id), Side::Customer]);
+        ->and(AppointmentMessageKey::awaitingOf((string) $sent->idempotency_key))->toBe([Str::lower($id), Side::Customer, $scene->load($id)->version]);
 });
 
 it('bez povolené oblasti termínů vznikne karta pro řemeslníka a zákazníkovi nic neodejde', function () {
@@ -124,6 +132,26 @@ it('bez povolené oblasti termínů vznikne karta pro řemeslníka a zákazníko
     expect($cards)->toHaveCount(1)
         ->and($cards[0]->payload['command']['input']['reply']['template'])->toBe(ReminderTemplate::NAME)
         ->and(Outbound::outgoing($scene->company, reminderRoom($scene)))->toBe([]);
+});
+
+it('řemeslník kartu s připomínkou schválí a termín se nezmění: připomínka odejde', function () {
+    GrantedAreas::install();
+    Outbound::at('2026-11-09 10:00');
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    Outbound::at('2026-11-10 09:00');
+
+    reminderThought($scene, ReminderTemplate::NAME, $id);
+    $card = CompanyContext::run($scene->company->id, fn () => Proposal::query()->whereNotNull('turn_id')->where('type', 'approval')->sole());
+    Proposals::answer($scene->company, Proposals::tradesman($scene->company), $card->id, ['decision' => 'approve']);
+    do {
+        $processed = app(EventConsumers::class)->run();
+    } while ($processed > 0);
+    $queued = reminderQueued($scene, ReminderTemplate::NAME);
+    Outbound::dispatch('2026-11-10 09:01');
+
+    expect(AppointmentMessageKey::awaitingOf((string) $queued->idempotency_key))->toBe([Str::lower($id), Side::Customer, $scene->load($id)->version])
+        ->and(Outbound::message($scene->company, $queued->id))->status->toBe(OutboundStatus::Sent);
 });
 
 it('připomínka čeká na ráno a zákazník mezitím termín potvrdí: neodejde', function () {
@@ -149,6 +177,7 @@ it('„pořád ověřuju“ čeká na ráno a řemeslník mezitím termín potvr
     Outbound::at('2026-11-09 10:00');
     $scene = Appointments::scene();
     $id = $scene->held($scene->customer(), Appointments::slot('2026-11-11 09:00'));
+    $version = $scene->load($id)->version;
     Outbound::at('2026-11-09 21:30');
 
     reminderThought($scene, StillConfirmingTemplate::NAME, $id);
@@ -157,7 +186,7 @@ it('„pořád ověřuju“ čeká na ráno a řemeslník mezitím termín potvr
     Appointments::ok($scene->confirm($scene->tradesman(), $id));
     Outbound::dispatch('2026-11-10 09:00');
 
-    expect(AppointmentMessageKey::awaitingOf((string) $queued->idempotency_key))->toBe([Str::lower($id), Side::Tradesman])
+    expect(AppointmentMessageKey::awaitingOf((string) $queued->idempotency_key))->toBe([Str::lower($id), Side::Tradesman, $version])
         ->and(Outbound::message($scene->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('appointment_not_awaiting');
 });
 
@@ -185,4 +214,69 @@ it('lhůta na potvrzení už uplynula (časovač ještě neběžel): připomínk
     expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
         ->and(ReplyTurns::results($model)[0][0])->toContain(sprintf(ConfirmReminderOffer::NOT_AWAITING, $id))
         ->and(Outbound::outgoing($scene->company, reminderRoom($scene)))->toBe([]);
+});
+
+it('připomínka čeká na ráno a termín se mezitím změní: zpráva se starým časem neodejde', function (Closure $change) {
+    GrantedAreas::install(granted: true);
+    Outbound::at('2026-11-09 10:00');
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    Outbound::at('2026-11-09 21:30');
+
+    reminderThought($scene, ReminderTemplate::NAME, $id);
+    $queued = reminderQueued($scene, ReminderTemplate::NAME);
+    Outbound::at('2026-11-09 21:45');
+    $state = $change($scene, $id);
+    Outbound::dispatch('2026-11-10 09:00');
+
+    expect($scene->load($id)->state)->toBe($state)
+        ->and(Outbound::message($scene->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('appointment_not_awaiting');
+})->with([
+    'řemeslník změní čas nabídky' => [function (Appointments $scene, string $id): AppointmentState {
+        Appointments::ok($scene->propose($scene->tradesman(), $id, Appointments::slot('2026-11-12 14:00')));
+
+        return AppointmentState::AwaitingCustomer;
+    }],
+    'zákazník navrhne jiný čas' => [function (Appointments $scene, string $id): AppointmentState {
+        Appointments::ok($scene->propose($scene->customer(), $id, Appointments::slot('2026-11-12 14:00')));
+
+        return AppointmentState::AwaitingTradesman;
+    }],
+    'kolo tam a zpět' => [function (Appointments $scene, string $id): AppointmentState {
+        Appointments::ok($scene->propose($scene->customer(), $id, Appointments::slot('2026-11-12 14:00')));
+        Appointments::ok($scene->propose($scene->tradesman(), $id, Appointments::slot('2026-11-13 09:00')));
+
+        return AppointmentState::AwaitingCustomer;
+    }],
+    'řemeslník nabídku uvolní' => [function (Appointments $scene, string $id): AppointmentState {
+        Appointments::ok($scene->release($scene->tradesman(), $id));
+
+        return AppointmentState::Released;
+    }],
+]);
+
+it('„pořád ověřuju“ čeká na ráno a zákazník mezitím navrhne jiný čas: slib se starým termínem neodejde', function () {
+    GrantedAreas::install(granted: true);
+    Outbound::at('2026-11-09 10:00');
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->customer(), Appointments::slot('2026-11-11 09:00'));
+    Outbound::at('2026-11-09 21:30');
+
+    reminderThought($scene, StillConfirmingTemplate::NAME, $id);
+    $queued = reminderQueued($scene, StillConfirmingTemplate::NAME);
+    Outbound::at('2026-11-09 21:45');
+    Appointments::ok($scene->propose($scene->customer(), $id, Appointments::slot('2026-11-12 14:00')));
+    Outbound::dispatch('2026-11-10 09:00');
+
+    expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and(Outbound::message($scene->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('appointment_not_awaiting');
+});
+
+it('zprávu k termínu bez strany v klíči přeověření čekajícího termínu nechá být', function () {
+    $scene = Appointments::scene();
+    $id = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    $message = new RoomMessage(['idempotency_key' => AppointmentMessageKey::of('turn:call', $id)]);
+
+    expect(AppointmentMessageKey::awaitingOf((string) $message->idempotency_key))->toBeNull()
+        ->and(CompanyContext::run($scene->company->id, fn () => app(StillAwaitingRecheck::class)->stillValid($message)))->toBeTrue();
 });

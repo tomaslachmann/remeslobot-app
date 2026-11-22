@@ -13,13 +13,14 @@ use Illuminate\Support\Str;
  * (`ConfirmationKey`). Idempotence zůstává: totéž volání se stejným termínem dá vždy týž klíč.
  *
  * Zpráva k termínu, který na někoho čeká (připomínka potvrzení, „pořád ověřuju“, #231), nese v klíči i stranu, na kterou
- * čeká ({@see self::awaiting()}): před odesláním ji přeověří `StillAwaitingRecheck`, ne přeověření domluveného termínu.
+ * čeká, a verzi termínu ({@see self::awaiting()}): před odesláním ji přeověří `StillAwaitingRecheck`, ne přeověření
+ * domluveného termínu. Verze hlídá, že zpráva mluví o tomtéž čase a lhůtě (nový čas zůstává v řádku termínu, review #1330 S1).
  */
 final class AppointmentMessageKey
 {
     private const string MARKER = ':appointment:';
 
-    private const string AWAITING = ':awaiting-%s:';
+    private const string AWAITING = ':awaiting-%s-v';
 
     /** Klíč zprávy pod klíčem `$key` k termínu `$appointmentId`. */
     public static function of(string $key, string $appointmentId): string
@@ -47,24 +48,25 @@ final class AppointmentMessageKey
         return ConfirmationKey::appointmentId($key) ?? self::appointmentId($key);
     }
 
-    /** Klíč zprávy pod klíčem `$key` k termínu `$appointmentId`, který čeká na stranu `$side`. */
-    public static function awaiting(string $key, string $appointmentId, Side $side): string
+    /** Klíč zprávy pod klíčem `$key` k termínu `$appointmentId` ve verzi `$version`, který čeká na stranu `$side`. */
+    public static function awaiting(string $key, string $appointmentId, Side $side, int $version): string
     {
-        return $key.sprintf(self::AWAITING, $side->value).Str::lower($appointmentId);
+        return $key.sprintf(self::AWAITING, $side->value).$version.':'.Str::lower($appointmentId);
     }
 
     /**
-     * Termín a strana, na kterou čekal, když zpráva vznikla ({@see self::awaiting()}); `null`, když je klíč odjinud.
+     * Termín, strana, na kterou čekal, a jeho verze, když zpráva vznikla ({@see self::awaiting()}); `null`, když je klíč
+     * odjinud.
      *
-     * @return array{string, Side}|null
+     * @return array{string, Side, int}|null
      */
     public static function awaitingOf(string $key): ?array
     {
         foreach (Side::cases() as $side) {
             $marker = sprintf(self::AWAITING, $side->value);
-            $id = str_contains($key, $marker) ? Str::afterLast($key, $marker) : '';
-            if (Str::isUuid($id)) {
-                return [$id, $side];
+            [$version, $id] = str_contains($key, $marker) ? explode(':', Str::afterLast($key, $marker), 2) + ['', ''] : ['', ''];
+            if (ctype_digit($version) && Str::isUuid($id)) {
+                return [$id, $side, (int) $version];
             }
         }
 

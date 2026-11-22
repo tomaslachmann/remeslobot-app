@@ -43,7 +43,7 @@ final readonly class HoldExpiring implements Timer
 {
     public const string NAME = 'hold_expiring';
 
-    /** Okno připomínky (i o víkendu v denních hodinách); šablona dočasného konzumenta má stejné. */
+    /** Okno připomínky (i o víkendu v denních hodinách); stejné má šablona připomínky `confirm_reminder`. */
     public const string WINDOW = WeekendWindow::NAME;
 
     private const int HOURS_BEFORE_DEADLINE = 3;
@@ -75,6 +75,7 @@ final readonly class HoldExpiring implements Timer
         $deadline = $appointment->hold_expires_at;
         $company = Company::current();
         $late = $deadline === null || $now >= $deadline || ! self::opensBefore($company, $now, $deadline, self::window($company));
+        // `reminded_at` je čas zápisu podnětu, ne odeslané připomínky: tu posílá myšlení (#231); název sloupce zůstává.
         $appointment->fill(['reminded_at' => $late ? null : $now]);
         AppointmentRecords::schedule($appointment, app(AppointmentTimers::class)->get(EscalateUnconfirmed::NAME));
         AggregateVersion::advance($appointment, $appointment->version);

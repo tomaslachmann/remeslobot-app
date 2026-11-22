@@ -44,6 +44,6 @@ final readonly class ConfirmReminderOffer implements TemplateOffer
 
     public function messageKey(array $ids, string $key): string
     {
-        return AwaitingAppointment::key($ids, $key, Side::Customer);
+        return $this->appointments->key($ids, $key, Side::Customer);
     }
 }

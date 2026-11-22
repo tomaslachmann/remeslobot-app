@@ -2,18 +2,22 @@
 
 namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers;
 
+use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Side;
 use App\Domain\Appointments\Templates\AppointmentMessageKey;
 use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Company\Company;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 
 /**
  * Termín zákazníka subjektu tahu, který čeká na jednu ze stran a jeho lhůta na potvrzení ještě neuplynula, pro šablony,
  * které o takovém termínu mluví (připomínka potvrzení zákazníkovi, „pořád ověřuju“, #231). Tvrzení nese začátek i lhůtu;
- * klíč zprávy nese termín a stranu, na kterou čeká, ať zprávu z fronty stáhne `StillAwaitingRecheck`, když termín na tu
- * stranu přestane čekat. Čte ve firmě z `CompanyContext::run()` volajícího.
+ * klíč zprávy nese termín, stranu, na kterou čeká, a verzi termínu, ať zprávu z fronty stáhne `StillAwaitingRecheck`, když
+ * termín na tu stranu přestane čekat nebo se změní (review #1330 S1). Totéž volání nad nezměněným termínem dá týž klíč;
+ * obnovený tah nad změněným termínem dá jiný a starou zprávu z fronty stáhne přeověření. Čte ve firmě z
+ * `CompanyContext::run()` volajícího.
  *
  * @phpstan-import-type Focus from DossierSubject
  */
@@ -38,12 +42,15 @@ final readonly class AwaitingAppointment
     }
 
     /**
-     * Klíč zprávy k termínu z `$ids` pod klíčem volání `$key`.
+     * Klíč zprávy k termínu z `$ids` ve verzi, kterou termín má teď, pod klíčem volání `$key`.
      *
      * @param  array<string, string>  $ids
      */
-    public static function key(array $ids, string $key, Side $side): string
+    public function key(array $ids, string $key, Side $side): string
     {
-        return AppointmentMessageKey::awaiting($key, $ids['appointment'] ?? '', $side);
+        $id = $ids['appointment'] ?? '';
+        $version = Str::isUuid($id) ? Appointment::query()->find($id)?->version : null;
+
+        return AppointmentMessageKey::awaiting($key, $id, $side, $version ?? 0);
     }
 }

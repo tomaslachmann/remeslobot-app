@@ -15,11 +15,13 @@ use App\Domain\Assistant\Context\Dossier\Subjects\Company\CompanyDossier;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Assistant\Context\Dossier\Subjects\Job\JobDossier;
 use App\Domain\Assistant\Context\Dossier\Subjects\Room\RoomDossier;
+use App\Domain\Assistant\Modes\Watcher\Cues\CollisionRetries\CollisionRetries;
 use App\Domain\Assistant\Modes\Watcher\Cues\CuesCommand;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueTrigger;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueRecorded;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueUpdated;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\ClosedSubject\ClosedSubjectGuard;
+use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CollisionRetry\CollisionRetryGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CompanyDailyCap\CompanyDailyCapGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuards;
@@ -65,7 +67,7 @@ final class WatcherServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->when(CueTrigger::class)->needs('$preparations')->giveTagged(self::CUE_PREPARATIONS);
-        $this->app->tag([ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, EveningBriefingGuard::class, SpendingCapGuard::class, SoftCapBatchGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class, CustomerStepGuard::class], self::CUE_GUARDS);
+        $this->app->tag([CollisionRetryGuard::class, ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, EveningBriefingGuard::class, SpendingCapGuard::class, SoftCapBatchGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class, CustomerStepGuard::class], self::CUE_GUARDS);
         CueGuards::bind($this->app, self::CUE_GUARDS);
         // Složka myslícího tahu: subjekty a zdroje otevřených věcí; konstanty registrů zůstávají u modulu tahu.
         $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], AssistantServiceProvider::DOSSIER_SUBJECTS);
@@ -77,7 +79,7 @@ final class WatcherServiceProvider extends ServiceProvider
         $this->app->tag([HeldSide::class, OfferedSide::class], self::COLLISION_SIDES);
         CollisionSides::bind($this->app, self::COLLISION_SIDES);
 
-        $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class, CollisionRetries::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([CueRecorded::class, CueUpdated::class, DecisionRecorded::class], EventsServiceProvider::TYPES);
     }
 

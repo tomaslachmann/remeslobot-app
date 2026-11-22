@@ -7,7 +7,7 @@ use App\Domain\Assistant\Fallbacks\FallbackModule;
 
 /**
  * Strop vrácených odpovědí (#923): režim nepřijal ani odpověď po posledním dalším pokusu, který jádro
- * pustí. Jako strop nástrojů: tah odvedl, co mohl, a skončí jako hotový; zbytek předá řemeslníkovi
+ * pustí. Jako pojistka kol: tah odvedl, co mohl, a skončí jako hotový; zbytek předá řemeslníkovi
  * a zákazník dostane šablonu předání.
  */
 final readonly class RetryLimitFallback extends FallbackModule

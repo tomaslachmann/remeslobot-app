@@ -3,11 +3,15 @@
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\HandoffClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\HandoffTopics;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
+use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
@@ -19,6 +23,7 @@ use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\ApiContract;
 use Tests\Support\Assistant\FollowUpTurns;
 use Tests\Support\Assistant\ReplyTurns;
@@ -28,15 +33,17 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
+use Tests\Support\People;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Quotes;
 use Tests\Support\Risk\GrantedAreas;
+use Tests\Support\Rooms;
 
 /*
  * Sleva a reklamace mimo scénář (#64, návrh §2.2) přes šev tahu s fake modelem. Volby s dopadem na částku skládá
  * kód z `quote_id` a `requested_discount_bp` přes výpočet součtů dokladu; reklamace jde zákazníkovi jen šablonou.
- * Nabídka z `Quotes::content()` je na 7 000 Kč.
+ * Nabídka z `Quotes::content()` je na 7 000 Kč (neplátce, převodem).
  */
 
 uses(CleanDatabase::class);
@@ -54,23 +61,52 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-/** Odeslaná nabídka zákazníka místnosti `$room`. */
-function discountOptionsQuote(Company $company, string $room, ?QuoteContent $content = null): string
+/** Odeslaná nabídka zákazníka místnosti `$room` (bez něj člověka `$person`); `$draft` dostane id konceptu před odesláním. */
+function discountOptionsQuote(Company $company, string $room, ?QuoteContent $content = null, ?Closure $draft = null, ?string $person = null): string
 {
-    $person = (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room));
+    $person ??= (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room));
     $id = CompanyActions::run($company, new CreateQuote(Jobs::create($company, $person), $content ?? Quotes::content()))->data['quote_id'];
+    $draft?->__invoke($id);
     expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
 
     return $id;
 }
 
-/** Karta předání v místnosti, jak ji dá výpis aplikaci; `answer_options` jsou jen texty možností. */
-function discountOptionsListed(mixed $test, ?int $discount, ?Closure $content = null, bool $withQuote = true): array
+/**
+ * Obsah nabídky z položek `[název, množství, cena za jednotku v haléřích, režim DPH, kód sazby]` (kus).
+ *
+ * @param  list<array{string, string, int, string, ?string}>  $lines
+ */
+function discountOptionsContent(array $lines, string $basis = 'net', PaymentMethod $payment = PaymentMethod::Cashless): QuoteContent
+{
+    return new QuoteContent(array_map(fn (array $line) => new QuoteLine($line[0], $line[1], Unit::Piece, $line[2], $line[3], $line[4], 'said'), $lines), $basis, '2026-11-05', '2026-12-05', $payment);
+}
+
+/** Plátce: práce ve 21 % (7 000 Kč) a materiál ve 12 % (1 000 Kč), bez daně nebo s daní podle `$basis`. */
+function discountOptionsPayer(string $basis, PaymentMethod $payment = PaymentMethod::Cashless): QuoteContent
+{
+    return discountOptionsContent([['Pokládka vinylu', '20.000', 35000, 'standard', 'standard'], ['Lišty', '10.000', 10000, 'standard', 'reduced']], $basis, $payment);
+}
+
+/** Nová verze nabídky na 10 000 Kč; `$send` ji odešle. */
+function discountOptionsRevise(Company $company, string $id, bool $send): void
+{
+    expect(CompanyActions::run($company, new EditQuote($id, 2, discountOptionsContent([['Pokládka vinylu', '20.000', 50000, 'non_payer', null]])))->ok())->toBeTrue();
+    if ($send) {
+        expect(Quotes::run($company, new SendQuote($id, 3))->ok())->toBeTrue();
+    }
+}
+
+/**
+ * Karta předání v místnosti, jak ji dá výpis aplikaci; `answer_options` jsou jen texty možností. `$quote` dá
+ * `quote_id` tvrzení (`fn (Company, string $room): ?string`), bez něj odeslaná nabídka z `Quotes::content()`.
+ */
+function discountOptionsListed(mixed $test, ?int $discount, ?Closure $quote = null): array
 {
     ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($test);
     $company = Companies::find($companyId);
     $room = ReplyTurns::room($company);
-    $quote = $withQuote ? discountOptionsQuote($company, $room, $content?->__invoke()) : null;
+    $quote = $quote === null ? discountOptionsQuote($company, $room) : $quote($company, $room);
     FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => $discount, 'quote_id' => $quote]])]);
     Turns::run($company, $room);
 
@@ -101,8 +137,8 @@ it('volby jsou sleva, kterou zákazník chce, polovina z ní a bez slevy; neřek
 ]);
 
 it('částky počítá výpočet dokladu: hotovost se zaokrouhlí na koruny, bezhotovostně zůstanou haléře', function (PaymentMethod $payment, array $options) {
-    $content = fn () => new QuoteContent([new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, 35050, 'non_payer', null, 'said')], 'net', '2026-11-05', '2026-12-05', $payment);
-    [, , $card] = discountOptionsListed($this, 500, $content);
+    $content = new QuoteContent([new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, 35050, 'non_payer', null, 'said')], 'net', '2026-11-05', '2026-12-05', $payment);
+    [, , $card] = discountOptionsListed($this, 500, fn (Company $company, string $room) => discountOptionsQuote($company, $room, $content));
 
     expect($card['answer_options'])->toBe($options);
 })->with([
@@ -110,8 +146,75 @@ it('částky počítá výpočet dokladu: hotovost se zaokrouhlí na koruny, bez
     'převodem' => [PaymentMethod::Cashless, ['Po slevě 5 %: 6 659,50 Kč', 'Po slevě 2,5 %: 6 834,75 Kč', 'Bez slevy: 7 010 Kč']],
 ]);
 
+it('volby počítá výpočet dokladu nad snímkem verze: DPH po sazbách, ceny s daní i bez ní, sleva po položkách', function (Closure $content, array $options) {
+    [, , $card] = discountOptionsListed($this, 1000, fn (Company $company, string $room) => discountOptionsQuote($company, $room, $content()));
+
+    expect($card['answer_options'])->toBe($options);
+})->with([
+    'plátce, 21 % a 12 %, převodem' => [fn () => discountOptionsPayer('net'), ['Po slevě 10 %: 8 631 Kč s DPH', 'Po slevě 5 %: 9 110,50 Kč s DPH', 'Bez slevy: 9 590 Kč s DPH']],
+    'plátce, 21 % a 12 %, hotově' => [fn () => discountOptionsPayer('net', PaymentMethod::Cash), ['Po slevě 10 %: 8 631 Kč s DPH', 'Po slevě 5 %: 9 111 Kč s DPH', 'Bez slevy: 9 590 Kč s DPH']],
+    'plátce, ceny s daní' => [fn () => discountOptionsPayer('gross'), ['Po slevě 10 %: 7 200 Kč s DPH', 'Po slevě 5 %: 7 600 Kč s DPH', 'Bez slevy: 8 000 Kč s DPH']],
+    'přenesená daňová povinnost: daň odvede zákazník' => [fn () => discountOptionsContent([['Pokládka vinylu', '20.000', 35000, 'reverse_charge_92e', null]]), ['Po slevě 10 %: 6 300 Kč bez DPH', 'Po slevě 5 %: 6 650 Kč bez DPH', 'Bez slevy: 7 000 Kč bez DPH']],
+    'tři položky po 333,33 Kč: sleva se zaokrouhlí u každé' => [fn () => discountOptionsContent(array_fill(0, 3, ['Montáž', '1.000', 33333, 'non_payer', null])), ['Po slevě 10 %: 900 Kč', 'Po slevě 5 %: 949,98 Kč', 'Bez slevy: 999,99 Kč']],
+]);
+
+it('volby jsou z poslední odeslané verze: koncept nad ní je nemění, odeslaná druhá verze ano', function (bool $send, array $options) {
+    [, , $card] = discountOptionsListed($this, 1000, function (Company $company, string $room) use ($send) {
+        $id = discountOptionsQuote($company, $room);
+        discountOptionsRevise($company, $id, $send);
+
+        return $id;
+    });
+
+    expect($card['answer_options'])->toBe($options);
+})->with([
+    'koncept verze 2' => [false, ['Po slevě 10 %: 6 300 Kč', 'Po slevě 5 %: 6 650 Kč', 'Bez slevy: 7 000 Kč']],
+    'odeslaná verze 2' => [true, ['Po slevě 10 %: 9 000 Kč', 'Po slevě 5 %: 9 500 Kč', 'Bez slevy: 10 000 Kč']],
+]);
+
+it('čeká karta se slevou a odejde nová verze nabídky: řemeslník dostane novou kartu s novými částkami', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+    $id = discountOptionsQuote($company, $room);
+    $claims = [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 1000, 'quote_id' => $id]];
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', $claims)]);
+    Turns::run($company, $room);
+    discountOptionsRevise($company, $id, send: true);
+    Rooms::sms($company, '+420777123456', 'A jak je to se slevou?');
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', $claims)]);
+
+    Turns::run($company, $room);
+
+    expect(array_map(fn (array $handoff) => array_column($handoff['payload']['discount_options'], 'payable'), Turns::handoffs($company)))
+        ->toBe([[630000, 665000, 700000], [900000, 950000, 1000000]]);
+});
+
+it('volby nejsou z nabídky, jejíž částku zákazníkovi nejde říct', function (Closure $quote) {
+    [, , $card] = discountOptionsListed($this, 1000, $quote);
+
+    expect($card['answer_options'])->toBe([])
+        ->and($card['payload'])->not->toHaveKey('discount_options');
+})->with([
+    'uložené součty verze nesedí s výpočtem' => [fn (Company $company, string $room) => discountOptionsQuote($company, $room, draft: function (string $id) use ($company) {
+        expect(CompanyActions::run($company, new RunStatement("update quote_revisions set totals = jsonb_set(totals, '{payable}', '1') where quote_id = ?", [$id]))->ok())->toBeTrue();
+    })],
+    'nabídka jiného zákazníka' => [fn (Company $company, string $room) => discountOptionsQuote($company, $room, person: People::create($company, 'Jana Dvořáková', '602111222'))],
+    'odmítnutá' => [function (Company $company, string $room) {
+        $id = discountOptionsQuote($company, $room);
+        CompanyActions::run($company, new RunStatement('update quotes set state = ? where id = ?', ['declined', $id]));
+
+        return $id;
+    }],
+    'po dni platnosti' => [function (Company $company, string $room) {
+        $id = discountOptionsQuote($company, $room);
+        test()->travelTo(CarbonImmutable::parse('2026-12-06 08:00', 'Europe/Prague'));
+
+        return $id;
+    }],
+]);
+
 it('sleva bez nabídky volby nemá: řemeslník odpoví vlastními slovy', function () {
-    [, , $card] = discountOptionsListed($this, 1000, withQuote: false);
+    [, , $card] = discountOptionsListed($this, 1000, fn () => null);
 
     expect($card['answer_options'])->toBe([])
         ->and($card['payload'])->not->toHaveKey('discount_options');
@@ -154,15 +257,45 @@ it('reklamace vedle ceny: zákazník dostane jen šablonu předání, slova Bár
         ->and(ReplyTurns::checkCalls($model))->toBe([]);
 })->with(['bez povolení' => false, 's povolením' => true]);
 
+it('reklamace se slevou a cenou v jedné odpovědi: jen šablona a jedna karta reklamace, kontrola se nevolá', function () {
+    $company = Companies::create('Hájek podlahy');
+    $room = ReplyTurns::room($company);
+    GrantedAreas::install(true);
+    $price = ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($company), 'quantity' => 12];
+    $discount = ['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 3000, 'quote_id' => null];
+    $complaint = ['kind' => 'handoff', 'topic_kind' => 'complaint', 'requested_discount_bp' => null, 'quote_id' => null];
+    $model = FakeModel::swap([ReplyTurns::call('Mrzí mě to, je to naše chyba. Vyjde to orientačně {claim:1}, {claim:2} a {claim:3}.', [$price, $discount, $complaint])]);
+
+    Turns::run($company, $room);
+
+    expect(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and(Turns::handoffs($company))->toHaveCount(1)
+        ->and(Turns::handoffs($company)[0]['payload'])->toMatchArray(['topic_kind' => 'complaint', 'customer_notified' => true])
+        ->and(CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->count()))->toBe(0)
+        ->and(ReplyTurns::checkCalls($model))->toBe([]);
+});
+
+it('témata předání jsou přesně témata rozhodnutí a téma, které registr nezná, text Báry nepustí', function () {
+    $names = app(HandoffTopics::class)->names();
+    $topics = DecisionTopic::TOPICS;
+    sort($names);
+    sort($topics);
+
+    expect($names)->toBe($topics)
+        ->and(app(HandoffClaim::class)->withholdsReply(['topic_kind' => 'unknown_topic']))->toBeTrue();
+});
+
 it('volby slevy v obsahu předání drží tvar', function (mixed $options) {
     $payload = ['kind' => 'handoff', 'reason' => 'no_customer_reply', 'after_input_id' => null, 'last_input_id' => '0190a0a0-0000-7000-8000-000000000001', 'pending_tools' => [], 'customer_notified' => true];
 
     expect(fn () => (new HandoffContent)->validate([...$payload, 'discount_options' => $options], 'invalid'))->toThrow(Rejection::class);
 })->with([
-    'není seznam' => [['a' => ['discount_bp' => 0, 'payable' => 100, 'currency' => 'CZK']]],
-    'sleva přes sto procent' => [[['discount_bp' => 10001, 'payable' => 100, 'currency' => 'CZK']]],
-    'záporná sleva' => [[['discount_bp' => -1, 'payable' => 100, 'currency' => 'CZK']]],
-    'částka jako text' => [[['discount_bp' => 0, 'payable' => '100', 'currency' => 'CZK']]],
-    'pole navíc' => [[['discount_bp' => 0, 'payable' => 100, 'currency' => 'CZK', 'label' => 'x']]],
-    'bez měny' => [[['discount_bp' => 0, 'payable' => 100]]],
+    'není seznam' => [['a' => ['discount_bp' => 0, 'payable' => 100, 'currency' => 'CZK', 'tax_note' => '']]],
+    'sleva přes sto procent' => [[['discount_bp' => 10001, 'payable' => 100, 'currency' => 'CZK', 'tax_note' => '']]],
+    'záporná sleva' => [[['discount_bp' => -1, 'payable' => 100, 'currency' => 'CZK', 'tax_note' => '']]],
+    'částka jako text' => [[['discount_bp' => 0, 'payable' => '100', 'currency' => 'CZK', 'tax_note' => '']]],
+    'pole navíc' => [[['discount_bp' => 0, 'payable' => 100, 'currency' => 'CZK', 'tax_note' => '', 'label' => 'x']]],
+    'bez měny' => [[['discount_bp' => 0, 'payable' => 100, 'tax_note' => '']]],
+    'bez poznámky k dani' => [[['discount_bp' => 0, 'payable' => 100, 'currency' => 'CZK']]],
+    'poznámka k dani jako číslo' => [[['discount_bp' => 0, 'payable' => 100, 'currency' => 'CZK', 'tax_note' => 21]]],
 ]);

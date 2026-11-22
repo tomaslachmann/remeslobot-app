@@ -46,16 +46,18 @@ final readonly class ReplyHandoff
      * Věc necháváme na řemeslníkovi a nic jiného zákazníkovi neříkáme: řeší se před složením odpovědi,
      * text modelu nikam nejde, kontrola ani místnost „mluvím jen já“ se ho netýkají. Tak dopadne samotné
      * předání i předání, u kterého modul druhu text Báry nepustí ani vedle jiných tvrzení
-     * ({@see HandsOff::withholdsReply()}, #64). `null` = odpověď pokračuje do {@see ReplyDraft::compose()},
-     * tam se opraví i víc předání v jedné odpovědi.
+     * ({@see HandsOff::withholdsReply()}, #64): to se předá šablonou bez ohledu na počet předání, aby model
+     * nedostal radu jedno vybrat a reklamaci nezahodil; ostatní předání i tvrzení odpadnou s textem.
+     * `null` = odpověď pokračuje do {@see ReplyDraft::compose()}, tam se opraví i víc předání v jedné odpovědi.
      */
     public function handedOff(ToolCall $call, ToolRun $run): ?ToolOutcome
     {
         $resolved = $this->claims($call, $run->turn);
-        $topics = $this->handoffs($resolved, $run->turn);
-        $alone = count($resolved) === 1 || $this->replyClaims->withheld($resolved) !== [];
+        $withheld = $this->replyClaims->withheld($resolved);
+        $topics = $this->handoffs($withheld ?: $resolved, $run->turn);
+        $alone = $withheld !== [] || (count($resolved) === 1 && count($topics) === 1);
 
-        return count($topics) === 1 && $alone ? $this->handOff($call, $run, $topics[0]) : null;
+        return $alone ? $this->handOff($call, $run, $topics[0]) : null;
     }
 
     /**

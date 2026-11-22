@@ -25,15 +25,24 @@ final readonly class PendingResolutions
     /** Nejstarší čekající karta řešení srážky, která nese termín `$appointmentId` nebo `$otherId`; ve firmě z kontextu. */
     public function of(string $appointmentId, string $otherId): ?Proposal
     {
-        $ids = [$appointmentId, $otherId];
+        return self::carrying($appointmentId, $otherId)->where('status', ProposalStatus::Pending->value)->orderBy('created_at')->first();
+    }
 
-        return Proposal::query()
-            ->where('type', 'question')
-            ->where('status', ProposalStatus::Pending->value)
-            ->where('payload->kind', CollisionResolutionContent::NAME)
-            ->where(fn (Builder $query) => $query->whereIn('payload->appointment_id', $ids)->orWhereIn('payload->other_appointment_id', $ids))
-            ->orderBy('created_at')
-            ->first();
+    /**
+     * Řeší srážku termínů `$appointmentId` a `$otherId` karta? Čekající karta, nebo karta, se kterou řemeslník souhlasil
+     * a jejíž řešení exekutor ještě nevyřídil (`settled_at` je prázdné): provádí ho konzument logu (`ProposalExecutor`)
+     * až po odpovědi, takže mezi souhlasem a prvním krokem srážka ještě stojí, ale je rozhodnutá (review #1345, kolo 2,
+     * L1). Stažená, odmítnutá ani vyřízená karta srážku neřeší; vyřízené řešení srážku samo ukončí, a když selhalo,
+     * srážka stojí dál (kolo 1, L2). Ve firmě z kontextu.
+     */
+    public function resolving(string $appointmentId, string $otherId): bool
+    {
+        return self::carrying($appointmentId, $otherId)
+            ->where(fn (Builder $query) => $query->where('status', ProposalStatus::Pending->value)->orWhere(fn (Builder $query) => $query
+                ->where('status', ProposalStatus::Answered->value)
+                ->where('answer->option', CollisionResolutionContent::ACCEPT)
+                ->whereNull('settled_at')))
+            ->exists();
     }
 
     /**
@@ -51,5 +60,20 @@ final readonly class PendingResolutions
         if ($card !== null) {
             throw new Rejection(RaiseProposal::ALREADY_PENDING, 'K jednomu z těch termínů už čeká karta řešení srážky.', ['pending_proposal_id' => $card->id]);
         }
+    }
+
+    /**
+     * Karty řešení srážky, které nesou termín `$appointmentId` nebo `$otherId` (kterýkoli z obou, viz popis třídy).
+     *
+     * @return Builder<Proposal>
+     */
+    private static function carrying(string $appointmentId, string $otherId): Builder
+    {
+        $ids = [$appointmentId, $otherId];
+
+        return Proposal::query()
+            ->where('type', 'question')
+            ->where('payload->kind', CollisionResolutionContent::NAME)
+            ->where(fn (Builder $query) => $query->whereIn('payload->appointment_id', $ids)->orWhereIn('payload->other_appointment_id', $ids));
     }
 }

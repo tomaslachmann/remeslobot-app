@@ -23,6 +23,7 @@ use Tests\Support\CompanyActions;
  * | zákazník přes odkaz nabídku odmítl | řádek `appointment.released` s důvodem, aktérem a větou pro řemeslníka; termín mezi otevřenými chybí |
  * | řemeslník nabídne termín nebo zamítne podržení zákazníka | řádek bez věty „Zákazník…“; podržení zákazníka větu má |
  * | podržení uvolněné po vráceném přiřazení | řádek uvolnění chybí (Hlídače nebudí) |
+ * | tři nabídky na jedné zakázce | zakázka zákazníka se kvůli podnětu čte jednou, ne u každé události |
  * | událost starší než 14 dní | chybí |
  * | složka firmy | část `appointment_changes` nemá |
  */
@@ -101,6 +102,20 @@ it('podržení uvolněné po vráceném přiřazení ve složce jako uvolnění 
 
     expect($this->scene->events('appointment.released'))->toHaveCount(1)
         ->and(array_column(changesOf($this->scene, CueSubject::ROOM, $this->room), 'event'))->toBe(['appointment.requested']);
+});
+
+it('subjekt podnětu se ve složce zjišťuje jednou na typ a zakázku, ne u každé události (review #1329 kolo 2, L1)', function () {
+    foreach (['2026-11-11 09:00', '2026-11-12 09:00', '2026-11-13 09:00'] as $start) {
+        $this->scene->held($this->scene->tradesman(), Appointments::slot($start));
+    }
+    DB::enableQueryLog();
+
+    $changes = changesOf($this->scene, CueSubject::ROOM, $this->room);
+    $lookups = array_filter(DB::getQueryLog(), fn (array $query) => str_starts_with($query['query'], 'select "customer_person_id" from "jobs"'));
+    DB::disableQueryLog();
+
+    expect($changes)->toHaveCount(3)
+        ->and($lookups)->toHaveCount(1);
 });
 
 it('událost starší než 14 dní ve složce není a složka firmy postřehy o termínech nemá', function () {

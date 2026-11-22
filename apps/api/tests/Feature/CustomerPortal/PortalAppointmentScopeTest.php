@@ -2,11 +2,19 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
+use App\Domain\Actions\Outcome;
+use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Appointments\Actions\WithdrawHeldTime;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\CustomerPortal\CustomerPortalServiceProvider;
+use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\CustomerPortal\PortalLinks;
+use App\Domain\CustomerPortal\Steps\PortalStep;
+use App\Domain\CustomerPortal\Steps\PortalStepInput;
+use App\Domain\CustomerPortal\Steps\PortalSteps;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -114,3 +122,35 @@ it('zakázku stropu a akce porovná bez ohledu na velikost písmen v ID', functi
         ->and($ceiling->onJob($job)->jobRefusal(fn () => (string) Str::uuid7())?->reasonCode)->toBe(VerdictCeiling::OUTSIDE_SCOPE)
         ->and($ceiling->jobRefusal(fn () => throw new LogicException('Strop bez zakázky se na zakázku akce neptá.')))->toBeNull();
 });
+
+it('krok z registru dostane aktéra odkazu se stropem zakázky a zákazníka odkazu', function (bool $viaContact) {
+    $scene = Appointments::scene();
+    $recipient = portalRecipient($scene, $viaContact);
+    $token = app(PortalLinks::class)->issue($scene->tradesman(), $scene->jobId, $recipient);
+    // Testovací krok jen v registru tohoto testu: zapamatuje si aktéra, kterého mu jádro portálu předalo.
+    $step = new class implements PortalStep
+    {
+        public ?Actor $actor = null;
+
+        public function name(): string
+        {
+            return 'test_record_actor';
+        }
+
+        public function run(Actor $actor, PortalLink $link, PortalStepInput $input): Result
+        {
+            $this->actor = $actor;
+
+            return new Result(Outcome::Ok, null);
+        }
+    };
+    app()->instance('test.portal_step', $step);
+    app()->tag(['test.portal_step'], CustomerPortalServiceProvider::STEPS);
+    app()->forgetInstance(PortalSteps::class);
+
+    test()->post("/p/{$token}", ['step' => 'test_record_actor', 'subject' => (string) Str::uuid7(), 'key' => (string) Str::uuid7(), 'version' => 1])->assertRedirect();
+
+    expect([$step->actor?->kind, $step->actor?->id, $step->actor?->companyId])->toBe([ActorKind::CustomerLink, $recipient, $scene->company->id])
+        ->and([$step->actor?->ceiling?->limit, $step->actor?->ceiling?->personId, $step->actor?->ceiling?->jobId])
+        ->toBe([Verdict::Execute, $scene->customerId, $scene->jobId]);
+})->with(['zákazník' => [false], 'kontaktní osoba' => [true]]);

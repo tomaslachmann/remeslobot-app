@@ -1,6 +1,6 @@
 <?php
 
-// Texty stránky termínu v portálu (#35). Karta podle stavu termínu, skončený termín podle stavu a důvodu
+// Texty stránky termínu v portálu (#35) a dotazu k nabídce (#274). Karta podle stavu termínu, skončený termín podle stavu a důvodu
 // konce (`<stav>_<důvod>`), když pro důvod vlastní text je. `:when` je čas termínu, `:deadline` jeho lhůta.
 // Odmítnutí kroku podle kódu odmítnutí akce: zákazník nikdy nevidí důvod psaný pro parťáka nebo řemeslníka
 // a nedozví se nic o jiných termínech řemeslníka.
@@ -33,6 +33,13 @@ return [
             'text' => 'Termín :when je zrušený.',
         ],
     ],
+    'quote' => [
+        'question' => [
+            'title' => 'Máte k nabídce dotaz?',
+            'label' => 'Napište, na co se chcete zeptat',
+            'send' => 'Mám dotaz',
+        ],
+    ],
     'rejection' => [
         'default' => 'Tenhle krok se nepodařil. Zkuste to prosím znovu, nebo napište řemeslníkovi.',
         'conflict' => 'Termín se mezitím změnil. Podívejte se prosím, jak vypadá teď.',
@@ -48,5 +55,7 @@ return [
         'invalid_times' => 'Vybraný čas se nepodařilo přečíst. Vyberte ho prosím znovu.',
         'stale_page' => 'Stránka je zastaralá. Zkuste to prosím znovu.',
         'job_closed' => 'Zakázka už je uzavřená. Napište prosím řemeslníkovi.',
+        'invalid_text' => 'Dotaz se nepodařilo přečíst. Zkraťte ho prosím, nebo ho napište znovu.',
+        'question_not_received' => 'Dotaz se nepodařilo odeslat. Napište prosím řemeslníkovi.',
     ],
 ];

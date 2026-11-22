@@ -76,6 +76,10 @@ const TOOL_ARGUMENTS = [
     'notify_tradesman' => ['text'],
     // Jen Hlídač (#352): termíny srážky jsou ID agregátů ve firmě tahu, žádné ID místnosti; karta jde na subjekt tahu.
     'propose_collision_resolution' => ['appointment_id', 'other_appointment_id', 'other_time', 'other_time.ends_at', 'other_time.starts_at', 'reason'],
+    // Jen režim řemeslníka (#1113): oba lidé jsou ID nebo adresy `people/…`, které `PersonTargets::byId` čte ve firmě
+    // tahu (cizí firma pod RLS nikoho neurčí, staré ID sloučeného vede na výsledného); místnost ani zákazníka neurčují
+    // (`person()` vrací `null`), karta jde do rozhovoru tahu a sloučí až řemeslník po schválení.
+    'propose_person_merge' => ['from_person_id', 'into_person_id'],
     // Místnost je subjekt tahu (#478); `clues` jsou jen vodítko pro kontrolu stranou.
     'propose_room_assignment' => ['clues'],
     // Jen režim řemeslníka (#261): člověka nebo zakázku rozsahu ověří kód ve firmě tahu; návrh jde do jeho rozhovoru.

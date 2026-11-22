@@ -5,25 +5,47 @@ namespace Tests\Support\Documents;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Issuance\DocumentContent;
+use App\Domain\Documents\Totals\DocumentTotals;
+use App\Domain\Documents\Totals\LineItem;
+use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
+use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\LocalDate;
+use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Actions\RunStatement;
-use Tests\Support\Actions\TakeDocumentNumber;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use UnexpectedValueException;
 
 /**
- * Harness pro testy dokladů. Vystavení tu jen vezme číslo z řady a zapíše ho k dokladu ({@see self::issue()});
- * snapshot a pečeť přidá skutečná akce vystavení (#48 části B a C).
+ * Harness pro testy dokladů. Vystavení tu běží skutečným `Issuance` s pevným obsahem ({@see self::issue()});
+ * vystavení z diktátu akcí `IssueDocument` má {@see Issuing}.
  */
 final class DocumentDrafts
 {
-    /** Zakázka nového zákazníka; další zakázka ve firmě potřebuje jiný telefon. */
-    public static function job(Company $company, string $phone = '777123456'): string
+    /** Sloupce úplného vystaveného dokladu na konci řetězu pečetí jako výrazy SQL ({@see self::issued()}). */
+    private const array ISSUED = [
+        'state' => "'issued'",
+        'issued_at' => 'now()',
+        'taxable_date' => 'current_date',
+        'price_basis' => "'net'",
+        'supplier_snapshot' => "'{}'",
+        'buyer_snapshot' => "'{}'",
+        'totals' => "'{}'",
+        'seal_no' => '(select coalesce(max(seal_no), 0) + 1 from documents)',
+        'seal_hash' => "repeat('a', 64)",
+        'prev_seal_hash' => '(select seal_hash from documents where seal_no is not null order by seal_no desc limit 1)',
+    ];
+
+    private static int $phones = 0;
+
+    /** Zakázka nového zákazníka; bez telefonu dostane každá jiný. */
+    public static function job(Company $company, ?string $phone = null): string
     {
-        return Jobs::create($company, People::create($company, 'Jan Novák', $phone));
+        return Jobs::create($company, People::create($company, 'Jan Novák', $phone ?? '7771'.str_pad((string) ++self::$phones, 5, '0', STR_PAD_LEFT)));
     }
 
     /** Koncept typu `$type` u zakázky `$job`, bez ní u nové zakázky. */
@@ -39,42 +61,54 @@ final class DocumentDrafts
         return CompanyContext::run($company->id, fn () => Document::query()->findOrFail($id));
     }
 
-    /** Vezme další číslo z řady typu `$type` a roku `$year`, jako by doklad vystavil. */
-    public static function take(Company $company, string $type = InvoiceType::NAME, int $year = 2026): int
+    /** Vystaví novou fakturu u nové zakázky a vrátí její číslo: další číslo řady faktur letošního roku firmy. */
+    public static function take(Company $company): int
     {
-        return self::taken($company, $type, $year)['number'];
+        return self::issue($company, self::create($company));
     }
 
-    /** Vezme číslo z řady typu dokladu a zapíše ho k dokladu jako vystavení; vrátí číslo. */
-    public static function issue(Company $company, string $id, int $year = 2026): int
+    /** Vystaví koncept s pevným obsahem ({@see self::content()}); vrátí číslo z řady. */
+    public static function issue(Company $company, string $id): int
     {
-        $taken = self::taken($company, self::load($company, $id)->doc_type, $year);
-        CompanyActions::run($company, new RunStatement(
-            "update documents set state = 'issued', series_id = ?, number = ?, issued_at = now() where id = ?",
-            [$taken['series_id'], $taken['number'], $id],
-        ));
+        $result = CompanyActions::run($company, new IssueDocumentContent($id));
+        $number = $result->data['number'] ?? null;
 
-        return $taken['number'];
+        return is_int($number) ? $number : throw new UnexpectedValueException('Doklad se nevystavil: '.$result->reason);
     }
 
     /**
-     * Řada a číslo, které vystavení dostalo.
+     * Přiřazení pro `update documents set …`, kterým příkaz SQL udělá z konceptu vystavený doklad mimo cestu
+     * vystavení: zkouška pojistek databáze. Řadu a číslo doplní test, výchozí výrazy přepíše v `$columns`.
      *
-     * @return array{series_id: string, number: int}
+     * @param  array<string, string>  $columns  sloupec → výraz SQL
      */
-    public static function taken(Company $company, string $type = InvoiceType::NAME, int $year = 2026): array
+    public static function issued(array $columns): string
     {
-        $result = CompanyActions::run($company, new TakeDocumentNumber($type, $year));
-        if (! $result->ok()) {
-            throw new UnexpectedValueException("Číslo z řady {$type} nevzniklo: {$result->reason}");
-        }
-        /** @var array{series_id: string, number: int} $taken */
-        $taken = $result->data;
+        $columns = [...self::ISSUED, ...$columns];
 
-        return $taken;
+        return implode(', ', array_map(fn (string $column, string $value) => "{$column} = {$value}", array_keys($columns), $columns));
     }
 
-    /** Položka dokladu zapsaná přímo do tabulky; zápis položek akcí přidá #48 část B. */
+    /** Obsah s jednou položkou neplátce: 20 m² po 350 Kč. */
+    public static function content(): DocumentContent
+    {
+        $line = new LineItem('20.000', 35000, 'non_payer');
+        $date = LocalDate::fromString('2026-11-05');
+
+        return new DocumentContent([[
+            'name' => 'Pokládka vinylu',
+            'quantity' => $line->quantity,
+            'unit' => 'square_metre',
+            'unit_price' => $line->unitPrice,
+            'vat_code' => null,
+            'vat_mode' => $line->vatMode,
+            'vat_rate_bp' => 0,
+            'origin' => 'said',
+            'price_list_item_id' => null,
+        ]], DocumentTotals::compute([$line], 'net', $date, PaymentMethod::Cashless, new VatRateSchedule([])), 'net', $date);
+    }
+
+    /** Položka dokladu zapsaná přímo do tabulky, mimo cestu vystavení. */
     public static function addLine(Company $company, string $id, int $position = 1): void
     {
         CompanyActions::run($company, new RunStatement(
@@ -87,7 +121,6 @@ final class DocumentDrafts
     public static function issuedWithLine(Company $company): string
     {
         $id = self::create($company);
-        self::addLine($company, $id);
         self::issue($company, $id);
 
         return $id;

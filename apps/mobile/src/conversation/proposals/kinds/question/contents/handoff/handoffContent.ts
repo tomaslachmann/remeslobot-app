@@ -30,8 +30,9 @@ const sentenceOf: SentenceOf = (payload) => {
 
 /**
  * Předání: parťák tah nedokončil a řemeslník to musí vzít na sebe. Věta říká, o co jde (poslední
- * zpráva v kartě to říct nemusí, třeba „díky“). Server posílá odkazy a kód důvodu, možnosti žádné;
- * odpovídá se vlastními slovy. Pod větou karta, kdo a co chtěl (#645), když
+ * zpráva v kartě to říct nemusí, třeba „díky“). Server posílá odkazy a kód důvodu; odpovídá se vlastními
+ * slovy. U slevy z odeslané nabídky server pošle i možnosti s částkou, které složil („Po slevě 10 %: 6 300 Kč“,
+ * „Bez slevy: 7 000 Kč“, #64): karta je ukáže tak, jak přišly, a ťuknutí je odpověď. Pod větou karta, kdo a co chtěl (#645), když
  * ji výpis nese (`customer_message`); bez ní jen věta. Celou zkrácenou zprávu najde v místnosti, kam
  * vede „Otevřít místnost“ pod kartou (`ProposalCard`); `customer_message` chodí jen u návrhu z místnosti.
  * Když zákazník k předané věci nedostane šablonu předání (`customer_notified: false`), věta navíc pod
@@ -39,11 +40,10 @@ const sentenceOf: SentenceOf = (payload) => {
  * řemeslníka), chybějící příznak nic netvrdí; v obou případech věta navíc není.
  * TODO(#184): „Napíšu sám“, otevření místnosti rovnou s psaním.
  * TODO(#731): kartu předání zavře server, pole pro odpověď se nepřidává.
- * TODO(#64): volby slevy s částkami.
  */
 export const handoffContent: QuestionContent<'handoff'> = (payload, references) => ({
   sentence: sentenceOf(payload),
   ...(payload.customer_notified === false && references.room_id !== null ? { note: texts.customerWithoutReply } : {}),
   ...(references.customer_message ? { widget: customerMessageCard(references.customer_message, proposalPerson(references)) } : {}),
-  labelOf: () => undefined,
+  labelOf: (option) => option,
 });

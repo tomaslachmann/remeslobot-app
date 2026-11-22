@@ -15,6 +15,7 @@ use App\Domain\Proposals\Events\AnswerRelayRequested;
 use App\Domain\Proposals\Events\ProposalAnswered;
 use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\RelayedAnswers;
 use App\Domain\Proposals\SettlementOutcome;
 
 /**
@@ -22,7 +23,7 @@ use App\Domain\Proposals\SettlementOutcome;
  * odpovědi v rozhovoru (#731, událost `AnswerRelayRequested` znamená slib), nebo řemeslník odpověděl na kartu,
  * kterou položila kvůli zákazníkovi, rychlým tlačítkem (#810) nebo vlastními slovy (#827), u karty s příkazem
  * až po jeho provedení (potvrzený jiný čas podržení, #1073)
- * ({@see CustomerFollowUp::relaysAnswer()}). Zavření s „nic mu nepiš“ žádný tah nespustí (#616, #731;
+ * ({@see RelayedAnswers::toCustomer()}). Zavření s „nic mu nepiš“ žádný tah nespustí (#616, #731;
  * zakladatel 8. 11. 2026: „Respektovat (Recommended)“).
  *
  * Job jde do fronty v transakci konzumenta spolu s kurzorem, stejně jako {@see RoomTurnTrigger}:
@@ -32,7 +33,7 @@ use App\Domain\Proposals\SettlementOutcome;
  */
 final readonly class FollowUpTrigger implements Consumer
 {
-    public function __construct(private CustomerFollowUp $followUps, private UnrelayedAnswer $unrelayed) {}
+    public function __construct(private CustomerFollowUp $followUps, private UnrelayedAnswer $unrelayed, private RelayedAnswers $relayed) {}
 
     public function name(): string
     {
@@ -89,7 +90,7 @@ final readonly class FollowUpTrigger implements Consumer
     /** Předává karta odpověď a je na to teď ta správná chvíle (po odpovědi, nebo po provedení příkazu)? */
     private function relayedNow(Proposal $proposal, bool $settled): bool
     {
-        return $this->followUps->relaysAnswer($proposal) && $this->followUps->waitsForCommand($proposal) === $settled
+        return $this->relayed->toCustomer($proposal) && $this->followUps->waitsForCommand($proposal) === $settled
             && (! $settled || $proposal->outcome === SettlementOutcome::Answered);
     }
 

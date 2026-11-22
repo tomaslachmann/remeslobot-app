@@ -1181,14 +1181,15 @@ export interface paths {
         /**
          * Přihlášení či registrace (telefon s kódem z SMS, Apple, Google)
          * @description Telefon posílá `phone` a `code` (kód z `/auth/phone/code`), Apple a Google `id_token`.
-         *     Nový uživatel může poslat rod (`gender`: `female`, `male`); bez něj ho doplní model na pozadí.
+         *     Nový uživatel musí poslat rod (`gender`: `female`, `male`), jinak dostane `gender_required`;
+         *     přihlášení existujícího uživatele rod nežádá.
          *     Musí poslat všechny souhlasy s verzí a otiskem znění, které viděl, a verzi
          *     a otisk textů obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.
          *     Dokumenty k přečtení, které obrazovka registrace nabídla odkazem (`documents`) a které si
          *     uživatel otevřel (`opened_documents`), pošle s verzí a otiskem znění; server zapíše jejich
          *     zobrazení a registraci kvůli nim neodmítne.
-         *     Když znění není aktuální, dostane `consents_outdated` a má ho načíst znovu. V obou
-         *     případech kód z SMS platí dál; registrace založí i firmu s ním jako vlastníkem (201). Po registraci
+         *     Když znění není aktuální, dostane `consents_outdated` a má ho načíst znovu. Ve všech
+         *     třech případech kód z SMS platí dál; registrace založí i firmu s ním jako vlastníkem (201). Po registraci
          *     přes Apple či Google chybí telefon (`missing`). Pět špatných kódů zamkne číslo na
          *     15 minut (`locked`, `Retry-After`). Apple a Google posílají i `nonce` z `/auth/nonce`.
          *     Zařízení, které patří jinému přihlášenému uživateli, vrací `device_taken`; aplikace pak
@@ -1928,6 +1929,12 @@ export interface components {
                     origin: "said" | "observed" | "onboarding" | "from_customer";
                     remembered_at: string;
                 }[];
+                agreements: {
+                    id: string;
+                    sentence: string;
+                    scope: string;
+                    agreed_at: string;
+                }[];
             };
         };
         /** LookupResource */
@@ -2151,6 +2158,14 @@ export interface components {
                 requested_discount_bp?: number | null;
                 /** Format: uuid */
                 quote_id?: string | null;
+                /** Format: uuid */
+                quote_revision_id?: string | null;
+                discount_options?: {
+                    discount_bp: number;
+                    payable: number;
+                    currency: string;
+                    tax_note: string;
+                }[];
             } | {
                 /** @enum {string} */
                 kind: "appointment_request" | "appointment_unconfirmed";

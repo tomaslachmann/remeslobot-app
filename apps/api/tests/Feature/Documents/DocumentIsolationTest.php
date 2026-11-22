@@ -2,6 +2,8 @@
 
 use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Actions\DeleteDocumentDraft;
+use App\Domain\Documents\Actions\IssueDocument;
+use App\Domain\Documents\Document;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Support\Tenancy\CompanyContext;
@@ -13,6 +15,7 @@ use Tests\Support\Actions\RunStatement;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\Issuing;
 
 const DOCUMENT_TABLES = ['number_series', 'documents', 'document_lines'];
 
@@ -30,6 +33,19 @@ it('cizí doklad ani zakázku žádná akce nepřečte ani nezmění: vrátí 40
     'smazání cizího dokladu' => [fn ($id) => new DeleteDocumentDraft($id, 1)],
 ]);
 
+it('vystavení nepřečte doklad ani diktát cizí firmy: vrátí 404', function () {
+    [$a, $b] = Companies::two();
+    $own = DocumentDrafts::create($a);
+    $foreign = Issuing::dictation($b, ['r1' => Issuing::freeRow()]);
+    $foreignDraft = DocumentDrafts::create($b);
+
+    expect(fn () => Issuing::run($a, new IssueDocument($own, 1, $foreign, [], 280000, str_repeat('0', 64))))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => Issuing::run($a, Issuing::input($a, $foreignDraft, Issuing::dictation($a, ['r1' => Issuing::freeRow()]), [], 280000)))->toThrow(ModelNotFoundException::class)
+        ->and(DocumentDrafts::load($b, $foreignDraft)->state)->toBe(Document::DRAFT)
+        ->and(DocumentDrafts::load($a, $own)->state)->toBe(Document::DRAFT)
+        ->and(DocumentDrafts::count($a, 'number_series'))->toBe(0);
+});
+
 it('RLS skryje všechny nové tabulky cizí firmě i bez kontextu', function (string $table) {
     [$a, $b] = Companies::two();
     DocumentDrafts::issuedWithLine($a);
@@ -45,16 +61,18 @@ it('složené klíče odmítnou vazbu na zakázku, řadu, doklad i položku cen�
     [$a, $b] = Companies::two();
     $foreign = DocumentDrafts::issuedWithLine($b);
     $own = DocumentDrafts::create($a);
+    DocumentDrafts::addLine($a, $own);
     [$sql, $bindings] = $statement($a, $b, $foreign, $own);
 
-    expect(fn () => CompanyActions::run($a, new RunStatement($sql, $bindings)))->toThrow(QueryException::class, 'foreign key');
+    // Cizí klíč databáze („foreign key constraint“) i trigger položky, který cizí doklad nenajde („Foreign key violation“).
+    expect(fn () => CompanyActions::run($a, new RunStatement($sql, $bindings)))->toThrow(QueryException::class, 'oreign key');
 })->with([
     'doklad u cizí zakázky' => [fn ($a, $b, $foreign) => [
         "insert into documents (id, company_id, job_id, doc_type) values (?, ?, ?, 'invoice')",
         [(string) Str::uuid7(), $a->id, DocumentDrafts::load($b, $foreign)->job_id],
     ]],
     'číslo z cizí řady' => [fn ($a, $b, $foreign, $own) => [
-        "update documents set state = 'issued', series_id = ?, number = 1, issued_at = now() where id = ?",
+        'update documents set '.DocumentDrafts::issued(['series_id' => '?', 'number' => '1']).' where id = ?',
         [DocumentDrafts::load($b, $foreign)->series_id, $own],
     ]],
     'odkaz na cizí doklad' => [fn ($a, $b, $foreign, $own) => [
@@ -70,14 +88,17 @@ it('složené klíče odmítnou vazbu na zakázku, řadu, doklad i položku cen�
 it('mimo Actions::run nelze měnit data dokladů ani v kontextu správné firmy', function (string $table, string $assignment) {
     $company = Companies::create('Hájek');
     DocumentDrafts::issuedWithLine($company);
+    // Koncept: změnu vystaveného dokladu by dřív než RLS odmítl trigger neměnnosti.
+    $draft = DocumentDrafts::create($company);
+    DocumentDrafts::addLine($company, $draft);
 
-    expect(fn () => CompanyContext::run($company->id, fn () => DB::statement("update {$table} set {$assignment}")))
+    expect(fn () => CompanyContext::run($company->id, fn () => DB::statement("update {$table} set {$assignment}", $table === 'number_series' ? [] : [$draft])))
         ->toThrow(QueryException::class, 'row-level security');
 })->with([
     // Posun o jedna projde triggerem řady, takže odmítne až RLS.
     ['number_series', 'next_no = next_no + 1'],
-    ['documents', 'updated_at = now()'],
-    ['document_lines', "name = 'Změna'"],
+    ['documents', 'updated_at = now() where id = ?'],
+    ['document_lines', "name = 'Změna' where document_id = ?"],
 ]);
 
 it('bez firemního kontextu nelze vložit řádek do žádné nové tabulky', function (string $table) {

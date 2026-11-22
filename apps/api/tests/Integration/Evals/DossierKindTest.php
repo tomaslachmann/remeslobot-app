@@ -47,3 +47,17 @@ it('podnět se seeduje jako poslední, nad hotovou složkou', function () {
 
     expect(end($names))->toBe('cue');
 });
+
+it('rozhodnutá karta patří místnosti případu: jinou místnost seed odmítne při načtení', function () {
+    $dir = dossierCase(DOSSIER_FIXTURES."  decided:\n    - proposal: {type: notice, room: '+420602111222', payload: {text: Zaplaceno.}}\n      answer: {decision: decline}\n  cue: true\ndecision:\n  one_of: [{tool: stay_silent}]\n");
+
+    expect(fn () => app(CaseLoader::class)->load($dir))->toThrow(InvalidArgumentException::class, 'fixtures.decided.proposal');
+    File::deleteDirectory($dir);
+});
+
+it('vrácená zpráva bez textu se při načtení odmítne', function () {
+    $dir = dossierCase(DOSSIER_FIXTURES."  returned:\n    - {card: 'Poslat připomenutí?'}\n  cue: true\ndecision:\n  one_of: [{tool: stay_silent}]\n");
+
+    expect(fn () => app(CaseLoader::class)->load($dir))->toThrow(InvalidArgumentException::class, 'fixtures.returned.text');
+    File::deleteDirectory($dir);
+});

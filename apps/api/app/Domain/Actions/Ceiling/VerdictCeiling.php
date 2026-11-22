@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\RiskDecision;
 use App\Domain\Actions\Risk\Verdict;
+use Closure;
 
 /**
  * Strop verdiktu (#344): nejpřísnější rozhodnutí třídy rizika, které se pod ním ještě provede,
@@ -89,12 +90,23 @@ final readonly class VerdictCeiling
     }
 
     /**
-     * Odmítnutí akce mimo zakázku stropu, nebo `null` (strop bez zakázky, nebo akce její zakázky).
-     * `$jobId` je zakázka akce ({@see ConcernsJob}), `null` = akce zakázku nedeklaruje.
+     * Odmítnutí akce mimo zakázku stropu, nebo `null` (strop bez zakázky, nebo akce jeho zakázky).
+     * `$jobId` vrátí zakázku akce ({@see ConcernsJob}), `null` = akce zakázku nedeklaruje; volá se jen
+     * u stropu se zakázkou, jinde by byl dotaz navíc.
+     *
+     * @param  Closure(): ?string  $jobId
      */
-    public function jobRefusal(?string $jobId): ?Rejection
+    public function jobRefusal(Closure $jobId): ?Rejection
     {
-        return $this->jobId !== null && ($jobId === null ? null : strtolower($jobId)) !== $this->jobId
+        if ($this->jobId === null) {
+            return null;
+        }
+        $actual = $jobId();
+        if ($actual === null) {
+            return new Rejection(self::OUTSIDE_SCOPE, 'Akce neříká, které zakázky se týká: pod odkazem se neprovede.');
+        }
+
+        return strtolower($actual) !== $this->jobId
             ? new Rejection(self::OUTSIDE_SCOPE, 'Akce se týká jiné zakázky, než ke které patří odkaz: neprovede se.')
             : null;
     }

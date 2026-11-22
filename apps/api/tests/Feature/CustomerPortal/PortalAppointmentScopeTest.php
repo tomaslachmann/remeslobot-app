@@ -3,12 +3,14 @@
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
+use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Appointments\Actions\WithdrawHeldTime;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Jobs;
 use Tests\Support\People;
@@ -93,4 +95,22 @@ it('člověk, který k zakázce nepatří, s jejími termíny přes odkaz nejedn
 
     expect(fn () => $scene->confirm(Actor::customerLink($scene->company->id, $stranger), $offered))->toThrow(ModelNotFoundException::class)
         ->and($scene->load($offered)->state)->toBe(AppointmentState::AwaitingCustomer);
+});
+
+it('strop odkazu zúží na zakázku jen rozsah: verdikt, zákazník i povolení oblasti zůstanou', function () {
+    $scene = Appointments::scene();
+    $ceiling = portalAppointmentActor($scene, $scene->customerId)->ceiling;
+
+    expect([$ceiling?->limit, $ceiling?->personId, $ceiling?->scoped, $ceiling?->grantsArea(), $ceiling?->jobId])
+        ->toBe([Verdict::Execute, $scene->customerId, true, false, $scene->jobId]);
+});
+
+it('zakázku stropu a akce porovná bez ohledu na velikost písmen v ID', function () {
+    $job = strtolower((string) Str::uuid7());
+    $ceiling = VerdictCeiling::gate(Verdict::Execute, null, false);
+
+    expect($ceiling->onJob(strtoupper($job))->jobRefusal(fn () => $job))->toBeNull()
+        ->and($ceiling->onJob($job)->jobRefusal(fn () => strtoupper($job)))->toBeNull()
+        ->and($ceiling->onJob($job)->jobRefusal(fn () => (string) Str::uuid7())?->reasonCode)->toBe(VerdictCeiling::OUTSIDE_SCOPE)
+        ->and($ceiling->jobRefusal(fn () => throw new LogicException('Strop bez zakázky se na zakázku akce neptá.')))->toBeNull();
 });

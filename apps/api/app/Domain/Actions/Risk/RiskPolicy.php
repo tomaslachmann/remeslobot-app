@@ -77,7 +77,7 @@ final readonly class RiskPolicy
         if ($ceiling === null) {
             return null;
         }
-        $outsideJob = $ceiling->jobRefusal($action instanceof ConcernsJob ? $action->jobId() : null);
+        $outsideJob = $ceiling->jobRefusal(fn (): ?string => $action instanceof ConcernsJob ? $action->jobId() : null);
         if ($outsideJob !== null) {
             return $outsideJob;
         }

@@ -12,8 +12,9 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 interface ConcernsJob
 {
     /**
-     * Zakázka, které se akce týká, z agregátu načteného ve firmě akce, nikdy ze vstupu. Volá ho
-     * `Actions::run` v kontextu firmy dřív, než akci provede.
+     * Zakázka, na které akce pracuje: u akce nad existujícím agregátem (termín) z agregátu načteného
+     * ve firmě akce, u akce, která agregát teprve zakládá (nový termín), její cílová zakázka.
+     * `Actions::run` ji v kontextu firmy porovná se zakázkou stropu dřív, než akci provede.
      *
      * @throws ModelNotFoundException cizí nebo neexistující agregát (404, jako akce sama)
      */

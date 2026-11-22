@@ -6,6 +6,7 @@ use App\Domain\Events\CueSubject;
 use App\Support\Tenancy\Connections;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\CleanDatabase;
@@ -24,6 +25,7 @@ use Tests\Support\CompanyActions;
  * | řemeslník po lhůtě řekl „ještě počkat“ | `hold_extended`, nová lhůta, události v postřezích |
  * | zákazník přes odkaz nabídku odmítl | řádek `appointment.released` s důvodem, aktérem a větou pro řemeslníka; termín mezi otevřenými chybí |
  * | řemeslník nabídne termín nebo zamítne podržení zákazníka | řádek bez věty „Zákazník…“; podržení zákazníka větu má |
+ * | domluvený termín, který nejde přečíst (bez dnů) | řádek s větou bez času, složka nespadne |
  * | podržení uvolněné po vráceném přiřazení | řádek uvolnění chybí (Hlídače nebudí) |
  * | tři nabídky na jedné zakázce | zakázka zákazníka se kvůli podnětu čte jednou, ne u každé události |
  * | událost starší než 14 dní | chybí |
@@ -104,6 +106,15 @@ it('krok řemeslníka větu o zákazníkovi nedostane, krok zákazníka ano (rev
         ['appointment.requested', 'customer_link', 'Zákazník si vybral termín, čeká na tvoje potvrzení.'],
         ['appointment.released', 'tradesman', null],
     ]);
+});
+
+it('termín, který nejde přečíst, složku nezastaví: řádek má větu bez času (review #1344 L5)', function () {
+    $id = $this->scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    CompanyActions::run($this->scene->company, new RunStatement('delete from appointment_days where appointment_id = ?', [$id]));
+
+    $agreed = array_values(array_filter(changesOf($this->scene, CueSubject::ROOM, $this->room), fn (array $row) => $row['event'] === 'appointment.agreed'));
+
+    expect(array_column($agreed, 'what'))->toBe(['Zákazník potvrdil termín.']);
 });
 
 it('podržení uvolněné po vráceném přiřazení ve složce jako uvolnění není (review #1329 L3)', function () {

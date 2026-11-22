@@ -46,7 +46,6 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WatcherThoughts;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Outbound;
-use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 
 /*
@@ -203,11 +202,12 @@ it('adresa termínu z ref pozorování: alternative_slots i omluva ji vezmou, š
 it('podržení prohrálo srážku: zákazník, který prohrál, dostane omluvu se dvěma jinými časy', function () {
     $novak = Appointments::scene();
     $dvorak = $novak->otherCustomer();
-    $novak->held($novak->assistant(), Appointments::slot('2026-11-11 09:00'));
+    $kept = $novak->held($novak->assistant(), Appointments::slot('2026-11-11 09:00'));
     $later = $dvorak->held($novak->assistant(), Appointments::slot('2026-11-11 09:00'));
     app(EventConsumers::class)->run();
     app(EventConsumers::class)->run();
-    Proposals::answer($novak->company, $novak->workerId, $novak->proposals('question')[0]->id, ['option' => 'accept']);
+    // Otázku srážky kód nezakládá (#352, část 4a): domluva dřívějšího podržení pozdější uvolní jako prohranou srážku.
+    Appointments::ok($novak->confirm($novak->tradesman(), $kept));
     app(EventConsumers::class)->run();
     app(EventConsumers::class)->run();
 

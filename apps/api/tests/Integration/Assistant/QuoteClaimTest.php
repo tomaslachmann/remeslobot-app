@@ -210,6 +210,13 @@ it('nabídka bez opory se zákazníkovi neřekne ani s povolením: tah skončí 
 
         return $id;
     }],
+    'plátce: verze bez celočíselné daně v součtech' => [function (Company $company, string $person) {
+        $id = quoteClaimQuote($company, $person, quoteClaimContent(vatMode: 'standard', vatCode: 'standard'), send: false);
+        CompanyActions::run($company, new RunStatement("update quote_revisions set totals = jsonb_set(totals, '{vat}', 'null') where quote_id = ?", [$id]));
+        expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
+
+        return $id;
+    }],
     'daň zčásti v částce a zčásti ji odvede zákazník' => [fn (Company $company, string $person) => quoteClaimQuote($company, $person, new QuoteContent([
         new QuoteLine('Materiál', '1.000', Unit::Piece, 100000, 'standard', 'standard', 'said'),
         new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, 35000, 'reverse_charge_92e', null, 'said'),

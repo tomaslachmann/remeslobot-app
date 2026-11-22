@@ -1,4 +1,3 @@
-import { gendered, ungendered, type ByGender } from '@/text/byGender';
 import type { ProposalType } from './proposalModule';
 
 const forCustomer = 'Pro zákazníka';
@@ -57,21 +56,9 @@ export const proposalTexts = {
     held: 'Teď podrženo:',
     confirm: 'Potvrdit',
   },
-  appointmentCollision: {
-    sentence: {
-      appointment_collision: ungendered('Dva zákazníci chtějí stejný čas. Navrhuju ho nechat prvnímu a druhému nabídnout jiný.'),
-      appointment_offer_collision: gendered(
-        'Zákazník chce čas, který jsi už nabídla někomu jinému. Navrhuju nechat platit tvoji nabídku a jemu nabídnout jiný.',
-        'Zákazník chce čas, který jsi už nabídl někomu jinému. Navrhuju nechat platit tvoji nabídku a jemu nabídnout jiný.',
-      ),
-    } satisfies Record<'appointment_collision' | 'appointment_offer_collision', ByGender<string>>,
-    title: 'Stejný čas',
-    kept: 'Čas zůstane',
-    offered: 'Nabídnu jiný čas',
-    released: 'Uvolním termín',
+  /** Řádky jiných časů pod termínem v kartě (`alternativeRows`): popisek nad prvním, čtečka ho řekne u každého. */
+  appointmentRows: {
     alternatives: 'Jiné časy',
-    accept: 'Souhlasím',
-    decline: gendered('Rozhodnu sama.', 'Rozhodnu sám.'),
   },
   /** Řešení srážky od Báry (#352); popisky jsou volba agenta, celé UX patří do fáze 17. */
   collisionResolution: {

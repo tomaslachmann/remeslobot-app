@@ -28,10 +28,6 @@ const ANY_OBJECT = '{"type": "object"}';
 function payloadSamples(): array
 {
     $id = '00000000-0000-4000-8000-000000000001';
-    $collision = [
-        'appointment_id' => $id, 'version' => 1, 'kept_appointment_id' => '00000000-0000-4000-8000-000000000002', 'kept_version' => 2,
-        'alternatives' => [['starts_at' => '2026-11-09T10:00:00+01:00', 'ends_at' => '2026-11-09T11:00:00+01:00']],
-    ];
 
     return [
         'notice' => ['notice', ['text' => 'Novák zaplatil.', 'customer_input_id' => $id, 'job_id' => $id]],
@@ -49,8 +45,6 @@ function payloadSamples(): array
         'appointment_request' => ['question', ['kind' => 'appointment_request', 'appointment_id' => $id, 'version' => 1]],
         'appointment_time' => ['question', ['kind' => 'appointment_time', 'appointment_id' => $id, 'version' => 1, 'parts' => [['starts_at' => '2026-11-12T09:00:00+01:00', 'ends_at' => '2026-11-12T10:00:00+01:00']], 'held_parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']]]],
         'appointment_unconfirmed' => ['question', ['kind' => 'appointment_unconfirmed', 'appointment_id' => $id, 'version' => 1]],
-        'appointment_collision' => ['question', ['kind' => 'appointment_collision', ...$collision]],
-        'appointment_offer_collision' => ['question', ['kind' => 'appointment_offer_collision', ...$collision]],
         'collision_resolution' => ['question', [
             'kind' => 'collision_resolution', 'text' => 'Čas dostane Nováková.', 'reason' => 'Byla první.', 'appointment_id' => $id, 'version' => 1,
             'other_appointment_id' => '00000000-0000-4000-8000-000000000002', 'other_version' => 1,

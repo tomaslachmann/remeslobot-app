@@ -48,7 +48,7 @@ export function appointmentRows(appointments: readonly AppointmentPart[], refs: 
 
 /** Řádky jiných časů: popisek je vidět jen nad prvním, čtečka řekne roli u každého. Návrh dnešek neukazuje. */
 export function alternativeRows(alternatives: readonly Alternative[]) {
-  const { alternatives: role } = proposalTexts.appointmentCollision;
+  const { alternatives: role } = proposalTexts.appointmentRows;
 
   return alternatives.map(({ starts_at: start, ends_at: end }, index) => {
     const day = calendarDay(dateOf(start));

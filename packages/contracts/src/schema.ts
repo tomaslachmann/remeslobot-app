@@ -1983,21 +1983,6 @@ export interface components {
                 }[];
             } | {
                 /** @enum {string} */
-                kind: "appointment_collision" | "appointment_offer_collision";
-                /** Format: uuid */
-                appointment_id: string;
-                version: number;
-                /** Format: uuid */
-                kept_appointment_id: string;
-                kept_version: number;
-                alternatives: {
-                    /** Format: date-time */
-                    starts_at: string;
-                    /** Format: date-time */
-                    ends_at: string;
-                }[];
-            } | {
-                /** @enum {string} */
                 kind: "collision_resolution";
                 text: string;
                 reason: string;

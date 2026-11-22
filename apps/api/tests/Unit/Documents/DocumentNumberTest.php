@@ -20,9 +20,15 @@ it('dobropis má číslo ve tvaru faktury s předponou D', function () {
     expect((new CreditNoteType)->documentNumber(2026, 15))->toBe('D2026000015');
 });
 
+it('VS je jen číselná část čísla dokladu: u faktury celé číslo, u dobropisu bez D', function () {
+    expect((new InvoiceType)->paymentReference(2026, 15))->toBe('2026000015')
+        ->and((new CreditNoteType)->paymentReference(2026, 15))->toBe('2026000015');
+});
+
 it('pořadí nebo rok, které se do čísla nevejdou, jsou chyba, ne useknuté číslo', function (int $year, int $number) {
     expect(fn () => (new InvoiceType)->documentNumber($year, $number))->toThrow(LogicException::class)
-        ->and(fn () => (new CreditNoteType)->documentNumber($year, $number))->toThrow(LogicException::class);
+        ->and(fn () => (new CreditNoteType)->documentNumber($year, $number))->toThrow(LogicException::class)
+        ->and(fn () => (new CreditNoteType)->paymentReference($year, $number))->toThrow(LogicException::class);
 })->with([
     'pořadí nad 999 999' => [2026, 1000000],
     'nulté pořadí' => [2026, 0],

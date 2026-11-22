@@ -22,10 +22,17 @@ interface DocumentType extends Named
     public function isdocCode(): int;
 
     /**
-     * Číslo dokladu, jak ho čte člověk, PDF (#272), VS (#271) i ISDOC (rozhodnutí zakladatele 22. 11. 2026
+     * Číslo dokladu, jak ho čte člověk, PDF (#272) i ISDOC (ADR 0048, rozhodnutí zakladatele 22. 11. 2026
      * v #48: „Faktura = VS, dobropis s D“). `$year` je rok číselné řady, `$number` pořadí v ní.
      *
      * @throws LogicException když se pořadí do čísla nevejde
      */
     public function documentNumber(int $year, int $number): string;
+
+    /**
+     * Variabilní symbol dokladu (#271): jen číselná část čísla dokladu, bez předpony typu (ADR 0048).
+     *
+     * @throws LogicException když se pořadí do čísla nevejde
+     */
+    public function paymentReference(int $year, int $number): string;
 }

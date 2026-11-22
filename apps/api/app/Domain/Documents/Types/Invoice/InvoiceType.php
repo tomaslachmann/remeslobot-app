@@ -27,6 +27,12 @@ final readonly class InvoiceType implements DocumentType
      */
     public function documentNumber(int $year, int $number): string
     {
+        return $this->paymentReference($year, $number);
+    }
+
+    /** Faktura má VS rovný číslu dokladu. */
+    public function paymentReference(int $year, int $number): string
+    {
         if ($year < 1000 || $year > 9999 || $number < 1 || $number > NumberSeries::MAX_NUMBER) {
             throw new LogicException("Číslo {$number} roku {$year} se do čísla dokladu nevejde.");
         }

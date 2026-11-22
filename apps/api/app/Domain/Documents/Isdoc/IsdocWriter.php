@@ -149,5 +149,4 @@ final class IsdocWriter
         $xml->endElement();
         $xml->endElement();
     }
-
 }

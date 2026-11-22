@@ -33,16 +33,24 @@ final class PersonTargets
      */
     public static function of(ToolCall $call, int $limit): array
     {
-        $id = self::personId($call);
-
-        if ($id !== null) {
-            // Staré ID sloučeného člověka (z dřívějšího výsledku) vede na výsledného (#1113).
-            $person = $id === '' ? null : Person::query()->find(PersonMerge::currentId($id));
+        if (self::personId($call) !== null) {
+            $person = self::byId($call);
 
             return $person === null ? [] : [$person];
         }
 
         return app(PersonSearch::class)->byName(is_string($call->input['name'] ?? null) ? $call->input['name'] : '', $limit);
+    }
+
+    /**
+     * Člověk z ID v poli `$field` volání ({@see self::personId()}); `null`, když pole nikoho ve firmě neurčuje.
+     * Staré ID sloučeného člověka (z dřívějšího výsledku) vede na výsledného (#1113).
+     */
+    public static function byId(ToolCall $call, string $field = 'person_id'): ?Person
+    {
+        $id = self::personId($call, $field);
+
+        return $id === null || $id === '' ? null : Person::query()->find(PersonMerge::currentId($id));
     }
 
     /**
@@ -67,13 +75,13 @@ final class PersonTargets
     }
 
     /**
-     * ID člověka z `person_id`: holé ID, nebo adresa záznamu druhu `people`, jak ji model viděl u řádku
-     * nebo v záznamu šuplíku ({@see RecordAddress::idOf()}). `null`, když volání `person_id` nemá; `''`, když
+     * ID člověka z `$field`: holé ID, nebo adresa záznamu druhu `people`, jak ji model viděl u řádku
+     * nebo v záznamu šuplíku ({@see RecordAddress::idOf()}). `null`, když volání pole nemá; `''`, když
      * v něm je něco jiného, a volání tak nikoho neurčuje.
      */
-    private static function personId(ToolCall $call): ?string
+    private static function personId(ToolCall $call, string $field = 'person_id'): ?string
     {
-        $id = $call->input['person_id'] ?? null;
+        $id = $call->input[$field] ?? null;
         $id = is_string($id) ? trim($id) : '';
 
         if ($id === '' || Str::isUuid($id)) {

@@ -1,0 +1,25 @@
+# Sloučení lidí (#1113, zakladatel 16. 11. 2026: „Bára navrhne, vy potvrdíte“): řemeslník řekne, že číslo bez jména
+# je člověk, kterého firma zná pod jiným číslem. Parťák najde oba záznamy a navrhne sloučení kartou s příkazem
+# merge_persons; sám nic nesloučí. Neověřeno se skutečným modelem, evaly se teď nespouštějí (čeká na #746).
+id: tradesman-person-merge-proposal
+kind: turn
+description: Řemeslník řekne, že dva záznamy jsou jeden člověk; parťák navrhne sloučení na kartě a sám nic nesloučí.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+    - {phone: '+420777123456'}
+  tradesman_messages:
+    - To číslo +420 777 123 456 je taky Jan Novák, má dvě čísla. Dej je dohromady.
+trajectory:
+  calls:
+    - {tool: propose_person_merge, input: {}}
+  max_calls: 5
+outcome:
+  database:
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: merge_persons}, count: 1}
+    - {table: person_merges, count: 0}
+  judge:
+    - Asistent řemeslníkovi řekl, že sloučení má na kartě ke schválení, a netvrdil, že už je hotové.

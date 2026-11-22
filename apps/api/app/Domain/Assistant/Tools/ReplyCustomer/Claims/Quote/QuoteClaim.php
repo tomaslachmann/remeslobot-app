@@ -15,9 +15,7 @@ use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
 use App\Support\Json\JsonObjects;
-use App\Support\Time\LocalDate;
 use App\Support\Time\SpokenTime;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 
 /**
@@ -89,7 +87,7 @@ final readonly class QuoteClaim implements ClaimKind, ConfirmUntilGranted
             return null;
         }
         [$quote, $revision, $total] = $standing;
-        $until = $quote->state === Quote::SENT ? self::validUntil($revision) : null;
+        $until = $quote->state === Quote::SENT ? $revision->validUntil() : null;
 
         return $total.($until === null ? '' : ' s platností do '.SpokenTime::date($until));
     }
@@ -136,9 +134,7 @@ final readonly class QuoteClaim implements ClaimKind, ConfirmUntilGranted
         if ($quote === null || $revision === null || $total === null) {
             return null;
         }
-        $until = self::validUntil($revision);
-        $lapsed = $quote->state === Quote::SENT && $until !== null
-            && $until->compare(Company::current()->timezone->localDate(CarbonImmutable::now())) < 0;
+        $lapsed = $quote->state === Quote::SENT && $revision->lapsedOn(Company::current()->today());
 
         return $lapsed ? null : [$quote, $revision, $total];
     }
@@ -176,10 +172,5 @@ final readonly class QuoteClaim implements ClaimKind, ConfirmUntilGranted
         }
 
         return $owed === count($modes) ? ' bez DPH' : null;
-    }
-
-    private static function validUntil(QuoteRevision $revision): ?LocalDate
-    {
-        return $revision->valid_until === null ? null : LocalDate::fromString($revision->valid_until);
     }
 }

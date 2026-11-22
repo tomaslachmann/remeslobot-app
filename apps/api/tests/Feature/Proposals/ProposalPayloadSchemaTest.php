@@ -40,6 +40,7 @@ function payloadSamples(): array
         'text' => ['question', ['kind' => 'text', 'text' => 'Kdy můžeš?', 'options' => ['zítra', 'v pátek'], 'topic_kind' => 'work_date']],
         'customer_note' => ['question', ['kind' => 'customer_note', 'text' => 'Poznámka.', 'about_money' => true]],
         'weekend_reminders' => ['question', ['kind' => 'weekend_reminders']],
+        'learning' => ['question', ['kind' => 'learning', 'change' => 'Příště řeknu, že malování neděláme.', 'rule_kind' => 'free', 'sentence' => 'Malování neděláme.', 'scopes' => [['scope_type' => 'person', 'scope_id' => $id, 'label' => 'Jan Novák']], 'evidence' => ["proposals/{$id}"], 'replaces' => ['rule_id' => $id, 'sentence' => 'Malování děláme.']]],
         'initiated_limit' => ['question', ['kind' => 'initiated_limit', 'local_date' => '2026-11-09', 'limit' => 3, 'withdrawal' => ['message_id' => $id, 'attempt' => 1]]],
         'handoff' => ['question', [
             'kind' => 'handoff', 'reason' => 'not_started', 'after_input_id' => null, 'last_input_id' => $id,
@@ -51,6 +52,11 @@ function payloadSamples(): array
         'appointment_unconfirmed' => ['question', ['kind' => 'appointment_unconfirmed', 'appointment_id' => $id, 'version' => 1]],
         'appointment_collision' => ['question', ['kind' => 'appointment_collision', ...$collision]],
         'appointment_offer_collision' => ['question', ['kind' => 'appointment_offer_collision', ...$collision]],
+        'collision_resolution' => ['question', [
+            'kind' => 'collision_resolution', 'text' => 'Čas dostane Nováková.', 'reason' => 'Byla první.', 'appointment_id' => $id, 'version' => 1,
+            'other_appointment_id' => '00000000-0000-4000-8000-000000000002', 'other_version' => 1,
+            'command' => ['type' => 'confirm_appointment', 'input' => ['appointment_id' => $id, 'version' => 1]],
+        ]],
         'test_yes_no' => ['question', ['kind' => 'test_yes_no', 'text' => 'Platí?']],
     ];
 }

@@ -19,7 +19,6 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * před sloučením) vrátí `outside_ceiling_scope`. Bez zámku, rozhoduje se před transakcí akce.
  * TODO(#1113): v D4 vést i rozsah stropu přes `currentId` na stejném místě jako zákazníka akce
  * (porovnání v `RiskPolicy::ceilingRefusal`, ne v jádru `VerdictCeiling`), aby byly obě strany souměrné.
- * TODO(#1113): zakázky (`CreateJob`, `OpenEnquiry`) a soubory (`PersonSubject`) stráž zapojí v D3.
  */
 final class PersonCustomer
 {

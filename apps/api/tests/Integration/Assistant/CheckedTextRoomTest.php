@@ -29,6 +29,7 @@ use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Outbound;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 
@@ -100,6 +101,20 @@ it('tvrzení ověří scénář zákazníka místnosti, kterou dá volající, n
 
     expect($claims->inRoom($call, $this->turn, $this->roomB)[1][0]['support'])->not->toBeNull()
         ->and($claims->of($call, $this->turn)[1][0]['support'])->toBeNull();
+});
+
+it('scénář tvrzení se čte pro kanál od volajícího, bez něj pro kanál vstupu tahu', function () {
+    $claims = app(ReplyClaims::class);
+    $call = checkedTextCall($this->appointment);
+    $phone = Outbound::customer($this->a->company, 'phone', '+420603555666');
+    $phoneTurn = app(TurnJournal::class)->start($this->a->company->id, AssistantMode::Customer, RoomTurnSubject::NAME, $phone['room'], null, $phone['input'], 'test')
+        ?? throw new LogicException('Tah po hovoru nevznikl.');
+
+    // „Radši zavolám“ scénář nabízí jen mimo hovor: podle něj je vidět, pro který kanál se četl.
+    expect($claims->inRoom($call, $this->turn, $this->roomB)[0]->quickChoices)->toContain('Radši zavolám')
+        ->and($claims->inRoom($call, $this->turn, $this->roomB, 'phone')[0]->quickChoices)->not->toContain('Radši zavolám')
+        ->and($claims->inRoom($call, $phoneTurn, $phone['room'])[0]->quickChoices)->not->toContain('Radši zavolám')
+        ->and($claims->inRoom($call, $phoneTurn, $phone['room'], 'sms')[0]->quickChoices)->toContain('Radši zavolám');
 });
 
 it('zprávy zákazníka pro kontrolu jsou z místnosti, kterou dá volající', function () {

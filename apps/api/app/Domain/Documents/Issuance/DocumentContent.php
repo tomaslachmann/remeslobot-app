@@ -14,16 +14,18 @@ use App\Domain\Dictation\Dictation;
 use App\Domain\Dictation\Preview\Totals;
 use App\Domain\Dictation\Preview\TotalsPreview;
 use App\Domain\Documents\Totals\ComputedTotals;
+use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\PriceList\Check\PreviewedPrice;
 use App\Domain\PriceList\Check\PriceListCheck;
 use App\Domain\Units\Unit;
 use App\Support\Json\CanonicalJson;
 use App\Support\Time\LocalDate;
 use DateTimeInterface;
+use LogicException;
 
 /**
- * Obsah, se kterým se doklad vystaví ({@see Issuance}): položky v pořadí, součty z `DocumentTotals`, základ ceny
- * a den plnění. Peníze nepočítá: položky i součty převezme z náhledu částek ({@see Totals}), takže řemeslník
+ * Obsah, se kterým se doklad vystaví ({@see Issuance}): položky v pořadí, součty z `DocumentTotals`, základ ceny,
+ * den plnění a platební podmínky ({@see PaymentTerms}). Peníze nepočítá: položky i součty převezme z náhledu částek ({@see Totals}), takže řemeslník
  * schvaluje, co viděl (#1162, #99). Blok diktátu kvůli položkám znovu nečte, bere je z řádků náhledu.
  *
  * @phpstan-type ContentLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null}
@@ -35,19 +37,29 @@ final readonly class DocumentContent
 
     /**
      * @param  non-empty-list<ContentLine>  $lines  položky ve tvaru sloupců `document_lines`
-     * @param  ComputedTotals  $totals  součty týchž položek ve stejném pořadí
+     * @param  ComputedTotals  $totals  součty týchž položek ve stejném pořadí, spočítané se způsobem platby z `$payment`
      * @param  string  $priceBasis  jméno modulu z `PriceBases`
+     *
+     * @throws LogicException když součty nejsou spočítané se způsobem platby z `$payment`: zapečetil by se
+     *                        bezhotovostní doklad se zaokrouhlením hotovosti nebo hotovostní s haléři k úhradě
+     * @throws Rejection když je částka mimo rozsah (`ExactAmount`)
      */
-    public function __construct(public array $lines, public ComputedTotals $totals, public string $priceBasis, public LocalDate $taxableDate) {}
+    public function __construct(public array $lines, public ComputedTotals $totals, public string $priceBasis, public LocalDate $taxableDate, public PaymentTerms $payment)
+    {
+        if ($totals->payable !== ExactAmount::roundToMultiple($totals->total, $payment->method->roundingUnit())) {
+            throw new LogicException('Součty dokladu nejsou spočítané se způsobem platby dokladu.');
+        }
+    }
 
     /**
      * Obsah z úplného náhledu částek. Položka z ceníku nese svou položku ceníku i s řečenou cenou (`origin: said`,
      * #1224). Cena za celý řádek je jedna položka v jednotce `lump_sum` s množstvím 1, tedy přesně to, co spočítal
      * náhled; volnou položku s cenou za jednotku bez řečené jednotky odmítne (rozhodnutí orchestrátora 22. 11. 2026).
+     * Náhled musí být spočítaný se způsobem platby z `$payment` (hotovost zaokrouhlí částku k úhradě).
      *
      * @throws Rejection `document_incomplete`, `invalid_document_line`
      */
-    public static function fromPreview(TotalsPreview $preview, LocalDate $taxableDate): self
+    public static function fromPreview(TotalsPreview $preview, LocalDate $taxableDate, PaymentTerms $payment): self
     {
         if (! $preview->complete() || $preview->rows === []) {
             throw new Rejection('document_incomplete', 'Doklad nejde vystavit, dokud nejde spočítat každý řádek.', ['unknown_rows' => $preview->unknownRows]);
@@ -76,7 +88,7 @@ final readonly class DocumentContent
             ];
         }
 
-        return $lines === [] ? throw new Rejection('document_incomplete', 'Doklad potřebuje položky.') : new self($lines, $preview->totals, $preview->priceBasis, $taxableDate);
+        return $lines === [] ? throw new Rejection('document_incomplete', 'Doklad potřebuje položky.') : new self($lines, $preview->totals, $preview->priceBasis, $taxableDate, $payment);
     }
 
     /**
@@ -86,6 +98,7 @@ final readonly class DocumentContent
      * ({@see PriceListCheck}). Pak spočítá náhled stejně jako diktát a odmítne, když se od schváleného liší: jiná
      * částka k úhradě (`total_changed`) nebo jiný rozpis při stejné částce (`preview_changed`; {@see digest()}).
      *
+     * Náhled se počítá se způsobem platby z `$payment`, takže hotovost má částku k úhradě zaokrouhlenou na koruny.
      * Den plnění je den okamžiku vystavení `$issuedAt` ve firmě. Náhled bere sazby ke dnešku firmy: kdyby mezi
      * okamžikem vystavení a výpočtem náhledu přešla půlnoc, počítal by k jinému dni, a vystavení se proto odmítne.
      *
@@ -100,7 +113,7 @@ final readonly class DocumentContent
      *                   `dictation_job_mismatch`, `document_not_computable`, `document_incomplete`, `total_changed`,
      *                   `preview_changed`, `invalid_document_line`
      */
-    public static function fromDictation(string $dictationId, string $customerId, DateTimeInterface $issuedAt, array $previewed, int $payable, string $digest): self
+    public static function fromDictation(string $dictationId, string $customerId, DateTimeInterface $issuedAt, array $previewed, int $payable, string $digest, PaymentTerms $payment): self
     {
         $dictation = AggregateLookup::shared(Dictation::class, $dictationId);
         if (! $dictation->finished() || ($dictation->questions ?? []) !== []) {
@@ -113,8 +126,8 @@ final readonly class DocumentContent
         PriceListCheck::assertCurrent(array_values($previewed));
         $company = Company::current();
         $taxableDate = $company->timezone->localDate($issuedAt);
-        $preview = app(Totals::class)->current($block) ?? throw new Rejection('document_not_computable', 'Z tohohle diktátu doklad spočítat nejde.');
-        $content = self::fromPreview($preview, $taxableDate);
+        $preview = app(Totals::class)->current($block, $payment->method) ?? throw new Rejection('document_not_computable', 'Z tohohle diktátu doklad spočítat nejde.');
+        $content = self::fromPreview($preview, $taxableDate, $payment);
 
         if ($preview->totals->payable !== $payable) {
             throw new Rejection('total_changed', 'Částka k úhradě se od náhledu změnila. Podívej se na něj znovu.', ['payable' => $preview->totals->payable]);
@@ -129,13 +142,14 @@ final readonly class DocumentContent
 
     /**
      * Otisk toho, co řemeslník v náhledu schvaluje: položky s názvem, množstvím, jednotkou, cenou, režimem, kódem
-     * a sazbou DPH (režim říká i to, jestli je firma plátce), rozpis základu a DPH po sazbách, součty a základ ceny.
-     * Vystavení ho porovná s přepočteným náhledem a podpis ho váže, takže se nevystaví jiný rozpis, ani když částka
-     * k úhradě vyjde stejně (u cen s DPH na sazbě nezávisí). Den plnění v něm není: náhled ho neukazuje.
+     * a sazbou DPH (režim říká i to, jestli je firma plátce), rozpis základu a DPH po sazbách, součty, základ ceny,
+     * způsob platby a lhůta splatnosti. Vystavení ho porovná s přepočteným náhledem a podpis ho váže, takže se
+     * nevystaví jiný rozpis ani jiné podmínky, ani když částka k úhradě vyjde stejně (u cen s DPH na sazbě nezávisí,
+     * hotovost bez haléřů se nezaokrouhlí). Den plnění v něm není: náhled ho neukazuje.
      */
     public function digest(): string
     {
-        return hash('sha256', CanonicalJson::encode(['lines' => $this->lines, 'totals' => $this->totals->toArray(), 'price_basis' => $this->priceBasis]));
+        return hash('sha256', CanonicalJson::encode(['lines' => $this->lines, 'totals' => $this->totals->toArray(), 'price_basis' => $this->priceBasis, 'payment' => $this->payment->toArray()]));
     }
 
     /** ID člověka z kontextu firmy, kterého blok jmenuje ve slotu „komu“; `null` u nového člověka a bez člověka. */

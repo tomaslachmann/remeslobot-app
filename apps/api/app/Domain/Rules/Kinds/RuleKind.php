@@ -18,7 +18,7 @@ interface RuleKind extends Named
 {
     /**
      * Vynucuje druh kód (ADR 0044: nikdy nezahajuj, samostatnost, okno zpráv, čas porad)? Jen
-     * vynucené druhy drží `EXCLUDE`: na stejném rozsahu platí nejvýš jedna verze.
+     * vynucené druhy drží `EXCLUDE`: na stejném rozsahu a v téže oblasti (`params.area`, je-li) platí nejvýš jedna verze.
      */
     public function enforced(): bool;
 

@@ -178,3 +178,23 @@ it('verzi ukončené nebo vypnuté dohody nahradit nejde', function (RuleState $
     expect(Rules::agree($a, 'tone', 'company', null, 'Zákazníkům vykám.', supersedes: $row['id'])->data['code'] ?? null)->toBe('rule_version_not_current')
         ->and(Rules::version($a, $row['id'])->valid_until)->toBeNull();
 })->with([RuleState::Ended, RuleState::DisabledAuto]);
+
+it('zákazy různých oblastí na stejném rozsahu platí vedle sebe, stejná oblast nabídne nahrazení (#260)', function () {
+    $a = Companies::create('Hájek podlahy');
+    $novak = People::create($a, 'Jan Novák', '+420777123456');
+    $this->travelTo('2026-11-04 08:00');
+    $money = Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš o penězích.', ['forbids' => true, 'area' => 'money']));
+    $appointments = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš o termínech.', ['forbids' => true, 'area' => 'appointments']);
+    $this->travelTo('2026-11-04 09:00');
+
+    $offer = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi o penězích klidně piš.', ['forbids' => false, 'area' => 'money']);
+    $superseding = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi o penězích klidně piš.', ['forbids' => false, 'area' => 'money'], supersedes: $money);
+    $everything = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš.', ['forbids' => true]);
+
+    expect($appointments->outcome)->toBe(Outcome::Ok)
+        ->and($offer->data)->toMatchArray(['code' => 'rule_conflict', 'conflicting_rule_version_id' => $money])
+        ->and($superseding->outcome)->toBe(Outcome::Ok)
+        ->and(Rules::version($a, $money)->valid_until)->toStartWith('2026-11-04 09:00:00')
+        ->and(Rules::version($a, Rules::id($appointments))->valid_until)->toBeNull()
+        ->and($everything->outcome)->toBe(Outcome::Ok);
+});

@@ -41,6 +41,18 @@ it('EXCLUDE pustí navazující platnost, jiný rozsah i překryv volného druhu
     expect(Rules::count($a))->toBe(5);
 });
 
+it('EXCLUDE dělí vynucené dohody podle oblasti: různé oblasti se překrývat smí, stejná ne (#260)', function () {
+    $a = Companies::create('Hájek podlahy');
+    $insert = fn (?string $area) => Rules::run($a, new InsertRow('rule_versions', [...Rules::row($a, Rules::identity($a), 'never_initiate', 'Věta.', '[2026-11-01 00:00+00,)'), 'params' => json_encode(['forbids' => true, ...($area === null ? [] : ['area' => $area])])]));
+
+    $insert('money');
+    $insert('appointments');
+    $insert(null);
+
+    expect(fn () => $insert('money'))->toThrow(QueryException::class, 'rule_versions_enforced_overlap')
+        ->and(fn () => $insert(null))->toThrow(QueryException::class, 'rule_versions_enforced_overlap');
+});
+
 it('EXCLUDE drží přesně vynucené druhy z registru', function () {
     $excluded = CheckConstraints::values('rule_versions_enforced_overlap');
 

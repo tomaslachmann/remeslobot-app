@@ -29,8 +29,8 @@ use App\Domain\Rules\Scopes\Role\RoleScopeType;
  *
  * TODO(#260): rozsah zakázky a skupiny se zatím nevynucuje (cíl zprávy je zákazník s rolemi, část b2); cesta zápisu
  * (část b3, `propose_rule`) je do té doby nesmí nabízet (orchestrátor 22. 11. 2026). Zakladatel 22. 11. 2026: zákazy
- * různých oblastí na stejném rozsahu platí vedle sebe; TODO(#260): `EXCLUDE` (`rule_versions_enforced_overlap`) má
- * u `never_initiate` brát v úvahu oblast.
+ * různých oblastí na stejném rozsahu platí vedle sebe; `EXCLUDE` (`rule_versions_enforced_overlap`) i kontrola zápisu
+ * proto porovnávají i oblast (`rule_version_area()`).
  * TODO(#260): oblasti brát z registru oblastí bez závislosti Rules na Rooms (review #1398 L2).
  */
 final readonly class NeverInitiateKind implements RuleKind

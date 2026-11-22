@@ -39,15 +39,15 @@ final class TimeOfferFixtures
     }
 
     /**
-     * Bára v tahu nabídne první čas ze scénáře (hodiny scénáře přibité {@see ScriptClock}); vrátí místnost a nabídnutý
-     * čas.
+     * Bára v tahu nabídne první čas ze scénáře v čase `$at`; volající přibije stejný čas do {@see ScriptClock::pin()},
+     * jinak by slot v tahu nebyl. Vrátí místnost a nabídnutý čas.
      *
      * @return array{0: string, 1: TimeRange}
      */
-    public static function offerInTurn(Appointments $scene): array
+    public static function offerInTurn(Appointments $scene, CarbonImmutable $at): array
     {
         $room = HoldTurns::room($scene);
-        $slot = app(Script::class)->for($scene->company->id, $scene->customerId, 'sms', Appointments::at('2026-11-09 10:00'))->slots[1];
+        $slot = app(Script::class)->for($scene->company->id, $scene->customerId, 'sms', $at)->slots[1];
         FakeModel::swap([ReplyTurns::call('Můžu {claim:1}.', [['kind' => 'slot', 'slot_id' => $slot->id]]), ReplyTurns::checkPasses()]);
         Turns::run($scene->company, $room);
 

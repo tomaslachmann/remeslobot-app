@@ -27,9 +27,10 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
         'Rooms/Channels/Storefront/Authors/StorefrontAuthors.php' => 'Rooms/Channels/Storefront',
     ];
 
-    // Výpočty dokladů fungují bez kontejneru: varianty registruje sám registr.
+    // Výpočty dokladů fungují bez kontejneru: režimy DPH a základy ceny registruje sám registr,
+    // typy dokladu service provider (#48).
     $wiring = [
-        'Documents' => ['PriceBases/PriceBases.php', 'VatModes/VatModes.php'],
+        'Documents' => ['DocumentsServiceProvider.php', 'PriceBases/PriceBases.php', 'VatModes/VatModes.php'],
     ];
 
     $exceptions = [

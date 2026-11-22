@@ -46,8 +46,8 @@ final class DeviceSignatures implements SignatureVerifier
         return null;
     }
 
-    /** Otisk uloženého klíče: SHA-256 (malá hex) jeho bajtů DER. Telefon i člověk ho spočítají z veřejného klíče. */
-    public static function fingerprint(string $key): string
+    /** Otisk uloženého klíče, který právě ověřil podpis: SHA-256 (malá hex) jeho bajtů DER. */
+    private static function fingerprint(string $key): string
     {
         return hash('sha256', (string) base64_decode($key, true));
     }

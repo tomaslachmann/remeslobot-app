@@ -16,6 +16,7 @@ use App\Domain\Rooms\RoomTimeline;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use LogicException;
 
 /**
  * Rozhodnutí o návrhu, společné akcím modulu. Rozhodnutí je podmíněný zápis
@@ -79,6 +80,10 @@ final class Decisions
             throw new Rejection('payload_changed', 'Podepsaný obsah neodpovídá návrhu.');
         }
 
+        if ($signature !== null && $context->signedBy === null) {
+            throw new LogicException("Podepsaný souhlas s návrhem {$proposal->id} nemá zařízení, které podpis ověřilo.");
+        }
+
         $now = self::clock();
         self::decide($proposal, ProposalStatus::open(), ProposalStatus::Answered, $now, [
             'answer' => json_encode((object) [...$accepted->value, ...$beside], JSON_THROW_ON_ERROR),
@@ -86,8 +91,8 @@ final class Decisions
             'answered_at' => $now,
             'signature' => $signature,
             // Zařízení se po odhlášení maže i s klíčem; souhlas si proto nese jeho ID a otisk klíče sám (#516).
-            'answered_by_device_id' => $signature === null ? null : $context->signedBy?->deviceId,
-            'answered_by_key_fingerprint' => $signature === null ? null : $context->signedBy?->keyFingerprint,
+            'answered_by_device_id' => $context->signedBy?->deviceId,
+            'answered_by_key_fingerprint' => $context->signedBy?->keyFingerprint,
         ]);
         $context->record(ProposalAnswered::class, $proposal->id, ['answered_by' => $context->actor->id]);
 

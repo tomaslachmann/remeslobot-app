@@ -64,6 +64,8 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
             reachedTradesman: $outcome->reachedTradesman,
             touched: $outcome->touched,
             template: $outcome->template,
+            templateClaims: $outcome->templateClaims,
+            templateKey: $outcome->templateKey,
             conversationNote: $outcome->conversationNote,
         );
     }

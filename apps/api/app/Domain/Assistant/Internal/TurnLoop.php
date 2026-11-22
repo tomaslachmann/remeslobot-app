@@ -31,7 +31,8 @@ use InvalidArgumentException;
 /**
  * Smyčka tahu (návrh §1.3): model → odpověď uložená jako krok → nástroje přes bránu → model …,
  * dokud model neskončí bez nástrojů nebo některé volání tah neukončí (konec podle režimu,
- * {@see ToolOutcome::$endsTurn}), nebo tah nedojde na strop volání nástrojů režimu. Jak tah na stropu
+ * {@see ToolOutcome::$endsTurn}), nebo tah nedojde na strop volání nástrojů režimu nebo na pojistku kol jádra
+ * ({@see TurnRounds}, #1274; hlídá se před každým dalším voláním modelu tahu). Jak tah na stropu i na pojistce
  * skončí (záloha, nebo vynucená odpověď), říká režim ({@see TurnMode::atToolLimit()}).
  *
  * Rozpracovaný tah pokračuje od posledního kroku `model_reply`: rozhovor složí ze záznamu toho
@@ -144,12 +145,8 @@ final readonly class TurnLoop
                 $tally = $this->calls->tally($mode, $steps);
                 $prompt = $prompt->followedBy(Message::assistant($reply), $this->context->toolResults($mode, $tally, ...$results));
 
-                if ($this->calls->exhausted($mode, $tally->calls)) {
-                    // Zrušený tah nic nezapíše, ani konec na stropu (stejně jako před `finish()`).
-                    if ($this->stop->endsCancelled($turn)) {
-                        return;
-                    }
-                    $this->end($turn, $subject, $inputs, $this->answer->conclude($turn, $mode, $inputs, $prompt, null, $mode->atToolLimit($turn)));
+                if ($this->calls->exhausted($mode, $tally->calls) || TurnRounds::reached($prompt)) {
+                    $this->atLimit($turn, $subject, $inputs, $mode, $prompt, null);
 
                     return;
                 }
@@ -181,10 +178,19 @@ final readonly class TurnLoop
                 $finish = $finish->withoutRetry();
             }
             if ($finish->retry !== null) {
+                // Vrátit jde jen odpověď bez volání nástrojů: k volání by chyběly výsledky ({@see Prompt::followedBy()}).
+                $rebuked = $prompt->followedBy(Message::assistant($reply), Message::user($finish->retry));
+
+                if (TurnRounds::reached($rebuked)) {
+                    $this->atLimit($turn, $subject, $inputs, $mode, $prompt, $reply);
+
+                    return;
+                }
                 if ($this->stop->endsCancelled($turn) || $this->endsOverBudget($turn, $subject, $inputs, $mode)) {
                     return;
                 }
-                [$prompt, $reply, $replySeq] = $this->retry($turn, $prompt, $reply, $finish->retry);
+                $prompt = $rebuked;
+                [$reply, $replySeq] = $this->ask->ask($turn, $prompt);
             }
         } while ($finish->retry !== null);
 
@@ -213,17 +219,16 @@ final readonly class TurnLoop
     }
 
     /**
-     * Režim vrátil odpověď s výtkou ({@see TurnMode::finish()}): Bára ji dostane jako další zprávu tahu
-     * a odpoví znovu. Vrátit jde jen odpověď bez volání nástrojů: k volání by chyběly výsledky a tvar
-     * rozhovoru to nepustí ({@see Prompt::followedBy()}).
-     *
-     * @return array{Prompt, Reply, int}
+     * Konec na stropu volání režimu nebo na pojistce kol ({@see TurnRounds}): jak říká režim ({@see TurnMode::atToolLimit()}).
+     * `$reply` je odpověď, kterou režim vrátil s výtkou a která v `$prompt` ještě není; `null`, když `$prompt` končí
+     * výsledky nástrojů. Zrušený tah nic nezapíše, ani tenhle konec (stejně jako před `finish()`).
      */
-    private function retry(AssistantTurn $turn, Prompt $prompt, Reply $reply, string $rebuke): array
+    private function atLimit(AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs, TurnMode $mode, Prompt $prompt, ?Reply $reply): void
     {
-        $prompt = $prompt->followedBy(Message::assistant($reply), Message::user($rebuke));
-
-        return [$prompt, ...$this->ask->ask($turn, $prompt)];
+        if ($this->stop->endsCancelled($turn)) {
+            return;
+        }
+        $this->end($turn, $subject, $inputs, $this->answer->conclude($turn, $mode, $inputs, $prompt, $reply, $mode->atToolLimit($turn)));
     }
 
     /**

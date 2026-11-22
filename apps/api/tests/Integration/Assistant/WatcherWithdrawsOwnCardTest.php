@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\Watcher\Conversation\TradesmanNote;
@@ -28,6 +29,8 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
+use App\Support\Time\Timezone;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -320,7 +323,8 @@ it('kopie výsledku stažení drží větu i všechna ostatní pole, mění jen 
     $outcome = new ToolOutcome(
         WithdrawOwnProposalTool::WITHDRAWN, actionInvocationId: 'invocation', proposalId: 'card', notice: 'oznámení', pendingQuestion: 'otázka',
         block: new Block('day', ['date' => '2026-11-09']), reply: new CheckedReply('Odpověď.'), endsTurn: true, reachedTradesman: 'reached',
-        touched: [RecordAddress::parse('jobs/'.Str::uuid7())], template: 'šablona', conversationNote: OWN_CARD_NOTE,
+        touched: [RecordAddress::parse('jobs/'.Str::uuid7())], template: 'šablona',
+        templateClaims: [AppointmentTime::in(Timezone::fromStored('Europe/Prague'), CarbonImmutable::parse('2026-11-10 09:00'))], templateKey: 'klíč', conversationNote: OWN_CARD_NOTE,
     );
     $address = RecordAddress::parse('people/'.Str::uuid7());
     $copies = ['reachedTradesman' => $outcome->reached('jiné'), 'touched' => $outcome->touching($address), 'text' => $outcome->saying('Jiný text.')];

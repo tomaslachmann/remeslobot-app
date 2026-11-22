@@ -80,15 +80,19 @@ const TOOL_ARGUMENTS = [
     'refuse_contact' => ['refused'],
     'relay_customer_note' => ['about_money', 'text'],
     // Jen režim řemeslníka (#872): člověka a zakázku dohledá kód ve firmě tahu, řemeslník je ten, s kým Bára mluví.
-    'remember' => ['about_money', 'affects_customer_or_money', 'job_id', 'kind', 'name', 'person_id', 'replaces', 'subject', 'text'],
+    'remember' => ['about_money', 'affects_customer_or_money', 'job_id', 'kind', 'name', 'origin', 'person_id', 'replaces', 'subject', 'text'],
     // Tvrzení odkazují na scénář firmy (`topic_id`), ne na místnost; příjemce dává tah (#623).
     'reply_customer' => ['claims', 'text'],
+    // Jen Hlídač (#199): `message_id` najde kód jen v místnosti tahu a jen nad čekajícím úsudkem; zákazníka dává místnost.
+    'resend_message' => ['message_id'],
     // Jen Hlídač (#1092): čas a důvod rozhodnutí; subjekt je vždy ten tahu.
     'revisit_at' => ['reason', 'when'],
     'save_customer_contact' => ['email', 'name', 'phone'],
     // Zakázku ověřuje kód proti otevřeným zakázkám zákazníka místnosti (#866); `title` je název nové poptávky.
     'save_job_address' => ['address', 'job_id', 'place_id', 'title'],
     'search_records' => ['from', 'job_id', 'kinds', 'limit', 'person_id', 'query', 'to'],
+    // Jen Hlídač (#227): šablona a ID záznamů k tvrzením; místnost a zákazník jsou ze složky subjektu tahu.
+    'send_customer_template' => ['claims', 'claims.id', 'claims.kind', 'template_id'],
     // Jen navazující tah zákazníka (#827): co řemeslník chce, posoudí Bára z jeho slov, argument žádný.
     'skip_customer_reply' => [],
     'stay_silent' => ['reason'],
@@ -102,6 +106,8 @@ const TOOL_ARGUMENTS = [
     'wake_subject' => ['subject_id', 'subject_type'],
     // Zákazníka a místnost dává tah; začátek a zakázka ověřená proti otevřeným zakázkám zákazníka jen vyberou jeho čekající žádost (#1210).
     'withdraw_held_time' => ['job_id', 'starts_at'],
+    // Jen Hlídač (#199): jako `resend_message`; `reason` jde jen do deníku.
+    'withdraw_message' => ['message_id', 'reason'],
     // Jen Hlídač (#1171): stáhne jen kartu z myšlení ve firmě tahu, `note` je věta pro řemeslníka do rozhovoru.
     'withdraw_own_proposal' => ['note', 'proposal_id'],
     // Jen režim řemeslníka (#762): stáhne jen kartu z tahu téhož rozhovoru, důvod se neukládá.

@@ -3,6 +3,7 @@
 namespace App\Domain\Crystallization\Sentences\Invoice;
 
 use App\Domain\Crystallization\Block;
+use App\Domain\Crystallization\Rules\Price\PriceRelationUnclearRule;
 use App\Domain\Crystallization\Rules\Quantity\NonPositiveQuantityRule;
 use App\Domain\Crystallization\Sentences\BlockProposal;
 use App\Domain\Crystallization\Sentences\PricedSentence;
@@ -16,7 +17,9 @@ use App\Domain\Crystallization\Values\Number\NumberValue;
  * a řečenou cenou. Zakázka slot není, určí ji návrh.
  *
  * TODO(#48): návrh faktury (zakázka jako u termínu: jediná otevřená, jinak otázka) až s vystavením
- * dokladu; do té doby hotový blok faktury návrh nemá.
+ * dokladu; do té doby hotový blok faktury návrh nemá. Návrh ponese u řádků z ceníku položku a cenu náhledu
+ * (`TotalsPreview::$listPrices`) a akce, která ho přijme, je před vznikem dokladu porovná s ceníkem
+ * (`PriceListCheck::assertCurrent()`, #99).
  *
  * Řádky faktury jsou řádky dokladu, blok má náhled částek ({@see PricedSentence}).
  */
@@ -42,6 +45,6 @@ final readonly class InvoiceSentence extends RuledSentence implements PricedSent
 
     protected function rules(): array
     {
-        return ['quantity' => [new NonPositiveQuantityRule]];
+        return ['quantity' => [new NonPositiveQuantityRule], 'price' => [new PriceRelationUnclearRule]];
     }
 }

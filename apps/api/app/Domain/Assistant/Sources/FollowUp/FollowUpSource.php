@@ -4,7 +4,7 @@ namespace App\Domain\Assistant\Sources\FollowUp;
 
 use App\Domain\Actions\Action;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\ClaimChecks\Facts\TradesmanWords;
 use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Assistant\Sources\TurnSource;
 use App\Domain\Assistant\Subjects\TurnInput;
@@ -30,7 +30,7 @@ final readonly class FollowUpSource implements TurnSource
 {
     public const string NOT_HERE = 'Tady jen předáváš, co řekl řemeslník, nic nedrž ani nezakládej. Odpověz zákazníkovi, nebo se zeptej řemeslníka.';
 
-    public function __construct(private TurnFollowUps $followUps, private ProposalTypes $types) {}
+    public function __construct(private TurnFollowUps $followUps, private ProposalTypes $types, private TradesmanWords $words) {}
 
     public function name(): string
     {
@@ -57,13 +57,9 @@ final readonly class FollowUpSource implements TurnSource
 
     public function checkFacts(AssistantTurn $turn): array
     {
-        $proposal = $this->proposal($turn);
-        $said = $proposal?->answerWords();
-        $question = $this->plainQuestion($proposal);
+        $words = $this->words->of($this->proposal($turn));
 
-        $message = $proposal?->answerMessage();
-
-        return $said === null ? [] : [['kind' => ClaimCheck::TRADESMAN_WORDS, 'content' => ['said' => $said, ...($message === null ? [] : ['message' => $message]), ...($question === null ? [] : ['question' => $question])]]];
+        return $words === null ? [] : [$words];
     }
 
     public function templateOnFallback(): bool
@@ -103,13 +99,5 @@ final readonly class FollowUpSource implements TurnSource
         $type = $this->types->find($proposal->type ?? '');
 
         return $proposal !== null && $type instanceof RelayedAnswerType ? $type->relayedQuestion($proposal) : null;
-    }
-
-    /** Totéž znění pro kontrolu odpovědi, bez pokynu pro Báru ({@see RelayedAnswerType::plainQuestion()}, #1235). */
-    private function plainQuestion(?Proposal $proposal): ?string
-    {
-        $type = $this->types->find($proposal->type ?? '');
-
-        return $proposal !== null && $type instanceof RelayedAnswerType ? $type->plainQuestion($proposal) : null;
     }
 }

@@ -9,6 +9,7 @@ use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Crystallization\References\KnownReferences;
 use App\Domain\Crystallization\Values\Item\ItemValue;
 use App\Domain\Crystallization\Values\Person\PersonValue;
+use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Person;
 use App\Domain\PriceList\PriceListItem;
 use App\Support\Tenancy\CompanyContext;
@@ -19,7 +20,7 @@ use App\Support\Tenancy\CompanyContext;
  * s `item_id`. Co okno modelu pošle, to jsou zároveň jediná id, na která smí hodnota odkazovat
  * ({@see KnownReferences}), každé jen jako odkaz svého druhu.
  *
- * Do kontextu jde celý potvrzený ceník a všichni lidé se jménem, bez stropu (zakladatel k #25:
+ * Do kontextu jde celý potvrzený ceník a všichni lidé se jménem (bez sloučených, #1113), bez stropu (zakladatel k #25:
  * „neco orezavat mi neprijde dobre“); velká firma tím přesáhne velikost vrstvy 4 z návrhu §1.6.
  * Nepotvrzená položka do kontextu nejde: počítat se z ní nesmí (CONTEXT: Ceník). Cena je v haléřích,
  * jako ji model sám vrací.
@@ -34,7 +35,7 @@ final readonly class DictationContext
     {
         [$name, $people, $items] = CompanyContext::run($companyId, fn () => [
             Company::current()->name,
-            Person::query()->whereNotNull('display_name')->orderByDesc('updated_at')->orderBy('id')
+            PersonMerge::withoutMerged(Person::query())->whereNotNull('display_name')->orderByDesc('updated_at')->orderBy('id')
                 ->get(['id', 'display_name'])->map(fn (Person $person) => ['person_id' => $person->id, 'name' => $person->display_name])->all(),
             PriceListItem::confirmed()->orderByDesc('updated_at')->orderBy('id')
                 ->get(['id', 'name', 'unit', 'unit_price'])->map(fn (PriceListItem $item) => ['item_id' => $item->id, 'name' => $item->name, 'unit' => $item->unit->value, 'unit_price_hellers' => $item->unit_price])->all(),

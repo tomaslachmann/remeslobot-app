@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
 use App\Domain\People\Actions\CreatePerson;
+use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rooms\Actions\AssignRoom;
@@ -39,7 +40,8 @@ final class RoomAssignmentController extends Controller
         AggregateLookup::find(Room::class, $room);
         $request->validate(['after' => ['sometimes', 'uuid']]);
         $after = $request->input('after');
-        $query = Person::query()->with('identifiers')->orderBy('id');
+        // Sloučený člověk je jen přesměrování, místnost se mu přiřadit nedá (#1113).
+        $query = PersonMerge::withoutMerged(Person::query()->with('identifiers'))->orderBy('id');
         if (is_string($after)) {
             $query->where('id', '>', strtolower($after));
         }

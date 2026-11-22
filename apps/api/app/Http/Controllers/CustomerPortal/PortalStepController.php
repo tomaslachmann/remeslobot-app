@@ -8,6 +8,7 @@ use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\CustomerPortal\Steps\PortalStepInput;
 use App\Domain\CustomerPortal\Steps\PortalStepRequests;
 use App\Domain\CustomerPortal\Steps\StepRejection;
+use App\Http\Requests\Rooms\WriteRoomMessageRequest;
 use App\Support\Time\IsoTimeRange;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -39,11 +40,20 @@ final readonly class PortalStepController
         if ($times !== [] && $during === null) {
             return $this->page($token, StepRejection::INVALID_TIMES, 422);
         }
+        // Formulář s textem (dotaz) ho musí nést platný; prázdný text sem po ořezu přijde jako `null`.
+        $text = null;
+        if ($request->exists('text')) {
+            $text = $request->input('text');
+            if (! WriteRoomMessageRequest::isMessage($text)) {
+                return $this->page($token, 'invalid_text', 422);
+            }
+        }
         $input = new PortalStepInput(
             $request->string('subject')->toString(),
             'portal:'.$key,
             $request->integer('version'),
             $during,
+            $text,
         );
         try {
             $result = $this->requests->run($token, $request->string('step')->toString(), $input);

@@ -10,7 +10,6 @@ use App\Http\Storefront\StorefrontLiveAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Validator;
 
 final readonly class StorefrontController
 {
@@ -27,7 +26,7 @@ final readonly class StorefrontController
     {
         $profile = self::find($slug);
         $text = $request->input('text');
-        if (! self::isMessage($text)) {
+        if (! WriteRoomMessageRequest::isMessage($text)) {
             return $this->page($request, $slug, $profile, 'Napište zprávu o délce nejvýše '.WriteRoomMessageRequest::MAX_TEXT.' znaků.');
         }
 
@@ -47,21 +46,8 @@ final readonly class StorefrontController
     {
         $text = $request->input('text');
 
-        return $this->page($request, $slug, self::find($slug), self::TOO_MANY_MESSAGES, 429, self::isMessage($text) ? $text : '')
+        return $this->page($request, $slug, self::find($slug), self::TOO_MANY_MESSAGES, 429, WriteRoomMessageRequest::isMessage($text) ? $text : '')
             ->header('Retry-After', (string) $retryAfter);
-    }
-
-    /**
-     * Neplatné UTF-8 by spadlo až v databázi (500), proto je to neplatná zpráva jako znak NUL (#920).
-     *
-     * @phpstan-assert-if-true string $text
-     */
-    private static function isMessage(mixed $text): bool
-    {
-        return is_string($text)
-            && ! str_contains($text, "\0")
-            && mb_check_encoding($text, 'UTF-8')
-            && Validator::make(['text' => $text], ['text' => ['required', 'max:'.WriteRoomMessageRequest::MAX_TEXT]])->passes();
     }
 
     private static function find(string $slug): PublicStorefront

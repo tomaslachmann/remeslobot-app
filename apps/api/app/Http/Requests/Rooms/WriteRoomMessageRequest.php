@@ -5,6 +5,7 @@ namespace App\Http\Requests\Rooms;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Validator;
 
 /**
  * „Píšu sám“ (#180): text, který řemeslník zákazníkovi napsal, beze změny, kanál, který
@@ -30,6 +31,20 @@ final class WriteRoomMessageRequest extends FormRequest
     public static function verbatim(Request $request): bool
     {
         return app(Router::class)->getRoutes()->getByName(self::ROUTE)?->matches($request) ?? false;
+    }
+
+    /**
+     * Text zprávy zákazníka z formuláře mimo aplikaci (výloha, portál): neprázdný, nejvýš {@see self::MAX_TEXT}
+     * znaků, bez znaku NUL a v platném UTF-8. Neplatné UTF-8 by spadlo až v databázi (500, #920).
+     *
+     * @phpstan-assert-if-true string $text
+     */
+    public static function isMessage(mixed $text): bool
+    {
+        return is_string($text)
+            && ! str_contains($text, "\0")
+            && mb_check_encoding($text, 'UTF-8')
+            && Validator::make(['text' => $text], ['text' => ['required', 'max:'.self::MAX_TEXT]])->passes();
     }
 
     /** @return array<string, mixed> */

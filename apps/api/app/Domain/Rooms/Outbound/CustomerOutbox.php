@@ -10,6 +10,7 @@ use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Channels\Recipient;
+use App\Domain\Rooms\Channels\RoomReplyChannel;
 use App\Domain\Rooms\Channels\Transport;
 use App\Domain\Rooms\Channels\Transports;
 use App\Domain\Rooms\InitiatedBy;
@@ -256,11 +257,14 @@ final readonly class CustomerOutbox
 
     /**
      * Kanál, kterým jde zpráva odpovídající na vstup `$inbound` bez volby: kanál psané odpovědi
-     * na kanál vstupu ({@see Channel::replyVia()}). Jediné místo tohoto pravidla.
+     * na kanál vstupu ({@see Channel::replyVia()}), u kanálu bez vlastní cesty k zákazníkovi podle místnosti
+     * ({@see RoomReplyChannel}, portál). Jediné místo tohoto pravidla.
      */
     private function defaultChannel(RoomMessage $inbound): string
     {
-        return $this->channels->get($inbound->channel)->replyVia();
+        $channel = $this->channels->get($inbound->channel);
+
+        return $channel instanceof RoomReplyChannel ? $channel->replyFor($inbound) : $channel->replyVia();
     }
 
     /** Komu by zpráva odpovídající na vstup `$inbound` patřila (pravidlo {@see Addressee}). */

@@ -13,6 +13,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Sources\Cue\CueSource;
+use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\SettlementOutcome;
@@ -41,6 +42,8 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | myšlení po odpovědi řemeslníka předá jeho slova zákazníkovi | kontrola dostane podklad `tradesman_words` se slovy, otázkou a časem odpovědi; zpráva odejde bez další karty |
  * | řemeslník odpoví večer a myšlení běží až ráno | podklad nese den a čas odpovědi v pásmu firmy, ne čas zamyšlení; tutéž hodnotu má model ve složce |
  * | otázka s příkazem, který po odpovědi neprošel (`failed`), slova na kartě má | myšlení se probudí, podklad `tradesman_words` se nedá |
+ * | otázka Hlídače z dřívějšího zamyšlení u řemeslníka pořád čeká | podklad `tradesman_question` s jejím zněním: „zeptala jsem se, ozvu se“ má oporu; otázku z tahu zákazníka podklad nenese |
+ * | otázka položená v témž zamyšlení a další z dřívějška | každá v podkladech jednou |
  * | karta s časem (`appointment_time`) zodpovězená vlastními slovy | `question` v podkladu je znění pro člověka (`plainQuestion`), bez „confirm“ a ID termínu |
  * | řemeslník ťukl na možnost z karty | podklad nese možnost i otázku, na kterou odpovídal |
  * | kontrola najde, co řemeslník neřekl | nic neodejde |
@@ -91,10 +94,16 @@ function relayCall(string $text = RELAYED): Reply
 /** Podklady `tradesman_words`, které dostalo první kontrolní volání zahajované zprávy. @return list<array<string, mixed>> */
 function relayedWords(FakeModel $model): array
 {
+    return checkFactsOf($model, ClaimCheck::TRADESMAN_WORDS);
+}
+
+/** Podklady druhu `$kind`, které dostalo první kontrolní volání zahajované zprávy. @return list<array<string, mixed>> */
+function checkFactsOf(FakeModel $model, string $kind): array
+{
     $checks = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME));
     expect($checks)->not->toBe([]);
 
-    return array_column(array_values(array_filter(ReplyTurns::checkInput($checks[0])['facts'], fn (array $fact) => $fact['kind'] === ClaimCheck::TRADESMAN_WORDS)), 'content');
+    return array_column(array_values(array_filter(ReplyTurns::checkInput($checks[0])['facts'], fn (array $fact) => $fact['kind'] === $kind)), 'content');
 }
 
 /** Běžný podnět nad místností, který s kartou nesouvisí. */
@@ -214,4 +223,32 @@ it('otázka v podkladu je znění pro člověka: u karty s časem bez pokynů pr
     expect($plain)->not->toBeNull()
         ->and($words['content'] ?? null)->toBe(['said' => 'Radši ve čtvrtek v deset.', 'question' => $plain])
         ->and($plain)->not->toContain('confirm')->not->toContain($appointment);
+});
+
+it('otázka Hlídače z dřívějšího zamyšlení pořád čeká: kontrola dostane, že se Bára zeptala a na co; otázku z tahu zákazníka ne', function () {
+    $customerTurn = Turns::finished($this->company, AssistantMode::Customer, $this->room);
+    Proposals::send($this->company, Proposals::make('question', ['kind' => 'text', 'text' => 'Bereš i obklady?', 'options' => ['ano', 'ne']], $this->room, turnId: $customerTurn));
+    plainCue($this->company, $this->room);
+
+    $model = relayThought($this->company, $this->room, [relayCall('Zeptala jsem se pana Hájka a ozvu se vám.'), ReplyTurns::checkPasses()]);
+
+    $asked = checkFactsOf($model, ClaimCheck::TRADESMAN_QUESTION);
+    expect($asked)->toHaveCount(1)
+        ->and($asked[0])->toMatchArray(['id' => $this->question, 'question' => 'Kdy můžeš k Novákům?'])
+        ->and(array_keys($asked[0]))->toBe(['id', 'created_at', 'question'])
+        ->and(RecordingOutbound::$sent)->toHaveCount(1);
+});
+
+it('otázka položená v témž zamyšlení a další z dřívějška: každá je v podkladech jednou', function () {
+    plainCue($this->company, $this->room);
+
+    $model = relayThought($this->company, $this->room, [
+        Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Mám Novákovi slíbit čtvrtek?'], id: 'call_ask'),
+        relayCall('Zeptala jsem se pana Hájka a ozvu se vám.'), ReplyTurns::checkPasses(),
+    ]);
+
+    $asked = checkFactsOf($model, ClaimCheck::TRADESMAN_QUESTION);
+    expect($asked)->toHaveCount(2)
+        ->and(array_unique(array_column($asked, 'id')))->toHaveCount(2)
+        ->and(array_values(array_filter([...array_column($asked, 'text'), ...array_column($asked, 'question')])))->toEqualCanonicalizing(['Mám Novákovi slíbit čtvrtek?', 'Kdy můžeš k Novákům?']);
 });

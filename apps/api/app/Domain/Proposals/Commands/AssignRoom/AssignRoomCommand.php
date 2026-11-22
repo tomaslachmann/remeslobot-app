@@ -32,9 +32,9 @@ use App\Domain\Rooms\Room;
  * kterého mezitím sloučili do jiného (`person_merged`, #1113).
  *
  * Po přiřazení řekne věta souhlasu ({@see ReportsOutcome}), kolik zpráv přibylo, u koho jsou a kdy přišly ty bez
- * odpovědi (zakladatel 5. 11. 2026: „Bára to řekne hned (Recommended)“, #477). Skládá ji kód z výsledku akce.
- *
- * TODO(#296): doplněk věty souhlasu (záznam rozhovoru řemeslníka) je kopie osobních údajů; výmaz člověka ho musí smazat.
+ * odpovědi (zakladatel 5. 11. 2026: „Bára to řekne hned (Recommended)“, #477). Skládá ji kód z výsledku akce při
+ * každém čtení (karta vzniká v tahu se zákazníkem, do rozhovoru jde jen odkaz `proposal_outcome`). Člověka nebo
+ * zprávy, které tu už nejsou (budoucí výmaz, #296), věta neřekne a nic nespadne.
  */
 final readonly class AssignRoomCommand implements InternalCommand, LabelsKind, ReportsOutcome
 {
@@ -42,6 +42,8 @@ final readonly class AssignRoomCommand implements InternalCommand, LabelsKind, R
 
     /** Doplněk věty souhlasu: kolik zpráv přibylo a u koho jsou. */
     private const string MOVED = 'Zprávy z místnosti (%d) jsou teď u %s.';
+
+    private const string MOVED_ONE = 'Zpráva z místnosti je teď u %s.';
 
     private const string UNANSWERED = ' Bez odpovědi zůstaly zprávy (%s).';
 
@@ -106,13 +108,18 @@ final readonly class AssignRoomCommand implements InternalCommand, LabelsKind, R
         if (! is_int($moved) || $moved < 1 || ! is_string($personId) || ! is_array($ids)) {
             return null;
         }
+        $person = Person::query()->with('identifiers')->find($personId);
         $times = SpokenMessageTimes::of($ids);
-        $unanswered = match (count($times)) {
+        // Zprávy, které se už nenajdou, nejsou „bez odpovědi žádná“: doplněk se pak vynechá celý, jako u sloučení.
+        if ($person === null || count($times) !== count($ids)) {
+            return null;
+        }
+        $where = $moved === 1 ? sprintf(self::MOVED_ONE, $person->cardLabel()) : sprintf(self::MOVED, $moved, $person->cardLabel());
+
+        return $where.match (count($times)) {
             0 => self::ALL_ANSWERED,
             1 => sprintf(self::UNANSWERED_ONE, $times[0]),
             default => sprintf(self::UNANSWERED, implode('; ', $times)),
         };
-
-        return sprintf(self::MOVED, $moved, Person::query()->with('identifiers')->findOrFail($personId)->cardLabel()).$unanswered;
     }
 }

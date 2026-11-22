@@ -17,20 +17,25 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventLog;
+use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Commands\AssignRoom\AssignRoomCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\Actions\AssignRoom;
+use App\Domain\Rooms\Events\MessageReceived;
 use App\Domain\Rooms\Events\RoomAssigned;
+use App\Domain\Rooms\Events\RoomUnassigned;
 use App\Domain\Rooms\IncomingMessage;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use App\Support\Time\DatabaseClock;
 use App\Support\Time\SpokenTime;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use LogicException;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -282,21 +287,40 @@ it('po ručním přiřazení Bára kartu návrhu stáhne: řemeslník ji už nes
         ->and(CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', AssignRoom::class)->count()))->toBe(1);
 });
 
-it('ruční přiřazení stáhne jen kartu přiřazené místnosti a opakované zpracování nic nezdvojí', function () {
+it('ruční přiřazení stáhne i kartu s nabídkou zrušení, jen kartu přiřazení té místnosti, a opakování nic nezdvojí', function () {
     proposeTurn($this->company, $this->room, $this->novakova);
+    $card = assignmentCards($this->company)[0]['id'];
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['status' => 'cancel_offered']);
     $other = (string) Rooms::sms($this->company, null, 'Dobrý den, tady soused z Lipové.')->roomId;
     proposeTurn($this->company, $other, $this->novakova);
+    $foreign = Proposals::approval($this->company, $this->room);
     app(EventConsumers::class)->run();
     $svoboda = People::create($this->company, 'Karel Svoboda', '+420602111222');
     CompanyActions::run($this->company, new AssignRoom($this->room, $svoboda));
     app(EventConsumers::class)->run();
-    $event = CompanyContext::run($this->company->id, fn () => app(EventLog::class)->latest(RoomAssigned::class, $this->room));
-    expect($event)->not->toBeNull();
-    CompanyContext::run($this->company->id, fn () => app(WithdrawAssignedRoomCards::class)->handle($event));
-    $withdrawals = CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', WithdrawProposal::class)->count());
+    $event = CompanyContext::run($this->company->id, fn () => app(EventLog::class)->latest(RoomAssigned::class, $this->room)) ?? throw new LogicException('Událost přiřazení chybí.');
+    $withdrawals = fn () => CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', WithdrawProposal::class)->pluck('idempotency_key')->all());
 
     expect(array_column(assignmentCards($this->company), 'status', 'subject'))->toEqual(["room:{$this->room}" => 'withdrawn', "room:{$other}" => 'pending'])
-        ->and($withdrawals)->toBe(1);
+        ->and(Proposals::load($this->company, $foreign)->status->value)->toBe('pending')
+        ->and($withdrawals())->toBe(["room.assigned:{$event->id}:withdraw:{$card}"]);
+
+    // Druhé zpracování téže události nad kartou, která je zase otevřená: klíč vrátí uložený výsledek, nic se nezdvojí.
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['status' => 'cancel_offered']);
+    CompanyContext::run($this->company->id, fn () => app(WithdrawAssignedRoomCards::class)->handle($event));
+
+    expect($withdrawals())->toHaveCount(1);
+});
+
+it('jiná událost nad místností kartu přiřazení nestáhne', function () {
+    proposeTurn($this->company, $this->room, $this->novakova);
+    $received = CompanyContext::run($this->company->id, fn () => app(EventLog::class)->latest(MessageReceived::class, (string) DB::table('room_messages')->where('room_id', $this->room)->value('id')))
+        ?? throw new LogicException('Událost zprávy chybí.');
+    $event = new StoredEvent($received->id, $received->companyId, $received->seq, $received->type, $received->version, 'room', $this->room, $received->actorKind, $received->actorId, $received->causationId, $received->occurredAt, $received->localDate, [], new RoomUnassigned);
+
+    CompanyContext::run($this->company->id, fn () => app(WithdrawAssignedRoomCards::class)->handle($event));
+
+    expect(assignmentCards($this->company)[0]['status'])->toBe('pending');
 });
 
 it('schválená karta se nestahuje a věta souhlasu řekne, kolik zpráv přibylo, u koho jsou a kdy přišla ta bez odpovědi (#477)', function () {
@@ -313,15 +337,21 @@ it('schválená karta se nestahuje a věta souhlasu řekne, kolik zpráv přibyl
         ->and(assignmentSpoken($this->company, $id))->toBe("Schváleno, je to hotové. Zprávy z místnosti ({$result['moved_count']}) jsou teď u Jana Nováková, +420 777 123 456. Bez odpovědi zůstala zpráva ({$time}).");
 });
 
-it('doplněk věty souhlasu řekne víc zpráv bez odpovědi od nejstarší i to, že žádná nezůstala', function () {
+it('doplněk věty souhlasu: jedna i víc přesunutých, víc bez odpovědi od nejstarší, žádná bez odpovědi; chybějící data ho vynechají', function () {
     $later = DatabaseClock::during(CarbonImmutable::now()->addHours(2), fn () => Rooms::sms($this->company, null, 'Ještě jedna věc.'));
     $first = CompanyContext::run($this->company->id, fn () => (string) DB::table('room_messages')->where('room_id', $this->room)->value('id'));
-    $note = fn (array $ids) => CompanyContext::run($this->company->id, fn () => app(AssignRoomCommand::class)->outcomeNote(new Result(Outcome::Ok, null, ['person_id' => $this->novakova, 'moved_count' => 3, 'unanswered_ids' => $ids])));
+    $note = fn (array $ids, int $moved = 3, ?string $person = null) => CompanyContext::run($this->company->id, fn () => app(AssignRoomCommand::class)
+        ->outcomeNote(new Result(Outcome::Ok, null, ['person_id' => $person ?? $this->novakova, 'moved_count' => $moved, 'unanswered_ids' => $ids])));
     $times = [assignmentInboundTime($this->company, $first), assignmentInboundTime($this->company, $later->messageId)];
 
     expect($times[0])->not->toBe($times[1])
         ->and($note([$later->messageId, $first]))->toBe("Zprávy z místnosti (3) jsou teď u Jana Nováková, +420 777 123 456. Bez odpovědi zůstaly zprávy ({$times[0]}; {$times[1]}).")
-        ->and($note([]))->toBe('Zprávy z místnosti (3) jsou teď u Jana Nováková, +420 777 123 456. Bez odpovědi nezůstala žádná.');
+        ->and($note([]))->toBe('Zprávy z místnosti (3) jsou teď u Jana Nováková, +420 777 123 456. Bez odpovědi nezůstala žádná.')
+        ->and($note([$first], 1))->toBe("Zpráva z místnosti je teď u Jana Nováková, +420 777 123 456. Bez odpovědi zůstala zpráva ({$times[0]}).")
+        ->and($note([], 0))->toBeNull()
+        // Zpráva, která se už nenajde, není „žádná bez odpovědi“; člověk, který tu už není, větu neshodí.
+        ->and($note([(string) Str::uuid7()]))->toBeNull()
+        ->and($note([], 3, (string) Str::uuid7()))->toBeNull();
 });
 
 it('kontrola stranou je levné volání stranou: v aplikaci off a low, v evalu přepsání tahu', function () {

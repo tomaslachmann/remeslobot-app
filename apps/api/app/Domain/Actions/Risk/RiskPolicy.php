@@ -5,6 +5,7 @@ namespace App\Domain\Actions\Risk;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Rejection;
@@ -66,12 +67,19 @@ final readonly class RiskPolicy
      * Rozsah stropu sloučeného člověka (brána rozhodla před sloučením) vede na výsledného, stejně jako zákazník akce
      * ({@see PersonCustomer}): akci se starým ID pak odmítne až stráž kódem `person_merged` s výsledným, ne
      * `outside_ceiling_scope` (#1113). Jádro stropu zákazníka dál porovnává přesně.
+     *
+     * Strop s rozsahem zakázky (odkaz do portálu, {@see VerdictCeiling::onJob()}) odmítne nejdřív akci jiné zakázky
+     * a akci, která zakázku nedeklaruje ({@see ConcernsJob}); rozsah zákazníka a třída rizika platí dál.
      */
     public function ceilingRefusal(Actor $actor, Action $action): ?Rejection
     {
         $ceiling = $actor->ceiling;
         if ($ceiling === null) {
             return null;
+        }
+        $outsideJob = $ceiling->jobRefusal(fn (): ?string => $action instanceof ConcernsJob ? $action->jobId() : null);
+        if ($outsideJob !== null) {
+            return $outsideJob;
         }
         if ($action instanceof ConcernsCustomer) {
             $customerId = $action->customerId();

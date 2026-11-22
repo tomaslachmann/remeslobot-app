@@ -22,11 +22,11 @@ use Carbon\CarbonImmutable;
  * konec tichých hodin, st 8:00“). Platí do lhůty na potvrzení: po ní se termín uvolní a „ještě
  * ověřuju“ už neplatí. Termín čekající na řemeslníka lhůtu má vždy; bez ní šablona čas neslibuje.
  *
- * TODO(#231): slib „Ozvu se vám nejpozději …“ musí držet myslící tah: po odeslané šabloně
- * `appointment.released(expired)` zákazníkovi napíše, ne „nic“, i když `AlternativeSlots`
- * nevrátí dva jiné časy pro `apology_two_slots`; co poslat pak, rozhodne #231. Ta odpověď musí odejít
- * nejpozději ve slíbený čas: když okno firmy lhůtu nepokrývá (lhůta večer, tiché hodiny), myslící
- * tah tuhle šablonu se slibem času neposílá, nebo pošle variantu bez lhůty (`confirmBy = null`).
+ * Slib „Ozvu se vám nejpozději …“ drží myslící tah (#231 část 4): po odeslané šabloně a
+ * `appointment.released(expired)` zákazníkovi napíše omluvu, se dvěma jinými časy (`apology_two_slots`), nebo bez
+ * nich (`apology_no_slots`), ne „nic“. Ta odpověď musí odejít nejpozději ve slíbený čas: když okno firmy lhůtu
+ * nepokrývá (lhůta večer, tiché hodiny), myslící tah tuhle šablonu se slibem času neposílá, nebo pošle variantu bez
+ * lhůty (`confirmBy = null`).
  */
 final readonly class StillConfirmingTemplate extends MessageTemplate
 {

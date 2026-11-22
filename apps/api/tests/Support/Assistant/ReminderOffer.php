@@ -2,7 +2,7 @@
 
 namespace Tests\Support\Assistant;
 
-use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\Modes\Watcher\TemplateOffersServiceProvider;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffers;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -21,7 +21,7 @@ final readonly class ReminderOffer implements TemplateOffer
     public static function register(): void
     {
         app()->tag([ReminderTemplate::class], RoomsServiceProvider::TEMPLATES);
-        app()->tag([self::class], AssistantServiceProvider::TEMPLATE_OFFERS);
+        app()->tag([self::class], TemplateOffersServiceProvider::TEMPLATE_OFFERS);
         foreach ([MessageTemplates::class, TemplateOffers::class, TurnTools::class] as $resolved) {
             app()->forgetInstance($resolved);
         }

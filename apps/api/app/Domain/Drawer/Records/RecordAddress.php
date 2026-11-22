@@ -40,18 +40,23 @@ final readonly class RecordAddress
     }
 
     /**
-     * ID záznamu druhu `$kind` z adresy, jak ji poslal model; `null`, když text adresa není, nebo
-     * ukazuje na jiný druh. Jen ji rozloží: jestli záznam je, rozhodne až čtení ve firmě.
+     * ID záznamu z toho, co poslal model nebo mobil: holé UUID, nebo adresa `druh/uuid` (třeba `ref` řádku
+     * pozorování, živé ověření #1349). Se `$kind` musí adresa ukazovat na ten druh; holé UUID druh nenese, a tak
+     * projde. `null`, když text nemá ani jeden tvar, nebo adresa ukazuje na jiný druh. Jen rozloží text: jestli
+     * záznam je, rozhodne až čtení ve firmě.
      */
-    public static function idOf(string $address, string $kind): ?string
+    public static function idOf(string $given, ?string $kind = null): ?string
     {
+        if (Str::isUuid(trim($given))) {
+            return strtolower(trim($given));
+        }
         try {
-            $parsed = self::parse($address);
+            $parsed = self::parse($given);
         } catch (Rejection) {
             return null;
         }
 
-        return $parsed->kind === $kind ? $parsed->id : null;
+        return $kind === null || $parsed->kind === $kind ? $parsed->id : null;
     }
 
     public function toString(): string

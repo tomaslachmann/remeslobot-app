@@ -19,6 +19,12 @@ final class EventsServiceProvider extends ServiceProvider
     /** Konzumenti logu ({@see Consumer}) se registrují pod tímto tagem v modulu, kterému patří. */
     public const string CONSUMERS = 'events.consumers';
 
+    /**
+     * Pojistky za myšlení u podnětu, který stráž zahodila nebo sloučila do porady ({@see CoversSkippedCue}, review #1344
+     * S1); registrují se pod tímto tagem v modulu, kterému patří, Hlídač je jen čte.
+     */
+    public const string SKIPPED_CUE_COVERS = 'events.skipped_cue_covers';
+
     public function register(): void
     {
         // Jednou za proces: vadný typ shodí první použití registru, ne každou akci.

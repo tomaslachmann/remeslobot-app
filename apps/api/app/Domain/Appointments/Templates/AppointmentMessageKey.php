@@ -15,12 +15,18 @@ use Illuminate\Support\Str;
  * Zpráva k termínu, který na někoho čeká (připomínka potvrzení, „pořád ověřuju“, #231), nese v klíči i stranu, na kterou
  * čeká, a verzi termínu ({@see self::awaiting()}): před odesláním ji přeověří `StillAwaitingRecheck`, ne přeověření
  * domluveného termínu. Verze hlídá, že zpráva mluví o tomtéž čase a lhůtě (nový čas zůstává v řádku termínu, review #1330 S1).
+ *
+ * Omluva po uvolněném termínu (#231 část 4) nese termín ve vlastním tvaru ({@see self::released()}): termín už skončil,
+ * přeověření domluveného ani čekajícího termínu ji nezastaví, a podle klíče se pozná, že omluva k termínu už je.
+ * Nabídnuté časy omluvy klíč nenese, jsou v řádku zprávy (`AlternativeTimes::recorded()`, review #1349 L2).
  */
 final class AppointmentMessageKey
 {
     private const string MARKER = ':appointment:';
 
     private const string AWAITING = ':awaiting-%s-v';
+
+    private const string RELEASED = ':released:';
 
     /** Klíč zprávy pod klíčem `$key` k termínu `$appointmentId`. */
     public static function of(string $key, string $appointmentId): string
@@ -71,5 +77,19 @@ final class AppointmentMessageKey
         }
 
         return null;
+    }
+
+    /** Klíč omluvy pod klíčem `$key` k uvolněnému termínu `$appointmentId`. */
+    public static function released(string $key, string $appointmentId): string
+    {
+        return $key.self::RELEASED.Str::lower($appointmentId);
+    }
+
+    /** Uvolněný termín omluvy podle klíče ({@see self::released()}); `null`, když je klíč odjinud. */
+    public static function releasedOf(string $key): ?string
+    {
+        $id = str_contains($key, self::RELEASED) ? Str::afterLast($key, self::RELEASED) : '';
+
+        return Str::isUuid($id) ? $id : null;
     }
 }

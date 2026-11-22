@@ -3,7 +3,6 @@
 namespace App\Domain\CustomerPortal;
 
 use App\Domain\Jobs\Job;
-use App\Domain\Jobs\JobContact;
 use App\Support\Tenancy\BelongsToCompany;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -39,7 +38,6 @@ final class PortalLink extends Model
     /** Je člověk příjemcem odkazů zakázky: její zákazník, nebo její kontaktní osoba? */
     public static function isRecipient(Job $job, string $personId): bool
     {
-        return strtolower($job->customer_person_id) === strtolower($personId)
-            || JobContact::query()->where('job_id', $job->id)->where('person_id', $personId)->exists();
+        return $job->involves($personId);
     }
 }

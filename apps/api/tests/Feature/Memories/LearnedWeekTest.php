@@ -3,9 +3,12 @@
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Actions\AddMember;
+use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Memories\Learned\LearnedAgreements;
 use App\Domain\Users\AccessTokens;
 use App\Models\User;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
@@ -17,6 +20,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Memories;
 use Tests\Support\People;
+use Tests\Support\Rules;
 use Tests\Support\Users\SignIns;
 
 /*
@@ -245,4 +249,104 @@ it('zákazníkovi nic neodejde: shrnutí je jen v rozhovoru řemeslníka', funct
 
     expect(learnedWeekTexts($this))->toBe([['Zvonit dvakrát, mají psa.']])
         ->and(CompanyActions::count($this->firm, 'room_messages'))->toBe(0);
+});
+
+/**
+ * Dohody ve shrnutích v dnešku rozhovoru: věty v pořadí bloku, jeden seznam na každé shrnutí.
+ *
+ * @return list<list<string>>
+ */
+function learnedWeekAgreements(mixed $test, ?string $token = null): array
+{
+    $blocks = array_values(array_filter(array_column(learnedWeekDay($test, $token)->json('entries'), 'block'), fn (?array $block) => ($block['type'] ?? null) === 'learned_week'));
+
+    return array_map(fn (array $block): array => array_column($block['slots']['agreements'], 'sentence'), $blocks);
+}
+
+it('páteční přehled ukáže vedle pamětí dohody z návrhu Báry, každou s tím, pro koho platí a od kdy', function () {
+    $this->travelTo('2026-11-10 09:00:00');
+    $id = Rules::id(Rules::agree($this->firm, 'free', 'company', null, 'Nabídky urguj po pěti dnech.', origin: 'proposal'));
+    $this->travelTo('2026-11-11 09:00:00');
+    Memories::remember($this->firm, 'Lepidlo bereme u Nováka.');
+
+    learnedWeekRun($this);
+
+    $day = learnedWeekDay($this);
+    ApiContract::matches($day, 'GET', '/companies/{company}/conversation/day');
+    expect($day->json('entries'))->toHaveCount(1)
+        ->and(learnedWeekTexts($this))->toBe([['Lepidlo bereme u Nováka.']])
+        ->and($day->json('entries.0.block.slots.agreements'))->toBe([
+            ['id' => $id, 'sentence' => 'Nabídky urguj po pěti dnech.', 'scope' => $day->json('entries.0.block.slots.agreements.0.scope'), 'agreed_at' => '2026-11-10T10:00:00+01:00'],
+        ])
+        ->and($day->json('entries.0.block.slots.agreements.0.scope'))->not->toBe('');
+});
+
+it('týden jen s dohodou z návrhu má přehled taky; dohoda z věty řemeslníka, z jiného týdne a nahrazená v něm nejsou', function () {
+    $this->travelTo('2026-11-05 09:00:00');
+    Rules::agree($this->firm, 'free', 'company', null, 'Minulý týden.', origin: 'proposal');
+    $this->travelTo('2026-11-09 09:00:00');
+    Rules::agree($this->firm, 'free', 'company', null, 'Řemeslník to řekl sám.');
+    $replaced = Rules::id(Rules::agree($this->firm, 'free', 'company', null, 'Později nahrazená.', origin: 'proposal'));
+    $this->travelTo('2026-11-10 09:00:00');
+    Rules::agree($this->firm, 'free', 'company', null, 'Platí pořád.', origin: 'proposal', supersedes: $replaced);
+    $this->travelTo('2026-11-11 09:00:00');
+    Rules::agree($this->firm, 'free', 'company', null, 'Ve středu.', origin: 'proposal');
+    $this->travelTo('2026-11-13 17:00:00');
+    Rules::agree($this->firm, 'free', 'company', null, 'Přesně na konci týdne.', origin: 'proposal');
+
+    learnedWeekRun($this);
+
+    expect(learnedWeekTexts($this))->toBe([[]])
+        ->and(learnedWeekAgreements($this))->toBe([['Platí pořád.', 'Ve středu.']]);
+});
+
+it('týden bez nové paměti i bez dohody z návrhu nic nepřipíše', function () {
+    $this->travelTo('2026-11-09 09:00:00');
+    Rules::agree($this->firm, 'free', 'company', null, 'Řemeslník to řekl sám.');
+
+    learnedWeekRun($this);
+
+    expect(learnedWeekDay($this)->json('entries'))->toBe([]);
+});
+
+it('dohodu z návrhu, kterou řemeslník do pátku nahradil, shrnutí neukáže ani zpětně', function () {
+    $this->travelTo('2026-11-09 09:00:00');
+    $old = Rules::id(Rules::agree($this->firm, 'free', 'company', null, 'Nabídky urguj po pěti dnech.', origin: 'proposal'));
+    learnedWeekRun($this);
+    $this->travelTo('2026-11-14 09:00:00');
+    Rules::agree($this->firm, 'free', 'company', null, 'Nabídky neurguj.', supersedes: $old);
+
+    expect(learnedWeekAgreements($this))->toBe([])
+        ->and(learnedWeekDay($this)->json('entries.0.block'))->toBeNull();
+});
+
+it('dva členi dostanou tytéž dohody a dvě firmy každá jen své, i když má firma jen dohodu', function () {
+    [$colleague, $colleagueToken] = learnedWeekColleague($this);
+    $second = Companies::create('Novák instalace');
+    $both = Companies::memberOfBoth($this->firm, $second);
+    $this->travelTo('2026-11-10 09:00:00');
+    Rules::agree($this->firm, 'free', 'company', null, 'První firma.', origin: 'proposal');
+    Rules::agree($second, 'free', 'company', null, 'Druhá firma.', origin: 'proposal');
+
+    learnedWeekRun($this);
+
+    expect(learnedWeekAgreements($this))->toBe([['První firma.']])
+        ->and(learnedWeekAgreements($this, $colleagueToken))->toBe([['První firma.']])
+        ->and(array_column(array_column(Conversations::events($this->company), 'payload'), 'user_id'))->toEqualCanonicalizing([$this->user->id, $colleague, $both->id])
+        ->and(array_column(array_column(Conversations::events($second->id), 'payload'), 'user_id'))->toBe([$both->id]);
+});
+
+it('záznam jen s paměťmi dohody nehledá: bez ID se kniha dohod nečte', function () {
+    Rules::agree($this->firm, 'free', 'company', null, 'Nabídky urguj po pěti dnech.', origin: 'proposal');
+
+    $queries = CompanyContext::run($this->company, function () {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $held = app(LearnedAgreements::class)->held([], Company::current()->timezone);
+        DB::disableQueryLog();
+
+        return [$held, array_values(array_filter(array_column(DB::getQueryLog(), 'query'), fn (string $sql) => str_contains($sql, 'rule')))];
+    });
+
+    expect($queries)->toBe([[], []]);
 });

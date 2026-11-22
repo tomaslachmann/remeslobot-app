@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms\Channels\Storefront;
 
 use App\Domain\Events\EventLog;
+use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Rooms\Channels\Storefront\Authors\StorefrontAuthors;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
@@ -24,8 +25,8 @@ final readonly class StorefrontReplies
      * Jen potvrzeně odeslané zprávy navázané na vstup téže relace výlohy. Přesměrování místnosti
      * nepřebíráme. Kurzor je pozice logu, aby později odeslaná starší zpráva nebyla přeskočena.
      *
-     * TODO(#1113): relace výlohy sloučeného člověka (#1112) jde přes sloučení: místnost výsledného místo
-     * `roomIdOfPerson(sloučený)`, který po přesměrování nic nevrátí, a vstupy podle autora výsledného.
+     * Relace výlohy sloučeného člověka (#1112) jde přes sloučení na výsledného (#1113): jeho místnost a jeho vstupy.
+     * Sloučení přesunulo zprávy sloučeného do místnosti výsledného a autora přepsalo na výsledného.
      *
      * @return array{room_id: string|null, messages: list<array{id: string, text: string, cursor: string, author: array{kind: 'assistant'|'tradesman', name: string}}>}
      */
@@ -37,6 +38,7 @@ final readonly class StorefrontReplies
         }
 
         return CompanyContext::run($companyId, function () use ($personId, $after): array {
+            $personId = PersonMerge::currentId($personId);
             $roomId = RoomCustomer::roomIdOfPerson($personId);
 
             return [
@@ -72,15 +74,21 @@ final readonly class StorefrontReplies
         }, $sent);
     }
 
-    /** @return EloquentBuilder<RoomMessage> */
+    /**
+     * Odpovědi na vstupy relace v místnosti `$roomId`, i když do ní přišly přesunem: místnost člověka přesouvá jen
+     * sloučení lidí (#1112) a jeho vstupy z výlohy mají po sloučení autora výsledného (#1113). Přesun z místnosti bez
+     * člověka (přiřazení) relace nepřebírá: vstup z výlohy má vždy autora, vstup místnosti bez člověka nikdy.
+     *
+     * @return EloquentBuilder<RoomMessage>
+     */
     private static function query(string $roomId, string $personId): EloquentBuilder
     {
         return RoomMessage::query()
-            ->where('room_id', $roomId)->whereNull('origin_room_id')->where('channel', 'storefront')
+            ->where('room_id', $roomId)->where('channel', 'storefront')
             ->whereIn('status', OutboundStatus::reached())
             ->whereExists(fn (Builder $query) => $query->selectRaw('1')->from('room_messages as input')
                 ->whereColumn('input.id', 'room_messages.reply_to_id')->where('input.room_id', $roomId)
                 ->where('input.author_person_id', $personId)->where('input.direction', MessageDirection::Inbound->value)
-                ->where('input.channel', 'storefront')->where('input.provider', 'storefront')->whereNull('input.origin_room_id'));
+                ->where('input.channel', 'storefront')->where('input.provider', 'storefront'));
     }
 }

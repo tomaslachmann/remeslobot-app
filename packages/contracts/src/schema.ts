@@ -1929,6 +1929,12 @@ export interface components {
                     origin: "said" | "observed" | "onboarding" | "from_customer";
                     remembered_at: string;
                 }[];
+                agreements: {
+                    id: string;
+                    sentence: string;
+                    scope: string;
+                    agreed_at: string;
+                }[];
             };
         };
         /** LookupResource */
@@ -2171,21 +2177,6 @@ export interface components {
                     ends_at: string;
                 }[];
                 held_parts: {
-                    /** Format: date-time */
-                    starts_at: string;
-                    /** Format: date-time */
-                    ends_at: string;
-                }[];
-            } | {
-                /** @enum {string} */
-                kind: "appointment_collision" | "appointment_offer_collision";
-                /** Format: uuid */
-                appointment_id: string;
-                version: number;
-                /** Format: uuid */
-                kept_appointment_id: string;
-                kept_version: number;
-                alternatives: {
                     /** Format: date-time */
                     starts_at: string;
                     /** Format: date-time */

@@ -5,11 +5,13 @@ namespace App\Domain\Appointments\Actions;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentCustomer;
+use App\Domain\Appointments\AppointmentJob;
 use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Booking\CalendarFit;
 use App\Domain\Appointments\Booking\CollisionGuard;
@@ -38,9 +40,9 @@ use App\Support\Time\TimeRange;
  * S `$clearOfPending` neprojde ani řemeslníkovi (`collides_with_pending`): čas z karty „Jiný čas“ potvrdil,
  * aniž srážku viděl, a po přesunu ji už nic nezachytí (#1073, review #1081, kolo 2, L1).
  */
-final readonly class ProposeAppointmentTime implements ConcernsCustomer, ConfirmUntilGranted, ExpectsVersion
+final readonly class ProposeAppointmentTime implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion
 {
-    public const string COLLIDES = 'Ten čas mezitím drží jiný čekající termín řemeslníka, podržení zůstalo na původním čase. Navrhni řemeslníkovi jiný čas.';
+    public const string COLLIDES = 'Ten čas mezitím drží jiný čekající termín řemeslníka, podržení zůstalo na původním čase.';
 
     /**
      * @param  list<TimeRange>  $during
@@ -55,6 +57,11 @@ final readonly class ProposeAppointmentTime implements ConcernsCustomer, Confirm
     public function customerId(): string
     {
         return AppointmentCustomer::ofAppointment($this->appointmentId);
+    }
+
+    public function jobId(): string
+    {
+        return AppointmentJob::ofAppointment($this->appointmentId);
     }
 
     /** @throws Rejection */

@@ -69,6 +69,8 @@ final readonly class TurnHandoff
      * nečte), nové tvrzení se změněnou částkou založí novou kartu (rozhodnutí orchestrátora v review #1107:
      * okraj, nechat). Otázka bez částky (karta z `ask_tradesman`) se jako jiná částka nebere.
      *
+     * Totéž platí pro nabídku (`quote_id`, #634): jiná nabídka než u čekajícího předání je jiná věc a založí
+     * novou kartu; `null` žádnou nabídku nepřináší (rozhodnutí orchestrátora v review #1354).
      *
      * @param  array<string, mixed>  $topic
      */
@@ -76,12 +78,12 @@ final readonly class TurnHandoff
     {
         $kind = $topic['topic_kind'] ?? null;
         $keyed = DecisionTopic::of($topic);
-        $discount = $topic['requested_discount_bp'] ?? null;
+        $said = array_filter(['requested_discount_bp' => $topic['requested_discount_bp'] ?? null, 'quote_id' => $topic['quote_id'] ?? null], fn (mixed $value): bool => $value !== null);
 
-        return $this->cards->first($turn, TurnKey::handoff($turn->id), function (Proposal $card, Proposal $origin, ?string $cardTopic) use ($kind, $keyed, $discount): bool {
+        return $this->cards->first($turn, TurnKey::handoff($turn->id), function (Proposal $card, Proposal $origin, ?string $cardTopic) use ($kind, $keyed, $said): bool {
             $payload = $origin->payload;
             $handoff = ($payload['kind'] ?? null) === HandoffContent::NAME;
-            if ($handoff && $discount !== null && ($payload['requested_discount_bp'] ?? null) !== $discount) {
+            if ($handoff && array_any($said, fn (mixed $value, string $field): bool => ($payload[$field] ?? null) !== $value)) {
                 return false;
             }
 

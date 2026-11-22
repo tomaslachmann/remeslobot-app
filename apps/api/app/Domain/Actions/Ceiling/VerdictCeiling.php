@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\RiskDecision;
 use App\Domain\Actions\Risk\Verdict;
+use Closure;
 
 /**
  * Strop verdiktu (#344): nejpřísnější rozhodnutí třídy rizika, které se pod ním ještě provede,
@@ -14,6 +15,8 @@ use App\Domain\Actions\Risk\Verdict;
  * než strop odmítne `above_ceiling`, akci jiného zákazníka než rozsahu `outside_ceiling_scope`
  * (zákazník B textem „týká se pana Nováka“ nedostane povolení zákazníka A). Aktér bez stropu
  * (řemeslník, systém, parťák mimo nástroj) se chová jako dřív; nástroj bez stropu neběží nikdy.
+ *
+ * Odkaz do portálu strop zúží i na svou zakázku ({@see onJob()}, ADR 0047, #35).
  *
  * Strop nastaví brána nástrojů z rozhodnutí o volání ({@see gate()}), bez rozhodnutí platí
  * nejpřísnější ({@see freeOnly()}); schválený odložený příkaz a šablona režimu mají výslovný
@@ -34,6 +37,8 @@ final readonly class VerdictCeiling
         public bool $scoped,
         /** Pustila brána akce, protože řemeslník parťákovi oblast povolil ({@see grantsArea()})? */
         public bool $granted,
+        /** Zakázka rozsahu (`null` = strop zakázku nehlídá), {@see onJob()}. */
+        public ?string $jobId = null,
     ) {}
 
     /**
@@ -72,6 +77,38 @@ final readonly class VerdictCeiling
     public static function explicit(): self
     {
         return new self(Verdict::Propose, null, false, false);
+    }
+
+    /**
+     * Týž strop zúžený na zakázku `$jobId` (odkaz do portálu patří jedné zakázce, ADR 0047): akce
+     * jiné zakázky, i téhož zákazníka, a akce, která zakázku nedeklaruje ({@see ConcernsJob}), se
+     * pod ním neprovede ({@see jobRefusal()}).
+     */
+    public function onJob(string $jobId): self
+    {
+        return new self($this->limit, $this->personId, $this->scoped, $this->granted, strtolower($jobId));
+    }
+
+    /**
+     * Odmítnutí akce mimo zakázku stropu, nebo `null` (strop bez zakázky, nebo akce jeho zakázky).
+     * `$jobId` vrátí zakázku akce ({@see ConcernsJob}), `null` = akce zakázku nedeklaruje; volá se jen
+     * u stropu se zakázkou, jinde by byl dotaz navíc.
+     *
+     * @param  Closure(): ?string  $jobId
+     */
+    public function jobRefusal(Closure $jobId): ?Rejection
+    {
+        if ($this->jobId === null) {
+            return null;
+        }
+        $actual = $jobId();
+        if ($actual === null) {
+            return new Rejection(self::OUTSIDE_SCOPE, 'Akce neříká, které zakázky se týká: pod odkazem se neprovede.');
+        }
+
+        return strtolower($actual) !== $this->jobId
+            ? new Rejection(self::OUTSIDE_SCOPE, 'Akce se týká jiné zakázky, než ke které patří odkaz: neprovede se.')
+            : null;
     }
 
     /**

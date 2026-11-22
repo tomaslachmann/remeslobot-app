@@ -62,7 +62,7 @@ function handoffOrigins(Company $company, string $room): array
 it('samotné předání (#1069): šablona z volání jde s původem handoff', function () {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
-    FakeModel::swap([ReplyTurns::call('Slevu vám dá.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000]])]);
+    FakeModel::swap([ReplyTurns::call('Slevu vám dá.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => null]])]);
 
     Turns::run($company, $room);
 

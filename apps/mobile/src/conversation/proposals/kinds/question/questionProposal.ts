@@ -1,6 +1,5 @@
 import { choicesFrom, writtenChoice, type ProposalFace, type ProposalModule, type ProposalOf, type ProposalWidget } from '@/conversation/proposals/proposalModule';
 import type { ReaderGender } from '@/session/useReaderGender';
-import { appointmentCollisionContent } from './contents/appointmentCollision/appointmentCollisionContent';
 import { appointmentRequestContent } from './contents/appointmentRequest/appointmentRequestContent';
 import { appointmentTimeContent } from './contents/appointmentTime/appointmentTimeContent';
 import { appointmentUnconfirmedContent } from './contents/appointmentUnconfirmed/appointmentUnconfirmedContent';
@@ -46,7 +45,8 @@ type QuestionReferences = Pick<ProposalOf<'question'>, 'appointments' | 'custome
 
 /**
  * Obsah otázky s daty `Payload`: z nich a z odkazů výpisu složí, jak otázka vypadá; co říká o tom,
- * kdo čte, je v jeho rodě `reader` (#992).
+ * kdo čte, je v jeho rodě `reader` (#992). Dnes `reader` žádný produkční druh nečte; šev hlídá
+ * `ConversationScreen.readerGender.test.tsx` přes vzorek obsahu jen v testech.
  */
 type ContentOf<Payload> = (payload: Payload, references: QuestionReferences, reader: ReaderGender) => QuestionFace;
 
@@ -64,8 +64,6 @@ const questionContents: { readonly [Kind in QuestionKind]: QuestionContent<Kind>
   appointment_request: appointmentRequestContent,
   appointment_time: appointmentTimeContent,
   appointment_unconfirmed: appointmentUnconfirmedContent,
-  appointment_collision: appointmentCollisionContent,
-  appointment_offer_collision: appointmentCollisionContent,
   collision_resolution: collisionResolutionContent,
   customer_note: customerNoteContent,
   weekend_reminders: weekendRemindersContent,

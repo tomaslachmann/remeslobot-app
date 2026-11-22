@@ -6886,10 +6886,38 @@
                                     ],
                                     "additionalProperties": false
                                 }
+                            },
+                            "agreements": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "string"
+                                        },
+                                        "sentence": {
+                                            "type": "string"
+                                        },
+                                        "scope": {
+                                            "type": "string"
+                                        },
+                                        "agreed_at": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "sentence",
+                                        "scope",
+                                        "agreed_at"
+                                    ],
+                                    "additionalProperties": false
+                                }
                             }
                         },
                         "required": [
-                            "memories"
+                            "memories",
+                            "agreements"
                         ],
                         "additionalProperties": false
                     }
@@ -7806,64 +7834,6 @@
                                             "version",
                                             "parts",
                                             "held_parts"
-                                        ],
-                                        "additionalProperties": false
-                                    },
-                                    {
-                                        "type": "object",
-                                        "properties": {
-                                            "kind": {
-                                                "type": "string",
-                                                "enum": [
-                                                    "appointment_collision",
-                                                    "appointment_offer_collision"
-                                                ]
-                                            },
-                                            "appointment_id": {
-                                                "type": "string",
-                                                "format": "uuid"
-                                            },
-                                            "version": {
-                                                "type": "integer",
-                                                "minimum": 0
-                                            },
-                                            "kept_appointment_id": {
-                                                "type": "string",
-                                                "format": "uuid"
-                                            },
-                                            "kept_version": {
-                                                "type": "integer",
-                                                "minimum": 0
-                                            },
-                                            "alternatives": {
-                                                "type": "array",
-                                                "items": {
-                                                    "type": "object",
-                                                    "properties": {
-                                                        "starts_at": {
-                                                            "type": "string",
-                                                            "format": "date-time"
-                                                        },
-                                                        "ends_at": {
-                                                            "type": "string",
-                                                            "format": "date-time"
-                                                        }
-                                                    },
-                                                    "required": [
-                                                        "starts_at",
-                                                        "ends_at"
-                                                    ],
-                                                    "additionalProperties": false
-                                                }
-                                            }
-                                        },
-                                        "required": [
-                                            "kind",
-                                            "appointment_id",
-                                            "version",
-                                            "kept_appointment_id",
-                                            "kept_version",
-                                            "alternatives"
                                         ],
                                         "additionalProperties": false
                                     },

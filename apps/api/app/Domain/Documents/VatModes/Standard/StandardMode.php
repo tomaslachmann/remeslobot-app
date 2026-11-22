@@ -28,6 +28,12 @@ final class StandardMode implements VatMode
         return null;
     }
 
+    /** Daň účtuje řemeslník a je v částce dokladu. */
+    public function customerOwesVat(): bool
+    {
+        return false;
+    }
+
     public function allowsGrossPrices(): bool
     {
         return true;

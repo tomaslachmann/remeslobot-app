@@ -40,7 +40,7 @@ export type RowBase = {
 /**
  * Řádek s textem se ukáže podle autora; blok (kalendář, návštěvy, #531) jako karta svého druhu.
  * Blok nemá text: Bára ho nečte nahlas ani po slovech, věta o něm je vlastní záznam. `fresh`: blok
- * přišel až po otevření rozhovoru, takže počká na větu svého tahu (`heldCards`).
+ * přišel až po otevření rozhovoru, takže počká na větu svého tahu (`heldCards`) a karta jednou vyjede (#602).
  */
 export type BlockRow = RowBase & { readonly view: 'block'; readonly block: ConversationBlock; readonly today: string; readonly fresh: boolean; readonly arrival: string };
 
@@ -75,6 +75,8 @@ export type RowActions = {
   readonly openRoom: (roomId: string) => void;
   /** Přihrádka šuplíku, kam vede blok (shrnutí toho, co se Bára naučila → Dohody). */
   readonly openSection: (name: DrawerSectionName) => void;
+  /** Detail člověka v šuplíku, kam vede blok (návštěvy → zákazník). */
+  readonly openPerson: (personId: string) => void;
   readonly anchorCard: (key: string) => Ref<CardAnchor>;
   /** Rod toho, kdo rozhovor čte: karty návrhů mluví o něm v jeho rodě (#992). */
   readonly reader: ReaderGender;
@@ -98,7 +100,9 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
   thinkingTrace: ({ thought, fresh }) => (
     <ThinkingTrace label={conversationTexts.thinking.took(thought.durationMs)} showHint={conversationTexts.thinking.showHint} thought={thought.text} arriving={fresh} />
   ),
-  block: ({ block, today }, _speaking, { openSection }) => <BlockView block={block} today={today} openSection={openSection} />,
+  block: ({ block, today, fresh }, _speaking, { openSection, openPerson }) => (
+    <BlockView block={block} today={today} openSection={openSection} openPerson={openPerson} arriving={fresh} />
+  ),
   proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard, reader, replyAttachment }) => (
     <ProposalCard proposal={proposal} state={proposals.stateOf(proposal.id)} arriving={fresh} onChoose={proposals.choose} onOpenRoom={openRoom} anchor={anchorCard(key)} reader={reader} reply={replyAttachment(proposal)} />
   ),

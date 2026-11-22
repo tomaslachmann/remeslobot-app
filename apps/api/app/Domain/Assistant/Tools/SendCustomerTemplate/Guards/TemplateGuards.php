@@ -18,6 +18,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
+use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
@@ -40,7 +41,8 @@ use App\Support\Tenancy\CompanyContext;
  * krátkém okně mohly zařadit dvě stejné šablony; strop 3 zahájených zpráv denně platí i tak. Vlastní text „jednou za
  * den“ nemá vůbec: dva tahy nad týmž zákazníkem (i po sobě) můžou poslat podobné doptání a drží je jen strop 3
  * zahájených zpráv denně a to, že složka ukazuje, co už odešlo (review #1348 L4; otázka v #1281). Strop a hodiny se berou
- * a nástroje z kontejneru až při volání: nástroj drží registr, který žije celý běh workeru (`TurnToolsGraphTest`).
+ * a nástroje z kontejneru až při volání: nástroj drží registr, který žije celý běh workeru (`TurnToolsGraphTest`). Stejně registr
+ * přeověření (review #1349 L3): přeověření `offered_slots_taken` drží kalendář se scoped svátky.
  */
 final readonly class TemplateGuards
 {
@@ -57,7 +59,9 @@ final readonly class TemplateGuards
     /**
      * Proč zpráva se šablonou `$template` do místnosti `$room` z myšlení neodejde, nebo `null`. Čte ve firmě tahu.
      * Stejná šablona téhož dne se počítá v jakémkoli stavu: zprávu, kterou řemeslník vrátil nebo strop stáhl, tah
-     * ten den znovu neposílá.
+     * ten den znovu neposílá. Jen zpráva, kterou přeověření stáhlo, protože její obsah přestal platit, se nepočítá
+     * ({@see Rechecks::withoutStale()}): omluvu s časem, který mezitím obsadili, nahradí omluva s jinými časy hned
+     * (review #1349 S2).
      */
     public function refusal(AssistantTurn $turn, string $room, string $template): ?string
     {
@@ -69,8 +73,8 @@ final readonly class TemplateGuards
             return sprintf(self::CARD_WAITS, $template);
         }
         $today = (string) Company::current()->timezone->localDate(app(RoomTimeline::class)->clock());
-        $sentToday = RoomMessage::query()->whereIn('room_id', RoomRedirect::merged($room))->where('direction', MessageDirection::Outbound)
-            ->where('template', $template)->where('initiated_by', InitiatedBy::Assistant)->where('local_date', $today)->exists();
+        $sentToday = app(Rechecks::class)->withoutStale(RoomMessage::query()->whereIn('room_id', RoomRedirect::merged($room))->where('direction', MessageDirection::Outbound)
+            ->where('template', $template)->where('initiated_by', InitiatedBy::Assistant)->where('local_date', $today))->exists();
 
         return $sentToday ? sprintf(self::SAME_TODAY, $template) : null;
     }

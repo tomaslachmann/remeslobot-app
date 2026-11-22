@@ -50,7 +50,7 @@ use Illuminate\Support\Carbon;
  * @property CarbonImmutable|null $age_since od kdy se počítá stáří pokusu po „Poslat i tak“ u stropu ({@see self::ageSince()})
  * @property bool $retries_unknown čekající pokus opakuje zprávu, o které se neví, jestli došla („Vrátit“ ji vrátí do `unknown`)
  * @property string|null $template šablona zprávy
- * @property list<array<string, mixed>>|null $claims tvrzení odpovědi parťáka, jak prošla kontrolou (#793); jiné zprávy je nemají
+ * @property list<array<string, mixed>>|null $claims tvrzení odpovědi parťáka, jak prošla kontrolou (#793), nebo tvrzení šablony, která je chce v řádku (`MessageTemplate::recorded()`, #231); jiné zprávy je nemají
  * @property string|null $proposal_id návrh, kterým odpověď schválil řemeslník
  * @property string|null $approved_by kdo odpověď schválil
  * @property int $attempt pokus o odeslání

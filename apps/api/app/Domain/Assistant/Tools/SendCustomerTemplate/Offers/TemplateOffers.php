@@ -2,11 +2,11 @@
 
 namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers;
 
-use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\Modes\Watcher\TemplateOffersServiceProvider;
 use App\Support\Registry\NamedRegistry;
 
 /**
- * Šablony, které smí poslat myšlení (pod {@see AssistantServiceProvider::TEMPLATE_OFFERS}, #227).
+ * Šablony, které smí poslat myšlení (pod {@see TemplateOffersServiceProvider::TEMPLATE_OFFERS}, #227).
  *
  * @extends NamedRegistry<TemplateOffer>
  */

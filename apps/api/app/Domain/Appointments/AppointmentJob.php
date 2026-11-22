@@ -2,7 +2,10 @@
 
 namespace App\Domain\Appointments;
 
+use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Jobs\Job;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Zakázka, ke které termín patří (`appointments.job_id`), ve firmě z `CompanyContext::run()` (RLS):
@@ -10,6 +13,16 @@ use App\Domain\Jobs\Job;
  */
 final class AppointmentJob
 {
+    /**
+     * Zakázka termínu pro akci, která ji deklaruje ({@see ConcernsJob}). Termín jiné firmy nenajde (404, jako akce sama).
+     *
+     * @throws ModelNotFoundException
+     */
+    public static function ofAppointment(string $appointmentId): string
+    {
+        return AggregateLookup::find(Appointment::class, $appointmentId)->job_id;
+    }
+
     /**
      * Zakázky termínů `$ids` jedním dotazem pro výpis, v jakémkoli stavu. Termín, který ve firmě
      * není, chybí.

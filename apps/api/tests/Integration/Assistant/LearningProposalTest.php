@@ -5,6 +5,7 @@ use App\Domain\Actions\ActorKind;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Context\Dossier\Observations\DeclinedOffers\DeclinedOffers;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
@@ -12,6 +13,7 @@ use App\Domain\Assistant\Tools\ProposeRule\Learning\LearningOffer;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventCause;
 use App\Domain\Events\EventLog;
 use App\Domain\Proposals\Events\ProposalWithdrawn;
@@ -22,6 +24,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -49,6 +52,8 @@ use Tests\Support\Rules;
  * | s důkazem o cenách nebo slevách | `NO_PRICE_RULES`, nic |
  * | bez `basis`, bez `change`, bez rozsahů, rozsah dvakrát, nahrazení se dvěma rozsahy | chyba, nic |
  * | tah spadne po položení karty, mezitím začne platit tón firmy | obnovený tah vrátí čekající kartu, návrh znovu neskládá |
+ * | „Ne“ na kartě druhu s pevným cílem (tón) | do měsíce tatáž nabídka skončí chybou a žádná karta nevznikne; nový rozsah projde; po měsíci projde |
+ * | „Ne“ na volné dohodě | nabídka projde (kód ji nečte), odmítnutí vidí model ve složce `declined_offers` i po 14 dnech |
  * | tón, na firmě už platí | výpis platné dohody; se `supersedes` karta, která řekne, kterou dohodu nahradí; po volbě nahradí |
  *
  * „Ne“ a vlastní slova na kartě testuje LearningContentTest. Režim zákazníka nástroj nemá (ToolCatalogTest). Že si Bára všimne dobře, měří eval (TODO(#746)).
@@ -285,4 +290,86 @@ it('Hlídač nabídne v myšlení jen s důkazem: s ním karta learning, bez ně
     expect([$with, $error])->toBe([LearningOffer::ASKED, false])
         ->and($card['subject'])->toBe("room:{$room}")
         ->and(Rules::count($this->scene->company))->toBe(0);
+});
+
+/** Nabídka tónu na `$scopes` v rozhovoru řemeslníka; vrátí vstup a výsledek nabídky. */
+function learningToneOffer(Appointments $scene, array $scopes): array
+{
+    $input = learningInput($scene, ['kind' => 'tone', 'sentence' => 'Zákazníkům vykej.', 'scopes' => $scopes]);
+
+    return [$input, learningOffer($scene, $input)];
+}
+
+it('„Ne“ na kartě s pevným cílem (tón): do měsíce se tatáž nabídka nezopakuje, nový rozsah i uplynulý měsíc ji pustí', function () {
+    [$input, $first] = learningToneOffer($this->scene, [['scope' => 'company']]);
+    learningAnswer($this->scene, ['option' => 'discard']);
+    $ref = 'proposals/'.learningCards($this->scene->company)[0]['id'];
+
+    expect($first)->toBe([LearningOffer::ASKED, false])
+        ->and(Rules::count($this->scene->company))->toBe(0);
+
+    $this->travelTo(now()->addDays(20));
+    $again = learningOffer($this->scene, [...$input, 'evidence' => learningEvidence($this->scene->company, 1, $this->scene->workerId)]);
+
+    expect($again)->toBe([sprintf(LearningOffer::DECLINED, $ref), true])
+        ->and(learningCards($this->scene->company))->toHaveCount(1);
+
+    $person = [...$input, 'evidence' => learningEvidence($this->scene->company, 1, $this->scene->workerId), 'scopes' => [['scope' => 'person', 'scope_id' => $this->scene->customerId]]];
+    expect(learningOffer($this->scene, $person))->toBe([LearningOffer::ASKED, false])
+        ->and(learningCards($this->scene->company))->toHaveCount(2);
+
+    // Karta s jiným rozsahem čekala se stejným zněním; po volbě rozsahu (ne „Ne“) už nic nečeká.
+    Proposals::answer($this->scene->company, $this->scene->workerId, learningCards($this->scene->company)[1]['id'], ['option' => 'person']);
+    Turns::drainEvents();
+    $this->travelTo(now()->addDays(15));
+
+    expect(learningOffer($this->scene, [...$input, 'evidence' => learningEvidence($this->scene->company, 1, $this->scene->workerId)]))->toBe([LearningOffer::ASKED, false])
+        ->and(learningCards($this->scene->company))->toHaveCount(3);
+});
+
+it('„Ne“ na volné dohodě kód nezastaví, odmítnutí je ve složce měsíc, i když je starší než složka', function () {
+    learningOffer($this->scene, learningInput($this->scene));
+    learningAnswer($this->scene, ['option' => 'discard']);
+    $ref = 'proposals/'.learningCards($this->scene->company)[0]['id'];
+    $this->travelTo(now()->addDays(20));
+
+    $rows = Dossiers::of($this->scene->company, CueSubject::COMPANY, $this->scene->company->id)['observations'][DeclinedOffers::NAME] ?? [];
+
+    expect(learningOffer($this->scene, learningInput($this->scene)))->toBe([LearningOffer::ASKED, false])
+        ->and($rows)->toHaveCount(1)
+        ->and($rows[0])->toMatchArray(['ref' => $ref, 'change' => LEARNED_CHANGE, 'rule_kind' => 'free', 'scopes' => ['company', 'person'], 'result' => 'declined']);
+
+    $this->travelTo(now()->addDays(12));
+
+    expect(Dossiers::of($this->scene->company, CueSubject::COMPANY, $this->scene->company->id)['observations'])->not->toHaveKey(DeclinedOffers::NAME);
+});
+
+it('nabídka se dvěma cíli, z nichž je odmítnutý jen jeden, projde; opačná nabídka na odmítnutém rozsahu ne', function () {
+    [$input] = learningToneOffer($this->scene, [['scope' => 'company']]);
+    learningAnswer($this->scene, ['option' => 'discard']);
+    $both = [...$input, 'evidence' => learningEvidence($this->scene->company, 1, $this->scene->workerId), 'scopes' => [['scope' => 'company'], ['scope' => 'person', 'scope_id' => $this->scene->customerId]]];
+
+    expect(learningOffer($this->scene, $both))->toBe([LearningOffer::ASKED, false])
+        ->and(learningCards($this->scene->company))->toHaveCount(2);
+
+    $opposite = [...$input, 'sentence' => 'Zákazníkům tykej.', 'evidence' => learningEvidence($this->scene->company, 1, $this->scene->workerId), 'scopes' => [['scope' => 'company']]];
+
+    [$text, $error] = learningOffer($this->scene, $opposite);
+
+    expect($error)->toBeTrue()
+        ->and($text)->toStartWith('Nic se nenavrhlo: tohle ti řemeslník')
+        ->and(learningCards($this->scene->company))->toHaveCount(2);
+});
+
+it('lhůta je kalendářní měsíc, ne 30 dní: vyřízení 31. 1. platí ještě 28. 2., 1. 3. už ne', function () {
+    $this->travelTo(Appointments::at('2027-01-31 10:00'));
+    [$input] = learningToneOffer($this->scene, [['scope' => 'company']]);
+    learningAnswer($this->scene, ['option' => 'discard']);
+    $again = fn () => learningOffer($this->scene, [...$input, 'evidence' => learningEvidence($this->scene->company, 1, $this->scene->workerId)]);
+
+    $this->travelTo(Appointments::at('2027-02-28 10:00'));
+    expect($again()[1])->toBeTrue();
+
+    $this->travelTo(Appointments::at('2027-03-01 10:00'));
+    expect($again())->toBe([LearningOffer::ASKED, false]);
 });

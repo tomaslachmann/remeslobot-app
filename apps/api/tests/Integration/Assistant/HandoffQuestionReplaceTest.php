@@ -47,7 +47,7 @@ function handoffReplaceScene(): array
     // Konzumenti událostí začínají „teď“: kurzor musí stát dřív, než přijde odpověď řemeslníka.
     Turns::drainEvents();
     $room = (string) Rooms::sms($company, '+420777123456', 'Odvezl byste při výměně i starý kotel?')->roomId;
-    FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'other', 'requested_discount_bp' => null]])]);
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'other', 'requested_discount_bp' => null, 'quote_id' => null]])]);
     Turns::run($company, $room);
     [$handoff] = handoffReplaceQuestions($company);
 

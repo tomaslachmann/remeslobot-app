@@ -9,7 +9,7 @@ use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
-use App\Domain\People\Person;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Internal\InboundChecks;
 use App\Domain\Rooms\Internal\RoomRecords;
@@ -29,13 +29,14 @@ final readonly class RecordDemoRoom implements Action, ConcernsNoCustomer, Confi
         public string $channel,
     ) {}
 
-    /** @throws Rejection `demo_only` */
+    /** @throws Rejection `demo_only`, `person_merged` */
     public function handle(ActionContext $context): array
     {
         if ($context->actor->kind !== ActorKind::System) {
             throw new Rejection('demo_only', 'Ukázkovou místnost zakládá jen demo:seed.');
         }
-        $person = Person::query()->findOrFail($this->personId);
+        // Člověk před místností jako u sloučení lidí; sloučený místnost nedostane (`person_merged`, #1113).
+        $person = UnmergedPerson::share($this->personId);
         $room = RoomRecords::forPerson($context, $person->id);
         $message = $room->messages()->firstOrCreate(
             ['provider' => 'demo', 'provider_message_id' => $this->providerMessageId],

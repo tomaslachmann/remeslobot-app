@@ -55,7 +55,7 @@ afterEach(fn () => Turns::repairInserts());
 
 function templateHandoff(): array
 {
-    return ['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000];
+    return ['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => null];
 }
 
 /** @return list<array{template: string|null, key: string}> odchozí zprávy firmy: šablona a klíč */

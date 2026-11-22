@@ -20,6 +20,8 @@ const people = {
   svoboda: { person_id: '0192f0c1-7a3e-7000-8000-000000000001', initial: 'S', customer_short: 'Svoboda', place: 'Bubenečská 12, Praha 6' },
   horakova: { person_id: '0192f0c1-7a3e-7000-8000-000000000003', initial: 'H', customer_short: 'Horáková' },
   kucera: { person_id: '0192f0c1-7a3e-7000-8000-000000000002' },
+  kucerova: { person_id: '0192f0c1-7a3e-7000-8000-000000000005', initial: 'K', customer_short: 'Kučerová' },
+  maly: { person_id: '0192f0c1-7a3e-7000-8000-000000000004', initial: 'M', customer_short: 'Malý' },
 } as const;
 
 const svoboda = (start: string, end: string) => part('Petr Svoboda', start, end, { ...people.svoboda, job: 'Pokládka, 2. den' });
@@ -69,10 +71,12 @@ export const blockSamples = {
       from: '2026-11-02',
       to: '2026-11-04',
       windows: [
-        { start: '2026-11-02T07:00:00+01:00', end: '2026-11-02T17:00:00+01:00' },
-        { start: '2026-11-03T11:00:00+01:00', end: '2026-11-03T17:00:00+01:00' },
+        { start: '2026-11-02T07:00:00+01:00', end: '2026-11-02T17:00:00+01:00', extent: 'whole_day' },
+        { start: '2026-11-03T11:00:00+01:00', end: '2026-11-03T17:00:00+01:00', extent: 'until_end' },
+        { start: '2026-11-04T07:00:00+01:00', end: '2026-11-04T17:00:00+01:00', extent: 'whole_day' },
       ],
       unknown: ['busy_time', 'absence'],
+      appointments: [part('Eva Kučerová', '2026-11-03T08:00', '2026-11-03T11:00', { ...people.kucerova, kind: 'survey', state: 'awaiting_customer' })],
     },
   },
   visits: {
@@ -80,10 +84,21 @@ export const blockSamples = {
     slots: {
       customer: 'Tomáš Malý',
       customer_short: 'Malý',
+      person_id: people.maly.person_id,
+      initial: 'M',
+      total: 2,
       visits: [
-        part('Tomáš Malý', '2026-10-14T08:00', '2026-10-14T10:30', { customer_short: 'Malý', job: 'Oprava prahu' }),
-        part('Tomáš Malý', '2025-06-03T08:00', '2025-06-03T16:00', { customer_short: 'Malý', job: 'Pokládka · koupelna' }),
+        part('Tomáš Malý', '2026-10-14T08:00', '2026-10-14T10:30', { ...people.maly, job: 'Oprava prahu' }),
+        part('Tomáš Malý', '2025-06-03T08:00', '2025-06-03T16:00', { ...people.maly, job: 'Pokládka · koupelna' }),
       ],
+    },
+  },
+  /** Návštěvy ze staršího serveru: bez ID, iniciály a celkového počtu, plný strop. */
+  visitsWithoutPerson: {
+    type: 'visits',
+    slots: {
+      customer: 'Tomáš Malý',
+      visits: Array.from({ length: 20 }, (_, index) => part('Tomáš Malý', `2026-09-${String(index + 1).padStart(2, '0')}T08:00`, `2026-09-${String(index + 1).padStart(2, '0')}T09:00`)),
     },
   },
   learnedWeek: {
@@ -94,6 +109,7 @@ export const blockSamples = {
         { address: 'memories/0192f0c1-7a3e-7000-8000-000000000002', text: 'Kolínko je přechodová lišta.', about: null, origin: 'said', remembered_at: '2026-10-27T17:40:00+01:00' },
         { address: 'memories/0192f0c1-7a3e-7000-8000-000000000003', text: 'Klíče od Pokládky vinylu jsou u sousedky.', about: 'Pokládka vinylu', origin: 'observed', remembered_at: '2026-10-29T08:05:00+01:00' },
       ],
+      agreements: [{ id: '0192f0c1-7a3e-7000-8000-000000000011', sentence: 'S Janou Horákovou si tykáme.', scope: 'Jana Horáková', agreed_at: '2026-10-28T10:00:00+01:00' }],
     },
   },
 } as const satisfies Record<string, ConversationBlock>;

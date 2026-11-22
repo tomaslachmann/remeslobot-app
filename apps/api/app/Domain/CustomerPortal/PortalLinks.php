@@ -10,6 +10,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\Verdict;
 use App\Domain\CustomerPortal\Actions\RevokePortalLink;
 use App\Domain\CustomerPortal\Internal\Actions\IssuePortalLink;
+use App\Domain\CustomerPortal\Page\PortalPage;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobStatusPolicy;
@@ -84,21 +85,26 @@ final readonly class PortalLinks
         });
     }
 
+    /** Co ukáže stránka portálu k tokenu z URL, nebo `null` pro neplatný odkaz ({@see open()}). */
+    public function page(string $token): ?PortalPage
+    {
+        $link = $this->open($token);
+
+        return $link === null ? null : PortalPage::of($link);
+    }
+
     /**
      * Aktér „zákazník přes odkaz“ pro `Actions::run`: příjemce odkazu pod stropem s rozsahem
-     * zákazníka zakázky. Akci, která se týká jiného zákazníka, `Actions::run` odmítne
-     * (`outside_ceiling_scope`); pravidla, ceník a data lidí odmítne třída rizika
-     * (`forbidden_for_customer`). Zakázku odkazu drží stránky portálu: berou ji z odkazu, nikdy
-     * ze vstupu. Volá se v `CompanyContext::run` firmy odkazu.
-     *
-     * TODO(#35): stránka bere zakázku a agregát jen z odkazu a strop zakázku nehlídá; kontaktní
-     * osoba zakázky by přes `Actions::run` dosáhla na jinou zakázku téhož zákazníka.
+     * zákazníka a zakázky odkazu ({@see VerdictCeiling::onJob()}). Akci jiné zakázky, i téhož
+     * zákazníka, a akci, která zakázku nedeklaruje, `Actions::run` odmítne (`outside_ceiling_scope`);
+     * pravidla, ceník a data lidí odmítne třída rizika (`forbidden_for_customer`). Zakázku odkazu
+     * berou stránky portálu z odkazu, nikdy ze vstupu. Volá se v `CompanyContext::run` firmy odkazu.
      */
     public function actor(PortalLink $link): Actor
     {
         $customerId = JobCustomer::of($link->job_id);
 
-        return Actor::customerLink($link->company_id, $link->person_id)->under(VerdictCeiling::gate(Verdict::Execute, $customerId, false));
+        return Actor::customerLink($link->company_id, $link->person_id)->under(VerdictCeiling::gate(Verdict::Execute, $customerId, false)->onJob($link->job_id));
     }
 
     /**

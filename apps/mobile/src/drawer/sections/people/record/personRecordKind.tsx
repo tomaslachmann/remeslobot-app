@@ -1,6 +1,7 @@
 import { Avatar } from '@/ui/identity/avatar/Avatar';
 import type { RecordKindModule } from '../../../records/kinds/recordKind';
 import { recordId } from '../../../records/recordSource';
+import { personHref } from '../personHref';
 
 /**
  * Záznam člověka: řádek vede na detail člověka (návrh 11b) a nese vlevo avatar v barvě člověka
@@ -9,6 +10,6 @@ import { recordId } from '../../../records/recordSource';
  */
 export const personRecordKind: RecordKindModule = {
   kind: 'people',
-  detailHref: (companyId, { address }) => ({ pathname: '/(app)/companies/[company]/drawer/people/[person]', params: { company: companyId, person: recordId(address) } }),
+  detailHref: (companyId, { address }) => personHref(companyId, recordId(address)),
   leading: ({ address, title, initial }) => <Avatar kind="person" personId={recordId(address)} name={title} initials={initial ?? ''} size="small" />,
 };

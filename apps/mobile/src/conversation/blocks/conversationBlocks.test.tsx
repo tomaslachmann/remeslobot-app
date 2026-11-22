@@ -1,6 +1,7 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act } from 'react';
-import { buttonNamed, byLabel, readableOf, renderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
+import { buttonNamed, byLabel, labelledOf, readableOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import type { ConversationBlock } from './blockModule';
 import { BlockView } from './conversationBlocks';
 import { dayLook, dayPerson } from './kinds/scheduleMonth/scheduleMonthBlock';
@@ -9,9 +10,10 @@ import { blockSamples, part, sampleToday } from './stories/blockSamples';
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 
+beforeEach(resetNativeSystem);
 afterEach(unmountAll);
 
-const show = (block: ConversationBlock, openSection = vi.fn()) => renderNative(<BlockView block={block} today={sampleToday} openSection={openSection} />);
+const show = (block: ConversationBlock, openSection = vi.fn(), openPerson = vi.fn()) => renderNative(<BlockView block={block} today={sampleToday} openSection={openSection} openPerson={openPerson} />);
 const spoken = async (block: ConversationBlock) => readableOf(await show(block)).map((node) => node.props.accessibilityLabel);
 
 it('den ukáže nadpis „z kalendáře“, termíny s tím, kdo, kde a co, a mezi nimi volno v pořadí času (#602)', async () => {
@@ -150,15 +152,43 @@ it('prázdný měsíc to řekne jednou větou a čtečka nečte třicetkrát tot
   expect(readableOf(month)).toEqual([]);
 });
 
-it('volno ukáže okna po dnech a řekne, co Bára v kalendáři nevidí', async () => {
+it('volno ukáže okna po dnech s titulkem z rozsahu dne a popiskem z termínů dne; řekne, co Bára nevidí (#602)', async () => {
   const free = await show(blockSamples.freeTime);
 
-  expect(textsOf(free)).toEqual(expect.arrayContaining(['Nevím o tvých soukromých věcech a o tom, kdy nejsi v práci, tak si to ještě ověř.', 'PO', '2', '7:00–17:00', '11:00–17:00']));
+  expect(textsOf(free)).toEqual([
+    '2. 11. – 4. 11.',
+    'Nevím o tvých soukromých věcech a o tom, kdy nejsi v práci, tak si to ještě ověř.',
+    'PO',
+    '2',
+    'Celý den',
+    '7:00–17:00',
+    'ÚT',
+    '3',
+    'Od 11:00',
+    'Kučerová 8:00 · návrh',
+    'ST',
+    '4',
+    'Celý den',
+    '7:00–17:00',
+  ]);
   expect(readableOf(free).map((node) => node.props.accessibilityLabel)).toEqual([
     'od pondělí 2. listopadu do středy 4. listopadu',
-    'pondělí 2. listopadu, od 7:00 do 17:00',
-    'úterý 3. listopadu, od 11:00 do 17:00',
+    'pondělí 2. listopadu, Celý den, od 7:00 do 17:00',
+    'úterý 3. listopadu, Od 11:00, Kučerová od 8:00 do 11:00, návrh',
+    'středa 4. listopadu, Celý den, od 7:00 do 17:00',
   ]);
+});
+
+it('okno do konce a od začátku bez termínů dne má pod titulkem rozmezí, část dne jen rozmezí', async () => {
+  const windows = [
+    { start: '2026-11-02T10:00:00+01:00', end: '2026-11-02T17:00:00+01:00', extent: 'until_end' as const },
+    { start: '2026-11-03T07:00:00+01:00', end: '2026-11-03T14:00:00+01:00', extent: 'from_start' as const },
+    { start: '2026-11-04T09:00:00+01:00', end: '2026-11-04T14:00:00+01:00', extent: 'part' as const },
+  ];
+  const free = await show({ type: 'free_time', slots: { from: '2026-11-02', to: '2026-11-04', windows, unknown: [] } });
+
+  expect(textsOf(free)).toEqual(['2. 11. – 4. 11.', 'PO', '2', 'Od 10:00', '10:00–17:00', 'ÚT', '3', 'Do 14:00', '7:00–14:00', 'ST', '4', '9:00–14:00']);
+  expect(readableOf(free).map((node) => node.props.accessibilityLabel).slice(3)).toEqual(['středa 4. listopadu, od 9:00 do 14:00']);
 });
 
 it('volno řekne jen to, o čem Bára neví; zdroj, který aplikace nezná, obecnou větou bez technického klíče', async () => {
@@ -193,23 +223,40 @@ it('okno volna přes půlnoc ukáže den konce a čtečka ho řekne celý, v lé
   ]);
 });
 
-it('návštěvy ukážou zákazníka krátkým jménem s počtem a návštěvy od nejnovější', async () => {
-  const visits = await show(blockSamples.visits);
+it('návštěvy: zákazník s avatarem, skutečný počet „ze šuplíku“, délka z časů a pod kartou odkaz do šuplíku (#602)', async () => {
+  const openPerson = vi.fn();
+  const visits = await show(blockSamples.visits, vi.fn(), openPerson);
 
-  expect(textsOf(visits)).toEqual(expect.arrayContaining(['Malý · 2 návštěvy', 'říj 26', '14', 'Oprava prahu']));
-  expect(readableOf(visits).map((node) => node.props.accessibilityLabel)).toEqual([
-    'Malý, 2 návštěvy',
+  expect(textsOf(visits)).toEqual(expect.arrayContaining(['M', 'Malý', '2 návštěvy · ze šuplíku', 'říj 26', '14', 'Oprava prahu · 2,5 h', 'Pokládka · koupelna · 8 h']));
+  expect(labelledOf(visits).map((node) => node.props.accessibilityLabel)).toEqual([
+    'Malý, 2 návštěvy · ze šuplíku',
     'středa 14. října, Oprava prahu, práce, od 8:00 do 10:30',
     'úterý 3. června, Pokládka · koupelna, práce, od 8:00 do 16:00',
+    'Otevřít v šuplíku',
   ]);
+  const link = buttonNamed(visits, 'Otevřít v šuplíku');
+  await tap(link);
+  expect(openPerson).toHaveBeenCalledExactlyOnceWith(blockSamples.visits.slots.person_id);
 });
 
-it('návštěvy od limitu serveru přesný počet netvrdí', async () => {
+it('návštěvy: počet ze serveru i nad stropem; starší blok bez počtu od stropu přesné číslo netvrdí a odkaz nemá', async () => {
   const of = (count: number) =>
     Array.from({ length: count }, (_, index) => part('Tomáš Malý', `2026-10-${String(index + 1).padStart(2, '0')}T08:00`, `2026-10-${String(index + 1).padStart(2, '0')}T10:00`));
 
-  expect(textsOf(await show({ type: 'visits', slots: { customer: 'Tomáš Malý', visits: of(19) } }))).toContain('Tomáš Malý · 19 návštěv');
-  expect(textsOf(await show({ type: 'visits', slots: { customer: 'Tomáš Malý', visits: of(20) } }))).toContain('Tomáš Malý · poslední návštěvy');
+  expect(textsOf(await show({ type: 'visits', slots: { customer: 'Tomáš Malý', person_id: 'maly', total: 34, visits: of(20) } }))).toContain('34 návštěv · ze šuplíku');
+  expect(textsOf(await show({ type: 'visits', slots: { customer: 'Tomáš Malý', visits: of(19) } }))).toContain('19 návštěv · ze šuplíku');
+  const older = await show({ type: 'visits', slots: { customer: 'Tomáš Malý', visits: of(20) } });
+  expect(textsOf(older)).toContain('poslední návštěvy · ze šuplíku');
+  expect(textsOf(older)).not.toContain('Otevřít v šuplíku');
+});
+
+it('blok, který právě přišel, jednou vyjede a zazáří; starší v rozhovoru stojí (#602)', async () => {
+  await renderNative(<BlockView block={blockSamples.visits} today={sampleToday} openSection={vi.fn()} openPerson={vi.fn()} arriving />);
+  expect(nativeSystem.transitions.size).toBe(2);
+
+  resetNativeSystem();
+  await show(blockSamples.visits);
+  expect(nativeSystem.timings).toBe(0);
 });
 
 it('zákazník bez krátkého jména se ukáže celým jménem, bez jména slovy „Bez jména“', async () => {
@@ -220,7 +267,7 @@ it('zákazník bez krátkého jména se ukáže celým jménem, bez jména slovy
   const visits = await show({ type: 'visits', slots: { customer: 'Tomáš Malý', visits: [] } });
 
   expect(textsOf(day)).toEqual(expect.arrayContaining(['Jana Horáková', 'Bez jména']));
-  expect(textsOf(visits)).toEqual(['Tomáš Malý', 'Zatím žádná návštěva']);
+  expect(textsOf(visits)).toEqual(['Tomáš Malý', 'Zatím žádná návštěva · ze šuplíku']);
 });
 
 it('prázdný den a prázdný týden to řeknou větou', async () => {
@@ -241,15 +288,27 @@ it('co se Bára naučila: nadpis ze šablony, věty beze změny od nejstarší, 
     'z hovoru · 27. 10.',
     'Klíče od Pokládky vinylu jsou u sousedky.',
     'Pokládka vinylu · můj postřeh · 29. 10.',
+    'S Janou Horákovou si tykáme.',
+    'Z mého návrhu · Jana Horáková · 28. 10.',
     'Všechno, co jsem se naučila, je v Dohodách',
   ]);
   expect(readableOf(learned).map((node) => node.props.accessibilityLabel)).toContain('Zvonit dvakrát, mají psa., Jana Horáková · od zákazníka · 26. 10.');
 });
 
+it('co se Bára naučila: dohoda z návrhu je tlačítko, které otevře Dohody', async () => {
+  const openSection = vi.fn();
+  const learned = await show(blockSamples.learnedWeek, openSection);
+
+  const agreement = buttonNamed(learned, 'S Janou Horákovou si tykáme., Z mého návrhu · Jana Horáková · 28. 10.');
+  expect(agreement).toBeDefined();
+  await act(async () => agreement?.props.onPress());
+  expect(openSection).toHaveBeenCalledExactlyOnceWith('agreements');
+});
+
 it('co se Bára naučila: odkaz je tlačítko, které otevře Dohody; původ, který aplikace nezná, slovo nemá', async () => {
   const openSection = vi.fn();
   const memory = { ...blockSamples.learnedWeek.slots.memories[1], origin: 'heard_somewhere' };
-  const learned = await show({ type: 'learned_week', slots: { memories: [memory] } } as ConversationBlock, openSection);
+  const learned = await show({ type: 'learned_week', slots: { memories: [memory], agreements: [] } } as ConversationBlock, openSection);
 
   expect(textsOf(learned)).toContain('27. 10.');
   const link = buttonNamed(learned, 'Všechno, co jsem se naučila, je v Dohodách');

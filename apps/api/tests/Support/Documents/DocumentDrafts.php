@@ -31,6 +31,7 @@ final class DocumentDrafts
         'state' => "'issued'",
         'issued_at' => 'now()',
         'taxable_date' => 'current_date',
+        'issue_date' => 'current_date',
         'price_basis' => "'net'",
         'supplier_snapshot' => "'{}'",
         'buyer_snapshot' => "'{}'",

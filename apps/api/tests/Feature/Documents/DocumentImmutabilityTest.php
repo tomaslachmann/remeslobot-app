@@ -109,6 +109,7 @@ it('vystavit mimo cestu vystavení jde jen úplný doklad s vydaným číslem, r
     'bez odkazu na předchozí pečeť' => [['prev_seal_hash' => 'null'], 'document_seal_out_of_chain'],
     'odkaz na jinou pečeť' => [['prev_seal_hash' => "repeat('c', 64)"], 'document_seal_out_of_chain'],
     'bez snapshotu' => [['totals' => 'null'], 'documents_snapshot_check'],
+    'bez dne vystavení' => [['issue_date' => 'null'], 'documents_snapshot_check'],
     'pečeť jiného tvaru' => [['seal_hash' => "repeat('X', 64)"], 'documents_seal_check'],
 ]);
 

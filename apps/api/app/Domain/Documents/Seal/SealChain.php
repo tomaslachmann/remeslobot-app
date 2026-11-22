@@ -64,6 +64,7 @@ final class SealChain
             'number' => is_numeric($document->number) ? (int) $document->number : 0,
             'issued_at' => CarbonImmutable::parse(self::text($document->issued_at)),
             'taxable_date' => self::text($document->taxable_date),
+            'issue_date' => self::text($document->issue_date),
             'price_basis' => self::text($document->price_basis),
             'original_document_id' => is_string($document->original_document_id) ? $document->original_document_id : null,
             'supplier_snapshot' => self::object($document->supplier_snapshot),

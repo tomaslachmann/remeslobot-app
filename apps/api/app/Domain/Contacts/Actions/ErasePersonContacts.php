@@ -8,7 +8,6 @@ use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
-use App\Domain\Company\Membership;
 use App\Domain\Contacts\Contacts;
 use App\Domain\People\Person;
 use App\Support\Tenancy\UserContext;
@@ -31,10 +30,7 @@ final readonly class ErasePersonContacts implements Action, CustomerNever, FreeF
         }
         Contacts::lock();
         $person = Person::query()->findOrFail($this->personId);
-        // Každá synchronizace má složený FK na členství (i čekající), takže stačí projít členství.
-        /** @var list<string> $users */
-        $users = Membership::query()->orderBy('user_id')->pluck('user_id')->unique()->values()->all();
-        foreach ($users as $userId) {
+        foreach (Contacts::memberIds() as $userId) {
             UserContext::run($userId, function () use ($context, $userId, $person): void {
                 Contacts::forgetPerson($context, $userId, $person);
                 Contacts::bump($context, $userId);

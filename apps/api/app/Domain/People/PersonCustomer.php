@@ -16,9 +16,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * Sloučený člověk je zákazníkem výsledný ({@see PersonMerge::currentId()}): povolení oblasti
  * rozhodne za něj. Strop s rozsahem výsledného akci pustí a odmítne ji stráž zápisu kódem
  * `person_merged` ({@see UnmergedPerson}). Strop uložený s rozsahem sloučeného (brána rozhodla
- * před sloučením) vrátí `outside_ceiling_scope`. Bez zámku, rozhoduje se před transakcí akce.
- * TODO(#1113): v D4 vést i rozsah stropu přes `currentId` na stejném místě jako zákazníka akce
- * (porovnání v `RiskPolicy::ceilingRefusal`, ne v jádru `VerdictCeiling`), aby byly obě strany souměrné.
+ * před sloučením) vede stejně na výsledného (`RiskPolicy::ceilingRefusal`, #1113), takže obě strany
+ * jsou souměrné. Bez zámku, rozhoduje se před transakcí akce.
  */
 final class PersonCustomer
 {

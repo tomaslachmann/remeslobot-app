@@ -114,6 +114,21 @@ final class Proposals
     }
 
     /**
+     * Obsah karty řešení srážky (`collision_resolution`, #352): čas dostane `$winner`, `$other` o něj přijde; po souhlasu
+     * se potvrdí `$winner`. Obě verze jsou 1.
+     *
+     * @return array<string, mixed>
+     */
+    public static function collisionResolution(string $winner, string $other): array
+    {
+        return [
+            'kind' => 'collision_resolution', 'text' => 'Čas dostane Nováková.', 'reason' => 'Byla první.',
+            'appointment_id' => $winner, 'version' => 1, 'other_appointment_id' => $other, 'other_version' => 1,
+            'command' => ['type' => 'confirm_appointment', 'input' => ['appointment_id' => $winner, 'version' => 1]],
+        ];
+    }
+
+    /**
      * Schválení odloženého příkazu; vrátí ID návrhu. Příkaz, který text karty skládá ze vstupu
      * („Změň ceník“), dostane `$text` `null`.
      *

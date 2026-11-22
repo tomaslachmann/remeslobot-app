@@ -48,7 +48,7 @@ const REPLACED_HANDOFF_PHONE = '+420602111222';
 /** @return array<string, mixed> */
 function replacedHandoffClaim(string $topic, ?int $discount): array
 {
-    return ['kind' => 'handoff', 'topic_kind' => $topic, 'requested_discount_bp' => $discount];
+    return ['kind' => 'handoff', 'topic_kind' => $topic, 'requested_discount_bp' => $discount, 'quote_id' => null];
 }
 
 /** Tah 1 předá věc tvrzením; vrátí místnost a ID předání. */

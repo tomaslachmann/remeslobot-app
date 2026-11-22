@@ -4,9 +4,8 @@ namespace App\Domain\Rooms\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Risk\Free\Free;
-use App\Domain\People\Person;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Events\MessageReceived;
 use App\Domain\Rooms\Inbox;
@@ -30,6 +29,9 @@ use App\Support\Database\TransactionLock;
  *   člověka: podle `conversationKey` do místnosti téhož rozhovoru, bez něj do vlastní.
  * - `quarantine` je, co ze zprávy kanálu s karanténou vzala karanténa (`Extraction::toArray()`);
  *   opakované doručení ho nemění.
+ * - Autor a člověk místnosti sloučený do jiného (#1112) vedou na výsledného, i s ID od adaptéru (relace výlohy)
+ *   nebo z `ResolveSender` před sloučením: zpráva zákazníka se neodmítne a neztratí (rozhodnutí koordinátora
+ *   21. 11. 2026, #1113). Lidé se zamknou `FOR SHARE` před místností, ve stejném pořadí jako sloučení.
  */
 final readonly class ReceiveMessage implements Action, Free
 {
@@ -62,12 +64,12 @@ final readonly class ReceiveMessage implements Action, Free
         // Souběžné doručení téže zprávy jde za sebou, druhé najde první a nic nezapíše.
         TransactionLock::acquire(self::LOCK_SCOPE, "{$context->companyId()}:{$this->provider}:{$this->providerMessageId}");
 
-        $author = $this->person($this->authorPersonId);
+        [$author, $roomPerson] = self::current($this->authorPersonId, $this->roomPersonId);
         $identity = new InboundIdentity(
             $channel,
             $this->authorKind,
             $author,
-            $this->roomPersonId === null ? $author : $this->person($this->roomPersonId),
+            $this->roomPersonId === null ? $author : $roomPerson,
             $this->conversationKey,
             $this->body,
         );
@@ -100,14 +102,17 @@ final readonly class ReceiveMessage implements Action, Free
     }
 
     /**
-     * ID člověka této firmy, nebo `null`, když žádné nepřišlo. ID, které ve firmě není
-     * (cizí firma, není UUID), je 404, ne chyba cizího klíče.
+     * Výslední lidé k ID ze vstupu (`null` zůstane), zamčení `FOR SHARE` před místností v pořadí podle ID jako ve
+     * sloučení ({@see UnmergedPerson::shareCurrentMany()}), takže se příjem se sloučením kontaktní osoby a zákazníka
+     * nezamkne navzájem. ID, které ve firmě není (cizí firma, není UUID), je 404, ne chyba cizího klíče.
      *
-     * TODO(#1113): ID sloučeného člověka mimo `ResolveSender` (relace výlohy přes `senderPersonId`, odkaz do portálu)
-     * vede přes sloučení: autor i místnost výsledného, ne nová místnost a autor sloučeného (#1112, review S4).
+     * @return array{0: string|null, 1: string|null}
      */
-    private function person(?string $personId): ?string
+    private static function current(?string $authorPersonId, ?string $roomPersonId): array
     {
-        return $personId === null ? null : AggregateLookup::find(Person::class, $personId)->id;
+        $ids = [$authorPersonId, $roomPersonId];
+        $current = UnmergedPerson::shareCurrentMany(array_values(array_filter($ids, is_string(...))));
+
+        return array_map(fn (?string $id) => $id === null ? null : $current[strtolower($id)]->id, $ids);
     }
 }

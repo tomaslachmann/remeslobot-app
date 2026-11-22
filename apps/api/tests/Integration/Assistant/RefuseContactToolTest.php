@@ -155,7 +155,7 @@ it('předání u zákazníka se zákazem: šablona předání neodejde, řemesln
     $a = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($a);
     refuseBefore($a, $room);
-    $model = FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000]]), Reply::withText('Tohle se už nezavolá.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => null]]), Reply::withText('Tohle se už nezavolá.')]);
 
     Turns::run($a, $room);
 

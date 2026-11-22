@@ -58,7 +58,7 @@ const RELAY_DISCOUNT = ['kind' => 'relayed_discount'];
 
 function relayHandoff(string $topic = 'other', ?int $discount = null): array
 {
-    return ['kind' => 'handoff', 'topic_kind' => $topic, 'requested_discount_bp' => $discount];
+    return ['kind' => 'handoff', 'topic_kind' => $topic, 'requested_discount_bp' => $discount, 'quote_id' => null];
 }
 
 /** Řemeslník odpověděl na předání větou `$said`; vrátí místnost, navazující tah čeká ve frontě. */

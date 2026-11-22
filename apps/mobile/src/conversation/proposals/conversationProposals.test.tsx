@@ -56,16 +56,6 @@ const appointment = (appointment_id: string, customer: string | null, customer_s
 
 const spokenOf = (card: Awaited<ReturnType<typeof renderNative>>) => labelledOf(card).map((node) => node.props.accessibilityLabel);
 
-/** Texty řádků karty srážky: bez věty, hlavičky, dlaždic („ST“, „11“) a tlačítek. */
-const rowsOf = (card: Awaited<ReturnType<typeof renderNative>>) => {
-  const texts = textsOf(card);
-
-  return texts.slice(texts.indexOf('Čeká na tebe') + 1, texts.indexOf('Souhlasím')).filter((text) => !/^(\p{Lu}{2}|\d+)$/u.test(text));
-};
-
-/** Co čtečka řekne na řádcích s časem. */
-const spokenRowsOf = (card: Awaited<ReturnType<typeof renderNative>>) => spokenOf(card).filter((label) => /od \d/.test(label));
-
 const showCard = (proposal: OpenProposal, onChoose: (proposal: OpenProposal, choice: ProposalChoice) => void = () => undefined) =>
   renderNative(<ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={onChoose} onOpenRoom={() => undefined} />);
 
@@ -124,115 +114,6 @@ it('žádost, jejíž termín ve výpisu chybí, kartu neshodí a jde dál potvr
   expect(textsOf(card).join(' ')).not.toContain('Cizí');
   await tap(buttonNamed(card, 'Potvrdit'));
   expect(onChoose.mock.calls[0]?.[1].label).toBe('Potvrdit');
-});
-
-const thursday = { starts_at: '2026-11-12T14:00:00+01:00', ends_at: '2026-11-12T15:00:00+01:00' };
-
-const collision = (kind: 'appointment_collision' | 'appointment_offer_collision', appointments: OpenProposal['appointments'], { appointment_id = 'later', kept_appointment_id = 'kept', alternatives = [thursday] } = {}): OpenProposal => ({
-  ...question(
-    { kind, appointment_id, version: 1, kept_appointment_id, kept_version: 1, alternatives },
-    ['accept', 'decline'],
-  ),
-  appointments,
-});
-
-it.each([
-  ['appointment_collision', 'Dva zákazníci chtějí stejný čas. Navrhuju ho nechat prvnímu a druhému nabídnout jiný.'],
-  ['appointment_offer_collision', 'Zákazník chce čas, který jsi už nabídl někomu jinému. Navrhuju nechat platit tvoji nabídku a jemu nabídnout jiný.'],
-] as const)('srážka %s řekne svou větu, oba termíny a jiný čas a přijetí je schválení', async (kind, sentence) => {
-  const onChoose = vi.fn<(proposal: OpenProposal, choice: ProposalChoice) => void>();
-
-  const card = await showCard(collision(kind, [appointment('later', 'Petr Dvořák', 'Dvořák'), appointment('kept', 'Jana Horáková', 'Horáková')]), onChoose);
-
-  expect(textsOf(card)).toEqual(expect.arrayContaining([sentence, 'Stejný čas']));
-  // Vždy nejdřív komu čas zůstane, bez ohledu na pořadí výpisu i druh srážky; vidět i pro čtečku.
-  expect(rowsOf(card)).toEqual([
-    'Čas zůstane',
-    'Horáková · Kuchyně · zaměření',
-    'st 11. 11. · 10:00–10:30',
-    'Nabídnu jiný čas',
-    'Dvořák · Kuchyně · zaměření',
-    'st 11. 11. · 10:00–10:30',
-    'Jiné časy',
-    'čt 12. 11. · 14:00–15:00',
-  ]);
-  expect(spokenRowsOf(card)).toEqual([
-    'Čas zůstane, Horáková, Kuchyně, zaměření, středa 11. listopadu, od 10:00 do 10:30',
-    'Nabídnu jiný čas, Dvořák, Kuchyně, zaměření, středa 11. listopadu, od 10:00 do 10:30',
-    'Jiné časy, čtvrtek 12. listopadu, od 14:00 do 15:00',
-  ]);
-  expect(buttonNamed(card, 'Rozhodnu sám.')).toBeDefined();
-  await tap(buttonNamed(card, 'Souhlasím'));
-  expect(onChoose.mock.calls[0]?.[1].label).toBe('Souhlasím');
-});
-
-it.each([
-  ['řemeslnice', 'female', 'jsi už nabídla', 'Rozhodnu sama.'],
-  ['řemeslník', 'male', 'jsi už nabídl', 'Rozhodnu sám.'],
-  ['účet bez rodu', null, 'jsi už nabídl', 'Rozhodnu sám.'],
-] as const)('srážka mluví o tom, kdo čte, v rodě jeho účtu (#992): %s', async (_, reader, offered, decline) => {
-  const onChoose = vi.fn<(proposal: OpenProposal, choice: ProposalChoice) => void>();
-  const proposal = collision('appointment_offer_collision', [appointment('later', 'Petr Dvořák', 'Dvořák'), appointment('kept', 'Jana Horáková', 'Horáková')]);
-
-  const card = await renderNative(<ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={onChoose} onOpenRoom={() => undefined} reader={reader} />);
-
-  expect(textsOf(card)).toContain(`Zákazník chce čas, který ${offered} někomu jinému. Navrhuju nechat platit tvoji nabídku a jemu nabídnout jiný.`);
-  await tap(buttonNamed(card, decline));
-  expect(onChoose.mock.calls[0]?.[1].label).toBe(decline);
-});
-
-it('popisek patří k ID: když jeden termín chybí, ten druhý si nechá svou roli', async () => {
-  const offeredOnly = await showCard(collision('appointment_collision', [appointment('later', 'Petr Dvořák', 'Dvořák')]));
-  const keptOnly = await showCard(collision('appointment_collision', [appointment('kept', 'Jana Horáková', 'Horáková')]));
-
-  expect(rowsOf(offeredOnly)).toEqual(['Nabídnu jiný čas', 'Dvořák · Kuchyně · zaměření', 'st 11. 11. · 10:00–10:30', 'Jiné časy', 'čt 12. 11. · 14:00–15:00']);
-  expect(spokenRowsOf(offeredOnly)[0]).toBe('Nabídnu jiný čas, Dvořák, Kuchyně, zaměření, středa 11. listopadu, od 10:00 do 10:30');
-  expect(rowsOf(keptOnly)).toEqual(['Čas zůstane', 'Horáková · Kuchyně · zaměření', 'st 11. 11. · 10:00–10:30', 'Jiné časy', 'čt 12. 11. · 14:00–15:00']);
-});
-
-it('když chybí oba termíny, zbude jen popisek časů a karta jde dál rozhodnout', async () => {
-  const none = await showCard(collision('appointment_collision', []));
-
-  expect(rowsOf(none)).toEqual(['Jiné časy', 'čt 12. 11. · 14:00–15:00']);
-  expect(buttonNamed(none, 'Souhlasím')).toBeDefined();
-});
-
-it('bez jiných časů popisek „Jiné časy“ není; víc časů má popisek jen nad prvním, čtečka roli u každého', async () => {
-  const without = await showCard(collision('appointment_collision', [], { alternatives: [] }));
-  const two = await showCard(collision('appointment_collision', [], { alternatives: [{ starts_at: '2026-11-11T09:00:00+01:00', ends_at: '2026-11-11T10:00:00+01:00' }, thursday] }));
-
-  expect(rowsOf(without)).toEqual([]);
-  expect(rowsOf(two)).toEqual(['Jiné časy', 'st 11. 11. · 9:00–10:00', 'čt 12. 11. · 14:00–15:00']);
-  expect(spokenRowsOf(two)).toEqual(['Jiné časy, středa 11. listopadu, od 9:00 do 10:00', 'Jiné časy, čtvrtek 12. listopadu, od 14:00 do 15:00']);
-});
-
-it('bez jiných časů řekne termín, který o čas přichází, jen „Uvolním termín“, vidět i pro čtečku, a věta se nemění', async () => {
-  const card = await showCard(collision('appointment_collision', [appointment('later', 'Petr Dvořák', 'Dvořák'), appointment('kept', 'Jana Horáková', 'Horáková')], { alternatives: [] }));
-
-  expect(rowsOf(card)).toEqual(['Čas zůstane', 'Horáková · Kuchyně · zaměření', 'st 11. 11. · 10:00–10:30', 'Uvolním termín', 'Dvořák · Kuchyně · zaměření', 'st 11. 11. · 10:00–10:30']);
-  expect(spokenRowsOf(card)[1]).toBe('Uvolním termín, Dvořák, Kuchyně, zaměření, středa 11. listopadu, od 10:00 do 10:30');
-  expect(textsOf(card)).toContain('Dva zákazníci chtějí stejný čas. Navrhuju ho nechat prvnímu a druhému nabídnout jiný.');
-});
-
-it('termín přes víc dní jiné časy neukáže ani s neprázdnými `alternatives` a řekne „Uvolním termín“, i když se ID liší velikostí písmen', async () => {
-  const long = appointment('later', 'Petr Dvořák', 'Dvořák', '2026-11-11T08:00:00+01:00', '2026-11-20T15:00:00+01:00');
-  const card = await showCard(collision('appointment_collision', [long], { appointment_id: 'LATER' }));
-
-  expect(rowsOf(card)).toEqual(['Uvolním termín', 'Dvořák · Kuchyně · zaměření', 'st 11. 11. · 8:00 – pá 20. 11. 15:00']);
-  expect(spokenRowsOf(card)).toEqual(['Uvolním termín, Dvořák, Kuchyně, zaměření, středa 11. listopadu, od 8:00 do pátku 20. listopadu 15:00']);
-});
-
-it('přes víc dní jen termín, kterému čas zůstane: jiné časy se ukážou a druhý termín řekne „Nabídnu jiný čas“', async () => {
-  const kept = appointment('kept', 'Jana Horáková', 'Horáková', '2026-11-11T08:00:00+01:00', '2026-11-20T15:00:00+01:00');
-  const card = await showCard(collision('appointment_collision', [kept, appointment('later', 'Petr Dvořák', 'Dvořák')]));
-
-  expect(rowsOf(card)).toEqual(['Čas zůstane', 'Horáková · Kuchyně · zaměření', 'st 11. 11. · 8:00 – pá 20. 11. 15:00', 'Nabídnu jiný čas', 'Dvořák · Kuchyně · zaměření', 'st 11. 11. · 10:00–10:30', 'Jiné časy', 'čt 12. 11. · 14:00–15:00']);
-});
-
-it('srážka termínu sám se sebou dá jeden řádek, i když se ID liší velikostí písmen', async () => {
-  const card = await showCard(collision('appointment_collision', [appointment('same', 'Jana Horáková', 'Horáková')], { appointment_id: 'SAME', kept_appointment_id: 'same', alternatives: [] }));
-
-  expect(rowsOf(card)).toEqual(['Čas zůstane', 'Horáková · Kuchyně · zaměření', 'st 11. 11. · 10:00–10:30']);
 });
 
 it('příkaz bez věty složí větu aplikace; bez věty i známého příkazu se karta přeskočí', () => {

@@ -224,5 +224,5 @@ it('po předání s odmítnutou šablonou režim volání nevynutí, ani když t
 
 function forcedHandoffClaim(): array
 {
-    return ['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000];
+    return ['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => null];
 }

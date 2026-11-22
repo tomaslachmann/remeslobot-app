@@ -125,9 +125,14 @@ type Props = {
   readonly onOpenRoom: (roomId: string) => void;
   /** Odkaz na první prvek karty, který čtečka přečte: větu, a kde věta není, rám widgetu. */
   readonly anchor?: Ref<CardAnchor>;
-  /** Rod toho, kdo čte (#992): „jsi už nabídla“, „Rozhodnu sama.“; bez něj se mluví jako dosud. */
+  /** Rod toho, kdo čte (#992), pro věty a volby, které o čtenáři mluví; bez něj se mluví jako dosud. */
   readonly reader?: ReaderGender;
+  /** Karta, ke které se odpovídá (7j): je k odpovědi připojená a co udělá ťuknutí na ni. Bez něj se nepřipojuje. */
+  readonly reply?: CardReplyAttachment | undefined;
 };
+
+/** Co karta potřebuje, aby šla připojit k odpovědi vlastními slovy. */
+export type CardReplyAttachment = { readonly attached: boolean; readonly onToggle: () => void };
 
 /**
  * Návrh v rozhovoru: věta Báry, karta z modulu druhu, pod ní schválení a odpovědi (7j, 28a).
@@ -137,14 +142,16 @@ type Props = {
  * (ADR 0043). Místo realizace zakázky termínu nebo poptávek zákazníka (#867) je na kartě, kde
  * řemeslník rozhoduje, i bez místnosti: termín zakázky zákazníka, který ještě nenapsal, místnost
  * nemá a adresu má. Bez signálu jsou schválení i odpovědi neaktivní: jedno místo pro všechny druhy,
- * moduly o signálu nevědí.
+ * moduly o signálu nevědí. Kartu, na kterou server bere odpověď vlastními slovy (`free_text_field`),
+ * jde ťuknutím připojit k liště (7j, #1084): co pak řemeslník napíše, patří jí. Formulář karta nemá.
+ * Připojení nic neposílá, jde proto i bez signálu; jen během rozběhlé odpovědi ne.
  *
  * Místo zakázky, jejíž poptávku karta nese (`enquiry`), je mezi fakty v kartě (#1199) a pod kartou
  * se neopakuje; místa jiných zakázek z `job_sites` pod kartou zůstávají.
  * TODO(#184): „Napíšu sám.“ otevře místnost rovnou s psaním (17b).
  * TODO(#489): schválení s rozbalením „příště se neptat“.
  */
-export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, anchor, reader = null }: Props) {
+export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, anchor, reader = null, reply }: Props) {
   const face = faceOf(proposal, reader);
   const online = useOnline();
   if (state.outcome !== null) return <Widget kind="trace" content={{ text: state.outcome }} />;
@@ -154,6 +161,10 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, 
   const { room_id: roomId, enquiry } = proposal;
   // Místo zakázky, jejíž poptávku karta nese, je už v kartě mezi fakty (#1199).
   const sites = (proposal.job_sites ?? []).filter(({ id }) => id !== enquiry?.job_id);
+  const attachment =
+    reply && proposal.free_text_field !== null
+      ? { attached: reply.attached, onPress: reply.onToggle, hint: reply.attached ? proposalTexts.reply.detachHint : proposalTexts.reply.attachHint, disabled: state.busy !== null }
+      : undefined;
   const { sentence, note, widget, approval, replies } = face;
   const options = replies.map(({ label }) => ({ label }));
   const onReply = ({ label }: { readonly label: string }) => {
@@ -170,6 +181,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, 
           {...widget}
           arriving={arriving}
           {...(sentence ? {} : { anchor })}
+          attachment={attachment}
           {...(approval
             ? {
                 approval: {

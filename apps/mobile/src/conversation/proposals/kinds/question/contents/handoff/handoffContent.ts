@@ -2,6 +2,7 @@ import { proposalPerson } from '@/conversation/proposals/customer/proposalPerson
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { QuestionContent, QuestionPayloadOf } from '@/conversation/proposals/kinds/question/questionProposal';
 import { customerMessageCard } from '@/conversation/proposals/customer/message/customerMessageCard';
+import { decimalComma } from '@/text/decimalComma';
 
 type HandoffPayload = QuestionPayloadOf<'handoff'>;
 
@@ -10,7 +11,7 @@ type SentenceOf = (payload: HandoffPayload) => string;
 const texts = proposalTexts.handoff;
 
 /** Sleva česky z bazických bodů (setin procenta): „20 %“, „12,5 %“. Nezalomitelná mezera drží znak u čísla. */
-const percentOf = (basisPoints: number) => `${String(basisPoints / 100).replace('.', ',')} %`;
+const percentOf = (basisPoints: number) => `${decimalComma(basisPoints / 100)} %`;
 
 /** Věta podle tématu předání (#712). Výše slevy může chybět, zákazník ji nemusel říct. */
 const topicSentences: { readonly [Topic in NonNullable<HandoffPayload['topic_kind']>]: SentenceOf } = {

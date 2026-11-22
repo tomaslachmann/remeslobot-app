@@ -23,15 +23,20 @@ use LogicException;
  * kandidáti návrhu přiřazení, diktování, Šuplík) nebo přesměrují ({@see self::currentId()}: ID z výsledku nástroje
  * i filtr záznamů podle člověka).
  *
- * TODO(#1113): než D zapojí sloučení, musí to platit všude (rozhodnutí koordinátora 21. 11. 2026, dnes to
- * nenastane, `MergePersons` nikdo nevolá):
- * - Zápisy přes ID sloučeného člověka se odmítnou kódem `person_merged`, nepřesměrují se, a to ve všech
- *   modulech (lidé, místnosti i `AssignRoom`, zakázky, paměť, pravidla s rozsahem člověka). Vložení
- *   s odkazem na člověka souběžné se sloučením musí počkat na zámek člověka, nebo skončit odmítnutím.
- * - Záznam o tom, co už odešlo, se přesměruje na výsledného: nabídnuté časy (`RecordTimeOffers`,
- *   `UnmergedPerson::shareCurrent`, rozhodnutí v #1113).
- * - Výjimky se přesměrují na výsledného člověka: zápisy Báry přes `PersonTargets::certain` (`name_person`,
- *   `remember`, `draft_customer_message`, rozhodnutí v #1113) a příchozí zprávy a výloha (D4).
+ * Zápisy přes ID sloučeného člověka se odmítnou kódem `person_merged`, nepřesměrují se (rozhodnutí koordinátora
+ * 21. 11. 2026): v modulech lidé, místnosti, zakázky, paměť, soubory, dohody s rozsahem člověka a kontakty
+ * (odpověď na otázku u soukromého kontaktu; {@see UnmergedPerson}). Vložení s odkazem na člověka souběžné se
+ * sloučením počká na zámek člověka.
+ *
+ * Výjimky se přesměrují na výsledného člověka (rozhodnutí v #1113):
+ * - záznam o tom, co už odešlo: nabídnuté časy (`RecordTimeOffers`, `UnmergedPerson::shareCurrent`);
+ * - odchozí zpráva do místnosti sloučeného (`QueueMessage`, za přesměrováním místnosti);
+ * - zápisy Báry přes `PersonTargets::certain` (`name_person`, `remember`, `draft_customer_message`);
+ * - příchozí zprávy (`ReceiveMessage`: autor i místnost) a odpovědi relace výlohy (`StorefrontReplies`);
+ * - rozsah stropu verdiktu (`RiskPolicy::ceilingRefusal`), souměrně se zákazníkem akce (`PersonCustomer`);
+ * - systémová nabídka otázky u soukromého kontaktu (`ResolveContactConflict`).
+ *
+ * TODO(#1113): sloučení zapojí D5 (odložený příkaz a návrh od Báry); dnes `MergePersons` nikdo nevolá.
  *
  * @property string $id
  * @property string $company_id

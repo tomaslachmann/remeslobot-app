@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Čtení odeslaných nabídek pro jiné moduly (#1295): kdy zakázce naposledy odešla nabídka, na kterou čeká
- * zákazník, a v kolika odeslaných nabídkách je položka ceníku. Vždy jedním dotazem pro celou stránku, ve firmě
- * z `CompanyContext::run()` volajícího (RLS).
+ * zákazník, v kolika odeslaných nabídkách je položka ceníku a poslední odeslaná verze nabídky (#634). Seznamy
+ * vždy jedním dotazem pro celou stránku, ve firmě z `CompanyContext::run()` volajícího (RLS).
  */
 final class SentQuotes
 {
@@ -45,6 +45,15 @@ final class SentQuotes
         }
 
         return $awaiting;
+    }
+
+    /**
+     * Poslední odeslaná verze nabídky, tedy ta, kterou zákazník vidí; `null`, když nabídka ještě neodešla.
+     * Rozpracovaný koncept nad ní se nečte.
+     */
+    public static function latest(string $quoteId): ?QuoteRevision
+    {
+        return QuoteRevision::query()->where('quote_id', $quoteId)->whereNotNull('sent_at')->orderByDesc('revision_no')->first();
     }
 
     /**

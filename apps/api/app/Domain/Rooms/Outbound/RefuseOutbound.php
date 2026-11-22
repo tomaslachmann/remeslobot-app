@@ -22,6 +22,12 @@ final readonly class RefuseOutbound implements Action, Free
     /** Odpověď tahu, který předběhlo vrácení přiřazení: psal ji nad zprávami, které v místnosti nezůstaly (#692). */
     public const string ASSIGNMENT_RETURNED = ReturnedAssignment::REFUSED;
 
+    /**
+     * Místnost bez člověka mezitím dostala člověka (přiřazení mezi čtením zákazníka a zámkem místnosti, #1113): zpráva
+     * by držela místnost dřív než člověka, obráceně než sloučení lidí, a neodejde.
+     */
+    public const string ROOM_ASSIGNED = 'room_assigned_meanwhile';
+
     public const string NO_REPLY_CHANNEL = 'no_reply_channel';
 
     public const string SPOKEN_IN_CALL = 'spoken_in_call';

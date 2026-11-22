@@ -6,7 +6,6 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Appointments\Offers\RecordTimeOffers;
 use App\Domain\Assistant\Script\Script;
-use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot\SlotClaim;
 use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Calendar\AppointmentState;
@@ -26,6 +25,7 @@ use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\ScriptClock;
 use Tests\Support\Assistant\TimeOfferFixtures;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -47,27 +47,16 @@ uses(CleanDatabase::class);
 
 const OFFERED_WEDNESDAY = '2026-11-11 08:00';
 
+/** Chvíle nabídky: hodiny testu i scénáře tahu. */
+const OFFER_HOLD_NOW = '2026-11-09 10:00';
+
 beforeEach(function () {
     Proposals::registerTestModules();
     Turns::registerTestModules();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake();
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
-    // Tah bere „teď“ z hodin databáze, které `travelTo` neposune; volné časy na něm závisí.
-    app()->extend(Script::class, fn (Script $script) => new readonly class($script) implements Script
-    {
-        public function __construct(private Script $script) {}
-
-        public function for(string $companyId, ?string $personId, string $channel, CarbonImmutable $now): ScriptContent
-        {
-            return $this->script->for($companyId, $personId, $channel, Appointments::at('2026-11-09 10:00'));
-        }
-
-        public function forApproval(string $companyId, ?string $personId, string $channel, CarbonImmutable $now): ScriptContent
-        {
-            return $this->script->forApproval($companyId, $personId, $channel, $now);
-        }
-    });
+    $this->travelTo(Appointments::at(OFFER_HOLD_NOW));
+    ScriptClock::pin(Appointments::at(OFFER_HOLD_NOW));
 });
 
 afterEach(fn () => Turns::repairInserts());
@@ -81,11 +70,6 @@ function refusalCode(Appointments $scene, TimeRange $during): ?string
 function offeredMessages(Appointments $scene): array
 {
     return CompanyContext::run($scene->company->id, fn () => DB::table('time_offers')->pluck('message_id')->all());
-}
-
-function approvalCard(Appointments $scene): string
-{
-    return (string) CompanyContext::run($scene->company->id, fn () => DB::table('proposals')->where('type', 'approval')->orderByDesc('created_at')->value('id'));
 }
 
 it('čas nabídnutý v pondělí jde v úterý podržet, i když je podle běžné lhůty moc brzy', function () {
@@ -216,21 +200,10 @@ it('strana zákazníka si nabídku sama nezapíše', function (Closure $actor) {
     'parťák v rozhovoru se zákazníkem' => [fn (Appointments $scene) => $scene->assistant()],
 ]);
 
-/** Bára v tahu nabídne první čas ze scénáře; vrátí ho jako ID a rozsah. */
-function offerInTurn(Appointments $scene): array
-{
-    $room = HoldTurns::room($scene);
-    $slot = app(Script::class)->for($scene->company->id, $scene->customerId, 'sms', Appointments::at('2026-11-09 10:00'))->slots[1];
-    FakeModel::swap([ReplyTurns::call('Můžu {claim:1}.', [['kind' => 'slot', 'slot_id' => $slot->id]]), ReplyTurns::checkPasses()]);
-    Turns::run($scene->company, $room);
-
-    return [$room, $slot->during];
-}
-
 it('odpověď, která odešla sama, zapíše nabídku a po odeslání platí', function () {
     $scene = Appointments::scene();
     GrantedAreas::install(true, onlyFor: $scene->customerId, onlyType: SlotClaim::class);
-    [$room, $during] = offerInTurn($scene);
+    [$room, $during] = TimeOfferFixtures::offerInTurn($scene, Appointments::at(OFFER_HOLD_NOW));
 
     $message = offeredMessages($scene);
     $row = CompanyContext::run($scene->company->id, fn () => DB::table('time_offers')->first());
@@ -256,7 +229,7 @@ it('odpověď, kterou odchozí zprávy odmítly, nabídku nezapíše', function 
     RecordingOutbound::reset();
     RecordingOutbound::$rejectWith = 'silent_mode';
 
-    offerInTurn($scene);
+    TimeOfferFixtures::offerInTurn($scene, Appointments::at(OFFER_HOLD_NOW));
 
     expect(offeredMessages($scene))->toBe([]);
 });
@@ -264,11 +237,11 @@ it('odpověď, kterou odchozí zprávy odmítly, nabídku nezapíše', function 
 it('karta nabídku nezapíše, až když ji řemeslník schválí a odejde', function () {
     $scene = Appointments::scene();
     GrantedAreas::install(false);
-    offerInTurn($scene);
+    TimeOfferFixtures::offerInTurn($scene, Appointments::at(OFFER_HOLD_NOW));
 
     expect(offeredMessages($scene))->toBe([]);
 
-    Proposals::answer($scene->company, $scene->workerId, approvalCard($scene), ['decision' => 'approve']);
+    Proposals::answer($scene->company, $scene->workerId, TimeOfferFixtures::approvalCard($scene), ['decision' => 'approve']);
     app(EventConsumers::class)->run();
 
     expect(offeredMessages($scene))->toHaveCount(1);
@@ -317,8 +290,8 @@ it('stejný klíč nabídku nezdvojí a přehraná schválená zpráva taky ne',
     expect(CompanyActions::count($scene->company, 'time_offers'))->toBe(1);
 
     GrantedAreas::install(false);
-    offerInTurn($scene);
-    $card = approvalCard($scene);
+    TimeOfferFixtures::offerInTurn($scene, Appointments::at(OFFER_HOLD_NOW));
+    $card = TimeOfferFixtures::approvalCard($scene);
     Proposals::answer($scene->company, $scene->workerId, $card, ['decision' => 'approve']);
     app(EventConsumers::class)->run();
     $proposal = Proposals::load($scene->company, $card);
@@ -345,8 +318,8 @@ it('termín v pondělí má strop v neděli večer', function (string $now, bool
 it('lhůta je z chvíle sestavení karty: schválení v úterý 13:00 a odpověď ve 14:00 projde, schválení po 18:00 už ne', function (string $approvedAt, string $tappedAt, bool $passes) {
     $scene = Appointments::scene();
     GrantedAreas::install(false);
-    [, $during] = offerInTurn($scene);
-    $card = approvalCard($scene);
+    [, $during] = TimeOfferFixtures::offerInTurn($scene, Appointments::at(OFFER_HOLD_NOW));
+    $card = TimeOfferFixtures::approvalCard($scene);
 
     $this->travelTo(Appointments::at($approvedAt));
     Proposals::answer($scene->company, $scene->workerId, $card, ['decision' => 'approve']);

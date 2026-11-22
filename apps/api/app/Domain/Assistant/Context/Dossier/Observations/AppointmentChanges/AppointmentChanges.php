@@ -50,9 +50,12 @@ final readonly class AppointmentChanges implements ObservationSource
 
     public function of(array $focus, CarbonImmutable $since, Timezone $timezone, int $limit): array
     {
+        $cues = [];
         $events = array_values(array_filter(
             $this->log->ofJobs(Appointment::AGGREGATE, $this->appointments->jobsOf($focus), $since, $limit),
-            fn (StoredEvent $event): bool => $this->cues($event),
+            function (StoredEvent $event) use (&$cues): bool {
+                return $this->cues($event, $cues);
+            },
         ));
         $texts = $this->notices->textsOf($events);
 
@@ -70,11 +73,23 @@ final readonly class AppointmentChanges implements ObservationSource
         }, $events);
     }
 
-    /** Budí událost myšlení? Typ bez podnětu (nebo bez subjektu podnětu pro tuhle událost) do složky nepatří. */
-    private function cues(StoredEvent $event): bool
+    /**
+     * Budí událost myšlení? Typ bez podnětu (nebo bez subjektu podnětu pro tuhle událost) do složky nepatří. Subjekt podnětu
+     * hledá místnost zákazníka zakázky, proto si výsledek v rámci jedné složky pamatuje podle typu, zakázky a důvodu
+     * (review #1329 kolo 2, L1): běžná složka se databáze zeptá jednou na typ, ne na každou událost.
+     *
+     * @param  array<string, bool>  $cues
+     */
+    private function cues(StoredEvent $event, array &$cues): bool
     {
-        $type = $this->types->named($event->type);
+        $reason = $event->payload['reason'] ?? null;
+        $jobId = $event->payload['job_id'] ?? null;
+        $key = $event->type.'|'.(is_string($jobId) ? $jobId : '').'|'.(is_string($reason) ? $reason : '');
+        if (! array_key_exists($key, $cues)) {
+            $type = $this->types->named($event->type);
+            $cues[$key] = $type instanceof Cueing && $type->cueSubject($event) !== null;
+        }
 
-        return $type instanceof Cueing && $type->cueSubject($event) !== null;
+        return $cues[$key];
     }
 }

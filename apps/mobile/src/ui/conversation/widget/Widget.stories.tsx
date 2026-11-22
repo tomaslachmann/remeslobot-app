@@ -73,22 +73,22 @@ function Arrival() {
 }
 
 /** Ťukni na kartu: připne se k odpovědi a orámuje, druhé ťuknutí ji pustí (7j, „ťukni a řekni“). */
-export const Pin: Story = { name: 'Připnutí k odpovědi', render: () => <PinAndRelease /> };
+export const Attach: Story = { name: 'Karta k odpovědi', render: () => <AttachAndRelease /> };
 
-function PinAndRelease() {
-  const [pinned, setPinned] = useState(false);
-  const pin = (state: boolean, onPress: () => void) => ({ pinned: state, onPress, hint: 'Připne kartu k tvé odpovědi.' });
+function AttachAndRelease() {
+  const [attached, setAttached] = useState(false);
+  const attachment = (state: boolean, onPress: () => void) => ({ attached: state, onPress, hint: 'Připne kartu k tvé odpovědi.' });
 
   return (
     <StoryPage>
-      <StorySection title="Nepřipnutá" layout="column">
-        <Widget kind="card" content={invoice} pin={pin(false, noop)} approval={{ label: 'Pošli e-mail', onPress: noop }} />
+      <StorySection title="Nevybraná" layout="column">
+        <Widget kind="card" content={invoice} attachment={attachment(false, noop)} approval={{ label: 'Pošli e-mail', onPress: noop }} />
       </StorySection>
-      <StorySection title="Připnutá" layout="column">
-        <Widget kind="card" content={invoice} pin={pin(true, noop)} approval={{ label: 'Pošli e-mail', onPress: noop }} />
+      <StorySection title="Vybraná k odpovědi" layout="column">
+        <Widget kind="card" content={invoice} attachment={attachment(true, noop)} approval={{ label: 'Pošli e-mail', onPress: noop }} />
       </StorySection>
       <StorySection title="Vyzkoušej" layout="column">
-        <Widget kind="card" content={email} pin={pin(pinned, () => setPinned(!pinned))} />
+        <Widget kind="card" content={email} attachment={attachment(attached, () => setAttached(!attached))} />
       </StorySection>
     </StoryPage>
   );

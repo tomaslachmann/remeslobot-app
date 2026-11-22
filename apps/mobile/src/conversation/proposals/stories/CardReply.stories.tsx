@@ -10,7 +10,7 @@ import { appointment, base } from './proposalSamples';
 const part = { starts_at: '2026-11-12T14:00:00+01:00', ends_at: '2026-11-12T14:30:00+01:00' };
 const heldPart = { starts_at: '2026-11-11T10:00:00+01:00', ends_at: '2026-11-11T10:30:00+01:00' };
 
-/** Čas od Báry: Potvrdit, nebo oprava vlastními slovy z lišty po připnutí karty. */
+/** Čas od Báry: Potvrdit, nebo oprava vlastními slovy z lišty, když je karta vybraná k odpovědi. */
 const time: ProposalOf<'question'> = {
   ...base,
   id: 'p-time',
@@ -25,27 +25,27 @@ const WORDS = 'Radši v pátek v osm ráno.';
 const idle: ProposalState = { busy: null, failure: null, outcome: null };
 const noop = () => undefined;
 
-const meta = { title: 'Rozhovor/Odpověď na připnutou kartu', component: ProposalCard, args: { proposal: time, state: idle, arriving: false, onChoose: noop, onOpenRoom: noop } } satisfies Meta<typeof ProposalCard>;
+const meta = { title: 'Rozhovor/Odpověď ke kartě', component: ProposalCard, args: { proposal: time, state: idle, arriving: false, onChoose: noop, onOpenRoom: noop } } satisfies Meta<typeof ProposalCard>;
 
 export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** Stavy připnutí karty k liště (7j, #1084); pod kartou proužek, který stojí nad lištou. */
+/** Stavy karty, ke které se odpovídá (7j, #1084); pod kartou proužek, který stojí nad lištou. */
 export const States: Story = {
   name: 'Stavy',
   render: () => (
     <StoryPage>
-      <StorySection title="Jde připnout" layout="column">
+      <StorySection title="Jde vybrat k odpovědi" layout="column">
         <ProposalCard proposal={time} state={idle} arriving={false} onChoose={noop} onOpenRoom={noop} reply={{ attached: false, onToggle: noop }} />
       </StorySection>
-      <StorySection title="Připnutá · nad lištou proužek" layout="column">
+      <StorySection title="Vybraná · nad lištou proužek" layout="column">
         <ProposalCard proposal={time} state={idle} arriving={false} onChoose={noop} onOpenRoom={noop} reply={{ attached: true, onToggle: noop }} />
         <AttachedCard onDetach={noop} />
       </StorySection>
       <StorySection title="Vlastní slova odcházejí" layout="column">
         <ProposalCard proposal={time} state={{ ...idle, busy: WORDS }} arriving={false} onChoose={noop} onOpenRoom={noop} reply={{ attached: true, onToggle: noop }} />
-        <AttachedCard onDetach={noop} />
+        <AttachedCard onDetach={noop} disabled />
       </StorySection>
       <StorySection title="Neprošlo · text se vrátil do lišty" layout="column">
         <ProposalCard
@@ -61,14 +61,14 @@ export const States: Story = {
       <StorySection title="Odesláno · stopa s vlastními slovy" layout="column">
         <ProposalCard proposal={time} state={{ ...idle, outcome: proposalTexts.answered(WORDS) }} arriving={false} onChoose={noop} onOpenRoom={noop} />
       </StorySection>
-      <StorySection title="Server vlastní slova nebere · připnout nejde" layout="column">
+      <StorySection title="Server vlastní slova nebere · vybrat nejde" layout="column">
         <ProposalCard proposal={{ ...time, free_text_field: null }} state={idle} arriving={false} onChoose={noop} onOpenRoom={noop} reply={{ attached: false, onToggle: noop }} />
       </StorySection>
     </StoryPage>
   ),
 };
 
-/** Ťukni na kartu: připne se a objeví se proužek; křížek nebo druhé ťuknutí ji pustí. */
+/** Ťukni na kartu: připne se k odpovědi a objeví se proužek; křížek nebo druhé ťuknutí ji pustí. */
 export const Try: Story = { name: 'Vyzkoušej', render: () => <Interactive /> };
 
 function Interactive() {

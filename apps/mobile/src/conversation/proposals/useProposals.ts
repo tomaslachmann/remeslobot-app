@@ -31,9 +31,10 @@ export type ProposalCards = {
   readonly choose: (proposal: OpenProposal, choice: ProposalChoice) => void;
   /**
    * Odpověď z lišty ke kartě (7j): `true`, když ji server vzal; jinak text zůstává tomu, kdo ho psal.
-   * Bez signálu nezačne a karta řekne proč (ADR 0043).
+   * Bez signálu a během jiné rozběhlé odpovědi na kartu nezačne a vrátí hned `false`, jako `send`
+   * zprávy (`useComposer`): text z lišty pak vůbec neodejde. Bez signálu karta řekne proč (ADR 0043).
    */
-  readonly answer: (proposal: OpenProposal, choice: ProposalChoice) => Promise<boolean>;
+  readonly answer: (proposal: OpenProposal, choice: ProposalChoice) => Promise<boolean> | false;
 };
 
 /**
@@ -197,7 +198,8 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
       return state.failure === null || failures.has(proposalId) ? state : { ...state, failure: null };
     },
     choose: (proposal, choice) => void decide(proposal, choice),
-    answer: async (proposal, choice) => {
+    answer: (proposal, choice) => {
+      if (pending.current.get(proposal.id)?.running) return false;
       if (isOnline()) return decide(proposal, choice);
       update(proposal.id, { ...IDLE, failure: networkFailure.message });
 

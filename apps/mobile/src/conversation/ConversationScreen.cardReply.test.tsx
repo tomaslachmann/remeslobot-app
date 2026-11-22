@@ -2,10 +2,11 @@ import { onlineManager } from '@tanstack/react-query';
 import { act } from 'react';
 import type { TestInstance } from 'test-renderer';
 import { networkFailure } from '@/api/rejection';
+import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { entry, MESSAGES_PATH, open, page, PROPOSALS_PATH, requests, settle, typeAndSend } from '@/testSupport/conversationScreen';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
-import { buttonNamed, byType, tap, textsOf, touchableOf, unmountAll } from '@/testSupport/renderNative';
+import { buttonNamed, byLabel, byType, tap, textsOf, touchableOf, unmountAll } from '@/testSupport/renderNative';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
@@ -27,9 +28,7 @@ const time = { ...base, id: 'p-time', payload: { kind: 'appointment_time', appoi
 const request = { ...base, id: 'p-request', created_at: '2026-11-06T08:00:00Z', payload: { kind: 'appointment_request', appointment_id: 'a-2', version: 3 }, answer_options: [{ option: 'confirm' }, { option: 'propose' }, { option: 'decline' }] };
 const closed = { ...time, id: 'p-closed', free_text_field: null };
 
-const ATTACH = 'Připne kartu k tvé odpovědi. Co napíšeš, bude patřit jí.';
-const DETACH = 'Pustí kartu z tvé odpovědi.';
-const ATTACHED = 'Odpovídáš na připnutou kartu.';
+const { attachHint: ATTACH, detachHint: DETACH, attached: ATTACHED, detach: RELEASE } = proposalTexts.reply;
 const OFFLINE = networkFailure.message;
 const WORDS = 'Radši v pátek v osm ráno.';
 const ANSWER = (id: string) => `${PROPOSALS_PATH}/${id}/answer`;
@@ -50,30 +49,30 @@ const conversation = (shown: () => unknown[], write: (path: string) => Reply | P
     () => ({ status: 200, body: { proposals: shown() } }),
   );
 
-/** Rámy karet, které jdou ťuknutím připnout nebo pustit, v pořadí na obrazovce. */
+/** Rámy karet, které jdou ťuknutím připojit k odpovědi nebo pustit, v pořadí na obrazovce. */
 const frames = (screen: TestInstance) => touchableOf(screen).filter((node) => node.props.accessibilityRole === 'button' && [ATTACH, DETACH].includes(node.props.accessibilityHint));
 
-const pin = async (screen: TestInstance, index = 0) => {
+const attach = async (screen: TestInstance, index = 0) => {
   await tap(frames(screen)[index]);
   await settle();
 };
 
 const fieldText = (screen: TestInstance) => byType(screen, 'TextInput')[0]?.props.value;
 
-it('ťuknutí na kartu ji připne k liště: čtečka to ohlásí, rám je vybraný a nad lištou je, na co odpovídáš', async () => {
+it('ťuknutí na kartu ji připojí k odpovědi z lišty: čtečka to ohlásí, rám je vybraný a nad lištou je, na co odpovídáš', async () => {
   const { screen } = await conversation(() => [time]);
   expect(frames(screen)[0]?.props.accessibilityState).toMatchObject({ selected: false, disabled: false });
   expect(textsOf(screen)).not.toContain(ATTACHED);
 
-  await pin(screen);
+  await attach(screen);
 
   expect(frames(screen)[0]?.props).toMatchObject({ accessibilityState: { selected: true, disabled: false }, accessibilityHint: DETACH });
   expect(textsOf(screen)).toContain(ATTACHED);
   expect(nativeSystem.announcements).toContain(ATTACHED);
-  expect(buttonNamed(screen, 'Zrušit připnutí')?.props.accessibilityRole).toBe('button');
+  expect(buttonNamed(screen, RELEASE)?.props.accessibilityState).toEqual({ disabled: false });
 });
 
-it('text z lišty odejde jako odpověď vlastními slovy na připnutou kartu, ne jako zpráva Báře', async () => {
+it('text z lišty odejde jako odpověď vlastními slovy na vybranou kartu, ne jako zpráva Báře', async () => {
   let shown: unknown[] = [time];
   const { screen, server } = await conversation(
     () => shown,
@@ -84,7 +83,7 @@ it('text z lišty odejde jako odpověď vlastními slovy na připnutou kartu, ne
     },
   );
 
-  await pin(screen);
+  await attach(screen);
   await typeAndSend(screen, WORDS);
 
   const [answer, ...others] = requests(server, 'POST', ANSWER('p-time'));
@@ -100,30 +99,30 @@ it('text z lišty odejde jako odpověď vlastními slovy na připnutou kartu, ne
 it('vlastní slova u žádosti o termín jdou stejnou cestou a druhá karta zůstane netknutá', async () => {
   const { screen, server } = await conversation(() => [request, time]);
 
-  await pin(screen, 0);
+  await attach(screen, 0);
   await typeAndSend(screen, WORDS);
 
   expect(requests(server, 'POST', ANSWER('p-request')).map(({ body }) => body)).toEqual([{ answer: { text: WORDS } }]);
   expect(requests(server, 'POST', ANSWER('p-time'))).toEqual([]);
 });
 
-it('připnutá je vždy jen jedna karta: ťuknutí na druhou přepne, ťuknutí na tutéž pustí', async () => {
+it('k odpovědi je vždy vybraná jen jedna karta: ťuknutí na druhou přepne, ťuknutí na tutéž pustí', async () => {
   const { screen } = await conversation(() => [request, time]);
 
-  await pin(screen, 0);
-  await pin(screen, 1);
+  await attach(screen, 0);
+  await attach(screen, 1);
   expect(frames(screen).map((frame) => frame.props.accessibilityState.selected)).toEqual([false, true]);
 
-  await pin(screen, 1);
+  await attach(screen, 1);
   expect(frames(screen).map((frame) => frame.props.accessibilityState.selected)).toEqual([false, false]);
   expect(textsOf(screen)).not.toContain(ATTACHED);
 });
 
-it('po zrušení připnutí jde text zase Báře jako zpráva a karta čeká dál', async () => {
+it('po puštění karty jde text zase Báře jako zpráva a karta čeká dál', async () => {
   const { screen, server } = await conversation(() => [time]);
 
-  await pin(screen);
-  await tap(buttonNamed(screen, 'Zrušit připnutí'));
+  await attach(screen);
+  await tap(buttonNamed(screen, RELEASE));
   await typeAndSend(screen, WORDS);
 
   expect(textsOf(screen)).not.toContain(ATTACHED);
@@ -139,7 +138,7 @@ it('odpověď, která neprošla, se vrátí do lišty, karta řekne proč a dal�
     () => reply,
   );
 
-  await pin(screen);
+  await attach(screen);
   await typeAndSend(screen, WORDS);
 
   expect(fieldText(screen)).toBe(WORDS);
@@ -157,7 +156,7 @@ it('odpověď, která neprošla, se vrátí do lišty, karta řekne proč a dal�
 
 it('bez signálu se nic neodešle ani nezařadí, text zůstane v liště a karta řekne proč; pustit ji jde dál', async () => {
   const { screen, server } = await conversation(() => [time]);
-  await pin(screen);
+  await attach(screen);
 
   await act(async () => onlineManager.setOnline(false));
   await typeAndSend(screen, WORDS);
@@ -171,22 +170,24 @@ it('bez signálu se nic neodešle ani nezařadí, text zůstane v liště a kart
   await settle();
   expect([...requests(server, 'POST', ''), ...requests(server, 'PUT', '')]).toEqual([]);
 
-  await pin(screen);
+  await attach(screen);
   expect(textsOf(screen)).not.toContain(ATTACHED);
 });
 
-it('dokud odpověď odchází, kartu nejde pustit ani ťuknout na Potvrdit', async () => {
+it('dokud odpověď odchází, kartu nejde pustit rámem ani křížkem, ani ťuknout na Potvrdit', async () => {
   let finish: (reply: Reply) => void = () => undefined;
   const { screen, server } = await conversation(
     () => [time],
     () => new Promise<Reply>((resolve) => (finish = resolve)),
   );
 
-  await pin(screen);
+  await attach(screen);
   await typeAndSend(screen, WORDS);
 
   expect(frames(screen)[0]?.props.accessibilityState).toMatchObject({ selected: true, disabled: true });
+  expect(buttonNamed(screen, RELEASE)?.props.accessibilityState).toEqual({ disabled: true });
   await tap(frames(screen)[0]);
+  await tap(buttonNamed(screen, RELEASE));
   await tap(buttonNamed(screen, 'Potvrdit'));
   expect(textsOf(screen)).toContain(ATTACHED);
 
@@ -207,7 +208,7 @@ it('kartu, kterou mezitím vyřídil někdo jiný, lišta pustí a text zůstane
     },
   );
 
-  await pin(screen);
+  await attach(screen);
   await typeAndSend(screen, WORDS);
 
   expect(textsOf(screen)).toContain('Už vyřízeno.');
@@ -216,9 +217,46 @@ it('kartu, kterou mezitím vyřídil někdo jiný, lišta pustí a text zůstane
   expect(requests(server, 'PUT', MESSAGES_PATH)).toEqual([]);
 });
 
-it('karta, na kterou server vlastní slova nebere, připnout nejde', async () => {
+it('karta, na kterou server vlastní slova nebere, k odpovědi vybrat nejde', async () => {
   const { screen } = await conversation(() => [closed]);
 
   expect(buttonNamed(screen, 'Potvrdit')).toBeDefined();
   expect(frames(screen)).toEqual([]);
+});
+
+/** Ťuknutí na Odeslat v synchronním `act`: stav lišty hned po ťuknutí, než se vyřeší jakýkoli promise. */
+const sendNow = (screen: TestInstance, text: string) => {
+  act(() => byType(screen, 'TextInput')[0]?.props.onChangeText(text));
+  act(() => byLabel(screen, 'Odeslat')?.props.onPress());
+};
+
+it('bez signálu odpověď ke kartě nezačne ani na okamžik: text z pole neodejde a lišta se nevypne', async () => {
+  const { screen, server } = await conversation(() => [time]);
+  await attach(screen);
+  await act(async () => onlineManager.setOnline(false));
+
+  sendNow(screen, WORDS);
+
+  expect(byType(screen, 'TextInput')[0]?.props).toMatchObject({ value: WORDS, editable: true });
+  await settle();
+  expect(byType(screen, 'TextInput')[0]?.props).toMatchObject({ value: WORDS, editable: true });
+  expect(requests(server, 'POST', '')).toEqual([]);
+});
+
+it('dokud odchází Potvrdit, text z lišty ke kartě nezačne a z pole ani na okamžik nezmizí', async () => {
+  let finish: (reply: Reply) => void = () => undefined;
+  const { screen, server } = await conversation(
+    () => [time],
+    () => new Promise<Reply>((resolve) => (finish = resolve)),
+  );
+  await attach(screen);
+  await tap(buttonNamed(screen, 'Potvrdit'));
+
+  sendNow(screen, WORDS);
+
+  expect(fieldText(screen)).toBe(WORDS);
+  await act(async () => finish(answered));
+  await settle();
+  expect(requests(server, 'POST', ANSWER('p-time'))).toHaveLength(1);
+  expect(fieldText(screen)).toBe(WORDS);
 });

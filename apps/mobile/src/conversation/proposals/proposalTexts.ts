@@ -28,12 +28,15 @@ export const proposalTexts = {
   /** Stopa nahrazené otázky, znění z `CONTEXT.md` (Nahrazení otázky). */
   replaced: 'Staženo, nahrazeno novější otázkou.',
   answered: (choice: string) => `Tvoje odpověď: ${choice}`,
-  /** Připnutí karty k liště (7j, #1084); znění je volba agenta. */
+  /**
+   * Karta, ke které se odpovídá (7j, #1084). Nápověda drží slova návrhu 7j („připne se k tvé odpovědi“),
+   * proužek a křížek „připnutou kartu“ neříkají: to je od #650 karta nahoře v rozhovoru. Znění je volba agenta.
+   */
   reply: {
     attachHint: 'Připne kartu k tvé odpovědi. Co napíšeš, bude patřit jí.',
     detachHint: 'Pustí kartu z tvé odpovědi.',
-    attached: 'Odpovídáš na připnutou kartu.',
-    detach: 'Zrušit připnutí',
+    attached: 'Odpovídáš na vybranou kartu.',
+    detach: 'Pustit kartu z odpovědi',
   },
   notice: { acknowledge: 'Dobře.' },
   approval: {

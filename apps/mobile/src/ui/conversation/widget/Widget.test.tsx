@@ -128,31 +128,31 @@ it('vypnutí a zapnutí pohybu za běhu příchod nezopakuje', async () => {
 
 const HINT = 'Připne kartu k tvé odpovědi.';
 
-/** Rám, který jde ťuknutím připnout: tlačítko s nápovědou připnutí. */
-const pinFrame = (widget: TestInstance) => touchableOf(widget).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityHint === HINT);
+/** Rám, který jde ťuknutím připojit k odpovědi: tlačítko s nápovědou. */
+const attachFrame = (widget: TestInstance) => touchableOf(widget).find((node) => node.props.accessibilityRole === 'button' && node.props.accessibilityHint === HINT);
 
-it('rám, který jde připnout, je pro čtečku tlačítko s nápovědou a ťuknutí zavolá připnutí', async () => {
+it('rám, který jde připojit k odpovědi, je pro čtečku tlačítko s nápovědou a ťuknutí ho připojí', async () => {
   const onPress = vi.fn();
-  const widget = await renderNative(<Widget kind="card" content={email} pin={{ pinned: false, onPress, hint: HINT }} approval={{ label: 'Pošli e-mail', onPress: vi.fn() }} />);
+  const widget = await renderNative(<Widget kind="card" content={email} attachment={{ attached: false, onPress, hint: HINT }} approval={{ label: 'Pošli e-mail', onPress: vi.fn() }} />);
 
-  expect(pinFrame(widget)?.props.accessibilityState).toEqual({ selected: false, disabled: false });
-  await tap(pinFrame(widget));
+  expect(attachFrame(widget)?.props.accessibilityState).toEqual({ selected: false, disabled: false });
+  await tap(attachFrame(widget));
 
   expect(onPress).toHaveBeenCalledOnce();
   expect(buttonNamed(widget, 'Pošli e-mail')).toBeDefined();
 });
 
-it('připnutý rám to čtečce řekne stavem a vypnutý ťuknutí nepustí', async () => {
+it('připojený rám to čtečce řekne stavem a vypnutý ťuknutí nepustí', async () => {
   const onPress = vi.fn();
-  const widget = await renderNative(<Widget kind="card" content={email} pin={{ pinned: true, onPress, hint: HINT, disabled: true }} />);
+  const widget = await renderNative(<Widget kind="card" content={email} attachment={{ attached: true, onPress, hint: HINT, disabled: true }} />);
 
-  expect(pinFrame(widget)?.props.accessibilityState).toEqual({ selected: true, disabled: true });
-  await tap(pinFrame(widget));
+  expect(attachFrame(widget)?.props.accessibilityState).toEqual({ selected: true, disabled: true });
+  await tap(attachFrame(widget));
 
   expect(onPress).not.toHaveBeenCalled();
 });
 
-it('bez připnutí rám tlačítko není', async () => {
+it('bez připojení k odpovědi rám tlačítko není', async () => {
   const widget = await renderNative(<Widget kind="card" content={email} />);
 
   expect(touchableOf(widget).filter((node) => node.props.accessibilityRole === 'button')).toEqual([]);

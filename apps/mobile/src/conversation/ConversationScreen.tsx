@@ -53,7 +53,7 @@ function Conversation({ userId, companyId }: Props) {
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
   const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null, focused, supersededToday);
-  // Připnutá karta (7j): text z lišty je odpověď na ni, jinak zpráva Báře.
+  // Karta, ke které se odpovídá (7j): text z lišty je odpověď na ni, jinak zpráva Báře.
   const reply = useCardReply(proposals, cards);
   const { shownText, waiting, onChangeText, submit } = useComposer(reply.send ?? send, clearSendError, explainBusy);
   const allRows = useMemo(
@@ -127,7 +127,7 @@ function Conversation({ userId, companyId }: Props) {
                 style={[styles.fill, startAtNewest.style]}
                 data={rows}
                 keyExtractor={(row) => row.key}
-                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: cards, openRoom, openSection, anchorCard: pinned.anchorCard, reader, replyPin: reply.pinOf })}
+                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: cards, openRoom, openSection, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf })}
                 ListHeaderComponent={
                   previous ? (
                     <Pressable accessibilityRole="button" onPress={loadOlder} style={styles.previous}>
@@ -150,7 +150,7 @@ function Conversation({ userId, companyId }: Props) {
             </View>
           ) : null}
           <View style={styles.bar}>
-            {reply.attached ? <AttachedCard onDetach={reply.detach} /> : null}
+            {reply.attached ? <AttachedCard onDetach={reply.detach} disabled={reply.busy} /> : null}
             <AskBar
               kind="conversation"
               voice="idle"

@@ -125,12 +125,12 @@ type Props = {
   readonly anchor?: Ref<CardAnchor>;
   /** Rod toho, kdo čte (#992): „jsi už nabídla“, „Rozhodnu sama.“; bez něj se mluví jako dosud. */
   readonly reader?: ReaderGender;
-  /** Připnutí karty k liště (7j): je připnutá a co udělá ťuknutí na ni. Bez něj se karta nepřipíná. */
-  readonly reply?: CardReplyPin | undefined;
+  /** Karta, ke které se odpovídá (7j): je k odpovědi připojená a co udělá ťuknutí na ni. Bez něj se nepřipojuje. */
+  readonly reply?: CardReplyAttachment | undefined;
 };
 
-/** Co karta potřebuje, aby šla připnout k odpovědi vlastními slovy. */
-export type CardReplyPin = { readonly attached: boolean; readonly onToggle: () => void };
+/** Co karta potřebuje, aby šla připojit k odpovědi vlastními slovy. */
+export type CardReplyAttachment = { readonly attached: boolean; readonly onToggle: () => void };
 
 /**
  * Návrh v rozhovoru: věta Báry, karta z modulu druhu, pod ní schválení a odpovědi (7j, 28a).
@@ -141,8 +141,8 @@ export type CardReplyPin = { readonly attached: boolean; readonly onToggle: () =
  * řemeslník rozhoduje, i bez místnosti: termín zakázky zákazníka, který ještě nenapsal, místnost
  * nemá a adresu má. Bez signálu jsou schválení i odpovědi neaktivní: jedno místo pro všechny druhy,
  * moduly o signálu nevědí. Kartu, na kterou server bere odpověď vlastními slovy (`free_text_field`),
- * jde ťuknutím připnout k liště (7j, #1084): co pak řemeslník napíše, patří jí. Formulář karta nemá.
- * Připnutí nic neposílá, jde proto i bez signálu; jen během rozběhlé odpovědi ne.
+ * jde ťuknutím připojit k liště (7j, #1084): co pak řemeslník napíše, patří jí. Formulář karta nemá.
+ * Připojení nic neposílá, jde proto i bez signálu; jen během rozběhlé odpovědi ne.
  * TODO(#184): „Napíšu sám.“ otevře místnost rovnou s psaním (17b).
  * TODO(#489): schválení s rozbalením „příště se neptat“.
  */
@@ -154,9 +154,9 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, 
   const locked = state.busy !== null || !online;
   const hint = online ? undefined : offlineMessage;
   const { room_id: roomId, job_sites: sites = [] } = proposal;
-  const pin =
+  const attachment =
     reply && proposal.free_text_field !== null
-      ? { pinned: reply.attached, onPress: reply.onToggle, hint: reply.attached ? proposalTexts.reply.detachHint : proposalTexts.reply.attachHint, disabled: state.busy !== null }
+      ? { attached: reply.attached, onPress: reply.onToggle, hint: reply.attached ? proposalTexts.reply.detachHint : proposalTexts.reply.attachHint, disabled: state.busy !== null }
       : undefined;
   const { sentence, note, widget, approval, replies } = face;
   const options = replies.map(({ label }) => ({ label }));
@@ -174,7 +174,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, 
           {...widget}
           arriving={arriving}
           {...(sentence ? {} : { anchor })}
-          pin={pin}
+          attachment={attachment}
           {...(approval
             ? {
                 approval: {

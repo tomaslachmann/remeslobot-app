@@ -13,10 +13,11 @@ type KindProps = { [Kind in WidgetKindName]: { readonly kind: Kind; readonly con
 type Approval = { readonly label: string; readonly onPress: () => void; readonly disabled?: boolean; readonly busy?: boolean; readonly accessibilityHint?: string | undefined };
 
 /**
- * Připnutí k odpovědi (7j, „ťukni a řekni“): ťuknutí na rám widget připne k tomu, co řemeslník řekne,
- * druhé ho pustí. Připnutý rám je orámovaný. `hint` řekne čtečce, co ťuknutí udělá.
+ * Karta, ke které se odpovídá (7j, „ťukni a řekni“): ťuknutí na rám widget připojí k tomu, co řemeslník
+ * řekne, druhé ho pustí. Připojený rám je orámovaný. `hint` řekne čtečce, co ťuknutí udělá. Není to
+ * připnutí nahoře v rozhovoru (#650, `PinnedCard`).
  */
-type Pin = { readonly pinned: boolean; readonly onPress: () => void; readonly hint: string; readonly disabled?: boolean };
+type Attachment = { readonly attached: boolean; readonly onPress: () => void; readonly hint: string; readonly disabled?: boolean };
 
 type Props = KindProps & {
   /** Widget právě přišel: karta jednou vyjede a zazáří (bez „Omezit pohyb“). */
@@ -26,8 +27,8 @@ type Props = KindProps & {
   replies?: { readonly options: readonly SuggestedReply[]; readonly onReply: (reply: SuggestedReply) => void; readonly disabled?: boolean; readonly hint?: string | undefined };
   /** Čtečka může přejít na rám: je pak jeden prvek, který přečte celý. */
   anchor?: Ref<ComponentRef<typeof View>> | undefined;
-  /** Rám jde ťuknutím připnout k odpovědi; pro čtečku je pak jedno tlačítko, které přečte celý. */
-  pin?: Pin | undefined;
+  /** Rám jde ťuknutím připojit k odpovědi; pro čtečku je pak jedno tlačítko, které přečte celý. */
+  attachment?: Attachment | undefined;
 };
 
 /**
@@ -36,24 +37,24 @@ type Props = KindProps & {
  * druhy dokladů ani se podle druhu nevětví.
  */
 export function Widget(props: Props) {
-  const { arriving = false, approval, replies, anchor, pin } = props;
+  const { arriving = false, approval, replies, anchor, attachment } = props;
   const arrival = useArrival(arriving);
 
   return (
     <View style={styles.widget}>
       <Animated.View style={arrival.card}>
         <WidgetGlow kind={props.kind} opacity={arrival.glow.opacity} />
-        {pin ? (
+        {attachment ? (
           <Pressable
             ref={anchor}
             accessibilityRole="button"
-            accessibilityState={{ selected: pin.pinned, disabled: pin.disabled === true }}
-            accessibilityHint={pin.hint}
-            disabled={pin.disabled}
-            onPress={pin.onPress}
+            accessibilityState={{ selected: attachment.attached, disabled: attachment.disabled === true }}
+            accessibilityHint={attachment.hint}
+            disabled={attachment.disabled}
+            onPress={attachment.onPress}
           >
             <WidgetFrame kind={props.kind} content={props.content} />
-            {pin.pinned ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.pinned, { borderRadius: widgetKinds[props.kind].radius }]} /> : null}
+            {attachment.attached ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.attached, { borderRadius: widgetKinds[props.kind].radius }]} /> : null}
           </Pressable>
         ) : (
           <View ref={anchor} accessible={anchor !== undefined} collapsable={anchor === undefined}>
@@ -90,6 +91,6 @@ function WidgetGlow({ kind, opacity }: { kind: WidgetKindName; opacity: Animated
 
 const styles = StyleSheet.create({
   widget: { gap: spacing.sm },
-  // Okraj přes rám, ne kolem něj: připnutí kartou nepohne.
-  pinned: { borderWidth: outlineWidths.pressed, borderColor: colors.line.strong },
+  // Okraj přes rám, ne kolem něj: připojení k odpovědi kartou nepohne.
+  attached: { borderWidth: outlineWidths.pressed, borderColor: colors.line.strong },
 });

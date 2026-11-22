@@ -44,8 +44,8 @@ final readonly class HoldTexts
 
     private const string COLLISION_TEXT = ' Kryje se s jiným čekajícím termínem a srážku rozhodne řemeslník.';
 
-    /** Srážka v oslovení řemeslníka (ty, vy). */
-    private const array COLLISION_NOTICE = [' Kryje se s jiným čekajícím termínem, srážku rozhodneš v otázce ke srážce.', ' Kryje se s jiným čekajícím termínem, srážku rozhodnete v otázce ke srážce.'];
+    /** Srážka v oslovení řemeslníka (ty, vy); řešení navrhne myšlení zvlášť kartou (#352, D1). */
+    private const array COLLISION_NOTICE = [' Kryje se s jiným čekajícím termínem, řešení srážky ti navrhnu zvlášť.', ' Kryje se s jiným čekajícím termínem, řešení srážky vám navrhnu zvlášť.'];
 
     private const string FREE_SLOTS = ' Nabídni zákazníkovi volné časy ze scénáře. Na další časy a na práci se podívej přes nástroj list_free_slots a nabídni je z jeho výsledku. Když volno není, zeptej se řemeslníka přes ask_tradesman. Podrž až čas, který si zákazník vybere.';
 
@@ -118,7 +118,7 @@ final readonly class HoldTexts
             .($enquiryJobId === null ? '' : $persona->gender->pick(...self::ENQUIRY_NOTICE));
     }
 
-    /** Jiný čekající termín, se kterým se podržení kryje a o kterém rozhodne řemeslník otázkou srážky. */
+    /** Jiný čekající termín, se kterým se podržení kryje a o kterém rozhodne řemeslník podle návrhu řešení srážky. */
     public static function collidesWith(Result $hold): ?string
     {
         $kept = $hold->data['collides_with_appointment_id'] ?? null;

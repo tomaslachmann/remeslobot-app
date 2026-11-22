@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Context\Dossier\Cards;
 
+use App\Domain\Actions\ActorKind;
 use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\Context\Dossier\DossierSettledCards;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
@@ -10,6 +11,7 @@ use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\WithdrawnBy;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,10 +27,9 @@ use Illuminate\Support\Collection;
 final readonly class SettledCards
 {
     /**
-     * Druh v odkazu na kartu (`proposals/<uuid>`): jen odkaz pro poznání téže karty, ne adresa záznamu, kterou by
-     * šlo přečíst (karty v registru druhů záznamů nejsou).
-     *
-     * TODO(#1214): důkaz nabídky potřebuje čitelnou adresu karty, kterou kód ověří a přečte.
+     * Druh v odkazu na kartu (`proposals/<uuid>`): odkaz pro poznání téže karty a adresa důkazu nabídky
+     * z pozorování, kterou kód ověří (druh důkazu `proposals`, #1214). Karty v registru druhů záznamů nejsou,
+     * nástrojem čtení se nepřečtou.
      */
     public const string REF_KIND = 'proposals';
 
@@ -78,19 +79,20 @@ final readonly class SettledCards
      * Karty dotazu `$cards`, které vyřídil člověk ({@see CardConversation::deciders()}), a z nich jen ty, které propustí
      * `$keep` (dostane celou dávku, ať může číst dávkově); nejvýš `$limit` v pořadí dotazu. Prochází po dávkách, takže
      * nenačte víc karet, než potřebuje. Co stáhla Bára nebo kód, člověk nerozhodl; kartu staženou přes odkaz zákazníka
-     * ano.
+     * ano, ledaže `$withdrawnBy` počítá jen členy firmy ({@see WithdrawnBy::MEMBERS}).
      *
      * @param  Builder<Proposal>  $cards
      * @param  (Closure(Collection<int, Proposal>): Collection<int, Proposal>)|null  $keep
+     * @param  list<ActorKind>  $withdrawnBy  kdo se u stažení počítá
      * @return Collection<int, Proposal>
      */
-    public function decided(Builder $cards, int $limit, ?Closure $keep = null): Collection
+    public function decided(Builder $cards, int $limit, ?Closure $keep = null, array $withdrawnBy = WithdrawnBy::PEOPLE): Collection
     {
         $kept = new Collection;
         foreach ($cards->lazy(self::CHUNK)->chunk(self::CHUNK) as $chunk) {
             /** @var list<Proposal> $batch */
             $batch = array_values($chunk->all());
-            $deciders = $this->cards->deciders($batch);
+            $deciders = $this->cards->deciders($batch, $withdrawnBy);
             $decided = (new Collection($batch))->filter(fn (Proposal $card) => $deciders[$card->id] !== null)->values();
             $kept = $kept->concat($keep === null ? $decided : $keep($decided));
             if ($kept->count() >= $limit) {
@@ -99,6 +101,16 @@ final readonly class SettledCards
         }
 
         return $kept->take($limit)->values();
+    }
+
+    /**
+     * Vyřízená karta s ID `$id` (pravidlo „vyřízená“ je jedno, {@see self::settled()}).
+     *
+     * @return Builder<Proposal>
+     */
+    public static function card(string $id): Builder
+    {
+        return self::settled(null)->whereKey($id);
     }
 
     /** Odkaz na kartu v řádku postřehu ({@see self::REF_KIND}). */

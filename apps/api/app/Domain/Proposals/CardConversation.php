@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals;
 
+use App\Domain\Actions\ActorKind;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
@@ -63,15 +64,17 @@ final readonly class CardConversation
     }
 
     /**
-     * Kdo vyřídil karty `$proposals` ({@see self::decider()}), stažení jedním dotazem do logu pro všechny.
+     * Kdo vyřídil karty `$proposals` ({@see self::decider()}), stažení jedním dotazem do logu pro všechny. Odpovídá
+     * jen člen firmy; u stažení se počítají aktéři druhů `$withdrawnBy`.
      *
      * @param  list<Proposal>  $proposals
+     * @param  list<ActorKind>  $withdrawnBy  kdo se u stažení počítá ({@see WithdrawnBy::PEOPLE}, {@see WithdrawnBy::MEMBERS})
      * @return array<string, string|null> podle ID karty
      */
-    public function deciders(array $proposals): array
+    public function deciders(array $proposals, array $withdrawnBy = WithdrawnBy::PEOPLE): array
     {
         $withdrawn = array_values(array_map(fn (Proposal $card) => $card->id, array_filter($proposals, fn (Proposal $card) => $card->answered_by === null)));
-        $withdrawers = $this->withdrawnBy->people($withdrawn);
+        $withdrawers = $this->withdrawnBy->people($withdrawn, $withdrawnBy);
         $deciders = [];
         foreach ($proposals as $card) {
             $person = $card->answered_by ?? $withdrawers[$card->id] ?? null;

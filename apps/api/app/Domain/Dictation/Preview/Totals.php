@@ -10,10 +10,10 @@ use App\Domain\Crystallization\Sentences\PricedSentence;
 use App\Domain\Crystallization\Sentences\SentenceKinds;
 use App\Domain\Crystallization\Slots\SlotState;
 use App\Domain\Crystallization\Slots\SlotValue;
+use App\Domain\Crystallization\Values\Price\PriceOrigin;
 use App\Domain\Crystallization\Values\Price\PriceValue;
 use App\Domain\Crystallization\Values\ValueKinds;
 use App\Domain\Documents\Totals\DocumentTotals;
-use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\Units\Quantity\Quantity;
@@ -23,8 +23,9 @@ use Illuminate\Support\Facades\Log;
  * Náhled částek bloku z diktátu (`Totals::preview`, návrh §3.3, N14, #115). Řádky bere z bloku
  * podle slotů druhu věty, peníze počítá jen `DocumentTotals` (ADR 0039):
  *
- * - položka z ceníku cenou ceníku v jednotce položky; řečená cena se nečte, rozdíl proti ceníku
- *   je otázka krystalizace (návrh §3.4);
+ * - položka z ceníku cenou ceníku v jednotce položky; když řemeslník řekl jinou cenu, platí řečená, jen pro
+ *   tenhle doklad a bez otázky, a řádek to nese ({@see PricedLine}; rozhodnutí zakladatele 18. 11. 2026 v #1162:
+ *   „Vzít 380 bez otázky a označit“). Potvrzením je schválení dokladu; ceník se tím nemění;
  * - volná položka (hodnota bez odkazu do ceníku) cenou řečenou podle pole `relation`;
  * - DPH a základ ceny firmy ({@see CompanyPrices}).
  *
@@ -71,6 +72,7 @@ final readonly class Totals
         $rows = [];
         $unknown = [];
         $lines = [];
+        $priced = [];
 
         foreach ($block->rowValues($fields) as $row) {
             /** @var string $rowId */
@@ -81,11 +83,12 @@ final readonly class Totals
                 $unknown[] = $rowId;
             } else {
                 $rows[] = $rowId;
-                $lines[] = $line;
+                $lines[] = $line->line;
+                $priced[] = $line->price();
             }
         }
 
-        return new TotalsPreview($rows, $unknown, $prices->priceBasis, DocumentTotals::compute($lines, $prices->priceBasis, $prices->taxableDate, PaymentMethod::Cashless, $prices->rates));
+        return new TotalsPreview($rows, $unknown, $prices->priceBasis, $priced, DocumentTotals::compute($lines, $prices->priceBasis, $prices->taxableDate, PaymentMethod::Cashless, $prices->rates));
     }
 
     /** @return list<string> pole řádků druhu věty bloku */
@@ -132,7 +135,7 @@ final readonly class Totals
     }
 
     /** @param  array<string, mixed>  $row */
-    private function line(array $row, CompanyPrices $prices): ?LineItem
+    private function line(array $row, CompanyPrices $prices): ?PricedLine
     {
         $item = self::item($row);
 
@@ -146,15 +149,16 @@ final readonly class Totals
     }
 
     /**
-     * Položka z ceníku cenou ceníku. Jiná řečená jednotka je jiná položka
-     * ({@see PriceListItem::matchesUnit()}), proto se taková částka nezná.
+     * Položka z ceníku: cenou ceníku, nebo řečenou cenou, když ji řemeslník řekl jinou. Jiná řečená jednotka je jiná
+     * položka ({@see PriceListItem::matchesUnit()}), proto se taková částka nezná.
      *
-     * Řečenou cenu zvolenou jednorázově (`origin: said`, návrh §3.4) náhled nečte: náhled má jen
-     * faktura a ta se na řečenou cenu zatím neptá (otázka zakladatele v #1162).
+     * Řečená cena platí jen pro tenhle doklad a řádek ji nese vedle ceny ceníku. Cena řečená za jednotku ve výši
+     * ceníku je cena ceníku. Řečená cena, se kterou počítat nejde ({@see said()}: nejasný vztah, mimo mez), cenu
+     * ceníku tiše nevrátí: řádek je neznámý, ať řemeslník neschválí jinou částku, než řekl.
      *
      * @param  array<string, mixed>  $row
      */
-    private function listed(Reference $reference, array $row, CompanyPrices $prices): ?LineItem
+    private function listed(Reference $reference, array $row, CompanyPrices $prices): ?PricedLine
     {
         $item = $prices->item($reference);
         $unit = self::field($row, 'unit', 'value');
@@ -162,30 +166,52 @@ final readonly class Totals
         if ($item === null || ! $item->matchesUnit(is_string($unit) ? $unit : null)) {
             return null;
         }
+        $said = self::field($row, 'price', 'amount');
+        $listPrice = ! is_int($said) || ($said === $item->unit_price && self::field($row, 'price', 'relation') === PriceValue::PER_UNIT);
 
-        return $prices->line(self::quantity($row), $item->unit_price, $item->vat_code);
+        if (! $listPrice) {
+            return $this->said($row, $prices, $item->vat_code, $item->unit_price);
+        }
+        $line = $prices->line(self::quantity($row), $item->unit_price, $item->vat_code);
+
+        return $line === null ? null : new PricedLine($line, PriceOrigin::PriceList, $item->unit_price, PriceValue::PER_UNIT);
     }
 
     /**
-     * Volná položka cenou řečenou: za jednotku krát množství, za řádek jednou. Vztah určuje jen
-     * pole `relation` (návrh §3.4); nejasný vztah částku nedá. Cena mimo mez ceny ceníku
-     * ({@see PriceListItem::isPrice()}) částku nedá taky: záporná cena není sleva (slevy jsou
-     * na potvrzení) a halucinovaná obří cena nesmí shodit celý náhled.
+     * Volná položka cenou řečenou ({@see said()}).
      *
      * TODO(#524): sazba volné položky plátce je výchozí sazba firmy ({@see CompanyPrices::current()}).
      *
      * @param  array<string, mixed>  $row
      */
-    private function spoken(array $row, CompanyPrices $prices): ?LineItem
+    private function spoken(array $row, CompanyPrices $prices): ?PricedLine
+    {
+        return $this->said($row, $prices, $prices->freeItemVatCode, null);
+    }
+
+    /**
+     * Řádek cenou řečenou: za jednotku krát množství, za řádek jednou. Vztah určuje jen pole `relation`
+     * (návrh §3.4); nejasný vztah částku nedá. Cena mimo mez ceny ceníku ({@see PriceListItem::isPrice()}) částku
+     * nedá taky: záporná cena není sleva (slevy jsou na potvrzení) a halucinovaná obří cena nesmí shodit celý náhled.
+     *
+     * @param  array<string, mixed>  $row
+     * @param  int|null  $listUnitPrice  cena ceníku za jednotku, když je řádek položka z ceníku
+     */
+    private function said(array $row, CompanyPrices $prices, ?string $vatCode, ?int $listUnitPrice): ?PricedLine
     {
         $amount = self::field($row, 'price', 'amount');
-        $quantity = match (self::field($row, 'price', 'relation')) {
+        $relation = self::field($row, 'price', 'relation');
+        $quantity = match ($relation) {
             PriceValue::PER_UNIT => self::quantity($row),
             PriceValue::PER_LINE => '1',
             default => null,
         };
+        if (! is_int($amount) || ! is_string($relation) || ! PriceListItem::isPrice($amount)) {
+            return null;
+        }
+        $line = $prices->line($quantity, $amount, $vatCode);
 
-        return is_int($amount) && PriceListItem::isPrice($amount) ? $prices->line($quantity, $amount, $prices->freeItemVatCode) : null;
+        return $line === null ? null : new PricedLine($line, PriceOrigin::Said, $amount, $relation, $listUnitPrice);
     }
 
     /**

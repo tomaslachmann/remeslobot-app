@@ -24,11 +24,45 @@ function previewOf(array $rows, ?CompanyPrices $prices = null, array $unclear = 
     return app(Totals::class)->preview(P::block($rows, $kind, $unclear), $prices ?? P::prices([P::item()]));
 }
 
-it('položka z ceníku se počítá cenou ceníku, ne řečenou', function () {
+it('řečená cena jiná než ceník platí pro řádek faktury bez otázky a řádek ji nese vedle ceny ceníku', function () {
     $preview = previewOf(['r1' => ['item' => P::listed(), 'quantity' => P::quantity(20), 'unit' => P::unit('square_metre'), 'price' => P::price(38000)]]);
 
-    expect($preview->totals->total)->toBe(700000)
-        ->and($preview->complete())->toBeTrue();
+    expect($preview->totals->total)->toBe(760000)
+        ->and($preview->complete())->toBeTrue()
+        ->and($preview->toArray()['lines'])->toBe([['row_id' => 'r1', 'amount' => 760000, 'vat_rate_bp' => 0, 'price' => ['origin' => 'said', 'amount' => 38000, 'relation' => 'per_unit', 'list_unit_price' => 35000]]]);
+});
+
+it('položka z ceníku bez řečené ceny nebo s cenou ceníku se počítá cenou ceníku', function (array $price) {
+    $preview = previewOf(['r1' => ['item' => P::listed(), 'quantity' => P::quantity(20), ...$price]]);
+
+    expect($preview->toArray()['lines'])->toBe([['row_id' => 'r1', 'amount' => 700000, 'vat_rate_bp' => 0, 'price' => ['origin' => 'price_list', 'amount' => 35000, 'relation' => 'per_unit']]]);
+})->with([
+    'bez řečené ceny' => [[]],
+    'řečená cena za jednotku stejná jako ceník' => [['price' => P::price(35000)]],
+]);
+
+it('řečená cena za celý řádek u položky z ceníku se počítá jednou a nese cenu ceníku za jednotku', function (int $amount) {
+    $preview = previewOf(['r1' => ['item' => P::listed(), 'quantity' => P::quantity(20), 'price' => P::price($amount, 'per_line')]]);
+
+    expect($preview->toArray()['lines'])->toBe([['row_id' => 'r1', 'amount' => $amount, 'vat_rate_bp' => 0, 'price' => ['origin' => 'said', 'amount' => $amount, 'relation' => 'per_line', 'list_unit_price' => 35000]]]);
+})->with([
+    'jiná částka' => [650000],
+    // Za řádek 350 Kč není cena ceníku 350 Kč/m²: dvacet metrů by jinak stálo 7 000 Kč.
+    'stejné číslo jako cena ceníku za jednotku' => [35000],
+]);
+
+it('řečená cena platí se sazbou položky ceníku', function () {
+    $preview = previewOf(['r1' => ['item' => P::listed(), 'quantity' => P::quantity(20), 'price' => P::price(38000)]], P::prices([P::item(vatCode: 'standard')], vatPayer: true));
+
+    expect($preview->totals->base)->toBe(760000)
+        ->and($preview->totals->total)->toBe(919600)
+        ->and($preview->toArray()['lines'][0]['vat_rate_bp'])->toBe(2100);
+});
+
+it('volná položka nese řečenou cenu bez ceny ceníku', function () {
+    $preview = previewOf(['r1' => ['item' => P::free(), 'quantity' => P::quantity(3), 'price' => P::price(140000)]]);
+
+    expect($preview->toArray()['lines'][0]['price'])->toBe(['origin' => 'said', 'amount' => 140000, 'relation' => 'per_unit']);
 });
 
 it('položka z ceníku bez řečené jednotky se počítá v jednotce položky', function () {
@@ -83,6 +117,11 @@ it('řádek, jehož částku nejde spočítat, v součtu není a nespadne', func
     'řečená cena těsně pod nulou' => [['item' => P::free(), 'quantity' => P::quantity(1), 'price' => P::price(-1)]],
     'řečená cena nad mezí ceny' => [['item' => P::free(), 'quantity' => P::quantity(1), 'price' => P::price(PriceListItem::MAX_PRICE + 1)]],
     'obří řečená cena' => [['item' => P::free(), 'quantity' => P::quantity(2), 'price' => P::price(PHP_INT_MAX)]],
+    // Řečená cena, se kterou počítat nejde, cenu ceníku tiše nevrátí.
+    'položka z ceníku s nejasným vztahem řečené ceny' => [['item' => P::listed(), 'quantity' => P::quantity(20), 'price' => P::price(38000, 'unclear')]],
+    'položka z ceníku se zápornou řečenou cenou' => [['item' => P::listed(), 'quantity' => P::quantity(20), 'price' => P::price(-38000)]],
+    'položka z ceníku s řečenou cenou nad mezí ceny' => [['item' => P::listed(), 'quantity' => P::quantity(20), 'price' => P::price(PriceListItem::MAX_PRICE + 1)]],
+    'položka z ceníku s řečenou cenou a nejasnou cenou ve slotu' => [['item' => P::listed(), 'quantity' => P::quantity(20), 'price' => P::price(38000)], [RowSlot::key('r1', 'price')]],
 ]);
 
 it('řečená cena na mezích ceny se počítá', function (int $amount) {
@@ -135,7 +174,7 @@ it('výsledek je označený jako náhled, s úplností a row_id u každé část
         'complete' => false,
         'unknown_rows' => ['r2'],
         'price_basis' => 'net',
-        'lines' => [['row_id' => 'r1', 'amount' => 700000, 'vat_rate_bp' => 2100]],
+        'lines' => [['row_id' => 'r1', 'amount' => 700000, 'vat_rate_bp' => 2100, 'price' => ['origin' => 'price_list', 'amount' => 35000, 'relation' => 'per_unit']]],
         'recap' => [['vat_mode' => 'standard', 'vat_code' => 'standard', 'vat_rate_bp' => 2100, 'base' => 700000, 'vat' => 147000, 'total' => 847000]],
         'base' => 700000,
         'vat' => 147000,

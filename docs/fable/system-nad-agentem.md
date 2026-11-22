@@ -528,7 +528,7 @@ Vlny a kritické cesty počítá `node docs/fable/system-nad-agentem-vlny.ts [--
 | K1 | Ano: pilot na Haiku 5.5 (Bedrock EU), volba po evalu N8. **Podmínka:** systém nesmí držet tvar odpovědi Anthropic; port a `model_calls` mají vlastní kanonický formát, převod jen v překladači (1.7), a zapracuje se do ticketů (N0a, N0b a tickety, které na tvar sahají). |
 | K2 | Ano: Deepgram Nova-3 EU primární, Soniox EU záloha, ElevenLabs jen ve spiku N7. |
 | K3 | Ano, varianta (d): pro pilot Telnyx Call Control + Media Streaming → služba `voice` v Node na EU VPS, **bez skákání do řeči (barge-in)**, to přijde v další fázi. Self-host LiveKit a LiveKit Cloud jsou zálohy (`system-nad-agentem-telefon.md`). |
-| K4 | Ano: vždy otázka, žádné pásmo. |
+| K4 | Ano: vždy otázka, žádné pásmo. Zúženo 18. 11. 2026 (#1162): platí jen u diktátu položky ceníku; ve faktuře se řečená cena vezme bez otázky a řádek ji označí. |
 | K5 | Ano, bez potvrzení jen drobnosti; a musí být vidět, že se spolupráce zlepšuje: „Co se naučila“ v Dohodách a týdenní shrnutí v rozhovoru (4.3). |
 | K6 | Ano: 100 / 300 Kč za kalendářní měsíc s degradací, živá krystalizace výchozí. |
 | K7 | Ano: bez externí observability (Langfuse), ani po pilotu; stačí tabulky tahů a admin pohled. |

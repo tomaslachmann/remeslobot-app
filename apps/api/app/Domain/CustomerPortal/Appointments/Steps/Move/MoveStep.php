@@ -6,12 +6,12 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Appointments;
-use App\Domain\CustomerPortal\Appointments\Steps\PortalStep;
-use App\Domain\CustomerPortal\Appointments\Steps\PortalStepInput;
-use App\Domain\CustomerPortal\Appointments\Steps\StepRejection;
+use App\Domain\CustomerPortal\Appointments\Steps\AppointmentStep;
+use App\Domain\CustomerPortal\Steps\PortalStepInput;
+use App\Domain\CustomerPortal\Steps\StepRejection;
 
 /** Přesun na jiný volný čas: nová žádost čeká na řemeslníka, domluvený původní platí dál (#27, rozhodnutí 4). */
-final readonly class MoveStep implements PortalStep
+final readonly class MoveStep extends AppointmentStep
 {
     public function __construct(private Appointments $appointments) {}
 
@@ -20,7 +20,7 @@ final readonly class MoveStep implements PortalStep
         return 'move';
     }
 
-    public function run(Actor $actor, Appointment $appointment, PortalStepInput $input): Result
+    protected function runOn(Actor $actor, Appointment $appointment, PortalStepInput $input): Result
     {
         return $input->during === null
             ? StepRejection::of(StepRejection::INVALID_TIMES, 'Přesun nenese čitelný čas.')

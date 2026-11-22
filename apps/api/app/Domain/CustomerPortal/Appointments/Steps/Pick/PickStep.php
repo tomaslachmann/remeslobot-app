@@ -10,9 +10,9 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Appointments;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\CustomerPortal\Appointments\JobAppointments;
-use App\Domain\CustomerPortal\Appointments\Steps\PortalStep;
-use App\Domain\CustomerPortal\Appointments\Steps\PortalStepInput;
-use App\Domain\CustomerPortal\Appointments\Steps\StepRejection;
+use App\Domain\CustomerPortal\Appointments\Steps\AppointmentStep;
+use App\Domain\CustomerPortal\Steps\PortalStepInput;
+use App\Domain\CustomerPortal\Steps\StepRejection;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -25,7 +25,7 @@ use App\Support\Tenancy\CompanyContext;
  * založilo, takže by ho druhé jinak odmítlo. Přehrání bere hotový výsledek podržení pod týmž klíčem
  * ({@see Actions::completed()}), stejně jako nástroj podržení termínu (review #401, B1).
  */
-final readonly class PickStep implements PortalStep
+final readonly class PickStep extends AppointmentStep
 {
     /** Výběr času po uvolnění, když zakázka mezitím dostala živý termín. */
     public const string LIVE_APPOINTMENT = 'live_appointment';
@@ -37,7 +37,7 @@ final readonly class PickStep implements PortalStep
         return 'pick';
     }
 
-    public function run(Actor $actor, Appointment $appointment, PortalStepInput $input): ?Result
+    protected function runOn(Actor $actor, Appointment $appointment, PortalStepInput $input): ?Result
     {
         if ($appointment->state !== AppointmentState::Released) {
             return null;

@@ -37,7 +37,7 @@ function portalStepToken(Appointments $scene, bool $viaContact = false): string
 /** @param array<string, mixed> $fields */
 function portalStep(string $token, string $appointmentId, string $step, array $fields = []): TestResponse
 {
-    return test()->post("/p/{$token}", [...['key' => (string) Str::uuid7(), 'step' => $step, 'appointment' => $appointmentId], ...$fields]);
+    return test()->post("/p/{$token}", [...['key' => (string) Str::uuid7(), 'step' => $step, 'subject' => $appointmentId], ...$fields]);
 }
 
 /**

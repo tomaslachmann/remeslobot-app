@@ -4,9 +4,10 @@ namespace App\Http\Controllers\CustomerPortal;
 
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Actions\Outcome;
-use App\Domain\CustomerPortal\Appointments\PortalAppointmentRequests;
-use App\Domain\CustomerPortal\Appointments\Steps\StepRejection;
 use App\Domain\CustomerPortal\PortalLinks;
+use App\Domain\CustomerPortal\Steps\PortalStepInput;
+use App\Domain\CustomerPortal\Steps\PortalStepRequests;
+use App\Domain\CustomerPortal\Steps\StepRejection;
 use App\Support\Time\IsoTimeRange;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,17 +16,17 @@ use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Str;
 
 /**
- * Kroky s termínem ze stránky portálu (#35): formulář bez `action` posílá POST na tutéž adresu
- * `/p/{token}` a nese krok, termín, klíč idempotence a verzi ve skrytých polích; token je jen v adrese
- * (rozhodnutí orchestrátora 22. 11. 2026, ADR 0047). Portál nemá relaci ani cookie, takže ani CSRF token:
+ * Kroky ze stránky portálu (#35): formulář bez `action` posílá POST na tutéž adresu `/p/{token}`
+ * a nese krok, jeho předmět (`subject`), klíč idempotence a verzi ve skrytých polích; token je jen
+ * v adrese (rozhodnutí orchestrátora 22. 11. 2026, ADR 0047). Portál nemá relaci ani cookie, takže ani CSRF token:
  * oprávnění je token v cestě, dvojí odeslání chytí klíč a souběžnou změnu verze z vykreslené stránky.
  * Hotový krok přesměruje zpět na stránku; neprovedený ji vykreslí znovu s textem pro zákazníka podle
  * kódu odmítnutí (`lang/cs/portal.php`), nikdy s důvodem akce psaným pro parťáka nebo řemeslníka:
  * konflikt verze 409, odmítnutí a nečitelný vstup 422 (jako `ActionFailure`).
  */
-final readonly class PortalAppointmentController
+final readonly class PortalStepController
 {
-    public function __construct(private PortalAppointmentRequests $requests, private PortalLinks $links) {}
+    public function __construct(private PortalStepRequests $requests, private PortalLinks $links) {}
 
     public function step(Request $request, string $token): Response|RedirectResponse
     {
@@ -38,8 +39,14 @@ final readonly class PortalAppointmentController
         if ($times !== [] && $during === null) {
             return $this->page($token, StepRejection::INVALID_TIMES, 422);
         }
+        $input = new PortalStepInput(
+            $request->string('subject')->toString(),
+            'portal:'.$key,
+            $request->integer('version'),
+            $during,
+        );
         try {
-            $result = $this->requests->run($token, $request->string('step')->toString(), $request->string('appointment')->toString(), 'portal:'.$key, $request->integer('version'), $during);
+            $result = $this->requests->run($token, $request->string('step')->toString(), $input);
         } catch (IdempotencyKeyConflict) {
             // Klíč už nese jiný krok nebo se týž právě provádí (formulář odeslaný z jiné, starší stránky).
             return $this->page($token, 'stale_page', 422);

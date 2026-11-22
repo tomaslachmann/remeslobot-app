@@ -9,6 +9,7 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\Booking\OfferedTimes;
+use App\Domain\People\Merge\UnmergedPerson;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -17,7 +18,8 @@ use Illuminate\Support\Str;
  * Zapíše časy, které Bára zákazníkovi nabídla ve zprávě `$messageId` (#714). Nic neslibuje ani
  * neposílá, jen si pamatuje, co už zákazníkovi řekla ({@see OfferedTimes}), proto volná třída rizika.
  * Strana zákazníka ji provést nesmí (`customer_never`): vlastní nabídkou by si zákazník posunul lhůtu.
- * Zapisuje systém firmy po přijetí zprávy odchozími zprávami, v jedné transakci s nimi.
+ * Zapisuje systém firmy po přijetí zprávy odchozími zprávami, v jedné transakci s nimi. Nabídka pro
+ * sloučeného člověka se zapíše na výsledného ({@see UnmergedPerson::shareCurrent()}).
  */
 final readonly class RecordTimeOffers implements Action, ConcernsCustomer, CustomerNever, Free
 {
@@ -39,6 +41,9 @@ final readonly class RecordTimeOffers implements Action, ConcernsCustomer, Custo
 
     public function handle(ActionContext $context): array
     {
+        // Zpráva už odešla, odmítnout nejde: sloučený zákazník se přesměruje na výsledného (#1113). První zámek
+        // akce, ve stejném pořadí jako sloučení, takže nabídka souběžná se sloučením skončí na výsledném.
+        $person = UnmergedPerson::shareCurrent($this->personId);
         // Lhůta z chvíle nabídky se ukládá: pondělní nabídku nepřepočítá dnešní pracovní doba.
         $holdDeadline = app(HoldDeadline::class)->after(CarbonImmutable::parse($this->offeredAt))->toIso8601String();
 
@@ -47,7 +52,7 @@ final readonly class RecordTimeOffers implements Action, ConcernsCustomer, Custo
                 ...$offer,
                 'id' => (string) Str::uuid7(),
                 'company_id' => $context->companyId(),
-                'person_id' => $this->personId,
+                'person_id' => $person->id,
                 'message_id' => $this->messageId,
                 'offered_at' => $this->offeredAt,
                 'hold_deadline' => $holdDeadline,

@@ -35,9 +35,9 @@ final readonly class RemoveJobContact implements Action, ConcernsCustomer, Confi
     public function handle(ActionContext $context): array
     {
         // Člověk před zakázkou, ve stejném pořadí jako sloučení lidí.
-        UnmergedPerson::share($this->personId);
+        $person = UnmergedPerson::share($this->personId);
         $job = LockedAggregate::find(Job::class, $this->jobId);
 
-        return JobRecords::removeContact($context, $job, $this->personId);
+        return JobRecords::removeContact($context, $job, $person->id);
     }
 }

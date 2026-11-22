@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * Soubor o člověku. Nový soubor ke sloučenému člověku se odmítne (`person_merged`,
  * {@see UnmergedPerson}). Starý soubor zůstane na ID sloučeného, protože identitu souboru měnit
  * nejde; čte se po ID souboru a jeho zákazník vede na výsledného ({@see PersonCustomer}).
+ * Budoucí čtení souborů podle člověka musí zahrnout i ID lidí sloučených do něj (`person_merges`).
+ * TODO(#296): výmaz člověka smaže i soubory s ID lidí, kteří se do něj sloučili.
  */
 final readonly class PersonSubject implements FileSubject
 {

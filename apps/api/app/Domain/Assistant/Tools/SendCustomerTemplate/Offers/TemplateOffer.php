@@ -46,7 +46,10 @@ interface TemplateOffer extends Named
     /**
      * Klíč zprávy pod klíčem odvozeným z klíče volání `$key` se záznamy `$ids`. Zpráva, kterou může přeověření před
      * odesláním zastavit podle záznamu (termín, který mezitím přestal platit), ho v klíči nese; jinak je to `$key`.
-     * Totéž volání musí dát vždy týž klíč (idempotence, obnova tahu).
+     * Klíč smí nést i stav záznamu (verzi čekajícího termínu, #231) a pak čte databázi ve firmě z `CompanyContext::run()`
+     * volajícího. Totéž volání nad nezměněným záznamem dá týž klíč (idempotence, obnova tahu); nad změněným dá jiný
+     * a druhou zprávu zastaví nástroj (jedna zpráva na zamyšlení) a `TemplateGuards` (stejná šablona témuž zákazníkovi
+     * jednou za den).
      *
      * @param  array<string, string>  $ids
      */

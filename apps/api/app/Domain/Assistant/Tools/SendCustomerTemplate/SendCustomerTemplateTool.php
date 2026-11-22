@@ -181,7 +181,8 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Conditio
             return $parsed;
         }
         [$offer, $ids] = $parsed;
-        $key = $offer->messageKey($ids, TurnKey::template($run->idempotencyKey));
+        // Klíč smí nést stav záznamu (verzi čekajícího termínu, review #1330 S1), proto se skládá ve firmě.
+        $key = CompanyContext::run($turn->companyId, fn (): string => $offer->messageKey($ids, TurnKey::template($run->idempotencyKey)));
         // Obnovený tah: zpráva pod klíčem volání už je, nic se neověřuje ani neposílá znovu.
         if ($this->outbox->hasMessageIn($turn->companyId, [$key])) {
             return new ToolOutcome(self::QUEUED, notice: $this->notice->resumed($turn, $key), endsTurn: true, noticeAfterHandOver: true);

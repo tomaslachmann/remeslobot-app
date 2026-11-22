@@ -67,13 +67,8 @@ final readonly class DictationMode implements TurnMode
         return MemoryAudience::none();
     }
 
-    public function toolCallLimit(): int
-    {
-        return 0;
-    }
-
-    /** Diktát nástroje nevolá; po stropu záloha. */
-    public function atToolLimit(AssistantTurn $turn): TurnFinish
+    /** Diktát nástroje nevolá; na pojistce kol záloha. */
+    public function atRoundGuard(AssistantTurn $turn): TurnFinish
     {
         return TurnFinish::fallBack(FallbackReason::ToolLimit);
     }

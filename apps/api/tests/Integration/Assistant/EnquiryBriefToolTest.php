@@ -133,15 +133,15 @@ it('zápis se sám nestane pamětí ani kartou řemeslníka', function () {
         ->and($withBrief)->toBe(0);
 });
 
-it('zápis nebere radu ani strop: zbývá tolik, kolik vzala čtení', function () {
+it('zápis nebere radu: po čtyřech čteních a zápisu výsledek k odpovědi ještě netlačí', function () {
     $scene = $this->scene;
     $reads = array_map(fn (int $i) => Reply::withToolCall(OpenJobsTool::NAME, ['n' => $i], id: "call_jobs_{$i}"), range(1, 4));
 
     $model = briefTurn($scene, [...$reads, briefCall($scene->jobId), Reply::withText('Vyřídím.')]);
     [$text] = ReplyTurns::results($model)[4];
 
-    expect($text)->toEndWith('V tomto tahu ti zbývá volání nástrojů: '.(Turns::customerLimit() - 4).'.')
-        ->and($text)->not->toContain('Dokonči konverzaci');
+    expect($text)->not->toContain('Dokonči konverzaci')
+        ->and($text)->not->toContain('V tomto tahu');
 });
 
 it('krok po zápisu: výsledky připomenou zápis přepsat, po přepsání už ne', function () {

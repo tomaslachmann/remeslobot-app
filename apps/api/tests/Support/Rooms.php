@@ -12,6 +12,7 @@ use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Actions\RunStatement;
 
 /**
  * Harness pro testy místností: příjem přes `Inbox` za firmu a čtení v jejím kontextu.
@@ -70,5 +71,14 @@ final class Rooms
     public static function owners(Company $company): array
     {
         return CompanyContext::run($company->id, fn () => Room::query()->orderBy('created_at')->orderBy('id')->pluck('person_id')->all());
+    }
+
+    /**
+     * Zpráva zákazníka `$message` dostane čas `$at` místo času zápisu. Hodiny databáze hlídají jen
+     * zápis nové zprávy; test běží v transakci, proto v akci téže firmy, ne pod vlastníkem.
+     */
+    public static function writtenAt(Company $company, ReceivedMessage $message, string $at): void
+    {
+        CompanyActions::run($company, new RunStatement('update room_messages set created_at = ? where id = ?', [$at, $message->messageId]));
     }
 }

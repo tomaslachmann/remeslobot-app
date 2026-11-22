@@ -89,7 +89,7 @@ it('otevřené zakázky od nejstarší s fakty, zákazníkem a posledním pohybe
     $dossier = Dossiers::of($a->company, CueSubject::COMPANY, $a->company->id);
     [$first, $second] = $dossier['open_items']['open_jobs'];
 
-    expect($dossier['who'])->toBe(['company_name' => 'Hájek podlahy', 'open_jobs' => 2, 'spending_cap' => 'below'])
+    expect($dossier['who'])->toMatchArray(['company_name' => 'Hájek podlahy', 'open_jobs' => 2, 'spending_cap' => 'below'])
         ->and([$first['id'], $second['id']])->toBe([$a->jobId, $b->jobId])
         ->and($first)->toMatchArray(['title' => 'Koupelna Nováková', 'has_address' => false, 'room_id' => $room])
         ->and($first['last_step']['kind'])->toBe('discarded')
@@ -143,7 +143,10 @@ it('první porada: firma bez zakázek má ve složce nic otevřeného a žádné
 
     $dossier = Dossiers::of($company, CueSubject::COMPANY, $company->id);
 
-    expect($dossier['who'])->toBe(['company_name' => 'Hájek podlahy', 'open_jobs' => 0, 'spending_cap' => 'below'])
+    expect($dossier['who'])->toBe([
+        'company_name' => 'Hájek podlahy', 'open_jobs' => 0, 'spending_cap' => 'below',
+        'known_so_far' => ['company_details' => null, 'ico' => false, 'price_list_items' => 0, 'people' => 0],
+    ])
         ->and($dossier['open_items'])->toBe([])
         ->and($dossier['what_you_decided'])->toBe([]);
 });

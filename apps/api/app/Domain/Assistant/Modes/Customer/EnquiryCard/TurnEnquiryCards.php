@@ -45,7 +45,7 @@ use App\Support\Tenancy\CompanyContext;
  *   „žádná druhá karta“ platí doslova). Co s poptávkou dál, posoudí další tahy.
  *
  * Volá ji `CustomerMode::finish()` na každém konci tahu u modelu, i před zálohou a vynucenou odpovědí, a
- * `CustomerMode::afterFallback()` u zálohy mimo něj (strop volání, opakovaný pád, nenastartovaný tah, neobnovitelný
+ * `CustomerMode::afterFallback()` u zálohy mimo něj (pojistka kol, opakovaný pád, nenastartovaný tah, neobnovitelný
  * záznam, zmizelé vstupy); dvojí volání je idempotentní. Jen poslední pojistku po selhání zálohy (`lastResort`) dožene
  * další tah zákazníka. Stažení i karta nesou tah (klíč, `turn_id`), takže je Hlídač nebere jako podnět zvenku (stráž
  * `customer_step`, #1200).

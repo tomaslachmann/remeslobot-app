@@ -8,6 +8,7 @@ use Tests\Support\Arch\RegistryModules;
 test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů', function () {
     // Jinak jsou varianty v podsložkách složky registru a jádrem je zbytek domény.
     $modulePaths = [
+        'Contacts/Classification/ContactClassifier.php' => 'Classification/Rules',
         'Evals/Cases/CaseKinds.php' => 'Kinds',
         'Files/Scanning/VirusScanners.php' => 'Scanning/Scanners',
         'Proposals/Types/Question/QuestionContents.php' => 'Contents',
@@ -23,13 +24,15 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
         'Drawer/Records/Jobs/Sentences/JobSentences.php' => 'Drawer/Records/Jobs',
         'Evals/Kinds/Turn/Fixtures/Fixtures.php' => 'Evals/Kinds/Turn',
         'Evals/Kinds/Turn/Outcome/OutcomeChecks.php' => 'Evals/Kinds/Turn',
+        'Proposals/Commands/CustomerReply/Contents/ReplyContents.php' => 'Proposals/Commands/CustomerReply',
         'Proposals/Types/Question/QuestionContents.php' => 'Proposals/Types/Question',
         'Rooms/Channels/Storefront/Authors/StorefrontAuthors.php' => 'Rooms/Channels/Storefront',
     ];
 
-    // Výpočty dokladů fungují bez kontejneru: varianty registruje sám registr.
+    // Výpočty dokladů fungují bez kontejneru: režimy DPH a základy ceny registruje sám registr,
+    // typy dokladu service provider (#48).
     $wiring = [
-        'Documents' => ['PriceBases/PriceBases.php', 'VatModes/VatModes.php'],
+        'Documents' => ['DocumentsServiceProvider.php', 'PriceBases/PriceBases.php', 'VatModes/VatModes.php'],
     ];
 
     $exceptions = [

@@ -44,7 +44,7 @@ final class DictationResource extends JsonResource
             /** @var list<array{slots: list<string>, question: string, options: list<JsonObject>, correction: array{segment_id: string, from: int, to: int}|null}> */
             'questions' => $view->questions,
             'proposal_ids' => $view->proposalIds,
-            /** @var array{preview: true, complete: bool, unknown_rows: list<string>, price_basis: 'net'|'gross', lines: list<array{row_id: string, amount: int, vat_rate_bp: int}>, recap: list<array{vat_mode: string, vat_code: string|null, vat_rate_bp: int, base: int, vat: int, total: int}>, base: int, vat: int, total: int, cash_rounding: int, payable: int, notices: list<string>}|null */
+            /** @var array{preview: true, complete: bool, unknown_rows: list<string>, price_basis: 'net'|'gross', lines: list<array{row_id: string, amount: int, vat_rate_bp: int, price: array{origin: 'price_list'|'said', amount: int, relation: 'per_unit'|'per_line', list_unit_price?: int}}>, recap: list<array{vat_mode: string, vat_code: string|null, vat_rate_bp: int, base: int, vat: int, total: int}>, base: int, vat: int, total: int, cash_rounding: int, payable: int, notices: list<string>}|null */
             'totals_preview' => $view->totalsPreview?->toArray(),
         ];
     }

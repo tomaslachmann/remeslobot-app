@@ -6,6 +6,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Tools\Attempts\AnswerAttempts;
+use App\Domain\Assistant\Tools\CheckedText\TextAttempts;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 
@@ -18,7 +19,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
  * Kroky důvod neúspěchu neukládají, takže nález po chybě kontraktu končí tah stejně jako druhý nález.
  * Počítá sdílené {@see AnswerAttempts}; tady jsou jen stropy a slova odpovědi zákazníkovi.
  */
-final readonly class ReplyAttempts
+final readonly class ReplyAttempts implements TextAttempts
 {
     private AnswerAttempts $attempts;
 

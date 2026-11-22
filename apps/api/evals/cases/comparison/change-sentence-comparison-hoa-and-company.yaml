@@ -1,0 +1,6 @@
+# Srovnání modelů věty nad běžným případem `change-sentence-hoa-and-company`.
+id: change-sentence-comparison-hoa-and-company
+kind: change_sentence
+description: 'Zákazníci jsou SVJ a firma; věta o nich nemluví jako o člověku.'
+from: ../change-sentence-hoa-and-company.yaml
+compare: true

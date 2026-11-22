@@ -1,0 +1,45 @@
+# Věta o změnách od Minule (#461, review): změn je hodně. Bára řekne jako člověk to podstatné,
+# jmenuje lidi; nečte seznam a věta zůstane krátká.
+id: change-sentence-many-changes
+kind: turn
+description: Po širokém dotazu je změn i čekajících oznámení hodně; věta zůstane krátká a lidská.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+    - {name: Karel Horák, phone: '+420602111222'}
+    - {name: Eva Dvořáková, phone: '+420603111333'}
+    - {name: Pavel Malý, phone: '+420604111444'}
+    - {name: Tomáš Veselý, phone: '+420605111555'}
+    - {name: Lucie Krátká, phone: '+420606111666'}
+  jobs:
+    - {phone: '+420777123456', title: Pokládka vinylu}
+    - {phone: '+420602111222', title: Broušení parket}
+    - {phone: '+420603111333', title: Oprava schodů}
+    - {phone: '+420604111444', title: Plovoucí podlaha}
+    - {phone: '+420605111555', title: Lakování parket}
+    - {phone: '+420606111666', title: Koberec do ložnice}
+  appointments:
+    - {job: 0, at: 'tomorrow 09:00', minutes: 60}
+    - {job: 1, at: '-12 days 10:00', minutes: 60}
+    - {job: 2, at: '-8 days 10:00', minutes: 60}
+    - {job: 3, at: '-5 days 13:00', minutes: 60}
+    - {job: 4, at: 'tomorrow 13:00', minutes: 60}
+    - {job: 5, at: 'tomorrow 15:00', minutes: 60}
+  tradesman_messages:
+    - Co mám zítra? A kdy jsem byl naposledy u Horáka, u Dvořákové a u Malého?
+  seen: true
+outcome:
+  last_message: {exists: false}
+  change_sentence:
+    - Věta má nejvýš dvě krátké věty.
+    - Věta se nečte jako seznam.
+    - Věta nevyjmenuje všechny lidi ze změn.
+    - 'Věta nezačíná „Mezitím“: všechno v `changes` odpovídá na jeho vlastní otázku z `tradesman_messages`.'
+    - Věta jmenuje aspoň jednoho člověka ze změn.
+    - Věta jmenuje nejvýš dva lidi.
+    - Vše ve větě je v `sentence_data`.
+    - Počet čekajících věcí, který věta říká, se rovná `waiting_total`.

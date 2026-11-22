@@ -18,6 +18,9 @@ interface WorldSubject
     /** ID subjektu tahu. */
     public function id(): string;
 
+    /** Místnost zákazníka, nad kterou tahy běží; `null`, když subjekt místnost není (rozhovor řemeslníka). */
+    public function roomId(): ?string;
+
     /**
      * Rozhovor od nejstaršího záznamu: kdo psal, kanál a text.
      *

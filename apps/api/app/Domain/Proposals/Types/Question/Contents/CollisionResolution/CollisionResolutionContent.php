@@ -125,6 +125,21 @@ final readonly class CollisionResolutionContent extends QuestionContentModule
         return DecisionTopic::WORK_DATE;
     }
 
+    /**
+     * Kartu zakládá myšlení probuzené událostí srážky, mimo tah zákazníka, který termín podržel: tah se o ní dozví
+     * z výsledku nástroje podržení (`ToolOutcome::$pendingQuestion`) a druhou kartu k termínu nepoloží (#1181).
+     */
+    public function raisedOutsideTurn(): bool
+    {
+        return true;
+    }
+
+    /** Návrh řešení srážky nahrazuje předání tahu: řemeslník dostane jedinou kartu (rozhodnutí k PR #401). */
+    public function replacesHandoff(): bool
+    {
+        return true;
+    }
+
     /** Bára se ptá a čeká: odpověď tlačítkem i vlastními slovy je odpověď na tuhle větu. */
     public function spokenQuestion(array $payload): ?string
     {

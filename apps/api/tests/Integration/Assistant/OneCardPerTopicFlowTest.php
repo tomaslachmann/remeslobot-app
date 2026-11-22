@@ -30,10 +30,10 @@ use Tests\Support\Rooms;
  * | Situace | Výsledek |
  * |---|---|
  * | `hold_appointment` a pak `ask_tradesman` s `work_date` v jednom tahu | jedna karta termínu, otázka nevznikne |
- * | totéž se srážkou (otázku srážky zakládá konzument logu až po tahu) | jedna otázka srážky |
+ * | totéž se srážkou (kartu dá až návrh řešení z myšlení, #352) | otázka nevznikne |
  * | `confirm_offered_time` bez nabídnutého času, pak podržení a otázka na termín | jedna karta termínu |
  * | podržení a pak `reply_customer` s tvrzením `handoff` `work_date` v jednom tahu | jedna karta termínu, předání nevznikne |
- * | podržení se srážkou a pak tvrzení `handoff` `work_date` v jednom tahu | jen otázka srážky, předání nevznikne |
+ * | podržení se srážkou a pak tvrzení `handoff` `work_date` v jednom tahu | předání nevznikne |
  * | `ask_tradesman` s `work_date` a pak podržení (i se srážkou) v jednom tahu | otázka se stáhne, čeká jen karta termínu |
  * | otázka z dřívějšího tahu, podržení k jiné věci v dalším tahu | otázka zůstane (jiná zakázka téhož zákazníka) |
  * | `ask_tradesman` a pak rovnou domluvené podržení v jednom tahu | otázka se stáhne |
@@ -116,7 +116,7 @@ it('podržení a pak ask_tradesman s work_date v jednom tahu: jedna karta termí
         ->and(Turns::handoffs($scene->company))->toBe([]);
 });
 
-it('podržení se srážkou a pak ask_tradesman s work_date: jen otázka srážky, i když vznikne až po tahu', function () {
+it('podržení se srážkou a pak ask_tradesman s work_date: otázka nevznikne, kartu dá až návrh řešení z myšlení (#352)', function () {
     $scene = Appointments::scene();
     $other = $scene->otherCustomer();
     $other->held($other->customer(), Appointments::slot('2026-11-11 09:00'));
@@ -125,7 +125,7 @@ it('podržení se srážkou a pak ask_tradesman s work_date: jen otázka srážk
     HoldTurns::consumers();
 
     expect(flowAskResult($model))->toStartWith(OneCardPerTopic::ASKED_IN_TURN)
-        ->and(HoldTurns::questions($scene))->toBe(['appointment_collision'])
+        ->and(HoldTurns::questions($scene))->toBe([])
         ->and(Turns::handoffs($scene->company))->toBe([]);
 });
 
@@ -151,7 +151,7 @@ it('podržení a pak tvrzení handoff s work_date v jednom tahu: jedna karta ter
         ->and(flowNotices($scene))->toBe([]);
 });
 
-it('podržení se srážkou a pak tvrzení handoff s work_date v jednom tahu: jen otázka srážky, předání nevznikne', function () {
+it('podržení se srážkou a pak tvrzení handoff s work_date v jednom tahu: předání nevznikne, kartu dá návrh řešení z myšlení (#352)', function () {
     $scene = Appointments::scene();
     $other = $scene->otherCustomer();
     $other->held($other->customer(), Appointments::slot('2026-11-11 09:00'));
@@ -159,11 +159,11 @@ it('podržení se srážkou a pak tvrzení handoff s work_date v jednom tahu: je
     flowTurn($scene, [flowHold($scene), ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => DecisionTopic::WORK_DATE, 'requested_discount_bp' => null]])]);
     HoldTurns::consumers();
 
-    expect(HoldTurns::questions($scene))->toBe(['appointment_collision'])
+    expect(HoldTurns::questions($scene))->toBe([])
         ->and(Turns::handoffs($scene->company))->toBe([]);
 });
 
-it('ask_tradesman s work_date a pak podržení v jednom tahu: otázka se stáhne, čeká jen karta termínu', function (bool $collision, string $kind) {
+it('ask_tradesman s work_date a pak podržení v jednom tahu: otázka se stáhne, čeká jen karta termínu', function (bool $collision, array $kinds) {
     $scene = Appointments::scene();
     if ($collision) {
         $other = $scene->otherCustomer();
@@ -174,11 +174,11 @@ it('ask_tradesman s work_date a pak podržení v jednom tahu: otázka se stáhne
     HoldTurns::consumers();
 
     $pending = CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', 'question')->where('status', 'pending')->get()->map(fn (Proposal $card) => $card->payload['kind'])->all());
-    expect($pending)->toBe([$kind])
-        ->and(HoldTurns::questions($scene))->toContain('text', $kind);
+    expect($pending)->toBe($kinds)
+        ->and(HoldTurns::questions($scene))->toBe(['text', ...$kinds]);
 })->with([
-    'srážka' => [true, 'appointment_collision'],
-    'bez srážky' => [false, 'appointment_request'],
+    'srážka: kartu dá až návrh řešení z myšlení (#352)' => [true, []],
+    'bez srážky' => [false, ['appointment_request']],
 ]);
 
 it('otázka z dřívějšího tahu k jiné zakázce zůstane: podržení stahuje jen otázky téhož tahu', function () {

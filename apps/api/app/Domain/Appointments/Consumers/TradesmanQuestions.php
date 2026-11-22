@@ -5,9 +5,7 @@ namespace App\Domain\Appointments\Consumers;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\ConsumerActions;
 use App\Domain\Appointments\Appointment;
-use App\Domain\Appointments\Events\AppointmentRequested;
 use App\Domain\Appointments\Events\AppointmentUnconfirmed;
-use App\Domain\Appointments\Questions\CollisionQuestions;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
@@ -17,13 +15,11 @@ use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 
 /**
  * Otázky řemeslníkovi k termínům (návrhy přes {@see ConsumerActions}, rozhodnutí zakladatele
- * 3 a 6 v #27), založené z logu, takže se po pádu neztratí:
- * - srážka: nové podržení čeká na řemeslníka a překrývá jiný čekající termín → otázka s návrhem
- *   řešení, že čas dostane dřívější termín: dřívější podržení řemeslník potvrdí a pozdější se pak
- *   uvolní ({@see LostCollisions}); u dřívější nabídky řemeslníka, která čeká na zákazníka, se pozdější
- *   podržení uvolní jako prohraná srážka hned a nabídka platí dál (review #348, kolo 4, S1). Obsah
- *   otázky určí {@see CollisionQuestions}, i když dřívější termín chybí (fail-closed);
- * - zákazník nepotvrdil do lhůty → otázka „Uvolnit, nebo ještě počkat?“, termín zůstává držený.
+ * 6 v #27), založené z logu, takže se po pádu neztratí: zákazník nepotvrdil do lhůty → otázka
+ * „Uvolnit, nebo ještě počkat?“, termín zůstává držený.
+ *
+ * Srážku dvou zákazníků kód otázkou neřeší: událost srážky probudí myšlení hned a to řemeslníkovi
+ * navrhne řešení (`propose_collision_resolution`, #352, rozhodnutí orchestrátora 22. 11. 2026, D1 a D3).
  *
  * Stav čte konzument z tabulek: termín, který mezitím přestal čekat nebo se změnil (jiná verze),
  * otázku nedostane. Otázka nese verze termínů a odpověď je předá akci (review #185, N1). Klíč návrhu
@@ -33,7 +29,6 @@ final readonly class TradesmanQuestions implements Consumer
 {
     public function __construct(
         private ConsumerActions $actions,
-        private CollisionQuestions $collisions,
     ) {}
 
     public function name(): string
@@ -48,21 +43,9 @@ final readonly class TradesmanQuestions implements Consumer
 
     public function handle(StoredEvent $event): void
     {
-        match (true) {
-            $event->is(AppointmentRequested::class) => $this->collision($event),
-            $event->is(AppointmentUnconfirmed::class) => $this->unconfirmed($event),
-            default => null,
-        };
-    }
-
-    private function collision(StoredEvent $event): void
-    {
-        $keptId = $event->payload['collides_with_appointment_id'] ?? null;
-        $appointment = $this->current($event);
-        if (! is_string($keptId) || $appointment?->state !== AppointmentState::AwaitingTradesman) {
-            return;
+        if ($event->is(AppointmentUnconfirmed::class)) {
+            $this->unconfirmed($event);
         }
-        $this->raise($event, $appointment, 'collision', $this->collisions->payload($appointment, Appointment::query()->find($keptId)));
     }
 
     private function unconfirmed(StoredEvent $event): void

@@ -37,7 +37,8 @@ final readonly class ConfirmAppointment implements ConcernsCustomer, ConfirmUnti
     {
         [$appointment, $party] = AppointmentAccess::locked($context, $this->appointmentId, $this->expectedVersion);
         $result = AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::Confirm, $appointment->state, $party->side($context->actor)));
-        // TODO(#352): srážku parťák s povolením neodmítne, ale navrhne řemeslníkovi řešení.
+        // Srážku aktér, který ji nerozhoduje, odmítne a podržení dál čeká na řemeslníka (#352, D4, místo 3). Srážka
+        // už je v myšlení: pozdější z obou termínů ji nesl v `appointment.requested` a ta budí myšlení hned (D3).
         // Čte se po zápisu stavu (zámek pracovníka z hlídače částí), stejně jako u podržení a návrhu.
         app(CollisionGuard::class)->require($party, $appointment);
 

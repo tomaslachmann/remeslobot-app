@@ -7,6 +7,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKinds;
+use Illuminate\Support\Str;
 
 /**
  * Paměť, na kterou Bára ukazuje adresou (#905): adresu má u každé věci, kterou si pamatuje, i u
@@ -27,7 +28,8 @@ final readonly class HeldMemoryAddress
      */
     public function id(string $address, Actor $actor): ?string
     {
-        $id = RecordAddress::idOf($address, MemoriesRecordKind::NAME);
+        // Jen adresa, ne holé UUID (#1349 kolo 5): paměť se maže, tak ji Bára musí poslat tak, jak ji viděla u řádku.
+        $id = Str::isUuid(trim($address)) ? null : RecordAddress::idOf($address, MemoriesRecordKind::NAME);
         if ($id === null) {
             return null;
         }

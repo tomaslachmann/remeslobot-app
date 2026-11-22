@@ -22,7 +22,11 @@ use Illuminate\Support\Str;
  * scénáři není, oporu dá jen nabídka zakázky zákazníka místnosti ({@see ScriptContent::$personId}), firma je
  * vždy z tahu. Částku a platnost do textu doplní kód z poslední odeslané verze, tedy z té, kterou zákazník
  * vidí; rozpracovaná úprava se neřekne. Částka je `payable` ze součtů verze ({@see SentQuotes::latest()}),
- * nic se tu nepočítá (ADR 0039).
+ * nic se tu nepočítá (ADR 0039); verze bez celočíselné částky oporu nedá, nula se neřekne.
+ *
+ * K částce patří, jak je to s daní, podle dat verze: s daní v součtech „s DPH“, a když daň odvede zákazník
+ * (verze nese povinný text režimu, dnes přenesená daňová povinnost), „bez DPH“ jako u tvrzení `price`
+ * (rozhodnutí orchestrátora v review #1353). TODO(#487): znění u režimů bez daně potvrdí účetní.
  *
  * Oporu dá nabídka, která čeká na zákazníka, a nabídka schválená. Nabídka, která nikdy neodešla, odmítnutá,
  * prošlá a nabídka po dni platnosti oporu nedá: zákazníkovi by se řekla cena, která už neplatí, jako u termínu,
@@ -52,7 +56,7 @@ final readonly class QuoteClaim implements ClaimKind, ConfirmUntilGranted
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            'quote_id' => ['type' => 'string', 'description' => 'id odeslané nabídky tohoto zákazníka. Do textu dej {claim:n}: doplní se částka a platnost nabídky, třeba „8 470 Kč s platností do 5. prosince“, u ceny s daní i „s DPH“. Částku, „s DPH“ ani datum kolem {claim:n} nepiš, třeba „Nabídka vychází na {claim:1}.“'],
+            'quote_id' => ['type' => 'string', 'description' => 'id odeslané nabídky tohoto zákazníka. Do textu dej {claim:n}: doplní se částka a platnost nabídky, třeba „8 470 Kč s platností do 5. prosince“, u ceny s daní i „s DPH“, bez daně „bez DPH“. Částku, daň ani datum kolem {claim:n} nepiš, třeba „Nabídka vychází na {claim:1}.“'],
         ]);
     }
 
@@ -123,7 +127,7 @@ final readonly class QuoteClaim implements ClaimKind, ConfirmUntilGranted
     {
         $quote = $this->shownTo($claim, $script);
         $revision = $quote !== null && in_array($quote->state, self::STANDING, true) ? SentQuotes::latest($quote->id) : null;
-        if ($quote === null || $revision === null) {
+        if ($quote === null || $revision === null || ! is_int($revision->totals['payable'] ?? null)) {
             return null;
         }
         $until = self::validUntil($revision);
@@ -133,14 +137,19 @@ final readonly class QuoteClaim implements ClaimKind, ConfirmUntilGranted
         return $lapsed ? null : [$quote, $revision];
     }
 
-    /** Částka k úhradě ze součtů verze, jak ji čte člověk; u ceny s daní i „s DPH“. */
+    /**
+     * Částka k úhradě ze součtů verze, jak ji čte člověk, a jak je to s daní. Volá se jen s verzí
+     * ze {@see standing()}, která celočíselnou částku má.
+     */
     private static function total(QuoteRevision $revision): string
     {
         $totals = $revision->totals;
         $payable = is_int($totals['payable'] ?? null) ? $totals['payable'] : 0;
         $vat = is_int($totals['vat'] ?? null) ? $totals['vat'] : 0;
+        // Povinný text režimu na verzi znamená daň mimo částku (odvede ji zákazník); na jméno režimu se kód neptá.
+        $taxNote = $vat > 0 ? ' s DPH' : (($totals['notices'] ?? []) === [] ? '' : ' bez DPH');
 
-        return SpokenAmount::of($payable, $revision->currency).($vat > 0 ? ' s DPH' : '');
+        return SpokenAmount::of($payable, $revision->currency).$taxNote;
     }
 
     private static function validUntil(QuoteRevision $revision): ?LocalDate

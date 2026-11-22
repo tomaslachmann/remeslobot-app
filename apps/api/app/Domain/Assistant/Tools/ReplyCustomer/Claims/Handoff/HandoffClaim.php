@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\QuoteClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
+use App\Domain\Assistant\TurnHandoff;
 use App\Domain\People\Names\NameCase;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 
@@ -41,6 +42,7 @@ use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
  * `quote_id` (#634) říká, které nabídky se věc týká (třeba sleva z nabídky), aby ji řemeslník viděl u otázky.
  * Platí jen nabídka tohoto zákazníka, která už odešla ({@see QuoteClaim::shownTo()}); cizí, neodeslaná nebo
  * vymyšlená se bere jako neřečená a téma zůstává, stejně jako sleva mimo rozsah (moje volba k #634).
+ * Jiná nabídka než u čekající karty je jiná věc a založí novou kartu ({@see TurnHandoff::waiting()}).
  */
 final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, HandsOff
 {
@@ -93,9 +95,12 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
     public function support(array $claim, ScriptContent $script): ?array
     {
         $template = $script->template(HandoffTemplate::NAME);
+        if ($template === null) {
+            return null;
+        }
         $quote = $this->quotes->shownTo($claim, $script);
 
-        return $template === null ? null : ['kind' => ClaimCheck::TRADESMAN_QUESTION, 'template_id' => $template->id, 'content' => ['topic_kind' => $claim['topic_kind'], ...($quote === null ? [] : ['quote_id' => $quote->id])]];
+        return ['kind' => ClaimCheck::TRADESMAN_QUESTION, 'template_id' => $template->id, 'content' => ['topic_kind' => $claim['topic_kind'], ...($quote === null ? [] : ['quote_id' => $quote->id])]];
     }
 
     /**

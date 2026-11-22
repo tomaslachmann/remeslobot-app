@@ -343,3 +343,33 @@ it('„Ne“ na volné dohodě kód nezastaví, odmítnutí je ve složce měsí
 
     expect(Dossiers::of($this->scene->company, CueSubject::COMPANY, $this->scene->company->id)['observations'])->not->toHaveKey(DeclinedOffers::NAME);
 });
+
+it('nabídka se dvěma cíli, z nichž je odmítnutý jen jeden, projde; opačná nabídka na odmítnutém rozsahu ne', function () {
+    [$input] = learningToneOffer($this->scene, [['scope' => 'company']]);
+    learningAnswer($this->scene, ['option' => 'discard']);
+    $both = [...$input, 'evidence' => learningEvidence($this->scene->company, 1, $this->scene->workerId), 'scopes' => [['scope' => 'company'], ['scope' => 'person', 'scope_id' => $this->scene->customerId]]];
+
+    expect(learningOffer($this->scene, $both))->toBe([LearningOffer::ASKED, false])
+        ->and(learningCards($this->scene->company))->toHaveCount(2);
+
+    $opposite = [...$input, 'sentence' => 'Zákazníkům tykej.', 'evidence' => learningEvidence($this->scene->company, 1, $this->scene->workerId), 'scopes' => [['scope' => 'company']]];
+
+    [$text, $error] = learningOffer($this->scene, $opposite);
+
+    expect($error)->toBeTrue()
+        ->and($text)->toStartWith('Nic se nenavrhlo: tohle ti řemeslník')
+        ->and(learningCards($this->scene->company))->toHaveCount(2);
+});
+
+it('lhůta je kalendářní měsíc, ne 30 dní: vyřízení 31. 1. platí ještě 28. 2., 1. 3. už ne', function () {
+    $this->travelTo(Appointments::at('2027-01-31 10:00'));
+    [$input] = learningToneOffer($this->scene, [['scope' => 'company']]);
+    learningAnswer($this->scene, ['option' => 'discard']);
+    $again = fn () => learningOffer($this->scene, [...$input, 'evidence' => learningEvidence($this->scene->company, 1, $this->scene->workerId)]);
+
+    $this->travelTo(Appointments::at('2027-02-28 10:00'));
+    expect($again()[1])->toBeTrue();
+
+    $this->travelTo(Appointments::at('2027-03-01 10:00'));
+    expect($again())->toBe([LearningOffer::ASKED, false]);
+});

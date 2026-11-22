@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Builder;
  * v záznamu návrhu, žádná nová tabulka; tohle je jediné čtení pro pojistku i pro postřeh `declined_offers` ve složce.
  *
  * Pojistka kódu platí jen u nabídky s pevným cílem: druh dohody, u kterého na rozsahu platí nejvýš jedna ({@see RuleKind::stacks()}
- * nepravda, třeba tón), má cíl `druh|rozsah|ID`. Volná dohoda cíl nemá, každá je jiná věc, a to, jestli jde o totéž
+ * nepravda, třeba tón), má cíl `druh|rozsah|ID`; protože cílem je druh, rozsah a ID, ne věta, je po „Ne“ na tónu do měsíce zastavená i opačná nabídka tónu na stejném rozsahu (záměr). Volná dohoda cíl nemá, každá je jiná věc, a to, jestli jde o totéž
  * jinými slovy, pozná jen model (ADR 0041): ten odmítnutí vidí v postřezích. Nabídka se zastaví, když všechny její
  * cíle už řemeslník v lhůtě odmítl; nový rozsah je nová otázka. Čte ve firmě z `CompanyContext::run()` volajícího.
  */

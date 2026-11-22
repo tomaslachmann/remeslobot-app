@@ -6,7 +6,6 @@ import { buttonNamed, byType, renderNative, tap, textsOf } from '@/testSupport/r
 import {
   bathroom,
   choose,
-  company,
   fullPage,
   heardMessages,
   history,
@@ -16,14 +15,13 @@ import {
   message,
   messageRequests,
   openRoom,
-  roomId,
+  roomElement,
   roomRequests,
   scrollTo,
   serveRoom,
   setUpRoomScreen,
   settle,
 } from '@/testSupport/roomScreen';
-import { RoomScreen } from './RoomScreen';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
@@ -131,7 +129,7 @@ it('po otevření seznam vykreslí celou první stránku najednou a sjede dolů 
 
 it('dokud historie po otevření nesjede dolů, není vidět ani pro čtečku a posun nahoře starší nedočte', async () => {
   const server = serveRoom(() => page(fullPage));
-  const screen = await renderNative(<RoomScreen companyId={company} roomId={roomId} jobId={null} />);
+  const screen = await renderNative(roomElement());
   await settle();
   await measureViewport(screen);
 
@@ -146,7 +144,7 @@ it('dokud historie po otevření nesjede dolů, není vidět ani pro čtečku a 
 
 it('krátká historie, která se vejde na obrazovku, je vidět hned bez posunu', async () => {
   serveRoom();
-  const screen = await renderNative(<RoomScreen companyId={company} roomId={roomId} jobId={null} />);
+  const screen = await renderNative(roomElement());
   await settle();
 
   await layOut(screen, 300);
@@ -182,7 +180,7 @@ it('chyba v kódu při načítání spadne do error boundary místo věčného k
   serveRoom(() => ({ status: 200, body: {} }));
   const screen = await renderNative(
     <Boundary>
-      <RoomScreen companyId={company} roomId={roomId} jobId={null} />
+      {roomElement()}
     </Boundary>,
   );
   await settle();

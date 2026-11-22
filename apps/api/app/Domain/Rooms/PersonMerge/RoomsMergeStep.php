@@ -4,6 +4,7 @@ namespace App\Domain\Rooms\PersonMerge;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\People\Merge\MergeStep;
+use App\Domain\People\Merge\SummarizesMerge;
 use App\Domain\People\Person;
 use App\Domain\Rooms\Internal\InboundIdentity;
 use App\Domain\Rooms\Internal\RoomRecords;
@@ -11,6 +12,7 @@ use App\Domain\Rooms\MoveMessages;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
+use App\Domain\Rooms\RoomTimeline;
 
 /**
  * Krok sloučení lidí pro místnosti a zprávy (#1112): výsledný člověk má jednu místnost se všemi zprávami.
@@ -29,19 +31,28 @@ use App\Domain\Rooms\RoomRedirect;
  * které na místnost čekaly, jdou po zámku za přesměrováním ({@see RoomRecords::lockCurrent()}). Opakované
  * doručení po sloučení pozná přes přesměrování lidí {@see InboundIdentity}.
  *
- * Jestli sloučený místnost má, se čte před zámkem: souběžný první příjem pro něj ji může založit až po sloučení.
- * Člověk bez místnosti ji po sloučení dostat nesmí; zavře to odmítnutí zápisů přes ID sloučeného (#1113).
+ * Jestli sloučený místnost má, se čte před zámkem místnosti, ale pod zámky lidí: příjem, zařazení i přiřazení zamykají
+ * člověka před místností a sloučeného vedou na výsledného, nebo odmítnou, takže sloučenému místnost nevznikne (#1113).
  *
- * TODO(#1113): přesunuté zprávy nejsou vstupem tahu (`excluded_from_turn`); nezodpovězené zprávy sloučeného vrátí
- * API sloučení jako `unanswered_ids` u přiřazení místnosti, aby je aplikace ukázala a z tahu se neztratily bez stopy.
+ * Přesunuté zprávy nejsou vstupem tahu (`excluded_from_turn`): nezodpovězené zprávy sloučeného vrátí sloučení
+ * ve výsledku jako `unanswered_ids`, stejně jako přiřazení místnosti, aby je aplikace ukázala a z tahu se neztratily
+ * bez stopy (#1113). Čtou se pod zámky lidí: příjem i zařazení zprávy zamykají člověka před místností.
  */
-final readonly class RoomsMergeStep implements MergeStep
+final readonly class RoomsMergeStep implements MergeStep, SummarizesMerge
 {
     public const string NAME = 'rooms';
 
     public function name(): string
     {
         return self::NAME;
+    }
+
+    /** @return array{unanswered_ids: list<string>} */
+    public function summary(Person $from, Person $into): array
+    {
+        $roomId = Room::query()->where('person_id', $from->id)->value('id');
+
+        return ['unanswered_ids' => is_string($roomId) ? app(RoomTimeline::class)->assignmentSummary($roomId)['unanswered_ids'] : []];
     }
 
     public function merge(ActionContext $context, Person $from, Person $into): void

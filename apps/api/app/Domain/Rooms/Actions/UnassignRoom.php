@@ -10,6 +10,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Company\CompanyRoles;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Events\RoomUnassigned;
 use App\Domain\Rooms\Internal\RoomRecords;
@@ -24,7 +25,7 @@ use App\Domain\Rooms\RoomTimeline;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
-/** Vrácení přiřazení původní místnosti, pouze na pokyn vlastníka. */
+/** Vrácení přiřazení původní místnosti, pouze na pokyn vlastníka; místnost sloučeného člověka ne (`person_merged`). */
 final readonly class UnassignRoom implements Action, AlwaysConfirm, ConcernsCustomer, CustomerNever
 {
     /** Důvod zastavení zařazené odpovědi na vstup, který se vrátil do původní místnosti. */
@@ -48,8 +49,12 @@ final readonly class UnassignRoom implements Action, AlwaysConfirm, ConcernsCust
         if ($source->assigned_room_id === null) {
             throw new Rejection('room_not_assigned', 'Tato místnost nemá přiřazeného člověka.');
         }
-        // TODO(#1113): místnost sloučeného člověka (má `person_id` i `assigned_room_id`, #1112) vrátit nejde, jinak by
-        // se zprávy vrátily sloučenému; odmítnout jako ostatní zápisy přes ID sloučeného člověka (`person_merged`).
+        // Místnost s člověkem a přesměrováním je místnost sloučeného (#1112): vrátit ji nejde, zprávy by se vrátily
+        // sloučenému. Odmítne ji stráž `person_merged` s výsledným člověkem (#1113), bez zámku člověka: přesměrování
+        // místnosti člověka zapisuje jen sloučení pod zámkem téže místnosti, takže je po něm už potvrzené.
+        if ($source->person_id !== null) {
+            UnmergedPerson::find($source->person_id);
+        }
 
         // Cíl mohlo sloučení lidí přesměrovat dál, zatímco se čekalo na jeho zámek (#1112).
         $target = RoomRecords::lockCurrent($context, $source);

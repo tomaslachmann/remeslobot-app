@@ -9,7 +9,8 @@ type Props<Value extends string> = {
   /** Co se volí („Jak chceš s Bárou mluvit“); čtečka to přečte u skupiny. */
   label: string;
   options: readonly SegmentOption<Value>[];
-  value: Value;
+  /** `null`, dokud není vybráno nic (povinná volba bez výchozí hodnoty). */
+  value: Value | null;
   onChange: (value: Value) => void;
 };
 

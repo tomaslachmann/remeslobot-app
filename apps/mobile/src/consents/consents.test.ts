@@ -57,12 +57,13 @@ describe('texty obrazovky registrace z GET /legal-documents', () => {
 
 describe('registrace se souhlasy', () => {
   it('odejde jen s oběma povinnými souhlasy, na začátku nejsou zaškrtnuté', () => {
-    const accepted = (...names: ConsentName[]) => registrationOf(texts, new Set(names), []);
+    const accepted = (...names: ConsentName[]) => registrationOf(texts, 'male', new Set(names), []);
 
     expect(accepted()).toBeNull();
     expect(accepted('terms')).toBeNull();
     expect(accepted('ai_assistant')).toBeNull();
     expect(accepted('terms', 'ai_assistant')).toEqual({
+      gender: 'male',
       consents: [
         { name: 'terms', version: '2026-11-03.1', hash: hash('a') },
         { name: 'ai_assistant', version: '2026-11-03.1', hash: hash('b') },
@@ -73,15 +74,22 @@ describe('registrace se souhlasy', () => {
     });
   });
 
+  it('bez vybraného rodu neodejde ani se všemi souhlasy, s rodem ho nese', () => {
+    const all = new Set<ConsentName>(['terms', 'ai_assistant']);
+
+    expect(registrationOf(texts, null, all, [])).toBeNull();
+    expect(registrationOf(texts, 'female', all, [])?.gender).toBe('female');
+  });
+
   it('bez políček registrace neodejde', () => {
-    expect(registrationOf({ ...texts, consents: [] }, new Set(), [])).toBeNull();
+    expect(registrationOf({ ...texts, consents: [] }, 'male', new Set(), [])).toBeNull();
   });
 
   it('nabídnuté dokumenty odejdou v aktuálním znění, otevřené ve znění, které uživatel viděl', () => {
     const seen = { name: 'privacy_notice', version: '2026-11-03.1', hash: hash('d') } as const;
     const offered = { ...seen, version: '2026-11-10.1', hash: hash('e') };
     const newer = { ...texts, documents: [{ ...offered, title: 'Zásady', content: '# Nové' }] };
-    const registration = registrationOf(newer, new Set<ConsentName>(['terms', 'ai_assistant']), [seen]);
+    const registration = registrationOf(newer, 'female', new Set<ConsentName>(['terms', 'ai_assistant']), [seen]);
 
     expect(registration?.documents).toEqual([offered]);
     expect(registration?.opened_documents).toEqual([seen]);
@@ -89,7 +97,7 @@ describe('registrace se souhlasy', () => {
 
   it('otevřený dokument, který v aktuálních textech už není, neodejde (registraci neblokuje)', () => {
     const seen = { name: 'privacy_notice', version: '2026-11-03.1', hash: hash('d') } as const;
-    const registration = registrationOf({ ...texts, documents: [] }, new Set<ConsentName>(['terms', 'ai_assistant']), [seen]);
+    const registration = registrationOf({ ...texts, documents: [] }, 'female', new Set<ConsentName>(['terms', 'ai_assistant']), [seen]);
 
     expect(registration?.documents).toEqual([]);
     expect(registration?.opened_documents).toEqual([]);

@@ -78,9 +78,15 @@ final class SpokenTime
     /** Den do věty s předložkou („v pátek 13. listopadu“); měsíc slovem, aby věta mohla pokračovat i skončit. */
     public static function onDay(LocalDate $date): string
     {
+        return self::ON_WEEKDAY[$date->dayOfWeek()].' '.self::date($date);
+    }
+
+    /** Den s měsícem slovem („5. prosince“), bez dne v týdnu: za předložku, kterou dává věta („do 5. prosince“). */
+    public static function date(LocalDate $date): string
+    {
         $formatter = new IntlDateFormatter('cs_CZ', IntlDateFormatter::NONE, IntlDateFormatter::NONE, 'UTC', null, 'd. MMMM');
 
-        return self::ON_WEEKDAY[$date->dayOfWeek()].' '.$formatter->format($date->utcMidnight());
+        return (string) $formatter->format($date->utcMidnight());
     }
 
     /** Kalendářní den česky pro text člověku („pondělí 2. 11.“), bez času a pásma. */

@@ -16,6 +16,7 @@ use App\Domain\People\Events\PersonsMerged;
 use App\Domain\People\Merge\MergeStep;
 use App\Domain\People\Merge\MergeSteps;
 use App\Domain\People\Merge\PersonMerge;
+use App\Domain\People\Merge\SummarizesMerge;
 use App\Domain\People\Person;
 use App\Domain\People\PersonCustomer;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
@@ -30,7 +31,8 @@ use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
  * Zámky: sdílený zámek nastavení odchozích zpráv, pak oba lidé v pořadí podle ID (stejné pořadí
  * jako přiřazení místnosti, #477). Ze dvou souběžných sloučení téhož člověka projde první, druhé
  * po zámku uvidí sloučení a skončí odmítnutím `person_already_merged`.
- * Odmítnutí: `tradesman_only`, `same_person`, `person_already_merged`, a odmítnutí kroků.
+ * Odmítnutí: `tradesman_only`, `same_person`, `person_already_merged`, a odmítnutí kroků. Výsledek nese i shrnutí
+ * kroků ({@see SummarizesMerge}): nezodpovězené zprávy sloučeného `unanswered_ids`, jako přiřazení místnosti.
  */
 final readonly class MergePersons implements Action, AlwaysConfirm, ConcernsCustomer, CustomerNever
 {
@@ -67,16 +69,22 @@ final readonly class MergePersons implements Action, AlwaysConfirm, ConcernsCust
             throw new Rejection('person_already_merged', 'Jeden z lidí už je sloučený.');
         }
 
+        $steps = app(MergeSteps::class)->all();
+        // Co řemeslník o sloučeném potřebuje vědět (nezodpovězené zprávy), se čte před přesunem (#1113).
+        $summary = [];
+        foreach ($steps as $step) {
+            $summary = $step instanceof SummarizesMerge ? [...$summary, ...$step->summary($from, $into)] : $summary;
+        }
         // Řádek sloučení vzniká před kroky: krok na něj smí odkázat jako na původ (dohody, #1111).
         PersonMerge::query()->create(['from_person_id' => $fromId, 'into_person_id' => $intoId, 'merged_by' => $context->actor->id]);
-        foreach (app(MergeSteps::class)->all() as $step) {
+        foreach ($steps as $step) {
             $step->merge($context, $from, $into);
         }
         AggregateVersion::advance($from, $from->version);
         AggregateVersion::advance($into, $into->version);
         $context->record(PersonsMerged::class, $intoId, ['from_person_id' => $fromId]);
 
-        return ['person_id' => $intoId, 'merged_person_id' => $fromId, 'version' => $into->version];
+        return [...$summary, 'person_id' => $intoId, 'merged_person_id' => $fromId, 'version' => $into->version];
     }
 
     /**

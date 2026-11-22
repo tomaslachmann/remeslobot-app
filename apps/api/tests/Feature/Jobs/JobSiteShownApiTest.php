@@ -171,7 +171,7 @@ it('karta termínu zakázky bez místa adresu nemá a k poptávce zákazníka se
         ->and($card)->not->toHaveKey('job_sites');
 });
 
-it('karta srážky dvou podržení ukáže místa obou zakázek v pořadí termínů, každé jednou', function () {
+it('karta řešení srážky dvou podržení ukáže místa obou zakázek v pořadí termínů, každé jednou', function () {
     // Poptávky zákazníka by šly od nejstarší (Koupelna, Kuchyň); karta s termíny jde po termínech.
     $kept = Jobs::create($this->company, $this->person, 'Koupelna', SITE_ADDRESS);
     $this->travel(1)->seconds();
@@ -182,7 +182,7 @@ it('karta srážky dvou podržení ukáže místa obou zakázek v pořadí term�
     $laterId = $laterScene->held($laterScene->assistant(), Appointments::slot('2026-11-11 09:00'));
     $keptId = $keptScene->held($keptScene->tradesman(), Appointments::slot('2026-11-12 09:00'));
     $this->travel(1)->seconds();
-    Proposals::raise($this->company, 'question', ['kind' => 'appointment_collision', 'version' => 1, 'appointment_id' => $laterId, 'kept_appointment_id' => $keptId, 'kept_version' => 1, 'alternatives' => []], $this->room);
+    Proposals::raise($this->company, 'question', Proposals::collisionResolution($laterId, $keptId), $this->room);
 
     $card = firstCard($this);
 

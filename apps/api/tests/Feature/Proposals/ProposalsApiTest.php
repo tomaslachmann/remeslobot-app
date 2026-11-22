@@ -376,15 +376,7 @@ it('vrací uložený payload ve tvaru pro daný druh a room_id místnosti zákaz
     'appointment_unconfirmed' => ['question', [
         'kind' => 'appointment_unconfirmed', 'appointment_id' => '00000000-0000-4000-8000-000000000001', 'version' => 1,
     ], 'room'],
-    'appointment_collision' => ['question', [
-        'kind' => 'appointment_collision', 'appointment_id' => '00000000-0000-4000-8000-000000000001', 'version' => 1,
-        'kept_appointment_id' => '00000000-0000-4000-8000-000000000002', 'kept_version' => 2,
-        'alternatives' => [['starts_at' => '2026-11-09T10:00:00+01:00', 'ends_at' => '2026-11-09T11:00:00+01:00']],
-    ], 'room'],
-    'appointment_offer_collision' => ['question', [
-        'kind' => 'appointment_offer_collision', 'appointment_id' => '00000000-0000-4000-8000-000000000001', 'version' => 1,
-        'kept_appointment_id' => '00000000-0000-4000-8000-000000000002', 'kept_version' => 2, 'alternatives' => [],
-    ], 'room'],
+    'collision_resolution' => ['question', Proposals::collisionResolution('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002'), 'room'],
 ]);
 
 it('po nahrazení čekající otázky odpověď odmítne s odkazem na nástupce', function () {

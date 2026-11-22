@@ -9,6 +9,10 @@
 return [
     'driver' => env('ROUTING_DRIVER', 'osrm'),
 
+    // Sekundy, po které se u volných oken zjišťují polohy míst pro dojezdy; pak se další místo už
+    // neptá a jeho dojezd zůstane neznámý. Zjišťuje se uprostřed rozhovoru se zákazníkem.
+    'travel_lookup_budget' => (int) env('ROUTING_TRAVEL_LOOKUP_BUDGET', 4),
+
     'osrm' => [
         'base_url' => env('OSRM_BASE_URL', 'http://osrm:5000'),
         // Sekundy. Hodnoty převzaté ze starého stacku.

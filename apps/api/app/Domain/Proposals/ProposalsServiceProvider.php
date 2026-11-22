@@ -23,10 +23,10 @@ use App\Domain\Proposals\Commands\WeekendReminders\WeekendRemindersCommand;
 use App\Domain\Proposals\Events\AnswerRelayRequested;
 use App\Domain\Proposals\Events\ProposalAnswered;
 use App\Domain\Proposals\Events\ProposalCancelOffered;
+use App\Domain\Proposals\Events\ProposalCommandStepExecuted;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Events\ProposalReminded;
 use App\Domain\Proposals\Events\ProposalSettled;
-use App\Domain\Proposals\Events\ProposalStepExecuted;
 use App\Domain\Proposals\Events\ProposalWithdrawn;
 use App\Domain\Proposals\Execution\ProposalExecutor;
 use App\Domain\Proposals\FollowUps\CancelOffer\OfferCancel;
@@ -104,7 +104,7 @@ final class ProposalsServiceProvider extends ServiceProvider
 
         $this->app->tag([
             ProposalRaised::class, ProposalAnswered::class, AnswerRelayRequested::class, ProposalWithdrawn::class,
-            ProposalReminded::class, ProposalCancelOffered::class, ProposalSettled::class, ProposalStepExecuted::class,
+            ProposalReminded::class, ProposalCancelOffered::class, ProposalSettled::class, ProposalCommandStepExecuted::class,
         ], EventsServiceProvider::TYPES);
         $this->app->tag([ProposalExecutor::class], EventsServiceProvider::CONSUMERS);
     }

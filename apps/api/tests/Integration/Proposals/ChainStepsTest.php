@@ -1,0 +1,125 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Outcome;
+use App\Domain\Actions\Result;
+use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\Chain\ChainCommand;
+use App\Domain\Proposals\Commands\ChainableCommand;
+use App\Domain\Proposals\Commands\ComposesText;
+use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\ProposalsServiceProvider;
+use App\Domain\Proposals\Subjects\SubjectRef;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\Proposals;
+
+/*
+ * Co řetěz schválení přijme za kroky příkazu (#352, D7; review #1319 S1 a L2): jen přesně dva odložené příkazy,
+ * které se do řetězu samy hlásí (`ChainableCommand`) a nemají schopnost, kterou by v řetězu ztratily (složený text,
+ * „Ráno v …“, fakta selhání…), bez podpisu a se vstupem, který jejich modul přijme (fail-closed). Jinak návrh
+ * nevznikne a model dostane `invalid_payload` s důvodem.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    Proposals::registerTestModules();
+    Queue::fake();
+});
+
+/** Výsledek založení schválení s řetězem se vstupem `$input`. */
+function raiseChain(array $input): Result
+{
+    [$a] = Companies::two();
+
+    return Proposals::raise($a, 'approval', ['text' => 'Provést?', 'command' => ['type' => ChainCommand::NAME, 'input' => $input]], Proposals::room($a));
+}
+
+/** Krok testovacího příkazu, který řetěz přijme. */
+function okStep(): array
+{
+    return ['type' => 'test_command', 'input' => []];
+}
+
+it('řetěz, který nejde provést po krocích, návrh nezaloží a řekne proč', function (array $input, string $reason) {
+    $result = raiseChain($input);
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data['code'] ?? null)->toBe('invalid_payload')
+        ->and($result->reason)->toContain($reason);
+})->with([
+    'jeden krok' => [['steps' => [okStep()]], 'Řetěz má právě 2 kroky.'],
+    'tři kroky' => [['steps' => [okStep(), okStep(), okStep()]], 'Řetěz má právě 2 kroky.'],
+    'kroky jako objekt' => [['steps' => ['a' => okStep(), 'b' => okStep()]], 'Řetěz má právě 2 kroky.'],
+    'pole navíc vedle kroků' => [['steps' => [okStep(), okStep()], 'navic' => true], 'Navíc [navic]'],
+    'řetěz v řetězu' => [['steps' => [okStep(), ['type' => ChainCommand::NAME, 'input' => ['steps' => [okStep(), okStep()]]]]], 'Příkaz chain krokem řetězu být nemůže.'],
+    'příkaz, který se do řetězu nehlásí' => [['steps' => [okStep(), ['type' => 'test_rename_user', 'input' => ['name' => 'Jan']]]], 'Příkaz test_rename_user krokem řetězu být nemůže.'],
+    'neznámý příkaz' => [['steps' => [okStep(), ['type' => 'neexistuje', 'input' => []]]], 'Odložený příkaz neexistuje neexistuje.'],
+    'příkaz s podpisem, který se do řetězu nehlásí' => [['steps' => [okStep(), ['type' => 'test_money', 'input' => []]]], 'Příkaz test_money krokem řetězu být nemůže.'],
+    'neplatný vstup kroku' => [['steps' => [okStep(), ['type' => 'test_command', 'input' => ['navic' => true]]]], 'Testovací příkaz bere jen fail, no_reason a throw_once.'],
+    'pole navíc v kroku' => [['steps' => [okStep(), [...okStep(), 'navic' => true]]], 'Navíc [navic]'],
+    'krok bez vstupu' => [['steps' => [okStep(), ['type' => 'test_command']]], 'chybí [input]'],
+]);
+
+/** Zaregistruje testovací příkaz pod jménem `$name` (krok, který testovací moduly nemají). */
+function bindChainStep(ChainableCommand $command): void
+{
+    app()->bind("test.{$command->name()}", fn () => $command);
+    app()->tag(["test.{$command->name()}"], ProposalsServiceProvider::COMMANDS);
+    app()->forgetInstance(DeferredCommands::class);
+}
+
+/** Krok, který se do řetězu hlásí; `$signed` = vyžaduje podpis zařízení. */
+abstract class ChainStepProbe implements ChainableCommand
+{
+    public function __construct(private string $name, private bool $signed = false) {}
+
+    public function name(): string
+    {
+        return $this->name;
+    }
+
+    public function validate(array $input, SubjectRef $subject): void {}
+
+    public function requiresSignature(): bool
+    {
+        return $this->signed;
+    }
+
+    public function actor(ApprovedCommand $command): Actor
+    {
+        return Actor::system($command->companyId);
+    }
+
+    public function execute(Actor $actor, ApprovedCommand $command): Result
+    {
+        return new Result(Outcome::Ok, null);
+    }
+}
+
+it('krok, který se do řetězu hlásí, se odmítne s podpisem i se schopností, kterou řetěz nepodporuje', function (ChainableCommand $step, string $reason) {
+    bindChainStep($step);
+
+    $result = raiseChain(['steps' => [okStep(), ['type' => $step->name(), 'input' => []]]]);
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data['code'] ?? null)->toBe('invalid_payload')
+        ->and($result->reason)->toBe($reason);
+})->with([
+    's podpisem' => [fn () => new class('test_signed_step', signed: true) extends ChainStepProbe {}, 'Příkaz test_signed_step vyžaduje podpis, krokem řetězu být nemůže.'],
+    'se složeným textem' => [fn () => new class('test_composed_step') extends ChainStepProbe implements ComposesText
+    {
+        public function text(array $input): ?string
+        {
+            return 'Složená věta.';
+        }
+    }, 'Příkaz test_composed_step krokem řetězu být nemůže.'],
+]);
+
+it('krok, který se do řetězu hlásí a nic navíc nemá, řetěz přijme', function () {
+    bindChainStep(new class('test_plain_step') extends ChainStepProbe {});
+
+    expect(raiseChain(['steps' => [okStep(), ['type' => 'test_plain_step', 'input' => []]]])->outcome)->toBe(Outcome::Ok);
+});

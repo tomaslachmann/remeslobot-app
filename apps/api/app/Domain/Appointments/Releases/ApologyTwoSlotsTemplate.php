@@ -18,7 +18,7 @@ use Carbon\CarbonImmutable;
  * srážka, nepotvrzený termín), text neříká.
  *
  * Nabídka není domluva: text se ptá, který čas se hodí, a nic nepotvrzuje; termín vznikne až po
- * potvrzení. Proto patří mezi neutrální šablony ({@see neutral()}).
+ * potvrzení. Proto patří mezi neutrální šablony ({@see area()}).
  *
  * Drží se okna firmy (výchozí) a platí do začátku dřívějšího z nabízených časů.
  *
@@ -34,10 +34,10 @@ final readonly class ApologyTwoSlotsTemplate extends MessageTemplate
         return self::NAME;
     }
 
-    /** Nabídka dvou časů není domluva (#227, zakladatel 5. 11. 2026: „Omluva se dvěma časy sama (Recommended)“). */
-    public function neutral(): bool
+    /** Nabídka dvou časů není domluva, šablona je neutrální (#227, zakladatel 5. 11. 2026: „Omluva se dvěma časy sama (Recommended)“). */
+    public function area(): ?string
     {
-        return true;
+        return null;
     }
 
     public function requires(): array

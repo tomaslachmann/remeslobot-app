@@ -1,6 +1,8 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Outcome;
+use App\Domain\Actions\Result;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
@@ -10,13 +12,23 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\ProposeRoomAssignmentTool;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\RoomAssignmentMatch;
+use App\Domain\Assistant\Tools\ProposeRoomAssignment\WithdrawAssignedRoomCards;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventLog;
+use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Commands\AssignRoom\AssignRoomCommand;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\Actions\AssignRoom;
+use App\Domain\Rooms\Events\RoomAssigned;
 use App\Domain\Rooms\IncomingMessage;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\DatabaseClock;
+use App\Support\Time\SpokenTime;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\ReplyTurns;
@@ -69,6 +81,18 @@ function assignmentCards(Company $company): array
 {
     return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->whereRaw("payload->'command'->>'type' = ?", [AssignRoomCommand::NAME])
         ->orderBy('created_at')->get()->map(fn (object $p) => ['id' => $p->id, 'payload' => json_decode($p->payload, true), 'subject' => "{$p->subject_type}:{$p->subject_id}", 'status' => $p->status])->all());
+}
+
+/** Věta souhlasu karty, jak ji Bára uvidí v rozhovoru toho, kdo kartu vyřídil. */
+function assignmentSpoken(Company $company, string $id): ?string
+{
+    return CompanyContext::run($company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->spokenAnswer(Proposal::query()->findOrFail($id)));
+}
+
+/** Kdy zpráva `$id` přišla, slovy věty souhlasu. */
+function assignmentInboundTime(Company $company, string $id): string
+{
+    return CompanyContext::run($company->id, fn () => SpokenTime::of(CarbonImmutable::parse(DB::table('room_messages')->where('id', $id)->value('created_at')), $company->timezone));
 }
 
 /** @return list<Prompt> volání modelu tahu se zákazníkem (bez kontroly stranou) */
@@ -239,19 +263,65 @@ it('člověk s otevřenou zakázkou i člověk se jménem jsou v nabídce i za s
         ]);
 });
 
-it('karta po ručním přiřazení místnost nepřeřadí: schválení skončí neprovedeno a místnost zůstane u ručně přiřazeného', function () {
+it('po ručním přiřazení Bára kartu návrhu stáhne: řemeslník ji už neschválí a místnost zůstane u ručně přiřazeného (#477)', function () {
     proposeTurn($this->company, $this->room, $this->novakova);
+    // Konzument začíná od nasazení (`StartFrom::Now`): kurzor si založí dřív, než řemeslník místnost přiřadí.
+    app(EventConsumers::class)->run();
     $svoboda = People::create($this->company, 'Karel Svoboda', '+420602111222');
     expect(CompanyActions::run($this->company, new AssignRoom($this->room, $svoboda))->ok())->toBeTrue();
-    $assigned = (string) Rooms::room($this->company, $this->room)->assigned_room_id;
-
-    Proposals::answer($this->company, Proposals::tradesman($this->company), assignmentCards($this->company)[0]['id'], ['decision' => 'approve']);
     app(EventConsumers::class)->run();
-    $card = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('id', assignmentCards($this->company)[0]['id'])->sole());
+    $assigned = (string) Rooms::room($this->company, $this->room)->assigned_room_id;
+    [$card] = assignmentCards($this->company);
+
+    expect($card['status'])->toBe('withdrawn')
+        ->and(Proposals::answer($this->company, Proposals::tradesman($this->company), $card['id'], ['decision' => 'approve'])->ok())->toBeFalse();
+    app(EventConsumers::class)->run();
 
     expect(Rooms::room($this->company, $this->room)->assigned_room_id)->toBe($assigned)
         ->and(Rooms::room($this->company, $assigned)->person_id)->toBe($svoboda)
-        ->and($card->outcome)->toBe('failed');
+        ->and(CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', AssignRoom::class)->count()))->toBe(1);
+});
+
+it('ruční přiřazení stáhne jen kartu přiřazené místnosti a opakované zpracování nic nezdvojí', function () {
+    proposeTurn($this->company, $this->room, $this->novakova);
+    $other = (string) Rooms::sms($this->company, null, 'Dobrý den, tady soused z Lipové.')->roomId;
+    proposeTurn($this->company, $other, $this->novakova);
+    app(EventConsumers::class)->run();
+    $svoboda = People::create($this->company, 'Karel Svoboda', '+420602111222');
+    CompanyActions::run($this->company, new AssignRoom($this->room, $svoboda));
+    app(EventConsumers::class)->run();
+    $event = CompanyContext::run($this->company->id, fn () => app(EventLog::class)->latest(RoomAssigned::class, $this->room));
+    expect($event)->not->toBeNull();
+    CompanyContext::run($this->company->id, fn () => app(WithdrawAssignedRoomCards::class)->handle($event));
+    $withdrawals = CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', WithdrawProposal::class)->count());
+
+    expect(array_column(assignmentCards($this->company), 'status', 'subject'))->toEqual(["room:{$this->room}" => 'withdrawn', "room:{$other}" => 'pending'])
+        ->and($withdrawals)->toBe(1);
+});
+
+it('schválená karta se nestahuje a věta souhlasu řekne, kolik zpráv přibylo, u koho jsou a kdy přišla ta bez odpovědi (#477)', function () {
+    proposeTurn($this->company, $this->room, $this->novakova);
+    $id = assignmentCards($this->company)[0]['id'];
+    app(EventConsumers::class)->run();
+    Proposals::answer($this->company, Proposals::tradesman($this->company), $id, ['decision' => 'approve']);
+    app(EventConsumers::class)->run();
+    $result = CompanyContext::run($this->company->id, fn () => json_decode((string) DB::table('action_invocations')->where('command_type', AssignRoom::class)->value('result'), true));
+    $time = assignmentInboundTime($this->company, $result['unanswered_ids'][0]);
+
+    expect(assignmentCards($this->company)[0]['status'])->toBe('answered')
+        ->and($result['unanswered_ids'])->toHaveCount(1)
+        ->and(assignmentSpoken($this->company, $id))->toBe("Schváleno, je to hotové. Zprávy z místnosti ({$result['moved_count']}) jsou teď u Jana Nováková, +420 777 123 456. Bez odpovědi zůstala zpráva ({$time}).");
+});
+
+it('doplněk věty souhlasu řekne víc zpráv bez odpovědi od nejstarší i to, že žádná nezůstala', function () {
+    $later = DatabaseClock::during(CarbonImmutable::now()->addHours(2), fn () => Rooms::sms($this->company, null, 'Ještě jedna věc.'));
+    $first = CompanyContext::run($this->company->id, fn () => (string) DB::table('room_messages')->where('room_id', $this->room)->value('id'));
+    $note = fn (array $ids) => CompanyContext::run($this->company->id, fn () => app(AssignRoomCommand::class)->outcomeNote(new Result(Outcome::Ok, null, ['person_id' => $this->novakova, 'moved_count' => 3, 'unanswered_ids' => $ids])));
+    $times = [assignmentInboundTime($this->company, $first), assignmentInboundTime($this->company, $later->messageId)];
+
+    expect($times[0])->not->toBe($times[1])
+        ->and($note([$later->messageId, $first]))->toBe("Zprávy z místnosti (3) jsou teď u Jana Nováková, +420 777 123 456. Bez odpovědi zůstaly zprávy ({$times[0]}; {$times[1]}).")
+        ->and($note([]))->toBe('Zprávy z místnosti (3) jsou teď u Jana Nováková, +420 777 123 456. Bez odpovědi nezůstala žádná.');
 });
 
 it('kontrola stranou je levné volání stranou: v aplikaci off a low, v evalu přepsání tahu', function () {

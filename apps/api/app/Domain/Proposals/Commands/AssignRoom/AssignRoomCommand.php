@@ -13,6 +13,8 @@ use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\InternalCommand;
 use App\Domain\Proposals\Commands\LabelsKind;
+use App\Domain\Proposals\Commands\Outcome\SpokenMessageTimes;
+use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\Actions\AssignRoom;
@@ -28,10 +30,24 @@ use App\Domain\Rooms\Room;
  * Místnost, kterou mezitím přiřadil někdo jiný, akce odmítne (`room_already_assigned`) a návrh skončí
  * „neprovedeno“; při vzniku návrhu ji odmítne už {@see validate()} (`invalid_subject`). Stejně dopadne člověk,
  * kterého mezitím sloučili do jiného (`person_merged`, #1113).
+ *
+ * Po přiřazení řekne věta souhlasu ({@see ReportsOutcome}), kolik zpráv přibylo, u koho jsou a kdy přišly ty bez
+ * odpovědi (zakladatel 5. 11. 2026: „Bára to řekne hned (Recommended)“, #477). Skládá ji kód z výsledku akce.
+ *
+ * TODO(#296): doplněk věty souhlasu (záznam rozhovoru řemeslníka) je kopie osobních údajů; výmaz člověka ho musí smazat.
  */
-final readonly class AssignRoomCommand implements InternalCommand, LabelsKind
+final readonly class AssignRoomCommand implements InternalCommand, LabelsKind, ReportsOutcome
 {
     public const string NAME = 'assign_room';
+
+    /** Doplněk věty souhlasu: kolik zpráv přibylo a u koho jsou. */
+    private const string MOVED = 'Zprávy z místnosti (%d) jsou teď u %s.';
+
+    private const string UNANSWERED = ' Bez odpovědi zůstaly zprávy (%s).';
+
+    private const string UNANSWERED_ONE = ' Bez odpovědi zůstala zpráva (%s).';
+
+    private const string ALL_ANSWERED = ' Bez odpovědi nezůstala žádná.';
 
     public function __construct(private Actions $actions) {}
 
@@ -80,5 +96,23 @@ final readonly class AssignRoomCommand implements InternalCommand, LabelsKind
         $input = $command->input;
 
         return $this->actions->run($actor, new AssignRoom($command->subject->id, $input['person_id']), $command->idempotencyKey);
+    }
+
+    public function outcomeNote(Result $result): ?string
+    {
+        $moved = $result->data['moved_count'] ?? null;
+        $personId = $result->data['person_id'] ?? null;
+        $ids = $result->data['unanswered_ids'] ?? [];
+        if (! is_int($moved) || $moved < 1 || ! is_string($personId) || ! is_array($ids)) {
+            return null;
+        }
+        $times = SpokenMessageTimes::of($ids);
+        $unanswered = match (count($times)) {
+            0 => self::ALL_ANSWERED,
+            1 => sprintf(self::UNANSWERED_ONE, $times[0]),
+            default => sprintf(self::UNANSWERED, implode('; ', $times)),
+        };
+
+        return sprintf(self::MOVED, $moved, Person::query()->with('identifiers')->findOrFail($personId)->cardLabel()).$unanswered;
     }
 }

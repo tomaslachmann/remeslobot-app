@@ -43,7 +43,10 @@ final readonly class TemplateDraft implements ApprovedTemplates
 
     /**
      * ID záznamů podle druhu tvrzení, nebo `null`, když druhy nejsou přesně ty, které šablona chce, nebo ID nemá tvar
-     * UUID ani adresy `druh/uuid` (adresu z `ref` pozorování model posílá tak, jak ji dostal; {@see RecordAddress::uuidOf()}).
+     * UUID ani adresy `druh/uuid` (adresu z `ref` pozorování model posílá tak, jak ji dostal; {@see RecordAddress::idOf()}).
+     * Druh adresy se tu nekontroluje: druh tvrzení je jen jméno v `claimKinds()` nabídky a druh adresy k němu
+     * žádný modul nenese, takže by to chtělo měnit všechny nabídky. Záznam podle ID ověří až nabídka v `claims()`,
+     * adresa jiného druhu tak dál skončí jako záznam, který nabídka nenajde.
      *
      * @return array<string, string>|null
      */
@@ -54,7 +57,7 @@ final readonly class TemplateDraft implements ApprovedTemplates
         foreach (is_array($claims) ? $claims : [null] as $claim) {
             $kind = is_array($claim) ? ($claim['kind'] ?? null) : null;
             $given = is_array($claim) ? ($claim['id'] ?? null) : null;
-            $id = is_string($given) ? RecordAddress::uuidOf($given) : null;
+            $id = is_string($given) ? RecordAddress::idOf($given) : null;
             if (! is_string($kind) || $id === null || isset($ids[$kind])) {
                 return null;
             }

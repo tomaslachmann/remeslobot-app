@@ -181,6 +181,8 @@ it('adresa termínu z ref pozorování: alternative_slots i omluva ji vezmou, š
         $scene,
         Reply::withToolCall(AlternativeSlotsTool::NAME, ['appointment' => 'termín ve čtvrtek'], id: 'call_bad'),
         apologyCall(ApologyTwoSlotsTemplate::NAME, 'ctvrtek-8', 'call_bad_claim'),
+        Reply::withToolCall(AlternativeSlotsTool::NAME, ['appointment' => "people/{$scene->customerId}"], id: 'call_person'),
+        apologyCall(ApologyTwoSlotsTemplate::NAME, "people/{$scene->customerId}", 'call_person_claim'),
         Reply::withToolCall(AlternativeSlotsTool::NAME, ['appointment' => $ref], id: 'call_slots'),
         apologyCall(ApologyTwoSlotsTemplate::NAME, $ref),
     );
@@ -190,7 +192,10 @@ it('adresa termínu z ref pozorování: alternative_slots i omluva ji vezmou, š
     expect($ref)->toStartWith('appointments/')
         ->and($results[0][0])->toContain(sprintf(AlternativeSlotsTool::MALFORMED, 'termín ve čtvrtek'))
         ->and($results[1][0])->toContain(sprintf(SendCustomerTemplateTool::CLAIMS, ApologyTwoSlotsTemplate::NAME, 'appointment'))
-        ->and($results[2][0])->toContain('"starts_at":"2026-11-11T12:00:00+01:00"')
+        // Adresa jiného druhu: nástroj termínů ji odmítne tvarem, tvrzení druh adresy nekontroluje a nabídka záznam nenajde.
+        ->and($results[2][0])->toContain(sprintf(AlternativeSlotsTool::MALFORMED, "people/{$scene->customerId}"))
+        ->and($results[3][0])->toContain(sprintf(ReleasedAppointment::NOT_RELEASED, Str::lower($scene->customerId)))
+        ->and($results[4][0])->toContain('"starts_at":"2026-11-11T12:00:00+01:00"')
         ->and($queued)->toHaveCount(1)
         ->and(AppointmentMessageKey::releasedOf((string) $queued[0]->idempotency_key))->toBe(Str::lower($id));
 });

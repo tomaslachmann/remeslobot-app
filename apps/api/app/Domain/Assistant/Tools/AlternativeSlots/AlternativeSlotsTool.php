@@ -8,6 +8,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\Dossier\Observations\AppointmentChanges\AppointmentChanges;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\SubjectAppointment;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\TemplateDraft;
@@ -84,7 +85,7 @@ final readonly class AlternativeSlotsTool implements Free, TurnTool
     {
         $turn = $run->turn;
         $given = is_string($call->input['appointment'] ?? null) ? $call->input['appointment'] : '';
-        $id = RecordAddress::uuidOf($given);
+        $id = RecordAddress::idOf($given, AppointmentChanges::REF_KIND);
         if ($id === null) {
             return ToolOutcome::error(sprintf(self::MALFORMED, $given));
         }

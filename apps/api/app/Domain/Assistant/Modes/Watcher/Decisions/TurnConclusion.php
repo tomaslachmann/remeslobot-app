@@ -8,6 +8,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Actions\RecordDecision;
+use App\Domain\Assistant\Modes\Watcher\WatcherDelivery;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\TurnFinish;
 use App\Support\Tenancy\CompanyContext;
@@ -16,7 +17,8 @@ use App\Support\Tenancy\CompanyContext;
  * Tah Hlídače skončí právě jedním rozhodnutím (#1094, ADR 0044), na konci tahu i na stropu volání: zapsané nástrojem
  * rozhodnutí stačí. Tah, který jednal (volání nástroje založilo návrh, nebo vzalo zpátky vlastní kartu) a nerozhodl,
  * zapíše `acted` s tím návrhem a důvodem `other` (rozhodnutí orchestrátora 16. 11. 2026, u stažení 18. 11. 2026
- * v #1171). Jinak chce vynucené volání `stay_silent`; když nevyjde, záloha má vždy důvod `no_decision` a zapíše
+ * v #1171). Stejně tah, kterému odchozí zprávy přijaly šablonu zákazníkovi ({@see WatcherDelivery::sent()}, #227);
+ * zpráva zákazníkovi návrh nemá. Jinak chce vynucené volání `stay_silent`; když nevyjde, záloha má vždy důvod `no_decision` a zapíše
  * mlčení `no_decision` ({@see self::afterFallback()}). Rozhodnutí zapisuje aktér režimu, který ho předá.
  */
 final readonly class TurnConclusion
@@ -30,7 +32,7 @@ final readonly class TurnConclusion
             return TurnFinish::done();
         }
         $proposalId = $this->journal->steps($turn)->proposalActedOn();
-        if ($proposalId === null) {
+        if ($proposalId === null && ! app(WatcherDelivery::class)->sent($turn)) {
             return TurnFinish::answer(FallbackReason::NoDecision);
         }
         $this->record($turn, $actor, DecisionKind::Acted, DecisionReason::Other, 'acted', $proposalId);

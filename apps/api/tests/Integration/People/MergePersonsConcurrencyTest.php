@@ -6,6 +6,7 @@ use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\Connections;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\AppProcess;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -21,6 +22,25 @@ const MERGE_SCRIPT = <<<'PHP'
         new App\Domain\People\Actions\MergePersons($argv[2], $argv[3]),
     );
     echo json_encode(['outcome' => $result->outcome->value, 'code' => $result->data['code'] ?? null]);
+    PHP;
+
+/** Zápis přes ID člověka ze `$argv[3]`: akce lidí (`refuse`) nebo sdílený zámek odkazu jiné domény (`share`). */
+const MERGED_WRITE_SCRIPT = <<<'PHP'
+    Illuminate\Support\Facades\DB::statement("set application_name = 'person_merge_test'");
+    $code = null;
+    try {
+        if ($argv[2] === 'share') {
+            App\Support\Tenancy\CompanyContext::run($argv[1], fn () => App\Domain\People\Merge\UnmergedPerson::share($argv[3]));
+        } else {
+            $code = app(App\Domain\Actions\Actions::class)->run(
+                App\Domain\Actions\Actor::tradesman($argv[1], '0190a000-0000-7000-8000-000000000001'),
+                new App\Domain\People\Actions\SetContactRefusal($argv[3], true),
+            )->data['code'] ?? null;
+        }
+    } catch (App\Domain\Actions\Rejection $rejection) {
+        $code = $rejection->reasonCode;
+    }
+    echo json_encode(['code' => $code]);
     PHP;
 
 it('dvě souběžná sloučení téhož člověka skončí jedním výsledkem, druhé se odmítne jako už sloučený', function () {
@@ -107,4 +127,35 @@ it('lidi zamyká v pořadí podle ID, ne podle toho, kdo se do koho slučuje', f
     $process->wait();
     expect($process->isSuccessful())->toBeTrue(AppProcess::output($process))
         ->and(json_decode($process->getOutput(), true))->toBe(['outcome' => 'ok', 'code' => null]);
+});
+
+it('zápis přes člověka, kterého souběžně slučuje jiná transakce, počká na její konec a odmítne se jako sloučený', function () {
+    [$company] = Companies::two();
+    $from = People::create($company, 'Jana H.', '+420777000111');
+    $into = People::create($company, 'Jana Horáková', '+420777000222');
+    $owner = DB::connection(Connections::OWNER);
+    $owner->beginTransaction();
+    $processes = [];
+
+    try {
+        // Rozběhnuté sloučení: drží zámek sloučeného jako `MergePersons` a jeho záznam ještě nikdo nevidí.
+        $owner->select('select id from persons where id = ? for no key update', [$from]);
+        $owner->table('person_merges')->insert(['id' => (string) Str::uuid(), 'company_id' => $company->id, 'from_person_id' => $from, 'into_person_id' => $into, 'merged_by' => '0190a000-0000-7000-8000-000000000001', 'created_at' => now(), 'updated_at' => now()]);
+        foreach (['refuse', 'share'] as $write) {
+            $processes[] = AppProcess::start(MERGED_WRITE_SCRIPT, [$company->id, $write, $from]);
+        }
+        AppProcess::waitUntilBlocked('person_merge_test', 2, $processes);
+        $owner->commit();
+    } finally {
+        if ($owner->transactionLevel() > 0) {
+            $owner->rollBack();
+        }
+    }
+
+    foreach ($processes as $process) {
+        $process->wait();
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process))
+            ->and(json_decode($process->getOutput(), true))->toBe(['code' => 'person_merged']);
+    }
+    expect($owner->table('persons')->where('id', $from)->value('contact_refused'))->toBeFalse();
 });

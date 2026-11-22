@@ -35,15 +35,15 @@ it('firma B nevidí odchozí zprávy ani nastavení tichých hodin firmy A', fun
     Outbound::window($a, [1 => [['09:00', '17:00']]]);
 
     expect(CompanyActions::count($b, 'room_messages'))->toBe(0)
-        ->and(CompanyActions::count($b, 'outbound_settings'))->toBe(0)
+        ->and(CompanyActions::count($b, 'rule_versions'))->toBe(0)
         ->and(CompanyActions::events($b, 'room.message_'))->toBe([])
-        ->and(CompanyActions::count($a, 'outbound_settings'))->toBe(1);
+        ->and(CompanyActions::count($a, 'rule_versions'))->toBe(1);
 });
 
 it('nastavení tichých hodin s firmou B nejde zapsat za firmu A', function () {
     [$a, $b] = Companies::two();
 
-    expect(fn () => CompanyActions::run($a, new InsertRow('outbound_settings', ['id' => (string) Str::uuid7(), 'company_id' => $b->id, 'initiation_window' => '{}'])))
+    expect(fn () => CompanyActions::run($a, new InsertRow('outbound_settings', ['id' => (string) Str::uuid7(), 'company_id' => $b->id])))
         ->toThrow(QueryException::class);
 });
 
@@ -56,10 +56,10 @@ it('okno tichých hodin mění jen řemeslník: parťák ani systém ho nezměn�
         ->and(Outbound::window($a, $week, Actor::assistantFor($a->id, (string) Outbound::tradesman($a)->id))->data['code'] ?? null)->toBe('tradesman_only')
         ->and(CompanyActions::run($a, new SetInitiationWindow($week))->data['code'] ?? null)->toBe('tradesman_only')
         ->and(Outbound::window($a, [1 => [['18:00', '09:00']]])->data['code'] ?? null)->toBe('invalid_initiation_window')
-        ->and(CompanyActions::count($a, 'outbound_settings'))->toBe(0);
+        ->and(CompanyActions::count($a, 'rule_versions'))->toBe(0);
 });
 
-it('změna okna posune verzi nastavení a zapíše událost jen s verzí; stejné okno nic nezmění', function () {
+it('okno je dohoda firmy: změna platnou dohodu nahradí, stejné okno nic nezmění', function () {
     $a = Companies::create('Hájek podlahy');
     $tradesman = Outbound::tradesman($a);
     $week = [1 => [['09:00', '17:00']]];
@@ -67,9 +67,14 @@ it('změna okna posune verzi nastavení a zapíše událost jen s verzí; stejn�
     $first = Outbound::window($a, $week, $tradesman);
     $same = Outbound::window($a, $week, $tradesman);
     $changed = Outbound::window($a, [1 => [['08:00', '17:00']]], $tradesman);
+    $events = CompanyActions::events($a, 'rule.');
 
-    expect([$first->data['version'], $same->data['version'], $changed->data['version']])->toBe([1, 1, 2])
-        ->and(array_column(CompanyActions::events($a, 'outbound.'), 'payload'))->toBe([['version' => 1], ['version' => 2]]);
+    expect($same->data['rule_version_id'])->toBe($first->data['rule_version_id'])
+        ->and($changed->data['rule_version_id'])->not->toBe($first->data['rule_version_id'])
+        ->and(array_column(array_column($events, 'payload'), 'supersedes_id'))->toBe([null, $first->data['rule_version_id']])
+        ->and(array_column(array_column($events, 'payload'), 'kind'))->toBe(['initiation_window', 'initiation_window'])
+        ->and(CompanyActions::events($a, 'outbound.'))->toBe([])
+        ->and(CompanyActions::count($a, 'outbound_settings'))->toBe(0);
 });
 
 it('události odchozí zprávy nenesou text ani adresáta', function () {

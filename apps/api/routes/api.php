@@ -8,6 +8,7 @@ use App\Http\Controllers\Auth\SignOutController;
 use App\Http\Controllers\Company\BusinessRegisterController;
 use App\Http\Controllers\Company\CompanyDetailsController;
 use App\Http\Controllers\CompanyController;
+use App\Http\Controllers\Contacts\ContactController;
 use App\Http\Controllers\Conversation\ConversationController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\Dictation\DictationController;
@@ -56,6 +57,12 @@ Route::middleware('user')->group(function () {
     Route::put('/devices/{device}', DeviceController::class)->whereUuid('device')->middleware('idempotent')->name('devices.update');
 
     Route::middleware('company')->group(function () {
+        Route::put('/companies/{company}/contacts/privacy', [ContactController::class, 'privacy'])->whereUuid('company')->middleware('idempotent')->name('contacts.privacy');
+        Route::get('/companies/{company}/contacts/questions', [ContactController::class, 'questions'])->whereUuid('company')->name('contacts.questions');
+        Route::put('/companies/{company}/contacts/questions/{person}', [ContactController::class, 'answer'])->whereUuid(['company', 'person'])->middleware('idempotent')->name('contacts.answer');
+        Route::get('/companies/{company}/contacts/key', [ContactController::class, 'key'])->whereUuid('company')->name('contacts.key');
+        Route::get('/companies/{company}/contacts', [ContactController::class, 'state'])->whereUuid('company')->name('contacts.state');
+        Route::put('/companies/{company}/contacts', [ContactController::class, 'sync'])->whereUuid('company')->middleware('idempotent')->name('contacts.sync');
         Route::get('/companies/{company}', [CompanyController::class, 'show'])->whereUuid('company')->name('companies.show');
         // Údaje firmy (#74), pro obrazovky i seznámení (#75).
         Route::get('/companies/{company}/details', [CompanyDetailsController::class, 'show'])->whereUuid('company')->name('companies.details.show');

@@ -5,14 +5,14 @@ namespace App\Domain\People\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
-use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\People\Identifiers\IdentifierTaken;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Internal\PersonRecords;
-use App\Domain\People\Person;
+use App\Domain\People\Merge\UnmergedPerson;
 
 /**
  * Přidá člověku identifikátor (druhé číslo, e-mail). Identifikátor jiného člověka příkaz
@@ -30,11 +30,12 @@ final readonly class AddPersonIdentifier implements Action, CustomerNever, FreeF
     /**
      * @throws InvalidIdentifier
      * @throws IdentifierTaken
+     * @throws Rejection sloučený člověk (`person_merged`)
      */
     public function handle(ActionContext $context): array
     {
         [$identifier] = PersonRecords::lockIdentifiers($context, [app(IdentifierTypes::class)->identify($this->type, $this->value)]);
-        $person = LockedAggregate::find(Person::class, $this->personId);
+        $person = UnmergedPerson::lock($this->personId);
         $added = PersonRecords::addIdentifier($context, $person, $identifier);
 
         if ($added) {

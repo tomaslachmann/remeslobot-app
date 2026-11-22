@@ -180,6 +180,17 @@ return [
 
     // Jména polí, která API přijímá (těla požadavků i parametry dotazu z kontraktu).
     'attributes' => [
+        // Kontakty (#236 A–B). Jména polí platí pro celé API: jiné pole `access`, `reset`
+        // nebo `private` jinde by dostalo tentýž popisek, proto ho tam pojmenuj jinak.
+        'access' => 'přístup ke kontaktům',
+        'added' => 'přidané hashe kontaktů',
+        'added.*' => 'přidaný hash kontaktu',
+        'removed' => 'odebrané hashe kontaktů',
+        'removed.*' => 'odebraný hash kontaktu',
+        'reset' => 'úplná synchronizace kontaktů',
+        'hmac' => 'hash kontaktu',
+        'private' => 'soukromý kontakt',
+        'use_for_work' => 'pracovní kontakt',
         'phone' => 'telefonní číslo',
         'code' => 'kód',
         'id_token' => 'přihlašovací token',

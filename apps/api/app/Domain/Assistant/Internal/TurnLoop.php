@@ -31,9 +31,9 @@ use InvalidArgumentException;
 /**
  * Smyčka tahu (návrh §1.3): model → odpověď uložená jako krok → nástroje přes bránu → model …,
  * dokud model neskončí bez nástrojů nebo některé volání tah neukončí (konec podle režimu,
- * {@see ToolOutcome::$endsTurn}), nebo tah nedojde na strop volání nástrojů režimu nebo na pojistku kol jádra
- * ({@see TurnRounds}, #1274; hlídá se před každým dalším voláním modelu tahu). Jak tah na stropu i na pojistce
- * skončí (záloha, nebo vynucená odpověď), říká režim ({@see TurnMode::atToolLimit()}).
+ * {@see ToolOutcome::$endsTurn}), nebo tah nedojde na pojistku kol jádra ({@see TurnRounds}, #1274; hlídá se před
+ * každým dalším voláním modelu tahu, ve všech režimech stejně). Jak tah na pojistce skončí (záloha, nebo vynucená
+ * odpověď), říká režim ({@see TurnMode::atToolLimit()}).
  *
  * Rozpracovaný tah pokračuje od posledního kroku `model_reply`: rozhovor složí ze záznamu toho
  * volání modelu (kodekem portu, {@see TurnRestore}), model znovu nevolá, dokud nejsou hotové nástroje té odpovědi.
@@ -145,7 +145,7 @@ final readonly class TurnLoop
                 $tally = $this->calls->tally($mode, $steps);
                 $prompt = $prompt->followedBy(Message::assistant($reply), $this->context->toolResults($mode, $tally, ...$results));
 
-                if ($this->calls->exhausted($mode, $tally->calls) || TurnRounds::reached($prompt)) {
+                if (TurnRounds::reached($prompt)) {
                     $this->atLimit($turn, $subject, $inputs, $mode, $prompt, null);
 
                     return;
@@ -219,7 +219,7 @@ final readonly class TurnLoop
     }
 
     /**
-     * Konec na stropu volání režimu nebo na pojistce kol ({@see TurnRounds}): jak říká režim ({@see TurnMode::atToolLimit()}).
+     * Konec na pojistce kol ({@see TurnRounds}): jak říká režim ({@see TurnMode::atToolLimit()}).
      * `$reply` je odpověď, kterou režim vrátil s výtkou a která v `$prompt` ještě není; `null`, když `$prompt` končí
      * výsledky nástrojů. Zrušený tah nic nezapíše, ani tenhle konec (stejně jako před `finish()`).
      */

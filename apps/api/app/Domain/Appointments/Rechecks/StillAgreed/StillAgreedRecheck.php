@@ -3,7 +3,6 @@
 namespace App\Domain\Appointments\Rechecks\StillAgreed;
 
 use App\Domain\Appointments\Appointment;
-use App\Domain\Appointments\Confirmations\ConfirmationKey;
 use App\Domain\Appointments\Templates\AppointmentMessageKey;
 use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\RoomMessage;
@@ -29,8 +28,7 @@ final readonly class StillAgreedRecheck implements Recheck
 
     public function stillValid(RoomMessage $message): bool
     {
-        $key = (string) $message->idempotency_key;
-        $appointmentId = ConfirmationKey::appointmentId($key) ?? AppointmentMessageKey::appointmentId($key);
+        $appointmentId = AppointmentMessageKey::appointmentOf((string) $message->idempotency_key);
 
         return $appointmentId === null || Appointment::query()->find($appointmentId)?->standsAgreed() === true;
     }

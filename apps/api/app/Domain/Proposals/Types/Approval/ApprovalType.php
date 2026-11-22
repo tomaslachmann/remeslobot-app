@@ -19,6 +19,7 @@ use App\Domain\Proposals\Types\Approval\Morning\MorningChoice;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\CompletesPayload;
 use App\Domain\Proposals\Types\CustomerLeftWaitingType;
+use App\Domain\Proposals\Types\DecisionCardType;
 use App\Domain\Proposals\Types\FailureFactsType;
 use App\Domain\Proposals\Types\KindedType;
 use App\Domain\Proposals\Types\PayloadSchema;
@@ -38,7 +39,7 @@ use App\Domain\Proposals\WithdrawnBy;
  * zakladatel 8. 11. 2026: „Ano, pokračovat“), Bára tak ví, jak to dopadlo, a sama pokračuje
  * ({@see ApprovalWords}).
  */
-final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaitingType, FailureFactsType, KindedType
+final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, KindedType
 {
     public const string NAME = 'approval';
 

@@ -131,6 +131,17 @@ final class Appointment extends Model
     }
 
     /**
+     * Konec termínu (konec poslední části), `null` u termínu bez částí. Jediné místo, které to v PHP počítá; v dotazu
+     * říká totéž `PastVisits::ENDS_AT`.
+     */
+    public function endsAt(): ?CarbonImmutable
+    {
+        $ends = array_map(fn (TimeRange $part) => $part->end, $this->parts());
+
+        return $ends === [] ? null : max($ends);
+    }
+
+    /**
      * @return HasMany<AppointmentDay, $this>
      */
     public function days(): HasMany

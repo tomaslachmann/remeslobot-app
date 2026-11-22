@@ -16,6 +16,11 @@ return [
         // Jak dlouho se odkládá podnět z události, kterou způsobil vlastní krok Báry v tahu zákazníka.
         'customer_step_minutes' => (int) env('ASSISTANT_CUES_CUSTOMER_STEP_MINUTES', 60),
     ],
+    // Denní strop karet Hlídače (#248, zakladatel 18. 11. 2026: „Denní strop karet, např. 5 (Recommended)“): drží ho
+    // zakládání návrhu (`DailyCardCap`), ne stráž podnětů, proto mimo `cues`.
+    'cards' => [
+        'company_daily' => (int) env('ASSISTANT_CARDS_COMPANY_DAILY', 5),
+    ],
     'revisit' => [
         'min_minutes' => (int) env('ASSISTANT_REVISIT_MIN_MINUTES', 5),
         'max_days' => (int) env('ASSISTANT_REVISIT_MAX_DAYS', 90),

@@ -8,9 +8,12 @@ use App\Domain\Assistant\Context\Dossier\Observations\AnsweredCustomerQuestions\
 use App\Domain\Assistant\Context\Dossier\Observations\CardResults\CardResults;
 use App\Domain\Assistant\Context\Dossier\Observations\Observations;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\AppointmentItems;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Appointments\EndedVisitItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Company\CompanyAppointmentItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Company\CompanyJobItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Company\DecisionsSinceBriefing;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Company\DoneToday;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Company\UnansweredVisitQuestions;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Proposals\ProposalItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Resends\ResendItems;
@@ -18,6 +21,7 @@ use App\Domain\Assistant\Context\Dossier\Subjects\Company\CompanyDossier;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Assistant\Context\Dossier\Subjects\Job\JobDossier;
 use App\Domain\Assistant\Context\Dossier\Subjects\Room\RoomDossier;
+use App\Domain\Assistant\Modes\Watcher\Cards\DailyCardCap;
 use App\Domain\Assistant\Modes\Watcher\Cues\CuesCommand;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueTrigger;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueRecorded;
@@ -39,14 +43,18 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\StoredDossierDecisions;
 use App\Domain\Assistant\Modes\Watcher\Resends\UnjudgedResendNotice;
 use App\Domain\Assistant\Tools\ResendJudgment\Resend\ResendMessageTool;
 use App\Domain\Assistant\Tools\ResendJudgment\Withdraw\WithdrawMessageTool;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\TemplateDraft;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\ApprovedTemplates;
+use App\Domain\Proposals\TurnCardCap;
 use Illuminate\Support\ServiceProvider;
 
 /**
  * Hlídač mimo samotný režim ({@see WatcherMode} registruje modul tahu): podněty a jejich spouštěč
  * (#222), stráže podnětů (#223), složka myslícího tahu (subjekty, zdroje otevřených věcí a postřehů), rozhodnutí ve složce
- * a jejich události a příkazy `cues` a `silence` (metrika mlčení, #1138) a úsudek nad „Poslat znovu?“ (#199): nástroje,
- * část složky a oznámení řemeslníkovi, když tah nad ním mlčel.
+ * a jejich události a příkazy `cues` a `silence` (metrika mlčení, #1138), úsudek nad „Poslat znovu?“ (#199): nástroje,
+ * část složky a oznámení řemeslníkovi, když tah nad ním mlčel, a ověření schválené karty se zprávou ze šablony
+ * z myšlení (#227).
  * Registruje se po modulu tahu parťáka, spouštěč podnětů tak zůstává posledním konzumentem tahu.
  */
 final class WatcherServiceProvider extends ServiceProvider
@@ -67,13 +75,16 @@ final class WatcherServiceProvider extends ServiceProvider
         CueGuards::bind($this->app, self::CUE_GUARDS);
         // Složka myslícího tahu: subjekty a zdroje otevřených věcí; konstanty registrů zůstávají u modulu tahu.
         $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], AssistantServiceProvider::DOSSIER_SUBJECTS);
-        $this->app->tag([AppointmentItems::class, ProposalItems::class, ResendItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, DecisionsSinceBriefing::class], AssistantServiceProvider::OPEN_ITEMS);
+        $this->app->tag([AppointmentItems::class, EndedVisitItems::class, ProposalItems::class, ResendItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, DecisionsSinceBriefing::class, DoneToday::class, UnansweredVisitQuestions::class], AssistantServiceProvider::OPEN_ITEMS);
         DossierSubjects::bind($this->app, AssistantServiceProvider::DOSSIER_SUBJECTS);
         OpenItems::bind($this->app, AssistantServiceProvider::OPEN_ITEMS);
         $this->app->tag([CardResults::class, AnsweredCustomerQuestions::class], self::OBSERVATIONS);
         Observations::bind($this->app, self::OBSERVATIONS);
         $this->app->bind(DossierDecisions::class, StoredDossierDecisions::class);
+        $this->app->bind(TurnCardCap::class, DailyCardCap::class);
         $this->app->tag([ResendMessageTool::class, WithdrawMessageTool::class], AssistantServiceProvider::TOOLS);
+        // Schválená karta se šablonou z myšlení skládá zprávu stejně jako nástroj (#227).
+        $this->app->bind(ApprovedTemplates::class, TemplateDraft::class);
 
         $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([CueRecorded::class, CueUpdated::class, DecisionRecorded::class], EventsServiceProvider::TYPES);

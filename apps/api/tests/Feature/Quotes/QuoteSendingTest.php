@@ -94,7 +94,7 @@ it('schválenou nabídku s rozpracovaným konceptem nejde odeslat', function () 
     $id = Quotes::create($company);
     Quotes::run($company, new SendQuote($id, 1));
     Quotes::run($company, new EditQuote($id, 2, Quotes::content('Rozpracovaná úprava')));
-    CompanyActions::run($company, new RunStatement('update quotes set state = ? where id = ?', [Quote::ACCEPTED, $id]));
+    Quotes::setState($company, $id, Quote::ACCEPTED);
 
     $send = Quotes::run($company, new SendQuote($id, 3));
 

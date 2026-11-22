@@ -16,10 +16,8 @@ final class SentQuotes
     /**
      * Zakázky, které mají aspoň jednu nabídku, i rozpracovanou. Hodnota je `sent_at` poslední odeslané verze
      * nabídek ve stavu `sent` (čekají na zákazníka); `null`, když žádná nabídka zakázky na zákazníka nečeká
-     * (koncept, schválená, odmítnutá, prošlá). Zakázka bez nabídky ve výsledku není.
-     *
-     * TODO(#274): nabídku zatím ze `sent` nic nepřevede (přijetí, odmítnutí, propadnutí); dokud to nejde,
-     * zakázka s odeslanou nabídkou říká „Čeká na …“ i po domluvě. Přechod ze `sent` musí čekání ukončit.
+     * (koncept, schválená, odmítnutá, prošlá). Zakázka bez nabídky ve výsledku není. Přijetí (`AcceptQuote`,
+     * #274) převede nabídku ze `sent` do `accepted`, takže čekání na zákazníka tím skončí samo.
      *
      * @param  list<string>  $jobIds
      * @return array<string, CarbonImmutable|null> podle ID zakázky

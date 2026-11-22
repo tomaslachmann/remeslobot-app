@@ -38,13 +38,24 @@ final class Lifecycle
     /** @throws Rejection */
     public static function transition(Command $command, AppointmentState $from, ?Side $side): Transition
     {
+        return self::find($command, $from, $side) ?? throw self::notAllowed($command, $from);
+    }
+
+    /** Dovolí automat příkaz v tomto stavu za tuto stranu? Pro nabídku kroků (stránka termínu v portálu, #35). */
+    public static function allows(Command $command, AppointmentState $from, ?Side $side): bool
+    {
+        return self::find($command, $from, $side) !== null;
+    }
+
+    private static function find(Command $command, AppointmentState $from, ?Side $side): ?Transition
+    {
         foreach (self::transitions() as $transition) {
             if ($transition->command === $command && $transition->from === $from && $transition->side === $side) {
                 return $transition;
             }
         }
 
-        throw self::notAllowed($command, $from);
+        return null;
     }
 
     /**

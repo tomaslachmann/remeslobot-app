@@ -22,6 +22,6 @@ final readonly class CustomerPortalController
     {
         $page = $this->links->page($token);
 
-        return $page === null ? response()->view('portal.invalid', [], 404) : response()->view('portal.page', ['page' => $page]);
+        return $page === null ? response()->view('portal.invalid', [], 404) : response()->view('portal.page', ['page' => $page, 'token' => $token]);
     }
 }

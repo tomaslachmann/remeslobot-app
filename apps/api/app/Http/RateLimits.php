@@ -78,7 +78,11 @@ final class RateLimits
     /** Kroků za minutu z jednoho odkazu (otisk tokenu); jako zprávy z jedné relace výlohy. Odhad pro pilot. */
     private const int PORTAL_STEP_PER_LINK_PER_MINUTE = 10;
 
-    /** Kroků za hodinu z jedné adresy; jako zprávy výlohy z jedné adresy. Odhad pro pilot. */
+    /**
+     * Kroků za hodinu z jedné adresy; jako zprávy výlohy z jedné adresy. Odhad pro pilot.
+     * TODO(#119): jako u výlohy ({@see self::storefrontSend()}) je adresa zatím adresa socketu; za proxy by se o limit
+     * dělil celý server, včetně potvrzení termínů (#35). Důvěryhodná proxy se musí nastavit dřív, než portál půjde ven.
+     */
     private const int PORTAL_STEP_PER_ADDRESS_PER_HOUR = 60;
 
     public static function register(): void

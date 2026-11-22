@@ -9,9 +9,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Čtení odeslaných nabídek pro jiné moduly (#1295): kdy zakázce naposledy odešla nabídka, na kterou čeká
- * zákazník, které nabídky zakázky odešly (#274), v kolika odeslaných nabídkách je položka ceníku a poslední odeslaná
- * verze nabídky (#634). Seznamy
- * vždy jedním dotazem pro celou stránku, ve firmě z `CompanyContext::run()` volajícího (RLS).
+ * zákazník, které nabídky zakázky odešly (#274), v kolika odeslaných nabídkách je položka ceníku a poslední
+ * odeslaná verze nabídky (#634). Seznamy vždy jedním dotazem pro celou stránku, ve firmě z `CompanyContext::run()`
+ * volajícího (RLS).
  */
 final class SentQuotes
 {

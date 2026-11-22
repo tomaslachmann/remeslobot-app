@@ -273,3 +273,18 @@ it('zákazníkovi se neodpovídá kanálem, kterým za něj psala kontaktní oso
 
     expect(Outbound::message($company, Outbound::queued($company, $result)->id)->channel)->toBe('sms');
 });
+
+it('zpráva, kterou řemeslník nasdílel za zákazníka, kanál odpovědi neurčí: jde SMS', function () {
+    $company = Companies::create('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $customer = People::create($company, 'Jana Horáková', '+420777000111');
+    [$job] = questionQuote($company, $customer);
+    Rooms::receive($company, new IncomingMessage('share', 'app', (string) Str::uuid7(), 'Psala mi na WhatsApp.', senderPersonId: $customer, authorKind: AuthorKind::Tradesman), Rules::tradesman($company));
+    $token = questionToken($company, $job, $customer);
+    questionAsk($token, questionForm($token))->assertStatus(303);
+    $question = questionMessages($company)[0];
+
+    $result = Outbound::send($company, $question->room_id, new HandoffTemplate, InitiatedBy::Reply, $question->id);
+
+    expect(Outbound::message($company, Outbound::queued($company, $result)->id)->channel)->toBe('sms');
+});

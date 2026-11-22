@@ -6,7 +6,6 @@ use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Profile\PublicStorefront;
 use App\Domain\Rooms\Channels\Storefront\StorefrontMessages;
 use App\Http\Input\CustomerMessageText;
-use App\Http\Requests\Rooms\WriteRoomMessageRequest;
 use App\Http\Storefront\StorefrontLiveAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,7 +27,7 @@ final readonly class StorefrontController
         $profile = self::find($slug);
         $text = $request->input('text');
         if (! CustomerMessageText::valid($text)) {
-            return $this->page($request, $slug, $profile, 'Napište zprávu o délce nejvýše '.WriteRoomMessageRequest::MAX_TEXT.' znaků.');
+            return $this->page($request, $slug, $profile, 'Napište zprávu o délce nejvýše '.CustomerMessageText::MAX_LENGTH.' znaků.');
         }
 
         $received = $this->messages->receive($profile->companyId, $request->session()->getId(), $text);
@@ -70,7 +69,7 @@ final readonly class StorefrontController
             'sent' => $request->session()->get('storefront_sent') === $profile->companyId,
             'error' => $error,
             'draft' => $draft,
-            'maxText' => WriteRoomMessageRequest::MAX_TEXT,
+            'maxText' => CustomerMessageText::MAX_LENGTH,
         ], $error === null ? 200 : $errorStatus)->header('Cache-Control', 'private, no-store');
     }
 }

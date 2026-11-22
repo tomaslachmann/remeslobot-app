@@ -18,7 +18,7 @@ export const appointmentTimeContent: QuestionContent<'appointment_time'> = ({ ap
     kind: 'card',
     content: {
       header: { icon: 'calendar', title: texts.title, badge: 'waitingForYou' },
-      rows: [...appointmentRows(appointments, [{ id: appointment_id, caption: texts.held }]), ...alternativeRows(parts)],
+      rows: [...appointmentRows(appointments, { id: appointment_id, caption: texts.held }), ...alternativeRows(parts)],
     },
   },
   primary: 'confirm',

@@ -4,8 +4,7 @@ import { StoryPage, StorySection } from '@/ui/stories/StorySection';
 import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal, ProposalOf } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
-import type { ReaderGender } from '@/session/useReaderGender';
-import { appointment, base } from './proposalSamples';
+import { appointment, base, collisionResolution } from './proposalSamples';
 
 /** Návrh termínu z 28a: podržení čeká na řemeslníka. */
 const appointmentRequest: ProposalOf<'question'> = {
@@ -121,8 +120,8 @@ const notice: ProposalOf<'notice'> = {
 const idle: ProposalState = { busy: null, failure: null, outcome: null };
 const noop = () => undefined;
 
-const Shown = ({ proposal, state = idle, arriving = false, reader = null }: { proposal: OpenProposal; state?: ProposalState; arriving?: boolean; reader?: ReaderGender }) => (
-  <ProposalCard proposal={proposal} state={state} arriving={arriving} onChoose={noop} onOpenRoom={noop} reader={reader} />
+const Shown = ({ proposal, state = idle, arriving = false }: { proposal: OpenProposal; state?: ProposalState; arriving?: boolean }) => (
+  <ProposalCard proposal={proposal} state={state} arriving={arriving} onChoose={noop} onOpenRoom={noop} />
 );
 
 const meta = { title: 'Rozhovor/Návrhy', component: ProposalCard, args: { proposal: appointmentRequest, state: idle, arriving: false, onChoose: noop, onOpenRoom: noop } } satisfies Meta<typeof ProposalCard>;
@@ -197,6 +196,9 @@ export const QuestionKinds: Story = {
       </StorySection>
       <StorySection title="Víkendové připomínky · otázka větou" layout="column">
         <Shown proposal={weekendReminders} />
+      </StorySection>
+      <StorySection title="Řešení srážky · zatím jen věta a volby" layout="column">
+        <Shown proposal={collisionResolution} />
       </StorySection>
     </StoryPage>
   ),

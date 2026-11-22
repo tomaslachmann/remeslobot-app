@@ -348,7 +348,7 @@ Invarianty:
 - Otázka řemeslníkovi nese verzi termínu a odpověď ji předá akci: stará odpověď po novém čase skončí konfliktem verze a otázky ke staršímu času parťák stáhne.
 - Přesun domluveného termínu je nový termín s `replaces_appointment_id`, který čeká na druhou stranu; původní platí, dokud přesun nepotvrdí. Potvrzený přesun původní zruší (`superseded`) v téže transakci (schválená výjimka z ADR 0038). Nejvýš jeden čekající přesun na termín.
 - Zrušení = nechci: se zrušeným původním termínem (kteroukoli stranou) se čekající přesun uvolní (`original_cancelled`) a otázka k přesunu se stáhne. Chce-li zákazník nový čas, podrží ho znovu.
-- Dvě podržení stejného času se navzájem neblokují; o srážce se parťák zeptá řemeslníka s návrhem řešení a dvěma jinými časy. Když jiný termín ten čas dostane (je domluvený), podržení, které prohrálo, se uvolní hned (`lost_collision`); nabídku jiných časů zákazníkovi přinese pravidlo Hlídače v samostatném ticketu. Otázky k termínu, který už nečeká, parťák stáhne.
+- Dvě podržení stejného času se navzájem neblokují; o srážce navrhne parťák v myšlení řemeslníkovi řešení kartou `collision_resolution` (kdo čas dostane a nanejvýš jeden jiný čas pro druhého, `other_time` nástroje `propose_collision_resolution`). Když jiný termín ten čas dostane (je domluvený), podržení, které prohrálo, se uvolní hned (`lost_collision`); nabídku jiných časů zákazníkovi přinese pravidlo Hlídače v samostatném ticketu. Otázky k termínu, který už nečeká, parťák stáhne.
 
 ### 9.2 Zakázka (dvě osy, ADR 0014)
 

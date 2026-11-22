@@ -5,13 +5,12 @@ const forCustomer = 'Pro zákazníka';
 /**
  * Texty návrhů v rozhovoru na jednom místě. „Ke schválení“, „Schválit“, „Ještě ne.“ a „Dobře.“ jsou
  * z návrhu (16b, 9a), „Jiný čas“ a „Odmítnout“ z 28a, „Potvrdit“ z ticketu. Věty otázek jsou volby
- * agenta k #171: návrh a kontrakt je nemají, server posílá jen odkazy. Popisky řádků srážky
- * rozhodl zakladatel 7. 11. 2026. „Uvolnit“, „Ještě počkat“, „Zapamatovat“ a „Zahodit“ jsou
- * z `CONTEXT.md`, věta o víkendu ze serveru (`WeekendRemindersContent`). „Poslat i tak“ a „Neposílat“
- * u stropu zpráv rozhodl zakladatel 7. 11. 2026, otázka za větou je volba agenta k #665 podle
- * `approval.resendAnyway`. „Otevřít místnost“ je z #547 a z plánu fází (fáze 3); návrh tu volbu nekreslí.
- * Co věty a volby říkají o tom, kdo čte, je v rodě jeho účtu („nabídla“, „Rozhodnu sama.“; bez rodu
- * dosavadní tvar), rozhodnutí zakladatele 11. 11. 2026 (#992).
+ * agenta k #171: návrh a kontrakt je nemají, server posílá jen odkazy. „Uvolnit“, „Ještě počkat“,
+ * „Zapamatovat“ a „Zahodit“ jsou z `CONTEXT.md`, věta o víkendu ze serveru (`WeekendRemindersContent`).
+ * „Poslat i tak“ a „Neposílat“ u stropu zpráv rozhodl zakladatel 7. 11. 2026, otázka za větou je
+ * volba agenta k #665 podle `approval.resendAnyway`. „Otevřít místnost“ je z #547 a z plánu fází (fáze 3); návrh tu volbu nekreslí.
+ * Co věty a volby říkají o tom, kdo čte, je v rodě jeho účtu (bez rodu dosavadní tvar), rozhodnutí
+ * zakladatele 11. 11. 2026 (#992).
  */
 export const proposalTexts = {
   /** Co řekne čtečka, když návrh přijde, až když je rozhovor otevřený. */

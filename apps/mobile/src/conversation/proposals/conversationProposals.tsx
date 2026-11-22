@@ -123,7 +123,7 @@ type Props = {
   readonly onOpenRoom: (roomId: string) => void;
   /** Odkaz na první prvek karty, který čtečka přečte: větu, a kde věta není, rám widgetu. */
   readonly anchor?: Ref<CardAnchor>;
-  /** Rod toho, kdo čte (#992): „jsi už nabídla“, „Rozhodnu sama.“; bez něj se mluví jako dosud. */
+  /** Rod toho, kdo čte (#992), pro věty a volby, které o čtenáři mluví; bez něj se mluví jako dosud. */
   readonly reader?: ReaderGender;
 };
 

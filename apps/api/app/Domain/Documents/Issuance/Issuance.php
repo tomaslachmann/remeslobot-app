@@ -16,6 +16,7 @@ use App\Support\Database\TransactionLock;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use LogicException;
 
 /**
  * Vystavení dokladu (CONTEXT: Vystavení; ADR 0003 a 0039): jediné místo, kde koncept dostane číslo, snapshot
@@ -44,6 +45,10 @@ final class Issuance
         }
         if (PriceBases::registered()->find($content->priceBasis) === null) {
             throw new Rejection('invalid_price_basis', 'Neznámý základ ceny dokladu.');
+        }
+        // Zlomek sekundy by sloupec `issued_at` neudržel a pečeť by se počítala z jiného okamžiku, než vrátí databáze.
+        if ($issuedAt->micro !== 0) {
+            throw new LogicException('Okamžik vystavení musí být na celé sekundy.');
         }
         $company = Company::current();
         $year = $company->timezone->localDate($issuedAt)->year;

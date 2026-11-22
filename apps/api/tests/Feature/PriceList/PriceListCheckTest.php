@@ -101,6 +101,15 @@ it('víc změněných položek je jedna otázka; táž položka na dvou řádcí
         ->and($twice->data['changes'])->toHaveCount(1);
 });
 
+it('táž položka s různou cenou z náhledu je v otázce s každou cenou zvlášť', function () {
+    PriceList::changePrice($this->company, $this->vinyl, 38000);
+
+    $result = PriceList::run($this->company, new AcceptPreviewedPrices([new PreviewedPrice($this->vinyl, 35000), new PreviewedPrice($this->vinyl, 36000)]));
+
+    expect($result->reason)->toBe('Ceník se změnil: Pokládka vinylu 350 → 380 Kč/m², Pokládka vinylu 360 → 380 Kč/m². Počítat novou cenou?')
+        ->and(array_column($result->data['changes'], 'previewed_unit_price'))->toBe([35000, 36000]);
+});
+
 it('položka, která v ceníku firmy není, je zastaralé a nic se nezapíše', function (Closure $id) {
     $gone = $id();
     $result = acceptBlock($this->company, [$this->vinyl => 35000, $gone => 35000]);

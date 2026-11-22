@@ -13,7 +13,9 @@ use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Tools\CallRiskTypes;
+use App\Domain\Assistant\Tools\ConditionalOffer;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\HardCap\HardCapReached;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffers;
@@ -30,8 +32,6 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
-use App\Domain\SpendingCap\Cap\SpendingCap;
-use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -56,9 +56,9 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *
  * Pojistky před odesláním ({@see refusal()}): nejvýš jedna zpráva na tah ({@see sent()}), stejná šablona témuž
  * zákazníkovi nejvýš jednou za den, nic v režimu „mluvím jen já“ (tah smí jen otázku a oznámení řemeslníkovi) a nic
- * nad tvrdým stropem útraty (zakladatel u #196). Nad tvrdým stropem se myslící tah nespustí (stráž podnětů); tahu,
- * který strop přejde uprostřed, se nástroj dál nabízí a odmítne ho až provedení. TODO(#196): nástroje tahu se dnes
- * nabízejí pevně podle režimu, filtr podle stavu stropu nemají.
+ * nad tvrdým stropem útraty (zakladatel u #196). Nad tvrdým stropem se myslící tah nad zákazníkem nespustí (stráž
+ * podnětů) a tahu, který začne nad ním, se nástroj nenabízí ({@see offered()}). Tah, který strop přejde uprostřed, má
+ * nástroje dál stejné ({@see ConditionalOffer}), proto zprávu odmítne až provedení.
  * „Jednou za den“ se čte bez zámku: dva souběžné tahy různých subjektů téhož zákazníka (místnost a zakázka) by v
  * krátkém okně mohly zařadit dvě stejné šablony; strop 3 zahájených zpráv denně platí i tak.
  *
@@ -66,7 +66,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *
  * @phpstan-import-type Focus from DossierSubject
  */
-final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free
+final readonly class SendCustomerTemplateTool implements CallRiskTypes, ConditionalOffer, Free
 {
     public const string NAME = 'send_customer_template';
 
@@ -142,6 +142,12 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free
         return null;
     }
 
+    /** Nad tvrdým stropem útraty se tahu nenabízí (zakladatel u #196); pod ním ano. */
+    public function offered(AssistantTurn $turn): bool
+    {
+        return ! HardCapReached::for($turn);
+    }
+
     /** Jen Hlídač; zákazníkovi v rozhovoru odpovídá `reply_customer` ({@see ReplyCustomerTool}). */
     public function modes(): array
     {
@@ -215,7 +221,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free
         if (CustomerStop::silent($room, allowedWhenSilent: false) !== null) {
             return self::SILENT;
         }
-        if (app(SpendingCap::class)->state($turn->companyId) === SpendingCapState::Hard) {
+        if (HardCapReached::for($turn)) {
             return self::OVER_CAP;
         }
         $today = (string) Company::current()->timezone->localDate(app(RoomTimeline::class)->clock());

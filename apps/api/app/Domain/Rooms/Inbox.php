@@ -35,7 +35,7 @@ use LogicException;
  * příkazy (agregát = jedna transakce, ADR 0038): `ResolveSender` u nového odesílatele
  * a {@see ReceiveMessage}, který kontroly pod zámkem zopakuje proti souběhu.
  *
- * Zprávu kanálu s karanténou ({@see QuarantinedChannel}: mail, SMS, sdílení) mezi kontrolou
+ * Zprávu kanálu s karanténou ({@see QuarantinedChannel}: mail, SMS, sdílení, portál) mezi kontrolou
  * a zápisem přečte karanténa ({@see Quarantine}) a výsledek se uloží u zprávy; tah ho dostane
  * vedle textu. Když karanténa selže, zpráva se uloží taky a tah ji dostane s příznakem.
  *

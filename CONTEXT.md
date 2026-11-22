@@ -487,7 +487,7 @@ _Kód_: Storefront
 _Avoid_: profil, vizitka, mini-web, poptávkový formulář
 
 **Kanál**:
-Cesta, kudy zpráva přišla nebo odešla: výloha, SMS, e-mail, telefon, nebo sdílení (řemeslník do místnosti vloží, co mu zákazník poslal jinudy).
+Cesta, kudy zpráva přišla nebo odešla: výloha, SMS, e-mail, telefon, sdílení (řemeslník do místnosti vloží, co mu zákazník poslal jinudy), nebo portál (dotaz „Mám dotaz“ ze stránky z osobního odkazu; do portálu se neodpovídá, odpověď jde kanálem, kterým autor naposledy psal jinudy, jinak SMS).
 _Kód_: Channel
 
 **Původ zprávy**:

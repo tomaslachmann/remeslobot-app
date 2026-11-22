@@ -6,12 +6,17 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
+use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Sources\Cue\CueSource;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\ReplyTurns;
@@ -21,6 +26,7 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
+use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
 
 /*
@@ -31,7 +37,8 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | Situace | Výsledek |
  * |---|---|
  * | myšlení po odpovědi řemeslníka předá jeho slova zákazníkovi | kontrola dostane podklad `tradesman_words` se slovy, otázkou a časem odpovědi; zpráva odejde bez další karty |
- * | řemeslník odpoví večer a myšlení běží až ráno | podklad nese den a čas odpovědi v pásmu firmy, ne čas zamyšlení |
+ * | řemeslník odpoví večer a myšlení běží až ráno | podklad nese den a čas odpovědi v pásmu firmy, ne čas zamyšlení; tutéž hodnotu má model ve složce |
+ * | otázka s příkazem, který po odpovědi neprošel (`failed`), slova na kartě má | myšlení se probudí, podklad `tradesman_words` se nedá |
  * | řemeslník ťukl na možnost z karty | podklad nese možnost i otázku, na kterou odpovídal |
  * | kontrola najde, co řemeslník neřekl | nic neodejde |
  * | další zamyšlení z jiného podnětu po téže odpovědi | podklad `tradesman_words` kontrola nedostane (odpověď z dřívějšího tahu oporou není) |
@@ -163,6 +170,31 @@ it('řemeslník odpoví večer a myšlení běží až ráno: podklad nese den a
 
     $model = relayThought($this->company, $this->room, [relayCall('Pan Hájek přijede v úterý 10. listopadu v osm.'), ReplyTurns::checkPasses()]);
 
-    expect(relayedWords($model))->toBe([['said' => 'Přijedu zítra v osm.', 'question' => 'Kdy můžeš k Novákům?', 'answered' => ['date' => '2026-11-09', 'weekday' => 'pondělí', 'time' => '21:00']]])
+    $answered = ['date' => '2026-11-09', 'weekday' => 'pondělí', 'time' => '21:00'];
+    $turnPrompt = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))[0];
+    expect(relayedWords($model))->toBe([['said' => 'Přijedu zítra v osm.', 'question' => 'Kdy můžeš k Novákům?', 'answered' => $answered]])
+        // Tutéž hodnotu má model ve složce u odpovědi, jinak by „zítra“ převedl podle chvíle zamyšlení.
+        ->and($turnPrompt->system)->toContain('"answered":'.json_encode($answered, JSON_UNESCAPED_UNICODE))
         ->and(RecordingOutbound::$sent)->toHaveCount(1);
+});
+
+it('otázka s příkazem, který po odpovědi neprošel: slova na kartě zůstala, ale podklad se nedá', function () {
+    // Poznámka od zákazníka z místnosti bez člověka: „Zapamatovat“ nemá ke komu zapsat, karta skončí `failed`.
+    $room = (string) Rooms::hiddenCall($this->company, 'call-1')->roomId;
+    $note = Proposals::id(Proposals::raise($this->company, 'question', ['kind' => 'customer_note', 'text' => 'Zvoňte dvakrát, máme psa.'], $room));
+    Turns::drainEvents();
+    expect(Proposals::answer($this->company, $this->tradesman, $note, ['option' => 'remember'])->ok())->toBeTrue();
+    Turns::drainEvents();
+
+    relayThought($this->company, $room, [ReplyTurns::silent()]);
+    $card = Proposals::load($this->company, $note);
+    $facts = CompanyContext::run($this->company->id, function () use ($room): array {
+        $turn = TurnRecord::query()->where('subject_id', $room)->where('mode', AssistantMode::Watcher)->sole()->turn();
+
+        return [AssistantCue::query()->where('turn_id', $turn->id)->count(), app(CueSource::class)->checkFacts($turn)];
+    });
+
+    expect($card->outcome)->toBe(SettlementOutcome::Failed)
+        ->and($card->answerWords())->toBe('remember')
+        ->and($facts)->toBe([1, []]);
 });

@@ -3,9 +3,9 @@
 namespace App\Domain\Assistant\Sources\Cue;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\Facts\TradesmanWords;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Sources\TurnSource;
-use App\Domain\Assistant\Sources\Words\TradesmanWords;
 use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\Subjects\ExistingSubject;
 use App\Domain\Assistant\Subjects\TurnInput;
@@ -15,6 +15,7 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Events\EventLog;
 use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 
@@ -115,11 +116,12 @@ final readonly class CueSource implements TurnSource
 
     /**
      * Slova řemeslníka z karet, jejichž odpověď tenhle tah probudila (#1281 A3): podněty tahu, jejichž zdrojem je
-     * vyřízení karty (#1178), dají podklad `tradesman_words` i s časem odpovědi, o který se opře zpráva zákazníkovi.
-     * Bára tak předá, co řemeslník odpověděl na otázku Hlídače, bez další karty (zakladatel 21. 11. 2026: „Předá to sama
-     * (Recommended)“). Slova nese jen odpověď na otázku (volba nebo vlastní text); schválení, zamítnutí ani stažení je
-     * nemají, proto se výsledek vyřízení zvlášť nečte a slova platí, i když navazující krok karty selhal: řemeslník
-     * je řekl. Podněty slité do porady se nepočítají, porada zákazníkovi nepíše.
+     * vyřízení karty odpovědí (`proposal.settled` s výsledkem `answered`, #1178), dají podklad `tradesman_words`
+     * i s časem odpovědi, o který se opře zpráva zákazníkovi. Bára tak předá, co řemeslník odpověděl na otázku Hlídače,
+     * bez další karty (zakladatel 21. 11. 2026: „Předá to sama (Recommended)“). Jen výsledek `answered`: otázka
+     * s příkazem, který po odpovědi neprošel (`failed`, třeba termín, který se kvůli kolizi nepodržel), slova na kartě
+     * má dál, ale systém je právě odmítl provést, takže oporou nejsou (review #1350 S1); stejné pravidlo má navazující
+     * tah v rozhovoru (`FollowUpTrigger::relayedNow()`). Podněty slité do porady se nepočítají, porada zákazníkovi nepíše.
      *
      * TODO(#1281): podklad platí jen v zamyšlení, které odpověď probudila. Když v něm zpráva neodejde (záloha tahu,
      * došly pokusy, přeověření ji stáhne), další zamyšlení odpověď vidí jen ve složce, kontrola ji zamítne a Hlídač se
@@ -130,7 +132,8 @@ final readonly class CueSource implements TurnSource
         $facts = [];
         foreach (AssistantCue::query()->where('turn_id', $turn->id)->orderBy('due_at')->orderBy('id')->get() as $cue) {
             $event = $this->events->findById($cue->source_ref);
-            $words = $event !== null && $event->is(ProposalSettled::class) ? $this->words->dated(Proposal::query()->find($event->aggregateId)) : null;
+            $answered = $event !== null && $event->is(ProposalSettled::class) && ($event->payload['outcome'] ?? null) === SettlementOutcome::Answered->value;
+            $words = $answered ? $this->words->dated(Proposal::query()->find($event->aggregateId)) : null;
             $facts = $words === null ? $facts : [...$facts, $words];
         }
 

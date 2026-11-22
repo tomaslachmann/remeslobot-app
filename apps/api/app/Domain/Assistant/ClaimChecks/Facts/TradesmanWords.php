@@ -1,12 +1,13 @@
 <?php
 
-namespace App\Domain\Assistant\Sources\Words;
+namespace App\Domain\Assistant\ClaimChecks\Facts;
 
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\RelayedAnswerType;
+use App\Support\Time\Timezone;
 
 /**
  * Podklad kontroly {@see ClaimCheck::TRADESMAN_WORDS} z odpovědi řemeslníka na kartu (#731, #1281): co řekl (`said`),
@@ -46,9 +47,23 @@ final readonly class TradesmanWords
     public function dated(?Proposal $proposal): ?array
     {
         $words = $this->of($proposal);
-        $at = $proposal?->answered_at?->setTimezone(TurnClock::timezone()->name);
+        $answered = $proposal === null ? null : self::answered($proposal, TurnClock::timezone());
 
-        return $words === null || $at === null ? $words : [...$words, 'content' => [...$words['content'], 'answered' => ['date' => $at->format('Y-m-d'), 'weekday' => TurnClock::weekday($at), 'time' => $at->format('H:i')]]];
+        return $words === null || $answered === null ? $words : [...$words, 'content' => [...$words['content'], 'answered' => $answered]];
+    }
+
+    /**
+     * Kdy řemeslník na kartu odpověděl, v pásmu `$timezone`: datum, den v týdnu česky a čas; `null`, když neodpověděl.
+     * Jedna hodnota pro kontrolu ({@see dated()}) i pro model, který zprávu píše (složka, `settled_cards`): podle ní
+     * model převede „zítra“ na den a kontrola převod posoudí (review #1350 L1).
+     *
+     * @return array{date: string, weekday: string, time: string}|null
+     */
+    public static function answered(Proposal $proposal, Timezone $timezone): ?array
+    {
+        $at = $proposal->answered_at?->setTimezone($timezone->name);
+
+        return $at === null ? null : ['date' => $at->format('Y-m-d'), 'weekday' => TurnClock::weekday($at), 'time' => $at->format('H:i')];
     }
 
     /** Na co se Bára ptala, jak to říká obsah karty ({@see RelayedAnswerType::plainQuestion()}); předání svou otázku nemá. */

@@ -3,6 +3,10 @@
 namespace App\Domain\Rules\Kinds\NeverInitiate;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
@@ -17,12 +21,17 @@ use App\Domain\Rules\Scopes\Role\RoleScopeType;
  * proti firemnímu „nikdy nezahajuj“, #259); platí ta konkrétnější ({@see RulesInEffect}).
  * Bez dohody nic nezakazuje.
  *
- * TODO(#260): oblast (`appointments`, `money`, `messages`) jako volitelný parametr a vynucení
- * v bráně nástrojů a `CustomerOutbox` (`agreement_forbids`).
+ * Volitelný parametr `area` (oblast samostatnosti, {@see TemplateArea}: `appointments`, `money`, `messages`) omezí
+ * dohodu na zprávy té oblasti („Tchánovi nikdy nepřipomínej“ = oblast zpráv); bez něj platí pro každou zahajovanou
+ * zprávu. Která dohoda pro zprávu rozhodne, říká {@see NeverInitiateRules}; vynucuje ji zastavení zprávy podle
+ * zákazníka (`CustomerStop`, kód `agreement_forbids`) při zařazení, převzetí i v pojistce myšlení.
  */
 final readonly class NeverInitiateKind implements RuleKind
 {
     public const string NAME = 'never_initiate';
+
+    /** Oblasti, na které jde dohodu omezit (#260). */
+    public const array AREAS = [AppointmentsArea::NAME, MoneyArea::NAME, MessagesArea::NAME];
 
     public function name(): string
     {
@@ -41,11 +50,14 @@ final readonly class NeverInitiateKind implements RuleKind
 
     public function params(array $params): array
     {
-        if (array_keys($params) !== ['forbids'] || ! is_bool($params['forbids'])) {
-            throw new Rejection('invalid_rule_params', 'Dohoda „nikdy nezahajuj“ potřebuje jen `forbids` (ano/ne).');
+        $keys = array_keys($params);
+        sort($keys);
+        $area = $params['area'] ?? null;
+        if (! in_array($keys, [['forbids'], ['area', 'forbids']], true) || ! is_bool($params['forbids']) || ($area !== null && ! in_array($area, self::AREAS, true))) {
+            throw new Rejection('invalid_rule_params', 'Dohoda „nikdy nezahajuj“ potřebuje `forbids` (ano/ne) a volitelně `area` ('.implode(', ', self::AREAS).').');
         }
 
-        return ['forbids' => $params['forbids']];
+        return $area === null ? ['forbids' => $params['forbids']] : ['forbids' => $params['forbids'], 'area' => $area];
     }
 
     public function fallback(): ?string
@@ -62,6 +74,7 @@ final readonly class NeverInitiateKind implements RuleKind
     /** TODO(#260): text zatím nikdo nečte, do modelu půjde s katalogem vynucených druhů v `propose_rule`. */
     public function guide(): string
     {
-        return 'Zákaz, abys na rozsahu sama zahajovala zprávy zákazníkům (forbids true), nebo jeho zrušení pro konkrétnější rozsah (forbids false).';
+        return 'Zákaz, abys na rozsahu sama zahajovala zprávy zákazníkům (forbids true), nebo jeho zrušení pro konkrétnější rozsah (forbids false); '
+            .'volitelně jen v jedné oblasti (area: '.implode(', ', self::AREAS).').';
     }
 }

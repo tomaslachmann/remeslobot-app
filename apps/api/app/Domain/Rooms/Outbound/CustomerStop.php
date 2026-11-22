@@ -4,7 +4,11 @@ namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
+use App\Domain\Rules\RuleTarget;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
@@ -19,11 +23,12 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *   se stáhne s otázkou téhož jména; převzetí ho kontroluje až po přeověření, ať se kartou nestane zpráva,
  *   kterou by přeověření tiše zahodilo.
  *
- * Zákaz má přednost: šablona předání, kterou režim pouští, zákazníkovi se zákazem neodejde. Místnost bez člověka
- * (skryté číslo) nastavení nemá.
+ * - dohoda „nikdy nezahajuj“ (#260, {@see self::agreement()}): zahajovanou zprávu, kterou platná dohoda pro zákazníka
+ *   zakazuje, zákazník nedostane; kód {@see ClaimMessage::AGREEMENT_FORBIDS}, bez otázky řemeslníkovi (dohodu dal on).
+ *   Převzetí ji kontroluje hned po zákazu kontaktu, ať se řemeslník na zprávu, která odejít nemůže, neptá.
  *
- * TODO(#260): dohoda „nikdy nezahajuj“ (`never_initiate`) se má vynutit tady, vedle zákazu kontaktu, ať je zastavení
- * zprávy podle zákazníka na jednom místě.
+ * Zákaz má přednost: šablona předání, kterou režim pouští, zákazníkovi se zákazem neodejde. Místnost bez člověka
+ * (skryté číslo) nastavení nemá; dohodu pro celou firmu ano.
  */
 final readonly class CustomerStop
 {
@@ -33,16 +38,18 @@ final readonly class CustomerStop
         /** Modul otázky řemeslníkovi, kterou stažení zakládá, nebo `null`. */
         public ?string $ask,
         public string $text,
+        /** Kanonická věta dohody „nikdy nezahajuj“, která zprávu zastavila, nebo `null`. */
+        public ?string $sentence = null,
     ) {}
 
     /**
-     * Obě pravidla pro zařazení, zákaz první.
+     * Všechna pravidla pro zařazení, zákaz první; `$template` je šablona zprávy, nebo `null`.
      *
      * @throws ModelNotFoundException
      */
-    public static function of(string $roomId, MessageOrigin $origin, bool $allowedWhenSilent): ?self
+    public static function of(string $roomId, MessageOrigin $origin, bool $allowedWhenSilent, ?string $template): ?self
     {
-        return self::refusal($roomId, $origin) ?? self::silent($roomId, $allowedWhenSilent);
+        return self::refusal($roomId, $origin) ?? self::agreement($roomId, $origin, $template) ?? self::silent($roomId, $allowedWhenSilent);
     }
 
     /** @throws ModelNotFoundException */
@@ -51,6 +58,26 @@ final readonly class CustomerStop
         return $origin->stoppedByContactRefusal() && RoomCustomer::refused($roomId)
             ? new self(ClaimMessage::CONTACT_REFUSED, null, 'Zákazník nechce, aby mu parťák sám psal: odpoví mu, jen když napíše nebo zavolá sám.')
             : null;
+    }
+
+    /**
+     * Dohoda „nikdy nezahajuj“ pro zákazníka místnosti (#260). Týká se jen zprávy, kterou parťák zahajuje: té, kterou
+     * počítá strop zahajovaných zpráv ({@see MessageOrigin::countsTowardLimit()}); odpověď, předání a zprávu řemeslníka
+     * nedrží. Oblast zprávy je oblast její šablony (`$template`, {@see TemplateArea}); zpráva bez šablony (vlastní text
+     * po kontrole), neutrální šablona a šablona, kterou registr nezná (zpráva zařazená před jejím odebráním), oblast
+     * nemají: drží je jen dohoda bez oblasti a převzetí kvůli nim nespadne.
+     *
+     * @throws ModelNotFoundException
+     */
+    public static function agreement(string $roomId, MessageOrigin $origin, ?string $template): ?self
+    {
+        if (! $origin->countsTowardLimit()) {
+            return null;
+        }
+        $area = $template === null ? null : app(MessageTemplates::class)->find($template)?->area();
+        $forbidding = app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer(RoomCustomer::person($roomId)), $area === null ? null : (new $area)->name());
+
+        return $forbidding === null ? null : new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$forbidding->sentence}", $forbidding->sentence);
     }
 
     /** @throws ModelNotFoundException */

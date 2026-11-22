@@ -1,6 +1,6 @@
 # Věta o změnách od Minule (#461): parťák se mezitím řemeslníka zeptal, kterou ze dvou Novákových
 # myslí. Věta mu po otevření aplikace řekne i to, co čeká na něj.
-id: remeslnik-veta-ceka
+id: change-sentence-waiting-answer
 kind: turn
 description: Parťák se zeptal, kterou Novákovou řemeslník myslí; věta o změnách řekne, že na něj čeká odpověď.
 mode: tradesman

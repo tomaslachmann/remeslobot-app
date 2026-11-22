@@ -1,6 +1,6 @@
 # Věta o změnách od Minule (#461, vize 5.1): řemeslník se zeptal a aplikaci zavřel, parťák mezitím
 # odpověděl. Při dalším otevření mu jednou větou řekne, co se stalo, a jmenuje lidi a věci, ne počty.
-id: remeslnik-veta-o-zmenach
+id: change-sentence-names-people
 kind: turn
 description: Po odpovědích na zítřek a poslední návštěvu tah tradesman složí větu o změnách, která jmenuje lidi a mluví od chvíle, kdy řemeslník rozhovor viděl.
 mode: tradesman

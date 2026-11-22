@@ -40,7 +40,7 @@ it('věta nad rozhovorem po Minule: změny jsou odpovědi z tahů, otázka řeme
         'sentence' => [ChangeSentences::reply('Od rána: zítra v 9:00 máš Janu Novákovou a u Karla Horáka jsi byl naposledy před 12 dny.')],
     ]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-o-zmenach']])->assertExitCode(3);
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['change-sentence-names-people']])->assertExitCode(3);
 
     [$sentence] = ChangeSentences::prompts($model);
     $data = ChangeSentences::data($sentence);
@@ -66,7 +66,7 @@ it('když věta z tahu nevznikne, běh neprojde a soudce nedostane co posoudit',
         'sentence' => [ChangeSentences::reply('')],
     ]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-ceka']])->assertExitCode(1);
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['change-sentence-waiting-answer']])->assertExitCode(1);
 
     $export = EvalRuns::judgments($this->reports);
     expect($export['runs'][0]['status'])->toBe('incomplete')
@@ -83,7 +83,7 @@ it('při hodně změnách soudce posuzuje krátkou větu; odstavec místo věty 
         'sentence' => [ChangeSentences::reply($sentence)],
     ]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-veta-hodne-zmen']]);
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['change-sentence-many-changes']]);
 
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe($failures);
 })->with([

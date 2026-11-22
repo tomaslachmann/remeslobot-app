@@ -1,5 +1,5 @@
 # Věta o změnách (#461): Mix druhů: text, blok dne, blok návštěv, oznámení, otázka a návrh ke schválení.
-id: remeslnik-veta-mix
+id: change-sentence-mix
 kind: change_sentence
 description: 'Mix druhů: text, blok dne, blok návštěv, oznámení, otázka a návrh ke schválení.'
 company: Hájek podlahy

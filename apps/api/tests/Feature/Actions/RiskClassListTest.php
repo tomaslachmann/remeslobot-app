@@ -115,10 +115,13 @@ function approvedActionClasses(): array
         'App\Domain\Jobs\Actions\SetJobSite' => $free,
         // Paměť (#284, zakladatel 9. 11. 2026: „Schvaluji (Recommended)“): drobnosti zapíše a zapomene, kdo jedná za řemeslníka; zákazník nikdy.
         'App\Domain\Memories\Actions\ForgetMemory' => ['customer_never', 'free_for_user'],
-        'App\Domain\Memories\Actions\RememberMemory' => ['customer_never', 'free_for_user'],
+        // Drobnost si parťák zapíše sám i v myšlení; odkaz zákazníka odmítne akce (zakladatel 21. 11. 2026, #1221: „Hranice jinde, akce volná (Recommended)“).
+        'App\Domain\Memories\Actions\RememberMemory' => $free,
         'App\Domain\People\Actions\AddPersonIdentifier' => $people,
         'App\Domain\People\Actions\AddPersonRole' => $people,
         'App\Domain\People\Actions\CreatePerson' => $people,
+        // Sloučení lidí (#1110, #240): vždy potvrzení řemeslníka, zákazník nikdy.
+        'App\Domain\People\Actions\MergePersons' => ['always_confirm', 'customer_never'],
         'App\Domain\People\Actions\NamePerson' => $people,
         'App\Domain\People\Actions\RecordPersonNameForms' => $people,
         // Jméno a kontakt z výlohy (#804): neověřené, nikam se nespojí ani nepošle.
@@ -145,6 +148,11 @@ function approvedActionClasses(): array
         // Nahrazení čekající otázky (#397) spojuje dvě volné akce, bez dopadu ven.
         'App\Domain\Proposals\Actions\SupersedeProposal' => $free,
         'App\Domain\Proposals\Actions\WithdrawProposal' => $free,
+        // Nabídka (#273): koncept bez dopadu ven jako data uživatele; odeslání je závazek na povolení,
+        // vždy s podpisem zařízení, který povolení nenahradí (zakladatel 21. 11. 2026: „Podpis vždy“).
+        'App\Domain\Quotes\Actions\CreateQuote' => $people,
+        'App\Domain\Quotes\Actions\EditQuote' => $people,
+        'App\Domain\Quotes\Actions\SendQuote' => $settings,
         'App\Domain\Rooms\Actions\AssignRoom' => ['always_confirm', 'customer_never'],
         'App\Domain\Rooms\Actions\ReceiveMessage' => $free,
         // Ukázková místnost pro demo:seed (#1187): jako ukázkový kalendář; zapisuje jen systém.

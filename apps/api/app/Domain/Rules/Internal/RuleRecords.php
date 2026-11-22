@@ -13,6 +13,7 @@ use App\Domain\Rules\RuleState;
 use App\Domain\Rules\RuleVersion;
 use App\Support\Database\TransactionLock;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -65,13 +66,57 @@ final class RuleRecords
         }
         self::refuseConflict($draft, $now, $old->id);
 
+        return self::replace($context, $rule, $old, $draft, $now);
+    }
+
+    /**
+     * Přesune platnou verzi na jiný rozsah (sloučení lidí, #1111): ukončí ji a založí novou verzi téže
+     * dohody s rozsahem z `$draft`. Verze zůstávají neměnné. Platí-li na cílovém rozsahu vynucená
+     * dohoda stejného druhu se stejnými parametry, verze se jen ukončí a platí ta cílová. S jinými
+     * parametry je to `merge_rule_conflict` a transakce akce se celá vrátí; `EXCLUDE` je pojistka.
+     * TODO(#295): až půjde dohodu vypnout, má odmítnutí nabídnout i vypnutí jedné z dohod.
+     *
+     * @throws Rejection `rule_version_not_current`, `merge_rule_conflict`
+     */
+    public static function move(ActionContext $context, RuleVersion $old, RuleDraft $draft): void
+    {
+        $now = CarbonImmutable::now();
+        $rule = LockedAggregate::find(Rule::class, $old->rule_id);
+        self::lockScope($context, $draft);
+
+        if ($rule->state !== RuleState::Active || ! self::open($old->id)) {
+            throw new Rejection('rule_version_not_current', 'Dohoda jednoho z lidí se mezitím změnila. Zkus je sloučit znovu.');
+        }
+        $conflicting = self::conflicting($draft, $now, null)?->selectRaw('params = ?::jsonb as same', [$old->params])->first();
+        if ($conflicting === null) {
+            self::replace($context, $rule, $old, $draft, $now);
+
+            return;
+        }
+        if ($conflicting->same !== true) {
+            throw new Rejection('merge_rule_conflict', 'Oba mají vlastní dohodu stejného druhu s jiným nastavením. Uprav jednu tak, ať jsou stejné, a slouč znovu.', ['kind' => $old->kind]);
+        }
+        // TODO(#295): dohoda sloučeného tu zůstane `active` bez platné verze; stav nebo událost ukončení přijde s vypínačem.
+        self::end($rule, $old, $now);
+    }
+
+    /**
+     * @return array{rule_id: string, rule_version_id: string, version: int}
+     */
+    private static function replace(ActionContext $context, Rule $rule, RuleVersion $old, RuleDraft $draft, CarbonImmutable $now): array
+    {
+        self::end($rule, $old, $now);
+
+        return self::insert($context, $rule, $draft, $now, $old->id);
+    }
+
+    private static function end(Rule $rule, RuleVersion $old, CarbonImmutable $now): void
+    {
         DB::update(
             "update rule_versions set valid_during = tstzrange(lower(valid_during), ?, '[)'), updated_at = now() where id = ?",
             [$now->toIso8601ZuluString('microsecond'), $old->id],
         );
         AggregateVersion::advance($rule, $rule->version);
-
-        return self::insert($context, $rule, $draft, $now, $old->id);
     }
 
     /**
@@ -116,16 +161,7 @@ final class RuleRecords
      */
     private static function refuseConflict(RuleDraft $draft, CarbonImmutable $now, ?string $superseded): void
     {
-        if (! $draft->kind->enforced()) {
-            return;
-        }
-        $conflicting = DB::table('rule_versions')
-            ->where('kind', $draft->kind->name())
-            ->where('scope_type', $draft->scopeType)
-            ->where('scope_id', $draft->scopeId)
-            ->whereRaw("valid_during && tstzrange(?, null, '[)')", [$now->toIso8601ZuluString('microsecond')])
-            ->when($superseded !== null, fn ($query) => $query->where('id', '<>', $superseded))
-            ->value('id');
+        $conflicting = self::conflicting($draft, $now, $superseded)?->value('id');
 
         if (is_string($conflicting)) {
             throw new Rejection(
@@ -134,6 +170,24 @@ final class RuleRecords
                 ['conflicting_rule_version_id' => $conflicting],
             );
         }
+    }
+
+    /**
+     * Dotaz na vynucenou verzi téhož druhu, která na rozsahu návrhu platí od `$now` dál; u volného
+     * druhu `null`, ty se můžou překrývat.
+     */
+    private static function conflicting(RuleDraft $draft, CarbonImmutable $now, ?string $superseded): ?Builder
+    {
+        if (! $draft->kind->enforced()) {
+            return null;
+        }
+
+        return DB::table('rule_versions')
+            ->where('kind', $draft->kind->name())
+            ->where('scope_type', $draft->scopeType)
+            ->where('scope_id', $draft->scopeId)
+            ->whereRaw("valid_during && tstzrange(?, null, '[)')", [$now->toIso8601ZuluString('microsecond')])
+            ->when($superseded !== null, fn ($query) => $query->where('id', '<>', $superseded));
     }
 
     private static function open(string $versionId): bool

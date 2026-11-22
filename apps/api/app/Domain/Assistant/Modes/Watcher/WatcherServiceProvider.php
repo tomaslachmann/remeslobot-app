@@ -18,13 +18,13 @@ use App\Domain\Assistant\Context\Dossier\Subjects\Company\CompanyDossier;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
 use App\Domain\Assistant\Context\Dossier\Subjects\Job\JobDossier;
 use App\Domain\Assistant\Context\Dossier\Subjects\Room\RoomDossier;
+use App\Domain\Assistant\Modes\Watcher\Cards\DailyCardCap;
 use App\Domain\Assistant\Modes\Watcher\Cues\CuesCommand;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueTrigger;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueRecorded;
 use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueUpdated;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\ClosedSubject\ClosedSubjectGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CompanyDailyCap\CompanyDailyCapGuard;
-use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CompanyDailyCards\CompanyDailyCardsGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuards;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CustomerStep\CustomerStepGuard;
@@ -41,6 +41,7 @@ use App\Domain\Assistant\Modes\Watcher\Resends\UnjudgedResendNotice;
 use App\Domain\Assistant\Tools\ResendJudgment\Resend\ResendMessageTool;
 use App\Domain\Assistant\Tools\ResendJudgment\Withdraw\WithdrawMessageTool;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Proposals\TurnCardCap;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -64,7 +65,7 @@ final class WatcherServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->when(CueTrigger::class)->needs('$preparations')->giveTagged(self::CUE_PREPARATIONS);
-        $this->app->tag([ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, EveningBriefingGuard::class, SpendingCapGuard::class, SoftCapBatchGuard::class, CompanyDailyCapGuard::class, CompanyDailyCardsGuard::class, SubjectDailyCapGuard::class, CustomerStepGuard::class], self::CUE_GUARDS);
+        $this->app->tag([ClosedSubjectGuard::class, ReducedModeGuard::class, MissedBriefingGuard::class, EveningBriefingGuard::class, SpendingCapGuard::class, SoftCapBatchGuard::class, CompanyDailyCapGuard::class, SubjectDailyCapGuard::class, CustomerStepGuard::class], self::CUE_GUARDS);
         CueGuards::bind($this->app, self::CUE_GUARDS);
         // Složka myslícího tahu: subjekty a zdroje otevřených věcí; konstanty registrů zůstávají u modulu tahu.
         $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], AssistantServiceProvider::DOSSIER_SUBJECTS);
@@ -74,6 +75,7 @@ final class WatcherServiceProvider extends ServiceProvider
         $this->app->tag([CardResults::class, AnsweredCustomerQuestions::class], self::OBSERVATIONS);
         Observations::bind($this->app, self::OBSERVATIONS);
         $this->app->bind(DossierDecisions::class, StoredDossierDecisions::class);
+        $this->app->bind(TurnCardCap::class, DailyCardCap::class);
         $this->app->tag([ResendMessageTool::class, WithdrawMessageTool::class], AssistantServiceProvider::TOOLS);
 
         $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class], EventsServiceProvider::CONSUMERS);

@@ -8,6 +8,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueDropReason;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
+use App\Domain\Assistant\Modes\Watcher\Cues\Events\CueUpdated;
 use App\Domain\Company\Company;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Config;
@@ -37,6 +38,21 @@ final readonly class CueVerdict
     public static function mergeInto(RecordCue $briefing): self
     {
         return new self(['status' => CueStatus::Merged], $briefing);
+    }
+
+    /**
+     * Zapíše verdikt do podnětu a událost o tom, kdo rozhodl (`$by`: stráž, nebo strop karet u odmítnuté karty, #248).
+     *
+     * @throws Rejection
+     */
+    public function settle(AssistantCue $cue, ActionContext $context, string $by): void
+    {
+        $this->apply($cue, $context);
+        $context->record(CueUpdated::class, $cue->id, [
+            'target_type' => $cue->subject_type, 'target_id' => $cue->subject_id,
+            'status' => $cue->status->value, 'turn_id' => null, 'guard' => $by,
+            'drop_reason' => $cue->drop_reason?->value, 'merged_into' => $cue->merged_into,
+        ]);
     }
 
     /**

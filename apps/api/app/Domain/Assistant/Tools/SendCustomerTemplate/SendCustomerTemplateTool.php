@@ -12,7 +12,9 @@ use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Tools\CallRiskTypes;
+use App\Domain\Assistant\Tools\ConditionalOffer;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\HardCap\HardCapReached;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
@@ -59,16 +61,17 @@ use Carbon\CarbonImmutable;
  * kartu i schválení.
  *
  * Pojistky před odesláním: nejvýš jedna zpráva nebo karta na tah ({@see already()}), ostatní ({@see TemplateGuards})
- * stejná šablona jednou za den i proti čekající kartě, nic v režimu „mluvím jen já“ a nic nad tvrdým stropem útraty. Nad tvrdým stropem se myslící tah
- * nespustí (stráž podnětů); tahu, který strop přejde uprostřed, se nástroj dál nabízí a odmítne ho až provedení.
- * TODO(#196): nástroje tahu se dnes nabízejí pevně podle režimu, filtr podle stavu stropu nemají.
+ * stejná šablona jednou za den i proti čekající kartě, nic v režimu „mluvím jen já“ (tah smí jen otázku a oznámení
+ * řemeslníkovi) a nic nad tvrdým stropem útraty (zakladatel u #196). Nad tvrdým stropem se myslící tah nad zákazníkem
+ * nespustí (stráž podnětů) a tahu, který začne nad ním, se nástroj nenabízí ({@see offered()}). Tah, který strop přejde
+ * uprostřed, má nástroje dál stejné ({@see ConditionalOffer}), proto zprávu i kartu odmítne až provedení.
  *
  * TODO(#746): popis nástroje a instrukce Hlídače (i věta o šablonách, které něco potvrzují, #227) jsou nový text
  * pro model, eval případ chybí; mezi nimi „po kartě se šablonou se na totéž už neptá `ask_for_decision`“ (review #1314 L3).
  *
  * @phpstan-import-type Focus from DossierSubject
  */
-final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free
+final readonly class SendCustomerTemplateTool implements CallRiskTypes, ConditionalOffer, Free
 {
     public const string NAME = 'send_customer_template';
 
@@ -156,6 +159,12 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free
             $this->personas->of($turn->companyId)->gender->pick(...self::CARD),
             CustomerReplyCommand::call(InitiatedBy::Assistant, ['text' => $draft['text'], 'template' => $offer->name(), 'ids' => $ids], null, TemplateReply::NAME),
         );
+    }
+
+    /** Nad tvrdým stropem útraty se tahu nenabízí (zakladatel u #196); pod ním ano. */
+    public function offered(AssistantTurn $turn): bool
+    {
+        return ! HardCapReached::for($turn);
     }
 
     /** Jen Hlídač; zákazníkovi v rozhovoru odpovídá `reply_customer` ({@see ReplyCustomerTool}). */

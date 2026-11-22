@@ -428,12 +428,12 @@ it('prázdné replaces nic neopravuje: paměť se uloží jako nová', function 
         ->and(array_column(storedMemories($scene->company), 'supersedes_id'))->toBe([null]);
 });
 
-it('riziko nese zápis paměti: za řemeslníka bez potvrzení, zákazník nikdy', function () {
+it('riziko nese zápis paměti: drobnost bez potvrzení, i v myšlení; režim zákazník nástroj nemá (#1221)', function () {
     $tool = app(TurnTools::class)->get(RememberTool::NAME);
 
     expect($tool->riskType())->toBe(RememberMemory::class)
-        ->and(ToolClasses::of($tool))->toBe('forbidden_for_customer')
-        ->and($tool->modes())->toBe([AssistantMode::Tradesman]);
+        ->and(ToolClasses::of($tool))->toBe('write_internal')
+        ->and($tool->modes())->toBe([AssistantMode::Tradesman, AssistantMode::Watcher]);
 });
 
 it('obnovený tah po zapomenutí vrátí původní výsledek a nic nezapíše znovu', function () {

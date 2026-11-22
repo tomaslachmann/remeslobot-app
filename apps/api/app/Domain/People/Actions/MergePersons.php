@@ -67,10 +67,11 @@ final readonly class MergePersons implements Action, AlwaysConfirm, ConcernsCust
             throw new Rejection('person_already_merged', 'Jeden z lidí už je sloučený.');
         }
 
+        // Řádek sloučení vzniká před kroky: krok na něj smí odkázat jako na původ (dohody, #1111).
+        PersonMerge::query()->create(['from_person_id' => $fromId, 'into_person_id' => $intoId, 'merged_by' => $context->actor->id]);
         foreach (app(MergeSteps::class)->all() as $step) {
             $step->merge($context, $from, $into);
         }
-        PersonMerge::query()->create(['from_person_id' => $fromId, 'into_person_id' => $intoId, 'merged_by' => $context->actor->id]);
         AggregateVersion::advance($from, $from->version);
         AggregateVersion::advance($into, $into->version);
         $context->record(PersonsMerged::class, $intoId, ['from_person_id' => $fromId]);

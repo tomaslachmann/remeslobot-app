@@ -170,7 +170,7 @@ it('zpráva zákazníka po posledním vstupu tahu do customer_said nepatří: ta
     Rooms::sms($this->scene->company, '777123456', 'A ještě bych chtěl slevu 10 %.');
     $turn = new AssistantTurn((string) Str::uuid7(), $this->scene->company->id, AssistantMode::Customer, RoomSubject::NAME, $room, null, $last, 'test-1', CarbonImmutable::now());
 
-    expect(array_column(app(CheckFacts::class)->customerSaid($turn), 'body'))->toBe(['Dobrý den, kape mi baterie.', VERDICT_VINYL, 'Na Lidické, druhé patro.']);
+    expect(array_column(app(CheckFacts::class)->customerSaidIn($turn, $room), 'body'))->toBe(['Dobrý den, kape mi baterie.', VERDICT_VINYL, 'Na Lidické, druhé patro.']);
 });
 
 it('pohled do kalendáře, který skončil chybou, podklad calendar_checked nedá', function () {

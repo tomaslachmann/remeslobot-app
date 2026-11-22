@@ -24,6 +24,9 @@ final readonly class StorefrontReplies
      * Jen potvrzeně odeslané zprávy navázané na vstup téže relace výlohy. Přesměrování místnosti
      * nepřebíráme. Kurzor je pozice logu, aby později odeslaná starší zpráva nebyla přeskočena.
      *
+     * TODO(#1113): relace výlohy sloučeného člověka (#1112) jde přes sloučení: místnost výsledného místo
+     * `roomIdOfPerson(sloučený)`, který po přesměrování nic nevrátí, a vstupy podle autora výsledného.
+     *
      * @return array{room_id: string|null, messages: list<array{id: string, text: string, cursor: string, author: array{kind: 'assistant'|'tradesman', name: string}}>}
      */
     public function since(string $companyId, string $session, string $after): array

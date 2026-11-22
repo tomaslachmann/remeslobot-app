@@ -1,0 +1,75 @@
+<?php
+
+namespace App\Domain\Drawer\Sections\Agreements;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
+use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
+use App\Domain\Drawer\Records\RecordKinds;
+use App\Domain\Drawer\Records\RecordPage;
+use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
+use App\Domain\Proposals\OpenProposal;
+use App\Domain\Proposals\Proposals;
+use App\Domain\Rules\Book\RuleBook;
+use LogicException;
+
+/**
+ * Obsah přihrádky Dohody (#295, návrh 33): jediné místo, kde řemeslník vidí, co smí Bára sama, čím se řídí a co se
+ * naučila. Nic vlastního neukládá, skládá čtecí modely vlastníků: dohody z {@see RuleBook}, paměť z druhu záznamu
+ * `memories` (stejné řádky a stejná hranice jako výpis záznamů), čekající návrhy dohod z {@see Proposals}.
+ * Čte ve firmě z `CompanyContext::run()` volajícího a za uživatele z `UserContext`.
+ *
+ * TODO(#596): po zavedení rolí omezit dohody s rozsahem člověk a zakázka (popisek nese jméno a kontakt zákazníka);
+ * člen vidí jen své zakázky.
+ */
+final readonly class Agreements
+{
+    /** Kolik pamětí oddíl „Co se naučila“ ukáže hned; další stránky čte výpis záznamů druhu `memories`. */
+    public const int LEARNED_LIMIT = 20;
+
+    public function __construct(
+        private RuleBook $rules,
+        private RecordKinds $kinds,
+        private Proposals $proposals,
+    ) {}
+
+    public function overview(Actor $actor): AgreementsOverview
+    {
+        return new AgreementsOverview(
+            // TODO(#58): samostatnost po oblastech; do té doby žádná oblast povolená není a Bára se vždy zeptá.
+            autonomy: [],
+            rules: $this->rules->entries(),
+            learned: $this->learned($actor),
+            waiting: $this->waiting(),
+            fixedBoundaries: FixedBoundaries::all(),
+        );
+    }
+
+    /** Údaj na dlaždici přihrádky: kolik dohod teď platí. */
+    public function count(): int
+    {
+        return $this->rules->count();
+    }
+
+    private function learned(Actor $actor): RecordPage
+    {
+        try {
+            return $this->kinds->list($this->kinds->query(MemoriesRecordKind::NAME, newestFirst: true, limit: self::LEARNED_LIMIT), $actor);
+        } catch (Rejection $rejection) {
+            // Druh i řazení jsou z kódu, ne ze vstupu: odmítnutí tu je chyba, ne odpověď řemeslníkovi.
+            throw new LogicException('Přihrádka Dohody nepřečetla paměť: '.$rejection->getMessage(), previous: $rejection);
+        }
+    }
+
+    /**
+     * Čekající návrhy dohod (`agree_rule` z věty řemeslníka, #261), které čtenář vidí. Výběr podle druhu
+     * dělá modul návrhů ({@see Proposals::waiting()}), text se nečte.
+     * TODO(#193): návrhy dohod z porady (z pozorování, třeba změna ceníku) přibudou s poradou.
+     *
+     * @return list<OpenProposal>
+     */
+    private function waiting(): array
+    {
+        return $this->proposals->waiting(kind: AgreeRuleCommand::NAME);
+    }
+}

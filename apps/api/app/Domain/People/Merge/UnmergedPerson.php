@@ -44,6 +44,18 @@ final class UnmergedPerson
     }
 
     /**
+     * Člověk bez zámku, sloučený odmítnutý: jen tam, kde akce o sloučení ví už z jiného zámku, a zámek člověka by
+     * tak jen obrátil pořadí „člověk před místností“. Místnost sloučeného přesměrovává jen sloučení pod zámkem téže
+     * místnosti, takže po jejím zámku je sloučení potvrzené (`UnassignRoom`).
+     *
+     * @throws Rejection
+     */
+    public static function find(string $personId): Person
+    {
+        return self::unmerged(AggregateLookup::find(Person::class, $personId));
+    }
+
+    /**
      * Výsledný člověk pro záznam o tom, co už se stalo (nabídka v odeslané zprávě): sloučeného
      * přesměruje, neodmítne. Zamkne `FOR SHARE` člověka z ID a pak konec viditelné cesty sloučení
      * ({@see PersonMerge::currentId()}); mezilehlé lidi nezamyká, jsou už sloučení a nic se na nich

@@ -89,12 +89,14 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         // s nabídkou zamyká člověka i v `RecordTimeOffers`; bez zámku tady by držela místnost a čekala na člověka, zatímco
         // sloučení drží člověka a čeká na místnost. Sloučeného zákazníka zpráva neodmítne, vede za ním na výsledného.
         $customer = RoomCustomer::of($room->id);
-        if ($customer !== null) {
-            UnmergedPerson::shareCurrent($customer);
-        }
+        $locked = $customer === null ? null : UnmergedPerson::shareCurrent($customer)->id;
         RoomRecords::lock($context, $room);
         $room->refresh();
         $room = RoomRecords::lockCurrent($context, $room);
+        // Přiřazení místnosti bez člověka mezi čtením zákazníka a zámkem: člověk by se zamykal až po místnosti.
+        if ($room->person_id !== $locked) {
+            throw new Rejection(RefuseOutbound::ROOM_ASSIGNED, 'Místnost mezitím dostala člověka, odpověď neodejde.');
+        }
 
         // Pod zámkem místnosti: vrácení je buď hotové a odpověď tahu, který předběhlo, neodejde, nebo počká na ni (#692).
         $turnId = TurnKey::turnId($this->idempotencyKey);

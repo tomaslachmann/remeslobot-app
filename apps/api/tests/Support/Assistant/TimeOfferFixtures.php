@@ -2,7 +2,10 @@
 
 namespace Tests\Support\Assistant;
 
+use App\Domain\Ai\FakeModel;
 use App\Domain\Appointments\Offers\RecordTimeOffers;
+use App\Domain\Assistant\Script\Script;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
@@ -33,5 +36,27 @@ final class TimeOfferFixtures
         CompanyActions::run($scene->company, new RecordTimeOffers($scene->customerId, $message, CarbonImmutable::now()->toIso8601String(), self::rows($scene, $during, $kind, $workerId)));
 
         return $message;
+    }
+
+    /**
+     * Bára v tahu nabídne první čas ze scénáře (hodiny scénáře přibité {@see ScriptClock}); vrátí místnost a nabídnutý
+     * čas.
+     *
+     * @return array{0: string, 1: TimeRange}
+     */
+    public static function offerInTurn(Appointments $scene): array
+    {
+        $room = HoldTurns::room($scene);
+        $slot = app(Script::class)->for($scene->company->id, $scene->customerId, 'sms', Appointments::at('2026-11-09 10:00'))->slots[1];
+        FakeModel::swap([ReplyTurns::call('Můžu {claim:1}.', [['kind' => 'slot', 'slot_id' => $slot->id]]), ReplyTurns::checkPasses()]);
+        Turns::run($scene->company, $room);
+
+        return [$room, $slot->during];
+    }
+
+    /** Poslední karta ke schválení firmy scény. */
+    public static function approvalCard(Appointments $scene): string
+    {
+        return (string) CompanyContext::run($scene->company->id, fn () => DB::table('proposals')->where('type', 'approval')->orderByDesc('created_at')->value('id'));
     }
 }

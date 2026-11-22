@@ -17,7 +17,8 @@ use App\Support\Registry\Named;
  *
  * Krok přesouvá jen odkazy své domény, které v transakci sloučení vidí. Zápis přes staré ID souběžný se
  * sloučením (nebo po něm) krok neřeší: zápis domény zamkne člověka stráží {@see UnmergedPerson} dřív než
- * vlastní záznamy, počká na sloučení a odmítne se kódem `person_merged` (#1113).
+ * vlastní záznamy, počká na sloučení a odmítne se kódem `person_merged` (#1113), nebo se přesměruje na výsledného
+ * (výjimky vyjmenované v {@see PersonMerge}: odchozí zpráva `QueueMessage`, nabídnuté časy `RecordTimeOffers`).
  */
 interface MergeStep extends Named
 {

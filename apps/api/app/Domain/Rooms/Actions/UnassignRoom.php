@@ -50,10 +50,10 @@ final readonly class UnassignRoom implements Action, AlwaysConfirm, ConcernsCust
             throw new Rejection('room_not_assigned', 'Tato místnost nemá přiřazeného člověka.');
         }
         // Místnost s člověkem a přesměrováním je místnost sloučeného (#1112): vrátit ji nejde, zprávy by se vrátily
-        // sloučenému. Odmítne ji stráž `person_merged` s výsledným člověkem (#1113). Člověk se zamyká až po místnosti,
-        // ale přesměrování místnosti člověka zapisuje jen sloučení pod zámkem téže místnosti, takže je už hotové.
+        // sloučenému. Odmítne ji stráž `person_merged` s výsledným člověkem (#1113), bez zámku člověka: přesměrování
+        // místnosti člověka zapisuje jen sloučení pod zámkem téže místnosti, takže je po něm už potvrzené.
         if ($source->person_id !== null) {
-            UnmergedPerson::share($source->person_id);
+            UnmergedPerson::find($source->person_id);
         }
 
         // Cíl mohlo sloučení lidí přesměrovat dál, zatímco se čekalo na jeho zámek (#1112).

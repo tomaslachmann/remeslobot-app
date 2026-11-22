@@ -40,4 +40,11 @@ export const roomTexts = {
     unreachable: (dative: string | null) => `${dative ?? 'Sem'} teď nemám jak napsat, nemám na to kontakt.`,
   },
   undo: 'Vrátit',
+  /** Hlášení po „Vrátit“ (místnost i šuplík, #1055): čekající zpráva neodešla („nic neodešlo“ je z návrhu). */
+  undone: 'Vráceno, nic neodešlo.',
+  /**
+   * Vrácený nový pokus zprávy, jejíž dřívější pokus možná došel (#1055): zpráva je zase „neznámá“,
+   * takže věta netvrdí, že nic neodešlo; „Nevím, jestli došla“ je odznak téže zprávy.
+   */
+  undoneToUnknown: 'Vráceno, nový pokus neodejde. Nevím ale, jestli zpráva došla.',
 } as const;

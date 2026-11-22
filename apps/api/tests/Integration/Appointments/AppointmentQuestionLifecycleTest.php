@@ -1,15 +1,8 @@
 <?php
 
-use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\ProposalStatus;
-use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\OutboundMessages;
-use App\Domain\Rooms\Outbound\OutboundQueue;
-use App\Domain\Rooms\Outbound\OutboundStatus;
-use App\Domain\Rooms\Room;
-use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
@@ -20,10 +13,9 @@ use Tests\Support\Proposals;
 use Tests\Support\Rooms\RecordingOutbound;
 
 /*
- * Otázky a připomínky k termínům z logu podle review PR #185: konzument nesmí na legitimní změnu stavu
- * selhat (ani u srážky, jejíž otázku od #352 části 4a kód nezakládá), otázky k termínu, který už nečeká,
- * parťák stáhne, a připomínka zákazníkovi jde trvale zapojeným portem odchozích zpráv (#36); odmítnutí
- * firmu neodloží. Bez obalující transakce.
+ * Otázky k termínům z logu podle review PR #185: konzument nesmí na legitimní změnu stavu selhat (ani u srážky,
+ * jejíž otázku od #352 části 4a kód nezakládá) a otázky k termínu, který už nečeká, parťák stáhne. Připomínku
+ * zákazníkovi posílá myšlení (#231, `WatcherConfirmReminderTest`). Bez obalující transakce.
  * „Teď“ je pondělí 9. 11. 2026 10:00, lhůta na potvrzení úterý 10. 11. 12:00.
  */
 uses(CleanDatabase::class);
@@ -69,67 +61,6 @@ it('první podržení zákazníkem má oznámení o novém termínu, ne o jiném
     app(EventConsumers::class)->run();
 
     expect(array_map(fn ($notice) => $notice->payload['text'], $scene->proposals('notice')))->toBe(['Zákazník si vybral termín, čeká na tvoje potvrzení.']);
-});
-
-it('připomínka jde trvale zapojeným portem jako zahajovaná zpráva: odejde jednou SMS s oznámením AI', function () {
-    $scene = Appointments::scene();
-    $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
-    app()->bind(OutboundMessages::class, OutboundQueue::class);
-    Outbound::at('2026-11-10 09:00');
-    Appointments::timers();
-
-    $consumers = app(EventConsumers::class);
-    $consumers->run();
-    $consumers->run();
-    Outbound::dispatch('2026-11-10 09:30');
-    $roomId = (string) CompanyContext::run($scene->company->id, fn () => Room::query()->where('person_id', $scene->customerId)->value('id'));
-    $sent = Outbound::outgoing($scene->company, $roomId);
-
-    expect($sent)->toHaveCount(1)
-        ->and($sent[0]->initiated_by)->toBe(InitiatedBy::Assistant)
-        ->and($sent[0]->channel)->toBe('sms')
-        ->and($sent[0]->status)->toBe(OutboundStatus::Sent)
-        ->and($sent[0]->ai_disclosure)->toBeTrue()
-        ->and(DB::connection(Connections::OWNER)->table('event_consumer_blocks')->count())->toBe(0);
-});
-
-it('firma pracuje v sobotu: připomínka k sobotní lhůtě odejde v sobotu v 10:00, ne až v pondělí po lhůtě', function () {
-    $scene = Appointments::scene();
-    $hours = [['08:00', '16:00']];
-    CompanyActions::run($scene->company, new SetCalendarSettings(array_fill(1, 6, $hours), Appointments::SURVEY_MINUTES, 1));
-    Outbound::at('2026-11-13 10:00');
-    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-16 09:00'));
-    app()->bind(OutboundMessages::class, OutboundQueue::class);
-    Outbound::at('2026-11-14 10:00');
-    Appointments::timers();
-
-    app(EventConsumers::class)->run();
-    Outbound::dispatch('2026-11-14 10:01');
-    $roomId = (string) CompanyContext::run($scene->company->id, fn () => Room::query()->where('person_id', $scene->customerId)->value('id'));
-    $sent = Outbound::outgoing($scene->company, $roomId);
-
-    expect(Outbound::zulu($scene->load($id)->hold_expires_at))->toBe('2026-11-14 11:00')
-        ->and($sent)->toHaveCount(1)
-        ->and($sent[0]->status)->toBe(OutboundStatus::Sent)
-        ->and($sent[0]->send_window)->toBe('weekends')
-        // Čas do tvrzení šablony vybírá konzument z termínu: začátek v pásmu firmy (#215).
-        ->and($sent[0]->body)->toBe('Dobrý den, jsem Bára, AI asistentka řemeslníka. Připomínám nabídnutý termín pondělí 16. 11. v 9:00. Hodí se vám? Potvrďte ho prosím, ať ho můžu držet.')
-        ->and(Outbound::zulu($sent[0]->valid_until))->toBe('2026-11-14 11:00');
-});
-
-it('odmítnutí připomínky hranicí je výsledek: firma se neodloží a druhá připomínka nevznikne', function () {
-    $scene = Appointments::scene();
-    $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
-    RecordingOutbound::$rejectWith = 'rejected_hard_limit';
-    Outbound::at('2026-11-10 09:00');
-    Appointments::timers();
-
-    $consumers = app(EventConsumers::class);
-    $consumers->run();
-    $consumers->run();
-
-    expect(RecordingOutbound::$sent)->toHaveCount(1)
-        ->and(DB::connection(Connections::OWNER)->table('event_consumer_blocks')->count())->toBe(0);
 });
 
 /** Nabídka na středu 9:00, otázka po lhůtě (úterý 12:00), pak zákazník čtvrtek 13:00 a řemeslník pátek 9:00. */

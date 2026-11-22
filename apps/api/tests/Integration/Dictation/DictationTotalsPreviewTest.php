@@ -36,7 +36,7 @@ function previewRow(string $tmpId, array $values): array
     return ['tmp_id' => $tmpId, 'values' => array_map(fn (string $field, array $value) => ['field' => $field, 'value' => $value], array_keys($values), $values)];
 }
 
-it('okno i konec faktury vrátí náhled částek: ceník cenou ceníku, neznámý řádek dělá součet neúplným', function () {
+it('okno i konec faktury vrátí náhled částek: řečená cena jiná než ceník platí a řádek ji nese, neznámý řádek dělá součet neúplným', function () {
     $vinyl = PriceList::confirmedItem(Companies::find($this->company));
     FakeModel::swap([
         DictationReplies::router('invoice', ['kind' => 'new_person', 'said' => 'Novák']),
@@ -57,13 +57,13 @@ it('okno i konec faktury vrátí náhled částek: ceník cenou ceníku, neznám
         'complete' => false,
         'unknown_rows' => ['r2'],
         'price_basis' => 'net',
-        'lines' => [['row_id' => 'r1', 'amount' => 700000, 'vat_rate_bp' => 0]],
-        'recap' => [['vat_mode' => 'non_payer', 'vat_code' => null, 'vat_rate_bp' => 0, 'base' => 700000, 'vat' => 0, 'total' => 700000]],
-        'base' => 700000,
+        'lines' => [['row_id' => 'r1', 'amount' => 760000, 'vat_rate_bp' => 0, 'price' => ['origin' => 'said', 'amount' => 38000, 'relation' => 'per_unit', 'list_unit_price' => 35000]]],
+        'recap' => [['vat_mode' => 'non_payer', 'vat_code' => null, 'vat_rate_bp' => 0, 'base' => 760000, 'vat' => 0, 'total' => 760000]],
+        'base' => 760000,
         'vat' => 0,
-        'total' => 700000,
+        'total' => 760000,
         'cash_rounding' => 0,
-        'payable' => 700000,
+        'payable' => 760000,
         'notices' => [],
     ];
     expect($window->assertOk()->json('totals_preview'))->toBe($expected)

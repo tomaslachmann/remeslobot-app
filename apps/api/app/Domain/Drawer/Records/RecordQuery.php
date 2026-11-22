@@ -4,6 +4,7 @@ namespace App\Domain\Drawer\Records;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\SchemaValidator;
+use App\Domain\People\Merge\PersonMerge;
 use App\Support\Time\LocalDate;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
@@ -83,6 +84,18 @@ final readonly class RecordQuery
     public function filter(string $field): mixed
     {
         return $this->filters[$field] ?? null;
+    }
+
+    /**
+     * Člověk z filtru {@see FilterSchema::PERSON}, `null` když ho dotaz nemá. Staré ID sloučeného člověka (Bára ho má
+     * v historii rozhovoru, aplikace v dřívějším výpisu) vede na výsledného ({@see PersonMerge::currentId()}, #1113),
+     * jediné místo pro všechny druhy, které podle člověka filtrují.
+     */
+    public function personId(): ?string
+    {
+        $id = $this->filter(FilterSchema::PERSON);
+
+        return is_string($id) ? PersonMerge::currentId($id) : null;
     }
 
     /**

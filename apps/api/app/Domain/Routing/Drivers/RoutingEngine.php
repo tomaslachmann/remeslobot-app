@@ -4,6 +4,7 @@ namespace App\Domain\Routing\Drivers;
 
 use App\Domain\Location\GeoPoint;
 use App\Domain\Routing\DrivingRoute;
+use App\Domain\Routing\DrivingRouteMatrix;
 use App\Domain\Routing\DrivingRoutes;
 use App\Support\Registry\Named;
 
@@ -17,4 +18,12 @@ use App\Support\Registry\Named;
 interface RoutingEngine extends Named
 {
     public function between(GeoPoint $from, GeoPoint $to): DrivingRoute;
+
+    /**
+     * Dojezdy z každé polohy `$from` do každé polohy `$to` jedním dotazem. Oba seznamy jsou neprázdné.
+     *
+     * @param  list<GeoPoint>  $from
+     * @param  list<GeoPoint>  $to
+     */
+    public function matrix(array $from, array $to): DrivingRouteMatrix;
 }

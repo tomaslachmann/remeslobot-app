@@ -14,6 +14,9 @@ final class StepRejection
     /** Krok, který potřebuje čas, ho nedostal, nebo ho nešlo přečíst. */
     public const string INVALID_TIMES = 'invalid_times';
 
+    /** Text kroku (dotaz) chybí po ořezu, je příliš dlouhý, nebo ho nešlo přečíst. */
+    public const string INVALID_TEXT = 'invalid_text';
+
     public static function of(string $code, string $reason): Result
     {
         return new Result(Outcome::Rejected, null, ['code' => $code], $reason);

@@ -47,13 +47,16 @@ uses(CleanDatabase::class);
 
 const OFFERED_WEDNESDAY = '2026-11-11 08:00';
 
+/** Chvíle nabídky: hodiny testu i scénáře tahu. */
+const OFFERED_AT = '2026-11-09 10:00';
+
 beforeEach(function () {
     Proposals::registerTestModules();
     Turns::registerTestModules();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake();
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
-    ScriptClock::pin(Appointments::at('2026-11-09 10:00'));
+    $this->travelTo(Appointments::at(OFFERED_AT));
+    ScriptClock::pin(Appointments::at(OFFERED_AT));
 });
 
 afterEach(fn () => Turns::repairInserts());
@@ -200,7 +203,7 @@ it('strana zákazníka si nabídku sama nezapíše', function (Closure $actor) {
 it('odpověď, která odešla sama, zapíše nabídku a po odeslání platí', function () {
     $scene = Appointments::scene();
     GrantedAreas::install(true, onlyFor: $scene->customerId, onlyType: SlotClaim::class);
-    [$room, $during] = TimeOfferFixtures::offerInTurn($scene);
+    [$room, $during] = TimeOfferFixtures::offerInTurn($scene, Appointments::at(OFFERED_AT));
 
     $message = offeredMessages($scene);
     $row = CompanyContext::run($scene->company->id, fn () => DB::table('time_offers')->first());
@@ -226,7 +229,7 @@ it('odpověď, kterou odchozí zprávy odmítly, nabídku nezapíše', function 
     RecordingOutbound::reset();
     RecordingOutbound::$rejectWith = 'silent_mode';
 
-    TimeOfferFixtures::offerInTurn($scene);
+    TimeOfferFixtures::offerInTurn($scene, Appointments::at(OFFERED_AT));
 
     expect(offeredMessages($scene))->toBe([]);
 });
@@ -234,7 +237,7 @@ it('odpověď, kterou odchozí zprávy odmítly, nabídku nezapíše', function 
 it('karta nabídku nezapíše, až když ji řemeslník schválí a odejde', function () {
     $scene = Appointments::scene();
     GrantedAreas::install(false);
-    TimeOfferFixtures::offerInTurn($scene);
+    TimeOfferFixtures::offerInTurn($scene, Appointments::at(OFFERED_AT));
 
     expect(offeredMessages($scene))->toBe([]);
 
@@ -287,7 +290,7 @@ it('stejný klíč nabídku nezdvojí a přehraná schválená zpráva taky ne',
     expect(CompanyActions::count($scene->company, 'time_offers'))->toBe(1);
 
     GrantedAreas::install(false);
-    TimeOfferFixtures::offerInTurn($scene);
+    TimeOfferFixtures::offerInTurn($scene, Appointments::at(OFFERED_AT));
     $card = TimeOfferFixtures::approvalCard($scene);
     Proposals::answer($scene->company, $scene->workerId, $card, ['decision' => 'approve']);
     app(EventConsumers::class)->run();
@@ -315,7 +318,7 @@ it('termín v pondělí má strop v neděli večer', function (string $now, bool
 it('lhůta je z chvíle sestavení karty: schválení v úterý 13:00 a odpověď ve 14:00 projde, schválení po 18:00 už ne', function (string $approvedAt, string $tappedAt, bool $passes) {
     $scene = Appointments::scene();
     GrantedAreas::install(false);
-    [, $during] = TimeOfferFixtures::offerInTurn($scene);
+    [, $during] = TimeOfferFixtures::offerInTurn($scene, Appointments::at(OFFERED_AT));
     $card = TimeOfferFixtures::approvalCard($scene);
 
     $this->travelTo(Appointments::at($approvedAt));

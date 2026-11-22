@@ -37,6 +37,7 @@ use Tests\Support\Rooms;
  * | řemeslník během sloučení píše do staré místnosti sloučeného | zpráva se zařadí v místnosti výsledného |
  * | vrácení přiřazení hovoru sloučeného během sloučení | vrátí zprávy hovoru z místnosti výsledného |
  * | vrácení místnosti sloučeného, zatímco jiný zápis drží sloučeného člověka (#1113, L2) | `person_merged` bez čekání na člověka |
+ * | přiřazení anonymní místnosti sloučenému během sloučení (#1113, review #1370 R8) | čeká na člověka bez zámku místnosti, pak `person_merged` |
  * | sloučení vyššího ID do nižšího | místnost nižšího zamkne dřív, než se zastaví na vyšším |
  * | schválená karta s nabídkou času do místnosti sloučeného čeká na rozběhnuté sloučení (#1113, D3b) | bez deadlocku, zpráva i nabídka u výsledného |
  * | zpráva relace výlohy sloučeného přijde během sloučení (#1113, D4) | počká na člověka a skončí u výsledného, i s autorem |
@@ -72,6 +73,15 @@ const ROOM_MERGE_QUEUE_SCRIPT = <<<'PHP'
         'test:'.$argv[2],
     );
     echo json_encode(['room_id' => $result->data['room_id'] ?? null, 'outcome' => $result->outcome->value]);
+    PHP;
+
+const ROOM_MERGE_ASSIGN_SCRIPT = <<<'PHP'
+    Illuminate\Support\Facades\DB::statement("set application_name = 'room_merge_test'");
+    $result = app(App\Domain\Actions\Actions::class)->run(
+        App\Domain\Actions\Actor::tradesman($argv[1], $argv[2]),
+        new App\Domain\Rooms\Actions\AssignRoom($argv[3], $argv[4]),
+    );
+    echo json_encode(['outcome' => $result->outcome->value, 'code' => $result->data['code'] ?? null, 'person_id' => $result->data['person_id'] ?? null]);
     PHP;
 
 const ROOM_MERGE_UNASSIGN_SCRIPT = <<<'PHP'
@@ -206,6 +216,39 @@ it('vrácení místnosti sloučeného odmítne bez zámku člověka a nečeká n
         ->and($result->data['person_id'])->toBe($into);
 });
 
+it('přiřazení anonymní místnosti sloučenému čeká na člověka dřív, než zamkne místnost, a pak se odmítne', function () {
+    $company = Companies::create('Hájek podlahy');
+    $into = People::create($company, 'Jana Horáková', '+420777000111');
+    $from = People::create($company, 'Jana H.', '+420777000222');
+    $hidden = (string) Rooms::hiddenCall($company, 'call-1')->roomId;
+    $tradesman = Proposals::tradesman($company);
+    $owner = DB::connection(Connections::OWNER);
+    $roomKey = TransactionLock::key('room', "{$company->id}:conversation:".$owner->table('rooms')->where('id', $hidden)->value('conversation_key'));
+    $owner->beginTransaction();
+    $processes = [];
+
+    try {
+        $owner->select('select id from persons where id = ? for update', [$from]);
+        $processes['merge'] = AppProcess::start(ROOM_MERGE_SCRIPT, [$company->id, $from, $into]);
+        AppProcess::waitUntilBlocked('room_merge_test', 1, $processes);
+        $processes['assign'] = AppProcess::start(ROOM_MERGE_ASSIGN_SCRIPT, [$company->id, $tradesman, $hidden, $from]);
+        AppProcess::waitUntilBlocked('room_merge_test', 2, $processes);
+        // Přiřazení čeká na člověka a anonymní místnost nedrží: člověk před místností, jako sloučení.
+        expect($owner->selectOne('select pg_try_advisory_xact_lock(hashtextextended(?, 0)) as locked', [$roomKey])->locked)->toBeTrue();
+    } finally {
+        $owner->rollBack();
+    }
+
+    foreach ($processes as $process) {
+        $process->wait();
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
+    }
+
+    expect(json_decode($processes['merge']->getOutput(), true))->toBe(['outcome' => 'ok', 'code' => null])
+        ->and(json_decode($processes['assign']->getOutput(), true))->toBe(['outcome' => 'rejected', 'code' => UnmergedPerson::MERGED, 'person_id' => $into])
+        ->and($owner->table('rooms')->where('id', $hidden)->value('assigned_room_id'))->toBeNull();
+});
+
 it('sloučení zamyká místnosti v pořadí podle ID člověka, ne podle toho, kdo se do koho slučuje', function () {
     [$company] = Companies::two();
     $ids = [People::create($company, 'Jana H.', '+420777000111'), People::create($company, 'Jana Horáková', '+420777000222')];
@@ -245,11 +288,12 @@ it('schválená karta s nabídkou do místnosti sloučeného počká na rozběhn
     Turns::registerTestModules();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake();
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
-    ScriptClock::pin(Appointments::at('2026-11-09 10:00'));
+    $at = Appointments::at('2026-11-09 10:00');
+    $this->travelTo($at);
+    ScriptClock::pin($at);
     $scene = Appointments::scene();
     GrantedAreas::install(false);
-    [$old] = TimeOfferFixtures::offerInTurn($scene);
+    [$old] = TimeOfferFixtures::offerInTurn($scene, $at);
     [$company, $from] = [$scene->company, $scene->customerId];
     $target = Rooms::sms($company, '+420777000222', 'Dobrý den.');
     $into = (string) $target->senderPersonId;

@@ -4,7 +4,9 @@ namespace App\Domain\Assistant\Tools\ProposeRule\Learning;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\Context\Dossier\Cards\SettledCards;
 use App\Domain\Assistant\Evidence\EvidenceKinds;
+use App\Domain\Assistant\Rejections\OfferRefusals;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\ProposeRule\RuleScopes;
@@ -24,7 +26,8 @@ use App\Support\Tenancy\CompanyContext;
  * podle `basis`, který řekne Bára ({@see self::MINIMUM}; text kód nečte, ADR 0041). Neplatná, cizí, neexistující
  * i nevyřízená adresa dopadne stejně: nic se nenavrhne a Bára dostane chybu. Každý nabídnutý rozsah projde ověřením
  * příkazu dohody jako karta z věty řemeslníka; nahradit dohodu (`supersedes`) jde jen s jedním rozsahem a karta řekne,
- * kterou dohodu nahradí (`replaces`). Výsledek je otázka `learning` ({@see LearningContent}): řemeslník vybere rozsah,
+ * kterou dohodu nahradí (`replaces`). Nabídku s pevným cílem (druh, kterého platí na rozsahu jedna dohoda), kterou řemeslník
+ * v poslední měsíc odmítl, kód zastaví ({@see OfferRefusals::refusing()}, #1215). Výsledek je otázka `learning` ({@see LearningContent}): řemeslník vybere rozsah,
  * nebo „Ne“; dohoda vznikne až po jeho volbě.
  */
 final readonly class LearningOffer
@@ -43,6 +46,8 @@ final readonly class LearningOffer
     public const string TOO_FEW = 'Nic se nenavrhlo: nabídka %s potřebuje aspoň %d různé záznamy v evidence, máš %d. '
         .'Když jich víc nemáš, nenabízej to.';
 
+    public const string DECLINED = 'Nic se nenavrhlo: tohle ti řemeslník na kartě (%s) v posledním měsíci odmítl. Neptej se znovu, počkej, až měsíc uplyne.';
+
     public const string ASK_BASIS = 'Nic se nenavrhlo: v basis řekni, jestli se to opakuje (pattern), nebo to řemeslník řekl v jedné odpovědi (answer).';
 
     public const string ASK_CHANGE = 'Nic se nenavrhlo: v change řekni svými slovy, co příště uděláš jinak.';
@@ -51,7 +56,7 @@ final readonly class LearningOffer
 
     public const string ONE_SCOPE_TO_REPLACE = 'Nic se nenavrhlo: nahradit dohodu jde jen s jedním rozsahem ve scopes, tím, na kterém nahrazovaná platí.';
 
-    public function __construct(private RuleScopes $scopes, private EvidenceKinds $evidence, private TurnQuestion $question) {}
+    public function __construct(private RuleScopes $scopes, private EvidenceKinds $evidence, private TurnQuestion $question, private OfferRefusals $declined) {}
 
     public function offer(ToolCall $call, ToolRun $run, RuleKind $kind): ToolOutcome
     {
@@ -120,6 +125,11 @@ final readonly class LearningOffer
             $sentence = $described['sentence'];
             $replaces = $described['replaces'];
             $offered[] = [...$where, 'label' => $described['scope']];
+        }
+
+        $declined = $this->declined->refusing($rule['kind'], $offered);
+        if ($declined !== null) {
+            return ToolOutcome::error(sprintf(self::DECLINED, SettledCards::ref($declined)));
         }
 
         // Nahrazení nese i větu nahrazované dohody, ať ji karta řekne; bez ní karta nevznikne (fail-closed).

@@ -2,8 +2,6 @@
 
 namespace App\Domain\Company\BankAccounts;
 
-use App\Domain\Documents\PaymentQr\Iban;
-use App\Domain\Documents\PaymentQr\InvalidIban;
 use LogicException;
 
 /**

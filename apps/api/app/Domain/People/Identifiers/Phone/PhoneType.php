@@ -17,6 +17,8 @@ use libphonenumber\PhoneNumberUtil;
  */
 final class PhoneType implements AcceptsUnverified, IdentifierType
 {
+    public const string NAME = 'phone';
+
     /**
      * Tvar telefonního čísla: volitelně `tel:`, pak jen `+`, číslice, mezery a oddělovače
      * `().-/`. Nezlomitelné a jiné vodorovné mezery (U+00A0 z kopírování z webu) se před
@@ -29,7 +31,7 @@ final class PhoneType implements AcceptsUnverified, IdentifierType
 
     public function name(): string
     {
-        return 'phone';
+        return self::NAME;
     }
 
     public function normalize(string $value): string

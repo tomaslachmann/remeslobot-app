@@ -4,6 +4,7 @@ import { appointmentCollisionContent } from './contents/appointmentCollision/app
 import { appointmentRequestContent } from './contents/appointmentRequest/appointmentRequestContent';
 import { appointmentTimeContent } from './contents/appointmentTime/appointmentTimeContent';
 import { appointmentUnconfirmedContent } from './contents/appointmentUnconfirmed/appointmentUnconfirmedContent';
+import { collisionResolutionContent } from './contents/collisionResolution/collisionResolutionContent';
 import { customerNoteContent } from './contents/customerNote/customerNoteContent';
 import { handoffContent } from './contents/handoff/handoffContent';
 import { initiatedLimitContent } from './contents/initiatedLimit/initiatedLimitContent';
@@ -65,6 +66,7 @@ const questionContents: { readonly [Kind in QuestionKind]: QuestionContent<Kind>
   appointment_unconfirmed: appointmentUnconfirmedContent,
   appointment_collision: appointmentCollisionContent,
   appointment_offer_collision: appointmentCollisionContent,
+  collision_resolution: collisionResolutionContent,
   customer_note: customerNoteContent,
   weekend_reminders: weekendRemindersContent,
   initiated_limit: initiatedLimitContent,

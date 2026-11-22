@@ -269,6 +269,20 @@ it('nabídku jiného zákazníka ve stejném čase Bára v této místnosti nena
         ->and($this->scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer);
 });
 
+it('čas nabídky, který si mezitím jiný zákazník podržel odkazem, Bára nepotvrdí a tah pošle na ask_tradesman (#352, D4, místo 3)', function () {
+    $id = offeredByTradesman($this->scene);
+    $other = $this->scene->otherCustomer();
+    $held = $other->held($other->customer(), Appointments::slot('2026-11-12 09:30'));
+
+    $result = acceptedInTurn($this);
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->text)->toContain('srážku rozhodne řemeslník')
+        ->and($result->text)->toContain('zeptej se řemeslníka přes ask_tradesman')
+        ->and([$this->scene->load($id)->state, $this->scene->load($held)->state])->toBe([AppointmentState::AwaitingCustomer, AppointmentState::AwaitingTradesman])
+        ->and(acceptedNotices($this))->toBe([]);
+});
+
 it('zákazník řekl ano jinému času, než na který nabídka teď čeká: nic se nepotvrdí', function (string $startsAt, string $text) {
     $id = offeredByTradesman($this->scene);
 

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Appointments\Events;
 
+use App\Domain\Appointments\Appointment;
 use App\Domain\Events\Cueing;
 use App\Domain\Events\CueSubject;
 use App\Domain\Events\LinksAggregates;
@@ -18,7 +19,7 @@ trait BelongsToAppointment
 {
     public function aggregate(): string
     {
-        return 'appointment';
+        return Appointment::AGGREGATE;
     }
 
     /**

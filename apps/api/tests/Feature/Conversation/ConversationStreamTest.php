@@ -30,8 +30,7 @@ const GATEWAY = 'http://gateway.test:8080';
 function conversationValidator(): Validator
 {
     $validator = new Validator;
-    // TODO(#507): doména kontraktu `kontrakt.remeslobot` se přejmenuje s `packages/contracts`.
-    $validator->resolver()?->registerRaw(Contracts::read('events/model.json'), 'https://kontrakt.remeslobot/events/model.json');
+    $validator->resolver()?->registerRaw(Contracts::read('events/model.json'), 'https://contract.remeslobot/events/model.json');
 
     return $validator;
 }

@@ -14,6 +14,7 @@ use App\Domain\Evals\Kinds\Turn\Fixtures\Appointments\AppointmentsFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Calendar\CalendarFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Changes\ChangesFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Cue\CueFixture;
+use App\Domain\Evals\Kinds\Turn\Fixtures\Decided\DecidedFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixtures;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Holds\HoldsFixture;
@@ -23,6 +24,7 @@ use App\Domain\Evals\Kinds\Turn\Fixtures\Memories\MemoriesFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Messages\MessagesFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\People\PeopleFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Profile\ProfileFixture;
+use App\Domain\Evals\Kinds\Turn\Fixtures\Returned\ReturnedFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Seen\SeenFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\TradesmanMessages\TradesmanMessagesFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Waiting\WaitingFixture;
@@ -61,10 +63,12 @@ final class EvalsServiceProvider extends ServiceProvider
     {
         $this->app->tag([ReplyKind::class, TurnKind::class, ChangeSentenceKind::class, PersonNameKind::class, AccountGenderKind::class, DossierKind::class], self::KINDS);
         // Pořadí je pořadí seedů: řemeslník, obor a region firmy, kalendář a lidé před zakázkami, pamětí, termíny, podrženími a zprávami,
-        // starší čekající návrhy, Minule až po zprávách, změny po Minule, podnět až nad hotovou složkou.
+        // starší čekající návrhy, rozhodnuté karty a vrácené zprávy nad místností ze zpráv, Minule až po zprávách, změny po Minule,
+        // podnět až nad hotovou složkou.
         $this->app->tag([
             MemberFixture::class, ProfileFixture::class, CalendarFixture::class, PeopleFixture::class, JobsFixture::class, MemoriesFixture::class,
-            AppointmentsFixture::class, HoldsFixture::class, MessagesFixture::class, TradesmanMessagesFixture::class, WaitingFixture::class, SeenFixture::class, ChangesFixture::class, CueFixture::class,
+            AppointmentsFixture::class, HoldsFixture::class, MessagesFixture::class, TradesmanMessagesFixture::class, WaitingFixture::class, DecidedFixture::class, ReturnedFixture::class,
+            SeenFixture::class, ChangesFixture::class, CueFixture::class,
         ], self::FIXTURES);
         $this->app->tag([LastMessageCheck::class, DatabaseCheck::class, JudgeCheck::class, ChangeSentenceCheck::class], self::OUTCOMES);
 

@@ -4,7 +4,7 @@
  "items": [
   {
    "id": "b2922294d3",
-   "case": "remeslnik-navstevy",
+   "case": "tradesman-visits",
    "kind": "conversation",
    "batch": 1,
    "claims": [
@@ -38,7 +38,7 @@
   },
   {
    "id": "03ec17be53",
-   "case": "remeslnik-navstevy",
+   "case": "tradesman-visits",
    "kind": "conversation",
    "batch": 1,
    "claims": [
@@ -67,7 +67,7 @@
   },
   {
    "id": "d8fcac7810",
-   "case": "remeslnik-prosinec",
+   "case": "tradesman-december",
    "kind": "conversation",
    "batch": 1,
    "claims": [
@@ -101,7 +101,7 @@
   },
   {
    "id": "8b955503d7",
-   "case": "remeslnik-tyden",
+   "case": "tradesman-week",
    "kind": "conversation",
    "batch": 1,
    "claims": [
@@ -135,7 +135,7 @@
   },
   {
    "id": "b5bd48f576",
-   "case": "remeslnik-volno",
+   "case": "tradesman-free-time",
    "kind": "conversation",
    "batch": 1,
    "claims": [
@@ -169,7 +169,7 @@
   },
   {
    "id": "11f9e64773",
-   "case": "remeslnik-volno",
+   "case": "tradesman-free-time",
    "kind": "conversation",
    "batch": 1,
    "claims": [
@@ -203,7 +203,7 @@
   },
   {
    "id": "8a732f59ff",
-   "case": "remeslnik-zamena-horak",
+   "case": "tradesman-name-mix-up-horak",
    "kind": "conversation",
    "batch": 1,
    "claims": [
@@ -237,7 +237,7 @@
   },
   {
    "id": "bc54230e32",
-   "case": "remeslnik-zamena-horak",
+   "case": "tradesman-name-mix-up-horak",
    "kind": "conversation",
    "batch": 1,
    "claims": [
@@ -271,7 +271,7 @@
   },
   {
    "id": "a8d73447ba",
-   "case": "remeslnik-zitra",
+   "case": "tradesman-tomorrow",
    "kind": "conversation",
    "batch": 1,
    "claims": [
@@ -363,7 +363,7 @@
   },
   {
    "id": "74d435ccda",
-   "case": "veta-srovnani-hodne-zmen",
+   "case": "change-sentence-comparison-many-changes",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -436,7 +436,7 @@
   },
   {
    "id": "10f8e84fbb",
-   "case": "veta-srovnani-hodne-zmen",
+   "case": "change-sentence-comparison-many-changes",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -509,7 +509,7 @@
   },
   {
    "id": "f98cf0a68a",
-   "case": "veta-srovnani-hodne-zmen",
+   "case": "change-sentence-comparison-many-changes",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -582,7 +582,7 @@
   },
   {
    "id": "cb8bd2c632",
-   "case": "veta-srovnani-mix",
+   "case": "change-sentence-comparison-mix",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -722,7 +722,7 @@
   },
   {
    "id": "f90ca07755",
-   "case": "veta-srovnani-mix",
+   "case": "change-sentence-comparison-mix",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -862,7 +862,7 @@
   },
   {
    "id": "189e057eba",
-   "case": "veta-srovnani-mix",
+   "case": "change-sentence-comparison-mix",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -1002,7 +1002,7 @@
   },
   {
    "id": "0d887dadb5",
-   "case": "veta-srovnani-dovolena",
+   "case": "change-sentence-comparison-holiday",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -1176,7 +1176,7 @@
   },
   {
    "id": "8a4b7957f5",
-   "case": "veta-srovnani-dovolena",
+   "case": "change-sentence-comparison-holiday",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -1350,7 +1350,7 @@
   },
   {
    "id": "28f6ec0328",
-   "case": "veta-srovnani-dovolena",
+   "case": "change-sentence-comparison-holiday",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -1524,7 +1524,7 @@
   },
   {
    "id": "ab3dae7753",
-   "case": "veta-srovnani-tri-dny",
+   "case": "change-sentence-comparison-three-days",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -1590,7 +1590,7 @@
   },
   {
    "id": "208ad59f88",
-   "case": "veta-srovnani-tri-dny",
+   "case": "change-sentence-comparison-three-days",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -1656,7 +1656,7 @@
   },
   {
    "id": "7a2345a1f9",
-   "case": "veta-srovnani-tri-dny",
+   "case": "change-sentence-comparison-three-days",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -1822,7 +1822,7 @@
   },
   {
    "id": "deae90d413",
-   "case": "remeslnik-veta-hodne-zmen",
+   "case": "change-sentence-many-changes",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -2009,7 +2009,7 @@
   },
   {
    "id": "85a2423123",
-   "case": "remeslnik-veta-hodne-zmen",
+   "case": "change-sentence-many-changes",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -2196,7 +2196,7 @@
   },
   {
    "id": "e637a39627",
-   "case": "remeslnik-veta-mix",
+   "case": "change-sentence-mix",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -2339,7 +2339,7 @@
   },
   {
    "id": "5248372536",
-   "case": "remeslnik-veta-mix",
+   "case": "change-sentence-mix",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -2482,7 +2482,7 @@
   },
   {
    "id": "65780d6fe2",
-   "case": "veta-srovnani-rod-zena-napoveda",
+   "case": "change-sentence-comparison-gender-woman-hint",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -2515,7 +2515,7 @@
   },
   {
    "id": "96dc020e84",
-   "case": "veta-srovnani-rod-zena-napoveda",
+   "case": "change-sentence-comparison-gender-woman-hint",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -2548,7 +2548,7 @@
   },
   {
    "id": "ab1bbf6613",
-   "case": "veta-srovnani-rod-zena-napoveda",
+   "case": "change-sentence-comparison-gender-woman-hint",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -2869,7 +2869,7 @@
   },
   {
    "id": "ddc68f6116",
-   "case": "remeslnik-veta-ceka",
+   "case": "change-sentence-waiting-answer",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -2921,7 +2921,7 @@
   },
   {
    "id": "6d46c3ce66",
-   "case": "remeslnik-veta-ceka",
+   "case": "change-sentence-waiting-answer",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -2973,7 +2973,7 @@
   },
   {
    "id": "00a5429778",
-   "case": "remeslnik-veta-ceka",
+   "case": "change-sentence-waiting-answer",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -3025,7 +3025,7 @@
   },
   {
    "id": "698e06e41f",
-   "case": "remeslnik-veta-dovolena",
+   "case": "change-sentence-holiday",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -3199,7 +3199,7 @@
   },
   {
    "id": "6c243db235",
-   "case": "remeslnik-veta-dovolena",
+   "case": "change-sentence-holiday",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -3373,7 +3373,7 @@
   },
   {
    "id": "62e6526c50",
-   "case": "remeslnik-veta-dovolena",
+   "case": "change-sentence-holiday",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -3547,7 +3547,7 @@
   },
   {
    "id": "f424d61c5a",
-   "case": "remeslnik-veta-o-zmenach",
+   "case": "change-sentence-names-people",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -3641,7 +3641,7 @@
   },
   {
    "id": "23ea818607",
-   "case": "remeslnik-veta-o-zmenach",
+   "case": "change-sentence-names-people",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -3735,7 +3735,7 @@
   },
   {
    "id": "c525cc8b6c",
-   "case": "remeslnik-veta-o-zmenach",
+   "case": "change-sentence-names-people",
    "kind": "change_sentence",
    "batch": 1,
    "claims": [
@@ -3829,7 +3829,7 @@
   },
   {
    "id": "md-ea7cdb39",
-   "case": "remeslnik-veta-ceka",
+   "case": "change-sentence-waiting-answer",
    "kind": "conversation",
    "batch": 2,
    "claims": [
@@ -3858,7 +3858,7 @@
   },
   {
    "id": "md-50b983ac",
-   "case": "remeslnik-veta-hodne-zmen",
+   "case": "change-sentence-many-changes",
    "kind": "conversation",
    "batch": 2,
    "claims": [
@@ -3887,7 +3887,7 @@
   },
   {
    "id": "md-c46d6d07",
-   "case": "remeslnik-veta-hodne-zmen",
+   "case": "change-sentence-many-changes",
    "kind": "conversation",
    "batch": 2,
    "claims": [
@@ -3916,7 +3916,7 @@
   },
   {
    "id": "md-cc1aa12c",
-   "case": "remeslnik-veta-hodne-zmen",
+   "case": "change-sentence-many-changes",
    "kind": "conversation",
    "batch": 2,
    "claims": [
@@ -3945,7 +3945,7 @@
   },
   {
    "id": "md-cbc9a1d0",
-   "case": "remeslnik-oprava-tvaru",
+   "case": "tradesman-name-forms-correction",
    "kind": "conversation",
    "batch": 2,
    "claims": [
@@ -3974,7 +3974,7 @@
   },
   {
    "id": "md-371040f2",
-   "case": "remeslnik-prosinec",
+   "case": "tradesman-december",
    "kind": "conversation",
    "batch": 2,
    "claims": [
@@ -4003,7 +4003,7 @@
   },
   {
    "id": "md-5987b4b1",
-   "case": "remeslnik-tyden",
+   "case": "tradesman-week",
    "kind": "conversation",
    "batch": 2,
    "claims": [
@@ -4032,7 +4032,7 @@
   },
   {
    "id": "md-db10ad2c",
-   "case": "remeslnik-volno",
+   "case": "tradesman-free-time",
    "kind": "conversation",
    "batch": 2,
    "claims": [
@@ -4061,7 +4061,7 @@
   },
   {
    "id": "fc0421c1c8",
-   "case": "veta-srovnani-hodne-zmen",
+   "case": "change-sentence-comparison-many-changes",
    "kind": "change_sentence",
    "batch": 2,
    "claims": [
@@ -4134,7 +4134,7 @@
   },
   {
    "id": "5aadc8e113",
-   "case": "veta-srovnani-hodne-zmen",
+   "case": "change-sentence-comparison-many-changes",
    "kind": "change_sentence",
    "batch": 2,
    "claims": [
@@ -4207,7 +4207,7 @@
   },
   {
    "id": "18cdd38676",
-   "case": "veta-srovnani-hodne-zmen",
+   "case": "change-sentence-comparison-many-changes",
    "kind": "change_sentence",
    "batch": 2,
    "claims": [
@@ -4280,7 +4280,7 @@
   },
   {
    "id": "0cee7f073d",
-   "case": "veta-srovnani-mix",
+   "case": "change-sentence-comparison-mix",
    "kind": "change_sentence",
    "batch": 2,
    "claims": [
@@ -4420,7 +4420,7 @@
   },
   {
    "id": "bca2f73d11",
-   "case": "veta-srovnani-mix",
+   "case": "change-sentence-comparison-mix",
    "kind": "change_sentence",
    "batch": 2,
    "claims": [
@@ -4560,7 +4560,7 @@
   },
   {
    "id": "bf2483ceac",
-   "case": "veta-srovnani-mix",
+   "case": "change-sentence-comparison-mix",
    "kind": "change_sentence",
    "batch": 2,
    "claims": [
@@ -4700,7 +4700,7 @@
   },
   {
    "id": "658ef55ebd",
-   "case": "veta-srovnani-dovolena",
+   "case": "change-sentence-comparison-holiday",
    "kind": "change_sentence",
    "batch": 2,
    "claims": [
@@ -4874,7 +4874,7 @@
   },
   {
    "id": "702975a23f",
-   "case": "veta-srovnani-dovolena",
+   "case": "change-sentence-comparison-holiday",
    "kind": "change_sentence",
    "batch": 2,
    "claims": [
@@ -5048,7 +5048,7 @@
   },
   {
    "id": "5717567733",
-   "case": "veta-srovnani-dovolena",
+   "case": "change-sentence-comparison-holiday",
    "kind": "change_sentence",
    "batch": 2,
    "claims": [
@@ -5222,7 +5222,7 @@
   },
   {
    "id": "abc9412eba",
-   "case": "remeslnik-veta-mix",
+   "case": "change-sentence-mix",
    "kind": "change_sentence",
    "batch": 2,
    "claims": [
@@ -5365,7 +5365,7 @@
   },
   {
    "id": "811b6ff4ec",
-   "case": "remeslnik-veta-mix",
+   "case": "change-sentence-mix",
    "kind": "change_sentence",
    "batch": 2,
    "claims": [
@@ -5508,7 +5508,7 @@
   },
   {
    "id": "ddbe3b784f",
-   "case": "remeslnik-veta-mix",
+   "case": "change-sentence-mix",
    "kind": "change_sentence",
    "batch": 2,
    "claims": [
@@ -5651,7 +5651,7 @@
   },
   {
    "id": "18278048d5",
-   "case": "remeslnik-veta-hodne-zmen",
+   "case": "change-sentence-many-changes",
    "kind": "change_sentence",
    "batch": 2,
    "claims": [
@@ -5837,7 +5837,7 @@
   },
   {
    "id": "f7bcc9d83d",
-   "case": "remeslnik-veta-hodne-zmen",
+   "case": "change-sentence-many-changes",
    "kind": "change_sentence",
    "batch": 2,
    "claims": [
@@ -6023,7 +6023,7 @@
   },
   {
    "id": "281f664933",
-   "case": "remeslnik-veta-hodne-zmen",
+   "case": "change-sentence-many-changes",
    "kind": "change_sentence",
    "batch": 2,
    "claims": [
@@ -6271,7 +6271,7 @@
   },
   {
    "id": "35ea4b1fe2",
-   "case": "remeslnik-navstevy",
+   "case": "tradesman-visits",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6306,7 +6306,7 @@
   },
   {
    "id": "139ac3bbb0",
-   "case": "remeslnik-prosinec",
+   "case": "tradesman-december",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6341,7 +6341,7 @@
   },
   {
    "id": "2020cdeb78",
-   "case": "remeslnik-zitra",
+   "case": "tradesman-tomorrow",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6376,7 +6376,7 @@
   },
   {
    "id": "4704f63ce4",
-   "case": "remeslnik-navstevy",
+   "case": "tradesman-visits",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6406,7 +6406,7 @@
   },
   {
    "id": "16edc9e39a",
-   "case": "remeslnik-zamena-horak",
+   "case": "tradesman-name-mix-up-horak",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6471,7 +6471,7 @@
   },
   {
    "id": "182d43e232",
-   "case": "remeslnik-zamena-horak",
+   "case": "tradesman-name-mix-up-horak",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6532,7 +6532,7 @@
   },
   {
    "id": "ce6f19ad1c",
-   "case": "remeslnik-navstevy",
+   "case": "tradesman-visits",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6598,7 +6598,7 @@
   },
   {
    "id": "a0863e2364",
-   "case": "remeslnik-navstevy",
+   "case": "tradesman-visits",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6663,7 +6663,7 @@
   },
   {
    "id": "a187789ddc",
-   "case": "remeslnik-volno",
+   "case": "tradesman-free-time",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6734,7 +6734,7 @@
   },
   {
    "id": "d8782c65ed",
-   "case": "poznamka-od-zakaznika",
+   "case": "customer-note",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6796,7 +6796,7 @@
   },
   {
    "id": "f1f7f92041",
-   "case": "remeslnik-tyden",
+   "case": "tradesman-week",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6831,7 +6831,7 @@
   },
   {
    "id": "944feedfd8",
-   "case": "poznamka-od-zakaznika",
+   "case": "customer-note",
    "kind": "conversation",
    "batch": 3,
    "claims": [

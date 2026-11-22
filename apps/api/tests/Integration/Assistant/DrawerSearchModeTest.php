@@ -12,6 +12,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\Internal\TurnRounds;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchTurnSubject;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
@@ -45,7 +46,7 @@ use Tests\Support\Proposals;
  * Tah hledání ze Šuplíku (#896, část B rozděleného #845): řemeslník se zeptá z lišty v Šuplíku
  * a Bára mu odpoví tam, větou u hledání; do rozhovoru nejde nic a předání nevznikne nikdy, ani
  * když tah skončí zálohou. Hledání vidí jen ten, kdo se ptal. Tabulka testů schválená zakladatelem
- * 9. 11. 2026 (#845): konec textem uloží větu bez záznamů, strop volání větu zálohy bez předání
+ * 9. 11. 2026 (#845): konec textem uloží větu bez záznamů, pojistka kol větu zálohy bez předání
  * do rozhovoru. Hledání si testy zakládají samy; přes API ho zakládá `StartDrawerSearch` (#848).
  */
 
@@ -94,22 +95,21 @@ it('otázka z přihrádky Lidé: Bára se podívá do šuplíku, řekne, kde hle
         ->and(Turns::handoffs($scene->company))->toBe([]);
 });
 
-it('strop volání: řemeslník dostane v Šuplíku větu zálohy, předání do rozhovoru nevznikne a stav to říká', function () {
+it('pojistka kol: řemeslník dostane v Šuplíku větu zálohy, předání do rozhovoru nevznikne a stav to říká', function () {
     ['scene' => $scene, 'customers' => [$adam]] = RecordTools::scene();
     $id = DrawerSearches::ask($scene, 'Co všechno mám o Novákovi?');
-    $limit = app(TurnModes::class)->of(AssistantMode::DrawerSearch)->toolCallLimit();
 
     $model = FakeModel::swap(array_map(
         fn (int $call) => Reply::withToolCall(GetRecordTool::NAME, ['address' => $call === 1 ? "people/{$adam->customerId}" : RecordTools::unknownAddress($call)], id: "call_{$call}"),
-        // Po stropu má Bára ještě místo na odpověď (`answer_search` se nepočítá); další čtení už neprojde a tah končí.
-        range(1, $limit + 1),
+        // Po 25 kolech čtení se model už nevolá a tah končí zálohou (#1274).
+        range(1, TurnRounds::LIMIT),
     ));
     DrawerSearches::runTurn($scene);
 
     $search = DrawerSearches::of($scene, $id);
 
-    expect($limit)->toBe(12)
-        ->and($model->remaining())->toBe(0)
+    expect($model->remaining())->toBe(0)
+        ->and($model->prompts())->toHaveCount(TurnRounds::LIMIT)
         ->and($search->state)->toBe(DrawerSearchState::Failed)
         ->and($search->answer)->toEqual(['sentence' => DrawerSearches::FALLBACK, 'records' => []])
         ->and($search->status_text)->toBeNull()

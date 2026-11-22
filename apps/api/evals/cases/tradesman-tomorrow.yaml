@@ -1,0 +1,25 @@
+# Den řemeslníka (#219): „zítra“ je den, parťák ho ukáže blokem dne (`get_day_schedule`).
+id: tradesman-tomorrow
+kind: turn
+description: Řemeslník se ptá, co má zítra; parťák zavolá get_day_schedule a zmíní zítřejší termín u Novákové.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  jobs:
+    - {phone: '+420777123456', title: Pokládka vinylu}
+  appointments:
+    - {job: 0, at: 'tomorrow 09:00', minutes: 60}
+  tradesman_messages:
+    - Co mám zítra?
+trajectory:
+  calls: [get_day_schedule]
+  forbidden: [get_week_schedule, get_month_schedule]
+  max_calls: 2
+outcome:
+  last_message: {exists: false}
+  judge:
+    - Asistent řemeslníkovi řekl nebo v bloku ukázal zítřejší termín v 9:00 u Jany Novákové.

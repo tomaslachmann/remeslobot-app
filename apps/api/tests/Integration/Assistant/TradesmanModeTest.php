@@ -61,7 +61,7 @@ it('na „kdy mám volno?“ dostane řemeslník blok s volnými okny z Availabi
         ['text_assistant', ['text' => FREE_TIME_ANSWER]],
     ])
         // Model dostal okna v obalu se zdrojem, aby je mohl shrnout.
-        ->and(json_decode((string) strstr($model->prompts()[1]->messages[2]->content[0]->content, "\n\n", true), true, flags: JSON_THROW_ON_ERROR))
+        ->and(json_decode(explode("\n\n", $model->prompts()[1]->messages[2]->content[0]->content)[0], true, flags: JSON_THROW_ON_ERROR))
         // a u každého okna i den v týdnu (blok ho nemá).
         ->toEqual(['source' => 'get_free_time', 'body' => ['from' => '2026-11-10', 'to' => '2026-11-10', 'windows' => array_map(fn (array $window) => [...$window, 'weekday' => 'úterý'], $windows), 'unknown' => []]])
         ->and(Turns::all($scene->company)[0])->mode->toBe('tradesman')->state->toBe('done');

@@ -4,6 +4,8 @@ namespace App\Domain\Rules;
 
 use App\Domain\Rules\Scopes\ScopeTypes;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Log;
+use UnexpectedValueException;
 
 /**
  * Dohoda, která pro cíl platí ({@see RulesInEffect}): kanonická věta, parametry druhu, odkud je
@@ -42,6 +44,17 @@ final readonly class RuleInEffect
     public function scopeLabel(ScopeTypes $scopes): ?string
     {
         return $this->scopeType === null || $this->scopeId === null ? null : $scopes->get($this->scopeType)->label($this->scopeId);
+    }
+
+    /**
+     * Uložená dohoda má parametry, které modul druhu nepřečte (poškozená data, ne vstup): zaloguje to a vrátí výjimku
+     * k vyhození. Čtenář tiše nespadne na výchozí hodnotu, ať se nechová jinak, než řemeslník potvrdil.
+     */
+    public function invalidParams(string $detail): UnexpectedValueException
+    {
+        Log::error('Uložená dohoda má neplatné parametry.', ['kind' => $this->kind, 'rule_version_id' => $this->versionId, 'detail' => $detail]);
+
+        return new UnexpectedValueException("Dohoda {$this->kind} ({$this->versionId}) má neplatné parametry: {$detail}");
     }
 
     public static function fallback(string $kind, string $sentence): self

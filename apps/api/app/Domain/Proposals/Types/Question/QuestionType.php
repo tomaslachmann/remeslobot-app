@@ -12,6 +12,7 @@ use App\Domain\Proposals\Types\AnswerCuesThinkingType;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\ClosableInConversationType;
 use App\Domain\Proposals\Types\CustomerLeftWaitingType;
+use App\Domain\Proposals\Types\DecisionCardType;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RelayedAnswerType;
 use App\Domain\Proposals\Types\RoomReturn;
@@ -28,7 +29,7 @@ use App\Domain\Proposals\Types\SupersedableType;
  * (`QuestionContent::command`). Bez odpovědi se jednou připomene. Odpověď na otázku, kterou položil Hlídač, ho probudí
  * ({@see AnswerCuesThinkingType}, #1178).
  */
-final readonly class QuestionType implements AnswerCuesThinkingType, ClosableInConversationType, CustomerLeftWaitingType, RelayedAnswerType, SpokenAnswerType, SupersedableType
+final readonly class QuestionType implements AnswerCuesThinkingType, ClosableInConversationType, CustomerLeftWaitingType, DecisionCardType, RelayedAnswerType, SpokenAnswerType, SupersedableType
 {
     public const string NAME = 'question';
 

@@ -7,6 +7,10 @@ namespace App\Domain\Crystallization\Values\Price;
  * `origin` ceny v bloku. Nastaví ho jen kód jako možnost otázky „Kterou cenu?“; model ani volná
  * odpověď ho nepošlou, protože striktní schéma ceny ({@see PriceValue}) jiná pole nepustí. Cena
  * bez pole je, jak ji řekl model.
+ *
+ * Stejnými hodnotami označuje cenu řádku i náhled faktury (`Dictation\Preview\PricedLine`, #1162): `price_list`, nebo
+ * `said`. Tam to není volba řemeslníka ani pole v bloku: řečenou cenu jinou než ceník bere faktura bez otázky a jen
+ * to ve výstupu náhledu řekne.
  */
 enum PriceOrigin: string
 {

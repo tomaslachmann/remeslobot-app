@@ -7,8 +7,6 @@ use App\Domain\Appointments\Booking\CollisionGuard;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
-use App\Domain\Jobs\Job;
-use App\Domain\Jobs\JobLookup;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,7 +26,7 @@ final readonly class AppointmentItems implements OpenItemSource
 {
     public const string NAME = 'appointments';
 
-    public function __construct(private JobLookup $jobs, private CollisionGuard $collisions) {}
+    public function __construct(private SubjectJobs $jobs, private CollisionGuard $collisions) {}
 
     public function name(): string
     {
@@ -37,7 +35,7 @@ final readonly class AppointmentItems implements OpenItemSource
 
     public function of(array $focus, CarbonImmutable $now, int $limit): array
     {
-        $jobIds = $focus['job_id'] !== null ? [$focus['job_id']] : $this->openJobsOf($focus['person_id']);
+        $jobIds = $this->jobs->ids($focus);
         if ($jobIds === []) {
             return [];
         }
@@ -63,11 +61,5 @@ final readonly class AppointmentItems implements OpenItemSource
     private static function item(Appointment $appointment, Timezone $timezone): array
     {
         return [...$appointment->facts($timezone), 'job_id' => $appointment->job_id];
-    }
-
-    /** @return list<string> otevřené zakázky člověka; bez člověka žádné */
-    private function openJobsOf(?string $personId): array
-    {
-        return $personId === null ? [] : array_map(fn (Job $job) => $job->id, $this->jobs->forPerson($personId));
     }
 }

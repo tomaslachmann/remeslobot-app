@@ -55,7 +55,9 @@ final class DrawerRecordRowResource extends JsonResource
              * slovo stavu). `progress` je průběh ze všech domluvených termínů zakázky ve dnech firmy:
              * `day` kolikátý den už začal (0, dokud nezačal žádný), `days` z kolika, `next_at` kdy se
              * pokračuje (`null`, když už nic nepřijde); `null` bez domluveného termínu a u uzavřené
-             * zakázky. `quoted_at` je, kdy byla zakázka nabídnutá (`null`, když nabídnutá není),
+             * zakázky. `quoted_at` je, kdy zakázce odešla nabídka, na kterou čeká zákazník (u zakázky
+             * bez nabídky ve stavu nabídnuto kdy do něj přešla; `null`, když na zákazníka nic nečeká, i u
+             * uzavřené zakázky),
              * `muted` je nabídka, na kterou zákazník 14 dní nenapsal: řádek je ztlumený.
              *
              * @var array{customer: array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}, sentence: JobSentenceName|null, progress: array{day: int, days: int, next_at: string|null}|null, quoted_at: string|null, muted: bool}|null

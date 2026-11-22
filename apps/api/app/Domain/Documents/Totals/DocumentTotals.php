@@ -9,6 +9,7 @@ use App\Domain\Documents\VatModes\VatMode;
 use App\Domain\Documents\VatModes\VatModes;
 use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Support\Time\LocalDate;
+use LogicException;
 
 /**
  * Jediný výpočet součtů nabídky a dokladu (ADR 0039, CONTEXT: Rekapitulace DPH): čistá funkce
@@ -19,7 +20,7 @@ use App\Support\Time\LocalDate;
  * Sazba se vybírá podle data plnění; datum vystavení vstupem vůbec není.
  *
  * Částky položky (základ, DPH, celkem a jednotková cena bez DPH i s DPH, #270) potřebují doklad podle § 29
- * ZDPH, PDF i ISDOC. Rekapitulace jimi zůstává beze změny: DPH skupiny se rozpočítá na její položky tak,
+ * ZDPH, PDF i ISDOC. Rekapitulace jimi zůstává beze změny: DPH skupiny se rozdělí na její položky tak,
  * aby součet dal přesně DPH rekapitulace ({@see splitVat()}).
  *
  * TODO(#487): golden fixtures (`tests/Fixtures/DocumentTotals`) zkontroluje účetní. Do té doby
@@ -30,7 +31,7 @@ use App\Support\Time\LocalDate;
 final class DocumentTotals
 {
     /**
-     * @param  list<LineItem>  $lines
+     * @param  array<int, LineItem>  $lines  položky v pořadí pole; klíče se nepoužijí
      * @param  string  $priceBasis  jméno modulu z {@see PriceBases}
      * @param  LocalDate  $taxableDate  den plnění, podle kterého se vybírá sazba. U dobropisu je to
      *                                  den původního plnění, ne `taxable_date` dobropisu.
@@ -45,6 +46,8 @@ final class DocumentTotals
         PaymentMethod $paymentMethod,
         VatRateSchedule $rates,
     ): ComputedTotals {
+        // Pořadí položek je pořadí výstupu; pole s jinými klíči by po seřazení prohodilo položky proti sazbám.
+        $lines = array_values($lines);
         $basis = PriceBases::registered()->get($priceBasis);
         $modes = VatModes::registered();
         $groups = [];
@@ -87,12 +90,14 @@ final class DocumentTotals
     }
 
     /**
-     * DPH skupiny rekapitulace rozpočtené na její položky. Každá položka dostane DPH ze své částky týmž vzorcem
-     * jako skupina (`PriceBasis::vat()`). Rozdíl proti DPH rekapitulace vzniká jen zaokrouhlením po položkách
-     * a je nejvýš haléř na položku; po haléři ho nesou položky s největší částkou v absolutní hodnotě, při shodě
-     * ta dřív v pořadí. Součet je tak přesně `$vat` a dobropis je zrcadlem faktury.
+     * Rozdělení DPH skupiny rekapitulace na její položky. Každá položka dostane DPH ze své částky týmž vzorcem
+     * jako skupina (`PriceBasis::vat()`). Rozdíl proti DPH rekapitulace vzniká jen zaokrouhlením po položkách;
+     * po haléři ho nesou položky s největší částkou v absolutní hodnotě, při shodě ta dřív v pořadí. Haléř dostane
+     * jen položka, které nezmění znaménko DPH proti její částce: položka se stejným znaménkem jako rozdíl, nebo
+     * s nenulovou DPH, kterou haléř posune k nule. Nulová položka DPH nedostane. Součet je přesně `$vat`, výsledek
+     * je deterministický a dobropis je zrcadlem faktury.
      *
-     * TODO(#487): způsob rozpočtu haléřů zkontroluje účetní spolu se zaokrouhlením.
+     * TODO(#487): způsob rozdělení haléřů zkontroluje účetní spolu se zaokrouhlením.
      *
      * @param  array<int, int>  $amounts  částky položek skupiny podle pořadí na dokladu
      * @return array<int, int> DPH položek se stejnými klíči
@@ -106,12 +111,15 @@ final class DocumentTotals
         if ($difference === 0) {
             return $shares;
         }
-        $order = array_keys($amounts);
-        usort($order, fn (int $a, int $b) => bccomp(ltrim((string) $amounts[$b], '-'), ltrim((string) $amounts[$a], '-'), 0) ?: $a <=> $b);
         $step = $difference > 0 ? 1 : -1;
+        $order = array_keys(array_filter($amounts, fn (int $amount, int $index) => ($amount !== 0 && ($amount <=> 0) === $step) || $shares[$index] !== 0, ARRAY_FILTER_USE_BOTH));
+        usort($order, fn (int $a, int $b) => bccomp(ltrim((string) $amounts[$b], '-'), ltrim((string) $amounts[$a], '-'), 0) ?: $a <=> $b);
+        // Zaokrouhlení po položkách dá rozdíl nejvýš počtu položek, které haléř smějí nést.
+        if (abs($difference) > count($order)) {
+            throw new LogicException("Rozdíl {$difference} hal. DPH skupiny se na její položky nevejde.");
+        }
 
-        for ($i = 0; $i < abs($difference); $i++) {
-            $index = $order[$i % count($order)];
+        foreach (array_slice($order, 0, abs($difference)) as $index) {
             $shares[$index] = ExactAmount::sum([$shares[$index], $step]);
         }
 
@@ -119,7 +127,7 @@ final class DocumentTotals
     }
 
     /**
-     * Částky jedné položky: základ, DPH a celkem z rozpočtu skupiny a jednotková cena na obou stranách základu
+     * Částky jedné položky: základ, DPH a celkem z rozdělení DPH skupiny a jednotková cena na obou stranách základu
      * ceny. Jednotková cena se přepočte týmž vzorcem jako skupina, half-up od nuly.
      *
      * TODO(#487): zaokrouhlení jednotkové ceny bez DPH u cen s DPH (§ 29 odst. 1 písm. i ZDPH) zkontroluje účetní.

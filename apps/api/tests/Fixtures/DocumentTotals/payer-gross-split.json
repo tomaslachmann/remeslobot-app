@@ -1,0 +1,97 @@
+{
+  "case": "plátce, ceny s DPH, víc položek a sleva",
+  "note": "Ceny s DPH, 21 %, výpočet shora. Položky 15 000,00 + 658,80 − 1 000,00 = 14 658,80 Kč; DPH rekapitulace 14 658,80 × 21 / 121 = 2 544,0925… → 2 544,09, základ 12 114,71. DPH položek ze své částky dá 2 603,31 + 114,34 − 173,55 = 2 544,10, o haléř víc; ten nese největší položka v absolutní hodnotě (pokládka 2 603,30), sleva má DPH zápornou. Pro účetní (#487): (1) DPH položky se může od přesné hodnoty své částky lišit o víc než haléř, protože haléř rozdílu nese největší položka, ne ta s největším zbytkem; alternativou je metoda největšího zbytku. (2) Jednotková cena bez DPH se počítá z jednotkové ceny (15 000,00 − 2 603,31 = 12 396,69), ne jako základ / množství, takže se u 1 ks rozejde se základem položky (12 396,70) o haléř; u lišt je 12 × 45,37 = 544,44 proti základu 544,46. (3) Metodu rozdělení i zaokrouhlení jednotkové ceny rozhodne #487.",
+  "input": {
+    "price_basis": "gross",
+    "taxable_date": "2026-11-05",
+    "issue_date": "2026-11-05",
+    "payment_method": "cashless",
+    "rates": [
+      {
+        "code": "standard",
+        "rate_bp": 2100,
+        "valid_from": "2013-01-01",
+        "valid_until": null
+      },
+      {
+        "code": "reduced",
+        "rate_bp": 1200,
+        "valid_from": "2024-01-01",
+        "valid_until": null
+      }
+    ],
+    "lines": [
+      {
+        "description": "Pokládka podlahy paušálem",
+        "quantity": "1.000",
+        "unit": "lump_sum",
+        "unit_price": 1500000,
+        "vat_mode": "standard",
+        "vat_code": "standard"
+      },
+      {
+        "description": "Lišty",
+        "quantity": "12.000",
+        "unit": "metre",
+        "unit_price": 5490,
+        "vat_mode": "standard",
+        "vat_code": "standard"
+      },
+      {
+        "description": "Sleva za dřívější zakázku",
+        "quantity": "1.000",
+        "unit": "lump_sum",
+        "unit_price": -100000,
+        "vat_mode": "standard",
+        "vat_code": "standard"
+      }
+    ]
+  },
+  "expected": {
+    "lines": [
+      {
+        "amount": 1500000,
+        "vat_rate_bp": 2100,
+        "base": 1239670,
+        "vat": 260330,
+        "total": 1500000,
+        "unit_price_net": 1239669,
+        "unit_price_gross": 1500000
+      },
+      {
+        "amount": 65880,
+        "vat_rate_bp": 2100,
+        "base": 54446,
+        "vat": 11434,
+        "total": 65880,
+        "unit_price_net": 4537,
+        "unit_price_gross": 5490
+      },
+      {
+        "amount": -100000,
+        "vat_rate_bp": 2100,
+        "base": -82645,
+        "vat": -17355,
+        "total": -100000,
+        "unit_price_net": -82645,
+        "unit_price_gross": -100000
+      }
+    ],
+    "recap": [
+      {
+        "vat_mode": "standard",
+        "vat_code": "standard",
+        "vat_rate_bp": 2100,
+        "base": 1211471,
+        "vat": 254409,
+        "total": 1465880
+      }
+    ],
+    "base": 1211471,
+    "vat": 254409,
+    "total": 1465880,
+    "cash_rounding": 0,
+    "payable": 1465880,
+    "notices": []
+  }
+}

@@ -452,7 +452,7 @@ _Kód_: `taxable_date`
 _Avoid_: datum vystavení (Issue je jiný okamžik)
 
 **Rekapitulace DPH**:
-Součet položek dokladu po režimech a sazbách se základem, DPH a celkem. DPH se počítá ze součtu v řádku rekapitulace, ne po položkách.
+Součet položek dokladu po režimech a sazbách se základem, DPH a celkem. DPH se počítá ze součtu v řádku rekapitulace, ne po položkách. DPH položky je rozdělení DPH řádku rekapitulace na jeho položky (#270): součet DPH položek dá přesně DPH řádku.
 _Kód_: RecapRow
 _Avoid_: řádek (Položka je LineItem)
 

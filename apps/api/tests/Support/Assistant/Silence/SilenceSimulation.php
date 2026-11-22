@@ -22,9 +22,12 @@ use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
 use App\Domain\Events\CueSubject;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventLog;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Questions\AskTradesman;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
@@ -50,18 +53,20 @@ use Tests\Support\Outbound\ReminderTemplate;
  * otázek než strop karet a víc událostí než místností, takže aspoň jedna místnost dostane přes dva tahy víc pokusů
  * o zprávu než strop zpráv.
  *
- * Po každém tahu doběhne log událostí ({@see Turns::drainEvents()}), takže reakce kódu (otázky bez tahu, oznámení,
- * podněty z událostí) vzniknou jako v provozu.
+ * Na konci každého dne doběhne konzument otázek ke staženým zprávám ({@see AskTradesman}), takže otázky bez tahu
+ * („Poslat i tak“, „Poslat znovu?“, víkendové připomínky) vzniknou jako v provozu, jen s posunem na konec dne. Ostatní
+ * konzumenti logu neběží: na žádném z nich nestojí další krok simulace ani tvrzení o N a M (orchestrátor 22. 11. 2026:
+ * konzumenty jen tam, kde na nich další krok závisí; cíl ticketu je běh pod minutu). Se všemi konzumenty jednou za den
+ * vyšla stejná čísla a běh trval půl hodiny.
  *
  * Čas běží přes {@see Outbound::at()}, které posune hodiny PHP i databáze (`travelTo` hodiny databáze neposune).
  * Pořadí dne: ranní porada v 7:00, události od 8 do 17 h, večerní porada v 18:00; víkend bez událostí.
  *
  * Mimo simulaci: pojistky nástroje `send_customer_template` (jedna zpráva na tah, stejná šablona jednou za den) jsou
  * přísnější než odchozí zprávy, proto jde zpráva rovnou do odchozích zpráv a odhad je horní. TODO(#194): dohody
- * `never_initiate` simulace nemá, vynucené dohody ještě nejsou. Podněty, které po tahu založí konzumenti logu, vlastní
- * tah nedostanou: počkají na další událost simulace nad týmž subjektem, v provozu by tah vzbudily hned. Tvrzení o N a M
- * to neoslabuje, stropy drží bez ohledu na počet tahů, ale vypsané počty karet, odmítnutých otázek a pokusů o zprávu
- * nejsou horní odhad pokusů.
+ * `never_initiate` simulace nemá, vynucené dohody ještě nejsou. Podněty z událostí (karta vznikla, zpráva stažena), které
+ * by v provozu založil konzument podnětů a vzbudily by tah hned, simulace nemá. Tvrzení o N a M to neoslabuje, stropy
+ * drží bez ohledu na počet tahů, ale vypsané počty karet, odmítnutých otázek a pokusů o zprávu nejsou horní odhad pokusů.
  */
 final class SilenceSimulation
 {
@@ -102,8 +107,13 @@ final class SilenceSimulation
 
     private int $calls = 0;
 
+    private readonly EventConsumers $withdrawals;
+
     /** @param  list<string>  $rooms */
-    private function __construct(private readonly Company $company, private readonly array $rooms, private readonly Randomizer $random) {}
+    private function __construct(private readonly Company $company, private readonly array $rooms, private readonly Randomizer $random)
+    {
+        $this->withdrawals = new EventConsumers([app(AskTradesman::class)], app(EventLog::class));
+    }
 
     public static function run(SilenceArchetype $archetype): self
     {
@@ -151,6 +161,10 @@ final class SilenceSimulation
             }
             $this->briefing($date->setTime(18, 0), morning: false);
         }
+        // Otázky ke staženým zprávám („Poslat i tak“, „Poslat znovu?“, víkend) jednou za den; kroky dne na nich nezávisí.
+        do {
+            $asked = $this->withdrawals->run();
+        } while ($asked > 0);
         $this->days[] = $this->measure(LocalDate::fromString($date->toDateString()));
     }
 
@@ -195,9 +209,6 @@ final class SilenceSimulation
                 Outbound::dispatch();
             }
         }
-        // Konzumenti logu běží jako v provozu: zprávu staženou stropem zpráv dostane řemeslník jako „Poslat i tak“,
-        // další otázky a oznámení z kódu i podněty z událostí vzniknou stejně.
-        Turns::drainEvents();
     }
 
     /** Otázka řemeslníkovi přes bránu, rozhodnutí a nástroj jako v jádru tahu (`ToolCalls`), bez deníku tahu. */

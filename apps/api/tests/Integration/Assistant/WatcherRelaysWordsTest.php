@@ -1,6 +1,5 @@
 <?php
 
-use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
@@ -12,7 +11,6 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
-use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Rooms\InitiatedBy;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -38,7 +36,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | kontrola najde, co řemeslník neřekl | nic neodejde |
  * | další zamyšlení z jiného podnětu po téže odpovědi | podklad `tradesman_words` kontrola nedostane (odpověď z dřívějšího tahu oporou není) |
  * | zamyšlení z běžného podnětu, žádná odpověď | podklad `tradesman_words` kontrola nedostane |
- * | řemeslník otázku stáhl | myšlení se probudí, ale podklad `tradesman_words` kontrola nedostane |
+ * | řemeslník zrušil jinou kartu (vyřízení bez odpovědi) | myšlení se probudí, ale podklad `tradesman_words` kontrola nedostane |
  *
  * Konzumenti vidí jen commitnuté události, proto čistá databáze. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -140,7 +138,8 @@ it('podklad platí jen v tahu, který odpověď probudila: další zamyšlení z
 
 it('zamyšlení bez odpovědi řemeslníka podklad jeho slov nemá', function (bool $withdrawn) {
     if ($withdrawn) {
-        expect(app(DomainProposals::class)->withdraw(Actor::tradesman($this->company->id, $this->tradesman), $this->question, (string) Str::uuid7())->ok())->toBeTrue();
+        Proposals::registerTestModules();
+        Proposals::cancelledByTradesman($this->company, $this->room);
         Turns::drainEvents();
     } else {
         plainCue($this->company, $this->room);
@@ -150,4 +149,4 @@ it('zamyšlení bez odpovědi řemeslníka podklad jeho slov nemá', function (b
 
     expect(relayedWords($model))->toBe([])
         ->and(RecordingOutbound::$sent)->toBe([]);
-})->with(['běžný podnět' => false, 'řemeslník otázku stáhl' => true]);
+})->with(['běžný podnět' => false, 'řemeslník zrušil jinou kartu' => true]);

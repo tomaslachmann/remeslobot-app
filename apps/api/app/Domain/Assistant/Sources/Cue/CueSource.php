@@ -124,8 +124,8 @@ final readonly class CueSource implements TurnSource
     public function checkFacts(AssistantTurn $turn): array
     {
         $facts = [];
-        foreach (AssistantCue::query()->where('turn_id', $turn->id)->orderBy('due_at')->orderBy('id')->pluck('source_ref') as $sourceRef) {
-            $event = $this->events->findById((string) $sourceRef);
+        foreach (AssistantCue::query()->where('turn_id', $turn->id)->orderBy('due_at')->orderBy('id')->get() as $cue) {
+            $event = $this->events->findById($cue->source_ref);
             $answered = $event !== null && $event->is(ProposalSettled::class) && ($event->payload['outcome'] ?? null) === SettlementOutcome::Answered->value;
             $words = $answered ? $this->words->of(Proposal::query()->find($event->aggregateId)) : null;
             $facts = $words === null ? $facts : [...$facts, $words];

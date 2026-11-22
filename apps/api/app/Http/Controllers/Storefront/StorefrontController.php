@@ -5,12 +5,11 @@ namespace App\Http\Controllers\Storefront;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Profile\PublicStorefront;
 use App\Domain\Rooms\Channels\Storefront\StorefrontMessages;
-use App\Http\Requests\Rooms\WriteRoomMessageRequest;
+use App\Http\Input\CustomerMessageText;
 use App\Http\Storefront\StorefrontLiveAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Validator;
 
 final readonly class StorefrontController
 {
@@ -27,8 +26,8 @@ final readonly class StorefrontController
     {
         $profile = self::find($slug);
         $text = $request->input('text');
-        if (! self::isMessage($text)) {
-            return $this->page($request, $slug, $profile, 'Napište zprávu o délce nejvýše '.WriteRoomMessageRequest::MAX_TEXT.' znaků.');
+        if (! CustomerMessageText::valid($text)) {
+            return $this->page($request, $slug, $profile, 'Napište zprávu o délce nejvýše '.CustomerMessageText::MAX_LENGTH.' znaků.');
         }
 
         $received = $this->messages->receive($profile->companyId, $request->session()->getId(), $text);
@@ -47,21 +46,8 @@ final readonly class StorefrontController
     {
         $text = $request->input('text');
 
-        return $this->page($request, $slug, self::find($slug), self::TOO_MANY_MESSAGES, 429, self::isMessage($text) ? $text : '')
+        return $this->page($request, $slug, self::find($slug), self::TOO_MANY_MESSAGES, 429, CustomerMessageText::valid($text) ? $text : '')
             ->header('Retry-After', (string) $retryAfter);
-    }
-
-    /**
-     * Neplatné UTF-8 by spadlo až v databázi (500), proto je to neplatná zpráva jako znak NUL (#920).
-     *
-     * @phpstan-assert-if-true string $text
-     */
-    private static function isMessage(mixed $text): bool
-    {
-        return is_string($text)
-            && ! str_contains($text, "\0")
-            && mb_check_encoding($text, 'UTF-8')
-            && Validator::make(['text' => $text], ['text' => ['required', 'max:'.WriteRoomMessageRequest::MAX_TEXT]])->passes();
     }
 
     private static function find(string $slug): PublicStorefront
@@ -83,7 +69,7 @@ final readonly class StorefrontController
             'sent' => $request->session()->get('storefront_sent') === $profile->companyId,
             'error' => $error,
             'draft' => $draft,
-            'maxText' => WriteRoomMessageRequest::MAX_TEXT,
+            'maxText' => CustomerMessageText::MAX_LENGTH,
         ], $error === null ? 200 : $errorStatus)->header('Cache-Control', 'private, no-store');
     }
 }

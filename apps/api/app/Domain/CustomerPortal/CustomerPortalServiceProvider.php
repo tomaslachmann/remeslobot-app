@@ -9,6 +9,7 @@ use App\Domain\CustomerPortal\Appointments\Steps\Pick\PickStep;
 use App\Domain\CustomerPortal\Events\PortalLinkIssued;
 use App\Domain\CustomerPortal\Events\PortalLinkRevoked;
 use App\Domain\CustomerPortal\PersonMerge\PortalLinksMergeStep;
+use App\Domain\CustomerPortal\Quotes\Steps\Ask\AskStep;
 use App\Domain\CustomerPortal\Steps\PortalSteps;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
@@ -25,7 +26,7 @@ final class CustomerPortalServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([ConfirmStep::class, CancelStep::class, MoveStep::class, PickStep::class], self::STEPS);
+        $this->app->tag([ConfirmStep::class, CancelStep::class, MoveStep::class, PickStep::class, AskStep::class], self::STEPS);
         PortalSteps::bind($this->app, self::STEPS);
         $this->app->tag([PortalLinksMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
         $this->app->tag([PortalLinkIssued::class, PortalLinkRevoked::class], EventsServiceProvider::TYPES);

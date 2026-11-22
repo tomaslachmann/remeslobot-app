@@ -7,9 +7,11 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Principal\CustomerPersonas;
+use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Channels\Recipient;
+use App\Domain\Rooms\Channels\RoomReplyChannel;
 use App\Domain\Rooms\Channels\Transport;
 use App\Domain\Rooms\Channels\Transports;
 use App\Domain\Rooms\InitiatedBy;
@@ -256,11 +258,25 @@ final readonly class CustomerOutbox
 
     /**
      * Kanál, kterým jde zpráva odpovídající na vstup `$inbound` bez volby: kanál psané odpovědi
-     * na kanál vstupu ({@see Channel::replyVia()}). Jediné místo tohoto pravidla.
+     * na kanál vstupu ({@see Channel::replyVia()}). U kanálu bez vlastní cesty k zákazníkovi ({@see RoomReplyChannel},
+     * portál) místo něj kanál poslední zprávy, kterou autor vstupu sám napsal jiným kanálem ({@see self::authorChannel()});
+     * bez ní záloha kanálu (SMS). Jediné místo tohoto pravidla.
      */
     private function defaultChannel(RoomMessage $inbound): string
     {
-        return $this->channels->get($inbound->channel)->replyVia();
+        $channel = $this->channels->get($inbound->channel);
+        $source = $channel instanceof RoomReplyChannel ? $this->authorChannel($inbound, $channel->name()) : null;
+
+        return ($source === null ? $channel : $this->channels->get($source))->replyVia();
+    }
+
+    /** Kanál poslední příchozí zprávy, kterou autor `$inbound` napsal sám (bez sdílení řemeslníkem) mimo kanál `$except`. */
+    private function authorChannel(RoomMessage $inbound, string $except): ?string
+    {
+        return $inbound->author_person_id === null ? null : RoomMessage::query()->where('room_id', $inbound->room_id)
+            ->where('direction', MessageDirection::Inbound)->where('author_kind', AuthorKind::Customer)
+            ->where('author_person_id', $inbound->author_person_id)->where('channel', '<>', $except)
+            ->orderByDesc('created_at')->orderByDesc('id')->first()?->channel;
     }
 
     /** Komu by zpráva odpovídající na vstup `$inbound` patřila (pravidlo {@see Addressee}). */

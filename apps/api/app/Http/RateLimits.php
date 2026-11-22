@@ -35,7 +35,8 @@ use Symfony\Component\HttpFoundation\Response;
  * Odeslání zprávy na výloze (#751): každá nová cookie je nový zákazník a tah Báry, hlavní brzdou
  * je proto adresa. Formulář čte člověk, odpověď 429 je stránka výlohy, ne odmítnutí přihlášení.
  *
- * Portál zákazníka (#34): otevření odkazu podle adresy.
+ * Portál zákazníka (#34): otevření odkazu podle adresy. Krok z portálu (#35, dotaz #274) navíc podle odkazu a za hodinu
+ * podle adresy jako zpráva z výlohy: dotaz je zpráva přes karanténu a tah Báry na účet firmy.
  */
 final class RateLimits
 {
@@ -50,6 +51,8 @@ final class RateLimits
     public const string STOREFRONT_SEND = 'storefront-send';
 
     public const string PORTAL = 'portal';
+
+    public const string PORTAL_STEP = 'portal-step';
 
     /** Dotazů do registru za minutu na uživatele; seznámení jich potřebuje jednotky. */
     private const int BUSINESS_REGISTER_PER_MINUTE = 20;
@@ -71,6 +74,16 @@ final class RateLimits
 
     /** Otevření portálu za minutu z jedné adresy. Token uhodnout nejde (256 bitů), limit šetří databázi. Odhad pro pilot. */
     private const int PORTAL_PER_ADDRESS_PER_MINUTE = 60;
+
+    /** Kroků za minutu z jednoho odkazu (otisk tokenu); jako zprávy z jedné relace výlohy. Odhad pro pilot. */
+    private const int PORTAL_STEP_PER_LINK_PER_MINUTE = 10;
+
+    /**
+     * Kroků za hodinu z jedné adresy; jako zprávy výlohy z jedné adresy. Odhad pro pilot.
+     * TODO(#119): jako u výlohy ({@see self::storefrontSend()}) je adresa zatím adresa socketu; za proxy by se o limit
+     * dělil celý server, včetně potvrzení termínů (#35). Důvěryhodná proxy se musí nastavit dřív, než portál půjde ven.
+     */
+    private const int PORTAL_STEP_PER_ADDRESS_PER_HOUR = 60;
 
     public static function register(): void
     {
@@ -111,6 +124,11 @@ final class RateLimits
             self::STOREFRONT_SEND => fn (Request $request) => array_map(self::respondWithStorefrontPage(...), self::storefrontSend($request)),
             // Odpověď 429 je obecná stránka chyby: portál čte člověk a o odkazu nic neprozradí.
             self::PORTAL => fn (Request $request) => Limit::perMinute(self::PORTAL_PER_ADDRESS_PER_MINUTE)->by('portal:address:'.ClientAddress::key($request->ip())),
+            // Hodinový limit první jako u výlohy ({@see self::storefrontSend()}).
+            self::PORTAL_STEP => fn (Request $request) => [
+                Limit::perHour(self::PORTAL_STEP_PER_ADDRESS_PER_HOUR)->by('portal-step:address:hour:'.ClientAddress::key($request->ip())),
+                Limit::perMinute(self::PORTAL_STEP_PER_LINK_PER_MINUTE)->by('portal-step:link:'.hash('sha256', (string) $request->route('token'))),
+            ],
         ];
     }
 

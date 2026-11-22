@@ -36,4 +36,12 @@ interface HandsOff
      * @param  array<string, mixed>  $claim  tvrzení, kterému {@see ClaimKind::support()} dalo oporu
      */
     public function questionSuffices(array $claim): bool;
+
+    /**
+     * Dostane zákazník u tohoto tvrzení jen šablonu předání, i když je v odpovědi ještě něco jiného (#64: u reklamace
+     * Bára vinu nepřizná ani neodmítne)? Text Báry pak nikam nejde a kontrolu neprochází.
+     *
+     * @param  array<string, mixed>  $claim  tvrzení, kterému {@see ClaimKind::support()} dalo oporu
+     */
+    public function withholdsReply(array $claim): bool;
 }

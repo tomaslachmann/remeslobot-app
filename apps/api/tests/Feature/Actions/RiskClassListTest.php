@@ -32,6 +32,7 @@ function approvedActionClasses(): array
     $people = ['customer_never', 'free_for_user'];
     $always = ['always_confirm'];
     $free = ['free'];
+    $bankAccounts = ['always_confirm', 'confirm_until_granted', 'customer_never'];
 
     return [
         // Zákazník přijme čas, který řemeslník sám schválil (#1083, zakladatel 15. 11. 2026: „Odpovědí v rozhovoru (Recommended)“).
@@ -61,10 +62,14 @@ function approvedActionClasses(): array
         'App\Domain\Calendar\Actions\SetCalendarSettings' => $settings,
         'App\Domain\Calendar\Actions\SetMemberWorkingHours' => $settings,
         'App\Domain\Company\Actions\AcceptMembership' => $always,
+        // Bankovní účet firmy (#271), zakladatel 22. 11. 2026: „Vždy potvrdit + podpis“. Podpis zařízení dává třídu
+        // `confirm_until_granted`, přísnější `always_confirm` ji přebije i s povolením oblasti.
+        'App\Domain\Company\Actions\AddBankAccount' => $bankAccounts,
         'App\Domain\Company\Actions\AddMember' => $always,
         'App\Domain\Company\Actions\ConfirmCompanyDetails' => $settings,
         'App\Domain\Company\Actions\CreateCompany' => $always,
         'App\Domain\Company\Actions\RenameCompany' => $settings,
+        'App\Domain\Company\Actions\SetDefaultBankAccount' => $bankAccounts,
         // Výchozí místo člena (#819): nastavení jako pracovní doba člena, zákazník ho nezmění nikdy.
         'App\Domain\Company\Actions\SetHomeBase' => $settings,
         'App\Domain\Company\Actions\SetPhoneRegion' => $settings,
@@ -168,6 +173,7 @@ function approvedActionClasses(): array
         'App\Domain\Proposals\Actions\WithdrawProposal' => $free,
         // Nabídka (#273): koncept bez dopadu ven jako data uživatele; odeslání je závazek na povolení,
         // vždy s podpisem zařízení, který povolení nenahradí (zakladatel 21. 11. 2026: „Podpis vždy“).
+        'App\Domain\Quotes\Actions\AcceptQuote' => $untilGranted,
         'App\Domain\Quotes\Actions\CreateQuote' => $people,
         'App\Domain\Quotes\Actions\EditQuote' => $people,
         'App\Domain\Quotes\Actions\SendQuote' => $settings,

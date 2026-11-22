@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, labelledOf, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
-import type { CustomerMessage, OpenProposal } from '@/conversation/proposals/proposalModule';
+import type { CustomerMessage, OpenProposal, ProposalChoice } from '@/conversation/proposals/proposalModule';
 import type { QuestionPayloadOf } from '@/conversation/proposals/kinds/question/questionProposal';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -344,4 +344,47 @@ it('po lhůtě se nabídka zrušení přidá za větu o zákazníkovi, ani jedna
   const card = await showCard({ ...withoutReply(), status: 'cancel_offered' });
 
   expect(textsOf(card)).toContain(`${WITHOUT_REPLY} Čeká to na tebe už přes den. Mám to zrušit?`);
+});
+
+/** Možnosti s částkou, které server složí u slevy z odeslané nabídky (#64). */
+const DISCOUNT_OPTIONS = ['Po slevě 10 %: 6 300 Kč', 'Po slevě 5 %: 6 650 Kč', 'Bez slevy: 7 000 Kč'];
+
+/** Předání slevy 10 % z nabídky se zprávou zákazníka a s možnostmi ze serveru. */
+const discountHandoff = (): OpenProposal => ({
+  ...handoff({ customer: 'Jana Horáková', text: 'Dáte mi 10 %?', truncated: false, ...received }, 'room-1', { topic_kind: 'discount', requested_discount_bp: 1000 }),
+  answer_options: DISCOUNT_OPTIONS.map((option) => ({ option })),
+});
+
+const showChoosing = (proposal: OpenProposal, onChoose: (proposal: OpenProposal, choice: ProposalChoice) => void, state: ProposalState = idle) =>
+  renderNative(<ProposalCard proposal={proposal} state={state} arriving={false} onChoose={onChoose} onOpenRoom={() => undefined} />);
+
+it('sleva z nabídky: možnosti s částkou jsou tlačítka se stejným popiskem a čtečka je přečte v pořadí ze serveru', async () => {
+  const card = await showChoosing(discountHandoff(), () => undefined);
+  const heard = visibleToReaderOf(card).map((node) => node.props.accessibilityLabel);
+
+  expect(textsOf(card)[0]).toContain('Zákazník chce slevu 10');
+  for (const option of DISCOUNT_OPTIONS) {
+    expect(buttonNamed(card, option)).toBeDefined();
+  }
+  expect(heard.filter((label) => DISCOUNT_OPTIONS.includes(label))).toEqual(DISCOUNT_OPTIONS);
+});
+
+it('ťuknutí na možnost s částkou ji vybere jako odpověď', async () => {
+  const onChoose = vi.fn<(proposal: OpenProposal, choice: ProposalChoice) => void>();
+  const card = await showChoosing(discountHandoff(), onChoose);
+
+  await tap(buttonNamed(card, 'Po slevě 5 %: 6 650 Kč'));
+
+  expect(onChoose).toHaveBeenCalledTimes(1);
+  expect(onChoose.mock.calls[0]?.[1].label).toBe('Po slevě 5 %: 6 650 Kč');
+});
+
+it('během odesílání jedné možnosti nejde ťuknout na jinou ani znovu na ni', async () => {
+  const onChoose = vi.fn();
+  const card = await showChoosing(discountHandoff(), onChoose, { ...idle, busy: 'Bez slevy: 7 000 Kč' });
+
+  await tap(buttonNamed(card, 'Po slevě 10 %: 6 300 Kč'));
+  await tap(buttonNamed(card, 'Bez slevy: 7 000 Kč'));
+
+  expect(onChoose).not.toHaveBeenCalled();
 });

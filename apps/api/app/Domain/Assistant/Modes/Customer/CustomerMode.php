@@ -182,7 +182,7 @@ final readonly class CustomerMode implements TurnMode
 
     public function sources(): array
     {
-        return ['storefront', 'email', 'sms', 'share'];
+        return ['storefront', 'email', 'sms', 'share', 'portal'];
     }
 
     /** Nový tah odpoví na nezodpovězené zprávy zákazníka. */

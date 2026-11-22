@@ -27,6 +27,9 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class TurnHandoff
 {
+    /** Pole tématu, která dělají z předání jinou věc, když se liší od čekající karty ({@see waiting()}). */
+    private const array SAID = ['requested_discount_bp', 'quote_id', 'quote_revision_id'];
+
     public function __construct(
         private Proposals $proposals,
         private TopicCards $cards,
@@ -70,7 +73,8 @@ final readonly class TurnHandoff
      * okraj, nechat). Otázka bez částky (karta z `ask_tradesman`) se jako jiná částka nebere.
      *
      * Totéž platí pro nabídku (`quote_id`, #634): jiná nabídka než u čekajícího předání je jiná věc a založí
-     * novou kartu; `null` žádnou nabídku nepřináší (rozhodnutí orchestrátora v review #1354).
+     * novou kartu; `null` žádnou nabídku nepřináší (rozhodnutí orchestrátora v review #1354). Stejně verze nabídky
+     * (`quote_revision_id`, #64): volby slevy z jiné verze jsou jiné peníze, nová verze založí novou kartu.
      *
      * @param  array<string, mixed>  $topic
      */
@@ -78,7 +82,7 @@ final readonly class TurnHandoff
     {
         $kind = $topic['topic_kind'] ?? null;
         $keyed = DecisionTopic::of($topic);
-        $said = array_filter(['requested_discount_bp' => $topic['requested_discount_bp'] ?? null, 'quote_id' => $topic['quote_id'] ?? null], fn (mixed $value): bool => $value !== null);
+        $said = array_filter(array_intersect_key($topic, array_flip(self::SAID)), fn (mixed $value): bool => $value !== null);
 
         return $this->cards->first($turn, TurnKey::handoff($turn->id), function (Proposal $card, Proposal $origin, ?string $cardTopic) use ($kind, $keyed, $said): bool {
             $payload = $origin->payload;

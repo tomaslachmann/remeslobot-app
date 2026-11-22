@@ -101,6 +101,20 @@ it('souhlas z jiného zařízení téhož uživatele uloží to druhé zařízen
         ->answered_by_key_fingerprint->toBe(keyFingerprint($this->key));
 });
 
+it('tentýž klíč na dvou zařízeních uloží u souhlasu zařízení s nižším ID, i když se zaregistrovalo později', function () {
+    $ids = [(string) Str::uuid7(), (string) Str::uuid7()];
+    sort($ids);
+    [$lower, $higher] = $ids;
+    $shared = DeviceKey::generate($higher)->registerFor($this->userId);
+    $shared->onDevice($lower)->registerFor($this->userId);
+
+    approveSignedBy($this, $shared);
+
+    expect(Proposals::load($this->company, $this->approval))
+        ->answered_by_device_id->toBe($lower)
+        ->answered_by_key_fingerprint->toBe(keyFingerprint($shared));
+});
+
 it('podepsaný souhlas bez zařízení, které podpis ověřilo, se neuloží', function () {
     $context = new ActionContext(Actor::tradesman($this->companyId, $this->userId), (string) Str::uuid7(), app(EventLog::class), approvalSignature($this, $this->key));
     $answer = fn () => CompanyContext::run($this->companyId, fn () => (new AnswerSignedProposal($this->approval, ['decision' => 'approve'], $this->hash))->handle($context));
@@ -148,6 +162,5 @@ it('databáze nepustí zařízení bez otisku, otisk bez zařízení, otisk v ji
 })->with([
     'zařízení bez otisku' => ['answered_by_key_fingerprint = null'],
     'otisk bez zařízení' => ['answered_by_device_id = null'],
-    'otisk velkými písmeny' => ["answered_by_key_fingerprint = repeat('A', 64)"],
-    'zařízení bez podpisu' => ['signature = null'],
+    'otisk velkými písmeny' => ["answered_by_key_fingerprint = repeat('A', 64)"],    'zařízení bez podpisu' => ['signature = null'],
 ]);

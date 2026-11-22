@@ -17,6 +17,7 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\CustomerStop;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
@@ -31,14 +32,21 @@ use App\Support\Tenancy\CompanyContext;
  * První dvě pojistky ({@see initiating()}) a nejvýš jedna zpráva nebo karta na tah ({@see already()}) platí pro každý
  * nástroj, kterým myšlení zákazníkovi zahajuje zprávu ({@see InitiatesCustomerMessage}), i pro vlastní text po kontrole
  * (#1281), a počítají se přes všechny dohromady: šablona a vlastní text v jednom tahu nejdou.
+ * TODO(#1281): tyhle obecné pojistky a texty `ALREADY_SENT`/`ALREADY_CARD` patří do neutrální složky vedle
+ * {@see InitiatesCustomerMessage}, ne pod šablonu; stejně tak ohnisko a místnost zprávy (`TemplateDraft::focus()`,
+ * `SendCustomerTemplateTool::room()`), které dnes čte nástroj vlastního textu i předání zvlášť (review #1348 L3).
  *
  * „Jednou za den“ se čte bez zámku: dva souběžné tahy různých subjektů téhož zákazníka (místnost a zakázka) by v
- * krátkém okně mohly zařadit dvě stejné šablony; strop 3 zahájených zpráv denně platí i tak. Strop a hodiny se berou
+ * krátkém okně mohly zařadit dvě stejné šablony; strop 3 zahájených zpráv denně platí i tak. Vlastní text „jednou za
+ * den“ nemá vůbec: dva tahy nad týmž zákazníkem (i po sobě) můžou poslat podobné doptání a drží je jen strop 3
+ * zahájených zpráv denně a to, že složka ukazuje, co už odešlo (review #1348 L4; otázka v #1281). Strop a hodiny se berou
  * a nástroje z kontejneru až při volání: nástroj drží registr, který žije celý běh workeru (`TurnToolsGraphTest`).
  */
 final readonly class TemplateGuards
 {
     public const string SILENT = 'S tímhle zákazníkem mluví jen řemeslník (režim „mluvím jen já“), z přemýšlení mu nic nepíšeš. Řemeslníkovi se ozvi otázkou nebo oznámením.';
+
+    public const string REFUSED = 'Tenhle zákazník si nepřeje, aby se mu firma sama ozývala (zákaz kontaktu): z přemýšlení mu nic nepíšeš. Řemeslníkovi se ozvi otázkou nebo oznámením, nebo mlč.';
 
     public const string OVER_CAP = 'Útrata firmy dnes přešla tvrdý strop: zákazníkovi z přemýšlení nic nepíšeš. Řemeslníkovi se ozvi otázkou nebo oznámením, nebo mlč.';
 
@@ -68,11 +76,17 @@ final readonly class TemplateGuards
     }
 
     /**
-     * Proč myšlení do místnosti `$room` teď žádnou zprávu nezahájí, ať je to šablona, nebo vlastní text: režim „mluvím
-     * jen já“ a tvrdý strop útraty; jinak `null`. Čte ve firmě tahu.
+     * Proč myšlení do místnosti `$room` teď žádnou zprávu nezahájí, ať je to šablona, nebo vlastní text: zákaz
+     * kontaktu, režim „mluvím jen já“ a tvrdý strop útraty; jinak `null`. Čte ve firmě tahu. Zákaz i režim jsou pravidla
+     * odchozích zpráv ({@see CustomerStop}), která by zprávu stejně zastavila; tady běží předem, ať se za zprávu, která
+     * odejít nemůže, neplatí kontrola tvrzení (review #1348 S1). Tiché hodiny a strop 3 zahájených zpráv denně tu
+     * nejsou: zprávu neodmítají, jen ji podrží nebo stáhnou s otázkou řemeslníkovi, a rozhodují až při převzetí.
      */
     public function initiating(AssistantTurn $turn, string $room): ?string
     {
+        if (CustomerStop::refusal($room, app(MessageOrigins::class)->of(InitiatedBy::Assistant)) !== null) {
+            return self::REFUSED;
+        }
         if (CustomerStop::silent($room, allowedWhenSilent: false) !== null) {
             return self::SILENT;
         }

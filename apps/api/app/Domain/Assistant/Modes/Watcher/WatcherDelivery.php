@@ -26,6 +26,9 @@ use Illuminate\Support\Facades\Log;
  * určí: {@see ToolOutcome::$templateKey}), klíč vlastního textu je klíč volání; po pádu tahu se nic neposílá podruhé.
  * Zpráva jde jako zahajovaná (`initiated()`): do místnosti v režimu „mluvím jen já“ neodejde, ani když ho řemeslník
  * zapne až po zařazení, a není odpovědí tahu v rozhovoru.
+ *
+ * TODO(#1281): místnost vlastního textu se tu čte přes `SendCustomerTemplateTool::room()`, nástroj ji pro kontrolu čte
+ * z téhož ohniska zvlášť; jedno místo v neutrálním modulu zahajované zprávy (review #1348 L3).
  */
 final readonly class WatcherDelivery
 {

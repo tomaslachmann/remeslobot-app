@@ -49,7 +49,7 @@ use App\Support\Tenancy\CompanyContext;
  * odejde zpráva, která nic nového neslibuje.
  *
  * Pojistky před kontrolou (bez placeného volání): nejvýš jedna zpráva nebo karta na tah i dohromady se šablonou, nic
- * v režimu „mluvím jen já“ a nic nad tvrdým stropem útraty ({@see TemplateGuards}); tahu, který nad stropem začne, se
+ * zákazníkovi se zákazem kontaktu, nic v režimu „mluvím jen já“ a nic nad tvrdým stropem útraty ({@see TemplateGuards}); tahu, který nad stropem začne, se
  * nástroj nenabízí ({@see offered()}). Místnost bez příchozí zprávy nemá kam psát. Pokusy si nástroj hlídá sám
  * ({@see TextAttempts}): nález a jeden další pokus; když dojdou, tah nekončí a Bára se může zeptat řemeslníka.
  *
@@ -82,7 +82,8 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     private const string UNSENT = 'Zpráva neodešla';
 
     private const string DESCRIPTION = 'Napíše zákazníkovi tvou vlastní zprávu, když se nehodí žádná šablona (send_customer_template). '
-        .'Smí to, co zákazníkovi nic nového neříká ani neslibuje (doptat se ho, připomenout mu, co se čeká od něj), a to, co ti řemeslník právě odpověděl na tvou otázku (vstup zamyšlení je jeho odpověď na tvou kartu): předej to vlastními slovy, nic nepřidávej a slevu takhle nepředávej. '
+        .'Smí to, co zákazníkovi nic nového neříká ani neslibuje: doptat se ho, připomenout mu, co se čeká od něj, a říct, co uděláš ty (že se zeptáš řemeslníka a ozveš se); to slib za řemeslníka není. '
+        .'Smí i to, co ti řemeslník právě odpověděl na tvou otázku (vstup zamyšlení je jeho odpověď na tvou kartu): předej to vlastními slovy, nic nepřidávej a slevu takhle nepředávej. '
         .'Před odesláním proběhne kontrola: cena, termín, sleva, slib, dostupnost ani stav věci bez opory neodejdou. Když kontrola něco najde, dostaneš důvod a máš jeden další pokus. '
         .'Co má slíbit, potvrdit nebo rozhodnout řemeslník, nepiš a zeptej se ho (ask_for_decision). '
         .'Nezdrav a nepředstavuj se: pozdrav i to, že jsi AI, se doplní samo. '
@@ -170,8 +171,9 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     /**
      * Kam a jak text jde, nebo proč volání nesmí ani ke kontrole: došly pokusy, text je prázdný, subjekt nemá zákazníka
      * s místností, do které jde odepsat, nebo platí pojistka myšlení. Místnost je zákazníka ze složky subjektu tahu,
-     * stejná jako pro bránu ({@see person()}); kanál scénáře je kanál, kterým by zpráva odešla (časová osa se bere
-     * z kontejneru až při volání, nástroj žije celý běh workeru).
+     * stejná jako pro bránu ({@see person()}); kanál scénáře je kanál poslední příchozí zprávy místnosti, stejně jako
+     * v rozhovoru kanál vstupu tahu (odchozí zprávy pak posílají jeho kanálem psané odpovědi). Časová osa se bere
+     * z kontejneru až při volání, nástroj žije celý běh workeru.
      */
     private function scope(ToolCall $call, AssistantTurn $turn): CheckedTextScope|ToolOutcome
     {

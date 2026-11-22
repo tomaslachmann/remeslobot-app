@@ -12,6 +12,6 @@ use App\Domain\Actions\Result;
  */
 interface ReportsOutcome extends DeferredCommand
 {
-    /** Doplněk věty souhlasu z úspěšného výsledku provedení, ve firmě z kontextu; `null`, když není co dodat. */
+    /** Doplněk věty souhlasu z výsledku úspěšného provedení, ve firmě z kontextu; `null`, když není co dodat. */
     public function outcomeNote(Result $result): ?string;
 }

@@ -18,6 +18,7 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\DatabaseClock;
 use App\Support\Time\SpokenTime;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -194,6 +195,17 @@ it('když výsledný jméno nemá, karta řekne jméno sloučeného a to po slou
         ->and(lastSpoken($this->scene))->toBe('Schváleno, je to hotové.');
 });
 
+it('když jméno mají oba, karta i sloučení nechají jméno výsledného', function () {
+    $svoboda = People::create($this->scene->company, 'Karel Svoboda', '+420603333444');
+    mergeCall($this->scene, ['from_person_id' => $svoboda, 'into_person_id' => $this->novak]);
+
+    expect(mergeCards($this->scene)[0]['payload']['text'])->toBe('Jsou Karel Svoboda, +420 603 333 444 a Jan Novák, +420 602 111 222 jeden člověk? Mám je sloučit? Kontakty, zakázky, termíny a zprávy budou u jednoho se jménem Jan Novák.');
+
+    mergeAnswer($this->scene, 'approve');
+
+    expect(People::load($this->scene->company, $this->novak)['person']->display_name)->toBe('Jan Novák');
+});
+
 it('když jméno nemá ani jeden, karta žádné jméno neslibuje', function () {
     $unnamed = People::create($this->scene->company, null, '+420604555666');
 
@@ -212,8 +224,9 @@ it('druhou kartu téže dvojice, ani v opačném směru, dokud první čeká, ne
 });
 
 it('po souhlasu Bára v rozhovoru uvidí nezodpovězené zprávy sloučeného: kdy přišly a u koho jsou', function () {
-    // Zákazník scény napsal z 777 123 456 už při vzniku scény; druhá zpráva taky zůstane bez odpovědi.
-    Rooms::sms($this->scene->company, '777123456', 'Kdy přijdete?');
+    // Zákazník scény napsal z 777 123 456 už při vzniku scény; druhá zpráva o dvě hodiny později taky zůstane bez
+    // odpovědi. Různé časy hlídají pořadí ve větě.
+    DatabaseClock::during(CarbonImmutable::now()->addHours(2), fn () => Rooms::sms($this->scene->company, '777123456', 'Kdy přijdete?'));
     mergeCall($this->scene, ['from_person_id' => $this->scene->customerId, 'into_person_id' => $this->novak]);
 
     mergeAnswer($this->scene, 'approve');
@@ -221,6 +234,7 @@ it('po souhlasu Bára v rozhovoru uvidí nezodpovězené zprávy sloučeného: k
 
     // Výsledný se ukáže prvním identifikátorem, který dostal: číslo sloučeného je starší.
     expect($times)->toHaveCount(2)
+        ->and($times[0])->not->toBe($times[1])
         ->and(lastSpoken($this->scene))->toBe("Schváleno, je to hotové. Ze sloučeného záznamu zůstaly bez odpovědi zprávy ({$times[0]}; {$times[1]}), teď jsou u Jan Novák, +420 777 123 456.");
 });
 

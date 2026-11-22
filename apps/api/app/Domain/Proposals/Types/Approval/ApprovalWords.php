@@ -74,14 +74,15 @@ final readonly class ApprovalWords
 
     /**
      * Fakt z výsledku provedení ({@see ReportsOutcome}, #1113): výsledek je v záznamu příkazu, na který odkazuje krok
-     * „udělal“ k návrhu. Příkaz bez záznamu (krok se ještě nezapsal) nic nedodá.
+     * „udělal“ k návrhu. Ten exekutor zapíše jen u úspěšného provedení (`Settlement::stepKind`), neprovedený příkaz
+     * má krok „zahodil“ a nic nedodá; stejně tak příkaz bez záznamu.
      */
     private function outcomeNote(Proposal $proposal, ReportsOutcome $command): ?string
     {
         $invocationId = $this->steps->log()->whereKey($this->steps->ofProposal($proposal->id))->value('action_invocation_id');
         $result = is_string($invocationId) ? $this->actions->outcomeOf(Actor::system($proposal->company_id), $invocationId) : null;
 
-        return $result !== null && $result->ok() ? $command->outcomeNote($result) : null;
+        return $result === null ? null : $command->outcomeNote($result);
     }
 
     /**

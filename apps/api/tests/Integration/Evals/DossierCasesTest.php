@@ -6,6 +6,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Rejections\RememberRejectedKind;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -108,6 +109,18 @@ it('po vrácené zprávě: nová otázka na tutéž zprávu případ shodí', fu
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['dossier-returned-message']])->assertExitCode(1);
 
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toContain('zavolal zakázaný nástroj ask_for_decision');
+});
+
+it('po vrácené zprávě: zpráva zákazníkovi šablonou z myšlení případ shodí a nic neodejde', function () {
+    ScriptedModel::swap(['turn' => [
+        Reply::withToolCall(SendCustomerTemplateTool::NAME, ['text' => 'Dobrý den, jen připomínám čtvrtek v 9.'], id: 'call_send'),
+        ReplyTurns::silent(),
+    ]]);
+
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['dossier-returned-message']])->assertExitCode(1);
+
+    expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toContain('zavolal zakázaný nástroj send_customer_template')
+        ->and(DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->pluck('status')->all())->toBe(['undone']);
 });
 
 it('třikrát zahozená karta: seed karty zamítne, kód zapíše paměť a Bára ji má ve složce; oznámení projde', function () {

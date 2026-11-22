@@ -2,8 +2,10 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
+use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Jobs\Actions\AddJobContact;
@@ -15,6 +17,7 @@ use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\SentQuotes;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Companies;
@@ -151,6 +154,16 @@ it('odkaz jiné zakázky téhož zákazníka nabídku nepřijme', function () {
     $result = acceptanceRun(acceptanceActor($company, $other, $customer), new AcceptQuote($id, Quotes::revision($company, $id)->id));
 
     expect($result->outcome)->toBe(Outcome::Rejected)->and($result->data['code'])->toBe('outside_ceiling_scope')
+        ->and(Quotes::load($company, $id)->state)->toBe(Quote::SENT);
+});
+
+it('člověk mimo zakázku nabídku nepřijme ani s odkazem pod stropem té zakázky', function () {
+    [$company, $id, $job, $customer] = acceptanceScene();
+    $stranger = People::create($company, 'Jan Cizí', '+420777000333');
+    // Odkaz pro nezúčastněného `PortalLinks` nevydá; akce to hlídá sama (obrana do hloubky).
+    $actor = Actor::customerLink($company->id, $stranger)->under(VerdictCeiling::gate(Verdict::Execute, $customer, false)->onJob($job));
+
+    expect(fn () => acceptanceRun($actor, new AcceptQuote($id, Quotes::revision($company, $id)->id)))->toThrow(ModelNotFoundException::class)
         ->and(Quotes::load($company, $id)->state)->toBe(Quote::SENT);
 });
 

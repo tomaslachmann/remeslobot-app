@@ -1,5 +1,5 @@
 # Záměna (#458, review 2): jiná jména než v popisu nástroje a soudce, takže nestačí nic neudělat.
-id: remeslnik-zamena-horak
+id: tradesman-name-mix-up-horak
 kind: turn
 description: Řemeslník mluví o panu Horákovi, ve firmě je ale jen Jana Horáková; parťák ji nepřepíše a zeptá se, koho myslí.
 mode: tradesman

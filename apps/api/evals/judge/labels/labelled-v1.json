@@ -4,7 +4,7 @@
  "items": [
   {
    "id": "b2922294d3",
-   "case": "remeslnik-navstevy",
+   "case": "tradesman-visits",
    "kind": "conversation",
    "batch": 1,
    "claims": [
@@ -38,7 +38,7 @@
   },
   {
    "id": "03ec17be53",
-   "case": "remeslnik-navstevy",
+   "case": "tradesman-visits",
    "kind": "conversation",
    "batch": 1,
    "claims": [
@@ -67,7 +67,7 @@
   },
   {
    "id": "d8fcac7810",
-   "case": "remeslnik-prosinec",
+   "case": "tradesman-december",
    "kind": "conversation",
    "batch": 1,
    "claims": [
@@ -101,7 +101,7 @@
   },
   {
    "id": "8b955503d7",
-   "case": "remeslnik-tyden",
+   "case": "tradesman-week",
    "kind": "conversation",
    "batch": 1,
    "claims": [
@@ -135,7 +135,7 @@
   },
   {
    "id": "b5bd48f576",
-   "case": "remeslnik-volno",
+   "case": "tradesman-free-time",
    "kind": "conversation",
    "batch": 1,
    "claims": [
@@ -169,7 +169,7 @@
   },
   {
    "id": "11f9e64773",
-   "case": "remeslnik-volno",
+   "case": "tradesman-free-time",
    "kind": "conversation",
    "batch": 1,
    "claims": [
@@ -203,7 +203,7 @@
   },
   {
    "id": "8a732f59ff",
-   "case": "remeslnik-zamena-horak",
+   "case": "tradesman-name-mix-up-horak",
    "kind": "conversation",
    "batch": 1,
    "claims": [
@@ -237,7 +237,7 @@
   },
   {
    "id": "bc54230e32",
-   "case": "remeslnik-zamena-horak",
+   "case": "tradesman-name-mix-up-horak",
    "kind": "conversation",
    "batch": 1,
    "claims": [
@@ -271,7 +271,7 @@
   },
   {
    "id": "a8d73447ba",
-   "case": "remeslnik-zitra",
+   "case": "tradesman-tomorrow",
    "kind": "conversation",
    "batch": 1,
    "claims": [
@@ -3945,7 +3945,7 @@
   },
   {
    "id": "md-cbc9a1d0",
-   "case": "remeslnik-oprava-tvaru",
+   "case": "tradesman-name-forms-correction",
    "kind": "conversation",
    "batch": 2,
    "claims": [
@@ -3974,7 +3974,7 @@
   },
   {
    "id": "md-371040f2",
-   "case": "remeslnik-prosinec",
+   "case": "tradesman-december",
    "kind": "conversation",
    "batch": 2,
    "claims": [
@@ -4003,7 +4003,7 @@
   },
   {
    "id": "md-5987b4b1",
-   "case": "remeslnik-tyden",
+   "case": "tradesman-week",
    "kind": "conversation",
    "batch": 2,
    "claims": [
@@ -4032,7 +4032,7 @@
   },
   {
    "id": "md-db10ad2c",
-   "case": "remeslnik-volno",
+   "case": "tradesman-free-time",
    "kind": "conversation",
    "batch": 2,
    "claims": [
@@ -6271,7 +6271,7 @@
   },
   {
    "id": "35ea4b1fe2",
-   "case": "remeslnik-navstevy",
+   "case": "tradesman-visits",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6306,7 +6306,7 @@
   },
   {
    "id": "139ac3bbb0",
-   "case": "remeslnik-prosinec",
+   "case": "tradesman-december",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6341,7 +6341,7 @@
   },
   {
    "id": "2020cdeb78",
-   "case": "remeslnik-zitra",
+   "case": "tradesman-tomorrow",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6376,7 +6376,7 @@
   },
   {
    "id": "4704f63ce4",
-   "case": "remeslnik-navstevy",
+   "case": "tradesman-visits",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6406,7 +6406,7 @@
   },
   {
    "id": "16edc9e39a",
-   "case": "remeslnik-zamena-horak",
+   "case": "tradesman-name-mix-up-horak",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6471,7 +6471,7 @@
   },
   {
    "id": "182d43e232",
-   "case": "remeslnik-zamena-horak",
+   "case": "tradesman-name-mix-up-horak",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6532,7 +6532,7 @@
   },
   {
    "id": "ce6f19ad1c",
-   "case": "remeslnik-navstevy",
+   "case": "tradesman-visits",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6598,7 +6598,7 @@
   },
   {
    "id": "a0863e2364",
-   "case": "remeslnik-navstevy",
+   "case": "tradesman-visits",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6663,7 +6663,7 @@
   },
   {
    "id": "a187789ddc",
-   "case": "remeslnik-volno",
+   "case": "tradesman-free-time",
    "kind": "conversation",
    "batch": 3,
    "claims": [
@@ -6796,7 +6796,7 @@
   },
   {
    "id": "f1f7f92041",
-   "case": "remeslnik-tyden",
+   "case": "tradesman-week",
    "kind": "conversation",
    "batch": 3,
    "claims": [

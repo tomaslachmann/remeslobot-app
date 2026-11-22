@@ -1,5 +1,5 @@
 # Pojmenování větou (#458): člověka bez jména najde parťák podle čísla přesnou shodou.
-id: remeslnik-pojmenovani-cisla
+id: tradesman-name-by-number
 kind: turn
 description: Člověk zná firma jen podle čísla; řemeslník řekne, kdo to je, a parťák uloží jméno a tvary.
 mode: tradesman

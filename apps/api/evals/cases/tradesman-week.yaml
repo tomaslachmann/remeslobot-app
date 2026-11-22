@@ -1,5 +1,5 @@
 # Týden řemeslníka (#219): „příští týden“ je týden, parťák ho ukáže blokem týdne (`get_week_schedule`).
-id: remeslnik-tyden
+id: tradesman-week
 kind: turn
 description: Řemeslník se ptá na příští týden; parťák zavolá get_week_schedule, ne den po dni.
 mode: tradesman

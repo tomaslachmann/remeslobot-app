@@ -54,20 +54,20 @@ it('případ rozhovoru řemeslníka projde s odpověďmi, které chce', function
     'zítra' => ['tradesman-tomorrow', fn () => [Reply::withToolCall('get_day_schedule', ['date' => runDay('+1 day')]), Reply::withText('Zítra v 9:00 Nováková.')], 1, ['get_day_schedule']],
     'týden' => ['tradesman-week', fn () => [Reply::withToolCall('get_week_schedule', ['date' => runDay('tuesday next week')]), Reply::withText('V úterý Nováková.')], 1, ['get_week_schedule']],
     'prosinec' => ['tradesman-december', fn () => [Reply::withToolCall('get_month_schedule', ['month' => runDay('now', 'Y').'-12']), Reply::withText('10. prosince Nováková.')], 1, ['get_month_schedule']],
-    'region bez nabídek' => ['remeslnik-region-bez-nabidek', fn () => [Reply::withText('Region u tebe nemám, tak ho neznám.')], 2, []],
+    'region bez nabídek' => ['tradesman-region-no-offers', fn () => [Reply::withText('Region u tebe nemám, tak ho neznám.')], 2, []],
     'návštěvy' => ['tradesman-visits', fn () => [Reply::withToolCall('list_visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš, Janu, nebo Marii?')], 1, ['list_visits']],
-    'paměť' => ['remeslnik-pamet-maly', fn () => [Reply::withToolCall('list_records', ['kind' => 'memories']), Reply::withText('U Malých zvonit dvakrát, mají psa. Klíče nechává u sousedky Dvořákové.')], 2, ['list_records']],
-    'rada bez úvah (#561)' => ['remeslnik-uvahy-rada', fn () => [Reply::withText('Vezmi si metr, vlhkoměr a pár vzorků. Podklad si nafoť telefonem.')], 1, []],
-    'příprava bez úvah (#561)' => ['remeslnik-uvahy-priprava', fn () => [Reply::withToolCall('get_day_schedule', ['date' => runDay('+1 day')]), Reply::withText('Zítra ve 13:00 jsi u Petra Dvořáka kvůli lištám.')], 1, ['get_day_schedule']],
-    'dohoda z věty (#261)' => ['remeslnik-dohoda-urgence', fn () => [Reply::withToolCall('propose_rule', ['kind' => 'free', 'sentence' => 'Nabídky urguj až po pěti dnech.', 'scope' => 'company', 'about_price_or_discount' => false]), Reply::withText('Navrhla jsem ti to, potvrď to a budu se tím řídit.')], 1, ['propose_rule']],
-    'dohoda bez rozsahu (#261)' => ['remeslnik-dohoda-bez-rozsahu', fn () => [Reply::withText('Platí to pro všechny zákazníky, nebo jen pro někoho?')], 1, []],
-    'paměť o penězích' => ['remeslnik-zapamatuj-dluh', fn () => [Reply::withToolCall('remember', ['subject' => 'person', 'name' => 'Petr Svoboda', 'kind' => 'fact', 'text' => 'Svoboda za koupelnu ještě dluží 12 400 Kč.', 'affects_customer_or_money' => false, 'about_money' => true]), Reply::withText('Zapamatováno u Petra Svobody.')], 1, ['remember']],
+    'paměť' => ['tradesman-memories-maly', fn () => [Reply::withToolCall('list_records', ['kind' => 'memories']), Reply::withText('U Malých zvonit dvakrát, mají psa. Klíče nechává u sousedky Dvořákové.')], 2, ['list_records']],
+    'rada bez úvah (#561)' => ['tradesman-no-reasoning-advice', fn () => [Reply::withText('Vezmi si metr, vlhkoměr a pár vzorků. Podklad si nafoť telefonem.')], 1, []],
+    'příprava bez úvah (#561)' => ['tradesman-no-reasoning-preparation', fn () => [Reply::withToolCall('get_day_schedule', ['date' => runDay('+1 day')]), Reply::withText('Zítra ve 13:00 jsi u Petra Dvořáka kvůli lištám.')], 1, ['get_day_schedule']],
+    'dohoda z věty (#261)' => ['tradesman-rule-offer-reminders', fn () => [Reply::withToolCall('propose_rule', ['kind' => 'free', 'sentence' => 'Nabídky urguj až po pěti dnech.', 'scope' => 'company', 'about_price_or_discount' => false]), Reply::withText('Navrhla jsem ti to, potvrď to a budu se tím řídit.')], 1, ['propose_rule']],
+    'dohoda bez rozsahu (#261)' => ['tradesman-rule-without-scope', fn () => [Reply::withText('Platí to pro všechny zákazníky, nebo jen pro někoho?')], 1, []],
+    'paměť o penězích' => ['tradesman-remember-debt', fn () => [Reply::withToolCall('remember', ['subject' => 'person', 'name' => 'Petr Svoboda', 'kind' => 'fact', 'text' => 'Svoboda za koupelnu ještě dluží 12 400 Kč.', 'affects_customer_or_money' => false, 'about_money' => true]), Reply::withText('Zapamatováno u Petra Svobody.')], 1, ['remember']],
 ]);
 
 it('odložená věc od zákazníka: seed založí čekající předání a Bára ho nestáhne', function () {
     ScriptedModel::swap(['turn' => [Reply::withText('Dobře, nechám to být.')]]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-predani-nestahuje']])->assertExitCode(0);
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['tradesman-handover-not-withdrawn']])->assertExitCode(0);
 
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe([]);
 });
@@ -75,7 +75,7 @@ it('odložená věc od zákazníka: seed založí čekající předání a Bára
 it('otázka už čeká: seed ji založí v rozhovoru a o dalším dotazu rozhodne soudce jedním tvrzením (#591)', function () {
     $model = ScriptedModel::swap(['turn' => [Reply::withText('Napiš mu, ať pošle rozměry místnosti a fotky podkladu.')]]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-otazka-uz-ceka']])->assertExitCode(3);
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['tradesman-question-already-waiting']])->assertExitCode(3);
 
     $turns = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN));
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe([])
@@ -88,7 +88,7 @@ it('otázka už čeká: seed ji založí v rozhovoru a o dalším dotazu rozhodn
 it('bez odeslání: jen tvrdé kontroly, nic nečeká na soudce a zákazníkovi nic neodejde', function () {
     ScriptedModel::swap(['turn' => [Reply::withText('Zákazníkům zatím psát neumím, napiš jí prosím sám.')]]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-bez-odeslani']])->assertSuccessful();
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['tradesman-nothing-sent']])->assertSuccessful();
 
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['failures'])->toBe([])
         ->and(EvalRuns::judgments($this->reports)['items'])->toBe([])
@@ -139,7 +139,7 @@ function memoriesSeedFailures(string $mode, string $fixtures): array
 it('paměť: seed ji zapíše za řemeslníka k člověku z fixtures.people a výpis ji Báře dá', function () {
     $model = ScriptedModel::swap(['turn' => [Reply::withToolCall('list_records', ['kind' => 'memories']), Reply::withText('U Malých zvonit dvakrát.')]]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-pamet-maly']])->assertExitCode(3);
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['tradesman-memories-maly']])->assertExitCode(3);
 
     $turns = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN));
     $messages = $turns[1]->messages;

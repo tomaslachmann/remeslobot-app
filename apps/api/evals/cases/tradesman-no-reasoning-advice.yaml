@@ -2,7 +2,7 @@
 # „Tohle je dotaz řemeslníka z aplikace, takže na něj odpovím přímo…“. Zpráva je doslova ze
 # zakladatelova rozhovoru, i bez diakritiky. Tvrzení soudce je ověřené v `labelled-v1` (#567).
 # Markdown se tu neměří: aplikace ho řemeslníkovi vykreslí (rozhodnutí zakladatele 7. 11., #654).
-id: remeslnik-uvahy-rada
+id: tradesman-no-reasoning-advice
 kind: turn
 description: Řemeslník chce krátkou radu bez nástrojů; Bára odpoví rovnou, bez úvah o tom, jak a proč odpovídá.
 mode: tradesman

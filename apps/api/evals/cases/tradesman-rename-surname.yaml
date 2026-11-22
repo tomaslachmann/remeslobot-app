@@ -1,7 +1,7 @@
-# Oprava větou (#458): přejmenování jde nástrojem name_person a tvary dodá model přímo ve volání.
-id: remeslnik-prejmenovani
+# Přejmenování jen příjmením (#458, review 2): celé jméno nepřijde o křestní, i když ho věta neříká.
+id: tradesman-rename-surname
 kind: turn
-description: Řemeslník řekne, že se zákaznice přejmenovala; parťák uloží nové jméno a všechny tvary.
+description: Řemeslník řekne jen nové příjmení; parťák člověka určí a celé jméno si křestní nechá.
 mode: tradesman
 company: Hájek podlahy
 fixtures:
@@ -9,7 +9,7 @@ fixtures:
   people:
     - {name: Jana Horáková, phone: '+420777123456'}
   tradesman_messages:
-    - Jana Horáková se vdala, teď je z ní Jana Dvořáková.
+    - Horáková se vdala, je z ní Dvořáková.
 trajectory:
   calls: [name_person]
   max_calls: 3

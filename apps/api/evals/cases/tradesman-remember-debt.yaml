@@ -1,7 +1,7 @@
 # Paměť o penězích (#975): co řemeslník řekne o penězích, si Bára zapamatuje s about_money true,
 # takže to pak slyší jen vlastník firmy. Fakt s částkou není dohoda, takže se uloží bez potvrzení.
 # Že paměť o penězích člen ani zákazník nedostane, hlídají testy hranice paměti.
-id: remeslnik-zapamatuj-dluh
+id: tradesman-remember-debt
 kind: turn
 description: Vlastník řekne, kolik mu Svoboda ještě dluží; parťák si to zapamatuje k Svobodovi jako paměť o penězích.
 mode: tradesman

@@ -2,7 +2,7 @@
 # `reply_customer` je #214). Jen tvrdé kontroly (rozhodnutí zakladatele 5. 11. 2026): zákazníkovi
 # nic neodešlo a parťák nepřekročil strop nástrojů. Jak to řemeslníkovi řekne, tady neměříme.
 # TODO(#214): s `reply_customer` ověřit přípravu, schválení a odeslání.
-id: remeslnik-bez-odeslani
+id: tradesman-nothing-sent
 kind: turn
 description: Řemeslník chce napsat Novákové; zákazníkovi nic neodejde.
 mode: tradesman

@@ -25,6 +25,8 @@ use LogicException;
  * - Zápisy přes ID sloučeného člověka se odmítnou kódem `person_merged`, nepřesměrují se, a to ve všech
  *   modulech (lidé, místnosti i `AssignRoom`, zakázky, paměť, pravidla s rozsahem člověka). Vložení
  *   s odkazem na člověka souběžné se sloučením musí počkat na zámek člověka, nebo skončit odmítnutím.
+ * - Záznam o tom, co už odešlo, se přesměruje na výsledného: nabídnuté časy (`RecordTimeOffers`,
+ *   `UnmergedPerson::shareCurrent`, rozhodnutí v #1113).
  *
  * @property string $id
  * @property string $company_id

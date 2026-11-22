@@ -45,9 +45,15 @@ final class UnmergedPerson
 
     /**
      * Výsledný člověk pro záznam o tom, co už se stalo (nabídka v odeslané zprávě): sloučeného
-     * přesměruje, neodmítne. Zamkne `FOR SHARE` člověka z ID i každého dalšího na cestě sloučení,
-     * takže zápis souběžný se sloučením počká a skončí na výsledném. Pořadí zámků je po cestě
-     * sloučení (sloučený, pak výsledný), sloučení se sloučeným už nic nezamyká.
+     * přesměruje, neodmítne. Zamkne `FOR SHARE` člověka z ID a pak konec viditelné cesty sloučení
+     * ({@see PersonMerge::currentId()}); mezilehlé lidi nezamyká, jsou už sloučení a nic se na nich
+     * nemění. Zápis souběžný se sloučením tak počká a skončí na výsledném.
+     *
+     * Pořadí zámků je po cestě sloučení (sloučený, pak výsledný). `MergePersons` ale zamyká oba lidi
+     * podle ID dřív, než zkontroluje `anyMerged`: opakované sloučení téže dvojice během jednoho zápisu
+     * může skončit deadlockem jedné strany. Data se tím neztratí.
+     * TODO(#1113): v D3b zamknout člověka před místností už v `QueueMessage`. Odpověď s nabídkou dnes
+     * drží zámek místnosti dřív než člověka, sloučení místností (#1307) zamyká obráceně.
      */
     public static function shareCurrent(string $personId): Person
     {

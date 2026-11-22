@@ -35,10 +35,11 @@ final class Rules
         array $params = [],
         ?string $supersedes = null,
         ?Actor $actor = null,
+        string $origin = 'sentence',
     ): Result {
         return CompanyActions::run(
             $company,
-            new AgreeRule($kind, $scopeType, $scopeId, $sentence, 'sentence', $params, supersedes: $supersedes),
+            new AgreeRule($kind, $scopeType, $scopeId, $sentence, $origin, $params, supersedes: $supersedes),
             actor: $actor ?? self::tradesman($company),
         );
     }

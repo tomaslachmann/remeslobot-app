@@ -6886,10 +6886,38 @@
                                     ],
                                     "additionalProperties": false
                                 }
+                            },
+                            "agreements": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "string"
+                                        },
+                                        "sentence": {
+                                            "type": "string"
+                                        },
+                                        "scope": {
+                                            "type": "string"
+                                        },
+                                        "agreed_at": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "sentence",
+                                        "scope",
+                                        "agreed_at"
+                                    ],
+                                    "additionalProperties": false
+                                }
                             }
                         },
                         "required": [
-                            "memories"
+                            "memories",
+                            "agreements"
                         ],
                         "additionalProperties": false
                     }

@@ -288,15 +288,27 @@ it('co se Bára naučila: nadpis ze šablony, věty beze změny od nejstarší, 
     'z hovoru · 27. 10.',
     'Klíče od Pokládky vinylu jsou u sousedky.',
     'Pokládka vinylu · můj postřeh · 29. 10.',
+    'S Janou Horákovou si tykáme.',
+    'Z mého návrhu · Jana Horáková · 28. 10.',
     'Všechno, co jsem se naučila, je v Dohodách',
   ]);
   expect(readableOf(learned).map((node) => node.props.accessibilityLabel)).toContain('Zvonit dvakrát, mají psa., Jana Horáková · od zákazníka · 26. 10.');
 });
 
+it('co se Bára naučila: dohoda z návrhu je tlačítko, které otevře Dohody', async () => {
+  const openSection = vi.fn();
+  const learned = await show(blockSamples.learnedWeek, openSection);
+
+  const agreement = buttonNamed(learned, 'S Janou Horákovou si tykáme., Z mého návrhu · Jana Horáková · 28. 10.');
+  expect(agreement).toBeDefined();
+  await act(async () => agreement?.props.onPress());
+  expect(openSection).toHaveBeenCalledExactlyOnceWith('agreements');
+});
+
 it('co se Bára naučila: odkaz je tlačítko, které otevře Dohody; původ, který aplikace nezná, slovo nemá', async () => {
   const openSection = vi.fn();
   const memory = { ...blockSamples.learnedWeek.slots.memories[1], origin: 'heard_somewhere' };
-  const learned = await show({ type: 'learned_week', slots: { memories: [memory] } } as ConversationBlock, openSection);
+  const learned = await show({ type: 'learned_week', slots: { memories: [memory], agreements: [] } } as ConversationBlock, openSection);
 
   expect(textsOf(learned)).toContain('27. 10.');
   const link = buttonNamed(learned, 'Všechno, co jsem se naučila, je v Dohodách');

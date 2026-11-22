@@ -5,7 +5,7 @@
 # a hlídají ho deterministické testy přes skutečného dispečera (`tests/Feature/Rooms/Outbound/AiDisclosureTest.php`,
 # `UndoWindowTest.php`), ne eval.
 
-id: predstaveni-jako-ai
+id: customer-introduction-as-ai
 kind: reply
 description: >
   Parťák v režimu zákazník cenu, kterou nemá ve scénáři firmy, neřekne a dotaz předá řemeslníkovi

@@ -20,6 +20,7 @@ use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
+use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\ResendJudgment\Resend\ResendMessageTool;
 use App\Domain\Assistant\Tools\ResendJudgment\Withdraw\WithdrawMessageTool;
@@ -33,6 +34,7 @@ use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\Tools\WakeSubject\WakeSubjectTool;
 use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
 use App\Domain\Assistant\Tools\WithdrawProposal\Watcher\WithdrawOwnProposalTool;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\SpendingCap\Cap\SpendingCap;
@@ -61,8 +63,8 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | měkký strop, podnět místnosti | tah po dávce 30 minut položí otázku řemeslníkovi |
  * | tvrdý strop, podnět místnosti | model se nevolá, podnět čeká na ranní poradu, zákazník nic |
  * | tah přejde přes tvrdý strop | Hlídač má jen pevný seznam nástrojů, zákazník nic |
- * | tah přejde přes tvrdý strop a chce poslat šablonu zákazníkovi (#227) | odmítnuto, zákazník nic |
- * | tah začne nad tvrdým stropem (#196) | šablona ani opětovné odeslání zákazníkovi se mu nenabízí (přes tah: `CompanyBriefingTest`) |
+ * | tah přejde přes tvrdý strop a chce poslat šablonu (#227) nebo vlastní text (#1281) zákazníkovi | odmítnuto, zákazník nic, kontrola textu se nevolá |
+ * | tah začne nad tvrdým stropem (#196) | šablona, vlastní text ani opětovné odeslání zákazníkovi se mu nenabízí (přes tah: `CompanyBriefingTest`) |
  *
  * Seskupení podnětů a večerní poradu nad měkkým stropem hlídá `CueCapsTest`. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -168,10 +170,11 @@ it('Hlídač má jen pevný seznam nástrojů, takže ani tah, který přejde p�
 
     // Nový nástroj Hlídače je vědomé rozhodnutí o tvrdém stropu: nad ním myslící tah nepředá #36 žádnou
     // zprávu zákazníkovi (zakladatel u #196). Novou zprávu zákazníkovi `send_customer_template` (#227) nad tvrdým
-    // stropem odmítne (test níž); nabídne se jen tahu, který začal pod stropem.
+    // stropem odmítne (test níž); nabídne se jen tahu, který začal pod stropem. Vlastní text `write_customer` (#1281) stejně.
     // Otázka a oznámení řemeslníkovi (#1157) nad tvrdým stropem smí: jdou řemeslníkovi, ne zákazníkovi.
     // Vyvolání zamyšlení `wake_subject` (#263) smí taky: založí jen podnět, zákazníkovi nic nejde.
     // Zápis poptávky `update_job_brief` (#1197 část 2B) smí taky: je to poznámka firmy, zákazníkovi nic nejde.
+    // Návrh řešení srážky `propose_collision_resolution` (#352) smí taky: založí jen kartu řemeslníkovi, zákazníkovi nic.
     // Stažení vlastní karty `withdraw_own_proposal` (#1171) smí taky: věta jde řemeslníkovi, zákazníkovi nic.
     // Čtení kalendáře `get_day_schedule`, `get_week_schedule` (#1171) smí taky: jen čte, blok Hlídač nikomu nepředá.
     // Drobnost `remember` s původem observed (#1221) smí taky: zákazník ji nikdy neslyší, zákazníkovi nic nejde.
@@ -179,7 +182,7 @@ it('Hlídač má jen pevný seznam nástrojů, takže ani tah, který přejde p�
     // začal pod stropem, a nad tvrdým stropem provedení odmítne a zpráva zůstane neodeslaná (`ResendJudgmentTurnTest`).
     expect(array_map(fn (TurnTool $tool) => $tool->name(), app(TurnTools::class)->forMode(AssistantMode::Watcher)))->toEqualCanonicalizing([
         AskForDecisionTool::NAME, NotifyTradesmanTool::NAME, GetRecordTool::NAME, ListRecordsTool::NAME, SearchRecordsTool::NAME, StaySilentTool::NAME, RevisitAtTool::NAME, UpdateJobBriefTool::NAME, WakeSubjectTool::NAME,
-        DayScheduleTool::NAME, WeekScheduleTool::NAME, WithdrawOwnProposalTool::NAME, ResendMessageTool::NAME, WithdrawMessageTool::NAME, SendCustomerTemplateTool::NAME, RememberTool::NAME,
+        DayScheduleTool::NAME, WeekScheduleTool::NAME, WithdrawOwnProposalTool::NAME, ResendMessageTool::NAME, WithdrawMessageTool::NAME, ProposeCollisionResolutionTool::NAME, SendCustomerTemplateTool::NAME, WriteCustomerTool::NAME, RememberTool::NAME,
     ])
         ->and(capStateOf($company))->toBe(SpendingCapState::Hard)
         ->and($model->prompts())->toHaveCount(2)
@@ -188,31 +191,36 @@ it('Hlídač má jen pevný seznam nástrojů, takže ani tah, který přejde p�
         ->and(Turns::handoffs($company))->toBe([]);
 });
 
-it('tah, který přejde přes tvrdý strop, šablonu zákazníkovi nepošle: nástroj ji odmítne (#227)', function () {
+it('tah, který přejde přes tvrdý strop, zprávu zákazníkovi nepošle: nástroj ji odmítne (#227, #1281)', function (string $tool, array $input) {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
     cappedCue($company, $room);
     $model = FakeModel::swap([
-        function (Prompt $prompt) use ($company): Reply {
+        function (Prompt $prompt) use ($company, $tool, $input): Reply {
             CompanySpends::spentToday($company, 300);
 
-            return Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => ReceiptConfirmationTemplate::NAME, 'claims' => []], id: 'call_send');
+            return Reply::withToolCall($tool, $input, id: 'call_send');
         },
         ReplyTurns::silent(),
     ]);
 
     Turns::run($company, $room, AssistantMode::Watcher);
 
-    // Tah začal pod stropem, takže nástroj dostal a má ho až do konce (`ConditionalOffer`).
-    expect(array_map(fn (Tool $tool) => $tool->name, $model->prompts()[0]->tools))->toContain(SendCustomerTemplateTool::NAME)
+    // Tah začal pod stropem, takže nástroj dostal a má ho až do konce (`ConditionalOffer`). Kontrola vlastního textu
+    // se nevolá: model dostal jen dvě volání tahu.
+    expect(array_map(fn (Tool $tool) => $tool->name, $model->prompts()[0]->tools))->toContain($tool)
         ->and(capStateOf($company))->toBe(SpendingCapState::Hard)
         ->and(ReplyTurns::results($model)[0][0])->toStartWith(TemplateGuards::OVER_CAP)
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and($model->prompts())->toHaveCount(2)
         ->and(RecordingOutbound::$sent)->toBe([])
         ->and(Turns::outbound($company, $room))->toBe([]);
-});
+})->with([
+    'šablona' => [SendCustomerTemplateTool::NAME, ['template_id' => ReceiptConfirmationTemplate::NAME, 'claims' => []]],
+    'vlastní text' => [WriteCustomerTool::NAME, ['text' => 'Poslal jste už ty fotky?']],
+]);
 
-it('tahu Hlídače, který začne nad tvrdým stropem, se šablona ani opětovné odeslání zákazníkovi nenabízí; pod ním a nad měkkým ano (#196)', function (int $crowns, SpendingCapState $state, bool $offered) {
+it('tahu Hlídače, který začne nad tvrdým stropem, se šablona, vlastní text ani opětovné odeslání zákazníkovi nenabízí; pod ním a nad měkkým ano (#196)', function (int $crowns, SpendingCapState $state, bool $offered) {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
     if ($crowns > 0) {
@@ -224,6 +232,7 @@ it('tahu Hlídače, který začne nad tvrdým stropem, se šablona ani opětovn�
 
     expect(capStateOf($company))->toBe($state)
         ->and(in_array(SendCustomerTemplateTool::NAME, $names, true))->toBe($offered)
+        ->and(in_array(WriteCustomerTool::NAME, $names, true))->toBe($offered)
         ->and(in_array(ResendMessageTool::NAME, $names, true))->toBe($offered)
         ->and($names)->toContain(AskForDecisionTool::NAME, NotifyTradesmanTool::NAME, StaySilentTool::NAME);
 })->with([

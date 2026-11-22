@@ -7810,6 +7810,191 @@
                                             "kind": {
                                                 "type": "string",
                                                 "enum": [
+                                                    "collision_resolution"
+                                                ]
+                                            },
+                                            "text": {
+                                                "type": "string"
+                                            },
+                                            "reason": {
+                                                "type": "string"
+                                            },
+                                            "appointment_id": {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            "version": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                            },
+                                            "other_appointment_id": {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            "other_version": {
+                                                "type": "integer",
+                                                "minimum": 0
+                                            },
+                                            "command": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "type": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "chain",
+                                                            "confirm_appointment",
+                                                            "release_lost_collision",
+                                                            "release_appointment",
+                                                            "propose_appointment_time"
+                                                        ]
+                                                    },
+                                                    "input": {
+                                                        "anyOf": [
+                                                            {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "appointment_id": {
+                                                                        "type": "string",
+                                                                        "format": "uuid"
+                                                                    },
+                                                                    "version": {
+                                                                        "type": "integer",
+                                                                        "minimum": 0
+                                                                    },
+                                                                    "winner_appointment_id": {
+                                                                        "type": "string",
+                                                                        "format": "uuid"
+                                                                    },
+                                                                    "parts": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "type": "object",
+                                                                            "properties": {
+                                                                                "starts_at": {
+                                                                                    "type": "string",
+                                                                                    "format": "date-time"
+                                                                                },
+                                                                                "ends_at": {
+                                                                                    "type": "string",
+                                                                                    "format": "date-time"
+                                                                                }
+                                                                            },
+                                                                            "required": [
+                                                                                "starts_at",
+                                                                                "ends_at"
+                                                                            ],
+                                                                            "additionalProperties": false
+                                                                        }
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "appointment_id",
+                                                                    "version"
+                                                                ],
+                                                                "additionalProperties": false
+                                                            },
+                                                            {
+                                                                "type": "object",
+                                                                "properties": {
+                                                                    "steps": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "type": "object",
+                                                                            "properties": {
+                                                                                "type": {
+                                                                                    "type": "string",
+                                                                                    "enum": [
+                                                                                        "confirm_appointment",
+                                                                                        "release_lost_collision",
+                                                                                        "release_appointment",
+                                                                                        "propose_appointment_time"
+                                                                                    ]
+                                                                                },
+                                                                                "input": {
+                                                                                    "type": "object",
+                                                                                    "properties": {
+                                                                                        "appointment_id": {
+                                                                                            "type": "string",
+                                                                                            "format": "uuid"
+                                                                                        },
+                                                                                        "version": {
+                                                                                            "type": "integer",
+                                                                                            "minimum": 0
+                                                                                        },
+                                                                                        "winner_appointment_id": {
+                                                                                            "type": "string",
+                                                                                            "format": "uuid"
+                                                                                        },
+                                                                                        "parts": {
+                                                                                            "type": "array",
+                                                                                            "items": {
+                                                                                                "type": "object",
+                                                                                                "properties": {
+                                                                                                    "starts_at": {
+                                                                                                        "type": "string",
+                                                                                                        "format": "date-time"
+                                                                                                    },
+                                                                                                    "ends_at": {
+                                                                                                        "type": "string",
+                                                                                                        "format": "date-time"
+                                                                                                    }
+                                                                                                },
+                                                                                                "required": [
+                                                                                                    "starts_at",
+                                                                                                    "ends_at"
+                                                                                                ],
+                                                                                                "additionalProperties": false
+                                                                                            }
+                                                                                        }
+                                                                                    },
+                                                                                    "required": [
+                                                                                        "appointment_id",
+                                                                                        "version"
+                                                                                    ],
+                                                                                    "additionalProperties": false
+                                                                                }
+                                                                            },
+                                                                            "required": [
+                                                                                "type",
+                                                                                "input"
+                                                                            ],
+                                                                            "additionalProperties": false
+                                                                        }
+                                                                    }
+                                                                },
+                                                                "required": [
+                                                                    "steps"
+                                                                ],
+                                                                "additionalProperties": false
+                                                            }
+                                                        ]
+                                                    }
+                                                },
+                                                "required": [
+                                                    "type",
+                                                    "input"
+                                                ],
+                                                "additionalProperties": false
+                                            }
+                                        },
+                                        "required": [
+                                            "kind",
+                                            "text",
+                                            "reason",
+                                            "appointment_id",
+                                            "version",
+                                            "other_appointment_id",
+                                            "other_version",
+                                            "command"
+                                        ],
+                                        "additionalProperties": false
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "kind": {
+                                                "type": "string",
+                                                "enum": [
                                                     "learning"
                                                 ]
                                             },

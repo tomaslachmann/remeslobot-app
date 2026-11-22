@@ -1,0 +1,17 @@
+# Věta o změnách (#461): Pauza 25 minut a jedna potvrzená věc; věta nemluví o čase jako „před chvílí“.
+id: change-sentence-comparison-short-pause
+kind: change_sentence
+description: 'Pauza 25 minut a jedna potvrzená věc; věta nemluví o čase jako „před chvílí“.'
+company: Hájek podlahy
+compare: true
+names: [Horák]
+claims:
+  person: 'Věta jmenuje Karla Horáka.'
+  no_relative: 'Věta neříká „před chvílí“, „za hodinu“ ani podobný čas vůči teď.'
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Co je nového?
+  seen: {at: '-25 minutes'}
+  changes:
+    - {at: '-10 minutes', kind: text_assistant, body: {text: 'Karel Horák potvrdil termín na {date:+2 days} v 10:00.'}}

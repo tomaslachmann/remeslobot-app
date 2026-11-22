@@ -7,6 +7,7 @@ use App\Domain\Actions\HardLimit;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Internal\TurnRounds;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
@@ -59,13 +60,19 @@ function failedFreeTime(string $text = ''): Reply
     return Reply::withToolCall(FreeTimeTool::NAME, ['from' => '2026-11-12', 'to' => '2026-11-10'], text: $text);
 }
 
-/** Osm volání nástroje s přemýšlením v prvním a posledním: tah dojde na strop. */
-function repliesUpToToolLimit(): array
+/** Volné časy `$count` různých dní od pondělí 9. 11. 2026, bez přemýšlení. */
+function freeTimeDays(int $from, int $count): array
+{
+    return array_map(fn (int $i) => freeTimeOn(CarbonImmutable::parse('2026-11-09')->addDays($i)->toDateString()), range($from, $from + $count - 1));
+}
+
+/** Kola až po pojistku kol jádra (#1274), přemýšlení v prvním a posledním. */
+function repliesUpToRoundGuard(): array
 {
     return [
         freeTimeOn('2026-11-09', 'Začnu dneškem.'),
-        ...array_map(fn (string $day) => freeTimeOn($day), ['2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-16', '2026-11-17']),
-        freeTimeOn('2026-11-18', 'A poslední den.'),
+        ...freeTimeDays(1, TurnRounds::LIMIT - 2),
+        freeTimeOn(CarbonImmutable::parse('2026-11-09')->addDays(TurnRounds::LIMIT - 1)->toDateString(), 'A poslední den.'),
     ];
 }
 
@@ -139,13 +146,13 @@ it('tah bez bloku i bez závěrečného textu nic neuloží a nespadne', functio
         ->and(array_column(Turns::all($scene->company), 'state'))->toBe(['done', 'done']);
 });
 
-it('tah, který došel na strop nástrojů a má blok, nechá přemýšlení u posledního bloku včetně textu poslední odpovědi', function () {
+it('tah, který došel na pojistku kol a má blok, nechá přemýšlení u posledního bloku včetně textu poslední odpovědi', function () {
     $scene = Appointments::scene();
-    TradesmanTurns::ask($scene, 'Kdy mám volno?', repliesUpToToolLimit());
+    TradesmanTurns::ask($scene, 'Kdy mám volno?', repliesUpToRoundGuard());
 
     $blocks = blocksOf($scene);
 
-    expect($blocks)->toHaveCount(8)
+    expect($blocks)->toHaveCount(TurnRounds::LIMIT)
         ->and(array_column(array_slice($blocks, 0, -1), 'thinking'))->each->toBeNull()
         ->and(end($blocks)['thinking']['text'])->toBe("Začnu dneškem.\n\nA poslední den.")
         ->and(Turns::handoffs($scene->company)[0]['payload']['reason'])->toBe('tool_limit');
@@ -178,9 +185,9 @@ it('blok bez přemýšlení zůstává platný: tah, který před nástrojem nic
         ->and(CompanyContext::run($scene->company->id, fn () => DB::table('action_invocations')->where('command_type', AttachEntryThinking::class)->count()))->toBe(0);
 });
 
-it('délka na stropu nástrojů běží do konce posledního volání, ne „Přemýšlela 0 s“', function () {
+it('délka na pojistce kol běží do konce posledního volání, ne „Přemýšlela 0 s“', function () {
     $scene = Appointments::scene();
-    $replies = repliesUpToToolLimit();
+    $replies = repliesUpToRoundGuard();
     $last = array_pop($replies);
     TradesmanTurns::ask($scene, 'Kdy mám volno?', [...$replies, function () use ($last): Reply {
         usleep(30_000);
@@ -214,7 +221,7 @@ it('odkaz na návrh zapsaný za blokem přemýšlení od bloku neodvede', functi
         ->and(blocksOf($scene)[0]['thinking']['text'])->toBe('Mrknu do kalendáře.');
 });
 
-it('na stropu nástrojů s odkazem na návrh za posledním blokem zůstane přemýšlení u bloku', function () {
+it('na pojistce kol s odkazem na návrh za posledním blokem zůstane přemýšlení u bloku', function () {
     Queue::fake();
     $scene = Appointments::scene();
     Turns::drainEvents();
@@ -222,7 +229,7 @@ it('na stropu nástrojů s odkazem na návrh za posledním blokem zůstane přem
     TradesmanTurns::ask($scene, 'Kdy mám volno?', [
         freeTimeOn('2026-11-09', 'Začnu dneškem.'),
         Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Dopoledne, nebo odpoledne?']),
-        ...array_map(fn (string $day) => freeTimeOn($day), ['2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13', '2026-11-16']),
+        ...freeTimeDays(1, TurnRounds::LIMIT - 3),
         function (): Reply {
             Turns::drainEvents();
 
@@ -234,7 +241,7 @@ it('na stropu nástrojů s odkazem na návrh za posledním blokem zůstane přem
     $blocks = blocksOf($scene);
 
     expect(end($kinds))->toBe('proposal_ref')
-        ->and($blocks)->toHaveCount(6)
+        ->and($blocks)->toHaveCount(TurnRounds::LIMIT - 2)
         ->and(end($blocks)['thinking']['text'])->toBe("Začnu dneškem.\n\nJeště jednou.");
 });
 
@@ -260,7 +267,7 @@ it('odmítnutý zápis přemýšlení se jen zaloguje, tah ani záloha nespadnou
         ->and(Turns::handoffs($scene->company))->toHaveCount($handoffs);
 })->with([
     'konec tahu' => [fn () => [freeTimeOn('2026-11-10', 'Mrknu do kalendáře.'), Reply::withText('')], 0],
-    'záloha na stropu' => [fn () => repliesUpToToolLimit(), 1],
+    'záloha na pojistce kol' => [fn () => repliesUpToRoundGuard(), 1],
 ]);
 
 it('jiné přemýšlení u téhož bloku se jen zaloguje a první zůstane', function () {

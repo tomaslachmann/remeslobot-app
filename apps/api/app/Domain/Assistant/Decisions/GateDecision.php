@@ -25,8 +25,8 @@ interface GateDecision extends Named
     public function apply(ToolCall $call, ToolRun $run, GateVerdict $verdict): ToolOutcome;
 
     /**
-     * Spustí rozhodnutí nástroj? Mimo strop volání je jen provedené volání nástroje na odpověď
-     * ({@see TurnMode::answerTool()}): to hlídá nástroj sám, volání, ke kterému se nedostal, hlídá strop.
+     * Spustí rozhodnutí nástroj? Do rady k počtu volání se nepočítá jen provedené volání nástroje na odpověď
+     * ({@see TurnMode::answerTool()}): to hlídá nástroj sám; volání, ke kterému se nedostal, se počítá.
      */
     public function runsTool(): bool;
 }

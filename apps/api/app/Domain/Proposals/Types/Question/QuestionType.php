@@ -12,6 +12,7 @@ use App\Domain\Proposals\Types\AnswerCuesThinkingType;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\ClosableInConversationType;
 use App\Domain\Proposals\Types\CustomerLeftWaitingType;
+use App\Domain\Proposals\Types\DecisionCardType;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RelayedAnswerType;
 use App\Domain\Proposals\Types\RoomReturn;
@@ -28,7 +29,7 @@ use App\Domain\Proposals\Types\SupersedableType;
  * (`QuestionContent::command`). Bez odpovědi se jednou připomene. Odpověď na otázku, kterou položil Hlídač, ho probudí
  * ({@see AnswerCuesThinkingType}, #1178).
  */
-final readonly class QuestionType implements AnswerCuesThinkingType, ClosableInConversationType, CustomerLeftWaitingType, RelayedAnswerType, SpokenAnswerType, SupersedableType
+final readonly class QuestionType implements AnswerCuesThinkingType, ClosableInConversationType, CustomerLeftWaitingType, DecisionCardType, RelayedAnswerType, SpokenAnswerType, SupersedableType
 {
     public const string NAME = 'question';
 
@@ -144,10 +145,16 @@ final readonly class QuestionType implements AnswerCuesThinkingType, ClosableInC
         return $this->contents->tryOf($proposal->payload)?->spokenQuestion($proposal->payload);
     }
 
-    /** Vybraná možnost, nebo jeho vlastní slova. */
+    /** Co odpověď řekla, slovy obsahu otázky ({@see QuestionContent::spokenAnswer()}); obsah bez znění zprávou není. */
     public function spokenAnswer(Proposal $proposal): ?string
     {
-        return $this->spokenQuestion($proposal) === null ? null : $proposal->answerWords();
+        $content = $this->contents->tryOf($proposal->payload);
+
+        if ($content === null || $content->spokenQuestion($proposal->payload) === null) {
+            return null;
+        }
+
+        return $content->spokenAnswer($proposal->payload, $proposal->answer ?? []);
     }
 
     public function colleagueNotice(Proposal $proposal, string $colleague): ?string

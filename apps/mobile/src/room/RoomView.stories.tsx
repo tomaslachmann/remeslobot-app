@@ -99,6 +99,9 @@ const memory = (shown: readonly RoomMessage[], shownRoom: Room = room): RoomSour
   undo: async (messageId) => undone(messageId),
 });
 
+/** „Vrátit“ u nového pokusu po neznámém doručení: zpráva zůstane v historii jako „neznámá“ (#1055). */
+const returnsToUnknown = (shown: readonly RoomMessage[]): RoomSource => ({ ...memory(shown), undo: async (messageId) => ({ ...undone(messageId), status: 'unknown' }) });
+
 const offline: RoomSource = { ...memory([]), messages: async () => Promise.reject(networkFailure) };
 
 /** Odeslání bez signálu: chyba, text zůstane v poli. */
@@ -171,6 +174,9 @@ export const OdeslaniBezSignalu: Story = { name: 'Psaní · bez signálu', args:
 
 /** Čekající zpráva s „Vrátit“. */
 export const Vratit: Story = { name: 'Vrátit', args: { source: memory(waiting) } };
+
+/** „Vrátit“ nového pokusu po neznámém doručení: zpráva zůstane s „Nevím, jestli došla“, text se do pole nevrátí. */
+export const VratitNeznamy: Story = { name: 'Vrátit · nový pokus po neznámém', args: { source: returnsToUnknown(waiting) } };
 
 /** Bez signálu (27d): historie nepřišla, proužek a „Zkusit znovu“. */
 export const BezSignalu: Story = { name: 'Bez signálu', args: { source: offline } };

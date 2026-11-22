@@ -16,6 +16,7 @@ use App\Domain\PriceList\Check\PriceListCheck;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\RunStatement;
+use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Dictation\PreviewBlocks;
@@ -294,7 +295,7 @@ it('pečeť dokladu závisí na pečeti předchozího dokladu', function () {
     $document = DocumentDrafts::load($company, DocumentDrafts::issuedWithLine($company));
     $hash = fn (?string $previous) => CompanyContext::run($company->id, fn () => Seal::hash([
         'id' => $document->id, 'doc_type' => $document->doc_type, 'year' => $company->today()->year, 'number' => $document->number, 'issued_at' => $document->issued_at,
-        'taxable_date' => $document->taxable_date, 'price_basis' => $document->price_basis, 'original_document_id' => null,
+        'taxable_date' => $document->taxable_date, 'issue_date' => $document->issue_date, 'price_basis' => $document->price_basis, 'original_document_id' => null,
         'supplier_snapshot' => $document->supplier_snapshot, 'buyer_snapshot' => $document->buyer_snapshot, 'totals' => $document->totals, 'seal_no' => $document->seal_no,
     ], $previous));
 
@@ -302,7 +303,7 @@ it('pečeť dokladu závisí na pečeti předchozího dokladu', function () {
         ->and($hash(str_repeat('a', 64)))->not->toBe($document->seal_hash);
 });
 
-it('rok řady je rok dne vystavení v časovém pásmu firmy, ne v UTC', function () {
+it('rok řady i den vystavení jsou z okamžiku vystavení v časovém pásmu firmy, ne v UTC', function () {
     $company = Companies::create('Hájek');
 
     // 31. 12. ve 23:30 pražského času: řada starého roku.
@@ -316,6 +317,20 @@ it('rok řady je rok dne vystavení v časovém pásmu firmy, ne v UTC', functio
     expect([$old->data['year'], $old->data['number']])->toBe([2026, 1])
         ->and([$new->data['year'], $new->data['number']])->toBe([2027, 1])
         ->and([$again->data['year'], $again->data['number']])->toBe([2027, 2])
+        ->and(DocumentDrafts::load($company, $old->data['document_id'])->issue_date)->toBe('2026-12-31')
+        ->and(DocumentDrafts::load($company, $new->data['document_id'])->issue_date)->toBe('2027-01-01')
         ->and(DocumentDrafts::load($company, $new->data['document_id'])->taxable_date)->toBe('2027-01-01')
         ->and(DocumentDrafts::count($company, 'number_series'))->toBe(2);
+});
+
+it('změna pásma firmy po vystavení den vystavení nezmění a řetěz pečetí dál sedí', function () {
+    $company = Companies::create('Hájek');
+    // 4. 11. ve 23:30 UTC je v Praze už 5. 11.
+    $this->travelTo('2026-11-04 23:30:00 UTC');
+    $id = Issuing::issue($company, ['r1' => Issuing::freeRow()])->data['document_id'];
+
+    CompanyActions::run($company, new SetRawTimezone('UTC'));
+
+    expect(DocumentDrafts::load($company, $id)->issue_date)->toBe('2026-11-05')
+        ->and(CompanyContext::run($company->id, fn () => SealChain::firstBreak()))->toBeNull();
 });

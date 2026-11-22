@@ -104,11 +104,13 @@ it('vystavit mimo cestu vystavení jde jen úplný doklad s vydaným číslem, r
 })->with([
     'číslo, které řada nevydala' => [['number' => '3'], 'document_number_not_taken'],
     'okamžik vystavení v jiném roce než řada' => [['issued_at' => "now() + interval '1 year'"], 'document_series_year_mismatch'],
+    'den vystavení jiný než místní den okamžiku vystavení' => [['issue_date' => "'2000-01-01'"], 'document_issue_date_mismatch'],
     'bez položek' => [[], 'document_lines_required', false],
     'mimo pořadí řetězu' => [['seal_no' => '5'], 'document_seal_out_of_chain'],
     'bez odkazu na předchozí pečeť' => [['prev_seal_hash' => 'null'], 'document_seal_out_of_chain'],
     'odkaz na jinou pečeť' => [['prev_seal_hash' => "repeat('c', 64)"], 'document_seal_out_of_chain'],
     'bez snapshotu' => [['totals' => 'null'], 'documents_snapshot_check'],
+    'bez dne vystavení' => [['issue_date' => 'null'], 'documents_snapshot_check'],
     'pečeť jiného tvaru' => [['seal_hash' => "repeat('X', 64)"], 'documents_seal_check'],
 ]);
 

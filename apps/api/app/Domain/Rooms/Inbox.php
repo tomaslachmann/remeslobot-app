@@ -24,7 +24,7 @@ use LogicException;
 
 /**
  * Jediný vstup příchozích zpráv do místností (šev 1). Adaptér kanálu (výloha #23, SMS #37,
- * mail #38, telefon #45, sdílení #85) zná firmu, které zpráva přišla, a předá zprávu, jak
+ * mail #38, telefon #45, sdílení #85, portál #274) zná firmu, které zpráva přišla, a předá zprávu, jak
  * ji dostal.
  *
  * Nejdřív jen čte a kontroluje: kanál, ID poskytovatele, lidé z adaptéru, odesílatel

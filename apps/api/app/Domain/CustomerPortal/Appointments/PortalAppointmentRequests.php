@@ -35,17 +35,13 @@ final readonly class PortalAppointmentRequests
         }
 
         // Termín a aktér se čtou pod RLS firmy odkazu; akci pak pustí `Actions::run` samo ve firmě aktéra.
-        /** @var array{Actor, Appointment, bool}|null $found */
+        /** @var array{Actor, Appointment}|null $found */
         $found = CompanyContext::run($link->company_id, function () use ($link, $appointmentId): ?array {
             $appointment = Appointment::ofJob($link->job_id)->whereKey($appointmentId)->first();
 
-            return $appointment === null ? null : [$this->links->actor($link), $appointment, JobAppointments::hasLive($link->job_id)];
+            return $appointment === null ? null : [$this->links->actor($link), $appointment];
         });
-        if ($found === null) {
-            return null;
-        }
-        [$actor, $appointment, $live] = $found;
 
-        return $step->run($actor, $appointment, new PortalStepInput($key, $version, $during, $live));
+        return $found === null ? null : $step->run($found[0], $found[1], new PortalStepInput($key, $version, $during));
     }
 }

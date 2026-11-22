@@ -5,7 +5,7 @@ namespace App\Http\Controllers\CustomerPortal;
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Actions\Outcome;
 use App\Domain\CustomerPortal\Appointments\PortalAppointmentRequests;
-use App\Domain\CustomerPortal\Appointments\Steps\PortalStepInput;
+use App\Domain\CustomerPortal\Appointments\Steps\StepRejection;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Support\Time\IsoTimeRange;
 use Illuminate\Http\RedirectResponse;
@@ -36,7 +36,7 @@ final readonly class PortalAppointmentController
         $times = $request->only(['starts_at', 'ends_at']);
         $during = IsoTimeRange::fromFields($times);
         if ($times !== [] && $during === null) {
-            return $this->page($token, PortalStepInput::INVALID_TIMES, 422);
+            return $this->page($token, StepRejection::INVALID_TIMES, 422);
         }
         try {
             $result = $this->requests->run($token, $request->string('step')->toString(), $request->string('appointment')->toString(), 'portal:'.$key, $request->integer('version'), $during);

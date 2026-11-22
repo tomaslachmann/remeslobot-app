@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Domain\People\Merge\People;
+
+use App\Domain\Actions\ActionContext;
+use App\Domain\People\Events\PersonNamed;
+use App\Domain\People\Identifiers\PersonIdentifier;
+use App\Domain\People\Merge\MergeStep;
+use App\Domain\People\Person;
+use App\Domain\People\ReplyMode;
+use App\Domain\People\Roles\RoleAssignment;
+
+/**
+ * Krok sloučení domény lidí (#1110): identifikátory, role, jméno s tvary, neověřené kontakty,
+ * „mluvím jen já“ a zákaz kontaktu přejdou na výsledný záznam. Výsledný záznam ukládá; verzi
+ * obou lidí posouvá jádro sloučení.
+ *
+ * - Identifikátor patří ve firmě nejvýš jednomu člověku, takže se jen přepíše jeho člověk.
+ * - Role, kterou výsledný člověk už má, se nezdvojí; sloučenému nezůstane žádná.
+ * - Jméno: vyhraje jméno výsledného záznamu s jeho tvary; když ho nemá, převezme se jméno
+ *   sloučeného i s tvary (bez tvarů je doplní konzument {@see PersonNamed}).
+ * - Neověřený kontakt: na druh vyhraje výsledný záznam; kontakt, který výsledný člověk má jako
+ *   identifikátor, se zahodí (stejně jako v `RecordUnverifiedContact`).
+ * - „Mluvím jen já“ a zákaz kontaktu platí, když je má aspoň jeden z nich.
+ */
+final readonly class PeopleMergeStep implements MergeStep
+{
+    public const string NAME = 'people';
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function merge(ActionContext $context, Person $from, Person $into): void
+    {
+        PersonIdentifier::query()->where('person_id', $from->id)->update(['person_id' => $into->id]);
+        self::moveRoles($from, $into);
+        self::takeName($context, $from, $into);
+        $into->unverified_contacts = self::unverifiedContacts($from, $into);
+        if ($from->reply_mode === ReplyMode::Silent) {
+            $into->reply_mode = ReplyMode::Silent;
+        }
+        $into->contact_refused = $into->contact_refused || $from->contact_refused;
+        $into->save();
+    }
+
+    private static function moveRoles(Person $from, Person $into): void
+    {
+        $held = RoleAssignment::query()->where('person_id', $into->id)->toBase()->pluck('role')->all();
+        RoleAssignment::query()->where('person_id', $from->id)->whereNotIn('role', $held)->update(['person_id' => $into->id]);
+        RoleAssignment::query()->where('person_id', $from->id)->delete();
+    }
+
+    private static function takeName(ActionContext $context, Person $from, Person $into): void
+    {
+        if ($into->display_name !== null || $from->display_name === null) {
+            return;
+        }
+        $into->fill(['display_name' => $from->display_name, ...$from->nameShapes()]);
+        $context->record(PersonNamed::class, $into->id);
+    }
+
+    /**
+     * @return array<string, string>|null
+     */
+    private static function unverifiedContacts(Person $from, Person $into): ?array
+    {
+        $identifiers = PersonIdentifier::query()->where('person_id', $into->id)->get(['type', 'value_normalized']);
+        $contacts = array_filter(
+            ($into->unverified_contacts ?? []) + ($from->unverified_contacts ?? []),
+            fn (string $value, string $type) => ! $identifiers->contains(fn (PersonIdentifier $identifier) => $identifier->type === $type && $identifier->value_normalized === $value),
+            ARRAY_FILTER_USE_BOTH,
+        );
+
+        return $contacts === [] ? null : $contacts;
+    }
+}

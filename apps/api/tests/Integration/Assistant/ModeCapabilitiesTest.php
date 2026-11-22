@@ -101,13 +101,16 @@ function startWithStrictTools(int $strict, string $model): array
     return startWith(modelEnv($model), [(string) $strict], $register);
 }
 
-it('katalog, jehož strict schémata se do rozpočtu režimu nevejdou, odmítne start aplikace; v rozpočtu nastartuje', function () {
+it('katalog, jehož strict schémata se do rozpočtu režimu nevejdou, odmítne start aplikace; i jeden strict nástroj navíc přeroste strop velikosti', function () {
     [$started, $output] = startWithStrictTools(SchemaBudget::MAX_STRICT_TOOLS + 1, 'claude-haiku-5-5');
+    // Režim customer je na stropu velikosti změřeném na `main` (oprava #1073): zvýšit ho smí jen živé volání.
+    [$oneMore, $oneMoreOutput] = startWithStrictTools(1, 'claude-haiku-5-5');
 
     expect($started)->toBeFalse()
         ->and($output)->not->toContain('nastartováno')
         ->and($output)->toContain('Nástroje režimu customer se nevejdou do rozpočtu schémat: ')
-        ->and(startWithStrictTools(1, 'claude-haiku-5-5'))->toBe([true, 'nastartováno']);
+        ->and($oneMore)->toBeFalse()
+        ->and($oneMoreOutput)->toContain('velikost strict schémat (podschémata a hodnoty výčtů), nejvýš '.SchemaBudget::MAX_SCHEMA_SIZE);
 });
 
 it('režim bez přemýšlení s modelem, který přemýšlení vypnout neumí, odmítne start aplikace', function () {

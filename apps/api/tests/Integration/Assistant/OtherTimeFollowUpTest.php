@@ -9,6 +9,7 @@ use App\Domain\Appointments\AppointmentDay;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AcceptedTime\AcceptedTimeClaim;
 use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
@@ -62,7 +63,8 @@ beforeEach(function () {
     $this->room = HoldTurns::room($this->scene);
 });
 
-const OFFER = 'Řemeslník vám může nabídnout čtvrtek 12. 11. v 9:00. Hodí se vám?';
+const OFFER = 'Pan Hájek vám může nabídnout zaměření {claim:1}. Hodí se vám?';
+const OFFERED = 'Pan Hájek vám může nabídnout zaměření ve čtvrtek 12. listopadu v 9:00. Hodí se vám?';
 
 /**
  * Zákazník si v tahu podrží středu 9:00 (nebo `$slot` druhu `$kind`); vrátí ID termínu a karty k podržení.
@@ -165,7 +167,7 @@ it('1: „Jiný čas“ spustí navazující tah; Bára dostane, na co řemesln�
         ->and(startsOf($this, $appointment))->toBe(['2026-11-11 09:00']);
 });
 
-it('2: potvrzený čas: podržení se přesune, čeká na zákazníka a Bára mu ho nabídne až po provedení', function () {
+it('2: potvrzený čas: podržení se přesune, čeká na zákazníka a Bára mu ho nabídne až po provedení, s `accepted_time` bez druhého schválení', function () {
     [$appointment, $request] = heldBySuggestion($this);
     otherTimeAsked($this, $request, Appointments::slot('2026-11-12 09:00'));
     [$card] = timeCards($this);
@@ -173,8 +175,9 @@ it('2: potvrzený čas: podržení se přesune, čeká na zákazníka a Bára mu
 
     CardAnswers::answer($this->scene, $card->id, ['option' => 'confirm']);
     $jobs = Queue::pushed(RunFollowUpTurn::class);
-    $model = FollowUpTurns::run($jobs[1], [ReplyTurns::call(OFFER), ReplyTurns::checkPasses()]);
+    $model = FollowUpTurns::run($jobs[1], [ReplyTurns::call(OFFER, [['kind' => AcceptedTimeClaim::NAME, 'appointment_id' => $appointment]]), ReplyTurns::checkPasses()]);
     $input = json_decode(Turns::inputsOf(FollowUpTurns::turnPrompt($model)), true)[0];
+    $words = collect(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]))->firstWhere('kind', 'tradesman_words');
 
     // Původní čas se uvolnil přesunem téhož termínu: nový termín ani uvolnění nevznikly (rozhodnutí orchestrátora k #1073).
     expect($jobs)->toHaveCount(2)
@@ -187,12 +190,13 @@ it('2: potvrzený čas: podržení se přesune, čeká na zákazníka a Bára mu
         ->and($input)->toMatchArray(['body' => 'confirm', 'from' => 'tradesman_answer'])
         ->and($input['in_reply_to']['question'])->toContain('2026-11-12T09:00:00+01:00')
         ->and($input['in_reply_to']['question'])->toContain("appointment_id {$appointment}")
-        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0]['content']['question'])->toContain('čtvrtek 12. 11. od 9:00 do 10:00')
+        ->and($words['content']['question'])->toContain('čtvrtek 12. 11. od 9:00 do 10:00')
         ->not->toContain('appointment_id')->not->toContain('2026-11-12T09:00:00+01:00')
         // Původní podržený čas termín po přesunu už nemá; otázka karty ho nese, aby věta o něm oporu měla (#1184).
         ->and($input['in_reply_to']['question'])->toContain('Místo podrženého času 2026-11-11T09:00:00+01:00 až 2026-11-11T10:00:00+01:00, který ti nevyhovoval')
-        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0]['content']['question'])->toContain('Místo podrženého času středa 11. 11. od 9:00 do 10:00')
-        ->and(FollowUpTurns::outbound($this->company, $this->room))->toBe([...$before, OFFER]);
+        ->and($words['content']['question'])->toContain('Místo podrženého času středa 11. 11. od 9:00 do 10:00')
+        ->and(FollowUpTurns::outbound($this->company, $this->room))->toBe([...$before, OFFERED])
+        ->and(CompanyContext::run($this->company->id, fn () => Proposal::query()->where('type', 'approval')->count()))->toBe(0);
 });
 
 it('2: příkaz karty neprojde: navazující tah nevznikne, zákazník nic nedostane a řemeslníkovi se nic nezapíše', function (Closure $meanwhile, bool $collides) {

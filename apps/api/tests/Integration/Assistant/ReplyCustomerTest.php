@@ -13,6 +13,7 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CorrectsMessage\CorrectsMessageClaim;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -49,8 +50,9 @@ afterEach(fn () => Turns::repairInserts());
 /** Přidá druh tvrzení s frází z kódu: kontrakt zástupných míst nezávisle na ceníku (skutečná cena je `price`, #625). */
 function registerPhraseClaim(): void
 {
-    app()->tag([PhraseClaim::class], AssistantServiceProvider::CLAIM_KINDS);
-    app()->forgetInstance(ClaimKinds::class);
+    // Režim customer je na stropu velikosti strict schémat (oprava #1073): testovací druh místo opravy zprávy, ne navíc.
+    $kinds = array_filter(iterator_to_array(app()->tagged(AssistantServiceProvider::CLAIM_KINDS), false), fn (ClaimKind $kind) => ! $kind instanceof CorrectsMessageClaim);
+    app()->instance(ClaimKinds::class, new ClaimKinds([...$kinds, new PhraseClaim]));
     app()->forgetInstance(TurnTools::class);
 }
 

@@ -22,10 +22,21 @@ final readonly class SchemaBudget
 
     public const int MAX_UNION_PARAMETERS = 10;
 
+    /**
+     * Strop velikosti strict schémat requestu: podschémata a hodnoty výčtů ({@see SchemaCounts}). Anthropic odmítá
+     * request, jehož zkompilovaná gramatika je moc velká, a limit nezveřejňuje. Proto je strop změřený na `main`
+     * 22. 11. 2026: nejvíc měl režim customer, 93. Poslední známý stav nad stropem je `main` + jedna větev `anyOf`
+     * v tvrzeních `reply_customer` (97), Anthropic ho 22. 11. 2026 odmítl s HTTP 400 „The compiled grammar is too
+     * large“ (oprava #1073). Velikost nesmí růst bez vědomého zvýšení stropu a každé zvýšení musí projít živým
+     * voláním zákaznického tahu.
+     */
+    public const int MAX_SCHEMA_SIZE = 93;
+
     private function __construct(
         public int $strictTools,
         public int $optionalParameters,
         public int $unionParameters,
+        public int $schemaSize,
     ) {}
 
     /**
@@ -42,14 +53,16 @@ final readonly class SchemaBudget
 
         $optional = 0;
         $unions = 0;
+        $size = 0;
 
         foreach ($schemas as $schema) {
             $counts = SchemaCounts::of($schema);
             $optional += $counts['optional'];
             $unions += $counts['unions'];
+            $size += $counts['size'];
         }
 
-        return new self(count($strict), $optional, $unions);
+        return new self(count($strict), $optional, $unions, $size);
     }
 
     /**
@@ -63,6 +76,7 @@ final readonly class SchemaBudget
             'strict nástrojů' => [$this->strictTools, self::MAX_STRICT_TOOLS],
             'volitelných parametrů' => [$this->optionalParameters, self::MAX_OPTIONAL_PARAMETERS],
             'union parametrů (nullable pole včetně)' => [$this->unionParameters, self::MAX_UNION_PARAMETERS],
+            'velikost strict schémat (podschémata a hodnoty výčtů)' => [$this->schemaSize, self::MAX_SCHEMA_SIZE],
         ];
         $violations = [];
 

@@ -130,8 +130,8 @@ final readonly class TimeContent extends QuestionContentModule
 
     /**
      * Pro navazující tah: věta s přesnými časy z karty (ISO 8601 s posunem, jak je Bára zná z nástrojů) a pokyn, jak
-     * Bára potvrzený čas zákazníkovi řekne. Potvrzený čas je termín čekající na zákazníka: řekne ho tvrzením
-     * `appointment`, ne jako volný (#1184).
+     * Bára potvrzený čas zákazníkovi řekne. Potvrzený čas je termín čekající na zákazníka: nabídne ho tvrzením
+     * `accepted_time`, které tady odejde bez druhého schválení, ne jako volný (#1184, oprava #1073 varianta A).
      */
     public function relayedQuestion(array $payload): ?string
     {
@@ -142,7 +142,7 @@ final readonly class TimeContent extends QuestionContentModule
         $question = "{$sentence} Potvrdíš ho (confirm), nebo napíšeš jiný?";
         $id = $payload['appointment_id'] ?? null;
 
-        return ! is_string($id) ? $question : "{$question} Když řemeslník potvrdí, čas už je jeho termín čekající na zákazníka (appointment_id {$id}): řekni ho zákazníkovi tvrzením appointment, ne jako volný.";
+        return ! is_string($id) ? $question : "{$question} Když řemeslník potvrdí, čas už je jeho termín čekající na zákazníka (appointment_id {$id}): nabídni ho zákazníkovi tvrzením accepted_time, ne jako volný.";
     }
 
     /**

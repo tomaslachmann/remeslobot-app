@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Message;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
@@ -46,7 +47,7 @@ function personaTurnPrompt(?Company $company = null): Prompt
     return $model->prompts()[0];
 }
 
-/** Prompt tahu testovacího režimu řemeslníka (zdroj `phone`) s jiným stropem volání. */
+/** Prompt tahu testovacího režimu řemeslníka (zdroj `phone`). */
 function tradesmanTurnPrompt(): Prompt
 {
     $company = Companies::create('Hájek instalatérství');
@@ -138,8 +139,8 @@ it('výsledek posledního nástroje odpovědi nenese, kolik volání v tahu zbý
     Turns::run($a, $room);
     [, $second, $third] = $model->prompts();
 
-    expect($second->messages[2])->toEqual(Turns::toolResults(new ToolResult('call_1', 'Stav: vše v pořádku.')))
-        ->and($third->messages[4])->toEqual(Turns::toolResults(new ToolResult('call_2', 'Stav: vše v pořádku.')));
+    expect($second->messages[2])->toEqual(Message::toolResults(new ToolResult('call_1', 'Stav: vše v pořádku.')))
+        ->and($third->messages[4])->toEqual(Message::toolResults(new ToolResult('call_2', 'Stav: vše v pořádku.')));
 });
 
 it('popis ask_tradesman: žádný dotaz se neztratí, různá rozhodnutí zvlášť, sloučit jen tutéž věc nebo zbytek nad volání', function () {

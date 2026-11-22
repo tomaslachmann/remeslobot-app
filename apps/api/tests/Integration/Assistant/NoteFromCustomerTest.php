@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Message;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
@@ -75,7 +76,7 @@ it('poznámka od zákazníka je otázka řemeslníkovi se slovy zákazníka k su
         ->and($note['subject'])->toBe(RoomSubject::NAME.":{$room}")
         ->and($note['turn_id'])->toBe(Turns::all($a)[0]->id)
         ->and($note['tool_call_id'])->toBe('call_note')
-        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(new ToolResult('call_note', NoteFromCustomerTool::NOTED)))
+        ->and($model->prompts()[1]->messages[2])->toEqual(Message::toolResults(new ToolResult('call_note', NoteFromCustomerTool::NOTED)))
         ->and(NoteFromCustomerTool::NOTED)->toBe('Poznámka čeká na řemeslníka. Zapamatuješ si ji, jen když ji potvrdí; zákazníkovi neslibuj, že si ji pamatuješ.');
 });
 

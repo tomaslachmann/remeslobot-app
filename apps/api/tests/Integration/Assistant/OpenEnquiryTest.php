@@ -237,7 +237,7 @@ it('místnost bez známého zákazníka poptávku nezaloží a řemeslník žád
 
     expect(enquiryJobs($a))->toBe([])
         ->and(enquiryNotices($a))->toBe([])
-        ->and($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(new ToolResult('call_enquiry', EnquiryOfTurn::NO_CUSTOMER, isError: true)));
+        ->and($model->prompts()[1]->messages[2])->toEqual(Message::toolResults(new ToolResult('call_enquiry', EnquiryOfTurn::NO_CUSTOMER, isError: true)));
 });
 
 it('poptávka bez názvu nevznikne a řemeslník žádnou kartu poptávky nedostane', function (string $title) {

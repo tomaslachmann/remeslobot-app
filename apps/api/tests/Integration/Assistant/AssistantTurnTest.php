@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Message;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
@@ -156,7 +157,7 @@ it('po pádu uprostřed nástrojů se model znovu nevolá: rozhovor se složí z
         ->and($continued->messages)->toHaveCount(3)
         ->and($continued->messages[0])->toEqual($first->messages[0])
         ->and($continued->messages[1]->toolCallIds())->toBe(['call_note', 'call_lookup'])
-        ->and($continued->messages[2])->toEqual(Turns::toolResults(new ToolResult('call_note', 'Zapsáno: {"note":"Zavolat kvůli kotli"}'),
+        ->and($continued->messages[2])->toEqual(Message::toolResults(new ToolResult('call_note', 'Zapsáno: {"note":"Zavolat kvůli kotli"}'),
             new ToolResult('call_lookup', 'Stav: vše v pořádku.'),
         ))
         ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute', 'tool_result', 'gate_decision:execute', 'tool_result', 'model_reply'])

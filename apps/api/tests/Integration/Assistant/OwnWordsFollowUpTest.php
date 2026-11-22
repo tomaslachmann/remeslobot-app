@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Message;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
@@ -251,7 +252,7 @@ it('10: mimo navazující tah nástroj neprojde: zákazník bez odpovědi dostan
 
     Turns::run($this->company, $room);
 
-    expect($model->prompts()[1]->messages[2])->toEqual(Turns::toolResults(new ToolResult('call_skip', SkipCustomerReplyTool::NOT_HERE, true)))
+    expect($model->prompts()[1]->messages[2])->toEqual(Message::toolResults(new ToolResult('call_skip', SkipCustomerReplyTool::NOT_HERE, true)))
         ->and(Turns::handoffs($this->company))->toHaveCount(1)
         ->and(FollowUpTurns::outbound($this->company, $room))->toHaveCount(1)
         ->and(FollowUpTurns::outbound($this->company, $room)[0])->toEndWith(ReplyTurns::HANDOFF_TEXT);

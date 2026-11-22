@@ -13,6 +13,7 @@ use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Company\Company;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Quotes\Events\QuoteAccepted;
@@ -38,7 +39,7 @@ final readonly class AcceptQuote implements ConcernsCustomer, ConcernsJob, Confi
     /** Přijmout smí jen zákazník přes odkaz. */
     public const string CUSTOMER_ONLY = 'quote_acceptance_customer_only';
 
-    /** Nabídka na přijetí nečeká (koncept, už přijatá, odmítnutá, prošlá). */
+    /** Nabídka na přijetí nečeká (koncept, už přijatá, odmítnutá, prošlá i po uplynutí `valid_until`). */
     public const string NOT_AWAITING = 'quote_not_awaiting_acceptance';
 
     public function __construct(
@@ -81,6 +82,10 @@ final readonly class AcceptQuote implements ConcernsCustomer, ConcernsJob, Confi
         }
         if ($quote->state !== Quote::SENT) {
             throw new Rejection(self::NOT_AWAITING, 'Nabídka už na přijetí nečeká.');
+        }
+        // Stav `expired` zatím nic nenastavuje: uplynulou platnost akce pozná sama, v den firmy (jako `QuoteClaim`).
+        if ($seen->lapsedOn(Company::current()->today())) {
+            throw new Rejection(self::NOT_AWAITING, 'Platnost nabídky uplynula.');
         }
         $quote->state = Quote::ACCEPTED;
         $quote->accepted_revision_id = $seen->id;

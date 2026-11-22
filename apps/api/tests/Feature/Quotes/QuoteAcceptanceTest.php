@@ -14,12 +14,14 @@ use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\SentQuotes;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\People;
+use Tests\Support\Proposals;
 use Tests\Support\Quotes;
 use Tests\Support\Rules;
 
@@ -94,6 +96,35 @@ it('přijetí starší verze, než jakou zákazník teď vidí, je konflikt a ni
         ->and(CompanyActions::events($company, 'quote.accepted'))->toBe([]);
 });
 
+it('verze jiné nabídky téže zakázky je konflikt a nic nezmění', function () {
+    [$company, $id, $job, $customer] = acceptanceScene();
+    $other = CompanyActions::run($company, new CreateQuote($job, Quotes::content()))->data['quote_id'];
+    expect(Quotes::run($company, new SendQuote($other, 1))->ok())->toBeTrue();
+
+    $result = acceptanceRun(acceptanceActor($company, $job, $customer), new AcceptQuote($id, Quotes::revision($company, $other)->id));
+
+    expect($result->outcome)->toBe(Outcome::Conflict)
+        ->and(Quotes::load($company, $id)->state)->toBe(Quote::SENT)
+        ->and(Quotes::load($company, $other)->state)->toBe(Quote::SENT)
+        ->and(CompanyActions::events($company, 'quote.accepted'))->toBe([]);
+});
+
+it('po posledním dni platnosti v pásmu firmy se nabídka nepřijme, v poslední den ano', function (string $at, Outcome $outcome, string $state) {
+    [$company, $id, $job, $customer] = acceptanceScene();
+    $actor = acceptanceActor($company, $job, $customer);
+    // Platnost je do 5. 12. 2026 (`Quotes::content`); 6. 12. 0:30 v Praze je v UTC ještě 5. 12.
+    $this->travelTo(CarbonImmutable::parse($at, 'Europe/Prague'));
+
+    $result = acceptanceRun($actor, new AcceptQuote($id, Quotes::revision($company, $id)->id));
+
+    expect($result->outcome)->toBe($outcome)
+        ->and($result->data['code'] ?? null)->toBe($outcome === Outcome::Ok ? null : AcceptQuote::NOT_AWAITING)
+        ->and(Quotes::load($company, $id)->state)->toBe($state);
+})->with([
+    'den po platnosti, v UTC ještě poslední den' => ['2026-12-06 00:30', Outcome::Rejected, Quote::SENT],
+    'poslední den platnosti večer' => ['2026-12-05 23:30', Outcome::Ok, Quote::ACCEPTED],
+]);
+
 it('rozpracovaný koncept přijetí odeslané verze nebrání, zastaralá verze agregátu ano', function () {
     [$company, $id, $job, $customer] = acceptanceScene();
     $sent = Quotes::revision($company, $id)->id;
@@ -133,6 +164,8 @@ it('nikdo jiný než zákazník přes odkaz nabídku nepřijme', function (Closu
 })->with([
     'řemeslník' => [fn (Company $company) => Rules::tradesman($company)],
     'systém' => [fn (Company $company) => Actor::system($company->id)],
+    'parťák za řemeslníka' => [fn (Company $company) => Actor::assistantFor($company->id, Proposals::tradesman($company))],
+    'parťák v rozhovoru se zákazníkem' => [fn (Company $company) => Actor::assistant($company->id)],
 ]);
 
 it('nabídku, která na přijetí nečeká, zákazník nepřijme', function (Closure $prepare) {

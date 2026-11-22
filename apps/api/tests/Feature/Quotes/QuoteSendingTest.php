@@ -9,7 +9,6 @@ use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Quote;
 use Illuminate\Support\Str;
-use Tests\Support\Actions\RunStatement;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Proposals;
@@ -75,7 +74,7 @@ it('odmítnutou i prošlou nabídku jde upravit a poslat znovu jako novou verzi'
     $company = Companies::create('Hájek');
     $id = Quotes::create($company);
     Quotes::run($company, new SendQuote($id, 1));
-    CompanyActions::run($company, new RunStatement('update quotes set state = ? where id = ?', [$state, $id]));
+    Quotes::setState($company, $id, $state);
 
     $edit = Quotes::run($company, new EditQuote($id, 2, Quotes::content('Nová platnost')));
     $stateAfterEdit = Quotes::load($company, $id)->state;

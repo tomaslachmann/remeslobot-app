@@ -4,9 +4,11 @@ import { appointmentCollisionContent } from './contents/appointmentCollision/app
 import { appointmentRequestContent } from './contents/appointmentRequest/appointmentRequestContent';
 import { appointmentTimeContent } from './contents/appointmentTime/appointmentTimeContent';
 import { appointmentUnconfirmedContent } from './contents/appointmentUnconfirmed/appointmentUnconfirmedContent';
+import { collisionResolutionContent } from './contents/collisionResolution/collisionResolutionContent';
 import { customerNoteContent } from './contents/customerNote/customerNoteContent';
 import { handoffContent } from './contents/handoff/handoffContent';
 import { initiatedLimitContent } from './contents/initiatedLimit/initiatedLimitContent';
+import { learningContent } from './contents/learning/learningContent';
 import { textContent } from './contents/text/textContent';
 import { weekendRemindersContent } from './contents/weekendReminders/weekendRemindersContent';
 
@@ -64,9 +66,11 @@ const questionContents: { readonly [Kind in QuestionKind]: QuestionContent<Kind>
   appointment_unconfirmed: appointmentUnconfirmedContent,
   appointment_collision: appointmentCollisionContent,
   appointment_offer_collision: appointmentCollisionContent,
+  collision_resolution: collisionResolutionContent,
   customer_note: customerNoteContent,
   weekend_reminders: weekendRemindersContent,
   initiated_limit: initiatedLimitContent,
+  learning: learningContent,
 };
 
 const lookup: Readonly<Record<string, ContentOf<never>>> = questionContents;
@@ -81,7 +85,8 @@ function contentFace(payload: QuestionPayload, references: QuestionReferences, r
 
 /**
  * Otázka: možnosti z výpisu podle obsahu. Pole pro odpověď vlastními slovy (`free_text_field`) karta
- * nemá, formulář do bloku nepatří (7j); hotové odpovědi obsahu (`written`) jsou bubliny za možnostmi,
+ * nemá, formulář do bloku nepatří (7j): vlastní slova jdou z lišty rozhovoru ke kartě, kterou řemeslník
+ * ťuknutím připojil k odpovědi (`useCardReply`, #1084). Hotové odpovědi obsahu (`written`) jsou bubliny za možnostmi,
  * jen když server odpověď vlastními slovy bere. Bez karty není pod čím stát schválení, je z něj
  * první odpověď.
  */

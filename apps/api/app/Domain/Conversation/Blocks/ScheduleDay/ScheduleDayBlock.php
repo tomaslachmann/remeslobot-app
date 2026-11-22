@@ -2,12 +2,13 @@
 
 namespace App\Domain\Conversation\Blocks\ScheduleDay;
 
-use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Conversation\Blocks\BlockType;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
 
 /**
- * Den v kalendáři řemeslníka („Co mám zítra?“): den a části termínů toho dne v pořadí začátku.
+ * Den v kalendáři řemeslníka („Co mám zítra?“): den, části termínů toho dne v pořadí začátku
+ * a volná okna mezi nimi (`free`, #602): jen když kalendář zná všechny zdroje a den ještě neskončil, jinak žádná;
+ * starší bloky `free` nemají.
  */
 final readonly class ScheduleDayBlock implements BlockType
 {
@@ -20,7 +21,7 @@ final readonly class ScheduleDayBlock implements BlockType
 
     public function schema(): string
     {
-        return StrictSchema::objectJson(['date' => ScheduleSlots::DATE, 'appointments' => ScheduleSlots::appointments()]);
+        return ScheduleSlots::withOptional(['date' => ScheduleSlots::DATE, 'appointments' => ScheduleSlots::calendarParts()], ['free' => ScheduleSlots::windows()]);
     }
 
     public function brief(array $slots): array

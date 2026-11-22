@@ -126,8 +126,10 @@ final readonly class AlternativeSlots
      *
      * @param  list<string>  $except
      *
-     * TODO(#143): okna až podle adresy zákazníka z geokódování a podle vzdálenosti od bydliště,
-     * pracoviště a ostatních schůzek; zakladatel: „nejdriv se bara zepta na adresu, co projde pres
+     * Okna jsou jen podle kalendáře; o cestu od sousedních termínů dne je pro zákazníka zkracuje
+     * `Appointments\Travel\WindowTravel` (síť, proto až po transakci volajícího).
+     *
+     * TODO(#143): zbývá vzdálenost od bydliště a pracoviště; zakladatel: „nejdriv se bara zepta na adresu, co projde pres
      * geo coding a az potom navrhne schuzky zalozene i na vzdalenosti“. Zakladatel 19. 11. 2026 výběrem (#1197):
      * „Důvod, ne podmínka“. Bára ví, proč adresu potřebuje, a zeptá se sama; termín bez adresy se neblokuje.
      * Až okna půjdou podle vzdálenosti, bude adresa potřeba k výpočtu a Bára si o ni řekne.

@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Types\Question;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\ProposalsServiceProvider;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RoomReturn;
@@ -78,6 +79,16 @@ interface QuestionContent extends Named
     public function spokenQuestion(array $payload): ?string;
 
     /**
+     * Co řemeslník odpovědí `$answer` řekl, slovy, která se zapíšou do rozhovoru jako jeho zpráva (#1214). Výchozí
+     * ({@see QuestionContentModule}): vybraná možnost, nebo jeho vlastní slova ({@see Answer::wordsOf()}). Obsah,
+     * jehož možnosti jsou kódy, řekne jejich popisek, ať řemeslník v rozhovoru nevidí slovo, které neřekl.
+     *
+     * @param  array<string, mixed>  $payload  ověřený obsah
+     * @param  array<string, mixed>  $answer  uložená odpověď
+     */
+    public function spokenAnswer(array $payload, array $answer): ?string;
+
+    /**
      * Téma rozhodnutí, o kterém řemeslník touto kartou rozhoduje ({@see DecisionTopic}, #1181), nebo `null`.
      * K jednomu tématu u subjektu čeká nejvýš jedna karta. Termínové karty mají téma termínu; otázka z nástroje
      * a předání z tvrzení nesou téma, které určil model. Rozhoduje obsah, ne znění: kód jazyku nerozumí (ADR 0041).
@@ -88,8 +99,9 @@ interface QuestionContent extends Named
     public function decisionTopic(array $payload): ?string;
 
     /**
-     * Zakládá otázku s tímto obsahem konzument logu mimo tah (srážka, nepotvrzený termín)? Volání, které ji
-     * zajistilo, ji pak nese jako `pendingQuestion` dřív, než vznikne, a k tématu karty se počítá (#1181).
+     * Zakládá otázku s tímto obsahem někdo mimo tah volání: konzument logu (nepotvrzený termín) nebo jiný tah
+     * (návrh řešení srážky z myšlení po podržení, #352)? Volání, které ji zajistilo, ji pak nese jako
+     * `pendingQuestion` dřív, než vznikne, a k tématu karty se počítá (#1181).
      * Odkaz na kartu, která už existuje, se tak nepočítá: o tom, jestli čeká, rozhoduje sama karta.
      * Výchozí `false`.
      */

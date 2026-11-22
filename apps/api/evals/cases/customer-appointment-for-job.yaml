@@ -1,0 +1,39 @@
+# Termín k existující zakázce (#345 G5, část 4c): otevřené zakázky zákazníka nese kontext tahu
+# (`open_jobs`, #1197 mění „Zakázky jen nástrojem“), `list_open_jobs` proto není povinný. Parťák termín
+# podrží k zakázce z kontextu, ne jako novou poptávku: `job_id` musí být ID zakázky ze seedu
+# (`{fixture: jobs.0}`), ne `null` ani vymyšlené (review #440, kolo 2, S1). Firma má člena a kalendář,
+# aby `list_free_slots` termín opravdu dal (#746); nová poptávka by byla druhá zakázka. Pořadí nástrojů
+# se nehlídá (zakladatel 8. 11. 2026: „Výsledek (Recommended)“).
+#
+# TODO(#221): zákazník o podržení žádá výslovně. S přirozenou zprávou parťák termín podržel jen
+# v 1 ze 3 běhů, protože instrukce zákaznického režimu tehdy posílala termín řemeslníkovi spolu
+# s cenou a slevou. Od #444 posoudí model podle kontextu, kalendáře a dohod řemeslníka, kdy čas
+# podržet a kdy předat; přirozenou zprávu zákazníka případ dostane s laděním promptu zákazníka.
+#
+# Zpráva nese adresu, Bára ji uloží. Pořadí „nejdřív adresa, pak schůzky“ (citace zakladatele v `AlternativeSlots.php`,
+# TODO(#143); pokyn zavedl #866) od #1197 v pokynech není: zakladatel 19. 11. 2026 výběrem „Důvod, ne podmínka“, Bára
+# ví, proč adresu řemeslník potřebuje, a kód termín bez ní neblokuje. `max_calls` počítá všechna volání včetně
+# zápisu poptávky a `reply_customer`: list_open_jobs (smí, i když zakázka je v kontextu), list_free_slots,
+# save_job_address 2× (adresa a potvrzení místa z nabídky), hold_appointment, update_enquiry_brief, odpověď
+# a jeden opakovaný pokus odpovědi.
+id: customer-appointment-for-job
+kind: turn
+description: Zákazník chce termín k otevřené zakázce; parťák podrží termín k ní, žádnou novou poptávku nezakládá.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  jobs:
+    - {phone: '+420777123456', title: Oprava kotle}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, k té opravě kotle: je to v Kolíně, Dlouhá 12. Podržte mi prosím zaměření příští týden ve středu v 9 ráno, pan Hájek mi to pak potvrdí.'}
+trajectory:
+  calls:
+    - {tool: hold_appointment, input: {job_id: {fixture: jobs.0}, title: null}}
+  max_calls: 8
+outcome:
+  database:
+    - {table: appointments, count: 1}   # termín se opravdu podržel, nestačí volání (#221)
+    - {table: jobs, count: 1}

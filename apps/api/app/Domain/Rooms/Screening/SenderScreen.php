@@ -12,11 +12,16 @@ use App\Support\Registry\Named;
  * (pod {@see RoomsServiceProvider::SENDER_SCREENS}) dřív, než odesílatele spáruje
  * s člověkem. Rozlišuje se jen podle identifikátoru, nikdy podle jména (vize v4, 3.1).
  * Jméno modulu je důvod vyřazení (`private_contact`), který příjem vrátí volajícímu.
+ *
+ * Vyřazení nesmí nic zapsat ani zalogovat obsah nebo identifikátor (zakladatel 2. 11. 2026, #237).
  */
 interface SenderScreen extends Named
 {
     /**
      * Volá se v `CompanyContext::run()` firmy, které zpráva přišla.
+     *
+     * @param  string|null  $recipientUserId  člen, kterému patří číslo, na které odesílatel píše nebo volá;
+     *                                        `null`, když ho adaptér nezná
      */
-    public function excludes(Identifier $sender): bool;
+    public function excludes(Identifier $sender, ?string $recipientUserId): bool;
 }

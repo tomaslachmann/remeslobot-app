@@ -1,10 +1,13 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { calendarSizes, colors, radii, spacing, typography } from '@/ui/theme';
-import { slotLooks, slotOutline, type SlotLookName } from '@/ui/calendar/slotLook/slotLooks';
+import { slotLookOf, slotOutline, type SlotLookName } from '@/ui/calendar/slotLook/slotLooks';
 import { monthWeeks } from './monthWeeks';
 
-/** Den měsíce: číslo, vzhled podle termínů toho dne (`null` = bez termínů) a den větou pro čtečku. */
-export type MonthDay = { readonly key: string; readonly number: string; readonly look: SlotLookName | null; readonly spoken: string };
+/**
+ * Den měsíce: číslo, vzhled podle termínů toho dne (`null` = bez termínů), u člověka v jeho barvě,
+ * a den větou pro čtečku.
+ */
+export type MonthDay = { readonly key: string; readonly number: string; readonly look: SlotLookName | null; readonly personId?: string; readonly spoken: string };
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const;
 
@@ -32,7 +35,7 @@ type Props = {
 
 /**
  * Měsíc (návrh 7f, „Jak vypadá listopad?“): mřížka dnů od pondělí, den s domluveným termínem
- * plné kolečko, jen s návrhem obrys, pod ní věta. Čtečka čte po týdnech jako oko.
+ * plné kolečko, jen s návrhem obrys, obojí v barvě člověka, pod ní věta. Čtečka čte po týdnech jako oko.
  */
 export function MonthGrid({ title, weekdays, leadingBlanks, days, note, reader }: Props) {
   return (
@@ -51,7 +54,7 @@ export function MonthGrid({ title, weekdays, leadingBlanks, days, note, reader }
         {monthWeeks(leadingBlanks, days).map((week, weekIndex) => (
           <View key={weekIndex} style={styles.week}>
             {week.map((day, place) => {
-              const look = day?.look ? slotLooks[day.look] : null;
+              const look = day?.look ? slotLookOf(day.look, day.personId) : null;
 
               return day ? (
                 <View key={day.key} accessible accessibilityLabel={day.spoken} style={styles.cell}>

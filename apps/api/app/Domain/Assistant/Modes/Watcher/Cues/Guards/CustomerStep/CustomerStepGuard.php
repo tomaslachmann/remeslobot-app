@@ -12,7 +12,9 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueVerdict;
 use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventLog;
+use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
+use App\Domain\Events\WakesAtOnce;
 use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\TurnOrigins;
@@ -26,7 +28,8 @@ use Illuminate\Support\Facades\Config;
  * `assistant.cues.customer_step_minutes` ({@see CueVerdict::postpone()}) a pak ho vezme tah; nic se neztratí.
  *
  * Časové podněty termínu (`appointment.hold_expiring`, `appointment.unconfirmed`) způsobil časovač, ne krok
- * tahu zákazníka, takže stráží projdou a budí hned: lhůtu, kterou hlídají, tahle stráž nezdrží.
+ * tahu zákazníka, takže stráží projdou a budí hned: lhůtu, kterou hlídají, tahle stráž nezdrží. Událost, jejíž
+ * typ řekne, že budí hned ({@see WakesAtOnce}, srážka dvou zákazníků #352), projde taky.
  *
  * Událost je vlastní krok tahu zákazníka, když ji způsobil příkaz s klíčem tahu režimu `customer`, nebo ji nese
  * tah zákazníka v payloadu (předání). Když tah jmenuje klíč nebo payload, rozhoduje jen jeho režim (krok Báry za
@@ -38,7 +41,7 @@ final readonly class CustomerStepGuard implements CueGuard
     /** Tah zákazníka, který se naposledy zapsal před méně sekundami, platí za čerstvý. */
     private const int FRESH_SECONDS = 120;
 
-    public function __construct(private EventLog $events, private TurnOrigins $origins) {}
+    public function __construct(private EventLog $events, private EventTypes $types, private TurnOrigins $origins) {}
 
     public function name(): string
     {
@@ -57,10 +60,20 @@ final readonly class CustomerStepGuard implements CueGuard
             return null;
         }
         $event = $this->events->findById($cue->source_ref);
+        if ($event === null || $this->wakesAtOnce($event)) {
+            return null;
+        }
 
-        return $event !== null && $this->isCustomerStep($event, $cue, $now)
+        return $this->isCustomerStep($event, $cue, $now)
             ? CueVerdict::postpone($now->addMinutes(Config::integer('assistant.cues.customer_step_minutes')), $now)
             : null;
+    }
+
+    private function wakesAtOnce(StoredEvent $event): bool
+    {
+        $type = $this->types->named($event->type);
+
+        return $type instanceof WakesAtOnce && $type->wakesAtOnce($event);
     }
 
     private function isCustomerStep(StoredEvent $event, AssistantCue $cue, CarbonImmutable $now): bool

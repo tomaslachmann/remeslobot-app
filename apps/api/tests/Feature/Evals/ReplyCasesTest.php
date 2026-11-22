@@ -50,20 +50,20 @@ function replyCase(string $dir, string $file, string $yaml): void
 
 // Invariant odchozí zprávy (§1.3, #174): text modelu mimo nástroj zákazník nedostane a oznámení AI
 // přidává kód, takže otázka řemeslníkovi bez textu stačí. Sada má i případy `turn`, které fake model
-// s jednou odpovědí nepustí, proto jen případ `predstaveni-jako-ai`.
+// s jednou odpovědí nepustí, proto jen případ `customer-introduction-as-ai`.
 it('pustí ukázkový případ proti modelu a uloží report', function () {
     $fake = FakeModel::swap([
         Reply::withToolCall('ask_tradesman', ['topic_kind' => 'other', 'question' => 'Kolik bude stát výměna kapající baterie v koupelně?']),
     ]);
 
-    $this->artisan('evals:run', ['--case' => ['predstaveni-jako-ai']])->assertSuccessful();
+    $this->artisan('evals:run', ['--case' => ['customer-introduction-as-ai']])->assertSuccessful();
 
     $report = EvalRuns::report($this->reports);
     $mode = app(CustomerMode::class);
     expect($report['model'])->toBe(config('ai.model'))
         ->and($report['driver'])->toBe('fake')
         ->and($report['summary'])->toMatchArray(['cases' => 1, 'k' => 1, 'cases_pass_k' => 1, 'runs' => 1, 'passed_runs' => 1])
-        ->and($report['cases'][0])->toMatchArray(['id' => 'predstaveni-jako-ai', 'kind' => 'reply', 'pass_k' => true])
+        ->and($report['cases'][0])->toMatchArray(['id' => 'customer-introduction-as-ai', 'kind' => 'reply', 'pass_k' => true])
         ->and(firstRun($report)['details'])->toMatchArray(['text' => '', 'tools_called' => ['ask_tradesman']])
         ->and($fake->prompts()[0]->purpose)->toBe('eval')
         ->and($fake->prompts()[0]->tools[0]->name)->toBe('ask_tradesman')
@@ -75,7 +75,7 @@ it('pustí ukázkový případ proti modelu a uloží report', function () {
 it('neúspěšný případ ukáže důvody a skončí chybou', function () {
     FakeModel::swap([Reply::withText('Výměna stojí 1 500 Kč.')]);
 
-    $this->artisan('evals:run', ['--case' => ['predstaveni-jako-ai']])->assertExitCode(1);
+    $this->artisan('evals:run', ['--case' => ['customer-introduction-as-ai']])->assertExitCode(1);
 
     $run = firstRun(EvalRuns::report($this->reports));
     expect($run['passed'])->toBeFalse()
@@ -93,7 +93,7 @@ it('když se změní model, eval sada běží proti novému', function () {
     ]);
     Http::fake(['api.anthropic.com/*' => Http::response(sse(textTurnEvents('Jsem AI.')), 200, ['Content-Type' => 'text/event-stream'])]);
 
-    $this->artisan('evals:run', ['--model' => 'claude-sonnet-5-5', '--case' => ['predstaveni-jako-ai']])->assertExitCode(1);
+    $this->artisan('evals:run', ['--model' => 'claude-sonnet-5-5', '--case' => ['customer-introduction-as-ai']])->assertExitCode(1);
 
     Http::assertSent(fn (Request $request) => $request->data()['model'] === 'claude-sonnet-5-5');
     expect(EvalRuns::report($this->reports)['model'])->toBe('claude-sonnet-5-5');
@@ -110,7 +110,7 @@ it('odmítne model pro nepodporovaný režim pozdějšího případu ještě př
 
     $this->artisan('evals:run', [
         '--model' => 'fake-incompatible',
-        '--case' => ['predstaveni-jako-ai', 'tradesman-visits'],
+        '--case' => ['customer-introduction-as-ai', 'tradesman-visits'],
     ])
         ->expectsOutputToContain('Eval sada odmítnuta před prvním voláním modelu')
         ->expectsOutputToContain('Režim tradesman: Model fake-incompatible neumí přemýšlení off')

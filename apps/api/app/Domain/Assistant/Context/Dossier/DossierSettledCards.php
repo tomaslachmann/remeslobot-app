@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Context\Dossier;
 
+use App\Domain\Assistant\ClaimChecks\Facts\TradesmanWords;
 use App\Domain\Assistant\Context\Dossier\Cards\SettledCards;
 use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
@@ -60,6 +61,9 @@ final readonly class DossierSettledCards
             'settled_at' => IsoTimeRange::instantIn($card->settled_at ?? $since, $timezone),
             ...Dossier::shortened('text', $this->wording->of($card)),
             ...Dossier::shortened('answer', $this->wording->answer($card)),
+            // Kdy odpověděl vlastními slovy nebo volbou: zpráva zákazníkovi může odejít až další den a „zítra“ z jeho
+            // odpovědi model převede na den podle tohohle času; stejnou hodnotu dostane kontrola (#1281 A3).
+            'answered' => $card->answerWords() === null ? null : TradesmanWords::answered($card, $timezone),
             'result' => $card->outcome?->value,
         ], fn (mixed $value) => $value !== null))->all());
     }

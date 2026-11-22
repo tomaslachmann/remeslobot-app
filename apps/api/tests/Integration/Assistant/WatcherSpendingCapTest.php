@@ -25,6 +25,7 @@ use App\Domain\Assistant\Tools\ResendJudgment\Resend\ResendMessageTool;
 use App\Domain\Assistant\Tools\ResendJudgment\Withdraw\WithdrawMessageTool;
 use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -205,7 +206,7 @@ it('tah, který přejde přes tvrdý strop, šablonu zákazníkovi nepošle: ná
     // Tah začal pod stropem, takže nástroj dostal a má ho až do konce (`ConditionalOffer`).
     expect(array_map(fn (Tool $tool) => $tool->name, $model->prompts()[0]->tools))->toContain(SendCustomerTemplateTool::NAME)
         ->and(capStateOf($company))->toBe(SpendingCapState::Hard)
-        ->and(ReplyTurns::results($model)[0][0])->toStartWith(SendCustomerTemplateTool::OVER_CAP)
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(TemplateGuards::OVER_CAP)
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(RecordingOutbound::$sent)->toBe([])
         ->and(Turns::outbound($company, $room))->toBe([]);

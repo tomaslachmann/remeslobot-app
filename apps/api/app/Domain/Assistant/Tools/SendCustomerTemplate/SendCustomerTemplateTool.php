@@ -14,24 +14,19 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Tools\CallRiskTypes;
 use App\Domain\Assistant\Tools\ConditionalOffer;
-use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\HardCap\HardCapReached;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffers;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Company\Company;
+use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Proposals\TurnKey;
-use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
-use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
-use App\Domain\Rooms\RoomMessage;
-use App\Domain\Rooms\RoomRedirect;
-use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -51,18 +46,19 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * dopadu ven“ podle rozhodnutí zakladatele 5. 11. 2026 („Neutrální šablony sama (Recommended)“). Slibující šablona
  * přidá typ své oblasti ({@see self::callRiskTypes()}, {@see MessageTemplate::area()}) a brána ji rozhodne podle
  * samostatnosti oblasti: bez povolení „navrhni“, s povolením „proveď a oznam“ (TODO(#58) samostatnost).
- * TODO(#227): kartu s odloženým příkazem (`defer()`) a oznámení řemeslníkovi přidá část 2b; do té doby nástroj
- * slibující šablonu odmítne i po bráně ({@see PROMISES}) a katalog Hlídače ji nenabízí.
+ * Při „proveď a oznam“ dostane řemeslník oznámení s textem zprávy ({@see TemplateNotice}), ale až po předání režimem
+ * ({@see ToolOutcome::$noticeAfterHandOver}): zprávu, kterou odchozí zprávy odmítly, mu jako odeslanou nehlásí.
+ * Obnovený tah oznámení nezdvojí (klíč oznámení z klíče volání). TODO(#227): kartu s odloženým příkazem (`defer()`)
+ * pro „navrhni“ přidá část 2c; do té doby „navrhni“ vrátí modelu {@see PROMISES} a zákazníkovi nic neodejde.
  *
- * Pojistky před odesláním ({@see refusal()}): nejvýš jedna zpráva na tah ({@see sent()}), stejná šablona témuž
- * zákazníkovi nejvýš jednou za den, nic v režimu „mluvím jen já“ (tah smí jen otázku a oznámení řemeslníkovi) a nic
- * nad tvrdým stropem útraty (zakladatel u #196). Nad tvrdým stropem se myslící tah nad zákazníkem nespustí (stráž
- * podnětů) a tahu, který začne nad ním, se nástroj nenabízí ({@see offered()}). Tah, který strop přejde uprostřed, má
- * nástroje dál stejné ({@see ConditionalOffer}), proto zprávu odmítne až provedení.
- * „Jednou za den“ se čte bez zámku: dva souběžné tahy různých subjektů téhož zákazníka (místnost a zakázka) by v
- * krátkém okně mohly zařadit dvě stejné šablony; strop 3 zahájených zpráv denně platí i tak.
+ * Pojistky před odesláním: nejvýš jedna zpráva na tah ({@see sent()}), ostatní ({@see TemplateGuards}) stejná šablona
+ * jednou za den, nic v režimu „mluvím jen já“ (tah smí jen otázku a oznámení řemeslníkovi) a nic nad tvrdým stropem
+ * útraty (zakladatel u #196). Nad tvrdým stropem se myslící tah nad zákazníkem nespustí (stráž podnětů) a tahu, který
+ * začne nad ním, se nástroj nenabízí ({@see offered()}). Tah, který strop přejde uprostřed, má nástroje dál stejné
+ * ({@see ConditionalOffer}), proto zprávu odmítne až provedení.
  *
- * TODO(#746): popis nástroje a instrukce Hlídače jsou nový text pro model, eval případ chybí.
+ * TODO(#746): popis nástroje a instrukce Hlídače (i věta o šablonách, které něco potvrzují, #227) jsou nový text
+ * pro model, eval případ chybí.
  *
  * @phpstan-import-type Focus from DossierSubject
  */
@@ -77,23 +73,18 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Conditio
     /** TODO(#1281): vlastní text z myšlení po kontrole tvrzení; do té doby se volný text odmítá. */
     public const string UNKNOWN = 'Takovou šablonu z přemýšlení posílat nejde, nic neodešlo. Vlastní text zákazníkovi z přemýšlení nepíšeš; vyber šablonu z popisu nástroje, nebo se zeptej řemeslníka (ask_for_decision).';
 
-    public const string PROMISES = 'Šablona %s zákazníkovi něco slibuje a z přemýšlení zatím bez řemeslníka neodejde. Zeptej se ho (ask_for_decision).';
-
     public const string CLAIMS = 'Šablona %s chce tvrzení [%s] s ID záznamu, každé jednou; nic neodešlo.';
 
     public const string NO_CUSTOMER = 'Tady není zákazník, kterému psát, nic neodešlo.';
 
-    public const string SILENT = 'S tímhle zákazníkem mluví jen řemeslník (režim „mluvím jen já“), z přemýšlení mu nic nepíšeš. Řemeslníkovi se ozvi otázkou nebo oznámením.';
-
-    public const string OVER_CAP = 'Útrata firmy dnes přešla tvrdý strop: zákazníkovi z přemýšlení nic nepíšeš. Řemeslníkovi se ozvi otázkou nebo oznámením, nebo mlč.';
-
-    public const string SAME_TODAY = 'Šablonu %s dostal tenhle zákazník dnes už jednou, druhá neodejde.';
+    /** Slibující šablona bez povolené oblasti, dokud karta „navrhni“ není (TODO(#227), review #1286 S1). */
+    public const string PROMISES = 'Šablona %s zákazníkovi něco slibuje a bez řemeslníka z přemýšlení neodejde. Zeptej se ho (ask_for_decision).';
 
     private const string DESCRIPTION = 'Pošle zákazníkovi hotovou zprávu ze šablony; vlastním textem mu z přemýšlení nepíšeš. '
         .'Vyber šablonu a k tvrzením dej ID záznamu (třeba ID termínu ze složky). Zákazníkovi tak pošleš nejvýš jednu zprávu a tím zamyšlení končí. '
         .'Když nesedí žádná šablona, zeptej se řemeslníka (ask_for_decision). Šablony: ';
 
-    public function __construct(private TemplateOffers $offers, private MessageTemplates $templates, private TurnJournal $journal, private CustomerOutbox $outbox) {}
+    public function __construct(private TemplateOffers $offers, private MessageTemplates $templates, private TurnJournal $journal, private CustomerOutbox $outbox, private CustomerPersonas $personas, private TemplateGuards $guards, private TemplateNotice $notice) {}
 
     public function name(): string
     {
@@ -137,9 +128,12 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Conditio
         return $this->focus($turn)['person_id'] ?? null;
     }
 
-    public function defer(ToolCall $call, ToolRun $run): ?Deferral
+    /** TODO(#227): část 2c tu vrátí kartu s odloženým příkazem `customer_reply`; do té doby se model má zeptat řemeslníka. */
+    public function defer(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        return null;
+        $offer = $this->offer($call);
+
+        return ToolOutcome::error($offer === null ? self::UNKNOWN : sprintf(self::PROMISES, $offer->name()));
     }
 
     /** Nad tvrdým stropem útraty se tahu nenabízí (zakladatel u #196); pod ním ano. */
@@ -168,13 +162,10 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Conditio
         $key = $offer->messageKey($ids, TurnKey::template($run->idempotencyKey));
         // Obnovený tah: zpráva pod klíčem volání už je, nic se neověřuje ani neposílá znovu.
         if ($this->outbox->hasMessageIn($turn->companyId, [$key])) {
-            return new ToolOutcome(self::QUEUED, endsTurn: true);
+            return new ToolOutcome(self::QUEUED, notice: $this->notice->resumed($turn, $key), endsTurn: true, noticeAfterHandOver: true);
         }
         if ($this->sent($turn)) {
             return ToolOutcome::endingError(self::ALREADY_SENT);
-        }
-        if ($this->templates->get($offer->name())->area() !== null) {
-            return ToolOutcome::error(sprintf(self::PROMISES, $offer->name()));
         }
 
         return CompanyContext::run($turn->companyId, function () use ($turn, $offer, $ids, $key): ToolOutcome {
@@ -183,11 +174,14 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Conditio
             if ($focus === null || $room === null) {
                 return ToolOutcome::error(self::NO_CUSTOMER);
             }
-            $claims = $this->refusal($turn, $room, $offer->name()) ?? $offer->claims($ids, $focus);
+            $claims = $this->guards->refusal($turn, $room, $offer->name()) ?? $offer->claims($ids, $focus);
 
-            return is_string($claims)
-                ? ToolOutcome::error($claims)
-                : new ToolOutcome(self::QUEUED, endsTurn: true, template: $offer->name(), templateClaims: $claims, templateKey: $key);
+            if (is_string($claims)) {
+                return ToolOutcome::error($claims);
+            }
+            $text = $this->templates->render($offer->name(), ...$claims)->text($this->personas->of($turn->companyId));
+
+            return new ToolOutcome(self::QUEUED, notice: $this->notice->told($turn, $text), endsTurn: true, template: $offer->name(), templateClaims: $claims, templateKey: $key, noticeAfterHandOver: true);
         });
     }
 
@@ -209,26 +203,6 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Conditio
     public function sent(AssistantTurn $turn): bool
     {
         return $this->journal->steps($turn)->succeeded(self::NAME);
-    }
-
-    /**
-     * Proč zpráva se šablonou `$template` do místnosti `$room` z myšlení neodejde, nebo `null`. Čte ve firmě tahu.
-     * Stejná šablona téhož dne se počítá v jakémkoli stavu: zprávu, kterou řemeslník vrátil nebo strop stáhl, tah
-     * ten den znovu neposílá.
-     */
-    private function refusal(AssistantTurn $turn, string $room, string $template): ?string
-    {
-        if (CustomerStop::silent($room, allowedWhenSilent: false) !== null) {
-            return self::SILENT;
-        }
-        if (HardCapReached::for($turn)) {
-            return self::OVER_CAP;
-        }
-        $today = (string) Company::current()->timezone->localDate(app(RoomTimeline::class)->clock());
-        $sentToday = RoomMessage::query()->whereIn('room_id', RoomRedirect::merged($room))->where('direction', MessageDirection::Outbound)
-            ->where('template', $template)->where('initiated_by', InitiatedBy::Assistant)->where('local_date', $today)->exists();
-
-        return $sentToday ? sprintf(self::SAME_TODAY, $template) : null;
     }
 
     /** Nabídka z katalogu podle `template_id` volání, nebo `null` (šablona mimo katalog). */

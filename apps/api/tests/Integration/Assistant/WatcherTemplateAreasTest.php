@@ -25,11 +25,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
-use Tests\Support\Assistant\PromisingTemplateOffer;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
-use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Risk\GrantedAreas;
@@ -39,12 +37,13 @@ use Tests\Support\Rooms\RecordingOutbound;
  * Šablona z myšlení podle oblasti samostatnosti (#227 část 2a): zařazení nese modul šablony (`area()`, zakladatel
  * 5. 11. 2026: „Zařazení se proto bere z modulu šablony“), brána slibující šablonu rozhodne třídou rizika oblasti.
  * Šev 3 s fake modelem nad podnětem místnosti; povolení oblasti dává `GrantedAreas` místo samostatnosti (#58).
+ * Slibující šablona je „ozvu se do …“ k termínu, který si zákazník podržel a čeká na řemeslníka.
  *
  * | Situace | Výsledek |
  * |---|---|
  * | neutrální šablona, bez povolení | brána „proveď“, na oblast se neptá |
- * | slibující šablona (oblast `appointments`), bez povolení | brána „navrhni“, nikdy „proveď“; karta zatím nevznikne (2b), zákazníkovi nic |
- * | slibující šablona, oblast povolená | brána „proveď a oznam“; nástroj ji do 2b odmítne (`PROMISES`), zákazníkovi nic |
+ * | slibující šablona (oblast `appointments`), bez povolení | brána „navrhni“, nikdy „proveď“; karta zatím nevznikne (2c), model dostane `PROMISES`, zákazníkovi nic |
+ * | slibující šablona, oblast povolená | brána „proveď a oznam“, zpráva odejde (oznámení hlídá `WatcherTemplateNoticeTest`) |
  * | slibující šablona, oblast povolená jen pro tohoto / jiného zákazníka | „proveď a oznam“ / „navrhni“ |
  * | slibující šablona, povolená jen jiná oblast | brána „navrhni“ |
  * | každá nabídka katalogu | má šablonu v registru šablon |
@@ -85,10 +84,27 @@ function areaDecisions(Company $company): array
         ->whereNotNull('gate_decision')->orderBy('created_at')->orderBy('seq')->pluck('gate_decision')->map(fn (string $decision) => "gate_decision:{$decision}")->all());
 }
 
-/** @return list<Proposal> */
+/** @return list<Proposal> karty a oznámení z tahu (bez karty podržení termínu ze scény) */
 function areaCards(Company $company): array
 {
-    return CompanyContext::run($company->id, fn () => Proposal::query()->get()->all());
+    return CompanyContext::run($company->id, fn () => Proposal::query()->whereNotNull('turn_id')->get()->all());
+}
+
+/**
+ * Myslící tah nad místností zákazníka, který si podržel termín, s „ozvu se do …“ k tomu termínu; povolení oblasti
+ * nastaví `$grant` až se zákazníkem ze scény. Vrátí firmu a model tahu.
+ *
+ * @param  Closure(string): void  $grant  dostane ID zákazníka
+ * @return array{Company, FakeModel}
+ */
+function promisingTurn(Closure $grant): array
+{
+    $scene = Appointments::scene();
+    $appointment = $scene->held($scene->customer(), Appointments::slot('2026-11-11 09:00'));
+    $room = (string) CompanyContext::run($scene->company->id, fn () => RoomCustomer::roomIdOfPerson($scene->customerId));
+    $grant($scene->customerId);
+
+    return [$scene->company, areaTurn($scene->company, $room, StillConfirmingTemplate::NAME, [['kind' => 'appointment', 'id' => $appointment]])];
 }
 
 it('neutrální šablona bez povolení: brána „proveď“ a na oblast se neptá', function () {
@@ -105,41 +121,29 @@ it('neutrální šablona bez povolení: brána „proveď“ a na oblast se nept
 });
 
 it('slibující šablona bez povolení oblasti: brána „navrhni“, nikdy „proveď“, a zákazníkovi nic', function () {
-    GrantedAreas::install();
-    PromisingTemplateOffer::register();
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
-
-    $model = areaTurn($company, $room, StillConfirmingTemplate::NAME);
+    [$company, $model] = promisingTurn(fn () => GrantedAreas::install());
 
     expect(areaDecisions($company))->toBe(['gate_decision:propose'])
         ->and(GrantedAreas::$asked)->toContain(AppointmentsArea::class)
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(SendCustomerTemplateTool::PROMISES, StillConfirmingTemplate::NAME))
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(areaCards($company))->toBe([])
         ->and(RecordingOutbound::$sent)->toBe([]);
 });
 
-it('slibující šablona s povolenou oblastí: brána „proveď a oznam“, nástroj ji do části 2b odmítne', function () {
-    GrantedAreas::install(true, onlyType: AppointmentsArea::class);
-    PromisingTemplateOffer::register();
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
-
-    $model = areaTurn($company, $room, StillConfirmingTemplate::NAME);
+it('slibující šablona s povolenou oblastí: brána „proveď a oznam“ a zpráva odejde', function () {
+    [$company] = promisingTurn(fn () => GrantedAreas::install(true, onlyType: AppointmentsArea::class));
 
     expect(areaDecisions($company))->toBe(['gate_decision:execute_and_notify'])
-        ->and(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(SendCustomerTemplateTool::PROMISES, StillConfirmingTemplate::NAME))
-        ->and(RecordingOutbound::$sent)->toBe([]);
+        ->and(array_map(fn (array $sent) => RecordingOutbound::template($sent['message']), RecordingOutbound::$sent))->toBe([StillConfirmingTemplate::NAME]);
 });
 
 it('slibující šablona s oblastí povolenou jen pro jednoho zákazníka: rozsah platí i pro typ oblasti', function (bool $forThisCustomer, string $decision) {
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
-    $customer = (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room));
-    GrantedAreas::install(true, onlyFor: $forThisCustomer ? $customer : (string) Str::uuid7(), onlyType: AppointmentsArea::class);
-    PromisingTemplateOffer::register();
-
-    areaTurn($company, $room, StillConfirmingTemplate::NAME);
+    $customer = null;
+    [$company] = promisingTurn(function (string $person) use ($forThisCustomer, &$customer) {
+        $customer = $person;
+        GrantedAreas::install(true, onlyFor: $forThisCustomer ? $person : (string) Str::uuid7(), onlyType: AppointmentsArea::class);
+    });
 
     expect(areaDecisions($company))->toBe([$decision])
         ->and(GrantedAreas::$scopes)->toContain($customer);
@@ -149,12 +153,7 @@ it('slibující šablona s oblastí povolenou jen pro jednoho zákazníka: rozsa
 ]);
 
 it('slibující šablona, povolená jen jiná oblast: brána „navrhni“', function () {
-    GrantedAreas::install(true, onlyType: MessagesArea::class);
-    PromisingTemplateOffer::register();
-    $company = Companies::create('Hájek podlahy');
-    $room = ReplyTurns::room($company);
-
-    areaTurn($company, $room, StillConfirmingTemplate::NAME);
+    [$company] = promisingTurn(fn () => GrantedAreas::install(true, onlyType: MessagesArea::class));
 
     expect(areaDecisions($company))->toBe(['gate_decision:propose'])
         ->and(RecordingOutbound::$sent)->toBe([]);

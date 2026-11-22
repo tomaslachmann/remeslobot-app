@@ -9,6 +9,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
+use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
@@ -17,6 +18,7 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\Modes\Watcher\WatcherDelivery;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
@@ -25,6 +27,7 @@ use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\Company\Principal\CustomerPersonas;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\TurnKey;
@@ -64,7 +67,10 @@ use Tests\Support\Proposals;
  * | „mluvím jen já“ zapnuté až po zařazení | zpráva se stáhne (`silent_mode`) |
  * | čtvrtá zahájená zpráva dne | zpráva se stáhne (`initiated_limit`), řemeslník dostane otázku |
  * | zpráva ve 20:00 | čeká ve frontě na okno firmy |
- * | zákaz kontaktu | odchozí zprávy ji odmítnou (`NOT_SENT`), tah pokračuje |
+ * | zákaz kontaktu | odmítnuto bez kontroly (`REFUSED`), tah pokračuje |
+ * | zákaz kontaktu zapsaný až mezi kontrolou a předáním | odchozí zprávy text odmítnou (`NOT_SENT`), tah pokračuje |
+ * | obnovený tah přehraje volání, které kontrola zamítla | kontrola se neplatí podruhé, model dostane výzvu k přepsání |
+ * | subjekt bez zákazníka (firma) | odmítnuto bez kontroly (`NO_CUSTOMER`) |
  * | vlastní text a šablona v jedné odpovědi | druhé volání odmítne brána, odejde jedna zpráva |
  * | po vlastním textu šablona, po šabloně vlastní text (týž tah) | druhá neodejde (`ALREADY_SENT`), kontrola se nevolá |
  * | tah spadne po zařazení zprávy a obnoví se | jedna zpráva, kontrola podruhé neběží |
@@ -249,13 +255,14 @@ it('vlastní text ve 20:00: zpráva čeká ve frontě na okno firmy', function (
         ->and($queued->held_until?->greaterThan($evening))->toBeTrue();
 });
 
-it('zákazník se zákazem kontaktu: odchozí zprávy vlastní text odmítnou, tah pokračuje a zákazník nic nedostane', function () {
+it('zákazník se zákazem kontaktu: vlastní text odmítnutý bez kontroly, tah pokračuje a zákazník nic nedostane', function () {
     expect(CompanyActions::run($this->company, new SetContactRefusal($this->customer['person'], true))->ok())->toBeTrue();
 
-    $model = ownTextThought($this->company, $this->customer['room'], [ownText(), ReplyTurns::checkPasses(), ReplyTurns::silent()]);
+    $model = ownTextThought($this->company, $this->customer['room'], [ownText(), ReplyTurns::silent()]);
 
-    expect(ReplyTurns::results($model)[0][0])->toStartWith(Str::before(WatcherDelivery::NOT_SENT, '%s'))
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(TemplateGuards::REFUSED)
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(ownTextChecks($model))->toBe([])
         ->and(Outbound::outgoing($this->company, $this->customer['room']))->toBe([])
         ->and(ownTextDecisions($this->company))->toBe([DecisionKind::Silent]);
 });
@@ -305,4 +312,45 @@ it('tah spadne po zařazení zprávy a obnoví se: zákazník dostane jednu zpr�
     expect(ownTextMessages($this->company, $this->customer['room']))->toHaveCount(1)
         ->and($resumed->prompts())->toBe([])
         ->and(ownTextDecisions($this->company))->toBe([DecisionKind::Acted]);
+});
+
+it('zákaz kontaktu zapsaný až mezi kontrolou a předáním: odchozí zprávy text odmítnou a tah pokračuje', function () {
+    $refuse = function (): Reply {
+        expect(CompanyActions::run($this->company, new SetContactRefusal($this->customer['person'], true))->ok())->toBeTrue();
+
+        return ReplyTurns::checkPasses();
+    };
+
+    $model = ownTextThought($this->company, $this->customer['room'], [ownText(), $refuse, ReplyTurns::silent()]);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(Str::before(WatcherDelivery::NOT_SENT, '%s'))
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(Outbound::outgoing($this->company, $this->customer['room']))->toBe([]);
+});
+
+it('obnovený tah přehraje volání, které kontrola zamítla: kontrola se neplatí podruhé a text neprojde', function () {
+    ownTextThought($this->company, $this->customer['room'], [ownText('Pan Hájek se vám ozve do pátku.'), ReplyTurns::checkFinds('ozve do pátku'), ReplyTurns::silent()]);
+    $turn = CompanyContext::run($this->company->id, fn () => TurnRecord::query()->sole()->turn());
+    [$key] = app(TurnJournal::class)->steps($turn)->callKeys(WriteCustomerTool::NAME);
+    $model = FakeModel::swap([ReplyTurns::checkPasses()]);
+
+    $replayed = app(WriteCustomerTool::class)->run(new ToolCall('call_write', WriteCustomerTool::NAME, json_encode(['text' => 'Pan Hájek se vám ozve do pátku.'], JSON_THROW_ON_ERROR)), new ToolRun($turn, $key, Actor::assistant($this->company->id)));
+
+    expect($replayed->isError)->toBeTrue()
+        ->and($replayed->text)->toStartWith('Zpráva neodešla, přepiš ji')
+        ->and($replayed->reply)->toBeNull()
+        ->and($model->prompts())->toBe([])
+        ->and(Outbound::outgoing($this->company, $this->customer['room']))->toBe([]);
+});
+
+it('subjekt bez zákazníka (firma): vlastní text odmítnutý bez kontroly', function () {
+    $turn = app(TurnJournal::class)->start($this->company->id, AssistantMode::Watcher, CueSubject::COMPANY, $this->company->id, null, null, 'test', CueStart::TRIGGER)
+        ?? throw new LogicException('Tah nad firmou nevznikl.');
+    $model = FakeModel::swap([ReplyTurns::checkPasses()]);
+
+    $outcome = app(WriteCustomerTool::class)->run(new ToolCall('call_write', WriteCustomerTool::NAME, json_encode(['text' => OWN_TEXT], JSON_THROW_ON_ERROR)), new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistant($this->company->id)));
+
+    expect($outcome->text)->toBe(WriteCustomerTool::NO_CUSTOMER)
+        ->and($outcome->isError)->toBeTrue()
+        ->and($model->prompts())->toBe([]);
 });

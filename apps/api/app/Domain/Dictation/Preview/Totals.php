@@ -15,6 +15,7 @@ use App\Domain\Crystallization\Values\Price\PriceValue;
 use App\Domain\Crystallization\Values\ValueKinds;
 use App\Domain\Documents\Totals\DocumentTotals;
 use App\Domain\Documents\Totals\PaymentMethod;
+use App\Domain\PriceList\Check\PreviewedPrice;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\Units\Quantity\Quantity;
 use Illuminate\Support\Facades\Log;
@@ -73,6 +74,7 @@ final readonly class Totals
         $unknown = [];
         $lines = [];
         $priced = [];
+        $listPrices = [];
 
         foreach ($block->rowValues($fields) as $row) {
             /** @var string $rowId */
@@ -85,10 +87,11 @@ final readonly class Totals
                 $rows[] = $rowId;
                 $lines[] = $line->line;
                 $priced[] = $line->price();
+                $listPrices += $line->listPrice === null ? [] : [$rowId => $line->listPrice];
             }
         }
 
-        return new TotalsPreview($rows, $unknown, $prices->priceBasis, $priced, DocumentTotals::compute($lines, $prices->priceBasis, $prices->taxableDate, PaymentMethod::Cashless, $prices->rates));
+        return new TotalsPreview($rows, $unknown, $prices->priceBasis, $priced, DocumentTotals::compute($lines, $prices->priceBasis, $prices->taxableDate, PaymentMethod::Cashless, $prices->rates), $listPrices);
     }
 
     /** @return list<string> pole řádků druhu věty bloku */
@@ -178,8 +181,10 @@ final readonly class Totals
             return $this->said($row, $prices, $item->vat_code, $item->unit_price);
         }
         $line = $prices->line(self::quantity($row), $item->unit_price, $item->vat_code);
+        // Původ ceny pro kontrolu proti ceníku (#99) jen bez řečené ceny: cenu, kterou řemeslník řekl, změna ceníku
+        // nemění, i když se ceníku rovnala (#1162).
 
-        return $line === null ? null : new PricedLine($line, PriceOrigin::PriceList, PriceValue::PER_UNIT);
+        return $line === null ? null : new PricedLine($line, PriceOrigin::PriceList, PriceValue::PER_UNIT, listPrice: $price === null ? new PreviewedPrice($item->id, $item->unit_price) : null);
     }
 
     /**
@@ -196,11 +201,9 @@ final readonly class Totals
 
     /**
      * Řádek cenou řečenou: za jednotku krát množství, za řádek jednou. Vztah určuje jen pole `relation`
-     * (návrh §3.4); nejasný vztah částku nedá. Cena mimo mez ceny ceníku ({@see PriceListItem::isPrice()}) částku
-     * nedá taky: záporná cena není sleva (slevy jsou na potvrzení) a halucinovaná obří cena nesmí shodit celý náhled.
-     *
-     * TODO(#99): faktura se na nejasný vztah ceny neptá (`InvoiceSentence::rules()` má jen množství), takže řádek jen
-     * vypadne ze součtu a řemeslník musí cenu říct znovu; otázku doplní kontrola ceny proti ceníku.
+     * (návrh §3.4); nejasný vztah částku nedá a druh věty se na něj ptá (`PriceRelationUnclearRule`). Cena mimo mez
+     * ceny ceníku ({@see PriceListItem::isPrice()}) částku nedá taky: záporná cena není sleva (slevy jsou na
+     * potvrzení) a halucinovaná obří cena nesmí shodit celý náhled.
      *
      * @param  array<string, mixed>  $row
      * @param  int|null  $listUnitPrice  cena ceníku za jednotku, když je řádek položka z ceníku

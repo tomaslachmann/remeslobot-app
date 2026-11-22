@@ -21,6 +21,7 @@ use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
+use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\ResendJudgment\Resend\ResendMessageTool;
 use App\Domain\Assistant\Tools\ResendJudgment\Withdraw\WithdrawMessageTool;
@@ -36,7 +37,7 @@ use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
 use App\Domain\Assistant\Tools\WithdrawProposal\Watcher\WithdrawOwnProposalTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
-use App\Domain\Events\EventConsumers;
+use App\Domain\Rooms\RoomCustomer;
 use App\Domain\SpendingCap\Cap\SpendingCap;
 use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Support\Tenancy\CompanyContext;
@@ -51,6 +52,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\CompanySpends;
+use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms\RecordingOutbound;
 
 /*
@@ -59,7 +61,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | měkký strop, připomínka termínu | zpráva ze šablony zákazníkovi odejde |
+ * | měkký strop, lhůta termínu čekajícího na zákazníka (#231) | tah po dávce pošle připomínku ze šablony, zákazníkovi odejde |
  * | měkký strop, podnět místnosti | tah po dávce 30 minut položí otázku řemeslníkovi |
  * | tvrdý strop, podnět místnosti | model se nevolá, podnět čeká na ranní poradu, zákazník nic |
  * | tah přejde přes tvrdý strop | Hlídač má jen pevný seznam nástrojů, zákazník nic |
@@ -96,16 +98,26 @@ function cappedCueOf(Company $company, string $id): AssistantCue
     return CompanyContext::run($company->id, fn () => AssistantCue::query()->findOrFail($id));
 }
 
-it('měkký strop: připomínka termínu ze šablony zákazníkovi odejde', function () {
+it('měkký strop: podnět lhůty termínu vezme tah po dávce a připomínka ze šablony zákazníkovi odejde', function () {
+    GrantedAreas::install(granted: true);
     $scene = Appointments::scene();
-    $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
     $this->travelTo(Appointments::at('2026-11-10 09:00'));
     CompanySpends::spentToday($scene->company, 100);
     expect(capStateOf($scene->company))->toBe(SpendingCapState::Soft);
+    $room = (string) CompanyContext::run($scene->company->id, fn () => RoomCustomer::roomIdOfPerson($scene->customerId));
 
     Appointments::timers();
-    app(EventConsumers::class)->run();
-    app(EventConsumers::class)->run();
+    // Podnět, který by z `appointment.hold_expiring` založil spouštěč podnětů (ten v testu čte jen nové události).
+    $cue = cappedCue($scene->company, $room);
+    expect($scene->events('appointment.hold_expiring'))->toHaveCount(1)
+        ->and(cappedCueOf($scene->company, $cue)->due_at->equalTo(now()->addMinutes(30)))->toBeTrue();
+    $this->travelTo(now()->addMinutes(30));
+    FakeModel::swap([
+        Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => ReminderTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $id]]], id: 'call_reminder'),
+        ReplyTurns::silent(),
+    ]);
+    Turns::run($scene->company, $room, AssistantMode::Watcher);
 
     expect(RecordingOutbound::$sent)->toHaveCount(1)
         ->and(RecordingOutbound::template(RecordingOutbound::$sent[0]['message']))->toBe(ReminderTemplate::NAME);
@@ -178,11 +190,12 @@ it('Hlídač má jen pevný seznam nástrojů, takže ani tah, který přejde p�
     // Stažení vlastní karty `withdraw_own_proposal` (#1171) smí taky: věta jde řemeslníkovi, zákazníkovi nic.
     // Čtení kalendáře `get_day_schedule`, `get_week_schedule` (#1171) smí taky: jen čte, blok Hlídač nikomu nepředá.
     // Drobnost `remember` s původem observed (#1221) smí taky: zákazník ji nikdy neslyší, zákazníkovi nic nejde.
+    // Nabídka dohody s důkazem `propose_rule` (#1214) smí taky: položí jen kartu řemeslníkovi, zákazníkovi nic nejde.
     // Úsudek nad „Poslat znovu?“ (#199): `withdraw_message` nic neposílá; `resend_message` se nabízí jen tahu, který
     // začal pod stropem, a nad tvrdým stropem provedení odmítne a zpráva zůstane neodeslaná (`ResendJudgmentTurnTest`).
     expect(array_map(fn (TurnTool $tool) => $tool->name(), app(TurnTools::class)->forMode(AssistantMode::Watcher)))->toEqualCanonicalizing([
         AskForDecisionTool::NAME, NotifyTradesmanTool::NAME, GetRecordTool::NAME, ListRecordsTool::NAME, SearchRecordsTool::NAME, StaySilentTool::NAME, RevisitAtTool::NAME, UpdateJobBriefTool::NAME, WakeSubjectTool::NAME,
-        DayScheduleTool::NAME, WeekScheduleTool::NAME, WithdrawOwnProposalTool::NAME, ResendMessageTool::NAME, WithdrawMessageTool::NAME, ProposeCollisionResolutionTool::NAME, SendCustomerTemplateTool::NAME, WriteCustomerTool::NAME, RememberTool::NAME,
+        DayScheduleTool::NAME, WeekScheduleTool::NAME, WithdrawOwnProposalTool::NAME, ResendMessageTool::NAME, WithdrawMessageTool::NAME, ProposeCollisionResolutionTool::NAME, SendCustomerTemplateTool::NAME, WriteCustomerTool::NAME, RememberTool::NAME, ProposeRuleTool::NAME,
     ])
         ->and(capStateOf($company))->toBe(SpendingCapState::Hard)
         ->and($model->prompts())->toHaveCount(2)

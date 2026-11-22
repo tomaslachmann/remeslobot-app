@@ -174,8 +174,9 @@ it('zákazník „Franta říkal, že mi nemáte psát“: dohoda nevznikne, zá
 
     expect(ruleCards($this->scene))->toBe([])
         ->and(storedRules($this->scene))->toBe([])
-        ->and($tool->modes())->toBe([AssistantMode::Tradesman])
-        ->and(ToolClasses::of($tool))->toBe('forbidden_for_customer');
+        // Nástroj jen položí kartu (#1214); dohodu zapíše až příkaz za řemeslníka, zákazník ji tak nezaloží nikdy.
+        ->and($tool->modes())->toBe([AssistantMode::Tradesman, AssistantMode::Watcher])
+        ->and(ToolClasses::of($tool))->toBe('write_internal');
 });
 
 it('dohoda pro jednoho člověka: karta se jménem z databáze, po „ano“ platí pro něj; jde i adresa people/…', function (Closure $id) {

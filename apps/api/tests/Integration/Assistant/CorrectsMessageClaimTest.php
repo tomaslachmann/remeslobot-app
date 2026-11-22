@@ -31,8 +31,9 @@ use Tests\Support\Rooms\RecordingOutbound;
  * Tvrzení `corrects_message` přes šev tahu s fake modelem (#633, návrh §2.2 `corrects_message_id`):
  * oporu dá jen zpráva Báry v místnosti zákazníka tahu, která odešla nebo možná odešla (zakladatel
  * 14. 11. 2026: „Jen odeslané zprávy Báry (Recommended)“), a oprava jde vždy ke schválení (#84), i když
- * by stejná odpověď bez opravy odešla sama. Omluvu a zobrazení opravy řeší #84. Kartu podrobně
- * hlídá `ReplyCardTest` (#630).
+ * by stejná odpověď bez opravy odešla sama. Opravu bez tvrzení najde kontrolní volání (model, #84), proto ji
+ * tu fake kontrola pustí jako obyčejnou odpověď. Id opravované zprávy má model v historii místnosti a původní
+ * zpráva po opravě zůstává beze změny (#84). Kartu podrobně hlídá `ReplyCardTest` (#630).
  */
 
 uses(CleanDatabase::class);
@@ -165,9 +166,25 @@ it('zpráva Báry, která odešla nebo možná odešla, oporu dá a oprava jde n
     'přečtená' => [['status' => 'read']],
 ]);
 
-it('po schválení odejde oprava, kterou řemeslník na kartě viděl', function () {
+it('historie místnosti nese id zpráv: model má čím opravu označit', function () {
+    $company = Companies::create('Hájek instalatérství');
+    $first = Rooms::sms($company, '+420777123456', 'Kdy byste mohli přijet?');
+    FakeModel::swap([ReplyTurns::call('Ozvu se zítra.'), ReplyTurns::checkPasses()]);
+    Turns::run($company, (string) $first->roomId);
+    Rooms::sms($company, '+420777123456', 'Takže to platí?');
+    $model = FakeModel::swap([ReplyTurns::call(CORRECTION_TEXT), ReplyTurns::checkPasses()]);
+
+    Turns::run($company, (string) $first->roomId);
+    $history = Turns::roomHistoryOf($model->prompts()[0]);
+    $sent = CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('room_id', $first->roomId)->where('author_kind', 'assistant')->orderBy('created_at')->orderBy('id')->value('id'));
+
+    expect(array_column($history, 'author', 'id'))->toBe([(string) $first->messageId => 'customer', $sent => 'assistant']);
+});
+
+it('po schválení odejde oprava, kterou řemeslník na kartě viděl, s odkazem na původní zprávu, která zůstává beze změny', function () {
     $company = Companies::create('Hájek instalatérství');
     ['room' => $room, 'outbound' => $outbound] = correctionRoom($company);
+    $original = (array) CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('id', $outbound)->first());
     FakeModel::swap([ReplyTurns::call(CORRECTION_TEXT, [correctsClaim($outbound)]), ReplyTurns::checkPasses()]);
     Turns::run($company, $room);
     $card = correctionCards($company)[0]->id;
@@ -177,8 +194,15 @@ it('po schválení odejde oprava, kterou řemeslník na kartě viděl', function
         $processed = app(EventConsumers::class)->run();
     } while ($processed > 0);
 
+    $correction = CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('room_id', $room)->where('body', CORRECTION_TEXT)->sole());
+    $after = (array) CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('id', $outbound)->first());
+
     expect(Proposals::load($company, $card)->outcome)->toBe(SettlementOutcome::Approved)
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Ozvu se.', ReplyTurns::PENDING_TEXT, CORRECTION_TEXT]);
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Ozvu se.', ReplyTurns::PENDING_TEXT, CORRECTION_TEXT])
+        ->and($correction->id)->not->toBe($outbound)
+        ->and(json_decode($correction->claims, true))->toBe([correctsClaim($outbound)])
+        ->and($correction->proposal_id)->toBe($card)
+        ->and(array_intersect_key($after, array_flip(['body', 'status', 'claims', 'room_id'])))->toBe(array_intersect_key($original, array_flip(['body', 'status', 'claims', 'room_id'])));
 });
 
 it('zpráva mezi kartou a schválením neodešla: oprava neodejde a návrh selže s důvodem', function () {

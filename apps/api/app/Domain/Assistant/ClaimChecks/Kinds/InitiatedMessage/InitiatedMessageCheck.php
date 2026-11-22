@@ -22,8 +22,12 @@ use App\Domain\Assistant\ClaimChecks\Kinds\Guides\CheckFactsGuide;
  * přímo: zpráva z myšlení tvrzení zatím nemá, takže se neopírá o `relayed_terms` jako odpověď v rozhovoru. Slevu
  * nepodpírají (v rozhovoru má vlastní druh tvrzení s třídou rizika).
  *
+ * Oprava dřívější zprávy jde vždy ke schválení (#84): zpráva z myšlení zatím tvrzení ani kartu nemá, takže oprava projde,
+ * jen když ji řemeslník odsouhlasil (podklad `tradesman_words`); jinak se ho Bára nejdřív zeptá.
+ *
  * TODO(#1281): tvrzení z myšlení (termín, volný čas, sleva ze slov řemeslníka, A4) přidají do instrukcí, co který druh
- * tvrzení dokládá; dnes zpráva tvrzení nemá.
+ * tvrzení dokládá; dnes zpráva tvrzení nemá. S kartou pro „navrhni“ (A4) půjde oprava z myšlení na kartu s tvrzením
+ * `corrects_message` jako odpověď v rozhovoru.
  */
 final readonly class InitiatedMessageCheck implements CheckKind
 {
@@ -32,7 +36,7 @@ final readonly class InitiatedMessageCheck implements CheckKind
     // TODO(#636): instrukce nejsou v `agent_version`, stejně jako u ostatních druhů kontroly.
     // TODO(#746): nový text pro model bez evalu; případy: doptání a připomenutí bez nového údaje projdou, slib za
     // řemeslníka, termín, cena a stav věci bez opory mají nález; totéž s podkladem tradesman_words projde, přidaný
-    // údaj a sleva mají nález.
+    // údaj a sleva mají nález. Oprava dřívější zprávy (#84): bez souhlasu řemeslníka v tradesman_words nález, s ním projde.
     private const string INSTRUCTIONS = <<<'TEXT'
         Kontroluješ zprávu, kterou parťák řemeslníka píše jeho zákazníkovi sám od sebe, před odesláním. Zákazník se teď na nic neptal: parťák se ozývá z vlastního zamyšlení, třeba se doptává nebo něco připomíná. Dostaneš reply: text tak, jak ho parťák napsal, s místy {claim:n}. Opora zprávy je trojí: claims, tvrzení parťáka v pořadí n, která kód ověřil proti skutečnosti firmy a každé dokládá jen svůj údaj; facts, podklady od kódu (otázka řemeslníkovi, co se v tomhle zamyšlení stalo u řemeslníka, co řemeslník parťákovi právě odpověděl, za koho parťák mluví), které dokládají to, co je u nich níže; a customer_said, co zákazník dřív napsal.
         Za {claim:n} dosadí kód phrase z tvrzení n. Phrase složil kód a oporu má celá: není to nález a znovu ji neověřuj. Všechno ostatní v reply napsal parťák sám. Hledej v tom cenu, termín, slevu, slib, dostupnost (kdy má řemeslník čas nebo kdy přijede) a stav věci (že je něco hotové, objednané, dodané, zaplacené nebo po splatnosti, že je termín domluvený, potvrzený nebo zrušený), které nemají oporu v claims ani ve facts. Slib je závazek, že firma nebo řemeslník něco udělá nebo zařídí; vlastní další krok parťáka (níže) slibem v tomhle smyslu není. Zpráva bez tvrzení a bez podkladů proto smí to, co zákazníkovi nic nového neříká ani neslibuje: doptat se ho, připomenout mu, co se čeká od něj, zopakovat, co sám napsal, a říct vlastní další krok parťáka.
@@ -41,6 +45,7 @@ final readonly class InitiatedMessageCheck implements CheckKind
         Podklad tradesman_words je to, co řemeslník parťákovi právě odpověděl na jeho otázku (content.said) a parťák to zákazníkovi předává. Dokládá, co v jeho slovech doopravdy je, i cenu, termín, dostupnost, stav věci a jeho slib, a parťák to smí říct vlastními slovy. Když je u nich content.question, odpovídal na tuhle otázku, takže dokládá i to, že se ho parťák na tu věc zeptal, a jeho slova se čtou s ní: „Ano“ i volba z karty (třeba confirm) znamená to, na co se ptala. Když je u nich content.message, je to celá jeho zpráva a said se čte s ní; opora je dál jen v said. Kdy odpověděl, říká content.answered (date, weekday, time): den, který řekl vůči chvíli odpovědi (zítra, pozítří), má ve zprávě nést den v týdnu nebo datum, který z toho podle content.answered plyne; den v týdnu, který řekl sám (v pondělí, ve čtvrtek), smí zůstat, jak ho řekl. Doplnit nebo převést den takhle je věrné předání, ne zpřesnění; den nebo datum, které z jeho slov a času odpovědi neplyne, je nález. Co v jeho slovech není, oporu nemá: jinak zpráva k nim nic nepřidává ani nezpřesňuje. Když z nich plyne, že si to ještě rozmýšlí, cena, termín ani dostupnost oporu nemají. Slevu jeho slova nepodpírají, ani když v nich je. Bez podkladu tradesman_words zpráva nesmí tvrdit, co řemeslník řekl nebo slíbil.
         TEXT."\n".CheckFactsGuide::SPEAKS_FOR."\n".CheckFactsGuide::CUSTOMER_SAID."\n".<<<'TEXT'
         Stav věci zprávy zákazníka taky nepodpírají.
+        Oprava dřívější zprávy parťáka jde zákazníkovi jen se souhlasem řemeslníka. Když zpráva opravuje, odvolává nebo uvádí na pravou míru něco, co parťák zákazníkovi napsal dřív (třeba se omlouvá za chybu v minulé zprávě), oporu má, jen když řemeslník v tradesman_words opravu odsouhlasil, a opravený údaj musí sedět na jeho slova. Bez toho je to nález: do nálezu napiš, že se řemeslníka nejdřív zeptej, jestli opravu poslat.
         Nehodnoť tón, styl, pozdrav, představení ani doptávání: otázka na zákazníka není tvrzení.
         TEXT."\n".CheckFactsGuide::DATA;
 

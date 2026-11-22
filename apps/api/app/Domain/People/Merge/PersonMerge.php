@@ -36,7 +36,7 @@ use LogicException;
  * - rozsah stropu verdiktu (`RiskPolicy::ceilingRefusal`), souměrně se zákazníkem akce (`PersonCustomer`);
  * - systémová nabídka otázky u soukromého kontaktu (`ResolveContactConflict`).
  *
- * TODO(#1113): sloučení zapojí D5 (odložený příkaz a návrh od Báry); dnes `MergePersons` nikdo nevolá.
+ * Sloučení spouští jen karta návrhu od Báry po souhlasu řemeslníka (`propose_person_merge`, příkaz `merge_persons`, #1113).
  *
  * @property string $id
  * @property string $company_id

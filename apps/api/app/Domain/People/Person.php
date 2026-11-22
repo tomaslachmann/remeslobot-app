@@ -111,6 +111,17 @@ final class Person extends Model
     }
 
     /**
+     * Jak člověka ukázat řemeslníkovi ve větě karty: celé jméno i kontakt, ať stejná jména rozezná dřív, než
+     * ťukne (návrh přiřazení #478, sloučení #1113). Hromadně načti `identifiers` předem.
+     */
+    public function cardLabel(): string
+    {
+        $parts = array_filter([$this->display_name, $this->shownIdentifier()], fn (?string $part) => $part !== null);
+
+        return $parts === [] ? 'člověk bez jména a kontaktu' : implode(', ', $parts);
+    }
+
+    /**
      * Krátké jméno, iniciála a pády krátkého jména, jak je dodal model (#458); `null`, dokud je nikdo
      * nedodal. Jediné místo, odkud je čtou místnost, Šuplík i zakázka; nikdo je neodvozuje ze jména (ADR 0041).
      *

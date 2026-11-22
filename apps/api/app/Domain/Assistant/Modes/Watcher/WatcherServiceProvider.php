@@ -44,6 +44,7 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Silence\SilenceCommand;
 use App\Domain\Assistant\Modes\Watcher\Decisions\StoredDossierDecisions;
 use App\Domain\Assistant\Modes\Watcher\Resends\UnjudgedResendNotice;
+use App\Domain\Assistant\Rejections\RememberRejectedKind;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\Sides\CollisionSide;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\Sides\CollisionSides;
@@ -82,6 +83,8 @@ final class WatcherServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->when(CueTrigger::class)->needs('$preparations')->giveTagged(self::CUE_PREPARATIONS);
+        // Třikrát zahozený druh návrhu k zákazníkovi se zapamatuje (#228) dřív, než spouštěč podnětů probudí myslící tah.
+        $this->app->tag([RememberRejectedKind::class], self::CUE_PREPARATIONS);
         // Pořadí je pořadí dotazu ({@see CueGuards::admit()}, první verdikt vyhrává). `CollisionRetryGuard` je první: závěrečná
         // kontrola srážky musí skončit `collision_unresolved` (oznámení řemeslníkovi) dřív, než ji úsporný režim zahodí
         // nebo strop sloučí do porady (#352, review #1345, S2; hlídá `CollisionRetriesTest`).

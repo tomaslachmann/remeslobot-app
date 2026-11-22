@@ -47,8 +47,8 @@ final readonly class EscalateUnconfirmed implements Timer
         $now = CarbonImmutable::now();
         // Otázka nesmí přijít po začátku termínu (review #185, L4). Termín, který už začal (lhůta
         // končila jeho začátkem, nebo výpadek plánovače), se uvolní a řemeslník dostane oznámení
-        // (zakladatel k review #185, kolo 2: „Uvolnit a oznámit řemeslníkovi“). „Ještě počkat“
-        // by tam už nic neprodloužilo (N2).
+        // (zakladatel k review #185, kolo 2: „Uvolnit a oznámit řemeslníkovi“; oznámení dá myšlení, kód jen
+        // za podnět, který stráž zahodí nebo sloučí do porady, #231). „Ještě počkat“ by tam už nic neprodloužilo (N2).
         if ($now >= $appointment->startsAt()) {
             AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::Expire, $appointment->state, null));
 

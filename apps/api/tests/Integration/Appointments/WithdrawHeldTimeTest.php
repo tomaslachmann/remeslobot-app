@@ -139,21 +139,19 @@ it('žádost jiné firmy je 404 a nic se nezmění', function () {
         ->and($foreign->load($id)->state)->toBe(AppointmentState::AwaitingTradesman);
 });
 
-it('stažení Bárou neoznamuje konzument změn od zákazníka: větu řemeslníkovi dává nástroj, stažení přes odkaz ji dá jako dřív', function () {
+it('stažení Bárou věta o změně od zákazníka nemá: větu řemeslníkovi dává nástroj, stažení přes odkaz ji ve složce má', function () {
     $byAssistant = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
     $byLink = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-12 09:00'));
-    app(EventConsumers::class)->run();
-    $before = count($this->scene->proposals('notice'));
+    $before = count($this->scene->changeTexts());
 
     Appointments::ok(withdrawHeldTime($this->scene, withdrawingAssistant($this->scene), $byAssistant));
-    app(EventConsumers::class)->run();
-    $afterAssistant = count($this->scene->proposals('notice'));
+    $afterAssistant = count($this->scene->changeTexts());
     Appointments::ok($this->scene->cancel($this->scene->customer(), $byLink));
     app(EventConsumers::class)->run();
 
     expect($afterAssistant)->toBe($before)
-        ->and(array_map(fn ($notice) => [$notice->subject_id, $notice->payload['text']], array_slice($this->scene->proposals('notice'), $before)))
-        ->toBe([[$byLink, 'Zákazník svou žádost o termín stáhl.']]);
+        ->and(array_slice($this->scene->changeTexts(), $before))->toBe([[$byLink, 'Zákazník svou žádost o termín stáhl.']])
+        ->and($this->scene->proposals('notice'))->toBe([]);
 });
 
 it('stažení za zákazníka mimo stranu aktéra volá jen WithdrawHeldTime a tu zakládá jen nástroj rozhovoru', function () {

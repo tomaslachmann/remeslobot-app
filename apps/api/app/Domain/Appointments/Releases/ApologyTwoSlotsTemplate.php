@@ -22,8 +22,7 @@ use Carbon\CarbonImmutable;
  *
  * Drží se okna firmy (výchozí) a platí do začátku dřívějšího z nabízených časů.
  *
- * TODO(#231): `AlternativeSlots` vrací 0–2 časy; co zákazníkovi poslat, když dva jiné časy nejsou
- * (hlavně po slibu ze `still_confirming`), rozhodne #231.
+ * Když dva jiné časy nejsou (`AlternativeSlots` vrací 0–2), posílá myšlení {@see ApologyNoSlotsTemplate} (#231 část 4).
  */
 final readonly class ApologyTwoSlotsTemplate extends MessageTemplate
 {
@@ -48,6 +47,12 @@ final readonly class ApologyTwoSlotsTemplate extends MessageTemplate
     public function validUntil(TemplateClaims $claims): CarbonImmutable
     {
         return $claims->get(AlternativeTimes::class)->earliest();
+    }
+
+    /** Nabízené časy nese řádek zprávy: přeověření je před odesláním ověří v kalendáři (review #1349 S2). */
+    public function recorded(TemplateClaims $claims): array
+    {
+        return [$claims->get(AlternativeTimes::class)->recorded()];
     }
 
     public function text(TemplateClaims $claims, AssistantPersona $persona): string

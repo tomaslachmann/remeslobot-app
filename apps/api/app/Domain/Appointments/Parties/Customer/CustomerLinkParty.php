@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Zákazník přes odkaz: strana zákazníka, jen termíny vlastní zakázky. Zrušit i přesunout smí
- * kdykoli (rozhodnutí zakladatele 4); o každé změně dostane řemeslník oznámení.
+ * kdykoli (rozhodnutí zakladatele 4); o každé změně řemeslníkovi řekne myšlení (#231).
  *
  * Kontaktní osoba zakázky s odkazem jedná za stranu zákazníka stejně (zakladatel 22. 11. 2026, #35:
  * „Totéž co zákazník“): potvrdí, navrhne jiný čas, zruší a po uvolnění vybere nový čas. Zakázku

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Appointments;
 
+use App\Domain\Appointments\Events\BelongsToAppointment;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Support\Tenancy\BelongsToCompany;
@@ -39,6 +40,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 final class Appointment extends Model
 {
     use BelongsToCompany, HasUuids;
+
+    /** Druh agregátu událostí termínu v logu událostí ({@see BelongsToAppointment::aggregate()}). */
+    public const string AGGREGATE = 'appointment';
 
     protected $table = 'appointments';
 

@@ -39,7 +39,7 @@ use Tests\Support\Rooms;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | zákazník, první volání stojí celý štědrý strop útraty tahu, pak chce nástroj | model se už nezavolá; řemeslník předání `turn_budget`, zákazník šablonu předání jako na stropu volání |
+ * | zákazník, první volání stojí celý štědrý strop útraty tahu, pak chce nástroj | model se už nezavolá; řemeslník předání `turn_budget`, zákazník šablonu předání jako na pojistce kol |
  * | zákazník, text bez nástroje za celý strop útraty tahu | vynucená odpověď se nezavolá, záloha `turn_budget` a šablona předání |
  * | útrata přesně na stropu útraty tahu | model se už nezavolá, tah `done` s důvodem `turn_budget` v deníku tahu |
  * | útrata o 1 µUSD pod stropem útraty tahu | tah běží beze změny: model se zavolá znovu, bez zálohy a bez důvodu v deníku |

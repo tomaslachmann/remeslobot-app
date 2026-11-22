@@ -6,7 +6,7 @@ use App\Domain\Assistant\Modes\TurnMode;
 
 /**
  * Režim tahu (CONTEXT: Režim): v jakém kanálu a za koho tah běží (ADR 0041, návrh §1.5). Hodnota
- * je v `assistant_turns.mode` a hlídá ji CHECK. Co režim znamená (strop volání, instrukce,
+ * je v `assistant_turns.mode` a hlídá ji CHECK. Co režim znamená (rada k počtu volání, instrukce,
  * nastavení modelu, co s odpovědí), říká jeho modul ({@see TurnMode}); jádro tahu se podle
  * režimu nevětví.
  */

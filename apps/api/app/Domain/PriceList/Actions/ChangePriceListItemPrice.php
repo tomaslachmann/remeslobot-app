@@ -10,6 +10,7 @@ use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\PriceList\Check\PriceListCheck;
 use App\Domain\PriceList\Events\PriceListItemPriceChanged;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemOrigin;
@@ -24,8 +25,9 @@ use App\Support\Json\CanonicalJson;
  * Podepisuje se vlastní obsah akce. Akce ze schváleného návrhu ({@see self::fromApproved()}) nese
  * zprávu, kterou zařízení podepsalo při souhlasu; zvenku ji jinak předat nejde.
  *
- * TODO(#99): co s blokem, který počítal starou cenou. Jiné dopady na rozpracované nabídky
- * a doklady zakladatel nerozhodl, akce na ně nesahá.
+ * Blok, který počítal starou cenou, akce neřeší: rozdíl pozná akce, která blok přijímá
+ * ({@see PriceListCheck}, #99), a zeptá se. Jiné dopady na rozpracované nabídky a doklady
+ * zakladatel nerozhodl, akce na ně nesahá.
  * TODO(#58): po povolení oblasti nerozhodnuto, proto bez `GrantReplacesSignature`.
  */
 final readonly class ChangePriceListItemPrice implements ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature

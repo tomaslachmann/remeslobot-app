@@ -15,6 +15,10 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 RUN printf '%s\n' opcache.enable_cli=1 opcache.validate_timestamps=1 opcache.revalidate_freq=0 \
     > /usr/local/etc/php/conf.d/opcache-cli.ini
 
+# Stopa výjimky bez argumentů volání (#237): obraz nemá php.ini, takže by výchozí PHP do logu
+# zapsalo i hodnoty argumentů, tedy telefonní čísla odesílatelů a texty zpráv.
+RUN printf '%s\n' zend.exception_ignore_args=On > /usr/local/etc/php/conf.d/exception-args.ini
+
 WORKDIR /app
 
 # Otisk z docker-compose.yml (build.args), stejný jako tag image.

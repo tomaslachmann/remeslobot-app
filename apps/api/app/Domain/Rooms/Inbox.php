@@ -29,7 +29,9 @@ use LogicException;
  *
  * Nejdřív jen čte a kontroluje: kanál, ID poskytovatele, lidé z adaptéru, odesílatel
  * ({@see SenderIdentification}) a opakované doručení. Odmítnutí, vyřazený odesílatel ani
- * duplicita tak nic nezapíšou (ani osobní údaje do záznamu příkazů). Pak dva samostatné
+ * duplicita tak nic nezapíšou (ani osobní údaje do záznamu příkazů). Jediný zápis v kontrolách je
+ * jednorázová otázka z #236: u soukromého kontaktu, který je zároveň zákazník, ji nabídne filtr
+ * `private_contact` (příkaz s vyprázdněným vstupem) a zpráva se uloží. Pak dva samostatné
  * příkazy (agregát = jedna transakce, ADR 0038): `ResolveSender` u nového odesílatele
  * a {@see ReceiveMessage}, který kontroly pod zámkem zopakuje proti souběhu.
  *
@@ -162,7 +164,7 @@ final readonly class Inbox
 
         $sender = $message->senderPersonId !== null
             ? Sender::known($message->senderPersonId)
-            : $this->senders->identify($companyId, $channel, $message->senderAddress);
+            : $this->senders->identify($companyId, $channel, $message->senderAddress, $message->recipientUserId);
 
         if ($sender->kind === SenderKind::Excluded) {
             return ReceivedMessage::excluded((string) $sender->excludedBy);

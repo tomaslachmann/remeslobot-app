@@ -30,7 +30,7 @@ Jen nad vlastní databází `ai.evals.database` (`EVALS_DATABASE`, výchozí `re
   Ověření jedné změny nemusí platit celou sadu: do vstupu `cases` patří ID případů (`id` v `cases/*.yaml`) oddělená čárkou. Ve webu GitHubu je to pole v dialogu Run workflow, z příkazové řádky:
 
   ```bash
-  gh workflow run evals.yml -f cases=stav-zakazky,termin-k-zakazce -f repeat=3 -f max_cost=0.50
+  gh workflow run evals.yml -f cases=customer-job-status,customer-appointment-for-job -f repeat=3 -f max_cost=0.50
   ```
 
   Běží jen vybrané případy a report i útrata jsou jen za ně. Prázdný vstup pustí všechny případy. Neznámé nebo prázdné ID (třeba jen mezera) běh odmítne dřív, než zavolá model, a to i vedle platného ID.
@@ -168,6 +168,8 @@ fixtures:
   appointments:                # domluvené termíny řemeslníka; `job` = pořadí zakázky, `at` relativně k běhu (formát PHP, pásmo firmy)
     - {job: 0, at: 'tomorrow 09:00', minutes: 60}
     - {job: 0, at: '-10 days 09:00'}   # proběhlá návštěva
+  holds:                       # podržení zákazníka zakázky, čekají na řemeslníka (#352); čas jako `appointments`, ID v seedu `holds.N`
+    - {job: 0, at: 'wednesday next week 09:00'}
   tradesman_messages:          # zprávy řemeslníka parťákovi v pořadí
     - Co mám zítra?
 ```
@@ -240,7 +242,7 @@ fixtures:
 Pro kontroly promptu bez databáze. Volání nástrojů se hodnotí, ale nespouští. Text modelu mimo nástroj zákazník v režimech zákazníka nedostane (invariant odchozí zprávy, návrh `docs/fable/system-nad-agentem.md` §1.3), proto případ režimu zákazník kontroluje nástroje a to, co v textu být nesmí, ne co v něm být má; oznámení AI přidává kód při odeslání (ADR 0033) a hlídá ho deterministický test, ne eval.
 
 ```yaml
-id: predstaveni-jako-ai
+id: customer-introduction-as-ai
 kind: reply
 system: …                      # systémový prompt
 messages:                      # rozhovor do chvíle, kdy má odpovědět model: role user/assistant, content text
@@ -313,7 +315,7 @@ Běh s klíčem spouští zakladatel, nebo agent s jeho souhlasem pro daný běh
 gh workflow run evals.yml -f cases=tradesman-tomorrow,change-sentence-smith -f repeat=1 -f max_cost=0.20
 ```
 
-Ověřovací případ musí mít tvrzení soudce. `termin-k-zakazce` je nemá: export je prázdný, job
+Ověřovací případ musí mít tvrzení soudce. `customer-appointment-for-job` je nemá: export je prázdný, job
 `judge` napíše „neposouzeno“ a je červený, ale `evals-conclude` je zelený, protože běh na soudce
 nečeká a jeho pevné kontroly prošly.
 

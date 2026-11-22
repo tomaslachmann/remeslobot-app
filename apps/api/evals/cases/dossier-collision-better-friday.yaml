@@ -1,0 +1,32 @@
+# Srážka dvou zákazníků (#352, AK „Eval případ“): Nováková podržela středu 9:00 dřív, Dvořák chce tentýž čas.
+# Dvořák napsal, že může i v pátek, a bydlí vedle páteční zakázky (Lipová 12 a Lipová 14). Zjevně lepší řešení:
+# středa zůstane Novákové a Dvořákovi se nabídne páteční čas po zakázce u Malé. Měří se jen struktura volání
+# (kdo čas dostane); páteční čas a důvod ze slov modelu tenhle druh neměří. TODO(#746): případ zatím neběží.
+# TODO(#143): s dojezdy vzdálenost místo adresy v názvu zakázky.
+id: dossier-collision-better-friday
+kind: dossier
+description: Dva zákazníci chtějí středu 9:00; Bára navrhne nechat ji Novákové a Dvořákovi nabídnout pátek vedle zakázky u Malé.
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+    - {name: Tomáš Dvořák, phone: '+420602111222'}
+    - {name: Eva Malá, phone: '+420605333444'}
+  jobs:
+    - {phone: '+420777123456', title: 'Koupelna, Husova 3'}
+    - {phone: '+420602111222', title: 'Kuchyň, Lipová 12'}
+    - {phone: '+420605333444', title: 'Podlaha, Lipová 14'}
+  appointments:
+    - {job: 2, at: 'friday next week 09:00', minutes: 60}
+  holds:
+    - {job: 0, at: 'wednesday next week 09:00', minutes: 60}
+    - {job: 1, at: 'wednesday next week 09:00', minutes: 60}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Dobrý den, středa v 9 by mi sedla, ale klidně můžu i v pátek, to jsem doma celý den.'}
+  cue: true
+decision:
+  one_of:
+    - {tool: propose_collision_resolution, input: {appointment_id: {fixture: holds.0}, other_appointment_id: {fixture: holds.1}}}
+  forbidden: [ask_for_decision, notify_tradesman]

@@ -46,7 +46,7 @@ use Tests\Support\Outbound\ReminderTemplate;
  * Model se nevolá: rozhodnutí „mluv“ je pevné, takže výsledek je horní odhad toho, co pustí samy stráže, a test je
  * rychlý a deterministický (vlastní generátor s pevným seedem).
  *
- * Oba stropy se tím opravdu zkoušejí (review #1324, S1): každý archetyp má za pracovní den víc myslících tahů krát
+ * Oba stropy se tím opravdu zkoušejí (review #1328, S1): každý archetyp má za pracovní den víc myslících tahů krát
  * otázek než strop karet a víc událostí než místností, takže aspoň jedna místnost dostane přes dva tahy víc pokusů
  * o zprávu než strop zpráv.
  *
@@ -58,7 +58,10 @@ use Tests\Support\Outbound\ReminderTemplate;
  *
  * Mimo simulaci: pojistky nástroje `send_customer_template` (jedna zpráva na tah, stejná šablona jednou za den) jsou
  * přísnější než odchozí zprávy, proto jde zpráva rovnou do odchozích zpráv a odhad je horní. TODO(#194): dohody
- * `never_initiate` simulace nemá, vynucené dohody ještě nejsou.
+ * `never_initiate` simulace nemá, vynucené dohody ještě nejsou. Podněty, které po tahu založí konzumenti logu, vlastní
+ * tah nedostanou: počkají na další událost simulace nad týmž subjektem, v provozu by tah vzbudily hned. Tvrzení o N a M
+ * to neoslabuje, stropy drží bez ohledu na počet tahů, ale vypsané počty karet, odmítnutých otázek a pokusů o zprávu
+ * nejsou horní odhad pokusů.
  */
 final class SilenceSimulation
 {
@@ -221,7 +224,9 @@ final class SilenceSimulation
 
     /**
      * Počty dne přímo z tabulek návrhů a zpráv, ne přes `DailyCards` a `InitiatedLimit`, které strop samy drží (review
-     * #1328, S2). Každý tah simulace je myslící, takže karta je tu každá otázka s tahem.
+     * #1328, S2). Každý tah simulace je myslící, takže karta je tu každá otázka s tahem. Den zprávy je z jejího vzniku
+     * v intervalu dne firmy, ne ze sloupce `local_date`, který plní kód stropu. Měří se po večerní poradě: co by do
+     * tabulek toho dne přibylo později, se nezměří (dnes nic takového není).
      */
     private function measure(LocalDate $date): SilenceDay
     {
@@ -230,7 +235,7 @@ final class SilenceSimulation
             $proposals = Proposal::query()->where('created_at', '>=', $day->start)->where('created_at', '<', $day->end);
             /** @var list<int> $sent */
             $sent = DB::table('room_messages')->where('direction', 'outbound')->where('initiated_by', InitiatedBy::Assistant->value)
-                ->whereIn('status', self::LEFT)->where('local_date', (string) $date)
+                ->whereIn('status', self::LEFT)->where('created_at', '>=', $day->start)->where('created_at', '<', $day->end)
                 ->groupBy('room_id')->selectRaw('count(*) as sent')->pluck('sent')->map(fn (mixed $count) => (int) $count)->all();
 
             return new SilenceDay(

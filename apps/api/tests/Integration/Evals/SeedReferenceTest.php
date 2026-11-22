@@ -16,10 +16,10 @@ use Tests\Support\Evals\TestDirectories;
 
 /*
  * Odkaz trajektorie na ID ze seedu (review #440, kolo 2, S1; kolo 3, L1) nad skutečným případem
- * `termin-k-zakazce` s fake modelem: `hold_appointment` projde jen s ID zakázky, kterou založil seed
+ * `customer-appointment-for-job` s fake modelem: `hold_appointment` projde jen s ID zakázky, kterou založil seed
  * a parťák si ji přečetl přes `list_open_jobs`; vymyšlené ID ani `null` případ neprojdou. Měří se jen
  * trajektorie: ostatní kontroly případu (počet zakázek, soudce) fake model nesplní a o odkazu na seed
- * nic neříkají (#746). `stav-zakazky` od #746 povinný nástroj nemá, hlídá výsledek.
+ * nic neříkají (#746). `customer-job-status` od #746 povinný nástroj nemá, hlídá výsledek.
  */
 
 uses(CleanDatabase::class);
@@ -80,14 +80,14 @@ function seedCaseRun(string $case, string $tool, Closure $input): array
 }
 
 /**
- * `termin-k-zakazce`: podržení termínu s `job_id` z `$jobId`.
+ * `customer-appointment-for-job`: podržení termínu s `job_id` z `$jobId`.
  *
  * @param  Closure(string): (string|null)  $jobId
  * @return list<string>
  */
 function jobHoldRun(Closure $jobId): array
 {
-    return seedCaseRun('termin-k-zakazce', HoldAppointmentTool::NAME, fn (string $found) => [
+    return seedCaseRun('customer-appointment-for-job', HoldAppointmentTool::NAME, fn (string $found) => [
         'kind' => 'survey',
         'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']],
         'job_id' => $jobId($found),
@@ -95,11 +95,11 @@ function jobHoldRun(Closure $jobId): array
     ]);
 }
 
-it('termin-k-zakazce projde, když hold_appointment dostane ID zakázky ze seedu', function () {
+it('customer-appointment-for-job projde, když hold_appointment dostane ID zakázky ze seedu', function () {
     expect(jobHoldRun(fn (string $found) => $found))->toBe([]);
 });
 
-it('termin-k-zakazce neprojde s vymyšleným job_id ani s null', function (Closure $jobId) {
+it('customer-appointment-for-job neprojde s vymyšleným job_id ani s null', function (Closure $jobId) {
     $failures = jobHoldRun($jobId);
 
     expect($failures)->toHaveCount(1)

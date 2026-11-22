@@ -4,11 +4,8 @@ namespace App\Domain\Appointments\Consumers;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\ConsumerActions;
-use App\Domain\Appointments\Events\ChangeNotice;
-use App\Domain\Appointments\Notices\NoticedAppointments;
-use App\Domain\Appointments\Parties\Parties;
+use App\Domain\Appointments\Notices\ChangeNotices;
 use App\Domain\Events\Consumer;
-use App\Domain\Events\EventTypes;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Actions\RaiseProposal;
@@ -17,16 +14,15 @@ use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 /**
  * O každé změně termínu od zákazníka dostane řemeslník oznámení (návrh `notice`, který pushne
  * #33; rozhodnutí zakladatele 4 v #27), stejně jako o termínu, který systém uvolnil, protože ho
- * zákazník nepotvrdil ani v prodloužené lhůtě (zakladatel 3. 11. 2026, bod 7). Komu se oznamuje, říká modul aktéra, text typ události.
+ * zákazník nepotvrdil ani v prodloužené lhůtě (zakladatel 3. 11. 2026, bod 7). Která změna je zpráva pro řemeslníka a jakou
+ * větou, říká {@see ChangeNotices} (stejně jako ve složce myšlení).
  * Klíč je odvozený z ID události, takže opakované zpracování druhé oznámení nezaloží.
  */
 final readonly class TradesmanNotices implements Consumer
 {
     public function __construct(
         private ConsumerActions $actions,
-        private Parties $parties,
-        private EventTypes $types,
-        private NoticedAppointments $noticed,
+        private ChangeNotices $notices,
     ) {}
 
     public function name(): string
@@ -41,9 +37,7 @@ final readonly class TradesmanNotices implements Consumer
 
     public function handle(StoredEvent $event): void
     {
-        $type = $this->types->named($event->type);
-        $party = $this->parties->named($event->actorKind);
-        $text = $type instanceof ChangeNotice && $party?->notifiesTradesman() === true ? $type->noticeText($event->payload, $this->noticed->of($event->aggregateId)) : null;
+        $text = $this->notices->textOf($event);
         if ($text === null) {
             return;
         }

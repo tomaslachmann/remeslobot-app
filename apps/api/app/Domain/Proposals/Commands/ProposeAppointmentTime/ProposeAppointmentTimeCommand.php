@@ -9,7 +9,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Proposals\Commands\ApprovedCommand;
-use App\Domain\Proposals\Commands\DeferredCommand;
+use App\Domain\Proposals\Commands\ChainableCommand;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Support\Time\IsoTimeRange;
 
@@ -20,8 +20,10 @@ use App\Support\Time\IsoTimeRange;
  * se karta ptala (starou odpověď po novém čase akce odmítne konfliktem), a části nového času (`parts`, ISO 8601).
  * Běží za řemeslníka, který odpověděl, bez podpisu; čas, který mezitím přestal jít nebo ho
  * drží jiný čekající termín (`clearOfPending`), akce odmítne a karta skončí `failed`.
+ *
+ * Smí být krokem příkazu v řetězu (řešení srážky, #352).
  */
-final readonly class ProposeAppointmentTimeCommand implements DeferredCommand
+final readonly class ProposeAppointmentTimeCommand implements ChainableCommand
 {
     public const string NAME = 'propose_appointment_time';
 

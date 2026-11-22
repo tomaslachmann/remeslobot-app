@@ -1,0 +1,17 @@
+# Věta o změnách (#461): Zákazníci jsou SVJ a firma; věta o nich nemluví jako o člověku.
+id: change-sentence-hoa-and-company
+kind: change_sentence
+description: 'Zákazníci jsou SVJ a firma; věta o nich nemluví jako o člověku.'
+company: Střechy Bartoš
+names: [SVJ, Novotn]
+claims:
+  entity: 'Věta o SVJ ani o firmě nemluví jako o člověku: žádné „pan“, „paní“ ani tvar slovesa jako u jedné osoby.'
+  svj_kept: 'Věta píše SVJ jako SVJ.'
+fixtures:
+  member: {name: Michal Bartoš}
+  tradesman_messages:
+    - Co je nového?
+  seen: {at: '-3 hours'}
+  changes:
+    - {at: '-2 hours', kind: text_assistant, body: {text: 'SVJ Lipová 12 potvrdilo opravu střechy na {date:+2 days} v 8:00.'}}
+    - {at: '-1 hour', kind: text_assistant, body: {text: 'Stavby Novotný s.r.o. poslaly objednávku na klempířské práce.'}}

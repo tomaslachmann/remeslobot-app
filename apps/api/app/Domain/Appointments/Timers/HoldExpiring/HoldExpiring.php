@@ -20,9 +20,10 @@ use Carbon\CarbonImmutable;
 
 /**
  * Lhůta termínu čekajícího na zákazníka se blíží (#229): časovač jen zapíše událost
- * `appointment.hold_expiring` a zprávu neposílá. Připomínku zákazníkovi z ní do #231 dělá
- * dočasný konzument přes odchozí zprávy jako zahájenou parťákem (tiché hodiny i zeď 22:00–06:00
- * hlídá #36). Pak čeká lhůta, která končí nejpozději začátkem termínu.
+ * `appointment.hold_expiring` a zprávu neposílá. Událost je podnět myšlení: jestli a kdy zákazníkovi
+ * termín připomenout, rozhodne Bára (#231, zakladatel 18. 11. 2026: „Rozhoduje Bára myšlením“) a připomínka
+ * jde odchozími zprávami jako zahájená parťákem (tiché hodiny i zeď 22:00–06:00 hlídá #36). Pak čeká
+ * lhůta, která končí nejpozději začátkem termínu.
  *
  * Kdy: 3 hodiny před lhůtou (ráno v den lhůty v 9:00; čas je moje rozhodnutí (implementace)
  * z #27). Když mezi tím okamžikem a lhůtou okno připomínky ani jednou neotevře (lhůta brzy
@@ -35,14 +36,14 @@ use Carbon\CarbonImmutable;
  * manažera 8. 11. 2026 k review #684, B1 a nabídka na dnešek).
  *
  * Volnou dohodu s řemeslníkem („připomínej jen dopoledne“, druh `free`, #261) kód nečte (ADR 0041),
- * časovač proto počítá jen z lhůty. TODO(#231): o připomínce rozhodne myslící tah, který volné
- * dohody vidí ve složce, a může ji podle nich posunout.
+ * časovač proto počítá jen z lhůty. Myšlení dohody vidí ve složce a připomínku podle nich může
+ * posunout (`revisit_at`) nebo vynechat.
  */
 final readonly class HoldExpiring implements Timer
 {
     public const string NAME = 'hold_expiring';
 
-    /** Okno připomínky (i o víkendu v denních hodinách); šablona dočasného konzumenta má stejné. */
+    /** Okno připomínky (i o víkendu v denních hodinách); stejné má šablona připomínky `confirm_reminder`. */
     public const string WINDOW = WeekendWindow::NAME;
 
     private const int HOURS_BEFORE_DEADLINE = 3;
@@ -74,6 +75,7 @@ final readonly class HoldExpiring implements Timer
         $deadline = $appointment->hold_expires_at;
         $company = Company::current();
         $late = $deadline === null || $now >= $deadline || ! self::opensBefore($company, $now, $deadline, self::window($company));
+        // `reminded_at` je čas zápisu podnětu, ne odeslané připomínky: tu posílá myšlení (#231); název sloupce zůstává.
         $appointment->fill(['reminded_at' => $late ? null : $now]);
         AppointmentRecords::schedule($appointment, app(AppointmentTimers::class)->get(EscalateUnconfirmed::NAME));
         AggregateVersion::advance($appointment, $appointment->version);

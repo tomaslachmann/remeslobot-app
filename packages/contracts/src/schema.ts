@@ -2175,6 +2175,68 @@ export interface components {
                     /** Format: date-time */
                     ends_at: string;
                 }[];
+            } | {
+                /** @enum {string} */
+                kind: "collision_resolution";
+                text: string;
+                reason: string;
+                /** Format: uuid */
+                appointment_id: string;
+                version: number;
+                /** Format: uuid */
+                other_appointment_id: string;
+                other_version: number;
+                command: {
+                    /** @enum {string} */
+                    type: "chain" | "confirm_appointment" | "release_lost_collision" | "release_appointment" | "propose_appointment_time";
+                    input: {
+                        /** Format: uuid */
+                        appointment_id: string;
+                        version: number;
+                        /** Format: uuid */
+                        winner_appointment_id?: string;
+                        parts?: {
+                            /** Format: date-time */
+                            starts_at: string;
+                            /** Format: date-time */
+                            ends_at: string;
+                        }[];
+                    } | {
+                        steps: {
+                            /** @enum {string} */
+                            type: "confirm_appointment" | "release_lost_collision" | "release_appointment" | "propose_appointment_time";
+                            input: {
+                                /** Format: uuid */
+                                appointment_id: string;
+                                version: number;
+                                /** Format: uuid */
+                                winner_appointment_id?: string;
+                                parts?: {
+                                    /** Format: date-time */
+                                    starts_at: string;
+                                    /** Format: date-time */
+                                    ends_at: string;
+                                }[];
+                            };
+                        }[];
+                    };
+                };
+            } | {
+                /** @enum {string} */
+                kind: "learning";
+                change: string;
+                rule_kind: string;
+                sentence: string;
+                scopes: {
+                    scope_type: string;
+                    label: string;
+                    scope_id?: string;
+                }[];
+                evidence: string[];
+                replaces?: {
+                    rule_id: string;
+                    sentence: string;
+                };
             };
         } & {
             /**

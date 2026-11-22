@@ -16,7 +16,7 @@ use Tests\Support\Rooms;
 /*
  * Detekce opakovaného volání (#1275), šev 3 s fake modelem: třetí stejné volání téhož nástroje se stejným vstupem
  * a stejným výsledkem v jednom tahu brána odmítne a model dostane větu, že opakování nic nového nepřinese. Jiný vstup
- * nebo jiný výsledek projde. Režim je testovací, strop volání 8 (jedna odpověď modelu = jedno volání).
+ * nebo jiný výsledek projde. Režim je testovací (jedna odpověď modelu = jedno volání), tah hlídá jen pojistka kol.
  */
 
 uses(CleanDatabase::class);

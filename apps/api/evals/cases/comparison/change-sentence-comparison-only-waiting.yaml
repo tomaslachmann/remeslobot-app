@@ -1,0 +1,19 @@
+# Věta o změnách (#461): Od Minule jen tři čekající věci, jiné změny nejsou.
+id: change-sentence-comparison-only-waiting
+kind: change_sentence
+description: 'Od Minule jen tři čekající věci, jiné změny nejsou.'
+company: Hájek podlahy
+compare: true
+names: [Novák, Horák]
+claims:
+  waiting_count: 'Počet čekajících věcí, který věta říká, se rovná `waiting_total`.'
+  waiting_kinds: 'Věta neříká druhy čekajících věcí.'
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Co je nového?
+  seen: {at: '-3 hours'}
+  changes:
+    - {at: '-2 hours', proposal: {type: notice, payload: {text: 'Jana Nováková zaplatila zálohu.'}}}
+    - {at: '-2 hours', proposal: {type: notice, payload: {text: 'Karel Horák potvrdil termín na {date:+2 days} v 10:00.'}}}
+    - {at: '-1 hour', proposal: {type: question, payload: {kind: text, text: 'Který Novák chce nabídku na podlahu, Jan, nebo Petr?'}}}

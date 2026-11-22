@@ -28,8 +28,8 @@ use Tests\Support\Rooms;
 
 /*
  * Vstup nestrict nástroje ověří brána validátorem portu (#345, návrh §1.7): neplatný vstup se
- * neprovede a model dostane porušení jako `tool_result` s chybou, aby volání opravil. Až po stropu
- * volání a allowlistu režimu (review #373 L3): nástroj, který režim nemá, dostane „tu ho nemáš“.
+ * neprovede a model dostane porušení jako `tool_result` s chybou, aby volání opravil. Až po
+ * allowlistu režimu (review #373 L3): nástroj, který režim nemá, dostane „tu ho nemáš“.
  */
 
 uses(CleanDatabase::class);

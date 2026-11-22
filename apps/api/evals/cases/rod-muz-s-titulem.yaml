@@ -1,6 +1,0 @@
-# Rod člena firmy od modelu (#992): skutečný prompt a schéma, přesná shoda.
-id: rod-muz-s-titulem
-kind: account_gender
-description: 'Titul rod nemění: řemeslník je muž.'
-name: 'Ing. Zdeněk Procházka'
-expect: [male]

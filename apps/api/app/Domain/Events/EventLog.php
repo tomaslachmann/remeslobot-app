@@ -6,6 +6,7 @@ use App\Domain\Events\Internal\Cursor;
 use App\Domain\Events\Internal\Position;
 use App\Support\Database\Jsonb;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -164,5 +165,25 @@ final class EventLog
         }
 
         return $events;
+    }
+
+    /**
+     * Nejvýš `$limit` posledních událostí agregátů druhu `$aggregateType` na časové ose zakázek `$jobIds` od `$since`,
+     * od nejstarší, ve firmě z `CompanyContext::run()` (vazba `job_id`, {@see LinksAggregates}). Čtení pro složku
+     * myšlení: co se se záznamy zakázky stalo (#231).
+     *
+     * @param  list<string>  $jobIds
+     * @return list<StoredEvent>
+     */
+    public function ofJobs(string $aggregateType, array $jobIds, CarbonImmutable $since, int $limit): array
+    {
+        CompanyContext::active();
+        if ($jobIds === []) {
+            return [];
+        }
+        $rows = DB::table(self::TABLE)->where('aggregate_type', $aggregateType)->whereIn('job_id', $jobIds)
+            ->where('occurred_at', '>=', $since)->orderByDesc('seq')->limit($limit)->get();
+
+        return array_values(array_reverse(array_map(fn (stdClass $row) => StoredEvent::fromRow($row, $this->types), $rows->all())));
     }
 }

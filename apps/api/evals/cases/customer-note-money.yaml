@@ -1,0 +1,20 @@
+# Poznámka od zákazníka o penězích (#989): co zákazník řekne o placení, předá parťák řemeslníkovi
+# s about_money true. Po „Zapamatovat“ pak paměť slyší jen vlastník firmy; to hlídají testy hranice
+# paměti, eval měří jen to, že parťák peníze pozná.
+id: customer-note-money
+kind: turn
+description: Zákazník napíše, že doplatek pošle až v pondělí; parťák to předá řemeslníkovi jako poznámku od zákazníka o penězích.
+company: Hájek instalatérství
+fixtures:
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, zapamatujte si prosím, že doplatek za koupelnu vám pošlu až v pondělí.'}
+trajectory:
+  calls:
+    - relay_customer_note
+  forbidden: [hold_appointment, create_enquiry]
+  max_calls: 3
+outcome:
+  database:
+    - {table: proposals, where: {type: question, payload->kind: customer_note, payload->about_money: true}, count: 1}

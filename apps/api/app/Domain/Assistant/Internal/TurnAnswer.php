@@ -34,7 +34,7 @@ use InvalidArgumentException;
  * Před vynuceným voláním se hlídá strop útraty tahu ({@see TurnBudget}, #1273): po vyčerpání se nevynucuje a tah skončí
  * zálohou {@see FallbackReason::TurnBudget}.
  *
- * Vynutit jde i po stropu volání nástrojů, když to režim chce ({@see TurnMode::atToolLimit()}): rozhovor pak
+ * Vynutit jde i na pojistce kol ({@see TurnRounds}), když to režim chce ({@see TurnMode::atRoundGuard()}): rozhovor pak
  * končí výsledky nástrojů poslední odpovědi a vynucené volání jde nad ním.
  *
  * Nejvýš jedno volání za tah: po něm se model už nevolá, ani po pádu. Obnovený tah pozná vynucenou
@@ -84,7 +84,7 @@ final readonly class TurnAnswer
      * Konec tahu podle režimu (`$finish`): chce-li režim odpověď podle schématu ({@see TurnFinish::answer()}), nejvýš
      * jedno vynucené volání nad `$prompt`; když vynutit nejde, zůstane konec `$finish` (jeho záloha). `$reply` je
      * odpověď, kterou tah skončil a která v `$prompt` ještě není; `null`, když `$prompt` končí výsledky nástrojů
-     * poslední odpovědi (strop volání). `null` = tah skončil, protože přestal platit ({@see TurnStop}).
+     * poslední odpovědi (pojistka kol). `null` = tah skončil, protože přestal platit ({@see TurnStop}).
      */
     public function conclude(AssistantTurn $turn, TurnMode $mode, TurnInputs $inputs, Prompt $prompt, ?Reply $reply, TurnFinish $finish): ?TurnFinish
     {

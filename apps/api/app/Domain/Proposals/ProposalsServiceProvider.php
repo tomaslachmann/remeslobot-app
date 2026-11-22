@@ -102,8 +102,6 @@ final class ProposalsServiceProvider extends ServiceProvider
 
         $this->app->tag([WrittenReply::class, TemplateReply::class], self::REPLY_CONTENTS);
 
-        $this->app->tag([WrittenReply::class, TemplateReply::class], self::REPLY_CONTENTS);
-
         $this->app->tag([CustomerNoteTrace::class], MemoriesServiceProvider::TRACES);
 
         ProposalTypes::bind($this->app, self::TYPES);

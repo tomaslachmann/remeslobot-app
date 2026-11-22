@@ -6,17 +6,19 @@ use App\Domain\Appointments\Booking\CollisionGuard;
 use App\Domain\Appointments\Notices\NoticedAppointment;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
-use App\Domain\Events\Cueing;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
+use App\Domain\Events\StoredEvent;
+use App\Domain\Events\WakesAtOnce;
 
 /**
  * Termín čeká na stranu (`state`) s novým časem: nový termín (`initial`, podržení nebo nabídka),
  * návrh jiného času, nebo přesun domluveného termínu (`replaces_appointment_id`). `collides_with_appointment_id`
  * je jiný čekající termín pracovníka, který se s tímto časem překrývá a o kterém rozhodne
  * řemeslník otázkou (srážka, rozhodnutí 3; které termíny to jsou, říká {@see CollisionGuard::collision()}).
+ * Podnět ze srážky budí myšlení hned, i po kroku tahu zákazníka: řešení navrhne myšlení (#352, D1 a D3).
  */
-final class AppointmentRequested implements ChangeNotice, Cueing, LinksAggregates
+final class AppointmentRequested implements ChangeNotice, LinksAggregates, WakesAtOnce
 {
     use BelongsToAppointment;
 
@@ -43,6 +45,11 @@ final class AppointmentRequested implements ChangeNotice, Cueing, LinksAggregate
             'replaces_appointment_id' => Field::id()->nullable(),
             'collides_with_appointment_id' => Field::id()->nullable(),
         ];
+    }
+
+    public function wakesAtOnce(StoredEvent $event): bool
+    {
+        return is_string($event->payload['collides_with_appointment_id'] ?? null);
     }
 
     public function noticeText(array $payload, ?NoticedAppointment $appointment): string

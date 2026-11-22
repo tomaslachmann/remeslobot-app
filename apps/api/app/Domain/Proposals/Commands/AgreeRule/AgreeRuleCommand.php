@@ -19,7 +19,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * Řemeslník potvrdil dohodu, kterou mu Bára navrhla z jeho věty (`propose_rule`, #261): po „ano“
  * se zapíše {@see AgreeRule} za řemeslníka, který souhlasil, s původem `sentence` a odkazem na
  * návrh. Dohoda tak vznikne jen od řemeslníka; parťák ji sám nezapíše nikdy (třída rizika „vždy
- * na potvrzení“).
+ * na potvrzení“). Nabídka z pozorování (karta `learning`, #1214) posílá původ `proposal`; jiný původ
+ * než tyhle dva příkaz nezapíše.
  *
  * Text karty skládá ze vstupu ({@see ComposesText}): kanonická věta, pro koho dohoda platí (jméno
  * z databáze) a u nahrazení (`supersedes`) i věta dohody, kterou nahrazuje. Karta tak nemůže říkat
@@ -53,7 +54,7 @@ final readonly class AgreeRuleCommand implements ComposesText
     public function text(array $input): ?string
     {
         try {
-            $described = self::rule($input)->describe(CompanyContext::active());
+            $described = $this->described($input);
         } catch (Rejection|ModelNotFoundException) {
             return null;
         }
@@ -65,7 +66,10 @@ final readonly class AgreeRuleCommand implements ComposesText
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        PayloadFields::only($input, ['kind', 'scope_type', 'sentence'], ['scope_id', 'supersedes'], 'invalid_payload');
+        PayloadFields::only($input, ['kind', 'scope_type', 'sentence'], ['scope_id', 'supersedes', 'origin'], 'invalid_payload');
+        if (array_key_exists('origin', $input)) {
+            PayloadFields::oneOf($input, 'origin', [RuleOrigin::Proposal->value], 'invalid_payload');
+        }
         PayloadFields::text($input, 'kind', 'invalid_payload');
         PayloadFields::text($input, 'scope_type', 'invalid_payload');
         PayloadFields::text($input, 'sentence', 'invalid_payload');
@@ -75,10 +79,23 @@ final readonly class AgreeRuleCommand implements ComposesText
             }
         }
         try {
-            self::rule($input)->describe(CompanyContext::active());
+            $this->described($input);
         } catch (ModelNotFoundException) {
             throw new Rejection(self::SCOPE_NOT_FOUND, 'Pro koho dohoda platí, ve firmě není; pošli ID člověka nebo zakázky z výsledku jiného nástroje.');
         }
+    }
+
+    /**
+     * Věta dohody, pro koho platí a kterou dohodu nahrazuje, jak je zapíše {@see AgreeRule}; ve firmě z kontextu.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{sentence: string, scope: string, replaces: ?string}
+     *
+     * @throws Rejection|ModelNotFoundException
+     */
+    public function described(array $input): array
+    {
+        return self::rule($input)->describe(CompanyContext::active());
     }
 
     public function requiresSignature(): bool
@@ -110,7 +127,7 @@ final readonly class AgreeRuleCommand implements ComposesText
             (string) $text('scope_type'),
             $text('scope_id'),
             (string) $text('sentence'),
-            RuleOrigin::Sentence->value,
+            $text('origin') ?? RuleOrigin::Sentence->value,
             originRef: $proposalId,
             supersedes: $text('supersedes'),
         );

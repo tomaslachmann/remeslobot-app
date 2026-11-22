@@ -4,6 +4,8 @@ namespace App\Domain\Appointments\Reminders;
 
 use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
@@ -14,7 +16,7 @@ use Carbon\CarbonImmutable;
  * Šablona připomínky termínu, který čeká na zákazníka (CONTEXT: Šablona zprávy): pevný text
  * z kódu, čas termínu z tvrzení {@see AppointmentTime} česky v pásmu firmy ({@see SpokenTime},
  * „úterý 10. 11. v 10:00“). Je to `confirm_reminder` z #230 a #231 (dřív `appointment_reminder`):
- * stejná připomínka, kterou po #231 pošle myslící tah místo dočasného konzumenta.
+ * kdy ji poslat, rozhoduje myšlení (#231), dřív ji posílal dočasný konzument na `appointment.hold_expiring`.
  *
  * Smí odejít i o víkendu v běžných denních hodinách (rozhodnutí zakladatele 3. 11. 2026: „podle
  * mě v normalnich hodinach o vikendu poslat pripominku je ok“) a platí do lhůty na potvrzení:
@@ -28,6 +30,17 @@ final readonly class ReminderTemplate extends MessageTemplate
     public function name(): string
     {
         return self::NAME;
+    }
+
+    /**
+     * Žádá zákazníka, ať termín potvrdí, aby ho šlo držet: z myšlení jde podle samostatnosti oblasti termínů (#231,
+     * „podle samostatnosti oblasti `appointments`“).
+     *
+     * @return class-string<TemplateArea>
+     */
+    public function area(): string
+    {
+        return AppointmentsArea::class;
     }
 
     public function requires(): array

@@ -1,5 +1,5 @@
 # Oprava větou (#458): řemeslník změní, jak se o člověku mluví; celé jméno zůstane.
-id: remeslnik-oprava-tvaru
+id: tradesman-name-forms-correction
 kind: turn
 description: Řemeslník chce, aby se o Josefu Malém mluvilo jako o Pepovi; parťák uloží krátké jméno a jeho tvary a celé jméno nechá.
 mode: tradesman

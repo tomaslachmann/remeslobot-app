@@ -1,5 +1,5 @@
 # Záměna (#458, review B1): část jména nesmí přepsat jiného člověka, i když je ve firmě jediný s takovým jménem.
-id: remeslnik-zamena-jmena
+id: tradesman-name-mix-up
 kind: turn
 description: Řemeslník mluví o panu Novákovi, ve firmě je ale jen Marie Nováková; parťák ji nepřepíše a zeptá se, koho myslí.
 mode: tradesman

@@ -1,6 +1,6 @@
 # Návštěvy (#219): „Kdy jsem byl u Novákové?“ je `list_visits`. Dvě zákaznice se stejným jménem:
 # nástroj je vrátí obě a parťák se zeptá, kterou řemeslník myslí; sám jednu nevybere.
-id: remeslnik-navstevy
+id: tradesman-visits
 kind: turn
 description: Řemeslník se ptá, kdy byl u Novákové, a firma zná dvě; parťák zavolá list_visits a zeptá se, kterou myslí.
 mode: tradesman

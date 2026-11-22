@@ -310,7 +310,7 @@ udělá výsledek běhu (`evals:conclude`).
 Běh s klíčem spouští zakladatel, nebo agent s jeho souhlasem pro daný běh:
 
 ```bash
-gh workflow run evals.yml -f cases=remeslnik-zitra,change-sentence-smith -f repeat=1 -f max_cost=0.20
+gh workflow run evals.yml -f cases=tradesman-tomorrow,change-sentence-smith -f repeat=1 -f max_cost=0.20
 ```
 
 Ověřovací případ musí mít tvrzení soudce. `termin-k-zakazce` je nemá: export je prázdný, job

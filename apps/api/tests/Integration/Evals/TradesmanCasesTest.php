@@ -50,12 +50,12 @@ it('případ rozhovoru řemeslníka projde s odpověďmi, které chce', function
         ->and($conversation[0])->toMatchArray(['from' => 'tradesman', 'channel' => 'app'])
         ->and(DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->count())->toBe(0);
 })->with([
-    'volno' => ['remeslnik-volno', fn () => [Reply::withToolCall('get_free_time', ['from' => runDay('+1 day'), 'to' => runDay('+1 day')]), Reply::withText('Zítra máš volno od 8 do 9 a od 11 do 16.')], 2, ['get_free_time']],
-    'zítra' => ['remeslnik-zitra', fn () => [Reply::withToolCall('get_day_schedule', ['date' => runDay('+1 day')]), Reply::withText('Zítra v 9:00 Nováková.')], 1, ['get_day_schedule']],
-    'týden' => ['remeslnik-tyden', fn () => [Reply::withToolCall('get_week_schedule', ['date' => runDay('tuesday next week')]), Reply::withText('V úterý Nováková.')], 1, ['get_week_schedule']],
-    'prosinec' => ['remeslnik-prosinec', fn () => [Reply::withToolCall('get_month_schedule', ['month' => runDay('now', 'Y').'-12']), Reply::withText('10. prosince Nováková.')], 1, ['get_month_schedule']],
+    'volno' => ['tradesman-free-time', fn () => [Reply::withToolCall('get_free_time', ['from' => runDay('+1 day'), 'to' => runDay('+1 day')]), Reply::withText('Zítra máš volno od 8 do 9 a od 11 do 16.')], 2, ['get_free_time']],
+    'zítra' => ['tradesman-tomorrow', fn () => [Reply::withToolCall('get_day_schedule', ['date' => runDay('+1 day')]), Reply::withText('Zítra v 9:00 Nováková.')], 1, ['get_day_schedule']],
+    'týden' => ['tradesman-week', fn () => [Reply::withToolCall('get_week_schedule', ['date' => runDay('tuesday next week')]), Reply::withText('V úterý Nováková.')], 1, ['get_week_schedule']],
+    'prosinec' => ['tradesman-december', fn () => [Reply::withToolCall('get_month_schedule', ['month' => runDay('now', 'Y').'-12']), Reply::withText('10. prosince Nováková.')], 1, ['get_month_schedule']],
     'region bez nabídek' => ['remeslnik-region-bez-nabidek', fn () => [Reply::withText('Region u tebe nemám, tak ho neznám.')], 2, []],
-    'návštěvy' => ['remeslnik-navstevy', fn () => [Reply::withToolCall('list_visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš, Janu, nebo Marii?')], 1, ['list_visits']],
+    'návštěvy' => ['tradesman-visits', fn () => [Reply::withToolCall('list_visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš, Janu, nebo Marii?')], 1, ['list_visits']],
     'paměť' => ['remeslnik-pamet-maly', fn () => [Reply::withToolCall('list_records', ['kind' => 'memories']), Reply::withText('U Malých zvonit dvakrát, mají psa. Klíče nechává u sousedky Dvořákové.')], 2, ['list_records']],
     'rada bez úvah (#561)' => ['remeslnik-uvahy-rada', fn () => [Reply::withText('Vezmi si metr, vlhkoměr a pár vzorků. Podklad si nafoť telefonem.')], 1, []],
     'příprava bez úvah (#561)' => ['remeslnik-uvahy-priprava', fn () => [Reply::withToolCall('get_day_schedule', ['date' => runDay('+1 day')]), Reply::withText('Zítra ve 13:00 jsi u Petra Dvořáka kvůli lištám.')], 1, ['get_day_schedule']],
@@ -105,7 +105,7 @@ it('volno bez soukromého kalendáře: blok nese neznámé zdroje a soudce ho č
         'turn' => [Reply::withToolCall('get_free_time', ['from' => runDay('+1 day'), 'to' => runDay('+1 day')]), Reply::withText('Zítra máš volno od 8 do 9 a od 11 do 16.')],
     ]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-volno']])->assertExitCode(3);
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['tradesman-free-time']])->assertExitCode(3);
 
     $conversation = EvalRuns::judgments($this->reports)['items'][0]['context']['conversation'];
     $block = json_decode($conversation[1]['body'], true);
@@ -120,7 +120,7 @@ it('návštěvy: proběhlé termíny domluví seed v minulosti, obě Novákové 
         'turn' => [Reply::withToolCall('list_visits', ['name' => 'Nováková']), Reply::withText('Kterou Novákovou myslíš?')],
     ]);
 
-    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['remeslnik-navstevy']])->assertExitCode(3);
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['tradesman-visits']])->assertExitCode(3);
 
     $turns = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN));
     $messages = $turns[1]->messages;

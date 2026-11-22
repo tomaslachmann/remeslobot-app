@@ -54,6 +54,24 @@ final readonly class AlternativeSlots
     }
 
     /**
+     * Jiné volné časy místo termínu `$appointment`, který nevyšel (omluva a otázka řemeslníkovi, #231 část 4): jako
+     * {@see self::for()}, jen bez času, který se kryje s termínem samým. Uvolněný termín čas neblokuje, a zákazníkovi
+     * by se jinak nabídl zpátky čas, který právě nevyšel.
+     *
+     * @return list<TimeRange>
+     */
+    public function instead(Appointment $appointment, int $count = 2): array
+    {
+        $parts = $appointment->parts();
+        $other = array_filter(
+            $this->for($appointment, $count + count($parts)),
+            fn (TimeRange $slot): bool => array_filter($parts, fn (TimeRange $part): bool => $part->intersection($slot) !== null) === [],
+        );
+
+        return array_slice(array_values($other), 0, $count);
+    }
+
+    /**
      * Volné časy člena `$workerUserId` pro termín druhu `$kind`, jehož první část je `$first`:
      * i pro čas, který podržet nešel (nástroj podržení je vrátí modelu, #345).
      *

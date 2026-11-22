@@ -9,12 +9,12 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
-use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Tools\CallRiskTypes;
 use App\Domain\Assistant\Tools\ConditionalOffer;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\HardCap\HardCapReached;
+use App\Domain\Assistant\Tools\InitiatesCustomerMessage;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
@@ -25,7 +25,6 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\TemplateReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
-use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnKey;
@@ -39,7 +38,7 @@ use Carbon\CarbonImmutable;
 
 /**
  * Zpráva zákazníkovi z myšlení `send_customer_template(template_id, claims)` (#227, ADR 0044): zákazník z myšlení
- * dostane zatím (do #1281) jen šablonu z kódu s tvrzeními, ne text modelu. Model vybere šablonu z katalogu ({@see
+ * dostane tímhle nástrojem šablonu z kódu s tvrzeními; vlastní text po kontrole píše `write_customer` (#1281). Model vybere šablonu z katalogu ({@see
  * TemplateOffers}) a dá ID záznamů k tvrzením; tvrzení složí a proti skutečnosti ověří modul šablony ({@see
  * TemplateOffer::claims()}). Jiný vstup (volný text, šablona mimo katalog) odmítne krok brány podle schématu, nástroj
  * to hlídá znovu.
@@ -60,7 +59,7 @@ use Carbon\CarbonImmutable;
  * tvrzení ověří znovu a zpráva odejde s původem `assistant`. Zprávu skládá {@see TemplateDraft} stejně pro provedení,
  * kartu i schválení.
  *
- * Pojistky před odesláním: nejvýš jedna zpráva nebo karta na tah ({@see already()}), ostatní ({@see TemplateGuards})
+ * Pojistky před odesláním ({@see TemplateGuards}): nejvýš jedna zpráva nebo karta na tah, i dohromady s vlastním textem,
  * stejná šablona jednou za den i proti čekající kartě, nic v režimu „mluvím jen já“ (tah smí jen otázku a oznámení
  * řemeslníkovi) a nic nad tvrdým stropem útraty (zakladatel u #196). Nad tvrdým stropem se myslící tah nad zákazníkem
  * nespustí (stráž podnětů) a tahu, který začne nad ním, se nástroj nenabízí ({@see offered()}). Tah, který strop přejde
@@ -71,7 +70,7 @@ use Carbon\CarbonImmutable;
  *
  * @phpstan-import-type Focus from DossierSubject
  */
-final readonly class SendCustomerTemplateTool implements CallRiskTypes, ConditionalOffer, Free
+final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, InitiatesCustomerMessage
 {
     public const string NAME = 'send_customer_template';
 
@@ -81,8 +80,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Conditio
 
     public const string ALREADY_CARD = 'V tomhle zamyšlení už na zprávu zákazníkovi čeká karta u řemeslníka; druhá nevznikne a na totéž se ho znovu neptej.';
 
-    /** TODO(#1281): vlastní text z myšlení po kontrole tvrzení; do té doby se volný text odmítá. */
-    public const string UNKNOWN = 'Takovou šablonu z přemýšlení posílat nejde, nic neodešlo. Vlastní text zákazníkovi z přemýšlení nepíšeš; vyber šablonu z popisu nástroje, nebo se zeptej řemeslníka (ask_for_decision).';
+    public const string UNKNOWN = 'Takovou šablonu z přemýšlení posílat nejde, nic neodešlo. Vyber šablonu z popisu nástroje; zprávu, která zákazníkovi nic nového neslibuje, napiš přes write_customer, jinak se zeptej řemeslníka (ask_for_decision).';
 
     public const string CLAIMS = 'Šablona %s chce tvrzení [%s] s ID záznamu, každé jednou; nic neodešlo.';
 
@@ -91,12 +89,12 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Conditio
     /** Věta karty se zprávou, která čeká na souhlas: ženský, mužský tvar. */
     public const array CARD = ['Zákazníkovi bych poslala tuhle zprávu. Můžu ji poslat?', 'Zákazníkovi bych poslal tuhle zprávu. Můžu ji poslat?'];
 
-    private const string DESCRIPTION = 'Pošle zákazníkovi hotovou zprávu ze šablony; vlastním textem mu z přemýšlení nepíšeš. '
-        .'Vyber šablonu a k tvrzením dej ID záznamu (třeba ID termínu ze složky). Zákazníkovi tak pošleš nejvýš jednu zprávu a tím zamyšlení končí. '
+    private const string DESCRIPTION = 'Pošle zákazníkovi hotovou zprávu ze šablony. '
+        .'Vyber šablonu a k tvrzením dej ID záznamu (třeba ID termínu ze složky). Zákazníkovi tak pošleš nejvýš jednu zprávu (i dohromady s write_customer) a tím zamyšlení končí. '
         .'Šablona, která zákazníkovi něco potvrzuje nebo slibuje, odejde bez ptaní jen v oblasti, kterou ti řemeslník povolil; jinak z ní vznikne karta pro řemeslníka s textem zprávy. Tou se ho už ptáš, na totéž se ho znovu neptej (ani ask_for_decision). '
-        .'Když nesedí žádná šablona, zeptej se řemeslníka (ask_for_decision). Šablony: ';
+        .'Když nesedí žádná šablona a zpráva zákazníkovi nic nového neslibuje, napiš ji přes write_customer; jinak se zeptej řemeslníka (ask_for_decision). Šablony: ';
 
-    public function __construct(private TemplateOffers $offers, private MessageTemplates $templates, private TurnJournal $journal, private CustomerOutbox $outbox, private CustomerPersonas $personas, private TemplateGuards $guards, private TemplateNotice $notice, private TemplateDraft $drafts) {}
+    public function __construct(private TemplateOffers $offers, private MessageTemplates $templates, private CustomerOutbox $outbox, private CustomerPersonas $personas, private TemplateGuards $guards, private TemplateNotice $notice, private TemplateDraft $drafts) {}
 
     public function name(): string
     {
@@ -152,7 +150,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Conditio
             return $parsed;
         }
         [$offer, $ids] = $parsed;
-        $draft = $this->already($turn) ?? CompanyContext::run($turn->companyId, fn (): array|ToolOutcome => $this->draft($turn, $offer, $ids));
+        $draft = $this->guards->already($turn) ?? CompanyContext::run($turn->companyId, fn (): array|ToolOutcome => $this->draft($turn, $offer, $ids));
 
         return $draft instanceof ToolOutcome ? $draft : new Deferral(
             new SubjectRef(RoomSubject::NAME, $draft['room']),
@@ -186,7 +184,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Conditio
         if ($this->outbox->hasMessageIn($turn->companyId, [$key])) {
             return new ToolOutcome(self::QUEUED, notice: $this->notice->resumed($turn, $key), endsTurn: true, noticeAfterHandOver: true);
         }
-        $already = $this->already($turn);
+        $already = $this->guards->already($turn);
         if ($already !== null) {
             return $already;
         }
@@ -207,35 +205,10 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Conditio
         return CompanyContext::run($turn->companyId, fn (): ?string => $this->focus($turn)['room_id'] ?? null);
     }
 
-    /**
-     * Předal už tah zákazníkovi zprávu z tohoto nástroje? Podle kroků s výsledkem bez chyby: ten zapíše jádro až po
-     * předání režimem, takže zprávu, kterou odchozí zprávy odmítly, nepočítá. Tah, který spadl po zařazení zprávy,
-     * volání po obnově provede znovu a výsledek pod klíčem zprávy doplní. Zprávu tah předal, když ji odchozí zprávy
-     * přijaly; jestli opravdu odejde, rozhodnou až ony (strop, okno). Karta „navrhni“ zprávou není: zákazníkovi nic
-     * neodešlo, čeká na řemeslníka (review #1314 L2).
-     */
+    /** Předal tah zákazníkovi zprávu z myšlení? Kartu nepočítá; přes všechny nástroje se zprávou ({@see TemplateGuards::sent()}). */
     public function sent(AssistantTurn $turn): bool
     {
-        return $this->journal->steps($turn)->succeeded(self::NAME) && ! $this->carded($turn);
-    }
-
-    /**
-     * Chyba druhého volání v tahu: tah už zprávu předal, nebo na ni založil kartu (nejvýš jedno na tah); `null`, když
-     * ještě ne. Model se dozví, co z toho, ať kartu nevydává za odeslanou zprávu.
-     */
-    private function already(AssistantTurn $turn): ?ToolOutcome
-    {
-        if (! $this->journal->steps($turn)->succeeded(self::NAME)) {
-            return null;
-        }
-
-        return ToolOutcome::endingError($this->carded($turn) ? self::ALREADY_CARD : self::ALREADY_SENT);
-    }
-
-    /** Založil tah kartu se zprávou zákazníkovi? Jinou kartu `customer_reply` myšlení nezakládá. */
-    private function carded(AssistantTurn $turn): bool
-    {
-        return CompanyContext::run($turn->companyId, fn (): bool => Proposal::query()->where('turn_id', $turn->id)->where('payload->command->type', CustomerReplyCommand::NAME)->exists());
+        return $this->guards->sent($turn);
     }
 
     /**

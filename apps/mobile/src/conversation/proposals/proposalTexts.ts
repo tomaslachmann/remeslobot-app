@@ -24,6 +24,15 @@ export const proposalTexts = {
   openRoom: 'Otevřít místnost',
   /** Místo realizace na kartě (#867), u zakázky termínu i u poptávky: název zakázky a adresa, jak ji dá `roomTexts.site`. */
   jobSite: (job: string, site: string) => `${job}: ${site}`,
+  /**
+   * Karta poptávky (#1199): mezera v adrese a zápis poptávky jako podklad z rozhovoru, ne výrok Báry.
+   * Znění jsou volby agenta, návrh kartu nekreslí; ke kontrole zakladatelem.
+   */
+  enquiry: {
+    noSite: 'Adresa není',
+    fromConversation: 'Podklad z rozhovoru',
+    open: (text: string) => `Co je otevřené: ${text}`,
+  },
   /** Stopa nahrazené otázky, znění z `CONTEXT.md` (Nahrazení otázky). */
   replaced: 'Staženo, nahrazeno novější otázkou.',
   answered: (choice: string) => `Tvoje odpověď: ${choice}`,

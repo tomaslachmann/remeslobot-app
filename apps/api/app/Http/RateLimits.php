@@ -34,6 +34,8 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * Odeslání zprávy na výloze (#751): každá nová cookie je nový zákazník a tah Báry, hlavní brzdou
  * je proto adresa. Formulář čte člověk, odpověď 429 je stránka výlohy, ne odmítnutí přihlášení.
+ *
+ * Portál zákazníka (#34): otevření odkazu podle adresy.
  */
 final class RateLimits
 {
@@ -46,6 +48,8 @@ final class RateLimits
     public const string STOREFRONT_LIVE = 'storefront-live';
 
     public const string STOREFRONT_SEND = 'storefront-send';
+
+    public const string PORTAL = 'portal';
 
     /** Dotazů do registru za minutu na uživatele; seznámení jich potřebuje jednotky. */
     private const int BUSINESS_REGISTER_PER_MINUTE = 20;
@@ -64,6 +68,9 @@ final class RateLimits
 
     /** Zpráv za hodinu z jedné adresy: horní mez pro skript, který si každou minutu počká. Odhad jako výše. */
     private const int STOREFRONT_SEND_PER_ADDRESS_PER_HOUR = 60;
+
+    /** Otevření portálu za minutu z jedné adresy. Token uhodnout nejde (256 bitů), limit šetří databázi. Odhad pro pilot. */
+    private const int PORTAL_PER_ADDRESS_PER_MINUTE = 60;
 
     public static function register(): void
     {
@@ -102,6 +109,8 @@ final class RateLimits
             ),
             self::STOREFRONT_LIVE => fn (Request $request) => self::respond(self::storefrontLive($request)),
             self::STOREFRONT_SEND => fn (Request $request) => array_map(self::respondWithStorefrontPage(...), self::storefrontSend($request)),
+            // Odpověď 429 je obecná stránka chyby: portál čte člověk a o odkazu nic neprozradí.
+            self::PORTAL => fn (Request $request) => Limit::perMinute(self::PORTAL_PER_ADDRESS_PER_MINUTE)->by('portal:address:'.ClientAddress::key($request->ip())),
         ];
     }
 

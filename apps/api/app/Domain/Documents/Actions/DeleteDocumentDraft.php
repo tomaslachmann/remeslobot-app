@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Smaže koncept dokladu i s položkami (ADR 0038: skutečně se maže jen koncept). Koncept číslo z řady
  * nemá, takže smazání v řadě díru nenechá. Vystavený doklad smazat nejde, opravuje se dobropisem
- * (ADR 0003); databázovou pojistku proti smazání vystaveného dokladu přidá #48 část C.
+ * (ADR 0003); smazání vystaveného dokladu odmítne i databáze (trigger `protect_document`).
  */
 final readonly class DeleteDocumentDraft implements CustomerNever, ExpectsVersion, FreeForUser
 {

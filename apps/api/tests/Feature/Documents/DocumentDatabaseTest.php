@@ -26,23 +26,31 @@ it('koncept nemá číslo, řadu ani okamžik vystavení a vystavený doklad má
 
 it('jedno číslo jde v řadě jen jednou', function () {
     $company = Companies::create('Hájek');
-    $first = DocumentDrafts::create($company);
-    DocumentDrafts::issue($company, $first);
-    $second = DocumentDrafts::create($company, job: DocumentDrafts::job($company, '777123457'));
-    DocumentDrafts::issue($company, $second);
+    $series = DocumentDrafts::load($company, DocumentDrafts::issuedWithLine($company))->series_id;
+    $second = DocumentDrafts::create($company);
+    DocumentDrafts::addLine($company, $second);
 
-    expect(fn () => CompanyActions::run($company, new RunStatement('update documents set number = 1 where id = ?', [$second])))
+    expect(fn () => CompanyActions::run($company, new RunStatement('update documents set '.DocumentDrafts::issued(['series_id' => '?', 'number' => '1']).' where id = ?', [$series, $second])))
         ->toThrow(QueryException::class, 'unique constraint');
 });
 
 it('doklad nevezme číslo z řady jiného typu', function () {
     $company = Companies::create('Hájek');
-    $invoice = DocumentDrafts::create($company);
-    $creditNoteSeries = DocumentDrafts::taken($company, CreditNoteType::NAME)['series_id'];
+    $job = DocumentDrafts::job($company);
+    $invoice = DocumentDrafts::create($company, job: $job);
+    DocumentDrafts::issue($company, $invoice);
+    $creditNote = DocumentDrafts::create($company, CreditNoteType::NAME, $job, $invoice);
+    DocumentDrafts::issue($company, $creditNote);
+    $draft = DocumentDrafts::create($company);
+    DocumentDrafts::addLine($company, $draft);
+
+    $series = DocumentDrafts::load($company, $creditNote)->series_id;
+    // Řada dobropisů vydá číslo 2 a vezme si ho koncept faktury.
+    CompanyActions::run($company, new RunStatement('update number_series set next_no = next_no + 1 where id = ?', [$series]));
 
     expect(fn () => CompanyActions::run($company, new RunStatement(
-        "update documents set state = 'issued', series_id = ?, number = 1, issued_at = now() where id = ?",
-        [$creditNoteSeries, $invoice],
+        'update documents set '.DocumentDrafts::issued(['series_id' => '?', 'number' => '2']).' where id = ?',
+        [$series, $draft],
     )))->toThrow(QueryException::class, 'foreign key');
 });
 
@@ -72,7 +80,8 @@ it('položka dokladu drží pořadí, pevný seznam jednotek a původů a vazbu 
     "currency = 'EUR'",
     'unit_price = 9007199254740992',
     'unit_price = -9007199254740992',
-    "price_list_item_id = gen_random_uuid(), origin = 'said'",
+    // Položku ceníku smí nést jen položka z ceníku a položka s řečenou cenou (#1224).
+    "price_list_item_id = gen_random_uuid(), origin = 'measurement'",
 ]);
 
 it('položka dokladu má v dokladu jedinečné pořadí', function () {

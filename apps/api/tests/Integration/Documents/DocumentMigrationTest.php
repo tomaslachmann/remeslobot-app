@@ -31,8 +31,10 @@ it('migrace dokladů se nasadí nad existující firmou a zakázkou bez změny j
 });
 
 it('výčty v CHECKech dokladů se shodují s kódem', function () {
-    // Položka dokladu má stejné původy jako položka nabídky; zápis položek dokladu přidá #48 část B.
+    // Položka dokladu má stejné původy jako položka nabídky.
     expect(CheckConstraints::values('documents_state_check'))->toBe(Document::STATES)
         ->and(CheckConstraints::values('document_lines_origin_check'))->toBe(QuoteLine::ORIGINS)
-        ->and(CheckConstraints::values('document_lines_unit_check'))->toEqualCanonicalizing(Unit::values());
+        ->and(CheckConstraints::values('document_lines_unit_check'))->toEqualCanonicalizing(Unit::values())
+        // Položku ceníku smí nést položka z ceníku a položka s řečenou cenou (#1224).
+        ->and(CheckConstraints::values('document_lines_price_list_item_check'))->toBe(['price_list', 'said']);
 });

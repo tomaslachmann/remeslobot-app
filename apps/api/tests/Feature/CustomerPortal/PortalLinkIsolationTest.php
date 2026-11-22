@@ -1,9 +1,9 @@
 <?php
 
 use App\Domain\Company\Company;
-use App\Domain\Portal\Actions\RevokePortalLink;
-use App\Domain\Portal\Internal\Actions\IssuePortalLink;
-use App\Domain\Portal\PortalLinks;
+use App\Domain\CustomerPortal\Actions\RevokePortalLink;
+use App\Domain\CustomerPortal\Internal\Actions\IssuePortalLink;
+use App\Domain\CustomerPortal\PortalLinks;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;

@@ -4,7 +4,9 @@ status: accepted
 
 # Odkaz do portálu je náhodný token vázaný na zakázku a příjemce
 
-Realizace ADR 0005 pro #34. Vychází z návrhu `docs/fable/adr-navrhy/0021-odkaz-do-portalu.md`; jako technický návrh realizace ho přijal orchestrátor 22. 11. 2026. Části návrhu, které #34 neřeší, jsou níž jako zatím neřešené, ne jako přijaté.
+Realizace ADR 0005 pro #34 v modulu `App\Domain\CustomerPortal` (CONTEXT: Portál). Vychází z návrhu `docs/fable/adr-navrhy/0021-odkaz-do-portalu.md`; jako technický návrh realizace ho přijal orchestrátor 22. 11. 2026. Části návrhu, které #34 neřeší, jsou níž jako zatím neřešené, ne jako přijaté.
+
+Odchylky od návrhu 0021 přijal zakladatel 22. 11. 2026 (komentář v #34): token se nevyměňuje za relaci v cookie a ověřuje se při každém požadavku; portál jedná jako `Actor::customerLink` se stropem na zákazníka a zakázku drží stránky portálu; hlídání zakázky v jádru akcí doplní #35. Třídy rizika `IssuePortalLink` a `RevokePortalLink` schválil zakladatel týž den.
 
 ## Rozhodnutí
 
@@ -29,5 +31,5 @@ Realizace ADR 0005 pro #34. Vychází z návrhu `docs/fable/adr-navrhy/0021-odka
 - Událost „zákazník otevřel“: #278.
 - Výměna tokenu za krátkou portálovou relaci v samostatné cookie (návrh 0021): není. Token je v cestě každého požadavku a ověřuje se pokaždé, takže odvolání platí hned.
 - Vydání a odvolání odkazu z mobilu a nástrojem parťáka: akce existují, API ani nástroj zatím ne.
-- Zakázka odkazu v `Actions::run`: strop hlídá zákazníka, ne zakázku. Druhou zakázku téhož zákazníka drží mimo dosah jen stránky portálu.
+- Zakázka odkazu v `Actions::run`: strop hlídá zákazníka, ne zakázku. Druhou zakázku téhož zákazníka drží mimo dosah jen stránky portálu; hlídání zakázky v jádru akcí doplní #35.
 - Kontaktní osoba a termíny: modul strany termínů (`CustomerLinkParty`) pouští jen zákazníka zakázky; kontaktní osobu doplní #35.

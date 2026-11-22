@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Portal\Internal\Actions;
+namespace App\Domain\CustomerPortal\Internal\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
@@ -9,12 +9,12 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\CustomerPortal\Events\PortalLinkIssued;
+use App\Domain\CustomerPortal\PortalLink;
+use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Merge\UnmergedPerson;
-use App\Domain\Portal\Events\PortalLinkIssued;
-use App\Domain\Portal\PortalLink;
-use App\Domain\Portal\PortalLinks;
 
 /**
  * Založí odkaz do portálu zakázky pro jejího zákazníka nebo kontaktní osobu. Nese jen otisk

@@ -1,18 +1,18 @@
 <?php
 
-namespace App\Domain\Portal;
+namespace App\Domain\CustomerPortal;
 
+use App\Domain\CustomerPortal\Events\PortalLinkIssued;
+use App\Domain\CustomerPortal\Events\PortalLinkRevoked;
+use App\Domain\CustomerPortal\PersonMerge\PortalLinksMergeStep;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
-use App\Domain\Portal\Events\PortalLinkIssued;
-use App\Domain\Portal\Events\PortalLinkRevoked;
-use App\Domain\Portal\PersonMerge\PortalLinksMergeStep;
 use Illuminate\Support\ServiceProvider;
 
 /**
  * Modul portálu (CONTEXT: Portál): odkazy do portálu, jejich události a krok sloučení lidí.
  */
-final class PortalServiceProvider extends ServiceProvider
+final class CustomerPortalServiceProvider extends ServiceProvider
 {
     public function register(): void
     {

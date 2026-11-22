@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Portal\PersonMerge;
+namespace App\Domain\CustomerPortal\PersonMerge;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\People\Merge\MergeStep;

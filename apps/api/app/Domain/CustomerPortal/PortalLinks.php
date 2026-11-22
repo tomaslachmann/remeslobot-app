@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Portal;
+namespace App\Domain\CustomerPortal;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
@@ -8,11 +8,11 @@ use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\Verdict;
+use App\Domain\CustomerPortal\Actions\RevokePortalLink;
+use App\Domain\CustomerPortal\Internal\Actions\IssuePortalLink;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobStatusPolicy;
-use App\Domain\Portal\Actions\RevokePortalLink;
-use App\Domain\Portal\Internal\Actions\IssuePortalLink;
 use App\Support\Random\RandomToken;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -90,6 +90,9 @@ final readonly class PortalLinks
      * (`outside_ceiling_scope`); pravidla, ceník a data lidí odmítne třída rizika
      * (`forbidden_for_customer`). Zakázku odkazu drží stránky portálu: berou ji z odkazu, nikdy
      * ze vstupu. Volá se v `CompanyContext::run` firmy odkazu.
+     *
+     * TODO(#35): stránka bere zakázku a agregát jen z odkazu a strop zakázku nehlídá; kontaktní
+     * osoba zakázky by přes `Actions::run` dosáhla na jinou zakázku téhož zákazníka.
      */
     public function actor(PortalLink $link): Actor
     {

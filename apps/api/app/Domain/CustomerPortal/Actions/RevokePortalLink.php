@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Portal\Actions;
+namespace App\Domain\CustomerPortal\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
@@ -9,9 +9,9 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\CustomerPortal\Events\PortalLinkRevoked;
+use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\Jobs\JobCustomer;
-use App\Domain\Portal\Events\PortalLinkRevoked;
-use App\Domain\Portal\PortalLink;
 
 /**
  * Odvolá odkaz do portálu: od té chvíle ukáže stránku s výzvou napsat řemeslníkovi. Odvolání

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Portal;
+namespace App\Domain\CustomerPortal;
 
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobContact;

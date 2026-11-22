@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Portal\Events;
+namespace App\Domain\CustomerPortal\Events;
 
 use App\Domain\Events\EventType;
 use App\Domain\Events\LinksAggregates;

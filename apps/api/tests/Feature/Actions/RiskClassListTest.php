@@ -87,6 +87,10 @@ function approvedActionClasses(): array
         'App\Domain\Conversation\Actions\MarkSeen' => ['customer_never', 'free'],
         // Rezervace pokusu o větu o změnách (#461): jako její uložení.
         'App\Domain\Conversation\Actions\ReserveChangeSentence' => ['customer_never', 'free'],
+        // Odkaz do portálu (#34): dává přístup k zakázce, parťák ho bez povolení jen navrhne a zákazník ho
+        // nevydá ani neodvolá (ani přes text zprávy); zařazení schválil zakladatel 22. 11. 2026 (komentář v #34).
+        'App\Domain\CustomerPortal\Actions\RevokePortalLink' => $settings,
+        'App\Domain\CustomerPortal\Internal\Actions\IssuePortalLink' => $settings,
         // Ukázkový kalendář pro demo:seed (#603): jako nastavení kalendáře; zapisuje jen systém.
         'App\Domain\Demo\Calendar\RecordDemoCalendar' => $settings,
         // Diktát (#268): krystalizace bloku je volná jako záznam rozhovoru, zákazník do ní nesahá.
@@ -141,10 +145,6 @@ function approvedActionClasses(): array
         'App\Domain\People\Actions\SetContactRefusal' => $free,
         // Mluvím jen já (#182): mění samostatnost parťáka, parťák ji jen navrhne.
         'App\Domain\People\Actions\SetReplyMode' => $always,
-        // Odkaz do portálu (#34): dává přístup k zakázce, parťák ho bez povolení jen navrhne a zákazník ho
-        // nevydá ani neodvolá (ani přes text zprávy); zařazení čeká na schválení zakladatele (tělo PR).
-        'App\Domain\Portal\Actions\RevokePortalLink' => $settings,
-        'App\Domain\Portal\Internal\Actions\IssuePortalLink' => $settings,
         // Ceník (#25): přidání je nepotvrzené, bez dopadu ven; potvrzení a změna ceny jsou změna ceníku s podpisem.
         'App\Domain\PriceList\Actions\AddPriceListItem' => $people,
         'App\Domain\PriceList\Actions\ChangePriceListItemPrice' => $settings,

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Portal\Events;
+namespace App\Domain\CustomerPortal\Events;
 
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;

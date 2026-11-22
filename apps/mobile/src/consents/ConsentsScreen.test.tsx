@@ -67,10 +67,12 @@ async function acceptAll(screen: TestInstance) {
   for (const label of consentLabels) await tap(byLabel(screen, label));
 }
 
-it('rod je skupina dvou voleb „Pan“ a „Paní“, na začátku není vybraná žádná', async () => {
+it('rod je skupina dvou voleb „Pan“ a „Paní“, na začátku není vybraná žádná a čtečka otázku řekne jednou', async () => {
   const { screen } = await registering();
 
-  expect(visibleToReaderOf(screen).find((node) => node.props.accessibilityRole === 'radiogroup')?.props.accessibilityLabel).toBe('Pan, nebo paní?');
+  // Otázku čtečka přečte jednou, jako popisek skupiny; viditelný nadpis je před ní skrytý.
+  const question = visibleToReaderOf(screen).filter((node) => node.props.accessibilityLabel === 'Pan, nebo paní?' || node.children.includes('Pan, nebo paní?'));
+  expect(question.map((node) => node.props.accessibilityRole)).toEqual(['radiogroup']);
   expect(genderOptions(screen).map((option) => [option.props.accessibilityLabel, option.props.accessibilityState.checked])).toEqual([
     ['Pan', false],
     ['Paní', false],

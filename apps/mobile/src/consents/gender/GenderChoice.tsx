@@ -22,7 +22,10 @@ type Props = { value: RegistrationGender | null; onChange: (gender: Registration
 export function GenderChoice({ value, onChange }: Props) {
   return (
     <View style={styles.choice}>
-      <Text style={styles.label}>{genderChoiceTexts.label}</Text>
+      {/* Otázku čtečka přečte jako popisek skupiny; viditelný nadpis by ji řekl podruhé. */}
+      <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.label}>
+        {genderChoiceTexts.label}
+      </Text>
       <Segment label={genderChoiceTexts.label} options={genderChoiceTexts.options} value={value} onChange={onChange} />
       <Text style={styles.hint}>{genderChoiceTexts.hint}</Text>
     </View>

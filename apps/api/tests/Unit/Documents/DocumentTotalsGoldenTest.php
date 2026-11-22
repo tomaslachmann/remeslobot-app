@@ -14,7 +14,7 @@ it('spočítá golden fixture na haléř', function (array $case) {
     expect(GoldenTotals::compute($case['input'])->toArray())->toBe($case['expected']);
 })->with('golden');
 
-it('má případy schválené tabulky, změnu sazby z obou stran a rozpočet DPH na položky', function () {
+it('má případy schválené tabulky, změnu sazby z obou stran a rozdělení DPH na položky', function () {
     $cases = array_map(fn (array $case) => $case['case'], GoldenTotals::all());
     sort($cases);
 
@@ -24,6 +24,7 @@ it('má případy schválené tabulky, změnu sazby z obou stran a rozpočet DPH
         'neplátce',
         'plátce, ceny bez DPH',
         'plátce, ceny s DPH',
+        'plátce, ceny s DPH, víc položek a sleva',
         'plátce, víc položek v sazbě 21 % a 12 %',
         'změna sazby, DUZP po změně',
         'změna sazby, DUZP před změnou',

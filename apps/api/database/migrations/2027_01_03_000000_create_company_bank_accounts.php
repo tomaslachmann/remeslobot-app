@@ -10,6 +10,9 @@ use Illuminate\Support\Facades\Schema;
  * Bankovní účty firmy (#271, rozhodnutí zakladatele 22. 11. 2026): firma jich může mít víc a nejvýš jeden je
  * výchozí. Řemeslník zadá české číslo účtu, IBAN se dopočítá a databáze hlídá, že k číslu patří. Unikát
  * `(company_id, id)` je cíl složených cizích klíčů; zapisuje se jen akcí v `Actions::run` (RLS).
+ *
+ * Kontrolní číslice IBAN (modulo 97) CHECK nehlídá, v SQL je to drahé: dopočítává je `Iban::compose` a IBAN se
+ * jinak než přes akci `AddBankAccount` nezapisuje.
  */
 return new class extends Migration
 {

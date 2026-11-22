@@ -39,7 +39,9 @@ final readonly class CzechAccountNumber
         }
         $prefix = ltrim($parts[1], '0');
         $number = ltrim($parts[2], '0');
-        if (strlen($number) < 2 || ! self::checks($prefix) || ! self::checks($number)) {
+        // Číslo ze samých nul modulo 11 projde, proto ho odmítne zvlášť. Jedna platná číslice modulo 11 neprojde
+        // nikdy (váhy do 10, číslice do 9), takže mez „aspoň 2 platné číslice“ z vyhlášky drží i bez další kontroly.
+        if ($number === '' || ! self::checks($prefix) || ! self::checks($number)) {
             throw InvalidAccountNumber::create();
         }
         $bban = $parts[3].str_pad($prefix, 6, '0', STR_PAD_LEFT).str_pad($number, 10, '0', STR_PAD_LEFT);

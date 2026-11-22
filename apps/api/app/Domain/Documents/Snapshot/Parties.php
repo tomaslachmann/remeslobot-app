@@ -24,7 +24,9 @@ final class Parties
      * účtem (`null`, dokud firma žádný nemá). Účet je ve snapshotu, a tak i v pečeti dokladu.
      *
      * TODO(#271): jiný účet u jedné faktury (diktátem nebo na kartě) a odmítnutí bezhotovostního dokladu bez účtu
-     * přijdou se splatností a způsobem platby ve snapshotu vystavení.
+     * přijdou se splatností a způsobem platby ve snapshotu vystavení. Zvolený účet (IBAN) pak musí být v obsahu
+     * dokladu, v otisku náhledu (`DocumentContent::digest()`) a tím i v `IssueDocument::signedMessage()`: dnes se
+     * výchozí účet čte až při vystavení, takže jeho změnu mezi náhledem a vystavením podpis nechytí.
      *
      * @return array{name: string, ico: string|null, dic: string|null, vat_payer: bool, address: array{street: string|null, building_number: string|null, city: string|null, postal_code: string|null, country: string|null}, bank_account: array{number: string, iban: string}|null}
      */

@@ -12,6 +12,7 @@ const meOr = (reply: (request: Recorded) => { status: number; body?: unknown } |
   request.path === '/me' ? { status: 200, body: me } : reply(request);
 const key = () => requestKey(() => 'tap-1');
 const registration: Registration = {
+  gender: 'male',
   consents: [
     { name: 'terms', version: '2026-11-03.1', hash: 'a'.repeat(64) },
     { name: 'ai_assistant', version: '2026-11-03.1', hash: 'b'.repeat(64) },

@@ -85,7 +85,8 @@ function contentFace(payload: QuestionPayload, references: QuestionReferences, r
 
 /**
  * Otázka: možnosti z výpisu podle obsahu. Pole pro odpověď vlastními slovy (`free_text_field`) karta
- * nemá, formulář do bloku nepatří (7j); hotové odpovědi obsahu (`written`) jsou bubliny za možnostmi,
+ * nemá, formulář do bloku nepatří (7j): vlastní slova jdou z lišty rozhovoru ke kartě, kterou řemeslník
+ * ťuknutím připojil k odpovědi (`useCardReply`, #1084). Hotové odpovědi obsahu (`written`) jsou bubliny za možnostmi,
  * jen když server odpověď vlastními slovy bere. Bez karty není pod čím stát schválení, je z něj
  * první odpověď.
  */

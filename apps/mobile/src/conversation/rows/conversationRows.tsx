@@ -10,7 +10,7 @@ import { BlockView, isKnownBlock } from '@/conversation/blocks/conversationBlock
 import { conversationTexts } from '@/conversation/conversationTexts';
 import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
 import type { ConversationDay, ConversationEntry } from '@/conversation/conversationSource';
-import { isKnownProposal, ProposalCard, type CardAnchor } from '@/conversation/proposals/conversationProposals';
+import { isKnownProposal, ProposalCard, type CardAnchor, type CardReplyAttachment } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { supersededTraces, type SupersededTraceRow } from '@/conversation/proposals/superseded/supersededTraces';
@@ -80,6 +80,8 @@ export type RowActions = {
   readonly anchorCard: (key: string) => Ref<CardAnchor>;
   /** Rod toho, kdo rozhovor čte: karty návrhů mluví o něm v jeho rodě (#992). */
   readonly reader: ReaderGender;
+  /** Připojení karty návrhu k odpovědi z lišty (7j): co napíšeš, patří jí. */
+  readonly replyAttachment: (proposal: OpenProposal) => CardReplyAttachment;
 };
 
 type RowView<View extends ConversationRow['view']> = (row: Extract<ConversationRow, { view: View }>, speaking: boolean, actions: RowActions) => ReactElement;
@@ -101,8 +103,8 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
   block: ({ block, today, fresh }, _speaking, { openSection, openPerson }) => (
     <BlockView block={block} today={today} openSection={openSection} openPerson={openPerson} arriving={fresh} />
   ),
-  proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard, reader }) => (
-    <ProposalCard proposal={proposal} state={proposals.stateOf(proposal.id)} arriving={fresh} onChoose={proposals.choose} onOpenRoom={openRoom} anchor={anchorCard(key)} reader={reader} />
+  proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard, reader, replyAttachment }) => (
+    <ProposalCard proposal={proposal} state={proposals.stateOf(proposal.id)} arriving={fresh} onChoose={proposals.choose} onOpenRoom={openRoom} anchor={anchorCard(key)} reader={reader} reply={replyAttachment(proposal)} />
   ),
   supersededTrace: () => <Widget kind="trace" content={{ text: proposalTexts.replaced }} />,
 };

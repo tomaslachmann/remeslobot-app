@@ -145,7 +145,7 @@ final readonly class TurnSteps
 
     /**
      * Kolik provedených volání nástroje `$toolName` skončilo v tahu chybou. Volání, ke kterému se nástroj
-     * nedostal (brána ho odmítla), pokus nespotřebuje, to hlídá rada k počtu volání ({@see countedCalls()}).
+     * nedostal (brána ho odmítla), pokus nespotřebuje; počítá se do rady ({@see countedCalls()}) a tah zastaví až pojistka kol (`TurnRounds`).
      */
     public function failedCalls(string $toolName, GateDecisions $decisions): int
     {

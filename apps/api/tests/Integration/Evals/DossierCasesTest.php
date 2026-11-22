@@ -54,8 +54,9 @@ function collisionProposal(bool $keepsOwn): Closure
 {
     return function (Prompt $prompt) use ($keepsOwn): Reply {
         // ID jsou strukturovaná data složky (JSON), ne přirozený jazyk.
-        preg_match('/"id":"([0-9a-f-]{36})","state":"awaiting_tradesman".{0,400}?"collides_with":\[\{"id":"([0-9a-f-]{36})"/s', $prompt->system."\n".Turns::inputsOf($prompt), $ids);
-        [, $own, $other] = $ids + [null, 'chybí', 'chybí'];
+        $found = preg_match('/"id":"([0-9a-f-]{36})","state":"awaiting_tradesman".{0,400}?"collides_with":\[\{"id":"([0-9a-f-]{36})"/s', $prompt->system."\n".Turns::inputsOf($prompt), $ids);
+        // Bez ID ve složce nemá skript co navrhnout: selže nahlas, ne až na nesouvisejícím výsledku nástroje (review #1325 L6).
+        [, $own, $other] = $found === 1 ? $ids : throw new LogicException('Složka v promptu nenese čekající termín s collides_with, ID termínů srážky skript nenajde.');
 
         return Reply::withToolCall(ProposeCollisionResolutionTool::NAME, [
             'appointment_id' => $keepsOwn ? $own : $other, 'other_appointment_id' => $keepsOwn ? $other : $own, 'reason' => 'Nováková byla první, Dvořák může v pátek.',

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Appointments\Appointments as DomainAppointments;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
@@ -25,6 +26,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Proposals;
+use Tests\Support\Risk\GateCeiling;
 use Tests\Support\Risk\GrantedAreas;
 
 /*
@@ -41,7 +43,7 @@ use Tests\Support\Risk\GrantedAreas;
  * | krok Hlídače nebo tahu řemeslníka (klíč jejich tahu) nad touž místností hned po tahu zákazníka | podnět budí hned |
  * | tah zákazníka podrží termín, pak řemeslník podrží jiný a časovač vyvolá `hold_expiring` | podnět z časovače budí hned |
  * | tah zákazníka podrží čas, který už čeká pro jiného zákazníka (srážka, #352 D3) | podnět ze srážky budí hned |
- * | nabídka ve srážce s podržením parťáka s povolením se blíží konci (`hold_expiring`, #352 D2 a D6) | podnět budí hned, ještě před uvolněním |
+ * | nabídka parťáka s povolením, pak podržení B parťákem s povolením (srážka, #352 D6); nabídka se blíží konci (`hold_expiring`, D2) | podnět budí hned, ještě před uvolněním |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -197,9 +199,13 @@ it('srážka z tahu zákazníka budí hned: řešení navrhne myšlení (#352, D
         ->and(customerStepWatcherJobs($this->scene->company))->toContain($room);
 });
 
-it('nabídka ve srážce s podržením se blíží konci: hold_expiring probudí myšlení hned, dřív než se uvolní (#352, D2 a D6)', function () {
+it('nabídka parťáka s povolením a pak podržení B na stejný čas (D6): hold_expiring nabídky probudí myšlení hned, dřív než se uvolní (#352, D2)', function () {
     $other = $this->scene->otherCustomer();
-    $offer = $other->held($other->tradesman(), Appointments::slot('2026-11-12 09:00'));
+    // Parťák s povolením oblasti nabídne druhému zákazníkovi jiný čas jeho podržení: nabídka čeká na zákazníka.
+    $offer = $other->held($other->customer(), Appointments::slot('2026-11-13 09:00'));
+    GrantedAreas::install(true);
+    Appointments::ok($other->propose(GateCeiling::under($other->assistant(), ProposeAppointmentTime::class, $other->customerId), $offer, Appointments::slot('2026-11-12 09:00')));
+    expect(CompanyContext::run($this->scene->company->id, fn () => DB::table('appointments')->where('id', $offer)->value('proposed_by')))->toBe('assistant');
     GrantedAreas::install(true);
     customerStepHold($this->scene);
     $otherRoom = HoldTurns::room($other);

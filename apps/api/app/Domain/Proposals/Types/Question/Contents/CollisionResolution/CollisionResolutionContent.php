@@ -4,7 +4,9 @@ namespace App\Domain\Proposals\Types\Question\Contents\CollisionResolution;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Commands\ProposeAppointmentTime\ProposeAppointmentTimeCommand;
 use App\Domain\Proposals\Commands\StepwiseCommand;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -38,12 +40,12 @@ final readonly class CollisionResolutionContent extends QuestionContentModule
     private const string DECLINE = 'decline';
 
     /** Příkazy, které strany srážky vyrábějí: potvrzení podržení, ztráta srážky, stažení nabídky, jiný čas. */
-    public const array STEP_COMMANDS = ['confirm_appointment', 'release_lost_collision', 'release_appointment', 'propose_appointment_time'];
+    public const array STEP_COMMANDS = ['confirm_appointment', 'release_lost_collision', 'release_appointment', ProposeAppointmentTimeCommand::NAME];
 
     /** Řetěz dvou kroků příkazu. */
-    private const string CHAIN = 'chain';
+    private const string CHAIN = ChainCommand::NAME;
 
-    public function __construct(private DeferredCommands $commands) {}
+    public function __construct(private DeferredCommands $commands, private PendingResolutions $pending) {}
 
     public function name(): string
     {
@@ -118,6 +120,8 @@ final readonly class CollisionResolutionContent extends QuestionContentModule
         foreach ($command instanceof StepwiseCommand ? $command->steps($call->input) : [$call] as $step) {
             self::checkStep($step, $versions, $code);
         }
+        // K jedné srážce jedna karta i při souběhu dvou myslících tahů (review #1322 kolo 2, L2).
+        $this->pending->requireNoneLocked(...array_keys($versions));
     }
 
     /**

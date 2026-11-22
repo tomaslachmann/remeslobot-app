@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
@@ -63,9 +64,10 @@ final readonly class CustomerStop
     /**
      * Dohoda „nikdy nezahajuj“ pro zákazníka místnosti (#260). Týká se jen zprávy, kterou parťák zahajuje: té, kterou
      * počítá strop zahajovaných zpráv ({@see MessageOrigin::countsTowardLimit()}); odpověď, předání a zprávu řemeslníka
-     * nedrží. Oblast zprávy je oblast její šablony (`$template`, {@see TemplateArea}); zpráva bez šablony (vlastní text
-     * po kontrole), neutrální šablona a šablona, kterou registr nezná (zpráva zařazená před jejím odebráním), oblast
-     * nemají: drží je jen dohoda bez oblasti a převzetí kvůli nim nespadne.
+     * nedrží. Oblast zprávy je téma její šablony (`$template`, {@see MessageTemplate::topic()}, {@see TemplateArea}).
+     * Zprávu bez známé oblasti (vlastní text po kontrole, šablona bez tématu, šablona, kterou registr nezná) drží každý
+     * zákaz (orchestrátor 22. 11. 2026: „Při pochybnosti se zpráva zastaví“); převzetí kvůli neznámé šabloně nespadne.
+     * TODO(#260): oblast, kterou u vlastního textu označí Bára (zakladatel 22. 11. 2026: „Bára oblast označí“).
      *
      * @throws ModelNotFoundException
      */
@@ -74,7 +76,7 @@ final readonly class CustomerStop
         if (! $origin->countsTowardLimit()) {
             return null;
         }
-        $area = $template === null ? null : app(MessageTemplates::class)->find($template)?->area();
+        $area = $template === null ? null : app(MessageTemplates::class)->find($template)?->topic();
         $forbidding = app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer(RoomCustomer::person($roomId)), $area === null ? null : (new $area)->name());
 
         return $forbidding === null ? null : new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$forbidding->sentence}", $forbidding->sentence);

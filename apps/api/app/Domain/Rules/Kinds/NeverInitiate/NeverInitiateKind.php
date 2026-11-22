@@ -25,6 +25,12 @@ use App\Domain\Rules\Scopes\Role\RoleScopeType;
  * dohodu na zprávy té oblasti („Tchánovi nikdy nepřipomínej“ = oblast zpráv); bez něj platí pro každou zahajovanou
  * zprávu. Která dohoda pro zprávu rozhodne, říká {@see NeverInitiateRules}; vynucuje ji zastavení zprávy podle
  * zákazníka (`CustomerStop`, kód `agreement_forbids`) při zařazení, převzetí i v pojistce myšlení.
+ *
+ * TODO(#260): rozsah zakázky a skupiny se zatím nevynucuje (cíl zprávy je zákazník s rolemi, část b2); cesta zápisu
+ * (část b3, `propose_rule`) je do té doby nesmí nabízet (orchestrátor 22. 11. 2026). Zakladatel 22. 11. 2026: zákazy
+ * různých oblastí na stejném rozsahu platí vedle sebe; TODO(#260): `EXCLUDE` (`rule_versions_enforced_overlap`) má
+ * u `never_initiate` brát v úvahu oblast.
+ * TODO(#260): oblasti brát z registru oblastí bez závislosti Rules na Rooms (review #1398 L2).
  */
 final readonly class NeverInitiateKind implements RuleKind
 {

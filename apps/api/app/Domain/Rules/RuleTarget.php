@@ -33,7 +33,8 @@ final readonly class RuleTarget
 
     /**
      * Cíl pro zákazníka `$person` s jeho rolemi; bez člověka (skryté číslo) platí jen dohody firmy.
-     * TODO(#260): skupiny (část b2), pak sem přejdou i cíle složky a dohod v tahu zákazníka, které role skládají samy.
+     * TODO(#260): skupiny (část b2); pak sem přejdou i cíle, které role skládají samy (`RoomDossier`, `JobDossier`,
+     * `CustomerAgreements`).
      */
     public static function forCustomer(?Person $person): self
     {

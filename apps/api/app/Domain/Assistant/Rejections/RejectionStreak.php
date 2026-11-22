@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Rejections;
 
+use App\Domain\Assistant\Context\Dossier\Cards\SettledCards;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Events\ProposalSettled;
@@ -28,17 +29,13 @@ final readonly class RejectionStreak
     /** Český popis druhu návrhu `$proposal` pro řemeslníka, nebo `null`, když ho druh nemá. */
     public function labelOf(Proposal $proposal): ?string
     {
-        $type = $this->types->find($proposal->type);
-
-        return $type instanceof KindedType ? $type->kindLabel($proposal) : null;
+        return $this->types->kindLabelOf($proposal);
     }
 
     /** Druh návrhu `$proposal`, nebo `null`, když druh nemá. */
     public function kindOf(Proposal $proposal): ?string
     {
-        $type = $this->types->find($proposal->type);
-
-        return $type instanceof KindedType ? $type->kind($proposal) : null;
+        return $this->types->kindOf($proposal);
     }
 
     /**
@@ -49,11 +46,10 @@ final readonly class RejectionStreak
      */
     public function of(Proposal $anchor, StoredEvent $settled, string $kind): int
     {
-        $decided = Proposal::query()
-            ->where('type', $anchor->type)->where('subject_type', $anchor->subject_type)
-            ->whereIn('subject_id', $this->merged->mergedIds(new SubjectRef($anchor->subject_type, $anchor->subject_id)))
-            ->whereIn('outcome', [SettlementOutcome::Approved, SettlementOutcome::Declined])
-            ->orderByDesc('settled_at')->orderByDesc('id')->limit(self::LOOKBACK)->get()->keyBy('id');
+        $subject = new SubjectRef($anchor->subject_type, $anchor->subject_id);
+        $decided = SettledCards::ofSubject($subject, $this->merged->mergedIds($subject))
+            ->where('type', $anchor->type)->whereIn('outcome', [SettlementOutcome::Approved, SettlementOutcome::Declined])
+            ->limit(self::LOOKBACK)->get()->keyBy('id');
         $seqs = array_map(fn (StoredEvent $event) => $event->seq, $this->log->latestOf(ProposalSettled::class, array_values(array_map(strval(...), $decided->keys()->all()))));
         $upTo = $decided->filter(fn (Proposal $proposal) => ($seqs[$proposal->id] ?? PHP_INT_MAX) <= $settled->seq)
             ->sortByDesc(fn (Proposal $proposal) => $seqs[$proposal->id] ?? PHP_INT_MAX);

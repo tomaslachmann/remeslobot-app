@@ -352,6 +352,532 @@
                 }
             }
         },
+        "/companies/{company}/contacts/privacy": {
+            "put": {
+                "operationId": "contacts.privacy",
+                "description": "Opakov\u00e1n\u00ed se stejn\u00fdm `Idempotency-Key` po pozd\u011bj\u0161\u00ed synchronizaci kontakt\u016f vr\u00e1t\u00ed 422\n`idempotency_key_reused`: zm\u011bna u\u017e prob\u011bhla (vstup se vypr\u00e1zdnil), telefon jen na\u010dte stav.",
+                "summary": "V\u00fdslovn\u011b ozna\u010d\u00ed vlastn\u00ed kontakt jako soukrom\u00fd, nebo ozna\u010den\u00ed zru\u0161\u00ed.\nHMAC m\u00e1 stejn\u00fd kl\u00ed\u010d jako synchronizace; samotn\u00fd sync soukrom\u00fd kontakt nikdy nevytvo\u0159\u00ed",
+                "tags": [
+                    "Contact"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "hmac": {
+                                        "type": "string",
+                                        "pattern": "^[a-f0-9]{64}$"
+                                    },
+                                    "private": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "hmac",
+                                    "private"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "private": {
+                                            "type": "boolean"
+                                        },
+                                        "version": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "private",
+                                        "version"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/contacts/questions": {
+            "get": {
+                "operationId": "contacts.questions",
+                "summary": "Jednor\u00e1zov\u00e9 ot\u00e1zky p\u0159ihl\u00e1\u0161en\u00e9ho \u010dlena; \u010d\u00edsla ani hashe koleg\u016f se nevracej\u00ed",
+                "tags": [
+                    "Contact"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "questions": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "person_id": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "person_id"
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "questions"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/companies/{company}/contacts/questions/{person}": {
+            "put": {
+                "operationId": "contacts.answer",
+                "description": "Opakov\u00e1n\u00ed se stejn\u00fdm `Idempotency-Key` po pozd\u011bj\u0161\u00ed synchronizaci kontakt\u016f vr\u00e1t\u00ed 422\n`idempotency_key_reused`: zm\u011bna u\u017e prob\u011bhla (vstup se vypr\u00e1zdnil), telefon jen na\u010dte stav.",
+                "summary": "Je soukrom\u00fd \u010dlov\u011bk sou\u010dasn\u011b z\u00e1kazn\u00edk? true = pro pr\u00e1ci, false = soukrom\u00fd i jako z\u00e1kazn\u00edk.\nOdpov\u011b\u010f plat\u00ed pro \u010dlov\u011bka (v\u0161echna jeho \u010d\u00edsla), ot\u00e1zka se u\u017e neopakuje",
+                "tags": [
+                    "Contact"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "person",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "use_for_work": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "use_for_work"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "use_for_work": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "use_for_work"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/contacts/key": {
+            "get": {
+                "operationId": "contacts.key",
+                "summary": "Odvozen\u00fd kl\u00ed\u010d pouze p\u0159ihl\u00e1\u0161en\u00e9ho \u010dlena t\u00e9to firmy.\nTelefon dek\u00f3duje hex na 32 bajt\u016f a po\u010d\u00edt\u00e1 HMAC-SHA256 nad UTF-8 E.164.\nNormalizace odpov\u00edd\u00e1 serverov\u00e9mu registru IdentifierTypes (region firmy, v\u00fdchoz\u00ed CZ)",
+                "tags": [
+                    "Contact"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "key_hex": {
+                                            "type": "string"
+                                        },
+                                        "algorithm": {
+                                            "type": "string",
+                                            "const": "HMAC-SHA256"
+                                        }
+                                    },
+                                    "required": [
+                                        "key_hex",
+                                        "algorithm"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/companies/{company}/contacts": {
+            "get": {
+                "operationId": "contacts.state",
+                "tags": [
+                    "Contact"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "access": {
+                                            "type": "string",
+                                            "enum": [
+                                                "all",
+                                                "limited",
+                                                "none"
+                                            ]
+                                        },
+                                        "version": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "access",
+                                        "version"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "operationId": "contacts.sync",
+                "summary": "Rozd\u00edly kontakt\u016f: jen 64 mal\u00fdch hex znak\u016f HMAC, nikdy \u010d\u00edsla ani jm\u00e9na.\n`none` sma\u017ee v\u0161echny hashe a historick\u00e9 vstupy synchronizace tohoto \u010dlena.\nP\u0159echod all -> limited vypr\u00e1zdn\u00ed star\u00fd seznam; added mus\u00ed obsahovat cel\u00fd sd\u00edlen\u00fd v\u00fdb\u011br.\nP\u0159i 409 na\u010dti stav a po\u0161li cel\u00fd aktu\u00e1ln\u00ed seznam s reset=true a nov\u00fdm kl\u00ed\u010dem idempotence",
+                "tags": [
+                    "Contact"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "access": {
+                                        "type": "string",
+                                        "enum": [
+                                            "all",
+                                            "limited",
+                                            "none"
+                                        ]
+                                    },
+                                    "added": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "pattern": "^[a-f0-9]{64}$"
+                                        },
+                                        "maxItems": 10000
+                                    },
+                                    "removed": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "pattern": "^[a-f0-9]{64}$"
+                                        },
+                                        "maxItems": 10000
+                                    },
+                                    "version": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                    },
+                                    "reset": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "access",
+                                    "added",
+                                    "removed",
+                                    "version"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "access": {
+                                            "type": "string",
+                                            "enum": [
+                                                "all",
+                                                "limited",
+                                                "none"
+                                            ]
+                                        },
+                                        "version": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "access",
+                                        "version"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
         "/companies/{company}/conversation/day": {
             "get": {
                 "operationId": "companies.conversation.day",
@@ -1098,6 +1624,54 @@
                 }
             }
         },
+        "/companies/{company}/drawer/agreements": {
+            "get": {
+                "operationId": "companies.drawer.agreements.show",
+                "description": "\u010c\u00edst je mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`autonomy` je, co sm\u00ed B\u00e1ra sama; zat\u00edm pr\u00e1zdn\u00e9, \u017e\u00e1dn\u00e1 oblast povolen\u00e1 nen\u00ed a B\u00e1ra se v\u017edy zept\u00e1.\n`rules` jsou dohody, kter\u00e9 te\u010f plat\u00ed, od nejnov\u011bj\u0161\u00ed: v\u011bta, p\u016fvod, rozsah a jestli je vynucuje k\u00f3d\n(`enforced`), nebo je to v\u011bta, kterou se B\u00e1ra \u0159\u00edd\u00ed. `learned` je prvn\u00ed str\u00e1nka toho, co se B\u00e1ra nau\u010dila\na \u010dten\u00e1\u0159 to sm\u00ed vid\u011bt, od nejnov\u011bj\u0161\u00edho, ve stejn\u00e9m tvaru jako v\u00fdpis z\u00e1znam\u016f druhu `memories`; dal\u0161\u00ed str\u00e1nky\n\u010dte ten v\u00fdpis s `next_cursor`. Zapomenout jde ka\u017edou polo\u017eku zvl\u00e1\u0161\u0165. `waiting` jsou n\u00e1vrhy dohod, kter\u00e9\n\u010dekaj\u00ed na \u201eano\u201c, ve tvaru \u010dekaj\u00edc\u00edho n\u00e1vrhu, od nejstar\u0161\u00edho; kl\u00ed\u010d chyb\u00ed, kdy\u017e nic ne\u010dek\u00e1, a odd\u00edl se pak\nnekresl\u00ed. `fixed_boundaries` jsou pevn\u00e9 hranice, kter\u00e9 nejdou vypnout: st\u00e1l\u00e9 k\u00f3dy v pevn\u00e9m po\u0159ad\u00ed, v\u011btu\nk nim m\u00e1 aplikace; `per_day` je strop zpr\u00e1v, kter\u00e9 B\u00e1ra z\u00e1kazn\u00edkovi za den zah\u00e1j\u00ed sama,\n`from` a `until` u `quiet_hours` hodiny no\u010dn\u00ed zdi v \u010dase firmy, kdy sama neza\u010dne nikdy. Okno zpr\u00e1v firmy, kter\u00e9\n\u0159emesln\u00edk m\u011bn\u00ed, mezi pevn\u00fdmi hranicemi nen\u00ed.",
+                "summary": "Dohody v p\u011bti odd\u00edlech v pevn\u00e9m po\u0159ad\u00ed",
+                "tags": [
+                    "DrawerAgreements"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerAgreementsResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerAgreementsResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/companies/{company}/drawer/days": {
             "get": {
                 "operationId": "companies.drawer.days.index",
@@ -1378,7 +1952,7 @@
         "/companies/{company}/drawer/records/jobs/{job}": {
             "get": {
                 "operationId": "companies.drawer.records.jobs.show",
-                "description": "\u010c\u00edst ji mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`status` je stav zak\u00e1zky, `close_reason` a `close_note` d\u016fvod u ztracen\u00e9 nebo zru\u0161en\u00e9.\n`sentence`, `progress`, `quoted_at` a `muted` jsou do hlavi\u010dky, stejn\u00e9 jako v \u0159\u00e1dku v\u00fdpisu\n(v\u011bta a pr\u016fb\u011bh jsou `null` u uzav\u0159en\u00e9 zak\u00e1zky). `customer` a `contacts` nesou adresy z\u00e1znam\u016f lid\u00ed, `visits` nejv\u00fd\u0161 dvacet\nnejnov\u011bj\u0161\u00edch n\u00e1v\u0161t\u011bv toho, kdo \u010dte (`visits_count` je po\u010det v\u0161ech). `room_id` je m\u00edstnost z\u00e1kazn\u00edka,\nkam vede \u201eDo m\u00edstnosti\u201c; `null`, dokud z\u00e1kazn\u00edk nenapsal. Zak\u00e1zka jin\u00e9 firmy je 404.",
+                "description": "\u010c\u00edst ji mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`status` je stav zak\u00e1zky, `close_reason` a `close_note` d\u016fvod u ztracen\u00e9 nebo zru\u0161en\u00e9.\n`sentence`, `progress`, `quoted_at` a `muted` jsou do hlavi\u010dky, stejn\u00e9 jako v \u0159\u00e1dku v\u00fdpisu\n(v\u011bta, pr\u016fb\u011bh a `quoted_at` jsou `null` a `muted` je `false` u uzav\u0159en\u00e9 zak\u00e1zky). `customer` a `contacts` nesou adresy z\u00e1znam\u016f lid\u00ed, `visits` nejv\u00fd\u0161 dvacet\nnejnov\u011bj\u0161\u00edch n\u00e1v\u0161t\u011bv toho, kdo \u010dte (`visits_count` je po\u010det v\u0161ech). `room_id` je m\u00edstnost z\u00e1kazn\u00edka,\nkam vede \u201eDo m\u00edstnosti\u201c; `null`, dokud z\u00e1kazn\u00edk nenapsal. Zak\u00e1zka jin\u00e9 firmy je 404.",
                 "summary": "Cel\u00e1 zak\u00e1zka: stav, v\u011bta stavu, pr\u016fb\u011bh, z\u00e1kazn\u00edk, kontakty, n\u00e1v\u0161t\u011bvy a m\u00edstnost z\u00e1kazn\u00edka",
                 "tags": [
                     "DrawerRecords"
@@ -4573,12 +5147,43 @@
                                         },
                                         "vat_rate_bp": {
                                             "type": "integer"
+                                        },
+                                        "price": {
+                                            "type": "object",
+                                            "properties": {
+                                                "origin": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "price_list",
+                                                        "said"
+                                                    ]
+                                                },
+                                                "amount": {
+                                                    "type": "integer"
+                                                },
+                                                "relation": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "per_unit",
+                                                        "per_line"
+                                                    ]
+                                                },
+                                                "list_unit_price": {
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "required": [
+                                                "origin",
+                                                "amount",
+                                                "relation"
+                                            ]
                                         }
                                     },
                                     "required": [
                                         "row_id",
                                         "amount",
-                                        "vat_rate_bp"
+                                        "vat_rate_bp",
+                                        "price"
                                     ]
                                 }
                             },
@@ -4747,6 +5352,74 @@
                     "hash"
                 ],
                 "title": "DocumentViewRequest"
+            },
+            "DrawerAgreementsResource": {
+                "type": "object",
+                "properties": {
+                    "autonomy": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "area": {
+                                    "type": "string"
+                                },
+                                "level": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "area",
+                                "level"
+                            ]
+                        }
+                    },
+                    "rules": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/DrawerRuleResource"
+                        }
+                    },
+                    "learned": {
+                        "$ref": "#/components/schemas/DrawerRecordPageResource"
+                    },
+                    "waiting": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/OpenProposal"
+                        }
+                    },
+                    "fixed_boundaries": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "code": {
+                                    "type": "string"
+                                },
+                                "per_day": {
+                                    "type": "integer"
+                                },
+                                "from": {
+                                    "type": "string"
+                                },
+                                "until": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "code"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "autonomy",
+                    "rules",
+                    "learned",
+                    "fixed_boundaries"
+                ],
+                "title": "DrawerAgreementsResource"
             },
             "DrawerDayDetailResource": {
                 "type": "object",
@@ -4956,7 +5629,7 @@
                             "string",
                             "null"
                         ],
-                        "description": "Kdy byla zak\u00e1zka nab\u00eddnut\u00e1; `null`, kdy\u017e nab\u00eddnut\u00e1 nen\u00ed."
+                        "description": "Kdy zak\u00e1zce ode\u0161la nab\u00eddka, na kterou \u010dek\u00e1 z\u00e1kazn\u00edk (u zak\u00e1zky bez nab\u00eddky ve stavu nab\u00eddnuto\nkdy do n\u011bj p\u0159e\u0161la); `null`, kdy\u017e na z\u00e1kazn\u00edka nic ne\u010dek\u00e1, i u uzav\u0159en\u00e9 zak\u00e1zky."
                     },
                     "muted": {
                         "type": "boolean",
@@ -5291,7 +5964,7 @@
                             "object",
                             "null"
                         ],
-                        "description": "Jen u zak\u00e1zky, u ostatn\u00edch druh\u016f `null`. `customer` je z\u00e1kazn\u00edk: `address` je adresa\n\u010dlov\u011bka (st\u00e1l\u00e1 barva avataru), `short_name`, `initial` a `name_forms` (p\u00e1dy kr\u00e1tk\u00e9ho\njm\u00e9na, \u201e\u010cek\u00e1 na Nov\u00e1kovou\u201c je `accusative`) jsou data od modelu, bez nich `null`.\n`sentence` je v\u011bta stavu: na kom nebo na \u010dem rozd\u011blan\u00e1 zak\u00e1zka stoj\u00ed, slova k n\u00ed m\u00e1\naplikace; `null` u uzav\u0159en\u00e9 zak\u00e1zky a tam, kde \u017e\u00e1dn\u00e1 v\u011bta neplat\u00ed (aplikace uk\u00e1\u017ee\nslovo stavu). `progress` je pr\u016fb\u011bh ze v\u0161ech domluven\u00fdch term\u00edn\u016f zak\u00e1zky ve dnech firmy:\n`day` kolik\u00e1t\u00fd den u\u017e za\u010dal (0, dokud neza\u010dal \u017e\u00e1dn\u00fd), `days` z kolika, `next_at` kdy se\npokra\u010duje (`null`, kdy\u017e u\u017e nic nep\u0159ijde); `null` bez domluven\u00e9ho term\u00ednu a u uzav\u0159en\u00e9\nzak\u00e1zky. `quoted_at` je, kdy byla zak\u00e1zka nab\u00eddnut\u00e1 (`null`, kdy\u017e nab\u00eddnut\u00e1 nen\u00ed),\n`muted` je nab\u00eddka, na kterou z\u00e1kazn\u00edk 14 dn\u00ed nenapsal: \u0159\u00e1dek je ztlumen\u00fd.",
+                        "description": "Jen u zak\u00e1zky, u ostatn\u00edch druh\u016f `null`. `customer` je z\u00e1kazn\u00edk: `address` je adresa\n\u010dlov\u011bka (st\u00e1l\u00e1 barva avataru), `short_name`, `initial` a `name_forms` (p\u00e1dy kr\u00e1tk\u00e9ho\njm\u00e9na, \u201e\u010cek\u00e1 na Nov\u00e1kovou\u201c je `accusative`) jsou data od modelu, bez nich `null`.\n`sentence` je v\u011bta stavu: na kom nebo na \u010dem rozd\u011blan\u00e1 zak\u00e1zka stoj\u00ed, slova k n\u00ed m\u00e1\naplikace; `null` u uzav\u0159en\u00e9 zak\u00e1zky a tam, kde \u017e\u00e1dn\u00e1 v\u011bta neplat\u00ed (aplikace uk\u00e1\u017ee\nslovo stavu). `progress` je pr\u016fb\u011bh ze v\u0161ech domluven\u00fdch term\u00edn\u016f zak\u00e1zky ve dnech firmy:\n`day` kolik\u00e1t\u00fd den u\u017e za\u010dal (0, dokud neza\u010dal \u017e\u00e1dn\u00fd), `days` z kolika, `next_at` kdy se\npokra\u010duje (`null`, kdy\u017e u\u017e nic nep\u0159ijde); `null` bez domluven\u00e9ho term\u00ednu a u uzav\u0159en\u00e9\nzak\u00e1zky. `quoted_at` je, kdy zak\u00e1zce ode\u0161la nab\u00eddka, na kterou \u010dek\u00e1 z\u00e1kazn\u00edk (u zak\u00e1zky\nbez nab\u00eddky ve stavu nab\u00eddnuto kdy do n\u011bj p\u0159e\u0161la; `null`, kdy\u017e na z\u00e1kazn\u00edka nic ne\u010dek\u00e1, i u\nuzav\u0159en\u00e9 zak\u00e1zky),\n`muted` je nab\u00eddka, na kterou z\u00e1kazn\u00edk 14 dn\u00ed nenapsal: \u0159\u00e1dek je ztlumen\u00fd.",
                         "properties": {
                             "customer": {
                                 "type": "object",
@@ -5494,6 +6167,62 @@
                     "sections"
                 ],
                 "title": "DrawerResource"
+            },
+            "DrawerRuleResource": {
+                "type": "object",
+                "properties": {
+                    "rule_id": {
+                        "type": "string"
+                    },
+                    "rule_version_id": {
+                        "type": "string"
+                    },
+                    "kind": {
+                        "type": "string"
+                    },
+                    "sentence": {
+                        "type": "string"
+                    },
+                    "origin": {
+                        "$ref": "#/components/schemas/RuleOrigin"
+                    },
+                    "scope": {
+                        "type": "object",
+                        "properties": {
+                            "type": {
+                                "type": "string"
+                            },
+                            "id": {
+                                "type": "string"
+                            },
+                            "label": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "type",
+                            "id",
+                            "label"
+                        ]
+                    },
+                    "enforced": {
+                        "type": "boolean"
+                    },
+                    "valid_from": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "rule_id",
+                    "rule_version_id",
+                    "kind",
+                    "sentence",
+                    "origin",
+                    "scope",
+                    "enforced",
+                    "valid_from"
+                ],
+                "title": "DrawerRuleResource"
             },
             "DrawerSearchResource": {
                 "type": "object",
@@ -7910,6 +8639,18 @@
                     "withdrawn_messages"
                 ],
                 "title": "RoomUnassignmentResource"
+            },
+            "RuleOrigin": {
+                "type": "string",
+                "description": "Odkud verze dohody p\u0159i\u0161la (ADR 0044, datov\u00fd model \u00a76): v\u011bta \u0159emesln\u00edka, sezn\u00e1men\u00ed, \u0161ablona oboru, n\u00e1vrh par\u0165\u00e1ka, nebo slou\u010den\u00ed lid\u00ed (#1111: dohodu p\u0159esunulo na v\u00fdsledn\u00e9ho \u010dlov\u011bka slou\u010den\u00ed, `origin_ref` je \u0159\u00e1dek `person_merges`). V\u017edy ji potvrdil \u0159emesln\u00edk. Stejn\u00e9 hodnoty hl\u00edd\u00e1 CHECK `rule_versions_origin_check`.\n",
+                "enum": [
+                    "sentence",
+                    "onboarding",
+                    "template",
+                    "proposal",
+                    "person_merge"
+                ],
+                "title": "RuleOrigin"
             },
             "ScheduleDayBlock": {
                 "type": "object",

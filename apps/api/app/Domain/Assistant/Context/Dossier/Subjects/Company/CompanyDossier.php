@@ -16,14 +16,15 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Celá firma (porada, #263): kdo to je, kolik má otevřených zakázek a kde je Bára vůči stropům útraty firmy
- * (`spending_cap`: below, soft, hard, #196; porada podle toho jedná jinak), a firemní dohody. Otevřené věci
+ * (`spending_cap`: below, soft, hard, #196; porada podle toho jedná jinak), co o ní Bára už ví (`known_so_far`,
+ * {@see KnownSoFar}) a firemní dohody. Otevřené věci
  * napříč lidmi, dnešní a zítřejší termíny a rozhodnutí od poslední porady přinášejí moduly otevřených věcí podle
  * `company_wide` ({@see Dossier}). Kolik zakázek se do složky nevešlo, říká `open_jobs`; zbytek si Bára přečte
  * nástroji pro záznamy.
  */
 final readonly class CompanyDossier implements DossierSubject
 {
-    public function __construct(private JobLookup $jobs, private SpendingCap $cap, private CompanyTurnSubject $subject) {}
+    public function __construct(private JobLookup $jobs, private SpendingCap $cap, private CompanyTurnSubject $subject, private KnownSoFar $known) {}
 
     public function name(): string
     {
@@ -45,6 +46,7 @@ final readonly class CompanyDossier implements DossierSubject
                 'company_name' => $company->name,
                 'open_jobs' => $this->jobs->countOpen(),
                 'spending_cap' => strtolower($this->cap->state($company->id)->name),
+                'known_so_far' => $this->known->of($company),
             ],
             'subject_ids' => [$company->id],
             'person_id' => null,

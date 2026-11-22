@@ -23,6 +23,11 @@ return [
         // řemeslník po oznámení ještě stihne rozhodnout (review #1345, L3).
         'collision_notice_reserve_minutes' => (int) env('ASSISTANT_CUES_COLLISION_NOTICE_RESERVE_MINUTES', 120),
     ],
+    // Denní strop karet Hlídače (#248, zakladatel 18. 11. 2026: „Denní strop karet, např. 5 (Recommended)“): drží ho
+    // zakládání návrhu (`DailyCardCap`), ne stráž podnětů, proto mimo `cues`.
+    'cards' => [
+        'company_daily' => (int) env('ASSISTANT_CARDS_COMPANY_DAILY', 5),
+    ],
     'revisit' => [
         'min_minutes' => (int) env('ASSISTANT_REVISIT_MIN_MINUTES', 5),
         'max_days' => (int) env('ASSISTANT_REVISIT_MAX_DAYS', 90),

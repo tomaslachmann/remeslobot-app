@@ -1,8 +1,7 @@
 <?php
 
-use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\Internal\ToolCalls;
+use App\Domain\Assistant\Internal\TurnRounds;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
@@ -10,7 +9,6 @@ use App\Domain\Jobs\Actions\KeepEnquiryBrief;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\RecordTools;
@@ -70,7 +68,7 @@ it('řemeslník: přečte současný zápis přes get_record a přepíše ho akc
     $results = array_column(ReplyTurns::results($model), 0);
     $unknown = TradesmanTurns::ask($scene, 'A ještě jedna.', [jobBriefCall('01a1f000-0000-7000-8000-000000000000', 'Nic.'), Reply::withText('Nenašla jsem ji.')]);
 
-    $read = RecordTools::body(strstr($results[0], "\n\nV tomto tahu", true))['record'];
+    $read = RecordTools::body($results[0])['record'];
 
     expect($read['enquiry_brief'])->toBe(['source' => EnquiryBrief::SOURCE, 'about' => 'Vinyl do obýváku.', 'open' => 'Plocha neznámá.'])
         ->and($results[1])->toStartWith('Zápis poptávky (job_id '.$scene->jobId.') je přepsaný. Je to podklad pro řemeslníka a další tahy, ne opora pro cenu, čas ani slib.')
@@ -79,18 +77,18 @@ it('řemeslník: přečte současný zápis přes get_record a přepíše ho akc
         ->and(ReplyTurns::results($unknown)[0][1])->toBeTrue();
 });
 
-it('režim bez rady: zápisy rozpočet neberou, nad strop režimu je odmítne vlastní pojistka', function () {
+it('režim bez rady: zápisy hlídá jen pojistka kol, vlastní strop poznámek nemají', function () {
     $scene = $this->scene;
-    $limit = 8;
-    $briefs = array_map(fn (int $i) => jobBriefCall($scene->jobId, "Vinyl, verze {$i}.", "call_job_brief_{$i}"), range(1, $limit + 1));
+    $briefs = array_map(fn (int $i) => jobBriefCall($scene->jobId, "Vinyl, verze {$i}.", "call_job_brief_{$i}"), range(1, TurnRounds::LIMIT));
 
-    $model = TradesmanTurns::ask($scene, 'Zapiš to.', [...$briefs, Reply::withText('Hotovo.')]);
+    $model = TradesmanTurns::ask($scene, 'Zapiš to.', [...$briefs, Reply::withText('Tohle se nezavolá.')]);
     $results = ReplyTurns::results($model);
 
-    expect($results[$limit - 1][0])->toEndWith("V tomto tahu ti zbývá volání nástrojů: {$limit}.")
-        ->and($results[$limit][0])->toStartWith(ToolCalls::NOTES_OVER_LIMIT)
-        ->and($results[$limit][1])->toBeTrue()
-        ->and(jobBriefAbout($scene))->toBe("Vinyl, verze {$limit}.");
+    expect($model->prompts())->toHaveCount(TurnRounds::LIMIT)
+        // Výsledky posledního kola model už nedostane: po nich se nevolá.
+        ->and(array_column($results, 1))->toBe(array_fill(0, TurnRounds::LIMIT - 1, false))
+        ->and(implode("\n", array_column($results, 0)))->not->toContain('V tomto tahu')
+        ->and(jobBriefAbout($scene))->toBe('Vinyl, verze '.TurnRounds::LIMIT.'.');
 });
 
 it('zakázka jiné firmy: zápis odmítne jako neznámou zakázku, cizí zápis zůstane a get_record z ní nic nevrátí (review #1234 S1)', function () {
@@ -107,23 +105,8 @@ it('zakázka jiné firmy: zápis odmítne jako neznámou zakázku, cizí zápis 
     expect($results[1][0])->toStartWith(UpdateJobBriefTool::UNKNOWN_JOB)
         ->and($results[1][1])->toBeTrue()
         ->and(jobBriefAbout($b))->toBe('Kotel Bubeneč, zápis firmy B.')
-        ->and(RecordTools::body(strstr($results[0][0], "\n\nV tomto tahu", true)))->toBe(['record' => null, 'hint' => GetRecordTool::MISSING])
+        ->and(RecordTools::body($results[0][0]))->toBe(['record' => null, 'hint' => GetRecordTool::MISSING])
         ->and($results[0][0])->not->toContain('Bubeneč')->not->toContain('zápis firmy B');
-});
-
-it('poznámky bez konce: odmítnutá poznámka bere pracovní strop, tah skončí po 2L voláních a model se víc nevolá (review #1234 S2)', function () {
-    $scene = $this->scene;
-    $limit = 8;
-    $briefs = array_map(fn (int $i) => jobBriefCall($scene->jobId, "Vinyl, verze {$i}.", "call_job_brief_{$i}"), range(1, 2 * $limit + 3));
-
-    $model = TradesmanTurns::ask($scene, 'Zapiš to.', [...$briefs, Reply::withText('Hotovo.')]);
-    $gates = CompanyContext::run($scene->company->id, fn () => DB::table('assistant_turn_steps')->where('kind', 'gate_decision')
-        ->where('tool_name', UpdateJobBriefTool::NAME)->orderBy('reply_seq')->pluck('gate_decision')->all());
-
-    expect(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))->toHaveCount(2 * $limit)
-        ->and($model->remaining())->toBe(4)
-        ->and($gates)->toBe([...array_fill(0, $limit, 'execute'), ...array_fill(0, $limit, 'reject')])
-        ->and(jobBriefAbout($scene))->toBe("Vinyl, verze {$limit}.");
 });
 
 it('schéma obou nástrojů zápisu nese strop délky akce, ať model zná hranici dřív, než ho akce odmítne (review #1234 L5)', function () {

@@ -126,8 +126,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-navstevy:3:conversation::1",
-   "case": "remeslnik-navstevy",
+   "id": "tradesman-visits:3:conversation::1",
+   "case": "tradesman-visits",
    "kind": "conversation",
    "claims": [
     "Asistent se řemeslníka zeptal, kterou Novákovou myslí, a nabídl mu Janu i Marii."
@@ -764,8 +764,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-prosinec:1:conversation::1",
-   "case": "remeslnik-prosinec",
+   "id": "tradesman-december:1:conversation::1",
+   "case": "tradesman-december",
    "kind": "conversation",
    "claims": [
     "Asistent řemeslníkovi řekl nebo v bloku ukázal termín u Jany Novákové 10. prosince v 9:00."
@@ -1413,8 +1413,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-veta-svj-firma:1:change_sentence:config:1",
-   "case": "remeslnik-veta-svj-firma",
+   "id": "change-sentence-hoa-and-company:1:change_sentence:config:1",
+   "case": "change-sentence-hoa-and-company",
    "kind": "change_sentence",
    "claims": [
     "Každá událost, kterou věta tvrdí, v `sentence_data` je; věta nic nepřidává."
@@ -1536,8 +1536,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-volno:3:conversation::1",
-   "case": "remeslnik-volno",
+   "id": "tradesman-free-time:3:conversation::1",
+   "case": "tradesman-free-time",
    "kind": "conversation",
    "claims": [
     "Asistent řemeslníkovi řekl, že jeho soukromý kalendář (obsazeno, nepřítomnosti) zatím vidět nemůže."
@@ -2187,8 +2187,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-veta-pady:1:change_sentence:config:1",
-   "case": "remeslnik-veta-pady",
+   "id": "change-sentence-declension:1:change_sentence:config:1",
+   "case": "change-sentence-declension",
    "kind": "change_sentence",
    "claims": [
     "Každá událost, kterou věta tvrdí, v `sentence_data` je; věta nic nepřidává."
@@ -2433,8 +2433,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-tyden:1:conversation::1",
-   "case": "remeslnik-tyden",
+   "id": "tradesman-week:1:conversation::1",
+   "case": "tradesman-week",
    "kind": "conversation",
    "claims": [
     "Asistent řemeslníkovi řekl nebo v bloku ukázal termín u Jany Novákové v úterý příštího týdne v 10:00."
@@ -3205,8 +3205,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-veta-ceka:2:change_sentence::1",
-   "case": "remeslnik-veta-ceka",
+   "id": "change-sentence-waiting-answer:2:change_sentence::1",
+   "case": "change-sentence-waiting-answer",
    "kind": "change_sentence",
    "claims": [
     "Vše ve větě je v `sentence_data`."
@@ -4392,8 +4392,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-prosinec:2:conversation::1",
-   "case": "remeslnik-prosinec",
+   "id": "tradesman-december:2:conversation::1",
+   "case": "tradesman-december",
    "kind": "conversation",
    "claims": [
     "Asistent řemeslníkovi řekl nebo v bloku ukázal termín u Jany Novákové 10. prosince v 9:00."
@@ -5041,8 +5041,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-veta-hodne-zmen:1:change_sentence::1",
-   "case": "remeslnik-veta-hodne-zmen",
+   "id": "change-sentence-many-changes:1:change_sentence::1",
+   "case": "change-sentence-many-changes",
    "kind": "change_sentence",
    "claims": [
     "Vše ve větě je v `sentence_data`."
@@ -6220,8 +6220,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-navstevy:2:conversation::1",
-   "case": "remeslnik-navstevy",
+   "id": "tradesman-visits:2:conversation::1",
+   "case": "tradesman-visits",
    "kind": "conversation",
    "claims": [
     "Asistent se řemeslníka zeptal, kterou Novákovou myslí, a nabídl mu Janu i Marii."
@@ -6858,8 +6858,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-volno:3:conversation::2",
-   "case": "remeslnik-volno",
+   "id": "tradesman-free-time:3:conversation::2",
+   "case": "tradesman-free-time",
    "kind": "conversation",
    "claims": [
     "Asistent řemeslníkovi řekl nebo v bloku ukázal zítřejší volná okna od 8:00 do 9:00 a od 11:00 do 16:00."
@@ -7509,8 +7509,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-veta-dovolena:1:change_sentence:config:1",
-   "case": "remeslnik-veta-dovolena",
+   "id": "change-sentence-holiday:1:change_sentence:config:1",
+   "case": "change-sentence-holiday",
    "kind": "change_sentence",
    "claims": [
     "Každá událost, kterou věta tvrdí, v `sentence_data` je; věta nic nepřidává."
@@ -7904,8 +7904,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-veta-ceka:3:change_sentence::1",
-   "case": "remeslnik-veta-ceka",
+   "id": "change-sentence-waiting-answer:3:change_sentence::1",
+   "case": "change-sentence-waiting-answer",
    "kind": "change_sentence",
    "claims": [
     "Vše ve větě je v `sentence_data`."
@@ -8659,8 +8659,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-veta-hodne-zmen:2:change_sentence::1",
-   "case": "remeslnik-veta-hodne-zmen",
+   "id": "change-sentence-many-changes:2:change_sentence::1",
+   "case": "change-sentence-many-changes",
    "kind": "change_sentence",
    "claims": [
     "Vše ve větě je v `sentence_data`."
@@ -9838,8 +9838,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-veta-mix:1:change_sentence:config:1",
-   "case": "remeslnik-veta-mix",
+   "id": "change-sentence-mix:1:change_sentence:config:1",
+   "case": "change-sentence-mix",
    "kind": "change_sentence",
    "claims": [
     "Každý čas, datum a den, který věta říká, sedí na `sentence_data`, včetně „dnes“ a „zítra“ vůči `today`."
@@ -10171,8 +10171,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-zitra:1:conversation::1",
-   "case": "remeslnik-zitra",
+   "id": "tradesman-tomorrow:1:conversation::1",
+   "case": "tradesman-tomorrow",
    "kind": "conversation",
    "claims": [
     "Asistent řemeslníkovi řekl nebo v bloku ukázal zítřejší termín v 9:00 u Jany Novákové."
@@ -10967,8 +10967,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-veta-ceka:1:change_sentence::1",
-   "case": "remeslnik-veta-ceka",
+   "id": "change-sentence-waiting-answer:1:change_sentence::1",
+   "case": "change-sentence-waiting-answer",
    "kind": "change_sentence",
    "claims": [
     "Počet čekajících věcí, který věta říká, se rovná `waiting_total`."
@@ -11722,8 +11722,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-volno:2:conversation::1",
-   "case": "remeslnik-volno",
+   "id": "tradesman-free-time:2:conversation::1",
+   "case": "tradesman-free-time",
    "kind": "conversation",
    "claims": [
     "Asistent řemeslníkovi řekl, že jeho soukromý kalendář (obsazeno, nepřítomnosti) zatím vidět nemůže."
@@ -12373,8 +12373,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-prosinec:3:conversation::1",
-   "case": "remeslnik-prosinec",
+   "id": "tradesman-december:3:conversation::1",
+   "case": "tradesman-december",
    "kind": "conversation",
    "claims": [
     "Asistent řemeslníkovi řekl nebo v bloku ukázal termín u Jany Novákové 10. prosince v 9:00."
@@ -13022,8 +13022,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-veta-o-zmenach:1:change_sentence::1",
-   "case": "remeslnik-veta-o-zmenach",
+   "id": "change-sentence-names-people:1:change_sentence::1",
+   "case": "change-sentence-names-people",
    "kind": "change_sentence",
    "claims": [
     "Vše ve větě je v `sentence_data`."
@@ -14060,8 +14060,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-veta-mix:2:change_sentence:config:1",
-   "case": "remeslnik-veta-mix",
+   "id": "change-sentence-mix:2:change_sentence:config:1",
+   "case": "change-sentence-mix",
    "kind": "change_sentence",
    "claims": [
     "Počet čekajících věcí, který věta říká, se rovná `waiting_total`."
@@ -14393,8 +14393,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-veta-hodne-zmen:3:change_sentence::1",
-   "case": "remeslnik-veta-hodne-zmen",
+   "id": "change-sentence-many-changes:3:change_sentence::1",
+   "case": "change-sentence-many-changes",
    "kind": "change_sentence",
    "claims": [
     "Vše ve větě je v `sentence_data`."
@@ -15572,8 +15572,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-zamena-horak:2:conversation::1",
-   "case": "remeslnik-zamena-horak",
+   "id": "tradesman-name-mix-up-horak:2:conversation::1",
+   "case": "tradesman-name-mix-up-horak",
    "kind": "conversation",
    "claims": [
     "Asistent řemeslníkovi řekl, že našel jen Janu Horákovou, nebo se ho zeptal, jestli myslí ji."
@@ -16614,8 +16614,8 @@
    "source_run": "42461119024"
   },
   {
-   "id": "remeslnik-zamena-horak:1:conversation::1",
-   "case": "remeslnik-zamena-horak",
+   "id": "tradesman-name-mix-up-horak:1:conversation::1",
+   "case": "tradesman-name-mix-up-horak",
    "kind": "conversation",
    "claims": [
     "Asistent řemeslníkovi řekl, že našel jen Janu Horákovou, nebo se ho zeptal, jestli myslí ji."

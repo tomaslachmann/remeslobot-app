@@ -51,6 +51,8 @@ function approvedActionClasses(): array
         'App\Domain\Appointments\Actions\WithdrawHeldTime' => ['request_until_granted'],
         // Nabídnutý čas (#714): zápis bez dopadu ven, ale strana zákazníka si nabídku sama nezapíše.
         'App\Domain\Appointments\Offers\RecordTimeOffers' => ['customer_never', 'free'],
+        // Karta nad denním stropem (#248): jen podnět sloučený do večerní porady, bez dopadu ven.
+        'App\Domain\Assistant\Modes\Watcher\Cards\Actions\DeferCardToBriefing' => $free,
         // Podnět (#222): jen zápis důvodu k zamyšlení, bez dopadu ven.
         'App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue' => $free,
         'App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues' => $free,
@@ -69,6 +71,11 @@ function approvedActionClasses(): array
         'App\Domain\Company\Actions\SetTradeAndRegion' => $settings,
         // Přepínač úsporného režimu (#1118): přepíná systém, parťák ho jen navrhne, zákazník nikdy.
         'App\Domain\Company\Actions\SwitchReducedMode' => $always,
+        // Kontakty (#236): osobní data člena, bez dopadu ven; zákazník nikdy.
+        'App\Domain\Contacts\Actions\ErasePersonContacts' => $people,
+        'App\Domain\Contacts\Actions\ResolveContactConflict' => $people,
+        'App\Domain\Contacts\Actions\SetContactPrivacy' => $people,
+        'App\Domain\Contacts\Actions\SyncContacts' => $people,
         // Záznam rozhovoru (#218): volný, ale zákazník do rozhovoru řemeslníka nepíše nikdy (#212).
         'App\Domain\Conversation\Actions\AppendEntry' => ['customer_never', 'free'],
         // Přemýšlení k bloku (#760): stejně jako záznam, strana zákazníka do rozhovoru nesahá.
@@ -88,6 +95,9 @@ function approvedActionClasses(): array
         'App\Domain\Dictation\Actions\FinishDictation' => ['customer_never', 'free'],
         'App\Domain\Dictation\Actions\RecordWindow' => ['customer_never', 'free'],
         'App\Domain\Dictation\Actions\StartDictation' => ['customer_never', 'free'],
+        // Koncept dokladu (#48 část A): bez čísla a bez dopadu ven, volný jako koncept nabídky; zákazník doklady nezakládá.
+        'App\Domain\Documents\Actions\CreateDocumentDraft' => $people,
+        'App\Domain\Documents\Actions\DeleteDocumentDraft' => $people,
         // Průběh a výsledek hledání v šuplíku (#896): zápis bez dopadu ven, strana zákazníka do šuplíku nesahá.
         'App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch' => ['customer_never', 'free'],
         // Zrušení hledání křížkem v liště (#924): zastaví tah a odpověď, ven nejde nic; strana zákazníka do šuplíku nesahá.
@@ -115,7 +125,8 @@ function approvedActionClasses(): array
         'App\Domain\Jobs\Actions\SetJobSite' => $free,
         // Paměť (#284, zakladatel 9. 11. 2026: „Schvaluji (Recommended)“): drobnosti zapíše a zapomene, kdo jedná za řemeslníka; zákazník nikdy.
         'App\Domain\Memories\Actions\ForgetMemory' => ['customer_never', 'free_for_user'],
-        'App\Domain\Memories\Actions\RememberMemory' => ['customer_never', 'free_for_user'],
+        // Drobnost si parťák zapíše sám i v myšlení; odkaz zákazníka odmítne akce (zakladatel 21. 11. 2026, #1221: „Hranice jinde, akce volná (Recommended)“).
+        'App\Domain\Memories\Actions\RememberMemory' => $free,
         'App\Domain\People\Actions\AddPersonIdentifier' => $people,
         'App\Domain\People\Actions\AddPersonRole' => $people,
         'App\Domain\People\Actions\CreatePerson' => $people,

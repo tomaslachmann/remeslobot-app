@@ -93,8 +93,8 @@ it('volá Anthropic Messages API s modelem z konfigurace', function () {
             && $body['max_tokens'] === 8192
             && $body['system'] === 'Jsi Bára, AI asistentka instalatéra.'
             && $body['messages'] === [['role' => 'user', 'content' => [['type' => 'text', 'text' => 'Kape mi baterie, kolik stojí výměna?']]]]
-            && $body['tools'][0]['name'] === 'preda_remeslnikovi'
-            && $body['tools'][0]['input_schema']['required'] === ['shrnuti']
+            && $body['tools'][0]['name'] === 'hand_to_tradesman'
+            && $body['tools'][0]['input_schema']['required'] === ['summary']
             && $body['tools'][0]['input_schema']['additionalProperties'] === false;
     });
 });
@@ -250,27 +250,27 @@ it('událost error nenese detail od poskytovatele; ten je jen v záznamu volán�
 });
 
 it('prázdné objekty ve schématu nástroje i ve vstupu volání pošle jako objekty: tam, zpátky i do záznamu', function () {
-    $schema = '{"type":"object","properties":{"shrnuti":{"type":"string"},"filtry":{"type":"object","properties":{}}},"required":["shrnuti"]}';
-    $input = '{"shrnuti":"Kape baterie","filtry":{}}';
+    $schema = '{"type":"object","properties":{"summary":{"type":"string"},"filters":{"type":"object","properties":{}}},"required":["summary"]}';
+    $input = '{"summary":"Kape baterie","filters":{}}';
     Http::fakeSequence(ANTHROPIC_URL)
         ->push(sse(stoppedEvents('tool_use', [
-            ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'tool_use', 'id' => 'toolu_01', 'name' => 'hledej', 'input' => (object) []]],
+            ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'tool_use', 'id' => 'toolu_01', 'name' => 'search', 'input' => (object) []]],
             ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'input_json_delta', 'partial_json' => $input]],
             ['type' => 'content_block_stop', 'index' => 0],
         ])), 200, ['Content-Type' => 'text/event-stream'])
         ->push(sse(textTurnEvents('Hotovo.')), 200, ['Content-Type' => 'text/event-stream']);
-    $prompt = fn (Message ...$messages) => new Prompt(system: '', messages: $messages, purpose: 'test', tools: [new Tool('hledej', 'Hledá.', $schema)]);
+    $prompt = fn (Message ...$messages) => new Prompt(system: '', messages: $messages, purpose: 'test', tools: [new Tool('search', 'Hledá.', $schema)]);
 
     $reply = anthropicReply($prompt(Message::user('Ahoj')));
     anthropicReply($prompt(Message::user('Ahoj'), Message::assistant($reply), Message::toolResults(new ToolResult('toolu_01', 'nic'))));
 
     $sent = Http::recorded()->map(fn (array $pair) => $pair[0]->body())->values();
     $recorded = DB::connection(Connections::RETENTION)->table('model_calls')->orderBy('created_at')->orderBy('id')->selectRaw(<<<'SQL'
-        jsonb_typeof(request #> '{tools,0,parameters_schema,properties,filtry,properties}') as schema,
-        jsonb_typeof(response #> '{content,0,input,filtry}') as input
+        jsonb_typeof(request #> '{tools,0,parameters_schema,properties,filters,properties}') as schema,
+        jsonb_typeof(response #> '{content,0,input,filters}') as input
         SQL)->first();
 
-    expect($reply->toolCalls()[0]->input)->toBe(['shrnuti' => 'Kape baterie', 'filtry' => []])
+    expect($reply->toolCalls()[0]->input)->toBe(['summary' => 'Kape baterie', 'filters' => []])
         ->and($sent[0])->toContain('"input_schema":'.$schema)
         ->and($sent[1])->toContain('"input":'.$input)
         ->and((array) $recorded)->toBe(['schema' => 'object', 'input' => 'object']);

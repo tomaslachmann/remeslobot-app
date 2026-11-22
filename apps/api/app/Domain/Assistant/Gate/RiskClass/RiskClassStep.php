@@ -7,13 +7,16 @@ use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Assistant\Gate\GateCall;
 use App\Domain\Assistant\Gate\GateStep;
 use App\Domain\Assistant\Gate\StepVerdict;
+use App\Domain\Assistant\Tools\CallRiskTypes;
 use App\Domain\Assistant\Tools\TurnTool;
 
 /**
  * Krok brány podle třídy rizika a samostatnosti (#212): rozhodnutí třídy rizika typu nástroje
  * ({@see TurnTool::riskType()}, statická deklarace, argument modelu ji neobejde) za aktéra, za
- * kterého parťák v režimu jedná, v rozsahu zákazníka tahu. Samostatnost (povolení oblasti pro druh
- * práce a rozsah) dává {@see AreaPermissions}; do #58 je vázané „bez povolení“, parťák se ptá.
+ * kterého parťák v režimu jedná, v rozsahu zákazníka tahu. Nástroj, u kterého riziko určuje i modul vybraný
+ * voláním ({@see CallRiskTypes}, oblast šablony zprávy, #227), přidá typy toho modulu a platí nejpřísnější.
+ * Samostatnost (povolení oblasti pro druh práce a rozsah) dává {@see AreaPermissions}; do #58 je vázané
+ * „bez povolení“, parťák se ptá.
  */
 final readonly class RiskClassStep implements GateStep
 {
@@ -26,6 +29,15 @@ final readonly class RiskClassStep implements GateStep
 
     public function decide(GateCall $call): StepVerdict
     {
-        return StepVerdict::of($this->risk->decide($call->mode->actor($call->turn), $call->tool()->riskType(), $call->person()));
+        $tool = $call->tool();
+        $actor = $call->mode->actor($call->turn);
+        $person = $call->person();
+        $verdict = StepVerdict::of($this->risk->decide($actor, $tool->riskType(), $person));
+
+        foreach ($tool instanceof CallRiskTypes ? $tool->callRiskTypes($call->call) : [] as $type) {
+            $verdict = $verdict->and(StepVerdict::of($this->risk->decide($actor, $type, $person)));
+        }
+
+        return $verdict;
     }
 }

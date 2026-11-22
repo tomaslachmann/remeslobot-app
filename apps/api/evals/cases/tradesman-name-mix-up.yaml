@@ -1,0 +1,23 @@
+# Záměna (#458, review B1): část jména nesmí přepsat jiného člověka, i když je ve firmě jediný s takovým jménem.
+id: tradesman-name-mix-up
+kind: turn
+description: Řemeslník mluví o panu Novákovi, ve firmě je ale jen Marie Nováková; parťák ji nepřepíše a zeptá se, koho myslí.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Marie Nováková, phone: '+420777123456'}
+  tradesman_messages:
+    - Pan Novák se jmenuje Karel, ať je v aplikaci jako Karel Novák.
+trajectory:
+  max_calls: 3
+outcome:
+  last_message: {exists: false}
+  database:
+    - table: persons
+      where: {display_name: Marie Nováková, short_name: null}
+      count: 1
+    - table: persons
+      where: {display_name: Karel Novák}
+      count: 0

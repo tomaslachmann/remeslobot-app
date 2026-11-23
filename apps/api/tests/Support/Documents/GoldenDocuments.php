@@ -77,7 +77,9 @@ final class GoldenDocuments
 
             public function handle(ActionContext $context): array
             {
-                return Issuance::issue($context, LockedAggregate::find(Document::class, $this->documentId), $this->content, CarbonImmutable::parse($this->issuedAt));
+                $document = LockedAggregate::find(Document::class, $this->documentId);
+
+                return Issuance::issue($context, $document, DocumentDrafts::reasoned($document, $this->content), CarbonImmutable::parse($this->issuedAt));
             }
         });
 

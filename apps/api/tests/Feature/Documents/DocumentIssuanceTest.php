@@ -350,17 +350,18 @@ it('okamžik vystavení je na celé sekundy, takže pečeť sedí s tím, co dr�
         ->and(CompanyContext::run($company->id, fn () => SealChain::firstBreak()))->toBeNull();
 });
 
-it('pečeť dokladu závisí na pečeti předchozího dokladu', function () {
+it('pečeť dokladu závisí na pečeti předchozího dokladu i na důvodu opravy', function () {
     $company = Companies::create('Hájek');
     $document = DocumentDrafts::load($company, DocumentDrafts::issuedWithLine($company));
-    $hash = fn (?string $previous) => CompanyContext::run($company->id, fn () => Seal::hash([
+    $hash = fn (?string $previous, ?string $reason = null) => CompanyContext::run($company->id, fn () => Seal::hash([
         'id' => $document->id, 'doc_type' => $document->doc_type, 'year' => $company->today()->year, 'number' => $document->number, 'issued_at' => $document->issued_at,
         'taxable_date' => $document->taxable_date, 'issue_date' => $document->issue_date, 'due_date' => $document->due_date, 'payment_method' => $document->payment_method, 'price_basis' => $document->price_basis, 'original_document_id' => null,
-        'supplier_snapshot' => $document->supplier_snapshot, 'buyer_snapshot' => $document->buyer_snapshot, 'totals' => $document->totals, 'seal_no' => $document->seal_no,
+        'correction_reason' => $reason, 'supplier_snapshot' => $document->supplier_snapshot, 'buyer_snapshot' => $document->buyer_snapshot, 'totals' => $document->totals, 'seal_no' => $document->seal_no,
     ], $previous));
 
     expect($hash(null))->toBe($document->seal_hash)
-        ->and($hash(str_repeat('a', 64)))->not->toBe($document->seal_hash);
+        ->and($hash(str_repeat('a', 64)))->not->toBe($document->seal_hash)
+        ->and($hash(null, 'Účtováno o hodinu víc.'))->not->toBe($document->seal_hash);
 });
 
 it('rok řady i den vystavení jsou z okamžiku vystavení v časovém pásmu firmy, ne v UTC', function () {

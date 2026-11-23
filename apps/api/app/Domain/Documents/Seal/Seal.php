@@ -15,7 +15,7 @@ use stdClass;
  * řetěz; ověřuje to {@see SealChain}.
  *
  * Do otisku jde obsah dokladu: číslo, typ, rok řady, okamžik a den vystavení, den plnění, splatnost, způsob platby,
- * základ ceny, opravovaný doklad, dodavatel, odběratel, součty a položky (u dobropisu i s opravovanou položkou faktury). Přiřazení k zakázce v něm není (ADR 0003: neměnnost se týká
+ * základ ceny, opravovaný doklad a důvod opravy, dodavatel, odběratel, součty a položky (u dobropisu i s opravovanou položkou faktury). Přiřazení k zakázce v něm není (ADR 0003: neměnnost se týká
  * obsahu dokladu, ne jeho přiřazení k zakázce).
  *
  * Položky se do otisku čtou z databáze při vystavení i při ověření, takže mají pokaždé stejný tvar.
@@ -26,7 +26,7 @@ final class Seal
     public const string LOCK = 'document_seal';
 
     /**
-     * @param  array{id: string, doc_type: string, year: int, number: int, issued_at: DateTimeInterface, taxable_date: string, issue_date: string, due_date: string, payment_method: string, price_basis: string, original_document_id: string|null, supplier_snapshot: array<string, mixed>, buyer_snapshot: array<string, mixed>, totals: array<string, mixed>, seal_no: int}  $document
+     * @param  array{id: string, doc_type: string, year: int, number: int, issued_at: DateTimeInterface, taxable_date: string, issue_date: string, due_date: string, payment_method: string, price_basis: string, correction_reason: string|null, original_document_id: string|null, supplier_snapshot: array<string, mixed>, buyer_snapshot: array<string, mixed>, totals: array<string, mixed>, seal_no: int}  $document
      * @param  string|null  $previous  pečeť předchozího dokladu firmy; `null` u prvního
      */
     public static function hash(array $document, ?string $previous): string

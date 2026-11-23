@@ -31,7 +31,7 @@ final class ReceiptOutcomeText
     public const string JOB_KEPT_UNCLEAR = ' Zakázku, kterou jsi poslala, jsem k zapsané účtence nepřiřadila; nejasnou zakázku doplň přes clarify_cost.';
 
     // TODO(#505): přeřazení jistě přečtené zakázky na jinou; do té doby to Bára řemeslníkovi jen řekne.
-    public const string JOB_KEPT = ' Zakázku, kterou jsi poslala, jsem nezměnila: účtenka zůstává u zakázky v zapsaných údajích a přeřadit ji na jinou zatím neumím. Řekni to řemeslníkovi.';
+    public const string JOB_KEPT = ' Zakázku, kterou jsi poslala, jsem nezměnila: účtenka zůstává, jak je v zapsaných údajích (u zakázky, nebo jako režie), a přeřadit ji jinam zatím neumím. Řekni to řemeslníkovi.';
 
     /** Účtenka, která k žádné zakázce nepatří; prázdná nejasná zakázka je `null`. */
     public const string OVERHEAD = 'režie (k žádné zakázce)';

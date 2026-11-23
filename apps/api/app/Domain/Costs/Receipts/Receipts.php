@@ -115,7 +115,8 @@ final readonly class Receipts
 
     /**
      * Účtenka už zapsaná je. Zakázku od řemeslníka (`$jobId`) tu nezapíše: nejasnou doplní `clarify_cost`,
-     * jistou na jinou přeřadit zatím nejde. `job_kept` řekne Báře, že se zakázka nezměnila.
+     * jistou na jinou přeřadit zatím nejde. `job_kept` řekne Báře, že se zakázka nezměnila; když řemeslník řekl
+     * tutéž zakázku, která na nákladu už je, nic se nemění a výsledek o tom nemluví.
      *
      * TODO(#505): přeřazení jistě přečtené zakázky na jinou.
      *
@@ -123,7 +124,9 @@ final readonly class Receipts
      */
     private function exists(Actor $actor, string $costId, ?string $jobId): array
     {
-        return ['status' => self::EXISTS, 'cost_id' => $costId, 'cost' => $this->cost($actor, $costId), ...($jobId === null ? [] : ['job_kept' => true])];
+        $cost = $this->cost($actor, $costId);
+
+        return ['status' => self::EXISTS, 'cost_id' => $costId, 'cost' => $cost, ...($jobId === null || $jobId === $cost['job_id'] ? [] : ['job_kept' => true])];
     }
 
     /**

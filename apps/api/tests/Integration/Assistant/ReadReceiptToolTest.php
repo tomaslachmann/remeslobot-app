@@ -151,19 +151,23 @@ it('táž fotka podruhé nový náklad nezaloží, model ji znovu nečte a Bára
         ->and(ReplyTurns::results($model))->toBe([[sprintf(ReceiptOutcomeText::EXISTS, ($this->costIds)()[0], substr($first, (int) strpos($first, '{"supplier"'))), false]]);
 });
 
-it('job_id u už zapsané účtenky zakázku nezmění a Bára dostane, že se nezměnila', function (array $reading, string $kept) {
+it('job_id u už zapsané účtenky zakázku nezmění a Bára dostane, že se nezměnila; tatáž zakázka nic neříká', function (array $reading, bool $same, ?string $kept) {
     $file = ($this->photo)(FileFixtures::png('zapsana'));
     ($this->read)($file, ($this->receipt)([...$reading, 'job_id' => $reading['job'] === 'job' ? $this->scene->jobId : null]));
     $before = ($this->costs)();
-    $other = $this->scene->otherCustomer()->jobId;
+    $sent = $same ? $this->scene->jobId : $this->scene->otherCustomer()->jobId;
 
-    $model = ($this->read)($file, null, ['job_id' => $other]);
+    $text = ReplyTurns::results(($this->read)($file, null, ['job_id' => $sent]))[0][0];
+
+    $sentences = array_values(array_filter([ReceiptOutcomeText::JOB_KEPT, ReceiptOutcomeText::JOB_KEPT_UNCLEAR], fn (string $sentence) => str_contains($text, $sentence)));
 
     expect(($this->costs)())->toBe($before)
-        ->and(ReplyTurns::results($model)[0][0])->toContain($kept);
+        ->and($sentences)->toBe($kept === null ? [] : [$kept]);
 })->with([
-    'nejasná zakázka: pošle ji přes clarify_cost' => [['job' => 'unclear'], ReceiptOutcomeText::JOB_KEPT_UNCLEAR],
-    'jistá zakázka: přeřadit zatím nejde' => [['job' => 'job'], ReceiptOutcomeText::JOB_KEPT],
+    'nejasná zakázka: pošle ji přes clarify_cost' => [['job' => 'unclear'], false, ReceiptOutcomeText::JOB_KEPT_UNCLEAR],
+    'jistá zakázka: přeřadit zatím nejde' => [['job' => 'job'], false, ReceiptOutcomeText::JOB_KEPT],
+    'režie: přeřadit zatím nejde' => [['job' => 'overhead'], false, ReceiptOutcomeText::JOB_KEPT],
+    'stejná zakázka: nic se nemění a výsledek o tom nemluví' => [['job' => 'job'], true, null],
 ]);
 
 it('fotka v kontrole virů: model ji nedostane, náklad nevznikne a Bára řekne, že se ještě kontroluje', function () {

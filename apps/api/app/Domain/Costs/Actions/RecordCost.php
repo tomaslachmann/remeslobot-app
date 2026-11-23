@@ -130,7 +130,7 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
             throw new Rejection('invalid_currency', 'Měna musí být třípísmenný kód ISO 4217.');
         }
         if (! self::acceptsAmounts($total, $vatAmount)) {
-            throw new Rejection('invalid_amount', 'Částka musí být kladná, celé číslo v nejmenší jednotce měny, a DPH nesmí být vyšší než celková částka.');
+            throw new Rejection('invalid_amount', 'Částka musí být kladná a DPH nesmí být vyšší než celková částka.');
         }
         if ($jobId !== null) {
             AggregateLookup::shared(Job::class, $jobId);

@@ -15,7 +15,7 @@ use stdClass;
  * řetěz; ověřuje to {@see SealChain}.
  *
  * Do otisku jde obsah dokladu: číslo, typ, rok řady, okamžik a den vystavení, den plnění, splatnost, způsob platby,
- * základ ceny, opravovaný doklad, dodavatel, odběratel, součty a položky. Přiřazení k zakázce v něm není (ADR 0003: neměnnost se týká
+ * základ ceny, opravovaný doklad, dodavatel, odběratel, součty a položky (u dobropisu i s opravovanou položkou faktury). Přiřazení k zakázce v něm není (ADR 0003: neměnnost se týká
  * obsahu dokladu, ne jeho přiřazení k zakázce).
  *
  * Položky se do otisku čtou z databáze při vystavení i při ověření, takže mají pokaždé stejný tvar.
@@ -77,6 +77,7 @@ final class Seal
                 'vat_rate_bp' => self::int($line->vat_rate_bp),
                 'origin' => self::text($line->origin),
                 'price_list_item_id' => $line->price_list_item_id === null ? null : strtolower(self::text($line->price_list_item_id)),
+                'corrected_line_id' => $line->corrected_line_id === null ? null : strtolower(self::text($line->corrected_line_id)),
             ];
         }
 

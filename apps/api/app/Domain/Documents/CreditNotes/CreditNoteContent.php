@@ -60,19 +60,7 @@ final class CreditNoteContent
         if ($corrections === []) {
             throw new Rejection('invalid_correction', 'Dobropis potřebuje aspoň jednu opravenou položku.');
         }
-        /** @var array<int, InvoiceLine> $invoiceLines */
-        $invoiceLines = DB::table('document_lines')->where('document_id', $invoice->id)->orderBy('position')
-            ->get(['id', 'position', 'name', 'quantity', 'unit', 'unit_price', 'vat_code', 'vat_mode', 'vat_rate_bp', 'origin', 'price_list_item_id'])
-            ->keyBy('position')->map(fn (object $line) => (array) $line)->all();
-        $byId = array_column($invoiceLines, null, 'id');
-        $before = array_map(fn (array $line) => self::item($line, $line['quantity'], $line['unit_price']), array_values($invoiceLines));
-        /** @var array<string, LineState> $state */
-        $state = array_map(fn (array $line) => ['quantity' => $line['quantity'], 'lumps' => 0], $byId);
-        foreach (InvoiceCredits::lines($invoice) as $credited) {
-            $id = $credited['corrected_line_id'];
-            $corrected = $byId[$id] ?? throw new LogicException('Položka dobropisu neodkazuje na položku faktury.');
-            [$before[], $state[$id]] = self::applied($corrected, $state[$id], [$credited['quantity'], $credited['unit'], $credited['unit_price']]);
-        }
+        [$invoiceLines, $before, $state] = self::history($invoice);
         usort($corrections, fn (array $a, array $b) => $a['line'] <=> $b['line']);
         $lines = [];
         $items = [];
@@ -118,6 +106,51 @@ final class CreditNoteContent
         $account = $invoice->supplier_snapshot['bank_account'] ?? null;
 
         return new DocumentContent($lines, $totals, $invoice->price_basis, $taxableDate, new PaymentTerms($method, $dueDays, $account), $reason);
+    }
+
+    /**
+     * Co z položek faktury zbývá po vystavených dobropisech, podle pořadí položky: zbylé množství a částka položky
+     * (zbylé množství za cenu položky plus opravy částkou). Týž stav, ze kterého {@see of()} hlídá strop položky.
+     *
+     * @return array<int, array{quantity: numeric-string, amount: int}>
+     *
+     * @throws Rejection když se částka nevejde do `bigint`
+     */
+    public static function remaining(Document $invoice): array
+    {
+        [$invoiceLines, , $state] = self::history($invoice);
+
+        return array_map(fn (array $line): array => [
+            'quantity' => $state[$line['id']]['quantity'],
+            'amount' => self::lineAmount($line, $state[$line['id']]),
+        ], $invoiceLines);
+    }
+
+    /**
+     * Položky faktury podle pořadí, položky faktury a dřívějších dobropisů pro součty „před“ a stav každé položky
+     * po vystavených dobropisech.
+     *
+     * @return array{array<int, InvoiceLine>, list<LineItem>, array<string, LineState>}
+     *
+     * @throws Rejection když se částka nevejde do `bigint`
+     */
+    private static function history(Document $invoice): array
+    {
+        /** @var array<int, InvoiceLine> $invoiceLines */
+        $invoiceLines = DB::table('document_lines')->where('document_id', $invoice->id)->orderBy('position')
+            ->get(['id', 'position', 'name', 'quantity', 'unit', 'unit_price', 'vat_code', 'vat_mode', 'vat_rate_bp', 'origin', 'price_list_item_id'])
+            ->keyBy('position')->map(fn (object $line) => (array) $line)->all();
+        $byId = array_column($invoiceLines, null, 'id');
+        $before = array_map(fn (array $line) => self::item($line, $line['quantity'], $line['unit_price']), array_values($invoiceLines));
+        /** @var array<string, LineState> $state */
+        $state = array_map(fn (array $line) => ['quantity' => $line['quantity'], 'lumps' => 0], $byId);
+        foreach (InvoiceCredits::lines($invoice) as $credited) {
+            $id = $credited['corrected_line_id'];
+            $corrected = $byId[$id] ?? throw new LogicException('Položka dobropisu neodkazuje na položku faktury.');
+            [$before[], $state[$id]] = self::applied($corrected, $state[$id], [$credited['quantity'], $credited['unit'], $credited['unit_price']]);
+        }
+
+        return [$invoiceLines, $before, $state];
     }
 
     /**
@@ -223,9 +256,22 @@ final class CreditNoteContent
      */
     private static function assertWithinLine(int $position, array $original, array $after): void
     {
-        $amount = ExactAmount::sum([self::item($original, $after['quantity'], $original['unit_price'])->amount(), $after['lumps']]);
+        $amount = self::lineAmount($original, $after);
         if ($amount < 0 || bccomp($after['quantity'], '0', 3) < 0) {
             throw new Rejection('credit_exceeds_invoice', 'Dobropis by spolu s dřívějšími opravil víc, než je na položce faktury.', ['line' => $position]);
         }
+    }
+
+    /**
+     * Částka položky ve stavu `$state`: zbylé množství za cenu položky plus opravy částkou.
+     *
+     * @param  InvoiceLine  $original
+     * @param  LineState  $state
+     *
+     * @throws Rejection když se částka nevejde do `bigint`
+     */
+    private static function lineAmount(array $original, array $state): int
+    {
+        return ExactAmount::sum([self::item($original, $state['quantity'], $original['unit_price'])->amount(), $state['lumps']]);
     }
 }

@@ -49,9 +49,9 @@ final readonly class CommandCards
      */
     public function raise(ToolCall $call, ToolRun $run, Closure $card, string $failed, ?array $replacing = null): ToolOutcome
     {
-        $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
+        $raised = $this->raised($run, $failed);
         if ($raised !== null) {
-            return ToolOutcome::ofProposal($raised, ProposeDecision::PENDING, $failed);
+            return $raised;
         }
         $prepared = CompanyContext::run($run->turn->companyId, fn (): array|ToolOutcome => self::prepare($card(), $replacing));
         if ($prepared instanceof ToolOutcome) {
@@ -66,6 +66,17 @@ final readonly class CommandCards
         $pending = $replaced->isEmpty() ? ProposeDecision::PENDING : ProposeDecision::PENDING.' '.self::REPLACED;
 
         return ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), $pending, $failed);
+    }
+
+    /**
+     * Karta, kterou volání `$run` už založilo (obnovený tah), nebo `null`. Nástroj, který před kartou ověřuje vstup
+     * proti datům, se zeptá napřed: karta mezitím vyřízená by vstup už nepustila (review #1441 L5).
+     */
+    public function raised(ToolRun $run, string $failed): ?ToolOutcome
+    {
+        $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
+
+        return $raised === null ? null : ToolOutcome::ofProposal($raised, ProposeDecision::PENDING, $failed);
     }
 
     /**

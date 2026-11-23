@@ -5,13 +5,15 @@ namespace App\Domain\Costs;
 use App\Domain\Ai\StartupCheck;
 use App\Domain\Costs\Events\CostRecorded;
 use App\Domain\Costs\Receipts\ReceiptReader;
+use App\Domain\Costs\Receipts\ReceiptRetention;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Files\FilesServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
 /**
- * Modul nákladů (CONTEXT: Náklad, Účtenka; #504): typ události nákladu a kontrola modelu čtení
- * účtenek při startu ({@see StartupCheck}): s nastavením, které model neumí, by každá fotka účtenky
- * skončila jako nepřečtená.
+ * Modul nákladů (CONTEXT: Náklad, Účtenka; #504): typ události nákladu, uchování fotky účtenky
+ * ({@see ReceiptRetention}) a kontrola modelu čtení účtenek při startu ({@see StartupCheck}): s nastavením,
+ * které model neumí, by každá fotka účtenky skončila jako nepřečtená.
  */
 final class CostsServiceProvider extends ServiceProvider
 {
@@ -19,5 +21,6 @@ final class CostsServiceProvider extends ServiceProvider
     {
         $this->app->tag([CostRecorded::class], EventsServiceProvider::TYPES);
         $this->app->tag([ReceiptReader::class], StartupCheck::TAG);
+        $this->app->tag([ReceiptRetention::class], FilesServiceProvider::RETENTION_CLASSES);
     }
 }

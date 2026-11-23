@@ -145,6 +145,9 @@ Route::middleware(['throttle:'.RateLimits::BUSINESS_REGISTER, 'company.without_t
 
 // Okna a konec diktátu (#268) čekají na model mimo transakci požadavku; posílá je gateway hlasu (#108).
 Route::middleware('company.without_transaction')->group(function () {
+    // Soubor do rozhovoru (#504): ukládá se mimo transakci, kontrola virů běží po něm.
+    Route::put('/companies/{company}/conversation/files/{entry}', [ConversationController::class, 'file'])->whereUuid(['company', 'entry'])
+        ->name('companies.conversation.files.put');
     Route::post('/companies/{company}/dictations/{dictation}/windows', [DictationController::class, 'window'])->whereUuid(['company', 'dictation'])
         ->name('companies.dictations.windows');
     Route::post('/companies/{company}/dictations/{dictation}/finish', [DictationController::class, 'finish'])->whereUuid(['company', 'dictation'])

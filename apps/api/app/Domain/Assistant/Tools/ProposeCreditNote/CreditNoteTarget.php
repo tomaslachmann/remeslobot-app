@@ -2,23 +2,29 @@
 
 namespace App\Domain\Assistant\Tools\ProposeCreditNote;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolCall;
-use App\Domain\Assistant\Tools\JobPerson;
+use App\Domain\Assistant\Tools\CommandCards\CommandCards;
+use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
 use App\Domain\Assistant\Tools\ToolOutcome;
-use App\Domain\Documents\CreditNotes\InvoiceCredits;
+use App\Domain\Documents\CreditNotes\Corrections;
+use App\Domain\Documents\CreditNotes\CreditNoteContent;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
-use App\Domain\Jobs\Job;
-use App\Domain\Units\Unit;
-use Illuminate\Support\Facades\DB;
+use App\Domain\Proposals\Commands\IssueCreditNote\IssueCreditNoteCommand;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Subjects\SubjectRef;
 
 /**
  * Faktura zakázky, kterou má dobropis z volání `propose_credit_note` opravit (#54, B2): jediná vystavená faktura
- * zakázky, nebo ta s číslem `document_number`. Co nejde, vrátí jako radu modelu: zakázka bez vystavené faktury,
- * faktura ještě v konceptu (opraví se přímo, dobropis netřeba), víc faktur. Model pozná položky, které opravuje,
- * z výpisu položek faktury ({@see self::lines()}); kód větu řemeslníka nevykládá (ADR 0041). Volá se ve firmě tahu.
+ * zakázky, nebo ta s číslem `document_number` ({@see JobDocumentChoice}). Co nejde, vrátí jako radu modelu: zakázka
+ * bez vystavené faktury, faktura ještě v konceptu (opraví se přímo, dobropis netřeba), víc faktur, neznámé číslo.
+ * Model pozná položky, které opravuje, z výpisu ({@see InvoiceLines}); kód větu řemeslníka nevykládá (ADR 0041).
+ * Volá se ve firmě tahu.
+ *
+ * @phpstan-import-type Correction from CreditNoteContent
  */
 final class CreditNoteTarget
 {
@@ -37,61 +43,58 @@ final class CreditNoteTarget
     public const string WHICH = self::NOT_PROPOSED.'zakázka má víc vystavených faktur: %s. Zeptej se řemeslníka, kterou opravuje, a pošli její document_number.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string LINES = 'Položky faktury %s: %s.%s Pošli propose_credit_note znovu s corrections podle toho, co řekl řemeslník: '
-        .'line je číslo položky, quantity o kolik jednotek méně (text, třeba "1"), nebo amount sleva z položky v haléřích.';
-
-    private const string CREDITED = ' K faktuře už jsou vystavené dobropisy na %s; víc, než na položce zbývá, opravit nejde.';
+    public const string UNKNOWN = self::NOT_PROPOSED.'faktura %s u zakázky není, vystavené jsou: %s. Zeptej se řemeslníka, kterou opravuje.';
 
     /** Vystavená faktura zakázky z volání, nebo rada modelu. */
     public static function invoice(ToolCall $call): Document|ToolOutcome
     {
-        $jobId = JobPerson::jobId($call);
-        if ($jobId === null || ! Job::query()->whereKey($jobId)->exists()) {
+        $jobId = JobDocumentChoice::job($call);
+        if ($jobId === null) {
             return ToolOutcome::error(self::NO_JOB);
         }
-        $invoices = Document::query()->where('job_id', $jobId)->where('doc_type', app(CreditNoteType::class)->corrects());
-        $issued = array_values((clone $invoices)->where('state', Document::ISSUED)->orderBy('issued_at')->orderBy('number')->get()->all());
+        $type = app(CreditNoteType::class)->corrects();
+        $issued = JobDocumentChoice::issued($jobId, $type);
         if ($issued === []) {
-            return ToolOutcome::error($invoices->where('state', Document::DRAFT)->exists() ? self::DRAFT : self::NO_INVOICE);
+            return ToolOutcome::error(Document::query()->where('job_id', $jobId)->where('doc_type', $type)->where('state', Document::DRAFT)->exists() ? self::DRAFT : self::NO_INVOICE);
         }
         $number = $call->input['document_number'] ?? null;
-        $numbered = array_values(array_filter($issued, fn (Document $invoice) => IssuedPayment::of($invoice)->documentNumber === $number));
+        $listed = implode(', ', array_map(fn (Document $invoice) => sprintf('%s (%s)', IssuedPayment::of($invoice)->documentNumber, SpokenAmount::of(IssuedPayment::of($invoice)->payable)), $issued));
 
-        return match (true) {
-            $numbered !== [] => $numbered[0],
-            count($issued) === 1 && ($number === null || $number === '') => $issued[0],
-            default => ToolOutcome::error(sprintf(self::WHICH, implode(', ', array_map(
-                fn (Document $invoice) => sprintf('%s (%s)', IssuedPayment::of($invoice)->documentNumber, SpokenAmount::of(IssuedPayment::of($invoice)->payable)),
-                $issued,
-            )))),
-        };
+        return JobDocumentChoice::pick($issued, $number) ?? ToolOutcome::error(JobDocumentChoice::named($number)
+            ? sprintf(self::UNKNOWN, is_scalar($number) ? (string) $number : '?', $listed)
+            : sprintf(self::WHICH, $listed));
     }
 
-    /** Výpis položek faktury pro model: číslo položky, název, množství a cena za jednotku; s dřívějšími dobropisy i jejich součet. */
-    public static function lines(Document $invoice): ToolOutcome
-    {
-        $lines = DB::table('document_lines')->where('document_id', $invoice->id)->orderBy('position')->get(['position', 'name', 'quantity', 'unit', 'unit_price'])
-            ->map(fn (object $line) => sprintf('%d. %s, %s %s × %s', $line->position, $line->name, self::quantity((string) $line->quantity), Unit::from($line->unit)->label(), SpokenAmount::of((int) $line->unit_price)))
-            ->all();
-        $credited = InvoiceCredits::credited([$invoice->id])[$invoice->id] ?? 0;
-
-        return ToolOutcome::error(sprintf(
-            self::LINES,
-            IssuedPayment::of($invoice)->documentNumber,
-            implode('; ', $lines),
-            $credited === 0 ? '' : sprintf(self::CREDITED, SpokenAmount::of($credited)),
-        ));
-    }
-
-    /** Koncept dobropisu k faktuře, který karta znovu použije, nebo `null`. */
+    /**
+     * Koncept dobropisu k faktuře, který karta znovu použije, nebo `null`. Koncept po odmítnuté kartě zůstává a další
+     * návrh ho použije; nejvýš jeden na fakturu.
+     *
+     * TODO(#292): přihrádka Doklady má koncepty opravných dokladů bez čekající karty skrýt, nebo nabídnout smazání.
+     */
     public static function draft(Document $invoice): ?Document
     {
         return Document::query()->where('original_document_id', $invoice->id)->where('state', Document::DRAFT)->orderBy('created_at')->first();
     }
 
-    /** Množství z databáze (`8.000`) bez nul za čárkou. */
-    private static function quantity(string $quantity): string
+    /**
+     * Opravy karet dobropisu, které na koncept faktury čekají na subjektu tahu ({@see CommandCards::pending()}).
+     *
+     * @return list<list<Correction>>
+     */
+    public static function waiting(Document $invoice, SubjectRef $subject): array
     {
-        return str_contains($quantity, '.') ? rtrim(rtrim($quantity, '0'), '.') : $quantity;
+        $draft = self::draft($invoice);
+        if ($draft === null) {
+            return [];
+        }
+
+        return array_values(CommandCards::pending($subject, IssueCreditNoteCommand::NAME, ['document_id' => [$draft->id]])
+            ->map(function (Proposal $card): array {
+                try {
+                    return Corrections::from(data_get($card->payload, 'command.input.corrections'), 'invalid_correction');
+                } catch (Rejection) {
+                    return [];
+                }
+            })->filter()->values()->all());
     }
 }

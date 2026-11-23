@@ -21,6 +21,9 @@ final class ContentPolicy
         'mpeg_four_video' => 200_000_000, 'mov' => 200_000_000,
     ];
 
+    /** Typ média, na který volající může nahrávání omezit, a jak se jmenuje v odmítnutí. */
+    public const array MEDIA_TYPE_NAMES = ['image' => 'obrázek'];
+
     public function __construct(private ContentFormats $formats) {}
 
     /** Největší povolená velikost nahrávaného souboru v bajtech; kontrola virů ji musí pokrýt (#160). */
@@ -37,11 +40,16 @@ final class ContentPolicy
 
     /**
      * @param  resource  $input
+     * @param  string|null  $mediaType  přijmout jen formáty tohoto typu média (`image` pro `image/*`, #504);
+     *                                  `null` = všechny povolené
      *
      * @throws FileRejected
      */
-    public function prepare(mixed $input): PreparedContent
+    public function prepare(mixed $input, ?string $mediaType = null): PreparedContent
     {
+        if ($mediaType !== null && ! array_key_exists($mediaType, self::MEDIA_TYPE_NAMES)) {
+            throw new LogicException("Neznámý typ média {$mediaType}.");
+        }
         if (! is_resource($input) || get_resource_type($input) !== 'stream') {
             throw new FileRejected(FileRejected::INVALID_CONTENT, 'Soubor musí být stream.');
         }
@@ -64,6 +72,9 @@ final class ContentPolicy
             }
             if ($format === null) {
                 throw new FileRejected(FileRejected::INVALID_CONTENT, 'Typ souboru není povolený.');
+            }
+            if ($mediaType !== null && ! str_starts_with($format->mime(), $mediaType.'/')) {
+                throw new FileRejected(FileRejected::TYPE_NOT_ACCEPTED, 'Sem jde poslat jen '.self::MEDIA_TYPE_NAMES[$mediaType].'.');
             }
             $limit = self::LIMITS[$format->name()] ?? throw new LogicException('Chybí limit registrovaného formátu.');
             $hash = hash_init('sha256');

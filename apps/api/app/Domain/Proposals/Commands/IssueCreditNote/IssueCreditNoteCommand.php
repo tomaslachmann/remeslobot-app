@@ -65,8 +65,6 @@ final readonly class IssueCreditNoteCommand implements ComposesText, LabelsKind,
     /**
      * „Vystavit dobropis na -650 Kč k faktuře 2026000015 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“?“
      * Částka a důvod ze vstupu, číslo faktury a odběratel z její pečeti.
-     *
-     * @throws Rejection
      */
     public function text(array $input): ?string
     {

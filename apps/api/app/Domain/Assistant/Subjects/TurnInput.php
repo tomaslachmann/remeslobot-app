@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Subjects;
 
+use App\Domain\Conversation\Kinds\EntryFacts;
 use App\Domain\Quarantine\Extraction;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
@@ -20,7 +21,7 @@ use Closure;
  * @phpstan-import-type Stored from Extraction
  *
  * @phpstan-type AnswerContext array{question?: string, asked_at?: string|null, customer?: string, approved_message?: string, approved_message_truncated?: true, done_steps?: list<string>, failure_reason?: string}
- * @phpstan-type InputEnvelope array{id?: string, source: string, received_at: string, body: string, room_id?: string, quarantine?: Stored, in_reply_to?: AnswerContext, from?: string}
+ * @phpstan-type InputEnvelope array{id?: string, source: string, received_at: string, body: string, quarantine?: Stored, in_reply_to?: AnswerContext, from?: string, ...<string, mixed>}
  * @phpstan-type CueEnvelope array{source: string, kind: string, source_ref: string, due_at: string, merged_from?: array{subject_type: string, subject_id: string}}
  */
 final readonly class TurnInput
@@ -55,8 +56,13 @@ final readonly class TurnInput
          * @var (Closure(Timezone): CueEnvelope)|null
          */
         public ?Closure $ownEnvelope = null,
-        /** Místnost, ze které řemeslník diktuje (#1212); pak obal nese `room_id`. */
-        public ?string $roomId = null,
+        /**
+         * Data záznamu pro model od modulu jeho druhu ({@see EntryFacts}): místnost diktátu (`room_id`, #1212),
+         * soubor (`file_id`, #504). Obal je nese vedle textu; co znamenají, ví model, ne kód.
+         *
+         * @var array<string, mixed>
+         */
+        public array $facts = [],
     ) {}
 
     /**
@@ -70,15 +76,19 @@ final readonly class TurnInput
             return ($this->ownEnvelope)($timezone);
         }
 
-        return [
+        // Fakta záznamu jdou první: pole obalu (`source`, `body`…) nepřepíšou, obal je přepíše.
+        /** @var InputEnvelope $envelope */
+        $envelope = [
+            ...$this->facts,
             ...($this->citable ? ['id' => $this->id] : []),
             'source' => $this->source,
             'received_at' => IsoTimeRange::instantIn($this->receivedAt, $timezone),
             'body' => $this->body,
-            ...($this->roomId === null ? [] : ['room_id' => $this->roomId]),
             ...($this->quarantine === null ? [] : ['quarantine' => $this->quarantine->toArray()]),
             ...($this->inReplyTo === null ? [] : ['in_reply_to' => $this->inReplyTo]),
             ...($this->from === null ? [] : ['from' => $this->from]),
         ];
+
+        return $envelope;
     }
 }

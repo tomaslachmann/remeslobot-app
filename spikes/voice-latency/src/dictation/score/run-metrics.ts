@@ -20,6 +20,9 @@ export type Run = {
   /** Změny už zobrazených slov mimo poslední a změny posledního slova (součet přes segmenty). */
   stability: { settledChanges: number; lastWordChanges: number; finalWords: number };
   partialCount: number;
+  /** Segmenty, jejichž první partial přišel až po konci řeči segmentu (text až po commitu, ne živě). */
+  latePartialSegments: number;
+  failureReason: string | null;
 };
 
 /** Čas odeslání zvuku z audio pozice: interpolace mezi hodinovými záznamy `sent`, za posledním 1:1. */
@@ -68,6 +71,8 @@ export function buildRun(rows: readonly Row[], file: string): Run | null {
     m4: [],
     stability: { settledChanges: 0, lastWordChanges: 0, finalWords: 0 },
     partialCount: 0,
+    latePartialSegments: 0,
+    failureReason: (rows.find((row) => row.type === 'failed')?.reason as string | undefined) ?? null,
   };
   let displays: string[] = [];
   let firstPartialAt: number | null = null;
@@ -81,6 +86,7 @@ export function buildRun(rows: readonly Row[], file: string): Run | null {
     run.finals.push({ text: row.text, startMs: row.start_ms, endMs: row.end_ms });
     run.m4.push(row.at - wall(row.end_ms));
     run.m3.push(firstPartialAt === null ? null : firstPartialAt - wall(row.start_ms));
+    if (firstPartialAt !== null && firstPartialAt > wall(row.end_ms)) run.latePartialSegments++;
     const result = stabilityOf([...displays, row.text]);
     run.stability.settledChanges += result.settled;
     run.stability.lastWordChanges += result.last;
@@ -89,4 +95,13 @@ export function buildRun(rows: readonly Row[], file: string): Run | null {
     firstPartialAt = null;
   }
   return run;
+}
+
+/** Soubor může obsahovat víc běhů za sebou (dopsání do stejného `--out`): dělí se podle `run_start`. */
+export function buildRuns(rows: readonly Row[], file: string): Run[] {
+  const starts = rows.flatMap((row, index) => (row.type === 'run_start' ? [index] : []));
+  return starts.flatMap((from, i) => {
+    const run = buildRun(rows.slice(from, starts[i + 1] ?? rows.length), file);
+    return run === null ? [] : [run];
+  });
 }

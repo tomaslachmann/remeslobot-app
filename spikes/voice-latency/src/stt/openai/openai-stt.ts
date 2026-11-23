@@ -29,6 +29,9 @@ export function openaiStt(name: string, model: string): TranscriberFactory {
       const waiting: Segment[] = [];
       const segments = new Map<string, Segment>();
       const partial = new Map<string, string>();
+      // Diagnostika #109: počty typů zpráv serveru (bez textu) a delty, které přišly dřív než `committed`.
+      const counts = new Map<string, number>();
+      let pushedBytes = 0;
 
       send({
         type: 'session.update',
@@ -61,15 +64,19 @@ export function openaiStt(name: string, model: string): TranscriberFactory {
       socket.on('message', (raw) => {
         const event = JSON.parse(raw.toString()) as ServerEvent;
         const id = event.item_id ?? '';
+        counts.set(event.type, (counts.get(event.type) ?? 0) + 1);
         if (event.type === 'input_audio_buffer.committed') {
           const segment = waiting.shift();
           if (segment !== undefined) segments.set(id, segment);
         }
         const segment = segments.get(id);
-        if (event.type === 'conversation.item.input_audio_transcription.delta' && segment !== undefined) {
+        if (event.type === 'conversation.item.input_audio_transcription.delta') {
           const text = (partial.get(id) ?? '') + (event.delta ?? '');
           partial.set(id, text);
-          if (text.trim()) handlers.transcript({ kind: 'interim', text: text.trim(), ...segment, endOfUtterance: false });
+          // Delta před commitem (živý model): segment ještě není znám, začátek je začátek řeči ve VAD, konec je audio odeslané dosud.
+          const live = segment ?? { start: vad.speechStart ?? 0, end: pushedBytes / 32_000 };
+          if (segment === undefined) counts.set('delta_before_commit', (counts.get('delta_before_commit') ?? 0) + 1);
+          if (text.trim()) handlers.transcript({ kind: 'interim', text: text.trim(), ...live, endOfUtterance: false });
         }
         if (event.type === 'conversation.item.input_audio_transcription.completed' && segment !== undefined) {
           const text = (event.transcript ?? '').trim();
@@ -85,8 +92,14 @@ export function openaiStt(name: string, model: string): TranscriberFactory {
       socket.on('error', (error) => handlers.failed(`OpenAI STT: ${error.message}`));
 
       return {
-        send: (audio) => vad.push(audio),
-        close: () => socket.close(),
+        send: (audio) => {
+          pushedBytes += audio.length;
+          vad.push(audio);
+        },
+        close: () => {
+          handlers.note('stt_event_counts', Object.fromEntries(counts));
+          socket.close();
+        },
       };
     },
   };

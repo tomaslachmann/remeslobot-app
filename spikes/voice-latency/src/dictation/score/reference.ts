@@ -15,6 +15,8 @@ export type RecordingScore = {
   fillers: { reference: number; hypothesis: number };
   segments: number;
   longestSegmentMs: number;
+  /** Entity a slova mimo seznam, které se nehodnotily, protože nejsou v referenčním textu (zkrácená nahrávka). */
+  skipped: { entities: number; outOfList: number };
 };
 
 type Slot = { from: number; to: number; variants: string[][] };
@@ -77,6 +79,8 @@ export function scoreRecording(input: {
   entities: readonly Entity[];
   outOfList: readonly string[];
   finals: readonly { text: string; startMs: number; endMs: number }[];
+  /** Hodnotit jen entity, jejichž zápis je v referenčním textu (nahrávka kratší než skript). */
+  onlyInReference?: boolean;
 }): RecordingScore {
   const hypothesisText = input.finals.map((segment) => segment.text).join(' ');
   const hypothesisAll = words(hypothesisText);
@@ -85,14 +89,19 @@ export function scoreRecording(input: {
   const reference = withoutFillers(referenceAll);
   const padded = ` ${normalize(hypothesisText)} `;
   const contains = (variant: string) => padded.includes(` ${normalize(variant)} `);
-  const tolerant = bestReference(reference, input.entities, hypothesis);
+  const paddedReference = ` ${normalize(input.referenceText)} `;
+  const inReference = (variant: string) => paddedReference.includes(` ${normalize(variant)} `);
+  const entities = input.onlyInReference ? input.entities.filter((entity) => entity.variants.some(inReference)) : input.entities;
+  const outOfList = input.onlyInReference ? input.outOfList.filter(inReference) : input.outOfList;
+  const tolerant = bestReference(reference, entities, hypothesis);
   return {
     refWords: reference.length,
     errors: wordDistance(tolerant, hypothesis),
-    entities: input.entities.map((entity) => ({ entity, kind: kindOf(entity), hit: entity.variants.some(contains) })),
-    outOfList: { found: input.outOfList.filter(contains).length, total: input.outOfList.length },
+    entities: entities.map((entity) => ({ entity, kind: kindOf(entity), hit: entity.variants.some(contains) })),
+    outOfList: { found: outOfList.filter(contains).length, total: outOfList.length },
     fillers: { reference: countFillers(referenceAll), hypothesis: countFillers(hypothesisAll) },
     segments: input.finals.length,
     longestSegmentMs: Math.max(0, ...input.finals.map((segment) => segment.endMs - segment.startMs)),
+    skipped: { entities: input.entities.length - entities.length, outOfList: input.outOfList.length - outOfList.length },
   };
 }

@@ -114,3 +114,14 @@ Skutečné odpovědi Soniox, Speechmatics, OpenAI a MAI. Adaptéry Soniox a Spee
 Nepotvrzeno v dokumentaci: cesta EU endpointu Soniox (použit stejný `/transcribe-websocket`), podpora `conversation_config` a češtiny
 u zvoleného modelu Speechmatics (`cs` závisí na smlouvě) a zda `max_endpoint_delay_ms` odpovídá tichu 700 ms stejně jako ostatní.
 Pojistka OpenAI utíná v okamžiku limitu, ne v nejtišším rámci poslední sekundy (zvuk už je odeslaný), viz `turn-vad.ts`.
+
+## Poznatky z ostré zkoušky (syntetický hlas, 32 s, 23. 11. 2026)
+
+Ostrá zkouška na hlasu `say` Zuzana (jeden skript, jedna nahrávka) není měření kvality, ověřila jen protokol.
+
+- **Soniox** skončil `402 organization_balance_exhausted`: spojení i konfigurace prošly, chybí kredit. Protokol Soniox je tak ověřený jen k autentizaci.
+- **Zkrácená nahrávka:** je-li u nahrávky `NN.reference.txt` (`--reference-dir`), skórovač hodnotí jen entity a slova mimo seznam, které jsou v referenčním textu, a vypíše, kolik jich vynechal. Bez referenčního souboru se hodnotí celý skript.
+- **Selhané běhy** (chyba providera v deníku) se nepočítají; skórovač je vypíše v tabulce „Běhy, které selhaly“. Jeden soubor může obsahovat víc běhů (dopsání do stejného `--out`), dělí se podle `run_start`. Příznak keyterms se bere z obsahu deníku, ne z názvu souboru.
+- **Pojistka `--max-segment` (OpenAI):** VAD pauzy našel (3 segmenty jako u ostatních kandidátů), ale souvislá řeč měla 10,0 a 11,2 s, takže 10 s limit utnul i segmenty bez hluku. Limit se teď uplatní v nejtišším rámci poslední sekundy (poslední sekundu před limitem VAD drží zvuk zpátky, takže jen u dlouhých segmentů přijde audio o ≤ 1 s později). Pro přirozený diktát je 10 s těsné; zvažte běh s `--max-segment 15000`.
+- **`openai` (`gpt-transcribe`)**: delty chodí až po commitu, proto je M3 z principu aspoň délka segmentu. Tabulka to ukazuje ve sloupci „s partial až po konci řeči“ (100 %). Skóre M3 za to penalizuje podle oddílu 3.2.
+- **`openai-live`**: adaptér dřív zahazoval delty, které přišly před `input_audio_buffer.committed` (segment ještě nebyl znám). Teď je vydá jako partial s začátkem z VAD a koncem podle odeslaného audia. Do deníku se na konci zapíše poznámka `stt_event_counts` (počty typů zpráv serveru bez textu, `delta_before_commit`), ze které půjde příště poznat, jestli server delty před commitem opravdu posílá.

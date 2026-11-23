@@ -10,7 +10,7 @@ import { DEFAULT_SCRIPTS, loadScripts } from '../src/dictation/scripts.ts';
 import { metricsOf, ratio, type Metrics, type Scored } from '../src/dictation/score/aggregate.ts';
 import { fixed, msText, pair, pct, ratioText, table } from '../src/dictation/score/format.ts';
 import { scoreRecording } from '../src/dictation/score/reference.ts';
-import { buildRun, type Row } from '../src/dictation/score/run-metrics.ts';
+import { buildRuns, type Row } from '../src/dictation/score/run-metrics.ts';
 import { CANDIDATES, CRITERIA, MAX_FINAL_P90_MS, MIN_NUMBERS_IN_QUIET, NOISY, QUIET, normalizeAcross } from '../src/dictation/score/weights.ts';
 
 const { values, positionals } = parseArgs({
@@ -32,10 +32,10 @@ const scripts = loadScripts(values.scripts);
 const readRows = (file: string): Row[] =>
   readFileSync(file, 'utf8').split('\n').filter((line) => line.trim() !== '').map((line) => JSON.parse(line) as Row);
 
-const runs = journalFiles(positionals).flatMap((file) => {
-  const run = buildRun(readRows(file), file);
-  return run === null ? [] : [run];
-});
+const allRuns = journalFiles(positionals).flatMap((file) => buildRuns(readRows(file), file));
+// Běh s chybou providera se nepočítá (0 segmentů by dalo falešný WER); vypíše se zvlášť.
+const failedRuns = allRuns.filter((run) => run.failureReason !== null);
+const runs = allRuns.filter((run) => run.failureReason === null);
 // Platí poslední pokus nahrávky (p2 přebije p1).
 const latest = new Map<string, number>();
 const slot = (r: { candidate: string; keyterms: boolean; recording: string; device: string }) => `${r.candidate}|${r.keyterms}|${r.recording}|${r.device}`;
@@ -50,11 +50,12 @@ const scored: Scored[] = runs
     }
     const overrideFile = values['reference-dir'] === undefined ? '' : join(values['reference-dir'], `${run.recording}.reference.txt`);
     const referenceText = existsSync(overrideFile) ? readFileSync(overrideFile, 'utf8') : script.text;
-    return [{ run, score: scoreRecording({ referenceText, entities: script.entities, outOfList: script.outOfList, finals: run.finals }) }];
+    return [{ run, score: scoreRecording({ referenceText, entities: script.entities, outOfList: script.outOfList, finals: run.finals, onlyInReference: existsSync(overrideFile) }) }];
   });
 
 if (scored.length === 0) {
-  console.error('Žádné deníky ke zpracování.');
+  console.error('Žádné úspěšné běhy ke zpracování.');
+  for (const run of failedRuns) console.error(`běh selhal: ${run.candidate}, nahrávka ${run.recording}, keyterms ${run.keyterms ? 'ano' : 'ne'}: ${run.failureReason}`);
   process.exit(1);
 }
 
@@ -65,6 +66,14 @@ const where = (items: readonly Scored[], environments?: readonly string[], keyte
 const candidates = [...new Set(scored.map(({ run }) => run.candidate))].sort();
 const environments = ['ticho', 'ozvena', 'hluk', 'auto'].filter((env) => scored.some(({ run }) => run.environment === env));
 const out: string[] = [];
+if (failedRuns.length > 0) {
+  out.push('## Běhy, které selhaly (nepočítají se)', '', table(['kandidát', 'nahrávka', 'keyterms', 'chyba'], failedRuns.map((run) => [run.candidate, run.recording, run.keyterms ? 'ano' : 'ne', String(run.failureReason).slice(0, 160)])), '');
+}
+const skippedTotal = scored.reduce((sum, item) => sum + item.score.skipped.entities, 0);
+if (skippedTotal > 0) {
+  const evaluatedTotal = scored.reduce((sum, item) => sum + item.score.entities.length, 0);
+  out.push(`_Reference z \`--reference-dir\`: hodnotí se jen entity a slova mimo seznam, které jsou v referenčním textu. Hodnoceno ${evaluatedTotal} entit (všechny běhy dohromady), vynecháno ${skippedTotal} (nejsou v referenci)._`, '');
+}
 
 // 1. Metriky po kandidátech a prostředích.
 out.push('## Metriky po kandidátech a prostředích', '');
@@ -78,7 +87,7 @@ for (const candidate of candidates) {
         rows.push([
           candidate, env ?? 'vše', device, keyterms ? 'ano' : 'ne', String(m.recordings), pct(m.wer),
           ratioText(m.entities.all), ratioText(m.entities.number), ratioText(m.entities.name), ratioText(m.entities.correction),
-          pair(m.m3), m.noPartialShare === null ? '–' : pct(m.noPartialShare, 0), pair(m.m4),
+          pair(m.m3), `${m.noPartialShare === null ? '–' : pct(m.noPartialShare, 0)} / ${m.latePartialShare === null ? '–' : pct(m.latePartialShare, 0)}`, pair(m.m4),
           `${fixed(m.settledPer100)} (${fixed(m.lastWordPer100)})`, `${m.segments} / ${msText(m.longestSegmentMs)}`, `${m.fillers.hit}/${m.fillers.total}`,
         ]);
       }
@@ -87,11 +96,11 @@ for (const candidate of candidates) {
 }
 out.push(
   table(
-    ['kandidát', 'prostředí', 'zařízení', 'keyterms', 'nahrávek', 'WER', 'entity celkem', 'čísla', 'jména a značky', 'opravy', 'M3 p50/p90 ms', 'bez partial', 'M4 p50/p90 ms', 'M5 změn/100 sl. (poslední slovo)', 'segmentů / nejdelší ms', 'ehm hyp/ref'],
+    ['kandidát', 'prostředí', 'zařízení', 'keyterms', 'nahrávek', 'WER', 'entity celkem', 'čísla', 'jména a značky', 'opravy', 'M3 p50/p90 ms', 'segmentů bez partial / s partial až po konci řeči', 'M4 p50/p90 ms', 'M5 změn/100 sl. (poslední slovo)', 'segmentů / nejdelší ms', 'ehm hyp/ref'],
     rows,
   ),
   '',
-  '_Čísla = entity, jejichž zápisy obsahují číslici. Jména a značky = ostatní entity mimo opravy (hrubé třídění podle zápisu ve skriptu, ne podle významu). M3 je čas od začátku segmentu k prvnímu partial; „bez partial“ je podíl segmentů, které partial před finálem nedostaly (gpt-transcribe). M5 počítá změny už zobrazených slov mimo poslední, v závorce změny posledního slova. M7 pauzy a M8 halucinace se jen ukazují jako počet a nejdelší segment, neskórují se._',
+  '_Čísla = entity, jejichž zápisy obsahují číslici. Jména a značky = ostatní entity mimo opravy (hrubé třídění podle zápisu ve skriptu, ne podle významu). M3 je čas od začátku segmentu k prvnímu partial; Druhý údaj ve sloupci o partial je podíl segmentů, jejichž první partial přišel až po konci řeči (text vzniká po commitu, ne živě); M3 je tam z principu aspoň délka segmentu a skóre ho za to penalizuje podle oddílu 3.2. M5 počítá změny už zobrazených slov mimo poslední, v závorce změny posledního slova. M7 pauzy a M8 halucinace se jen ukazují jako počet a nejdelší segment, neskórují se._',
   '',
 );
 

@@ -23,6 +23,9 @@ export type Metrics = {
   longestSegmentMs: number;
   fillers: Ratio;
   finalsWithoutTimes: number;
+  /** Podíl segmentů s partial, kde první partial přišel až po konci řeči segmentu. */
+  latePartialShare: number | null;
+  skippedEntities: number;
 };
 
 export const ratio = (r: Ratio): number | null => (r.total === 0 ? null : r.hit / r.total);
@@ -39,6 +42,8 @@ export function metricsOf(items: readonly Scored[]): Metrics {
   let segments = 0;
   let longest = 0;
   let finalsWithoutTimes = 0;
+  let late = 0;
+  let skipped = 0;
   const m3: (number | null)[] = [];
   const m4: number[] = [];
   for (const { run, score } of items) {
@@ -60,6 +65,8 @@ export function metricsOf(items: readonly Scored[]): Metrics {
     segments += score.segments;
     longest = Math.max(longest, score.longestSegmentMs);
     finalsWithoutTimes += run.finals.filter((segment) => !Number.isFinite(segment.startMs) || !Number.isFinite(segment.endMs)).length;
+    late += run.latePartialSegments;
+    skipped += score.skipped.entities;
     m3.push(...run.m3);
     m4.push(...run.m4);
   }
@@ -78,5 +85,7 @@ export function metricsOf(items: readonly Scored[]): Metrics {
     longestSegmentMs: longest,
     fillers,
     finalsWithoutTimes,
+    latePartialShare: m3.filter((value) => value !== null).length === 0 ? null : late / m3.filter((value) => value !== null).length,
+    skippedEntities: skipped,
   };
 }

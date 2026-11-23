@@ -7,6 +7,7 @@ const FRAME_SECONDS = 0.02;
 const START_FRAMES = 3;
 const MIN_SPEECH_SECONDS = 0.2;
 const PREROLL_FRAMES = 15;
+const HOLD_FRAMES = 50;
 
 export type TurnEvents = {
   /** Začátek řeči: rámce, které se mají poslat (včetně krátkého předstihu). */
@@ -29,6 +30,12 @@ export class TurnVad {
   #quiet = 0;
 
   readonly #maxSegmentFrames: number;
+  #held: { frame: Buffer; level: number; time: number }[] = [];
+
+  /** Začátek rozpracované řeči v sekundách audia (null = ticho). */
+  get speechStart(): number | null {
+    return this.#speechStart;
+  }
 
   /** `maxSegmentMs` > 0 = pojistka (#109): souvislá řeč se po tolika ms utne commitem i bez ticha (hluk stavby). */
   constructor(silenceMs: number, events: TurnEvents, maxSegmentMs = 0) {
@@ -64,14 +71,12 @@ export class TurnVad {
       return;
     }
 
-    this.#events.speech(frame);
-    if ((time - this.#speechStart) / FRAME_SECONDS >= this.#maxSegmentFrames) {
-      // Pojistka: řeč pokračuje, commit rozdělí segment; další segment začíná hned za tímto rámcem.
-      const start = this.#speechStart;
-      this.#speechStart = time + FRAME_SECONDS;
-      this.#lastLoud = this.#speechStart;
-      this.#quiet = 0;
-      this.#events.ended(start, time + FRAME_SECONDS);
+    // Pojistka: poslední sekundu před limitem se rámce drží zpátky, ať se dá utnout v nejtišším z nich (ne uprostřed slova).
+    const segmentFrames = (time - this.#speechStart) / FRAME_SECONDS;
+    if (segmentFrames >= this.#maxSegmentFrames - HOLD_FRAMES) this.#held.push({ frame, level, time });
+    else this.#events.speech(frame);
+    if (segmentFrames >= this.#maxSegmentFrames) {
+      this.#cutAtQuietest();
       return;
     }
     if (loud) {
@@ -83,6 +88,28 @@ export class TurnVad {
     const start = this.#speechStart;
     this.#speechStart = null;
     this.#loudRun = 0;
+    this.#flushHeld();
     if (this.#lastLoud - start >= MIN_SPEECH_SECONDS) this.#events.ended(start, this.#lastLoud);
+  }
+
+  #flushHeld(): void {
+    for (const { frame } of this.#held.splice(0)) this.#events.speech(frame);
+  }
+
+  /** Limit segmentu: commit v nejtišším rámci poslední sekundy, rámce za ním patří dalšímu segmentu. */
+  #cutAtQuietest(): void {
+    let cut = 0;
+    this.#held.forEach((candidate, i) => {
+      if (candidate.level <= this.#held[cut]!.level) cut = i;
+    });
+    const held = this.#held.splice(0);
+    const start = this.#speechStart!;
+    const cutTime = held[cut]!.time + FRAME_SECONDS;
+    for (const { frame } of held.slice(0, cut + 1)) this.#events.speech(frame);
+    this.#speechStart = cutTime;
+    this.#lastLoud = cutTime;
+    this.#quiet = 0;
+    this.#events.ended(start, cutTime);
+    for (const { frame } of held.slice(cut + 1)) this.#events.speech(frame);
   }
 }

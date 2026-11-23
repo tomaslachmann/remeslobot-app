@@ -92,6 +92,9 @@ function approvedActionClasses(): array
         'App\Domain\Conversation\Actions\MarkSeen' => ['customer_never', 'free'],
         // Rezervace pokusu o větu o změnách (#461): jako její uložení.
         'App\Domain\Conversation\Actions\ReserveChangeSentence' => ['customer_never', 'free'],
+        // Náklad (#504, rozhodnutí zakladatele 23. 11. 2026 v #505): interní zápis bez dopadu ven, jen za vlastníka;
+        // co je nejasné, Bára se doptá. Zákazník náklady nezapisuje.
+        'App\Domain\Costs\Actions\RecordCost' => $people,
         // Odkaz do portálu (#34): dává přístup k zakázce, parťák ho bez povolení jen navrhne a zákazník ho
         // nevydá ani neodvolá (ani přes text zprávy); zařazení schválil zakladatel 22. 11. 2026 (komentář v #34).
         'App\Domain\CustomerPortal\Actions\RevokePortalLink' => $settings,
@@ -109,8 +112,9 @@ function approvedActionClasses(): array
         'App\Domain\Documents\Actions\DeleteDocumentDraft' => $people,
         // Vystavení faktury (#48 část B): peníze, na povolení; podpis nahradí povolení oblasti (#275). Zákazník doklady nevystavuje.
         'App\Domain\Documents\Actions\IssueDocument' => $settings,
-        // Ruční platba (#52): peníze, na povolení bez podpisu (zakladatel 23. 11. 2026: „Ne, stačí potvrzení“); zákazník nikdy.
-        'App\Domain\Documents\Actions\RecordManualPayment' => $settings,
+        // Ruční platba (#52): zakladatel 23. 11. 2026 „na povolení, bez podpisu“. TODO(#52): do storna (část C) vždy
+        // na potvrzení, ať povolení oblasti zápis nezautomatizuje (review #1415 S1); zákazník nikdy.
+        'App\Domain\Documents\Actions\RecordManualPayment' => ['always_confirm', 'customer_never'],
         // Průběh a výsledek hledání v šuplíku (#896): zápis bez dopadu ven, strana zákazníka do šuplíku nesahá.
         'App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch' => ['customer_never', 'free'],
         // Zrušení hledání křížkem v liště (#924): zastaví tah a odpověď, ven nejde nic; strana zákazníka do šuplíku nesahá.

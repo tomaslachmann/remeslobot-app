@@ -325,7 +325,8 @@ export interface paths {
          *     uložený záznam, jiný soubor nebo věta se stejným ID je `entry_id_taken`. Do rozhovoru jde jen obrázek
          *     (JPEG, PNG, HEIC, WebP) do 20 MB: jiný povolený typ (video, PDF) je `file_type_not_accepted`,
          *     nepovolený `invalid_file_content`, větší `file_too_large`, během noční údržby kontroly virů
-         *     `file_maintenance` (zkusit za chvíli). Požadavek přes 26 MB odmítne server dřív (413).
+         *     `file_maintenance` (zkusit za chvíli). Soubor nad 25 MB a požadavek nad 26 MB odmítne server dřív
+         *     (413 `file_too_large`).
          */
         put: operations["companies.conversation.files.put"];
         post?: never;

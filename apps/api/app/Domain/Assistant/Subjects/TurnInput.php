@@ -76,15 +76,19 @@ final readonly class TurnInput
             return ($this->ownEnvelope)($timezone);
         }
 
-        return [
+        // Fakta záznamu jdou první: pole obalu (`source`, `body`…) nepřepíšou, obal je přepíše.
+        /** @var InputEnvelope $envelope */
+        $envelope = [
+            ...$this->facts,
             ...($this->citable ? ['id' => $this->id] : []),
             'source' => $this->source,
             'received_at' => IsoTimeRange::instantIn($this->receivedAt, $timezone),
             'body' => $this->body,
-            ...$this->facts,
             ...($this->quarantine === null ? [] : ['quarantine' => $this->quarantine->toArray()]),
             ...($this->inReplyTo === null ? [] : ['in_reply_to' => $this->inReplyTo]),
             ...($this->from === null ? [] : ['from' => $this->from]),
         ];
+
+        return $envelope;
     }
 }

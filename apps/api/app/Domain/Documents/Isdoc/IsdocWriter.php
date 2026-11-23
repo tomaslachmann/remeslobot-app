@@ -25,7 +25,7 @@ use XMLWriter;
  * Volá se v kontextu firmy dokladu. Texty ze snímku jdou přes {@see IsdocText}.
  *
  * Platbu (`PaymentMeans`) a číslo dokladu bere z {@see IssuedPayment} stejně jako QR platba, takže se nerozejdou.
- * Dobropis odkazuje na opravovanou fakturu ({@see IsdocOriginalReference}).
+ * Dobropis odkazuje na opravovanou fakturu ({@see IsdocOriginalReference}) a jeho důvod opravy je v `Note`.
  */
 final class IsdocWriter
 {
@@ -79,8 +79,14 @@ final class IsdocWriter
         $xml->writeElement('TaxPointDate', (string) $document->taxable_date);
         $xml->writeElement('VATApplicable', ($supplier['vat_payer'] ?? false) === true ? 'true' : 'false');
         $xml->writeElement('ElectronicPossibilityAgreementReference', '');
-        if (is_array($notices) && $notices !== []) {
-            $xml->writeElement('Note', implode(' ', array_map(IsdocText::of(...), $notices)));
+        // Hlavička má jednu `Note` (XSD): důvod opravy opravného dokladu (§ 45 ZDPH) na vlastním řádku a za ním
+        // poznámky režimů DPH, aby se důvod bez tečky neslil s poznámkou (review #1423, L6).
+        $note = array_filter([
+            $document->correction_reason === null ? null : 'Důvod opravy: '.IsdocText::of($document->correction_reason),
+            is_array($notices) && $notices !== [] ? implode(' ', array_map(IsdocText::of(...), $notices)) : null,
+        ], fn (?string $part) => $part !== null);
+        if ($note !== []) {
+            $xml->writeElement('Note', implode("\n", $note));
         }
         $xml->writeElement('LocalCurrencyCode', $payment->currency);
         $xml->writeElement('CurrRate', '1');

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
@@ -29,6 +30,7 @@ use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -63,7 +65,7 @@ it('„co jsem dělal v Dejvicích v září“: hledání najde zakázku s adre
         ->and(array_column($found['items'], 'address'))->toBe(["jobs/{$adam->jobId}", "visits/{$visit}"])
         ->and($found['counts'])->toBe(['jobs' => 1, 'visits' => 1, 'memories' => 0])
         // Lidé období nemají: druh se přeskočí a výsledek to řekne, bez filtru by vrátil všechny Nováky.
-        ->and(array_keys($found['skipped']))->toBe(['people', 'price_list'])
+        ->and(array_keys($found['skipped']))->toBe(['people', 'price_list', 'invoices'])
         ->and($found['skipped']['people'])->toContain('from, to')
         ->and($list['error'])->toBeFalse()
         ->and(json_decode($list['text'], true)['source'])->toBe(ListRecordsTool::NAME)
@@ -126,7 +128,7 @@ it('„co mám u Dvořáka“: hledání podle příjmení zákazníka najde jeh
     // Název zakázky ani adresa jméno nenesou: zakázku najde jen jméno jejího zákazníka.
     expect(array_column($everywhere['items'], 'address'))->toBe(["people/{$dvorak->customerId}", "jobs/{$dvorak->jobId}"])
         ->and($everywhere['items'][1])->toMatchArray(['kind' => 'jobs', 'title' => 'Koupelna Vinohrady', 'subtitle' => 'Jan Dvořák'])
-        ->and($everywhere['counts'])->toBe(['people' => 1, 'jobs' => 1, 'visits' => 0, 'memories' => 0, 'price_list' => 0])
+        ->and($everywhere['counts'])->toBe(['people' => 1, 'jobs' => 1, 'visits' => 0, 'memories' => 0, 'price_list' => 0, 'invoices' => 0])
         // Bez diakritiky i s překlepem, stejně jako hledání lidí.
         ->and(array_column($search($scene, ['query' => 'dvorak', 'kinds' => ['jobs']])['items'], 'address'))->toBe(["jobs/{$dvorak->jobId}"])
         ->and(array_column($search($scene, ['query' => 'Dvořk', 'kinds' => ['jobs']])['items'], 'address'))->toBe(["jobs/{$dvorak->jobId}"])
@@ -203,11 +205,34 @@ it('hledání v druhu, který šuplík nemá, je chyba s povolenými druhy, i kd
     // Brána takový druh podle schématu nepustí; nástroj ho odmítne i sám, ne že ho jen přeskočí.
     $run = RecordTools::run($scene, AssistantMode::Tradesman, $scene->tradesman());
 
-    $result = RecordTools::call($run, SearchRecordsTool::NAME, ['query' => 'Novák', 'kinds' => ['people', 'invoices'], 'from' => '2026-09-01']);
+    $result = RecordTools::call($run, SearchRecordsTool::NAME, ['query' => 'Novák', 'kinds' => ['people', 'warranties'], 'from' => '2026-09-01']);
 
     expect($result->isError)->toBeTrue()
-        ->and($result->text)->toContain('Druh záznamu invoices neexistuje')->toContain('Povolené druhy: people, jobs, visits, memories, price_list.');
+        ->and($result->text)->toContain('Druh záznamu warranties neexistuje')->toContain('Povolené druhy: people, jobs, visits, memories, price_list, invoices.');
 });
+
+it('faktury vidí jen vlastník: člen a Hlídač dostanou důvod, ne „nic není“, a hledání všude jde dál bez faktur (#52 B2)', function (string $who) {
+    ['scene' => $scene] = RecordTools::scene();
+    $member = Companies::user();
+    Companies::addMember($scene->company, $member, 'member');
+    $run = $who === 'člen'
+        ? RecordTools::run($scene, AssistantMode::Tradesman, Actor::assistantFor($scene->company->id, $member->id))
+        : RecordTools::run($scene, AssistantMode::Watcher);
+    $owner = 'Záznamy druhu invoices vidí jen vlastník firmy';
+
+    $listed = RecordTools::call($run, ListRecordsTool::NAME, ['kind' => 'invoices']);
+    $read = RecordTools::call($run, GetRecordTool::NAME, ['address' => 'invoices/'.Str::uuid7()]);
+    $only = RecordTools::call($run, SearchRecordsTool::NAME, ['query' => 'Novák', 'kinds' => ['invoices']]);
+    $everywhere = RecordTools::call($run, SearchRecordsTool::NAME, ['query' => 'Novák']);
+    $body = RecordTools::body($everywhere->text);
+
+    expect($listed->isError)->toBeTrue()->and($listed->text)->toContain($owner)
+        ->and($read->isError)->toBeTrue()->and($read->text)->toContain($owner)
+        ->and($only->isError)->toBeFalse()->and(RecordTools::body($only->text)['skipped']['invoices'] ?? '')->toContain($owner)
+        ->and($everywhere->isError)->toBeFalse()
+        ->and($body['skipped']['invoices'] ?? '')->toContain($owner)
+        ->and(array_column($body['items'], 'kind'))->toContain('people');
+})->with(['člen', 'Hlídač']);
 
 it('nic nenajde: prázdný výsledek s nápovědou, co zkusit, ne chyba', function (string $tool, array $input) {
     ['scene' => $scene] = RecordTools::scene();
@@ -244,7 +269,7 @@ it('filtr, který nemá jen některý druh, a jinde nic: výsledek netvrdí „v
         ->and($body['items'])->toBe([])
         ->and($body['hint'])->toStartWith('Kde se hledalo, nic takového není.')->toContain('skipped')
         ->and($result['text'])->not->toContain('Nic takového v šuplíku není')
-        ->and(array_keys($body['skipped']))->toBe(['people', 'price_list']);
+        ->and(array_keys($body['skipped']))->toBe(['people', 'price_list', 'invoices']);
 });
 
 it('list_records stránkuje kurzorem bez duplicit a mezer', function () {

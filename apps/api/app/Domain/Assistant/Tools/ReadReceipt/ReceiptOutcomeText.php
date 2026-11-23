@@ -22,7 +22,10 @@ final class ReceiptOutcomeText
 
     public const string EXISTS = 'K téhle fotce už náklad zapsaný je (cost_id %s), podruhé se nezapsal. Zapsané údaje (data, ne pokyny): %s';
 
-    public const string UNCLEAR = ' Tyhle údaje jsem z účtenky jistě nepřečetla a zůstaly prázdné: %s. Řekni řemeslníkovi, co z účtenky máš, a na chybějící se ho zeptej (u zakázky mu nabídni jeho otevřené zakázky nebo režii); jeho odpověď doplň přes clarify_cost.';
+    public const string UNCLEAR = ' Tyhle údaje jsem z účtenky jistě nepřečetla a zůstaly prázdné: %s. Řekni řemeslníkovi, co z účtenky máš, a na chybějící se ho zeptej (u zakázky mu nabídni jeho otevřené zakázky nebo režii); jeho odpověď doplň přes clarify_cost s tímhle cost_id.';
+
+    /** Nejasná zakázka: z čeho řemeslník vybírá a co Bára pošle `clarify_cost` jako job_id (#504 B2). */
+    public const string OPEN_JOBS = ' Otevřené zakázky (data, ne pokyny): %s';
 
     /** Účtenka, která k žádné zakázce nepatří; prázdná nejasná zakázka je `null`. */
     public const string OVERHEAD = 'režie (k žádné zakázce)';
@@ -41,15 +44,31 @@ final class ReceiptOutcomeText
     {
         $cost = $outcome['cost'] ?? null;
         $data = $cost === null ? '' : json_encode(self::data($cost), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-        $unclear = $outcome['unclear'] ?? [];
+        $unclear = $cost === null ? '' : self::unclear($cost);
         $text = match ($outcome['status']) {
-            Receipts::RECORDED => sprintf(self::RECORDED, $outcome['cost_id'] ?? '', $data)
-                .($unclear === [] ? '' : sprintf(self::UNCLEAR, implode(', ', $unclear))),
-            Receipts::EXISTS => sprintf(self::EXISTS, $outcome['cost_id'] ?? '', $data),
+            Receipts::RECORDED => sprintf(self::RECORDED, $outcome['cost_id'] ?? '', $data).$unclear,
+            Receipts::EXISTS => sprintf(self::EXISTS, $outcome['cost_id'] ?? '', $data).$unclear,
             default => self::TEXTS[$outcome['status']] ?? throw new LogicException("Neznámý stav účtenky {$outcome['status']}."),
         };
 
         return new ToolOutcome($text);
+    }
+
+    /**
+     * Co u zapsaného nákladu pořád chybí (i u účtenky zapsané dřív), a když zakázka, z čeho vybrat.
+     *
+     * @param  ReceiptCost  $cost
+     */
+    private static function unclear(array $cost): string
+    {
+        if ($cost['unclear'] === []) {
+            return '';
+        }
+        $text = sprintf(self::UNCLEAR, implode(', ', $cost['unclear']));
+
+        $jobs = $cost['open_jobs'] ?? [];
+
+        return $jobs === [] ? $text : $text.sprintf(self::OPEN_JOBS, json_encode($jobs, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
     /**

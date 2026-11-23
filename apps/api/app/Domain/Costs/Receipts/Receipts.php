@@ -30,7 +30,7 @@ use LogicException;
  * v kontrole virů: čtení ji do té doby nevydá, výsledek pak řekne „ještě se kontroluje“ ({@see self::SCANNING}).
  * Na nejasné údaje se Bára doptá a náklad upřesní nástrojem `clarify_cost`.
  *
- * @phpstan-type ReceiptCost array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>, job_title: ?string}
+ * @phpstan-type ReceiptCost array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>, job_title: ?string, open_jobs?: list<array{id: string, title: string}>}
  * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost}
  */
 final readonly class Receipts
@@ -61,11 +61,12 @@ final readonly class Receipts
     ) {}
 
     /**
+     * @param  string|null  $jobId  zakázka, kterou řekl řemeslník (ověřená ve firmě); přebije přiřazení modelu
      * @return ReceiptOutcome
      *
      * @throws ModelNotFoundException cizí, neexistující nebo nečistý soubor (404)
      */
-    public function read(Actor $actor, string $fileId): array
+    public function read(Actor $actor, string $fileId, ?string $jobId = null): array
     {
         $company = $actor->companyId ?? throw new LogicException('Účtenku čte jen firemní aktér.');
         if (! CompanyContext::run($company, fn (): bool => CompanyRoles::ownerActs($actor))) {
@@ -83,11 +84,11 @@ final readonly class Receipts
             return ['status' => self::UNSUPPORTED_IMAGE];
         }
 
-        return $this->record($actor, $company, $fileId, $photo);
+        return $this->record($actor, $company, $fileId, $photo, $jobId);
     }
 
     /** @return ReceiptOutcome */
-    private function record(Actor $actor, string $company, string $fileId, Image $photo): array
+    private function record(Actor $actor, string $company, string $fileId, Image $photo, ?string $jobId): array
     {
         $context = CompanyContext::run($company, fn (): array => $this->context($actor->id ?? ''));
         $reading = CompanyContext::actingFor($company, fn (): ?ReceiptReading => $this->reader->read($photo, $context));
@@ -97,6 +98,7 @@ final readonly class Receipts
         if (! $reading->isReceipt) {
             return ['status' => self::NOT_A_RECEIPT];
         }
+        $reading = $jobId === null ? $reading : $reading->forJob($jobId);
         $result = $this->actions->run($actor, $reading->toCost($fileId), "receipt:{$fileId}");
         $id = $result->data['cost_id'] ?? null;
         $code = $result->data['code'] ?? $result->outcome->value;
@@ -121,8 +123,12 @@ final readonly class Receipts
         return CompanyContext::run($company, function () use ($actor, $costId): array {
             $cost = CostLookup::details($actor, $costId);
             $title = $cost['job_id'] === null ? null : Job::query()->whereKey($cost['job_id'])->value('title');
+            // Nejasnou zakázku Bára nabídne z otevřených zakázek a vybranou pošle `clarify_cost` jako job_id (#504 B2).
+            $offer = in_array('job', $cost['unclear'], true)
+                ? array_map(fn (Job $job): array => ['id' => $job->id, 'title' => $job->title], $this->jobs->open(self::OPEN_JOBS_LIMIT))
+                : [];
 
-            return [...$cost, 'job_title' => is_string($title) ? $title : null];
+            return [...$cost, 'job_title' => is_string($title) ? $title : null, ...($offer === [] ? [] : ['open_jobs' => $offer])];
         });
     }
 

@@ -45,7 +45,7 @@ final readonly class ClarifyCostTool implements TurnTool
 
     public const string STILL_UNCLEAR = ' Pořád chybí: %s.';
 
-    public const string NOT_FOUND = 'Tenhle náklad tu není. Použij cost_id z výsledku read_receipt.';
+    public const string NOT_FOUND = 'Tenhle náklad tu není. Použij cost_id z výsledku read_receipt; když ho nemáš, zavolej read_receipt se stejným file_id znovu, účtenku podruhé nečte ani nezapíše.';
 
     public function __construct(private Actions $actions) {}
 

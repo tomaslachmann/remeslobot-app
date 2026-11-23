@@ -44,14 +44,14 @@ final readonly class ClarifyCost implements Action, CustomerNever, FreeForUser
         $cost = DB::table('costs')->where('id', $this->costId)->lockForUpdate()->first(['total', 'vat_amount', 'currency', 'job_id', 'unclear_fields'])
             ?? throw new ModelNotFoundException('Náklad nebyl nalezen.');
         /** @var list<string> $unclear */
-        $unclear = json_decode((string) $cost->unclear_fields, true, flags: JSON_THROW_ON_ERROR);
+        $unclear = json_decode(is_string($cost->unclear_fields) ? $cost->unclear_fields : '[]', true, flags: JSON_THROW_ON_ERROR);
         $values = $this->values();
         if ($values === []) {
             throw new Rejection('nothing_to_clarify', 'Pošli aspoň jeden nejasný údaj.', ['unclear' => $unclear]);
         }
         $settled = array_diff(array_keys($values), $unclear);
         if ($settled !== []) {
-            throw new Rejection('not_unclear', 'Tyhle údaje nejsou nejasné a upřesnit nejdou: '.implode(', ', $settled).'.', ['unclear' => $unclear]);
+            throw new Rejection('not_unclear', 'Tyhle údaje nejsou nejasné a upřesnit nejdou: '.implode(', ', $settled).'. Pošli znovu jen nejasné ('.implode(', ', $unclear).'), ostatní null.', ['unclear' => $unclear]);
         }
         $this->validate($values, is_int($cost->vat_amount) ? $cost->vat_amount : null);
 

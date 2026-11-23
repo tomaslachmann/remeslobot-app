@@ -109,12 +109,12 @@ it('tón a „nikdy nezahajuj“ dál platí jen nejkonkrétnější, bez dohody
     $novak = People::create($a, 'Jan Novák', '777123456');
     $this->travelTo('2026-11-04 08:00');
     Rules::agree($a, 'tone', 'person', $novak, 'Novákovi vykám.');
-    Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, 'Novákovi piš.', ['forbids' => false]));
+    Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, Rules::COMPOSED, ['forbids' => false]));
     $this->travelTo('2026-11-04 09:00');
     Rules::agree($a, 'tone', 'company', null, 'Zákazníkům tykám.');
-    Rules::id(Rules::agree($a, 'never_initiate', 'company', null, 'Zákazníkům sama nikdy nepiš.', ['forbids' => true]));
+    Rules::id(Rules::agree($a, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true]));
 
     expect(Rules::allInEffect($a, 'tone', Rules::customer($novak)))->toBe([['person', 'Novákovi vykám.', 'agreement']])
-        ->and(Rules::allInEffect($a, 'never_initiate', Rules::customer($novak)))->toBe([['person', 'Sama zprávy zahajovat smíš.', 'agreement']])
+        ->and(Rules::allInEffect($a, 'never_initiate', Rules::customer($novak)))->toBe([['person', 'Zákaz zahajovat zprávy tu neplatí.', 'agreement']])
         ->and(Rules::allInEffect(Companies::create('Svoboda stavby'), 'tone', new RuleTarget))->toBe([[null, ToneKind::FALLBACK, 'default']]);
 });

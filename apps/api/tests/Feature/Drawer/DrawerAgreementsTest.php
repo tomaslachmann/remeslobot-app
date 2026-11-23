@@ -60,7 +60,7 @@ it('pravidla jsou platné dohody od nejnovější: věta, původ, rozsah se jmé
     $novak = People::create($this->firm, 'Jan Novák', '777123456');
     $tone = Rules::id(Rules::agree($this->firm, 'tone', 'company', null, 'Zákazníkům vykám.'));
     $this->travelTo('2026-11-04 10:00:00');
-    $never = Rules::id(Rules::agree($this->firm, 'never_initiate', 'person', $novak, 'Novákovi sama nepiš.', ['forbids' => true]));
+    $never = Rules::id(Rules::agree($this->firm, 'never_initiate', 'person', $novak, Rules::COMPOSED, ['forbids' => true]));
 
     $agreements = drawerAgreements($this)->assertOk();
 

@@ -298,12 +298,17 @@ it('dobropis po částech: dvě poloviny dají přesně celou fakturu i s halé�
     'hotovost, neplátce, 100,50 Kč po polovinách' => [[...CreditNotes::INVOICE, 'payment_method' => 'cash', 'lines' => [[...CreditNotes::INVOICE['lines'][0], 'unit_price' => 10050]]], [CreditNotes::amount(1, 5025)], [CreditNotes::amount(1, 5025)], [-5100, -5000]],
     // Položka 370,35 Kč: 1,5 h zvlášť by dala dvakrát round(−185,175) = −185,18 Kč a položka by skončila na −0,01 Kč.
     'položka 3 h × 123,45 Kč po 1,5 h' => [threeHours(), [CreditNotes::quantity(1, '1.5')], [CreditNotes::quantity(1, '1.5')], [-18517, -18518]],
+    // Faktura 60,99 Kč je k úhradě 61 Kč; po 1,5 h zbude 30,50 Kč (k úhradě 31 Kč). Dřívější dobropis přehraný jako
+    // množství × cena (−30,50) by druhému dal −30 Kč a na faktuře by zůstala koruna.
+    'hotovost, 3 h × 20,33 Kč po 1,5 h' => [[...threeHours(2033), 'payment_method' => 'cash'], [CreditNotes::quantity(1, '1.5')], [CreditNotes::quantity(1, '1.5')], [-3000, -3100]],
+    // Plátce: DPH faktury round(60,99 × 0,21) = 12,81 Kč, po 1,5 h round(30,50 × 0,21) = 6,41 Kč.
+    'plátce, 3 h × 20,33 Kč bez DPH po 1,5 h' => [[...GoldenTotals::all()['payer-net']['input'], 'lines' => [[...threeHours(2033)['lines'][0], 'vat_mode' => 'standard', 'vat_code' => 'standard']]], [CreditNotes::quantity(1, '1.5')], [CreditNotes::quantity(1, '1.5')], [-3689, -3691]],
 ]);
 
-/** Neplátce, převodem: jediná položka 3 h práce po 123,45 Kč (370,35 Kč). */
-function threeHours(): array
+/** Neplátce, převodem: jediná položka 3 h práce po `$price` haléřích (výchozí 123,45 Kč, celkem 370,35 Kč). */
+function threeHours(int $price = 12345): array
 {
-    return [...CreditNotes::INVOICE, 'lines' => [[...CreditNotes::INVOICE['lines'][1], 'quantity' => '3.000', 'unit_price' => 12345]]];
+    return [...CreditNotes::INVOICE, 'lines' => [[...CreditNotes::INVOICE['lines'][1], 'quantity' => '3.000', 'unit_price' => $price]]];
 }
 
 it('po plném dobropisu množstvím po částech nezůstane na položce haléř ani nic nepřeteče', function () {

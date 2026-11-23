@@ -18,7 +18,9 @@ final readonly class LineItem
      * @param  string|null  $vatCode  kód sazby z `vat_rates`; bez sazby jen v režimu, který DPH nepočítá
      * @param  int|null  $differenceAmount  částka položky jako rozdíl dvou částek, ne množství × cena: oprava množstvím na
      *                                      dobropisu je rozdíl částky položky faktury po opravě a před ní, takže opravy po
-     *                                      částech dají přesně částku položky (`CreditNoteContent`); jinak `null`
+     *                                      částech dají přesně částku položky (`CreditNoteContent`); jinak `null`.
+     *                                      Může se lišit od množství × ceny o haléř (−1,5 h × 123,45 Kč = −185,17 Kč).
+     *                                      TODO(#487): ať to posoudí účetní.
      *
      * @throws InvalidArgumentException když množství nemá tvar `numeric(12,3)`
      */

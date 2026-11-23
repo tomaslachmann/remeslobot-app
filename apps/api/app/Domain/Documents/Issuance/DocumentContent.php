@@ -42,8 +42,9 @@ final readonly class DocumentContent
      *
      * @throws LogicException když součty nejsou spočítané se způsobem platby z `$payment`: zapečetil by se
      *                        bezhotovostní doklad se zaokrouhlením hotovosti nebo hotovostní s haléři k úhradě.
-     *                        Zaokrouhlení je menší než jednotka platby (u dobropisu jako rozdílu dvou zaokrouhlení
-     *                        až skoro celá jednotka); přesné zaokrouhlení podle typu dokladu hlídá `Issuance`.
+     *                        Zaokrouhlení je menší než jednotka platby; u dokladu je nejvýš polovina, u dobropisu
+     *                        jako rozdílu dvou zaokrouhlení (`DocumentTotals::correction()`) až skoro celá jednotka.
+     *                        Přesné zaokrouhlení podle typu dokladu hlídá `Issuance` (`DocumentType::payableFits()`).
      * @throws Rejection když je částka mimo rozsah (`ExactAmount`)
      */
     public function __construct(public array $lines, public ComputedTotals $totals, public string $priceBasis, public LocalDate $taxableDate, public PaymentTerms $payment)
@@ -106,7 +107,7 @@ final readonly class DocumentContent
      * okamžikem vystavení a výpočtem náhledu přešla půlnoc, počítal by k jinému dni, a vystavení se proto odmítne.
      *
      * Diktát musí patřit k zakázce konceptu: člověk, kterého blok jmenuje („komu“), je její zákazník `$customerId`.
-     * TODO(#48): blok s novým člověkem nebo bez člověka tu projde; vazbu na zakázku mu dá až návrh faktury z diktátu.
+     * TODO(#1160): blok s novým člověkem nebo bez člověka tu projde; vazbu na zakázku mu dá až návrh faktury z diktátu.
      *
      * @param  array<string, PreviewedPrice>  $previewed  podle `row_id`: `TotalsPreview::$listPrices` náhledu, který řemeslník schválil
      * @param  int  $payable  částka k úhradě z téhož náhledu v haléřích

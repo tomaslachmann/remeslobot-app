@@ -498,6 +498,11 @@ Doklad o nákupu, který řemeslník dostal (typicky z prodejny). Patří k zak�
 _Kód_: Receipt
 _Avoid_: doklad, výdajový doklad, paragon
 
+**Náklad**:
+Peníze, které firma za něco dala: účtenka z fotky, nebo náklad, který řemeslník Báře řekl bez dokladu. Patří k zakázce, nebo k žádné, pak je to režie. Co Bára nepřečetla jistě, je k upřesnění a doptá se. Náklady vidí jen vlastník. Doklad řemeslníka to není a číslo z řady nemá.
+_Kód_: Cost (`costs`), CostOrigin, needs_clarification
+_Avoid_: výdaj, výdajový doklad
+
 ## Výloha a kanály
 
 **Výloha**:

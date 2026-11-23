@@ -88,9 +88,17 @@ return [
     ],
 
     // Úložiště obrázků, které jdou modelu (`Image::$ref`). Překladač je načte až při odeslání;
-    // do záznamu volání jde jen odkaz a otisk.
+    // do záznamu volání jde jen odkaz a otisk. Výchozí je kořen úložiště souborů: odkaz dává
+    // `Files::image()` (#504).
     'images' => [
-        'disk' => env('AI_IMAGES_DISK', 'local'),
+        'disk' => env('AI_IMAGES_DISK', 'files'),
+    ],
+
+    // Čtení účtenky z fotky (#504): samostatné volání bez nástrojů se strukturovaným výstupem.
+    'receipts' => [
+        'model' => env('AI_RECEIPTS_MODEL') ?: null,
+        'thinking' => env('AI_RECEIPTS_THINKING') ?: 'minimal',
+        'effort' => env('AI_RECEIPTS_EFFORT') ?: null,
     ],
 
     'anthropic' => [

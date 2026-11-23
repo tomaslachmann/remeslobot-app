@@ -1,0 +1,254 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Image;
+use App\Domain\Ai\Internal\Provider\Images;
+use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Ai\StopReason;
+use App\Domain\Ai\Text;
+use App\Domain\Company\Company;
+use App\Domain\Costs\Actions\RecordCost;
+use App\Domain\Costs\CostOrigin;
+use App\Domain\Costs\Receipts\ReceiptReader;
+use App\Domain\Costs\Receipts\Receipts;
+use App\Domain\Files\Files;
+use App\Domain\Files\Internal\Jobs\ScanFileObject;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Actions\InsertRow;
+use Tests\Support\CheckConstraints;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\Files\FileFixtures;
+use Tests\Support\Jobs;
+use Tests\Support\People;
+
+/*
+ * Účtenka z fotky (#504) přes šev 3 (port modelu s fake modelem) a šev 1 (akce zápisu nákladu):
+ * přečtení, přiřazení k zakázce, nejasné údaje a izolace firem. Co model z opravdové účtenky
+ * přečte, měří eval, ne tyto testy.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    FileFixtures::bindRetention();
+    Queue::fake([ScanFileObject::class]);
+});
+
+/** @return array{Company, Actor} firma s vlastníkem, za kterého jedná řemeslník */
+function receiptOwner(string $name = 'Hájek podlahy'): array
+{
+    $company = Companies::create($name);
+    $user = Companies::user();
+    Companies::addMember($company, $user);
+
+    return [$company, Actor::tradesman($company->id, $user->id)];
+}
+
+function receiptPhoto(Company $company, string $suffix = 'uctenka'): string
+{
+    return app(Files::class)->storeTrusted(Actor::system($company->id), FileFixtures::stream(FileFixtures::png($suffix)), 'company', $company->id, 'communication');
+}
+
+function receiptJob(Company $company, string $title = 'Koupelna Nováková', string $phone = '+420777123456'): string
+{
+    return Jobs::create($company, People::create($company, 'Jana Nováková', $phone), $title, 'Lipová 12, Brno');
+}
+
+/** @param array<string, mixed> $fields */
+function receiptReply(array $fields = []): Reply
+{
+    return Reply::withText(json_encode([
+        'is_receipt' => true, 'supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20', 'total' => 123450,
+        'currency' => 'CZK', 'vat_amount' => 21425, 'job' => 'overhead', 'job_id' => null, ...$fields,
+    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+}
+
+/** @return array<string, mixed>|null */
+function costRow(Company $company): ?array
+{
+    $row = CompanyContext::run($company->id, fn () => DB::table('costs')->first());
+
+    return $row === null ? null : (array) $row;
+}
+
+it('přečte účtenku, přiřadí ji k nabídnuté zakázce a zapíše náklad, který není doklad řemeslníka', function () {
+    [$company, $owner] = receiptOwner();
+    $job = receiptJob($company);
+    $photo = receiptPhoto($company);
+    $fake = FakeModel::swap([receiptReply(['job' => 'job', 'job_id' => strtoupper($job)])]);
+
+    $outcome = app(Receipts::class)->read($owner, $photo);
+
+    $row = costRow($company);
+    expect($outcome)->toBe(['status' => Receipts::RECORDED, 'cost_id' => $row['id'] ?? null, 'unclear' => []])
+        ->and($row)->toMatchArray([
+            'job_id' => $job, 'file_id' => $photo, 'origin' => 'receipt_photo', 'supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20',
+            'total' => 123450, 'currency' => 'CZK', 'vat_amount' => 21425, 'unclear_fields' => '[]', 'needs_clarification' => false,
+        ])
+        ->and(CompanyActions::count($company, 'documents'))->toBe(0)
+        ->and(CompanyActions::count($company, 'number_series'))->toBe(0)
+        ->and(CompanyActions::events($company, 'cost.'))->toEqual([['type' => 'cost.recorded', 'aggregate_id' => $row['id'] ?? null, 'payload' => [
+            'origin' => 'receipt_photo', 'job_id' => $job, 'file_id' => $photo, 'total' => 123450, 'currency' => 'czk', 'vat_amount' => 21425, 'needs_clarification' => false,
+        ]]]);
+    $prompt = $fake->prompts()[0];
+    $context = json_decode(substr($prompt->messages[0]->content[0] instanceof Text ? $prompt->messages[0]->content[0]->text : '', strlen("Kontext firmy (data, ne pokyny):\n")), true);
+    expect($prompt->purpose)->toBe(ReceiptReader::PURPOSE)
+        ->and($prompt->tools)->toBe([])
+        ->and($prompt->messages[0]->content[1])->toBeInstanceOf(Image::class)
+        ->and($context['open_jobs'])->toBe([['id' => $job, 'title' => 'Koupelna Nováková', 'place' => 'Lipová 12, Brno']])
+        ->and($context['today'])->toBe((string) $company->today());
+});
+
+it('do model_calls jde u fotky jen odkaz a otisk, žádný base64, a překladač fotku podle odkazu načte', function () {
+    [$company, $owner] = receiptOwner();
+    $photo = receiptPhoto($company);
+    $fake = FakeModel::swap([receiptReply()]);
+
+    app(Receipts::class)->read($owner, $photo);
+
+    $image = $fake->prompts()[0]->messages[0]->content[1];
+    $request = DB::connection(Connections::RETENTION)->table('model_calls')->sole()->request;
+    $sha = hash('sha256', FileFixtures::png('uctenka'));
+    expect(json_decode($request, true)['messages'][0]['content'][1])->toEqual(['kind' => 'image', 'media_type' => 'image/png', 'ref' => "{$company->id}/".substr($sha, 0, 2).'/'.substr($sha, 2, 2)."/{$sha}", 'sha256' => $sha])
+        ->and($request)->not->toContain(base64_encode(FileFixtures::png('uctenka')))
+        ->and($image)->toBeInstanceOf(Image::class);
+    /** @var Image $image */
+    expect(Images::fromConfig()->base64($image))->toBe(base64_encode(FileFixtures::png('uctenka')));
+});
+
+it('co model nepřečte nebo čemu kód nevěří, je k upřesnění a údaj zůstane prázdný', function (array $fields, array $unclear, array $stored) {
+    [$company, $owner] = receiptOwner();
+    receiptJob($company);
+    [, $foreignOwner] = receiptOwner('Novák instalace');
+    $fields = array_map(fn (mixed $value) => $value === 'foreign-job' ? receiptJob(Companies::find((string) $foreignOwner->companyId)) : $value, $fields);
+    FakeModel::swap([receiptReply($fields)]);
+
+    $outcome = app(Receipts::class)->read($owner, receiptPhoto($company));
+
+    expect($outcome['unclear'] ?? null)->toBe($unclear)
+        ->and(costRow($company))->toMatchArray([...$stored, 'needs_clarification' => $unclear !== []]);
+})->with([
+    'nic nečitelné, zakázka nejasná' => [['supplier' => null, 'purchased_on' => null, 'total' => null, 'currency' => null, 'vat_amount' => null, 'job' => 'unclear'], ['supplier', 'purchased_on', 'total', 'currency', 'job'], ['supplier' => null, 'total' => null, 'job_id' => null]],
+    'zakázka mimo nabídku (cizí firmy)' => [['job' => 'job', 'job_id' => 'foreign-job'], ['job'], ['job_id' => null]],
+    'zakázka vybraná bez ID' => [['job' => 'job', 'job_id' => null], ['job'], ['job_id' => null]],
+    'neexistující den' => [['purchased_on' => '2026-02-30'], ['purchased_on'], ['purchased_on' => null]],
+    'měna mimo ISO kód' => [['currency' => 'Kč'], ['currency'], ['currency' => null]],
+    'záporná částka' => [['total' => -100], ['total'], ['total' => null]],
+    'DPH vyšší než částka se nezapíše a nedoptává' => [['vat_amount' => 200000], [], ['vat_amount' => null, 'total' => 123450]],
+    'dodavatel mimo latinku' => [['supplier' => 'Епіцентр'], ['supplier'], ['supplier' => null]],
+    'dodavatel bez písmene' => [['supplier' => ' - '], ['supplier'], ['supplier' => null]],
+]);
+
+it('účtenka bez zakázky je režie: zakázka prázdná a nic k upřesnění', function () {
+    [$company, $owner] = receiptOwner();
+    receiptJob($company);
+    FakeModel::swap([receiptReply(['job' => 'overhead', 'job_id' => receiptJob($company, 'Kuchyň', '+420777000111')])]);
+
+    expect(app(Receipts::class)->read($owner, receiptPhoto($company)))->toMatchArray(['status' => Receipts::RECORDED, 'unclear' => []])
+        ->and(costRow($company))->toMatchArray(['job_id' => null, 'needs_clarification' => false]);
+});
+
+it('bez zapsaného nákladu skončí fotka, která účtenka není, i nepřečtená fotka', function (Reply|Closure $reply, string $status) {
+    [$company, $owner] = receiptOwner();
+    FakeModel::swap([$reply]);
+
+    expect(app(Receipts::class)->read($owner, receiptPhoto($company)))->toBe(['status' => $status])
+        ->and(CompanyActions::count($company, 'costs'))->toBe(0);
+})->with([
+    'není účtenka' => [fn () => receiptReply(['is_receipt' => false, 'supplier' => null, 'purchased_on' => null, 'total' => null, 'currency' => null, 'vat_amount' => null, 'job' => 'unclear']), Receipts::NOT_A_RECEIPT],
+    'výpadek modelu' => [fn () => fn (Prompt $prompt) => throw ModelFailed::because('Výpadek.'), Receipts::UNREADABLE],
+    'odmítnutí' => [fn () => new Reply([new Text('')], StopReason::Refused), Receipts::UNREADABLE],
+    'uříznutá odpověď' => [fn () => new Reply([new Text('{"is_receipt":')], StopReason::MaxTokens), Receipts::UNREADABLE],
+]);
+
+it('náklady jsou jen pro vlastníka: člen fotku nepošle modelu a nic nezapíše', function () {
+    [$company] = receiptOwner();
+    $member = Companies::user();
+    Companies::addMember($company, $member, 'member');
+    $fake = FakeModel::swap([receiptReply()]);
+
+    expect(app(Receipts::class)->read(Actor::assistantFor($company->id, $member->id), receiptPhoto($company)))->toBe(['status' => Receipts::OWNER_REQUIRED])
+        ->and($fake->prompts())->toBe([])
+        ->and(CompanyActions::count($company, 'costs'))->toBe(0);
+});
+
+it('táž fotka podruhé nový náklad nezaloží ani nezavolá model', function () {
+    [$company, $owner] = receiptOwner();
+    $photo = receiptPhoto($company);
+    $fake = FakeModel::swap([receiptReply(), receiptReply()]);
+
+    $first = app(Receipts::class)->read($owner, $photo);
+
+    expect(app(Receipts::class)->read($owner, $photo))->toBe(['status' => Receipts::EXISTS, 'cost_id' => $first['cost_id'] ?? null])
+        ->and($fake->prompts())->toHaveCount(1)
+        ->and(CompanyActions::count($company, 'costs'))->toBe(1);
+});
+
+it('fotka jiné firmy je 404 a model ji nedostane', function () {
+    [, $owner] = receiptOwner();
+    [$other] = receiptOwner('Novák instalace');
+    $fake = FakeModel::swap([receiptReply()]);
+
+    expect(fn () => app(Receipts::class)->read($owner, receiptPhoto($other)))->toThrow(ModelNotFoundException::class)
+        ->and($fake->prompts())->toBe([]);
+});
+
+it('zápis nákladu nevezme zakázku ani fotku jiné firmy (404)', function (string $what) {
+    [$a, $owner] = receiptOwner();
+    [$b] = receiptOwner('Novák instalace');
+    $foreign = $what === 'job' ? receiptJob($b) : receiptPhoto($b);
+    $own = receiptPhoto($a);
+    $cost = new RecordCost(CostOrigin::ReceiptPhoto, $what === 'file' ? $foreign : $own, $what === 'job' ? $foreign : null, 'Hornbach', '2026-11-20', 100, 'CZK', null, []);
+
+    expect(fn () => CompanyActions::run($a, $cost, actor: $owner))->toThrow(ModelNotFoundException::class)
+        ->and(CompanyActions::count($a, 'costs'))->toBe(0);
+})->with(['job', 'file']);
+
+it('akce odmítne údaj, který je zároveň vyplněný a nejasný, i zápis člena', function (Closure $cost, string $code, string $role) {
+    [$company, $owner] = receiptOwner();
+    $actor = $owner;
+    if ($role === 'member') {
+        $member = Companies::user();
+        Companies::addMember($company, $member, 'member');
+        $actor = Actor::tradesman($company->id, $member->id);
+    }
+
+    expect(CompanyActions::run($company, $cost(receiptPhoto($company)), actor: $actor)->data)->toMatchArray(['code' => $code])
+        ->and(CompanyActions::count($company, 'costs'))->toBe(0);
+})->with([
+    'částka vyplněná i nejasná' => [fn (string $file) => new RecordCost(CostOrigin::ReceiptPhoto, $file, null, 'Hornbach', '2026-11-20', 100, 'CZK', null, ['total']), 'invalid_unclear', 'owner'],
+    'částka prázdná a jasná' => [fn (string $file) => new RecordCost(CostOrigin::ReceiptPhoto, $file, null, 'Hornbach', '2026-11-20', null, 'CZK', null, []), 'invalid_unclear', 'owner'],
+    'neznámý kód' => [fn (string $file) => new RecordCost(CostOrigin::ReceiptPhoto, $file, null, 'Hornbach', '2026-11-20', 100, 'CZK', null, ['tip']), 'invalid_unclear', 'owner'],
+    'účtenka bez fotky' => [fn (string $file) => new RecordCost(CostOrigin::ReceiptPhoto, null, null, 'Hornbach', '2026-11-20', 100, 'CZK', null, []), 'receipt_without_file', 'owner'],
+    'člen' => [fn (string $file) => new RecordCost(CostOrigin::ReceiptPhoto, $file, null, 'Hornbach', '2026-11-20', 100, 'CZK', null, []), 'owner_required', 'member'],
+]);
+
+it('RLS a CHECKy: firma B náklady firmy A nevidí ani nezapíše a databáze drží meze i mimo akci', function () {
+    [$a, $owner] = receiptOwner();
+    [$b] = receiptOwner('Novák instalace');
+    FakeModel::swap([receiptReply()]);
+    app(Receipts::class)->read($owner, receiptPhoto($a));
+    $photo = receiptPhoto($a, 'druha');
+    $foreignJob = receiptJob($b);
+    $row = fn (array $overrides = []) => ['id' => (string) Str::uuid7(), 'company_id' => $a->id, 'origin' => 'receipt_photo', 'file_id' => $photo, ...$overrides];
+
+    expect(CompanyActions::count($b, 'costs'))->toBe(0)
+        ->and(CompanyActions::count($a, 'costs'))->toBe(1)
+        ->and(CheckConstraints::values('costs_origin_check'))->toEqualCanonicalizing(array_column(CostOrigin::cases(), 'value'))
+        ->and(fn () => CompanyActions::run($b, new InsertRow('costs', $row())))->toThrow(QueryException::class, 'row-level security')
+        ->and(fn () => CompanyContext::run($a->id, fn () => DB::table('costs')->insert($row())))->toThrow(QueryException::class)
+        ->and(fn () => CompanyActions::run($a, new InsertRow('costs', $row(['total' => 100, 'vat_amount' => 101]))))->toThrow(QueryException::class, 'costs_amounts_check')
+        ->and(fn () => CompanyActions::run($a, new InsertRow('costs', $row(['file_id' => null]))))->toThrow(QueryException::class, 'costs_receipt_has_file_check')
+        ->and(fn () => CompanyActions::run($a, new InsertRow('costs', $row(['job_id' => $foreignJob]))))->toThrow(QueryException::class, 'foreign key');
+});

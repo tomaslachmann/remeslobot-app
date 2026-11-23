@@ -19,6 +19,7 @@ use App\Domain\Documents\CreditNotes\InvoiceCredits;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\Issuance;
 use App\Domain\Documents\Issuance\PaymentTerms;
+use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\Jobs\JobCustomer;
 use App\Support\Json\CanonicalJson;
 use Carbon\CarbonImmutable;
@@ -26,12 +27,13 @@ use Carbon\CarbonImmutable;
 /**
  * Vystaví koncept dobropisu k vystavené faktuře (CONTEXT: Dobropis; ADR 0003, #54): položky jsou zrcadlo
  * opravovaných položek faktury se zápornými částkami ({@see CreditNoteContent}), číslo z vlastní řady dobropisů,
- * snímek a pečeť dává {@see Issuance} stejně jako u faktury. Faktura se nemění; co po opravě zbývá zaplatit,
- * vrátí akce v `invoice_payable` ({@see InvoiceCredits::payable()}).
+ * snímek a pečeť dává {@see Issuance} stejně jako u faktury. Faktura se nemění; co po opravě zbývá zaplatit podle
+ * dokladů (bez plateb), vrátí akce v `invoice_payable`: částka faktury plus {@see InvoiceCredits::credited()}.
  *
  * Dobropis vrací peníze zákazníkovi, proto vždy potvrzení a podpis zařízení a povolení oblasti podpis nenahradí
  * (#275, review #509: nikdy `GrantReplacesSignature`). Řemeslník podepisuje opravy, lhůtu a částku k úhradě,
- * kterou viděl; jiná částka je `total_changed`. Součet dobropisů nesmí překročit fakturu (`credit_exceeds_invoice`).
+ * kterou viděl; jiná částka je `total_changed`. Dobropisy nesmějí opravit víc, než je na položce faktury
+ * (`credit_exceeds_invoice`), a oprava musí částku snížit (`invalid_correction`).
  * Všechna odmítnutí přijdou dřív, než se vezme číslo.
  *
  * Koncept faktury se dobropisem neopravuje: koncept dobropisu jde založit jen k vystavené faktuře
@@ -83,10 +85,11 @@ final readonly class IssueCreditNote implements AlwaysConfirm, ConcernsCustomer,
         if ($content->totals->payable !== $this->payable) {
             throw new Rejection('total_changed', 'Částka dobropisu se od náhledu změnila. Podívej se na něj znovu.', ['payable' => $content->totals->payable]);
         }
-        InvoiceCredits::assertWithin($invoice, $content->totals);
         $issued = Issuance::issue($context, $document, $content, $issuedAt);
+        // TODO(#52): podle dokladů, bez plateb; zbývá zaplatit a stav úhrady počítá `DocumentBilling` (#1410).
+        $invoicePayable = is_int($invoice->totals['payable'] ?? null) ? $invoice->totals['payable'] : 0;
 
-        return [...$issued, 'invoice_payable' => InvoiceCredits::payable($invoice)];
+        return [...$issued, 'invoice_payable' => ExactAmount::sum([$invoicePayable, InvoiceCredits::credited($invoice)])];
     }
 
     /**

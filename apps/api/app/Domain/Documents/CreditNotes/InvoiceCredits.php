@@ -4,27 +4,26 @@ namespace App\Domain\Documents\CreditNotes;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Document;
-use App\Domain\Documents\Totals\ComputedTotals;
 use App\Domain\Documents\Totals\ExactAmount;
 use App\Support\Database\TransactionLock;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
- * Dobropisy vystavené k faktuře (#54). Faktura je neměnná (ADR 0003), takže co po opravách zbývá zaplatit, se
- * počítá ze zapečetěných součtů faktury a jejích dobropisů, ne úpravou faktury.
+ * Dobropisy vystavené k faktuře (#54). Faktura je neměnná (ADR 0003): co z ní dobropisy opravily, se čte ze
+ * zapečetěných dobropisů a jejich položek, které odkazují na položky faktury (`corrected_line_id`).
  *
- * Součet dobropisů nesmí překročit fakturu v žádném řádku rekapitulace DPH (režim, kód a sazba): dobropis nesmí
- * vrátit víc základu ani daně, než faktura v té sazbě vybrala, a tím ani víc než celou fakturu.
- *
- * TODO(#52): stav úhrady (platby a jejich přiřazení k dokladům) řeší #52; tady je jen částka z dokladů.
+ * TODO(#52): co zbývá zaplatit (platby a dobropisy dohromady) a stav úhrady počítá `DocumentBilling` z #1410;
+ * odtud vezme jen součet dobropisů faktury ({@see self::credited()}).
  */
 final class InvoiceCredits
 {
     public const string LOCK = 'invoice_credits';
 
     /**
-     * Vystavení dobropisů téže faktury jdou za sebou do konce transakce, takže každé vidí dobropisy předchozích
-     * a kontrola překročení nemůže projít dvakrát souběžně.
+     * Vystavení dobropisů téže faktury jdou za sebou do konce transakce, takže každé vidí položky předchozích
+     * a strop položky nemůže projít dvakrát souběžně.
      */
     public static function lock(Document $invoice): void
     {
@@ -32,71 +31,38 @@ final class InvoiceCredits
     }
 
     /**
-     * @throws Rejection `credit_exceeds_invoice`, když by dobropis `$credit` se dřívějšími dobropisy vrátil v některé
-     *                   sazbě víc, než faktura účtovala
-     */
-    public static function assertWithin(Document $invoice, ComputedTotals $credit): void
-    {
-        $remaining = self::groups([self::totals($invoice)]);
-        foreach (self::groups([...self::issued($invoice), $credit->toArray()]) as $key => $credited) {
-            $left = $remaining[$key] ?? ['base' => 0, 'vat' => 0, 'total' => 0];
-            foreach (['base', 'vat', 'total'] as $amount) {
-                if (ExactAmount::sum([$left[$amount], $credited[$amount]]) < 0) {
-                    throw new Rejection('credit_exceeds_invoice', 'Dobropis by spolu s dřívějšími vrátil víc, než faktura účtovala.');
-                }
-            }
-        }
-    }
-
-    /**
-     * Co zbývá zaplatit podle dokladů: částka k úhradě faktury plus částky k úhradě jejích dobropisů (záporné).
+     * Součet částek k úhradě vystavených dobropisů faktury (záporný, bez dobropisů 0).
      *
      * @throws Rejection když se součet nevejde do `bigint`
-     * @throws LogicException když vystavený doklad nemá částku k úhradě
+     * @throws LogicException když vystavený dobropis nemá částku k úhradě
      */
-    public static function payable(Document $invoice): int
+    public static function credited(Document $invoice): int
     {
-        return ExactAmount::sum(array_map(fn (array $totals) => is_int($totals['payable'] ?? null) ? $totals['payable'] : throw new LogicException('Vystavený doklad nemá částku k úhradě.'), [self::totals($invoice), ...self::issued($invoice)]));
+        return ExactAmount::sum(array_values(self::issued($invoice)->map(
+            fn (Document $credit) => is_int($credit->totals['payable'] ?? null) ? $credit->totals['payable'] : throw new LogicException('Vystavený dobropis nemá částku k úhradě.'),
+        )->all()));
     }
 
     /**
-     * Zapečetěné součty vystavených dobropisů faktury.
+     * Položky vystavených dobropisů faktury v pořadí vystavení, každá s položkou faktury, kterou opravuje.
      *
-     * @return list<array<string, mixed>>
+     * @return list<array{corrected_line_id: string, quantity: numeric-string, unit: string, unit_price: int}>
      */
-    private static function issued(Document $invoice): array
+    public static function lines(Document $invoice): array
     {
-        return array_values(Document::query()->where('original_document_id', $invoice->id)->where('state', Document::ISSUED)->orderBy('id')
-            ->get()->map(fn (Document $credit) => self::totals($credit))->all());
+        /** @var list<array{corrected_line_id: string, quantity: numeric-string, unit: string, unit_price: int}> $lines */
+        $lines = DB::table('document_lines')->join('documents', 'documents.id', '=', 'document_lines.document_id')
+            ->where('documents.original_document_id', $invoice->id)->where('documents.state', Document::ISSUED)
+            ->orderBy('documents.seal_no')->orderBy('document_lines.position')
+            ->get(['document_lines.corrected_line_id', 'document_lines.quantity', 'document_lines.unit', 'document_lines.unit_price'])
+            ->map(fn (object $line) => (array) $line)->values()->all();
+
+        return $lines;
     }
 
-    /** @return array<string, mixed> */
-    private static function totals(Document $document): array
+    /** @return Collection<int, Document> */
+    private static function issued(Document $invoice): Collection
     {
-        return $document->totals ?? [];
-    }
-
-    /**
-     * Součty dokladů po řádcích rekapitulace DPH.
-     *
-     * @param  list<array<string, mixed>>  $documents  součty ve tvaru `ComputedTotals::toArray()`
-     * @return array<string, array{base: int, vat: int, total: int}>
-     *
-     * @throws Rejection když se součet nevejde do `bigint`
-     */
-    private static function groups(array $documents): array
-    {
-        $groups = [];
-        foreach ($documents as $totals) {
-            /** @var list<array{vat_mode: string, vat_code: string|null, vat_rate_bp: int, base: int, vat: int, total: int}> $recap */
-            $recap = $totals['recap'] ?? [];
-            foreach ($recap as $row) {
-                $key = "{$row['vat_mode']}|{$row['vat_code']}|{$row['vat_rate_bp']}";
-                $groups[$key] ??= ['base' => 0, 'vat' => 0, 'total' => 0];
-                $groups[$key] = array_map(fn (string $amount) => ExactAmount::sum([$groups[$key][$amount], $row[$amount]]), ['base' => 'base', 'vat' => 'vat', 'total' => 'total']);
-            }
-        }
-
-        return $groups;
+        return Document::query()->where('original_document_id', $invoice->id)->where('state', Document::ISSUED)->orderBy('seal_no')->get()->toBase();
     }
 }

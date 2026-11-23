@@ -58,7 +58,7 @@ final readonly class ReversePaymentCommand implements ComposesText, LabelsKind
         }
         $document = ReversePayment::document($payment->id);
         $issued = IssuedPayment::of($document);
-        $rest = ExactAmount::add(DocumentBilling::outstanding($document), (int) $payment->amount);
+        $rest = ExactAmount::sum([DocumentBilling::outstanding($document), (int) $payment->amount]);
 
         return sprintf(self::CARD, SpokenAmount::of((int) $payment->amount, $issued->currency), RecordPaymentCommand::customer($document), $issued->documentNumber, $payment->paid_on, SpokenAmount::of($rest, $issued->currency));
     }

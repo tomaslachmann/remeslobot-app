@@ -96,89 +96,14 @@ use App\Domain\Assistant\Subjects\Room\RoomTurnTrigger;
 use App\Domain\Assistant\Subjects\Room\RoomUnassignmentSettlement;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Subjects\TurnSubjects;
-use App\Domain\Assistant\Tools\AlternativeSlots\AlternativeSlotsTool;
-use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
-use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
-use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
-use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
-use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
-use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
-use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
-use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
-use App\Domain\Assistant\Tools\ForgetMemory\ForgetMemoryTool;
-use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
-use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
-use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
-use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
-use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
-use App\Domain\Assistant\Tools\JobStatus\JobStatusTool;
-use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
-use App\Domain\Assistant\Tools\MonthSchedule\MonthScheduleTool;
-use App\Domain\Assistant\Tools\NamePerson\NamePersonTool;
-use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
-use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
-use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
-use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
-use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
-use App\Domain\Assistant\Tools\ProposePersonMerge\ProposePersonMergeTool;
-use App\Domain\Assistant\Tools\ProposeRoomAssignment\ProposeRoomAssignmentTool;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\WithdrawAssignedRoomCards;
-use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
-use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
-use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
-use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
-use App\Domain\Assistant\Tools\Remember\RememberTool;
-use App\Domain\Assistant\Tools\Remember\Subjects\Job\JobSubject;
-use App\Domain\Assistant\Tools\Remember\Subjects\None\NoSubject;
-use App\Domain\Assistant\Tools\Remember\Subjects\Person\PersonSubject;
 use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubject;
-use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubjects;
-use App\Domain\Assistant\Tools\Remember\Subjects\Tradesman\TradesmanSubject;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AcceptedTime\AcceptedTimeClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Agreement\AgreementClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CorrectsMessage\CorrectsMessageClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\DatedTopic\DatedTopicClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow\FreeWindowClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\HandoffClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Complaint\ComplaintTopic;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Discount\DiscountTopic;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\HandoffTopics;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Other\OtherTopic;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\WorkDate\WorkDateTopic;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Info\InfoClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\PublicProfile\PublicProfileClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\QuoteClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedDiscount\RelayedDiscountClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedTerms\RelayedTermsClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot\SlotClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
-use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
-use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
-use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
-use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
-use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
-use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
-use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
-use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
-use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
 use App\Domain\Assistant\Tools\TurnTool;
-use App\Domain\Assistant\Tools\TurnTools;
-use App\Domain\Assistant\Tools\Visits\VisitsTool;
-use App\Domain\Assistant\Tools\WakeSubject\WakeSubjectTool;
-use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
-use App\Domain\Assistant\Tools\WithdrawHeldTime\WithdrawHeldTimeTool;
-use App\Domain\Assistant\Tools\WithdrawProposal\Watcher\WithdrawOwnProposalTool;
-use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
-use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
+use App\Domain\Assistant\Tools\TurnToolsServiceProvider;
 use App\Domain\Conversation\Changes\ChangeSentence;
 use App\Domain\Events\EventsServiceProvider;
-use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\RoomsServiceProvider;
@@ -189,7 +114,8 @@ use Illuminate\Support\ServiceProvider;
  * Modul tahu parťáka (#29): režimy, subjekty, nástroje, kroky a rozhodnutí brány a důvody zálohy
  * jako moduly v registrech, spouštěče tahů z příchozích zpráv místnosti, ze zpráv řemeslníka
  * v rozhovoru (#219), věta o změnách z tahu `tradesman` (#461) a dočasné vrstvy kontextu, které nahradí #28
- * (scénář) a #69 (paměť). Podněty, stráže a rozhodnutí Hlídače registruje {@see WatcherServiceProvider}.
+ * (scénář) a #69 (paměť). Podněty, stráže a rozhodnutí Hlídače registruje {@see WatcherServiceProvider},
+ * nástroje a jejich registry {@see TurnToolsServiceProvider}.
  */
 final class AssistantServiceProvider extends ServiceProvider
 {
@@ -244,14 +170,6 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([RoomTurnSubject::class, ConversationTurnSubject::class, JobTurnSubject::class, CompanyTurnSubject::class, DrawerSearchTurnSubject::class], self::SUBJECTS);
         $this->app->tag([SubjectSource::class, FollowUpSource::class, CueSource::class], self::SOURCES);
         $this->app->tag([MessageStart::class, CueStart::class], self::STARTS);
-        $this->app->tag([
-            AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, UpdateEnquiryBriefTool::class, UpdateJobBriefTool::class, ProposeRoomAssignmentTool::class, ReplyCustomerTool::class, SendCustomerTemplateTool::class, WriteCustomerTool::class, SaveCustomerContactTool::class, SaveJobAddressTool::class, SuggestOtherTimeTool::class, ConfirmOfferedTimeTool::class, WithdrawHeldTimeTool::class, RefuseContactTool::class,
-            DayScheduleTool::class, WeekScheduleTool::class, AlternativeSlotsTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class, DraftCustomerMessageTool::class, WithdrawProposalTool::class, WithdrawOwnProposalTool::class, SkipCustomerReplyTool::class, StaySilentTool::class, RevisitAtTool::class, NotifyTradesmanTool::class, WakeSubjectTool::class, RememberTool::class, ForgetMemoryTool::class, ProposeRuleTool::class, ProposePersonMergeTool::class, RecordPaymentTool::class,
-            ReversePaymentTool::class,
-            SearchRecordsTool::class, ListRecordsTool::class, GetRecordTool::class, GetTotalTool::class, AnswerSearchTool::class,
-        ], self::TOOLS);
-        $this->app->tag([PersonSubject::class, JobSubject::class, TradesmanSubject::class, NoSubject::class], self::REMEMBER_SUBJECTS);
-        $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, AcceptedTimeClaim::class, QuoteClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class, AgreementClaim::class, TradesmanSaidClaim::class], self::CLAIM_KINDS);
         $this->app->tag([CustomerReplyCheck::class, SearchAnswerCheck::class, ConversationAnswerCheck::class, DictatedMessageCheck::class, InitiatedMessageCheck::class], self::CHECK_KINDS);
         $this->app->tag([ModeAllowlistStep::class, SourceStep::class, ToolInputStep::class, CharsetStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class, SilentCustomerStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
@@ -262,7 +180,6 @@ final class AssistantServiceProvider extends ServiceProvider
         ], self::FALLBACKS);
         // Úsporný režim první: posílá zákazníkovi nejvýš jedno potvrzení za den, denní strop by nad ním přidal šablonu předání.
         $this->app->tag([ReducedModeSkip::class, DailyTurnCap::class], self::SKIPS);
-        $this->app->tag([DiscountTopic::class, ComplaintTopic::class, WorkDateTopic::class, OtherTopic::class], self::HANDOFF_TOPICS);
 
         // Šablony zpráv tahu jsou moduly registru odchozích zpráv (#215).
         $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class, PrincipalWillReplyTemplate::class, ReceiptConfirmationTemplate::class], RoomsServiceProvider::TEMPLATES);
@@ -270,9 +187,6 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->bind(OpenJobDocuments::class, UnpaidJobDocuments::class);
 
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));
-        $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(self::TOOLS)));
-        RememberSubjects::bind($this->app, self::REMEMBER_SUBJECTS);
-        ClaimKinds::bind($this->app, self::CLAIM_KINDS);
         CheckKinds::bind($this->app, self::CHECK_KINDS);
         TurnSubjects::bind($this->app, self::SUBJECTS);
         TurnSources::bind($this->app, self::SOURCES);
@@ -281,14 +195,11 @@ final class AssistantServiceProvider extends ServiceProvider
         GateDecisions::bind($this->app, self::DECISIONS);
         GateSteps::bind($this->app, self::GATE_STEPS);
         $this->app->singleton(TurnFallbacks::class, fn (Application $app) => new TurnFallbacks($app->tagged(self::FALLBACKS)));
-        HandoffTopics::bind($this->app, self::HANDOFF_TOPICS);
 
         $this->app->bind(ToolGate::class, GateTable::class);
         $this->app->bind(Script::class, CompanyScript::class);
         $this->app->bind(MemoryRecall::class, HeldMemoryRecall::class);
         $this->app->bind(TurnOrigins::class, ModeTurnOrigins::class);
-        // Schválená karta s odpovědí ověří tvrzení stejným modulem jako nástroj (#630).
-        $this->app->bind(ApprovedClaims::class, ReplyClaims::class);
         // Větu o změnách v rozhovoru skládá tah `tradesman` (#461), záloha z kódu je uvnitř.
         $this->app->bind(ChangeSentence::class, TurnChangeSentence::class);
         $this->app->tag([ChangeSentenceModel::class], StartupCheck::TAG);

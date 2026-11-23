@@ -139,7 +139,7 @@ it('dohody sloučeného se ukončí a vzniknou nové na výsledném s původem v
     $scene = Appointments::scene();
     $company = $scene->company;
     $into = People::create($company, 'Jana Horáková', '+420602000111');
-    $never = Rules::id(Rules::agree($company, 'never_initiate', 'person', $scene->customerId, 'Paní Horákové sama nepiš.', ['forbids' => true]));
+    $never = Rules::id(Rules::agree($company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true]));
     $older = Rules::id(Rules::agree($company, 'tone', 'person', $scene->customerId, 'Paní Horákové piš krátce.'));
     $tone = Rules::id(Rules::agree($company, 'tone', 'person', $scene->customerId, 'Paní Horákové vykej.', supersedes: $older));
     $ended = (string) Str::uuid7();
@@ -157,7 +157,7 @@ it('dohody sloučeného se ukončí a vzniknou nové na výsledném s původem v
         ->and(array_column($old, 'open'))->toBe([false, false, false, true])
         ->and(collect($old)->keyBy('id')->only([$older, $ended])->all())->toBe($before->only([$older, $ended])->all())
         ->and(array_map(fn (array $row) => array_intersect_key($row, array_flip(['kind', 'canonical_sentence', 'origin', 'origin_ref', 'confirmed_by', 'supersedes_id', 'open'])), $moved))->toBe([
-            ['kind' => 'never_initiate', 'canonical_sentence' => 'Paní Horákové sama nepiš.', 'origin' => 'person_merge', 'origin_ref' => $merge, 'confirmed_by' => $merger, 'supersedes_id' => $never, 'open' => true],
+            ['kind' => 'never_initiate', 'canonical_sentence' => 'Sama nezahajuj zprávy.', 'origin' => 'person_merge', 'origin_ref' => $merge, 'confirmed_by' => $merger, 'supersedes_id' => $never, 'open' => true],
             ['kind' => 'tone', 'canonical_sentence' => 'Paní Horákové vykej.', 'origin' => 'person_merge', 'origin_ref' => $merge, 'confirmed_by' => $merger, 'supersedes_id' => $tone, 'open' => true],
         ])
         ->and(json_decode($moved[0]['params'], true))->toBe(['forbids' => true])
@@ -169,8 +169,8 @@ it('dvě vynucené dohody stejného druhu s jiným nastavením sloučení odmít
     $scene = Appointments::scene();
     $company = $scene->company;
     $into = People::create($company, 'Jana Horáková', '+420602000111');
-    Rules::agree($company, 'never_initiate', 'person', $scene->customerId, 'Paní H. sama nepiš.', ['forbids' => true]);
-    Rules::agree($company, 'never_initiate', 'person', $into, 'Paní Horákové klidně piš.', ['forbids' => false]);
+    Rules::agree($company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true]);
+    Rules::agree($company, 'never_initiate', 'person', $into, Rules::COMPOSED, ['forbids' => false]);
     $before = [mergeRuleVersions($company, $scene->customerId), mergeRuleVersions($company, $into)];
 
     $result = CompanyActions::run($company, new MergePersons($scene->customerId, $into), actor: Actor::tradesman($company->id, (string) Str::uuid7()));
@@ -187,14 +187,14 @@ it('shodná vynucená dohoda obou není konflikt: verze sloučeného skončí a 
     $scene = Appointments::scene();
     $company = $scene->company;
     $into = People::create($company, 'Jana Horáková', '+420602000111');
-    $from = Rules::id(Rules::agree($company, 'never_initiate', 'person', $scene->customerId, 'Paní H. sama nepiš.', ['forbids' => true]));
-    $own = Rules::id(Rules::agree($company, 'never_initiate', 'person', $into, 'Paní Horákové sama nepiš.', ['forbids' => true]));
+    $from = Rules::id(Rules::agree($company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true]));
+    $own = Rules::id(Rules::agree($company, 'never_initiate', 'person', $into, Rules::COMPOSED, ['forbids' => true]));
 
     mergeDomains($company, $scene->customerId, $into);
 
     expect(array_map(fn (array $row) => [$row['id'], $row['open']], mergeRuleVersions($company, $scene->customerId)))->toBe([[$from, false]])
         ->and(array_map(fn (array $row) => [$row['id'], $row['open']], mergeRuleVersions($company, $into)))->toBe([[$own, true]])
-        ->and(Rules::inEffect($company, 'never_initiate', Rules::customer($into))?->sentence)->toBe('Paní Horákové sama nepiš.');
+        ->and(Rules::inEffect($company, 'never_initiate', Rules::customer($into))?->versionId)->toBe($own);
 });
 
 it('verze, kterou mezitím ukončil jiný zápis, sloučení odmítne a nespadne', function () {

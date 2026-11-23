@@ -12,11 +12,6 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Jobs\Job;
-use App\Domain\Proposals\Commands\ReversePayment\ReversePaymentCommand;
-use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\ProposalStatus;
-use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Proposals\Types\Approval\ApprovalType;
 
 /**
  * Kterou platbu zakázky z volání `reverse_payment` stornovat (#52 část C): platné (nestornované) platby na
@@ -66,15 +61,6 @@ final class ReversalTarget
                 $payments,
             )))),
         };
-    }
-
-    /** Čeká už na subjektu karta storna téže platby? */
-    public static function proposed(string $paymentId, SubjectRef $subject): bool
-    {
-        return Proposal::query()->where('subject_type', $subject->type)->where('subject_id', $subject->id)
-            ->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
-            ->where('payload->command->type', ReversePaymentCommand::NAME)
-            ->where('payload->command->input->payment_id', $paymentId)->exists();
     }
 
     /**

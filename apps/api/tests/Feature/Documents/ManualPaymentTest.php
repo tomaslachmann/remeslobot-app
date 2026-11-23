@@ -228,6 +228,26 @@ it('stav úhrady: bez vystaveného dokladu nic, den splatnosti k úhradě, den p
         ->and(paymentJobState($company, $job))->toBe(BillingState::Overdue);
 });
 
+it('stav úhrady víc zakázek naráz: každá podle všech svých dokladů, stejně jako jedna zakázka (review #1421 kolo 2 L1)', function () {
+    [$company, $owner] = manualPaymentCompany();
+    $overdue = DocumentDrafts::job($company);
+    paymentIssued($company, 237500, $overdue);
+    $this->travel(15)->days();
+    $mixed = DocumentDrafts::job($company);
+    paymentIssued($company, 237500, $mixed);
+    manualPay($company, $owner, paymentIssued($company, 50000, $mixed));
+    $paid = DocumentDrafts::job($company);
+    manualPay($company, $owner, paymentIssued($company, 50000, $paid));
+    $draftOnly = DocumentDrafts::job($company);
+    DocumentDrafts::create($company, job: $draftOnly);
+    $jobs = [$mixed, $draftOnly, $overdue, $paid];
+
+    $states = CompanyContext::run($company->id, fn () => DocumentBilling::ofJobs($jobs, $company->today()));
+
+    expect($states)->toBe([$mixed => BillingState::Payable, $draftOnly => BillingState::None, $overdue => BillingState::Overdue, $paid => BillingState::Paid])
+        ->and(array_map(fn (string $job) => paymentJobState($company, $job), $jobs))->toBe(array_values($states));
+});
+
 it('otevřený doklad zakázky pro myšlení: vystavený k úhradě nebo po splatnosti, ne koncept ani uhrazený', function () {
     [$company, $owner] = manualPaymentCompany();
     $job = DocumentDrafts::job($company);

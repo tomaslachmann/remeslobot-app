@@ -17,4 +17,9 @@ final readonly class AppointmentsArea implements ConfirmUntilGranted, TemplateAr
     {
         return self::NAME;
     }
+
+    public function about(): string
+    {
+        return 'o termínech';
+    }
 }

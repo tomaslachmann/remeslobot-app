@@ -71,6 +71,6 @@ final readonly class ReversePayment implements Action, AlwaysConfirm, ConcernsCu
     {
         $documentId = ! Str::isUuid($paymentId) ? null : DB::table('payment_allocations')->where('payment_id', $paymentId)->orderBy('document_id')->value('document_id');
 
-        return is_string($documentId) ? Document::query()->findOrFail($documentId) : throw (new ModelNotFoundException)->setModel('payment', [$paymentId]);
+        return is_string($documentId) ? Document::query()->findOrFail($documentId) : throw new ModelNotFoundException('Platba ve firmě není.');
     }
 }

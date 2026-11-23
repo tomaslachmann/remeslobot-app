@@ -110,6 +110,8 @@ function approvedActionClasses(): array
         // Koncept dokladu (#48 část A): bez čísla a bez dopadu ven, volný jako koncept nabídky; zákazník doklady nezakládá.
         'App\Domain\Documents\Actions\CreateDocumentDraft' => $people,
         'App\Domain\Documents\Actions\DeleteDocumentDraft' => $people,
+        // Dobropis (#54): vrací peníze, vždy potvrzení a podpis zařízení, povolení oblasti podpis nenahradí (review #509).
+        'App\Domain\Documents\Actions\IssueCreditNote' => ['always_confirm', 'confirm_until_granted', 'customer_never'],
         // Vystavení faktury (#48 část B): peníze, na povolení; podpis nahradí povolení oblasti (#275). Zákazník doklady nevystavuje.
         'App\Domain\Documents\Actions\IssueDocument' => $settings,
         // Ruční platba (#52): peníze, na povolení bez podpisu (zakladatel 23. 11. 2026: „Ne, stačí potvrzení“); zákazník nikdy.

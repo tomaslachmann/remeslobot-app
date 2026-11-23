@@ -1,0 +1,113 @@
+<?php
+
+namespace App\Domain\Assistant\Tools;
+
+use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\Tools\AlternativeSlots\AlternativeSlotsTool;
+use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
+use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
+use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
+use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
+use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
+use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
+use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
+use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
+use App\Domain\Assistant\Tools\ForgetMemory\ForgetMemoryTool;
+use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
+use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
+use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
+use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
+use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
+use App\Domain\Assistant\Tools\JobStatus\JobStatusTool;
+use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
+use App\Domain\Assistant\Tools\MonthSchedule\MonthScheduleTool;
+use App\Domain\Assistant\Tools\NamePerson\NamePersonTool;
+use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
+use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
+use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
+use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
+use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
+use App\Domain\Assistant\Tools\ProposeBillingDetails\ProposeBillingDetailsTool;
+use App\Domain\Assistant\Tools\ProposePersonMerge\ProposePersonMergeTool;
+use App\Domain\Assistant\Tools\ProposeRoomAssignment\ProposeRoomAssignmentTool;
+use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
+use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
+use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
+use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
+use App\Domain\Assistant\Tools\Remember\RememberTool;
+use App\Domain\Assistant\Tools\Remember\Subjects\Job\JobSubject;
+use App\Domain\Assistant\Tools\Remember\Subjects\None\NoSubject;
+use App\Domain\Assistant\Tools\Remember\Subjects\Person\PersonSubject;
+use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubjects;
+use App\Domain\Assistant\Tools\Remember\Subjects\Tradesman\TradesmanSubject;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AcceptedTime\AcceptedTimeClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Agreement\AgreementClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CorrectsMessage\CorrectsMessageClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\DatedTopic\DatedTopicClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow\FreeWindowClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\HandoffClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Complaint\ComplaintTopic;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Discount\DiscountTopic;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\HandoffTopics;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Other\OtherTopic;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\WorkDate\WorkDateTopic;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Info\InfoClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\PublicProfile\PublicProfileClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\QuoteClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedDiscount\RelayedDiscountClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedTerms\RelayedTermsClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot\SlotClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
+use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
+use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
+use App\Domain\Assistant\Tools\SearchBusinessRegister\SearchBusinessRegisterTool;
+use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
+use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
+use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
+use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
+use App\Domain\Assistant\Tools\Visits\VisitsTool;
+use App\Domain\Assistant\Tools\WakeSubject\WakeSubjectTool;
+use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
+use App\Domain\Assistant\Tools\WithdrawHeldTime\WithdrawHeldTimeTool;
+use App\Domain\Assistant\Tools\WithdrawProposal\Watcher\WithdrawOwnProposalTool;
+use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
+use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Support\ServiceProvider;
+
+/**
+ * Nástroje parťáka a registry, které patří jen jim: subjekty paměti nástroje `remember`, druhy tvrzení
+ * `reply_customer` a témata předání. Vyčleněné z `AssistantServiceProvider`, který přerostl strop délky; hodnoty
+ * tagů (konstanty zůstávají u modulu tahu) ani chování registrů se nemění. Musí být registrovaný hned za
+ * `AssistantServiceProvider` a před Hlídačem, který pod stejný tag přidává své nástroje: pořadí tagu je pořadí
+ * nástrojů. Nový nástroj je nový modul v `Tools/<Nástroj>` a registrace tady.
+ */
+final class TurnToolsServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->app->tag([
+            AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, UpdateEnquiryBriefTool::class, UpdateJobBriefTool::class, ProposeRoomAssignmentTool::class, ReplyCustomerTool::class, SendCustomerTemplateTool::class, WriteCustomerTool::class, SaveCustomerContactTool::class, SaveJobAddressTool::class, SuggestOtherTimeTool::class, ConfirmOfferedTimeTool::class, WithdrawHeldTimeTool::class, RefuseContactTool::class,
+            DayScheduleTool::class, WeekScheduleTool::class, AlternativeSlotsTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class, DraftCustomerMessageTool::class, WithdrawProposalTool::class, WithdrawOwnProposalTool::class, SkipCustomerReplyTool::class, StaySilentTool::class, RevisitAtTool::class, NotifyTradesmanTool::class, WakeSubjectTool::class, RememberTool::class, ForgetMemoryTool::class, ProposeRuleTool::class, ProposePersonMergeTool::class, RecordPaymentTool::class, ReversePaymentTool::class, SearchBusinessRegisterTool::class, ProposeBillingDetailsTool::class,
+            SearchRecordsTool::class, ListRecordsTool::class, GetRecordTool::class, GetTotalTool::class, AnswerSearchTool::class,
+        ], AssistantServiceProvider::TOOLS);
+        $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(AssistantServiceProvider::TOOLS)));
+        $this->app->tag([PersonSubject::class, JobSubject::class, TradesmanSubject::class, NoSubject::class], AssistantServiceProvider::REMEMBER_SUBJECTS);
+        RememberSubjects::bind($this->app, AssistantServiceProvider::REMEMBER_SUBJECTS);
+        $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, AcceptedTimeClaim::class, QuoteClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class, AgreementClaim::class, TradesmanSaidClaim::class], AssistantServiceProvider::CLAIM_KINDS);
+        ClaimKinds::bind($this->app, AssistantServiceProvider::CLAIM_KINDS);
+        $this->app->tag([DiscountTopic::class, ComplaintTopic::class, WorkDateTopic::class, OtherTopic::class], AssistantServiceProvider::HANDOFF_TOPICS);
+        HandoffTopics::bind($this->app, AssistantServiceProvider::HANDOFF_TOPICS);
+        // Schválená karta s odpovědí ověří tvrzení stejným modulem jako nástroj (#630).
+        $this->app->bind(ApprovedClaims::class, ReplyClaims::class);
+    }
+}

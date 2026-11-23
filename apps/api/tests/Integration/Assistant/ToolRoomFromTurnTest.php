@@ -74,6 +74,10 @@ const TOOL_ARGUMENTS = [
     'name_person' => ['accusative', 'dative', 'display_name', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name'],
     // Jen Hlídač (#1157): text oznámení; subjekt je vždy ten tahu.
     'notify_tradesman' => ['text'],
+    // Jen režim řemeslníka (#48): člověka (`name`, `person_id`) určuje řemeslník svou větou jako u `name_person`,
+    // zbytek jsou fakturační údaje; místnost ani zákazníka neurčují
+    // (`person()` vrací `null`), karta jde do rozhovoru tahu a zapíše až řemeslník po schválení.
+    'propose_billing_details' => ['address', 'address.building_number', 'address.city', 'address.country', 'address.postal_code', 'address.street', 'billing_name', 'dic', 'ico', 'name', 'person_id'],
     // Jen Hlídač (#352): termíny srážky jsou ID agregátů ve firmě tahu, žádné ID místnosti; karta jde na subjekt tahu.
     'propose_collision_resolution' => ['appointment_id', 'other_appointment_id', 'other_time', 'other_time.ends_at', 'other_time.starts_at', 'reason'],
     // Jen režim řemeslníka (#1113): oba lidé jsou ID nebo adresy `people/…`, které `PersonTargets::byId` čte ve firmě
@@ -98,6 +102,8 @@ const TOOL_ARGUMENTS = [
     'save_customer_contact' => ['email', 'name', 'phone'],
     // Zakázku ověřuje kód proti otevřeným zakázkám zákazníka místnosti (#866); `title` je název nové poptávky.
     'save_job_address' => ['address', 'job_id', 'place_id', 'title'],
+    // Jen režim řemeslníka (#48): IČO nebo jméno firmy jde do registru firem, s firmou tahu ani místností nesouvisí.
+    'search_business_register' => ['ico', 'name'],
     'search_records' => ['from', 'job_id', 'kinds', 'limit', 'person_id', 'query', 'to'],
     // Jen Hlídač (#227): šablona a ID záznamů k tvrzením; místnost a zákazník jsou ze složky subjektu tahu.
     'send_customer_template' => ['claims', 'claims.id', 'claims.kind', 'template_id'],

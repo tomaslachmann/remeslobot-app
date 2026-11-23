@@ -14,9 +14,12 @@ use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Sms\Drivers\Fake\FakeSmsSender;
+use App\Domain\Sms\SmsDailyCap;
 use App\Domain\Units\Unit;
 use App\Domain\Users\Methods\Phone\PhoneCodes;
 use App\Domain\Users\SignIn\SignInOrigin;
+use App\Domain\Users\SignIn\SignInRejected;
+use App\Support\Database\Transaction;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
@@ -265,6 +268,33 @@ it('kód k přijetí se počítá do globálního denního stropu SMS s kódem, 
     // Odmítnutí strop nezapočítá ani nezablokuje odstup: další den kód odejde hned.
     $this->travel(1)->days();
     expect(acceptanceCodeIssue($link, $revision))->toBeInstanceOf(PortalStepInput::class);
+    Log::shouldHaveReceived('critical')->once();
+});
+
+it('přihlášení nad database store: strop počítá jen kód, který odešel, a provozovatele upozorní jednou za den', function () {
+    acceptanceCodeStore('database');
+    config(['sign_in.limits.codes_per_day' => 2]);
+    Log::spy();
+    $send = function (string $phone): ?string {
+        try {
+            app(PhoneCodes::class)->send($phone, new SignInOrigin('10.0.0.1'));
+
+            return null;
+        } catch (SignInRejected $rejected) {
+            return $rejected->reasonCode;
+        }
+    };
+    // Zápočet v transakci, která se vrátí, strop nespotřebuje.
+    expect(fn () => Transaction::run(function () {
+        SmsDailyCap::take();
+
+        throw new RuntimeException('rollback');
+    }))->toThrow(RuntimeException::class);
+
+    expect([$send('+420777999881'), $send('+420777999882'), $send('+420777999883'), $send('+420777999884')])
+        ->toBe([null, null, 'rate_limited', 'rate_limited'])
+        ->and(app(FakeSmsSender::class)->sent())->toHaveCount(2)
+        ->and(DB::table('sign_in_codes')->whereNotNull('code_hash')->count())->toBe(2);
     Log::shouldHaveReceived('critical')->once();
 });
 

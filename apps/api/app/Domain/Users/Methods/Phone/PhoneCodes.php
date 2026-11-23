@@ -40,7 +40,29 @@ final readonly class PhoneCodes
         $digits = SignInSettings::positive('code.digits');
         $code = OneTimeCode::generate($digits);
 
-        Transaction::run(function () use ($phoneHash, $code, $origin) {
+        $capped = false;
+        try {
+            $this->store($phoneHash, $code, $origin, $capped);
+        } catch (SignInRejected $rejected) {
+            // Upozornění na strop až po rollbacku: jeho značku by transakce vrátila a log by se psal při každém odmítnutí.
+            if ($capped) {
+                SmsDailyCap::alert();
+            }
+
+            throw $rejected;
+        }
+
+        $this->sms->send($phone, "Kód pro přihlášení do Remeslobota: {$code}");
+    }
+
+    /**
+     * Zapíše otisk nového kódu po kontrolách čísla a stropů; `$capped` řekne, že odmítl globální strop.
+     *
+     * @throws SignInRejected
+     */
+    private function store(string $phoneHash, string $code, SignInOrigin $origin, bool &$capped): void
+    {
+        Transaction::run(function () use ($phoneHash, $code, $origin, &$capped) {
             $row = $this->row($phoneHash, create: true) ?? throw new \LogicException('Záznam kódu chybí.');
             $this->locks->assertUnlocked($this->locks->acquire($this->lockKeys($phoneHash, $origin)));
             $now = now()->toImmutable();
@@ -54,8 +76,10 @@ final readonly class PhoneCodes
             if ($window !== null && ! $fresh && $sent >= SignInSettings::positive('limits.codes_per_phone_per_day')) {
                 throw SignInRejected::dailyLimit(DatabaseTime::secondsUntil($window->addSeconds(self::DAY_SECONDS), $now));
             }
-            // Globální strop až po všech kontrolách čísla: počítá jen kód, který odejde (vyčerpaný strop transakci vrátí).
+            // Globální strop až po všech kontrolách čísla a v transakci: zápočet vrátí rollback, počítá se jen kód, který odejde.
             if (! SmsDailyCap::take()) {
+                $capped = true;
+
                 throw SignInRejected::rateLimited(SmsDailyCap::retryAfter());
             }
             DB::table('sign_in_codes')->where('id', $row->id)->update([
@@ -67,8 +91,6 @@ final readonly class PhoneCodes
                 'updated_at' => $now,
             ]);
         });
-
-        $this->sms->send($phone, "Kód pro přihlášení do Remeslobota: {$code}");
     }
 
     /**

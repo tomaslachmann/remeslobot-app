@@ -190,6 +190,7 @@ final readonly class AcceptanceCode
         }
         if (! SmsDailyCap::take()) {
             Cache::forget($resend);
+            SmsDailyCap::alert();
 
             return self::UNAVAILABLE;
         }

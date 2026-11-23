@@ -93,7 +93,7 @@ it('řemeslník nepotvrdil podržení zákazníka do lhůty: složka řekne, že
     $scene = Appointments::scene();
     $id = $scene->held($scene->customer(), Appointments::slot('2026-11-12 09:00'));
     app(EventConsumers::class)->run();
-    Outbound::at('2026-11-10 12:01');
+    Turns::startAt(Outbound::at('2026-11-10 12:01'));
     Appointments::timers();
     app(EventConsumers::class)->run();
 

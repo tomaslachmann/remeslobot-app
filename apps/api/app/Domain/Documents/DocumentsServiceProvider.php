@@ -6,6 +6,7 @@ use App\Domain\Documents\Events\DocumentDraftCreated;
 use App\Domain\Documents\Events\DocumentDraftDeleted;
 use App\Domain\Documents\Events\DocumentIssued;
 use App\Domain\Documents\Events\PaymentRecorded;
+use App\Domain\Documents\Events\PaymentReversed;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Documents\Types\DocumentType;
 use App\Domain\Documents\Types\DocumentTypes;
@@ -27,6 +28,6 @@ final class DocumentsServiceProvider extends ServiceProvider
         $this->app->tag([InvoiceType::class, CreditNoteType::class], self::TYPES);
         DocumentTypes::bind($this->app, self::TYPES);
 
-        $this->app->tag([DocumentDraftCreated::class, DocumentDraftDeleted::class, DocumentIssued::class, PaymentRecorded::class], EventsServiceProvider::TYPES);
+        $this->app->tag([DocumentDraftCreated::class, DocumentDraftDeleted::class, DocumentIssued::class, PaymentRecorded::class, PaymentReversed::class], EventsServiceProvider::TYPES);
     }
 }

@@ -63,7 +63,7 @@ final readonly class ProposeCreditNoteTool implements TurnTool
     public const string AMOUNT = 'Dobropis na kartě je na %s%s; tuhle částku řekni řemeslníkovi tak, jak je.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string REPLACED = ' Nahrazená karta měla opravy: %s. Jestli mají platit i ty, pošli propose_credit_note znovu se všemi opravami najednou.';
+    public const string REPLACED = ' Nahrazená karta měla i opravy, které v nové nejsou: %s. Jestli mají platit i ty, pošli propose_credit_note znovu se všemi opravami najednou.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"job_id":{"type":"string","description":"ID zakázky, jejíž fakturu dobropis opravuje (z výsledku hledání nebo kontextu)."},'
@@ -123,9 +123,9 @@ final readonly class ProposeCreditNoteTool implements TurnTool
         $currency = CompanyContext::run($company, fn () => IssuedPayment::of($invoice)->currency);
         $restored = $this->cards->raised($run, self::FAILED);
         if ($restored !== null) {
-            $payable = CompanyContext::run($company, fn () => data_get(Proposal::query()->find($restored->proposalId)?->payload, 'command.input.payable'));
+            $amount = CompanyContext::run($company, fn () => self::restoredAmount($invoice, $restored, $currency));
 
-            return is_int($payable) ? $restored->saying($restored->text.' '.sprintf(self::AMOUNT, SpokenAmount::of($payable, $currency), '')) : $restored;
+            return $amount === null ? $restored : $restored->saying($restored->text.' '.$amount);
         }
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
         $waiting = CompanyContext::run($company, fn () => CreditNoteTarget::waiting($invoice, $subject));
@@ -155,8 +155,8 @@ final readonly class ProposeCreditNoteTool implements TurnTool
         if ($outcome->isError) {
             return $outcome;
         }
-        $replaced = array_values(array_filter($waiting, fn (array $old) => self::sorted($old) !== self::sorted($credit['corrections'])));
-        $note = $replaced === [] ? '' : sprintf(self::REPLACED, implode('; ', CompanyContext::run($company, fn () => array_map(fn (array $old) => InvoiceLines::spoken($invoice, $old), $replaced))));
+        $missing = self::missing($waiting, $credit['corrections']);
+        $note = $missing === [] ? '' : sprintf(self::REPLACED, CompanyContext::run($company, fn () => InvoiceLines::spoken($invoice, $missing)));
 
         return $outcome->saying($outcome->text.' '.sprintf(self::AMOUNT, SpokenAmount::of($credit['payable'], $currency), $credit['tax']).$note);
     }
@@ -180,16 +180,62 @@ final readonly class ProposeCreditNoteTool implements TurnTool
     }
 
     /**
-     * Opravy v pořadí položek, ať se karty se stejnými opravami poznají bez ohledu na pořadí.
+     * Opravy čekajících karet, které nové opravy neobsahují: táž položka a totéž množství (`bccomp`), nebo táž částka.
+     * Jen ty Bára dostane jako opravy nahrazené karty (review #1441 kolo 2 S1).
      *
-     * @param  list<Correction>  $corrections
+     * @param  list<list<Correction>>  $waiting
+     * @param  list<Correction>  $new
      * @return list<Correction>
      */
-    private static function sorted(array $corrections): array
+    private static function missing(array $waiting, array $new): array
     {
-        usort($corrections, fn (array $a, array $b) => $a['line'] <=> $b['line']);
+        $missing = [];
+        foreach (array_merge([], ...$waiting) as $old) {
+            $kept = array_filter($new, fn (array $correction): bool => $correction['line'] === $old['line'] && self::sameChange($correction, $old));
+            if ($kept === [] && ! in_array($old, $missing, true)) {
+                $missing[] = $old;
+            }
+        }
 
-        return $corrections;
+        return $missing;
+    }
+
+    /**
+     * Mění obě opravy položku stejně?
+     *
+     * @param  Correction  $a
+     * @param  Correction  $b
+     */
+    private static function sameChange(array $a, array $b): bool
+    {
+        if ($a['quantity'] === null || $b['quantity'] === null) {
+            return $a['quantity'] === $b['quantity'] && $a['amount'] === $b['amount'];
+        }
+
+        return is_numeric($a['quantity']) && is_numeric($b['quantity']) && bccomp($a['quantity'], $b['quantity'], 3) === 0;
+    }
+
+    /**
+     * Částka karty, kterou založil obnovený tah, i s daní jako na hlavní cestě: u vystaveného dobropisu z jeho součtů,
+     * jinak spočítaná ze vstupu karty; `null`, když ji říct nejde.
+     */
+    private static function restoredAmount(Document $invoice, ToolOutcome $restored, string $currency): ?string
+    {
+        $card = data_get(Proposal::query()->find($restored->proposalId)?->payload, 'command.input');
+        $payable = is_array($card) ? ($card['payable'] ?? null) : null;
+        if (! is_array($card) || ! is_int($payable)) {
+            return null;
+        }
+        $id = $card['document_id'] ?? null;
+        $draft = is_string($id) ? Document::query()->find($id) : null;
+        if ($draft instanceof Document && $draft->state === Document::ISSUED) {
+            $tax = TaxNote::of(is_array($draft->totals) ? $draft->totals : []) ?? '';
+        } else {
+            $credit = self::credit($invoice, $card['corrections'] ?? null, $card['reason'] ?? null);
+            $tax = is_array($credit) ? $credit['tax'] : '';
+        }
+
+        return sprintf(self::AMOUNT, SpokenAmount::of($payable, $currency), $tax);
     }
 
     /** Koncept dobropisu k faktuře: existující, nebo nově založený (klíč z volání, takže obnovený tah nezaloží druhý). */

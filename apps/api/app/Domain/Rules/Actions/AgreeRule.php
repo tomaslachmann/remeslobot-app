@@ -39,6 +39,7 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
      * @param  string  $canonicalSentence  věta, kterou řemeslník potvrdil; druh, který ji skládá sám z parametrů
      *                                     ({@see ComposesSentence}), ji nečte
      * @param  array<mixed>  $params  parametry druhu (ověří modul druhu)
+     * @param  list<string>|null  $ends  ID odporujících verzí, jejichž ukončení řekla karta; `null` = zápis bez karty
      */
     public function __construct(
         public string $kind,
@@ -49,6 +50,7 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
         public array $params = [],
         public ?string $originRef = null,
         public ?string $supersedes = null,
+        public ?array $ends = null,
     ) {}
 
     /** Neznámý typ rozsahu žádného zákazníka nemá; odmítne ho až {@see handle()}. */
@@ -65,7 +67,7 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
      * ({@see AgreementRelation::Replaces}); zápis to ověří znovu ({@see RuleRecords::supersede()}) a odporující spočítá znovu.
      * Ve firmě z kontextu.
      *
-     * @return array{sentence: string, scope: string, replaces: ?string, ends: list<string>}
+     * @return array{sentence: string, scope: string, replaces: ?string, ends: list<string>, end_ids: list<string>}
      *
      * @throws Rejection
      * @throws ModelNotFoundException člověk nebo zakázka rozsahu z jiné firmy
@@ -81,11 +83,14 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
             AgreementRelation::requireReplaces($draft->kind, $draft->params, $replaced->params);
         }
 
+        $contradicted = RuleRecords::contradicted($draft, $this->supersedes);
+
         return [
             'sentence' => $draft->sentence,
             'scope' => app(ScopeTypes::class)->get($draft->scopeType)->label($draft->scopeId),
             'replaces' => $replaced?->sentence,
-            'ends' => array_map(fn (RuleVersion $version) => $version->canonical_sentence, RuleRecords::contradicted($draft, $this->supersedes)),
+            'ends' => array_map(fn (RuleVersion $version) => $version->canonical_sentence, $contradicted),
+            'end_ids' => array_map(fn (RuleVersion $version) => $version->id, $contradicted),
         ];
     }
 
@@ -98,7 +103,7 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
         $draft = RuleDraft::from($this, $context->companyId());
 
         return $this->supersedes === null
-            ? RuleRecords::agree($context, $draft)
-            : RuleRecords::supersede($context, $draft, $this->supersedes);
+            ? RuleRecords::agree($context, $draft, $this->ends)
+            : RuleRecords::supersede($context, $draft, $this->supersedes, $this->ends);
     }
 }

@@ -222,6 +222,8 @@ final readonly class ProposeRuleTool implements TurnTool
             $command = app(AgreeRuleCommand::class);
             try {
                 $command->validate($input, $subject);
+                $ends = $command->described($input)['end_ids'];
+                $input = $ends === [] ? $input : [...$input, 'ends' => $ends];
                 $sameScope = $this->scopes->sameScope($module, $scope, $scopeId, $params, $supersedes);
             } catch (Rejection $rejection) {
                 return $this->scopes->refusal($rejection, $scope);

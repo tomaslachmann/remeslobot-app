@@ -72,9 +72,13 @@ final readonly class AgreeRuleCommand implements ComposesText
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        PayloadFields::only($input, ['kind', 'scope_type', 'sentence'], ['scope_id', 'supersedes', 'origin', 'params'], 'invalid_payload');
+        PayloadFields::only($input, ['kind', 'scope_type', 'sentence'], ['scope_id', 'supersedes', 'origin', 'params', 'ends'], 'invalid_payload');
         if (array_key_exists('params', $input)) {
             PayloadFields::object($input, 'params', 'invalid_payload');
+        }
+        // Odporující dohody, jejichž ukončení řekla karta; skládá je server z popisu, ne model (review #1431 kolo 3 S1).
+        if (array_key_exists('ends', $input)) {
+            PayloadFields::texts($input, 'ends', 'invalid_payload');
         }
         if (array_key_exists('origin', $input)) {
             PayloadFields::oneOf($input, 'origin', [RuleOrigin::Proposal->value], 'invalid_payload');
@@ -99,7 +103,7 @@ final readonly class AgreeRuleCommand implements ComposesText
      * ve firmě z kontextu.
      *
      * @param  array<string, mixed>  $input
-     * @return array{sentence: string, scope: string, replaces: ?string, ends: list<string>}
+     * @return array{sentence: string, scope: string, replaces: ?string, ends: list<string>, end_ids: list<string>}
      *
      * @throws Rejection|ModelNotFoundException
      */
@@ -141,6 +145,8 @@ final readonly class AgreeRuleCommand implements ComposesText
             is_array($input['params'] ?? null) ? $input['params'] : [],
             originRef: $proposalId,
             supersedes: $text('supersedes'),
+            // Karta bez `ends` žádné ukončení neslíbila: zápis pak nesmí ukončit nic.
+            ends: array_values(array_filter(is_array($input['ends'] ?? null) ? $input['ends'] : [], 'is_string')),
         );
     }
 }

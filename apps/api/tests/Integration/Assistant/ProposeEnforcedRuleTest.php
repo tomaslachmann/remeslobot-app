@@ -53,6 +53,8 @@ use Tests\Support\Rules;
  * | platí zákaz peněz i termínů; „piš“ bez oblasti, po „ano“ | karta jmenuje oba, skončí oba |
  * | platí „o penězích tu neplatí“; zákaz bez oblasti, po „ano“ | zrušení peněz skončí |
  * | platí zákaz bez oblasti i zákaz peněz; „piš“ nahradí zákaz bez oblasti | karta řekne nahrazení i ukončení, po „ano“ platí jen nová |
+ * | karta „piš“ bez ukončení, před „ano“ přibyl zákaz peněz | `rule_contradicted_changed`, zákaz peněz platí |
+ * | karta „piš“ ukončí zákaz peněz, ten před „ano“ zanikl | zápis projde |
  * | platí zákaz bez oblasti; „o penězích piš“ | karta bez ukončení, platí obě |
  * | nahrazení zákazu téže oblasti | karta řekne, co nahrazuje; po „ano“ platí jen nový |
  * | nahrazení zákazu jiné oblasti nebo odporující dohody (karta i zápis) | odmítnuté `supersede_unrelated` |
@@ -200,6 +202,24 @@ it('nahrazení zákazu bez oblasti ukončí i odporující zákaz s oblastí', f
         ->and(CompanyContext::run($this->scene->company->id, fn () => array_map(fn (RuleInEffect $rule) => $rule->sentence, app(RulesInEffect::class)->onScope('never_initiate', 'company', $this->scene->company->id))))
         ->toBe(['Zákaz zahajovat zprávy tu neplatí.']);
 });
+
+it('dohody se mezi návrhem a „ano“ změnily: odporující, kterou karta neřekla, zápis zastaví; zaniklá nevadí', function (string $meanwhile, array $inEffect) {
+    $company = $this->scene->company;
+    $old = $meanwhile === 'zákaz peněz zanikl' ? ($this->moneyBan)() : null;
+    ($this->call)('Zákazníkům klidně piš.', ['kind' => 'never_initiate', 'sentence' => 'Piš.', 'scope' => 'company', 'params' => ['forbids' => false]]);
+    $old === null
+        ? Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money'])
+        : Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => false, 'topic' => 'money'], supersedes: $old);
+
+    ($this->approve)();
+
+    expect(CompanyContext::run($company->id, fn () => array_map(fn (RuleInEffect $rule) => $rule->sentence, app(RulesInEffect::class)->onScope('never_initiate', 'company', $company->id))))
+        ->toEqualCanonicalizing($inEffect);
+})->with([
+    // „Klidně piš, ale o penězích ne.“: karta „piš“ vznikla, když nic neplatilo, pak řemeslník schválil zákaz peněz.
+    'přibyl zákaz peněz' => ['přibyl zákaz peněz', ['Sama nezahajuj zprávy o penězích.']],
+    'zákaz peněz zanikl' => ['zákaz peněz zanikl', ['Zákaz zahajovat zprávy o penězích tu neplatí.', 'Zákaz zahajovat zprávy tu neplatí.']],
+]);
 
 it('platí zákaz bez oblasti, „o penězích piš“: nic se neukončí, platí obě', function () {
     Rules::agree($this->scene->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true]);

@@ -151,7 +151,7 @@ it('odmítne druh, který šuplík nemá, filtr, který druh nemá, i kurzor z j
 
     expect($response->json('code'))->toBe($code);
 })->with([
-    'neznámý druh' => [['kind' => 'invoices'], 'unknown_record_kind'],
+    'neznámý druh' => [['kind' => 'warranties'], 'unknown_record_kind'],
     'filtr jiného druhu' => [['kind' => 'jobs', 'filters' => ['role' => 'customer']], 'invalid_record_filter'],
     'filtr, který nemá žádný druh' => [['kind' => 'jobs', 'filters' => ['colour' => 'red']], 'invalid_record_filter'],
     'hodnota, která není text' => [['kind' => 'jobs', 'filters' => ['state' => ['open']]], 'invalid_record_filter'],

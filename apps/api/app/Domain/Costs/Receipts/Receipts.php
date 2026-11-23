@@ -11,6 +11,7 @@ use App\Domain\Company\CompanyRoles;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Domain\Costs\CostLookup;
 use App\Domain\Files\Files;
+use App\Domain\Files\StoredFiles;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
 use App\Support\Tenancy\CompanyContext;
@@ -25,14 +26,13 @@ use LogicException;
  * Náklady vidí jen vlastník (zakladatel 23. 11. 2026, #505): kdo jím není, model ani nezavolá.
  * Fotku, ke které už náklad je, model znovu nečte.
  *
- * TODO(#504 část B): nástroj tahu, který fotku z rozhovoru předá sem a na nejasné se zeptá přes
- * `ask_for_decision`; fotky do tahu dnes nechodí.
- * TODO(#504 část B): fotka čerstvě z rozhovoru může být ještě ve kontrole virů a `Files::image` pak
- * dá 404 jako cizí soubor; nástroj tahu potřebuje stav „ještě se kontroluje“.
- * TODO(#504 část B): čtení účtenky není v registru degradací stropu útraty (`Degradations`);
- * rozhodnout, jestli nad tvrdým stropem běží.
+ * Fotku z rozhovoru sem předá nástroj tahu `read_receipt`. Fotka čerstvě z rozhovoru může být ještě
+ * v kontrole virů: čtení ji do té doby nevydá, výsledek pak řekne „ještě se kontroluje“ ({@see self::SCANNING}).
  *
- * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>}
+ * TODO(#504 B2): na nejasné údaje se Bára doptá a náklad upřesní.
+ *
+ * @phpstan-type ReceiptCost array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string}
+ * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost}
  */
 final readonly class Receipts
 {
@@ -47,6 +47,8 @@ final readonly class Receipts
     public const string UNSUPPORTED_IMAGE = 'unsupported_image';
 
     public const string OWNER_REQUIRED = 'owner_required';
+
+    public const string SCANNING = 'scanning';
 
     /** Víc otevřených zakázek by jen plnilo kontext; nejasnou zakázku se Bára doptá. */
     private const int OPEN_JOBS_LIMIT = 30;
@@ -69,6 +71,9 @@ final readonly class Receipts
         $company = $actor->companyId ?? throw new LogicException('Účtenku čte jen firemní aktér.');
         if (! CompanyContext::run($company, fn (): bool => CompanyRoles::ownerActs($actor))) {
             return ['status' => self::OWNER_REQUIRED];
+        }
+        if (CompanyContext::run($company, fn (): bool => StoredFiles::awaitsScan($fileId))) {
+            return ['status' => self::SCANNING];
         }
         $photo = $this->files->image($actor, $fileId);
         $existing = CompanyContext::run($company, fn (): ?string => CostLookup::ofFile($actor, $fileId));
@@ -104,7 +109,10 @@ final readonly class Receipts
             return ['status' => self::EXISTS, 'cost_id' => $id];
         }
 
-        return ['status' => self::RECORDED, 'cost_id' => $id, 'unclear' => $reading->unclear];
+        return ['status' => self::RECORDED, 'cost_id' => $id, 'unclear' => $reading->unclear, 'cost' => [
+            'supplier' => $reading->supplier, 'purchased_on' => $reading->purchasedOn, 'total' => $reading->total,
+            'currency' => $reading->currency, 'vat_amount' => $reading->vatAmount, 'job_id' => $reading->jobId,
+        ]];
     }
 
     /**

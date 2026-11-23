@@ -94,7 +94,9 @@ it('přečte účtenku, přiřadí ji k nabídnuté zakázce a zapíše náklad,
     $outcome = app(Receipts::class)->read($owner, $photo);
 
     $row = costRow($company);
-    expect($outcome)->toBe(['status' => Receipts::RECORDED, 'cost_id' => $row['id'] ?? null, 'unclear' => []])
+    expect($outcome)->toBe(['status' => Receipts::RECORDED, 'cost_id' => $row['id'] ?? null, 'unclear' => [], 'cost' => [
+        'supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20', 'total' => 123450, 'currency' => 'CZK', 'vat_amount' => 21425, 'job_id' => $job,
+    ]])
         ->and($row)->toMatchArray([
             'job_id' => $job, 'file_id' => $photo, 'origin' => 'receipt_photo', 'supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20',
             'total' => 123450, 'currency' => 'CZK', 'vat_amount' => 21425, 'unclear_fields' => '[]', 'needs_clarification' => false,

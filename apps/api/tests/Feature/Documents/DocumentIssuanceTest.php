@@ -57,7 +57,10 @@ it('vystavení dá konceptu číslo, položky a součty z náhledu, snapshot str
         // Součty jsou přesně ty z náhledu, nic se nepočítá znovu jinak.
         ->and($document->totals)->toEqual($preview->totals->toArray())
         ->and($document->supplier_snapshot)->toMatchArray(['name' => 'Hájek', 'vat_payer' => false])
-        ->and($document->buyer_snapshot)->toEqual(['person_id' => Jobs::load($company, $document->job_id)->customer_person_id, 'name' => 'Jan Novák'])
+        ->and($document->buyer_snapshot)->toEqual([
+            'person_id' => Jobs::load($company, $document->job_id)->customer_person_id, 'name' => 'Jan Novák', 'ico' => null, 'dic' => null,
+            'address' => ['street' => null, 'building_number' => null, 'city' => null, 'postal_code' => null, 'country' => null],
+        ])
         ->and(documentLines($company, $id))->toEqual([
             ['position' => 1, 'name' => 'Pokládka vinylu', 'quantity' => '20.000', 'unit' => 'square_metre', 'unit_price' => 35000, 'vat_code' => null, 'vat_mode' => 'non_payer', 'vat_rate_bp' => 0, 'origin' => 'price_list', 'price_list_item_id' => $vinyl],
             ['position' => 2, 'name' => 'baterie', 'quantity' => '2.000', 'unit' => 'piece', 'unit_price' => 140000, 'vat_code' => null, 'vat_mode' => 'non_payer', 'vat_rate_bp' => 0, 'origin' => 'said', 'price_list_item_id' => null],

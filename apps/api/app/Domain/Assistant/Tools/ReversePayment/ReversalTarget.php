@@ -5,6 +5,8 @@ namespace App\Domain\Assistant\Tools\ReversePayment;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Company\CompanyRoles;
 use App\Domain\Documents\Billing\ActiveAllocations;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
@@ -35,11 +37,18 @@ final class ReversalTarget
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string WHICH = self::NOT_REVERSED.'na zakázce je víc plateb: %s. Zeptej se řemeslníka, kterou myslí, a pošli její payment_id.';
 
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string OWNER_ONLY = self::NOT_REVERSED.'platby spravuje jen vlastník firmy. Řekni, že storno udělá vlastník, a nic dalšího nezkoušej.';
+
     private const string LINE = '%s: %s zaplaceno %s k dokladu %s';
 
     /** ID platby ke stornu, nebo rada modelu. */
-    public static function payment(ToolCall $call): string|ToolOutcome
+    public static function payment(ToolCall $call, ToolRun $run): string|ToolOutcome
     {
+        // Finance jen majitel (zakladatel 9. 11. 2026): člen nedostane výpis plateb ani kartu.
+        if (! CompanyRoles::ownerActs($run->actor())) {
+            return ToolOutcome::error(self::OWNER_ONLY);
+        }
         $jobId = JobPerson::jobId($call);
         if ($jobId === null || ! Job::query()->whereKey($jobId)->exists()) {
             return ToolOutcome::error(self::NO_JOB);

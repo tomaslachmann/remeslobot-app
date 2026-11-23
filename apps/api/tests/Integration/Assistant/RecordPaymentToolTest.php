@@ -209,17 +209,17 @@ it('víc dokladů k úhradě: bez čísla se Bára zeptá, s číslem vznikne ka
         ->and(array_map(fn (array $card) => $card['payload']['command']['input']['document_id'], paymentCards($this->scene)))->toBe([$second]);
 });
 
-it('i s povolením oblasti peníze jen karta: TODO(#52) do storna platby (review #1415 S1)', function () {
+it('s povolením oblasti peníze Bára platbu zapíše sama a řekne zbytek; dvojí volání z téže zprávy zapíše jednou (storno existuje)', function () {
     GrantedAreas::install(true, onlyType: RecordManualPayment::class);
     sceneInvoice($this->scene, $this->job, 237500);
 
     $model = paymentCall($this->scene, $this->job, 'Novák mi dal tisícovku.', ['amount' => 100000], ['amount' => 100000], ['amount' => 250000]);
 
-    expect(paymentResult($model))->toBe([ProposeDecision::PENDING, false])
-        ->and(paymentResult($model, 1))->toBe([ProposeDecision::PENDING, false])
-        ->and(paymentResult($model, 2))->toBe([sprintf(PaymentTarget::OVERPAID, '2 375 Kč'), true])
-        ->and(paymentCards($this->scene))->toHaveCount(1)
-        ->and(scenePayments($this->scene))->toBe([]);
+    expect(paymentResult($model))->toBe(['Platba je zapsaná. Na dokladu zbývá zaplatit 1 375 Kč.', false])
+        ->and(paymentResult($model, 1)[1])->toBeFalse()
+        ->and(paymentResult($model, 2))->toBe([sprintf(PaymentTarget::OVERPAID, '1 375 Kč'), true])
+        ->and(paymentCards($this->scene))->toBe([])
+        ->and(scenePayments($this->scene))->toHaveCount(1);
 });
 
 it('člen firmy: žádná karta a v odpovědi nástroje žádná částka ani číslo dokladu, bez povolení i s ním', function (bool $granted) {

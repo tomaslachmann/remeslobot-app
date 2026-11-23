@@ -12,6 +12,7 @@ use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\ProposeCreditNote\CreditNoteTarget;
 use App\Domain\Assistant\Tools\ProposeCreditNote\InvoiceLines;
 use App\Domain\Assistant\Tools\ProposeCreditNote\ProposeCreditNoteTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Document;
 use App\Domain\Proposals\Commands\IssueCreditNote\IssueCreditNoteCommand;
@@ -56,6 +57,8 @@ use Tests\Support\Signatures\DeviceKey;
  * | faktura celá opravená dobropisy | výpis i oprava: „další dobropis k ní nejde“ |
  * | jediná faktura, neznámé číslo | „faktura … u zakázky není, vystavené jsou: …“ |
  * | obnovený tah po schválení karty, která opravila celou položku | výsledek karty, žádné nové ověření oprav |
+ * | obnovený tah u plátce, před schválením i po vystavení | částka „-786,50 Kč s DPH“ jako na hlavní cestě |
+ * | druhé volání pošle starou i novou opravu | nová karta s oběma, bez poznámky o opravách nahrazené karty |
  * | oprava přes fakturu / bez důvodu | karta ani koncept nevznikne, Bára dostane důvod |
  * | faktura zakázky jen v konceptu | rada opravit ji přímo, dobropis netřeba |
  * | zakázka bez faktury | rada, že není co opravovat |
@@ -96,6 +99,26 @@ beforeEach(function () {
         Turns::drainEvents();
     };
     $this->pending = fn (string $amount): string => ProposeDecision::PENDING.' '.sprintf(ProposeCreditNoteTool::AMOUNT, $amount, '');
+    // Plátce s cenami bez DPH a sazbou 21 %: 8 h práce po 650 Kč.
+    $this->payerInvoice = function (): void {
+        CompanyActions::run($this->scene->company, new RunStatement("update companies set dic = 'CZ12345678', vat_payer = true where id = ?", [$this->scene->company->id]));
+        $id = DocumentDrafts::create($this->scene->company, job: $this->job);
+        $line = ['description' => 'Práce', 'quantity' => '8.000', 'unit' => 'hour', 'unit_price' => 65000, 'vat_mode' => 'standard', 'vat_code' => 'standard'];
+        GoldenDocuments::issue($this->scene->company, $id, [...GoldenTotals::all()['payer-net']['input'], 'lines' => [$line]]);
+    };
+    // Volání nástroje mimo tah s pevným klíčem: opakované volání je obnovený tah.
+    $this->direct = function (array $corrections): Closure {
+        $turn = new AssistantTurn((string) Str::uuid7(), $this->scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+        $run = new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($this->scene->company->id, $this->scene->workerId));
+        $call = new ToolCall('call_restored', ProposeCreditNoteTool::NAME, (string) json_encode(['job_id' => $this->job, 'document_number' => null, 'corrections' => $corrections, 'reason' => CreditNotes::REASON]));
+
+        return function () use ($call, $run): ToolOutcome {
+            $outcome = app(ProposeCreditNoteTool::class)->run($call, $run);
+            Turns::drainEvents();
+
+            return $outcome;
+        };
+    };
     Turns::drainEvents();
 });
 
@@ -188,10 +211,7 @@ it('vystavený dobropis zakázky není další faktura: karta vznikne k faktuře
 });
 
 it('plátce s cenami bez DPH: výpis řekne základ cen, karta i výsledek nesou částku s DPH spočítanou kódem', function () {
-    CompanyActions::run($this->scene->company, new RunStatement("update companies set dic = 'CZ12345678', vat_payer = true where id = ?", [$this->scene->company->id]));
-    $id = DocumentDrafts::create($this->scene->company, job: $this->job);
-    $line = ['description' => 'Práce', 'quantity' => '8.000', 'unit' => 'hour', 'unit_price' => 65000, 'vat_mode' => 'standard', 'vat_code' => 'standard'];
-    GoldenDocuments::issue($this->scene->company, $id, [...GoldenTotals::all()['payer-net']['input'], 'lines' => [$line]]);
+    ($this->payerInvoice)();
 
     [$listing, $proposed] = ($this->call)([], ['corrections' => [CreditNotes::quantity(1, '1')]]);
     [$card] = ($this->cards)();
@@ -237,16 +257,36 @@ it('jediná faktura a číslo, které u zakázky není: Bára se dozví, které 
 
 it('obnovený tah vrátí založenou kartu dřív, než znovu ověří opravy proti mezitím vystavenému dobropisu', function () {
     ($this->issueInvoice)();
-    $turn = new AssistantTurn((string) Str::uuid7(), $this->scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
-    $run = new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($this->scene->company->id, $this->scene->workerId));
-    $call = new ToolCall('call_restored', ProposeCreditNoteTool::NAME, (string) json_encode(['job_id' => $this->job, 'document_number' => null, 'corrections' => [CreditNotes::quantity(2, '8')], 'reason' => CreditNotes::REASON]));
+    $call = ($this->direct)([CreditNotes::quantity(2, '8')]);
 
-    $first = app(ProposeCreditNoteTool::class)->run($call, $run);
-    Turns::drainEvents();
+    $first = $call();
     ($this->approve)(($this->cards)()[0]);
-    $again = app(ProposeCreditNoteTool::class)->run($call, $run);
+    $again = $call();
 
     expect([$again->text, $again->isError, $again->proposalId])->toBe([$first->text, false, $first->proposalId])
         ->and($first->text)->toBe(($this->pending)('-5 200 Kč'))
         ->and(($this->credits)())->toBe([Document::ISSUED]);
+});
+
+it('obnovený tah u plátce řekne částku s DPH jako hlavní cesta, před schválením i po vystavení', function () {
+    ($this->payerInvoice)();
+    $call = ($this->direct)([CreditNotes::quantity(1, '1')]);
+
+    $first = $call();
+    $waiting = $call();
+    ($this->approve)(($this->cards)()[0]);
+    $issued = $call();
+
+    expect($first->text)->toBe(ProposeDecision::PENDING.' '.sprintf(ProposeCreditNoteTool::AMOUNT, '-786,50 Kč', ' s DPH'))
+        ->and([$waiting->text, $issued->text])->toBe([$first->text, $first->text]);
+});
+
+it('druhé volání se všemi opravami: Bára nedostane opravy nahrazené karty, protože v nové jsou', function () {
+    ($this->issueInvoice)();
+    ($this->call)(['corrections' => [CreditNotes::quantity(2, '1')]]);
+
+    [$result] = ($this->call)(['corrections' => [CreditNotes::amount(1, 50000), CreditNotes::quantity(2, '1.000')]]);
+
+    expect($result)->toBe([ProposeDecision::PENDING.' '.CommandCards::REPLACED.' '.sprintf(ProposeCreditNoteTool::AMOUNT, '-1 150 Kč', ''), false])
+        ->and(array_column(($this->cards)(), 'status'))->toBe(['withdrawn', 'pending']);
 });

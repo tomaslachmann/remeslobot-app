@@ -103,7 +103,7 @@ final readonly class DocumentContent
      * okamžikem vystavení a výpočtem náhledu přešla půlnoc, počítal by k jinému dni, a vystavení se proto odmítne.
      *
      * Diktát musí patřit k zakázce konceptu: člověk, kterého blok jmenuje („komu“), je její zákazník `$customerId`.
-     * TODO(#48): blok s novým člověkem nebo bez člověka tu projde; vazbu na zakázku mu dá až návrh faktury z diktátu.
+     * TODO(#1160): blok s novým člověkem nebo bez člověka tu projde; vazbu na zakázku mu dá až návrh faktury z diktátu.
      *
      * @param  array<string, PreviewedPrice>  $previewed  podle `row_id`: `TotalsPreview::$listPrices` náhledu, který řemeslník schválil
      * @param  int  $payable  částka k úhradě z téhož náhledu v haléřích

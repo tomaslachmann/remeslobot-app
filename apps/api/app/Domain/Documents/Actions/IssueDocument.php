@@ -43,7 +43,7 @@ use Carbon\CarbonImmutable;
  * skončí `preview_changed`. Bez `$bankAccountId` dostane doklad výchozí účet firmy, který viděl náhled; když se
  * výchozí účet mezitím změnil, otisk nesedí. Bezhotovostní doklad bez účtu se odmítne (`bank_account_required`)
  * dřív, než se vezme číslo.
- * TODO(#48): lhůtu navrhne Bára podle starých faktur zákazníka nebo podle diktátu a náhled na kartě ukáže
+ * TODO(#1160): lhůtu navrhne Bára podle starých faktur zákazníka nebo podle diktátu a náhled na kartě ukáže
  * zvolený způsob platby; dnes přijdou jen vstupem s výchozí bezhotovostní platbou a lhůtou 14 dní.
  *
  * Typ, který opravuje jiný doklad (dobropis), tahle akce nevystaví: podpis u něj povolení oblasti nenahradí

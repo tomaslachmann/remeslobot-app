@@ -85,7 +85,7 @@ final class GoldenDocuments
     }
 
     /**
-     * Zapíše zákazníkovi zakázky konceptu `$documentId` fakturační údaje golden dokladů: firmu s IČO, DIČ a sídlem,
+     * Zapíše zákazníkovi zakázky konceptu `$documentId` fakturační údaje golden dokladů: firmu s fakturačním názvem, IČO, DIČ a sídlem,
      * nebo (`$business = false`) soukromou osobu jen s adresou.
      */
     public static function billedBuyer(Company $company, string $documentId, bool $business = true): void
@@ -93,8 +93,8 @@ final class GoldenDocuments
         $person = Jobs::load($company, DocumentDrafts::load($company, $documentId)->job_id)->customer_person_id;
         $version = People::load($company, $person)['person']->version;
         $result = CompanyActions::run($company, $business
-            ? new SetPersonBillingDetails($person, new BusinessAddress('Lipová', '1522/53a', 'Hradec Králové', '50002', 'CZ'), '08812349', 'CZ08812349', $version)
-            : new SetPersonBillingDetails($person, new BusinessAddress('Okružní', '5', 'Brno', '60200', 'CZ'), null, null, $version));
+            ? new SetPersonBillingDetails($person, 'Stavby Lipová s.r.o.', new BusinessAddress('Lipová', '1522/53a', 'Hradec Králové', '50002', 'CZ'), '08812349', 'CZ08812349', $version)
+            : new SetPersonBillingDetails($person, null, new BusinessAddress('Okružní', '5', 'Brno', '60200', 'CZ'), null, null, $version));
         $result->ok() || throw new UnexpectedValueException("Fakturační údaje se nezapsaly: {$result->reason}");
     }
 }

@@ -29,20 +29,20 @@ function billingAddress(string $street = 'Lipová', ?string $country = 'CZ'): Bu
 }
 
 /** Zápis s verzí člověka, jak ji teď vidí řemeslník; `$version` jen tam, kde se načíst nedá nebo má být zastaralá. */
-function billingAction(Company $company, string $person, ?BusinessAddress $address, ?string $ico, ?string $dic, ?int $version = null): SetPersonBillingDetails
+function billingAction(Company $company, string $person, ?BusinessAddress $address, ?string $ico, ?string $dic, ?int $version = null, ?string $name = null): SetPersonBillingDetails
 {
-    return new SetPersonBillingDetails($person, $address, $ico, $dic, $version ?? People::load($company, $person)['person']->version);
+    return new SetPersonBillingDetails($person, $name, $address, $ico, $dic, $version ?? People::load($company, $person)['person']->version);
 }
 
-function billingSet(Company $company, string $person, ?BusinessAddress $address, ?string $ico, ?string $dic, ?int $version = null): Outcome
+function billingSet(Company $company, string $person, ?BusinessAddress $address, ?string $ico, ?string $dic, ?int $version = null, ?string $name = null): Outcome
 {
-    return CompanyActions::run($company, billingAction($company, $person, $address, $ico, $dic, $version))->outcome;
+    return CompanyActions::run($company, billingAction($company, $person, $address, $ico, $dic, $version, $name))->outcome;
 }
 
 /** @return array<string, string|null> */
 function billingColumns(Company $company, string $person): array
 {
-    return People::load($company, $person)['person']->only(['billing_street', 'billing_building_number', 'billing_city', 'billing_postal_code', 'billing_country', 'ico', 'dic']);
+    return People::load($company, $person)['person']->only(['billing_name', 'billing_street', 'billing_building_number', 'billing_city', 'billing_postal_code', 'billing_country', 'ico', 'dic']);
 }
 
 /** @return list<string> pole z událostí změny fakturačních údajů */
@@ -61,7 +61,7 @@ it('řemeslník zapíše adresu, IČO a DIČ; IČO a DIČ v jednom tvaru, do ud�
     expect($result->ok())->toBeTrue()
         ->and($result->data)->toEqual(['person_id' => $person, 'changed' => ['address', 'ico', 'dic'], 'version' => $version + 1])
         ->and(billingColumns($company, $person))->toBe([
-            'billing_street' => 'Lipová', 'billing_building_number' => '1522/53a', 'billing_city' => 'Hradec Králové',
+            'billing_name' => null, 'billing_street' => 'Lipová', 'billing_building_number' => '1522/53a', 'billing_city' => 'Hradec Králové',
             'billing_postal_code' => '50002', 'billing_country' => 'CZ', 'ico' => BILLING_ICO, 'dic' => BILLING_DIC,
         ])
         ->and(billingEvents($company))->toBe(['address', 'ico', 'dic'])
@@ -214,10 +214,49 @@ it('prázdná nebo bílá část adresy (i NBSP) se uloží jako žádná; adres
     $result = CompanyActions::run($company, billingAction($company, $person, $blank, null, null));
 
     expect($partial)->toBe([
-        'billing_street' => 'Lipová', 'billing_building_number' => null, 'billing_city' => 'Brno',
+        'billing_name' => null, 'billing_street' => 'Lipová', 'billing_building_number' => null, 'billing_city' => 'Brno',
         'billing_postal_code' => null, 'billing_country' => null, 'ico' => null, 'dic' => null,
     ])
         ->and($result->data['changed'])->toBe(['address'])
         ->and(array_filter(billingColumns($company, $person)))->toBe([])
         ->and(billingEvents($company))->toBe(['address', 'address']);
 });
+
+it('fakturační název se uloží a do události jde jen pole; prázdný název je žádný', function () {
+    $company = Companies::create('Hájek podlahy');
+    $person = People::create($company, 'Jana Horáková', '+420777000111');
+
+    $result = CompanyActions::run($company, billingAction($company, $person, null, BILLING_ICO, null, name: 'Stavby Lipová s.r.o.'));
+    $named = billingColumns($company, $person)['billing_name'];
+    $cleared = CompanyActions::run($company, billingAction($company, $person, null, BILLING_ICO, null, name: "  \u{00A0}"));
+
+    expect($result->data['changed'])->toBe(['name', 'ico'])
+        ->and($named)->toBe('Stavby Lipová s.r.o.')
+        ->and($cleared->data['changed'])->toBe(['name'])
+        ->and(billingColumns($company, $person)['billing_name'])->toBeNull()
+        ->and(billingEvents($company))->toBe(['name', 'ico', 'name'])
+        ->and([People::events($company), $result->data])->toContainNoPersonalData(['Stavby Lipová s.r.o.', BILLING_ICO]);
+});
+
+it('databáze odmítne prázdný fakturační název i mimo akci', function () {
+    $company = Companies::create('Hájek podlahy');
+    $person = People::create($company, 'Jana Horáková', '+420777000111');
+
+    expect(fn () => CompanyActions::run($company, new RunStatement("update persons set billing_name = '  ' where id = ?", [$person])))
+        ->toThrow(QueryException::class, 'persons_billing_name_check');
+});
+
+it('při sloučení přejde fakturační název s ostatními údaji jako celek', function (?string $intoName, array $expected) {
+    $company = Companies::create('Hájek podlahy');
+    $intoId = People::create($company, 'Jana Horáková', '+420777000111');
+    $fromId = People::create($company, 'Jana H.', '+420777000222');
+    $intoName === null || billingSet($company, $intoId, null, null, null, name: $intoName);
+    CompanyActions::run($company, billingAction($company, $fromId, null, BILLING_ICO, null, name: 'Stavby Lipová s.r.o.'));
+
+    People::merge($company, $fromId, $intoId);
+
+    expect(array_filter(billingColumns($company, $intoId)))->toBe($expected);
+})->with([
+    'výsledný nemá nic, převezme název i IČO' => [null, ['billing_name' => 'Stavby Lipová s.r.o.', 'ico' => BILLING_ICO]],
+    'výsledný má jen název, nechá si ho a IČO nepřevezme' => ['Horáková Interiéry', ['billing_name' => 'Horáková Interiéry']],
+]);

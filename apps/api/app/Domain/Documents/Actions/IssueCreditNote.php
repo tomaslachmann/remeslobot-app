@@ -67,7 +67,7 @@ final readonly class IssueCreditNote implements AlwaysConfirm, ConcernsCustomer,
         public int $payable,
         public string $reason,
         public int $dueDays = PaymentTerms::DEFAULT_DUE_DAYS,
-        private ?string $approvedMessage = null,
+        public ?string $approvedMessage = null,
     ) {}
 
     /**

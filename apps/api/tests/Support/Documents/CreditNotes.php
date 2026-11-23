@@ -107,10 +107,12 @@ final class CreditNotes
         ]];
     }
 
-    /** Souhlas řemeslníka firmy s kartou `$proposal` (`null` podpis = bez podpisu) a běh exekutoru návrhů. */
+    /**
+     * Souhlas řemeslníka firmy s kartou `$proposal` (`null` podpis = bez podpisu) a běh exekutoru návrhů. Falešný
+     * ověřovač podpisů ({@see AcceptSignatures}) musí test navázat před prvním návrhem: exekutor si ho vezme dřív.
+     */
     public static function approveCard(Company $company, string $proposal, ?string $signature = Issuing::SIGNED): void
     {
-        app()->bind(SignatureVerifier::class, AcceptSignatures::class);
         $hash = Proposals::load($company, $proposal)->payload_hash;
         Proposals::answer($company, Proposals::tradesman($company), $proposal, ['decision' => 'approve'], $signature === null ? null : new DeviceSignature($hash, $signature));
         app(EventConsumers::class)->run();

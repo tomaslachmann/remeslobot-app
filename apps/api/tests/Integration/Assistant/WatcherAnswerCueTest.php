@@ -47,6 +47,8 @@ afterEach(fn () => Turns::repairInserts());
 
 beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    // Složka myslícího tahu bere 14denní okno od začátku tahu z hodin databáze; bez přibití by odpověď po 14 dnech vypadla.
+    Turns::startAt(Appointments::at('2026-11-09 10:00'));
     Proposals::registerTestModules();
     Queue::fake([RunAssistantTurn::class]);
 });

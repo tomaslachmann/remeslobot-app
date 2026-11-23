@@ -46,6 +46,7 @@ final readonly class OutboundQueue implements OutboundMessages
             $message->waitsForWindow,
             $references['author_user_id'] ?? null,
             isset($references['claims']) ? JsonObjects::canonicalUuids($references['claims']) : null,
+            $references['topic'] ?? null,
         ), $idempotencyKey);
 
         return DispatchMessage::afterQueued($message->companyId, $result);

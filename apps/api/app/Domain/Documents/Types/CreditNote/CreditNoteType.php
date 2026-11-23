@@ -2,6 +2,8 @@
 
 namespace App\Domain\Documents\Types\CreditNote;
 
+use App\Domain\Documents\Totals\ExactAmount;
+use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\DocumentType;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 
@@ -34,6 +36,17 @@ final readonly class CreditNoteType implements DocumentType
     public function paymentReference(int $year, int $number): string
     {
         return (new InvoiceType)->paymentReference($year, $number);
+    }
+
+    /**
+     * Dobropis: k úhradě je rozdíl částek k úhradě faktury po opravě a před ní, tedy násobek jednotky způsobu platby,
+     * který se od součtu liší méně než o jednotku (−50,25 Kč může dát −51 Kč).
+     */
+    public function payableFits(int $total, int $payable, PaymentMethod $method): bool
+    {
+        $unit = $method->roundingUnit();
+
+        return $payable % $unit === 0 && abs(ExactAmount::subtract($payable, $total)) < $unit;
     }
 
     /** 2: opravný daňový doklad (dobropis). */

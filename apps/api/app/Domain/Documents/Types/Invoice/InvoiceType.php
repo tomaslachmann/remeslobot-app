@@ -3,6 +3,8 @@
 namespace App\Domain\Documents\Types\Invoice;
 
 use App\Domain\Documents\Internal\NumberSeries;
+use App\Domain\Documents\Totals\ExactAmount;
+use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\DocumentType;
 use LogicException;
 
@@ -38,6 +40,12 @@ final readonly class InvoiceType implements DocumentType
         }
 
         return sprintf('%04d%06d', $year, $number);
+    }
+
+    /** Faktura: k úhradě je přesně součet zaokrouhlený na jednotku způsobu platby (v hotovosti na koruny). */
+    public function payableFits(int $total, int $payable, PaymentMethod $method): bool
+    {
+        return $payable === ExactAmount::roundToMultiple($total, $method->roundingUnit());
     }
 
     /** 1: faktura, daňový doklad. */

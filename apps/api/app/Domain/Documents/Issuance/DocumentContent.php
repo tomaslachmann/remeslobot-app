@@ -42,8 +42,8 @@ final readonly class DocumentContent
      *
      * @throws LogicException když součty nejsou spočítané se způsobem platby z `$payment`: zapečetil by se
      *                        bezhotovostní doklad se zaokrouhlením hotovosti nebo hotovostní s haléři k úhradě.
-     *                        Zaokrouhlení je menší než jednotka platby; u dokladu je nejvýš polovina, u dobropisu
-     *                        jako rozdílu dvou zaokrouhlení (`DocumentTotals::correction()`) až skoro celá jednotka.
+     *                        Zaokrouhlení je menší než jednotka platby (u dobropisu jako rozdílu dvou zaokrouhlení
+     *                        až skoro celá jednotka); přesné zaokrouhlení podle typu dokladu hlídá `Issuance`.
      * @throws Rejection když je částka mimo rozsah (`ExactAmount`)
      */
     public function __construct(public array $lines, public ComputedTotals $totals, public string $priceBasis, public LocalDate $taxableDate, public PaymentTerms $payment)

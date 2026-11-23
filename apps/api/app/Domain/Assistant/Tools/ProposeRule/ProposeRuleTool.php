@@ -49,7 +49,7 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Katalog jsou zatím jen druhy, které kód nevynucuje (volná věta, tón), a rozsahy, jejichž členy kód
  * počítá ({@see ScopeType::countsMembers()}). TODO(#260): vynucené druhy přijdou se šablonou
- * kanonické věty a se svou cestou zápisu (samostatnost #58, okno zpráv) a skupiny s výpočtem členů.
+ * kanonické věty a se svou cestou zápisu (samostatnost #58, okno zpráv). Skupiny členy počítají od #260 b2.
  */
 final readonly class ProposeRuleTool implements TurnTool
 {

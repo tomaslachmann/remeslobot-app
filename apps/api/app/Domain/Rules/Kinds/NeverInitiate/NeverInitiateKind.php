@@ -23,8 +23,8 @@ use App\Domain\Rules\Scopes\Role\RoleScopeType;
  * zprávu. Která dohoda pro zprávu rozhodne, říká {@see NeverInitiateRules}; vynucuje ji zastavení zprávy podle
  * zákazníka (`CustomerStop`, kód `agreement_forbids`) při zařazení, převzetí i v pojistce myšlení.
  *
- * TODO(#260): rozsah zakázky a skupiny se zatím nevynucuje (cíl zprávy je zákazník s rolemi, část b2); cesta zápisu
- * (část b3, `propose_rule`) je do té doby nesmí nabízet (orchestrátor 22. 11. 2026). Zakladatel 22. 11. 2026: zákazy
+ * Skupinu cíl zprávy nese (zákazník s rolemi a skupinami, #260 b2). TODO(#260): rozsah zakázky se zatím nevynucuje
+ * (část b2); cesta zápisu (část b3, `propose_rule`) ho do té doby nesmí nabízet (orchestrátor 22. 11. 2026). Zakladatel 22. 11. 2026: zákazy
  * různých oblastí na stejném rozsahu platí vedle sebe; `EXCLUDE` (`rule_versions_enforced_overlap`) i kontrola zápisu
  * proto porovnávají i oblast (`rule_version_topic()`).
  */

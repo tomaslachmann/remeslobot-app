@@ -4,6 +4,7 @@ namespace App\Domain\Rules\Scopes\Group;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\People\Groups\PersonGroup;
+use App\Domain\People\Groups\PersonGroups;
 use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\Scopes\ScopeType;
 
@@ -46,10 +47,10 @@ final readonly class GroupScopeType implements ScopeType
         return null;
     }
 
-    /** TODO(#260): kdo do skupiny patří, kód zatím nepočítá (cíl dohod skupiny nemá), proto ji Bára zatím nenabízí. */
+    /** Kdo do skupiny patří, počítá kód ({@see PersonGroups}) a cíl zákazníka skupiny nese ({@see RuleTarget::forCustomer()}). */
     public function countsMembers(): bool
     {
-        return false;
+        return true;
     }
 
     public function recordKind(): null

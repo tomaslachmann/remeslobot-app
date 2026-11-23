@@ -6,7 +6,6 @@ use App\Domain\Assistant\Context\Dossier\DossierAgreements;
 use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\People\Person;
-use App\Domain\People\Roles\RoleAssignment;
 use App\Domain\Rules\Kinds\Free\FreeKind;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
@@ -24,8 +23,8 @@ use Illuminate\Support\Str;
  * dohody jen pro tohoto zákazníka (jeho role, on sám, jeho otevřené zakázky) do vrstvy 5: prefix firmy tak zůstává
  * pro všechny zákazníky stejný. Každý řádek nese ID verze, o které se odpověď opře tvrzením `agreement`
  * (modul tvrzení v registru, jádro na něj neodkazuje). Zakázky jsou ty, které zákazník v tahu vidí ({@see CustomerJobs::open()}): zakázka
- * ke kontrole a její dohody tu nejsou. Skupiny rozsah nenabízí (`TODO(#260)`), proto je cíl bez nich jako ve
- * složce místnosti. Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
+ * ke kontrole a její dohody tu nejsou. Cíl je cíl zákazníka s rolemi a skupinami ({@see RuleTarget::forCustomer()}),
+ * stejný jako ve složce místnosti. Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
  */
 final readonly class CustomerAgreements
 {
@@ -81,11 +80,8 @@ final readonly class CustomerAgreements
         if ($person === null) {
             return [];
         }
-        $roles = array_values($person->roles->map(fn (RoleAssignment $role) => $role->role)->all());
-        $targets = [
-            ...array_map(fn (array $job) => new RuleTarget($person->id, $job['id'], $roles), $this->jobs->open($person->id)),
-            new RuleTarget($person->id, roles: $roles),
-        ];
+        $customer = RuleTarget::forCustomer($person);
+        $targets = [...array_map(fn (array $job) => $customer->forJob($job['id']), $this->jobs->open($person->id)), $customer];
         $shared = array_map(fn (RuleInEffect $rule) => $rule->versionId, $everyone);
         $found = [];
         foreach ($targets as $target) {

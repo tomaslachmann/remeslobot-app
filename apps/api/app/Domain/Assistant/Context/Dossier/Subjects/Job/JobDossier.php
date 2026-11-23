@@ -12,7 +12,6 @@ use App\Domain\Jobs\Job;
 use App\Domain\Memories\MemorySubject;
 use App\Domain\Memories\Recall\Touched;
 use App\Domain\People\Person;
-use App\Domain\People\Roles\RoleAssignment;
 use App\Domain\Proposals\Subjects\Job\JobSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\RoomCustomer;
@@ -36,7 +35,6 @@ final readonly class JobDossier implements DossierSubject
     {
         $job = AggregateLookup::find(Job::class, $subjectId);
         $customer = Person::query()->with('roles')->find($job->customer_person_id);
-        $roles = $customer === null ? [] : array_values($customer->roles->map(fn (RoleAssignment $role) => $role->role)->all());
 
         return [
             'who' => [
@@ -54,7 +52,7 @@ final readonly class JobDossier implements DossierSubject
             'room_id' => RoomCustomer::roomIdOfPerson($job->customer_person_id),
             'proposal_subject' => new SubjectRef(JobSubject::NAME, $job->id),
             'memory' => [new Touched(MemorySubject::Job, $job->id), new Touched(MemorySubject::Person, $job->customer_person_id)],
-            'rule_target' => new RuleTarget($job->customer_person_id, $job->id, $roles),
+            'rule_target' => $customer === null ? new RuleTarget($job->customer_person_id, $job->id) : RuleTarget::forCustomer($customer, $job->id),
         ];
     }
 }

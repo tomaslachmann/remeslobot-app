@@ -36,6 +36,12 @@ final readonly class ReplyOrigin implements MessageOrigin
         return false;
     }
 
+    /** Odpověď na to, co zákazník napsal: dohoda drží jen zahajované zprávy. */
+    public function stoppedByAgreement(): bool
+    {
+        return false;
+    }
+
     public function greets(): bool
     {
         return false;

@@ -4,6 +4,7 @@ namespace App\Domain\Documents\Snapshot;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Documents\VatModes\VatModes;
+use App\Support\Text\Blank;
 
 /**
  * Povinné údaje stran pro vystavení (#48, rozhodnutí orchestrátora 22. 11. 2026): doklad nejde vystavit bez
@@ -56,7 +57,6 @@ final class RequiredDetails
 
     private static function blank(?string $value): bool
     {
-        // Bílé znaky i Unicode mezery (NBSP z registru nebo diktátu): třída znaků, ne zpracování jazyka.
-        return $value === null || preg_match('/^[\s\p{Z}]*$/u', $value) === 1;
+        return Blank::is($value);
     }
 }

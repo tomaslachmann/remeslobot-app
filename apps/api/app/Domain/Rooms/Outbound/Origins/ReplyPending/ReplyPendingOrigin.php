@@ -40,6 +40,12 @@ final readonly class ReplyPendingOrigin implements MessageOrigin
         return true;
     }
 
+    /** Odpověď, na kterou zákazník čeká: dohoda drží jen zahajované zprávy. */
+    public function stoppedByAgreement(): bool
+    {
+        return false;
+    }
+
     public function greets(): bool
     {
         return false;

@@ -8,6 +8,9 @@ namespace App\Domain\BusinessRegister;
  */
 final readonly class BusinessAddress
 {
+    /** Tvar státu (ISO 3166-1 alpha-2); pravidlo `regex` požadavku na údaje firmy ho používá taky. */
+    public const string COUNTRY_PATTERN = '/^[A-Z]{2}$/';
+
     public function __construct(
         public ?string $street,
         public ?string $buildingNumber,

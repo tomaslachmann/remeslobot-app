@@ -197,7 +197,7 @@ _Kód_: PersonRole.Helper
 _Avoid_: člen, zaměstnanec, brigádník
 
 **Odběratel**:
-Údaje zákazníka zafixované na dokladu v okamžiku vystavení. Pozdější změna zákazníka je nezmění.
+Údaje zákazníka zafixované na dokladu v okamžiku vystavení: jméno a fakturační údaje (adresa, IČO, DIČ). Pozdější změna zákazníka je nezmění.
 _Kód_: BuyerSnapshot
 
 **Místo realizace**:

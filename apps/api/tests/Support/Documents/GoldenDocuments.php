@@ -20,6 +20,7 @@ use Tests\Support\Actions\RunStatement;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
+use Tests\Support\People;
 use UnexpectedValueException;
 
 /**
@@ -90,9 +91,10 @@ final class GoldenDocuments
     public static function billedBuyer(Company $company, string $documentId, bool $business = true): void
     {
         $person = Jobs::load($company, DocumentDrafts::load($company, $documentId)->job_id)->customer_person_id;
+        $version = People::load($company, $person)['person']->version;
         $result = CompanyActions::run($company, $business
-            ? new SetPersonBillingDetails($person, new BusinessAddress('Lipová', '1522/53a', 'Hradec Králové', '50002', 'CZ'), '08812349', 'CZ08812349')
-            : new SetPersonBillingDetails($person, new BusinessAddress('Okružní', '5', 'Brno', '60200', 'CZ'), null, null));
+            ? new SetPersonBillingDetails($person, new BusinessAddress('Lipová', '1522/53a', 'Hradec Králové', '50002', 'CZ'), '08812349', 'CZ08812349', $version)
+            : new SetPersonBillingDetails($person, new BusinessAddress('Okružní', '5', 'Brno', '60200', 'CZ'), null, null, $version));
         $result->ok() || throw new UnexpectedValueException("Fakturační údaje se nezapsaly: {$result->reason}");
     }
 }

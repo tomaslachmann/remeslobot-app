@@ -78,11 +78,11 @@ const TOOL_ARGUMENTS = [
     // zbytek jsou fakturační údaje; místnost ani zákazníka neurčují
     // (`person()` vrací `null`), karta jde do rozhovoru tahu a zapíše až řemeslník po schválení.
     'propose_billing_details' => ['address', 'address.building_number', 'address.city', 'address.country', 'address.postal_code', 'address.street', 'billing_name', 'dic', 'ico', 'name', 'person_id'],
-    // Jen režim řemeslníka (#54): zakázku ověří kód ve firmě tahu, fakturu hledá jen mezi doklady té zakázky,
-    // osoba je její zákazník; karta jde do rozhovoru tahu a vystaví až řemeslník po schválení s podpisem.
-    'propose_credit_note' => ['corrections', 'document_number', 'job_id', 'reason'],
     // Jen Hlídač (#352): termíny srážky jsou ID agregátů ve firmě tahu, žádné ID místnosti; karta jde na subjekt tahu.
     'propose_collision_resolution' => ['appointment_id', 'other_appointment_id', 'other_time', 'other_time.ends_at', 'other_time.starts_at', 'reason'],
+    // Jen režim řemeslníka (#54): zakázku ověří kód ve firmě tahu, fakturu hledá jen mezi doklady té zakázky,
+    // osoba je její zákazník; karta jde do rozhovoru tahu a vystaví až řemeslník po schválení s podpisem.
+    'propose_credit_note' => ['corrections', 'corrections.amount', 'corrections.line', 'corrections.quantity', 'document_number', 'job_id', 'reason'],
     // Jen režim řemeslníka (#1113): oba lidé jsou ID nebo adresy `people/…`, které `PersonTargets::byId` čte ve firmě
     // tahu (cizí firma pod RLS nikoho neurčí, staré ID sloučeného vede na výsledného); místnost ani zákazníka neurčují
     // (`person()` vrací `null`), karta jde do rozhovoru tahu a sloučí až řemeslník po schválení.

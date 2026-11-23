@@ -40,6 +40,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | faktura zakázky jen v konceptu | rada opravit ji přímo, dobropis netřeba |
  * | zakázka bez faktury | rada, že není co opravovat |
  * | dvě vystavené faktury bez čísla / s číslem | Bára se zeptá kterou / karta k té s číslem |
+ * | zakázka s fakturou a vystaveným dobropisem | karta k faktuře bez ptaní |
  */
 
 uses(CleanDatabase::class);
@@ -90,7 +91,7 @@ it('s opravou vznikne koncept a karta, nic se nevystaví ani s povolenou oblast�
     [$card] = ($this->cards)();
 
     expect($results[0])->toBe([ProposeDecision::PENDING, false])
-        ->and($card['payload']['text'])->toBe('Vystavit dobropis na -650 Kč k faktuře 2026000001? Důvod opravy: „Účtováno o hodinu víc.“ K úhradě pak zbude 14 480 Kč.')
+        ->and($card['payload']['text'])->toBe('Vystavit dobropis na -650 Kč k faktuře 2026000001 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“?')
         ->and($card['payload']['command']['input']['payable'])->toBe(-65000)
         ->and(($this->credits)())->toBe([Document::DRAFT]);
 
@@ -123,7 +124,8 @@ it('neproveditelný dobropis kartu ani koncept nezaloží a Bára dostane důvod
     expect($error)->toBeTrue()
         ->and($text)->toStartWith(CreditNoteTarget::NOT_PROPOSED)
         ->and($text)->toContain($said)
-        ->and(($this->cards)())->toBe([]);
+        ->and(($this->cards)())->toBe([])
+        ->and(($this->credits)())->toBe([]);
 })->with([
     'oprava přes fakturu' => [['corrections' => [CreditNotes::quantity(2, '9')]], 'víc, než je na položce faktury'],
     'bez důvodu' => [['corrections' => [CreditNotes::quantity(2, '1')], 'reason' => ' '], 'důvod'],
@@ -151,4 +153,11 @@ it('se dvěma fakturami se Bára zeptá kterou; s číslem vznikne karta k ní',
     expect($results[0])->toBe([sprintf(CreditNoteTarget::WHICH, '2026000001 (15 130 Kč), 2026000002 (15 130 Kč)'), true])
         ->and($results[1])->toBe([ProposeDecision::PENDING, false])
         ->and($card['payload']['text'])->toContain('k faktuře 2026000002');
+});
+
+it('vystavený dobropis zakázky není další faktura: karta vznikne k faktuře bez ptaní', function () {
+    $invoice = ($this->issueInvoice)();
+    expect(CreditNotes::issue($this->scene->company, $invoice, [CreditNotes::quantity(2, '1')], -65000)->ok())->toBeTrue();
+
+    expect(($this->call)(['corrections' => [CreditNotes::quantity(2, '1')]])[0])->toBe([ProposeDecision::PENDING, false]);
 });

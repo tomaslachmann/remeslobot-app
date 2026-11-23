@@ -107,15 +107,20 @@ final readonly class ProposeCreditNoteTool implements TurnTool
         if ($corrections === null || $corrections === []) {
             return CompanyContext::run($run->turn->companyId, fn () => CreditNoteTarget::lines($invoice));
         }
+        // Opravy a částka napřed: neproveditelný dobropis koncept nezaloží.
+        $credit = CompanyContext::run($run->turn->companyId, fn () => self::credit($invoice, $corrections, $call->input['reason'] ?? null));
+        if ($credit instanceof ToolOutcome) {
+            return $credit;
+        }
         $draft = $this->draft($invoice, $run);
         if ($draft instanceof ToolOutcome) {
             return $draft;
         }
 
-        return $this->cards->raise($call, $run, function () use ($call, $run, $invoice, $draft, $corrections): Deferral|ToolOutcome {
+        return $this->cards->raise($call, $run, function () use ($run, $draft, $credit): Deferral|ToolOutcome {
+            $input = ['document_id' => $draft->id, 'expected_version' => $draft->version, ...$credit];
+            $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
             try {
-                $input = self::input($invoice, $draft, $corrections, $call->input['reason'] ?? null);
-                $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
                 $this->command->validate($input, $subject);
             } catch (Rejection $rejection) {
                 return ToolOutcome::error(CreditNoteTarget::NOT_PROPOSED.$rejection->getMessage());
@@ -126,26 +131,21 @@ final readonly class ProposeCreditNoteTool implements TurnTool
     }
 
     /**
-     * Vstup karty: koncept a jeho verze, opravy, částka dobropisu spočítaná z faktury, důvod a výchozí lhůta.
+     * Opravy, částka dobropisu spočítaná z faktury, důvod a výchozí lhůta; jinak proč dobropis nejde.
      *
-     * @return array{document_id: string, expected_version: int, corrections: list<array{line: int, quantity: string|null, amount: int|null}>, payable: int, reason: string, due_days: int}
-     *
-     * @throws Rejection
+     * @return array{corrections: list<array{line: int, quantity: string|null, amount: int|null}>, payable: int, reason: string, due_days: int}|ToolOutcome
      */
-    private static function input(Document $invoice, Document $draft, mixed $corrections, mixed $reason): array
+    private static function credit(Document $invoice, mixed $corrections, mixed $reason): array|ToolOutcome
     {
-        $corrections = Corrections::from($corrections, 'invalid_correction');
         $reason = is_string($reason) ? $reason : '';
-        $content = CreditNoteContent::of($invoice, $corrections, $reason, PaymentTerms::DEFAULT_DUE_DAYS, Company::current()->today());
+        try {
+            $corrections = Corrections::from($corrections, 'invalid_correction');
+            $content = CreditNoteContent::of($invoice, $corrections, $reason, PaymentTerms::DEFAULT_DUE_DAYS, Company::current()->today());
+        } catch (Rejection $rejection) {
+            return ToolOutcome::error(CreditNoteTarget::NOT_PROPOSED.$rejection->getMessage());
+        }
 
-        return [
-            'document_id' => $draft->id,
-            'expected_version' => $draft->version,
-            'corrections' => $corrections,
-            'payable' => $content->totals->payable,
-            'reason' => $reason,
-            'due_days' => PaymentTerms::DEFAULT_DUE_DAYS,
-        ];
+        return ['corrections' => $corrections, 'payable' => $content->totals->payable, 'reason' => $reason, 'due_days' => PaymentTerms::DEFAULT_DUE_DAYS];
     }
 
     /** Koncept dobropisu k faktuře: existující, nebo nově založený (klíč z volání, takže obnovený tah nezaloží druhý). */

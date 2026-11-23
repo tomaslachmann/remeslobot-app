@@ -57,12 +57,13 @@ use App\Support\Tenancy\CompanyContext;
  * TODO(#1281): tvrzení (termín, volný čas, sleva ze slov řemeslníka) s bránou podle druhu
  * tvrzení (`ClaimsStep` nad rozhraním místo `ReplyCustomerTool`) a karta s textem pro „navrhni“ (A4), do té doby
  * schéma tvrzení nemá a {@see defer()} kartu nezakládá.
- * Bára u textu označí oblast, které se týká (`area`, zakladatel 22. 11. 2026: „Bára oblast označí“): podle ní kód
- * zastaví zprávu v oblasti, kterou dohoda „nikdy nezahajuj“ zakazuje (#260), a kontrola ověří, že s textem sedí
- * ({@see InitiatedMessageCheck}). Volání bez platné oblasti drží každý zákaz. TODO(#260): hodnoty z registru oblastí
- * (review #1398 L2), zatím ze seznamu druhu dohody.
+ * Bára u textu označí, čeho se týká (`topic`; zakladatel 22. 11. 2026 „Bára oblast označí“, v kódu téma zprávy jako
+ * `MessageTemplate::topic()`, ne `area()`, která je oblast samostatnosti): podle něj kód zastaví zprávu v oblasti, kterou
+ * dohoda „nikdy nezahajuj“ zakazuje (#260), a kontrola ověří, že s celým textem sedí ({@see InitiatedMessageCheck}).
+ * Volání bez platného tématu drží každý zákaz. TODO(#260): hodnoty z registru oblastí (review #1398 L2), zatím ze
+ * seznamu druhu dohody.
  *
- * TODO(#746): popis nástroje a pole `area` jsou nový text pro model, eval případ chybí.
+ * TODO(#746): popis nástroje a pole `topic` jsou nový text pro model, eval případ chybí.
  *
  * @phpstan-import-type Focus from DossierSubject
  */
@@ -94,7 +95,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         .'Co má slíbit, potvrdit nebo rozhodnout řemeslník, nepiš a zeptej se ho (ask_for_decision). '
         .'Nezdrav a nepředstavuj se: pozdrav i to, že jsi AI, se doplní samo. '
         .'Zákazníkovi tak pošleš nejvýš jednu zprávu za zamyšlení (i dohromady se send_customer_template) a tím zamyšlení končí. '
-        .'V area řekni, čeho se zpráva týká: appointments termínů, money peněz (faktura, záloha, platba, cena), messages všeho ostatního; kontrola ověří, že to sedí s textem.';
+        .'V topic řekni, čeho se zpráva týká: appointments termínů, money peněz (faktura, záloha, platba, cena), messages všeho ostatního. Jedna zpráva, jedna oblast: co patří do jiné oblasti, do zprávy nepiš; kontrola ověří, že topic sedí s celým textem.';
 
     public function __construct(private TemplateDraft $drafts, private TemplateGuards $guards, private TurnJournal $journal, private CustomerOutbox $outbox) {}
 
@@ -107,7 +108,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     {
         return new Tool(self::NAME, self::DESCRIPTION, json_encode(StrictSchema::object([
             'text' => ['type' => 'string', 'description' => 'Zpráva pro zákazníka, bez pozdravu.'],
-            'area' => ['type' => 'string', 'enum' => NeverInitiateKind::AREAS, 'description' => 'Čeho se zpráva týká.'],
+            'topic' => ['type' => 'string', 'enum' => NeverInitiateKind::AREAS, 'description' => 'Čeho se zpráva týká.'],
         ]), StrictSchema::JSON_FLAGS));
     }
 
@@ -153,7 +154,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         }
         $text = app(CheckedText::class)->of($call, $run, $scope);
 
-        return is_array($text) ? new ToolOutcome(self::QUEUED, reply: new CheckedReply($text['text'], $text['claims'], topic: self::area($call)), endsTurn: true) : $text;
+        return is_array($text) ? new ToolOutcome(self::QUEUED, reply: new CheckedReply($text['text'], $text['claims'], topic: self::topic($call)), endsTurn: true) : $text;
     }
 
     /** Nález kontroly: s dalším pokusem dostane model `$retry`, bez něj důvod a tah jde dál (zeptá se řemeslníka). */
@@ -199,18 +200,18 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             if ($room === null || $channel === null) {
                 return ToolOutcome::error(self::NO_CUSTOMER);
             }
-            $refusal = $this->guards->initiating($turn, $room, self::area($call));
+            $refusal = $this->guards->initiating($turn, $room, self::topic($call));
 
             return $refusal === null ? new CheckedTextScope($room, InitiatedMessageCheck::NAME, $this, true, self::UNSENT, $channel) : ToolOutcome::error($refusal);
         });
     }
 
-    /** Oblast, kterou Bára u textu označila, nebo `null`, když žádnou platnou neoznačila (drží ji každý zákaz). */
-    private static function area(ToolCall $call): ?string
+    /** Téma, které Bára u textu označila, nebo `null`, když žádné platné neoznačila (drží ji každý zákaz). */
+    private static function topic(ToolCall $call): ?string
     {
-        $area = $call->input['area'] ?? null;
+        $topic = $call->input['topic'] ?? null;
 
-        return is_string($area) && in_array($area, NeverInitiateKind::AREAS, true) ? $area : null;
+        return is_string($topic) && in_array($topic, NeverInitiateKind::AREAS, true) ? $topic : null;
     }
 
     /** Pokusy tahu na vlastní zprávu; registr rozhodnutí brány se bere z kontejneru až při volání (závisí na nástrojích). */

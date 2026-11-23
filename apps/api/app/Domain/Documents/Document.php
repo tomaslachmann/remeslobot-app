@@ -30,6 +30,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $due_date splatnost (CONTEXT: Splatnost): den vystavení plus lhůta, `Y-m-d`
  * @property string|null $payment_method způsob platby z `PaymentMethod`
  * @property string|null $price_basis jméno modulu z `PriceBases`
+ * @property string|null $correction_reason důvod opravy dokladu, který opravuje jiný (§ 45 ZDPH); jinak `null`
  * @property array<string, mixed>|null $supplier_snapshot dodavatel v okamžiku vystavení
  * @property array<string, mixed>|null $buyer_snapshot odběratel v okamžiku vystavení (CONTEXT: Odběratel)
  * @property array<string, mixed>|null $totals součty z `DocumentTotals`, už se nepřepočítají

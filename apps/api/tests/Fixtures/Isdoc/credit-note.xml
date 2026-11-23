@@ -7,6 +7,7 @@
   <TaxPointDate>2026-11-05</TaxPointDate>
   <VATApplicable>false</VATApplicable>
   <ElectronicPossibilityAgreementReference></ElectronicPossibilityAgreementReference>
+  <Note>Důvod opravy: Účtováno o hodinu víc.</Note>
   <LocalCurrencyCode>CZK</LocalCurrencyCode>
   <CurrRate>1</CurrRate>
   <RefCurrRate>1</RefCurrRate>

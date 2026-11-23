@@ -19,6 +19,11 @@ RUN printf '%s\n' opcache.enable_cli=1 opcache.validate_timestamps=1 opcache.rev
 # zapsalo i hodnoty argumentů, tedy telefonní čísla odesílatelů a texty zpráv.
 RUN printf '%s\n' zend.exception_ignore_args=On > /usr/local/etc/php/conf.d/exception-args.ini
 
+# Nahrávání souborů (#504): obraz nemá php.ini, takže by výchozí PHP pustilo jen 2 MB na soubor
+# a 8 MB na požadavek. Fotka z telefonu má víc; strop obrázku je 20 MB (`ContentPolicy`), tady
+# s rezervou na větu a obal požadavku. Co je nad, odmítne aplikace jako `file_too_large`.
+RUN printf '%s\n' upload_max_filesize=25M post_max_size=26M > /usr/local/etc/php/conf.d/uploads.ini
+
 WORKDIR /app
 
 # Otisk z docker-compose.yml (build.args), stejný jako tag image.

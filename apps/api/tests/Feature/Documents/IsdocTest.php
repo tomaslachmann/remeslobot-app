@@ -1,13 +1,16 @@
 <?php
 
 use App\Domain\Company\Company;
+use App\Domain\Documents\Actions\IssueCreditNote;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Isdoc\IsdocWriter;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Actions\SetRawTimezone;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Documents\GoldenTotals;
@@ -139,6 +142,32 @@ it('dobropis: golden ISDOC typu 2 s číslem s předponou D, odkazem na fakturu,
             (string) $doc->TaxTotal->TaxSubTotal->TaxableAmount,
             (string) $doc->LegalMonetaryTotal->PayableAmount,
         ])->toBe(['-1.000', '-650.00', '650.00', '-650.00', '-650.00']);
+});
+
+it('ISDOC dobropisu nese důvod opravy v poznámce hlavičky (§ 45 ZDPH), faktura ne', function () {
+    $company = Companies::create('Hájek');
+    $invoice = CreditNotes::invoice($company);
+    $credit = CreditNotes::draft($company, $invoice);
+    expect(CreditNotes::run($company, new IssueCreditNote($credit, 1, [CreditNotes::quantity(2, '1')], -65000, ' Účtováno o <hodinu> víc. '))->ok())->toBeTrue();
+    $xml = isdoc($company, DocumentDrafts::load($company, $credit));
+
+    expect(validIsdoc($xml))->toBeTrue()
+        ->and((string) simplexml_load_string($xml)->Note)->toStartWith('Důvod opravy: Účtováno o <hodinu> víc.')
+        ->and((string) simplexml_load_string(isdoc($company, DocumentDrafts::load($company, $invoice)))->Note)->not->toContain('Důvod opravy');
+});
+
+it('ISDOC dobropisu s poznámkou DPH: důvod opravy na vlastním řádku a poznámka režimu za ním', function () {
+    $company = GoldenDocuments::company(true);
+    $invoice = DocumentDrafts::create($company);
+    // § 92e potřebuje DIČ odběratele; odběratel firma ho má.
+    GoldenDocuments::billedBuyer($company, $invoice);
+    GoldenDocuments::issue($company, $invoice, GoldenTotals::all()['reverse-charge-92e']['input']);
+    $credit = CreditNotes::draft($company, $invoice);
+    expect(CreditNotes::run($company, new IssueCreditNote($credit, 1, [CreditNotes::quantity(1, '1')], -35000, 'Reklamace dlažby'))->ok())->toBeTrue();
+    $xml = isdoc($company, DocumentDrafts::load($company, $credit));
+
+    expect(validIsdoc($xml))->toBeTrue()
+        ->and((string) simplexml_load_string($xml)->Note)->toBe("Důvod opravy: Reklamace dlažby\nDaň odvede zákazník (přenesení daňové povinnosti podle § 92e zákona o DPH).");
 });
 
 it('den vystavení je ze snímku: místní den vystavení ve 23:30Z a změna pásma firmy ISDOC nezmění', function () {

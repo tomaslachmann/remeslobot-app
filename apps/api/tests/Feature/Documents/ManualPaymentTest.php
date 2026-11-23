@@ -335,3 +335,38 @@ it('stavy sady dokladů jedním dotazem: každý doklad má své alokace, zakáz
     manualPay($company, $owner, $open);
     expect(paymentJobState($company, $job))->toBe(BillingState::Paid);
 });
+
+it('stav a zbytek sady dokladů naráz: stejné jako po jednom, alokace jedním dotazem (review #1425 kolo 2 L3)', function () {
+    [$company, $owner] = manualPaymentCompany();
+    $job = DocumentDrafts::job($company);
+    $overdue = paymentIssued($company, 120000, $job);
+    $this->travel(15)->days();
+    $partial = paymentIssued($company, 237500, $job);
+    manualPay($company, $owner, $partial, 100000);
+    $paid = paymentIssued($company, 50000, $job);
+    manualPay($company, $owner, $paid);
+    $draft = DocumentDrafts::create($company, job: $job);
+    $documents = fn () => array_map(fn (string $id) => DocumentDrafts::load($company, $id), [$partial, $overdue, $paid, $draft]);
+
+    $reads = 0;
+    $balances = CompanyContext::run($company->id, function () use ($documents, $company, &$reads) {
+        $loaded = $documents();
+        DB::listen(function ($query) use (&$reads) {
+            $reads += str_contains($query->sql, 'payment_allocations') ? 1 : 0;
+        });
+
+        return DocumentBilling::balances($loaded, $company->today());
+    });
+
+    expect($reads)->toBe(1)
+        ->and($balances)->toBe([
+            $partial => ['state' => BillingState::Payable, 'outstanding' => 137500],
+            $overdue => ['state' => BillingState::Overdue, 'outstanding' => 120000],
+            $paid => ['state' => BillingState::Paid, 'outstanding' => 0],
+            $draft => ['state' => BillingState::None, 'outstanding' => 0],
+        ])
+        ->and(CompanyContext::run($company->id, fn () => array_map(
+            fn ($document) => ['state' => DocumentBilling::state($document, $company->today()), 'outstanding' => DocumentBilling::outstanding($document)],
+            $documents(),
+        )))->toBe(array_values($balances));
+});

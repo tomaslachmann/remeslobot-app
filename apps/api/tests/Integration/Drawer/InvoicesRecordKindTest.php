@@ -3,7 +3,6 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Actions\RecordManualPayment;
-use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Drawer\Records\RecordRow;
@@ -15,6 +14,7 @@ use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Jobs;
 use Tests\Support\People;
@@ -128,10 +128,11 @@ it('kolik kdo dluží sečte kód mírou amount_due ze zbytků faktur', function
         ->and($total(['billing_state' => 'paid']))->toMatchObject(['value' => 0, 'count' => 1]);
 });
 
-it('koncept, dobropis ani faktura jiné firmy mezi fakturami nejsou; dobropis zbytek faktury zatím nemění', function () {
+it('koncept, dobropis ani faktura jiné firmy mezi fakturami nejsou; dobropis sníží zbytek faktury jednou, i v amount_due', function () {
     $draft = DocumentDrafts::create($this->company, job: $this->novak);
-    $creditNote = DocumentDrafts::create($this->company, CreditNoteType::NAME, $this->novak, $this->partly);
-    expect(CompanyActions::run($this->company, new IssueDocumentContent($creditNote, lumpSum: 10000))->ok())->toBeTrue();
+    $credit = CreditNotes::issue($this->company, $this->partly, [CreditNotes::amount(1, 10000)], -10000);
+    expect($credit->ok())->toBeTrue((string) $credit->reason);
+    $creditNote = (string) $credit->data['document_id'];
     $other = Companies::create('Novák instalace');
     Companies::addMember($other, $this->owner);
     $foreign = DocumentDrafts::create($other);
@@ -140,8 +141,8 @@ it('koncept, dobropis ani faktura jiné firmy mezi fakturami nejsou; dobropis zb
     expect(($this->ids)(($this->list)()))->toBe([$this->paid, $this->untouched, $this->partly])
         ->and(($this->read)($draft))->toBeNull()
         ->and(($this->read)($creditNote))->toBeNull()
-        // TODO(#54): dobropis ke faktuře sníží její zbytek; dnes zůstává 1 375 Kč.
-        ->and(($this->read)($this->partly)['outstanding_hellers'] ?? null)->toBe(137500)
+        ->and(($this->read)($this->partly)['outstanding_hellers'] ?? null)->toBe(127500)
+        ->and(($this->in)(fn (RecordKinds $kinds) => $kinds->total('invoices', 'amount_due', ['person_id' => $this->novakPerson], $this->asOwner)))->toMatchObject(['value' => 247500, 'count' => 2])
         ->and(($this->read)($foreign))->toBeNull()
         ->and(CompanyContext::run($other->id, fn () => app(RecordKinds::class)->read("invoices/{$foreign}", Actor::assistantFor($other->id, $this->owner->id))))->not->toBeNull();
 });

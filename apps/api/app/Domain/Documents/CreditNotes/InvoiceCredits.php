@@ -6,7 +6,6 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Totals\ExactAmount;
 use App\Support\Database\TransactionLock;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
@@ -14,8 +13,8 @@ use LogicException;
  * Dobropisy vystavené k faktuře (#54). Faktura je neměnná (ADR 0003): co z ní dobropisy opravily, se čte ze
  * zapečetěných dobropisů a jejich položek, které odkazují na položky faktury (`corrected_line_id`).
  *
- * TODO(#52): co zbývá zaplatit (platby a dobropisy dohromady) a stav úhrady počítá `DocumentBilling` z #1410;
- * odtud vezme jen součet dobropisů faktury ({@see self::credited()}).
+ * Co zbývá zaplatit (platby a dobropisy dohromady) a stav úhrady počítá `DocumentBilling`; odtud bere jen součty
+ * dobropisů faktur ({@see self::credited()}).
  */
 final class InvoiceCredits
 {
@@ -31,16 +30,24 @@ final class InvoiceCredits
     }
 
     /**
-     * Součet částek k úhradě vystavených dobropisů faktury (záporný, bez dobropisů 0).
+     * Součty částek k úhradě vystavených dobropisů faktur jedním dotazem (záporné). Faktura bez dobropisu chybí.
+     *
+     * @param  list<string>  $invoiceIds
+     * @return array<string, int> ID faktury => součet jejích dobropisů
      *
      * @throws Rejection když se součet nevejde do `bigint`
      * @throws LogicException když vystavený dobropis nemá částku k úhradě
      */
-    public static function credited(Document $invoice): int
+    public static function credited(array $invoiceIds): array
     {
-        return ExactAmount::sum(array_values(self::issued($invoice)->map(
-            fn (Document $credit) => is_int($credit->totals['payable'] ?? null) ? $credit->totals['payable'] : throw new LogicException('Vystavený dobropis nemá částku k úhradě.'),
-        )->all()));
+        $amounts = [];
+        $credits = Document::query()->whereIn('original_document_id', $invoiceIds)->where('state', Document::ISSUED)->get(['original_document_id', 'totals']);
+        foreach ($credits as $credit) {
+            $payable = $credit->totals['payable'] ?? null;
+            $amounts[(string) $credit->original_document_id][] = is_int($payable) ? $payable : throw new LogicException('Vystavený dobropis nemá částku k úhradě.');
+        }
+
+        return array_map(fn (array $list): int => ExactAmount::sum($list), $amounts);
     }
 
     /**
@@ -58,11 +65,5 @@ final class InvoiceCredits
             ->map(fn (object $line) => (array) $line)->values()->all();
 
         return $lines;
-    }
-
-    /** @return Collection<int, Document> */
-    private static function issued(Document $invoice): Collection
-    {
-        return Document::query()->where('original_document_id', $invoice->id)->where('state', Document::ISSUED)->orderBy('seal_no')->get()->toBase();
     }
 }

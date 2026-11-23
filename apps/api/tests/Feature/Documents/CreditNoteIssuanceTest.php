@@ -64,7 +64,7 @@ it('faktura odeslaná, o 1 h víc: dobropis −650 Kč, k úhradě 14 480 Kč, f
     $document = DocumentDrafts::load($company, $credit);
 
     expect($result->ok())->toBeTrue()
-        ->and($result->data['invoice_payable'])->toBe(1448000)
+        ->and($result->data['invoice_outstanding'])->toBe(1448000)
         ->and([$document->state, $document->doc_type, $document->original_document_id, $document->number])->toBe([Document::ISSUED, CreditNoteType::NAME, $invoice, 1])
         ->and($document->totals['payable'] ?? null)->toBe(-65000)
         ->and($document->correction_reason)->toBe(CreditNotes::REASON)
@@ -110,8 +110,8 @@ it('dobropis na zbytek faktury projde a k úhradě zbývá nula', function () {
     $company = Companies::create('Hájek');
     $invoice = CreditNotes::invoice($company);
 
-    expect(CreditNotes::issue($company, $invoice, [CreditNotes::quantity(2, '7')], -455000)->data['invoice_payable'] ?? null)->toBe(1058000)
-        ->and(CreditNotes::issue($company, $invoice, [CreditNotes::quantity(2, '1'), CreditNotes::amount(1, 993000)], -1058000)->data['invoice_payable'] ?? null)->toBe(0);
+    expect(CreditNotes::issue($company, $invoice, [CreditNotes::quantity(2, '7')], -455000)->data['invoice_outstanding'] ?? null)->toBe(1058000)
+        ->and(CreditNotes::issue($company, $invoice, [CreditNotes::quantity(2, '1'), CreditNotes::amount(1, 993000)], -1058000)->data['invoice_outstanding'] ?? null)->toBe(0);
 });
 
 it('schválení bez podpisu: odmítnuto a dobropis zůstane konceptem', function () {
@@ -172,7 +172,7 @@ it('plátce: dobropis celé faktury je přesné zrcadlo jejích součtů včetn�
 
     expect($result->ok())->toBeTrue()
         ->and(DocumentDrafts::load($company, (string) $result->data['document_id'])->totals)->toBe(negated(DocumentDrafts::load($company, $invoice)->totals))
-        ->and($result->data['invoice_payable'])->toBe(0);
+        ->and($result->data['invoice_outstanding'])->toBe(0);
 });
 
 it('sazba je ze dne plnění faktury, ne z dneška: snížená 15 % z roku 2023', function () {
@@ -316,7 +316,7 @@ it('dobropis po částech: dvě poloviny dají přesně celou fakturu i s halé�
     $credits = array_map(fn ($result) => DocumentDrafts::load($company, (string) $result->data['document_id'])->totals ?? [], [$one, $two]);
 
     expect([$one->rejectionCode('ok'), $two->rejectionCode('ok')])->toBe(['ok', 'ok'])
-        ->and($two->data['invoice_payable'])->toBe(0)
+        ->and($two->data['invoice_outstanding'])->toBe(0)
         ->and(array_sum(array_column($credits, 'vat')))->toBe(-$totals['vat'])
         ->and(array_sum(array_column($credits, 'total')))->toBe(-$totals['total'])
         ->and(array_sum(array_column($credits, 'payable')))->toBe(-$totals['payable']);
@@ -349,7 +349,7 @@ it('po plném dobropisu množstvím po částech nezůstane na položce haléř 
     expect(CreditNotes::issue($company, $invoice, [CreditNotes::quantity(1, '1')], -12345)->ok())->toBeTrue()
         // Zbývá 2 h (246,90 Kč), po 1,5 h zbude 0,5 h = round(61,725) = 61,73 Kč.
         ->and(CreditNotes::issue($company, $invoice, [CreditNotes::quantity(1, '1.5')], -18517)->ok())->toBeTrue()
-        ->and(CreditNotes::issue($company, $invoice, [CreditNotes::quantity(1, '0.5')], -6173)->data['invoice_payable'] ?? null)->toBe(0)
+        ->and(CreditNotes::issue($company, $invoice, [CreditNotes::quantity(1, '0.5')], -6173)->data['invoice_outstanding'] ?? null)->toBe(0)
         ->and(CreditNotes::issue($company, $invoice, [CreditNotes::amount(1, 1)], -1)->rejectionCode('none'))->toBe('credit_exceeds_invoice');
 });
 
@@ -363,7 +363,7 @@ it('hotovostní dobropis s k úhradě 0 Kč při záporném součtu se vystaví:
 
     expect($result->ok())->toBeTrue()
         ->and([$document->state, $document->totals['total'] ?? null, $document->totals['payable'] ?? null])->toBe([Document::ISSUED, -30, 0])
-        ->and($result->data['invoice_payable'] ?? null)->toBe(10000);
+        ->and($result->data['invoice_outstanding'] ?? null)->toBe(10000);
 });
 
 it('odkaz položky dobropisu jen na položku opravované faktury: databáze jiný odmítne', function () {
@@ -390,7 +390,7 @@ it('strop po položce napříč dobropisy: 20 m² dvakrát po 20 m² neprojde, i
     expect(CreditNotes::issue($company, $invoice, [CreditNotes::quantity(1, '20')], -800000)->ok())->toBeTrue()
         ->and(CreditNotes::issue($company, $invoice, [CreditNotes::quantity(1, '20')], -800000)->rejectionCode('none'))->toBe('credit_exceeds_invoice')
         ->and(CreditNotes::issue($company, $invoice, [CreditNotes::quantity(3, '1.001')], -400)->rejectionCode('none'))->toBe('credit_exceeds_invoice')
-        ->and(CreditNotes::issue($company, $invoice, [CreditNotes::amount(2, 993000), CreditNotes::quantity(3, '1')], -993400)->data['invoice_payable'] ?? null)->toBe(0);
+        ->and(CreditNotes::issue($company, $invoice, [CreditNotes::amount(2, 993000), CreditNotes::quantity(3, '1')], -993400)->data['invoice_outstanding'] ?? null)->toBe(0);
 });
 
 it('dobropisy jiné faktury strop ani zbytek nemění a pořadí oprav podpis nemění', function () {
@@ -405,7 +405,7 @@ it('dobropisy jiné faktury strop ani zbytek nemění a pořadí oprav podpis ne
     $permuted = new IssueCreditNote($credit, 1, [CreditNotes::quantity(2, '8'), CreditNotes::amount(1, 993000)], -1513000, CreditNotes::REASON);
 
     expect($permuted->signedMessage($actor))->toBe($ordered->signedMessage($actor))
-        ->and(CreditNotes::run($company, $permuted)->data['invoice_payable'] ?? null)->toBe(0);
+        ->and(CreditNotes::run($company, $permuted)->data['invoice_outstanding'] ?? null)->toBe(0);
 });
 
 it('databáze nepřijme vystavený opravný doklad bez důvodu opravy nebo s prázdným ani doklad, který nic neopravuje, s důvodem', function () {

@@ -53,7 +53,8 @@ return new class extends Migration
 
     /**
      * Zapsaná platba se nemění ani nemaže (zakladatel 23. 11. 2026 k #52: „platba se nemaže, označí se jako
-     * stornovaná“). Úklid testů a výmaz firmy jdou přes TRUNCATE, který řádkový trigger nespustí.
+     * stornovaná“). Úklid testů (rollback transakce nebo TRUNCATE) řádkový trigger nespustí a `db:wipe` tabulku
+     * dropne. Výmaz firmy v aplikaci není; až vznikne, musí s neměnností plateb počítat.
      */
     private function protectPayments(): void
     {

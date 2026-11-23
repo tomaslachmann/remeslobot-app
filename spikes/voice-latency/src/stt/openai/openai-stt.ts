@@ -52,7 +52,7 @@ export function openaiStt(name: string, model: string): TranscriberFactory {
           send({ type: 'input_audio_buffer.commit' });
           handlers.note('stt_commit', { audio_start: start, audio_end: end });
         },
-      });
+      }, options.maxSegmentMs ?? 0);
 
       socket.on('open', () => {
         handlers.note('stt_open', { model });

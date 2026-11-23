@@ -28,9 +28,13 @@ export class TurnVad {
   #lastLoud = 0;
   #quiet = 0;
 
-  constructor(silenceMs: number, events: TurnEvents) {
+  readonly #maxSegmentFrames: number;
+
+  /** `maxSegmentMs` > 0 = pojistka (#109): souvislá řeč se po tolika ms utne commitem i bez ticha (hluk stavby). */
+  constructor(silenceMs: number, events: TurnEvents, maxSegmentMs = 0) {
     this.#silenceFrames = Math.max(5, Math.round(silenceMs / 20));
     this.#events = events;
+    this.#maxSegmentFrames = maxSegmentMs > 0 ? Math.round(maxSegmentMs / 20) : Number.POSITIVE_INFINITY;
   }
 
   push(audio: Buffer): void {
@@ -61,6 +65,15 @@ export class TurnVad {
     }
 
     this.#events.speech(frame);
+    if ((time - this.#speechStart) / FRAME_SECONDS >= this.#maxSegmentFrames) {
+      // Pojistka: řeč pokračuje, commit rozdělí segment; další segment začíná hned za tímto rámcem.
+      const start = this.#speechStart;
+      this.#speechStart = time + FRAME_SECONDS;
+      this.#lastLoud = this.#speechStart;
+      this.#quiet = 0;
+      this.#events.ended(start, time + FRAME_SECONDS);
+      return;
+    }
     if (loud) {
       this.#lastLoud = time + FRAME_SECONDS;
       this.#quiet = 0;

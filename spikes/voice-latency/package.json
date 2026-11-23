@@ -10,7 +10,11 @@
     "start": "node --no-warnings src/main.ts",
     "samples": "node --no-warnings tools/make-samples.ts",
     "client": "node --no-warnings tools/ws-client.ts",
-    "report": "node --no-warnings report.ts"
+    "report": "node --no-warnings report.ts",
+    "dictation": "node --no-warnings tools/dictation-run.ts",
+    "dictation:score": "node --no-warnings report/dictation-score.ts",
+    "dictation:dryrun": "node --no-warnings tools/dictation-dryrun.ts",
+    "dictation:adapters": "node --no-warnings tools/dictation-adapter-check.ts"
   },
   "dependencies": {
     "microsoft-cognitiveservices-speech-sdk": "^1.53.0",

@@ -27,6 +27,8 @@ export type TranscriberOptions = {
   hints: readonly string[];
   /** Ticho, po kterém poskytovatel ukončí promluvu. */
   endpointingMs: number;
+  /** Jen OpenAI (vlastní VAD, spike #109): po tolika ms souvislé řeči vynutit commit; chybí nebo 0 = vypnuto. */
+  maxSegmentMs?: number;
 };
 
 export type Transcriber = { send(audio: Buffer): void; close(): void };

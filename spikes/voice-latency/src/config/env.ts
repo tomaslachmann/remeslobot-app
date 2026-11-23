@@ -12,7 +12,9 @@ export type SecretName =
   | 'AZURE_SPEECH_REGION'
   | 'AZURE_MAI_SPEECH_KEY'
   | 'AZURE_MAI_SPEECH_REGION'
-  | 'OPENAI_API_KEY';
+  | 'OPENAI_API_KEY'
+  | 'SONIOX_API_KEY'
+  | 'SPEECHMATICS_API_KEY';
 
 const DEFAULT_ENV_FILE = '/Users/tomaslachmann/Desktop/work/Personal/Standaweb/apps/api/.env';
 const cache = new Map<SecretName, string>();
@@ -20,6 +22,12 @@ const cache = new Map<SecretName, string>();
 export function secret(name: SecretName): string {
   const cached = cache.get(name);
   if (cached !== undefined) return cached;
+  // Proměnná prostředí má přednost před souborem (spike #109).
+  const fromEnv = process.env[name];
+  if (fromEnv !== undefined && fromEnv !== '') {
+    cache.set(name, fromEnv);
+    return fromEnv;
+  }
   const file = process.env.VOICE_ENV_FILE ?? DEFAULT_ENV_FILE;
   const line = readFileSync(file, 'utf8')
     .split('\n')

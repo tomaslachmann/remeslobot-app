@@ -15,6 +15,8 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Kdo storno potvrdil: účet bez cizího klíče jako `told_by` a `domain_events.actor_id`, záznam o penězích
+        // nesmí zablokovat výmaz uživatele.
         DB::statement('alter table payments add column reversed_at timestamptz null, add column reversed_by uuid null');
         DB::statement('alter table payments add constraint payments_reversal_check check ((reversed_at is null) = (reversed_by is null))');
         DB::unprepared(<<<'SQL'

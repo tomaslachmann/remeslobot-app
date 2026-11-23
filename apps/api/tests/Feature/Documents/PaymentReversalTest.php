@@ -11,6 +11,10 @@ use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Actions\ReversePayment;
 use App\Domain\Documents\Billing\BillingState;
 use App\Domain\Documents\Billing\DocumentBilling;
+use App\Domain\Jobs\Job;
+use App\Domain\People\Groups\PersonGroup;
+use App\Domain\People\Groups\PersonGroups;
+use App\Domain\People\Person;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -22,6 +26,7 @@ use Tests\Support\Actions\RunStatement;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Jobs;
 
 /*
  * Storno platby (#52 část C, zakladatel 23. 11. 2026): samostatná akce, vždy potvrzená kartou; platba se nemaže,
@@ -46,7 +51,7 @@ function reversalScene(?int $paid = 100000, string $name = 'Hájek'): array
 }
 
 /** @param  array{company: Company, owner: User, payment: string}  $scene */
-function reverse(array $scene, ?Actor $actor = null, ?string $payment = null): Result
+function reversePaymentAs(array $scene, ?Actor $actor = null, ?string $payment = null): Result
 {
     return CompanyActions::run($scene['company'], new ReversePayment($payment ?? $scene['payment']), actor: $actor ?? Actor::tradesman($scene['company']->id, $scene['owner']->id));
 }
@@ -67,7 +72,7 @@ it('storno označí platbu, kdo a kdy, nemaže ji ani alokaci a doklad je znovu 
     $scene = reversalScene(null);
     expect(reversalState($scene))->toBe(BillingState::Paid);
 
-    $result = reverse($scene);
+    $result = reversePaymentAs($scene);
 
     $payment = reversedPayment($scene);
     expect($result->outcome)->toBe(Outcome::Ok)
@@ -85,7 +90,7 @@ it('storno označí platbu, kdo a kdy, nemaže ji ani alokaci a doklad je znovu 
 
 it('po stornu jde zapsat celý doklad znovu: stornovaná platba se do součtu nepočítá ani v databázi', function () {
     $scene = reversalScene(100000);
-    reverse($scene);
+    reversePaymentAs($scene);
 
     $again = CompanyActions::run($scene['company'], new RecordManualPayment($scene['document']), actor: Actor::tradesman($scene['company']->id, $scene['owner']->id));
 
@@ -96,9 +101,9 @@ it('po stornu jde zapsat celý doklad znovu: stornovaná platba se do součtu ne
 
 it('druhé storno téže platby se odmítne a druhá událost nevznikne', function () {
     $scene = reversalScene();
-    reverse($scene);
+    reversePaymentAs($scene);
 
-    expect(reverse($scene)->rejectionCode(''))->toBe('payment_already_reversed')
+    expect(reversePaymentAs($scene)->rejectionCode(''))->toBe('payment_already_reversed')
         ->and(CompanyActions::events($scene['company'], 'payment.reversed'))->toHaveCount(1);
 });
 
@@ -107,7 +112,7 @@ it('storno smí jen vlastník: člen ani systém ne', function (Closure $actorOf
     $member = Companies::user();
     Companies::addMember($scene['company'], $member, 'member');
 
-    expect(reverse($scene, $actorOf($scene['company'], $member))->rejectionCode(''))->toBe('money_owner_only')
+    expect(reversePaymentAs($scene, $actorOf($scene['company'], $member))->rejectionCode(''))->toBe('money_owner_only')
         ->and(reversedPayment($scene)->reversed_at)->toBeNull()
         ->and(reversalState($scene))->toBe(BillingState::Payable)
         ->and(CompanyActions::events($scene['company'], 'payment.reversed'))->toBe([]);
@@ -120,7 +125,7 @@ it('platbu cizí firmy ani neznámou platbu storno nenajde', function (Closure $
     $a = reversalScene();
     $b = reversalScene(name: 'Dvořák');
 
-    expect(fn () => reverse($b, payment: $paymentOf($a)))->toThrow(ModelNotFoundException::class)
+    expect(fn () => reversePaymentAs($b, payment: $paymentOf($a)))->toThrow(ModelNotFoundException::class)
         ->and(reversedPayment($a)->reversed_at)->toBeNull();
 })->with([
     'cizí firma' => [fn (array $a) => $a['payment']],
@@ -150,7 +155,7 @@ it('třída rizika: storno je vždy na kartě, i s povolením oblasti; zákazní
 it('zákazník přes odkaz platbu nestornuje ani s ID vlastníka', function () {
     $scene = reversalScene();
 
-    expect(reverse($scene, Actor::customerLink($scene['company']->id, $scene['owner']->id))->outcome)->toBe(Outcome::Rejected)
+    expect(reversePaymentAs($scene, Actor::customerLink($scene['company']->id, $scene['owner']->id))->rejectionCode(''))->toBe('forbidden_for_customer')
         ->and(reversedPayment($scene)->reversed_at)->toBeNull();
 });
 
@@ -168,7 +173,7 @@ it('databáze pustí na platbě jen označení storna, nic jiného', function (s
 
 it('stornovanou platbu databáze nevrátí, nestornuje znovu ani nesmaže', function (string $sql) {
     $scene = reversalScene();
-    reverse($scene);
+    reversePaymentAs($scene);
     $before = reversedPayment($scene);
 
     expect(fn () => CompanyActions::run($scene['company'], new RunStatement($sql, [$scene['payment']])))->toThrow(QueryException::class, 'payment_is_immutable')
@@ -181,11 +186,51 @@ it('stornovanou platbu databáze nevrátí, nestornuje znovu ani nesmaže', func
 
 it('alokaci na stornovanou platbu databáze nepřijme', function () {
     $scene = reversalScene();
-    reverse($scene);
+    reversePaymentAs($scene);
     $other = DocumentDrafts::issuedWithLine($scene['company']);
 
     expect(fn () => CompanyActions::run($scene['company'], new RunStatement(
         'insert into payment_allocations (id, company_id, payment_id, document_id, amount) values (?, ?, ?, ?, 1)',
         [(string) Str::uuid7(), $scene['company']->id, $scene['payment'], $other],
     )))->toThrow(QueryException::class, 'allocation_to_reversed_payment');
+});
+
+it('storno po splatnosti: doklad je zase po splatnosti s celou částkou a zakázka má otevřený doklad (review #1435 S1)', function () {
+    $scene = reversalScene(null);
+    $job = DocumentDrafts::load($scene['company'], $scene['document'])->job_id;
+    $this->travel(15)->days();
+
+    expect(reversePaymentAs($scene)->ok())->toBeTrue()
+        ->and(reversalState($scene))->toBe(BillingState::Overdue)
+        ->and(CompanyContext::run($scene['company']->id, fn () => [
+            DocumentBilling::outstanding(DocumentDrafts::load($scene['company'], $scene['document'])),
+            DocumentBilling::hasOpen($job, $scene['company']->today()),
+        ]))->toBe([237500, true]);
+});
+
+it('dvě platby 1 000 + 1 375 Kč, storno té za 1 000: zbývá 1 000 Kč, k úhradě, a platba 1 500 Kč se odmítne (review #1435 S1)', function () {
+    $scene = reversalScene(100000);
+    $owner = Actor::tradesman($scene['company']->id, $scene['owner']->id);
+    expect(CompanyActions::run($scene['company'], new RecordManualPayment($scene['document'], 137500), actor: $owner)->ok())->toBeTrue()
+        ->and(reversalState($scene))->toBe(BillingState::Paid);
+
+    expect(reversePaymentAs($scene)->ok())->toBeTrue()
+        ->and(reversalState($scene))->toBe(BillingState::Payable)
+        ->and(CompanyContext::run($scene['company']->id, fn () => DocumentBilling::outstanding(DocumentDrafts::load($scene['company'], $scene['document']))))->toBe(100000)
+        ->and(CompanyActions::run($scene['company'], new RecordManualPayment($scene['document'], 150000), actor: $owner)->rejectionCode(''))->toBe('allocation_exceeds_document');
+});
+
+it('stálý zákazník: po stornu platby jedné ze dvou zaplacených zakázek je zase nový (review #1435 S1)', function () {
+    $scene = reversalScene(null);
+    $job = DocumentDrafts::load($scene['company'], $scene['document'])->job_id;
+    $person = (string) CompanyContext::run($scene['company']->id, fn () => Job::query()->whereKey($job)->value('customer_person_id'));
+    $second = DocumentDrafts::create($scene['company'], job: Jobs::create($scene['company'], $person));
+    CompanyActions::run($scene['company'], new IssueDocumentContent($second, lumpSum: 50000));
+    expect(CompanyActions::run($scene['company'], new RecordManualPayment($second, null), actor: Actor::tradesman($scene['company']->id, $scene['owner']->id))->ok())->toBeTrue();
+    $groups = fn () => CompanyContext::run($scene['company']->id, fn () => PersonGroups::of(Person::query()->findOrFail($person)));
+    expect($groups())->toBe([PersonGroup::Regular]);
+
+    reversePaymentAs($scene);
+
+    expect($groups())->toBe([PersonGroup::New]);
 });

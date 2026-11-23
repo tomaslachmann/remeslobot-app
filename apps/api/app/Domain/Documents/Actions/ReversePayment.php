@@ -46,7 +46,7 @@ final readonly class ReversePayment implements Action, AlwaysConfirm, ConcernsCu
         }
         // Pořadí zámků jako trigger alokací: doklad, pak platba.
         $document = LockedAggregate::find(Document::class, self::document($this->paymentId)->id);
-        $reversedAt = DB::table('payments')->where('id', $this->paymentId)->lockForUpdate()->value('reversed_at');
+        $reversedAt = DB::table('payments')->where('id', $this->paymentId)->lock('for no key update')->value('reversed_at');
         if ($reversedAt !== null) {
             throw new Rejection('payment_already_reversed', 'Platba už je stornovaná.');
         }

@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Alokace platných plateb (`a`) s jejich platbou (`p`): alokace stornované platby zůstávají jako stopa, ale
- * do zaplaceného se nepočítají (#52 část C). Jediné místo té podmínky pro součty i výběr platby ke stornu.
+ * do zaplaceného se nepočítají (#52 část C). Jediné místo té podmínky pro součty zaplaceného v `DocumentBilling`.
  */
 final class ActiveAllocations
 {

@@ -109,8 +109,9 @@ function approvedActionClasses(): array
         'App\Domain\Documents\Actions\DeleteDocumentDraft' => $people,
         // Vystavení faktury (#48 část B): peníze, na povolení; podpis nahradí povolení oblasti (#275). Zákazník doklady nevystavuje.
         'App\Domain\Documents\Actions\IssueDocument' => $settings,
-        // Ruční platba (#52): peníze, na povolení bez podpisu (zakladatel 23. 11. 2026: „Ne, stačí potvrzení“); zákazník nikdy.
-        'App\Domain\Documents\Actions\RecordManualPayment' => $settings,
+        // Ruční platba (#52): zakladatel 23. 11. 2026 „na povolení, bez podpisu“. TODO(#52): do storna (část C) vždy
+        // na potvrzení, ať povolení oblasti zápis nezautomatizuje (review #1415 S1); zákazník nikdy.
+        'App\Domain\Documents\Actions\RecordManualPayment' => ['always_confirm', 'customer_never'],
         // Průběh a výsledek hledání v šuplíku (#896): zápis bez dopadu ven, strana zákazníka do šuplíku nesahá.
         'App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch' => ['customer_never', 'free'],
         // Zrušení hledání křížkem v liště (#924): zastaví tah a odpověď, ven nejde nic; strana zákazníka do šuplíku nesahá.

@@ -8,7 +8,6 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobPerson;
@@ -28,7 +27,7 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Rozhodnutí zakladatele 23. 11. 2026 (#52): platbu vyšší než zbytek Bára nezapíše a zeptá se zpět; platba vždy
  * patří k dokladu, bez něj Bára nabídne připravit fakturu nebo zálohovou fakturu. Jen v režimu řemeslník; finance
- * mění jen vlastník a člena odmítne akce sama.
+ * vidí jen vlastník: členovi nástroj nic z peněz neukáže ({@see PaymentTarget::input()}).
  */
 final readonly class RecordPaymentTool implements TurnTool
 {
@@ -42,8 +41,9 @@ final readonly class RecordPaymentTool implements TurnTool
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"job_id":{"type":"string","description":"ID zakázky, ke které platba patří (z výsledku hledání nebo kontextu)."},'
         .'"document_number":{"type":["string","null"],"maxLength":20,"description":"Číslo dokladu, když má zakázka víc dokladů k úhradě; jinak null."},'
-        .'"amount":{"type":["integer","null"],"minimum":1,"description":"Zaplacená částka v haléřích (1 000 Kč = 100000), jak ji řekl řemeslník. null = zaplatil celý zbytek dokladu."}'
-        .'},"required":["job_id","document_number","amount"]}';
+        .'"amount":{"type":["integer","null"],"minimum":1,"description":"Zaplacená částka v haléřích (1 000 Kč = 100000), jak ji řekl řemeslník. null = zaplatil celý zbytek dokladu."},'
+        .'"another_instalment":{"type":"boolean","description":"true jen když řemeslník potvrdil, že jde o další splátku vedle platby, která už čeká na kartě; jinak false."}'
+        .'},"required":["job_id","document_number","amount","another_instalment"]}';
 
     private const string RECORDED = 'Platba je zapsaná. %s';
 
@@ -74,7 +74,7 @@ final readonly class RecordPaymentTool implements TurnTool
         return [AssistantMode::Tradesman];
     }
 
-    /** Karta platby z ověřeného vstupu; druhou kartu téže zprávy, dokladu a částky nezaloží. */
+    /** Karta platby z ověřeného vstupu; druhou kartu téže platby nezaloží ({@see PendingPayments}). */
     public function defer(ToolCall $call, ToolRun $run): Deferral|ToolOutcome
     {
         return CompanyContext::run($run->turn->companyId, function () use ($call, $run): Deferral|ToolOutcome {
@@ -83,8 +83,9 @@ final readonly class RecordPaymentTool implements TurnTool
                 return $input;
             }
             $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-            if (PaymentTarget::proposed($input, $subject)) {
-                return new ToolOutcome(ProposeDecision::PENDING);
+            $pending = PendingPayments::refusal($input, $subject, ($call->input['another_instalment'] ?? false) === true);
+            if ($pending !== null) {
+                return $pending;
             }
 
             return new Deferral($subject, (string) $this->command->text($input), new CommandCall(RecordPaymentCommand::NAME, $input));

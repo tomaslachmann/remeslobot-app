@@ -65,8 +65,8 @@ final class DocumentBilling
     }
 
     /**
-     * Stavy úhrady zakázek `$jobIds` ({@see BillingState::ofJob()}): vystavené doklady všech zakázek jedním dotazem
-     * a jejich alokace druhým ({@see self::states()}).
+     * Stavy úhrady zakázek `$jobIds` ({@see BillingState::ofJob()}): vystavené doklady všech zakázek jedním dotazem,
+     * jejich alokace a dobropisy po jednom dalším ({@see self::states()}).
      *
      * @param  list<string>  $jobIds
      * @return array<string, BillingState> ID zakázky => stav; každá z `$jobIds`

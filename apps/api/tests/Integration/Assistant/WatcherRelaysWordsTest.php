@@ -185,7 +185,7 @@ it('řemeslník odpoví večer a myšlení běží až ráno: podklad nese den a
     Outbound::at('2026-11-09 21:00');
     expect(Proposals::answer($this->company, $this->tradesman, $this->question, ['text' => 'Přijedu zítra v osm.'])->ok())->toBeTrue();
     Turns::drainEvents();
-    Outbound::at('2026-11-10 08:30');
+    Turns::startAt(Outbound::at('2026-11-10 08:30'));
 
     $model = relayThought($this->company, $this->room, [relayCall('Pan Hájek přijede v úterý 10. listopadu v osm.'), ReplyTurns::checkPasses()]);
 

@@ -65,6 +65,7 @@ const RECEIPT_TEXT = 'Děkuji za zprávu, předám ji řemeslníkovi a ozve se v
 function receiptSpent(Company $company, int $crowns): void
 {
     test()->travelTo(CarbonImmutable::parse('2026-11-20 10:00', 'Europe/Prague'));
+    Turns::startAt(CarbonImmutable::parse('2026-11-20 10:00', 'Europe/Prague'));
     DB::connection(Connections::OWNER)->table('usd_exchange_rates')->insert(['valid_on' => '2026-10-01', 'amount' => 1, 'rate_millicrowns' => 20_000]);
     CompanySpends::table()->insert([
         'company_id' => $company->id, 'local_date' => '2026-11-20', 'mode' => 'customer',
@@ -151,6 +152,7 @@ it('potvrzení jednou za den firmy: další tahy téhož dne bez modelu a bez zp
 it('potvrzení počítá den firmy v jejím pásmu, ne den UTC', function (string $receiptAt, FallbackReason $expected) {
     $zone = 'Europe/Prague';
     $this->travelTo(CarbonImmutable::parse('2026-11-17 00:30', $zone));
+    Turns::startAt(CarbonImmutable::parse('2026-11-17 00:30', $zone));
     $a = Companies::create('Hájek instalatérství');
     CompanyActions::run($a, SwitchReducedMode::enter(TrialEndReason::NAME));
     FakeModel::swap([]);

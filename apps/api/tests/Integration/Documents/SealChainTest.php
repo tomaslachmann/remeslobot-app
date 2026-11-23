@@ -96,6 +96,8 @@ it('změněný doklad v řetězu ověření pečetí najde', function (string $s
     'cena položky' => ['update document_lines set unit_price = unit_price + 1 where document_id = ?'],
     'množství položky' => ['update document_lines set quantity = quantity + 1 where document_id = ?'],
     'smazaná položka' => ['delete from document_lines where document_id = ?'],
+    // Položka dobropisu přesměrovaná na jinou položku faktury, než kterou opravovala.
+    'opravená položka' => ['update document_lines set corrected_line_id = (select other.id from document_lines other where other.document_id <> document_lines.document_id limit 1) where document_id = ?'],
 ]);
 
 it('chybějící doklad v řetězu ověření pečetí najde', function () {

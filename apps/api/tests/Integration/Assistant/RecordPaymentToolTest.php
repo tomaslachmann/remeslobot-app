@@ -12,6 +12,7 @@ use App\Domain\Documents\Billing\BillingState;
 use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
+use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
@@ -209,19 +210,52 @@ it('víc dokladů k úhradě: bez čísla se Bára zeptá, s číslem vznikne ka
         ->and(array_map(fn (array $card) => $card['payload']['command']['input']['document_id'], paymentCards($this->scene)))->toBe([$second]);
 });
 
-it('i s povolením oblasti peníze jen karta: TODO(#52) do storna platby (review #1415 S1)', function () {
-    // TODO(#52): část C vrátí `ConfirmUntilGranted`; pak tenhle test zpět na zápis bez karty, se zbytkem a jedním
-    // zápisem při dvojím volání z téže zprávy (cesta `run()`).
+it('s povolením oblasti peníze Bára platbu zapíše sama a řekne zbytek; dvojí volání z téže zprávy zapíše jednou (storno existuje)', function () {
     GrantedAreas::install(true, onlyType: RecordManualPayment::class);
     sceneInvoice($this->scene, $this->job, 237500);
 
     $model = paymentCall($this->scene, $this->job, 'Novák mi dal tisícovku.', ['amount' => 100000], ['amount' => 100000], ['amount' => 250000]);
 
-    expect(paymentResult($model))->toBe([ProposeDecision::PENDING, false])
-        ->and(paymentResult($model, 1))->toBe([ProposeDecision::PENDING, false])
-        ->and(paymentResult($model, 2))->toBe([sprintf(PaymentTarget::OVERPAID, '2 375 Kč'), true])
-        ->and(paymentCards($this->scene))->toHaveCount(1)
+    expect(paymentResult($model))->toBe(['Platba je zapsaná. Na dokladu zbývá zaplatit 1 375 Kč.', false])
+        ->and(paymentResult($model, 1))->toBe(['Tahle platba je z téže zprávy už zapsaná a řemeslník o ní zprávu má, nic dalšího se nezapsalo. Na dokladu zbývá zaplatit 1 375 Kč.', true])
+        ->and(paymentResult($model, 2))->toBe([sprintf(PaymentTarget::OVERPAID, '1 375 Kč'), true])
+        ->and(paymentCards($this->scene))->toBe([])
+        ->and(scenePayments($this->scene))->toHaveCount(1)
+        // Řemeslník má o zápisu jednu zprávu, ne dvě (review #1438 kolo 2 S1).
+        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where('type', NoticeType::NAME)->whereRaw("payload->>'text' like 'Zapsala jsem%'")->count()))->toBe(1);
+});
+
+it('s povolením celá platba „Novák zaplatil“: zapíše se, doklad je uhrazený a řemeslník dostane zprávu z výsledku (živý běh #1438)', function () {
+    GrantedAreas::install(true, onlyType: RecordManualPayment::class);
+    $document = sceneInvoice($this->scene, $this->job, 237500);
+    $number = CompanyContext::run($this->scene->company->id, fn () => IssuedPayment::of(DocumentDrafts::load($this->scene->company, $document))->documentNumber);
+
+    $model = paymentCall($this->scene, $this->job, 'Novák zaplatil 2 375.', ['amount' => null]);
+
+    $notices = CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->pluck('payload')->map(fn (string $payload) => json_decode($payload, true)['text'] ?? '')->all());
+    expect(paymentResult($model))->toBe(['Platba je zapsaná. Doklad je uhrazený.', false])
+        ->and(scenePayments($this->scene))->toHaveCount(1)
+        ->and(sceneDocumentState($this->scene, $document))->toBe(BillingState::Paid)
+        ->and(array_values(array_filter($notices, fn (string $text) => str_starts_with($text, 'Zapsala jsem bez ptaní (oblast peníze je povolená) platbu 2 375 Kč od Jan Novák'))))->toHaveCount(1)
+        ->and(implode(' ', $notices))->toContain("k dokladu {$number}. Doklad je uhrazený.");
+});
+
+it('karta z dřívější zprávy čeká a řemeslník povolí oblast peníze: zápis se zastaví a Bára se zeptá; s another_instalment zapíše (review #1438 S2)', function () {
+    GrantedAreas::install(false, onlyType: RecordManualPayment::class);
+    $document = sceneInvoice($this->scene, $this->job, 237500);
+    paymentCall($this->scene, $this->job, 'Novák mi dal tisícovku.', ['amount' => 100000]);
+    expect(paymentCards($this->scene))->toHaveCount(1);
+    $number = CompanyContext::run($this->scene->company->id, fn () => IssuedPayment::of(DocumentDrafts::load($this->scene->company, $document))->documentNumber);
+    GrantedAreas::$granted = true;
+
+    $again = paymentCall($this->scene, $this->job, 'Ta tisícovka od Nováka.', ['amount' => 100000]);
+    expect(paymentResult($again))->toBe([sprintf(PendingPayments::ALREADY_PENDING, $number, '1 000 Kč'), true])
         ->and(scenePayments($this->scene))->toBe([]);
+
+    $instalment = paymentCall($this->scene, $this->job, 'Ne, to je další splátka.', ['amount' => 100000, 'another_instalment' => true]);
+    expect(paymentResult($instalment))->toBe(['Platba je zapsaná. Na dokladu zbývá zaplatit 1 375 Kč.', false])
+        ->and(scenePayments($this->scene))->toHaveCount(1)
+        ->and(paymentCards($this->scene))->toHaveCount(1);
 });
 
 it('člen firmy: žádná karta a v odpovědi nástroje žádná částka ani číslo dokladu, bez povolení i s ním', function (bool $granted) {

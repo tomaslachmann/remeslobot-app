@@ -20,13 +20,13 @@ use Carbon\CarbonInterface;
  */
 final readonly class NeverInitiateRules
 {
-    public function __construct(private RulesInEffect $rules) {}
+    public function __construct(private RulesInEffect $rules, private MessageAreas $areas) {}
 
     /** Dohoda, která zahajovanou zprávu oblasti `$area` (`null` = oblast neznámá) pro `$target` zakazuje, nebo `null`. */
     public function forbidding(RuleTarget $target, ?string $area, ?CarbonInterface $at = null): ?RuleInEffect
     {
         $layers = $this->rules->layered(NeverInitiateKind::NAME, $target, $at);
-        foreach ($area === null ? NeverInitiateKind::AREAS : [$area] as $candidate) {
+        foreach ($area === null ? $this->areas->names() : [$area] as $candidate) {
             $rule = $this->decisive($layers, $candidate);
             if ($rule !== null && $rule->params['forbids'] === true) {
                 return $rule;

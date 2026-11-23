@@ -28,8 +28,8 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Origins\Assistant\AssistantOrigin;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\RoomTimeline;
-use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -59,8 +59,8 @@ use App\Support\Tenancy\CompanyContext;
  * schéma tvrzení nemá a {@see defer()} kartu nezakládá.
  * Bára u textu označí oblast, které se týká (`area`, zakladatel 22. 11. 2026: „Bára oblast označí“): podle ní kód
  * zastaví zprávu v oblasti, kterou dohoda „nikdy nezahajuj“ zakazuje (#260), a kontrola ověří, že s textem sedí
- * ({@see InitiatedMessageCheck}). Volání bez platné oblasti drží každý zákaz. TODO(#260): hodnoty z registru oblastí
- * (review #1398 L2), zatím ze seznamu druhu dohody.
+ * ({@see InitiatedMessageCheck}). Hodnoty jsou z registru oblastí ({@see TemplateAreas}); volání bez platné oblasti
+ * drží každý zákaz.
  *
  * TODO(#746): popis nástroje a pole `area` jsou nový text pro model, eval případ chybí.
  *
@@ -96,7 +96,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         .'Zákazníkovi tak pošleš nejvýš jednu zprávu za zamyšlení (i dohromady se send_customer_template) a tím zamyšlení končí. '
         .'V area řekni, čeho se zpráva týká: appointments termínů, money peněz (faktura, záloha, platba, cena), messages všeho ostatního; kontrola ověří, že to sedí s textem.';
 
-    public function __construct(private TemplateDraft $drafts, private TemplateGuards $guards, private TurnJournal $journal, private CustomerOutbox $outbox) {}
+    public function __construct(private TemplateDraft $drafts, private TemplateGuards $guards, private TurnJournal $journal, private CustomerOutbox $outbox, private TemplateAreas $areas) {}
 
     public function name(): string
     {
@@ -107,7 +107,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     {
         return new Tool(self::NAME, self::DESCRIPTION, json_encode(StrictSchema::object([
             'text' => ['type' => 'string', 'description' => 'Zpráva pro zákazníka, bez pozdravu.'],
-            'area' => ['type' => 'string', 'enum' => NeverInitiateKind::AREAS, 'description' => 'Čeho se zpráva týká.'],
+            'area' => ['type' => 'string', 'enum' => $this->areas->names(), 'description' => 'Čeho se zpráva týká.'],
         ]), StrictSchema::JSON_FLAGS));
     }
 
@@ -153,7 +153,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         }
         $text = app(CheckedText::class)->of($call, $run, $scope);
 
-        return is_array($text) ? new ToolOutcome(self::QUEUED, reply: new CheckedReply($text['text'], $text['claims'], topic: self::area($call)), endsTurn: true) : $text;
+        return is_array($text) ? new ToolOutcome(self::QUEUED, reply: new CheckedReply($text['text'], $text['claims'], topic: $this->area($call)), endsTurn: true) : $text;
     }
 
     /** Nález kontroly: s dalším pokusem dostane model `$retry`, bez něj důvod a tah jde dál (zeptá se řemeslníka). */
@@ -199,18 +199,18 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             if ($room === null || $channel === null) {
                 return ToolOutcome::error(self::NO_CUSTOMER);
             }
-            $refusal = $this->guards->initiating($turn, $room, self::area($call));
+            $refusal = $this->guards->initiating($turn, $room, $this->area($call));
 
             return $refusal === null ? new CheckedTextScope($room, InitiatedMessageCheck::NAME, $this, true, self::UNSENT, $channel) : ToolOutcome::error($refusal);
         });
     }
 
     /** Oblast, kterou Bára u textu označila, nebo `null`, když žádnou platnou neoznačila (drží ji každý zákaz). */
-    private static function area(ToolCall $call): ?string
+    private function area(ToolCall $call): ?string
     {
         $area = $call->input['area'] ?? null;
 
-        return is_string($area) && in_array($area, NeverInitiateKind::AREAS, true) ? $area : null;
+        return is_string($area) ? $this->areas->find($area)?->name() : null;
     }
 
     /** Pokusy tahu na vlastní zprávu; registr rozhodnutí brány se bere z kontejneru až při volání (závisí na nástrojích). */

@@ -13,8 +13,11 @@ use App\Domain\Jobs\JobSite;
 use App\Domain\Jobs\JobSources;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
+use App\Domain\People\Actions\AddPersonRole;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\PersonCustomer;
+use App\Domain\People\Roles\PersonRole;
+use App\Domain\People\Roles\RoleAssignment;
 
 /**
  * Založí zakázku. Zdroj je jméno z {@see JobSources} (kanál první zprávy, nebo ručně);
@@ -24,6 +27,9 @@ use App\Domain\People\PersonCustomer;
  * Zákazník z jiné firmy je 404, ne tichý záznam bez vazby (složený cizí klíč to drží
  * i v databázi). Místo realizace bez adresy je odmítnutí `invalid_job_site`. Sloučený zákazník je
  * odmítnutí `person_merged` ({@see UnmergedPerson}); souběžné sloučení zakázka počká.
+ * Zákazník zakázky dostane roli zákazník, když ji ještě nemá (#260, rozhodnutí orchestrátora 23. 11. 2026): role
+ * se jinak přidává jen člověku z příchozí zprávy, výlohy a přiřazení místnosti, a bez ní by na něj neplatily
+ * dohody pro zákazníky ani skupina. Ostatní role mu zůstanou ({@see AddPersonRole}).
  *
  * Idempotenční klíč řeší `Actions::run`: druhé volání se stejným klíčem vrátí uložený
  * výsledek a nic nezaloží.
@@ -62,6 +68,10 @@ final readonly class CreateJob implements Action, ConcernsCustomer, FreeForUser
         }
 
         $site = $this->jobSite?->forNewJob();
+        if (! RoleAssignment::query()->where('person_id', $this->customerPersonId)->where('role', PersonRole::Customer)->exists()) {
+            // Zamkne člověka pro zápis dřív než sdílený zámek níž, ať se zámek v transakci nezesiluje.
+            (new AddPersonRole($this->customerPersonId, PersonRole::Customer))->handle($context);
+        }
         $customer = UnmergedPerson::share($this->customerPersonId);
         $job = JobRecords::create($context, $customer, $title, $site, $this->sourceChannel, $status, $this->closeReason, $this->closeNote);
 

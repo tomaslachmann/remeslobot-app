@@ -9,7 +9,8 @@ use App\Support\Json\JsonObjects;
 /**
  * Co k částce dokladu říct o dani podle režimů v rekapitulaci součtů (tvar {@see ComputedTotals::toArray()}):
  * daň odvede zákazník ({@see VatMode::customerOwesVat()}) „bez DPH“, daň v částce „s DPH“, žádná daň nic.
- * Na jméno režimu se nikdo neptá. Sdílí ho částka nabídky pro zákazníka i volby slevy pro řemeslníka (#64).
+ * Na jméno režimu se nikdo neptá. Sdílí ho částka nabídky pro zákazníka, volby slevy pro řemeslníka (#64) i částka
+ * dobropisu pro Báru (#54): dobropis má daň zápornou, a i ta je v částce, proto „s DPH“ u každé nenulové daně.
  *
  * TODO(#487): součty, kde je daň zčásti v částce a zčásti ji odvede zákazník, a režim, který registr nezná,
  * větu nemají: ani jedna z obou by nebyla pravdivá, znění určí účetní.
@@ -32,7 +33,8 @@ final class TaxNote
         }
         $owed = count(array_filter($modes, fn (VatMode $mode): bool => $mode->customerOwesVat()));
         if ($owed === 0) {
-            return $vat > 0 ? ' s DPH' : '';
+            // Dobropis má daň zápornou, i ta je v částce.
+            return $vat !== 0 ? ' s DPH' : '';
         }
 
         return $owed === count($modes) ? ' bez DPH' : null;

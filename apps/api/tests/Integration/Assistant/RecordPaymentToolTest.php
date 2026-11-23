@@ -294,7 +294,7 @@ it('jediný otevřený doklad a číslo, které na zakázce není: Bára se zept
 
     $model = paymentCall($this->scene, $this->job, 'Novák zaplatil fakturu 2099000001.', ['document_number' => '2099000001']);
 
-    expect(paymentResult($model))->toBe([sprintf(PaymentTarget::WHICH, "{$number} (zbývá 2 375 Kč)"), true])
+    expect(paymentResult($model))->toBe([sprintf(PaymentTarget::UNKNOWN, '2099000001', "{$number} (zbývá 2 375 Kč)"), true])
         ->and(paymentCards($this->scene))->toBe([]);
 });
 

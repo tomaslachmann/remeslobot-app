@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Tools\ProposePersonMerge;
 
-use App\Domain\Actions\Actions;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
@@ -10,6 +9,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
@@ -19,13 +19,7 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\People\Actions\MergePersons;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\MergePersons\MergePersonsCommand;
-use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Proposals;
-use App\Domain\Proposals\ProposalStatus;
-use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\CommandCall;
-use App\Support\Tenancy\CompanyContext;
 
 /**
  * Návrh sloučení dvou záznamů téhož člověka `propose_person_merge(from_person_id, into_person_id)` (#1113,
@@ -62,7 +56,7 @@ final readonly class ProposePersonMergeTool implements TurnTool
         .'"into_person_id":{"type":"string","maxLength":120,"description":"ID nebo adresa záznamu, který zůstane. Jméno zůstane jeho; když ho nemá, převezme jméno druhého. Když mají jméno oba, ten, jehož jméno chce řemeslník."}'
         .'},"required":["from_person_id","into_person_id"]}';
 
-    public function __construct(private Actions $actions, private Proposals $proposals, private MergePersonsCommand $command) {}
+    public function __construct(private CommandCards $cards, private MergePersonsCommand $command) {}
 
     public function name(): string
     {
@@ -100,15 +94,7 @@ final readonly class ProposePersonMergeTool implements TurnTool
      */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
-        if ($raised !== null) {
-            return ToolOutcome::ofProposal($raised, ProposeDecision::PENDING, self::FAILED);
-        }
-        $deferral = CompanyContext::run($run->turn->companyId, fn (): Deferral|ToolOutcome => $this->card($call, $run));
-
-        return $deferral instanceof ToolOutcome
-            ? $deferral
-            : ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), ProposeDecision::PENDING, self::FAILED);
+        return $this->cards->raise($call, $run, fn (): Deferral|ToolOutcome => $this->card($call, $run), self::FAILED);
     }
 
     /** Karta z ověřeného vstupu, ve firmě tahu; text karty je příkazu. */
@@ -126,28 +112,14 @@ final readonly class ProposePersonMergeTool implements TurnTool
         } catch (Rejection $rejection) {
             return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
         }
-        if (self::pending($input, $subject)) {
+        // Čeká už v tomto rozhovoru karta téže dvojice, v kterémkoli směru? Druhá by po schválení první skončila
+        // „nešlo to“, i když sloučení proběhlo (jako čekající návrh přiřazení, #478). Souběh karet dvou členů skončí
+        // u druhé „nešlo to“.
+        $pair = array_values($input);
+        if (CommandCards::pending($subject, MergePersonsCommand::NAME, ['from_person_id' => $pair, 'into_person_id' => $pair])->isNotEmpty()) {
             return new ToolOutcome(ProposeDecision::PENDING);
         }
 
         return new Deferral($subject, (string) $this->command->text($input), new CommandCall(MergePersonsCommand::NAME, $input));
-    }
-
-    /**
-     * Čeká už v tomto rozhovoru karta sloučení téže dvojice, v kterémkoli směru? Druhá by po schválení první skončila
-     * „nešlo to“, i když sloučení proběhlo (jako čekající návrh přiřazení, #478). Kartu v rozhovoru jiného člena
-     * řemeslník nevidí, proto se hledá jen na subjektu tahu; souběh karet dvou členů skončí u druhé „nešlo to“.
-     *
-     * @param  array{from_person_id: string, into_person_id: string}  $input
-     */
-    private static function pending(array $input, SubjectRef $subject): bool
-    {
-        $pair = array_values($input);
-
-        return Proposal::query()->where('subject_type', $subject->type)->where('subject_id', $subject->id)
-            ->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
-            ->where('payload->command->type', MergePersonsCommand::NAME)
-            ->whereIn('payload->command->input->from_person_id', $pair)
-            ->whereIn('payload->command->input->into_person_id', $pair)->exists();
     }
 }

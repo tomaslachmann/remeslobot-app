@@ -146,7 +146,7 @@ it('platbu zapíše jen vlastník: člen, Bára sama za sebe ani systém ne', fu
     'systém' => [fn (Company $c) => Actor::system($c->id)],
 ]);
 
-it('třída rizika: Bára za vlastníka bez povolení oblasti platbu jen navrhne, s povolením zapíše a řekne, zákazník nikdy', function (Closure $actorOf, bool $granted, Verdict $verdict) {
+it('třída rizika: Bára za vlastníka platbu jen navrhne i s povolením (TODO(#52) do storna), zákazník nikdy', function (Closure $actorOf, bool $granted, Verdict $verdict) {
     [$company, $owner] = manualPaymentCompany();
     $actor = $actorOf($company, $owner);
 
@@ -165,7 +165,7 @@ it('třída rizika: Bára za vlastníka bez povolení oblasti platbu jen navrhne
 })->with([
     'vlastník sám' => [fn (Company $c, User $o) => Actor::tradesman($c->id, $o->id), false, Verdict::Execute],
     'Bára za vlastníka bez povolení' => [fn (Company $c, User $o) => Actor::assistantFor($c->id, $o->id), false, Verdict::Propose],
-    'Bára za vlastníka s povolením' => [fn (Company $c, User $o) => Actor::assistantFor($c->id, $o->id), true, Verdict::ExecuteAndNotify],
+    'Bára za vlastníka s povolením' => [fn (Company $c, User $o) => Actor::assistantFor($c->id, $o->id), true, Verdict::Propose],
     'zákazník přes odkaz' => [fn (Company $c, User $o) => Actor::customerLink($c->id, $o->id), true, Verdict::Reject],
 ]);
 

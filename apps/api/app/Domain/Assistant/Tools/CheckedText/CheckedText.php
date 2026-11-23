@@ -74,7 +74,7 @@ final readonly class CheckedText
         $violation = $text->violation();
 
         return $violation === null
-            ? $this->afterCheck($turn, $scope, ['text' => $text->rendered(), 'draft' => $draft, 'claims' => ReplyClaims::claims($call)], $supports, $facts)
+            ? $this->afterCheck($turn, $scope, ['text' => $text->rendered(), 'draft' => $draft, 'claims' => ReplyClaims::claims($call)], $supports, $facts, $call->input['topic'] ?? null)
             : $scope->attempts->malformed($turn, $violation);
     }
 
@@ -116,11 +116,13 @@ final readonly class CheckedText
      * @param  array{text: string, draft: string, claims: list<array<string, mixed>>}  $reply
      * @param  list<array<string, mixed>>  $supports
      * @param  list<array{kind: string, content: array<string, mixed>}>  $facts
+     * @param  mixed  $topic  čeho se zahajovaný text týká, jak to Bára označila (#260); kontrola ověří, že s textem sedí
      * @return array{text: string, draft: string, claims: list<array<string, mixed>>}|ToolOutcome
      */
-    private function afterCheck(AssistantTurn $turn, CheckedTextScope $scope, array $reply, array $supports, array $facts): array|ToolOutcome
+    private function afterCheck(AssistantTurn $turn, CheckedTextScope $scope, array $reply, array $supports, array $facts, mixed $topic): array|ToolOutcome
     {
         $findings = $this->check->findings($turn->companyId, $scope->checkKind, [
+            ...(is_string($topic) ? ['topic' => $topic] : []),
             'reply' => $reply['draft'],
             'claims' => $supports,
             'facts' => $facts,

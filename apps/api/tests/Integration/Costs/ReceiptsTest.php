@@ -96,6 +96,7 @@ it('přečte účtenku, přiřadí ji k nabídnuté zakázce a zapíše náklad,
     $row = costRow($company);
     expect($outcome)->toBe(['status' => Receipts::RECORDED, 'cost_id' => $row['id'] ?? null, 'unclear' => [], 'cost' => [
         'supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20', 'total' => 123450, 'currency' => 'CZK', 'vat_amount' => 21425, 'job_id' => $job,
+        'unclear' => [], 'job_title' => 'Koupelna Nováková',
     ]])
         ->and($row)->toMatchArray([
             'job_id' => $job, 'file_id' => $photo, 'origin' => 'receipt_photo', 'supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20',
@@ -203,7 +204,7 @@ it('táž fotka podruhé nový náklad nezaloží ani nezavolá model', function
 
     $first = app(Receipts::class)->read($owner, $photo);
 
-    expect(app(Receipts::class)->read($owner, $photo))->toBe(['status' => Receipts::EXISTS, 'cost_id' => $first['cost_id'] ?? null])
+    expect(app(Receipts::class)->read($owner, $photo))->toBe(['status' => Receipts::EXISTS, 'cost_id' => $first['cost_id'] ?? null, 'cost' => $first['cost'] ?? null])
         ->and($fake->prompts())->toHaveCount(1)
         ->and(CompanyActions::count($company, 'costs'))->toBe(1);
 });
@@ -318,7 +319,10 @@ it('když náklad k fotce mezitím zapsal souběžný běh, čtení vrátí ten 
         return receiptReply();
     }]);
 
-    expect(app(Receipts::class)->read($owner, $photo))->toBe(['status' => Receipts::EXISTS, 'cost_id' => $concurrent])
+    $outcome = app(Receipts::class)->read($owner, $photo);
+
+    expect($outcome)->toMatchArray(['status' => Receipts::EXISTS, 'cost_id' => $concurrent])
+        ->and($outcome['cost']['supplier'] ?? null)->toBe('Hornbach')
         ->and(CompanyActions::count($company, 'costs'))->toBe(1);
 });
 

@@ -31,7 +31,7 @@ use LogicException;
  *
  * TODO(#504 B2): na nejasné údaje se Bára doptá a náklad upřesní.
  *
- * @phpstan-type ReceiptCost array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string}
+ * @phpstan-type ReceiptCost array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>, job_title: ?string}
  * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost}
  */
 final readonly class Receipts
@@ -78,7 +78,7 @@ final readonly class Receipts
         $photo = $this->files->image($actor, $fileId);
         $existing = CompanyContext::run($company, fn (): ?string => CostLookup::ofFile($actor, $fileId));
         if ($existing !== null) {
-            return ['status' => self::EXISTS, 'cost_id' => $existing];
+            return ['status' => self::EXISTS, 'cost_id' => $existing, 'cost' => $this->cost($actor, $company, $existing)];
         }
         if ($photo === null) {
             return ['status' => self::UNSUPPORTED_IMAGE];
@@ -106,13 +106,25 @@ final readonly class Receipts
         }
         if (! $result->ok()) {
             // Souběžné přečtení téže fotky: náklad už zapsal druhý běh (`cost_exists` nese jeho ID).
-            return ['status' => self::EXISTS, 'cost_id' => $id];
+            return ['status' => self::EXISTS, 'cost_id' => $id, 'cost' => $this->cost($actor, $company, $id)];
         }
 
-        return ['status' => self::RECORDED, 'cost_id' => $id, 'unclear' => $reading->unclear, 'cost' => [
-            'supplier' => $reading->supplier, 'purchased_on' => $reading->purchasedOn, 'total' => $reading->total,
-            'currency' => $reading->currency, 'vat_amount' => $reading->vatAmount, 'job_id' => $reading->jobId,
-        ]];
+        return ['status' => self::RECORDED, 'cost_id' => $id, 'unclear' => $reading->unclear, 'cost' => $this->cost($actor, $company, $id)];
+    }
+
+    /**
+     * Zapsané údaje nákladu a název jeho zakázky, aby Bára řekla, kam účtenku přiřadila.
+     *
+     * @return ReceiptCost
+     */
+    private function cost(Actor $actor, string $company, string $costId): array
+    {
+        return CompanyContext::run($company, function () use ($actor, $costId): array {
+            $cost = CostLookup::details($actor, $costId);
+            $title = $cost['job_id'] === null ? null : Job::query()->whereKey($cost['job_id'])->value('title');
+
+            return [...$cost, 'job_title' => is_string($title) ? $title : null];
+        });
     }
 
     /**

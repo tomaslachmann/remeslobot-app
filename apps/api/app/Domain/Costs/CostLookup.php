@@ -29,4 +29,26 @@ final class CostLookup
 
         return is_string($id) ? $id : null;
     }
+
+    /**
+     * Údaje nákladu `$costId`, jak jsou zapsané: co Bára řekne o přečtené nebo už dřív zapsané účtence.
+     *
+     * @return array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>}
+     */
+    public static function details(Actor $actor, string $costId): array
+    {
+        if (! CompanyRoles::ownerActs($actor)) {
+            throw new LogicException('Náklady čte jen vlastník firmy.');
+        }
+        $row = DB::table('costs')->where('id', $costId)->first(['supplier', 'purchased_on', 'total', 'currency', 'vat_amount', 'job_id', 'unclear_fields'])
+            ?? throw new LogicException('Náklad nebyl nalezen.');
+        $string = fn (string $key): ?string => is_string($row->{$key}) ? $row->{$key} : null;
+        $int = fn (string $key): ?int => is_int($row->{$key}) ? $row->{$key} : null;
+
+        return [
+            'supplier' => $string('supplier'), 'purchased_on' => $string('purchased_on'), 'total' => $int('total'),
+            'currency' => $string('currency'), 'vat_amount' => $int('vat_amount'), 'job_id' => $string('job_id'),
+            'unclear' => array_values(array_filter((array) json_decode(is_string($row->unclear_fields) ? $row->unclear_fields : '[]', true), is_string(...))),
+        ];
+    }
 }

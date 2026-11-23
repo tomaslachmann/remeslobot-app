@@ -4,8 +4,10 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\RuleState;
 use App\Domain\Rules\RuleTarget;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\Companies;
@@ -178,3 +180,39 @@ it('verzi ukončené nebo vypnuté dohody nahradit nejde', function (RuleState $
     expect(Rules::agree($a, 'tone', 'company', null, 'Zákazníkům vykám.', supersedes: $row['id'])->data['code'] ?? null)->toBe('rule_version_not_current')
         ->and(Rules::version($a, $row['id'])->valid_until)->toBeNull();
 })->with([RuleState::Ended, RuleState::DisabledAuto]);
+
+it('zákazy různých oblastí na stejném rozsahu platí vedle sebe, stejná oblast nabídne nahrazení (#260)', function () {
+    $a = Companies::create('Hájek podlahy');
+    $novak = People::create($a, 'Jan Novák', '+420777123456');
+    $this->travelTo('2026-11-04 08:00');
+    $money = Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš o penězích.', ['forbids' => true, 'topic' => 'money']));
+    $appointments = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš o termínech.', ['forbids' => true, 'topic' => 'appointments']);
+    $this->travelTo('2026-11-04 09:00');
+
+    $offer = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi o penězích klidně piš.', ['forbids' => false, 'topic' => 'money']);
+    $superseding = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi o penězích klidně piš.', ['forbids' => false, 'topic' => 'money'], supersedes: $money);
+    $everything = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš.', ['forbids' => true]);
+
+    expect($appointments->outcome)->toBe(Outcome::Ok)
+        ->and($offer->data)->toMatchArray(['code' => 'rule_conflict', 'conflicting_rule_version_id' => $money])
+        ->and($superseding->outcome)->toBe(Outcome::Ok)
+        ->and(Rules::version($a, $money)->valid_until)->toStartWith('2026-11-04 09:00:00')
+        ->and(Rules::version($a, Rules::id($appointments))->valid_until)->toBeNull()
+        ->and($everything->outcome)->toBe(Outcome::Ok);
+});
+
+it('dohoda bez oblasti a dohoda s oblastí na stejném rozsahu: o zprávě té oblasti rozhodne novější (review #1406 L1)', function (array $first, array $second, bool $forbidden) {
+    $a = Companies::create('Hájek podlahy');
+    $novak = People::create($a, 'Jan Novák', '+420777123456');
+    $this->travelTo('2026-11-04 08:00');
+    Rules::agree($a, 'never_initiate', 'person', $novak, 'První věta.', $first);
+    $this->travelTo('2026-11-04 09:00');
+    Rules::agree($a, 'never_initiate', 'person', $novak, 'Druhá věta.', $second);
+
+    $forbidding = CompanyContext::run($a->id, fn () => app(NeverInitiateRules::class)->forbidding(Rules::customer($novak), 'money'));
+
+    expect($forbidding?->sentence)->toBe($forbidden ? 'Druhá věta.' : null);
+})->with([
+    'zákaz peněz, pak „piš“' => [['forbids' => true, 'topic' => 'money'], ['forbids' => false], false],
+    '„piš“, pak zákaz peněz' => [['forbids' => false], ['forbids' => true, 'topic' => 'money'], true],
+]);

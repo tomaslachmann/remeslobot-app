@@ -2,6 +2,7 @@
 
 namespace App\Domain\People;
 
+use App\Domain\People\Billing\BillingDetails;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Names\NameForms;
@@ -26,6 +27,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array<string, string>|null $unverified_contacts kontakt, který o sobě uvedl sám zákazník (#804): hodnota podle druhu identifikátoru, nikdo ji neověřil a nic na ni nechodí
  * @property ReplyMode $reply_mode
  * @property bool $contact_refused zákaz kontaktu (#1038): zákazník řekl „nepište mi“ a Bára mu sama nepíše žádným kanálem
+ * @property string|null $billing_street fakturační údaje (#48) čte a zapisuje jen {@see BillingDetails}
+ * @property string|null $billing_building_number
+ * @property string|null $billing_city
+ * @property string|null $billing_postal_code
+ * @property string|null $billing_country
+ * @property string|null $ico
+ * @property string|null $dic
  * @property int $version
  * @property-read Collection<int, RoleAssignment> $roles
  * @property-read Collection<int, PersonIdentifier> $identifiers
@@ -68,7 +76,8 @@ final class Person extends Model
 
     /**
      * Dosadí krátké jméno, iniciálu a tvary od modelu (#458). Ukládá je akce modulu.
-     * TODO(#296): výmaz člověka vyprázdní i `short_name`, `initial`, `name_forms` a `unverified_contacts`, jsou to osobní údaje (ADR 0040).
+     * TODO(#296): výmaz člověka vyprázdní i `short_name`, `initial`, `name_forms`, `unverified_contacts` a fakturační
+     * údaje (`billing_*`, `ico`, `dic`), jsou to osobní údaje (ADR 0040).
      */
     public function applyNameForms(NameForms $forms): void
     {

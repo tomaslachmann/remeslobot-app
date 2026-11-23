@@ -3,8 +3,10 @@
 namespace App\Domain\Documents\Snapshot;
 
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\Company\Company;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\People\Billing\BillingDetails;
 use App\Domain\People\Person;
 
 /**
@@ -12,9 +14,8 @@ use App\Domain\People\Person;
  * Odběratel) ze zákazníka zakázky. Pozdější změna firmy ani zákazníka vystavený doklad nezmění. Snapshot je
  * osobní údaj: patří jen do dokladu, ne do logu událostí.
  *
- * Povinné údaje stran hlídá vystavení ({@see RequiredDetails}). TODO(#48): adresu, IČO a DIČ odběratele zákazník
- * v datech nemá (rozhodnutí zakladatele o fakturačních údajích zákazníka je v #48). Bez DIČ odběratele se doklad
- * s přenesením daňové povinnosti (§ 92e) odmítne; pravidlo platí už teď a propustí ho, až tu DIČ bude.
+ * Obě strany mají stejný tvar jména, IČO, DIČ a adresy po částech; chybějící údaj je `null`. Povinné údaje stran
+ * hlídá vystavení ({@see RequiredDetails}).
  */
 final class Parties
 {
@@ -33,26 +34,47 @@ final class Parties
             'ico' => $company->ico,
             'dic' => $company->dic,
             'vat_payer' => $company->vat_payer,
-            'address' => [
-                'street' => $company->address_street,
-                'building_number' => $company->address_building_number,
-                'city' => $company->address_city,
-                'postal_code' => $company->address_postal_code,
-                'country' => $company->address_country,
-            ],
+            'address' => self::address(new BusinessAddress($company->address_street, $company->address_building_number, $company->address_city, $company->address_postal_code, $company->address_country)),
             'bank_account' => $bankAccount,
         ];
     }
 
     /**
-     * Zákazník zakázky `$jobId` ve firmě z kontextu. Víc než jméno o něm zatím nevíme (TODO(#48) výše).
+     * Zákazník zakázky `$jobId` ve firmě z kontextu s fakturačními údaji (CONTEXT: Fakturační údaje člověka), jak je
+     * má v okamžiku vystavení. Jméno odběratele je jméno člověka (`display_name`): u OSVČ i u firmy jako člověka sedí.
      *
-     * @return array{person_id: string, name: string|null}
+     * TODO(#48): zákazník jako osoba, který si nechá fakturovat na svou firmu s jiným názvem, potřebuje fakturační
+     * název (obchodní firmu). Přijde s krokem 4 (doptání Báry a ARES); potvrdí účetní (#487).
+     *
+     * @return array{person_id: string, name: string|null, ico: string|null, dic: string|null, address: array{street: string|null, building_number: string|null, city: string|null, postal_code: string|null, country: string|null}}
      */
     public static function buyer(string $jobId): array
     {
         $person = AggregateLookup::find(Person::class, JobCustomer::of($jobId));
+        $billing = BillingDetails::of($person);
 
-        return ['person_id' => $person->id, 'name' => $person->display_name];
+        return [
+            'person_id' => $person->id,
+            'name' => $person->display_name,
+            'ico' => $billing->ico,
+            'dic' => $billing->dic,
+            'address' => self::address($billing->address),
+        ];
+    }
+
+    /**
+     * Adresa strany po částech; bez adresy jsou všechny části `null`.
+     *
+     * @return array{street: string|null, building_number: string|null, city: string|null, postal_code: string|null, country: string|null}
+     */
+    private static function address(?BusinessAddress $address): array
+    {
+        return [
+            'street' => $address?->street,
+            'building_number' => $address?->buildingNumber,
+            'city' => $address?->city,
+            'postal_code' => $address?->postalCode,
+            'country' => $address?->country,
+        ];
     }
 }

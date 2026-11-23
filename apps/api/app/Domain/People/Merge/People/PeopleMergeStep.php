@@ -3,6 +3,8 @@
 namespace App\Domain\People\Merge\People;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\People\Billing\BillingDetails;
+use App\Domain\People\Events\PersonBillingDetailsChanged;
 use App\Domain\People\Events\PersonNamed;
 use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Merge\MergeStep;
@@ -22,6 +24,8 @@ use App\Domain\People\Roles\RoleAssignment;
  * - Neověřený kontakt: na druh vyhraje výsledný záznam; kontakt, který výsledný člověk má jako
  *   identifikátor, se zahodí (stejně jako v `RecordUnverifiedContact`).
  * - „Mluvím jen já“ a zákaz kontaktu platí, když je má aspoň jeden z nich.
+ * - Fakturační údaje (#48) přejdou jen celé: výsledný si nechá své, když má aspoň jeden údaj; jinak
+ *   převezme všechny údaje sloučeného. Nemíchají se, ať na dokladu není adresa jednoho a IČO druhého.
  */
 final readonly class PeopleMergeStep implements MergeStep
 {
@@ -37,6 +41,7 @@ final readonly class PeopleMergeStep implements MergeStep
         PersonIdentifier::query()->where('person_id', $from->id)->update(['person_id' => $into->id]);
         self::moveRoles($from, $into);
         self::takeName($context, $from, $into);
+        self::takeBillingDetails($context, $from, $into);
         $into->unverified_contacts = self::unverifiedContacts($from, $into);
         if ($from->reply_mode === ReplyMode::Silent) {
             $into->reply_mode = ReplyMode::Silent;
@@ -59,6 +64,19 @@ final readonly class PeopleMergeStep implements MergeStep
         }
         $into->fill(['display_name' => $from->display_name, ...$from->nameShapes()]);
         $context->record(PersonNamed::class, $into->id);
+    }
+
+    private static function takeBillingDetails(ActionContext $context, Person $from, Person $into): void
+    {
+        $kept = BillingDetails::of($into);
+        $taken = BillingDetails::of($from);
+        if (! $kept->isEmpty() || $taken->isEmpty()) {
+            return;
+        }
+        $taken->applyTo($into);
+        foreach ($taken->changedFields($kept) as $field) {
+            $context->record(PersonBillingDetailsChanged::class, $into->id, ['field' => $field]);
+        }
     }
 
     /**

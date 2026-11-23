@@ -37,6 +37,12 @@ final readonly class AssistantOrigin implements MessageOrigin
         return true;
     }
 
+    /** Zprávu Bára zahajuje sama: přesně tu dohoda „nikdy nezahajuj“ zakazuje. */
+    public function stoppedByAgreement(): bool
+    {
+        return true;
+    }
+
     /** Bára se ozývá sama s novým tématem, proto pozdraví. Vlastní text z myšlení (`write_customer`, #1281) proto model píše bez pozdravu, říká mu to popis nástroje. */
     public function greets(): bool
     {

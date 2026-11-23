@@ -33,7 +33,9 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
 
     // Výpočty dokladů fungují bez kontejneru: režimy DPH a základy ceny registruje sám registr,
     // typy dokladu service provider (#48).
+    // Nástroje tahu skládá vlastní service provider vedle registru nástrojů: ten doménový přerostl strop délky.
     $wiring = [
+        'Assistant' => ['AssistantServiceProvider.php', 'Tools/TurnToolsServiceProvider.php'],
         'Documents' => ['DocumentsServiceProvider.php', 'PriceBases/PriceBases.php', 'VatModes/VatModes.php'],
     ];
 

@@ -34,8 +34,8 @@ final class DocumentTotals
      * @param  array<int, LineItem>  $lines  položky v pořadí pole; klíče se nepoužijí
      * @param  string  $priceBasis  jméno modulu z {@see PriceBases}
      * @param  LocalDate  $taxableDate  den plnění, podle kterého se vybírá sazba. U dobropisu je to
-     *                                  den původního plnění, ne `taxable_date` dobropisu.
-     *                                  TODO(#54): dobropis sem předá den plnění původní faktury.
+     *                                  den původního plnění, ne `taxable_date` dobropisu
+     *                                  (`CreditNoteContent`, #54).
      *
      * @throws Rejection když sazba pro den neplatí, režim nedovoluje základ ceny nebo je částka mimo rozsah
      */
@@ -87,6 +87,78 @@ final class DocumentTotals
             payable: $payable,
             notices: array_values(array_unique(array_filter($notices, fn (?string $notice) => $notice !== null))),
         );
+    }
+
+    /**
+     * Součty opravy (dobropisu, #54) jako rozdíl dokladu po opravě a před ní: `$before` jsou položky faktury
+     * s dřívějšími opravami, `$corrections` nové opravy (záporné). Rekapitulace, DPH i částka k úhradě jsou rozdíl
+     * výpočtu {@see compute()} nad `$before` s opravami a nad `$before`, takže opravy po částech dají dohromady přesně
+     * celou fakturu i se zaokrouhlením DPH a hotovosti a oprava celé faktury najednou je její přesné zrcadlo. DPH
+     * rozdílu skupiny se na položky opravy rozdělí stejně jako u dokladu ({@see splitVat()}).
+     *
+     * TODO(#487): metodu rozdílu (§ 45 odst. 1 písm. f a g ZDPH) potvrdí účetní.
+     *
+     * @param  array<int, LineItem>  $before  položky před opravou; klíče se nepoužijí
+     * @param  array<int, LineItem>  $corrections  položky opravy v pořadí dobropisu; klíče se nepoužijí
+     *
+     * @throws Rejection jako {@see compute()}
+     */
+    public static function correction(array $before, array $corrections, string $priceBasis, LocalDate $taxableDate, PaymentMethod $paymentMethod, VatRateSchedule $rates): ComputedTotals
+    {
+        $corrections = array_values($corrections);
+        $previous = self::compute($before, $priceBasis, $taxableDate, $paymentMethod, $rates);
+        $after = self::compute([...array_values($before), ...$corrections], $priceBasis, $taxableDate, $paymentMethod, $rates);
+        $basis = PriceBases::registered()->get($priceBasis);
+        $modes = VatModes::registered();
+        $groups = [];
+        $notices = [];
+
+        foreach ($corrections as $index => $line) {
+            $mode = $modes->get($line->vatMode);
+            $rateBp = $mode->rateBp($line->vatCode, $taxableDate, $rates);
+            $key = "{$mode->name()}|{$line->vatCode}|{$rateBp}";
+            $groups[$key] ??= ['mode' => $mode->name(), 'code' => $line->vatCode, 'rate_bp' => $rateBp, 'amounts' => []];
+            $groups[$key]['amounts'][$index] = $line->amount();
+            $notices[] = $mode->notice();
+        }
+
+        $recap = [];
+        $computedLines = [];
+        foreach ($groups as $group) {
+            $zero = RecapRow::of($group['mode'], $group['code'], $group['rate_bp'], 0, $basis);
+            $row = self::row($after, $group['mode'], $group['code'], $group['rate_bp']) ?? $zero;
+            $row = $row->less(self::row($previous, $group['mode'], $group['code'], $group['rate_bp']) ?? $zero);
+            $recap[] = $row;
+            foreach (self::splitVat($group['amounts'], $group['rate_bp'], $row->vat, $basis) as $index => $vat) {
+                $computedLines[$index] = self::line($corrections[$index], $group['amounts'][$index], $group['rate_bp'], $vat, $basis);
+            }
+        }
+        ksort($computedLines);
+        $total = ExactAmount::sum(array_map(fn (RecapRow $row) => $row->total, $recap));
+        $payable = ExactAmount::subtract($after->payable, $previous->payable);
+
+        return new ComputedTotals(
+            lines: array_values($computedLines),
+            recap: $recap,
+            base: ExactAmount::sum(array_map(fn (RecapRow $row) => $row->base, $recap)),
+            vat: ExactAmount::sum(array_map(fn (RecapRow $row) => $row->vat, $recap)),
+            total: $total,
+            cashRounding: ExactAmount::subtract($payable, $total),
+            payable: $payable,
+            notices: array_values(array_unique(array_filter($notices, fn (?string $notice) => $notice !== null))),
+        );
+    }
+
+    /** Řádek rekapitulace skupiny režimu, kódu a sazby; `null`, když ji doklad nemá. */
+    private static function row(ComputedTotals $totals, string $mode, ?string $code, int $rateBp): ?RecapRow
+    {
+        foreach ($totals->recap as $row) {
+            if ($row->vatMode === $mode && $row->vatCode === $code && $row->vatRateBp === $rateBp) {
+                return $row;
+            }
+        }
+
+        return null;
     }
 
     /**

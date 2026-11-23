@@ -28,7 +28,7 @@ use LogicException;
  * den plnění a platební podmínky ({@see PaymentTerms}). Peníze nepočítá: položky i součty převezme z náhledu částek ({@see Totals}), takže řemeslník
  * schvaluje, co viděl (#1162, #99). Blok diktátu kvůli položkám znovu nečte, bere je z řádků náhledu.
  *
- * @phpstan-type ContentLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null}
+ * @phpstan-type ContentLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null, corrected_line_id?: string|null}
  */
 final readonly class DocumentContent
 {
@@ -41,12 +41,17 @@ final readonly class DocumentContent
      * @param  string  $priceBasis  jméno modulu z `PriceBases`
      *
      * @throws LogicException když součty nejsou spočítané se způsobem platby z `$payment`: zapečetil by se
-     *                        bezhotovostní doklad se zaokrouhlením hotovosti nebo hotovostní s haléři k úhradě
+     *                        bezhotovostní doklad se zaokrouhlením hotovosti nebo hotovostní s haléři k úhradě.
+     *                        Zaokrouhlení je menší než jednotka platby; u dokladu je nejvýš polovina, u dobropisu
+     *                        jako rozdílu dvou zaokrouhlení (`DocumentTotals::correction()`) až skoro celá jednotka.
+     *                        TODO(#54): přísnou rovnost pro fakturu (k úhradě = součet zaokrouhlený na jednotku)
+     *                        vrátí schopnost typu dokladu v navazujícím PR (review #1411, L2).
      * @throws Rejection když je částka mimo rozsah (`ExactAmount`)
      */
     public function __construct(public array $lines, public ComputedTotals $totals, public string $priceBasis, public LocalDate $taxableDate, public PaymentTerms $payment)
     {
-        if ($totals->payable !== ExactAmount::roundToMultiple($totals->total, $payment->method->roundingUnit())) {
+        $unit = $payment->method->roundingUnit();
+        if ($totals->payable % $unit !== 0 || abs(ExactAmount::subtract($totals->payable, $totals->total)) >= $unit) {
             throw new LogicException('Součty dokladu nejsou spočítané se způsobem platby dokladu.');
         }
     }

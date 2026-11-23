@@ -117,17 +117,21 @@ it('jednotka položky je kód dokladu jednotky, i KMT, XPK a XRO', function () {
         ->and(validIsdoc($xml))->toBeTrue();
 });
 
-it('dobropis: golden ISDOC typu 2 s číslem s předponou D, záporné částky a XSD', function () {
+it('dobropis: golden ISDOC typu 2 s číslem s předponou D, odkazem na fakturu, záporné částky a XSD', function () {
     $company = GoldenDocuments::company(false);
     $invoice = DocumentDrafts::create($company);
-    DocumentDrafts::issue($company, $invoice);
+    GoldenDocuments::issue($company, $invoice, GoldenTotals::all()['non-payer']['input']);
     $credit = DocumentDrafts::create($company, CreditNoteType::NAME, DocumentDrafts::load($company, $invoice)->job_id, $invoice);
-    $xml = isdocGolden($company, GoldenDocuments::issue($company, $credit, GoldenTotals::all()['credit-note']['input']));
+    // UUID opravované faktury je v golden XML jedničkami.
+    $xml = str_replace(strtoupper($invoice), '11111111-1111-1111-1111-111111111111', isdocGolden($company, GoldenDocuments::issue($company, $credit, GoldenTotals::all()['credit-note']['input'])));
     $doc = simplexml_load_string($xml);
+    $reference = $doc->OriginalDocumentReferences->OriginalDocumentReference;
 
     expect($xml)->toBe(file_get_contents(ISDOC_FIXTURES.'/credit-note.xml'))
         ->and(validIsdoc($xml))->toBeTrue()
         ->and([(string) $doc->DocumentType, (string) $doc->ID])->toBe(['2', 'D2026000001'])
+        // Odkaz na opravovanou fakturu (#54): její číslo, den vystavení a UUID.
+        ->and([(string) $reference->ID, (string) $reference->IssueDate, (string) $reference->UUID])->toBe(['2026000001', '2026-11-05', '11111111-1111-1111-1111-111111111111'])
         ->and([
             (string) $doc->InvoiceLines->InvoiceLine->InvoicedQuantity,
             (string) $doc->InvoiceLines->InvoiceLine->LineExtensionAmount,

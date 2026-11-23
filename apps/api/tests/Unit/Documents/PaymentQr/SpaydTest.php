@@ -1,6 +1,6 @@
 <?php
 
-use App\Domain\Documents\PaymentQr\Iban;
+use App\Domain\Company\BankAccounts\Iban;
 use App\Domain\Documents\PaymentQr\QrPayment;
 use App\Domain\Documents\PaymentQr\Spayd;
 use App\Support\Time\LocalDate;

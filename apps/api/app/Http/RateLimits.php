@@ -2,6 +2,7 @@
 
 namespace App\Http;
 
+use App\Domain\Sms\SmsDailyCap;
 use App\Domain\Users\SignIn\SignInRejected;
 use App\Domain\Users\SignInSettings;
 use App\Http\Controllers\Storefront\StorefrontController;
@@ -14,16 +15,12 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Route;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
-use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Limity požadavků přihlášení (#13) a dotazů do registru firem (#74). Adresa klienta je IPv4,
- * nebo IPv6 síť /64 ({@see ClientAddress}). Globální denní strop SMS počítá jen skutečně odeslané kódy (202),
- * takže ho nevyčerpají neplatné požadavky; při jeho vyčerpání dostane upozornění jen
- * provozovatel (rozhodnutí zakladatele v #13). Odpověď 429 má tvar odmítnutí přihlášení
+ * nebo IPv6 síť /64 ({@see ClientAddress}). Globální denní strop SMS s kódem není limit trasy: počítá odeslání
+ * kódu pro přihlášení i kódu z portálu ({@see SmsDailyCap}). Odpověď 429 má tvar odmítnutí přihlášení
  * (`rate_limited`, `retry_after`).
  *
  * Registr firem: jeden uživatel nesmí vyčerpat limit ARES pro celý server (MF omezuje provoz
@@ -108,11 +105,10 @@ final class RateLimits
     private static function limiters(): array
     {
         return [
-            self::SIGN_IN_CODE => fn (Request $request) => [
-                self::respond(Limit::perHour(SignInSettings::positive('limits.codes_per_ip_per_hour'))->by('ip:'.ClientAddress::key($request->ip()))),
-                self::respond(Limit::perDay(SignInSettings::positive('limits.codes_per_day'))->by('sms-global')
-                    ->after(fn (Response $response) => $response->getStatusCode() === 202), alertOperator: true),
-            ],
+            // Globální denní strop SMS s kódem hlídá odeslání (`SmsDailyCap`), sdílí ho i portál (#274).
+            self::SIGN_IN_CODE => fn (Request $request) => self::respond(
+                Limit::perHour(SignInSettings::positive('limits.codes_per_ip_per_hour'))->by('ip:'.ClientAddress::key($request->ip())),
+            ),
             self::SIGN_IN => fn (Request $request) => self::respond(
                 Limit::perMinute(SignInSettings::positive('limits.attempts_per_ip_per_minute'))->by('ip:'.ClientAddress::key($request->ip())),
             ),
@@ -171,15 +167,9 @@ final class RateLimits
             ->tooManyMessages($request, (string) $request->route('slug'), self::retryAfter($headers)));
     }
 
-    private static function respond(Limit $limit, bool $alertOperator = false): Limit
+    private static function respond(Limit $limit): Limit
     {
-        return $limit->response(function (Request $request, array $headers) use ($alertOperator) {
-            if ($alertOperator && Cache::add('sms-global-limit-alert:'.now()->toDateString(), true, 86400)) {
-                Log::critical('Vyčerpaný globální denní strop SMS s kódem pro přihlášení.', ['limit' => SignInSettings::positive('limits.codes_per_day')]);
-            }
-
-            return SignInError::from(SignInRejected::rateLimited(self::retryAfter($headers)));
-        });
+        return $limit->response(fn (Request $request, array $headers) => SignInError::from(SignInRejected::rateLimited(self::retryAfter($headers))));
     }
 
     /** @param  array<mixed>  $headers */

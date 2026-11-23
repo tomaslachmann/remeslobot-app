@@ -1,7 +1,7 @@
 <?php
 
-use App\Domain\Documents\PaymentQr\Iban;
-use App\Domain\Documents\PaymentQr\InvalidIban;
+use App\Domain\Company\BankAccounts\Iban;
+use App\Domain\Company\BankAccounts\InvalidIban;
 
 it('přijme platný český IBAN a tištěný zápis převede na elektronický tvar', function (string $input, string $expected) {
     expect(Iban::parse($input)->value)->toBe($expected);

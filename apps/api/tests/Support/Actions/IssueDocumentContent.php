@@ -19,11 +19,11 @@ use Tests\Support\Documents\DocumentDrafts;
  */
 final readonly class IssueDocumentContent implements Action, Free
 {
-    public function __construct(public string $documentId, public bool $reject = false) {}
+    public function __construct(public string $documentId, public bool $reject = false, public string $vatMode = 'non_payer') {}
 
     public function handle(ActionContext $context): array
     {
-        $result = Issuance::issue($context, LockedAggregate::find(Document::class, $this->documentId), DocumentDrafts::content(), CarbonImmutable::instance(now())->startOfSecond());
+        $result = Issuance::issue($context, LockedAggregate::find(Document::class, $this->documentId), DocumentDrafts::content($this->vatMode), CarbonImmutable::instance(now())->startOfSecond());
         if ($this->reject) {
             throw new Rejection('issue_failed', 'Vystavení selhalo po vzetí čísla.');
         }

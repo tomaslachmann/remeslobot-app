@@ -2,6 +2,7 @@
 
 namespace App\Domain\Documents\PaymentQr;
 
+use App\Domain\Company\BankAccounts\Iban;
 use App\Support\Time\LocalDate;
 use InvalidArgumentException;
 use Normalizer;

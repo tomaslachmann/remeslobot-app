@@ -30,9 +30,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * termínů `CustomerLinkParty`); zakázku odkazu hlídá strop aktéra (`ConcernsJob`, ADR 0047). Parťák nabídku
  * nikdy nepřijme a ústní souhlas zapsaný řemeslníkem zakladatel neurčil (rozhodnutí orchestrátora 22. 11. 2026,
  * #274), takže jiný aktér dostane odmítnutí. Třída rizika je „závazek“: zákazník přes odkaz akci provede
- * rovnou a co smí, hlídá akce sama.
- *
- * TODO(#274): jednorázový kód z ADR 0005 (část E); do té doby portál přijetí zákazníkovi nenabízí.
+ * rovnou a co smí, hlídá akce sama. Jednorázový kód z ADR 0005 hlídá krok portálu před akcí (`AcceptStep`, #274).
  */
 final readonly class AcceptQuote implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion
 {

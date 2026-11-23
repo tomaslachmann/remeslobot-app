@@ -1,8 +1,6 @@
 <?php
 
-namespace App\Domain\Documents\PaymentQr;
-
-use App\Domain\Company\BankAccounts\CzechAccountNumber;
+namespace App\Domain\Company\BankAccounts;
 
 /**
  * IBAN (ISO 13616) v elektronickém tvaru: tvar podle země z {@see self::FORMATS} a zbytek modulo 97 roven 1.
@@ -11,10 +9,7 @@ use App\Domain\Company\BankAccounts\CzechAccountNumber;
  *
  * Délku a znaky hlídá tvar země, ne modulo 97: IBAN s dopočtenými kontrolními číslicemi (třeba z českého čísla
  * účtu) má zbytek 1 vždy, i když by se v něm číslo doplnilo špatně. Z českého čísla účtu ho skládá
- * {@see CzechAccountNumber}.
- *
- * TODO(#271): přesunout k účtům firmy (`Company\BankAccounts`), QR platba IBAN jen spotřebovává. Dnes vzniká cyklus
- * Company → Documents (`Iban`) a Documents → Company (`Parties`); přesun se nevešel do stropu souborů části 2.
+ * {@see CzechAccountNumber}. Patří k účtům firmy; QR platba ho jen spotřebovává.
  */
 final readonly class Iban
 {

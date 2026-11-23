@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Documents\PaymentQr;
+namespace App\Domain\Company\BankAccounts;
 
 use App\Domain\Actions\Rejection;
 

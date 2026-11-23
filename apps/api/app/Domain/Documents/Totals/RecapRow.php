@@ -30,6 +30,16 @@ final readonly class RecapRow
         return new self($vatMode, $vatCode, $vatRateBp, $base, $vat, ExactAmount::sum([$base, $vat]));
     }
 
+    /**
+     * Rozdíl dvou řádků téže skupiny (`$this` minus `$before`): o kolik oprava změnila základ, DPH a celkem.
+     *
+     * @throws Rejection když je částka mimo rozsah
+     */
+    public function less(self $before): self
+    {
+        return new self($this->vatMode, $this->vatCode, $this->vatRateBp, ExactAmount::subtract($this->base, $before->base), ExactAmount::subtract($this->vat, $before->vat), ExactAmount::subtract($this->total, $before->total));
+    }
+
     /** @return array{vat_mode: string, vat_code: string|null, vat_rate_bp: int, base: int, vat: int, total: int} */
     public function toArray(): array
     {

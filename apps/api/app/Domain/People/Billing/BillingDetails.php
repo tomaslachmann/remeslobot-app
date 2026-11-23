@@ -12,7 +12,7 @@ use App\Domain\People\Person;
 use App\Support\Text\Blank;
 
 /**
- * Fakturační údaje člověka (CONTEXT: Fakturační údaje člověka, #48): adresa po částech jako sídlo firmy,
+ * Fakturační údaje člověka (CONTEXT: Fakturační údaje člověka): fakturační název, adresa po částech jako sídlo firmy,
  * IČO a DIČ, u osoby i u firmy. Každý údaj může chybět. IČO, DIČ a stát se kontrolují stejně jako
  * u údajů firmy ({@see Ico}, {@see VatId}, {@see BusinessAddress::COUNTRY_PATTERN}).
  *
@@ -21,39 +21,42 @@ use App\Support\Text\Blank;
 final readonly class BillingDetails
 {
     /** Názvy polí, jak je nese událost změny. */
-    public const array FIELDS = ['address', 'ico', 'dic'];
+    public const array FIELDS = ['name', 'address', 'ico', 'dic'];
 
     private function __construct(
+        /** Fakturační název (obchodní firma), na který se fakturuje; bez něj doklad nese jméno člověka. */
+        public ?string $name,
         public ?BusinessAddress $address,
         public ?string $ico,
         public ?string $dic,
     ) {}
 
     /**
-     * Údaje, jak je někdo řekl: IČO s kontrolní číslicí, DIČ a stát v adrese tvarem. Prázdná část adresy
-     * (i jen z mezer, {@see Blank}) je `null` a adresa bez jediné části je jako žádná.
+     * Údaje, jak je někdo řekl: IČO s kontrolní číslicí, DIČ a stát v adrese tvarem. Název a části adresy se ořežou
+     * o okrajové mezery ({@see Blank}), prázdné (i jen z mezer) jsou `null` a adresa bez jediné části je jako žádná.
      *
      * @throws InvalidIco
      * @throws InvalidVatId
      * @throws Rejection `invalid_country`
      */
-    public static function told(?BusinessAddress $address, ?string $ico, ?string $dic): self
+    public static function told(?string $name, ?BusinessAddress $address, ?string $ico, ?string $dic): self
     {
         $address = $address === null ? null : new BusinessAddress(
-            Blank::toNull($address->street), Blank::toNull($address->buildingNumber), Blank::toNull($address->city),
-            Blank::toNull($address->postalCode), Blank::toNull($address->country),
+            Blank::trimToNull($address->street), Blank::trimToNull($address->buildingNumber), Blank::trimToNull($address->city),
+            Blank::trimToNull($address->postalCode), Blank::trimToNull($address->country),
         );
         if ($address?->country !== null && preg_match(BusinessAddress::COUNTRY_PATTERN, $address->country) !== 1) {
             throw new Rejection('invalid_country', 'Stát v adrese není dvoupísmenný kód ISO 3166-1 (CZ).');
         }
 
-        return new self(self::address($address), $ico === null ? null : Ico::parse($ico)->value, $dic === null ? null : VatId::parse($dic)->value);
+        return new self(Blank::trimToNull($name), self::address($address), $ico === null ? null : Ico::parse($ico)->value, $dic === null ? null : VatId::parse($dic)->value);
     }
 
     /** Údaje uložené u člověka. */
     public static function of(Person $person): self
     {
         return new self(
+            $person->billing_name,
             self::address(new BusinessAddress($person->billing_street, $person->billing_building_number, $person->billing_city, $person->billing_postal_code, $person->billing_country)),
             $person->ico,
             $person->dic,
@@ -62,7 +65,7 @@ final readonly class BillingDetails
 
     public function isEmpty(): bool
     {
-        return $this->address === null && $this->ico === null && $this->dic === null;
+        return $this->name === null && $this->address === null && $this->ico === null && $this->dic === null;
     }
 
     /**
@@ -82,6 +85,7 @@ final readonly class BillingDetails
     public function applyTo(Person $person): void
     {
         $person->fill([
+            'billing_name' => $this->name,
             'billing_street' => $this->address?->street,
             'billing_building_number' => $this->address?->buildingNumber,
             'billing_city' => $this->address?->city,
@@ -95,11 +99,11 @@ final readonly class BillingDetails
     /**
      * Hodnoty polí k přesnému porovnání; adresa po částech, ať „01100“ a „1100“ nejsou totéž.
      *
-     * @return array{address: list<string|null>|null, ico: string|null, dic: string|null}
+     * @return array{name: string|null, address: list<string|null>|null, ico: string|null, dic: string|null}
      */
     private function values(): array
     {
-        return ['address' => $this->address === null ? null : self::parts($this->address), 'ico' => $this->ico, 'dic' => $this->dic];
+        return ['name' => $this->name, 'address' => $this->address === null ? null : self::parts($this->address), 'ico' => $this->ico, 'dic' => $this->dic];
     }
 
     /** @return list<string|null> */

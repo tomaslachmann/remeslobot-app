@@ -30,7 +30,7 @@ use Tests\Support\Rules;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | dohoda s oblastí, bez oblasti, `area: null` | uloží se s oblastí, bez ní, bez ní |
+ * | dohoda s oblastí, bez oblasti, `topic: null` | uloží se s oblastí, bez ní, bez ní |
  * | neznámá oblast, klíč navíc, `forbids` není ano/ne | `invalid_rule_params`, nic |
  * | člověk: jen oblast peněz | zakáže zprávu o penězích a zprávu bez známé oblasti; termín ne |
  * | firma „nikdy nezahajuj“ a člověk „o ostatních zprávách piš“ | ostatní zprávy projdou, termín a neznámá oblast ne |
@@ -53,10 +53,10 @@ it('dohoda s oblastí i bez ní se uloží; oblast null je dohoda bez oblasti', 
 
     expect(json_decode(Rules::stored($a, $id)['params'], true))->toEqual($stored);
 })->with([
-    'oblast zpráv' => [['forbids' => true, 'area' => 'messages'], ['forbids' => true, 'area' => 'messages']],
-    'oblast peněz' => [['area' => 'money', 'forbids' => false], ['forbids' => false, 'area' => 'money']],
+    'oblast zpráv' => [['forbids' => true, 'topic' => 'messages'], ['forbids' => true, 'topic' => 'messages']],
+    'oblast peněz' => [['topic' => 'money', 'forbids' => false], ['forbids' => false, 'topic' => 'money']],
     'bez oblasti' => [['forbids' => true], ['forbids' => true]],
-    'oblast null' => [['forbids' => true, 'area' => null], ['forbids' => true]],
+    'oblast null' => [['forbids' => true, 'topic' => null], ['forbids' => true]],
 ]);
 
 it('neplatné parametry odmítne a nic nezapíše', function (array $params) {
@@ -68,17 +68,17 @@ it('neplatné parametry odmítne a nic nezapíše', function (array $params) {
         ->and($result->data['code'] ?? null)->toBe('invalid_rule_params')
         ->and(Rules::inEffect($a, 'never_initiate', Rules::customer((string) Str::uuid7())))->toBeNull();
 })->with([
-    'neznámá oblast' => [['forbids' => true, 'area' => 'reviews']],
-    'oblast není text' => [['forbids' => true, 'area' => ['messages']]],
-    'klíč navíc' => [['forbids' => true, 'area' => 'messages', 'channel' => 'sms']],
-    'forbids není ano/ne' => [['forbids' => 'yes', 'area' => 'messages']],
-    'bez forbids' => [['area' => 'messages']],
+    'neznámá oblast' => [['forbids' => true, 'topic' => 'reviews']],
+    'oblast není text' => [['forbids' => true, 'topic' => ['messages']]],
+    'klíč navíc' => [['forbids' => true, 'topic' => 'messages', 'channel' => 'sms']],
+    'forbids není ano/ne' => [['forbids' => 'yes', 'topic' => 'messages']],
+    'bez forbids' => [['topic' => 'messages']],
 ]);
 
 it('dohoda člověka jen pro oblast peněz zakáže zprávu o penězích a zprávu bez známé oblasti', function () {
     $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '777123456');
-    Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš o penězích.', ['forbids' => true, 'area' => 'money']);
+    Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš o penězích.', ['forbids' => true, 'topic' => 'money']);
 
     expect(forbiddingSentence($a, $novak, 'money'))->toBe('Panu Novákovi sama nepiš o penězích.')
         ->and(forbiddingSentence($a, $novak, null))->toBe('Panu Novákovi sama nepiš o penězích.')
@@ -91,7 +91,7 @@ it('konkrétnější dohoda jiné oblasti obecnější zákaz nezruší', functi
     $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '777123456');
     Rules::agree($a, 'never_initiate', 'company', null, 'Zákazníkům sama nikdy nepiš.', ['forbids' => true]);
-    Rules::agree($a, 'never_initiate', 'person', $novak, 'Novákovi ostatní zprávy klidně posílej.', ['forbids' => false, 'area' => 'messages']);
+    Rules::agree($a, 'never_initiate', 'person', $novak, 'Novákovi ostatní zprávy klidně posílej.', ['forbids' => false, 'topic' => 'messages']);
 
     expect(forbiddingSentence($a, $novak, 'messages'))->toBeNull()
         ->and(forbiddingSentence($a, $novak, 'appointments'))->toBe('Zákazníkům sama nikdy nepiš.')
@@ -145,7 +145,7 @@ it('oblasti dohody jsou z registru oblastí zpráv: nová oblast se dá zakázat
     $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '+420777123456');
 
-    $agreed = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš o záruce.', ['forbids' => true, 'area' => 'warranty']);
+    $agreed = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš o záruce.', ['forbids' => true, 'topic' => 'warranty']);
 
     expect(Rules::id($agreed))->toBeString()
         ->and(forbiddingSentence($a, $novak, 'warranty'))->toBe('Panu Novákovi sama nepiš o záruce.')

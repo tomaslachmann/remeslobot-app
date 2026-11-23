@@ -18,10 +18,13 @@ use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\CreditNotes\CreditNoteContent;
 use App\Domain\Documents\CreditNotes\InvoiceCredits;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\Issuance;
 use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Support\Json\CanonicalJson;
+use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 
 /**
@@ -39,8 +42,9 @@ use Carbon\CarbonImmutable;
  *
  * Koncept faktury se dobropisem neopravuje: koncept dobropisu jde založit jen k vystavené faktuře
  * (`CreateDocumentDraft`, `invalid_original`).
- * TODO(#54): návrh dobropisu ke schválení s podpisem (karta), zpráva zákazníkovi a dobropis z věty řemeslníka
- * („U Svobody jsem účtoval o hodinu víc“) jsou část B.
+ * Ke schválení s podpisem ho nabízí karta `issue_credit_note` ({@see self::fromApproved()}): podepsaná je pak zpráva
+ * souhlasu s kartou, jinak obsah akce ({@see self::direct()}); zvenku jinou zprávu předat nejde.
+ * TODO(#54): dobropis z věty řemeslníka („U Svobody jsem účtoval o hodinu víc“) a zpráva zákazníkovi jsou B2 a B3.
  * TODO(#487): do kontroly účetní se vystavení nespouští na skutečných dokladech.
  * TODO(#296): důvod opravy je volný text řemeslníka a může nést osobní údaje zákazníka; ve vstupu akce
  * (`action_invocations.input`) ho výmaz člověka musí redigovat. Na dokladu zůstává (archivace § 35 ZDPH).
@@ -56,14 +60,37 @@ final readonly class IssueCreditNote implements AlwaysConfirm, ConcernsCustomer,
      * @param  string  $reason  důvod opravy (§ 45 ZDPH), jak ho řemeslník zadal; zapečetí se s dokladem
      * @param  int  $dueDays  lhůta splatnosti ve dnech od dne vystavení
      */
-    public function __construct(
+    private function __construct(
         public string $documentId,
         public int $expectedVersion,
         public array $corrections,
         public int $payable,
         public string $reason,
         public int $dueDays = PaymentTerms::DEFAULT_DUE_DAYS,
+        public ?string $approvedMessage = null,
     ) {}
+
+    /**
+     * Přímé vystavení: zařízení podepisuje obsah akce.
+     *
+     * @param  list<Correction>  $corrections
+     */
+    public static function direct(string $documentId, int $expectedVersion, array $corrections, int $payable, string $reason, int $dueDays = PaymentTerms::DEFAULT_DUE_DAYS): self
+    {
+        return new self($documentId, $expectedVersion, $corrections, $payable, $reason, $dueDays);
+    }
+
+    /**
+     * Vystavení ze schválené karty `issue_credit_note`: vstup i podepsaná zpráva jsou z téhož návrhu, takže souhlas
+     * nejde přenést na jiný dobropis. Vstup ověřil modul příkazu při vzniku karty.
+     */
+    public static function fromApproved(ApprovedCommand $command): self
+    {
+        /** @var array{document_id: string, expected_version: int, corrections: list<Correction>, payable: int, reason: string, due_days: int} $input */
+        $input = $command->input;
+
+        return new self($input['document_id'], $input['expected_version'], $input['corrections'], $input['payable'], $input['reason'], $input['due_days'], $command->signedMessage());
+    }
 
     public function customerId(): string
     {
@@ -75,6 +102,26 @@ final readonly class IssueCreditNote implements AlwaysConfirm, ConcernsCustomer,
     {
         $document = LockedAggregate::find(Document::class, $this->documentId);
         AggregateVersion::expect($document, $this->expectedVersion);
+        // Jeden okamžik vystavení pro den opravy i rok řady; sloupec `issued_at` drží celé sekundy.
+        $issuedAt = CarbonImmutable::instance(now())->startOfSecond();
+        [$invoice, $content] = self::prepared($document, $this->corrections, $this->payable, $this->reason, $this->dueDays, Company::current()->timezone->localDate($issuedAt));
+        $issued = Issuance::issue($context, $document, $content, $issuedAt);
+
+        return [...$issued, 'invoice_outstanding' => DocumentBilling::outstanding($invoice)];
+    }
+
+    /**
+     * Obsah dobropisu z konceptu `$document` po všech kontrolách vystavení, ještě bez čísla: koncept opravného
+     * dokladu, opravy v mezích faktury, důvod opravy a částka k úhradě, kterou řemeslník viděl. Zamkne dobropisy
+     * faktury do konce transakce. Stejně ho ověří karta `issue_credit_note` při vzniku.
+     *
+     * @param  list<Correction>  $corrections
+     * @return array{Document, DocumentContent} opravovaná faktura a obsah dobropisu
+     *
+     * @throws Rejection
+     */
+    public static function prepared(Document $document, array $corrections, int $payable, string $reason, int $dueDays, LocalDate $day): array
+    {
         if ($document->state !== Document::DRAFT) {
             throw new Rejection('document_already_issued', 'Doklad už je vystavený.');
         }
@@ -84,16 +131,12 @@ final readonly class IssueCreditNote implements AlwaysConfirm, ConcernsCustomer,
         }
         $invoice = AggregateLookup::find(Document::class, $document->original_document_id);
         InvoiceCredits::lock($invoice);
-
-        // Jeden okamžik vystavení pro den opravy i rok řady; sloupec `issued_at` drží celé sekundy.
-        $issuedAt = CarbonImmutable::instance(now())->startOfSecond();
-        $content = CreditNoteContent::of($invoice, $this->corrections, $this->reason, $this->dueDays, Company::current()->timezone->localDate($issuedAt));
-        if ($content->totals->payable !== $this->payable) {
+        $content = CreditNoteContent::of($invoice, $corrections, $reason, $dueDays, $day);
+        if ($content->totals->payable !== $payable) {
             throw new Rejection('total_changed', 'Částka dobropisu se od náhledu změnila. Podívej se na něj znovu.', ['payable' => $content->totals->payable]);
         }
-        $issued = Issuance::issue($context, $document, $content, $issuedAt);
 
-        return [...$issued, 'invoice_outstanding' => DocumentBilling::outstanding($invoice)];
+        return [$invoice, $content];
     }
 
     /**
@@ -103,6 +146,9 @@ final readonly class IssueCreditNote implements AlwaysConfirm, ConcernsCustomer,
      */
     public function signedMessage(Actor $actor): string
     {
+        if ($this->approvedMessage !== null) {
+            return $this->approvedMessage;
+        }
         $corrections = $this->corrections;
         usort($corrections, fn (array $a, array $b) => $a['line'] <=> $b['line']);
 

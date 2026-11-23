@@ -148,7 +148,7 @@ it('ISDOC dobropisu nese důvod opravy v poznámce hlavičky (§ 45 ZDPH), faktu
     $company = Companies::create('Hájek');
     $invoice = CreditNotes::invoice($company);
     $credit = CreditNotes::draft($company, $invoice);
-    expect(CreditNotes::run($company, new IssueCreditNote($credit, 1, [CreditNotes::quantity(2, '1')], -65000, ' Účtováno o <hodinu> víc. '))->ok())->toBeTrue();
+    expect(CreditNotes::run($company, IssueCreditNote::direct($credit, 1, [CreditNotes::quantity(2, '1')], -65000, ' Účtováno o <hodinu> víc. '))->ok())->toBeTrue();
     $xml = isdoc($company, DocumentDrafts::load($company, $credit));
 
     expect(validIsdoc($xml))->toBeTrue()
@@ -163,7 +163,7 @@ it('ISDOC dobropisu s poznámkou DPH: důvod opravy na vlastním řádku a pozn�
     GoldenDocuments::billedBuyer($company, $invoice);
     GoldenDocuments::issue($company, $invoice, GoldenTotals::all()['reverse-charge-92e']['input']);
     $credit = CreditNotes::draft($company, $invoice);
-    expect(CreditNotes::run($company, new IssueCreditNote($credit, 1, [CreditNotes::quantity(1, '1')], -35000, 'Reklamace dlažby'))->ok())->toBeTrue();
+    expect(CreditNotes::run($company, IssueCreditNote::direct($credit, 1, [CreditNotes::quantity(1, '1')], -35000, 'Reklamace dlažby'))->ok())->toBeTrue();
     $xml = isdoc($company, DocumentDrafts::load($company, $credit));
 
     expect(validIsdoc($xml))->toBeTrue()

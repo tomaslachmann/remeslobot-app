@@ -89,7 +89,7 @@ it('dobropis sám úhradu nemá: stav nic, zbývá 0 a platbu k němu nejde zaps
     expect(creditBillingOf($company, $invoice))->toBe([1513000, BillingState::Payable])
         ->and(creditBillingOf($company, $credit))->toBe([0, BillingState::None]);
 
-    CreditNotes::run($company, new IssueCreditNote($credit, 1, [CreditNotes::quantity(2, '1')], -65000, CreditNotes::REASON));
+    CreditNotes::run($company, IssueCreditNote::direct($credit, 1, [CreditNotes::quantity(2, '1')], -65000, CreditNotes::REASON));
 
     expect(creditBillingOf($company, $credit))->toBe([0, BillingState::None])
         ->and(creditBillingPay($company, $owner, $credit)->rejectionCode(''))->toBe('nothing_to_pay')

@@ -2,10 +2,11 @@
 
 namespace App\Domain\People\Actions;
 
-use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\ExpectsVersion;
+use App\Domain\Actions\ForgettableInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
@@ -18,23 +19,25 @@ use App\Domain\People\PersonCustomer;
 /**
  * Zapíše fakturační údaje člověka pro doklady (#48, rozhodnutí zakladatele 23. 11. 2026): adresu, IČO a DIČ.
  * Údaje celé nahradí, takže chybějící údaj smaže i dřívější hodnotu (jako u údajů firmy); stejné údaje
- * znovu nic nezapíšou. Odmítnutí: `invalid_ico`, `invalid_vat_id`, `invalid_country`, `person_merged`.
+ * znovu nic nezapíšou. Proto nese verzi člověka, kterou volající viděl: zastaralý návrh Báry novější zápis
+ * nepřepíše, skončí konfliktem. Odmítnutí: `invalid_ico`, `invalid_vat_id`, `invalid_country`, `person_merged`.
  *
  * Zapisuje je řemeslník, Bára jen s potvrzením, dokud jí řemeslník oblast nepovolí ({@see ConfirmUntilGranted}).
  * Zákazník je nemění v portálu ani v rozhovoru ({@see CustomerNever}). Otevřená hrana: jestli je smí
  * opravit zákazník sám, zatím nikdo nerozhodl.
  *
  * TODO(#48): krok 4 (Bára se doptá, firmu dohledá v ARES) tuto akci zavolá z nástroje Báry.
- * TODO(#296): vstup příkazu (`action_invocations.input`) nese adresu, IČO a DIČ; výmaz člověka je musí
- * smazat i tam, nejen ve sloupcích `persons`.
+ * Vstup příkazu (`action_invocations.input`) nese adresu, IČO a DIČ, proto akce nese {@see ForgettableInput}.
+ * TODO(#296): výmaz člověka ho vyprázdní přes `InvocationInput` (modul výmazu zatím není).
  */
-final readonly class SetPersonBillingDetails implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever
+final readonly class SetPersonBillingDetails implements ConcernsCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, ForgettableInput
 {
     public function __construct(
         public string $personId,
         public ?BusinessAddress $address,
         public ?string $ico,
         public ?string $dic,
+        public int $expectedVersion,
     ) {}
 
     public function customerId(): string
@@ -45,13 +48,14 @@ final readonly class SetPersonBillingDetails implements Action, ConcernsCustomer
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
-        $details = BillingDetails::told($this->address, $this->ico, $this->dic);
         $person = UnmergedPerson::lock($this->personId);
+        AggregateVersion::expect($person, $this->expectedVersion);
+        $details = BillingDetails::told($this->address, $this->ico, $this->dic);
         $changed = $details->changedFields(BillingDetails::of($person));
 
         if ($changed !== []) {
             $details->applyTo($person);
-            AggregateVersion::advance($person, $person->version);
+            AggregateVersion::advance($person, $this->expectedVersion);
             $person->save();
             foreach ($changed as $field) {
                 $context->record(PersonBillingDetailsChanged::class, $person->id, ['field' => $field]);

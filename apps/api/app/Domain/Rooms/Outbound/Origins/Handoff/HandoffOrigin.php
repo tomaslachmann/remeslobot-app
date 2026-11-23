@@ -39,6 +39,12 @@ final readonly class HandoffOrigin implements MessageOrigin
         return true;
     }
 
+    /** Předání řemeslníkovi odpovídá na rozhovor zákazníka, nezahajuje ho. */
+    public function stoppedByAgreement(): bool
+    {
+        return false;
+    }
+
     public function greets(): bool
     {
         return false;

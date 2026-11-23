@@ -28,7 +28,7 @@ use Carbon\CarbonImmutable;
  * Vystaví koncept dobropisu k vystavené faktuře (CONTEXT: Dobropis; ADR 0003, #54): položky jsou zrcadlo
  * opravovaných položek faktury se zápornými částkami ({@see CreditNoteContent}), číslo z vlastní řady dobropisů,
  * snímek a pečeť dává {@see Issuance} stejně jako u faktury. Faktura se nemění; co po opravě zbývá zaplatit (platby
- * i dobropisy), vrátí akce v `invoice_payable` podle {@see DocumentBilling::outstanding()}.
+ * i dobropisy), vrátí akce v `invoice_outstanding` podle {@see DocumentBilling::outstanding()}.
  *
  * Dobropis vrací peníze zákazníkovi, proto vždy potvrzení a podpis zařízení a povolení oblasti podpis nenahradí
  * (#275, review #509: nikdy `GrantReplacesSignature`). Řemeslník podepisuje opravy, důvod opravy, lhůtu a částku
@@ -93,7 +93,7 @@ final readonly class IssueCreditNote implements AlwaysConfirm, ConcernsCustomer,
         }
         $issued = Issuance::issue($context, $document, $content, $issuedAt);
 
-        return [...$issued, 'invoice_payable' => DocumentBilling::outstanding($invoice)];
+        return [...$issued, 'invoice_outstanding' => DocumentBilling::outstanding($invoice)];
     }
 
     /**

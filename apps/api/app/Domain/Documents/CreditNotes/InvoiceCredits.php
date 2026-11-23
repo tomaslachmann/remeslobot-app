@@ -20,7 +20,7 @@ use LogicException;
  */
 final class InvoiceCredits
 {
-    private const string LOCK = 'invoice_credits';
+    public const string LOCK = 'invoice_credits';
 
     /**
      * Vystavení dobropisů téže faktury jdou za sebou do konce transakce, takže každé vidí dobropisy předchozích

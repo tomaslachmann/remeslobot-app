@@ -15,6 +15,7 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Seal\SealChain;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Companies;
@@ -178,13 +179,28 @@ it('sazba je ze dne plnění faktury, ne z dneška: snížená 15 % z roku 2023'
         ->and($credit->taxable_date)->toBe((string) $company->today());
 });
 
-it('oprava částkou je paušál −1 se sazbou položky', function () {
+it('oprava částkou je paušál −1 s názvem a sazbou položky, i u položky v hodinách', function () {
     $company = Companies::create('Hájek');
     $invoice = CreditNotes::invoice($company);
 
-    $result = CreditNotes::issue($company, $invoice, [CreditNotes::amount(1, 100000)], -100000);
+    $result = CreditNotes::issue($company, $invoice, [CreditNotes::amount(2, 30000)], -30000);
 
-    expect(creditLines($company, (string) $result->data['document_id']))->toBe([['name' => 'Pokládka podlahy', 'quantity' => '-1.000', 'unit' => 'lump_sum', 'unit_price' => 100000, 'vat_mode' => 'non_payer', 'vat_rate_bp' => 0]]);
+    expect(creditLines($company, (string) $result->data['document_id']))->toBe([['name' => 'Práce', 'quantity' => '-1.000', 'unit' => 'lump_sum', 'unit_price' => 30000, 'vat_mode' => 'non_payer', 'vat_rate_bp' => 0]]);
+});
+
+it('sazba je zapečetěná na faktuře: pozdější změna tabulky sazeb dobropis nezmění', function () {
+    $company = Companies::create('Hájek');
+    $invoice = CreditNotes::invoice($company, GoldenTotals::all()['rate-change-before']['input']);
+    $rates = DB::connection(Connections::OWNER)->table('vat_rates')->where('code', 'reduced')->where('valid_during', '[2013-01-01,2024-01-01)');
+    $rates->update(['rate_bp' => 1400]);
+    try {
+        $result = CreditNotes::issue($company, $invoice, [CreditNotes::quantity(1, '1')], -11500);
+    } finally {
+        $rates->update(['rate_bp' => 1500]);
+    }
+
+    expect($result->ok())->toBeTrue()
+        ->and(creditLines($company, (string) $result->data['document_id'])[0]['vat_rate_bp'])->toBe(1500);
 });
 
 it('platba dobropisu: způsob platby a účet faktury, splatnost ze lhůty dobropisu', function (string $method, ?array $account, int $payable) {

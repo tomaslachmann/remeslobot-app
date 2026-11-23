@@ -21,8 +21,8 @@ use LogicException;
  * částka (`amount`: sleva z položky jako paušál). Položka dobropisu nese název, režim, kód a sazbu DPH opravované
  * položky, peníze počítá jen {@see DocumentTotals}.
  *
- * Sazba se vybírá ke dni plnění opravované faktury (§ 42 odst. 7 písm. a ZDPH), ne ke dni dobropisu; dobropis
- * sám má den plnění `$taxableDate` (den opravy). Základ ceny je faktury. Způsob platby a účet dodavatele jsou
+ * Sazba je ta, kterou položka faktury zapečetila ke dni plnění faktury (§ 42 odst. 7 písm. a ZDPH), ne sazba ke
+ * dni dobropisu; dobropis sám má den plnění `$taxableDate` (den opravy). Základ ceny je faktury. Způsob platby a účet dodavatele jsou
  * faktury, lhůta je vstup.
  *
  * @phpstan-import-type ContentLine from DocumentContent
@@ -35,7 +35,7 @@ final class CreditNoteContent
      * @param  Document  $invoice  vystavená faktura, kterou dobropis opravuje
      * @param  list<Correction>  $corrections  `line` je pořadí položky na faktuře (od 1); vyplněné je právě jedno z `quantity` a `amount`
      *
-     * @throws Rejection `invalid_correction`, `correction_exceeds_line`, `vat_rate_not_found`, `invalid_due_term`
+     * @throws Rejection `invalid_correction`, `correction_exceeds_line`, `invalid_due_term`
      */
     public static function of(Document $invoice, array $corrections, int $dueDays, LocalDate $taxableDate): DocumentContent
     {
@@ -70,22 +70,36 @@ final class CreditNoteContent
             ];
         }
         $method = PaymentMethod::from($invoice->payment_method);
+        $invoiceDay = LocalDate::fromString($invoice->taxable_date);
         $totals = DocumentTotals::compute(
             array_map(fn (array $line) => new LineItem($line['quantity'], $line['unit_price'], $line['vat_mode'], $line['vat_code']), $lines),
             $invoice->price_basis,
-            LocalDate::fromString($invoice->taxable_date),
+            $invoiceDay,
             $method,
-            VatRateSchedule::fromTable(),
+            self::sealedRates($lines, $invoiceDay),
         );
-        foreach ($totals->lines as $index => $computed) {
-            if ($computed['vat_rate_bp'] !== $lines[$index]['vat_rate_bp']) {
-                throw new LogicException('Sazba ke dni plnění faktury nesedí se sazbou její položky.');
-            }
-        }
         /** @var array{number: string, iban: string}|null $account */
         $account = $invoice->supplier_snapshot['bank_account'] ?? null;
 
         return new DocumentContent($lines, $totals, $invoice->price_basis, $taxableDate, new PaymentTerms($method, $dueDays, $account));
+    }
+
+    /**
+     * Sazby zapečetěné na položkách faktury, platné jen v její den plnění: dobropis vrací daň v sazbě, kterou faktura
+     * účtovala, i kdyby se tabulka sazeb později změnila.
+     *
+     * @param  list<ContentLine>  $lines
+     */
+    private static function sealedRates(array $lines, LocalDate $invoiceDay): VatRateSchedule
+    {
+        $rates = [];
+        foreach ($lines as $line) {
+            if ($line['vat_code'] !== null) {
+                $rates[] = ['code' => $line['vat_code'], 'rate_bp' => $line['vat_rate_bp'], 'valid_from' => (string) $invoiceDay, 'valid_until' => (string) $invoiceDay->next()];
+            }
+        }
+
+        return new VatRateSchedule($rates);
     }
 
     /**

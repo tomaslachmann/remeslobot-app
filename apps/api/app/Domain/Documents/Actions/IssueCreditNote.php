@@ -19,7 +19,6 @@ use App\Domain\Documents\CreditNotes\InvoiceCredits;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\Issuance;
 use App\Domain\Documents\Issuance\PaymentTerms;
-use App\Domain\Documents\Types\DocumentTypes;
 use App\Domain\Jobs\JobCustomer;
 use App\Support\Json\CanonicalJson;
 use Carbon\CarbonImmutable;
@@ -71,7 +70,8 @@ final readonly class IssueCreditNote implements AlwaysConfirm, ConcernsCustomer,
         if ($document->state !== Document::DRAFT) {
             throw new Rejection('document_already_issued', 'Doklad už je vystavený.');
         }
-        if (app(DocumentTypes::class)->get($document->doc_type)->corrects() === null || $document->original_document_id === null) {
+        // Opravovaný doklad má jen typ, který něco opravuje (`DocumentType::corrects()`, hlídá `CreateDocumentDraft`).
+        if ($document->original_document_id === null) {
             throw new Rejection('not_corrective_document', 'Takhle jde vystavit jen doklad, který opravuje jiný doklad.');
         }
         $invoice = AggregateLookup::find(Document::class, $document->original_document_id);

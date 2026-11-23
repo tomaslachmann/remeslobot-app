@@ -24,7 +24,8 @@ use LogicException;
  * a pečeť. Volá ho akce vystavení ve své transakci s konceptem zamčeným pro úpravu; podle typu dokladu se
  * nevětví, takže ho použije i akce jiného typu dokladu.
  *
- * Pořadí je pevné: strany dokladu a jejich povinné údaje ({@see RequiredDetails}), položky, číslo z řady typu
+ * Pořadí je pevné: strany dokladu a jejich povinné údaje ({@see RequiredDetails}), zaokrouhlení částky k úhradě
+ * podle typu dokladu (`DocumentType::payableFits()`), položky, číslo z řady typu
  * a roku pod `FOR UPDATE`, zámek řetězu pečetí firmy, pečeť a jediný
  * zápis, kterým se koncept stane vystaveným dokladem. Odmítnutí kdekoli po cestě vrátí celou transakci i s posunem
  * řady, takže číslo nepropadne. Po tom zápisu už databáze žádnou změnu dokladu ani položek nedovolí.
@@ -43,6 +44,7 @@ final class Issuance
      *
      * @throws Rejection `document_already_issued`, `invalid_price_basis`, povinné údaje stran z {@see RequiredDetails},
      *                   `number_series_exhausted`
+     * @throws LogicException když částka k úhradě neodpovídá zaokrouhlení typu dokladu
      */
     public static function issue(ActionContext $context, Document $document, DocumentContent $content, CarbonImmutable $issuedAt): array
     {
@@ -62,9 +64,13 @@ final class Issuance
         $supplier = Parties::supplier($company, $content->payment->bankAccount);
         $buyer = Parties::buyer($document->job_id);
         RequiredDetails::check($supplier, $buyer, $content->lines);
+        $type = app(DocumentTypes::class)->get($document->doc_type);
+        if (! $type->payableFits($content->totals->total, $content->totals->payable, $content->payment->method)) {
+            throw new LogicException('Částka k úhradě neodpovídá zaokrouhlení typu dokladu.');
+        }
         self::writeLines($document, $content);
 
-        $taken = NumberSeries::take(app(DocumentTypes::class)->get($document->doc_type), $year);
+        $taken = NumberSeries::take($type, $year);
         TransactionLock::acquire(Seal::LOCK, $document->company_id);
         [$lastNo, $lastHash] = Seal::last();
         $snapshot = [

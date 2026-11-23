@@ -14,7 +14,7 @@ use App\Domain\Dictation\Dictation;
 use App\Domain\Dictation\Preview\Totals;
 use App\Domain\Dictation\Preview\TotalsPreview;
 use App\Domain\Documents\Totals\ComputedTotals;
-use App\Domain\Documents\Totals\ExactAmount;
+use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\PriceList\Check\PreviewedPrice;
 use App\Domain\PriceList\Check\PriceListCheck;
 use App\Domain\Units\Unit;
@@ -46,16 +46,13 @@ final readonly class DocumentContent
      *
      * @throws LogicException když součty nejsou spočítané se způsobem platby z `$payment`: zapečetil by se
      *                        bezhotovostní doklad se zaokrouhlením hotovosti nebo hotovostní s haléři k úhradě.
-     *                        Zaokrouhlení je menší než jednotka platby; u dokladu je nejvýš polovina, u dobropisu
-     *                        jako rozdílu dvou zaokrouhlení (`DocumentTotals::correction()`) až skoro celá jednotka.
-     *                        TODO(#54): přísnou rovnost pro fakturu (k úhradě = součet zaokrouhlený na jednotku)
-     *                        vrátí schopnost typu dokladu v navazujícím PR (review #1411, L2).
+     *                        Obecná mez je {@see PaymentMethod::fitsRounding()}; přesné zaokrouhlení podle typu
+     *                        dokladu hlídá `Issuance` (`DocumentType::payableFits()`).
      * @throws Rejection když je částka mimo rozsah (`ExactAmount`)
      */
     public function __construct(public array $lines, public ComputedTotals $totals, public string $priceBasis, public LocalDate $taxableDate, public PaymentTerms $payment, public ?string $correctionReason = null)
     {
-        $unit = $payment->method->roundingUnit();
-        if ($totals->payable % $unit !== 0 || abs(ExactAmount::subtract($totals->payable, $totals->total)) >= $unit) {
+        if (! $payment->method->fitsRounding($totals->total, $totals->payable)) {
             throw new LogicException('Součty dokladu nejsou spočítané se způsobem platby dokladu.');
         }
     }

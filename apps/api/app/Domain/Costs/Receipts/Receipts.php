@@ -11,6 +11,7 @@ use App\Domain\Company\CompanyRoles;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Domain\Costs\CostLookup;
 use App\Domain\Files\Files;
+use App\Domain\Files\StoredFiles;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
 use App\Support\Tenancy\CompanyContext;
@@ -25,14 +26,12 @@ use LogicException;
  * Náklady vidí jen vlastník (zakladatel 23. 11. 2026, #505): kdo jím není, model ani nezavolá.
  * Fotku, ke které už náklad je, model znovu nečte.
  *
- * TODO(#504 část B): nástroj tahu, který fotku z rozhovoru předá sem a na nejasné se zeptá přes
- * `ask_for_decision`; fotky do tahu dnes nechodí.
- * TODO(#504 část B): fotka čerstvě z rozhovoru může být ještě ve kontrole virů a `Files::image` pak
- * dá 404 jako cizí soubor; nástroj tahu potřebuje stav „ještě se kontroluje“.
- * TODO(#504 část B): čtení účtenky není v registru degradací stropu útraty (`Degradations`);
- * rozhodnout, jestli nad tvrdým stropem běží.
+ * Fotku z rozhovoru sem předá nástroj tahu `read_receipt`. Fotka čerstvě z rozhovoru může být ještě
+ * v kontrole virů: čtení ji do té doby nevydá, výsledek pak řekne „ještě se kontroluje“ ({@see self::SCANNING}).
+ * Na nejasné údaje se Bára doptá a náklad upřesní nástrojem `clarify_cost`.
  *
- * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>}
+ * @phpstan-type ReceiptCost array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>, job_title: ?string, open_jobs?: list<array{id: string, title: string}>}
+ * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost, job_kept?: bool}
  */
 final readonly class Receipts
 {
@@ -48,6 +47,8 @@ final readonly class Receipts
 
     public const string OWNER_REQUIRED = 'owner_required';
 
+    public const string SCANNING = 'scanning';
+
     /** Víc otevřených zakázek by jen plnilo kontext; nejasnou zakázku se Bára doptá. */
     private const int OPEN_JOBS_LIMIT = 30;
 
@@ -60,30 +61,34 @@ final readonly class Receipts
     ) {}
 
     /**
+     * @param  string|null  $jobId  zakázka, kterou řekl řemeslník (ověřená ve firmě); přebije přiřazení modelu
      * @return ReceiptOutcome
      *
      * @throws ModelNotFoundException cizí, neexistující nebo nečistý soubor (404)
      */
-    public function read(Actor $actor, string $fileId): array
+    public function read(Actor $actor, string $fileId, ?string $jobId = null): array
     {
         $company = $actor->companyId ?? throw new LogicException('Účtenku čte jen firemní aktér.');
         if (! CompanyContext::run($company, fn (): bool => CompanyRoles::ownerActs($actor))) {
             return ['status' => self::OWNER_REQUIRED];
         }
+        if (CompanyContext::run($company, fn (): bool => StoredFiles::awaitsScan($fileId))) {
+            return ['status' => self::SCANNING];
+        }
         $photo = $this->files->image($actor, $fileId);
         $existing = CompanyContext::run($company, fn (): ?string => CostLookup::ofFile($actor, $fileId));
         if ($existing !== null) {
-            return ['status' => self::EXISTS, 'cost_id' => $existing];
+            return $this->exists($actor, $existing, $jobId);
         }
         if ($photo === null) {
             return ['status' => self::UNSUPPORTED_IMAGE];
         }
 
-        return $this->record($actor, $company, $fileId, $photo);
+        return $this->record($actor, $company, $fileId, $photo, $jobId);
     }
 
     /** @return ReceiptOutcome */
-    private function record(Actor $actor, string $company, string $fileId, Image $photo): array
+    private function record(Actor $actor, string $company, string $fileId, Image $photo, ?string $jobId): array
     {
         $context = CompanyContext::run($company, fn (): array => $this->context($actor->id ?? ''));
         $reading = CompanyContext::actingFor($company, fn (): ?ReceiptReading => $this->reader->read($photo, $context));
@@ -93,6 +98,7 @@ final readonly class Receipts
         if (! $reading->isReceipt) {
             return ['status' => self::NOT_A_RECEIPT];
         }
+        $reading = $jobId === null ? $reading : $reading->forJob($jobId);
         $result = $this->actions->run($actor, $reading->toCost($fileId), "receipt:{$fileId}");
         $id = $result->data['cost_id'] ?? null;
         $code = $result->data['code'] ?? $result->outcome->value;
@@ -101,10 +107,47 @@ final readonly class Receipts
         }
         if (! $result->ok()) {
             // Souběžné přečtení téže fotky: náklad už zapsal druhý běh (`cost_exists` nese jeho ID).
-            return ['status' => self::EXISTS, 'cost_id' => $id];
+            return $this->exists($actor, $id, $jobId);
         }
 
-        return ['status' => self::RECORDED, 'cost_id' => $id, 'unclear' => $reading->unclear];
+        return ['status' => self::RECORDED, 'cost_id' => $id, 'unclear' => $reading->unclear, 'cost' => $this->cost($actor, $id)];
+    }
+
+    /**
+     * Účtenka už zapsaná je. Zakázku od řemeslníka (`$jobId`) tu nezapíše: nejasnou doplní `clarify_cost`,
+     * jistou na jinou přeřadit zatím nejde. `job_kept` řekne Báře, že se zakázka nezměnila; když řemeslník řekl
+     * tutéž zakázku, která na nákladu už je, nic se nemění a výsledek o tom nemluví.
+     *
+     * TODO(#505): přeřazení jistě přečtené zakázky na jinou.
+     *
+     * @return ReceiptOutcome
+     */
+    private function exists(Actor $actor, string $costId, ?string $jobId): array
+    {
+        $cost = $this->cost($actor, $costId);
+
+        return ['status' => self::EXISTS, 'cost_id' => $costId, 'cost' => $cost, ...($jobId === null || $jobId === $cost['job_id'] ? [] : ['job_kept' => true])];
+    }
+
+    /**
+     * Zapsané údaje nákladu a název jeho zakázky, aby Bára řekla, kam účtenku přiřadila (i po upřesnění).
+     *
+     * @return ReceiptCost
+     */
+    public function cost(Actor $actor, string $costId): array
+    {
+        $company = $actor->companyId ?? throw new LogicException('Náklad čte jen firemní aktér.');
+
+        return CompanyContext::run($company, function () use ($actor, $costId): array {
+            $cost = CostLookup::details($actor, $costId);
+            $title = $cost['job_id'] === null ? null : Job::query()->whereKey($cost['job_id'])->value('title');
+            // Nejasnou zakázku Bára nabídne z otevřených zakázek a vybranou pošle `clarify_cost` jako job_id (#504 B2).
+            $offer = in_array('job', $cost['unclear'], true)
+                ? array_map(fn (Job $job): array => ['id' => $job->id, 'title' => $job->title], $this->jobs->open(self::OPEN_JOBS_LIMIT))
+                : [];
+
+            return [...$cost, 'job_title' => is_string($title) ? $title : null, ...($offer === [] ? [] : ['open_jobs' => $offer])];
+        });
     }
 
     /**

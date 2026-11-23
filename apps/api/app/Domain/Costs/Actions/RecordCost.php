@@ -68,21 +68,7 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
         CompanyRoles::requireOwner($context);
         $this->assertUnclear();
         $supplier = $this->supplier === null ? null : trim($this->supplier);
-        if (! self::acceptsSupplier($supplier)) {
-            throw new Rejection('invalid_supplier', 'Dodavatel potřebuje název s písmenem nebo číslicí, nejvýš na '.self::SUPPLIER_LIMIT.' znaků.');
-        }
-        if (! self::acceptsDate($this->purchasedOn, Company::current()->today())) {
-            throw new Rejection('invalid_date', 'Datum nákupu musí být platný den ve tvaru RRRR-MM-DD a nejpozději dnes.');
-        }
-        if (! self::acceptsCurrency($this->currency)) {
-            throw new Rejection('invalid_currency', 'Měna musí být třípísmenný kód ISO 4217.');
-        }
-        if (! self::acceptsAmounts($this->total, $this->vatAmount)) {
-            throw new Rejection('invalid_amount', 'Částka musí být kladná a DPH nesmí být vyšší než celková částka.');
-        }
-        if ($this->jobId !== null) {
-            AggregateLookup::shared(Job::class, $this->jobId);
-        }
+        self::assertValues($supplier, $this->purchasedOn, $this->currency, $this->total, $this->vatAmount, $this->jobId);
         if ($this->origin->requiresFile() && $this->fileId === null) {
             throw new Rejection('receipt_without_file', 'Účtenka z fotky potřebuje fotku.');
         }
@@ -122,6 +108,32 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
         }
         if ($this->jobId !== null && in_array('job', $this->unclear, true)) {
             throw new Rejection('invalid_unclear', 'Zakázka je buď vybraná, nebo nejasná.');
+        }
+    }
+
+    /**
+     * Meze údajů nákladu pro zápis i upřesnění ({@see ClarifyCost}): stejné kódy a texty odmítnutí na jednom místě.
+     * `null` znamená „údaj se nezapisuje“; zakázka musí být ve firmě z kontextu.
+     *
+     * @throws Rejection
+     * @throws ModelNotFoundException cizí nebo neexistující zakázka (404)
+     */
+    public static function assertValues(?string $supplier, ?string $purchasedOn, ?string $currency, ?int $total, ?int $vatAmount, ?string $jobId): void
+    {
+        if (! self::acceptsSupplier($supplier)) {
+            throw new Rejection('invalid_supplier', 'Dodavatel potřebuje název s písmenem nebo číslicí, nejvýš na '.self::SUPPLIER_LIMIT.' znaků.');
+        }
+        if (! self::acceptsDate($purchasedOn, Company::current()->today())) {
+            throw new Rejection('invalid_date', 'Datum nákupu musí být platný den ve tvaru RRRR-MM-DD a nejpozději dnes.');
+        }
+        if (! self::acceptsCurrency($currency)) {
+            throw new Rejection('invalid_currency', 'Měna musí být třípísmenný kód ISO 4217.');
+        }
+        if (! self::acceptsAmounts($total, $vatAmount)) {
+            throw new Rejection('invalid_amount', 'Částka musí být kladná a DPH nesmí být vyšší než celková částka.');
+        }
+        if ($jobId !== null) {
+            AggregateLookup::shared(Job::class, $jobId);
         }
     }
 

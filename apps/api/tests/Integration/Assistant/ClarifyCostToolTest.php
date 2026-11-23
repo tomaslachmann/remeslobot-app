@@ -1,0 +1,176 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
+use App\Domain\Assistant\Tools\ClarifyCost\ClarifyCostTool;
+use App\Domain\Assistant\Tools\ReadReceipt\ReceiptOutcomeText;
+use App\Domain\Costs\Actions\ClarifyCost;
+use App\Domain\Costs\Actions\RecordCost;
+use App\Domain\Costs\CostOrigin;
+use App\Domain\Costs\Events\CostClarified;
+use App\Domain\Files\Files;
+use App\Domain\Files\Internal\Jobs\ScanFileObject;
+use App\Domain\Files\Internal\Storage\ObjectStore;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
+use Tests\Support\Conversations;
+use Tests\Support\Files\FileFixtures;
+use Tests\Support\Files\MemoryObjectStore;
+
+/*
+ * Upřesnění nákladu z účtenky (#504 B2) přes šev tahu s fake modelem: účtenka má nejasné údaje, řemeslník je
+ * řekne a Bára je doplní `clarify_cost`. Kód mění jen nejasné údaje a hlídá meze jako zápis; co řemeslník řekl,
+ * pozná model (měří eval).
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    TradesmanTurns::install();
+    app()->instance(ObjectStore::class, new MemoryObjectStore);
+    Queue::fake([ScanFileObject::class]);
+    FileFixtures::bindRetention();
+    $this->scene = Appointments::scene();
+    Turns::drainEvents();
+
+    // Náklad z účtenky s DPH 214,25 Kč, kterému chybí `$unclear` (údaje z nich jsou prázdné).
+    $this->cost = function (array $unclear): string {
+        $company = $this->scene->company;
+        $file = app(Files::class)->storeTrusted(Actor::system($company->id), FileFixtures::stream(FileFixtures::png((string) Str::uuid7())), 'company', $company->id, 'communication');
+        $read = ['supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20', 'total' => 123450, 'currency' => 'CZK'];
+        $value = fn (string $field) => in_array($field, $unclear, true) ? null : $read[$field];
+        $result = CompanyActions::run($company, new RecordCost(
+            CostOrigin::ReceiptPhoto, $file, null, $value('supplier'), $value('purchased_on'), $value('total'), $value('currency'), 21425, $unclear,
+        ), actor: $this->scene->tradesman());
+        expect($result->ok())->toBeTrue((string) $result->reason);
+
+        return (string) $result->data['cost_id'];
+    };
+
+    // Řemeslník odpoví `$said` a Bára zavolá `clarify_cost` s `$input`.
+    $this->clarify = function (array $input, string $said = 'Bylo to 1 234,50 a patří to k Novákové.'): FakeModel {
+        $model = FakeModel::swap([
+            Reply::withToolCall(ClarifyCostTool::NAME, ['supplier' => null, 'purchased_on' => null, 'total' => null, 'currency' => null, 'job_id' => null, 'overhead' => false, ...$input], id: 'call_clarify'),
+            Reply::withText('Doplněno.'),
+        ]);
+        Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => $said]);
+        TradesmanTurns::run($this->scene);
+
+        return $model;
+    };
+
+    $this->job = fn (): array => ['id' => $this->scene->jobId, 'title' => (string) CompanyContext::run($this->scene->company->id, fn () => DB::table('jobs')->where('id', $this->scene->jobId)->value('title'))];
+
+    $this->row = fn (string $id): array => (array) CompanyContext::run($this->scene->company->id, fn () => DB::table('costs')->where('id', $id)->first(['job_id', 'total', 'supplier', 'unclear_fields']));
+});
+
+afterEach(fn () => Turns::repairInserts());
+
+it('řemeslník řekne částku a zakázku: Bára doplní jen nejasné údaje a náklad je jasný', function () {
+    $cost = ($this->cost)(['total', 'job']);
+
+    $model = ($this->clarify)(['cost_id' => $cost, 'total' => 123450, 'job_id' => $this->scene->jobId]);
+
+    expect(($this->row)($cost))->toBe(['job_id' => $this->scene->jobId, 'total' => 123450, 'supplier' => 'Hornbach Brno', 'unclear_fields' => '[]'])
+        ->and(ReplyTurns::results($model))->toBe([[sprintf(ClarifyCostTool::CLARIFIED, json_encode([
+            'supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20', 'total' => '1 234,50 Kč', 'vat' => '214,25 Kč', 'job' => ($this->job)(),
+        ], JSON_UNESCAPED_UNICODE)), false]])
+        ->and(CompanyActions::events($this->scene->company, 'cost.clarified'))->toEqual([['type' => 'cost.clarified', 'aggregate_id' => $cost, 'payload' => [
+            'job_id' => $this->scene->jobId, 'total' => 123450, 'currency' => 'czk', 'needs_clarification' => false, 'fields' => ['total', 'job'],
+        ]]]);
+});
+
+it('částku v korunách místo haléřů Bára uvidí: výsledek nese zapsanou částku slovy', function () {
+    $cost = ($this->cost)(['total']);
+
+    $model = ($this->clarify)(['cost_id' => $cost, 'total' => 25000], 'Bylo to 25 000.');
+
+    expect(($this->row)($cost)['total'])->toBe(25000)
+        ->and(ReplyTurns::results($model)[0][0])->toContain('"total":"250 Kč"');
+});
+
+it('tentýž údaj podruhé upřesnit nejde: doplněný údaj už není nejasný', function () {
+    $cost = ($this->cost)(['total', 'job']);
+    ($this->clarify)(['cost_id' => $cost, 'total' => 123450]);
+
+    $model = ($this->clarify)(['cost_id' => $cost, 'total' => 99900], 'Vlastně to bylo 999.');
+
+    expect(($this->row)($cost)['total'])->toBe(123450)
+        ->and(ReplyTurns::results($model)[0])->toBe(['Tyhle údaje nejsou nejasné a upřesnit nejdou: total. Pošli znovu jen nejasné (job), ostatní null.', true]);
+});
+
+it('režie: účtenka k žádné zakázce nepatří, zakázka zůstane prázdná a přestane být nejasná', function () {
+    $cost = ($this->cost)(['job']);
+
+    ($this->clarify)(['cost_id' => $cost, 'overhead' => true], 'To je na dílnu, k žádné zakázce.');
+
+    expect(($this->row)($cost))->toMatchArray(['job_id' => null, 'unclear_fields' => '[]']);
+});
+
+it('doplní jen část: zbytek zůstane nejasný a Bára dostane, co ještě chybí', function () {
+    $cost = ($this->cost)(['total', 'job']);
+
+    $model = ($this->clarify)(['cost_id' => $cost, 'total' => 123450]);
+
+    expect(($this->row)($cost)['unclear_fields'])->toBe('["job"]')
+        ->and(ReplyTurns::results($model)[0][0])->toEndWith(sprintf(ReceiptOutcomeText::UNCLEAR, 'job').sprintf(ReceiptOutcomeText::OPEN_JOBS, json_encode([($this->job)()], JSON_UNESCAPED_UNICODE)));
+});
+
+it('přečtený údaj ani nesmyslnou částku nepřepíše a Bára dostane důvod', function (array|Closure $input, string $reason) {
+    $cost = ($this->cost)(['total', 'job']);
+
+    $model = ($this->clarify)(['cost_id' => $cost, ...($input instanceof Closure ? $input->call($this) : $input)]);
+
+    expect(($this->row)($cost))->toBe(['job_id' => null, 'total' => null, 'supplier' => 'Hornbach Brno', 'unclear_fields' => '["total", "job"]'])
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith($reason);
+})->with([
+    'přečtený dodavatel' => [['supplier' => 'OBI'], 'Tyhle údaje nejsou nejasné'],
+    'částka nižší než DPH' => [['total' => 100], 'Částka musí být kladná'],
+    'zakázka i režie' => [fn () => ['job_id' => $this->scene->jobId, 'overhead' => true], 'Zakázka je buď vybraná, nebo režie'],
+    // Celé číslo hlídá schéma nástroje dřív, než nástroj běží (review #1442 L4).
+    'částka s desetinami' => [['total' => 1234.5], ToolInputStep::INVALID_INPUT],
+    'částka jako text' => [['total' => '123450'], ToolInputStep::INVALID_INPUT],
+    'nic' => [[], 'Pošli aspoň jeden nejasný údaj'],
+]);
+
+it('neznámý náklad nebo zakázka, kterou ve firmě nenajde, je chyba nástroje s vlastní radou a nic se nezmění', function (Closure $input, string $text) {
+    $cost = ($this->cost)(['job']);
+
+    $model = ($this->clarify)($input->call($this, $cost));
+
+    expect(($this->row)($cost)['unclear_fields'])->toBe('["job"]')
+        ->and(ReplyTurns::results($model))->toBe([[$text, true]]);
+})->with([
+    'neznámý náklad' => [fn (string $cost) => ['cost_id' => (string) Str::uuid7(), 'overhead' => true], ClarifyCostTool::NOT_FOUND],
+    'zakázka jiné firmy' => [fn (string $cost) => ['cost_id' => $cost, 'job_id' => Appointments::scene(phone: '602999888')->jobId], ClarifyCostTool::NO_JOB],
+    'neexistující zakázka' => [fn (string $cost) => ['cost_id' => $cost, 'job_id' => (string) Str::uuid7()], ClarifyCostTool::NO_JOB],
+    'zakázka, která není UUID' => [fn (string $cost) => ['cost_id' => $cost, 'job_id' => 'Koupelna Nováková'], ClarifyCostTool::NO_JOB],
+]);
+
+it('akce sama: cost_id, které není UUID, je nenalezený náklad, ne chyba databáze', function () {
+    expect(fn () => CompanyActions::run($this->scene->company, new ClarifyCost('uctenka-1', total: 123450), actor: $this->scene->tradesman()))
+        ->toThrow(ModelNotFoundException::class);
+});
+
+it('cost.clarified nese jen kódy doplněných údajů, každý jednou, ne jejich hodnoty', function () {
+    $fields = (new CostClarified)->payload()['fields'];
+
+    expect($fields->accepts(['total', 'job']))->toBeTrue()
+        ->and($fields->accepts([]))->toBeTrue()
+        ->and($fields->accepts(['total', 'total']))->toBeFalse()
+        ->and($fields->accepts(['Hornbach Brno']))->toBeFalse()
+        ->and($fields->accepts(['total' => 'total']))->toBeFalse()
+        ->and($fields->accepts('total'))->toBeFalse();
+});

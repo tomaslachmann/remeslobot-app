@@ -11,7 +11,6 @@ use App\Domain\Documents\Billing\ActiveAllocations;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
-use App\Domain\Jobs\Job;
 
 /**
  * Kterou platbu zakázky z volání `reverse_payment` stornovat (#52 část C): platné (nestornované) platby na
@@ -44,8 +43,8 @@ final class ReversalTarget
         if (! CompanyRoles::ownerActs($run->actor())) {
             return ToolOutcome::error(self::OWNER_ONLY);
         }
-        $jobId = JobPerson::jobId($call);
-        if ($jobId === null || ! Job::query()->whereKey($jobId)->exists()) {
+        $jobId = JobPerson::knownJobId($call, $run->turn);
+        if ($jobId === null) {
             return ToolOutcome::error(self::NO_JOB);
         }
         $number = $call->input['document_number'] ?? null;

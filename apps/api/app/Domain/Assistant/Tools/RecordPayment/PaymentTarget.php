@@ -16,7 +16,6 @@ use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
-use App\Domain\Jobs\Job;
 use App\Support\Tenancy\UserContext;
 
 /**
@@ -61,8 +60,8 @@ final class PaymentTarget
         if (! CompanyRoles::ownerActs($run->actor())) {
             return ToolOutcome::error(self::OWNER_ONLY);
         }
-        $jobId = JobPerson::jobId($call);
-        if ($jobId === null || ! Job::query()->whereKey($jobId)->exists()) {
+        $jobId = JobPerson::knownJobId($call, $run->turn);
+        if ($jobId === null) {
             return ToolOutcome::error(self::NO_JOB);
         }
         $document = self::document($jobId, $call->input['document_number'] ?? null);

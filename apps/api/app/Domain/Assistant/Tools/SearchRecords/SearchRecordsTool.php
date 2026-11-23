@@ -56,13 +56,13 @@ final readonly class SearchRecordsTool implements Free, TurnTool
     private const string NOTHING = 'Nic takového v šuplíku není. Zkus to slovo jinak (kratší, v 1. pádě), širší období nebo jiný druh. '
         .'Když ani pak nic, řekni řemeslníkovi, že v šuplíku nic takového nemáš.';
 
-    /** Když filtr nemá žádný z druhů: nehledalo se, takže to není „v šuplíku nic není“. */
-    private const string NOWHERE = 'Nikde se nehledalo: žádný z těch druhů takový filtr nemá, proč je u každého ve skipped. '
-        .'Zkus to bez toho filtru, nebo v jiném druhu.';
+    /** Když se nehledalo v žádném druhu (filtr, který nemají, nebo druh jen pro vlastníka): není to „v šuplíku nic není“. */
+    private const string NOWHERE = 'Nikde se nehledalo, proč je u každého druhu ve skipped. '
+        .'U filtru to zkus bez něj, nebo v jiném druhu.';
 
-    /** Když se kvůli filtru nehledalo jen v některých druzích a jinde se nic nenašlo: v těch vynechaných to být může. */
-    private const string NOT_EVERYWHERE = 'Kde se hledalo, nic takového není. Některé druhy se ale kvůli filtru nehledaly, které a proč je ve skipped: '
-        .'zkus to bez toho filtru. Když ani pak nic, řekni řemeslníkovi, že v šuplíku nic takového nemáš.';
+    /** Když se v některých druzích nehledalo a jinde se nic nenašlo: v těch vynechaných to být může. */
+    private const string NOT_EVERYWHERE = 'Kde se hledalo, nic takového není. Některé druhy se ale nehledaly, které a proč je ve skipped: '
+        .'u filtru to zkus bez něj. Když ani pak nic, řekni řemeslníkovi, že v šuplíku nic takového nemáš; o druhu, který vidí jen vlastník, to neříkej.';
 
     private Tool $definition;
 
@@ -139,6 +139,13 @@ final readonly class SearchRecordsTool implements Free, TurnTool
 
             try {
                 foreach ($wanted as $name) {
+                    // Druh, který aktér číst nesmí (finance člena), se přeskočí s důvodem; hledání jinde běží dál.
+                    $refusal = $this->kinds->refusal($name, $run->actor());
+                    if ($refusal !== null) {
+                        $skipped[$name] = $refusal->getMessage();
+
+                        continue;
+                    }
                     $fields = $this->kinds->find($name)?->filters()->fields();
                     $missing = $fields === null ? [] : array_values(array_diff(array_keys($filters), $fields));
 

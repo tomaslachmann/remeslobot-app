@@ -4,12 +4,9 @@ namespace App\Domain\Documents;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Events\EventType;
-use App\Domain\Jobs\Job;
-use App\Domain\People\Person;
 use App\Support\Tenancy\BelongsToCompany;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Support\Carbon;
 
 /**
@@ -66,17 +63,6 @@ final class Document extends Model
             'totals' => 'array',
             'seal_no' => 'integer',
         ];
-    }
-
-    /**
-     * Zákazník zakázky dokladu, ke hledání dokladů podle jména v šuplíku (`InvoicesRecordKind`); co je na dokladu
-     * napsané, nese snímek odběratele.
-     *
-     * @return HasOneThrough<Person, Job, $this>
-     */
-    public function customer(): HasOneThrough
-    {
-        return $this->hasOneThrough(Person::class, Job::class, 'id', 'id', 'job_id', 'customer_person_id');
     }
 
     /**

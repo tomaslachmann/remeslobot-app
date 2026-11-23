@@ -40,13 +40,25 @@ final class DocumentBilling
      */
     public static function states(array $documents, LocalDate $today): array
     {
+        return array_map(fn (array $balance) => $balance['state'], self::balances($documents, $today));
+    }
+
+    /**
+     * Stav úhrady i zbývá zaplatit sady dokladů ke dni `$today` firmy z jednoho čtení alokací, takže stav a zbytek
+     * dokladu nikdy nejsou každý z jiné chvíle.
+     *
+     * @param  list<Document>  $documents
+     * @return array<string, array{state: BillingState, outstanding: int}> ID dokladu => stav a zbytek v haléřích
+     */
+    public static function balances(array $documents, LocalDate $today): array
+    {
         $allocated = self::allocated(array_map(fn (Document $document) => $document->id, $documents));
-        $states = [];
+        $balances = [];
         foreach ($documents as $document) {
-            $states[$document->id] = self::stateOf($document, $allocated, $today);
+            $balances[$document->id] = ['state' => self::stateOf($document, $allocated, $today), 'outstanding' => self::remaining($document, $allocated)];
         }
 
-        return $states;
+        return $balances;
     }
 
     /** Stav úhrady zakázky z jejích vystavených dokladů ({@see BillingState::ofJob()}). */

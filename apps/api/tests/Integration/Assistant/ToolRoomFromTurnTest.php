@@ -62,7 +62,7 @@ const TOOL_ARGUMENTS = [
     // jsou jen filtry, zákazníka tahu neurčují (`TurnTool::person()` vrací `null`).
     'get_record' => ['address'],
     // Režimy hledání v šuplíku (#930) a řemeslníka (#923): druh, míra a filtry; zákazníka ani místnost neurčují.
-    'get_total' => ['filters', 'kind', 'measure'],
+    'get_total' => ['filters', 'filters.billing_state', 'filters.job_id', 'filters.person_id', 'kind', 'measure'],
     'get_week_schedule' => ['date'],
     'hold_appointment' => ['job_id', 'kind', 'parts', 'parts.ends_at', 'parts.starts_at', 'title'],
     // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.

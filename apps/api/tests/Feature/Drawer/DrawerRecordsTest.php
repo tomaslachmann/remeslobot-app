@@ -8,6 +8,8 @@ use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\People\Actions\NamePerson;
 use App\Domain\People\Roles\PersonRole;
+use App\Domain\Users\AccessTokens;
+use App\Models\User;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
@@ -19,6 +21,7 @@ use Tests\Support\Jobs;
 use Tests\Support\Memories;
 use Tests\Support\People;
 use Tests\Support\Rooms;
+use Tests\Support\Users\SignIns;
 
 /*
  * Šev 1 (#912): obsah přihrádek pro aplikaci. Výpis a čtení jdou přes registr druhů, takže platí
@@ -159,6 +162,15 @@ it('odmítne druh, který šuplík nemá, filtr, který druh nemá, i kurzor z j
     'hodnota mimo výčet' => [['kind' => 'jobs', 'filters' => ['state' => 'done']], 'invalid_record_filter'],
     'cizí kurzor' => [['kind' => 'jobs', 'cursor' => 'abc.def'], 'invalid_record_cursor'],
 ]);
+
+it('faktury vidí jen vlastník: členovi je výpis odmítnutí records_owner_only, ne prázdná stránka (#52 B2)', function () {
+    $memberToken = SignIns::newUser($this);
+    Companies::addMember($this->firm, (new User)->forceFill(['id' => (string) app(AccessTokens::class)->userId($memberToken)]), 'member');
+
+    drawerRecords($this, ['kind' => 'invoices'])->assertOk()->assertJsonPath('count', 0);
+    expect(drawerRecords($this, ['kind' => 'invoices'], $memberToken)->assertUnprocessable()->json('code'))->toBe('records_owner_only')
+        ->and(drawerRecords($this, ['kind' => 'jobs'], $memberToken)->assertOk()->json('count'))->toBe(0);
+});
 
 it('druh bez stavu má v řádku stav prázdný', function () {
     $people = drawerRecords($this, ['kind' => 'people'])->assertOk();

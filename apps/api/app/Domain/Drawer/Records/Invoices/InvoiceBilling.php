@@ -13,22 +13,22 @@ use Illuminate\Database\Eloquent\Collection;
 use WeakMap;
 
 /**
- * Stav úhrady faktur šuplíku (#52 část B2): pro všechny faktury, které dotaz vrátí, jedním dotazem
- * ({@see DocumentBilling::states()}), ne po řádcích. Číslo, částka a zbytek jsou z {@see IssuedPayment} a
- * {@see DocumentBilling}, nic se tu nepočítá znovu.
+ * Stav úhrady a zbytek faktur šuplíku (#52 část B2): pro všechny faktury, které dotaz vrátí, jedním čtením alokací
+ * ({@see DocumentBilling::balances()}), ne po řádcích. Číslo a částka jsou z {@see IssuedPayment}; nic se tu
+ * nepočítá znovu.
  */
 final class InvoiceBilling
 {
-    /** @var WeakMap<Document, BillingState> */
-    private WeakMap $states;
+    /** @var WeakMap<Document, array{state: BillingState, outstanding: int}> */
+    private WeakMap $balances;
 
     public function __construct()
     {
-        $this->states = new WeakMap;
+        $this->balances = new WeakMap;
     }
 
     /**
-     * Ke každému načtení faktur dopočítá jejich stavy úhrady naráz.
+     * Ke každému načtení faktur dopočítá jejich stavy a zbytky naráz.
      *
      * @param  Builder<Document>  $documents
      * @return Builder<Document>
@@ -38,9 +38,9 @@ final class InvoiceBilling
         return $documents->afterQuery(function (Collection $result): void {
             /** @var list<Document> $loaded */
             $loaded = array_values($result->all());
-            $states = DocumentBilling::states($loaded, Company::current()->today());
+            $balances = DocumentBilling::balances($loaded, Company::current()->today());
             foreach ($loaded as $document) {
-                $this->states[$document] = $states[$document->id];
+                $this->balances[$document] = $balances[$document->id];
             }
         });
     }
@@ -55,20 +55,29 @@ final class InvoiceBilling
     {
         /** @var list<Document> $all */
         $all = array_values(Document::query()->where('state', Document::ISSUED)->where('doc_type', InvoiceType::NAME)->get()->all());
-        $states = DocumentBilling::states($all, Company::current()->today());
-        $documents->whereKey(array_keys(array_filter($states, fn (BillingState $billing) => $billing === $state)));
+        $balances = DocumentBilling::balances($all, Company::current()->today());
+        $documents->whereKey(array_keys(array_filter($balances, fn (array $balance) => $balance['state'] === $state)));
     }
 
+    /** Zbývá zaplatit na faktuře načtené přes {@see attach()}, v haléřích. */
+    public function outstanding(Document $document): int
+    {
+        return $this->balance($document)['outstanding'];
+    }
+
+    /** TODO(#119): `IssuedPayment::of()` čte rok řady a měnu po řádcích (nejvýš stránka). */
     public function facts(Document $document): InvoiceFacts
     {
         $payment = IssuedPayment::of($document);
+        $balance = $this->balance($document);
+        $buyer = $document->buyer_snapshot['name'] ?? null;
 
-        return new InvoiceFacts(
-            $payment->documentNumber,
-            $payment->payable,
-            DocumentBilling::outstanding($document),
-            $payment->currency,
-            $this->states[$document] ?? DocumentBilling::state($document, Company::current()->today()),
-        );
+        return new InvoiceFacts($payment->documentNumber, is_string($buyer) ? $buyer : null, $payment->payable, $balance['outstanding'], $payment->currency, $balance['state']);
+    }
+
+    /** @return array{state: BillingState, outstanding: int} */
+    private function balance(Document $document): array
+    {
+        return $this->balances[$document] ?? DocumentBilling::balances([$document], Company::current()->today())[$document->id];
     }
 }

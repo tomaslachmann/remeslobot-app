@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
@@ -29,6 +30,7 @@ use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -208,6 +210,29 @@ it('hledání v druhu, který šuplík nemá, je chyba s povolenými druhy, i kd
     expect($result->isError)->toBeTrue()
         ->and($result->text)->toContain('Druh záznamu warranties neexistuje')->toContain('Povolené druhy: people, jobs, visits, memories, price_list, invoices.');
 });
+
+it('faktury vidí jen vlastník: člen a Hlídač dostanou důvod, ne „nic není“, a hledání všude jde dál bez faktur (#52 B2)', function (string $who) {
+    ['scene' => $scene] = RecordTools::scene();
+    $member = Companies::user();
+    Companies::addMember($scene->company, $member, 'member');
+    $run = $who === 'člen'
+        ? RecordTools::run($scene, AssistantMode::Tradesman, Actor::assistantFor($scene->company->id, $member->id))
+        : RecordTools::run($scene, AssistantMode::Watcher);
+    $owner = 'Záznamy druhu invoices vidí jen vlastník firmy';
+
+    $listed = RecordTools::call($run, ListRecordsTool::NAME, ['kind' => 'invoices']);
+    $read = RecordTools::call($run, GetRecordTool::NAME, ['address' => 'invoices/'.Str::uuid7()]);
+    $only = RecordTools::call($run, SearchRecordsTool::NAME, ['query' => 'Novák', 'kinds' => ['invoices']]);
+    $everywhere = RecordTools::call($run, SearchRecordsTool::NAME, ['query' => 'Novák']);
+    $body = RecordTools::body($everywhere->text);
+
+    expect($listed->isError)->toBeTrue()->and($listed->text)->toContain($owner)
+        ->and($read->isError)->toBeTrue()->and($read->text)->toContain($owner)
+        ->and($only->isError)->toBeFalse()->and(RecordTools::body($only->text)['skipped']['invoices'] ?? '')->toContain($owner)
+        ->and($everywhere->isError)->toBeFalse()
+        ->and($body['skipped']['invoices'] ?? '')->toContain($owner)
+        ->and(array_column($body['items'], 'kind'))->toContain('people');
+})->with(['člen', 'Hlídač']);
 
 it('nic nenajde: prázdný výsledek s nápovědou, co zkusit, ne chyba', function (string $tool, array $input) {
     ['scene' => $scene] = RecordTools::scene();

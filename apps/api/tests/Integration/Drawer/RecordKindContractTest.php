@@ -178,8 +178,8 @@ it('registr má lidi, zakázky, návštěvy, paměť a ceník a kontrakt běží
         ->and($kinds->get('memories')->filters()->fields())->toBe(['person_id', 'job_id', 'subject', 'kind', 'from', 'to'])
         ->and($kinds->get('price_list')->filters()->fields())->toBe(['state']);
 
-    foreach ($kinds->all() as $kind) {
-        expect($kind->measures())->toBe([])->and($kind->section())->not->toBe('');
+    foreach (array_keys(DRAWER_KIND_CASES) as $name) { // sčítají se jen faktury (InvoicesRecordKindTest)
+        expect($kinds->get($name)->measures())->toBe([])->and($kinds->get($name)->section())->not->toBe('');
     }
 });
 

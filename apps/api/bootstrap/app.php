@@ -11,6 +11,7 @@ use App\Http\Middleware\TrackHttpRequest;
 use App\Http\Requests\Rooms\WriteRoomMessageRequest;
 use App\Http\Responses\GenericErrorMessages;
 use App\Http\Responses\IdempotencyKeyReused;
+use App\Http\Responses\PostTooLarge;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -47,6 +48,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         // Klíč požadavku jiného příkazu je během požadavku odmítnutí 422, ne 500 (#170).
         IdempotencyKeyReused::register($exceptions);
+        // Požadavek nad `post_max_size` je 413 s kódem `file_too_large` (#504).
+        PostTooLarge::register($exceptions);
         $exceptions->render(fn (Rejection $error) => response()->json(['code' => $error->reasonCode, 'message' => $error->getMessage()], 422));
         // Odmítnutí s kódem (`Rejection` a každý její potomek: neplatné IČO, obsazené ID…), které
         // se vykreslí jako 422, klient opraví; není to chyba aplikace, do logu ani monitoringu

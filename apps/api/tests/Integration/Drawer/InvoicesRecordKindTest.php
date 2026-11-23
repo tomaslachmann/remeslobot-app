@@ -126,7 +126,8 @@ it('filtruje stav úhrady, zakázku a zákazníka a hledá jménem zákazníka',
         ->and(invoiceIds(invoicesList($company, $owner, ['billing_state' => 'paid'])))->toBe([$paid])
         ->and(invoicesList($company, $owner, ['billing_state' => 'overdue'])->count)->toBe(0)
         ->and(invoiceIds(invoicesList($company, $owner, ['job_id' => $novak])))->toBe([$untouched, $partly])
-        ->and(invoiceIds(invoicesList($company, $owner, ['person_id' => $customer, 'billing_state' => 'payable'])))->toBe([$untouched, $partly])
+        ->and(invoiceIds(invoicesList($company, $owner, ['person_id' => $customer])))->toBe([$untouched, $partly])
+        ->and(invoicesList($company, $owner, ['person_id' => $customer, 'billing_state' => 'paid'])->count)->toBe(0)
         ->and(invoiceIds(invoicesSearch($company, $owner, 'novak')))->toBe([$untouched, $partly])
         ->and(invoiceIds(invoicesSearch($company, $owner, 'Dvořák')))->toBe([$paid])
         ->and(invoicesSearch($company, $owner, 'xyzzy')->count)->toBe(0);

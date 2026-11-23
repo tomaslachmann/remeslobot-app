@@ -3,27 +3,34 @@
 namespace App\Domain\Documents\Billing;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Documents\CreditNotes\InvoiceCredits;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Totals\ExactAmount;
+use App\Domain\Documents\Types\DocumentTypes;
 use App\Support\Time\LocalDate;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
  * Stav úhrady a zbytek k úhradě dokladu i zakázky (CONTEXT: Stav úhrady; ADR 0039): jediné místo, kde se
- * z vystavených dokladů a alokací plateb počítá, kolik zbývá zaplatit. Čte zapečetěnou částku k úhradě
+ * z vystavených dokladů, alokací plateb a dobropisů počítá, kolik zbývá zaplatit. Čte zapečetěnou částku k úhradě
  * (`totals.payable`) a splatnost (`due_date`); na doklad nic nepíše. Volá se v kontextu firmy dokladu.
+ *
+ * Dobropis (doklad, jehož typ jiný doklad opravuje, `DocumentType::corrects()`) vlastní úhradu nemá: jeho částka
+ * k úhradě sníží zbytek opravované faktury ({@see InvoiceCredits::credited()}), takže plně dobropisovaná faktura
+ * není k úhradě (#54).
  */
 final class DocumentBilling
 {
     /**
-     * Zbývá zaplatit v haléřích: částka k úhradě minus alokace plateb. U konceptu nula, u dobropisu záporná.
+     * Zbývá zaplatit v haléřích: částka k úhradě minus alokace plateb, plus dobropisy k dokladu (záporné). U konceptu
+     * a u dobropisu nula. Faktura zaplacená a pak dobropisovaná má zbytek záporný (přeplatek).
      *
      * @throws LogicException když vystavený doklad nemá zapečetěnou částku k úhradě
      */
     public static function outstanding(Document $document): int
     {
-        return self::remaining($document, self::allocated([$document->id]));
+        return self::remaining($document, self::allocated([$document->id]), self::credited([$document->id]));
     }
 
     /** Stav úhrady dokladu ke dni `$today` firmy: po splatnosti až den po `due_date`. */
@@ -40,10 +47,12 @@ final class DocumentBilling
      */
     public static function states(array $documents, LocalDate $today): array
     {
-        $allocated = self::allocated(array_map(fn (Document $document) => $document->id, $documents));
+        $ids = array_map(fn (Document $document) => $document->id, $documents);
+        $allocated = self::allocated($ids);
+        $credited = self::credited($ids);
         $states = [];
         foreach ($documents as $document) {
-            $states[$document->id] = self::stateOf($document, $allocated, $today);
+            $states[$document->id] = self::stateOf($document, $allocated, $credited, $today);
         }
 
         return $states;
@@ -67,13 +76,16 @@ final class DocumentBilling
         return self::states(array_values(Document::query()->where('job_id', $jobId)->where('state', Document::ISSUED)->get()->all()), $today);
     }
 
-    /** @param  array<string, int>  $allocated */
-    private static function stateOf(Document $document, array $allocated, LocalDate $today): BillingState
+    /**
+     * @param  array<string, int>  $allocated
+     * @param  array<string, int>  $credited
+     */
+    private static function stateOf(Document $document, array $allocated, array $credited, LocalDate $today): BillingState
     {
-        if ($document->state !== Document::ISSUED) {
+        if (! self::billed($document)) {
             return BillingState::None;
         }
-        if (self::remaining($document, $allocated) <= 0) {
+        if (self::remaining($document, $allocated, $credited) <= 0) {
             return BillingState::Paid;
         }
         $due = $document->due_date ?? throw new LogicException('Vystavený doklad nemá splatnost.');
@@ -81,16 +93,21 @@ final class DocumentBilling
         return LocalDate::fromString($due)->compare($today) < 0 ? BillingState::Overdue : BillingState::Payable;
     }
 
+    /** Vlastní úhradu má jen vystavený doklad, který jiný doklad neopravuje. */
+    private static function billed(Document $document): bool
+    {
+        return $document->state === Document::ISSUED && app(DocumentTypes::class)->get($document->doc_type)->corrects() === null;
+    }
+
     /**
-     * Částka k úhradě minus alokace dokladu; u konceptu nula.
-     *
-     * TODO(#54): dobropis vystavený k dokladu sníží jeho zbytek k úhradě; tady se odečte vedle alokací.
+     * Částka k úhradě minus alokace, plus dobropisy dokladu; u konceptu a dobropisu nula.
      *
      * @param  array<string, int>  $allocated  ID dokladu => součet alokací
+     * @param  array<string, int>  $credited  ID dokladu => součet jeho dobropisů (záporný)
      */
-    private static function remaining(Document $document, array $allocated): int
+    private static function remaining(Document $document, array $allocated, array $credited): int
     {
-        if ($document->state !== Document::ISSUED) {
+        if (! self::billed($document)) {
             return 0;
         }
         $payable = $document->totals['payable'] ?? null;
@@ -99,7 +116,7 @@ final class DocumentBilling
         }
 
         try {
-            return ExactAmount::subtract($payable, $allocated[$document->id] ?? 0);
+            return ExactAmount::sum([ExactAmount::subtract($payable, $allocated[$document->id] ?? 0), $credited[$document->id] ?? 0]);
         } catch (Rejection $overflow) {
             throw self::overflow($overflow);
         }
@@ -128,9 +145,27 @@ final class DocumentBilling
         }
     }
 
-    /** Alokace dokladu drží v mezích jeho částky trigger `guard_payment_allocation`: přetečení je chyba dat, ne odmítnutí. */
+    /**
+     * Součty dobropisů dokladů jedním dotazem ({@see InvoiceCredits::credited()}).
+     *
+     * @param  list<string>  $documentIds
+     * @return array<string, int>
+     */
+    private static function credited(array $documentIds): array
+    {
+        try {
+            return InvoiceCredits::credited($documentIds);
+        } catch (Rejection $overflow) {
+            throw self::overflow($overflow);
+        }
+    }
+
+    /**
+     * Alokace dokladu drží v mezích jeho částky trigger `guard_payment_allocation` a dobropisy strop položek faktury:
+     * přetečení je chyba dat, ne odmítnutí.
+     */
     private static function overflow(Rejection $overflow): LogicException
     {
-        return new LogicException('Alokace dokladu přesáhly rozsah částky.', previous: $overflow);
+        return new LogicException('Platby nebo dobropisy dokladu přesáhly rozsah částky.', previous: $overflow);
     }
 }

@@ -14,12 +14,12 @@ use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Company\Company;
+use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\CreditNotes\CreditNoteContent;
 use App\Domain\Documents\CreditNotes\InvoiceCredits;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\Issuance;
 use App\Domain\Documents\Issuance\PaymentTerms;
-use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\Jobs\JobCustomer;
 use App\Support\Json\CanonicalJson;
 use Carbon\CarbonImmutable;
@@ -27,8 +27,8 @@ use Carbon\CarbonImmutable;
 /**
  * Vystaví koncept dobropisu k vystavené faktuře (CONTEXT: Dobropis; ADR 0003, #54): položky jsou zrcadlo
  * opravovaných položek faktury se zápornými částkami ({@see CreditNoteContent}), číslo z vlastní řady dobropisů,
- * snímek a pečeť dává {@see Issuance} stejně jako u faktury. Faktura se nemění; co po opravě zbývá zaplatit podle
- * dokladů (bez plateb), vrátí akce v `invoice_payable`: částka faktury plus {@see InvoiceCredits::credited()}.
+ * snímek a pečeť dává {@see Issuance} stejně jako u faktury. Faktura se nemění; co po opravě zbývá zaplatit (platby
+ * i dobropisy), vrátí akce v `invoice_payable` podle {@see DocumentBilling::outstanding()}.
  *
  * Dobropis vrací peníze zákazníkovi, proto vždy potvrzení a podpis zařízení a povolení oblasti podpis nenahradí
  * (#275, review #509: nikdy `GrantReplacesSignature`). Řemeslník podepisuje opravy, důvod opravy, lhůtu a částku
@@ -89,10 +89,8 @@ final readonly class IssueCreditNote implements AlwaysConfirm, ConcernsCustomer,
             throw new Rejection('total_changed', 'Částka dobropisu se od náhledu změnila. Podívej se na něj znovu.', ['payable' => $content->totals->payable]);
         }
         $issued = Issuance::issue($context, $document, $content, $issuedAt);
-        // TODO(#52): podle dokladů, bez plateb; zbývá zaplatit a stav úhrady počítá `DocumentBilling` (#1410).
-        $invoicePayable = is_int($invoice->totals['payable'] ?? null) ? $invoice->totals['payable'] : 0;
 
-        return [...$issued, 'invoice_payable' => ExactAmount::sum([$invoicePayable, InvoiceCredits::credited($invoice)])];
+        return [...$issued, 'invoice_payable' => DocumentBilling::outstanding($invoice)];
     }
 
     /**

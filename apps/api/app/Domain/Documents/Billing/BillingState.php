@@ -4,12 +4,12 @@ namespace App\Domain\Documents\Billing;
 
 /**
  * Stav úhrady (CONTEXT: Stav úhrady): jak je na tom doklad nebo zakázka s penězi. Odvozuje se z vystavených
- * dokladů a alokací plateb ({@see DocumentBilling}), nikdy se nezapisuje. Částečně zaplacený doklad je dál
+ * dokladů, alokací plateb a dobropisů ({@see DocumentBilling}), nikdy se nezapisuje. Částečně zaplacený doklad je dál
  * „k úhradě“ se zbytkem (tabulka testů #52); samostatný stav pro částečnou úhradu CONTEXT nemá.
  */
 enum BillingState: string
 {
-    /** Nic k úhradě: koncept, nebo zakázka bez vystaveného dokladu. */
+    /** Nic k úhradě: koncept, dobropis (vlastní úhradu nemá), nebo zakázka bez vystaveného dokladu. */
     case None = 'none';
 
     /** K úhradě: zbývá zaplatit a splatnost ještě neuplynula. */
@@ -18,7 +18,7 @@ enum BillingState: string
     /** Po splatnosti: zbývá zaplatit a den splatnosti už minul. */
     case Overdue = 'overdue';
 
-    /** Uhrazeno: alokace pokryly celou částku k úhradě. */
+    /** Uhrazeno: alokace a dobropisy pokryly celou částku k úhradě (i s přeplatkem). */
     case Paid = 'paid';
 
     /** Otevřený doklad čeká na peníze (doporučení z review #662: k úhradě nebo po splatnosti). */

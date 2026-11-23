@@ -3,8 +3,11 @@
 namespace App\Domain\Assistant\Tools\ProposeRule;
 
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\Kinds\RuleKind;
+use App\Domain\Rules\Scopes\ScopeType;
+use LogicException;
 
 /**
  * Parametry dohody, které Bára u `propose_rule` posílá k vynuceným druhům z věty ({@see ParamsFromSentence}, #260 b3):
@@ -30,9 +33,20 @@ final readonly class KindParams
             return null;
         }
 
+        $properties = [];
+        foreach ($withParams as $kind) {
+            foreach ($kind->paramsSchema() as $name => $schema) {
+                // Dva druhy se stejnou vlastností by se tiše přepsaly a popis by mluvil jen o jednom (review #1431 L3).
+                if (array_key_exists($name, $properties)) {
+                    throw new LogicException("Parametr `{$name}` má víc druhů dohod ({$kind->name()}); pojmenuj ho jinak.");
+                }
+                $properties[$name] = $schema;
+            }
+        }
+
         return [
             'type' => 'object',
-            'properties' => array_merge(...array_map(fn (ParamsFromSentence $kind) => $kind->paramsSchema(), $withParams)),
+            'properties' => $properties,
             'additionalProperties' => false,
             'description' => sprintf(self::DESCRIPTION, implode(', ', array_map(fn (RuleKind $kind) => $kind->name(), $withParams))),
         ];
@@ -51,5 +65,18 @@ final readonly class KindParams
         }
 
         return array_filter(array_intersect_key($given, $kind->paramsSchema()), fn (mixed $value) => $value !== null);
+    }
+
+    /**
+     * Proč dohodu druhu `$kind` s parametry `$params` na rozsahu `$scope` z věty zatím nenavrhne
+     * ({@see ParamsFromSentence::unproposable()}), nebo `null`.
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public static function refusal(RuleKind $kind, array $params, ScopeType $scope): ?ToolOutcome
+    {
+        $reason = $kind instanceof ParamsFromSentence ? $kind->unproposable($params, $scope) : null;
+
+        return $reason === null ? null : ToolOutcome::error(ProposeRuleTool::NOT_PROPOSED.$reason);
     }
 }

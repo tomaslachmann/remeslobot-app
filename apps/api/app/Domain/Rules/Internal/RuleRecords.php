@@ -7,6 +7,7 @@ use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
+use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Events\RuleAgreed;
 use App\Domain\Rules\Kinds\LocksBeforeAgreement;
 use App\Domain\Rules\Rule;
@@ -49,7 +50,7 @@ final class RuleRecords
      *
      * @return array{rule_id: string, rule_version_id: string, version: int}
      *
-     * @throws Rejection `rule_version_not_current`, `supersede_other_kind`, `supersede_other_scope`, `rule_conflict`
+     * @throws Rejection `rule_version_not_current`, `supersede_other_kind`, `supersede_other_scope`, `supersede_unrelated`, `rule_conflict`
      */
     public static function supersede(ActionContext $context, RuleDraft $draft, string $supersededId): array
     {
@@ -68,6 +69,9 @@ final class RuleRecords
         if ($old->scope_type !== $draft->scopeType || $old->scope_id !== $draft->scopeId) {
             throw new Rejection('supersede_other_scope', 'Nahradit jde jen dohodu na stejné úrovni.');
         }
+        /** @var array<string, mixed> $oldParams */
+        $oldParams = json_decode($old->params, true, flags: JSON_THROW_ON_ERROR);
+        AgreementRelation::requireRelated($draft->kind, $draft->params, $oldParams);
         self::refuseConflict($draft, $now, $old->id);
 
         return self::replace($context, $rule, $old, $draft, $now);

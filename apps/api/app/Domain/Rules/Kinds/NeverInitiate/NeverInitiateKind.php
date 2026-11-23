@@ -3,6 +3,7 @@
 namespace App\Domain\Rules\Kinds\NeverInitiate;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
@@ -10,6 +11,7 @@ use App\Domain\Rules\Scopes\Group\GroupScopeType;
 use App\Domain\Rules\Scopes\Job\JobScopeType;
 use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Domain\Rules\Scopes\Role\RoleScopeType;
+use App\Domain\Rules\Scopes\ScopeType;
 
 /**
  * Nikdy nezahajuj zprávu (ADR 0044, druh vynucený kódem). Parametr `forbids`: `true` = parťák
@@ -28,7 +30,9 @@ use App\Domain\Rules\Scopes\Role\RoleScopeType;
  * ze zprávy. TODO(#137): zpráva z myšlení zatím `job_id` nenese, takže zákaz na zakázce uzavřený až po zařazení ji při
  * převzetí nezastaví. Zakladatel 22. 11. 2026: zákazy
  * různých oblastí na stejném rozsahu platí vedle sebe; `EXCLUDE` (`rule_versions_enforced_overlap`) i kontrola zápisu
- * proto porovnávají i oblast (`rule_version_topic()`).
+ * proto porovnávají i oblast (`rule_version_topic()`). Nová dohoda proto nahrazuje jen dohodu své oblasti; dohodu bez
+ * oblasti, která starší dohodě s oblastí odporuje („Novákovi piš“ proti „o penězích nepiš“), Bára ukáže a smí ji
+ * nahradit ({@see self::relation()}, review #1431 S1).
  */
 final readonly class NeverInitiateKind implements ParamsFromSentence
 {
@@ -79,8 +83,8 @@ final readonly class NeverInitiateKind implements ParamsFromSentence
      */
     public function sentence(array $params): string
     {
-        $topic = $params['topic'] ?? null;
-        $about = is_string($topic) ? ' '.($this->areas->about($topic) ?? $topic) : '';
+        $topic = self::topicOf($params);
+        $about = $topic !== null ? ' '.($this->areas->about($topic) ?? $topic) : '';
 
         return ($params['forbids'] ?? null) === false ? "Sama zprávy{$about} zahajovat smíš." : "Sama nezahajuj zprávy{$about}.";
     }
@@ -90,7 +94,10 @@ final readonly class NeverInitiateKind implements ParamsFromSentence
         return null;
     }
 
-    /** Na rozsahu platí jen jedna: konkrétnější dohoda firemní zákaz zruší („Novákovi piš“). */
+    /**
+     * Na rozsahu platí v každé oblasti jen jedna (zákazy různých oblastí vedle sebe, {@see self::relation()});
+     * konkrétnější dohoda firemní zákaz zruší („Novákovi piš“).
+     */
     public function stacks(): bool
     {
         return false;
@@ -101,5 +108,42 @@ final readonly class NeverInitiateKind implements ParamsFromSentence
     {
         return 'Zákaz, abys na rozsahu sama zahajovala zprávy zákazníkům (forbids true), nebo jeho zrušení pro konkrétnější rozsah (forbids false); '
             .'volitelně jen v jedné oblasti (topic: '.implode(', ', array_map(fn (string $area) => "{$area} = zprávy {$this->areas->about($area)}", $this->areas->names())).').';
+    }
+
+    /**
+     * TODO(#137): zprávy z myšlení zakázku zatím nenesou a zařazení se ptá bez ní, takže povolení na zakázce obecnější
+     * zákaz neruší (review #1426 S1); do té doby ho z věty nenabízí.
+     */
+    public function unproposable(array $params, ScopeType $scope): ?string
+    {
+        return $scope->name() === JobScopeType::NAME && ($params['forbids'] ?? null) === false
+            ? 'zrušení zákazu jen pro jednu zakázku zatím neumím, zákaz na člověku nebo celé firmě by platil dál. Řekni to řemeslníkovi.'
+            : null;
+    }
+
+    /**
+     * Stejná oblast (i obě bez oblasti) se nahrazuje. Nová dohoda bez oblasti, která starší dohodě s oblastí odporuje
+     * (`forbids` opačně), jí odporuje; ostatní platí vedle sebe (zakladatel 22. 11. 2026: „Ano, vedle sebe“).
+     */
+    public function relation(array $new, array $old): ?AgreementRelation
+    {
+        $topic = self::topicOf($new);
+        if ($topic === self::topicOf($old)) {
+            return AgreementRelation::Replaces;
+        }
+
+        return $topic === null && ($new['forbids'] ?? null) !== ($old['forbids'] ?? null) ? AgreementRelation::Contradicts : null;
+    }
+
+    /**
+     * Oblast dohody z jejích parametrů, `null` bez oblasti; v PHP jediné čtení, v SQL `rule_version_topic()`.
+     *
+     * @param  array<mixed>  $params
+     */
+    public static function topicOf(array $params): ?string
+    {
+        $topic = $params['topic'] ?? null;
+
+        return is_string($topic) ? $topic : null;
     }
 }

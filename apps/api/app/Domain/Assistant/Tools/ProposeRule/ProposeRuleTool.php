@@ -78,10 +78,10 @@ final readonly class ProposeRuleTool implements TurnTool
         .'Když žádnou nemění, navrhni ji znovu se supersedes: none. Zrušit dohodu bez náhrady zatím nejde, řekni to řemeslníkovi.';
 
     /**
-     * Na rozsahu už platí dohoda druhu, který se nesčítá (tón): nová by ji stejně vystřídala, proto jen
-     * jako nahrazení, které karta řekne (review #1265 kolo 2). TODO(#746): změna textu pro model bez evalu.
+     * Na rozsahu už platí dohoda druhu, který se nesčítá (tón, zákaz téže oblasti): nová by ji stejně vystřídala, proto
+     * jen jako nahrazení, které karta řekne (review #1265 kolo 2, #1431 L1). TODO(#746): změna textu pro model bez evalu.
      */
-    public const string SAME_SCOPE_SINGLE = 'Nic se zatím nenavrhlo: pro stejné lidi už platí dohoda tohoto druhu (výše) a platí vždy jen jedna. '
+    public const string SAME_SCOPE_SINGLE = 'Nic se zatím nenavrhlo: pro stejné lidi už platí dohoda (výše), se kterou nová platit nemůže. '
         .'Nová ji nahradí: navrhni ji znovu se supersedes = id té dohody, karta řekne, kterou nahrazuje. Zrušit dohodu bez náhrady zatím nejde, řekni to řemeslníkovi.';
 
     /** `supersedes`, když nová volná dohoda žádnou platnou nemění; u druhu, který se nesčítá, je to výpis. */
@@ -205,8 +205,11 @@ final readonly class ProposeRuleTool implements TurnTool
         }
         [$scope, $scopeId] = $resolved;
         $supersedes = trim(self::text($call->input['supersedes'] ?? null));
-        $listFirst = RuleScopes::listFirst($supersedes, $module);
         $params = KindParams::of($call, $module);
+        $refused = KindParams::refusal($module, $params, $scope);
+        if ($refused !== null) {
+            return $refused;
+        }
         $input = [
             'kind' => $kind, 'scope_type' => $scopeName, 'sentence' => trim(self::text($call->input['sentence'] ?? null)),
             ...($scopeId === '' ? [] : ['scope_id' => $scopeId]),
@@ -215,12 +218,11 @@ final readonly class ProposeRuleTool implements TurnTool
         ];
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
 
-        return CompanyContext::run($run->turn->companyId, function () use ($input, $subject, $module, $scope, $scopeId, $listFirst, $params): Deferral|ToolOutcome {
+        return CompanyContext::run($run->turn->companyId, function () use ($input, $subject, $module, $scope, $scopeId, $supersedes, $params): Deferral|ToolOutcome {
             $command = app(AgreeRuleCommand::class);
             try {
                 $command->validate($input, $subject);
-                $topic = $params['topic'] ?? null;
-                $sameScope = $listFirst ? $this->scopes->sameScope($module, $scope, $scopeId, is_string($topic) ? $topic : null) : null;
+                $sameScope = $this->scopes->sameScope($module, $scope, $scopeId, $params, $supersedes);
             } catch (Rejection $rejection) {
                 return $this->scopes->refusal($rejection, $scope);
             }

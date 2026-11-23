@@ -9,8 +9,8 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
+use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\RuleKind;
-use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\ScopeType;
 use App\Domain\Rules\Scopes\ScopeTypes;
@@ -63,38 +63,38 @@ final readonly class RuleScopes
     }
 
     /**
-     * Má Bára nejdřív vidět, co na rozsahu platí? Bez `supersedes` ano; u druhu, který se nesčítá, i s `none`:
-     * souběžná verze by starou bez řečí vystřídala.
-     */
-    public static function listFirst(string $supersedes, RuleKind $kind): bool
-    {
-        return $supersedes === '' || ($supersedes === ProposeRuleTool::NO_REPLACEMENT && ! $kind->stacks());
-    }
-
-    /**
-     * Dohody téhož druhu, které na rozsahu návrhu už platí, s ID a začátkem platnosti pro Báru;
-     * `null`, když žádná. Jen dohody s tématem návrhu `$topic` (`params.topic`, bez tématu `null`): dohody různých
-     * témat na stejném rozsahu platí vedle sebe (zakladatel 22. 11. 2026, #260), nová nahrazuje jen dohodu svého tématu.
-     * Ve firmě z kontextu, rozsah ověřilo {@see AgreeRuleCommand::validate()}.
+     * Dohody téhož druhu, které na rozsahu návrhu už platí a s novou s parametry `$params` souvisí
+     * ({@see AgreementRelation}), s ID a začátkem platnosti pro Báru; `null`, když není co ukázat. Bez `supersedes` všechny
+     * související. S `none` jen ty, které nová u druhu, který se nesčítá, nahradit musí (souběžná verze by je bez řečí
+     * vystřídala); s ID dohody nic, nahrazení ověří příkaz. Ve firmě z kontextu, rozsah ověřilo {@see AgreeRuleCommand::validate()}.
+     *
+     * @param  array<string, mixed>  $params
      *
      * @throws Rejection
      */
-    public function sameScope(RuleKind $kind, ScopeType $scope, string $scopeId, ?string $topic = null): ?ToolOutcome
+    public function sameScope(RuleKind $kind, ScopeType $scope, string $scopeId, array $params, string $supersedes): ?ToolOutcome
     {
-        $company = Company::current();
-        $rules = array_values(array_filter(
-            app(RulesInEffect::class)->onScope($kind->name(), $scope->name(), $scope->scopeId($scopeId === '' ? null : $scopeId, $company->id)),
-            fn (RuleInEffect $rule) => ($rule->params['topic'] ?? null) === $topic,
-        ));
-        if ($rules === []) {
+        if (! in_array($supersedes, ['', ProposeRuleTool::NO_REPLACEMENT], true) || ($supersedes !== '' && $kind->stacks())) {
             return null;
         }
-        $inForce = array_map(fn (RuleInEffect $rule) => [
-            'id' => $rule->versionId,
-            'sentence' => $rule->sentence,
-            'valid_from' => $rule->validFrom === null ? null : IsoTimeRange::instantIn($rule->validFrom, $company->timezone),
-        ], $rules);
+        $company = Company::current();
+        $related = [];
+        foreach (app(RulesInEffect::class)->onScope($kind->name(), $scope->name(), $scope->scopeId($scopeId === '' ? null : $scopeId, $company->id)) as $rule) {
+            $relation = AgreementRelation::between($kind, $params, $rule->params);
+            if ($relation === AgreementRelation::Replaces || ($relation !== null && $supersedes === '')) {
+                $related[] = [$rule, $relation];
+            }
+        }
+        if ($related === []) {
+            return null;
+        }
+        $inForce = array_map(fn (array $pair) => [
+            'id' => $pair[0]->versionId,
+            'sentence' => $pair[0]->sentence,
+            'valid_from' => $pair[0]->validFrom === null ? null : IsoTimeRange::instantIn($pair[0]->validFrom, $company->timezone),
+        ], $related);
+        $single = ! $kind->stacks() && in_array(AgreementRelation::Replaces, array_column($related, 1), true);
 
-        return new ToolOutcome(SourcedResult::of(ProposeRuleTool::NAME, ['in_force' => $inForce])->text."\n\n".($kind->stacks() ? ProposeRuleTool::SAME_SCOPE : ProposeRuleTool::SAME_SCOPE_SINGLE));
+        return new ToolOutcome(SourcedResult::of(ProposeRuleTool::NAME, ['in_force' => $inForce])->text."\n\n".($single ? ProposeRuleTool::SAME_SCOPE_SINGLE : ProposeRuleTool::SAME_SCOPE));
     }
 }

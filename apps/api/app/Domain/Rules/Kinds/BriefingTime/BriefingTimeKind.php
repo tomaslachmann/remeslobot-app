@@ -3,10 +3,12 @@
 namespace App\Domain\Rules\Kinds\BriefingTime;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleSource;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
+use App\Domain\Rules\Scopes\ScopeType;
 use App\Support\Time\LocalTime;
 use InvalidArgumentException;
 
@@ -87,7 +89,20 @@ final readonly class BriefingTimeKind implements ParamsFromSentence
     /** Popis druhu v katalogu `propose_rule` (#260 b3). TODO(#746): změna textu pro model bez evalu. */
     public function guide(): string
     {
-        return 'Kdy máte s řemeslníkem ranní a večerní poradu (morning a evening, místní čas H:i).';
+        return sprintf('Kdy máte s řemeslníkem ranní a večerní poradu (morning a evening, místní čas H:i), jen pro celou firmu (scope company). '
+            .'Bez dohody je ráno v %s a večer v %s; čas, který řemeslník nemění, pošli, jak platí.', self::DEFAULT['morning'], self::DEFAULT['evening']);
+    }
+
+    /** Čas porad je jeden: nová dohoda starou vždy nahradí. */
+    public function relation(array $new, array $old): ?AgreementRelation
+    {
+        return AgreementRelation::Replaces;
+    }
+
+    /** Rozsah ověří příkaz ({@see self::scopeTypes()}). */
+    public function unproposable(array $params, ScopeType $scope): ?string
+    {
+        return null;
     }
 
     /**

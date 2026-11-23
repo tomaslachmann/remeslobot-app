@@ -12,11 +12,12 @@ use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Role;
 use App\Domain\Ai\Schemas\StrictSchema;
+use App\Domain\Ai\StartupCheck;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\Thinking;
-use App\Domain\Costs\CostsServiceProvider;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\LocalDate;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use LogicException;
@@ -32,8 +33,11 @@ use UnexpectedValueException;
  * nástrojů může špatný text na účtence nanejvýš špatně vyplnit údaje, které kód ověří.
  *
  * Selhání nic nezapíše: výpadek modelu, odmítnutí, uříznutá odpověď i výstup mimo schéma vrátí `null`.
+ *
+ * TODO(#746): eval případy čtení účtenky (evaly se teď neladí): částka v korunách místo haléřů,
+ * injekce textem na účtence, nečitelná fotka, režie.
  */
-final readonly class ReceiptReader
+final readonly class ReceiptReader implements StartupCheck
 {
     /** Účel volání v záznamu volání modelu. */
     public const string PURPOSE = 'receipt_reading';
@@ -57,7 +61,7 @@ final readonly class ReceiptReader
         try {
             $reply = $this->model->port()->reply($this->prompt($photo, $context));
             $reading = $reply->stopReason === StopReason::EndTurn
-                ? ReceiptReading::fromFields($reply->outputObject(), array_column($context['open_jobs'], 'id'))
+                ? ReceiptReading::fromFields($reply->outputObject(), array_column($context['open_jobs'], 'id'), LocalDate::fromString($context['today']))
                 : null;
         } catch (ModelFailed|InvalidArgumentException|UnexpectedValueException $e) {
             Log::warning('Účtenku se nepodařilo přečíst.', ['company_id' => $companyId, 'exception' => $e]);
@@ -93,7 +97,7 @@ final readonly class ReceiptReader
 
     /**
      * Umí model čtení účtenek přemýšlení a úsilí z konfigurace? Pro kontrolu při startu aplikace
-     * ({@see CostsServiceProvider}): s nastavením, které model neumí, by každá účtenka zůstala nepřečtená.
+     * ({@see StartupCheck}): s nastavením, které model neumí, by každá účtenka zůstala nepřečtená.
      *
      * @throws ModelFailed
      */
@@ -102,7 +106,7 @@ final readonly class ReceiptReader
         try {
             $this->model->assertSupports($this->thinking(), $this->model->effort());
         } catch (ModelFailed|InvalidArgumentException $e) {
-            throw ModelFailed::because("Čtení účtenek: {$e->getMessage()} Změňte AI_RECEIPTS_MODEL, AI_RECEIPTS_THINKING nebo AI_RECEIPTS_EFFORT.", $e);
+            throw ModelFailed::because("Čtení účtenek: {$e->getMessage()} Změňte AI_RECEIPTS_MODEL, AI_RECEIPTS_THINKING nebo AI_RECEIPTS_EFFORT, s tímhle nastavením by každá účtenka zůstala nepřečtená.", $e);
         }
     }
 

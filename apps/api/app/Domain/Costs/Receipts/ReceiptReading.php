@@ -6,6 +6,7 @@ use App\Domain\Ai\LatinOnly;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
+use App\Support\Time\LocalDate;
 
 /**
  * Účtenka, jak ji přečetl model (#504): výstupní schéma ({@see self::schema()}) a jeho převod na
@@ -52,31 +53,28 @@ final readonly class ReceiptReading
 
     /**
      * Přečtená účtenka z výstupu podle schématu; `null`, když výstup schématu typově neodpovídá.
+     * Částka nebo DPH, která není celé číslo (třeba desetinné), je jen nejasná částka.
      *
      * @param  array<string, mixed>  $fields
      * @param  list<string>  $offeredJobIds  otevřené zakázky firmy, které model dostal
+     * @param  LocalDate  $today  dnešek firmy: nákup po něm je špatně přečtené datum
      */
-    public static function fromFields(array $fields, array $offeredJobIds): ?self
+    public static function fromFields(array $fields, array $offeredJobIds, LocalDate $today): ?self
     {
         $isReceipt = $fields['is_receipt'] ?? null;
         $assignment = $fields['job'] ?? null;
         $strings = array_map(fn (string $key): mixed => $fields[$key] ?? null, ['supplier' => 'supplier', 'purchased_on' => 'purchased_on', 'currency' => 'currency', 'job_id' => 'job_id']);
-        $integers = array_map(fn (string $key): mixed => $fields[$key] ?? null, ['total' => 'total', 'vat_amount' => 'vat_amount']);
         if (! is_bool($isReceipt) || ! in_array($assignment, self::ASSIGNMENTS, true)
-            || array_filter($strings, fn (mixed $value): bool => $value !== null && ! is_string($value)) !== []
-            || array_filter($integers, fn (mixed $value): bool => $value !== null && ! is_int($value)) !== []) {
+            || array_filter($strings, fn (mixed $value): bool => $value !== null && ! is_string($value)) !== []) {
             return null;
         }
         /** @var array{supplier: ?string, purchased_on: ?string, currency: ?string, job_id: ?string} $strings */
-        /** @var array{total: ?int, vat_amount: ?int} $integers */
         $supplier = $strings['supplier'] === null ? null : trim($strings['supplier']);
         // Latinka všude (#1209): dodavatele v jiném písmu se Bára zeptá, nepřepisuje ho.
         $supplier = $supplier !== null && RecordCost::acceptsSupplier($supplier) && LatinOnly::in($supplier) === null ? $supplier : null;
-        $date = RecordCost::acceptsDate($strings['purchased_on']) ? $strings['purchased_on'] : null;
+        $date = RecordCost::acceptsDate($strings['purchased_on'], $today) ? $strings['purchased_on'] : null;
         $currency = RecordCost::acceptsCurrency($strings['currency']) ? $strings['currency'] : null;
-        $total = RecordCost::acceptsAmounts($integers['total'], null) ? $integers['total'] : null;
-        // DPH je jen „pokud je čitelné“: nesedí-li k částce, nezapíše se a nedoptává se.
-        $vat = RecordCost::acceptsAmounts($total, $integers['vat_amount']) ? $integers['vat_amount'] : null;
+        [$total, $vat] = self::amounts($fields['total'] ?? null, $fields['vat_amount'] ?? null);
         $jobId = $strings['job_id'] === null ? null : strtolower($strings['job_id']);
         $jobUnclear = $assignment === 'unclear' || ($assignment === 'job' && ! in_array($jobId, array_map(strtolower(...), $offeredJobIds), true));
         $jobId = $assignment === 'job' && ! $jobUnclear ? $jobId : null;
@@ -88,6 +86,24 @@ final readonly class ReceiptReading
         }
 
         return new self($isReceipt, $supplier, $date, $total, $currency, $vat, $jobId, $unclear);
+    }
+
+    /**
+     * Částka a DPH podle mezí akce. DPH vyšší než částka je nejspíš špatně přečtená částka (koruny
+     * místo haléřů, useknutá číslice): částka jde k upřesnění a DPH se zahodí (orchestrátor 23. 11.,
+     * review #1416 S1). Na DPH samotnou se Bára neptá, je jen „pokud čitelná“ a daň Bára neřeší.
+     *
+     * @return array{?int, ?int}
+     */
+    private static function amounts(mixed $total, mixed $vat): array
+    {
+        $total = is_int($total) && RecordCost::acceptsAmounts($total, null) ? $total : null;
+        $vat = is_int($vat) && $vat >= 0 ? $vat : null;
+        if ($total !== null && $vat !== null && ! RecordCost::acceptsAmounts($total, $vat)) {
+            return [null, null];
+        }
+
+        return [$total, $vat !== null && RecordCost::acceptsAmounts(null, $vat) ? $vat : null];
     }
 
     /** Zápis účtenky z fotky `$fileId` jako nákladu. */

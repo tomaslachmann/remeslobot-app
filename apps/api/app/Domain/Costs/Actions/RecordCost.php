@@ -8,7 +8,9 @@ use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
+use App\Domain\Costs\CostLookup;
 use App\Domain\Costs\CostOrigin;
 use App\Domain\Costs\Events\CostRecorded;
 use App\Domain\Files\StoredFiles;
@@ -39,6 +41,9 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
 
     private const int SUPPLIER_LIMIT = 200;
 
+    /** Největší částka v nejmenší jednotce měny: bezpečné celé číslo v JSON i v mobilu, stejně jako `PriceListItem::MAX_PRICE` a CHECK `costs_amounts_check`. */
+    public const int MAX_AMOUNT = 9007199254740991;
+
     /**
      * @param  list<string>  $unclear  kódy z {@see self::CLARIFIABLE}
      */
@@ -66,14 +71,14 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
         if (! self::acceptsSupplier($supplier)) {
             throw new Rejection('invalid_supplier', 'Dodavatel potřebuje název s písmenem nebo číslicí, nejvýš na '.self::SUPPLIER_LIMIT.' znaků.');
         }
-        if (! self::acceptsDate($this->purchasedOn)) {
-            throw new Rejection('invalid_date', 'Datum nákupu musí být platný den ve tvaru RRRR-MM-DD.');
+        if (! self::acceptsDate($this->purchasedOn, Company::current()->today())) {
+            throw new Rejection('invalid_date', 'Datum nákupu musí být platný den ve tvaru RRRR-MM-DD a nejpozději dnes.');
         }
         if (! self::acceptsCurrency($this->currency)) {
             throw new Rejection('invalid_currency', 'Měna musí být třípísmenný kód ISO 4217.');
         }
         if (! self::acceptsAmounts($this->total, $this->vatAmount)) {
-            throw new Rejection('invalid_amount', 'Částka nesmí být záporná a DPH nesmí být vyšší než celková částka.');
+            throw new Rejection('invalid_amount', 'Částka musí být kladná a DPH nesmí být vyšší než celková částka.');
         }
         if ($this->jobId !== null) {
             AggregateLookup::shared(Job::class, $this->jobId);
@@ -82,7 +87,7 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
             throw new Rejection('receipt_without_file', 'Účtenka z fotky potřebuje fotku.');
         }
         if ($this->fileId !== null) {
-            $this->assertNewFile($context->companyId(), $this->fileId);
+            $this->assertNewFile($context, $this->fileId);
         }
 
         $id = (string) Str::uuid7();
@@ -126,16 +131,14 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
         return $supplier === null || (preg_match('/[\p{L}\p{N}]/u', $supplier) === 1 && mb_strlen($supplier) <= self::SUPPLIER_LIMIT);
     }
 
-    /** Platný den `Y-m-d`. */
-    public static function acceptsDate(?string $date): bool
+    /** Platný den `Y-m-d`, nejpozději dnešek firmy: nákup v budoucnu je špatně přečtené datum. */
+    public static function acceptsDate(?string $date, LocalDate $today): bool
     {
         if ($date === null) {
             return true;
         }
         try {
-            LocalDate::fromString($date);
-
-            return true;
+            return LocalDate::fromString($date)->compare($today) <= 0;
         } catch (InvalidArgumentException) {
             return false;
         }
@@ -147,10 +150,14 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
         return $currency === null || preg_match('/\A[A-Z]{3}\z/', $currency) === 1;
     }
 
-    /** Částky nejsou záporné a DPH není vyšší než celková částka (stejně jako `costs_amounts_check`). */
+    /**
+     * Částka je kladná a nejvýš {@see self::MAX_AMOUNT} (nulová účtenka je skoro jistě špatné čtení),
+     * DPH není záporná ani vyšší než částka (stejně jako `costs_amounts_check`).
+     */
     public static function acceptsAmounts(?int $total, ?int $vatAmount): bool
     {
-        return ($total === null || $total >= 0) && ($vatAmount === null || ($vatAmount >= 0 && ($total === null || $vatAmount <= $total)));
+        return ($total === null || ($total > 0 && $total <= self::MAX_AMOUNT))
+            && ($vatAmount === null || ($vatAmount >= 0 && $vatAmount <= ($total ?? self::MAX_AMOUNT)));
     }
 
     /**
@@ -159,13 +166,13 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
      * @throws Rejection
      * @throws ModelNotFoundException
      */
-    private function assertNewFile(string $companyId, string $fileId): void
+    private function assertNewFile(ActionContext $context, string $fileId): void
     {
         if (! StoredFiles::exists($fileId)) {
             throw new ModelNotFoundException('Soubor nebo související záznam nebyl nalezen.');
         }
-        TransactionLock::acquire('cost_file', "{$companyId}:{$fileId}");
-        $existing = DB::table('costs')->where('file_id', $fileId)->value('id');
+        TransactionLock::acquire('cost_file', "{$context->companyId()}:{$fileId}");
+        $existing = CostLookup::ofFile($context->actor, $fileId);
         if ($existing !== null) {
             throw new Rejection('cost_exists', 'K téhle fotce už náklad je.', ['cost_id' => $existing]);
         }

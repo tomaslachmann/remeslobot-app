@@ -94,11 +94,13 @@ return [
         'disk' => env('AI_IMAGES_DISK', 'files'),
     ],
 
-    // Čtení účtenky z fotky (#504): samostatné volání bez nástrojů se strukturovaným výstupem.
+    // Čtení účtenky z fotky (#504): samostatné volání bez nástrojů se strukturovaným výstupem. Prázdný
+    // model = `ai.model`. Přemýšlení `minimal` a úsilí `low`: opis údajů z fotky, ne úvaha; vlastní
+    // úsilí, aby ho `AI_EFFORT` nad `high` nerozbilo (Haiku bez přemýšlení víc neumí). Nastavení změří eval.
     'receipts' => [
         'model' => env('AI_RECEIPTS_MODEL') ?: null,
         'thinking' => env('AI_RECEIPTS_THINKING') ?: 'minimal',
-        'effort' => env('AI_RECEIPTS_EFFORT') ?: null,
+        'effort' => env('AI_RECEIPTS_EFFORT') ?: 'low',
     ],
 
     'anthropic' => [

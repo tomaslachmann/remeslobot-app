@@ -15,6 +15,10 @@ use Illuminate\Support\Facades\Schema;
  *
  * Účtenka není doklad řemeslníka: nemá číslo z řady ani vazbu na `documents`. Zapisuje se jen akcí
  * v `Actions::run` (RLS); zakázka i soubor jsou složené cizí klíče na tutéž firmu.
+ *
+ * Fotku s nákladem nejde smazat (`restrict`): účtenka je podklad pro účetní, délku uchování rozhodne #487.
+ * TODO(#73): výmaz fotky s nákladem má skončit doménovým odmítnutím (vzor `FILE_ATTACHED`), ne chybou
+ * cizího klíče; Files nesmí znát Costs, takže potřebuje registr „kdo drží soubor“.
  */
 return new class extends Migration
 {
@@ -41,7 +45,7 @@ return new class extends Migration
             alter table costs
                 add constraint costs_origin_check check (origin in ('receipt_photo')),
                 add constraint costs_receipt_has_file_check check (origin <> 'receipt_photo' or file_id is not null),
-                add constraint costs_amounts_check check (total >= 0 and vat_amount >= 0 and vat_amount <= total),
+                add constraint costs_amounts_check check (total between 1 and 9007199254740991 and vat_amount >= 0 and vat_amount <= total),
                 add constraint costs_currency_check check (currency ~ '^[A-Z]{3}$'),
                 add constraint costs_unclear_fields_check check (jsonb_typeof(unclear_fields) = 'array')
             SQL);

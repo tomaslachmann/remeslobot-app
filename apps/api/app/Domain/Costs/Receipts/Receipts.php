@@ -1,0 +1,132 @@
+<?php
+
+namespace App\Domain\Costs\Receipts;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\Image;
+use App\Domain\Appointments\Calendar\WorkerSchedule;
+use App\Domain\Company\Company;
+use App\Domain\Company\CompanyRoles;
+use App\Domain\Conversation\Blocks\ScheduleSlots;
+use App\Domain\Costs\CostLookup;
+use App\Domain\Files\Files;
+use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobLookup;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use LogicException;
+
+/**
+ * Účtenka z fotky (#504): přečte ji model ({@see ReceiptReader}), kód údaje ověří
+ * ({@see ReceiptReading}) a zapíše je jako náklad akcí ({@see ReceiptReading::toCost()}). Výsledek
+ * říká, na co se Bára má doptat (`unclear`); samotnou otázku položí tah, tady nic nepíše.
+ *
+ * Náklady vidí jen vlastník (zakladatel 23. 11. 2026, #505): kdo jím není, model ani nezavolá.
+ * Fotku, ke které už náklad je, model znovu nečte.
+ *
+ * TODO(#504 část B): nástroj tahu, který fotku z rozhovoru předá sem a na nejasné se zeptá přes
+ * `ask_for_decision`; fotky do tahu dnes nechodí.
+ * TODO(#504 část B): fotka čerstvě z rozhovoru může být ještě ve kontrole virů a `Files::image` pak
+ * dá 404 jako cizí soubor; nástroj tahu potřebuje stav „ještě se kontroluje“.
+ * TODO(#504 část B): čtení účtenky není v registru degradací stropu útraty (`Degradations`);
+ * rozhodnout, jestli nad tvrdým stropem běží.
+ *
+ * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>}
+ */
+final readonly class Receipts
+{
+    public const string RECORDED = 'recorded';
+
+    public const string EXISTS = 'exists';
+
+    public const string NOT_A_RECEIPT = 'not_a_receipt';
+
+    public const string UNREADABLE = 'unreadable';
+
+    public const string UNSUPPORTED_IMAGE = 'unsupported_image';
+
+    public const string OWNER_REQUIRED = 'owner_required';
+
+    /** Víc otevřených zakázek by jen plnilo kontext; nejasnou zakázku se Bára doptá. */
+    private const int OPEN_JOBS_LIMIT = 30;
+
+    public function __construct(
+        private Files $files,
+        private Actions $actions,
+        private ReceiptReader $reader,
+        private JobLookup $jobs,
+        private WorkerSchedule $schedule,
+    ) {}
+
+    /**
+     * @return ReceiptOutcome
+     *
+     * @throws ModelNotFoundException cizí, neexistující nebo nečistý soubor (404)
+     */
+    public function read(Actor $actor, string $fileId): array
+    {
+        $company = $actor->companyId ?? throw new LogicException('Účtenku čte jen firemní aktér.');
+        if (! CompanyContext::run($company, fn (): bool => CompanyRoles::ownerActs($actor))) {
+            return ['status' => self::OWNER_REQUIRED];
+        }
+        $photo = $this->files->image($actor, $fileId);
+        $existing = CompanyContext::run($company, fn (): ?string => CostLookup::ofFile($actor, $fileId));
+        if ($existing !== null) {
+            return ['status' => self::EXISTS, 'cost_id' => $existing];
+        }
+        if ($photo === null) {
+            return ['status' => self::UNSUPPORTED_IMAGE];
+        }
+
+        return $this->record($actor, $company, $fileId, $photo);
+    }
+
+    /** @return ReceiptOutcome */
+    private function record(Actor $actor, string $company, string $fileId, Image $photo): array
+    {
+        $context = CompanyContext::run($company, fn (): array => $this->context($actor->id ?? ''));
+        $reading = CompanyContext::actingFor($company, fn (): ?ReceiptReading => $this->reader->read($photo, $context));
+        if ($reading === null) {
+            return ['status' => self::UNREADABLE];
+        }
+        if (! $reading->isReceipt) {
+            return ['status' => self::NOT_A_RECEIPT];
+        }
+        $result = $this->actions->run($actor, $reading->toCost($fileId), "receipt:{$fileId}");
+        $id = $result->data['cost_id'] ?? null;
+        $code = $result->data['code'] ?? $result->outcome->value;
+        if (! is_string($id) || (! $result->ok() && $code !== 'cost_exists')) {
+            throw new LogicException('Náklad z účtenky nejde zapsat ('.(is_string($code) ? $code : '?').').');
+        }
+        if (! $result->ok()) {
+            // Souběžné přečtení téže fotky: náklad už zapsal druhý běh (`cost_exists` nese jeho ID).
+            return ['status' => self::EXISTS, 'cost_id' => $id];
+        }
+
+        return ['status' => self::RECORDED, 'cost_id' => $id, 'unclear' => $reading->unclear];
+    }
+
+    /**
+     * Co model potřebuje k přiřazení zakázky, ve firmě z kontextu: dnešek a čas firmy, otevřené
+     * zakázky (název a místo) a dnešní termíny řemeslníka. Jméno zákazníka k přiřazení netřeba,
+     * proto ho termíny nenesou (minimalizace údajů, review #1416 L4).
+     *
+     * @return array{today: string, now: string, open_jobs: list<array{id: string, title: string, place: ?string}>, today_schedule: list<array<string, mixed>>}
+     */
+    private function context(string $userId): array
+    {
+        $company = Company::current();
+        $now = now();
+
+        return [
+            'today' => (string) $company->today(),
+            'now' => $now->setTimezone($company->timezone->name)->format(DATE_ATOM),
+            'open_jobs' => array_map(fn (Job $job): array => ['id' => $job->id, 'title' => $job->title, 'place' => $job->job_site_address], $this->jobs->open(self::OPEN_JOBS_LIMIT)),
+            'today_schedule' => array_map(
+                fn (array $part): array => array_diff_key($part, ['customer' => true]),
+                ScheduleSlots::forModel($this->schedule->between($userId, $company->dayOf($now), $company->timezone)),
+            ),
+        ];
+    }
+}

@@ -94,7 +94,7 @@ final readonly class BriefingTimeKind implements ParamsFromSentence
     }
 
     /** Čas porad je jeden: nová dohoda starou vždy nahradí. */
-    public function relation(array $new, array $old): ?AgreementRelation
+    public function relation(array $new, array $old): AgreementRelation
     {
         return AgreementRelation::Replaces;
     }

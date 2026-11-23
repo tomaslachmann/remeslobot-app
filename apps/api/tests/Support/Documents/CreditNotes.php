@@ -8,7 +8,11 @@ use App\Domain\Actions\Result;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\IssueCreditNote;
+use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Commands\IssueCreditNote\IssueCreditNoteCommand;
+use App\Domain\Proposals\DeviceSignature;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
 
@@ -80,6 +84,35 @@ final class CreditNotes
      */
     public static function issue(Company $company, string $invoice, array $corrections, int $payable): Result
     {
-        return self::run($company, new IssueCreditNote(self::draft($company, $invoice), 1, $corrections, $payable, self::REASON));
+        return self::run($company, IssueCreditNote::direct(self::draft($company, $invoice), 1, $corrections, $payable, self::REASON));
+    }
+
+    /**
+     * Vstup karty `issue_credit_note`: koncept dobropisu `$credit` ve verzi 1 s opravou „o hodinu víc“ (−650 Kč);
+     * `$input` pole přepíše.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{type: string, input: array<string, mixed>}
+     */
+    public static function card(string $credit, array $input = []): array
+    {
+        return ['type' => IssueCreditNoteCommand::NAME, 'input' => [
+            'document_id' => $credit,
+            'expected_version' => 1,
+            'corrections' => [self::quantity(2, '1')],
+            'payable' => -65000,
+            'reason' => self::REASON,
+            'due_days' => PaymentTerms::DEFAULT_DUE_DAYS,
+            ...$input,
+        ]];
+    }
+
+    /** Souhlas řemeslníka firmy s kartou `$proposal` (`null` podpis = bez podpisu) a běh exekutoru návrhů. */
+    public static function approveCard(Company $company, string $proposal, ?string $signature = Issuing::SIGNED): void
+    {
+        app()->bind(SignatureVerifier::class, AcceptSignatures::class);
+        $hash = Proposals::load($company, $proposal)->payload_hash;
+        Proposals::answer($company, Proposals::tradesman($company), $proposal, ['decision' => 'approve'], $signature === null ? null : new DeviceSignature($hash, $signature));
+        app(EventConsumers::class)->run();
     }
 }

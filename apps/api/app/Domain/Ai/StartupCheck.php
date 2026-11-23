@@ -15,6 +15,7 @@ interface StartupCheck
 
     /**
      * Umí model úlohy přemýšlení a úsilí z konfigurace? Hláška pojmenuje úlohu a proměnné, které opravit.
+     * Chybu modelu start zabalí do chyby nastavení; kontrola ji smí vyhodit i hotovou (třeba věta o změnách).
      *
      * @throws ModelFailed
      * @throws InvalidArgumentException

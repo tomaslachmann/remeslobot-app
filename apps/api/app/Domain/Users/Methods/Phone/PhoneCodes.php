@@ -2,14 +2,15 @@
 
 namespace App\Domain\Users\Methods\Phone;
 
+use App\Domain\Sms\SmsDailyCap;
 use App\Domain\Sms\SmsSender;
 use App\Domain\Users\SignIn\SignInOrigin;
 use App\Domain\Users\SignIn\SignInRejected;
 use App\Domain\Users\SignInSettings;
+use App\Support\Codes\OneTimeCode;
 use App\Support\Database\Transaction;
 use App\Support\Time\DatabaseTime;
 use Closure;
-use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use stdClass;
@@ -19,7 +20,7 @@ use stdClass;
  * Délka, platnost a odstup kódu jsou v `sign_in.code` (rozhodnutí zakladatele v #13). Špatné
  * kódy zamykají {@see CodeLocks}; během zámku neprojde ani správný kód a nový kód nejde poslat.
  * Kód jde jen na mobilní čísla z povolených regionů a na jedno číslo jich za 24 hodin odejde
- * nejvýš `sign_in.limits.codes_per_phone_per_day`.
+ * nejvýš `sign_in.limits.codes_per_phone_per_day`; všechny kódy platformy hlídá globální denní strop ({@see SmsDailyCap}).
  */
 final readonly class PhoneCodes
 {
@@ -30,16 +31,38 @@ final readonly class PhoneCodes
     /**
      * @param  string  $phone  číslo v E.164
      *
-     * @throws SignInRejected nepodporované nebo zamčené číslo, kód poslaný před chvílí, denní strop čísla
+     * @throws SignInRejected nepodporované nebo zamčené číslo, kód poslaný před chvílí, denní strop čísla či platformy
      */
     public function send(string $phone, SignInOrigin $origin): void
     {
         PhoneNumbers::assertTextable($phone);
         $phoneHash = $this->hash('phone', $phone);
         $digits = SignInSettings::positive('code.digits');
-        $code = str_pad((string) random_int(0, 10 ** $digits - 1), $digits, '0', STR_PAD_LEFT);
+        $code = OneTimeCode::generate($digits);
 
-        Transaction::run(function () use ($phoneHash, $code, $origin) {
+        $capped = false;
+        try {
+            $this->store($phoneHash, $code, $origin, $capped);
+        } catch (SignInRejected $rejected) {
+            // Upozornění na strop až po rollbacku: jeho značku by transakce vrátila a log by se psal při každém odmítnutí.
+            if ($capped) {
+                SmsDailyCap::alert();
+            }
+
+            throw $rejected;
+        }
+
+        $this->sms->send($phone, "Kód pro přihlášení do Remeslobota: {$code}");
+    }
+
+    /**
+     * Zapíše otisk nového kódu po kontrolách čísla a stropů; `$capped` řekne, že odmítl globální strop.
+     *
+     * @throws SignInRejected
+     */
+    private function store(string $phoneHash, string $code, SignInOrigin $origin, bool &$capped): void
+    {
+        Transaction::run(function () use ($phoneHash, $code, $origin, &$capped) {
             $row = $this->row($phoneHash, create: true) ?? throw new \LogicException('Záznam kódu chybí.');
             $this->locks->assertUnlocked($this->locks->acquire($this->lockKeys($phoneHash, $origin)));
             $now = now()->toImmutable();
@@ -53,6 +76,12 @@ final readonly class PhoneCodes
             if ($window !== null && ! $fresh && $sent >= SignInSettings::positive('limits.codes_per_phone_per_day')) {
                 throw SignInRejected::dailyLimit(DatabaseTime::secondsUntil($window->addSeconds(self::DAY_SECONDS), $now));
             }
+            // Globální strop až po všech kontrolách čísla a v transakci: zápočet vrátí rollback, počítá se jen kód, který odejde.
+            if (! SmsDailyCap::take()) {
+                $capped = true;
+
+                throw SignInRejected::rateLimited(SmsDailyCap::retryAfter());
+            }
             DB::table('sign_in_codes')->where('id', $row->id)->update([
                 'sent_count' => $sent + 1,
                 'sent_window_start' => $fresh ? $now : $window,
@@ -62,8 +91,6 @@ final readonly class PhoneCodes
                 'updated_at' => $now,
             ]);
         });
-
-        $this->sms->send($phone, "Kód pro přihlášení do Remeslobota: {$code}");
     }
 
     /**
@@ -91,8 +118,8 @@ final readonly class PhoneCodes
             }
             $locks = $this->locks->acquire($this->lockKeys($phoneHash, $origin));
             $this->locks->assertUnlocked($locks);
-            $valid = is_string($row->code_hash) && DatabaseTime::parse($row->expires_at)?->isFuture() === true
-                && hash_equals($row->code_hash, $this->hash('code', $phoneHash.':'.$code));
+            $valid = DatabaseTime::parse($row->expires_at)?->isFuture() === true
+                && OneTimeCode::matches(is_string($row->code_hash) ? $row->code_hash : null, 'code', $phoneHash.':'.$code);
             if (! $valid) {
                 [$rejection, $invalidateCode] = $this->locks->fail($locks);
                 if ($invalidateCode) {
@@ -150,6 +177,6 @@ final readonly class PhoneCodes
 
     private function hash(string $purpose, string $value): string
     {
-        return hash_hmac('sha256', "{$purpose}:{$value}", Config::string('app.key'));
+        return OneTimeCode::hash($purpose, $value);
     }
 }

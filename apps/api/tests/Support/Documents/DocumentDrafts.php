@@ -55,12 +55,28 @@ final class DocumentDrafts
         return Jobs::create($company, People::create($company, 'Jan Novák', $phone ?? '7771'.str_pad((string) ++self::$phones, 5, '0', STR_PAD_LEFT)));
     }
 
-    /** Koncept typu `$type` u zakázky `$job`, bez ní u nové zakázky. */
+    /**
+     * Koncept typu `$type` u zakázky `$job`, bez ní u nové zakázky. Firma bez údajů pro doklady je dostane
+     * ({@see self::withDocumentDetails()}), aby koncept šel vystavit.
+     */
     public static function create(Company $company, string $type = InvoiceType::NAME, ?string $job = null, ?string $original = null): string
     {
+        self::withDocumentDetails($company);
         $result = CompanyActions::run($company, new CreateDocumentDraft($job ?? self::job($company), $type, $original));
 
         return CompanyActions::string($result->data['document_id'] ?? null, 'Akce nevrátila ID dokladu: '.$result->reason);
+    }
+
+    /**
+     * Povinné údaje dodavatele pro vystavení (`RequiredDetails`): jméno firma má, doplní se IČO, DIČ a sídlo.
+     * Firmy, které údaje už mají (test je nastavil sám), se to netýká.
+     */
+    public static function withDocumentDetails(Company $company): void
+    {
+        CompanyActions::run($company, new RunStatement(
+            "update companies set ico = '12345678', dic = 'CZ12345678', address_street = 'Dlouhá', address_building_number = '12', address_city = 'Praha', address_postal_code = '11000', address_country = 'CZ' where id = ? and ico is null",
+            [$company->id],
+        ));
     }
 
     public static function load(Company $company, string $id): Document
@@ -108,10 +124,10 @@ final class DocumentDrafts
         return implode(', ', array_map(fn (string $column, string $value) => "{$column} = {$value}", array_keys($columns), $columns));
     }
 
-    /** Obsah s jednou položkou neplátce: 20 m² po 350 Kč, placený v hotovosti se splatností 14 dní. */
-    public static function content(): DocumentContent
+    /** Obsah s jednou položkou v režimu `$vatMode` (výchozí neplátce): 20 m² po 350 Kč, placený v hotovosti se splatností 14 dní. */
+    public static function content(string $vatMode = 'non_payer'): DocumentContent
     {
-        $line = new LineItem('20.000', 35000, 'non_payer');
+        $line = new LineItem('20.000', 35000, $vatMode);
         $date = LocalDate::fromString('2026-11-05');
 
         return new DocumentContent([[

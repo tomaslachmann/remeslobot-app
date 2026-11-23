@@ -2,8 +2,6 @@
 
 namespace App\Domain\Company\BankAccounts;
 
-use App\Domain\Documents\PaymentQr\Iban;
-use App\Domain\Documents\PaymentQr\InvalidIban;
 use LogicException;
 
 /**
@@ -62,10 +60,21 @@ final readonly class CzechAccountNumber
         return self::format($this->prefix, $this->number, $this->bankCode);
     }
 
+    /** Číslo účtu bez kódu banky, jak ho chce ISDOC (`BankAccount/ID`): `19-2000145399`, bez předčíslí `123`. */
+    public function accountId(): string
+    {
+        return self::id($this->prefix, $this->number);
+    }
+
     /** Zápis z uložených částí (předčíslí a číslo bez nul zleva). */
     public static function format(?string $prefix, string $number, string $bankCode): string
     {
-        return ($prefix === null ? '' : $prefix.'-').$number.'/'.$bankCode;
+        return self::id($prefix, $number).'/'.$bankCode;
+    }
+
+    private static function id(?string $prefix, string $number): string
+    {
+        return ($prefix === null ? '' : $prefix.'-').$number;
     }
 
     /** Vážený součet číslic doplněných nulami na 10 míst je dělitelný 11. */

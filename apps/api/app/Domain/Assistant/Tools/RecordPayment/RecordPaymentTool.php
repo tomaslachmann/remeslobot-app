@@ -33,8 +33,11 @@ final readonly class RecordPaymentTool implements TurnTool
 {
     public const string NAME = 'record_payment';
 
-    /** TODO(#746): změna textu pro model bez evalu. */
+    /** TODO(#746): změna textu pro model bez evalu; laděno podle živého běhu na Haiku (PR #1415). */
     private const string DESCRIPTION = 'Zapíše platbu, když ti řemeslník řekl, že od zákazníka dostal zaplaceno (celý doklad, nebo část). '
+        .'Zavolej ho, jakmile znáš zakázku: vystavený doklad k úhradě a kolik na něm zbývá najde nástroj sám, neptej se na ně předem. '
+        .'Záznamy zakázky v šuplíku doklady neukazují, takže z nich nesuď, že doklad není; řekne ti to nástroj. '
+        .'Když řemeslník částku neřekl („Novák zaplatil“), pošli amount null, to je celý zbytek dokladu. '
         .'Platba vždy patří k vystavenému dokladu zakázky; částku ber jen z toho, co řekl řemeslník, nic nedopočítávej. '
         .'Bez povolení se platba nezapíše hned: řemeslník ji potvrdí na kartě.';
 

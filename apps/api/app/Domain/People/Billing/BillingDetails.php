@@ -32,8 +32,8 @@ final readonly class BillingDetails
     ) {}
 
     /**
-     * Údaje, jak je někdo řekl: IČO s kontrolní číslicí, DIČ a stát v adrese tvarem. Prázdný název a prázdná část
-     * adresy (i jen z mezer, {@see Blank}) jsou `null` a adresa bez jediné části je jako žádná.
+     * Údaje, jak je někdo řekl: IČO s kontrolní číslicí, DIČ a stát v adrese tvarem. Název a části adresy se ořežou
+     * o okrajové mezery ({@see Blank}), prázdné (i jen z mezer) jsou `null` a adresa bez jediné části je jako žádná.
      *
      * @throws InvalidIco
      * @throws InvalidVatId
@@ -42,14 +42,14 @@ final readonly class BillingDetails
     public static function told(?string $name, ?BusinessAddress $address, ?string $ico, ?string $dic): self
     {
         $address = $address === null ? null : new BusinessAddress(
-            Blank::toNull($address->street), Blank::toNull($address->buildingNumber), Blank::toNull($address->city),
-            Blank::toNull($address->postalCode), Blank::toNull($address->country),
+            Blank::trimToNull($address->street), Blank::trimToNull($address->buildingNumber), Blank::trimToNull($address->city),
+            Blank::trimToNull($address->postalCode), Blank::trimToNull($address->country),
         );
         if ($address?->country !== null && preg_match(BusinessAddress::COUNTRY_PATTERN, $address->country) !== 1) {
             throw new Rejection('invalid_country', 'Stát v adrese není dvoupísmenný kód ISO 3166-1 (CZ).');
         }
 
-        return new self(Blank::toNull($name), self::address($address), $ico === null ? null : Ico::parse($ico)->value, $dic === null ? null : VatId::parse($dic)->value);
+        return new self(Blank::trimToNull($name), self::address($address), $ico === null ? null : Ico::parse($ico)->value, $dic === null ? null : VatId::parse($dic)->value);
     }
 
     /** Údaje uložené u člověka. */

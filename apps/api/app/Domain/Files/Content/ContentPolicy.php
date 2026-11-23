@@ -10,9 +10,12 @@ use RuntimeException;
 /** Potvrzený výčet a limity (#146); velikosti MB zde znamenají milion bajtů. */
 final class ContentPolicy
 {
+    /** Největší obrázek (fotka z telefonu); limity PHP v obrazu API ho musí pustit (Dockerfile, #504). */
+    public const int IMAGE_LIMIT = 20_000_000;
+
     private const array LIMITS = [
-        'jpeg' => 20_000_000, 'png' => 20_000_000, 'heic' => 20_000_000,
-        'webp' => 20_000_000, 'pdf' => 20_000_000, 'isdoc' => 5_000_000,
+        'jpeg' => self::IMAGE_LIMIT, 'png' => self::IMAGE_LIMIT, 'heic' => self::IMAGE_LIMIT,
+        'webp' => self::IMAGE_LIMIT, 'pdf' => 20_000_000, 'isdoc' => 5_000_000,
         'mpeg_four_audio' => 100_000_000, 'aac' => 100_000_000, 'mpeg_audio' => 100_000_000,
         'ogg_opus' => 100_000_000, 'wav' => 100_000_000,
         'mpeg_four_video' => 200_000_000, 'mov' => 200_000_000,
@@ -79,7 +82,7 @@ final class ContentPolicy
             do {
                 $size += strlen($header);
                 if ($size > $limit) {
-                    throw new FileRejected(FileRejected::TOO_LARGE, 'Soubor překračuje povolenou velikost.');
+                    throw FileRejected::tooLarge();
                 }
                 hash_update($hash, $header);
                 if (fwrite($output, $header) !== strlen($header)) {

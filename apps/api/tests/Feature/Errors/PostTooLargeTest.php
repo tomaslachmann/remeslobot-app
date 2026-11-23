@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Files\Content\ContentPolicy;
 use App\Domain\Files\FileRejected;
 use Illuminate\Support\Facades\Route;
 
@@ -30,4 +31,12 @@ it('požadavek pod limitem těla projde až k routě', function () {
 
     $this->call('PUT', '/api/test-errors/upload', server: ['CONTENT_LENGTH' => '1024', 'HTTP_ACCEPT' => 'application/json'])
         ->assertNoContent();
+});
+
+it('limity PHP pustí největší obrázek a tělo požadavku je větší než soubor (Dockerfile i CI)', function () {
+    $upload = ini_parse_quantity((string) ini_get('upload_max_filesize'));
+    $post = ini_parse_quantity((string) ini_get('post_max_size'));
+
+    expect($upload)->toBeGreaterThanOrEqual(ContentPolicy::IMAGE_LIMIT)
+        ->and($post)->toBeGreaterThan($upload);
 });

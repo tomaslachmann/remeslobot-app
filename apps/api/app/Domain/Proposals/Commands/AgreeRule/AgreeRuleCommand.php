@@ -22,6 +22,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * na potvrzení“). Nabídka z pozorování (karta `learning`, #1214) posílá původ `proposal`; jiný původ
  * než tyhle dva příkaz nezapíše.
  *
+ * Vynucený druh z věty nese parametry (`params`, #260 b3); druh je ověří a kanonickou větu z nich složí.
+ *
  * Text karty skládá ze vstupu ({@see ComposesText}): kanonická věta, pro koho dohoda platí (jméno
  * z databáze) a u nahrazení (`supersedes`) i věta dohody, kterou nahrazuje. Karta tak nemůže říkat
  * jinou dohodu nebo jiného člověka, než jaké se zapíšou. Vstup, který by zápis odmítl (neznámý druh,
@@ -66,7 +68,10 @@ final readonly class AgreeRuleCommand implements ComposesText
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        PayloadFields::only($input, ['kind', 'scope_type', 'sentence'], ['scope_id', 'supersedes', 'origin'], 'invalid_payload');
+        PayloadFields::only($input, ['kind', 'scope_type', 'sentence'], ['scope_id', 'supersedes', 'origin', 'params'], 'invalid_payload');
+        if (array_key_exists('params', $input)) {
+            PayloadFields::object($input, 'params', 'invalid_payload');
+        }
         if (array_key_exists('origin', $input)) {
             PayloadFields::oneOf($input, 'origin', [RuleOrigin::Proposal->value], 'invalid_payload');
         }
@@ -128,6 +133,7 @@ final readonly class AgreeRuleCommand implements ComposesText
             $text('scope_id'),
             (string) $text('sentence'),
             $text('origin') ?? RuleOrigin::Sentence->value,
+            is_array($input['params'] ?? null) ? $input['params'] : [],
             originRef: $proposalId,
             supersedes: $text('supersedes'),
         );

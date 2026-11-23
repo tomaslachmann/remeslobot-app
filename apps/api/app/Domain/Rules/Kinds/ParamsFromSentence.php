@@ -1,0 +1,20 @@
+<?php
+
+namespace App\Domain\Rules\Kinds;
+
+/**
+ * Vynucený druh, který Bára smí navrhnout z věty řemeslníka (`propose_rule`, #260 b3): parametry dohody pošle model,
+ * kód je ověří ({@see RuleKind::params()}) a kanonickou větu z nich složí ({@see ComposesSentence}), takže karta říká
+ * přesně to, podle čeho dohoda poběží. Vynucený druh bez tohoto rozhraní se z věty nenavrhuje: má svou cestu zápisu
+ * (okno zpráv `SetInitiationWindow`) nebo ji ještě nemá (samostatnost, #58).
+ */
+interface ParamsFromSentence extends ComposesSentence
+{
+    /**
+     * Vlastnosti parametrů pro model jako JSON schéma (jméno => schéma), s popisem v 2. osobě pro Báru.
+     * TODO(#746): změna textu pro model bez evalu.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function paramsSchema(): array;
+}

@@ -3,7 +3,7 @@
 namespace App\Domain\Rules\Kinds\BriefingTime;
 
 use App\Domain\Actions\Rejection;
-use App\Domain\Rules\Kinds\ComposesSentence;
+use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleSource;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
@@ -16,7 +16,7 @@ use InvalidArgumentException;
  * celou firmu a nese oba časy, `morning` i `evening`, v místním čase firmy (H:i), ranní před večerním. Bez dohody platí
  * 7:00 a 18:00. Kanonickou větu skládá kód z časů ({@see self::sentence()}).
  */
-final readonly class BriefingTimeKind implements ComposesSentence
+final readonly class BriefingTimeKind implements ParamsFromSentence
 {
     public const string NAME = 'briefing_time';
 
@@ -58,6 +58,13 @@ final readonly class BriefingTimeKind implements ComposesSentence
         return $this->sentence(self::DEFAULT);
     }
 
+    public function paramsSchema(): array
+    {
+        $time = fn (string $when) => ['type' => 'string', 'pattern' => '^\\d{2}:\\d{2}$', 'description' => "briefing_time: čas {$when} porady, místní H:i (06:00)."];
+
+        return ['morning' => $time('ranní'), 'evening' => $time('večerní')];
+    }
+
     /** „Poradu máme ráno v 6:00 a večer v 18:00.“ */
     public function sentence(array $params): string
     {
@@ -77,7 +84,7 @@ final readonly class BriefingTimeKind implements ComposesSentence
         return false;
     }
 
-    /** TODO(#260): text zatím nikdo nečte, do modelu půjde s katalogem vynucených druhů v `propose_rule`. */
+    /** Popis druhu v katalogu `propose_rule` (#260 b3). TODO(#746): změna textu pro model bez evalu. */
     public function guide(): string
     {
         return 'Kdy máte s řemeslníkem ranní a večerní poradu (morning a evening, místní čas H:i).';

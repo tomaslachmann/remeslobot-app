@@ -259,15 +259,15 @@ it('dohoda pro všechny zákazníky (role): karta „všichni zákazníci“, po
         ->and(Rules::allInEffect($this->scene->company, 'free', Rules::customer($novak)))->toBe([['role', 'Zákazníkům volej jen odpoledne.', 'agreement']]);
 });
 
-// Review #1265 L4: nástroj sám, i bez schématu vstupu, nenavrhne vynucený druh. Skupinu od #260 b2 kód počítá a nabízí.
-it('přímé volání bez schématu: vynucený druh kartu nezaloží', function (array $input, string $reason) {
+// Review #1265 L4: nástroj sám, i bez schématu vstupu, nenavrhne vynucený druh, který z věty nejde (okno zpráv má svou akci, #260 b3).
+it('přímé volání bez schématu: vynucený druh bez parametrů z věty kartu nezaloží', function (array $input, string $reason) {
     $outcome = ruleDefer($this->scene, $input);
 
     expect($outcome)->toBeInstanceOf(ToolOutcome::class)
         ->and([$outcome->text, $outcome->isError])->toBe(["Nic se nenavrhlo: {$reason}", true])
         ->and(ruleCards($this->scene))->toBe([]);
 })->with([
-    'vynucený druh' => [['kind' => 'never_initiate', 'sentence' => 'Zákazníkům sama nepiš.', 'scope' => 'company'], 'takový druh dohody neznáš, vyber z kind.'],
+    'okno zpráv' => [['kind' => 'initiation_window', 'sentence' => 'Piš jen ve všední dny.', 'scope' => 'company'], 'takový druh dohody neznáš, vyber z kind.'],
 ]);
 
 // Zakladatel 5. 11. 2026: „Sleva se nepovoluje nikdy, ani větou“ (review #1265 S3).
@@ -286,11 +286,11 @@ it('bez výslovného about_price_or_discount false se nic nenavrhne ani přímo 
         ->and(ruleCards($this->scene))->toBe([]);
 });
 
-// Vynucené druhy přijdou s #260 (šablona kanonické věty a jejich cesta zápisu).
-it('katalog nabízí jen druhy, které kód nevynucuje, a jejich popis z modulu druhu', function () {
+// Vynucené druhy z věty od #260 b3 (`ProposeEnforcedRuleTest`); okno zpráv má svou akci.
+it('katalog nabízí nevynucené druhy a vynucené s parametry z věty, s popisem z modulu druhu', function () {
     $schema = json_decode(app(TurnTools::class)->get(ProposeRuleTool::NAME)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
 
-    expect($schema['properties']['kind']['enum'])->toBe(['tone', 'free'])
+    expect($schema['properties']['kind']['enum'])->toBe(['never_initiate', 'briefing_time', 'tone', 'free'])
         ->and($schema['properties']['kind']['description'])->toContain('free: '.app(RuleKinds::class)->get('free')->guide())
         ->and($schema['required'])->toBe(['kind', 'sentence', 'about_price_or_discount'])
         // Skupinu kód počítá od #260 b2 (`PersonGroups`), proto ji Bára nabízí.

@@ -21,6 +21,7 @@ use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Scopes\ScopeType;
@@ -47,9 +48,11 @@ use App\Support\Tenancy\CompanyContext;
  * nahrazuje; jinak pošle `none` (review #1265). TODO(#295): ukončení dohody bez náhrady (vypínač
  * v Šuplíku).
  *
- * Katalog jsou zatím jen druhy, které kód nevynucuje (volná věta, tón), a rozsahy, jejichž členy kód
- * počítá ({@see ScopeType::countsMembers()}). TODO(#260): vynucené druhy přijdou se šablonou
- * kanonické věty a se svou cestou zápisu (samostatnost #58, okno zpráv). Skupiny členy počítají od #260 b2.
+ * Katalog jsou druhy, které kód nevynucuje (volná věta, tón), a vynucené druhy, které jdou navrhnout z věty
+ * ({@see ParamsFromSentence}, #260 b3: nikdy nezahajuj, čas porad): jejich parametry pošle Bára v `params`
+ * ({@see KindParams}) a kanonickou větu karty z nich složí druh. Nejasnou větu Bára nenavrhne, zeptá se.
+ * Rozsahy jsou ty, jejichž členy kód počítá ({@see ScopeType::countsMembers()}); na kterém druh smí platit,
+ * ověří příkaz. Okno zpráv má svou cestu zápisu, samostatnost ji ještě nemá (#58).
  */
 final readonly class ProposeRuleTool implements TurnTool
 {
@@ -118,6 +121,7 @@ final readonly class ProposeRuleTool implements TurnTool
     {
         $kinds = $this->offeredKinds();
         $scopes = $this->scopes->offered();
+        $params = KindParams::schema($kinds);
 
         return new Tool(self::NAME, self::DESCRIPTION, json_encode([
             'type' => 'object',
@@ -135,6 +139,7 @@ final readonly class ProposeRuleTool implements TurnTool
                         .' Když to z řemeslníkových slov nevyplývá, pole vynech, zeptej se ho a pak navrhni znovu.',
                 ],
                 'scope_id' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Kdo nebo co v rozsahu, jak to u scope říká jeho popis.'],
+                ...($params === null ? [] : ['params' => $params]),
                 'supersedes' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Jen podle výsledku propose_rule, který ti ukázal dohody platné pro stejné lidi: id dohody, kterou nová mění, nebo none, když žádnou.'],
                 'evidence' => ['type' => 'array', 'maxItems' => LearningOffer::MAX_EVIDENCE, 'items' => ['type' => 'string', 'maxLength' => 120], 'description' => 'Nabídka z toho, čeho sis všimla: adresy záznamů, o které se opírá (proposals/…), jak byly u řádků.'],
                 'basis' => ['type' => 'string', 'enum' => array_keys(LearningOffer::MINIMUM), 'description' => 'S evidence: pattern, když se to opakuje (aspoň 3 záznamy), answer, když to řekl v jedné odpovědi (ta karta).'],
@@ -201,18 +206,21 @@ final readonly class ProposeRuleTool implements TurnTool
         [$scope, $scopeId] = $resolved;
         $supersedes = trim(self::text($call->input['supersedes'] ?? null));
         $listFirst = RuleScopes::listFirst($supersedes, $module);
+        $params = KindParams::of($call, $module);
         $input = [
             'kind' => $kind, 'scope_type' => $scopeName, 'sentence' => trim(self::text($call->input['sentence'] ?? null)),
             ...($scopeId === '' ? [] : ['scope_id' => $scopeId]),
+            ...($params === [] ? [] : ['params' => $params]),
             ...(in_array($supersedes, ['', self::NO_REPLACEMENT], true) ? [] : ['supersedes' => $supersedes]),
         ];
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
 
-        return CompanyContext::run($run->turn->companyId, function () use ($input, $subject, $module, $scope, $scopeId, $listFirst): Deferral|ToolOutcome {
+        return CompanyContext::run($run->turn->companyId, function () use ($input, $subject, $module, $scope, $scopeId, $listFirst, $params): Deferral|ToolOutcome {
             $command = app(AgreeRuleCommand::class);
             try {
                 $command->validate($input, $subject);
-                $sameScope = $listFirst ? $this->scopes->sameScope($module, $scope, $scopeId) : null;
+                $topic = $params['topic'] ?? null;
+                $sameScope = $listFirst ? $this->scopes->sameScope($module, $scope, $scopeId, is_string($topic) ? $topic : null) : null;
             } catch (Rejection $rejection) {
                 return $this->scopes->refusal($rejection, $scope);
             }
@@ -244,13 +252,13 @@ final readonly class ProposeRuleTool implements TurnTool
     }
 
     /**
-     * Druhy, které Bára smí navrhnout: zatím jen nevynucené (TODO(#260)).
+     * Druhy, které Bára smí navrhnout: nevynucené a vynucené s parametry z věty ({@see ParamsFromSentence}).
      *
      * @return list<RuleKind>
      */
     private function offeredKinds(): array
     {
-        return array_values(array_filter($this->kinds->all(), fn (RuleKind $kind) => ! $kind->enforced()));
+        return array_values(array_filter($this->kinds->all(), fn (RuleKind $kind) => ! $kind->enforced() || $kind instanceof ParamsFromSentence));
     }
 
     private static function text(mixed $value): string

@@ -73,14 +73,19 @@ final readonly class RuleScopes
 
     /**
      * Dohody téhož druhu, které na rozsahu návrhu už platí, s ID a začátkem platnosti pro Báru;
-     * `null`, když žádná. Ve firmě z kontextu, rozsah ověřilo {@see AgreeRuleCommand::validate()}.
+     * `null`, když žádná. Jen dohody s tématem návrhu `$topic` (`params.topic`, bez tématu `null`): dohody různých
+     * témat na stejném rozsahu platí vedle sebe (zakladatel 22. 11. 2026, #260), nová nahrazuje jen dohodu svého tématu.
+     * Ve firmě z kontextu, rozsah ověřilo {@see AgreeRuleCommand::validate()}.
      *
      * @throws Rejection
      */
-    public function sameScope(RuleKind $kind, ScopeType $scope, string $scopeId): ?ToolOutcome
+    public function sameScope(RuleKind $kind, ScopeType $scope, string $scopeId, ?string $topic = null): ?ToolOutcome
     {
         $company = Company::current();
-        $rules = app(RulesInEffect::class)->onScope($kind->name(), $scope->name(), $scope->scopeId($scopeId === '' ? null : $scopeId, $company->id));
+        $rules = array_values(array_filter(
+            app(RulesInEffect::class)->onScope($kind->name(), $scope->name(), $scope->scopeId($scopeId === '' ? null : $scopeId, $company->id)),
+            fn (RuleInEffect $rule) => ($rule->params['topic'] ?? null) === $topic,
+        ));
         if ($rules === []) {
             return null;
         }

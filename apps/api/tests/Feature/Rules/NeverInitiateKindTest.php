@@ -13,6 +13,7 @@ use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomsServiceProvider;
+use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Support\Tenancy\CompanyContext;
@@ -127,6 +128,13 @@ it('každá šablona v registru má téma, žádná nespadne pod každý zákaz 
     }
 });
 
+it('oblast řekne, o čem její zprávy jsou, a popis druhu pro model je jmenuje (#260 b3)', function () {
+    $areas = app(TemplateAreas::class);
+
+    expect(array_map($areas->about(...), ['appointments', 'money', 'messages', 'warranty']))->toBe(['o termínech', 'o penězích', 'o ostatním', null])
+        ->and(app(NeverInitiateKind::class)->guide())->toContain('money = zprávy o penězích')->toContain('appointments = zprávy o termínech')->toContain('messages = zprávy o ostatním');
+});
+
 it('slibující šablona má téma své oblasti', function () {
     expect(app(ReminderTemplate::class)->topic())->toBe(AppointmentsArea::class);
 });
@@ -137,6 +145,11 @@ it('oblasti dohody jsou z registru oblastí zpráv: nová oblast se dá zakázat
         public function name(): string
         {
             return 'warranty';
+        }
+
+        public function about(): string
+        {
+            return 'o záruce';
         }
     });
     app()->tag(['test.area.warranty'], RoomsServiceProvider::TEMPLATE_AREAS);

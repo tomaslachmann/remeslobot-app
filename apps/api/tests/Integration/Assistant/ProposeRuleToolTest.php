@@ -259,8 +259,8 @@ it('dohoda pro všechny zákazníky (role): karta „všichni zákazníci“, po
         ->and(Rules::allInEffect($this->scene->company, 'free', Rules::customer($novak)))->toBe([['role', 'Zákazníkům volej jen odpoledne.', 'agreement']]);
 });
 
-// Review #1265 L4 a S1: nástroj sám, i bez schématu vstupu, nenavrhne vynucený druh ani skupinu, jejíž členy kód nepočítá.
-it('přímé volání bez schématu: vynucený druh ani skupina kartu nezaloží', function (array $input, string $reason) {
+// Review #1265 L4: nástroj sám, i bez schématu vstupu, nenavrhne vynucený druh. Skupinu od #260 b2 kód počítá a nabízí.
+it('přímé volání bez schématu: vynucený druh kartu nezaloží', function (array $input, string $reason) {
     $outcome = ruleDefer($this->scene, $input);
 
     expect($outcome)->toBeInstanceOf(ToolOutcome::class)
@@ -268,7 +268,6 @@ it('přímé volání bez schématu: vynucený druh ani skupina kartu nezaloží
         ->and(ruleCards($this->scene))->toBe([]);
 })->with([
     'vynucený druh' => [['kind' => 'never_initiate', 'sentence' => 'Zákazníkům sama nepiš.', 'scope' => 'company'], 'takový druh dohody neznáš, vyber z kind.'],
-    'skupina' => [['kind' => 'free', 'sentence' => 'Stálým zákazníkům neurguj.', 'scope' => 'group', 'scope_id' => 'regular'], 'takový rozsah dohody zatím nenabízíš, vyber ze scope.'],
 ]);
 
 // Zakladatel 5. 11. 2026: „Sleva se nepovoluje nikdy, ani větou“ (review #1265 S3).
@@ -294,8 +293,8 @@ it('katalog nabízí jen druhy, které kód nevynucuje, a jejich popis z modulu 
     expect($schema['properties']['kind']['enum'])->toBe(['tone', 'free'])
         ->and($schema['properties']['kind']['description'])->toContain('free: '.app(RuleKinds::class)->get('free')->guide())
         ->and($schema['required'])->toBe(['kind', 'sentence', 'about_price_or_discount'])
-        // Skupinu kód zatím nepočítá (TODO(#260)), proto ji Bára nenabízí.
-        ->and($schema['properties']['scope']['enum'])->toBe(['company', 'role', 'person', 'job'])
+        // Skupinu kód počítá od #260 b2 (`PersonGroups`), proto ji Bára nabízí.
+        ->and($schema['properties']['scope']['enum'])->toBe(['company', 'role', 'group', 'person', 'job'])
         ->and($schema['properties']['scope']['description'])->toContain('person: '.app(ScopeTypes::class)->get('person')->guide());
 });
 

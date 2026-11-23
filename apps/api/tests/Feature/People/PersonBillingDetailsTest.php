@@ -1,0 +1,175 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Outcome;
+use App\Domain\Actions\Risk\RiskPolicy;
+use App\Domain\Actions\Risk\Verdict;
+use App\Domain\BusinessRegister\BusinessAddress;
+use App\Domain\Company\Company;
+use App\Domain\People\Actions\SetPersonBillingDetails;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\QueryException;
+use Tests\Support\Actions\RunStatement;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\People;
+
+/*
+ * Šev 1 (#48, krok 2): fakturační údaje člověka přes `Actions::run`. Adresa, IČO a DIČ se ukládají
+ * u člověka, kontrolují se stejně jako údaje firmy a do událostí jde jen název pole.
+ */
+
+const BILLING_ICO = '08812349';
+
+const BILLING_DIC = 'CZ7801011234';
+
+function billingAddress(string $street = 'Lipová', ?string $country = 'CZ'): BusinessAddress
+{
+    return new BusinessAddress($street, '1522/53a', 'Hradec Králové', '50002', $country);
+}
+
+function billingSet(Company $company, string $person, ?BusinessAddress $address, ?string $ico, ?string $dic, ?Actor $actor = null): Outcome
+{
+    return CompanyActions::run($company, new SetPersonBillingDetails($person, $address, $ico, $dic), actor: $actor)->outcome;
+}
+
+/** @return array<string, string|null> */
+function billingColumns(Company $company, string $person): array
+{
+    return People::load($company, $person)['person']->only(['billing_street', 'billing_building_number', 'billing_city', 'billing_postal_code', 'billing_country', 'ico', 'dic']);
+}
+
+/** @return list<string> pole z událostí změny fakturačních údajů */
+function billingEvents(Company $company): array
+{
+    return array_map(fn (array $event) => $event['payload']['field'], People::events($company, 'person.billing_details_changed'));
+}
+
+it('řemeslník zapíše adresu, IČO a DIČ; IČO a DIČ v jednom tvaru, do událostí jen názvy polí', function () {
+    $company = Companies::create('Hájek podlahy');
+    $person = People::create($company, 'Jana Horáková', '+420777000111');
+    $version = People::load($company, $person)['person']->version;
+
+    $result = CompanyActions::run($company, new SetPersonBillingDetails($person, billingAddress(), '088 12 349', 'CZ 780 101 1234'));
+
+    expect($result->ok())->toBeTrue()
+        ->and($result->data)->toEqual(['person_id' => $person, 'changed' => ['address', 'ico', 'dic'], 'version' => $version + 1])
+        ->and(billingColumns($company, $person))->toBe([
+            'billing_street' => 'Lipová', 'billing_building_number' => '1522/53a', 'billing_city' => 'Hradec Králové',
+            'billing_postal_code' => '50002', 'billing_country' => 'CZ', 'ico' => BILLING_ICO, 'dic' => BILLING_DIC,
+        ])
+        ->and(billingEvents($company))->toBe(['address', 'ico', 'dic'])
+        ->and([People::events($company), $result->data])->toContainNoPersonalData(['Lipová', '1522/53a', 'Hradec Králové', '50002', BILLING_ICO, BILLING_DIC]);
+});
+
+it('údaje se celé nahradí: chybějící údaj smaže dřívější a události jmenují jen změněná pole', function () {
+    $company = Companies::create('Hájek podlahy');
+    $person = People::create($company, 'Jana Horáková', '+420777000111');
+    billingSet($company, $person, billingAddress(), BILLING_ICO, BILLING_DIC);
+
+    $result = CompanyActions::run($company, new SetPersonBillingDetails($person, billingAddress('Okružní'), null, BILLING_DIC));
+
+    expect($result->data['changed'])->toBe(['address', 'ico'])
+        ->and(billingColumns($company, $person))->toMatchArray(['billing_street' => 'Okružní', 'ico' => null, 'dic' => BILLING_DIC])
+        ->and(billingEvents($company))->toBe(['address', 'ico', 'dic', 'address', 'ico']);
+});
+
+it('stejné údaje znovu nic nezapíšou ani neposunou verzi; adresa bez částí je žádná adresa', function () {
+    $company = Companies::create('Hájek podlahy');
+    $person = People::create($company, 'Jana Horáková', '+420777000111');
+    billingSet($company, $person, new BusinessAddress(null, null, null, null, null), null, BILLING_DIC);
+    $version = People::load($company, $person)['person']->version;
+
+    $result = CompanyActions::run($company, new SetPersonBillingDetails($person, null, null, 'CZ7801011234'));
+
+    expect($result->data)->toEqual(['person_id' => $person, 'changed' => [], 'version' => $version])
+        ->and(billingColumns($company, $person)['billing_street'])->toBeNull()
+        ->and(billingEvents($company))->toBe(['dic']);
+});
+
+it('PSČ „01100“ a „1100“ nejsou totéž: změna jedné části adresy se zapíše', function () {
+    $company = Companies::create('Hájek podlahy');
+    $person = People::create($company, 'Jana Horáková', '+420777000111');
+    billingSet($company, $person, new BusinessAddress(null, null, null, '01100', null), null, null);
+
+    $result = CompanyActions::run($company, new SetPersonBillingDetails($person, new BusinessAddress(null, null, null, '1100', null), null, null));
+
+    expect($result->data['changed'])->toBe(['address'])
+        ->and(billingColumns($company, $person)['billing_postal_code'])->toBe('1100');
+});
+
+it('neplatné IČO, DIČ nebo stát se odmítne a nic se neuloží', function (?BusinessAddress $address, ?string $ico, ?string $dic, string $code) {
+    $company = Companies::create('Hájek podlahy');
+    $person = People::create($company, 'Jana Horáková', '+420777000111');
+
+    $result = CompanyActions::run($company, new SetPersonBillingDetails($person, $address, $ico, $dic));
+
+    expect([$result->outcome, $result->rejectionCode('')])->toBe([Outcome::Rejected, $code])
+        ->and(array_filter(billingColumns($company, $person)))->toBe([])
+        ->and(billingEvents($company))->toBe([])
+        ->and($result->reason)->not->toContain('0881234');
+})->with([
+    'IČO se špatnou kontrolní číslicí' => [null, '08812348', null, 'invalid_ico'],
+    'DIČ bez CZ' => [null, null, '7801011234', 'invalid_vat_id'],
+    'DIČ s 11 číslicemi' => [null, BILLING_ICO, 'CZ78010112345', 'invalid_vat_id'],
+    'stát malými písmeny' => [billingAddress(country: 'cz'), BILLING_ICO, null, 'invalid_country'],
+]);
+
+it('databáze hlídá tvar IČO, DIČ a státu i mimo akci', function (string $assignment, string $constraint) {
+    $company = Companies::create('Hájek podlahy');
+    $person = People::create($company, 'Jana Horáková', '+420777000111');
+
+    expect(fn () => CompanyActions::run($company, new RunStatement("update persons set {$assignment} where id = ?", [$person])))
+        ->toThrow(QueryException::class, $constraint);
+})->with([
+    'IČO' => ["ico = '8812349'", 'persons_ico_check'],
+    'DIČ' => ["dic = 'SK7801011234'", 'persons_dic_check'],
+    'stát' => ["billing_country = 'cz'", 'persons_billing_country_check'],
+]);
+
+it('zákazník údaje nezmění ani přes odkaz, ani přes text zprávy; Bára je bez povolení jen navrhne', function () {
+    $company = Companies::create('Hájek podlahy');
+    $person = People::create($company, 'Jana Horáková', '+420777000111');
+    $member = Companies::user();
+    Companies::addMember($company, $member);
+
+    $outcomes = array_map(fn (Actor $actor) => CompanyActions::run($company, new SetPersonBillingDetails($person, null, BILLING_ICO, null), actor: $actor)->data['code'] ?? null, [
+        Actor::customerLink($company->id, $person),
+        Actor::assistant($company->id),
+    ]);
+
+    expect($outcomes)->each->toBe('forbidden_for_customer')
+        ->and(app(RiskPolicy::class)->decide(Actor::assistantFor($company->id, $member->id), SetPersonBillingDetails::class, $person)->verdict)->toBe(Verdict::Propose)
+        ->and(app(RiskPolicy::class)->decide(Actor::tradesman($company->id, $member->id), SetPersonBillingDetails::class, $person)->verdict)->toBe(Verdict::Execute)
+        ->and(array_filter(billingColumns($company, $person)))->toBe([]);
+});
+
+it('firma A nezapíše údaje člověku firmy B (404)', function () {
+    [$a, $b] = Companies::two();
+    $personB = People::create($b, 'Jan Novák', '+420777123456');
+
+    expect(fn () => billingSet($a, $personB, null, BILLING_ICO, null))->toThrow(ModelNotFoundException::class)
+        ->and(billingColumns($b, $personB)['ico'])->toBeNull();
+});
+
+it('při sloučení přejdou fakturační údaje jen celé: výsledný s aspoň jedním údajem si nechá své', function (array $into, array $from, array $expected, array $events) {
+    $company = Companies::create('Hájek podlahy');
+    $intoId = People::create($company, 'Jana Horáková', '+420777000111');
+    $fromId = People::create($company, 'Jana H.', '+420777000222');
+    $into === [] || billingSet($company, $intoId, ...$into);
+    $from === [] || billingSet($company, $fromId, ...$from);
+    $before = count(billingEvents($company));
+
+    People::merge($company, $fromId, $intoId);
+
+    expect(array_filter(billingColumns($company, $intoId)))->toBe($expected)
+        ->and(array_slice(billingEvents($company), $before))->toBe($events);
+})->with([
+    'výsledný nemá nic, převezme vše' => [[], [billingAddress(), BILLING_ICO, BILLING_DIC], [
+        'billing_street' => 'Lipová', 'billing_building_number' => '1522/53a', 'billing_city' => 'Hradec Králové',
+        'billing_postal_code' => '50002', 'billing_country' => 'CZ', 'ico' => BILLING_ICO, 'dic' => BILLING_DIC,
+    ], ['address', 'ico', 'dic']],
+    'výsledný má jen DIČ, nic nepřevezme' => [[null, null, 'CZ12345678'], [billingAddress(), BILLING_ICO, BILLING_DIC], ['dic' => 'CZ12345678'], []],
+    'sloučený nemá nic' => [[null, BILLING_ICO, null], [], ['ico' => BILLING_ICO], []],
+    'nikdo nemá nic' => [[], [], [], []],
+]);

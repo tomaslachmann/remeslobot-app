@@ -12,6 +12,7 @@ use App\Domain\People\Actions\NamePerson;
 use App\Domain\People\Actions\RecordPersonNameForms;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Actions\SetContactRefusal;
+use App\Domain\People\Actions\SetPersonBillingDetails;
 use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\ReplyMode;
@@ -65,6 +66,7 @@ it('zápis lidí přes ID sloučeného se odmítne jako sloučený a nic nezměn
     'neověřený kontakt' => [fn (string $id) => new RecordUnverifiedContact($id, null, ['email' => 'jana@example.com'])],
     'zákaz kontaktu' => [fn (string $id) => new SetContactRefusal($id, true)],
     'mluvím jen já' => [fn (string $id) => new SetReplyMode($id, ReplyMode::Silent)],
+    'fakturační údaje' => [fn (string $id) => new SetPersonBillingDetails($id, null, '08812349', null)],
 ]);
 
 it('výsledný člověk zápis přijme', function () {

@@ -21,14 +21,4 @@ final class Blank
     {
         return self::is($value) ? null : (string) preg_replace('/^[\s\p{Z}]+|[\s\p{Z}]+$/u', '', (string) $value);
     }
-
-    /** Hodnota bez bílých znaků (i Unicode mezer) na začátku a na konci, nebo `null`, když je prázdná. */
-    public static function trim(?string $value): ?string
-    {
-        if ($value === null || self::is($value)) {
-            return null;
-        }
-
-        return preg_replace('/\A[\s\p{Z}]+|[\s\p{Z}]+\z/u', '', $value) ?? $value;
-    }
 }

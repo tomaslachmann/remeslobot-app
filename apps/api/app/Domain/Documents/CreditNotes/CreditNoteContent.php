@@ -127,7 +127,7 @@ final class CreditNoteContent
      */
     private static function reason(string $reason): string
     {
-        $trimmed = Blank::trim($reason) ?? throw new Rejection('missing_correction_reason', 'Dobropis potřebuje důvod opravy.');
+        $trimmed = Blank::trimToNull($reason) ?? throw new Rejection('missing_correction_reason', 'Dobropis potřebuje důvod opravy.');
         if (mb_strlen($trimmed) > DocumentContent::REASON_LIMIT) {
             throw new Rejection('correction_reason_too_long', 'Důvod opravy je moc dlouhý.', ['limit' => DocumentContent::REASON_LIMIT]);
         }

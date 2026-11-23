@@ -331,10 +331,11 @@ it('zaokrouhlení k úhradě hlídá typ dokladu: faktura přesně, dobropis jak
 
 it('obsah odmítne k úhradě o celou jednotku platby od součtu, i když je jejím násobkem', function () {
     $content = DocumentDrafts::content();
-    $exact = DocumentTotals::compute([new LineItem('1.000', 10030, 'non_payer')], 'net', $content->taxableDate, PaymentMethod::Cash, new VatRateSchedule([]));
-    $whole = new ComputedTotals($exact->lines, $exact->recap, $exact->base, $exact->vat, $exact->total, 100, 10130, $exact->notices);
+    // 100 Kč v hotovosti s k úhradě 101 Kč: násobek koruny, ale o celou korunu od součtu.
+    $exact = DocumentTotals::compute([new LineItem('1.000', 10000, 'non_payer')], 'net', $content->taxableDate, PaymentMethod::Cash, new VatRateSchedule([]));
+    $whole = new ComputedTotals($exact->lines, $exact->recap, $exact->base, $exact->vat, $exact->total, 100, 10100, $exact->notices);
 
-    expect(fn () => new DocumentContent([[...$content->lines[0], 'quantity' => '1.000', 'unit_price' => 10030]], $whole, 'net', $content->taxableDate, new PaymentTerms(PaymentMethod::Cash)))
+    expect(fn () => new DocumentContent([[...$content->lines[0], 'quantity' => '1.000', 'unit_price' => 10000]], $whole, 'net', $content->taxableDate, new PaymentTerms(PaymentMethod::Cash)))
         ->toThrow(LogicException::class, 'Součty dokladu nejsou spočítané se způsobem platby dokladu.');
 });
 

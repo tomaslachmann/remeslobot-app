@@ -26,6 +26,7 @@ use App\Http\Resources\Conversation\ConversationSeenResource;
 use App\Http\Responses\ActionFailure;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
+use Illuminate\Http\Exceptions\PostTooLargeException;
 use LogicException;
 
 /**
@@ -137,12 +138,14 @@ final class ConversationController extends Controller
      * až po uložení, do té doby soubor čeká.
      *
      * Klíčem idempotence je `{entry}` jako u zprávy: opakovaný požadavek se stejným souborem vrátí
-     * uložený záznam, jiný soubor nebo věta se stejným ID je `entry_id_taken`. Nepovolený typ souboru je
-     * `invalid_file_content`, příliš velký `file_too_large`, během noční údržby kontroly virů
-     * `file_maintenance` (zkusit za chvíli).
+     * uložený záznam, jiný soubor nebo věta se stejným ID je `entry_id_taken`. Do rozhovoru jde jen obrázek
+     * (JPEG, PNG, HEIC, WebP) do 20 MB: jiný povolený typ (video, PDF) je `file_type_not_accepted`,
+     * nepovolený `invalid_file_content`, větší `file_too_large`, během noční údržby kontroly virů
+     * `file_maintenance` (zkusit za chvíli). Požadavek přes 26 MB odmítne server dřív (413).
      *
      * @throws Rejection
      * @throws FileRejected
+     * @throws PostTooLargeException
      */
     public function file(FileRequest $request, ConversationFiles $files, string $company, string $entry): ConversationEntryResource
     {

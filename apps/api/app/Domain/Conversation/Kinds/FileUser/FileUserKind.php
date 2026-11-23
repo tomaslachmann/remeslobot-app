@@ -18,9 +18,10 @@ use App\Domain\Files\StoredFiles;
  * pozná model, ne kód.
  *
  * Aplikace v pohledu vidí jen větu: fotku poslala sama a jiný pohled zatím nepotřebuje. Model dostane
- * ID souboru jako data ({@see self::facts()}), aby ho předal nástroji.
+ * ID souboru jako data ({@see self::facts()}) ve vstupu tahu, který fotka spustí, i v historii, aby ho
+ * předal nástroji.
  *
- * TODO(#504 B1): ID souboru ve vstupu tahu a nástroj `read_receipt`; do té doby tah vidí jen větu.
+ * TODO(#504 B1): nástroj `read_receipt`, který soubor přečte; do té doby Bára fotku jen vidí jako odkaz.
  */
 final readonly class FileUserKind implements EntryFacts
 {

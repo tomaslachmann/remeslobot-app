@@ -12,7 +12,6 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
-use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
 use App\Domain\Conversation\Summaries\ConversationSummary;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Support\Tenancy\UserContext;
@@ -80,7 +79,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
             return new TurnInputs(array_map(fn (ConversationEntry $entry) => new TurnInput(
                 $entry->id, self::SOURCE, $this->kind($entry)->view($entry)->text ?? '', $entry->created_at,
                 $answers[$entry->id]['in_reply_to'] ?? null, $answers[$entry->id]['from'] ?? null, citable: true,
-                roomId: self::room($facts[$entry->id] ?? []),
+                facts: $facts[$entry->id] ?? [],
             ), $entries), null);
         });
     }
@@ -133,18 +132,6 @@ final readonly class ConversationTurnSubject implements TurnSubject
         $slice = $this->window->between($after, $firstSeq, $limit, $limit);
 
         return [$summary, $this->digest->briefs($slice->entries, $timezone, citable: true), $slice->omitted()];
-    }
-
-    /**
-     * Místnost, ze které řemeslník diktuje (#1212), podle dat záznamu pro model.
-     *
-     * @param  array<string, mixed>  $facts
-     */
-    private static function room(array $facts): ?string
-    {
-        $room = $facts[TextUserKind::ROOM] ?? null;
-
-        return is_string($room) ? $room : null;
     }
 
     /** Nic, co by tah předběhlo, tu nevzniká. */

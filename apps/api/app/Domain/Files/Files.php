@@ -41,12 +41,13 @@ final readonly class Files
 
     /**
      * @param  resource  $contents
+     * @param  string|null  $mediaType  jen formáty tohoto typu média ({@see ContentPolicy::MEDIA_TYPE_NAMES}), jinak všechny povolené
      *
      * @throws FileRejected
      */
-    public function storeIncoming(Actor $actor, mixed $contents, string $subjectType, string $subjectId, string $retentionClass): string
+    public function storeIncoming(Actor $actor, mixed $contents, string $subjectType, string $subjectId, string $retentionClass, ?string $mediaType = null): string
     {
-        return $this->store($actor, $contents, $subjectType, $subjectId, $retentionClass, origin: Origin::Incoming);
+        return $this->store($actor, $contents, $subjectType, $subjectId, $retentionClass, Origin::Incoming, $mediaType);
     }
 
     /**
@@ -68,7 +69,7 @@ final readonly class Files
      *
      * @throws FileRejected
      */
-    private function store(Actor $actor, mixed $contents, string $subjectType, string $subjectId, string $retentionClass, Origin $origin): string
+    private function store(Actor $actor, mixed $contents, string $subjectType, string $subjectId, string $retentionClass, Origin $origin, ?string $mediaType = null): string
     {
         if (DB::transactionLevel() !== 0) {
             throw new LogicException('Soubor musí vznikat mimo otevřenou transakci.');
@@ -80,7 +81,7 @@ final readonly class Files
         if (($wait = MaintenanceWindow::secondsLeft()) !== null) {
             throw new FileRejected(FileRejected::MAINTENANCE, 'Probíhá noční údržba kontroly virů, soubor půjde nahrát za chvíli.', ['retry_after' => $wait]);
         }
-        $prepared = $this->policy->prepare($contents);
+        $prepared = $this->policy->prepare($contents, $mediaType);
         try {
             return SessionLock::run('file_io', $company.':'.$prepared->sha256, function () use ($actor, $subjectType, $subjectId, $retentionClass, $origin, $prepared): string {
                 $deleting = CompanyContext::run($actor->companyId ?? '', fn () => DB::table('file_objects')

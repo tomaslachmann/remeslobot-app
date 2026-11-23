@@ -1,6 +1,12 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurns;
+use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\EntryDigest;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Files\FileRejected;
@@ -19,16 +25,20 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\ApiContract;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Conversations;
+use Tests\Support\Files\FailingObjectStore;
 use Tests\Support\Files\FileFixtures;
 use Tests\Support\Files\MemoryObjectStore;
 
 /*
  * Soubor od řemeslníka do rozhovoru s parťákem (#504 B0) přes API pro mobil: uložení do souborů firmy,
- * záznam `file_user`, idempotence podle ID záznamu, izolace a stav „ještě se kontroluje“ místo 404.
+ * záznam `file_user`, jen obrázky, limity velikosti, idempotence podle ID záznamu, izolace, vstup tahu
+ * a stav „ještě se kontroluje“.
  * Kontrolu virů (#160) tu nikdo nespustí, soubor zůstane čekat, dokud ji test nezapíše.
  */
 
@@ -105,18 +115,22 @@ it('opakovaný požadavek se stejným souborem vrátí tentýž záznam; jiný s
 
     $taken->assertStatus(422)->assertExactJson(['code' => 'entry_id_taken', 'message' => 'Záznam s tímto ID už existuje.']);
     ApiContract::matches($taken, 'PUT', FILE_PATH);
+    // Soubor se ukládá dřív než záznam: jiná fotka pod obsazeným ID zůstane bez záznamu (TODO(#296) v retenci).
     expect(Conversations::visible(Companies::find($this->company), $this->userId))->toBe(1)
-        ->and(Conversations::events($this->company))->toHaveCount(1);
+        ->and(Conversations::events($this->company))->toHaveCount(1)
+        ->and(conversationFiles($this->company))->toHaveCount(2);
 });
 
 it('nepovolený obsah, chybějící soubor a příliš dlouhá věta záznam nepřipíšou', function (?string $bytes, ?string $text, string $code) {
     $response = sendFile($this, $this->token, $this->company, (string) Str::uuid7(), $bytes, $text)->assertStatus(422);
 
     expect($response->json('code') ?? array_key_first($response->json('errors')))->toBe($code)
-        ->and(Conversations::visible(Companies::find($this->company), $this->userId))->toBe(0);
+        ->and(Conversations::visible(Companies::find($this->company), $this->userId))->toBe(0)
+        ->and(conversationFiles($this->company))->toBe([]);
     ApiContract::matches($response, 'PUT', FILE_PATH);
 })->with([
     'text místo obrázku' => ['tohle není fotka', null, FileRejected::INVALID_CONTENT],
+    'povolený soubor, ale ne obrázek (ISDOC)' => ['<?xml version="1.0"?><Invoice xmlns="http://isdoc.cz/namespace/2013" version="6.0.2"/>', null, FileRejected::TYPE_NOT_ACCEPTED],
     'bez souboru' => [null, 'Účtenka.', 'file'],
     'věta delší než zpráva' => [FileFixtures::png(), str_repeat('a', 10001), 'text'],
 ]);
@@ -132,6 +146,72 @@ it('člen firmy pošle fotku do svého rozhovoru; vlastník ji v rozhovoru nevid
     expect(Conversations::visible(Companies::find($this->company), $member->id))->toBe(1)
         ->and(Conversations::visible(Companies::find($this->company), $this->userId))->toBe(0)
         ->and(conversationFiles($foreign))->toBe([]);
+});
+
+it('soubor, který PHP kvůli velikosti zahodilo, je file_too_large, ne chyba validace', function (int $error) {
+    $path = tempnam(sys_get_temp_dir(), 'upload-');
+    $upload = new UploadedFile((string) $path, 'velka.jpg', 'image/jpeg', $error, true);
+
+    $response = $this->withToken($this->token)->withHeader('Accept', 'application/json')
+        ->put("/api/companies/{$this->company}/conversation/files/".Str::uuid7(), ['file' => $upload]);
+
+    $response->assertStatus(422)->assertExactJson(['code' => FileRejected::TOO_LARGE, 'message' => 'Soubor překračuje povolenou velikost.']);
+    ApiContract::matches($response, 'PUT', FILE_PATH);
+    expect(Conversations::visible(Companies::find($this->company), $this->userId))->toBe(0);
+})->with(['nad upload_max_filesize' => UPLOAD_ERR_INI_SIZE, 'nad limit formuláře' => UPLOAD_ERR_FORM_SIZE]);
+
+it('požadavek nad limit těla odmítne server 413 podle kontraktu', function () {
+    $response = $this->withToken($this->token)->call('PUT', "/api/companies/{$this->company}/conversation/files/".Str::uuid7(), server: [
+        'CONTENT_LENGTH' => (string) (27 * 1024 * 1024), 'HTTP_ACCEPT' => 'application/json',
+    ]);
+
+    $response->assertStatus(413);
+    ApiContract::matches($response, 'PUT', FILE_PATH);
+});
+
+it('během noční údržby kontroly virů je file_maintenance a nic se neuloží', function () {
+    config(['files.maintenance.enabled' => true, 'files.maintenance.start' => '09:00', 'files.maintenance.minutes' => 30, 'files.maintenance.timezone' => 'UTC']);
+
+    $response = sendFile($this, $this->token, $this->company, (string) Str::uuid7(), FileFixtures::png('udrzba'));
+
+    $response->assertStatus(422)->assertJsonPath('code', FileRejected::MAINTENANCE);
+    ApiContract::matches($response, 'PUT', FILE_PATH);
+    expect(conversationFiles($this->company))->toBe([])
+        ->and(Conversations::visible(Companies::find($this->company), $this->userId))->toBe(0);
+});
+
+it('fotka spustí tah a jeho vstup nese soubor, i když je bez věty', function () {
+    TradesmanTurns::install();
+    Queue::fake([ScanFileObject::class, RunAssistantTurn::class]);
+    $model = FakeModel::swap([Reply::withText('Fotku mám.')]);
+    // Konzumenti začínají „od teď“: první běh založí kurzory, až pak přijde fotka.
+    Turns::drainEvents();
+    $entry = (string) Str::uuid7();
+    sendFile($this, $this->token, $this->company, $entry, FileFixtures::png('tah'))->assertOk();
+    Turns::drainEvents();
+    Queue::assertPushed(RunAssistantTurn::class);
+
+    app(AssistantTurns::class)->run($this->company, ConversationTurnSubject::NAME, $this->userId, AssistantMode::Tradesman);
+    $input = json_decode(Turns::inputsOf($model->prompts()[0]), true)[0];
+
+    expect($input['id'])->toBe($entry)
+        ->and($input['body'])->toBe('')
+        ->and($input['file_id'])->toBe(fileOfEntry($this->company, $this->userId, $entry));
+});
+
+it('nedokončené nahrání se jako „ještě se kontroluje“ nehlásí', function () {
+    $store = new FailingObjectStore;
+    $store->failPut = true;
+    app()->instance(ObjectStore::class, $store);
+    $owner = Actor::tradesman($this->company, $this->userId);
+
+    expect(fn () => app(Files::class)->storeIncoming($owner, FileFixtures::stream(FileFixtures::png('nedokoncena')), 'company', $this->company, 'conversation_file', 'image'))
+        ->toThrow(RuntimeException::class, 'Porucha zápisu.');
+    $file = CompanyContext::run($this->company, fn () => DB::table('files')->value('id'));
+    $unfinished = CompanyContext::run($this->company, fn () => DB::table('files')->join('file_objects', 'files.object_id', '=', 'file_objects.id')->first(['announced', 'status', 'scan_status']));
+
+    expect($unfinished)->toEqual((object) ['announced' => false, 'status' => 'pending', 'scan_status' => 'pending'])
+        ->and(CompanyContext::run($this->company, fn () => StoredFiles::awaitsScan((string) $file)))->toBeFalse();
 });
 
 it('soubor v kontrole virů čte jako 404, ale firma pozná, že se ještě kontroluje; cizí firma ne', function () {

@@ -322,9 +322,10 @@ export interface paths {
          *     firmy a připíše se záznam druhu `file_user`; aplikace v něm vidí jen větu. Kontrola virů běží
          *     až po uložení, do té doby soubor čeká
          * @description Klíčem idempotence je `{entry}` jako u zprávy: opakovaný požadavek se stejným souborem vrátí
-         *     uložený záznam, jiný soubor nebo věta se stejným ID je `entry_id_taken`. Nepovolený typ souboru je
-         *     `invalid_file_content`, příliš velký `file_too_large`, během noční údržby kontroly virů
-         *     `file_maintenance` (zkusit za chvíli).
+         *     uložený záznam, jiný soubor nebo věta se stejným ID je `entry_id_taken`. Do rozhovoru jde jen obrázek
+         *     (JPEG, PNG, HEIC, WebP) do 20 MB: jiný povolený typ (video, PDF) je `file_type_not_accepted`,
+         *     nepovolený `invalid_file_content`, větší `file_too_large`, během noční údržby kontroly virů
+         *     `file_maintenance` (zkusit za chvíli). Požadavek přes 26 MB odmítne server dřív (413).
          */
         put: operations["companies.conversation.files.put"];
         post?: never;
@@ -1879,7 +1880,7 @@ export interface components {
         /**
          * FileRequest
          * @description Soubor řemeslníka parťákovi (#504), třeba fotka účtenky: `file` jako `multipart/form-data`, k tomu
-         *     volitelně věta `text`. Povolené typy a velikosti hlídá modul souborů podle obsahu, ne podle přípony.
+         *     volitelně věta `text`. Jen obrázek do 20 MB; typ a velikost hlídá modul souborů podle obsahu, ne podle přípony.
          */
         FileRequest: {
             /** Format: binary */
@@ -3439,6 +3440,15 @@ export interface operations {
             };
             401: components["responses"]["AuthenticationException"];
             404: components["responses"]["NotFoundHttpException"];
+            /** @description Požadavek je větší, než server přijme: odmítnutí `file_too_large`. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
             /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
             422: {
                 headers: {

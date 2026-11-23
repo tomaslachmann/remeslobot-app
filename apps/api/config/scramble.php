@@ -8,6 +8,7 @@ use App\Http\OpenApi\MiddlewareResponses;
 use App\Http\OpenApi\Names\RegistryNamesToSchema;
 use App\Http\OpenApi\Proposals\OpenProposalToSchema;
 use App\Http\OpenApi\RejectionResponses;
+use App\Http\OpenApi\Rejections\PostTooLargeResponse;
 use App\Http\OpenApi\Rejections\ValidationErrorResponse;
 use App\Http\OpenApi\Security\BearerTokenSecurity;
 use Dedoc\Scramble\Http\Middleware\RestrictedDocsAccess;
@@ -168,7 +169,7 @@ return [
         RestrictedDocsAccess::class,
     ],
 
-    'extensions' => [MiddlewareResponses::class, RejectionResponses::class, ValidationErrorResponse::class, RegistryNamesToSchema::class, JsonObjectToSchema::class, ConversationBlockToSchema::class, OpenProposalToSchema::class, IdempotencyKeyHeader::class, RecordFilterParameters::class],
+    'extensions' => [MiddlewareResponses::class, RejectionResponses::class, ValidationErrorResponse::class, PostTooLargeResponse::class, RegistryNamesToSchema::class, JsonObjectToSchema::class, ConversationBlockToSchema::class, OpenProposalToSchema::class, IdempotencyKeyHeader::class, RecordFilterParameters::class],
 
     /*
      * Automatically document API security (OpenAPI `security` / `securitySchemes`) based on route

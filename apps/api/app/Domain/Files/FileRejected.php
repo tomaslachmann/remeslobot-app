@@ -19,6 +19,9 @@ final class FileRejected extends Rejection
 
     public const string TOO_LARGE = 'file_too_large';
 
+    /** Povolený formát, ale jiný typ média, než volající bere (třeba video do rozhovoru, #504). */
+    public const string TYPE_NOT_ACCEPTED = 'file_type_not_accepted';
+
     public const string INFECTED = 'file_infected';
 
     public const string DELETION_PENDING = 'file_deletion_pending';

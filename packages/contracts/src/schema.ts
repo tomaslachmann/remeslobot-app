@@ -308,6 +308,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/conversation/files/{entry}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Soubor řemeslníka parťákovi do jeho rozhovoru (#504), třeba fotka účtenky, volitelně s větou
+         *     `text`. Pošle ho vlastník i člen firmy, každý do svého rozhovoru. Soubor se uloží do souborů
+         *     firmy a připíše se záznam druhu `file_user`; aplikace v něm vidí jen větu. Kontrola virů běží
+         *     až po uložení, do té doby soubor čeká
+         * @description Klíčem idempotence je `{entry}` jako u zprávy: opakovaný požadavek se stejným souborem vrátí
+         *     uložený záznam, jiný soubor nebo věta se stejným ID je `entry_id_taken`. Nepovolený typ souboru je
+         *     `invalid_file_content`, příliš velký `file_too_large`, během noční údržby kontroly virů
+         *     `file_maintenance` (zkusit za chvíli).
+         */
+        put: operations["companies.conversation.files.put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/devices/{device}": {
         parameters: {
             query?: never;
@@ -1850,6 +1876,16 @@ export interface components {
             code: string;
             name: string | null;
         };
+        /**
+         * FileRequest
+         * @description Soubor řemeslníka parťákovi (#504), třeba fotka účtenky: `file` jako `multipart/form-data`, k tomu
+         *     volitelně věta `text`. Povolené typy a velikosti hlídá modul souborů podle obsahu, ne podle přípony.
+         */
+        FileRequest: {
+            /** Format: binary */
+            file: string;
+            text?: string;
+        };
         /** FoldedDayResource */
         FoldedDayResource: {
             date: string;
@@ -3361,6 +3397,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversationSeenResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.conversation.files.put": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                entry: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["FileRequest"];
+            };
+        };
+        responses: {
+            /** @description `ConversationEntryResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationEntryResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

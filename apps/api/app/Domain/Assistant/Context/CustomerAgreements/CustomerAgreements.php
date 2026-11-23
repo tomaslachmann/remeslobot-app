@@ -20,7 +20,7 @@ use Illuminate\Support\Str;
  * Volné dohody řemeslníka v tahu zákazníka (#1220, ADR 0044, návrh fáze v #1207 „U7“): věty, kterými se Bára
  * řídí i před zákazníkem, citované se zdrojem stejnou cestou jako tón ({@see ToneBrief}) a dohody ve složce
  * Hlídače ({@see DossierAgreements}). Dohody pro všechny zákazníky (rozsah firma) jdou do vrstvy 4 před scénář,
- * dohody jen pro tohoto zákazníka (jeho role, on sám, jeho otevřené zakázky) do vrstvy 5: prefix firmy tak zůstává
+ * dohody jen pro tohoto zákazníka (jeho role, jeho skupina stálý/nový zákazník, on sám, jeho otevřené zakázky) do vrstvy 5: prefix firmy tak zůstává
  * pro všechny zákazníky stejný. Každý řádek nese ID verze, o které se odpověď opře tvrzením `agreement`
  * (modul tvrzení v registru, jádro na něj neodkazuje). Zakázky jsou ty, které zákazník v tahu vidí ({@see CustomerJobs::open()}): zakázka
  * ke kontrole a její dohody tu nejsou. Cíl je cíl zákazníka s rolemi a skupinami ({@see RuleTarget::forCustomer()}),
@@ -29,7 +29,7 @@ use Illuminate\Support\Str;
 final readonly class CustomerAgreements
 {
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string CUSTOMER_HEADING = 'Dohody s řemeslníkem jen pro tohoto zákazníka, jeho roli nebo jeho zakázky '
+    public const string CUSTOMER_HEADING = 'Dohody s řemeslníkem jen pro tohoto zákazníka, jeho roli, jeho skupinu (stálý nebo nový zákazník) nebo jeho zakázky '
         .'(platí vedle dohod pro všechny zákazníky; když si odporují, platí ta pro konkrétnější rozsah, na stejném rozsahu ta novější):';
 
     public function __construct(private RulesInEffect $rules, private CustomerJobs $jobs) {}

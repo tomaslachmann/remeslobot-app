@@ -25,6 +25,7 @@ const KEYLESS_WRITES = [
     'POST api/companies/{company}/dictations/{dictation}/windows' => 'Okno diktátu posílá gateway (#108): klíčem je `seq` okna, opakované nebo starší okno se zahodí a vrátí platný stav.',
     'POST api/companies/{company}/dictations/{dictation}/finish' => 'Konec diktátu posílá gateway (#108): opakovaný konec už skončený diktát nezmění a vrátí, jak skončil.',
     'PUT api/companies/{company}/conversation/messages/{entry}' => 'Klíčem idempotence je ID záznamu z telefonu (UUID) v adrese, které jde do Actions::run; druhý klíč v hlavičce by byl druhý zdroj pravdy.',
+    'PUT api/companies/{company}/conversation/files/{entry}' => 'Jako zpráva: klíčem je ID záznamu z telefonu v adrese; týž obsah dá týž soubor, takže opakování vrátí uložený záznam.',
 ];
 
 /**

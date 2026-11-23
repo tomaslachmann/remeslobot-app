@@ -14,6 +14,8 @@ use App\Domain\Conversation\Events\EntryAdded;
 use App\Domain\Conversation\Kinds\Block\BlockKind;
 use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Domain\Conversation\Kinds\FileUser\ConversationFileRetention;
+use App\Domain\Conversation\Kinds\FileUser\FileUserKind;
 use App\Domain\Conversation\Kinds\LearnedWeek\LearnedWeekKind;
 use App\Domain\Conversation\Kinds\ProposalOutcome\ProposalOutcomeKind;
 use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
@@ -26,6 +28,7 @@ use App\Domain\Conversation\Stream\EntryRelay;
 use App\Domain\Conversation\Stream\Gateway\GatewayConfig;
 use App\Domain\Conversation\Stream\ProposalRelay;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Files\FilesServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -44,8 +47,9 @@ final class ConversationServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([TextUserKind::class, TextAssistantKind::class, BlockKind::class, ProposalRefKind::class, ProposalOutcomeKind::class, StepRefKind::class, LearnedWeekKind::class], self::KINDS);
+        $this->app->tag([TextUserKind::class, FileUserKind::class, TextAssistantKind::class, BlockKind::class, ProposalRefKind::class, ProposalOutcomeKind::class, StepRefKind::class, LearnedWeekKind::class], self::KINDS);
         EntryKinds::bind($this->app, self::KINDS);
+        $this->app->tag([ConversationFileRetention::class], FilesServiceProvider::RETENTION_CLASSES);
         $this->app->tag([ScheduleDayBlock::class, ScheduleWeekBlock::class, ScheduleMonthBlock::class, FreeTimeBlock::class, VisitsBlock::class, LearnedWeekBlock::class], self::BLOCK_TYPES);
         BlockTypes::bind($this->app, self::BLOCK_TYPES);
         $this->app->bind(ConversationStream::class, fn (): ConversationStream => GatewayConfig::stream());

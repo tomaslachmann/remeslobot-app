@@ -1162,6 +1162,89 @@
                 }
             }
         },
+        "/companies/{company}/conversation/files/{entry}": {
+            "put": {
+                "operationId": "companies.conversation.files.put",
+                "description": "Kl\u00ed\u010dem idempotence je `{entry}` jako u zpr\u00e1vy: opakovan\u00fd po\u017eadavek se stejn\u00fdm souborem vr\u00e1t\u00ed\nulo\u017een\u00fd z\u00e1znam, jin\u00fd soubor nebo v\u011bta se stejn\u00fdm ID je `entry_id_taken`. Do rozhovoru jde jen obr\u00e1zek\n(JPEG, PNG, HEIC, WebP) do 20 MB: jin\u00fd povolen\u00fd typ (video, PDF) je `file_type_not_accepted`,\nnepovolen\u00fd `invalid_file_content`, v\u011bt\u0161\u00ed `file_too_large`, b\u011bhem no\u010dn\u00ed \u00fadr\u017eby kontroly vir\u016f\n`file_maintenance` (zkusit za chv\u00edli). Soubor nad 25 MB a po\u017eadavek nad 26 MB odm\u00edtne server d\u0159\u00edv\n(413 `file_too_large`).",
+                "summary": "Soubor \u0159emesln\u00edka par\u0165\u00e1kovi do jeho rozhovoru (#504), t\u0159eba fotka \u00fa\u010dtenky, voliteln\u011b s v\u011btou\n`text`. Po\u0161le ho vlastn\u00edk i \u010dlen firmy, ka\u017ed\u00fd do sv\u00e9ho rozhovoru. Soubor se ulo\u017e\u00ed do soubor\u016f\nfirmy a p\u0159ip\u00ed\u0161e se z\u00e1znam druhu `file_user`; aplikace v n\u011bm vid\u00ed jen v\u011btu. Kontrola vir\u016f b\u011b\u017e\u00ed\na\u017e po ulo\u017een\u00ed, do t\u00e9 doby soubor \u010dek\u00e1",
+                "tags": [
+                    "Conversation"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "entry",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FileRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "`ConversationEntryResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ConversationEntryResource"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Po\u017eadavek je v\u011bt\u0161\u00ed, ne\u017e server p\u0159ijme: odm\u00edtnut\u00ed `file_too_large`.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
         "/devices/{device}": {
             "put": {
                 "operationId": "devices.update",
@@ -6605,6 +6688,25 @@
                     "name"
                 ],
                 "title": "EconomicActivityResource"
+            },
+            "FileRequest": {
+                "type": "object",
+                "description": "Soubor \u0159emesln\u00edka par\u0165\u00e1kovi (#504), t\u0159eba fotka \u00fa\u010dtenky: `file` jako `multipart/form-data`, k tomu\nvoliteln\u011b v\u011bta `text`. Jen obr\u00e1zek do 20 MB; typ a velikost hl\u00edd\u00e1 modul soubor\u016f podle obsahu, ne podle p\u0159\u00edpony.",
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "format": "binary",
+                        "contentMediaType": "application/octet-stream"
+                    },
+                    "text": {
+                        "type": "string",
+                        "maxLength": 10000
+                    }
+                },
+                "required": [
+                    "file"
+                ],
+                "title": "FileRequest"
             },
             "FoldedDayResource": {
                 "type": "object",

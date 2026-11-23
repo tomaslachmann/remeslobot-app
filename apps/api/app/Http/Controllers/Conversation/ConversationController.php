@@ -4,15 +4,19 @@ namespace App\Http\Controllers\Conversation;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Result;
 use App\Domain\Conversation\Actions\AppendEntry;
 use App\Domain\Conversation\Conversation;
 use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Conversation\Kinds\FileUser\ConversationFiles;
 use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
+use App\Domain\Files\FileRejected;
 use App\Domain\Rooms\RoomRedirect;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireIdempotencyKey;
 use App\Http\Requests\Conversation\ConversationDayRequest;
 use App\Http\Requests\Conversation\ConversationEntriesRequest;
+use App\Http\Requests\Conversation\FileRequest;
 use App\Http\Requests\Conversation\MessageRequest;
 use App\Http\Requests\Conversation\SeenRequest;
 use App\Http\Resources\Conversation\ConversationDayResource;
@@ -22,6 +26,7 @@ use App\Http\Resources\Conversation\ConversationSeenResource;
 use App\Http\Responses\ActionFailure;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
+use Illuminate\Http\Exceptions\PostTooLargeException;
 use LogicException;
 
 /**
@@ -124,5 +129,53 @@ final class ConversationController extends Controller
 
         // Akce otevřela vlastní transakci; záznam pro odpověď se čte v kontextu téže firmy.
         return new ConversationEntryResource(CompanyContext::run(strtolower($company), fn () => ConversationEntry::query()->findOrFail($result->data['entry_id'])));
+    }
+
+    /**
+     * Soubor řemeslníka parťákovi do jeho rozhovoru (#504), třeba fotka účtenky, volitelně s větou
+     * `text`. Pošle ho vlastník i člen firmy, každý do svého rozhovoru. Soubor se uloží do souborů
+     * firmy a připíše se záznam druhu `file_user`; aplikace v něm vidí jen větu. Kontrola virů běží
+     * až po uložení, do té doby soubor čeká.
+     *
+     * Klíčem idempotence je `{entry}` jako u zprávy: opakovaný požadavek se stejným souborem vrátí
+     * uložený záznam, jiný soubor nebo věta se stejným ID je `entry_id_taken`. Do rozhovoru jde jen obrázek
+     * (JPEG, PNG, HEIC, WebP) do 20 MB: jiný povolený typ (video, PDF) je `file_type_not_accepted`,
+     * nepovolený `invalid_file_content`, větší `file_too_large`, během noční údržby kontroly virů
+     * `file_maintenance` (zkusit za chvíli). Soubor nad 25 MB a požadavek nad 26 MB odmítne server dřív
+     * (413 `file_too_large`).
+     *
+     * @throws Rejection
+     * @throws FileRejected
+     * @throws PostTooLargeException
+     */
+    public function file(FileRequest $request, ConversationFiles $files, string $company, string $entry): ConversationEntryResource
+    {
+        $company = strtolower($company);
+        $userId = $request->user()?->getAuthIdentifier();
+        if (! is_string($userId)) {
+            throw new LogicException('Uživatele ověřuje middleware user.');
+        }
+        $contents = $request->contents();
+        try {
+            $result = $files->append(Actor::tradesman($company, $userId), $entry, $contents, $request->caption());
+        } finally {
+            fclose($contents);
+        }
+        if (! $result->ok()) {
+            throw ActionFailure::rejection($result);
+        }
+
+        // Endpoint běží mimo transakci i mimo kontext uživatele; záznam se čte v obou.
+        return new ConversationEntryResource(CompanyContext::run($company, fn () => UserContext::run(
+            $userId,
+            fn () => ConversationEntry::query()->findOrFail(self::entryId($result)),
+        )));
+    }
+
+    private static function entryId(Result $result): string
+    {
+        $id = $result->data['entry_id'] ?? null;
+
+        return is_string($id) ? $id : throw new LogicException('Zápis záznamu nevrátil jeho ID.');
     }
 }

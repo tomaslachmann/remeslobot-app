@@ -221,17 +221,17 @@ final readonly class ProposeCreditNoteTool implements TurnTool
      */
     private static function restoredAmount(Document $invoice, ToolOutcome $restored, string $currency): ?string
     {
-        $input = data_get(Proposal::query()->find($restored->proposalId)?->payload, 'command.input');
-        $payable = is_array($input) ? ($input['payable'] ?? null) : null;
-        if (! is_array($input) || ! is_int($payable)) {
+        $card = data_get(Proposal::query()->find($restored->proposalId)?->payload, 'command.input');
+        $payable = is_array($card) ? ($card['payable'] ?? null) : null;
+        if (! is_array($card) || ! is_int($payable)) {
             return null;
         }
-        $id = $input['document_id'] ?? null;
+        $id = $card['document_id'] ?? null;
         $draft = is_string($id) ? Document::query()->find($id) : null;
         if ($draft instanceof Document && $draft->state === Document::ISSUED) {
             $tax = TaxNote::of(is_array($draft->totals) ? $draft->totals : []) ?? '';
         } else {
-            $credit = self::credit($invoice, $input['corrections'] ?? null, $input['reason'] ?? null);
+            $credit = self::credit($invoice, $card['corrections'] ?? null, $card['reason'] ?? null);
             $tax = is_array($credit) ? $credit['tax'] : '';
         }
 

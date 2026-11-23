@@ -9,30 +9,35 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\IssueCreditNote;
-use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\CreditNotes\Corrections;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
-use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\LabelsKind;
+use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Support\Text\Blank;
 use Illuminate\Support\Str;
 
 /**
- * Karta „Vystav dobropis“ (#54, část B1): dobropis k vystavené faktuře řemeslník schválí podpisem zařízení
+ * Karta „Vystavit dobropis“ (#54, část B1): dobropis k vystavené faktuře řemeslník schválí podpisem zařízení
  * a vystaví ho {@see IssueCreditNote} za něj. Vstup je koncept dobropisu a jeho verze, opravy, částka k úhradě,
  * důvod opravy a lhůta, tedy totéž, co podepisuje přímé vystavení. Návrh, který by nešel vystavit (koncept se
  * mezitím změnil, oprava přes fakturu, jiná částka), nevznikne; všechno ověří tatáž kontrola jako vystavení
  * ({@see IssueCreditNote::prepared()}). Text karty skládá ze vstupu ({@see ComposesText}), takže nemůže říkat jinou
- * částku nebo důvod, než jaký se vystaví.
+ * částku nebo důvod, než jaký se vystaví. Zbytek k úhradě karta neříká: podpis stav plateb nekryje a mezi kartou
+ * a souhlasem se může změnit; po vystavení ho vrací akce v `invoice_outstanding`.
+ *
+ * Má-li subjekt návrhu zákazníka (místnost, zakázka), faktura musí být jeho; rozhovor řemeslníka zákazníka nemá
+ * a dobropis tam patří firmě jako každý její doklad.
  *
  * Podpis vždy (`requiresSignature`): dobropis vrací zákazníkovi peníze a povolení oblasti ho nenahradí (#275).
  * TODO(#272): PDF dobropisu ke kartě a ke zprávě zákazníkovi; TODO(#277): odeslání dobropisu e-mailem. Do té doby
- * karta jen vystaví (#54, část B3).
+ * karta jen vystaví (#54, část B3). TODO(#296), TODO(#297): důvod opravy je v payloadu karty i ve vstupu
+ * `RaiseProposal`, výmaz osobních údajů ho musí najít i tam.
  */
 final readonly class IssueCreditNoteCommand implements ComposesText, LabelsKind
 {
@@ -40,7 +45,7 @@ final readonly class IssueCreditNoteCommand implements ComposesText, LabelsKind
 
     private const string CODE = 'invalid_payload';
 
-    public function __construct(private Actions $actions) {}
+    public function __construct(private Actions $actions, private ProposalSubjects $subjects) {}
 
     public function name(): string
     {
@@ -53,8 +58,8 @@ final readonly class IssueCreditNoteCommand implements ComposesText, LabelsKind
     }
 
     /**
-     * „Vystavit dobropis na -650 Kč k faktuře 2026000015? Důvod opravy: „Účtováno o hodinu víc.“ K úhradě pak zbude
-     * 14 480 Kč.“ Částka a důvod ze vstupu, číslo faktury a zbytek k úhradě z dokladů.
+     * „Vystavit dobropis na -650 Kč k faktuře 2026000015 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“?“
+     * Částka a důvod ze vstupu, číslo faktury a odběratel z její pečeti.
      *
      * @throws Rejection
      */
@@ -65,17 +70,13 @@ final readonly class IssueCreditNoteCommand implements ComposesText, LabelsKind
         $invoice = $document?->original_document_id === null ? null : Document::query()->find($document->original_document_id);
         $payable = $input['payable'] ?? null;
         $reason = is_string($input['reason'] ?? null) ? Blank::trimToNull($input['reason']) : null;
-        if ($invoice === null || $invoice->state !== Document::ISSUED || ! is_int($payable) || $reason === null) {
+        $buyer = $invoice?->buyer_snapshot['name'] ?? null;
+        if ($invoice === null || $invoice->state !== Document::ISSUED || ! is_int($payable) || $reason === null || ! is_string($buyer)) {
             return null;
         }
+        $payment = IssuedPayment::of($invoice);
 
-        return sprintf(
-            'Vystavit dobropis na %s k faktuře %s? Důvod opravy: „%s“ K úhradě pak zbude %s.',
-            SpokenAmount::of($payable),
-            IssuedPayment::of($invoice)->documentNumber,
-            $reason,
-            SpokenAmount::of(ExactAmount::sum([DocumentBilling::outstanding($invoice), $payable])),
-        );
+        return sprintf('Vystavit dobropis na %s k faktuře %s (%s) s důvodem opravy „%s“?', SpokenAmount::of($payable, $payment->currency), $payment->documentNumber, $buyer, $reason);
     }
 
     public function validate(array $input, SubjectRef $subject): void
@@ -90,7 +91,11 @@ final readonly class IssueCreditNoteCommand implements ComposesText, LabelsKind
         if ($document->version !== $version) {
             throw new Rejection('stale_version', 'Koncept dobropisu se mezitím změnil.');
         }
-        IssueCreditNote::prepared($document, Corrections::from($input['corrections'], self::CODE), $payable, $reason, PayloadFields::count($input, 'due_days', self::CODE), Company::current()->today());
+        [$invoice] = IssueCreditNote::prepared($document, Corrections::from($input['corrections'], self::CODE), $payable, $reason, PayloadFields::count($input, 'due_days', self::CODE), Company::current()->today());
+        $customer = $this->subjects->get($subject->type)->customerId($subject->id);
+        if ($customer !== null && strtolower($customer) !== strtolower(JobCustomer::of((string) $invoice->job_id))) {
+            throw new Rejection(self::CODE, 'Faktura nepatří zákazníkovi, u kterého karta vzniká.');
+        }
     }
 
     public function requiresSignature(): bool

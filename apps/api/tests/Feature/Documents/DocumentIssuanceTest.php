@@ -329,6 +329,15 @@ it('zaokrouhlení k úhradě hlídá typ dokladu: faktura přesně, dobropis jak
     'hotově 100,50 Kč s k úhradě 100 Kč (správně 101)' => [10050, 10000, 10100],
 ]);
 
+it('obsah odmítne k úhradě o celou jednotku platby od součtu, i když je jejím násobkem', function () {
+    $content = DocumentDrafts::content();
+    $exact = DocumentTotals::compute([new LineItem('1.000', 10030, 'non_payer')], 'net', $content->taxableDate, PaymentMethod::Cash, new VatRateSchedule([]));
+    $whole = new ComputedTotals($exact->lines, $exact->recap, $exact->base, $exact->vat, $exact->total, 100, 10130, $exact->notices);
+
+    expect(fn () => new DocumentContent([[...$content->lines[0], 'quantity' => '1.000', 'unit_price' => 10030]], $whole, 'net', $content->taxableDate, new PaymentTerms(PaymentMethod::Cash)))
+        ->toThrow(LogicException::class, 'Součty dokladu nejsou spočítané se způsobem platby dokladu.');
+});
+
 it('okamžik vystavení je na celé sekundy, takže pečeť sedí s tím, co drží databáze', function () {
     $company = Companies::create('Hájek');
     $this->travelTo('2026-11-05 12:00:00.700000 UTC');

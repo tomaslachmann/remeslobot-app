@@ -9,6 +9,7 @@ use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Seal\Seal;
 use App\Domain\Documents\Seal\SealChain;
+use App\Domain\Documents\Totals\ComputedTotals;
 use App\Domain\Documents\Totals\DocumentTotals;
 use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\Totals\PaymentMethod;
@@ -17,6 +18,7 @@ use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\PriceList\Check\PriceListCheck;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\CheckConstraints;
@@ -307,6 +309,36 @@ it('obsah odmítne součty spočítané s jiným způsobem platby, než jaký se
     'hotovostní doklad s haléři k úhradě' => [PaymentMethod::Cashless, PaymentMethod::Cash],
 ]);
 
+it('zaokrouhlení k úhradě hlídá typ dokladu: faktura přesně, dobropis jako rozdíl o méně než jednotku', function (int $price, int $wrong, int $right) {
+    $company = Companies::create('Hájek');
+    $content = DocumentDrafts::content();
+    $exact = DocumentTotals::compute([new LineItem('1.000', $price, 'non_payer')], 'net', $content->taxableDate, PaymentMethod::Cash, new VatRateSchedule([]));
+    $off = new ComputedTotals($exact->lines, $exact->recap, $exact->base, $exact->vat, $exact->total, $wrong - $price, $wrong, $exact->notices);
+    $with = fn (ComputedTotals $totals) => new DocumentContent([[...$content->lines[0], 'quantity' => '1.000', 'unit_price' => $price]], $totals, 'net', $content->taxableDate, new PaymentTerms(PaymentMethod::Cash));
+    $invoice = DocumentDrafts::create($company);
+    $credit = fn () => DocumentDrafts::create($company, CreditNoteType::NAME, DocumentDrafts::load($company, $invoice)->job_id, $invoice);
+
+    expect($exact->payable)->toBe($right)
+        ->and(fn () => CompanyActions::run($company, new IssueDocumentContent($invoice, content: $with($off))))->toThrow(LogicException::class, 'Částka k úhradě neodpovídá zaokrouhlení typu dokladu.')
+        ->and(DocumentDrafts::load($company, $invoice)->state)->toBe(Document::DRAFT)
+        ->and(CompanyActions::run($company, new IssueDocumentContent($invoice, content: $with($exact)))->ok())->toBeTrue()
+        ->and(CompanyActions::run($company, new IssueDocumentContent($credit(), content: $with($off)))->ok())->toBeTrue();
+})->with([
+    // Od součtu méně než korunu, ale ne přesné zaokrouhlení: faktura ho mít nesmí, dobropis jako rozdíl zaokrouhlení ano.
+    'hotově 100,30 Kč s k úhradě 101 Kč (správně 100)' => [10030, 10100, 10000],
+    'hotově 100,50 Kč s k úhradě 100 Kč (správně 101)' => [10050, 10000, 10100],
+]);
+
+it('obsah odmítne k úhradě o celou jednotku platby od součtu, i když je jejím násobkem', function () {
+    $content = DocumentDrafts::content();
+    // 100 Kč v hotovosti s k úhradě 101 Kč: násobek koruny, ale o celou korunu od součtu.
+    $exact = DocumentTotals::compute([new LineItem('1.000', 10000, 'non_payer')], 'net', $content->taxableDate, PaymentMethod::Cash, new VatRateSchedule([]));
+    $whole = new ComputedTotals($exact->lines, $exact->recap, $exact->base, $exact->vat, $exact->total, 100, 10100, $exact->notices);
+
+    expect(fn () => new DocumentContent([[...$content->lines[0], 'quantity' => '1.000', 'unit_price' => 10000]], $whole, 'net', $content->taxableDate, new PaymentTerms(PaymentMethod::Cash)))
+        ->toThrow(LogicException::class, 'Součty dokladu nejsou spočítané se způsobem platby dokladu.');
+});
+
 it('okamžik vystavení je na celé sekundy, takže pečeť sedí s tím, co drží databáze', function () {
     $company = Companies::create('Hájek');
     $this->travelTo('2026-11-05 12:00:00.700000 UTC');
@@ -318,17 +350,18 @@ it('okamžik vystavení je na celé sekundy, takže pečeť sedí s tím, co dr�
         ->and(CompanyContext::run($company->id, fn () => SealChain::firstBreak()))->toBeNull();
 });
 
-it('pečeť dokladu závisí na pečeti předchozího dokladu', function () {
+it('pečeť dokladu závisí na pečeti předchozího dokladu i na důvodu opravy', function () {
     $company = Companies::create('Hájek');
     $document = DocumentDrafts::load($company, DocumentDrafts::issuedWithLine($company));
-    $hash = fn (?string $previous) => CompanyContext::run($company->id, fn () => Seal::hash([
+    $hash = fn (?string $previous, ?string $reason = null) => CompanyContext::run($company->id, fn () => Seal::hash([
         'id' => $document->id, 'doc_type' => $document->doc_type, 'year' => $company->today()->year, 'number' => $document->number, 'issued_at' => $document->issued_at,
         'taxable_date' => $document->taxable_date, 'issue_date' => $document->issue_date, 'due_date' => $document->due_date, 'payment_method' => $document->payment_method, 'price_basis' => $document->price_basis, 'original_document_id' => null,
-        'supplier_snapshot' => $document->supplier_snapshot, 'buyer_snapshot' => $document->buyer_snapshot, 'totals' => $document->totals, 'seal_no' => $document->seal_no,
+        'correction_reason' => $reason, 'supplier_snapshot' => $document->supplier_snapshot, 'buyer_snapshot' => $document->buyer_snapshot, 'totals' => $document->totals, 'seal_no' => $document->seal_no,
     ], $previous));
 
     expect($hash(null))->toBe($document->seal_hash)
-        ->and($hash(str_repeat('a', 64)))->not->toBe($document->seal_hash);
+        ->and($hash(str_repeat('a', 64)))->not->toBe($document->seal_hash)
+        ->and($hash(null, 'Účtováno o hodinu víc.'))->not->toBe($document->seal_hash);
 });
 
 it('rok řady i den vystavení jsou z okamžiku vystavení v časovém pásmu firmy, ne v UTC', function () {

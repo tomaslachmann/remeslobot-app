@@ -42,6 +42,9 @@ use Carbon\CarbonImmutable;
  * TODO(#54): návrh dobropisu ke schválení s podpisem (karta), zpráva zákazníkovi a dobropis z věty řemeslníka
  * („U Svobody jsem účtoval o hodinu víc“) jsou část B.
  * TODO(#487): do kontroly účetní se vystavení nespouští na skutečných dokladech.
+ * TODO(#296): důvod opravy je volný text řemeslníka a může nést osobní údaje zákazníka; ve vstupu akce
+ * (`action_invocations.input`) ho výmaz člověka musí redigovat. Na dokladu zůstává (archivace § 35 ZDPH).
+ * TODO(#297): omezení zpracování dokladů se týká i kopie důvodu ve vstupu akce.
  *
  * @phpstan-import-type Correction from CreditNoteContent
  */

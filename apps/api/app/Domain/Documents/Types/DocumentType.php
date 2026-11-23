@@ -2,6 +2,8 @@
 
 namespace App\Domain\Documents\Types;
 
+use App\Domain\Actions\Rejection;
+use App\Domain\Documents\Totals\PaymentMethod;
 use App\Support\Registry\Named;
 use LogicException;
 
@@ -17,6 +19,15 @@ interface DocumentType extends Named
      * neopravuje. Doklad typu, který něco opravuje, musí odkazovat na vystavený doklad tohoto typu.
      */
     public function corrects(): ?string;
+
+    /**
+     * Sedí částka k úhradě `$payable` k součtu `$total` při způsobu platby `$method`? Pojistka vystavení
+     * (`Issuance`): faktura chce přesně součet zaokrouhlený na jednotku způsobu platby, dobropis jako rozdíl dvou
+     * zaokrouhlení (`DocumentTotals::correction()`) jen násobek jednotky blíž než o jednotku (review #1411, L2).
+     *
+     * @throws Rejection když je částka mimo rozsah (`ExactAmount`)
+     */
+    public function payableFits(int $total, int $payable, PaymentMethod $method): bool;
 
     /** Kód typu dokladu `DocumentType` v ISDOC 6.0.2 (1 faktura, 2 dobropis…). */
     public function isdocCode(): int;

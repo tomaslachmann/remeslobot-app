@@ -156,6 +156,20 @@ it('ISDOC dobropisu nese důvod opravy v poznámce hlavičky (§ 45 ZDPH), faktu
         ->and((string) simplexml_load_string(isdoc($company, DocumentDrafts::load($company, $invoice)))->Note)->not->toContain('Důvod opravy');
 });
 
+it('ISDOC dobropisu s poznámkou DPH: důvod opravy na vlastním řádku a poznámka režimu za ním', function () {
+    $company = GoldenDocuments::company(true);
+    $invoice = DocumentDrafts::create($company);
+    // § 92e potřebuje DIČ odběratele; odběratel firma ho má.
+    GoldenDocuments::billedBuyer($company, $invoice);
+    GoldenDocuments::issue($company, $invoice, GoldenTotals::all()['reverse-charge-92e']['input']);
+    $credit = CreditNotes::draft($company, $invoice);
+    expect(CreditNotes::run($company, new IssueCreditNote($credit, 1, [CreditNotes::quantity(1, '1')], -35000, 'Reklamace dlažby'))->ok())->toBeTrue();
+    $xml = isdoc($company, DocumentDrafts::load($company, $credit));
+
+    expect(validIsdoc($xml))->toBeTrue()
+        ->and((string) simplexml_load_string($xml)->Note)->toBe("Důvod opravy: Reklamace dlažby\nDaň odvede zákazník (přenesení daňové povinnosti podle § 92e zákona o DPH).");
+});
+
 it('den vystavení je ze snímku: místní den vystavení ve 23:30Z a změna pásma firmy ISDOC nezmění', function () {
     $company = GoldenDocuments::company(true);
     // 4. 11. ve 23:30 UTC je v Praze už 5. 11.

@@ -24,12 +24,17 @@ use Illuminate\Support\Str;
 /**
  * Řemeslník řekl, že dostal zaplaceno (CONTEXT: Platba; ADR 0004, #52): vznikne platba se zdrojem „ručně“,
  * původem (kdo a kdy to řekl) a alokací na vystavený doklad. Bez částky platí celý zbytek k úhradě („Novák
- * zaplatil“), s částkou jen tolik (částečná platba). Víc, než zbývá, se odmítne: přeplatek ani platbu bez
- * dokladu ticket nerozhodl. Stav úhrady se nikam nepíše, odvodí se z alokací ({@see DocumentBilling}).
+ * zaplatil“), s částkou jen tolik (částečná platba). Víc, než zbývá, se odmítne se zbytkem v datech a Bára se
+ * zeptá zpět; přeplatek se před pilotem neeviduje a platba vždy patří k dokladu (zakladatel 23. 11. 2026, #52).
+ * Stav úhrady se nikam nepíše, odvodí se z alokací ({@see DocumentBilling}).
  *
- * Třída rizika „na potvrzení, dokud řemeslník oblast nepovolí“ jako ostatní potvrzení plateb; zákazník platbu
- * nezapíše nikdy. Finance vidí a mění jen vlastník (zakladatel 9. 11. 2026: „Finance jen majitel“), proto akci
- * provede jen vlastník, sám nebo parťák za něj. TODO(#596): člen s právem na peníze, až budou role.
+ * Třída rizika „na potvrzení, dokud řemeslník oblast nepovolí“ jako ostatní potvrzení plateb, bez podpisu
+ * zařízení (zakladatel 23. 11. 2026: „Ne, stačí potvrzení“); zákazník platbu nezapíše nikdy. Finance vidí a mění
+ * jen vlastník (zakladatel 9. 11. 2026: „Finance jen majitel“), proto akci provede jen vlastník, sám nebo parťák
+ * za něj. TODO(#596): člen s právem na peníze, až budou role.
+ *
+ * Povolení oblasti peníze pro platby (#58) se smí zapnout až s akcí storna platby (TODO(#52) část C): Bára by
+ * jinak platbu zapsala sama a omyl by nešel vrátit.
  */
 final readonly class RecordManualPayment implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever
 {
@@ -73,6 +78,7 @@ final readonly class RecordManualPayment implements Action, ConcernsCustomer, Co
 
         $paymentId = (string) Str::uuid7();
         $company = Company::current();
+        $now = now();
         DB::table('payments')->insert([
             'id' => $paymentId,
             'company_id' => $company->id,
@@ -82,6 +88,8 @@ final readonly class RecordManualPayment implements Action, ConcernsCustomer, Co
             'paid_on' => (string) $company->timezone->localDate($toldAt),
             'told_by' => $context->actor->id,
             'told_at' => $toldAt,
+            'created_at' => $now,
+            'updated_at' => $now,
         ]);
         DB::table('payment_allocations')->insert([
             'id' => (string) Str::uuid7(),
@@ -89,6 +97,8 @@ final readonly class RecordManualPayment implements Action, ConcernsCustomer, Co
             'payment_id' => $paymentId,
             'document_id' => $document->id,
             'amount' => $amount,
+            'created_at' => $now,
+            'updated_at' => $now,
         ]);
         $context->record(PaymentRecorded::class, $paymentId, ['job_id' => $document->job_id, 'document_id' => $document->id, 'source' => 'manual']);
 
@@ -99,15 +109,20 @@ final readonly class RecordManualPayment implements Action, ConcernsCustomer, Co
         ];
     }
 
-    /** @throws Rejection čas není ISO 8601 s pásmem nebo je v budoucnu */
+    /**
+     * Okamžik, kdy to řemeslník řekl, v UTC: sezení databáze je v UTC a vazba data posun pásma nepřenese, takže
+     * uložený i kontrolovaný okamžik je tentýž.
+     *
+     * @throws Rejection čas není ISO 8601 s pásmem nebo je v budoucnu
+     */
     private function toldAt(): CarbonImmutable
     {
-        $now = CarbonImmutable::instance(now());
+        $now = CarbonImmutable::instance(now())->utc();
         if ($this->toldAt === null) {
             return $now;
         }
         try {
-            $toldAt = CarbonImmutable::createFromFormat(DATE_ATOM, $this->toldAt);
+            $toldAt = CarbonImmutable::createFromFormat(DATE_ATOM, $this->toldAt)?->utc();
         } catch (InvalidFormatException) {
             $toldAt = null;
         }

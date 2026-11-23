@@ -104,13 +104,35 @@ it('databáze odmítne alokace nad částku dokladu, nad částku platby a na ko
     'koncept' => [fn (array $p) => allocateDirectly($p['company'], paymentDirectly($p['company'], $p['owner'], 100), DocumentDrafts::create($p['company']), 100), 'allocation_requires_issued_document'],
 ]);
 
-it('databáze přijme alokaci přesně do zbytku dokladu', function () {
+it('databáze přijme alokaci přesně do zbytku dokladu a alokace jiného dokladu se do něj nepočítají', function () {
     $paid = paidCompany();
+    $other = DocumentDrafts::issuedWithLine($paid['company']);
+    allocateDirectly($paid['company'], paymentDirectly($paid['company'], $paid['owner'], 500000), $other, 500000);
 
     allocateDirectly($paid['company'], paymentDirectly($paid['company'], $paid['owner'], 137500), $paid['document'], 137500);
 
-    expect(CompanyActions::count($paid['company'], 'payment_allocations'))->toBe(2);
+    expect(CompanyActions::count($paid['company'], 'payment_allocations'))->toBe(3);
 });
+
+it('snížení existující alokace projde: její stará částka se do součtu nepočítá', function () {
+    $paid = paidCompany();
+    $rest = CompanyActions::run($paid['company'], new RecordManualPayment($paid['document']), actor: Actor::tradesman($paid['company']->id, $paid['owner']));
+
+    CompanyActions::run($paid['company'], new RunStatement('update payment_allocations set amount = 100000 where payment_id = ?', [$rest->data['payment_id'] ?? null]));
+
+    expect(CompanyContext::run($paid['company']->id, fn () => DB::table('payment_allocations')->orderBy('amount')->pluck('amount')->all()))->toBe([100000, 100000]);
+});
+
+it('zapsanou platbu nejde změnit ani smazat, ani v akci', function (string $sql) {
+    $paid = paidCompany();
+
+    expect(fn () => CompanyActions::run($paid['company'], new RunStatement($sql, [$paid['payment']])))->toThrow(QueryException::class, 'payment_is_immutable')
+        ->and(CompanyContext::run($paid['company']->id, fn () => DB::table('payments')->value('amount')))->toBe(100000);
+})->with([
+    'snížení částky pod alokace' => ['update payments set amount = 1 where id = ?'],
+    'změna původu' => ['update payments set told_at = now() - interval \'1 day\' where id = ?'],
+    'smazání' => ['delete from payments where id = ?'],
+]);
 
 it('ruční platba bez původu, s nekladnou částkou nebo jiným zdrojem neprojde', function (string $columns, string $values) {
     $company = Companies::create('Hájek');
@@ -124,9 +146,13 @@ it('ruční platba bez původu, s nekladnou částkou nebo jiným zdrojem neproj
     'neznámý zdroj' => ['source, amount', "'cash_box', 100"],
 ]);
 
-it('mimo Actions::run nelze platby ani alokace zapsat ani v kontextu správné firmy', function (string $table) {
+it('mimo Actions::run nelze platby ani alokace zapsat ani v kontextu správné firmy', function (Closure $write) {
     $paid = paidCompany();
 
-    expect(fn () => CompanyContext::run($paid['company']->id, fn () => DB::statement("update {$table} set updated_at = now()")))
+    expect(fn () => CompanyContext::run($paid['company']->id, fn () => $write($paid)))
         ->toThrow(QueryException::class, 'row-level security');
-})->with(PAYMENT_TABLES);
+})->with([
+    // Změnu platby by dřív než RLS odmítl trigger neměnnosti, proto nová platba.
+    'platba' => [fn (array $p) => DB::table('payments')->insert(['id' => (string) Str::uuid7(), 'company_id' => $p['company']->id, 'source' => 'manual', 'amount' => 100, 'currency' => 'CZK', 'paid_on' => '2026-11-23', 'told_by' => $p['owner'], 'told_at' => now()])],
+    'alokace' => [fn () => DB::statement('update payment_allocations set updated_at = now()')],
+]);

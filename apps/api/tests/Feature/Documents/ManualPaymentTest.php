@@ -245,3 +245,73 @@ it('otevřený doklad zakázky pro myšlení: vystavený k úhradě nebo po spla
     manualPay($company, $owner, $id);
     expect($open())->toBeFalse();
 });
+
+it('čas původu s pásmem se uloží jako okamžik: „řekl jsi 9:14“ je 9:14 v pásmu firmy v zimě i v létě', function (string $now, string $toldAt, string $utc) {
+    $this->travelTo(CarbonImmutable::parse($now));
+    [$company, $owner] = manualPaymentCompany();
+    $id = paymentIssued($company, 237500);
+
+    expect(manualPay($company, $owner, $id, toldAt: $toldAt)->outcome)->toBe(Outcome::Ok);
+
+    $stored = CompanyContext::run($company->id, fn () => DB::selectOne(
+        "select to_char(told_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI') as utc, to_char(told_at at time zone 'Europe/Prague', 'HH24:MI') as local from payments",
+    ));
+    expect($stored->utc)->toBe($utc)->and($stored->local)->toBe('09:14');
+})->with([
+    'zima, +01:00' => ['2026-11-23T12:00:00Z', '2026-11-23T09:14:00+01:00', '2026-11-23 08:14'],
+    'léto, +02:00' => ['2026-07-15T12:00:00Z', '2026-07-15T09:14:00+02:00', '2026-07-15 07:14'],
+]);
+
+it('budoucnost času původu se posuzuje jako okamžik, ne jako místní čas', function (string $toldAt, bool $accepted) {
+    $this->travelTo(CarbonImmutable::parse('2026-11-23T12:00:00Z'));
+    [$company, $owner] = manualPaymentCompany();
+    $id = paymentIssued($company, 237500);
+
+    $result = manualPay($company, $owner, $id, toldAt: $toldAt);
+
+    expect($result->ok())->toBe($accepted)
+        ->and($result->ok() ? null : $result->rejectionCode(''))->toBe($accepted ? null : 'invalid_told_at');
+})->with([
+    '12:30 v Praze je 11:30 UTC, minulost' => ['2026-11-23T12:30:00+01:00', true],
+    '13:30 v Praze je 12:30 UTC, budoucnost' => ['2026-11-23T13:30:00+01:00', false],
+]);
+
+it('den platby je den v pásmu firmy, i těsně po půlnoci', function (string $toldAt, string $paidOn) {
+    $this->travelTo(CarbonImmutable::parse('2026-11-23T12:00:00Z'));
+    [$company, $owner] = manualPaymentCompany();
+    $id = paymentIssued($company, 237500);
+
+    manualPay($company, $owner, $id, toldAt: $toldAt);
+
+    expect(CompanyContext::run($company->id, fn () => DB::table('payments')->value('paid_on')))->toBe($paidOn);
+})->with([
+    '23:30 UTC je 0:30 v Praze' => ['2026-11-22T23:30:00+00:00', '2026-11-23'],
+    '22:30 UTC je 23:30 v Praze' => ['2026-11-22T22:30:00+00:00', '2026-11-22'],
+]);
+
+it('po splatnosti se počítá podle dne firmy: o půlnoci v Praze, ne v UTC', function (string $at, string $state) {
+    $this->travelTo(CarbonImmutable::parse('2026-11-09T12:00:00Z'));
+    [$company, $owner] = manualPaymentCompany();
+    $id = paymentIssued($company, 237500);
+    expect(DocumentDrafts::load($company, $id)->due_date)->toBe('2026-11-23');
+    $this->travelTo(CarbonImmutable::parse($at));
+
+    expect(manualPay($company, $owner, $id, 100000)->data['billing_state'] ?? null)->toBe($state);
+})->with([
+    'den splatnosti 23:30 v Praze' => ['2026-11-23T22:30:00Z', 'payable'],
+    'den po splatnosti 0:30 v Praze' => ['2026-11-23T23:30:00Z', 'overdue'],
+]);
+
+it('stavy sady dokladů jedním dotazem: každý doklad má své alokace, zakázka je uhrazená, až když jsou všechny', function () {
+    [$company, $owner] = manualPaymentCompany();
+    $job = DocumentDrafts::job($company);
+    $open = paymentIssued($company, 237500, $job);
+    $paid = paymentIssued($company, 50000, $job);
+    manualPay($company, $owner, $paid);
+
+    $states = CompanyContext::run($company->id, fn () => DocumentBilling::states([DocumentDrafts::load($company, $open), DocumentDrafts::load($company, $paid)], $company->today()));
+    expect($states)->toBe([$open => BillingState::Payable, $paid => BillingState::Paid]);
+
+    manualPay($company, $owner, $open);
+    expect(paymentJobState($company, $job))->toBe(BillingState::Paid);
+});

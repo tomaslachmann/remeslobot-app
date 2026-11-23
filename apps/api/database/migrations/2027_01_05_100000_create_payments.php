@@ -10,8 +10,9 @@ use Illuminate\Support\Facades\Schema;
  * Platba a její alokace na doklady (CONTEXT: Platba, Stav úhrady; ADR 0004 a 0039, #52). Platba je samostatný
  * záznam se zdrojem, částkou a dnem; k dokladům se přiřazuje přes `payment_allocations` (M:N). Stav úhrady se
  * nikam nezapisuje, odvozuje se z alokací (`DocumentBilling`). Součet alokací dokladu nepřekročí jeho částku
- * k úhradě a součet alokací platby její částku: hlídá to trigger pod zámkem dokladu, takže to neobejde ani
- * souběh, ani zápis mimo akci.
+ * k úhradě a součet alokací platby její částku: hlídá to trigger alokací pod zámkem dokladu a platby, takže to
+ * neobejde ani souběh, ani zápis mimo akci. Částku platby pod alokace nikdo nesníží, protože zapsanou platbu
+ * nejde změnit ani smazat (trigger `payment_immutable`).
  */
 return new class extends Migration
 {
@@ -34,6 +35,7 @@ return new class extends Migration
         DB::statement("alter table payments add constraint payments_source_check check (source in ('manual', 'bank')), add check (amount > 0 and amount <= 9007199254740991), add check (currency = 'CZK'), add check (version >= 1)");
         DB::statement("alter table payments add constraint payments_manual_origin_check check (source <> 'manual' or (told_by is not null and told_at is not null))");
         CompanyTable::enableRls('payments');
+        $this->protectPayments();
 
         Schema::create('payment_allocations', function (Blueprint $table) {
             $table->uuid('id')->primary();
@@ -50,9 +52,32 @@ return new class extends Migration
     }
 
     /**
+     * Zapsaná platba se nemění ani nemaže (zakladatel 23. 11. 2026 k #52: „platba se nemaže, označí se jako
+     * stornovaná“). Úklid testů a výmaz firmy jdou přes TRUNCATE, který řádkový trigger nespustí.
+     */
+    private function protectPayments(): void
+    {
+        DB::unprepared(<<<'SQL'
+            create function protect_payment() returns trigger language plpgsql as $$
+            begin
+                -- TODO(#52): storno platby (část C) bude označení, ne smazání: tady se povolí UPDATE jen sloupců
+                -- storna na dosud nestornované platbě; částka, zdroj a původ zůstanou neměnné.
+                raise exception 'payment_is_immutable' using errcode = '23514';
+            end
+            $$;
+            create trigger payment_immutable before update or delete on payments
+                for each row execute function protect_payment();
+            SQL);
+    }
+
+    /**
      * Alokace jen na vystavený doklad a nejvýš do jeho částky k úhradě (`totals.payable`) i do částky platby.
      * Zámek dokladu i platby serializuje souběžné alokace; dobropis má částku zápornou, takže na něj žádná
      * alokace neprojde. Funkce není SECURITY DEFINER: čte pod RLS volajícího a složené klíče drží firmu.
+     *
+     * Pořadí zámků: vždy doklad, pak platba. Ruční platba alokuje jeden doklad, takže deadlock nehrozí. Budoucí
+     * párování z banky, které jednu platbu alokuje na víc dokladů, musí alokace vkládat seřazené podle
+     * `document_id`; jinak dvě transakce zamknou doklady v opačném pořadí a skončí deadlockem.
      */
     private function guardAllocations(): void
     {
@@ -87,5 +112,6 @@ return new class extends Migration
         Schema::dropIfExists('payment_allocations');
         Schema::dropIfExists('payments');
         DB::statement('drop function if exists guard_payment_allocation()');
+        DB::statement('drop function if exists protect_payment()');
     }
 };

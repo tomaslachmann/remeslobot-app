@@ -300,11 +300,14 @@ it('dobropis po částech: dvě poloviny dají přesně celou fakturu i s halé�
 it('strop po položce napříč dobropisy: 20 m² dvakrát po 20 m² neprojde, i když ostatní položky fakturu drží', function () {
     $company = Companies::create('Hájek');
     $floor = ['description' => 'Pokládka', 'quantity' => '20.000', 'unit' => 'square_metre', 'unit_price' => 40000, 'vat_mode' => 'non_payer', 'vat_code' => null];
-    $invoice = CreditNotes::invoice($company, [...CreditNotes::INVOICE, 'lines' => [$floor, CreditNotes::INVOICE['lines'][0]]]);
+    // Spojka za 4 Kč: tisícina kusu je 0,4 haléře, takže částka položky by 1,001 ks po zaokrouhlení pustila; množství ne.
+    $joint = ['description' => 'Spojka', 'quantity' => '1.000', 'unit' => 'piece', 'unit_price' => 400, 'vat_mode' => 'non_payer', 'vat_code' => null];
+    $invoice = CreditNotes::invoice($company, [...CreditNotes::INVOICE, 'lines' => [$floor, CreditNotes::INVOICE['lines'][0], $joint]]);
 
     expect(CreditNotes::issue($company, $invoice, [CreditNotes::quantity(1, '20')], -800000)->ok())->toBeTrue()
         ->and(CreditNotes::issue($company, $invoice, [CreditNotes::quantity(1, '20')], -800000)->rejectionCode('none'))->toBe('credit_exceeds_invoice')
-        ->and(CreditNotes::issue($company, $invoice, [CreditNotes::amount(2, 993000)], -993000)->data['invoice_payable'] ?? null)->toBe(0);
+        ->and(CreditNotes::issue($company, $invoice, [CreditNotes::quantity(3, '1.001')], -400)->rejectionCode('none'))->toBe('credit_exceeds_invoice')
+        ->and(CreditNotes::issue($company, $invoice, [CreditNotes::amount(2, 993000), CreditNotes::quantity(3, '1')], -993400)->data['invoice_payable'] ?? null)->toBe(0);
 });
 
 it('dobropisy jiné faktury strop ani zbytek nemění a pořadí oprav podpis nemění', function () {

@@ -146,6 +146,19 @@ final class DocumentDrafts
         ]], DocumentTotals::compute([$line], 'net', $date, PaymentMethod::Cash, new VatRateSchedule([])), 'net', $date, new PaymentTerms(PaymentMethod::Cash));
     }
 
+    /**
+     * Obsah s důvodem opravy {@see CreditNotes::REASON}, když doklad `$document` jiný opravuje a obsah důvod nemá:
+     * databáze vystavený opravný doklad bez důvodu nepřijme (`documents_correction_reason_required_check`).
+     */
+    public static function reasoned(Document $document, DocumentContent $content): DocumentContent
+    {
+        if ($document->original_document_id === null || $content->correctionReason !== null) {
+            return $content;
+        }
+
+        return new DocumentContent($content->lines, $content->totals, $content->priceBasis, $content->taxableDate, $content->payment, CreditNotes::REASON);
+    }
+
     /** Položka dokladu zapsaná přímo do tabulky, mimo cestu vystavení. */
     public static function addLine(Company $company, string $id, int $position = 1): void
     {

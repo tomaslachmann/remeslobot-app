@@ -68,6 +68,7 @@ final class SealChain
             'due_date' => self::text($document->due_date),
             'payment_method' => self::text($document->payment_method),
             'price_basis' => self::text($document->price_basis),
+            'correction_reason' => is_string($document->correction_reason) ? $document->correction_reason : null,
             'original_document_id' => is_string($document->original_document_id) ? $document->original_document_id : null,
             'supplier_snapshot' => self::object($document->supplier_snapshot),
             'buyer_snapshot' => self::object($document->buyer_snapshot),

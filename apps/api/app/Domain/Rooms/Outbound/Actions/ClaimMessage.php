@@ -140,7 +140,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         // Zákaz kontaktu (#1038) zapnutý po zařazení: hned, pro každý původ, který ho drží, a bez otázky; stáří, přeověření
         // ani tiché hodiny se pak řemeslníka na zprávu, která odejít nemůže, neptají ({@see CustomerStop::refusal()}).
         // Dohoda „nikdy nezahajuj“ uzavřená po zařazení (#260) stejně: hned a bez otázky.
-        $refused = CustomerStop::refusal($message->room_id, $origin) ?? CustomerStop::agreement($message->room_id, $origin, $message->topic);
+        $refused = CustomerStop::refusal($message->room_id, $origin) ?? CustomerStop::agreement($message->room_id, $origin, CustomerStop::agreementTopic($message->template, $message->topic));
         if ($refused !== null) {
             return $this->withdraw($context, $message, $refused->reason, $refused->ask, $today);
         }

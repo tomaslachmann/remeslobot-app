@@ -1,0 +1,37 @@
+<?php
+
+namespace App\Domain\Documents\Events;
+
+use App\Domain\Events\EventType;
+use App\Domain\Events\LinksAggregates;
+use App\Domain\Events\Schema\Field;
+use App\Domain\Files\Events\LinksJobFromPayload;
+
+/**
+ * Platba vznikla s alokací na doklad (CONTEXT: Platba; #52). Log nese vazbu na zakázku a doklad a zdroj
+ * platby; částka v něm není (peníze vidí jen vlastník a log čtou i projekce pro ostatní).
+ */
+final class PaymentRecorded implements EventType, LinksAggregates
+{
+    use LinksJobFromPayload;
+
+    public function name(): string
+    {
+        return 'payment.recorded';
+    }
+
+    public function version(): int
+    {
+        return 1;
+    }
+
+    public function aggregate(): string
+    {
+        return 'payment';
+    }
+
+    public function payload(): array
+    {
+        return ['job_id' => Field::id(), 'document_id' => Field::id(), 'source' => Field::oneOf('manual', 'bank')];
+    }
+}

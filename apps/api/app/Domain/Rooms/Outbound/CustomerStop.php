@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
@@ -83,6 +84,21 @@ final readonly class CustomerStop
     }
 
     /**
+     * Téma, podle kterého o zprávě rozhodne dohoda „nikdy nezahajuj“ ({@see self::agreement()}): u šablony z kódu její
+     * téma `$topic`, u vlastního textu (`$template` = `null`) vždy `null`, takže ho drží jakýkoli zákaz bez ohledu na téma,
+     * které Bára označila (orchestrátor 23. 11. 2026). Důvod: kontrola smíšenou zprávu (termín a k tomu doplatek zálohy
+     * s tématem `appointments`) na Haiku chytila jen v 1 ze 3 běhů (živý běh #1405) a karta schválení pro vlastní text
+     * z myšlení ještě není. Označené téma se dál ukládá a kontrola ho ověřuje, pro budoucí kartu a pro záznam.
+     *
+     * TODO(#1281): s kartou vlastního textu (A4) půjde text v jiném tématu, než je zákaz, řemeslníkovi ke schválení místo
+     * zastavení; schválená zpráva pak nesmí spadnout na `agreement_forbids`, schválení řemeslníka je pokyn.
+     */
+    public static function agreementTopic(?string $template, ?string $topic): ?string
+    {
+        return $template === null ? null : $topic;
+    }
+
+    /**
      * Jméno oblasti zprávy se šablonou `$template` ({@see MessageTemplate::topic()}), nebo `null`: zpráva bez šablony,
      * šablona bez tématu a šablona, kterou registr nezná (převzetí kvůli ní nespadne).
      */
@@ -90,7 +106,7 @@ final readonly class CustomerStop
     {
         $topic = $template === null ? null : app(MessageTemplates::class)->find($template)?->topic();
 
-        return $topic === null ? null : (new $topic)->name();
+        return $topic === null ? null : app(TemplateAreas::class)->ofClass($topic)?->name();
     }
 
     /** @throws ModelNotFoundException */

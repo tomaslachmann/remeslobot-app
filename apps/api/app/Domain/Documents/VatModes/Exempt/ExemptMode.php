@@ -7,7 +7,7 @@ use App\Domain\Documents\VatModes\UntaxedMode;
 /**
  * Plnění osvobozené od daně.
  *
- * TODO(#48): jaký údaj o osvobození doklad uvede, je otevřená otázka: § 29 odst. 2 písm. a ZDPH
+ * TODO(#487): jaký údaj o osvobození doklad uvede, je otevřená otázka pro účetní: § 29 odst. 2 písm. a ZDPH
  * připouští odkaz na ustanovení i jiný údaj. Do odpovědi režim žádný text nedává.
  */
 final class ExemptMode extends UntaxedMode

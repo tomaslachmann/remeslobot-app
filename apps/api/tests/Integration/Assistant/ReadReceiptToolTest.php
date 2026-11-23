@@ -74,6 +74,8 @@ beforeEach(function () {
         'currency' => 'CZK', 'vat_amount' => 21425, 'job' => 'overhead', 'job_id' => null, ...$fields,
     ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
 
+    $this->costIds = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('costs')->pluck('id')->all());
+
     $this->costs = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('costs')->get(['file_id', 'job_id', 'total', 'origin'])->map(fn (object $row) => (array) $row)->all());
 });
 
@@ -86,7 +88,7 @@ it('fotka z rozhovoru: Bára ji přečte, náklad se zapíše k zakázce a výsl
 
     expect(($this->costs)())->toBe([['file_id' => $file, 'job_id' => $this->scene->jobId, 'total' => 123450, 'origin' => 'receipt_photo']])
         ->and(array_column($model->prompts(), 'purpose'))->toContain(ReceiptReader::PURPOSE)
-        ->and(ReplyTurns::results($model))->toBe([[sprintf(ReceiptOutcomeText::RECORDED, json_encode([
+        ->and(ReplyTurns::results($model))->toBe([[sprintf(ReceiptOutcomeText::RECORDED, ($this->costIds)()[0], json_encode([
             'supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20', 'total' => 123450, 'currency' => 'CZK', 'vat_amount' => 21425, 'job_id' => $this->scene->jobId,
         ], JSON_UNESCAPED_UNICODE)), false]]);
 });

@@ -28,8 +28,7 @@ use LogicException;
  *
  * Fotku z rozhovoru sem předá nástroj tahu `read_receipt`. Fotka čerstvě z rozhovoru může být ještě
  * v kontrole virů: čtení ji do té doby nevydá, výsledek pak řekne „ještě se kontroluje“ ({@see self::SCANNING}).
- *
- * TODO(#504 B2): na nejasné údaje se Bára doptá a náklad upřesní.
+ * Na nejasné údaje se Bára doptá a náklad upřesní nástrojem `clarify_cost`.
  *
  * @phpstan-type ReceiptCost array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string}
  * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost}

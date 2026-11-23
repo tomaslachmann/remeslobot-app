@@ -52,6 +52,11 @@ use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestions;
 use App\Domain\Rooms\Outbound\Rechecks\CustomerWrote\CustomerWroteRecheck;
 use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
@@ -63,6 +68,7 @@ use App\Domain\Rooms\Screening\PrivateContact\PrivateContactScreen;
 use App\Domain\Rooms\Screening\SenderScreen;
 use App\Domain\Rooms\Screening\SenderScreens;
 use App\Domain\Rooms\Screening\TeamMember\TeamMemberScreen;
+use App\Domain\Rules\Kinds\NeverInitiate\MessageAreas;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
@@ -105,6 +111,9 @@ final class RoomsServiceProvider extends ServiceProvider
     /** Šablony zpráv zákazníkovi ({@see MessageTemplate}), v modulu, kterému patří. */
     public const string TEMPLATES = 'rooms.message_templates';
 
+    /** Oblasti zpráv ({@see TemplateArea}): oblast šablony a oblast dohody „nikdy nezahajuj“ (#260). */
+    public const string TEMPLATE_AREAS = 'rooms.template_areas';
+
     public function register(): void
     {
         $this->app->tag([StorefrontChannel::class, SmsChannel::class, EmailChannel::class, PhoneChannel::class, ShareChannel::class, PortalChannel::class], self::CHANNELS);
@@ -129,6 +138,9 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->tag([CompanyWindow::class, WeekendWindow::class], self::WINDOWS);
         $this->app->bind(MessageWindows::class, fn (Application $app) => new MessageWindows($app->tagged(self::WINDOWS)));
         $this->app->bind(MessageTemplates::class, fn (Application $app) => new MessageTemplates($app->tagged(self::TEMPLATES)));
+        $this->app->tag([AppointmentsArea::class, MoneyArea::class, MessagesArea::class], self::TEMPLATE_AREAS);
+        $this->app->singleton(TemplateAreas::class, fn (Application $app) => new TemplateAreas($app->tagged(self::TEMPLATE_AREAS)));
+        $this->app->bind(MessageAreas::class, TemplateAreas::class);
         $this->app->tag([AssistantOrigin::class, TradesmanOrigin::class, ReplyOrigin::class, HandoffOrigin::class, ReplyPendingOrigin::class], self::ORIGINS);
         $this->app->singleton(MessageOrigins::class, fn (Application $app) => new MessageOrigins($app->tagged(self::ORIGINS)));
 

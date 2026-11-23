@@ -38,6 +38,15 @@ return [
             'report' => false,
         ],
 
+        // Kořen úložiště souborů (`files.root`, #146) jen pro čtení obrázků portem modelu (`ai.images.disk`,
+        // #504): překladač čte objekt podle klíče z `Files::image()` a ověří otisk. Zapisuje jen modul souborů.
+        'files' => [
+            'driver' => 'local',
+            'root' => env('FILE_STORAGE_ROOT', ''),
+            'throw' => false,
+            'report' => false,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

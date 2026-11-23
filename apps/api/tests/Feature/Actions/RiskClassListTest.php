@@ -92,6 +92,9 @@ function approvedActionClasses(): array
         'App\Domain\Conversation\Actions\MarkSeen' => ['customer_never', 'free'],
         // Rezervace pokusu o větu o změnách (#461): jako její uložení.
         'App\Domain\Conversation\Actions\ReserveChangeSentence' => ['customer_never', 'free'],
+        // Náklad (#504, rozhodnutí zakladatele 23. 11. 2026 v #505): interní zápis bez dopadu ven, jen za vlastníka;
+        // co je nejasné, Bára se doptá. Zákazník náklady nezapisuje.
+        'App\Domain\Costs\Actions\RecordCost' => $people,
         // Odkaz do portálu (#34): dává přístup k zakázce, parťák ho bez povolení jen navrhne a zákazník ho
         // nevydá ani neodvolá (ani přes text zprávy); zařazení schválil zakladatel 22. 11. 2026 (komentář v #34).
         'App\Domain\CustomerPortal\Actions\RevokePortalLink' => $settings,

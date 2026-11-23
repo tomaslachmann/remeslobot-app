@@ -155,7 +155,7 @@ final class RuleRecords
     }
 
     /**
-     * Vynucená dohoda téhož druhu a oblasti, která na stejné úrovni rozsahu platí od `$now` dál, je
+     * Vynucená dohoda téhož druhu a tématu, která na stejné úrovni rozsahu platí od `$now` dál, je
      * nabídka nahrazení: odmítnutí s jejím ID. Volné druhy se můžou překrývat. Stav dohody se
      * tu (stejně jako v `EXCLUDE`) nečte, rozhoduje jen platnost verze.
      * TODO(#295): ukončení dohody (vypínač v Šuplíku) musí zavřít `valid_during` platné verze, jinak by tu
@@ -178,9 +178,9 @@ final class RuleRecords
     }
 
     /**
-     * Dotaz na vynucenou verzi téhož druhu a oblasti, která na rozsahu návrhu platí od `$now` dál; u volného
-     * druhu `null`, ty se můžou překrývat. Oblast porovná stejná funkce jako `EXCLUDE` (`rule_version_area()`, #260):
-     * zákazy různých oblastí platí vedle sebe.
+     * Dotaz na vynucenou verzi téhož druhu a tématu, která na rozsahu návrhu platí od `$now` dál; u volného
+     * druhu `null`, ty se můžou překrývat. Téma porovná stejná funkce jako `EXCLUDE` (`rule_version_topic()`, #260):
+     * zákazy různých témat platí vedle sebe.
      */
     private static function conflicting(RuleDraft $draft, CarbonImmutable $now, ?string $superseded): ?Builder
     {
@@ -192,7 +192,7 @@ final class RuleRecords
             ->where('kind', $draft->kind->name())
             ->where('scope_type', $draft->scopeType)
             ->where('scope_id', $draft->scopeId)
-            ->whereRaw('rule_version_area(params) = rule_version_area(?::jsonb)', [json_encode((object) $draft->params, JSON_THROW_ON_ERROR)])
+            ->whereRaw('rule_version_topic(params) = rule_version_topic(?::jsonb)', [json_encode((object) $draft->params, JSON_THROW_ON_ERROR)])
             ->whereRaw("valid_during && tstzrange(?, null, '[)')", [$now->toIso8601ZuluString('microsecond')])
             ->when($superseded !== null, fn ($query) => $query->where('id', '<>', $superseded));
     }

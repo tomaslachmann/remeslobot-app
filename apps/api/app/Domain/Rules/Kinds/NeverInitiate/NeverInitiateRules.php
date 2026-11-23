@@ -41,15 +41,15 @@ final readonly class NeverInitiateRules
     }
 
     /**
-     * Nejkonkrétnější dohoda, která se na zprávu oblasti `$area` vztahuje: bez oblasti, nebo s oblastí zprávy.
+     * Nejkonkrétnější dohoda, která se na zprávu s tématem `$topic` vztahuje: bez tématu, nebo s tématem zprávy.
      *
      * @param  list<RuleInEffect>  $layers
      */
-    private function decisive(array $layers, string $area): ?RuleInEffect
+    private function decisive(array $layers, string $topic): ?RuleInEffect
     {
         foreach ($layers as $rule) {
-            $ruleArea = $rule->params['area'] ?? null;
-            if ($ruleArea === null || $ruleArea === $area) {
+            $ruleTopic = $rule->params['topic'] ?? null;
+            if ($ruleTopic === null || $ruleTopic === $topic) {
                 return $rule;
             }
         }

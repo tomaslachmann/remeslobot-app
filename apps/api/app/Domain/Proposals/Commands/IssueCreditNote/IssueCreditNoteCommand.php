@@ -17,6 +17,7 @@ use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\LabelsKind;
+use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Support\Text\Blank;
@@ -29,19 +30,23 @@ use Illuminate\Support\Str;
  * mezitím změnil, oprava přes fakturu, jiná částka), nevznikne; všechno ověří tatáž kontrola jako vystavení
  * ({@see IssueCreditNote::prepared()}). Text karty skládá ze vstupu ({@see ComposesText}), takže nemůže říkat jinou
  * částku nebo důvod, než jaký se vystaví. Zbytek k úhradě karta neříká: podpis stav plateb nekryje a mezi kartou
- * a souhlasem se může změnit; po vystavení ho vrací akce v `invoice_outstanding`.
+ * a souhlasem se může změnit; po vystavení ho z `invoice_outstanding` akce řekne věta souhlasu ({@see outcomeNote()}).
  *
  * Má-li subjekt návrhu zákazníka (místnost, zakázka), faktura musí být jeho; rozhovor řemeslníka zákazníka nemá
  * a dobropis tam patří firmě jako každý její doklad.
  *
  * Podpis vždy (`requiresSignature`): dobropis vrací zákazníkovi peníze a povolení oblasti ho nenahradí (#275).
- * TODO(#272): PDF dobropisu ke kartě a ke zprávě zákazníkovi; TODO(#277): odeslání dobropisu e-mailem. Do té doby
- * karta jen vystaví (#54, část B3). TODO(#296), TODO(#297): důvod opravy je v payloadu karty i ve vstupu
- * `RaiseProposal`, výmaz osobních údajů ho musí najít i tam.
+ * TODO(#272): PDF dobropisu ke kartě a ke zprávě zákazníkovi; TODO(#277): odeslání dobropisu zákazníkovi. Do té doby
+ * karta jen vystaví a věta souhlasu řekne, že zákazníkovi dobropis neodešel (#54, část B3).
+ * TODO(#296), TODO(#297): důvod opravy je v payloadu karty i ve vstupu `RaiseProposal`, výmaz osobních údajů ho musí
+ * najít i tam.
  */
-final readonly class IssueCreditNoteCommand implements ComposesText, LabelsKind
+final readonly class IssueCreditNoteCommand implements ComposesText, LabelsKind, ReportsOutcome
 {
     public const string NAME = 'issue_credit_note';
+
+    /** TODO(#277): s odesláním dokladů říct, kudy dobropis zákazníkovi odešel. */
+    private const string OUTCOME = 'Dobropis %s k faktuře %s je vystavený, %s. Zákazníkovi dobropis neodešel.';
 
     private const string CODE = 'invalid_payload';
 
@@ -77,6 +82,28 @@ final readonly class IssueCreditNoteCommand implements ComposesText, LabelsKind
         $payment = IssuedPayment::of($invoice);
 
         return sprintf('Vystavit dobropis na %s k faktuře %s (%s) s důvodem opravy „%s“?', SpokenAmount::of($payable, $payment->currency), $payment->documentNumber, $buyer, $reason);
+    }
+
+    /**
+     * „Dobropis D2026000015 k faktuře 2026000015 je vystavený, zbývá zaplatit 14 480 Kč. Zákazníkovi dobropis
+     * neodešel.“ Zbytek je z okamžiku vystavení, ne z karty. Zaplacená a pak dobropisovaná faktura má zbytek záporný:
+     * věta řekne přeplatek.
+     */
+    public function outcomeNote(Result $result): ?string
+    {
+        $id = $result->data['document_id'] ?? null;
+        $outstanding = $result->data['invoice_outstanding'] ?? null;
+        $credit = is_string($id) && is_int($outstanding) ? Document::query()->find($id) : null;
+        $invoice = $credit?->original_document_id === null ? null : Document::query()->find($credit->original_document_id);
+        if ($credit === null || $invoice === null) {
+            return null;
+        }
+        $payment = IssuedPayment::of($invoice);
+        $rest = $outstanding < 0
+            ? 'zákazník už zaplatil o '.SpokenAmount::of(-$outstanding, $payment->currency).' víc'
+            : 'zbývá zaplatit '.SpokenAmount::of($outstanding, $payment->currency);
+
+        return sprintf(self::OUTCOME, IssuedPayment::of($credit)->documentNumber, $payment->documentNumber, $rest);
     }
 
     public function validate(array $input, SubjectRef $subject): void

@@ -45,10 +45,10 @@ final readonly class ProposeCreditNoteTool implements TurnTool
     /** Nová karta nahradí čekající kartu téhož konceptu dobropisu. */
     private const array REPLACING = ['document_id'];
 
-    /** TODO(#746): změna textu pro model bez evalu. */
+    /** TODO(#746): změna textu pro model bez evalu. TODO(#277): s odesláním dokladů vypustit větu, že dobropis zákazníkovi neodchází. */
     private const string DESCRIPTION = 'Navrhne dobropis k vystavené faktuře zakázky, když řemeslník řekl, že na ní účtoval víc, než měl (o hodinu víc, sleva z položky, vrácený materiál). '
         .'Nejdřív pošli corrections null: nástroj ti vypíše položky faktury. Pak pošli opravy podle toho, co řekl řemeslník; nic nedopočítávej a nedomýšlej. '
-        .'Důvod opravy napiš jeho slovy, patří na doklad. Dobropis se nevystaví hned: řemeslník ho potvrdí na kartě.';
+        .'Důvod opravy napiš jeho slovy, patří na doklad. Dobropis se nevystaví hned: řemeslník ho potvrdí na kartě. Zákazníkovi dobropis sám neodchází.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"job_id":{"type":"string","description":"ID zakázky, jejíž fakturu dobropis opravuje (z výsledku hledání nebo kontextu)."},'

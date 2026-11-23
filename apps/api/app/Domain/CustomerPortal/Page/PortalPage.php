@@ -61,14 +61,17 @@ final readonly class PortalPage
         $quotes = Quote::query()->whereKey($ids)->get()->keyBy('id');
         $revisions = SentQuotes::latestOf($ids);
         $lines = QuoteRevision::linesOf(array_values(array_map(fn (QuoteRevision $revision) => $revision->id, $revisions)));
-        $offers = app(AcceptanceCode::class)->offered($link);
+        $code = app(AcceptanceCode::class);
+        $offers = $code->offered($link);
         $today = $company->today();
 
-        return array_values(array_filter(array_map(function (string $id) use ($quotes, $revisions, $lines, $offers, $today): ?PortalQuote {
+        return array_values(array_filter(array_map(function (string $id) use ($quotes, $revisions, $lines, $code, $link, $offers, $today): ?PortalQuote {
             $quote = $quotes->get($id);
             $revision = $revisions[$id] ?? null;
 
-            return $quote instanceof Quote && $revision !== null ? PortalQuote::of($quote, $revision, $lines[$revision->id] ?? [], $today, $offers) : null;
+            return $quote instanceof Quote && $revision !== null
+                ? PortalQuote::of($quote, $revision, $lines[$revision->id] ?? [], $today, $offers, $offers ? $code->pendingKey($link, $revision->id) : null)
+                : null;
         }, $ids)));
     }
 }

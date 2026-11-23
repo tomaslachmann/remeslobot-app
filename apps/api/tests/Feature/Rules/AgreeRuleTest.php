@@ -191,6 +191,7 @@ it('zákazy různých oblastí na stejném rozsahu platí vedle sebe, stejná ob
 
     $offer = Rules::agree($a, 'never_initiate', 'person', $novak, Rules::COMPOSED, ['forbids' => false, 'topic' => 'money']);
     $superseding = Rules::agree($a, 'never_initiate', 'person', $novak, Rules::COMPOSED, ['forbids' => false, 'topic' => 'money'], supersedes: $money);
+    $this->travelTo('2026-11-04 10:00');
     $everything = Rules::agree($a, 'never_initiate', 'person', $novak, Rules::COMPOSED, ['forbids' => true]);
 
     expect($appointments->outcome)->toBe(Outcome::Ok)
@@ -198,7 +199,10 @@ it('zákazy různých oblastí na stejném rozsahu platí vedle sebe, stejná ob
         ->and($superseding->outcome)->toBe(Outcome::Ok)
         ->and(Rules::version($a, $money)->valid_until)->toStartWith('2026-11-04 09:00:00')
         ->and(Rules::version($a, Rules::id($appointments))->valid_until)->toBeNull()
-        ->and($everything->outcome)->toBe(Outcome::Ok);
+        ->and($everything->outcome)->toBe(Outcome::Ok)
+        // Zákaz bez oblasti odporuje zrušení peněz: zápis ho ukončí, zákaz termínů platí dál (review #1431 kolo 2 S1).
+        ->and(Rules::version($a, Rules::id($superseding))->valid_until)->toStartWith('2026-11-04 10:00:00')
+        ->and(Rules::version($a, Rules::id($appointments))->valid_until)->toBeNull();
 });
 
 it('dohoda bez oblasti a dohoda s oblastí na stejném rozsahu: o zprávě té oblasti rozhodne novější (review #1406 L1)', function (array $first, array $second, bool $forbidden) {

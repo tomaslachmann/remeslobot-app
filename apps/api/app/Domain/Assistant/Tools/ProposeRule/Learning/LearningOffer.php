@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Question\Contents\Learning\LearningContent;
+use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Scopes\ScopeType;
 use App\Support\Tenancy\CompanyContext;
@@ -54,12 +55,19 @@ final readonly class LearningOffer
 
     public const string ASK_SCOPES = 'Nic se nenavrhlo: ve scopes nabídni, pro koho to může platit, každý rozsah nejvýš jednou. Vybere řemeslník na kartě.';
 
+    /** Vynucenou dohodu z věty (#260 b3) z pozorování nenabízí: karta `learning` parametry nenese (review #1431 S2). */
+    public const string FROM_SENTENCE_ONLY = 'Nic se nenavrhlo: dohodu %s z toho, čeho sis všimla, nenabízíš, jen z řemeslníkovy věty v rozhovoru. '
+        .'Když na to přijde řeč, zeptej se ho.';
+
     public const string ONE_SCOPE_TO_REPLACE = 'Nic se nenavrhlo: nahradit dohodu jde jen s jedním rozsahem ve scopes, tím, na kterém nahrazovaná platí.';
 
     public function __construct(private RuleScopes $scopes, private EvidenceKinds $evidence, private TurnQuestion $question, private OfferRefusals $declined) {}
 
     public function offer(ToolCall $call, ToolRun $run, RuleKind $kind): ToolOutcome
     {
+        if ($kind instanceof ParamsFromSentence) {
+            return ToolOutcome::error(sprintf(self::FROM_SENTENCE_ONLY, $kind->name()));
+        }
         $basis = $call->input['basis'] ?? null;
         $minimum = is_string($basis) ? self::MINIMUM[$basis] ?? null : null;
         if ($minimum === null) {
@@ -84,7 +92,7 @@ final readonly class LearningOffer
         }
         $rule = ['kind' => $kind->name(), 'sentence' => trim(self::text($call->input['sentence'] ?? null)), ...($superseded === null ? [] : ['supersedes' => $superseded])];
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-        $offered = CompanyContext::run($run->turn->companyId, fn (): array|ToolOutcome => $this->verified($evidence, $scopes, $rule, $kind, RuleScopes::listFirst($supersedes, $kind), $subject));
+        $offered = CompanyContext::run($run->turn->companyId, fn (): array|ToolOutcome => $this->verified($evidence, $scopes, $rule, $kind, $supersedes, $subject));
         if ($offered instanceof ToolOutcome) {
             return $offered;
         }
@@ -100,7 +108,7 @@ final readonly class LearningOffer
      * @param  array{kind: string, sentence: string, supersedes?: string}  $rule  vstup příkazu dohody bez rozsahu
      * @return array{rule_kind: string, sentence: string, replaces?: array{rule_id: string, sentence: string}, scopes: list<array<string, string>>}|ToolOutcome
      */
-    private function verified(array $evidence, array $scopes, array $rule, RuleKind $kind, bool $listFirst, SubjectRef $subject): array|ToolOutcome
+    private function verified(array $evidence, array $scopes, array $rule, RuleKind $kind, string $supersedes, SubjectRef $subject): array|ToolOutcome
     {
         $unknown = array_find($evidence, fn (string $address) => ! $this->evidence->proves($address));
         if ($unknown !== null) {
@@ -114,7 +122,7 @@ final readonly class LearningOffer
             $where = ['scope_type' => $scope->name(), ...($scopeId === '' ? [] : ['scope_id' => $scopeId])];
             try {
                 $command->validate([...$rule, ...$where], $subject);
-                $sameScope = $listFirst ? $this->scopes->sameScope($kind, $scope, $scopeId) : null;
+                $sameScope = $this->scopes->sameScope($kind, $scope, $scopeId, [], $supersedes);
                 $described = $command->described([...$rule, ...$where]);
             } catch (Rejection $rejection) {
                 return $this->scopes->refusal($rejection, $scope);

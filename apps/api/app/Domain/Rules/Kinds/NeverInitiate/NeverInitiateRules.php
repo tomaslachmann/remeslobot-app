@@ -47,7 +47,7 @@ final readonly class NeverInitiateRules
     private function decisive(array $layers, string $topic): ?RuleInEffect
     {
         foreach ($layers as $rule) {
-            $ruleTopic = $rule->params['topic'] ?? null;
+            $ruleTopic = NeverInitiateKind::topicOf($rule->params);
             if ($ruleTopic === null || $ruleTopic === $topic) {
                 return $rule;
             }

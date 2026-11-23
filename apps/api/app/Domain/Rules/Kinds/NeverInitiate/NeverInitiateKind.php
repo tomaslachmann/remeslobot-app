@@ -3,13 +3,15 @@
 namespace App\Domain\Rules\Kinds\NeverInitiate;
 
 use App\Domain\Actions\Rejection;
-use App\Domain\Rules\Kinds\ComposesSentence;
+use App\Domain\Rules\Kinds\AgreementRelation;
+use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Domain\Rules\Scopes\Group\GroupScopeType;
 use App\Domain\Rules\Scopes\Job\JobScopeType;
 use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Domain\Rules\Scopes\Role\RoleScopeType;
+use App\Domain\Rules\Scopes\ScopeType;
 use LogicException;
 
 /**
@@ -31,9 +33,11 @@ use LogicException;
  * na zakázce (`forbids: false`) obecnější zákaz zatím neruší; cesta zápisu (b3, `propose_rule`) ho do té doby nesmí
  * nabízet (review #1426 S1). Zakladatel 22. 11. 2026: zákazy
  * různých oblastí na stejném rozsahu platí vedle sebe; `EXCLUDE` (`rule_versions_enforced_overlap`) i kontrola zápisu
- * proto porovnávají i oblast (`rule_version_topic()`).
+ * proto porovnávají i oblast (`rule_version_topic()`). Nová dohoda proto nahrazuje jen dohodu své oblasti; dohodu bez
+ * oblasti, která starší dohodě s oblastí odporuje („Novákovi piš“ proti „o penězích nepiš“), Bára ukáže a smí ji
+ * nahradit ({@see self::relation()}, review #1431 S1).
  */
-final readonly class NeverInitiateKind implements ComposesSentence
+final readonly class NeverInitiateKind implements ParamsFromSentence
 {
     public const string NAME = 'never_initiate';
 
@@ -67,6 +71,14 @@ final readonly class NeverInitiateKind implements ComposesSentence
         return $topic === null ? ['forbids' => $params['forbids']] : ['forbids' => $params['forbids'], 'topic' => $topic];
     }
 
+    public function paramsSchema(): array
+    {
+        return [
+            'forbids' => ['type' => 'boolean', 'description' => 'never_initiate: true = sama zprávy nezahajuješ, false = zrušení zákazu pro konkrétnější rozsah („Novákovi piš“).'],
+            'topic' => ['type' => 'string', 'enum' => $this->areas->names(), 'description' => 'never_initiate: jen zprávy jedné oblasti; když věta oblast neříká, vynech.'],
+        ];
+    }
+
     /**
      * Kanonická věta z ověřených parametrů (#260 b3): „Sama nezahajuj zprávy o penězích.“, „Zákaz zahajovat zprávy tu
      * neplatí.“ (`forbids: false` zákaz jen ruší, nic nepovoluje; zakladatel 23. 11. 2026). Pro koho dohoda platí, říká
@@ -75,8 +87,8 @@ final readonly class NeverInitiateKind implements ComposesSentence
      */
     public function sentence(array $params): string
     {
-        $topic = $params['topic'] ?? null;
-        $about = is_string($topic) ? ' '.($this->areas->about($topic) ?? throw new LogicException("Oblast {$topic} není v seznamu.")) : '';
+        $topic = self::topicOf($params);
+        $about = $topic !== null ? ' '.($this->areas->about($topic) ?? throw new LogicException("Oblast {$topic} není v seznamu.")) : '';
 
         return ($params['forbids'] ?? null) === false ? "Zákaz zahajovat zprávy{$about} tu neplatí." : "Sama nezahajuj zprávy{$about}.";
     }
@@ -86,16 +98,56 @@ final readonly class NeverInitiateKind implements ComposesSentence
         return null;
     }
 
-    /** Na rozsahu platí jen jedna: konkrétnější dohoda firemní zákaz zruší („Novákovi piš“). */
+    /**
+     * Na rozsahu platí v každé oblasti jen jedna (zákazy různých oblastí vedle sebe, {@see self::relation()});
+     * konkrétnější dohoda firemní zákaz zruší („Novákovi piš“).
+     */
     public function stacks(): bool
     {
         return false;
     }
 
-    /** TODO(#260): text zatím nikdo nečte, do modelu půjde s katalogem vynucených druhů v `propose_rule`. */
+    /** Popis druhu v katalogu `propose_rule` (#260 b3). TODO(#746): změna textu pro model bez evalu. */
     public function guide(): string
     {
         return 'Zákaz, abys na rozsahu sama zahajovala zprávy zákazníkům (forbids true), nebo jeho zrušení pro konkrétnější rozsah (forbids false); '
             .'volitelně jen v jedné oblasti (topic: '.implode(', ', array_map(fn (string $area) => "{$area} = zprávy {$this->areas->about($area)}", $this->areas->names())).').';
+    }
+
+    /**
+     * TODO(#137): zprávy z myšlení zakázku zatím nenesou a zařazení se ptá bez ní, takže povolení na zakázce obecnější
+     * zákaz neruší (review #1426 S1); do té doby ho z věty nenabízí.
+     */
+    public function unproposable(array $params, ScopeType $scope): ?string
+    {
+        return $scope->name() === JobScopeType::NAME && ($params['forbids'] ?? null) === false
+            ? 'zrušení zákazu jen pro jednu zakázku zatím neumím, zákaz na člověku nebo celé firmě by platil dál. Řekni to řemeslníkovi.'
+            : null;
+    }
+
+    /**
+     * Stejná oblast (i obě bez oblasti) se nahrazuje. Nová dohoda bez oblasti, která starší dohodě s oblastí odporuje
+     * (`forbids` opačně), jí odporuje; ostatní platí vedle sebe (zakladatel 22. 11. 2026: „Ano, vedle sebe“).
+     */
+    public function relation(array $new, array $old): ?AgreementRelation
+    {
+        $topic = self::topicOf($new);
+        if ($topic === self::topicOf($old)) {
+            return AgreementRelation::Replaces;
+        }
+
+        return $topic === null && ($new['forbids'] ?? null) !== ($old['forbids'] ?? null) ? AgreementRelation::Contradicts : null;
+    }
+
+    /**
+     * Oblast dohody z jejích parametrů, `null` bez oblasti; v PHP jediné čtení, v SQL `rule_version_topic()`.
+     *
+     * @param  array<mixed>  $params
+     */
+    public static function topicOf(array $params): ?string
+    {
+        $topic = $params['topic'] ?? null;
+
+        return is_string($topic) ? $topic : null;
     }
 }

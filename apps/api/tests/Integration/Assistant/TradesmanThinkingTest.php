@@ -28,6 +28,7 @@ afterEach(fn () => Turns::repairInserts());
 beforeEach(function () {
     TradesmanTurns::install();
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    Turns::startAt(Appointments::at('2026-11-09 10:00'));
 });
 
 const THINKING_FREE_TIME = ['from' => '2026-11-10', 'to' => '2026-11-10'];

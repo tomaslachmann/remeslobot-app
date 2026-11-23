@@ -61,8 +61,7 @@ return new class extends Migration
         DB::unprepared(<<<'SQL'
             create function protect_payment() returns trigger language plpgsql as $$
             begin
-                -- TODO(#52): storno platby (část C) bude označení, ne smazání: tady se povolí UPDATE jen sloupců
-                -- storna na dosud nestornované platbě; částka, zdroj a původ zůstanou neměnné.
+                -- Storno platby (#52 část C) tu povolí jen sloupce storna: migrace add_payment_reversal.
                 raise exception 'payment_is_immutable' using errcode = '23514';
             end
             $$;

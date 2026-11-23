@@ -24,11 +24,11 @@ use Tests\Support\Rules;
 it('nová dohoda odporuje staré na stejné úrovni: nabídka nahrazení, stará valid_during ukončena, nesmazána', function () {
     $a = Companies::create('Hájek podlahy');
     $this->travelTo('2026-11-04 08:00');
-    $old = Rules::id(Rules::agree($a, 'never_initiate', 'company', null, 'Zákazníkům sama nikdy nepiš.', ['forbids' => true]));
+    $old = Rules::id(Rules::agree($a, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true]));
     $this->travelTo('2026-11-04 09:00');
 
-    $offer = Rules::agree($a, 'never_initiate', 'company', null, 'Zákazníkům klidně piš.', ['forbids' => false]);
-    $superseding = Rules::agree($a, 'never_initiate', 'company', null, 'Zákazníkům klidně piš.', ['forbids' => false], supersedes: $old);
+    $offer = Rules::agree($a, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => false]);
+    $superseding = Rules::agree($a, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => false], supersedes: $old);
     $new = Rules::id($superseding);
 
     expect($offer->outcome)->toBe(Outcome::Rejected)
@@ -38,7 +38,7 @@ it('nová dohoda odporuje staré na stejné úrovni: nabídka nahrazení, stará
         ->and(Rules::version($a, $old))
         ->valid_from->toStartWith('2026-11-04 08:00:00')
         ->valid_until->toStartWith('2026-11-04 09:00:00')
-        ->canonical_sentence->toBe('Zákazníkům sama nikdy nepiš.')
+        ->canonical_sentence->toBe('Sama nezahajuj zprávy.')
         ->and(Rules::version($a, $new))
         ->supersedes_id->toBe($old)
         ->rule_id->toBe(Rules::version($a, $old)->rule_id)
@@ -121,10 +121,10 @@ it('volné druhy se na stejné úrovni nahrazení nenabízí, vynucené na jiné
     $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '777123456');
     Rules::id(Rules::agree($a, 'tone', 'company', null, 'Zákazníkům tykám.'));
-    Rules::id(Rules::agree($a, 'never_initiate', 'company', null, 'Sama nepiš.', ['forbids' => true]));
+    Rules::id(Rules::agree($a, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true]));
 
     Rules::id(Rules::agree($a, 'tone', 'company', null, 'Zákazníkům vykám.'));
-    Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, 'Novákovi piš.', ['forbids' => false]));
+    Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, Rules::COMPOSED, ['forbids' => false]));
 
     expect(Rules::count($a))->toBe(4);
 });
@@ -145,7 +145,7 @@ it('nahradit jde jen platnou verzi na stejné úrovni', function () {
 it('nahradit jde jen dohodu stejného druhu: dohoda o tónu vynucený zákaz neukončí', function () {
     $a = Companies::create('Hájek podlahy');
     $this->travelTo('2026-11-04 08:00');
-    $never = Rules::id(Rules::agree($a, 'never_initiate', 'company', null, 'Sama nepiš.', ['forbids' => true]));
+    $never = Rules::id(Rules::agree($a, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true]));
     $this->travelTo('2026-11-04 09:00');
 
     $result = Rules::agree($a, 'tone', 'company', null, 'Tykám.', supersedes: $never);
@@ -161,11 +161,11 @@ it('stejný typ rozsahu pro jiného člověka: vynucená dohoda nekoliduje a nah
     $novak = People::create($a, 'Jan Novák', '777123456');
     $svoboda = People::create($a, 'Petr Svoboda', '602111222');
     $this->travelTo('2026-11-04 08:00');
-    $forNovak = Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, 'Novákovi sama nepiš.', ['forbids' => true]));
-    Rules::id(Rules::agree($a, 'never_initiate', 'person', $svoboda, 'Svobodovi sama nepiš.', ['forbids' => true]));
+    $forNovak = Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, Rules::COMPOSED, ['forbids' => true]));
+    Rules::id(Rules::agree($a, 'never_initiate', 'person', $svoboda, Rules::COMPOSED, ['forbids' => true]));
     $this->travelTo('2026-11-04 09:00');
 
-    $result = Rules::agree($a, 'never_initiate', 'person', $svoboda, 'Svobodovi piš.', ['forbids' => false], supersedes: $forNovak);
+    $result = Rules::agree($a, 'never_initiate', 'person', $svoboda, Rules::COMPOSED, ['forbids' => false], supersedes: $forNovak);
 
     expect($result->data['code'] ?? null)->toBe('supersede_other_scope')
         ->and(Rules::version($a, $forNovak)->valid_until)->toBeNull()
@@ -185,13 +185,13 @@ it('zákazy různých oblastí na stejném rozsahu platí vedle sebe, stejná ob
     $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '+420777123456');
     $this->travelTo('2026-11-04 08:00');
-    $money = Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš o penězích.', ['forbids' => true, 'topic' => 'money']));
-    $appointments = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš o termínech.', ['forbids' => true, 'topic' => 'appointments']);
+    $money = Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']));
+    $appointments = Rules::agree($a, 'never_initiate', 'person', $novak, Rules::COMPOSED, ['forbids' => true, 'topic' => 'appointments']);
     $this->travelTo('2026-11-04 09:00');
 
-    $offer = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi o penězích klidně piš.', ['forbids' => false, 'topic' => 'money']);
-    $superseding = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi o penězích klidně piš.', ['forbids' => false, 'topic' => 'money'], supersedes: $money);
-    $everything = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš.', ['forbids' => true]);
+    $offer = Rules::agree($a, 'never_initiate', 'person', $novak, Rules::COMPOSED, ['forbids' => false, 'topic' => 'money']);
+    $superseding = Rules::agree($a, 'never_initiate', 'person', $novak, Rules::COMPOSED, ['forbids' => false, 'topic' => 'money'], supersedes: $money);
+    $everything = Rules::agree($a, 'never_initiate', 'person', $novak, Rules::COMPOSED, ['forbids' => true]);
 
     expect($appointments->outcome)->toBe(Outcome::Ok)
         ->and($offer->data)->toMatchArray(['code' => 'rule_conflict', 'conflicting_rule_version_id' => $money])
@@ -205,13 +205,13 @@ it('dohoda bez oblasti a dohoda s oblastí na stejném rozsahu: o zprávě té o
     $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '+420777123456');
     $this->travelTo('2026-11-04 08:00');
-    Rules::agree($a, 'never_initiate', 'person', $novak, 'První věta.', $first);
+    Rules::agree($a, 'never_initiate', 'person', $novak, Rules::COMPOSED, $first);
     $this->travelTo('2026-11-04 09:00');
-    Rules::agree($a, 'never_initiate', 'person', $novak, 'Druhá věta.', $second);
+    $later = Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, Rules::COMPOSED, $second));
 
     $forbidding = CompanyContext::run($a->id, fn () => app(NeverInitiateRules::class)->forbidding(Rules::customer($novak), 'money'));
 
-    expect($forbidding?->sentence)->toBe($forbidden ? 'Druhá věta.' : null);
+    expect($forbidding?->versionId)->toBe($forbidden ? $later : null);
 })->with([
     'zákaz peněz, pak „piš“' => [['forbids' => true, 'topic' => 'money'], ['forbids' => false], false],
     '„piš“, pak zákaz peněz' => [['forbids' => false], ['forbids' => true, 'topic' => 'money'], true],

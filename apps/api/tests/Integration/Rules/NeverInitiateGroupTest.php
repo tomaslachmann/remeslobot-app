@@ -76,9 +76,10 @@ use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
-const REGULAR_BAN = 'Stálým zákazníkům neposílej urgence.';
+/** Zákaz peněz: kanonická věta, kterou skládá druh z parametrů (#260 b3). */
+const REGULAR_BAN = 'Sama nezahajuj zprávy o penězích.';
 
-const NEW_BAN = 'Novým zákazníkům sám nepiš.';
+const NEW_BAN = 'Sama nezahajuj zprávy.';
 
 beforeEach(function () {
     Outbound::registerTestModules();
@@ -135,7 +136,7 @@ it('„Stálým zákazníkům neposílej urgence“: upomínka stálému zákazn
     $new = Outbound::customer($a, 'sms', '+420731000222');
     groupJob($a, $regular['person'], paid: true);
     groupJob($a, $regular['person'], paid: true);
-    Rules::agree($a, 'never_initiate', 'group', 'regular', REGULAR_BAN, ['forbids' => true, 'topic' => 'money']);
+    Rules::agree($a, 'never_initiate', 'group', 'regular', Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
 
     $toRegular = Outbound::send($a, $regular['room'], new InvoiceReminderTemplate, InitiatedBy::Assistant, $regular['input']);
     $toNew = Outbound::send($a, $new['room'], new InvoiceReminderTemplate, InitiatedBy::Assistant, $new['input']);
@@ -194,7 +195,7 @@ it('člověk bez role zákazník do skupiny nepatří: zákaz na nových zákazn
     $accountant = People::create($a, 'Eva Účetní', '+420731000444', [PersonRole::Accountant]);
     $received = Rooms::receive($a, new IncomingMessage('sms', 'telnyx', (string) Str::uuid7(), 'Posílám výpis.', senderAddress: '+420731000444'));
     $room = (string) $received->roomId;
-    Rules::agree($a, 'never_initiate', 'group', 'new', NEW_BAN, ['forbids' => true]);
+    Rules::agree($a, 'never_initiate', 'group', 'new', Rules::COMPOSED, ['forbids' => true]);
 
     $sent = Outbound::send($a, $room, new ReminderTemplate, InitiatedBy::Assistant, (string) $received->messageId);
     $focus = CompanyContext::run($a->id, fn () => app(DossierSubjects::class)->get(CueSubject::ROOM)->focus($room));
@@ -220,7 +221,7 @@ it('zpráva zařazená novému zákazníkovi: se druhou zaplacenou zakázkou ji 
     $a = Companies::create('Hájek podlahy');
     $customer = Outbound::customer($a, 'sms');
     groupJob($a, $customer['person'], paid: true);
-    Rules::agree($a, 'never_initiate', 'group', 'regular', REGULAR_BAN, ['forbids' => true, 'topic' => 'money']);
+    Rules::agree($a, 'never_initiate', 'group', 'regular', Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
     $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new InvoiceReminderTemplate, InitiatedBy::Assistant, $customer['input']));
     groupJob($a, $customer['person'], paid: true);
 
@@ -234,15 +235,15 @@ it('zákaz na osobě a zákaz na skupině s jiným tématem platí vedle sebe; n
     $a = Companies::create('Hájek podlahy');
     $customer = Outbound::customer($a, 'sms');
     makeRegular($a, $customer['person']);
-    $person = Rules::id(Rules::agree($a, 'never_initiate', 'person', $customer['person'], 'Panu Novákovi sama nepiš o termínech.', ['forbids' => true, 'topic' => 'appointments']));
-    Rules::agree($a, 'never_initiate', 'group', 'regular', REGULAR_BAN, ['forbids' => true, 'topic' => 'money']);
+    $person = Rules::id(Rules::agree($a, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'appointments']));
+    Rules::agree($a, 'never_initiate', 'group', 'regular', Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
     $forbidding = fn (string $topic) => CompanyContext::run($a->id, fn () => app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer(Person::query()->findOrFail($customer['person'])), $topic)?->sentence);
     $before = [$forbidding('appointments'), $forbidding('money')];
     Outbound::at('2026-11-03 10:05');
 
-    Rules::agree($a, 'never_initiate', 'person', $customer['person'], 'Panu Novákovi o termínech piš.', ['forbids' => false, 'topic' => 'appointments'], supersedes: $person);
+    Rules::agree($a, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => false, 'topic' => 'appointments'], supersedes: $person);
 
-    expect($before)->toBe(['Panu Novákovi sama nepiš o termínech.', REGULAR_BAN])
+    expect($before)->toBe(['Sama nezahajuj zprávy o termínech.', REGULAR_BAN])
         ->and([$forbidding('appointments'), $forbidding('money')])->toBe([null, REGULAR_BAN]);
 });
 
@@ -251,7 +252,7 @@ it('zákaz na nových zákaznících: myšlení novému zákazníkovi zprávu ne
     Outbound::resetClock();
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = Appointments::scene();
-    Rules::agree($scene->company, 'never_initiate', 'group', 'new', NEW_BAN, ['forbids' => true]);
+    Rules::agree($scene->company, 'never_initiate', 'group', 'new', Rules::COMPOSED, ['forbids' => true]);
     $appointment = $scene->agreed(Appointments::slot('2026-11-10 09:00'));
     $input = $tool === SendCustomerTemplateTool::NAME ? [...$input, 'claims' => [['kind' => 'appointment', 'id' => $appointment]]] : $input;
 

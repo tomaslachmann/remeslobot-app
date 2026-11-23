@@ -64,8 +64,8 @@ afterEach(function () {
 it('zákaz na zakázce: myšlení nad tou zakázkou zprávu nezahájí', function (string $tool, array $input) {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = Appointments::scene();
-    $ban = 'Na téhle zakázce panu Novákovi sama nepiš.';
-    Rules::agree($scene->company, 'never_initiate', 'job', $scene->jobId, $ban, ['forbids' => true]);
+    $ban = 'Sama nezahajuj zprávy.';
+    Rules::agree($scene->company, 'never_initiate', 'job', $scene->jobId, Rules::COMPOSED, ['forbids' => true]);
     $appointment = $scene->agreed(Appointments::slot('2026-11-10 09:00'));
     $input = $tool === SendCustomerTemplateTool::NAME ? [...$input, 'claims' => [['kind' => 'appointment', 'id' => $appointment]]] : $input;
 
@@ -81,7 +81,7 @@ it('zákaz na zakázce: myšlení nad tou zakázkou zprávu nezahájí', functio
 it('zákaz na zakázce nedrží myšlení nad místností téhož zákazníka', function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = Appointments::scene();
-    Rules::agree($scene->company, 'never_initiate', 'job', $scene->jobId, 'Na téhle zakázce sama nepiš.', ['forbids' => true]);
+    Rules::agree($scene->company, 'never_initiate', 'job', $scene->jobId, Rules::COMPOSED, ['forbids' => true]);
     $appointment = $scene->agreed(Appointments::slot('2026-11-10 09:00'));
 
     WatcherThoughts::cue($scene);
@@ -102,7 +102,7 @@ it('zpráva zařazená před zákazem na zakázce: převzetí ji podle její zak
     $jobId = ['zakázka se zákazem' => $banned, 'jiná zakázka' => $other, 'bez zakázky' => null][$carries];
     // Zařazení `job_id` neukládá (TODO(#137)); test ho zprávě nastaví, jak ho ponese zpráva z myšlení nad zakázkou.
     DB::connection(Connections::OWNER)->table('room_messages')->where('id', $message->id)->update(['job_id' => $jobId]);
-    Rules::agree($a, 'never_initiate', 'job', $banned, 'Na téhle zakázce sama nepiš.', ['forbids' => true]);
+    Rules::agree($a, 'never_initiate', 'job', $banned, Rules::COMPOSED, ['forbids' => true]);
 
     Outbound::at('2026-11-03 10:02');
     $claim = app(Actions::class)->run(Actor::system($a->id), new ClaimMessage($message->id));
@@ -123,7 +123,7 @@ it('mezera do #137: zprávu z myšlení nad zakázkou zařazenou před zákazem 
 
     WatcherThoughts::job($scene, [Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => TomorrowConfirmTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $appointment]]], id: 'call_tomorrow'), ReplyTurns::silent()]);
     $message = DB::connection(Connections::OWNER)->table('room_messages')->where('company_id', $scene->company->id)->where('template', TomorrowConfirmTemplate::NAME)->sole();
-    Rules::agree($scene->company, 'never_initiate', 'job', $scene->jobId, 'Na téhle zakázce sama nepiš.', ['forbids' => true]);
+    Rules::agree($scene->company, 'never_initiate', 'job', $scene->jobId, Rules::COMPOSED, ['forbids' => true]);
     Outbound::at('2026-11-09 10:10');
     $claim = app(Actions::class)->run(Actor::system($scene->company->id), new ClaimMessage($message->id));
 
@@ -135,9 +135,9 @@ it('mezera do #137: zprávu z myšlení nad zakázkou zařazenou před zákazem 
 it('souběh rozsahů: myšlení nad zakázkou zastaví zákaz člověka, když ho dohoda na zakázce nepřebije', function (array $jobParams) {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = Appointments::scene();
-    $personBan = 'Panu Novákovi sama nepiš.';
-    Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, $personBan, ['forbids' => true]);
-    Rules::agree($scene->company, 'never_initiate', 'job', $scene->jobId, 'Na téhle zakázce...', $jobParams);
+    $personBan = 'Sama nezahajuj zprávy.';
+    Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true]);
+    Rules::agree($scene->company, 'never_initiate', 'job', $scene->jobId, Rules::COMPOSED, $jobParams);
     $appointment = $scene->agreed(Appointments::slot('2026-11-10 09:00'));
 
     $model = WatcherThoughts::job($scene, [Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => TomorrowConfirmTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $appointment]]], id: 'call_tomorrow'), ReplyTurns::silent('agreement_forbids')]);

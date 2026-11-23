@@ -23,6 +23,9 @@ use Tests\Support\Actions\InsertRow;
  */
 final class Rules
 {
+    /** Věta pro druh, který ji skládá z parametrů sám (`ComposesSentence`, #260 b3): volajícího se nečte. */
+    public const string COMPOSED = '(věta se skládá z parametrů)';
+
     /**
      * @param  array<mixed>  $params
      */

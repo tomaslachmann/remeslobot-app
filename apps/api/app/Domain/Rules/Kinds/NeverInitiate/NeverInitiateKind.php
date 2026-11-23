@@ -3,19 +3,21 @@
 namespace App\Domain\Rules\Kinds\NeverInitiate;
 
 use App\Domain\Actions\Rejection;
-use App\Domain\Rules\Kinds\RuleKind;
+use App\Domain\Rules\Kinds\ComposesSentence;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Domain\Rules\Scopes\Group\GroupScopeType;
 use App\Domain\Rules\Scopes\Job\JobScopeType;
 use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Domain\Rules\Scopes\Role\RoleScopeType;
+use LogicException;
 
 /**
  * Nikdy nezahajuj zprávu (ADR 0044, druh vynucený kódem). Parametr `forbids`: `true` = parťák
  * na rozsahu zprávu sám nezahájí, `false` = konkrétnější dohoda zákaz zruší („Novákovi piš“
  * proti firemnímu „nikdy nezahajuj“, #259); platí ta konkrétnější ({@see RulesInEffect}).
- * Bez dohody nic nezakazuje.
+ * Bez dohody nic nezakazuje. Kanonickou větu skládá kód z parametrů ({@see self::sentence()}, #260 b3): řemeslník
+ * nepotvrdí jinou větu, než podle jaké dohoda zprávy drží.
  *
  * Volitelný parametr `topic` (oblast zprávy z {@see MessageAreas}: `appointments`, `money`, `messages`) omezí
  * dohodu na zprávy té oblasti („Panu Novákovi sama nepiš o penězích“ = zákaz zahajovat
@@ -31,7 +33,7 @@ use App\Domain\Rules\Scopes\Role\RoleScopeType;
  * různých oblastí na stejném rozsahu platí vedle sebe; `EXCLUDE` (`rule_versions_enforced_overlap`) i kontrola zápisu
  * proto porovnávají i oblast (`rule_version_topic()`).
  */
-final readonly class NeverInitiateKind implements RuleKind
+final readonly class NeverInitiateKind implements ComposesSentence
 {
     public const string NAME = 'never_initiate';
 
@@ -63,6 +65,20 @@ final readonly class NeverInitiateKind implements RuleKind
         }
 
         return $topic === null ? ['forbids' => $params['forbids']] : ['forbids' => $params['forbids'], 'topic' => $topic];
+    }
+
+    /**
+     * Kanonická věta z ověřených parametrů (#260 b3): „Sama nezahajuj zprávy o penězích.“, „Zákaz zahajovat zprávy tu
+     * neplatí.“ (`forbids: false` zákaz jen ruší, nic nepovoluje; zakladatel 23. 11. 2026). Pro koho dohoda platí, říká
+     * karta a výpis rozsahem, ne věta. Skládá se jen při zápisu po {@see self::params()}, čtení bere uloženou větu, takže
+     * oblast mimo seznam sem nedojde.
+     */
+    public function sentence(array $params): string
+    {
+        $topic = $params['topic'] ?? null;
+        $about = is_string($topic) ? ' '.($this->areas->about($topic) ?? throw new LogicException("Oblast {$topic} není v seznamu.")) : '';
+
+        return ($params['forbids'] ?? null) === false ? "Zákaz zahajovat zprávy{$about} tu neplatí." : "Sama nezahajuj zprávy{$about}.";
     }
 
     public function fallback(): ?string

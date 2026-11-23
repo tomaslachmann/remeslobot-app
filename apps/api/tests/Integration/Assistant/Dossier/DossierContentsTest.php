@@ -178,16 +178,16 @@ it('paměť k člověku v datech, dohody mimo data jako pokyn se zdrojem, samost
     $room = Dossiers::room($a->company, $a->customerId);
     Memories::remember($a->company, 'Má psa, zvonit dvakrát.', 'person', $a->customerId);
     expect(Dossiers::agreements($a->company, CueSubject::ROOM, $room))->toBe('');
-    Rules::id(Rules::agree($a->company, 'never_initiate', 'person', $a->customerId, 'Panu Novákovi sama nepiš.', ['forbids' => true]));
+    Rules::id(Rules::agree($a->company, 'never_initiate', 'person', $a->customerId, Rules::COMPOSED, ['forbids' => true]));
 
     $dossier = Dossiers::of($a->company, CueSubject::ROOM, $room);
 
     expect($dossier['memory'])->toContain('Má psa, zvonit dvakrát.')
         ->and($dossier)->not->toHaveKey('agreements')
-        ->and(json_encode($dossier, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->not->toContain('Panu Novákovi')
+        ->and(json_encode($dossier, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->not->toContain('Sama nezahajuj')
         ->and(dossierAgreementLines($a->company, $room))->toBe(implode("\n", [
             DOSSIER_AGREEMENTS,
-            '- (dohoda řemeslníka, rozsah person, platí od …): „Panu Novákovi sama nepiš.“ Řiď se tím, jak to řemeslník chce.',
+            '- (dohoda řemeslníka, rozsah person, platí od …): „Sama nezahajuj zprávy.“ Řiď se tím, jak to řemeslník chce.',
         ]))
         ->and($dossier['autonomy'])->toBe([]);
 });

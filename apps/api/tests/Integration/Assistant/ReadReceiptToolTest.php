@@ -12,8 +12,6 @@ use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Files\ScanStatus;
-use App\Domain\SpendingCap\Cap\SpendingCap;
-use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -30,8 +28,8 @@ use Tests\Support\Files\MemoryObjectStore;
 /*
  * Fotka účtenky z rozhovoru jako náklad (#504 B1) přes šev tahu s fake modelem: řemeslník pošle fotku, Bára
  * zavolá `read_receipt` s `file_id` ze vstupu, účtenku přečte druhé volání modelu a náklad se zapíše. Výsledek
- * pro model nese údaje z účtenky. Fotka v kontrole virů, fotka, kterou model neumí, a tvrdý strop útraty náklad
- * nezapíšou a model dostane radu. Co model z opravdové účtenky přečte, měří eval.
+ * pro model nese údaje z účtenky jako hotový text (částky slovy, zakázka názvem). Fotka v kontrole virů a fotka,
+ * kterou model neumí, náklad nezapíšou a model dostane radu. Účtenka se čte i nad tvrdým stropem útraty. Co model z opravdové účtenky přečte, měří eval.
  */
 
 uses(CleanDatabase::class);
@@ -75,6 +73,7 @@ beforeEach(function () {
     ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
 
     $this->costIds = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('costs')->pluck('id')->all());
+    $this->jobTitle = fn (): string => (string) CompanyContext::run($this->scene->company->id, fn () => DB::table('jobs')->where('id', $this->scene->jobId)->value('title'));
 
     $this->costs = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('costs')->get(['file_id', 'job_id', 'total', 'origin'])->map(fn (object $row) => (array) $row)->all());
 });
@@ -89,8 +88,17 @@ it('fotka z rozhovoru: Bára ji přečte, náklad se zapíše k zakázce a výsl
     expect(($this->costs)())->toBe([['file_id' => $file, 'job_id' => $this->scene->jobId, 'total' => 123450, 'origin' => 'receipt_photo']])
         ->and(array_column($model->prompts(), 'purpose'))->toContain(ReceiptReader::PURPOSE)
         ->and(ReplyTurns::results($model))->toBe([[sprintf(ReceiptOutcomeText::RECORDED, ($this->costIds)()[0], json_encode([
-            'supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20', 'total' => 123450, 'currency' => 'CZK', 'vat_amount' => 21425, 'job_id' => $this->scene->jobId,
+            'supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20', 'total' => '1 234,50 Kč', 'vat' => '214,25 Kč',
+            'job' => ['id' => $this->scene->jobId, 'title' => ($this->jobTitle)()],
         ], JSON_UNESCAPED_UNICODE)), false]]);
+});
+
+it('účtenka bez zakázky je režie a Bára to dostane slovy, ne jako prázdnou zakázku', function () {
+    $file = ($this->photo)(FileFixtures::png('rezie'));
+
+    $model = ($this->read)($file, ($this->receipt)(['currency' => 'EUR', 'total' => 4599, 'vat_amount' => null]));
+
+    expect(ReplyTurns::results($model)[0][0])->toContain('"total":"45,99 EUR","vat":null,"job":"'.ReceiptOutcomeText::OVERHEAD.'"');
 });
 
 it('nejasné údaje zůstanou prázdné a Bára dostane, které to jsou', function () {
@@ -99,18 +107,19 @@ it('nejasné údaje zůstanou prázdné a Bára dostane, které to jsou', functi
     $model = ($this->read)($file, ($this->receipt)(['total' => null, 'job' => 'unclear']));
 
     expect(ReplyTurns::results($model)[0][0])->toEndWith(sprintf(ReceiptOutcomeText::UNCLEAR, 'total, job'))
+        ->and(ReplyTurns::results($model)[0][0])->toContain('"total":null,"vat":"214,25 Kč","job":null')
         ->and(array_column(($this->costs)(), 'total'))->toBe([null]);
 });
 
-it('táž fotka podruhé nový náklad nezaloží a model ji znovu nečte', function () {
+it('táž fotka podruhé nový náklad nezaloží, model ji znovu nečte a Bára dostane zapsané údaje', function () {
     $file = ($this->photo)(FileFixtures::png('dvakrat'));
-    ($this->read)($file, ($this->receipt)());
+    $first = ReplyTurns::results(($this->read)($file, ($this->receipt)(['job' => 'job', 'job_id' => $this->scene->jobId])))[0][0];
 
     $model = ($this->read)($file);
 
     expect(($this->costs)())->toHaveCount(1)
         ->and(array_column($model->prompts(), 'purpose'))->not->toContain(ReceiptReader::PURPOSE)
-        ->and(ReplyTurns::results($model)[0][0])->toStartWith('K téhle fotce už náklad zapsaný je');
+        ->and(ReplyTurns::results($model))->toBe([[sprintf(ReceiptOutcomeText::EXISTS, ($this->costIds)()[0], substr($first, (int) strpos($first, '{"supplier"'))), false]]);
 });
 
 it('fotka v kontrole virů: model ji nedostane, náklad nevznikne a Bára řekne, že se ještě kontroluje', function () {
@@ -123,23 +132,6 @@ it('fotka v kontrole virů: model ji nedostane, náklad nevznikne a Bára řekne
         ->and(ReplyTurns::results($model)[0][0])->toStartWith('Fotka se ještě kontroluje na viry');
 });
 
-it('nad tvrdým stropem útraty se účtenka nečte a fotka zůstane na později', function () {
-    $file = ($this->photo)(FileFixtures::png('strop'));
-    app()->instance(SpendingCap::class, new class implements SpendingCap
-    {
-        public function state(string $companyId): SpendingCapState
-        {
-            return SpendingCapState::Hard;
-        }
-    });
-
-    $model = ($this->read)($file);
-
-    expect(($this->costs)())->toBe([])
-        ->and(array_column($model->prompts(), 'purpose'))->not->toContain(ReceiptReader::PURPOSE)
-        ->and(ReplyTurns::results($model))->toBe([[ReadReceiptTool::OVER_CAP, false]]);
-});
-
 it('neznámé, cizí nebo zavirované file_id je chyba nástroje a nic se nezapíše', function (Closure $file) {
     $model = ($this->read)($file->call($this));
 
@@ -148,6 +140,14 @@ it('neznámé, cizí nebo zavirované file_id je chyba nástroje a nic se nezap�
 })->with([
     'není UUID' => fn () => 'uctenka.jpg',
     'neexistuje' => fn () => (string) Str::uuid7(),
+    'fotka jiné firmy' => function () {
+        $other = Appointments::scene(phone: '602999888');
+        app(ConversationFiles::class)->append($other->tradesman(), (string) Str::uuid7(), FileFixtures::stream(FileFixtures::png('cizi')), null);
+        $file = (string) CompanyContext::run($other->company->id, fn () => DB::table('files')->value('id'));
+        app(Files::class)->recordScan(Actor::system($other->company->id), $file, ScanStatus::Clean);
+
+        return $file;
+    },
     'zavirovaná' => function () {
         $file = ($this->photo)(FileFixtures::png('virus'), clean: false);
         app(Files::class)->recordScan(Actor::system($this->scene->company->id), $file, ScanStatus::Infected, 'Eicar-Test-Signature');
@@ -160,7 +160,9 @@ it('každý stav čtení účtenky má pro model větu, i HEIC a čtení za něk
     $statuses = array_values(array_filter((new ReflectionClass(Receipts::class))->getConstants(), is_string(...)));
 
     foreach ($statuses as $status) {
-        $text = ReceiptOutcomeText::of(['status' => $status, 'unclear' => [], 'cost' => []])->text;
+        $text = ReceiptOutcomeText::of(['status' => $status, 'unclear' => [], 'cost' => [
+            'supplier' => null, 'purchased_on' => null, 'total' => null, 'currency' => null, 'vat_amount' => null, 'job_id' => null, 'unclear' => [], 'job_title' => null,
+        ]])->text;
         expect($text)->not->toBe('');
     }
     expect(ReceiptOutcomeText::of(['status' => Receipts::UNSUPPORTED_IMAGE])->text)->toContain('HEIC');

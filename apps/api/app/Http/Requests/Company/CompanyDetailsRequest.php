@@ -5,6 +5,7 @@ namespace App\Http\Requests\Company;
 use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\BusinessRegister\Ico;
 use App\Domain\BusinessRegister\InvalidIco;
+use App\Domain\BusinessRegister\VatId;
 use App\Domain\Company\Details\CompanyDetails;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -22,14 +23,14 @@ final class CompanyDetailsRequest extends FormRequest
             'name' => ['required', 'string', 'max:2000'],
             'ico' => ['nullable', 'string', 'max:32'],
             // Plátce DPH má vždy DIČ.
-            'dic' => ['nullable', 'required_if_accepted:vat_payer', 'string', 'regex:/^CZ[0-9]{8,10}$/'],
+            'dic' => ['nullable', 'required_if_accepted:vat_payer', 'string', 'regex:'.VatId::PATTERN],
             'vat_payer' => ['required', 'boolean'],
             'address' => ['nullable', 'array:street,building_number,city,postal_code,country'],
             'address.street' => ['nullable', 'string', 'max:255'],
             'address.building_number' => ['nullable', 'string', 'max:32'],
             'address.city' => ['nullable', 'string', 'max:255'],
             'address.postal_code' => ['nullable', 'string', 'max:16'],
-            'address.country' => ['nullable', 'string', 'regex:/^[A-Z]{2}$/'],
+            'address.country' => ['nullable', 'string', 'regex:'.BusinessAddress::COUNTRY_PATTERN],
             'version' => ['required', 'integer', 'min:1'],
         ];
     }

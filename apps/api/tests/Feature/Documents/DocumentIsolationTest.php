@@ -4,6 +4,7 @@ use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Actions\DeleteDocumentDraft;
 use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Support\Tenancy\CompanyContext;
@@ -39,7 +40,7 @@ it('vystavení nepřečte doklad ani diktát cizí firmy: vrátí 404', function
     $foreign = Issuing::dictation($b, ['r1' => Issuing::freeRow()]);
     $foreignDraft = DocumentDrafts::create($b);
 
-    expect(fn () => Issuing::run($a, new IssueDocument($own, 1, $foreign, [], 280000, str_repeat('0', 64))))->toThrow(ModelNotFoundException::class)
+    expect(fn () => Issuing::run($a, new IssueDocument($own, 1, $foreign, [], 280000, str_repeat('0', 64), PaymentMethod::Cash)))->toThrow(ModelNotFoundException::class)
         ->and(fn () => Issuing::run($a, Issuing::input($a, $foreignDraft, Issuing::dictation($a, ['r1' => Issuing::freeRow()]), [], 280000)))->toThrow(ModelNotFoundException::class)
         ->and(DocumentDrafts::load($b, $foreignDraft)->state)->toBe(Document::DRAFT)
         ->and(DocumentDrafts::load($a, $own)->state)->toBe(Document::DRAFT)

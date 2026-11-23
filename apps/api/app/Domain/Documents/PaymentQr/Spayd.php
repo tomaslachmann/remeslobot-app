@@ -3,8 +3,8 @@
 namespace App\Domain\Documents\PaymentQr;
 
 /**
- * Řetězec QR platby ve formátu SPD 1.0 (specifikace ČBA, qr-platba.cz): jediná funkce, ze které QR platbu
- * dostane PDF dokladu (#272) i zpráva s fakturou (#277), takže se obě nikdy nerozejdou.
+ * Řetězec QR platby ve formátu SPD 1.0 (specifikace ČBA, qr-platba.cz) z hotových údajů. Z vystaveného dokladu
+ * ho skládá {@see DocumentQr}, jediná funkce pro PDF dokladu (#272) i zprávu s fakturou (#277).
  *
  * Pole jdou v pevném pořadí podle klíče (`ACC`, `AM`, `CC`, `DT`, `MSG`, `X-VS`), stejné údaje tedy dají vždy
  * stejný řetězec. Je to i pořadí kanonického tvaru pro `CRC32`, které se zatím nepřidává (je volitelné).
@@ -12,10 +12,6 @@ namespace App\Domain\Documents\PaymentQr;
  *
  * TODO(#272): QR z PDF ručně načíst ve 3 bankovních aplikacích: částka, VS, splatnost, zpráva o 60 znacích
  * s odstraněnou diakritikou, `%` (`%25`) a `*` (`%2A`).
- *
- * TODO(#271): napojení na snapshot vystaveného dokladu (zvolený účet firmy, částka k úhradě, měna, splatnost, VS
- * z roku a pořadí a zpráva; hotovost QR nedostane) podle rozhodnutí zakladatele 22. 11. 2026 v #271. Účet, splatnost,
- * způsob platby a VS do snapshotu teprve přibudou.
  */
 final class Spayd
 {

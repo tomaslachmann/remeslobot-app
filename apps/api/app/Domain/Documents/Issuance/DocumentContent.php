@@ -143,7 +143,7 @@ final readonly class DocumentContent
     /**
      * Otisk toho, co řemeslník v náhledu schvaluje: položky s názvem, množstvím, jednotkou, cenou, režimem, kódem
      * a sazbou DPH (režim říká i to, jestli je firma plátce), rozpis základu a DPH po sazbách, součty, základ ceny,
-     * způsob platby a lhůta splatnosti. Vystavení ho porovná s přepočteným náhledem a podpis ho váže, takže se
+     * způsob platby, lhůta splatnosti a bankovní účet. Vystavení ho porovná s přepočteným náhledem a podpis ho váže, takže se
      * nevystaví jiný rozpis ani jiné podmínky, ani když částka k úhradě vyjde stejně (u cen s DPH na sazbě nezávisí,
      * hotovost bez haléřů se nezaokrouhlí). Den plnění v něm není: náhled ho neukazuje.
      */

@@ -31,13 +31,35 @@ use UnexpectedValueException;
  * Harness vystavení dokladu z diktátu akcí `IssueDocument`: hotový diktát s blokem faktury zapsaný rovnou do
  * tabulky, náhled částek jako v diktátu a akce se vstupem z toho náhledu, podepsaná testovacím podpisem.
  *
- * Bez zadaných platebních podmínek vystavuje v hotovosti s výchozí lhůtou ({@see self::cash()}): hotovostní doklad
- * nepotřebuje bankovní účet firmy, který bude bezhotovostní vystavení vyžadovat (#271, část 3b), a řádky harnessu
- * jsou na celé koruny, takže částka vyjde jako bezhotovostně. Způsob platby a splatnost zkouší vlastní testy.
+ * Bez zadaných platebních podmínek vystavuje v hotovosti s výchozí lhůtou ({@see self::terms()}): hotovostní doklad
+ * nepotřebuje bankovní účet firmy, který bezhotovostní vystavení vyžaduje (#271), a řádky harnessu jsou na celé
+ * koruny, takže částka vyjde jako bezhotovostně. Způsob platby, splatnost a účet zkouší vlastní testy.
  */
 final class Issuing
 {
     public const string SIGNED = 'valid';
+
+    /** IBAN účtu 19-2000145399/0800. */
+    public const string ACCOUNT_IBAN = 'CZ6508000000192000145399';
+
+    /** IBAN účtu 123/0600 (příklad ze specifikace QR platby). */
+    public const string OTHER_IBAN = 'CZ9106000000000000000123';
+
+    /**
+     * Bankovní účet firmy s IBAN `$iban` zapsaný rovnou do tabulky, mimo akci s podpisem vlastníka; vrátí jeho ID.
+     * Předčíslí, číslo a kód banky jsou části českého IBAN bez nul zleva, jak je vede `CzechAccountNumber`.
+     */
+    public static function bankAccount(Company $company, string $iban = self::ACCOUNT_IBAN, bool $default = true): string
+    {
+        $id = (string) Str::uuid7();
+        $prefix = ltrim(substr($iban, 8, 6), '0');
+        CompanyActions::run($company, new RunStatement(
+            'insert into company_bank_accounts (id, company_id, prefix, number, bank_code, iban, is_default, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, now(), now())',
+            [$id, $company->id, $prefix === '' ? null : $prefix, ltrim(substr($iban, 14), '0'), substr($iban, 4, 4), $iban, $default],
+        ));
+
+        return $id;
+    }
 
     /**
      * Skončený diktát s blokem faktury z řádků `row_id` → pole řádku ({@see PreviewBlocks}).
@@ -73,29 +95,32 @@ final class Issuing
         return ['item' => PreviewBlocks::listed($itemId), 'quantity' => PreviewBlocks::quantity(20), 'unit' => PreviewBlocks::unit('square_metre'), ...($said === null ? [] : ['price' => PreviewBlocks::price($said)])];
     }
 
-    /** Hotovost s výchozí lhůtou splatnosti. */
-    public static function cash(): PaymentTerms
+    /** Podmínky, jak je vystavení firmy `$company` sestaví: s účtem `$bankAccountId`, bez něj s výchozím účtem firmy. */
+    public static function terms(Company $company, PaymentMethod $method = PaymentMethod::Cash, int $dueDays = PaymentTerms::DEFAULT_DUE_DAYS, ?string $bankAccountId = null): PaymentTerms
     {
-        return new PaymentTerms(PaymentMethod::Cash);
+        return CompanyContext::run($company->id, fn () => PaymentTerms::resolve($method, $dueDays, $bankAccountId));
     }
 
     /** Náhled částek diktátu, jak ho řemeslník vidí, se způsobem platby z `$payment`. */
     public static function preview(Company $company, string $dictationId, ?PaymentTerms $payment = null): TotalsPreview
     {
-        $method = ($payment ?? self::cash())->method;
+        $method = $payment === null ? PaymentMethod::Cash : $payment->method;
 
         return CompanyContext::run($company->id, fn () => app(Totals::class)->current(Dictation::query()->findOrFail($dictationId)->block(), $method))
             ?? throw new UnexpectedValueException('Diktát nemá náhled částek.');
     }
 
-    /** Akce vystavení se vstupem z náhledu `$preview` s podmínkami `$payment`, bez něj z aktuálního náhledu diktátu. */
-    public static function action(Company $company, string $documentId, string $dictationId, ?TotalsPreview $preview = null, int $version = 1, ?PaymentTerms $payment = null): IssueDocument
+    /**
+     * Akce vystavení se vstupem z náhledu `$preview` s podmínkami `$payment` a účtem `$bankAccountId`, bez náhledu
+     * z aktuálního náhledu diktátu. Bez podmínek je to hotovost ({@see self::terms()}) se zvoleným účtem.
+     */
+    public static function action(Company $company, string $documentId, string $dictationId, ?TotalsPreview $preview = null, int $version = 1, ?PaymentTerms $payment = null, ?string $bankAccountId = null): IssueDocument
     {
-        $payment ??= self::cash();
+        $payment ??= self::terms($company, bankAccountId: $bankAccountId);
         $preview ??= self::preview($company, $dictationId, $payment);
         $prices = array_map(fn (string $rowId, PreviewedPrice $price) => ['row_id' => $rowId, 'item_id' => $price->itemId, 'unit_price' => $price->unitPrice], array_keys($preview->listPrices), $preview->listPrices);
 
-        return new IssueDocument($documentId, $version, $dictationId, $prices, $preview->totals->payable, self::digest($company, $preview, $payment), $payment->method, $payment->dueDays);
+        return new IssueDocument($documentId, $version, $dictationId, $prices, $preview->totals->payable, self::digest($company, $preview, $payment), $payment->method, $payment->dueDays, $bankAccountId);
     }
 
     /**
@@ -118,7 +143,7 @@ final class Issuing
     /** Otisk náhledu, který řemeslník viděl, s podmínkami `$payment`. */
     public static function digest(Company $company, TotalsPreview $preview, ?PaymentTerms $payment = null): string
     {
-        return DocumentContent::fromPreview($preview, $company->today(), $payment ?? self::cash())->digest();
+        return DocumentContent::fromPreview($preview, $company->today(), $payment ?? self::terms($company))->digest();
     }
 
     public static function run(Company $company, IssueDocument $action, ?string $signature = self::SIGNED, ?string $key = null): Result

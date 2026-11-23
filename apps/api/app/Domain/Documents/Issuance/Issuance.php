@@ -59,7 +59,7 @@ final class Issuance
         $company = Company::current();
         $issueDate = $company->timezone->localDate($issuedAt);
         $year = $issueDate->year;
-        $supplier = Parties::supplier($company);
+        $supplier = Parties::supplier($company, $content->payment->bankAccount);
         $buyer = Parties::buyer($document->job_id);
         RequiredDetails::check($supplier, $buyer, $content->lines);
         self::writeLines($document, $content);

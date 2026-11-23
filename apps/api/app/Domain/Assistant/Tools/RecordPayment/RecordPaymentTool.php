@@ -47,7 +47,7 @@ final readonly class RecordPaymentTool implements TurnTool
 
     private const string RECORDED = 'Platba je zapsaná. %s';
 
-    public function __construct(private Actions $actions, private RecordPaymentCommand $command) {}
+    public function __construct(private RecordPaymentCommand $command) {}
 
     public function name(): string
     {
@@ -98,7 +98,7 @@ final readonly class RecordPaymentTool implements TurnTool
         if ($input instanceof ToolOutcome) {
             return $input;
         }
-        $result = $this->actions->run($run->actor(), new RecordManualPayment($input['document_id'], $input['amount'], $input['told_at']), RecordPaymentCommand::key($input));
+        $result = app(Actions::class)->run($run->actor(), new RecordManualPayment($input['document_id'], $input['amount'], $input['told_at']), RecordPaymentCommand::key($input));
         if (! $result->ok()) {
             return ToolOutcome::fromAction($result, PaymentTarget::refusal(new Rejection($result->rejectionCode('rejected'), (string) $result->reason, $result->data)));
         }

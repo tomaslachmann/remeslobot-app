@@ -127,7 +127,7 @@ final class PaymentTarget
     /** Doklad k úhradě zakázky: jediný, nebo ten s číslem `$number`; jinak rada modelu. */
     private static function document(string $jobId, mixed $number): Document|ToolOutcome
     {
-        $issued = array_values(Document::query()->where('job_id', $jobId)->where('state', Document::ISSUED)->orderBy('issued_at')->get()->all());
+        $issued = array_values(Document::query()->where('job_id', $jobId)->where('state', Document::ISSUED)->orderBy('issued_at')->orderBy('number')->get()->all());
         if ($issued === []) {
             return ToolOutcome::error(self::NO_DOCUMENT);
         }

@@ -253,8 +253,8 @@ _Kód_: filtr `state` druhu záznamu `jobs` s hodnotami `open` a `closed`
 _Avoid_: aktivní, archiv, otevřená jako další stav zakázky
 
 **Stav úhrady**:
-Jak je na tom zakázka nebo doklad s penězi: nic, k úhradě, po splatnosti, nebo uhrazeno. Odvozuje se z vystavených dokladů a plateb, nikdy se nezapisuje ručně.
-_Kód_: BillingState
+Jak je na tom zakázka nebo doklad s penězi: nic, k úhradě, po splatnosti, nebo uhrazeno. Odvozuje se z vystavených dokladů a plateb, nikdy se nezapisuje ručně. Částečně zaplacený doklad je dál k úhradě se zbytkem (tabulka testů #52); po splatnosti je až den po dni splatnosti.
+_Kód_: BillingState (`none`, `payable`, `overdue`, `paid`), DocumentBilling
 _Avoid_: zaplaceno jako stav zakázky
 
 **Ztraceno**:
@@ -484,8 +484,8 @@ _Kód_: `due_date`, lhůta PaymentTerms (`due_days`)
 _Avoid_: termín (Termín je domluvený čas u zákazníka)
 
 **Platba**:
-Přijaté peníze přiřazené k dokladu. Zdroj je buď banka, nebo ručně, když řemeslník řekl, že dostal zaplaceno.
-_Kód_: Payment
+Přijaté peníze přiřazené k dokladu. Zdroj je buď banka, nebo ručně, když řemeslník řekl, že dostal zaplaceno; ruční platba nese původ, kdo a kdy to řekl. K dokladům se přiřazuje alokacemi a součet alokací dokladu nepřekročí jeho částku k úhradě. Zapisuje ji jen vlastník, protože finance vidí jen on (zakladatel 9. 11. 2026: „Finance jen majitel“).
+_Kód_: Payment (`payments`, `source` `manual` nebo `bank`), alokace `payment_allocations`, RecordManualPayment
 _Avoid_: úhrada, transakce
 
 **Upomínka**:

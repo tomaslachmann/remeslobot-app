@@ -243,6 +243,7 @@ it('dva uživatelé firmy, každý svou kartou na tutéž platbu: storno jednou,
     expect(($this->reversed)())->toBe([$payment])
         ->and(CompanyActions::events($this->scene->company, 'payment.reversed'))->toHaveCount(1)
         ->and($outcomes[0])->toBe('approved')
-        ->and($outcomes[1])->not->toBe('approved')
+        ->and($outcomes[1])->toBe('failed')
+        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where('id', $cards[1]['id'])->value('status')))->toBe('answered')
         ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('action_invocations')->where('command_type', ReversePayment::class)->orderBy('created_at')->get(['outcome', 'reason'])->map(fn (object $row) => [$row->outcome, $row->reason])->all()))->toBe([['ok', null], ['rejected', 'Platba už je stornovaná.']]);
 });

@@ -22,8 +22,9 @@ use App\Domain\Proposals\Types\CommandCall;
  * payment_id)` (#52 část C). Storno je vždy na kartě (zakladatel 23. 11. 2026, {@see ReversePayment} nese
  * `AlwaysConfirm`), takže nástroj jen vybere platbu ({@see ReversalTarget}) a společnou kostrou {@see CommandCards}
  * založí kartu s odloženým příkazem {@see ReversePaymentCommand}. Třída nástroje je proto zápis bez dopadu ven
- * (`RaiseProposal`, jako `propose_billing_details`). Na tutéž platbu nečekají nikdy dvě karty: stejná nevznikne
- * podruhé (totéž = `payment_id`). Jen v režimu řemeslník.
+ * (`RaiseProposal`, jako `propose_billing_details`). V jednom rozhovoru čeká na tutéž platbu jedna karta (totéž =
+ * `payment_id`); karty v rozhovorech různých uživatelů firmy rozhodne doména: druhé schválené storno odmítne
+ * `payment_already_reversed`. Jen v režimu řemeslník.
  */
 final readonly class ReversePaymentTool implements TurnTool
 {

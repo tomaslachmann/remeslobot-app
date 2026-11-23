@@ -12,6 +12,7 @@ use App\Domain\Documents\Billing\BillingState;
 use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
+use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
@@ -216,10 +217,12 @@ it('s povolením oblasti peníze Bára platbu zapíše sama a řekne zbytek; dvo
     $model = paymentCall($this->scene, $this->job, 'Novák mi dal tisícovku.', ['amount' => 100000], ['amount' => 100000], ['amount' => 250000]);
 
     expect(paymentResult($model))->toBe(['Platba je zapsaná. Na dokladu zbývá zaplatit 1 375 Kč.', false])
-        ->and(paymentResult($model, 1)[1])->toBeFalse()
+        ->and(paymentResult($model, 1))->toBe(['Tahle platba je z téže zprávy už zapsaná a řemeslník o ní zprávu má, nic dalšího se nezapsalo. Na dokladu zbývá zaplatit 1 375 Kč.', true])
         ->and(paymentResult($model, 2))->toBe([sprintf(PaymentTarget::OVERPAID, '1 375 Kč'), true])
         ->and(paymentCards($this->scene))->toBe([])
-        ->and(scenePayments($this->scene))->toHaveCount(1);
+        ->and(scenePayments($this->scene))->toHaveCount(1)
+        // Řemeslník má o zápisu jednu zprávu, ne dvě (review #1438 kolo 2 S1).
+        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where('type', NoticeType::NAME)->whereRaw("payload->>'text' like 'Zapsala jsem%'")->count()))->toBe(1);
 });
 
 it('s povolením celá platba „Novák zaplatil“: zapíše se, doklad je uhrazený a řemeslník dostane zprávu z výsledku (živý běh #1438)', function () {

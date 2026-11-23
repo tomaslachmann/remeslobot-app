@@ -19,7 +19,9 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 
@@ -53,6 +55,9 @@ final readonly class RecordPaymentTool implements TurnTool
         .'},"required":["job_id","document_number","amount","another_instalment"]}';
 
     private const string RECORDED = 'Platba je zapsaná. %s';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    private const string ALREADY_RECORDED = 'Tahle platba je z téže zprávy už zapsaná a řemeslník o ní zprávu má, nic dalšího se nezapsalo. %s';
 
     /** Zpráva řemeslníkovi u zápisu s povolením oblasti, složená z výsledku akce. */
     private const string NOTICE = 'Zapsala jsem bez ptaní (oblast peníze je povolená) platbu %s od %s k dokladu %s. %s';
@@ -129,8 +134,25 @@ final readonly class RecordPaymentTool implements TurnTool
         }
 
         $rest = PaymentTarget::recorded($result->data);
+        $notice = self::notice($run, $payment['document_id'], $result->data, $rest);
+        if ($result->replayed && self::told($run, $notice)) {
+            // Jiné volání z téže zprávy platbu už zapsalo a řemeslníkovi to řeklo (review #1438 kolo 2 S1). Obnovené
+            // volání, kterému zpráva po pádu chybí, ji dostane jako dřív.
+            return new ToolOutcome(sprintf(self::ALREADY_RECORDED, $rest), isError: true, actionInvocationId: $result->invocationId);
+        }
 
-        return new ToolOutcome(sprintf(self::RECORDED, $rest), actionInvocationId: $result->invocationId, notice: self::notice($run, $payment['document_id'], $result->data, $rest));
+        return new ToolOutcome(sprintf(self::RECORDED, $rest), actionInvocationId: $result->invocationId, notice: $notice);
+    }
+
+    /** Dostal už řemeslník v tomto rozhovoru zprávu `$notice`? */
+    private static function told(ToolRun $run, string $notice): bool
+    {
+        return CompanyContext::run($run->turn->companyId, function () use ($run, $notice): bool {
+            $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
+
+            return Proposal::query()->where('subject_type', $subject->type)->where('subject_id', $subject->id)
+                ->where('type', NoticeType::NAME)->where('payload->text', $notice)->exists();
+        });
     }
 
     /**

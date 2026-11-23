@@ -71,14 +71,18 @@ final readonly class CustomerStop
      * šablona, kterou registr nezná, přejmenovaná oblast u zprávy ve frontě) drží každý zákaz
      * (orchestrátor 22. 11. 2026: „Při pochybnosti se zpráva zastaví“).
      *
+     * `$jobId` je zakázka, o které zpráva mluví, nebo `null`: zprávu se zakázkou drží i dohoda na rozsahu té zakázky
+     * (#260 b2), zprávu bez zakázky jen dohody zákazníka. Zakázku zná pojistka myšlení z ohniska tahu a převzetí
+     * ze zprávy (`room_messages.job_id`).
+     *
      * @throws ModelNotFoundException
      */
-    public static function agreement(string $roomId, MessageOrigin $origin, ?string $topic): ?self
+    public static function agreement(string $roomId, MessageOrigin $origin, ?string $topic, ?string $jobId = null): ?self
     {
         if (! $origin->stoppedByAgreement()) {
             return null;
         }
-        $forbidding = app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer(RoomCustomer::person($roomId)), $topic);
+        $forbidding = app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer(RoomCustomer::person($roomId), $jobId), $topic);
 
         return $forbidding === null ? null : new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$forbidding->sentence}", $forbidding->sentence);
     }

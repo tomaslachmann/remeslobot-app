@@ -10,9 +10,11 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Rules\Internal\RuleDraft;
 use App\Domain\Rules\Internal\RuleRecords;
+use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\ComposesSentence;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
+use App\Domain\Rules\RuleVersion;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -37,6 +39,7 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
      * @param  string  $canonicalSentence  věta, kterou řemeslník potvrdil; druh, který ji skládá sám z parametrů
      *                                     ({@see ComposesSentence}), ji nečte
      * @param  array<mixed>  $params  parametry druhu (ověří modul druhu)
+     * @param  list<string>|null  $ends  ID odporujících verzí, jejichž ukončení řekla karta; `null` = zápis bez karty
      */
     public function __construct(
         public string $kind,
@@ -47,6 +50,7 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
         public array $params = [],
         public ?string $originRef = null,
         public ?string $supersedes = null,
+        public ?array $ends = null,
     ) {}
 
     /** Neznámý typ rozsahu žádného zákazníka nemá; odmítne ho až {@see handle()}. */
@@ -58,11 +62,12 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
     /**
      * Co řemeslník potvrdí, dřív než se dohoda zapíše (karta návrhu, #261): ověří druh, rozsah,
      * parametry a větu stejně jako zápis a vrátí kanonickou větu, pro koho dohoda platí (jméno
-     * z databáze) a větu dohody, kterou nahrazuje. Nahradit jde jen platnou dohodu firmy téhož
-     * druhu na stejné úrovni rozsahu; zápis to ověří znovu ({@see RuleRecords::supersede()}).
+     * z databáze), větu dohody, kterou nahrazuje, a věty odporujících dohod, které zápis ukončí ({@see RuleRecords::contradicted()}).
+     * Nahradit jde jen platnou dohodu firmy téhož druhu na stejné úrovni rozsahu, kterou nová nahradit musí
+     * ({@see AgreementRelation::Replaces}); zápis to ověří znovu ({@see RuleRecords::supersede()}) a odporující spočítá znovu.
      * Ve firmě z kontextu.
      *
-     * @return array{sentence: string, scope: string, replaces: ?string}
+     * @return array{sentence: string, scope: string, replaces: ?string, ends: list<string>, end_ids: list<string>}
      *
      * @throws Rejection
      * @throws ModelNotFoundException člověk nebo zakázka rozsahu z jiné firmy
@@ -75,12 +80,17 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
             $sameScope = app(RulesInEffect::class)->onScope($draft->kind->name(), $draft->scopeType, $draft->scopeId);
             $replaced = array_find($sameScope, fn (RuleInEffect $rule) => $rule->versionId === strtolower((string) $this->supersedes))
                 ?? throw new Rejection('rule_version_not_current', 'Nahradit jde jen dohodu, která na stejném rozsahu platí a je stejného druhu.');
+            AgreementRelation::requireReplaces($draft->kind, $draft->params, $replaced->params);
         }
+
+        $contradicted = RuleRecords::contradicted($draft, $this->supersedes);
 
         return [
             'sentence' => $draft->sentence,
             'scope' => app(ScopeTypes::class)->get($draft->scopeType)->label($draft->scopeId),
             'replaces' => $replaced?->sentence,
+            'ends' => array_map(fn (RuleVersion $version) => $version->canonical_sentence, $contradicted),
+            'end_ids' => array_map(fn (RuleVersion $version) => $version->id, $contradicted),
         ];
     }
 
@@ -93,7 +103,7 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
         $draft = RuleDraft::from($this, $context->companyId());
 
         return $this->supersedes === null
-            ? RuleRecords::agree($context, $draft)
-            : RuleRecords::supersede($context, $draft, $this->supersedes);
+            ? RuleRecords::agree($context, $draft, $this->ends)
+            : RuleRecords::supersede($context, $draft, $this->supersedes, $this->ends);
     }
 }

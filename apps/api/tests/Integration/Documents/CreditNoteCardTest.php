@@ -12,6 +12,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Support\Tenancy\CompanyContext;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -26,9 +27,12 @@ use Tests\Support\Proposals\AcceptSignatures;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | karta „o hodinu víc“ (−650 Kč) | text „Vystavit dobropis na -650 Kč k faktuře 2026000001? Důvod opravy: „Účtováno o hodinu víc.“ K úhradě pak zbude 14 480 Kč.“; do souhlasu nic nevystaví |
+ * | karta „o hodinu víc“ (−650 Kč) | text „Vystavit dobropis na -650 Kč k faktuře 2026000001 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“?“; do souhlasu nic nevystaví |
  * | souhlas s podpisem | dobropis −650 Kč vystavený s důvodem; podpis ověřen nad zprávou souhlasu |
- * | po zaplacení 5 000 Kč | text řekne „zbude 9 480 Kč“ |
+ * | platba 5 000 Kč mezi kartou a souhlasem | dobropis se vystaví; text karty zbytek k úhradě netvrdí |
+ * | koncept dobropisu se změní mezi kartou a souhlasem | nic se nevystaví, číslo z řady se nevezme, návrh failed |
+ * | dvě karty na týž koncept, obě schválené | dobropis se vystaví jednou, druhý návrh failed |
+ * | karta v místnosti jiného zákazníka, než je odběratel faktury | karta nevznikne |
  * | souhlas bez podpisu / s neplatným podpisem / odmítnutí | nic se nevystaví |
  * | jiný dobropis mezitím opravil celou položku | starý souhlas nic nevystaví, návrh skončí failed |
  * | vstup s polem navíc, bez důvodu, špatné opravy, cizí koncept, jiná verze, faktura místo konceptu, koncept faktury, prázdný důvod, jiná částka, oprava přes fakturu | karta nevznikne s kódem odmítnutí vystavení |
@@ -45,15 +49,17 @@ beforeEach(function () {
     $this->company = Companies::create('Hájek');
     $this->invoice = CreditNotes::invoice($this->company);
     $this->credit = CreditNotes::draft($this->company, $this->invoice);
+    $this->room = CreditNotes::room($this->company, $this->invoice);
+    $this->card = fn (array $input = []): string => Proposals::approval($this->company, $this->room, CreditNotes::card($this->credit, $input), text: null);
 });
 
 it('návrh nic nevystaví; souhlas s podpisem vystaví dobropis −650 Kč a podpis se ověřuje nad souhlasem', function () {
     $company = $this->company;
-    $proposal = Proposals::approval($company, Proposals::room($company), CreditNotes::card($this->credit), text: null);
+    $proposal = ($this->card)();
     $raised = Proposals::load($company, $proposal);
 
     expect($raised->requires_signature)->toBeTrue()
-        ->and($raised->payload['text'] ?? null)->toBe('Vystavit dobropis na -650 Kč k faktuře 2026000001? Důvod opravy: „Účtováno o hodinu víc.“ K úhradě pak zbude 14 480 Kč.')
+        ->and($raised->payload['text'] ?? null)->toBe('Vystavit dobropis na -650 Kč k faktuře 2026000001 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“?')
         ->and(DocumentDrafts::load($company, $this->credit)->state)->toBe(Document::DRAFT);
 
     CreditNotes::approveCard($company, $proposal);
@@ -65,17 +71,51 @@ it('návrh nic nevystaví; souhlas s podpisem vystaví dobropis −650 Kč a pod
         ->and(AcceptSignatures::$messages)->toBe(array_fill(0, 2, ProposalSignature::message($company->id, $proposal, $raised->payload_hash, ['decision' => 'approve'])));
 });
 
-it('text karty říká zbytek k úhradě i s platbami: po zaplacení 5 000 Kč zbude 9 480 Kč', function () {
+it('platba mezi kartou a souhlasem: dobropis se vystaví a text karty zbytek k úhradě netvrdí', function () {
     $company = $this->company;
+    $proposal = ($this->card)();
     $paid = CompanyActions::run($company, new RecordManualPayment($this->invoice, 500000), actor: Actor::tradesman($company->id, Proposals::tradesman($company)));
-    $proposal = Proposals::approval($company, Proposals::room($company), CreditNotes::card($this->credit), text: null);
+
+    CreditNotes::approveCard($company, $proposal);
 
     expect($paid->ok())->toBeTrue()
-        ->and(Proposals::load($company, $proposal)->payload['text'] ?? null)->toBe('Vystavit dobropis na -650 Kč k faktuře 2026000001? Důvod opravy: „Účtováno o hodinu víc.“ K úhradě pak zbude 9 480 Kč.');
+        ->and(Proposals::load($company, $proposal)->payload['text'] ?? null)->toBe('Vystavit dobropis na -650 Kč k faktuře 2026000001 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“?')
+        ->and(DocumentDrafts::load($company, $this->credit)->state)->toBe(Document::ISSUED);
+});
+
+it('koncept změněný mezi kartou a souhlasem: nic se nevystaví, číslo z řady se nevezme a návrh skončí failed', function () {
+    $company = $this->company;
+    $proposal = ($this->card)();
+    CompanyActions::run($company, new RunStatement('update documents set version = version + 1 where id = ?', [$this->credit]));
+
+    CreditNotes::approveCard($company, $proposal);
+    $next = CreditNotes::issue($company, $this->invoice, [CreditNotes::quantity(2, '1')], -65000);
+
+    expect(DocumentDrafts::load($company, $this->credit)->state)->toBe(Document::DRAFT)
+        ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(DocumentDrafts::load($company, (string) $next->data['document_id'])->number)->toBe(1);
+});
+
+it('dvě karty na týž koncept, obě schválené: dobropis se vystaví jednou', function () {
+    $company = $this->company;
+    [$first, $second] = [($this->card)(), ($this->card)()];
+
+    CreditNotes::approveCard($company, $first);
+    CreditNotes::approveCard($company, $second);
+
+    expect(CompanyContext::run($company->id, fn () => Document::query()->where('original_document_id', $this->invoice)->where('state', Document::ISSUED)->count()))->toBe(1)
+        ->and([Proposals::load($company, $first)->outcome, Proposals::load($company, $second)->outcome])->toBe([SettlementOutcome::Approved, SettlementOutcome::Failed]);
+});
+
+it('karta v místnosti jiného zákazníka, než je odběratel faktury, nevznikne', function () {
+    $result = Proposals::raise($this->company, 'approval', ['command' => CreditNotes::card($this->credit)], Proposals::room($this->company));
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->data['code'] ?? null)->toBe('invalid_payload');
 });
 
 it('souhlas bez podpisu nebo s neplatným podpisem dobropis nevystaví', function (?string $signature) {
-    $proposal = Proposals::approval($this->company, Proposals::room($this->company), CreditNotes::card($this->credit), text: null);
+    $proposal = ($this->card)();
 
     CreditNotes::approveCard($this->company, $proposal, $signature);
 
@@ -84,7 +124,7 @@ it('souhlas bez podpisu nebo s neplatným podpisem dobropis nevystaví', functio
 
 it('odmítnutý návrh dobropis nevystaví', function () {
     $company = $this->company;
-    $proposal = Proposals::approval($company, Proposals::room($company), CreditNotes::card($this->credit), text: null);
+    $proposal = ($this->card)();
 
     Proposals::answer($company, Proposals::tradesman($company), $proposal, ['decision' => 'decline']);
     app(EventConsumers::class)->run();
@@ -95,7 +135,7 @@ it('odmítnutý návrh dobropis nevystaví', function () {
 
 it('když mezitím jiný dobropis opravil celou položku, starý souhlas nic nevystaví a návrh skončí failed', function () {
     $company = $this->company;
-    $proposal = Proposals::approval($company, Proposals::room($company), CreditNotes::card($this->credit), text: null);
+    $proposal = ($this->card)();
     CreditNotes::issue($company, $this->invoice, [CreditNotes::quantity(2, '8')], -520000);
 
     CreditNotes::approveCard($company, $proposal);
@@ -111,7 +151,7 @@ it('neproveditelná karta nevznikne', function (Closure $input, string $code) {
     $command = CreditNotes::card($this->credit);
     $command['input'] = $input($command['input'], $company, $this->invoice, $foreign);
 
-    $result = Proposals::raise($company, 'approval', ['command' => $command], Proposals::room($company));
+    $result = Proposals::raise($company, 'approval', ['command' => $command], $this->room);
 
     expect($result->outcome)->toBe(Outcome::Rejected)
         ->and($result->data['code'] ?? null)->toBe($code)
@@ -136,13 +176,14 @@ it('neproveditelná karta nevznikne', function (Closure $input, string $code) {
 ]);
 
 it('karta s textem, který neodpovídá vstupu, nevznikne', function (string $text) {
-    $result = Proposals::raise($this->company, 'approval', ['text' => $text, 'command' => CreditNotes::card($this->credit)], Proposals::room($this->company));
+    $result = Proposals::raise($this->company, 'approval', ['text' => $text, 'command' => CreditNotes::card($this->credit)], $this->room);
 
     expect($result->outcome)->toBe(Outcome::Rejected)
         ->and($result->data['code'] ?? null)->toBe('invalid_payload');
 })->with([
-    'jiná částka' => ['Vystavit dobropis na -65 Kč k faktuře 2026000001? Důvod opravy: „Účtováno o hodinu víc.“ K úhradě pak zbude 14 480 Kč.'],
-    'jiný důvod' => ['Vystavit dobropis na -650 Kč k faktuře 2026000001? Důvod opravy: „Sleva.“ K úhradě pak zbude 14 480 Kč.'],
+    'jiná částka' => ['Vystavit dobropis na -65 Kč k faktuře 2026000001 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“?'],
+    'jiný důvod' => ['Vystavit dobropis na -650 Kč k faktuře 2026000001 (Jan Novák) s důvodem opravy „Sleva.“?'],
+    'se zbytkem k úhradě' => ['Vystavit dobropis na -650 Kč k faktuře 2026000001 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“? K úhradě pak zbude 14 480 Kč.'],
 ]);
 
 it('příkaz karty je v registru pod svým jménem a vždy žádá podpis', function () {

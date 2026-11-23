@@ -61,7 +61,7 @@ use Tests\Support\Proposals;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | vlastní text bez tvrzení, kontrola nic nenašla | jedna zpráva s původem `assistant`, bez karty a oznámení, rozhodnutí `acted`; po odeslání oznámení AI a krok v deníku |
+ * | vlastní text bez tvrzení, kontrola nic nenašla | jedna zpráva s původem `assistant` a oblastí, kterou Bára označila, bez karty a oznámení, rozhodnutí `acted`; po odeslání oznámení AI a krok v deníku |
  * | kontrola najde slib bez opory, druhý pokus taky | nic neodejde, pokusy došly a tah pokračuje: otázka řemeslníkovi projde, třetí volání už ke kontrole nejde |
  * | nález a opravený druhý pokus | odejde jen opravená zpráva |
  * | volání s tvrzeními nebo bez textu | odmítnuto (brána podle schématu, prázdný text nástroj), kontrola se nevolá |
@@ -110,9 +110,9 @@ function ownTextThought(Company $company, string $room, array $replies): FakeMod
     return $model;
 }
 
-function ownText(string $text = OWN_TEXT, string $id = 'call_write'): Reply
+function ownText(string $text = OWN_TEXT, string $id = 'call_write', string $topic = 'messages'): Reply
 {
-    return Reply::withToolCall(WriteCustomerTool::NAME, ['text' => $text], id: $id);
+    return Reply::withToolCall(WriteCustomerTool::NAME, ['text' => $text, 'topic' => $topic], id: $id);
 }
 
 function askTradesman(): Reply
@@ -147,8 +147,9 @@ it('vlastní text bez tvrzení projde kontrolou a odejde sám: původ assistant,
         ->and($queued->body)->toBe(OWN_TEXT)
         ->and($queued->initiated_by)->toBe(InitiatedBy::Assistant)
         ->and($queued->allowed_when_silent)->toBeFalse()
+        ->and($queued->topic)->toBe('messages')
         ->and($checks)->toHaveCount(1)
-        ->and(ReplyTurns::checkInput($checks[0]))->toMatchArray(['reply' => OWN_TEXT, 'claims' => []])
+        ->and(ReplyTurns::checkInput($checks[0]))->toMatchArray(['reply' => OWN_TEXT, 'claims' => [], 'topic' => 'messages'])
         ->and(Outbound::proposals($this->company))->toBe([])
         ->and(ownTextDecisions($this->company))->toBe([DecisionKind::Acted]);
 
@@ -205,8 +206,8 @@ it('volání mimo kontrakt části A2 neodejde a kontrola se nevolá', function 
         ->and(ownTextChecks($model))->toBe([])
         ->and(Outbound::outgoing($this->company, $this->customer['room']))->toBe([]);
 })->with([
-    's tvrzeními (schéma je nemá)' => [['text' => 'Přijedeme {claim:1}.', 'claims' => [['kind' => 'appointment', 'appointment_id' => 'x']]], ToolInputStep::INVALID_INPUT],
-    'prázdný text' => [['text' => '  '], WriteCustomerTool::EMPTY],
+    's tvrzeními (schéma je nemá)' => [['text' => 'Přijedeme {claim:1}.', 'topic' => 'appointments', 'claims' => [['kind' => 'appointment', 'appointment_id' => 'x']]], ToolInputStep::INVALID_INPUT],
+    'prázdný text' => [['text' => '  ', 'topic' => 'messages'], WriteCustomerTool::EMPTY],
 ]);
 
 it('člověk v režimu „mluvím jen já“: vlastní text odmítnutý bez kontroly, otázka řemeslníkovi projde', function () {
@@ -272,7 +273,7 @@ it('zákazník se zákazem kontaktu: vlastní text odmítnutý bez kontroly, tah
 
 it('vlastní text a šablona v jedné odpovědi: druhé volání odmítne brána a zákazník dostane jednu zprávu', function () {
     Proposals::question($this->company, $this->customer['room']);
-    $write = new ToolCall('call_write', WriteCustomerTool::NAME, json_encode(['text' => OWN_TEXT], JSON_THROW_ON_ERROR));
+    $write = new ToolCall('call_write', WriteCustomerTool::NAME, json_encode(['text' => OWN_TEXT, 'topic' => 'messages'], JSON_THROW_ON_ERROR));
     $template = new ToolCall('call_send', SendCustomerTemplateTool::NAME, json_encode(['template_id' => ReceiptConfirmationTemplate::NAME, 'claims' => []], JSON_THROW_ON_ERROR));
 
     ownTextThought($this->company, $this->customer['room'], [new Reply([$write, $template], StopReason::ToolCall), ReplyTurns::checkPasses()]);

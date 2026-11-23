@@ -20,4 +20,7 @@ interface TemplateArea
      * TODO(#58): `AreaPermissions` dostane jméno oblasti z `name()`; dnes ho nic nečte.
      */
     public function name(): string;
+
+    /** O čem zprávy oblasti jsou, jako doplnění „zprávy …“ v kanonické větě dohody „nikdy nezahajuj“ (#260 b3): „o penězích“. */
+    public function about(): string;
 }

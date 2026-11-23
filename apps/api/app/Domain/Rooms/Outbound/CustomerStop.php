@@ -71,16 +71,35 @@ final readonly class CustomerStop
      * šablona, kterou registr nezná, přejmenovaná oblast u zprávy ve frontě) drží každý zákaz
      * (orchestrátor 22. 11. 2026: „Při pochybnosti se zpráva zastaví“).
      *
+     * `$jobId` je zakázka, o které zpráva mluví, nebo `null`: zprávu se zakázkou drží i dohoda na rozsahu té zakázky
+     * (#260 b2), zprávu bez zakázky jen dohody zákazníka. Zakázku zná pojistka myšlení z ohniska tahu a převzetí
+     * ze zprávy (`room_messages.job_id`).
+     *
      * @throws ModelNotFoundException
      */
-    public static function agreement(string $roomId, MessageOrigin $origin, ?string $topic): ?self
+    public static function agreement(string $roomId, MessageOrigin $origin, ?string $topic, ?string $jobId = null): ?self
     {
         if (! $origin->stoppedByAgreement()) {
             return null;
         }
-        $forbidding = app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer(RoomCustomer::person($roomId)), $topic);
+        $forbidding = app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer(RoomCustomer::person($roomId), $jobId), $topic);
 
         return $forbidding === null ? null : new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$forbidding->sentence}", $forbidding->sentence);
+    }
+
+    /**
+     * Téma, podle kterého o zprávě rozhodne dohoda „nikdy nezahajuj“ ({@see self::agreement()}): u šablony z kódu její
+     * téma `$topic`, u vlastního textu (`$template` = `null`) vždy `null`, takže ho drží jakýkoli zákaz bez ohledu na téma,
+     * které Bára označila (orchestrátor 23. 11. 2026). Důvod: kontrola smíšenou zprávu (termín a k tomu doplatek zálohy
+     * s tématem `appointments`) na Haiku chytila jen v 1 ze 3 běhů (živý běh #1405) a karta schválení pro vlastní text
+     * z myšlení ještě není. Označené téma se dál ukládá a kontrola ho ověřuje, pro budoucí kartu a pro záznam.
+     *
+     * TODO(#1281): s kartou vlastního textu (A4) půjde text v jiném tématu, než je zákaz, řemeslníkovi ke schválení místo
+     * zastavení; schválená zpráva pak nesmí spadnout na `agreement_forbids`, schválení řemeslníka je pokyn.
+     */
+    public static function agreementTopic(?string $template, ?string $topic): ?string
+    {
+        return $template === null ? null : $topic;
     }
 
     /**

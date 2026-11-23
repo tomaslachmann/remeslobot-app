@@ -3,6 +3,7 @@
 namespace App\Domain\Rules;
 
 use App\Domain\People\Groups\PersonGroup;
+use App\Domain\People\Groups\PersonGroups;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\People\Roles\RoleAssignment;
@@ -32,12 +33,23 @@ final readonly class RuleTarget
     }
 
     /**
-     * Cíl pro zákazníka `$person` s jeho rolemi; bez člověka (skryté číslo) platí jen dohody firmy.
-     * TODO(#260): skupiny (část b2); pak sem přejdou i cíle, které role skládají samy (`RoomDossier`, `JobDossier`,
-     * `CustomerAgreements`).
+     * Cíl pro zákazníka `$person` s jeho rolemi a skupinami ({@see PersonGroups}), případně u zakázky `$jobId`; bez
+     * člověka (skryté číslo) platí jen dohody firmy a zakázky. Jediné místo, kde se cíl zákazníka skládá (#260 b2):
+     * složka místnosti i zakázky, dohody v tahu zákazníka i zastavení zprávy. Čte ve firmě volajícího.
      */
-    public static function forCustomer(?Person $person): self
+    public static function forCustomer(?Person $person, ?string $jobId = null): self
     {
-        return $person === null ? new self : new self($person->id, roles: array_values($person->roles->map(fn (RoleAssignment $role) => $role->role)->all()));
+        return $person === null ? new self(jobId: $jobId) : new self(
+            $person->id,
+            $jobId,
+            array_values($person->roles->map(fn (RoleAssignment $role) => $role->role)->all()),
+            PersonGroups::of($person),
+        );
+    }
+
+    /** Týž cíl u zakázky `$jobId`: role a skupiny se nepočítají znovu. */
+    public function forJob(string $jobId): self
+    {
+        return new self($this->personId, $jobId, $this->roles, $this->groups);
     }
 }

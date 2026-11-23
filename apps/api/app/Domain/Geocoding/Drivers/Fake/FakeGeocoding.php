@@ -26,9 +26,6 @@ final class FakeGeocoding implements GeocodingDriver
     /** @var list<string> */
     private array $queries = [];
 
-    /** @var list<string> */
-    private array $placeQueries = [];
-
     public function name(): string
     {
         return 'fake';
@@ -48,7 +45,6 @@ final class FakeGeocoding implements GeocodingDriver
 
     public function place(string $placeId): GeocodingResult
     {
-        $this->placeQueries[] = $placeId;
         $place = $this->places[$placeId] ?? null;
 
         return match (true) {
@@ -87,11 +83,5 @@ final class FakeGeocoding implements GeocodingDriver
     public function queries(): array
     {
         return $this->queries;
-    }
-
-    /** @return list<string> místa, na která se někdo ptal podle `placeId` (i jen na polohu), v pořadí */
-    public function placeQueries(): array
-    {
-        return $this->placeQueries;
     }
 }

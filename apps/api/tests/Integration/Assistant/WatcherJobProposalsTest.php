@@ -1,11 +1,6 @@
 <?php
 
-use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\AssistantTurns;
-use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
-use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Decisions\AssistantDecision;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\RunAssistantTurn;
@@ -25,9 +20,9 @@ use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
+use Tests\Support\Assistant\WatcherThoughts;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
-use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Proposals;
 
@@ -54,17 +49,6 @@ beforeEach(function () {
     $this->scene = Appointments::scene();
 });
 
-/** Myšlení nad zakázkou (výchozí je zakázka scény) z podnětu `event`; vrátí model tahu. @param list<Reply> $replies */
-function jobThought(Appointments $scene, array $replies, ?string $jobId = null): FakeModel
-{
-    $jobId ??= $scene->jobId;
-    CompanyActions::run($scene->company, new RecordCue('job', $jobId, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
-    $model = FakeModel::swap($replies);
-    app(AssistantTurns::class)->run($scene->company->id, 'job', $jobId, AssistantMode::Watcher);
-
-    return $model;
-}
-
 /** @return list<Proposal> */
 function jobCards(Appointments $scene): array
 {
@@ -72,7 +56,7 @@ function jobCards(Appointments $scene): array
 }
 
 it('oznámení z myšlení nad zakázkou: karta nad zakázkou čeká, tah tím rozhodl a krok deníku nese tah', function () {
-    jobThought($this->scene, [Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Koupelna je hotová, ale není vyfakturovaná.'], id: 'call_notice'), Reply::withText('Hotovo.')]);
+    WatcherThoughts::job($this->scene, [Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Koupelna je hotová, ale není vyfakturovaná.'], id: 'call_notice'), Reply::withText('Hotovo.')]);
     app(EventConsumers::class)->run();
 
     [$card] = jobCards($this->scene);
@@ -88,10 +72,10 @@ it('oznámení z myšlení nad zakázkou: karta nad zakázkou čeká, tah tím r
 });
 
 it('otázka z myšlení nad zakázkou: další myšlení nad toutéž zakázkou ji má ve složce jako čekající', function () {
-    jobThought($this->scene, [Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Mám Novákové připomenout fakturu?'], id: 'call_ask'), Reply::withText('Zeptala jsem se.')]);
+    WatcherThoughts::job($this->scene, [Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Mám Novákové připomenout fakturu?'], id: 'call_ask'), Reply::withText('Zeptala jsem se.')]);
     [$question] = jobCards($this->scene);
 
-    $model = jobThought($this->scene, [ReplyTurns::silent()]);
+    $model = WatcherThoughts::job($this->scene, [ReplyTurns::silent()]);
 
     expect([$question->type, $question->subject_type, $question->subject_id])->toBe(['question', JobSubject::NAME, $this->scene->jobId])
         ->and($model->prompts()[0]->system)->toContain($question->id);
@@ -99,7 +83,7 @@ it('otázka z myšlení nad zakázkou: další myšlení nad toutéž zakázkou 
 
 it('stejné čekající oznámení nad zakázkou se nepošle podruhé; nad jinou zakázkou projde (review #1177 L5)', function () {
     $other = Jobs::create($this->scene->company, $this->scene->customerId, 'Kuchyň Nováková');
-    $notify = fn (string $id, ?string $job = null) => jobThought($this->scene, [Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Faktura za koupelnu pořád není.'], id: $id), ReplyTurns::silent()], $job);
+    $notify = fn (string $id, ?string $job = null) => WatcherThoughts::job($this->scene, [Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Faktura za koupelnu pořád není.'], id: $id), ReplyTurns::silent()], $job);
 
     $notify('call_first');
     [$first] = jobCards($this->scene);

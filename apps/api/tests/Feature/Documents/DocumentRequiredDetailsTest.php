@@ -72,6 +72,19 @@ it('odběratel bez jména vystavení odmítne', function () {
         ->and(DocumentDrafts::count($company, 'number_series'))->toBe(0);
 });
 
+it('jméno odběratele je fakturační název; zákazník bez jména s fakturačním názvem se vystaví, bez názvu nese jméno člověka', function (?string $person, bool $business, string $name) {
+    $company = Companies::create('Hájek');
+    $draft = DocumentDrafts::create($company, job: Jobs::create($company, People::create($company, $person, '777100201')));
+    GoldenDocuments::billedBuyer($company, $draft, $business);
+
+    expect(DocumentDrafts::issue($company, $draft))->toBe(1)
+        ->and(DocumentDrafts::load($company, $draft)->buyer_snapshot['name'] ?? null)->toBe($name);
+})->with([
+    'firma s fakturačním názvem, člověk bez jména' => [null, true, 'Stavby Lipová s.r.o.'],
+    'firma s fakturačním názvem, člověk se jménem' => ['Jan Novák', true, 'Stavby Lipová s.r.o.'],
+    'soukromá osoba bez fakturačního názvu' => ['Jan Novák', false, 'Jan Novák'],
+]);
+
 it('neplátce bez DIČ a sídlo bez ulice vystavení projdou; doplněné údaje vystaví číslo 1', function (string $assignment) {
     $company = Companies::create('Hájek');
     $draft = draftWithCompanyChange($company, $assignment);
@@ -116,7 +129,7 @@ it('doklad § 92e s DIČ ve fakturačních údajích zákazníka se vystaví a s
 
     expect($result->ok())->toBeTrue($result->reason ?? '')
         ->and(DocumentDrafts::load($company, $draft)->buyer_snapshot)->toMatchArray([
-            'ico' => '08812349', 'dic' => 'CZ08812349',
+            'name' => 'Stavby Lipová s.r.o.', 'ico' => '08812349', 'dic' => 'CZ08812349',
             'address' => ['street' => 'Lipová', 'building_number' => '1522/53a', 'city' => 'Hradec Králové', 'postal_code' => '50002', 'country' => 'CZ'],
         ]);
 });

@@ -66,7 +66,7 @@ it('zápis lidí přes ID sloučeného se odmítne jako sloučený a nic nezměn
     'neověřený kontakt' => [fn (string $id) => new RecordUnverifiedContact($id, null, ['email' => 'jana@example.com'])],
     'zákaz kontaktu' => [fn (string $id) => new SetContactRefusal($id, true)],
     'mluvím jen já' => [fn (string $id) => new SetReplyMode($id, ReplyMode::Silent)],
-    'fakturační údaje' => [fn (string $id) => new SetPersonBillingDetails($id, null, '08812349', null, 1)],
+    'fakturační údaje' => [fn (string $id) => new SetPersonBillingDetails($id, null, null, '08812349', null, 1)],
 ]);
 
 it('výsledný člověk zápis přijme', function () {

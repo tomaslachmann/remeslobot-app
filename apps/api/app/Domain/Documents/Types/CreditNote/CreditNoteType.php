@@ -7,7 +7,8 @@ use App\Domain\Documents\Types\Invoice\InvoiceType;
 
 /**
  * Dobropis (CONTEXT: Dobropis): jediný způsob, jak opravit vystavenou fakturu. Má vlastní číselnou
- * řadu a odkazuje na fakturu, kterou opravuje. Částky a den plnění původní faktury řeší #54.
+ * řadu a odkazuje na fakturu, kterou opravuje. Vystavuje ho `IssueCreditNote` (#54) se zrcadlem opravovaných
+ * položek a sazbami ke dni plnění faktury.
  */
 final readonly class CreditNoteType implements DocumentType
 {

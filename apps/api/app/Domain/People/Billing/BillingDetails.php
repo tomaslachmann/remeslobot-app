@@ -9,6 +9,7 @@ use App\Domain\BusinessRegister\InvalidIco;
 use App\Domain\BusinessRegister\InvalidVatId;
 use App\Domain\BusinessRegister\VatId;
 use App\Domain\People\Person;
+use App\Support\Text\Blank;
 
 /**
  * Fakturační údaje člověka (CONTEXT: Fakturační údaje člověka, #48): adresa po částech jako sídlo firmy,
@@ -29,8 +30,8 @@ final readonly class BillingDetails
     ) {}
 
     /**
-     * Údaje, jak je někdo řekl: IČO s kontrolní číslicí, DIČ a stát v adrese tvarem. Adresa bez
-     * jediné části je jako žádná.
+     * Údaje, jak je někdo řekl: IČO s kontrolní číslicí, DIČ a stát v adrese tvarem. Prázdná část adresy
+     * (i jen z mezer, {@see Blank}) je `null` a adresa bez jediné části je jako žádná.
      *
      * @throws InvalidIco
      * @throws InvalidVatId
@@ -38,6 +39,10 @@ final readonly class BillingDetails
      */
     public static function told(?BusinessAddress $address, ?string $ico, ?string $dic): self
     {
+        $address = $address === null ? null : new BusinessAddress(
+            Blank::toNull($address->street), Blank::toNull($address->buildingNumber), Blank::toNull($address->city),
+            Blank::toNull($address->postalCode), Blank::toNull($address->country),
+        );
         if ($address?->country !== null && preg_match(BusinessAddress::COUNTRY_PATTERN, $address->country) !== 1) {
             throw new Rejection('invalid_country', 'Stát v adrese není dvoupísmenný kód ISO 3166-1 (CZ).');
         }

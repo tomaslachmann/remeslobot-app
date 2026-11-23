@@ -17,7 +17,7 @@ use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\PersonCustomer;
 
 /**
- * Zapíše fakturační údaje člověka pro doklady (#48, rozhodnutí zakladatele 23. 11. 2026): adresu, IČO a DIČ.
+ * Zapíše fakturační údaje člověka pro doklady (#48, rozhodnutí zakladatele 23. 11. 2026): fakturační název, adresu, IČO a DIČ.
  * Údaje celé nahradí, takže chybějící údaj smaže i dřívější hodnotu (jako u údajů firmy); stejné údaje
  * znovu nic nezapíšou. Proto nese verzi člověka, kterou volající viděl: zastaralý návrh Báry novější zápis
  * nepřepíše, skončí konfliktem. Odmítnutí: `invalid_ico`, `invalid_vat_id`, `invalid_country`, `person_merged`.
@@ -27,13 +27,14 @@ use App\Domain\People\PersonCustomer;
  * opravit zákazník sám, zatím nikdo nerozhodl.
  *
  * TODO(#48): krok 4 (Bára se doptá, firmu dohledá v ARES) tuto akci zavolá z nástroje Báry.
- * Vstup příkazu (`action_invocations.input`) nese adresu, IČO a DIČ, proto akce nese {@see ForgettableInput}.
+ * Vstup příkazu (`action_invocations.input`) nese název, adresu, IČO a DIČ, proto akce nese {@see ForgettableInput}.
  * TODO(#296): výmaz člověka ho vyprázdní přes `InvocationInput` (modul výmazu zatím není).
  */
 final readonly class SetPersonBillingDetails implements ConcernsCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, ForgettableInput
 {
     public function __construct(
         public string $personId,
+        public ?string $name,
         public ?BusinessAddress $address,
         public ?string $ico,
         public ?string $dic,
@@ -50,7 +51,7 @@ final readonly class SetPersonBillingDetails implements ConcernsCustomer, Confir
     {
         $person = UnmergedPerson::lock($this->personId);
         AggregateVersion::expect($person, $this->expectedVersion);
-        $details = BillingDetails::told($this->address, $this->ico, $this->dic);
+        $details = BillingDetails::told($this->name, $this->address, $this->ico, $this->dic);
         $changed = $details->changedFields(BillingDetails::of($person));
 
         if ($changed !== []) {

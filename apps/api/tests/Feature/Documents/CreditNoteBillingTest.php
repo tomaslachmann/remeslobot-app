@@ -55,7 +55,7 @@ it('zaplaceno 5 000 Kč, pak dobropis −650 Kč: zbývá 9 480 Kč, k úhradě,
 
     $credit = CreditNotes::issue($company, $invoice, [CreditNotes::quantity(2, '1')], -65000);
 
-    expect($credit->data['invoice_payable'] ?? null)->toBe(948000)
+    expect($credit->data['invoice_outstanding'] ?? null)->toBe(948000)
         ->and(creditBillingOf($company, $invoice))->toBe([948000, BillingState::Payable])
         ->and(creditBillingPay($company, $owner, $invoice, 948001)->rejectionCode(''))->toBe('allocation_exceeds_document')
         ->and(creditBillingPay($company, $owner, $invoice)->data)->toMatchArray(['outstanding' => 0, 'billing_state' => 'paid']);
@@ -68,7 +68,7 @@ it('plně dobropisovaná faktura není k úhradě ani po splatnosti a platbu k n
     $credit = CreditNotes::issue($company, $invoice, [CreditNotes::quantity(1, '1'), CreditNotes::quantity(2, '8')], -1513000);
     $this->travelTo(CarbonImmutable::parse('2026-11-25T12:00:00Z'));
 
-    expect($credit->data['invoice_payable'] ?? null)->toBe(0)
+    expect($credit->data['invoice_outstanding'] ?? null)->toBe(0)
         ->and(creditBillingOf($company, $invoice))->toBe([0, BillingState::Paid])
         ->and(CompanyContext::run($company->id, fn () => [DocumentBilling::ofJob($job, $company->today()), DocumentBilling::hasOpen($job, $company->today())]))
         ->toBe([BillingState::Paid, false])
@@ -102,7 +102,7 @@ it('zaplaceno celé, pak dobropis −650 Kč: přeplatek 650 Kč, stav uhrazeno'
 
     $credit = CreditNotes::issue($company, $invoice, [CreditNotes::quantity(2, '1')], -65000);
 
-    expect($credit->data['invoice_payable'] ?? null)->toBe(-65000)
+    expect($credit->data['invoice_outstanding'] ?? null)->toBe(-65000)
         ->and(creditBillingOf($company, $invoice))->toBe([-65000, BillingState::Paid])
         ->and(creditBillingPay($company, $owner, $invoice)->rejectionCode(''))->toBe('nothing_to_pay');
 });

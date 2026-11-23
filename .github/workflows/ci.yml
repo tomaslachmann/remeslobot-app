@@ -156,6 +156,8 @@ jobs:
           # pcntl: timeout jobů a SIGTERM ve workerech (stejně jako v Dockerfile).
           extensions: pdo_pgsql, intl, zip, bcmath, pcntl
           coverage: none
+          # Limity nahrávání stejně jako v Dockerfile (#504, hlídá PostTooLargeTest).
+          ini-values: upload_max_filesize=25M, post_max_size=26M
       - run: composer install --no-interaction --no-progress --prefer-dist
       # Node 24 potřebuje už přehled chyb (scripts/ci/write-failure-summary.ts), ne až kontrakt.
       - uses: pnpm/action-setup@v4

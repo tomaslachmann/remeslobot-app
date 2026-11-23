@@ -427,7 +427,7 @@ Doklad, který vznikne automaticky, když plátce DPH přijme platbu zálohové 
 _Kód_: PaymentTaxDocument
 
 **Dobropis**:
-Doklad opravující vystavenou fakturu. Je to jediný způsob, jak fakturu opravit.
+Doklad opravující vystavenou fakturu. Je to jediný způsob, jak fakturu opravit. Jeho položky jsou zrcadlo opravovaných položek faktury se zápornými částkami (o kolik množství nebo o jakou částku) a sazba DPH je ze dne plnění faktury. Dobropisy k jedné faktuře ji dohromady nepřekročí v žádné sazbě. Faktura se nemění; co zbývá zaplatit, je součet částek k úhradě faktury a jejích dobropisů. Vystavení dobropisu vždy potvrzuje řemeslník podpisem (#54).
 _Kód_: CreditNote
 _Avoid_: storno, opravná faktura
 

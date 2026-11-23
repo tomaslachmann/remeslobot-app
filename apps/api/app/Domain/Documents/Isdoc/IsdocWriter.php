@@ -24,7 +24,7 @@ use XMLWriter;
  * Volá se v kontextu firmy dokladu. Texty ze snímku jdou přes {@see IsdocText}.
  *
  * Platbu (`PaymentMeans`) a číslo dokladu bere z {@see IssuedPayment} stejně jako QR platba, takže se nerozejdou.
- * TODO(#54): dobropis potřebuje odkaz na opravovaný doklad (`OriginalDocumentReferences`).
+ * Dobropis odkazuje na opravovanou fakturu ({@see IsdocOriginalReference}).
  */
 final class IsdocWriter
 {
@@ -52,6 +52,7 @@ final class IsdocWriter
         self::header($xml, $document, $payment);
         self::party($xml, 'AccountingSupplierParty', self::supplier($document->supplier_snapshot ?? []));
         self::party($xml, 'AccountingCustomerParty', self::buyer($document->buyer_snapshot ?? []));
+        IsdocOriginalReference::write($xml, $document);
 
         $amounts = new IsdocAmounts($document->totals ?? [], PriceBases::registered()->get((string) $document->price_basis));
         $amounts->lines($xml, $lines);

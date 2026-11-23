@@ -50,6 +50,13 @@
       </PostalAddress>
     </Party>
   </AccountingCustomerParty>
+  <OriginalDocumentReferences>
+    <OriginalDocumentReference>
+      <ID>2026000001</ID>
+      <IssueDate>2026-11-05</IssueDate>
+      <UUID>11111111-1111-1111-1111-111111111111</UUID>
+    </OriginalDocumentReference>
+  </OriginalDocumentReferences>
   <InvoiceLines>
     <InvoiceLine>
       <ID>1</ID>

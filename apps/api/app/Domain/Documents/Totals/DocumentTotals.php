@@ -34,8 +34,8 @@ final class DocumentTotals
      * @param  array<int, LineItem>  $lines  položky v pořadí pole; klíče se nepoužijí
      * @param  string  $priceBasis  jméno modulu z {@see PriceBases}
      * @param  LocalDate  $taxableDate  den plnění, podle kterého se vybírá sazba. U dobropisu je to
-     *                                  den původního plnění, ne `taxable_date` dobropisu.
-     *                                  TODO(#54): dobropis sem předá den plnění původní faktury.
+     *                                  den původního plnění, ne `taxable_date` dobropisu
+     *                                  (`CreditNoteContent`, #54).
      *
      * @throws Rejection když sazba pro den neplatí, režim nedovoluje základ ceny nebo je částka mimo rozsah
      */

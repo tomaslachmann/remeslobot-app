@@ -47,8 +47,7 @@ use Carbon\CarbonImmutable;
  * zvolený způsob platby; dnes přijdou jen vstupem s výchozí bezhotovostní platbou a lhůtou 14 dní.
  *
  * Typ, který opravuje jiný doklad (dobropis), tahle akce nevystaví: podpis u něj povolení oblasti nenahradí
- * (#275) a jeho obsah nevzniká z diktátu.
- * TODO(#54): vystavení dobropisu vlastní akcí nad {@see Issuance}.
+ * (#275) a jeho obsah nevzniká z diktátu. Vystaví ho {@see IssueCreditNote} nad týmž {@see Issuance}.
  * TODO(#487): do kontroly účetní se vystavení nespouští na skutečných dokladech (zakladatel 5. 11. 2026:
  * „Schválit, účetní do pilotu (Recommended)“).
  */

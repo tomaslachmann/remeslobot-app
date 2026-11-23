@@ -62,8 +62,8 @@ final readonly class CustomerStop
     }
 
     /**
-     * Dohoda „nikdy nezahajuj“ pro zákazníka místnosti (#260). Týká se jen zprávy, kterou parťák zahajuje: té, kterou
-     * počítá strop zahajovaných zpráv ({@see MessageOrigin::countsTowardLimit()}); odpověď, předání a zprávu řemeslníka
+     * Dohoda „nikdy nezahajuj“ pro zákazníka místnosti (#260). Týká se jen zprávy s původem, který dohoda drží
+     * ({@see MessageOrigin::stoppedByAgreement()}): té, kterou parťák zahajuje; odpověď, předání a zprávu řemeslníka
      * nedrží. `$area` je jméno oblasti zprávy ({@see TemplateArea}): téma šablony ({@see self::topicOf()}), nebo oblast,
      * kterou u vlastního textu označila Bára (zakladatel 22. 11. 2026: „Bára oblast označí“). Zprávu bez známé oblasti
      * (`null`: vlastní text bez označení, šablona bez tématu, šablona, kterou registr nezná) drží každý zákaz
@@ -73,7 +73,7 @@ final readonly class CustomerStop
      */
     public static function agreement(string $roomId, MessageOrigin $origin, ?string $area): ?self
     {
-        if (! $origin->countsTowardLimit()) {
+        if (! $origin->stoppedByAgreement()) {
             return null;
         }
         $forbidding = app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer(RoomCustomer::person($roomId)), $area);

@@ -147,8 +147,8 @@ it('kanonickou větu skládá druh z parametrů, věta volajícího se nepoužij
 it('oblast řekne, o čem její zprávy jsou, a popis druhu pro model je jmenuje (#260 b3)', function () {
     $areas = app(TemplateAreas::class);
 
-    expect(array_map($areas->about(...), ['appointments', 'money', 'messages', 'warranty']))->toBe(['o termínech', 'o penězích', 'o ostatním než termínech a penězích', null])
-        ->and(app(NeverInitiateKind::class)->guide())->toContain('money = zprávy o penězích')->toContain('appointments = zprávy o termínech')->toContain('messages = zprávy o ostatním než termínech a penězích');
+    expect(array_map($areas->about(...), ['appointments', 'money', 'messages', 'warranty']))->toBe(['o termínech', 'o penězích', 'o ostatním', null])
+        ->and(app(NeverInitiateKind::class)->guide())->toContain('money = zprávy o penězích')->toContain('appointments = zprávy o termínech')->toContain('messages = zprávy o ostatním');
 });
 
 it('slibující šablona má téma své oblasti', function () {

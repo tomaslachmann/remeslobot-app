@@ -8,7 +8,6 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
@@ -21,11 +20,7 @@ use App\Domain\People\Actions\SetPersonBillingDetails;
 use App\Domain\People\Billing\BillingDetails;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SetPersonBillingDetails\SetPersonBillingDetailsCommand;
-use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
-use Illuminate\Support\Arr;
-use Illuminate\Support\Collection;
 
 /**
  * Návrh fakturačních údajů zákazníka `propose_billing_details` (#48 krok 4b, zakladatel 23. 11. 2026: „Bára se doptá,
@@ -48,6 +43,9 @@ final readonly class ProposeBillingDetailsTool implements TurnTool
     private const string NOT_PROPOSED = 'Nic se nenavrhlo: ';
 
     private const string FAILED = 'Návrh nešel založit';
+
+    /** Nová karta nahradí čekající kartu téhož člověka. */
+    private const array REPLACING = ['person_id'];
 
     private const string AFTER_CANDIDATES = 'Nic se nenavrhlo. Pošli propose_billing_details znovu s person_id toho, koho řemeslník myslí; když to z jeho slov není jasné, zeptej se ho.';
 
@@ -109,8 +107,8 @@ final readonly class ProposeBillingDetailsTool implements TurnTool
 
     /**
      * Karta s údaji, nebo proč nevznikla (koho, neplatné IČO či DIČ, nic se nemění). Čeká-li už na téhož člověka karta
-     * se stejnými údaji, druhá nevznikne; s jinými údaji ji nová nahradí, takže na řemeslníka nikdy nečekají dvě
-     * (po schválení starší by novější skončila konfliktem verze a správné údaje by se nezapsaly).
+     * se stejnými údaji, druhá nevznikne; s jinými údaji ji nová nahradí ({@see CommandCards}, totéž = `person_id`),
+     * takže na řemeslníka nikdy nečekají dvě (po schválení starší by novější skončila konfliktem verze).
      */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
@@ -125,12 +123,9 @@ final readonly class ProposeBillingDetailsTool implements TurnTool
             } catch (Rejection $rejection) {
                 return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
             }
-            if (self::waiting($subject, $input)->contains(fn (Proposal $card) => self::same($input, data_get($card->payload, 'command.input')))) {
-                return new ToolOutcome(ProposeDecision::PENDING);
-            }
 
             return new Deferral($subject, (string) $this->command->text($input), new CommandCall(SetPersonBillingDetailsCommand::NAME, $input));
-        }, self::FAILED, fn (Deferral $card): Collection => self::waiting($card->subject, $card->command->input));
+        }, self::FAILED, self::REPLACING);
     }
 
     /**
@@ -161,32 +156,5 @@ final readonly class ProposeBillingDetailsTool implements TurnTool
         }
 
         return SetPersonBillingDetailsCommand::input($person->id, $person->version, $details);
-    }
-
-    /**
-     * Čekající karty fakturačních údajů téhož člověka v rozhovoru tahu.
-     *
-     * @param  array<string, mixed>  $input
-     * @return Collection<int, Proposal>
-     */
-    private static function waiting(SubjectRef $subject, array $input): Collection
-    {
-        return CommandCards::pending($subject, SetPersonBillingDetailsCommand::NAME, ['person_id' => [Arr::string($input, 'person_id')]]);
-    }
-
-    /**
-     * Týž vstup karty bez ohledu na pořadí klíčů (JSONB je ukládá po svém).
-     *
-     * @param  array<string, mixed>  $input
-     */
-    private static function same(array $input, mixed $stored): bool
-    {
-        if (! is_array($stored)) {
-            return false;
-        }
-        ksort($input);
-        ksort($stored);
-
-        return $input === $stored;
     }
 }

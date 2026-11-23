@@ -3,6 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\ProposeBillingDetails\ProposeBillingDetailsTool;
 use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\People\Actions\SetPersonBillingDetails;
@@ -181,19 +182,20 @@ it('návrh, který nic nemění, kartu nezaloží a model ví proč', function (
     'smazání u člověka bez údajů' => [false, ['name' => 'Jan Novák']],
 ]);
 
-it('stejný návrh ve druhém tahu druhou kartu nezaloží, jiný starou kartu nahradí', function (array $again, array $statuses, string $cardText) {
+it('stejný návrh ve druhém tahu druhou kartu nezaloží, jiný starou kartu nahradí', function (array $again, array $statuses, string $cardText, string $result) {
     billingToolCall($this->scene, BILLING_TOOL_INPUT);
 
     $model = billingToolCall($this->scene, $again);
     $cards = billingCards($this->scene);
 
-    expect(billingToolResult($model))->toBe([ProposeDecision::PENDING, false])
+    expect(billingToolResult($model))->toBe([$result, false])
         ->and(array_column($cards, 'status'))->toBe($statuses)
         ->and(end($cards)['payload']['text'])->toBe($cardText);
 })->with([
-    'stejné údaje: čeká jen první karta' => [BILLING_TOOL_INPUT, ['pending'], BILLING_CARD],
+    'stejné údaje: čeká jen první karta' => [BILLING_TOOL_INPUT, ['pending'], BILLING_CARD, ProposeDecision::PENDING],
     'opravené DIČ: první stažená, čeká nová' => [[...BILLING_TOOL_INPUT, 'dic' => 'CZ08812349'], ['withdrawn', 'pending'],
-        'Zapsat fakturační údaje? Komu: Jan Novák, +420 602 111 222. Údaje: Stavby Lipová s.r.o., Lipová 1522/53a, 50002 Hradec Králové, CZ, IČO 08812349, DIČ CZ08812349.'],
+        'Zapsat fakturační údaje? Komu: Jan Novák, +420 602 111 222. Údaje: Stavby Lipová s.r.o., Lipová 1522/53a, 50002 Hradec Králové, CZ, IČO 08812349, DIČ CZ08812349.',
+        ProposeDecision::PENDING.' '.CommandCards::REPLACED],
 ]);
 
 it('návrh pro jiného člověka jeho čekající kartu nestáhne', function () {

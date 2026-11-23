@@ -185,12 +185,12 @@ it('zákazy různých oblastí na stejném rozsahu platí vedle sebe, stejná ob
     $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '+420777123456');
     $this->travelTo('2026-11-04 08:00');
-    $money = Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš o penězích.', ['forbids' => true, 'area' => 'money']));
-    $appointments = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš o termínech.', ['forbids' => true, 'area' => 'appointments']);
+    $money = Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš o penězích.', ['forbids' => true, 'topic' => 'money']));
+    $appointments = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš o termínech.', ['forbids' => true, 'topic' => 'appointments']);
     $this->travelTo('2026-11-04 09:00');
 
-    $offer = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi o penězích klidně piš.', ['forbids' => false, 'area' => 'money']);
-    $superseding = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi o penězích klidně piš.', ['forbids' => false, 'area' => 'money'], supersedes: $money);
+    $offer = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi o penězích klidně piš.', ['forbids' => false, 'topic' => 'money']);
+    $superseding = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi o penězích klidně piš.', ['forbids' => false, 'topic' => 'money'], supersedes: $money);
     $everything = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš.', ['forbids' => true]);
 
     expect($appointments->outcome)->toBe(Outcome::Ok)
@@ -213,6 +213,6 @@ it('dohoda bez oblasti a dohoda s oblastí na stejném rozsahu: o zprávě té o
 
     expect($forbidding?->sentence)->toBe($forbidden ? 'Druhá věta.' : null);
 })->with([
-    'zákaz peněz, pak „piš“' => [['forbids' => true, 'area' => 'money'], ['forbids' => false], false],
-    '„piš“, pak zákaz peněz' => [['forbids' => false], ['forbids' => true, 'area' => 'money'], true],
+    'zákaz peněz, pak „piš“' => [['forbids' => true, 'topic' => 'money'], ['forbids' => false], false],
+    '„piš“, pak zákaz peněz' => [['forbids' => false], ['forbids' => true, 'topic' => 'money'], true],
 ]);

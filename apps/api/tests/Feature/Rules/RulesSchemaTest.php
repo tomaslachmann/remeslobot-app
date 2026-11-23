@@ -43,7 +43,7 @@ it('EXCLUDE pustí navazující platnost, jiný rozsah i překryv volného druhu
 
 it('EXCLUDE dělí vynucené dohody podle oblasti: různé oblasti se překrývat smí, stejná ne (#260)', function () {
     $a = Companies::create('Hájek podlahy');
-    $insert = fn (?string $area) => Rules::run($a, new InsertRow('rule_versions', [...Rules::row($a, Rules::identity($a), 'never_initiate', 'Věta.', '[2026-11-01 00:00+00,)'), 'params' => json_encode(['forbids' => true, ...($area === null ? [] : ['area' => $area])])]));
+    $insert = fn (?string $area) => Rules::run($a, new InsertRow('rule_versions', [...Rules::row($a, Rules::identity($a), 'never_initiate', 'Věta.', '[2026-11-01 00:00+00,)'), 'params' => json_encode(['forbids' => true, ...($area === null ? [] : ['topic' => $area])])]));
 
     $insert('money');
     $insert('appointments');

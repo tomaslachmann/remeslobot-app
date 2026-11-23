@@ -22,7 +22,7 @@ beforeEach(function () {
 });
 
 it('registr zná text řemeslníka, text parťáka, blok, odkaz na návrh, výsledek karty, odkaz na krok a týdenní shrnutí', function () {
-    expect(app(EntryKinds::class)->names())->toBe(['text_user', 'text_assistant', 'block', 'proposal_ref', 'proposal_outcome', 'step_ref', 'learned_week']);
+    expect(app(EntryKinds::class)->names())->toBe(['text_user', 'file_user', 'text_assistant', 'block', 'proposal_ref', 'proposal_outcome', 'step_ref', 'learned_week']);
 });
 
 it('neplatný obsah nebo odkazy jsou odmítnutí invalid_entry', function (string $kind, array $body, bool $proposal, bool $step) {

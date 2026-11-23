@@ -375,6 +375,7 @@ it('případ 8: poptávka z tahu čeká na zámek místnosti, který drží vrá
 
 it('případ 10: termín zakázky ke kontrole Báře oporu tvrzení nedá, po rozhodnutí řemeslníka ano', function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    Turns::startAt(Appointments::at('2026-11-09 10:00'));
     RoomReturnScene::build($this);
     $hours = [['08:00', '16:00']];
     CompanyActions::run($this->company, new SetCalendarSettings([1 => $hours, 2 => $hours, 3 => $hours, 4 => $hours, 5 => $hours], Appointments::SURVEY_MINUTES, null));

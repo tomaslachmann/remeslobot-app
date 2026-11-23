@@ -55,6 +55,8 @@ final readonly class AnsweredMessages
             unset($envelopes[$index]['id']);
         }
 
+        // Bez `id` je to pořád obal vstupu; PHPStan tvar obalu s fakty záznamu (`...<string, mixed>`) po `unset` ztratí.
+        /** @var list<InputEnvelope|CueEnvelope> $envelopes */
         return $envelopes;
     }
 }

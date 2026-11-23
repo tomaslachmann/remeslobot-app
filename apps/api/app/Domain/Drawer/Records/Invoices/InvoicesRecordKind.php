@@ -118,7 +118,7 @@ final readonly class InvoicesRecordKind implements RecordKind
     /** Členovi firmy žádný doklad: finance jen majitel. */
     public function excluded(Builder $query, Actor $actor): Builder
     {
-        return CompanyRoles::ownerActs($actor) ? $query : $query->whereRaw('false');
+        return CompanyRoles::ownerActs($actor) ? $query : $query->whereKey([]);
     }
 
     /**

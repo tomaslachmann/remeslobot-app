@@ -196,6 +196,15 @@ it('stejný návrh ve druhém tahu druhou kartu nezaloží, jiný starou kartu n
         'Zapsat fakturační údaje? Komu: Jan Novák, +420 602 111 222. Údaje: Stavby Lipová s.r.o., Lipová 1522/53a, 50002 Hradec Králové, CZ, IČO 08812349, DIČ CZ08812349.'],
 ]);
 
+it('návrh pro jiného člověka jeho čekající kartu nestáhne', function () {
+    People::create($this->scene->company, 'Karel Svoboda', '+420603333444');
+    billingToolCall($this->scene, BILLING_TOOL_INPUT);
+
+    billingToolCall($this->scene, [...BILLING_TOOL_INPUT, 'name' => 'Karel Svoboda']);
+
+    expect(array_column(billingCards($this->scene), 'status'))->toBe(['pending', 'pending']);
+});
+
 it('po opravě se schválí jen nová karta a zapíše opravené údaje', function () {
     billingToolCall($this->scene, BILLING_TOOL_INPUT);
     billingToolCall($this->scene, [...BILLING_TOOL_INPUT, 'dic' => 'CZ08812349']);

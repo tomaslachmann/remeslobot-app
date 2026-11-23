@@ -14,6 +14,7 @@ use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\ComposesSentence;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
+use App\Domain\Rules\RuleVersion;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -59,11 +60,12 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
     /**
      * Co řemeslník potvrdí, dřív než se dohoda zapíše (karta návrhu, #261): ověří druh, rozsah,
      * parametry a větu stejně jako zápis a vrátí kanonickou větu, pro koho dohoda platí (jméno
-     * z databáze) a větu dohody, kterou nahrazuje. Nahradit jde jen platnou dohodu firmy téhož
-     * druhu na stejné úrovni rozsahu, která s novou souvisí ({@see AgreementRelation}); zápis to ověří znovu ({@see RuleRecords::supersede()}).
+     * z databáze), větu dohody, kterou nahrazuje, a věty odporujících dohod, které zápis ukončí ({@see RuleRecords::contradicted()}).
+     * Nahradit jde jen platnou dohodu firmy téhož druhu na stejné úrovni rozsahu, kterou nová nahradit musí
+     * ({@see AgreementRelation::Replaces}); zápis to ověří znovu ({@see RuleRecords::supersede()}) a odporující spočítá znovu.
      * Ve firmě z kontextu.
      *
-     * @return array{sentence: string, scope: string, replaces: ?string}
+     * @return array{sentence: string, scope: string, replaces: ?string, ends: list<string>}
      *
      * @throws Rejection
      * @throws ModelNotFoundException člověk nebo zakázka rozsahu z jiné firmy
@@ -76,13 +78,14 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
             $sameScope = app(RulesInEffect::class)->onScope($draft->kind->name(), $draft->scopeType, $draft->scopeId);
             $replaced = array_find($sameScope, fn (RuleInEffect $rule) => $rule->versionId === strtolower((string) $this->supersedes))
                 ?? throw new Rejection('rule_version_not_current', 'Nahradit jde jen dohodu, která na stejném rozsahu platí a je stejného druhu.');
-            AgreementRelation::requireRelated($draft->kind, $draft->params, $replaced->params);
+            AgreementRelation::requireReplaces($draft->kind, $draft->params, $replaced->params);
         }
 
         return [
             'sentence' => $draft->sentence,
             'scope' => app(ScopeTypes::class)->get($draft->scopeType)->label($draft->scopeId),
             'replaces' => $replaced?->sentence,
+            'ends' => array_map(fn (RuleVersion $version) => $version->canonical_sentence, RuleRecords::contradicted($draft, $this->supersedes)),
         ];
     }
 

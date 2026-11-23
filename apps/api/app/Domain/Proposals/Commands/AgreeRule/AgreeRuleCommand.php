@@ -40,11 +40,14 @@ final readonly class AgreeRuleCommand implements ComposesText
     /** Kód odmítnutí, když člověk nebo zakázka rozsahu ve firmě není: navrhovatel podle něj poradí, jak ID najít. */
     public const string SCOPE_NOT_FOUND = 'rule_scope_not_found';
 
-    /** Karta: věta dohody a pro koho platí. */
-    private const string CARD = 'Mám se tím řídit? „%s“ Platí pro: %s.';
+    /** Karta: věta dohody, co nahradí a ukončí ({@see self::CARD_REPLACES}, {@see self::CARD_ENDS}) a pro koho platí. */
+    private const string CARD = 'Mám se tím řídit? „%s“%s Platí pro: %s.';
 
-    /** Karta nahrazení: věta nové dohody, kterou dohodu ukončí a pro koho platí. */
-    private const string CARD_REPLACES = 'Mám se tím řídit? „%s“ Nahradí dohodu „%s“ Platí pro: %s.';
+    /** Kterou dohodu nová nahradí. */
+    private const string CARD_REPLACES = ' Nahradí dohodu „%s“';
+
+    /** Kterou odporující dohodu zápis ukončí (#260 b3, review #1431 kolo 2 S1). */
+    private const string CARD_ENDS = ' Ukončí dohodu „%s“';
 
     public function __construct(private Actions $actions) {}
 
@@ -61,9 +64,10 @@ final readonly class AgreeRuleCommand implements ComposesText
             return null;
         }
 
-        return $described['replaces'] === null
-            ? sprintf(self::CARD, $described['sentence'], $described['scope'])
-            : sprintf(self::CARD_REPLACES, $described['sentence'], $described['replaces'], $described['scope']);
+        $changes = ($described['replaces'] === null ? '' : sprintf(self::CARD_REPLACES, $described['replaces']))
+            .implode('', array_map(fn (string $sentence) => sprintf(self::CARD_ENDS, $sentence), $described['ends']));
+
+        return sprintf(self::CARD, $described['sentence'], $changes, $described['scope']);
     }
 
     public function validate(array $input, SubjectRef $subject): void
@@ -91,10 +95,11 @@ final readonly class AgreeRuleCommand implements ComposesText
     }
 
     /**
-     * Věta dohody, pro koho platí a kterou dohodu nahrazuje, jak je zapíše {@see AgreeRule}; ve firmě z kontextu.
+     * Věta dohody, pro koho platí, kterou dohodu nahrazuje a které odporující ukončí, jak je zapíše {@see AgreeRule};
+     * ve firmě z kontextu.
      *
      * @param  array<string, mixed>  $input
-     * @return array{sentence: string, scope: string, replaces: ?string}
+     * @return array{sentence: string, scope: string, replaces: ?string, ends: list<string>}
      *
      * @throws Rejection|ModelNotFoundException
      */

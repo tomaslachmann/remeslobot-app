@@ -3,17 +3,21 @@
 namespace App\Domain\Rules\Kinds;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Rules\Internal\RuleRecords;
 
 /**
- * Jak nová dohoda souvisí se starší dohodou téhož druhu na stejném rozsahu (#260 b3, review #1431 S1). Souvisí-li,
- * Bára ji před kartou uvidí a nová ji smí nahradit; nesouvisí-li, platí obě vedle sebe a nahradit ji nesmí.
+ * Jak nová dohoda souvisí se starší dohodou téhož druhu na stejném rozsahu (#260 b3, review #1431 S1 a kolo 2 S1):
+ * kterou Bára musí nahradit, kterou zápis sám ukončí a která platí dál vedle nové (`null`).
  */
 enum AgreementRelation
 {
-    /** Obě platit nemůžou: u druhu, který se nesčítá, ji nová nahradit musí. */
+    /** Obě platit nemůžou: u druhu, který se nesčítá, ji nová nahradit musí (`supersedes`). */
     case Replaces;
 
-    /** Obě platit můžou, ale jedna druhé odporuje: Bára ji ukáže a nová ji nahradit smí. */
+    /**
+     * Nová starší odporuje a ta by dál jen visela jako platná, ačkoli nic nerozhoduje: karta ji ukáže a zápis ji ukončí
+     * ({@see RuleRecords::contradicted()}); není to volba modelu.
+     */
     case Contradicts;
 
     /**
@@ -28,17 +32,17 @@ enum AgreementRelation
     }
 
     /**
-     * Nahrazení dohody, která s novou nesouvisí, odmítne.
+     * Nahrazení (`supersedes`) dohody, kterou nová nemusí nahradit, odmítne: odporující ukončí zápis sám, ostatní platí vedle.
      *
      * @param  array<string, mixed>  $new
      * @param  array<string, mixed>  $old
      *
      * @throws Rejection `supersede_unrelated`
      */
-    public static function requireRelated(RuleKind $kind, array $new, array $old): void
+    public static function requireReplaces(RuleKind $kind, array $new, array $old): void
     {
-        if (self::between($kind, $new, $old) === null) {
-            throw new Rejection('supersede_unrelated', 'Tahle dohoda s novou nesouvisí a platí dál vedle ní, nahradit ji nejde.');
+        if (self::between($kind, $new, $old) !== self::Replaces) {
+            throw new Rejection('supersede_unrelated', 'Nahradit jde jen dohodu téže oblasti; odporující dohodu ukončí karta sama, ostatní platí vedle nové.');
         }
     }
 }

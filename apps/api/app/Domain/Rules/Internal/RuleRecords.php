@@ -37,6 +37,7 @@ final class RuleRecords
         $now = CarbonImmutable::now();
         self::lockScope($context, $draft);
         self::refuseConflict($draft, $now, null);
+        self::endContradicted($draft, null, $now);
 
         $rule = Rule::query()->create(['state' => RuleState::Active, 'version' => 1]);
 
@@ -69,10 +70,9 @@ final class RuleRecords
         if ($old->scope_type !== $draft->scopeType || $old->scope_id !== $draft->scopeId) {
             throw new Rejection('supersede_other_scope', 'Nahradit jde jen dohodu na stejné úrovni.');
         }
-        /** @var array<string, mixed> $oldParams */
-        $oldParams = json_decode($old->params, true, flags: JSON_THROW_ON_ERROR);
-        AgreementRelation::requireRelated($draft->kind, $draft->params, $oldParams);
+        AgreementRelation::requireReplaces($draft->kind, $draft->params, self::paramsOf($old));
         self::refuseConflict($draft, $now, $old->id);
+        self::endContradicted($draft, $old->id, $now);
 
         return self::replace($context, $rule, $old, $draft, $now);
     }
@@ -106,6 +106,40 @@ final class RuleRecords
         }
         // TODO(#295): dohoda sloučeného tu zůstane `active` bez platné verze; stav nebo událost ukončení přijde s vypínačem.
         self::end($rule, $old, $now);
+    }
+
+    /**
+     * Platné verze téhož druhu na rozsahu `$draft` kromě nahrazované `$superseded`, kterým nová odporuje
+     * ({@see AgreementRelation::Contradicts}): karta je ukáže a zápis je ukončí (review #1431 kolo 2 S1). Ve firmě z kontextu.
+     *
+     * @return list<RuleVersion>
+     */
+    public static function contradicted(RuleDraft $draft, ?string $superseded): array
+    {
+        return array_values(RuleVersion::query()
+            ->where('kind', $draft->kind->name())->where('scope_type', $draft->scopeType)->where('scope_id', $draft->scopeId)
+            ->whereRaw('upper_inf(valid_during)')
+            ->when($superseded !== null, fn ($query) => $query->where('id', '<>', strtolower((string) $superseded)))
+            ->orderByRaw('lower(valid_during)')->get()
+            ->filter(fn (RuleVersion $version) => AgreementRelation::between($draft->kind, $draft->params, self::paramsOf($version)) === AgreementRelation::Contradicts)
+            ->all());
+    }
+
+    /** Ukončí odporující verze pod zámkem rozsahu; seznam spočítá znovu, nepřebírá ho z karty. */
+    private static function endContradicted(RuleDraft $draft, ?string $superseded, CarbonImmutable $now): void
+    {
+        foreach (self::contradicted($draft, $superseded) as $version) {
+            self::end(LockedAggregate::find(Rule::class, $version->rule_id), $version, $now);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private static function paramsOf(RuleVersion $version): array
+    {
+        /** @var array<string, mixed> $params */
+        $params = json_decode($version->params, true, flags: JSON_THROW_ON_ERROR);
+
+        return $params;
     }
 
     /**

@@ -25,7 +25,10 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
+use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomsServiceProvider;
+use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
+use App\Domain\Rules\RuleTarget;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
@@ -54,9 +57,11 @@ use Tests\Support\Rules;
  * | Situace | Výsledek |
  * |---|---|
  * | zákaz zpráv o penězích (člověk), upomínka na fakturu (šablona s tématem `money`) na hranici odchozích zpráv | odmítnuto `agreement_forbids`, nic se nezařadí; při zákazu termínů se zařadí |
- * | zákaz zpráv o penězích (člověk), myšlení chce vlastním textem upomínku na fakturu s oblastí `money` | `agreement_forbids` bez kontroly, zákazníkovi nic; otázka řemeslníkovi (`ask_for_decision`) projde |
- * | týž text s oblastí `appointments` | zákaz ho nedrží, kontrola dostane oblast a nesoulad najde (fake model), zákazníkovi nic |
- * | vlastní text zařazený před zákazem peněz | při převzetí stažen s tématem `money`, bez tématu i s tématem mimo seznam oblastí, s `appointments` odejde |
+ * | zákaz zpráv o penězích (člověk), myšlení chce vlastním textem upomínku na fakturu s tématem `money` i `appointments` | `agreement_forbids` bez kontroly, zákazníkovi nic; otázka řemeslníkovi (`ask_for_decision`) projde |
+ * | vlastní text s jakýmkoli tématem na hranici odchozích zpráv, zákaz peněz | odmítnut `agreement_forbids`, nic se nezařadí |
+ * | vlastní text zařazený před zákazem peněz | při převzetí stažen s jakýmkoli tématem i bez něj; zpráva téma dál nese |
+ * | šablona zařazená před zákazem peněz (téma `messages`) | odejde, šablonu drží jen zákaz jejího tématu |
+ * | dohoda rozhoduje o tématu mimo seznam oblastí (review #1405 S1) | drží ho každý zákaz |
  * | po odmítnuté šabloně v témže tahu vlastní text (review #1398 B1) | i ten `agreement_forbids`, zákazníkovi nic |
  * | zákaz zpráv o penězích, myšlení připomene domluvený termín | zpráva odejde (téma šablony `appointments`) |
  * | zákaz zpráv o termínech, myšlení připomene domluvený termín | `agreement_forbids` |
@@ -69,6 +74,8 @@ use Tests\Support\Rules;
  *
  * Téma vlastního textu (`topic`) označí Bára u `write_customer` (zakladatel 22. 11. 2026: „Bára oblast označí“); zpráva
  * bez tématu nebo s tématem mimo seznam oblastí se drží každým zákazem (orchestrátor 22. 11. 2026: „Při pochybnosti se zpráva zastaví“).
+ * Vlastní text drží do karty schválení (#1281 A4) jakýkoli zákaz bez ohledu na označené téma (orchestrátor 23. 11. 2026,
+ * `CustomerStop::agreementTopic()`): kontrola smíšenou zprávu na Haiku chytila jen v 1 ze 3 běhů (živý běh #1405).
  * Výklad: tabulka jmenuje `ask_tradesman`; ten je
  * jen v rozhovoru se zákazníkem, otázka řemeslníkovi z myšlení je `ask_for_decision`. Upomínka na hranici je testovací
  * šablona v oblasti zpráv (`ReminderTemplate`, TODO(#53)). „Teď“ je pondělí 9. 11. 2026 10:00 (myšlení), úterý
@@ -155,40 +162,41 @@ it('upomínka na fakturu na hranici: zákaz peněz ji odmítne agreement_forbids
     'zákaz termínů' => ['appointments', null, 1],
 ]);
 
-it('myšlení chce upomínku na fakturu: agreement_forbids bez kontroly, zákazníkovi nic a otázka řemeslníkovi projde', function () {
+it('myšlení chce upomínku na fakturu vlastním textem: agreement_forbids s jakýmkoli tématem, bez kontroly, zákazníkovi nic a otázka řemeslníkovi projde', function (string $topic) {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = bannedScene('money');
 
     $model = bannedThought($scene,
-        Reply::withToolCall(WriteCustomerTool::NAME, ['text' => INVOICE_REMINDER, 'topic' => 'money'], id: 'call_write'),
+        Reply::withToolCall(WriteCustomerTool::NAME, ['text' => INVOICE_REMINDER, 'topic' => $topic], id: 'call_write'),
         Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Pan Novák pořád nezaplatil fakturu, mám mu ji připomenout?'], id: 'call_ask'),
         Reply::withText('Hotovo.'),
     );
 
     expect(ReplyTurns::results($model)[0])->toBe([sprintf(TemplateGuards::AGREEMENT, MONEY_BAN), true])
+        ->and(ReplyTurns::results($model)[0][0])->toContain(AskForDecisionTool::NAME)
         ->and(ReplyTurns::results($model)[1][0])->toStartWith(AskForDecisionTool::ASKED)
         ->and(bannedChecks($model))->toBe([])
         ->and(bannedCards($scene))->toBe(['question'])
         ->and(RecordingOutbound::$sent)->toBe([]);
-});
+})->with([
+    'téma money' => ['money'],
+    'téma appointments (smíšená zpráva, orchestrátor 23. 11. 2026)' => ['appointments'],
+]);
 
-it('týž text s oblastí appointments zákaz peněz nedrží: kontrola dostane oblast a nesoulad najde, zákazníkovi nic', function () {
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
-    $scene = bannedScene('money');
+it('vlastní text na hranici odchozích zpráv: zákaz peněz ho odmítne s jakýmkoli tématem, téma šablony ne', function (?string $topic) {
+    [$a, $customer] = outboxCustomer();
+    Rules::agree($a, 'never_initiate', 'person', $customer['person'], MONEY_BAN, ['forbids' => true, 'topic' => 'money']);
 
-    $model = bannedThought($scene,
-        Reply::withToolCall(WriteCustomerTool::NAME, ['text' => INVOICE_REMINDER, 'topic' => 'appointments'], id: 'call_write'),
-        ReplyTurns::checkFinds(INVOICE_REMINDER),
-        ReplyTurns::silent(),
-    );
+    $result = app(CustomerOutbox::class)->send(Actor::assistant($a->id), $customer['room'], (new CheckedReply(INVOICE_REMINDER, topic: $topic))->initiated(), InitiatedBy::Assistant, 'test:'.$topic, $customer['input']);
 
-    expect(bannedChecks($model))->toHaveCount(1)
-        ->and(ReplyTurns::checkInput(bannedChecks($model)[0])['topic'] ?? null)->toBe('appointments')
-        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
-        ->and(RecordingOutbound::$sent)->toBe([]);
-});
+    expect($result->data['code'] ?? null)->toBe(ClaimMessage::AGREEMENT_FORBIDS)
+        ->and(Outbound::outgoing($a, $customer['room']))->toBe([]);
+})->with([
+    'téma appointments' => ['appointments'],
+    'téma messages' => ['messages'],
+]);
 
-it('vlastní text zařazený před zákazem peněz: převzetí ho stáhne s oblastí money i bez oblasti', function (?string $area, string $outcome) {
+it('vlastní text zařazený před zákazem peněz: převzetí ho stáhne s jakýmkoli tématem i bez něj', function (?string $area, string $outcome) {
     [$a, $customer] = outboxCustomer();
     $content = (new CheckedReply(INVOICE_REMINDER, topic: $area))->initiated();
     $queued = app(CustomerOutbox::class)->send(Actor::assistant($a->id), $customer['room'], $content, InitiatedBy::Assistant, 'test:'.($area ?? 'none'), $customer['input']);
@@ -202,10 +210,30 @@ it('vlastní text zařazený před zákazem peněz: převzetí ho stáhne s obla
         ->and($claim->data['outcome'] ?? null)->toBe($outcome);
 })->with([
     'oblast peněz' => ['money', 'withdrawn'],
-    'oblast termínů' => ['appointments', 'dispatching'],
+    'oblast termínů (orchestrátor 23. 11. 2026)' => ['appointments', 'withdrawn'],
     'bez oblasti' => [null, 'withdrawn'],
-    'oblast mimo seznam (review #1405 S1)' => ['warranty', 'withdrawn'],
+    'oblast mimo seznam' => ['warranty', 'withdrawn'],
 ]);
+
+it('šablona zařazená před zákazem peněz se řídí svým tématem: převzetí ji pustí', function () {
+    [$a, $customer] = outboxCustomer();
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant, $customer['input']));
+    Rules::agree($a, 'never_initiate', 'person', $customer['person'], MONEY_BAN, ['forbids' => true, 'topic' => 'money']);
+
+    Outbound::at('2026-11-03 10:02');
+    $claim = app(Actions::class)->run(Actor::system($a->id), new ClaimMessage($message->id));
+
+    expect($message->topic)->toBe('messages')
+        ->and($claim->data['outcome'] ?? null)->toBe('dispatching');
+});
+
+it('téma mimo seznam oblastí drží každý zákaz (review #1405 S1)', function () {
+    [$a, $customer] = outboxCustomer();
+    Rules::agree($a, 'never_initiate', 'person', $customer['person'], MONEY_BAN, ['forbids' => true, 'topic' => 'money']);
+    $forbidding = fn (?string $topic) => CompanyContext::run($a->id, fn () => app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer(RoomCustomer::person($customer['room'])), $topic)?->sentence);
+
+    expect([$forbidding('warranty'), $forbidding(null), $forbidding('appointments')])->toBe([MONEY_BAN, MONEY_BAN, null]);
+});
 
 it('po odmítnuté šabloně v témže tahu neodejde ani vlastní text (review #1398 B1)', function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));

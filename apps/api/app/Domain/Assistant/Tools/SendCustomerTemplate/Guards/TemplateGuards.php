@@ -51,7 +51,7 @@ final readonly class TemplateGuards
     public const string REFUSED = 'Tenhle zákazník si nepřeje, aby se mu firma sama ozývala (zákaz kontaktu): z přemýšlení mu nic nepíšeš. Řemeslníkovi se ozvi otázkou nebo oznámením, nebo mlč.';
 
     /** TODO(#746): nový text pro model bez evalu. */
-    public const string AGREEMENT = 'S řemeslníkem máš dohodu „%s“, takže tomuhle zákazníkovi tuhle zprávu sama nezahajuješ (agreement_forbids): nic neodešlo. Řemeslníkovi se ozvi otázkou nebo oznámením, nebo mlč.';
+    public const string AGREEMENT = 'S řemeslníkem máš dohodu „%s“, takže tomuhle zákazníkovi tuhle zprávu sama nezahajuješ (agreement_forbids): nic neodešlo. Řemeslníkovi se ozvi otázkou (ask_for_decision) nebo oznámením, nebo mlč.';
 
     public const string OVER_CAP = 'Útrata firmy dnes přešla tvrdý strop: zákazníkovi z přemýšlení nic nepíšeš. Řemeslníkovi se ozvi otázkou nebo oznámením, nebo mlč.';
 

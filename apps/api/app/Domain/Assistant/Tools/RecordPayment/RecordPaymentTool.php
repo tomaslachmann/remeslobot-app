@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\RecordPayment;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Rejection;
+use App\Domain\Ai\Tool;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\JobPerson;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
+use App\Domain\Proposals\Types\CommandCall;
+use App\Support\Tenancy\CompanyContext;
+
+/**
+ * Řemeslník řekl, že dostal zaplaceno: `record_payment(job_id, document_number, amount)` (#52 část B). Kdo a kolik,
+ * pozná model (ADR 0041); kód najde doklad k úhradě zakázky ({@see PaymentTarget}) a zapíše platbu akcí
+ * {@see RecordManualPayment}, nebo ji bez povolení oblasti peníze navrhne kartou {@see RecordPaymentCommand}.
+ * Okamžik i klíč platby jsou ze zprávy řemeslníka, takže totéž řečené jednou se zapíše jednou.
+ *
+ * Rozhodnutí zakladatele 23. 11. 2026 (#52): platbu vyšší než zbytek Bára nezapíše a zeptá se zpět; platba vždy
+ * patří k dokladu, bez něj Bára nabídne připravit fakturu nebo zálohovou fakturu. Jen v režimu řemeslník; finance
+ * mění jen vlastník a člena odmítne akce sama.
+ */
+final readonly class RecordPaymentTool implements TurnTool
+{
+    public const string NAME = 'record_payment';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    private const string DESCRIPTION = 'Zapíše platbu, když ti řemeslník řekl, že od zákazníka dostal zaplaceno (celý doklad, nebo část). '
+        .'Platba vždy patří k vystavenému dokladu zakázky; částku ber jen z toho, co řekl řemeslník, nic nedopočítávej. '
+        .'Bez povolení se platba nezapíše hned: řemeslník ji potvrdí na kartě.';
+
+    private const string SCHEMA = '{"type":"object","properties":{'
+        .'"job_id":{"type":"string","description":"ID zakázky, ke které platba patří (z výsledku hledání nebo kontextu)."},'
+        .'"document_number":{"type":["string","null"],"maxLength":20,"description":"Číslo dokladu, když má zakázka víc dokladů k úhradě; jinak null."},'
+        .'"amount":{"type":["integer","null"],"minimum":1,"description":"Zaplacená částka v haléřích (1 000 Kč = 100000), jak ji řekl řemeslník. null = zaplatil celý zbytek dokladu."}'
+        .'},"required":["job_id","document_number","amount"]}';
+
+    private const string RECORDED = 'Platba je zapsaná. %s';
+
+    public function __construct(private Actions $actions, private RecordPaymentCommand $command) {}
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function definition(): Tool
+    {
+        return new Tool(self::NAME, self::DESCRIPTION, self::SCHEMA);
+    }
+
+    public function riskType(): string
+    {
+        return RecordManualPayment::class;
+    }
+
+    public function person(ToolCall $call, AssistantTurn $turn): ?string
+    {
+        return JobPerson::ofJob($call, $turn);
+    }
+
+    public function modes(): array
+    {
+        return [AssistantMode::Tradesman];
+    }
+
+    /** Karta platby z ověřeného vstupu; druhou kartu téže zprávy, dokladu a částky nezaloží. */
+    public function defer(ToolCall $call, ToolRun $run): Deferral|ToolOutcome
+    {
+        return CompanyContext::run($run->turn->companyId, function () use ($call, $run): Deferral|ToolOutcome {
+            $input = PaymentTarget::input($call, $run);
+            if ($input instanceof ToolOutcome) {
+                return $input;
+            }
+            $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
+            if (PaymentTarget::proposed($input, $subject)) {
+                return new ToolOutcome(ProposeDecision::PENDING);
+            }
+
+            return new Deferral($subject, (string) $this->command->text($input), new CommandCall(RecordPaymentCommand::NAME, $input));
+        });
+    }
+
+    /** Zápis s povolením: klíč akce je ze zprávy, takže opakované volání z téže zprávy platbu nezdvojí. */
+    public function run(ToolCall $call, ToolRun $run): ToolOutcome
+    {
+        $input = CompanyContext::run($run->turn->companyId, fn () => PaymentTarget::input($call, $run));
+        if ($input instanceof ToolOutcome) {
+            return $input;
+        }
+        $result = $this->actions->run($run->actor(), new RecordManualPayment($input['document_id'], $input['amount'], $input['told_at']), RecordPaymentCommand::key($input));
+        if (! $result->ok()) {
+            return ToolOutcome::fromAction($result, PaymentTarget::refusal(new Rejection($result->rejectionCode('rejected'), (string) $result->reason, $result->data)));
+        }
+
+        return ToolOutcome::fromAction($result, sprintf(self::RECORDED, PaymentTarget::recorded($result->data)));
+    }
+}

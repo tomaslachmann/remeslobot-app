@@ -61,20 +61,7 @@ final readonly class RecordManualPayment implements Action, ConcernsCustomer, Co
         }
         $toldAt = $this->toldAt();
         $document = LockedAggregate::find(Document::class, $this->documentId);
-        if ($document->state !== Document::ISSUED) {
-            throw new Rejection('document_not_issued', 'Platbu jde přiřadit jen k vystavenému dokladu.');
-        }
-        $outstanding = DocumentBilling::outstanding($document);
-        if ($outstanding <= 0) {
-            throw new Rejection('nothing_to_pay', 'Na dokladu už nic k úhradě nezbývá.');
-        }
-        $amount = $this->amount ?? $outstanding;
-        if ($amount <= 0) {
-            throw new Rejection('invalid_payment_amount', 'Zaplacená částka musí být kladná.');
-        }
-        if ($amount > $outstanding) {
-            throw new Rejection('allocation_exceeds_document', 'Platba je vyšší, než kolik na dokladu zbývá zaplatit.', ['outstanding' => $outstanding]);
-        }
+        $amount = self::allocatable($document, $this->amount);
 
         $paymentId = (string) Str::uuid7();
         $company = Company::current();
@@ -107,6 +94,32 @@ final readonly class RecordManualPayment implements Action, ConcernsCustomer, Co
             'outstanding' => DocumentBilling::outstanding($document),
             'billing_state' => DocumentBilling::state($document, $company->today())->value,
         ];
+    }
+
+    /**
+     * Kolik jde na doklad zapsat: `$amount`, nebo bez něj celý zbytek k úhradě. Jediné místo těch pravidel pro akci
+     * i pro kartu návrhu (`RecordPaymentCommand`), ať karta nečeká na platbu, kterou akce odmítne.
+     *
+     * @throws Rejection `document_not_issued`, `nothing_to_pay`, `invalid_payment_amount`, `allocation_exceeds_document` (se zbytkem v datech)
+     */
+    public static function allocatable(Document $document, ?int $amount): int
+    {
+        if ($document->state !== Document::ISSUED) {
+            throw new Rejection('document_not_issued', 'Platbu jde přiřadit jen k vystavenému dokladu.');
+        }
+        $outstanding = DocumentBilling::outstanding($document);
+        if ($outstanding <= 0) {
+            throw new Rejection('nothing_to_pay', 'Na dokladu už nic k úhradě nezbývá.');
+        }
+        $amount ??= $outstanding;
+        if ($amount <= 0) {
+            throw new Rejection('invalid_payment_amount', 'Zaplacená částka musí být kladná.');
+        }
+        if ($amount > $outstanding) {
+            throw new Rejection('allocation_exceeds_document', 'Platba je vyšší, než kolik na dokladu zbývá zaplatit.', ['outstanding' => $outstanding]);
+        }
+
+        return $amount;
     }
 
     /**

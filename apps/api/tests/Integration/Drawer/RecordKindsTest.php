@@ -121,25 +121,25 @@ it('adresa druhu, který registr nezná, je odmítnutí s povolenými druhy a ni
 
     $rejection = null;
     try {
-        $read('invoices/'.Str::uuid7())();
+        $read('warranties/'.Str::uuid7())();
     } catch (Rejection $e) {
         $rejection = $e;
     }
 
     expect($rejection?->reasonCode)->toBe('unknown_record_kind')
-        ->and($rejection?->getMessage())->toContain('invoices', 'Povolené druhy: '.implode(', ', $kinds->names()).'.')
+        ->and($rejection?->getMessage())->toContain('warranties', 'Povolené druhy: '.implode(', ', $kinds->names()).'.')
         ->and($rejection?->data)->toBe(['kinds' => $kinds->names()]);
 
     foreach (['summed', 'summed/123', 'Summed/'.Str::uuid7(), 'summed/'.Str::uuid7().'/x'] as $malformed) {
         expect($read($malformed))->toThrow(Rejection::class, 'druh/uuid');
     }
 
-    expect(fn () => $kinds->query('invoices'))->toThrow(Rejection::class, 'Povolené druhy: ')
+    expect(fn () => $kinds->query('warranties'))->toThrow(Rejection::class, 'Povolené druhy: ')
         ->and(SummedRecordKind::$reads)->toBe(0);
 });
 
 it('registr bez druhů neslibuje povolené druhy', function () {
-    expect(fn () => (new RecordKinds([]))->query('invoices'))->toThrow(Rejection::class, 'Žádné druhy záznamů zatím nejsou.');
+    expect(fn () => (new RecordKinds([]))->query('warranties'))->toThrow(Rejection::class, 'Žádné druhy záznamů zatím nejsou.');
 });
 
 it('pevnou hranici druhu přidá registr: vyřazený záznam se nenajde, nevypíše ani nepřečte', function () {
@@ -176,7 +176,7 @@ it('řádek podle adresy je řádek z výpisu; vyřazený ani neexistující zá
         ->and($row($listed->address->toString())?->title)->toBe('Jan Dvořák')
         ->and($row("summed/{$hidden}"))->toBeNull()
         ->and($row('summed/'.Str::uuid7()))->toBeNull()
-        ->and(fn () => $row('invoices/'.Str::uuid7()))->toThrow(Rejection::class, 'Povolené druhy: ')
+        ->and(fn () => $row('warranties/'.Str::uuid7()))->toThrow(Rejection::class, 'Povolené druhy: ')
         ->and(fn () => $row('summed/123'))->toThrow(Rejection::class, 'druh/uuid');
 });
 

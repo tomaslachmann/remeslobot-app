@@ -158,7 +158,7 @@ it('druh bez míry se nesčítá, neznámá míra říká, co sčítat jde, a ni
         ->and($unknown?->reasonCode)->toBe('unknown_measure')
         ->and($unknown?->getMessage())->toContain('součet invoiced nemá', 'Sčítat jde: owed.')
         ->and($unknown?->data)->toBe(['kind' => SummedRecordKind::NAME, 'measures' => [SummedRecordKind::OWED]])
-        ->and($total('invoices', SummedRecordKind::OWED)?->reasonCode)->toBe('unknown_record_kind')
+        ->and($total('warranties', SummedRecordKind::OWED)?->reasonCode)->toBe('unknown_record_kind')
         ->and($total(SummedRecordKind::NAME, SummedRecordKind::OWED, ['status' => 'open'])?->reasonCode)->toBe('invalid_record_filter')
         ->and($total(SummedRecordKind::NAME, SummedRecordKind::OWED, ['from' => 'letos'])?->reasonCode)->toBe('invalid_record_filter')
         ->and(SummedRecordKind::$sourced)->toBe(0);

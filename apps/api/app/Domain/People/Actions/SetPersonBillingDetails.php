@@ -26,7 +26,7 @@ use App\Domain\People\PersonCustomer;
  * Zákazník je nemění v portálu ani v rozhovoru ({@see CustomerNever}). Otevřená hrana: jestli je smí
  * opravit zákazník sám, zatím nikdo nerozhodl.
  *
- * TODO(#48): krok 4 (Bára se doptá, firmu dohledá v ARES) tuto akci zavolá z nástroje Báry.
+ * Bára ji navrhuje nástrojem `propose_billing_details` (#48 krok 4b) kartou s příkazem `set_person_billing_details`.
  * Vstup příkazu (`action_invocations.input`) nese název, adresu, IČO a DIČ, proto akce nese {@see ForgettableInput}.
  * TODO(#296): výmaz člověka ho vyprázdní přes `InvocationInput` (modul výmazu zatím není).
  */

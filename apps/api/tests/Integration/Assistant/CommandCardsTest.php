@@ -1,0 +1,110 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\CommandCards;
+use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Proposals\Commands\MergePersons\MergePersonsCommand;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\TurnKey;
+use App\Domain\Proposals\Types\CommandCall;
+use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\People;
+
+/*
+ * Společná kostra nástrojů `propose_*` (review #1424 S1): karta z nástroje ve firmě tahu, obnovený tah druhou kartu
+ * nezaloží, čekající karty téhož příkazu najde `pending()` a karty, které nová nahrazuje, se stáhnou dřív, než
+ * nová vznikne. Příkaz je tu sloučení lidí jen jako platný příkaz karty; jeho pravidla testuje `ProposePersonMergeTest`.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    TradesmanTurns::install();
+    $this->scene = Appointments::scene();
+    $this->novak = People::create($this->scene->company, 'Jan Novák', '+420602111222');
+    $this->svoboda = People::create($this->scene->company, 'Karel Svoboda', '+420603333444');
+    Turns::drainEvents();
+});
+
+afterEach(fn () => Turns::repairInserts());
+
+/** Volání v rozhovoru řemeslníka scény; `$step` odliší volání různých tahů. */
+function cardsRun(Appointments $scene, int $step): ToolRun
+{
+    $turn = new AssistantTurn('01a20000-0000-7000-8000-00000000000'.$step, $scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+
+    return new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($scene->company->id, $scene->workerId));
+}
+
+/** Karta sloučení `$from` do `$into` na subjektu tahu; text karty skládá příkaz. */
+function mergeCard(ToolRun $run, string $from, string $into): Closure
+{
+    return function () use ($run, $from, $into): Deferral {
+        $input = ['from_person_id' => $from, 'into_person_id' => $into];
+
+        return new Deferral(app(TurnSubjects::class)->proposalSubjectOf($run->turn), (string) app(MergePersonsCommand::class)->text($input), new CommandCall(MergePersonsCommand::NAME, $input));
+    };
+}
+
+/** Čekající karty sloučení na subjektu tahu se zákazníkem scény (to, co nová karta nahrazuje). */
+function pendingMerges(Appointments $scene): Closure
+{
+    return fn (Deferral $card): Collection => CommandCards::pending($card->subject, MergePersonsCommand::NAME, ['from_person_id' => [$scene->customerId]]);
+}
+
+/** @return list<array{into: string, status: string}> karty sloučení firmy v pořadí vzniku */
+function mergeCardStates(Appointments $scene): array
+{
+    return CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('payload->command->type', MergePersonsCommand::NAME)->orderBy('created_at')->get()
+        ->map(fn (Proposal $card) => ['into' => $card->payload['command']['input']['into_person_id'], 'status' => $card->status->value])->all());
+}
+
+it('nová karta nahradí čekající kartu téhož příkazu: stará se stáhne, čeká jen nová', function () {
+    $cards = app(CommandCards::class);
+    $first = cardsRun($this->scene, 1);
+    $cards->raise(new ToolCall('call_a', 'propose_test', '{}'), $first, mergeCard($first, $this->scene->customerId, $this->novak), 'Nešlo to');
+    $second = cardsRun($this->scene, 2);
+
+    $outcome = $cards->raise(new ToolCall('call_b', 'propose_test', '{}'), $second, mergeCard($second, $this->scene->customerId, $this->svoboda), 'Nešlo to', pendingMerges($this->scene));
+
+    expect([$outcome->text, $outcome->isError])->toBe([ProposeDecision::PENDING, false])
+        ->and(mergeCardStates($this->scene))->toBe([['into' => $this->novak, 'status' => 'withdrawn'], ['into' => $this->svoboda, 'status' => 'pending']]);
+});
+
+it('obnovené volání vrátí uloženou kartu a nic dalšího nestáhne ani nezaloží', function () {
+    $cards = app(CommandCards::class);
+    $run = cardsRun($this->scene, 1);
+    $call = new ToolCall('call_a', 'propose_test', '{}');
+
+    $first = $cards->raise($call, $run, mergeCard($run, $this->scene->customerId, $this->novak), 'Nešlo to', pendingMerges($this->scene));
+    $again = $cards->raise($call, $run, fn () => throw new LogicException('Obnovený tah kartu znovu neskládá.'), 'Nešlo to', pendingMerges($this->scene));
+
+    expect([$again->text, $again->proposalId])->toBe([$first->text, $first->proposalId])
+        ->and(mergeCardStates($this->scene))->toBe([['into' => $this->novak, 'status' => 'pending']]);
+});
+
+it('když nástroj kartu nesloží, nic se nestáhne a výsledek jde modelu beze změny', function () {
+    $cards = app(CommandCards::class);
+    $first = cardsRun($this->scene, 1);
+    $cards->raise(new ToolCall('call_a', 'propose_test', '{}'), $first, mergeCard($first, $this->scene->customerId, $this->novak), 'Nešlo to');
+
+    $outcome = $cards->raise(new ToolCall('call_b', 'propose_test', '{}'), cardsRun($this->scene, 2), fn () => ToolOutcome::error('Nic se nenavrhlo.'), 'Nešlo to', pendingMerges($this->scene));
+
+    expect([$outcome->text, $outcome->isError])->toBe(['Nic se nenavrhlo.', true])
+        ->and(mergeCardStates($this->scene))->toBe([['into' => $this->novak, 'status' => 'pending']]);
+});

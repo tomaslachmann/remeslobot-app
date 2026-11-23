@@ -56,7 +56,9 @@ interface OutboundContent
      * (`proposal_id`, `approved_by`), kdo ji napsal (`author_user_id`, řemeslník sám), nebo nic (text z tahu pod klíčem zprávy).
      * Odpověď parťáka nese i svá tvrzení (`claims`, #793): podle nich kód pozná, co zákazník slyšel.
      *
-     * @return array{template?: string, proposal_id?: string, approved_by?: string, author_user_id?: string, claims?: list<array<string, mixed>>}
+     * Vlastní text zahajovaný parťákem nese oblast, kterou označila Bára (`topic`, #260).
+     *
+     * @return array{template?: string, proposal_id?: string, approved_by?: string, author_user_id?: string, claims?: list<array<string, mixed>>, topic?: string}
      */
     public function references(): array;
 }

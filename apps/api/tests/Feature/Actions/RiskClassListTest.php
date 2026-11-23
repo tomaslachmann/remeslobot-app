@@ -152,6 +152,8 @@ function approvedActionClasses(): array
         'App\Domain\People\Actions\ResolveSender' => $people,
         // Zákaz kontaktu (#1038): přání zákazníka o něm samém, nic ven nepošle, řemeslníkovi nic nebere.
         'App\Domain\People\Actions\SetContactRefusal' => $free,
+        // Fakturační údaje člověka (#48, koordinátor 23. 11. 2026): zapisuje řemeslník, Bára jen s potvrzením, zákazník nikdy.
+        'App\Domain\People\Actions\SetPersonBillingDetails' => $settings,
         // Mluvím jen já (#182): mění samostatnost parťáka, parťák ji jen navrhne.
         'App\Domain\People\Actions\SetReplyMode' => $always,
         // Ceník (#25): přidání je nepotvrzené, bez dopadu ven; potvrzení a změna ceny jsou změna ceníku s podpisem.

@@ -42,11 +42,12 @@ it('dá golden QR platbu bezhotovostní faktury se stejnou částkou a VS jako d
     'neplátce' => ['non-payer', false, 'SPD*1.0*ACC:CZ6508000000192000145399*AM:7000.00*CC:CZK*DT:20261119*MSG:2026000001*X-VS:2026000001'],
 ]);
 
-// Doklad § 92e se bez DIČ odběratele nevystaví (TODO(#48)), proto z dokladu v paměti ({@see GoldenDocuments::inMemory()}).
+// Doklad § 92e se bez DIČ odběratele nevystaví, proto odběratel s fakturačními údaji firmy.
 it('dá golden QR platbu dokladu § 92e se stejnou částkou a VS jako jeho ISDOC', function () {
-    $this->travelTo(GoldenDocuments::ISSUED_AT);
     $company = GoldenDocuments::company(true);
-    $document = GoldenDocuments::inMemory($company, GoldenTotals::all()['reverse-charge-92e']['input']);
+    $id = DocumentDrafts::create($company);
+    GoldenDocuments::billedBuyer($company, $id);
+    $document = GoldenDocuments::issue($company, $id, GoldenTotals::all()['reverse-charge-92e']['input']);
     $isdoc = simplexml_load_string(CompanyContext::run($company->id, fn () => IsdocWriter::write($document)));
     $qr = 'SPD*1.0*ACC:CZ6508000000192000145399*AM:7000.00*CC:CZK*DT:20261119*MSG:2026000001*X-VS:2026000001';
 

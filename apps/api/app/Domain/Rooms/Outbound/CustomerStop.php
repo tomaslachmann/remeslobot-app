@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
@@ -62,8 +63,8 @@ final readonly class CustomerStop
     }
 
     /**
-     * Dohoda „nikdy nezahajuj“ pro zákazníka místnosti (#260). Týká se jen zprávy, kterou parťák zahajuje: té, kterou
-     * počítá strop zahajovaných zpráv ({@see MessageOrigin::countsTowardLimit()}); odpověď, předání a zprávu řemeslníka
+     * Dohoda „nikdy nezahajuj“ pro zákazníka místnosti (#260). Týká se jen zprávy s původem, který dohoda drží
+     * ({@see MessageOrigin::stoppedByAgreement()}): té, kterou parťák zahajuje; odpověď, předání a zprávu řemeslníka
      * nedrží. `$topic` je téma zprávy, jméno oblasti ({@see TemplateArea}), které se zpráva týká: téma šablony
      * ({@see self::topicOf()}), nebo téma, které u vlastního textu označila Bára (zakladatel 22. 11. 2026: „Bára oblast
      * označí“). Zprávu bez známého tématu (`null` nebo oblast mimo seznam: vlastní text bez označení, šablona bez tématu,
@@ -74,7 +75,7 @@ final readonly class CustomerStop
      */
     public static function agreement(string $roomId, MessageOrigin $origin, ?string $topic): ?self
     {
-        if (! $origin->countsTowardLimit()) {
+        if (! $origin->stoppedByAgreement()) {
             return null;
         }
         $forbidding = app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer(RoomCustomer::person($roomId)), $topic);
@@ -90,7 +91,7 @@ final readonly class CustomerStop
     {
         $topic = $template === null ? null : app(MessageTemplates::class)->find($template)?->topic();
 
-        return $topic === null ? null : (new $topic)->name();
+        return $topic === null ? null : app(TemplateAreas::class)->ofClass($topic)?->name();
     }
 
     /** @throws ModelNotFoundException */

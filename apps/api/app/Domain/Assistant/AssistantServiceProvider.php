@@ -86,8 +86,8 @@ use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnTrigger;
 use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchTurnSubject;
 use App\Domain\Assistant\Subjects\Job\JobTurnSubject;
-use App\Domain\Assistant\Subjects\Job\NoOpenJobDocuments;
 use App\Domain\Assistant\Subjects\Job\OpenJobDocuments;
+use App\Domain\Assistant\Subjects\Job\UnpaidJobDocuments;
 use App\Domain\Assistant\Subjects\Room\FollowUp\FollowUpTrigger;
 use App\Domain\Assistant\Subjects\Room\MootCards\WithdrawMootCards;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
@@ -263,7 +263,7 @@ final class AssistantServiceProvider extends ServiceProvider
         // Šablony zpráv tahu jsou moduly registru odchozích zpráv (#215).
         $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class, PrincipalWillReplyTemplate::class, ReceiptConfirmationTemplate::class], RoomsServiceProvider::TEMPLATES);
         $this->app->tag([SilentModeQuestion::class], RoomsServiceProvider::QUESTIONS);
-        $this->app->bind(OpenJobDocuments::class, NoOpenJobDocuments::class);
+        $this->app->bind(OpenJobDocuments::class, UnpaidJobDocuments::class);
 
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(self::TOOLS)));

@@ -36,6 +36,12 @@ final readonly class TradesmanOrigin implements MessageOrigin
         return false;
     }
 
+    /** Zprávu píše řemeslník sám: dohoda se týká jen toho, co zahajuje Bára. */
+    public function stoppedByAgreement(): bool
+    {
+        return false;
+    }
+
     public function greets(): bool
     {
         return false;

@@ -20,7 +20,7 @@ use Carbon\CarbonInterface;
  */
 final readonly class NeverInitiateRules
 {
-    public function __construct(private RulesInEffect $rules) {}
+    public function __construct(private RulesInEffect $rules, private MessageAreas $areas) {}
 
     /**
      * Dohoda, která zahajovanou zprávu s tématem `$topic` pro `$target` zakazuje, nebo `null`. Téma `null` i oblast mimo
@@ -29,7 +29,7 @@ final readonly class NeverInitiateRules
     public function forbidding(RuleTarget $target, ?string $topic, ?CarbonInterface $at = null): ?RuleInEffect
     {
         $layers = $this->rules->layered(NeverInitiateKind::NAME, $target, $at);
-        $candidates = $topic !== null && in_array($topic, NeverInitiateKind::AREAS, true) ? [$topic] : NeverInitiateKind::AREAS;
+        $candidates = $topic !== null && in_array($topic, $this->areas->names(), true) ? [$topic] : $this->areas->names();
         foreach ($candidates as $candidate) {
             $rule = $this->decisive($layers, $candidate);
             if ($rule !== null && $rule->params['forbids'] === true) {

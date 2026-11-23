@@ -5,6 +5,7 @@ namespace App\Domain\Documents\Isdoc;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\PriceBases\PriceBases;
+use App\Domain\Documents\Snapshot\Parties;
 use App\Domain\Documents\Types\DocumentTypes;
 use Illuminate\Support\Facades\DB;
 use Locale;
@@ -50,8 +51,8 @@ final class IsdocWriter
         $payment = IssuedPayment::of($document);
 
         self::header($xml, $document, $payment);
-        self::party($xml, 'AccountingSupplierParty', self::supplier($document->supplier_snapshot ?? []));
-        self::party($xml, 'AccountingCustomerParty', self::buyer($document->buyer_snapshot ?? []));
+        self::party($xml, 'AccountingSupplierParty', self::partyOf($document->supplier_snapshot ?? []));
+        self::party($xml, 'AccountingCustomerParty', self::partyOf($document->buyer_snapshot ?? []));
         IsdocOriginalReference::write($xml, $document);
 
         $amounts = new IsdocAmounts($document->totals ?? [], PriceBases::registered()->get((string) $document->price_basis));
@@ -87,12 +88,13 @@ final class IsdocWriter
     }
 
     /**
-     * Dodavatel ze snímku vystavení.
+     * Strana ze snímku vystavení: dodavatel i odběratel mají ve snímku stejný tvar ({@see Parties}). Odběratel bez
+     * IČO (soukromá osoba) má `PartyIdentification/ID` prázdné, bez DIČ nemá `PartyTaxScheme`.
      *
      * @param  array<string, mixed>  $snapshot
      * @return array{id: string, name: string, address: array<string, string>, dic: string}
      */
-    private static function supplier(array $snapshot): array
+    private static function partyOf(array $snapshot): array
     {
         /** @var array<string, mixed> $address */
         $address = is_array($snapshot['address'] ?? null) ? $snapshot['address'] : [];
@@ -105,18 +107,6 @@ final class IsdocWriter
             'address' => $texts,
             'dic' => IsdocText::of($snapshot['dic'] ?? null),
         ];
-    }
-
-    /**
-     * Odběratel ze snímku vystavení. TODO(#48): snímek zatím nese jen jméno; IČO, DIČ a adresu odběratele
-     * určí návrh faktury z diktátu, do té doby jsou povinné prvky ISDOC prázdné.
-     *
-     * @param  array<string, mixed>  $snapshot
-     * @return array{id: string, name: string, address: array<string, string>, dic: string}
-     */
-    private static function buyer(array $snapshot): array
-    {
-        return ['id' => '', 'name' => IsdocText::of($snapshot['name'] ?? null), 'address' => [], 'dic' => ''];
     }
 
     /** @param  array{id: string, name: string, address: array<string, string>, dic: string}  $party */

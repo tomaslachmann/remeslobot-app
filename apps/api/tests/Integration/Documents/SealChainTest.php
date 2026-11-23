@@ -75,6 +75,8 @@ it('změněný doklad v řetězu ověření pečetí najde', function (string $s
 })->with([
     'součty' => ["update documents set totals = jsonb_set(totals, '{payable}', '1') where id = ?"],
     'odběratel' => ["update documents set buyer_snapshot = jsonb_set(buyer_snapshot, '{name}', '\"Jiný\"') where id = ?"],
+    'DIČ odběratele' => ["update documents set buyer_snapshot = jsonb_set(buyer_snapshot, '{dic}', '\"CZ99999999\"') where id = ?"],
+    'adresa odběratele' => ["update documents set buyer_snapshot = jsonb_set(buyer_snapshot, '{address,city}', '\"Jinde\"') where id = ?"],
     'dodavatel' => ["update documents set supplier_snapshot = jsonb_set(supplier_snapshot, '{ico}', '\"87654321\"') where id = ?"],
     'účet dodavatele' => ["update documents set supplier_snapshot = jsonb_set(supplier_snapshot, '{bank_account}', '{\"number\": \"123/0600\", \"iban\": \"CZ9106000000000000000123\"}') where id = ?"],
     'den plnění' => ['update documents set taxable_date = taxable_date + 1 where id = ?'],

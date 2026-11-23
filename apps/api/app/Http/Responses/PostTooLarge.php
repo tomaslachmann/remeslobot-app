@@ -2,7 +2,6 @@
 
 namespace App\Http\Responses;
 
-use App\Domain\Actions\Rejection;
 use App\Domain\Files\FileRejected;
 use App\Http\OpenApi\Rejections\PostTooLargeResponse;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -19,14 +18,10 @@ final class PostTooLarge
 
     public static function register(Exceptions $exceptions): void
     {
-        $exceptions->render(fn (PostTooLargeException $error) => response()->json(
-            ['code' => FileRejected::TOO_LARGE, 'message' => self::rejection()->getMessage()],
-            self::STATUS,
-        ));
-    }
+        $exceptions->render(function (PostTooLargeException $error) {
+            $rejection = FileRejected::tooLarge();
 
-    public static function rejection(): Rejection
-    {
-        return new Rejection(FileRejected::TOO_LARGE, 'Soubor překračuje povolenou velikost.');
+            return response()->json(['code' => $rejection->reasonCode, 'message' => $rejection->getMessage()], self::STATUS);
+        });
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Files;
 
+use App\Domain\Files\Content\ContentPolicy;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 
@@ -31,6 +32,12 @@ final class FileRejected extends Rejection
     public const string FILE_ATTACHED = 'file_attached';
 
     public const string MAINTENANCE = 'file_maintenance';
+
+    /** Soubor nad limitem: obsahu ({@see ContentPolicy}) i nahrání, které odmítne už server (413). */
+    public static function tooLarge(): self
+    {
+        return new self(self::TOO_LARGE, 'Soubor překračuje povolenou velikost.');
+    }
 
     /** Neprovedený příkaz souborové akce; konflikt verze odmítnutí není ({@see Result::rejectionCode()}). */
     public static function fromResult(Result $result, string $fallback): self

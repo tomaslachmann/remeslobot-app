@@ -38,21 +38,25 @@
   <AccountingCustomerParty>
     <Party>
       <PartyIdentification>
-        <ID></ID>
+        <ID>08812349</ID>
       </PartyIdentification>
       <PartyName>
         <Name>Jan Novák</Name>
       </PartyName>
       <PostalAddress>
-        <StreetName></StreetName>
-        <BuildingNumber></BuildingNumber>
-        <CityName></CityName>
-        <PostalZone></PostalZone>
+        <StreetName>Lipová</StreetName>
+        <BuildingNumber>1522/53a</BuildingNumber>
+        <CityName>Hradec Králové</CityName>
+        <PostalZone>50002</PostalZone>
         <Country>
-          <IdentificationCode></IdentificationCode>
-          <Name></Name>
+          <IdentificationCode>CZ</IdentificationCode>
+          <Name>Česko</Name>
         </Country>
       </PostalAddress>
+      <PartyTaxScheme>
+        <CompanyID>CZ08812349</CompanyID>
+        <TaxScheme>VAT</TaxScheme>
+      </PartyTaxScheme>
     </Party>
   </AccountingCustomerParty>
   <InvoiceLines>

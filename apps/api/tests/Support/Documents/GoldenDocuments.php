@@ -6,24 +6,27 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\Issuance;
 use App\Domain\Documents\Issuance\PaymentTerms;
-use App\Domain\Documents\Snapshot\Parties;
 use App\Domain\Documents\Totals\PaymentMethod;
-use App\Support\Tenancy\CompanyContext;
+use App\Domain\People\Actions\SetPersonBillingDetails;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
+use Tests\Support\People;
+use UnexpectedValueException;
 
 /**
  * Doklady vystavené skutečným `Issuance` z golden fixtures součtů ({@see GoldenTotals}) pro golden ISDOC a QR
- * platby: pevný okamžik vystavení, firma s údaji pro doklady a účet 19-2000145399/0800.
+ * platby: pevný okamžik vystavení, firma s údaji pro doklady, účet 19-2000145399/0800 a odběratel s fakturačními
+ * údaji ({@see self::billedBuyer()}).
  */
 final class GoldenDocuments
 {
@@ -82,42 +85,16 @@ final class GoldenDocuments
     }
 
     /**
-     * Doklad § 92e v paměti, bez `Issuance`: vystavení ho bez DIČ odběratele odmítne (`buyer_vat_id_missing`) a snímek
-     * odběratele DIČ zatím nenese (TODO(#48)). Položky jsou v konceptu, řada vznikne skutečným vystavením jiného
-     * dokladu; stav, číslo, dny, platba se splatností 14 dní, součty a strany s účtem golden dokladů dostane jen model
-     * v paměti, nic se neukládá. Řada je roku `now()`: volající nastaví čas na {@see self::ISSUED_AT}.
-     *
-     * @param  array<string, mixed>  $input  vstup golden fixture (`GoldenTotals`)
+     * Zapíše zákazníkovi zakázky konceptu `$documentId` fakturační údaje golden dokladů: firmu s IČO, DIČ a sídlem,
+     * nebo (`$business = false`) soukromou osobu jen s adresou.
      */
-    public static function inMemory(Company $company, array $input): Document
+    public static function billedBuyer(Company $company, string $documentId, bool $business = true): void
     {
-        /** @var list<array{description: string, quantity: string, unit: string, unit_price: int, vat_mode: string, vat_code: string|null}> $lines */
-        $lines = $input['lines'];
-        $totals = GoldenTotals::compute($input);
-        $id = DocumentDrafts::create($company);
-        foreach ($lines as $index => $line) {
-            CompanyActions::run($company, new RunStatement(
-                "insert into document_lines (id, company_id, document_id, position, name, quantity, unit, unit_price, currency, vat_code, vat_mode, vat_rate_bp, origin) values (gen_random_uuid(), ?, ?, ?, ?, ?, ?, ?, 'CZK', ?, ?, ?, 'said')",
-                [$company->id, $id, $index + 1, $line['description'], $line['quantity'], $line['unit'], $line['unit_price'], $line['vat_code'], $line['vat_mode'], $totals->lines[$index]['vat_rate_bp']],
-            ));
-        }
-        DocumentDrafts::take($company);
-        $document = DocumentDrafts::load($company, $id);
-        $document->forceFill([
-            'state' => Document::ISSUED,
-            'series_id' => CompanyContext::run($company->id, fn () => DB::table('number_series')->value('id')),
-            'number' => 1,
-            'issued_at' => CarbonImmutable::parse(self::ISSUED_AT),
-            'issue_date' => '2026-11-05',
-            'due_date' => '2026-11-19',
-            'payment_method' => (string) $input['payment_method'],
-            'taxable_date' => (string) $input['taxable_date'],
-            'price_basis' => (string) $input['price_basis'],
-            'totals' => $totals->toArray(),
-            'supplier_snapshot' => CompanyContext::run($company->id, fn () => Parties::supplier(Company::current(), self::ACCOUNT)),
-            'buyer_snapshot' => ['name' => 'Jan Novák', 'dic' => 'CZ87654321'],
-        ]);
-
-        return $document;
+        $person = Jobs::load($company, DocumentDrafts::load($company, $documentId)->job_id)->customer_person_id;
+        $version = People::load($company, $person)['person']->version;
+        $result = CompanyActions::run($company, $business
+            ? new SetPersonBillingDetails($person, new BusinessAddress('Lipová', '1522/53a', 'Hradec Králové', '50002', 'CZ'), '08812349', 'CZ08812349', $version)
+            : new SetPersonBillingDetails($person, new BusinessAddress('Okružní', '5', 'Brno', '60200', 'CZ'), null, null, $version));
+        $result->ok() || throw new UnexpectedValueException("Fakturační údaje se nezapsaly: {$result->reason}");
     }
 }

@@ -44,27 +44,40 @@ function validIsdoc(string $xml): bool
     return $dom->schemaValidate(ISDOC_FIXTURES.'/schema/isdoc-invoice-6.0.2.xsd');
 }
 
-it('dá golden ISDOC ze snímku a ten projde oficiálním XSD 6.0.2', function (string $fixture, bool $vatPayer, string $golden) {
+it('dá golden ISDOC ze snímku a ten projde oficiálním XSD 6.0.2', function (string $fixture, bool $vatPayer, bool $business, string $golden) {
     $company = GoldenDocuments::company($vatPayer);
-    $document = GoldenDocuments::issue($company, DocumentDrafts::create($company), GoldenTotals::all()[$fixture]['input']);
-    $xml = isdocGolden($company, $document);
+    $id = DocumentDrafts::create($company);
+    GoldenDocuments::billedBuyer($company, $id, $business);
+    $xml = isdocGolden($company, GoldenDocuments::issue($company, $id, GoldenTotals::all()[$fixture]['input']));
 
     expect($xml)->toBe(file_get_contents(ISDOC_FIXTURES."/{$golden}.xml"))
         ->and(validIsdoc($xml))->toBeTrue();
 })->with([
-    'plátce, 21 % a 12 % s rozpočtem haléřů' => ['payer-net-split', true, 'payer-net-split'],
-    'neplátce s hotovostním zaokrouhlením' => ['cash', false, 'non-payer-cash'],
+    'plátce, 21 % a 12 % s rozpočtem haléřů, odběratel firma' => ['payer-net-split', true, true, 'payer-net-split'],
+    'neplátce s hotovostním zaokrouhlením, odběratel soukromá osoba' => ['cash', false, false, 'non-payer-cash'],
+    // Vystavení doklad § 92e bez DIČ odběratele odmítne; odběratel firma ho má.
+    '§ 92e s kódem přenesení 4' => ['reverse-charge-92e', true, true, 'reverse-charge-92e'],
 ]);
 
-it('§ 92e: golden ISDOC s kódem přenesení 4 projde oficiálním XSD 6.0.2', function () {
-    $this->travelTo(GoldenDocuments::ISSUED_AT);
+it('odběratel: IČO, adresa a DIČ ze snímku; soukromá osoba bez IČO a bez PartyTaxScheme', function (bool $business, array $expected) {
     $company = GoldenDocuments::company(true);
-    $xml = isdocGolden($company, GoldenDocuments::inMemory($company, GoldenTotals::all()['reverse-charge-92e']['input']));
+    $id = DocumentDrafts::create($company);
+    GoldenDocuments::billedBuyer($company, $id, $business);
+    $party = simplexml_load_string(isdoc($company, GoldenDocuments::issue($company, $id, GoldenTotals::all()['payer-net-split']['input'])))->AccountingCustomerParty->Party;
 
-    // TODO(#48): DIČ odběratele zatím ISDOC nezapisuje (`IsdocWriter::buyer()`), golden je bez `PartyTaxScheme` odběratele.
-    expect($xml)->toBe(file_get_contents(ISDOC_FIXTURES.'/reverse-charge-92e.xml'))
-        ->and(validIsdoc($xml))->toBeTrue();
-});
+    expect([
+        (string) $party->PartyIdentification->ID,
+        (string) $party->PostalAddress->StreetName,
+        (string) $party->PostalAddress->BuildingNumber,
+        (string) $party->PostalAddress->CityName,
+        (string) $party->PostalAddress->PostalZone,
+        (string) $party->PostalAddress->Country->IdentificationCode,
+        isset($party->PartyTaxScheme) ? (string) $party->PartyTaxScheme->CompanyID : null,
+    ])->toBe($expected);
+})->with([
+    'firma' => [true, ['08812349', 'Lipová', '1522/53a', 'Hradec Králové', '50002', 'CZ', 'CZ08812349']],
+    'soukromá osoba' => [false, ['', 'Okružní', '5', 'Brno', '60200', 'CZ', null]],
+]);
 
 it('ceny s DPH: DPH shora, částky položky ze snímku a jednotková cena bez DPH', function () {
     $company = GoldenDocuments::company(true);

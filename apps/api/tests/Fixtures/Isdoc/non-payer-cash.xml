@@ -39,13 +39,13 @@
         <Name>Jan Novák</Name>
       </PartyName>
       <PostalAddress>
-        <StreetName></StreetName>
-        <BuildingNumber></BuildingNumber>
-        <CityName></CityName>
-        <PostalZone></PostalZone>
+        <StreetName>Okružní</StreetName>
+        <BuildingNumber>5</BuildingNumber>
+        <CityName>Brno</CityName>
+        <PostalZone>60200</PostalZone>
         <Country>
-          <IdentificationCode></IdentificationCode>
-          <Name></Name>
+          <IdentificationCode>CZ</IdentificationCode>
+          <Name>Česko</Name>
         </Country>
       </PostalAddress>
     </Party>

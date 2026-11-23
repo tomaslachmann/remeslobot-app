@@ -91,6 +91,8 @@ final readonly class TemplateGuards
      * karta (review #1348 S1). Otázce ani oznámení řemeslníkovi nebrání. Tiché hodiny a strop 3 zahájených zpráv denně tu
      * nejsou: zprávu neodmítají, jen ji podrží nebo stáhnou s otázkou řemeslníkovi, a rozhodují až při převzetí.
      * `$jobId` je zakázka z ohniska tahu (`job_id`), nebo `null`: tah nad zakázkou drží i dohoda na jejím rozsahu (#260 b2).
+     * TODO(#137): zařazení se ptá bez zakázky, takže zastaví i to, co povolení na zakázce pustí; pojistka proto zastaví
+     * zprávu, kterou drží cíl se zakázkou nebo bez ní, ať nepustí zprávu, kterou zařazení odmítne (review #1426 S1).
      */
     public function initiating(AssistantTurn $turn, string $room, ?string $topic, ?string $jobId): ?string
     {
@@ -98,7 +100,7 @@ final readonly class TemplateGuards
         if (CustomerStop::refusal($room, $origin) !== null) {
             return self::REFUSED;
         }
-        $agreement = CustomerStop::agreement($room, $origin, $topic, $jobId);
+        $agreement = CustomerStop::agreement($room, $origin, $topic, $jobId) ?? ($jobId === null ? null : CustomerStop::agreement($room, $origin, $topic));
         if ($agreement !== null) {
             return sprintf(self::AGREEMENT, $agreement->sentence);
         }

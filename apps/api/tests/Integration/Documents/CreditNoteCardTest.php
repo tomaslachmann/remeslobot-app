@@ -41,6 +41,7 @@ beforeEach(function () {
     Proposals::registerTestModules();
     // Exekutor návrhů si ověřovač podpisů vezme při prvním použití, proto falešný hned na začátku.
     app()->bind(SignatureVerifier::class, AcceptSignatures::class);
+    AcceptSignatures::$messages = [];
     $this->company = Companies::create('Hájek');
     $this->invoice = CreditNotes::invoice($this->company);
     $this->credit = CreditNotes::draft($this->company, $this->invoice);
@@ -60,7 +61,8 @@ it('návrh nic nevystaví; souhlas s podpisem vystaví dobropis −650 Kč a pod
 
     expect([$document->state, $document->totals['payable'] ?? null, $document->correction_reason])->toBe([Document::ISSUED, -65000, CreditNotes::REASON])
         ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Approved)
-        ->and(AcceptSignatures::$messages)->toContain(ProposalSignature::message($company->id, $proposal, $raised->payload_hash, ['decision' => 'approve']));
+        // Souhlas i vystavení ověří podpis nad touž zprávou souhlasu, ne nad obsahem akce.
+        ->and(AcceptSignatures::$messages)->toBe(array_fill(0, 2, ProposalSignature::message($company->id, $proposal, $raised->payload_hash, ['decision' => 'approve'])));
 });
 
 it('text karty říká zbytek k úhradě i s platbami: po zaplacení 5 000 Kč zbude 9 480 Kč', function () {

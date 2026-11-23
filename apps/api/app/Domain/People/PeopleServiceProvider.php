@@ -2,9 +2,6 @@
 
 namespace App\Domain\People;
 
-use App\Domain\Assistant\AssistantServiceProvider;
-use App\Domain\Assistant\Tools\ProposeBillingDetails\ProposeBillingDetailsTool;
-use App\Domain\Assistant\Tools\SearchBusinessRegister\SearchBusinessRegisterTool;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\Events\PersonBillingDetailsChanged;
 use App\Domain\People\Events\PersonContactRefusalChanged;
@@ -24,13 +21,10 @@ use App\Domain\People\Merge\MergeStep;
 use App\Domain\People\Merge\MergeSteps;
 use App\Domain\People\Merge\People\PeopleMergeStep;
 use App\Domain\People\Names\PersonNamedTrigger;
-use App\Domain\Proposals\Commands\SetPersonBillingDetails\SetPersonBillingDetailsCommand;
-use App\Domain\Proposals\ProposalsServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
 /**
- * Modul lidí: druhy identifikátorů, kroky sloučení, typy událostí a konzument, který doplní tvary jména. Fakturační
- * údaje (#48) přidávají nástroje Báry (dohledání v registru firem, návrh zápisu) a příkaz karty zápisu.
+ * Modul lidí: druhy identifikátorů, kroky sloučení, typy událostí a konzument, který doplní tvary jména.
  */
 final class PeopleServiceProvider extends ServiceProvider
 {
@@ -51,8 +45,5 @@ final class PeopleServiceProvider extends ServiceProvider
 
         $this->app->tag([PersonCreated::class, PersonRoleAdded::class, PersonIdentifierAdded::class, PersonNamed::class, PersonNameFormsRecorded::class, PersonUnverifiedContactRecorded::class, PersonReplyModeChanged::class, PersonContactRefusalChanged::class, PersonBillingDetailsChanged::class, PersonsMerged::class], EventsServiceProvider::TYPES);
         $this->app->tag([PersonNamedTrigger::class], EventsServiceProvider::CONSUMERS);
-
-        $this->app->tag([SearchBusinessRegisterTool::class, ProposeBillingDetailsTool::class], AssistantServiceProvider::TOOLS);
-        $this->app->tag([SetPersonBillingDetailsCommand::class], ProposalsServiceProvider::COMMANDS);
     }
 }

@@ -3,6 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\SearchBusinessRegister\SearchBusinessRegisterTool;
+use App\Domain\BusinessRegister\RegisteredBusiness;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -54,7 +55,18 @@ it('podle IČO (i s mezerami) vrátí název, sídlo, DIČ a plátcovství se zd
             'address' => ['street' => 'Zkušební', 'building_number' => '1522/53a', 'city' => 'Praha 6', 'postal_code' => '16200', 'country' => 'CZ'],
             'legal_form' => 'Fyzická osoba podnikající dle živnostenského zákona',
         ]])
+        ->and($result['body'])->not->toHaveKey('total')
         ->and($result['body']['hint'])->toContain('propose_billing_details');
+});
+
+it('zaniklá firma nese datum zániku a rada říká, že se nenavrhuje', function () {
+    $prague = Businesses::prague();
+    Businesses::fake()->add(new RegisteredBusiness($prague->ico, $prague->name, $prague->dic, false, $prague->address, $prague->legalForm, $prague->establishedOn, '2024-06-30', $prague->legalFormName));
+
+    [$result] = registerResult(registerSearch($this->scene, ['ico' => Businesses::PRAGUE]));
+
+    expect($result['body']['businesses'][0]['ceased_on'])->toBe('2024-06-30')
+        ->and($result['body']['hint'])->toContain('Firmu s ceased_on nenavrhuj: zanikla, řekni to řemeslníkovi.');
 });
 
 it('podle jména pošle dotaz registru beze změny a vrátí nejvýš pět shod s počtem všech', function () {

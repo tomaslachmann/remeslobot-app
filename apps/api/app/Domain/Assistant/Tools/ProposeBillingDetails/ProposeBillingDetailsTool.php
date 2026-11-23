@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Tools\ProposeBillingDetails;
 
-use App\Domain\Actions\Actions;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
@@ -11,6 +10,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -21,9 +21,11 @@ use App\Domain\People\Actions\SetPersonBillingDetails;
 use App\Domain\People\Billing\BillingDetails;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SetPersonBillingDetails\SetPersonBillingDetailsCommand;
-use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
-use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 
 /**
  * Návrh fakturačních údajů zákazníka `propose_billing_details` (#48 krok 4b, zakladatel 23. 11. 2026: „Bára se doptá,
@@ -54,7 +56,7 @@ final readonly class ProposeBillingDetailsTool implements TurnTool
         .'Údaje firmy vezmi z search_business_register, jinak jen to, co řekl řemeslník; nic si nedomýšlej. '
         .'Údaje se nahradí celé: co nepošleš, smaže se. Zapíšou se až po jeho souhlasu na kartě, tak mu řekni, že je má ke schválení.';
 
-    public function __construct(private Proposals $proposals, private SetPersonBillingDetailsCommand $command) {}
+    public function __construct(private CommandCards $cards, private SetPersonBillingDetailsCommand $command) {}
 
     public function name(): string
     {
@@ -106,34 +108,29 @@ final readonly class ProposeBillingDetailsTool implements TurnTool
     }
 
     /**
-     * Karta s údaji, nebo proč nevznikla (koho, neplatné IČO či DIČ). Obnovený tah návrh znovu neskládá: karta
-     * založená týmž klíčem čeká, i když ji řemeslník mezitím vyřídil.
+     * Karta s údaji, nebo proč nevznikla (koho, neplatné IČO či DIČ, nic se nemění). Čeká-li už na téhož člověka karta
+     * se stejnými údaji, druhá nevznikne; s jinými údaji ji nová nahradí, takže na řemeslníka nikdy nečekají dvě
+     * (po schválení starší by novější skončila konfliktem verze a správné údaje by se nezapsaly).
      */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        // Akce až tady: katalog nástrojů vzniká při startu aplikace ({@see TurnTool}).
-        $raised = app(Actions::class)->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
-        if ($raised !== null) {
-            return ToolOutcome::ofProposal($raised, ProposeDecision::PENDING, self::FAILED);
-        }
-        $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-        $deferral = CompanyContext::run($run->turn->companyId, function () use ($call, $subject): Deferral|ToolOutcome {
+        return $this->cards->raise($call, $run, function () use ($call, $run): Deferral|ToolOutcome {
             $input = self::input($call);
             if ($input instanceof ToolOutcome) {
                 return $input;
             }
+            $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
             try {
                 $this->command->validate($input, $subject);
             } catch (Rejection $rejection) {
                 return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
             }
+            if (self::waiting($subject, $input)->contains(fn (Proposal $card) => self::same($input, data_get($card->payload, 'command.input')))) {
+                return new ToolOutcome(ProposeDecision::PENDING);
+            }
 
             return new Deferral($subject, (string) $this->command->text($input), new CommandCall(SetPersonBillingDetailsCommand::NAME, $input));
-        });
-
-        return $deferral instanceof ToolOutcome
-            ? $deferral
-            : ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), ProposeDecision::PENDING, self::FAILED);
+        }, self::FAILED, fn (Deferral $card): Collection => self::waiting($card->subject, $card->command->input));
     }
 
     /**
@@ -164,5 +161,32 @@ final readonly class ProposeBillingDetailsTool implements TurnTool
         }
 
         return SetPersonBillingDetailsCommand::input($person->id, $person->version, $details);
+    }
+
+    /**
+     * Čekající karty fakturačních údajů téhož člověka v rozhovoru tahu.
+     *
+     * @param  array<string, mixed>  $input
+     * @return Collection<int, Proposal>
+     */
+    private static function waiting(SubjectRef $subject, array $input): Collection
+    {
+        return CommandCards::pending($subject, SetPersonBillingDetailsCommand::NAME, ['person_id' => [Arr::string($input, 'person_id')]]);
+    }
+
+    /**
+     * Týž vstup karty bez ohledu na pořadí klíčů (JSONB je ukládá po svém).
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private static function same(array $input, mixed $stored): bool
+    {
+        if (! is_array($stored)) {
+            return false;
+        }
+        ksort($input);
+        ksort($stored);
+
+        return $input === $stored;
     }
 }

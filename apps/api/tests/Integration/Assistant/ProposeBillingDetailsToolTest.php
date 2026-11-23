@@ -14,6 +14,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -152,3 +153,56 @@ it('neplatné údaje nebo nejistý člověk kartu nezaloží a model ví proč',
     'nikdo takový' => [['name' => 'Eva Malá'], 'Nikoho takového mezi lidmi firmy nemáš.'],
     'jen příjmení: kandidát, ne jistota' => [['name' => 'Novák'], 'Pošli propose_billing_details znovu s person_id'],
 ]);
+
+it('člověk jiné firmy podle person_id neexistuje a karta nevznikne', function () {
+    $other = Companies::create('Cizí firma');
+    $foreign = People::create($other, 'Jana Horáková', '+420777555444');
+
+    $model = billingToolCall($this->scene, [...BILLING_TOOL_INPUT, 'name' => 'Jana Horáková', 'person_id' => $foreign]);
+
+    expect(billingToolResult($model)[0])->toContain('Nikoho takového')
+        ->and(billingCards($this->scene))->toBe([])
+        ->and(billingStored($this->scene, $this->novak))->toBe([])
+        ->and(array_filter(People::load($other, $foreign)['person']->only(['billing_name', 'ico'])))->toBe([]);
+});
+
+it('návrh, který nic nemění, kartu nezaloží a model ví proč', function (bool $stored, array $input) {
+    if ($stored) {
+        $version = People::load($this->scene->company, $this->novak)['person']->version;
+        CompanyActions::run($this->scene->company, new SetPersonBillingDetails($this->novak, 'Stavby Lipová s.r.o.', new BusinessAddress('Lipová', '1522/53a', 'Hradec Králové', '50002', 'CZ'), '08812349', 'CZ7801011234', $version));
+    }
+
+    $model = billingToolCall($this->scene, $input);
+
+    expect(billingToolResult($model))->toBe(['Nic se nenavrhlo: Fakturační údaje už jsou zapsané přesně takhle, není co měnit.', true])
+        ->and(billingCards($this->scene))->toBe([]);
+})->with([
+    'stejné údaje, jaké už má' => [true, BILLING_TOOL_INPUT],
+    'smazání u člověka bez údajů' => [false, ['name' => 'Jan Novák']],
+]);
+
+it('stejný návrh ve druhém tahu druhou kartu nezaloží, jiný starou kartu nahradí', function (array $again, array $statuses, string $cardText) {
+    billingToolCall($this->scene, BILLING_TOOL_INPUT);
+
+    $model = billingToolCall($this->scene, $again);
+    $cards = billingCards($this->scene);
+
+    expect(billingToolResult($model))->toBe([ProposeDecision::PENDING, false])
+        ->and(array_column($cards, 'status'))->toBe($statuses)
+        ->and(end($cards)['payload']['text'])->toBe($cardText);
+})->with([
+    'stejné údaje: čeká jen první karta' => [BILLING_TOOL_INPUT, ['pending'], BILLING_CARD],
+    'opravené DIČ: první stažená, čeká nová' => [[...BILLING_TOOL_INPUT, 'dic' => 'CZ08812349'], ['withdrawn', 'pending'],
+        'Zapsat fakturační údaje? Komu: Jan Novák, +420 602 111 222. Údaje: Stavby Lipová s.r.o., Lipová 1522/53a, 50002 Hradec Králové, CZ, IČO 08812349, DIČ CZ08812349.'],
+]);
+
+it('po opravě se schválí jen nová karta a zapíše opravené údaje', function () {
+    billingToolCall($this->scene, BILLING_TOOL_INPUT);
+    billingToolCall($this->scene, [...BILLING_TOOL_INPUT, 'dic' => 'CZ08812349']);
+
+    Proposals::answer($this->scene->company, $this->scene->workerId, billingCards($this->scene)[1]['id'], ['decision' => 'approve']);
+    Turns::drainEvents();
+
+    expect(billingStored($this->scene, $this->novak))->toBe([...BILLING_STORED, 'dic' => 'CZ08812349'])
+        ->and(array_column(billingCards($this->scene), 'outcome'))->toBe(['withdrawn', 'approved']);
+});

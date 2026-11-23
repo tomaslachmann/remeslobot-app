@@ -47,7 +47,7 @@ final readonly class SearchBusinessRegisterTool implements Free, TurnTool
 
     /** Co dál, podle toho, jak hledání dopadlo; shoda vede rovnou k zápisu. */
     private const array HINTS = [
-        LookupStatus::Found->value => 'Zákazníkovi je navrhneš zapsat přes propose_billing_details, jen údaje firmy, kterou řemeslník myslí.',
+        LookupStatus::Found->value => 'Zákazníkovi je navrhneš zapsat přes propose_billing_details, jen údaje firmy, kterou řemeslník myslí. Firmu s ceased_on nenavrhuj: zanikla, řekni to řemeslníkovi.',
         LookupStatus::NotFound->value => 'Registr takovou firmu nezná. Zeptej se řemeslníka na IČO, nebo na název a adresu.',
         LookupStatus::TooMany->value => 'Takových firem je moc. Zeptej se řemeslníka na IČO nebo přesnější název a město.',
         LookupStatus::Unavailable->value => 'Registr teď neodpovídá. Zeptej se řemeslníka na název, adresu, IČO a DIČ sám.',

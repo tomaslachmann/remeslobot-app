@@ -119,10 +119,14 @@ final readonly class SetPersonBillingDetailsCommand implements ComposesText, Lab
     public function validate(array $input, SubjectRef $subject): void
     {
         try {
-            self::read($input);
+            [$person, $details] = self::read($input);
         } catch (ModelNotFoundException) {
             // Člověk jiné firmy pod RLS neexistuje.
             throw new Rejection('invalid_payload', 'Člověk ve firmě není.');
+        }
+        // Karta bez účinku (stejné údaje, nebo smazání u člověka bez údajů) by řemeslníka jen zdržela.
+        if ($details->changedFields(BillingDetails::of($person)) === []) {
+            throw new Rejection('unchanged', 'Fakturační údaje už jsou zapsané přesně takhle, není co měnit.');
         }
     }
 

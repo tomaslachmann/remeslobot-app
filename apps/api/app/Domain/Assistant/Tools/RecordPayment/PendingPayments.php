@@ -31,19 +31,19 @@ final class PendingPayments
     /**
      * Proč kartu nezaložit, nebo `null`.
      *
-     * @param  PaymentInput  $input
+     * @param  PaymentInput  $payment
      */
-    public static function refusal(array $input, SubjectRef $subject, bool $anotherInstalment): ?ToolOutcome
+    public static function refusal(array $payment, SubjectRef $subject, bool $anotherInstalment): ?ToolOutcome
     {
         $pending = Proposal::query()->where('subject_type', $subject->type)->where('subject_id', $subject->id)
             ->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
             ->where('payload->command->type', RecordPaymentCommand::NAME)
-            ->where('payload->command->input->document_id', $input['document_id'])->get();
-        $sameMessage = $pending->filter(fn (Proposal $proposal) => data_get($proposal->payload, 'command.input.message_id') === $input['message_id']);
-        if ($sameMessage->contains(fn (Proposal $proposal) => data_get($proposal->payload, 'command.input.amount') === $input['amount'])) {
+            ->where('payload->command->input->document_id', $payment['document_id'])->get();
+        $sameMessage = $pending->filter(fn (Proposal $proposal) => data_get($proposal->payload, 'command.input.message_id') === $payment['message_id']);
+        if ($sameMessage->contains(fn (Proposal $proposal) => data_get($proposal->payload, 'command.input.amount') === $payment['amount'])) {
             return new ToolOutcome(ProposeDecision::PENDING);
         }
-        $earlier = $pending->first(fn (Proposal $proposal) => data_get($proposal->payload, 'command.input.message_id') !== $input['message_id']);
+        $earlier = $pending->first(fn (Proposal $proposal) => data_get($proposal->payload, 'command.input.message_id') !== $payment['message_id']);
         if ($earlier === null || $anotherInstalment) {
             return null;
         }
@@ -51,7 +51,7 @@ final class PendingPayments
 
         return ToolOutcome::error(sprintf(
             self::ALREADY_PENDING,
-            IssuedPayment::of(Document::query()->findOrFail($input['document_id']))->documentNumber,
+            IssuedPayment::of(Document::query()->findOrFail($payment['document_id']))->documentNumber,
             is_int($amount) ? SpokenAmount::of($amount) : self::REST,
         ));
     }

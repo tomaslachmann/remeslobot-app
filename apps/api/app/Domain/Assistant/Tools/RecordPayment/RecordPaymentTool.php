@@ -39,7 +39,7 @@ final readonly class RecordPaymentTool implements TurnTool
         .'Záznamy zakázky v šuplíku doklady neukazují, takže z nich nesuď, že doklad není; řekne ti to nástroj. '
         .'Když řemeslník částku neřekl („Novák zaplatil“), pošli amount null, to je celý zbytek dokladu. '
         .'Platba vždy patří k vystavenému dokladu zakázky; částku ber jen z toho, co řekl řemeslník, nic nedopočítávej. '
-        .'Bez povolení se platba nezapíše hned: řemeslník ji potvrdí na kartě.';
+        .'Platba se nezapíše hned: řemeslník ji potvrdí na kartě.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"job_id":{"type":"string","description":"ID zakázky, ke které platba patří (z výsledku hledání nebo kontextu)."},'
@@ -81,28 +81,28 @@ final readonly class RecordPaymentTool implements TurnTool
     public function defer(ToolCall $call, ToolRun $run): Deferral|ToolOutcome
     {
         return CompanyContext::run($run->turn->companyId, function () use ($call, $run): Deferral|ToolOutcome {
-            $input = PaymentTarget::input($call, $run);
-            if ($input instanceof ToolOutcome) {
-                return $input;
+            $payment = PaymentTarget::input($call, $run);
+            if ($payment instanceof ToolOutcome) {
+                return $payment;
             }
             $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-            $pending = PendingPayments::refusal($input, $subject, ($call->input['another_instalment'] ?? false) === true);
+            $pending = PendingPayments::refusal($payment, $subject, ($call->input['another_instalment'] ?? false) === true);
             if ($pending !== null) {
                 return $pending;
             }
 
-            return new Deferral($subject, (string) $this->command->text($input), new CommandCall(RecordPaymentCommand::NAME, $input));
+            return new Deferral($subject, (string) $this->command->text($payment), new CommandCall(RecordPaymentCommand::NAME, $payment));
         });
     }
 
     /** Zápis s povolením: klíč akce je ze zprávy, takže opakované volání z téže zprávy platbu nezdvojí. */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        $input = CompanyContext::run($run->turn->companyId, fn () => PaymentTarget::input($call, $run));
-        if ($input instanceof ToolOutcome) {
-            return $input;
+        $payment = CompanyContext::run($run->turn->companyId, fn () => PaymentTarget::input($call, $run));
+        if ($payment instanceof ToolOutcome) {
+            return $payment;
         }
-        $result = app(Actions::class)->run($run->actor(), new RecordManualPayment($input['document_id'], $input['amount'], $input['told_at']), RecordPaymentCommand::key($input));
+        $result = app(Actions::class)->run($run->actor(), new RecordManualPayment($payment['document_id'], $payment['amount'], $payment['told_at']), RecordPaymentCommand::key($payment));
         if (! $result->ok()) {
             return ToolOutcome::fromAction($result, PaymentTarget::refusal(new Rejection($result->rejectionCode('rejected'), (string) $result->reason, $result->data)));
         }

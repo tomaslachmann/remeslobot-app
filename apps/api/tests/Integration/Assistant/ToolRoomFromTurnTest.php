@@ -84,6 +84,8 @@ const TOOL_ARGUMENTS = [
     'propose_room_assignment' => ['clues'],
     // Jen režim řemeslníka (#261): člověka nebo zakázku rozsahu ověří kód ve firmě tahu; návrh jde do jeho rozhovoru.
     'propose_rule' => ['about_price_or_discount', 'basis', 'change', 'evidence', 'kind', 'scope', 'scope_id', 'scopes', 'scopes.scope', 'scopes.scope_id', 'sentence', 'supersedes'],
+    // Jen režim řemeslníka (#52): zakázku ověří kód ve firmě tahu, doklad hledá jen mezi doklady té zakázky, osoba je její zákazník.
+    'record_payment' => ['amount', 'another_instalment', 'document_number', 'job_id'],
     // Zákazníka dává místnost tahu (#1038); model říká jen, jestli zákaz zapsat, nebo zrušit.
     'refuse_contact' => ['refused'],
     'relay_customer_note' => ['about_money', 'text'],

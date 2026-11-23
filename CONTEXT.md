@@ -176,8 +176,13 @@ _Kód_: ContactPrivacy
 Telefon nebo e-mail, který o sobě uvedl sám zákazník v rozhovoru s parťákem. Nikdo ho neověřil, proto to není Identifikátor: podle něj se nepáruje, nic se na něj automaticky neposílá a nepřipojí se k člověku, který ho už ve firmě má. Řemeslník ho vidí u člověka a může se ozvat sám.
 _Kód_: `persons.unverified_contacts`
 
+**Fakturační údaje člověka**:
+Adresa, IČO a DIČ člověka, osoby i firmy, pro doklady, na kterých je odběratelem. Každý údaj může chybět. Zapisuje je řemeslník, Bára jen s jeho potvrzením, dokud jí oblast nepovolí; zákazník je sám nemění. Jsou to osobní údaje, takže do událostí a logu patří jen názvy polí. Nejsou to Údaje firmy, ty patří firmě řemeslníka.
+_Kód_: BillingDetails (sloupce `persons.billing_*`, `ico`, `dic`)
+_Avoid_: údaje zákazníka (bez přívlastku), fakturační adresa (je to víc než adresa)
+
 **Sloučení lidí**:
-Dva záznamy téhož člověka se spojí v jeden, výsledný. Slučuje se jen potvrzením řemeslníka: kód shodu nehádá, Bára sloučení jen navrhne a zákazník ho neprovede nikdy. Sloučený záznam zůstane jako přesměrování: čtení přes jeho ID vrátí výsledného člověka a ve výpisu lidí už není. Identifikátory a role přejdou bez duplicit. Jméno zůstane výsledného i s tvary; když ho výsledný nemá, převezme jméno sloučeného i s tvary. U neověřeného kontaktu stejného druhu vyhraje výsledný a kontakt, který výsledný má jako identifikátor, se zahodí. „Mluvím jen já“ a zákaz kontaktu platí, když je měl aspoň jeden z nich. Co na člověka odkazuje v dalších doménách (zakázky, termíny, paměť, dohody, místnosti), převede každá doména svým krokem sloučení. Ze dvou souběžných sloučení téhož člověka projde jedno, druhé se odmítne jako „už sloučený“.
+Dva záznamy téhož člověka se spojí v jeden, výsledný. Slučuje se jen potvrzením řemeslníka: kód shodu nehádá, Bára sloučení jen navrhne a zákazník ho neprovede nikdy. Sloučený záznam zůstane jako přesměrování: čtení přes jeho ID vrátí výsledného člověka a ve výpisu lidí už není. Identifikátory a role přejdou bez duplicit. Jméno zůstane výsledného i s tvary; když ho výsledný nemá, převezme jméno sloučeného i s tvary. U neověřeného kontaktu stejného druhu vyhraje výsledný a kontakt, který výsledný má jako identifikátor, se zahodí. „Mluvím jen já“ a zákaz kontaktu platí, když je měl aspoň jeden z nich. Fakturační údaje přejdou jen celé: výsledný si nechá své, když má aspoň jeden údaj, jinak převezme všechny údaje sloučeného. Co na člověka odkazuje v dalších doménách (zakázky, termíny, paměť, dohody, místnosti), převede každá doména svým krokem sloučení. Ze dvou souběžných sloučení téhož člověka projde jedno, druhé se odmítne jako „už sloučený“.
 _Kód_: `person_merges`, MergePersons, MergeStep
 _Avoid_: spojení kontaktů, deduplikace
 
@@ -192,7 +197,7 @@ _Kód_: PersonRole.Helper
 _Avoid_: člen, zaměstnanec, brigádník
 
 **Odběratel**:
-Údaje zákazníka zafixované na dokladu v okamžiku vystavení. Pozdější změna zákazníka je nezmění.
+Údaje zákazníka zafixované na dokladu v okamžiku vystavení: jméno a fakturační údaje (adresa, IČO, DIČ). Pozdější změna zákazníka je nezmění.
 _Kód_: BuyerSnapshot
 
 **Místo realizace**:

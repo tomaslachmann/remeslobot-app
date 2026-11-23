@@ -29,6 +29,7 @@ use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Origins\Assistant\AssistantOrigin;
 use App\Domain\Rooms\RoomTimeline;
+use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -56,7 +57,13 @@ use App\Support\Tenancy\CompanyContext;
  * TODO(#1281): tvrzení (termín, volný čas, sleva ze slov řemeslníka) s bránou podle druhu
  * tvrzení (`ClaimsStep` nad rozhraním místo `ReplyCustomerTool`) a karta s textem pro „navrhni“ (A4), do té doby
  * schéma tvrzení nemá a {@see defer()} kartu nezakládá.
- * TODO(#746): popis nástroje je nový text pro model, eval případ chybí.
+ * Bára u textu označí, čeho se týká (`topic`; zakladatel 22. 11. 2026 „Bára oblast označí“, v kódu téma zprávy jako
+ * `MessageTemplate::topic()`, ne `area()`, která je oblast samostatnosti): podle něj kód zastaví zprávu v oblasti, kterou
+ * dohoda „nikdy nezahajuj“ zakazuje (#260), a kontrola ověří, že s celým textem sedí ({@see InitiatedMessageCheck}).
+ * Volání bez platného tématu drží každý zákaz. TODO(#260): hodnoty z registru oblastí (review #1398 L2), zatím ze
+ * seznamu druhu dohody.
+ *
+ * TODO(#746): popis nástroje a pole `topic` jsou nový text pro model, eval případ chybí.
  *
  * @phpstan-import-type Focus from DossierSubject
  */
@@ -87,7 +94,8 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         .'Před odesláním proběhne kontrola: cena, termín, sleva, slib, dostupnost ani stav věci bez opory neodejdou. Když kontrola něco najde, dostaneš důvod a máš jeden další pokus. '
         .'Co má slíbit, potvrdit nebo rozhodnout řemeslník, nepiš a zeptej se ho (ask_for_decision). '
         .'Nezdrav a nepředstavuj se: pozdrav i to, že jsi AI, se doplní samo. '
-        .'Zákazníkovi tak pošleš nejvýš jednu zprávu za zamyšlení (i dohromady se send_customer_template) a tím zamyšlení končí.';
+        .'Zákazníkovi tak pošleš nejvýš jednu zprávu za zamyšlení (i dohromady se send_customer_template) a tím zamyšlení končí. '
+        .'V topic řekni, čeho se zpráva týká: appointments termínů, money peněz (faktura, záloha, platba, cena), messages všeho ostatního. Jedna zpráva, jedna oblast: co patří do jiné oblasti, do zprávy nepiš; kontrola ověří, že topic sedí s celým textem.';
 
     public function __construct(private TemplateDraft $drafts, private TemplateGuards $guards, private TurnJournal $journal, private CustomerOutbox $outbox) {}
 
@@ -100,6 +108,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     {
         return new Tool(self::NAME, self::DESCRIPTION, json_encode(StrictSchema::object([
             'text' => ['type' => 'string', 'description' => 'Zpráva pro zákazníka, bez pozdravu.'],
+            'topic' => ['type' => 'string', 'enum' => NeverInitiateKind::AREAS, 'description' => 'Čeho se zpráva týká.'],
         ]), StrictSchema::JSON_FLAGS));
     }
 
@@ -145,7 +154,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         }
         $text = app(CheckedText::class)->of($call, $run, $scope);
 
-        return is_array($text) ? new ToolOutcome(self::QUEUED, reply: new CheckedReply($text['text'], $text['claims']), endsTurn: true) : $text;
+        return is_array($text) ? new ToolOutcome(self::QUEUED, reply: new CheckedReply($text['text'], $text['claims'], topic: self::topic($call)), endsTurn: true) : $text;
     }
 
     /** Nález kontroly: s dalším pokusem dostane model `$retry`, bez něj důvod a tah jde dál (zeptá se řemeslníka). */
@@ -185,16 +194,24 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             return $this->malformed($turn, self::EMPTY);
         }
 
-        return CompanyContext::run($turn->companyId, function () use ($turn): CheckedTextScope|ToolOutcome {
+        return CompanyContext::run($turn->companyId, function () use ($turn, $call): CheckedTextScope|ToolOutcome {
             $room = $this->focus($turn)['room_id'] ?? null;
             $channel = $room === null ? null : app(RoomTimeline::class)->replyChannel($room, null);
             if ($room === null || $channel === null) {
                 return ToolOutcome::error(self::NO_CUSTOMER);
             }
-            $refusal = $this->guards->initiating($turn, $room);
+            $refusal = $this->guards->initiating($turn, $room, self::topic($call));
 
             return $refusal === null ? new CheckedTextScope($room, InitiatedMessageCheck::NAME, $this, true, self::UNSENT, $channel) : ToolOutcome::error($refusal);
         });
+    }
+
+    /** Téma, které Bára u textu označila, nebo `null`, když žádné platné neoznačila (drží ji každý zákaz). */
+    private static function topic(ToolCall $call): ?string
+    {
+        $topic = $call->input['topic'] ?? null;
+
+        return is_string($topic) && in_array($topic, NeverInitiateKind::AREAS, true) ? $topic : null;
     }
 
     /** Pokusy tahu na vlastní zprávu; registr rozhodnutí brány se bere z kontejneru až při volání (závisí na nástrojích). */

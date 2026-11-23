@@ -29,6 +29,12 @@ interface MessageOrigin extends Named
      */
     public function stoppedByContactRefusal(): bool;
 
+    /**
+     * Zastaví zprávu dohoda „nikdy nezahajuj“ (#260)? Dohoda mluví o zprávách, které Bára zahajuje sama; odpověď na to,
+     * co zákazník napsal, předání a zprávu řemeslníka nedrží.
+     */
+    public function stoppedByAgreement(): bool;
+
     /** Začíná zpráva nové téma, takže zákazníka pozdraví? Pozdrav přidá převzetí, jinak by ho s představením dostal dvakrát (#720). */
     public function greets(): bool;
 

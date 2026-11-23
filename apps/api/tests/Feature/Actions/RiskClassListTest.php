@@ -109,6 +109,10 @@ function approvedActionClasses(): array
         'App\Domain\Documents\Actions\DeleteDocumentDraft' => $people,
         // Vystavení faktury (#48 část B): peníze, na povolení; podpis nahradí povolení oblasti (#275). Zákazník doklady nevystavuje.
         'App\Domain\Documents\Actions\IssueDocument' => $settings,
+        // Ruční platba (#52): peníze, na povolení bez podpisu (zakladatel 23. 11. 2026: „Ne, stačí potvrzení“); zákazník nikdy.
+        'App\Domain\Documents\Actions\RecordManualPayment' => $settings,
+        // Storno platby (#52 část C): zakladatel 23. 11. 2026 „samostatná akce, vždy potvrzená kartou“; zákazník nikdy.
+        'App\Domain\Documents\Actions\ReversePayment' => $always,
         // Průběh a výsledek hledání v šuplíku (#896): zápis bez dopadu ven, strana zákazníka do šuplíku nesahá.
         'App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch' => ['customer_never', 'free'],
         // Zrušení hledání křížkem v liště (#924): zastaví tah a odpověď, ven nejde nic; strana zákazníka do šuplíku nesahá.
@@ -150,6 +154,8 @@ function approvedActionClasses(): array
         'App\Domain\People\Actions\ResolveSender' => $people,
         // Zákaz kontaktu (#1038): přání zákazníka o něm samém, nic ven nepošle, řemeslníkovi nic nebere.
         'App\Domain\People\Actions\SetContactRefusal' => $free,
+        // Fakturační údaje člověka (#48, koordinátor 23. 11. 2026): zapisuje řemeslník, Bára jen s potvrzením, zákazník nikdy.
+        'App\Domain\People\Actions\SetPersonBillingDetails' => $settings,
         // Mluvím jen já (#182): mění samostatnost parťáka, parťák ji jen navrhne.
         'App\Domain\People\Actions\SetReplyMode' => $always,
         // Ceník (#25): přidání je nepotvrzené, bez dopadu ven; potvrzení a změna ceny jsou změna ceníku s podpisem.

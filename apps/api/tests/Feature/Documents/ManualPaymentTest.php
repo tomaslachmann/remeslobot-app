@@ -146,7 +146,7 @@ it('platbu zapíše jen vlastník: člen, Bára sama za sebe ani systém ne', fu
     'systém' => [fn (Company $c) => Actor::system($c->id)],
 ]);
 
-it('třída rizika: Bára za vlastníka bez povolení oblasti platbu jen navrhne, s povolením zapíše a řekne, zákazník nikdy', function (Closure $actorOf, bool $granted, Verdict $verdict) {
+it('třída rizika: Bára za vlastníka bez povolení oblasti platbu jen navrhne, s povolením zapíše a řekne (storno existuje), zákazník nikdy', function (Closure $actorOf, bool $granted, Verdict $verdict) {
     [$company, $owner] = manualPaymentCompany();
     $actor = $actorOf($company, $owner);
 

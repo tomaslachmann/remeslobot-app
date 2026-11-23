@@ -9,6 +9,7 @@ use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
+use App\Domain\Company\CompanyRoles;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Billing\DocumentBilling;
@@ -16,17 +17,13 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Jobs\Job;
-use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
-use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\ProposalStatus;
-use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Support\Tenancy\UserContext;
 
 /**
  * Z volání `record_payment` ověřený vstup platby (#52 část B): doklad k úhradě zakázky, částka, okamžik a ID zprávy
- * řemeslníka, ze které platba pochází. Co neprojde, vrátí jako radu modelu: přeplatek se zeptá zpět, zakázka bez
- * dokladu nabídne fakturu (zakladatel 23. 11. 2026, #52). Volá se v kontextu firmy tahu.
+ * řemeslníka, ze které platba pochází. Jen pro vlastníka: členovi nic z peněz neukáže („Finance jen majitel“). Co
+ * neprojde, vrátí jako radu modelu: přeplatek se zeptá zpět, zakázka bez dokladu nabídne fakturu (zakladatel
+ * 23. 11. 2026, #52). Volá se v kontextu firmy tahu.
  *
  * @phpstan-type PaymentInput array{document_id: string, amount: int|null, told_at: string, message_id: string}
  */
@@ -51,7 +48,7 @@ final class PaymentTarget
         .'Zeptej se řemeslníka, jestli zákazník zaplatil celou částku, nebo jen tenhle doklad, a zapiš jen to, co k dokladu patří.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string OWNER_ONLY = self::NOT_RECORDED.'platby zapisuje jen vlastník firmy. Řekni to a nic dalšího nezkoušej.';
+    public const string OWNER_ONLY = self::NOT_RECORDED.'platby zapisuje jen vlastník firmy. Řekni, že platbu zapíše vlastník, a nic dalšího nezkoušej.';
 
     private const string REST = 'Na dokladu zbývá zaplatit %s.';
 
@@ -60,6 +57,10 @@ final class PaymentTarget
     /** @return PaymentInput|ToolOutcome */
     public static function input(ToolCall $call, ToolRun $run): array|ToolOutcome
     {
+        // Finance jen majitel (zakladatel 9. 11. 2026): člen nedostane kartu ani radu s částkou nebo čísly dokladů.
+        if (! CompanyRoles::ownerActs($run->actor())) {
+            return ToolOutcome::error(self::OWNER_ONLY);
+        }
         $jobId = JobPerson::jobId($call);
         if ($jobId === null || ! Job::query()->whereKey($jobId)->exists()) {
             return ToolOutcome::error(self::NO_JOB);
@@ -82,21 +83,6 @@ final class PaymentTarget
             'told_at' => $message->created_at->utc()->toAtomString(),
             'message_id' => $message->id,
         ];
-    }
-
-    /**
-     * Čeká už na subjektu karta téže platby z téže zprávy? Druhá by nic nepřidala: platbu zapíše jednou klíč ze zprávy.
-     *
-     * @param  PaymentInput  $input
-     */
-    public static function proposed(array $input, SubjectRef $subject): bool
-    {
-        return Proposal::query()->where('subject_type', $subject->type)->where('subject_id', $subject->id)
-            ->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
-            ->where('payload->command->type', RecordPaymentCommand::NAME)
-            ->where('payload->command->input->message_id', $input['message_id'])
-            ->where('payload->command->input->document_id', $input['document_id'])->get()
-            ->contains(fn (Proposal $proposal) => data_get($proposal->payload, 'command.input.amount') === $input['amount']);
     }
 
     /** Rada modelu k odmítnutí platby. */

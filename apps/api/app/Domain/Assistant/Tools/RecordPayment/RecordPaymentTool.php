@@ -8,7 +8,6 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobPerson;
@@ -28,22 +27,26 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Rozhodnutí zakladatele 23. 11. 2026 (#52): platbu vyšší než zbytek Bára nezapíše a zeptá se zpět; platba vždy
  * patří k dokladu, bez něj Bára nabídne připravit fakturu nebo zálohovou fakturu. Jen v režimu řemeslník; finance
- * mění jen vlastník a člena odmítne akce sama.
+ * vidí jen vlastník: členovi nástroj nic z peněz neukáže ({@see PaymentTarget::input()}).
  */
 final readonly class RecordPaymentTool implements TurnTool
 {
     public const string NAME = 'record_payment';
 
-    /** TODO(#746): změna textu pro model bez evalu. */
+    /** TODO(#746): změna textu pro model bez evalu; laděno podle živého běhu na Haiku (PR #1415). */
     private const string DESCRIPTION = 'Zapíše platbu, když ti řemeslník řekl, že od zákazníka dostal zaplaceno (celý doklad, nebo část). '
+        .'Zavolej ho, jakmile znáš zakázku: vystavený doklad k úhradě a kolik na něm zbývá najde nástroj sám, neptej se na ně předem. '
+        .'Záznamy zakázky v šuplíku doklady neukazují, takže z nich nesuď, že doklad není; řekne ti to nástroj. '
+        .'Když řemeslník částku neřekl („Novák zaplatil“), pošli amount null, to je celý zbytek dokladu. '
         .'Platba vždy patří k vystavenému dokladu zakázky; částku ber jen z toho, co řekl řemeslník, nic nedopočítávej. '
         .'Bez povolení se platba nezapíše hned: řemeslník ji potvrdí na kartě.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"job_id":{"type":"string","description":"ID zakázky, ke které platba patří (z výsledku hledání nebo kontextu)."},'
         .'"document_number":{"type":["string","null"],"maxLength":20,"description":"Číslo dokladu, když má zakázka víc dokladů k úhradě; jinak null."},'
-        .'"amount":{"type":["integer","null"],"minimum":1,"description":"Zaplacená částka v haléřích (1 000 Kč = 100000), jak ji řekl řemeslník. null = zaplatil celý zbytek dokladu."}'
-        .'},"required":["job_id","document_number","amount"]}';
+        .'"amount":{"type":["integer","null"],"minimum":1,"description":"Zaplacená částka v haléřích (1 000 Kč = 100000), jak ji řekl řemeslník. null = zaplatil celý zbytek dokladu."},'
+        .'"another_instalment":{"type":"boolean","description":"true jen když řemeslník potvrdil, že jde o další splátku vedle platby, která už čeká na kartě; jinak false."}'
+        .'},"required":["job_id","document_number","amount","another_instalment"]}';
 
     private const string RECORDED = 'Platba je zapsaná. %s';
 
@@ -74,7 +77,7 @@ final readonly class RecordPaymentTool implements TurnTool
         return [AssistantMode::Tradesman];
     }
 
-    /** Karta platby z ověřeného vstupu; druhou kartu téže zprávy, dokladu a částky nezaloží. */
+    /** Karta platby z ověřeného vstupu; druhou kartu téže platby nezaloží ({@see PendingPayments}). */
     public function defer(ToolCall $call, ToolRun $run): Deferral|ToolOutcome
     {
         return CompanyContext::run($run->turn->companyId, function () use ($call, $run): Deferral|ToolOutcome {
@@ -83,8 +86,9 @@ final readonly class RecordPaymentTool implements TurnTool
                 return $input;
             }
             $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-            if (PaymentTarget::proposed($input, $subject)) {
-                return new ToolOutcome(ProposeDecision::PENDING);
+            $pending = PendingPayments::refusal($input, $subject, ($call->input['another_instalment'] ?? false) === true);
+            if ($pending !== null) {
+                return $pending;
             }
 
             return new Deferral($subject, (string) $this->command->text($input), new CommandCall(RecordPaymentCommand::NAME, $input));

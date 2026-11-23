@@ -22,11 +22,15 @@ final readonly class NeverInitiateRules
 {
     public function __construct(private RulesInEffect $rules) {}
 
-    /** Dohoda, která zahajovanou zprávu oblasti `$area` (`null` = oblast neznámá) pro `$target` zakazuje, nebo `null`. */
-    public function forbidding(RuleTarget $target, ?string $area, ?CarbonInterface $at = null): ?RuleInEffect
+    /**
+     * Dohoda, která zahajovanou zprávu s tématem `$topic` pro `$target` zakazuje, nebo `null`. Téma `null` i oblast mimo
+     * seznam (třeba přejmenovaná oblast u zprávy ve frontě, review #1405 S1) je neznámé: drží ho každý zákaz.
+     */
+    public function forbidding(RuleTarget $target, ?string $topic, ?CarbonInterface $at = null): ?RuleInEffect
     {
         $layers = $this->rules->layered(NeverInitiateKind::NAME, $target, $at);
-        foreach ($area === null ? NeverInitiateKind::AREAS : [$area] as $candidate) {
+        $candidates = $topic !== null && in_array($topic, NeverInitiateKind::AREAS, true) ? [$topic] : NeverInitiateKind::AREAS;
+        foreach ($candidates as $candidate) {
             $rule = $this->decisive($layers, $candidate);
             if ($rule !== null && $rule->params['forbids'] === true) {
                 return $rule;
@@ -37,15 +41,15 @@ final readonly class NeverInitiateRules
     }
 
     /**
-     * Nejkonkrétnější dohoda, která se na zprávu oblasti `$area` vztahuje: bez oblasti, nebo s oblastí zprávy.
+     * Nejkonkrétnější dohoda, která se na zprávu s tématem `$topic` vztahuje: bez tématu, nebo s tématem zprávy.
      *
      * @param  list<RuleInEffect>  $layers
      */
-    private function decisive(array $layers, string $area): ?RuleInEffect
+    private function decisive(array $layers, string $topic): ?RuleInEffect
     {
         foreach ($layers as $rule) {
-            $ruleArea = $rule->params['area'] ?? null;
-            if ($ruleArea === null || $ruleArea === $area) {
+            $ruleTopic = $rule->params['topic'] ?? null;
+            if ($ruleTopic === null || $ruleTopic === $topic) {
                 return $rule;
             }
         }

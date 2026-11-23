@@ -232,7 +232,7 @@ it('tah, který přejde přes tvrdý strop, zprávu zákazníkovi nepošle: nás
         ->and(Turns::outbound($company, $room))->toBe([]);
 })->with([
     'šablona' => [SendCustomerTemplateTool::NAME, ['template_id' => ReceiptConfirmationTemplate::NAME, 'claims' => []]],
-    'vlastní text' => [WriteCustomerTool::NAME, ['text' => 'Poslal jste už ty fotky?']],
+    'vlastní text' => [WriteCustomerTool::NAME, ['text' => 'Poslal jste už ty fotky?', 'topic' => 'messages']],
 ]);
 
 it('tahu Hlídače, který začne nad tvrdým stropem, se šablona, vlastní text ani opětovné odeslání zákazníkovi nenabízí; pod ním a nad měkkým ano (#196)', function (int $crowns, SpendingCapState $state, bool $offered) {

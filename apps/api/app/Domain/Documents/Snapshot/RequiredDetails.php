@@ -4,6 +4,7 @@ namespace App\Domain\Documents\Snapshot;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Documents\VatModes\VatModes;
+use App\Support\Text\Blank;
 
 /**
  * Povinné údaje stran pro vystavení (#48, rozhodnutí orchestrátora 22. 11. 2026): doklad nejde vystavit bez
@@ -14,8 +15,10 @@ use App\Domain\Documents\VatModes\VatModes;
  *
  * Sídlo je úplné s číslem domu, obcí, PSČ a státem. Ulice povinná není: obec bez ulic ji nemá.
  *
- * TODO(#48): DIČ odběratele zatím nemá zdroj, snímek odběratele ho nenese, takže doklad § 92e se dnes odmítne
- * vždy. Pravidlo už platí a DIČ čte ze stran: propustí doklad, jakmile `Parties::buyer()` DIČ ponese.
+ * DIČ odběratele je z jeho fakturačních údajů ({@see Parties::buyer()}).
+ *
+ * TODO(#487): adresu odběratele u úplného daňového dokladu plátce (§ 29 ZDPH) vystavení zatím nevyžaduje; co zákon
+ * chce u plného a zjednodušeného dokladu, ověří účetní.
  */
 final class RequiredDetails
 {
@@ -30,7 +33,7 @@ final class RequiredDetails
 
     /**
      * @param  array{name: string, ico: string|null, dic: string|null, vat_payer: bool, address: array<string, string|null>}  $supplier  {@see Parties::supplier()}
-     * @param  array{name: string|null, dic?: string|null}  $buyer  {@see Parties::buyer()}
+     * @param  array{name: string|null, dic: string|null}  $buyer  {@see Parties::buyer()}
      * @param  list<array{vat_mode: string}>  $lines  položky dokladu: režim DPH určí, zda doklad potřebuje DIČ odběratele
      *
      * @throws Rejection první chybějící údaj z {@see self::REASONS}
@@ -47,7 +50,7 @@ final class RequiredDetails
             'supplier_ico_missing' => self::blank($supplier['ico']),
             'supplier_vat_id_missing' => $supplier['vat_payer'] && self::blank($supplier['dic']),
             'buyer_name_missing' => self::blank($buyer['name']),
-            'buyer_vat_id_missing' => $customerOwesVat && self::blank($buyer['dic'] ?? null),
+            'buyer_vat_id_missing' => $customerOwesVat && self::blank($buyer['dic']),
         ]));
         if ($missing !== []) {
             throw new Rejection($missing[0], self::REASONS[$missing[0]], ['missing' => $missing]);
@@ -56,7 +59,6 @@ final class RequiredDetails
 
     private static function blank(?string $value): bool
     {
-        // Bílé znaky i Unicode mezery (NBSP z registru nebo diktátu): třída znaků, ne zpracování jazyka.
-        return $value === null || preg_match('/^[\s\p{Z}]*$/u', $value) === 1;
+        return Blank::is($value);
     }
 }

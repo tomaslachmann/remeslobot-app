@@ -33,8 +33,8 @@ use Illuminate\Support\Str;
  * jen vlastník (zakladatel 9. 11. 2026: „Finance jen majitel“), proto akci provede jen vlastník, sám nebo parťák
  * za něj. TODO(#596): člen s právem na peníze, až budou role.
  *
- * Povolení oblasti peníze pro platby (#58) se smí zapnout až se stornem platby ({@see ReversePayment}): Bára by
- * jinak platbu zapsala sama a omyl by nešel vrátit.
+ * Povolení oblasti peníze (#58) zápis zautomatizuje až se stornem platby ({@see ReversePayment}), které teď
+ * existuje: omyl Báry jde vrátit (review #1415 S1 držel do storna `AlwaysConfirm`).
  */
 final readonly class RecordManualPayment implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever
 {

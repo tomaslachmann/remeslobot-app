@@ -406,7 +406,9 @@ it('co jde sečíst, Bára ví z registru: popis jmenuje míru a schéma filtry 
     $schema = json_decode($definition->parametersSchema, true, 16, JSON_THROW_ON_ERROR);
 
     expect($definition->description)->toContain('summed: owed (Kolik lidé dluží.) podle person_kind, person_id, from, to')
-        ->and(array_keys($schema['properties']['filters']['properties']))->toEqualCanonicalizing(['person_kind', 'person_id', 'from', 'to'])
+        // Faktury (#52 B2) se sčítají také: amount_due podle person_id, job_id, billing_state.
+        ->and($definition->description)->toContain('invoices: amount_due')
+        ->and(array_keys($schema['properties']['filters']['properties']))->toEqualCanonicalizing(['person_kind', 'person_id', 'from', 'to', 'job_id', 'billing_state'])
         ->and($schema['properties']['kind']['enum'])->toContain('people', SummedRecordKind::NAME);
 });
 

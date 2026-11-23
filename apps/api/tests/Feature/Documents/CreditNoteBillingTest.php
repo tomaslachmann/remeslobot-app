@@ -117,3 +117,17 @@ it('stavy sady dokladů jedním dotazem: dobropis sníží jen svou fakturu', fu
     expect($states)->toBe([$credited => BillingState::Paid, $other => BillingState::Payable])
         ->and(creditBillingOf($company, $other))->toBe([1513000, BillingState::Payable]);
 });
+
+it('balances() u částečně dobropisované faktury dá týž zbytek a stav jako outstanding a states; dobropis sám nic', function () {
+    [$company, $owner, $invoice] = creditBillingInvoice();
+    creditBillingPay($company, $owner, $invoice, 500000);
+    $credit = (string) CreditNotes::issue($company, $invoice, [CreditNotes::quantity(2, '1')], -65000)->data['document_id'];
+
+    $balances = CompanyContext::run($company->id, fn () => DocumentBilling::balances([DocumentDrafts::load($company, $invoice), DocumentDrafts::load($company, $credit)], $company->today()));
+
+    expect($balances)->toBe([
+        $invoice => ['state' => BillingState::Payable, 'outstanding' => 948000],
+        $credit => ['state' => BillingState::None, 'outstanding' => 0],
+    ])
+        ->and(creditBillingOf($company, $invoice))->toBe([948000, BillingState::Payable]);
+});

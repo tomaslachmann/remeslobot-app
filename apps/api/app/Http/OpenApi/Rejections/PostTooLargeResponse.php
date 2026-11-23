@@ -5,7 +5,6 @@ namespace App\Http\OpenApi\Rejections;
 use App\Http\Responses\PostTooLarge;
 use Dedoc\Scramble\Extensions\ExceptionToResponseExtension;
 use Dedoc\Scramble\Support\Generator\Response;
-use Dedoc\Scramble\Support\Generator\Schema;
 use Dedoc\Scramble\Support\Type\ObjectType;
 use Dedoc\Scramble\Support\Type\Type;
 use Illuminate\Http\Exceptions\PostTooLargeException;
@@ -25,6 +24,6 @@ final class PostTooLargeResponse extends ExceptionToResponseExtension
     {
         return Response::make(PostTooLarge::STATUS)
             ->setDescription('Požadavek je větší, než server přijme: odmítnutí `file_too_large`.')
-            ->setContent('application/json', Schema::fromType((new RejectionSchemas($this->components))->rejection()));
+            ->setContent('application/json', (new RejectionSchemas($this->components))->rejection());
     }
 }

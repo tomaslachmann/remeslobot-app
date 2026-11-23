@@ -54,8 +54,17 @@ it('dá golden ISDOC ze snímku a ten projde oficiálním XSD 6.0.2', function (
 })->with([
     'plátce, 21 % a 12 % s rozpočtem haléřů' => ['payer-net-split', true, 'payer-net-split'],
     'neplátce s hotovostním zaokrouhlením' => ['cash', false, 'non-payer-cash'],
-    'přenesená daňová povinnost § 92e' => ['reverse-charge-92e', true, 'reverse-charge-92e'],
 ]);
+
+it('§ 92e: golden ISDOC s kódem přenesení 4 projde oficiálním XSD 6.0.2', function () {
+    $this->travelTo(GoldenDocuments::ISSUED_AT);
+    $company = GoldenDocuments::company(true);
+    $xml = isdocGolden($company, GoldenDocuments::inMemory($company, GoldenTotals::all()['reverse-charge-92e']['input']));
+
+    // TODO(#48): DIČ odběratele zatím ISDOC nezapisuje (`IsdocWriter::buyer()`), golden je bez `PartyTaxScheme` odběratele.
+    expect($xml)->toBe(file_get_contents(ISDOC_FIXTURES.'/reverse-charge-92e.xml'))
+        ->and(validIsdoc($xml))->toBeTrue();
+});
 
 it('ceny s DPH: DPH shora, částky položky ze snímku a jednotková cena bez DPH', function () {
     $company = GoldenDocuments::company(true);

@@ -1886,7 +1886,7 @@
         "/companies/{company}/drawer/records": {
             "get": {
                 "operationId": "companies.drawer.records.index",
-                "description": "\u010c\u00edst ho mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`kind` je druh z\u00e1znamu z registru \u0161upl\u00edku a `filters` jeho filtry, t\u0159eba\n`filters[state]=open` u zak\u00e1zek: `open` jsou rozd\u011blan\u00e9, `closed` hotov\u00e9 v\u010detn\u011b ztracen\u00fdch\na zru\u0161en\u00fdch, nebo `filters[group]=customers` u lid\u00ed: `customers` maj\u00ed roli z\u00e1kazn\u00edka, `others`\nji nemaj\u00ed. \u0158ad\u00ed se podle \u010dasu z\u00e1znamu, nikdy podle d\u016fle\u017eitosti; lid\u00e9 i abecedn\u011b podle\np\u0159\u00edjmen\u00ed (`filters[order]=alphabetical`). `count` je po\u010det v\u0161ech\nz\u00e1znam\u016f, kter\u00e9 dotazu odpov\u00eddaj\u00ed, ne jen na str\u00e1nce. Dal\u0161\u00ed str\u00e1nku na\u010dte `cursor`\nz `next_cursor` se stejn\u00fdmi filtry; `null` znamen\u00e1 posledn\u00ed str\u00e1nku. \u0158\u00e1dek nese adresu\nz\u00e1znamu (`druh/id`) a `status` u druhu, kter\u00fd stav m\u00e1 (stav zak\u00e1zky), `initial` u \u010dlov\u011bka\n(inici\u00e1la od modelu pro avatar, bez n\u00ed `null`), `origin` u pam\u011bti (odkud to B\u00e1ra v\u00ed)\na `job` u zak\u00e1zky (z\u00e1kazn\u00edk pro avatar a v\u011btu, v\u011bta stavu, pr\u016fb\u011bh a ztlumen\u00ed); u ostatn\u00edch\ndruh\u016f jsou `null`.\nNezn\u00e1m\u00fd druh (`unknown_record_kind`), filtr, kter\u00fd druh nem\u00e1 (`invalid_record_filter`),\na ciz\u00ed nebo po\u0161kozen\u00fd kurzor (`invalid_record_cursor`) jsou odm\u00edtnut\u00ed.",
+                "description": "\u010c\u00edst ho mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy; druh `invoices` (faktury a stav \u00fahrady) jen vlastn\u00edk, \u010dlenovi\nje odm\u00edtnut\u00ed `records_owner_only`, ne pr\u00e1zdn\u00e1 str\u00e1nka.\n\n`kind` je druh z\u00e1znamu z registru \u0161upl\u00edku a `filters` jeho filtry, t\u0159eba\n`filters[state]=open` u zak\u00e1zek: `open` jsou rozd\u011blan\u00e9, `closed` hotov\u00e9 v\u010detn\u011b ztracen\u00fdch\na zru\u0161en\u00fdch, nebo `filters[group]=customers` u lid\u00ed: `customers` maj\u00ed roli z\u00e1kazn\u00edka, `others`\nji nemaj\u00ed. \u0158ad\u00ed se podle \u010dasu z\u00e1znamu, nikdy podle d\u016fle\u017eitosti; lid\u00e9 i abecedn\u011b podle\np\u0159\u00edjmen\u00ed (`filters[order]=alphabetical`). `count` je po\u010det v\u0161ech\nz\u00e1znam\u016f, kter\u00e9 dotazu odpov\u00eddaj\u00ed, ne jen na str\u00e1nce. Dal\u0161\u00ed str\u00e1nku na\u010dte `cursor`\nz `next_cursor` se stejn\u00fdmi filtry; `null` znamen\u00e1 posledn\u00ed str\u00e1nku. \u0158\u00e1dek nese adresu\nz\u00e1znamu (`druh/id`) a `status` u druhu, kter\u00fd stav m\u00e1 (stav zak\u00e1zky), `initial` u \u010dlov\u011bka\n(inici\u00e1la od modelu pro avatar, bez n\u00ed `null`), `origin` u pam\u011bti (odkud to B\u00e1ra v\u00ed)\na `job` u zak\u00e1zky (z\u00e1kazn\u00edk pro avatar a v\u011btu, v\u011bta stavu, pr\u016fb\u011bh a ztlumen\u00ed); u ostatn\u00edch\ndruh\u016f jsou `null`.\nNezn\u00e1m\u00fd druh (`unknown_record_kind`), filtr, kter\u00fd druh nem\u00e1 (`invalid_record_filter`),\nciz\u00ed nebo po\u0161kozen\u00fd kurzor (`invalid_record_cursor`) a druh jen pro vlastn\u00edka \u010dten\u00fd \u010dlenem\n(`records_owner_only`) jsou odm\u00edtnut\u00ed.",
                 "summary": "V\u00fdpis z\u00e1znam\u016f jednoho druhu po str\u00e1nk\u00e1ch: od nejnov\u011bj\u0161\u00edho, lid\u00e9 i abecedn\u011b",
                 "tags": [
                     "DrawerRecords"
@@ -1989,6 +1989,13 @@
                     },
                     {
                         "name": "filters[kind]",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "filters[billing_state]",
                         "in": "query",
                         "schema": {
                             "type": "string"

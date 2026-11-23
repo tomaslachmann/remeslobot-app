@@ -41,7 +41,9 @@ use Tests\Support\Assistant\WatcherThoughts;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\InvoiceReminderTemplate;
@@ -58,6 +60,7 @@ use Tests\Support\Rules;
  * | Situace | Výsledek |
  * |---|---|
  * | zákazník bez zakázek; s jednou zaplacenou a jednou nezaplacenou; se dvěma zaplacenými | nový; nový; stálý |
+ * | dvě zakázky, každá s fakturou celou dobropisovanou, nic nezaplaceno (#54, rozhodl zakladatel) | stálý |
  * | „Stálým zákazníkům neposílej urgence“ (skupina `regular`, téma `money`), upomínka na fakturu stálému zákazníkovi | `agreement_forbids`, nic se nezařadí |
  * | táž dohoda, upomínka novému zákazníkovi | zařadí se |
  * | složka místnosti stálého zákazníka | `who.person.groups` je `regular` |
@@ -128,6 +131,19 @@ it('stálý zákazník má aspoň dvě zaplacené zakázky, ostatní jsou noví'
     groupJob($a, $two, paid: true);
 
     expect([groupsOf($a, $none), groupsOf($a, $one), groupsOf($a, $two)])->toBe([['new'], ['new'], ['regular']]);
+});
+
+it('zakázka s plně dobropisovanou fakturou se počítá jako zaplacená: dvě takové dělají stálého zákazníka (#54)', function () {
+    Outbound::at('2026-11-10 10:00');
+    $a = Companies::create('Hájek podlahy');
+    $customer = Outbound::customer($a, 'sms')['person'];
+    foreach ([1, 2] as $job) {
+        $invoice = DocumentDrafts::create($a, job: Jobs::create($a, $customer));
+        GoldenDocuments::issue($a, $invoice, CreditNotes::INVOICE);
+        expect(CreditNotes::issue($a, $invoice, [CreditNotes::quantity(1, '1'), CreditNotes::quantity(2, '8')], -1513000)->ok())->toBeTrue();
+    }
+
+    expect(groupsOf($a, $customer))->toBe(['regular']);
 });
 
 it('„Stálým zákazníkům neposílej urgence“: upomínka stálému zákazníkovi agreement_forbids, novému se zařadí', function () {

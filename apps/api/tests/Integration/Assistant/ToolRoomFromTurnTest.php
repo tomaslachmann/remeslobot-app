@@ -62,13 +62,13 @@ const TOOL_ARGUMENTS = [
     // jsou jen filtry, zákazníka tahu neurčují (`TurnTool::person()` vrací `null`).
     'get_record' => ['address'],
     // Režimy hledání v šuplíku (#930) a řemeslníka (#923): druh, míra a filtry; zákazníka ani místnost neurčují.
-    'get_total' => ['filters', 'kind', 'measure'],
+    'get_total' => ['filters', 'filters.billing_state', 'filters.job_id', 'filters.person_id', 'kind', 'measure'],
     'get_week_schedule' => ['date'],
     'hold_appointment' => ['job_id', 'kind', 'parts', 'parts.ends_at', 'parts.starts_at', 'title'],
     // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.
-    'list_free_slots' => ['from', 'kind', 'to'],
+    'list_free_slots' => ['from', 'job_id', 'kind', 'to'],
     'list_open_jobs' => [],
-    'list_records' => ['cursor', 'filters', 'filters.from', 'filters.group', 'filters.job_id', 'filters.kind', 'filters.order', 'filters.person_id', 'filters.role', 'filters.state', 'filters.status', 'filters.subject', 'filters.to', 'kind', 'limit', 'sort'],
+    'list_records' => ['cursor', 'filters', 'filters.billing_state', 'filters.from', 'filters.group', 'filters.job_id', 'filters.kind', 'filters.order', 'filters.person_id', 'filters.role', 'filters.state', 'filters.status', 'filters.subject', 'filters.to', 'kind', 'limit', 'sort'],
     'list_visits' => ['name', 'person_id'],
     // Člověka (`name`, `person_id`) určuje řemeslník svou větou; zbytek je jméno a tvary (#458).
     'name_person' => ['accusative', 'dative', 'display_name', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name'],

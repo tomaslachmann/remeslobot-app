@@ -253,7 +253,7 @@ _Kód_: filtr `state` druhu záznamu `jobs` s hodnotami `open` a `closed`
 _Avoid_: aktivní, archiv, otevřená jako další stav zakázky
 
 **Stav úhrady**:
-Jak je na tom zakázka nebo doklad s penězi: nic, k úhradě, po splatnosti, nebo uhrazeno. Odvozuje se z vystavených dokladů a plateb, nikdy se nezapisuje ručně. Částečně zaplacený doklad je dál k úhradě se zbytkem (tabulka testů #52); po splatnosti je až den po dni splatnosti.
+Jak je na tom zakázka nebo doklad s penězi: nic, k úhradě, po splatnosti, nebo uhrazeno. Odvozuje se z vystavených dokladů, plateb a dobropisů, nikdy se nezapisuje ručně. Zbývá zaplatit je částka k úhradě minus platby a minus dobropisy k dokladu; plně dobropisovaná faktura je uhrazená, ne k úhradě, a faktura zaplacená a pak dobropisovaná má přeplatek. Dobropis sám stav úhrady nemá (nic). Částečně zaplacený doklad je dál k úhradě se zbytkem (tabulka testů #52); po splatnosti je až den po dni splatnosti.
 _Kód_: BillingState (`none`, `payable`, `overdue`, `paid`), DocumentBilling
 _Avoid_: zaplaceno jako stav zakázky
 
@@ -432,7 +432,7 @@ Doklad, který vznikne automaticky, když plátce DPH přijme platbu zálohové 
 _Kód_: PaymentTaxDocument
 
 **Dobropis**:
-Doklad opravující vystavenou fakturu. Je to jediný způsob, jak fakturu opravit. Jeho položky jsou zrcadlo opravovaných položek faktury se zápornými částkami (o kolik množství nebo o jakou částku), každá odkazuje na položku faktury a sazba DPH je ze dne plnění faktury. Součty dobropisu jsou rozdíl faktury po opravě a před ní (s dřívějšími dobropisy), takže dobropisy po částech dají přesně celou fakturu. Dobropisy k jedné faktuře nesmějí žádnou položku opravit pod nulu. Faktura se nemění. Vystavení dobropisu vždy potvrzuje řemeslník podpisem (#54).
+Doklad opravující vystavenou fakturu. Je to jediný způsob, jak fakturu opravit. Jeho položky jsou zrcadlo opravovaných položek faktury se zápornými částkami (o kolik množství nebo o jakou částku), každá odkazuje na položku faktury a sazba DPH je ze dne plnění faktury. Součty dobropisu jsou rozdíl faktury po opravě a před ní (s dřívějšími dobropisy), takže dobropisy po částech dají přesně celou fakturu. Dobropisy k jedné faktuře nesmějí žádnou položku opravit pod nulu. Dobropis nese povinný důvod opravy, jak ho řemeslník zadal. Faktura se nemění; co z ní zbývá zaplatit, snižují dobropisy vedle plateb (Stav úhrady). Vystavení dobropisu vždy potvrzuje řemeslník podpisem (#54).
 _Kód_: CreditNote
 _Avoid_: storno, opravná faktura
 

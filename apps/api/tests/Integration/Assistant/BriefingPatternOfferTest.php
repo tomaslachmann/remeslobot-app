@@ -41,6 +41,8 @@ uses(CleanDatabase::class);
 
 beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 18:00'));
+    // Složka porady bere 14denní okno od začátku tahu z hodin databáze; bez přibití by postřehy po 23. 11. 2026 18:00 vypadly.
+    Turns::startAt(Appointments::at('2026-11-09 18:00'));
     Proposals::registerTestModules();
     // Tahy, které vyřízení karet spustí, tu neběží: test pouští jen poradu.
     Queue::fake([RunAssistantTurn::class]);

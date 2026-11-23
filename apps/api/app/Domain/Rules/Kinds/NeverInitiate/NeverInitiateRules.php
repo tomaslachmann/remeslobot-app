@@ -15,8 +15,7 @@ use Carbon\CarbonInterface;
  * každý zákaz: zakázaná je, když by byla zakázaná v kterékoli oblasti (orchestrátor 22. 11. 2026: „Při pochybnosti
  * se zpráva zastaví“). Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
  *
- * Cíl je zákazník s rolemi a skupinami ({@see RuleTarget::forCustomer()}, #260 b2). TODO(#260): dohoda na rozsahu
- * zakázky u zprávy, která zakázku nese (část b2, orchestrátor 22. 11. 2026).
+ * Cíl je zákazník s rolemi a skupinami, u zprávy se zakázkou i se zakázkou ({@see RuleTarget::forCustomer()}, #260 b2).
  */
 final readonly class NeverInitiateRules
 {

@@ -60,15 +60,16 @@ final readonly class TemplateGuards
     public const string CARD_WAITS = 'Na zprávu se šablonou %s tomuhle zákazníkovi už u řemeslníka čeká karta; druhá nevznikne a zpráva bez ní neodejde.';
 
     /**
-     * Proč zpráva se šablonou `$template` do místnosti `$room` z myšlení neodejde, nebo `null`. Čte ve firmě tahu.
+     * Proč zpráva se šablonou `$template` do místnosti `$room` z myšlení neodejde, nebo `null`; `$jobId` je zakázka
+     * z ohniska tahu ({@see self::initiating()}). Čte ve firmě tahu.
      * Stejná šablona téhož dne se počítá v jakémkoli stavu: zprávu, kterou řemeslník vrátil nebo strop stáhl, tah
      * ten den znovu neposílá. Jen zpráva, kterou přeověření stáhlo, protože její obsah přestal platit, se nepočítá
      * ({@see Rechecks::withoutStale()}): omluvu s časem, který mezitím obsadili, nahradí omluva s jinými časy hned
      * (review #1349 S2).
      */
-    public function refusal(AssistantTurn $turn, string $room, string $template): ?string
+    public function refusal(AssistantTurn $turn, string $room, string $template, ?string $jobId): ?string
     {
-        $refusal = $this->initiating($turn, $room, CustomerStop::topicOf($template));
+        $refusal = $this->initiating($turn, $room, CustomerStop::topicOf($template), $jobId);
         if ($refusal !== null) {
             return $refusal;
         }
@@ -89,14 +90,15 @@ final readonly class TemplateGuards
      * zprávu stejně zastavila; tady běží předem, ať se za zprávu, která odejít nemůže, neplatí kontrola tvrzení a nevznikne
      * karta (review #1348 S1). Otázce ani oznámení řemeslníkovi nebrání. Tiché hodiny a strop 3 zahájených zpráv denně tu
      * nejsou: zprávu neodmítají, jen ji podrží nebo stáhnou s otázkou řemeslníkovi, a rozhodují až při převzetí.
+     * `$jobId` je zakázka z ohniska tahu (`job_id`), nebo `null`: tah nad zakázkou drží i dohoda na jejím rozsahu (#260 b2).
      */
-    public function initiating(AssistantTurn $turn, string $room, ?string $topic): ?string
+    public function initiating(AssistantTurn $turn, string $room, ?string $topic, ?string $jobId): ?string
     {
         $origin = app(MessageOrigins::class)->of(InitiatedBy::Assistant);
         if (CustomerStop::refusal($room, $origin) !== null) {
             return self::REFUSED;
         }
-        $agreement = CustomerStop::agreement($room, $origin, $topic);
+        $agreement = CustomerStop::agreement($room, $origin, $topic, $jobId);
         if ($agreement !== null) {
             return sprintf(self::AGREEMENT, $agreement->sentence);
         }

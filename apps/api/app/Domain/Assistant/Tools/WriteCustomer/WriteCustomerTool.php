@@ -195,12 +195,13 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         }
 
         return CompanyContext::run($turn->companyId, function () use ($turn, $call): CheckedTextScope|ToolOutcome {
-            $room = $this->focus($turn)['room_id'] ?? null;
+            $focus = $this->focus($turn);
+            $room = $focus['room_id'] ?? null;
             $channel = $room === null ? null : app(RoomTimeline::class)->replyChannel($room, null);
             if ($room === null || $channel === null) {
                 return ToolOutcome::error(self::NO_CUSTOMER);
             }
-            $refusal = $this->guards->initiating($turn, $room, CustomerStop::agreementTopic(null, $this->topic($call)));
+            $refusal = $this->guards->initiating($turn, $room, CustomerStop::agreementTopic(null, $this->topic($call)), $focus['job_id'] ?? null);
 
             return $refusal === null ? new CheckedTextScope($room, InitiatedMessageCheck::NAME, $this, true, self::UNSENT, $channel) : ToolOutcome::error($refusal);
         });

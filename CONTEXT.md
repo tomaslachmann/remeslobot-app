@@ -488,6 +488,11 @@ Přijaté peníze přiřazené k dokladu. Zdroj je buď banka, nebo ručně, kdy
 _Kód_: Payment (`payments`, `source` `manual` nebo `bank`), alokace `payment_allocations`, RecordManualPayment
 _Avoid_: úhrada, transakce
 
+**Storno platby**:
+Vzetí zapsané platby zpět, když nebyla (řemeslník se spletl, zákazník nezaplatil, platba se vrátila). Platba se nemaže: označí se, kdo a kdy ji stornoval, a doklad je znovu k úhradě, protože stornovaná platba se do stavu úhrady nepočítá. Je to samostatná akce, vždy potvrzená kartou, a smí ji jen vlastník (zakladatel 23. 11. 2026).
+_Kód_: ReversePayment (`reversed_at`, `reversed_by`), ActiveAllocations, událost `payment.reversed`
+_Avoid_: smazání platby, vrácení peněz (dobropis)
+
 **Upomínka**:
 Zpráva zákazníkovi, že doklad je po splatnosti. Jen kvůli dluhu, nic jiného.
 _Kód_: DunningNotice

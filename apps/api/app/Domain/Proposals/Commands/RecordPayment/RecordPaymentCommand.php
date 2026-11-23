@@ -72,9 +72,14 @@ final readonly class RecordPaymentCommand implements ComposesText, LabelsKind
             return null;
         }
         $payment = IssuedPayment::of($document);
-        $customer = Person::query()->with('identifiers')->findOrFail(Job::query()->findOrFail($document->job_id)->customer_person_id);
 
-        return sprintf(self::CARD, SpokenAmount::of($amount, $payment->currency), $customer->cardLabel(), $payment->documentNumber, $rest === 0 ? self::PAID : sprintf(self::REST, SpokenAmount::of($rest, $payment->currency)));
+        return sprintf(self::CARD, SpokenAmount::of($amount, $payment->currency), self::customer($document), $payment->documentNumber, $rest === 0 ? self::PAID : sprintf(self::REST, SpokenAmount::of($rest, $payment->currency)));
+    }
+
+    /** Zákazník dokladu, jak ho ukazují karty plateb (zápis i storno). */
+    public static function customer(Document $document): string
+    {
+        return Person::query()->with('identifiers')->findOrFail(Job::query()->findOrFail($document->job_id)->customer_person_id)->cardLabel();
     }
 
     public function validate(array $input, SubjectRef $subject): void

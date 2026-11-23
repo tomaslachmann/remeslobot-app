@@ -6,7 +6,6 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Totals\ExactAmount;
 use App\Support\Time\LocalDate;
-use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
@@ -107,6 +106,7 @@ final class DocumentBilling
 
     /**
      * Součty alokací dokladů jedním dotazem, sečtené stejnou celočíselnou aritmetikou jako součty dokladu.
+     * Jen alokace platných plateb ({@see ActiveAllocations}).
      *
      * @param  list<string>  $documentIds
      * @return array<string, int> ID dokladu => součet alokací; doklad bez alokace chybí
@@ -114,7 +114,7 @@ final class DocumentBilling
     private static function allocated(array $documentIds): array
     {
         $amounts = [];
-        foreach (DB::table('payment_allocations')->whereIn('document_id', $documentIds)->get(['document_id', 'amount']) as $row) {
+        foreach (ActiveAllocations::query()->whereIn('a.document_id', $documentIds)->get(['a.document_id', 'a.amount']) as $row) {
             if (! is_string($row->document_id) || ! is_numeric($row->amount)) {
                 throw new LogicException('Alokace nemá doklad nebo částku.');
             }

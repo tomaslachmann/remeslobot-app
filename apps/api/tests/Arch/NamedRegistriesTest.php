@@ -43,6 +43,9 @@ test('přímé ověření jedinečnosti používají jen registry událostí a s
     $allowed = [
         'app/Domain/Events/EventConsumers.php',
         'app/Domain/Events/EventTypes.php',
+        // Šablona vrací oblast jako třídu (`MessageTemplate::area()`, výchozí oblast do TODO(#58)), takže registr
+        // oblastí nemůže být `NamedRegistry` (jádro by odkazovalo na modul). TODO(#58): po zařazení všech šablon ano.
+        'app/Domain/Rooms/Outbound/TemplateAreas/TemplateAreas.php',
         'app/Support/Registry/NamedRegistry.php',
     ];
     $using = array_keys(array_filter(PhpFiles::under('app'), fn (string $code) => str_contains($code, 'UniqueNames::index(')));

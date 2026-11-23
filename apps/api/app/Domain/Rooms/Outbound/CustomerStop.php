@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
@@ -90,7 +91,7 @@ final readonly class CustomerStop
     {
         $topic = $template === null ? null : app(MessageTemplates::class)->find($template)?->topic();
 
-        return $topic === null ? null : (new $topic)->name();
+        return $topic === null ? null : app(TemplateAreas::class)->ofClass($topic)?->name();
     }
 
     /** @throws ModelNotFoundException */

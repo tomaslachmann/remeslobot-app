@@ -5,11 +5,16 @@ use App\Domain\Appointments\Releases\ApologyNoSlotsTemplate;
 use App\Domain\Appointments\Releases\ApologyTwoSlotsTemplate;
 use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
+use App\Domain\Rooms\RoomsServiceProvider;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
+use App\Domain\Rules\Kinds\RuleKinds;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 use Tests\Support\Companies;
@@ -32,6 +37,7 @@ use Tests\Support\Rules;
  * | firma „nikdy nezahajuj“ a člověk „piš“ | nic nezakazuje (konkrétnější vyhrává), ani neznámou oblast |
  * | jiný člověk | dohoda člověka ho nedrží |
  * | téma šablon, které nic neslibují | připomenutí termínu a omluvy o termínech, potvrzení přijetí v ostatních zprávách |
+ * | nová oblast v registru oblastí zpráv | dohoda ji přijme a zprávu bez známé oblasti v ní drží, `write_customer` ji nabídne (review #1398 L2) |
  */
 
 /** Dohoda „nikdy nezahajuj“, která zprávu oblasti `$area` pro zákazníka `$person` zakazuje, jako její věta, nebo `null`. */
@@ -123,4 +129,27 @@ it('každá šablona v registru má téma, žádná nespadne pod každý zákaz 
 
 it('slibující šablona má téma své oblasti', function () {
     expect(app(ReminderTemplate::class)->topic())->toBe(AppointmentsArea::class);
+});
+
+it('oblasti dohody jsou z registru oblastí zpráv: nová oblast se dá zakázat a drží zprávu bez známé oblasti', function () {
+    app()->instance('test.area.warranty', new class implements TemplateArea
+    {
+        public function name(): string
+        {
+            return 'warranty';
+        }
+    });
+    app()->tag(['test.area.warranty'], RoomsServiceProvider::TEMPLATE_AREAS);
+    app()->forgetInstance(TemplateAreas::class);
+    app()->forgetInstance(RuleKinds::class);
+    $a = Companies::create('Hájek podlahy');
+    $novak = People::create($a, 'Jan Novák', '+420777123456');
+
+    $agreed = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš o záruce.', ['forbids' => true, 'topic' => 'warranty']);
+
+    expect(Rules::id($agreed))->toBeString()
+        ->and(forbiddingSentence($a, $novak, 'warranty'))->toBe('Panu Novákovi sama nepiš o záruce.')
+        ->and(forbiddingSentence($a, $novak, null))->toBe('Panu Novákovi sama nepiš o záruce.')
+        ->and(forbiddingSentence($a, $novak, 'money'))->toBeNull()
+        ->and(json_decode(app(WriteCustomerTool::class)->definition()->parametersSchema, true)['properties']['topic']['enum'])->toBe(['appointments', 'money', 'messages', 'warranty']);
 });

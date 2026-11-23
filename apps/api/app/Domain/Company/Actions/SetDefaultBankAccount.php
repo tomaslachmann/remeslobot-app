@@ -26,7 +26,7 @@ use App\Support\Json\CanonicalJson;
  * Vždy potvrzení a podpis zařízení, povolení oblasti podpis nenahradí, stejně jako u {@see AddBankAccount}
  * (zakladatel 22. 11. 2026 v #271: „Vždy potvrdit + podpis“).
  *
- * TODO(#271): UI ani nástroj parťáka zatím nejsou, stejně jako u {@see AddBankAccount}.
+ * TODO(#303): UI ani nástroj parťáka zatím nejsou, stejně jako u {@see AddBankAccount}.
  */
 final readonly class SetDefaultBankAccount implements AlwaysConfirm, ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature
 {

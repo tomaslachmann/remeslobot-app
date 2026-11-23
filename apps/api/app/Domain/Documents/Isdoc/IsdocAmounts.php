@@ -125,7 +125,7 @@ final readonly class IsdocAmounts
     }
 
     /** Haléře jako koruny se dvěma desetinnými místy, přesně (bez desetinného čísla). */
-    private static function money(mixed $halere): string
+    public static function money(mixed $halere): string
     {
         if (! is_int($halere)) {
             throw new LogicException('Částka ve snímku součtů není celé číslo haléřů.');

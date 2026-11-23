@@ -29,7 +29,7 @@ use App\Support\Json\CanonicalJson;
  * „Vždy potvrdit + podpis“): parťák ji jen navrhne i s povolenou oblastí, zákazník nikdy, a povolení podpis
  * nenahradí, akce nenese `GrantReplacesSignature` (stejně jako `SendQuote`, ADR 0033).
  *
- * TODO(#271): kde řemeslník účet zadá (seznámení, nastavení, nástroj parťáka), zatím žádné UI ani nástroj nemá.
+ * TODO(#303): kde řemeslník účet zadá (krok v seznámení, nástroj parťáka), zatím žádné UI ani nástroj nemá.
  */
 final readonly class AddBankAccount implements AlwaysConfirm, ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature
 {

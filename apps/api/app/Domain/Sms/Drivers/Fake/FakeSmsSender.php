@@ -28,6 +28,15 @@ final class FakeSmsSender implements SmsDriver
         }
     }
 
+    /**
+     * Fake nikam neposílá: zprávu „doručí“ jen tam, kde ji čte vývojář z logu (`local`) nebo test z paměti (`testing`).
+     * TODO(#17): dokud je v produkci tento ovladač, portál „Přijímám“ nenabízí; skutečný operátor doručuje.
+     */
+    public function delivers(): bool
+    {
+        return app()->environment(['local', 'testing']);
+    }
+
     /** @return list<array{phone: string, text: string}> */
     public function sent(): array
     {

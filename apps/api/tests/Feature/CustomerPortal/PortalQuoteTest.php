@@ -3,16 +3,14 @@
 use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Page\PortalPage;
 use App\Domain\CustomerPortal\Page\PortalQuote;
-use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\CustomerPortal\PortalLinks;
-use App\Domain\CustomerPortal\Quotes\Steps\Accept\AcceptanceCode;
-use App\Domain\CustomerPortal\Steps\PortalStepInput;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
+use App\Domain\Sms\Drivers\Fake\FakeSmsSender;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use App\Support\Time\LocalDate;
@@ -30,8 +28,8 @@ use Tests\Support\Rules;
 /*
  * Nabídka v portálu (#274, část C): stránka ukáže poslední odeslanou verzi ze snímku (položky, částku s větou
  * o dani, platnost, stav) a „Přijímám“ přijme verzi, kterou stránka ukázala (`AcceptQuote`). Přijetí se nabídne
- * i provede jen s jednorázovým kódem (ADR 0005); dokud část E není, portál ho nemá (`NoAcceptanceCode`),
- * testy přijetí proto dosadí kód, který platí.
+ * i provede jen s jednorázovým kódem z SMS (ADR 0005, část E); testy přijetí si ho nechají poslat jako zákazník
+ * a přečtou ho z falešného ovladače SMS. Kód sám testuje `PortalAcceptanceCodeTest`.
  */
 
 beforeEach(fn () => $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00', 'Europe/Prague')));
@@ -52,23 +50,27 @@ function portalQuoteToken(Company $company, string $job, string $person): string
     return app(PortalLinks::class)->issue(Rules::tradesman($company), $job, $person);
 }
 
-/** Kód před přijetím, jako by ho část E u odkazu nabídla; `$refusal` = zákazník ho neprokázal (kód odmítnutí). */
-function portalQuoteCode(?string $refusal = null): void
+/**
+ * „Přijímám“ jako zákazník: vyžádá kód (`request_code`) a vrátí formulář přijetí, který stránka pak ukázala,
+ * s kódem z poslední SMS na `$phone` (falešný ovladač SMS).
+ *
+ * @return array<string, string>
+ */
+function portalQuoteWithCode(string $token, string $phone = '+420777123456'): array
 {
-    app()->instance(AcceptanceCode::class, new readonly class($refusal) implements AcceptanceCode
-    {
-        public function __construct(private ?string $refusal) {}
+    $request = portalQuoteForm($token, 'request_code') ?? throw new LogicException('Stránka přijetí nenabízí.');
+    test()->post("/p/{$token}", $request)->assertStatus(303);
+    $form = portalQuoteForm($token, 'accept') ?? throw new LogicException('Stránka pole kódu neukázala.');
 
-        public function offered(PortalLink $link): bool
-        {
-            return true;
-        }
+    return [...$form, 'code' => portalQuoteSentCode($phone)];
+}
 
-        public function proven(PortalLink $link, PortalStepInput $input): ?string
-        {
-            return $this->refusal;
-        }
-    });
+/** Kód z poslední SMS na číslo: šest číslic, strukturovaný identifikátor, ne přirozený jazyk. */
+function portalQuoteSentCode(string $phone): string
+{
+    preg_match('/\b(\d{6})\b/', app(FakeSmsSender::class)->lastTo($phone) ?? '', $match);
+
+    return $match[1] ?? throw new LogicException("Na {$phone} kód nepřišel.");
 }
 
 /**
@@ -110,26 +112,30 @@ it('stránka ukáže poslední odeslanou verzi ze snímku: položky, částku s 
         ->assertDontSee('Jen obývák');
 });
 
-it('bez jednorázového kódu stránka „Přijímám“ nenabízí a krok přijetí neexistuje', function () {
-    [$company, $id, $job, $customer] = portalQuoteScene();
-    $token = portalQuoteToken($company, $job, $customer);
-    $form = ['step' => 'accept', 'subject' => Quotes::revision($company, $id)->id, 'key' => (string) Str::uuid7()];
+it('příjemci bez mobilního čísla stránka „Přijímám“ nenabízí, kroky kódu a přijetí neexistují a dotaz zůstává', function (string $step) {
+    $company = Companies::create('Hájek podlahy');
+    $id = Quotes::create($company, '222123456');
+    expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
+    $job = Quotes::load($company, $id)->job_id;
+    $token = portalQuoteToken($company, $job, Jobs::load($company, $job)->customer_person_id);
+    $form = ['step' => $step, 'subject' => Quotes::revision($company, $id)->id, 'key' => (string) Str::uuid7(), 'code' => '123456'];
 
-    expect(portalQuoteForm($token, 'accept'))->toBeNull()->and(portalQuoteForm($token, 'ask'))->not->toBeNull();
+    expect(portalQuoteForm($token, 'request_code'))->toBeNull()->and(portalQuoteForm($token, 'accept'))->toBeNull()
+        ->and(portalQuoteForm($token, 'ask'))->not->toBeNull();
     portalQuoteAccept($token, $form)->assertNotFound()->assertSee('Tento odkaz už neplatí');
 
-    expect(Quotes::load($company, $id)->state)->toBe(Quote::SENT);
-});
+    expect(Quotes::load($company, $id)->state)->toBe(Quote::SENT)->and(app(FakeSmsSender::class)->sent())->toBe([]);
+})->with(['vyžádání kódu' => ['request_code'], 'přijetí' => ['accept']]);
 
-it('nabídnutý, ale neprokázaný kód přijetí neprovede a zákazník dostane text odmítnutí', function () {
+it('špatný kód přijetí neprovede, zákazník dostane text pro špatný kód a pole kódu zůstane', function () {
     [$company, $id, $job, $customer] = portalQuoteScene();
     $token = portalQuoteToken($company, $job, $customer);
-    portalQuoteCode('acceptance_code_wrong');
-    $form = portalQuoteForm($token, 'accept') ?? throw new LogicException('Stránka přijetí nenabízí.');
+    $form = portalQuoteWithCode($token);
+    $wrong = str_pad((string) (((int) $form['code'] + 1) % 1000000), 6, '0', STR_PAD_LEFT);
 
-    portalQuoteAccept($token, $form)->assertStatus(422)->assertSee(__('portal.rejection.default'));
+    portalQuoteAccept($token, [...$form, 'code' => $wrong])->assertStatus(422)->assertSee(__('portal.rejection.acceptance_code_wrong'));
 
-    expect(Quotes::load($company, $id)->state)->toBe(Quote::SENT);
+    expect(Quotes::load($company, $id)->state)->toBe(Quote::SENT)->and(portalQuoteForm($token, 'accept')['key'] ?? null)->toBe($form['key']);
 });
 
 it('zákazník i kontaktní osoba s kódem přijmou verzi, kterou stránka ukázala, a stránka pak řekne, že je přijatá', function (bool $viaContact) {
@@ -140,8 +146,8 @@ it('zákazník i kontaktní osoba s kódem přijmou verzi, kterou stránka ukáz
         Jobs::run($company, new AddJobContact($job, $author));
     }
     $token = portalQuoteToken($company, $job, $author);
-    portalQuoteCode();
-    $form = portalQuoteForm($token, 'accept') ?? throw new LogicException('Stránka přijetí nenabízí.');
+    // Kód jde na číslo příjemce odkazu: kontaktní osobě, ne zákazníkovi zakázky.
+    $form = portalQuoteWithCode($token, $viaContact ? '+420777000222' : '+420777123456');
 
     portalQuoteAccept($token, $form)->assertRedirect("/p/{$token}")->assertStatus(303);
     $quote = Quotes::load($company, $id);
@@ -149,18 +155,23 @@ it('zákazník i kontaktní osoba s kódem přijmou verzi, kterou stránka ukáz
     expect($quote->state)->toBe(Quote::ACCEPTED)
         ->and($quote->accepted_revision_id)->toBe($form['subject'])
         ->and($form['subject'])->toBe(Quotes::revision($company, $id)->id)
-        ->and(portalQuoteForm($token, 'accept'))->toBeNull();
+        ->and(portalQuoteForm($token, 'accept'))->toBeNull()
+        ->and(portalQuoteForm($token, 'request_code'))->toBeNull()
+        ->and(app(FakeSmsSender::class)->sent())->toHaveCount(1);
     $this->get("/p/{$token}")->assertSee('Nabídku jste přijali.');
 })->with(['zákazník' => [false], 'kontaktní osoba' => [true]]);
 
-it('dvojí odeslání téhož formuláře přijme nabídku jednou a podruhé jen přehraje výsledek', function () {
+it('dvojí odeslání téhož formuláře se skutečným kódem přijme nabídku jednou a podruhé jen přehraje výsledek', function () {
     [$company, $id, $job, $customer] = portalQuoteScene();
     $token = portalQuoteToken($company, $job, $customer);
-    portalQuoteCode();
-    $form = portalQuoteForm($token, 'accept') ?? throw new LogicException('Stránka přijetí nenabízí.');
+    $form = portalQuoteWithCode($token);
 
     portalQuoteAccept($token, $form)->assertStatus(303);
     portalQuoteAccept($token, $form)->assertStatus(303);
+    // I po platnosti kódu: přijetí s ním už proběhlo, takže týž formulář jen přehraje výsledek; jiný kód ne.
+    $this->travel(11)->minutes();
+    portalQuoteAccept($token, $form)->assertStatus(303);
+    portalQuoteAccept($token, [...$form, 'code' => '00000'])->assertStatus(422)->assertSee(__('portal.rejection.acceptance_code_missing'));
 
     expect(Quotes::load($company, $id)->state)->toBe(Quote::ACCEPTED);
 });
@@ -168,8 +179,7 @@ it('dvojí odeslání téhož formuláře přijme nabídku jednou a podruhé jen
 it('když mezitím odešla novější verze, přijetí ukázané verze se neprovede a zákazník dostane text pro sebe', function () {
     [$company, $id, $job, $customer] = portalQuoteScene();
     $token = portalQuoteToken($company, $job, $customer);
-    portalQuoteCode();
-    $form = portalQuoteForm($token, 'accept') ?? throw new LogicException('Stránka přijetí nenabízí.');
+    $form = portalQuoteWithCode($token);
     expect(Quotes::run($company, new EditQuote($id, 2, Quotes::content('Jen obývák')))->ok())->toBeTrue()
         ->and(Quotes::run($company, new SendQuote($id, 3))->ok())->toBeTrue();
 
@@ -178,29 +188,30 @@ it('když mezitím odešla novější verze, přijetí ukázané verze se neprov
     expect(Quotes::load($company, $id)->state)->toBe(Quote::SENT);
 });
 
-it('po platnosti stránka řekne, že uplynula, „Přijímám“ nenabídne a přijetí se neprovede', function () {
+it('po platnosti stránka řekne, že uplynula, „Přijímám“ nenabídne, kód nepošle a přijetí kódem z předchozího dne se neprovede', function () {
     [$company, $id, $job, $customer] = portalQuoteScene();
     $token = portalQuoteToken($company, $job, $customer);
-    portalQuoteCode();
-    $form = ['step' => 'accept', 'subject' => Quotes::revision($company, $id)->id, 'key' => (string) Str::uuid7()];
-    $this->travelTo(CarbonImmutable::parse('2026-12-06 08:00', 'Europe/Prague'));
+    $request = portalQuoteForm($token, 'request_code') ?? throw new LogicException('Stránka přijetí nenabízí.');
+    $this->travelTo(CarbonImmutable::parse('2026-12-05 23:58', 'Europe/Prague'));
+    $form = portalQuoteWithCode($token);
+    $this->travelTo(CarbonImmutable::parse('2026-12-06 00:01', 'Europe/Prague'));
 
     $this->get("/p/{$token}")->assertSee(__('portal.quote.state.lapsed'));
-    expect(portalQuoteForm($token, 'accept'))->toBeNull();
+    expect(portalQuoteForm($token, 'accept'))->toBeNull()->and(portalQuoteForm($token, 'request_code'))->toBeNull();
     portalQuoteAccept($token, $form)->assertStatus(422)->assertSee(__('portal.rejection.quote_not_awaiting_acceptance'));
+    portalQuoteAccept($token, $request)->assertStatus(422)->assertSee(__('portal.rejection.quote_not_awaiting_acceptance'));
 
-    expect(Quotes::load($company, $id)->state)->toBe(Quote::SENT);
+    expect(Quotes::load($company, $id)->state)->toBe(Quote::SENT)->and(app(FakeSmsSender::class)->sent())->toHaveCount(1);
 });
 
-it('předmětem přijetí je jen odeslaná verze nabídky zakázky odkazu, jinak stránka neplatného odkazu', function (Closure $subject) {
+it('předmětem kódu i přijetí je jen odeslaná verze nabídky zakázky odkazu, jinak stránka neplatného odkazu', function (Closure $subject, string $step) {
     [$company, $id, $job, $customer] = portalQuoteScene();
     $token = portalQuoteToken($company, $job, $customer);
-    portalQuoteCode();
 
-    portalQuoteAccept($token, ['step' => 'accept', 'subject' => $subject($company, $id), 'key' => (string) Str::uuid7()])
+    portalQuoteAccept($token, ['step' => $step, 'subject' => $subject($company, $id), 'key' => (string) Str::uuid7(), 'code' => '123456'])
         ->assertNotFound()->assertSee('Tento odkaz už neplatí');
 
-    expect(Quotes::load($company, $id)->state)->toBe(Quote::SENT);
+    expect(Quotes::load($company, $id)->state)->toBe(Quote::SENT)->and(app(FakeSmsSender::class)->sent())->toBe([]);
 })->with([
     'verze nabídky jiné zakázky' => [function (Company $company) {
         $other = Quotes::create($company, '777999888');
@@ -216,7 +227,7 @@ it('předmětem přijetí je jen odeslaná verze nabídky zakázky odkazu, jinak
     'ID nabídky místo verze' => [fn (Company $company, string $id) => $id],
     'neznámé ID' => [fn () => (string) Str::uuid7()],
     'není UUID' => [fn () => 'nabidka-1'],
-]);
+])->with(['vyžádání kódu' => ['request_code'], 'přijetí' => ['accept']]);
 
 /** Nabídka na stránce z verze se snímkem o jedné položce za 7 000 Kč, bez databáze. */
 function portalQuoteOf(string $state, string $vatMode = 'non_payer', ?string $validUntil = null): PortalQuote
@@ -235,7 +246,7 @@ it('bez pravdivé věty o dani stránka neřekne žádnou částku, ani u polož
     $quote = portalQuoteOf(Quote::SENT, $vatMode);
     $html = view('portal.page', ['page' => new PortalPage('Hájek podlahy', 'Podlaha', [], 'Bára', [$quote])])->render();
 
-    expect($quote->acceptKey !== null)->toBe($priced)
+    expect($quote->requestKey !== null)->toBe($priced)
         ->and($quote->total)->toBe($priced ? '7 000 Kč' : null)
         ->and($quote->lines[0]['amount'])->toBe($priced ? '7 000 Kč' : null)
         ->and(str_contains($html, __('portal.quote.no_total')))->toBe(! $priced)
@@ -249,8 +260,8 @@ it('stav nabídky: přijatá má přednost před uplynutím, mimo čekání se �
     $quote = portalQuoteOf($state, validUntil: $validUntil);
 
     expect($quote->state)->toBe($shown)
-        ->and($quote->acceptKey !== null)->toBe($shown === null)
-        ->and($quote->acceptKey)->not->toBe($quote->questionKey);
+        ->and($quote->requestKey !== null)->toBe($shown === null)
+        ->and($quote->requestKey)->not->toBe($quote->questionKey);
 })->with([
     'čeká' => [Quote::SENT, '2026-11-20', null],
     'po platnosti' => [Quote::SENT, '2026-11-19', 'lapsed'],
@@ -274,15 +285,15 @@ it('dvě nabídky na stránce ukážou každá jen své položky a název polož
         ->and($sections[1])->toContain('alert(1)')->not->toContain('Pokládka vinylu');
 });
 
-it('dotaz a přijetí z téže stránky mají různé klíče: po dotazu přijetí projde', function () {
+it('dotaz a vyžádání kódu z téže stránky mají různé klíče: po dotazu přijetí s kódem projde', function () {
     [$company, $id, $job, $customer] = portalQuoteScene();
     $token = portalQuoteToken($company, $job, $customer);
-    portalQuoteCode();
     $ask = portalQuoteForm($token, 'ask') ?? throw new LogicException('Stránka dotaz nenabízí.');
-    $accept = portalQuoteForm($token, 'accept') ?? throw new LogicException('Stránka přijetí nenabízí.');
+    $request = portalQuoteForm($token, 'request_code') ?? throw new LogicException('Stránka přijetí nenabízí.');
 
     test()->post("/p/{$token}", [...$ask, 'text' => 'Platí to i pro chodbu?'])->assertStatus(303);
-    portalQuoteAccept($token, $accept)->assertStatus(303);
+    expect($request['key'])->not->toBe($ask['key']);
+    portalQuoteAccept($token, portalQuoteWithCode($token))->assertStatus(303);
 
     expect(Quotes::load($company, $id)->state)->toBe(Quote::ACCEPTED);
 });

@@ -33,6 +33,17 @@ final class JobPerson
         return $jobId === null ? null : CompanyContext::run($turn->companyId, fn (): ?string => Job::query()->find($jobId)?->customer_person_id);
     }
 
+    /**
+     * `job_id` z argumentu, když zakázka ve firmě tahu je (cizí firmu RLS skryje), jinak `null`. Jedno místo
+     * pro nástroje, které zakázku z argumentu ověřují (platba, účtenka, upřesnění nákladu).
+     */
+    public static function knownJobId(ToolCall $call, AssistantTurn $turn): ?string
+    {
+        $jobId = self::jobId($call);
+
+        return $jobId !== null && CompanyContext::run($turn->companyId, fn (): bool => Job::query()->whereKey($jobId)->exists()) ? $jobId : null;
+    }
+
     /** `job_id` z argumentu jako UUID malými písmeny, nebo `null`. */
     public static function jobId(ToolCall $call): ?string
     {

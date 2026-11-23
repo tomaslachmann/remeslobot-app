@@ -28,11 +28,10 @@ use LogicException;
  *
  * Fotku z rozhovoru sem předá nástroj tahu `read_receipt`. Fotka čerstvě z rozhovoru může být ještě
  * v kontrole virů: čtení ji do té doby nevydá, výsledek pak řekne „ještě se kontroluje“ ({@see self::SCANNING}).
+ * Na nejasné údaje se Bára doptá a náklad upřesní nástrojem `clarify_cost`.
  *
- * TODO(#504 B2): na nejasné údaje se Bára doptá a náklad upřesní.
- *
- * @phpstan-type ReceiptCost array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>, job_title: ?string}
- * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost}
+ * @phpstan-type ReceiptCost array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>, job_title: ?string, open_jobs?: list<array{id: string, title: string}>}
+ * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost, job_kept?: bool}
  */
 final readonly class Receipts
 {
@@ -62,11 +61,12 @@ final readonly class Receipts
     ) {}
 
     /**
+     * @param  string|null  $jobId  zakázka, kterou řekl řemeslník (ověřená ve firmě); přebije přiřazení modelu
      * @return ReceiptOutcome
      *
      * @throws ModelNotFoundException cizí, neexistující nebo nečistý soubor (404)
      */
-    public function read(Actor $actor, string $fileId): array
+    public function read(Actor $actor, string $fileId, ?string $jobId = null): array
     {
         $company = $actor->companyId ?? throw new LogicException('Účtenku čte jen firemní aktér.');
         if (! CompanyContext::run($company, fn (): bool => CompanyRoles::ownerActs($actor))) {
@@ -78,17 +78,17 @@ final readonly class Receipts
         $photo = $this->files->image($actor, $fileId);
         $existing = CompanyContext::run($company, fn (): ?string => CostLookup::ofFile($actor, $fileId));
         if ($existing !== null) {
-            return ['status' => self::EXISTS, 'cost_id' => $existing, 'cost' => $this->cost($actor, $company, $existing)];
+            return $this->exists($actor, $existing, $jobId);
         }
         if ($photo === null) {
             return ['status' => self::UNSUPPORTED_IMAGE];
         }
 
-        return $this->record($actor, $company, $fileId, $photo);
+        return $this->record($actor, $company, $fileId, $photo, $jobId);
     }
 
     /** @return ReceiptOutcome */
-    private function record(Actor $actor, string $company, string $fileId, Image $photo): array
+    private function record(Actor $actor, string $company, string $fileId, Image $photo, ?string $jobId): array
     {
         $context = CompanyContext::run($company, fn (): array => $this->context($actor->id ?? ''));
         $reading = CompanyContext::actingFor($company, fn (): ?ReceiptReading => $this->reader->read($photo, $context));
@@ -98,6 +98,7 @@ final readonly class Receipts
         if (! $reading->isReceipt) {
             return ['status' => self::NOT_A_RECEIPT];
         }
+        $reading = $jobId === null ? $reading : $reading->forJob($jobId);
         $result = $this->actions->run($actor, $reading->toCost($fileId), "receipt:{$fileId}");
         $id = $result->data['cost_id'] ?? null;
         $code = $result->data['code'] ?? $result->outcome->value;
@@ -106,24 +107,46 @@ final readonly class Receipts
         }
         if (! $result->ok()) {
             // Souběžné přečtení téže fotky: náklad už zapsal druhý běh (`cost_exists` nese jeho ID).
-            return ['status' => self::EXISTS, 'cost_id' => $id, 'cost' => $this->cost($actor, $company, $id)];
+            return $this->exists($actor, $id, $jobId);
         }
 
-        return ['status' => self::RECORDED, 'cost_id' => $id, 'unclear' => $reading->unclear, 'cost' => $this->cost($actor, $company, $id)];
+        return ['status' => self::RECORDED, 'cost_id' => $id, 'unclear' => $reading->unclear, 'cost' => $this->cost($actor, $id)];
     }
 
     /**
-     * Zapsané údaje nákladu a název jeho zakázky, aby Bára řekla, kam účtenku přiřadila.
+     * Účtenka už zapsaná je. Zakázku od řemeslníka (`$jobId`) tu nezapíše: nejasnou doplní `clarify_cost`,
+     * jistou na jinou přeřadit zatím nejde. `job_kept` řekne Báře, že se zakázka nezměnila; když řemeslník řekl
+     * tutéž zakázku, která na nákladu už je, nic se nemění a výsledek o tom nemluví.
+     *
+     * TODO(#505): přeřazení jistě přečtené zakázky na jinou.
+     *
+     * @return ReceiptOutcome
+     */
+    private function exists(Actor $actor, string $costId, ?string $jobId): array
+    {
+        $cost = $this->cost($actor, $costId);
+
+        return ['status' => self::EXISTS, 'cost_id' => $costId, 'cost' => $cost, ...($jobId === null || $jobId === $cost['job_id'] ? [] : ['job_kept' => true])];
+    }
+
+    /**
+     * Zapsané údaje nákladu a název jeho zakázky, aby Bára řekla, kam účtenku přiřadila (i po upřesnění).
      *
      * @return ReceiptCost
      */
-    private function cost(Actor $actor, string $company, string $costId): array
+    public function cost(Actor $actor, string $costId): array
     {
+        $company = $actor->companyId ?? throw new LogicException('Náklad čte jen firemní aktér.');
+
         return CompanyContext::run($company, function () use ($actor, $costId): array {
             $cost = CostLookup::details($actor, $costId);
             $title = $cost['job_id'] === null ? null : Job::query()->whereKey($cost['job_id'])->value('title');
+            // Nejasnou zakázku Bára nabídne z otevřených zakázek a vybranou pošle `clarify_cost` jako job_id (#504 B2).
+            $offer = in_array('job', $cost['unclear'], true)
+                ? array_map(fn (Job $job): array => ['id' => $job->id, 'title' => $job->title], $this->jobs->open(self::OPEN_JOBS_LIMIT))
+                : [];
 
-            return [...$cost, 'job_title' => is_string($title) ? $title : null];
+            return [...$cost, 'job_title' => is_string($title) ? $title : null, ...($offer === [] ? [] : ['open_jobs' => $offer])];
         });
     }
 

@@ -54,10 +54,10 @@ beforeEach(function () {
         return (string) $file;
     };
 
-    // Řemeslník napíše větu, Bára zavolá `read_receipt` a účtenku přečte `$reading`; tah končí větou.
-    $this->read = function (string $file, ?Reply $reading = null): FakeModel {
+    // Řemeslník napíše větu, Bára zavolá `read_receipt` (s `$input` navíc) a účtenku přečte `$reading`; tah končí větou.
+    $this->read = function (string $file, ?Reply $reading = null, array $input = []): FakeModel {
         $model = FakeModel::swap([
-            Reply::withToolCall(ReadReceiptTool::NAME, ['file_id' => $file], id: 'call_receipt'),
+            Reply::withToolCall(ReadReceiptTool::NAME, ['file_id' => $file, ...$input], id: 'call_receipt'),
             ...($reading === null ? [] : [$reading]),
             Reply::withText('Hotovo.'),
         ]);
@@ -101,15 +101,44 @@ it('účtenka bez zakázky je režie a Bára to dostane slovy, ne jako prázdnou
     expect(ReplyTurns::results($model)[0][0])->toContain('"total":"45,99 EUR","vat":null,"job":"'.ReceiptOutcomeText::OVERHEAD.'"');
 });
 
-it('nejasné údaje zůstanou prázdné a Bára dostane, které to jsou', function () {
+it('nejasné údaje zůstanou prázdné, Bára dostane, které to jsou, a k zakázce otevřené zakázky; i při dalším čtení', function () {
     $file = ($this->photo)(FileFixtures::png('nejasna'));
+    $tail = sprintf(ReceiptOutcomeText::UNCLEAR, 'total, job')
+        .sprintf(ReceiptOutcomeText::OPEN_JOBS, json_encode([['id' => $this->scene->jobId, 'title' => ($this->jobTitle)()]], JSON_UNESCAPED_UNICODE));
 
     $model = ($this->read)($file, ($this->receipt)(['total' => null, 'job' => 'unclear']));
+    $again = ($this->read)($file);
 
-    expect(ReplyTurns::results($model)[0][0])->toEndWith(sprintf(ReceiptOutcomeText::UNCLEAR, 'total, job'))
+    expect(ReplyTurns::results($model)[0][0])->toEndWith($tail)
         ->and(ReplyTurns::results($model)[0][0])->toContain('"total":null,"vat":"214,25 Kč","job":null')
+        ->and(ReplyTurns::results($again)[0][0])->toStartWith(sprintf(ReceiptOutcomeText::EXISTS, ($this->costIds)()[0], ''))
+        ->and(ReplyTurns::results($again)[0][0])->toEndWith($tail)
         ->and(array_column(($this->costs)(), 'total'))->toBe([null]);
 });
+
+it('zakázka, kterou řemeslník řekl, přebije přiřazení modelu a nejasná už není', function () {
+    $file = ($this->photo)(FileFixtures::png('zakazka'));
+
+    $model = ($this->read)($file, ($this->receipt)(['job' => 'unclear']), ['job_id' => strtoupper($this->scene->jobId)]);
+
+    expect(($this->costs)())->toBe([['file_id' => $file, 'job_id' => $this->scene->jobId, 'total' => 123450, 'origin' => 'receipt_photo']])
+        ->and(ReplyTurns::results($model)[0][0])->toContain('"job":{"id":"'.$this->scene->jobId.'"')
+        ->and(ReplyTurns::results($model)[0][0])->not->toContain('nepřečetla');
+});
+
+it('zakázku, kterou ve firmě nenajde, nástroj odmítne a účtenku nečte', function (Closure $job) {
+    $file = ($this->photo)(FileFixtures::png('spatna-zakazka'));
+
+    $model = ($this->read)($file, null, ['job_id' => $job->call($this)]);
+
+    expect(($this->costs)())->toBe([])
+        ->and(array_column($model->prompts(), 'purpose'))->not->toContain(ReceiptReader::PURPOSE)
+        ->and(ReplyTurns::results($model))->toBe([[ReadReceiptTool::NO_JOB, true]]);
+})->with([
+    'není UUID' => fn () => 'koupelna',
+    'neexistuje' => fn () => (string) Str::uuid7(),
+    'zakázka jiné firmy' => fn () => Appointments::scene(phone: '602999777')->jobId,
+]);
 
 it('táž fotka podruhé nový náklad nezaloží, model ji znovu nečte a Bára dostane zapsané údaje', function () {
     $file = ($this->photo)(FileFixtures::png('dvakrat'));
@@ -121,6 +150,25 @@ it('táž fotka podruhé nový náklad nezaloží, model ji znovu nečte a Bára
         ->and(array_column($model->prompts(), 'purpose'))->not->toContain(ReceiptReader::PURPOSE)
         ->and(ReplyTurns::results($model))->toBe([[sprintf(ReceiptOutcomeText::EXISTS, ($this->costIds)()[0], substr($first, (int) strpos($first, '{"supplier"'))), false]]);
 });
+
+it('job_id u už zapsané účtenky zakázku nezmění a Bára dostane, že se nezměnila; tatáž zakázka nic neříká', function (array $reading, bool $same, ?string $kept) {
+    $file = ($this->photo)(FileFixtures::png('zapsana'));
+    ($this->read)($file, ($this->receipt)([...$reading, 'job_id' => $reading['job'] === 'job' ? $this->scene->jobId : null]));
+    $before = ($this->costs)();
+    $sent = $same ? $this->scene->jobId : $this->scene->otherCustomer()->jobId;
+
+    $text = ReplyTurns::results(($this->read)($file, null, ['job_id' => $sent]))[0][0];
+
+    $sentences = array_values(array_filter([ReceiptOutcomeText::JOB_KEPT, ReceiptOutcomeText::JOB_KEPT_UNCLEAR], fn (string $sentence) => str_contains($text, $sentence)));
+
+    expect(($this->costs)())->toBe($before)
+        ->and($sentences)->toBe($kept === null ? [] : [$kept]);
+})->with([
+    'nejasná zakázka: pošle ji přes clarify_cost' => [['job' => 'unclear'], false, ReceiptOutcomeText::JOB_KEPT_UNCLEAR],
+    'jistá zakázka: přeřadit zatím nejde' => [['job' => 'job'], false, ReceiptOutcomeText::JOB_KEPT],
+    'režie: přeřadit zatím nejde' => [['job' => 'overhead'], false, ReceiptOutcomeText::JOB_KEPT],
+    'stejná zakázka: nic se nemění a výsledek o tom nemluví' => [['job' => 'job'], true, null],
+]);
 
 it('fotka v kontrole virů: model ji nedostane, náklad nevznikne a Bára řekne, že se ještě kontroluje', function () {
     $file = ($this->photo)(FileFixtures::png('sken'), clean: false);

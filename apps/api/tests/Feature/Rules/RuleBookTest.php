@@ -35,7 +35,7 @@ it('dohody firmy od nejnovější: věta, původ, rozsah se jménem, vynucená v
     $templates = app(RuleTemplates::class)->ofTrade('flooring');
     $fromTemplate = CompanyActions::run($a, new AdoptRuleTemplates('flooring'), actor: Rules::tradesman($a))->data['rule_version_ids'];
     $this->travelTo('2026-11-04 09:00');
-    $never = Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, 'Novákovi sama nepiš.', ['forbids' => true]));
+    $never = Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, Rules::COMPOSED, ['forbids' => true]));
 
     $book = ruleBook($a);
     $entries = array_map(fn (RuleBookEntry $entry) => [$entry->rule->versionId, $entry->rule->kind, $entry->enforced, $entry->rule->sentence, $entry->rule->origin?->value, $entry->rule->scopeType, $entry->rule->scopeId, $entry->scopeLabel, $entry->rule->originRef], $book);

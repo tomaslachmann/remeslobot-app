@@ -87,7 +87,7 @@ uses(CleanDatabase::class);
 /** Kanonická věta zákazu peněz, kterou skládá druh z parametrů (#260 b3); věta volajícího se nepoužije. */
 const MONEY_BAN = 'Sama nezahajuj zprávy o penězích.';
 
-const OTHER_BAN = 'Sama nezahajuj zprávy o ostatním než termínech a penězích.';
+const OTHER_BAN = 'Sama nezahajuj zprávy o ostatním.';
 
 beforeEach(function () {
     Queue::fake([RunAssistantTurn::class, FillAccountGender::class, FillAccountNameForms::class]);
@@ -100,10 +100,10 @@ afterEach(function () {
 });
 
 /** Scéna termínu, kde zákazník má zákaz zahajovaných zpráv v oblasti `$area`. */
-function bannedScene(string $area, string $sentence = MONEY_BAN): Appointments
+function bannedScene(string $area): Appointments
 {
     $scene = Appointments::scene();
-    Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, $sentence, ['forbids' => true, 'topic' => $area]);
+    Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => $area]);
 
     return $scene;
 }
@@ -152,7 +152,7 @@ it('upomínka na fakturu na hranici: zákaz peněz ji odmítne agreement_forbids
     [$a, $customer] = outboxCustomer();
     app()->tag([InvoiceReminderTemplate::class], RoomsServiceProvider::TEMPLATES);
     app()->forgetInstance(MessageTemplates::class);
-    Rules::agree($a, 'never_initiate', 'person', $customer['person'], MONEY_BAN, ['forbids' => true, 'topic' => $area]);
+    Rules::agree($a, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => $area]);
 
     $result = Outbound::send($a, $customer['room'], new InvoiceReminderTemplate, InitiatedBy::Assistant, $customer['input']);
 
@@ -186,7 +186,7 @@ it('myšlení chce upomínku na fakturu vlastním textem: agreement_forbids s ja
 
 it('vlastní text na hranici odchozích zpráv: zákaz peněz ho odmítne s jakýmkoli tématem, téma šablony ne', function (?string $topic) {
     [$a, $customer] = outboxCustomer();
-    Rules::agree($a, 'never_initiate', 'person', $customer['person'], MONEY_BAN, ['forbids' => true, 'topic' => 'money']);
+    Rules::agree($a, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
 
     $result = app(CustomerOutbox::class)->send(Actor::assistant($a->id), $customer['room'], (new CheckedReply(INVOICE_REMINDER, topic: $topic))->initiated(), InitiatedBy::Assistant, 'test:'.$topic, $customer['input']);
 
@@ -202,7 +202,7 @@ it('vlastní text zařazený před zákazem peněz: převzetí ho stáhne s jak�
     $content = (new CheckedReply(INVOICE_REMINDER, topic: $area))->initiated();
     $queued = app(CustomerOutbox::class)->send(Actor::assistant($a->id), $customer['room'], $content, InitiatedBy::Assistant, 'test:'.($area ?? 'none'), $customer['input']);
     $message = Outbound::queued($a, $queued);
-    Rules::agree($a, 'never_initiate', 'person', $customer['person'], MONEY_BAN, ['forbids' => true, 'topic' => 'money']);
+    Rules::agree($a, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
 
     Outbound::at('2026-11-03 10:02');
     $claim = app(Actions::class)->run(Actor::system($a->id), new ClaimMessage($message->id));
@@ -219,7 +219,7 @@ it('vlastní text zařazený před zákazem peněz: převzetí ho stáhne s jak�
 it('šablona zařazená před zákazem peněz se řídí svým tématem: převzetí ji pustí', function () {
     [$a, $customer] = outboxCustomer();
     $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant, $customer['input']));
-    Rules::agree($a, 'never_initiate', 'person', $customer['person'], MONEY_BAN, ['forbids' => true, 'topic' => 'money']);
+    Rules::agree($a, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
 
     Outbound::at('2026-11-03 10:02');
     $claim = app(Actions::class)->run(Actor::system($a->id), new ClaimMessage($message->id));
@@ -230,7 +230,7 @@ it('šablona zařazená před zákazem peněz se řídí svým tématem: převze
 
 it('téma mimo seznam oblastí drží každý zákaz (review #1405 S1)', function () {
     [$a, $customer] = outboxCustomer();
-    Rules::agree($a, 'never_initiate', 'person', $customer['person'], MONEY_BAN, ['forbids' => true, 'topic' => 'money']);
+    Rules::agree($a, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
     $forbidding = fn (?string $topic) => CompanyContext::run($a->id, fn () => app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer(RoomCustomer::person($customer['room'])), $topic)?->sentence);
 
     expect([$forbidding('warranty'), $forbidding(null), $forbidding('appointments')])->toBe([MONEY_BAN, MONEY_BAN, null]);
@@ -239,7 +239,7 @@ it('téma mimo seznam oblastí drží každý zákaz (review #1405 S1)', functio
 it('po odmítnuté šabloně v témže tahu neodejde ani vlastní text (review #1398 B1)', function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     ReminderOffer::register();
-    $scene = bannedScene('messages', OTHER_BAN);
+    $scene = bannedScene('messages');
 
     $model = bannedThought($scene,
         Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => ReminderTemplate::NAME, 'claims' => []], id: 'call_reminder'),
@@ -268,7 +268,7 @@ it('připomenutí domluveného termínu podle tématu šablony: zákaz peněz ho
 
 it('ostatní zprávy zakázané: upomínka na hranici odchozích zpráv: odmítnuto agreement_forbids, nic se nezařadí', function () {
     [$a, $customer] = outboxCustomer();
-    Rules::agree($a, 'never_initiate', 'person', $customer['person'], OTHER_BAN, ['forbids' => true, 'topic' => 'messages']);
+    Rules::agree($a, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']);
 
     $result = Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant, $customer['input']);
 
@@ -279,7 +279,7 @@ it('ostatní zprávy zakázané: upomínka na hranici odchozích zpráv: odmítn
 
 it('odpověď na to, co zákazník napsal sám, dohoda nedrží', function () {
     [$a, $customer] = outboxCustomer();
-    Rules::agree($a, 'never_initiate', 'person', $customer['person'], OTHER_BAN, ['forbids' => true, 'topic' => 'messages']);
+    Rules::agree($a, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']);
 
     $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Reply, $customer['input']));
     Outbound::dispatch('2026-11-03 10:02');
@@ -289,7 +289,7 @@ it('odpověď na to, co zákazník napsal sám, dohoda nedrží', function () {
 
 it('dohodu drží jen původ, který Bára zahajuje sama (stoppedByAgreement)', function () {
     [$a, $customer] = outboxCustomer();
-    Rules::agree($a, 'never_initiate', 'company', null, 'Zákazníkům sama nikdy nepiš.', ['forbids' => true]);
+    Rules::agree($a, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true]);
     $origins = app(MessageOrigins::class);
 
     $stopped = CompanyContext::run($a->id, fn () => array_map(fn (InitiatedBy $by) => CustomerStop::agreement($customer['room'], $origins->of($by), null)?->reason, InitiatedBy::cases()));
@@ -300,7 +300,7 @@ it('dohodu drží jen původ, který Bára zahajuje sama (stoppedByAgreement)', 
 
 it('zákaz pro roli zákazník drží zahajovanou zprávu člověku s tou rolí', function () {
     [$a, $customer] = outboxCustomer();
-    Rules::agree($a, 'never_initiate', 'role', 'customer', 'Zákazníkům sama nepiš.', ['forbids' => true]);
+    Rules::agree($a, 'never_initiate', 'role', 'customer', Rules::COMPOSED, ['forbids' => true]);
 
     $result = Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant, $customer['input']);
 
@@ -310,7 +310,7 @@ it('zákaz pro roli zákazník drží zahajovanou zprávu člověku s tou rolí'
 
 it('místnost bez člověka: dohoda firmy „nikdy nezahajuj“ zahajovanou zprávu odmítne', function () {
     [$a] = outboxCustomer();
-    Rules::agree($a, 'never_initiate', 'company', null, 'Zákazníkům sama nikdy nepiš.', ['forbids' => true]);
+    Rules::agree($a, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true]);
     $received = Rooms::sms($a, null, 'Kolik stojí podlaha?');
 
     $result = Outbound::send($a, (string) $received->roomId, new ReminderTemplate, InitiatedBy::Assistant, (string) $received->messageId);
@@ -322,7 +322,7 @@ it('místnost bez člověka: dohoda firmy „nikdy nezahajuj“ zahajovanou zpr�
 it('upomínka zařazená před dohodou se při převzetí stáhne bez otázky řemeslníkovi', function () {
     [$a, $customer] = outboxCustomer();
     $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant, $customer['input']));
-    Rules::agree($a, 'never_initiate', 'person', $customer['person'], OTHER_BAN, ['forbids' => true, 'topic' => 'messages']);
+    Rules::agree($a, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']);
 
     Outbound::at('2026-11-03 10:02');
     $claim = app(Actions::class)->run(Actor::system($a->id), new ClaimMessage($message->id));

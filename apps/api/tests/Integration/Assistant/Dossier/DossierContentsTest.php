@@ -178,7 +178,7 @@ it('paměť k člověku v datech, dohody mimo data jako pokyn se zdrojem, samost
     $room = Dossiers::room($a->company, $a->customerId);
     Memories::remember($a->company, 'Má psa, zvonit dvakrát.', 'person', $a->customerId);
     expect(Dossiers::agreements($a->company, CueSubject::ROOM, $room))->toBe('');
-    Rules::id(Rules::agree($a->company, 'never_initiate', 'person', $a->customerId, 'Panu Novákovi sama nepiš.', ['forbids' => true]));
+    Rules::id(Rules::agree($a->company, 'never_initiate', 'person', $a->customerId, Rules::COMPOSED, ['forbids' => true]));
 
     $dossier = Dossiers::of($a->company, CueSubject::ROOM, $room);
 

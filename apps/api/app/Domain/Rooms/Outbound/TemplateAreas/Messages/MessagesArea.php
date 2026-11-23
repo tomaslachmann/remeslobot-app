@@ -22,6 +22,6 @@ final readonly class MessagesArea implements ConfirmUntilGranted, TemplateArea
 
     public function about(): string
     {
-        return 'o ostatním než termínech a penězích';
+        return 'o ostatním';
     }
 }

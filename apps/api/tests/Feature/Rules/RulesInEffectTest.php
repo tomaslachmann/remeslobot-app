@@ -26,9 +26,9 @@ it('dohoda firmy never_initiate a dohoda člověka „Novákovi piš“: zpráva
     $svoboda = People::create($a, 'Petr Svoboda', '602111222');
     // Konkrétnější dohoda je starší: vyhrává rozsahem, ne novější verzí.
     $this->travelTo('2026-11-04 08:00');
-    $person = Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, 'Novákovi piš.', ['forbids' => false]));
+    $person = Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, Rules::COMPOSED, ['forbids' => false]));
     $this->travelTo('2026-11-04 09:00');
-    $company = Rules::id(Rules::agree($a, 'never_initiate', 'company', null, 'Zákazníkům sama nikdy nepiš.', ['forbids' => true]));
+    $company = Rules::id(Rules::agree($a, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true]));
 
     expect(Rules::inEffect($a, 'never_initiate', Rules::customer($novak)))
         ->versionId->toBe($person)

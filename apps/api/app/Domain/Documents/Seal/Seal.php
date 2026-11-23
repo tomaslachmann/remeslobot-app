@@ -26,7 +26,7 @@ final class Seal
     public const string LOCK = 'document_seal';
 
     /**
-     * @param  array{id: string, doc_type: string, year: int, number: int, issued_at: DateTimeInterface, taxable_date: string, issue_date: string, due_date: string, payment_method: string, price_basis: string, correction_reason?: string|null, original_document_id: string|null, supplier_snapshot: array<string, mixed>, buyer_snapshot: array<string, mixed>, totals: array<string, mixed>, seal_no: int}  $document
+     * @param  array{id: string, doc_type: string, year: int, number: int, issued_at: DateTimeInterface, taxable_date: string, issue_date: string, due_date: string, payment_method: string, price_basis: string, correction_reason: string|null, original_document_id: string|null, supplier_snapshot: array<string, mixed>, buyer_snapshot: array<string, mixed>, totals: array<string, mixed>, seal_no: int}  $document
      * @param  string|null  $previous  pečeť předchozího dokladu firmy; `null` u prvního
      */
     public static function hash(array $document, ?string $previous): string
@@ -36,7 +36,6 @@ final class Seal
                 ...$document,
                 'id' => strtolower($document['id']),
                 'original_document_id' => $document['original_document_id'] === null ? null : strtolower($document['original_document_id']),
-                'correction_reason' => $document['correction_reason'] ?? null,
                 'issued_at' => CarbonImmutable::instance($document['issued_at'])->utc()->format('Y-m-d\TH:i:s\Z'),
             ],
             'lines' => self::lines($document['id']),

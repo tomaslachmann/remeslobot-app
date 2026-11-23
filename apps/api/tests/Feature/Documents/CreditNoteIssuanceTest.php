@@ -12,6 +12,7 @@ use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Actions\IssueCreditNote;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Seal\SealChain;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Support\Tenancy\CompanyContext;
@@ -19,6 +20,7 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
@@ -404,4 +406,18 @@ it('dobropisy jiné faktury strop ani zbytek nemění a pořadí oprav podpis ne
 
     expect($permuted->signedMessage($actor))->toBe($ordered->signedMessage($actor))
         ->and(CreditNotes::run($company, $permuted)->data['invoice_payable'] ?? null)->toBe(0);
+});
+
+it('databáze nepřijme vystavený opravný doklad bez důvodu opravy nebo s prázdným ani doklad, který nic neopravuje, s důvodem', function () {
+    $company = Companies::create('Hájek');
+    $credit = CreditNotes::draft($company, CreditNotes::invoice($company));
+    $invoice = DocumentDrafts::create($company);
+    $content = DocumentDrafts::content();
+    $reasoned = new DocumentContent($content->lines, $content->totals, $content->priceBasis, $content->taxableDate, $content->payment, CreditNotes::REASON);
+
+    expect(fn () => CompanyActions::run($company, new IssueDocumentContent($credit, reasoned: false)))->toThrow(QueryException::class, 'documents_correction_reason_required_check')
+        ->and(fn () => CompanyActions::run($company, new IssueDocumentContent($invoice, content: $reasoned)))->toThrow(QueryException::class, 'documents_correction_reason_required_check')
+        ->and(fn () => CompanyActions::run($company, new IssueDocumentContent($credit, content: new DocumentContent($content->lines, $content->totals, $content->priceBasis, $content->taxableDate, $content->payment, '   '))))
+        ->toThrow(QueryException::class, 'documents_correction_reason_check')
+        ->and([DocumentDrafts::load($company, $credit)->state, DocumentDrafts::load($company, $invoice)->state])->toBe([Document::DRAFT, Document::DRAFT]);
 });

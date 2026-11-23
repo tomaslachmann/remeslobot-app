@@ -79,13 +79,14 @@ final class IsdocWriter
         $xml->writeElement('TaxPointDate', (string) $document->taxable_date);
         $xml->writeElement('VATApplicable', ($supplier['vat_payer'] ?? false) === true ? 'true' : 'false');
         $xml->writeElement('ElectronicPossibilityAgreementReference', '');
-        // Hlavička má jednu `Note` (XSD): důvod opravy opravného dokladu (§ 45 ZDPH) a za ním poznámky režimů DPH.
-        $note = [
-            ...($document->correction_reason === null ? [] : ['Důvod opravy: '.IsdocText::of($document->correction_reason)]),
-            ...array_map(IsdocText::of(...), is_array($notices) ? array_values($notices) : []),
-        ];
+        // Hlavička má jednu `Note` (XSD): důvod opravy opravného dokladu (§ 45 ZDPH) na vlastním řádku a za ním
+        // poznámky režimů DPH, aby se důvod bez tečky neslil s poznámkou (review #1423, L6).
+        $note = array_filter([
+            $document->correction_reason === null ? null : 'Důvod opravy: '.IsdocText::of($document->correction_reason),
+            is_array($notices) && $notices !== [] ? implode(' ', array_map(IsdocText::of(...), $notices)) : null,
+        ], fn (?string $part) => $part !== null);
         if ($note !== []) {
-            $xml->writeElement('Note', implode(' ', $note));
+            $xml->writeElement('Note', implode("\n", $note));
         }
         $xml->writeElement('LocalCurrencyCode', $payment->currency);
         $xml->writeElement('CurrRate', '1');

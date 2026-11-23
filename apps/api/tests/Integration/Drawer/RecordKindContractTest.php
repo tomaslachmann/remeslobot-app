@@ -171,15 +171,15 @@ function drawerWalk(Appointments $scene, string $kind, bool $newestFirst, int $t
 it('registr má lidi, zakázky, návštěvy, paměť a ceník a kontrakt běží nad každým druhem', function () {
     $kinds = app(RecordKinds::class);
 
-    expect($kinds->names())->toBe(array_keys(DRAWER_KIND_CASES))
+    expect($kinds->names())->toBe([...array_keys(DRAWER_KIND_CASES), 'invoices']) // faktury mají vlastní test (InvoicesRecordKindTest)
         ->and($kinds->get('people')->filters()->fields())->toBe(['role', 'group', 'order'])
         ->and($kinds->get('jobs')->filters()->fields())->toBe(['person_id', 'status', 'state', 'from', 'to'])
         ->and($kinds->get('visits')->filters()->fields())->toBe(['person_id', 'job_id', 'from', 'to'])
         ->and($kinds->get('memories')->filters()->fields())->toBe(['person_id', 'job_id', 'subject', 'kind', 'from', 'to'])
         ->and($kinds->get('price_list')->filters()->fields())->toBe(['state']);
 
-    foreach ($kinds->all() as $kind) {
-        expect($kind->measures())->toBe([])->and($kind->section())->not->toBe('');
+    foreach (array_keys(DRAWER_KIND_CASES) as $name) { // sčítají se jen faktury (InvoicesRecordKindTest)
+        expect($kinds->get($name)->measures())->toBe([])->and($kinds->get($name)->section())->not->toBe('');
     }
 });
 

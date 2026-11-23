@@ -32,7 +32,8 @@ final class DrawerRecordsController extends Controller
     /**
      * Výpis záznamů jednoho druhu po stránkách: od nejnovějšího, lidé i abecedně.
      *
-     * Číst ho mohou všichni aktivní členové firmy.
+     * Číst ho mohou všichni aktivní členové firmy; druh `invoices` (faktury a stav úhrady) jen vlastník, členovi
+     * je odmítnutí `records_owner_only`, ne prázdná stránka.
      *
      * `kind` je druh záznamu z registru šuplíku a `filters` jeho filtry, třeba
      * `filters[state]=open` u zakázek: `open` jsou rozdělané, `closed` hotové včetně ztracených
@@ -46,7 +47,8 @@ final class DrawerRecordsController extends Controller
      * a `job` u zakázky (zákazník pro avatar a větu, věta stavu, průběh a ztlumení); u ostatních
      * druhů jsou `null`.
      * Neznámý druh (`unknown_record_kind`), filtr, který druh nemá (`invalid_record_filter`),
-     * a cizí nebo poškozený kurzor (`invalid_record_cursor`) jsou odmítnutí.
+     * cizí nebo poškozený kurzor (`invalid_record_cursor`) a druh jen pro vlastníka čtený členem
+     * (`records_owner_only`) jsou odmítnutí.
      *
      * @throws Rejection
      */

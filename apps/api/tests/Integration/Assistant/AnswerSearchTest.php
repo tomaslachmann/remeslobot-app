@@ -126,7 +126,7 @@ it('adresa, kterou registr nepřečte, je chyba s návodem: z cizí firmy se do 
 })->with([
     'člověk cizí firmy' => [fn (Appointments $b, string $visit) => "people/{$b->customerId}", 'v šuplíku není, nic se neuložilo'],
     'návštěva v cizí firmě' => [fn (Appointments $b, string $visit) => "visits/{$visit}", 'v šuplíku není, nic se neuložilo'],
-    'neznámý druh' => [fn (Appointments $b, string $visit) => 'invoices/'.Str::uuid7(), 'Druh záznamu invoices neexistuje'],
+    'neznámý druh' => [fn (Appointments $b, string $visit) => 'warranties/'.Str::uuid7(), 'Druh záznamu warranties neexistuje'],
     'adresa jiného tvaru' => [fn (Appointments $b, string $visit) => 'Novák', 'Adresa záznamu má tvar druh/uuid'],
 ]);
 

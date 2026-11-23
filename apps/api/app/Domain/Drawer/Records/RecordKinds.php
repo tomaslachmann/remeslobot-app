@@ -164,6 +164,18 @@ final class RecordKinds extends NamedRegistry
         return $this->total($kind, $measure, $filters, $actor);
     }
 
+    /**
+     * Proč aktér záznamy druhu číst nesmí; `null`, když smí. Druh se značkou {@see OwnerOnly} čte jen vlastník:
+     * člen ani aktér bez uživatele (Hlídač) nedostane tichou prázdnou stránku, ale tohle odmítnutí. Neznámý druh
+     * tu odmítnutí nemá, to řekne až čtení.
+     */
+    public function refusal(string $kind, Actor $actor): ?Rejection
+    {
+        return $this->find($kind) instanceof OwnerOnly && ! CompanyRoles::ownerActs($actor)
+            ? new Rejection('records_owner_only', "Záznamy druhu {$kind} vidí jen vlastník firmy, nic se nenačetlo. Řekni řemeslníkovi, že tohle vidí jen vlastník; neříkej, že nic není.", ['kind' => $kind])
+            : null;
+    }
+
     protected function kind(): string
     {
         return 'Druh záznamu';
@@ -246,10 +258,16 @@ final class RecordKinds extends NamedRegistry
      *
      * @param  RecordKind<Model>  $kind
      * @return Builder<Model>
+     *
+     * @throws Rejection druh čte jen vlastník a aktér jím není ({@see refusal()})
      */
     private function records(RecordKind $kind, Actor $actor): Builder
     {
         self::requireCompanyOf($actor, $kind->name());
+        $refusal = $this->refusal($kind->name(), $actor);
+        if ($refusal !== null) {
+            throw $refusal;
+        }
 
         return $kind->excluded($kind->source($actor), $actor);
     }

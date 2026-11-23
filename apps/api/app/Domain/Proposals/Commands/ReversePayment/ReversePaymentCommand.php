@@ -52,13 +52,17 @@ final readonly class ReversePaymentCommand implements ComposesText, LabelsKind
     /** „Stornovat platbu 1 000 Kč od Jan Novák, 777 123 456 k dokladu 2026000015 ze dne 2026-11-23? Doklad bude znovu k úhradě: zbude zaplatit 2 375 Kč.“ */
     public function text(array $input): ?string
     {
-        $payment = self::active($input);
-        if ($payment === null) {
+        try {
+            $payment = self::active($input);
+            if ($payment === null) {
+                return null;
+            }
+            $document = ReversePayment::document($payment->id);
+            $rest = ExactAmount::sum([DocumentBilling::outstanding($document), (int) $payment->amount]);
+        } catch (Rejection|ModelNotFoundException) {
             return null;
         }
-        $document = ReversePayment::document($payment->id);
         $issued = IssuedPayment::of($document);
-        $rest = ExactAmount::sum([DocumentBilling::outstanding($document), (int) $payment->amount]);
 
         return sprintf(self::CARD, SpokenAmount::of((int) $payment->amount, $issued->currency), RecordPaymentCommand::customer($document), $issued->documentNumber, $payment->paid_on, SpokenAmount::of($rest, $issued->currency));
     }
@@ -83,7 +87,9 @@ final readonly class ReversePaymentCommand implements ComposesText, LabelsKind
 
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
-        $paymentId = (string) PayloadFields::id($command->input, 'payment_id', 'invalid_payload');
+        /** @var array{payment_id: string} $input vstup ověřený ve {@see validate()} */
+        $input = $command->input;
+        $paymentId = $input['payment_id'];
 
         return $this->actions->run($actor, new ReversePayment($paymentId), self::key($paymentId));
     }
@@ -93,6 +99,8 @@ final readonly class ReversePaymentCommand implements ComposesText, LabelsKind
      *
      * @param  array<string, mixed>  $input
      * @return object{id: string, amount: int|string, paid_on: string}|null
+     *
+     * @throws Rejection neplatné `payment_id`
      */
     private static function active(array $input): ?object
     {
@@ -102,6 +110,7 @@ final readonly class ReversePaymentCommand implements ComposesText, LabelsKind
         } catch (ModelNotFoundException) {
             return null;
         }
+
         /** @var object{id: string, amount: int|string, paid_on: string}|null */
         return DB::table('payments')->where('id', $paymentId)->whereNull('reversed_at')->first(['id', 'amount', 'paid_on']);
     }

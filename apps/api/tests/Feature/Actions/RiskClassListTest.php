@@ -116,7 +116,8 @@ function approvedActionClasses(): array
         'App\Domain\Documents\Actions\IssueDocument' => $settings,
         // Ruční platba (#52): peníze, na povolení bez podpisu (zakladatel 23. 11. 2026: „Ne, stačí potvrzení“); zákazník nikdy.
         'App\Domain\Documents\Actions\RecordManualPayment' => $settings,
-        // Storno platby (#52 část C): zakladatel 23. 11. 2026 „samostatná akce, vždy potvrzená kartou“; zákazník nikdy.
+        // Storno platby (#52 část C): zakladatel 23. 11. 2026 „samostatná akce, vždy potvrzená kartou“; zákazníka odmítne
+        // už třída rizika `AlwaysConfirm` (`forbidden_for_customer`), dřív než kontrola vlastníka v akci.
         'App\Domain\Documents\Actions\ReversePayment' => $always,
         // Průběh a výsledek hledání v šuplíku (#896): zápis bez dopadu ven, strana zákazníka do šuplíku nesahá.
         'App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch' => ['customer_never', 'free'],

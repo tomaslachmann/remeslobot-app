@@ -94,13 +94,13 @@ const TOOL_ARGUMENTS = [
     'refuse_contact' => ['refused'],
     'relay_customer_note' => ['about_money', 'text'],
     // Jen režim řemeslníka (#872): člověka a zakázku dohledá kód ve firmě tahu, řemeslník je ten, s kým Bára mluví.
-    // Jen režim řemeslníka (#52 část C): zakázku ověří kód ve firmě tahu, platbu hledá jen mezi platbami jejích dokladů; karta jde na subjekt tahu.
-    'reverse_payment' => ['document_number', 'job_id', 'payment_id'],
     'remember' => ['about_money', 'affects_customer_or_money', 'job_id', 'kind', 'name', 'origin', 'person_id', 'replaces', 'subject', 'text'],
     // Tvrzení odkazují na scénář firmy (`topic_id`), ne na místnost; příjemce dává tah (#623).
     'reply_customer' => ['claims', 'text'],
     // Jen Hlídač (#199): `message_id` najde kód jen v místnosti tahu a jen nad čekajícím úsudkem; zákazníka dává místnost.
     'resend_message' => ['message_id'],
+    // Jen režim řemeslníka (#52 část C): zakázku ověří kód ve firmě tahu, platbu hledá jen mezi platbami jejích dokladů; karta jde na subjekt tahu.
+    'reverse_payment' => ['document_number', 'job_id', 'payment_id'],
     // Jen Hlídač (#1092): čas a důvod rozhodnutí; subjekt je vždy ten tahu.
     'revisit_at' => ['reason', 'when'],
     'save_customer_contact' => ['email', 'name', 'phone'],

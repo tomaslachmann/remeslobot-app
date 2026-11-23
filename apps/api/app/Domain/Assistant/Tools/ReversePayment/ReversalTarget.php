@@ -76,6 +76,7 @@ final class ReversalTarget
         $rows = ActiveAllocations::query()->whereIn('a.document_id', $documents->keys()->all())
             ->orderBy('p.told_at')->orderBy('p.id')->get(['p.id', 'p.amount', 'p.paid_on', 'a.document_id']);
 
+        /** @var list<object{id: string, amount: int|string, paid_on: string, number: string}> */
         return array_values($rows->map(fn (object $row) => (object) ['id' => $row->id, 'amount' => $row->amount, 'paid_on' => $row->paid_on, 'number' => $documents[$row->document_id]])->all());
     }
 }

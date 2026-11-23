@@ -484,7 +484,7 @@ _Kód_: `due_date`, lhůta PaymentTerms (`due_days`)
 _Avoid_: termín (Termín je domluvený čas u zákazníka)
 
 **Platba**:
-Přijaté peníze přiřazené k dokladu. Zdroj je buď banka, nebo ručně, když řemeslník řekl, že dostal zaplaceno; ruční platba nese původ, kdo a kdy to řekl. K dokladům se přiřazuje alokacemi a součet alokací dokladu nepřekročí jeho částku k úhradě. Zapisuje ji jen vlastník, protože finance vidí jen on (zakladatel 9. 11. 2026: „Finance jen majitel“).
+Přijaté peníze přiřazené k dokladu. Zdroj je buď banka, nebo ručně, když řemeslník řekl, že dostal zaplaceno; ruční platba nese původ, kdo a kdy to řekl. K dokladům se přiřazuje alokacemi a součet alokací platných (nestornovaných) plateb dokladu nepřekročí jeho částku k úhradě. Zapisuje ji jen vlastník, protože finance vidí jen on (zakladatel 9. 11. 2026: „Finance jen majitel“).
 _Kód_: Payment (`payments`, `source` `manual` nebo `bank`), alokace `payment_allocations`, RecordManualPayment
 _Avoid_: úhrada, transakce
 

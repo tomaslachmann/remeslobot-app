@@ -7,6 +7,7 @@ use App\Domain\Assistant\Tools\AlternativeSlots\AlternativeSlotsTool;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\ClarifyCost\ClarifyCostTool;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
 use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
@@ -33,6 +34,7 @@ use App\Domain\Assistant\Tools\ProposeCreditNote\ProposeCreditNoteTool;
 use App\Domain\Assistant\Tools\ProposePersonMerge\ProposePersonMergeTool;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\ProposeRoomAssignmentTool;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
+use App\Domain\Assistant\Tools\ReadReceipt\ReadReceiptTool;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
@@ -64,6 +66,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot\SlotClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
 use App\Domain\Assistant\Tools\RevisitAt\RevisitAtTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
@@ -97,7 +100,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
     {
         $this->app->tag([
             AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, UpdateEnquiryBriefTool::class, UpdateJobBriefTool::class, ProposeRoomAssignmentTool::class, ReplyCustomerTool::class, SendCustomerTemplateTool::class, WriteCustomerTool::class, SaveCustomerContactTool::class, SaveJobAddressTool::class, SuggestOtherTimeTool::class, ConfirmOfferedTimeTool::class, WithdrawHeldTimeTool::class, RefuseContactTool::class,
-            DayScheduleTool::class, WeekScheduleTool::class, AlternativeSlotsTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class, DraftCustomerMessageTool::class, WithdrawProposalTool::class, WithdrawOwnProposalTool::class, SkipCustomerReplyTool::class, StaySilentTool::class, RevisitAtTool::class, NotifyTradesmanTool::class, WakeSubjectTool::class, RememberTool::class, ForgetMemoryTool::class, ProposeRuleTool::class, ProposePersonMergeTool::class, RecordPaymentTool::class, ProposeCreditNoteTool::class, SearchBusinessRegisterTool::class, ProposeBillingDetailsTool::class,
+            DayScheduleTool::class, WeekScheduleTool::class, AlternativeSlotsTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class, DraftCustomerMessageTool::class, WithdrawProposalTool::class, WithdrawOwnProposalTool::class, SkipCustomerReplyTool::class, StaySilentTool::class, RevisitAtTool::class, NotifyTradesmanTool::class, WakeSubjectTool::class, RememberTool::class, ForgetMemoryTool::class, ProposeRuleTool::class, ProposePersonMergeTool::class, RecordPaymentTool::class, ReversePaymentTool::class, ReadReceiptTool::class, ClarifyCostTool::class, ProposeCreditNoteTool::class, SearchBusinessRegisterTool::class, ProposeBillingDetailsTool::class,
             SearchRecordsTool::class, ListRecordsTool::class, GetRecordTool::class, GetTotalTool::class, AnswerSearchTool::class,
         ], AssistantServiceProvider::TOOLS);
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(AssistantServiceProvider::TOOLS)));

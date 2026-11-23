@@ -84,11 +84,12 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Součet `get_total` má i řemeslník v rozhovoru (#923, zakladatel 9. 11. 2026: „I v rozhovoru“), zákazník nikdy.
  * Kalendář dne a týdne `get_day_schedule`, `get_week_schedule` má řemeslník a Hlídač (#1171, kalendář zastupovaného člena).
  * Jiné volné časy místo termínu, který nevyšel, `alternative_slots` má jen Hlídač (#231 část 4).
- * Zápis platby `record_payment` (#52) má jen řemeslník: platby zapisuje vlastník, zákazník ani Hlídač ne.
+ * Zápis platby `record_payment` a její storno `reverse_payment` (#52) má jen řemeslník: platby spravuje vlastník, zákazník ani Hlídač ne.
+ * Účtenku z fotky `read_receipt` a její upřesnění `clarify_cost` (#504) má jen řemeslník: fotku do rozhovoru posílá on.
  * Dobropis z věty řemeslníka navrhne `propose_credit_note` (#54) jen v režimu řemeslník.
  */
 const MODE_TOOLS = [
-    'tradesman' => ['ask_for_decision', 'close_handoff', 'draft_customer_message', 'forget_memory', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_record', 'get_total', 'get_week_schedule', 'list_records', 'list_visits', 'name_person', 'propose_billing_details', 'propose_credit_note', 'propose_person_merge', 'propose_rule', 'record_payment', 'remember', 'search_business_register', 'search_records', 'update_job_brief', 'withdraw_proposal'],
+    'tradesman' => ['ask_for_decision', 'clarify_cost', 'close_handoff', 'draft_customer_message', 'forget_memory', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_record', 'get_total', 'get_week_schedule', 'list_records', 'list_visits', 'name_person', 'propose_billing_details', 'propose_credit_note', 'propose_person_merge', 'propose_rule', 'read_receipt', 'record_payment', 'remember', 'reverse_payment', 'search_business_register', 'search_records', 'update_job_brief', 'withdraw_proposal'],
     'customer' => ['ask_tradesman', 'confirm_offered_time', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'propose_room_assignment', 'refuse_contact', 'relay_customer_note', 'reply_customer', 'save_customer_contact', 'save_job_address', 'skip_customer_reply', 'suggest_other_time', 'update_enquiry_brief', 'withdraw_held_time'],
     'phone' => ['ask_tradesman', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'refuse_contact', 'relay_customer_note', 'update_enquiry_brief'],
     'watcher' => ['alternative_slots', 'ask_for_decision', 'get_day_schedule', 'get_record', 'get_week_schedule', 'list_records', 'notify_tradesman', 'propose_collision_resolution', 'propose_rule', 'remember', 'resend_message', 'revisit_at', 'search_records', 'send_customer_template', 'stay_silent', 'update_job_brief', 'wake_subject', 'withdraw_message', 'withdraw_own_proposal', 'write_customer'],

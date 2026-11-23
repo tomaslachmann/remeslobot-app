@@ -116,7 +116,7 @@ final readonly class ProposeCreditNoteTool implements TurnTool
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         $company = $run->turn->companyId;
-        $invoice = CompanyContext::run($company, fn () => CreditNoteTarget::invoice($call));
+        $invoice = CompanyContext::run($company, fn () => CreditNoteTarget::invoice($call, $run->turn));
         if ($invoice instanceof ToolOutcome) {
             return $invoice;
         }

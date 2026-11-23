@@ -6,6 +6,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
+use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
@@ -63,7 +64,7 @@ final class PaymentTarget
         if (! CompanyRoles::ownerActs($run->actor())) {
             return ToolOutcome::error(self::OWNER_ONLY);
         }
-        $jobId = JobDocumentChoice::job($call);
+        $jobId = JobPerson::knownJobId($call, $run->turn);
         if ($jobId === null) {
             return ToolOutcome::error(self::NO_JOB);
         }

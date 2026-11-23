@@ -92,6 +92,8 @@ function approvedActionClasses(): array
         'App\Domain\Conversation\Actions\MarkSeen' => ['customer_never', 'free'],
         // Rezervace pokusu o větu o změnách (#461): jako její uložení.
         'App\Domain\Conversation\Actions\ReserveChangeSentence' => ['customer_never', 'free'],
+        // Upřesnění nákladu (#504 B2): stejně jako zápis, doplní jen nejasné údaje.
+        'App\Domain\Costs\Actions\ClarifyCost' => $people,
         // Náklad (#504, rozhodnutí zakladatele 23. 11. 2026 v #505): interní zápis bez dopadu ven, jen za vlastníka;
         // co je nejasné, Bára se doptá. Zákazník náklady nezapisuje.
         'App\Domain\Costs\Actions\RecordCost' => $people,
@@ -114,9 +116,8 @@ function approvedActionClasses(): array
         'App\Domain\Documents\Actions\IssueCreditNote' => ['always_confirm', 'confirm_until_granted', 'customer_never'],
         // Vystavení faktury (#48 část B): peníze, na povolení; podpis nahradí povolení oblasti (#275). Zákazník doklady nevystavuje.
         'App\Domain\Documents\Actions\IssueDocument' => $settings,
-        // Ruční platba (#52): zakladatel 23. 11. 2026 „na povolení, bez podpisu“. TODO(#52): do storna (část C) vždy
-        // na potvrzení, ať povolení oblasti zápis nezautomatizuje (review #1415 S1); zákazník nikdy.
-        'App\Domain\Documents\Actions\RecordManualPayment' => ['always_confirm', 'customer_never'],
+        // Ruční platba (#52): peníze, na povolení bez podpisu (zakladatel 23. 11. 2026: „Ne, stačí potvrzení“); zákazník nikdy.
+        'App\Domain\Documents\Actions\RecordManualPayment' => $settings,
         // Storno platby (#52 část C): zakladatel 23. 11. 2026 „samostatná akce, vždy potvrzená kartou“; zákazníka odmítne
         // už třída rizika `AlwaysConfirm` (`forbidden_for_customer`), dřív než kontrola vlastníka v akci.
         'App\Domain\Documents\Actions\ReversePayment' => $always,

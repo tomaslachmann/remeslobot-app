@@ -106,6 +106,15 @@ final readonly class ReceiptReading
         return [$total, $vat !== null && RecordCost::acceptsAmounts(null, $vat) ? $vat : null];
     }
 
+    /**
+     * Zakázku řekl řemeslník sám (`read_receipt` s `job_id`, #504 B2): přebije, co přiřadil model, a nejasná
+     * už není. Že zakázka ve firmě je, ověřil volající.
+     */
+    public function forJob(string $jobId): self
+    {
+        return new self($this->isReceipt, $this->supplier, $this->purchasedOn, $this->total, $this->currency, $this->vatAmount, $jobId, array_values(array_diff($this->unclear, ['job'])));
+    }
+
     /** Zápis účtenky z fotky `$fileId` jako nákladu. */
     public function toCost(string $fileId): RecordCost
     {

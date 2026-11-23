@@ -2,27 +2,17 @@
 
 namespace App\Domain\Assistant\Tools\JobDocuments;
 
-use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
-use App\Domain\Jobs\Job;
 
 /**
- * Vystavený doklad zakázky z volání nástroje řemeslníka: zakázka z `job_id` ve firmě tahu a z kandidátů ten s číslem
- * `document_number`, nebo jediný, když číslo chybí. Sdílí ho zápis platby a dobropis (review #1441 S1). Které doklady
+ * Vystavený doklad zakázky z volání nástroje řemeslníka (zakázku z `job_id` ověří {@see JobPerson::knownJobId()}): z kandidátů
+ * ten s číslem `document_number`, nebo jediný, když číslo chybí. Sdílí ho zápis platby a dobropis (review #1441 S1). Které doklady
  * jsou kandidáti (k úhradě, faktury) a co z toho říct modelu, rozhoduje nástroj. Volá se ve firmě tahu.
  */
 final class JobDocumentChoice
 {
-    /** ID zakázky z `job_id`, když ve firmě tahu je; jinak `null`. */
-    public static function job(ToolCall $call): ?string
-    {
-        $jobId = JobPerson::jobId($call);
-
-        return $jobId !== null && Job::query()->whereKey($jobId)->exists() ? $jobId : null;
-    }
-
     /**
      * Vystavené doklady zakázky v pořadí vystavení, jen typu `$type`, když je dán.
      *

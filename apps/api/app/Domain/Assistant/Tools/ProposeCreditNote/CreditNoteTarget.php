@@ -4,8 +4,10 @@ namespace App\Domain\Assistant\Tools\ProposeCreditNote;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
+use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Documents\CreditNotes\Corrections;
 use App\Domain\Documents\CreditNotes\CreditNoteContent;
@@ -46,9 +48,9 @@ final class CreditNoteTarget
     public const string UNKNOWN = self::NOT_PROPOSED.'faktura %s u zakázky není, vystavené jsou: %s. Zeptej se řemeslníka, kterou opravuje.';
 
     /** Vystavená faktura zakázky z volání, nebo rada modelu. */
-    public static function invoice(ToolCall $call): Document|ToolOutcome
+    public static function invoice(ToolCall $call, AssistantTurn $turn): Document|ToolOutcome
     {
-        $jobId = JobDocumentChoice::job($call);
+        $jobId = JobPerson::knownJobId($call, $turn);
         if ($jobId === null) {
             return ToolOutcome::error(self::NO_JOB);
         }

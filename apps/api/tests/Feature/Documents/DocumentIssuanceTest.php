@@ -309,21 +309,25 @@ it('obsah odmítne součty spočítané s jiným způsobem platby, než jaký se
     'hotovostní doklad s haléři k úhradě' => [PaymentMethod::Cashless, PaymentMethod::Cash],
 ]);
 
-it('zaokrouhlení k úhradě hlídá typ dokladu: faktura přesně, dobropis jako rozdíl o méně než jednotku', function () {
+it('zaokrouhlení k úhradě hlídá typ dokladu: faktura přesně, dobropis jako rozdíl o méně než jednotku', function (int $price, int $wrong, int $right) {
     $company = Companies::create('Hájek');
     $content = DocumentDrafts::content();
-    // 1 ks za 100,30 Kč v hotovosti: přesně je k úhradě 100 Kč. 101 Kč je od součtu méně než korunu, ale faktura ho nesmí mít.
-    $exact = DocumentTotals::compute([new LineItem('1.000', 10030, 'non_payer')], 'net', $content->taxableDate, PaymentMethod::Cash, new VatRateSchedule([]));
-    $off = new ComputedTotals($exact->lines, $exact->recap, $exact->base, $exact->vat, $exact->total, 70, 10100, $exact->notices);
-    $with = fn (ComputedTotals $totals) => new DocumentContent([[...$content->lines[0], 'quantity' => '1.000', 'unit_price' => 10030]], $totals, 'net', $content->taxableDate, new PaymentTerms(PaymentMethod::Cash));
+    $exact = DocumentTotals::compute([new LineItem('1.000', $price, 'non_payer')], 'net', $content->taxableDate, PaymentMethod::Cash, new VatRateSchedule([]));
+    $off = new ComputedTotals($exact->lines, $exact->recap, $exact->base, $exact->vat, $exact->total, $wrong - $price, $wrong, $exact->notices);
+    $with = fn (ComputedTotals $totals) => new DocumentContent([[...$content->lines[0], 'quantity' => '1.000', 'unit_price' => $price]], $totals, 'net', $content->taxableDate, new PaymentTerms(PaymentMethod::Cash));
     $invoice = DocumentDrafts::create($company);
     $credit = fn () => DocumentDrafts::create($company, CreditNoteType::NAME, DocumentDrafts::load($company, $invoice)->job_id, $invoice);
 
-    expect(fn () => CompanyActions::run($company, new IssueDocumentContent($invoice, content: $with($off))))->toThrow(LogicException::class, 'Částka k úhradě neodpovídá zaokrouhlení typu dokladu.')
+    expect($exact->payable)->toBe($right)
+        ->and(fn () => CompanyActions::run($company, new IssueDocumentContent($invoice, content: $with($off))))->toThrow(LogicException::class, 'Částka k úhradě neodpovídá zaokrouhlení typu dokladu.')
         ->and(DocumentDrafts::load($company, $invoice)->state)->toBe(Document::DRAFT)
         ->and(CompanyActions::run($company, new IssueDocumentContent($invoice, content: $with($exact)))->ok())->toBeTrue()
         ->and(CompanyActions::run($company, new IssueDocumentContent($credit(), content: $with($off)))->ok())->toBeTrue();
-});
+})->with([
+    // Od součtu méně než korunu, ale ne přesné zaokrouhlení: faktura ho mít nesmí, dobropis jako rozdíl zaokrouhlení ano.
+    'hotově 100,30 Kč s k úhradě 101 Kč (správně 100)' => [10030, 10100, 10000],
+    'hotově 100,50 Kč s k úhradě 100 Kč (správně 101)' => [10050, 10000, 10100],
+]);
 
 it('okamžik vystavení je na celé sekundy, takže pečeť sedí s tím, co drží databáze', function () {
     $company = Companies::create('Hájek');

@@ -19,6 +19,8 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\CustomerStop;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -60,6 +62,7 @@ use Tests\Support\Rules;
  * | zákaz zpráv o termínech, myšlení připomene domluvený termín | `agreement_forbids` |
  * | ostatní zprávy zakázané (oblast `messages`), upomínka přímo na hranici odchozích zpráv | odmítnuto `agreement_forbids`, nic se nezařadí |
  * | odpověď na to, co zákazník napsal sám | odejde, dohoda drží jen zahajované zprávy |
+ * | každý původ zprávy pod dohodou firmy | zastaví jen `assistant` (`stoppedByAgreement`), odpověď, předání, „ověřím a ozvu se“ ani řemeslníka ne |
  * | zákaz pro roli zákazník | zahajovaná zpráva člověku s tou rolí odmítnuta |
  * | místnost bez člověka a dohoda firmy „nikdy nezahajuj“ | zahajovaná zpráva odmítnuta `agreement_forbids` |
  * | upomínka zařazená před dohodou | při převzetí stažená `agreement_forbids`, bez otázky řemeslníkovi |
@@ -253,6 +256,17 @@ it('odpověď na to, co zákazník napsal sám, dohoda nedrží', function () {
     Outbound::dispatch('2026-11-03 10:02');
 
     expect(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Sent);
+});
+
+it('dohodu drží jen původ, který Bára zahajuje sama (stoppedByAgreement)', function () {
+    [$a, $customer] = outboxCustomer();
+    Rules::agree($a, 'never_initiate', 'company', null, 'Zákazníkům sama nikdy nepiš.', ['forbids' => true]);
+    $origins = app(MessageOrigins::class);
+
+    $stopped = CompanyContext::run($a->id, fn () => array_map(fn (InitiatedBy $by) => CustomerStop::agreement($customer['room'], $origins->of($by), null)?->reason, InitiatedBy::cases()));
+
+    expect(array_combine(array_map(fn (InitiatedBy $by) => $by->value, InitiatedBy::cases()), $stopped))
+        ->toEqual(['assistant' => ClaimMessage::AGREEMENT_FORBIDS, 'tradesman' => null, 'reply' => null, 'handoff' => null, 'reply_pending' => null]);
 });
 
 it('zákaz pro roli zákazník drží zahajovanou zprávu člověku s tou rolí', function () {

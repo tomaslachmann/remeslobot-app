@@ -16,6 +16,7 @@ use App\Domain\Documents\Seal\SealChain;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Companies;
@@ -324,7 +325,58 @@ it('dobropis po částech: dvě poloviny dají přesně celou fakturu i s halé�
     'ceny s DPH, 2 × 100,01 Kč, 21 %' => [twoHalves('gross', 10001), [CreditNotes::quantity(1, '1')], [CreditNotes::quantity(2, '1')], [-10001, -10001]],
     // Faktura 100,50 Kč v hotovosti je k úhradě 101 Kč; poloviny −50,25 Kč dají −51 a −50 Kč.
     'hotovost, neplátce, 100,50 Kč po polovinách' => [[...CreditNotes::INVOICE, 'payment_method' => 'cash', 'lines' => [[...CreditNotes::INVOICE['lines'][0], 'unit_price' => 10050]]], [CreditNotes::amount(1, 5025)], [CreditNotes::amount(1, 5025)], [-5100, -5000]],
+    // Položka 370,35 Kč: 1,5 h zvlášť by dala dvakrát round(−185,175) = −185,18 Kč a položka by skončila na −0,01 Kč.
+    'položka 3 h × 123,45 Kč po 1,5 h' => [threeHours(), [CreditNotes::quantity(1, '1.5')], [CreditNotes::quantity(1, '1.5')], [-18517, -18518]],
+    // Faktura 60,99 Kč je k úhradě 61 Kč; po 1,5 h zbude 30,50 Kč (k úhradě 31 Kč). Dřívější dobropis přehraný jako
+    // množství × cena (−30,50) by druhému dal −30 Kč a na faktuře by zůstala koruna.
+    'hotovost, 3 h × 20,33 Kč po 1,5 h' => [[...threeHours(2033), 'payment_method' => 'cash'], [CreditNotes::quantity(1, '1.5')], [CreditNotes::quantity(1, '1.5')], [-3000, -3100]],
+    // Plátce: DPH faktury round(60,99 × 0,21) = 12,81 Kč, po 1,5 h round(30,50 × 0,21) = 6,41 Kč.
+    'plátce, 3 h × 20,33 Kč bez DPH po 1,5 h' => [[...GoldenTotals::all()['payer-net']['input'], 'lines' => [[...threeHours(2033)['lines'][0], 'vat_mode' => 'standard', 'vat_code' => 'standard']]], [CreditNotes::quantity(1, '1.5')], [CreditNotes::quantity(1, '1.5')], [-3689, -3691]],
 ]);
+
+/** Neplátce, převodem: jediná položka 3 h práce po `$price` haléřích (výchozí 123,45 Kč, celkem 370,35 Kč). */
+function threeHours(int $price = 12345): array
+{
+    return [...CreditNotes::INVOICE, 'lines' => [[...CreditNotes::INVOICE['lines'][1], 'quantity' => '3.000', 'unit_price' => $price]]];
+}
+
+it('po plném dobropisu množstvím po částech nezůstane na položce haléř ani nic nepřeteče', function () {
+    $company = Companies::create('Hájek');
+    $invoice = CreditNotes::invoice($company, threeHours());
+
+    expect(CreditNotes::issue($company, $invoice, [CreditNotes::quantity(1, '1')], -12345)->ok())->toBeTrue()
+        // Zbývá 2 h (246,90 Kč), po 1,5 h zbude 0,5 h = round(61,725) = 61,73 Kč.
+        ->and(CreditNotes::issue($company, $invoice, [CreditNotes::quantity(1, '1.5')], -18517)->ok())->toBeTrue()
+        ->and(CreditNotes::issue($company, $invoice, [CreditNotes::quantity(1, '0.5')], -6173)->data['invoice_payable'] ?? null)->toBe(0)
+        ->and(CreditNotes::issue($company, $invoice, [CreditNotes::amount(1, 1)], -1)->rejectionCode('none'))->toBe('credit_exceeds_invoice');
+});
+
+it('hotovostní dobropis s k úhradě 0 Kč při záporném součtu se vystaví: oprava základu je doklad i bez vrácení peněz', function () {
+    $company = Companies::create('Hájek');
+    // Faktura 100,40 Kč v hotovosti je k úhradě 100 Kč; po opravě o 0,30 Kč je 100,10 Kč, k úhradě dál 100 Kč.
+    $invoice = CreditNotes::invoice($company, [...CreditNotes::INVOICE, 'payment_method' => 'cash', 'lines' => [[...CreditNotes::INVOICE['lines'][0], 'unit_price' => 10040]]]);
+
+    $result = CreditNotes::issue($company, $invoice, [CreditNotes::amount(1, 30)], 0);
+    $document = DocumentDrafts::load($company, (string) ($result->data['document_id'] ?? ''));
+
+    expect($result->ok())->toBeTrue()
+        ->and([$document->state, $document->totals['total'] ?? null, $document->totals['payable'] ?? null])->toBe([Document::ISSUED, -30, 0])
+        ->and($result->data['invoice_payable'] ?? null)->toBe(10000);
+});
+
+it('odkaz položky dobropisu jen na položku opravované faktury: databáze jiný odmítne', function () {
+    $company = Companies::create('Hájek');
+    $invoice = CreditNotes::invoice($company);
+    $other = CreditNotes::invoice($company);
+    $lineOf = fn (string $document) => CompanyContext::run($company->id, fn () => DB::table('document_lines')->where('document_id', $document)->where('position', 2)->value('id'));
+    $insert = fn (string $document, string $corrected) => CompanyContext::run($company->id, fn () => DB::table('document_lines')->insert([
+        'id' => (string) Str::uuid7(), 'company_id' => $company->id, 'document_id' => $document, 'position' => 1, 'name' => 'Práce', 'quantity' => '-1.000',
+        'unit' => 'hour', 'unit_price' => 65000, 'vat_mode' => 'non_payer', 'vat_rate_bp' => 0, 'origin' => 'said', 'currency' => 'CZK', 'corrected_line_id' => $corrected,
+    ]));
+
+    expect(fn () => $insert(CreditNotes::draft($company, $invoice), $lineOf($other)))->toThrow(QueryException::class, 'corrected_line_not_on_original_document')
+        ->and(fn () => $insert(DocumentDrafts::create($company), $lineOf($invoice)))->toThrow(QueryException::class, 'corrected_line_not_on_original_document');
+});
 
 it('strop po položce napříč dobropisy: 20 m² dvakrát po 20 m² neprojde, i když ostatní položky fakturu drží', function () {
     $company = Companies::create('Hájek');

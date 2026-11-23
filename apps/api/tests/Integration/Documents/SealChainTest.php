@@ -75,6 +75,8 @@ it('změněný doklad v řetězu ověření pečetí najde', function (string $s
 })->with([
     'součty' => ["update documents set totals = jsonb_set(totals, '{payable}', '1') where id = ?"],
     'odběratel' => ["update documents set buyer_snapshot = jsonb_set(buyer_snapshot, '{name}', '\"Jiný\"') where id = ?"],
+    'DIČ odběratele' => ["update documents set buyer_snapshot = jsonb_set(buyer_snapshot, '{dic}', '\"CZ99999999\"') where id = ?"],
+    'adresa odběratele' => ["update documents set buyer_snapshot = jsonb_set(buyer_snapshot, '{address,city}', '\"Jinde\"') where id = ?"],
     'dodavatel' => ["update documents set supplier_snapshot = jsonb_set(supplier_snapshot, '{ico}', '\"87654321\"') where id = ?"],
     'účet dodavatele' => ["update documents set supplier_snapshot = jsonb_set(supplier_snapshot, '{bank_account}', '{\"number\": \"123/0600\", \"iban\": \"CZ9106000000000000000123\"}') where id = ?"],
     'den plnění' => ['update documents set taxable_date = taxable_date + 1 where id = ?'],
@@ -97,8 +99,8 @@ it('změněný doklad v řetězu ověření pečetí najde', function (string $s
     'cena položky' => ['update document_lines set unit_price = unit_price + 1 where document_id = ?'],
     'množství položky' => ['update document_lines set quantity = quantity + 1 where document_id = ?'],
     'smazaná položka' => ['delete from document_lines where document_id = ?'],
-    // Položka dobropisu přesměrovaná na jinou položku faktury, než kterou opravovala.
-    'opravená položka' => ['update document_lines set corrected_line_id = (select other.id from document_lines other where other.document_id <> document_lines.document_id limit 1) where document_id = ?'],
+    // Položka dobropisu přesměrovaná na jinou položku opravované faktury, než kterou opravovala.
+    'opravená položka' => ['update document_lines set corrected_line_id = (select other.id from document_lines other join documents credit on credit.id = document_lines.document_id where other.document_id = credit.original_document_id limit 1) where document_id = ?'],
 ]);
 
 it('chybějící doklad v řetězu ověření pečetí najde', function () {

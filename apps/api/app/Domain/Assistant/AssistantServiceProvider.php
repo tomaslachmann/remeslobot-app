@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant;
 
+use App\Domain\Ai\StartupCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
@@ -86,8 +87,8 @@ use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnTrigger;
 use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchTurnSubject;
 use App\Domain\Assistant\Subjects\Job\JobTurnSubject;
-use App\Domain\Assistant\Subjects\Job\NoOpenJobDocuments;
 use App\Domain\Assistant\Subjects\Job\OpenJobDocuments;
+use App\Domain\Assistant\Subjects\Job\UnpaidJobDocuments;
 use App\Domain\Assistant\Subjects\Room\FollowUp\FollowUpTrigger;
 use App\Domain\Assistant\Subjects\Room\MootCards\WithdrawMootCards;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
@@ -263,7 +264,7 @@ final class AssistantServiceProvider extends ServiceProvider
         // Šablony zpráv tahu jsou moduly registru odchozích zpráv (#215).
         $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class, PrincipalWillReplyTemplate::class, ReceiptConfirmationTemplate::class], RoomsServiceProvider::TEMPLATES);
         $this->app->tag([SilentModeQuestion::class], RoomsServiceProvider::QUESTIONS);
-        $this->app->bind(OpenJobDocuments::class, NoOpenJobDocuments::class);
+        $this->app->bind(OpenJobDocuments::class, UnpaidJobDocuments::class);
 
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(self::TOOLS)));
@@ -287,13 +288,13 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->bind(ApprovedClaims::class, ReplyClaims::class);
         // Větu o změnách v rozhovoru skládá tah `tradesman` (#461), záloha z kódu je uvnitř.
         $this->app->bind(ChangeSentence::class, TurnChangeSentence::class);
+        $this->app->tag([ChangeSentenceModel::class], StartupCheck::TAG);
 
         $this->app->tag([RoomTurnTrigger::class, RoomUnassignmentSettlement::class, FollowUpTrigger::class, CustomerLeftWaiting::class, WithdrawMootCards::class, WithdrawAssignedRoomCards::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, ConversationSummaryTrigger::class], EventsServiceProvider::CONSUMERS);
     }
 
-    /** Kontroly při startu aplikace: {@see StartupChecks}. */
     public function boot(): void
     {
-        $this->app->booted(fn (Application $app) => StartupChecks::run($app, fn () => $app->make(ChangeSentenceModel::class)->assertSupported()));
+        $this->app->booted(fn (Application $app) => StartupChecks::run($app));
     }
 }

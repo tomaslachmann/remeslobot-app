@@ -10,6 +10,7 @@ use Tests\Support\Actions\RunStatement;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 
@@ -103,6 +104,21 @@ it('doklad s přenesením daňové povinnosti (§ 92e) bez DIČ odběratele se n
     expect($result->rejectionCode('none'))->toBe('buyer_vat_id_missing')
         ->and(DocumentDrafts::load($company, $draft)->state)->toBe(Document::DRAFT)
         ->and(DocumentDrafts::count($company, 'number_series'))->toBe(0);
+});
+
+it('doklad § 92e s DIČ ve fakturačních údajích zákazníka se vystaví a snímek odběratele je nese', function () {
+    $company = Companies::create('Hájek');
+    CompanyActions::run($company, new RunStatement("update companies set vat_payer = true, dic = 'CZ12345678' where id = ?", [$company->id]));
+    $draft = DocumentDrafts::create($company);
+    GoldenDocuments::billedBuyer($company, $draft);
+
+    $result = CompanyActions::run($company, new IssueDocumentContent($draft, vatMode: 'reverse_charge_92e'));
+
+    expect($result->ok())->toBeTrue($result->reason ?? '')
+        ->and(DocumentDrafts::load($company, $draft)->buyer_snapshot)->toMatchArray([
+            'ico' => '08812349', 'dic' => 'CZ08812349',
+            'address' => ['street' => 'Lipová', 'building_number' => '1522/53a', 'city' => 'Hradec Králové', 'postal_code' => '50002', 'country' => 'CZ'],
+        ]);
 });
 
 it('DIČ odběratele pravidlo čte ze stran: s DIČ odběratele doklad § 92e projde, bez něj ne', function (?string $dic, array $missing) {

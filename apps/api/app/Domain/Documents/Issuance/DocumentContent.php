@@ -48,6 +48,8 @@ final readonly class DocumentContent
      *                        bezhotovostní doklad se zaokrouhlením hotovosti nebo hotovostní s haléři k úhradě.
      *                        Zaokrouhlení je menší než jednotka platby; u dokladu je nejvýš polovina, u dobropisu
      *                        jako rozdílu dvou zaokrouhlení (`DocumentTotals::correction()`) až skoro celá jednotka.
+     *                        TODO(#54): přísnou rovnost pro fakturu (k úhradě = součet zaokrouhlený na jednotku)
+     *                        vrátí schopnost typu dokladu v navazujícím PR (review #1411, L2).
      * @throws Rejection když je částka mimo rozsah (`ExactAmount`)
      */
     public function __construct(public array $lines, public ComputedTotals $totals, public string $priceBasis, public LocalDate $taxableDate, public PaymentTerms $payment, public ?string $correctionReason = null)
@@ -110,7 +112,7 @@ final readonly class DocumentContent
      * okamžikem vystavení a výpočtem náhledu přešla půlnoc, počítal by k jinému dni, a vystavení se proto odmítne.
      *
      * Diktát musí patřit k zakázce konceptu: člověk, kterého blok jmenuje („komu“), je její zákazník `$customerId`.
-     * TODO(#48): blok s novým člověkem nebo bez člověka tu projde; vazbu na zakázku mu dá až návrh faktury z diktátu.
+     * TODO(#1160): blok s novým člověkem nebo bez člověka tu projde; vazbu na zakázku mu dá až návrh faktury z diktátu.
      *
      * @param  array<string, PreviewedPrice>  $previewed  podle `row_id`: `TotalsPreview::$listPrices` náhledu, který řemeslník schválil
      * @param  int  $payable  částka k úhradě z téhož náhledu v haléřích

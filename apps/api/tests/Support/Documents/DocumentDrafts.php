@@ -124,10 +124,13 @@ final class DocumentDrafts
         return implode(', ', array_map(fn (string $column, string $value) => "{$column} = {$value}", array_keys($columns), $columns));
     }
 
-    /** Obsah s jednou položkou v režimu `$vatMode` (výchozí neplátce): 20 m² po 350 Kč, placený v hotovosti se splatností 14 dní. */
-    public static function content(string $vatMode = 'non_payer'): DocumentContent
+    /**
+     * Obsah s jednou položkou v režimu `$vatMode` (výchozí neplátce): 20 m² po 350 Kč, placený v hotovosti se splatností
+     * 14 dní. S `$lumpSum` (haléře) je to 1 m² za tuto cenu, ať test plateb zvolí částku k úhradě.
+     */
+    public static function content(string $vatMode = 'non_payer', ?int $lumpSum = null): DocumentContent
     {
-        $line = new LineItem('20.000', 35000, $vatMode);
+        $line = $lumpSum === null ? new LineItem('20.000', 35000, $vatMode) : new LineItem('1.000', $lumpSum, $vatMode);
         $date = LocalDate::fromString('2026-11-05');
 
         return new DocumentContent([[

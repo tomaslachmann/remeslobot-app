@@ -285,6 +285,7 @@ return [
         'filters[job_id]' => 'filtr zakázky',
         'filters[status]' => 'filtr stavu',
         'filters[state]' => 'filtr rozdělaných a hotových',
+        'filters[billing_state]' => 'filtr stavu úhrady',
         'filters[from]' => 'filtr ode dne',
         'filters[to]' => 'filtr do dne',
         'filters[subject]' => 'filtr předmětu',

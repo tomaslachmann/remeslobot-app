@@ -12,6 +12,7 @@ use App\Domain\Calendar\CalendarServiceProvider;
 use App\Domain\Company\CompanyServiceProvider;
 use App\Domain\Contacts\ContactsServiceProvider;
 use App\Domain\Conversation\ConversationServiceProvider;
+use App\Domain\Costs\CostsServiceProvider;
 use App\Domain\Crystallization\CrystallizationServiceProvider;
 use App\Domain\CustomerPortal\CustomerPortalServiceProvider;
 use App\Domain\Documents\DocumentsServiceProvider;
@@ -62,6 +63,7 @@ return [
     RoomsServiceProvider::class,
     StepsServiceProvider::class,
     ConversationServiceProvider::class,
+    CostsServiceProvider::class,
     ProposalsServiceProvider::class,
     RulesServiceProvider::class,
     MemoriesServiceProvider::class,

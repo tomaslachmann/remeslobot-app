@@ -7,6 +7,7 @@ use App\Domain\Ai\Effort;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Models;
+use App\Domain\Ai\StartupCheck;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\TurnModes;
@@ -17,7 +18,7 @@ use InvalidArgumentException;
  * Model a nastavení věty o změnách z konfigurace (`ai.change_sentence`, {@see ConfiguredModel}), bez
  * změny kódu; co v ní chybí, je jako tah `tradesman`. Srovnání: `docs/research/07-model-vety-o-zmenach.md`.
  */
-final readonly class ChangeSentenceModel
+final readonly class ChangeSentenceModel implements StartupCheck
 {
     private ConfiguredModel $configured;
 

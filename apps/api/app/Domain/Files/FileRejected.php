@@ -2,9 +2,9 @@
 
 namespace App\Domain\Files;
 
-use App\Domain\Files\Content\ContentPolicy;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Files\Content\ContentPolicy;
 
 /**
  * Odmítnutí souborové operace se stabilním kódem bez obsahu souboru. Soubor nahrává řemeslník

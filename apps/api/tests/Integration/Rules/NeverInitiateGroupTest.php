@@ -1,20 +1,43 @@
 <?php
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Appointments\DayBefore\TomorrowConfirmTemplate;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurns;
+use App\Domain\Assistant\Context\CustomerAgreements\CustomerAgreements;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubjects;
+use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Events\CueSubject;
 use App\Domain\People\Groups\PersonGroup;
 use App\Domain\People\Groups\PersonGroups;
 use App\Domain\People\Person;
+use App\Domain\People\Roles\PersonRole;
+use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\RuleTarget;
+use App\Domain\Users\Gender\FillAccountGender;
+use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\Timezone;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\WatcherThoughts;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -22,6 +45,9 @@ use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\InvoiceReminderTemplate;
+use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\People;
+use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
 /*
@@ -36,6 +62,12 @@ use Tests\Support\Rules;
  * | táž dohoda, upomínka novému zákazníkovi | zařadí se |
  * | složka místnosti stálého zákazníka | `who.person.groups` je `regular` |
  * | cíl zákazníka u zakázky | nese zakázku i skupinu; `forJob()` skupinu nepočítá znovu |
+ * | složka zakázky stálého zákazníka | cíl dohod nese roli i skupinu |
+ * | člověk jen s rolí účetní (review #1421 S1) | žádná skupina; zákaz na `group:new` jeho zprávu nezastaví, složka skupinu neřekne |
+ * | volná dohoda na `group:regular`, tah zákazníka | blok jen pro zákazníka ji má u stálého, u nového ne |
+ * | zpráva zařazená novému zákazníkovi, pak druhá zaplacená zakázka | převzetí ji stáhne `agreement_forbids` (skupina se počítá znovu) |
+ * | zákaz na osobě (téma `appointments`) a na `group:regular` (téma `money`) | platí vedle sebe; nahrazení zákazu na osobě zákaz skupiny nezruší |
+ * | zákaz na `group:new`, myšlení novému zákazníkovi šablonou / vlastním textem | `agreement_forbids`, zákazníkovi nic |
  *
  * Výklad: věta řádku jmenuje „urgence“; test ji vede jako zákaz zpráv o penězích (téma `money`), upomínka na fakturu je
  * testovací šablona s tím tématem. „Teď“ je úterý 3. 11. 2026 10:00 (odchozí zprávy).
@@ -44,6 +76,8 @@ use Tests\Support\Rules;
 uses(CleanDatabase::class);
 
 const REGULAR_BAN = 'Stálým zákazníkům neposílej urgence.';
+
+const NEW_BAN = 'Novým zákazníkům sám nepiš.';
 
 beforeEach(function () {
     Outbound::registerTestModules();
@@ -59,12 +93,20 @@ afterEach(function () {
 function groupJob(Company $company, string $person, bool $paid): void
 {
     $document = DocumentDrafts::create($company, job: Jobs::create($company, $person));
-    CompanyActions::run($company, new IssueDocumentContent($document, lumpSum: 237500));
+    $issued = CompanyActions::run($company, new IssueDocumentContent($document, lumpSum: 237500));
+    expect($issued->ok())->toBeTrue();
     if ($paid) {
         $owner = Companies::user();
         Companies::addMember($company, $owner);
-        CompanyActions::run($company, new RecordManualPayment($document, null, null), actor: Actor::tradesman($company->id, $owner->id));
+        expect(CompanyActions::run($company, new RecordManualPayment($document, null, null), actor: Actor::tradesman($company->id, $owner->id))->ok())->toBeTrue();
     }
+}
+
+/** Stálý zákazník: dvě zaplacené zakázky. */
+function makeRegular(Company $company, string $person): void
+{
+    groupJob($company, $person, paid: true);
+    groupJob($company, $person, paid: true);
 }
 
 /** @return list<string> skupiny zákazníka `$person` */
@@ -126,3 +168,91 @@ it('cíl zákazníka u zakázky nese zakázku, role i skupinu', function () {
     expect([$target->personId, $target->jobId, $target->groups])->toBe([strtolower($customer['person']), strtolower($job), [PersonGroup::New]])
         ->and([$forJob->personId, $forJob->jobId, $forJob->roles, $forJob->groups])->toBe([$target->personId, $target->jobId, $target->roles, $target->groups]);
 });
+
+it('složka zakázky stálého zákazníka: cíl dohod nese roli i skupinu', function () {
+    $a = Companies::create('Hájek podlahy');
+    $customer = Outbound::customer($a, 'sms');
+    makeRegular($a, $customer['person']);
+    $job = Jobs::create($a, $customer['person']);
+
+    $target = CompanyContext::run($a->id, fn () => app(DossierSubjects::class)->get(CueSubject::JOB)->focus($job)['rule_target']);
+
+    expect([$target->jobId, $target->roles, $target->groups])->toBe([strtolower($job), [PersonRole::Customer], [PersonGroup::Regular]]);
+});
+
+it('člověk bez role zákazník do skupiny nepatří: zákaz na nových zákaznících jeho zprávu nezastaví (review #1421 S1)', function () {
+    $a = Companies::create('Hájek podlahy');
+    $accountant = People::create($a, 'Eva Účetní', '+420731000444', [PersonRole::Accountant]);
+    $received = Rooms::receive($a, new IncomingMessage('sms', 'telnyx', (string) Str::uuid7(), 'Posílám výpis.', senderAddress: '+420731000444'));
+    $room = (string) $received->roomId;
+    Rules::agree($a, 'never_initiate', 'group', 'new', NEW_BAN, ['forbids' => true]);
+
+    $sent = Outbound::send($a, $room, new ReminderTemplate, InitiatedBy::Assistant, (string) $received->messageId);
+    $focus = CompanyContext::run($a->id, fn () => app(DossierSubjects::class)->get(CueSubject::ROOM)->focus($room));
+
+    expect(groupsOf($a, $accountant))->toBe([])
+        ->and($sent->ok())->toBeTrue()
+        ->and($focus['who']['person']['groups'])->toBe([]);
+});
+
+it('volná dohoda na stálých zákaznících je v tahu stálého zákazníka, nového ne', function () {
+    $a = Companies::create('Hájek podlahy');
+    $regular = Outbound::customer($a, 'sms', '+420731000111')['person'];
+    $new = Outbound::customer($a, 'sms', '+420731000222')['person'];
+    makeRegular($a, $regular);
+    Rules::agree($a, 'free', 'group', 'regular', 'Stálým zákazníkům nabídni přednostní termín.');
+    $block = fn (string $person) => CompanyContext::run($a->id, fn () => app(CustomerAgreements::class)->briefs($person, CarbonImmutable::now(), Timezone::fromName('Europe/Prague'))[1]);
+
+    expect($block($regular))->toContain('Stálým zákazníkům nabídni přednostní termín.')
+        ->and($block($new))->toBeNull();
+});
+
+it('zpráva zařazená novému zákazníkovi: se druhou zaplacenou zakázkou ji převzetí stáhne', function () {
+    $a = Companies::create('Hájek podlahy');
+    $customer = Outbound::customer($a, 'sms');
+    groupJob($a, $customer['person'], paid: true);
+    Rules::agree($a, 'never_initiate', 'group', 'regular', REGULAR_BAN, ['forbids' => true, 'topic' => 'money']);
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new InvoiceReminderTemplate, InitiatedBy::Assistant, $customer['input']));
+    groupJob($a, $customer['person'], paid: true);
+
+    Outbound::at('2026-11-03 10:02');
+    $claim = app(Actions::class)->run(Actor::system($a->id), new ClaimMessage($message->id));
+
+    expect($claim->data)->toMatchArray(['outcome' => 'withdrawn', 'reason' => ClaimMessage::AGREEMENT_FORBIDS]);
+});
+
+it('zákaz na osobě a zákaz na skupině s jiným tématem platí vedle sebe; nahrazení jednoho druhý nezruší', function () {
+    $a = Companies::create('Hájek podlahy');
+    $customer = Outbound::customer($a, 'sms');
+    makeRegular($a, $customer['person']);
+    $person = Rules::id(Rules::agree($a, 'never_initiate', 'person', $customer['person'], 'Panu Novákovi sama nepiš o termínech.', ['forbids' => true, 'topic' => 'appointments']));
+    Rules::agree($a, 'never_initiate', 'group', 'regular', REGULAR_BAN, ['forbids' => true, 'topic' => 'money']);
+    $forbidding = fn (string $topic) => CompanyContext::run($a->id, fn () => app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer(Person::query()->findOrFail($customer['person'])), $topic)?->sentence);
+    $before = [$forbidding('appointments'), $forbidding('money')];
+    Outbound::at('2026-11-03 10:05');
+
+    Rules::agree($a, 'never_initiate', 'person', $customer['person'], 'Panu Novákovi o termínech piš.', ['forbids' => false, 'topic' => 'appointments'], supersedes: $person);
+
+    expect($before)->toBe(['Panu Novákovi sama nepiš o termínech.', REGULAR_BAN])
+        ->and([$forbidding('appointments'), $forbidding('money')])->toBe([null, REGULAR_BAN]);
+});
+
+it('zákaz na nových zákaznících: myšlení novému zákazníkovi zprávu nezahájí', function (string $tool, array $input) {
+    Queue::fake([RunAssistantTurn::class, FillAccountGender::class, FillAccountNameForms::class]);
+    Outbound::resetClock();
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $scene = Appointments::scene();
+    Rules::agree($scene->company, 'never_initiate', 'group', 'new', NEW_BAN, ['forbids' => true]);
+    $appointment = $scene->agreed(Appointments::slot('2026-11-10 09:00'));
+    $input = $tool === SendCustomerTemplateTool::NAME ? [...$input, 'claims' => [['kind' => 'appointment', 'id' => $appointment]]] : $input;
+
+    WatcherThoughts::cue($scene);
+    $model = FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_customer'), ReplyTurns::silent('agreement_forbids')]);
+    app(AssistantTurns::class)->run($scene->company->id, 'room', WatcherThoughts::room($scene), AssistantMode::Watcher);
+
+    expect(ReplyTurns::results($model)[0])->toBe([sprintf(TemplateGuards::AGREEMENT, NEW_BAN), true])
+        ->and(Outbound::outgoing($scene->company, WatcherThoughts::room($scene)))->toBe([]);
+})->with([
+    'šablona' => [SendCustomerTemplateTool::NAME, ['template_id' => TomorrowConfirmTemplate::NAME]],
+    'vlastní text' => [WriteCustomerTool::NAME, ['text' => 'Dobrý den, připomínám nabídku na podlahu.', 'topic' => 'messages']],
+]);

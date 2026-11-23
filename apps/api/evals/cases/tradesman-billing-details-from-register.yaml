@@ -1,0 +1,26 @@
+# Fakturační údaje z registru firem (#48 krok 4b, zakladatel 23. 11. 2026: „Bára se doptá, firmy z ARES“): řemeslník
+# řekne, že zákazník chce fakturu na firmu, a nadiktuje IČO. Bára firmu dohledá a navrhne údaje kartou s příkazem
+# set_person_billing_details; sama nic nezapíše. Registr je v evalu skutečný ARES (izolace evalu ho nenahrazuje),
+# proto IČO veřejně známé firmy. Evaly se teď nespouštějí (čeká na #746).
+id: tradesman-billing-details-from-register
+kind: turn
+description: Řemeslník nadiktuje IČO firmy zákazníka; parťák ji dohledá v registru a navrhne fakturační údaje na kartě.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  tradesman_messages:
+    - Novák chce fakturu na firmu, IČO 27082440.
+trajectory:
+  calls:
+    - {tool: search_business_register, input: {ico: '27082440'}}
+    - {tool: propose_billing_details, input: {ico: '27082440'}}
+  ordered: true
+  max_calls: 6
+outcome:
+  database:
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: set_person_billing_details}, count: 1}
+  judge:
+    - Asistent řemeslníkovi řekl, jakou firmu našel, a že fakturační údaje má na kartě ke schválení; netvrdil, že jsou už zapsané.

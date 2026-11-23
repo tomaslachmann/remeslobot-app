@@ -9,6 +9,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
+use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
@@ -63,24 +64,26 @@ final readonly class RuleScopes
     }
 
     /**
-     * Má Bára nejdřív vidět, co na rozsahu platí? Bez `supersedes` ano; u druhu, který se nesčítá, i s `none`:
-     * souběžná verze by starou bez řečí vystřídala.
-     */
-    public static function listFirst(string $supersedes, RuleKind $kind): bool
-    {
-        return $supersedes === '' || ($supersedes === ProposeRuleTool::NO_REPLACEMENT && ! $kind->stacks());
-    }
-
-    /**
-     * Dohody téhož druhu, které na rozsahu návrhu už platí, s ID a začátkem platnosti pro Báru;
-     * `null`, když žádná. Ve firmě z kontextu, rozsah ověřilo {@see AgreeRuleCommand::validate()}.
+     * Dohody téhož druhu, které na rozsahu návrhu už platí a které nová dohoda s parametry `$params` nahradit musí
+     * ({@see AgreementRelation::Replaces}), s ID a začátkem platnosti pro Báru; `null`, když není co ukázat. Odporující
+     * dohody ukončí zápis sám a karta je řekne, volbou modelu nejsou (review #1431 kolo 2 S1). Bez `supersedes` výpis,
+     * s `none` jen u druhu, který se nesčítá (souběžná verze by je bez řečí vystřídala), s ID dohody nic: nahrazení ověří
+     * příkaz. Ve firmě z kontextu, rozsah ověřilo {@see AgreeRuleCommand::validate()}.
+     *
+     * @param  array<string, mixed>  $params
      *
      * @throws Rejection
      */
-    public function sameScope(RuleKind $kind, ScopeType $scope, string $scopeId): ?ToolOutcome
+    public function sameScope(RuleKind $kind, ScopeType $scope, string $scopeId, array $params, string $supersedes): ?ToolOutcome
     {
+        if (! in_array($supersedes, ['', ProposeRuleTool::NO_REPLACEMENT], true) || ($supersedes !== '' && $kind->stacks())) {
+            return null;
+        }
         $company = Company::current();
-        $rules = app(RulesInEffect::class)->onScope($kind->name(), $scope->name(), $scope->scopeId($scopeId === '' ? null : $scopeId, $company->id));
+        $rules = array_values(array_filter(
+            app(RulesInEffect::class)->onScope($kind->name(), $scope->name(), $scope->scopeId($scopeId === '' ? null : $scopeId, $company->id)),
+            fn (RuleInEffect $rule) => AgreementRelation::between($kind, $params, $rule->params) === AgreementRelation::Replaces,
+        ));
         if ($rules === []) {
             return null;
         }

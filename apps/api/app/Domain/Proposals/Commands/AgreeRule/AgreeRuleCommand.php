@@ -22,6 +22,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * na potvrzení“). Nabídka z pozorování (karta `learning`, #1214) posílá původ `proposal`; jiný původ
  * než tyhle dva příkaz nezapíše.
  *
+ * Vynucený druh z věty nese parametry (`params`, #260 b3); druh je ověří a kanonickou větu z nich složí.
+ *
  * Text karty skládá ze vstupu ({@see ComposesText}): kanonická věta, pro koho dohoda platí (jméno
  * z databáze) a u nahrazení (`supersedes`) i věta dohody, kterou nahrazuje. Karta tak nemůže říkat
  * jinou dohodu nebo jiného člověka, než jaké se zapíšou. Vstup, který by zápis odmítl (neznámý druh,
@@ -38,11 +40,14 @@ final readonly class AgreeRuleCommand implements ComposesText
     /** Kód odmítnutí, když člověk nebo zakázka rozsahu ve firmě není: navrhovatel podle něj poradí, jak ID najít. */
     public const string SCOPE_NOT_FOUND = 'rule_scope_not_found';
 
-    /** Karta: věta dohody a pro koho platí. */
-    private const string CARD = 'Mám se tím řídit? „%s“ Platí pro: %s.';
+    /** Karta: věta dohody, co nahradí a ukončí ({@see self::CARD_REPLACES}, {@see self::CARD_ENDS}) a pro koho platí. */
+    private const string CARD = 'Mám se tím řídit? „%s“%s Platí pro: %s.';
 
-    /** Karta nahrazení: věta nové dohody, kterou dohodu ukončí a pro koho platí. */
-    private const string CARD_REPLACES = 'Mám se tím řídit? „%s“ Nahradí dohodu „%s“ Platí pro: %s.';
+    /** Kterou dohodu nová nahradí. */
+    private const string CARD_REPLACES = ' Nahradí dohodu „%s“';
+
+    /** Kterou odporující dohodu zápis ukončí (#260 b3, review #1431 kolo 2 S1). */
+    private const string CARD_ENDS = ' Ukončí dohodu „%s“';
 
     public function __construct(private Actions $actions) {}
 
@@ -59,14 +64,22 @@ final readonly class AgreeRuleCommand implements ComposesText
             return null;
         }
 
-        return $described['replaces'] === null
-            ? sprintf(self::CARD, $described['sentence'], $described['scope'])
-            : sprintf(self::CARD_REPLACES, $described['sentence'], $described['replaces'], $described['scope']);
+        $changes = ($described['replaces'] === null ? '' : sprintf(self::CARD_REPLACES, $described['replaces']))
+            .implode('', array_map(fn (string $sentence) => sprintf(self::CARD_ENDS, $sentence), $described['ends']));
+
+        return sprintf(self::CARD, $described['sentence'], $changes, $described['scope']);
     }
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        PayloadFields::only($input, ['kind', 'scope_type', 'sentence'], ['scope_id', 'supersedes', 'origin'], 'invalid_payload');
+        PayloadFields::only($input, ['kind', 'scope_type', 'sentence'], ['scope_id', 'supersedes', 'origin', 'params', 'ends'], 'invalid_payload');
+        if (array_key_exists('params', $input)) {
+            PayloadFields::object($input, 'params', 'invalid_payload');
+        }
+        // Odporující dohody, jejichž ukončení řekla karta; skládá je server z popisu, ne model (review #1431 kolo 3 S1).
+        if (array_key_exists('ends', $input)) {
+            PayloadFields::texts($input, 'ends', 'invalid_payload');
+        }
         if (array_key_exists('origin', $input)) {
             PayloadFields::oneOf($input, 'origin', [RuleOrigin::Proposal->value], 'invalid_payload');
         }
@@ -86,10 +99,11 @@ final readonly class AgreeRuleCommand implements ComposesText
     }
 
     /**
-     * Věta dohody, pro koho platí a kterou dohodu nahrazuje, jak je zapíše {@see AgreeRule}; ve firmě z kontextu.
+     * Věta dohody, pro koho platí, kterou dohodu nahrazuje a které odporující ukončí, jak je zapíše {@see AgreeRule};
+     * ve firmě z kontextu.
      *
      * @param  array<string, mixed>  $input
-     * @return array{sentence: string, scope: string, replaces: ?string}
+     * @return array{sentence: string, scope: string, replaces: ?string, ends: list<string>, end_ids: list<string>}
      *
      * @throws Rejection|ModelNotFoundException
      */
@@ -128,8 +142,11 @@ final readonly class AgreeRuleCommand implements ComposesText
             $text('scope_id'),
             (string) $text('sentence'),
             $text('origin') ?? RuleOrigin::Sentence->value,
+            is_array($input['params'] ?? null) ? $input['params'] : [],
             originRef: $proposalId,
             supersedes: $text('supersedes'),
+            // Karta bez `ends` žádné ukončení neslíbila: zápis pak nesmí ukončit nic.
+            ends: array_values(array_filter(is_array($input['ends'] ?? null) ? $input['ends'] : [], 'is_string')),
         );
     }
 }

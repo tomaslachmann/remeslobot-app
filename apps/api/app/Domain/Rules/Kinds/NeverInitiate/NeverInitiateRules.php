@@ -15,8 +15,7 @@ use Carbon\CarbonInterface;
  * každý zákaz: zakázaná je, když by byla zakázaná v kterékoli oblasti (orchestrátor 22. 11. 2026: „Při pochybnosti
  * se zpráva zastaví“). Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
  *
- * TODO(#260): dohoda na rozsahu zakázky a skupiny (část b2, orchestrátor 22. 11. 2026). Cíl je zatím zákazník s rolemi
- * ({@see RuleTarget::forCustomer()}); zakázku nese jen zpráva, která o ní je, skupiny se zatím nepočítají.
+ * Cíl je zákazník s rolemi a skupinami, u zprávy se zakázkou i se zakázkou ({@see RuleTarget::forCustomer()}, #260 b2).
  */
 final readonly class NeverInitiateRules
 {
@@ -48,7 +47,7 @@ final readonly class NeverInitiateRules
     private function decisive(array $layers, string $topic): ?RuleInEffect
     {
         foreach ($layers as $rule) {
-            $ruleTopic = $rule->params['topic'] ?? null;
+            $ruleTopic = NeverInitiateKind::topicOf($rule->params);
             if ($ruleTopic === null || $ruleTopic === $topic) {
                 return $rule;
             }

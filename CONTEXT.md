@@ -177,7 +177,7 @@ Telefon nebo e-mail, který o sobě uvedl sám zákazník v rozhovoru s parťák
 _Kód_: `persons.unverified_contacts`
 
 **Fakturační údaje člověka**:
-Adresa, IČO a DIČ člověka, osoby i firmy, pro doklady, na kterých je odběratelem. Každý údaj může chybět. Zapisuje je řemeslník, Bára jen s jeho potvrzením, dokud jí oblast nepovolí; zákazník je sám nemění. Jsou to osobní údaje, takže do událostí a logu patří jen názvy polí. Nejsou to Údaje firmy, ty patří firmě řemeslníka.
+Fakturační název, adresa, IČO a DIČ člověka, osoby i firmy, pro doklady, na kterých je odběratelem. Fakturační název je obchodní firma, na kterou si zákazník nechá fakturovat; bez něj nese doklad jméno člověka. Každý údaj může chybět. Zapisuje je řemeslník, Bára jen s jeho potvrzením, dokud jí oblast nepovolí; zákazník je sám nemění. Jsou to osobní údaje, takže do událostí a logu patří jen názvy polí. Nejsou to Údaje firmy, ty patří firmě řemeslníka.
 _Kód_: BillingDetails (sloupce `persons.billing_*`, `ico`, `dic`)
 _Avoid_: údaje zákazníka (bez přívlastku), fakturační adresa (je to víc než adresa)
 
@@ -197,7 +197,7 @@ _Kód_: PersonRole.Helper
 _Avoid_: člen, zaměstnanec, brigádník
 
 **Odběratel**:
-Údaje zákazníka zafixované na dokladu v okamžiku vystavení: jméno a fakturační údaje (adresa, IČO, DIČ). Pozdější změna zákazníka je nezmění.
+Údaje zákazníka zafixované na dokladu v okamžiku vystavení: fakturační název (bez něj jméno) a fakturační údaje (adresa, IČO, DIČ). Pozdější změna zákazníka je nezmění.
 _Kód_: BuyerSnapshot
 
 **Místo realizace**:

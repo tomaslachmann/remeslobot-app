@@ -146,7 +146,7 @@ it('platbu zapíše jen vlastník: člen, Bára sama za sebe ani systém ne', fu
     'systém' => [fn (Company $c) => Actor::system($c->id)],
 ]);
 
-it('třída rizika: Bára za vlastníka bez povolení oblasti platbu jen navrhne, s povolením zapíše a řekne, zákazník nikdy', function (Closure $actorOf, bool $granted, Verdict $verdict) {
+it('třída rizika: Bára za vlastníka platbu jen navrhne i s povolením (TODO(#52) do storna), zákazník nikdy', function (Closure $actorOf, bool $granted, Verdict $verdict) {
     [$company, $owner] = manualPaymentCompany();
     $actor = $actorOf($company, $owner);
 
@@ -165,7 +165,7 @@ it('třída rizika: Bára za vlastníka bez povolení oblasti platbu jen navrhne
 })->with([
     'vlastník sám' => [fn (Company $c, User $o) => Actor::tradesman($c->id, $o->id), false, Verdict::Execute],
     'Bára za vlastníka bez povolení' => [fn (Company $c, User $o) => Actor::assistantFor($c->id, $o->id), false, Verdict::Propose],
-    'Bára za vlastníka s povolením' => [fn (Company $c, User $o) => Actor::assistantFor($c->id, $o->id), true, Verdict::ExecuteAndNotify],
+    'Bára za vlastníka s povolením' => [fn (Company $c, User $o) => Actor::assistantFor($c->id, $o->id), true, Verdict::Propose],
     'zákazník přes odkaz' => [fn (Company $c, User $o) => Actor::customerLink($c->id, $o->id), true, Verdict::Reject],
 ]);
 
@@ -226,6 +226,26 @@ it('stav úhrady: bez vystaveného dokladu nic, den splatnosti k úhradě, den p
         ->and(paymentDocumentState($company, $paid))->toBe(BillingState::Paid)
         ->and(paymentDocumentState($company, $fresh))->toBe(BillingState::Payable)
         ->and(paymentJobState($company, $job))->toBe(BillingState::Overdue);
+});
+
+it('stav úhrady víc zakázek naráz: každá podle všech svých dokladů, stejně jako jedna zakázka (review #1421 kolo 2 L1)', function () {
+    [$company, $owner] = manualPaymentCompany();
+    $overdue = DocumentDrafts::job($company);
+    paymentIssued($company, 237500, $overdue);
+    $this->travel(15)->days();
+    $mixed = DocumentDrafts::job($company);
+    paymentIssued($company, 237500, $mixed);
+    manualPay($company, $owner, paymentIssued($company, 50000, $mixed));
+    $paid = DocumentDrafts::job($company);
+    manualPay($company, $owner, paymentIssued($company, 50000, $paid));
+    $draftOnly = DocumentDrafts::job($company);
+    DocumentDrafts::create($company, job: $draftOnly);
+    $jobs = [$mixed, $draftOnly, $overdue, $paid];
+
+    $states = CompanyContext::run($company->id, fn () => DocumentBilling::ofJobs($jobs, $company->today()));
+
+    expect($states)->toBe([$mixed => BillingState::Payable, $draftOnly => BillingState::None, $overdue => BillingState::Overdue, $paid => BillingState::Paid])
+        ->and(array_map(fn (string $job) => paymentJobState($company, $job), $jobs))->toBe(array_values($states));
 });
 
 it('otevřený doklad zakázky pro myšlení: vystavený k úhradě nebo po splatnosti, ne koncept ani uhrazený', function () {

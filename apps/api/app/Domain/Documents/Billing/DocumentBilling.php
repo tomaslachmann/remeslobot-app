@@ -52,7 +52,7 @@ final class DocumentBilling
     /** Stav úhrady zakázky z jejích vystavených dokladů ({@see BillingState::ofJob()}). */
     public static function ofJob(string $jobId, LocalDate $today): BillingState
     {
-        return BillingState::ofJob(array_values(self::jobStates($jobId, $today)));
+        return self::ofJobs([$jobId], $today)[$jobId];
     }
 
     /**

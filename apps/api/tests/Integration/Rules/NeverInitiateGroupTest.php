@@ -63,6 +63,7 @@ use Tests\Support\Rules;
  * | složka místnosti stálého zákazníka | `who.person.groups` je `regular` |
  * | cíl zákazníka u zakázky | nese zakázku i skupinu; `forJob()` skupinu nepočítá znovu |
  * | složka zakázky stálého zákazníka | cíl dohod nese roli i skupinu |
+ * | zákazník s rolemi zákazník a prodejna, dvě zaplacené zakázky | stálý |
  * | člověk jen s rolí účetní (review #1421 S1) | žádná skupina; zákaz na `group:new` jeho zprávu nezastaví, složka skupinu neřekne |
  * | volná dohoda na `group:regular`, tah zákazníka | blok jen pro zákazníka ji má u stálého, u nového ne |
  * | zpráva zařazená novému zákazníkovi, pak druhá zaplacená zakázka | převzetí ji stáhne `agreement_forbids` (skupina se počítá znovu) |
@@ -167,6 +168,14 @@ it('cíl zákazníka u zakázky nese zakázku, role i skupinu', function () {
 
     expect([$target->personId, $target->jobId, $target->groups])->toBe([strtolower($customer['person']), strtolower($job), [PersonGroup::New]])
         ->and([$forJob->personId, $forJob->jobId, $forJob->roles, $forJob->groups])->toBe([$target->personId, $target->jobId, $target->roles, $target->groups]);
+});
+
+it('zákazník s víc rolemi (i prodejna) do skupiny patří (review #1421 kolo 2 L2)', function () {
+    $a = Companies::create('Hájek podlahy');
+    $person = People::create($a, 'Jan Novák', '+420731000555', [PersonRole::Customer, PersonRole::Shop]);
+    makeRegular($a, $person);
+
+    expect(groupsOf($a, $person))->toBe(['regular']);
 });
 
 it('složka zakázky stálého zákazníka: cíl dohod nese roli i skupinu', function () {

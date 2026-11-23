@@ -11,4 +11,7 @@ interface MessageAreas
 {
     /** @return list<string> jména oblastí */
     public function names(): array;
+
+    /** O čem jsou zprávy oblasti `$name` („o penězích“), nebo `null`, když oblast není. */
+    public function about(string $name): ?string;
 }

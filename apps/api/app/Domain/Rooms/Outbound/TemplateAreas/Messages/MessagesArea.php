@@ -19,4 +19,9 @@ final readonly class MessagesArea implements ConfirmUntilGranted, TemplateArea
     {
         return self::NAME;
     }
+
+    public function about(): string
+    {
+        return 'o ostatním než termínech a penězích';
+    }
 }

@@ -18,6 +18,9 @@ use Tests\Support\Proposals\AcceptSignatures;
  */
 final class CreditNotes
 {
+    /** Důvod opravy dobropisů v testech (§ 45 ZDPH); kód ho nevykládá. */
+    public const string REASON = 'Účtováno o hodinu víc.';
+
     /** Faktura z tabulky testů #54: neplátce, pokládka paušálem 9 930 Kč a 8 h práce po 650 Kč, převodem; 15 130 Kč. */
     public const array INVOICE = [
         'price_basis' => 'net',
@@ -77,6 +80,6 @@ final class CreditNotes
      */
     public static function issue(Company $company, string $invoice, array $corrections, int $payable): Result
     {
-        return self::run($company, new IssueCreditNote(self::draft($company, $invoice), 1, $corrections, $payable));
+        return self::run($company, new IssueCreditNote(self::draft($company, $invoice), 1, $corrections, $payable, self::REASON));
     }
 }

@@ -25,7 +25,7 @@ use LogicException;
 
 /**
  * Obsah, se kterým se doklad vystaví ({@see Issuance}): položky v pořadí, součty z `DocumentTotals`, základ ceny,
- * den plnění a platební podmínky ({@see PaymentTerms}). Peníze nepočítá: položky i součty převezme z náhledu částek ({@see Totals}), takže řemeslník
+ * den plnění, platební podmínky ({@see PaymentTerms}) a u opravného dokladu důvod opravy. Peníze nepočítá: položky i součty převezme z náhledu částek ({@see Totals}), takže řemeslník
  * schvaluje, co viděl (#1162, #99). Blok diktátu kvůli položkám znovu nečte, bere je z řádků náhledu.
  *
  * @phpstan-type ContentLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null, corrected_line_id?: string|null}
@@ -35,10 +35,14 @@ final readonly class DocumentContent
     /** Nejdelší název položky; stejnou mez hlídá CHECK `document_lines_name_check`. */
     public const int NAME_LIMIT = 500;
 
+    /** Nejdelší důvod opravy; stejnou mez hlídá CHECK `documents_correction_reason_check`. */
+    public const int REASON_LIMIT = 1000;
+
     /**
      * @param  non-empty-list<ContentLine>  $lines  položky ve tvaru sloupců `document_lines`
      * @param  ComputedTotals  $totals  součty týchž položek ve stejném pořadí, spočítané se způsobem platby z `$payment`
      * @param  string  $priceBasis  jméno modulu z `PriceBases`
+     * @param  string|null  $correctionReason  důvod opravy dokladu, který opravuje jiný (§ 45 ZDPH), bez bílých znaků na okrajích; jinak `null`
      *
      * @throws LogicException když součty nejsou spočítané se způsobem platby z `$payment`: zapečetil by se
      *                        bezhotovostní doklad se zaokrouhlením hotovosti nebo hotovostní s haléři k úhradě.
@@ -46,7 +50,7 @@ final readonly class DocumentContent
      *                        jako rozdílu dvou zaokrouhlení (`DocumentTotals::correction()`) až skoro celá jednotka.
      * @throws Rejection když je částka mimo rozsah (`ExactAmount`)
      */
-    public function __construct(public array $lines, public ComputedTotals $totals, public string $priceBasis, public LocalDate $taxableDate, public PaymentTerms $payment)
+    public function __construct(public array $lines, public ComputedTotals $totals, public string $priceBasis, public LocalDate $taxableDate, public PaymentTerms $payment, public ?string $correctionReason = null)
     {
         $unit = $payment->method->roundingUnit();
         if ($totals->payable % $unit !== 0 || abs(ExactAmount::subtract($totals->payable, $totals->total)) >= $unit) {

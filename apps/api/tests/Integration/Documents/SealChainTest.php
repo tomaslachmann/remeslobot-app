@@ -84,6 +84,7 @@ it('změněný doklad v řetězu ověření pečetí najde', function (string $s
     'způsob platby' => ["update documents set payment_method = 'cashless', supplier_snapshot = jsonb_set(supplier_snapshot, '{bank_account}', '{\"number\": \"123/0600\", \"iban\": \"CZ9106000000000000000123\"}') where id = ?"],
     'okamžik vystavení' => ["update documents set issued_at = issued_at - interval '1 second' where id = ?"],
     'opravovaný doklad' => ['update documents set original_document_id = null where id = ?'],
+    'důvod opravy' => ["update documents set correction_reason = 'Jiný důvod' where id = ?"],
     'číslo' => ['update documents set number = number + 10 where id = ?'],
     'základ ceny' => ["update documents set price_basis = 'gross' where id = ?"],
     'název položky' => ["update document_lines set name = 'Jiná práce' where document_id = ?"],

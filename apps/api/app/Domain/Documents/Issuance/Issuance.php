@@ -73,6 +73,7 @@ final class Issuance
             'due_date' => (string) $content->payment->dueDate($issueDate),
             'payment_method' => $content->payment->method->value,
             'price_basis' => $content->priceBasis,
+            'correction_reason' => $content->correctionReason,
             'supplier_snapshot' => $supplier,
             'buyer_snapshot' => $buyer,
             'totals' => $content->totals->toArray(),

@@ -12,6 +12,7 @@ use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\Units\Unit;
+use App\Support\Text\Blank;
 use App\Support\Time\LocalDate;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -30,6 +31,9 @@ use LogicException;
  * dni dobropisu; dobropis sám má den plnění `$taxableDate` (den opravy). Základ ceny je faktury. Způsob platby
  * a účet dodavatele jsou faktury, lhůta je vstup.
  *
+ * Důvod opravy (§ 45 odst. 1 písm. e ZDPH) je povinný text řemeslníka. Kód ho nevykládá, jen ořízne bílé znaky na
+ * okrajích ({@see Blank}) a omezí délku; zapečetí se s dokladem.
+ *
  * @phpstan-import-type ContentLine from DocumentContent
  *
  * @phpstan-type Correction array{line: int, quantity: string|null, amount: int|null}
@@ -40,14 +44,16 @@ final class CreditNoteContent
     /**
      * @param  Document  $invoice  vystavená faktura, kterou dobropis opravuje
      * @param  list<Correction>  $corrections  `line` je pořadí položky na faktuře (od 1); vyplněné je právě jedno z `quantity` a `amount`
+     * @param  string  $reason  důvod opravy, jak ho řemeslník zadal
      *
-     * @throws Rejection `invalid_correction`, `credit_exceeds_invoice`, `invalid_due_term`
+     * @throws Rejection `missing_correction_reason`, `correction_reason_too_long`, `invalid_correction`, `credit_exceeds_invoice`, `invalid_due_term`
      */
-    public static function of(Document $invoice, array $corrections, int $dueDays, LocalDate $taxableDate): DocumentContent
+    public static function of(Document $invoice, array $corrections, string $reason, int $dueDays, LocalDate $taxableDate): DocumentContent
     {
         if ($invoice->state !== Document::ISSUED || $invoice->taxable_date === null || $invoice->payment_method === null || $invoice->price_basis === null) {
             throw new LogicException('Dobropis opravuje jen vystavenou fakturu.');
         }
+        $reason = self::reason($reason);
         if ($corrections === []) {
             throw new Rejection('invalid_correction', 'Dobropis potřebuje aspoň jednu opravenou položku.');
         }
@@ -99,7 +105,22 @@ final class CreditNoteContent
         /** @var array{number: string, iban: string}|null $account */
         $account = $invoice->supplier_snapshot['bank_account'] ?? null;
 
-        return new DocumentContent($lines, $totals, $invoice->price_basis, $taxableDate, new PaymentTerms($method, $dueDays, $account));
+        return new DocumentContent($lines, $totals, $invoice->price_basis, $taxableDate, new PaymentTerms($method, $dueDays, $account), $reason);
+    }
+
+    /**
+     * Důvod opravy bez bílých znaků na okrajích.
+     *
+     * @throws Rejection `missing_correction_reason`, `correction_reason_too_long`
+     */
+    private static function reason(string $reason): string
+    {
+        $trimmed = Blank::trim($reason) ?? throw new Rejection('missing_correction_reason', 'Dobropis potřebuje důvod opravy.');
+        if (mb_strlen($trimmed) > DocumentContent::REASON_LIMIT) {
+            throw new Rejection('correction_reason_too_long', 'Důvod opravy je moc dlouhý.', ['limit' => DocumentContent::REASON_LIMIT]);
+        }
+
+        return $trimmed;
     }
 
     /** @param  InvoiceLine  $line */

@@ -19,7 +19,7 @@ uses(CleanDatabase::class);
 const CREDIT_RACE_SCRIPT = <<<'PHP'
     Illuminate\Support\Facades\DB::statement("set application_name = 'credit_note_race'");
     $company = Tests\Support\Companies::find($argv[1]);
-    $result = Tests\Support\Documents\CreditNotes::run($company, new App\Domain\Documents\Actions\IssueCreditNote($argv[2], 1, [Tests\Support\Documents\CreditNotes::amount(1, 993000)], -993000));
+    $result = Tests\Support\Documents\CreditNotes::run($company, new App\Domain\Documents\Actions\IssueCreditNote($argv[2], 1, [Tests\Support\Documents\CreditNotes::amount(1, 993000)], -993000, Tests\Support\Documents\CreditNotes::REASON));
     echo $result->ok() ? 'ok' : $result->rejectionCode('none');
     PHP;
 

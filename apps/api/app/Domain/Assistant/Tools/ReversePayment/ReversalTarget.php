@@ -30,7 +30,7 @@ final class ReversalTarget
     public const string NONE = self::NOT_REVERSED.'na zakázce není žádná platná platba, kterou by šlo stornovat. Řekni to řemeslníkovi.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string WHICH = self::NOT_REVERSED.'na zakázce je víc plateb: %s. Zeptej se řemeslníka, kterou myslí, a pošli její payment_id.';
+    public const string WHICH = self::NOT_REVERSED.'platby na zakázce: %s. Zeptej se řemeslníka, kterou myslí, a pošli její payment_id.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string OWNER_ONLY = self::NOT_REVERSED.'platby spravuje jen vlastník firmy. Řekni, že storno udělá vlastník, a nic dalšího nezkoušej.';
@@ -48,14 +48,18 @@ final class ReversalTarget
         if ($jobId === null || ! Job::query()->whereKey($jobId)->exists()) {
             return ToolOutcome::error(self::NO_JOB);
         }
-        $payments = self::active($jobId, $call->input['document_number'] ?? null);
+        $number = $call->input['document_number'] ?? null;
+        $payments = self::active($jobId, $number);
+        // Číslo dokladu bez platby na zakázce: výpis všech jejích plateb, ne „žádná platba není“ (review #1438 L1).
+        $unmatched = $payments === [] && is_string($number) && $number !== '';
+        $payments = $unmatched ? self::active($jobId, null) : $payments;
         $wanted = $call->input['payment_id'] ?? null;
         $chosen = array_values(array_filter($payments, fn (object $payment) => is_string($wanted) && strtolower($wanted) === $payment->id));
 
         return match (true) {
             $payments === [] => ToolOutcome::error(self::NONE),
             $chosen !== [] => $chosen[0]->id,
-            count($payments) === 1 && ($wanted === null || $wanted === '') => $payments[0]->id,
+            ! $unmatched && count($payments) === 1 && ($wanted === null || $wanted === '') => $payments[0]->id,
             default => ToolOutcome::error(sprintf(self::WHICH, implode('; ', array_map(
                 fn (object $payment) => sprintf(self::LINE, $payment->id, SpokenAmount::of((int) $payment->amount), $payment->paid_on, $payment->number),
                 $payments,

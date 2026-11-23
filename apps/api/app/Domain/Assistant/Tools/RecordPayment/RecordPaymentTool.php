@@ -15,9 +15,13 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Documents\Document;
+use App\Domain\Documents\Payment\IssuedPayment;
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Řemeslník řekl, že dostal zaplaceno: `record_payment(job_id, document_number, amount)` (#52 část B). Kdo a kolik,
@@ -39,7 +43,7 @@ final readonly class RecordPaymentTool implements TurnTool
         .'Záznamy zakázky v šuplíku doklady neukazují, takže z nich nesuď, že doklad není; řekne ti to nástroj. '
         .'Když řemeslník částku neřekl („Novák zaplatil“), pošli amount null, to je celý zbytek dokladu. '
         .'Platba vždy patří k vystavenému dokladu zakázky; částku ber jen z toho, co řekl řemeslník, nic nedopočítávej. '
-        .'Platba se nezapíše hned: řemeslník ji potvrdí na kartě.';
+        .'Bez povolené oblasti peníze se platba nezapíše hned, řemeslník ji potvrdí na kartě; s povolenou ji nástroj zapíše rovnou a vrátí, kolik zbývá.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"job_id":{"type":"string","description":"ID zakázky, ke které platba patří (z výsledku hledání nebo kontextu)."},'
@@ -49,6 +53,9 @@ final readonly class RecordPaymentTool implements TurnTool
         .'},"required":["job_id","document_number","amount","another_instalment"]}';
 
     private const string RECORDED = 'Platba je zapsaná. %s';
+
+    /** Zpráva řemeslníkovi u zápisu s povolením oblasti, složená z výsledku akce. */
+    private const string NOTICE = 'Zapsala jsem bez ptaní (oblast peníze je povolená) platbu %s od %s k dokladu %s. %s';
 
     public function __construct(private RecordPaymentCommand $command) {}
 
@@ -95,10 +102,24 @@ final readonly class RecordPaymentTool implements TurnTool
         });
     }
 
-    /** Zápis s povolením: klíč akce je ze zprávy, takže opakované volání z téže zprávy platbu nezdvojí. */
+    /**
+     * Zápis s povolením: klíč akce je ze zprávy, takže opakované volání z téže zprávy platbu nezdvojí. Čekající karta
+     * platby k témuž dokladu z dřívější zprávy zápis zastaví stejně jako kartu ({@see PendingPayments}, review #1438
+     * S2): jinak by se zapsala teď i po schválení staré karty.
+     */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        $payment = CompanyContext::run($run->turn->companyId, fn () => PaymentTarget::input($call, $run));
+        $payment = CompanyContext::run($run->turn->companyId, function () use ($call, $run): array|ToolOutcome {
+            $payment = PaymentTarget::input($call, $run);
+
+            if ($payment instanceof ToolOutcome) {
+                return $payment;
+            }
+            $pending = PendingPayments::refusal($payment, app(TurnSubjects::class)->proposalSubjectOf($run->turn), ($call->input['another_instalment'] ?? false) === true);
+
+            // I „karta už čeká“ je tu nezapsáno: bez chyby by brána hlásila řemeslníkovi provedení.
+            return $pending === null ? $payment : new ToolOutcome($pending->text, isError: true);
+        });
         if ($payment instanceof ToolOutcome) {
             return $payment;
         }
@@ -107,6 +128,25 @@ final readonly class RecordPaymentTool implements TurnTool
             return ToolOutcome::fromAction($result, PaymentTarget::refusal(new Rejection($result->rejectionCode('rejected'), (string) $result->reason, $result->data)));
         }
 
-        return ToolOutcome::fromAction($result, sprintf(self::RECORDED, PaymentTarget::recorded($result->data)));
+        $rest = PaymentTarget::recorded($result->data);
+
+        return new ToolOutcome(sprintf(self::RECORDED, $rest), actionInvocationId: $result->invocationId, notice: self::notice($run, $payment['document_id'], $result->data, $rest));
+    }
+
+    /**
+     * Zpráva řemeslníkovi o zápisu z výsledku akce, ne z karty: po zápisu doklad může být uhrazený a karta by už
+     * nešla složit (živý běh #1438: celá platba s povolením shodila tah).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private static function notice(ToolRun $run, string $documentId, array $data, string $rest): string
+    {
+        return CompanyContext::run($run->turn->companyId, function () use ($documentId, $data, $rest): string {
+            $document = Document::query()->findOrFail($documentId);
+            $issued = IssuedPayment::of($document);
+            $amount = DB::table('payments')->where('id', $data['payment_id'] ?? null)->value('amount');
+
+            return sprintf(self::NOTICE, SpokenAmount::of(is_numeric($amount) ? (int) $amount : 0, $issued->currency), RecordPaymentCommand::customer($document), $issued->documentNumber, $rest);
+        });
     }
 }

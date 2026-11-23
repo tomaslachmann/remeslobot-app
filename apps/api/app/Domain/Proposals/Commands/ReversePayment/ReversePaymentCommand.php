@@ -8,36 +8,37 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Documents\Actions\ReversePayment;
-use App\Domain\Documents\Billing\DocumentBilling;
+use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
-use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
+use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Návrh „Stornovat platbu“ (#52 část C): storno je vždy na kartě (zakladatel 23. 11. 2026: „Storno je samostatná
  * akce, vždy potvrzená kartou“). Po souhlasu ho provede {@see ReversePayment} za řemeslníka, který souhlasil.
- * Klíč akce je z platby: táž platba se stornuje jednou, ať karet bylo kolik chce. Podpis zařízení se nežádá
- * (u plateb stačí potvrzení, zakladatel 23. 11. 2026).
+ * Klíč akce je klíč schválení: dvě karty na tutéž platbu (každý uživatel firmy ve svém rozhovoru) jsou dvě akce
+ * a druhou doména odmítne čitelně (`payment_already_reversed` pod zámkem platby; review #1438 B1). Karta zbytek
+ * k úhradě neuvádí, do schválení by zastaral; řekne ho věta souhlasu z výsledku storna ({@see outcomeNote()},
+ * rozhodnutí orchestrátora k review #1438 L4). Podpis zařízení se nežádá (u plateb stačí potvrzení, zakladatel
+ * 23. 11. 2026).
  */
-final readonly class ReversePaymentCommand implements ComposesText, LabelsKind
+final readonly class ReversePaymentCommand implements ComposesText, LabelsKind, ReportsOutcome
 {
     public const string NAME = 'reverse_payment';
 
-    private const string CARD = 'Stornovat platbu %s od %s k dokladu %s ze dne %s? Doklad bude znovu k úhradě: zbude zaplatit %s.';
+    private const string CARD = 'Stornovat platbu %s zaplacenou %s (%s, doklad %s)? Doklad bude znovu k úhradě.';
+
+    private const string OUTCOME = 'Doklad %s je znovu k úhradě, zbývá zaplatit %s.';
 
     public function __construct(private Actions $actions) {}
-
-    public static function key(string $paymentId): string
-    {
-        return 'payment-reversal:'.strtolower($paymentId);
-    }
 
     public function name(): string
     {
@@ -49,7 +50,7 @@ final readonly class ReversePaymentCommand implements ComposesText, LabelsKind
         return 'storno platby';
     }
 
-    /** „Stornovat platbu 1 000 Kč od Jan Novák, 777 123 456 k dokladu 2026000015 ze dne 2026-11-23? Doklad bude znovu k úhradě: zbude zaplatit 2 375 Kč.“ */
+    /** „Stornovat platbu 1 000 Kč zaplacenou 23. 11. 2026 (Jan Novák, 777 123 456, doklad 2026000015)? Doklad bude znovu k úhradě.“ */
     public function text(array $input): ?string
     {
         try {
@@ -58,13 +59,26 @@ final readonly class ReversePaymentCommand implements ComposesText, LabelsKind
                 return null;
             }
             $document = ReversePayment::document($payment->id);
-            $rest = ExactAmount::sum([DocumentBilling::outstanding($document), (int) $payment->amount]);
         } catch (Rejection|ModelNotFoundException) {
             return null;
         }
         $issued = IssuedPayment::of($document);
 
-        return sprintf(self::CARD, SpokenAmount::of((int) $payment->amount, $issued->currency), RecordPaymentCommand::customer($document), $issued->documentNumber, $payment->paid_on, SpokenAmount::of($rest, $issued->currency));
+        return sprintf(self::CARD, SpokenAmount::of((int) $payment->amount, $issued->currency), CarbonImmutable::parse($payment->paid_on)->format('j. n. Y'), RecordPaymentCommand::customer($document), $issued->documentNumber);
+    }
+
+    /** „Doklad 2026000015 je znovu k úhradě, zbývá zaplatit 2 375 Kč.“ z výsledku storna. */
+    public function outcomeNote(Result $result): ?string
+    {
+        $documentId = $result->data['document_id'] ?? null;
+        $outstanding = $result->data['outstanding'] ?? null;
+        $document = is_string($documentId) && is_int($outstanding) ? Document::query()->find($documentId) : null;
+        if (! $document instanceof Document) {
+            return null;
+        }
+        $issued = IssuedPayment::of($document);
+
+        return sprintf(self::OUTCOME, $issued->documentNumber, SpokenAmount::of($outstanding, $issued->currency));
     }
 
     public function validate(array $input, SubjectRef $subject): void
@@ -89,9 +103,8 @@ final readonly class ReversePaymentCommand implements ComposesText, LabelsKind
     {
         /** @var array{payment_id: string} $input vstup ověřený ve {@see validate()} */
         $input = $command->input;
-        $paymentId = $input['payment_id'];
 
-        return $this->actions->run($actor, new ReversePayment($paymentId), self::key($paymentId));
+        return $this->actions->run($actor, new ReversePayment($input['payment_id']), $command->idempotencyKey);
     }
 
     /**

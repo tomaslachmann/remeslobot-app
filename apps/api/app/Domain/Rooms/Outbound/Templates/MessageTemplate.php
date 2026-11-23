@@ -56,6 +56,21 @@ abstract readonly class MessageTemplate implements Named
         return MessagesArea::class;
     }
 
+    /**
+     * Oblast, které se zpráva týká, pro dohodu „nikdy nezahajuj“ s oblastí (#260; zakladatel 22. 11. 2026: zákazy
+     * různých oblastí vedle sebe). Jiná otázka než {@see area()}: ta říká, co šablona slibuje a jestli na ni brána
+     * potřebuje povolení, takže neutrální šablona ji nemá (zakladatel 5. 11. 2026: „Neutrální šablony sama
+     * (Recommended)“), ale o něčem je i ona: připomenutí domluveného termínu je o termínech. Výchozí je oblast slibu;
+     * šablona bez oblasti i bez tématu (`null`) se počítá za neznámou oblast a drží ji každý zákaz (orchestrátor
+     * 22. 11. 2026: „Při pochybnosti se zpráva zastaví“).
+     *
+     * @return class-string<TemplateArea>|null
+     */
+    public function topic(): ?string
+    {
+        return $this->area();
+    }
+
     /** Šablona mluví za řemeslníka; v režimu „mluvím jen já“ smí jen ta, která předává. */
     public function allowedWhenSilent(): bool
     {

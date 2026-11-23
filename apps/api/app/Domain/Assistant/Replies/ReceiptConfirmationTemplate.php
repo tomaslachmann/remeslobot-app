@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Replies;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\People\Names\NameCase;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 
@@ -28,6 +29,12 @@ final readonly class ReceiptConfirmationTemplate extends MessageTemplate
     public function area(): ?string
     {
         return null;
+    }
+
+    /** Je o zprávě zákazníka, ne o termínu ani penězích: drží ji zákaz zahajovat ostatní zprávy (#260). */
+    public function topic(): string
+    {
+        return MessagesArea::class;
     }
 
     public function text(TemplateClaims $claims, AssistantPersona $persona): string

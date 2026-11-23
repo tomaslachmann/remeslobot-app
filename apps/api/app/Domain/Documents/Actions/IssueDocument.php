@@ -15,6 +15,8 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\Issuance;
+use App\Domain\Documents\Issuance\PaymentTerms;
+use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\DocumentTypes;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\PriceList\Check\PreviewedPrice;
@@ -36,6 +38,14 @@ use Carbon\CarbonImmutable;
  * podpisem; starý souhlas se na novou částku nepřenáší. Nepotvrzenou položku ceníku je nejdřív potřeba potvrdit
  * v ceníku, z nepotvrzené se nepočítá. Řádek s řečenou cenou se při změně ceníku neptá (#1162).
  *
+ * Způsob platby, lhůta splatnosti a bankovní účet ({@see PaymentTerms}) jsou vstup akce: náhled schválený
+ * řemeslníkem je počítal a jeho otisk je nese, takže jiný způsob platby, jiná lhůta nebo jiný účet než v náhledu
+ * skončí `preview_changed`. Bez `$bankAccountId` dostane doklad výchozí účet firmy, který viděl náhled; když se
+ * výchozí účet mezitím změnil, otisk nesedí. Bezhotovostní doklad bez účtu se odmítne (`bank_account_required`)
+ * dřív, než se vezme číslo.
+ * TODO(#48): lhůtu navrhne Bára podle starých faktur zákazníka nebo podle diktátu a náhled na kartě ukáže
+ * zvolený způsob platby; dnes přijdou jen vstupem s výchozí bezhotovostní platbou a lhůtou 14 dní.
+ *
  * Typ, který opravuje jiný doklad (dobropis), tahle akce nevystaví: podpis u něj povolení oblasti nenahradí
  * (#275) a jeho obsah nevzniká z diktátu.
  * TODO(#54): vystavení dobropisu vlastní akcí nad {@see Issuance}.
@@ -48,6 +58,8 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
      * @param  list<array{row_id: string, item_id: string, unit_price: int}>  $listPrices  řádky náhledu počítané cenou ceníku
      * @param  int  $payable  částka k úhradě z náhledu v haléřích
      * @param  string  $previewDigest  otisk náhledu, který řemeslník viděl ({@see DocumentContent::digest()})
+     * @param  int  $dueDays  lhůta splatnosti ve dnech od dne vystavení
+     * @param  string|null  $bankAccountId  účet firmy, na který se platí; `null` = výchozí účet firmy
      */
     public function __construct(
         public string $documentId,
@@ -56,6 +68,9 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
         public array $listPrices,
         public int $payable,
         public string $previewDigest,
+        public PaymentMethod $paymentMethod = PaymentMethod::Cashless,
+        public int $dueDays = PaymentTerms::DEFAULT_DUE_DAYS,
+        public ?string $bankAccountId = null,
     ) {}
 
     public function customerId(): string
@@ -75,16 +90,18 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
             throw new Rejection('corrective_document_not_supported', 'Doklad, který opravuje jiný doklad, takhle vystavit nejde.');
         }
 
+        $payment = PaymentTerms::resolve($this->paymentMethod, $this->dueDays, $this->bankAccountId);
         // Jeden okamžik vystavení pro den plnění i rok řady; sloupec `issued_at` drží celé sekundy.
         $issuedAt = CarbonImmutable::instance(now())->startOfSecond();
-        $content = DocumentContent::fromDictation($this->dictationId, JobCustomer::of($document->job_id), $issuedAt, $this->previewed(), $this->payable, $this->previewDigest);
+        $content = DocumentContent::fromDictation($this->dictationId, JobCustomer::of($document->job_id), $issuedAt, $this->previewed(), $this->payable, $this->previewDigest, $payment);
 
         return Issuance::issue($context, $document, $content, $issuedAt);
     }
 
     /**
      * Podpis váže firmu, koncept a jeho verzi, diktát, ceny ceníku, částku k úhradě a otisk rozpisu, který
-     * řemeslník viděl: vystavením se verze posune, takže týž podpis nic dalšího nevystaví, a jiný rozpis nepodepisuje.
+     * řemeslník viděl (i se způsobem platby, lhůtou splatnosti a účtem): vystavením se verze posune, takže týž podpis nic
+     * dalšího nevystaví, a jiný rozpis ani jiné podmínky nepodepisuje.
      */
     public function signedMessage(Actor $actor): string
     {

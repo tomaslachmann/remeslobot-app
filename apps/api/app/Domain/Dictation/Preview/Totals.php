@@ -44,16 +44,17 @@ final readonly class Totals
      * Náhled pro odpověď diktátu za firmu v aktivním kontextu ({@see CompanyPrices::current()}).
      * `null`, když druh věty bloku náhled nemá ({@see PricedSentence}; termín, položka ceníku,
      * blok před prvním oknem), nebo když náhled odmítl (součet mimo rozsah): okno ani konec
-     * diktátu kvůli náhledu nespadnou, kód odmítnutí jde do logu.
+     * diktátu kvůli náhledu nespadnou, kód odmítnutí jde do logu. Způsob platby `$paymentMethod` volí doklad
+     * ({@see preview()}).
      */
-    public function current(Block $block): ?TotalsPreview
+    public function current(Block $block, PaymentMethod $paymentMethod = PaymentMethod::Cashless): ?TotalsPreview
     {
         if ($block->sentenceKind === null || ! $this->kinds->get($block->sentenceKind) instanceof PricedSentence) {
             return null;
         }
 
         try {
-            return $this->preview($block, CompanyPrices::current($this->references($block)));
+            return $this->preview($block, CompanyPrices::current($this->references($block)), $paymentMethod);
         } catch (Rejection $rejection) {
             Log::warning('Náhled částek bloku nejde spočítat.', ['code' => $rejection->reasonCode]);
 
@@ -62,12 +63,13 @@ final readonly class Totals
     }
 
     /**
-     * Náhled počítá jako bankovní převod, tedy bez hotovostního zaokrouhlení: nezavazuje a způsob
-     * platby se volí až u dokladu (rozhodnutí orchestrátora k #115).
+     * Náhled diktátu počítá jako bankovní převod, tedy bez hotovostního zaokrouhlení: nezavazuje a způsob
+     * platby se volí až u dokladu (rozhodnutí orchestrátora k #115). Vystavení dokladu předá zvolený způsob
+     * platby (`$paymentMethod`), takže hotovost má částku k úhradě zaokrouhlenou na koruny (#271).
      *
      * @throws Rejection když je částka mimo rozsah (`DocumentTotals`)
      */
-    public function preview(Block $block, CompanyPrices $prices): TotalsPreview
+    public function preview(Block $block, CompanyPrices $prices, PaymentMethod $paymentMethod = PaymentMethod::Cashless): TotalsPreview
     {
         $fields = $this->fields($block);
         $rows = [];
@@ -93,7 +95,7 @@ final readonly class Totals
             }
         }
 
-        return new TotalsPreview($rows, $unknown, $prices->priceBasis, $priced, DocumentTotals::compute($lines, $prices->priceBasis, $prices->taxableDate, PaymentMethod::Cashless, $prices->rates), $listPrices, $pricedLines);
+        return new TotalsPreview($rows, $unknown, $prices->priceBasis, $priced, DocumentTotals::compute($lines, $prices->priceBasis, $prices->taxableDate, $paymentMethod, $prices->rates), $listPrices, $pricedLines);
     }
 
     /** @return list<string> pole řádků druhu věty bloku */

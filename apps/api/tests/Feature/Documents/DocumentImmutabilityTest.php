@@ -13,6 +13,9 @@ use Tests\Support\Documents\DocumentDrafts;
  * uvnitř akce, tedy mimo cestu vystavení, kterou by aplikace šla.
  */
 
+/** Snímek dodavatele s bankovním účtem, jak ho bezhotovostní doklad potřebuje (`documents_cashless_bank_account_check`). */
+const SNAPSHOT_WITH_ACCOUNT = "'{\"bank_account\": {\"number\": \"123/0600\", \"iban\": \"CZ9106000000000000000123\"}}'";
+
 it('změnu vystaveného dokladu odmítne databáze, i návrat do konceptu', function (string $assignment) {
     $company = Companies::create('Hájek');
     $id = DocumentDrafts::issuedWithLine($company);
@@ -25,6 +28,9 @@ it('změnu vystaveného dokladu odmítne databáze, i návrat do konceptu', func
     'součty' => ["totals = '{\"payable\": 1}'"],
     'odběratel' => ["buyer_snapshot = '{\"name\": \"Jiný\"}'"],
     'den plnění' => ['taxable_date = taxable_date + 1'],
+    'den vystavení' => ['issue_date = issue_date + 1'],
+    'splatnost' => ['due_date = due_date + 1'],
+    'způsob platby' => ["payment_method = 'cashless'"],
     'číslo' => ['number = number + 1'],
     'pečeť' => ["seal_hash = repeat('b', 64)"],
     'verze' => ['version = version + 1'],
@@ -111,6 +117,18 @@ it('vystavit mimo cestu vystavení jde jen úplný doklad s vydaným číslem, r
     'odkaz na jinou pečeť' => [['prev_seal_hash' => "repeat('c', 64)"], 'document_seal_out_of_chain'],
     'bez snapshotu' => [['totals' => 'null'], 'documents_snapshot_check'],
     'bez dne vystavení' => [['issue_date' => 'null'], 'documents_snapshot_check'],
+    'bez splatnosti' => [['due_date' => 'null'], 'documents_snapshot_check'],
+    'bez způsobu platby' => [['payment_method' => 'null'], 'documents_snapshot_check'],
+    'neznámý způsob platby' => [['payment_method' => "'card'"], 'documents_payment_method_check'],
+    'bezhotovostní se zaokrouhlením hotovosti' => [['payment_method' => "'cashless'", 'supplier_snapshot' => SNAPSHOT_WITH_ACCOUNT, 'totals' => "'{\"cash_rounding\": 2}'"], 'documents_cashless_rounding_check'],
+    'bezhotovostní bez zaokrouhlení ve snímku součtů' => [['payment_method' => "'cashless'", 'supplier_snapshot' => SNAPSHOT_WITH_ACCOUNT], 'documents_cashless_rounding_check'],
+    'bezhotovostní bez účtu dodavatele' => [['payment_method' => "'cashless'", 'totals' => "'{\"cash_rounding\": 0}'"], 'documents_cashless_bank_account_check'],
+    'bezhotovostní s účtem bez IBAN' => [['payment_method' => "'cashless'", 'supplier_snapshot' => "'{\"bank_account\": {\"number\": \"123/0600\"}}'", 'totals' => "'{\"cash_rounding\": 0}'"], 'documents_cashless_bank_account_check'],
+    'bezhotovostní s prázdným IBAN' => [['payment_method' => "'cashless'", 'supplier_snapshot' => "'{\"bank_account\": {\"number\": \"123/0600\", \"iban\": \"\"}}'", 'totals' => "'{\"cash_rounding\": 0}'"], 'documents_cashless_bank_account_check'],
+    'bezhotovostní s prázdným účtem dodavatele' => [['payment_method' => "'cashless'", 'supplier_snapshot' => "'{\"bank_account\": null}'", 'totals' => "'{\"cash_rounding\": 0}'"], 'documents_cashless_bank_account_check'],
+    // Výraz dne vystavení jako v `DocumentDrafts::ISSUED`: v příkazu `update` je `issue_date` ještě hodnota konceptu.
+    'splatnost před dnem vystavení' => [['due_date' => '(now() at time zone (select timezone from companies where id = company_id))::date - 1'], 'documents_due_date_check'],
+    'splatnost dál než 365 dní' => [['due_date' => '(now() at time zone (select timezone from companies where id = company_id))::date + 366'], 'documents_due_date_check'],
     'pečeť jiného tvaru' => [['seal_hash' => "repeat('X', 64)"], 'documents_seal_check'],
 ]);
 

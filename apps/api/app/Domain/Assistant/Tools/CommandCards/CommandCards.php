@@ -1,10 +1,13 @@
 <?php
 
-namespace App\Domain\Assistant\Tools;
+namespace App\Domain\Assistant\Tools\CommandCards;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;

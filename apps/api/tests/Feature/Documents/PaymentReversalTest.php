@@ -25,6 +25,7 @@ use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Jobs;
 
@@ -233,4 +234,29 @@ it('stálý zákazník: po stornu platby jedné ze dvou zaplacených zakázek je
     reversePaymentAs($scene);
 
     expect($groups())->toBe([PersonGroup::New]);
+});
+
+it('zaplaceno celé 2 375 Kč, dobropis −500 Kč, storno platby: zbývá 1 875 Kč a balances() souhlasí s outstanding (#52 × #54)', function () {
+    $company = Companies::create('Hájek');
+    $owner = Companies::user();
+    Companies::addMember($company, $owner);
+    $invoice = CreditNotes::invoice($company, [...CreditNotes::INVOICE, 'lines' => [
+        ['description' => 'Pokládka podlahy', 'quantity' => '1.000', 'unit' => 'lump_sum', 'unit_price' => 187500, 'vat_mode' => 'non_payer', 'vat_code' => null],
+        ['description' => 'Práce', 'quantity' => '1.000', 'unit' => 'hour', 'unit_price' => 50000, 'vat_mode' => 'non_payer', 'vat_code' => null],
+    ]]);
+    $paid = CompanyActions::run($company, new RecordManualPayment($invoice, null), actor: Actor::tradesman($company->id, $owner->id));
+    expect($paid->data['outstanding'] ?? null)->toBe(0)
+        ->and(CreditNotes::issue($company, $invoice, [CreditNotes::quantity(2, '1')], -50000)->ok())->toBeTrue();
+    $scene = ['company' => $company, 'owner' => $owner, 'document' => $invoice, 'payment' => CompanyActions::string($paid->data['payment_id'] ?? null, 'Platba nevznikla.')];
+
+    expect(reversePaymentAs($scene)->data['outstanding'] ?? null)->toBe(187500);
+
+    [$outstanding, $balance] = CompanyContext::run($company->id, function () use ($company, $invoice) {
+        $document = DocumentDrafts::load($company, $invoice);
+
+        return [DocumentBilling::outstanding($document), DocumentBilling::balances([$document], $company->today())[$invoice]];
+    });
+    expect($outstanding)->toBe(187500)
+        ->and($balance)->toBe(['state' => reversalState($scene), 'outstanding' => $outstanding])
+        ->and($balance['state'])->not->toBe(BillingState::Paid);
 });

@@ -177,7 +177,7 @@ Telefon nebo e-mail, který o sobě uvedl sám zákazník v rozhovoru s parťák
 _Kód_: `persons.unverified_contacts`
 
 **Fakturační údaje člověka**:
-Adresa, IČO a DIČ člověka, osoby i firmy, pro doklady, na kterých je odběratelem. Každý údaj může chybět. Zapisuje je řemeslník, Bára jen s jeho potvrzením, dokud jí oblast nepovolí; zákazník je sám nemění. Jsou to osobní údaje, takže do událostí a logu patří jen názvy polí. Nejsou to Údaje firmy, ty patří firmě řemeslníka.
+Fakturační název, adresa, IČO a DIČ člověka, osoby i firmy, pro doklady, na kterých je odběratelem. Fakturační název je obchodní firma, na kterou si zákazník nechá fakturovat; bez něj nese doklad jméno člověka. Každý údaj může chybět. Zapisuje je řemeslník, Bára jen s jeho potvrzením, dokud jí oblast nepovolí; zákazník je sám nemění. Jsou to osobní údaje, takže do událostí a logu patří jen názvy polí. Nejsou to Údaje firmy, ty patří firmě řemeslníka.
 _Kód_: BillingDetails (sloupce `persons.billing_*`, `ico`, `dic`)
 _Avoid_: údaje zákazníka (bez přívlastku), fakturační adresa (je to víc než adresa)
 
@@ -197,7 +197,7 @@ _Kód_: PersonRole.Helper
 _Avoid_: člen, zaměstnanec, brigádník
 
 **Odběratel**:
-Údaje zákazníka zafixované na dokladu v okamžiku vystavení: jméno a fakturační údaje (adresa, IČO, DIČ). Pozdější změna zákazníka je nezmění.
+Údaje zákazníka zafixované na dokladu v okamžiku vystavení: fakturační název (bez něj jméno) a fakturační údaje (adresa, IČO, DIČ). Pozdější změna zákazníka je nezmění.
 _Kód_: BuyerSnapshot
 
 **Místo realizace**:
@@ -432,7 +432,7 @@ Doklad, který vznikne automaticky, když plátce DPH přijme platbu zálohové 
 _Kód_: PaymentTaxDocument
 
 **Dobropis**:
-Doklad opravující vystavenou fakturu. Je to jediný způsob, jak fakturu opravit.
+Doklad opravující vystavenou fakturu. Je to jediný způsob, jak fakturu opravit. Jeho položky jsou zrcadlo opravovaných položek faktury se zápornými částkami (o kolik množství nebo o jakou částku), každá odkazuje na položku faktury a sazba DPH je ze dne plnění faktury. Součty dobropisu jsou rozdíl faktury po opravě a před ní (s dřívějšími dobropisy), takže dobropisy po částech dají přesně celou fakturu. Dobropisy k jedné faktuře nesmějí žádnou položku opravit pod nulu. Faktura se nemění. Vystavení dobropisu vždy potvrzuje řemeslník podpisem (#54).
 _Kód_: CreditNote
 _Avoid_: storno, opravná faktura
 

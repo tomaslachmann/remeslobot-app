@@ -18,4 +18,9 @@ final readonly class MoneyArea implements ConfirmUntilGranted, TemplateArea
     {
         return self::NAME;
     }
+
+    public function about(): string
+    {
+        return 'o penězích';
+    }
 }

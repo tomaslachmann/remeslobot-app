@@ -1,0 +1,125 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\CommandCards;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Support\Tenancy\CompanyContext;
+use Closure;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
+
+/**
+ * Společná kostra nástrojů `propose_*`, které samy zakládají kartu schválení s odloženým příkazem (`RaiseProposal`):
+ * sloučení lidí, fakturační údaje. Obnovený tah návrh znovu neskládá (karta založená klíčem volání čeká, i když ji
+ * řemeslník mezitím vyřídil), kartu skládá nástroj ve firmě tahu a co se stalo, řekne modelu jednou větou.
+ * S `$replacing` nečekají na řemeslníka nikdy dvě karty téhož příkazu pro totéž: stejná karta nevznikne podruhé
+ * a jiná starou nahradí. Nástroj s jiným pravidlem (sloučení: dvojice v obou směrech) hledá sám přes {@see pending()}.
+ */
+final readonly class CommandCards
+{
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string REPLACED = 'Starší kartu pro totéž jsem nahradila touto, withdraw_proposal už nevolej.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string DECIDED_MEANWHILE = 'Starší kartu pro totéž řemeslník mezitím vyřídil, novou jsem nezaložila. Ověř si, co teď platí, a navrhni znovu.';
+
+    public function __construct(private Actions $actions, private Proposals $proposals) {}
+
+    /**
+     * Karta z `$card`, nebo výsledek pro model, proč nevznikla. S `$replacing` (pole vstupu, která určují „totéž“)
+     * kostra najde čekající karty téhož příkazu na subjektu karty se stejnými hodnotami těch polí: když některá má
+     * celý vstup stejný, nová nevznikne; jinak se před založením nové stáhnou, každá pod klíčem odvozeným z klíče
+     * volání. Když stažení neprojde (řemeslník ji mezitím vyřídil), nová karta nevznikne: zapsalo by se to, co
+     * opravoval, a nová by skončila konfliktem. Skládá se ve firmě tahu, příkazy běží až mimo její transakci.
+     *
+     * @param  Closure(): (Deferral|ToolOutcome)  $card
+     * @param  string  $failed  začátek věty pro model, když návrh založit nešlo
+     * @param  list<string>|null  $replacing  pole vstupu příkazu, podle kterých nová karta nahradí čekající
+     */
+    public function raise(ToolCall $call, ToolRun $run, Closure $card, string $failed, ?array $replacing = null): ToolOutcome
+    {
+        $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
+        if ($raised !== null) {
+            return ToolOutcome::ofProposal($raised, ProposeDecision::PENDING, $failed);
+        }
+        $prepared = CompanyContext::run($run->turn->companyId, fn (): array|ToolOutcome => self::prepare($card(), $replacing));
+        if ($prepared instanceof ToolOutcome) {
+            return $prepared;
+        }
+        [$deferral, $replaced] = $prepared;
+        foreach ($replaced as $old) {
+            if (! $this->proposals->withdraw($run->actor(), $old->id, "{$run->idempotencyKey}:replaces:{$old->id}")->ok()) {
+                return ToolOutcome::error(self::DECIDED_MEANWHILE);
+            }
+        }
+        $pending = $replaced->isEmpty() ? ProposeDecision::PENDING : ProposeDecision::PENDING.' '.self::REPLACED;
+
+        return ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), $pending, $failed);
+    }
+
+    /**
+     * Čekající karty příkazu `$command` na subjektu tahu, jejichž vstup má v každém poli `$inputIn` jednu z hodnot.
+     * Jen na subjektu tahu: kartu v rozhovoru jiného člena řemeslník nevidí. Volá se ve firmě tahu.
+     *
+     * @param  array<string, list<string>>  $inputIn
+     * @return Collection<int, Proposal>
+     */
+    public static function pending(SubjectRef $subject, string $command, array $inputIn): Collection
+    {
+        $query = Proposal::query()->where('subject_type', $subject->type)->where('subject_id', $subject->id)
+            ->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
+            ->where('payload->command->type', $command);
+        foreach ($inputIn as $field => $values) {
+            $query->whereIn("payload->command->input->{$field}", $values);
+        }
+
+        return $query->orderBy('created_at')->get();
+    }
+
+    /**
+     * Karta a čekající karty, které nahradí; nebo výsledek pro model (karta nevznikla, nebo stejná už čeká).
+     *
+     * @param  list<string>|null  $replacing
+     * @return array{0: Deferral, 1: Collection<int, Proposal>}|ToolOutcome
+     */
+    private static function prepare(Deferral|ToolOutcome $card, ?array $replacing): array|ToolOutcome
+    {
+        if ($card instanceof ToolOutcome || $replacing === null) {
+            return $card instanceof ToolOutcome ? $card : [$card, new Collection];
+        }
+        $input = $card->command->input;
+        $same = array_combine($replacing, array_map(fn (string $field): array => [Arr::string($input, $field)], $replacing));
+        $waiting = self::pending($card->subject, $card->command->name, $same);
+
+        return $waiting->contains(fn (Proposal $old): bool => self::sameInput($input, data_get($old->payload, 'command.input')))
+            ? new ToolOutcome(ProposeDecision::PENDING)
+            : [$card, $waiting];
+    }
+
+    /**
+     * Týž vstup karty bez ohledu na pořadí klíčů (JSONB je ukládá po svém).
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private static function sameInput(array $input, mixed $stored): bool
+    {
+        if (! is_array($stored)) {
+            return false;
+        }
+        ksort($input);
+        ksort($stored);
+
+        return $input === $stored;
+    }
+}

@@ -27,7 +27,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array<string, string>|null $unverified_contacts kontakt, který o sobě uvedl sám zákazník (#804): hodnota podle druhu identifikátoru, nikdo ji neověřil a nic na ni nechodí
  * @property ReplyMode $reply_mode
  * @property bool $contact_refused zákaz kontaktu (#1038): zákazník řekl „nepište mi“ a Bára mu sama nepíše žádným kanálem
- * @property string|null $billing_street fakturační údaje (#48) čte a zapisuje jen {@see BillingDetails}
+ * @property string|null $billing_name fakturační údaje (#48) čte a zapisuje jen {@see BillingDetails}
+ * @property string|null $billing_street
  * @property string|null $billing_building_number
  * @property string|null $billing_city
  * @property string|null $billing_postal_code

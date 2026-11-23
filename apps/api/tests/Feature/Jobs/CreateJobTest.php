@@ -7,6 +7,7 @@ use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobSite;
 use App\Domain\Jobs\JobSources;
 use App\Domain\Jobs\JobStatus;
+use App\Domain\People\Roles\PersonRole;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -52,6 +53,23 @@ it('založí zakázku ve stavu poptávka a zapíše událost bez osobních údaj
         ->and($events[0]['payload'])->not->toHaveKeys(['title', 'job_site_address', 'room_id'])
         ->and($events)->toContainNoPersonalData(['Koupelna Nováková', 'Dlouhá 12, Praha', 'Jan Novák', '777123456']);
 });
+
+it('zákazník zakázky dostane roli zákazník, když ji nemá; ostatní role mu zůstanou (#260)', function (array $roles, array $expected, int $added) {
+    [$a] = Companies::two();
+    $customer = People::create($a, 'Jan Novák', '777123456', $roles);
+    $roleEvents = fn () => count(array_filter(People::events($a), fn (array $event) => $event['type'] === 'person.role_added'));
+    $before = $roleEvents();
+
+    $result = Jobs::run($a, new CreateJob($customer, 'Koupelna'));
+
+    expect($result->outcome)->toBe(Outcome::Ok)
+        ->and(People::load($a, $customer)['roles'])->toBe($expected)
+        ->and($roleEvents() - $before)->toBe($added);
+})->with([
+    'bez role' => [[], ['customer'], 1],
+    'jen prodejna' => [[PersonRole::Shop], ['customer', 'shop'], 1],
+    'už zákazník' => [[PersonRole::Customer], ['customer'], 0],
+]);
 
 it('druhé volání se stejným klíčem nic nezaloží a vrátí uložený výsledek', function () {
     [$a] = Companies::two();

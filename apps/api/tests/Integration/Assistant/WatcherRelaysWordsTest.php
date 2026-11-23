@@ -95,7 +95,7 @@ function relayThought(Company $company, string $room, array $replies): FakeModel
 
 function relayCall(string $text = RELAYED): Reply
 {
-    return Reply::withToolCall(WriteCustomerTool::NAME, ['text' => $text, 'area' => 'messages'], id: 'call_write');
+    return Reply::withToolCall(WriteCustomerTool::NAME, ['text' => $text, 'topic' => 'messages'], id: 'call_write');
 }
 
 /** Podklady `tradesman_words`, které dostalo první kontrolní volání zahajované zprávy. @return list<array<string, mixed>> */

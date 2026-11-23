@@ -22,11 +22,15 @@ final readonly class NeverInitiateRules
 {
     public function __construct(private RulesInEffect $rules, private MessageAreas $areas) {}
 
-    /** Dohoda, která zahajovanou zprávu oblasti `$area` (`null` = oblast neznámá) pro `$target` zakazuje, nebo `null`. */
-    public function forbidding(RuleTarget $target, ?string $area, ?CarbonInterface $at = null): ?RuleInEffect
+    /**
+     * Dohoda, která zahajovanou zprávu s tématem `$topic` pro `$target` zakazuje, nebo `null`. Téma `null` i oblast mimo
+     * seznam (třeba přejmenovaná oblast u zprávy ve frontě, review #1405 S1) je neznámé: drží ho každý zákaz.
+     */
+    public function forbidding(RuleTarget $target, ?string $topic, ?CarbonInterface $at = null): ?RuleInEffect
     {
         $layers = $this->rules->layered(NeverInitiateKind::NAME, $target, $at);
-        foreach ($area === null ? $this->areas->names() : [$area] as $candidate) {
+        $candidates = $topic !== null && in_array($topic, $this->areas->names(), true) ? [$topic] : $this->areas->names();
+        foreach ($candidates as $candidate) {
             $rule = $this->decisive($layers, $candidate);
             if ($rule !== null && $rule->params['forbids'] === true) {
                 return $rule;

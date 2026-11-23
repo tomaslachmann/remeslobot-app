@@ -151,5 +151,5 @@ it('oblasti dohody jsou z registru oblastí zpráv: nová oblast se dá zakázat
         ->and(forbiddingSentence($a, $novak, 'warranty'))->toBe('Panu Novákovi sama nepiš o záruce.')
         ->and(forbiddingSentence($a, $novak, null))->toBe('Panu Novákovi sama nepiš o záruce.')
         ->and(forbiddingSentence($a, $novak, 'money'))->toBeNull()
-        ->and(json_decode(app(WriteCustomerTool::class)->definition()->parametersSchema, true)['properties']['area']['enum'])->toBe(['appointments', 'money', 'messages', 'warranty']);
+        ->and(json_decode(app(WriteCustomerTool::class)->definition()->parametersSchema, true)['properties']['topic']['enum'])->toBe(['appointments', 'money', 'messages', 'warranty']);
 });

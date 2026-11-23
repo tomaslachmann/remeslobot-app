@@ -4,8 +4,10 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\RuleState;
 use App\Domain\Rules\RuleTarget;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\Companies;
@@ -198,3 +200,19 @@ it('zákazy různých oblastí na stejném rozsahu platí vedle sebe, stejná ob
         ->and(Rules::version($a, Rules::id($appointments))->valid_until)->toBeNull()
         ->and($everything->outcome)->toBe(Outcome::Ok);
 });
+
+it('dohoda bez oblasti a dohoda s oblastí na stejném rozsahu: o zprávě té oblasti rozhodne novější (review #1406 L1)', function (array $first, array $second, bool $forbidden) {
+    $a = Companies::create('Hájek podlahy');
+    $novak = People::create($a, 'Jan Novák', '+420777123456');
+    $this->travelTo('2026-11-04 08:00');
+    Rules::agree($a, 'never_initiate', 'person', $novak, 'První věta.', $first);
+    $this->travelTo('2026-11-04 09:00');
+    Rules::agree($a, 'never_initiate', 'person', $novak, 'Druhá věta.', $second);
+
+    $forbidding = CompanyContext::run($a->id, fn () => app(NeverInitiateRules::class)->forbidding(Rules::customer($novak), 'money'));
+
+    expect($forbidding?->sentence)->toBe($forbidden ? 'Druhá věta.' : null);
+})->with([
+    'zákaz peněz, pak „piš“' => [['forbids' => true, 'area' => 'money'], ['forbids' => false], false],
+    '„piš“, pak zákaz peněz' => [['forbids' => false], ['forbids' => true, 'area' => 'money'], true],
+]);

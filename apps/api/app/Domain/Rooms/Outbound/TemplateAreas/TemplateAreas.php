@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rooms\Outbound\TemplateAreas;
 
+use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Domain\Rules\Kinds\NeverInitiate\MessageAreas;
 use App\Support\Registry\NamedRegistry;
@@ -39,5 +40,22 @@ final readonly class TemplateAreas implements MessageAreas
     public function find(string $name): ?TemplateArea
     {
         return $this->areas[$name] ?? null;
+    }
+
+    /**
+     * Oblast registru se třídou `$class` (téma šablony je třída, {@see MessageTemplate::topic()}), nebo `null`, když ji
+     * registr nezná: taková zpráva má téma neznámé a drží ji každý zákaz (review #1408 L1).
+     *
+     * @param  class-string<TemplateArea>  $class
+     */
+    public function ofClass(string $class): ?TemplateArea
+    {
+        foreach ($this->areas as $area) {
+            if ($area::class === $class) {
+                return $area;
+            }
+        }
+
+        return null;
     }
 }

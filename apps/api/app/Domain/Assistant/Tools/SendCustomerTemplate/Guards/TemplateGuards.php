@@ -84,19 +84,19 @@ final readonly class TemplateGuards
 
     /**
      * Proč myšlení do místnosti `$room` teď zprávu nezahájí, ať je to šablona, nebo vlastní text: zákaz kontaktu, dohoda
-     * „nikdy nezahajuj“ pro oblast zprávy `$area` (#260; `null` = neznámá, drží ji každý zákaz), režim „mluvím jen já“ a tvrdý strop útraty;
+     * „nikdy nezahajuj“ pro téma zprávy `$topic` (#260; `null` nebo oblast mimo seznam = neznámé, drží ho každý zákaz), režim „mluvím jen já“ a tvrdý strop útraty;
      * jinak `null`. Čte ve firmě tahu. Zákaz, dohoda i režim jsou pravidla odchozích zpráv ({@see CustomerStop}), která by
      * zprávu stejně zastavila; tady běží předem, ať se za zprávu, která odejít nemůže, neplatí kontrola tvrzení a nevznikne
      * karta (review #1348 S1). Otázce ani oznámení řemeslníkovi nebrání. Tiché hodiny a strop 3 zahájených zpráv denně tu
      * nejsou: zprávu neodmítají, jen ji podrží nebo stáhnou s otázkou řemeslníkovi, a rozhodují až při převzetí.
      */
-    public function initiating(AssistantTurn $turn, string $room, ?string $area): ?string
+    public function initiating(AssistantTurn $turn, string $room, ?string $topic): ?string
     {
         $origin = app(MessageOrigins::class)->of(InitiatedBy::Assistant);
         if (CustomerStop::refusal($room, $origin) !== null) {
             return self::REFUSED;
         }
-        $agreement = CustomerStop::agreement($room, $origin, $area);
+        $agreement = CustomerStop::agreement($room, $origin, $topic);
         if ($agreement !== null) {
             return sprintf(self::AGREEMENT, $agreement->sentence);
         }

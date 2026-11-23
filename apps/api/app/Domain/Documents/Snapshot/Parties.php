@@ -41,7 +41,10 @@ final class Parties
 
     /**
      * Zákazník zakázky `$jobId` ve firmě z kontextu s fakturačními údaji (CONTEXT: Fakturační údaje člověka), jak je
-     * má v okamžiku vystavení.
+     * má v okamžiku vystavení. Jméno odběratele je jméno člověka (`display_name`): u OSVČ i u firmy jako člověka sedí.
+     *
+     * TODO(#48): zákazník jako osoba, který si nechá fakturovat na svou firmu s jiným názvem, potřebuje fakturační
+     * název (obchodní firmu). Přijde s krokem 4 (doptání Báry a ARES); potvrdí účetní (#487).
      *
      * @return array{person_id: string, name: string|null, ico: string|null, dic: string|null, address: array{street: string|null, building_number: string|null, city: string|null, postal_code: string|null, country: string|null}}
      */

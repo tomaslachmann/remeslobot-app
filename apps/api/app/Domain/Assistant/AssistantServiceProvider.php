@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant;
 
+use App\Domain\Ai\StartupCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
@@ -287,13 +288,13 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->bind(ApprovedClaims::class, ReplyClaims::class);
         // Větu o změnách v rozhovoru skládá tah `tradesman` (#461), záloha z kódu je uvnitř.
         $this->app->bind(ChangeSentence::class, TurnChangeSentence::class);
+        $this->app->tag([ChangeSentenceModel::class], StartupCheck::TAG);
 
         $this->app->tag([RoomTurnTrigger::class, RoomUnassignmentSettlement::class, FollowUpTrigger::class, CustomerLeftWaiting::class, WithdrawMootCards::class, WithdrawAssignedRoomCards::class, ConversationTurnTrigger::class, ChangeSentenceTrigger::class, ConversationSummaryTrigger::class], EventsServiceProvider::CONSUMERS);
     }
 
-    /** Kontroly při startu aplikace: {@see StartupChecks}. */
     public function boot(): void
     {
-        $this->app->booted(fn (Application $app) => StartupChecks::run($app, fn () => $app->make(ChangeSentenceModel::class)->assertSupported()));
+        $this->app->booted(fn (Application $app) => StartupChecks::run($app));
     }
 }

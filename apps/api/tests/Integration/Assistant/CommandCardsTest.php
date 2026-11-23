@@ -100,10 +100,10 @@ it('starou kartu, kterou řemeslník mezitím vyřídil, nová nenahradí a mode
     $cards = app(CommandCards::class);
     $first = cardsRun($this->scene, 1);
     $old = $cards->raise(new ToolCall('call_a', 'propose_test', '{}'), $first, mergeCard($first, $this->scene->customerId, $this->novak), 'Nešlo to')->proposalId;
-    // Souhlas projde mezi tím, co kostra kartu najde jako čekající, a jejím stažením.
+    // Souhlas projde mezi tím, co kostra kartu najde jako čekající, a jejím stažením (jiné spojení, mimo transakci tahu).
     Proposal::retrieved(function (Proposal $card) use (&$old) {
         if ($card->id === $old) {
-            DB::table('proposals')->where('id', $old)->update(['status' => 'answered', 'answer' => '{"decision":"approve"}', 'answered_at' => now()]);
+            DB::connection('pgsql_owner')->table('proposals')->where('id', $old)->update(['status' => 'answered', 'answer' => '{"decision":"approve"}', 'answered_at' => now()]);
             $old = null;
         }
     });

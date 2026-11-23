@@ -9,7 +9,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Subjects\TurnSubjects;
-use App\Domain\Assistant\Tools\CommandCards;
+use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;

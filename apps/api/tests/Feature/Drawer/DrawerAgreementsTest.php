@@ -70,7 +70,7 @@ it('pravidla jsou platné dohody od nejnovější: věta, původ, rozsah se jmé
             'rule_id' => Rules::version($this->firm, $never)->rule_id,
             'rule_version_id' => $never,
             'kind' => 'never_initiate',
-            'sentence' => 'Novákovi sama nepiš.',
+            'sentence' => 'Sama nezahajuj zprávy.',
             'origin' => 'sentence',
             'scope' => ['type' => 'person', 'id' => $novak, 'label' => 'Jan Novák, +420 777 123 456'],
             'enforced' => true,

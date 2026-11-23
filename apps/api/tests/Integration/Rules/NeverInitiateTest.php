@@ -84,9 +84,10 @@ use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
-const MONEY_BAN = 'Panu Novákovi sama nepiš o penězích.';
+/** Kanonická věta zákazu peněz, kterou skládá druh z parametrů (#260 b3); věta volajícího se nepoužije. */
+const MONEY_BAN = 'Sama nezahajuj zprávy o penězích.';
 
-const OTHER_BAN = 'Panu Novákovi sama nepiš nic kromě termínů a peněz.';
+const OTHER_BAN = 'Sama nezahajuj zprávy o ostatním než termínech a penězích.';
 
 beforeEach(function () {
     Queue::fake([RunAssistantTurn::class, FillAccountGender::class, FillAccountNameForms::class]);

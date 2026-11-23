@@ -115,6 +115,6 @@ it('tón a „nikdy nezahajuj“ dál platí jen nejkonkrétnější, bez dohody
     Rules::id(Rules::agree($a, 'never_initiate', 'company', null, 'Zákazníkům sama nikdy nepiš.', ['forbids' => true]));
 
     expect(Rules::allInEffect($a, 'tone', Rules::customer($novak)))->toBe([['person', 'Novákovi vykám.', 'agreement']])
-        ->and(Rules::allInEffect($a, 'never_initiate', Rules::customer($novak)))->toBe([['person', 'Novákovi piš.', 'agreement']])
+        ->and(Rules::allInEffect($a, 'never_initiate', Rules::customer($novak)))->toBe([['person', 'Sama zprávy zahajovat smíš.', 'agreement']])
         ->and(Rules::allInEffect(Companies::create('Svoboda stavby'), 'tone', new RuleTarget))->toBe([[null, ToneKind::FALLBACK, 'default']]);
 });

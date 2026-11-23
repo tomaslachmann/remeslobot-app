@@ -38,7 +38,7 @@ it('nová dohoda odporuje staré na stejné úrovni: nabídka nahrazení, stará
         ->and(Rules::version($a, $old))
         ->valid_from->toStartWith('2026-11-04 08:00:00')
         ->valid_until->toStartWith('2026-11-04 09:00:00')
-        ->canonical_sentence->toBe('Zákazníkům sama nikdy nepiš.')
+        ->canonical_sentence->toBe('Sama nezahajuj zprávy.')
         ->and(Rules::version($a, $new))
         ->supersedes_id->toBe($old)
         ->rule_id->toBe(Rules::version($a, $old)->rule_id)
@@ -207,11 +207,11 @@ it('dohoda bez oblasti a dohoda s oblastí na stejném rozsahu: o zprávě té o
     $this->travelTo('2026-11-04 08:00');
     Rules::agree($a, 'never_initiate', 'person', $novak, 'První věta.', $first);
     $this->travelTo('2026-11-04 09:00');
-    Rules::agree($a, 'never_initiate', 'person', $novak, 'Druhá věta.', $second);
+    $later = Rules::id(Rules::agree($a, 'never_initiate', 'person', $novak, 'Druhá věta.', $second));
 
     $forbidding = CompanyContext::run($a->id, fn () => app(NeverInitiateRules::class)->forbidding(Rules::customer($novak), 'money'));
 
-    expect($forbidding?->sentence)->toBe($forbidden ? 'Druhá věta.' : null);
+    expect($forbidding?->versionId)->toBe($forbidden ? $later : null);
 })->with([
     'zákaz peněz, pak „piš“' => [['forbids' => true, 'topic' => 'money'], ['forbids' => false], false],
     '„piš“, pak zákaz peněz' => [['forbids' => false], ['forbids' => true, 'topic' => 'money'], true],

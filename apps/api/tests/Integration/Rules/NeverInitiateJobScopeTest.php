@@ -55,7 +55,8 @@ use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
-const JOB_BAN = 'Na téhle zakázce panu Novákovi sama nepiš.';
+/** Kanonická věta zákazu bez oblasti, kterou skládá druh z parametrů (#260 b3). */
+const JOB_BAN = 'Sama nezahajuj zprávy.';
 
 beforeEach(function () {
     Queue::fake([RunAssistantTurn::class, FillAccountGender::class, FillAccountNameForms::class]);

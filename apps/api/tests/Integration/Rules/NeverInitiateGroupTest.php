@@ -75,9 +75,10 @@ use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
-const REGULAR_BAN = 'Stálým zákazníkům neposílej urgence.';
+/** „Stálým zákazníkům neposílej urgence“ jako zákaz peněz: kanonická věta, kterou skládá druh z parametrů (#260 b3). */
+const REGULAR_BAN = 'Sama nezahajuj zprávy o penězích.';
 
-const NEW_BAN = 'Novým zákazníkům sám nepiš.';
+const NEW_BAN = 'Sama nezahajuj zprávy.';
 
 beforeEach(function () {
     Outbound::registerTestModules();
@@ -225,7 +226,7 @@ it('zákaz na osobě a zákaz na skupině s jiným tématem platí vedle sebe; n
     $a = Companies::create('Hájek podlahy');
     $customer = Outbound::customer($a, 'sms');
     makeRegular($a, $customer['person']);
-    $person = Rules::id(Rules::agree($a, 'never_initiate', 'person', $customer['person'], 'Panu Novákovi sama nepiš o termínech.', ['forbids' => true, 'topic' => 'appointments']));
+    $person = Rules::id(Rules::agree($a, 'never_initiate', 'person', $customer['person'], 'Sama nezahajuj zprávy o termínech.', ['forbids' => true, 'topic' => 'appointments']));
     Rules::agree($a, 'never_initiate', 'group', 'regular', REGULAR_BAN, ['forbids' => true, 'topic' => 'money']);
     $forbidding = fn (string $topic) => CompanyContext::run($a->id, fn () => app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer(Person::query()->findOrFail($customer['person'])), $topic)?->sentence);
     $before = [$forbidding('appointments'), $forbidding('money')];
@@ -233,7 +234,7 @@ it('zákaz na osobě a zákaz na skupině s jiným tématem platí vedle sebe; n
 
     Rules::agree($a, 'never_initiate', 'person', $customer['person'], 'Panu Novákovi o termínech piš.', ['forbids' => false, 'topic' => 'appointments'], supersedes: $person);
 
-    expect($before)->toBe(['Panu Novákovi sama nepiš o termínech.', REGULAR_BAN])
+    expect($before)->toBe(['Sama nezahajuj zprávy o termínech.', REGULAR_BAN])
         ->and([$forbidding('appointments'), $forbidding('money')])->toBe([null, REGULAR_BAN]);
 });
 

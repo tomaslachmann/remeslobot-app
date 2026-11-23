@@ -79,10 +79,10 @@ it('neplatné parametry odmítne a nic nezapíše', function (array $params) {
 it('dohoda člověka jen pro oblast peněz zakáže zprávu o penězích a zprávu bez známé oblasti', function () {
     $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '777123456');
-    Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš o penězích.', ['forbids' => true, 'topic' => 'money']);
+    Rules::agree($a, 'never_initiate', 'person', $novak, 'Sama nezahajuj zprávy o penězích.', ['forbids' => true, 'topic' => 'money']);
 
-    expect(forbiddingSentence($a, $novak, 'money'))->toBe('Panu Novákovi sama nepiš o penězích.')
-        ->and(forbiddingSentence($a, $novak, null))->toBe('Panu Novákovi sama nepiš o penězích.')
+    expect(forbiddingSentence($a, $novak, 'money'))->toBe('Sama nezahajuj zprávy o penězích.')
+        ->and(forbiddingSentence($a, $novak, null))->toBe('Sama nezahajuj zprávy o penězích.')
         ->and(forbiddingSentence($a, $novak, 'appointments'))->toBeNull()
         ->and(forbiddingSentence($a, $novak, 'messages'))->toBeNull()
         ->and(forbiddingSentence($a, (string) Str::uuid7(), 'money'))->toBeNull();
@@ -91,22 +91,22 @@ it('dohoda člověka jen pro oblast peněz zakáže zprávu o penězích a zprá
 it('konkrétnější dohoda jiné oblasti obecnější zákaz nezruší', function () {
     $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '777123456');
-    Rules::agree($a, 'never_initiate', 'company', null, 'Zákazníkům sama nikdy nepiš.', ['forbids' => true]);
+    Rules::agree($a, 'never_initiate', 'company', null, 'Sama nezahajuj zprávy.', ['forbids' => true]);
     Rules::agree($a, 'never_initiate', 'person', $novak, 'Novákovi ostatní zprávy klidně posílej.', ['forbids' => false, 'topic' => 'messages']);
 
     expect(forbiddingSentence($a, $novak, 'messages'))->toBeNull()
-        ->and(forbiddingSentence($a, $novak, 'appointments'))->toBe('Zákazníkům sama nikdy nepiš.')
-        ->and(forbiddingSentence($a, $novak, null))->toBe('Zákazníkům sama nikdy nepiš.');
+        ->and(forbiddingSentence($a, $novak, 'appointments'))->toBe('Sama nezahajuj zprávy.')
+        ->and(forbiddingSentence($a, $novak, null))->toBe('Sama nezahajuj zprávy.');
 });
 
 it('konkrétnější dohoda bez oblasti zákaz firmy zruší pro každou oblast („Novákovi piš“)', function (?string $area) {
     $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '777123456');
-    Rules::agree($a, 'never_initiate', 'company', null, 'Zákazníkům sama nikdy nepiš.', ['forbids' => true]);
+    Rules::agree($a, 'never_initiate', 'company', null, 'Sama nezahajuj zprávy.', ['forbids' => true]);
     Rules::agree($a, 'never_initiate', 'person', $novak, 'Novákovi piš.', ['forbids' => false]);
 
     expect(forbiddingSentence($a, $novak, $area))->toBeNull()
-        ->and(forbiddingSentence($a, (string) Str::uuid7(), $area))->toBe('Zákazníkům sama nikdy nepiš.');
+        ->and(forbiddingSentence($a, (string) Str::uuid7(), $area))->toBe('Sama nezahajuj zprávy.');
 })->with(['zprávy' => 'messages', 'termíny' => 'appointments', 'neznámá oblast' => null]);
 
 it('šablony, které nic neslibují, mají téma: termíny, nebo ostatní zprávy', function (string $template, string $topic) {
@@ -127,6 +127,22 @@ it('každá šablona v registru má téma, žádná nespadne pod každý zákaz 
         expect($template->topic())->not->toBeNull("Šablona {$template->name()} nemá téma.");
     }
 });
+
+it('kanonickou větu skládá druh z parametrů, věta volajícího se nepoužije (#260 b3)', function (array $params, string $sentence) {
+    $a = Companies::create('Hájek podlahy');
+    $novak = People::create($a, 'Jan Novák', '777123456');
+
+    $agreed = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi to nějak udělej.', $params);
+
+    expect(Rules::version($a, Rules::id($agreed))->canonical_sentence)->toBe($sentence)
+        ->and(app(NeverInitiateKind::class)->sentence($params))->toBe($sentence);
+})->with([
+    'zákaz' => [['forbids' => true], 'Sama nezahajuj zprávy.'],
+    'zákaz peněz' => [['forbids' => true, 'topic' => 'money'], 'Sama nezahajuj zprávy o penězích.'],
+    'zákaz ostatních zpráv' => [['forbids' => true, 'topic' => 'messages'], 'Sama nezahajuj zprávy o ostatním než termínech a penězích.'],
+    'zrušení' => [['forbids' => false], 'Sama zprávy zahajovat smíš.'],
+    'zrušení pro termíny' => [['forbids' => false, 'topic' => 'appointments'], 'Sama zprávy o termínech zahajovat smíš.'],
+]);
 
 it('oblast řekne, o čem její zprávy jsou, a popis druhu pro model je jmenuje (#260 b3)', function () {
     $areas = app(TemplateAreas::class);
@@ -158,11 +174,11 @@ it('oblasti dohody jsou z registru oblastí zpráv: nová oblast se dá zakázat
     $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '+420777123456');
 
-    $agreed = Rules::agree($a, 'never_initiate', 'person', $novak, 'Panu Novákovi sama nepiš o záruce.', ['forbids' => true, 'topic' => 'warranty']);
+    $agreed = Rules::agree($a, 'never_initiate', 'person', $novak, 'Sama nezahajuj zprávy o záruce.', ['forbids' => true, 'topic' => 'warranty']);
 
     expect(Rules::id($agreed))->toBeString()
-        ->and(forbiddingSentence($a, $novak, 'warranty'))->toBe('Panu Novákovi sama nepiš o záruce.')
-        ->and(forbiddingSentence($a, $novak, null))->toBe('Panu Novákovi sama nepiš o záruce.')
+        ->and(forbiddingSentence($a, $novak, 'warranty'))->toBe('Sama nezahajuj zprávy o záruce.')
+        ->and(forbiddingSentence($a, $novak, null))->toBe('Sama nezahajuj zprávy o záruce.')
         ->and(forbiddingSentence($a, $novak, 'money'))->toBeNull()
         ->and(json_decode(app(WriteCustomerTool::class)->definition()->parametersSchema, true)['properties']['topic']['enum'])->toBe(['appointments', 'money', 'messages', 'warranty']);
 });

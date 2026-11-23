@@ -76,18 +76,20 @@ it('pořadí rozsahů: zakázka > člověk > skupina > role > firma', function (
     $novak = People::create($a, 'Jan Novák', '777123456');
     $job = Jobs::create($a, $novak);
     // Od nejkonkrétnější: novější verze méně konkrétního rozsahu nevyhraje.
+    // Věta je u všech stejná (skládá ji druh z parametrů, #260 b3), rozsah se pozná podle verze.
+    $ids = [];
     foreach ([['job', $job], ['person', $novak], ['group', 'regular'], ['role', 'customer'], ['company', null]] as $i => [$type, $id]) {
         $this->travelTo(CarbonImmutable::parse('2026-11-04 08:00')->addMinutes($i));
-        Rules::id(Rules::agree($a, 'never_initiate', $type, $id, "Dohoda pro {$type}.", ['forbids' => true]));
+        $ids[$type] = Rules::id(Rules::agree($a, 'never_initiate', $type, $id, "Dohoda pro {$type}.", ['forbids' => true]));
     }
-    $sentence = fn (RuleTarget $target) => Rules::inEffect($a, 'never_initiate', $target)?->sentence;
+    $winner = fn (RuleTarget $target) => array_search(Rules::inEffect($a, 'never_initiate', $target)?->versionId, $ids, true);
 
-    expect($sentence(new RuleTarget($novak, $job, [PersonRole::Customer], [PersonGroup::Regular])))->toBe('Dohoda pro job.')
-        ->and($sentence(new RuleTarget($novak, null, [PersonRole::Customer], [PersonGroup::Regular])))->toBe('Dohoda pro person.')
-        ->and($sentence(new RuleTarget(null, null, [PersonRole::Customer], [PersonGroup::Regular])))->toBe('Dohoda pro group.')
-        ->and($sentence(new RuleTarget(null, null, [PersonRole::Customer], [PersonGroup::New])))->toBe('Dohoda pro role.')
-        ->and($sentence(new RuleTarget(null, null, [PersonRole::Shop])))->toBe('Dohoda pro company.')
-        ->and($sentence(new RuleTarget(strtoupper($novak))))->toBe('Dohoda pro person.');
+    expect($winner(new RuleTarget($novak, $job, [PersonRole::Customer], [PersonGroup::Regular])))->toBe('job')
+        ->and($winner(new RuleTarget($novak, null, [PersonRole::Customer], [PersonGroup::Regular])))->toBe('person')
+        ->and($winner(new RuleTarget(null, null, [PersonRole::Customer], [PersonGroup::Regular])))->toBe('group')
+        ->and($winner(new RuleTarget(null, null, [PersonRole::Customer], [PersonGroup::New])))->toBe('role')
+        ->and($winner(new RuleTarget(null, null, [PersonRole::Shop])))->toBe('company')
+        ->and($winner(new RuleTarget(strtoupper($novak))))->toBe('person');
 });
 
 it('na stejné úrovni volného druhu platí novější verze', function () {

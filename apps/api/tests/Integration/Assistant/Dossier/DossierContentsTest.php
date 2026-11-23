@@ -184,10 +184,10 @@ it('paměť k člověku v datech, dohody mimo data jako pokyn se zdrojem, samost
 
     expect($dossier['memory'])->toContain('Má psa, zvonit dvakrát.')
         ->and($dossier)->not->toHaveKey('agreements')
-        ->and(json_encode($dossier, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->not->toContain('Panu Novákovi')
+        ->and(json_encode($dossier, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->not->toContain('Sama nezahajuj')
         ->and(dossierAgreementLines($a->company, $room))->toBe(implode("\n", [
             DOSSIER_AGREEMENTS,
-            '- (dohoda řemeslníka, rozsah person, platí od …): „Panu Novákovi sama nepiš.“ Řiď se tím, jak to řemeslník chce.',
+            '- (dohoda řemeslníka, rozsah person, platí od …): „Sama nezahajuj zprávy.“ Řiď se tím, jak to řemeslník chce.',
         ]))
         ->and($dossier['autonomy'])->toBe([]);
 });

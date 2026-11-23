@@ -21,8 +21,12 @@ use App\Domain\Documents\CreditNotes\Corrections;
 use App\Domain\Documents\CreditNotes\CreditNoteContent;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\PaymentTerms;
+use App\Domain\Documents\Payment\IssuedPayment;
+use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Documents\Totals\TaxNote;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Proposals\Commands\IssueCreditNote\IssueCreditNoteCommand;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Tenancy\CompanyContext;
 
@@ -35,6 +39,8 @@ use App\Support\Tenancy\CompanyContext;
  * Třída nástroje je založení konceptu dobropisu (`CreateDocumentDraft`, volné za uživatele): koncept nic neposílá
  * a karta potřebuje jeho ID a verzi, které podpis váže. Existující koncept k faktuře nástroj použije znovu.
  * Jen v režimu řemeslník; vlastníka od člena nástroj nerozlišuje (zakladatel v #54).
+ *
+ * @phpstan-import-type Correction from CreditNoteContent
  */
 final readonly class ProposeCreditNoteTool implements TurnTool
 {
@@ -48,7 +54,16 @@ final readonly class ProposeCreditNoteTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Navrhne dobropis k vystavené faktuře zakázky, když řemeslník řekl, že na ní účtoval víc, než měl (o hodinu víc, sleva z položky, vrácený materiál). '
         .'Nejdřív pošli corrections null: nástroj ti vypíše položky faktury. Pak pošli opravy podle toho, co řekl řemeslník; nic nedopočítávej a nedomýšlej. '
-        .'Důvod opravy napiš jeho slovy, patří na doklad. Dobropis se nevystaví hned: řemeslník ho potvrdí na kartě.';
+        .'Když z jeho věty nepoznáš položku nebo o kolik, zeptej se ho a nic neposílej. '
+        .'Čeká-li k faktuře karta dobropisu, nová ji nahradí: pošli všechny opravy, které mají platit, v jednom volání. '
+        .'Důvod opravy napiš jeho slovy, patří na doklad. Dobropis se nevystaví hned: řemeslník ho potvrdí na kartě. '
+        .'Částku dobropisu ti vrátí nástroj; řekni ji tak, jak je, sama ji nepočítej.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string AMOUNT = 'Dobropis na kartě je na %s%s; tuhle částku řekni řemeslníkovi tak, jak je.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string REPLACED = ' Nahrazená karta měla opravy: %s. Jestli mají platit i ty, pošli propose_credit_note znovu se všemi opravami najednou.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"job_id":{"type":"string","description":"ID zakázky, jejíž fakturu dobropis opravuje (z výsledku hledání nebo kontextu)."},'
@@ -94,21 +109,32 @@ final readonly class ProposeCreditNoteTool implements TurnTool
     }
 
     /**
-     * Výpis položek, nebo karta dobropisu; jinak proč nevznikla. Koncept dobropisu založí jen jednou (klíč z volání)
-     * a čeká-li na něj už karta, nová ji nahradí ({@see CommandCards}, totéž = `document_id`).
+     * Výpis položek, nebo karta dobropisu s částkou spočítanou kódem; jinak proč nevznikla. Obnovený tah se nejdřív
+     * zeptá, jestli karta už vznikla. Koncept dobropisu založí jen jednou (klíč z volání) a čeká-li na něj už karta,
+     * nová ji nahradí ({@see CommandCards}, totéž = `document_id`); model se dozví opravy nahrazené karty.
      */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        $invoice = CompanyContext::run($run->turn->companyId, fn () => CreditNoteTarget::invoice($call));
+        $company = $run->turn->companyId;
+        $invoice = CompanyContext::run($company, fn () => CreditNoteTarget::invoice($call));
         if ($invoice instanceof ToolOutcome) {
             return $invoice;
         }
+        $currency = CompanyContext::run($company, fn () => IssuedPayment::of($invoice)->currency);
+        $restored = $this->cards->raised($run, self::FAILED);
+        if ($restored !== null) {
+            $payable = CompanyContext::run($company, fn () => data_get(Proposal::query()->find($restored->proposalId)?->payload, 'command.input.payable'));
+
+            return is_int($payable) ? $restored->saying($restored->text.' '.sprintf(self::AMOUNT, SpokenAmount::of($payable, $currency), '')) : $restored;
+        }
+        $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
+        $waiting = CompanyContext::run($company, fn () => CreditNoteTarget::waiting($invoice, $subject));
         $corrections = $call->input['corrections'] ?? null;
         if ($corrections === null || $corrections === []) {
-            return CompanyContext::run($run->turn->companyId, fn () => CreditNoteTarget::lines($invoice));
+            return CompanyContext::run($company, fn () => InvoiceLines::listing($invoice, $waiting));
         }
         // Opravy a částka napřed: neproveditelný dobropis koncept nezaloží.
-        $credit = CompanyContext::run($run->turn->companyId, fn () => self::credit($invoice, $corrections, $call->input['reason'] ?? null));
+        $credit = CompanyContext::run($company, fn () => InvoiceLines::exhausted($invoice) ?? self::credit($invoice, $corrections, $call->input['reason'] ?? null));
         if ($credit instanceof ToolOutcome) {
             return $credit;
         }
@@ -116,10 +142,8 @@ final readonly class ProposeCreditNoteTool implements TurnTool
         if ($draft instanceof ToolOutcome) {
             return $draft;
         }
-
-        return $this->cards->raise($call, $run, function () use ($run, $draft, $credit): Deferral|ToolOutcome {
-            $input = ['document_id' => $draft->id, 'expected_version' => $draft->version, ...$credit];
-            $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
+        $outcome = $this->cards->raise($call, $run, function () use ($subject, $draft, $credit): Deferral|ToolOutcome {
+            $input = ['document_id' => $draft->id, 'expected_version' => $draft->version, ...array_diff_key($credit, ['tax' => 1])];
             try {
                 $this->command->validate($input, $subject);
             } catch (Rejection $rejection) {
@@ -128,12 +152,19 @@ final readonly class ProposeCreditNoteTool implements TurnTool
 
             return new Deferral($subject, (string) $this->command->text($input), new CommandCall(IssueCreditNoteCommand::NAME, $input));
         }, self::FAILED, self::REPLACING);
+        if ($outcome->isError) {
+            return $outcome;
+        }
+        $replaced = array_values(array_filter($waiting, fn (array $old) => self::sorted($old) !== self::sorted($credit['corrections'])));
+        $note = $replaced === [] ? '' : sprintf(self::REPLACED, implode('; ', CompanyContext::run($company, fn () => array_map(fn (array $old) => InvoiceLines::spoken($invoice, $old), $replaced))));
+
+        return $outcome->saying($outcome->text.' '.sprintf(self::AMOUNT, SpokenAmount::of($credit['payable'], $currency), $credit['tax']).$note);
     }
 
     /**
      * Opravy, částka dobropisu spočítaná z faktury, důvod a výchozí lhůta; jinak proč dobropis nejde.
      *
-     * @return array{corrections: list<array{line: int, quantity: string|null, amount: int|null}>, payable: int, reason: string, due_days: int}|ToolOutcome
+     * @return array{corrections: list<Correction>, payable: int, reason: string, due_days: int, tax: string}|ToolOutcome
      */
     private static function credit(Document $invoice, mixed $corrections, mixed $reason): array|ToolOutcome
     {
@@ -145,7 +176,20 @@ final readonly class ProposeCreditNoteTool implements TurnTool
             return ToolOutcome::error(CreditNoteTarget::NOT_PROPOSED.$rejection->getMessage());
         }
 
-        return ['corrections' => $corrections, 'payable' => $content->totals->payable, 'reason' => $reason, 'due_days' => PaymentTerms::DEFAULT_DUE_DAYS];
+        return ['corrections' => $corrections, 'payable' => $content->totals->payable, 'reason' => $reason, 'due_days' => PaymentTerms::DEFAULT_DUE_DAYS, 'tax' => TaxNote::of($content->totals->toArray()) ?? ''];
+    }
+
+    /**
+     * Opravy v pořadí položek, ať se karty se stejnými opravami poznají bez ohledu na pořadí.
+     *
+     * @param  list<Correction>  $corrections
+     * @return list<Correction>
+     */
+    private static function sorted(array $corrections): array
+    {
+        usort($corrections, fn (array $a, array $b) => $a['line'] <=> $b['line']);
+
+        return $corrections;
     }
 
     /** Koncept dobropisu k faktuře: existující, nebo nově založený (klíč z volání, takže obnovený tah nezaloží druhý). */

@@ -32,7 +32,8 @@ final class TaxNote
         }
         $owed = count(array_filter($modes, fn (VatMode $mode): bool => $mode->customerOwesVat()));
         if ($owed === 0) {
-            return $vat > 0 ? ' s DPH' : '';
+            // Dobropis má daň zápornou, i ta je v částce.
+            return $vat !== 0 ? ' s DPH' : '';
         }
 
         return $owed === count($modes) ? ' bez DPH' : null;

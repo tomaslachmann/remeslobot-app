@@ -5,7 +5,7 @@ namespace App\Domain\Assistant\Tools\RecordPayment;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
-use App\Domain\Assistant\Tools\JobPerson;
+use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
@@ -16,7 +16,6 @@ use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
-use App\Domain\Jobs\Job;
 use App\Support\Tenancy\UserContext;
 
 /**
@@ -44,6 +43,9 @@ final class PaymentTarget
     public const string WHICH = self::NOT_RECORDED.'zakázka má víc dokladů k úhradě: %s. Zeptej se řemeslníka, ke kterému platba patří, a pošli jeho document_number.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
+    public const string UNKNOWN = self::NOT_RECORDED.'doklad %s mezi doklady k úhradě zakázky není, k úhradě je: %s. Zeptej se řemeslníka, ke kterému platba patří.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
     public const string OVERPAID = self::NOT_RECORDED.'částka je vyšší než zbytek dokladu (zbývá %s) a přeplatek se neeviduje. '
         .'Zeptej se řemeslníka, jestli zákazník zaplatil celou částku, nebo jen tenhle doklad, a zapiš jen to, co k dokladu patří.';
 
@@ -61,8 +63,8 @@ final class PaymentTarget
         if (! CompanyRoles::ownerActs($run->actor())) {
             return ToolOutcome::error(self::OWNER_ONLY);
         }
-        $jobId = JobPerson::jobId($call);
-        if ($jobId === null || ! Job::query()->whereKey($jobId)->exists()) {
+        $jobId = JobDocumentChoice::job($call);
+        if ($jobId === null) {
             return ToolOutcome::error(self::NO_JOB);
         }
         $document = self::document($jobId, $call->input['document_number'] ?? null);
@@ -113,23 +115,23 @@ final class PaymentTarget
     /** Doklad k úhradě zakázky: jediný, nebo ten s číslem `$number`; jinak rada modelu. */
     private static function document(string $jobId, mixed $number): Document|ToolOutcome
     {
-        $issued = array_values(Document::query()->where('job_id', $jobId)->where('state', Document::ISSUED)->orderBy('issued_at')->orderBy('number')->get()->all());
+        $issued = JobDocumentChoice::issued($jobId);
         if ($issued === []) {
             return ToolOutcome::error(self::NO_DOCUMENT);
         }
         $states = DocumentBilling::states($issued, Company::current()->today());
         $open = array_values(array_filter($issued, fn (Document $document) => $states[$document->id]->isOpen()));
-        $numbered = array_values(array_filter($open, fn (Document $document) => IssuedPayment::of($document)->documentNumber === $number));
+        if ($open === []) {
+            return ToolOutcome::error(self::PAID);
+        }
+        $listed = implode(', ', array_map(
+            fn (Document $document) => sprintf('%s (zbývá %s)', IssuedPayment::of($document)->documentNumber, SpokenAmount::of(DocumentBilling::outstanding($document))),
+            $open,
+        ));
 
-        return match (true) {
-            $open === [] => ToolOutcome::error(self::PAID),
-            $numbered !== [] => $numbered[0],
-            count($open) === 1 && ($number === null || $number === '') => $open[0],
-            default => ToolOutcome::error(sprintf(self::WHICH, implode(', ', array_map(
-                fn (Document $document) => sprintf('%s (zbývá %s)', IssuedPayment::of($document)->documentNumber, SpokenAmount::of(DocumentBilling::outstanding($document))),
-                $open,
-            )))),
-        };
+        return JobDocumentChoice::pick($open, $number) ?? ToolOutcome::error(JobDocumentChoice::named($number)
+            ? sprintf(self::UNKNOWN, is_scalar($number) ? (string) $number : '?', $listed)
+            : sprintf(self::WHICH, $listed));
     }
 
     /** Zpráva řemeslníka, na kterou tah odpovídá: platba je z ní, i její čas. */

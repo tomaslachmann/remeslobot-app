@@ -31,7 +31,7 @@ use LogicException;
  * Na nejasné údaje se Bára doptá a náklad upřesní nástrojem `clarify_cost`.
  *
  * @phpstan-type ReceiptCost array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>, job_title: ?string, open_jobs?: list<array{id: string, title: string}>}
- * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost}
+ * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost, job_kept?: bool}
  */
 final readonly class Receipts
 {
@@ -78,7 +78,7 @@ final readonly class Receipts
         $photo = $this->files->image($actor, $fileId);
         $existing = CompanyContext::run($company, fn (): ?string => CostLookup::ofFile($actor, $fileId));
         if ($existing !== null) {
-            return ['status' => self::EXISTS, 'cost_id' => $existing, 'cost' => $this->cost($actor, $company, $existing)];
+            return $this->exists($actor, $existing, $jobId);
         }
         if ($photo === null) {
             return ['status' => self::UNSUPPORTED_IMAGE];
@@ -107,19 +107,34 @@ final readonly class Receipts
         }
         if (! $result->ok()) {
             // Souběžné přečtení téže fotky: náklad už zapsal druhý běh (`cost_exists` nese jeho ID).
-            return ['status' => self::EXISTS, 'cost_id' => $id, 'cost' => $this->cost($actor, $company, $id)];
+            return $this->exists($actor, $id, $jobId);
         }
 
-        return ['status' => self::RECORDED, 'cost_id' => $id, 'unclear' => $reading->unclear, 'cost' => $this->cost($actor, $company, $id)];
+        return ['status' => self::RECORDED, 'cost_id' => $id, 'unclear' => $reading->unclear, 'cost' => $this->cost($actor, $id)];
     }
 
     /**
-     * Zapsané údaje nákladu a název jeho zakázky, aby Bára řekla, kam účtenku přiřadila.
+     * Účtenka už zapsaná je. Zakázku od řemeslníka (`$jobId`) tu nezapíše: nejasnou doplní `clarify_cost`,
+     * jistou na jinou přeřadit zatím nejde. `job_kept` řekne Báře, že se zakázka nezměnila.
+     *
+     * TODO(#505): přeřazení jistě přečtené zakázky na jinou.
+     *
+     * @return ReceiptOutcome
+     */
+    private function exists(Actor $actor, string $costId, ?string $jobId): array
+    {
+        return ['status' => self::EXISTS, 'cost_id' => $costId, 'cost' => $this->cost($actor, $costId), ...($jobId === null ? [] : ['job_kept' => true])];
+    }
+
+    /**
+     * Zapsané údaje nákladu a název jeho zakázky, aby Bára řekla, kam účtenku přiřadila (i po upřesnění).
      *
      * @return ReceiptCost
      */
-    private function cost(Actor $actor, string $company, string $costId): array
+    public function cost(Actor $actor, string $costId): array
     {
+        $company = $actor->companyId ?? throw new LogicException('Náklad čte jen firemní aktér.');
+
         return CompanyContext::run($company, function () use ($actor, $costId): array {
             $cost = CostLookup::details($actor, $costId);
             $title = $cost['job_id'] === null ? null : Job::query()->whereKey($cost['job_id'])->value('title');

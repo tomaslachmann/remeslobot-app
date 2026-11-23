@@ -13,8 +13,6 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\Receipts\Receipts;
-use App\Domain\Jobs\Job;
-use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
 
@@ -93,9 +91,8 @@ final readonly class ReadReceiptTool implements TurnTool
             return ToolOutcome::error(self::NOT_FOUND);
         }
         // Zakázku, kterou řemeslník řekl, ověří kód jako u `record_payment`; model ji jen předá.
-        $jobId = JobPerson::jobId($call);
-        $known = $jobId !== null && CompanyContext::run($run->turn->companyId, fn (): bool => Job::query()->whereKey($jobId)->exists());
-        if (($call->input['job_id'] ?? null) !== null && ! $known) {
+        $jobId = JobPerson::knownJobId($call, $run->turn);
+        if (($call->input['job_id'] ?? null) !== null && $jobId === null) {
             return ToolOutcome::error(self::NO_JOB);
         }
         try {

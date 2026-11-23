@@ -151,6 +151,21 @@ it('táž fotka podruhé nový náklad nezaloží, model ji znovu nečte a Bára
         ->and(ReplyTurns::results($model))->toBe([[sprintf(ReceiptOutcomeText::EXISTS, ($this->costIds)()[0], substr($first, (int) strpos($first, '{"supplier"'))), false]]);
 });
 
+it('job_id u už zapsané účtenky zakázku nezmění a Bára dostane, že se nezměnila', function (array $reading, string $kept) {
+    $file = ($this->photo)(FileFixtures::png('zapsana'));
+    ($this->read)($file, ($this->receipt)([...$reading, 'job_id' => $reading['job'] === 'job' ? $this->scene->jobId : null]));
+    $before = ($this->costs)();
+    $other = $this->scene->otherCustomer()->jobId;
+
+    $model = ($this->read)($file, null, ['job_id' => $other]);
+
+    expect(($this->costs)())->toBe($before)
+        ->and(ReplyTurns::results($model)[0][0])->toContain($kept);
+})->with([
+    'nejasná zakázka: pošle ji přes clarify_cost' => [['job' => 'unclear'], ReceiptOutcomeText::JOB_KEPT_UNCLEAR],
+    'jistá zakázka: přeřadit zatím nejde' => [['job' => 'job'], ReceiptOutcomeText::JOB_KEPT],
+]);
+
 it('fotka v kontrole virů: model ji nedostane, náklad nevznikne a Bára řekne, že se ještě kontroluje', function () {
     $file = ($this->photo)(FileFixtures::png('sken'), clean: false);
 

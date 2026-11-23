@@ -80,6 +80,19 @@ final readonly class Field
         return new self(fn (mixed $value) => in_array($value, $allowed, true));
     }
 
+    /** Seznam různých hodnot z pevného výčtu (třeba které údaje se doplnily), bez hodnot samotných. */
+    public static function subsetOf(string ...$values): self
+    {
+        return new self(function (mixed $value) use ($values): bool {
+            if (! is_array($value) || ! array_is_list($value) || array_filter($value, fn (mixed $item) => ! is_string($item)) !== []) {
+                return false;
+            }
+
+            /** @var list<string> $value */
+            return array_unique($value) === $value && array_diff($value, $values) === [];
+        });
+    }
+
     public function nullable(): self
     {
         $accepts = $this->accepts;

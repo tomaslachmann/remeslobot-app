@@ -4,16 +4,14 @@ namespace App\Domain\Costs\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
-use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Costs\Events\CostClarified;
-use App\Domain\Jobs\Job;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Upřesní náklad (#504): doplní údaje, které čtení účtenky nechalo nejasné (`unclear_fields`), podle toho, co
@@ -41,6 +39,9 @@ final readonly class ClarifyCost implements Action, CustomerNever, FreeForUser
     public function handle(ActionContext $context): array
     {
         CompanyRoles::requireOwner($context);
+        if (! Str::isUuid($this->costId)) {
+            throw new ModelNotFoundException('Náklad nebyl nalezen.');
+        }
         $cost = DB::table('costs')->where('id', $this->costId)->lockForUpdate()->first(['total', 'vat_amount', 'currency', 'job_id', 'unclear_fields'])
             ?? throw new ModelNotFoundException('Náklad nebyl nalezen.');
         /** @var list<string> $unclear */
@@ -64,6 +65,7 @@ final readonly class ClarifyCost implements Action, CustomerNever, FreeForUser
         $context->record(CostClarified::class, $this->costId, [
             'job_id' => is_string($job) ? $job : null, 'total' => is_int($total) ? $total : null,
             'currency' => is_string($currency) ? strtolower($currency) : null, 'needs_clarification' => $remaining !== [],
+            'fields' => array_keys($values),
         ]);
 
         return ['cost_id' => $this->costId, 'unclear' => $remaining];
@@ -94,22 +96,7 @@ final readonly class ClarifyCost implements Action, CustomerNever, FreeForUser
         if ($this->jobId !== null && $this->overhead) {
             throw new Rejection('invalid_job', 'Zakázka je buď vybraná, nebo režie.');
         }
-        if (! RecordCost::acceptsSupplier($string('supplier'))) {
-            throw new Rejection('invalid_supplier', 'Dodavatel potřebuje název s písmenem nebo číslicí.');
-        }
-        if (! RecordCost::acceptsDate($string('purchased_on'), Company::current()->today())) {
-            throw new Rejection('invalid_date', 'Datum nákupu musí být platný den ve tvaru RRRR-MM-DD a nejpozději dnes.');
-        }
-        if (! RecordCost::acceptsCurrency($string('currency'))) {
-            throw new Rejection('invalid_currency', 'Měna musí být třípísmenný kód ISO 4217.');
-        }
         $total = $values['total'] ?? null;
-        if (is_int($total) && ! RecordCost::acceptsAmounts($total, $vat)) {
-            throw new Rejection('invalid_amount', 'Částka musí být kladná a nesmí být nižší než DPH na účtence.');
-        }
-        $job = $string('job');
-        if ($job !== null) {
-            AggregateLookup::shared(Job::class, $job);
-        }
+        RecordCost::assertValues($string('supplier'), $string('purchased_on'), $string('currency'), is_int($total) ? $total : null, $vat, $string('job'));
     }
 }

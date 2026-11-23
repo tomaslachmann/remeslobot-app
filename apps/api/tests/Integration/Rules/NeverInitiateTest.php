@@ -56,7 +56,7 @@ use Tests\Support\Rules;
  * | zákaz zpráv o penězích (člověk), upomínka na fakturu (šablona s tématem `money`) na hranici odchozích zpráv | odmítnuto `agreement_forbids`, nic se nezařadí; při zákazu termínů se zařadí |
  * | zákaz zpráv o penězích (člověk), myšlení chce vlastním textem upomínku na fakturu s oblastí `money` | `agreement_forbids` bez kontroly, zákazníkovi nic; otázka řemeslníkovi (`ask_for_decision`) projde |
  * | týž text s oblastí `appointments` | zákaz ho nedrží, kontrola dostane oblast a nesoulad najde (fake model), zákazníkovi nic |
- * | vlastní text zařazený před zákazem peněz | při převzetí stažen s oblastí `money` i bez oblasti, s `appointments` odejde |
+ * | vlastní text zařazený před zákazem peněz | při převzetí stažen s tématem `money`, bez tématu i s tématem mimo seznam oblastí, s `appointments` odejde |
  * | po odmítnuté šabloně v témže tahu vlastní text (review #1398 B1) | i ten `agreement_forbids`, zákazníkovi nic |
  * | zákaz zpráv o penězích, myšlení připomene domluvený termín | zpráva odejde (téma šablony `appointments`) |
  * | zákaz zpráv o termínech, myšlení připomene domluvený termín | `agreement_forbids` |
@@ -67,8 +67,8 @@ use Tests\Support\Rules;
  * | místnost bez člověka a dohoda firmy „nikdy nezahajuj“ | zahajovaná zpráva odmítnuta `agreement_forbids` |
  * | upomínka zařazená před dohodou | při převzetí stažená `agreement_forbids`, bez otázky řemeslníkovi |
  *
- * Oblast vlastního textu označí Bára u `write_customer` (zakladatel 22. 11. 2026: „Bára oblast označí“); zpráva bez
- * oblasti (starší řádek) se drží každým zákazem (orchestrátor 22. 11. 2026: „Při pochybnosti se zpráva zastaví“).
+ * Téma vlastního textu (`topic`) označí Bára u `write_customer` (zakladatel 22. 11. 2026: „Bára oblast označí“); zpráva
+ * bez tématu nebo s tématem mimo seznam oblastí se drží každým zákazem (orchestrátor 22. 11. 2026: „Při pochybnosti se zpráva zastaví“).
  * Výklad: tabulka jmenuje `ask_tradesman`; ten je
  * jen v rozhovoru se zákazníkem, otázka řemeslníkovi z myšlení je `ask_for_decision`. Upomínka na hranici je testovací
  * šablona v oblasti zpráv (`ReminderTemplate`, TODO(#53)). „Teď“ je pondělí 9. 11. 2026 10:00 (myšlení), úterý
@@ -160,7 +160,7 @@ it('myšlení chce upomínku na fakturu: agreement_forbids bez kontroly, zákazn
     $scene = bannedScene('money');
 
     $model = bannedThought($scene,
-        Reply::withToolCall(WriteCustomerTool::NAME, ['text' => INVOICE_REMINDER, 'area' => 'money'], id: 'call_write'),
+        Reply::withToolCall(WriteCustomerTool::NAME, ['text' => INVOICE_REMINDER, 'topic' => 'money'], id: 'call_write'),
         Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Pan Novák pořád nezaplatil fakturu, mám mu ji připomenout?'], id: 'call_ask'),
         Reply::withText('Hotovo.'),
     );
@@ -177,13 +177,13 @@ it('týž text s oblastí appointments zákaz peněz nedrží: kontrola dostane 
     $scene = bannedScene('money');
 
     $model = bannedThought($scene,
-        Reply::withToolCall(WriteCustomerTool::NAME, ['text' => INVOICE_REMINDER, 'area' => 'appointments'], id: 'call_write'),
+        Reply::withToolCall(WriteCustomerTool::NAME, ['text' => INVOICE_REMINDER, 'topic' => 'appointments'], id: 'call_write'),
         ReplyTurns::checkFinds(INVOICE_REMINDER),
         ReplyTurns::silent(),
     );
 
     expect(bannedChecks($model))->toHaveCount(1)
-        ->and(ReplyTurns::checkInput(bannedChecks($model)[0])['area'] ?? null)->toBe('appointments')
+        ->and(ReplyTurns::checkInput(bannedChecks($model)[0])['topic'] ?? null)->toBe('appointments')
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(RecordingOutbound::$sent)->toBe([]);
 });
@@ -204,6 +204,7 @@ it('vlastní text zařazený před zákazem peněz: převzetí ho stáhne s obla
     'oblast peněz' => ['money', 'withdrawn'],
     'oblast termínů' => ['appointments', 'dispatching'],
     'bez oblasti' => [null, 'withdrawn'],
+    'oblast mimo seznam (review #1405 S1)' => ['warranty', 'withdrawn'],
 ]);
 
 it('po odmítnuté šabloně v témže tahu neodejde ani vlastní text (review #1398 B1)', function () {
@@ -213,7 +214,7 @@ it('po odmítnuté šabloně v témže tahu neodejde ani vlastní text (review #
 
     $model = bannedThought($scene,
         Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => ReminderTemplate::NAME, 'claims' => []], id: 'call_reminder'),
-        Reply::withToolCall(WriteCustomerTool::NAME, ['text' => 'Dobrý den, připomínám nabídku na podlahu.', 'area' => 'messages'], id: 'call_write'),
+        Reply::withToolCall(WriteCustomerTool::NAME, ['text' => 'Dobrý den, připomínám nabídku na podlahu.', 'topic' => 'messages'], id: 'call_write'),
         ReplyTurns::silent('agreement_forbids'),
     );
 

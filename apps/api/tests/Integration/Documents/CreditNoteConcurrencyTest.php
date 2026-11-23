@@ -48,3 +48,21 @@ it('dva souběžné dobropisy, které spolu překročí fakturu: jeden projde, d
 
     expect($outputs)->toEqualCanonicalizing(['ok', 'credit_exceeds_invoice']);
 });
+
+it('dobropis přesměrovaný mimo aplikaci na položku jiné faktury akce nepřijme jako dřívější opravu', function () {
+    $company = Companies::create('Hájek');
+    $invoice = CreditNotes::invoice($company);
+    $other = CreditNotes::invoice($company);
+    $first = CreditNotes::issue($company, $invoice, [CreditNotes::quantity(2, '1')], -65000);
+    $owner = DB::connection(Connections::OWNER);
+    $foreign = $owner->table('document_lines')->where('document_id', $other)->where('position', 2)->value('id');
+    // Vlastník databáze s vypnutými triggery (neměnnost i odkaz na opravovanou fakturu), jako zásah mimo aplikaci.
+    $owner->statement('alter table document_lines disable trigger user');
+    try {
+        $owner->update('update document_lines set corrected_line_id = ? where document_id = ?', [$foreign, $first->data['document_id']]);
+    } finally {
+        $owner->statement('alter table document_lines enable trigger user');
+    }
+
+    expect(fn () => CreditNotes::issue($company, $invoice, [CreditNotes::quantity(2, '1')], -65000))->toThrow(LogicException::class, 'Položka dobropisu neodkazuje na položku faktury.');
+});

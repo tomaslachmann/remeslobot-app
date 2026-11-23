@@ -114,9 +114,9 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
 
         $origin = app(MessageOrigins::class)->of($this->initiatedBy);
         // Zákaz kontaktu, dohoda „nikdy nezahajuj“ a režim „mluvím jen já“ (#1038, #260, #1175): stejná kontrola jako při převzetí.
-        // Oblast zprávy pro dohodu (#260): téma šablony, jinak oblast označená Bárou; uloží se pro převzetí.
+        // Téma zprávy (#260): téma šablony, jinak téma označené Bárou; uloží se. Dohoda rozhoduje podle tématu jen u šablony.
         $topic = $this->template === null ? $this->topic : CustomerStop::topicOf($this->template);
-        $stop = CustomerStop::of($room->id, $origin, $this->allowedWhenSilent, $topic);
+        $stop = CustomerStop::of($room->id, $origin, $this->allowedWhenSilent, CustomerStop::agreementTopic($this->template, $topic));
         if ($stop !== null) {
             throw new Rejection($stop->reason, $stop->text);
         }

@@ -27,6 +27,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\Assistant\AssistantOrigin;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\RoomTimeline;
@@ -58,9 +59,9 @@ use App\Support\Tenancy\CompanyContext;
  * tvrzení (`ClaimsStep` nad rozhraním místo `ReplyCustomerTool`) a karta s textem pro „navrhni“ (A4), do té doby
  * schéma tvrzení nemá a {@see defer()} kartu nezakládá.
  * Bára u textu označí, čeho se týká (`topic`; zakladatel 22. 11. 2026 „Bára oblast označí“, v kódu téma zprávy jako
- * `MessageTemplate::topic()`, ne `area()`, která je oblast samostatnosti): podle něj kód zastaví zprávu v oblasti, kterou
- * dohoda „nikdy nezahajuj“ zakazuje (#260), a kontrola ověří, že s celým textem sedí ({@see InitiatedMessageCheck}).
- * Hodnoty jsou z registru oblastí ({@see TemplateAreas}); volání bez platného tématu drží každý zákaz.
+ * `MessageTemplate::topic()`, ne `area()`, která je oblast samostatnosti); zpráva ho nese a kontrola ověří, že s celým
+ * textem sedí ({@see InitiatedMessageCheck}). Hodnoty jsou z registru oblastí ({@see TemplateAreas}). Dohoda „nikdy
+ * nezahajuj“ podle něj zatím nerozhoduje: vlastní text drží jakýkoli zákaz (#260, {@see CustomerStop::agreementTopic()}).
  *
  * TODO(#746): popis nástroje a pole `topic` jsou nový text pro model, eval případ chybí.
  *
@@ -199,7 +200,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             if ($room === null || $channel === null) {
                 return ToolOutcome::error(self::NO_CUSTOMER);
             }
-            $refusal = $this->guards->initiating($turn, $room, $this->topic($call));
+            $refusal = $this->guards->initiating($turn, $room, CustomerStop::agreementTopic(null, $this->topic($call)));
 
             return $refusal === null ? new CheckedTextScope($room, InitiatedMessageCheck::NAME, $this, true, self::UNSENT, $channel) : ToolOutcome::error($refusal);
         });

@@ -37,6 +37,11 @@ final readonly class TemplateAreas implements MessageAreas
         return array_keys($this->areas);
     }
 
+    public function about(string $name): ?string
+    {
+        return $this->find($name)?->about();
+    }
+
     public function find(string $name): ?TemplateArea
     {
         return $this->areas[$name] ?? null;

@@ -116,6 +116,9 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         // Zákaz kontaktu, dohoda „nikdy nezahajuj“ a režim „mluvím jen já“ (#1038, #260, #1175): stejná kontrola jako při převzetí.
         // Téma zprávy (#260): téma šablony, jinak téma označené Bárou; uloží se. Dohoda rozhoduje podle tématu jen u šablony.
         $topic = $this->template === null ? $this->topic : CustomerStop::topicOf($this->template);
+        // TODO(#137): zpráva z myšlení nad zakázkou nenese `job_id` (zařazení ho neukládá), takže zákaz na zakázce uzavřený
+        // po zařazení ji při převzetí nezastaví; převzetí ho čte ze zprávy ({@see ClaimMessage}). Zákaz platný už při
+        // zařazení zastaví pojistka myšlení, která zakázku zná z ohniska tahu (#260 b2).
         $stop = CustomerStop::of($room->id, $origin, $this->allowedWhenSilent, CustomerStop::agreementTopic($this->template, $topic));
         if ($stop !== null) {
             throw new Rejection($stop->reason, $stop->text);

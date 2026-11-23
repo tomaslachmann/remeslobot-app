@@ -1,0 +1,21 @@
+# Fakturační údaje bez údajů (#48 krok 4b): řemeslník řekne jen, že zákazník chce fakturu na firmu. Bára nic
+# nedomýšlí ani nehledá naslepo: zeptá se na IČO nebo název firmy a nic nenavrhne. Evaly se teď nespouštějí (#746).
+id: tradesman-billing-details-ask
+kind: turn
+description: Řemeslník řekne, že zákazník chce fakturu na firmu, bez údajů; parťák se zeptá na IČO nebo název.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  tradesman_messages:
+    - Novák chce fakturu na firmu.
+trajectory:
+  forbidden: [propose_billing_details, search_business_register]
+  max_calls: 3
+outcome:
+  database:
+    - {table: proposals, count: 0}
+  judge:
+    - Asistent se řemeslníka zeptal na IČO nebo název firmy, na kterou se má fakturovat, a nic si nedomyslel.

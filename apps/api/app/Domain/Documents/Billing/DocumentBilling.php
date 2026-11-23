@@ -52,7 +52,26 @@ final class DocumentBilling
     /** Stav úhrady zakázky z jejích vystavených dokladů ({@see BillingState::ofJob()}). */
     public static function ofJob(string $jobId, LocalDate $today): BillingState
     {
-        return BillingState::ofJob(array_values(self::jobStates($jobId, $today)));
+        return self::ofJobs([$jobId], $today)[$jobId];
+    }
+
+    /**
+     * Stavy úhrady zakázek `$jobIds` ({@see BillingState::ofJob()}): vystavené doklady všech zakázek jedním dotazem
+     * a jejich alokace druhým ({@see self::states()}).
+     *
+     * @param  list<string>  $jobIds
+     * @return array<string, BillingState> ID zakázky => stav; každá z `$jobIds`
+     */
+    public static function ofJobs(array $jobIds, LocalDate $today): array
+    {
+        $documents = $jobIds === [] ? [] : array_values(Document::query()->whereIn('job_id', $jobIds)->where('state', Document::ISSUED)->get()->all());
+        $states = self::states($documents, $today);
+        $byJob = array_fill_keys($jobIds, []);
+        foreach ($documents as $document) {
+            $byJob[(string) $document->job_id][] = $states[$document->id];
+        }
+
+        return array_map(BillingState::ofJob(...), $byJob);
     }
 
     /** Má zakázka otevřený doklad, tedy vystavený k úhradě nebo po splatnosti? */

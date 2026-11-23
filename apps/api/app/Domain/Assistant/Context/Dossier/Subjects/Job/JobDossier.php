@@ -12,7 +12,6 @@ use App\Domain\Jobs\Job;
 use App\Domain\Memories\MemorySubject;
 use App\Domain\Memories\Recall\Touched;
 use App\Domain\People\Person;
-use App\Domain\People\Roles\RoleAssignment;
 use App\Domain\Proposals\Subjects\Job\JobSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\RoomCustomer;
@@ -35,8 +34,8 @@ final readonly class JobDossier implements DossierSubject
     public function focus(string $subjectId): array
     {
         $job = AggregateLookup::find(Job::class, $subjectId);
-        $customer = Person::query()->with('roles')->find($job->customer_person_id);
-        $roles = $customer === null ? [] : array_values($customer->roles->map(fn (RoleAssignment $role) => $role->role)->all());
+        // Zákazník zakázky je cizí klíč a sloučený člověk záznam nechává: chybět nemůže (review #1421 L2).
+        $customer = Person::query()->with('roles')->findOrFail($job->customer_person_id);
 
         return [
             'who' => [
@@ -46,7 +45,7 @@ final readonly class JobDossier implements DossierSubject
                     // Zápis poptávky (#1200): co je otevřené a na kom to stojí; Hlídač ho smí přepsat, když se něco uzavřelo.
                     'enquiry_brief' => EnquiryBrief::ofJob($job->id)?->forModel(),
                 ],
-                'customer_name' => $customer?->display_name,
+                'customer_name' => $customer->display_name,
             ],
             'subject_ids' => [$job->id],
             'person_id' => $job->customer_person_id,
@@ -54,7 +53,7 @@ final readonly class JobDossier implements DossierSubject
             'room_id' => RoomCustomer::roomIdOfPerson($job->customer_person_id),
             'proposal_subject' => new SubjectRef(JobSubject::NAME, $job->id),
             'memory' => [new Touched(MemorySubject::Job, $job->id), new Touched(MemorySubject::Person, $job->customer_person_id)],
-            'rule_target' => new RuleTarget($job->customer_person_id, $job->id, $roles),
+            'rule_target' => RuleTarget::forCustomer($customer, $job->id),
         ];
     }
 }

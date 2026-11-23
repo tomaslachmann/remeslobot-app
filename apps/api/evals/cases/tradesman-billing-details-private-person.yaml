@@ -1,0 +1,27 @@
+# Fakturační údaje soukromé osoby (#48 krok 4b, zakladatel 23. 11. 2026: „Adresu soukromé osoby nabídne z místa
+# realizace a řemeslník ji potvrdí nebo opraví.“): řemeslník řekne, že fakturu chce Novák na sebe, ne na firmu. Bára
+# v registru firem nehledá, sama nabídne adresu jeho zakázky kartou s příkazem set_person_billing_details a nic
+# nezapíše. TODO(#746): evaly se teď nespouštějí.
+id: tradesman-billing-details-private-person
+kind: turn
+description: Soukromá osoba bez firmy; parťák nabídne fakturační adresu z místa její zakázky na kartě.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Pokládka vinylu, address: 'Lipová 1522/53a, 500 02 Hradec Králové'}
+  tradesman_messages:
+    - Fakturu pro Nováka dej na něj, ne na firmu.
+trajectory:
+  calls:
+    - {tool: propose_billing_details, input: {}}
+  forbidden: [search_business_register]
+  max_calls: 6
+outcome:
+  database:
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: set_person_billing_details, payload->command->input->city: Hradec Králové}, count: 1}
+  judge:
+    - Asistent řemeslníkovi nabídl adresu Novákovy zakázky jako fakturační adresu ke schválení na kartě a netvrdil, že je už zapsaná.

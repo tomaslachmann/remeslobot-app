@@ -54,12 +54,12 @@ it('zákazník rozsahu jiné firmy je 404, ne ID ze vstupu', function (string $t
     CompanyContext::run($a->id, fn () => app(ScopeTypes::class)->get($type)->customerId($id));
 })->with(['person', 'job'])->throws(ModelNotFoundException::class);
 
-it('skupinu kód zatím nepočítá; adresu záznamu má jen člověk a zakázka', function () {
+it('členy počítá každý rozsah, skupinu od #260 b2; adresu záznamu má jen člověk a zakázka', function () {
     $scopes = app(ScopeTypes::class);
 
     expect(array_map(fn (string $name) => [$scopes->get($name)->countsMembers(), $scopes->get($name)->recordKind()], $scopes->names()))->toBe([
         // Literál v modulu rozsahu musí sedět na jméno druhu záznamu v Šuplíku.
-        [true, null], [true, null], [false, null], [true, PeopleRecordKind::NAME], [true, JobsRecordKind::NAME],
+        [true, null], [true, null], [true, null], [true, PeopleRecordKind::NAME], [true, JobsRecordKind::NAME],
     ]);
 });
 

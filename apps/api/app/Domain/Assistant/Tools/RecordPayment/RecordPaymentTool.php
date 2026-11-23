@@ -39,7 +39,7 @@ final readonly class RecordPaymentTool implements TurnTool
         .'Záznamy zakázky v šuplíku doklady neukazují, takže z nich nesuď, že doklad není; řekne ti to nástroj. '
         .'Když řemeslník částku neřekl („Novák zaplatil“), pošli amount null, to je celý zbytek dokladu. '
         .'Platba vždy patří k vystavenému dokladu zakázky; částku ber jen z toho, co řekl řemeslník, nic nedopočítávej. '
-        .'Bez povolení se platba nezapíše hned: řemeslník ji potvrdí na kartě.';
+        .'Platba se nezapíše hned: řemeslník ji potvrdí na kartě.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"job_id":{"type":"string","description":"ID zakázky, ke které platba patří (z výsledku hledání nebo kontextu)."},'

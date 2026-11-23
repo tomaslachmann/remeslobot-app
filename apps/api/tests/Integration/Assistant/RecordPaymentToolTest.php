@@ -210,6 +210,8 @@ it('víc dokladů k úhradě: bez čísla se Bára zeptá, s číslem vznikne ka
 });
 
 it('i s povolením oblasti peníze jen karta: TODO(#52) do storna platby (review #1415 S1)', function () {
+    // TODO(#52): část C vrátí `ConfirmUntilGranted`; pak tenhle test zpět na zápis bez karty, se zbytkem a jedním
+    // zápisem při dvojím volání z téže zprávy (cesta `run()`).
     GrantedAreas::install(true, onlyType: RecordManualPayment::class);
     sceneInvoice($this->scene, $this->job, 237500);
 

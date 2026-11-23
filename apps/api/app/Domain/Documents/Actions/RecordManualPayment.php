@@ -36,6 +36,8 @@ use Illuminate\Support\Str;
  * TODO(#52): zakladatel rozhodl „na potvrzení, dokud řemeslník oblast nepovolí“ (`ConfirmUntilGranted`). Dokud
  * není storno platby (část C), nese akce `AlwaysConfirm` (rozhodnutí orchestrátora, review #1415 S1): povolení
  * oblasti peníze (#58) by jinak zápis zautomatizovalo a omyl by nešel vrátit. Část C třídu vrátí.
+ * TODO(#52): s návratem `ConfirmUntilGranted` vrátit i test zápisu s povolením a jeho idempotence (cesta `run()`
+ * v `RecordPaymentTool`), který teď v `RecordPaymentToolTest` čeká kartu.
  */
 final readonly class RecordManualPayment implements Action, AlwaysConfirm, ConcernsCustomer, CustomerNever
 {

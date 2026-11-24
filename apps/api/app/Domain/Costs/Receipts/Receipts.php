@@ -95,6 +95,7 @@ final readonly class Receipts
         $photo = $this->files->image($actor, $fileId);
         $existing = CompanyContext::run($company, fn (): ?string => CostLookup::ofFile($actor, $fileId));
         $costId = $request['cost_id'] ?? null;
+        $target = $costId === null ? null : CompanyContext::run($company, fn (): array => CostLookup::spoken($actor, $costId));
         if ($existing !== null) {
             if ($costId === null) {
                 return $this->exists($actor, $existing, $jobId);
@@ -122,7 +123,6 @@ final readonly class Receipts
             ReceiptAttachment::pauseNew($actor, $fileId, $request['input_id'], $request['turn_id']);
         }
 
-        $target = $costId === null ? null : CompanyContext::run($company, fn (): array => CostLookup::spoken($actor, $costId));
         if ($target !== null && ($target['file_id'] !== null || ($jobId !== null && $target['job_id'] !== $jobId))) {
             return ['status' => self::ATTACHMENT_CONFLICT];
         }

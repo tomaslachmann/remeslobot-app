@@ -17,6 +17,7 @@ use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Files\ScanStatus;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -51,7 +52,10 @@ beforeEach(function () {
         $entry = (string) Str::uuid7();
         $sent = app(ConversationFiles::class)->append($this->scene->tradesman(), $entry, FileFixtures::stream($bytes), null);
         expect($sent->ok())->toBeTrue((string) $sent->reason);
-        $file = $sent->data['file_id'] ?? CompanyContext::run($this->scene->company->id, fn () => DB::table('files')->orderByDesc('created_at')->value('id'));
+        $file = CompanyContext::run($this->scene->company->id, fn () => UserContext::run(
+            $this->scene->workerId, fn () => DB::table('conversation_entries')->where('id', $entry)->value('body->>file_id'),
+        ));
+        expect($file)->toBeString();
         if ($clean) {
             app(Files::class)->recordScan(Actor::system($this->scene->company->id), (string) $file, ScanStatus::Clean);
         }
@@ -327,7 +331,7 @@ it('doložení nikdy nezaloží náklad s cizím cílem a nepřepojí fotku, kte
 
     expect(($this->costIds)())->toHaveCount(2)
         ->and(ReplyTurns::results($conflict)[0][0])->toContain('už má jinou vazbu')
-        ->and(ReplyTurns::results($refused)[0][1])->toBeTrue()
+        ->and(ReplyTurns::results($refused))->toBe([['Fotku nebo tenhle náklad tu nenajdu. Nic se nezapsalo.', true]])
         ->and(CompanyActions::count($other->company, 'costs'))->toBe(1)
         ->and(CompanyActions::events($this->scene->company, 'cost.receipt_attached'))->toBe([]);
 });

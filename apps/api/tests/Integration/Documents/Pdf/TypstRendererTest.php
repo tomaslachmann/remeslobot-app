@@ -114,20 +114,64 @@ it('render přes mez času je RenderFailed', function () {
     }
 });
 
-it('dočasný kořen po renderu zmizí, i když render selže', function () {
+it('dočasný kořen po renderu zmizí, i když render nebo zápis dat selže', function () {
     $roots = fn (): array => glob(sys_get_temp_dir().'/typst-*-*-*-*-*') ?: [];
     $before = $roots();
     $this->renderer->render(($this->source)());
+    expect(fn () => $this->renderer->render(($this->source)(['body' => "neplatné UTF-8 \xB1"])))->toThrow(RenderFailed::class, 'Data PDF nejdou zapsat jako JSON.');
     Config::set('documents.pdf.typst.binary', '/bin/false');
     expect(fn () => $this->renderer->render(($this->source)()))->toThrow(RenderFailed::class);
 
     expect($roots())->toBe($before);
 });
 
-it('příloha s cestou ve jménu a složka bez main.typ jsou chyba zdroje', function () {
-    expect(fn () => ($this->source)(attachments: ['../faktura.isdoc' => 'x']))->toThrow(InvalidArgumentException::class)
-        ->and(fn () => new PdfSource(base_path('tests/Fixtures/Typst'), [], [], new DateTimeImmutable))->toThrow(InvalidArgumentException::class);
+it('mez času pod 1 s je chyba konfigurace, ne render bez meze', function () {
+    Config::set('documents.pdf.typst.timeout', 0);
+
+    expect(fn () => $this->renderer->render(($this->source)()))->toThrow(LogicException::class, 'aspoň 1 s');
 });
+
+it('Typst dostane jen PATH, ne prostředí PHP s klíči', function () {
+    $stub = sys_get_temp_dir().'/typst-env-'.bin2hex(random_bytes(8));
+    // Místo Typstu vypíše své prostředí do výstupního PDF v kořeni renderu.
+    File::put($stub, "#!/bin/sh\nenv > document.pdf\n");
+    chmod($stub, 0700);
+    Config::set('documents.pdf.typst.binary', $stub);
+    putenv('TYPST_FONT_PATHS=/unikla/cesta');
+    $_ENV['RENDER_SECRET_KEY'] = 'tajny-klic';
+    try {
+        $environment = $this->renderer->render(($this->source)());
+    } finally {
+        putenv('TYPST_FONT_PATHS');
+        unset($_ENV['RENDER_SECRET_KEY']);
+        File::delete($stub);
+    }
+
+    $names = array_map(fn (string $line) => strstr($line, '=', true), array_filter(explode("\n", $environment)));
+
+    // `PWD` doplní sám shell náhradní binárky, z PHP nepřišla.
+    expect(array_values(array_diff($names, ['PWD'])))->toBe(['PATH'])
+        ->and($environment)->not->toContain('tajny-klic', '/unikla/cesta');
+});
+
+it('příloha s cestou, tečkou nebo koncem řádku ve jménu je chyba zdroje', function (string $name) {
+    expect(fn () => ($this->source)(attachments: [$name => 'x']))->toThrow(InvalidArgumentException::class, 'jméno souboru bez cesty');
+})->with(['../faktura.isdoc', '..', '.skryty', 'a/b', "a.isdoc\n"]);
+
+it('složka šablony bez main.typ nebo s vyhrazeným jménem je chyba zdroje', function (?string $reserved) {
+    $template = sys_get_temp_dir().'/typst-reserved-'.bin2hex(random_bytes(8));
+    File::ensureDirectoryExists($template);
+    try {
+        if ($reserved !== null) {
+            File::put($template.'/main.typ', '');
+            $reserved === 'attachments' ? File::ensureDirectoryExists($template.'/attachments') : File::put($template.'/'.$reserved, '');
+        }
+
+        expect(fn () => new PdfSource($template, [], [], new DateTimeImmutable))->toThrow(InvalidArgumentException::class, $reserved ?? 'main.typ');
+    } finally {
+        File::deleteDirectory($template);
+    }
+})->with([null, ...PdfSource::RESERVED]);
 
 // Ukázka písem pro zakladatele: `PDF_SAMPLES=1 vendor/bin/pest --filter='ukázka písem'` zapíše
 // `storage/app/pdf-samples/typst-sample.pdf` (storage je mimo git). Bez proměnné se přeskočí.

@@ -16,8 +16,11 @@ use InvalidArgumentException;
  */
 final readonly class PdfSource
 {
-    /** Jméno přílohy je i jméno souboru: bez cesty a skrytých souborů. */
-    private const string ATTACHMENT_NAME = '/^[A-Za-z0-9][A-Za-z0-9._-]*$/';
+    /** Jméno přílohy je i jméno souboru: bez cesty, skrytých souborů a konce řádku. */
+    private const string ATTACHMENT_NAME = '/\A[A-Za-z0-9][A-Za-z0-9._-]*\z/';
+
+    /** Jména, která v kořeni renderu zakládá renderer; šablona je mít nesmí. */
+    public const array RESERVED = ['data.json', 'attachments', 'document.pdf'];
 
     /**
      * @param  string  $template  absolutní cesta ke složce šablony s `main.typ`
@@ -32,6 +35,11 @@ final readonly class PdfSource
     ) {
         if (! is_file($template.'/main.typ')) {
             throw new InvalidArgumentException('Složka šablony PDF nemá main.typ.');
+        }
+        foreach (self::RESERVED as $reserved) {
+            if (file_exists($template.'/'.$reserved)) {
+                throw new InvalidArgumentException("Složka šablony PDF nesmí mít {$reserved}, to jméno zakládá renderer.");
+            }
         }
         foreach (array_keys($attachments) as $name) {
             if (preg_match(self::ATTACHMENT_NAME, $name) !== 1) {

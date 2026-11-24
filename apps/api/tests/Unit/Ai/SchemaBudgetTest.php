@@ -128,8 +128,8 @@ it('odhad velikosti počítá i typ navíc v poli; klíčová slova, která odha
         ->and($keywords(false)->violations())->toBe([]);
 });
 
-it('strop velikosti je změřený na `main` 22. 11. 2026 pod stavem, který Anthropic odmítl (103): zvýšit ho smí jen živé volání zákaznického tahu a s ním tenhle test', function () {
-    expect(SchemaBudget::MAX_SCHEMA_SIZE)->toBe(99);
+it('strop odpovídá zákaznickému tahu ověřenému živě 24. 11. 2026 v PR #1468', function () {
+    expect(SchemaBudget::MAX_SCHEMA_SIZE)->toBe(81);
 });
 
 it('nestrict nástroje do rozpočtu nepatří', function () {

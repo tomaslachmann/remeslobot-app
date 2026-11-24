@@ -28,14 +28,13 @@ final readonly class SchemaBudget
 
     /**
      * Strop odhadu velikosti strict schémat requestu: podschémata, hodnoty výčtů a typy navíc ({@see SchemaCounts}).
-     * Anthropic odmítá request, jehož zkompilovaná gramatika je moc velká, a limit nezveřejňuje. Proto je strop
-     * změřený na `main` 22. 11. 2026: nejvíc měl režim customer, 99. Poslední známý stav nad stropem je `main` + jedna
-     * větev `anyOf` v tvrzeních `reply_customer` (103), Anthropic ho 22. 11. 2026 odmítl s HTTP 400 „The compiled
-     * grammar is too large“ (oprava #1073). Je to odhad kalibrovaný na těch dvou bodech, ne limit Anthropic. Velikost
-     * nesmí růst bez vědomého zvýšení stropu a každé zvýšení musí projít živým voláním zákaznického tahu; zmenšit
-     * gramatiku má #104.
+     * Kalibrační bod stropu je režim customer se sdílenou větví tvrzení, velikost 81. Živé volání na Haiku
+     * prošlo 24. 11. 2026 (PR #1468). U původního tvaru 22. 11. 2026 prošla velikost 99, s další větví
+     * `anyOf` v `reply_customer` Anthropic velikost 103 odmítl s HTTP 400 „The compiled grammar is too large“
+     * (oprava #1073). Anthropic svůj limit nezveřejňuje. Každé zvýšení stropu musí projít živým voláním
+     * zákaznického tahu (#104).
      */
-    public const int MAX_SCHEMA_SIZE = 99;
+    public const int MAX_SCHEMA_SIZE = 81;
 
     /** Klíčová slova mimo odhad velikosti ({@see SchemaCounts::UNESTIMATED}) strict schéma nemá. */
     public const int MAX_UNESTIMATED_KEYWORDS = 0;

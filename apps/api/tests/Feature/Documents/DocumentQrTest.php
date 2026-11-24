@@ -4,7 +4,12 @@ use App\Domain\Company\Company;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Isdoc\IsdocWriter;
 use App\Domain\Documents\PaymentQr\DocumentQr;
+use App\Domain\Documents\Printing\PrintedDocument;
+use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
+use App\Domain\Documents\Types\DocumentType;
+use App\Domain\Documents\Types\DocumentTypes;
+use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
@@ -75,6 +80,74 @@ it('dobropis QR platbu nedostane: částka k úhradě je záporná, peníze vrac
 
     expect([$document->payment_method, $document->totals['payable']])->toBe(['cashless', -65000])
         ->and(documentQr($company, $document))->toBeNull();
+});
+
+it('typ dokladu, který platební údaje nenese, nemá QR ani účet a VS v tisku, i když má kladnou částku na účet', function () {
+    $company = GoldenDocuments::company(false);
+    $document = GoldenDocuments::issue($company, DocumentDrafts::create($company), GoldenTotals::all()['non-payer']['input']);
+    $before = documentQr($company, $document);
+    // Faktura, která platební údaje nenese: jediný rozdíl proti modulu faktury.
+    $withoutDetails = new readonly class(new InvoiceType) implements DocumentType
+    {
+        public function __construct(private InvoiceType $invoice) {}
+
+        public function name(): string
+        {
+            return $this->invoice->name();
+        }
+
+        public function corrects(): ?string
+        {
+            return $this->invoice->corrects();
+        }
+
+        public function payableFits(int $total, int $payable, PaymentMethod $method): bool
+        {
+            return $this->invoice->payableFits($total, $payable, $method);
+        }
+
+        public function printedTitle(bool $vatPayer): string
+        {
+            return $this->invoice->printedTitle($vatPayer);
+        }
+
+        public function printedReference(): string
+        {
+            return $this->invoice->printedReference();
+        }
+
+        public function printedAmountLabel(): string
+        {
+            return $this->invoice->printedAmountLabel();
+        }
+
+        public function printsPaymentDetails(): bool
+        {
+            return false;
+        }
+
+        public function isdocCode(): int
+        {
+            return $this->invoice->isdocCode();
+        }
+
+        public function documentNumber(int $year, int $number): string
+        {
+            return $this->invoice->documentNumber($year, $number);
+        }
+
+        public function paymentReference(int $year, int $number): string
+        {
+            return $this->invoice->paymentReference($year, $number);
+        }
+    };
+    app()->instance(DocumentTypes::class, new DocumentTypes([$withoutDetails, new CreditNoteType]));
+    $printed = CompanyContext::run($company->id, fn () => PrintedDocument::of($document));
+
+    expect([$document->payment_method, $document->totals['payable']])->toBe(['cashless', 700000])
+        ->and($before)->not->toBeNull()
+        ->and(documentQr($company, $document))->toBeNull()
+        ->and([$printed['payment']['account'], $printed['payment']['variable_symbol']])->toBe([null, null]);
 });
 
 it('částku, kterou formát QR platby nenese, QR platba nedostane', function (int $unitPrice, ?string $amount) {

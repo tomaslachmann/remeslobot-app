@@ -44,8 +44,9 @@ interface DocumentType extends Named
     public function printedAmountLabel(): string;
 
     /**
-     * Tiskne doklad účet dodavatele a variabilní symbol (#1451)? Dobropis ne, peníze vrací dodavatel (rozhodnutí
-     * zakladatele v #1451). Platí jen spolu se způsobem platby na účet, složené v `PrintedDocument`.
+     * Nese doklad platební údaje na účet dodavatele: účet a VS v tisku a QR platbu (#1451)? Dobropis ne, peníze
+     * vrací dodavatel (rozhodnutí zakladatele v #1451). Platí jen spolu se způsobem platby na účet, složené
+     * v `IssuedPayment::paysToSupplierAccount()`.
      */
     public function printsPaymentDetails(): bool;
 

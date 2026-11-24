@@ -3,6 +3,7 @@
 use App\Domain\Documents\Printing\Typeset;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\PdfDocuments;
+use Tests\Support\Pdf\DocumentTemplate;
 use Tests\Support\Pdf\Poppler;
 
 /*
@@ -15,6 +16,8 @@ use Tests\Support\Pdf\Poppler;
  * | dobropis | „Částka dobropisu“ místo „Celkem k úhradě“; bez QR, účtu a VS; způsob úhrady a data zůstávají |
  * | vložené ISDOC | nese odkaz na původní fakturu |
  * | důvod opravy o 1 000 znacích | celý v PDF, zalomený, před tabulkou položek |
+ * | důvod se slovem o 120 znacích | slovo se zalomí, nic za pravým okrajem tiskové plochy |
+ * | důvod se znaky Typstu a 60 konci řádků | vytiskne se doslova, každý řádek právě jednou, nic pod spodním okrajem |
  * | dobropis k faktuře s 60 položkami | víc stran, každá položka právě jednou, blok opravy na první straně |
  */
 
@@ -65,4 +68,30 @@ it('dobropis k faktuře s 60 položkami se stránkuje jako faktura', function ()
         ->and(array_map(fn (int $i) => substr_count($text, "({$i})"), range(1, 60)))->each->toBe(1)
         ->and(array_map(fn (string $page) => str_contains($page, 'Dobropis · D2026000001'), array_slice($pages, 1)))->each->toBeTrue()
         ->and(end($pages))->toContain('Částka dobropisu');
+});
+
+it('slovo v důvodu opravy širší než strana se zalomí a nepřeteče za pravý okraj', function () {
+    $word = str_repeat('reklamace', 14).'konec';
+    $reason = 'Viz https://www.example.cz/reklamace/'.$word.' a fotky.';
+    [$company, $invoice] = PdfDocuments::issue(false, PdfDocuments::input('non-payer', 2), false);
+    $pdf = PdfDocuments::pdf($company, PdfDocuments::creditNote($company, $invoice, reason: $reason));
+    // Kousky dlouhého slova po zalomení (bez mezer nulové šířky).
+    $pieces = array_filter(Poppler::words($pdf, 1), fn (array $piece) => mb_strlen($text = str_replace("\u{200B}", '', $piece['text'])) > 3 && str_contains($word, $text));
+
+    expect(mb_strlen($word))->toBe(131)
+        ->and(str_replace(' ', '', Poppler::flat(Poppler::text($pdf))))->toContain(str_replace(' ', '', $reason))
+        ->and(count($pieces))->toBeGreaterThan(1)
+        ->and(array_filter($pieces, fn (array $piece) => $piece['xMax'] > 595 - 50 + 1))->toBe([]);
+});
+
+it('důvod opravy se znaky Typstu a konci řádků se vytiskne doslova a nic nezmizí', function () {
+    $raw = '#panic("x") #read("data.json") $x^2$ *tučně* _kurzíva_ \\ <tag> @ref "uvozovky" \'apostrof\'';
+    $reason = $raw."\n".implode("\n", array_map(fn (int $i) => sprintf('řádek %02d', $i), range(1, 60)));
+    [$company, $invoice] = PdfDocuments::issue(false, PdfDocuments::input('non-payer', 2), false);
+    $pdf = PdfDocuments::pdf($company, PdfDocuments::creditNote($company, $invoice, reason: $reason));
+    $text = Poppler::flat(Poppler::text($pdf));
+
+    expect($text)->toContain(Poppler::flat($raw))
+        ->and(array_map(fn (int $i) => substr_count($text, sprintf('řádek %02d', $i)), range(1, 60)))->each->toBe(1)
+        ->and(DocumentTemplate::belowPrintArea($pdf))->toBe([]);
 });

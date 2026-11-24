@@ -25,6 +25,7 @@ final readonly class IssuedPayment
     /**
      * @param  int  $payable  částka k úhradě v haléřích; u dobropisu záporná
      * @param  CzechAccountNumber|null  $account  účet dodavatele ze snímku; `null` u hotovosti bez účtu
+     * @param  bool  $typeCarriesPaymentDetails  typ dokladu nese platební údaje (`DocumentType::printsPaymentDetails()`)
      */
     private function __construct(
         public PaymentMethod $method,
@@ -34,7 +35,17 @@ final readonly class IssuedPayment
         public string $documentNumber,
         public string $variableSymbol,
         public ?CzechAccountNumber $account,
+        private bool $typeCarriesPaymentDetails,
     ) {}
+
+    /**
+     * Nese doklad platební údaje na účet dodavatele (účet, VS v tisku a QR platbu)? Jediné pravidlo pro tisk
+     * i QR (review #1451): platí se na účet a typ dokladu platební údaje nese (dobropis ne, peníze vrací dodavatel).
+     */
+    public function paysToSupplierAccount(): bool
+    {
+        return $this->method->paysToAccount() && $this->typeCarriesPaymentDetails;
+    }
 
     /** @throws LogicException když doklad není vystavený nebo je jeho snímek poškozený */
     public static function of(Document $document): self
@@ -58,6 +69,7 @@ final readonly class IssuedPayment
             $type->documentNumber((int) $year, $document->number),
             $type->paymentReference((int) $year, $document->number),
             self::account($document->supplier_snapshot['bank_account'] ?? null),
+            $type->printsPaymentDetails(),
         );
     }
 

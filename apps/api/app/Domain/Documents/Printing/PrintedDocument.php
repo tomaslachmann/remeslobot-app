@@ -2,6 +2,7 @@
 
 namespace App\Domain\Documents\Printing;
 
+use App\Domain\Documents\Corrections\CorrectedDocument;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Isdoc\IsdocWriter;
 use App\Domain\Documents\Payment\IssuedPayment;
@@ -46,8 +47,7 @@ final class PrintedDocument
         $vatPayer = is_bool($supplier['vat_payer'] ?? null) ? $supplier['vat_payer'] : throw new LogicException('Snímek dodavatele nemá údaj o plátci DPH.');
         $payment = IssuedPayment::of($document);
         $type = app(DocumentTypes::class)->get($document->doc_type);
-        // Jediné místo pravidla, kdy se tiskne účet a VS: platba na účet a typ dokladu platební údaje tiskne (#1451).
-        $toAccount = $payment->method->paysToAccount() && $type->printsPaymentDetails();
+        $toAccount = $payment->paysToSupplierAccount();
         $printed = new PrintedLines($document->totals, $payment->currency, $vatPayer);
         /** @var list<stdClass> $lines */
         $lines = DB::table('document_lines')->where('document_id', $document->id)->orderBy('position')
@@ -94,18 +94,15 @@ final class PrintedDocument
      */
     private static function correction(Document $document): ?array
     {
-        if ($document->original_document_id === null) {
+        $original = CorrectedDocument::of($document);
+        if ($original === null) {
             return null;
         }
-        $original = Document::query()->findOrFail($document->original_document_id);
-        if ($original->issue_date === null || $document->correction_reason === null) {
-            throw new LogicException('Opravný doklad nemá vystavený opravovaný doklad nebo důvod opravy.');
-        }
-        $type = app(DocumentTypes::class)->get($original->doc_type);
+        $type = app(DocumentTypes::class)->get($original->type);
 
         return [
-            'reference' => sprintf('Opravuje %s č. %s ze dne %s', $type->printedReference(), IssuedPayment::of($original)->documentNumber, self::date($original->issue_date)),
-            'reason' => $document->correction_reason,
+            'reference' => sprintf('Opravuje %s č. %s ze dne %s', $type->printedReference(), $original->number, self::date($original->issueDate)),
+            'reason' => $document->correction_reason ?? throw new LogicException('Opravný doklad nemá důvod opravy.'),
         ];
     }
 

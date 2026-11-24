@@ -58,7 +58,8 @@ function expectPrintedMatchesIsdoc(Company $company, Document $document): void
     $taxed = array_filter($recap, fn (array $row) => $row[1] !== null) !== [];
 
     expect($printed['number'])->toBe((string) $isdoc->ID)
-        ->and($printed['payment']['variable_symbol'])->toBe((string) $isdoc->PaymentMeans->Payment->Details->VariableSymbol)
+        // VS se tiskne jen s účtem (platba na účet a typ dokladu, který platební údaje tiskne).
+        ->and($printed['payment']['variable_symbol'])->toBe($printed['payment']['account'] === null ? null : (string) $isdoc->PaymentMeans->Payment->Details->VariableSymbol)
         ->and($printed['sums']['total'] ?? $printed['payment']['payable'])->toBe($money($isdoc->LegalMonetaryTotal->TaxInclusiveAmount))
         ->and($printed['sums']['total'])->not->toBe($printed['payment']['payable'])
         ->and($printed['sums']['base'])->toBe($taxed ? $money($isdoc->LegalMonetaryTotal->TaxExclusiveAmount) : null)
@@ -117,7 +118,7 @@ it('hotovost: jen „hotově“ bez účtu a VS, i když má snímek výchozí �
     $printed = printed($company, $document);
 
     expect($document->supplier_snapshot['bank_account'] ?? null)->not->toBeNull()
-        ->and($printed['payment'])->toBe(['method' => 'hotově', 'account' => null, 'variable_symbol' => null, 'payable' => Typeset::number('15 130 Kč')])
+        ->and($printed['payment'])->toBe(['method' => 'hotově', 'account' => null, 'variable_symbol' => null, 'payable' => Typeset::number('15 130 Kč'), 'label' => 'Celkem k úhradě'])
         ->and($printed['sums']['cash_rounding'])->toBe(Typeset::MINUS.'0,40'.Typeset::SPACE.'Kč');
 });
 
@@ -166,6 +167,7 @@ it('dobropis: titul podle plátce, záporné částky s „−“ a shoda s ISDO
         ->and($printed['number'])->not->toBe(printed($company, DocumentDrafts::load($company, $invoice))['number'])
         ->and($printed['payment']['payable'])->toBe(Typeset::number($payable))
         ->and($printed['sums']['total'])->toBeNull()
+        ->and($printed['payment'])->toMatchArray(['method' => 'převodem', 'account' => null, 'variable_symbol' => null, 'label' => 'Částka dobropisu'])
         ->and($printed['correction'])->toBe(['reference' => 'Opravuje fakturu č. 2026000001 ze dne '.Typeset::number('5. 11. 2026'), 'reason' => CreditNotes::REASON])
         ->and($printed['lines'])->each(fn ($line) => $line->quantity->toStartWith(Typeset::MINUS)->total->toStartWith(Typeset::MINUS));
     expectPrintedMatchesIsdoc($company, $credit);

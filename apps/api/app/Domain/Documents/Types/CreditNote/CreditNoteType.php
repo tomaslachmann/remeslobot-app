@@ -60,6 +60,17 @@ final readonly class CreditNoteType implements DocumentType
         return 'dobropis';
     }
 
+    public function printedAmountLabel(): string
+    {
+        return 'Částka dobropisu';
+    }
+
+    /** Dobropis je bez účtu a VS dodavatele (rozhodnutí zakladatele v #1451: „Ne, bez účtu a VS“). */
+    public function printsPaymentDetails(): bool
+    {
+        return false;
+    }
+
     /** 2: opravný daňový doklad (dobropis). */
     public function isdocCode(): int
     {

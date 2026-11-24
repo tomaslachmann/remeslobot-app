@@ -40,6 +40,15 @@ interface DocumentType extends Named
      */
     public function printedReference(): string;
 
+    /** Popisek částky k úhradě v tisku dokladu (#1451): „Celkem k úhradě“, u dobropisu „Částka dobropisu“. */
+    public function printedAmountLabel(): string;
+
+    /**
+     * Tiskne doklad účet dodavatele a variabilní symbol (#1451)? Dobropis ne, peníze vrací dodavatel (rozhodnutí
+     * zakladatele v #1451). Platí jen spolu se způsobem platby na účet, složené v `PrintedDocument`.
+     */
+    public function printsPaymentDetails(): bool;
+
     /** Kód typu dokladu `DocumentType` v ISDOC 6.0.2 (1 faktura, 2 dobropis…). */
     public function isdocCode(): int;
 

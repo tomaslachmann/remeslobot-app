@@ -30,7 +30,8 @@
             "method": "převodem",
             "account": "19-2000145399/0800",
             "variable_symbol": "2026000001",
-            "payable": "7\u00a0000\u00a0Kč"
+            "payable": "7\u00a0000\u00a0Kč",
+            "label": "Celkem k úhradě"
         },
         "lines": [
             {
@@ -90,7 +91,8 @@
             "method": "hotově",
             "account": null,
             "variable_symbol": null,
-            "payable": "15\u00a0130\u00a0Kč"
+            "payable": "15\u00a0130\u00a0Kč",
+            "label": "Celkem k úhradě"
         },
         "lines": [
             {
@@ -150,7 +152,8 @@
             "method": "převodem",
             "account": "19-2000145399/0800",
             "variable_symbol": "2026000001",
-            "payable": "8\u00a0423,45\u00a0Kč"
+            "payable": "8\u00a0423,45\u00a0Kč",
+            "label": "Celkem k úhradě"
         },
         "lines": [
             {
@@ -271,7 +274,8 @@
             "method": "převodem",
             "account": "19-2000145399/0800",
             "variable_symbol": "2026000001",
-            "payable": "8\u00a0000\u00a0Kč"
+            "payable": "8\u00a0000\u00a0Kč",
+            "label": "Celkem k úhradě"
         },
         "lines": [
             {
@@ -337,7 +341,8 @@
             "method": "převodem",
             "account": "19-2000145399/0800",
             "variable_symbol": "2026000001",
-            "payable": "7\u00a0000\u00a0Kč"
+            "payable": "7\u00a0000\u00a0Kč",
+            "label": "Celkem k úhradě"
         },
         "lines": [
             {

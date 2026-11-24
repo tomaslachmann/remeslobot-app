@@ -1,5 +1,5 @@
 // Blok platby dole u částky (design sekce 19, rozhodnutí zakladatele k #272): vlevo QR Platba,
-// vpravo součty (`sums`), „Celkem k úhradě“ a poznámky dokladu. QR je SVG z PHP (`QrImage`); doklad bez QR
+// vpravo součty (`sums`), částka k úhradě s popiskem typu dokladu (`payment.label`) a poznámky dokladu. QR je SVG z PHP (`QrImage`); doklad bez QR
 // (hotovost, dobropis) má jen částku. Poznámky (neplátce, § 92e) se zalomí ve svém sloupci.
 #import "../parts/theme.typ": *
 
@@ -25,12 +25,12 @@
 
 #let amount(data) = text(font: display-font, weight: 800, size: 34pt, tracking: -0.02em, data.payment.payable)
 
-// Vpravo součty, „Celkem k úhradě“ a poznámky. Když se částka vedle QR nevejde s mezerou (od zhruba
+// Vpravo součty, popisek a částka k úhradě a poznámky. Když se částka vedle QR nevejde s mezerou (od zhruba
 // milionu), jde celý blok pod rámeček QR na celou šířku: částka QR nikdy nepřekryje (review #1469).
 #let payment(data, sums: none) = layout(region => {
   let total = {
     sums
-    text(size: 11pt, fill: muted)[Celkem k úhradě]
+    text(size: 11pt, fill: muted, data.payment.label)
     v(8pt, weak: true)
     amount(data)
     for notice in data.notices {

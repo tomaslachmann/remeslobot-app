@@ -1,5 +1,5 @@
 // Údaje dokladu pod stranami (design sekce 19): data vlevo, platba vpravo, mezi linkami.
-// Číslo účtu a VS má jen platba převodem (`PrintedDocument`: hotovost je `none`), řádek pak chybí.
+// Číslo účtu a VS jen když je `PrintedDocument` tiskne (platba na účet a typ dokladu je tiskne), jinak řádek chybí.
 #import "../parts/theme.typ": *
 
 #let facts(data) = block(

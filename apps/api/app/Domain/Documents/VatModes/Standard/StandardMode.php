@@ -2,6 +2,7 @@
 
 namespace App\Domain\Documents\VatModes\Standard;
 
+use App\Domain\Documents\Totals\SpokenPercent;
 use App\Domain\Documents\VatModes\VatMode;
 use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Support\Time\LocalDate;
@@ -44,12 +45,10 @@ final class StandardMode implements VatMode
         return null;
     }
 
-    /** Sazba v basis pointech jako procenta: 2100 je „21 %“, 1250 „12,5 %“ (celými čísly, ADR 0039). */
+    /** Sazba jako procenta: 2100 je „21 %“, 1250 „12,5 %“. */
     public function printedRate(int $rateBp): string
     {
-        $fraction = rtrim(sprintf('%02d', $rateBp % 100), '0');
-
-        return intdiv($rateBp, 100).($fraction === '' ? '' : ','.$fraction).' %';
+        return SpokenPercent::of($rateBp);
     }
 
     public function printedLabel(): ?string

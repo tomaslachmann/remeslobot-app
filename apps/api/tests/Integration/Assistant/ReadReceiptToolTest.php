@@ -6,6 +6,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\ReadReceipt\ReadReceiptTool;
 use App\Domain\Assistant\Tools\ReadReceipt\ReceiptOutcomeText;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
+use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\FileUser\ConversationFiles;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
@@ -53,7 +54,7 @@ beforeEach(function () {
         $sent = app(ConversationFiles::class)->append($this->scene->tradesman(), $entry, FileFixtures::stream($bytes), null);
         expect($sent->ok())->toBeTrue((string) $sent->reason);
         $file = CompanyContext::run($this->scene->company->id, fn () => UserContext::run(
-            $this->scene->workerId, fn () => DB::table('conversation_entries')->where('id', $entry)->value('body->>file_id'),
+            $this->scene->workerId, fn () => ConversationEntry::query()->findOrFail($entry)->body['file_id'],
         ));
         expect($file)->toBeString();
         if ($clean) {

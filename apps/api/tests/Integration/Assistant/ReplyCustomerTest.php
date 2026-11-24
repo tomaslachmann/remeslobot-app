@@ -3,6 +3,7 @@
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
@@ -14,6 +15,7 @@ use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CorrectsMessage\CorrectsMessageClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -50,7 +52,7 @@ afterEach(fn () => Turns::repairInserts());
 /** Přidá druh tvrzení s frází z kódu: kontrakt zástupných míst nezávisle na ceníku (skutečná cena je `price`, #625). */
 function registerPhraseClaim(): void
 {
-    // Režim customer je na stropu velikosti strict schémat (oprava #1073): testovací druh místo opravy zprávy, ne navíc.
+    // Testovací druh nahradí opravu zprávy ve společné větvi a zachová rozpočet zákaznického tahu.
     $kinds = array_filter(iterator_to_array(app()->tagged(AssistantServiceProvider::CLAIM_KINDS), false), fn (ClaimKind $kind) => ! $kind instanceof CorrectsMessageClaim);
     app()->instance(ClaimKinds::class, new ClaimKinds([...$kinds, new PhraseClaim]));
     app()->forgetInstance(TurnTools::class);
@@ -281,16 +283,24 @@ it('druh kontroly dává účel, instrukce a úvod dat; výstup zůstává spole
 });
 
 /** Druh tvrzení s frází jen pro test kontraktu, volný a s dalším pokusem; skutečná cena je `PriceClaim` (#625). */
-final readonly class PhraseClaim implements ClaimKind, Free
+final readonly class PhraseClaim implements Free, SingleIdClaim
 {
     public function name(): string
     {
         return 'test_phrase';
     }
 
+    public function idKey(): string
+    {
+        return 'topic_id';
+    }
+
     public function schema(): array
     {
-        return ['type' => 'object', 'properties' => ['kind' => ['type' => 'string', 'enum' => ['test_phrase']], 'topic_id' => ['type' => 'string']], 'required' => ['kind', 'topic_id'], 'additionalProperties' => false];
+        return StrictSchema::object([
+            'kind' => ['type' => 'string', 'enum' => [$this->name()]],
+            $this->idKey() => ['type' => 'string', 'description' => 'Identifikátor testovacího tématu.'],
+        ]);
     }
 
     public function support(array $claim, ScriptContent $script): array

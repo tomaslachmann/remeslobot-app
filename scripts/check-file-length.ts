@@ -16,7 +16,8 @@ const exceptions = ExceptionList.load(repo, {
 });
 const problems = [...exceptions.errors];
 // Přípona bez ohledu na velikost písmen, stejně jako v check-typescript-only (Tool.TS je taky TypeScript).
-const source = /\.(php|tsx?|mts|cts)$/i;
+// Šablona Typstu (.typ, #1448) je produkční soubor s limitem 300 i ve složce tests/.
+const source = /\.(php|tsx?|mts|cts|typ)$/i;
 
 // PHP test je cokoli ve složce tests/ v kořeni aplikace nebo balíčku (apps/api/tests/, packages/x/tests/).
 function isTest(path: string): boolean {

@@ -28,3 +28,9 @@ it('pro člověka je množství s čárkou a mezerou mezi tisíci', function (in
     'záporné' => [-0.5, '-0,5'],
     'nula' => [0, '0'],
 ]);
+
+it('množství ze sloupce numeric(12,3) jde z desetinného řetězce, jiný text je chyba', function () {
+    expect(Quantity::fromDecimal('12.500')->spoken())->toBe('12,5')
+        ->and(Quantity::fromDecimal('1000.000')->spoken())->toBe('1 000')
+        ->and(fn () => Quantity::fromDecimal('dvanáct'))->toThrow(InvalidArgumentException::class);
+});

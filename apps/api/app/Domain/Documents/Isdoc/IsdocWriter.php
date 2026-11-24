@@ -5,10 +5,10 @@ namespace App\Domain\Documents\Isdoc;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\PriceBases\PriceBases;
+use App\Domain\Documents\Snapshot\CountryName;
 use App\Domain\Documents\Snapshot\Parties;
 use App\Domain\Documents\Types\DocumentTypes;
 use Illuminate\Support\Facades\DB;
-use Locale;
 use LogicException;
 use stdClass;
 use XMLWriter;
@@ -19,7 +19,7 @@ use XMLWriter;
  * dodavatele), položky z `document_lines` a rok neměnné číselné řady dokladu. Nic nepřepočítává a živá data firmy ani zákazníka nečte. UUID je `documents.id` velkými
  * písmeny: vzniká s konceptem a databáze ho po vystavení nedovolí změnit.
  *
- * Jediné, co nepochází z dokladu, je český název státu podle kódu ISO 3166 z dat ICU v PHP (`intl`). Opakovaný
+ * Jediné, co nepochází z dokladu, je český název státu podle kódu ISO 3166 ({@see CountryName}). Opakovaný
  * zápis tak dá týž dokument, dokud se nezmění ICU; na peníze ani identitu dokladu to vliv nemá.
  *
  * Volá se v kontextu firmy dokladu. Texty ze snímku jdou přes {@see IsdocText}.
@@ -134,8 +134,7 @@ final class IsdocWriter
         $xml->writeElement('PostalZone', $party['address']['postal_code'] ?? '');
         $xml->startElement('Country');
         $xml->writeElement('IdentificationCode', $country);
-        // Název státu z kódu ISO 3166 (strukturovaný identifikátor), česky jako doklad.
-        $xml->writeElement('Name', $country === '' ? '' : (string) Locale::getDisplayRegion('und-'.$country, 'cs'));
+        $xml->writeElement('Name', CountryName::of($country));
         $xml->endElement();
         $xml->endElement();
         if ($party['dic'] !== '') {

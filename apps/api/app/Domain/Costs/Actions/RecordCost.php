@@ -10,6 +10,7 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
+use App\Domain\Company\Membership;
 use App\Domain\Costs\CostLookup;
 use App\Domain\Costs\CostOrigin;
 use App\Domain\Costs\Events\CostRecorded;
@@ -23,16 +24,15 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
- * Zapíše náklad firmy (#504): účtenku přečtenou z fotky, od #505 i náklad z věty bez dokladu. Údaje
+ * Zapíše náklad firmy: účtenku přečtenou z fotky (#504) nebo náklad z věty bez dokladu (#1460). Údaje
  * přišly ve strukturovaném výstupu modelu; akce je jen validuje (tvar, meze, zakázka a soubor téže
  * firmy), nic nečte z textu ani nepočítá. Účtenka není doklad řemeslníka: nemá číslo z řady.
  *
  * Co je nejasné, je v `$unclear` a odpovídající údaj je prázdný; „zakázka“ nejasná znamená, že se
  * Bára zeptá. Zakázka prázdná a jasná je režie (zakladatel 23. 11. 2026, #505: účtenka bez zakázky).
  *
- * Náklady vidí jen vlastník (zakladatel 23. 11. 2026, #505: „Jen vlastník“), proto i zápis jen za
- * něj ({@see CompanyRoles::requireOwner()}); výsledek akce částku vrací. Zápis nic neposílá ven,
- * v rozhovoru s řemeslníkem ho parťák udělá rovnou; zákazník nikdy.
+ * V rozhovoru s řemeslníkem ho parťák zapíše rovnou. Zápis nic neposílá ven.
+ * Při čtení účtenky platí stávající ochrana #504.
  */
 final readonly class RecordCost implements Action, CustomerNever, FreeForUser
 {
@@ -40,6 +40,11 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
     public const array CLARIFIABLE = ['supplier', 'purchased_on', 'total', 'currency', 'job'];
 
     private const int SUPPLIER_LIMIT = 200;
+
+    public const int DESCRIPTION_LIMIT = 200;
+
+    // Bez popisu se tato vlastnost nesmí dostat do klíče pro porovnání vstupu starých zápisů účtenek.
+    public string $description;
 
     /** Největší částka v nejmenší jednotce měny: bezpečné celé číslo v JSON i v mobilu, stejně jako `PriceListItem::MAX_PRICE` a CHECK `costs_amounts_check`. */
     public const int MAX_AMOUNT = 9007199254740991;
@@ -57,7 +62,12 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
         public ?string $currency,
         public ?int $vatAmount,
         public array $unclear,
-    ) {}
+        ?string $description = null,
+    ) {
+        if ($description !== null) {
+            $this->description = $description;
+        }
+    }
 
     /**
      * @throws Rejection
@@ -65,10 +75,17 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
      */
     public function handle(ActionContext $context): array
     {
-        CompanyRoles::requireOwner($context);
-        $this->assertUnclear();
+        $description = isset($this->description) ? trim($this->description) : null;
+        $purchasedOn = $this->purchasedOn;
+        if ($this->origin === CostOrigin::Spoken) {
+            $this->assertSpoken($context, $description);
+            $purchasedOn ??= (string) Company::current()->today();
+        } else {
+            CompanyRoles::requireOwner($context);
+            $this->assertUnclear();
+        }
         $supplier = $this->supplier === null ? null : trim($this->supplier);
-        self::assertValues($supplier, $this->purchasedOn, $this->currency, $this->total, $this->vatAmount, $this->jobId);
+        self::assertValues($supplier, $purchasedOn, $this->currency, $this->total, $this->vatAmount, $this->jobId);
         if ($this->origin->requiresFile() && $this->fileId === null) {
             throw new Rejection('receipt_without_file', 'Účtenka z fotky potřebuje fotku.');
         }
@@ -79,7 +96,8 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
         $id = (string) Str::uuid7();
         DB::table('costs')->insert([
             'id' => $id, 'company_id' => $context->companyId(), 'origin' => $this->origin->value, 'file_id' => $this->fileId, 'job_id' => $this->jobId,
-            'supplier' => $supplier, 'purchased_on' => $this->purchasedOn, 'total' => $this->total, 'currency' => $this->currency, 'vat_amount' => $this->vatAmount,
+            'supplier' => $supplier, 'description' => $description, 'purchased_on' => $purchasedOn,
+            'total' => $this->total, 'currency' => $this->currency, 'vat_amount' => $this->vatAmount,
             'unclear_fields' => json_encode($this->unclear), 'created_at' => now(), 'updated_at' => now(),
         ]);
         $context->record(CostRecorded::class, $id, [
@@ -88,6 +106,24 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
         ]);
 
         return ['cost_id' => $id, 'unclear' => $this->unclear];
+    }
+
+    /** Údaje z výslovného pokynu, který má před zápisem určitou částku, měnu a zakázku. */
+    private function assertSpoken(ActionContext $context, ?string $description): void
+    {
+        $actor = $context->actor;
+        if (! $actor->actsForUser() || $actor->id === null || Membership::activeFor($actor->id) === null) {
+            throw new Rejection('user_required', 'Náklad z věty se zapisuje za uživatele téhle firmy.');
+        }
+        if ($this->fileId !== null || $this->vatAmount !== null || $this->unclear !== []) {
+            throw new Rejection('invalid_spoken_cost', 'Náklad z věty se zapisuje bez fotky, DPH a nejasných údajů.');
+        }
+        if ($this->jobId === null || $this->total === null || $this->currency === null) {
+            throw new Rejection('unclear_spoken_cost', 'Nejdřív se zeptej na nejasnou zakázku, částku nebo měnu.');
+        }
+        if ($description === null || $description === '' || mb_strlen($description) > self::DESCRIPTION_LIMIT) {
+            throw new Rejection('invalid_description', 'Krátce popiš náklad podle slov řemeslníka (nejvýš '.self::DESCRIPTION_LIMIT.' znaků).');
+        }
     }
 
     /**

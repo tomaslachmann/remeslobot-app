@@ -7,8 +7,8 @@ use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\CustomerJobs;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Support\Time\SpokenTime;
@@ -28,15 +28,15 @@ use Illuminate\Support\Str;
  * části (moje volba k #628). Třída rizika a konec tahu bez opory jako u volného času (`slot`):
  * zakladatel 7. 11. 2026: „Bez ceny a termínu sama (Recommended)“.
  */
-final readonly class AppointmentClaim implements ClaimKind, ConfirmUntilGranted, GuidesRetry
+final readonly class AppointmentClaim implements ConfirmUntilGranted, GuidesRetry, SingleIdClaim
 {
     public const string NAME = 'appointment';
 
     private const string AWAITING_TRADESMAN = 'Tenhle termín ještě čeká, až ho řemeslník potvrdí, takže čas zákazníkovi neříkej. Nic neodešlo. Když k němu otázka čeká z dřívějška (pending_questions), nejdřív na ni odkaž přes ask_tradesman s waiting_for, ať řemeslník nedostane druhou. Pak zákazníkovi vlastními slovy napiš, že to ověříš a ozveš se, bez času a bez tvrzení o termínu.';
 
-    private const string AGREED = 'Tenhle čas je domluvený termín tohoto zákazníka (appointment_id %s), jako volný ho neříkej. Nic neodešlo. Řekni mu ho tvrzením appointment.';
+    private const string AGREED = 'Tenhle čas je domluvený termín tohoto zákazníka (appointment_id %s), jako volný ho neříkej. Nic neodešlo. Řekni mu ho tvrzením appointment a do jeho pole id dej uvedenou hodnotu appointment_id.';
 
-    private const string AWAITING_CUSTOMER = 'Tenhle čas je termín tohoto zákazníka (appointment_id %s), který čeká na jeho odpověď (třeba nově navržený čas), jako volný ho neříkej. Nic neodešlo. Když tah navazuje na kartu, na které řemeslník tenhle čas právě potvrdil, nabídni mu ho tvrzením accepted_time s tímhle appointment_id a zeptej se, jestli se mu hodí; jinak mu ho řekni tvrzením appointment.';
+    private const string AWAITING_CUSTOMER = 'Tenhle čas je termín tohoto zákazníka (appointment_id %s), který čeká na jeho odpověď (třeba nově navržený čas), jako volný ho neříkej. Nic neodešlo. Když tah navazuje na kartu, na které řemeslník tenhle čas právě potvrdil, nabídni mu ho tvrzením accepted_time a zeptej se, jestli se mu hodí. Jinak mu ho řekni tvrzením appointment. V obou případech dej uvedenou hodnotu appointment_id do pole id tvrzení.';
 
     public function __construct(private CustomerJobs $jobs) {}
 
@@ -45,11 +45,16 @@ final readonly class AppointmentClaim implements ClaimKind, ConfirmUntilGranted,
         return self::NAME;
     }
 
+    public function idKey(): string
+    {
+        return 'appointment_id';
+    }
+
     public function schema(): array
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            'appointment_id' => ['type' => 'string', 'description' => 'id termínu tohoto zákazníka (z výsledku hold_appointment, get_job_status nebo z unheard_confirmations v místnosti). Termín, který ještě čeká na potvrzení řemeslníka, neříkej. Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve středu 11. listopadu v 9:00“.'],
+            $this->idKey() => ['type' => 'string', 'description' => 'id termínu tohoto zákazníka (z výsledku hold_appointment, get_job_status nebo z unheard_confirmations v místnosti). Termín, který ještě čeká na potvrzení řemeslníka, neříkej. Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve středu 11. listopadu v 9:00“.'],
         ]);
     }
 

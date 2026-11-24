@@ -153,7 +153,7 @@ final readonly class TimeContent extends QuestionContentModule implements Confir
         $question = "{$sentence} Potvrdíš ho (confirm), nebo napíšeš jiný?";
         $id = $payload['appointment_id'] ?? null;
 
-        return ! is_string($id) ? $question : "{$question} Když řemeslník potvrdí, čas je termín čekající na zákazníka (appointment_id {$id}), domluvený ještě není: nabídni ho zákazníkovi tvrzením accepted_time, ne jako volný, a zeptej se ho, jestli se mu hodí; že je domluveno, nepiš.";
+        return ! is_string($id) ? $question : "{$question} Když řemeslník potvrdí, čas je termín čekající na zákazníka (appointment_id {$id}), domluvený ještě není: nabídni ho zákazníkovi tvrzením accepted_time a do jeho pole id dej uvedenou hodnotu appointment_id. Nenabízej ho jako volný, zeptej se ho, jestli se mu hodí. Že je domluveno, nepiš.";
     }
 
     /**

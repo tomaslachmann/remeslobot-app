@@ -6,7 +6,7 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\CustomerJobs;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Company\Company;
 use App\Domain\Documents\VatModes\VatMode;
 use App\Domain\Quotes\Quote;
@@ -38,7 +38,7 @@ use Illuminate\Support\Str;
  * TODO(#47): model zatím nemá odkud `quote_id` vzít: tah zákazníka nabídky nečte (`get_job_status` je nevrací).
  * Dokud je kontext tahu nebo čtecí nástroj nedodá, tvrzení `quote` ani `handoff.quote_id` nenaplní.
  */
-final readonly class QuoteClaim implements ClaimKind, ConfirmUntilGranted
+final readonly class QuoteClaim implements ConfirmUntilGranted, SingleIdClaim
 {
     public const string NAME = 'quote';
 
@@ -52,11 +52,16 @@ final readonly class QuoteClaim implements ClaimKind, ConfirmUntilGranted
         return self::NAME;
     }
 
+    public function idKey(): string
+    {
+        return 'quote_id';
+    }
+
     public function schema(): array
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            'quote_id' => ['type' => 'string', 'description' => 'id odeslané nabídky tohoto zákazníka. Do textu dej {claim:n}: doplní se částka a platnost nabídky, třeba „8 470 Kč s platností do 5. prosince“, u ceny s daní i „s DPH“, bez daně „bez DPH“. Částku, daň ani datum kolem {claim:n} nepiš, třeba „Nabídka vychází na {claim:1}.“'],
+            $this->idKey() => ['type' => 'string', 'description' => 'id odeslané nabídky tohoto zákazníka. Do textu dej {claim:n}: doplní se částka a platnost nabídky, třeba „8 470 Kč s platností do 5. prosince“, u ceny s daní i „s DPH“, bez daně „bez DPH“. Částku, daň ani datum kolem {claim:n} nepiš, třeba „Nabídka vychází na {claim:1}.“'],
         ]);
     }
 

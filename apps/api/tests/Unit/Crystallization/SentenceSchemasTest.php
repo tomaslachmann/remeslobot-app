@@ -23,6 +23,9 @@ uses(TestCase::class);
 /** Nejvýš tolik union parametrů smí mít jedno `<Druh>Delta` i Router (návrh §3.2). */
 const SENTENCE_SCHEMA_MAX_UNIONS = 3;
 
+/** Původní rozpočet samostatného schématu krystalizace, které se neposílá s katalogem tahu (#1458). */
+const SENTENCE_SCHEMA_MAX_SIZE = 99;
+
 /** @return array<string, mixed> */
 function schemaOf(OutputSchema $schema): array
 {
@@ -68,7 +71,7 @@ test('rozpočet schémat: každé <Druh>Delta má 0 volitelných a nejvýš 3 un
     expect($schema->name)->toBe(ucfirst($name).'Delta')
         ->and($budget->optionalParameters)->toBe(0)
         ->and($budget->unionParameters)->toBeLessThanOrEqual(SENTENCE_SCHEMA_MAX_UNIONS)
-        ->and($budget->violations())->toBe([]);
+        ->and($budget->violations(maxSchemaSize: SENTENCE_SCHEMA_MAX_SIZE))->toBe([]);
 })->with(registeredKinds());
 
 test('rozpočet schémat: Router má 0 volitelných a nejvýš 3 union parametry', function () {

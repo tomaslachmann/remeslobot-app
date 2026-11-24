@@ -33,9 +33,9 @@ final class PrintedDocument
     public const string NON_PAYER_NOTICE = 'Dodavatel není plátcem DPH.';
 
     /**
-     * @return array{title: string, subtitle: string|null, number: string, supplier: array<string, mixed>, buyer: array<string, mixed>, dates: array{issued: string, taxable: string, due: string}, payment: array{method: string, account: string|null, variable_symbol: string, payable: string}, lines: list<array<string, string>>, recap: list<array<string, string>>, sums: array<string, string|null>, notices: list<string>}
+     * @return array{title: string, subtitle: string|null, number: string, supplier: array<string, mixed>, buyer: array<string, mixed>, dates: array{issued: string, taxable: string, due: string}, payment: array{method: string, account: string|null, variable_symbol: string|null, payable: string}, lines: list<array<string, string|null>>, recap: list<array<string, string|null>>, sums: array<string, string|null>, notices: list<string>}
      *
-     * @throws LogicException když doklad není vystavený nebo má poškozený snímek
+     * @throws LogicException když doklad není vystavený nebo má poškozený snímek (i bez údaje o plátci DPH)
      */
     public static function of(Document $document): array
     {
@@ -43,14 +43,16 @@ final class PrintedDocument
             throw new LogicException('Tisk vzniká jen z vystaveného dokladu.');
         }
         $supplier = $document->supplier_snapshot ?? [];
-        $vatPayer = ($supplier['vat_payer'] ?? null) === true;
+        $vatPayer = is_bool($supplier['vat_payer'] ?? null) ? $supplier['vat_payer'] : throw new LogicException('Snímek dodavatele nemá údaj o plátci DPH.');
         $payment = IssuedPayment::of($document);
-        $printed = new PrintedLines($document->totals, $payment->currency);
+        $bankDetails = $payment->method->printsBankDetails();
+        $printed = new PrintedLines($document->totals, $payment->currency, $vatPayer);
         /** @var list<stdClass> $lines */
         $lines = DB::table('document_lines')->where('document_id', $document->id)->orderBy('position')
-            ->get(['position', 'name', 'quantity', 'unit', 'unit_price'])->all();
+            ->get(['position', 'name', 'quantity', 'unit', 'unit_price', 'vat_mode'])->all();
         $notices = $document->totals['notices'] ?? [];
 
+        // TODO(#1451): blok dobropisu s číslem opravované faktury a důvodem opravy (§ 45 ZDPH).
         return [
             'title' => app(DocumentTypes::class)->get($document->doc_type)->printedTitle($vatPayer),
             'subtitle' => $vatPayer ? null : self::NON_PAYER_SUBTITLE,
@@ -69,22 +71,22 @@ final class PrintedDocument
             ],
             'payment' => [
                 'method' => $payment->method->printedName(),
-                'account' => $payment->account?->formatted(),
-                'variable_symbol' => $payment->variableSymbol,
-                'payable' => SpokenAmount::of($payment->payable, $payment->currency),
+                'account' => $bankDetails ? $payment->account?->formatted() : null,
+                'variable_symbol' => $bankDetails ? $payment->variableSymbol : null,
+                'payable' => Typeset::number(SpokenAmount::of($payment->payable, $payment->currency)),
             ],
             'lines' => $printed->lines($lines),
-            'recap' => $printed->recap($vatPayer),
+            'recap' => $printed->recap(),
             'sums' => $printed->sums(),
             'notices' => [...($vatPayer ? [] : [self::NON_PAYER_NOTICE]), ...(is_array($notices) ? array_values(array_filter($notices, is_string(...))) : [])],
         ];
     }
 
-    /** Den jako na dokladu v designu: „29. 10. 2026“. */
+    /** Den jako na dokladu v designu: „29. 10. 2026“, nezlomitelně. */
     private static function date(string $date): string
     {
         $day = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
 
-        return $day === false ? throw new LogicException('Vystavený doklad má poškozené datum.') : $day->format('j. n. Y');
+        return $day === false ? throw new LogicException('Vystavený doklad má poškozené datum.') : Typeset::number($day->format('j. n. Y'));
     }
 }

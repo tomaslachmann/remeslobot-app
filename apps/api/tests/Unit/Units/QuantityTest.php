@@ -29,8 +29,17 @@ it('pro člověka je množství s čárkou a mezerou mezi tisíci', function (in
     'nula' => [0, '0'],
 ]);
 
-it('množství ze sloupce numeric(12,3) jde z desetinného řetězce, jiný text je chyba', function () {
-    expect(Quantity::fromDecimal('12.500')->spoken())->toBe('12,5')
-        ->and(Quantity::fromDecimal('1000.000')->spoken())->toBe('1 000')
-        ->and(fn () => Quantity::fromDecimal('dvanáct'))->toThrow(InvalidArgumentException::class);
+it('množství ze sloupce numeric(12,3) jde z desetinného řetězce', function (string $decimal, string $spoken) {
+    expect(Quantity::fromDecimal($decimal)->spoken())->toBe($spoken);
+})->with([
+    'desetinné' => ['12.500', '12,5'],
+    'tisíce' => ['1000.000', '1 000'],
+    'záporné (dobropis)' => ['-2.500', '-2,5'],
+    'nejmenší krok' => ['0.001', '0,001'],
+    'horní mez numeric(12,3)' => ['999999999.999', '999 999 999,999'],
+    'dolní mez numeric(12,3)' => ['-999999999.999', '-999 999 999,999'],
+]);
+
+it('množství z jiného textu než čísla je chyba', function () {
+    expect(fn () => Quantity::fromDecimal('dvanáct'))->toThrow(InvalidArgumentException::class, 'Množství není číslo.');
 });

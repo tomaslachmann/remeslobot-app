@@ -71,6 +71,18 @@ it('cenu s DPH odmítá jen přenesená daňová povinnost', function (string $m
     ['non_payer', true],
 ]);
 
+it('na tištěném dokladu má sazbu jen standard; režimy bez daně ji nemají a rozliší je popis', function (string $mode, ?string $rate, ?string $label) {
+    $module = VatModes::registered()->get($mode);
+
+    expect($module->printedRate(2100))->toBe($rate)
+        ->and($module->printedLabel())->toBe($label);
+})->with([
+    ['standard', '21 %', null],
+    ['reverse_charge_92e', null, 'přenesená daňová povinnost'],
+    ['exempt', null, 'osvobozeno od DPH'],
+    ['non_payer', null, null],
+]);
+
 it('neznámý režim je chyba, ne tichá nula', function () {
     expect(fn () => VatModes::registered()->get('zero'))->toThrow(LogicException::class, 'zero');
 });

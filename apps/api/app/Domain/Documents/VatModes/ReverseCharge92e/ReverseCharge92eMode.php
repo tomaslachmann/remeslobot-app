@@ -38,4 +38,13 @@ final class ReverseCharge92eMode extends UntaxedMode
     {
         return '4';
     }
+
+    /**
+     * Popis řádku rekapitulace. Sloupce sazby a DPH zůstávají prázdné a pod tabulkou je {@see notice()}
+     * (zakladatel 24. 11. 2026, #1449); sazbu u § 92e řeší účetní v #487.
+     */
+    public function printedLabel(): string
+    {
+        return 'přenesená daňová povinnost';
+    }
 }

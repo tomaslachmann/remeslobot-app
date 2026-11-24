@@ -43,4 +43,17 @@ final class StandardMode implements VatMode
     {
         return null;
     }
+
+    /** Sazba v basis pointech jako procenta: 2100 je „21 %“, 1250 „12,5 %“ (celými čísly, ADR 0039). */
+    public function printedRate(int $rateBp): string
+    {
+        $fraction = rtrim(sprintf('%02d', $rateBp % 100), '0');
+
+        return intdiv($rateBp, 100).($fraction === '' ? '' : ','.$fraction).' %';
+    }
+
+    public function printedLabel(): ?string
+    {
+        return null;
+    }
 }

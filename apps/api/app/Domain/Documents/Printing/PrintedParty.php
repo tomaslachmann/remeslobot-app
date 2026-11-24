@@ -35,11 +35,11 @@ final class PrintedParty
         ];
     }
 
-    /** České PSČ se píše „110 00“ (strukturovaný identifikátor); zahraniční zůstane, jak je. */
+    /** České PSČ se píše „110 00“ s nezlomitelnou mezerou (strukturovaný identifikátor); zahraniční zůstane, jak je. */
     private static function postalCode(string $code, string $country): string
     {
         return ($country === self::HOME_COUNTRY || $country === '') && strlen($code) === 5 && ctype_digit($code)
-            ? substr($code, 0, 3).' '.substr($code, 3)
+            ? substr($code, 0, 3).Typeset::SPACE.substr($code, 3)
             : $code;
     }
 

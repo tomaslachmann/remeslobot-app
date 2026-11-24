@@ -39,4 +39,16 @@ interface VatMode extends Named
      * ISDOC 6.0.2, týž jako v kontrolním hlášení), `null` u režimu bez přenesení.
      */
     public function reverseChargeCode(): ?string;
+
+    /**
+     * Sazba na tištěném dokladu (#1449), např. „21 %“. `null`: režim daň na dokladu neuvádí, takže se netiskne
+     * ani sazba, ani daň (§ 92e, osvobozené plnění, neplátce; „0 %“ by byla sazba, kterou zákon nezná).
+     */
+    public function printedRate(int $rateBp): ?string;
+
+    /**
+     * Popis řádku rekapitulace tištěného dokladu; rozliší řádky režimů bez daně, které by jinak vypadaly stejně.
+     * `null` u režimu, kterému stačí sazba.
+     */
+    public function printedLabel(): ?string;
 }

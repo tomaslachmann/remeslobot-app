@@ -38,4 +38,10 @@ abstract class UntaxedMode implements VatMode
     {
         return null;
     }
+
+    /** Daň ani sazbu doklad u režimu bez daně neuvádí; popis režimu dává {@see printedLabel()}. */
+    final public function printedRate(int $rateBp): ?string
+    {
+        return null;
+    }
 }

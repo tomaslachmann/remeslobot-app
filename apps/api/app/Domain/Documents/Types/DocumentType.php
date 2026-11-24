@@ -35,6 +35,11 @@ interface DocumentType extends Named
      */
     public function printedTitle(bool $vatPayer): string;
 
+    /**
+     * Doklad tohoto typu ve větě tisku dokladu, který ho opravuje (#1451): „fakturu“ v „Opravuje fakturu č. …“.
+     */
+    public function printedReference(): string;
+
     /** Kód typu dokladu `DocumentType` v ISDOC 6.0.2 (1 faktura, 2 dobropis…). */
     public function isdocCode(): int;
 

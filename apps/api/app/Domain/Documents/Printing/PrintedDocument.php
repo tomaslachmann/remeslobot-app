@@ -33,7 +33,7 @@ final class PrintedDocument
     public const string NON_PAYER_NOTICE = 'Dodavatel není plátcem DPH.';
 
     /**
-     * @return array{title: string, subtitle: string|null, number: string, supplier: array<string, mixed>, buyer: array<string, mixed>, dates: array{issued: string, taxable: string, due: string}, payment: array{method: string, account: string|null, variable_symbol: string|null, payable: string}, lines: list<array<string, string|null>>, recap: list<array<string, string|null>>, sums: array<string, string|null>, notices: list<string>}
+     * @return array{title: string, subtitle: string|null, number: string, supplier: array<string, mixed>, buyer: array<string, mixed>, dates: array{issued: string, taxable: string, due: string}, payment: array{method: string, account: string|null, variable_symbol: string|null, payable: string}, lines: list<array<string, string|null>>, recap: list<array<string, string|null>>, sums: array<string, string|null>, notices: list<string>, correction: array{reference: string, reason: string}|null}
      *
      * @throws LogicException když doklad není vystavený nebo má poškozený snímek (i bez údaje o plátci DPH)
      */
@@ -52,7 +52,6 @@ final class PrintedDocument
             ->get(['position', 'name', 'quantity', 'unit', 'unit_price', 'vat_mode'])->all();
         $notices = $document->totals['notices'] ?? [];
 
-        // TODO(#1451): blok dobropisu s číslem opravované faktury a důvodem opravy (§ 45 ZDPH).
         return [
             'title' => app(DocumentTypes::class)->get($document->doc_type)->printedTitle($vatPayer),
             'subtitle' => $vatPayer ? null : self::NON_PAYER_SUBTITLE,
@@ -79,6 +78,31 @@ final class PrintedDocument
             'recap' => $printed->recap(),
             'sums' => $printed->sums(),
             'notices' => [...($vatPayer ? [] : [self::NON_PAYER_NOTICE]), ...(is_array($notices) ? array_values(array_filter($notices, is_string(...))) : [])],
+            'correction' => self::correction($document),
+        ];
+    }
+
+    /**
+     * Blok opravy u dokladu, který opravuje jiný (§ 45 ZDPH, #1451): „Opravuje fakturu č. 2026000001 ze dne
+     * 5. 11. 2026“ a důvod opravy. Řídí ho odkaz na opravovaný doklad, ne typ; jak se opravovaný doklad ve větě
+     * jmenuje, říká modul jeho typu. Rozdíl základu a daně jsou součty opravného dokladu.
+     *
+     * @return array{reference: string, reason: string}|null
+     */
+    private static function correction(Document $document): ?array
+    {
+        if ($document->original_document_id === null) {
+            return null;
+        }
+        $original = Document::query()->findOrFail($document->original_document_id);
+        if ($original->issue_date === null || $document->correction_reason === null) {
+            throw new LogicException('Opravný doklad nemá vystavený opravovaný doklad nebo důvod opravy.');
+        }
+        $type = app(DocumentTypes::class)->get($original->doc_type);
+
+        return [
+            'reference' => sprintf('Opravuje %s č. %s ze dne %s', $type->printedReference(), IssuedPayment::of($original)->documentNumber, self::date($original->issue_date)),
+            'reason' => $document->correction_reason,
         ];
     }
 

@@ -47,12 +47,17 @@ final readonly class CreditNoteType implements DocumentType
     }
 
     /**
-     * „Dobropis – opravný daňový doklad“ u plátce (§ 45 ZDPH), jinak „Dobropis“. Blok opravované faktury a důvodu
-     * opravy přidá #1451.
+     * „Dobropis – opravný daňový doklad“ u plátce (§ 45 ZDPH), jinak „Dobropis“. Opravovanou fakturu a důvod opravy
+     * tiskne blok opravy (`PrintedDocument`, #1451).
      */
     public function printedTitle(bool $vatPayer): string
     {
         return $vatPayer ? 'Dobropis – opravný daňový doklad' : 'Dobropis';
+    }
+
+    public function printedReference(): string
+    {
+        return 'dobropis';
     }
 
     /** 2: opravný daňový doklad (dobropis). */

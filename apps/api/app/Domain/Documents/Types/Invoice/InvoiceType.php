@@ -54,6 +54,11 @@ final readonly class InvoiceType implements DocumentType
         return $vatPayer ? 'Faktura – daňový doklad' : 'Faktura';
     }
 
+    public function printedReference(): string
+    {
+        return 'fakturu';
+    }
+
     /** 1: faktura, daňový doklad. */
     public function isdocCode(): int
     {

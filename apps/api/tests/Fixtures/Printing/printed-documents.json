@@ -56,7 +56,8 @@
         },
         "notices": [
             "Dodavatel není plátcem DPH."
-        ]
+        ],
+        "correction": null
     },
     "cash": {
         "title": "Faktura",
@@ -115,7 +116,8 @@
         },
         "notices": [
             "Dodavatel není plátcem DPH."
-        ]
+        ],
+        "correction": null
     },
     "payer-net-split": {
         "title": "Faktura – daňový doklad",
@@ -235,7 +237,8 @@
             "cash_rounding": null,
             "payable": "8\u00a0423,45\u00a0Kč"
         },
-        "notices": []
+        "notices": [],
+        "correction": null
     },
     "payer-gross": {
         "title": "Faktura – daňový doklad",
@@ -300,7 +303,8 @@
             "cash_rounding": null,
             "payable": "8\u00a0000\u00a0Kč"
         },
-        "notices": []
+        "notices": [],
+        "correction": null
     },
     "reverse-charge-92e": {
         "title": "Faktura – daňový doklad",
@@ -367,6 +371,7 @@
         },
         "notices": [
             "Daň odvede zákazník (přenesení daňové povinnosti podle § 92e zákona o DPH)."
-        ]
+        ],
+        "correction": null
     }
 }

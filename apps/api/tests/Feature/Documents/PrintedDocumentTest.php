@@ -156,6 +156,7 @@ it('dobropis: titul podle plátce, záporné částky s „−“ a shoda s ISDO
         ->and($printed['number'])->not->toBe(printed($company, DocumentDrafts::load($company, $invoice))['number'])
         ->and($printed['payment']['payable'])->toBe(Typeset::number($payable))
         ->and($printed['sums']['total'])->toBe(Typeset::number($payable))
+        ->and($printed['correction'])->toBe(['reference' => 'Opravuje fakturu č. 2026000001 ze dne '.Typeset::number('5. 11. 2026'), 'reason' => CreditNotes::REASON])
         ->and($printed['lines'])->each(fn ($line) => $line->quantity->toStartWith(Typeset::MINUS)->total->toStartWith(Typeset::MINUS));
     expectPrintedMatchesIsdoc($company, $credit);
 })->with([

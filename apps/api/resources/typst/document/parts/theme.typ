@@ -28,3 +28,9 @@
     align(right, if strong { text(weight: 700, value) } else { value }),
   )
 }
+
+// Nouzové zalomení: slovo delší než 20 znaků (URL, kód výrobku) se smí zalomit kdekoli, aby nepřejelo
+// sousední sloupec. Technická úprava textu (mezera nulové šířky mezi grafémy), ne práce s jazykem.
+#let breakable(value) = if type(value) == str {
+  value.split(" ").map(word => if word.clusters().len() > 20 { word.clusters().join("\u{200B}") } else { word }).join(" ")
+} else { value }

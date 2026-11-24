@@ -15,6 +15,9 @@ use Tests\Support\Pdf\Poppler;
  */
 
 it('vzorky PDF dokladů do storage/app/pdf-samples', function () {
+    // Částka k úhradě 9 999 999,99 Kč: blok částky jde pod rámeček QR (review #1469).
+    $large = PdfDocuments::input('non-payer', 1);
+    $large['lines'][0] = [...$large['lines'][0], 'description' => 'Rekonstrukce rodinného domu na klíč', 'unit' => 'lump_sum', 'quantity' => '1.000', 'unit_price' => 999_999_999];
     $samples = [
         'neplatce-jedna-strana' => PdfDocuments::issue(false, PdfDocuments::input('non-payer', 3), false),
         'platce-dve-sazby' => PdfDocuments::issue(true, PdfDocuments::input('payer-net-split', 3, ['standard', 'reduced'])),
@@ -22,6 +25,7 @@ it('vzorky PDF dokladů do storage/app/pdf-samples', function () {
         'hotovost-bez-qr' => PdfDocuments::issue(false, PdfDocuments::input('cash', 4), false),
         'neplatce-60-polozek' => PdfDocuments::issue(false, PdfDocuments::input('non-payer', 60)),
         'hranice-soucty-na-dalsi-strane' => PdfDocuments::issue(false, PdfDocuments::input('non-payer', PdfDocuments::boundary(false, 'non-payer'))),
+        'velka-castka-pod-qr' => PdfDocuments::issue(false, $large, false),
     ];
     $dir = storage_path('app/pdf-samples');
     File::ensureDirectoryExists($dir);

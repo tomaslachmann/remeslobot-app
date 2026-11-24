@@ -54,12 +54,15 @@ function expectPrintedMatchesIsdoc(Company $company, Document $document): void
         $taxed = $vatPayer && $row->TaxCategory->LocalReverseChargeFlag->__toString() === 'false';
         $recap[] = [$number($row->TaxableAmount), $taxed ? $number($row->TaxAmount) : null, $number($row->TaxInclusiveAmount)];
     }
+    // Základ a DPH se tisknou jen u dokladu s aspoň jedním zdaněným řádkem rekapitulace.
+    $taxed = array_filter($recap, fn (array $row) => $row[1] !== null) !== [];
 
     expect($printed['number'])->toBe((string) $isdoc->ID)
         ->and($printed['payment']['variable_symbol'])->toBe((string) $isdoc->PaymentMeans->Payment->Details->VariableSymbol)
-        ->and($printed['sums']['total'])->toBe($money($isdoc->LegalMonetaryTotal->TaxInclusiveAmount))
-        ->and($printed['sums']['base'])->toBe($vatPayer ? $money($isdoc->LegalMonetaryTotal->TaxExclusiveAmount) : null)
-        ->and($printed['sums']['vat'])->toBe($vatPayer ? $money($isdoc->TaxTotal->TaxAmount) : null)
+        ->and($printed['sums']['total'] ?? $printed['payment']['payable'])->toBe($money($isdoc->LegalMonetaryTotal->TaxInclusiveAmount))
+        ->and($printed['sums']['total'])->not->toBe($printed['payment']['payable'])
+        ->and($printed['sums']['base'])->toBe($taxed ? $money($isdoc->LegalMonetaryTotal->TaxExclusiveAmount) : null)
+        ->and($printed['sums']['vat'])->toBe($taxed ? $money($isdoc->TaxTotal->TaxAmount) : null)
         ->and($printed['payment']['payable'])->toBe($money($isdoc->LegalMonetaryTotal->PayableAmount))
         ->and(array_map(fn (array $row) => [$row['base'], $row['vat'], $row['total']], $printed['recap']))->toBe($vatPayer ? $recap : []);
 }
@@ -97,9 +100,16 @@ it('neplátce nenese žádné pole DPH: sazbu, základ, daň ani cenu bez DPH v 
 
     expect(array_map($taxFields, $printed['lines']))->each->toBe(['unit_price_net' => null, 'vat_rate' => null, 'base' => null, 'vat' => null])
         ->and([$printed['sums']['base'], $printed['sums']['vat']])->toBe([null, null])
-        ->and($printed['recap'])->toBe([])
-        ->and($printed['sums']['total'])->not->toBeNull();
+        ->and($printed['recap'])->toBe([]);
 })->with(['převodem' => 'non-payer', 'hotově' => 'cash']);
+
+it('řádek Celkem se tiskne jen tehdy, když se liší od částky k úhradě, tedy u zaokrouhlené hotovosti', function (string $fixture, bool $printsTotal) {
+    [$company, $document] = printedGoldenDocument($fixture, false, false);
+    $printed = printed($company, $document);
+
+    expect($printed['sums']['total'] !== null)->toBe($printsTotal)
+        ->and($printed['sums']['total'])->not->toBe($printed['payment']['payable']);
+})->with(['převodem' => ['non-payer', false], 'hotově' => ['cash', true]]);
 
 it('hotovost: jen „hotově“ bez účtu a VS, i když má snímek výchozí účet firmy; zaokrouhlení samostatným řádkem', function () {
     $company = GoldenDocuments::company(false);
@@ -155,7 +165,7 @@ it('dobropis: titul podle plátce, záporné částky s „−“ a shoda s ISDO
         ->and($printed['number'])->toBe(CompanyContext::run($company->id, fn () => IssuedPayment::of($credit)->documentNumber))
         ->and($printed['number'])->not->toBe(printed($company, DocumentDrafts::load($company, $invoice))['number'])
         ->and($printed['payment']['payable'])->toBe(Typeset::number($payable))
-        ->and($printed['sums']['total'])->toBe(Typeset::number($payable))
+        ->and($printed['sums']['total'])->toBeNull()
         ->and($printed['lines'])->each(fn ($line) => $line->quantity->toStartWith(Typeset::MINUS)->total->toStartWith(Typeset::MINUS));
     expectPrintedMatchesIsdoc($company, $credit);
 })->with([

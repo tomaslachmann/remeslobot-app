@@ -50,7 +50,7 @@
         "sums": {
             "base": null,
             "vat": null,
-            "total": "7\u00a0000\u00a0Kč",
+            "total": null,
             "cash_rounding": null,
             "payable": "7\u00a0000\u00a0Kč"
         },
@@ -231,7 +231,7 @@
         "sums": {
             "base": "7\u00a0216,10\u00a0Kč",
             "vat": "1\u00a0207,35\u00a0Kč",
-            "total": "8\u00a0423,45\u00a0Kč",
+            "total": null,
             "cash_rounding": null,
             "payable": "8\u00a0423,45\u00a0Kč"
         },
@@ -296,7 +296,7 @@
         "sums": {
             "base": "6\u00a0611,57\u00a0Kč",
             "vat": "1\u00a0388,43\u00a0Kč",
-            "total": "8\u00a0000\u00a0Kč",
+            "total": null,
             "cash_rounding": null,
             "payable": "8\u00a0000\u00a0Kč"
         },
@@ -359,9 +359,9 @@
             }
         ],
         "sums": {
-            "base": "7\u00a0000\u00a0Kč",
-            "vat": "0\u00a0Kč",
-            "total": "7\u00a0000\u00a0Kč",
+            "base": null,
+            "vat": null,
+            "total": null,
             "cash_rounding": null,
             "payable": "7\u00a0000\u00a0Kč"
         },

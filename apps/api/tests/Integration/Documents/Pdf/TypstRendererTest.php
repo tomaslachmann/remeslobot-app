@@ -8,7 +8,7 @@ use App\Domain\Documents\Pdf\RenderFailed;
 use App\Domain\Documents\Pdf\Typst\TypstRenderer;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\File;
-use Tests\Support\BoundedProcess;
+use Tests\Support\Pdf\Poppler;
 
 /*
  * Render PDF skutečným Typstem z obrazu (#1448) na testovací šabloně `tests/Fixtures/Typst/sample`.
@@ -23,25 +23,10 @@ beforeEach(function () {
         $attachments,
         new DateTimeImmutable('@'.$createdAt),
     );
-    // Nástroj poppler-utils nad PDF v dočasném souboru; vrací jeho výstup, nebo uložený soubor.
-    $this->poppler = function (string $pdf, string $tool, string ...$arguments): string {
-        $dir = sys_get_temp_dir().'/poppler-'.bin2hex(random_bytes(8));
-        File::ensureDirectoryExists($dir);
-        try {
-            File::put($dir.'/document.pdf', $pdf);
-            $process = new BoundedProcess([$tool, ...$arguments, 'document.pdf', ...($tool === 'pdftotext' ? ['-'] : [])], $dir);
-            $output = $process->mustRun()->getOutput();
-
-            return is_file($dir.'/saved') ? File::get($dir.'/saved') : $output;
-        } finally {
-            File::deleteDirectory($dir);
-        }
-    };
-    $this->pages = fn (string $pdf): int => preg_match('/^Pages:\s+(\d+)$/m', ($this->poppler)($pdf, 'pdfinfo'), $found) === 1 ? (int) $found[1] : 0;
 });
 
 it('vyrenderuje PDF/A-3b', function () {
-    $meta = ($this->poppler)($this->renderer->render(($this->source)()), 'pdfinfo', '-meta');
+    $meta = Poppler::run($this->renderer->render(($this->source)()), 'pdfinfo', '-meta');
 
     expect($meta)->toContain('<pdfaid:part>3</pdfaid:part>', '<pdfaid:conformance>B</pdfaid:conformance>');
 });
@@ -50,15 +35,15 @@ it('příloha vyjde z PDF bajt po bajtu stejná', function () {
     $isdoc = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Invoice>Příliš žluťoučký kůň</Invoice>\n\x00\xFF";
     $pdf = $this->renderer->render(($this->source)(attachments: ['2026000015.isdoc' => $isdoc]));
 
-    expect(($this->poppler)($pdf, 'pdfdetach', '-list'))->toContain('attachments/2026000015.isdoc')
-        ->and(($this->poppler)($pdf, 'pdfdetach', '-save', '1', '-o', 'saved'))->toBe($isdoc);
+    expect(Poppler::run($pdf, 'pdfdetach', '-list'))->toContain('attachments/2026000015.isdoc')
+        ->and(Poppler::run($pdf, 'pdfdetach', '-save', '1', '-o', 'saved'))->toBe($isdoc);
 });
 
 it('česká diakritika je v PDF čitelná jako text a písma jsou jen z repa', function () {
     $pdf = $this->renderer->render(($this->source)(['body' => 'Příliš žluťoučký kůň úpěl ďábelské ódy. ĚŠČŘŽÝÁÍÉÚŮĎŤŇ']));
 
-    expect(($this->poppler)($pdf, 'pdftotext'))->toContain('Příliš žluťoučký kůň úpěl ďábelské ódy. ĚŠČŘŽÝÁÍÉÚŮĎŤŇ')
-        ->and(($this->poppler)($pdf, 'pdffonts'))->toContain('BricolageGrotesque', 'PlusJakartaSans')
+    expect(Poppler::run($pdf, 'pdftotext'))->toContain('Příliš žluťoučký kůň úpěl ďábelské ódy. ĚŠČŘŽÝÁÍÉÚŮĎŤŇ')
+        ->and(Poppler::run($pdf, 'pdffonts'))->toContain('BricolageGrotesque', 'PlusJakartaSans')
         ->not->toContain('Libertinus', 'DejaVu', 'NewCM');
 });
 
@@ -72,8 +57,8 @@ it('stejný zdroj dá stejný otisk, jiný čas vzniku jiný', function () {
 it('obsah přes víc stran: strany sedí s patičkou a každý řádek je v PDF právě jednou', function (int $count, bool $morePages) {
     $lines = array_map(fn (int $i) => sprintf('Položka %03d žluťoučký kůň', $i), range(1, $count));
     $pdf = $this->renderer->render(($this->source)(['lines' => $lines]));
-    $text = ($this->poppler)($pdf, 'pdftotext');
-    $pages = ($this->pages)($pdf);
+    $text = Poppler::run($pdf, 'pdftotext');
+    $pages = Poppler::pages($pdf);
 
     expect($pages > 1)->toBe($morePages)
         ->and(substr_count($text, " z {$pages}\n"))->toBe($pages)
@@ -181,7 +166,7 @@ it('ukázka písem a stránkování do storage/app/pdf-samples', function () {
     File::ensureDirectoryExists(storage_path('app/pdf-samples'));
     File::put(storage_path('app/pdf-samples/typst-sample.pdf'), $pdf);
 
-    expect(($this->pages)($pdf))->toBeGreaterThan(1);
+    expect(Poppler::pages($pdf))->toBeGreaterThan(1);
 })->skip(fn () => env('PDF_SAMPLES') !== '1', 'Ukázky PDF jen s PDF_SAMPLES=1.');
 
 it('render se vybírá jménem; fake jen v testech a lokálním vývoji', function () {

@@ -32,9 +32,11 @@ final readonly class ReadReceiptTool implements TurnTool
     public const string NAME = 'read_receipt';
 
     /** TODO(#746): text pro model bez evalu; ověřený živým během v #504 B2 (Haiku, účtenka a doptání na zakázku). */
-    private const string DESCRIPTION = 'Přečte fotku, kterou ti řemeslník poslal do rozhovoru (file_id ve vstupu), a když je to účtenka, paragon nebo faktura za nákup, zapíše ji jako náklad firmy. '
-        .'Fotku sama nevidíš, máš jen její file_id: když řemeslník neřekl, co na ní je, zavolej nástroj, pozná to sám. Když řemeslník řekl, ke které zakázce účtenka patří, pošli její job_id; jinak zakázku vybere nástroj z otevřených zakázek. '
-        .'Údaje z účtenky ber jen z výsledku nástroje a řekni je tak, jak jsou; nic nedopočítávej ani nedomýšlej.';
+    private const string DESCRIPTION = 'Přečte fotku z rozhovoru jako samostatnou účtenku, nebo ji doloží k nákladu zadanému dřív. '
+        .'Fotku sama nevidíš. Když řemeslník dokládá dřívější náklad, pošli známé cost_id, nebo použij mode find pro kandidáty bez fotky. '
+        .'Při nejasném cíli se zeptej. Pošli mode new jen když řemeslník výslovně potvrdil, že jde o samostatný nový náklad. '
+        .'Při rozdílu ukaž obě částky. Po výslovné volbě v další zprávě pošli cost_id a amount_choice. '
+        .'Když řemeslník u samostatné účtenky řekl zakázku, pošli job_id. Zapsané údaje ber z výsledku a nic nedopočítávej.';
 
     private const string FILE_DESCRIPTION = 'file_id fotky ze vstupu nebo z historie rozhovoru.';
 
@@ -58,6 +60,9 @@ final readonly class ReadReceiptTool implements TurnTool
             'properties' => [
                 'file_id' => ['type' => 'string', 'description' => self::FILE_DESCRIPTION],
                 'job_id' => ['type' => 'string', 'description' => self::JOB_DESCRIPTION],
+                'cost_id' => ['type' => 'string', 'description' => 'ID známého nákladu z rozhovoru nebo kandidátů. Pošli jen pro doložení.'],
+                'mode' => ['type' => 'string', 'enum' => ['find', 'new'], 'description' => 'find vypíše kandidáty bez fotky a nic nezapíše. new je výslovný samostatný náklad. Jinak vynech.'],
+                'amount_choice' => ['type' => 'string', 'enum' => ['keep', 'receipt'], 'description' => 'Jen po výslovné volbě v další zprávě: keep ponechá zapsanou částku a měnu, receipt použije částku a měnu z fotky.'],
             ],
             'required' => ['file_id'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
@@ -95,10 +100,22 @@ final readonly class ReadReceiptTool implements TurnTool
         if (($call->input['job_id'] ?? null) !== null && $jobId === null) {
             return ToolOutcome::error(self::NO_JOB);
         }
+        $costId = $call->input['cost_id'] ?? null;
+        $mode = $call->input['mode'] ?? null;
+        $choice = $call->input['amount_choice'] ?? null;
+        if (($costId !== null && (! is_string($costId) || ! Str::isUuid($costId) || $mode !== null))
+            || ($choice !== null && ($costId === null || ! in_array($choice, ['keep', 'receipt'], true)))
+            || ($mode !== null && ! in_array($mode, ['find', 'new'], true))) {
+            return ToolOutcome::error('Náklad se nezapsal. Vyber jeden cíl doložení, nebo si nech vypsat kandidáty.');
+        }
         try {
-            $outcome = $this->receipts->read($run->actor(), strtolower($fileId), $jobId);
+            $outcome = $this->receipts->read($run->actor(), strtolower($fileId), $jobId, [
+                'input_id' => $run->turn->lastInput(), 'turn_id' => $run->turn->id, 'previous_input_id' => $run->turn->afterInputId,
+                'cost_id' => is_string($costId) ? strtolower($costId) : null,
+                'mode' => is_string($mode) ? $mode : null, 'amount_choice' => is_string($choice) ? $choice : null,
+            ]);
         } catch (ModelNotFoundException) {
-            return ToolOutcome::error(self::NOT_FOUND);
+            return ToolOutcome::error($costId === null ? self::NOT_FOUND : 'Fotku nebo tenhle náklad tu nenajdu. Nic se nezapsalo.');
         }
 
         return ReceiptOutcomeText::of($outcome);

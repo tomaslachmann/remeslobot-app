@@ -14,7 +14,6 @@ use App\Domain\Costs\CostOrigin;
 use App\Domain\Costs\Events\CostRecorded;
 use App\Domain\Files\StoredFiles;
 use App\Domain\Jobs\Job;
-use App\Support\Database\TransactionLock;
 use App\Support\Time\LocalDate;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -67,7 +66,7 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
     public function handle(ActionContext $context): array
     {
         $description = $this->description === null ? null : trim($this->description);
-        $purchasedOn = $this->origin->validatedDate($this, $context, $description);
+        $purchasedOn = $this->origin->admit($this, $context, $description);
         $supplier = $this->supplier === null ? null : trim($this->supplier);
         self::assertValues($supplier, $purchasedOn, $this->currency, $this->total, $this->vatAmount, $this->jobId);
         if ($this->origin->requiresFile() && $this->fileId === null) {
@@ -170,8 +169,7 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
         if (! StoredFiles::exists($fileId)) {
             throw new ModelNotFoundException('Soubor nebo související záznam nebyl nalezen.');
         }
-        TransactionLock::acquire('cost_file', "{$context->companyId()}:{$fileId}");
-        $existing = CostLookup::ofFile($context->actor, $fileId);
+        $existing = CostLookup::lockFile($context, $fileId);
         if ($existing !== null) {
             throw new Rejection('cost_exists', 'K téhle fotce už náklad je.', ['cost_id' => $existing]);
         }

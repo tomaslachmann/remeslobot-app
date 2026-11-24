@@ -9,7 +9,7 @@ use App\Domain\Documents\Pdf\PdfRenderers;
 use App\Domain\Documents\Printing\DocumentPdf;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
-use Tests\Support\Pdf\Poppler;
+use Tests\Support\Pdf\PageOverflow;
 use UnexpectedValueException;
 
 /**
@@ -92,13 +92,6 @@ final class PdfDocuments
     /** Nejmenší počet položek fixture, kdy blok součtů a platby přejde na druhou stranu. */
     public static function boundary(bool $vatPayer, string $fixture): int
     {
-        [$low, $high] = [1, 40];
-        while ($low < $high) {
-            $middle = intdiv($low + $high, 2);
-            $pages = Poppler::pages(self::pdf(...self::issue($vatPayer, self::input($fixture, $middle))));
-            [$low, $high] = $pages > 1 ? [$low, $middle] : [$middle + 1, $high];
-        }
-
-        return $low;
+        return PageOverflow::first(fn (int $count) => self::pdf(...self::issue($vatPayer, self::input($fixture, $count))));
     }
 }

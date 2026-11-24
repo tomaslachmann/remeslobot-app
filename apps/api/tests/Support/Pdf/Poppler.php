@@ -58,10 +58,26 @@ final class Poppler
         }
     }
 
-    /** Text bez rozdílu mezer a zalomení řádků (i nezlomitelných), aby šlo hledat zalomený text. */
+    /**
+     * Slova strany `$page` s polohou v bodech od levého horního rohu (`pdftotext -bbox`).
+     *
+     * @return list<array{text: string, xMin: float, yMin: float, xMax: float, yMax: float}>
+     */
+    public static function words(string $pdf, int $page): array
+    {
+        $html = self::run($pdf, 'pdftotext', '-bbox', '-f', (string) $page, '-l', (string) $page);
+        preg_match_all('/<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">(.*?)<\/word>/u', $html, $found, PREG_SET_ORDER);
+
+        return array_map(fn (array $word) => [
+            'text' => html_entity_decode($word[5], ENT_QUOTES | ENT_HTML5),
+            'xMin' => (float) $word[1], 'yMin' => (float) $word[2], 'xMax' => (float) $word[3], 'yMax' => (float) $word[4],
+        ], $found);
+    }
+
+    /** Text bez rozdílu mezer a zalomení řádků (i nezlomitelných a nulové šířky z nouzového zalomení), aby šlo hledat zalomený text. */
     public static function flat(string $text): string
     {
-        return trim((string) preg_replace('/[\s\x{00A0}]+/u', ' ', $text));
+        return trim((string) preg_replace('/[\s\x{00A0}]+/u', ' ', str_replace("\u{200B}", '', $text)));
     }
 
     /** @return list<string> */

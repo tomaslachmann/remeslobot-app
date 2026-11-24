@@ -47,7 +47,8 @@ final readonly class PrintedLines
             $rate = $modes->get(self::column($line, 'vat_mode'))->printedRate($this->int($amounts, 'vat_rate_bp'));
 
             return [
-                'name' => self::column($line, 'name'),
+                // Název je na dokladu jeden odstavec: konce řádků (diktát, seznam materiálu) jsou mezery (review #1469).
+                'name' => str_replace(["\r\n", "\r", "\n"], ' ', self::column($line, 'name')),
                 'quantity' => Typeset::number(Quantity::fromDecimal(self::column($line, 'quantity'))->spoken()),
                 'unit' => Unit::from(self::column($line, 'unit'))->label(),
                 'unit_price' => self::number((int) self::column($line, 'unit_price')),
@@ -72,10 +73,9 @@ final readonly class PrintedLines
         if (! $this->vatPayer) {
             return [];
         }
-        $modes = VatModes::registered();
 
-        return array_map(function (array $row) use ($modes): array {
-            $mode = $modes->get(is_string($row['vat_mode'] ?? null) ? $row['vat_mode'] : throw new LogicException('Snímek součtů nemá režim DPH řádku rekapitulace.'));
+        return array_map(function (array $row): array {
+            $mode = self::mode($row);
             $rate = $mode->printedRate($this->int($row, 'vat_rate_bp'));
 
             return [
@@ -89,21 +89,32 @@ final readonly class PrintedLines
     }
 
     /**
-     * Součty dokladu; zaokrouhlení hotovosti je samostatný řádek, bez zaokrouhlení `null`. Základ a DPH u neplátce `null`.
+     * Součty dokladu; `null` je řádek, který se netiskne (review #1456 a #1469):
+     * - základ a DPH u neplátce a u dokladu bez řádku rekapitulace s daní (jen § 92e, jen osvobozené plnění);
+     * - celkem, když se rovná částce k úhradě (tiskne se jen se zaokrouhlením hotovosti);
+     * - zaokrouhlení hotovosti, když není.
      *
-     * @return array{base: string|null, vat: string|null, total: string, cash_rounding: string|null, payable: string}
+     * @return array{base: string|null, vat: string|null, total: string|null, cash_rounding: string|null, payable: string}
      */
     public function sums(): array
     {
         $rounding = $this->int($this->totals, 'cash_rounding');
+        $total = $this->int($this->totals, 'total');
+        $taxed = array_filter($this->list('recap'), fn (array $row) => self::mode($row)->printedRate($this->int($row, 'vat_rate_bp')) !== null) !== [];
 
         return [
-            'base' => $this->taxed($this->money($this->int($this->totals, 'base'))),
-            'vat' => $this->taxed($this->money($this->int($this->totals, 'vat'))),
-            'total' => $this->money($this->int($this->totals, 'total')),
+            'base' => $taxed ? $this->taxed($this->money($this->int($this->totals, 'base'))) : null,
+            'vat' => $taxed ? $this->taxed($this->money($this->int($this->totals, 'vat'))) : null,
+            'total' => $total === $this->int($this->totals, 'payable') ? null : $this->money($total),
             'cash_rounding' => $rounding === 0 ? null : $this->money($rounding),
             'payable' => $this->money($this->int($this->totals, 'payable')),
         ];
+    }
+
+    /** @param  array<string, mixed>  $row  řádek rekapitulace snímku součtů */
+    private static function mode(array $row): VatMode
+    {
+        return VatModes::registered()->get(is_string($row['vat_mode'] ?? null) ? $row['vat_mode'] : throw new LogicException('Snímek součtů nemá režim DPH řádku rekapitulace.'));
     }
 
     /** Jediné místo pravidla „neplátce DPH na dokladu neuvádí“ (§ 108 odst. 1 písm. i ZDPH). */

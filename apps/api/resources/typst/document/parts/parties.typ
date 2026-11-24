@@ -6,12 +6,12 @@
 #let party(label, data, notes: ()) = {
   caption(label)
   v(6pt, weak: true)
-  text(size: 13pt, weight: 700, data.name)
+  text(size: 13pt, weight: 700, breakable(data.name))
   set text(size: 10.5pt)
   for line in (data.street, data.city, data.at("country", default: none)) {
     if line != none and line != "" {
       linebreak()
-      line
+      breakable(line)
     }
   }
   if data.at("ico", default: none) != none {

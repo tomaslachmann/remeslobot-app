@@ -1,0 +1,96 @@
+<?php
+
+use App\Domain\Documents\Printing\Typeset;
+use Tests\Support\Pdf\DocumentTemplate;
+use Tests\Support\Pdf\Poppler;
+
+/*
+ * Šablona dokladu nad krajními daty (review #1469): nic nepřeteče, nepřekryje se ani nezmizí. Polohy slov
+ * z `pdftotext -bbox` v bodech; strana A4 má 595 × 842 bodů, okraje 50 bodů vlevo a vpravo a 64 dole.
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | částka k úhradě kolem milionu a víc, i záporná | blok částky pod rámečkem QR, nic se nepřekrývá, QR čitelné |
+ * | běžná částka | vedle QR |
+ * | řádek vyšší než strana (250 řádků v názvu) | zlomí se, nic pod spodním okrajem, vše vytištěné, částka a QR na poslední straně |
+ * | slovo o 80 znacích v položce, názvu firmy a ulici | zalomí se ve svém sloupci |
+ * | znaky Typstu v textech od uživatele | vytisknou se doslova |
+ */
+
+beforeEach(function () {
+    // Pravý okraj rámečku QR: levý okraj strany a šířka bloku QR (`billing/payment.typ`).
+    $this->qrRight = 50 + 264;
+    // Rámeček QR je vysoký 128 bodů (QR 104 a vnitřní okraj 12) a text „QR Platba … samy.“ je uprostřed.
+    $this->qrFrame = function (array $words): array {
+        $middle = (collect($words)->firstWhere('text', 'QR')['yMin'] + collect($words)->firstWhere('text', 'samy.')['yMax']) / 2;
+
+        return [$middle - 64, $middle + 64];
+    };
+    $this->payable = fn (string $spoken): array => ['payment' => [...DocumentTemplate::golden('non-payer')['payment'], 'payable' => Typeset::number($spoken)]];
+    $this->long = str_repeat('ABCDEFGHIJ', 8);
+    // Slova, která jsou kusem dlouhého slova (po nouzovém zalomení).
+    $this->pieces = fn (array $words): array => array_values(array_filter($words, fn (array $word) => strlen(str_replace("\u{200B}", '', $word['text'])) > 2
+        && str_contains($this->long, str_replace("\u{200B}", '', $word['text']))));
+});
+
+it('částka k úhradě nevjede do rámečku QR a QR se přečte', function (string $spoken, bool $beside) {
+    $pdf = DocumentTemplate::render('non-payer', DocumentTemplate::lines(1), ($this->payable)($spoken));
+    $words = Poppler::words($pdf, 1);
+    [$qrTop, $qrBottom] = ($this->qrFrame)($words);
+    // Částka je jediný text písmem 34 bodů v bloku platby (nadpis dokladu je nahoře).
+    $amount = array_values(array_filter($words, fn (array $word) => $word['yMax'] - $word['yMin'] > 25 && $word['yMin'] > $qrTop));
+
+    expect(Poppler::flat(implode(' ', array_column($amount, 'text'))))->toBe(Poppler::flat(Typeset::number($spoken)))
+        ->and(array_map(fn (array $word) => $word['xMin'] >= $this->qrRight + 16 || $word['yMin'] >= $qrBottom, $amount))->each->toBeTrue()
+        ->and(array_map(fn (array $word) => $word['yMin'] < $qrBottom, $amount))->each->toBe($beside)
+        ->and(array_map(fn (array $word) => $word['xMax'] <= 595 - 50 + 1, $amount))->each->toBeTrue()
+        ->and(Poppler::qr($pdf, 1))->toBe(DocumentTemplate::SPAYD);
+})->with([
+    'běžná vedle QR' => ['7 000 Kč', true],
+    'přes milion' => ['1 234 567,89 Kč', false],
+    'skoro deset milionů' => ['9 999 999,99 Kč', false],
+    'dobropis se záporným znaménkem' => ['-9 999 999,99 Kč', false],
+]);
+
+it('řádek vyšší než strana se zlomí: nic pod spodním okrajem, nic nezmizí, částka a QR na poslední straně', function () {
+    $name = implode("\n", array_map(fn (int $i) => sprintf('řádek %03d', $i), range(1, 250)));
+    $pdf = DocumentTemplate::render('non-payer', [DocumentTemplate::line(1, $name), DocumentTemplate::line(2)]);
+    $pages = Poppler::pages($pdf);
+    $text = implode(' ', DocumentTemplate::pageTexts($pdf));
+
+    expect($pages)->toBeGreaterThan(2)
+        ->and(DocumentTemplate::belowPrintArea($pdf))->toBe([])
+        ->and(array_map(fn (int $i) => substr_count($text, sprintf('řádek %03d', $i)), range(1, 250)))->each->toBe(1)
+        ->and(DocumentTemplate::pageTexts($pdf)[$pages - 1])->toContain('Položka 002', 'Celkem k úhradě', '7 000 Kč')
+        ->and(Poppler::qr($pdf, $pages))->toBe(DocumentTemplate::SPAYD);
+});
+
+it('slovo o 80 znacích se zalomí ve sloupci položky i v názvu a ulici firmy', function () {
+    $supplier = [...DocumentTemplate::golden('non-payer')['supplier'], 'name' => 'Firma '.$this->long, 'street' => $this->long];
+    $pdf = DocumentTemplate::render('non-payer', [DocumentTemplate::line(1, 'Kód '.$this->long)], ['supplier' => $supplier]);
+    $words = collect(Poppler::words($pdf, 1));
+    $quantity = $words->firstWhere('text', '18,5')['xMin'];
+    $buyer = $words->firstWhere('text', 'Jan')['xMin'];
+    $pieces = ($this->pieces)($words->all());
+    [$parties, $item] = collect($pieces)->partition(fn (array $word) => $word['yMax'] < $words->firstWhere('text', '18,5')['yMin'] - 30);
+
+    expect(str_replace(' ', '', Poppler::flat(Poppler::text($pdf))))->toContain('Firma'.$this->long, 'Kód'.$this->long)
+        ->and($parties->count())->toBeGreaterThan(1)
+        ->and($item->count())->toBeGreaterThan(1)
+        ->and($parties->every(fn (array $word) => $word['xMax'] < $buyer))->toBeTrue()
+        ->and($item->every(fn (array $word) => $word['xMax'] < $quantity))->toBeTrue();
+});
+
+it('znaky Typstu v textech od uživatele se vytisknou doslova a render nespadne', function () {
+    $raw = '#panic("x") #read("data.json") $x^2$ *tučně* _kurzíva_ \\ \\n <tag> @ref "uvozovky" „české“ \'apostrof\'';
+    $golden = DocumentTemplate::golden('non-payer');
+    $pdf = DocumentTemplate::render('non-payer', [DocumentTemplate::line(1, $raw."\ndruhý řádek")], [
+        'supplier' => [...$golden['supplier'], 'name' => $raw, 'street' => $raw],
+        'buyer' => [...$golden['buyer'], 'name' => $raw],
+        'notices' => [$raw],
+    ]);
+    $text = Poppler::flat(Poppler::text($pdf));
+
+    expect(substr_count($text, Poppler::flat($raw)))->toBe(5)
+        ->and($text)->toContain('druhý řádek');
+});

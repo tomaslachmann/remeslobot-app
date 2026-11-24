@@ -1,10 +1,8 @@
 // Konec dokladu pod poslední položkou: rekapitulace DPH, součty a blok platby (design sekce 19).
 // Celé je to `tail` tabulky položek, takže se nikdy nerozdělí a přejde na další stranu i s poslední
-// položkou. Bloky řídí data, ne druh dokladu:
+// položkou (zlomí se jen obsah vyšší než strana). Bloky řídí data, ne druh dokladu:
 // - rekapitulace jen když je (plátce, #1449);
-// - základ a DPH v součtech jen když má doklad aspoň jeden řádek s daní; doklad jen s § 92e nebo
-//   jen s osvobozeným plněním „DPH 0 Kč“ netiskne (koordinátor z review #1456);
-// - zaokrouhlení hotovosti jen když je.
+// - řádky součtů jen ty, které data mají (`PrintedLines::sums()` rozhoduje, co se tiskne).
 #import "../parts/theme.typ": *
 #import "payment.typ": payment
 
@@ -29,11 +27,10 @@
 }
 
 #let sums-table(data) = {
-  let taxed = data.recap.any(row => row.vat != none)
   let rows = (
-    ("Základ daně", if taxed { data.sums.base }),
-    ("DPH", if taxed { data.sums.vat }),
-    ("Celkem", if data.sums.cash_rounding != none or taxed { data.sums.total }),
+    ("Základ daně", data.sums.base),
+    ("DPH", data.sums.vat),
+    ("Celkem", data.sums.total),
     ("Zaokrouhlení", data.sums.cash_rounding),
   ).filter(((label, value)) => value != none)
   if rows.len() > 0 {

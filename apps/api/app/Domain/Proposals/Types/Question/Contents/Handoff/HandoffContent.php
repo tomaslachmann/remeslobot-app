@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\Handoff;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Documents\Totals\SpokenPercent;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
@@ -170,16 +171,8 @@ final readonly class HandoffContent extends QuestionContentModule
         /** @var list<array{discount_bp: int, payable: int, currency: string, tax_note: string}> $options validate() hlídá tvar */
         $options = $payload[self::DISCOUNT_OPTIONS] ?? [];
 
-        return array_map(fn (array $option): string => ($option['discount_bp'] === 0 ? 'Bez slevy' : 'Po slevě '.self::percent($option['discount_bp']))
+        return array_map(fn (array $option): string => ($option['discount_bp'] === 0 ? 'Bez slevy' : 'Po slevě '.SpokenPercent::of($option['discount_bp']))
             .': '.SpokenAmount::of($option['payable'], $option['currency']).($option['tax_note'] === '' ? '' : ' '.$option['tax_note']), $options);
-    }
-
-    /** Procenta ze setin procenta: „10 %“, „12,5 %“. */
-    private static function percent(int $basisPoints): string
-    {
-        $hundredths = $basisPoints % 100;
-
-        return intdiv($basisPoints, 100).($hundredths === 0 ? '' : ','.rtrim(sprintf('%02d', $hundredths), '0')).' %';
     }
 
     /**

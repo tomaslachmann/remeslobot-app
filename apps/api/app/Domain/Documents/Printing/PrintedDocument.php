@@ -45,7 +45,7 @@ final class PrintedDocument
         $supplier = $document->supplier_snapshot ?? [];
         $vatPayer = is_bool($supplier['vat_payer'] ?? null) ? $supplier['vat_payer'] : throw new LogicException('Snímek dodavatele nemá údaj o plátci DPH.');
         $payment = IssuedPayment::of($document);
-        $bankDetails = $payment->method->printsBankDetails();
+        $toAccount = $payment->method->paysToAccount();
         $printed = new PrintedLines($document->totals, $payment->currency, $vatPayer);
         /** @var list<stdClass> $lines */
         $lines = DB::table('document_lines')->where('document_id', $document->id)->orderBy('position')
@@ -71,8 +71,8 @@ final class PrintedDocument
             ],
             'payment' => [
                 'method' => $payment->method->printedName(),
-                'account' => $bankDetails ? $payment->account?->formatted() : null,
-                'variable_symbol' => $bankDetails ? $payment->variableSymbol : null,
+                'account' => $toAccount ? $payment->account?->formatted() : null,
+                'variable_symbol' => $toAccount ? $payment->variableSymbol : null,
                 'payable' => Typeset::number(SpokenAmount::of($payment->payable, $payment->currency)),
             ],
             'lines' => $printed->lines($lines),

@@ -42,8 +42,12 @@ enum PaymentMethod: string
         return $payable % $unit === 0 && abs(ExactAmount::subtract($payable, $total)) < $unit;
     }
 
-    /** Jestli doklad dostane QR platbu: hotovost ne (rozhodnutí zakladatele 22. 11. 2026, #271). */
-    public function hasPaymentQr(): bool
+    /**
+     * Platí se převodem na účet: doklad pak nese QR platbu, číslo účtu a variabilní symbol. Hotovost nic z toho,
+     * ani když má snímek výchozí účet firmy; tiskne se jen „hotově“ (zakladatel 22. 11. 2026 v #271 a 24. 11. 2026
+     * v #1449). Jedno pravidlo pro QR i tisk, aby se nerozešly.
+     */
+    public function paysToAccount(): bool
     {
         return match ($this) {
             self::Cash => false,
@@ -57,18 +61,6 @@ enum PaymentMethod: string
         return match ($this) {
             self::Cash => 'hotově',
             self::Cashless => 'převodem',
-        };
-    }
-
-    /**
-     * Jestli tištěný doklad uvede číslo účtu a variabilní symbol: hotovost ne, i když má ve snímku výchozí účet
-     * firmy; tiskne se jen „hotově“ (zakladatel 24. 11. 2026, #1449).
-     */
-    public function printsBankDetails(): bool
-    {
-        return match ($this) {
-            self::Cash => false,
-            self::Cashless => true,
         };
     }
 

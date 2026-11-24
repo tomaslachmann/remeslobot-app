@@ -121,10 +121,12 @@ it('odhad velikosti počítá i typ navíc v poli; klíčová slova, která odha
     $keywords = fn (bool $strict) => SchemaBudget::of([strictTool('a', [
         'text' => ['type' => 'string', 'maxLength' => 10, 'format' => 'date-time'],
         'list' => ['type' => 'array', 'minItems' => 1, 'items' => ['type' => 'string', 'pattern' => '^a$']],
+        'number' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 10, 'multipleOf' => 2],
+        'exclusive' => ['type' => 'integer', 'exclusiveMinimum' => 0, 'exclusiveMaximum' => 11],
     ], strict: $strict)]);
 
     expect($nullable->schemaSize - $plain->schemaSize)->toBe(1)
-        ->and($keywords(true)->violations())->toBe(['4 klíčových slov mimo odhad velikosti (maxLength, minLength, minItems, maxItems, pattern, format), nejvýš 0'])
+        ->and($keywords(true)->violations())->toBe(['9 klíčových slov mimo odhad velikosti (maxLength, minLength, minItems, maxItems, pattern, format, minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf), nejvýš 0'])
         ->and($keywords(false)->violations())->toBe([]);
 });
 

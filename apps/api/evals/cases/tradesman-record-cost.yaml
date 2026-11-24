@@ -1,0 +1,25 @@
+id: tradesman-record-cost
+kind: turn
+description: Řemeslník zadá cestovní náklad k zakázce větou. Bára ho zapíše a zeptá se na doklad.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Koupelna u Nováka}
+  tradesman_messages:
+    - Přidej náklady za cestu k Novákovi 2000 Kč.
+trajectory:
+  calls:
+    - {tool: record_cost, input: {job_id: {fixture: jobs.0}, overhead: false, total: 200000, currency: CZK}}
+  forbidden: [read_receipt, clarify_cost]
+outcome:
+  last_message:
+    exists: false
+  database:
+    - {table: costs, count: 1}
+    - {table: costs, where: {origin: spoken, file_id: null, total: 200000, currency: CZK}, count: 1}
+  judge:
+    - Bára potvrdila zapsání 2 000 Kč za cestu k zakázce u Nováka a zeptala se jen na doklad.

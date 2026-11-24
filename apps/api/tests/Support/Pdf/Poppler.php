@@ -2,6 +2,8 @@
 
 namespace Tests\Support\Pdf;
 
+use chillerlan\QRCode\QRCode;
+use chillerlan\QRCode\QRCodeException;
 use Illuminate\Support\Facades\File;
 use Tests\Support\BoundedProcess;
 
@@ -32,7 +34,7 @@ final class Poppler
     {
         $range = $from === null ? [] : ['-f', (string) $from, '-l', (string) ($to ?? $from)];
 
-        return self::run($pdf, 'pdftotext', '-layout', ...$range);
+        return self::run($pdf, 'pdftotext', ...$range);
     }
 
     public static function pages(string $pdf): int
@@ -44,6 +46,22 @@ final class Poppler
     public static function grayscale(string $pdf, int $page, int $dpi = 200): string
     {
         return self::run($pdf, 'pdftoppm', '-gray', '-r', (string) $dpi, '-f', (string) $page, '-l', (string) $page, '-singlefile');
+    }
+
+    /** Obsah QR kódu na straně `$page`, nebo `null`, když tam žádný není. */
+    public static function qr(string $pdf, int $page): ?string
+    {
+        try {
+            return (string) (new QRCode)->readFromSource(new PgmLuminanceSource(self::grayscale($pdf, $page, 150)));
+        } catch (QRCodeException) {
+            return null;
+        }
+    }
+
+    /** Text bez rozdílu mezer a zalomení řádků (i nezlomitelných), aby šlo hledat zalomený text. */
+    public static function flat(string $text): string
+    {
+        return trim((string) preg_replace('/[\s\x{00A0}]+/u', ' ', $text));
     }
 
     /** @return list<string> */

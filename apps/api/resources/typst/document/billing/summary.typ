@@ -37,13 +37,14 @@
     ("Zaokrouhlení", data.sums.cash_rounding),
   ).filter(((label, value)) => value != none)
   if rows.len() > 0 {
-    align(right, block(width: 220pt, {
+    align(right, block(width: 200pt, {
       set text(size: 10.5pt)
       for (label, value) in rows {
         fact(label, value)
-        v(4pt, weak: true)
+        v(5pt, weak: true)
       }
     }))
+    v(10pt, weak: true)
   }
 }
 
@@ -53,7 +54,5 @@
     recap-table(data.recap)
     v(12pt)
   }
-  sums-table(data)
-  v(16pt)
-  payment(data)
+  payment(data, sums: sums-table(data))
 }

@@ -6,6 +6,7 @@ use chillerlan\QRCode\Common\EccLevel;
 use chillerlan\QRCode\Output\QRMarkupSVG;
 use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
+use LogicException;
 
 /**
  * Obrázek QR Platby pro PDF dokladu (#1450): SVG z řetězce {@see Spayd} (knihovna chillerlan/php-qrcode,
@@ -29,6 +30,8 @@ final class QrImage
             'connectPaths' => true,
         ]);
 
-        return (new QRCode($options))->render($spayd);
+        $svg = (new QRCode($options))->render($spayd);
+
+        return is_string($svg) ? $svg : throw new LogicException('Knihovna QR nevrátila SVG jako text.');
     }
 }

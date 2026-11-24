@@ -13,9 +13,9 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HappenedInTurn;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventLog;
@@ -46,7 +46,7 @@ use Illuminate\Support\Str;
  * stropu gramatiky strict schémat: s jednou větví `anyOf` navíc v `reply_customer` Anthropic request zákaznického tahu
  * odmítl ({@see SchemaBudget::MAX_SCHEMA_SIZE}).
  */
-final readonly class AcceptedTimeClaim implements ClaimKind, Free, GuidesRetry, HappenedInTurn
+final readonly class AcceptedTimeClaim implements Free, GuidesRetry, HappenedInTurn, SingleIdClaim
 {
     public const string NAME = 'accepted_time';
 
@@ -61,11 +61,16 @@ final readonly class AcceptedTimeClaim implements ClaimKind, Free, GuidesRetry, 
         return self::NAME;
     }
 
+    public function idKey(): string
+    {
+        return 'appointment_id';
+    }
+
     public function schema(): array
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            'appointment_id' => ['type' => 'string', 'description' => 'appointment_id jednoho ze dvou termínů: z výsledku confirm_offered_time v tomto tahu (termín je domluvený, napiš, že platí), nebo z otázky karty, na kterou tah navazuje, když na ní řemeslník nový čas právě potvrdil (termín ještě domluvený není: jen ho zákazníkovi nabízíš a zeptáš se, jestli se mu hodí). Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve čtvrtek 12. listopadu v 9:00“.'],
+            $this->idKey() => ['type' => 'string', 'description' => 'appointment_id jednoho ze dvou termínů: z výsledku confirm_offered_time v tomto tahu (termín je domluvený, napiš, že platí), nebo z otázky karty, na kterou tah navazuje, když na ní řemeslník nový čas právě potvrdil (termín ještě domluvený není: jen ho zákazníkovi nabízíš a zeptáš se, jestli se mu hodí). Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve čtvrtek 12. listopadu v 9:00“.'],
         ]);
     }
 

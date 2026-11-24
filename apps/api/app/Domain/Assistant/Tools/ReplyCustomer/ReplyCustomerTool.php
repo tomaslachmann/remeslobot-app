@@ -18,7 +18,6 @@ use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\AnswerSchemaTool;
 use App\Domain\Assistant\Tools\CheckedText\CheckedText;
 use App\Domain\Assistant\Tools\Deferral;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyAttempts;
 use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyDraft;
@@ -121,7 +120,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
             'claims' => [
                 'type' => 'array',
                 'description' => 'O co se odpověď opírá. Doptávání žádné tvrzení nepotřebuje, pak pošli prázdný seznam.',
-                'items' => ['anyOf' => array_map(fn (ClaimKind $kind) => $kind->schema(), $this->kinds->side(tradesman: false))],
+                'items' => ['anyOf' => $this->kinds->customerSchemas()],
             ],
         ]), StrictSchema::JSON_FLAGS), strict: true);
     }
@@ -164,7 +163,9 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     {
         $draft = $call->input['text'] ?? null;
 
-        return $this->card($turn, ['text' => $text, 'draft' => is_string($draft) ? $draft : '', 'claims' => ReplyClaims::claims($call)]);
+        $claims = array_map($this->kinds->internalClaim(...), ReplyClaims::claims($call));
+
+        return $this->card($turn, ['text' => $text, 'draft' => is_string($draft) ? $draft : '', 'claims' => $claims]);
     }
 
     public function modes(): array

@@ -63,7 +63,7 @@ final readonly class ReplyClaims implements ApprovedClaims
         return CompanyContext::run($turn->companyId, function () use ($call, $turn, $roomId, $channel): array {
             [$script, $resolved] = $this->resolved(
                 $this->script->for($turn->companyId, RoomCustomer::of($roomId), $channel ?? TurnChannel::of($turn), $turn->startedAt),
-                self::claims($call),
+                array_map($this->kinds->internalClaim(...), self::claims($call)),
             );
 
             return [$script, $this->applying($resolved, $turn)];

@@ -5,8 +5,8 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\Info;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\DatedTopic\DatedTopicClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 
 /**
  * Tvrzení `info` (návrh §2.2): odpověď se opírá o téma scénáře. Je to opora pro kontrolu, ne věta
@@ -16,7 +16,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\DatedTopic\DatedTopicClaim;
  * k #623. Důvod je volba zakladatele 7. 11. 2026 „Bez ceny a termínu sama (Recommended)“. Den řekne
  * Bára tvrzením `dated_topic` ({@see DatedTopicClaim}, #628).
  */
-final readonly class InfoClaim implements ClaimKind, Free
+final readonly class InfoClaim implements Free, SingleIdClaim
 {
     public const string NAME = 'info';
 
@@ -25,11 +25,16 @@ final readonly class InfoClaim implements ClaimKind, Free
         return self::NAME;
     }
 
+    public function idKey(): string
+    {
+        return 'topic_id';
+    }
+
     public function schema(): array
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            'topic_id' => ['type' => 'string', 'description' => 'id tématu ze scénáře (topics), o které se odpověď opírá. V textu to řekni vlastními slovy.'],
+            $this->idKey() => ['type' => 'string', 'description' => 'id tématu ze scénáře (topics), o které se odpověď opírá. V textu to řekni vlastními slovy.'],
         ]);
     }
 

@@ -74,7 +74,7 @@ final readonly class CheckedText
         $violation = $text->violation();
 
         return $violation === null
-            ? $this->afterCheck($turn, $scope, ['text' => $text->rendered(), 'draft' => $draft, 'claims' => ReplyClaims::claims($call)], $supports, $facts, $call->input['topic'] ?? null)
+            ? $this->afterCheck($turn, $scope, ['text' => $text->rendered(), 'draft' => $draft, 'claims' => array_column($claims, 'claim')], $supports, $facts, $call->input['topic'] ?? null)
             : $scope->attempts->malformed($turn, $violation);
     }
 

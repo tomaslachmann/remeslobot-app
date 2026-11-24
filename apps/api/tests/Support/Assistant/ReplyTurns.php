@@ -32,7 +32,7 @@ final class ReplyTurns
     /** @param  list<array<string, mixed>>  $claims */
     public static function call(string $text, array $claims = [], string $id = 'call_reply'): Reply
     {
-        return Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => $text, 'claims' => $claims], id: $id);
+        return Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => $text, 'claims' => self::modelClaims($claims)], id: $id);
     }
 
     /**
@@ -44,7 +44,37 @@ final class ReplyTurns
      */
     public static function forced(string $text, array $claims = []): Closure
     {
-        return self::forcedOnly(Reply::withText(json_encode(['text' => $text, 'claims' => $claims], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)));
+        return self::forcedOnly(Reply::withText(json_encode(['text' => $text, 'claims' => self::modelClaims($claims)], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)));
+    }
+
+    /**
+     * Fixtures používají interní názvy i v očekáváních uložených zpráv. Model posílá tato ID pod společným klíčem.
+     *
+     * @param  list<array<string, mixed>>  $claims
+     * @return list<array<string, mixed>>
+     */
+    private static function modelClaims(array $claims): array
+    {
+        $idKeys = [
+            'accepted_time' => 'appointment_id',
+            'appointment' => 'appointment_id',
+            'corrects_message' => 'message_id',
+            'dated_topic' => 'topic_id',
+            'info' => 'topic_id',
+            'quote' => 'quote_id',
+            'slot' => 'slot_id',
+        ];
+
+        return array_map(static function (array $claim) use ($idKeys): array {
+            $kind = $claim['kind'] ?? null;
+            $key = is_string($kind) ? ($idKeys[$kind] ?? null) : null;
+            if ($key !== null && array_key_exists($key, $claim)) {
+                $claim['id'] = $claim[$key];
+                unset($claim[$key]);
+            }
+
+            return $claim;
+        }, $claims);
     }
 
     /** Hlídač rozhodne mlčet (`stay_silent`, #1094): tím tah watcher skončí bez dalšího volání modelu. */

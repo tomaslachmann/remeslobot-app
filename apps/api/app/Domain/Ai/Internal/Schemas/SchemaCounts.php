@@ -15,13 +15,13 @@ use stdClass;
  * ({@see SchemaBudget::MAX_SCHEMA_SIZE}): podschémata, hodnoty výčtů a každý typ navíc v `type` jako poli. Popisy ani
  * délka textů se nepočítají. Odhad je kalibrovaný jen na dvou bodech (22. 11. 2026: `main` prošel, `main` + jedna
  * větev `anyOf` ne), proto klíčová slova, která gramatiku nafukují a odhad je nezná (`maxLength`, `minLength`,
- * `minItems`, `maxItems`, `pattern`, `format`), nepočítá: jen hlásí, kolikrát se ve schématu objevila (`unestimated`),
+ * `minItems`, `maxItems`, numerické meze a násobky, `pattern`, `format`), nepočítá: jen hlásí, kolikrát se ve schématu objevila (`unestimated`),
  * a rozpočet je odmítne (review #1389 L4).
  */
 final class SchemaCounts
 {
     /** Klíčová slova, která gramatiku nafukují a odhad velikosti je nezná. */
-    public const array UNESTIMATED = ['maxLength', 'minLength', 'minItems', 'maxItems', 'pattern', 'format'];
+    public const array UNESTIMATED = ['maxLength', 'minLength', 'minItems', 'maxItems', 'pattern', 'format', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf'];
 
     /**
      * @return array{optional: int, unions: int, size: int, unestimated: int}

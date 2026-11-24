@@ -9,8 +9,6 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Company\Company;
-use App\Domain\Company\CompanyRoles;
-use App\Domain\Company\Membership;
 use App\Domain\Costs\CostLookup;
 use App\Domain\Costs\CostOrigin;
 use App\Domain\Costs\Events\CostRecorded;
@@ -43,9 +41,6 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
 
     public const int DESCRIPTION_LIMIT = 200;
 
-    /** @phpstan-ignore property.uninitializedReadonly (Zápis z fotky zachovává původní tvar vstupu kvůli idempotenci.) */
-    public string $description;
-
     /** Největší částka v nejmenší jednotce měny: bezpečné celé číslo v JSON i v mobilu, stejně jako `PriceListItem::MAX_PRICE` a CHECK `costs_amounts_check`. */
     public const int MAX_AMOUNT = 9007199254740991;
 
@@ -62,12 +57,8 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
         public ?string $currency,
         public ?int $vatAmount,
         public array $unclear,
-        ?string $description = null,
-    ) {
-        if ($description !== null) {
-            $this->description = $description;
-        }
-    }
+        public ?string $description = null,
+    ) {}
 
     /**
      * @throws Rejection
@@ -75,15 +66,8 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
      */
     public function handle(ActionContext $context): array
     {
-        $description = isset($this->description) ? trim($this->description) : null;
-        $purchasedOn = $this->purchasedOn;
-        if ($this->origin === CostOrigin::Spoken) {
-            $this->assertSpoken($context, $description);
-            $purchasedOn ??= (string) Company::current()->today();
-        } else {
-            CompanyRoles::requireOwner($context);
-            $this->assertUnclear();
-        }
+        $description = $this->description === null ? null : trim($this->description);
+        $purchasedOn = $this->origin->validatedDate($this, $context, $description);
         $supplier = $this->supplier === null ? null : trim($this->supplier);
         self::assertValues($supplier, $purchasedOn, $this->currency, $this->total, $this->vatAmount, $this->jobId);
         if ($this->origin->requiresFile() && $this->fileId === null) {
@@ -109,49 +93,6 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
     }
 
     /**
-     * Údaje z výslovného pokynu, který má před zápisem určitou částku, měnu a zakázku.
-     *
-     * @throws Rejection
-     */
-    private function assertSpoken(ActionContext $context, ?string $description): void
-    {
-        $actor = $context->actor;
-        if (! $actor->actsForUser() || $actor->id === null || Membership::activeFor($actor->id) === null) {
-            throw new Rejection('user_required', 'Náklad z věty se zapisuje za uživatele téhle firmy.');
-        }
-        if ($this->fileId !== null || $this->vatAmount !== null || $this->unclear !== []) {
-            throw new Rejection('invalid_spoken_cost', 'Náklad z věty se zapisuje bez fotky, DPH a nejasných údajů.');
-        }
-        if ($this->jobId === null || $this->total === null || $this->currency === null) {
-            throw new Rejection('unclear_spoken_cost', 'Nejdřív se zeptej na nejasnou zakázku, částku nebo měnu.');
-        }
-        if ($description === null || $description === '' || mb_strlen($description) > self::DESCRIPTION_LIMIT) {
-            throw new Rejection('invalid_description', 'Krátce popiš náklad podle slov řemeslníka (nejvýš '.self::DESCRIPTION_LIMIT.' znaků).');
-        }
-    }
-
-    /**
-     * Nejasný údaj je prázdný a prázdný údaj je nejasný; jen zakázka smí být prázdná i jasná (režie).
-     *
-     * @throws Rejection
-     */
-    private function assertUnclear(): void
-    {
-        if (array_values(array_unique($this->unclear)) !== $this->unclear || array_diff($this->unclear, self::CLARIFIABLE) !== []) {
-            throw new Rejection('invalid_unclear', 'Nejasné údaje musí být různé kódy ze seznamu.', ['fields' => self::CLARIFIABLE]);
-        }
-        $values = ['supplier' => $this->supplier, 'purchased_on' => $this->purchasedOn, 'total' => $this->total, 'currency' => $this->currency];
-        foreach ($values as $field => $value) {
-            if (($value === null) !== in_array($field, $this->unclear, true)) {
-                throw new Rejection('invalid_unclear', "Údaj `{$field}` je buď vyplněný, nebo nejasný.");
-            }
-        }
-        if ($this->jobId !== null && in_array('job', $this->unclear, true)) {
-            throw new Rejection('invalid_unclear', 'Zakázka je buď vybraná, nebo nejasná.');
-        }
-    }
-
-    /**
      * Meze údajů nákladu pro zápis i upřesnění ({@see ClarifyCost}): stejné kódy a texty odmítnutí na jednom místě.
      * `null` znamená „údaj se nezapisuje“; zakázka musí být ve firmě z kontextu.
      *
@@ -163,9 +104,7 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
         if (! self::acceptsSupplier($supplier)) {
             throw new Rejection('invalid_supplier', 'Dodavatel potřebuje název s písmenem nebo číslicí, nejvýš na '.self::SUPPLIER_LIMIT.' znaků.');
         }
-        if (! self::acceptsDate($purchasedOn, Company::current()->today())) {
-            throw new Rejection('invalid_date', 'Datum nákupu musí být platný den ve tvaru RRRR-MM-DD a nejpozději dnes.');
-        }
+        self::assertDate($purchasedOn);
         if (! self::acceptsCurrency($currency)) {
             throw new Rejection('invalid_currency', 'Měna musí být třípísmenný kód ISO 4217.');
         }
@@ -181,6 +120,14 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
     public static function acceptsSupplier(?string $supplier): bool
     {
         return $supplier === null || (preg_match('/[\p{L}\p{N}]/u', $supplier) === 1 && mb_strlen($supplier) <= self::SUPPLIER_LIMIT);
+    }
+
+    /** @throws Rejection */
+    public static function assertDate(?string $purchasedOn): void
+    {
+        if (! self::acceptsDate($purchasedOn, Company::current()->today())) {
+            throw new Rejection('invalid_date', 'Datum nákupu musí být platný den ve tvaru RRRR-MM-DD a nejpozději dnes.');
+        }
     }
 
     /** Platný den `Y-m-d`, nejpozději dnešek firmy: nákup v budoucnu je špatně přečtené datum. */

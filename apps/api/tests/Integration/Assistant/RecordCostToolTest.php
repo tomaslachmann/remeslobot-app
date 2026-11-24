@@ -1,18 +1,19 @@
 <?php
 
-use App\Domain\Actions\Outcome;
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\SchemaBudget;
+use App\Domain\Ai\StopReason;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-use Tests\Support\Actions\InvocationRows;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -38,6 +39,7 @@ beforeEach(function () {
 
     $this->call = fn (array $input = []): Reply => Reply::withToolCall(RecordCostTool::NAME, [
         'job_id' => $this->scene->jobId,
+        'overhead' => false,
         'total' => 200000,
         'currency' => 'CZK',
         'description' => 'cesta k Novákovi',
@@ -90,7 +92,7 @@ it('uloží náklad bez fotky a v témže tahu vrátí skutečnou částku a pok
         ]]);
 });
 
-it('nejdřív se doptá, teprve další tah s údaji náklad zapíše a odpověď bez dokladu ho nezdvojí', function () {
+it('nejdřív se doptá, teprve další tah s údaji náklad zapíše a Bára přijme odpověď bez dokladu', function () {
     ($this->turn)('Přidej náklady za cestu k Novákovi.', [Reply::withText('Kolik cesta stála?')]);
     expect(CompanyActions::count($this->scene->company, 'costs'))->toBe(0);
 
@@ -111,7 +113,6 @@ it('částka mimo strict schéma se k nástroji nedostane a náklad nevznikne', 
         ->and(CompanyActions::count($this->scene->company, 'costs'))->toBe(0);
 })->with([
     'chybí částka' => [null],
-    'částka je nekladná' => [0],
     'částka není v haléřích' => [20.5],
 ]);
 
@@ -124,11 +125,18 @@ it('neplatný vstup se nezapíše a výsledek vede Báru k opravě', function (a
     [$text, $error] = ReplyTurns::results($model)[0];
     expect(CompanyActions::count($this->scene->company, 'costs'))->toBe(0)
         ->and($error)->toBeTrue()
-        ->and($text)->toStartWith($reason);
+        ->and(mb_strtolower($text))->toContain('náklad se nezapsal')
+        ->and($text)->toContain($reason);
 })->with([
     'měna nemá správný tvar' => [['currency' => 'Kč'], 'Měna musí být'],
     'datum je v budoucnu' => [['purchased_on' => '2099-12-01'], 'Datum nákupu musí být'],
     'prázdný popis' => [['description' => ' '], 'Krátce popiš náklad'],
+    'dlouhý popis' => [['description' => str_repeat('á', 201)], 'Krátce popiš náklad'],
+    'nulová částka' => [['total' => 0], 'Částka musí být'],
+    'záporná částka' => [['total' => -1], 'Částka musí být'],
+    'částka nad mezí' => [['total' => RecordCost::MAX_AMOUNT + 1], 'Částka musí být'],
+    'nejasná zakázka nebo režie' => [['job_id' => null], 'nebo jestli je to režie'],
+    'zakázka i režie' => [['overhead' => true], 'nebo jestli je to režie'],
     'zakázka není vybraná' => [['job_id' => ''], RecordCostTool::NO_JOB],
 ]);
 
@@ -159,28 +167,67 @@ it('opakování zápisu pod stejným klíčem vrátí stejný náklad a jednu ud
         ->and(CompanyActions::events($this->scene->company, 'cost.recorded'))->toHaveCount(1);
 });
 
-it('zopakuje zápis účtenky uložený před přidáním popisu', function () {
-    $actor = $this->scene->tradesman();
-    $input = [
-        'origin' => 'receipt_photo',
-        'fileId' => (string) Str::uuid7(),
-        'jobId' => $this->scene->jobId,
-        'supplier' => 'Hornbach',
-        'purchasedOn' => '2025-11-20',
-        'total' => 200000,
-        'currency' => 'CZK',
-        'vatAmount' => null,
-        'unclear' => [],
-    ];
-    $result = ['cost_id' => (string) Str::uuid7(), 'unclear' => []];
-    $action = new RecordCost(...[...$input, 'origin' => CostOrigin::ReceiptPhoto]);
-    InvocationRows::insert($actor, $action, 'old-receipt', Outcome::Ok, [
-        'input' => json_encode($input, JSON_THROW_ON_ERROR),
-        'result' => json_encode($result, JSON_THROW_ON_ERROR),
+it('strict schéma nákladu se vejde bez neodhadovaných omezení', function () {
+    $tool = app(RecordCostTool::class)->definition();
+
+    expect($tool->strict)->toBeTrue()
+        ->and(SchemaBudget::of([$tool])->violations())->toBe([]);
+});
+
+it('jasná režie nemá zakázku a den nákupu se řídí pásmem firmy', function () {
+    $now = CarbonImmutable::now('UTC')->setTime(23, 30);
+    $this->travelTo($now);
+    Turns::startAt($now);
+
+    ($this->turn)('Přidej náklad 500 Kč za telefon.', [
+        ($this->call)(['job_id' => null, 'overhead' => true, 'total' => 50000, 'description' => 'telefon']),
+        Reply::withText('Přidala jsem 500 Kč za telefon. Máš doklad?'),
     ]);
 
-    $retry = CompanyActions::run($this->scene->company, $action, 'old-receipt', $actor);
+    expect(($this->cost)())->toMatchArray([
+        'job_id' => null, 'total' => 50000, 'purchased_on' => $now->addDay()->toDateString(),
+    ]);
+});
 
-    expect($retry->ok())->toBeTrue()
-        ->and($retry->data)->toEqual($result);
+it('dva pokyny nástroje z jedné zprávy se zapíší jednou, samostatná zpráva se zapíše zvlášť', function () {
+    $call = ($this->call)();
+    $duplicate = ($this->call)();
+    $model = ($this->turn)('Přidej cestu za 2 000 Kč.', [
+        new Reply([...$call->content, ...$duplicate->content], StopReason::ToolCall, $call->usage),
+        ($this->call)(['description' => 'cestovní výdaj']),
+        Reply::withText('Přidala jsem 2 000 Kč. Máš doklad?'),
+    ]);
+
+    expect(CompanyActions::count($this->scene->company, 'costs'))->toBe(1)
+        ->and(CompanyActions::events($this->scene->company, 'cost.recorded'))->toHaveCount(1)
+        ->and(array_column(ReplyTurns::results($model), 0)[1])->toContain('Nic nového se nezapsalo.')
+        ->and(array_column(ReplyTurns::results($model), 0)[2])->toContain('Nic nového se nezapsalo.');
+
+    ($this->turn)('Přidej další stejnou cestu za 2 000 Kč.', [($this->call)(), Reply::withText('Přidáno.')]);
+    expect(CompanyActions::count($this->scene->company, 'costs'))->toBe(2);
+});
+
+it('opravitelný popis nebo datum neobsadí klíč nákladu', function () {
+    ($this->turn)('Přidej cestu za 2 000 Kč.', [
+        ($this->call)(['description' => ' ']),
+        ($this->call)(['purchased_on' => '2099-12-01']),
+        ($this->call)(),
+        Reply::withText('Přidala jsem 2 000 Kč. Máš doklad?'),
+    ]);
+
+    expect(CompanyActions::count($this->scene->company, 'costs'))->toBe(1);
+});
+
+it('akce za systém nebo s údaji určenými jen pro účtenku zápis odmítne', function () {
+    $company = $this->scene->company;
+    $system = CompanyActions::run($company, new RecordCost(
+        CostOrigin::Spoken, null, null, null, null, 200000, 'CZK', null, [], 'cesta',
+    ), actor: Actor::system($company->id));
+    $receiptFields = CompanyActions::run($company, new RecordCost(
+        CostOrigin::Spoken, null, null, 'Hornbach', null, 200000, 'CZK', 2100, [], 'materiál',
+    ), actor: $this->scene->tradesman());
+
+    expect($system->rejectionCode('unknown'))->toBe('user_required')
+        ->and($receiptFields->rejectionCode('unknown'))->toBe('invalid_spoken_cost')
+        ->and(CompanyActions::count($company, 'costs'))->toBe(0);
 });

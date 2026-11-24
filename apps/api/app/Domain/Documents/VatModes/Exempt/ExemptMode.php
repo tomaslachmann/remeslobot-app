@@ -16,4 +16,10 @@ final class ExemptMode extends UntaxedMode
     {
         return 'exempt';
     }
+
+    /** Popis režimu na tištěném dokladu; údaj o osvobození podle § 29 odst. 2 písm. a je TODO(#487) výš. */
+    public function printedLabel(): string
+    {
+        return 'osvobozeno od DPH';
+    }
 }

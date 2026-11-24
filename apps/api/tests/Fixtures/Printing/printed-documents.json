@@ -1,0 +1,372 @@
+{
+    "non-payer": {
+        "title": "Faktura",
+        "subtitle": "daňový doklad není · neplátce DPH",
+        "number": "2026000001",
+        "supplier": {
+            "name": "Hájek podlahy",
+            "street": "Dlouhá 12",
+            "city": "110\u00a000 Praha",
+            "country": null,
+            "ico": "12345678",
+            "dic": null,
+            "vat_status": "Není plátce DPH",
+            "registry": null
+        },
+        "buyer": {
+            "name": "Jan Novák",
+            "street": "Okružní 5",
+            "city": "602\u00a000 Brno",
+            "country": null,
+            "ico": null,
+            "dic": null
+        },
+        "dates": {
+            "issued": "5.\u00a011.\u00a02026",
+            "taxable": "5.\u00a011.\u00a02026",
+            "due": "19.\u00a011.\u00a02026"
+        },
+        "payment": {
+            "method": "převodem",
+            "account": "19-2000145399/0800",
+            "variable_symbol": "2026000001",
+            "payable": "7\u00a0000\u00a0Kč"
+        },
+        "lines": [
+            {
+                "name": "Pokládka vinylu",
+                "quantity": "20",
+                "unit": "m²",
+                "unit_price": "350",
+                "unit_price_net": null,
+                "vat_rate": null,
+                "amount": "7\u00a0000",
+                "base": null,
+                "vat": null,
+                "total": "7\u00a0000"
+            }
+        ],
+        "recap": [],
+        "sums": {
+            "base": null,
+            "vat": null,
+            "total": "7\u00a0000\u00a0Kč",
+            "cash_rounding": null,
+            "payable": "7\u00a0000\u00a0Kč"
+        },
+        "notices": [
+            "Dodavatel není plátcem DPH."
+        ]
+    },
+    "cash": {
+        "title": "Faktura",
+        "subtitle": "daňový doklad není · neplátce DPH",
+        "number": "2026000001",
+        "supplier": {
+            "name": "Hájek podlahy",
+            "street": "Dlouhá 12",
+            "city": "110\u00a000 Praha",
+            "country": null,
+            "ico": "12345678",
+            "dic": null,
+            "vat_status": "Není plátce DPH",
+            "registry": null
+        },
+        "buyer": {
+            "name": "Jan Novák",
+            "street": "Okružní 5",
+            "city": "602\u00a000 Brno",
+            "country": null,
+            "ico": null,
+            "dic": null
+        },
+        "dates": {
+            "issued": "5.\u00a011.\u00a02026",
+            "taxable": "5.\u00a011.\u00a02026",
+            "due": "19.\u00a011.\u00a02026"
+        },
+        "payment": {
+            "method": "hotově",
+            "account": null,
+            "variable_symbol": null,
+            "payable": "15\u00a0130\u00a0Kč"
+        },
+        "lines": [
+            {
+                "name": "Pokládka podlahy paušálem",
+                "quantity": "1",
+                "unit": "paušál",
+                "unit_price": "15\u00a0130,40",
+                "unit_price_net": null,
+                "vat_rate": null,
+                "amount": "15\u00a0130,40",
+                "base": null,
+                "vat": null,
+                "total": "15\u00a0130,40"
+            }
+        ],
+        "recap": [],
+        "sums": {
+            "base": null,
+            "vat": null,
+            "total": "15\u00a0130,40\u00a0Kč",
+            "cash_rounding": "\u22120,40\u00a0Kč",
+            "payable": "15\u00a0130\u00a0Kč"
+        },
+        "notices": [
+            "Dodavatel není plátcem DPH."
+        ]
+    },
+    "payer-net-split": {
+        "title": "Faktura – daňový doklad",
+        "subtitle": null,
+        "number": "2026000001",
+        "supplier": {
+            "name": "Hájek podlahy",
+            "street": "Dlouhá 12",
+            "city": "110\u00a000 Praha",
+            "country": null,
+            "ico": "12345678",
+            "dic": "CZ12345678",
+            "vat_status": null,
+            "registry": null
+        },
+        "buyer": {
+            "name": "Stavby Lipová s.r.o.",
+            "street": "Lipová 1522/53a",
+            "city": "500\u00a002 Hradec Králové",
+            "country": null,
+            "ico": "08812349",
+            "dic": "CZ08812349"
+        },
+        "dates": {
+            "issued": "5.\u00a011.\u00a02026",
+            "taxable": "5.\u00a011.\u00a02026",
+            "due": "19.\u00a011.\u00a02026"
+        },
+        "payment": {
+            "method": "převodem",
+            "account": "19-2000145399/0800",
+            "variable_symbol": "2026000001",
+            "payable": "8\u00a0423,45\u00a0Kč"
+        },
+        "lines": [
+            {
+                "name": "Pokládka vinylu",
+                "quantity": "12,5",
+                "unit": "m²",
+                "unit_price": "249",
+                "unit_price_net": "249",
+                "vat_rate": "21\u00a0%",
+                "amount": "3\u00a0112,50",
+                "base": "3\u00a0112,50",
+                "vat": "653,62",
+                "total": "3\u00a0766,12"
+            },
+            {
+                "name": "Broušení parket",
+                "quantity": "18",
+                "unit": "m²",
+                "unit_price": "150,10",
+                "unit_price_net": "150,10",
+                "vat_rate": "12\u00a0%",
+                "amount": "2\u00a0701,80",
+                "base": "2\u00a0701,80",
+                "vat": "324,21",
+                "total": "3\u00a0026,01"
+            },
+            {
+                "name": "Lišty",
+                "quantity": "15",
+                "unit": "m",
+                "unit_price": "42,30",
+                "unit_price_net": "42,30",
+                "vat_rate": "21\u00a0%",
+                "amount": "634,50",
+                "base": "634,50",
+                "vat": "133,25",
+                "total": "767,75"
+            },
+            {
+                "name": "Lak na parkety",
+                "quantity": "8",
+                "unit": "l",
+                "unit_price": "90,10",
+                "unit_price_net": "90,10",
+                "vat_rate": "12\u00a0%",
+                "amount": "720,80",
+                "base": "720,80",
+                "vat": "86,50",
+                "total": "807,30"
+            },
+            {
+                "name": "Doprava",
+                "quantity": "2,5",
+                "unit": "km",
+                "unit_price": "18,60",
+                "unit_price_net": "18,60",
+                "vat_rate": "21\u00a0%",
+                "amount": "46,50",
+                "base": "46,50",
+                "vat": "9,77",
+                "total": "56,27"
+            }
+        ],
+        "recap": [
+            {
+                "label": null,
+                "vat_rate": "21\u00a0%",
+                "base": "3\u00a0793,50",
+                "vat": "796,64",
+                "total": "4\u00a0590,14"
+            },
+            {
+                "label": null,
+                "vat_rate": "12\u00a0%",
+                "base": "3\u00a0422,60",
+                "vat": "410,71",
+                "total": "3\u00a0833,31"
+            }
+        ],
+        "sums": {
+            "base": "7\u00a0216,10\u00a0Kč",
+            "vat": "1\u00a0207,35\u00a0Kč",
+            "total": "8\u00a0423,45\u00a0Kč",
+            "cash_rounding": null,
+            "payable": "8\u00a0423,45\u00a0Kč"
+        },
+        "notices": []
+    },
+    "payer-gross": {
+        "title": "Faktura – daňový doklad",
+        "subtitle": null,
+        "number": "2026000001",
+        "supplier": {
+            "name": "Hájek podlahy",
+            "street": "Dlouhá 12",
+            "city": "110\u00a000 Praha",
+            "country": null,
+            "ico": "12345678",
+            "dic": "CZ12345678",
+            "vat_status": null,
+            "registry": null
+        },
+        "buyer": {
+            "name": "Stavby Lipová s.r.o.",
+            "street": "Lipová 1522/53a",
+            "city": "500\u00a002 Hradec Králové",
+            "country": null,
+            "ico": "08812349",
+            "dic": "CZ08812349"
+        },
+        "dates": {
+            "issued": "5.\u00a011.\u00a02026",
+            "taxable": "5.\u00a011.\u00a02026",
+            "due": "19.\u00a011.\u00a02026"
+        },
+        "payment": {
+            "method": "převodem",
+            "account": "19-2000145399/0800",
+            "variable_symbol": "2026000001",
+            "payable": "8\u00a0000\u00a0Kč"
+        },
+        "lines": [
+            {
+                "name": "Pokládka vinylu",
+                "quantity": "20",
+                "unit": "m²",
+                "unit_price": "400",
+                "unit_price_net": "330,58",
+                "vat_rate": "21\u00a0%",
+                "amount": "8\u00a0000",
+                "base": "6\u00a0611,57",
+                "vat": "1\u00a0388,43",
+                "total": "8\u00a0000"
+            }
+        ],
+        "recap": [
+            {
+                "label": null,
+                "vat_rate": "21\u00a0%",
+                "base": "6\u00a0611,57",
+                "vat": "1\u00a0388,43",
+                "total": "8\u00a0000"
+            }
+        ],
+        "sums": {
+            "base": "6\u00a0611,57\u00a0Kč",
+            "vat": "1\u00a0388,43\u00a0Kč",
+            "total": "8\u00a0000\u00a0Kč",
+            "cash_rounding": null,
+            "payable": "8\u00a0000\u00a0Kč"
+        },
+        "notices": []
+    },
+    "reverse-charge-92e": {
+        "title": "Faktura – daňový doklad",
+        "subtitle": null,
+        "number": "2026000001",
+        "supplier": {
+            "name": "Hájek podlahy",
+            "street": "Dlouhá 12",
+            "city": "110\u00a000 Praha",
+            "country": null,
+            "ico": "12345678",
+            "dic": "CZ12345678",
+            "vat_status": null,
+            "registry": null
+        },
+        "buyer": {
+            "name": "Stavby Lipová s.r.o.",
+            "street": "Lipová 1522/53a",
+            "city": "500\u00a002 Hradec Králové",
+            "country": null,
+            "ico": "08812349",
+            "dic": "CZ08812349"
+        },
+        "dates": {
+            "issued": "5.\u00a011.\u00a02026",
+            "taxable": "5.\u00a011.\u00a02026",
+            "due": "19.\u00a011.\u00a02026"
+        },
+        "payment": {
+            "method": "převodem",
+            "account": "19-2000145399/0800",
+            "variable_symbol": "2026000001",
+            "payable": "7\u00a0000\u00a0Kč"
+        },
+        "lines": [
+            {
+                "name": "Pokládka vinylu",
+                "quantity": "20",
+                "unit": "m²",
+                "unit_price": "350",
+                "unit_price_net": "350",
+                "vat_rate": null,
+                "amount": "7\u00a0000",
+                "base": "7\u00a0000",
+                "vat": null,
+                "total": "7\u00a0000"
+            }
+        ],
+        "recap": [
+            {
+                "label": "přenesená daňová povinnost",
+                "vat_rate": null,
+                "base": "7\u00a0000",
+                "vat": null,
+                "total": "7\u00a0000"
+            }
+        ],
+        "sums": {
+            "base": "7\u00a0000\u00a0Kč",
+            "vat": "0\u00a0Kč",
+            "total": "7\u00a0000\u00a0Kč",
+            "cash_rounding": null,
+            "payable": "7\u00a0000\u00a0Kč"
+        },
+        "notices": [
+            "Daň odvede zákazník (přenesení daňové povinnosti podle § 92e zákona o DPH)."
+        ]
+    }
+}

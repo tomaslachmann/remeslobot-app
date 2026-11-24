@@ -29,6 +29,12 @@ interface DocumentType extends Named
      */
     public function payableFits(int $total, int $payable, PaymentMethod $method): bool;
 
+    /**
+     * Titul tištěného dokladu (#1449, design sekce 19). U plátce DPH je doklad daňový a titul to říká; u neplátce
+     * je titul jen jméno dokladu a daňový charakter vyvrací poznámka neplátce v tisku.
+     */
+    public function printedTitle(bool $vatPayer): string;
+
     /** Kód typu dokladu `DocumentType` v ISDOC 6.0.2 (1 faktura, 2 dobropis…). */
     public function isdocCode(): int;
 

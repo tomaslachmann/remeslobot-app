@@ -51,6 +51,27 @@ enum PaymentMethod: string
         };
     }
 
+    /** Způsob úhrady na tištěném dokladu (#1449, design sekce 19: „Způsob úhrady převodem“). */
+    public function printedName(): string
+    {
+        return match ($this) {
+            self::Cash => 'hotově',
+            self::Cashless => 'převodem',
+        };
+    }
+
+    /**
+     * Jestli tištěný doklad uvede číslo účtu a variabilní symbol: hotovost ne, i když má ve snímku výchozí účet
+     * firmy; tiskne se jen „hotově“ (zakladatel 24. 11. 2026, #1449).
+     */
+    public function printsBankDetails(): bool
+    {
+        return match ($this) {
+            self::Cash => false,
+            self::Cashless => true,
+        };
+    }
+
     /** Kód způsobu úhrady `PaymentMeansCode` v ISDOC 6.0.2: 10 v hotovosti, 42 převodem na účet. */
     public function isdocCode(): int
     {

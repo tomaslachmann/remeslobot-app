@@ -48,6 +48,12 @@ final readonly class InvoiceType implements DocumentType
         return $payable === ExactAmount::roundToMultiple($total, $method->roundingUnit());
     }
 
+    /** „Faktura – daňový doklad“ u plátce, jinak „Faktura“. */
+    public function printedTitle(bool $vatPayer): string
+    {
+        return $vatPayer ? 'Faktura – daňový doklad' : 'Faktura';
+    }
+
     /** 1: faktura, daňový doklad. */
     public function isdocCode(): int
     {

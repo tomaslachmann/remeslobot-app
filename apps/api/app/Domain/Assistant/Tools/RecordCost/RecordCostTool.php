@@ -17,6 +17,7 @@ use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
 use App\Domain\Documents\Totals\SpokenAmount;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Arr;
 
 /** Náklad z výslovného pokynu v rozhovoru řemeslníka (#1460). */
 final readonly class RecordCostTool implements TurnTool
@@ -101,11 +102,12 @@ final readonly class RecordCostTool implements TurnTool
 
         return ToolOutcome::fromAction($result, sprintf(
             'Náklad je zapsaný (cost_id %s), částka %s. Řekni zapsanou částku a zeptej se jen na doklad, pokud řemeslník už neřekl, že ho nemá.',
-            $result->data['cost_id'],
+            Arr::string($result->data, 'cost_id'),
             SpokenAmount::of($total, $currency),
         ));
     }
 
+    /** @param  array<string, mixed>  $input */
     private static function text(array $input, string $key): ?string
     {
         return is_string($input[$key] ?? null) ? $input[$key] : null;

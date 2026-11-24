@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Outcome;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
@@ -10,6 +11,8 @@ use App\Domain\Costs\CostOrigin;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\Support\Actions\InvocationRows;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -154,4 +157,30 @@ it('opakování zápisu pod stejným klíčem vrátí stejný náklad a jednu ud
         ->and($retry->data)->toBe($first->data)
         ->and(CompanyActions::count($this->scene->company, 'costs'))->toBe(1)
         ->and(CompanyActions::events($this->scene->company, 'cost.recorded'))->toHaveCount(1);
+});
+
+it('zopakuje zápis účtenky uložený před přidáním popisu', function () {
+    $actor = $this->scene->tradesman();
+    $input = [
+        'origin' => 'receipt_photo',
+        'fileId' => (string) Str::uuid7(),
+        'jobId' => $this->scene->jobId,
+        'supplier' => 'Hornbach',
+        'purchasedOn' => '2025-11-20',
+        'total' => 200000,
+        'currency' => 'CZK',
+        'vatAmount' => null,
+        'unclear' => [],
+    ];
+    $result = ['cost_id' => (string) Str::uuid7(), 'unclear' => []];
+    $action = new RecordCost(...[...$input, 'origin' => CostOrigin::ReceiptPhoto]);
+    InvocationRows::insert($actor, $action, 'old-receipt', Outcome::Ok, [
+        'input' => json_encode($input, JSON_THROW_ON_ERROR),
+        'result' => json_encode($result, JSON_THROW_ON_ERROR),
+    ]);
+
+    $retry = CompanyActions::run($this->scene->company, $action, 'old-receipt', $actor);
+
+    expect($retry->ok())->toBeTrue()
+        ->and($retry->data)->toEqual($result);
 });

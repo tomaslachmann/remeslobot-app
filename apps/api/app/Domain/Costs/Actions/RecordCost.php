@@ -43,7 +43,7 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
 
     public const int DESCRIPTION_LIMIT = 200;
 
-    // Bez popisu se tato vlastnost nesmí dostat do klíče pro porovnání vstupu starých zápisů účtenek.
+    /** @phpstan-ignore property.uninitializedReadonly (Zápis z fotky zachovává původní tvar vstupu kvůli idempotenci.) */
     public string $description;
 
     /** Největší částka v nejmenší jednotce měny: bezpečné celé číslo v JSON i v mobilu, stejně jako `PriceListItem::MAX_PRICE` a CHECK `costs_amounts_check`. */
@@ -108,7 +108,11 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
         return ['cost_id' => $id, 'unclear' => $this->unclear];
     }
 
-    /** Údaje z výslovného pokynu, který má před zápisem určitou částku, měnu a zakázku. */
+    /**
+     * Údaje z výslovného pokynu, který má před zápisem určitou částku, měnu a zakázku.
+     *
+     * @throws Rejection
+     */
     private function assertSpoken(ActionContext $context, ?string $description): void
     {
         $actor = $context->actor;

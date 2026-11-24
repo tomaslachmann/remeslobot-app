@@ -2,6 +2,7 @@
 
 namespace App\Domain\Documents\Printing;
 
+use App\Domain\Documents\Corrections\CorrectedDocument;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Isdoc\IsdocWriter;
 use App\Domain\Documents\Payment\IssuedPayment;
@@ -33,7 +34,7 @@ final class PrintedDocument
     public const string NON_PAYER_NOTICE = 'Dodavatel není plátcem DPH.';
 
     /**
-     * @return array{title: string, subtitle: string|null, number: string, supplier: array<string, mixed>, buyer: array<string, mixed>, dates: array{issued: string, taxable: string, due: string}, payment: array{method: string, account: string|null, variable_symbol: string|null, payable: string}, lines: list<array<string, string|null>>, recap: list<array<string, string|null>>, sums: array<string, string|null>, notices: list<string>}
+     * @return array{title: string, subtitle: string|null, number: string, supplier: array<string, mixed>, buyer: array<string, mixed>, dates: array{issued: string, taxable: string, due: string}, payment: array{method: string, account: string|null, variable_symbol: string|null, payable: string, label: string}, lines: list<array<string, string|null>>, recap: list<array<string, string|null>>, sums: array<string, string|null>, notices: list<string>, correction: array{reference: string, reason: string}|null}
      *
      * @throws LogicException když doklad není vystavený nebo má poškozený snímek (i bez údaje o plátci DPH)
      */
@@ -45,16 +46,16 @@ final class PrintedDocument
         $supplier = $document->supplier_snapshot ?? [];
         $vatPayer = is_bool($supplier['vat_payer'] ?? null) ? $supplier['vat_payer'] : throw new LogicException('Snímek dodavatele nemá údaj o plátci DPH.');
         $payment = IssuedPayment::of($document);
-        $toAccount = $payment->method->paysToAccount();
+        $type = app(DocumentTypes::class)->get($document->doc_type);
+        $toAccount = $payment->paysToSupplierAccount();
         $printed = new PrintedLines($document->totals, $payment->currency, $vatPayer);
         /** @var list<stdClass> $lines */
         $lines = DB::table('document_lines')->where('document_id', $document->id)->orderBy('position')
             ->get(['position', 'name', 'quantity', 'unit', 'unit_price', 'vat_mode'])->all();
         $notices = $document->totals['notices'] ?? [];
 
-        // TODO(#1451): blok dobropisu s číslem opravované faktury a důvodem opravy (§ 45 ZDPH).
         return [
-            'title' => app(DocumentTypes::class)->get($document->doc_type)->printedTitle($vatPayer),
+            'title' => $type->printedTitle($vatPayer),
             'subtitle' => $vatPayer ? null : self::NON_PAYER_SUBTITLE,
             'number' => $payment->documentNumber,
             'supplier' => [
@@ -74,11 +75,34 @@ final class PrintedDocument
                 'account' => $toAccount ? $payment->account?->formatted() : null,
                 'variable_symbol' => $toAccount ? $payment->variableSymbol : null,
                 'payable' => Typeset::number(SpokenAmount::of($payment->payable, $payment->currency)),
+                'label' => $type->printedAmountLabel(),
             ],
             'lines' => $printed->lines($lines),
             'recap' => $printed->recap(),
             'sums' => $printed->sums(),
             'notices' => [...($vatPayer ? [] : [self::NON_PAYER_NOTICE]), ...(is_array($notices) ? array_values(array_filter($notices, is_string(...))) : [])],
+            'correction' => self::correction($document),
+        ];
+    }
+
+    /**
+     * Blok opravy u dokladu, který opravuje jiný (§ 45 ZDPH, #1451): „Opravuje fakturu č. 2026000001 ze dne
+     * 5. 11. 2026“ a důvod opravy. Řídí ho odkaz na opravovaný doklad, ne typ; jak se opravovaný doklad ve větě
+     * jmenuje, říká modul jeho typu. Rozdíl základu a daně jsou součty opravného dokladu.
+     *
+     * @return array{reference: string, reason: string}|null
+     */
+    private static function correction(Document $document): ?array
+    {
+        $original = CorrectedDocument::of($document);
+        if ($original === null) {
+            return null;
+        }
+        $type = app(DocumentTypes::class)->get($original->type);
+
+        return [
+            'reference' => sprintf('Opravuje %s č. %s ze dne %s', $type->printedReference(), $original->number, self::date($original->issueDate)),
+            'reason' => $document->correction_reason ?? throw new LogicException('Opravný doklad nemá důvod opravy.'),
         ];
     }
 

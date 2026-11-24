@@ -3,11 +3,14 @@
 namespace Tests\Support\Documents;
 
 use App\Domain\Company\Company;
+use App\Domain\Documents\Actions\IssueCreditNote;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Pdf\PdfRenderers;
 use App\Domain\Documents\Printing\DocumentPdf;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Pdf\PageOverflow;
+use UnexpectedValueException;
 
 /**
  * Skutečné doklady pro PDF (#1450): vystavené přes golden harness ({@see GoldenDocuments}) s položkami ze vzorových
@@ -62,6 +65,23 @@ final class PdfDocuments
         GoldenDocuments::billedBuyer($company, $id, $business);
 
         return [$company, GoldenDocuments::issue($company, $id, $input)];
+    }
+
+    /**
+     * Dobropis k vystavené faktuře `$invoice` firmy `$company` vystavený akcí řemeslníka; bez `$corrections` opraví
+     * celé množství všech položek a k úhradě je zrcadlo faktury.
+     *
+     * @param  list<array{line: int, quantity: string|null, amount: int|null}>|null  $corrections
+     */
+    public static function creditNote(Company $company, Document $invoice, ?array $corrections = null, ?int $payable = null, string $reason = CreditNotes::REASON): Document
+    {
+        $lines = CompanyContext::run($company->id, fn () => DB::table('document_lines')->where('document_id', $invoice->id)->orderBy('position')->pluck('quantity')->all());
+        $corrections ??= array_map(fn (int $i) => CreditNotes::quantity($i + 1, (string) $lines[$i]), array_keys($lines));
+        $payable ??= -(int) ($invoice->totals['payable'] ?? 0);
+        $result = CreditNotes::run($company, IssueCreditNote::direct(CreditNotes::draft($company, $invoice->id), 1, $corrections, $payable, $reason));
+        $result->ok() || throw new UnexpectedValueException("Dobropis se nevystavil: {$result->reason}");
+
+        return DocumentDrafts::load($company, (string) $result->data['document_id']);
     }
 
     public static function pdf(Company $company, Document $document): string

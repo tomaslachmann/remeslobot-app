@@ -6,7 +6,9 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\InvocationKeys;
 use App\Domain\Company\CompanyRoles;
-use App\Domain\Costs\Actions\RecordCost;
+use App\Domain\Costs\Events\CostRecorded;
+use App\Domain\Events\EventLog;
+use App\Domain\Events\StoredEvent;
 use App\Support\Database\TransactionLock;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
@@ -55,9 +57,7 @@ final class CostLookup
         $query = DB::table('costs')->leftJoin('jobs', 'jobs.id', '=', 'costs.job_id')
             ->where('costs.origin', CostOrigin::Spoken->value)->whereNull('costs.file_id')
             ->whereNotNull('costs.total')->whereNotNull('costs.currency');
-        $previousCosts = $previousInputId === null ? [] : array_values(array_filter(array_column(
-            InvocationKeys::resultsFromMessage($actor, RecordCost::class, 'cost', $previousInputId), 'cost_id',
-        ), is_string(...)));
+        $previousCosts = $previousInputId === null ? [] : self::fromPreviousInput($actor, $previousInputId, clone $query);
         if ($jobId === null && ($total === null || $currency === null) && ! $search) {
             $query->whereIn('costs.id', $previousCosts);
         } elseif ($jobId !== null || ($total !== null && $currency !== null)) {
@@ -84,6 +84,20 @@ final class CostLookup
                 'total' => is_int($row->total) ? $row->total : throw new LogicException('Náklad z věty musí mít částku.'),
                 'currency' => is_string($row->currency) ? $row->currency : throw new LogicException('Náklad z věty musí mít měnu.'),
             ])->all());
+    }
+
+    /** @return list<string> */
+    private static function fromPreviousInput(Actor $actor, string $inputId, Builder $query): array
+    {
+        $recent = array_values(array_filter(
+            $query->orderByDesc('costs.created_at')->orderByDesc('costs.id')->limit(8)->pluck('costs.id')->all(),
+            is_string(...),
+        ));
+        $prefix = InvocationKeys::fromMessage('cost', $inputId).':';
+        $events = app(EventLog::class)->latestOf(CostRecorded::class, $recent);
+
+        return array_keys(array_filter($events, fn (StoredEvent $event): bool => $event->actorKind === $actor->kind->value
+            && $event->actorId === $actor->id && str_starts_with(InvocationKeys::of($event->causationId) ?? '', $prefix)));
     }
 
     /**

@@ -29,8 +29,14 @@
   )
 }
 
-// Nouzové zalomení: slovo delší než 20 znaků (URL, kód výrobku) se smí zalomit kdekoli, aby nepřejelo
-// sousední sloupec. Technická úprava textu (mezera nulové šířky mezi grafémy), ne práce s jazykem.
-#let breakable(value) = if type(value) == str {
-  value.split(" ").map(word => if word.clusters().len() > 20 { word.clusters().join("\u{200B}") } else { word }).join(" ")
-} else { value }
+// Text od uživatele (název položky, strany, poznámka) se tiskne, jak ho napsal (review #1469):
+// - bez kontextových záměn písma: Plus Jakarta Sans jinak udělá z „3x25“ „3×25“;
+// - se zadanou šířkou `width` se slovo, které se do ní nevejde (URL, kód výrobku), smí zalomit kdekoli,
+//   aby nepřejelo sousední sloupec. Mezera nulové šířky jde jen do takového slova, slovo, které se vejde,
+//   zůstane v textu PDF celé (kopírování, hledání). Technická úprava textu, ne práce s jazykem.
+// Měří se v `context`, tedy písmem a velikostí, kterými se slovo opravdu vysází.
+#let as-written(value, width: none) = if type(value) != str { value } else {
+  context text(features: (calt: 0), if width == none { value } else {
+    value.split(" ").map(word => if measure(word).width > width { word.clusters().join("\u{200B}") } else { word }).join(" ")
+  })
+}

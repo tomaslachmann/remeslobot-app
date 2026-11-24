@@ -3,15 +3,15 @@
 // pod stranou, které dodá volající (např. „Není plátce DPH“).
 #import "theme.typ": *
 
-#let party(label, data, notes: ()) = {
+#let party(label, data, notes: ()) = layout(region => {
   caption(label)
   v(6pt, weak: true)
-  text(size: 13pt, weight: 700, breakable(data.name))
+  text(size: 13pt, weight: 700, as-written(data.name, width: region.width))
   set text(size: 10.5pt)
   for line in (data.street, data.city, data.at("country", default: none)) {
     if line != none and line != "" {
       linebreak()
-      breakable(line)
+      as-written(line, width: region.width)
     }
   }
   if data.at("ico", default: none) != none {
@@ -26,7 +26,7 @@
     linebreak()
     text(size: 10pt, fill: muted, note)
   }
-}
+})
 
 #let parties(left, right) = grid(
   columns: (1fr, 1fr),

@@ -35,7 +35,7 @@
     amount(data)
     for notice in data.notices {
       v(6pt, weak: true)
-      text(size: 10pt, fill: muted, notice)
+      text(size: 10pt, fill: muted, as-written(notice))
     }
   }
   if data.qr == none {

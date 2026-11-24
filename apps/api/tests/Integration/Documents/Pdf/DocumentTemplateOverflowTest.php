@@ -1,6 +1,9 @@
 <?php
 
+use App\Domain\Documents\Pdf\PdfRenderers;
+use App\Domain\Documents\Pdf\PdfSource;
 use App\Domain\Documents\Printing\Typeset;
+use Illuminate\Support\Facades\File;
 use Tests\Support\Pdf\DocumentTemplate;
 use Tests\Support\Pdf\Poppler;
 
@@ -14,6 +17,8 @@ use Tests\Support\Pdf\Poppler;
  * | běžná částka | vedle QR |
  * | řádek vyšší než strana (250 řádků v názvu) | zlomí se, nic pod spodním okrajem, vše vytištěné, částka a QR na poslední straně |
  * | slovo o 80 znacích v položce, názvu firmy a ulici | zalomí se ve svém sloupci |
+ * | slovo o 25 znacích, které se do sloupce vejde | v textu PDF celé, bez mezery nulové šířky |
+ * | „lišta 3x25 mm“ v položce, stranách a poznámce | vytiskne se „3x25“, písmo z něj neudělá „3×25“ |
  * | znaky Typstu v textech od uživatele | vytisknou se doslova |
  */
 
@@ -79,6 +84,44 @@ it('slovo o 80 znacích se zalomí ve sloupci položky i v názvu a ulici firmy'
         ->and($item->count())->toBeGreaterThan(1)
         ->and($parties->every(fn (array $word) => $word['xMax'] < $buyer))->toBeTrue()
         ->and($item->every(fn (array $word) => $word['xMax'] < $quantity))->toBeTrue();
+});
+
+it('slovo, které se do sloupce vejde, zůstane v textu PDF celé, bez mezery nulové šířky', function () {
+    $word = 'https://example.cz/kabely';
+    $supplier = [...DocumentTemplate::golden('non-payer')['supplier'], 'name' => $word, 'street' => $word];
+    $text = Poppler::text(DocumentTemplate::render('non-payer', [DocumentTemplate::line(1, 'Kabel '.$word)], ['supplier' => $supplier]));
+
+    expect(mb_strlen($word))->toBe(25)
+        ->and(substr_count($text, $word))->toBe(3)
+        ->and($text)->not->toContain("\u{200B}");
+});
+
+it('text od uživatele se tiskne, jak ho napsal: z „3x25“ písmo neudělá „3×25“', function () {
+    $written = 'lišta 3x25 mm';
+    $golden = DocumentTemplate::golden('non-payer');
+    $pdf = DocumentTemplate::render('non-payer', [DocumentTemplate::line(1, $written)], [
+        'supplier' => [...$golden['supplier'], 'name' => $written, 'street' => $written],
+        'buyer' => [...$golden['buyer'], 'name' => $written],
+        'notices' => [$written],
+    ]);
+    // Text PDF nese, co se napsalo, i když písmo nakreslí „×“; záměnu prozradí jen šířka slova (znak „×“ je širší).
+    $widths = fn (string $pdf): array => collect(Poppler::words($pdf, 1))->where('text', '3x25')
+        ->map(fn (array $word) => round($word['xMax'] - $word['xMin'], 1))->sort()->values()->all();
+    // Vzor: „x“ v samostatném boxu písmo s číslicemi nespojí, takže je obyčejné; velikosti a řezy jako v šabloně
+    // (položka, jméno dodavatele, ulice, jméno odběratele, poznámka).
+    $dir = sys_get_temp_dir().'/written-'.bin2hex(random_bytes(8));
+    File::ensureDirectoryExists($dir);
+    File::put($dir.'/main.typ', '#set text(font: "Plus Jakarta Sans")'."\n"
+        .'#for (size, weight) in ((11pt, "regular"), (13pt, 700), (10.5pt, "regular"), (13pt, 700), (10pt, "regular")) [#text(size: size, weight: weight)[3#box[x]25] \\ ]');
+    try {
+        $reference = app(PdfRenderers::class)->get('typst')->render(new PdfSource($dir, [], [], new DateTimeImmutable('@1762333200')));
+    } finally {
+        File::deleteDirectory($dir);
+    }
+
+    expect(substr_count(Poppler::text($pdf), '3x25'))->toBe(5)
+        ->and($widths($pdf))->toHaveCount(5)
+        ->and($widths($pdf))->toBe($widths($reference));
 });
 
 it('znaky Typstu v textech od uživatele se vytisknou doslova a render nespadne', function () {

@@ -11,10 +11,11 @@
 #import "theme.typ": *
 
 #let item-cell(column, row) = {
-  let value = breakable(row.at(column.key, default: none))
-  align(column.align, if value == none { [] } else if column.at("strong", default: false) {
-    text(weight: 600, value)
-  } else { value })
+  let value = row.at(column.key, default: none)
+  let strong = column.at("strong", default: false)
+  align(column.align, if value == none { [] } else {
+    text(weight: if strong { 600 } else { "regular" }, layout(region => as-written(value, width: region.width)))
+  })
 }
 
 // Pojistka: obsah vyšší než strana (řádek, nebo poslední řádek se součty) se smí zlomit, aby nic

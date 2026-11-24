@@ -14,8 +14,8 @@ use Tests\Support\Pdf\Poppler;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | neplátce | „neplátce DPH“, bez DIČ, bez rekapitulace |
- * | plátce | DIČ, DUZP, rekapitulace, „daňový doklad“ |
+ * | neplátce | „neplátce DPH“, bez DIČ, bez rekapitulace; jednotka „paušál“ celá |
+ * | plátce | DIČ, DUZP, rekapitulace, „daňový doklad“; jednotka „paušál“ celá |
  * | § 92e | věta o přenesení; bez řádků „Základ daně“ a DPH v součtech |
  * | přiložené ISDOC | bajtově shodné s `IsdocWriter` |
  * | QR v PDF | přečte se jako řetězec `DocumentQr` |
@@ -25,17 +25,21 @@ use Tests\Support\Pdf\Poppler;
  * | znaky Typstu v názvu položky | vytisknou se doslova |
  */
 
-it('neplátce: „neplátce DPH“, bez DIČ a bez rekapitulace', function () {
-    $text = Poppler::flat(Poppler::text(PdfDocuments::pdf(...PdfDocuments::issue(false, PdfDocuments::input('non-payer', 2), false))));
+it('neplátce: „neplátce DPH“, bez DIČ a bez rekapitulace; nejdelší jednotka „paušál“ se ve sloupci nezalomí', function () {
+    $pdf = PdfDocuments::pdf(...PdfDocuments::issue(false, PdfDocuments::input('non-payer', 3), false));
+    $text = Poppler::flat(Poppler::text($pdf));
 
-    expect($text)->toContain('Faktura', 'daňový doklad není · neplátce DPH', 'Není plátce DPH', 'Dodavatel není plátcem DPH.')
+    expect(array_column(Poppler::words($pdf, 1), 'text'))->toContain('paušál')
+        ->and($text)->toContain('Faktura', 'daňový doklad není · neplátce DPH', 'Není plátce DPH', 'Dodavatel není plátcem DPH.')
         ->not->toContain('DIČ', 'REKAPITULACE', 'Základ daně');
 });
 
-it('plátce: DIČ, DUZP, rekapitulace a „daňový doklad“', function () {
-    $text = Poppler::flat(Poppler::text(PdfDocuments::pdf(...PdfDocuments::issue(true, PdfDocuments::input('payer-net-split', 2, ['standard', 'reduced'])))));
+it('plátce: DIČ, DUZP, rekapitulace a „daňový doklad“; nejdelší jednotka „paušál“ se ve sloupci nezalomí', function () {
+    $pdf = PdfDocuments::pdf(...PdfDocuments::issue(true, PdfDocuments::input('payer-net-split', 3, ['standard', 'reduced'])));
+    $text = Poppler::flat(Poppler::text($pdf));
 
-    expect($text)->toContain('Faktura – daňový doklad', 'DIČ CZ12345678', 'DIČ CZ08812349', 'Datum uskut. plnění', '5. 11. 2026', 'REKAPITULACE DPH', '21 %', '12 %', 'Základ daně')
+    expect(array_column(Poppler::words($pdf, 1), 'text'))->toContain('paušál')
+        ->and($text)->toContain('Faktura – daňový doklad', 'DIČ CZ12345678', 'DIČ CZ08812349', 'Datum uskut. plnění', '5. 11. 2026', 'REKAPITULACE DPH', '21 %', '12 %', 'Základ daně')
         ->not->toContain('neplátce');
 });
 

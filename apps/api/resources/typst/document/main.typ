@@ -17,7 +17,7 @@
   (
     (title: "Položka", width: 1fr, align: left, key: "name"),
     (title: "Množ.", width: 46pt, align: right, key: "quantity"),
-    (title: "J.", width: 38pt, align: left, key: "unit"),
+    (title: "J.", width: 44pt, align: left, key: "unit"),
     (title: "Cena bez DPH", width: 86pt, align: right, key: "unit_price_net"),
     (title: "Sazba", width: 40pt, align: right, key: "vat_rate"),
     (title: "Základ", width: 82pt, align: right, key: "base", strong: true),
@@ -26,7 +26,7 @@
   (
     (title: "Položka", width: 1fr, align: left, key: "name"),
     (title: "Množ.", width: 50pt, align: right, key: "quantity"),
-    (title: "J.", width: 40pt, align: left, key: "unit"),
+    (title: "J.", width: 44pt, align: left, key: "unit"),
     (title: "Cena/j.", width: 76pt, align: right, key: "unit_price"),
     (title: "Celkem", width: 82pt, align: right, key: "amount", strong: true),
   )

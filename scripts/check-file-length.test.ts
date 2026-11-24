@@ -82,6 +82,19 @@ test('kontroluje se celé repo, ne jen vyjmenované složky, v indexu i mimo ně
   assert.match(result.stderr, /docs\/vize\/tool\.test\.ts: 501 řádků \(limit 500\)/);
 });
 
+test('šablona Typstu má limit 300 řádků i ve složce tests/', (t) => {
+  const { write, run } = fixture(t);
+  write('apps/api/resources/typst/document.typ', 'line\n'.repeat(300));
+  write('apps/api/tests/Fixtures/Typst/sample/main.typ', 'line\n'.repeat(300));
+  assert.equal(run().status, 0);
+  write('apps/api/resources/typst/document.typ', 'line\n'.repeat(301));
+  write('apps/api/tests/Fixtures/Typst/sample/main.typ', 'line\n'.repeat(301));
+  const result = run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /resources\/typst\/document\.typ: 301 řádků \(limit 300\)/);
+  assert.match(result.stderr, /Fixtures\/Typst\/sample\/main\.typ: 301 řádků \(limit 300\)/);
+});
+
 test('přípony se poznají bez ohledu na velikost písmen', (t) => {
   const { git, write, run } = fixture(t);
   write('apps/mobile/Tool.TS', 'line\n'.repeat(300));

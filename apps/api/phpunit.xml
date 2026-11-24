@@ -65,6 +65,7 @@
         <!-- Shrnutí rozhovoru by v synchronní frontě volalo model uprostřed cizích testů; testy shrnutí ho zapnou samy. -->
         <env name="AI_CONVERSATION_SUMMARY" value="false" force="true"/>
         <env name="FILES_SCANNER" value="fake"/>
+        <env name="DOCUMENTS_PDF_RENDERER" value="fake"/>
         <env name="BUSINESS_REGISTER_DRIVER" value="fake"/>
         <env name="GEOCODING_DRIVER" value="fake"/>
         <env name="GOOGLE_PLACES_API_KEY" value=""/>

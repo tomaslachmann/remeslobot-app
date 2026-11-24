@@ -158,6 +158,27 @@ jobs:
           coverage: none
           # Limity nahrávání stejně jako v Dockerfile (#504, hlídá PostTooLargeTest).
           ini-values: upload_max_filesize=25M, post_max_size=26M
+      # Render PDF dokladů (#1448): Typst a poppler-utils jako v obrazu API. Verzi a součty Typstu
+      # čte z apps/api/Dockerfile, jediného zdroje, takže se nerozejdou. V lokálním CI je obojí
+      # v image runneru a instalace se přeskočí.
+      - name: Typst a poppler-utils
+        working-directory: .
+        run: |
+          arg() { sed -n "s/^ARG $1=//p" apps/api/Dockerfile; }
+          version=$(arg TYPST_VERSION)
+          test -n "$version"
+          if typst --version 2>/dev/null | grep -qx "typst $version.*" && command -v pdfinfo > /dev/null; then exit 0; fi
+          case "$(uname -m)" in
+            x86_64) target=x86_64-unknown-linux-musl; sum=$(arg TYPST_SHA256_AMD64) ;;
+            aarch64) target=aarch64-unknown-linux-musl; sum=$(arg TYPST_SHA256_ARM64) ;;
+            *) echo "Typst pro $(uname -m) tu není."; exit 1 ;;
+          esac
+          curl -fsSL --retry 3 -o /tmp/typst.tar.xz "https://github.com/typst/typst/releases/download/v$version/typst-$target.tar.xz"
+          echo "$sum  /tmp/typst.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/typst.tar.xz -C /tmp
+          sudo install -m 0755 "/tmp/typst-$target/typst" /usr/local/bin/typst
+          typst --version | grep -qx "typst $version.*"
+          command -v pdfinfo > /dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils; }
       - run: composer install --no-interaction --no-progress --prefer-dist
       # Node 24 potřebuje už přehled chyb (scripts/ci/write-failure-summary.ts), ne až kontrakt.
       - uses: pnpm/action-setup@v4

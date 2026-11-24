@@ -3,10 +3,31 @@
 # (poslední krok), aby změněný Dockerfile nepřepsal image pod starým tagem ostatním worktree.
 FROM php:8.5-cli
 
+# poppler-utils (`pdfinfo`, `pdftotext`, `pdfdetach`): testy čtou vyrenderované PDF dokladu (#1448).
+# xz-utils: rozbalení Typstu níž.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git unzip libpq-dev libicu-dev libzip-dev \
+ && apt-get install -y --no-install-recommends git unzip libpq-dev libicu-dev libzip-dev poppler-utils xz-utils \
  && docker-php-ext-install pdo_pgsql intl zip bcmath pcntl \
  && rm -rf /var/lib/apt/lists/*
+
+# Typst renderuje PDF/A-3 dokladů (#272, #1448): statická binárka z GitHub Releases pro architekturu
+# obrazu, ověřená součtem z release. Verzi a součty čte odsud i CI (`.github/workflows/ci.yml`),
+# jediný zdroj je tady.
+ARG TYPST_VERSION=0.15.1
+ARG TYPST_SHA256_AMD64=a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c
+ARG TYPST_SHA256_ARM64=5aa8d74a3d906e60ea12a66ac2f37f8eef1b14cbad7182a745e393a10c23dcee
+ARG TARGETARCH
+RUN case "$TARGETARCH" in \
+      amd64) target=x86_64-unknown-linux-musl; sum="$TYPST_SHA256_AMD64" ;; \
+      arm64) target=aarch64-unknown-linux-musl; sum="$TYPST_SHA256_ARM64" ;; \
+      *) echo "Typst pro architekturu $TARGETARCH tu není."; exit 1 ;; \
+    esac \
+ && curl -fsSL -o /tmp/typst.tar.xz "https://github.com/typst/typst/releases/download/v$TYPST_VERSION/typst-$target.tar.xz" \
+ && echo "$sum  /tmp/typst.tar.xz" | sha256sum -c - \
+ && tar -xJf /tmp/typst.tar.xz -C /tmp \
+ && install -m 0755 "/tmp/typst-$target/typst" /usr/local/bin/typst \
+ && rm -rf /tmp/typst.tar.xz "/tmp/typst-$target" \
+ && typst --version | grep -qx "typst $TYPST_VERSION.*"
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 

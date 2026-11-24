@@ -27,7 +27,8 @@ final readonly class SchemaBudget
     public const int MAX_UNION_PARAMETERS = 10;
 
     /**
-     * Strop odhadu velikosti strict schémat requestu: podschémata, hodnoty výčtů a typy navíc ({@see SchemaCounts}).
+     * Výchozí strop velikosti strict schémat pro katalog a vynucenou odpověď tahu. Odhad počítá podschémata,
+     * hodnoty výčtů a typy navíc ({@see SchemaCounts}).
      * Kalibrační bod stropu je režim customer se sdílenou větví tvrzení, velikost 81. Živé volání na Haiku
      * prošlo 24. 11. 2026 (PR #1468). U původního tvaru 22. 11. 2026 prošla velikost 99, s další větví
      * `anyOf` v `reply_customer` Anthropic velikost 103 odmítl s HTTP 400 „The compiled grammar is too large“
@@ -76,17 +77,18 @@ final readonly class SchemaBudget
     }
 
     /**
-     * Co rozpočet překračuje; prázdný seznam = request se vejde.
+     * Co rozpočet překračuje; prázdný seznam = request se vejde. Samostatný tok s vlastním
+     * rozpočtem velikosti může předat jeho strop a použít stejné kontroly schématu.
      *
      * @return list<string>
      */
-    public function violations(): array
+    public function violations(int $maxSchemaSize = self::MAX_SCHEMA_SIZE): array
     {
         $limits = [
             'strict nástrojů' => [$this->strictTools, self::MAX_STRICT_TOOLS, ''],
             'volitelných parametrů' => [$this->optionalParameters, self::MAX_OPTIONAL_PARAMETERS, ''],
             'union parametrů (nullable pole včetně)' => [$this->unionParameters, self::MAX_UNION_PARAMETERS, ''],
-            'velikost strict schémat (odhad: podschémata, hodnoty výčtů a typy)' => [$this->schemaSize, self::MAX_SCHEMA_SIZE, ' (strop zvýšit jen po živém volání zákaznického tahu, zmenšit gramatiku #104)'],
+            'velikost strict schémat (odhad: podschémata, hodnoty výčtů a typy)' => [$this->schemaSize, $maxSchemaSize, ' (strop zvýšit jen po živém volání zákaznického tahu, zmenšit gramatiku #104)'],
             'klíčových slov mimo odhad velikosti ('.implode(', ', SchemaCounts::UNESTIMATED).')' => [$this->unestimatedKeywords, self::MAX_UNESTIMATED_KEYWORDS, ''],
         ];
         $violations = [];

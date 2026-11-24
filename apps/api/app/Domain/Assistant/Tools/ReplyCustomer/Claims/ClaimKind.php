@@ -16,7 +16,8 @@ use App\Support\Registry\Named;
 interface ClaimKind extends Named
 {
     /**
-     * Strict schéma tvrzení pro model; `kind` má jako jedinou hodnotu jméno modulu.
+     * Strict schéma druhu; `kind` má jako jedinou hodnotu jméno modulu. U zákaznického
+     * `SingleIdClaim` z něj registr převezme popisy do společné větve pro model.
      *
      * @return array<string, mixed>
      */
@@ -27,7 +28,7 @@ interface ClaimKind extends Named
      * oporu a odpověď s ním neprojde. Běží v `CompanyContext::run()` firmy tahu, takže druh smí číst
      * i data firmy mimo scénář (#624); firma je vždy z tahu, nikdy z tvrzení modelu.
      *
-     * @param  array<string, mixed>  $claim  tvrzení, jak ho poslal model
+     * @param  array<string, mixed>  $claim  tvrzení v interním tvaru, s klíči tohoto modulu
      * @return array<string, mixed>|null
      */
     public function support(array $claim, ScriptContent $script): ?array;

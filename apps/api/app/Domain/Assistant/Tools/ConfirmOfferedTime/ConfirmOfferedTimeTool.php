@@ -56,13 +56,13 @@ final readonly class ConfirmOfferedTimeTool implements TurnTool
 
     private const string STARTS_AT = 'Začátek nabídnutého času, ke kterému zákazník řekl ano, ISO 8601 s posunem, např. 2026-11-12T09:00:00+01:00.';
 
-    public const string AGREED = 'Termín je domluvený a řemeslník dostal zprávu. Napiš zákazníkovi svými slovy, že je domluveno a na kdy; čas mu řekni tvrzením accepted_time s appointment_id.';
+    public const string AGREED = 'Termín je domluvený a řemeslník dostal zprávu. Napiš zákazníkovi svými slovy, že je domluveno a na kdy; čas mu řekni tvrzením accepted_time a do jeho pole id dej hodnotu appointment_id z výsledku.';
 
     public const string AGREED_IN_TURN = 'Tenhle termín jsi v tomto tahu už potvrdila (appointment_id %s). Nic dalšího nepotvrzuj ani se řemeslníka neptej. '
-        .'Jestli jsi to zákazníkovi ještě nenapsala, napiš mu svými slovy, že je domluveno a na kdy; čas mu řekni tvrzením accepted_time s appointment_id.';
+        .'Jestli jsi to zákazníkovi ještě nenapsala, napiš mu svými slovy, že je domluveno a na kdy; čas mu řekni tvrzením accepted_time a do jeho pole id dej uvedenou hodnotu appointment_id.';
 
     public const string ALREADY_AGREED = 'Tenhle čas je termín zákazníka (appointment_id %s), který už byl domluvený dřív. Nic dalšího nepotvrzuj ani se řemeslníka neptej. '
-        .'Zákazník už ví, že je domluveno a na kdy: čas znovu neříkej a odpověz jen na to, co ještě chce. Když se na čas sám ptá, řekni mu ho tvrzením appointment.';
+        .'Zákazník už ví, že je domluveno a na kdy: čas znovu neříkej a odpověz jen na to, co ještě chce. Když se na čas sám ptá, řekni mu ho tvrzením appointment a do jeho pole id dej uvedenou hodnotu appointment_id.';
 
     public const string NOT_OFFERED = 'S tímhle začátkem na zákazníka nečeká žádný čas, který mu řemeslník sám nabídl. Nic se nepotvrdilo. '
         .'Termín, který čeká na řemeslníka, ani čas, který řemeslník neschválil, za zákazníka nepotvrdíš. '

@@ -163,7 +163,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     {
         $draft = $call->input['text'] ?? null;
 
-        $claims = array_map($this->kinds->internalClaim(...), ReplyClaims::claims($call));
+        $claims = ReplyClaims::internalClaims($call, $this->kinds);
 
         return $this->card($turn, ['text' => $text, 'draft' => is_string($draft) ? $draft : '', 'claims' => $claims]);
     }

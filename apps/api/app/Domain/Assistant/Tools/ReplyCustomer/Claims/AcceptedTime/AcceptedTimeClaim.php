@@ -70,7 +70,7 @@ final readonly class AcceptedTimeClaim implements Free, GuidesRetry, HappenedInT
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            $this->idKey() => ['type' => 'string', 'description' => 'appointment_id jednoho ze dvou termínů: z výsledku confirm_offered_time v tomto tahu (termín je domluvený, napiš, že platí), nebo z otázky karty, na kterou tah navazuje, když na ní řemeslník nový čas právě potvrdil (termín ještě domluvený není: jen ho zákazníkovi nabízíš a zeptáš se, jestli se mu hodí). Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve čtvrtek 12. listopadu v 9:00“.'],
+            $this->idKey() => ['type' => 'string', 'description' => 'Do pole id přepiš hodnotu appointment_id jednoho ze dvou termínů: z výsledku confirm_offered_time v tomto tahu (termín je domluvený, napiš, že platí), nebo z otázky karty, na kterou tah navazuje, když na ní řemeslník nový čas právě potvrdil (termín ještě domluvený není: jen ho zákazníkovi nabízíš a zeptáš se, jestli se mu hodí). Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve čtvrtek 12. listopadu v 9:00“.'],
         ]);
     }
 

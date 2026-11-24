@@ -11,6 +11,8 @@ use App\Domain\Ai\Usage;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Company\Company;
@@ -55,22 +57,14 @@ final class ReplyTurns
      */
     private static function modelClaims(array $claims): array
     {
-        $idKeys = [
-            'accepted_time' => 'appointment_id',
-            'appointment' => 'appointment_id',
-            'corrects_message' => 'message_id',
-            'dated_topic' => 'topic_id',
-            'info' => 'topic_id',
-            'quote' => 'quote_id',
-            'slot' => 'slot_id',
-        ];
-
-        return array_map(static function (array $claim) use ($idKeys): array {
-            $kind = $claim['kind'] ?? null;
-            $key = is_string($kind) ? ($idKeys[$kind] ?? null) : null;
+        return array_map(static function (array $claim): array {
+            $name = $claim['kind'] ?? null;
+            $kind = is_string($name) ? app(ClaimKinds::class)->onSide($name, tradesman: false) : null;
+            $key = $kind instanceof SingleIdClaim ? $kind->idKey() : null;
             if ($key !== null && array_key_exists($key, $claim)) {
-                $claim['id'] = $claim[$key];
+                $id = $claim[$key];
                 unset($claim[$key]);
+                $claim['id'] = $id;
             }
 
             return $claim;

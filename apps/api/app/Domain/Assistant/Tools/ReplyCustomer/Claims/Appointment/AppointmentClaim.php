@@ -34,9 +34,9 @@ final readonly class AppointmentClaim implements ConfirmUntilGranted, GuidesRetr
 
     private const string AWAITING_TRADESMAN = 'Tenhle termín ještě čeká, až ho řemeslník potvrdí, takže čas zákazníkovi neříkej. Nic neodešlo. Když k němu otázka čeká z dřívějška (pending_questions), nejdřív na ni odkaž přes ask_tradesman s waiting_for, ať řemeslník nedostane druhou. Pak zákazníkovi vlastními slovy napiš, že to ověříš a ozveš se, bez času a bez tvrzení o termínu.';
 
-    private const string AGREED = 'Tenhle čas je domluvený termín tohoto zákazníka (appointment_id %s), jako volný ho neříkej. Nic neodešlo. Řekni mu ho tvrzením appointment.';
+    private const string AGREED = 'Tenhle čas je domluvený termín tohoto zákazníka (appointment_id %s), jako volný ho neříkej. Nic neodešlo. Řekni mu ho tvrzením appointment a do jeho pole id dej uvedenou hodnotu appointment_id.';
 
-    private const string AWAITING_CUSTOMER = 'Tenhle čas je termín tohoto zákazníka (appointment_id %s), který čeká na jeho odpověď (třeba nově navržený čas), jako volný ho neříkej. Nic neodešlo. Když tah navazuje na kartu, na které řemeslník tenhle čas právě potvrdil, nabídni mu ho tvrzením accepted_time s tímhle identifikátorem v poli id a zeptej se, jestli se mu hodí; jinak mu ho řekni tvrzením appointment.';
+    private const string AWAITING_CUSTOMER = 'Tenhle čas je termín tohoto zákazníka (appointment_id %s), který čeká na jeho odpověď (třeba nově navržený čas), jako volný ho neříkej. Nic neodešlo. Když tah navazuje na kartu, na které řemeslník tenhle čas právě potvrdil, nabídni mu ho tvrzením accepted_time a zeptej se, jestli se mu hodí. Jinak mu ho řekni tvrzením appointment. V obou případech dej uvedenou hodnotu appointment_id do pole id tvrzení.';
 
     public function __construct(private CustomerJobs $jobs) {}
 

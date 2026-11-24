@@ -24,7 +24,7 @@ use App\Support\Tenancy\CompanyContext;
  * odpověď `reply_customer` (`ReplyDraft`), po ní nástroj myšlení (#1281 A2). Nic neposílá.
  *
  * Hotový text je `text` s doplněnými frázemi (zákazník ho dostane a řemeslník ho na kartě vidí), `draft` (text
- * modelu se zástupnými místy `{claim:n}`) a `claims` (tvrzení, jak je poslal model).
+ * modelu se zástupnými místy `{claim:n}`) a `claims` (tvrzení v interním tvaru).
  *
  * Jak nástroj svému textu říká (odpověď, zpráva), dává volající ({@see CheckedTextScope::$unsent}): nález stropu brány
  * i nález kontroly jím začínají. TODO(#1281): konec tahu v {@see unsupported()} („věc převezme řemeslník“) popisuje

@@ -32,7 +32,12 @@ final class ClaimKinds extends NamedRegistry
         return array_find($this->side($tradesman), fn (ClaimKind $kind): bool => $kind->name() === $name);
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * Větve strict schématu pro model. Zákaznické druhy se schopností `SingleIdClaim` sdílejí
+     * větev `{kind, id}` a každý do popisu `id` přidá pokyny k vlastnímu identifikátoru.
+     *
+     * @return list<array<string, mixed>>
+     */
     public function customerSchemas(): array
     {
         $schemas = [];

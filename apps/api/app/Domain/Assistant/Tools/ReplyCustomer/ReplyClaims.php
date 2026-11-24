@@ -63,7 +63,7 @@ final readonly class ReplyClaims implements ApprovedClaims
         return CompanyContext::run($turn->companyId, function () use ($call, $turn, $roomId, $channel): array {
             [$script, $resolved] = $this->resolved(
                 $this->script->for($turn->companyId, RoomCustomer::of($roomId), $channel ?? TurnChannel::of($turn), $turn->startedAt),
-                array_map($this->kinds->internalClaim(...), self::claims($call)),
+                self::internalClaims($call, $this->kinds),
             );
 
             return [$script, $this->applying($resolved, $turn)];
@@ -192,7 +192,7 @@ final readonly class ReplyClaims implements ApprovedClaims
     public function questionSuffices(ToolCall $call): bool
     {
         $handoffs = [];
-        foreach (self::claims($call) as $claim) {
+        foreach (self::internalClaims($call, $this->kinds) as $claim) {
             $kind = $this->kindOf($claim);
             $handoffs = $kind instanceof HandsOff ? [...$handoffs, [$claim, $kind]] : $handoffs;
         }
@@ -224,13 +224,24 @@ final readonly class ReplyClaims implements ApprovedClaims
 
     /**
      * Tvrzení, jak je poslal model (tvar hlídá strict schéma nástroje). Pořadí drží čísla `{claim:n}`,
-     * proto se nic nevynechá: co není objekt, je tvrzení bez druhu.
+     * proto se nic nevynechá: co není objekt, je tvrzení bez druhu. Pro oporu zákaznických tvrzení
+     * použij {@see internalClaims()}.
      *
      * @return list<array<string, mixed>>
      */
     public static function claims(ToolCall $call): array
     {
         return JsonObjects::listed($call->input['claims'] ?? null);
+    }
+
+    /**
+     * Tvrzení odpovědi v interním tvaru pro oporu, fráze a uložené zprávy či karty.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function internalClaims(ToolCall $call, ClaimKinds $kinds): array
+    {
+        return array_map($kinds->internalClaim(...), self::claims($call));
     }
 
     /**

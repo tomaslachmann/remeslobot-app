@@ -25,7 +25,7 @@ final class DocumentQr
     public static function of(Document $document): ?string
     {
         $payment = IssuedPayment::of($document);
-        if (! $payment->method->hasPaymentQr() || $payment->payable < 1 || $payment->payable > QrPayment::MAX_AMOUNT) {
+        if (! $payment->method->paysToAccount() || $payment->payable < 1 || $payment->payable > QrPayment::MAX_AMOUNT) {
             return null;
         }
         $account = $payment->account ?? throw new LogicException('Bezhotovostní doklad nemá účet dodavatele.');

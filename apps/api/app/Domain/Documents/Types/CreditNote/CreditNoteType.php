@@ -46,6 +46,15 @@ final readonly class CreditNoteType implements DocumentType
         return $method->fitsRounding($total, $payable);
     }
 
+    /**
+     * „Dobropis – opravný daňový doklad“ u plátce (§ 45 ZDPH), jinak „Dobropis“. Blok opravované faktury a důvodu
+     * opravy přidá #1451.
+     */
+    public function printedTitle(bool $vatPayer): string
+    {
+        return $vatPayer ? 'Dobropis – opravný daňový doklad' : 'Dobropis';
+    }
+
     /** 2: opravný daňový doklad (dobropis). */
     public function isdocCode(): int
     {

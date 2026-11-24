@@ -11,4 +11,10 @@ final class NonPayerMode extends UntaxedMode
     {
         return 'non_payer';
     }
+
+    /** Tisk dokladu neplátce DPH vůbec neuvádí (ani rekapitulaci), popis režimu proto nemá. */
+    public function printedLabel(): ?string
+    {
+        return null;
+    }
 }

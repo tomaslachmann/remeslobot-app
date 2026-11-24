@@ -2,6 +2,7 @@
 
 namespace App\Domain\Documents\VatModes\Standard;
 
+use App\Domain\Documents\Totals\SpokenPercent;
 use App\Domain\Documents\VatModes\VatMode;
 use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Support\Time\LocalDate;
@@ -40,6 +41,17 @@ final class StandardMode implements VatMode
     }
 
     public function reverseChargeCode(): ?string
+    {
+        return null;
+    }
+
+    /** Sazba jako procenta: 2100 je „21 %“, 1250 „12,5 %“. */
+    public function printedRate(int $rateBp): string
+    {
+        return SpokenPercent::of($rateBp);
+    }
+
+    public function printedLabel(): ?string
     {
         return null;
     }

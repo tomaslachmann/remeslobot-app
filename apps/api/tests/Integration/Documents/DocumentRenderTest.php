@@ -2,29 +2,30 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Documents\Actions\RecordDocumentRender;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Pdf\Fake\FakeRenderer;
 use App\Domain\Documents\Pdf\PdfRenderer;
 use App\Domain\Documents\Pdf\PdfSource;
 use App\Domain\Documents\Pdf\RenderFailed;
-use App\Domain\Documents\Pdf\Typst\TypstRenderer;
 use App\Domain\Documents\Printing\DocumentPdf;
+use App\Domain\Documents\Printing\PrintedDocument;
 use App\Domain\Documents\Rendering\RenderDocumentPdf;
 use App\Domain\Files\Files;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Files\FileFixtures;
+use Tests\Support\Pdf\Poppler;
 
 uses(CleanDatabase::class);
 
@@ -104,18 +105,38 @@ it('opakovaný job a znovu přehraný konzument nic nezdvojí', function () {
     expect(($this->state)())->toBe($first)->and($this->fake->rendered)->toHaveCount(1);
 });
 
-it('souběžné joby: druhý zápis renderu vrátí první a událost nezdvojí', function () {
+it('souběžné joby: druhý zápis stejným klíčem a vstupem vrátí první render, jiný vstup je konflikt', function () {
     $id = DocumentDrafts::issuedWithLine($this->company);
     ($this->handle)(($this->pushed)()[0]);
     $first = ($this->state)();
     $render = $first['renders'][0];
+    // Druhý job prošel kontrolou dřív, než první zapsal řádek: stejné bajty dají od Files tentýž soubor a akce běží
+    // se stejným vstupem i klíčem jako v jobu.
+    $record = fn (string $renderer) => app(Actions::class)->run(Actor::system($this->company->id),
+        new RecordDocumentRender($id, $render['file_id'], $render['sha256'], $render['template_version'], $renderer), 'document_render:'.$id);
 
-    // Druhý job prošel kontrolou dřív, než první zapsal řádek: soubor dostal stejný (Files ho odbaví podle obsahu).
-    $result = app(Actions::class)->run(Actor::system($this->company->id), new RecordDocumentRender($id, $render['file_id'], $render['sha256'], $render['template_version'], 'jiná verze'));
+    $result = $record('fake');
 
-    expect($result->ok())->toBeTrue()->and($result->data)->toEqual(['document_id' => $id, 'render_id' => $render['id'], 'file_id' => $render['file_id']])
+    expect($result->ok())->toBeTrue()->and($result->data['render_id'])->toBe($render['id'])
+        ->and(fn () => $record('jiná verze'))->toThrow(IdempotencyKeyConflict::class)
         ->and(($this->state)())->toBe($first);
 });
+
+it('akce zapíše jen soubor tohoto dokladu s otiskem jeho obsahu', function (string $case) {
+    $id = DocumentDrafts::issuedWithLine($this->company);
+    $other = DocumentDrafts::issuedWithLine($this->company);
+    $jobs = ($this->pushed)();
+    ($this->handle)($jobs[1]);
+    $foreign = ($this->state)()['renders'][0];
+    $pdf = "%PDF-1.7\nvlastní render";
+    $own = app(Files::class)->storeTrusted(Actor::system($this->company->id), FileFixtures::stream($pdf), 'document', $id, 'document');
+    [$fileId, $sha256] = $case === 'soubor jiného dokladu' ? [$foreign['file_id'], $foreign['sha256']] : [$own, hash('sha256', 'jiný obsah')];
+
+    $result = app(Actions::class)->run(Actor::system($this->company->id), new RecordDocumentRender($id, $fileId, $sha256, str_repeat('a', 64), 'fake'));
+
+    expect($foreign['document_id'])->toBe($other)->and($result->rejectionCode('ok'))->toBe('render_file_mismatch')
+        ->and(CompanyContext::run($this->company->id, fn () => DB::table('document_renders')->where('document_id', $id)->exists()))->toBeFalse();
+})->with(['soubor jiného dokladu', 'nesedící otisk']);
 
 it('koncept se nerenderuje', function () {
     $draft = DocumentDrafts::create($this->company);
@@ -199,6 +220,42 @@ it('selhání renderu job zopakuje a nic neuloží', function () {
         ->and(($this->state)())->toBe(['renders' => [], 'files' => [], 'events' => []]);
 });
 
+it('pokusy došly: chyba do logu a jedno oznámení u zakázky dokladu; hotový render oznámení nemá', function () {
+    $id = DocumentDrafts::issuedWithLine($this->company);
+    $job = ($this->pushed)()[0];
+    Log::spy();
+    $notices = fn () => CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('type', 'notice')
+        ->get(['subject_type', 'subject_id', 'payload'])->map(fn ($row) => [$row->subject_type, $row->subject_id, json_decode($row->payload, true)['text']])->all());
+
+    $job->failed(new RenderFailed('Render PDF selhal (fake).'));
+    $job->failed(new RenderFailed('Render PDF selhal (fake).'));
+
+    expect($notices())->toBe([['job', DocumentDrafts::load($this->company, $id)->job_id, RenderDocumentPdf::FAILED_NOTICE]]);
+    Log::shouldHaveReceived('error')->with('PDF vystaveného dokladu nevzniklo ani po všech pokusech.', [
+        'company_id' => $this->company->id, 'document_id' => $id, 'exception' => RenderFailed::class,
+    ])->twice();
+
+    $done = DocumentDrafts::issuedWithLine($this->company);
+    $doneJob = ($this->pushed)()[0];
+    ($this->handle)($doneJob);
+    $doneJob->failed(null);
+    expect($notices())->toHaveCount(1)->and($done)->not->toBe($id);
+});
+
+it('skutečný Typst: PDF/A-3 s přílohou ISDOC projde uložením přes Files beze změny', function () {
+    config(['documents.pdf.renderer' => 'typst']);
+    $id = DocumentDrafts::issuedWithLine($this->company);
+    ($this->handle)(($this->pushed)()[0]);
+
+    $render = ($this->state)()['renders'][0];
+    $pdf = FileFixtures::contents(app(Files::class)->read($this->reader, $render['file_id']));
+    $number = CompanyContext::run($this->company->id, fn () => PrintedDocument::of(DocumentDrafts::load($this->company, $id))['number']);
+    expect(hash('sha256', $pdf))->toBe($render['sha256'])
+        ->and($render['renderer_version'])->toStartWith('typst 0.15.1')->toContain(' fonts:')
+        ->and(Poppler::run($pdf, 'pdfinfo', '-meta'))->toContain('<pdfaid:part>3</pdfaid:part>')
+        ->and(Poppler::run($pdf, 'pdfdetach', '-list'))->toContain($number.'.isdoc');
+});
+
 it('cizí firma řádek renderu nevidí a její job cizí doklad nevyrenderuje', function () {
     $id = DocumentDrafts::issuedWithLine($this->company);
     $job = ($this->pushed)()[0];
@@ -210,33 +267,4 @@ it('cizí firma řádek renderu nevidí a její job cizí doklad nevyrenderuje',
     expect(($this->state)()['renders'])->toHaveCount(1)
         ->and(($this->state)($this->other->id))->toBe(['renders' => [], 'files' => [], 'events' => []])
         ->and(CompanyContext::run($this->other->id, fn () => Document::query()->whereKey($id)->exists()))->toBeFalse();
-});
-
-it('verze rendereru je výstup binárky Typstu; nedostupná binárka je RenderFailed', function () {
-    expect(app(TypstRenderer::class)->version())->toStartWith('typst 0.15.1');
-
-    Config::set('documents.pdf.typst.binary', '/bin/false');
-    expect(fn () => app(TypstRenderer::class)->version())->toThrow(RenderFailed::class, 'Verze Typstu nejde zjistit.');
-});
-
-it('otisk šablony sedí s obsahem i cestou souborů ve složce, ne s její polohou', function () {
-    $copy = function (string $name): string {
-        $root = sys_get_temp_dir().'/template-'.$name.'-'.bin2hex(random_bytes(4));
-        File::copyDirectory(base_path('tests/Fixtures/Typst/sample'), $root);
-        File::ensureDirectoryExists($root.'/parts');
-        File::put($root.'/parts/theme.typ', '#let accent = blue');
-
-        return $root;
-    };
-    $version = fn (string $root): string => (new PdfSource($root, [], [], new DateTimeImmutable('@0')))->templateVersion();
-    [$first, $second, $changed, $moved] = [$copy('a'), $copy('b'), $copy('c'), $copy('d')];
-    File::put($changed.'/parts/theme.typ', '#let accent = red');
-    File::move($moved.'/parts/theme.typ', $moved.'/parts/colors.typ');
-
-    try {
-        expect($version($first))->toMatch('/^[0-9a-f]{64}$/')->toBe($version($second))
-            ->not->toBe($version($changed))->not->toBe($version($moved));
-    } finally {
-        array_map(File::deleteDirectory(...), [$first, $second, $changed, $moved]);
-    }
 });

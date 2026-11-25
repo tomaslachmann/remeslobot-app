@@ -110,6 +110,44 @@ it('dočasný kořen po renderu zmizí, i když render nebo zápis dat selže', 
     expect($roots())->toBe($before);
 });
 
+it('verze rendereru je verze binárky Typstu a otisk písem; nedostupná binárka je RenderFailed', function () {
+    $fonts = sys_get_temp_dir().'/fonts-'.bin2hex(random_bytes(4));
+    File::copyDirectory(Config::string('documents.pdf.typst.fonts'), $fonts);
+    $version = app(TypstRenderer::class)->version();
+    Config::set('documents.pdf.typst.fonts', $fonts);
+    $copied = app(TypstRenderer::class)->version();
+    File::put($fonts.'/added.txt', 'jiné písmo');
+    $changed = app(TypstRenderer::class)->version();
+    File::deleteDirectory($fonts);
+
+    expect($version)->toMatch('/^typst 0\.15\.1 .* fonts:[0-9a-f]{64}$/')->toBe($copied)->not->toBe($changed);
+
+    Config::set('documents.pdf.typst.binary', '/bin/false');
+    expect(fn () => app(TypstRenderer::class)->version())->toThrow(RenderFailed::class, 'Verze Typstu nejde zjistit.');
+});
+
+it('otisk šablony sedí s obsahem i cestou souborů ve složce, ne s její polohou', function () {
+    $copy = function (string $name): string {
+        $root = sys_get_temp_dir().'/template-'.$name.'-'.bin2hex(random_bytes(4));
+        File::copyDirectory(base_path('tests/Fixtures/Typst/sample'), $root);
+        File::ensureDirectoryExists($root.'/parts');
+        File::put($root.'/parts/theme.typ', '#let accent = blue');
+
+        return $root;
+    };
+    $version = fn (string $root): string => (new PdfSource($root, [], [], new DateTimeImmutable('@0')))->templateVersion();
+    [$first, $second, $changed, $moved] = [$copy('a'), $copy('b'), $copy('c'), $copy('d')];
+    File::put($changed.'/parts/theme.typ', '#let accent = red');
+    File::move($moved.'/parts/theme.typ', $moved.'/parts/colors.typ');
+
+    try {
+        expect($version($first))->toMatch('/^[0-9a-f]{64}$/')->toBe($version($second))
+            ->not->toBe($version($changed))->not->toBe($version($moved));
+    } finally {
+        array_map(File::deleteDirectory(...), [$first, $second, $changed, $moved]);
+    }
+});
+
 it('mez času pod 1 s je chyba konfigurace, ne render bez meze', function () {
     Config::set('documents.pdf.typst.timeout', 0);
 

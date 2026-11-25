@@ -115,7 +115,7 @@ final class Appointment extends Model
     }
 
     /**
-     * Co Bára o termínu ví: stejná fakta v `get_job_status` i v opoře tvrzení o termínu.
+     * Co Bára o termínu ví: stejná fakta v `get_job_details` i v opoře tvrzení o termínu.
      *
      * @return array{id: string, state: string, parts: list<array{starts_at: string, ends_at: string}>}
      */

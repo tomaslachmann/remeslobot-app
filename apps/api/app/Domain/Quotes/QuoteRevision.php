@@ -103,8 +103,17 @@ final class QuoteRevision extends Model
      */
     public function lapsedOn(LocalDate $today): bool
     {
-        $until = $this->validUntil();
+        return self::isLapsed($this->validUntil(), $today);
+    }
 
+    /** Stav nabídky z pohledu zákazníka ke dni firmy; platnost mění jen stav čekající nabídky. */
+    public static function customerState(string $state, ?LocalDate $validUntil, LocalDate $today): string
+    {
+        return $state === Quote::SENT && self::isLapsed($validUntil, $today) ? Quote::LAPSED : $state;
+    }
+
+    private static function isLapsed(?LocalDate $until, LocalDate $today): bool
+    {
         return $until !== null && $until->compare($today) < 0;
     }
 

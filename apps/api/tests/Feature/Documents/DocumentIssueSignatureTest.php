@@ -27,7 +27,7 @@ it('podpis zařízení váže rozpis, částku, verzi konceptu, doklad i firmu',
     $actor = Actor::tradesman($company->id, $user);
     $key = DeviceKey::registeredFor($user);
     $vinyl = CompanyActions::string(PriceList::add($company)->data['item_id'] ?? null, 'Položka nevznikla.');
-    $confirm = new ConfirmPriceListItem($vinyl, 1);
+    $confirm = ConfirmPriceListItem::direct($vinyl, 1);
     expect(app(Actions::class)->run($actor, $confirm, signature: $key->sign($confirm->signedMessage($actor)))->ok())->toBeTrue();
     $id = Issuing::draft($company, [Issuing::listedRow($vinyl)]);
     $action = Issuing::action($company, $id);

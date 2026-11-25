@@ -6,25 +6,31 @@ use App\Domain\Documents\Events\DocumentDraftCreated;
 use App\Domain\Documents\Events\DocumentDraftDeleted;
 use App\Domain\Documents\Events\DocumentDraftRevised;
 use App\Domain\Documents\Events\DocumentIssued;
+use App\Domain\Documents\Events\DocumentPdfRendered;
+use App\Domain\Documents\Events\DocumentPdfRenderFailed;
 use App\Domain\Documents\Events\PaymentRecorded;
 use App\Domain\Documents\Events\PaymentReversed;
+use App\Domain\Documents\Files\Retention\DocumentRetention;
+use App\Domain\Documents\Files\Subject\DocumentSubject;
 use App\Domain\Documents\Pdf\Fake\FakeRenderer;
 use App\Domain\Documents\Pdf\PdfRenderer;
 use App\Domain\Documents\Pdf\PdfRenderers;
 use App\Domain\Documents\Pdf\Typst\TypstRenderer;
+use App\Domain\Documents\Rendering\RenderIssuedDocuments;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Documents\Types\DocumentType;
 use App\Domain\Documents\Types\DocumentTypes;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Files\FilesServiceProvider;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\ServiceProvider;
 use LogicException;
 
 /**
- * Modul dokladů (CONTEXT: Doklad): typy dokladu, typy událostí a render PDF. Režimy DPH a základy ceny se
- * registrují samy ve svých registrech, protože výpočet součtů běží bez kontejneru.
+ * Modul dokladů (CONTEXT: Doklad): typy dokladu, typy událostí, render PDF a jeho uložení po vystavení. Režimy DPH
+ * a základy ceny se registrují samy ve svých registrech, protože výpočet součtů běží bez kontejneru.
  */
 final class DocumentsServiceProvider extends ServiceProvider
 {
@@ -39,7 +45,12 @@ final class DocumentsServiceProvider extends ServiceProvider
         $this->app->tag([InvoiceType::class, CreditNoteType::class], self::TYPES);
         DocumentTypes::bind($this->app, self::TYPES);
 
-        $this->app->tag([DocumentDraftCreated::class, DocumentDraftDeleted::class, DocumentDraftRevised::class, DocumentIssued::class, PaymentRecorded::class, PaymentReversed::class], EventsServiceProvider::TYPES);
+        $this->app->tag([DocumentDraftCreated::class, DocumentDraftDeleted::class, DocumentDraftRevised::class, DocumentIssued::class, DocumentPdfRendered::class, DocumentPdfRenderFailed::class, PaymentRecorded::class, PaymentReversed::class], EventsServiceProvider::TYPES);
+
+        // PDF vystaveného dokladu (#1452): render po vystavení a soubor, který patří dokladu.
+        $this->app->tag([RenderIssuedDocuments::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([DocumentSubject::class], FilesServiceProvider::SUBJECTS);
+        $this->app->tag([DocumentRetention::class], FilesServiceProvider::RETENTION_CLASSES);
 
         // Jedna instance fake renderu: test v ní nasimuluje selhání a přečte zdroje.
         $this->app->singleton(FakeRenderer::class);

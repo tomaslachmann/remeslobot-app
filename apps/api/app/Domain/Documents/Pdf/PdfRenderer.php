@@ -18,4 +18,12 @@ interface PdfRenderer extends Named
      * @throws RenderFailed šablona nejde vyrenderovat nebo render nedoběhl včas
      */
     public function render(PdfSource $source): string;
+
+    /**
+     * Verze rendereru pro záznam renderu dokladu (#1452): s otiskem šablony ({@see PdfSource::templateVersion()})
+     * říká, čím PDF vzniklo.
+     *
+     * @throws RenderFailed verzi nejde zjistit
+     */
+    public function version(): string;
 }

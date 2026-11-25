@@ -6,7 +6,7 @@ use App\Domain\Events\EventType;
 use App\Domain\Events\Schema\Field;
 
 /**
- * Řemeslník položku potvrdil; `unit_price` je cena, kterou potvrdil.
+ * Řemeslník položku potvrdil; `unit_price` je cena a `vat_code` sazba, se kterou ji potvrdil.
  */
 final class PriceListItemConfirmed implements EventType
 {
@@ -27,6 +27,6 @@ final class PriceListItemConfirmed implements EventType
 
     public function payload(): array
     {
-        return ['unit_price' => Field::integer()];
+        return ['unit_price' => Field::integer(), 'vat_code' => Field::code()->nullable()];
     }
 }

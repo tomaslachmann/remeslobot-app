@@ -17,11 +17,11 @@ use Tests\Support\Signatures\DeviceKey;
 
 /*
  * Co podpis vystavení váže (#48, ADR 0033): skutečný klíč zařízení a skutečné ověření, ne testovací podpis.
- * Řemeslník podepisuje rozpis, který viděl; podpis nad jiným rozpisem, částkou, cenami ceníku, verzí, diktátem,
- * dokladem nebo firmou vystavení neschválí.
+ * Řemeslník podepisuje rozpis, který viděl; podpis nad jiným rozpisem, částkou, verzí konceptu, dokladem nebo
+ * firmou vystavení neschválí (#1488: obsah jsou položky konceptu, jejich změnu nese verze).
  */
 
-it('podpis zařízení váže rozpis, částku, ceny ceníku, verzi, diktát, doklad i firmu', function (Closure $signedInstead) {
+it('podpis zařízení váže rozpis, částku, verzi konceptu, doklad i firmu', function (Closure $signedInstead) {
     $company = Companies::create('Hájek');
     $user = Proposals::tradesman($company);
     $actor = Actor::tradesman($company->id, $user);
@@ -29,9 +29,8 @@ it('podpis zařízení váže rozpis, částku, ceny ceníku, verzi, diktát, do
     $vinyl = CompanyActions::string(PriceList::add($company)->data['item_id'] ?? null, 'Položka nevznikla.');
     $confirm = new ConfirmPriceListItem($vinyl, 1);
     expect(app(Actions::class)->run($actor, $confirm, signature: $key->sign($confirm->signedMessage($actor)))->ok())->toBeTrue();
-    $id = DocumentDrafts::create($company);
-    $dictation = Issuing::dictation($company, ['r1' => Issuing::listedRow($vinyl)]);
-    $action = Issuing::action($company, $id, $dictation);
+    $id = Issuing::draft($company, [Issuing::listedRow($vinyl)]);
+    $action = Issuing::action($company, $id);
     /** @var array{IssueDocument, Actor} $signed co zařízení podepsalo místo skutečné akce */
     $signed = $signedInstead($action, $actor, $company);
 
@@ -39,8 +38,7 @@ it('podpis zařízení váže rozpis, částku, ceny ceníku, verzi, diktát, do
 
     expect($rejected->outcome)->toBe(Outcome::RejectedSignature)
         ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT)
-        ->and(DocumentDrafts::count($company, 'number_series'))->toBe(0)
-        ->and(DocumentDrafts::count($company, 'document_lines'))->toBe(0);
+        ->and(DocumentDrafts::count($company, 'number_series'))->toBe(0);
 
     // Podpis nad přesnou zprávou akce projde.
     $issued = app(Actions::class)->run($actor, $action, signature: $key->sign($action->signedMessage($actor)));
@@ -48,13 +46,9 @@ it('podpis zařízení váže rozpis, částku, ceny ceníku, verzi, diktát, do
     expect($issued->outcome)->toBe(Outcome::Ok)
         ->and(DocumentDrafts::load($company, $id)->number)->toBe(1);
 })->with([
-    'jiný otisk rozpisu' => [fn (IssueDocument $a, Actor $actor) => [new IssueDocument($a->documentId, $a->expectedVersion, $a->dictationId, $a->listPrices, $a->payable, hash('sha256', 'jiný rozpis')), $actor]],
-    'jiná částka k úhradě' => [fn (IssueDocument $a, Actor $actor) => [new IssueDocument($a->documentId, $a->expectedVersion, $a->dictationId, $a->listPrices, $a->payable + 1, $a->previewDigest), $actor]],
-    'jiná cena ceníku' => [fn (IssueDocument $a, Actor $actor) => [new IssueDocument($a->documentId, $a->expectedVersion, $a->dictationId, [[...$a->listPrices[0], 'unit_price' => 38000]], $a->payable, $a->previewDigest), $actor]],
-    'jiná položka ceníku' => [fn (IssueDocument $a, Actor $actor) => [new IssueDocument($a->documentId, $a->expectedVersion, $a->dictationId, [[...$a->listPrices[0], 'item_id' => (string) Str::uuid7()]], $a->payable, $a->previewDigest), $actor]],
-    'bez cen ceníku' => [fn (IssueDocument $a, Actor $actor) => [new IssueDocument($a->documentId, $a->expectedVersion, $a->dictationId, [], $a->payable, $a->previewDigest), $actor]],
-    'jiná verze konceptu' => [fn (IssueDocument $a, Actor $actor) => [new IssueDocument($a->documentId, $a->expectedVersion + 1, $a->dictationId, $a->listPrices, $a->payable, $a->previewDigest), $actor]],
-    'jiný diktát' => [fn (IssueDocument $a, Actor $actor) => [new IssueDocument($a->documentId, $a->expectedVersion, (string) Str::uuid7(), $a->listPrices, $a->payable, $a->previewDigest), $actor]],
-    'jiný doklad' => [fn (IssueDocument $a, Actor $actor, $company) => [new IssueDocument(DocumentDrafts::create($company), $a->expectedVersion, $a->dictationId, $a->listPrices, $a->payable, $a->previewDigest), $actor]],
+    'jiný otisk rozpisu' => [fn (IssueDocument $a, Actor $actor) => [new IssueDocument($a->documentId, $a->expectedVersion, $a->payable, hash('sha256', 'jiný rozpis'), $a->paymentMethod), $actor]],
+    'jiná částka k úhradě' => [fn (IssueDocument $a, Actor $actor) => [new IssueDocument($a->documentId, $a->expectedVersion, $a->payable + 1, $a->previewDigest, $a->paymentMethod), $actor]],
+    'jiná verze konceptu' => [fn (IssueDocument $a, Actor $actor) => [new IssueDocument($a->documentId, $a->expectedVersion + 1, $a->payable, $a->previewDigest, $a->paymentMethod), $actor]],
+    'jiný doklad' => [fn (IssueDocument $a, Actor $actor, $company) => [new IssueDocument(DocumentDrafts::create($company), $a->expectedVersion, $a->payable, $a->previewDigest, $a->paymentMethod), $actor]],
     'jiná firma' => [fn (IssueDocument $a, Actor $actor) => [$a, Actor::tradesman((string) Str::uuid7(), (string) $actor->id)]],
 ]);

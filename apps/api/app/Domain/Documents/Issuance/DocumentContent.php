@@ -2,36 +2,26 @@
 
 namespace App\Domain\Documents\Issuance;
 
-use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
-use App\Domain\Company\Company;
-use App\Domain\Crystallization\Block;
-use App\Domain\Crystallization\Sentences\SentenceSlots;
-use App\Domain\Crystallization\Values\Person\PersonValue;
 use App\Domain\Crystallization\Values\Price\PriceValue;
-use App\Domain\Crystallization\Values\ValueKinds;
-use App\Domain\Dictation\Dictation;
 use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Dictation\Preview\PricedLine;
-use App\Domain\Dictation\Preview\Totals;
 use App\Domain\Dictation\Preview\TotalsPreview;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Totals\ComputedTotals;
 use App\Domain\Documents\Totals\PaymentMethod;
-use App\Domain\PriceList\Check\PreviewedPrice;
-use App\Domain\PriceList\Check\PriceListCheck;
 use App\Domain\Units\Unit;
 use App\Support\Json\CanonicalJson;
 use App\Support\Time\LocalDate;
-use DateTimeInterface;
 use LogicException;
 
 /**
  * Obsah, se kterým se doklad vystaví ({@see Issuance}): položky v pořadí, součty z `DocumentTotals`, základ ceny,
- * den plnění, platební podmínky ({@see PaymentTerms}) a u opravného dokladu důvod opravy. Peníze nepočítá: položky i součty převezme z náhledu částek ({@see Totals}), takže řemeslník
- * schvaluje, co viděl (#1162, #99). Blok diktátu kvůli položkám znovu nečte, bere je z řádků náhledu.
+ * den plnění, platební podmínky ({@see PaymentTerms}) a u opravného dokladu důvod opravy. Peníze nepočítá: faktura
+ * bere položky z konceptu a součty z `DocumentTotals` ({@see fromDraft()}, #1488), řemeslník schvaluje, co viděl,
+ * otiskem ({@see digest()}).
  *
  * @phpstan-type ContentLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, vat_mode: string, vat_rate_bp: int, origin: string, price_list_item_id: string|null, corrected_line_id?: string|null}
  */
@@ -67,6 +57,8 @@ final readonly class DocumentContent
      * #1224). Cena za celý řádek je jedna položka v jednotce `lump_sum` s množstvím 1, tedy přesně to, co spočítal
      * náhled; volnou položku s cenou za jednotku bez řečené jednotky odmítne (rozhodnutí orchestrátora 22. 11. 2026).
      * Náhled musí být spočítaný se způsobem platby z `$payment` (hotovost zaokrouhlí částku k úhradě).
+     * TODO(#1160): převod řádků náhledu na položky, ze kterého zapíše hotový diktát položky do konceptu faktury;
+     * vystavení ho od #1488 nevolá.
      *
      * @throws Rejection `document_incomplete`, `invalid_document_line`
      */
@@ -146,55 +138,6 @@ final readonly class DocumentContent
     }
 
     /**
-     * Obsah z hotového bloku diktátu `$dictationId` ve firmě z kontextu, uvnitř transakce vystavení.
-     *
-     * Nejdřív porovná ceny ceníku, které řemeslník viděl (`$previewed`), s ceníkem a jeho položky zamkne
-     * ({@see PriceListCheck}). Pak spočítá náhled stejně jako diktát a odmítne, když se od schváleného liší: jiná
-     * částka k úhradě (`total_changed`) nebo jiný rozpis při stejné částce (`preview_changed`; {@see digest()}).
-     *
-     * Náhled se počítá se způsobem platby z `$payment`, takže hotovost má částku k úhradě zaokrouhlenou na koruny.
-     * Den plnění je den okamžiku vystavení `$issuedAt` ve firmě. Náhled bere sazby ke dnešku firmy: kdyby mezi
-     * okamžikem vystavení a výpočtem náhledu přešla půlnoc, počítal by k jinému dni, a vystavení se proto odmítne.
-     *
-     * Diktát musí patřit k zakázce konceptu: člověk, kterého blok jmenuje („komu“), je její zákazník `$customerId`.
-     * TODO(#1160): blok s novým člověkem nebo bez člověka tu projde; vazbu na zakázku mu dá až návrh faktury z diktátu.
-     *
-     * @param  array<string, PreviewedPrice>  $previewed  podle `row_id`: `TotalsPreview::$listPrices` náhledu, který řemeslník schválil
-     * @param  int  $payable  částka k úhradě z téhož náhledu v haléřích
-     * @param  string  $digest  otisk téhož náhledu ({@see digest()})
-     *
-     * @throws Rejection `price_list_changed`, `stale_price_list_item` ({@see PriceListCheck}); `dictation_not_ready`,
-     *                   `dictation_job_mismatch`, `document_not_computable`, `document_incomplete`, `total_changed`,
-     *                   `preview_changed`, `invalid_document_line`
-     */
-    public static function fromDictation(string $dictationId, string $customerId, DateTimeInterface $issuedAt, array $previewed, int $payable, string $digest, PaymentTerms $payment): self
-    {
-        $dictation = AggregateLookup::shared(Dictation::class, $dictationId);
-        if (! $dictation->finished() || ($dictation->questions ?? []) !== []) {
-            throw new Rejection('dictation_not_ready', 'Diktát ještě neskončil nebo čeká na odpověď.');
-        }
-        $block = $dictation->block();
-        if (! in_array(self::who($block), [null, strtolower($customerId)], true)) {
-            throw new Rejection('dictation_job_mismatch', 'Diktát je pro jiného zákazníka, než má zakázka dokladu.');
-        }
-        PriceListCheck::assertCurrent(array_values($previewed));
-        $company = Company::current();
-        $taxableDate = $company->timezone->localDate($issuedAt);
-        $preview = app(Totals::class)->current($block, $payment->method) ?? throw new Rejection('document_not_computable', 'Z tohohle diktátu doklad spočítat nejde.');
-        $content = self::fromPreview($preview, $taxableDate, $payment);
-
-        if ($preview->totals->payable !== $payable) {
-            throw new Rejection('total_changed', 'Částka k úhradě se od náhledu změnila. Podívej se na něj znovu.', ['payable' => $preview->totals->payable]);
-        }
-        // Dnešek firmy po výpočtu náhledu: je-li to pořád den plnění, počítal k němu i náhled (čas jde jen dopředu).
-        if (! hash_equals($content->digest(), $digest) || self::prices($preview->listPrices) !== self::prices($previewed) || (string) $company->today() !== (string) $taxableDate) {
-            throw new Rejection('preview_changed', 'Náhled dokladu se mezitím změnil. Podívej se na něj znovu.');
-        }
-
-        return $content;
-    }
-
-    /**
      * Otisk toho, co řemeslník v náhledu schvaluje: položky s názvem, množstvím, jednotkou, cenou, režimem, kódem
      * a sazbou DPH (režim říká i to, jestli je firma plátce), rozpis základu a DPH po sazbách, součty, základ ceny,
      * způsob platby, lhůta splatnosti a bankovní účet. Vystavení ho porovná s přepočteným náhledem a podpis ho váže, takže se
@@ -204,25 +147,5 @@ final readonly class DocumentContent
     public function digest(): string
     {
         return hash('sha256', CanonicalJson::encode(['lines' => $this->lines, 'totals' => $this->totals->toArray(), 'price_basis' => $this->priceBasis, 'payment' => $this->payment->toArray()]));
-    }
-
-    /** ID člověka z kontextu firmy, kterého blok jmenuje ve slotu „komu“; `null` u nového člověka a bez člověka. */
-    private static function who(Block $block): ?string
-    {
-        $who = $block->slot(SentenceSlots::WHO)->value;
-        $reference = $who === null ? null : app(ValueKinds::class)->reference($who);
-
-        return $reference?->pool === PersonValue::NAME ? strtolower($reference->id) : null;
-    }
-
-    /**
-     * @param  array<string, PreviewedPrice>  $prices
-     * @return array<string, array{string, int}>
-     */
-    private static function prices(array $prices): array
-    {
-        ksort($prices);
-
-        return array_map(fn (PreviewedPrice $price) => [strtolower($price->itemId), $price->unitPrice], $prices);
     }
 }

@@ -27,9 +27,8 @@ const OTHER_ACCOUNT_SNAPSHOT = ['number' => '123/0600', 'iban' => Issuing::OTHER
 /** Vystaví koncept `$id` bezhotovostně z náhledu s účtem `$seenAccountId`, vstup nese účet `$inputAccountId`. */
 function issueCashless(Company $company, string $id, ?string $seenAccountId, ?string $inputAccountId): Result
 {
-    $dictation = Issuing::dictation($company, ['r1' => Issuing::freeRow()]);
     $seen = Issuing::terms($company, PaymentMethod::Cashless, bankAccountId: $seenAccountId);
-    $action = Issuing::action($company, $id, $dictation, payment: $seen, bankAccountId: $inputAccountId);
+    $action = Issuing::action($company, Issuing::draft($company, [Issuing::freeRow()], $id), payment: $seen, bankAccountId: $inputAccountId);
 
     return Issuing::run($company, $action);
 }
@@ -46,9 +45,9 @@ it('bezhotovostní doklad dostane výchozí účet firmy, hotovostní ho dostane
     if ($withAccount) {
         Issuing::bankAccount($company);
     }
-    $id = DocumentDrafts::create($company);
+    $id = Issuing::draft($company, [Issuing::freeRow()]);
 
-    $result = Issuing::run($company, Issuing::action($company, $id, Issuing::dictation($company, ['r1' => Issuing::freeRow()]), payment: Issuing::terms($company, $method)));
+    $result = Issuing::run($company, Issuing::action($company, $id, payment: Issuing::terms($company, $method)));
     $document = DocumentDrafts::load($company, $id);
 
     expect($result->ok())->toBeTrue($result->reason ?? '')
@@ -86,8 +85,7 @@ it('jiný účet než v náhledu neprojde a číslo nespotřebuje', function (Cl
         ->and(DocumentDrafts::count($company, 'number_series'))->toBe(0);
 })->with([
     'výchozí účet se změnil mezi náhledem a vystavením' => [function (Company $company, string $id, string $default, string $other) {
-        $dictation = Issuing::dictation($company, ['r1' => Issuing::freeRow()]);
-        $action = Issuing::action($company, $id, $dictation, payment: Issuing::terms($company, PaymentMethod::Cashless));
+        $action = Issuing::action($company, Issuing::draft($company, [Issuing::freeRow()], $id), payment: Issuing::terms($company, PaymentMethod::Cashless));
         switchDefaultAccount($company, $other);
 
         return Issuing::run($company, $action);
@@ -99,10 +97,9 @@ it('jiný účet než v náhledu neprojde a číslo nespotřebuje', function (Cl
 it('účet cizí firmy ani ID, které není UUID, doklad nedostane: 404 a nic se nezapečetí', function (Closure $account) {
     $company = Companies::create('Hájek');
     Issuing::bankAccount($company);
-    $id = DocumentDrafts::create($company);
-    $dictation = Issuing::dictation($company, ['r1' => Issuing::freeRow()]);
+    $id = Issuing::draft($company, [Issuing::freeRow()]);
 
-    expect(fn () => Issuing::run($company, new IssueDocument($id, 1, $dictation, [], 280000, str_repeat('0', 64), PaymentMethod::Cashless, bankAccountId: $account())))
+    expect(fn () => Issuing::run($company, new IssueDocument($id, 2, 280000, str_repeat('0', 64), PaymentMethod::Cashless, bankAccountId: $account())))
         ->toThrow(ModelNotFoundException::class)
         ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT);
 })->with([
@@ -113,15 +110,13 @@ it('účet cizí firmy ani ID, které není UUID, doklad nedostane: 404 a nic se
 
 it('bezhotovostní doklad bez účtu firmy se odmítne dřív, než se vezme číslo; hotovostní projde', function () {
     $company = Companies::create('Hájek');
-    $id = DocumentDrafts::create($company);
-    $dictation = Issuing::dictation($company, ['r1' => Issuing::freeRow()]);
-    $digest = Issuing::action($company, $id, $dictation)->previewDigest;
+    $id = Issuing::draft($company, [Issuing::freeRow()]);
+    $digest = Issuing::action($company, $id)->previewDigest;
 
-    $result = Issuing::run($company, new IssueDocument($id, 1, $dictation, [], 280000, $digest, PaymentMethod::Cashless));
+    $result = Issuing::run($company, new IssueDocument($id, 2, 280000, $digest, PaymentMethod::Cashless));
 
     expect($result->rejectionCode('none'))->toBe('bank_account_required')
         ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT)
         ->and(DocumentDrafts::count($company, 'number_series'))->toBe(0)
-        ->and(DocumentDrafts::count($company, 'document_lines'))->toBe(0)
-        ->and(Issuing::run($company, new IssueDocument($id, 1, $dictation, [], 280000, $digest, PaymentMethod::Cash))->ok())->toBeTrue();
+        ->and(Issuing::run($company, new IssueDocument($id, 2, 280000, $digest, PaymentMethod::Cash))->ok())->toBeTrue();
 });

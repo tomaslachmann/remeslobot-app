@@ -116,6 +116,9 @@ function approvedActionClasses(): array
         'App\Domain\Documents\Actions\IssueCreditNote' => ['always_confirm', 'confirm_until_granted', 'customer_never'],
         // Vystavení faktury (#48 část B): peníze, na povolení; podpis nahradí povolení oblasti (#275). Zákazník doklady nevystavuje.
         'App\Domain\Documents\Actions\IssueDocument' => $settings,
+        // Záznam renderu PDF dokladu (#1452): zapisuje jen systém (job renderu) jako výsledek kontroly virů; jiného aktéra
+        // akce odmítne (`system_required`).
+        'App\Domain\Documents\Actions\RecordDocumentRender' => $untilGranted,
         // Ruční platba (#52): peníze, na povolení bez podpisu (zakladatel 23. 11. 2026: „Ne, stačí potvrzení“); zákazník nikdy.
         'App\Domain\Documents\Actions\RecordManualPayment' => $settings,
         // Storno platby (#52 část C): zakladatel 23. 11. 2026 „samostatná akce, vždy potvrzená kartou“; zákazníka odmítne

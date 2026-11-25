@@ -41,10 +41,10 @@ final readonly class JobDetailsTool implements Free, TurnTool
     public const string NOT_FOUND = 'Zakázka mezi zakázkami zákazníka z místnosti není. Pošli ID z open_jobs v kontextu nebo z nástroje list_open_jobs.';
 
     private const string DESCRIPTION = 'Stav jedné zakázky zákazníka z místnosti, její termíny (id, state, části s časem), '
-        .'odeslané nabídky (id, číslo poslední odeslané verze, stav) a vystavené doklady (id, doc_type, pořadové číslo v řadě, stav úhrady). '
+        .'odeslané nabídky (id, číslo poslední odeslané verze, stav) a vystavené doklady (id, doc_type, tištěné číslo, stav úhrady). '
         .'Stav lapsed označuje nabídku po platnosti. Stav none označuje doklad bez vlastní úhrady. '
-        .'ID zakázky vezmi z open_jobs v kontextu nebo z nástroje list_open_jobs. Pro tvrzení v reply_customer vezmi quote_id z id nabídky a invoice_id z id dokladu s doc_type invoice. '
-        .'Pořadové číslo slouží k rozpoznání dokladu. Platební údaje ponech na tvrzeních.';
+        .'ID zakázky vezmi z open_jobs v kontextu nebo z nástroje list_open_jobs. Pro tvrzení v reply_customer vezmi quote_id z id nabídky a invoice_id jen z id dokladu s doc_type invoice. '
+        .'Číslo slouží jen k rozpoznání dokladu. Částku, splatnost, variabilní symbol ani číslo účtu sám neskládej ani neříkej. Tyto údaje doplňuje kód přes tvrzení.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"job_id":{"type":"string","description":"ID zakázky zákazníka z open_jobs v kontextu nebo z nástroje list_open_jobs."}'

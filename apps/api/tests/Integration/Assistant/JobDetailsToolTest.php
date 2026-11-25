@@ -74,12 +74,11 @@ it('vrátí odeslanou nabídku a vystavenou fakturu se stavem, číslem a bez pl
                 'has_address' => false,
                 'appointments' => [],
                 'quotes' => [['id' => $quote, 'number' => 1, 'state' => 'sent']],
-                'documents' => [['id' => $invoice, 'doc_type' => 'invoice', 'number' => $issued->number, 'state' => 'payable']],
+                'documents' => [['id' => $invoice, 'doc_type' => 'invoice', 'number' => '2026000001', 'state' => 'payable']],
             ],
         ])
         ->and($outcome->text)->not->toContain('1513000')
         ->and($outcome->text)->not->toContain((string) $issued->due_date)
-        ->and($outcome->text)->not->toContain('2026000001')
         ->and($outcome->text)->not->toContain(GoldenDocuments::ACCOUNT['number']);
 });
 
@@ -129,10 +128,10 @@ it('dobropis nemá vlastní úhradu a faktura po stornu platby je znovu po splat
     $company = $scene->company;
     $invoice = DocumentDrafts::create($company, job: $scene->jobId);
     GoldenDocuments::billedBuyer($company, $invoice);
-    $issued = GoldenDocuments::issue($company, $invoice, CreditNotes::INVOICE);
+    GoldenDocuments::issue($company, $invoice, CreditNotes::INVOICE);
     $credit = CreditNotes::issue($company, $invoice, [CreditNotes::quantity(2, '1')], -65000);
     expect($credit->ok())->toBeTrue((string) $credit->reason);
-    $credited = DocumentDrafts::load($company, $credit->data['document_id']);
+    $creditId = $credit->data['document_id'];
 
     $payment = CompanyActions::run($company, new RecordManualPayment($invoice), actor: $scene->tradesman());
     expect($payment->ok())->toBeTrue((string) $payment->reason);
@@ -147,7 +146,7 @@ it('dobropis nemá vlastní úhradu a faktura po stornu platby je znovu po splat
     $outcome = ($this->readDetails)($scene, $scene->jobId);
     expect($outcome->isError)->toBeFalse()
         ->and(json_decode($outcome->text, true, flags: JSON_THROW_ON_ERROR)['body']['documents'])->toBe([
-            ['id' => $invoice, 'doc_type' => 'invoice', 'number' => $issued->number, 'state' => 'overdue'],
-            ['id' => $credited->id, 'doc_type' => 'credit_note', 'number' => $credited->number, 'state' => 'none'],
+            ['id' => $invoice, 'doc_type' => 'invoice', 'number' => '2026000001', 'state' => 'overdue'],
+            ['id' => $creditId, 'doc_type' => 'credit_note', 'number' => 'D2026000001', 'state' => 'none'],
         ]);
 });

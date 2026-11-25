@@ -71,6 +71,13 @@ it('ceny firmy nesou její dnešek, základ ceny a plátcovství', function () {
         ->and($prices[0]->taxableDate)->toEqual($prices[1]);
 });
 
+it('volná položka plátce dostane výchozí sazbu firmy, základní', function () {
+    $company = Companies::create('Hájek podlahy');
+    payer($company, 'net');
+
+    expect(CompanyContext::run($company->id, fn () => CompanyPrices::current([]))->freeItemVatCode)->toBe('standard');
+});
+
 it('z ceníku načte jen položky, na které blok odkazuje, a odkaz jinam nečte', function () {
     $company = Companies::create('Hájek podlahy');
     payer($company, 'net');

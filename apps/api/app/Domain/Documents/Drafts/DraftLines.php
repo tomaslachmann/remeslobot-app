@@ -1,0 +1,131 @@
+<?php
+
+namespace App\Domain\Documents\Drafts;
+
+use App\Domain\Actions\Rejection;
+use App\Domain\Dictation\Preview\CompanyPrices;
+use App\Domain\Documents\Document;
+use App\Domain\Documents\Issuance\DocumentContent;
+use App\Domain\Documents\Totals\ComputedTotals;
+use App\Domain\Documents\Totals\DocumentTotals;
+use App\Domain\Documents\Totals\LineItem;
+use App\Domain\Documents\Totals\PaymentMethod;
+use App\Domain\PriceList\PriceListItem;
+use App\Support\Time\LocalDate;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Položky konceptu faktury s částkami (CONTEXT: Koncept; #1487): ověřené položky ({@see DraftLine::forTotals()}),
+ * položky výpočtu a součty z `DocumentTotals`, nic víc. Peníze nepočítá. Úprava konceptu je zapíše celé
+ * ({@see write()}) a vystavení je přečte ({@see of()}, {@see DocumentContent::fromDraft()}); jiný zdroj obsahu
+ * faktury před vystavením není.
+ *
+ * @phpstan-import-type ContentLine from DocumentContent
+ * @phpstan-import-type StoredLine from DraftLine
+ */
+final readonly class DraftLines
+{
+    /**
+     * @param  non-empty-list<DraftLine>  $lines
+     * @param  list<LineItem>  $items  položky výpočtu ve stejném pořadí
+     * @param  string  $priceBasis  základ ceny firmy, se kterým se počítalo
+     */
+    private function __construct(public array $lines, public array $items, public ComputedTotals $totals, public string $priceBasis) {}
+
+    /**
+     * Ověří položky v pořadí seznamu a spočítá jejich součty k dni plnění `$taxableDate` se způsobem platby `$method`.
+     * Odmítnutí položky nese v datech její pořadí (`line`, od 1).
+     *
+     * @param  list<DraftLine>  $lines
+     *
+     * @throws Rejection `document_lines_required`, `unknown_price_list_item`, odmítnutí položky ({@see DraftLine::forTotals()})
+     *                   a výpočtu (`DocumentTotals`)
+     */
+    public static function priced(array $lines, CompanyPrices $prices, LocalDate $taxableDate, PaymentMethod $method): self
+    {
+        if ($lines === []) {
+            throw new Rejection('document_lines_required', 'Faktura potřebuje aspoň jednu položku.');
+        }
+        $items = [];
+        foreach ($lines as $index => $line) {
+            try {
+                $items[] = $line->forTotals($prices);
+            } catch (Rejection $rejection) {
+                throw new Rejection($rejection->reasonCode, $rejection->getMessage(), [...$rejection->data, 'line' => $index + 1]);
+            }
+        }
+        self::assertItemsExist($lines);
+
+        return new self($lines, $items, DocumentTotals::compute($items, $prices->priceBasis, $taxableDate, $method, $prices->rates), $prices->priceBasis);
+    }
+
+    /**
+     * Položky konceptu `$draft` v pořadí.
+     *
+     * @return list<DraftLine>
+     */
+    public static function of(Document $draft): array
+    {
+        /** @var list<StoredLine> $rows */
+        $rows = DB::table('document_lines')->where('document_id', $draft->id)->orderBy('position')
+            ->get(['name', 'quantity', 'unit', 'unit_price', 'vat_code', 'origin', 'price_list_item_id', 'vat_estimated'])
+            ->map(fn (object $row) => (array) $row)->values()->all();
+
+        return array_map(DraftLine::fromRow(...), $rows);
+    }
+
+    /**
+     * Položky ve tvaru sloupců `document_lines`, jak je převezme vystavení; sazba je z výpočtu na stejném indexu.
+     *
+     * @return non-empty-list<ContentLine>
+     */
+    public function content(): array
+    {
+        /** @var non-empty-list<ContentLine> $content výpočet má položku na každém indexu */
+        $content = array_map(fn (DraftLine $line, LineItem $item, array $computed) => $line->content($item, $computed['vat_rate_bp']), $this->lines, $this->items, $this->totals->lines);
+
+        return $content;
+    }
+
+    /**
+     * Přepíše položky konceptu `$draft` těmito: staré smaže a nové zapíše v pořadí i s příznakem odhadu sazby. Volající
+     * drží zámek konceptu; vystavený doklad odmítne i databáze (`document_line_immutable`).
+     */
+    public function write(Document $draft): void
+    {
+        DB::table('document_lines')->where('document_id', $draft->id)->delete();
+        DB::table('document_lines')->insert(array_map(fn (array $content, DraftLine $line, int $index) => [
+            ...$content,
+            'id' => (string) Str::uuid7(),
+            'company_id' => $draft->company_id,
+            'document_id' => $draft->id,
+            'position' => $index + 1,
+            'currency' => 'CZK',
+            'vat_estimated' => $line->vatEstimated,
+        ], $this->content(), $this->lines, array_keys($this->lines)));
+    }
+
+    /**
+     * Položky ceníku, na které položky odkazují, ve firmě existují. Položku cizí firmy RLS nevrátí, takže neprojde
+     * stejně jako neexistující. Odmítnutí nese pořadí první položky s neznámým odkazem (`line`, od 1).
+     *
+     * @param  non-empty-list<DraftLine>  $lines
+     *
+     * @throws Rejection `unknown_price_list_item`
+     */
+    private static function assertItemsExist(array $lines): void
+    {
+        // Databáze má typ `uuid`, takže totéž ID ve velkých i malých písmenech je jedna položka.
+        $ids = array_values(array_unique(array_map(strtolower(...), array_filter(array_map(fn (DraftLine $line) => $line->priceListItemId, $lines), 'is_string'))));
+        /** @var list<string> $known */
+        $known = $ids === [] ? [] : PriceListItem::query()->whereIn('id', $ids)->pluck('id')->all();
+        $known = array_map(strtolower(...), $known);
+
+        foreach ($lines as $index => $line) {
+            if ($line->priceListItemId !== null && ! in_array(strtolower($line->priceListItemId), $known, true)) {
+                throw new Rejection('unknown_price_list_item', 'Položka ceníku u položky faktury neexistuje.', ['line' => $index + 1]);
+            }
+        }
+    }
+}

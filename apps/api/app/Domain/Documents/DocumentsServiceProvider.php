@@ -4,6 +4,7 @@ namespace App\Domain\Documents;
 
 use App\Domain\Documents\Events\DocumentDraftCreated;
 use App\Domain\Documents\Events\DocumentDraftDeleted;
+use App\Domain\Documents\Events\DocumentDraftRevised;
 use App\Domain\Documents\Events\DocumentIssued;
 use App\Domain\Documents\Events\PaymentRecorded;
 use App\Domain\Documents\Events\PaymentReversed;
@@ -38,7 +39,7 @@ final class DocumentsServiceProvider extends ServiceProvider
         $this->app->tag([InvoiceType::class, CreditNoteType::class], self::TYPES);
         DocumentTypes::bind($this->app, self::TYPES);
 
-        $this->app->tag([DocumentDraftCreated::class, DocumentDraftDeleted::class, DocumentIssued::class, PaymentRecorded::class, PaymentReversed::class], EventsServiceProvider::TYPES);
+        $this->app->tag([DocumentDraftCreated::class, DocumentDraftDeleted::class, DocumentDraftRevised::class, DocumentIssued::class, PaymentRecorded::class, PaymentReversed::class], EventsServiceProvider::TYPES);
 
         // Jedna instance fake renderu: test v ní nasimuluje selhání a přečte zdroje.
         $this->app->singleton(FakeRenderer::class);

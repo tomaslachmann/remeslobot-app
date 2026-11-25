@@ -52,12 +52,12 @@ final readonly class CompanyPrices
     }
 
     /**
-     * Ceny firmy v aktivním kontextu firmy, den plnění je dnešek firmy. Z ceníku načte jen
+     * Ceny firmy v aktivním kontextu firmy, den plnění je `$taxableDate`, bez něj dnešek firmy. Z ceníku načte jen
      * položky, na které blok odkazuje (`$references`); odkaz jinam než do ceníku se nečte.
      *
      * @param  list<Reference>  $references
      */
-    public static function current(array $references): self
+    public static function current(array $references, ?LocalDate $taxableDate = null): self
     {
         $company = Company::current();
         $priceBasis = $company->getAttribute('price_basis');
@@ -75,7 +75,7 @@ final readonly class CompanyPrices
             $ids === [] ? [] : array_values(PriceListItem::confirmed()->whereIn('id', $ids)->get()->all()),
             $priceBasis,
             $company->vat_payer,
-            $company->today(),
+            $taxableDate ?? $company->today(),
             VatRateSchedule::fromTable(),
         );
     }

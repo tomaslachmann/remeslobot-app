@@ -4,6 +4,7 @@ namespace App\Domain\Documents;
 
 use App\Domain\Documents\Events\DocumentDraftCreated;
 use App\Domain\Documents\Events\DocumentDraftDeleted;
+use App\Domain\Documents\Events\DocumentDraftRevised;
 use App\Domain\Documents\Events\DocumentIssued;
 use App\Domain\Documents\Events\DocumentPdfRendered;
 use App\Domain\Documents\Events\DocumentPdfRenderFailed;
@@ -44,7 +45,7 @@ final class DocumentsServiceProvider extends ServiceProvider
         $this->app->tag([InvoiceType::class, CreditNoteType::class], self::TYPES);
         DocumentTypes::bind($this->app, self::TYPES);
 
-        $this->app->tag([DocumentDraftCreated::class, DocumentDraftDeleted::class, DocumentIssued::class, DocumentPdfRendered::class, DocumentPdfRenderFailed::class, PaymentRecorded::class, PaymentReversed::class], EventsServiceProvider::TYPES);
+        $this->app->tag([DocumentDraftCreated::class, DocumentDraftDeleted::class, DocumentDraftRevised::class, DocumentIssued::class, DocumentPdfRendered::class, DocumentPdfRenderFailed::class, PaymentRecorded::class, PaymentReversed::class], EventsServiceProvider::TYPES);
 
         // PDF vystaveného dokladu (#1452): render po vystavení a soubor, který patří dokladu.
         $this->app->tag([RenderIssuedDocuments::class], EventsServiceProvider::CONSUMERS);

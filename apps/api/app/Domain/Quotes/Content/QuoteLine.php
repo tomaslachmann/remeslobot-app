@@ -35,10 +35,19 @@ final readonly class QuoteLine
         public ?string $priceListItemId = null,
     ) {}
 
+    /**
+     * Má položka název do {@see self::NAME_LIMIT} znaků a známý původ? Jediná kontrola pro položku nabídky i položku
+     * konceptu dokladu (`DraftLine`); stejné meze hlídají CHECKy `quote_lines` i `document_lines`.
+     */
+    public static function describes(string $name, string $origin): bool
+    {
+        return trim($name) !== '' && mb_strlen($name) <= self::NAME_LIMIT && in_array($origin, self::ORIGINS, true);
+    }
+
     /** @throws Rejection */
     public function forTotals(): LineItem
     {
-        if (trim($this->name) === '' || mb_strlen($this->name) > self::NAME_LIMIT || ! in_array($this->origin, self::ORIGINS, true)) {
+        if (! self::describes($this->name, $this->origin)) {
             throw new Rejection('invalid_quote_line', 'Položka potřebuje název do 500 znaků a známý původ.');
         }
         if ($this->priceListItemId !== null && ($this->origin !== self::FROM_PRICE_LIST || ! Str::isUuid($this->priceListItemId))) {

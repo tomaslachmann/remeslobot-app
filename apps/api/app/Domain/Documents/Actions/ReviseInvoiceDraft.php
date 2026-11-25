@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Domain\Documents\Actions;
+
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\ExpectsVersion;
+use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\Dictation\Preview\CompanyPrices;
+use App\Domain\Documents\Document;
+use App\Domain\Documents\Drafts\DraftLine;
+use App\Domain\Documents\Drafts\DraftLines;
+use App\Domain\Documents\Events\DocumentDraftRevised;
+use App\Domain\Documents\Totals\ComputedTotals;
+use App\Domain\Documents\Totals\PaymentMethod;
+use App\Domain\Documents\Types\DocumentTypes;
+
+/**
+ * Přepíše položky konceptu faktury úplným seznamem a posune verzi konceptu (#1487; zakladatel 25. 11. 2026: „polozky
+ * faktury musi jit i upravit verzovanim“). Položky před vystavením žijí jen v konceptu; diktát, účtenka, úprava větou
+ * (#1160) i úprava na kartě (#1490) volají tuhle akci, vystavuje se z nich (#1488). Historie je verze a událost;
+ * neměnná kopie vznikne až vystavením, zákazníkovi před ním nic neodešlo.
+ *
+ * Koncept nic neposílá a nebere číslo z řady, proto je úprava za uživatele volná jako úprava nabídky; zákazník doklady
+ * neupravuje. Zastaralá verze je konflikt dřív než ostatní pravidla. Vystavený doklad se nemění (oprava jen dobropisem)
+ * a doklad, který opravuje jiný (dobropis), má položky z oprav faktury, ne z úplného seznamu.
+ *
+ * Částky počítá jen `DocumentTotals` ke dnešku firmy, bezhotovostně jako náhled diktátu: den plnění a způsob platby
+ * se volí až při vystavení, které částky spočítá znovu ({@see DraftLines}). Výsledek nese tytéž součty (základ, DPH po
+ * sazbách, celkem; {@see ComputedTotals::toArray()}), aby karta (#1490) i odpověď na větu (#1160) nepočítaly podruhé.
+ */
+final readonly class ReviseInvoiceDraft implements CustomerNever, ExpectsVersion, FreeForUser
+{
+    /** @param  list<DraftLine>  $lines  úplný seznam položek v pořadí na dokladu */
+    public function __construct(public string $documentId, public int $expectedVersion, public array $lines) {}
+
+    /**
+     * @return array{document_id: string, version: int, totals: array<string, mixed>}
+     *
+     * @throws Rejection `document_issued`, `corrective_document_not_supported`, odmítnutí položek ({@see DraftLines::priced()})
+     */
+    public function handle(ActionContext $context): array
+    {
+        $document = LockedAggregate::find(Document::class, $this->documentId);
+        AggregateVersion::expect($document, $this->expectedVersion);
+        if ($document->state !== Document::DRAFT) {
+            throw new Rejection('document_issued', 'Vystavený doklad nejde upravit. Opravit ho jde jen dobropisem.');
+        }
+        if (app(DocumentTypes::class)->get($document->doc_type)->corrects() !== null) {
+            throw new Rejection('corrective_document_not_supported', 'Položky dokladu, který opravuje jiný doklad, takhle upravit nejde.');
+        }
+        $prices = CompanyPrices::current([]);
+        $lines = DraftLines::priced($this->lines, $prices, $prices->taxableDate, PaymentMethod::Cashless);
+        $changes = $lines->changes(DraftLines::of($document));
+        $lines->write($document);
+        AggregateVersion::advance($document, $this->expectedVersion);
+        $payload = ['version' => $document->version, 'line_count' => count($this->lines), 'changes' => $changes];
+
+        return [...$document->recorded($context, DocumentDraftRevised::class, $payload), 'totals' => $lines->totals->toArray()];
+    }
+}

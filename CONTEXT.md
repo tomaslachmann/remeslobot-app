@@ -409,8 +409,8 @@ _Kód_: Document
 _Avoid_: dokument (soubor)
 
 **Koncept**:
-Rozpracovaný doklad nebo nabídka, ještě nevystavený a bez čísla.
-_Kód_: Draft
+Rozpracovaný doklad nebo nabídka, ještě nevystavený a bez čísla. Položky faktury před vystavením žijí jen v konceptu: každá úprava přepíše celý seznam položek a posune verzi konceptu, historie je verze a událost v logu a vystavuje se z nich (zakladatel 25. 11. 2026: položky faktury jdou upravit verzováním).
+_Kód_: Draft, DraftLines
 _Avoid_: návrh (to je věc od parťáka čekající na rozhodnutí)
 
 **Vystavení**:
@@ -459,7 +459,7 @@ _Kód_: VatMode (`standard`, `reverse_charge_92e`, `exempt`, `non_payer`)
 
 **Výchozí sazba DPH**:
 Sazba položky, u které ji nikdo neřekl: plátce má základní sazbu, neplátce žádnou (zakladatel 17. 11. 2026). Dostane ji nová položka ceníku, dokud ji řemeslník nepotvrdí, a volná položka v náhledu částek. U volné položky je to jen odhad: náhled s ní počítá, doklad ji nepřevezme a vystavení čeká, dokud sazba není jasná (zakladatel 25. 11. 2026).
-_Kód_: DefaultVatCode, PricedLine::$vatEstimated
+_Kód_: DefaultVatCode, PricedLine::$vatEstimated, DraftLine::$vatEstimated
 
 **Základ ceny**:
 Jestli ceny položek dokladu jsou bez DPH (výpočet zdola), nebo s DPH (výpočet shora podle § 37 ZDPH). Cena s DPH se při zadání nepřevádí na cenu bez DPH. Jeden základ ceny má i firma pro svůj ceník; položka ceníku vlastní nemá.

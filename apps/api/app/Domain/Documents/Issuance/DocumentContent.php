@@ -11,9 +11,13 @@ use App\Domain\Crystallization\Values\Person\PersonValue;
 use App\Domain\Crystallization\Values\Price\PriceValue;
 use App\Domain\Crystallization\Values\ValueKinds;
 use App\Domain\Dictation\Dictation;
+use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Dictation\Preview\PricedLine;
 use App\Domain\Dictation\Preview\Totals;
 use App\Domain\Dictation\Preview\TotalsPreview;
+use App\Domain\Documents\Document;
+use App\Domain\Documents\Drafts\DraftLine;
+use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Totals\ComputedTotals;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\PriceList\Check\PreviewedPrice;
@@ -97,6 +101,32 @@ final readonly class DocumentContent
         }
 
         return $lines === [] ? throw new Rejection('document_incomplete', 'Doklad potřebuje položky.') : new self($lines, $preview->totals, $preview->priceBasis, $taxableDate, $payment);
+    }
+
+    /**
+     * Obsah z položek konceptu `$draft` ({@see DraftLines}; #1487) ve firmě z kontextu, uvnitř transakce vystavení.
+     * Položky převezme přesně, jak jsou uložené; režim i sazbu ověří a součty spočítá `DocumentTotals` znovu k dni
+     * plnění `$taxableDate` se způsobem platby z `$payment`, takže sazba (výběr i platnost kódu) je ta ke dni plnění
+     * a firma, která mezitím přestala být plátce, se sazbou nevystaví. Položku s odhadnutou sazbou doklad nepřevezme, jako u náhledu
+     * ({@see assertNoEstimatedVat()}).
+     * TODO(#1488): vystavení faktury bere obsah odsud místo z bloku diktátu.
+     *
+     * @throws Rejection `document_incomplete` (koncept bez položek, odhadnutá sazba; pořadí takových položek
+     *                   v `unknown_lines`), odmítnutí položek a výpočtu ({@see DraftLines::priced()})
+     */
+    public static function fromDraft(Document $draft, LocalDate $taxableDate, PaymentTerms $payment): self
+    {
+        $lines = DraftLines::of($draft);
+        $estimated = array_keys(array_filter($lines, fn (DraftLine $line) => $line->vatEstimated));
+        if ($lines === []) {
+            throw new Rejection('document_incomplete', 'Doklad potřebuje položky.');
+        }
+        if ($estimated !== []) {
+            throw new Rejection('document_incomplete', 'Doklad nejde vystavit, dokud u každého řádku není jasná sazba DPH.', ['unknown_lines' => array_map(fn (int $index) => $index + 1, $estimated)]);
+        }
+        $priced = DraftLines::priced($lines, CompanyPrices::current([], $taxableDate), $taxableDate, $payment->method);
+
+        return new self($priced->content(), $priced->totals, $priced->priceBasis, $taxableDate, $payment);
     }
 
     /**

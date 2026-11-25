@@ -2,6 +2,7 @@
 
 namespace App\Domain\Documents\Pdf\Typst;
 
+use App\Domain\Documents\Pdf\DirectoryDigest;
 use App\Domain\Documents\Pdf\PdfRenderer;
 use App\Domain\Documents\Pdf\PdfSource;
 use App\Domain\Documents\Pdf\RenderFailed;
@@ -24,6 +25,9 @@ use Symfony\Component\Process\Process;
  */
 final class TypstRenderer implements PdfRenderer
 {
+    /** Verze rendereru ({@see self::version()}), zjištěná jednou za proces. */
+    private ?string $version = null;
+
     public function __construct(private readonly Filesystem $files) {}
 
     public function name(): string
@@ -55,6 +59,27 @@ final class TypstRenderer implements PdfRenderer
         } finally {
             $this->files->deleteDirectory($root);
         }
+    }
+
+    /**
+     * „typst 0.15.1 (…) fonts:<otisk>“: verze binárky, kterou render volá, a otisk písem z repa
+     * ({@see DirectoryDigest}). Písma předává renderer, ne šablona, takže jejich změna mění verzi rendereru.
+     */
+    public function version(): string
+    {
+        if ($this->version === null) {
+            $process = new Process([Config::string('documents.pdf.typst.binary'), '--version'], null, self::environment(), timeout: 10);
+            try {
+                $process->run();
+            } catch (ProcessTimedOutException) {
+                throw new RenderFailed('Verze Typstu nejde zjistit.');
+            }
+            $version = trim($process->getOutput());
+            $version = $process->isSuccessful() && $version !== '' ? $version : throw new RenderFailed('Verze Typstu nejde zjistit.');
+            $this->version = $version.' fonts:'.DirectoryDigest::of(Config::string('documents.pdf.typst.fonts'));
+        }
+
+        return $this->version;
     }
 
     private function compile(string $root, PdfSource $source): string

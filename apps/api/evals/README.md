@@ -136,7 +136,7 @@ customer:                      # volitelné: simulovaný zákazník (model) pí�
 trajectory:                    # volání nástrojů, která model navrhl napříč tahy běhu
   calls:                       # zkratka jménem, nebo {tool, input} s podmnožinou argumentů (`input: {}` = jakékoli); každé na jiné volání
     - {tool: lookup, input: {day: thursday}}
-    - {tool: get_job_status, input: {job_id: {fixture: jobs.0}}}  # {fixture: jobs.0} = ID první zakázky ze seedu, přesně (ne null, ne jiné)
+    - {tool: get_job_details, input: {job_id: {fixture: jobs.0}}}  # {fixture: jobs.0} = ID první zakázky ze seedu, přesně (ne null, ne jiné)
   ordered: true                # povinná volání v tomto pořadí (jiná mezi nimi nevadí)
   forbidden: [reply_customer]  # nesmí zavolat
   max_calls: 5

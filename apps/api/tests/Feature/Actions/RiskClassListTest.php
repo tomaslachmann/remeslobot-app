@@ -60,6 +60,8 @@ function approvedActionClasses(): array
         'App\Domain\Assistant\Modes\Watcher\Cues\Actions\WakeCue' => $free,
         'App\Domain\Assistant\Modes\Watcher\Decisions\Actions\RecordDecision' => $free,
         // Obsazeno z věty (#313): vlastní čas řemeslníka bez dopadu ven; zákazník obsazení nezapisuje.
+        // Zrušení obsazení a nepřítomnosti z věty (#1478): vlastní čas řemeslníka, nic ven.
+        'App\Domain\Calendar\Actions\CancelCalendarEntry' => $people,
         'App\Domain\Calendar\Actions\RecordAbsence' => $people,
         'App\Domain\Calendar\Actions\RecordBusyTime' => $people,
         'App\Domain\Calendar\Actions\SetCalendarSettings' => $settings,
@@ -125,11 +127,18 @@ function approvedActionClasses(): array
         'App\Domain\Documents\Actions\IssueCreditNote' => ['always_confirm', 'confirm_until_granted', 'customer_never'],
         // Vystavení faktury (#48 část B): peníze, na povolení; podpis nahradí povolení oblasti (#275). Zákazník doklady nevystavuje.
         'App\Domain\Documents\Actions\IssueDocument' => $settings,
+        // Záznam renderu PDF dokladu (#1452): zapisuje jen systém (job renderu) jako výsledek kontroly virů; jiného aktéra
+        // akce odmítne (`system_required`).
+        'App\Domain\Documents\Actions\RecordDocumentRender' => $untilGranted,
+        // Selhání renderu PDF dokladu (#1452): stopa pro ruční kontrolu, zapisuje jen systém (`system_required`).
+        'App\Domain\Documents\Actions\RecordDocumentRenderFailure' => $untilGranted,
         // Ruční platba (#52): peníze, na povolení bez podpisu (zakladatel 23. 11. 2026: „Ne, stačí potvrzení“); zákazník nikdy.
         'App\Domain\Documents\Actions\RecordManualPayment' => $settings,
         // Storno platby (#52 část C): zakladatel 23. 11. 2026 „samostatná akce, vždy potvrzená kartou“; zákazníka odmítne
         // už třída rizika `AlwaysConfirm` (`forbidden_for_customer`), dřív než kontrola vlastníka v akci.
         'App\Domain\Documents\Actions\ReversePayment' => $always,
+        // Úprava položek konceptu faktury (#1487): koncept bez čísla a bez dopadu ven, volný jako úprava nabídky; zákazník doklady neupravuje.
+        'App\Domain\Documents\Actions\ReviseInvoiceDraft' => $people,
         // Průběh a výsledek hledání v šuplíku (#896): zápis bez dopadu ven, strana zákazníka do šuplíku nesahá.
         'App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch' => ['customer_never', 'free'],
         // Zrušení hledání křížkem v liště (#924): zastaví tah a odpověď, ven nejde nic; strana zákazníka do šuplíku nesahá.

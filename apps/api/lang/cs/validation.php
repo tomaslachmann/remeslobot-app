@@ -239,6 +239,7 @@ return [
         'address.city' => 'obec',
         'address.postal_code' => 'PSČ',
         'address.country' => 'stát',
+        'registry_entry' => 'údaj o zápisu v rejstříku',
         'date' => 'datum',
         'after_seq' => 'pořadí posledního záznamu',
         'limit' => 'počet záznamů',

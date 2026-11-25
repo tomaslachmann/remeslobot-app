@@ -47,4 +47,10 @@ final readonly class PdfSource
             }
         }
     }
+
+    /** Otisk šablony (#1452), viz {@see DirectoryDigest}. Písma do něj nepatří, nese je verze rendereru. */
+    public function templateVersion(): string
+    {
+        return DirectoryDigest::of($this->template);
+    }
 }

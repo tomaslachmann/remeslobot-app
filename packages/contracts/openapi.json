@@ -1602,6 +1602,74 @@
                 }
             }
         },
+        "/companies/{company}/documents/{document}/pdf": {
+            "get": {
+                "operationId": "companies.documents.pdf",
+                "description": "\u010cte ho u\u017eivatel firmy dokladu. Jm\u00e9no souboru je ti\u0161t\u011bn\u00e9 \u010d\u00edslo dokladu: `Content-Disposition` je\n`inline; filename=2026000015.pdf`. PDF se renderuje na pozad\u00ed po vystaven\u00ed a do t\u00e9 doby, ne\u017e je ulo\u017een\u00e9\na zkontrolovan\u00e9, vrac\u00ed 404 stejn\u011b jako koncept nebo doklad, kter\u00fd ve firm\u011b nen\u00ed: u vystaven\u00e9ho dokladu to\nznamen\u00e1, \u017ee se PDF je\u0161t\u011b p\u0159ipravuje.",
+                "summary": "PDF vystaven\u00e9ho dokladu (#1453): ulo\u017een\u00fd nem\u011bnn\u00fd soubor (PDF/A-3 s ISDOC), kter\u00fd vznikl po vystaven\u00ed",
+                "tags": [
+                    "DocumentPdf"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "document",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "enum": [
+                                        "chunked"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/me/document-views": {
             "post": {
                 "operationId": "me.document-views",
@@ -4454,7 +4522,7 @@
             },
             "CompanyDetailsRequest": {
                 "type": "object",
-                "description": "\u00dadaje firmy \u0159e\u010den\u00e9 ru\u010dn\u011b: registr subjekt nena\u0161el, je to nov\u00e1 \u017eivnost, nebo registr neodpov\u00edd\u00e1.\nI\u010cO a s\u00eddlo jsou nepovinn\u00e9; DI\u010c a st\u00e1t se jen kontroluj\u00ed tvarem (strukturovan\u00e9 identifik\u00e1tory).",
+                "description": "\u00dadaje firmy \u0159e\u010den\u00e9 ru\u010dn\u011b: registr subjekt nena\u0161el, je to nov\u00e1 \u017eivnost, nebo registr neodpov\u00edd\u00e1.\nI\u010cO a s\u00eddlo jsou nepovinn\u00e9; DI\u010c a st\u00e1t se jen kontroluj\u00ed tvarem (strukturovan\u00e9 identifik\u00e1tory).\n\u00dadaj o z\u00e1pisu v rejst\u0159\u00edku (#1473) je text pro doklad, jak ho \u0159emesln\u00edk napsal; nechyb\u00ed-li, m\u00e1 p\u0159ednost\np\u0159ed v\u011btou z registru. \u00dadaje se nahrazuj\u00ed cel\u00e9, tak\u017ee chyb\u011bj\u00edc\u00ed \u00fadaj sma\u017ee i d\u0159\u00edv\u011bj\u0161\u00ed.",
                 "properties": {
                     "name": {
                         "type": "string",
@@ -4519,6 +4587,14 @@
                             }
                         }
                     },
+                    "registry_entry": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "\u00dadaj o z\u00e1pisu v rejst\u0159\u00edku, jak se tiskne u dodavatele na dokladu; konce \u0159\u00e1dk\u016f se ulo\u017e\u00ed jako mezery.\nDel\u0161\u00ed by na dokladu zabral n\u011bkolik \u0159\u00e1dk\u016f a mohl by ho posunout na dal\u0161\u00ed stranu.\nPos\u00edl\u00e1 se v\u017edy, bez \u00fadaje jako null: \u00fadaje se nahrazuj\u00ed cel\u00e9 a vynechan\u00e9 pole by \u00fadaj potichu smazalo.",
+                        "maxLength": 200
+                    },
                     "version": {
                         "type": "integer",
                         "minimum": 1
@@ -4527,6 +4603,7 @@
                 "required": [
                     "name",
                     "vat_payer",
+                    "registry_entry",
                     "version"
                 ],
                 "title": "CompanyDetailsRequest"
@@ -4583,6 +4660,23 @@
                             }
                         ]
                     },
+                    "registry_entry": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "registry_entry_source": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "register",
+                            "manual",
+                            null
+                        ]
+                    },
                     "source": {
                         "type": [
                             "string",
@@ -4613,6 +4707,8 @@
                     "legal_form_name",
                     "economic_activities",
                     "address",
+                    "registry_entry",
+                    "registry_entry_source",
                     "source",
                     "confirmed_at",
                     "version"
@@ -8425,6 +8521,12 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "registry_entry": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -8437,7 +8539,8 @@
                     "legal_form_name",
                     "economic_activities",
                     "established_on",
-                    "ceased_on"
+                    "ceased_on",
+                    "registry_entry"
                 ],
                 "title": "RegisteredBusinessResource"
             },

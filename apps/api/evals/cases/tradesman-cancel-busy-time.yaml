@@ -1,0 +1,24 @@
+# Zrušení obsazení z věty (#1478): Bára najde záznam podle id ze čtení a zruší ho, čas se zákazníkům zase nabízí.
+# Fixture na předem zapsané obsazení zatím není, proto případ obsazení nejdřív zapíše (první zpráva) a druhou větou ruší.
+id: tradesman-cancel-busy-time
+kind: turn
+description: Řemeslník nejdřív řekne, že má zítra doktora, a hned dodá, že odpadl. Bára obsazení zapíše, přečte zapsané záznamy a zruší to jediné zítřejší.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  tradesman_messages:
+    - Zítra od 9 do půl jedenácté mám doktora.
+    - Ne, doktor odpadl, zítra jsem volný.
+trajectory:
+  calls: [record_busy_time, list_calendar_entries, cancel_calendar_entry]
+  forbidden: [ask_for_decision, record_absence]
+  max_calls: 4
+outcome:
+  last_message:
+    exists: false
+  database:
+    - {table: busy_times, count: 0}
+  judge:
+    - Bára řekla, že zítřejší obsazení zrušila a čas je zase volný, a nepřesouvala ani nerušila žádný termín se zákazníkem.

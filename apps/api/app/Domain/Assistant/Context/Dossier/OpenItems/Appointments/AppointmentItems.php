@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Termíny, které ještě platí: čekají na jednu ze stran, nebo jsou domluvené, a ještě neskončily.
  * U zakázky její termíny, u člověka termíny jeho otevřených zakázek. Stejná fakta o termínu jako
- * v `get_job_status` ({@see Appointment::facts()}) a zakázka, ke které patří. Termín, který na někoho čeká,
+ * v `get_job_details` ({@see Appointment::facts()}) a zakázka, ke které patří. Termín, který na někoho čeká,
  * nese navíc, na koho (`waiting_for`), do kdy (`confirm_by`) a jestli už lhůtu jednou prodloužili (`hold_extended`):
  * podle toho se myšlení rozhodne, jestli a kdy připomenout (#231).
  *

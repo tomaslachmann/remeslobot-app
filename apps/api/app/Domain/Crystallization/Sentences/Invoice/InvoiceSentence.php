@@ -18,8 +18,15 @@ use App\Domain\Crystallization\Values\Number\NumberValue;
  *
  * TODO(#1160): návrh faktury (zakázka jako u termínu: jediná otevřená, jinak otázka) až s vystavením
  * dokladu; do té doby hotový blok faktury návrh nemá. Návrh ponese u řádků z ceníku položku a cenu náhledu
- * (`TotalsPreview::$listPrices`) a akce, která ho přijme, je před vznikem dokladu porovná s ceníkem
- * (`PriceListCheck::assertCurrent()`, #99).
+ * (`TotalsPreview::$listPrices`) a akce, která ho přijme, zapíše řádky do konceptu faktury (`ReviseInvoiceDraft`,
+ * #1487). Pravidla převodu řádku náhledu na položku konceptu (`DraftLine`), která platila u vystavení z diktátu:
+ * - cena za celý řádek je jedna položka v jednotce `lump_sum` s množstvím 1, přesně jak ji spočítal náhled;
+ * - volná položka s cenou za jednotku bez řečené jednotky se odmítne (rozhodnutí orchestrátora 22. 11. 2026);
+ * - položka z ceníku nese svou položku ceníku i s řečenou cenou (`origin: said`, #1224);
+ * - odhadnutá sazba se neodmítá: položka se uloží s příznakem `vat_estimated` a Bára se doptá (#1485);
+ *   vystavení takový koncept odmítne (`document_incomplete`);
+ * - před zápisem do konceptu se ceny z ceníku porovnají s ceníkem (`PriceListCheck::assertCurrent()`, #99);
+ * - blok musí jmenovat zákazníka zakázky konceptu, jinak se nezapíše (dřív `dictation_job_mismatch`).
  *
  * Řádky faktury jsou řádky dokladu, blok má náhled částek ({@see PricedSentence}).
  */

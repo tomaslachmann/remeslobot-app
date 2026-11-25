@@ -34,17 +34,17 @@ it('cizí doklad ani zakázku žádná akce nepřečte ani nezmění: vrátí 40
     'smazání cizího dokladu' => [fn ($id) => new DeleteDocumentDraft($id, 1)],
 ]);
 
-it('vystavení nepřečte doklad ani diktát cizí firmy: vrátí 404', function () {
+it('vystavení nepřečte koncept ani jeho položky cizí firmy: vrátí 404', function () {
     [$a, $b] = Companies::two();
-    $own = DocumentDrafts::create($a);
-    $foreign = Issuing::dictation($b, ['r1' => Issuing::freeRow()]);
-    $foreignDraft = DocumentDrafts::create($b);
+    $own = Issuing::draft($a, [Issuing::freeRow()]);
+    $foreignDraft = Issuing::draft($b, [Issuing::freeRow()]);
+    $seen = Issuing::preview($b, $foreignDraft);
 
-    expect(fn () => Issuing::run($a, new IssueDocument($own, 1, $foreign, [], 280000, str_repeat('0', 64), PaymentMethod::Cash)))->toThrow(ModelNotFoundException::class)
-        ->and(fn () => Issuing::run($a, Issuing::input($a, $foreignDraft, Issuing::dictation($a, ['r1' => Issuing::freeRow()]), [], 280000)))->toThrow(ModelNotFoundException::class)
+    expect(fn () => Issuing::run($a, new IssueDocument($foreignDraft, 2, $seen->totals->payable, $seen->digest(), PaymentMethod::Cash)))->toThrow(ModelNotFoundException::class)
         ->and(DocumentDrafts::load($b, $foreignDraft)->state)->toBe(Document::DRAFT)
         ->and(DocumentDrafts::load($a, $own)->state)->toBe(Document::DRAFT)
-        ->and(DocumentDrafts::count($a, 'number_series'))->toBe(0);
+        ->and(DocumentDrafts::count($a, 'number_series'))->toBe(0)
+        ->and(DocumentDrafts::count($b, 'number_series'))->toBe(0);
 });
 
 it('RLS skryje všechny nové tabulky cizí firmě i bez kontextu', function (string $table) {

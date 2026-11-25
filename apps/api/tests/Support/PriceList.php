@@ -8,13 +8,17 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Company\Company;
+use App\Domain\Events\EventConsumers;
 use App\Domain\PriceList\Actions\AddPriceListItem;
 use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
 use App\Domain\PriceList\Actions\ConfirmPriceListItem;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemOrigin;
+use App\Domain\Proposals\Commands\ConfirmPriceListItem\ConfirmPriceListItemCommand;
+use App\Domain\Proposals\DeviceSignature;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Proposals\AcceptSignatures;
 
 /**
@@ -52,6 +56,12 @@ final class PriceList
         return self::run($company, new AddPriceListItem($name, $unit, $price, $vatCode, $origin));
     }
 
+    /** @return list<PriceListItem> všechny položky ceníku firmy v pořadí vzniku */
+    public static function all(string $companyId): array
+    {
+        return CompanyContext::run($companyId, fn () => PriceListItem::query()->orderBy('created_at')->get()->all());
+    }
+
     /** Přidaná nepotvrzená položka; vrátí její ID. */
     public static function item(Company $company, string $name = 'Pokládka vinylu', int $price = 35000): string
     {
@@ -69,7 +79,44 @@ final class PriceList
 
     public static function confirm(Company $company, string $id, int $version = 1, ?string $signature = self::SIGNED, ?Actor $actor = null): Result
     {
-        return self::run($company, new ConfirmPriceListItem($id, $version), $signature, $actor);
+        return self::run($company, ConfirmPriceListItem::direct($id, $version), $signature, $actor);
+    }
+
+    /** Nastaví plátcovství firmy mimo akci. */
+    public static function vatPayer(Company $company, bool $payer): void
+    {
+        self::run($company, new RunStatement('update companies set vat_payer = ? where id = ?', [$payer ? 'true' : 'false', $company->id]));
+    }
+
+    /**
+     * Nová firma, která je plátce, s nepotvrzenou položkou se základní sazbou.
+     *
+     * @return array{Company, string} firma a ID položky
+     */
+    public static function payerItem(): array
+    {
+        [$company] = Companies::two();
+        self::vatPayer($company, true);
+
+        return [$company, CompanyActions::string(self::add($company, vatCode: 'standard')->data['item_id'] ?? null, 'Položka nevznikla.')];
+    }
+
+    /**
+     * Příkaz návrhu „Uložit do ceníku?“ položky `$itemId` ve verzi `$version` se sazbou `$vatCode`.
+     *
+     * @return array{type: string, input: array<string, mixed>}
+     */
+    public static function confirmCommand(string $itemId, ?string $vatCode = 'standard', int $version = 1): array
+    {
+        return ['type' => ConfirmPriceListItemCommand::NAME, 'input' => ['item_id' => $itemId, 'expected_version' => $version, 'vat_code' => $vatCode]];
+    }
+
+    /** Souhlas s návrhem `$approval` s platným podpisem (falešný ověřovatel) a běh exekutoru. */
+    public static function approveSigned(Company $company, string $approval, ?string $userId = null): void
+    {
+        $hash = Proposals::load($company, $approval)->payload_hash;
+        Proposals::answer($company, $userId ?? self::member($company), $approval, ['decision' => 'approve'], new DeviceSignature($hash, self::SIGNED));
+        app(EventConsumers::class)->run();
     }
 
     public static function changePrice(Company $company, string $id, int $price, int $version = 2, ?string $signature = self::SIGNED, ?Actor $actor = null, PriceListItemOrigin $origin = PriceListItemOrigin::Manual): Result

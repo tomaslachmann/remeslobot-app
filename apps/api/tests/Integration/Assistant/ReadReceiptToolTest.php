@@ -277,6 +277,13 @@ it('při rozdílu ukáže obě částky a na pokyn z další zprávy zapíše vy
         ->and(ReplyTurns::results($model)[0][0])->toContain('1 234,50 Kč', $display)
         ->and(ReplyTurns::results($model)[1][0])->toContain('Nic se nezměnilo.');
 
+    $otherFile = ($this->photo)(FileFixtures::png('jiny-doklad-rozdil'));
+    $wrongFile = ($this->read)($otherFile, input: ['amount_choice' => $choice], said: 'Použij zvolenou částku.');
+    expect(ReplyTurns::results($wrongFile)[0][0])->toContain('nemám právě jednu čekající volbu')
+        ->and(array_column($wrongFile->prompts(), 'purpose'))->not->toContain(ReceiptReader::PURPOSE)
+        ->and(($this->costs)()[0])->toMatchArray(['file_id' => null, 'total' => 123450])
+        ->and(CompanyActions::events($this->scene->company, 'cost.receipt_attached'))->toBe([]);
+
     $saved = ($this->read)($file, input: ['amount_choice' => $choice], said: 'Ano, je to ten náklad. '.($choice === 'keep' ? 'Ponech původní částku.' : 'Použij částku z účtenky.'));
     expect(($this->costIds)())->toBe([$cost])
         ->and(($this->costs)()[0])->toMatchArray(['file_id' => $file, 'total' => $resultTotal])
@@ -462,6 +469,12 @@ it('vybraný náklad najde podle pořadí uloženého pro fotku i bez cost_id', 
     $invalid = ($this->read)($file, input: ['candidate_number' => 3], said: 'Je to trojka.');
     expect(ReplyTurns::results($invalid)[0][0])->toContain('Tohle číslo nemám')
         ->and(array_column(($this->costs)(), 'file_id'))->toBe([null, null]);
+    $otherFile = ($this->photo)(FileFixtures::png('jiny-doklad-vyber'));
+    $wrongFile = ($this->read)($otherFile, input: ['candidate_number' => 2], said: 'Myslím druhý náklad.');
+    expect(ReplyTurns::results($wrongFile)[0][0])->toContain('Tohle číslo nemám')
+        ->and(array_column($wrongFile->prompts(), 'purpose'))->not->toContain(ReceiptReader::PURPOSE)
+        ->and(array_column(($this->costs)(), 'file_id'))->toBe([null, null]);
+
     $saved = ($this->read)($file, input: ['candidate_number' => 2], said: 'Myslím tu druhou cestu.');
 
     expect(ReplyTurns::results($saved)[0][0])->toContain('Fotku jsem připojila', $listed[1]['cost_id'])

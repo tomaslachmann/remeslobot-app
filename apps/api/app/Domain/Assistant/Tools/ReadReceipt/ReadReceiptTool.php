@@ -12,6 +12,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Costs\Actions\RecordCost;
+use App\Domain\Costs\Receipts\Attachment\ReceiptRequest;
 use App\Domain\Costs\Receipts\Receipts;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
@@ -46,6 +47,10 @@ final readonly class ReadReceiptTool implements TurnTool
 
     public const string NOT_FOUND = 'Tahle fotka tu není. Použij file_id fotky z rozhovoru.';
 
+    public const string NO_TARGET = 'Fotku nebo tenhle náklad tu nenajdu. Nic se nezapsalo.';
+
+    public const string INVALID_TARGET = 'Náklad se nezapsal. Vyber jeden cíl doložení, nebo si nech vypsat kandidáty.';
+
     public function __construct(private Receipts $receipts) {}
 
     public function name(): string
@@ -61,8 +66,8 @@ final readonly class ReadReceiptTool implements TurnTool
                 'file_id' => ['type' => 'string', 'description' => self::FILE_DESCRIPTION],
                 'job_id' => ['type' => 'string', 'description' => self::JOB_DESCRIPTION],
                 'cost_id' => ['type' => 'string', 'description' => 'ID známého nákladu z rozhovoru nebo kandidátů. Pošli jen pro doložení.'],
-                'mode' => ['type' => 'string', 'enum' => ['find', 'new'], 'description' => 'find vypíše kandidáty bez fotky a nic nezapíše. new je výslovný samostatný náklad. Jinak vynech.'],
-                'amount_choice' => ['type' => 'string', 'enum' => ['keep', 'receipt'], 'description' => 'Jen po výslovné volbě v další zprávě: keep ponechá zapsanou částku a měnu, receipt použije částku a měnu z fotky.'],
+                'mode' => ['type' => 'string', 'enum' => ReceiptRequest::MODES, 'description' => 'find vypíše kandidáty bez fotky a nic nezapíše. new je výslovný samostatný náklad. Jinak vynech.'],
+                'amount_choice' => ['type' => 'string', 'enum' => ReceiptRequest::AMOUNT_CHOICES, 'description' => 'Jen po výslovné volbě v další zprávě: keep ponechá zapsanou částku a měnu, receipt použije částku a měnu z fotky.'],
             ],
             'required' => ['file_id'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
@@ -104,18 +109,17 @@ final readonly class ReadReceiptTool implements TurnTool
         $mode = $call->input['mode'] ?? null;
         $choice = $call->input['amount_choice'] ?? null;
         if (($costId !== null && (! is_string($costId) || ! Str::isUuid($costId) || $mode !== null))
-            || ($choice !== null && ($costId === null || ! in_array($choice, ['keep', 'receipt'], true)))
-            || ($mode !== null && ! in_array($mode, ['find', 'new'], true))) {
-            return ToolOutcome::error('Náklad se nezapsal. Vyber jeden cíl doložení, nebo si nech vypsat kandidáty.');
+            || ($choice !== null && ($costId === null || ! in_array($choice, ReceiptRequest::AMOUNT_CHOICES, true)))
+            || ($mode !== null && ! in_array($mode, ReceiptRequest::MODES, true))) {
+            return ToolOutcome::error(self::INVALID_TARGET);
         }
         try {
-            $outcome = $this->receipts->read($run->actor(), strtolower($fileId), $jobId, [
-                'input_id' => $run->turn->lastInput(), 'turn_id' => $run->turn->id, 'previous_input_id' => $run->turn->afterInputId,
-                'cost_id' => is_string($costId) ? strtolower($costId) : null,
-                'mode' => is_string($mode) ? $mode : null, 'amount_choice' => is_string($choice) ? $choice : null,
-            ]);
+            $outcome = $this->receipts->read($run->actor(), strtolower($fileId), new ReceiptRequest(
+                $run->turn->lastInput(), $run->turn->id, $run->turn->afterInputId,
+                $costId === null ? null : strtolower($costId), $mode, $choice,
+            ), $jobId);
         } catch (ModelNotFoundException) {
-            return ToolOutcome::error($costId === null ? self::NOT_FOUND : 'Fotku nebo tenhle náklad tu nenajdu. Nic se nezapsalo.');
+            return ToolOutcome::error($costId === null ? self::NOT_FOUND : self::NO_TARGET);
         }
 
         return ReceiptOutcomeText::of($outcome);

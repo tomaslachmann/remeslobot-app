@@ -45,7 +45,7 @@ final class CostLookup
     }
 
     /**
-     * Kandidáti bez snímku. Zakázka zúží výběr, při nerozhodnutém cíli nástroj vrátí jen podklady.
+     * Kandidáti bez snímku. Při výslovném hledání filtruje zakázka, jinak rozhoduje shoda částky a měny nebo předchozí zpráva.
      *
      * @return list<array{cost_id: string, description: ?string, job_title: ?string, purchased_on: ?string, total: int, currency: string}>
      */
@@ -57,19 +57,16 @@ final class CostLookup
         $query = DB::table('costs')->leftJoin('jobs', 'jobs.id', '=', 'costs.job_id')
             ->where('costs.origin', CostOrigin::Spoken->value)->whereNull('costs.file_id')
             ->whereNotNull('costs.total')->whereNotNull('costs.currency');
-        $previousCosts = $previousInputId === null ? [] : self::fromPreviousInput($actor, $previousInputId, clone $query);
-        if ($jobId === null && ($total === null || $currency === null) && ! $search) {
-            $query->whereIn('costs.id', $previousCosts);
-        } elseif ($jobId !== null || ($total !== null && $currency !== null)) {
-            $query->where(function (Builder $scope) use ($jobId, $total, $currency, $previousCosts): void {
-                if ($jobId !== null) {
-                    $scope->where('costs.job_id', $jobId);
-                }
+        if ($search) {
+            if ($jobId !== null) {
+                $query->where('costs.job_id', $jobId);
+            }
+        } else {
+            $previousCosts = $previousInputId === null ? [] : self::fromPreviousInput($actor, $previousInputId, clone $query);
+            $query->where(function (Builder $scope) use ($total, $currency, $previousCosts): void {
+                $scope->whereIn('costs.id', $previousCosts);
                 if ($total !== null && $currency !== null) {
-                    $scope->where('costs.total', $total)->where('costs.currency', $currency);
-                }
-                if ($previousCosts !== []) {
-                    $scope->orWhereIn('costs.id', $previousCosts);
+                    $scope->orWhere(fn (Builder $money) => $money->where('costs.total', $total)->where('costs.currency', $currency));
                 }
             });
         }

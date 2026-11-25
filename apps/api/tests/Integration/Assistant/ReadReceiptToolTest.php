@@ -10,7 +10,7 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\FileUser\ConversationFiles;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
-use App\Domain\Costs\Receipts\ReceiptAttachment;
+use App\Domain\Costs\Receipts\Attachment\ReceiptAttachment;
 use App\Domain\Costs\Receipts\ReceiptReader;
 use App\Domain\Costs\Receipts\Receipts;
 use App\Domain\Files\Files;
@@ -22,6 +22,7 @@ use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -31,6 +32,8 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Files\FileFixtures;
 use Tests\Support\Files\MemoryObjectStore;
+use Tests\Support\Jobs;
+use Tests\Support\People;
 
 /*
  * Fotka účtenky z rozhovoru jako náklad (#504 B1) přes šev tahu s fake modelem: řemeslník pošle fotku, Bára
@@ -259,6 +262,7 @@ it('shodnou fotku doloží k nákladu z věty a při opakování započítá ná
 
 it('při rozdílu ukáže obě částky a na pokyn z další zprávy zapíše vybranou částku do stejného nákladu', function (string $choice, int $resultTotal, string $currency) {
     $cost = ($this->spoken)();
+    config(['cache.default' => 'database']);
     $file = ($this->photo)(FileFixtures::png('rozdil'));
     $model = FakeModel::swap([
         Reply::withToolCall(ReadReceiptTool::NAME, ['file_id' => $file, 'cost_id' => $cost]),
@@ -354,4 +358,73 @@ it('po nejasném cíli nezaloží nový náklad ve stejném tahu a na nový poky
     $next = ($this->read)($file, ($this->receipt)(), ['mode' => 'new'], 'Je to samostatný nový náklad.');
     expect(($this->costIds)())->toHaveCount(2)
         ->and(ReplyTurns::results($next)[0][0])->toStartWith('Účtenka je zapsaná jako náklad firmy');
+});
+
+it('samostatnou účtenku u stejné zakázky zapíše, pokud se liší částka nebo měna', function (int $total, string $currency) {
+    $cost = ($this->spoken)();
+    $file = ($this->photo)(FileFixtures::png('jiny-nakup'));
+    $result = ($this->read)($file, ($this->receipt)([
+        'total' => $total, 'currency' => $currency, 'job' => 'job', 'job_id' => $this->scene->jobId,
+    ]));
+
+    expect(($this->costIds)())->toHaveCount(2)->toContain($cost)
+        ->and(($this->costs)())->toContain(
+            ['file_id' => null, 'job_id' => $this->scene->jobId, 'total' => 123450, 'origin' => 'spoken'],
+            ['file_id' => $file, 'job_id' => $this->scene->jobId, 'total' => $total, 'origin' => 'receipt_photo'],
+        )
+        ->and(ReplyTurns::results($result)[0][0])->toStartWith('Účtenka je zapsaná jako náklad firmy');
+})->with([[150000, 'CZK'], [123450, 'EUR']]);
+
+it('po shodě částky a měny bez stejné zakázky obnoví čtení pro nový nákup i doložení', function (bool $new) {
+    config(['cache.default' => 'database']);
+    $cost = ($this->spoken)();
+    $file = ($this->photo)(FileFixtures::png('stejne-penize'));
+    $question = ($this->read)($file, ($this->receipt)(['job' => 'overhead']));
+    expect(ReplyTurns::results($question)[0][0])->toContain('Kandidáti', $cost)
+        ->and(($this->costIds)())->toBe([$cost])
+        ->and(($this->costs)()[0]['file_id'])->toBeNull();
+
+    $result = ($this->read)($file,
+        input: $new ? ['mode' => 'new'] : ['cost_id' => $cost],
+        said: $new ? 'Je to samostatný nový náklad.' : 'Patří k té cestě.',
+    );
+
+    expect(array_column($result->prompts(), 'purpose'))->not->toContain(ReceiptReader::PURPOSE)
+        ->and(ReplyTurns::results($result)[0][0])->toStartWith($new ? 'Účtenka je zapsaná' : 'Fotku jsem připojila')
+        ->and(($this->costIds)())->toHaveCount($new ? 2 : 1)
+        ->and(array_column(($this->costs)(), 'file_id'))->toContain($file);
+})->with(['nový nákup' => [true], 'doložení' => [false]]);
+
+it('odmítne starou volbu po změně částky a ukáže nové porovnání ze stejného čtení', function () {
+    $cost = ($this->spoken)();
+    $file = ($this->photo)(FileFixtures::png('zastarala-volba'));
+    ($this->read)($file, ($this->receipt)(['total' => 210000]), ['cost_id' => $cost]);
+    expect(CompanyActions::run($this->scene->company, new RunStatement('update costs set total = ? where id = ?', [150000, $cost]))->ok())->toBeTrue();
+
+    $stale = ($this->read)($file, input: ['cost_id' => $cost, 'amount_choice' => 'receipt'], said: 'Použij částku z účtenky.');
+    $updated = ($this->read)($file, input: ['cost_id' => $cost]);
+
+    expect(ReplyTurns::results($stale)[0][0])->toContain('Zapsaná částka se mezitím změnila')
+        ->and(ReplyTurns::results($updated)[0][0])->toContain('1 500 Kč', '2 100 Kč')
+        ->and(array_column($updated->prompts(), 'purpose'))->not->toContain(ReceiptReader::PURPOSE)
+        ->and(($this->costs)()[0])->toMatchArray(['file_id' => null, 'total' => 150000])
+        ->and(CompanyActions::events($this->scene->company, 'cost.receipt_attached'))->toBe([]);
+});
+
+it('odmítne fotku pro jinou zakázku i druhou fotku pro stejný náklad', function () {
+    $cost = ($this->spoken)();
+    $file = ($this->photo)(FileFixtures::png('spravna-zakazka'));
+    $other = Jobs::create($this->scene->company, People::create($this->scene->company, 'Nová zákaznice', '+420602555998'), 'Jiná zakázka');
+    $wrongJob = ($this->read)($file, input: ['cost_id' => $cost, 'job_id' => $other]);
+    expect(ReplyTurns::results($wrongJob)[0][0])->toContain('náklad patří jiné zakázce')
+        ->and(($this->costs)()[0]['file_id'])->toBeNull();
+
+    ($this->read)($file, ($this->receipt)(), ['cost_id' => $cost]);
+    $second = ($this->photo)(FileFixtures::png('jina-fotka'));
+    $conflict = ($this->read)($second, input: ['cost_id' => $cost]);
+
+    expect(ReplyTurns::results($conflict)[0][0])->toContain('už má jinou vazbu')
+        ->and(($this->costIds)())->toBe([$cost])
+        ->and(($this->costs)()[0]['file_id'])->toBe($file)
+        ->and(CompanyActions::events($this->scene->company, 'cost.receipt_attached'))->toHaveCount(1);
 });

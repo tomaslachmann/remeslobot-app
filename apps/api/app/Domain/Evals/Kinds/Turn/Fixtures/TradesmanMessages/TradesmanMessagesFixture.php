@@ -25,8 +25,9 @@ use InvalidArgumentException;
 use RuntimeException;
 
 /**
- * Zprávy řemeslníka z fixtures.member v pořadí, v jakém přišly (#219).
- * Text je řetězec, photo má png v base64 a text. Seed_cost připraví už zapsaný náklad pro doložení (#1461).
+ * Zprávy řemeslníka z `fixtures.member` v pořadí, v jakém přišly (#219).
+ * Text je řetězec, `photo` má PNG v base64 a text. `seed_cost` připraví už zapsaný náklad pro doložení (#1461).
+ * Příklad a význam polí jsou v `evals/README.md`.
  */
 final readonly class TradesmanMessagesFixture implements Fixture
 {
@@ -47,7 +48,7 @@ final readonly class TradesmanMessagesFixture implements Fixture
         $messages = array_map($this->prepareEntry(...), Shape::list($config, 'fixtures.tradesman_messages', allowEmpty: false));
 
         return function (TurnWorld $world) use ($messages): void {
-            $member = $world->seeds->id('member', 0) ?? throw new RuntimeException('fixtures.tradesman_messages potřebují řemeslníka z fixtures.member.');
+            $member = $world->seeds->id('member', 0) ?? throw new RuntimeException('`fixtures.tradesman_messages` potřebují řemeslníka z `fixtures.member`.');
             foreach ($messages as $message) {
                 $message($world, $member);
             }
@@ -134,10 +135,10 @@ final readonly class TradesmanMessagesFixture implements Fixture
                 new AppendEntry((string) Str::uuid7(), $member, $kind, $body),
             ));
         } catch (Rejection $rejected) {
-            throw new RuntimeException("Zprávu řemeslníka nešlo zapsat: {$rejected->getMessage()}", previous: $rejected);
+            throw new RuntimeException("Zprávu řemeslníka z `fixtures.tradesman_messages` nešlo zapsat: {$rejected->getMessage()}", previous: $rejected);
         }
         if (! $result->ok()) {
-            throw new RuntimeException("Zprávu řemeslníka nešlo zapsat: {$result->reason}");
+            throw new RuntimeException("Zprávu řemeslníka z `fixtures.tradesman_messages` nešlo zapsat: {$result->reason}");
         }
     }
 }

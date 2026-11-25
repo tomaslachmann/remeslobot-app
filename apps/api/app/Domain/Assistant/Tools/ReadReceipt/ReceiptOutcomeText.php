@@ -3,7 +3,7 @@
 namespace App\Domain\Assistant\Tools\ReadReceipt;
 
 use App\Domain\Assistant\Tools\ToolOutcome;
-use App\Domain\Costs\Receipts\ReceiptAttachment;
+use App\Domain\Costs\Receipts\Attachment\ReceiptAttachment;
 use App\Domain\Costs\Receipts\Receipts;
 use App\Domain\Documents\Totals\SpokenAmount;
 use LogicException;
@@ -49,8 +49,9 @@ final class ReceiptOutcomeText
         Receipts::UNSUPPORTED_IMAGE => 'Tenhle formát fotky (třeba HEIC z iPhonu) zatím přečíst neumím, náklad se nezapsal. Požádej řemeslníka o fotku jako JPEG nebo snímek obrazovky.',
         Receipts::OWNER_REQUIRED => 'Náklady firmy zapisuje jen její vlastník, účtenka se nezapsala. Řekni to řemeslníkovi.',
         Receipts::ATTACHMENT_CONFLICT => 'Fotka nebo náklad už má jinou vazbu, případně náklad patří jiné zakázce. Nic se nezměnilo. Zeptej se, co má být doloženo.',
+        Receipts::ATTACHMENT_REJECTED => 'Fotku se nepodařilo připojit k nákladu. Nic se nezměnilo. Řekni to řemeslníkovi.',
         Receipts::NEW_CHOICE => 'Nic se nezapsalo. Nejdřív se zeptej, zda fotka patří k existujícímu nákladu, nebo je to nový náklad. Nový zápis potvrď až podle další zprávy.',
-        Receipts::STALE_CHOICE => 'Zapsaná částka se mezitím změnila. Nic se nezměnilo. Znovu požádej o přečtení k témuž cost_id bez amount_choice a ukaž aktuální částky.',
+        Receipts::STALE_CHOICE => 'Zapsaná částka se mezitím změnila. Nic se nezměnilo. Zavolej read_receipt pro stejnou fotku a cost_id bez amount_choice. Pokud vrátí nové porovnání, ukaž obě částky a zeptej se znovu.',
         Receipts::SCANNING => 'Fotka se ještě kontroluje na viry, přečíst ji půjde za chvíli. Řekni řemeslníkovi, že ji přečteš, až se ozve.',
     ];
 

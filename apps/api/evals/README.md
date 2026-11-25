@@ -174,6 +174,16 @@ fixtures:
     - Co mám zítra?
 ```
 
+Pro doložení nákladu `seed_cost` připraví náklad z věty bez fotky přes stejnou akci jako v aplikaci. Pole `job` je pořadí zakázky v `fixtures.jobs` od nuly, bez něj jde o režii. Částka `total` je v nejmenší jednotce měny a `currency` je kód ISO. Položka `photo` přidá do rozhovoru syntetickou fotku ve formátu PNG v base64 a text, se kterým ji řemeslník poslal. Seed nákladu sám do rozhovoru žádnou zprávu nepřidá.
+
+```yaml
+  tradesman_messages:
+    - seed_cost: {job: 0, total: 123450, currency: CZK, description: Cesta k Novákovi}
+    - photo:
+        png: '<base64 syntetické účtenky z tradesman-attach-cost-receipt.yaml>'
+        text: Tady je doklad k té cestě.
+```
+
 ### Veřejná vizitka v tahu zákazníka (`fixtures.profile`, #586)
 
 Tah zákazníka zná obor a region firmy. `fixtures.profile` je zapíše stejnou akcí jako vlastník v aplikaci (`SetTradeAndRegion`), proto potřebuje `fixtures.member`; chybějící údaj firma nemá.

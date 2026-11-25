@@ -56,15 +56,15 @@ final readonly class PortalQuote
      */
     public static function of(Quote $quote, QuoteRevision $revision, array $lines, LocalDate $today, bool $offersAcceptance, ?string $pendingKey = null): self
     {
-        $state = match (true) {
-            $quote->state === Quote::ACCEPTED => 'accepted',
-            $quote->state !== Quote::SENT => 'closed',
-            $revision->lapsedOn($today) => 'lapsed',
-            default => null,
+        $until = $revision->validUntil();
+        $state = match (QuoteRevision::customerState($quote->state, $until, $today)) {
+            Quote::ACCEPTED => Quote::ACCEPTED,
+            Quote::LAPSED => Quote::LAPSED,
+            Quote::SENT => null,
+            default => 'closed',
         };
         $total = $revision->spokenPayable();
         $acceptable = $offersAcceptance && $state === null && $total !== null;
-        $until = $revision->validUntil();
         $computed = JsonObjects::listed($revision->totals['lines'] ?? null);
         // Pořadí položek je `position` ze snímku, ne pořadí, ve kterém je volající přečetl.
         usort($lines, fn (array $a, array $b): int => self::position($a) <=> self::position($b));

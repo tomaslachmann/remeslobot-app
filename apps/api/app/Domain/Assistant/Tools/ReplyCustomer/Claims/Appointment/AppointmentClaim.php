@@ -54,7 +54,7 @@ final readonly class AppointmentClaim implements ConfirmUntilGranted, GuidesRetr
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            $this->idKey() => ['type' => 'string', 'description' => 'id termínu tohoto zákazníka (z výsledku hold_appointment, get_job_status nebo z unheard_confirmations v místnosti). Termín, který ještě čeká na potvrzení řemeslníka, neříkej. Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve středu 11. listopadu v 9:00“.'],
+            $this->idKey() => ['type' => 'string', 'description' => 'id termínu tohoto zákazníka (z výsledku hold_appointment, get_job_details nebo z unheard_confirmations v místnosti). Termín, který ještě čeká na potvrzení řemeslníka, neříkej. Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve středu 11. listopadu v 9:00“.'],
         ]);
     }
 

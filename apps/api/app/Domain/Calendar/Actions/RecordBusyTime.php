@@ -7,6 +7,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\Calendar\Entries\BusyTime\BusyTimeEntries;
 use App\Domain\Calendar\Events\BusyTimeRecorded;
 use App\Domain\Calendar\Internal\CalendarRecords;
 use App\Support\Time\TimeRange;
@@ -40,8 +41,8 @@ final readonly class RecordBusyTime implements Action, CustomerNever, FreeForUse
 
         $id = (string) Str::uuid7();
         DB::insert(
-            "insert into busy_times (id, company_id, membership_id, source, during, created_at, updated_at) values (?, ?, ?, 'said', tstzrange(?, ?, '[)'), now(), now())",
-            [$id, $context->companyId(), $member->id, $this->during->start->toIso8601String(), $this->during->end->toIso8601String()],
+            "insert into busy_times (id, company_id, membership_id, source, during, created_at, updated_at) values (?, ?, ?, ?, tstzrange(?, ?, '[)'), now(), now())",
+            [$id, $context->companyId(), $member->id, BusyTimeEntries::SAID, $this->during->start->toIso8601String(), $this->during->end->toIso8601String()],
         );
         $context->record(BusyTimeRecorded::class, $id, ['membership_id' => $member->id]);
 

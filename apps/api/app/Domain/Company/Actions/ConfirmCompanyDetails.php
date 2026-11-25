@@ -22,6 +22,9 @@ use App\Domain\Company\Events\CompanyDetailsConfirmed;
  * Údaje celé nahradí, takže chybějící sídlo nebo DIČ smaže i dřívější hodnotu. Registr akce
  * nevolá: údaje z něj načte volající předem. Volající, který na registr čeká, nesmí mít otevřenou
  * transakci (API to zajišťuje middlewarem `company.without_transaction`, tah parťáka `actingFor`).
+ *
+ * Údaj o zápisu v rejstříku (#1473) má vlastní původ (`registry_entry_source`): text, který řemeslník napsal sám,
+ * má přednost a potvrzení z registru ho nepřepíše. Ručně řečené údaje ho nahradí jako všechno ostatní.
  */
 final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion
 {
@@ -51,6 +54,8 @@ final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, Confir
         AggregateVersion::expect($company, $this->expectedVersion);
         AggregateVersion::advance($company, $this->expectedVersion);
         $address = $this->details->address;
+        $keepsTold = $this->details->source === DetailsSource::Register && $company->registry_entry_source === DetailsSource::Manual && $company->registry_entry !== null;
+        $registryEntry = $keepsTold ? $company->registry_entry : $this->details->registryEntry;
         $company->update([
             'name' => $this->details->name,
             'ico' => $this->details->ico?->value,
@@ -64,6 +69,8 @@ final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, Confir
             'address_city' => $address?->city,
             'address_postal_code' => $address?->postalCode,
             'address_country' => $address?->country,
+            'registry_entry' => $registryEntry,
+            'registry_entry_source' => $keepsTold ? DetailsSource::Manual : ($registryEntry === null ? null : $this->details->source),
             'details_source' => $this->details->source,
             'details_confirmed_at' => now(),
         ]);

@@ -44,7 +44,7 @@ beforeEach(function () {
     };
 });
 
-it('vrátí z odeslané nabídky a vystavené faktury jen id, číslo a stav', function () {
+it('vrátí odeslanou nabídku a vystavenou fakturu se stavem, číslem a bez platebních údajů', function () {
     $scene = Appointments::scene();
     $company = $scene->company;
     $quote = CompanyActions::run($company, new CreateQuote($scene->jobId, Quotes::content()))->data['quote_id'];
@@ -74,10 +74,13 @@ it('vrátí z odeslané nabídky a vystavené faktury jen id, číslo a stav', f
                 'has_address' => false,
                 'appointments' => [],
                 'quotes' => [['id' => $quote, 'number' => 1, 'state' => 'sent']],
-                'documents' => [['id' => $invoice, 'number' => $issued->number, 'state' => 'payable']],
+                'documents' => [['id' => $invoice, 'doc_type' => 'invoice', 'number' => $issued->number, 'state' => 'payable']],
             ],
         ])
-        ->and($outcome->text)->not->toContain('1513000', (string) $issued->due_date, '2026000001', GoldenDocuments::ACCOUNT['number']);
+        ->and($outcome->text)->not->toContain('1513000')
+        ->and($outcome->text)->not->toContain((string) $issued->due_date)
+        ->and($outcome->text)->not->toContain('2026000001')
+        ->and($outcome->text)->not->toContain(GoldenDocuments::ACCOUNT['number']);
 });
 
 it('nevrátí odeslanou nabídku ani vystavený doklad z cizí zakázky', function (bool $sameCompany) {
@@ -96,8 +99,30 @@ it('nevrátí odeslanou nabídku ani vystavený doklad z cizí zakázky', functi
         ->and(json_decode($own->text, true, flags: JSON_THROW_ON_ERROR)['body'])->toMatchArray(['quotes' => [], 'documents' => []])
         ->and($foreign->isError)->toBeTrue()
         ->and($foreign->text)->toContain($sameCompany ? CustomerScopeStep::OTHER_CUSTOMER : JobDetailsTool::NOT_FOUND)
-        ->and($foreign->text)->not->toContain($quote, $invoice);
+        ->and($foreign->text)->not->toContain($quote)
+        ->and($foreign->text)->not->toContain($invoice);
 })->with(['jiný zákazník' => [true], 'jiná firma' => [false]]);
+
+it('poslední den platnosti je nabídka odeslaná a další den má stav lapsed', function () {
+    $scene = Appointments::scene();
+    $company = $scene->company;
+    $quote = CompanyActions::run($company, new CreateQuote($scene->jobId, Quotes::content()))->data['quote_id'];
+    expect(Quotes::run($company, new SendQuote($quote, 1))->ok())->toBeTrue();
+
+    $this->travelTo(Appointments::at('2026-12-05 10:00'));
+    $valid = ($this->readDetails)($scene, $scene->jobId);
+    expect($valid->isError)->toBeFalse()
+        ->and(json_decode($valid->text, true, flags: JSON_THROW_ON_ERROR)['body']['quotes'])->toBe([
+            ['id' => $quote, 'number' => 1, 'state' => 'sent'],
+        ]);
+
+    $this->travelTo(Appointments::at('2026-12-06 10:00'));
+    $lapsed = ($this->readDetails)($scene, $scene->jobId);
+    expect($lapsed->isError)->toBeFalse()
+        ->and(json_decode($lapsed->text, true, flags: JSON_THROW_ON_ERROR)['body']['quotes'])->toBe([
+            ['id' => $quote, 'number' => 1, 'state' => 'lapsed'],
+        ]);
+});
 
 it('dobropis nemá vlastní úhradu a faktura po stornu platby je znovu po splatnosti', function () {
     $scene = Appointments::scene();
@@ -122,7 +147,7 @@ it('dobropis nemá vlastní úhradu a faktura po stornu platby je znovu po splat
     $outcome = ($this->readDetails)($scene, $scene->jobId);
     expect($outcome->isError)->toBeFalse()
         ->and(json_decode($outcome->text, true, flags: JSON_THROW_ON_ERROR)['body']['documents'])->toBe([
-            ['id' => $invoice, 'number' => $issued->number, 'state' => 'overdue'],
-            ['id' => $credited->id, 'number' => $credited->number, 'state' => 'none'],
+            ['id' => $invoice, 'doc_type' => 'invoice', 'number' => $issued->number, 'state' => 'overdue'],
+            ['id' => $credited->id, 'doc_type' => 'credit_note', 'number' => $credited->number, 'state' => 'none'],
         ]);
 });

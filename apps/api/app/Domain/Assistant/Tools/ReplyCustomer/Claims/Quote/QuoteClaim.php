@@ -142,8 +142,8 @@ final readonly class QuoteClaim implements ConfirmUntilGranted, SingleIdClaim
     public static function standingRevision(Quote $quote): ?QuoteRevision
     {
         $revision = in_array($quote->state, self::STANDING, true) ? SentQuotes::latest($quote->id) : null;
-        $lapsed = $revision !== null && $quote->state === Quote::SENT && $revision->lapsedOn(Company::current()->today());
+        $state = $revision === null ? null : QuoteRevision::customerState($quote->state, $revision->validUntil(), Company::current()->today());
 
-        return $lapsed ? null : $revision;
+        return in_array($state, self::STANDING, true) ? $revision : null;
     }
 }

@@ -29,7 +29,7 @@ use Illuminate\Support\Facades\Log;
  * Volba je jen to, co řemeslník řekne Báře; nabídku ani doklad nemění. Slevu zákazníkovi Bára předá jeho slovy
  * a odpověď jde vždy přes kartu (`relayed_discount`, zakladatel 9. 11. 2026: „Sleva dál vždy přes kartu“).
  *
- * Čekající karta se slevou ze starší verze se po odeslání nové verze sama nestáhne.
+ * TODO(#47): Čekající karta se slevou ze starší verze se po odeslání nové verze sama nestáhne.
  */
 final readonly class DiscountTopic implements HandoffTopic
 {

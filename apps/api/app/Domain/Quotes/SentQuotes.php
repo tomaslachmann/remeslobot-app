@@ -2,6 +2,7 @@
 
 namespace App\Domain\Quotes;
 
+use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\JoinClause;
@@ -93,19 +94,23 @@ final class SentQuotes
      *
      * @return list<array{id: string, number: int, state: string}>
      */
-    public static function factsOfJob(string $jobId): array
+    public static function factsOfJob(string $jobId, LocalDate $today): array
     {
-        /** @var list<object{id: string, number: int, state: string}> $rows */
+        /** @var list<object{id: string, number: int, state: string, valid_until: string|null}> $rows */
         $rows = self::withSentRevision($jobId)->toBase()
-            ->get(['quotes.id', 'sent.revision_no as number', 'quotes.state'])->all();
+            ->get(['quotes.id', 'sent.revision_no as number', 'quotes.state', 'sent.valid_until'])->all();
 
-        return array_map(fn (object $row) => ['id' => $row->id, 'number' => $row->number, 'state' => $row->state], $rows);
+        return array_map(fn (object $row) => [
+            'id' => $row->id,
+            'number' => $row->number,
+            'state' => QuoteRevision::customerState($row->state, $row->valid_until === null ? null : LocalDate::fromString($row->valid_until), $today),
+        ], $rows);
     }
 
     /** @return Builder<Quote> */
     private static function withSentRevision(string $jobId): Builder
     {
-        $revision = self::sentRevisions()->select('revision_no')
+        $revision = self::sentRevisions()->select('revision_no', 'valid_until')
             ->whereColumn('quote_revisions.company_id', 'quotes.company_id')
             ->whereColumn('quote_revisions.quote_id', 'quotes.id')
             ->orderByDesc('revision_no')->limit(1);

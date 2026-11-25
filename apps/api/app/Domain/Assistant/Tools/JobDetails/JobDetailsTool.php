@@ -41,10 +41,10 @@ final readonly class JobDetailsTool implements Free, TurnTool
     public const string NOT_FOUND = 'Zakázka mezi zakázkami zákazníka z místnosti není. Pošli ID z open_jobs v kontextu nebo z nástroje list_open_jobs.';
 
     private const string DESCRIPTION = 'Stav jedné zakázky zákazníka z místnosti, její termíny (id, state, části s časem), '
-        .'odeslané nabídky (id, číslo poslední odeslané verze, stav) a vystavené doklady (id, pořadové číslo v řadě, stav úhrady). '
-        .'Stav none označuje doklad bez vlastní úhrady, například dobropis. '
-        .'ID zakázky vezmi z open_jobs v kontextu nebo z nástroje list_open_jobs. Pro tvrzení v reply_customer vezmi quote_id z id nabídky a invoice_id z id faktury v tomto výsledku. '
-        .'Platební údaje ponech na tvrzeních.';
+        .'odeslané nabídky (id, číslo poslední odeslané verze, stav) a vystavené doklady (id, doc_type, pořadové číslo v řadě, stav úhrady). '
+        .'Stav lapsed označuje nabídku po platnosti. Stav none označuje doklad bez vlastní úhrady. '
+        .'ID zakázky vezmi z open_jobs v kontextu nebo z nástroje list_open_jobs. Pro tvrzení v reply_customer vezmi quote_id z id nabídky a invoice_id z id dokladu s doc_type invoice. '
+        .'Pořadové číslo slouží k rozpoznání dokladu. Platební údaje ponech na tvrzeních.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"job_id":{"type":"string","description":"ID zakázky zákazníka z open_jobs v kontextu nebo z nástroje list_open_jobs."}'
@@ -94,12 +94,13 @@ final readonly class JobDetailsTool implements Free, TurnTool
                 return ToolOutcome::error(self::NOT_FOUND);
             }
             $company = Company::current();
+            $today = $company->today();
 
             return SourcedResult::of(self::NAME, [
                 ...CustomerJobs::facts($job),
                 'appointments' => array_map(fn (Appointment $appointment) => $appointment->facts($company->timezone), Appointment::ofJob($job->id)->get()->all()),
-                'quotes' => SentQuotes::factsOfJob($job->id),
-                'documents' => DocumentBilling::issuedFactsOfJob($job->id, $company->today()),
+                'quotes' => SentQuotes::factsOfJob($job->id, $today),
+                'documents' => DocumentBilling::issuedFactsOfJob($job->id, $today),
             ]);
         });
     }

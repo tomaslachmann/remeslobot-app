@@ -75,7 +75,7 @@ final class DocumentBilling
     /**
      * Vystavené doklady zakázky a jejich stav úhrady. Číslo je pořadí v řadě, bez platebních údajů.
      *
-     * @return list<array{id: string, number: int, state: string}>
+     * @return list<array{id: string, doc_type: string, number: int, state: string}>
      */
     public static function issuedFactsOfJob(string $jobId, LocalDate $today): array
     {
@@ -84,6 +84,7 @@ final class DocumentBilling
 
         return array_map(fn (Document $document) => [
             'id' => $document->id,
+            'doc_type' => $document->doc_type,
             'number' => $document->number ?? throw new LogicException('Vystavený doklad nemá číslo.'),
             'state' => $states[$document->id]->value,
         ], $documents);

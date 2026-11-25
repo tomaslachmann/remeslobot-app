@@ -17,9 +17,10 @@ use Tests\Support\Pdf\Poppler;
  * | běžná částka | vedle QR |
  * | řádek vyšší než strana (250 řádků v názvu) | zlomí se, nic pod spodním okrajem, vše vytištěné, částka a QR na poslední straně |
  * | slovo o 80 znacích v položce, názvu firmy a ulici | zalomí se ve svém sloupci |
+ * | dlouhý údaj o zápisu v rejstříku (dlouhá spisová značka, dlouhý název úřadu) | zalomí se ve sloupci dodavatele, nic nezmizí |
  * | slovo o 25 znacích, které se do sloupce vejde | v textu PDF celé, bez mezery nulové šířky |
- * | „lišta 3x25 mm“ v položce, stranách a poznámce | vytiskne se „3x25“, písmo z něj neudělá „3×25“ |
- * | znaky Typstu v textech od uživatele | vytisknou se doslova |
+ * | „lišta 3x25 mm“ v položce, stranách, údaji o zápisu a poznámce | vytiskne se „3x25“, písmo z něj neudělá „3×25“ |
+ * | znaky Typstu v textech od uživatele (i v údaji o zápisu) | vytisknou se doslova |
  */
 
 beforeEach(function () {
@@ -86,6 +87,26 @@ it('slovo o 80 znacích se zalomí ve sloupci položky i v názvu a ulici firmy'
         ->and($item->every(fn (array $word) => $word['xMax'] < $quantity))->toBeTrue();
 });
 
+it('dlouhý údaj o zápisu v rejstříku se zalomí ve sloupci dodavatele a nic z něj nezmizí', function () {
+    $office = 'Úřad městské části Praha 6, odbor živnostenský a občanskosprávní, oddělení registrace podnikatelů a kontroly, pracoviště Čs. armády 23';
+    $registry = 'Zapsáno v obchodním rejstříku vedeném Krajským soudem v Ústí nad Labem, pobočka v Liberci, sp. zn. C '.$this->long.'/KSUL; '.$office;
+    $supplier = [...DocumentTemplate::golden('non-payer')['supplier'], 'registry' => $registry];
+    $pdf = DocumentTemplate::render('non-payer', DocumentTemplate::lines(1), ['supplier' => $supplier]);
+    $words = collect(Poppler::words($pdf, 1));
+    $buyer = $words->firstWhere('text', 'Jan')['xMin'];
+    $pieces = ($this->pieces)($words->all());
+    // Slova údaje: slova věty a kusy dlouhé spisové značky po nouzovém zalomení.
+    $tokens = explode(' ', $registry);
+    $entry = $words->filter(fn (array $word) => in_array($word['text'], $tokens, true))->merge($pieces);
+
+    expect(str_replace(' ', '', Poppler::flat(Poppler::text($pdf))))->toContain(str_replace(' ', '', $registry))
+        ->and(count($pieces))->toBeGreaterThan(1)
+        ->and($entry->count())->toBeGreaterThan(count($tokens))
+        ->and($entry->every(fn (array $word) => $word['xMax'] < $buyer))->toBeTrue()
+        ->and($entry->pluck('yMin')->unique()->count())->toBeGreaterThan(3)
+        ->and(DocumentTemplate::belowPrintArea($pdf))->toBe([]);
+});
+
 it('slovo, které se do sloupce vejde, zůstane v textu PDF celé, bez mezery nulové šířky', function () {
     $word = 'https://example.cz/kabely';
     $supplier = [...DocumentTemplate::golden('non-payer')['supplier'], 'name' => $word, 'street' => $word];
@@ -100,7 +121,7 @@ it('text od uživatele se tiskne, jak ho napsal: z „3x25“ písmo neudělá �
     $written = 'lišta 3x25 mm';
     $golden = DocumentTemplate::golden('non-payer');
     $pdf = DocumentTemplate::render('non-payer', [DocumentTemplate::line(1, $written)], [
-        'supplier' => [...$golden['supplier'], 'name' => $written, 'street' => $written],
+        'supplier' => [...$golden['supplier'], 'name' => $written, 'street' => $written, 'registry' => $written],
         'buyer' => [...$golden['buyer'], 'name' => $written],
         'notices' => [$written],
     ]);
@@ -108,19 +129,19 @@ it('text od uživatele se tiskne, jak ho napsal: z „3x25“ písmo neudělá �
     $widths = fn (string $pdf): array => collect(Poppler::words($pdf, 1))->where('text', '3x25')
         ->map(fn (array $word) => round($word['xMax'] - $word['xMin'], 1))->sort()->values()->all();
     // Vzor: „x“ v samostatném boxu písmo s číslicemi nespojí, takže je obyčejné; velikosti a řezy jako v šabloně
-    // (položka, jméno dodavatele, ulice, jméno odběratele, poznámka).
+    // (položka, jméno dodavatele, ulice, údaj o zápisu, jméno odběratele, poznámka).
     $dir = sys_get_temp_dir().'/written-'.bin2hex(random_bytes(8));
     File::ensureDirectoryExists($dir);
     File::put($dir.'/main.typ', '#set text(font: "Plus Jakarta Sans")'."\n"
-        .'#for (size, weight) in ((11pt, "regular"), (13pt, 700), (10.5pt, "regular"), (13pt, 700), (10pt, "regular")) [#text(size: size, weight: weight)[3#box[x]25] \\ ]');
+        .'#for (size, weight) in ((11pt, "regular"), (13pt, 700), (10.5pt, "regular"), (10pt, "regular"), (13pt, 700), (10pt, "regular")) [#text(size: size, weight: weight)[3#box[x]25] \\ ]');
     try {
         $reference = app(PdfRenderers::class)->get('typst')->render(new PdfSource($dir, [], [], new DateTimeImmutable('@1762333200')));
     } finally {
         File::deleteDirectory($dir);
     }
 
-    expect(substr_count(Poppler::text($pdf), '3x25'))->toBe(5)
-        ->and($widths($pdf))->toHaveCount(5)
+    expect(substr_count(Poppler::text($pdf), '3x25'))->toBe(6)
+        ->and($widths($pdf))->toHaveCount(6)
         ->and($widths($pdf))->toBe($widths($reference));
 });
 
@@ -128,12 +149,12 @@ it('znaky Typstu v textech od uživatele se vytisknou doslova a render nespadne'
     $raw = '#panic("x") #read("data.json") $x^2$ *tučně* _kurzíva_ \\ \\n <tag> @ref "uvozovky" „české“ \'apostrof\'';
     $golden = DocumentTemplate::golden('non-payer');
     $pdf = DocumentTemplate::render('non-payer', [DocumentTemplate::line(1, $raw."\ndruhý řádek")], [
-        'supplier' => [...$golden['supplier'], 'name' => $raw, 'street' => $raw],
+        'supplier' => [...$golden['supplier'], 'name' => $raw, 'street' => $raw, 'registry' => $raw],
         'buyer' => [...$golden['buyer'], 'name' => $raw],
         'notices' => [$raw],
     ]);
     $text = Poppler::flat(Poppler::text($pdf));
 
-    expect(substr_count($text, Poppler::flat($raw)))->toBe(5)
+    expect(substr_count($text, Poppler::flat($raw)))->toBe(6)
         ->and($text)->toContain('druhý řádek');
 });

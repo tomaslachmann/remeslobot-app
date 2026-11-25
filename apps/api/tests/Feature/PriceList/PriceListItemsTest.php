@@ -277,7 +277,7 @@ it('podpis se váže na firmu, položku, verzi a u změny na cenu a původ', fun
     $actor = Actor::tradesman('0194F1D2-7C1E-7A3B-9C4D-5E6F7A8B9C0D', '0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0e');
     $item = '0194F1D2-7C1E-7A3B-9C4D-5E6F7A8B9C0F';
 
-    expect((new ConfirmPriceListItem($item, 1))->signedMessage($actor))
+    expect(ConfirmPriceListItem::direct($item, 1)->signedMessage($actor))
         ->toBe('{"action":"confirm_price_list_item","company_id":"0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0d","expected_version":1,"item_id":"0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0f"}')
         ->and(ChangePriceListItemPrice::direct($item, 2, 38000, PriceListItemOrigin::Manual)->signedMessage($actor))
         ->toBe('{"action":"change_price_list_item_price","company_id":"0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0d","expected_version":2,"item_id":"0194f1d2-7c1e-7a3b-9c4d-5e6f7a8b9c0f","origin":"manual","unit_price":38000}')

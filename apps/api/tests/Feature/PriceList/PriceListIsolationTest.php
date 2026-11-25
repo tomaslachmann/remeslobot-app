@@ -33,14 +33,14 @@ it('firma A nezmění položku firmy B: jeho ID u ní neexistuje (404)', functio
     expect(fn () => PriceList::run($a, $action($id), PriceList::SIGNED))->toThrow(ModelNotFoundException::class)
         ->and(PriceList::load($b, $id))->state->toBe(PriceListItemState::Unconfirmed)->unit_price->toBe(35000);
 })->with([
-    'potvrzení' => [fn (string $id) => new ConfirmPriceListItem($id, 1)],
+    'potvrzení' => [fn (string $id) => ConfirmPriceListItem::direct($id, 1)],
     'změna ceny' => [fn (string $id) => ChangePriceListItemPrice::direct($id, 1, 38000, PriceListItemOrigin::Manual)],
 ]);
 
 it('ID, které není UUID, je 404, ne chyba SQL', function () {
     $a = Companies::create('Hájek podlahy');
 
-    expect(fn () => PriceList::run($a, new ConfirmPriceListItem('neni-uuid', 1), PriceList::SIGNED))->toThrow(ModelNotFoundException::class);
+    expect(fn () => PriceList::run($a, ConfirmPriceListItem::direct('neni-uuid', 1), PriceList::SIGNED))->toThrow(ModelNotFoundException::class);
 });
 
 it('firma B položky firmy A nevidí', function () {

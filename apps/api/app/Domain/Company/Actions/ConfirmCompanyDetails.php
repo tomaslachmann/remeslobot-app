@@ -25,6 +25,9 @@ use App\Domain\Company\Events\CompanyDetailsConfirmed;
  *
  * Údaj o zápisu v rejstříku (#1473) má vlastní původ (`registry_entry_source`): text, který řemeslník napsal sám,
  * má přednost a potvrzení z registru ho nepřepíše. Ručně řečené údaje ho nahradí jako všechno ostatní.
+ *
+ * Právní forma a ekonomické činnosti jsou popis subjektu z registru (#1474): ručně řečené údaje se stejným IČO
+ * (oprava sídla, doplněný údaj o zápisu z rozhovoru) je ponechají, jiné IČO nebo údaje bez IČO je smažou.
  */
 final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion
 {
@@ -46,24 +49,22 @@ final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, Confir
     {
         // Údaje na dokladech smí měnit jen vlastník firmy (stejně jako ostatní nastavení firmy).
         CompanyRoles::requireOwner($context);
-        // Plátce DPH má vždy DIČ, i když údaje přišly z registru (rozhodnutí zakladatele v #74).
-        if ($this->details->vatPayer && $this->details->dic === null) {
-            throw new Rejection('vat_id_required', 'Plátce DPH potřebuje DIČ. Údaje jde zadat ručně.');
-        }
+        $this->details->requireVatId();
         $company = LockedAggregate::find(Company::class, $context->companyId());
         AggregateVersion::expect($company, $this->expectedVersion);
         AggregateVersion::advance($company, $this->expectedVersion);
         $address = $this->details->address;
         $keepsTold = $this->details->source === DetailsSource::Register && $company->registry_entry_source === DetailsSource::Manual && $company->registry_entry !== null;
         $registryEntry = $keepsTold ? $company->registry_entry : $this->details->registryEntry;
+        $sameSubject = $this->details->source === DetailsSource::Manual && $this->details->ico !== null && $this->details->ico->value === $company->ico;
         $company->update([
             'name' => $this->details->name,
             'ico' => $this->details->ico?->value,
             'dic' => $this->details->dic,
             'vat_payer' => $this->details->vatPayer,
-            'legal_form' => $this->details->legalForm?->value,
-            'legal_form_name' => $this->details->legalFormName,
-            'economic_activities' => $this->details->economicActivities,
+            'legal_form' => $sameSubject ? $company->legal_form : $this->details->legalForm?->value,
+            'legal_form_name' => $sameSubject ? $company->legal_form_name : $this->details->legalFormName,
+            'economic_activities' => $sameSubject ? $company->economic_activities : $this->details->economicActivities,
             'address_street' => $address?->street,
             'address_building_number' => $address?->buildingNumber,
             'address_city' => $address?->city,

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Company\Details;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\BusinessRegister\EconomicActivity;
 use App\Domain\BusinessRegister\Ico;
@@ -47,6 +48,18 @@ final readonly class CompanyDetails
             $business->inTradeRegisterOnly => 'Fyzická osoba zapsaná v živnostenském rejstříku.',
             default => null,
         };
+    }
+
+    /**
+     * Plátce DPH má vždy DIČ, i když údaje přišly z registru (rozhodnutí zakladatele v #74).
+     *
+     * @throws Rejection `vat_id_required`
+     */
+    public function requireVatId(): void
+    {
+        if ($this->vatPayer && $this->dic === null) {
+            throw new Rejection('vat_id_required', 'Plátce DPH potřebuje DIČ. Údaje jde zadat ručně.');
+        }
     }
 
     /** Subjekt z registru, jak ho řemeslník vybral. */

@@ -20,6 +20,7 @@ use App\Domain\BusinessRegister\InvalidIco;
 use App\Domain\BusinessRegister\Lookup;
 use App\Domain\BusinessRegister\LookupStatus;
 use App\Domain\BusinessRegister\RegisteredBusiness;
+use App\Domain\Company\Details\CompanyDetails;
 
 /**
  * Čtecí nástroj `search_business_register(ico | name)` (#48 krok 4b, zakladatel 23. 11. 2026: „Bára se doptá, firmy
@@ -45,9 +46,9 @@ final readonly class SearchBusinessRegisterTool implements Free, TurnTool
 
     private const string INVALID_ICO = 'Tohle IČO nemá platný tvar (osm číslic, poslední kontrolní). Ověř si ho u řemeslníka, nehledej jiné.';
 
-    /** Co dál, podle toho, jak hledání dopadlo; shoda vede rovnou k zápisu. */
+    /** Co dál, podle toho, jak hledání dopadlo; shoda vede rovnou k zápisu. TODO(#746): změna textu pro model bez evalu. */
     private const array HINTS = [
-        LookupStatus::Found->value => 'Zákazníkovi je navrhneš zapsat přes propose_billing_details, jen údaje firmy, kterou řemeslník myslí. Firmu s ceased_on nenavrhuj: zanikla, řekni to řemeslníkovi.',
+        LookupStatus::Found->value => 'Zákazníkovi je navrhneš zapsat přes propose_billing_details, firmě řemeslníka přes propose_company_details, jen údaje firmy, kterou řemeslník myslí. Firmu s ceased_on nenavrhuj: zanikla, řekni to řemeslníkovi.',
         LookupStatus::NotFound->value => 'Registr takovou firmu nezná. Zeptej se řemeslníka na IČO, nebo na název a adresu.',
         LookupStatus::TooMany->value => 'Takových firem je moc. Zeptej se řemeslníka na IČO nebo přesnější název a město.',
         LookupStatus::Unavailable->value => 'Registr teď neodpovídá. Zeptej se řemeslníka na název, adresu, IČO a DIČ sám.',
@@ -124,6 +125,9 @@ final readonly class SearchBusinessRegisterTool implements Free, TurnTool
     /** @return array<string, mixed> */
     private static function business(RegisteredBusiness $business): array
     {
+        // Věta o zápisu v rejstříku, jak ji uloží potvrzení z registru (#1474); bez zápisu klíč chybí.
+        $registryEntry = CompanyDetails::fromRegister($business)->registryEntry;
+
         return [
             'ico' => $business->ico->value,
             'name' => $business->name,
@@ -132,6 +136,7 @@ final readonly class SearchBusinessRegisterTool implements Free, TurnTool
             'address' => $business->address === null ? null : self::address($business->address),
             'legal_form' => $business->legalFormName,
             ...($business->ceasedOn === null ? [] : ['ceased_on' => $business->ceasedOn]),
+            ...($registryEntry === null ? [] : ['registry_entry' => $registryEntry]),
         ];
     }
 

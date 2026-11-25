@@ -181,6 +181,10 @@ it('převezme spisovou značku ze zdroje vr a příznak zápisu jen v živnosten
         'seznamRegistraci' => ['stavZdrojeVr' => 'AKTIVNI'],
         'dalsiUdaje' => [['datovyZdroj' => 'res'], ['datovyZdroj' => 'vr', 'spisovaZnacka' => 'C 123456/MSPH']],
     ], 'C 123456/MSPH', false],
+    'stará značka bez aktivního veřejného rejstříku se nebere' => [[
+        'seznamRegistraci' => ['stavZdrojeVr' => 'ZANIKLY'],
+        'dalsiUdaje' => [['datovyZdroj' => 'vr', 'spisovaZnacka' => 'C 123456/MSPH']],
+    ], null, true],
     'značka jiného zdroje se nebere' => [['dalsiUdaje' => [['datovyZdroj' => 'ros', 'spisovaZnacka' => 'X 1/ABC']]], null, true],
     'bez RŽP a bez značky' => [['seznamRegistraci' => ['stavZdrojeRzp' => 'ZANIKLY']], null, false],
     'chybný tvar dalsiUdaje' => [['dalsiUdaje' => 'vr'], null, true],

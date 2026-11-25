@@ -38,7 +38,9 @@ final readonly class CompanyDetails
     /**
      * Věta o zápisu v rejstříku ze strukturovaných polí registru; bez zápisu null. Spisová značka se bere, jak ji
      * registr dává, bez číselníku soudů; úřad u živnostenského rejstříku se nedohledává.
-     * TODO(#487): znění vět a to, zda je u OSVČ nutný živnostenský úřad, potvrdí účetní.
+     * TODO(#487): znění vět a to, zda je u OSVČ nutný živnostenský úřad, potvrdí účetní. Dva okraje znění: zdroj `vr`
+     * zahrnuje i spolkový, nadační, SVJ a další veřejné rejstříky, věta přitom říká „obchodním rejstříku“; věta
+     * „Fyzická osoba…“ padne i na nefyzickou osobu zapsanou jen v živnostenském rejstříku.
      */
     private static function registryEntryOf(RegisteredBusiness $business): ?string
     {

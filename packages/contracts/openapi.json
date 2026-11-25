@@ -4524,7 +4524,7 @@
                             "string",
                             "null"
                         ],
-                        "description": "\u00dadaj o z\u00e1pisu v rejst\u0159\u00edku, jak se tiskne u dodavatele na dokladu; konce \u0159\u00e1dk\u016f se ulo\u017e\u00ed jako mezery.\nDel\u0161\u00ed by na dokladu zabral n\u011bkolik \u0159\u00e1dk\u016f a mohl by ho posunout na dal\u0161\u00ed stranu.",
+                        "description": "\u00dadaj o z\u00e1pisu v rejst\u0159\u00edku, jak se tiskne u dodavatele na dokladu; konce \u0159\u00e1dk\u016f se ulo\u017e\u00ed jako mezery.\nDel\u0161\u00ed by na dokladu zabral n\u011bkolik \u0159\u00e1dk\u016f a mohl by ho posunout na dal\u0161\u00ed stranu.\nPos\u00edl\u00e1 se v\u017edy, bez \u00fadaje jako null: \u00fadaje se nahrazuj\u00ed cel\u00e9 a vynechan\u00e9 pole by \u00fadaj potichu smazalo.",
                         "maxLength": 200
                     },
                     "version": {
@@ -4535,6 +4535,7 @@
                 "required": [
                     "name",
                     "vat_payer",
+                    "registry_entry",
                     "version"
                 ],
                 "title": "CompanyDetailsRequest"

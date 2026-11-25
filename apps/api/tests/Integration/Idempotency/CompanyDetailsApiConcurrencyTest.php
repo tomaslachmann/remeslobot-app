@@ -24,7 +24,7 @@ const COMPANY_DETAILS_API_SCRIPT = <<<'PHP'
     $request = Illuminate\Http\Request::create("/api/companies/{$argv[1]}/details", 'PUT', server: [
         'HTTP_AUTHORIZATION' => 'Bearer '.$argv[2], 'HTTP_IDEMPOTENCY_KEY' => $argv[3],
         'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
-    ], content: json_encode(['name' => 'Jan Souběžný', 'vat_payer' => false, 'version' => (int) $argv[4]]));
+    ], content: json_encode(['name' => 'Jan Souběžný', 'vat_payer' => false, 'registry_entry' => null, 'version' => (int) $argv[4]]));
     $response = $app->make(Illuminate\Contracts\Http\Kernel::class)->handle($request);
     echo json_encode(['status' => $response->getStatusCode(), 'body' => json_decode((string) $response->getContent(), true)]);
     PHP;

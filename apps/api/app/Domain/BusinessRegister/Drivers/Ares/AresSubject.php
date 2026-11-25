@@ -47,6 +47,7 @@ final class AresSubject
         // odmítne akce (plátce bez DIČ).
         $group = self::string($registrations, 'stavZdrojeSkDph') === self::ACTIVE;
         $legalForm = self::legalForm($subject);
+        $publicRegister = self::string($registrations, 'stavZdrojeVr') === self::ACTIVE;
 
         return new RegisteredBusiness(
             ico: $ico,
@@ -59,9 +60,9 @@ final class AresSubject
             ceasedOn: self::string($subject, 'datumZaniku'),
             legalFormName: AresCatalog::legalForm($legalForm),
             economicActivities: AresCatalog::activities($subject['czNace'] ?? null),
-            fileNumber: self::fileNumber($subject),
-            inTradeRegisterOnly: self::string($registrations, 'stavZdrojeRzp') === self::ACTIVE
-                && self::string($registrations, 'stavZdrojeVr') !== self::ACTIVE,
+            // Značka jen při aktivním zápisu ve veřejném rejstříku: vymazaný subjekt může mít v `dalsiUdaje` starou (review #1489 S1).
+            fileNumber: $publicRegister ? self::fileNumber($subject) : null,
+            inTradeRegisterOnly: self::string($registrations, 'stavZdrojeRzp') === self::ACTIVE && ! $publicRegister,
         );
     }
 

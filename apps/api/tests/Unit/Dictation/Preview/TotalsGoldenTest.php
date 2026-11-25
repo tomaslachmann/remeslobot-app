@@ -1,9 +1,9 @@
 <?php
 
+use App\Domain\Company\Vat\DefaultVatCode;
 use App\Domain\Crystallization\References\Reference;
 use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Dictation\Preview\Totals;
-use App\Domain\Documents\VatRates\DefaultVatCode;
 use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\PriceList\PriceListItem;
 use App\Support\Time\LocalDate;

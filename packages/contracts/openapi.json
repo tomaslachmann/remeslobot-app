@@ -1602,6 +1602,74 @@
                 }
             }
         },
+        "/companies/{company}/documents/{document}/pdf": {
+            "get": {
+                "operationId": "companies.documents.pdf",
+                "description": "\u010cte ho u\u017eivatel firmy dokladu. Jm\u00e9no souboru je ti\u0161t\u011bn\u00e9 \u010d\u00edslo dokladu: `Content-Disposition` je\n`inline; filename=2026000015.pdf`. PDF se renderuje na pozad\u00ed po vystaven\u00ed a do t\u00e9 doby, ne\u017e je ulo\u017een\u00e9\na zkontrolovan\u00e9, vrac\u00ed 404 stejn\u011b jako koncept nebo doklad, kter\u00fd ve firm\u011b nen\u00ed: u vystaven\u00e9ho dokladu to\nznamen\u00e1, \u017ee se PDF je\u0161t\u011b p\u0159ipravuje.",
+                "summary": "PDF vystaven\u00e9ho dokladu (#1453): ulo\u017een\u00fd nem\u011bnn\u00fd soubor (PDF/A-3 s ISDOC), kter\u00fd vznikl po vystaven\u00ed",
+                "tags": [
+                    "DocumentPdf"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "document",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "enum": [
+                                        "chunked"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/me/document-views": {
             "post": {
                 "operationId": "me.document-views",

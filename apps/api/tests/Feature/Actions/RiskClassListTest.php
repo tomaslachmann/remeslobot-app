@@ -119,6 +119,8 @@ function approvedActionClasses(): array
         // Záznam renderu PDF dokladu (#1452): zapisuje jen systém (job renderu) jako výsledek kontroly virů; jiného aktéra
         // akce odmítne (`system_required`).
         'App\Domain\Documents\Actions\RecordDocumentRender' => $untilGranted,
+        // Selhání renderu PDF dokladu (#1452): stopa pro ruční kontrolu, zapisuje jen systém (`system_required`).
+        'App\Domain\Documents\Actions\RecordDocumentRenderFailure' => $untilGranted,
         // Ruční platba (#52): peníze, na povolení bez podpisu (zakladatel 23. 11. 2026: „Ne, stačí potvrzení“); zákazník nikdy.
         'App\Domain\Documents\Actions\RecordManualPayment' => $settings,
         // Storno platby (#52 část C): zakladatel 23. 11. 2026 „samostatná akce, vždy potvrzená kartou“; zákazníka odmítne

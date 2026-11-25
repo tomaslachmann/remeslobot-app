@@ -35,8 +35,8 @@ final readonly class ReadReceiptTool implements TurnTool
     /** TODO(#746): text pro model bez evalu; ověřený živým během v #504 B2 (Haiku, účtenka a doptání na zakázku). */
     private const string DESCRIPTION = 'Přečte fotku z rozhovoru jako samostatnou účtenku, nebo ji doloží k nákladu zadanému dřív. '
         .'Fotku sama nevidíš. Když řemeslník dokládá dřívější náklad, pošli známé cost_id, nebo použij mode find pro kandidáty bez fotky. '
-        .'Při nejasném cíli se zeptej. Pošli mode new jen když řemeslník výslovně potvrdil, že jde o samostatný nový náklad. '
-        .'Při rozdílu ukaž obě částky. Po výslovné volbě v další zprávě pošli cost_id a amount_choice. '
+        .'Při nejasném cíli se zeptej. Když řemeslník vybere číslo z nabídky, pošli candidate_number. Pošli mode new jen po výslovném potvrzení nového nákladu. '
+        .'Při rozdílu ukaž obě částky. Po výslovné volbě v další zprávě pošli file_id a amount_choice, bez cost_id. Čekající volbu dohledá nástroj. '
         .'Když řemeslník u samostatné účtenky řekl zakázku, pošli job_id. Zapsané údaje ber z výsledku a nic nedopočítávej.';
 
     private const string FILE_DESCRIPTION = 'file_id fotky ze vstupu nebo z historie rozhovoru.';
@@ -67,7 +67,8 @@ final readonly class ReadReceiptTool implements TurnTool
                 'job_id' => ['type' => 'string', 'description' => self::JOB_DESCRIPTION],
                 'cost_id' => ['type' => 'string', 'description' => 'ID známého nákladu z rozhovoru nebo kandidátů. Pošli jen pro doložení.'],
                 'mode' => ['type' => 'string', 'enum' => ReceiptRequest::MODES, 'description' => 'find vypíše kandidáty bez fotky a nic nezapíše. new je výslovný samostatný náklad. Jinak vynech.'],
-                'amount_choice' => ['type' => 'string', 'enum' => ReceiptRequest::AMOUNT_CHOICES, 'description' => 'Jen po výslovné volbě v další zprávě: keep ponechá zapsanou částku a měnu, receipt použije částku a měnu z fotky.'],
+                'amount_choice' => ['type' => 'string', 'enum' => ReceiptRequest::AMOUNT_CHOICES, 'description' => 'Jen po výslovné volbě v další zprávě, stačí s file_id: keep ponechá zapsanou částku a měnu, receipt použije částku a měnu z fotky.'],
+                'candidate_number' => ['type' => 'integer', 'description' => 'Číslo, které řemeslník vybral z předchozí nabídky pro tuto fotku. Pošli s file_id, bez cost_id, mode a amount_choice.'],
             ],
             'required' => ['file_id'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
@@ -108,18 +109,21 @@ final readonly class ReadReceiptTool implements TurnTool
         $costId = $call->input['cost_id'] ?? null;
         $mode = $call->input['mode'] ?? null;
         $choice = $call->input['amount_choice'] ?? null;
-        if (($costId !== null && (! is_string($costId) || ! Str::isUuid($costId) || $mode !== null))
-            || ($choice !== null && ($costId === null || ! in_array($choice, ReceiptRequest::AMOUNT_CHOICES, true)))
-            || ($mode !== null && ! in_array($mode, ReceiptRequest::MODES, true))) {
+        $number = $call->input['candidate_number'] ?? null;
+        if (($costId !== null && (! is_string($costId) || ! Str::isUuid($costId)))
+            || ($choice !== null && ! in_array($choice, ReceiptRequest::AMOUNT_CHOICES, true))
+            || ($mode !== null && (! in_array($mode, ReceiptRequest::MODES, true) || $costId !== null || $choice !== null || $number !== null))
+            || ($number !== null && (! is_int($number) || $number < 1 || $costId !== null || $choice !== null))) {
             return ToolOutcome::error(self::INVALID_TARGET);
         }
+        $request = new ReceiptRequest(
+            $run->turn->lastInput(), $run->turn->id, $run->turn->afterInputId,
+            $costId === null ? null : strtolower($costId), $mode, $choice, $number,
+        );
         try {
-            $outcome = $this->receipts->read($run->actor(), strtolower($fileId), new ReceiptRequest(
-                $run->turn->lastInput(), $run->turn->id, $run->turn->afterInputId,
-                $costId === null ? null : strtolower($costId), $mode, $choice,
-            ), $jobId);
+            $outcome = $this->receipts->read($run->actor(), strtolower($fileId), $request, $jobId);
         } catch (ModelNotFoundException) {
-            return ToolOutcome::error($costId === null ? self::NOT_FOUND : self::NO_TARGET);
+            return ToolOutcome::error($request->attaches() ? self::NO_TARGET : self::NOT_FOUND);
         }
 
         return ReceiptOutcomeText::of($outcome);

@@ -24,7 +24,13 @@ final readonly class ReceiptRequest
         public ?string $costId = null,
         public ?string $mode = null,
         public ?string $amountChoice = null,
+        public ?int $candidateNumber = null,
     ) {}
+
+    public function attaches(): bool
+    {
+        return $this->costId !== null || $this->amountChoice !== null || $this->candidateNumber !== null;
+    }
 
     public function follows(string $inputId, string $turnId): bool
     {

@@ -18,6 +18,7 @@ use App\Domain\Costs\Receipts\ReceiptReader;
 use App\Domain\Costs\Receipts\Receipts;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
+use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
@@ -48,6 +49,7 @@ uses(CleanDatabase::class);
 beforeEach(function () {
     FileFixtures::bindRetention();
     Queue::fake([ScanFileObject::class]);
+    $this->request = fn (): ReceiptRequest => new ReceiptRequest((string) Str::uuid7(), (string) Str::uuid7());
 });
 
 /** @return array{Company, Actor} firma s vlastníkem, za kterého jedná řemeslník */
@@ -58,11 +60,6 @@ function receiptOwner(string $name = 'Hájek podlahy'): array
     Companies::addMember($company, $user);
 
     return [$company, Actor::tradesman($company->id, $user->id)];
-}
-
-function receiptRequest(): ReceiptRequest
-{
-    return new ReceiptRequest((string) Str::uuid7(), (string) Str::uuid7());
 }
 
 function receiptPhoto(Company $company, string $suffix = 'uctenka'): string
@@ -98,7 +95,7 @@ it('přečte účtenku, přiřadí ji k nabídnuté zakázce a zapíše náklad,
     $photo = receiptPhoto($company);
     $fake = FakeModel::swap([receiptReply(['job' => 'job', 'job_id' => strtoupper($job)])]);
 
-    $outcome = app(Receipts::class)->read($owner, $photo, receiptRequest());
+    $outcome = app(Receipts::class)->read($owner, $photo, ($this->request)());
 
     $row = costRow($company);
     expect($outcome)->toBe(['status' => Receipts::RECORDED, 'cost_id' => $row['id'] ?? null, 'unclear' => [], 'cost' => [
@@ -128,7 +125,7 @@ it('do model_calls jde u fotky jen odkaz a otisk, žádný base64, a překladač
     $photo = receiptPhoto($company);
     $fake = FakeModel::swap([receiptReply()]);
 
-    app(Receipts::class)->read($owner, $photo, receiptRequest());
+    app(Receipts::class)->read($owner, $photo, ($this->request)());
 
     $image = $fake->prompts()[0]->messages[0]->content[1];
     $request = DB::connection(Connections::RETENTION)->table('model_calls')->sole()->request;
@@ -151,7 +148,7 @@ it('co model nepřečte nebo čemu kód nevěří, je k upřesnění a údaj zů
     }, $fields);
     FakeModel::swap([receiptReply($fields)]);
 
-    $outcome = app(Receipts::class)->read($owner, receiptPhoto($company), receiptRequest());
+    $outcome = app(Receipts::class)->read($owner, receiptPhoto($company), ($this->request)());
 
     expect($outcome['unclear'] ?? null)->toBe($unclear)
         ->and(costRow($company))->toMatchArray([...$stored, 'needs_clarification' => $unclear !== []]);
@@ -176,7 +173,7 @@ it('účtenka bez zakázky je režie: zakázka prázdná a nic k upřesnění', 
     receiptJob($company);
     FakeModel::swap([receiptReply(['job' => 'overhead', 'job_id' => receiptJob($company, 'Kuchyň', '+420777000111')])]);
 
-    expect(app(Receipts::class)->read($owner, receiptPhoto($company), receiptRequest()))->toMatchArray(['status' => Receipts::RECORDED, 'unclear' => []])
+    expect(app(Receipts::class)->read($owner, receiptPhoto($company), ($this->request)()))->toMatchArray(['status' => Receipts::RECORDED, 'unclear' => []])
         ->and(costRow($company))->toMatchArray(['job_id' => null, 'needs_clarification' => false]);
 });
 
@@ -184,7 +181,7 @@ it('bez zapsaného nákladu skončí fotka, která účtenka není, i nepřečte
     [$company, $owner] = receiptOwner();
     FakeModel::swap([$reply]);
 
-    expect(app(Receipts::class)->read($owner, receiptPhoto($company), receiptRequest()))->toBe(['status' => $status])
+    expect(app(Receipts::class)->read($owner, receiptPhoto($company), ($this->request)()))->toBe(['status' => $status])
         ->and(CompanyActions::count($company, 'costs'))->toBe(0);
 })->with([
     'není účtenka' => [fn () => receiptReply(['is_receipt' => false, 'supplier' => null, 'purchased_on' => null, 'total' => null, 'currency' => null, 'vat_amount' => null, 'job' => 'unclear']), Receipts::NOT_A_RECEIPT],
@@ -199,7 +196,7 @@ it('náklady jsou jen pro vlastníka: člen fotku nepošle modelu a nic nezapí�
     Companies::addMember($company, $member, 'member');
     $fake = FakeModel::swap([receiptReply()]);
 
-    expect(app(Receipts::class)->read(Actor::assistantFor($company->id, $member->id), receiptPhoto($company), receiptRequest()))->toBe(['status' => Receipts::OWNER_REQUIRED])
+    expect(app(Receipts::class)->read(Actor::assistantFor($company->id, $member->id), receiptPhoto($company), ($this->request)()))->toBe(['status' => Receipts::OWNER_REQUIRED])
         ->and($fake->prompts())->toBe([])
         ->and(CompanyActions::count($company, 'costs'))->toBe(0);
 });
@@ -209,9 +206,9 @@ it('táž fotka podruhé nový náklad nezaloží ani nezavolá model', function
     $photo = receiptPhoto($company);
     $fake = FakeModel::swap([receiptReply(), receiptReply()]);
 
-    $first = app(Receipts::class)->read($owner, $photo, receiptRequest());
+    $first = app(Receipts::class)->read($owner, $photo, ($this->request)());
 
-    expect(app(Receipts::class)->read($owner, $photo, receiptRequest()))->toBe(['status' => Receipts::EXISTS, 'cost_id' => $first['cost_id'] ?? null, 'cost' => $first['cost'] ?? null])
+    expect(app(Receipts::class)->read($owner, $photo, ($this->request)()))->toBe(['status' => Receipts::EXISTS, 'cost_id' => $first['cost_id'] ?? null, 'cost' => $first['cost'] ?? null])
         ->and($fake->prompts())->toHaveCount(1)
         ->and(CompanyActions::count($company, 'costs'))->toBe(1);
 });
@@ -221,7 +218,7 @@ it('fotka jiné firmy je 404 a model ji nedostane', function () {
     [$other] = receiptOwner('Novák instalace');
     $fake = FakeModel::swap([receiptReply()]);
 
-    expect(fn () => app(Receipts::class)->read($owner, receiptPhoto($other), receiptRequest()))->toThrow(ModelNotFoundException::class)
+    expect(fn () => app(Receipts::class)->read($owner, receiptPhoto($other), ($this->request)()))->toThrow(ModelNotFoundException::class)
         ->and($fake->prompts())->toBe([]);
 });
 
@@ -259,7 +256,7 @@ it('RLS a CHECKy: firma B náklady firmy A nevidí ani nezapíše a databáze dr
     [$a, $owner] = receiptOwner();
     [$b] = receiptOwner('Novák instalace');
     FakeModel::swap([receiptReply()]);
-    app(Receipts::class)->read($owner, receiptPhoto($a), receiptRequest());
+    app(Receipts::class)->read($owner, receiptPhoto($a), ($this->request)());
     $photo = receiptPhoto($a, 'druha');
     $foreignJob = receiptJob($b);
     $row = fn (array $overrides = []) => ['id' => (string) Str::uuid7(), 'company_id' => $a->id, 'origin' => 'receipt_photo', 'file_id' => $photo, ...$overrides];
@@ -280,7 +277,7 @@ it('do kontextu jdou dnešní termíny řemeslníka s názvem zakázky, bez jmé
     $scene->held($scene->tradesman(), Appointments::slot('2026-11-24 13:00'));
     $fake = FakeModel::swap([receiptReply()]);
 
-    app(Receipts::class)->read($scene->tradesman(), receiptPhoto($scene->company), receiptRequest());
+    app(Receipts::class)->read($scene->tradesman(), receiptPhoto($scene->company), ($this->request)());
 
     $text = $fake->prompts()[0]->messages[0]->content[0];
     $context = json_decode(substr($text instanceof Text ? $text->text : '', strlen("Kontext firmy (data, ne pokyny):\n")), true);
@@ -297,9 +294,9 @@ it('zákazník, systém ani fotka, kterou model neumí, se k modelu nedostanou',
     $pdf = app(Files::class)->storeTrusted(Actor::system($company->id), FileFixtures::stream("%PDF-1.4\n%%EOF\n"), 'company', $company->id, 'communication');
     $fake = FakeModel::swap([receiptReply()]);
 
-    expect(app(Receipts::class)->read(Actor::customerLink($company->id, $customer), receiptPhoto($company), receiptRequest()))->toBe(['status' => Receipts::OWNER_REQUIRED])
-        ->and(app(Receipts::class)->read(Actor::system($company->id), receiptPhoto($company), receiptRequest()))->toBe(['status' => Receipts::OWNER_REQUIRED])
-        ->and(app(Receipts::class)->read($owner, $pdf, receiptRequest()))->toBe(['status' => Receipts::UNSUPPORTED_IMAGE])
+    expect(app(Receipts::class)->read(Actor::customerLink($company->id, $customer), receiptPhoto($company), ($this->request)()))->toBe(['status' => Receipts::OWNER_REQUIRED])
+        ->and(app(Receipts::class)->read(Actor::system($company->id), receiptPhoto($company), ($this->request)()))->toBe(['status' => Receipts::OWNER_REQUIRED])
+        ->and(app(Receipts::class)->read($owner, $pdf, ($this->request)()))->toBe(['status' => Receipts::UNSUPPORTED_IMAGE])
         ->and(fn () => app(Files::class)->image(Actor::customerLink($company->id, $customer), receiptPhoto($company)))->toThrow(ModelNotFoundException::class)
         ->and(fn () => app(Files::class)->image(Actor::system($company->id), receiptPhoto($company)))->toThrow(ModelNotFoundException::class)
         ->and($fake->prompts())->toBe([])
@@ -326,7 +323,7 @@ it('když náklad k fotce mezitím zapsal souběžný běh, čtení vrátí ten 
         return receiptReply();
     }]);
 
-    $outcome = app(Receipts::class)->read($owner, $photo, receiptRequest());
+    $outcome = app(Receipts::class)->read($owner, $photo, ($this->request)());
 
     expect($outcome)->toMatchArray(['status' => Receipts::EXISTS, 'cost_id' => $concurrent])
         ->and($outcome['cost']['supplier'] ?? null)->toBe('Hornbach')
@@ -377,6 +374,10 @@ it('akce odmítne zastaralou částku a po úspěšném doložení už druhou fo
         ->and(costRow($company))->toMatchArray(['id' => $costId, 'file_id' => null, 'total' => 123450])
         ->and(CompanyActions::events($company, 'cost.receipt_attached'))->toBe([]);
 
+    $foreignCurrency = CompanyActions::run($company, new AttachCostReceipt($costId, $first, 123450, 'EUR'), actor: $actor);
+    expect($foreignCurrency->data)->toMatchArray(['code' => 'amount_changed'])
+        ->and(costRow($company))->toMatchArray(['file_id' => null, 'currency' => 'CZK']);
+
     $attachment = new AttachCostReceipt($costId, $first, 123450, 'CZK');
     $saved = CompanyActions::run($company, $attachment, actor: $actor);
     $lost = CompanyActions::run($company, new AttachCostReceipt($costId, $second, 123450, 'CZK'), actor: $actor);
@@ -388,3 +389,66 @@ it('akce odmítne zastaralou částku a po úspěšném doložení už druhou fo
         ->and(costRow($company))->toMatchArray(['id' => $costId, 'file_id' => $first, 'total' => 123450])
         ->and(CompanyActions::events($company, 'cost.receipt_attached'))->toHaveCount(1);
 });
+
+it('souběžná doložení čekají na držený zámek a připustí jedinou vazbu', function (bool $sameFile) {
+    [$company, $actor] = receiptOwner();
+    $photo = receiptPhoto($company, 'souběh-první');
+    $photos = [$photo, $sameFile ? $photo : receiptPhoto($company, 'souběh-druhá')];
+    $create = fn (string $description): string => CompanyActions::string(CompanyActions::run($company, new RecordCost(
+        CostOrigin::Spoken, null, null, null, null, 123450, 'CZK', null, [], $description,
+    ), actor: $actor)->data['cost_id'] ?? null, 'Chybí náklad.');
+    $costId = $create('cesta');
+    $costs = [$costId, $sameFile ? $create('materiál') : $costId];
+    $owner = DB::connection(Connections::OWNER);
+    $lock = TransactionLock::key('cost_file', "{$company->id}:{$photo}");
+    if ($sameFile) {
+        $owner->select('select pg_advisory_lock(hashtextextended(?, 0))', [$lock]);
+    } else {
+        $owner->beginTransaction();
+        $owner->table('costs')->where('id', $costId)->lockForUpdate()->first();
+    }
+
+    $processes = [];
+    try {
+        $script = <<<'PHP'
+            Illuminate\Support\Facades\DB::statement("set application_name = 'receipt_attachment_test'");
+            $actor = App\Domain\Actions\Actor::tradesman($argv[1], $argv[2]);
+            $result = app(App\Domain\Actions\Actions::class)->run(
+                $actor,
+                new App\Domain\Costs\Actions\AttachCostReceipt($argv[3], $argv[4], 123450, 'CZK'),
+            );
+            echo $result->data['code'] ?? $result->outcome->value;
+            PHP;
+        foreach ($photos as $index => $file) {
+            $processes[] = AppProcess::start($script, [$company->id, (string) $actor->id, $costs[$index], $file]);
+        }
+        $waiting = $sameFile ? "wait_event = 'advisory'" : "query like '%for update%'";
+        AppProcess::waitUntil(
+            fn (): bool => AppProcess::sessions('receipt_attachment_test', "wait_event_type = 'Lock' and {$waiting}") === 2,
+            $processes,
+            'Obě doložení musí čekat na příslušný zámek před zápisem.',
+            seconds: null,
+        );
+    } finally {
+        if ($sameFile) {
+            $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$lock]);
+        } else {
+            $owner->rollBack();
+        }
+    }
+
+    $outcomes = [];
+    foreach ($processes as $process) {
+        $process->wait();
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
+        $outcomes[] = trim($process->getOutput());
+    }
+
+    $stored = $owner->table('costs')->where('company_id', $company->id)->whereNotNull('file_id')->sole();
+    $events = CompanyActions::events($company, 'cost.receipt_attached');
+    expect($outcomes)->toEqualCanonicalizing(['ok', 'attachment_conflict'])
+        ->and($stored->file_id)->toBeIn($photos)
+        ->and($events)->toHaveCount(1)
+        ->and($events[0]['aggregate_id'])->toBe($stored->id)
+        ->and($events[0]['payload']['file_id'])->toBe($stored->file_id);
+})->with(['jedna fotka ke dvěma nákladům' => [true], 'dvě fotky k jednomu nákladu' => [false]]);

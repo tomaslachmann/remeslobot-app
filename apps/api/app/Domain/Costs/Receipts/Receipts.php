@@ -65,6 +65,10 @@ final readonly class Receipts
 
     public const string AMOUNT_CHOICE = 'amount_choice';
 
+    public const string PENDING_AMOUNT_REQUIRED = 'pending_amount_required';
+
+    public const string PENDING_CANDIDATE_REQUIRED = 'pending_candidate_required';
+
     public const string NEW_CHOICE = 'new_choice';
 
     public const string STALE_CHOICE = 'stale_choice';
@@ -98,7 +102,7 @@ final readonly class Receipts
         }
         $photo = $this->files->image($actor, $fileId);
         $pending = new PendingReceipt($actor, $fileId);
-        if ($request->costId === null) {
+        if (! $request->attaches()) {
             $existing = CompanyContext::run($company, fn (): ?string => CostLookup::ofFile($actor, $fileId));
             if ($existing !== null) {
                 return $this->exists($actor, $existing, $jobId);
@@ -112,11 +116,11 @@ final readonly class Receipts
                 $photo, CompanyContext::run($company, fn (): array => $this->context($actor->id ?? '')),
             ));
         };
-        if ($request->costId !== null) {
-            $result = $this->attachment->attach($actor, $company, $fileId, $request->costId, $jobId, $request, $pending, $read);
+        if ($request->attaches()) {
+            $result = $this->attachment->attach($actor, $company, $fileId, $jobId, $request, $pending, $read);
 
             return in_array($result['status'], [self::ATTACHED, self::ATTACHMENT_EXISTS], true)
-                ? [...$result, 'cost' => $this->cost($actor, $request->costId)]
+                ? [...$result, 'cost' => $this->cost($actor, $result['cost_id'] ?? throw new LogicException('Chybí ID doloženého nákladu.'))]
                 : $result;
         }
         if ($request->mode === ReceiptRequest::FIND) {

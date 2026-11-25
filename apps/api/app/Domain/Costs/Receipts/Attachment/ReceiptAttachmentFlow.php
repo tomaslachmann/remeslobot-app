@@ -37,6 +37,7 @@ final readonly class ReceiptAttachmentFlow
             $pending->rememberReading($reading);
         }
         $pending->pauseNew($request);
+        $pending->rememberCandidates($request, array_column($candidates, 'cost_id'));
 
         return ['status' => Receipts::COST_CHOICE, 'candidates' => $candidates];
     }
@@ -46,9 +47,23 @@ final readonly class ReceiptAttachmentFlow
      * @return ReceiptOutcome
      */
     public function attach(
-        Actor $actor, string $company, string $fileId, string $costId, ?string $jobId,
+        Actor $actor, string $company, string $fileId, ?string $jobId,
         ReceiptRequest $request, PendingReceipt $pending, Closure $read,
     ): array {
+        $comparisons = $pending->comparisons();
+        $costId = $request->costId;
+        if ($request->amountChoice !== null) {
+            $costId ??= count($comparisons) === 1 ? array_key_first($comparisons) : null;
+            if ($costId === null || ! isset($comparisons[$costId])) {
+                return ['status' => Receipts::PENDING_AMOUNT_REQUIRED];
+            }
+        }
+        if ($request->candidateNumber !== null) {
+            $costId = $pending->candidate($request, $request->candidateNumber);
+        }
+        if ($costId === null) {
+            return ['status' => Receipts::PENDING_CANDIDATE_REQUIRED];
+        }
         $target = CompanyContext::run($company, fn (): array => CostLookup::spoken($actor, $costId));
         $pending->pauseNew($request);
 
@@ -59,7 +74,7 @@ final readonly class ReceiptAttachmentFlow
         if ($linked !== null || $target['file_id'] !== null || ($jobId !== null && $target['job_id'] !== $jobId)) {
             return ['status' => Receipts::ATTACHMENT_CONFLICT];
         }
-        $comparison = $pending->comparison($costId);
+        $comparison = $comparisons[$costId] ?? null;
         if ($comparison !== null) {
             if ($comparison->total === $target['total'] && $comparison->currency === $target['currency']) {
                 if ($request->amountChoice !== null && $request->follows($comparison->inputId, $comparison->turnId)) {
@@ -69,7 +84,7 @@ final readonly class ReceiptAttachmentFlow
                 return ['status' => Receipts::AMOUNT_CHOICE, 'cost_id' => $costId, 'comparison' => $comparison];
             }
             if ($request->amountChoice !== null) {
-                return ['status' => Receipts::STALE_CHOICE];
+                return ['status' => Receipts::STALE_CHOICE, 'cost_id' => $costId];
             }
         }
 
@@ -96,8 +111,11 @@ final readonly class ReceiptAttachmentFlow
     {
         $result = $this->actions->run($actor, $attachment);
         if (! $result->ok()) {
+            if (($result->data['code'] ?? null) === 'amount_changed') {
+                return ['status' => Receipts::STALE_CHOICE, 'cost_id' => $attachment->costId];
+            }
+
             return ['status' => match ($result->data['code'] ?? null) {
-                'amount_changed' => Receipts::STALE_CHOICE,
                 'attachment_conflict' => Receipts::ATTACHMENT_CONFLICT,
                 'unsupported_image' => Receipts::UNSUPPORTED_IMAGE,
                 'owner_required' => Receipts::OWNER_REQUIRED,

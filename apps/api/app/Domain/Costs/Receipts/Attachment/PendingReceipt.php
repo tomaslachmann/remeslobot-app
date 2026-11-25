@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Cache;
  * Krátkodobý podklad pro další tah. Databázový store povoluje jen data bez tříd.
  *
  * @phpstan-import-type ReceiptSnapshot from ReceiptReading
+ *
+ * @phpstan-type ComparisonSnapshot array{expires: int, values: array{string, string, int, string, int, string}}
  */
 final readonly class PendingReceipt
 {
@@ -35,15 +37,36 @@ final readonly class PendingReceipt
 
     public function rememberComparison(string $costId, ReceiptAttachment $comparison): void
     {
-        Cache::put($this->comparisonKey($costId), $comparison->snapshot(), now()->addDay());
+        $key = $this->key.':comparisons';
+        Cache::lock($key.':lock', 10)->block(3, function () use ($key, $costId, $comparison): void {
+            $expires = now()->addDay();
+            $comparisons = $this->activeComparisons();
+            $comparisons[$costId] = ['expires' => $expires->getTimestamp(), 'values' => $comparison->snapshot()];
+            Cache::put($key, $comparisons, $expires);
+        });
     }
 
-    public function comparison(string $costId): ?ReceiptAttachment
+    /** @return array<string, ReceiptAttachment> */
+    public function comparisons(): array
     {
-        /** @var array{string, string, int, string, int, string}|null $values */
-        $values = Cache::get($this->comparisonKey($costId));
+        return array_map(fn (array $snapshot) => new ReceiptAttachment(...$snapshot['values']), $this->activeComparisons());
+    }
 
-        return $values === null ? null : new ReceiptAttachment(...$values);
+    /** @param list<string> $costIds */
+    public function rememberCandidates(ReceiptRequest $request, array $costIds): void
+    {
+        Cache::put($this->key.':candidates', [$request->inputId, $request->turnId, $costIds], now()->addDay());
+    }
+
+    public function candidate(ReceiptRequest $request, int $number): ?string
+    {
+        /** @var array{string, string, list<string>}|null $list */
+        $list = Cache::get($this->key.':candidates');
+        if ($list === null || ! $request->follows($list[0], $list[1])) {
+            return null;
+        }
+
+        return $list[2][$number - 1] ?? null;
     }
 
     public function pauseNew(ReceiptRequest $request): void
@@ -59,8 +82,13 @@ final readonly class PendingReceipt
         return $paused === null || ($request->mode === ReceiptRequest::NEW && $request->follows(...$paused));
     }
 
-    private function comparisonKey(string $costId): string
+    /** @return array<string, ComparisonSnapshot> */
+    private function activeComparisons(): array
     {
-        return $this->key.':comparison:'.$costId;
+        /** @var array<string, ComparisonSnapshot> $comparisons */
+        $comparisons = Cache::get($this->key.':comparisons', []);
+        $now = now()->getTimestamp();
+
+        return array_filter($comparisons, fn (array $snapshot): bool => $snapshot['expires'] > $now);
     }
 }

@@ -53,7 +53,7 @@ it('událost úpravy nese verzi, počet položek a kódy změn podle pořadí, n
 
     DraftRevisions::revise($company, $id, 1, [DraftRevisions::line(), DraftRevisions::line(name: 'Lišty'), DraftRevisions::line(name: 'Doprava')]);
     DraftRevisions::revise($company, $id, 2, [
-        DraftRevisions::line(quantity: '20.000'),
+        DraftRevisions::line(quantity: '20'),
         DraftRevisions::line(name: 'Lišty sokl', quantity: '12', unitPrice: 9000, unit: Unit::Metre),
     ]);
     $job = DocumentDrafts::load($company, $id)->job_id;
@@ -65,7 +65,7 @@ it('událost úpravy nese verzi, počet položek a kódy změn podle pořadí, n
             ['line' => 2, 'change' => 'added', 'fields' => []],
             ['line' => 3, 'change' => 'added', 'fields' => []],
         ]),
-        // Stejné množství jinak zapsané není změna; třetí položka zmizela.
+        // Množství „20“ proti uloženému „20.000“ není změna (porovnává se číslo, ne text); třetí položka zmizela.
         $event(3, 2, [
             ['line' => 2, 'change' => 'changed', 'fields' => ['name', 'quantity', 'unit', 'unit_price']],
             ['line' => 3, 'change' => 'removed', 'fields' => []],
@@ -97,6 +97,20 @@ it('zastaralá verze skončí konfliktem a nic nezapíše', function () {
         ->and(DocumentDrafts::load($company, $id)->version)->toBe(2)
         ->and(array_column(DraftRevisions::stored($company, $id), 'name'))->toBe(['Pokládka vinylu'])
         ->and(CompanyActions::events($company, 'document.draft_revised'))->toHaveCount(1);
+});
+
+it('zastaralá verze je konflikt dřív než ostatní pravidla: ani neplatná položka neodmítne dřív', function () {
+    $company = Companies::create('Hájek');
+    DraftRevisions::payer($company);
+    $id = DocumentDrafts::create($company);
+    DraftRevisions::revise($company, $id, 1, [DraftRevisions::line('standard')]);
+
+    // Plátce bez sazby by jinak skončil `vat_code_required`.
+    $stale = DraftRevisions::revise($company, $id, 1, [DraftRevisions::line()]);
+
+    expect($stale->outcome)->toBe(Outcome::Conflict)
+        ->and(DocumentDrafts::load($company, $id)->version)->toBe(2)
+        ->and(array_column(DraftRevisions::stored($company, $id), 'vat_code'))->toBe(['standard']);
 });
 
 it('stejný klíč úpravu zopakuje bez další verze a události', function () {

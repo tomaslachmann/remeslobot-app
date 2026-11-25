@@ -47,6 +47,9 @@ final class Quote extends Model
     /** Platnost uplynula; úprava a nové odeslání jsou dovolené. */
     public const string EXPIRED = 'expired';
 
+    /** Stav pro zákazníka, když poslední odeslané verzi uplynula platnost. Neukládá se. */
+    public const string LAPSED = 'lapsed';
+
     /** Všechny stavy; stejné hodnoty hlídá CHECK `quotes_state_check`. */
     public const array STATES = [self::DRAFT, self::SENT, self::ACCEPTED, self::DECLINED, self::EXPIRED];
 

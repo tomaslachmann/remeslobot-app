@@ -56,7 +56,7 @@ const TOOL_ARGUMENTS = [
     // jedná; zákazníka (`name`, `person_id`) u `list_visits` určuje řemeslník svou otázkou.
     'get_day_schedule' => ['date'],
     'get_free_time' => ['from', 'to'],
-    'get_job_status' => ['job_id'],
+    'get_job_details' => ['job_id'],
     'get_month_schedule' => ['month'],
     // Člověka (`name`, `person_id`) určuje řemeslník svou otázkou (#704).
     'get_person_contact' => ['name', 'person_id'],

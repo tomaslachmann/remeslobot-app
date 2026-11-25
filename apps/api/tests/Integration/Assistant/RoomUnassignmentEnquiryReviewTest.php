@@ -13,7 +13,7 @@ use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
-use App\Domain\Assistant\Tools\JobStatus\JobStatusTool;
+use App\Domain\Assistant\Tools\JobDetails\JobDetailsTool;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
@@ -134,9 +134,9 @@ it('případ 1 a 2: poptávka ze smíšeného tahu zůstane Janě, řemeslník d
         ->and($cards[0]->payload['text'])->toBe('Tahle poptávka vznikla ze zprávy jiného člověka, zkontroluj: Výměna kotle');
 
     expect(reviewVisible($this))->toBe([]);
-    $status = reviewRead($this, JobStatusTool::NAME, ['job_id' => $jobs[0]['id']]);
+    $status = reviewRead($this, JobDetailsTool::NAME, ['job_id' => $jobs[0]['id']]);
     expect($status->isError)->toBeTrue()
-        ->and($status->text)->toBe(JobStatusTool::NOT_FOUND);
+        ->and($status->text)->toBe(JobDetailsTool::NOT_FOUND);
 });
 
 it('případ 2: uložení adresy bez job_id poptávku ke kontrole nevezme', function () {

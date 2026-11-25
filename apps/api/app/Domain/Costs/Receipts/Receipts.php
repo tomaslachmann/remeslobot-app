@@ -10,6 +10,10 @@ use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Domain\Costs\CostLookup;
+use App\Domain\Costs\Receipts\Attachment\PendingReceipt;
+use App\Domain\Costs\Receipts\Attachment\ReceiptAttachment;
+use App\Domain\Costs\Receipts\Attachment\ReceiptAttachmentFlow;
+use App\Domain\Costs\Receipts\Attachment\ReceiptRequest;
 use App\Domain\Files\Files;
 use App\Domain\Files\StoredFiles;
 use App\Domain\Jobs\Job;
@@ -30,8 +34,10 @@ use LogicException;
  * v kontrole virů: čtení ji do té doby nevydá, výsledek pak řekne „ještě se kontroluje“ ({@see self::SCANNING}).
  * Na nejasné údaje se Bára doptá a náklad upřesní nástrojem `clarify_cost`.
  *
- * @phpstan-type ReceiptCost array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>, job_title: ?string, open_jobs?: list<array{id: string, title: string}>}
- * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost, job_kept?: bool}
+ * @phpstan-type ReceiptCost array{supplier: ?string, description: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>, job_title: ?string, open_jobs?: list<array{id: string, title: string}>}
+ * @phpstan-type ReceiptCandidate array{cost_id: string, description: ?string, job_title: ?string, purchased_on: ?string, total: int, currency: string, detached: bool}
+ * @phpstan-type ReceiptSummary array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string}
+ * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost, job_kept?: bool, standalone?: bool, candidates?: list<ReceiptCandidate>, receipt?: ReceiptSummary, comparison?: ReceiptAttachment, previous?: array{total: int, currency: string}, amount_restored?: bool}
  */
 final readonly class Receipts
 {
@@ -49,6 +55,36 @@ final readonly class Receipts
 
     public const string SCANNING = 'scanning';
 
+    public const string ATTACHED = 'attached';
+
+    public const string ATTACHMENT_EXISTS = 'attachment_exists';
+
+    public const string ATTACHMENT_CONFLICT = 'attachment_conflict';
+
+    public const string ATTACHMENT_REJECTED = 'attachment_rejected';
+
+    /** Volná fotka má nedoložené kandidáty a žádný z nich není jistý: nic se nezapsalo, rozhodne Bára nebo řemeslník. */
+    public const string COST_CHOICE = 'cost_choice';
+
+    /** Fotka je doklad u nákladu z věty a Bára ji posílá k jinému nebo ji chce zapsat jako novou: nejdřív ji musí odpojit. */
+    public const string ATTACHED_ELSEWHERE = 'attached_elsewhere';
+
+    public const string AMOUNT_CORRECTED = 'amount_corrected';
+
+    public const string AMOUNT_ALREADY_CORRECTED = 'amount_already_corrected';
+
+    public const string RECEIPT_CORRECTION_UNAVAILABLE = 'receipt_correction_unavailable';
+
+    /** Oprava částky v téže zprávě jako doložení: pokyn musí přijít zvlášť, až řemeslník obě částky uvidí. */
+    public const string INSTRUCTION_REQUIRED = 'instruction_required';
+
+    public const string STALE_CHOICE = 'stale_choice';
+
+    public const string DETACHED = 'detached';
+
+    /** Odpojení nebo oprava částky u fotky, která u žádného nákladu z věty není. */
+    public const string NOT_ATTACHED = 'not_attached';
+
     /** Víc otevřených zakázek by jen plnilo kontext; nejasnou zakázku se Bára doptá. */
     private const int OPEN_JOBS_LIMIT = 30;
 
@@ -58,15 +94,19 @@ final readonly class Receipts
         private ReceiptReader $reader,
         private JobLookup $jobs,
         private WorkerSchedule $schedule,
+        private ReceiptAttachmentFlow $attachment,
     ) {}
 
     /**
+     * Jedno volání nad fotkou: podle stavu v databázi ji zapíše, doloží, opraví podle ní částku, odpojí ji, nebo
+     * jen vrátí, jak na tom je a co jde dál. Opakované volání nic nezdvojí a fotku podruhé nečte.
+     *
      * @param  string|null  $jobId  zakázka, kterou řekl řemeslník (ověřená ve firmě); přebije přiřazení modelu
      * @return ReceiptOutcome
      *
-     * @throws ModelNotFoundException cizí, neexistující nebo nečistý soubor (404)
+     * @throws ModelNotFoundException cizí, neexistující nebo nečistý soubor či cizí náklad (404)
      */
-    public function read(Actor $actor, string $fileId, ?string $jobId = null): array
+    public function read(Actor $actor, string $fileId, ReceiptRequest $request, ?string $jobId = null): array
     {
         $company = $actor->companyId ?? throw new LogicException('Účtenku čte jen firemní aktér.');
         if (! CompanyContext::run($company, fn (): bool => CompanyRoles::ownerActs($actor))) {
@@ -76,28 +116,92 @@ final readonly class Receipts
             return ['status' => self::SCANNING];
         }
         $photo = $this->files->image($actor, $fileId);
-        $existing = CompanyContext::run($company, fn (): ?string => CostLookup::ofFile($actor, $fileId));
-        if ($existing !== null) {
-            return $this->exists($actor, $existing, $jobId);
+        $linked = CompanyContext::run($company, fn (): ?string => CostLookup::ofFile($actor, $fileId));
+        if ($linked !== null) {
+            return $this->linked($actor, $company, $fileId, $linked, $request, $jobId);
         }
         if ($photo === null) {
             return ['status' => self::UNSUPPORTED_IMAGE];
         }
-
-        return $this->record($actor, $company, $fileId, $photo, $jobId);
-    }
-
-    /** @return ReceiptOutcome */
-    private function record(Actor $actor, string $company, string $fileId, Image $photo, ?string $jobId): array
-    {
-        $context = CompanyContext::run($company, fn (): array => $this->context($actor->id ?? ''));
-        $reading = CompanyContext::actingFor($company, fn (): ?ReceiptReading => $this->reader->read($photo, $context));
+        if (in_array($request->mode, [ReceiptRequest::DETACH, ReceiptRequest::RECEIPT_AMOUNT], true)) {
+            return ['status' => self::NOT_ATTACHED];
+        }
+        $pending = new PendingReceipt($actor, $fileId);
+        $read = fn (): ?ReceiptReading => $this->reading($actor, $company, $photo, $pending);
+        if ($request->costId !== null) {
+            return $this->withCost($actor, $this->attachment->attach($actor, $company, $fileId, $jobId, $request, $request->costId, $read));
+        }
+        $reading = $read();
         if ($reading === null) {
             return ['status' => self::UNREADABLE];
         }
         if (! $reading->isReceipt) {
             return ['status' => self::NOT_A_RECEIPT];
         }
+
+        $candidates = $this->attachment->candidates($actor, $company, $fileId, $jobId, $reading, $request);
+        $ids = array_column($candidates, 'cost_id');
+        // Novou účtenku vedle nedoloženého nákladu zapíše, až když o něm Bára ví; doložení bez nákladu nový zápis není.
+        if ($request->mode === ReceiptRequest::NEW ? $pending->sawAll($ids) : ($candidates === [] && ! $request->attaches())) {
+            return $this->record($actor, $fileId, $reading, $jobId);
+        }
+        $target = $this->attachment->target($candidates, $reading, $request, $pending);
+        if ($target !== null) {
+            return $this->withCost($actor, $this->attachment->attach($actor, $company, $fileId, $jobId, $request, $target, fn (): ReceiptReading => $reading));
+        }
+        $pending->rememberOffered($ids);
+
+        return ['status' => self::COST_CHOICE, 'candidates' => $candidates, 'receipt' => [
+            'supplier' => $reading->supplier, 'purchased_on' => $reading->purchasedOn, 'total' => $reading->total, 'currency' => $reading->currency,
+        ]];
+    }
+
+    /**
+     * Fotka, ke které náklad už je: buď je sama zapsaná účtenka (#504), nebo doklad u nákladu z věty.
+     *
+     * @return ReceiptOutcome
+     */
+    private function linked(Actor $actor, string $company, string $fileId, string $costId, ReceiptRequest $request, ?string $jobId): array
+    {
+        $other = $request->costId !== null && $request->costId !== $costId;
+        $changes = $request->attaches() || in_array($request->mode, [ReceiptRequest::DETACH, ReceiptRequest::RECEIPT_AMOUNT], true);
+        if (CompanyContext::run($company, fn (): ?string => CostLookup::attachedTo($actor, $fileId)) === null) {
+            return [...$this->exists($actor, $costId, $jobId), ...($other || $changes ? ['standalone' => true] : [])];
+        }
+
+        return $this->withCost($actor, match (true) {
+            $other, $request->mode === ReceiptRequest::NEW => $this->attachment->attached($actor, $company, $fileId, $costId, self::ATTACHED_ELSEWHERE),
+            $request->mode === ReceiptRequest::DETACH => $this->attachment->detach($actor, $company, $fileId, $costId, $jobId, $request, new PendingReceipt($actor, $fileId)),
+            $request->mode === ReceiptRequest::RECEIPT_AMOUNT => $this->attachment->correct($actor, $company, $fileId, $costId, $jobId, $request),
+            default => $this->attachment->attached($actor, $company, $fileId, $costId),
+        });
+    }
+
+    /** Přečtení fotky modelem; platí se jednou, další volání berou uložené čtení. */
+    private function reading(Actor $actor, string $company, Image $photo, PendingReceipt $pending): ?ReceiptReading
+    {
+        $reading = $pending->reading() ?? CompanyContext::actingFor($company, fn (): ?ReceiptReading => $this->reader->read(
+            $photo, CompanyContext::run($company, fn (): array => $this->context($actor->id ?? '')),
+        ));
+        if ($reading !== null) {
+            $pending->rememberReading($reading);
+        }
+
+        return $reading;
+    }
+
+    /**
+     * @param  ReceiptOutcome  $result
+     * @return ReceiptOutcome
+     */
+    private function withCost(Actor $actor, array $result): array
+    {
+        return isset($result['cost_id']) ? [...$result, 'cost' => $this->cost($actor, $result['cost_id'])] : $result;
+    }
+
+    /** @return ReceiptOutcome */
+    private function record(Actor $actor, string $fileId, ReceiptReading $reading, ?string $jobId): array
+    {
         $reading = $jobId === null ? $reading : $reading->forJob($jobId);
         $result = $this->actions->run($actor, $reading->toCost($fileId), "receipt:{$fileId}");
         $id = $result->data['cost_id'] ?? null;
@@ -118,7 +222,7 @@ final readonly class Receipts
      * jistou na jinou přeřadit zatím nejde. `job_kept` řekne Báře, že se zakázka nezměnila; když řemeslník řekl
      * tutéž zakázku, která na nákladu už je, nic se nemění a výsledek o tom nemluví.
      *
-     * TODO(#505): přeřazení jistě přečtené zakázky na jinou.
+     * TODO(#1462): přeřazení jistě přečtené zakázky na jinou.
      *
      * @return ReceiptOutcome
      */

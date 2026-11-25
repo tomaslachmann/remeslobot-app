@@ -23,12 +23,16 @@ enum CostOrigin: string
         return $this === self::ReceiptPhoto;
     }
 
-    /** @throws Rejection */
-    public function validatedDate(RecordCost $cost, ActionContext $context, ?string $description): ?string
+    /**
+     * Ověří oprávnění a pravidla původu a určí datum nákupu.
+     *
+     * @throws Rejection
+     */
+    public function admit(RecordCost $cost, ActionContext $context, ?string $description): ?string
     {
         return match ($this) {
-            self::ReceiptPhoto => self::receiptDate($cost, $context),
-            self::Spoken => self::spokenDate($cost, $context, $description),
+            self::ReceiptPhoto => self::admitReceipt($cost, $context),
+            self::Spoken => self::admitSpoken($cost, $context, $description),
         };
     }
 
@@ -37,7 +41,7 @@ enum CostOrigin: string
      *
      * @throws Rejection
      */
-    private static function spokenDate(RecordCost $cost, ActionContext $context, ?string $description): string
+    private static function admitSpoken(RecordCost $cost, ActionContext $context, ?string $description): string
     {
         $actor = $context->actor;
         if (! $actor->actsForUser() || $actor->id === null || Membership::activeFor($actor->id) === null) {
@@ -67,7 +71,7 @@ enum CostOrigin: string
      *
      * @throws Rejection
      */
-    private static function receiptDate(RecordCost $cost, ActionContext $context): ?string
+    private static function admitReceipt(RecordCost $cost, ActionContext $context): ?string
     {
         CompanyRoles::requireOwner($context);
         if (array_values(array_unique($cost->unclear)) !== $cost->unclear || array_diff($cost->unclear, RecordCost::CLARIFIABLE) !== []) {

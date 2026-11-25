@@ -14,7 +14,9 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Costs\Actions\ClarifyCost;
+use App\Domain\Costs\CostLookup;
 use App\Domain\Costs\Receipts\Receipts;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
 
@@ -33,10 +35,11 @@ final readonly class ClarifyCostTool implements TurnTool
     private const string DESCRIPTION = 'Doplní náklad z účtenky o údaje, které read_receipt nepřečetl jistě (seznam nejasných dostaneš ve výsledku read_receipt). '
         .'Zavolej ho, až ti je řemeslník řekne; pošli jen to, co řekl, ostatní nech null. Přečtené údaje se tím nemění. '
         .'Zakázka: pošli job_id jedné z jeho zakázek, nebo overhead true, když účtenka k žádné zakázce nepatří (režie). '
-        .'Výsledek nese zapsané údaje; částku z nich řemeslníkovi zopakuj přesně tak, jak je zapsaná.';
+        .'Výsledek nese zapsané údaje; částku z nich řemeslníkovi zopakuj přesně tak, jak je zapsaná. '
+        .'Jistou částku nepřepíše: když řemeslník chce u nákladu s doloženou fotkou částku z účtenky („vezmi to podle účtenky“), zavolej read_receipt s file_id té fotky a mode use_receipt_amount.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
-        .'"cost_id":{"type":"string","description":"cost_id z výsledku read_receipt."},'
+        .'"cost_id":{"type":"string","description":"cost_id z výsledku read_receipt v tomto tahu; z dřívějška ho neznáš a nevymýšlej ho."},'
         .'"supplier":{"type":["string","null"],"description":"Prodejce, jak ho řekl řemeslník; jinak null."},'
         .'"purchased_on":{"type":["string","null"],"description":"Den nákupu RRRR-MM-DD; jinak null."},'
         .'"total":{"type":["integer","null"],"minimum":1,"description":"Celková částka v nejmenší jednotce měny (1 000 Kč = 100000); jinak null."},'
@@ -49,7 +52,11 @@ final readonly class ClarifyCostTool implements TurnTool
 
     public const string NO_JOB = 'Tuhle zakázku ve firmě nenajdu, náklad se nezměnil. Vyber job_id z otevřených zakázek ve výsledku read_receipt.';
 
-    public const string NOT_FOUND = 'Tenhle náklad tu není. Použij cost_id z výsledku read_receipt; když ho nemáš, zavolej read_receipt se stejným file_id znovu, účtenku podruhé nečte ani nezapíše.';
+    public const string NOT_FOUND = 'Tenhle náklad tu není. Použij cost_id z výsledku read_receipt; když ho nemáš, zavolej read_receipt se stejným file_id znovu, účtenku podruhé nečte ani nezapíše.'
+        .self::RECEIPT_AMOUNT;
+
+    /** Kam s pokynem „vezmi to podle účtenky“ (#1461): po `clarify_cost` s částkou model sahá sám, cesta vede přes fotku. */
+    public const string RECEIPT_AMOUNT = ' Když řemeslník chce, aby u nákladu platila částka z doložené účtenky, clarify_cost nevolej: zavolej read_receipt s file_id té fotky a mode use_receipt_amount.';
 
     public function __construct(private Actions $actions, private Receipts $receipts) {}
 
@@ -105,7 +112,10 @@ final readonly class ClarifyCostTool implements TurnTool
             return ToolOutcome::error(self::NOT_FOUND);
         }
         if (! $result->ok()) {
-            return ToolOutcome::fromAction($result, (string) $result->reason);
+            // Jistou částku nákladu s doloženou fotkou mění jen pokyn „podle účtenky“ přes `read_receipt` (#1461).
+            $attached = $total !== null && CompanyContext::run($run->turn->companyId, fn (): bool => CostLookup::receiptOf($run->actor(), $clarify->costId) !== null);
+
+            return ToolOutcome::fromAction($result, $result->reason.($attached ? self::RECEIPT_AMOUNT : ''));
         }
         $cost = $this->receipts->cost($run->actor(), $clarify->costId);
 

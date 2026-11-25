@@ -16,6 +16,8 @@ use App\Support\Time\LocalDate;
  *
  * Zakázku model vybírá jen z nabídnutých otevřených zakázek firmy; jiné ID je nejasná zakázka.
  * „Režie“ je účtenka, která k žádné zakázce nepatří (zakladatel 23. 11. 2026, #505).
+ *
+ * @phpstan-type ReceiptSnapshot array{bool, ?string, ?string, ?int, ?string, ?int, ?string, list<string>}
  */
 final readonly class ReceiptReading
 {
@@ -34,6 +36,18 @@ final readonly class ReceiptReading
         public ?string $jobId,
         public array $unclear,
     ) {}
+
+    /** @return ReceiptSnapshot */
+    public function snapshot(): array
+    {
+        return [$this->isReceipt, $this->supplier, $this->purchasedOn, $this->total, $this->currency, $this->vatAmount, $this->jobId, $this->unclear];
+    }
+
+    /** @param ReceiptSnapshot $fields */
+    public static function restore(array $fields): self
+    {
+        return new self(...$fields);
+    }
 
     public static function schema(): string
     {

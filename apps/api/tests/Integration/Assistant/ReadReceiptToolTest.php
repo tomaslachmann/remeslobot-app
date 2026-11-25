@@ -1,29 +1,23 @@
 <?php
 
 use App\Domain\Actions\Actor;
-use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\ReadReceipt\ReadReceiptTool;
 use App\Domain\Assistant\Tools\ReadReceipt\ReceiptOutcomeText;
 use App\Domain\Conversation\Kinds\FileUser\ConversationFiles;
+use App\Domain\Costs\Receipts\Attachment\ReceiptAttachment;
 use App\Domain\Costs\Receipts\ReceiptReader;
 use App\Domain\Costs\Receipts\Receipts;
 use App\Domain\Files\Files;
-use App\Domain\Files\Internal\Jobs\ScanFileObject;
-use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Files\ScanStatus;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReceiptTurns;
 use Tests\Support\Assistant\ReplyTurns;
-use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
-use Tests\Support\Conversations;
 use Tests\Support\Files\FileFixtures;
-use Tests\Support\Files\MemoryObjectStore;
 
 /*
  * Fotka účtenky z rozhovoru jako náklad (#504 B1) přes šev tahu s fake modelem: řemeslník pošle fotku, Bára
@@ -35,47 +29,14 @@ use Tests\Support\Files\MemoryObjectStore;
 uses(CleanDatabase::class);
 
 beforeEach(function () {
-    TradesmanTurns::install();
-    app()->instance(ObjectStore::class, new MemoryObjectStore);
-    Queue::fake([ScanFileObject::class]);
-    $this->scene = Appointments::scene();
-    Turns::drainEvents();
-
-    // Řemeslník pošle fotku do rozhovoru; s `$clean` ji kontrola virů už pustila.
-    $this->photo = function (string $bytes, bool $clean = true): string {
-        $entry = (string) Str::uuid7();
-        $sent = app(ConversationFiles::class)->append($this->scene->tradesman(), $entry, FileFixtures::stream($bytes), null);
-        expect($sent->ok())->toBeTrue((string) $sent->reason);
-        $file = $sent->data['file_id'] ?? CompanyContext::run($this->scene->company->id, fn () => DB::table('files')->orderByDesc('created_at')->value('id'));
-        if ($clean) {
-            app(Files::class)->recordScan(Actor::system($this->scene->company->id), (string) $file, ScanStatus::Clean);
-        }
-
-        return (string) $file;
-    };
-
-    // Řemeslník napíše větu, Bára zavolá `read_receipt` (s `$input` navíc) a účtenku přečte `$reading`; tah končí větou.
-    $this->read = function (string $file, ?Reply $reading = null, array $input = []): FakeModel {
-        $model = FakeModel::swap([
-            Reply::withToolCall(ReadReceiptTool::NAME, ['file_id' => $file, ...$input], id: 'call_receipt'),
-            ...($reading === null ? [] : [$reading]),
-            Reply::withText('Hotovo.'),
-        ]);
-        Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Zapiš tu účtenku.']);
-        TradesmanTurns::run($this->scene);
-
-        return $model;
-    };
-
-    $this->receipt = fn (array $fields = []): Reply => Reply::withText(json_encode([
-        'is_receipt' => true, 'supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20', 'total' => 123450,
-        'currency' => 'CZK', 'vat_amount' => 21425, 'job' => 'overhead', 'job_id' => null, ...$fields,
-    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
-
-    $this->costIds = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('costs')->pluck('id')->all());
-    $this->jobTitle = fn (): string => (string) CompanyContext::run($this->scene->company->id, fn () => DB::table('jobs')->where('id', $this->scene->jobId)->value('title'));
-
-    $this->costs = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('costs')->get(['file_id', 'job_id', 'total', 'origin'])->map(fn (object $row) => (array) $row)->all());
+    $turns = ReceiptTurns::install();
+    $this->scene = $turns->scene;
+    $this->photo = $turns->photo(...);
+    $this->read = $turns->read(...);
+    $this->receipt = $turns->receipt(...);
+    $this->costIds = $turns->costIds(...);
+    $this->costs = $turns->costs(...);
+    $this->jobTitle = $turns->jobTitle(...);
 });
 
 afterEach(fn () => Turns::repairInserts());
@@ -208,8 +169,8 @@ it('každý stav čtení účtenky má pro model větu, i HEIC a čtení za něk
     $statuses = array_values(array_filter((new ReflectionClass(Receipts::class))->getConstants(), is_string(...)));
 
     foreach ($statuses as $status) {
-        $text = ReceiptOutcomeText::of(['status' => $status, 'unclear' => [], 'cost' => [
-            'supplier' => null, 'purchased_on' => null, 'total' => null, 'currency' => null, 'vat_amount' => null, 'job_id' => null, 'unclear' => [], 'job_title' => null,
+        $text = ReceiptOutcomeText::of(['status' => $status, 'comparison' => new ReceiptAttachment(123450, 'CZK', 210000, 'CZK'), 'unclear' => [], 'cost' => [
+            'supplier' => null, 'description' => null, 'purchased_on' => null, 'total' => null, 'currency' => null, 'vat_amount' => null, 'job_id' => null, 'unclear' => [], 'job_title' => null,
         ]])->text;
         expect($text)->not->toBe('');
     }

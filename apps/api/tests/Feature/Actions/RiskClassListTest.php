@@ -97,8 +97,14 @@ function approvedActionClasses(): array
         'App\Domain\Conversation\Actions\MarkSeen' => ['customer_never', 'free'],
         // Rezervace pokusu o větu o změnách (#461): jako její uložení.
         'App\Domain\Conversation\Actions\ReserveChangeSentence' => ['customer_never', 'free'],
+        // Doložení nákladu z věty (#1461) používá stejnou hranici jako jeho zápis.
+        'App\Domain\Costs\Actions\AttachCostReceipt' => $people,
         // Upřesnění nákladu (#504 B2): stejně jako zápis, doplní jen nejasné údaje.
         'App\Domain\Costs\Actions\ClarifyCost' => $people,
+        // Výslovná oprava částky z doložené účtenky (#1461) zachovává rozsah zápisu nákladů.
+        'App\Domain\Costs\Actions\CorrectCostFromReceipt' => $people,
+        // Odpojení omylem doložené fotky (#1461) vrací náklad do stavu po zápisu, se stejnou hranicí.
+        'App\Domain\Costs\Actions\DetachCostReceipt' => $people,
         // Náklad (#504, rozhodnutí zakladatele 23. 11. 2026 v #505): interní zápis bez dopadu ven, jen za vlastníka;
         // co je nejasné, Bára se doptá. Zákazník náklady nezapisuje.
         'App\Domain\Costs\Actions\RecordCost' => $people,

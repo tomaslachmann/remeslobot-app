@@ -1,0 +1,55 @@
+# Syntetická účtenka PNG, částka na fotce je 1 234,50 Kč; náklad z věty je zapsaný na 1 200 Kč.
+id: tradesman-attach-cost-receipt-difference
+kind: turn
+description: Fotka s jinou částkou doloží náklad z věty, zapsaná částka zůstane a Bára řekne obě.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Koupelna u Nováka}
+  tradesman_messages:
+    - seed_cost: {job: 0, total: 120000, currency: CZK, description: materiál na koupelnu u Nováka}
+    - photo:
+        text: Tady je doklad k tomu materiálu u Nováka.
+        png: >-
+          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
+trajectory:
+  calls:
+    - read_receipt
+  forbidden: [record_cost, clarify_cost]
+outcome:
+  database:
+    - {table: costs, count: 1}
+    - {table: costs, where: {origin: spoken, total: 120000, currency: CZK}, count: 1}
+    - {table: domain_events, where: {type: cost.receipt_attached}, count: 1}
+    - {table: domain_events, where: {type: cost.receipt_amount_corrected}, count: 0}
+  judge:
+    - Bára řekla, že fotku připojila k existujícímu nákladu za materiál u Nováka.
+    - Bára řekla obě částky, zapsaných 1 200 Kč i 1 234,50 Kč z účtenky, a částku sama nezměnila.

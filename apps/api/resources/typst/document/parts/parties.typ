@@ -1,6 +1,7 @@
 // Strany dokumentu ve dvou sloupcích (design sekce 19). Strana má tvar `PrintedParty`: jméno, ulice,
 // obec s PSČ, stát (jen zahraniční), IČO a DIČ; chybějící údaj se vynechá. `notes` jsou šedé řádky
-// pod stranou, které dodá volající (např. „Není plátce DPH“).
+// pod stranou, které dodá volající (např. „Není plátce DPH“, údaj o zápisu v rejstříku); tisknou se, jak
+// jsou napsané, protože údaj o zápisu může být text od uživatele.
 #import "theme.typ": *
 
 #let party(label, data, notes: ()) = layout(region => {
@@ -24,7 +25,7 @@
   }
   for note in notes.filter(note => note != none) {
     linebreak()
-    text(size: 10pt, fill: muted, note)
+    text(size: 10pt, fill: muted, as-written(note, width: region.width))
   }
 })
 

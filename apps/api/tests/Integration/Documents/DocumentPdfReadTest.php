@@ -33,7 +33,7 @@ beforeEach(function () {
     $this->fake = app(FakeRenderer::class);
     $this->path = '/companies/{company}/documents/{document}/pdf';
     $this->get = fn (string $document, ?string $company = null, ?string $token = null): TestResponse => $this->withToken($token ?? $this->token)
-        ->withHeader('Accept', 'application/json')->get("/api/companies/".($company ?? $this->companyId)."/documents/{$document}/pdf");
+        ->withHeader('Accept', 'application/json')->get('/api/companies/'.($company ?? $this->companyId)."/documents/{$document}/pdf");
     $this->render = function (): void {
         test()->artisan('events:work', ['--once' => true])->assertSuccessful();
         foreach (Queue::pushed(RenderDocumentPdf::class) as $job) {
@@ -98,12 +98,14 @@ it('cizí firma: doklad jiné firmy je pro jejího uživatele 404 a do cizí fir
     ['token' => $otherToken, 'company' => $otherCompany] = CompanyDetailsApi::owner($this);
 
     ($this->notFound)(($this->get)($id, $otherCompany, $otherToken));
-    expect(($this->get)($id, $this->companyId, $otherToken)->status())->toBeIn([403, 404])
-        ->and(($this->get)($id)->status())->toBe(200);
+    ($this->notFound)(($this->get)($id, $this->companyId, $otherToken));
+    expect(($this->get)($id)->getStatusCode())->toBe(200);
 });
 
 it('kontrakt: PDF je binární application/pdf, nenalezené 404', function () {
-    $operation = json_decode((string) file_get_contents(base_path('../../packages/contracts/openapi.json')), true)['paths']['/companies/{company}/documents/{document}/pdf']['get'];
+    // Stejný kontrakt jako `ApiContract` (v Dockeru `OPENAPI_CONTRACT`); ten ověřuje jen JSON, PDF je binární.
+    $file = getenv('OPENAPI_CONTRACT') ?: base_path('../../packages/contracts/openapi.json');
+    $operation = json_decode((string) file_get_contents($file), true)['paths']['/companies/{company}/documents/{document}/pdf']['get'];
 
     expect($operation['responses']['200']['content']['application/pdf']['schema'])->toBe(['type' => 'string', 'format' => 'binary'])
         ->and($operation['responses'])->toHaveKey('404');

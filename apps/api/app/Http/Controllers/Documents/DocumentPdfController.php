@@ -6,8 +6,8 @@ use App\Domain\Actions\Actor;
 use App\Domain\Documents\Rendering\RenderedPdf;
 use App\Http\Controllers\Controller;
 use App\Support\Tenancy\UserContext;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 final class DocumentPdfController extends Controller
 {
@@ -20,11 +20,12 @@ final class DocumentPdfController extends Controller
      * a zkontrolované, vrací 404 stejně jako koncept nebo doklad, který ve firmě není: u vystaveného dokladu
      * to znamená, že se PDF ještě připravuje.
      *
-     * @throws ModelNotFoundException
+     * @throws NotFoundHttpException
      */
     public function __invoke(string $company, string $document): StreamedResponse
     {
-        $stream = $this->pdf->read(Actor::tradesman(strtolower($company), UserContext::active()), strtolower($document));
+        // Stejná 404 jako cizí firma (`company`), ať odpověď neprozradí, jestli doklad existuje.
+        $stream = $this->pdf->read(Actor::tradesman(strtolower($company), UserContext::active()), strtolower($document)) ?? throw new NotFoundHttpException;
 
         return response()->stream(function () use ($stream): void {
             try {

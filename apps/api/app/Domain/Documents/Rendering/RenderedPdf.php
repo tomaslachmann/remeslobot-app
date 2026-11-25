@@ -19,17 +19,16 @@ final readonly class RenderedPdf
 {
     public function __construct(private Files $files) {}
 
-    /**
-     * @return resource stream PDF; volající ho zavře
-     *
-     * @throws ModelNotFoundException PDF není (zatím) k přečtení
-     */
+    /** @return resource|null stream PDF, který volající zavře; `null`, když PDF není (zatím) k přečtení */
     public function read(Actor $reader, string $documentId): mixed
     {
         $company = $reader->companyId;
         $fileId = $company === null || ! Str::isUuid($documentId) ? null
             : CompanyContext::run($company, fn () => DB::table('document_renders')->where('document_id', $documentId)->value('file_id'));
-
-        return is_string($fileId) ? $this->files->read($reader, $fileId) : throw new ModelNotFoundException('PDF dokladu nebylo nalezeno.');
+        try {
+            return is_string($fileId) ? $this->files->read($reader, $fileId) : null;
+        } catch (ModelNotFoundException) {
+            return null;
+        }
     }
 }

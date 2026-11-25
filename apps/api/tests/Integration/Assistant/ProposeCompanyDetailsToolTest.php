@@ -137,7 +137,8 @@ it('neplatné nebo prázdné údaje kartu nezaloží a model ví proč', functio
     'plátce bez DIČ' => [['vat_payer' => true], 'Nic se nenavrhlo: Plátce DPH potřebuje DIČ. Údaje jde zadat ručně.'],
     'IČO se špatnou kontrolní číslicí' => [['ico' => '08812348'], 'Nic se nenavrhlo: IČO nemá osm číslic se správnou kontrolní číslicí.'],
     'nic se nemění' => [['name' => 'Jan Hájek'], 'Nic se nenavrhlo: Údaje firmy už jsou zapsané přesně takhle, není co měnit.'],
-    'dlouhý údaj o zápisu' => [['registry_entry' => str_repeat('a', 201)], 'Nic se nenavrhlo: Údaj o zápisu v rejstříku má nejvýš 200 znaků.'],
+    // Délku hlídá už schéma nástroje; příkaz ji ověří znovu při souhlasu.
+    'dlouhý údaj o zápisu' => [['registry_entry' => str_repeat('a', 201)], 'Vstup nástroje neodpovídá schématu, nic se neprovedlo. Oprav ho a zavolej nástroj znovu: /registry_entry: Maximum string length is 200, found 201'],
 ]);
 
 it('druhý návrh starou kartu nahradí a po souhlasu se zapíše jen nový', function () {

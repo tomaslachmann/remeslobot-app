@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\SchemaValidator;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
@@ -394,15 +395,28 @@ it('čas se mezi kartou a schválením obsadil nebo termín přesunul: odpověď
     ],
 ]);
 
-it('nástroj nabízí tvrzení o čase a popis už říká, jak čas zákazníkovi říct', function () {
+it('nástroj nabízí zákaznická tvrzení s jedním identifikátorem ve společné strict větvi', function () {
     $definition = app(ReplyCustomerTool::class)->definition();
     $schema = json_decode($definition->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
-    $of = fn (string $name) => array_values(array_filter($schema['properties']['claims']['items']['anyOf'], fn (array $kind) => $kind['properties']['kind']['enum'] === [$name]))[0];
+    $branches = $schema['properties']['claims']['items']['anyOf'];
+    $kinds = ['info', 'slot', 'appointment', 'accepted_time', 'quote', 'dated_topic', 'corrects_message'];
+    $shared = array_values(array_filter($branches, fn (array $branch) => $branch['required'] === ['kind', 'id']));
+    $violations = fn (array $claim) => SchemaValidator::violations($definition->parametersSchema, json_encode(['text' => 'Odpověď.', 'claims' => [$claim]], JSON_THROW_ON_ERROR));
 
-    expect($of('slot')['required'])->toBe(['kind', 'slot_id'])
-        ->and($of('appointment')['required'])->toBe(['kind', 'appointment_id'])
-        ->and($of('dated_topic')['required'])->toBe(['kind', 'topic_id'])
+    expect($definition->strict)->toBeTrue()
+        ->and($shared)->toHaveCount(1)
+        ->and($shared[0]['properties']['kind']['enum'])->toBe($kinds)
+        ->and($shared[0]['additionalProperties'])->toBeFalse()
+        ->and($violations(['kind' => 'unknown', 'id' => 'example']))->not->toBe([])
+        ->and($violations(['kind' => 'tradesman_said', 'id' => 'example']))->not->toBe([])
+        ->and($violations(['kind' => 'slot']))->not->toBe([])
+        ->and($violations(['kind' => 'slot', 'slot_id' => 'example']))->not->toBe([])
         ->and($definition->description)->toContain('tvrzením slot', 'tvrzením appointment', 'tvrzením dated_topic')->not->toContain('Termín tudy');
+
+    foreach ($kinds as $kind) {
+        expect($violations(['kind' => $kind, 'id' => 'example']))->toBe([])
+            ->and($shared[0]['properties']['id']['description'])->toContain("\n{$kind}:");
+    }
 });
 
 it('při schválení platí jen čas, který Bára opravdu nabídla téhle firmě', function () {

@@ -12,7 +12,8 @@ use LogicException;
  * částka k úhradě, měna, splatnost, variabilní symbol a jako zpráva pro příjemce číslo dokladu.
  *
  * QR platbu řídí způsob platby, ne přítomnost účtu: hotovost ji nedostane (rozhodnutí zakladatele 22. 11. 2026),
- * ani když má doklad účet. Nedostane ji ani doklad, jehož částku k úhradě formát nenese: nulová nebo záporná
+ * ani když má doklad účet. Stejně jako účet a VS v tisku ji nedostane typ dokladu, který platební údaje nenese
+ * ({@see IssuedPayment::paysToSupplierAccount()}, #1451). Nedostane ji ani doklad, jehož částku k úhradě formát nenese: nulová nebo záporná
  * (dobropis, peníze vrací dodavatel) a nad 9 999 999,99.
  */
 final class DocumentQr
@@ -25,7 +26,7 @@ final class DocumentQr
     public static function of(Document $document): ?string
     {
         $payment = IssuedPayment::of($document);
-        if (! $payment->method->paysToAccount() || $payment->payable < 1 || $payment->payable > QrPayment::MAX_AMOUNT) {
+        if (! $payment->paysToSupplierAccount() || $payment->payable < 1 || $payment->payable > QrPayment::MAX_AMOUNT) {
             return null;
         }
         $account = $payment->account ?? throw new LogicException('Bezhotovostní doklad nemá účet dodavatele.');

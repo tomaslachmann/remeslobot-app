@@ -113,15 +113,15 @@ it('katalog, jehož strict nástroje se do rozpočtu režimu nevejdou, odmítne 
         ->and(startWithStrictTools(1, 'claude-haiku-5-5', strict: false))->toBe([true, 'nastartováno']);
 });
 
-it('strict schémata režimu nad stropem velikosti odmítnou start aplikace (oprava #1073)', function () {
+it('jedno podschéma nad živě ověřený strop odmítne start aplikace (#1073, #1458)', function () {
     $size = app(TurnTools::class)->budget(AssistantMode::Customer)->schemaSize;
-    // Každý testovací strict nástroj bez polí je jedno podschéma; přidá jich tolik, ať režim strop přeroste o jedno.
-    $extra = max(1, SchemaBudget::MAX_SCHEMA_SIZE - $size + 1);
+    expect($size)->toBe(SchemaBudget::MAX_SCHEMA_SIZE);
 
-    [$started, $output] = startWithStrictTools($extra, 'claude-haiku-5-5');
+    // Testovací strict nástroj bez polí přidá právě jedno podschéma.
+    [$started, $output] = startWithStrictTools(1, 'claude-haiku-5-5');
 
     expect($started)->toBeFalse()
-        ->and($output)->toContain(($size + $extra).' velikost strict schémat (odhad: podschémata, hodnoty výčtů a typy), nejvýš '.SchemaBudget::MAX_SCHEMA_SIZE.' (strop zvýšit jen po živém volání zákaznického tahu, zmenšit gramatiku #104)');
+        ->and($output)->toContain(($size + 1).' velikost strict schémat (odhad: podschémata, hodnoty výčtů a typy), nejvýš '.SchemaBudget::MAX_SCHEMA_SIZE.' (strop zvýšit jen po živém volání zákaznického tahu, zmenšit gramatiku #104)');
 });
 
 it('režim bez přemýšlení s modelem, který přemýšlení vypnout neumí, odmítne start aplikace', function () {

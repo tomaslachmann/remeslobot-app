@@ -353,12 +353,12 @@ it('odmítnutou nabídku předání nese: zákazník ji viděl a řemeslník o n
     expect(Turns::handoffs($company)[0]['payload'])->toMatchArray(['topic_kind' => 'discount', 'quote_id' => $id]);
 });
 
-it('nástroj nabízí tvrzení quote a handoff s nabídkou', function () {
+it('nástroj nabízí quote ve společné větvi a handoff s vlastním polem nabídky', function () {
     $schema = json_decode(app(ReplyCustomerTool::class)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
-    $of = fn (string $name) => array_values(array_filter($schema['properties']['claims']['items']['anyOf'], fn (array $kind) => $kind['properties']['kind']['enum'] === [$name]))[0];
+    $of = fn (string $name) => array_find($schema['properties']['claims']['items']['anyOf'], fn (array $branch) => in_array($name, $branch['properties']['kind']['enum'], true));
 
-    expect($of('quote')['required'])->toBe(['kind', 'quote_id'])
+    expect($of('quote')['required'])->toBe(['kind', 'id'])
         ->and($of('quote')['additionalProperties'])->toBeFalse()
-        ->and($of('quote')['properties']['quote_id']['type'])->toBe('string')
+        ->and($of('quote')['properties']['id']['type'])->toBe('string')
         ->and($of('handoff')['properties']['quote_id']['type'])->toBe(['string', 'null']);
 });

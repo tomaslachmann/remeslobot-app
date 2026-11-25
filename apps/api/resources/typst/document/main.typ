@@ -6,6 +6,7 @@
 #import "parts/head.typ": document-head
 #import "parts/parties.typ": parties, party
 #import "parts/items.typ": items-table
+#import "billing/correction.typ": correction
 #import "billing/facts.typ": facts
 #import "billing/summary.typ": summary
 
@@ -46,6 +47,7 @@
 )
 #v(gutter)
 #facts(data)
+#correction(data)
 #v(gutter)
 #items-table(columns, data.lines, tail: summary(data))
 

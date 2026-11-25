@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Commands\RecordPayment;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\InvocationKeys;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
@@ -49,7 +50,7 @@ final readonly class RecordPaymentCommand implements ComposesText, LabelsKind
      */
     public static function key(array $input): string
     {
-        return sprintf('payment:%s:%s:%s', $input['message_id'], strtolower($input['document_id']), $input['amount'] ?? 'rest');
+        return InvocationKeys::fromMessage('payment', $input['message_id'], strtolower($input['document_id']), (string) ($input['amount'] ?? 'rest'));
     }
 
     public function name(): string

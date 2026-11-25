@@ -9,7 +9,6 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Company\Company;
-use App\Domain\Company\CompanyRoles;
 use App\Domain\Costs\CostLookup;
 use App\Domain\Costs\CostOrigin;
 use App\Domain\Costs\Events\CostRecorded;
@@ -23,16 +22,15 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
- * Zapíše náklad firmy (#504): účtenku přečtenou z fotky, od #505 i náklad z věty bez dokladu. Údaje
+ * Zapíše náklad firmy: účtenku přečtenou z fotky (#504) nebo náklad z věty bez dokladu (#1460). Údaje
  * přišly ve strukturovaném výstupu modelu; akce je jen validuje (tvar, meze, zakázka a soubor téže
  * firmy), nic nečte z textu ani nepočítá. Účtenka není doklad řemeslníka: nemá číslo z řady.
  *
  * Co je nejasné, je v `$unclear` a odpovídající údaj je prázdný; „zakázka“ nejasná znamená, že se
  * Bára zeptá. Zakázka prázdná a jasná je režie (zakladatel 23. 11. 2026, #505: účtenka bez zakázky).
  *
- * Náklady vidí jen vlastník (zakladatel 23. 11. 2026, #505: „Jen vlastník“), proto i zápis jen za
- * něj ({@see CompanyRoles::requireOwner()}); výsledek akce částku vrací. Zápis nic neposílá ven,
- * v rozhovoru s řemeslníkem ho parťák udělá rovnou; zákazník nikdy.
+ * V rozhovoru s řemeslníkem ho parťák zapíše rovnou. Zápis nic neposílá ven.
+ * Při čtení účtenky platí stávající ochrana #504.
  */
 final readonly class RecordCost implements Action, CustomerNever, FreeForUser
 {
@@ -40,6 +38,8 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
     public const array CLARIFIABLE = ['supplier', 'purchased_on', 'total', 'currency', 'job'];
 
     private const int SUPPLIER_LIMIT = 200;
+
+    public const int DESCRIPTION_LIMIT = 200;
 
     /** Největší částka v nejmenší jednotce měny: bezpečné celé číslo v JSON i v mobilu, stejně jako `PriceListItem::MAX_PRICE` a CHECK `costs_amounts_check`. */
     public const int MAX_AMOUNT = 9007199254740991;
@@ -57,6 +57,7 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
         public ?string $currency,
         public ?int $vatAmount,
         public array $unclear,
+        public ?string $description = null,
     ) {}
 
     /**
@@ -65,10 +66,10 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
      */
     public function handle(ActionContext $context): array
     {
-        CompanyRoles::requireOwner($context);
-        $this->assertUnclear();
+        $description = $this->description === null ? null : trim($this->description);
+        $purchasedOn = $this->origin->validatedDate($this, $context, $description);
         $supplier = $this->supplier === null ? null : trim($this->supplier);
-        self::assertValues($supplier, $this->purchasedOn, $this->currency, $this->total, $this->vatAmount, $this->jobId);
+        self::assertValues($supplier, $purchasedOn, $this->currency, $this->total, $this->vatAmount, $this->jobId);
         if ($this->origin->requiresFile() && $this->fileId === null) {
             throw new Rejection('receipt_without_file', 'Účtenka z fotky potřebuje fotku.');
         }
@@ -79,7 +80,8 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
         $id = (string) Str::uuid7();
         DB::table('costs')->insert([
             'id' => $id, 'company_id' => $context->companyId(), 'origin' => $this->origin->value, 'file_id' => $this->fileId, 'job_id' => $this->jobId,
-            'supplier' => $supplier, 'purchased_on' => $this->purchasedOn, 'total' => $this->total, 'currency' => $this->currency, 'vat_amount' => $this->vatAmount,
+            'supplier' => $supplier, 'description' => $description, 'purchased_on' => $purchasedOn,
+            'total' => $this->total, 'currency' => $this->currency, 'vat_amount' => $this->vatAmount,
             'unclear_fields' => json_encode($this->unclear), 'created_at' => now(), 'updated_at' => now(),
         ]);
         $context->record(CostRecorded::class, $id, [
@@ -88,27 +90,6 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
         ]);
 
         return ['cost_id' => $id, 'unclear' => $this->unclear];
-    }
-
-    /**
-     * Nejasný údaj je prázdný a prázdný údaj je nejasný; jen zakázka smí být prázdná i jasná (režie).
-     *
-     * @throws Rejection
-     */
-    private function assertUnclear(): void
-    {
-        if (array_values(array_unique($this->unclear)) !== $this->unclear || array_diff($this->unclear, self::CLARIFIABLE) !== []) {
-            throw new Rejection('invalid_unclear', 'Nejasné údaje musí být různé kódy ze seznamu.', ['fields' => self::CLARIFIABLE]);
-        }
-        $values = ['supplier' => $this->supplier, 'purchased_on' => $this->purchasedOn, 'total' => $this->total, 'currency' => $this->currency];
-        foreach ($values as $field => $value) {
-            if (($value === null) !== in_array($field, $this->unclear, true)) {
-                throw new Rejection('invalid_unclear', "Údaj `{$field}` je buď vyplněný, nebo nejasný.");
-            }
-        }
-        if ($this->jobId !== null && in_array('job', $this->unclear, true)) {
-            throw new Rejection('invalid_unclear', 'Zakázka je buď vybraná, nebo nejasná.');
-        }
     }
 
     /**
@@ -123,9 +104,7 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
         if (! self::acceptsSupplier($supplier)) {
             throw new Rejection('invalid_supplier', 'Dodavatel potřebuje název s písmenem nebo číslicí, nejvýš na '.self::SUPPLIER_LIMIT.' znaků.');
         }
-        if (! self::acceptsDate($purchasedOn, Company::current()->today())) {
-            throw new Rejection('invalid_date', 'Datum nákupu musí být platný den ve tvaru RRRR-MM-DD a nejpozději dnes.');
-        }
+        self::assertDate($purchasedOn);
         if (! self::acceptsCurrency($currency)) {
             throw new Rejection('invalid_currency', 'Měna musí být třípísmenný kód ISO 4217.');
         }
@@ -141,6 +120,14 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
     public static function acceptsSupplier(?string $supplier): bool
     {
         return $supplier === null || (preg_match('/[\p{L}\p{N}]/u', $supplier) === 1 && mb_strlen($supplier) <= self::SUPPLIER_LIMIT);
+    }
+
+    /** @throws Rejection */
+    public static function assertDate(?string $purchasedOn): void
+    {
+        if (! self::acceptsDate($purchasedOn, Company::current()->today())) {
+            throw new Rejection('invalid_date', 'Datum nákupu musí být platný den ve tvaru RRRR-MM-DD a nejpozději dnes.');
+        }
     }
 
     /** Platný den `Y-m-d`, nejpozději dnešek firmy: nákup v budoucnu je špatně přečtené datum. */

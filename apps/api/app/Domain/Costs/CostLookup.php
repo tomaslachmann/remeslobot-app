@@ -17,7 +17,7 @@ final class CostLookup
     /**
      * Náklad k fotce `$fileId`, nebo `null`. Jedna fotka je jeden náklad (unikát `costs.file_id`).
      *
-     * TODO(#505): fotka doložená k nákladu z věty se připojí k existujícímu nákladu, ne založí druhý;
+     * TODO(#1461): fotka doložená k nákladu z věty se připojí k existujícímu nákladu, ne založí druhý;
      * kandidáty bez dokladu pak bude číst tohle místo.
      */
     public static function ofFile(Actor $actor, string $fileId): ?string

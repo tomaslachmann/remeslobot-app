@@ -11,6 +11,12 @@ use Illuminate\Support\Facades\DB;
  */
 final class InvocationKeys
 {
+    /** Tentýž zápis z téže zprávy má stejný klíč i při více voláních nástroje. */
+    public static function fromMessage(string $operation, string $messageId, string ...$parts): string
+    {
+        return implode(':', [$operation, $messageId, ...$parts]);
+    }
+
     /** Klíč příkazu `$invocationId`, nebo `null`, když ho nemá nebo záznam není. Čte ve firmě z `CompanyContext::run()` volajícího. */
     public static function of(string $invocationId): ?string
     {

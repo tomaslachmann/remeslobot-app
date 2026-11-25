@@ -5,6 +5,7 @@ use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
 use App\Domain\Assistant\Gate\SilentCustomer\SilentModeQuestion;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
+use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Company\Company;
 use App\Domain\People\Actions\SetReplyMode;
@@ -17,8 +18,10 @@ use App\Domain\Rooms\RoomMessage;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use App\Support\Time\SpokenTime;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -52,7 +55,7 @@ beforeEach(function () {
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake();
     GrantedAreas::install(false);
-    Outbound::at('2026-11-03 10:00');
+    Turns::startAt(Outbound::at('2026-11-03 10:00'));
     $this->company = Companies::create('Hájek instalatérství');
     $this->room = ReplyTurns::room($this->company);
     // Konzumenti začínají od nasazení: kurzor se založí dřív, než vznikne karta.
@@ -156,6 +159,28 @@ it('šablona „ověřím a ozvu se“ ke kartě z tahu: zákazník dostane jen 
     ])
         ->and(silentQueuedCards($this->company))->toHaveCount(1)
         ->and(json_decode(silentQueuedCards($this->company)[0]->payload, true)['command']['input']['reply']['text'])->toBe(SILENT_QUEUED_PRICE);
+});
+
+it('stažená nabídka času uloží na kartu interní slot_id a po schválení odejde stejný čas', function () {
+    GrantedAreas::install(true);
+    $scene = Appointments::scene($this->company);
+    $slot = app(Script::class)->for($this->company->id, $scene->customerId, 'sms', Appointments::at('2026-11-03 10:00'))->slots[0];
+    $draft = 'Můžu vám nabídnout {claim:1}.';
+    $text = 'Můžu vám nabídnout '.SpokenTime::on($slot->during->start, $this->company->timezone).'.';
+    silentAfterQueued($this, [ReplyTurns::call($draft, [['kind' => 'slot', 'id' => $slot->id]]), ReplyTurns::checkPasses()]);
+    [$card] = silentQueuedCards($this->company);
+    $reply = json_decode($card->payload, true, flags: JSON_THROW_ON_ERROR)['command']['input']['reply'];
+    CompanyActions::run($this->company, new SetReplyMode($scene->customerId, ReplyMode::Normal));
+
+    Proposals::answer($this->company, $scene->workerId, $card->id, ['decision' => 'approve']);
+    Turns::drainEvents();
+    $sent = silentQueuedOutbound($this->company, $this->room);
+
+    expect($reply)->toEqual(['text' => $text, 'draft' => $draft, 'claims' => [['kind' => 'slot', 'slot_id' => $slot->id]]])
+        ->and(Proposals::load($this->company, $card->id)->outcome)->toBe(SettlementOutcome::Approved)
+        ->and(array_column($sent, 'body'))->toBe([$text, ReplyTurns::HANDOFF_TEXT, $text])
+        ->and($sent[2]['status'])->toBe('queued')
+        ->and($sent[2]['initiated_by'])->toBe('reply');
 });
 
 it('cena se po vzniku karty změnila: schválení tvrzení znovu ověří a nic neodejde', function () {

@@ -35,6 +35,21 @@ interface DocumentType extends Named
      */
     public function printedTitle(bool $vatPayer): string;
 
+    /**
+     * Doklad tohoto typu ve větě tisku dokladu, který ho opravuje (#1451): „fakturu“ v „Opravuje fakturu č. …“.
+     */
+    public function printedReference(): string;
+
+    /** Popisek částky k úhradě v tisku dokladu (#1451): „Celkem k úhradě“, u dobropisu „Částka dobropisu“. */
+    public function printedAmountLabel(): string;
+
+    /**
+     * Nese doklad platební údaje na účet dodavatele: účet a VS v tisku a QR platbu (#1451)? Dobropis ne, peníze
+     * vrací dodavatel (rozhodnutí zakladatele v #1451). Platí jen spolu se způsobem platby na účet, složené
+     * v `IssuedPayment::paysToSupplierAccount()`.
+     */
+    public function printsPaymentDetails(): bool;
+
     /** Kód typu dokladu `DocumentType` v ISDOC 6.0.2 (1 faktura, 2 dobropis…). */
     public function isdocCode(): int;
 

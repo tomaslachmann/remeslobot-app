@@ -4,6 +4,7 @@ use App\Domain\Documents\PaymentQr\DocumentQr;
 use App\Domain\Documents\Printing\PrintedDocument;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\File;
+use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\PdfDocuments;
 use Tests\Support\Pdf\Poppler;
 
@@ -42,4 +43,24 @@ it('vzorky PDF dokladů do storage/app/pdf-samples', function () {
     File::put("{$dir}/qr-kontrola.md", implode("\n", $table)."\n");
 
     expect(Poppler::pages(PdfDocuments::pdf(...$samples['hranice-soucty-na-dalsi-strane'])))->toBe(2);
+})->skip(fn () => env('PDF_SAMPLES') !== '1', 'Ukázky PDF jen s PDF_SAMPLES=1.');
+
+it('vzorky PDF dobropisů do storage/app/pdf-samples', function () {
+    [$payer, $payerInvoice] = PdfDocuments::issue(true, PdfDocuments::input('payer-net-split', 3, ['standard', 'reduced']));
+    [$nonPayer, $nonPayerInvoice] = PdfDocuments::issue(false, PdfDocuments::input('non-payer', 3), false);
+    [$partial, $partialInvoice] = PdfDocuments::issue(false, CreditNotes::INVOICE, false);
+    [$long, $longInvoice] = PdfDocuments::issue(false, PdfDocuments::input('non-payer', 2), false);
+    $reason = trim(str_repeat('Zákazník reklamoval část pokládky v předsíni, kterou jsme po dohodě nedokončili a neúčtujeme ji. ', 10));
+    $samples = [
+        'dobropis-platce' => [$payer, PdfDocuments::creditNote($payer, $payerInvoice)],
+        'dobropis-neplatce' => [$nonPayer, PdfDocuments::creditNote($nonPayer, $nonPayerInvoice)],
+        'dobropis-castecny' => [$partial, PdfDocuments::creditNote($partial, $partialInvoice, [CreditNotes::quantity(2, '1')], -65000)],
+        'dobropis-dlouhy-duvod' => [$long, PdfDocuments::creditNote($long, $longInvoice, reason: $reason)],
+    ];
+    File::ensureDirectoryExists(storage_path('app/pdf-samples'));
+    foreach ($samples as $name => [$company, $document]) {
+        File::put(storage_path("app/pdf-samples/{$name}.pdf"), PdfDocuments::pdf($company, $document));
+    }
+
+    expect(File::exists(storage_path('app/pdf-samples/dobropis-castecny.pdf')))->toBeTrue();
 })->skip(fn () => env('PDF_SAMPLES') !== '1', 'Ukázky PDF jen s PDF_SAMPLES=1.');

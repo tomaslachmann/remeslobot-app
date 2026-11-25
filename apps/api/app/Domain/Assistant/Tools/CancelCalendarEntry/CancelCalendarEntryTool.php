@@ -107,7 +107,7 @@ final readonly class CancelCalendarEntryTool implements TurnTool
     }
 
     /**
-     * Další záznamy, které ten samý čas dál blokují (#313 dovoluje překrývající se záznamy): model je dostane, ať
+     * Další záznamy, které v rozsahu zrušeného záznamu zůstávají (#313 dovoluje překrývající se záznamy): model je dostane, ať
      * řemeslníkovi řekne pravdu. Prázdné, když žádný není.
      *
      * @param  array<string, mixed>  $data
@@ -124,7 +124,7 @@ final readonly class CancelCalendarEntryTool implements TurnTool
             return '';
         }
 
-        return ' Ten čas ale dál blokují tyto další záznamy, řekni to řemeslníkovi: '
+        return ' V tom rozsahu zůstávají tyto další záznamy, každý zabírá jen svůj vlastní čas (od–do), ne celý zrušený rozsah; řekni to řemeslníkovi přesně takhle: '
             .json_encode(array_slice($others, 0, ListCalendarEntriesTool::MAX_LISTED), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
 }

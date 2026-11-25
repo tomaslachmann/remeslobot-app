@@ -228,10 +228,10 @@ it('po zrušení jednoho z překrývajících se obsazení Bára dostane ta, kte
     $model = ($this->say)([($this->cancelCall)($this->busy)]);
 
     [$text] = ReplyTurns::results($model)[0];
-    expect($text)->toContain('Ten čas ale dál blokují tyto další záznamy')->toContain($duplicate)->not->toContain($this->busy.'"')
+    expect($text)->toContain('V tom rozsahu zůstávají tyto další záznamy')->toContain($duplicate)->not->toContain($this->busy.'"')
         ->and($text)->not->toContain('zase nabízí');
     $alone = ($this->say)([($this->cancelCall)($duplicate)], 'Doktor odpadl úplně.');
-    expect(ReplyTurns::results($alone)[0][0])->not->toContain('dál blokují');
+    expect(ReplyTurns::results($alone)[0][0])->not->toContain('V tom rozsahu zůstávají');
 });
 
 it('výpis záznamů má strop a řekne celkový počet', function () {
@@ -245,4 +245,29 @@ it('výpis záznamů má strop a řekne celkový počet', function () {
     expect($body['total'])->toBe(ListCalendarEntriesTool::MAX_LISTED + 2)
         ->and($body['entries'])->toHaveCount(ListCalendarEntriesTool::MAX_LISTED)
         ->and($body['note'])->toContain('prvních 50 nejbližších');
+});
+
+it('po zrušení vícedenní nepřítomnosti Bára dostane jen to, co v těch dnech zůstává, s jeho vlastním časem', function () {
+    $this->scene->calendarRow('busy_times', ['id' => $inside = (string) Str::uuid7(), 'source' => 'said', 'during' => '[2026-11-18 09:00+01,2026-11-18 10:30+01)']);
+
+    $model = ($this->say)([($this->cancelCall)($this->absence)], 'Nakonec nikam nejedu.');
+
+    [$text] = ReplyTurns::results($model)[0];
+    expect($text)->toContain('každý zabírá jen svůj vlastní čas (od–do), ne celý zrušený rozsah')
+        ->toContain($inside)->toContain('2026-11-18T09:00:00+01:00')->toContain('2026-11-18T10:30:00+01:00')
+        ->not->toContain('dál blokují');
+});
+
+it('ořez výpisu podle stropu jde podle času, ne podle druhu záznamu', function () {
+    // Nepřítomnost 16.–18. 11. je časově před 50 obsazeními z 20. 11., takže se musí vejít do výpisu.
+    for ($i = 0; $i < ListCalendarEntriesTool::MAX_LISTED; $i++) {
+        $this->scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-20 08:00+01,2026-11-20 09:00+01)']);
+    }
+
+    $model = ($this->say)([Reply::withToolCall(ListCalendarEntriesTool::NAME, ['from' => '2026-11-09', 'to' => '2026-11-20'])]);
+
+    $entries = json_decode(ReplyTurns::results($model)[0][0], true, flags: JSON_THROW_ON_ERROR)['body']['entries'];
+    expect($entries)->toHaveCount(ListCalendarEntriesTool::MAX_LISTED)
+        ->and(array_column($entries, 'id'))->toContain($this->busy, $this->absence)
+        ->and(array_slice(array_column($entries, 'kind'), 0, 2))->toBe(['busy_time', 'absence']);
 });

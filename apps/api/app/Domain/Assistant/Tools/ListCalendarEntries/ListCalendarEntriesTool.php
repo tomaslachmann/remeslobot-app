@@ -104,6 +104,10 @@ final readonly class ListCalendarEntriesTool implements Free, TurnTool
                 array_push($found, ...$kind->entries($member->id, $during, $timezone));
             }
 
+            // Spojený seznam jde podle času (obsazení podle začátku, nepřítomnost podle prvního dne), ať ořez stropem nebere
+            // jeden druh před druhým.
+            usort($found, fn (array $a, array $b) => strcmp((string) ($a['starts_at'] ?? $a['first_day'] ?? ''), (string) ($b['starts_at'] ?? $b['first_day'] ?? '')));
+
             return $found;
         });
     }

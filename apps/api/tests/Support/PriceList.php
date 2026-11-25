@@ -56,6 +56,12 @@ final class PriceList
         return self::run($company, new AddPriceListItem($name, $unit, $price, $vatCode, $origin));
     }
 
+    /** @return list<PriceListItem> všechny položky ceníku firmy v pořadí vzniku */
+    public static function all(string $companyId): array
+    {
+        return CompanyContext::run($companyId, fn () => PriceListItem::query()->orderBy('created_at')->get()->all());
+    }
+
     /** Přidaná nepotvrzená položka; vrátí její ID. */
     public static function item(Company $company, string $name = 'Pokládka vinylu', int $price = 35000): string
     {

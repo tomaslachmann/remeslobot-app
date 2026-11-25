@@ -1,8 +1,12 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
+use App\Domain\Actions\Result;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Crystallization\CrystallizationServiceProvider;
+use App\Domain\Crystallization\Sentences\BlockProposal;
+use App\Domain\Crystallization\Sentences\BlockWrite;
 use App\Domain\Crystallization\Sentences\SentenceKinds;
 use App\Domain\Crystallization\Stabilizer;
 use App\Domain\Dictation\Dictation;
@@ -36,6 +40,8 @@ use Tests\Support\Dictation\ItemDictations;
 use Tests\Support\Dictation\PreviewBlocks;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
+use Tests\Support\Risk\CommitToCustomer;
+use Tests\Support\Risk\RiskActions;
 
 /*
  * Šev 4: hotový blok jako návrh ke schválení (#269, ADR 0042, návrh §3.1). Po konci diktátu bez
@@ -111,6 +117,26 @@ it('testovací druh věty projde okny, stabilizátorem i návrhem: hotový blok 
     Proposals::answer($this->company, $this->userId, $proposal->id, ['decision' => 'approve']);
     app(EventConsumers::class)->run();
     expect(FakeBlockCommand::$executed)->toEqual([['who' => fakeSaid('Novák'), 'quantity' => fakeSaid('2'), 'price' => null]]);
+});
+
+it('zápis před návrhy projde jen jako volná akce: akce, která má jít přes návrh, skončí nad stropem bez provedení i bez návrhu', function () {
+    $results = [];
+    RiskActions::$executed = [];
+    app(SentenceKinds::class)->get(FakeSentenceKind::NAME)->writes = [new BlockWrite('commit', new CommitToCustomer, function (Result $result) use (&$results) {
+        $results[] = $result;
+
+        return new BlockProposal('commit', FakeBlockCommand::NAME, []);
+    })];
+
+    [$id] = fakeDictation($this, [['slot' => 'who', 'value' => fakeSaid('Novák')]]);
+
+    $attempt = CompanyContext::run($this->companyId, fn () => DB::table('action_invocations')->where('command_type', CommitToCustomer::class)->sole());
+
+    expect(RiskActions::$executed)->toBe([])
+        ->and($attempt->outcome)->toBe('rejected')
+        ->and(json_decode((string) $attempt->result, true)['code'] ?? null)->toBe(VerdictCeiling::ABOVE_CEILING)
+        ->and($results)->toBe([])
+        ->and(array_map(fn (Proposal $proposal) => $proposal->idempotency_key, dictationProposals($this->companyId)))->toBe(["dictation:{$id}:proposal:block"]);
 });
 
 it('opakovaný konec vrátí tentýž návrh a druhý nezaloží', function () {

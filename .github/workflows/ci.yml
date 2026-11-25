@@ -226,6 +226,9 @@ jobs:
       # Část Integration = vlastní server Postgresu: `pg_snapshot_xmin` čtení událostí platí pro
       # celý server, proto samostatné databáze nestačí (#188, #834). Vypnutá trvanlivost zápisu
       # nemění MVCC ani izolaci; levnější je hlavně TRUNCATE před každým testem.
+      # Data serveru jsou v paměti (tmpfs). WAL smí podle výchozího `max_wal_size` narůst na 1 GB, a to se
+      # do původního 1g tmpfs i s daty nevešlo: server spadl na „No space left on device“ a zbytek části
+      # hlásil „the database system is in recovery mode“ (23. a 25. 11. 2026). Proto menší WAL a větší tmpfs.
       - name: Postgres pro části Integration
         if: ${{ !cancelled() }}
         working-directory: .
@@ -233,9 +236,9 @@ jobs:
           PGPASSWORD: remeslobot
         run: |
           for port in 5440 5441 5442 5443; do
-            docker run -d --name "integration-$port" -p "$port:5432" --tmpfs /var/lib/postgresql:size=1g \
+            docker run -d --name "integration-$port" -p "$port:5432" --tmpfs /var/lib/postgresql:size=2g \
               -e POSTGRES_USER=remeslobot -e POSTGRES_PASSWORD=remeslobot -e POSTGRES_DB=remeslobot_test \
-              postgres:18 -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+              postgres:18 -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_wal_size=256MB
           done
           for port in 5440 5441 5442 5443; do
             timeout 60 sh -c "until pg_isready -q -h 127.0.0.1 -p $port -U remeslobot; do sleep 1; done"

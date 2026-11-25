@@ -6,9 +6,11 @@ use App\Domain\Crystallization\Block;
 use App\Domain\Crystallization\Rules\SlotRules;
 use App\Domain\Crystallization\Rules\ValueRule;
 use App\Domain\Crystallization\Sentences\BlockProposal;
+use App\Domain\Crystallization\Sentences\BlockWrite;
 use App\Domain\Crystallization\Sentences\SentenceKind;
 use App\Domain\Crystallization\Sentences\SentenceSlots;
 use App\Domain\Crystallization\Sentences\ValueContext;
+use App\Domain\Crystallization\Sentences\WritesBeforeProposals;
 use App\Domain\Crystallization\Slots\SlotQuestion;
 use App\Domain\Crystallization\Slots\SlotValue;
 use App\Domain\Crystallization\Values\Text\TextValue;
@@ -19,7 +21,7 @@ use App\Domain\Crystallization\Values\Text\TextValue;
  * jsou ty, které používají testy stabilizátoru, a berou text ({@see DictationRun::value()}),
  * pokud test nedá jiné druhy hodnot; jiné jméno a sloty slouží testům přepnutí druhu věty.
  */
-final class FakeSentenceKind implements SentenceKind
+final class FakeSentenceKind implements SentenceKind, WritesBeforeProposals
 {
     public const string NAME = 'fake';
 
@@ -30,6 +32,9 @@ final class FakeSentenceKind implements SentenceKind
 
     /** @var list<ValueContext> kontext každého volání pravidel */
     public array $contexts = [];
+
+    /** @var list<BlockWrite> zápisy před návrhy, které hotový blok vrátí; výchozí žádné */
+    public array $writes = [];
 
     /**
      * @param  list<string>  $fields
@@ -84,5 +89,10 @@ final class FakeSentenceKind implements SentenceKind
     public function proposals(Block $block): array
     {
         return array_map(fn (int $i) => new BlockProposal($i === 1 ? 'block' : "block{$i}", FakeBlockCommand::NAME, $block->values($this->fields)), range(1, $this->proposals));
+    }
+
+    public function writes(Block $block): array
+    {
+        return $this->writes;
     }
 }

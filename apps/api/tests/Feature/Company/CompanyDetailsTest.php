@@ -143,14 +143,14 @@ it('hledání IČO ani jméno z query stringu nebere', function () {
     expect($this->register->queries())->toBe(['Jan']);
 });
 
-it('plátce DPH bez DIČ a neplatné DIČ nebo stát odmítne validace', function (array $input) {
-    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", ['name' => 'Jan', 'version' => 1, ...$input], IdempotencyKey::header())
-        ->assertStatus(422)->assertJsonStructure(['errors']);
+it('plátce DPH bez DIČ a neplatné DIČ nebo stát odmítne validace', function (array $input, string $field) {
+    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", ['name' => 'Jan', 'registry_entry' => null, 'version' => 1, ...$input], IdempotencyKey::header())
+        ->assertStatus(422)->assertOnlyJsonValidationErrors($field);
 })->with([
-    'plátce bez DIČ' => [['vat_payer' => true]],
-    'DIČ jiného tvaru' => [['vat_payer' => false, 'dic' => '7801011234']],
-    'stát malými písmeny' => [['vat_payer' => false, 'address' => ['country' => 'cz']]],
-    'neznámá část adresy' => [['vat_payer' => false, 'address' => ['floor' => '2']]],
+    'plátce bez DIČ' => [['vat_payer' => true], 'dic'],
+    'DIČ jiného tvaru' => [['vat_payer' => false, 'dic' => '7801011234'], 'dic'],
+    'stát malými písmeny' => [['vat_payer' => false, 'address' => ['country' => 'cz']], 'address.country'],
+    'neznámá část adresy' => [['vat_payer' => false, 'address' => ['floor' => '2']], 'address'],
 ]);
 
 it('zastaralá verze je konflikt 409 a nic nezmění', function () {

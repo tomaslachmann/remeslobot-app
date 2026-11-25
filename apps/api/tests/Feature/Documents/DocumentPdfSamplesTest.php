@@ -4,7 +4,11 @@ use App\Domain\Documents\PaymentQr\DocumentQr;
 use App\Domain\Documents\Printing\PrintedDocument;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\File;
+use Tests\Support\Actions\RunStatement;
+use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
+use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Documents\PdfDocuments;
 use Tests\Support\Pdf\Poppler;
 
@@ -19,6 +23,12 @@ it('vzorky PDF dokladů do storage/app/pdf-samples', function () {
     // Částka k úhradě 9 999 999,99 Kč: blok částky jde pod rámeček QR (review #1469).
     $large = PdfDocuments::input('non-payer', 1);
     $large['lines'][0] = [...$large['lines'][0], 'description' => 'Rekonstrukce rodinného domu na klíč', 'unit' => 'lump_sum', 'quantity' => '1.000', 'unit_price' => 999_999_999];
+    // Údaj o zápisu v rejstříku u dodavatele (#1454), věta z designu sekce 19.
+    $company = GoldenDocuments::company(false);
+    CompanyActions::run($company, new RunStatement('update companies set registry_entry = ? where id = ?', ['Fyzická osoba zapsaná v živnostenském rejstříku, ÚMČ Praha 6', $company->id]));
+    $draft = DocumentDrafts::create($company);
+    GoldenDocuments::billedBuyer($company, $draft, false);
+    $registered = [$company, GoldenDocuments::issue($company, $draft, PdfDocuments::input('non-payer', 3))];
     $samples = [
         'neplatce-jedna-strana' => PdfDocuments::issue(false, PdfDocuments::input('non-payer', 3), false),
         'platce-dve-sazby' => PdfDocuments::issue(true, PdfDocuments::input('payer-net-split', 3, ['standard', 'reduced'])),
@@ -27,6 +37,7 @@ it('vzorky PDF dokladů do storage/app/pdf-samples', function () {
         'neplatce-60-polozek' => PdfDocuments::issue(false, PdfDocuments::input('non-payer', 60)),
         'hranice-soucty-na-dalsi-strane' => PdfDocuments::issue(false, PdfDocuments::input('non-payer', PdfDocuments::boundary(false, 'non-payer'))),
         'velka-castka-pod-qr' => PdfDocuments::issue(false, $large, false),
+        'neplatce-se-zapisem-v-rejstriku' => $registered,
     ];
     $dir = storage_path('app/pdf-samples');
     File::ensureDirectoryExists($dir);

@@ -142,6 +142,20 @@ final class PriceListItem extends Model
     }
 
     /**
+     * Jde tuhle položku potvrdit se sazbou `$vatCode`? Stejnou kontrolu dělá akce i návrh „Uložit do ceníku?“,
+     * aby neproveditelný návrh nečekal na souhlas.
+     *
+     * @throws Rejection `already_confirmed` a odmítnutí {@see self::assertVatCode()}
+     */
+    public function assertConfirmable(?string $vatCode): void
+    {
+        if ($this->state === PriceListItemState::Confirmed) {
+            throw new Rejection('already_confirmed', 'Položka už je potvrzená.');
+        }
+        self::assertVatCode($vatCode);
+    }
+
+    /**
      * Jde tuhle položku změnit na `$unitPrice`? Stejnou kontrolu dělá akce i návrh, aby
      * neproveditelný návrh nečekal na souhlas.
      *

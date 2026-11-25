@@ -48,7 +48,7 @@ it('zaniklý subjekt jde ve výsledcích vidět, převzít ho nejde a ručně to
     $rejected->assertStatus(422)->assertJsonPath('code', 'business_ceased');
     ApiContract::matches($rejected, 'PUT', '/companies/{company}/details/from-register');
     expect(CompanyDetailsApi::events($this->company))->toBe([]);
-    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", ['name' => 'Jan Zkušební', 'ico' => Businesses::LHOTA, 'vat_payer' => false, 'version' => 1], IdempotencyKey::header())
+    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", ['name' => 'Jan Zkušební', 'ico' => Businesses::LHOTA, 'vat_payer' => false, 'registry_entry' => null, 'version' => 1], IdempotencyKey::header())
         ->assertOk()->assertJsonPath('source', 'manual');
 });
 
@@ -75,6 +75,6 @@ it('plátce DPH bez DIČ z registru (skupina DPH bez DIČ skupiny) převzít nej
     ApiContract::matches($rejected, 'PUT', '/companies/{company}/details/from-register');
     expect(CompanyDetailsApi::events($this->company))->toBe([]);
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", [
-        'name' => 'Jan Zkušební', 'ico' => Businesses::PRAGUE, 'dic' => 'CZ699000001', 'vat_payer' => true, 'version' => 1,
+        'name' => 'Jan Zkušební', 'ico' => Businesses::PRAGUE, 'dic' => 'CZ699000001', 'vat_payer' => true, 'registry_entry' => null, 'version' => 1,
     ], IdempotencyKey::header())->assertOk()->assertJsonPath('dic', 'CZ699000001');
 });

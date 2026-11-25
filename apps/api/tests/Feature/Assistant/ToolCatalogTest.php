@@ -7,7 +7,7 @@ use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
-use App\Domain\Assistant\Tools\JobStatus\JobStatusTool;
+use App\Domain\Assistant\Tools\JobDetails\JobDetailsTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
@@ -63,7 +63,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
 /**
  * Seznam nástrojů každého režimu (#345, #212); nový nástroj nebo režim se tu připíše vědomě.
  * Nástroj podržení termínu `hold_appointment` (G1, G2, G5), nová poptávka `create_enquiry` (#445), poznámka od zákazníka `relay_customer_note`
- * (G3) a čtecí nástroje subjektu `list_open_jobs`, `get_job_status` (část 4c, zakladatel 4. 11. 2026: „Jen
+ * (G3) a čtecí nástroje subjektu `list_open_jobs`, `get_job_details` (část 4c, zakladatel 4. 11. 2026: „Jen
  * customer a phone“) a `list_free_slots` (#435) jsou v režimech zákazníka. Samostatný `propose_*` v1 nemá
  * (G4): návrh vzniká rozhodnutím brány „navrhni“, explicitní `propose_*` přijdou s doménami
  * (#1160, #48). Dohodu z věty řemeslníka navrhuje `propose_rule` (#261) v režimu řemeslník; s důkazem i Hlídač (#1214). Sloučení dvou záznamů téhož člověka navrhuje `propose_person_merge` (#1113) jen v režimu řemeslník. `reply_customer` (#623) je zatím jen v režimu zákazník: telefon přinese #632;
@@ -89,9 +89,9 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Dobropis z věty řemeslníka navrhne `propose_credit_note` (#54) jen v režimu řemeslník.
  */
 const MODE_TOOLS = [
-    'tradesman' => ['ask_for_decision', 'clarify_cost', 'close_handoff', 'draft_customer_message', 'forget_memory', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_record', 'get_total', 'get_week_schedule', 'list_records', 'list_visits', 'name_person', 'propose_billing_details', 'propose_credit_note', 'propose_person_merge', 'propose_rule', 'read_receipt', 'record_busy_time', 'record_cost', 'record_payment', 'remember', 'reverse_payment', 'search_business_register', 'search_records', 'update_job_brief', 'withdraw_proposal'],
-    'customer' => ['ask_tradesman', 'confirm_offered_time', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'propose_room_assignment', 'refuse_contact', 'relay_customer_note', 'reply_customer', 'save_customer_contact', 'save_job_address', 'skip_customer_reply', 'suggest_other_time', 'update_enquiry_brief', 'withdraw_held_time'],
-    'phone' => ['ask_tradesman', 'create_enquiry', 'get_job_status', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'refuse_contact', 'relay_customer_note', 'update_enquiry_brief'],
+    'tradesman' => ['ask_for_decision', 'cancel_calendar_entry', 'clarify_cost', 'close_handoff', 'draft_customer_message', 'forget_memory', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_record', 'get_total', 'get_week_schedule', 'list_calendar_entries', 'list_records', 'list_visits', 'name_person', 'propose_billing_details', 'propose_credit_note', 'propose_person_merge', 'propose_rule', 'read_receipt', 'record_absence', 'record_busy_time', 'record_cost', 'record_payment', 'remember', 'reverse_payment', 'search_business_register', 'search_records', 'update_job_brief', 'withdraw_proposal'],
+    'customer' => ['ask_tradesman', 'confirm_offered_time', 'create_enquiry', 'get_job_details', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'propose_room_assignment', 'refuse_contact', 'relay_customer_note', 'reply_customer', 'save_customer_contact', 'save_job_address', 'skip_customer_reply', 'suggest_other_time', 'update_enquiry_brief', 'withdraw_held_time'],
+    'phone' => ['ask_tradesman', 'create_enquiry', 'get_job_details', 'hold_appointment', 'list_free_slots', 'list_open_jobs', 'refuse_contact', 'relay_customer_note', 'update_enquiry_brief'],
     'watcher' => ['alternative_slots', 'ask_for_decision', 'get_day_schedule', 'get_record', 'get_week_schedule', 'list_records', 'notify_tradesman', 'propose_collision_resolution', 'propose_rule', 'remember', 'resend_message', 'revisit_at', 'search_records', 'send_customer_template', 'stay_silent', 'update_job_brief', 'wake_subject', 'withdraw_message', 'withdraw_own_proposal', 'write_customer'],
     'dictation' => [],
     'drawer_search' => ['answer_search', 'get_record', 'get_total', 'list_records', 'search_records'],
@@ -131,11 +131,11 @@ it('režimy zákazníka mají jen čtení, otázky a úkony vůči zákazníkovi
         ->and($writeInternal(AssistantMode::Phone))->toBe([OpenEnquiryTool::NAME, RefuseContactTool::NAME, NoteFromCustomerTool::NAME, UpdateEnquiryBriefTool::NAME]);
 });
 
-it('čtecí nástroje subjektu list_open_jobs, get_job_status a list_free_slots mají třídu čtení (část 4c #345, #435)', function () {
+it('čtecí nástroje subjektu list_open_jobs, get_job_details a list_free_slots mají třídu čtení (část 4c #345, #435)', function () {
     $tools = app(TurnTools::class);
 
     expect(ToolClasses::of($tools->get(OpenJobsTool::NAME)))->toBe('read')
-        ->and(ToolClasses::of($tools->get(JobStatusTool::NAME)))->toBe('read')
+        ->and(ToolClasses::of($tools->get(JobDetailsTool::NAME)))->toBe('read')
         ->and(ToolClasses::of($tools->get(FreeSlotsTool::NAME)))->toBe('read');
 });
 

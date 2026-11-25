@@ -7,6 +7,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\Calendar\Entries\BusyTime\BusyTimeEntries;
 use App\Domain\Calendar\Events\BusyTimeRecorded;
 use App\Domain\Calendar\Internal\CalendarRecords;
 use App\Support\Time\TimeRange;
@@ -17,7 +18,7 @@ use Illuminate\Support\Str;
 /**
  * Zapíše čas, který řemeslník řekl větou jako obsazený (#313), do `busy_times` jeho členství. Čas určil
  * model a poslal ho jako strukturované hodnoty; akce hlídá jen meze: obsazení musí skončit v budoucnu,
- * nejvýš {@see self::MAX_DAYS} dní dlouhé a nejvýš {@see self::MAX_AHEAD_DAYS} dní dopředu. Důvod se
+ * nejvýš {@see self::MAX_DAYS} dní dlouhé a nejvýš {@see CalendarRecords::MAX_AHEAD_DAYS} dní dopředu. Důvod se
  * neukládá a zákazník ho nikdy neuvidí: kalendář zná jen čas.
  *
  * Nic nepřesouvá ani neruší: domluvené termíny v tom čase zůstanou a řemeslníkovi je řekne tah.
@@ -27,8 +28,6 @@ final readonly class RecordBusyTime implements Action, CustomerNever, FreeForUse
 {
     public const int MAX_DAYS = 31;
 
-    public const int MAX_AHEAD_DAYS = 366;
-
     public function __construct(public string $workerUserId, public TimeRange $during) {}
 
     /**
@@ -36,17 +35,14 @@ final readonly class RecordBusyTime implements Action, CustomerNever, FreeForUse
      */
     public function handle(ActionContext $context): array
     {
-        $actor = $context->actor;
-        if (! $actor->actsForUser() || strtolower($actor->id ?? '') !== strtolower($this->workerUserId)) {
-            throw new Rejection('own_busy_time_only', 'Obsazený čas si zapisuje člen jen sám sobě.');
-        }
+        CalendarRecords::assertOwnEntry($context, $this->workerUserId, 'own_busy_time_only', 'Obsazený čas si zapisuje člen jen sám sobě.');
         self::assertBounds($this->during, CarbonImmutable::now());
         $member = CalendarRecords::activeMember($this->workerUserId);
 
         $id = (string) Str::uuid7();
         DB::insert(
-            "insert into busy_times (id, company_id, membership_id, source, during, created_at, updated_at) values (?, ?, ?, 'said', tstzrange(?, ?, '[)'), now(), now())",
-            [$id, $context->companyId(), $member->id, $this->during->start->toIso8601String(), $this->during->end->toIso8601String()],
+            "insert into busy_times (id, company_id, membership_id, source, during, created_at, updated_at) values (?, ?, ?, ?, tstzrange(?, ?, '[)'), now(), now())",
+            [$id, $context->companyId(), $member->id, BusyTimeEntries::SAID, $this->during->start->toIso8601String(), $this->during->end->toIso8601String()],
         );
         $context->record(BusyTimeRecorded::class, $id, ['membership_id' => $member->id]);
 
@@ -59,8 +55,8 @@ final readonly class RecordBusyTime implements Action, CustomerNever, FreeForUse
         if ($during->end <= $now) {
             throw new Rejection('busy_time_in_past', 'Obsazený čas už skončil, zapisuje se jen to, co ještě nenastalo.');
         }
-        if ($during->start > $now->addDays(self::MAX_AHEAD_DAYS)) {
-            throw new Rejection('busy_time_too_far', 'Obsazený čas je nejvýš '.self::MAX_AHEAD_DAYS.' dní dopředu.');
+        if ($during->start > $now->addDays(CalendarRecords::MAX_AHEAD_DAYS)) {
+            throw new Rejection('busy_time_too_far', 'Obsazený čas je nejvýš '.CalendarRecords::MAX_AHEAD_DAYS.' dní dopředu.');
         }
         if ($during->start->addDays(self::MAX_DAYS) < $during->end) {
             throw new Rejection('busy_time_too_long', 'Obsazený čas je nejvýš '.self::MAX_DAYS.' dní dlouhý. Delší nepřítomnost je jiná věc než obsazeno.');

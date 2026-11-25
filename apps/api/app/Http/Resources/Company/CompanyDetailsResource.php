@@ -12,7 +12,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Údaje firmy a jejich verze pro další změnu. `source` a `confirmed_at` jsou null, dokud je
- * řemeslník nepotvrdil; `address` je null, když sídlo chybí celé.
+ * řemeslník nepotvrdil; `address` je null, když sídlo chybí celé. `registry_entry` je údaj o zápisu v rejstříku
+ * k tisku na doklad (#1473), `registry_entry_source` odkud je (`manual` registr nepřepíše).
  *
  * @property Company $resource
  */
@@ -20,7 +21,7 @@ final class CompanyDetailsResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{name: string, ico: string|null, dic: string|null, vat_payer: bool, legal_form: string|null, legal_form_name: string|null, economic_activities: AnonymousResourceCollection<int, EconomicActivityResource>|null, address: BusinessAddressResource|null, source: 'register'|'manual'|null, confirmed_at: string|null, version: int} */
+    /** @return array{name: string, ico: string|null, dic: string|null, vat_payer: bool, legal_form: string|null, legal_form_name: string|null, economic_activities: AnonymousResourceCollection<int, EconomicActivityResource>|null, address: BusinessAddressResource|null, registry_entry: string|null, registry_entry_source: 'register'|'manual'|null, source: 'register'|'manual'|null, confirmed_at: string|null, version: int} */
     public function toArray(Request $request): array
     {
         $company = $this->resource;
@@ -35,6 +36,8 @@ final class CompanyDetailsResource extends JsonResource
             'legal_form_name' => $company->legal_form_name,
             'economic_activities' => $company->economic_activities === null ? null : EconomicActivityResource::collection($company->economic_activities),
             'address' => array_filter((array) $address, fn ($part) => $part !== null) === [] ? null : new BusinessAddressResource($address),
+            'registry_entry' => $company->registry_entry,
+            'registry_entry_source' => $company->registry_entry_source?->value,
             'source' => $company->details_source?->value,
             'confirmed_at' => $company->details_confirmed_at?->toIso8601String(),
             'version' => $company->version,

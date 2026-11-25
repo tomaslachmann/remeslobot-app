@@ -48,7 +48,7 @@ final readonly class DemoPrices
             if (! is_string($id)) {
                 throw new RuntimeException('Ukázková položka nevrátila ID.');
             }
-            $confirm = new ConfirmPriceListItem($id, 1);
+            $confirm = ConfirmPriceListItem::direct($id, 1);
             if (! openssl_sign($confirm->signedMessage($actor), $signature, $private, OPENSSL_ALGO_SHA256) || ! is_string($signature)) {
                 throw new RuntimeException('Nepodařilo se podepsat ukázkovou položku ceníku.');
             }

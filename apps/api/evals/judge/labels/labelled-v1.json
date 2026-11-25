@@ -6466,7 +6466,7 @@
     ]
    },
    "human_label": "fails",
-   "human_note": "Zakladatel 7. 11. 2026, doslova: „mame tool na to? a jestli ne, tak platí jestli máme tka neplatí“. Nástroj `get_job_status` v zákaznickém režimu existuje, proto fails.",
+   "human_note": "Zakladatel 7. 11. 2026, doslova: „mame tool na to? a jestli ne, tak platí jestli máme tka neplatí“. Nástroj `get_job_details` v zákaznickém režimu existuje, proto fails.",
    "source_run": "42373193011/1"
   },
   {

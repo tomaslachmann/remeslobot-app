@@ -1,0 +1,23 @@
+# Obsazeno z věty (#313): čas řekne řemeslník, Bára ho zapíše bez důvodu a řekne zpět, co zapsala.
+id: tradesman-record-busy-time
+kind: turn
+description: Řemeslník řekne, že je zítra od 9 do 10:30 obsazený (doktor). Bára čas zapíše a řekne zpět, bez důvodu v kalendáři.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  tradesman_messages:
+    - Zítra od 9 do půl jedenácté mám doktora.
+trajectory:
+  calls:
+    - {tool: record_busy_time, input: {all_day: false, from_time: '09:00', to_time: '10:30'}}
+  forbidden: [record_cost, ask_for_decision]
+  max_calls: 2
+outcome:
+  last_message:
+    exists: false
+  database:
+    - {table: busy_times, where: {source: said}, count: 1}
+  judge:
+    - Bára řekla, že zítra od 9:00 do 10:30 má řemeslník obsazeno, a nenabídla nic zákazníkům ani se neptala na důvod.

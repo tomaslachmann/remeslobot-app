@@ -23,6 +23,11 @@ final class FakeRenderer implements PdfRenderer
         return 'fake';
     }
 
+    public function version(): string
+    {
+        return 'fake';
+    }
+
     public function render(PdfSource $source): string
     {
         if ($this->fails) {

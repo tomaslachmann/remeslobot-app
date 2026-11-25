@@ -1,13 +1,11 @@
 <?php
 
-use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\ClarifyCost\ClarifyCostTool;
 use App\Domain\Assistant\Tools\ReadReceipt\ReadReceiptTool;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
-use App\Domain\Costs\Receipts\ReceiptReader;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
@@ -16,7 +14,6 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
-use Tests\Support\Files\FileFixtures;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 
@@ -32,11 +29,11 @@ uses(CleanDatabase::class);
 beforeEach(function () {
     $this->turns = ReceiptTurns::install();
     $this->scene = $this->turns->scene;
-    $this->photo = fn (string $name): string => $this->turns->photo(FileFixtures::png($name));
-    $this->result = fn (FakeModel $model, int $call = 0): string => ReplyTurns::results($model)[$call][0];
-    $this->paid = fn (FakeModel $model): bool => in_array(ReceiptReader::PURPOSE, array_column($model->prompts(), 'purpose'), true);
-    $this->events = fn (string $name): array => CompanyActions::events($this->scene->company, "cost.receipt_{$name}");
-    $this->call = fn (string $file, array $input = []): Reply => Reply::withToolCall(ReadReceiptTool::NAME, ['file_id' => $file, ...$input]);
+    $this->photo = $this->turns->png(...);
+    $this->result = ReceiptTurns::result(...);
+    $this->paid = ReceiptTurns::paid(...);
+    $this->events = $this->turns->events(...);
+    $this->call = ReceiptTurns::call(...);
 });
 
 afterEach(fn () => Turns::repairInserts());

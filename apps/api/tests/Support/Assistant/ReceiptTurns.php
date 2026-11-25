@@ -10,6 +10,7 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\FileUser\ConversationFiles;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
+use App\Domain\Costs\Receipts\ReceiptReader;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Storage\ObjectStore;
@@ -64,6 +65,36 @@ final readonly class ReceiptTurns
         }
 
         return $file;
+    }
+
+    /** Čistá fotka z rozhovoru s obsahem podle jména. */
+    public function png(string $name): string
+    {
+        return $this->photo(FileFixtures::png($name));
+    }
+
+    /** @param  array<string, mixed>  $input */
+    public static function call(string $file, array $input = []): Reply
+    {
+        return Reply::withToolCall(ReadReceiptTool::NAME, ['file_id' => $file, ...$input]);
+    }
+
+    /** Text výsledku `$call`. volání nástroje v tahu. */
+    public static function result(FakeModel $model, int $call = 0): string
+    {
+        return ReplyTurns::results($model)[$call][0];
+    }
+
+    /** Četl se v tahu obsah fotky modelem (placené čtení)? */
+    public static function paid(FakeModel $model): bool
+    {
+        return in_array(ReceiptReader::PURPOSE, array_column($model->prompts(), 'purpose'), true);
+    }
+
+    /** @return list<array{type: string, aggregate_id: string, payload: array<string, mixed>}> události `cost.receipt_{$name}` */
+    public function events(string $name): array
+    {
+        return CompanyActions::events($this->scene->company, "cost.receipt_{$name}");
     }
 
     /**

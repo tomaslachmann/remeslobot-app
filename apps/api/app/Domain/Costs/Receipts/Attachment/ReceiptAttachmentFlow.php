@@ -191,7 +191,8 @@ final readonly class ReceiptAttachmentFlow
      * Odpojí fotku od nákladu z věty, ke kterému byla doložená omylem. Výsledek nese i ostatní nedoložené náklady,
      * ke kterým fotka může patřit: Bára tak má `cost_id`, kterým v témže tahu provede „patří k materiálu“. Náklady
      * z výsledku viděla, takže novou účtenku smí zapsat hned a fotku na pokyn vrátit. Bez uloženého čtení fotky
-     * (po dni) ostatní náklady nevrací, dá je další volání s `file_id`.
+     * (po dni) ostatní náklady nezná: výsledek je pak nenese vůbec (`candidates` chybí, není prázdné) a dá je další
+     * volání s `file_id`.
      *
      * @return ReceiptOutcome
      */
@@ -202,14 +203,14 @@ final readonly class ReceiptAttachmentFlow
             return ['status' => Receipts::NOT_ATTACHED];
         }
         $reading = $pending->reading();
-        $others = $reading === null ? [] : array_values(array_filter(
+        $others = $reading === null ? null : array_values(array_filter(
             $this->candidates($actor, $company, $fileId, $jobId, $reading, $request),
             fn (array $candidate): bool => $candidate['cost_id'] !== $costId,
         ));
-        $pending->rememberOffered([$costId, ...array_column($others, 'cost_id')]);
+        $pending->rememberOffered([$costId, ...array_column($others ?? [], 'cost_id')]);
 
         return [
-            'status' => Receipts::DETACHED, 'cost_id' => $costId, 'candidates' => $others,
+            'status' => Receipts::DETACHED, 'cost_id' => $costId, ...($others === null ? [] : ['candidates' => $others]),
             'amount_restored' => ($result->data['amount_restored'] ?? false) === true,
         ];
     }

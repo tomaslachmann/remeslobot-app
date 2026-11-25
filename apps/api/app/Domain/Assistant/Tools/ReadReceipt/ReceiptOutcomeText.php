@@ -80,6 +80,9 @@ final class ReceiptOutcomeText
     private const string DETACHED_ALONE = 'Jiný zapsaný náklad bez dokladu řemeslník nemá. '
         .'Řekl-li, za co účtenka je, a je to jiný nákup: zavolej read_receipt s tímhle file_id a mode new, zapíše ji jako samostatnou účtenku; na částku, dodavatele ani datum se neptej, jsou na účtence.';
 
+    /** Další krok po odpojení, když uložené čtení fotky vypršelo a ostatní nedoložené náklady výsledek nezná. */
+    private const string DETACHED_UNKNOWN = 'Jestli má řemeslník další zapsané náklady bez dokladu, tenhle výsledek neříká: zavolej read_receipt jen s tímhle file_id, vrátí je i s cost_id a řekne další krok.';
+
     /** Poznámka u nákladu v nabídce, od kterého řemeslník tuhle fotku nechal odpojit. */
     private const string DETACHED_NOTE = 'od tohohle nákladu řemeslník tuhle fotku dřív nechal odpojit; připoj ji k němu, jen když teď řekne, že k němu patří';
 
@@ -132,7 +135,7 @@ final class ReceiptOutcomeText
             Receipts::INSTRUCTION_REQUIRED => sprintf(self::INSTRUCTION_REQUIRED, $id, $data).self::amounts(self::ASK_AMOUNT, $comparison),
             Receipts::STALE_CHOICE => sprintf(self::STALE, $id, $data),
             Receipts::RECEIPT_CORRECTION_UNAVAILABLE => sprintf(self::CORRECTION_UNAVAILABLE, $id, $data),
-            Receipts::DETACHED => sprintf(self::DETACHED, $id, ($outcome['amount_restored'] ?? false) ? self::RESTORED : '', $data, self::afterDetachment($outcome['candidates'] ?? [])),
+            Receipts::DETACHED => sprintf(self::DETACHED, $id, ($outcome['amount_restored'] ?? false) ? self::RESTORED : '', $data, self::afterDetachment($outcome['candidates'] ?? null)),
             Receipts::COST_CHOICE => self::choice($outcome['receipt'] ?? null, $outcome['candidates'] ?? []),
             default => self::TEXTS[$outcome['status']] ?? throw new LogicException("Neznámý stav účtenky {$outcome['status']}."),
         };
@@ -158,10 +161,14 @@ final class ReceiptOutcomeText
         return $candidates === [] ? sprintf(self::NO_CANDIDATE, $read) : sprintf(self::CHOICE, $read, self::listed($candidates));
     }
 
-    /** @param  list<ReceiptCandidate>  $others  ostatní nedoložené náklady, ke kterým odpojená fotka může patřit */
-    private static function afterDetachment(array $others): string
+    /** @param  list<ReceiptCandidate>|null  $others  ostatní nedoložené náklady, ke kterým odpojená fotka může patřit; `null` = nejsou známé */
+    private static function afterDetachment(?array $others): string
     {
-        return $others === [] ? self::DETACHED_ALONE : sprintf(self::DETACHED_OTHERS, self::listed($others));
+        return match (true) {
+            $others === null => self::DETACHED_UNKNOWN,
+            $others === [] => self::DETACHED_ALONE,
+            default => sprintf(self::DETACHED_OTHERS, self::listed($others)),
+        };
     }
 
     /**

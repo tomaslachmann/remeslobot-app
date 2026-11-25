@@ -12,6 +12,7 @@ use App\Domain\Documents\Pdf\RenderFailed;
 use App\Domain\Documents\Printing\DocumentPdf;
 use App\Domain\Documents\Printing\PrintedDocument;
 use App\Domain\Documents\Rendering\RenderDocumentPdf;
+use App\Domain\Files\FileRejected;
 use App\Domain\Files\Files;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -120,6 +121,40 @@ it('souběžné joby: druhý zápis stejným klíčem a vstupem vrátí první r
     expect($result->ok())->toBeTrue()->and($result->data['render_id'])->toBe($render['id'])
         ->and(fn () => $record('jiná verze'))->toThrow(IdempotencyKeyConflict::class)
         ->and(($this->state)())->toBe($first);
+});
+
+it('druhé provedení akce pro tentýž doklad jiným klíčem nezapíše druhý řádek ani událost', function () {
+    $id = DocumentDrafts::issuedWithLine($this->company);
+    ($this->handle)(($this->pushed)()[0]);
+    $first = ($this->state)();
+    $render = $first['renders'][0];
+
+    $result = app(Actions::class)->run(Actor::system($this->company->id),
+        new RecordDocumentRender($id, $render['file_id'], $render['sha256'], $render['template_version'], 'fake'), 'jiný-klíč:'.$id);
+
+    expect($result->ok())->toBeTrue()->and($result->data['render_id'])->toBe($render['id'])
+        ->and(($this->state)())->toBe($first);
+});
+
+it('render zapíše jen systém: řemeslník akcí neprojde', function () {
+    $id = DocumentDrafts::issuedWithLine($this->company);
+    $pdf = "%PDF-1.7\nrender";
+    $fileId = app(Files::class)->storeTrusted(Actor::system($this->company->id), FileFixtures::stream($pdf), 'document', $id, 'document');
+
+    $result = app(Actions::class)->run($this->reader, new RecordDocumentRender($id, $fileId, hash('sha256', $pdf), str_repeat('a', 64), 'fake'));
+
+    expect($result->rejectionCode('ok'))->toBe('system_required')
+        ->and(CompanyContext::run($this->company->id, fn () => DB::table('document_renders')->count()))->toBe(0);
+});
+
+it('PDF dokladu nejde smazat: třída uchování document výmaz nepovolí', function () {
+    DocumentDrafts::issuedWithLine($this->company);
+    ($this->handle)(($this->pushed)()[0]);
+    $fileId = ($this->state)()['renders'][0]['file_id'];
+
+    expect(fn () => app(Files::class)->delete(Actor::system($this->company->id), $fileId))
+        ->toThrow(FileRejected::class, 'Výmaz souboru není povolen retenční třídou.')
+        ->and(FileFixtures::contents(app(Files::class)->read($this->reader, $fileId)))->toStartWith('%PDF-');
 });
 
 it('akce zapíše jen soubor tohoto dokladu s otiskem jeho obsahu', function (string $case) {

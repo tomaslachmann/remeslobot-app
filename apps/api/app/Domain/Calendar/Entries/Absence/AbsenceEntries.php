@@ -5,6 +5,7 @@ namespace App\Domain\Calendar\Entries\Absence;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Calendar\Entries\CalendarEntryKind;
 use App\Domain\Calendar\Stored\Absence\MemberAbsence;
+use App\Domain\Company\Company;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 
@@ -14,6 +15,9 @@ use App\Support\Time\Timezone;
  */
 final readonly class AbsenceEntries implements CalendarEntryKind
 {
+    /** Stav ukončené nepřítomnosti ({@see MemberAbsence::ACTIVE} je trvající). */
+    public const string ENDED = 'ended';
+
     public function name(): string
     {
         return 'absence';
@@ -39,18 +43,21 @@ final readonly class AbsenceEntries implements CalendarEntryKind
             ->all());
     }
 
-    public function cancel(string $membershipId, string $id): ?string
+    public function cancel(string $membershipId, string $id): ?array
     {
         $absence = MemberAbsence::query()->where('membership_id', $membershipId)->whereKey($id)->lockForUpdate()->first();
         if ($absence === null) {
             return null;
         }
+        $days = $absence->absence();
+        $timezone = Company::current()->timezone;
+        $during = $timezone->days($days->firstDay, $days->returnDate->previous());
         if ($absence->state !== MemberAbsence::ACTIVE) {
-            return self::ALREADY_CANCELLED;
+            return ['outcome' => self::ALREADY_CANCELLED, 'during' => $during];
         }
         AggregateVersion::advance($absence, $absence->version);
-        $absence->newQuery()->whereKey($absence->id)->update(['state' => 'ended']);
+        $absence->newQuery()->whereKey($absence->id)->update(['state' => self::ENDED]);
 
-        return self::CANCELLED;
+        return ['outcome' => self::CANCELLED, 'during' => $during];
     }
 }

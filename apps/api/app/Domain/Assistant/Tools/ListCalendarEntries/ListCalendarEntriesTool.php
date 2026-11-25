@@ -17,6 +17,8 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\Entries\CalendarEntryKind;
 use App\Domain\Company\Membership;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\TimeRange;
+use App\Support\Time\Timezone;
 
 /**
  * Čtení obsazení a nepřítomností řemeslníka s id (#1478), aby Bára věděla, který záznam řemeslník myslí, když ho
@@ -26,6 +28,9 @@ use App\Support\Tenancy\CompanyContext;
 final readonly class ListCalendarEntriesTool implements Free, TurnTool
 {
     public const string NAME = 'list_calendar_entries';
+
+    /** Kolik záznamů nejvýš model dostane; vnější kalendář (#311, #312) jich může přidat stovky (moje volba, implementace). */
+    public const int MAX_LISTED = 50;
 
     private const string DESCRIPTION = 'Obsazení a nepřítomnosti, které má řemeslník v kalendáři (zapsané větou i z vnějšího kalendáře), s id, ve dnech od–do (nejvýš 31 dní). '
         .'Zavolej před zrušením nebo změnou záznamu, ať víš, který řemeslník myslí; když to z věty není jasné, zeptej se. Termíny se zákazníky tu nejsou, ty ukazují nástroje kalendáře.';
@@ -67,9 +72,27 @@ final readonly class ListCalendarEntriesTool implements Free, TurnTool
             return ToolOutcome::error($input);
         }
         $timezone = TradesmanCalendar::timezone($run);
-        $days = $timezone->days($input->from, $input->to);
-        $worker = TradesmanCalendar::worker($run);
-        $entries = CompanyContext::run($run->turn->companyId, function () use ($worker, $days, $timezone): ?array {
+        $entries = self::entriesIn($run, TradesmanCalendar::worker($run), $timezone->days($input->from, $input->to), $timezone);
+        if ($entries === null) {
+            return ToolOutcome::error(TradesmanCalendar::NO_MEMBER);
+        }
+        // Model dostane nejvýš strop nejbližších záznamů a vždy celkový počet (stejný vzor jako u kolizí, #314).
+        $body = ['from' => (string) $input->from, 'to' => (string) $input->to, 'total' => count($entries), 'entries' => array_slice($entries, 0, self::MAX_LISTED)];
+
+        return SourcedResult::of(self::NAME, count($entries) > self::MAX_LISTED
+            ? [...$body, 'note' => 'Záznamů je víc, než se vejde, vidíš prvních '.self::MAX_LISTED.' nejbližších. Zúž dny od–do, ať uvidíš zbytek.']
+            : $body);
+    }
+
+    /**
+     * Záznamy člena `$worker` zasahující do `$during` ze všech druhů, nebo `null`, když firma člena nemá. Sdílí čtení
+     * a kontrola po zrušení ({@see CancelCalendarEntryTool}).
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    public static function entriesIn(ToolRun $run, string $worker, TimeRange $during, Timezone $timezone): ?array
+    {
+        return CompanyContext::run($run->turn->companyId, function () use ($worker, $during, $timezone): ?array {
             $member = Membership::activeFor($worker);
             if ($member === null) {
                 return null;
@@ -78,15 +101,10 @@ final readonly class ListCalendarEntriesTool implements Free, TurnTool
             /** @var iterable<CalendarEntryKind> $kinds */
             $kinds = app()->tagged(CalendarEntryKind::TAG);
             foreach ($kinds as $kind) {
-                array_push($found, ...$kind->entries($member->id, $days, $timezone));
+                array_push($found, ...$kind->entries($member->id, $during, $timezone));
             }
 
             return $found;
         });
-        if ($entries === null) {
-            return ToolOutcome::error(TradesmanCalendar::NO_MEMBER);
-        }
-
-        return SourcedResult::of(self::NAME, ['from' => (string) $input->from, 'to' => (string) $input->to, 'entries' => $entries]);
     }
 }

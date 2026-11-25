@@ -35,7 +35,11 @@ interface CalendarEntryKind
 
     /**
      * Zruší záznam `$id` člena `$membershipId`. `null`, když takový záznam tohoto druhu člen nemá (cizí nebo
-     * neexistující id); jinak {@see self::CANCELLED}, {@see self::ALREADY_CANCELLED} nebo {@see self::EXTERNAL}.
+     * neexistující id); jinak `outcome` je {@see self::CANCELLED}, {@see self::ALREADY_CANCELLED} nebo
+     * {@see self::EXTERNAL} a `during` je čas, který záznam blokoval (okamžiky; nepřítomnost od půlnoci prvního dne
+     * do půlnoci dne návratu v pásmu firmy), pro log událostí a pro kontrolu, co ten čas dál blokuje.
+     *
+     * @return array{outcome: string, during: TimeRange}|null
      */
-    public function cancel(string $membershipId, string $id): ?string;
+    public function cancel(string $membershipId, string $id): ?array;
 }

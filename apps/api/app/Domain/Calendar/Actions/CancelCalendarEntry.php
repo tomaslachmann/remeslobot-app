@@ -35,15 +35,16 @@ final readonly class CancelCalendarEntry implements Action, CustomerNever, FreeF
         /** @var iterable<CalendarEntryKind> $kinds */
         $kinds = app()->tagged(CalendarEntryKind::TAG);
         foreach ($kinds as $kind) {
-            $outcome = $kind->cancel($member->id, $this->entryId);
-            if ($outcome === null) {
+            $cancelled = $kind->cancel($member->id, $this->entryId);
+            if ($cancelled === null) {
                 continue;
             }
-            if ($outcome === CalendarEntryKind::CANCELLED) {
-                $context->record(CalendarEntryCancelled::class, $this->entryId, ['membership_id' => $member->id, 'entry_kind' => $kind->name()]);
+            $unix = ['starts_unix' => $cancelled['during']->start->getTimestamp(), 'ends_unix' => $cancelled['during']->end->getTimestamp()];
+            if ($cancelled['outcome'] === CalendarEntryKind::CANCELLED) {
+                $context->record(CalendarEntryCancelled::class, $this->entryId, ['membership_id' => $member->id, 'entry_kind' => $kind->name(), ...$unix]);
             }
 
-            return ['outcome' => $outcome, 'entry_kind' => $kind->name()];
+            return ['outcome' => $cancelled['outcome'], 'entry_kind' => $kind->name(), ...$unix];
         }
 
         return ['outcome' => self::NOT_FOUND, 'entry_kind' => null];

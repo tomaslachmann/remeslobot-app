@@ -32,7 +32,7 @@ use Tests\Support\Rooms;
 /*
  * Zrušení a oprava obsazení a nepřítomnosti z věty (#1478). „Teď“ je pondělí 9. 11. 2026 10:00, pracovní doba Po–Pá 8–16.
  * Obsazeno je v pátek 13. 11. 9:00–10:30, nepřítomnost 16.–18. 11. (návrat ve čtvrtek 19. 11.). Obsazeno se maže
- * (zůstane v logu událostí), nepřítomnost se ukončí (stav `ended`).
+ * (v logu událostí zůstane druh a čas zrušeného záznamu), nepřítomnost se ukončí (stav `ended`).
  */
 
 uses(CleanDatabase::class);
@@ -85,7 +85,7 @@ it('Bára vidí zapsané záznamy člena s id, vnější kalendář bez možnost
     $model = ($this->say)([Reply::withToolCall(ListCalendarEntriesTool::NAME, ['from' => '2026-11-09', 'to' => '2026-11-20'])]);
 
     $body = json_decode(ReplyTurns::results($model)[0][0], true, flags: JSON_THROW_ON_ERROR)['body'];
-    expect($body['entries'])->toBe([
+    expect($body['total'])->toBe(3)->and($body['entries'])->toBe([
         ['id' => $external, 'kind' => 'busy_time', 'starts_at' => '2026-11-12T13:00:00+01:00', 'ends_at' => '2026-11-12T14:00:00+01:00', 'cancellable' => false],
         ['id' => $this->busy, 'kind' => 'busy_time', 'starts_at' => '2026-11-13T09:00:00+01:00', 'ends_at' => '2026-11-13T10:30:00+01:00', 'cancellable' => true],
         ['id' => $this->absence, 'kind' => 'absence', 'first_day' => '2026-11-16', 'return_date' => '2026-11-19', 'cancellable' => true],
@@ -100,11 +100,15 @@ it('zrušené obsazení zmizí a čas je pro zákazníka zase volný; v logu zů
     expect($before)->toContain('11-13T08:00-09:00')->not->toContain('11-13T08:00-16:00')
         ->and($after)->toContain('11-13T08:00-16:00')
         ->and(($this->busyRows)())->toBe([])
-        ->and(ReplyTurns::results($model)[0])->toBe(['Záznam je zrušený a ten čas se zákazníkům zase nabízí. Řekni řemeslníkovi, co jsi zrušila. Pokud měl čas změnit, zapiš nový přes record_busy_time nebo record_absence.', false])
+        ->and(ReplyTurns::results($model)[0])->toBe(['Záznam je zrušený a ten čas už neblokuje. Řekni řemeslníkovi, co jsi zrušila, ale neslibuj, že se čas zákazníkům nabízí: blokovat ho mohou ještě jiné záznamy, pracovní doba nebo termíny. Pokud měl čas změnit, zapiš nový přes record_busy_time nebo record_absence.', false])
         ->and(CompanyActions::events($this->scene->company, 'calendar.entry_cancelled'))->toEqual([[
             'type' => 'calendar.entry_cancelled',
             'aggregate_id' => $this->busy,
-            'payload' => ['membership_id' => CompanyContext::run($this->scene->company->id, fn () => DB::table('memberships')->where('user_id', $this->scene->workerId)->value('id')), 'entry_kind' => 'busy_time'],
+            'payload' => ['membership_id' => CompanyContext::run($this->scene->company->id, fn () => DB::table('memberships')->where('user_id', $this->scene->workerId)->value('id')), 'entry_kind' => 'busy_time',
+                // Čas zrušeného obsazení zůstává v logu (smazaný řádek ho už nemá), důvod se nezapisuje nikde.
+                'starts_unix' => Appointments::at('2026-11-13 09:00')->getTimestamp(),
+                'ends_unix' => Appointments::at('2026-11-13 10:30')->getTimestamp(),
+            ],
         ]]);
 });
 
@@ -195,4 +199,50 @@ it('strict schéma zrušení se vejde bez neodhadovaných omezení a rozpočet r
     expect($tool->strict)->toBeTrue()
         ->and(SchemaBudget::of([$tool])->violations())->toBe([])
         ->and(app(TurnTools::class)->budget(AssistantMode::Tradesman)->violations())->toBe([]);
+});
+
+it('událost zrušené nepřítomnosti nese její čas od půlnoci prvního dne do půlnoci dne návratu', function () {
+    ($this->say)([($this->cancelCall)($this->absence)], 'Nakonec nikam nejedu.');
+
+    $event = CompanyActions::events($this->scene->company, 'calendar.entry_cancelled')[0];
+    expect($event['aggregate_id'])->toBe($this->absence)
+        ->and($event['payload'])->toMatchArray([
+            'entry_kind' => 'absence',
+            'starts_unix' => Appointments::at('2026-11-16 00:00')->getTimestamp(),
+            'ends_unix' => Appointments::at('2026-11-19 00:00')->getTimestamp(),
+        ]);
+});
+
+it('právě běžící nepřítomnost se zruší celá', function () {
+    TimeTravel::to($this, '2026-11-17 10:00');
+
+    ($this->say)([($this->cancelCall)($this->absence)], 'Jsem zpátky už dnes.');
+
+    expect(($this->absenceRows)())->toBe([['id' => $this->absence, 'state' => 'ended', 'version' => 2]])
+        ->and(CompanyActions::events($this->scene->company, 'calendar.entry_cancelled'))->toHaveCount(1);
+});
+
+it('po zrušení jednoho z překrývajících se obsazení Bára dostane ta, která čas dál blokují, a nic neslibuje', function () {
+    $this->scene->calendarRow('busy_times', ['id' => $duplicate = (string) Str::uuid7(), 'source' => 'said', 'during' => '[2026-11-13 09:30+01,2026-11-13 11:00+01)']);
+
+    $model = ($this->say)([($this->cancelCall)($this->busy)]);
+
+    [$text] = ReplyTurns::results($model)[0];
+    expect($text)->toContain('Ten čas ale dál blokují tyto další záznamy')->toContain($duplicate)->not->toContain($this->busy.'"')
+        ->and($text)->not->toContain('zase nabízí');
+    $alone = ($this->say)([($this->cancelCall)($duplicate)], 'Doktor odpadl úplně.');
+    expect(ReplyTurns::results($alone)[0][0])->not->toContain('dál blokují');
+});
+
+it('výpis záznamů má strop a řekne celkový počet', function () {
+    for ($i = 0; $i < ListCalendarEntriesTool::MAX_LISTED; $i++) {
+        $this->scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-12 08:00+01,2026-11-12 09:00+01)']);
+    }
+
+    $model = ($this->say)([Reply::withToolCall(ListCalendarEntriesTool::NAME, ['from' => '2026-11-09', 'to' => '2026-11-20'])]);
+
+    $body = json_decode(ReplyTurns::results($model)[0][0], true, flags: JSON_THROW_ON_ERROR)['body'];
+    expect($body['total'])->toBe(ListCalendarEntriesTool::MAX_LISTED + 2)
+        ->and($body['entries'])->toHaveCount(ListCalendarEntriesTool::MAX_LISTED)
+        ->and($body['note'])->toContain('prvních 50 nejbližších');
 });

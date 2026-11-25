@@ -20,6 +20,8 @@ use App\Domain\Assistant\Tools\TradesmanCalendar;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\Actions\CancelCalendarEntry;
 use App\Domain\Calendar\Entries\CalendarEntryKind;
+use App\Support\Time\TimeRange;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
 
@@ -94,11 +96,35 @@ final readonly class CancelCalendarEntryTool implements TurnTool
         }
 
         return ToolOutcome::fromAction($result, match ($result->data['outcome'] ?? null) {
-            CalendarEntryKind::CANCELLED => 'Záznam je zrušený a ten čas se zákazníkům zase nabízí. '
-                .'Řekni řemeslníkovi, co jsi zrušila. Pokud měl čas změnit, zapiš nový přes '.RecordBusyTimeTool::NAME.' nebo '.RecordAbsenceTool::NAME.'.',
+            CalendarEntryKind::CANCELLED => 'Záznam je zrušený a ten čas už neblokuje. Řekni řemeslníkovi, co jsi zrušila, ale neslibuj, že se čas zákazníkům nabízí: '
+                .'blokovat ho mohou ještě jiné záznamy, pracovní doba nebo termíny. '
+                .'Pokud měl čas změnit, zapiš nový přes '.RecordBusyTimeTool::NAME.' nebo '.RecordAbsenceTool::NAME.'.'
+                .$this->stillBlocking($run, $id, $result->data),
             CalendarEntryKind::ALREADY_CANCELLED => 'Záznam už byl zrušený, nic se nezměnilo.',
             CalendarEntryKind::EXTERNAL => self::EXTERNAL,
             default => self::UNKNOWN,
         });
+    }
+
+    /**
+     * Další záznamy, které ten samý čas dál blokují (#313 dovoluje překrývající se záznamy): model je dostane, ať
+     * řemeslníkovi řekne pravdu. Prázdné, když žádný není.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function stillBlocking(ToolRun $run, string $cancelledId, array $data): string
+    {
+        $unix = fn (string $key): int => is_int($data[$key] ?? null) ? $data[$key] : 0;
+        $timezone = TradesmanCalendar::timezone($run);
+        $others = ListCalendarEntriesTool::entriesIn(
+            $run, TradesmanCalendar::worker($run), new TimeRange(CarbonImmutable::createFromTimestampUTC($unix('starts_unix')), CarbonImmutable::createFromTimestampUTC($unix('ends_unix'))), $timezone,
+        );
+        $others = array_values(array_filter($others ?? [], fn (array $entry) => $entry['id'] !== $cancelledId));
+        if ($others === []) {
+            return '';
+        }
+
+        return ' Ten čas ale dál blokují tyto další záznamy, řekni to řemeslníkovi: '
+            .json_encode(array_slice($others, 0, ListCalendarEntriesTool::MAX_LISTED), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
 }

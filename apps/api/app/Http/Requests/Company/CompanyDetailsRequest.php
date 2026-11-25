@@ -35,7 +35,8 @@ final class CompanyDetailsRequest extends FormRequest
             'address.country' => ['nullable', 'string', 'regex:'.BusinessAddress::COUNTRY_PATTERN],
             // Údaj o zápisu v rejstříku, jak se tiskne u dodavatele na dokladu; konce řádků se uloží jako mezery.
             // Delší by na dokladu zabral několik řádků a mohl by ho posunout na další stranu.
-            'registry_entry' => ['nullable', 'string', 'max:'.CompanyDetails::REGISTRY_ENTRY_MAX],
+            // Posílá se vždy, bez údaje jako null: údaje se nahrazují celé a vynechané pole by údaj potichu smazalo.
+            'registry_entry' => ['present', 'nullable', 'string', 'max:'.CompanyDetails::REGISTRY_ENTRY_MAX],
             'version' => ['required', 'integer', 'min:1'],
         ];
     }

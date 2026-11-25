@@ -20,7 +20,7 @@ it('firma A s ID firmy B dostane 404 a údaje B se nezmění', function () {
     $this->withToken($token)->getJson("/api/companies/{$foreign->id}/details")->assertNotFound();
     CompanyDetailsApi::search($this, $token, $foreign->id, ['name' => 'Jan'])->assertNotFound();
     $this->withToken($token)->putJson("/api/companies/{$foreign->id}/details/from-register", ['ico' => Businesses::PRAGUE, 'version' => 1], IdempotencyKey::header())->assertNotFound();
-    $this->withToken($token)->putJson("/api/companies/{$foreign->id}/details", ['name' => 'Cizí', 'vat_payer' => false, 'version' => 1], IdempotencyKey::header())->assertNotFound();
+    $this->withToken($token)->putJson("/api/companies/{$foreign->id}/details", ['name' => 'Cizí', 'vat_payer' => false, 'registry_entry' => null, 'version' => 1], IdempotencyKey::header())->assertNotFound();
 
     $after = CompanyContext::run($foreign->id, fn () => Company::query()->findOrFail($foreign->id));
     expect([$after->name, $after->ico, $after->details_source, $after->version])->toBe(['Hájek podlahy', null, null, $foreign->version]);
@@ -64,7 +64,7 @@ it('člen firmy údaje čte a hledá v registru, potvrdit je smí jen vlastník'
     $this->withToken($memberToken)->putJson("/api/companies/{$company}/details/from-register", ['ico' => Businesses::PRAGUE, 'version' => 1], IdempotencyKey::header())
         ->assertStatus(422)->assertJsonPath('code', 'owner_required');
     expect($lookups)->toBe(0);
-    $this->withToken($memberToken)->putJson("/api/companies/{$company}/details", ['name' => 'Člen', 'vat_payer' => false, 'version' => 1], IdempotencyKey::header())
+    $this->withToken($memberToken)->putJson("/api/companies/{$company}/details", ['name' => 'Člen', 'vat_payer' => false, 'registry_entry' => null, 'version' => 1], IdempotencyKey::header())
         ->assertStatus(422)->assertJsonPath('code', 'owner_required');
     expect(CompanyDetailsApi::events($company))->toBe([]);
 });

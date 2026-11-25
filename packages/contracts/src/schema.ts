@@ -1349,8 +1349,9 @@ export interface components {
             /**
              * @description Údaj o zápisu v rejstříku, jak se tiskne u dodavatele na dokladu; konce řádků se uloží jako mezery.
              *     Delší by na dokladu zabral několik řádků a mohl by ho posunout na další stranu.
+             *     Posílá se vždy, bez údaje jako null: údaje se nahrazují celé a vynechané pole by údaj potichu smazalo.
              */
-            registry_entry?: string | null;
+            registry_entry: string | null;
             version: number;
         };
         /** CompanyDetailsResource */

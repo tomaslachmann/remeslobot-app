@@ -11,6 +11,7 @@ use App\Domain\Crystallization\Values\Person\PersonValue;
 use App\Domain\Crystallization\Values\Price\PriceValue;
 use App\Domain\Crystallization\Values\ValueKinds;
 use App\Domain\Dictation\Dictation;
+use App\Domain\Dictation\Preview\PricedLine;
 use App\Domain\Dictation\Preview\Totals;
 use App\Domain\Dictation\Preview\TotalsPreview;
 use App\Domain\Documents\Totals\ComputedTotals;
@@ -70,6 +71,7 @@ final readonly class DocumentContent
         if (! $preview->complete() || $preview->rows === []) {
             throw new Rejection('document_incomplete', 'Doklad nejde vystavit, dokud nejde spočítat každý řádek.', ['unknown_rows' => $preview->unknownRows]);
         }
+        self::assertNoEstimatedVat($preview);
         $lines = [];
 
         foreach ($preview->pricedLines as $index => $priced) {
@@ -95,6 +97,22 @@ final readonly class DocumentContent
         }
 
         return $lines === [] ? throw new Rejection('document_incomplete', 'Doklad potřebuje položky.') : new self($lines, $preview->totals, $preview->priceBasis, $taxableDate, $payment);
+    }
+
+    /**
+     * Sazbu, kterou náhled jen odhadl (výchozí sazba firmy u volné položky plátce), doklad nepřevezme: řádek je
+     * neúplný jako dřív (zakladatel 25. 11. 2026: „Zeptat se na sazbu (Doporučeno)“).
+     * TODO(#1485): Bára se na sazbu takového řádku doptá; do té doby vystavení odmítne.
+     *
+     * @throws Rejection `document_incomplete`
+     */
+    private static function assertNoEstimatedVat(TotalsPreview $preview): void
+    {
+        $estimated = array_keys(array_filter($preview->pricedLines, fn (PricedLine $priced) => $priced->vatEstimated));
+
+        if ($estimated !== []) {
+            throw new Rejection('document_incomplete', 'Doklad nejde vystavit, dokud u každého řádku není jasná sazba DPH.', ['unknown_rows' => array_map(fn (int $index) => $preview->rows[$index], $estimated)]);
+        }
     }
 
     /**

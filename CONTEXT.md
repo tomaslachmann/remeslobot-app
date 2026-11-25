@@ -116,6 +116,11 @@ _Avoid_: profil firmy, fakturační údaje
 _Kód_: BankAccount
 _Avoid_: účet (bez přívlastku je to účet člověka v aplikaci), bankovní spojení
 
+**Údaj o zápisu v rejstříku**:
+Hotová věta o zápisu firmy v rejstříku, jak se tiskne u dodavatele na dokladu (§ 435 OZ): u OSVČ zápis v živnostenském rejstříku, u firmy spisová značka. Patří k údajům firmy; zdrojem je registr firem, nebo ji řemeslník napíše sám. Na doklad jde jen ze snímku dodavatele při vystavení, takže pozdější změna u firmy vystavený doklad nezmění. Když chybí, doklad se vystaví bez ní.
+_Kód_: registry_entry
+_Avoid_: rejstřík (bez upřesnění), spisová značka (je jen jedním druhem údaje)
+
 **Ekonomická činnost z registru**:
 Činnost evidovaná u ekonomického subjektu podle klasifikace CZ-NACE. Firma jich může mít více. Není to obor řemeslníka, který se zjišťuje při seznámení, ani údaj o živnostenském oprávnění.
 _Kód_: EconomicActivity
@@ -451,6 +456,10 @@ _Kód_: ReverseCharge
 **Režim DPH**:
 Jak se u položky zachází s DPH: běžně sazbou, přenesená daňová povinnost podle § 92e, osvobozené plnění, nebo neplátce. V posledních třech řemeslník DPH neúčtuje.
 _Kód_: VatMode (`standard`, `reverse_charge_92e`, `exempt`, `non_payer`)
+
+**Výchozí sazba DPH**:
+Sazba položky, u které ji nikdo neřekl: plátce má základní sazbu, neplátce žádnou (zakladatel 17. 11. 2026). Dostane ji nová položka ceníku, dokud ji řemeslník nepotvrdí, a volná položka v náhledu částek. U volné položky je to jen odhad: náhled s ní počítá, doklad ji nepřevezme a vystavení čeká, dokud sazba není jasná (zakladatel 25. 11. 2026).
+_Kód_: DefaultVatCode, PricedLine::$vatEstimated
 
 **Základ ceny**:
 Jestli ceny položek dokladu jsou bez DPH (výpočet zdola), nebo s DPH (výpočet shora podle § 37 ZDPH). Cena s DPH se při zadání nepřevádí na cenu bez DPH. Jeden základ ceny má i firma pro svůj ceník; položka ceníku vlastní nemá.

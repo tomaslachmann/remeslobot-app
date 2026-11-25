@@ -219,3 +219,57 @@ it('adresa strany: obec bez ulic s číslem domu, zahraniční stát a PSČ beze
     'Slovensko' => [['street' => 'Hlavná', 'building_number' => '5', 'city' => 'Bratislava', 'postal_code' => '81101', 'country' => 'SK'], ['Hlavná 5', '81101 Bratislava', 'Slovensko', null, null]],
     'bez adresy' => [[], ['', '', null, null, null]],
 ]);
+
+/*
+ * Údaj o zápisu v rejstříku u dodavatele (#1454): hotová věta z údajů firmy jde při vystavení do snímku a tisk ji
+ * bere jen odtud. Chybí-li, doklad se vystaví a vytiskne bez ní.
+ *
+ * | Situace | Na dokladu u dodavatele |
+ * |---|---|
+ * | OSVČ se zápisem v živnostenském rejstříku | věta o zápisu |
+ * | firma se spisovou značkou | spisová značka |
+ * | údaj chybí (i jen mezery) | nic, doklad se vystaví |
+ * | firma údaj po vystavení změní nebo smaže | tisk beze změny, údaj ze snímku |
+ * | starý snímek bez údaje | nic |
+ */
+
+/** Vystavený doklad neplátce firmy s údajem o zápisu v rejstříku `$entry`. */
+function printedWithRegistryEntry(?string $entry): array
+{
+    $company = GoldenDocuments::company(false);
+    CompanyActions::run($company, new RunStatement('update companies set registry_entry = ? where id = ?', [$entry, $company->id]));
+
+    return [$company, GoldenDocuments::issue($company, DocumentDrafts::create($company), GoldenTotals::all()['non-payer']['input'])];
+}
+
+it('údaj o zápisu v rejstříku jde při vystavení do snímku dodavatele a na doklad', function (?string $entry, ?string $printedEntry) {
+    [$company, $document] = printedWithRegistryEntry($entry);
+
+    expect($document->supplier_snapshot)->toHaveKey('registry_entry', $entry)
+        ->and(printed($company, $document)['supplier']['registry'])->toBe($printedEntry);
+})->with([
+    'OSVČ v živnostenském rejstříku' => ['Fyzická osoba zapsaná v živnostenském rejstříku, ÚMČ Praha 6', 'Fyzická osoba zapsaná v živnostenském rejstříku, ÚMČ Praha 6'],
+    'firma se spisovou značkou' => ['Zapsáno v obchodním rejstříku, sp. zn. C 123456/MSPH', 'Zapsáno v obchodním rejstříku, sp. zn. C 123456/MSPH'],
+    'údaj chybí' => [null, null],
+    'jen mezery' => ["  \u{00A0}", null],
+]);
+
+it('pozdější změna nebo smazání údaje o zápisu u firmy tisk vystaveného dokladu nezmění', function (?string $later) {
+    [$company, $document] = printedWithRegistryEntry('Zapsáno v obchodním rejstříku, sp. zn. C 123456/MSPH');
+    $before = printed($company, $document);
+
+    CompanyActions::run($company, new RunStatement('update companies set registry_entry = ? where id = ?', [$later, $company->id]));
+    $after = printed($company, DocumentDrafts::load($company, $document->id));
+
+    expect($after)->toBe($before)
+        ->and($after['supplier']['registry'])->toBe('Zapsáno v obchodním rejstříku, sp. zn. C 123456/MSPH');
+})->with(['jiný údaj' => 'Zapsáno v obchodním rejstříku, sp. zn. B 1/KSBR', 'smazaný údaj' => null]);
+
+it('starý snímek dodavatele bez údaje o zápisu se tiskne bez něj', function () {
+    [$company, $document] = printedWithRegistryEntry('Fyzická osoba zapsaná v živnostenském rejstříku, ÚMČ Praha 6');
+    $snapshot = $document->supplier_snapshot;
+    unset($snapshot['registry_entry']);
+    $document->supplier_snapshot = $snapshot;
+
+    expect(printed($company, $document)['supplier']['registry'])->toBeNull();
+});

@@ -19,6 +19,9 @@ final class AresSubject
     /** Aktivní registrace plátce DPH i skupiny DPH (číselník ARES StavZdroje). */
     private const string ACTIVE = 'AKTIVNI';
 
+    /** Datový zdroj veřejného rejstříku (číselník ARES DatovyZdroj). */
+    private const string PUBLIC_REGISTER = 'vr';
+
     /**
      * Subjekt, nebo null, když v odpovědi chybí IČO nebo obchodní jméno (třeba subjekt bez
      * přiděleného IČO), případně IČO nemá platný tvar.
@@ -44,6 +47,7 @@ final class AresSubject
         // odmítne akce (plátce bez DIČ).
         $group = self::string($registrations, 'stavZdrojeSkDph') === self::ACTIVE;
         $legalForm = self::legalForm($subject);
+        $publicRegister = self::string($registrations, 'stavZdrojeVr') === self::ACTIVE;
 
         return new RegisteredBusiness(
             ico: $ico,
@@ -56,7 +60,28 @@ final class AresSubject
             ceasedOn: self::string($subject, 'datumZaniku'),
             legalFormName: AresCatalog::legalForm($legalForm),
             economicActivities: AresCatalog::activities($subject['czNace'] ?? null),
+            // Značka jen při aktivním zápisu ve veřejném rejstříku: vymazaný subjekt může mít v `dalsiUdaje` starou (review #1489 S1).
+            fileNumber: $publicRegister ? self::fileNumber($subject) : null,
+            inTradeRegisterOnly: self::string($registrations, 'stavZdrojeRzp') === self::ACTIVE && ! $publicRegister,
         );
+    }
+
+    /**
+     * Spisová značka ve veřejném rejstříku z `dalsiUdaje` (zdroj `vr`), jak ji ARES dává; bez ní null.
+     *
+     * @param  array<mixed>  $subject
+     */
+    private static function fileNumber(array $subject): ?string
+    {
+        $details = $subject['dalsiUdaje'] ?? null;
+        foreach (is_array($details) ? $details : [] as $detail) {
+            $number = is_array($detail) && self::string($detail, 'datovyZdroj') === self::PUBLIC_REGISTER ? self::string($detail, 'spisovaZnacka') : null;
+            if ($number !== null) {
+                return $number;
+            }
+        }
+
+        return null;
     }
 
     /**

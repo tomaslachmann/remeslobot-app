@@ -59,6 +59,9 @@ function approvedActionClasses(): array
         'App\Domain\Assistant\Modes\Watcher\Cues\Actions\TakeCues' => $free,
         'App\Domain\Assistant\Modes\Watcher\Cues\Actions\WakeCue' => $free,
         'App\Domain\Assistant\Modes\Watcher\Decisions\Actions\RecordDecision' => $free,
+        // Obsazeno z věty (#313): vlastní čas řemeslníka bez dopadu ven; zákazník obsazení nezapisuje.
+        'App\Domain\Calendar\Actions\RecordAbsence' => $people,
+        'App\Domain\Calendar\Actions\RecordBusyTime' => $people,
         'App\Domain\Calendar\Actions\SetCalendarSettings' => $settings,
         'App\Domain\Calendar\Actions\SetMemberWorkingHours' => $settings,
         'App\Domain\Company\Actions\AcceptMembership' => $always,

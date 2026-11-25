@@ -1,0 +1,110 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Documents\Pdf\Fake\FakeRenderer;
+use App\Domain\Documents\Rendering\RenderDocumentPdf;
+use App\Domain\Files\Files;
+use App\Domain\Files\Internal\Jobs\ScanFileObject;
+use App\Domain\Files\ScanStatus;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Tests\Support\ApiContract;
+use Tests\Support\BusinessRegister\CompanyDetailsApi;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Files\FileFixtures;
+
+uses(CleanDatabase::class);
+
+/*
+ * Čtení PDF vystaveného dokladu v aplikaci (tabulka testů #1453). Render je fake (phpunit.xml) a běží jobem
+ * z konzumenta `document.issued` (#1452); čtení samo nic nerenderuje.
+ */
+
+beforeEach(function () {
+    Queue::fake([RenderDocumentPdf::class, ScanFileObject::class]);
+    ['token' => $this->token, 'company' => $this->companyId] = CompanyDetailsApi::owner($this);
+    $this->company = Companies::find($this->companyId);
+    $this->fake = app(FakeRenderer::class);
+    $this->path = '/companies/{company}/documents/{document}/pdf';
+    $this->get = fn (string $document, ?string $company = null, ?string $token = null): TestResponse => $this->withToken($token ?? $this->token)
+        ->withHeader('Accept', 'application/json')->get("/api/companies/".($company ?? $this->companyId)."/documents/{$document}/pdf");
+    $this->render = function (): void {
+        test()->artisan('events:work', ['--once' => true])->assertSuccessful();
+        foreach (Queue::pushed(RenderDocumentPdf::class) as $job) {
+            app()->call([$job, 'handle']);
+        }
+    };
+    $this->notFound = function (TestResponse $response): void {
+        $response->assertNotFound();
+        ApiContract::matches($response, 'get', $this->path);
+    };
+});
+
+it('hotový zkontrolovaný soubor: application/pdf, uložené bajty a při čtení se nic nerenderuje', function () {
+    $id = DocumentDrafts::issuedWithLine($this->company);
+    ($this->render)();
+    $rendered = count($this->fake->rendered);
+
+    $response = ($this->get)($id);
+
+    $response->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeader('X-Content-Type-Options', 'nosniff');
+    $stored = CompanyContext::run($this->companyId, fn () => DB::table('document_renders')->where('document_id', $id)->value('sha256'));
+    expect($response->streamedContent())->toStartWith('%PDF-')
+        ->and(hash('sha256', $response->streamedContent()))->toBe($stored)
+        ->and($this->fake->rendered)->toHaveCount($rendered);
+});
+
+it('před renderem je 404 a čtení PDF nevyrenderuje', function () {
+    $id = DocumentDrafts::issuedWithLine($this->company);
+
+    ($this->notFound)(($this->get)($id));
+    expect($this->fake->rendered)->toBe([])
+        ->and(CompanyContext::run($this->companyId, fn () => DB::table('document_renders')->count()))->toBe(0);
+});
+
+it('před kontrolou virů je 404, po čisté kontrole PDF jde přečíst', function () {
+    $id = DocumentDrafts::issuedWithLine($this->company);
+    // Render z jobu je důvěryhodný a čistý hned; nezkontrolovaný soubor v renderu tu vznikne zápisem mimo aplikaci.
+    $pdf = "%PDF-1.7\nnezkontrolovaný render";
+    $fileId = app(Files::class)->storeIncoming(Actor::system($this->companyId), FileFixtures::stream($pdf), 'document', $id, 'document');
+    DB::connection(Connections::OWNER)->table('document_renders')->insert([
+        'id' => (string) Str::uuid7(), 'company_id' => $this->companyId, 'document_id' => $id, 'file_id' => $fileId,
+        'sha256' => hash('sha256', $pdf), 'template_version' => str_repeat('a', 64), 'renderer_version' => 'fake', 'rendered_at' => now(),
+    ]);
+
+    ($this->notFound)(($this->get)($id));
+
+    app(Files::class)->recordScan(Actor::system($this->companyId), $fileId, ScanStatus::Clean);
+    expect(($this->get)($id)->assertOk()->streamedContent())->toBe($pdf);
+});
+
+it('koncept a neexistující doklad jsou 404', function () {
+    $draft = DocumentDrafts::create($this->company);
+    ($this->render)();
+
+    ($this->notFound)(($this->get)($draft));
+    ($this->notFound)(($this->get)((string) Str::uuid7()));
+});
+
+it('cizí firma: doklad jiné firmy je pro jejího uživatele 404 a do cizí firmy se nedostane', function () {
+    $id = DocumentDrafts::issuedWithLine($this->company);
+    ($this->render)();
+    ['token' => $otherToken, 'company' => $otherCompany] = CompanyDetailsApi::owner($this);
+
+    ($this->notFound)(($this->get)($id, $otherCompany, $otherToken));
+    expect(($this->get)($id, $this->companyId, $otherToken)->status())->toBeIn([403, 404])
+        ->and(($this->get)($id)->status())->toBe(200);
+});
+
+it('kontrakt: PDF je binární application/pdf, nenalezené 404', function () {
+    $operation = json_decode((string) file_get_contents(base_path('../../packages/contracts/openapi.json')), true)['paths']['/companies/{company}/documents/{document}/pdf']['get'];
+
+    expect($operation['responses']['200']['content']['application/pdf']['schema'])->toBe(['type' => 'string', 'format' => 'binary'])
+        ->and($operation['responses'])->toHaveKey('404');
+});

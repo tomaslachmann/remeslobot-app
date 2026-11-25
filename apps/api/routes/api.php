@@ -11,6 +11,7 @@ use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\Contacts\ContactController;
 use App\Http\Controllers\Conversation\ConversationController;
 use App\Http\Controllers\DeviceController;
+use App\Http\Controllers\Documents\DocumentPdfController;
 use App\Http\Controllers\Dictation\DictationController;
 use App\Http\Controllers\Drawer\DrawerAgreementsController;
 use App\Http\Controllers\Drawer\DrawerController;
@@ -129,6 +130,9 @@ Route::middleware('user')->group(function () {
             ->middleware('idempotent')->name('companies.proposals.answer');
         Route::post('/companies/{company}/proposals/{proposal}/confirm-cancel', [ProposalController::class, 'confirmCancel'])->whereUuid(['company', 'proposal'])
             ->middleware('idempotent')->name('companies.proposals.confirm-cancel');
+        // PDF vystaveného dokladu (#1453): uložený soubor z renderu po vystavení.
+        Route::get('/companies/{company}/documents/{document}/pdf', DocumentPdfController::class)->whereUuid(['company', 'document'])
+            ->name('companies.documents.pdf');
         // Diktát (#268): začátek; okna a konec jsou níž mimo transakci.
         Route::post('/companies/{company}/dictations', [DictationController::class, 'start'])->whereUuid('company')
             ->middleware('idempotent')->name('companies.dictations.start');

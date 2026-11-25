@@ -24,6 +24,9 @@ use Symfony\Component\Process\Process;
  */
 final class TypstRenderer implements PdfRenderer
 {
+    /** Výstup `typst --version`, zjištěný jednou za proces. */
+    private ?string $version = null;
+
     public function __construct(private readonly Filesystem $files) {}
 
     public function name(): string
@@ -55,6 +58,23 @@ final class TypstRenderer implements PdfRenderer
         } finally {
             $this->files->deleteDirectory($root);
         }
+    }
+
+    /** „typst 0.15.1 (…)“ z binárky, kterou render volá. */
+    public function version(): string
+    {
+        if ($this->version === null) {
+            $process = new Process([Config::string('documents.pdf.typst.binary'), '--version'], null, self::environment(), timeout: 10);
+            try {
+                $process->run();
+            } catch (ProcessTimedOutException) {
+                throw new RenderFailed('Verze Typstu nejde zjistit.');
+            }
+            $version = trim($process->getOutput());
+            $this->version = $process->isSuccessful() && $version !== '' ? $version : throw new RenderFailed('Verze Typstu nejde zjistit.');
+        }
+
+        return $this->version;
     }
 
     private function compile(string $root, PdfSource $source): string

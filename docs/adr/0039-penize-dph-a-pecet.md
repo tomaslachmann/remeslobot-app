@@ -21,3 +21,9 @@ Stav úhrady se na doklad nezapisuje. Platby se k dokladům přiřazují přes `
 
 - Ověření výpočtu v TS je zastaralé. Golden fixtures i výpočet jsou jen v PHP podle #46 a `docs/fable/system-nad-agentem.md` §6.2.
 - Fixtures záloha a vyúčtování přešly do #502, který navazuje na #46 a #487.
+
+## Dodatek (#1452, 25. 11. 2026)
+
+- PDF se renderuje asynchronně po vystavení: konzument `document.issued` pošle job, ten uloží soubor přes modul Files (subjekt `document`, třída uchování `document`, lhůta podle #487) a zapíše řádek do `document_renders`.
+- `document_renders` drží soubor, otisk PDF (SHA-256), otisk šablony (SHA-256 všech souborů šablony) a verzi Typstu. Doklad má nejvýš jeden render, řádek je pod RLS a trigger ho nedovolí změnit ani smazat.
+- Verze šablony a rendereru se zapisují do `document_renders`, ne na doklad. Tabulka `documents` se kvůli PDF nemění a `template_version` na dokladu z rozhodnutí výše není.

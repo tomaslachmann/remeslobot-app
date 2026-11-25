@@ -4,12 +4,12 @@ namespace App\Domain\Dictation\Preview;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
+use App\Domain\Company\Vat\DefaultVatCode;
 use App\Domain\Crystallization\References\Reference;
 use App\Domain\Crystallization\Values\Item\ItemValue;
 use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\VatModes\NonPayer\NonPayerMode;
 use App\Domain\Documents\VatModes\Standard\StandardMode;
-use App\Domain\Documents\VatRates\DefaultVatCode;
 use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\PriceList\PriceListItem;
 use App\Support\Time\LocalDate;

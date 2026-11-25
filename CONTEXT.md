@@ -452,6 +452,10 @@ _Kód_: ReverseCharge
 Jak se u položky zachází s DPH: běžně sazbou, přenesená daňová povinnost podle § 92e, osvobozené plnění, nebo neplátce. V posledních třech řemeslník DPH neúčtuje.
 _Kód_: VatMode (`standard`, `reverse_charge_92e`, `exempt`, `non_payer`)
 
+**Výchozí sazba DPH**:
+Sazba položky, u které ji nikdo neřekl: plátce má základní sazbu, neplátce žádnou (zakladatel 17. 11. 2026). Dostane ji nová položka ceníku, dokud ji řemeslník nepotvrdí, a volná položka v náhledu částek. U volné položky je to jen odhad: náhled s ní počítá, doklad ji nepřevezme a vystavení čeká, dokud sazba není jasná (zakladatel 25. 11. 2026).
+_Kód_: DefaultVatCode, PricedLine::$vatEstimated
+
 **Základ ceny**:
 Jestli ceny položek dokladu jsou bez DPH (výpočet zdola), nebo s DPH (výpočet shora podle § 37 ZDPH). Cena s DPH se při zadání nepřevádí na cenu bez DPH. Jeden základ ceny má i firma pro svůj ceník; položka ceníku vlastní nemá.
 _Kód_: PriceBasis (`net`, `gross`)

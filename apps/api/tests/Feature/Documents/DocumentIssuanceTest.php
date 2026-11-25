@@ -184,6 +184,20 @@ it('rozpis, který se nezměnil, plátci s cenami s DPH projde a doklad nese zá
         ->and(documentLines($company, $id)[0])->toMatchArray(['vat_code' => 'standard', 'vat_mode' => 'standard', 'vat_rate_bp' => 2100]);
 });
 
+it('volná položka plátce: náhled počítá s odhadem výchozí sazby, vystavení odhad nepřevezme (zakladatel 25. 11. 2026)', function () {
+    $company = Companies::create('Hájek');
+    CompanyActions::run($company, new RunStatement('update companies set vat_payer = true where id = ?', [$company->id]));
+    $id = DocumentDrafts::create($company);
+    $dictation = Issuing::dictation($company, ['r1' => Issuing::freeRow()]);
+
+    // Otisk z náhledu s odhadem vzniknout nemůže, akce nese částku, kterou řemeslník viděl.
+    $result = Issuing::run($company, Issuing::input($company, $id, $dictation, [], 338800));
+
+    expect(Issuing::preview($company, $dictation)->totals)->base->toBe(280000)->vat->toBe(58800)->total->toBe(338800)
+        ->and($result->rejectionCode('none'))->toBe('document_incomplete')
+        ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT);
+});
+
 it('vystavení odmítne diktát pro jiného zákazníka, než má zakázka konceptu', function () {
     $company = Companies::create('Hájek');
     $id = DocumentDrafts::create($company);

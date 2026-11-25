@@ -5,6 +5,7 @@ use App\Domain\Crystallization\Rows\RowSlot;
 use App\Domain\Crystallization\Sentences\Appointment\AppointmentSentence;
 use App\Domain\Crystallization\Sentences\Item\ItemSentence;
 use App\Domain\Dictation\Preview\CompanyPrices;
+use App\Domain\Dictation\Preview\PricedLine;
 use App\Domain\Dictation\Preview\Totals;
 use App\Domain\Dictation\Preview\TotalsPreview;
 use App\Domain\PriceList\Check\PreviewedPrice;
@@ -180,7 +181,12 @@ it('plátce spočítá volnou položku výchozí sazbou firmy, položku z ceník
     ], P::prices([P::item(vatCode: 'reduced')], vatPayer: true));
 
     expect($preview->complete())->toBeTrue()
-        ->and(array_map(fn (array $line) => $line['vat_rate_bp'], $preview->toArray()['lines']))->toBe([2100, 1200]);
+        ->and(array_map(fn (array $line) => $line['vat_rate_bp'], $preview->toArray()['lines']))->toBe([2100, 1200])
+        ->and(array_map(fn (PricedLine $line) => $line->vatEstimated, $preview->pricedLines))->toBe([true, false]);
+});
+
+it('neplátce: volná položka bez sazby není odhad', function () {
+    expect(previewOf(['r1' => ['item' => P::free(), 'quantity' => P::quantity(1), 'price' => P::price(140000)]])->pricedLines[0]->vatEstimated)->toBeFalse();
 });
 
 it('součet mimo rozsah je odmítnutí s kódem', function () {

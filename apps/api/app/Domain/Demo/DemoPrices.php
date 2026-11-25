@@ -6,7 +6,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
-use App\Domain\Documents\VatRates\DefaultVatCode;
+use App\Domain\Company\Vat\DefaultVatCode;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Domain\PriceList\Actions\AddPriceListItem;
 use App\Domain\PriceList\Actions\ConfirmPriceListItem;

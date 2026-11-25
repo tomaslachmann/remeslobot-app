@@ -193,12 +193,13 @@ final readonly class Totals
 
     /**
      * Volná položka cenou řečenou ({@see said()}) a výchozí sazbou firmy ({@see CompanyPrices::$freeItemVatCode}).
+     * Sazbu plátce nikdo neřekl, proto je odhad ({@see PricedLine::$vatEstimated}).
      *
      * @param  array<string, mixed>  $row
      */
     private function spoken(array $row, CompanyPrices $prices): ?PricedLine
     {
-        return $this->said($row, $prices, $prices->freeItemVatCode, null);
+        return $this->said($row, $prices, $prices->freeItemVatCode, null, vatEstimated: $prices->freeItemVatCode !== null);
     }
 
     /**
@@ -209,8 +210,9 @@ final readonly class Totals
      *
      * @param  array<string, mixed>  $row
      * @param  PriceListItem|null  $listed  položka ceníku, když je řádek položka z ceníku
+     * @param  bool  $vatEstimated  sazba `$vatCode` je odhad
      */
-    private function said(array $row, CompanyPrices $prices, ?string $vatCode, ?PriceListItem $listed): ?PricedLine
+    private function said(array $row, CompanyPrices $prices, ?string $vatCode, ?PriceListItem $listed, bool $vatEstimated = false): ?PricedLine
     {
         $amount = self::field($row, 'price', 'amount');
         $relation = self::field($row, 'price', 'relation');
@@ -227,7 +229,7 @@ final readonly class Totals
         $item = self::item($row);
         $unit = self::field($row, 'unit', 'value');
 
-        return $line === null ? null : new PricedLine($line, PriceOrigin::Said, $relation, $listed?->unit_price, item: $listed, saidName: $listed !== null || $item === null ? null : $this->values->rowName($item), saidUnit: is_string($unit) ? $unit : null);
+        return $line === null ? null : new PricedLine($line, PriceOrigin::Said, $relation, $listed?->unit_price, item: $listed, saidName: $listed !== null || $item === null ? null : $this->values->rowName($item), saidUnit: is_string($unit) ? $unit : null, vatEstimated: $vatEstimated);
     }
 
     /**

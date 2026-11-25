@@ -169,25 +169,12 @@ it('zastaralá verze je konflikt 409 a nic nezmění', function () {
     $this->withToken($this->token)->getJson("/api/companies/{$this->company}/details")->assertJsonPath('name', 'Jan Zkušební')->assertJsonPath('version', $version + 1);
 });
 
-it('ruční údaje bez IČO nebo s jiným IČO celé nahradí dřívější z registru i s popisem subjektu', function (?string $ico) {
+it('ruční údaje celé nahradí dřívější z registru', function () {
     $this->register->add(Businesses::prague());
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAGUE, 'version' => 1], IdempotencyKey::header())->assertOk();
 
-    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", ['name' => 'Jan Zkušební', 'ico' => $ico, 'vat_payer' => false, 'registry_entry' => null, 'version' => 2], IdempotencyKey::header())
-        ->assertOk()->assertJson(['ico' => $ico, 'dic' => null, 'vat_payer' => false, 'address' => null, 'source' => 'manual', 'version' => 3, 'legal_form' => null, 'legal_form_name' => null, 'economic_activities' => null]);
-})->with(['bez IČO' => [null], 'jiné IČO' => ['27074358']]);
-
-it('ruční údaje se stejným IČO ponechají právní formu a činnosti z registru', function () {
-    $this->register->add(Businesses::prague());
-    $register = $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAGUE, 'version' => 1], IdempotencyKey::header())->assertOk();
-
-    $manual = $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", ['name' => 'Jan Zkušební', 'ico' => Businesses::PRAGUE, 'vat_payer' => false, 'registry_entry' => null, 'version' => 2], IdempotencyKey::header());
-
-    $manual->assertOk()->assertJson(['name' => 'Jan Zkušební', 'source' => 'manual', 'address' => null]);
-    expect($register->json('legal_form'))->not->toBeNull();
-    foreach (['legal_form', 'legal_form_name', 'economic_activities'] as $field) {
-        expect($manual->json($field))->toBe($register->json($field));
-    }
+    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", ['name' => 'Jan Zkušební', 'vat_payer' => false, 'registry_entry' => null, 'version' => 2], IdempotencyKey::header())
+        ->assertOk()->assertJson(['ico' => null, 'dic' => null, 'vat_payer' => false, 'address' => null, 'source' => 'manual', 'version' => 3, 'legal_form' => null, 'legal_form_name' => null, 'economic_activities' => null]);
 });
 
 it('nepotvrzená firma má údaje bez zdroje a času potvrzení', function () {

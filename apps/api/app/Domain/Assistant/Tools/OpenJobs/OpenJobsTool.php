@@ -21,7 +21,7 @@ use App\Support\Tenancy\CompanyContext;
  * zakázky zákazníka tahu ({@see CustomerJobs}). Od #1197 je kontext tahu nese taky, se zápisem
  * poptávky, ale jen ve stavu ze začátku tahu (ADR 0041, upřesnění #1197; dřív „Zakázky jen
  * nástrojem“, 4. 11. 2026). Podle nich model posoudí, ke které zakázce žádost patří (G5), a jejich
- * `id` pošle `get_job_status` a `hold_appointment`.
+ * `id` pošle `get_job_details` a `hold_appointment`.
  *
  * Zákazník je vždy zákazník místnosti tahu, nikdy argument modelu; nástroj žádný argument nemá.
  * Čte pod RLS firmy tahu, místnost bez člověka dá prázdný seznam. Třída rizika je čtení (značka

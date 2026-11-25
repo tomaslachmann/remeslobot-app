@@ -9,7 +9,7 @@ use Illuminate\Support\Collection;
 
 /**
  * Zakázky zákazníka tahu pro model (#345 G5, část 4c): jediný tvar zakázky (`id`, `title`,
- * `status`, `has_address`) pro čtecí nástroje subjektu `list_open_jobs` a `get_job_status`, aby
+ * `status`, `has_address`) pro čtecí nástroje subjektu `list_open_jobs` a `get_job_details`, aby
  * model viděl zakázku v obou stejně a `id` mohl poslat dalšímu nástroji. Stejný tvar nese od #1197 i kontext
  * tahu (vrstva 5) se zápisem poptávky ({@see OpenJobBriefs}). Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
  *

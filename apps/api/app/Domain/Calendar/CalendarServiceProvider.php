@@ -2,6 +2,7 @@
 
 namespace App\Domain\Calendar;
 
+use App\Domain\Calendar\Events\AbsenceRecorded;
 use App\Domain\Calendar\Events\BusyTimeRecorded;
 use App\Domain\Calendar\Events\CalendarSettingsChanged;
 use App\Domain\Calendar\Events\MemberWorkingHoursChanged;
@@ -21,7 +22,7 @@ final class CalendarServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->tag([CalendarSettingsChanged::class, MemberWorkingHoursChanged::class, BusyTimeRecorded::class], EventsServiceProvider::TYPES);
+        $this->app->tag([CalendarSettingsChanged::class, MemberWorkingHoursChanged::class, BusyTimeRecorded::class, AbsenceRecorded::class], EventsServiceProvider::TYPES);
         $this->app->bind(BusyTimeSource::class, StoredBusyTimes::class);
         $this->app->bind(AbsenceSource::class, StoredAbsences::class);
     }

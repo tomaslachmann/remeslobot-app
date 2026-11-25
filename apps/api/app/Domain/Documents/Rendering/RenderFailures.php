@@ -5,12 +5,13 @@ namespace App\Domain\Documents\Rendering;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Documents\Actions\RecordDocumentRenderFailure;
+use App\Domain\Documents\Pdf\RenderFailed;
+use App\Domain\Files\FileRejected;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Job\JobSubject;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
 
@@ -27,7 +28,7 @@ final readonly class RenderFailures
 
     public function record(string $companyId, string $documentId, int $attempts, ?Throwable $exception): void
     {
-        $kind = $exception === null ? 'unknown' : Str::snake(class_basename($exception));
+        $kind = self::kind($exception);
         Log::error('PDF vystaveného dokladu nevzniklo ani po všech pokusech.', [
             'company_id' => $companyId, 'document_id' => $documentId, 'attempts' => $attempts, 'exception' => $exception === null ? null : $exception::class,
         ]);
@@ -41,5 +42,19 @@ final readonly class RenderFailures
         if (! $result->ok()) {
             throw new RuntimeException("Oznámení o chybějícím PDF dokladu nejde založit: {$result->reason}");
         }
+    }
+
+    /**
+     * Druh výjimky pro událost: pevný kód ve tvaru schématu (`Field::code`), nikdy z názvu třídy ani textu
+     * výjimky. Celá třída je jen v logu aplikace.
+     */
+    public static function kind(?Throwable $exception): string
+    {
+        return match (true) {
+            $exception === null => 'unknown',
+            $exception instanceof RenderFailed => 'render_failed',
+            $exception instanceof FileRejected => 'file_rejected',
+            default => 'other',
+        };
     }
 }

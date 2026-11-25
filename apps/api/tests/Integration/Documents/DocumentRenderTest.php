@@ -24,6 +24,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use RuntimeException;
+use Tests\Support\AppProcess;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Documents\DocumentDrafts;
@@ -281,6 +283,52 @@ it('pokusy došly: chyba do logu, jedna událost selhání a jedno oznámení u 
     ($this->handle)($doneJob);
     $doneJob->failed(null);
     expect($notices())->toHaveCount(1)->and($failures())->toHaveCount(1)->and($done)->not->toBe($id);
+});
+
+it('selhání renderu je na doklad nejvýš jedno: druhé provedení akce ani souběžná selhání druhou událost nezapíšou', function () {
+    $id = DocumentDrafts::issuedWithLine($this->company);
+    $failures = fn () => CompanyContext::run($this->company->id, fn () => DB::table('domain_events')->where('type', 'document.pdf_render_failed')->count());
+    $record = fn (int $attempts) => app(Actions::class)->run(Actor::system($this->company->id), new RecordDocumentRenderFailure($id, $attempts, 'render_failed'));
+
+    expect($record(3)->ok())->toBeTrue()->and($record(4)->data['job_id'])->toBe(DocumentDrafts::load($this->company, $id)->job_id)
+        ->and($failures())->toBe(1);
+
+    // Souběh: druhé spojení drží zámek dokladu, dokud na něj oba procesy nečekají (vzor `PaymentConcurrencyTest`).
+    $other = DocumentDrafts::issuedWithLine($this->company);
+    $script = <<<'PHP'
+        Illuminate\Support\Facades\DB::statement("set application_name = 'render_failure_race'");
+        $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::system($argv[1]), new App\Domain\Documents\Actions\RecordDocumentRenderFailure($argv[2], 3, 'render_failed'));
+        echo $result->ok() ? 'ok' : $result->rejectionCode('rejected');
+        PHP;
+    $owner = DB::connection(Connections::OWNER);
+    $owner->beginTransaction();
+    $processes = [];
+    try {
+        $owner->select('select id from documents where id = ? for update', [$other]);
+        $processes = [AppProcess::start($script, [$this->company->id, $other]), AppProcess::start($script, [$this->company->id, $other])];
+        AppProcess::waitUntilBlocked('render_failure_race', 2, $processes);
+    } finally {
+        $owner->rollBack();
+    }
+    foreach ($processes as $process) {
+        $process->wait();
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process))->and($process->getOutput())->toBe('ok');
+    }
+
+    expect(CompanyContext::run($this->company->id, fn () => DB::table('domain_events')->where('type', 'document.pdf_render_failed')->where('aggregate_id', $other)->count()))->toBe(1);
+});
+
+it('neznámá výjimka je v události jako other a oznámení vznikne', function () {
+    $id = DocumentDrafts::issuedWithLine($this->company);
+    $exception = new class('dlouhý název třídy s daty dokladu') extends RuntimeException {};
+
+    ($this->pushed)()[0]->failed($exception);
+
+    $payload = CompanyContext::run($this->company->id, fn () => json_decode((string) DB::table('domain_events')->where('type', 'document.pdf_render_failed')->value('payload'), true));
+    expect($payload['exception'])->toBe('other')
+        ->and(RenderFailures::kind(FileRejected::tooLarge()))->toBe('file_rejected')
+        ->and(RenderFailures::kind(null))->toBe('unknown')
+        ->and(CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('type', 'notice')->where('subject_id', DocumentDrafts::load($this->company, $id)->job_id)->count()))->toBe(1);
 });
 
 it('selhání renderu zapíše jen systém', function () {

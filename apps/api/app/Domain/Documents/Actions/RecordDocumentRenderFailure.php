@@ -6,10 +6,13 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
+use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Events\DocumentPdfRenderFailed;
+use App\Domain\Documents\Rendering\RenderFailures;
+use App\Domain\Events\EventLog;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -19,7 +22,7 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class RecordDocumentRenderFailure implements Action, ConcernsNoCustomer, ConfirmUntilGranted
 {
-    /** @param  string  $exception  druh výjimky bez textu (`render_failed`) */
+    /** @param  string  $exception  druh výjimky bez textu ({@see RenderFailures::kind()}) */
     public function __construct(public string $documentId, public int $attempts, public string $exception) {}
 
     /** @throws Rejection */
@@ -28,12 +31,12 @@ final readonly class RecordDocumentRenderFailure implements Action, ConcernsNoCu
         if ($context->actor->kind !== ActorKind::System) {
             throw new Rejection('system_required', 'Selhání renderu PDF zapisuje jen systém.');
         }
-        $document = Document::query()->find($this->documentId);
-        if (! $document instanceof Document || DB::table('document_renders')->where('document_id', $document->id)->exists()) {
-            return ['document_id' => $this->documentId, 'job_id' => null];
+        // Zámek dokladu seřadí souběžná selhání (přehraný konzument, `queue:retry`): událost je na doklad nejvýš jedna.
+        $document = LockedAggregate::find(Document::class, $this->documentId);
+        if (DB::table('document_renders')->where('document_id', $document->id)->exists()) {
+            return ['document_id' => $document->id, 'job_id' => null];
         }
-        $recorded = DB::table('domain_events')->where('aggregate_id', $document->id)->where('type', 'document.pdf_render_failed')->exists();
-        if (! $recorded) {
+        if (app(EventLog::class)->latest(DocumentPdfRenderFailed::class, $document->id) === null) {
             $document->recorded($context, DocumentPdfRenderFailed::class, ['attempts' => $this->attempts, 'exception' => $this->exception]);
         }
 

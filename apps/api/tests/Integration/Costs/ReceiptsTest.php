@@ -369,7 +369,7 @@ it('akce odmítne zastaralou částku a po úspěšném doložení už druhou fo
         CostOrigin::Spoken, null, null, null, null, 123450, 'CZK', null, [], 'cesta',
     ), actor: $actor)->data['cost_id'] ?? null, 'Chybí náklad.');
 
-    $stale = CompanyActions::run($company, new AttachCostReceipt($costId, $first, 210000, 'EUR', 100000, 'CZK', true), actor: $actor);
+    $stale = CompanyActions::run($company, new AttachCostReceipt($costId, $first, 210000, 'EUR', 100000, 'CZK'), actor: $actor);
     expect($stale->data)->toMatchArray(['code' => 'amount_changed'])
         ->and(costRow($company))->toMatchArray(['id' => $costId, 'file_id' => null, 'total' => 123450])
         ->and(CompanyActions::events($company, 'cost.receipt_attached'))->toBe([]);

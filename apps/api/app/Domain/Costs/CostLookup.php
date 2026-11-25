@@ -45,7 +45,7 @@ final class CostLookup
     }
 
     /**
-     * Kandidáti bez snímku. Při výslovném hledání filtruje zakázka, jinak rozhoduje shoda částky a měny nebo předchozí zpráva.
+     * Kandidáti bez snímku. U známé zakázky hledá i náklady jiné částky. Bez zakázky automaticky rozhoduje shoda částky a měny nebo předchozí zpráva.
      *
      * @return list<array{cost_id: string, description: ?string, job_title: ?string, purchased_on: ?string, total: int, currency: string}>
      */
@@ -57,11 +57,9 @@ final class CostLookup
         $query = DB::table('costs')->leftJoin('jobs', 'jobs.id', '=', 'costs.job_id')
             ->where('costs.origin', CostOrigin::Spoken->value)->whereNull('costs.file_id')
             ->whereNotNull('costs.total')->whereNotNull('costs.currency');
-        if ($search) {
-            if ($jobId !== null) {
-                $query->where('costs.job_id', $jobId);
-            }
-        } else {
+        if ($jobId !== null) {
+            $query->where('costs.job_id', $jobId);
+        } elseif (! $search) {
             $previousCosts = $previousInputId === null ? [] : self::fromPreviousInput($actor, $previousInputId, clone $query);
             $query->where(function (Builder $scope) use ($total, $currency, $previousCosts): void {
                 $scope->whereIn('costs.id', $previousCosts);

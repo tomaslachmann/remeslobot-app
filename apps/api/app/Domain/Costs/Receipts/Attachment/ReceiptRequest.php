@@ -9,13 +9,13 @@ final readonly class ReceiptRequest
 
     public const string NEW = 'new';
 
-    public const string KEEP = 'keep';
+    public const string ATTACH = 'attach';
 
     public const string RECEIPT = 'receipt';
 
-    public const array MODES = [self::FIND, self::NEW];
+    public const array MODES = [self::FIND, self::ATTACH, self::NEW];
 
-    public const array AMOUNT_CHOICES = [self::KEEP, self::RECEIPT];
+    public const array AMOUNT_CHOICES = [self::RECEIPT];
 
     public function __construct(
         public string $inputId,

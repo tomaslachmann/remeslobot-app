@@ -33,11 +33,12 @@ final readonly class ReadReceiptTool implements TurnTool
     public const string NAME = 'read_receipt';
 
     /** TODO(#746): text pro model bez evalu; ověřený živým během v #504 B2 (Haiku, účtenka a doptání na zakázku). */
-    private const string DESCRIPTION = 'Přečte fotku z rozhovoru jako samostatnou účtenku, nebo ji doloží k nákladu zadanému dřív. '
-        .'Fotku sama nevidíš. Když řemeslník dokládá dřívější náklad, pošli známé cost_id, nebo použij mode find pro kandidáty bez fotky. '
-        .'Při nejasném cíli se zeptej. Když řemeslník vybere číslo z nabídky, pošli candidate_number. Pošli mode new jen po výslovném potvrzení nového nákladu. '
-        .'Při rozdílu ukaž obě částky. Po výslovné volbě v další zprávě pošli file_id a amount_choice, bez cost_id. Čekající volbu dohledá nástroj. '
-        .'Když řemeslník u samostatné účtenky řekl zakázku, pošli job_id. Zapsané údaje ber z výsledku a nic nedopočítávej.';
+    private const string DESCRIPTION = 'Přečte fotku z rozhovoru jako samostatnou účtenku, nebo ji doloží k dřívějšímu nákladu. '
+        .'Pokud řemeslník říká, že fotkou dokládá dřívější náklad, použij známé cost_id nebo zavolej mode attach s ověřeným job_id, pokud ho znáš. '
+        .'Nástroj připojí fotku k jednoznačnému cíli hned a zachová zapsanou částku. Rozdíl jen oznam. '
+        .'Při výběru čísla z nabídky použij file_id a candidate_number, seznam znovu nehledej. Mode find jen zobrazí kandidáty. Mode new použij po výslovném pokynu k novému zápisu. '
+        .'Pouze na samostatný výslovný pokyn po doložení pošli file_id a amount_choice receipt, aby se použila částka z doložené fotky. '
+        .'Zapsané údaje ber z výsledku a nic nedopočítávej.';
 
     private const string FILE_DESCRIPTION = 'file_id fotky ze vstupu nebo z historie rozhovoru.';
 
@@ -66,8 +67,8 @@ final readonly class ReadReceiptTool implements TurnTool
                 'file_id' => ['type' => 'string', 'description' => self::FILE_DESCRIPTION],
                 'job_id' => ['type' => 'string', 'description' => self::JOB_DESCRIPTION],
                 'cost_id' => ['type' => 'string', 'description' => 'ID známého nákladu z rozhovoru nebo kandidátů. Pošli jen pro doložení.'],
-                'mode' => ['type' => 'string', 'enum' => ReceiptRequest::MODES, 'description' => 'find vypíše kandidáty bez fotky a nic nezapíše. new je výslovný samostatný náklad. Jinak vynech.'],
-                'amount_choice' => ['type' => 'string', 'enum' => ReceiptRequest::AMOUNT_CHOICES, 'description' => 'Jen po výslovné volbě v další zprávě, stačí s file_id: keep ponechá zapsanou částku a měnu, receipt použije částku a měnu z fotky.'],
+                'mode' => ['type' => 'string', 'enum' => ReceiptRequest::MODES, 'description' => 'attach je výslovné doložení k dřívějšímu nákladu, pokud je kandidát jediný. find jen vypíše kandidáty. new je výslovný samostatný náklad.'],
+                'amount_choice' => ['type' => 'string', 'enum' => ReceiptRequest::AMOUNT_CHOICES, 'description' => 'receipt použije částku a měnu z již doložené fotky. Pošli jen na samostatný výslovný pokyn po doložení. Stačí spolu s file_id.'],
                 'candidate_number' => ['type' => 'integer', 'description' => 'Číslo, které řemeslník vybral z předchozí nabídky pro tuto fotku. Pošli s file_id, bez cost_id, mode a amount_choice.'],
             ],
             'required' => ['file_id'],

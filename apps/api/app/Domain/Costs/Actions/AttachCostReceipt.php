@@ -14,7 +14,7 @@ use App\Domain\Files\Files;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
-/** Připojí čistou fotku k existujícímu nákladu z věty. Výslovná volba se váže ke dvojici přečtených částek. */
+/** Připojí čistou fotku k existujícímu nákladu z věty. Rozdíl z dokladu uloží do události a zachová zapsanou částku. */
 final readonly class AttachCostReceipt implements Action, CustomerNever, FreeForUser
 {
     public function __construct(
@@ -24,7 +24,6 @@ final readonly class AttachCostReceipt implements Action, CustomerNever, FreeFor
         public string $receiptCurrency,
         public ?int $expectedTotal = null,
         public ?string $expectedCurrency = null,
-        public bool $useReceiptAmount = false,
     ) {}
 
     /** @throws Rejection|ModelNotFoundException */
@@ -47,18 +46,16 @@ final readonly class AttachCostReceipt implements Action, CustomerNever, FreeFor
         $matches = $cost['total'] === $this->receiptTotal && $cost['currency'] === $this->receiptCurrency;
         $confirmed = $this->expectedTotal === $cost['total'] && $this->expectedCurrency === $cost['currency'];
         if (! $confirmed && (! $matches || $this->expectedTotal !== null || $this->expectedCurrency !== null)) {
-            throw new Rejection('amount_changed', 'Částky vyžadují nové ověření a volbu řemeslníka.');
+            throw new Rejection('amount_changed', 'Zapsaná částka se změnila. Doklad je třeba znovu porovnat.');
         }
 
-        $total = $this->useReceiptAmount ? $this->receiptTotal : $cost['total'];
-        $currency = $this->useReceiptAmount ? $this->receiptCurrency : $cost['currency'];
         DB::table('costs')->where('id', $this->costId)->update([
-            'file_id' => $this->fileId, 'total' => $total, 'currency' => $currency, 'updated_at' => now(),
+            'file_id' => $this->fileId, 'updated_at' => now(),
         ]);
         $context->record(CostReceiptAttached::class, $this->costId, [
             'file_id' => $this->fileId, 'previous_total' => $cost['total'], 'previous_currency' => strtolower($cost['currency']),
             'receipt_total' => $this->receiptTotal, 'receipt_currency' => strtolower($this->receiptCurrency),
-            'total' => $total, 'currency' => strtolower($currency),
+            'total' => $cost['total'], 'currency' => strtolower($cost['currency']),
         ]);
 
         return ['cost_id' => $this->costId, 'already_attached' => false];

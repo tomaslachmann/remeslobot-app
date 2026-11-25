@@ -5,7 +5,7 @@ namespace App\Domain\Costs\Events;
 use App\Domain\Events\EventType;
 use App\Domain\Events\Schema\Field;
 
-/** Doložení nákladu a případná oprava částky v téže události. Bez volného textu a údajů dodavatele. */
+/** Doložení nákladu s přečtenými údaji a zachovanou zapsanou částkou. Bez volného textu a údajů dodavatele. */
 final class CostReceiptAttached implements EventType
 {
     public function name(): string

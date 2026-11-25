@@ -63,9 +63,11 @@ final readonly class Receipts
 
     public const string COST_CHOICE = 'cost_choice';
 
-    public const string AMOUNT_CHOICE = 'amount_choice';
+    public const string AMOUNT_CORRECTED = 'amount_corrected';
 
-    public const string PENDING_AMOUNT_REQUIRED = 'pending_amount_required';
+    public const string AMOUNT_ALREADY_CORRECTED = 'amount_already_corrected';
+
+    public const string RECEIPT_CORRECTION_UNAVAILABLE = 'receipt_correction_unavailable';
 
     public const string PENDING_CANDIDATE_REQUIRED = 'pending_candidate_required';
 
@@ -117,17 +119,13 @@ final readonly class Receipts
             ));
         };
         if ($request->attaches()) {
-            $result = $this->attachment->attach($actor, $company, $fileId, $jobId, $request, $pending, $read);
-
-            return in_array($result['status'], [self::ATTACHED, self::ATTACHMENT_EXISTS], true)
-                ? [...$result, 'cost' => $this->cost($actor, $result['cost_id'] ?? throw new LogicException('Chybí ID doloženého nákladu.'))]
-                : $result;
+            return $this->withCost($actor, $this->attachment->attach($actor, $company, $fileId, $jobId, $request, $pending, $read));
         }
         if ($request->mode === ReceiptRequest::FIND) {
             return $this->attachment->choices($actor, $company, $pending, $request, $jobId, null)
                 ?? throw new LogicException('Hledání musí vrátit výsledek.');
         }
-        if (! $pending->allowsNew($request)) {
+        if ($request->mode !== ReceiptRequest::ATTACH && ! $pending->allowsNew($request)) {
             return ['status' => self::NEW_CHOICE];
         }
         $reading = $read();
@@ -138,8 +136,30 @@ final readonly class Receipts
             return ['status' => self::NOT_A_RECEIPT];
         }
 
-        return $this->attachment->choices($actor, $company, $pending, $request, $jobId, $reading)
-            ?? $this->record($actor, $fileId, $reading, $jobId);
+        $choices = $this->attachment->choices($actor, $company, $pending, $request, $jobId, $reading);
+        if ($request->mode === ReceiptRequest::ATTACH) {
+            $candidates = $choices['candidates'] ?? [];
+            if (count($candidates) !== 1) {
+                return ['status' => self::COST_CHOICE, 'candidates' => $candidates];
+            }
+
+            return $this->withCost($actor, $this->attachment->attach(
+                $actor, $company, $fileId, $jobId ?? $reading->jobId, $request, $pending, fn () => $reading, $candidates[0]['cost_id'],
+            ));
+        }
+
+        return $choices ?? $this->record($actor, $fileId, $reading, $jobId);
+    }
+
+    /**
+     * @param  ReceiptOutcome  $result
+     * @return ReceiptOutcome
+     */
+    private function withCost(Actor $actor, array $result): array
+    {
+        return in_array($result['status'], [self::ATTACHED, self::ATTACHMENT_EXISTS, self::AMOUNT_CORRECTED, self::AMOUNT_ALREADY_CORRECTED], true)
+            ? [...$result, 'cost' => $this->cost($actor, $result['cost_id'] ?? throw new LogicException('Chybí ID nákladu.'))]
+            : $result;
     }
 
     /** @return ReceiptOutcome */

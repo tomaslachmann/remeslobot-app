@@ -231,7 +231,7 @@ it('každý stav čtení účtenky má pro model větu, i HEIC a čtení za něk
     $statuses = array_values(array_filter((new ReflectionClass(Receipts::class))->getConstants(), is_string(...)));
 
     foreach ($statuses as $status) {
-        $text = ReceiptOutcomeText::of(['status' => $status, 'comparison' => new ReceiptAttachment('first', 'turn', 123450, 'CZK', 210000, 'CZK'), 'unclear' => [], 'cost' => [
+        $text = ReceiptOutcomeText::of(['status' => $status, 'comparison' => new ReceiptAttachment(123450, 'CZK', 210000, 'CZK'), 'unclear' => [], 'cost' => [
             'supplier' => null, 'purchased_on' => null, 'total' => null, 'currency' => null, 'vat_amount' => null, 'job_id' => null, 'unclear' => [], 'job_title' => null,
         ]])->text;
         expect($text)->not->toBe('');
@@ -260,42 +260,52 @@ it('shodnou fotku doloží k nákladu z věty a při opakování započítá ná
         ]]);
 });
 
-it('při rozdílu ukáže obě částky a na pokyn z další zprávy zapíše vybranou částku do stejného nákladu', function (string $choice, int $readTotal, string $display, int $resultTotal, string $currency) {
+it('doloží hned, oznámí rozdíl a částku opraví jen na samostatný pokyn ke správné fotce', function (bool $infer, int $readTotal, string $display) {
     $cost = ($this->spoken)();
     config(['cache.default' => 'database']);
     $file = ($this->photo)(FileFixtures::png('rozdil'));
+    $target = $infer ? ['mode' => 'attach', 'job_id' => $this->scene->jobId] : ['cost_id' => $cost];
     $model = FakeModel::swap([
-        Reply::withToolCall(ReadReceiptTool::NAME, ['file_id' => $file, 'cost_id' => $cost]),
+        Reply::withToolCall(ReadReceiptTool::NAME, ['file_id' => $file, ...$target]),
         ($this->receipt)(['total' => $readTotal, 'currency' => 'EUR']),
-        Reply::withToolCall(ReadReceiptTool::NAME, ['file_id' => $file, 'amount_choice' => $choice]),
-        Reply::withText('Patří k té cestě a kterou částku chceš nechat?'),
+        Reply::withToolCall(ReadReceiptTool::NAME, ['file_id' => $file, 'amount_choice' => 'receipt']),
+        Reply::withText('Fotku jsem doložila, původní částka zůstala.'),
     ]);
     Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Přikládám doklad k té cestě.']);
     TradesmanTurns::run($this->scene);
 
-    expect(($this->costs)()[0])->toMatchArray(['file_id' => null, 'total' => 123450])
-        ->and(ReplyTurns::results($model)[0][0])->toContain('1 234,50 Kč', $display)
-        ->and(ReplyTurns::results($model)[1][0])->toContain('Nic se nezměnilo.');
-
-    $otherFile = ($this->photo)(FileFixtures::png('jiny-doklad-rozdil'));
-    $wrongFile = ($this->read)($otherFile, input: ['amount_choice' => $choice], said: 'Použij zvolenou částku.');
-    expect(ReplyTurns::results($wrongFile)[0][0])->toContain('nemám právě jednu čekající volbu')
-        ->and(array_column($wrongFile->prompts(), 'purpose'))->not->toContain(ReceiptReader::PURPOSE)
-        ->and(($this->costs)()[0])->toMatchArray(['file_id' => null, 'total' => 123450])
-        ->and(CompanyActions::events($this->scene->company, 'cost.receipt_attached'))->toBe([]);
-
-    $saved = ($this->read)($file, input: ['amount_choice' => $choice], said: 'Ano, je to ten náklad. '.($choice === 'keep' ? 'Ponech původní částku.' : 'Použij částku z účtenky.'));
-    expect(($this->costIds)())->toBe([$cost])
-        ->and(($this->costs)()[0])->toMatchArray(['file_id' => $file, 'total' => $resultTotal])
+    expect(($this->costs)()[0])->toMatchArray(['file_id' => $file, 'total' => 123450])
+        ->and(ReplyTurns::results($model)[0][0])->toContain('Fotku jsem připojila', '1 234,50 Kč', $display)
+        ->and(ReplyTurns::results($model)[1][0])->toContain('samostatný výslovný pokyn')
         ->and(CompanyActions::events($this->scene->company, 'cost.receipt_attached')[0]['payload'])->toMatchArray([
             'previous_total' => 123450, 'previous_currency' => 'czk', 'receipt_total' => $readTotal,
-            'receipt_currency' => 'eur', 'total' => $resultTotal, 'currency' => $currency,
+            'receipt_currency' => 'eur', 'total' => 123450, 'currency' => 'czk',
         ])
+        ->and(CompanyActions::events($this->scene->company, 'cost.receipt_amount_corrected'))->toBe([]);
+
+    config(['cache.default' => 'array']); // Oprava používá uloženou událost, údaje z cache už nevidí.
+    $otherFile = ($this->photo)(FileFixtures::png('jiny-doklad-rozdil'));
+    $wrong = ($this->read)($otherFile, input: ['amount_choice' => 'receipt']);
+    expect(ReplyTurns::results($wrong)[0][0])->toContain('Částku z této fotky teď nelze použít')
+        ->and(array_column($wrong->prompts(), 'purpose'))->not->toContain(ReceiptReader::PURPOSE)
+        ->and(($this->costs)()[0])->toMatchArray(['file_id' => $file, 'total' => 123450])
+        ->and(CompanyActions::events($this->scene->company, 'cost.receipt_amount_corrected'))->toBe([]);
+
+    $saved = ($this->read)($file, input: ['amount_choice' => 'receipt'], said: 'Použij částku z doložené účtenky.');
+    $retry = ($this->read)($file, input: ['amount_choice' => 'receipt'], said: 'Oprav částku podle účtenky.');
+    expect(($this->costIds)())->toBe([$cost])
+        ->and(($this->costs)()[0])->toMatchArray(['file_id' => $file, 'total' => $readTotal])
+        ->and(ReplyTurns::results($saved)[0][0])->toContain('byla podle doložené účtenky opravena')
+        ->and(ReplyTurns::results($retry)[0][0])->toContain('už má částku podle doložené účtenky')
+        ->and(CompanyActions::events($this->scene->company, 'cost.receipt_amount_corrected'))->toEqual([[
+            'type' => 'cost.receipt_amount_corrected', 'aggregate_id' => $cost, 'payload' => [
+                'file_id' => $file, 'previous_total' => 123450, 'previous_currency' => 'czk', 'total' => $readTotal, 'currency' => 'eur',
+            ],
+        ]])
         ->and(array_column($saved->prompts(), 'purpose'))->not->toContain(ReceiptReader::PURPOSE);
 })->with([
-    'ponechá částku a měnu' => ['keep', 210000, '2 100 EUR', 123450, 'czk'],
-    'použije částku a měnu z fotky' => ['receipt', 210000, '2 100 EUR', 210000, 'eur'],
-    'stejné číslo v jiné měně' => ['receipt', 123450, '1 234,50 EUR', 123450, 'eur'],
+    'jednoznačný dřívější náklad zakázky' => [true, 210000, '2 100 EUR'],
+    'známý náklad a stejné číslo v jiné měně' => [false, 123450, '1 234,50 EUR'],
 ]);
 
 it('při nejasném cíli vypíše kandidáty a žádný náklad nezapíše', function () {
@@ -368,20 +378,38 @@ it('po nejasném cíli nezaloží nový náklad ve stejném tahu a na nový poky
         ->and(ReplyTurns::results($next)[0][0])->toStartWith('Účtenka je zapsaná jako náklad firmy');
 });
 
-it('samostatnou účtenku u stejné zakázky zapíše, pokud se liší částka nebo měna', function (int $total, string $currency) {
+it('když výslovné doložení nenajde cíl, další volání ve stejném tahu nový náklad nezapíše', function () {
+    $file = ($this->photo)(FileFixtures::png('nedohledany-naklad'));
+    $fake = FakeModel::swap([
+        Reply::withToolCall(ReadReceiptTool::NAME, ['file_id' => $file, 'mode' => 'attach']),
+        ($this->receipt)(),
+        Reply::withToolCall(ReadReceiptTool::NAME, ['file_id' => $file]),
+        Reply::withText('Ke kterému nákladu tahle fotka patří?'),
+    ]);
+    Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Doplň doklad k dřívějšímu nákladu.']);
+    TradesmanTurns::run($this->scene);
+
+    expect(ReplyTurns::results($fake)[0][0])->toContain('Nenašla jsem kandidáty')
+        ->and(ReplyTurns::results($fake)[1][0])->toContain('Nic se nezapsalo.')
+        ->and(($this->costIds)())->toBe([]);
+});
+
+it('jiná částka nebo měna při možném doložení automaticky nezaloží druhý náklad', function (int $total, string $currency, bool $unclear) {
     $cost = ($this->spoken)();
     $file = ($this->photo)(FileFixtures::png('jiny-nakup'));
     $result = ($this->read)($file, ($this->receipt)([
-        'total' => $total, 'currency' => $currency, 'job' => 'job', 'job_id' => $this->scene->jobId,
+        'total' => $total, 'currency' => $currency, 'job' => $unclear ? 'unclear' : 'job', 'job_id' => $unclear ? null : $this->scene->jobId,
     ]));
 
-    expect(($this->costIds)())->toHaveCount(2)->toContain($cost)
-        ->and(($this->costs)())->toContain(
-            ['file_id' => null, 'job_id' => $this->scene->jobId, 'total' => 123450, 'origin' => 'spoken'],
-            ['file_id' => $file, 'job_id' => $this->scene->jobId, 'total' => $total, 'origin' => 'receipt_photo'],
-        )
-        ->and(ReplyTurns::results($result)[0][0])->toStartWith('Účtenka je zapsaná jako náklad firmy');
-})->with([[150000, 'CZK'], [123450, 'EUR']]);
+    expect(($this->costIds)())->toBe([$cost])
+        ->and(($this->costs)()[0]['file_id'])->toBeNull()
+        ->and(ReplyTurns::results($result)[0][0])->toContain('Kandidáti', $cost);
+
+    $new = ($this->read)($file, input: ['mode' => 'new'], said: 'Je to samostatný nový náklad.');
+    expect(($this->costIds)())->toHaveCount(2)
+        ->and(ReplyTurns::results($new)[0][0])->toStartWith('Účtenka je zapsaná')
+        ->and(array_column($new->prompts(), 'purpose'))->not->toContain(ReceiptReader::PURPOSE);
+})->with([[150000, 'CZK', false], [123450, 'EUR', false], [150000, 'CZK', true]]);
 
 it('po shodě částky a měny bez stejné zakázky obnoví čtení pro nový nákup i doložení', function (bool $new) {
     config(['cache.default' => 'database']);
@@ -403,20 +431,17 @@ it('po shodě částky a měny bez stejné zakázky obnoví čtení pro nový n�
         ->and(array_column(($this->costs)(), 'file_id'))->toContain($file);
 })->with(['nový nákup' => [true], 'doložení' => [false]]);
 
-it('odmítne starou volbu po změně částky a ukáže nové porovnání ze stejného čtení', function () {
+it('oprava z doložené účtenky nepřepíše pozdější změnu nákladu', function () {
     $cost = ($this->spoken)();
-    $file = ($this->photo)(FileFixtures::png('zastarala-volba'));
+    $file = ($this->photo)(FileFixtures::png('zastarala-oprava'));
     ($this->read)($file, ($this->receipt)(['total' => 210000]), ['cost_id' => $cost]);
     expect(CompanyActions::run($this->scene->company, new RunStatement('update costs set total = ? where id = ?', [150000, $cost]))->ok())->toBeTrue();
 
     $stale = ($this->read)($file, input: ['amount_choice' => 'receipt'], said: 'Použij částku z účtenky.');
-    $updated = ($this->read)($file, input: ['cost_id' => $cost]);
 
     expect(ReplyTurns::results($stale)[0][0])->toContain('Zapsaná částka se mezitím změnila')
-        ->and(ReplyTurns::results($updated)[0][0])->toContain('1 500 Kč', '2 100 Kč')
-        ->and(array_column($updated->prompts(), 'purpose'))->not->toContain(ReceiptReader::PURPOSE)
-        ->and(($this->costs)()[0])->toMatchArray(['file_id' => null, 'total' => 150000])
-        ->and(CompanyActions::events($this->scene->company, 'cost.receipt_attached'))->toBe([]);
+        ->and(($this->costs)()[0])->toMatchArray(['file_id' => $file, 'total' => 150000])
+        ->and(CompanyActions::events($this->scene->company, 'cost.receipt_amount_corrected'))->toBe([]);
 });
 
 it('odmítne fotku pro jinou zakázku i druhou fotku pro stejný náklad', function () {
@@ -437,24 +462,6 @@ it('odmítne fotku pro jinou zakázku i druhou fotku pro stejný náklad', funct
         ->and(CompanyActions::events($this->scene->company, 'cost.receipt_attached'))->toHaveCount(1);
 });
 
-it('bez jediné čekající volby nepoužije amount_choice a druhý náklad nezapíše', function (bool $ambiguous) {
-    $file = ($this->photo)(FileFixtures::png('bez-jednoznacne-volby'));
-    $first = ($this->spoken)();
-    if ($ambiguous) {
-        $second = ($this->spoken)(140000);
-        ($this->read)($file, ($this->receipt)(['total' => 210000]), ['cost_id' => $first]);
-        ($this->read)($file, input: ['cost_id' => $second]);
-    }
-
-    $rejected = ($this->read)($file, input: ['amount_choice' => 'receipt'], said: 'Použij částku z účtenky.');
-
-    expect(ReplyTurns::results($rejected)[0][0])->toContain('nemám právě jednu čekající volbu')
-        ->and(array_column($rejected->prompts(), 'purpose'))->not->toContain(ReceiptReader::PURPOSE)
-        ->and(($this->costIds)())->toHaveCount($ambiguous ? 2 : 1)
-        ->and(array_filter(array_column(($this->costs)(), 'file_id')))->toBe([])
-        ->and(CompanyActions::events($this->scene->company, 'cost.receipt_attached'))->toBe([]);
-})->with(['žádná volba' => [false], 'dvě volby' => [true]]);
-
 it('vybraný náklad najde podle pořadí uloženého pro fotku i bez cost_id', function () {
     config(['cache.default' => 'database']);
     $first = ($this->spoken)(123450, 'cesta na nákup');
@@ -466,19 +473,23 @@ it('vybraný náklad najde podle pořadí uloženého pro fotku i bez cost_id', 
     expect(array_column($listed, 'candidate_number'))->toBe([1, 2])
         ->and(array_column($listed, 'cost_id'))->toEqualCanonicalizing([$first, $second]);
 
+    ($this->spoken)(123450, 'novější náklad');
+    $refresh = ($this->read)($file, input: ['mode' => 'find']);
+    expect(ReplyTurns::results($refresh)[0][0])->toBe($text);
+
     $invalid = ($this->read)($file, input: ['candidate_number' => 3], said: 'Je to trojka.');
     expect(ReplyTurns::results($invalid)[0][0])->toContain('Tohle číslo nemám')
-        ->and(array_column(($this->costs)(), 'file_id'))->toBe([null, null]);
+        ->and(array_column(($this->costs)(), 'file_id'))->toBe([null, null, null]);
     $otherFile = ($this->photo)(FileFixtures::png('jiny-doklad-vyber'));
     $wrongFile = ($this->read)($otherFile, input: ['candidate_number' => 2], said: 'Myslím druhý náklad.');
     expect(ReplyTurns::results($wrongFile)[0][0])->toContain('Tohle číslo nemám')
         ->and(array_column($wrongFile->prompts(), 'purpose'))->not->toContain(ReceiptReader::PURPOSE)
-        ->and(array_column(($this->costs)(), 'file_id'))->toBe([null, null]);
+        ->and(array_column(($this->costs)(), 'file_id'))->toBe([null, null, null]);
 
     $saved = ($this->read)($file, input: ['candidate_number' => 2], said: 'Myslím tu druhou cestu.');
 
     expect(ReplyTurns::results($saved)[0][0])->toContain('Fotku jsem připojila', $listed[1]['cost_id'])
         ->and(array_column($saved->prompts(), 'purpose'))->not->toContain(ReceiptReader::PURPOSE)
-        ->and(($this->costIds)())->toHaveCount(2)
+        ->and(($this->costIds)())->toHaveCount(3)
         ->and(CompanyActions::events($this->scene->company, 'cost.receipt_attached')[0]['aggregate_id'])->toBe($listed[1]['cost_id']);
 });

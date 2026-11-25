@@ -4,15 +4,17 @@ namespace App\Domain\Costs\Receipts\Attachment;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
-use App\Domain\Costs\Actions\AttachCostReceipt;
+use App\Domain\Actions\InvocationKeys;
+use App\Domain\Costs\Actions\CorrectCostFromReceipt;
 use App\Domain\Costs\CostLookup;
 use App\Domain\Costs\Receipts\ReceiptReading;
 use App\Domain\Costs\Receipts\Receipts;
 use App\Support\Tenancy\CompanyContext;
 use Closure;
+use LogicException;
 
 /**
- * Najde cíl doložení a předá akci jen ověřené údaje. Při doptání uloží čtení a dvojici nabízených částek.
+ * Najde cíl doložení. Jakmile je cíl známý, připojí fotku a předá rozdíl k oznámení.
  *
  * @phpstan-import-type ReceiptOutcome from Receipts
  */
@@ -27,17 +29,24 @@ final readonly class ReceiptAttachmentFlow
         if ($request->mode === ReceiptRequest::NEW) {
             return null;
         }
+        $listed = $search ? $pending->listedCandidates($jobId) : null;
+        if ($listed !== null) {
+            return ['status' => Receipts::COST_CHOICE, 'candidates' => $listed];
+        }
+        $scope = $jobId ?? $reading?->jobId;
+        // Při nejisté zakázce může být doklad k dřívějšímu výdaji. Široký seznam slouží jen k upřesnění cíle.
+        $unclear = $scope === null && $request->mode === null && in_array('job', $reading->unclear ?? [], true);
         $candidates = CompanyContext::run($company, fn (): array => CostLookup::unfiled(
-            $actor, $search ? $jobId : null, $reading?->total, $reading?->currency, $request->previousInputId, $search,
+            $actor, $scope, $reading?->total, $reading?->currency, $request->previousInputId, $search || $unclear,
         ));
-        if ($candidates === [] && ! $search) {
+        if ($candidates === [] && ! $search && $request->mode !== ReceiptRequest::ATTACH) {
             return null;
         }
         if ($reading !== null) {
             $pending->rememberReading($reading);
         }
         $pending->pauseNew($request);
-        $pending->rememberCandidates($request, array_column($candidates, 'cost_id'));
+        $pending->rememberCandidates($request, $scope, $candidates);
 
         return ['status' => Receipts::COST_CHOICE, 'candidates' => $candidates];
     }
@@ -48,16 +57,13 @@ final readonly class ReceiptAttachmentFlow
      */
     public function attach(
         Actor $actor, string $company, string $fileId, ?string $jobId,
-        ReceiptRequest $request, PendingReceipt $pending, Closure $read,
+        ReceiptRequest $request, PendingReceipt $pending, Closure $read, ?string $inferredCostId = null,
     ): array {
-        $comparisons = $pending->comparisons();
-        $costId = $request->costId;
-        if ($request->amountChoice !== null) {
-            $costId ??= count($comparisons) === 1 ? array_key_first($comparisons) : null;
-            if ($costId === null || ! isset($comparisons[$costId])) {
-                return ['status' => Receipts::PENDING_AMOUNT_REQUIRED];
-            }
+        if ($request->amountChoice === ReceiptRequest::RECEIPT) {
+            return $this->correct($actor, $fileId, $jobId, $request);
         }
+
+        $costId = $request->costId ?? $inferredCostId;
         if ($request->candidateNumber !== null) {
             $costId = $pending->candidate($request, $request->candidateNumber);
         }
@@ -67,25 +73,15 @@ final readonly class ReceiptAttachmentFlow
         $target = CompanyContext::run($company, fn (): array => CostLookup::spoken($actor, $costId));
         $pending->pauseNew($request);
 
+        if ($jobId !== null && $target['job_id'] !== $jobId) {
+            return ['status' => Receipts::ATTACHMENT_CONFLICT];
+        }
         if ($target['file_id'] === $fileId) {
             return ['status' => Receipts::ATTACHMENT_EXISTS, 'cost_id' => $costId];
         }
         $linked = CompanyContext::run($company, fn (): ?string => CostLookup::ofFile($actor, $fileId));
-        if ($linked !== null || $target['file_id'] !== null || ($jobId !== null && $target['job_id'] !== $jobId)) {
+        if ($linked !== null || $target['file_id'] !== null) {
             return ['status' => Receipts::ATTACHMENT_CONFLICT];
-        }
-        $comparison = $comparisons[$costId] ?? null;
-        if ($comparison !== null) {
-            if ($comparison->total === $target['total'] && $comparison->currency === $target['currency']) {
-                if ($request->amountChoice !== null && $request->follows($comparison->inputId, $comparison->turnId)) {
-                    return $this->apply($actor, $comparison->action($fileId, $costId, $request->amountChoice === ReceiptRequest::RECEIPT));
-                }
-
-                return ['status' => Receipts::AMOUNT_CHOICE, 'cost_id' => $costId, 'comparison' => $comparison];
-            }
-            if ($request->amountChoice !== null) {
-                return ['status' => Receipts::STALE_CHOICE, 'cost_id' => $costId];
-            }
         }
 
         $reading = $read();
@@ -95,37 +91,44 @@ final readonly class ReceiptAttachmentFlow
         if ($reading?->total === null || $reading->currency === null) {
             return ['status' => Receipts::UNREADABLE];
         }
-        if ($reading->total === $target['total'] && $reading->currency === $target['currency']) {
-            return $this->apply($actor, new AttachCostReceipt($costId, $fileId, $reading->total, $reading->currency));
-        }
-
-        $comparison = new ReceiptAttachment($request->inputId, $request->turnId, $target['total'], $target['currency'], $reading->total, $reading->currency);
         $pending->rememberReading($reading);
-        $pending->rememberComparison($costId, $comparison);
-
-        return ['status' => Receipts::AMOUNT_CHOICE, 'cost_id' => $costId, 'comparison' => $comparison];
-    }
-
-    /** @return ReceiptOutcome */
-    private function apply(Actor $actor, AttachCostReceipt $attachment): array
-    {
-        $result = $this->actions->run($actor, $attachment);
+        $comparison = new ReceiptAttachment($target['total'], $target['currency'], $reading->total, $reading->currency);
+        $result = $this->actions->run(
+            $actor, $comparison->action($fileId, $costId), InvocationKeys::fromMessage('receipt_attachment', $request->inputId, $fileId),
+        );
         if (! $result->ok()) {
-            if (($result->data['code'] ?? null) === 'amount_changed') {
-                return ['status' => Receipts::STALE_CHOICE, 'cost_id' => $attachment->costId];
-            }
-
             return ['status' => match ($result->data['code'] ?? null) {
+                'amount_changed' => Receipts::STALE_CHOICE,
                 'attachment_conflict' => Receipts::ATTACHMENT_CONFLICT,
                 'unsupported_image' => Receipts::UNSUPPORTED_IMAGE,
                 'owner_required' => Receipts::OWNER_REQUIRED,
                 default => Receipts::ATTACHMENT_REJECTED,
-            }];
+            }, 'cost_id' => $costId];
+        }
+        if (($result->data['already_attached'] ?? false) === true) {
+            return ['status' => Receipts::ATTACHMENT_EXISTS, 'cost_id' => $costId];
+        }
+
+        return ['status' => Receipts::ATTACHED, 'cost_id' => $costId, ...($comparison->differs() ? ['comparison' => $comparison] : [])];
+    }
+
+    /** @return ReceiptOutcome */
+    private function correct(Actor $actor, string $fileId, ?string $jobId, ReceiptRequest $request): array
+    {
+        $result = $this->actions->run($actor, new CorrectCostFromReceipt($fileId, $request->inputId, $request->costId, $jobId));
+        if (! $result->ok()) {
+            return ['status' => ($result->data['code'] ?? null) === 'amount_changed'
+                ? Receipts::STALE_CHOICE
+                : Receipts::RECEIPT_CORRECTION_UNAVAILABLE];
+        }
+        $costId = $result->data['cost_id'] ?? null;
+        if (! is_string($costId)) {
+            throw new LogicException('Chybí ID opraveného nákladu.');
         }
 
         return [
-            'status' => ($result->data['already_attached'] ?? false) === true ? Receipts::ATTACHMENT_EXISTS : Receipts::ATTACHED,
-            'cost_id' => $attachment->costId,
+            'status' => ($result->data['already_corrected'] ?? false) === true ? Receipts::AMOUNT_ALREADY_CORRECTED : Receipts::AMOUNT_CORRECTED,
+            'cost_id' => $costId,
         ];
     }
 }

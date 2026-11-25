@@ -2,11 +2,11 @@
 
 namespace App\Domain\Crystallization\Sentences\Item;
 
+use App\Domain\Company\Company;
+use App\Domain\Company\Vat\DefaultVatCode;
 use App\Domain\Crystallization\Block;
 use App\Domain\Crystallization\Rows\RowSlot;
 use App\Domain\Crystallization\Rules\Price\PriceNotPerUnitRule;
-use App\Domain\Company\Company;
-use App\Domain\Company\Vat\DefaultVatCode;
 use App\Domain\Crystallization\Sentences\BlockProposal;
 use App\Domain\Crystallization\Sentences\BlockWrite;
 use App\Domain\Crystallization\Sentences\SentenceSlots;

@@ -26,6 +26,8 @@ use Tests\Support\Proposals;
 uses(CleanDatabase::class);
 
 beforeEach(function () {
+    // Registr odložených příkazů zapomenout před falešným podpisem, ať ho jeho moduly dostanou.
+    Proposals::registerTestModules();
     PriceList::acceptSignatures();
     ['token' => $this->token, 'company' => $this->companyId, 'user' => $user] = CompanyDetailsApi::owner($this);
     $this->userId = $user->id;
@@ -33,14 +35,14 @@ beforeEach(function () {
 });
 
 /**
- * Řádek s volnou položkou „baterie“: 2 ks po 1 400 Kč; `$overrides` pole nahradí, `null` ho vynechá.
+ * Řádek s volnou položkou „baterie“ po 1 400 Kč za kus; `$overrides` pole nahradí, `null` ho vynechá.
  *
  * @param  array<string, array<string, mixed>|null>  $overrides
  * @return array<string, array<string, mixed>>
  */
 function freeItemRow(array $overrides = []): array
 {
-    return array_filter([...['item' => P::free('baterie'), 'quantity' => P::quantity(2), 'unit' => P::unit('piece'), 'price' => P::price(140000)], ...$overrides]);
+    return array_filter([...['item' => P::free('baterie'), 'unit' => P::unit('piece'), 'price' => P::price(140000)], ...$overrides]);
 }
 
 /** @return list<PriceListItem> */

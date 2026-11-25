@@ -4,7 +4,9 @@ namespace App\Domain\Dictation\Approval;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\IdempotencyKeyConflict;
+use App\Domain\Actions\Outcome;
 use App\Domain\Crystallization\Sentences\BlockProposal;
 use App\Domain\Crystallization\Sentences\BlockWrite;
 use App\Domain\Crystallization\Sentences\SentenceKind;
@@ -17,6 +19,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Support\Json\CanonicalJson;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
 
@@ -47,7 +50,7 @@ final readonly class BlockApproval
     public function raise(string $companyId, string $dictationId): void
     {
         [$userId, $missing, $writes] = CompanyContext::run($companyId, fn () => $this->missing($dictationId));
-        $written = array_filter(array_map(fn (BlockWrite $write) => $this->write($companyId, $userId, $dictationId, $write), $writes));
+        $written = self::distinct(array_filter(array_map(fn (BlockWrite $write) => $this->write($companyId, $userId, $dictationId, $write), $writes)));
         $new = CompanyContext::run($companyId, fn () => array_filter($written, fn (BlockProposal $proposal) => ! $this->exists(self::prefix($dictationId).$proposal->key)));
 
         foreach ([...$missing, ...$new] as $proposal) {
@@ -95,18 +98,40 @@ final readonly class BlockApproval
     }
 
     /**
-     * Návrh ze zápisu `$write`, nebo `null`: zápis odmítnutý (třeba položka už v ceníku je), nebo ho právě dělá
-     * souběžný konec, který návrh založí sám.
+     * Návrh ze zápisu `$write`, nebo `null`: zápis z výsledku návrh nemá, nebo ho právě dělá souběžný konec,
+     * který návrh založí sám. Výjimku z ADR 0042 drží strop verdiktu: zápis projde jen jako volná akce,
+     * cokoli, co má jít přes návrh nebo ven, skončí `above_ceiling` bez zápisu i bez návrhu. Věcně odmítnutý
+     * zápis (třeba „už existuje“) dostane návrh ze zápisu taky, ať sám rozhodne.
      */
     private function write(string $companyId, string $userId, string $dictationId, BlockWrite $write): ?BlockProposal
     {
         try {
-            $result = $this->actions->run(Actor::assistantFor($companyId, $userId), $write->action, "dictation:{$dictationId}:write:{$write->key}");
+            $result = $this->actions->run(Actor::assistantFor($companyId, $userId)->under(VerdictCeiling::freeOnly()), $write->action, "dictation:{$dictationId}:write:{$write->key}");
         } catch (IdempotencyKeyConflict) {
             return null;
         }
 
-        return $result->ok() ? ($write->proposal)($result->data) : null;
+        // Návrh z výsledku jen u provedeného zápisu nebo věcného odmítnutí akce; nad stropem ani jinak neprovedený zápis návrh nemá.
+        $refused = ! $result->ok() && ($result->outcome !== Outcome::Rejected || in_array($result->data['code'] ?? null, [VerdictCeiling::ABOVE_CEILING, VerdictCeiling::OUTSIDE_SCOPE], true));
+
+        return $refused ? null : CompanyContext::run($companyId, fn () => ($write->proposal)($result));
+    }
+
+    /**
+     * Návrhy ze zápisů bez opakování téhož příkazu nad týmž vstupem: dva řádky se stejnou volnou položkou
+     * dají jednu kartu (s klíčem prvního řádku), ne dvě nad jednou položkou.
+     *
+     * @param  array<BlockProposal>  $proposals
+     * @return list<BlockProposal>
+     */
+    private static function distinct(array $proposals): array
+    {
+        $distinct = [];
+        foreach ($proposals as $proposal) {
+            $distinct[CanonicalJson::encode([$proposal->command, $proposal->input])] ??= $proposal;
+        }
+
+        return array_values($distinct);
     }
 
     /**

@@ -25,7 +25,6 @@ use App\Domain\PriceList\Actions\AddPriceListItem;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\Proposals\Commands\ChangePriceListItemPrice\ChangePriceListItemPriceCommand;
-use App\Domain\Proposals\Commands\ConfirmPriceListItem\ConfirmPriceListItemCommand;
 use App\Domain\Units\Unit;
 
 /**
@@ -128,11 +127,7 @@ final readonly class ItemSentence extends RuledSentence implements WritesBeforeP
             $amount = ($line['price']['relation'] ?? null) === PriceValue::PER_UNIT ? $line['price']['amount'] ?? null : null;
 
             if (is_string($name) && $unit !== null && is_int($amount)) {
-                $writes[] = new BlockWrite($line['row_id'], new AddPriceListItem($name, $unit->value, $amount, $vatCode, PriceListItemOrigin::Dictation), fn (array $added) => new BlockProposal($line['row_id'], ConfirmPriceListItemCommand::NAME, [
-                    'item_id' => $added['item_id'],
-                    'expected_version' => $added['version'],
-                    'vat_code' => $vatCode,
-                ]));
+                $writes[] = new BlockWrite($line['row_id'], new AddPriceListItem($name, $unit->value, $amount, $vatCode, PriceListItemOrigin::Dictation), (new FreeItemCard($line['row_id'], $amount, $vatCode))(...));
             }
         }
 

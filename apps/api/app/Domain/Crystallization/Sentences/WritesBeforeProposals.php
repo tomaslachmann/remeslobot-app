@@ -9,7 +9,8 @@ use App\Domain\Crystallization\Block;
  * jde vždy ke schválení“): zapisuje se jen podklad bez dopadu ven, který akce sama označí jako nepotvrzený
  * (volná položka z diktátu jako nepotvrzená položka ceníku), a ke schválení jde jeho potvrzení. Zápisy
  * provede jádro (`Dictation\Approval\BlockApproval`) po konci diktátu bez otázek, za parťáka diktujícího a s klíčem
- * z diktátu, takže opakovaný konec nic nezdvojí. Modul je jen skládá a nic nespouští; čte ve firmě z kontextu.
+ * z diktátu, takže opakovaný konec nic nezdvojí. Hranici „jen podklad“ drží strop verdiktu `freeOnly`: akce, která
+ * má jít přes návrh nebo ven, skončí `above_ceiling`. Modul zápisy jen skládá a nic nespouští; čte ve firmě z kontextu.
  */
 interface WritesBeforeProposals
 {

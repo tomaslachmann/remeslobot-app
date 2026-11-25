@@ -34,28 +34,11 @@ beforeEach(function () {
     $this->company = Companies::find($this->companyId);
 });
 
-/**
- * Řádek s volnou položkou „baterie“ po 1 400 Kč za kus; `$overrides` pole nahradí, `null` ho vynechá.
- *
- * @param  array<string, array<string, mixed>|null>  $overrides
- * @return array<string, array<string, mixed>>
- */
-function freeItemRow(array $overrides = []): array
-{
-    return array_filter([...['item' => P::free('baterie'), 'unit' => P::unit('piece'), 'price' => P::price(140000)], ...$overrides]);
-}
-
-/** @return list<PriceListItem> */
-function companyPriceList(string $companyId): array
-{
-    return CompanyContext::run($companyId, fn () => PriceListItem::query()->orderBy('created_at')->get()->all());
-}
-
 it('volná položka s jednotkou a cenou za jednotku je nepotvrzená položka a návrh „Uložit do ceníku?“ s výchozí sazbou', function (bool $payer, ?string $vatCode) {
     PriceList::run($this->company, new RunStatement('update companies set vat_payer = ? where id = ?', [$payer ? 'true' : 'false', $this->companyId]));
 
-    $finished = ItemDictations::finished($this, $this->token, $this->companyId, [freeItemRow()]);
-    $items = companyPriceList($this->companyId);
+    $finished = ItemDictations::finished($this, $this->token, $this->companyId, [ItemDictations::freeRow()]);
+    $items = PriceList::all($this->companyId);
     $proposal = Proposals::load($this->company, (string) $finished->json('proposal_ids.0'));
 
     expect($finished->json('proposal_ids'))->toHaveCount(1)
@@ -67,9 +50,9 @@ it('volná položka s jednotkou a cenou za jednotku je nepotvrzená položka a n
 })->with(['neplátce' => [false, null], 'plátce' => [true, 'standard']]);
 
 it('souhlas s podpisem položku z diktátu potvrdí; do té doby z ní ceník nepočítá', function () {
-    $finished = ItemDictations::finished($this, $this->token, $this->companyId, [freeItemRow()]);
+    $finished = ItemDictations::finished($this, $this->token, $this->companyId, [ItemDictations::freeRow()]);
     $proposal = Proposals::load($this->company, (string) $finished->json('proposal_ids.0'));
-    $id = companyPriceList($this->companyId)[0]->id;
+    $id = PriceList::all($this->companyId)[0]->id;
 
     expect(CompanyContext::run($this->companyId, fn () => PriceListItem::confirmed()->count()))->toBe(0);
 
@@ -80,31 +63,56 @@ it('souhlas s podpisem položku z diktátu potvrdí; do té doby z ní ceník ne
 });
 
 it('cena za celý řádek, řádek bez jednotky nebo bez ceny položku ani návrh nedá', function (array $overrides) {
-    $finished = ItemDictations::finished($this, $this->token, $this->companyId, [freeItemRow($overrides)]);
+    $finished = ItemDictations::finished($this, $this->token, $this->companyId, [ItemDictations::freeRow($overrides)]);
 
     expect($finished->json('proposal_ids'))->toBe([])
-        ->and(companyPriceList($this->companyId))->toBe([]);
+        ->and(PriceList::all($this->companyId))->toBe([]);
 })->with([
     'cena za celý řádek' => [['price' => P::price(280000, 'per_line')]],
     'bez jednotky' => [['unit' => null]],
     'bez ceny' => [['price' => null]],
 ]);
 
-it('položka se stejným názvem a jednotkou už v ceníku je: nová nevznikne ani návrh', function () {
-    $existing = PriceList::add($this->company, 'baterie', 'piece', 90000)->data['item_id'] ?? null;
+it('položka se stejným názvem a jednotkou už v ceníku: kartu dostane jen nepotvrzená se stejnou cenou, nová nevznikne', function (int $price, bool $confirmed, bool $card) {
+    $existing = (string) PriceList::add($this->company, 'baterie', 'piece', $price)->data['item_id'];
+    if ($confirmed) {
+        PriceList::confirm($this->company, $existing);
+    }
 
-    $finished = ItemDictations::finished($this, $this->token, $this->companyId, [freeItemRow()]);
+    $finished = ItemDictations::finished($this, $this->token, $this->companyId, [ItemDictations::freeRow()]);
 
-    expect($finished->json('proposal_ids'))->toBe([])
-        ->and(array_map(fn (PriceListItem $item) => $item->id, companyPriceList($this->companyId)))->toBe([$existing]);
+    expect(array_map(fn (PriceListItem $item) => $item->id, PriceList::all($this->companyId)))->toBe([$existing])
+        ->and(array_map(fn (string $id) => Proposals::load($this->company, $id)->payload['command'], $finished->json('proposal_ids')))
+        ->toEqual($card ? [['type' => 'confirm_price_list_item', 'input' => ['item_id' => $existing, 'expected_version' => 1, 'vat_code' => null]]] : []);
+})->with([
+    'nepotvrzená se stejnou cenou' => [140000, false, true],
+    'nepotvrzená s jinou cenou' => [90000, false, false],
+    'potvrzená se stejnou cenou' => [140000, true, false],
+]);
+
+it('dva řádky se stejnou volnou položkou dají jednu položku a jednu kartu s cenou prvního řádku', function (int $secondPrice) {
+    $finished = ItemDictations::finished($this, $this->token, $this->companyId, [ItemDictations::freeRow(), ItemDictations::freeRow(['price' => P::price($secondPrice)])]);
+    $items = PriceList::all($this->companyId);
+
+    expect($items)->toHaveCount(1)
+        ->and($items[0]->unit_price)->toBe(140000)
+        ->and($finished->json('proposal_ids'))->toHaveCount(1)
+        ->and(Proposals::load($this->company, (string) $finished->json('proposal_ids.0'))->idempotency_key)->toBe("dictation:{$finished->json('id')}:proposal:r1");
+})->with(['stejná cena' => [140000], 'jiná cena' => [150000]]);
+
+it('zápis odmítnutý na mezích (název bez písmene) neshodí ostatní řádky ani jejich karty', function () {
+    $finished = ItemDictations::finished($this, $this->token, $this->companyId, [ItemDictations::freeRow(['item' => P::free('—')]), ItemDictations::freeRow(['item' => P::free('přechodka')])]);
+
+    expect(array_map(fn (PriceListItem $item) => $item->name, PriceList::all($this->companyId)))->toBe(['přechodka'])
+        ->and($finished->json('proposal_ids'))->toHaveCount(1);
 });
 
 it('opakovaný konec položku ani návrh nezdvojí', function () {
-    $finished = ItemDictations::finished($this, $this->token, $this->companyId, [freeItemRow(), freeItemRow(['item' => P::free('přechodka')])]);
+    $finished = ItemDictations::finished($this, $this->token, $this->companyId, [ItemDictations::freeRow(), ItemDictations::freeRow(['item' => P::free('přechodka')])]);
 
     $again = DictationApi::finish($this, $this->token, $this->companyId, (string) $finished->json('id'))->assertOk();
 
     expect($again->json('proposal_ids'))->toBe($finished->json('proposal_ids'))->toHaveCount(2)
-        ->and(companyPriceList($this->companyId))->toHaveCount(2)
+        ->and(PriceList::all($this->companyId))->toHaveCount(2)
         ->and(CompanyContext::run($this->companyId, fn () => Proposal::query()->count()))->toBe(2);
 });

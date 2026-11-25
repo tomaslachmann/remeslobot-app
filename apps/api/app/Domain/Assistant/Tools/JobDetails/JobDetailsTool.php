@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\JobStatus;
+namespace App\Domain\Assistant\Tools\JobDetails;
 
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Tool;
@@ -20,7 +20,7 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Čtecí nástroj subjektu `get_job_status(job_id)` (#345, část 4c): stav jedné
+ * Čtecí nástroj subjektu `get_job_details(job_id)` (#345, část 4c): stav jedné
  * zakázky zákazníka tahu a její termíny. Zakázka má tvar jako
  * v nástroji `list_open_jobs` ({@see CustomerJobs}), termín `id`, `state` a části s časem. ID zakázky
  * model zná z `open_jobs` v kontextu tahu (#1197) nebo z `list_open_jobs`.
@@ -32,9 +32,9 @@ use App\Support\Tenancy\CompanyContext;
  * Časy částí jsou v pásmu firmy (#621), jako v nástrojích kalendáře. Třída rizika je čtení (značka
  * `Free` na nástroji).
  */
-final readonly class JobStatusTool implements Free, TurnTool
+final readonly class JobDetailsTool implements Free, TurnTool
 {
-    public const string NAME = 'get_job_status';
+    public const string NAME = 'get_job_details';
 
     public const string NOT_FOUND = 'Zakázka mezi zakázkami zákazníka z místnosti není. Pošli ID z open_jobs v kontextu nebo z nástroje list_open_jobs.';
 

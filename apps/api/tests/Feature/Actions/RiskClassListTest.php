@@ -121,6 +121,8 @@ function approvedActionClasses(): array
         // Storno platby (#52 část C): zakladatel 23. 11. 2026 „samostatná akce, vždy potvrzená kartou“; zákazníka odmítne
         // už třída rizika `AlwaysConfirm` (`forbidden_for_customer`), dřív než kontrola vlastníka v akci.
         'App\Domain\Documents\Actions\ReversePayment' => $always,
+        // Úprava položek konceptu faktury (#1487): koncept bez čísla a bez dopadu ven, volný jako úprava nabídky; zákazník doklady neupravuje.
+        'App\Domain\Documents\Actions\ReviseInvoiceDraft' => $people,
         // Průběh a výsledek hledání v šuplíku (#896): zápis bez dopadu ven, strana zákazníka do šuplíku nesahá.
         'App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch' => ['customer_never', 'free'],
         // Zrušení hledání křížkem v liště (#924): zastaví tah a odpověď, ven nejde nic; strana zákazníka do šuplíku nesahá.

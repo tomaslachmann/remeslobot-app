@@ -34,9 +34,14 @@ use Tests\Support\Rooms;
 uses(CleanDatabase::class);
 
 beforeEach(function () {
-    $now = Appointments::at('2026-11-09 10:00');
-    $this->travelTo($now);
-    Turns::startAt($now);
+    // „Teď“ testu i databáze tahů: hodiny databáze necestují, tah se zakládá v `$at` (Turns::startAt).
+    $this->at = function (string $local): void {
+        $now = Appointments::at($local);
+        $this->travelTo($now);
+        Turns::repairInserts();
+        Turns::startAt($now);
+    };
+    ($this->at)('2026-11-09 10:00');
     TradesmanTurns::install();
     $this->scene = Appointments::scene();
     Turns::drainEvents();
@@ -211,7 +216,7 @@ it('dvě různá obsazení v jedné odpovědi modelu se zapíšou obě', functio
 });
 
 it('převod času drží pásmo firmy: dny o délce 23 a 25 hodin, konec 24:00, celý dnešek a hranice roku dopředu', function (string $now, array $input, array $hours) {
-    $this->travelTo(Appointments::at($now));
+    ($this->at)($now);
 
     ($this->say)($input);
 
@@ -226,7 +231,7 @@ it('převod času drží pásmo firmy: dny o délce 23 a 25 hodin, konec 24:00, 
 ]);
 
 it('den za hranicí roku dopředu a čas v neexistující hodině jarní změny se nezapíšou', function (string $now, array $input, string $text) {
-    $this->travelTo(Appointments::at($now));
+    ($this->at)($now);
 
     $model = ($this->say)($input);
 

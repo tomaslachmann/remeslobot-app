@@ -4,6 +4,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Documents\Actions\RecordDocumentRender;
+use App\Domain\Documents\Actions\RecordDocumentRenderFailure;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Pdf\Fake\FakeRenderer;
 use App\Domain\Documents\Pdf\PdfRenderer;
@@ -12,6 +13,7 @@ use App\Domain\Documents\Pdf\RenderFailed;
 use App\Domain\Documents\Printing\DocumentPdf;
 use App\Domain\Documents\Printing\PrintedDocument;
 use App\Domain\Documents\Rendering\RenderDocumentPdf;
+use App\Domain\Documents\Rendering\RenderFailures;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\Files;
 use App\Support\Tenancy\CompanyContext;
@@ -255,26 +257,39 @@ it('selhání renderu job zopakuje a nic neuloží', function () {
         ->and(($this->state)())->toBe(['renders' => [], 'files' => [], 'events' => []]);
 });
 
-it('pokusy došly: chyba do logu a jedno oznámení u zakázky dokladu; hotový render oznámení nemá', function () {
+it('pokusy došly: chyba do logu, jedna událost selhání a jedno oznámení u zakázky; hotový render nedostane nic', function () {
     $id = DocumentDrafts::issuedWithLine($this->company);
     $job = ($this->pushed)()[0];
     Log::spy();
     $notices = fn () => CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('type', 'notice')
         ->get(['subject_type', 'subject_id', 'payload'])->map(fn ($row) => [$row->subject_type, $row->subject_id, json_decode($row->payload, true)['text']])->all());
+    $failures = fn () => CompanyContext::run($this->company->id, fn () => DB::table('domain_events')->where('type', 'document.pdf_render_failed')
+        ->get(['aggregate_id', 'payload'])->map(fn ($row) => [$row->aggregate_id, json_decode($row->payload, true)])->all());
 
     $job->failed(new RenderFailed('Render PDF selhal (fake).'));
     $job->failed(new RenderFailed('Render PDF selhal (fake).'));
 
-    expect($notices())->toBe([['job', DocumentDrafts::load($this->company, $id)->job_id, RenderDocumentPdf::FAILED_NOTICE]]);
+    $document = DocumentDrafts::load($this->company, $id);
+    expect($notices())->toBe([['job', $document->job_id, RenderFailures::NOTICE]])
+        ->and($failures())->toEqual([[$id, ['job_id' => $document->job_id, 'doc_type' => 'invoice', 'attempts' => 1, 'exception' => 'render_failed']]]);
     Log::shouldHaveReceived('error')->with('PDF vystaveného dokladu nevzniklo ani po všech pokusech.', [
-        'company_id' => $this->company->id, 'document_id' => $id, 'exception' => RenderFailed::class,
+        'company_id' => $this->company->id, 'document_id' => $id, 'attempts' => 1, 'exception' => RenderFailed::class,
     ])->twice();
 
     $done = DocumentDrafts::issuedWithLine($this->company);
     $doneJob = ($this->pushed)()[0];
     ($this->handle)($doneJob);
     $doneJob->failed(null);
-    expect($notices())->toHaveCount(1)->and($done)->not->toBe($id);
+    expect($notices())->toHaveCount(1)->and($failures())->toHaveCount(1)->and($done)->not->toBe($id);
+});
+
+it('selhání renderu zapíše jen systém', function () {
+    $id = DocumentDrafts::issuedWithLine($this->company);
+
+    $result = app(Actions::class)->run($this->reader, new RecordDocumentRenderFailure($id, 3, 'render_failed'));
+
+    expect($result->rejectionCode('ok'))->toBe('system_required')
+        ->and(CompanyContext::run($this->company->id, fn () => DB::table('domain_events')->where('type', 'document.pdf_render_failed')->count()))->toBe(0);
 });
 
 it('skutečný Typst: PDF/A-3 s přílohou ISDOC projde uložením přes Files beze změny', function () {

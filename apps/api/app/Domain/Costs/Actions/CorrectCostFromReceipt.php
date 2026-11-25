@@ -20,10 +20,10 @@ use Illuminate\Support\Facades\DB;
 final readonly class CorrectCostFromReceipt implements Action, CustomerNever, FreeForUser
 {
     public function __construct(
-        private string $fileId,
-        private string $inputId,
-        private ?string $costId = null,
-        private ?string $jobId = null,
+        public string $fileId,
+        public string $inputId,
+        public ?string $costId = null,
+        public ?string $jobId = null,
     ) {}
 
     /** @throws Rejection|ModelNotFoundException */

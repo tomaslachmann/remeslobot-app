@@ -9,6 +9,7 @@ use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\Company\Actions\ConfirmCompanyDetails;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\SetCompanyDetails\SetCompanyDetailsCommand;
+use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -35,6 +36,8 @@ use Tests\Support\Risk\GrantedAreas;
  * | Bára pošle celé nové sídlo a DIČ jako null | karta ukáže staré → nové u sídla i DIČ, jméno na ní není |
  * | neúplné sídlo, změna IČO či plátcovství DPH, plátce bez DIČ, neplatné DIČ, nic se nemění | karta nevznikne a model ví proč |
  * | druhý návrh, než řemeslník rozhodne | starou kartu nahradí |
+ *
+ * Karty se řadí stažená první, pak podle vzniku: dva návrhy vznikají ve stejném čase, `created_at` pořadí neurčí.
  */
 
 uses(CleanDatabase::class);
@@ -56,7 +59,7 @@ beforeEach(function () {
 
         return [explode("\n\nV tomto tahu", $text)[0], $error];
     };
-    $this->cards = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [SetCompanyDetailsCommand::NAME])->orderBy('created_at')->get()
+    $this->cards = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [SetCompanyDetailsCommand::NAME])->orderByRaw('(status = ?) desc', [ProposalStatus::Withdrawn->value])->orderBy('created_at')->get()
         ->map(fn (object $card) => ['id' => $card->id, 'status' => $card->status, 'outcome' => $card->outcome, 'payload' => json_decode($card->payload, true)])->all());
     $this->company = fn (): Company => CompanyContext::run($this->scene->company->id, fn () => Company::current());
     $this->answer = function (string $decision, int $card = 0): void {

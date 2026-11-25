@@ -46,7 +46,8 @@ interface SentenceKind extends Named
 
     /**
      * Hotový blok jako odložené příkazy schválení (#31): co se po souhlasu řemeslníka provede,
-     * každý příkaz jako vlastní návrh. Hotový blok nikdy nic neprovede sám (ADR 0042). Prázdný
+     * každý příkaz jako vlastní návrh. Hotový blok nikdy nic neprovede sám (ADR 0042; úzkou výjimku
+     * nepotvrzeného podkladu má {@see WritesBeforeProposals}). Prázdný
      * seznam, když druh věty pro tenhle blok příkaz nemá; návrh pak nevznikne. Čte ve firmě
      * z kontextu (ceník, lidé).
      *

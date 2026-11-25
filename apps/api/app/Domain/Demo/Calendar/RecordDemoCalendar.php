@@ -9,6 +9,7 @@ use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Calendar\Entries\BusyTime\BusyTimeEntries;
 use App\Domain\Calendar\Stored\Absence\MemberAbsence;
 use App\Domain\Calendar\Stored\BusyTime\MemberBusyTime;
 use App\Domain\Company\Membership;
@@ -43,7 +44,7 @@ final readonly class RecordDemoCalendar implements Action, ConcernsNoCustomer, C
         $member = Membership::activeFor($this->workerUserId)
             ?? throw new Rejection('member_not_active', 'Ukázkový řemeslník není aktivní člen firmy.');
         $busy = MemberBusyTime::query()->create([
-            'membership_id' => $member->id, 'source' => 'said', 'during' => "[{$this->busyFrom},{$this->busyTo})",
+            'membership_id' => $member->id, 'source' => BusyTimeEntries::SAID, 'during' => "[{$this->busyFrom},{$this->busyTo})",
         ]);
         $absence = MemberAbsence::query()->create([
             'membership_id' => $member->id, 'state' => MemberAbsence::ACTIVE, 'during' => "[{$this->absenceFirstDay},{$this->absenceReturnDate})",

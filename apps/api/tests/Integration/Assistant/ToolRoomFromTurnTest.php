@@ -37,6 +37,7 @@ const TOOL_ARGUMENTS = [
     'answer_search' => ['refs', 'text', 'totals'],
     'ask_for_decision' => ['options', 'question', 'topic_kind'],
     'ask_tradesman' => ['options', 'question', 'replaces', 'topic_kind', 'waiting_for'],
+    'cancel_calendar_entry' => ['entry_id'],
     // Jen režim řemeslníka (#504): náklad a zakázku ověří kód ve firmě tahu (RLS), místnost ani zákazníka neurčují.
     'clarify_cost' => ['cost_id', 'currency', 'job_id', 'overhead', 'purchased_on', 'supplier', 'total'],
     // Jen režim řemeslníka (#616): na kterou věc odpovídá, určuje řemeslník svými slovy (`said`); nástroj
@@ -67,6 +68,7 @@ const TOOL_ARGUMENTS = [
     'get_total' => ['filters', 'filters.billing_state', 'filters.job_id', 'filters.person_id', 'kind', 'measure'],
     'get_week_schedule' => ['date'],
     'hold_appointment' => ['job_id', 'kind', 'parts', 'parts.ends_at', 'parts.starts_at', 'title'],
+    'list_calendar_entries' => ['from', 'to'],
     // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.
     'list_free_slots' => ['from', 'job_id', 'kind', 'to'],
     'list_open_jobs' => [],
@@ -82,6 +84,8 @@ const TOOL_ARGUMENTS = [
     'propose_billing_details' => ['address', 'address.building_number', 'address.city', 'address.country', 'address.postal_code', 'address.street', 'billing_name', 'dic', 'ico', 'name', 'person_id'],
     // Jen Hlídač (#352): termíny srážky jsou ID agregátů ve firmě tahu, žádné ID místnosti; karta jde na subjekt tahu.
     'propose_collision_resolution' => ['appointment_id', 'other_appointment_id', 'other_time', 'other_time.ends_at', 'other_time.starts_at', 'reason'],
+    // Jen režim řemeslníka (#1474): údaje vlastní firmy, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
+    'propose_company_details' => ['address', 'address.building_number', 'address.city', 'address.country', 'address.postal_code', 'address.street', 'dic', 'name', 'registry_entry'],
     // Jen režim řemeslníka (#54): zakázku ověří kód ve firmě tahu, fakturu hledá jen mezi doklady té zakázky,
     // osoba je její zákazník; karta jde do rozhovoru tahu a vystaví až řemeslník po schválení s podpisem.
     'propose_credit_note' => ['corrections', 'corrections.amount', 'corrections.line', 'corrections.quantity', 'document_number', 'job_id', 'reason'],

@@ -2,23 +2,30 @@
 
 namespace App\Domain\Crystallization\Sentences\Item;
 
+use App\Domain\Company\Company;
+use App\Domain\Company\Vat\DefaultVatCode;
 use App\Domain\Crystallization\Block;
 use App\Domain\Crystallization\Rows\RowSlot;
 use App\Domain\Crystallization\Rules\Price\PriceNotPerUnitRule;
 use App\Domain\Crystallization\Sentences\BlockProposal;
+use App\Domain\Crystallization\Sentences\BlockWrite;
 use App\Domain\Crystallization\Sentences\SentenceSlots;
 use App\Domain\Crystallization\Sentences\Shared\RuledSentence;
 use App\Domain\Crystallization\Sentences\Shared\SharedSlots;
+use App\Domain\Crystallization\Sentences\WritesBeforeProposals;
 use App\Domain\Crystallization\Slots\SlotQuestion;
 use App\Domain\Crystallization\Slots\SlotState;
 use App\Domain\Crystallization\Slots\SlotValue;
+use App\Domain\Crystallization\Values\FreeItem\FreeItemValue;
 use App\Domain\Crystallization\Values\Price\PriceOrigin;
 use App\Domain\Crystallization\Values\Price\PriceValue;
 use App\Domain\Crystallization\Values\ValueKinds;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\PriceList\Actions\AddPriceListItem;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\Proposals\Commands\ChangePriceListItemPrice\ChangePriceListItemPriceCommand;
+use App\Domain\Units\Unit;
 
 /**
  * Položka ceníku (CONTEXT: Položka ceníku; příběh 95): řádky s položkou, jednotkou a cenou
@@ -35,10 +42,11 @@ use App\Domain\Proposals\Commands\ChangePriceListItemPrice\ChangePriceListItemPr
  * položky: každý řádek, u kterého řemeslník zvolil „změnit ceník“, je vlastní návrh „Změň ceník“
  * (#107), podepsaný souhlasem. Rozdíl ceny sám návrh nezaloží. Porovnávají se jen strukturované
  * hodnoty; jiná řečená jednotka je jiná položka ({@see PriceListItem::matchesUnit()}).
- * TODO(#1482): volná položka (nepotvrzená položka a „Uložit do ceníku?“, výchozí sazba firmy);
- * do té doby řádek s volnou položkou návrh nemá.
+ *
+ * Řádek s volnou položkou se zapíše jako nepotvrzená položka ceníku a návrh „Uložit do ceníku?“ ji potvrdí
+ * ({@see writes()}; zakladatel 5. 11. 2026: „Zapsat a nechat potvrdit (Recommended)“).
  */
-final readonly class ItemSentence extends RuledSentence
+final readonly class ItemSentence extends RuledSentence implements WritesBeforeProposals
 {
     public const string NAME = 'item';
 
@@ -99,6 +107,31 @@ final readonly class ItemSentence extends RuledSentence
         }
 
         return $proposals;
+    }
+
+    /**
+     * Každý řádek s volnou položkou, jednotkou ze seznamu a cenou za jednotku je nepotvrzená položka ceníku
+     * s původem `dictation` a výchozí sazbou firmy ({@see DefaultVatCode}) a z ní návrh „Uložit do ceníku?“.
+     * Název je, jak ho model vrátil (`said_name`); kód ho neupravuje, řemeslník ho vidí na kartě. Cena za celý
+     * řádek nebo řádek bez jednotky položku nedá: cenu za jednotku kód nedopočítává. Položku se stejným názvem
+     * a jednotkou akce odmítne, návrh pak nevznikne.
+     */
+    public function writes(Block $block): array
+    {
+        $vatCode = DefaultVatCode::for(Company::current()->vat_payer);
+        $writes = [];
+
+        foreach ($this->lines($block) as $line) {
+            $name = ($line['item']['kind'] ?? null) === FreeItemValue::NAME ? $line['item']['said_name'] ?? null : null;
+            $unit = Unit::tryFrom(is_string($line['unit']['value'] ?? null) ? $line['unit']['value'] : '');
+            $amount = ($line['price']['relation'] ?? null) === PriceValue::PER_UNIT ? $line['price']['amount'] ?? null : null;
+
+            if (is_string($name) && $unit !== null && is_int($amount)) {
+                $writes[] = new BlockWrite($line['row_id'], new AddPriceListItem($name, $unit->value, $amount, $vatCode, PriceListItemOrigin::Dictation), (new FreeItemCard($line['row_id'], $amount, $vatCode))(...));
+            }
+        }
+
+        return $writes;
     }
 
     protected function rules(): array

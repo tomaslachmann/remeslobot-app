@@ -13,7 +13,7 @@ use App\Domain\PriceList\PriceListItem;
  * zbytek složky firmy. Čte ve firmě z `CompanyContext::run()` volajícího.
  *
  * `registry_entry` říká, zda firma má údaj o zápisu v rejstříku pro doklad (#1473); bez něj se doklad vystaví
- * bez něj. TODO(#1474): doptání a zápis údaje z rozhovoru.
+ * bez něj. TODO(#1499): stejná informace v kontextu tahu řemeslníka, ať se na chybějící údaj doptá sám.
  */
 final readonly class KnownSoFar
 {

@@ -34,9 +34,14 @@ use Tests\Support\Rooms;
 uses(CleanDatabase::class);
 
 beforeEach(function () {
-    $now = Appointments::at('2026-11-09 10:00');
-    $this->travelTo($now);
-    Turns::startAt($now);
+    // „Teď“ testu i databáze tahů: hodiny databáze necestují, tah se zakládá v `$local` (Turns::startAt).
+    $this->at = function (string $local): void {
+        $now = Appointments::at($local);
+        $this->travelTo($now);
+        Turns::repairInserts();
+        Turns::startAt($now);
+    };
+    ($this->at)('2026-11-09 10:00');
     TradesmanTurns::install();
     $this->scene = Appointments::scene();
     Turns::drainEvents();
@@ -221,13 +226,12 @@ it('kolize vypíše nejvýš strop nejbližších termínů a řekne celkový po
 });
 
 it('kolize od dneška neobsahují termíny, které už skončily, ale ten, který právě běží, ano', function () {
-    // Termíny vzniknou ráno (hodiny DB tahů zůstávají na 10:00 z beforeEach), pak je zase „teď“ 10:00.
-    $this->travelTo(Appointments::at('2026-11-09 07:00'));
+    ($this->at)('2026-11-09 07:00');
     $over = $this->scene->agreed(Appointments::slot('2026-11-09 08:00'));
     $running = $this->scene->agreed(Appointments::slot('2026-11-09 09:30'));
     $later = $this->scene->agreed(Appointments::slot('2026-11-09 13:00'));
     Turns::drainEvents();
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    ($this->at)('2026-11-09 10:00');
 
     $model = ($this->say)(['first_day' => '2026-11-09', 'return_date' => '2026-11-10']);
 

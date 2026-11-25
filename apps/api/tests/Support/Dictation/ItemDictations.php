@@ -29,6 +29,17 @@ final class ItemDictations
     }
 
     /**
+     * Řádek s volnou položkou „baterie“ po 1 400 Kč za kus; `$overrides` pole nahradí, `null` ho vynechá.
+     *
+     * @param  array<string, array<string, mixed>|null>  $overrides
+     * @return array<string, array<string, mixed>>
+     */
+    public static function freeRow(array $overrides = []): array
+    {
+        return array_filter([...['item' => PreviewBlocks::free('baterie'), 'unit' => PreviewBlocks::unit('piece'), 'price' => PreviewBlocks::price(140000)], ...$overrides]);
+    }
+
+    /**
      * Vstup návrhu „Změň ceník“ položky ve verzi `$version` (potvrzená je 2).
      *
      * @return array<string, mixed>

@@ -25,6 +25,8 @@ final readonly class PricedLine
      * @param  PriceListItem|null  $item  položka ceníku řádku, i když se počítá řečenou cenou; `null` u volné položky
      * @param  string|null  $saidName  jak řemeslník řekl volnou položku
      * @param  string|null  $saidUnit  jednotka, kterou řemeslník u řádku řekl (hodnota `Unit`)
+     * @param  bool  $vatEstimated  sazba je odhad (výchozí sazba firmy u volné položky plátce), ne z ceníku ani řečená;
+     *                              náhled s ní počítá, vystavení dokladu ji nepřevezme
      */
     public function __construct(
         public LineItem $line,
@@ -35,6 +37,7 @@ final readonly class PricedLine
         public ?PriceListItem $item = null,
         public ?string $saidName = null,
         public ?string $saidUnit = null,
+        public bool $vatEstimated = false,
     ) {}
 
     /**

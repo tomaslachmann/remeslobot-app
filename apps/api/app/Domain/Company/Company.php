@@ -33,6 +33,7 @@ use LogicException;
  * @property string|null $legal_form
  * @property string|null $legal_form_name
  * @property list<EconomicActivity>|null $economic_activities
+ * @property string|null $registry_entry údaj o zápisu v rejstříku (§ 435 OZ) jako hotová věta k tisku u dodavatele
  * @property string|null $address_street
  * @property string|null $address_building_number
  * @property string|null $address_city

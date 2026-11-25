@@ -47,9 +47,13 @@ it('každý z více nástrojů na odpověď v režimu se kontroluje, ne jen prvn
 it('reply_customer má jako schéma odpovědi své parametry a vejde se v obou requestech', function () {
     $reply = app(ReplyCustomerTool::class);
     $tools = app(TurnTools::class);
+    $forced = $tools->answerBudgets(AssistantMode::Customer)[ReplyCustomerTool::NAME];
+    $customer = $tools->budget(AssistantMode::Customer);
 
     expect($tools->answerSchema($reply)->name)->toBe(ReplyCustomerTool::NAME)
         ->and($tools->answerSchema($reply)->schema)->toBe($reply->definition()->parametersSchema)
-        ->and($tools->answerBudgets(AssistantMode::Customer)[ReplyCustomerTool::NAME]->violations())->toBe([])
-        ->and($tools->budget(AssistantMode::Customer)->violations())->toBe([]);
+        ->and($forced->schemaSize)->toBe(55)
+        ->and($forced->violations())->toBe([])
+        ->and($customer->schemaSize)->toBe(SchemaBudget::MAX_SCHEMA_SIZE)
+        ->and($customer->violations())->toBe([]);
 });

@@ -8,6 +8,7 @@ use App\Domain\Documents\Isdoc\IsdocWriter;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Documents\Types\DocumentTypes;
+use App\Support\Text\Blank;
 use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -53,6 +54,8 @@ final class PrintedDocument
         $lines = DB::table('document_lines')->where('document_id', $document->id)->orderBy('position')
             ->get(['position', 'name', 'quantity', 'unit', 'unit_price', 'vat_mode'])->all();
         $notices = $document->totals['notices'] ?? [];
+        // Údaj o zápisu v rejstříku (#1454) jen ze snímku; starý snímek bez něj se tiskne bez něj.
+        $registry = $supplier['registry_entry'] ?? null;
 
         return [
             'title' => $type->printedTitle($vatPayer),
@@ -61,8 +64,7 @@ final class PrintedDocument
             'supplier' => [
                 ...PrintedParty::of($supplier),
                 'vat_status' => $vatPayer ? null : self::NON_PAYER_SUPPLIER,
-                // TODO(#1454): údaj o zápisu v rejstříku (§ 435 OZ), až bude ve snímku dodavatele.
-                'registry' => null,
+                'registry' => is_string($registry) ? Blank::trimToNull($registry) : null,
             ],
             'buyer' => PrintedParty::of($document->buyer_snapshot ?? []),
             'dates' => [

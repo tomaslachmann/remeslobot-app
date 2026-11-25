@@ -11,6 +11,8 @@ use App\Domain\Ai\Usage;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Company\Company;
@@ -32,7 +34,7 @@ final class ReplyTurns
     /** @param  list<array<string, mixed>>  $claims */
     public static function call(string $text, array $claims = [], string $id = 'call_reply'): Reply
     {
-        return Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => $text, 'claims' => $claims], id: $id);
+        return Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => $text, 'claims' => self::modelClaims($claims)], id: $id);
     }
 
     /**
@@ -44,7 +46,29 @@ final class ReplyTurns
      */
     public static function forced(string $text, array $claims = []): Closure
     {
-        return self::forcedOnly(Reply::withText(json_encode(['text' => $text, 'claims' => $claims], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)));
+        return self::forcedOnly(Reply::withText(json_encode(['text' => $text, 'claims' => self::modelClaims($claims)], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)));
+    }
+
+    /**
+     * Fixtures používají interní názvy i v očekáváních uložených zpráv. Model posílá tato ID pod společným klíčem.
+     *
+     * @param  list<array<string, mixed>>  $claims
+     * @return list<array<string, mixed>>
+     */
+    private static function modelClaims(array $claims): array
+    {
+        return array_map(static function (array $claim): array {
+            $name = $claim['kind'] ?? null;
+            $kind = is_string($name) ? app(ClaimKinds::class)->onSide($name, tradesman: false) : null;
+            $key = $kind instanceof SingleIdClaim ? $kind->idKey() : null;
+            if ($key !== null && array_key_exists($key, $claim)) {
+                $id = $claim[$key];
+                unset($claim[$key]);
+                $claim['id'] = $id;
+            }
+
+            return $claim;
+        }, $claims);
     }
 
     /** Hlídač rozhodne mlčet (`stay_silent`, #1094): tím tah watcher skončí bez dalšího volání modelu. */

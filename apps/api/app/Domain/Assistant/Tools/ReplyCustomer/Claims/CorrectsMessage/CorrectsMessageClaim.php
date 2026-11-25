@@ -5,7 +5,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\CorrectsMessage;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomCustomer;
@@ -37,7 +37,7 @@ use Illuminate\Support\Str;
  * oprava bez tvrzení sama neodejde. Popis tvrzení i nález mu řeknou, ať opravu pošle s tvrzením a nevynechá ji. Původní zpráva se nemění
  * ani nemaže; oprava je nová zpráva a odkaz na původní nese ve svých tvrzeních (`room_messages.claims`).
  */
-final readonly class CorrectsMessageClaim implements ClaimKind, ConfirmUntilGranted
+final readonly class CorrectsMessageClaim implements ConfirmUntilGranted, SingleIdClaim
 {
     public const string NAME = 'corrects_message';
 
@@ -46,11 +46,16 @@ final readonly class CorrectsMessageClaim implements ClaimKind, ConfirmUntilGran
         return self::NAME;
     }
 
+    public function idKey(): string
+    {
+        return 'message_id';
+    }
+
     public function schema(): array
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME], 'description' => 'Odpověď opravuje tvou dřívější zprávu zákazníkovi, ve které byla chyba: omluv se a řekni, co platí. Oprava počká na souhlas řemeslníka. Když kontrola najde opravu bez tohoto tvrzení, pošli ji znovu s ním: opravu nevynechávej a opravený údaj bez něj neposílej. Když id zprávy nemáš, zeptej se řemeslníka.'],
-            'message_id' => ['type' => 'string', 'description' => 'id tvé zprávy z historie této místnosti, která zákazníkovi odešla a kterou opravuješ. Opravu napiš vlastními slovy, bez {claim:n}; opravený údaj (cena, termín) potřebuje vlastní tvrzení jako jinde.'],
+            $this->idKey() => ['type' => 'string', 'description' => 'id tvé zprávy z historie této místnosti, která zákazníkovi odešla a kterou opravuješ. Opravu napiš vlastními slovy, bez {claim:n}; opravený údaj (cena, termín) potřebuje vlastní tvrzení jako jinde.'],
         ]);
     }
 

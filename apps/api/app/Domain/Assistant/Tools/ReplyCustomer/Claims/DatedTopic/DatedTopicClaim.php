@@ -6,7 +6,7 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Script\ScriptEntry;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Support\Time\LocalDate;
 use App\Support\Time\SpokenTime;
 
@@ -16,7 +16,7 @@ use App\Support\Time\SpokenTime;
  * bere jako termín, proto platí totéž co u volného času (`slot`): zakladatel 7. 11. 2026:
  * „Bez ceny a termínu sama (Recommended)“. Téma bez dne je věc tvrzení `info`.
  */
-final readonly class DatedTopicClaim implements ClaimKind, ConfirmUntilGranted
+final readonly class DatedTopicClaim implements ConfirmUntilGranted, SingleIdClaim
 {
     public const string NAME = 'dated_topic';
 
@@ -25,11 +25,16 @@ final readonly class DatedTopicClaim implements ClaimKind, ConfirmUntilGranted
         return self::NAME;
     }
 
+    public function idKey(): string
+    {
+        return 'topic_id';
+    }
+
     public function schema(): array
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            'topic_id' => ['type' => 'string', 'description' => 'id tématu ze scénáře (topics), které říká den, třeba kdy je řemeslník zpátky. Místo dne dej do textu {claim:n}: doplní se sám i s předložkou, třeba „v pátek 13. listopadu“.'],
+            $this->idKey() => ['type' => 'string', 'description' => 'id tématu ze scénáře (topics), které říká den, třeba kdy je řemeslník zpátky. Místo dne dej do textu {claim:n}: doplní se sám i s předložkou, třeba „v pátek 13. listopadu“.'],
         ]);
     }
 

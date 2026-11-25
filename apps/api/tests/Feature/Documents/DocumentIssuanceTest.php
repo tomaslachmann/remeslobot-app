@@ -15,6 +15,7 @@ use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Documents\VatRates\VatRateSchedule;
+use App\Domain\PriceList\Check\PreviewedPrice;
 use App\Domain\PriceList\Check\PriceListCheck;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -182,6 +183,24 @@ it('rozpis, který se nezměnil, plátci s cenami s DPH projde a doklad nese zá
     expect($result->ok())->toBeTrue($result->reason ?? '')
         ->and([$document->price_basis, $document->totals['payable'], $document->totals['vat'], $document->supplier_snapshot['vat_payer']])->toBe(['gross', 700000, 121488, true])
         ->and(documentLines($company, $id)[0])->toMatchArray(['vat_code' => 'standard', 'vat_mode' => 'standard', 'vat_rate_bp' => 2100]);
+});
+
+it('volná položka plátce: náhled počítá s odhadem výchozí sazby, vystavení odhad nepřevezme a označí jen její řádek (zakladatel 25. 11. 2026)', function () {
+    $company = Companies::create('Hájek');
+    $vinyl = grossPayerWithItem($company);
+    $id = DocumentDrafts::create($company);
+    $dictation = Issuing::dictation($company, ['r1' => Issuing::freeRow(), 'r2' => Issuing::listedRow($vinyl)]);
+    $preview = Issuing::preview($company, $dictation);
+
+    // Otisk z náhledu s odhadem vzniknout nemůže, akce nese částku, kterou řemeslník viděl.
+    $prices = array_map(fn (string $row, PreviewedPrice $price) => ['row_id' => $row, 'item_id' => $price->itemId, 'unit_price' => $price->unitPrice], array_keys($preview->listPrices), $preview->listPrices);
+    $result = Issuing::run($company, Issuing::input($company, $id, $dictation, $prices, $preview->totals->payable));
+
+    expect($preview->complete())->toBeTrue()
+        ->and($preview->totals->total)->toBe(980000)
+        ->and($result->rejectionCode('none'))->toBe('document_incomplete')
+        ->and($result->data['unknown_rows'] ?? null)->toBe(['r1'])
+        ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT);
 });
 
 it('vystavení odmítne diktát pro jiného zákazníka, než má zakázka konceptu', function () {

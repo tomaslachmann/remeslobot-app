@@ -7,9 +7,9 @@ use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Script\ScriptSlot;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\OwnAppointmentAdvice;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\OffersTime;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Assistant\Worker\TurnWorker;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Company;
@@ -26,7 +26,7 @@ use App\Support\Time\SpokenTime;
  * tah skončí předáním hned, stejně jako u ceny mimo scénář (moje volba k #628). Výjimkou je čas, který
  * zabral termín téhož zákazníka: Bára dostane další pokus s radou z tvrzení `appointment` (#812).
  */
-final readonly class SlotClaim implements ClaimKind, ConfirmUntilGranted, GuidesRetry, OffersTime
+final readonly class SlotClaim implements ConfirmUntilGranted, GuidesRetry, OffersTime, SingleIdClaim
 {
     public const string NAME = 'slot';
 
@@ -35,11 +35,16 @@ final readonly class SlotClaim implements ClaimKind, ConfirmUntilGranted, Guides
         return self::NAME;
     }
 
+    public function idKey(): string
+    {
+        return 'slot_id';
+    }
+
     public function schema(): array
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            'slot_id' => ['type' => 'string', 'description' => 'id volného času na zaměření ze scénáře (survey_slots), který zákazníkovi nabízíš. Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve středu 11. listopadu v 9:00“.'],
+            $this->idKey() => ['type' => 'string', 'description' => 'id volného času na zaměření ze scénáře (survey_slots), který zákazníkovi nabízíš. Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve středu 11. listopadu v 9:00“.'],
         ]);
     }
 

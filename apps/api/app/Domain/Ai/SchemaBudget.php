@@ -27,15 +27,15 @@ final readonly class SchemaBudget
     public const int MAX_UNION_PARAMETERS = 10;
 
     /**
-     * Strop odhadu velikosti strict schémat requestu: podschémata, hodnoty výčtů a typy navíc ({@see SchemaCounts}).
-     * Anthropic odmítá request, jehož zkompilovaná gramatika je moc velká, a limit nezveřejňuje. Proto je strop
-     * změřený na `main` 22. 11. 2026: nejvíc měl režim customer, 99. Poslední známý stav nad stropem je `main` + jedna
-     * větev `anyOf` v tvrzeních `reply_customer` (103), Anthropic ho 22. 11. 2026 odmítl s HTTP 400 „The compiled
-     * grammar is too large“ (oprava #1073). Je to odhad kalibrovaný na těch dvou bodech, ne limit Anthropic. Velikost
-     * nesmí růst bez vědomého zvýšení stropu a každé zvýšení musí projít živým voláním zákaznického tahu; zmenšit
-     * gramatiku má #104.
+     * Výchozí strop velikosti strict schémat pro katalog a vynucenou odpověď tahu. Odhad počítá podschémata,
+     * hodnoty výčtů a typy navíc ({@see SchemaCounts}).
+     * Kalibrační bod stropu je režim customer se sdílenou větví tvrzení, velikost 81. Živé volání na Haiku
+     * prošlo 24. 11. 2026 (PR #1468). U původního tvaru 22. 11. 2026 prošla velikost 99, s další větví
+     * `anyOf` v `reply_customer` Anthropic velikost 103 odmítl s HTTP 400 „The compiled grammar is too large“
+     * (oprava #1073). Anthropic svůj limit nezveřejňuje. Každé zvýšení stropu musí projít živým voláním
+     * zákaznického tahu (#104).
      */
-    public const int MAX_SCHEMA_SIZE = 99;
+    public const int MAX_SCHEMA_SIZE = 81;
 
     /** Klíčová slova mimo odhad velikosti ({@see SchemaCounts::UNESTIMATED}) strict schéma nemá. */
     public const int MAX_UNESTIMATED_KEYWORDS = 0;
@@ -77,17 +77,18 @@ final readonly class SchemaBudget
     }
 
     /**
-     * Co rozpočet překračuje; prázdný seznam = request se vejde.
+     * Co rozpočet překračuje; prázdný seznam = request se vejde. Samostatný tok s vlastním
+     * rozpočtem velikosti může předat jeho strop a použít stejné kontroly schématu.
      *
      * @return list<string>
      */
-    public function violations(): array
+    public function violations(int $maxSchemaSize = self::MAX_SCHEMA_SIZE): array
     {
         $limits = [
             'strict nástrojů' => [$this->strictTools, self::MAX_STRICT_TOOLS, ''],
             'volitelných parametrů' => [$this->optionalParameters, self::MAX_OPTIONAL_PARAMETERS, ''],
             'union parametrů (nullable pole včetně)' => [$this->unionParameters, self::MAX_UNION_PARAMETERS, ''],
-            'velikost strict schémat (odhad: podschémata, hodnoty výčtů a typy)' => [$this->schemaSize, self::MAX_SCHEMA_SIZE, ' (strop zvýšit jen po živém volání zákaznického tahu, zmenšit gramatiku #104)'],
+            'velikost strict schémat (odhad: podschémata, hodnoty výčtů a typy)' => [$this->schemaSize, $maxSchemaSize, ' (strop zvýšit jen po živém volání zákaznického tahu, zmenšit gramatiku #104)'],
             'klíčových slov mimo odhad velikosti ('.implode(', ', SchemaCounts::UNESTIMATED).')' => [$this->unestimatedKeywords, self::MAX_UNESTIMATED_KEYWORDS, ''],
         ];
         $violations = [];

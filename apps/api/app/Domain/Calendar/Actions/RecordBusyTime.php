@@ -36,10 +36,7 @@ final readonly class RecordBusyTime implements Action, CustomerNever, FreeForUse
      */
     public function handle(ActionContext $context): array
     {
-        $actor = $context->actor;
-        if (! $actor->actsForUser() || strtolower($actor->id ?? '') !== strtolower($this->workerUserId)) {
-            throw new Rejection('own_busy_time_only', 'Obsazený čas si zapisuje člen jen sám sobě.');
-        }
+        CalendarRecords::assertOwnEntry($context, $this->workerUserId, 'own_busy_time_only', 'Obsazený čas si zapisuje člen jen sám sobě.');
         self::assertBounds($this->during, CarbonImmutable::now());
         $member = CalendarRecords::activeMember($this->workerUserId);
 

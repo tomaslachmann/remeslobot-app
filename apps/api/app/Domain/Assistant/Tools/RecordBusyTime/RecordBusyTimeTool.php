@@ -8,9 +8,9 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
-use App\Domain\Appointments\Calendar\WorkerSchedule;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\CalendarCollisions;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InputDays;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -18,8 +18,6 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\Actions\RecordBusyTime;
-use App\Domain\Conversation\Blocks\ScheduleSlots;
-use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use App\Support\Time\LocalTime;
 use App\Support\Time\TimeRange;
@@ -46,7 +44,7 @@ final readonly class RecordBusyTimeTool implements TurnTool
 
     public const string INVALID_TIMES = 'Čas obsazení se nezapsal. Pošli buď all_day true a časy null, nebo all_day false a from_time před to_time (HH:MM, konec dne je 24:00). Čas přes půlnoc zapiš dvěma voláními.';
 
-    public function __construct(private Actions $actions, private WorkerSchedule $schedule) {}
+    public function __construct(private Actions $actions, private CalendarCollisions $collisions) {}
 
     public function name(): string
     {
@@ -136,14 +134,8 @@ final readonly class RecordBusyTimeTool implements TurnTool
 
     private function text(ToolRun $run, string $worker, TimeRange $during, Timezone $timezone, bool $replayed): string
     {
-        $text = ($replayed ? 'Obsazený čas už je zapsaný, nic nového se nezapsalo. ' : 'Obsazený čas je zapsaný. ')
-            .'Zákazníkům se nenabízí a nikdo neuvidí důvod. Řekni řemeslníkovi, co přesně jsi zapsala.';
-        $colliding = CompanyContext::run($run->turn->companyId, fn () => $this->schedule->between($worker, $during, $timezone));
-        if ($colliding === []) {
-            return $text;
-        }
-
-        return $text.' Pozor, v tom čase už jsou tyto termíny (nic jsem nepřesunula ani nezrušila), řekni to řemeslníkovi, ať se rozhodne: '
-            .json_encode(ScheduleSlots::forModel($colliding), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        return ($replayed ? 'Obsazený čas už je zapsaný, nic nového se nezapsalo. ' : 'Obsazený čas je zapsaný. ')
+            .'Zákazníkům se nenabízí a nikdo neuvidí důvod. Řekni řemeslníkovi, co přesně jsi zapsala.'
+            .$this->collisions->text($run, $worker, $during, $timezone);
     }
 }

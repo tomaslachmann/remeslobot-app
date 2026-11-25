@@ -7,6 +7,7 @@ use App\Domain\Assistant\Tools\ProposeCompanyDetails\ProposeCompanyDetailsTool;
 use App\Domain\Company\Actions\ConfirmCompanyDetails;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\SetCompanyDetails\SetCompanyDetailsCommand;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
@@ -24,11 +25,11 @@ use Tests\Support\Risk\GrantedAreas;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | údaj o zápisu chybí, řemeslník ho Báře řekne | karta s celými údaji po změně; po souhlasu je údaj u firmy, právní forma z registru zůstane |
- * | řemeslník kartu odmítne | nic se nezapíše |
- * | údaje se mezitím změnily jinde (jiná verze) | příkaz se neprovede, karta neskončí schválením |
- * | Bára navrhne změnu plátcovství DPH | jen karta (i s povolenou oblastí), karta to řekne; bez souhlasu nic |
- * | plátce bez DIČ, neplatné IČO, nic se nemění | karta nevznikne a model ví proč |
+ * | údaj o zápisu chybí, řemeslník ho Báře řekne | karta jen se změnou „zápis v rejstříku: nic → …“; po souhlasu je údaj u firmy, právní forma z registru zůstane |
+ * | řemeslník kartu odmítne | nic se nezapíše, karta je odmítnutá |
+ * | údaje se mezitím změnily jinde (jiná verze) | příkaz se neprovede, karta je neprovedená a Bára uslyší proč |
+ * | Bára pošle celé nové sídlo a DIČ jako null | karta ukáže staré → nové u sídla i DIČ, jméno na ní není |
+ * | neúplné sídlo, změna IČO či plátcovství DPH, neplatné DIČ, nic se nemění | karta nevznikne a model ví proč |
  * | druhý návrh, než řemeslník rozhodne | starou kartu nahradí |
  */
 
@@ -62,7 +63,7 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-it('údaj o zápisu řečený Báře: karta s celými údaji, nic se nezapíše, ani s povolenou oblastí', function (bool $granted) {
+it('údaj o zápisu řečený Báře: karta jen se změnou, nic se nezapíše, ani s povolenou oblastí', function (bool $granted) {
     GrantedAreas::install($granted);
     $version = ($this->company)()->version;
 
@@ -70,7 +71,7 @@ it('údaj o zápisu řečený Báře: karta s celými údaji, nic se nezapíše,
     [$card] = ($this->cards)();
 
     expect($result)->toBe([ProposeDecision::PENDING, false])
-        ->and($card['payload']['text'])->toBe('Zapsat údaje firmy? Údaje: Jan Hájek, Dlouhá 12, 11000 Praha, CZ, IČO 08812349, neplátce DPH, zápis v rejstříku: '.$this->entry.'.')
+        ->and($card['payload']['text'])->toBe('Změnit údaje firmy? Mění se zápis v rejstříku: nic → '.$this->entry.'.')
         ->and($card['payload']['command'])->toEqual(['type' => SetCompanyDetailsCommand::NAME, 'input' => [
             'expected_version' => $version, 'name' => 'Jan Hájek', 'street' => 'Dlouhá', 'building_number' => '12', 'city' => 'Praha', 'postal_code' => '11000',
             'country' => 'CZ', 'ico' => '08812349', 'dic' => null, 'vat_payer' => false, 'registry_entry' => $this->entry,
@@ -98,7 +99,7 @@ it('odmítnutá karta nic nezapíše', function () {
     ($this->answer)('decline');
 
     expect(($this->company)()->registry_entry)->toBeNull()
-        ->and(($this->cards)()[0]['outcome'])->not->toBe('approved');
+        ->and(($this->cards)()[0]['outcome'])->toBe(SettlementOutcome::Declined->value);
 });
 
 it('karta, kterou předběhla změna údajů jinde, po souhlasu nic nepřepíše', function () {
@@ -107,35 +108,34 @@ it('karta, kterou předběhla změna údajů jinde, po souhlasu nic nepřepíše
 
     ($this->answer)('approve');
 
+    $said = array_values(array_filter(TradesmanTurns::entries($this->scene), fn (array $entry) => $entry[0] === 'text_user'));
+
     expect([($this->company)()->registry_entry, ($this->company)()->address_city])->toBe([null, 'Brno'])
-        ->and(($this->cards)()[0]['outcome'])->not->toBe('approved');
+        ->and(($this->cards)()[0]['outcome'])->toBe(SettlementOutcome::Failed->value)
+        ->and(end($said)[1]['text'])->toBe('CONFLICT_TEXT');
 });
 
-it('změna plátcovství DPH jde jen kartou, která ji řekne; po souhlasu je firma plátce', function () {
-    GrantedAreas::install(true);
+it('karta ukáže u nového sídla a smazaného DIČ staré → nové, nezměněné jméno ne', function () {
+    DB::connection(Connections::OWNER)->table('companies')->where('id', $this->scene->company->id)->update(['dic' => 'CZ7801011234']);
 
-    ($this->propose)(['vat_payer' => true, 'dic' => 'CZ7801011234']);
-
-    expect(($this->cards)()[0]['payload']['text'])->toBe('Zapsat údaje firmy? Údaje: Jan Hájek, Dlouhá 12, 11000 Praha, CZ, IČO 08812349, DIČ CZ7801011234, plátce DPH. Firma bude nově plátcem DPH.')
-        ->and(($this->company)()->vat_payer)->toBeFalse();
+    ($this->propose)(['dic' => null, 'address' => ['street' => 'Krátká', 'building_number' => '3', 'city' => 'Brno', 'postal_code' => '60200', 'country' => 'CZ']]);
     ($this->answer)('approve');
-    expect([($this->company)()->vat_payer, ($this->company)()->dic])->toBe([true, 'CZ7801011234']);
-});
 
-it('karta řekne, co se smaže, když Bára pošle sídlo bez části nebo jiný stav', function () {
-    DB::connection(Connections::OWNER)->table('companies')->where('id', $this->scene->company->id)->update(['registry_entry' => $this->entry, 'registry_entry_source' => 'manual']);
-
-    ($this->propose)(['registry_entry' => '', 'address' => ['street' => 'Krátká', 'building_number' => '3', 'city' => 'Praha', 'postal_code' => '11000', 'country' => 'CZ']]);
-
-    expect(($this->cards)()[0]['payload']['text'])->toBe('Zapsat údaje firmy? Údaje: Jan Hájek, Krátká 3, 11000 Praha, CZ, IČO 08812349, neplátce DPH. Smaže se: údaj o zápisu v rejstříku.');
+    expect(($this->cards)()[0]['payload']['text'])->toBe('Změnit údaje firmy? Mění se sídlo: Dlouhá 12, 11000 Praha, CZ → Krátká 3, 60200 Brno, CZ; DIČ: CZ7801011234 → nic.')
+        ->and([($this->company)()->dic, ($this->company)()->address_city, ($this->company)()->name])->toBe([null, 'Brno', 'Jan Hájek']);
 });
 
 it('neplatné nebo prázdné údaje kartu nezaloží a model ví proč', function (array $input, string $result) {
+    GrantedAreas::install(true);
+
     expect(($this->propose)($input))->toBe([$result, true])
         ->and(($this->cards)())->toBe([]);
 })->with([
-    'plátce bez DIČ' => [['vat_payer' => true], 'Nic se nenavrhlo: Plátce DPH potřebuje DIČ. Údaje jde zadat ručně.'],
-    'IČO se špatnou kontrolní číslicí' => [['ico' => '08812348'], 'Nic se nenavrhlo: IČO nemá osm číslic se správnou kontrolní číslicí.'],
+    'sídlo bez PSČ a státu' => [['address' => ['street' => 'Krátká', 'building_number' => '5', 'city' => 'Brno']], 'SCHEMA_ADDRESS'],
+    'sídlo s prázdnou částí' => [['address' => ['street' => 'Krátká', 'building_number' => '5', 'city' => 'Brno', 'postal_code' => ' ', 'country' => 'CZ']], 'Nic se nenavrhlo: Sídlo pošli celé, chybí: postal_code.'],
+    'jiné IČO' => [['ico' => '27074358'], 'Nic se nenavrhlo: IČO se kartou údajů nemění: jinou firmu půjde převzít z registru, zatím ji řemeslník zadá v aplikaci.'],
+    'změna plátcovství DPH' => [['vat_payer' => true, 'dic' => 'CZ7801011234'], 'Nic se nenavrhlo: Plátcovství DPH se kartou zatím nemění, řemeslník ho změní v aplikaci.'],
+    'DIČ jiného tvaru' => [['dic' => '7801011234'], 'DIC_TEXT'],
     'nic se nemění' => [['name' => 'Jan Hájek'], 'Nic se nenavrhlo: Údaje firmy už jsou zapsané přesně takhle, není co měnit.'],
     // Délku hlídá už schéma nástroje; příkaz ji ověří znovu při souhlasu.
     'dlouhý údaj o zápisu' => [['registry_entry' => str_repeat('a', 201)], 'Vstup nástroje neodpovídá schématu, nic se neprovedlo. Oprav ho a zavolej nástroj znovu: /registry_entry: Maximum string length is 200, found 201'],

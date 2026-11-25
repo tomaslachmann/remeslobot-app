@@ -20,18 +20,19 @@ use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SetCompanyDetails\SetCompanyDetailsCommand;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Support\Text\Blank;
 
 /**
  * Návrh údajů firmy pro doklady `propose_company_details` (#1474, zakladatel 25. 11. 2026: doptání „máme přesně
- * u vytváření poptávky“): jméno, sídlo, IČO, DIČ, plátcovství DPH a údaj o zápisu v rejstříku. Co firmě chybí, vidí
- * Bára ve složce firmy (`known_so_far`) a doptá se sama; údaje bere z `search_business_register`, nebo od řemeslníka.
- * Kód je jen ověří a nic nedohledává. Co Bára nepošle, zůstane, jak to firma má (sídlo se mění celé): údaje firmy
- * v rozhovoru nevidí, tak je nemá jak poslat celé. Karta ukáže celé údaje po změně. Z volání vznikne karta s odloženým příkazem {@see SetCompanyDetailsCommand},
- * po souhlasu zapíše {@see ConfirmCompanyDetails} za řemeslníka s verzí firmy, kterou Bára viděla. Jen v režimu
- * řemeslník; seznámení (#303) ho znovupoužije.
+ * u vytváření poptávky“): jméno, sídlo, DIČ a údaj o zápisu v rejstříku, jak je řekl řemeslník. Kód je jen ověří
+ * a nic nedohledává. Co Bára nepošle, zůstane, jak to firma má; poslaný `null` údaj smaže. Sídlo je jeden údaj
+ * a přijde celé, nebo vůbec. Údaje firmy Bára v rozhovoru nevidí, tak je nemá jak poslat celé. Karta ukáže u každého
+ * měněného údaje staré → nové. Z volání vznikne karta s odloženým příkazem {@see SetCompanyDetailsCommand}, po souhlasu
+ * zapíše {@see ConfirmCompanyDetails} za řemeslníka s verzí firmy, kterou Bára viděla. Jen v režimu řemeslník.
+ * IČO a plátcovství DPH karta zatím nemění (TODO(#1497) firma z registru, TODO(#1498) podpis podle obsahu).
  *
- * Třída nástroje je zápis bez dopadu ven (`RaiseProposal`, jako `propose_billing_details`): zakládá jen kartu, i se
- * změnou plátcovství DPH. Na firmu čeká nejvýš jedna karta: nová čekající nahradí.
+ * Třída nástroje je zápis bez dopadu ven (`RaiseProposal`, jako `propose_billing_details`): zakládá jen kartu.
+ * Na firmu čeká nejvýš jedna karta: nová čekající nahradí.
  */
 final readonly class ProposeCompanyDetailsTool implements TurnTool
 {
@@ -44,10 +45,13 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
     /** Nová karta nahradí čekající kartu údajů firmy. */
     private const array REPLACING = [];
 
+    /** Části sídla; sídlo je jeden údaj, přijde celé, nebo vůbec (review #1496 B1). */
+    private const array ADDRESS = ['street', 'building_number', 'city', 'postal_code', 'country'];
+
     /** TODO(#746): změna textu pro model bez evalu. */
-    private const string DESCRIPTION = 'Navrhne řemeslníkovi zápis údajů jeho firmy na doklady: jméno, sídlo, IČO, DIČ, plátcovství DPH a údaj o zápisu v rejstříku. '
-        .'Firmu dohledej přes search_business_register, jinak jen to, co řekl řemeslník; nic si nedomýšlej. '
-        .'Pošli jen to, co se má změnit; co nepošleš, zůstane, jak je. Sídlo pošli celé. Zapíšou se až po jeho souhlasu na kartě, tak mu řekni, že je má ke schválení.';
+    private const string DESCRIPTION = 'Navrhne řemeslníkovi změnu údajů jeho firmy na dokladech: jméno, sídlo, DIČ a údaj o zápisu v rejstříku, jak je řekl řemeslník; nic si nedomýšlej. '
+        .'Pošli jen údaje, které se mění; co nepošleš, zůstane, jak je. Sídlo je jeden údaj: pošli ho celé se všemi částmi. '
+        .'Údaj smažeš hodnotou null (třeba firma bez DIČ). Zapíšou se až po jeho souhlasu na kartě, tak mu řekni, že je má ke schválení.';
 
     public function __construct(private CommandCards $cards, private SetCompanyDetailsCommand $command) {}
 
@@ -64,7 +68,7 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
             'type' => 'object',
             'properties' => [
                 'name' => $text(255, 'Jméno firmy, jak má být na dokladech (u OSVČ jméno a příjmení, u firmy obchodní firma).'),
-                'address' => ['type' => 'object', 'properties' => [
+                'address' => ['type' => 'object', 'description' => 'Celé sídlo, všechny části.', 'required' => self::ADDRESS, 'properties' => [
                     'street' => $text(255, 'Ulice sídla (u obce bez ulic část obce).'),
                     'building_number' => $text(32, 'Číslo domu, třeba 1522/53a.'),
                     'city' => $text(255, 'Obec.'),
@@ -72,9 +76,9 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
                     'country' => $text(2, 'Stát jako dvoupísmenný kód, CZ.'),
                 ], 'additionalProperties' => false],
                 'ico' => $text(16, 'IČO.'),
-                'dic' => $text(16, 'DIČ, jak ho má registr (CZ…).'),
+                'dic' => [...$text(16, 'DIČ (CZ…), null smaže.'), 'type' => ['string', 'null']],
                 'vat_payer' => ['type' => 'boolean', 'description' => 'Je firma plátce DPH? Z registru, nebo jak řekl řemeslník.'],
-                'registry_entry' => $text(200, 'Údaj o zápisu v rejstříku, jak má být na dokladu, třeba „Fyzická osoba zapsaná v živnostenském rejstříku, ÚMČ Praha 6.“'),
+                'registry_entry' => [...$text(200, 'Údaj o zápisu v rejstříku, jak má být na dokladu, třeba „Fyzická osoba zapsaná v živnostenském rejstříku, ÚMČ Praha 6.“; null smaže.'), 'type' => ['string', 'null']],
             ],
             'required' => [],
         ], StrictSchema::JSON_FLAGS));
@@ -101,7 +105,7 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
     }
 
     /**
-     * Karta s údaji, nebo proč nevznikla (neplatné IČO, DIČ či stát, plátce bez DIČ, nic se nemění). Čeká-li už
+     * Karta se změnami, nebo proč nevznikla (neúplné sídlo, neplatné DIČ či stát, změna IČO nebo plátcovství, nic se nemění). Čeká-li už
      * karta se stejnými údaji, druhá nevznikne; s jinými ji nová nahradí ({@see CommandCards}).
      */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
@@ -129,9 +133,14 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
      */
     private static function input(ToolCall $call, Company $company): array
     {
-        $sent = fn (string $key, ?string $current): ?string => is_string($call->input[$key] ?? null) ? $call->input[$key] : $current;
+        // Poslaný `null` údaj smaže, neposlaný zůstane.
+        $sent = fn (string $key, ?string $current): ?string => array_key_exists($key, $call->input) && (is_string($call->input[$key]) || $call->input[$key] === null) ? $call->input[$key] : $current;
         $address = $call->input['address'] ?? null;
-        $part = fn (string $key): ?string => is_array($address) && is_string($address[$key] ?? null) ? $address[$key] : null;
+        $part = fn (string $key): ?string => is_array($address) && is_string($address[$key] ?? null) ? Blank::trimToNull($address[$key]) : null;
+        $missing = is_array($address) ? array_filter(self::ADDRESS, fn (string $key) => $part($key) === null) : [];
+        if ($missing !== []) {
+            throw new Rejection('address_incomplete', 'Sídlo pošli celé, chybí: '.implode(', ', $missing).'.');
+        }
         $vatPayer = $call->input['vat_payer'] ?? null;
 
         return SetCompanyDetailsCommand::input(

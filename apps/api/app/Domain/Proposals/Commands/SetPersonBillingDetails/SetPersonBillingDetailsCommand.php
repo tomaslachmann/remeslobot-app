@@ -15,6 +15,7 @@ use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
+use App\Domain\Proposals\Commands\DetailsCard\DetailsCard;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -66,9 +67,7 @@ final readonly class SetPersonBillingDetailsCommand implements ComposesText, Lab
     private static function action(array $input): SetPersonBillingDetails
     {
         PayloadFields::only($input, self::FIELDS, [], 'invalid_payload');
-        $part = fn (string $field): ?string => is_string($input[$field]) || $input[$field] === null
-            ? $input[$field]
-            : throw new Rejection('invalid_payload', "Pole {$field} musí být text, nebo null.");
+        $part = fn (string $field): ?string => DetailsCard::text($input, $field);
 
         return new SetPersonBillingDetails(
             (string) PayloadFields::id($input, 'person_id', 'invalid_payload'),
@@ -98,16 +97,8 @@ final readonly class SetPersonBillingDetailsCommand implements ComposesText, Lab
         } catch (Rejection|ModelNotFoundException) {
             return null;
         }
-        $address = $details->address;
-        $parts = array_filter([
-            $details->name,
-            $address === null ? null : self::joined([$address->street, $address->buildingNumber], ' '),
-            $address === null ? null : self::joined([$address->postalCode, $address->city], ' '),
-            $address?->country,
-            $details->ico === null ? null : "IČO {$details->ico}",
-            $details->dic === null ? null : "DIČ {$details->dic}",
-        ], fn (?string $part) => $part !== null && $part !== '');
-        $cleared = array_keys(array_filter(self::fields(BillingDetails::of($person)), fn (mixed $value, string $field) => $value !== null && self::fields($details)[$field] === null, ARRAY_FILTER_USE_BOTH));
+        $parts = DetailsCard::parts($details);
+        $cleared = DetailsCard::cleared(BillingDetails::of($person), $details);
 
         $text = $parts === []
             ? sprintf('Smazat fakturační údaje? Komu: %s.', $person->cardLabel())
@@ -165,17 +156,5 @@ final readonly class SetPersonBillingDetailsCommand implements ComposesText, Lab
         $details = BillingDetails::told($action->name, $action->address, $action->ico, $action->dic);
 
         return [UnmergedPerson::find($action->personId)->loadMissing('identifiers'), $details];
-    }
-
-    /** @return array{name: string|null, address: BusinessAddress|null, ico: string|null, dic: string|null} */
-    private static function fields(BillingDetails $details): array
-    {
-        return ['name' => $details->name, 'address' => $details->address, 'ico' => $details->ico, 'dic' => $details->dic];
-    }
-
-    /** @param  list<string|null>  $parts */
-    private static function joined(array $parts, string $glue): string
-    {
-        return implode($glue, array_filter($parts, fn (?string $part) => $part !== null));
     }
 }

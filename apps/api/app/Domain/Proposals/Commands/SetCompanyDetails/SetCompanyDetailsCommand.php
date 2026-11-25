@@ -16,6 +16,7 @@ use App\Domain\Company\Details\CompanyDetails;
 use App\Domain\People\Billing\BillingDetails;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
+use App\Domain\Proposals\Commands\DetailsCard\DetailsCard;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Subjects\SubjectRef;
 
@@ -26,11 +27,12 @@ use App\Domain\Proposals\Subjects\SubjectRef;
  * údaje ({@see CompanyDetails::told()}).
  *
  * Vstup jsou údaje v jednom tvaru a verze firmy, kterou Bára viděla: údaje se nahrazují celé, takže novější zápis
- * (karta údajů v aplikaci, jiný telefon) zastaralý návrh nepřepíše, skončí konfliktem. Text karty říká všechno, co
- * se zapíše, co se smaže a jak se mění plátcovství DPH, ať řemeslník schvaluje přesně to, co bude na dokladech.
+ * (karta údajů v aplikaci, jiný telefon) zastaralý návrh nepřepíše, skončí konfliktem. Karta u každého měněného
+ * údaje ukáže staré → nové (i smazání), co se nemění, na ní není (review #1496 S1). IČO ani plátcovství DPH karta
+ * zatím nemění (`validate()`).
  *
- * Podpis zařízení příkaz nechce, stejně jako potvrzení údajů firmy v aplikaci a fakturační údaje zákazníka: akce je
- * „na potvrzení, dokud řemeslník oblast nepovolí“, podpis chce jen bankovní účet (CONTEXT: Bankovní účet firmy).
+ * Podpis zařízení příkaz nechce: jméno, sídlo, DIČ a údaj o zápisu stačí potvrdit (zakladatel 25. 11.: podpis jen
+ * u změny plátcovství DPH a IČO, a ty karta zatím nemění).
  */
 final readonly class SetCompanyDetailsCommand implements ComposesText, LabelsKind
 {
@@ -39,8 +41,8 @@ final readonly class SetCompanyDetailsCommand implements ComposesText, LabelsKin
     /** Pole vstupu: verze firmy a údaje po částech (chybějící je `null`). */
     private const array FIELDS = ['expected_version', 'name', 'street', 'building_number', 'city', 'postal_code', 'country', 'ico', 'dic', 'vat_payer', 'registry_entry'];
 
-    /** Jak se pole údajů jmenuje na kartě, když se smaže. */
-    private const array LABELS = ['address' => 'sídlo', 'ico' => 'IČO', 'dic' => 'DIČ', 'registry_entry' => 'údaj o zápisu v rejstříku'];
+    /** Jak se údaj jmenuje na kartě. */
+    private const array LABELS = ['name' => 'jméno', 'address' => 'sídlo', 'ico' => 'IČO', 'dic' => 'DIČ'];
 
     public function __construct(private Actions $actions) {}
 
@@ -75,43 +77,35 @@ final readonly class SetCompanyDetailsCommand implements ComposesText, LabelsKin
         return 'zápis údajů firmy';
     }
 
-    /** „Zapsat údaje firmy? Údaje: Jan Hájek, Dlouhá 12, 11000 Praha, CZ, IČO 08812349, neplátce DPH, zápis v rejstříku: ….“ */
+    /** „Změnit údaje firmy? Mění se zápis v rejstříku: nic → Fyzická osoba zapsaná v živnostenském rejstříku.“ Co se nemění, na kartě není. */
     public function text(array $input): ?string
     {
         try {
-            $details = self::details($input);
+            $changes = self::changes(Company::current(), self::details($input));
         } catch (Rejection) {
             return null;
         }
-        $current = self::fields(Company::current());
-        $new = self::fieldsOf($details);
-        $address = $details->address;
-        $parts = array_filter([
-            $details->name,
-            $address === null ? null : self::joined([$address->street, $address->buildingNumber], ' '),
-            $address === null ? null : self::joined([$address->postalCode, $address->city], ' '),
-            $address?->country,
-            $details->ico === null ? null : "IČO {$details->ico->value}",
-            $details->dic === null ? null : "DIČ {$details->dic}",
-            $details->vatPayer ? 'plátce DPH' : 'neplátce DPH',
-            $details->registryEntry === null ? null : "zápis v rejstříku: {$details->registryEntry}",
-        ], fn (?string $part) => $part !== null && $part !== '');
-        $cleared = array_keys(array_filter(self::LABELS, fn (string $label, string $field) => $current[$field] !== null && $new[$field] === null, ARRAY_FILTER_USE_BOTH));
-        $text = sprintf('Zapsat údaje firmy? Údaje: %s.', implode(', ', $parts));
-        if ($current['vat_payer'] !== $details->vatPayer) {
-            $text .= $details->vatPayer ? ' Firma bude nově plátcem DPH.' : ' Firma už nebude plátcem DPH.';
-        }
 
-        return $cleared === [] ? $text : $text.' Smaže se: '.implode(', ', array_map(fn (string $field) => self::LABELS[$field], $cleared)).'.';
+        // Věta z registru končí tečkou, karta by měla dvě.
+        return sprintf('Změnit údaje firmy? Mění se %s.', rtrim(implode('; ', $changes), '.'));
     }
 
     public function validate(array $input, SubjectRef $subject): void
     {
         $details = self::details($input);
         $details->requireVatId();
+        $company = Company::current();
         // Karta bez účinku by řemeslníka jen zdržela.
-        if (self::fieldsOf($details) === self::fields(Company::current())) {
+        if (self::changes($company, $details) === []) {
             throw new Rejection('unchanged', 'Údaje firmy už jsou zapsané přesně takhle, není co měnit.');
+        }
+        // TODO(#1497): jinou firmu (jiné IČO) navrhne Bára z registru, údaje se ruční cestou nesmíchají se starými.
+        if ($details->ico?->value !== $company->ico) {
+            throw new Rejection('ico_change', 'IČO se kartou údajů nemění: jinou firmu půjde převzít z registru, zatím ji řemeslník zadá v aplikaci.');
+        }
+        // TODO(#1498): změnu plátcovství DPH pustit kartou s podpisem zařízení (zakladatel 25. 11.: „Podpis jen DPH a IČO“).
+        if ($details->vatPayer !== $company->vat_payer) {
+            throw new Rejection('vat_payer_change', 'Plátcovství DPH se kartou zatím nemění, řemeslník ho změní v aplikaci.');
         }
     }
 
@@ -148,9 +142,7 @@ final readonly class SetCompanyDetailsCommand implements ComposesText, LabelsKin
     {
         PayloadFields::only($input, self::FIELDS, [], 'invalid_payload');
         PayloadFields::count($input, 'expected_version', 'invalid_payload');
-        $part = fn (string $field): ?string => is_string($input[$field]) || $input[$field] === null
-            ? $input[$field]
-            : throw new Rejection('invalid_payload', "Pole {$field} musí být text, nebo null.");
+        $part = fn (string $field): ?string => DetailsCard::text($input, $field);
         $vatPayer = is_bool($input['vat_payer']) ? $input['vat_payer'] : throw new Rejection('invalid_payload', 'Pole vat_payer musí být true, nebo false.');
         $told = BillingDetails::told($part('name'), new BusinessAddress($part('street'), $part('building_number'), $part('city'), $part('postal_code'), $part('country')), $part('ico'), $part('dic'));
         $registryEntry = $part('registry_entry');
@@ -169,43 +161,21 @@ final readonly class SetCompanyDetailsCommand implements ComposesText, LabelsKin
     }
 
     /**
-     * Údaje firmy v okamžiku čtení, ve stejném tvaru jako {@see fieldsOf()}, k přesnému porovnání.
+     * Změny proti údajům firmy, každá jako „staré → nové“ ({@see DetailsCard::changes()}), pak plátcovství DPH
+     * a údaj o zápisu.
      *
-     * @return array{name: string, address: array<string, string|null>|null, ico: string|null, dic: string|null, vat_payer: bool, registry_entry: string|null}
+     * @return list<string>
      */
-    private static function fields(Company $company): array
+    private static function changes(Company $company, CompanyDetails $details): array
     {
+        $before = BillingDetails::told($company->name, new BusinessAddress($company->address_street, $company->address_building_number, $company->address_city, $company->address_postal_code, $company->address_country), $company->ico, $company->dic);
+        $after = BillingDetails::told($details->name, $details->address, $details->ico?->value, $details->dic);
+        $vatPayer = fn (bool $payer) => $payer ? 'plátce' : 'neplátce';
+
         return [
-            'name' => $company->name,
-            'address' => self::parts(new BusinessAddress($company->address_street, $company->address_building_number, $company->address_city, $company->address_postal_code, $company->address_country)),
-            'ico' => $company->ico, 'dic' => $company->dic, 'vat_payer' => $company->vat_payer, 'registry_entry' => $company->registry_entry,
+            ...DetailsCard::changes($before, $after, self::LABELS),
+            ...($company->vat_payer === $details->vatPayer ? [] : [DetailsCard::change('plátcovství DPH', $vatPayer($company->vat_payer), $vatPayer($details->vatPayer))]),
+            ...($company->registry_entry === $details->registryEntry ? [] : [DetailsCard::change('zápis v rejstříku', $company->registry_entry, $details->registryEntry)]),
         ];
-    }
-
-    /** @return array{name: string, address: array<string, string|null>|null, ico: string|null, dic: string|null, vat_payer: bool, registry_entry: string|null} */
-    private static function fieldsOf(CompanyDetails $details): array
-    {
-        return [
-            'name' => $details->name, 'address' => self::parts($details->address), 'ico' => $details->ico?->value, 'dic' => $details->dic,
-            'vat_payer' => $details->vatPayer, 'registry_entry' => $details->registryEntry,
-        ];
-    }
-
-    /**
-     * Sídlo po částech; bez jediné části `null`.
-     *
-     * @return array<string, string|null>|null
-     */
-    private static function parts(?BusinessAddress $address): ?array
-    {
-        $parts = $address === null ? [] : (array) $address;
-
-        return array_filter($parts, fn (?string $part) => $part !== null) === [] ? null : $parts;
-    }
-
-    /** @param  list<string|null>  $parts */
-    private static function joined(array $parts, string $glue): string
-    {
-        return implode($glue, array_filter($parts, fn (?string $part) => $part !== null));
     }
 }

@@ -15,9 +15,8 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\Entries\CalendarEntryKind;
-use App\Domain\Calendar\Internal\CalendarRecords;
+use App\Domain\Company\Membership;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Čtení obsazení a nepřítomností řemeslníka s id (#1478), aby Bára věděla, který záznam řemeslník myslí, když ho
@@ -70,19 +69,21 @@ final readonly class ListCalendarEntriesTool implements Free, TurnTool
         $timezone = TradesmanCalendar::timezone($run);
         $days = $timezone->days($input->from, $input->to);
         $worker = TradesmanCalendar::worker($run);
-        try {
-            $entries = CompanyContext::run($run->turn->companyId, function () use ($worker, $days, $timezone): array {
-                $member = CalendarRecords::activeMember($worker);
-                $found = [];
-                /** @var iterable<CalendarEntryKind> $kinds */
-                $kinds = app()->tagged(CalendarEntryKind::TAG);
-                foreach ($kinds as $kind) {
-                    array_push($found, ...$kind->entries($member->id, $days, $timezone));
-                }
+        $entries = CompanyContext::run($run->turn->companyId, function () use ($worker, $days, $timezone): ?array {
+            $member = Membership::activeFor($worker);
+            if ($member === null) {
+                return null;
+            }
+            $found = [];
+            /** @var iterable<CalendarEntryKind> $kinds */
+            $kinds = app()->tagged(CalendarEntryKind::TAG);
+            foreach ($kinds as $kind) {
+                array_push($found, ...$kind->entries($member->id, $days, $timezone));
+            }
 
-                return $found;
-            });
-        } catch (ModelNotFoundException) {
+            return $found;
+        });
+        if ($entries === null) {
             return ToolOutcome::error(TradesmanCalendar::NO_MEMBER);
         }
 

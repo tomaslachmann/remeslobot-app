@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Crystallization\Sentences\Item\ItemSentence;
 use App\Domain\Events\EventConsumers;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemOrigin;
@@ -89,6 +90,23 @@ it('položka se stejným názvem a jednotkou už v ceníku: kartu dostane jen ne
     'nepotvrzená s jinou cenou' => [90000, false, false],
     'potvrzená se stejnou cenou' => [140000, true, false],
 ]);
+
+it('karta na existující nepotvrzenou položku nese její verzi a sazbu, ne výchozí', function () {
+    PriceList::run($this->company, new RunStatement('update companies set vat_payer = true where id = ?', [$this->companyId]));
+    $existing = (string) PriceList::add($this->company, 'baterie', 'piece', 90000, 'reduced')->data['item_id'];
+    expect(PriceList::changePrice($this->company, $existing, 140000, version: 1)->data['version'] ?? null)->toBe(2);
+
+    $finished = ItemDictations::finished($this, $this->token, $this->companyId, [ItemDictations::freeRow()]);
+
+    expect(Proposals::load($this->company, (string) $finished->json('proposal_ids.0'))->payload['command'])
+        ->toEqual(['type' => 'confirm_price_list_item', 'input' => ['item_id' => $existing, 'expected_version' => 2, 'vat_code' => 'reduced']]);
+});
+
+it('zápis volné položky vznikne jen z ceny za jednotku: cena za řádek ani nejasná zápis nedá', function (string $relation) {
+    $block = P::block(['r1' => ItemDictations::freeRow(['price' => P::price(140000, $relation)])], ItemSentence::NAME);
+
+    expect(CompanyContext::run($this->companyId, fn () => app(ItemSentence::class)->writes($block)))->toBe([]);
+})->with(['za řádek' => ['per_line'], 'nejasná' => ['unclear']]);
 
 it('dva řádky se stejnou volnou položkou dají jednu položku a jednu kartu s cenou prvního řádku', function (int $secondPrice) {
     $finished = ItemDictations::finished($this, $this->token, $this->companyId, [ItemDictations::freeRow(), ItemDictations::freeRow(['price' => P::price($secondPrice)])]);

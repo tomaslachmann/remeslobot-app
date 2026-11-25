@@ -19,6 +19,7 @@ use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Files\FileFixtures;
 
@@ -63,6 +64,20 @@ it('hotový zkontrolovaný soubor: application/pdf, uložené bajty a při čten
     expect($number)->toMatch('/^[0-9]{10}$/')->and($response->streamedContent())->toStartWith('%PDF-')
         ->and(hash('sha256', $response->streamedContent()))->toBe($stored)
         ->and($this->fake->rendered)->toHaveCount($rendered);
+});
+
+it('dobropis: jméno souboru je jeho tištěné číslo s předponou D', function () {
+    $invoice = CreditNotes::invoice($this->company);
+    $credit = CreditNotes::issue($this->company, $invoice, [CreditNotes::quantity(2, '1')], -65000);
+    expect($credit->ok())->toBeTrue((string) $credit->reason);
+    $id = (string) $credit->data['document_id'];
+    ($this->render)();
+
+    $response = ($this->get)($id);
+
+    $number = CompanyContext::run($this->companyId, fn () => IssuedPayment::of(DocumentDrafts::load($this->company, $id))->documentNumber);
+    $response->assertOk()->assertHeader('Content-Disposition', "inline; filename={$number}.pdf");
+    expect($number)->toMatch('/^D[0-9]{10}$/')->and($response->streamedContent())->toStartWith('%PDF-');
 });
 
 it('před renderem je 404 a čtení PDF nevyrenderuje', function () {

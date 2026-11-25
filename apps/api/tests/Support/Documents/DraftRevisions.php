@@ -12,7 +12,9 @@ use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\LocalDate;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\CompanyActions;
 
@@ -54,13 +56,32 @@ final class DraftRevisions
             ->get(self::COLUMNS)->map(fn (object $row) => (array) $row)->values()->all());
     }
 
-    /** Obsah z položek konceptu k dnešku firmy, placený v hotovosti. */
-    public static function content(Company $company, string $id): DocumentContent
+    /** Obsah z položek konceptu ke dni plnění `$taxableDate` (výchozí dnešek firmy), placený v hotovosti. */
+    public static function content(Company $company, string $id, ?LocalDate $taxableDate = null): DocumentContent
     {
         return CompanyContext::run($company->id, fn () => DocumentContent::fromDraft(
             Document::query()->findOrFail($id),
-            Company::current()->today(),
+            $taxableDate ?? Company::current()->today(),
             new PaymentTerms(PaymentMethod::Cash),
         ));
+    }
+
+    /**
+     * Položku konceptu zapíše rovnou do `document_lines`, mimo úpravu: tak vznikne koncept, jaký by úprava dnes odmítla
+     * (sazba, která mezitím skončila).
+     */
+    public static function storeLine(Company $company, string $id, string $vatCode): void
+    {
+        CompanyActions::run($company, new RunStatement(
+            "insert into document_lines (id, company_id, document_id, position, name, quantity, unit, unit_price, currency, vat_code, vat_mode, vat_rate_bp, origin)
+             values (?, ?, ?, 1, 'Pokládka vinylu', 20, 'square_metre', 35000, 'CZK', ?, 'standard', 1000, 'said')",
+            [(string) Str::uuid7(), $company->id, $id, $vatCode],
+        ));
+    }
+
+    /** Odpojí firmu od plátcovství DPH (koncept zůstane se sazbami). */
+    public static function nonPayer(Company $company): void
+    {
+        CompanyActions::run($company, new RunStatement('update companies set vat_payer = false where id = ?', [$company->id]));
     }
 }

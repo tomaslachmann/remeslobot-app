@@ -13,6 +13,7 @@ use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\BelongsToCompany;
+use App\Support\Time\LocalDate;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -104,13 +105,14 @@ final class PriceListItem extends Model
 
     /**
      * Sazbu má jen plátce: `standard` bez sazby a `non_payer` se sazbou `DocumentTotals` nespočítá
-     * (#46). Platí pro stav firmy teď, proto i při potvrzení.
+     * (#46). Platí pro stav firmy teď, proto i při potvrzení. Sazba musí platit ke dni `$on`, bez něj ke dnešku firmy
+     * (doklad ke dni plnění).
      *
      * TODO(#525): položku, kterou po změně plátcovství nejde potvrdit, půjde opravit.
      *
      * @throws Rejection `vat_code_required`, `vat_code_not_applicable`, `vat_rate_not_found`
      */
-    public static function assertVatCode(?string $vatCode): void
+    public static function assertVatCode(?string $vatCode, ?LocalDate $on = null): void
     {
         $company = Company::current();
         if ($company->vat_payer && $vatCode === null) {
@@ -120,7 +122,7 @@ final class PriceListItem extends Model
             throw new Rejection('vat_code_not_applicable', 'Nejsi plátce DPH, položka sazbu nemá.');
         }
         if ($vatCode !== null) {
-            VatRateSchedule::fromTable()->rateBp($vatCode, $company->today());
+            VatRateSchedule::fromTable()->rateBp($vatCode, $on ?? $company->today());
         }
     }
 

@@ -8,6 +8,7 @@ use App\Domain\Company\Company;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Events\DocumentIssued;
 use App\Domain\Documents\Internal\NumberSeries;
+use App\Domain\Documents\Lines\DocumentLines;
 use App\Domain\Documents\PriceBases\PriceBases;
 use App\Domain\Documents\Seal\Seal;
 use App\Domain\Documents\Snapshot\Parties;
@@ -15,8 +16,6 @@ use App\Domain\Documents\Snapshot\RequiredDetails;
 use App\Domain\Documents\Types\DocumentTypes;
 use App\Support\Database\TransactionLock;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use LogicException;
 
 /**
@@ -68,7 +67,7 @@ final class Issuance
         if (! $type->payableFits($content->totals->total, $content->totals->payable, $content->payment->method)) {
             throw new LogicException('Částka k úhradě neodpovídá zaokrouhlení typu dokladu.');
         }
-        self::writeLines($document, $content);
+        DocumentLines::replace($document, $content->lines);
 
         $taken = NumberSeries::take($type, $year);
         TransactionLock::acquire(Seal::LOCK, $document->company_id);
@@ -113,19 +112,5 @@ final class Issuance
             'number' => $taken['number'],
             'seal_hash' => $sealHash,
         ];
-    }
-
-    /** Položky v pořadí obsahu; koncept žádné jiné nemá. */
-    private static function writeLines(Document $document, DocumentContent $content): void
-    {
-        DB::table('document_lines')->where('document_id', $document->id)->delete();
-        DB::table('document_lines')->insert(array_map(fn (array $line, int $index) => [
-            ...$line,
-            'id' => (string) Str::uuid7(),
-            'company_id' => $document->company_id,
-            'document_id' => $document->id,
-            'position' => $index + 1,
-            'currency' => 'CZK',
-        ], $content->lines, array_keys($content->lines)));
     }
 }

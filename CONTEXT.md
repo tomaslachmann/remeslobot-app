@@ -116,6 +116,11 @@ _Avoid_: profil firmy, fakturační údaje
 _Kód_: BankAccount
 _Avoid_: účet (bez přívlastku je to účet člověka v aplikaci), bankovní spojení
 
+**Údaj o zápisu v rejstříku**:
+Hotová věta o zápisu firmy v rejstříku, jak se tiskne u dodavatele na dokladu (§ 435 OZ): u OSVČ zápis v živnostenském rejstříku, u firmy spisová značka. Patří k údajům firmy; zdrojem je registr firem, nebo ji řemeslník napíše sám. Na doklad jde jen ze snímku dodavatele při vystavení, takže pozdější změna u firmy vystavený doklad nezmění. Když chybí, doklad se vystaví bez ní.
+_Kód_: registry_entry
+_Avoid_: rejstřík (bez upřesnění), spisová značka (je jen jedním druhem údaje)
+
 **Ekonomická činnost z registru**:
 Činnost evidovaná u ekonomického subjektu podle klasifikace CZ-NACE. Firma jich může mít více. Není to obor řemeslníka, který se zjišťuje při seznámení, ani údaj o živnostenském oprávnění.
 _Kód_: EconomicActivity

@@ -60,6 +60,8 @@ function approvedActionClasses(): array
         'App\Domain\Assistant\Modes\Watcher\Cues\Actions\WakeCue' => $free,
         'App\Domain\Assistant\Modes\Watcher\Decisions\Actions\RecordDecision' => $free,
         // Obsazeno z věty (#313): vlastní čas řemeslníka bez dopadu ven; zákazník obsazení nezapisuje.
+        // Zrušení obsazení a nepřítomnosti z věty (#1478): vlastní čas řemeslníka, nic ven.
+        'App\Domain\Calendar\Actions\CancelCalendarEntry' => $people,
         'App\Domain\Calendar\Actions\RecordAbsence' => $people,
         'App\Domain\Calendar\Actions\RecordBusyTime' => $people,
         'App\Domain\Calendar\Actions\SetCalendarSettings' => $settings,

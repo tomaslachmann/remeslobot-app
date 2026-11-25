@@ -169,18 +169,12 @@ final readonly class Receipts
             return [...$this->exists($actor, $costId, $jobId), ...($other || $changes ? ['standalone' => true] : [])];
         }
 
-        $result = match (true) {
+        return $this->withCost($actor, match (true) {
             $other, $request->mode === ReceiptRequest::NEW => $this->attachment->attached($actor, $company, $fileId, $costId, self::ATTACHED_ELSEWHERE),
-            $request->mode === ReceiptRequest::DETACH => $this->attachment->detach($actor, $fileId, $costId),
+            $request->mode === ReceiptRequest::DETACH => $this->attachment->detach($actor, $company, $fileId, $costId, $jobId, $request, new PendingReceipt($actor, $fileId)),
             $request->mode === ReceiptRequest::RECEIPT_AMOUNT => $this->attachment->correct($actor, $company, $fileId, $costId, $jobId, $request),
             default => $this->attachment->attached($actor, $company, $fileId, $costId),
-        };
-        if ($result['status'] === self::DETACHED) {
-            // Odpojený náklad Bára ve výsledku vidí: novou účtenku pak smí zapsat hned a fotku k němu na pokyn vrátit.
-            (new PendingReceipt($actor, $fileId))->rememberOffered([$costId]);
-        }
-
-        return $this->withCost($actor, $result);
+        });
     }
 
     /** Přečtení fotky modelem; platí se jednou, další volání berou uložené čtení. */

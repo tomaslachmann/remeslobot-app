@@ -75,8 +75,9 @@ final readonly class ReceiptAttachmentFlow
      * Náklad, ke kterému se volná fotka doloží bez dalšího ptaní, nebo `null`. Buď má jediný kandidát stejnou
      * částku i měnu jako účtenka, nebo Bára předala, že řemeslník fotkou dokládá dřívější náklad, kandidát je
      * jediný a už ho k fotce viděla vedle účtenky. Naslepo se náklad s jinou částkou nepřipojí: v živém běhu
-     * Bára doložení předala i u účtenky za jinou věc (#1461, scéna E). Bez předaného doložení se fotka nepřipojí
-     * k nákladu, od kterého ji řemeslník nechal odpojit.
+     * Bára doložení předala i u účtenky za jinou věc (#1461, scéna E). Shoda částky fotku nikdy nevrátí k nákladu,
+     * od kterého ji řemeslník nechal odpojit, ani při předaném doložení: omyl ze shody by se jen zopakoval, když
+     * řemeslník řekl jiný náklad. Vrátí ji tam `cost_id`, nebo když je to jediný nedoložený náklad.
      *
      * @param  list<ReceiptCandidate>  $candidates
      */
@@ -87,8 +88,7 @@ final readonly class ReceiptAttachmentFlow
         }
         $same = array_values(array_filter(
             $candidates,
-            fn (array $candidate): bool => $candidate['total'] === $reading->total && $candidate['currency'] === $reading->currency
-                && ($request->attaches() || ! $candidate['detached']),
+            fn (array $candidate): bool => $candidate['total'] === $reading->total && $candidate['currency'] === $reading->currency && ! $candidate['detached'],
         ));
         if (count($same) === 1) {
             return $same[0]['cost_id'];
@@ -188,17 +188,29 @@ final readonly class ReceiptAttachmentFlow
     }
 
     /**
-     * Odpojí fotku od nákladu z věty, ke kterému byla doložená omylem.
+     * Odpojí fotku od nákladu z věty, ke kterému byla doložená omylem. Výsledek nese i ostatní nedoložené náklady,
+     * ke kterým fotka může patřit: Bára tak má `cost_id`, kterým v témže tahu provede „patří k materiálu“. Náklady
+     * z výsledku viděla, takže novou účtenku smí zapsat hned a fotku na pokyn vrátit. Bez uloženého čtení fotky
+     * (po dni) ostatní náklady nevrací, dá je další volání s `file_id`.
      *
      * @return ReceiptOutcome
      */
-    public function detach(Actor $actor, string $fileId, string $costId): array
+    public function detach(Actor $actor, string $company, string $fileId, string $costId, ?string $jobId, ReceiptRequest $request, PendingReceipt $pending): array
     {
         $result = $this->actions->run($actor, new DetachCostReceipt($fileId));
         if (! $result->ok()) {
             return ['status' => Receipts::NOT_ATTACHED];
         }
+        $reading = $pending->reading();
+        $others = $reading === null ? [] : array_values(array_filter(
+            $this->candidates($actor, $company, $fileId, $jobId, $reading, $request),
+            fn (array $candidate): bool => $candidate['cost_id'] !== $costId,
+        ));
+        $pending->rememberOffered([$costId, ...array_column($others, 'cost_id')]);
 
-        return ['status' => Receipts::DETACHED, 'cost_id' => $costId, 'amount_restored' => ($result->data['amount_restored'] ?? false) === true];
+        return [
+            'status' => Receipts::DETACHED, 'cost_id' => $costId, 'candidates' => $others,
+            'amount_restored' => ($result->data['amount_restored'] ?? false) === true,
+        ];
     }
 }

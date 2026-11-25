@@ -340,6 +340,29 @@ it('odpojenou fotku vrátí k témuž nákladu jen na pokyn řemeslníka a novou
         ]);
 })->with(['jiná částka než náklad' => [210000], 'stejná částka jako náklad' => [200000]]);
 
+it('po omylu ze shody částky jde fotka na pokyn k jinému nákladu a k odpojenému ji shoda nevrátí', function () {
+    $trip = $this->turns->spoken(200000, 'cesta');
+    $material = $this->turns->spoken(180000, 'materiál');
+    $file = ($this->photo)('omyl-shodou');
+    $this->turns->read($file, $this->turns->receipt(['total' => 200000, 'job' => 'job', 'job_id' => $this->scene->jobId]), said: 'Tady je účtenka.');
+    expect($this->turns->costs()[0]['file_id'])->toBe($file);
+
+    // Odpojení vrátí i materiál s cost_id; doložení bez cost_id vedle odpojené cesty nic samo nevybere.
+    $turn = $this->turns->turn('Ne, k cestě nepatří, je to doklad k tomu materiálu.', [
+        ($this->call)($file, ['mode' => 'detach']), ($this->call)($file, ['mode' => 'attach']), ($this->call)($file, ['cost_id' => $material]),
+    ]);
+
+    expect(($this->result)($turn))->toStartWith('Fotka je odpojená od nákladu (cost_id '.$trip.')')->toContain($material, '"description":"materiál"', '"total":"1 800 Kč"')
+        ->and(($this->result)($turn, 1))->toStartWith('Nic se nezapsalo ani nepřipojilo.')->toContain($trip, $material, 'nechal odpojit')
+        ->and(($this->result)($turn, 2))->toStartWith('Fotka je teď doklad u nákladu z věty (cost_id '.$material.')')->toContain('Zapsaná částka zůstala 1 800 Kč, na účtence je 2 000 Kč')
+        ->and($this->turns->costs())->toBe([
+            ['file_id' => null, 'job_id' => $this->scene->jobId, 'total' => 200000, 'origin' => 'spoken'],
+            ['file_id' => $file, 'job_id' => $this->scene->jobId, 'total' => 180000, 'origin' => 'spoken'],
+        ])
+        ->and(($this->events)('attached'))->toHaveCount(2)
+        ->and(($this->events)('detached'))->toHaveCount(1);
+});
+
 it('odpojení jiné fotky od téhož nákladu nezruší, že se k němu první fotka sama nevrací', function () {
     $cost = $this->turns->spoken(200000, 'cesta');
     $first = ($this->photo)('prvni');

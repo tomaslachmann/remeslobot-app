@@ -112,7 +112,7 @@ it('karta, kterou předběhla změna údajů jinde, po souhlasu nic nepřepíše
 
     expect([($this->company)()->registry_entry, ($this->company)()->address_city])->toBe([null, 'Brno'])
         ->and(($this->cards)()[0]['outcome'])->toBe(SettlementOutcome::Failed->value)
-        ->and(end($said)[1]['text'])->toBe('CONFLICT_TEXT');
+        ->and(end($said)[1]['text'])->toBe('Schváleno, ale nešlo to: mezitím se to změnilo.');
 });
 
 it('karta ukáže u nového sídla a smazaného DIČ staré → nové, nezměněné jméno ne', function () {
@@ -131,11 +131,11 @@ it('neplatné nebo prázdné údaje kartu nezaloží a model ví proč', functio
     expect(($this->propose)($input))->toBe([$result, true])
         ->and(($this->cards)())->toBe([]);
 })->with([
-    'sídlo bez PSČ a státu' => [['address' => ['street' => 'Krátká', 'building_number' => '5', 'city' => 'Brno']], 'SCHEMA_ADDRESS'],
+    'sídlo bez PSČ a státu' => [['address' => ['street' => 'Krátká', 'building_number' => '5', 'city' => 'Brno']], 'Vstup nástroje neodpovídá schématu, nic se neprovedlo. Oprav ho a zavolej nástroj znovu: /address: The required properties (postal_code) are missing'],
     'sídlo s prázdnou částí' => [['address' => ['street' => 'Krátká', 'building_number' => '5', 'city' => 'Brno', 'postal_code' => ' ', 'country' => 'CZ']], 'Nic se nenavrhlo: Sídlo pošli celé, chybí: postal_code.'],
     'jiné IČO' => [['ico' => '27074358'], 'Nic se nenavrhlo: IČO se kartou údajů nemění: jinou firmu půjde převzít z registru, zatím ji řemeslník zadá v aplikaci.'],
     'změna plátcovství DPH' => [['vat_payer' => true, 'dic' => 'CZ7801011234'], 'Nic se nenavrhlo: Plátcovství DPH se kartou zatím nemění, řemeslník ho změní v aplikaci.'],
-    'DIČ jiného tvaru' => [['dic' => '7801011234'], 'DIC_TEXT'],
+    'DIČ jiného tvaru' => [['dic' => '7801011234'], 'Nic se nenavrhlo: DIČ nemá tvar CZ a 8 až 10 číslic.'],
     'nic se nemění' => [['name' => 'Jan Hájek'], 'Nic se nenavrhlo: Údaje firmy už jsou zapsané přesně takhle, není co měnit.'],
     // Délku hlídá už schéma nástroje; příkaz ji ověří znovu při souhlasu.
     'dlouhý údaj o zápisu' => [['registry_entry' => str_repeat('a', 201)], 'Vstup nástroje neodpovídá schématu, nic se neprovedlo. Oprav ho a zavolej nástroj znovu: /registry_entry: Maximum string length is 200, found 201'],

@@ -165,6 +165,8 @@ final readonly class SetCompanyDetailsCommand implements ComposesText, LabelsKin
      * a údaj o zápisu.
      *
      * @return list<string>
+     *
+     * @throws Rejection uložené údaje nemají platný tvar
      */
     private static function changes(Company $company, CompanyDetails $details): array
     {

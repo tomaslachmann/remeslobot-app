@@ -56,7 +56,7 @@ const TOOL_ARGUMENTS = [
     // jedná; zákazníka (`name`, `person_id`) u `list_visits` určuje řemeslník svou otázkou.
     'get_day_schedule' => ['date'],
     'get_free_time' => ['from', 'to'],
-    'get_job_status' => ['job_id'],
+    'get_job_details' => ['job_id'],
     'get_month_schedule' => ['month'],
     // Člověka (`name`, `person_id`) určuje řemeslník svou otázkou (#704).
     'get_person_contact' => ['name', 'person_id'],
@@ -95,6 +95,7 @@ const TOOL_ARGUMENTS = [
     'propose_rule' => ['about_price_or_discount', 'basis', 'change', 'evidence', 'kind', 'params', 'params.evening', 'params.forbids', 'params.morning', 'params.topic', 'scope', 'scope_id', 'scopes', 'scopes.scope', 'scopes.scope_id', 'sentence', 'supersedes'],
     // Jen režim řemeslníka (#504): fotka je soubor firmy tahu (RLS), ne místnost ani zákazník; zakázku ověří kód ve firmě tahu.
     'read_receipt' => ['file_id', 'job_id'],
+    'record_absence' => ['first_day', 'return_date'],
     'record_busy_time' => ['all_day', 'date', 'from_time', 'to_time'],
     'record_cost' => ['currency', 'description', 'job_id', 'overhead', 'purchased_on', 'total'],
     // Jen režim řemeslníka (#52): zakázku ověří kód ve firmě tahu, doklad hledá jen mezi doklady té zakázky, osoba je její zákazník.

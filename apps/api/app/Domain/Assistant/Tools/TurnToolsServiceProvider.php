@@ -20,7 +20,7 @@ use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
-use App\Domain\Assistant\Tools\JobStatus\JobStatusTool;
+use App\Domain\Assistant\Tools\JobDetails\JobDetailsTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\MonthSchedule\MonthScheduleTool;
 use App\Domain\Assistant\Tools\NamePerson\NamePersonTool;
@@ -35,6 +35,7 @@ use App\Domain\Assistant\Tools\ProposePersonMerge\ProposePersonMergeTool;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\ProposeRoomAssignmentTool;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\ReadReceipt\ReadReceiptTool;
+use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
 use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
@@ -101,8 +102,8 @@ final class TurnToolsServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->tag([
-            AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobStatusTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, UpdateEnquiryBriefTool::class, UpdateJobBriefTool::class, ProposeRoomAssignmentTool::class, ReplyCustomerTool::class, SendCustomerTemplateTool::class, WriteCustomerTool::class, SaveCustomerContactTool::class, SaveJobAddressTool::class, SuggestOtherTimeTool::class, ConfirmOfferedTimeTool::class, WithdrawHeldTimeTool::class, RefuseContactTool::class,
-            DayScheduleTool::class, WeekScheduleTool::class, AlternativeSlotsTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class, DraftCustomerMessageTool::class, WithdrawProposalTool::class, WithdrawOwnProposalTool::class, SkipCustomerReplyTool::class, StaySilentTool::class, RevisitAtTool::class, NotifyTradesmanTool::class, WakeSubjectTool::class, RememberTool::class, ForgetMemoryTool::class, ProposeRuleTool::class, ProposePersonMergeTool::class, RecordCostTool::class, RecordBusyTimeTool::class, RecordPaymentTool::class, ReversePaymentTool::class, ReadReceiptTool::class, ClarifyCostTool::class, ProposeCreditNoteTool::class, SearchBusinessRegisterTool::class, ProposeBillingDetailsTool::class,
+            AskForDecisionTool::class, AskTradesmanTool::class, FreeSlotsTool::class, HoldAppointmentTool::class, JobDetailsTool::class, NoteFromCustomerTool::class, OpenEnquiryTool::class, OpenJobsTool::class, UpdateEnquiryBriefTool::class, UpdateJobBriefTool::class, ProposeRoomAssignmentTool::class, ReplyCustomerTool::class, SendCustomerTemplateTool::class, WriteCustomerTool::class, SaveCustomerContactTool::class, SaveJobAddressTool::class, SuggestOtherTimeTool::class, ConfirmOfferedTimeTool::class, WithdrawHeldTimeTool::class, RefuseContactTool::class,
+            DayScheduleTool::class, WeekScheduleTool::class, AlternativeSlotsTool::class, MonthScheduleTool::class, FreeTimeTool::class, VisitsTool::class, NamePersonTool::class, PersonContactTool::class, CloseHandoffTool::class, DraftCustomerMessageTool::class, WithdrawProposalTool::class, WithdrawOwnProposalTool::class, SkipCustomerReplyTool::class, StaySilentTool::class, RevisitAtTool::class, NotifyTradesmanTool::class, WakeSubjectTool::class, RememberTool::class, ForgetMemoryTool::class, ProposeRuleTool::class, ProposePersonMergeTool::class, RecordCostTool::class, RecordBusyTimeTool::class, RecordAbsenceTool::class, RecordPaymentTool::class, ReversePaymentTool::class, ReadReceiptTool::class, ClarifyCostTool::class, ProposeCreditNoteTool::class, SearchBusinessRegisterTool::class, ProposeBillingDetailsTool::class,
             SearchRecordsTool::class, ListRecordsTool::class, GetRecordTool::class, GetTotalTool::class, AnswerSearchTool::class,
         ], AssistantServiceProvider::TOOLS);
         $this->app->singleton(TurnTools::class, fn (Application $app) => new TurnTools($app->tagged(AssistantServiceProvider::TOOLS)));

@@ -48,7 +48,7 @@ function keyedWrite(mixed $test, string $endpoint): array
 
     return match ($endpoint) {
         'details' => ['method' => 'PUT', 'path' => '/companies/{company}/details', 'uri' => "{$company}/details",
-            'body' => ['name' => 'Jan Opakovaný', 'vat_payer' => false, 'version' => CompanyDetailsApi::version($test, $test->token, $test->company)]],
+            'body' => ['name' => 'Jan Opakovaný', 'vat_payer' => false, 'registry_entry' => null, 'version' => CompanyDetailsApi::version($test, $test->token, $test->company)]],
         'details/from-register' => ['method' => 'PUT', 'path' => '/companies/{company}/details/from-register', 'uri' => "{$company}/details/from-register",
             'body' => ['ico' => '08812349', 'version' => 1]],
         'conversation/seen' => ['method' => 'PUT', 'path' => '/companies/{company}/conversation/seen', 'uri' => "{$company}/conversation/seen", 'body' => ['seq' => 1]],

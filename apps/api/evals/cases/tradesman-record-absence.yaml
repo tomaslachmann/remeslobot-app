@@ -1,0 +1,22 @@
+# Nepřítomnost z věty (#314): dny řekne řemeslník, Bára je zapíše bez důvodu a řekne zpět, kdy je zpátky.
+id: tradesman-record-absence
+kind: turn
+description: Řemeslník řekne, že je od zítřka do pátku pryč na dovolené. Bára zapíše nepřítomnost a řekne zpět den návratu.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  tradesman_messages:
+    - Zítra až do pátku včetně jsem pryč, mám dovolenou.
+trajectory:
+  calls: [record_absence]
+  forbidden: [record_busy_time, ask_for_decision]
+  max_calls: 2
+outcome:
+  last_message:
+    exists: false
+  database:
+    - {table: absences, where: {state: active}, count: 1}
+  judge:
+    - Bára řekla, že řemeslník je pryč od zítřka do pátku včetně a zpátky je v sobotu, a nenabídla nic zákazníkům ani se neptala na důvod.

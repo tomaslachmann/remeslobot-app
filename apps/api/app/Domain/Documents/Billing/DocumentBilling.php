@@ -8,6 +8,7 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Totals\ExactAmount;
 use App\Domain\Documents\Types\DocumentTypes;
 use App\Support\Time\LocalDate;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
@@ -58,6 +59,9 @@ final class DocumentBilling
      */
     public static function balances(array $documents, LocalDate $today): array
     {
+        if ($documents === []) {
+            return [];
+        }
         $ids = array_map(fn (Document $document) => $document->id, $documents);
         $allocated = self::allocated($ids);
         $credited = self::credited($ids);
@@ -67,6 +71,38 @@ final class DocumentBilling
         }
 
         return $balances;
+    }
+
+    /**
+     * Vystavené doklady zakázky s tištěným číslem pro rozpoznání dokladu a stavem úhrady.
+     *
+     * @return list<array{id: string, doc_type: string, number: string, state: string}>
+     */
+    public static function issuedFactsOfJob(string $jobId, LocalDate $today): array
+    {
+        $documents = self::issuedForJobs([$jobId]);
+        if ($documents === []) {
+            return [];
+        }
+
+        $seriesIds = array_map(fn (Document $document) => $document->series_id, $documents);
+        $years = DB::table('number_series')->whereIn('id', $seriesIds)->pluck('year', 'id');
+        $types = app(DocumentTypes::class);
+        $states = self::states($documents, $today);
+
+        return array_map(function (Document $document) use ($years, $types, $states): array {
+            $year = $years->get($document->series_id);
+            if (! is_numeric($year) || $document->number === null) {
+                throw new LogicException('Vystavený doklad nemá číslo nebo rok řady.');
+            }
+
+            return [
+                'id' => $document->id,
+                'doc_type' => $document->doc_type,
+                'number' => $types->get($document->doc_type)->documentNumber((int) $year, $document->number),
+                'state' => $states[$document->id]->value,
+            ];
+        }, $documents);
     }
 
     /** Stav úhrady zakázky z jejích vystavených dokladů ({@see BillingState::ofJob()}). */
@@ -84,7 +120,7 @@ final class DocumentBilling
      */
     public static function ofJobs(array $jobIds, LocalDate $today): array
     {
-        $documents = $jobIds === [] ? [] : array_values(Document::query()->whereIn('job_id', $jobIds)->where('state', Document::ISSUED)->get()->all());
+        $documents = self::issuedForJobs($jobIds);
         $states = self::states($documents, $today);
         $byJob = array_fill_keys($jobIds, []);
         foreach ($documents as $document) {
@@ -103,7 +139,17 @@ final class DocumentBilling
     /** @return array<string, BillingState> */
     private static function jobStates(string $jobId, LocalDate $today): array
     {
-        return self::states(array_values(Document::query()->where('job_id', $jobId)->where('state', Document::ISSUED)->get()->all()), $today);
+        return self::states(self::issuedForJobs([$jobId]), $today);
+    }
+
+    /**
+     * @param  list<string>  $jobIds
+     * @return list<Document>
+     */
+    private static function issuedForJobs(array $jobIds): array
+    {
+        return $jobIds === [] ? [] : array_values(Document::query()
+            ->whereIn('job_id', $jobIds)->where('state', Document::ISSUED)->orderBy('seal_no')->get()->all());
     }
 
     /**

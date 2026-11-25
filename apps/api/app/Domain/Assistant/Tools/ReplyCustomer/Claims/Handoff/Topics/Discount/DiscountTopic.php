@@ -29,8 +29,7 @@ use Illuminate\Support\Facades\Log;
  * Volba je jen to, co řemeslník řekne Báře; nabídku ani doklad nemění. Slevu zákazníkovi Bára předá jeho slovy
  * a odpověď jde vždy přes kartu (`relayed_discount`, zakladatel 9. 11. 2026: „Sleva dál vždy přes kartu“).
  *
- * TODO(#47): model zatím nemá odkud `quote_id` vzít ({@see QuoteClaim}), takže volby v provozu nevzniknou, dokud
- * kontext tahu nabídky nedodá. Čekající karta se slevou ze starší verze se po odeslání nové verze sama nestáhne.
+ * TODO(#47): Čekající karta se slevou ze starší verze se po odeslání nové verze sama nestáhne.
  */
 final readonly class DiscountTopic implements HandoffTopic
 {

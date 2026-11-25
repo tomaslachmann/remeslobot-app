@@ -34,7 +34,7 @@ it('vyžádání kódu bez čísla odmítne česky', function () {
 it('plátce DPH bez DIČ odmítne česky', function () {
     ['token' => $token, 'company' => $company] = CompanyDetailsApi::owner($this);
 
-    $this->withToken($token)->putJson("/api/companies/{$company}/details", ['name' => 'Jan', 'vat_payer' => true, 'version' => 1], IdempotencyKey::header())
+    $this->withToken($token)->putJson("/api/companies/{$company}/details", ['name' => 'Jan', 'vat_payer' => true, 'registry_entry' => null, 'version' => 1], IdempotencyKey::header())
         ->assertUnprocessable()->assertExactJson([
             'message' => 'Plátce DPH musí vyplnit DIČ.',
             'errors' => ['dic' => ['Plátce DPH musí vyplnit DIČ.']],

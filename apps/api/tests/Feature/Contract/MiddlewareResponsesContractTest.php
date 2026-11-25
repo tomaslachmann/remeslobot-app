@@ -53,7 +53,7 @@ it('cizí firma dostane 404 podle kontraktu u routy za `company` i bez transakce
 
     ApiContract::matches($this->withToken($token)->getJson("/api/companies/{$foreign}")->assertNotFound(), 'GET', '/companies/{company}');
     ApiContract::matches(
-        $this->withToken($token)->putJson("/api/companies/{$foreign}/details", ['name' => 'Cizí', 'vat_payer' => false, 'version' => 1], IdempotencyKey::header())->assertNotFound(),
+        $this->withToken($token)->putJson("/api/companies/{$foreign}/details", ['name' => 'Cizí', 'vat_payer' => false, 'registry_entry' => null, 'version' => 1], IdempotencyKey::header())->assertNotFound(),
         'PUT', '/companies/{company}/details',
     );
     ApiContract::matches(

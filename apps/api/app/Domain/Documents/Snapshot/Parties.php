@@ -24,8 +24,11 @@ final class Parties
      * dokladu `$bankAccount` (`null` bez účtu). Účet vybírají platební podmínky obsahu dokladu (`PaymentTerms`),
      * takže je v otisku náhledu i v podpisu vystavení; ve snapshotu je i v pečeti dokladu.
      *
+     * Údaj o zápisu v rejstříku (§ 435 OZ, #1454) je hotová věta k tisku; bez něj se doklad vystaví (`null`).
+     * TODO(#1160): když údaj o zápisu v rejstříku chybí, má Bára při vystavení řemeslníka upozornit.
+     *
      * @param  array{number: string, iban: string}|null  $bankAccount
-     * @return array{name: string, ico: string|null, dic: string|null, vat_payer: bool, address: array{street: string|null, building_number: string|null, city: string|null, postal_code: string|null, country: string|null}, bank_account: array{number: string, iban: string}|null}
+     * @return array{name: string, ico: string|null, dic: string|null, vat_payer: bool, address: array{street: string|null, building_number: string|null, city: string|null, postal_code: string|null, country: string|null}, registry_entry: string|null, bank_account: array{number: string, iban: string}|null}
      */
     public static function supplier(Company $company, ?array $bankAccount): array
     {
@@ -35,6 +38,7 @@ final class Parties
             'dic' => $company->dic,
             'vat_payer' => $company->vat_payer,
             'address' => self::address(new BusinessAddress($company->address_street, $company->address_building_number, $company->address_city, $company->address_postal_code, $company->address_country)),
+            'registry_entry' => $company->registry_entry,
             'bank_account' => $bankAccount,
         ];
     }

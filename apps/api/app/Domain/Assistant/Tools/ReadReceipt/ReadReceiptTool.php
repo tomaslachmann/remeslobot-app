@@ -18,39 +18,51 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
 
 /**
- * Fotka účtenky z rozhovoru jako náklad (#504 B1): `read_receipt(file_id, job_id?)`. Fotku řemeslník poslal do
- * rozhovoru (záznam `file_user`), tah ji vidí jako `file_id` ve vstupu. Že jde o účtenku, pozná model tahu;
- * přečte ji a zapíše náklad {@see Receipts}. Výsledek pro model skládá {@see ReceiptOutcomeText}.
+ * Fotka účtenky z rozhovoru (#504 B1, #1461): `read_receipt(file_id, job_id?, cost_id?, mode?)`. Fotku řemeslník
+ * poslal do rozhovoru (záznam `file_user`), tah ji vidí jako `file_id` ve vstupu i v historii. Že jde o účtenku,
+ * pozná model tahu; nástroj ji přečte a zapíše jako náklad, nebo ji doloží k nákladu z věty {@see Receipts}.
+ * Výsledek pro model skládá {@see ReceiptOutcomeText}.
+ *
+ * Nástroj je znovuvstupní: historie dalšího tahu výsledky nástrojů nenese (#1492), takže Bára `cost_id` z minula
+ * nezná. Každé volání se stejným `file_id` proto vrátí aktuální stav fotky i s `cost_id` a platné další kroky;
+ * nic nezdvojí a fotku podruhé nečte.
  *
  * Čte i nad tvrdým stropem útraty (orchestrátor 23. 11. 2026 v review #1439): čtení stojí zlomek tahu, který nad
  * stropem běží dál, a strop omezuje jen to, co jde k zákazníkům; útrata se zapisuje do `model_calls`.
  *
- * Jen režim řemeslníka: řemeslník a zákazník nesdílejí nástroje (`ToolModeSidesTest`). Opakované
- * volání s toutéž fotkou náklad nezdvojí: {@see Receipts} zapisuje pod klíčem fotky.
+ * Jen režim řemeslníka: řemeslník a zákazník nesdílejí nástroje (`ToolModeSidesTest`).
  */
 final readonly class ReadReceiptTool implements TurnTool
 {
     public const string NAME = 'read_receipt';
 
-    /** TODO(#746): text pro model bez evalu; ověřený živým během v #504 B2 (Haiku, účtenka a doptání na zakázku). */
-    private const string DESCRIPTION = 'Přečte fotku z rozhovoru jako samostatnou účtenku, nebo ji doloží k dřívějšímu nákladu. '
-        .'Pokud řemeslník říká, že fotkou dokládá dřívější náklad, použij známé cost_id nebo zavolej mode attach s ověřeným job_id, pokud ho znáš. '
-        .'Nástroj připojí fotku k jednoznačnému cíli hned a zachová zapsanou částku. Rozdíl jen oznam. '
-        .'Při výběru čísla z nabídky použij file_id a candidate_number, seznam znovu nehledej. Mode find jen zobrazí kandidáty. Mode new použij po výslovném pokynu k novému zápisu. '
-        .'Pouze na samostatný výslovný pokyn po doložení pošli file_id a amount_choice receipt, aby se použila částka z doložené fotky. '
-        .'Zapsané údaje ber z výsledku a nic nedopočítávej.';
+    /** TODO(#746): text pro model bez evalu; ověřený živým během v #1461 (Haiku, scény A až H v PR #1472). */
+    private const string DESCRIPTION = 'Fotka účtenky z rozhovoru. Zavolej ho jen s file_id (a s job_id, když řemeslník řekl zakázku): fotku přečte a buď ji zapíše jako novou účtenku, '
+        .'nebo ji doloží k dřívějšímu nákladu, který řemeslník řekl větou, nebo nic nezapíše, vrátí možné náklady a řekne další krok. '
+        .'Stejné volání kdykoli později vrátí aktuální stav té fotky i s cost_id; fotka se podruhé nečte ani nezapíše. '
+        .'cost_id ber jen z výsledku v tomto tahu, z dřívějška ho neznáš a nevymýšlej ho. '
+        .'mode attach: řemeslník řekl nebo potvrdil („jo, to je ono“), že fotka je doklad k nákladu, který už dřív zapsal; cost_id k tomu znát nemusíš, zapsaná částka se nemění. '
+        .'mode new: řemeslník řekl, že je to jiný, nový nákup. '
+        .'mode use_receipt_amount: fotka už u nákladu je a řemeslník výslovně řekl, že má místo zapsané částky platit částka z účtenky („vezmi to podle účtenky“); clarify_cost tohle neumí. '
+        .'mode detach: řemeslník řekl, že fotka k nákladu, u kterého je, nepatří. '
+        .'Údaje ber z výsledku a nic nedopočítávej.';
 
     private const string FILE_DESCRIPTION = 'file_id fotky ze vstupu nebo z historie rozhovoru.';
 
-    private const string JOB_DESCRIPTION = 'ID zakázky, ke které účtenka patří, jen když ji řemeslník řekl (z výsledku hledání nebo kontextu); jinak vynech.';
+    private const string JOB_DESCRIPTION = 'ID zakázky, ke které účtenka patří, jen když ji řemeslník řekl (z výsledku hledání nebo kontextu); jinak null.';
+
+    private const string COST_DESCRIPTION = 'cost_id nákladu z výsledku read_receipt nebo record_cost v tomto tahu, ke kterému fotka podle řemeslníka patří; jinak null.';
+
+    private const string MODE_DESCRIPTION = 'null, pokud řemeslník neřekl jedno z toho: attach = fotka je doklad k nákladu, který už zapsal; new = jiný, nový nákup; '
+        .'use_receipt_amount = přepiš zapsanou částku částkou z účtenky; detach = fotka k nákladu, u kterého je, nepatří.';
 
     public const string NO_JOB = 'Tuhle zakázku ve firmě nenajdu, účtenka se nečetla. Pošli job_id zakázky, kterou řemeslník řekl, nebo job_id vynech.';
 
     public const string NOT_FOUND = 'Tahle fotka tu není. Použij file_id fotky z rozhovoru.';
 
-    public const string NO_TARGET = 'Fotku nebo tenhle náklad tu nenajdu. Nic se nezapsalo.';
+    public const string NO_TARGET = 'Tenhle náklad nebo fotku tu nenajdu, nic se nezměnilo. cost_id nevymýšlej: zavolej read_receipt jen s file_id fotky z rozhovoru, vrátí její stav i s cost_id.';
 
-    public const string INVALID_TARGET = 'Náklad se nezapsal. Vyber jeden cíl doložení, nebo si nech vypsat kandidáty.';
+    public const string INVALID_TARGET = 'Nic se nezměnilo. Pošli buď cost_id nákladu, ke kterému fotka patří, nebo mode new pro nový nákup, ne obojí.';
 
     public function __construct(private Receipts $receipts) {}
 
@@ -65,11 +77,9 @@ final readonly class ReadReceiptTool implements TurnTool
             'type' => 'object',
             'properties' => [
                 'file_id' => ['type' => 'string', 'description' => self::FILE_DESCRIPTION],
-                'job_id' => ['type' => 'string', 'description' => self::JOB_DESCRIPTION],
-                'cost_id' => ['type' => 'string', 'description' => 'ID známého nákladu z rozhovoru nebo kandidátů. Pošli jen pro doložení.'],
-                'mode' => ['type' => 'string', 'enum' => ReceiptRequest::MODES, 'description' => 'attach je výslovné doložení k dřívějšímu nákladu, pokud je kandidát jediný. find jen vypíše kandidáty. new je výslovný samostatný náklad.'],
-                'amount_choice' => ['type' => 'string', 'enum' => ReceiptRequest::AMOUNT_CHOICES, 'description' => 'receipt použije částku a měnu z již doložené fotky. Pošli jen na samostatný výslovný pokyn po doložení. Stačí spolu s file_id.'],
-                'candidate_number' => ['type' => 'integer', 'description' => 'Číslo, které řemeslník vybral z předchozí nabídky pro tuto fotku. Pošli s file_id, bez cost_id, mode a amount_choice.'],
+                'job_id' => ['type' => ['string', 'null'], 'description' => self::JOB_DESCRIPTION],
+                'cost_id' => ['type' => ['string', 'null'], 'description' => self::COST_DESCRIPTION],
+                'mode' => ['type' => ['string', 'null'], 'enum' => [...ReceiptRequest::MODES, null], 'description' => self::MODE_DESCRIPTION],
             ],
             'required' => ['file_id'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
@@ -102,29 +112,27 @@ final readonly class ReadReceiptTool implements TurnTool
         if (! is_string($fileId) || ! Str::isUuid($fileId)) {
             return ToolOutcome::error(self::NOT_FOUND);
         }
+        // Nepovinný údaj posílá model i jako text „null“ nebo prázdný: to je vynechaný údaj, ne chybné ID.
+        $given = fn (string $key): mixed => in_array($call->input[$key] ?? null, ['', 'null'], true) ? null : ($call->input[$key] ?? null);
         // Zakázku, kterou řemeslník řekl, ověří kód jako u `record_payment`; model ji jen předá.
-        $jobId = JobPerson::knownJobId($call, $run->turn);
-        if (($call->input['job_id'] ?? null) !== null && $jobId === null) {
+        $jobId = $given('job_id') === null ? null : JobPerson::knownJobId($call, $run->turn);
+        if ($given('job_id') !== null && $jobId === null) {
             return ToolOutcome::error(self::NO_JOB);
         }
-        $costId = $call->input['cost_id'] ?? null;
-        $mode = $call->input['mode'] ?? null;
-        $choice = $call->input['amount_choice'] ?? null;
-        $number = $call->input['candidate_number'] ?? null;
-        if (($costId !== null && (! is_string($costId) || ! Str::isUuid($costId)))
-            || ($choice !== null && ! in_array($choice, ReceiptRequest::AMOUNT_CHOICES, true))
-            || ($mode !== null && (! in_array($mode, ReceiptRequest::MODES, true) || $costId !== null || $choice !== null || $number !== null))
-            || ($number !== null && (! is_int($number) || $number < 1 || $costId !== null || $choice !== null))) {
+        $costId = $given('cost_id');
+        $mode = $given('mode');
+        if ($costId !== null && (! is_string($costId) || ! Str::isUuid($costId))) {
+            return ToolOutcome::error(self::NO_TARGET);
+        }
+        // Hodnoty `mode` hlídá schéma nástroje dřív, než nástroj běží.
+        if ($costId !== null && $mode === ReceiptRequest::NEW) {
             return ToolOutcome::error(self::INVALID_TARGET);
         }
-        $request = new ReceiptRequest(
-            $run->turn->lastInput(), $run->turn->id, $run->turn->afterInputId,
-            $costId === null ? null : strtolower($costId), $mode, $choice, $number,
-        );
+        $request = new ReceiptRequest($run->turn->lastInput(), $run->turn->afterInputId, $costId === null ? null : strtolower($costId), is_string($mode) ? $mode : null);
         try {
             $outcome = $this->receipts->read($run->actor(), strtolower($fileId), $request, $jobId);
         } catch (ModelNotFoundException) {
-            return ToolOutcome::error($request->attaches() ? self::NO_TARGET : self::NOT_FOUND);
+            return ToolOutcome::error($costId === null ? self::NOT_FOUND : self::NO_TARGET);
         }
 
         return ReceiptOutcomeText::of($outcome);

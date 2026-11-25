@@ -4,6 +4,7 @@ namespace App\Domain\Costs\Receipts;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Ai\Image;
 use App\Domain\Appointments\Calendar\WorkerSchedule;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
@@ -33,9 +34,10 @@ use LogicException;
  * v kontrole virů: čtení ji do té doby nevydá, výsledek pak řekne „ještě se kontroluje“ ({@see self::SCANNING}).
  * Na nejasné údaje se Bára doptá a náklad upřesní nástrojem `clarify_cost`.
  *
- * @phpstan-type ReceiptCost array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>, job_title: ?string, open_jobs?: list<array{id: string, title: string}>}
+ * @phpstan-type ReceiptCost array{supplier: ?string, description: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>, job_title: ?string, open_jobs?: list<array{id: string, title: string}>}
  * @phpstan-type ReceiptCandidate array{cost_id: string, description: ?string, job_title: ?string, purchased_on: ?string, total: int, currency: string}
- * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost, job_kept?: bool, candidates?: list<ReceiptCandidate>, comparison?: ReceiptAttachment}
+ * @phpstan-type ReceiptSummary array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string}
+ * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost, job_kept?: bool, standalone?: bool, candidates?: list<ReceiptCandidate>, receipt?: ReceiptSummary, comparison?: ReceiptAttachment, previous?: array{total: int, currency: string}, amount_restored?: bool}
  */
 final readonly class Receipts
 {
@@ -61,7 +63,11 @@ final readonly class Receipts
 
     public const string ATTACHMENT_REJECTED = 'attachment_rejected';
 
+    /** Volná fotka má nedoložené kandidáty a žádný z nich není jistý: nic se nezapsalo, rozhodne Bára nebo řemeslník. */
     public const string COST_CHOICE = 'cost_choice';
+
+    /** Fotka je doklad u nákladu z věty a Bára ji posílá k jinému nebo ji chce zapsat jako novou: nejdřív ji musí odpojit. */
+    public const string ATTACHED_ELSEWHERE = 'attached_elsewhere';
 
     public const string AMOUNT_CORRECTED = 'amount_corrected';
 
@@ -69,11 +75,15 @@ final readonly class Receipts
 
     public const string RECEIPT_CORRECTION_UNAVAILABLE = 'receipt_correction_unavailable';
 
-    public const string PENDING_CANDIDATE_REQUIRED = 'pending_candidate_required';
-
-    public const string NEW_CHOICE = 'new_choice';
+    /** Oprava částky v téže zprávě jako doložení: pokyn musí přijít zvlášť, až řemeslník obě částky uvidí. */
+    public const string INSTRUCTION_REQUIRED = 'instruction_required';
 
     public const string STALE_CHOICE = 'stale_choice';
+
+    public const string DETACHED = 'detached';
+
+    /** Odpojení nebo oprava částky u fotky, která u žádného nákladu z věty není. */
+    public const string NOT_ATTACHED = 'not_attached';
 
     /** Víc otevřených zakázek by jen plnilo kontext; nejasnou zakázku se Bára doptá. */
     private const int OPEN_JOBS_LIMIT = 30;
@@ -88,10 +98,13 @@ final readonly class Receipts
     ) {}
 
     /**
+     * Jedno volání nad fotkou: podle stavu v databázi ji zapíše, doloží, opraví podle ní částku, odpojí ji, nebo
+     * jen vrátí, jak na tom je a co jde dál. Opakované volání nic nezdvojí a fotku podruhé nečte.
+     *
      * @param  string|null  $jobId  zakázka, kterou řekl řemeslník (ověřená ve firmě); přebije přiřazení modelu
      * @return ReceiptOutcome
      *
-     * @throws ModelNotFoundException cizí, neexistující nebo nečistý soubor (404)
+     * @throws ModelNotFoundException cizí, neexistující nebo nečistý soubor či cizí náklad (404)
      */
     public function read(Actor $actor, string $fileId, ReceiptRequest $request, ?string $jobId = null): array
     {
@@ -103,30 +116,20 @@ final readonly class Receipts
             return ['status' => self::SCANNING];
         }
         $photo = $this->files->image($actor, $fileId);
-        $pending = new PendingReceipt($actor, $fileId);
-        if (! $request->attaches()) {
-            $existing = CompanyContext::run($company, fn (): ?string => CostLookup::ofFile($actor, $fileId));
-            if ($existing !== null) {
-                return $this->exists($actor, $existing, $jobId);
-            }
+        $linked = CompanyContext::run($company, fn (): ?string => CostLookup::ofFile($actor, $fileId));
+        if ($linked !== null) {
+            return $this->linked($actor, $company, $fileId, $linked, $request, $jobId);
         }
         if ($photo === null) {
             return ['status' => self::UNSUPPORTED_IMAGE];
         }
-        $read = function () use ($pending, $company, $actor, $photo): ?ReceiptReading {
-            return $pending->reading() ?? CompanyContext::actingFor($company, fn (): ?ReceiptReading => $this->reader->read(
-                $photo, CompanyContext::run($company, fn (): array => $this->context($actor->id ?? '')),
-            ));
-        };
-        if ($request->attaches()) {
-            return $this->withCost($actor, $this->attachment->attach($actor, $company, $fileId, $jobId, $request, $pending, $read));
+        if (in_array($request->mode, [ReceiptRequest::DETACH, ReceiptRequest::RECEIPT_AMOUNT], true)) {
+            return ['status' => self::NOT_ATTACHED];
         }
-        if ($request->mode === ReceiptRequest::FIND) {
-            return $this->attachment->choices($actor, $company, $pending, $request, $jobId, null)
-                ?? throw new LogicException('Hledání musí vrátit výsledek.');
-        }
-        if ($request->mode !== ReceiptRequest::ATTACH && ! $pending->allowsNew($request)) {
-            return ['status' => self::NEW_CHOICE];
+        $pending = new PendingReceipt($actor, $fileId);
+        $read = fn (): ?ReceiptReading => $this->reading($actor, $company, $photo, $pending);
+        if ($request->costId !== null) {
+            return $this->withCost($actor, $this->attachment->attach($actor, $company, $fileId, $jobId, $request, $request->costId, $read));
         }
         $reading = $read();
         if ($reading === null) {
@@ -136,19 +139,55 @@ final readonly class Receipts
             return ['status' => self::NOT_A_RECEIPT];
         }
 
-        $choices = $this->attachment->choices($actor, $company, $pending, $request, $jobId, $reading);
-        if ($request->mode === ReceiptRequest::ATTACH) {
-            $candidates = $choices['candidates'] ?? [];
-            if (count($candidates) !== 1) {
-                return ['status' => self::COST_CHOICE, 'candidates' => $candidates];
-            }
+        $candidates = $this->attachment->candidates($actor, $company, $fileId, $jobId, $reading, $request);
+        $ids = array_column($candidates, 'cost_id');
+        // Novou účtenku vedle nedoloženého nákladu zapíše, až když o něm Bára ví; doložení bez nákladu nový zápis není.
+        if ($request->mode === ReceiptRequest::NEW ? $pending->sawAll($ids) : ($candidates === [] && ! $request->attaches())) {
+            return $this->record($actor, $fileId, $reading, $jobId);
+        }
+        $target = $this->attachment->target($candidates, $reading, $request, $pending);
+        if ($target !== null) {
+            return $this->withCost($actor, $this->attachment->attach($actor, $company, $fileId, $jobId, $request, $target, fn (): ReceiptReading => $reading));
+        }
+        $pending->rememberOffered($ids);
 
-            return $this->withCost($actor, $this->attachment->attach(
-                $actor, $company, $fileId, $jobId ?? $reading->jobId, $request, $pending, fn () => $reading, $candidates[0]['cost_id'],
-            ));
+        return ['status' => self::COST_CHOICE, 'candidates' => $candidates, 'receipt' => [
+            'supplier' => $reading->supplier, 'purchased_on' => $reading->purchasedOn, 'total' => $reading->total, 'currency' => $reading->currency,
+        ]];
+    }
+
+    /**
+     * Fotka, ke které náklad už je: buď je sama zapsaná účtenka (#504), nebo doklad u nákladu z věty.
+     *
+     * @return ReceiptOutcome
+     */
+    private function linked(Actor $actor, string $company, string $fileId, string $costId, ReceiptRequest $request, ?string $jobId): array
+    {
+        $other = $request->costId !== null && $request->costId !== $costId;
+        $changes = $request->attaches() || in_array($request->mode, [ReceiptRequest::DETACH, ReceiptRequest::RECEIPT_AMOUNT], true);
+        if (CompanyContext::run($company, fn (): ?string => CostLookup::attachedTo($actor, $fileId)) === null) {
+            return [...$this->exists($actor, $costId, $jobId), ...($other || $changes ? ['standalone' => true] : [])];
         }
 
-        return $choices ?? $this->record($actor, $fileId, $reading, $jobId);
+        return $this->withCost($actor, match (true) {
+            $other, $request->mode === ReceiptRequest::NEW => $this->attachment->attached($actor, $company, $fileId, $costId, self::ATTACHED_ELSEWHERE),
+            $request->mode === ReceiptRequest::DETACH => $this->attachment->detach($actor, $fileId, $costId),
+            $request->mode === ReceiptRequest::RECEIPT_AMOUNT => $this->attachment->correct($actor, $company, $fileId, $costId, $jobId, $request),
+            default => $this->attachment->attached($actor, $company, $fileId, $costId),
+        });
+    }
+
+    /** Přečtení fotky modelem; platí se jednou, další volání berou uložené čtení. */
+    private function reading(Actor $actor, string $company, Image $photo, PendingReceipt $pending): ?ReceiptReading
+    {
+        $reading = $pending->reading() ?? CompanyContext::actingFor($company, fn (): ?ReceiptReading => $this->reader->read(
+            $photo, CompanyContext::run($company, fn (): array => $this->context($actor->id ?? '')),
+        ));
+        if ($reading !== null) {
+            $pending->rememberReading($reading);
+        }
+
+        return $reading;
     }
 
     /**
@@ -157,9 +196,7 @@ final readonly class Receipts
      */
     private function withCost(Actor $actor, array $result): array
     {
-        return in_array($result['status'], [self::ATTACHED, self::ATTACHMENT_EXISTS, self::AMOUNT_CORRECTED, self::AMOUNT_ALREADY_CORRECTED], true)
-            ? [...$result, 'cost' => $this->cost($actor, $result['cost_id'] ?? throw new LogicException('Chybí ID nákladu.'))]
-            : $result;
+        return isset($result['cost_id']) ? [...$result, 'cost' => $this->cost($actor, $result['cost_id'])] : $result;
     }
 
     /** @return ReceiptOutcome */

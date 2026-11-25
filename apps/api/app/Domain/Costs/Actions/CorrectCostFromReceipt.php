@@ -40,8 +40,8 @@ final readonly class CorrectCostFromReceipt implements Action, CustomerNever, Fr
             || ($this->jobId !== null && $this->jobId !== $cost['job_id'])) {
             throw new Rejection('receipt_correction_unavailable', 'Fotka není doložená k tomuto nákladu.');
         }
-        if (InvocationKeys::of($attached->causationId) === InvocationKeys::fromMessage('receipt_attachment', $this->inputId, $this->fileId)) {
-            throw new Rejection('receipt_correction_unavailable', 'Změnu částky potvrď samostatným pokynem po doložení.');
+        if (InvocationKeys::of($attached->causationId) === AttachCostReceipt::key($this->inputId, $this->fileId, $costId)) {
+            throw new Rejection('instruction_required', 'Změnu částky potvrď samostatným pokynem po doložení.');
         }
         $payload = $attached->payload;
         $total = $payload['receipt_total'] ?? null;
@@ -65,6 +65,6 @@ final readonly class CorrectCostFromReceipt implements Action, CustomerNever, Fr
             'total' => $total, 'currency' => strtolower($currency),
         ]);
 
-        return ['cost_id' => $costId, 'already_corrected' => false];
+        return ['cost_id' => $costId, 'already_corrected' => false, 'previous_total' => $cost['total'], 'previous_currency' => $cost['currency']];
     }
 }

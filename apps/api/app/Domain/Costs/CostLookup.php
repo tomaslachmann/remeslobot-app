@@ -45,11 +45,13 @@ final class CostLookup
     }
 
     /**
-     * Kandidáti bez snímku. U známé zakázky hledá i náklady jiné částky. Bez zakázky automaticky rozhoduje shoda částky a měny nebo předchozí zpráva.
+     * Náklady z věty bez dokladu, ke kterým může účtenka patřit. U známé zakázky všechny její, i s jinou částkou.
+     * Bez zakázky (režie) nedoložené režijní náklady, náklady se stejnou částkou a měnou a náklady z předchozí
+     * zprávy. S `$wide` (zakázku čtení nepoznalo) všechny nedoložené náklady firmy.
      *
      * @return list<array{cost_id: string, description: ?string, job_title: ?string, purchased_on: ?string, total: int, currency: string}>
      */
-    public static function unfiled(Actor $actor, ?string $jobId, ?int $total, ?string $currency, ?string $previousInputId = null, bool $search = false): array
+    public static function unfiled(Actor $actor, ?string $jobId, ?int $total, ?string $currency, ?string $previousInputId = null, bool $wide = false): array
     {
         if (! CompanyRoles::ownerActs($actor)) {
             throw new LogicException('Náklady čte jen vlastník firmy.');
@@ -59,10 +61,10 @@ final class CostLookup
             ->whereNotNull('costs.total')->whereNotNull('costs.currency');
         if ($jobId !== null) {
             $query->where('costs.job_id', $jobId);
-        } elseif (! $search) {
+        } elseif (! $wide) {
             $previousCosts = $previousInputId === null ? [] : self::fromPreviousInput($actor, $previousInputId, clone $query);
             $query->where(function (Builder $scope) use ($total, $currency, $previousCosts): void {
-                $scope->whereIn('costs.id', $previousCosts);
+                $scope->whereNull('costs.job_id')->orWhereIn('costs.id', $previousCosts);
                 if ($total !== null && $currency !== null) {
                     $scope->orWhere(fn (Builder $money) => $money->where('costs.total', $total)->where('costs.currency', $currency));
                 }
@@ -95,6 +97,28 @@ final class CostLookup
             && $event->actorId === $actor->id && str_starts_with(InvocationKeys::of($event->causationId) ?? '', $prefix)));
     }
 
+    /** Náklad z věty, ke kterému je fotka doložená; `null` u volné fotky i u fotky, která je sama zapsaná účtenka. */
+    public static function attachedTo(Actor $actor, string $fileId): ?string
+    {
+        if (! CompanyRoles::ownerActs($actor)) {
+            throw new LogicException('Náklady čte jen vlastník firmy.');
+        }
+        $id = DB::table('costs')->where('file_id', $fileId)->where('origin', CostOrigin::Spoken->value)->value('id');
+
+        return is_string($id) ? $id : null;
+    }
+
+    /** Fotka doložená k nákladu z věty `$costId`; `null` u nákladu bez dokladu i u účtenky zapsané z fotky. */
+    public static function receiptOf(Actor $actor, string $costId): ?string
+    {
+        if (! CompanyRoles::ownerActs($actor)) {
+            throw new LogicException('Náklady čte jen vlastník firmy.');
+        }
+        $file = DB::table('costs')->where('id', $costId)->where('origin', CostOrigin::Spoken->value)->value('file_id');
+
+        return is_string($file) ? $file : null;
+    }
+
     /**
      * @return array{file_id: ?string, job_id: ?string, total: int, currency: string}
      *
@@ -118,20 +142,20 @@ final class CostLookup
     /**
      * Údaje nákladu `$costId`, jak jsou zapsané: co Bára řekne o přečtené nebo už dřív zapsané účtence.
      *
-     * @return array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>}
+     * @return array{supplier: ?string, description: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>}
      */
     public static function details(Actor $actor, string $costId): array
     {
         if (! CompanyRoles::ownerActs($actor)) {
             throw new LogicException('Náklady čte jen vlastník firmy.');
         }
-        $row = DB::table('costs')->where('id', $costId)->first(['supplier', 'purchased_on', 'total', 'currency', 'vat_amount', 'job_id', 'unclear_fields'])
+        $row = DB::table('costs')->where('id', $costId)->first(['supplier', 'description', 'purchased_on', 'total', 'currency', 'vat_amount', 'job_id', 'unclear_fields'])
             ?? throw new LogicException('Náklad nebyl nalezen.');
         $string = fn (string $key): ?string => is_string($row->{$key}) ? $row->{$key} : null;
         $int = fn (string $key): ?int => is_int($row->{$key}) ? $row->{$key} : null;
 
         return [
-            'supplier' => $string('supplier'), 'purchased_on' => $string('purchased_on'), 'total' => $int('total'),
+            'supplier' => $string('supplier'), 'description' => $string('description'), 'purchased_on' => $string('purchased_on'), 'total' => $int('total'),
             'currency' => $string('currency'), 'vat_amount' => $int('vat_amount'), 'job_id' => $string('job_id'),
             'unclear' => array_values(array_filter((array) json_decode(is_string($row->unclear_fields) ? $row->unclear_fields : '[]', true), is_string(...))),
         ];

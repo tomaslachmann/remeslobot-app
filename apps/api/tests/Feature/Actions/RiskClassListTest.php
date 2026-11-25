@@ -101,6 +101,8 @@ function approvedActionClasses(): array
         'App\Domain\Costs\Actions\ClarifyCost' => $people,
         // Výslovná oprava částky z doložené účtenky (#1461) zachovává rozsah zápisu nákladů.
         'App\Domain\Costs\Actions\CorrectCostFromReceipt' => $people,
+        // Odpojení omylem doložené fotky (#1461) vrací náklad do stavu po zápisu, se stejnou hranicí.
+        'App\Domain\Costs\Actions\DetachCostReceipt' => $people,
         // Náklad (#504, rozhodnutí zakladatele 23. 11. 2026 v #505): interní zápis bez dopadu ven, jen za vlastníka;
         // co je nejasné, Bára se doptá. Zákazník náklady nezapisuje.
         'App\Domain\Costs\Actions\RecordCost' => $people,

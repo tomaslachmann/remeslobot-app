@@ -94,7 +94,7 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#261): člověka nebo zakázku rozsahu ověří kód ve firmě tahu; návrh jde do jeho rozhovoru.
     'propose_rule' => ['about_price_or_discount', 'basis', 'change', 'evidence', 'kind', 'params', 'params.evening', 'params.forbids', 'params.morning', 'params.topic', 'scope', 'scope_id', 'scopes', 'scopes.scope', 'scopes.scope_id', 'sentence', 'supersedes'],
     // Jen režim řemeslníka (#504): fotka je soubor firmy tahu (RLS), ne místnost ani zákazník; zakázku ověří kód ve firmě tahu.
-    'read_receipt' => ['amount_choice', 'candidate_number', 'cost_id', 'file_id', 'job_id', 'mode'],
+    'read_receipt' => ['cost_id', 'file_id', 'job_id', 'mode'],
     'record_absence' => ['first_day', 'return_date'],
     'record_busy_time' => ['all_day', 'date', 'from_time', 'to_time'],
     'record_cost' => ['currency', 'description', 'job_id', 'overhead', 'purchased_on', 'total'],

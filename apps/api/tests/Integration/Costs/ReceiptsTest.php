@@ -49,7 +49,7 @@ uses(CleanDatabase::class);
 beforeEach(function () {
     FileFixtures::bindRetention();
     Queue::fake([ScanFileObject::class]);
-    $this->request = fn (): ReceiptRequest => new ReceiptRequest((string) Str::uuid7(), (string) Str::uuid7());
+    $this->request = fn (): ReceiptRequest => new ReceiptRequest((string) Str::uuid7());
 });
 
 /** @return array{Company, Actor} firma s vlastníkem, za kterého jedná řemeslník */
@@ -99,7 +99,7 @@ it('přečte účtenku, přiřadí ji k nabídnuté zakázce a zapíše náklad,
 
     $row = costRow($company);
     expect($outcome)->toBe(['status' => Receipts::RECORDED, 'cost_id' => $row['id'] ?? null, 'unclear' => [], 'cost' => [
-        'supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20', 'total' => 123450, 'currency' => 'CZK', 'vat_amount' => 21425, 'job_id' => $job,
+        'supplier' => 'Hornbach Brno', 'description' => null, 'purchased_on' => '2026-11-20', 'total' => 123450, 'currency' => 'CZK', 'vat_amount' => 21425, 'job_id' => $job,
         'unclear' => [], 'job_title' => 'Koupelna Nováková',
     ]])
         ->and($row)->toMatchArray([

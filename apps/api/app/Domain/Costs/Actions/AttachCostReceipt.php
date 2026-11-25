@@ -4,6 +4,7 @@ namespace App\Domain\Costs\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\InvocationKeys;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
@@ -25,6 +26,12 @@ final readonly class AttachCostReceipt implements Action, CustomerNever, FreeFor
         public ?int $expectedTotal = null,
         public ?string $expectedCurrency = null,
     ) {}
+
+    /** Klíč doložení: zpráva, fotka a náklad. Podle něj oprava částky pozná, že pokyn přišel až v další zprávě. */
+    public static function key(string $inputId, string $fileId, string $costId): string
+    {
+        return InvocationKeys::fromMessage('receipt_attachment', $inputId, $fileId, $costId);
+    }
 
     /** @throws Rejection|ModelNotFoundException */
     public function handle(ActionContext $context): array

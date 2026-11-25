@@ -4,16 +4,14 @@ namespace App\Domain\Costs\Receipts\Attachment;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Costs\Receipts\ReceiptReading;
-use App\Domain\Costs\Receipts\Receipts;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Krátkodobý podklad pro další tah. Databázový store povoluje jen data bez tříd.
+ * Krátkodobý podklad k fotce, která ještě nemá náklad: přečtené údaje (fotka se platí jednou) a které
+ * nedoložené náklady už Bára k fotce viděla. Stav doložení tu není, ten je v databázi. Databázový store
+ * povoluje jen data bez tříd.
  *
  * @phpstan-import-type ReceiptSnapshot from ReceiptReading
- * @phpstan-import-type ReceiptCandidate from Receipts
- *
- * @phpstan-type Offer array{input_id: string, turn_id: string, job_id: ?string, candidates: list<ReceiptCandidate>}
  */
 final readonly class PendingReceipt
 {
@@ -37,51 +35,29 @@ final readonly class PendingReceipt
         return $fields === null ? null : ReceiptReading::restore($fields);
     }
 
-    /** @param list<ReceiptCandidate> $candidates */
-    public function rememberCandidates(ReceiptRequest $request, ?string $jobId, array $candidates): void
+    /** @param list<string> $costIds náklady, které výsledek nástroje k fotce vypsal */
+    public function rememberOffered(array $costIds): void
     {
-        Cache::put($this->key.':candidates', [
-            'input_id' => $request->inputId, 'turn_id' => $request->turnId, 'job_id' => $jobId, 'candidates' => $candidates,
-        ], now()->addDay());
+        Cache::put($this->key.':offered', array_values(array_unique([...$this->offered(), ...$costIds])), now()->addDay());
     }
 
-    /** @return list<ReceiptCandidate>|null */
-    public function listedCandidates(?string $jobId): ?array
+    /**
+     * Viděla Bára k fotce všechny `$costIds`? Novou účtenku vedle nedoloženého nákladu smí zapsat, jen
+     * když o něm ví; náklad, který přibyl později, se jí nejdřív ukáže.
+     *
+     * @param  list<string>  $costIds
+     */
+    public function sawAll(array $costIds): bool
     {
-        $offer = $this->offer();
-
-        return $offer !== null && ($jobId === null || $jobId === $offer['job_id']) ? $offer['candidates'] : null;
+        return array_diff($costIds, $this->offered()) === [];
     }
 
-    public function candidate(ReceiptRequest $request, int $number): ?string
+    /** @return list<string> */
+    private function offered(): array
     {
-        $offer = $this->offer();
-        if ($offer === null || ! $request->follows($offer['input_id'], $offer['turn_id'])) {
-            return null;
-        }
+        /** @var list<string>|null $offered */
+        $offered = Cache::get($this->key.':offered');
 
-        return $offer['candidates'][$number - 1]['cost_id'] ?? null;
-    }
-
-    /** @return Offer|null */
-    private function offer(): ?array
-    {
-        /** @var Offer|null $offer */
-        $offer = Cache::get($this->key.':candidates');
-
-        return $offer;
-    }
-
-    public function pauseNew(ReceiptRequest $request): void
-    {
-        Cache::put($this->key.':new', [$request->inputId, $request->turnId], now()->addDay());
-    }
-
-    public function allowsNew(ReceiptRequest $request): bool
-    {
-        /** @var array{string, string}|null $paused */
-        $paused = Cache::get($this->key.':new');
-
-        return $paused === null || ($request->mode === ReceiptRequest::NEW && $request->follows(...$paused));
+        return $offered ?? [];
     }
 }

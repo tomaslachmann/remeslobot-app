@@ -2,38 +2,36 @@
 
 namespace App\Domain\Costs\Receipts\Attachment;
 
-/** Záměr z nástroje a identita zprávy a tahu, ve kterém ho Bára předala. */
+/**
+ * Záměr z nástroje a zpráva, ve které ho Bára předala. Mezi tahy si nic nepamatuje: každé volání
+ * se řídí jen stavem fotky a nákladů v databázi.
+ */
 final readonly class ReceiptRequest
 {
-    public const string FIND = 'find';
-
-    public const string NEW = 'new';
-
+    /** Řemeslník řekl nebo potvrdil, že fotka je doklad k nákladu, který už zapsal větou. */
     public const string ATTACH = 'attach';
 
-    public const string RECEIPT = 'receipt';
+    /** Řemeslník řekl, že fotka je jiný, nový nákup. */
+    public const string NEW = 'new';
 
-    public const array MODES = [self::FIND, self::ATTACH, self::NEW];
+    /** Řemeslník řekl, že fotka k nákladu, u kterého je, nepatří. */
+    public const string DETACH = 'detach';
 
-    public const array AMOUNT_CHOICES = [self::RECEIPT];
+    /** Řemeslník výslovně řekl, že má platit částka z doložené účtenky. */
+    public const string RECEIPT_AMOUNT = 'use_receipt_amount';
+
+    public const array MODES = [self::ATTACH, self::NEW, self::RECEIPT_AMOUNT, self::DETACH];
 
     public function __construct(
         public string $inputId,
-        public string $turnId,
         public ?string $previousInputId = null,
         public ?string $costId = null,
         public ?string $mode = null,
-        public ?string $amountChoice = null,
-        public ?int $candidateNumber = null,
     ) {}
 
+    /** Bára předala, že řemeslník fotkou dokládá náklad, který už zapsal. */
     public function attaches(): bool
     {
-        return $this->costId !== null || $this->amountChoice !== null || $this->candidateNumber !== null;
-    }
-
-    public function follows(string $inputId, string $turnId): bool
-    {
-        return $this->inputId !== $inputId && $this->turnId !== $turnId;
+        return $this->mode === self::ATTACH;
     }
 }

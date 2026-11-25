@@ -18,6 +18,7 @@ use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Support\Json\CanonicalJson;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -44,7 +45,7 @@ beforeEach(function () {
 
 function signedConfirm(mixed $test, string $id, int $version = 1): Result
 {
-    $action = new ConfirmPriceListItem($id, $version);
+    $action = ConfirmPriceListItem::direct($id, $version);
 
     return app(Actions::class)->run($test->actor, $action, signature: $test->key->sign($action->signedMessage($test->actor)));
 }
@@ -81,12 +82,12 @@ it('podpis jiné ceny, jiné položky nebo starší verze neplatí', function (C
     'jiná cena' => [fn (string $id) => changeOf($id, 2, 1)],
     'jiná položka' => [fn (string $id, string $other) => changeOf($other, 2, 38000)],
     'starší verze' => [fn (string $id) => changeOf($id, 1, 38000)],
-    'potvrzení místo změny' => [fn (string $id) => new ConfirmPriceListItem($id, 2)],
+    'potvrzení místo změny' => [fn (string $id) => ConfirmPriceListItem::direct($id, 2)],
 ]);
 
 it('klíč odhlášeného zařízení ceník nezmění', function () {
     $id = PriceList::item($this->company);
-    $action = new ConfirmPriceListItem($id, 1);
+    $action = ConfirmPriceListItem::direct($id, 1);
     $signature = $this->key->sign($action->signedMessage($this->actor));
     $this->key->revoke($this->user);
 
@@ -99,7 +100,7 @@ it('člověk mimo firmu neprojde ani s platným klíčem svého zařízení', fu
     $outsider = Proposals::tradesman(Companies::two()[1]);
     $key = DeviceKey::registeredFor($outsider);
     $actor = Actor::tradesman($this->company->id, $outsider);
-    $action = new ConfirmPriceListItem($id, 1);
+    $action = ConfirmPriceListItem::direct($id, 1);
 
     $result = app(Actions::class)->run($actor, $action, signature: $key->sign($action->signedMessage($actor)));
 
@@ -126,7 +127,7 @@ it('parťák s povolenou oblastí změnu ceny ani potvrzení neprovede, ani s pl
     };
 
     expect($run(changeOf($id, 2, 38000))->outcome)->toBe(Outcome::RejectedSignature)
-        ->and($run(new ConfirmPriceListItem($unconfirmed, 1))->outcome)->toBe(Outcome::RejectedSignature)
+        ->and($run(ConfirmPriceListItem::direct($unconfirmed, 1))->outcome)->toBe(Outcome::RejectedSignature)
         ->and(PriceList::load($this->company, $id)->unit_price)->toBe(35000)
         ->and(PriceList::load($this->company, $unconfirmed)->state)->toBe(PriceListItemState::Unconfirmed);
 });
@@ -173,5 +174,61 @@ describe('návrh', function () {
             ->unitPrice->toBe(38000)
             ->origin->toBe(PriceListItemOrigin::Dictation)
             ->and(ChangePriceListItemPrice::fromApproved($command)->signedMessage($this->actor))->toBe($this->message);
+    });
+});
+
+describe('návrh „Uložit do ceníku?“', function () {
+    beforeEach(function () {
+        $this->itemId = PriceList::item($this->company);
+        $this->input = ['item_id' => $this->itemId, 'expected_version' => 1, 'vat_code' => null];
+        $this->approval = Proposals::approval($this->company, Proposals::room($this->company), ['type' => 'confirm_price_list_item', 'input' => $this->input], text: null);
+        $this->hash = Proposals::load($this->company, $this->approval)->payload_hash;
+        $this->message = ProposalSignature::message($this->company->id, $this->approval, $this->hash, ['decision' => 'approve']);
+        $this->signature = $this->key->sign($this->message);
+    });
+
+    it('člen podepíše souhlas a exekutor stejným podpisem položku potvrdí', function () {
+        Proposals::answer($this->company, $this->user, $this->approval, ['decision' => 'approve'], new DeviceSignature($this->hash, $this->signature));
+        app(EventConsumers::class)->run();
+
+        expect(PriceList::load($this->company, $this->itemId)->state)->toBe(PriceListItemState::Confirmed)
+            ->and(Proposals::load($this->company, $this->approval)->outcome)->toBe(SettlementOutcome::Approved);
+    });
+
+    it('sazbu jinou než podepsanou nejde protlačit: zprávu souhlasu nese jen akce ze schváleného příkazu, přímé potvrzení sazbu nemá', function () {
+        $direct = ConfirmPriceListItem::direct($this->itemId, 1);
+
+        expect((new ReflectionMethod(ConfirmPriceListItem::class, '__construct'))->isPrivate())->toBeTrue()
+            ->and(app(Actions::class)->run($this->actor, $direct, signature: $this->signature)->outcome)->toBe(Outcome::RejectedSignature)
+            ->and($direct->signedMessage($this->actor))->not->toContain('vat_code')
+            ->and(PriceList::load($this->company, $this->itemId)->state)->toBe(PriceListItemState::Unconfirmed);
+    });
+
+    it('otisk návrhu pokrývá celý vstup příkazu: uložený vstup je ten z karty a otisk je z kanonického JSON obsahu', function () {
+        $proposal = Proposals::load($this->company, $this->approval);
+
+        expect($proposal->payload['command']['input'])->toEqual($this->input)
+            ->and($proposal->payload_hash)->toBe(hash('sha256', CanonicalJson::encode($proposal->payload)));
+    });
+
+    it('změna pole vstupu dá jiný otisk, takže pod podpis nejde podstrčit jiný příkaz', function (string $field, mixed $value) {
+        $payload = Proposals::load($this->company, $this->approval)->payload;
+        $payload['command']['input'][$field] = $value;
+
+        expect(hash('sha256', CanonicalJson::encode($payload)))->not->toBe($this->hash);
+    })->with([
+        'sazba DPH' => ['vat_code', 'standard'],
+        'verze' => ['expected_version', 2],
+        'položka' => ['item_id', '019a0000-0000-7000-8000-000000000001'],
+    ]);
+
+    it('akce ze schváleného příkazu nese vstup i zprávu téhož souhlasu', function () {
+        $command = new ApprovedCommand($this->company->id, $this->user, $this->approval, $this->hash, new SubjectRef('room', (string) Str::uuid7()), $this->input, ['decision' => 'approve'], 'klic');
+
+        expect(ConfirmPriceListItem::fromApproved($command))
+            ->itemId->toBe($this->itemId)
+            ->expectedVersion->toBe(1)
+            ->vatCode->toBeNull()
+            ->and(ConfirmPriceListItem::fromApproved($command)->signedMessage($this->actor))->toBe($this->message);
     });
 });

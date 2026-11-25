@@ -7,6 +7,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\SchemaBudget;
 use App\Domain\Ai\StopReason;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Tools\CalendarCollisions;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -184,4 +185,52 @@ it('strict schéma nepřítomnosti se vejde bez neodhadovaných omezení a rozpo
     expect($tool->strict)->toBeTrue()
         ->and(SchemaBudget::of([$tool])->violations())->toBe([])
         ->and(app(TurnTools::class)->budget(AssistantMode::Tradesman)->violations())->toBe([]);
+});
+
+it('dvě různé nepřítomnosti v jedné odpovědi modelu se zapíšou obě', function () {
+    $first = Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-11-11', 'return_date' => '2026-11-12'], id: 'call_wednesday');
+    $second = Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-11-16', 'return_date' => '2026-11-18'], id: 'call_monday');
+    $model = TradesmanTurns::ask($this->scene, 'Ve středu jsem pryč a pak v pondělí a v úterý.', [
+        new Reply([...$first->content, ...$second->content], StopReason::ToolCall, $first->usage),
+        Reply::withText('Zapsala jsem obě.'),
+    ]);
+
+    expect(array_column(($this->rows)(), 'first_day'))->toEqualCanonicalizing(['2026-11-11', '2026-11-16'])
+        ->and(array_column(ReplyTurns::results($model), 0))->each->toStartWith('Nepřítomnost je zapsaná.')
+        ->and(CompanyActions::events($this->scene->company, 'calendar.absence_recorded'))->toHaveCount(2);
+});
+
+it('kolize vypíše nejvýš strop nejbližších termínů a řekne celkový počet', function () {
+    $count = 0;
+    foreach (['2026-11-11', '2026-11-12', '2026-11-13'] as $day) {
+        foreach (['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00'] as $time) {
+            $this->scene->agreed(Appointments::slot("{$day} {$time}"));
+            $count++;
+        }
+    }
+    Turns::drainEvents();
+
+    $model = ($this->say)([]);
+
+    [$text] = ReplyTurns::results($model)[0];
+    expect($count)->toBe(24)
+        ->and(substr_count($text, '"appointment_id"'))->toBe(CalendarCollisions::MAX_LISTED)
+        ->and($text)->toContain('Částí termínů je celkem 24, vidíš jen prvních 20 nejbližších')
+        ->toContain('2026-11-11T08:00:00+01:00')
+        ->not->toContain('2026-11-13T15:00:00+01:00');
+});
+
+it('kolize od dneška neobsahují termíny, které už skončily, ale ten, který právě běží, ano', function () {
+    // Termíny vzniknou ráno (hodiny DB tahů zůstávají na 10:00 z beforeEach), pak je zase „teď“ 10:00.
+    $this->travelTo(Appointments::at('2026-11-09 07:00'));
+    $over = $this->scene->agreed(Appointments::slot('2026-11-09 08:00'));
+    $running = $this->scene->agreed(Appointments::slot('2026-11-09 09:30'));
+    $later = $this->scene->agreed(Appointments::slot('2026-11-09 13:00'));
+    Turns::drainEvents();
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+
+    $model = ($this->say)(['first_day' => '2026-11-09', 'return_date' => '2026-11-10']);
+
+    [$text] = ReplyTurns::results($model)[0];
+    expect($text)->toContain($running)->toContain($later)->not->toContain($over);
 });

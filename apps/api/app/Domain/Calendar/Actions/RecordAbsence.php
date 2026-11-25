@@ -19,7 +19,7 @@ use Illuminate\Support\Str;
 /**
  * Zapíše nepřítomnost z věty řemeslníka (#314, „Do pátku jsem pryč“): celé dny od `$firstDay` do dne před
  * `$returnDate` v pásmu firmy ({@see Absence}). Dny určil model a poslal je strukturovaně; akce hlídá jen meze:
- * návrat po začátku, nepřítomnost ještě neskončila, začíná nejvýš {@see RecordBusyTime::MAX_AHEAD_DAYS} dní dopředu
+ * návrat po začátku, nepřítomnost ještě neskončila, začíná nejvýš {@see CalendarRecords::MAX_AHEAD_DAYS} dní dopředu
  * a trvá nejvýš {@see self::MAX_DAYS} dní. Důvod se neukládá. Překrývající se nepřítomnosti se neslučují: parťák
  * nabízí od nejpozdějšího návratu. Nic nepřesouvá ani neruší, domluvené termíny řekne řemeslníkovi tah.
  * Zapisuje člen jen sám sobě, zákazník ne; zápis nic neposílá ven.
@@ -58,8 +58,8 @@ final readonly class RecordAbsence implements Action, CustomerNever, FreeForUser
         if ($return->compare($today) <= 0) {
             throw new Rejection('absence_in_past', 'Nepřítomnost už skončila, zapisuje se jen ta, která trvá nebo teprve přijde.');
         }
-        if ($first->compare($today->plusDays(RecordBusyTime::MAX_AHEAD_DAYS)) > 0) {
-            throw new Rejection('absence_too_far', 'Nepřítomnost začíná nejvýš '.RecordBusyTime::MAX_AHEAD_DAYS.' dní dopředu.');
+        if ($first->compare($today->plusDays(CalendarRecords::MAX_AHEAD_DAYS)) > 0) {
+            throw new Rejection('absence_too_far', 'Nepřítomnost začíná nejvýš '.CalendarRecords::MAX_AHEAD_DAYS.' dní dopředu.');
         }
         if ($return->compare($first->plusDays(self::MAX_DAYS)) > 0) {
             throw new Rejection('absence_too_long', 'Nepřítomnost trvá nejvýš '.self::MAX_DAYS.' dní.');

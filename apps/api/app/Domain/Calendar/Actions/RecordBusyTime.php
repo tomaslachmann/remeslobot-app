@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
 /**
  * Zapíše čas, který řemeslník řekl větou jako obsazený (#313), do `busy_times` jeho členství. Čas určil
  * model a poslal ho jako strukturované hodnoty; akce hlídá jen meze: obsazení musí skončit v budoucnu,
- * nejvýš {@see self::MAX_DAYS} dní dlouhé a nejvýš {@see self::MAX_AHEAD_DAYS} dní dopředu. Důvod se
+ * nejvýš {@see self::MAX_DAYS} dní dlouhé a nejvýš {@see CalendarRecords::MAX_AHEAD_DAYS} dní dopředu. Důvod se
  * neukládá a zákazník ho nikdy neuvidí: kalendář zná jen čas.
  *
  * Nic nepřesouvá ani neruší: domluvené termíny v tom čase zůstanou a řemeslníkovi je řekne tah.
@@ -26,8 +26,6 @@ use Illuminate\Support\Str;
 final readonly class RecordBusyTime implements Action, CustomerNever, FreeForUser
 {
     public const int MAX_DAYS = 31;
-
-    public const int MAX_AHEAD_DAYS = 366;
 
     public function __construct(public string $workerUserId, public TimeRange $during) {}
 
@@ -56,8 +54,8 @@ final readonly class RecordBusyTime implements Action, CustomerNever, FreeForUse
         if ($during->end <= $now) {
             throw new Rejection('busy_time_in_past', 'Obsazený čas už skončil, zapisuje se jen to, co ještě nenastalo.');
         }
-        if ($during->start > $now->addDays(self::MAX_AHEAD_DAYS)) {
-            throw new Rejection('busy_time_too_far', 'Obsazený čas je nejvýš '.self::MAX_AHEAD_DAYS.' dní dopředu.');
+        if ($during->start > $now->addDays(CalendarRecords::MAX_AHEAD_DAYS)) {
+            throw new Rejection('busy_time_too_far', 'Obsazený čas je nejvýš '.CalendarRecords::MAX_AHEAD_DAYS.' dní dopředu.');
         }
         if ($during->start->addDays(self::MAX_DAYS) < $during->end) {
             throw new Rejection('busy_time_too_long', 'Obsazený čas je nejvýš '.self::MAX_DAYS.' dní dlouhý. Delší nepřítomnost je jiná věc než obsazeno.');

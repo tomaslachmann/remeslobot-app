@@ -17,6 +17,9 @@ use InvalidArgumentException;
 /** Sdílené načtení a ověření záznamů v aktivním firemním kontextu. */
 final class CalendarRecords
 {
+    /** Nejdál dopředu, kam smí začínat obsazeno i nepřítomnost zapsané větou (moje volba, implementace). */
+    public const int MAX_AHEAD_DAYS = 366;
+
     public static function company(): Company
     {
         return Company::current();

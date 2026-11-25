@@ -44,7 +44,7 @@ beforeEach(function () {
 
 function signedConfirm(mixed $test, string $id, int $version = 1): Result
 {
-    $action = new ConfirmPriceListItem($id, $version);
+    $action = ConfirmPriceListItem::direct($id, $version);
 
     return app(Actions::class)->run($test->actor, $action, signature: $test->key->sign($action->signedMessage($test->actor)));
 }
@@ -81,12 +81,12 @@ it('podpis jiné ceny, jiné položky nebo starší verze neplatí', function (C
     'jiná cena' => [fn (string $id) => changeOf($id, 2, 1)],
     'jiná položka' => [fn (string $id, string $other) => changeOf($other, 2, 38000)],
     'starší verze' => [fn (string $id) => changeOf($id, 1, 38000)],
-    'potvrzení místo změny' => [fn (string $id) => new ConfirmPriceListItem($id, 2)],
+    'potvrzení místo změny' => [fn (string $id) => ConfirmPriceListItem::direct($id, 2)],
 ]);
 
 it('klíč odhlášeného zařízení ceník nezmění', function () {
     $id = PriceList::item($this->company);
-    $action = new ConfirmPriceListItem($id, 1);
+    $action = ConfirmPriceListItem::direct($id, 1);
     $signature = $this->key->sign($action->signedMessage($this->actor));
     $this->key->revoke($this->user);
 
@@ -99,7 +99,7 @@ it('člověk mimo firmu neprojde ani s platným klíčem svého zařízení', fu
     $outsider = Proposals::tradesman(Companies::two()[1]);
     $key = DeviceKey::registeredFor($outsider);
     $actor = Actor::tradesman($this->company->id, $outsider);
-    $action = new ConfirmPriceListItem($id, 1);
+    $action = ConfirmPriceListItem::direct($id, 1);
 
     $result = app(Actions::class)->run($actor, $action, signature: $key->sign($action->signedMessage($actor)));
 
@@ -126,7 +126,7 @@ it('parťák s povolenou oblastí změnu ceny ani potvrzení neprovede, ani s pl
     };
 
     expect($run(changeOf($id, 2, 38000))->outcome)->toBe(Outcome::RejectedSignature)
-        ->and($run(new ConfirmPriceListItem($unconfirmed, 1))->outcome)->toBe(Outcome::RejectedSignature)
+        ->and($run(ConfirmPriceListItem::direct($unconfirmed, 1))->outcome)->toBe(Outcome::RejectedSignature)
         ->and(PriceList::load($this->company, $id)->unit_price)->toBe(35000)
         ->and(PriceList::load($this->company, $unconfirmed)->state)->toBe(PriceListItemState::Unconfirmed);
 });
@@ -194,12 +194,12 @@ describe('návrh „Uložit do ceníku?“', function () {
             ->and(Proposals::load($this->company, $this->approval)->outcome)->toBe(SettlementOutcome::Approved);
     });
 
-    it('podpis souhlasu neplatí pro přímé potvrzení a přímé potvrzení se sazbou podepisuje i sazbu', function () {
-        $direct = new ConfirmPriceListItem($this->itemId, 1, true, null);
+    it('sazbu jinou než podepsanou nejde protlačit: zprávu souhlasu nese jen akce ze schváleného příkazu, přímé potvrzení sazbu nemá', function () {
+        $direct = ConfirmPriceListItem::direct($this->itemId, 1);
 
-        expect(app(Actions::class)->run($this->actor, $direct, signature: $this->signature)->outcome)->toBe(Outcome::RejectedSignature)
-            ->and($direct->signedMessage($this->actor))->toContain('"vat_code":null')
-            ->and((new ConfirmPriceListItem($this->itemId, 1))->signedMessage($this->actor))->not->toContain('vat_code')
+        expect((new ReflectionMethod(ConfirmPriceListItem::class, '__construct'))->isPrivate())->toBeTrue()
+            ->and(app(Actions::class)->run($this->actor, $direct, signature: $this->signature)->outcome)->toBe(Outcome::RejectedSignature)
+            ->and($direct->signedMessage($this->actor))->not->toContain('vat_code')
             ->and(PriceList::load($this->company, $this->itemId)->state)->toBe(PriceListItemState::Unconfirmed);
     });
 
@@ -209,7 +209,6 @@ describe('návrh „Uložit do ceníku?“', function () {
         expect(ConfirmPriceListItem::fromApproved($command))
             ->itemId->toBe($this->itemId)
             ->expectedVersion->toBe(1)
-            ->setsVatCode->toBeTrue()
             ->vatCode->toBeNull()
             ->and(ConfirmPriceListItem::fromApproved($command)->signedMessage($this->actor))->toBe($this->message);
     });

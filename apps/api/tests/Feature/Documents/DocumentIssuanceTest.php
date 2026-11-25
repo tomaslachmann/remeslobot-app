@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Actions\Outcome;
-use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Document;
@@ -15,9 +14,8 @@ use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Documents\VatRates\VatRateSchedule;
-use App\Domain\PriceList\Check\PreviewedPrice;
-use App\Domain\PriceList\Check\PriceListCheck;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Actions\RunStatement;
@@ -25,8 +23,8 @@ use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\CheckConstraints;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Dictation\PreviewBlocks;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\DraftRevisions;
 use Tests\Support\Documents\Issuing;
 use Tests\Support\Jobs;
 use Tests\Support\PriceList;
@@ -41,20 +39,20 @@ function documentLines(Company $company, string $documentId): array
         ->map(fn (object $line) => (array) $line)->all());
 }
 
-it('vystavení dá konceptu číslo, položky a součty z náhledu, snapshot stran a pečeť', function () {
+it('vystavení dá konceptu číslo, položky a součty z položek konceptu, snapshot stran a pečeť', function () {
     $company = Companies::create('Hájek');
     $vinyl = PriceList::confirmedItem($company);
-    $id = DocumentDrafts::create($company);
-    $dictation = Issuing::dictation($company, ['r1' => Issuing::listedRow($vinyl), 'r2' => Issuing::freeRow()]);
-    $preview = Issuing::preview($company, $dictation);
+    $id = Issuing::draft($company, [Issuing::listedRow($vinyl), Issuing::freeRow()]);
+    $preview = Issuing::preview($company, $id);
 
-    $result = Issuing::run($company, Issuing::action($company, $id, $dictation, $preview));
+    $result = Issuing::run($company, Issuing::action($company, $id, $preview));
     $document = DocumentDrafts::load($company, $id);
 
+    // Verze 2 je po úpravě konceptu, vystavení ji posune na 3.
     expect($result->ok())->toBeTrue($result->reason ?? '')
         ->and($preview->totals->payable)->toBe(980000)
-        ->and($result->data)->toMatchArray(['document_id' => $id, 'version' => 2, 'number' => 1, 'year' => $company->today()->year, 'seal_hash' => $document->seal_hash])
-        ->and([$document->state, $document->number, $document->version, $document->seal_no, $document->prev_seal_hash])->toBe([Document::ISSUED, 1, 2, 1, null])
+        ->and($result->data)->toMatchArray(['document_id' => $id, 'version' => 3, 'number' => 1, 'year' => $company->today()->year, 'seal_hash' => $document->seal_hash])
+        ->and([$document->state, $document->number, $document->version, $document->seal_no, $document->prev_seal_hash])->toBe([Document::ISSUED, 1, 3, 1, null])
         ->and($document->seal_hash)->toMatch('/^[0-9a-f]{64}$/')
         ->and([$document->taxable_date, $document->price_basis])->toBe([(string) $company->today(), 'net'])
         // Součty jsou přesně ty z náhledu, nic se nepočítá znovu jinak.
@@ -78,7 +76,7 @@ it('řečená cena položky z ceníku platí pro doklad, nese položku ceníku a
     $vinyl = PriceList::confirmedItem($company);
     $id = DocumentDrafts::create($company);
 
-    $result = Issuing::issue($company, ['r1' => Issuing::listedRow($vinyl, said: 38000)], $id);
+    $result = Issuing::issue($company, [Issuing::listedRow($vinyl, said: 38000)], $id);
 
     expect($result->ok())->toBeTrue($result->reason ?? '')
         ->and(documentLines($company, $id)[0])->toMatchArray(['unit_price' => 38000, 'origin' => 'said', 'price_list_item_id' => $vinyl])
@@ -86,54 +84,35 @@ it('řečená cena položky z ceníku platí pro doklad, nese položku ceníku a
         ->and(PriceList::load($company, $vinyl)->unit_price)->toBe(35000);
 });
 
-it('cena za celý řádek je na dokladu jedna položka paušálem, jak ji spočítal náhled', function () {
+it('změna ceníku po úpravě konceptu se na nic neptá: koncept drží cenu, kterou řemeslník viděl (#99 u konceptu nenastává)', function (Closure $row, int $price, string $origin) {
     $company = Companies::create('Hájek');
-    $id = DocumentDrafts::create($company);
+    $vinyl = PriceList::confirmedItem($company);
+    $id = Issuing::draft($company, [$row($vinyl)]);
+    $seen = Issuing::action($company, $id);
+    PriceList::changePrice($company, $vinyl, 40000);
 
-    $result = Issuing::issue($company, ['r1' => [...Issuing::freeRow(), 'price' => PreviewBlocks::price(500000, 'per_line')]], $id);
+    $result = Issuing::run($company, $seen);
 
+    // 20 m² po ceně z konceptu; doklad stojí, kolik řemeslník viděl a podepsal.
     expect($result->ok())->toBeTrue($result->reason ?? '')
-        ->and(documentLines($company, $id)[0])->toMatchArray(['quantity' => '1.000', 'unit' => 'lump_sum', 'unit_price' => 500000])
-        ->and(DocumentDrafts::load($company, $id)->totals['payable'])->toBe(500000);
-});
+        ->and(documentLines($company, $id)[0])->toMatchArray(['unit_price' => $price, 'origin' => $origin, 'price_list_item_id' => $vinyl])
+        ->and(DocumentDrafts::load($company, $id)->totals['payable'])->toBe($seen->payable)->toBe(20 * $price)
+        ->and(PriceList::load($company, $vinyl)->unit_price)->toBe(40000);
+})->with([
+    'cena z ceníku' => [fn (string $vinyl) => Issuing::listedRow($vinyl), 35000, 'price_list'],
+    'řečená cena u položky ceníku' => [fn (string $vinyl) => Issuing::listedRow($vinyl, said: 38000), 38000, 'said'],
+]);
 
-it('změna ceníku mezi náhledem a vystavením skončí otázkou a doklad nevznikne; nové vystavení z nového náhledu projde', function () {
+it('stará částka s jiným obsahem konceptu neprojde: řemeslník schvaluje částku, kterou viděl', function () {
     $company = Companies::create('Hájek');
-    $vinyl = PriceList::confirmedItem($company);
-    $id = DocumentDrafts::create($company);
-    $dictation = Issuing::dictation($company, ['r1' => Issuing::listedRow($vinyl)]);
-    $seen = Issuing::preview($company, $dictation);
-    PriceList::changePrice($company, $vinyl, 38000);
+    $id = Issuing::draft($company, [Issuing::freeRow()]);
+    $seen = Issuing::preview($company, $id);
+    Issuing::draft($company, [Issuing::freeRow(150000)], $id);
 
-    $asked = Issuing::run($company, Issuing::action($company, $id, $dictation, $seen));
-
-    expect($asked->outcome)->toBe(Outcome::Rejected)
-        ->and($asked->rejectionCode('none'))->toBe(PriceListCheck::CHANGED)
-        ->and($asked->reason)->toContain('Počítat novou cenou?')
-        ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT)
-        ->and(DocumentDrafts::count($company, 'number_series'))->toBe(0)
-        ->and(DocumentDrafts::count($company, 'document_lines'))->toBe(0);
-
-    // „Ano, počítat novou cenou“: vstup z nového náhledu, tedy nová cena ceníku i nová částka k úhradě.
-    $again = Issuing::run($company, Issuing::action($company, $id, $dictation));
-
-    expect($again->ok())->toBeTrue($again->reason ?? '')
-        ->and($again->data['number'])->toBe(1)
-        ->and(DocumentDrafts::load($company, $id)->totals['payable'])->toBe(760000);
-});
-
-it('stará částka s novou cenou ceníku neprojde: řemeslník schvaluje částku, kterou viděl', function () {
-    $company = Companies::create('Hájek');
-    $vinyl = PriceList::confirmedItem($company);
-    $id = DocumentDrafts::create($company);
-    $dictation = Issuing::dictation($company, ['r1' => Issuing::listedRow($vinyl)]);
-    $seen = Issuing::preview($company, $dictation);
-    PriceList::changePrice($company, $vinyl, 38000);
-    $action = Issuing::input($company, $id, $dictation, [['row_id' => 'r1', 'item_id' => $vinyl, 'unit_price' => 38000]], $seen->totals->payable);
-
-    $result = Issuing::run($company, $action);
+    $result = Issuing::run($company, Issuing::input($company, $id, $seen->totals->payable, $seen->digest()));
 
     expect($result->rejectionCode('none'))->toBe('total_changed')
+        ->and($result->data['payable'] ?? null)->toBe(300000)
         ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT);
 });
 
@@ -147,17 +126,16 @@ function grossPayerWithItem(Company $company): string
     return $item;
 }
 
-it('jiný rozpis při stejné částce k úhradě neprojde: řemeslník schvaluje i základ a DPH, které viděl', function (string $change, string $code) {
+it('jiný rozpis při stejné částce k úhradě neprojde: řemeslník schvaluje i základ a DPH, které viděl', function (Closure $change, string $code) {
     $company = Companies::create('Hájek');
     $vinyl = grossPayerWithItem($company);
-    $id = DocumentDrafts::create($company);
-    $dictation = Issuing::dictation($company, ['r1' => Issuing::listedRow($vinyl)]);
-    $seen = Issuing::preview($company, $dictation);
-    $action = Issuing::action($company, $id, $dictation, $seen);
-    // Mezi náhledem a schválením se změní sazba položky, její název nebo plátcovství firmy; cena ceníku zůstává.
-    CompanyActions::run($company, new RunStatement($change));
+    $id = Issuing::draft($company, [Issuing::listedRow($vinyl, vatCode: 'standard')]);
+    $seen = Issuing::preview($company, $id);
+    // Mezi náhledem a schválením se v konceptu změní sazba nebo název položky, nebo firma přestane být plátce; vstup nese
+    // aktuální verzi, ať rozhoduje otisk.
+    $change($company, $id, $vinyl);
 
-    $result = Issuing::run($company, $action);
+    $result = Issuing::run($company, Issuing::input($company, $id, $seen->totals->payable, $seen->digest()));
 
     expect($seen->totals->payable)->toBe(700000)
         ->and($result->outcome)->toBe(Outcome::Rejected)
@@ -166,10 +144,10 @@ it('jiný rozpis při stejné částce k úhradě neprojde: řemeslník schvaluj
         ->and(DocumentDrafts::count($company, 'number_series'))->toBe(0);
 })->with([
     // U cen s DPH je částka k úhradě na sazbě nezávislá: 7 000 Kč zůstává, mění se základ a DPH.
-    'jiná sazba položky ceníku' => ["update price_list_items set vat_code = 'reduced'", 'preview_changed'],
-    'jiný název položky ceníku' => ["update price_list_items set name = 'Pokládka koberce'", 'preview_changed'],
-    // Sazba položky k plátcovství nesedí, řádek nejde spočítat.
-    'firma přestala být plátce' => ['update companies set vat_payer = false', 'document_incomplete'],
+    'jiná sazba položky' => [fn ($company, $id, $vinyl) => Issuing::draft($company, [Issuing::listedRow($vinyl, vatCode: 'reduced')], $id), 'preview_changed'],
+    'jiný název položky' => [fn ($company, $id) => CompanyActions::run($company, new RunStatement("update document_lines set name = 'Pokládka koberce'")), 'preview_changed'],
+    // Sazba položky k plátcovství nesedí.
+    'firma přestala být plátce' => [fn ($company) => CompanyActions::run($company, new RunStatement('update companies set vat_payer = false')), 'vat_code_not_applicable'],
 ]);
 
 it('rozpis, který se nezměnil, plátci s cenami s DPH projde a doklad nese základ a DPH z náhledu', function () {
@@ -177,7 +155,7 @@ it('rozpis, který se nezměnil, plátci s cenami s DPH projde a doklad nese zá
     $vinyl = grossPayerWithItem($company);
     $id = DocumentDrafts::create($company);
 
-    $result = Issuing::issue($company, ['r1' => Issuing::listedRow($vinyl)], $id);
+    $result = Issuing::issue($company, [Issuing::listedRow($vinyl, vatCode: 'standard')], $id);
     $document = DocumentDrafts::load($company, $id);
 
     expect($result->ok())->toBeTrue($result->reason ?? '')
@@ -185,116 +163,72 @@ it('rozpis, který se nezměnil, plátci s cenami s DPH projde a doklad nese zá
         ->and(documentLines($company, $id)[0])->toMatchArray(['vat_code' => 'standard', 'vat_mode' => 'standard', 'vat_rate_bp' => 2100]);
 });
 
-it('volná položka plátce: náhled počítá s odhadem výchozí sazby, vystavení odhad nepřevezme a označí jen její řádek (zakladatel 25. 11. 2026)', function () {
+it('položka s odhadnutou sazbou se nevystaví a vystavení označí jen ji (zakladatel 25. 11. 2026)', function () {
     $company = Companies::create('Hájek');
     $vinyl = grossPayerWithItem($company);
-    $id = DocumentDrafts::create($company);
-    $dictation = Issuing::dictation($company, ['r1' => Issuing::freeRow(), 'r2' => Issuing::listedRow($vinyl)]);
-    $preview = Issuing::preview($company, $dictation);
+    $id = Issuing::draft($company, [Issuing::freeRow(vatCode: 'standard', estimated: true), Issuing::listedRow($vinyl, vatCode: 'standard')]);
 
-    // Otisk z náhledu s odhadem vzniknout nemůže, akce nese částku, kterou řemeslník viděl.
-    $prices = array_map(fn (string $row, PreviewedPrice $price) => ['row_id' => $row, 'item_id' => $price->itemId, 'unit_price' => $price->unitPrice], array_keys($preview->listPrices), $preview->listPrices);
-    $result = Issuing::run($company, Issuing::input($company, $id, $dictation, $prices, $preview->totals->payable));
+    $result = Issuing::run($company, Issuing::input($company, $id, 980000));
 
-    expect($preview->complete())->toBeTrue()
-        ->and($preview->totals->total)->toBe(980000)
-        ->and($result->rejectionCode('none'))->toBe('document_incomplete')
-        ->and($result->data['unknown_rows'] ?? null)->toBe(['r1'])
-        ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT);
-});
-
-it('vystavení odmítne diktát pro jiného zákazníka, než má zakázka konceptu', function () {
-    $company = Companies::create('Hájek');
-    $id = DocumentDrafts::create($company);
-    $customer = Jobs::load($company, DocumentDrafts::load($company, $id)->job_id)->customer_person_id;
-    $other = Jobs::load($company, DocumentDrafts::job($company))->customer_person_id;
-    $foreign = Issuing::dictation($company, ['r1' => Issuing::freeRow()], who: $other);
-
-    $rejected = Issuing::run($company, Issuing::action($company, $id, $foreign));
-
-    expect($rejected->rejectionCode('none'))->toBe('dictation_job_mismatch')
+    expect($result->rejectionCode('none'))->toBe('document_incomplete')
+        ->and($result->data['unknown_lines'] ?? null)->toBe([1])
         ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT)
-        ->and(DocumentDrafts::count($company, 'number_series'))->toBe(0)
-        ->and(Issuing::run($company, Issuing::action($company, $id, Issuing::dictation($company, ['r1' => Issuing::freeRow()], who: $customer)))->ok())->toBeTrue();
-});
-
-it('řádek s řečenou cenou se při změně ceníku neptá', function () {
-    $company = Companies::create('Hájek');
-    $vinyl = PriceList::confirmedItem($company);
-    $id = DocumentDrafts::create($company);
-    $dictation = Issuing::dictation($company, ['r1' => Issuing::listedRow($vinyl, said: 38000)]);
-    $seen = Issuing::preview($company, $dictation);
-    PriceList::changePrice($company, $vinyl, 40000);
-
-    $result = Issuing::run($company, Issuing::action($company, $id, $dictation, $seen));
-
-    expect($result->ok())->toBeTrue($result->reason ?? '')
-        ->and(documentLines($company, $id)[0])->toMatchArray(['unit_price' => 38000, 'origin' => 'said', 'price_list_item_id' => $vinyl]);
+        ->and(DocumentDrafts::count($company, 'number_series'))->toBe(0);
 });
 
 it('vystavení odmítne vstup, který nesedí s náhledem, a číslo nespotřebuje', function (Closure $arrange, string $code) {
     $company = Companies::create('Hájek');
-    $vinyl = PriceList::confirmedItem($company);
     $id = DocumentDrafts::create($company);
 
-    $result = Issuing::run($company, $arrange($company, $id, $vinyl));
+    $result = Issuing::run($company, $arrange($company, $id));
 
     expect($result->outcome)->toBe(Outcome::Rejected)
         ->and($result->rejectionCode('none'))->toBe($code)
         ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT)
-        ->and(DocumentDrafts::count($company, 'document_lines'))->toBe(0)
         ->and(DocumentDrafts::take($company))->toBe(1);
 })->with([
-    'řádek z ceníku bez ceny z náhledu' => [fn ($company, $id, $vinyl) => Issuing::input($company, $id, Issuing::dictation($company, ['r1' => Issuing::listedRow($vinyl)]), [], 700000), 'preview_changed'],
-    'cena z náhledu u řádku, který ji nemá' => [fn ($company, $id, $vinyl) => Issuing::input($company, $id, Issuing::dictation($company, ['r1' => Issuing::freeRow()]), [['row_id' => 'r1', 'item_id' => $vinyl, 'unit_price' => 35000]], 280000), 'preview_changed'],
-    'dvě ceny jednoho řádku' => [fn ($company, $id, $vinyl) => Issuing::input($company, $id, Issuing::dictation($company, ['r1' => Issuing::listedRow($vinyl)]), [['row_id' => 'r1', 'item_id' => $vinyl, 'unit_price' => 35000], ['row_id' => 'r1', 'item_id' => $vinyl, 'unit_price' => 35000]], 700000), 'invalid_list_prices'],
-    'jiná částka k úhradě' => [fn ($company, $id) => Issuing::input($company, $id, Issuing::dictation($company, ['r1' => Issuing::freeRow()]), [], 280001), 'total_changed'],
-    'položka mimo ceník' => [fn ($company, $id) => Issuing::input($company, $id, Issuing::dictation($company, ['r1' => Issuing::freeRow()]), [['row_id' => 'r1', 'item_id' => '019a0000-0000-7000-8000-00000000dead', 'unit_price' => 35000]], 280000), PriceListCheck::STALE],
-    'řádek, který nejde spočítat' => [fn ($company, $id) => Issuing::input($company, $id, Issuing::dictation($company, ['r1' => Issuing::freeRow(), 'r2' => ['item' => PreviewBlocks::free('lišta')]]), [], 280000), 'document_incomplete'],
-    'volná položka bez jednotky' => [fn ($company, $id) => Issuing::input($company, $id, Issuing::dictation($company, ['r1' => array_diff_key(Issuing::freeRow(), ['unit' => true])]), [], 280000), 'invalid_document_line'],
-    'diktát čeká na odpověď' => [fn ($company, $id) => Issuing::input($company, $id, Issuing::dictation($company, ['r1' => Issuing::freeRow()], [['slot' => 'who', 'question' => 'Komu?']]), [], 280000), 'dictation_not_ready'],
-    'diktát ještě běží' => [fn ($company, $id) => Issuing::input($company, $id, Issuing::dictation($company, ['r1' => Issuing::freeRow()], null), [], 280000), 'dictation_not_ready'],
+    'jiná částka k úhradě' => [fn ($company, $id) => Issuing::input($company, Issuing::draft($company, [Issuing::freeRow()], $id), 280001), 'total_changed'],
+    'jiný otisk rozpisu' => [fn ($company, $id) => Issuing::input($company, Issuing::draft($company, [Issuing::freeRow()], $id), 280000, str_repeat('0', 64)), 'preview_changed'],
+    'koncept bez položek' => [fn ($company, $id) => Issuing::input($company, $id, 0), 'document_incomplete'],
 ]);
 
 it('vystavení chce podpis zařízení, platnou verzi a koncept', function () {
     $company = Companies::create('Hájek');
-    $id = DocumentDrafts::create($company);
-    $dictation = Issuing::dictation($company, ['r1' => Issuing::freeRow()]);
+    $id = Issuing::draft($company, [Issuing::freeRow()]);
 
-    expect(Issuing::run($company, Issuing::action($company, $id, $dictation), signature: null)->outcome)->toBe(Outcome::RejectedSignature)
-        ->and(Issuing::run($company, Issuing::action($company, $id, $dictation, version: 2))->outcome)->toBe(Outcome::Conflict)
+    expect(Issuing::run($company, Issuing::action($company, $id), signature: null)->outcome)->toBe(Outcome::RejectedSignature)
+        ->and(Issuing::run($company, Issuing::action($company, $id, version: 1))->outcome)->toBe(Outcome::Conflict)
         ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT)
-        ->and(Issuing::run($company, Issuing::action($company, $id, $dictation))->ok())->toBeTrue()
+        ->and(Issuing::run($company, Issuing::action($company, $id, version: 2))->ok())->toBeTrue()
         // Podruhé už ne: verze se vystavením posunula a vystavený doklad se nevystavuje.
-        ->and(Issuing::run($company, Issuing::action($company, $id, $dictation))->outcome)->toBe(Outcome::Conflict)
-        ->and(Issuing::run($company, Issuing::action($company, $id, $dictation, version: 2))->rejectionCode('none'))->toBe('document_already_issued')
+        ->and(Issuing::run($company, new IssueDocument($id, 2, 280000, str_repeat('0', 64), PaymentMethod::Cash))->outcome)->toBe(Outcome::Conflict)
+        ->and(Issuing::run($company, Issuing::input($company, $id, 280000, str_repeat('0', 64)))->rejectionCode('none'))->toBe('document_already_issued')
         ->and(DocumentDrafts::count($company, 'number_series'))->toBe(1)
         ->and(DocumentDrafts::take($company))->toBe(2);
 });
 
-it('dobropis akce vystavení z diktátu nevystaví', function () {
+it('úprava konceptu po náhledu posune verzi, takže starý souhlas nic nevystaví', function () {
+    $company = Companies::create('Hájek');
+    $id = Issuing::draft($company, [Issuing::freeRow()]);
+    $seen = Issuing::action($company, $id);
+    Issuing::draft($company, [Issuing::freeRow()], $id);
+
+    expect(Issuing::run($company, $seen)->outcome)->toBe(Outcome::Conflict)
+        ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT)
+        ->and(Issuing::run($company, Issuing::action($company, $id))->ok())->toBeTrue();
+});
+
+it('dobropis akce vystavení faktury nevystaví', function () {
     $company = Companies::create('Hájek');
     $job = DocumentDrafts::job($company);
     $invoice = DocumentDrafts::create($company, job: $job);
     DocumentDrafts::issue($company, $invoice);
     $creditNote = DocumentDrafts::create($company, CreditNoteType::NAME, $job, $invoice);
 
-    $result = Issuing::run($company, Issuing::action($company, $creditNote, Issuing::dictation($company, ['r1' => Issuing::freeRow()])));
+    $result = Issuing::run($company, new IssueDocument($creditNote, 1, 280000, str_repeat('0', 64), PaymentMethod::Cash));
 
     expect($result->rejectionCode('none'))->toBe('corrective_document_not_supported')
         ->and(DocumentDrafts::load($company, $creditNote)->state)->toBe(Document::DRAFT);
-});
-
-it('náhled počítaný k jinému dni, než je den plnění z okamžiku vystavení, se nepřevezme', function () {
-    $company = Companies::create('Hájek');
-    $customer = Jobs::load($company, DocumentDrafts::job($company))->customer_person_id;
-    $dictation = Issuing::dictation($company, ['r1' => Issuing::freeRow()]);
-    $digest = Issuing::digest($company, Issuing::preview($company, $dictation));
-    $content = fn (DateTimeInterface $issuedAt) => CompanyContext::run($company->id, fn () => DocumentContent::fromDictation($dictation, $customer, $issuedAt, [], 280000, $digest, Issuing::terms($company)));
-
-    // Okamžik vystavení je včera firmy, náhled ale počítá sazby ke dnešku.
-    expect(fn () => $content(now()->subDay()))->toThrow(fn (Rejection $rejection) => expect($rejection->reasonCode)->toBe('preview_changed'))
-        ->and((string) $content(now())->taxableDate)->toBe((string) $company->today());
 });
 
 it('otisk náhledu váže i součty, rozpis, způsob platby a lhůtu splatnosti, ne jen položky', function () {
@@ -362,7 +296,7 @@ it('okamžik vystavení je na celé sekundy, takže pečeť sedí s tím, co dr�
     $company = Companies::create('Hájek');
     $this->travelTo('2026-11-05 12:00:00.700000 UTC');
 
-    $result = Issuing::issue($company, ['r1' => Issuing::freeRow()]);
+    $result = Issuing::issue($company, [Issuing::freeRow()]);
 
     expect($result->ok())->toBeTrue($result->reason ?? '')
         ->and(DocumentDrafts::load($company, $result->data['document_id'])->issued_at->format('Y-m-d H:i:s.u'))->toBe('2026-11-05 12:00:00.000000')
@@ -388,11 +322,11 @@ it('rok řady i den vystavení jsou z okamžiku vystavení v časovém pásmu fi
 
     // 31. 12. ve 23:30 pražského času: řada starého roku.
     $this->travelTo('2026-12-31 22:30:00 UTC');
-    $old = Issuing::issue($company, ['r1' => Issuing::freeRow()]);
+    $old = Issuing::issue($company, [Issuing::freeRow()]);
     // 1. 1. v 00:30 pražského času je v UTC ještě 31. 12.: řada nového roku začíná jedničkou.
     $this->travelTo('2026-12-31 23:30:00 UTC');
-    $new = Issuing::issue($company, ['r1' => Issuing::freeRow()]);
-    $again = Issuing::issue($company, ['r1' => Issuing::freeRow()]);
+    $new = Issuing::issue($company, [Issuing::freeRow()]);
+    $again = Issuing::issue($company, [Issuing::freeRow()]);
 
     expect([$old->data['year'], $old->data['number']])->toBe([2026, 1])
         ->and([$new->data['year'], $new->data['number']])->toBe([2027, 1])
@@ -403,11 +337,41 @@ it('rok řady i den vystavení jsou z okamžiku vystavení v časovém pásmu fi
         ->and(DocumentDrafts::count($company, 'number_series'))->toBe(2);
 });
 
+it('náhled 31. 12. ve 23:59, vystavení 1. 1. v 00:01: sazby se ověří k novému dni plnění', function (string $vatCode, ?string $code) {
+    $company = Companies::create('Hájek');
+    DraftRevisions::payer($company);
+    $rates = DB::connection(Connections::OWNER)->table('vat_rates');
+    // Sazba platí do konce roku 2026; v roce 2027 už ne.
+    $rates->insert(['code' => 'ended_rate', 'rate_bp' => 1000, 'valid_during' => '[2013-01-01,2027-01-01)']);
+    try {
+        $this->travelTo('2026-12-31 22:59:00 UTC');
+        $id = Issuing::draft($company, [Issuing::freeRow(vatCode: $vatCode)]);
+        $seen = Issuing::action($company, $id);
+        $this->travelTo('2026-12-31 23:01:00 UTC');
+        $result = Issuing::run($company, $seen);
+    } finally {
+        DB::connection(Connections::OWNER)->table('vat_rates')->where('code', 'ended_rate')->delete();
+    }
+    $document = DocumentDrafts::load($company, $id);
+
+    if ($code === null) {
+        expect($result->ok())->toBeTrue($result->reason ?? '')
+            ->and([$document->taxable_date, $document->totals['payable']])->toBe(['2027-01-01', $seen->payable]);
+    } else {
+        expect($result->rejectionCode('none'))->toBe($code)
+            ->and($document->state)->toBe(Document::DRAFT)
+            ->and(DocumentDrafts::count($company, 'number_series'))->toBe(0);
+    }
+})->with([
+    'sazba platí dál: vystaví se s dnem plnění 1. 1.' => ['standard', null],
+    'sazba skončila 31. 12.: vystavení odmítne a číslo nespotřebuje' => ['ended_rate', 'vat_rate_not_found'],
+]);
+
 it('změna pásma firmy po vystavení den vystavení nezmění a řetěz pečetí dál sedí', function () {
     $company = Companies::create('Hájek');
     // 4. 11. ve 23:30 UTC je v Praze už 5. 11.
     $this->travelTo('2026-11-04 23:30:00 UTC');
-    $id = Issuing::issue($company, ['r1' => Issuing::freeRow()])->data['document_id'];
+    $id = Issuing::issue($company, [Issuing::freeRow()])->data['document_id'];
 
     CompanyActions::run($company, new SetRawTimezone('UTC'));
 
@@ -418,9 +382,9 @@ it('změna pásma firmy po vystavení den vystavení nezmění a řetěz pečet�
 it('splatnost je místní den vystavení plus lhůta, i přes konec měsíce, roku, únor a změnu času', function (string $now, int $days, string $issueDate, string $dueDate) {
     $company = Companies::create('Hájek');
     $this->travelTo($now);
-    $id = DocumentDrafts::create($company);
+    $id = Issuing::draft($company, [Issuing::freeRow()]);
 
-    $result = Issuing::run($company, Issuing::action($company, $id, Issuing::dictation($company, ['r1' => Issuing::freeRow()]), payment: new PaymentTerms(PaymentMethod::Cash, $days)));
+    $result = Issuing::run($company, Issuing::action($company, $id, payment: new PaymentTerms(PaymentMethod::Cash, $days)));
     $document = DocumentDrafts::load($company, $id);
 
     expect($result->ok())->toBeTrue($result->reason ?? '')
@@ -443,13 +407,11 @@ it('splatnost je místní den vystavení plus lhůta, i přes konec měsíce, ro
 it('bez zadaných podmínek se vystaví bezhotovostně se splatností za 14 dní', function () {
     $company = Companies::create('Hájek');
     $this->travelTo('2026-11-20 09:00:00 UTC');
-    $id = DocumentDrafts::create($company);
-    $dictation = Issuing::dictation($company, ['r1' => Issuing::freeRow()]);
+    $id = Issuing::draft($company, [Issuing::freeRow()]);
     Issuing::bankAccount($company);
-    $cashless = Issuing::terms($company, PaymentMethod::Cashless);
-    $preview = Issuing::preview($company, $dictation, $cashless);
+    $preview = Issuing::preview($company, $id, Issuing::terms($company, PaymentMethod::Cashless));
 
-    $result = Issuing::run($company, new IssueDocument($id, 1, $dictation, [], $preview->totals->payable, Issuing::digest($company, $preview, $cashless)));
+    $result = Issuing::run($company, new IssueDocument($id, 2, $preview->totals->payable, $preview->digest()));
     $document = DocumentDrafts::load($company, $id);
 
     expect($result->ok())->toBeTrue($result->reason ?? '')
@@ -458,12 +420,11 @@ it('bez zadaných podmínek se vystaví bezhotovostně se splatností za 14 dní
 
 it('hotovost zaokrouhlí částku k úhradě na koruny, bezhotovostní platba ne, a způsob platby se zapečetí', function (PaymentMethod $method, int $payable, int $rounding) {
     $company = Companies::create('Hájek');
-    $id = DocumentDrafts::create($company);
     // 2 ks po 1 400,49 Kč: 2 800,98 Kč.
-    $dictation = Issuing::dictation($company, ['r1' => [...Issuing::freeRow(), 'price' => PreviewBlocks::price(140049)]]);
+    $id = Issuing::draft($company, [Issuing::freeRow(140049)]);
     Issuing::bankAccount($company);
 
-    $result = Issuing::run($company, Issuing::action($company, $id, $dictation, payment: Issuing::terms($company, $method)));
+    $result = Issuing::run($company, Issuing::action($company, $id, payment: Issuing::terms($company, $method)));
     $document = DocumentDrafts::load($company, $id);
 
     expect($result->ok())->toBeTrue($result->reason ?? '')
@@ -477,13 +438,11 @@ it('hotovost zaokrouhlí částku k úhradě na koruny, bezhotovostní platba ne
 
 it('jiný způsob platby nebo lhůta, než s jakými řemeslník viděl náhled, neprojde a číslo nespotřebuje', function (int $price, PaymentMethod $seenMethod, PaymentMethod $method, int $days, string $code) {
     $company = Companies::create('Hájek');
-    $id = DocumentDrafts::create($company);
-    $dictation = Issuing::dictation($company, ['r1' => [...Issuing::freeRow(), 'price' => PreviewBlocks::price($price)]]);
+    $id = Issuing::draft($company, [Issuing::freeRow($price)]);
     Issuing::bankAccount($company);
-    $seen = Issuing::terms($company, $seenMethod);
-    $preview = Issuing::preview($company, $dictation, $seen);
+    $preview = Issuing::preview($company, $id, Issuing::terms($company, $seenMethod));
 
-    $result = Issuing::run($company, new IssueDocument($id, 1, $dictation, [], $preview->totals->payable, Issuing::digest($company, $preview, $seen), $method, $days));
+    $result = Issuing::run($company, new IssueDocument($id, 2, $preview->totals->payable, $preview->digest(), $method, $days));
 
     expect($result->rejectionCode('none'))->toBe($code)
         ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT)

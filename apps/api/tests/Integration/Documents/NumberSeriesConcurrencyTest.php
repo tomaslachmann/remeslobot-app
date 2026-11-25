@@ -22,13 +22,13 @@ uses(CleanDatabase::class);
 
 /*
  * Dvě vystavení v téže řadě souběžně dostanou dvě různá po sobě jdoucí čísla (tabulka testů #48). Každý proces
- * vystavuje vlastní koncept skutečnou akcí `IssueDocument` z vlastního diktátu. Druhé spojení drží zámek, dokud
+ * vystavuje vlastní koncept skutečnou akcí `IssueDocument` z položek konceptu. Druhé spojení drží zámek, dokud
  * na něj oba procesy nečekají.
  */
 const NUMBER_RACE_SCRIPT = <<<'PHP'
     Illuminate\Support\Facades\DB::statement("set application_name = 'number_series_race'");
     $company = Tests\Support\Companies::find($argv[1]);
-    $result = Tests\Support\Documents\Issuing::run($company, Tests\Support\Documents\Issuing::input($company, $argv[2], $argv[3], [], 280000));
+    $result = Tests\Support\Documents\Issuing::run($company, Tests\Support\Documents\Issuing::action($company, $argv[2]));
     echo $result->ok() ? $result->data['number'] : $result->outcome->value.' '.$result->reason;
     PHP;
 
@@ -44,13 +44,13 @@ const CREDIT_NOTE_RACE_SCRIPT = <<<'PHP'
  * a vrátí čísla, která vystavení dostala.
  *
  * @param  Closure(Connection): void  $hold
- * @param  list<array{string, list<string>}>|null  $runs  skript a jeho argumenty za ID firmy; bez nich dvě faktury z diktátu
+ * @param  list<array{string, list<string>}>|null  $runs  skript a jeho argumenty za ID firmy; bez nich dvě faktury s položkami konceptu
  * @return list<string>
  */
 function raceForNumbers(string $companyId, Closure $hold, ?array $runs = null): array
 {
     $company = Companies::find($companyId);
-    $runs ??= array_map(fn () => [NUMBER_RACE_SCRIPT, [DocumentDrafts::create($company), Issuing::dictation($company, ['r1' => Issuing::freeRow()])]], [1, 2]);
+    $runs ??= array_map(fn () => [NUMBER_RACE_SCRIPT, [Issuing::draft($company, [Issuing::freeRow()])]], [1, 2]);
     $owner = DB::connection(Connections::OWNER);
     $owner->beginTransaction();
     $processes = [];
@@ -116,14 +116,14 @@ it('souběžná vystavení ve dvou řadách téže firmy jdou do řetězu pečet
     $invoice = DocumentDrafts::create($company, job: $job);
     DocumentDrafts::issue($company, $invoice);
     $creditNote = DocumentDrafts::create($company, CreditNoteType::NAME, $job, $invoice);
-    $next = DocumentDrafts::create($company);
+    $next = Issuing::draft($company, [Issuing::freeRow()]);
 
     // Řady faktur a dobropisů se navzájem nezdržují; obě vystavení čekají až na zámek řetězu pečetí firmy.
     $numbers = raceForNumbers($company->id, fn ($owner) => $owner->select(
         'select pg_advisory_xact_lock(hashtextextended(?, 0))',
         [TransactionLock::key(Seal::LOCK, $company->id)],
     ), [
-        [NUMBER_RACE_SCRIPT, [$next, Issuing::dictation($company, ['r1' => Issuing::freeRow()])]],
+        [NUMBER_RACE_SCRIPT, [$next]],
         [CREDIT_NOTE_RACE_SCRIPT, [$creditNote]],
     ]);
 

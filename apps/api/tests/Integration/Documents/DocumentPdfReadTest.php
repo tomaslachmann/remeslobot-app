@@ -1,11 +1,14 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\CustomerPortal\PortalLinks;
+use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Pdf\Fake\FakeRenderer;
 use App\Domain\Documents\Rendering\RenderDocumentPdf;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\ScanStatus;
+use App\Domain\Jobs\JobCustomer;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
@@ -28,7 +31,7 @@ uses(CleanDatabase::class);
 
 beforeEach(function () {
     Queue::fake([RenderDocumentPdf::class, ScanFileObject::class]);
-    ['token' => $this->token, 'company' => $this->companyId] = CompanyDetailsApi::owner($this);
+    ['token' => $this->token, 'company' => $this->companyId, 'user' => $this->user] = CompanyDetailsApi::owner($this);
     $this->company = Companies::find($this->companyId);
     $this->fake = app(FakeRenderer::class);
     $this->path = '/companies/{company}/documents/{document}/pdf';
@@ -53,9 +56,11 @@ it('hotový zkontrolovaný soubor: application/pdf, uložené bajty a při čten
 
     $response = ($this->get)($id);
 
-    $response->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeader('X-Content-Type-Options', 'nosniff');
+    $number = CompanyContext::run($this->companyId, fn () => IssuedPayment::of(DocumentDrafts::load($this->company, $id))->documentNumber);
+    $response->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeader('X-Content-Type-Options', 'nosniff')
+        ->assertHeader('Content-Disposition', "inline; filename={$number}.pdf");
     $stored = CompanyContext::run($this->companyId, fn () => DB::table('document_renders')->where('document_id', $id)->value('sha256'));
-    expect($response->streamedContent())->toStartWith('%PDF-')
+    expect($number)->toMatch('/^[0-9]{10}$/')->and($response->streamedContent())->toStartWith('%PDF-')
         ->and(hash('sha256', $response->streamedContent()))->toBe($stored)
         ->and($this->fake->rendered)->toHaveCount($rendered);
 });
@@ -99,6 +104,20 @@ it('cizí firma: doklad jiné firmy je pro jejího uživatele 404 a do cizí fir
 
     ($this->notFound)(($this->get)($id, $otherCompany, $otherToken));
     ($this->notFound)(($this->get)($id, $this->companyId, $otherToken));
+    expect(($this->get)($id)->getStatusCode())->toBe(200);
+});
+
+it('nepřihlášený dostane 401 a zákazník s odkazem do portálu se k PDF nedostane', function () {
+    $id = DocumentDrafts::issuedWithLine($this->company);
+    ($this->render)();
+    $job = DocumentDrafts::load($this->company, $id)->job_id;
+    $customer = CompanyContext::run($this->companyId, fn () => JobCustomer::of($job));
+    $portal = app(PortalLinks::class)->issue(Actor::tradesman($this->companyId, $this->user->id), $job, $customer);
+
+    $anonymous = $this->withoutToken()->withHeader('Accept', 'application/json')->get("/api/companies/{$this->companyId}/documents/{$id}/pdf");
+    $anonymous->assertUnauthorized();
+    ApiContract::matches($anonymous, 'get', $this->path);
+    ($this->get)($id, token: $portal)->assertUnauthorized();
     expect(($this->get)($id)->getStatusCode())->toBe(200);
 });
 

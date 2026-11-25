@@ -455,9 +455,10 @@ export interface paths {
         };
         /**
          * PDF vystaveného dokladu (#1453): uložený neměnný soubor (PDF/A-3 s ISDOC), který vznikl po vystavení
-         * @description Čte ho uživatel firmy dokladu. PDF se renderuje na pozadí po vystavení a do té doby, než je uložené
-         *     a zkontrolované, vrací 404 stejně jako koncept nebo doklad, který ve firmě není: u vystaveného dokladu
-         *     to znamená, že se PDF ještě připravuje.
+         * @description Čte ho uživatel firmy dokladu. Jméno souboru je tištěné číslo dokladu: `Content-Disposition` je
+         *     `inline; filename=2026000015.pdf`. PDF se renderuje na pozadí po vystavení a do té doby, než je uložené
+         *     a zkontrolované, vrací 404 stejně jako koncept nebo doklad, který ve firmě není: u vystaveného dokladu to
+         *     znamená, že se PDF ještě připravuje.
          */
         get: operations["companies.documents.pdf"];
         put?: never;

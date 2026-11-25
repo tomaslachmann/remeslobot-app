@@ -2,7 +2,6 @@
 
 namespace App\Domain\Proposals\Commands\DetailsCard;
 
-use App\Domain\Actions\Rejection;
 use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\People\Billing\BillingDetails;
 
@@ -65,20 +64,6 @@ final class DetailsCard
     public static function change(string $label, ?string $old, ?string $new): string
     {
         return sprintf('%s: %s → %s', $label, $old ?? self::NONE, $new ?? self::NONE);
-    }
-
-    /**
-     * Položka vstupu karty: text, nebo `null`.
-     *
-     * @param  array<string, mixed>  $input
-     *
-     * @throws Rejection `invalid_payload`
-     */
-    public static function text(array $input, string $field): ?string
-    {
-        return is_string($input[$field]) || $input[$field] === null
-            ? $input[$field]
-            : throw new Rejection('invalid_payload', "Pole {$field} musí být text, nebo null.");
     }
 
     /** @return array{name: string|null, address: string|null, ico: string|null, dic: string|null} */

@@ -67,7 +67,7 @@ final readonly class SetPersonBillingDetailsCommand implements ComposesText, Lab
     private static function action(array $input): SetPersonBillingDetails
     {
         PayloadFields::only($input, self::FIELDS, [], 'invalid_payload');
-        $part = fn (string $field): ?string => DetailsCard::text($input, $field);
+        $part = fn (string $field): ?string => PayloadFields::nullableText($input, $field, 'invalid_payload');
 
         return new SetPersonBillingDetails(
             (string) PayloadFields::id($input, 'person_id', 'invalid_payload'),

@@ -1,13 +1,17 @@
 <?php
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\ProposeCompanyDetails\ProposeCompanyDetailsTool;
+use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\Company\Actions\ConfirmCompanyDetails;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\SetCompanyDetails\SetCompanyDetailsCommand;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +33,7 @@ use Tests\Support\Risk\GrantedAreas;
  * | řemeslník kartu odmítne | nic se nezapíše, karta je odmítnutá |
  * | údaje se mezitím změnily jinde (jiná verze) | příkaz se neprovede, karta je neprovedená a Bára uslyší proč |
  * | Bára pošle celé nové sídlo a DIČ jako null | karta ukáže staré → nové u sídla i DIČ, jméno na ní není |
- * | neúplné sídlo, změna IČO či plátcovství DPH, neplatné DIČ, nic se nemění | karta nevznikne a model ví proč |
+ * | neúplné sídlo, změna IČO či plátcovství DPH, plátce bez DIČ, neplatné DIČ, nic se nemění | karta nevznikne a model ví proč |
  * | druhý návrh, než řemeslník rozhodne | starou kartu nahradí |
  */
 
@@ -133,12 +137,29 @@ it('neplatné nebo prázdné údaje kartu nezaloží a model ví proč', functio
 })->with([
     'sídlo bez PSČ a státu' => [['address' => ['street' => 'Krátká', 'building_number' => '5', 'city' => 'Brno']], 'Vstup nástroje neodpovídá schématu, nic se neprovedlo. Oprav ho a zavolej nástroj znovu: /address: The required properties (postal_code) are missing'],
     'sídlo s prázdnou částí' => [['address' => ['street' => 'Krátká', 'building_number' => '5', 'city' => 'Brno', 'postal_code' => ' ', 'country' => 'CZ']], 'Nic se nenavrhlo: Sídlo pošli celé, chybí: postal_code.'],
-    'jiné IČO' => [['ico' => '27074358'], 'Nic se nenavrhlo: IČO se kartou údajů nemění: jinou firmu půjde převzít z registru, zatím ji řemeslník zadá v aplikaci.'],
-    'změna plátcovství DPH' => [['vat_payer' => true, 'dic' => 'CZ7801011234'], 'Nic se nenavrhlo: Plátcovství DPH se kartou zatím nemění, řemeslník ho změní v aplikaci.'],
     'DIČ jiného tvaru' => [['dic' => '7801011234'], 'Nic se nenavrhlo: DIČ nemá tvar CZ a 8 až 10 číslic.'],
     'nic se nemění' => [['name' => 'Jan Hájek'], 'Nic se nenavrhlo: Údaje firmy už jsou zapsané přesně takhle, není co měnit.'],
     // Délku hlídá už schéma nástroje; příkaz ji ověří znovu při souhlasu.
     'dlouhý údaj o zápisu' => [['registry_entry' => str_repeat('a', 201)], 'Vstup nástroje neodpovídá schématu, nic se neprovedlo. Oprav ho a zavolej nástroj znovu: /registry_entry: Maximum string length is 200, found 201'],
+]);
+
+it('plátce DPH DIČ smazat nemůže: karta nevznikne a model ví proč', function () {
+    DB::connection(Connections::OWNER)->table('companies')->where('id', $this->scene->company->id)->update(['dic' => 'CZ7801011234', 'vat_payer' => true]);
+
+    expect(($this->propose)(['dic' => null]))->toBe(['Nic se nenavrhlo: Plátce DPH potřebuje DIČ. Údaje jde zadat ručně.', true])
+        ->and(($this->cards)())->toBe([]);
+});
+
+it('změnu IČO a plátcovství DPH příkaz odmítne, i kdyby ji karta nesla', function (array $change, string $reason) {
+    $company = ($this->company)();
+    $input = [...SetCompanyDetailsCommand::input($company->version, 'Jan Hájek', new BusinessAddress('Dlouhá', '12', 'Praha', '11000', 'CZ'), '08812349', null, false, null), ...$change];
+
+    // Pojistka mimo schéma nástroje (TODO(#1497), TODO(#1498)).
+    expect(fn () => CompanyContext::run($this->scene->company->id, fn () => app(SetCompanyDetailsCommand::class)->validate($input, new SubjectRef(ConversationSubject::NAME, $this->scene->workerId))))
+        ->toThrow(Rejection::class, $reason);
+})->with([
+    'jiné IČO' => [['ico' => '27074358'], 'IČO se kartou údajů nemění'],
+    'plátce DPH' => [['vat_payer' => true, 'dic' => 'CZ7801011234'], 'Plátcovství DPH se kartou zatím nemění'],
 ]);
 
 it('druhý návrh starou kartu nahradí a po souhlasu se zapíše jen nový', function () {

@@ -118,6 +118,22 @@ final class PayloadFields
     }
 
     /**
+     * Text (i prázdný), nebo `null`; položka musí být přítomná.
+     *
+     * @param  array<string, mixed>  $data
+     *
+     * @throws Rejection
+     */
+    public static function nullableText(array $data, string $field, string $code): ?string
+    {
+        $value = $data[$field] ?? null;
+
+        return is_string($value) || (array_key_exists($field, $data) && $value === null)
+            ? $value
+            : throw new Rejection($code, "Pole {$field} musí být text, nebo null.");
+    }
+
+    /**
      * Ano/ne.
      *
      * @param  array<string, mixed>  $data

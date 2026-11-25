@@ -51,7 +51,7 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Navrhne řemeslníkovi změnu údajů jeho firmy na dokladech: jméno, sídlo, DIČ a údaj o zápisu v rejstříku, jak je řekl řemeslník; nic si nedomýšlej. '
         .'Pošli jen údaje, které se mění; co nepošleš, zůstane, jak je. Sídlo je jeden údaj: pošli ho celé se všemi částmi. '
-        .'Údaj smažeš hodnotou null (třeba firma bez DIČ). Zapíšou se až po jeho souhlasu na kartě, tak mu řekni, že je má ke schválení.';
+        .'Údaj smažeš hodnotou null (třeba firma bez DIČ). IČO a plátcovství DPH se tudy zatím nemění, řemeslník je změní v aplikaci. Zapíšou se až po jeho souhlasu na kartě, tak mu řekni, že je má ke schválení.';
 
     public function __construct(private CommandCards $cards, private SetCompanyDetailsCommand $command) {}
 
@@ -75,9 +75,7 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
                     'postal_code' => $text(16, 'PSČ.'),
                     'country' => $text(2, 'Stát jako dvoupísmenný kód, CZ.'),
                 ], 'additionalProperties' => false],
-                'ico' => $text(16, 'IČO.'),
                 'dic' => [...$text(16, 'DIČ (CZ…), null smaže.'), 'type' => ['string', 'null']],
-                'vat_payer' => ['type' => 'boolean', 'description' => 'Je firma plátce DPH? Z registru, nebo jak řekl řemeslník.'],
                 'registry_entry' => [...$text(200, 'Údaj o zápisu v rejstříku, jak má být na dokladu, třeba „Fyzická osoba zapsaná v živnostenském rejstříku, ÚMČ Praha 6.“; null smaže.'), 'type' => ['string', 'null']],
             ],
             'required' => [],
@@ -141,7 +139,6 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
         if ($missing !== []) {
             throw new Rejection('address_incomplete', 'Sídlo pošli celé, chybí: '.implode(', ', $missing).'.');
         }
-        $vatPayer = $call->input['vat_payer'] ?? null;
 
         return SetCompanyDetailsCommand::input(
             $company->version,
@@ -149,9 +146,10 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
             is_array($address)
                 ? new BusinessAddress($part('street'), $part('building_number'), $part('city'), $part('postal_code'), $part('country'))
                 : new BusinessAddress($company->address_street, $company->address_building_number, $company->address_city, $company->address_postal_code, $company->address_country),
-            $sent('ico', $company->ico),
+            // TODO(#1497), TODO(#1498): IČO a plátcovství DPH schéma nenabízí, zůstanou, jak je firma má.
+            $company->ico,
             $sent('dic', $company->dic),
-            is_bool($vatPayer) ? $vatPayer : $company->vat_payer,
+            $company->vat_payer,
             $sent('registry_entry', $company->registry_entry),
         );
     }

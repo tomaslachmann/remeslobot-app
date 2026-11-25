@@ -142,8 +142,8 @@ final readonly class SetCompanyDetailsCommand implements ComposesText, LabelsKin
     {
         PayloadFields::only($input, self::FIELDS, [], 'invalid_payload');
         PayloadFields::count($input, 'expected_version', 'invalid_payload');
-        $part = fn (string $field): ?string => DetailsCard::text($input, $field);
-        $vatPayer = is_bool($input['vat_payer']) ? $input['vat_payer'] : throw new Rejection('invalid_payload', 'Pole vat_payer musí být true, nebo false.');
+        $part = fn (string $field): ?string => PayloadFields::nullableText($input, $field, 'invalid_payload');
+        $vatPayer = PayloadFields::flag($input, 'vat_payer', 'invalid_payload');
         $told = BillingDetails::told($part('name'), new BusinessAddress($part('street'), $part('building_number'), $part('city'), $part('postal_code'), $part('country')), $part('ico'), $part('dic'));
         $registryEntry = $part('registry_entry');
         if ($registryEntry !== null && mb_strlen($registryEntry) > CompanyDetails::REGISTRY_ENTRY_MAX) {

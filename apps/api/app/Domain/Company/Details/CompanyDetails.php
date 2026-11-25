@@ -7,13 +7,20 @@ use App\Domain\BusinessRegister\EconomicActivity;
 use App\Domain\BusinessRegister\Ico;
 use App\Domain\BusinessRegister\LegalForm;
 use App\Domain\BusinessRegister\RegisteredBusiness;
+use App\Support\Text\Blank;
 
 /**
  * Potvrzené údaje firmy (CONTEXT: Údaje firmy), včetně právní formy a ekonomických činností
  * převzatých z registru. Ručně řečené smí být bez IČO (nová živnost) i bez sídla.
+ *
+ * Údaj o zápisu v rejstříku (§ 435 OZ, #1473) je hotová věta k tisku u dodavatele: z registru ji složí
+ * {@see fromRegister()} pevnou šablonou ze strukturovaných polí, ručně řečená se uloží, jak ji řemeslník napsal.
  */
 final readonly class CompanyDetails
 {
+    /** Nejdelší údaj o zápisu v rejstříku ve znacích; drží ho i CHECK `companies_registry_entry_length_check`. */
+    public const int REGISTRY_ENTRY_MAX = 200;
+
     /** @param list<EconomicActivity>|null $economicActivities */
     private function __construct(
         public string $name,
@@ -25,7 +32,22 @@ final readonly class CompanyDetails
         public ?string $legalFormName = null,
         public ?LegalForm $legalForm = null,
         public ?array $economicActivities = null,
+        public ?string $registryEntry = null,
     ) {}
+
+    /**
+     * Věta o zápisu v rejstříku ze strukturovaných polí registru; bez zápisu null. Spisová značka se bere, jak ji
+     * registr dává, bez číselníku soudů; úřad u živnostenského rejstříku se nedohledává.
+     * TODO(#487): znění vět a to, zda je u OSVČ nutný živnostenský úřad, potvrdí účetní.
+     */
+    private static function registryEntryOf(RegisteredBusiness $business): ?string
+    {
+        return match (true) {
+            $business->fileNumber !== null => "Zapsáno v obchodním rejstříku, spisová značka {$business->fileNumber}.",
+            $business->inTradeRegisterOnly => 'Fyzická osoba zapsaná v živnostenském rejstříku.',
+            default => null,
+        };
+    }
 
     /** Subjekt z registru, jak ho řemeslník vybral. */
     public static function fromRegister(RegisteredBusiness $business): self
@@ -40,15 +62,18 @@ final readonly class CompanyDetails
             legalFormName: $business->legalFormName,
             legalForm: $business->legalForm,
             economicActivities: $business->economicActivities,
+            registryEntry: self::registryEntryOf($business),
         );
     }
 
     /**
-     * Údaje, které řemeslník řekl sám; IČO jen ověřené ({@see Ico::parse()}), registr se neptá.
+     * Údaje, které řemeslník řekl sám; IČO jen ověřené ({@see Ico::parse()}), registr se neptá. Údaj o zápisu
+     * v rejstříku je jeho text na jednom řádku (konce řádků jsou mezery, doklad ho tiskne jako jednu větu) bez
+     * okrajových mezer; prázdný je null. Jinak se text nečte ani neopravuje.
      * TODO(#209): nová živnost, kterou ARES zatím nevede, se později dohledá v registru znovu.
      */
-    public static function told(string $name, ?Ico $ico, ?string $dic, bool $vatPayer, ?BusinessAddress $address): self
+    public static function told(string $name, ?Ico $ico, ?string $dic, bool $vatPayer, ?BusinessAddress $address, ?string $registryEntry = null): self
     {
-        return new self($name, $ico, $dic, $vatPayer, $address, DetailsSource::Manual);
+        return new self($name, $ico, $dic, $vatPayer, $address, DetailsSource::Manual, registryEntry: Blank::trimToNull($registryEntry === null ? null : (string) preg_replace('/\R/u', ' ', $registryEntry)));
     }
 }

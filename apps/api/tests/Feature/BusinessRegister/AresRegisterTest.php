@@ -163,3 +163,25 @@ it('neplatný tvar právní formy z ARES nezabrání převzetí ostatních údaj
         ->and($business->legalForm)->toBeNull()
         ->and($business->legalFormName)->toBeNull();
 })->with(['krátký' => ['10'], 'dlouhý' => ['1234'], 'písmena' => ['1A1'], 'koncový řádek' => ["101\n"], 'číslo' => [101]]);
+
+/*
+ * Zápis v rejstříku (#1473): spisová značka z `dalsiUdaje` se zdrojem `vr`, jak ji ARES dává, a příznak zápisu jen
+ * v živnostenském rejstříku ze `seznamRegistraci`. Úřad u OSVČ se nedohledává (#487).
+ */
+it('převezme spisovou značku ze zdroje vr a příznak zápisu jen v živnostenském rejstříku', function (array $changes, ?string $fileNumber, bool $tradeOnly) {
+    $subject = array_replace_recursive(aresFixture('subject-prague.json'), $changes);
+    Http::fake([ARES.'*' => Http::response($subject)]);
+
+    $business = app(AresRegister::class)->findByIco(Ico::parse('08812349'))->single();
+
+    expect([$business->fileNumber, $business->inTradeRegisterOnly])->toBe([$fileNumber, $tradeOnly]);
+})->with([
+    'OSVČ jen v RŽP' => [[], null, true],
+    'firma ve veřejném rejstříku i v RŽP' => [[
+        'seznamRegistraci' => ['stavZdrojeVr' => 'AKTIVNI'],
+        'dalsiUdaje' => [['datovyZdroj' => 'res'], ['datovyZdroj' => 'vr', 'spisovaZnacka' => 'C 123456/MSPH']],
+    ], 'C 123456/MSPH', false],
+    'značka jiného zdroje se nebere' => [['dalsiUdaje' => [['datovyZdroj' => 'ros', 'spisovaZnacka' => 'X 1/ABC']]], null, true],
+    'bez RŽP a bez značky' => [['seznamRegistraci' => ['stavZdrojeRzp' => 'ZANIKLY']], null, false],
+    'chybný tvar dalsiUdaje' => [['dalsiUdaje' => 'vr'], null, true],
+]);

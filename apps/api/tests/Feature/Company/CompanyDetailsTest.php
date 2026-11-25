@@ -1,12 +1,18 @@
 <?php
 
+use App\Domain\BusinessRegister\Ico;
+use App\Domain\BusinessRegister\RegisteredBusiness;
 use App\Domain\Company\Company;
 use App\Domain\Company\Details\DetailsSource;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\Businesses;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CheckConstraints;
+use Tests\Support\CompanyActions;
 use Tests\Support\Http\IdempotencyKey;
 
 /*
@@ -29,7 +35,7 @@ it('víc výsledků z ARES: řemeslník vybere ťuknutím a údaje se uloží z 
             'ico' => Businesses::LHOTA, 'name' => 'Jan Zkušební', 'dic' => null, 'vat_payer' => false,
             'address' => ['street' => 'Lhota', 'building_number' => '56', 'city' => 'Lhota', 'postal_code' => '79852', 'country' => 'CZ'],
             'legal_form' => '101', 'legal_form_name' => 'Fyzická osoba podnikající dle živnostenského zákona', 'economic_activities' => null,
-            'established_on' => '2009-05-12', 'ceased_on' => null,
+            'established_on' => '2009-05-12', 'ceased_on' => null, 'registry_entry' => null,
         ]);
     ApiContract::matches($search, 'POST', '/companies/{company}/business-register/search');
     expect($this->register->queries())->toBe(['Jan Zkušební, podlahy']);
@@ -191,4 +197,75 @@ it('dotazy do registru mají limit na uživatele', function () {
 
 it('zdroj údajů v kódu a CHECK v databázi mají stejné hodnoty', function () {
     expect(CheckConstraints::values('companies_details_source_check'))->toEqualCanonicalizing(array_column(DetailsSource::cases(), 'value'));
+});
+
+/*
+ * Údaj o zápisu v rejstříku (#1473). Věty z registru jsou pevné šablony (TODO(#487) u znění).
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | OSVČ aktivní jen v živnostenském rejstříku, převzetí z ARES | věta o zápisu v živnostenském rejstříku, původ `register` |
+ * | firma se spisovou značkou v ARES | věta se spisovou značkou, původ `register` |
+ * | ARES údaj nedá | údaj prázdný (složka firmy říká, že chybí; doptání je #1474) |
+ * | řemeslník napíše vlastní text | uloží se, jak ho napsal (konce řádků jako mezery, bez okrajových mezer), původ `manual` |
+ * | po vlastním textu převzetí z ARES | vlastní text zůstane |
+ * | ruční údaje bez textu | údaj smažou, další převzetí z ARES ho vyplní |
+ * | text delší než 200 znaků | odmítne validace |
+ */
+
+const REGISTERED_FIRM = '27074358';
+
+/** Subjekt `$business` registru se zápisem v rejstříku: spisovou značkou, nebo jen v živnostenském rejstříku. */
+function withRegistryEntry(RegisteredBusiness $business, ?string $fileNumber, bool $tradeOnly, ?string $ico = null): RegisteredBusiness
+{
+    return new RegisteredBusiness(
+        $ico === null ? $business->ico : Ico::parse($ico), $business->name, $business->dic, $business->vatPayer, $business->address, $business->legalForm,
+        $business->establishedOn, $business->ceasedOn, $business->legalFormName, $business->economicActivities, $fileNumber, $tradeOnly,
+    );
+}
+
+it('převzetí z registru uloží větu o zápisu v rejstříku, kterou karta ukázala', function (string $ico, ?string $entry) {
+    $this->register->add(withRegistryEntry(Businesses::prague(), null, true), withRegistryEntry(Businesses::prague(), 'C 123456/MSPH', false, REGISTERED_FIRM), Businesses::lhota());
+    CompanyDetailsApi::search($this, $this->token, $this->company, ['ico' => $ico])->assertOk()->assertJsonPath('matches.0.registry_entry', $entry);
+
+    $confirmed = $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => $ico, 'version' => 1], IdempotencyKey::header());
+
+    $confirmed->assertOk()->assertJsonPath('registry_entry', $entry)->assertJsonPath('registry_entry_source', $entry === null ? null : 'register');
+    ApiContract::matches($confirmed, 'PUT', '/companies/{company}/details/from-register');
+})->with([
+    'OSVČ v živnostenském rejstříku' => [Businesses::PRAGUE, 'Fyzická osoba zapsaná v živnostenském rejstříku.'],
+    'firma se spisovou značkou' => [REGISTERED_FIRM, 'Zapsáno v obchodním rejstříku, spisová značka C 123456/MSPH.'],
+    'registr údaj nedá' => [Businesses::LHOTA, null],
+]);
+
+it('vlastní text řemeslníka se uloží, jak ho napsal, a převzetí z registru ho nepřepíše', function () {
+    $this->register->add(withRegistryEntry(Businesses::prague(), null, true));
+    $told = fn (?string $entry, int $version) => $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", [
+        'name' => 'Jan Zkušební', 'vat_payer' => false, 'registry_entry' => $entry, 'version' => $version,
+    ], IdempotencyKey::header());
+    $fromRegister = fn (int $version) => $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAGUE, 'version' => $version], IdempotencyKey::header());
+    $written = 'Fyzická osoba zapsaná v živnostenském rejstříku, ÚMČ Praha 6';
+
+    $manual = $told("  Fyzická osoba zapsaná v živnostenském rejstříku,\r\nÚMČ Praha 6 \u{00A0}", 1);
+    $manual->assertOk()->assertJsonPath('registry_entry', $written)->assertJsonPath('registry_entry_source', 'manual');
+    ApiContract::matches($manual, 'PUT', '/companies/{company}/details');
+    $fromRegister(2)->assertOk()->assertJsonPath('source', 'register')->assertJsonPath('registry_entry', $written)->assertJsonPath('registry_entry_source', 'manual');
+
+    // Ruční údaje bez textu ho smažou a další převzetí z registru dá větu z registru.
+    $told('   ', 3)->assertOk()->assertJsonPath('registry_entry', null)->assertJsonPath('registry_entry_source', null);
+    $fromRegister(4)->assertOk()->assertJsonPath('registry_entry', 'Fyzická osoba zapsaná v živnostenském rejstříku.')->assertJsonPath('registry_entry_source', 'register');
+});
+
+it('text údaje o zápisu delší než 200 znaků odmítne validace', function () {
+    $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", [
+        'name' => 'Jan Zkušební', 'vat_payer' => false, 'registry_entry' => str_repeat('a', 201), 'version' => 1,
+    ], IdempotencyKey::header())->assertStatus(422)->assertJsonValidationErrors('registry_entry');
+
+    $company = CompanyContext::run($this->company, fn () => Company::current());
+    expect(fn () => CompanyActions::run($company, new RunStatement('update companies set registry_entry = ? where id = ?', [str_repeat('a', 201), $company->id])))
+        ->toThrow(QueryException::class, 'companies_registry_entry_length_check');
+});
+
+it('původ údaje o zápisu v kódu a CHECK v databázi mají stejné hodnoty', function () {
+    expect(CheckConstraints::values('companies_registry_entry_source_check'))->toEqualCanonicalizing(array_column(DetailsSource::cases(), 'value'));
 });

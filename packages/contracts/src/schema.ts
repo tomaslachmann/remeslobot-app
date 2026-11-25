@@ -1329,6 +1329,8 @@ export interface components {
          * CompanyDetailsRequest
          * @description Údaje firmy řečené ručně: registr subjekt nenašel, je to nová živnost, nebo registr neodpovídá.
          *     IČO a sídlo jsou nepovinné; DIČ a stát se jen kontrolují tvarem (strukturované identifikátory).
+         *     Údaj o zápisu v rejstříku (#1473) je text pro doklad, jak ho řemeslník napsal; nechybí-li, má přednost
+         *     před větou z registru. Údaje se nahrazují celé, takže chybějící údaj smaže i dřívější.
          */
         CompanyDetailsRequest: {
             /** @description Stejný strop jako hledání jménem v ARES. */
@@ -1344,6 +1346,11 @@ export interface components {
                 postal_code?: string | null;
                 country?: string | null;
             };
+            /**
+             * @description Údaj o zápisu v rejstříku, jak se tiskne u dodavatele na dokladu; konce řádků se uloží jako mezery.
+             *     Delší by na dokladu zabral několik řádků a mohl by ho posunout na další stranu.
+             */
+            registry_entry?: string | null;
             version: number;
         };
         /** CompanyDetailsResource */
@@ -1356,6 +1363,9 @@ export interface components {
             legal_form_name: string | null;
             economic_activities: components["schemas"]["EconomicActivityResource"][] | null;
             address: components["schemas"]["BusinessAddressResource"] | null;
+            registry_entry: string | null;
+            /** @enum {string|null} */
+            registry_entry_source: "register" | "manual" | null;
             /** @enum {string|null} */
             source: "register" | "manual" | null;
             confirmed_at: string | null;
@@ -2378,6 +2388,7 @@ export interface components {
             economic_activities: components["schemas"]["EconomicActivityResource"][] | null;
             established_on: string | null;
             ceased_on: string | null;
+            registry_entry: string | null;
         };
         /** RegistrationScreenTextsResource */
         RegistrationScreenTextsResource: {

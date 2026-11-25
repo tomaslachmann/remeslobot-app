@@ -19,6 +19,9 @@ final class AresSubject
     /** Aktivní registrace plátce DPH i skupiny DPH (číselník ARES StavZdroje). */
     private const string ACTIVE = 'AKTIVNI';
 
+    /** Datový zdroj veřejného rejstříku (číselník ARES DatovyZdroj). */
+    private const string PUBLIC_REGISTER = 'vr';
+
     /**
      * Subjekt, nebo null, když v odpovědi chybí IČO nebo obchodní jméno (třeba subjekt bez
      * přiděleného IČO), případně IČO nemá platný tvar.
@@ -56,7 +59,28 @@ final class AresSubject
             ceasedOn: self::string($subject, 'datumZaniku'),
             legalFormName: AresCatalog::legalForm($legalForm),
             economicActivities: AresCatalog::activities($subject['czNace'] ?? null),
+            fileNumber: self::fileNumber($subject),
+            inTradeRegisterOnly: self::string($registrations, 'stavZdrojeRzp') === self::ACTIVE
+                && self::string($registrations, 'stavZdrojeVr') !== self::ACTIVE,
         );
+    }
+
+    /**
+     * Spisová značka ve veřejném rejstříku z `dalsiUdaje` (zdroj `vr`), jak ji ARES dává; bez ní null.
+     *
+     * @param  array<mixed>  $subject
+     */
+    private static function fileNumber(array $subject): ?string
+    {
+        $details = $subject['dalsiUdaje'] ?? null;
+        foreach (is_array($details) ? $details : [] as $detail) {
+            $number = is_array($detail) && self::string($detail, 'datovyZdroj') === self::PUBLIC_REGISTER ? self::string($detail, 'spisovaZnacka') : null;
+            if ($number !== null) {
+                return $number;
+            }
+        }
+
+        return null;
     }
 
     /**

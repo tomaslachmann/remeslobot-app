@@ -12,6 +12,8 @@ use Illuminate\Foundation\Http\FormRequest;
 /**
  * Údaje firmy řečené ručně: registr subjekt nenašel, je to nová živnost, nebo registr neodpovídá.
  * IČO a sídlo jsou nepovinné; DIČ a stát se jen kontrolují tvarem (strukturované identifikátory).
+ * Údaj o zápisu v rejstříku (#1473) je text pro doklad, jak ho řemeslník napsal; nechybí-li, má přednost
+ * před větou z registru. Údaje se nahrazují celé, takže chybějící údaj smaže i dřívější.
  */
 final class CompanyDetailsRequest extends FormRequest
 {
@@ -31,6 +33,9 @@ final class CompanyDetailsRequest extends FormRequest
             'address.city' => ['nullable', 'string', 'max:255'],
             'address.postal_code' => ['nullable', 'string', 'max:16'],
             'address.country' => ['nullable', 'string', 'regex:'.BusinessAddress::COUNTRY_PATTERN],
+            // Údaj o zápisu v rejstříku, jak se tiskne u dodavatele na dokladu; konce řádků se uloží jako mezery.
+            // Delší by na dokladu zabral několik řádků a mohl by ho posunout na další stranu.
+            'registry_entry' => ['nullable', 'string', 'max:'.CompanyDetails::REGISTRY_ENTRY_MAX],
             'version' => ['required', 'integer', 'min:1'],
         ];
     }
@@ -52,6 +57,7 @@ final class CompanyDetailsRequest extends FormRequest
                 self::part($address, 'street'), self::part($address, 'building_number'), self::part($address, 'city'),
                 self::part($address, 'postal_code'), self::part($address, 'country'),
             ) : null,
+            $this->filled('registry_entry') ? $this->string('registry_entry')->value() : null,
         );
     }
 

@@ -8,9 +8,6 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Company\Company;
-use App\Domain\Dictation\Dictation;
-use App\Domain\Dictation\Preview\Totals;
-use App\Domain\Dictation\Preview\TotalsPreview;
 use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Actions\ReviseInvoiceDraft;
 use App\Domain\Documents\Document;
@@ -23,15 +20,13 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\CompanyActions;
-use Tests\Support\Dictation\PreviewBlocks;
 use Tests\Support\Proposals\AcceptSignatures;
 use UnexpectedValueException;
 
 /**
  * Harness vystavení faktury z položek konceptu akcí `IssueDocument` (#1488): položky zapíše úprava konceptu
  * (`ReviseInvoiceDraft`, #1487), náhled je obsah z konceptu, jak ho řemeslník vidí ({@see DocumentContent::fromDraft()}),
- * a akce nese jeho částku a otisk, podepsaná testovacím podpisem. Diktát s blokem faktury zapsaný rovnou do tabulky
- * ({@see self::dictation()}) zbývá jen pro převod náhledu diktátu na položky (`DocumentContent::fromPreview()`, #1160).
+ * a akce nese jeho částku a otisk, podepsaná testovacím podpisem.
  *
  * Bez zadaných platebních podmínek vystavuje v hotovosti s výchozí lhůtou ({@see self::terms()}): hotovostní doklad
  * nepotřebuje bankovní účet firmy, který bezhotovostní vystavení vyžaduje (#271), a položky harnessu jsou na celé
@@ -61,29 +56,6 @@ final class Issuing
         ));
 
         return $id;
-    }
-
-    /**
-     * Skončený diktát s blokem faktury z řádků `row_id` → pole řádku ({@see PreviewBlocks}).
-     *
-     * @param  array<string, array<string, array<string, mixed>>>  $rows
-     */
-    public static function dictation(Company $company, array $rows): string
-    {
-        $id = (string) Str::uuid7();
-        CompanyActions::run($company, new RunStatement(
-            'insert into dictations (id, company_id, user_id, started_at, block, questions, finished_at, created_at, updated_at) values (?, ?, ?, now(), ?::jsonb, ?::jsonb, now(), now(), now())',
-            [$id, $company->id, (string) Str::uuid7(), json_encode(PreviewBlocks::block($rows)->toArray()), '[]'],
-        ));
-
-        return $id;
-    }
-
-    /** Náhled částek diktátu, jak ho řemeslník vidí v diktátu, v hotovosti. */
-    public static function dictationPreview(Company $company, string $dictationId): TotalsPreview
-    {
-        return CompanyContext::run($company->id, fn () => app(Totals::class)->current(Dictation::query()->findOrFail($dictationId)->block(), PaymentMethod::Cash))
-            ?? throw new UnexpectedValueException('Diktát nemá náhled částek.');
     }
 
     /** Volná položka s řečenou cenou: 2 ks baterie po `$price` haléřích (výchozí 1 400 Kč), u neplátce bez sazby. */

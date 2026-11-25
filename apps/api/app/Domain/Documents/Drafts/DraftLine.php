@@ -26,6 +26,9 @@ use Illuminate\Support\Str;
  */
 final readonly class DraftLine
 {
+    /** Pole položky, jejichž změnu nese událost úpravy konceptu ({@see self::changedFields()}). */
+    public const array FIELDS = ['name', 'quantity', 'unit', 'unit_price', 'vat_code', 'origin', 'price_list_item_id', 'vat_estimated'];
+
     /** Původy, u kterých smí být položka ceníku; totéž hlídá CHECK `document_lines_price_list_item_check`. */
     private const array LISTED_ORIGINS = [PriceOrigin::PriceList->value, PriceOrigin::Said->value];
 
@@ -58,9 +61,9 @@ final readonly class DraftLine
     }
 
     /**
-     * Položka výpočtu v režimu DPH firmy ({@see CompanyPrices::line()}). Ověří tvar a meze stejně jako ceník a náhled:
-     * název do {@see DocumentContent::NAME_LIMIT} znaků, známý původ, cena v mezích ceny ceníku
-     * ({@see PriceListItem::isPrice()}), kladné množství a sazbu, kterou firma ke dnešku smí použít
+     * Položka výpočtu v režimu DPH firmy ({@see CompanyPrices::line()}). Ověří tvar a meze stejně jako nabídka, ceník
+     * a náhled: název a původ ({@see QuoteLine::describes()}), cena v mezích ceny ceníku ({@see PriceListItem::isPrice()}),
+     * kladné množství a sazbu, kterou firma ke dni plnění `$prices->taxableDate` smí použít
      * ({@see PriceListItem::assertVatCode()}). Položku ceníku ověří až {@see DraftLines}, všechny jedním dotazem.
      *
      * @throws Rejection `invalid_document_line`, `invalid_price`, `invalid_quantity`, `vat_code_required`,
@@ -68,7 +71,7 @@ final readonly class DraftLine
      */
     public function forTotals(CompanyPrices $prices): LineItem
     {
-        if (trim($this->name) === '' || mb_strlen($this->name) > DocumentContent::NAME_LIMIT || ! in_array($this->origin, QuoteLine::ORIGINS, true)) {
+        if (! QuoteLine::describes($this->name, $this->origin)) {
             throw new Rejection('invalid_document_line', 'Položka potřebuje název do 500 znaků a známý původ.');
         }
         if ($this->priceListItemId !== null && (! in_array($this->origin, self::LISTED_ORIGINS, true) || ! Str::isUuid($this->priceListItemId))) {
@@ -80,7 +83,7 @@ final readonly class DraftLine
         if (! PriceListItem::isPrice($this->unitPrice)) {
             throw new Rejection('invalid_price', 'Cena položky musí být kladná a v rozumné výši.');
         }
-        PriceListItem::assertVatCode($this->vatCode);
+        PriceListItem::assertVatCode($this->vatCode, $prices->taxableDate);
         $line = $prices->line($this->quantity, $this->unitPrice, $this->vatCode);
         /** @var numeric-string $quantity tvar ověřila položka výpočtu */
         $quantity = $this->quantity;
@@ -90,6 +93,32 @@ final readonly class DraftLine
         }
 
         return $line;
+    }
+
+    /**
+     * Kódy polí, ve kterých se položka liší od `$before` (stejné pořadí na dokladu), bez hodnot. Množství se porovná
+     * jako číslo („20“ a „20.000“ je totéž), ID položky ceníku bez ohledu na velikost písmen.
+     *
+     * @return list<string> hodnoty z {@see self::FIELDS}
+     */
+    public function changedFields(self $before): array
+    {
+        /** @var numeric-string $quantity tvar ověřila položka výpočtu */
+        $quantity = $this->quantity;
+        /** @var numeric-string $previous tvar drží sloupec `numeric(12,3)` */
+        $previous = $before->quantity;
+        $same = [
+            'name' => $this->name === $before->name,
+            'quantity' => bccomp($quantity, $previous, 3) === 0,
+            'unit' => $this->unit === $before->unit,
+            'unit_price' => $this->unitPrice === $before->unitPrice,
+            'vat_code' => $this->vatCode === $before->vatCode,
+            'origin' => $this->origin === $before->origin,
+            'price_list_item_id' => strtolower($this->priceListItemId ?? '') === strtolower($before->priceListItemId ?? ''),
+            'vat_estimated' => $this->vatEstimated === $before->vatEstimated,
+        ];
+
+        return array_keys(array_filter($same, fn (bool $equal) => ! $equal));
     }
 
     /**

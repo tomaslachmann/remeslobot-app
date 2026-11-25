@@ -93,6 +93,21 @@ final readonly class Field
         });
     }
 
+    /**
+     * Seznam změn položek seznamu bez hodnot (třeba úprava položek konceptu): každá změna je
+     * `{line: pořadí od 1, change: added|removed|changed, fields: kódy změněných polí z `$fields`}`; jen změněná položka
+     * má pole, přidaná a odebraná prázdný seznam.
+     */
+    public static function lineChanges(string ...$fields): self
+    {
+        $field = self::subsetOf(...$fields);
+
+        return new self(fn (mixed $value) => is_array($value) && array_is_list($value) && array_filter($value, fn (mixed $change) => ! is_array($change)
+            || array_keys($change) !== ['line', 'change', 'fields'] || ! is_int($change['line']) || $change['line'] < 1
+            || ! in_array($change['change'], ['added', 'removed', 'changed'], true) || ! $field->accepts($change['fields'])
+            || ($change['fields'] === []) === ($change['change'] === 'changed')) === []);
+    }
+
     public function nullable(): self
     {
         $accepts = $this->accepts;

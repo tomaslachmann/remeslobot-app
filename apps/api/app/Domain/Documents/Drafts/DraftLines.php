@@ -6,6 +6,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\DocumentContent;
+use App\Domain\Documents\Lines\DocumentLines;
 use App\Domain\Documents\Totals\ComputedTotals;
 use App\Domain\Documents\Totals\DocumentTotals;
 use App\Domain\Documents\Totals\LineItem;
@@ -13,7 +14,6 @@ use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\PriceList\PriceListItem;
 use App\Support\Time\LocalDate;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /**
  * Položky konceptu faktury s částkami (CONTEXT: Koncept; #1487): ověřené položky ({@see DraftLine::forTotals()}),
@@ -89,21 +89,35 @@ final readonly class DraftLines
     }
 
     /**
-     * Přepíše položky konceptu `$draft` těmito: staré smaže a nové zapíše v pořadí i s příznakem odhadu sazby. Volající
-     * drží zámek konceptu; vystavený doklad odmítne i databáze (`document_line_immutable`).
+     * Přepíše položky konceptu `$draft` těmito ({@see DocumentLines::replace()}) i s příznakem odhadu sazby.
      */
     public function write(Document $draft): void
     {
-        DB::table('document_lines')->where('document_id', $draft->id)->delete();
-        DB::table('document_lines')->insert(array_map(fn (array $content, DraftLine $line, int $index) => [
-            ...$content,
-            'id' => (string) Str::uuid7(),
-            'company_id' => $draft->company_id,
-            'document_id' => $draft->id,
-            'position' => $index + 1,
-            'currency' => 'CZK',
-            'vat_estimated' => $line->vatEstimated,
-        ], $this->content(), $this->lines, array_keys($this->lines)));
+        DocumentLines::replace($draft, $this->content(), array_map(fn (DraftLine $line) => ['vat_estimated' => $line->vatEstimated], $this->lines));
+    }
+
+    /**
+     * Co se proti položkám `$before` změnilo, bez hodnot: položky se párují podle pořadí na dokladu (stabilní klíč
+     * položka nemá, úprava posílá celý seznam), změněná nese kódy polí ({@see DraftLine::changedFields()}), položka
+     * navíc je přidaná a chybějící odebraná. Pořadí `line` je od 1.
+     *
+     * @param  list<DraftLine>  $before
+     * @return list<array{line: int, change: 'added'|'removed'|'changed', fields: list<string>}>
+     */
+    public function changes(array $before): array
+    {
+        $changes = [];
+        foreach ($this->lines as $index => $line) {
+            $fields = isset($before[$index]) ? $line->changedFields($before[$index]) : [];
+            if (! isset($before[$index]) || $fields !== []) {
+                $changes[] = ['line' => $index + 1, 'change' => isset($before[$index]) ? 'changed' : 'added', 'fields' => $fields];
+            }
+        }
+        foreach (array_keys(array_slice($before, count($this->lines), preserve_keys: true)) as $index) {
+            $changes[] = ['line' => $index + 1, 'change' => 'removed', 'fields' => []];
+        }
+
+        return $changes;
     }
 
     /**

@@ -98,8 +98,8 @@ final readonly class DocumentContent
     /**
      * Obsah z položek konceptu `$draft` ({@see DraftLines}; #1487) ve firmě z kontextu, uvnitř transakce vystavení.
      * Položky převezme přesně, jak jsou uložené; režim i sazbu ověří a součty spočítá `DocumentTotals` znovu k dni
-     * plnění `$taxableDate` se způsobem platby z `$payment`, takže sazba je ta ke dni plnění a firma, která mezitím
-     * přestala být plátce, se sazbou nevystaví. Položku s odhadnutou sazbou doklad nepřevezme, jako u náhledu
+     * plnění `$taxableDate` se způsobem platby z `$payment`, takže sazba (výběr i platnost kódu) je ta ke dni plnění
+     * a firma, která mezitím přestala být plátce, se sazbou nevystaví. Položku s odhadnutou sazbou doklad nepřevezme, jako u náhledu
      * ({@see assertNoEstimatedVat()}).
      * TODO(#1488): vystavení faktury bere obsah odsud místo z bloku diktátu.
      *
@@ -116,7 +116,7 @@ final readonly class DocumentContent
         if ($estimated !== []) {
             throw new Rejection('document_incomplete', 'Doklad nejde vystavit, dokud u každého řádku není jasná sazba DPH.', ['unknown_lines' => array_map(fn (int $index) => $index + 1, $estimated)]);
         }
-        $priced = DraftLines::priced($lines, CompanyPrices::current([]), $taxableDate, $payment->method);
+        $priced = DraftLines::priced($lines, CompanyPrices::current([], $taxableDate), $taxableDate, $payment->method);
 
         return new self($priced->content(), $priced->totals, $priced->priceBasis, $taxableDate, $payment);
     }

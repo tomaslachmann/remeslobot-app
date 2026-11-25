@@ -70,7 +70,7 @@ final class Document extends Model
      * Událost s vazbou na zakázku a typem dokladu, bez obsahu, a výsledek akce.
      *
      * @param  class-string<EventType>  $event
-     * @param  array<string, int>  $payload  další pole schématu události, bez obsahu dokladu
+     * @param  array<string, mixed>  $payload  další pole schématu události, bez obsahu dokladu
      * @return array{document_id: string, version: int}
      */
     public function recorded(ActionContext $context, string $event, array $payload = []): array

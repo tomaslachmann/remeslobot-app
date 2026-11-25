@@ -33,6 +33,7 @@ final readonly class BusyTimeEntries implements CalendarEntryKind
             ->map(fn (MemberBusyTime $busy) => [
                 'id' => $busy->id,
                 'kind' => $this->name(),
+                'sort_unix' => $busy->starts_at->getTimestamp(),
                 'starts_at' => IsoTimeRange::instantIn($busy->starts_at, $timezone),
                 'ends_at' => IsoTimeRange::instantIn($busy->ends_at, $timezone),
                 'cancellable' => $busy->source === self::SAID,

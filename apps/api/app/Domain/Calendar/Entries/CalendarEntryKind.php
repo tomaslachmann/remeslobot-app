@@ -29,7 +29,10 @@ interface CalendarEntryKind
     /**
      * Záznamy člena, které do rozsahu zasahují a nejsou zrušené, s `id`; časy s posunem pásma firmy.
      *
-     * @return list<array<string, mixed>>
+     * `sort_unix` je začátek záznamu jako okamžik (nepřítomnost od půlnoci prvního dne v pásmu firmy), podle kterého se
+     * záznamy různých druhů řadí; pro model se odstraní.
+     *
+     * @return list<array<string, mixed>&array{id: string, sort_unix: int}>
      */
     public function entries(string $membershipId, TimeRange $range, Timezone $timezone): array;
 

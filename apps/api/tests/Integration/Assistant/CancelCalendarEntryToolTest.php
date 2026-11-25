@@ -259,7 +259,9 @@ it('po zrušení vícedenní nepřítomnosti Bára dostane jen to, co v těch dn
 });
 
 it('ořez výpisu podle stropu jde podle času, ne podle druhu záznamu', function () {
-    // Nepřítomnost 16.–18. 11. je časově před 50 obsazeními z 20. 11., takže se musí vejít do výpisu.
+    // Nepřítomnost 16.–18. 11. je časově před 50 obsazeními z 20. 11., takže se musí vejít do výpisu; obsazení téhož dne
+    // 16. 11. v 9:00 je až za ní (nepřítomnost začíná o půlnoci), i když se datum a čas zapisují různě.
+    $this->scene->calendarRow('busy_times', ['id' => $sameDay = (string) Str::uuid7(), 'source' => 'said', 'during' => '[2026-11-16 09:00+01,2026-11-16 10:00+01)']);
     for ($i = 0; $i < ListCalendarEntriesTool::MAX_LISTED; $i++) {
         $this->scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-20 08:00+01,2026-11-20 09:00+01)']);
     }
@@ -269,5 +271,5 @@ it('ořez výpisu podle stropu jde podle času, ne podle druhu záznamu', functi
     $entries = json_decode(ReplyTurns::results($model)[0][0], true, flags: JSON_THROW_ON_ERROR)['body']['entries'];
     expect($entries)->toHaveCount(ListCalendarEntriesTool::MAX_LISTED)
         ->and(array_column($entries, 'id'))->toContain($this->busy, $this->absence)
-        ->and(array_slice(array_column($entries, 'kind'), 0, 2))->toBe(['busy_time', 'absence']);
+        ->and(array_slice(array_column($entries, 'id'), 0, 3))->toBe([$this->busy, $this->absence, $sameDay]);
 });

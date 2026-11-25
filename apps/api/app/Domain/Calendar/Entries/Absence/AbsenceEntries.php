@@ -6,6 +6,7 @@ use App\Domain\Actions\AggregateVersion;
 use App\Domain\Calendar\Entries\CalendarEntryKind;
 use App\Domain\Calendar\Stored\Absence\MemberAbsence;
 use App\Domain\Company\Company;
+use App\Support\Time\LocalDate;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 
@@ -36,6 +37,7 @@ final readonly class AbsenceEntries implements CalendarEntryKind
             ->map(fn (MemberAbsence $absence) => [
                 'id' => $absence->id,
                 'kind' => $this->name(),
+                'sort_unix' => $timezone->days(LocalDate::fromString($absence->first_day), LocalDate::fromString($absence->first_day))->start->getTimestamp(),
                 'first_day' => $absence->first_day,
                 'return_date' => $absence->return_date,
                 'cancellable' => true,

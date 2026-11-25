@@ -18,6 +18,7 @@ use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Support\Json\CanonicalJson;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -164,6 +165,24 @@ describe('návrh', function () {
             ->and(PriceList::load($this->company, $this->otherId)->unit_price)->toBe(18000);
     });
 
+    it('otisk návrhu pokrývá celý vstup příkazu: uložený vstup je ten z karty a otisk je z kanonického JSON obsahu', function () {
+        $proposal = Proposals::load($this->company, $this->approval);
+
+        expect($proposal->payload['command']['input'])->toEqual($this->input)
+            ->and($proposal->payload_hash)->toBe(hash('sha256', CanonicalJson::encode($proposal->payload)));
+    });
+
+    it('změna pole vstupu dá jiný otisk, takže pod podpis nejde podstrčit jiný příkaz', function (string $field, mixed $value) {
+        $payload = Proposals::load($this->company, $this->approval)->payload;
+        $payload['command']['input'][$field] = $value;
+
+        expect(hash('sha256', CanonicalJson::encode($payload)))->not->toBe($this->hash);
+    })->with([
+        'sazba DPH' => ['vat_code', 'standard'],
+        'verze' => ['expected_version', 2],
+        'položka' => ['item_id', '019a0000-0000-7000-8000-000000000001'],
+    ]);
+
     it('akce ze schváleného příkazu nese vstup i zprávu téhož souhlasu', function () {
         $command = new ApprovedCommand($this->company->id, $this->user, $this->approval, $this->hash, new SubjectRef('room', (string) Str::uuid7()), $this->input, ['decision' => 'approve'], 'klic');
 
@@ -202,6 +221,24 @@ describe('návrh „Uložit do ceníku?“', function () {
             ->and($direct->signedMessage($this->actor))->not->toContain('vat_code')
             ->and(PriceList::load($this->company, $this->itemId)->state)->toBe(PriceListItemState::Unconfirmed);
     });
+
+    it('otisk návrhu pokrývá celý vstup příkazu: uložený vstup je ten z karty a otisk je z kanonického JSON obsahu', function () {
+        $proposal = Proposals::load($this->company, $this->approval);
+
+        expect($proposal->payload['command']['input'])->toEqual($this->input)
+            ->and($proposal->payload_hash)->toBe(hash('sha256', CanonicalJson::encode($proposal->payload)));
+    });
+
+    it('změna pole vstupu dá jiný otisk, takže pod podpis nejde podstrčit jiný příkaz', function (string $field, mixed $value) {
+        $payload = Proposals::load($this->company, $this->approval)->payload;
+        $payload['command']['input'][$field] = $value;
+
+        expect(hash('sha256', CanonicalJson::encode($payload)))->not->toBe($this->hash);
+    })->with([
+        'sazba DPH' => ['vat_code', 'standard'],
+        'verze' => ['expected_version', 2],
+        'položka' => ['item_id', '019a0000-0000-7000-8000-000000000001'],
+    ]);
 
     it('akce ze schváleného příkazu nese vstup i zprávu téhož souhlasu', function () {
         $command = new ApprovedCommand($this->company->id, $this->user, $this->approval, $this->hash, new SubjectRef('room', (string) Str::uuid7()), $this->input, ['decision' => 'approve'], 'klic');

@@ -6,6 +6,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
+use App\Domain\Documents\VatRates\DefaultVatCode;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
 use App\Domain\PriceList\Actions\AddPriceListItem;
 use App\Domain\PriceList\Actions\ConfirmPriceListItem;
@@ -34,7 +35,7 @@ final readonly class DemoPrices
         $deviceId = (string) Str::uuid7();
         $user = Actor::user($userId);
         $actor = Actor::tradesman($world->companyId, $userId);
-        $vat = $world->read(fn () => Company::current()->vat_payer) ? 'standard' : null;
+        $vat = $world->read(fn () => DefaultVatCode::for(Company::current()->vat_payer));
         self::ok($this->actions->run($user, new RegisterSigningKey($deviceId, Platform::Ios->value, null, $public)));
 
         foreach ([

@@ -59,9 +59,9 @@ final class PreviewBlocks
      * @param  list<PriceListItem>  $items
      * @param  list<array{code: string, rate_bp: int, valid_from: string, valid_until: string|null}>  $rates
      */
-    public static function prices(array $items = [], bool $vatPayer = false, string $priceBasis = 'net', string $taxableDate = '2026-11-05', array $rates = self::RATES, ?string $freeItemVatCode = null): CompanyPrices
+    public static function prices(array $items = [], bool $vatPayer = false, string $priceBasis = 'net', string $taxableDate = '2026-11-05', array $rates = self::RATES): CompanyPrices
     {
-        return new CompanyPrices($items, $priceBasis, $vatPayer, LocalDate::fromString($taxableDate), new VatRateSchedule($rates), $freeItemVatCode);
+        return new CompanyPrices($items, $priceBasis, $vatPayer, LocalDate::fromString($taxableDate), new VatRateSchedule($rates));
     }
 
     public static function item(string $id = self::VINYL, int $unitPrice = 35000, ?string $vatCode = null, string $unit = 'square_metre'): PriceListItem

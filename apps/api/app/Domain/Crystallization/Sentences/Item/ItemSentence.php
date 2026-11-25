@@ -35,7 +35,7 @@ use App\Domain\Proposals\Commands\ChangePriceListItemPrice\ChangePriceListItemPr
  * položky: každý řádek, u kterého řemeslník zvolil „změnit ceník“, je vlastní návrh „Změň ceník“
  * (#107), podepsaný souhlasem. Rozdíl ceny sám návrh nezaloží. Porovnávají se jen strukturované
  * hodnoty; jiná řečená jednotka je jiná položka ({@see PriceListItem::matchesUnit()}).
- * TODO(#524): volná položka (nepotvrzená položka a „Uložit do ceníku?“, výchozí sazba firmy);
+ * TODO(#1482): volná položka (nepotvrzená položka a „Uložit do ceníku?“, výchozí sazba firmy);
  * do té doby řádek s volnou položkou návrh nemá.
  */
 final readonly class ItemSentence extends RuledSentence

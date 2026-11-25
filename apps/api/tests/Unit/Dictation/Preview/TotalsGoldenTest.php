@@ -3,6 +3,7 @@
 use App\Domain\Crystallization\References\Reference;
 use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Dictation\Preview\Totals;
+use App\Domain\Documents\VatRates\DefaultVatCode;
 use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\PriceList\PriceListItem;
 use App\Support\Time\LocalDate;
@@ -22,11 +23,13 @@ uses(TestCase::class);
 const PREVIEW_GOLDEN = ['payer-net', 'payer-gross', 'non-payer', 'rate-change-before', 'rate-change-after', 'payer-net-split', 'payer-gross-split'];
 
 /**
- * Fixtures mimo test volných položek a proč. TODO(#524): až volná položka plátce dostane výchozí sazbu
- * firmy, půjde `payer-net-split` i do testu volných položek.
+ * Fixtures mimo test volných položek a proč. Volná položka plátce má výchozí sazbu firmy, tedy základní
+ * ({@see DefaultVatCode}); fixture se sníženou sazbou ji mít nemůže.
  */
 const PREVIEW_FREE_OUTSIDE = [
-    'payer-net-split' => 'dvě sazby na jednom dokladu: volná položka v testu má jednu sazbu z fixture',
+    'payer-net-split' => 'snížená sazba vedle základní: volná položka plátce má jen výchozí základní sazbu',
+    'rate-change-before' => 'snížená sazba: volná položka plátce má jen výchozí základní sazbu',
+    'rate-change-after' => 'snížená sazba: volná položka plátce má jen výchozí základní sazbu',
     'payer-gross-split' => 'sleva: zápornou řečenou cenu náhled nespočítá (#1162), z ceníku ano',
 ];
 
@@ -42,7 +45,7 @@ const PREVIEW_OUTSIDE = [
  *
  * @param  array<string, mixed>  $input
  */
-function goldenPrices(array $input, ?string $freeItemVatCode = null): CompanyPrices
+function goldenPrices(array $input): CompanyPrices
 {
     /** @var list<array{quantity: string, unit_price: int, vat_mode: string, vat_code: string|null, unit: string}> $lines */
     $lines = $input['lines'];
@@ -51,7 +54,7 @@ function goldenPrices(array $input, ?string $freeItemVatCode = null): CompanyPri
     /** @var list<array{code: string, rate_bp: int, valid_from: string, valid_until: string|null}> $rates */
     $rates = $input['rates'];
 
-    return new CompanyPrices($items, (string) $input['price_basis'], $lines[0]['vat_code'] !== null, LocalDate::fromString((string) $input['taxable_date']), new VatRateSchedule($rates), $freeItemVatCode);
+    return new CompanyPrices($items, (string) $input['price_basis'], $lines[0]['vat_code'] !== null, LocalDate::fromString((string) $input['taxable_date']), new VatRateSchedule($rates));
 }
 
 /**
@@ -100,10 +103,8 @@ it('položky z ceníku dají součty golden fixture na haléř', function (array
 
 it('volné položky s řečenou cenou za jednotku dají součty golden fixture na haléř', function (array $case) {
     $free = fn (array $line) => ['item' => P::free(), 'quantity' => P::quantity((float) $line['quantity']), 'price' => P::price($line['unit_price'])];
-    // TODO(#524): sazba volné položky plátce bude výchozí sazba firmy; tady ji fixture dá ručně.
-    $prices = goldenPrices($case['input'], $case['input']['lines'][0]['vat_code']);
 
-    expect(goldenPreview($case['input'], $free, $prices))->toBe($case['expected']);
+    expect(goldenPreview($case['input'], $free))->toBe($case['expected']);
 })->with('preview golden free');
 
 it('každá golden fixture je v náhledu, nebo má důvod, proč ne', function () {

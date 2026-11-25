@@ -153,7 +153,6 @@ it('řečená cena na mezích ceny se počítá', function (int $amount) {
 it('sazba, která nesedí k plátcovství, je neznámá částka, ne výjimka', function (CompanyPrices $prices, array $row) {
     expect(previewOf(['r1' => $row], $prices)->unknownRows)->toBe(['r1']);
 })->with([
-    'plátce, volná položka bez výchozí sazby (TODO #524)' => [fn () => P::prices([P::item(vatCode: 'standard')], vatPayer: true), ['item' => P::free(), 'quantity' => P::quantity(1), 'price' => P::price(140000)]],
     'plátce, položka ceníku bez sazby' => [fn () => P::prices([P::item()], vatPayer: true), ['item' => P::listed(), 'quantity' => P::quantity(1)]],
     'neplátce, položka ceníku se sazbou' => [fn () => P::prices([P::item(vatCode: 'standard')]), ['item' => P::listed(), 'quantity' => P::quantity(1)]],
     'sazba pro den plnění neplatí' => [fn () => P::prices([P::item(vatCode: 'reduced')], vatPayer: true, taxableDate: '2012-06-01'), ['item' => P::listed(), 'quantity' => P::quantity(1)]],
@@ -172,6 +171,16 @@ it('neplatná sazba jednoho řádku nechá ostatní řádky v součtu', function
 
 it('neplátce spočítá volnou položku bez sazby', function () {
     expect(previewOf(['r1' => ['item' => P::free(), 'quantity' => P::quantity(1), 'price' => P::price(140000)]])->complete())->toBeTrue();
+});
+
+it('plátce spočítá volnou položku výchozí sazbou firmy, položku z ceníku její sazbou', function () {
+    $preview = previewOf([
+        'r1' => ['item' => P::free(), 'quantity' => P::quantity(1), 'price' => P::price(100000)],
+        'r2' => ['item' => P::listed(), 'quantity' => P::quantity(1)],
+    ], P::prices([P::item(vatCode: 'reduced')], vatPayer: true));
+
+    expect($preview->complete())->toBeTrue()
+        ->and(array_map(fn (array $line) => $line['vat_rate_bp'], $preview->toArray()['lines']))->toBe([2100, 1200]);
 });
 
 it('součet mimo rozsah je odmítnutí s kódem', function () {

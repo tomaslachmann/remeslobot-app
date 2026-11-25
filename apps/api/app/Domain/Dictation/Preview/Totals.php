@@ -192,9 +192,7 @@ final readonly class Totals
     }
 
     /**
-     * Volná položka cenou řečenou ({@see said()}).
-     *
-     * TODO(#524): sazba volné položky plátce je výchozí sazba firmy ({@see CompanyPrices::current()}).
+     * Volná položka cenou řečenou ({@see said()}) a výchozí sazbou firmy ({@see CompanyPrices::$freeItemVatCode}).
      *
      * @param  array<string, mixed>  $row
      */

@@ -3,11 +3,7 @@
 namespace App\Domain\Documents\Pdf;
 
 use DateTimeImmutable;
-use FilesystemIterator;
 use InvalidArgumentException;
-use RecursiveDirectoryIterator;
-use RecursiveIteratorIterator;
-use SplFileInfo;
 
 /**
  * Co se renderuje: složka šablony, data, přílohy a čas vzniku PDF.
@@ -52,20 +48,9 @@ final readonly class PdfSource
         }
     }
 
-    /**
-     * Otisk šablony (#1452): sha256 přes relativní cesty a obsah všech souborů složky `$template`, seřazené.
-     * Stejná šablona dá stejný otisk na každém stroji; změna kteréhokoli souboru šablony ho změní.
-     */
+    /** Otisk šablony (#1452), viz {@see DirectoryDigest}. Písma do něj nepatří, nese je verze rendereru. */
     public function templateVersion(): string
     {
-        $files = [];
-        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($this->template, FilesystemIterator::SKIP_DOTS)) as $file) {
-            if ($file instanceof SplFileInfo && $file->isFile()) {
-                $files[substr($file->getPathname(), strlen($this->template) + 1)] = hash_file('sha256', $file->getPathname());
-            }
-        }
-        ksort($files, SORT_STRING);
-
-        return hash('sha256', (string) json_encode($files, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        return DirectoryDigest::of($this->template);
     }
 }

@@ -25,5 +25,6 @@ Stav úhrady se na doklad nezapisuje. Platby se k dokladům přiřazují přes `
 ## Dodatek (#1452, 25. 11. 2026)
 
 - PDF se renderuje asynchronně po vystavení: konzument `document.issued` pošle job, ten uloží soubor přes modul Files (subjekt `document`, třída uchování `document`, lhůta podle #487) a zapíše řádek do `document_renders`.
-- `document_renders` drží soubor, otisk PDF (SHA-256), otisk šablony (SHA-256 všech souborů šablony) a verzi Typstu. Doklad má nejvýš jeden render, řádek je pod RLS a trigger ho nedovolí změnit ani smazat.
+- `document_renders` drží soubor, otisk PDF (SHA-256), otisk šablony (SHA-256 všech souborů šablony) a verzi rendereru: verzi Typstu a otisk písem z repa. Písma předává renderer, ne šablona, proto patří k jeho verzi. Doklad má nejvýš jeden render, řádek je pod RLS a trigger ho nedovolí změnit ani smazat.
 - Verze šablony a rendereru se zapisují do `document_renders`, ne na doklad. Tabulka `documents` se kvůli PDF nemění a `template_version` na dokladu z rozhodnutí výše není.
+- Když render selže i po všech pokusech, zapíše se chyba do logu a řemeslník dostane oznámení u zakázky dokladu. Job jde pustit znovu, protože hotový render přeskočí.

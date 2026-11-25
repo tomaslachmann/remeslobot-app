@@ -3,7 +3,7 @@
 namespace App\Domain\Quotes;
 
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
@@ -66,8 +66,8 @@ final class SentQuotes
     public static function latestOf(array $quoteIds): array
     {
         $latest = [];
-        $revisions = QuoteRevision::query()->select(DB::raw('distinct on (quote_id) quote_revisions.*'))
-            ->whereIn('quote_id', $quoteIds)->whereNotNull('sent_at')->orderBy('quote_id')->orderByDesc('revision_no')->get();
+        $revisions = self::sentRevisions()->select(DB::raw('distinct on (quote_id) quote_revisions.*'))
+            ->whereIn('quote_id', $quoteIds)->orderBy('quote_id')->orderByDesc('revision_no')->get();
         foreach ($revisions as $revision) {
             $latest[$revision->quote_id] = $revision;
         }
@@ -83,12 +83,41 @@ final class SentQuotes
     public static function ofJob(string $jobId): array
     {
         /** @var list<string> $ids */
-        $ids = Quote::query()->where('job_id', $jobId)
-            ->whereExists(fn (QueryBuilder $sent) => $sent->from('quote_revisions')->whereColumn('quote_revisions.company_id', 'quotes.company_id')
-                ->whereColumn('quote_revisions.quote_id', 'quotes.id')->whereNotNull('quote_revisions.sent_at'))
-            ->orderBy('created_at')->orderBy('id')->pluck('id')->all();
+        $ids = self::withSentRevision($jobId)->pluck('quotes.id')->all();
 
         return $ids;
+    }
+
+    /**
+     * Odeslané nabídky zakázky, jejich stav a číslo poslední odeslané verze.
+     *
+     * @return list<array{id: string, number: int, state: string}>
+     */
+    public static function factsOfJob(string $jobId): array
+    {
+        /** @var list<object{id: string, number: int, state: string}> $rows */
+        $rows = self::withSentRevision($jobId)->toBase()
+            ->get(['quotes.id', 'sent.revision_no as number', 'quotes.state'])->all();
+
+        return array_map(fn (object $row) => ['id' => $row->id, 'number' => $row->number, 'state' => $row->state], $rows);
+    }
+
+    /** @return Builder<Quote> */
+    private static function withSentRevision(string $jobId): Builder
+    {
+        $revision = self::sentRevisions()->select('revision_no')
+            ->whereColumn('quote_revisions.company_id', 'quotes.company_id')
+            ->whereColumn('quote_revisions.quote_id', 'quotes.id')
+            ->orderByDesc('revision_no')->limit(1);
+
+        return Quote::query()->where('job_id', $jobId)->joinLateral($revision, 'sent')
+            ->orderBy('quotes.created_at')->orderBy('quotes.id');
+    }
+
+    /** @return Builder<QuoteRevision> */
+    private static function sentRevisions(): Builder
+    {
+        return QuoteRevision::query()->whereNotNull('sent_at');
     }
 
     /**

@@ -58,6 +58,9 @@ final class DocumentBilling
      */
     public static function balances(array $documents, LocalDate $today): array
     {
+        if ($documents === []) {
+            return [];
+        }
         $ids = array_map(fn (Document $document) => $document->id, $documents);
         $allocated = self::allocated($ids);
         $credited = self::credited($ids);
@@ -67,6 +70,23 @@ final class DocumentBilling
         }
 
         return $balances;
+    }
+
+    /**
+     * Vystavené doklady zakázky a jejich stav úhrady. Číslo je pořadí v řadě, bez platebních údajů.
+     *
+     * @return list<array{id: string, number: int, state: string}>
+     */
+    public static function issuedFactsOfJob(string $jobId, LocalDate $today): array
+    {
+        $documents = self::issuedForJobs([$jobId]);
+        $states = self::states($documents, $today);
+
+        return array_map(fn (Document $document) => [
+            'id' => $document->id,
+            'number' => $document->number ?? throw new LogicException('Vystavený doklad nemá číslo.'),
+            'state' => $states[$document->id]->value,
+        ], $documents);
     }
 
     /** Stav úhrady zakázky z jejích vystavených dokladů ({@see BillingState::ofJob()}). */
@@ -84,7 +104,7 @@ final class DocumentBilling
      */
     public static function ofJobs(array $jobIds, LocalDate $today): array
     {
-        $documents = $jobIds === [] ? [] : array_values(Document::query()->whereIn('job_id', $jobIds)->where('state', Document::ISSUED)->get()->all());
+        $documents = self::issuedForJobs($jobIds);
         $states = self::states($documents, $today);
         $byJob = array_fill_keys($jobIds, []);
         foreach ($documents as $document) {
@@ -103,7 +123,17 @@ final class DocumentBilling
     /** @return array<string, BillingState> */
     private static function jobStates(string $jobId, LocalDate $today): array
     {
-        return self::states(array_values(Document::query()->where('job_id', $jobId)->where('state', Document::ISSUED)->get()->all()), $today);
+        return self::states(self::issuedForJobs([$jobId]), $today);
+    }
+
+    /**
+     * @param  list<string>  $jobIds
+     * @return list<Document>
+     */
+    private static function issuedForJobs(array $jobIds): array
+    {
+        return $jobIds === [] ? [] : array_values(Document::query()
+            ->whereIn('job_id', $jobIds)->where('state', Document::ISSUED)->orderBy('seal_no')->get()->all());
     }
 
     /**

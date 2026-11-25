@@ -127,6 +127,8 @@ it('get_job_details vrátí zakázku zákazníka tahu v tvaru list_open_jobs jen
                 // Časy v pásmu firmy (#621), stejný okamžik jako 8:00 UTC.
                 'parts' => [['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']],
             ]],
+            'quotes' => [],
+            'documents' => [],
         ]);
 });
 

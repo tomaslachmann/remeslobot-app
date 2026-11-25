@@ -16,12 +16,14 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\Company;
+use App\Domain\Documents\Billing\DocumentBilling;
+use App\Domain\Quotes\SentQuotes;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
 /**
  * Čtecí nástroj subjektu `get_job_details(job_id)` (#345, část 4c): stav jedné
- * zakázky zákazníka tahu a její termíny. Zakázka má tvar jako
+ * zakázky zákazníka tahu, její termíny, odeslané nabídky a vystavené doklady. Zakázka má tvar jako
  * v nástroji `list_open_jobs` ({@see CustomerJobs}), termín `id`, `state` a části s časem. ID zakázky
  * model zná z `open_jobs` v kontextu tahu (#1197) nebo z `list_open_jobs`.
  *
@@ -38,8 +40,11 @@ final readonly class JobDetailsTool implements Free, TurnTool
 
     public const string NOT_FOUND = 'Zakázka mezi zakázkami zákazníka z místnosti není. Pošli ID z open_jobs v kontextu nebo z nástroje list_open_jobs.';
 
-    private const string DESCRIPTION = 'Stav jedné zakázky zákazníka z místnosti a její termíny (id, state, části s časem). '
-        .'ID zakázky vezmi z open_jobs v kontextu nebo z nástroje list_open_jobs. Termíny zakázky ani jedno nenese; jestli zakázka termín má, zjistíš jen tady.';
+    private const string DESCRIPTION = 'Stav jedné zakázky zákazníka z místnosti, její termíny (id, state, části s časem), '
+        .'odeslané nabídky (id, číslo poslední odeslané verze, stav) a vystavené doklady (id, pořadové číslo v řadě, stav úhrady). '
+        .'Stav none označuje doklad bez vlastní úhrady, například dobropis. '
+        .'ID zakázky vezmi z open_jobs v kontextu nebo z nástroje list_open_jobs. Pro tvrzení v reply_customer vezmi quote_id z id nabídky a invoice_id z id faktury v tomto výsledku. '
+        .'Platební údaje ponech na tvrzeních.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"job_id":{"type":"string","description":"ID zakázky zákazníka z open_jobs v kontextu nebo z nástroje list_open_jobs."}'
@@ -88,11 +93,13 @@ final readonly class JobDetailsTool implements Free, TurnTool
             if ($job === null) {
                 return ToolOutcome::error(self::NOT_FOUND);
             }
-            $timezone = Company::current()->timezone;
+            $company = Company::current();
 
             return SourcedResult::of(self::NAME, [
                 ...CustomerJobs::facts($job),
-                'appointments' => array_map(fn (Appointment $appointment) => $appointment->facts($timezone), Appointment::ofJob($job->id)->get()->all()),
+                'appointments' => array_map(fn (Appointment $appointment) => $appointment->facts($company->timezone), Appointment::ofJob($job->id)->get()->all()),
+                'quotes' => SentQuotes::factsOfJob($job->id),
+                'documents' => DocumentBilling::issuedFactsOfJob($job->id, $company->today()),
             ]);
         });
     }

@@ -175,3 +175,42 @@ describe('návrh', function () {
             ->and(ChangePriceListItemPrice::fromApproved($command)->signedMessage($this->actor))->toBe($this->message);
     });
 });
+
+describe('návrh „Uložit do ceníku?“', function () {
+    beforeEach(function () {
+        $this->itemId = PriceList::item($this->company);
+        $this->input = ['item_id' => $this->itemId, 'expected_version' => 1, 'vat_code' => null];
+        $this->approval = Proposals::approval($this->company, Proposals::room($this->company), ['type' => 'confirm_price_list_item', 'input' => $this->input], text: null);
+        $this->hash = Proposals::load($this->company, $this->approval)->payload_hash;
+        $this->message = ProposalSignature::message($this->company->id, $this->approval, $this->hash, ['decision' => 'approve']);
+        $this->signature = $this->key->sign($this->message);
+    });
+
+    it('člen podepíše souhlas a exekutor stejným podpisem položku potvrdí', function () {
+        Proposals::answer($this->company, $this->user, $this->approval, ['decision' => 'approve'], new DeviceSignature($this->hash, $this->signature));
+        app(EventConsumers::class)->run();
+
+        expect(PriceList::load($this->company, $this->itemId)->state)->toBe(PriceListItemState::Confirmed)
+            ->and(Proposals::load($this->company, $this->approval)->outcome)->toBe(SettlementOutcome::Approved);
+    });
+
+    it('podpis souhlasu neplatí pro přímé potvrzení a přímé potvrzení se sazbou podepisuje i sazbu', function () {
+        $direct = new ConfirmPriceListItem($this->itemId, 1, true, null);
+
+        expect(app(Actions::class)->run($this->actor, $direct, signature: $this->signature)->outcome)->toBe(Outcome::RejectedSignature)
+            ->and($direct->signedMessage($this->actor))->toContain('"vat_code":null')
+            ->and((new ConfirmPriceListItem($this->itemId, 1))->signedMessage($this->actor))->not->toContain('vat_code')
+            ->and(PriceList::load($this->company, $this->itemId)->state)->toBe(PriceListItemState::Unconfirmed);
+    });
+
+    it('akce ze schváleného příkazu nese vstup i zprávu téhož souhlasu', function () {
+        $command = new ApprovedCommand($this->company->id, $this->user, $this->approval, $this->hash, new SubjectRef('room', (string) Str::uuid7()), $this->input, ['decision' => 'approve'], 'klic');
+
+        expect(ConfirmPriceListItem::fromApproved($command))
+            ->itemId->toBe($this->itemId)
+            ->expectedVersion->toBe(1)
+            ->setsVatCode->toBeTrue()
+            ->vatCode->toBeNull()
+            ->and(ConfirmPriceListItem::fromApproved($command)->signedMessage($this->actor))->toBe($this->message);
+    });
+});

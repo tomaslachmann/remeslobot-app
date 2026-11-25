@@ -155,7 +155,7 @@ it('potvrzení s podpisem položku potvrdí, posune verzi a nechá cenu i původ
         ->and(CompanyActions::events($a, 'price_list_item.confirmed'))->toEqual([[
             'type' => 'price_list_item.confirmed',
             'aggregate_id' => $id,
-            'payload' => ['unit_price' => 35000],
+            'payload' => ['unit_price' => 35000, 'vat_code' => null],
         ]]);
 });
 

@@ -13,6 +13,7 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\PriceList\Events\PriceListItemConfirmed;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemState;
+use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Support\Json\CanonicalJson;
 
 /**
@@ -21,14 +22,38 @@ use App\Support\Json\CanonicalJson;
  * ceny. Podpis se váže na verzi, kterou řemeslník viděl, takže platí jen pro tu cenu. Sazba se
  * kontroluje znovu: firma se od přidání mohla stát plátcem.
  *
+ * Potvrzení z návrhu „Uložit do ceníku?“ ({@see self::fromApproved()}, příkaz
+ * `confirm_price_list_item`) nese sazbu z karty: zakladatel 17. 11. 2026 „Výchozí sazba firmy
+ * (Recommended)“, sazba je vidět v návrhu a řemeslník ji při potvrzení může změnit. Jiná sazba
+ * než u položky se zapíše spolu s potvrzením; podepsaná zpráva ji obsahuje.
+ *
  * TODO(#58): po povolení oblasti nerozhodnuto, proto bez `GrantReplacesSignature`.
  */
 final readonly class ConfirmPriceListItem implements ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature
 {
+    /**
+     * @param  bool  $setsVatCode  potvrzení zapíše sazbu `$vatCode`; jinak zůstane sazba položky
+     * @param  string|null  $approvedMessage  zpráva podepsaná při souhlasu s návrhem
+     */
     public function __construct(
         public string $itemId,
         public int $expectedVersion,
+        public bool $setsVatCode = false,
+        public ?string $vatCode = null,
+        public ?string $approvedMessage = null,
     ) {}
+
+    /**
+     * Potvrzení ze schváleného návrhu: vstup i podepsaná zpráva jsou z téhož návrhu, takže souhlas
+     * nejde přenést na jinou položku ani sazbu. Vstup ověřil modul příkazu při vzniku návrhu.
+     */
+    public static function fromApproved(ApprovedCommand $command): self
+    {
+        /** @var array{item_id: string, expected_version: int, vat_code: string|null} $input */
+        $input = $command->input;
+
+        return new self($input['item_id'], $input['expected_version'], true, $input['vat_code'], $command->signedMessage());
+    }
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array
@@ -37,11 +62,13 @@ final readonly class ConfirmPriceListItem implements ConcernsNoCustomer, Custome
         if ($item->state === PriceListItemState::Confirmed) {
             throw new Rejection('already_confirmed', 'Položka už je potvrzená.');
         }
-        PriceListItem::assertVatCode($item->vat_code);
+        $vatCode = $this->setsVatCode ? $this->vatCode : $item->vat_code;
+        PriceListItem::assertVatCode($vatCode);
 
+        $item->vat_code = $vatCode;
         $item->state = PriceListItemState::Confirmed;
         $item->save();
-        $context->record(PriceListItemConfirmed::class, $item->id, ['unit_price' => $item->unit_price]);
+        $context->record(PriceListItemConfirmed::class, $item->id, ['unit_price' => $item->unit_price, 'vat_code' => $vatCode]);
         AggregateVersion::advance($item, $item->version);
 
         return ['item_id' => $item->id, 'version' => $item->version];
@@ -49,11 +76,14 @@ final readonly class ConfirmPriceListItem implements ConcernsNoCustomer, Custome
 
     public function signedMessage(Actor $actor): string
     {
-        return CanonicalJson::encode([
+        $vatCode = $this->setsVatCode ? ['vat_code' => $this->vatCode] : [];
+
+        return $this->approvedMessage ?? CanonicalJson::encode([
             'action' => 'confirm_price_list_item',
             'company_id' => strtolower($actor->companyId ?? ''),
             'item_id' => strtolower($this->itemId),
             'expected_version' => $this->expectedVersion,
+            ...$vatCode,
         ]);
     }
 }

@@ -2,11 +2,14 @@
 
 namespace App\Domain\Dictation\Approval;
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Crystallization\Sentences\BlockProposal;
+use App\Domain\Crystallization\Sentences\BlockWrite;
 use App\Domain\Crystallization\Sentences\SentenceKind;
 use App\Domain\Crystallization\Sentences\SentenceKinds;
+use App\Domain\Crystallization\Sentences\WritesBeforeProposals;
 use App\Domain\Dictation\Dictation;
 use App\Domain\Dictation\Dictations;
 use App\Domain\Proposals\Actions\RaiseProposal;
@@ -31,17 +34,23 @@ use Illuminate\Support\Facades\Log;
  *
  * Dokud jsou otázky po domluvení, návrh nevznikne; vznikne z bloku doplněného odpověďmi
  * ({@see Dictations::answer()}).
+ *
+ * Druh věty se zápisy před návrhy ({@see WritesBeforeProposals}, úzká výjimka z ADR 0042) je má provedené
+ * dřív: každý za parťáka diktujícího pod klíčem `dictation:{id}:write:{klíč ze zápisu}`, takže opakovaný konec
+ * zápis nezdvojí a vrátí tentýž výsledek. Návrh ze zápisu má klíč návrhu jako ostatní.
  */
 final readonly class BlockApproval
 {
-    public function __construct(private Proposals $proposals, private SentenceKinds $kinds) {}
+    public function __construct(private Proposals $proposals, private SentenceKinds $kinds, private Actions $actions) {}
 
-    /** Založí návrhy z hotového bloku skončeného diktátu, které blok má a ještě nevznikly. */
+    /** Provede zápisy hotového bloku skončeného diktátu a založí jeho návrhy, které ještě nevznikly. */
     public function raise(string $companyId, string $dictationId): void
     {
-        [$userId, $missing] = CompanyContext::run($companyId, fn () => $this->missing($dictationId));
+        [$userId, $missing, $writes] = CompanyContext::run($companyId, fn () => $this->missing($dictationId));
+        $written = array_filter(array_map(fn (BlockWrite $write) => $this->write($companyId, $userId, $dictationId, $write), $writes));
+        $new = CompanyContext::run($companyId, fn () => array_filter($written, fn (BlockProposal $proposal) => ! $this->exists(self::prefix($dictationId).$proposal->key)));
 
-        foreach ($missing as $proposal) {
+        foreach ([...$missing, ...$new] as $proposal) {
             $this->raiseOne($companyId, $userId, $dictationId, $proposal);
         }
     }
@@ -86,10 +95,25 @@ final readonly class BlockApproval
     }
 
     /**
-     * Kdo diktoval a návrhy z bloku, které ještě nevznikly; žádné, když diktát neskončil nebo
+     * Návrh ze zápisu `$write`, nebo `null`: zápis odmítnutý (třeba položka už v ceníku je), nebo ho právě dělá
+     * souběžný konec, který návrh založí sám.
+     */
+    private function write(string $companyId, string $userId, string $dictationId, BlockWrite $write): ?BlockProposal
+    {
+        try {
+            $result = $this->actions->run(Actor::assistantFor($companyId, $userId), $write->action, "dictation:{$dictationId}:write:{$write->key}");
+        } catch (IdempotencyKeyConflict) {
+            return null;
+        }
+
+        return $result->ok() ? ($write->proposal)($result->data) : null;
+    }
+
+    /**
+     * Kdo diktoval, návrhy z bloku, které ještě nevznikly, a zápisy bloku; žádné, když diktát neskončil nebo
      * zbývají otázky. Ve firmě z kontextu.
      *
-     * @return array{string, list<BlockProposal>}
+     * @return array{string, list<BlockProposal>, list<BlockWrite>}
      */
     private function missing(string $dictationId): array
     {
@@ -97,11 +121,13 @@ final readonly class BlockApproval
         $block = $dictation->block();
 
         if (! $dictation->finished() || ($dictation->questions ?? []) !== [] || $block->sentenceKind === null) {
-            return [$dictation->user_id, []];
+            return [$dictation->user_id, [], []];
         }
-        $proposals = $this->kinds->get($block->sentenceKind)->proposals($block);
+        $kind = $this->kinds->get($block->sentenceKind);
+        $proposals = $kind->proposals($block);
+        $writes = $kind instanceof WritesBeforeProposals ? $kind->writes($block) : [];
 
-        return [$dictation->user_id, array_values(array_filter($proposals, fn (BlockProposal $proposal) => ! $this->exists(self::prefix($dictationId).$proposal->key)))];
+        return [$dictation->user_id, array_values(array_filter($proposals, fn (BlockProposal $proposal) => ! $this->exists(self::prefix($dictationId).$proposal->key))), $writes];
     }
 
     /** Je návrh s klíčem `$key` ve firmě z kontextu? */

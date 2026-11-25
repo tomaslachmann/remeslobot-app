@@ -4,6 +4,7 @@ namespace App\Domain\Dictation\Preview;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
+use App\Domain\Company\Vat\DefaultVatCode;
 use App\Domain\Crystallization\References\Reference;
 use App\Domain\Crystallization\Values\Item\ItemValue;
 use App\Domain\Documents\Totals\LineItem;
@@ -26,10 +27,12 @@ final readonly class CompanyPrices
     /** @var array<string, PriceListItem> */
     private array $items;
 
+    /** Sazba volné položky: výchozí sazba firmy ({@see DefaultVatCode}), plátce základní, neplátce žádná. */
+    public ?string $freeItemVatCode;
+
     /**
      * @param  list<PriceListItem>  $items  potvrzené položky ceníku; z nepotvrzené se počítat nesmí
      * @param  'net'|'gross'  $priceBasis  `companies.price_basis` (CHECK `companies_price_basis_check`), jméno modulu ze `PriceBases`
-     * @param  string|null  $freeItemVatCode  sazba volné položky
      */
     public function __construct(
         array $items,
@@ -37,8 +40,8 @@ final readonly class CompanyPrices
         public bool $vatPayer,
         public LocalDate $taxableDate,
         public VatRateSchedule $rates,
-        public ?string $freeItemVatCode = null,
     ) {
+        $this->freeItemVatCode = DefaultVatCode::for($vatPayer);
         $indexed = [];
 
         foreach ($items as $item) {
@@ -51,9 +54,6 @@ final readonly class CompanyPrices
     /**
      * Ceny firmy v aktivním kontextu firmy, den plnění je dnešek firmy. Z ceníku načte jen
      * položky, na které blok odkazuje (`$references`); odkaz jinam než do ceníku se nečte.
-     *
-     * TODO(#524): volná položka plátce dostane výchozí sazbu firmy (zakladatel u #524/#269:
-     * „Výchozí sazba firmy (Recommended)“); do té doby ji náhled plátce nespočítá.
      *
      * @param  list<Reference>  $references
      */

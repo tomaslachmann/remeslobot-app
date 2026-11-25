@@ -13,7 +13,6 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Company\Company;
-use App\Domain\Crystallization\Values\Price\PriceOrigin;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\Issuance;
@@ -21,8 +20,6 @@ use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\DocumentTypes;
 use App\Domain\Jobs\JobCustomer;
-use App\Domain\PriceList\Check\PreviewedPrice;
-use App\Domain\PriceList\Check\PriceListCheck;
 use App\Support\Json\CanonicalJson;
 use Carbon\CarbonImmutable;
 
@@ -41,9 +38,8 @@ use Carbon\CarbonImmutable;
  * souhlas na nový obsah nepřejde (konflikt verze). Položka s odhadnutou sazbou a koncept bez položek se nevystaví
  * (`document_incomplete`).
  *
- * Položka počítaná cenou ceníku (původ `price_list`) se porovná s ceníkem jako dřív u diktátu (#99): když se ceník
- * mezitím změnil, akce skončí otázkou `price_list_changed` a doklad nevznikne. Odpověď „ano, počítat novou cenou“ je
- * úprava konceptu novou cenou a nové vystavení s novým podpisem. Položka s řečenou cenou se neptá (#1162).
+ * Otázka „ceník se změnil“ (#99) u konceptu nenastává: položka konceptu drží cenu, kterou řemeslník viděl, a pozdější
+ * změna ceníku ji nemění. Novou cenou ceníku se počítá jen po úpravě konceptu (`ReviseInvoiceDraft`).
  *
  * Bez `$bankAccountId` dostane doklad výchozí účet firmy, který viděl náhled; když se výchozí účet mezitím změnil,
  * otisk nesedí. Bezhotovostní doklad bez účtu se odmítne (`bank_account_required`) dřív, než se vezme číslo.
@@ -94,7 +90,6 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
         // Jeden okamžik vystavení pro den plnění i rok řady; sloupec `issued_at` drží celé sekundy.
         $issuedAt = CarbonImmutable::instance(now())->startOfSecond();
         $content = DocumentContent::fromDraft($document, Company::current()->timezone->localDate($issuedAt), $payment);
-        PriceListCheck::assertCurrent(self::listPrices($content));
         if ($content->totals->payable !== $this->payable) {
             throw new Rejection('total_changed', 'Částka k úhradě se od náhledu změnila. Podívej se na něj znovu.', ['payable' => $content->totals->payable]);
         }
@@ -120,22 +115,5 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
             'payable' => $this->payable,
             'preview_digest' => $this->previewDigest,
         ]);
-    }
-
-    /**
-     * Položky počítané cenou ceníku s položkou a cenou, se kterou je řemeslník viděl (#99); řečená cena se neptá.
-     *
-     * @return list<PreviewedPrice>
-     */
-    private static function listPrices(DocumentContent $content): array
-    {
-        $prices = [];
-        foreach ($content->lines as $line) {
-            if ($line['origin'] === PriceOrigin::PriceList->value && $line['price_list_item_id'] !== null) {
-                $prices[] = new PreviewedPrice($line['price_list_item_id'], $line['unit_price']);
-            }
-        }
-
-        return $prices;
     }
 }

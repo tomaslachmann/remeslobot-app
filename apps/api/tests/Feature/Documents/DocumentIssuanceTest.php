@@ -15,7 +15,6 @@ use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Documents\VatRates\VatRateSchedule;
-use App\Domain\PriceList\Check\PriceListCheck;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\IssueDocumentContent;
@@ -85,42 +84,22 @@ it('řečená cena položky z ceníku platí pro doklad, nese položku ceníku a
         ->and(PriceList::load($company, $vinyl)->unit_price)->toBe(35000);
 });
 
-it('změna ceníku před vystavením skončí otázkou a doklad nevznikne; po úpravě konceptu novou cenou projde', function () {
+it('změna ceníku po úpravě konceptu se na nic neptá: koncept drží cenu, kterou řemeslník viděl (#99 u konceptu nenastává)', function (Closure $row) {
     $company = Companies::create('Hájek');
     $vinyl = PriceList::confirmedItem($company);
-    $id = Issuing::draft($company, [Issuing::listedRow($vinyl)]);
-    $seen = Issuing::action($company, $id);
-    PriceList::changePrice($company, $vinyl, 38000);
-
-    $asked = Issuing::run($company, $seen);
-
-    expect($asked->outcome)->toBe(Outcome::Rejected)
-        ->and($asked->rejectionCode('none'))->toBe(PriceListCheck::CHANGED)
-        ->and($asked->reason)->toContain('Počítat novou cenou?')
-        ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT)
-        ->and(DocumentDrafts::count($company, 'number_series'))->toBe(0);
-
-    // „Ano, počítat novou cenou“: úprava konceptu novou cenou a vystavení z nového náhledu.
-    Issuing::draft($company, [Issuing::listedRow($vinyl, listPrice: 38000)], $id);
-    $again = Issuing::run($company, Issuing::action($company, $id));
-
-    expect($again->ok())->toBeTrue($again->reason ?? '')
-        ->and($again->data['number'])->toBe(1)
-        ->and(DocumentDrafts::load($company, $id)->totals['payable'])->toBe(760000);
-});
-
-it('řádek s řečenou cenou se při změně ceníku neptá', function () {
-    $company = Companies::create('Hájek');
-    $vinyl = PriceList::confirmedItem($company);
-    $id = Issuing::draft($company, [Issuing::listedRow($vinyl, said: 38000)]);
+    $id = Issuing::draft($company, [$row($vinyl)]);
     $seen = Issuing::action($company, $id);
     PriceList::changePrice($company, $vinyl, 40000);
 
     $result = Issuing::run($company, $seen);
 
     expect($result->ok())->toBeTrue($result->reason ?? '')
-        ->and(documentLines($company, $id)[0])->toMatchArray(['unit_price' => 38000, 'origin' => 'said', 'price_list_item_id' => $vinyl]);
-});
+        ->and(documentLines($company, $id)[0]['unit_price'])->toBe(documentLines($company, $id)[0]['origin'] === 'said' ? 38000 : 35000)
+        ->and(PriceList::load($company, $vinyl)->unit_price)->toBe(40000);
+})->with([
+    'cena z ceníku' => [fn (string $vinyl) => Issuing::listedRow($vinyl)],
+    'řečená cena u položky ceníku' => [fn (string $vinyl) => Issuing::listedRow($vinyl, said: 38000)],
+]);
 
 it('stará částka s jiným obsahem konceptu neprojde: řemeslník schvaluje částku, kterou viděl', function () {
     $company = Companies::create('Hájek');

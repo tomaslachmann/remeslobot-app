@@ -99,9 +99,9 @@ final readonly class DocumentContent
      * Obsah z položek konceptu `$draft` ({@see DraftLines}; #1487) ve firmě z kontextu, uvnitř transakce vystavení.
      * Položky převezme přesně, jak jsou uložené; režim i sazbu ověří a součty spočítá `DocumentTotals` znovu k dni
      * plnění `$taxableDate` se způsobem platby z `$payment`, takže sazba (výběr i platnost kódu) je ta ke dni plnění
-     * a firma, která mezitím přestala být plátce, se sazbou nevystaví. Položku s odhadnutou sazbou doklad nepřevezme, jako u náhledu
-     * ({@see assertNoEstimatedVat()}).
-     * TODO(#1488): vystavení faktury bere obsah odsud místo z bloku diktátu.
+     * a firma, která mezitím přestala být plátce, se sazbou nevystaví. Položku s odhadnutou sazbou doklad nepřevezme,
+     * jako u náhledu ({@see assertNoEstimatedVat()}). Z téhož obsahu vzniká náhled pro řemeslníka i vystavení
+     * (`IssueDocument`).
      *
      * @throws Rejection `document_incomplete` (koncept bez položek, odhadnutá sazba; pořadí takových položek
      *                   v `unknown_lines`), odmítnutí položek a výpočtu ({@see DraftLines::priced()})

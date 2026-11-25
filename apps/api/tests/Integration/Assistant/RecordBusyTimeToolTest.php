@@ -50,6 +50,11 @@ beforeEach(function () {
         ->selectRaw("source, membership_id, to_char(lower(during) at time zone 'Europe/Prague', 'YYYY-MM-DD HH24:MI') as starts, to_char(upper(during) at time zone 'Europe/Prague', 'YYYY-MM-DD HH24:MI') as ends")
         ->orderByRaw('lower(during)')->get()->map(fn (object $row) => (array) $row)->all());
 
+    // Délka zapsaného obsazení v hodinách (rozdíl okamžiků, ne místních hodin).
+    $this->hours = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('busy_times')
+        ->selectRaw('round(extract(epoch from upper(during) - lower(during)) / 3600, 2)::float as hours')
+        ->orderByRaw('lower(during)')->pluck('hours')->all());
+
     // Zákazník scény napíše novou zprávu a v tahu model zavolá `list_free_slots` na pátek; vrátí model tahu.
     $this->customerAsks = function (Appointments $scene, string $phone = '777123456'): FakeModel {
         Rooms::sms($scene->company, $phone, 'Máte v pátek čas?');
@@ -191,3 +196,43 @@ it('strict schéma obsazení se vejde bez neodhadovaných omezení a patří jen
         ->and(SchemaBudget::of([$tool])->violations())->toBe([])
         ->and(app(TurnTools::class)->budget(AssistantMode::Tradesman)->violations())->toBe([]);
 });
+
+it('dvě různá obsazení v jedné odpovědi modelu se zapíšou obě', function () {
+    $friday = Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => '2026-11-13', 'all_day' => false, 'from_time' => '09:00', 'to_time' => '10:30'], id: 'call_friday');
+    $monday = Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => '2026-11-16', 'all_day' => true, 'from_time' => null, 'to_time' => null], id: 'call_monday');
+    $model = TradesmanTurns::ask($this->scene, 'V pátek mám doktora a v pondělí jsem pryč.', [
+        new Reply([...$friday->content, ...$monday->content], StopReason::ToolCall, $friday->usage),
+        Reply::withText('Zapsala jsem pátek i pondělí.'),
+    ]);
+
+    expect(array_column(($this->rows)(), 'starts'))->toBe(['2026-11-13 09:00', '2026-11-16 00:00'])
+        ->and(array_column(ReplyTurns::results($model), 0))->each->toStartWith('Obsazený čas je zapsaný.')
+        ->and(CompanyActions::events($this->scene->company, 'calendar.busy_time_recorded'))->toHaveCount(2);
+});
+
+it('převod času drží pásmo firmy: dny o délce 23 a 25 hodin, konec 24:00, celý dnešek a hranice roku dopředu', function (string $now, array $input, array $hours) {
+    $this->travelTo(Appointments::at($now));
+
+    ($this->say)($input);
+
+    expect(($this->hours)())->toBe($hours);
+})->with([
+    'jarní den má 23 hodin' => ['2026-03-20 10:00', ['date' => '2026-03-29', 'all_day' => true, 'from_time' => null, 'to_time' => null], [23.0]],
+    'podzimní den má 25 hodin' => ['2026-10-20 10:00', ['date' => '2026-10-25', 'all_day' => true, 'from_time' => null, 'to_time' => null], [25.0]],
+    'konec 24:00 je půlnoc dalšího dne' => ['2026-11-09 10:00', ['from_time' => '22:00', 'to_time' => '24:00'], [2.0]],
+    'celý dnešek, který už běží' => ['2026-11-09 10:00', ['date' => '2026-11-09', 'all_day' => true, 'from_time' => null, 'to_time' => null], [24.0]],
+    'poslední den v roce dopředu' => ['2026-11-09 10:00', ['date' => '2027-11-10', 'all_day' => true, 'from_time' => null, 'to_time' => null], [24.0]],
+    'dvojí hodina: začátek v prvním a konec v druhém výskytu blokuje delší úsek' => ['2026-10-20 10:00', ['date' => '2026-10-25', 'from_time' => '02:00', 'to_time' => '02:30'], [1.5]],
+]);
+
+it('den za hranicí roku dopředu a čas v neexistující hodině jarní změny se nezapíšou', function (string $now, array $input, string $text) {
+    $this->travelTo(Appointments::at($now));
+
+    $model = ($this->say)($input);
+
+    expect(($this->hours)())->toBe([])
+        ->and(ReplyTurns::results($model)[0])->toBe([$text, true]);
+})->with([
+    'o den dál než rok' => ['2026-11-09 10:00', ['date' => '2027-11-11', 'all_day' => true, 'from_time' => null, 'to_time' => null], 'Obsazený čas se nezapsal. Obsazený čas je nejvýš 366 dní dopředu.'],
+    'neexistující hodina' => ['2026-03-20 10:00', ['date' => '2026-03-29', 'from_time' => '02:00', 'to_time' => '02:30'], RecordBusyTimeTool::INVALID_TIMES],
+]);

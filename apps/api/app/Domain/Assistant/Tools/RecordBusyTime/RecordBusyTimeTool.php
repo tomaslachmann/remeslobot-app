@@ -31,8 +31,8 @@ use InvalidArgumentException;
  * Obsazeno z věty řemeslníka (#313, „V pátek mám doktora“): čas se zapíše jako obsazeno jeho členství
  * a Bára ho zákazníkům nenabízí. Datum a čas určil model, nástroj ověří jen tvar a pořadí a převede je
  * v pásmu firmy. Důvod nástroj nezná a nikam se nezapisuje: zákazník vidí jen obsazený čas. Zapisuje se
- * rovnou bez karty (rozhodnutí orchestrátora, ne zakladatele): je to čas řemeslníka, nic se neposílá
- * ven a jde to opravit. Domluvené termíny v tom čase se nepřesouvají, nástroj je vrátí modelu.
+ * rovnou bez karty (rozhodnutí orchestrátora, ne zakladatele): je to čas řemeslníka a nic se neposílá
+ * ven. Zrušení a oprava obsazení větou tu zatím nejsou, patří do #1478. Domluvené termíny v tom čase se nepřesouvají, nástroj je vrátí modelu.
  */
 final readonly class RecordBusyTimeTool implements TurnTool
 {
@@ -131,7 +131,14 @@ final readonly class RecordBusyTimeTool implements TurnTool
         }
         $day = $timezone->day($date);
 
-        return new TimeRange($day->occurrences($from)[0], $day->endOccurrences($to)[0]);
+        // Při nejednoznačném místním čase (podzimní dvojí hodina) se blokuje delší úsek, ať Bára nenabídne čas, kdy
+        // řemeslník nemůže: začátek je první výskyt, konec druhý (rozhodnutí orchestrátora, ne zakladatele).
+        try {
+            return new TimeRange($day->occurrences($from)[0], $day->endOccurrences($to)[1]);
+        } catch (InvalidArgumentException) {
+            // Oba časy v neexistující hodině jarní změny splynou do jednoho okamžiku: úsek nemá délku.
+            return null;
+        }
     }
 
     private function text(ToolRun $run, string $worker, TimeRange $during, Timezone $timezone, bool $replayed): string

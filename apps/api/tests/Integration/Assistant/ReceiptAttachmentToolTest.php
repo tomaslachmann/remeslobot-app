@@ -298,11 +298,12 @@ it('chybně doloženou fotku odpojí, náklad zůstane a fotka se k němu sama n
             ],
         ]]);
 
-    // Stejná částka by fotku dřív připojila zpátky; odpojený náklad se jí už nenabízí, zbylé lepidlo ano.
+    // Stejná částka by fotku dřív připojila zpátky. Odpojený náklad zůstává mezi nedoloženými, jen označený: sám se nepřipojí.
     $after = $this->turns->read($file, said: 'Tak ji zapiš.');
     $recorded = $this->turns->read($file, input: ['mode' => 'new'], said: 'Jako nový nákup.');
 
-    expect(($this->result)($after))->toStartWith('Nic se nezapsalo ani nepřipojilo.')->toContain('lepidlo')->not->toContain($cost)
+    expect(($this->result)($after))->toStartWith('Nic se nezapsalo ani nepřipojilo.')->toContain('lepidlo', $cost, 'nechal odpojit')
+        ->and(substr_count(($this->result)($after), 'nechal odpojit'))->toBe(1)
         ->and(($this->paid)($after))->toBeFalse()
         ->and(($this->result)($recorded))->toStartWith('Účtenka je zapsaná jako náklad firmy')
         ->and($this->turns->costs())->toBe([
@@ -311,6 +312,49 @@ it('chybně doloženou fotku odpojí, náklad zůstane a fotka se k němu sama n
             ['file_id' => $file, 'job_id' => $this->scene->jobId, 'total' => 200000, 'origin' => 'receipt_photo'],
         ])
         ->and(($this->events)('attached'))->toHaveCount(1);
+});
+
+it('odpojenou fotku vrátí k témuž nákladu jen na pokyn řemeslníka a novou účtenku po odpojení zapíše hned', function (int $receipt) {
+    $cost = $this->turns->spoken(200000, 'cesta');
+    $file = ($this->photo)('tam-a-zpet-pokynem');
+    $this->turns->read($file, $this->turns->receipt(['total' => $receipt, 'job' => 'job', 'job_id' => $this->scene->jobId]), ['cost_id' => $cost], 'Doklad k cestě.');
+    $this->turns->read($file, input: ['mode' => 'detach'], said: 'Ne, ta účtenka k cestě nepatří.');
+
+    // Bez pokynu se k odpojenému nákladu nevrátí ani při shodné částce; `cost_id` Bára z minula nezná, stačí `mode attach`.
+    $unprompted = $this->turns->read($file, said: 'Co s tou účtenkou je?');
+    $back = $this->turns->read($file, input: ['mode' => 'attach'], said: 'Promiň, spletl jsem se, ta účtenka k té cestě patří.');
+
+    expect(($this->result)($unprompted))->toStartWith('Nic se nezapsalo ani nepřipojilo. Na účtence je')->toContain($cost, 'nechal odpojit')
+        ->and(($this->result)($back))->toStartWith('Fotka je teď doklad u nákladu z věty (cost_id '.$cost.')')
+        ->and($this->turns->costs())->toBe([['file_id' => $file, 'job_id' => $this->scene->jobId, 'total' => 200000, 'origin' => 'spoken']])
+        ->and(($this->events)('attached'))->toHaveCount(2);
+
+    // Když je to opravdu jiný nákup: odpojení a nový zápis v jednom tahu, bez mezikroku s nabídkou.
+    $moved = $this->turns->turn('Ne, fakt k cestě nepatří, je to materiál.', [($this->call)($file, ['mode' => 'detach']), ($this->call)($file, ['mode' => 'new'])]);
+
+    expect(($this->result)($moved))->toStartWith('Fotka je odpojená od nákladu (cost_id '.$cost.')')->toContain('mode new', 'co jsi udělala')
+        ->and(($this->result)($moved, 1))->toStartWith('Účtenka je zapsaná jako náklad firmy')
+        ->and($this->turns->costs())->toBe([
+            ['file_id' => null, 'job_id' => $this->scene->jobId, 'total' => 200000, 'origin' => 'spoken'],
+            ['file_id' => $file, 'job_id' => $this->scene->jobId, 'total' => $receipt, 'origin' => 'receipt_photo'],
+        ]);
+})->with(['jiná částka než náklad' => [210000], 'stejná částka jako náklad' => [200000]]);
+
+it('odpojení jiné fotky od téhož nákladu nezruší, že se k němu první fotka sama nevrací', function () {
+    $cost = $this->turns->spoken(200000, 'cesta');
+    $first = ($this->photo)('prvni');
+    $second = ($this->photo)('druha');
+    $reading = fn (): Reply => $this->turns->receipt(['total' => 200000, 'job' => 'job', 'job_id' => $this->scene->jobId]);
+    $this->turns->read($first, $reading(), said: 'Účtenka.');
+    $this->turns->read($first, input: ['mode' => 'detach'], said: 'Ta tam nepatří.');
+    $this->turns->read($second, $reading(), ['cost_id' => $cost], 'Tahle k cestě patří.');
+    $this->turns->read($second, input: ['mode' => 'detach'], said: 'Vlastně taky ne.');
+
+    $unprompted = $this->turns->read($first, said: 'A ta první?');
+
+    expect(($this->result)($unprompted))->toStartWith('Nic se nezapsalo ani nepřipojilo.')->toContain($cost, 'nechal odpojit')
+        ->and($this->turns->costs())->toBe([['file_id' => null, 'job_id' => $this->scene->jobId, 'total' => 200000, 'origin' => 'spoken']])
+        ->and(($this->events)('attached'))->toHaveCount(2);
 });
 
 it('doložení, odpojení a znovu doložení v jedné zprávě nevydá přehraný výsledek za vazbu', function () {

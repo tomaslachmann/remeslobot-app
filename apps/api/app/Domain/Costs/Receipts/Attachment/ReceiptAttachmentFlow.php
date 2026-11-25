@@ -13,6 +13,7 @@ use App\Domain\Costs\Events\CostReceiptDetached;
 use App\Domain\Costs\Receipts\ReceiptReading;
 use App\Domain\Costs\Receipts\Receipts;
 use App\Domain\Events\EventLog;
+use App\Domain\Events\StoredEvent;
 use App\Support\Tenancy\CompanyContext;
 use Closure;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -27,11 +28,14 @@ use LogicException;
  */
 final readonly class ReceiptAttachmentFlow
 {
+    /** Kolik odpojení téže fotky od nabízených nákladů log vrátí; víc jich mezi nejvýš osmi náklady nebývá. */
+    private const int DETACHMENTS_LIMIT = 200;
+
     public function __construct(private Actions $actions, private EventLog $events) {}
 
     /**
      * Nedoložené náklady z věty, ke kterým může volná fotka patřit. Náklad, od kterého řemeslník tuhle fotku
-     * nechal odpojit, mezi nimi není: jinak by se k němu při shodě částky připojila znovu.
+     * někdy nechal odpojit, je mezi nimi označený (`detached`): sám se k němu už nepřipojí, na výslovný pokyn ano.
      *
      * @return list<ReceiptCandidate>
      */
@@ -43,20 +47,36 @@ final readonly class ReceiptAttachmentFlow
 
         return CompanyContext::run($company, function () use ($actor, $fileId, $scope, $reading, $request, $wide): array {
             $candidates = CostLookup::unfiled($actor, $scope, $reading->total, $reading->currency, $request->previousInputId, $wide);
-            $detached = $this->events->latestOf(CostReceiptDetached::class, array_column($candidates, 'cost_id'));
+            $detached = $this->detachedFrom($fileId, array_column($candidates, 'cost_id'));
 
-            return array_values(array_filter(
-                $candidates,
-                fn (array $candidate): bool => (($detached[$candidate['cost_id']] ?? null)?->payload['file_id'] ?? null) !== $fileId,
-            ));
+            return array_map(fn (array $candidate): array => [...$candidate, 'detached' => in_array($candidate['cost_id'], $detached, true)], $candidates);
         });
+    }
+
+    /**
+     * Které z nákladů `$costIds` už fotku `$fileId` někdy měly a řemeslník ji od nich nechal odpojit. Poslední
+     * odpojení každého nákladu je vidět hned; starší (mezitím od něj odpojili i jinou fotku) dá log, jakmile se usadí.
+     *
+     * @param  list<string>  $costIds
+     * @return list<string>
+     */
+    private function detachedFrom(string $fileId, array $costIds): array
+    {
+        $latest = array_keys(array_filter(
+            $this->events->latestOf(CostReceiptDetached::class, $costIds),
+            fn (StoredEvent $event): bool => ($event->payload['file_id'] ?? null) === $fileId,
+        ));
+        $earlier = $this->events->settledAfter(CostReceiptDetached::class, fn (): array => $costIds, ['file_id' => $fileId], '0:0', self::DETACHMENTS_LIMIT);
+
+        return array_values(array_unique([...$latest, ...array_column($earlier, 'aggregate_id')]));
     }
 
     /**
      * Náklad, ke kterému se volná fotka doloží bez dalšího ptaní, nebo `null`. Buď má jediný kandidát stejnou
      * částku i měnu jako účtenka, nebo Bára předala, že řemeslník fotkou dokládá dřívější náklad, kandidát je
      * jediný a už ho k fotce viděla vedle účtenky. Naslepo se náklad s jinou částkou nepřipojí: v živém běhu
-     * Bára doložení předala i u účtenky za jinou věc (#1461, scéna E).
+     * Bára doložení předala i u účtenky za jinou věc (#1461, scéna E). Bez předaného doložení se fotka nepřipojí
+     * k nákladu, od kterého ji řemeslník nechal odpojit.
      *
      * @param  list<ReceiptCandidate>  $candidates
      */
@@ -67,7 +87,8 @@ final readonly class ReceiptAttachmentFlow
         }
         $same = array_values(array_filter(
             $candidates,
-            fn (array $candidate): bool => $candidate['total'] === $reading->total && $candidate['currency'] === $reading->currency,
+            fn (array $candidate): bool => $candidate['total'] === $reading->total && $candidate['currency'] === $reading->currency
+                && ($request->attaches() || ! $candidate['detached']),
         ));
         if (count($same) === 1) {
             return $same[0]['cost_id'];

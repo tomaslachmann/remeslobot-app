@@ -35,7 +35,7 @@ use LogicException;
  * Na nejasné údaje se Bára doptá a náklad upřesní nástrojem `clarify_cost`.
  *
  * @phpstan-type ReceiptCost array{supplier: ?string, description: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>, job_title: ?string, open_jobs?: list<array{id: string, title: string}>}
- * @phpstan-type ReceiptCandidate array{cost_id: string, description: ?string, job_title: ?string, purchased_on: ?string, total: int, currency: string}
+ * @phpstan-type ReceiptCandidate array{cost_id: string, description: ?string, job_title: ?string, purchased_on: ?string, total: int, currency: string, detached: bool}
  * @phpstan-type ReceiptSummary array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string}
  * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost, job_kept?: bool, standalone?: bool, candidates?: list<ReceiptCandidate>, receipt?: ReceiptSummary, comparison?: ReceiptAttachment, previous?: array{total: int, currency: string}, amount_restored?: bool}
  */
@@ -169,12 +169,18 @@ final readonly class Receipts
             return [...$this->exists($actor, $costId, $jobId), ...($other || $changes ? ['standalone' => true] : [])];
         }
 
-        return $this->withCost($actor, match (true) {
+        $result = match (true) {
             $other, $request->mode === ReceiptRequest::NEW => $this->attachment->attached($actor, $company, $fileId, $costId, self::ATTACHED_ELSEWHERE),
             $request->mode === ReceiptRequest::DETACH => $this->attachment->detach($actor, $fileId, $costId),
             $request->mode === ReceiptRequest::RECEIPT_AMOUNT => $this->attachment->correct($actor, $company, $fileId, $costId, $jobId, $request),
             default => $this->attachment->attached($actor, $company, $fileId, $costId),
-        });
+        };
+        if ($result['status'] === self::DETACHED) {
+            // Odpojený náklad Bára ve výsledku vidí: novou účtenku pak smí zapsat hned a fotku k němu na pokyn vrátit.
+            (new PendingReceipt($actor, $fileId))->rememberOffered([$costId]);
+        }
+
+        return $this->withCost($actor, $result);
     }
 
     /** Přečtení fotky modelem; platí se jednou, další volání berou uložené čtení. */

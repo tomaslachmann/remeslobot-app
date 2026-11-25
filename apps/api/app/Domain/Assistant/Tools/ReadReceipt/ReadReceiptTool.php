@@ -36,7 +36,12 @@ final readonly class ReadReceiptTool implements TurnTool
 {
     public const string NAME = 'read_receipt';
 
-    /** TODO(#746): text pro model bez evalu; ověřený živým během v #1461 (Haiku, scény A až H v PR #1472). */
+    /**
+     * TODO(#746): text pro model bez evalu; ověřený živým během v #1461 (Haiku, scény A až H v PR #1472).
+     * TODO(#1492): na námitku „ta fotka k tomu nepatří“ Bára `mode detach` někdy nezavolá hned (živě asi v polovině
+     * běhů): v historii tahu nevidí výsledek doložení, jen svou větu. Stav se opraví další zprávou; spolehlivě to
+     * vyřeší až výsledky nástrojů v historii.
+     */
     private const string DESCRIPTION = 'Fotka účtenky z rozhovoru. Zavolej ho jen s file_id (a s job_id, když řemeslník řekl zakázku): fotku přečte a buď ji zapíše jako novou účtenku, '
         .'nebo ji doloží k dřívějšímu nákladu, který řemeslník řekl větou, nebo nic nezapíše, vrátí možné náklady a řekne další krok. '
         .'Stejné volání kdykoli později vrátí aktuální stav té fotky i s cost_id; fotka se podruhé nečte ani nezapíše. '

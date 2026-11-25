@@ -446,6 +446,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/documents/{document}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * PDF vystaveného dokladu (#1453): uložený neměnný soubor (PDF/A-3 s ISDOC), který vznikl po vystavení
+         * @description Čte ho uživatel firmy dokladu. Jméno souboru je tištěné číslo dokladu: `Content-Disposition` je
+         *     `inline; filename=2026000015.pdf`. PDF se renderuje na pozadí po vystavení a do té doby, než je uložené
+         *     a zkontrolované, vrací 404 stejně jako koncept nebo doklad, který ve firmě není: u vystaveného dokladu to
+         *     znamená, že se PDF ještě připravuje.
+         */
+        get: operations["companies.documents.pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/document-views": {
         parameters: {
             query?: never;
@@ -3661,6 +3684,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.documents.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                document: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    "Transfer-Encoding": "chunked";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
                 };
             };
         };

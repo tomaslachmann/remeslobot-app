@@ -4,7 +4,6 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
-use App\Domain\Assistant\Tools\GetWorkingHours\GetWorkingHoursTool;
 use App\Domain\Assistant\Tools\ProposeWorkingHours\ProposeWorkingHoursTool;
 use App\Domain\Calendar\CalendarMemberWorkingHours;
 use App\Domain\Calendar\CalendarNotConfigured;
@@ -44,7 +43,6 @@ use Tests\Support\Proposals;
  * | mezitím se doba změnila jinde | po souhlasu se nic nezapíše, karta je neprovedená |
  * | řemeslník kartu odmítne | nic se nezapíše |
  * | druhá věta, než řemeslník rozhodne | nová karta nahradí starou a nese obě změny |
- * | `get_working_hours` | firemní týden lidsky a vlastní doba; bez nastavení Bára ví, že ho nemá |
  */
 
 uses(CleanDatabase::class);
@@ -85,7 +83,7 @@ it('firma bez nastavení: karta s týdnem, po souhlasu je doba zapsaná a Bára 
     [$card] = ($this->cards)();
 
     expect($result)->toBe([ProposeDecision::PENDING, false])
-        ->and($card['payload']['text'])->toBe('Nastavit pracovní dobu firmy? po–pá 7:00–16:00.')
+        ->and($card['payload']['text'])->toBe('Nastavit pracovní dobu firmy? po–pá 07:00–16:00.')
         ->and($card['payload']['command']['type'])->toBe(SetCompanyWorkingHoursCommand::NAME)
         ->and($card['payload']['command']['input']['expected_version'])->toBeNull()
         ->and(CompanyContext::run($this->scene->company->id, fn () => CalendarSettings::query()->count()))->toBe(0);
@@ -103,7 +101,7 @@ it('v pátek jen do dvanácti: karta mění jen pátek', function () {
     $result = ($this->tell)(($this->days)([[5, ['08:00', '12:00']]]), 'V pátek jen do dvanácti.');
 
     expect($result)->toBe([ProposeDecision::PENDING, false])
-        ->and(($this->cards)()[0]['payload']['text'])->toBe('Nastavit pracovní dobu firmy? po–čt 8:00–16:00, pá 8:00–12:00.');
+        ->and(($this->cards)()[0]['payload']['text'])->toBe('Nastavit pracovní dobu firmy? po–čt 08:00–16:00, pá 08:00–12:00.');
 
     ($this->answer)('approve');
 
@@ -116,8 +114,10 @@ it('vadný vstup kartu nezaloží a model ví proč', function (array $input, st
         ->and(($this->cards)())->toBe([]);
 })->with([
     '„od sedmi“ bez konce' => [['scope' => 'company', 'days' => [['day' => 1, 'ranges' => [['from' => '07:00']]]]], 'Vstup nástroje neodpovídá schématu, nic se neprovedlo. Oprav ho a zavolej nástroj znovu: /days/0/ranges/0: The required properties (to) are missing'],
-    'konec před začátkem' => [['scope' => 'company', 'days' => [['day' => 1, 'ranges' => [['from' => '16:00', 'to' => '07:00']]]]], 'Nic se nenavrhlo: Pracovní doba není platná.'],
-    'den mimo týden' => [['scope' => 'company', 'days' => [['day' => 8, 'ranges' => []]]], 'Nic se nenavrhlo: Pracovní doba není platná.'],
+    'konec před začátkem' => [['scope' => 'company', 'days' => [['day' => 1, 'ranges' => [['from' => '16:00', 'to' => '07:00']]]]], 'Nic se nenavrhlo: Pracovní doba není platná: Neplatný úsek pracovní doby 16:00–07:00.'],
+    'den mimo týden' => [['scope' => 'company', 'days' => [['day' => 8, 'ranges' => []]]], 'Nic se nenavrhlo: Pracovní doba není platná: Neplatný den v týdnu: 8.'],
+    'překryv úseků' => [['scope' => 'company', 'days' => [['day' => 1, 'ranges' => [['from' => '07:00', 'to' => '12:00'], ['from' => '11:00', 'to' => '16:00']]]]], 'Nic se nenavrhlo: Pracovní doba není platná: Úseky pracovní doby se překrývají (11:00 < 12:00).'],
+    'čas bez nuly' => [['scope' => 'company', 'days' => [['day' => 1, 'ranges' => [['from' => '7:00', 'to' => '16:00']]]]], 'Nic se nenavrhlo: Pracovní doba není platná: Neplatný čas 7:00, čekám H:i.'],
     'den dvakrát' => [['scope' => 'company', 'days' => [['day' => 1, 'ranges' => []], ['day' => 1, 'ranges' => []]]], 'Nic se nenavrhlo: Každý den pošli jednou, jako číslo 1 až 7 a seznam úseků.'],
     'žádný den' => [['scope' => 'company', 'days' => []], 'Nic se nenavrhlo: Chybí dny, které se mění.'],
     'nic se nemění' => [['scope' => 'company', 'days' => [['day' => 1, 'ranges' => [['from' => '08:00', 'to' => '16:00']]]]], 'Nic se nenavrhlo: Pracovní doba už je zapsaná přesně takhle, není co měnit.'],
@@ -128,7 +128,7 @@ it('vlastní doba: karta jeho doby, po souhlasu ji má jen on a firemní zůstan
     $input = [...($this->days)([[1, ['06:00', '14:00']]]), 'scope' => 'me'];
 
     expect(($this->tell)($input, 'Já mám v pondělí od šesti do dvou.'))->toBe([ProposeDecision::PENDING, false])
-        ->and(($this->cards)()[0]['payload']['text'])->toBe('Nastavit tvou vlastní pracovní dobu, firemní nahradí? po 6:00–14:00, út–pá 8:00–16:00.');
+        ->and(($this->cards)()[0]['payload']['text'])->toBe('Nastavit tvou vlastní pracovní dobu, firemní nahradí? po 06:00–14:00, út–pá 08:00–16:00.');
 
     ($this->answer)('approve');
     $own = CompanyContext::run($this->scene->company->id, fn () => CalendarMemberWorkingHours::query()->get());
@@ -141,7 +141,7 @@ it('vlastní doba: karta jeho doby, po souhlasu ji má jen on a firemní zůstan
 it('vlastní doba bez firemní: karta nevznikne', function () {
     ($this->clear)();
 
-    expect(($this->tell)([...($this->days)([[1, ['06:00', '14:00']]]), 'scope' => 'me']))->toBe(['Nic se nenavrhlo: Firma zatím nemá pracovní dobu, nastav nejdřív firemní.', true])
+    expect(($this->tell)([...($this->days)([[1, ['06:00', '14:00']]]), 'scope' => 'me']))->toBe(['Nic se nenavrhlo: Firma zatím nemá pracovní dobu, nastav nejdřív firemní (scope company).', true])
         ->and(($this->cards)())->toBe([]);
 });
 
@@ -195,11 +195,40 @@ it('příkaz pracovní doby odmítne vstup mimo tvar karty, i kdyby ho nesla', f
         ->toThrow(Rejection::class);
 });
 
-it('get_working_hours řekne firemní týden i vlastní dobu a bez nastavení, že ho nemá', function () {
-    $read = fn () => ($this->tell)([], 'Kdy vlastně pracuju?', null, GetWorkingHoursTool::NAME)[0];
+it('délka zaměření se při změně doby nepřepíše', function () {
+    DB::connection(Connections::OWNER)->table('calendar_settings')->where('company_id', $this->scene->company->id)->update(['survey_minutes' => 90]);
 
-    expect($read())->toBe('Firemní pracovní doba: po–pá 8:00–16:00. Vlastní dobu řemeslník nemá, platí firemní.');
-    ($this->clear)();
+    ($this->tell)(($this->days)([[5, ['08:00', '12:00']]]));
+    ($this->answer)('approve');
 
-    expect($read())->toStartWith('Firma pracovní dobu zatím nemá nastavenou');
+    expect(($this->settings)()->survey_minutes)->toBe(90);
+});
+
+it('polední pauza je dva úseky dne a 24:00 je konec dne', function () {
+    ($this->tell)(($this->days)([[1, ['07:00', '11:30'], ['12:30', '24:00']]]));
+
+    expect(($this->cards)()[0]['payload']['text'])->toBe('Nastavit pracovní dobu firmy? po 07:00–11:30 a 12:30–24:00, út–pá 08:00–16:00.');
+
+    ($this->answer)('approve');
+
+    expect(($this->settings)()->working_hours[1])->toBe([['07:00', '11:30'], ['12:30', '24:00']]);
+});
+
+it('čekající karta zastaralá o změnu jinde není základem nové, ta vyjde z kalendáře', function () {
+    ($this->tell)(($this->days)([[5, ['08:00', '12:00']]]));
+    DB::connection(Connections::OWNER)->table('calendar_settings')->where('company_id', $this->scene->company->id)
+        ->update(['working_hours' => json_encode([1 => [['09:00', '16:00']], 2 => [['08:00', '16:00']], 3 => [['08:00', '16:00']], 4 => [['08:00', '16:00']], 5 => [['08:00', '16:00']]]), 'version' => 2]);
+
+    ($this->tell)(($this->days)([[6, ['08:00', '12:00']]]), 'V sobotu dopoledne.');
+    $card = (($this->cards)())[1]['payload'];
+
+    expect($card['command']['input']['expected_version'])->toBe(2)
+        ->and($card['text'])->toBe('Nastavit pracovní dobu firmy? po 09:00–16:00, út–pá 08:00–16:00, so 08:00–12:00.');
+});
+
+it('návrh, který vrací dobu na platný stav, kartu nezaloží, čekající zůstane', function () {
+    ($this->tell)(($this->days)([[5, ['08:00', '12:00']]]));
+
+    expect(($this->tell)(($this->days)([[5, ['08:00', '16:00']]])))->toBe(['Nic se nenavrhlo: Pracovní doba už je zapsaná přesně takhle, není co měnit.', true])
+        ->and(array_column(($this->cards)(), 'status'))->toBe(['pending']);
 });

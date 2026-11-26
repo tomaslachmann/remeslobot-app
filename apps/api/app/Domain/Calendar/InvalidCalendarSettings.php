@@ -16,8 +16,8 @@ final class InvalidCalendarSettings extends Rejection
         return new self('calendar_not_configured', 'Firemní kalendář zatím není nastavený.');
     }
 
-    public static function workingHours(): self
+    public static function workingHours(?string $reason = null): self
     {
-        return new self('invalid_working_hours', 'Pracovní doba není platná.');
+        return new self('invalid_working_hours', 'Pracovní doba není platná'.($reason === null ? '.' : ": {$reason}"));
     }
 }

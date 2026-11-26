@@ -67,7 +67,6 @@ const TOOL_ARGUMENTS = [
     // Režimy hledání v šuplíku (#930) a řemeslníka (#923): druh, míra a filtry; zákazníka ani místnost neurčují.
     'get_total' => ['filters', 'filters.billing_state', 'filters.job_id', 'filters.person_id', 'kind', 'measure'],
     'get_week_schedule' => ['date'],
-    'get_working_hours' => [],
     'hold_appointment' => ['job_id', 'kind', 'parts', 'parts.ends_at', 'parts.starts_at', 'title'],
     'list_calendar_entries' => ['from', 'to'],
     // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.

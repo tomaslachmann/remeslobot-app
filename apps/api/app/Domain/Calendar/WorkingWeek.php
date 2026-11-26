@@ -3,20 +3,17 @@
 namespace App\Domain\Calendar;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Calendar\Internal\CalendarRecords;
 use App\Support\Time\Timezone;
-use App\Support\Time\WorkingHours;
-use InvalidArgumentException;
+use App\Support\Time\WeekText;
 
 /**
  * Týden pracovní doby ve tvaru, v jakém ho řeknou řemeslník a model a v jakém ho drží karta: ISO den
  * (1 = pondělí) → úseky `[od, do]`; den bez úseků v týdnu není. Platnost úseků (tvar času, od před do, bez překryvu)
- * ověřuje {@see WorkingHours}, takže se pravidla nezdvojují. Čte se i ukazuje lidsky ({@see self::text()}).
+ * ověřuje {@see CalendarRecords::week()}, takže se pravidla nezdvojují. Čte se i ukazuje lidsky ({@see self::text()}).
  */
 final readonly class WorkingWeek
 {
-    /** Zkratka dne a jeho jméno v textech pro řemeslníka. */
-    private const array DAYS = [1 => 'po', 2 => 'út', 3 => 'st', 4 => 'čt', 5 => 'pá', 6 => 'so', 7 => 'ne'];
-
     /** @param array<int, list<array{string, string}>> $days */
     private function __construct(private array $days) {}
 
@@ -27,13 +24,7 @@ final readonly class WorkingWeek
      */
     public static function of(Timezone $timezone, array $week): self
     {
-        try {
-            $valid = WorkingHours::fromArray($timezone, $week)->toArray();
-        } catch (InvalidArgumentException) {
-            throw InvalidCalendarSettings::workingHours();
-        }
-
-        return new self(array_filter($valid, fn (array $ranges) => $ranges !== []));
+        return new self(array_filter(CalendarRecords::week($timezone, $week), fn (array $ranges) => $ranges !== []));
     }
 
     /**
@@ -79,12 +70,12 @@ final readonly class WorkingWeek
         return $this->days;
     }
 
-    /** „po–čt 7:00–17:00, pá 7:00–12:00“; „nic“ pro týden bez dne. Po sobě jdoucí dny se stejnou dobou se spojí. */
+    /** „po–čt 07:00–17:00, pá 07:00–12:00“; „nic“ pro týden bez dne. Po sobě jdoucí dny se stejnou dobou se spojí. */
     public function text(): string
     {
         $groups = [];
         foreach ($this->days as $day => $ranges) {
-            $time = implode(' a ', array_map(fn (array $range) => self::clock($range[0]).'–'.self::clock($range[1]), $ranges));
+            $time = implode(' a ', array_map(fn (array $range) => WeekText::range($range), $ranges));
             $last = array_key_last($groups);
             if ($last !== null && $groups[$last]['time'] === $time && $groups[$last]['to'] === $day - 1) {
                 $groups[$last]['to'] = $day;
@@ -94,14 +85,8 @@ final readonly class WorkingWeek
         }
 
         return $groups === [] ? 'nic' : implode(', ', array_map(
-            fn (array $group) => ($group['from'] === $group['to'] ? self::DAYS[$group['from']] : self::DAYS[$group['from']].'–'.self::DAYS[$group['to']]).' '.$group['time'],
+            fn (array $group) => ($group['from'] === $group['to'] ? WeekText::DAYS[$group['from']] : WeekText::DAYS[$group['from']].'–'.WeekText::DAYS[$group['to']]).' '.$group['time'],
             $groups,
         ));
-    }
-
-    /** Čas bez nuly navíc: 07:00 → 7:00. */
-    private static function clock(string $time): string
-    {
-        return (int) substr($time, 0, 2).substr($time, 2);
     }
 }

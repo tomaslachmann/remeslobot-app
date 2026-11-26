@@ -54,8 +54,8 @@ final class CalendarRecords
     {
         try {
             return WorkingHours::fromArray($timezone, $input)->toArray();
-        } catch (InvalidArgumentException) {
-            throw InvalidCalendarSettings::workingHours();
+        } catch (InvalidArgumentException $invalid) {
+            throw InvalidCalendarSettings::workingHours($invalid->getMessage());
         }
     }
 

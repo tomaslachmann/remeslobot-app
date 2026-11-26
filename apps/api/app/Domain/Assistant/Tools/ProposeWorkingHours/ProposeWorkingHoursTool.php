@@ -31,7 +31,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * týden a po souhlasu zapíše pracovní dobu firmy ({@see SetCompanyWorkingHoursCommand}), nebo vlastní dobu řemeslníka
  * ({@see SetMemberWorkingHoursCommand}); od té chvíle Bára zákazníkům nabízí volné časy.
  *
- * Základem změny je týden z kalendáře, a čeká-li už karta téhož příkazu, její týden: druhá věta („v sobotu jen
+ * Základem změny je týden z kalendáře, a čeká-li už karta téhož příkazu nad stejnou verzí, její týden: druhá věta („v sobotu jen
  * dopoledne“) tak starou kartu nahradí kartou, která nese obě změny. Třída nástroje je zápis bez dopadu ven
  * (`RaiseProposal`), zakládá jen kartu. Jen v režimu řemeslník; zákazník operaci nemá.
  */
@@ -52,11 +52,11 @@ final readonly class ProposeWorkingHoursTool implements TurnTool
     private const array REPLACING = [];
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    private const string DESCRIPTION = 'Navrhne řemeslníkovi pracovní dobu, kterou řekl: dny v týdnu a od–do. Podle ní pak nabízíš zákazníkům volné časy. '
-        .'Přečti si nejdřív get_working_hours, ať víš, co platí teď. Pošli jen dny, které se mění; dny, které nezmínil, zůstanou, jak jsou. '
+    private const string DESCRIPTION = 'Navrhne řemeslníkovi stálou týdenní pracovní dobu, kterou řekl: dny v týdnu a od–do („pracuju po–pá 7–16“, „v pátek jen do dvanácti“, „v sobotu od osmi do dvanácti“). Podle ní pak nabízíš zákazníkům volné časy. '
+        .'Jednorázové obsazení nebo dovolená to není (record_busy_time, record_absence). Pošli jen dny, které věta mění; dny, které nezmínil, systém spojí s dnešním týdnem a na kartě je celý výsledný týden. '
         .'Den, kdy nepracuje, pošli s prázdným seznamem ranges. Říká-li celý týden („po–pá 7–16“), pošli všech sedm dnů, ať víkend nezůstane ze starého. '
-        .'Den s polední pauzou má dva úseky. Nic si nedomýšlej: když řemeslník neřekl dny, začátek nebo konec („od sedmi“, „normálně“), nejdřív se zeptej a nic nenavrhuj. '
-        .'scope je company, když mluví o firmě a všech, me, když doba platí jen pro něj (nahradí firemní; firma musí mít pracovní dobu nastavenou). '
+        .'Den s polední pauzou má dva úseky. Nic si nedomýšlej: když řemeslník neřekl dny, začátek nebo konec („od sedmi“, „normálně“, „dopoledne“ bez hodin), nejdřív se zeptej a nic nenavrhuj ani nezapisuj. '
+        .'scope je company, pokud řemeslník nic jiného neřekl: „pracuju“ znamená pracovní dobu firmy. Jen me, když výslovně řekne, že doba platí jen pro něj a firma má jinou; firma musí mít pracovní dobu už nastavenou. '
         .'Zapíše se až po jeho souhlasu na kartě, tak mu řekni, že ji má ke schválení.';
 
     public function __construct(private CommandCards $cards, private SetCompanyWorkingHoursCommand $company, private SetMemberWorkingHoursCommand $member) {}
@@ -117,18 +117,23 @@ final readonly class ProposeWorkingHoursTool implements TurnTool
                 $timezone = Company::current()->timezone;
                 $current = $own ? $now->effective() : $now->company;
                 if ($own && $now->company === null) {
-                    throw new Rejection('calendar_not_configured', 'Firma zatím nemá pracovní dobu, nastav nejdřív firemní.');
+                    throw new Rejection('calendar_not_configured', 'Firma zatím nemá pracovní dobu, nastav nejdřív firemní (scope company).');
                 }
-                // Čekající karta téhož příkazu je základ: nová ji nahradí, a nesla by jen poslední změnu.
+                $version = $own ? $now->ownVersion : $now->companyVersion;
+                // Čekající karta téhož příkazu je základ, jen když vychází z dnešní verze: nová ji nahradí a nesla by jen
+                // poslední změnu. Karta zastaralá (mezitím se doba změnila jinde) základem není, jinak by nová přepsala novější stav.
                 $waiting = CommandCards::pending($subject, $command->name(), [])->last();
-                $base = $waiting === null ? ($current ?? WorkingWeek::of($timezone, [])) : WorkingWeek::ofCard($timezone, (array) data_get($waiting->payload, 'command.input'));
+                $waitingInput = $waiting === null ? null : (array) data_get($waiting->payload, 'command.input');
+                $base = $waitingInput !== null && ($waitingInput['expected_version'] ?? null) === $version
+                    ? WorkingWeek::ofCard($timezone, $waitingInput)
+                    : ($current ?? WorkingWeek::of($timezone, []));
                 $week = $base->with($timezone, self::changes($call));
-                if ($week->toArray() === ($current?->toArray() ?? []) && $waiting === null) {
+                if ($week->toArray() === ($current?->toArray() ?? [])) {
                     throw new Rejection('unchanged', 'Pracovní doba už je zapsaná přesně takhle, není co měnit.');
                 }
                 $input = $own
-                    ? SetMemberWorkingHoursCommand::input($now->ownVersion, $week->toArray())
-                    : SetCompanyWorkingHoursCommand::input($now->companyVersion, $now->surveyMinutes, $week->toArray());
+                    ? SetMemberWorkingHoursCommand::input($version, $week->toArray())
+                    : SetCompanyWorkingHoursCommand::input($version, $now->surveyMinutes, $week->toArray());
                 $command->validate($input, $subject);
             } catch (Rejection $rejection) {
                 return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());

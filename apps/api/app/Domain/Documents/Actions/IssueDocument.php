@@ -20,6 +20,7 @@ use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\DocumentTypes;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Support\Json\CanonicalJson;
 use Carbon\CarbonImmutable;
 
@@ -43,8 +44,11 @@ use Carbon\CarbonImmutable;
  *
  * Bez `$bankAccountId` dostane doklad výchozí účet firmy, který viděl náhled; když se výchozí účet mezitím změnil,
  * otisk nesedí. Bezhotovostní doklad bez účtu se odmítne (`bank_account_required`) dřív, než se vezme číslo.
- * TODO(#1160): lhůtu navrhne Bára podle starých faktur zákazníka nebo podle diktátu a náhled na kartě ukáže
- * zvolený způsob platby; dnes přijdou jen vstupem s výchozí bezhotovostní platbou a lhůtou 14 dní.
+ * TODO(#1513): lhůtu navrhne Bára podle starých faktur zákazníka nebo podle diktátu; dnes přijde jen vstupem s výchozí
+ * bezhotovostní platbou a lhůtou 14 dní.
+ *
+ * Ke schválení s podpisem ho nabízí karta `issue_invoice` ({@see self::fromApproved()}, #1160): podepsaná je pak
+ * zpráva souhlasu s kartou, jinak obsah akce; zvenku jinou zprávu předat nejde.
  *
  * Typ, který opravuje jiný doklad (dobropis), tahle akce nevystaví: podpis u něj povolení oblasti nenahradí
  * (#275) a jeho obsah jsou opravy faktury. Vystaví ho {@see IssueCreditNote} nad týmž {@see Issuance}.
@@ -58,6 +62,7 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
      * @param  string  $previewDigest  otisk náhledu, který řemeslník viděl ({@see DocumentContent::digest()})
      * @param  int  $dueDays  lhůta splatnosti ve dnech od dne vystavení
      * @param  string|null  $bankAccountId  účet firmy, na který se platí; `null` = výchozí účet firmy
+     * @param  string|null  $approvedMessage  zpráva podepsaná při souhlasu s kartou ({@see self::fromApproved()})
      */
     public function __construct(
         public string $documentId,
@@ -67,7 +72,21 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
         public PaymentMethod $paymentMethod = PaymentMethod::Cashless,
         public int $dueDays = PaymentTerms::DEFAULT_DUE_DAYS,
         public ?string $bankAccountId = null,
+        public ?string $approvedMessage = null,
     ) {}
+
+    /**
+     * Vystavení ze schválené karty `issue_invoice`: vstup i podepsaná zpráva jsou z téhož návrhu, takže souhlas nejde
+     * přenést na jinou fakturu. Vstup ověřil modul příkazu při vzniku karty; obsah náhledu karty (`preview`) akce
+     * nepotřebuje, váže ho otisk.
+     */
+    public static function fromApproved(ApprovedCommand $command): self
+    {
+        /** @var array{document_id: string, expected_version: int, payable: int, preview_digest: string, payment_method: string, due_days: int, bank_account_id: string|null} $input */
+        $input = $command->input;
+
+        return new self($input['document_id'], $input['expected_version'], $input['payable'], $input['preview_digest'], PaymentMethod::from($input['payment_method']), $input['due_days'], $input['bank_account_id'], $command->signedMessage());
+    }
 
     public function customerId(): string
     {
@@ -107,7 +126,7 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
      */
     public function signedMessage(Actor $actor): string
     {
-        return CanonicalJson::encode([
+        return $this->approvedMessage ?? CanonicalJson::encode([
             'action' => 'issue_document',
             'company_id' => strtolower($actor->companyId ?? ''),
             'document_id' => strtolower($this->documentId),

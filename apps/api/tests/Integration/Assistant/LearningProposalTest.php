@@ -141,7 +141,7 @@ function learningOffer(Appointments $scene, array $input): array
 /** @return list<array{id: string, subject: string, status: string, payload: array<string, mixed>}> */
 function learningCards(Company $company): array
 {
-    return CompanyContext::run($company->id, fn () => DB::table('proposals')->whereRaw("payload->>'kind' = ?", [LearningContent::NAME])->orderBy('created_at')->get()
+    return CompanyContext::run($company->id, fn () => DB::table('proposals')->whereRaw("payload->>'kind' = ?", [LearningContent::NAME])->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (object $card) => ['id' => $card->id, 'subject' => "{$card->subject_type}:{$card->subject_id}", 'status' => $card->status, 'payload' => json_decode($card->payload, true)])->all());
 }
 

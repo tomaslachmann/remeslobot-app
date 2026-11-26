@@ -1,8 +1,11 @@
 <?php
 
+use App\Domain\Company\BankAccounts\BankAccount;
+use App\Domain\Company\BankAccounts\CzechAccountNumber;
 use App\Domain\Events\CueSubject;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -19,6 +22,7 @@ use Tests\Support\PriceList;
  * | firma B | počty firmy A nevidí |
  * | firma s údaji potvrzenými z registru | `company_details: register`, `ico: true`; obor a region nese prompt jinde (`companyBrief`), tady nejsou |
  * | firma bez údaje o zápisu v rejstříku / s ním (#1473) | `registry_entry: false` / `true`; doptání je #1474 |
+ * | firma s jedním nevýchozím účtem (#1557) | `bank_accounts: 1`, `default_bank_account: false`; firma B účet firmy A nevidí; čísla účtů tu nejsou |
  */
 
 uses(CleanDatabase::class);
@@ -31,12 +35,15 @@ it('počítá jen potvrzený ceník a lidi vlastní firmy', function () {
     PriceList::item($a, 'Lišty');
     People::create($a, 'Jan Novák', '777123456');
     People::create($a, 'Eva Malá', '777123457');
+    DB::connection(Connections::OWNER)->table('company_bank_accounts')->insert([
+        'id' => (string) Str::uuid7(), 'company_id' => $a->id, ...BankAccount::columns(CzechAccountNumber::parse('123/0600')), 'is_default' => false, 'created_at' => now(), 'updated_at' => now(),
+    ]);
 
     $ofA = Dossiers::of($a, CueSubject::COMPANY, $a->id)['who']['known_so_far'];
     $ofB = Dossiers::of($b, CueSubject::COMPANY, $b->id)['who']['known_so_far'];
 
-    expect($ofA)->toBe(['company_details' => null, 'ico' => false, 'price_list_items' => 1, 'people' => 2, 'registry_entry' => false])
-        ->and($ofB)->toBe(['company_details' => null, 'ico' => false, 'price_list_items' => 0, 'people' => 0, 'registry_entry' => false]);
+    expect($ofA)->toBe(['company_details' => null, 'ico' => false, 'price_list_items' => 1, 'people' => 2, 'registry_entry' => false, 'bank_accounts' => 1, 'default_bank_account' => false])
+        ->and($ofB)->toBe(['company_details' => null, 'ico' => false, 'price_list_items' => 0, 'people' => 0, 'registry_entry' => false, 'bank_accounts' => 0, 'default_bank_account' => false]);
 });
 
 it('firma s údaji potvrzenými z registru: Bára ví, odkud je má, a že zná IČO', function () {
@@ -48,5 +55,5 @@ it('firma s údaji potvrzenými z registru: Bára ví, odkud je má, a že zná 
     ]);
 
     expect(Dossiers::of($company, CueSubject::COMPANY, $company->id)['who']['known_so_far'])
-        ->toBe(['company_details' => 'register', 'ico' => true, 'price_list_items' => 0, 'people' => 0, 'registry_entry' => true]);
+        ->toBe(['company_details' => 'register', 'ico' => true, 'price_list_items' => 0, 'people' => 0, 'registry_entry' => true, 'bank_accounts' => 0, 'default_bank_account' => false]);
 });

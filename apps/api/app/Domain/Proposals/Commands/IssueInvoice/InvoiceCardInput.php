@@ -4,7 +4,6 @@ namespace App\Domain\Proposals\Commands\IssueInvoice;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
-use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
@@ -82,7 +81,7 @@ final class InvoiceCardInput
         [$terms, $paymentRejection] = self::terms($method, $dueDays, $bankAccountId);
         $day = Company::current()->today();
         $draftLines = DraftLines::of($draft);
-        $priced = DraftLines::priced($draftLines, CompanyPrices::current([], $day), $day, $method);
+        $priced = DocumentContent::priced($draftLines, $day, $method);
         $lines = $priced->content();
         $totals = $priced->totals->toArray();
         $supplier = Parties::supplier(Company::current(), $terms?->bankAccount);
@@ -92,7 +91,7 @@ final class InvoiceCardInput
             'document_id' => $draft->id,
             'expected_version' => $draft->version,
             'payable' => $priced->totals->payable,
-            'preview_digest' => $terms === null ? null : (new DocumentContent($lines, $priced->totals, $priced->priceBasis, $day, $terms))->digest(),
+            'preview_digest' => $terms === null ? null : DocumentContent::ofPriced($priced, $day, $terms)->digest(),
             'payment_method' => $method->value,
             'due_days' => $dueDays,
             'bank_account_id' => $bankAccountId,
@@ -115,6 +114,8 @@ final class InvoiceCardInput
                 'total' => $totals['total'],
                 'cash_rounding' => $totals['cash_rounding'],
                 'bank_account' => $terms?->bankAccount,
+                // Snímek z okamžiku vzniku karty: vystavení rozhoduje podle skutečného stavu. TODO(#1506): po doplnění
+                // údaje Bára kartu založí znovu, aby vyřešený důvod nevypínal schválení.
                 'blockers' => IssueBlockers::of($facts),
                 'warnings' => $supplier['registry_entry'] === null ? [self::NO_REGISTRY_ENTRY] : [],
             ],

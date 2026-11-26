@@ -40,7 +40,8 @@ use Tests\Support\Proposals\AcceptSignatures;
  * | firma má zápis v rejstříku | karta bez upozornění |
  * | jiný než výchozí účet firmy | vystaví se na zvolený účet |
  * | koncept se mezitím změnil | nic se nevystaví, návrh failed, „Schváleno, ale nešlo to: mezitím se to změnilo.“ |
- * | odběratel se změnil mezi kartou a souhlasem (fakturační údaje) | nic se nevystaví, `preview_changed` |
+ * | odběratel se změnil mezi kartou a souhlasem (fakturační název, IČO, adresa, sloučení lidí) | nic se nevystaví, `preview_changed` |
+ * | karta bezhotovostně bez účtu firmy (`preview_digest: null`), firma pak účet přidá | nic se nevystaví, `preview_changed` |
  * | zákazník bez jména / bez účtu firmy bezhotovostně / odhad sazby | karta vznikne s důvodem v `blockers`; souhlas nic nevystaví, návrh failed s týmž důvodem ve větě souhlasu, koncept zůstane |
  * | firma mezitím nemá výchozí účet, bezhotovostní platba | nic se nevystaví, důvod `bank_account_required` ve větě souhlasu |
  * | řemeslník kartu odmítne, souhlas bez podpisu, stažená karta | nic se nevystaví |
@@ -135,13 +136,39 @@ it('koncept změněný mezi kartou a souhlasem: nic se nevystaví a starý souhl
         ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: mezitím se to změnilo.');
 });
 
-it('odběratel změněný mezi kartou a souhlasem: faktura se na jiného odběratele nevystaví', function () {
+it('odběratel změněný mezi kartou a souhlasem: faktura se na jiného odběratele nevystaví', function (string $statement) {
     $proposal = ($this->card)();
-    CompanyActions::run($this->company, new RunStatement("update persons set billing_name = 'Novák stavby s.r.o.' where id = (select customer_person_id from jobs where id = ?)", [DocumentDrafts::load($this->company, $this->draft)->job_id]));
+    CompanyActions::run($this->company, new RunStatement($statement, [DocumentDrafts::load($this->company, $this->draft)->job_id]));
 
     CreditNotes::approveCard($this->company, $proposal);
 
     expect(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::DRAFT)
+        ->and(Proposals::load($this->company, $proposal)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Náhled dokladu se mezitím změnil. Podívej se na něj znovu.');
+})->with([
+    'fakturační název' => ["update persons set billing_name = 'Novák stavby s.r.o.' where id = (select customer_person_id from jobs where id = ?)"],
+    'IČO' => ["update persons set ico = '27074358' where id = (select customer_person_id from jobs where id = ?)"],
+    'adresa' => ["update persons set billing_street = 'Dlouhá', billing_building_number = '12', billing_city = 'Praha', billing_postal_code = '11000', billing_country = 'CZ' where id = (select customer_person_id from jobs where id = ?)"],
+    // Sloučení lidí: zakázka teď patří jinému člověku se stejným jménem i údaji, liší se jen `person_id`.
+    'sloučení lidí' => [<<<'SQL'
+        with job as (select customer_person_id as person_id from jobs where id = ?),
+        copy as (
+            insert into persons select (jsonb_populate_record(null::persons, to_jsonb(p) || jsonb_build_object('id', gen_random_uuid()))).*
+            from persons p join job on p.id = job.person_id returning id
+        )
+        update jobs set customer_person_id = (select id from copy) where customer_person_id = (select person_id from job)
+        SQL],
+]);
+
+it('karta bezhotovostní faktury z doby bez účtu firmy: firma pak účet přidá a souhlas se starou kartou nic nevystaví', function () {
+    $proposal = ($this->card)(($this->input)(PaymentMethod::Cashless));
+    $input = Proposals::load($this->company, $proposal)->payload['command']['input'];
+    Issuing::bankAccount($this->company);
+
+    CreditNotes::approveCard($this->company, $proposal);
+
+    expect([$input['preview_digest'], $input['preview']['bank_account']])->toBe([null, null])
+        ->and(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::DRAFT)
         ->and(Proposals::load($this->company, $proposal)->outcome)->toBe(SettlementOutcome::Failed)
         ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Náhled dokladu se mezitím změnil. Podívej se na něj znovu.');
 });

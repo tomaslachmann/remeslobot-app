@@ -66,8 +66,30 @@ final readonly class DocumentContent
         if ($estimated !== []) {
             throw new Rejection('document_incomplete', 'Doklad nejde vystavit, dokud u každého řádku není jasná sazba DPH.', ['unknown_lines' => array_map(fn (int $index) => $index + 1, $estimated)]);
         }
-        $priced = DraftLines::priced($lines, CompanyPrices::current([], $taxableDate), $taxableDate, $payment->method);
 
+        return self::ofPriced(self::priced($lines, $taxableDate, $payment->method), $taxableDate, $payment);
+    }
+
+    /**
+     * Položky konceptu s částkami k dni plnění `$taxableDate` s cenami firmy z kontextu, jak je počítá vystavení.
+     * Volá ho vystavení ({@see fromDraft()}) i náhled karty (`InvoiceCardInput`), takže karta ukáže tutéž částku.
+     *
+     * @param  list<DraftLine>  $lines
+     *
+     * @throws Rejection odmítnutí položek a výpočtu ({@see DraftLines::priced()})
+     */
+    public static function priced(array $lines, LocalDate $taxableDate, PaymentMethod $method): DraftLines
+    {
+        return DraftLines::priced($lines, CompanyPrices::current([], $taxableDate), $taxableDate, $method);
+    }
+
+    /**
+     * Obsah ze spočítaných položek `$priced` ({@see priced()}) s platebními podmínkami `$payment`.
+     *
+     * @throws Rejection když je částka mimo rozsah (`ExactAmount`)
+     */
+    public static function ofPriced(DraftLines $priced, LocalDate $taxableDate, PaymentTerms $payment): self
+    {
         return new self($priced->content(), $priced->totals, $priced->priceBasis, $taxableDate, $payment);
     }
 

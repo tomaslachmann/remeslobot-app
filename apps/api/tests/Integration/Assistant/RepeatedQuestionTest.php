@@ -141,8 +141,8 @@ it('akce RaiseProposal: pod klíčem skupiny čeká nejvýš jedna otázka; po o
 });
 
 it('akce RaiseProposal: schválení s nabídkou zrušení pod klíčem dál čeká; po zrušení jde navrhnout znovu', function () {
-    // Klíč dnes vyplní jen otázka (TurnQuestion); schválení s klíčem přinese propose_* (TODO(#1160)), pravidlo akce a indexu
-    // ale platí pro každý otevřený stav. Do cancel_offered se dostane jen schválení, proto tudy.
+    // Klíč dnes vyplní jen otázka (TurnQuestion); karty propose_* (i karta faktury, #1160) místo klíče nahrazují čekající
+    // kartu téhož příkazu (CommandCards). Pravidlo akce a indexu ale platí pro každý otevřený stav. Do cancel_offered se dostane jen schválení, proto tudy.
     Proposals::registerTestModules();
     $a = Companies::create('Hájek instalatérství');
     $room = Proposals::room($a);

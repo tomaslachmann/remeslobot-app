@@ -14,6 +14,7 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Support\Json\CanonicalJson;
 use App\Support\Tenancy\CompanyContext;
 use Closure;
 use Illuminate\Support\Arr;
@@ -119,18 +120,13 @@ final readonly class CommandCards
     }
 
     /**
-     * Týž vstup karty bez ohledu na pořadí klíčů (JSONB je ukládá po svém).
+     * Týž vstup karty bez ohledu na pořadí klíčů na všech úrovních (JSONB je ukládá po svém, i ve vnořených objektech
+     * jako náhled karty faktury), {@see CanonicalJson}.
      *
      * @param  array<string, mixed>  $input
      */
     private static function sameInput(array $input, mixed $stored): bool
     {
-        if (! is_array($stored)) {
-            return false;
-        }
-        ksort($input);
-        ksort($stored);
-
-        return $input === $stored;
+        return is_array($stored) && CanonicalJson::encode($input) === CanonicalJson::encode($stored);
     }
 }

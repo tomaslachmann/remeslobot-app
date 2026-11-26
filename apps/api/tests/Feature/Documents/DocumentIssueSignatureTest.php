@@ -46,9 +46,9 @@ it('podpis zařízení váže rozpis, částku, verzi konceptu, doklad i firmu',
     expect($issued->outcome)->toBe(Outcome::Ok)
         ->and(DocumentDrafts::load($company, $id)->number)->toBe(1);
 })->with([
-    'jiný otisk rozpisu' => [fn (IssueDocument $a, Actor $actor) => [new IssueDocument($a->documentId, $a->expectedVersion, $a->payable, hash('sha256', 'jiný rozpis'), $a->paymentMethod), $actor]],
-    'jiná částka k úhradě' => [fn (IssueDocument $a, Actor $actor) => [new IssueDocument($a->documentId, $a->expectedVersion, $a->payable + 1, $a->previewDigest, $a->paymentMethod), $actor]],
-    'jiná verze konceptu' => [fn (IssueDocument $a, Actor $actor) => [new IssueDocument($a->documentId, $a->expectedVersion + 1, $a->payable, $a->previewDigest, $a->paymentMethod), $actor]],
-    'jiný doklad' => [fn (IssueDocument $a, Actor $actor, $company) => [new IssueDocument(DocumentDrafts::create($company), $a->expectedVersion, $a->payable, $a->previewDigest, $a->paymentMethod), $actor]],
+    'jiný otisk rozpisu' => [fn (IssueDocument $a, Actor $actor) => [IssueDocument::direct($a->documentId, $a->expectedVersion, $a->payable, hash('sha256', 'jiný rozpis'), $a->paymentMethod), $actor]],
+    'jiná částka k úhradě' => [fn (IssueDocument $a, Actor $actor) => [IssueDocument::direct($a->documentId, $a->expectedVersion, $a->payable + 1, $a->previewDigest, $a->paymentMethod), $actor]],
+    'jiná verze konceptu' => [fn (IssueDocument $a, Actor $actor) => [IssueDocument::direct($a->documentId, $a->expectedVersion + 1, $a->payable, $a->previewDigest, $a->paymentMethod), $actor]],
+    'jiný doklad' => [fn (IssueDocument $a, Actor $actor, $company) => [IssueDocument::direct(DocumentDrafts::create($company), $a->expectedVersion, $a->payable, $a->previewDigest, $a->paymentMethod), $actor]],
     'jiná firma' => [fn (IssueDocument $a, Actor $actor) => [$a, Actor::tradesman((string) Str::uuid7(), (string) $actor->id)]],
 ]);

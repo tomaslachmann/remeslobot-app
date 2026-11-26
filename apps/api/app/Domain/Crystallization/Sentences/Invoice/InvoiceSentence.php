@@ -16,7 +16,7 @@ use App\Domain\Crystallization\Values\Number\NumberValue;
  * Faktura (CONTEXT: Faktura): komu a řádky s položkou (z ceníku i volnou), množstvím, jednotkou
  * a řečenou cenou. Zakázka slot není, určí ji návrh.
  *
- * TODO(#1160): návrh faktury (zakázka jako u termínu: jediná otevřená, jinak otázka) až s vystavením
+ * TODO(#51): návrh faktury (zakázka jako u termínu: jediná otevřená, jinak otázka) až s vystavením
  * dokladu; do té doby hotový blok faktury návrh nemá. Návrh ponese u řádků z ceníku položku a cenu náhledu
  * (`TotalsPreview::$listPrices`) a akce, která ho přijme, zapíše řádky do konceptu faktury (`ReviseInvoiceDraft`,
  * #1487). Pravidla převodu řádku náhledu na položku konceptu (`DraftLine`), která platila u vystavení z diktátu:

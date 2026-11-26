@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * vzniknout nemůže; hotovostní účet mít může i nemusí. Totéž hlídá CHECK `documents_cashless_bank_account_check`.
  *
  * Lhůta je vstup vystavení s výchozími 14 dny. Mez lhůty hlídá i CHECK `documents_due_date_check`.
- * TODO(#1160): Bára lhůtu navrhne podle starých faktur zákazníka nebo podle diktátu; dnes přijde jen vstupem akce.
+ * TODO(#1513): Bára lhůtu navrhne podle starých faktur zákazníka nebo podle diktátu; dnes přijde jen vstupem akce.
  */
 final readonly class PaymentTerms
 {

@@ -26,7 +26,7 @@ use App\Support\Json\CanonicalJson;
  * zprávu, kterou zařízení podepsalo při souhlasu; zvenku ji jinak předat nejde.
  *
  * Blok, který počítal starou cenou, akce neřeší: rozdíl má poznat akce, která blok přijímá
- * ({@see PriceListCheck}, #99), a zeptat se; TODO(#1160): dnes blok žádná akce nepřijímá. Koncept faktury drží
+ * ({@see PriceListCheck}, #99), a zeptat se; TODO(#51): dnes blok žádná akce nepřijímá. Koncept faktury drží
  * ceny, které řemeslník viděl, a změna ceníku je nemění (#1488). Jiné dopady na rozpracované nabídky a doklady
  * zakladatel nerozhodl, akce na ně nesahá.
  * TODO(#58): po povolení oblasti nerozhodnuto, proto bez `GrantReplacesSignature`.

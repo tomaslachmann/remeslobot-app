@@ -99,7 +99,7 @@ it('účet cizí firmy ani ID, které není UUID, doklad nedostane: 404 a nic se
     Issuing::bankAccount($company);
     $id = Issuing::draft($company, [Issuing::freeRow()]);
 
-    expect(fn () => Issuing::run($company, new IssueDocument($id, 2, 280000, str_repeat('0', 64), PaymentMethod::Cashless, bankAccountId: $account())))
+    expect(fn () => Issuing::run($company, IssueDocument::direct($id, 2, 280000, str_repeat('0', 64), PaymentMethod::Cashless, bankAccountId: $account())))
         ->toThrow(ModelNotFoundException::class)
         ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT);
 })->with([
@@ -113,10 +113,10 @@ it('bezhotovostní doklad bez účtu firmy se odmítne dřív, než se vezme č�
     $id = Issuing::draft($company, [Issuing::freeRow()]);
     $digest = Issuing::action($company, $id)->previewDigest;
 
-    $result = Issuing::run($company, new IssueDocument($id, 2, 280000, $digest, PaymentMethod::Cashless));
+    $result = Issuing::run($company, IssueDocument::direct($id, 2, 280000, $digest, PaymentMethod::Cashless));
 
     expect($result->rejectionCode('none'))->toBe('bank_account_required')
         ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT)
         ->and(DocumentDrafts::count($company, 'number_series'))->toBe(0)
-        ->and(Issuing::run($company, new IssueDocument($id, 2, 280000, $digest, PaymentMethod::Cash))->ok())->toBeTrue();
+        ->and(Issuing::run($company, IssueDocument::direct($id, 2, 280000, $digest, PaymentMethod::Cash))->ok())->toBeTrue();
 });

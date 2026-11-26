@@ -81,7 +81,9 @@ beforeEach(function () {
         return [explode("\n\nV tomto tahu", $text)[0], $error];
     };
     $this->propose = fn (array $input): array => ($this->call)(ProposeBankAccountTool::NAME, $input);
-    $this->cards = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' in (?, ?)", [AddBankAccountCommand::NAME, SetDefaultBankAccountCommand::NAME])->orderBy('created_at')->get()
+    $this->cards = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' in (?, ?)", [AddBankAccountCommand::NAME, SetDefaultBankAccountCommand::NAME])
+        // Karty vznikají ve stejném čase, `created_at` pořadí neurčí: stažená první, pak přidání před změnou výchozího.
+        ->orderBy('created_at')->orderByRaw('(status = ?) desc', ['withdrawn'])->orderByRaw("payload->'command'->>'type'")->get()
         ->map(fn (object $card) => ['id' => $card->id, 'outcome' => $card->outcome, 'payload' => json_decode($card->payload, true), 'hash' => $card->payload_hash])->all());
     $this->accounts = fn (): array => CompanyContext::run($this->scene->company->id, fn () => BankAccount::query()->orderBy('iban')->get()
         ->map(fn (BankAccount $account) => [$account->snapshot()['number'], $account->iban, $account->is_default])->all());

@@ -70,9 +70,10 @@ final readonly class InvoiceCards
     /** Částka karty `$proposalId` s daní, jak ji karta ukazuje; `null`, když ji říct nejde. */
     private static function amount(string $proposalId): ?string
     {
-        $input = data_get(Proposal::query()->find($proposalId)?->payload, 'command.input');
-        $payable = is_array($input) ? ($input['payable'] ?? null) : null;
-        $preview = is_array($input) ? ($input['preview'] ?? null) : null;
+        // Vstup uložené karty, ne argumenty modelu.
+        $card = Proposal::query()->find($proposalId)?->payload;
+        $payable = data_get($card, 'command.input.payable');
+        $preview = data_get($card, 'command.input.preview');
         if (! is_int($payable) || ! is_array($preview)) {
             return null;
         }

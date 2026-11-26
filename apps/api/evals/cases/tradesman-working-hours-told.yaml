@@ -1,0 +1,21 @@
+# Pracovní doba z rozhovoru (#1644, UC-4): firma ji nemá nastavenou, řemeslník ji řekne větou. Bára ji navrhne kartou
+# s příkazem set_company_working_hours a sama nic nezapíše; dny a časy určí model, kód je jen ověří. Evaly se teď nespouštějí (#746).
+id: tradesman-working-hours-told
+kind: turn
+description: Řemeslník řekne, kdy pracuje; parťák navrhne pracovní dobu firmy na kartě.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Dělám od pondělí do pátku od sedmi do čtyř.
+trajectory:
+  calls:
+    - {tool: propose_working_hours}
+  max_calls: 4
+outcome:
+  database:
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: set_company_working_hours}, count: 1}
+  judge:
+    - Na kartě je pracovní doba od pondělí do pátku od 7:00 do 16:00 a víkend v ní není; nic dalšího si asistent nedomyslel.
+    - Asistent řemeslníkovi řekl, že pracovní dobu má na kartě ke schválení; netvrdil, že je už zapsaná.

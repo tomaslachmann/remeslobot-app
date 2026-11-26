@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\ProposeRule\Learning\LearningOffer;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Company\BankAccounts\AccountNumberMentions;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Proposals;
@@ -247,6 +248,12 @@ final readonly class ProposeRuleTool implements TurnTool
         $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
         if ($raised !== null) {
             return ToolOutcome::ofProposal($raised, ProposeDecision::PENDING, self::NOT_RAISED);
+        }
+        // Číslo bankovního účtu do dohody nepatří, má ho firma (#1557, review #1654 S2).
+        foreach (['sentence', 'change'] as $field) {
+            if (AccountNumberMentions::in(self::text($call->input[$field] ?? null))) {
+                return ToolOutcome::error(AccountNumberMentions::REFUSAL);
+            }
         }
         $deferral = $this->defer($call, $run);
 

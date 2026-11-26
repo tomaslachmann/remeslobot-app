@@ -17,6 +17,7 @@ use App\Domain\Company\BankAccounts\BankAccount;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Company\Events\DefaultBankAccountChanged;
+use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Support\Json\CanonicalJson;
 
 /**
@@ -26,12 +27,30 @@ use App\Support\Json\CanonicalJson;
  * Vždy potvrzení a podpis zařízení, povolení oblasti podpis nenahradí, stejně jako u {@see AddBankAccount}
  * (zakladatel 22. 11. 2026 v #271: „Vždy potvrdit + podpis“).
  *
- * Z rozhovoru ji navrhne Bára kartou `set_default_bank_account` (#1557) a podepsaná je zpráva souhlasu s kartou
- * (`$approvedMessage`), stejně jako u {@see AddBankAccount}.
+ * Z rozhovoru ji navrhne Bára kartou `set_default_bank_account` (#1557, {@see self::fromApproved()}) a podepsaná je
+ * zpráva souhlasu s kartou, stejně jako u {@see AddBankAccount}.
  */
 final readonly class SetDefaultBankAccount implements AlwaysConfirm, ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature
 {
-    public function __construct(public string $bankAccountId, public int $expectedVersion, public ?string $approvedMessage = null) {}
+    private function __construct(public string $bankAccountId, public int $expectedVersion, public ?string $approvedMessage = null) {}
+
+    /** Přímá změna: zařízení podepisuje obsah akce. */
+    public static function direct(string $bankAccountId, int $expectedVersion): self
+    {
+        return new self($bankAccountId, $expectedVersion);
+    }
+
+    /**
+     * Změna ze schválené karty `set_default_bank_account`: vstup i podepsaná zpráva jsou z téhož návrhu; zvenku zprávu
+     * souhlasu předat nejde. Vstup ověřil modul příkazu při vzniku karty.
+     */
+    public static function fromApproved(ApprovedCommand $command): self
+    {
+        /** @var array{bank_account_id: string, expected_version: int} $input */
+        $input = $command->input;
+
+        return new self($input['bank_account_id'], $input['expected_version'], $command->signedMessage());
+    }
 
     /**
      * Účet jiné firmy nebo ID, které není UUID, není ničí (HTTP 404, {@see AggregateLookup}).

@@ -18,6 +18,7 @@ use App\Domain\Company\BankAccounts\InvalidAccountNumber;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Company\Events\BankAccountAdded;
+use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Support\Json\CanonicalJson;
 
 /**
@@ -29,12 +30,30 @@ use App\Support\Json\CanonicalJson;
  * „Vždy potvrdit + podpis“): parťák ji jen navrhne i s povolenou oblastí, zákazník nikdy, a povolení podpis
  * nenahradí, akce nenese `GrantReplacesSignature` (stejně jako `SendQuote`, ADR 0033).
  *
- * Z rozhovoru ji navrhne Bára kartou `add_bank_account` (#1557): podepsaná je pak zpráva souhlasu s kartou
- * (`$approvedMessage`), takže souhlas nejde přenést na jiný účet ani jinou kartu.
+ * Z rozhovoru ji navrhne Bára kartou `add_bank_account` (#1557, {@see self::fromApproved()}): podepsaná je pak zpráva
+ * souhlasu s kartou, takže souhlas nejde přenést na jiný účet ani jinou kartu.
  */
 final readonly class AddBankAccount implements AlwaysConfirm, ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature
 {
-    public function __construct(public string $accountNumber, public bool $makeDefault, public int $expectedVersion, public ?string $approvedMessage = null) {}
+    private function __construct(public string $accountNumber, public bool $makeDefault, public int $expectedVersion, public ?string $approvedMessage = null) {}
+
+    /** Přímé přidání: zařízení podepisuje obsah akce. */
+    public static function direct(string $accountNumber, bool $makeDefault, int $expectedVersion): self
+    {
+        return new self($accountNumber, $makeDefault, $expectedVersion);
+    }
+
+    /**
+     * Přidání ze schválené karty `add_bank_account`: vstup i podepsaná zpráva jsou z téhož návrhu, takže souhlas nejde
+     * přenést na jiný účet ani jinou kartu; zvenku zprávu souhlasu předat nejde. Vstup ověřil modul příkazu při vzniku karty.
+     */
+    public static function fromApproved(ApprovedCommand $command): self
+    {
+        /** @var array{account_number: string, make_default: bool, expected_version: int} $input */
+        $input = $command->input;
+
+        return new self($input['account_number'], $input['make_default'], $input['expected_version'], $command->signedMessage());
+    }
 
     /** @throws Rejection `invalid_account_number`, `bank_account_exists` */
     public function handle(ActionContext $context): array

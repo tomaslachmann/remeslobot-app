@@ -6,6 +6,7 @@ use App\Domain\Assistant\Tools\BankAccounts\BankAccountsTool;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\ProposeBankAccount\ProposeBankAccountTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
+use App\Domain\Company\BankAccounts\AccountNumberMentions;
 use App\Domain\Company\BankAccounts\BankAccount;
 use App\Domain\Company\BankAccounts\CzechAccountNumber;
 use App\Domain\Company\BankAccounts\InvalidAccountNumber;
@@ -38,15 +39,20 @@ use Tests\Support\Signatures\DeviceKey;
  * |---|---|
  * | „účet mám 2000145399/0800“, firma bez účtu | karta s podpisem „Přidat účet … jako výchozí?“ s IBAN; nic se nezapíše, ani s povolenou oblastí |
  * | řemeslník kartu schválí s podpisem | účet je výchozí s IBAN, porada ví o jednom výchozím účtu |
- * | souhlas bez podpisu | nic se nezapíše |
+ * | první účet s `make_default: false` | karta i zápis jako výchozí (první účet je výchozí vždy) |
+ * | souhlas bez podpisu (i s povolenou oblastí), u přidání i změny výchozího | nic se nezapíše |
+ * | řečený český IBAN | karta s číslem účtu i IBAN jako u čísla |
+ * | IBAN jiné země | karta nevznikne, důvod `foreign_account` |
  * | neplatné číslo | karta nevznikne, Bára dostane důvod `invalid_account_number` a má se zeptat znovu |
  * | účet už firma má, není výchozí | karta nevznikne, Bára má nabídnout výchozí; s `make_default` karta „Nastavit … jako výchozí?“ |
  * | účet už firma má a je výchozí | karta nevznikne, není co měnit |
  * | firma má výchozí, řemeslník neřekl, jestli nový má být výchozí | karta nevznikne, Bára se zeptá |
  * | druhý účet jen přidat | karta „Výchozí zůstane …“, po souhlasu má firma dva účty a výchozí původní |
- * | mezitím jiná změna firmy | souhlas skončí konfliktem verze, nic se nezapíše |
+ * | dva účty v jedné větě (dvě volání) | druhá karta nahradí první; Bára dostane, že na kartě je jen jeden účet a na druhý se má zeptat |
+ * | mezitím jiná změna firmy, u přidání i změny výchozího | souhlas skončí konfliktem verze, nic se nezapíše |
+ * | karta přidání výchozího a karta změny výchozího schválené po sobě | první projde, druhá skončí konfliktem verze; výchozí je právě jeden |
  * | „jaký mám účet?“ | `list_bank_accounts`: čísla, IBAN a výchozí; bez účtů věta, že firma účet nemá |
- * | Bára si chce zapamatovat číslo účtu | paměť nevznikne, Bára dostane, že účet je ve firmě |
+ * | Bára si chce zapamatovat číslo účtu nebo IBAN (i jako dohodu) | paměť nevznikne, Bára dostane, kde účty jsou; „faktury číslujeme 123/2025“ se uloží |
  * | zákaznický tah | nástroje nejsou (ToolCatalogTest) |
  */
 
@@ -59,6 +65,8 @@ const FIRST_IBAN = 'CZ7908000000002000145399';
 const SECOND_ACCOUNT = '123/0600';
 
 const SECOND_IBAN = 'CZ9106000000000000000123';
+
+const THIRD_ACCOUNT = '19-2000145399/0800';
 
 beforeEach(function () {
     TradesmanTurns::install();
@@ -119,12 +127,42 @@ it('po souhlasu s podpisem je účet výchozí a porada ví, že firma účet m�
         ->and([$known['bank_accounts'], $known['default_bank_account']])->toBe([1, true]);
 });
 
-it('souhlas bez podpisu účet nepřidá', function () {
-    ($this->propose)(['account_number' => FIRST_ACCOUNT]);
+it('první účet s „jen přidat“ je stejně výchozí', function () {
+    ($this->propose)(['account_number' => FIRST_ACCOUNT, 'make_default' => false]);
+    [$card] = ($this->cards)();
+    ($this->approve)();
 
+    expect($card['payload']['command']['input']['make_default'])->toBeTrue()
+        ->and($card['payload']['text'])->toEndWith('jako výchozí? Zákazníci na něj budou platit na dalších dokladech.')
+        ->and(($this->accounts)())->toBe([[FIRST_ACCOUNT, FIRST_IBAN, true]]);
+});
+
+it('souhlas bez podpisu nic nezapíše, ani s povolenou oblastí: přidání ani změna výchozího', function (bool $existing, bool $granted) {
+    GrantedAreas::install($granted);
+    if ($existing) {
+        ($this->seed)(SECOND_ACCOUNT, true);
+        ($this->seed)(FIRST_ACCOUNT, false);
+    }
+    $before = ($this->accounts)();
+
+    ($this->propose)(['account_number' => FIRST_ACCOUNT, 'make_default' => true]);
     ($this->approve)(false);
 
-    expect(($this->accounts)())->toBe([]);
+    expect(($this->accounts)())->toBe($before)
+        ->and(($this->cards)()[0]['payload']['command']['type'])->toBe($existing ? SetDefaultBankAccountCommand::NAME : AddBankAccountCommand::NAME);
+})->with(['přidání' => [false], 'změna výchozího' => [true]])->with(['bez povolení' => [false], 's povolenou oblastí' => [true]]);
+
+it('řečený český IBAN dá kartu s číslem i IBAN, cizí IBAN kartu nezaloží', function () {
+    $czech = ($this->propose)(['account_number' => 'CZ79 0800 0000 0020 0014 5399']);
+    [$card] = ($this->cards)();
+    $foreign = ($this->propose)(['account_number' => 'DE89 3704 0044 0532 0130 00']);
+
+    expect($czech)->toBe([ProposeDecision::PENDING, false])
+        ->and($card['payload']['text'])->toBe('Přidat účet 2000145399/0800 (IBAN CZ79 0800 0000 0020 0014 5399) jako výchozí? Zákazníci na něj budou platit na dalších dokladech.')
+        ->and($card['payload']['command']['input']['account_number'])->toBe(FIRST_ACCOUNT)
+        ->and($foreign[1])->toBeTrue()
+        ->and($foreign[0])->toStartWith(ProposeBankAccountTool::NOT_PROPOSED.'Účet v jiné zemi')
+        ->and(count(($this->cards)()))->toBe(1);
 });
 
 it('neplatné číslo kartu nezaloží a Bára ví proč', function () {
@@ -169,24 +207,44 @@ it('druhý účet: bez řečeného výchozího se Bára zeptá, „jen přidat�
         ->and(($this->accounts)())->toBe([[FIRST_ACCOUNT, FIRST_IBAN, false], [SECOND_ACCOUNT, SECOND_IBAN, true]]);
 });
 
-it('druhý návrh, než řemeslník rozhodne, starou kartu nahradí', function () {
+it('dva účty po sobě: druhá karta nahradí první a Bára ví, na který se zeptat', function () {
     ($this->propose)(['account_number' => SECOND_ACCOUNT]);
 
     $result = ($this->propose)(['account_number' => FIRST_ACCOUNT]);
 
-    expect($result)->toBe([ProposeDecision::PENDING.' '.CommandCards::REPLACED, false])
+    expect($result)->toBe([ProposeDecision::PENDING.' '.CommandCards::REPLACED.' '.sprintf(ProposeBankAccountTool::REPLACED_ACCOUNT, FIRST_ACCOUNT, SECOND_ACCOUNT), false])
         ->and(array_map(fn (array $card) => [$card['payload']['command']['input']['account_number'], $card['outcome']], ($this->cards)()))
         ->toBe([[SECOND_ACCOUNT, SettlementOutcome::Withdrawn->value], [FIRST_ACCOUNT, null]]);
 });
 
-it('karta, kterou předběhla jiná změna firmy, po souhlasu nic nezapíše', function () {
-    ($this->propose)(['account_number' => FIRST_ACCOUNT]);
+it('karta, kterou předběhla jiná změna firmy, po souhlasu nic nezapíše: přidání ani změna výchozího', function (bool $existing) {
+    if ($existing) {
+        ($this->seed)(SECOND_ACCOUNT, true);
+        ($this->seed)(FIRST_ACCOUNT, false);
+    }
+    $before = ($this->accounts)();
+    ($this->propose)(['account_number' => FIRST_ACCOUNT, 'make_default' => true]);
     DB::connection(Connections::OWNER)->table('companies')->where('id', $this->scene->company->id)->update(['address_city' => 'Brno', 'version' => DB::raw('version + 1')]);
 
     ($this->approve)();
 
-    expect(($this->accounts)())->toBe([])
+    expect(($this->accounts)())->toBe($before)
         ->and(($this->cards)()[0]['outcome'])->toBe(SettlementOutcome::Failed->value);
+})->with(['přidání' => [false], 'změna výchozího' => [true]]);
+
+it('přidání výchozího a změna výchozího schválené po sobě: druhá skončí konfliktem, výchozí je jeden', function () {
+    ($this->seed)(SECOND_ACCOUNT, true);
+    ($this->seed)(FIRST_ACCOUNT, false);
+    ($this->propose)(['account_number' => THIRD_ACCOUNT, 'make_default' => true]);
+    ($this->propose)(['account_number' => FIRST_ACCOUNT, 'make_default' => true]);
+
+    ($this->approve)();
+    ($this->approve)();
+    $defaults = array_values(array_filter(($this->accounts)(), fn (array $account) => $account[2]));
+
+    expect(array_map(fn (array $card) => [$card['payload']['command']['type'], $card['outcome']], ($this->cards)()))
+        ->toBe([[AddBankAccountCommand::NAME, 'approved'], [SetDefaultBankAccountCommand::NAME, SettlementOutcome::Failed->value]])
+        ->and(array_column($defaults, 0))->toBe([THIRD_ACCOUNT]);
 });
 
 it('„jaký mám účet?“: účty s IBAN a výchozím, bez účtů věta, že firma žádný nemá', function () {
@@ -201,13 +259,14 @@ it('„jaký mám účet?“: účty s IBAN a výchozím, bez účtů věta, že
         ->and($listed)->toContain('"accounts":[{"number":"2000145399/0800","iban":"'.FIRST_IBAN.'","default":true},{"number":"123/0600","iban":"'.SECOND_IBAN.'","default":false}]');
 });
 
-it('číslo účtu Bára do paměti nezapíše a rozměr s lomítkem ano', function () {
+it('číslo účtu Bára do paměti nezapíše, ani jako dohodu, a číslování faktur ano', function () {
     $input = ['subject' => 'tradesman', 'kind' => 'fact', 'affects_customer_or_money' => false, 'about_money' => false];
 
-    $account = ($this->call)(RememberTool::NAME, [...$input, 'text' => 'Platí se mu na 2000145399/0800.'], 'Pamatuj si můj účet.');
+    $account = ($this->call)(RememberTool::NAME, [...$input, 'text' => 'Platí se mu na 2000145399 / 0800.'], 'Pamatuj si můj účet.');
     $iban = ($this->call)(RememberTool::NAME, [...$input, 'text' => 'IBAN má CZ79 0800 0000 0020 0014 5399.'], 'Pamatuj si můj IBAN.');
-    $size = ($this->call)(RememberTool::NAME, [...$input, 'text' => 'Dlaždice 1100/2000 bere jen od Siko.'], 'Pamatuj si to.');
+    $agreement = ($this->call)(RememberTool::NAME, [...$input, 'affects_customer_or_money' => true, 'text' => 'Zákazníci mají platit na 2000145399/0800.'], 'Ať mi platí na můj účet.');
+    $invoices = ($this->call)(RememberTool::NAME, [...$input, 'text' => 'Faktury číslujeme 123/2025.'], 'Pamatuj si to.');
 
-    expect([$account, $iban])->each->toBe([RememberTool::BANK_ACCOUNT, true])
-        ->and($size[1])->toBeFalse();
+    expect([$account, $iban, $agreement])->each->toBe([AccountNumberMentions::REFUSAL, true])
+        ->and($invoices[1])->toBeFalse();
 });

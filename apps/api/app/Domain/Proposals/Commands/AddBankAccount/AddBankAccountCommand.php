@@ -44,7 +44,7 @@ final readonly class AddBankAccountCommand implements ComposesText, LabelsKind
         return ['expected_version' => $version, 'account_number' => CzechAccountNumber::parse($accountNumber)->formatted(), 'make_default' => $makeDefault];
     }
 
-    /** Účet na kartě a pro Báru: „2000145399/0800 (IBAN CZ65 0800 0000 0020 0014 5399)“. */
+    /** Účet na kartě a pro Báru: „2000145399/0800 (IBAN CZ79 0800 0000 0020 0014 5399)“. */
     public static function shown(string $number, string $iban): string
     {
         return sprintf('%s (IBAN %s)', $number, trim(chunk_split($iban, 4, ' ')));
@@ -61,7 +61,7 @@ final readonly class AddBankAccountCommand implements ComposesText, LabelsKind
     }
 
     /**
-     * „Přidat účet 2000145399/0800 (IBAN CZ65 …) jako výchozí? Zákazníci na něj budou platit na dalších dokladech.“
+     * „Přidat účet 2000145399/0800 (IBAN CZ79 …) jako výchozí? Zákazníci na něj budou platit na dalších dokladech.“
      * Bez výchozího: „Přidat účet …? Výchozí zůstane 19-123457/0100.“ První účet firmy je výchozí vždy.
      */
     public function text(array $input): ?string
@@ -100,11 +100,7 @@ final readonly class AddBankAccountCommand implements ComposesText, LabelsKind
 
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
-        /** @var array{expected_version: int, account_number: string, make_default: bool} $input */
-        $input = $command->input;
-        $action = new AddBankAccount($input['account_number'], $input['make_default'], $input['expected_version'], $command->signedMessage());
-
-        return $this->actions->run($actor, $action, $command->idempotencyKey, $command->signature);
+        return $this->actions->run($actor, AddBankAccount::fromApproved($command), $command->idempotencyKey, $command->signature);
     }
 
     /**

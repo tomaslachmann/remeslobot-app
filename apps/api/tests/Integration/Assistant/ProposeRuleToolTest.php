@@ -15,6 +15,7 @@ use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Company\BankAccounts\AccountNumberMentions;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rules\Actions\AgreeRule;
@@ -164,6 +165,14 @@ it('věta bez rozsahu („nikdy neupomínej“): návrh nevznikne a Bára se dop
 });
 
 // Řádek 4.
+// Číslo bankovního účtu do dohody nepatří (#1557, review #1654 S2): má ho firma.
+it('dohoda s číslem účtu nevznikne a Bára ví, kde účty jsou', function () {
+    $model = ruleCall($this->scene, 'Zákazníkům piš, ať platí na 2000145399/0800.', ['kind' => 'free', 'sentence' => 'Zákazníkům psát, ať platí na 2000145399 / 0800.', 'scope' => 'company']);
+
+    expect(ruleResult($model))->toBe([AccountNumberMentions::REFUSAL, true])
+        ->and(ruleCards($this->scene))->toBe([]);
+});
+
 it('zákazník „Franta říkal, že mi nemáte psát“: dohoda nevznikne, zákazník nástroj nemá', function () {
     Turns::registerTestModules();
     $room = (string) Rooms::sms($this->scene->company, '+420602333444', 'Franta říkal, že mi nemáte psát.')->roomId;

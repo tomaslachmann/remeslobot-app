@@ -45,7 +45,7 @@ final readonly class SetDefaultBankAccountCommand implements ComposesText, Label
         return 'změnu výchozího bankovního účtu';
     }
 
-    /** „Nastavit účet 2000145399/0800 (IBAN CZ65 …) jako výchozí? Zákazníci na něj budou platit na dalších dokladech místo na 19-123457/0100.“ */
+    /** „Nastavit účet 2000145399/0800 (IBAN CZ79 …) jako výchozí? Zákazníci na něj budou platit na dalších dokladech místo na 19-123457/0100.“ */
     public function text(array $input): ?string
     {
         try {
@@ -82,11 +82,7 @@ final readonly class SetDefaultBankAccountCommand implements ComposesText, Label
 
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
-        /** @var array{expected_version: int, bank_account_id: string} $input */
-        $input = $command->input;
-        $action = new SetDefaultBankAccount($input['bank_account_id'], $input['expected_version'], $command->signedMessage());
-
-        return $this->actions->run($actor, $action, $command->idempotencyKey, $command->signature);
+        return $this->actions->run($actor, SetDefaultBankAccount::fromApproved($command), $command->idempotencyKey, $command->signature);
     }
 
     /**

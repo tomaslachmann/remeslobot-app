@@ -72,7 +72,7 @@ it('první účet je výchozí, IBAN se dopočítá a událost čísla účtu ne
     $owner = accountOwner($company);
     $version = companyVersion($company);
 
-    $result = bankRun($owner, new AddBankAccount(ACCOUNT, false, $version));
+    $result = bankRun($owner, AddBankAccount::direct(ACCOUNT, false, $version));
 
     expect($result->ok())->toBeTrue($result->reason ?? '')
         ->and($result->data)->toMatchArray(['version' => $version + 1, 'default' => true])
@@ -85,21 +85,21 @@ it('první účet je výchozí, IBAN se dopočítá a událost čísla účtu ne
 it('další účet výchozí není, s volbou výchozího převezme výchozí a výchozí je vždy jen jeden', function () {
     $company = Companies::create('Hájek');
     $owner = accountOwner($company);
-    bankRun($owner, new AddBankAccount(ACCOUNT, false, companyVersion($company)));
-    $second = bankRun($owner, new AddBankAccount(OTHER_ACCOUNT, false, companyVersion($company)));
+    bankRun($owner, AddBankAccount::direct(ACCOUNT, false, companyVersion($company)));
+    $second = bankRun($owner, AddBankAccount::direct(OTHER_ACCOUNT, false, companyVersion($company)));
 
     expect($second->data['default'])->toBeFalse()
         ->and(array_column(CompanyActions::events($company, 'company.bank_account_added'), 'payload')[1])->toEqual(['version' => companyVersion($company), 'bank_account_id' => $second->data['bank_account_id'], 'default' => false])
         ->and(array_column(storedAccounts($company), 'is_default', 'iban'))->toBe([ACCOUNT_IBAN => true, 'CZ9106000000000000000123' => false]);
 
-    expect(bankRun($owner, new AddBankAccount('2000145399/0800', true, companyVersion($company)))->data['default'])->toBeTrue()
+    expect(bankRun($owner, AddBankAccount::direct('2000145399/0800', true, companyVersion($company)))->data['default'])->toBeTrue()
         ->and(array_column(storedAccounts($company), 'is_default', 'iban'))->toBe([ACCOUNT_IBAN => false, 'CZ7908000000002000145399' => true, 'CZ9106000000000000000123' => false]);
 });
 
 it('týž účet jiným zápisem, neplatné číslo, člen bez vlastnictví i stará verze se odmítnou a nic nezapíšou', function (Closure $run, Outcome $outcome, ?string $code) {
     $company = Companies::create('Hájek');
     $owner = accountOwner($company);
-    bankRun($owner, new AddBankAccount(ACCOUNT, false, companyVersion($company)));
+    bankRun($owner, AddBankAccount::direct(ACCOUNT, false, companyVersion($company)));
     $version = companyVersion($company);
 
     $result = $run($company, $owner, $version);
@@ -109,35 +109,35 @@ it('týž účet jiným zápisem, neplatné číslo, člen bez vlastnictví i st
         ->and(storedAccounts($company))->toHaveCount(1)
         ->and(companyVersion($company))->toBe($version);
 })->with([
-    'týž účet s nulami zleva' => [fn (Company $c, Actor $o, int $v) => bankRun($o, new AddBankAccount('000019-2000145399/0800', true, $v)), Outcome::Rejected, 'bank_account_exists'],
-    'neplatné číslo účtu' => [fn (Company $c, Actor $o, int $v) => bankRun($o, new AddBankAccount('2000145398/0800', false, $v)), Outcome::Rejected, 'invalid_account_number'],
-    'člen, který není vlastník' => [fn (Company $c, Actor $o, int $v) => bankRun(accountOwner($c, 'member'), new AddBankAccount(OTHER_ACCOUNT, false, $v)), Outcome::Rejected, 'owner_required'],
-    'stará verze firmy' => [fn (Company $c, Actor $o, int $v) => bankRun($o, new AddBankAccount(OTHER_ACCOUNT, false, $v - 1)), Outcome::Conflict, null],
+    'týž účet s nulami zleva' => [fn (Company $c, Actor $o, int $v) => bankRun($o, AddBankAccount::direct('000019-2000145399/0800', true, $v)), Outcome::Rejected, 'bank_account_exists'],
+    'neplatné číslo účtu' => [fn (Company $c, Actor $o, int $v) => bankRun($o, AddBankAccount::direct('2000145398/0800', false, $v)), Outcome::Rejected, 'invalid_account_number'],
+    'člen, který není vlastník' => [fn (Company $c, Actor $o, int $v) => bankRun(accountOwner($c, 'member'), AddBankAccount::direct(OTHER_ACCOUNT, false, $v)), Outcome::Rejected, 'owner_required'],
+    'stará verze firmy' => [fn (Company $c, Actor $o, int $v) => bankRun($o, AddBankAccount::direct(OTHER_ACCOUNT, false, $v - 1)), Outcome::Conflict, null],
 ]);
 
 it('výchozí účet jde přepnout, stejné přepnutí nic nezmění a účet jiné firmy firma nemá', function () {
     [$company, $other] = Companies::two();
     $owner = accountOwner($company);
-    bankRun($owner, new AddBankAccount(ACCOUNT, false, companyVersion($company)));
-    $added = bankRun($owner, new AddBankAccount(OTHER_ACCOUNT, false, companyVersion($company)))->data['bank_account_id'];
-    $foreign = bankRun(accountOwner($other), new AddBankAccount(ACCOUNT, false, companyVersion($other)))->data['bank_account_id'];
+    bankRun($owner, AddBankAccount::direct(ACCOUNT, false, companyVersion($company)));
+    $added = bankRun($owner, AddBankAccount::direct(OTHER_ACCOUNT, false, companyVersion($company)))->data['bank_account_id'];
+    $foreign = bankRun(accountOwner($other), AddBankAccount::direct(ACCOUNT, false, companyVersion($other)))->data['bank_account_id'];
     $version = companyVersion($company);
 
-    expect(bankRun($owner, new SetDefaultBankAccount($added, $version))->data)->toBe(['version' => $version + 1])
+    expect(bankRun($owner, SetDefaultBankAccount::direct($added, $version))->data)->toBe(['version' => $version + 1])
         ->and(array_column(storedAccounts($company), 'is_default', 'iban'))->toBe([ACCOUNT_IBAN => false, 'CZ9106000000000000000123' => true])
-        ->and(bankRun($owner, new SetDefaultBankAccount($added, $version + 1))->data)->toBe(['version' => $version + 1])
+        ->and(bankRun($owner, SetDefaultBankAccount::direct($added, $version + 1))->data)->toBe(['version' => $version + 1])
         ->and(CompanyActions::events($company, 'company.default_bank_account'))->toEqual([
             ['type' => 'company.default_bank_account_changed', 'aggregate_id' => $company->id, 'payload' => ['version' => $version + 1, 'bank_account_id' => $added]],
         ])
-        ->and(fn () => bankRun($owner, new SetDefaultBankAccount($foreign, $version + 1)))->toThrow(ModelNotFoundException::class)
-        ->and(fn () => bankRun($owner, new SetDefaultBankAccount('není-uuid', $version + 1)))->toThrow(ModelNotFoundException::class);
+        ->and(fn () => bankRun($owner, SetDefaultBankAccount::direct($foreign, $version + 1)))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => bankRun($owner, SetDefaultBankAccount::direct('není-uuid', $version + 1)))->toThrow(ModelNotFoundException::class);
 });
 
 it('přepnutí výchozího členem bez vlastnictví i se starou verzí se odmítne, i na účet, který už výchozí je', function (Closure $run, Outcome $outcome, ?string $code) {
     $company = Companies::create('Hájek');
     $owner = accountOwner($company);
-    $default = bankRun($owner, new AddBankAccount(ACCOUNT, false, companyVersion($company)))->data['bank_account_id'];
-    $other = bankRun($owner, new AddBankAccount(OTHER_ACCOUNT, false, companyVersion($company)))->data['bank_account_id'];
+    $default = bankRun($owner, AddBankAccount::direct(ACCOUNT, false, companyVersion($company)))->data['bank_account_id'];
+    $other = bankRun($owner, AddBankAccount::direct(OTHER_ACCOUNT, false, companyVersion($company)))->data['bank_account_id'];
     $version = companyVersion($company);
 
     $result = $run($company, $owner, $version, $default, $other);
@@ -148,14 +148,14 @@ it('přepnutí výchozího členem bez vlastnictví i se starou verzí se odmít
         ->and(companyVersion($company))->toBe($version)
         ->and(CompanyActions::events($company, 'company.default_bank_account'))->toBe([]);
 })->with([
-    'člen, který není vlastník' => [fn (Company $c, Actor $o, int $v, string $d, string $x) => bankRun(accountOwner($c, 'member'), new SetDefaultBankAccount($x, $v)), Outcome::Rejected, 'owner_required'],
-    'stará verze firmy' => [fn (Company $c, Actor $o, int $v, string $d, string $x) => bankRun($o, new SetDefaultBankAccount($x, $v - 1)), Outcome::Conflict, null],
-    'stará verze na účet, který už výchozí je' => [fn (Company $c, Actor $o, int $v, string $d, string $x) => bankRun($o, new SetDefaultBankAccount($d, $v - 1)), Outcome::Conflict, null],
+    'člen, který není vlastník' => [fn (Company $c, Actor $o, int $v, string $d, string $x) => bankRun(accountOwner($c, 'member'), SetDefaultBankAccount::direct($x, $v)), Outcome::Rejected, 'owner_required'],
+    'stará verze firmy' => [fn (Company $c, Actor $o, int $v, string $d, string $x) => bankRun($o, SetDefaultBankAccount::direct($x, $v - 1)), Outcome::Conflict, null],
+    'stará verze na účet, který už výchozí je' => [fn (Company $c, Actor $o, int $v, string $d, string $x) => bankRun($o, SetDefaultBankAccount::direct($d, $v - 1)), Outcome::Conflict, null],
 ]);
 
 it('databáze odmítne druhý výchozí účet a IBAN, který k číslu nepatří', function (string $sql, string $constraint) {
     $company = Companies::create('Hájek');
-    bankRun(accountOwner($company), new AddBankAccount(ACCOUNT, false, companyVersion($company)));
+    bankRun(accountOwner($company), AddBankAccount::direct(ACCOUNT, false, companyVersion($company)));
 
     expect(fn () => CompanyActions::run($company, new RunStatement($sql, [$company->id])))->toThrow(QueryException::class, $constraint);
 })->with([
@@ -168,7 +168,7 @@ it('databáze odmítne druhý výchozí účet a IBAN, který k číslu nepatř�
 it('výchozí účet jde do snapshotu dodavatele při vystavení, bez účtu je tam null', function () {
     $company = Companies::create('Hájek');
     $without = Issuing::issue($company, ['r1' => Issuing::freeRow()]);
-    bankRun(accountOwner($company), new AddBankAccount(ACCOUNT, false, companyVersion($company)));
+    bankRun(accountOwner($company), AddBankAccount::direct(ACCOUNT, false, companyVersion($company)));
     $with = Issuing::issue($company, ['r1' => Issuing::freeRow()]);
 
     expect([$without->ok(), $with->ok()])->toBe([true, true])
@@ -181,8 +181,8 @@ it('výchozí účet jde do snapshotu dodavatele při vystavení, bez účtu je 
 it('do snapshotu jde výchozí účet, ne první přidaný', function () {
     $company = Companies::create('Hájek');
     $owner = accountOwner($company);
-    bankRun($owner, new AddBankAccount(ACCOUNT, false, companyVersion($company)));
-    bankRun($owner, new AddBankAccount(OTHER_ACCOUNT, true, companyVersion($company)));
+    bankRun($owner, AddBankAccount::direct(ACCOUNT, false, companyVersion($company)));
+    bankRun($owner, AddBankAccount::direct(OTHER_ACCOUNT, true, companyVersion($company)));
 
     $issued = Issuing::issue($company, ['r1' => Issuing::freeRow()]);
 
@@ -193,12 +193,12 @@ it('do snapshotu jde výchozí účet, ne první přidaný', function () {
 it('bez platného podpisu zařízení účet nepřibude ani se nepřepne výchozí', function (?string $signature) {
     $company = Companies::create('Hájek');
     $owner = accountOwner($company);
-    $added = bankRun($owner, new AddBankAccount(ACCOUNT, false, companyVersion($company)))->data['bank_account_id'];
-    bankRun($owner, new AddBankAccount(OTHER_ACCOUNT, false, companyVersion($company)));
+    $added = bankRun($owner, AddBankAccount::direct(ACCOUNT, false, companyVersion($company)))->data['bank_account_id'];
+    bankRun($owner, AddBankAccount::direct(OTHER_ACCOUNT, false, companyVersion($company)));
     $version = companyVersion($company);
 
-    expect(bankRun($owner, new AddBankAccount('2000145399/0800', true, $version), $signature)->outcome)->toBe(Outcome::RejectedSignature)
-        ->and(bankRun($owner, new SetDefaultBankAccount($added, $version), $signature)->outcome)->toBe(Outcome::RejectedSignature)
+    expect(bankRun($owner, AddBankAccount::direct('2000145399/0800', true, $version), $signature)->outcome)->toBe(Outcome::RejectedSignature)
+        ->and(bankRun($owner, SetDefaultBankAccount::direct($added, $version), $signature)->outcome)->toBe(Outcome::RejectedSignature)
         ->and(array_column(storedAccounts($company), 'is_default', 'iban'))->toBe([ACCOUNT_IBAN => true, 'CZ9106000000000000000123' => false])
         ->and(companyVersion($company))->toBe($version);
 })->with(['bez podpisu' => [null], 'neplatný podpis' => ['forged']]);
@@ -208,14 +208,14 @@ it('platí jen podpis téhož účtu (IBAN), volby a verze firmy klíčem vlastn
     $owner = accountOwner($company);
     $key = DeviceKey::registeredFor((string) $owner->id);
     $version = companyVersion($company);
-    $add = fn (AddBankAccount $signed) => app(Actions::class)->run($owner, new AddBankAccount(ACCOUNT, false, $version), signature: $key->sign($signed->signedMessage($owner)));
+    $add = fn (AddBankAccount $signed) => app(Actions::class)->run($owner, AddBankAccount::direct(ACCOUNT, false, $version), signature: $key->sign($signed->signedMessage($owner)));
 
-    expect($add(new AddBankAccount(OTHER_ACCOUNT, false, $version))->outcome)->toBe(Outcome::RejectedSignature)
-        ->and($add(new AddBankAccount(ACCOUNT, true, $version))->outcome)->toBe(Outcome::RejectedSignature)
-        ->and($add(new AddBankAccount(ACCOUNT, false, $version + 1))->outcome)->toBe(Outcome::RejectedSignature)
+    expect($add(AddBankAccount::direct(OTHER_ACCOUNT, false, $version))->outcome)->toBe(Outcome::RejectedSignature)
+        ->and($add(AddBankAccount::direct(ACCOUNT, true, $version))->outcome)->toBe(Outcome::RejectedSignature)
+        ->and($add(AddBankAccount::direct(ACCOUNT, false, $version + 1))->outcome)->toBe(Outcome::RejectedSignature)
         ->and(storedAccounts($company))->toBe([])
         // Podpis váže IBAN, ne zápis: týž účet s nulami zleva je týž podpis.
-        ->and($add(new AddBankAccount('000019-2000145399/0800', false, $version))->outcome)->toBe(Outcome::Ok)
+        ->and($add(AddBankAccount::direct('000019-2000145399/0800', false, $version))->outcome)->toBe(Outcome::Ok)
         ->and(array_column(storedAccounts($company), 'iban'))->toBe([ACCOUNT_IBAN]);
 });
 
@@ -232,9 +232,9 @@ it('povolená oblast potvrzení ani podpis nevypne a parťák sám akci jen navr
             ->and($policy->decide(Actor::assistant($company->id), $type)->verdict)->toBe(Verdict::Reject, $type)
             ->and($policy->decide(Actor::customerLink($company->id, (string) $owner->id), $type)->verdict)->toBe(Verdict::Reject, $type);
     }
-    expect(new AddBankAccount(ACCOUNT, false, 1))->toBeInstanceOf(RequiresSignature::class)->not->toBeInstanceOf(GrantReplacesSignature::class)
-        ->and(new SetDefaultBankAccount('x', 1))->toBeInstanceOf(RequiresSignature::class)->not->toBeInstanceOf(GrantReplacesSignature::class)
+    expect(AddBankAccount::direct(ACCOUNT, false, 1))->toBeInstanceOf(RequiresSignature::class)->not->toBeInstanceOf(GrantReplacesSignature::class)
+        ->and(SetDefaultBankAccount::direct('x', 1))->toBeInstanceOf(RequiresSignature::class)->not->toBeInstanceOf(GrantReplacesSignature::class)
         // Parťák za vlastníka bez podpisu účet nezapíše ani s povolenou oblastí.
-        ->and(bankRun($assistant, new AddBankAccount(ACCOUNT, false, companyVersion($company)), null)->outcome)->toBe(Outcome::RejectedSignature)
+        ->and(bankRun($assistant, AddBankAccount::direct(ACCOUNT, false, companyVersion($company)), null)->outcome)->toBe(Outcome::RejectedSignature)
         ->and(storedAccounts($company))->toBe([]);
 })->with(['bez povolení oblasti' => false, 's povolením oblasti' => true]);

@@ -75,7 +75,7 @@ function mergeResult(FakeModel $model): array
 /** @return list<array{id: string, subject: string, status: string, outcome: ?string, payload: array<string, mixed>}> karty sloučení firmy */
 function mergeCards(Appointments $scene): array
 {
-    return CompanyContext::run($scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [MergePersonsCommand::NAME])->orderBy('created_at')->get()
+    return CompanyContext::run($scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [MergePersonsCommand::NAME])->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (object $card) => ['id' => $card->id, 'subject' => "{$card->subject_type}:{$card->subject_id}", 'status' => $card->status, 'outcome' => $card->outcome, 'payload' => json_decode($card->payload, true)])->all());
 }
 

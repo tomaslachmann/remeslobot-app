@@ -78,7 +78,7 @@ beforeEach(function () {
 
         return [explode("\n\nV tomto tahu", $text)[0], $error];
     };
-    $this->cards = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [ReversePaymentCommand::NAME])->orderBy('created_at')->get()
+    $this->cards = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [ReversePaymentCommand::NAME])->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (object $card) => ['id' => $card->id, 'status' => $card->status, 'payload' => json_decode($card->payload, true)])->all());
     $this->reversed = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('payments')->whereNotNull('reversed_at')->pluck('id')->all());
     $this->state = fn (string $document): array => CompanyContext::run($this->scene->company->id, function () use ($document) {
@@ -239,7 +239,7 @@ it('dva uživatelé firmy, každý svou kartou na tutéž platbu: storno jednou,
     Proposals::answer($this->scene->company, $colleague->id, $cards[1]['id'], ['decision' => 'approve']);
     Turns::drainEvents();
 
-    $outcomes = CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereIn('id', [$cards[0]['id'], $cards[1]['id']])->orderBy('created_at')->pluck('outcome')->all());
+    $outcomes = CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereIn('id', [$cards[0]['id'], $cards[1]['id']])->orderBy('created_at')->orderBy('id')->pluck('outcome')->all());
     expect(($this->reversed)())->toBe([$payment])
         ->and(CompanyActions::events($this->scene->company, 'payment.reversed'))->toHaveCount(1)
         ->and($outcomes[0])->toBe('approved')

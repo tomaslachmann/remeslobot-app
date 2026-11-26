@@ -89,7 +89,7 @@ beforeEach(function () {
 
         return array_map(fn (array $result) => [explode("\n\nV tomto tahu", $result[0])[0], $result[1]], ReplyTurns::results($model));
     };
-    $this->cards = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [IssueCreditNoteCommand::NAME])->orderBy('created_at')->get()
+    $this->cards = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [IssueCreditNoteCommand::NAME])->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (object $card) => ['id' => $card->id, 'status' => $card->status, 'payload' => json_decode($card->payload, true), 'hash' => $card->payload_hash])->all());
     $this->credits = fn (): array => CompanyContext::run($this->scene->company->id, fn () => Document::query()->whereNotNull('original_document_id')->get(['id', 'state'])->map(fn (Document $document) => $document->state)->all());
     // Řemeslník kartu schválí skutečným klíčem zařízení: souhlas i vystavení ověří tentýž podpis zprávy souhlasu.

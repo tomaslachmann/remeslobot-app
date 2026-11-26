@@ -157,7 +157,7 @@ final class Turns
      */
     public static function handoffs(Company $company): array
     {
-        return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'question')->orderBy('created_at')->get()
+        return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'question')->orderBy('created_at')->orderBy('id')->get()
             ->map(fn (object $p) => [json_decode($p->payload, true), $p])
             ->filter(fn (array $row) => $row[0]['kind'] === 'handoff')
             ->map(fn (array $row) => ['payload' => array_diff_key($row[0], ['kind' => true]), 'key' => $row[1]->idempotency_key, 'turn_id' => $row[1]->turn_id])

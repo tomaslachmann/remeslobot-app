@@ -83,7 +83,7 @@ function paymentCallLater(Appointments $scene, string $job, string $said, int $l
 /** @return list<array{id: string, status: string, payload: array<string, mixed>}> */
 function paymentCards(Appointments $scene): array
 {
-    return CompanyContext::run($scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [RecordPaymentCommand::NAME])->orderBy('created_at')->get()
+    return CompanyContext::run($scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [RecordPaymentCommand::NAME])->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (object $card) => ['id' => $card->id, 'status' => $card->status, 'payload' => json_decode($card->payload, true)])->all());
 }
 

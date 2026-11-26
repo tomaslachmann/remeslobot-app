@@ -115,7 +115,7 @@ function draftResult(FakeModel $model): string
 /** @return list<array<string, mixed>> karty schválení firmy */
 function draftCards(Appointments $scene): array
 {
-    return CompanyContext::run($scene->company->id, fn () => DB::table('proposals')->where('type', 'approval')->orderBy('created_at')->get()->map(fn (object $card) => (array) $card)->all());
+    return CompanyContext::run($scene->company->id, fn () => DB::table('proposals')->where('type', 'approval')->orderBy('created_at')->orderBy('id')->get()->map(fn (object $card) => (array) $card)->all());
 }
 
 /** @return list<RoomMessage> odchozí zprávy firmy */

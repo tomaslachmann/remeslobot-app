@@ -132,7 +132,7 @@ function unrelayed(mixed $test): array
 /** @return list<Proposal> otázky firmy s obsahem `$kind` od nejstarší */
 function timeCards(mixed $test, string $kind = 'appointment_time'): array
 {
-    return CompanyContext::run($test->company->id, fn () => array_values(Proposal::query()->where('type', 'question')->where('payload->kind', $kind)->orderBy('created_at')->get()->all()));
+    return CompanyContext::run($test->company->id, fn () => array_values(Proposal::query()->where('type', 'question')->where('payload->kind', $kind)->orderBy('created_at')->orderBy('id')->get()->all()));
 }
 
 /** @return list<string> lokální začátky částí termínu */

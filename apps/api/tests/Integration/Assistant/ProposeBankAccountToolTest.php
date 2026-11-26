@@ -1,7 +1,9 @@
 <?php
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\BankAccounts\BankAccountsTool;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\ProposeBankAccount\ProposeBankAccountTool;
@@ -16,6 +18,7 @@ use App\Domain\Proposals\Commands\SetDefaultBankAccount\SetDefaultBankAccountCom
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
@@ -45,6 +48,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | IBAN jiné země | karta nevznikne, důvod `foreign_account` |
  * | neplatné číslo | karta nevznikne, Bára dostane důvod `invalid_account_number` a má se zeptat znovu |
  * | účet už firma má, není výchozí | karta nevznikne, Bára má nabídnout výchozí; s `make_default` karta „Nastavit … jako výchozí?“ |
+ * | karta přidání účtu, který firma má, založená mimo nástroj | ověření příkazu ji odmítne (`bank_account_exists`) |
  * | účet už firma má a je výchozí | karta nevznikne, není co měnit |
  * | firma má výchozí, řemeslník neřekl, jestli nový má být výchozí | karta nevznikne, Bára se zeptá |
  * | druhý účet jen přidat | karta „Výchozí zůstane …“, po souhlasu má firma dva účty a výchozí původní |
@@ -181,12 +185,23 @@ it('účet, který firma má: bez výchozího Bára nabídne výchozí, s ním k
     $offer = ($this->propose)(['account_number' => FIRST_ACCOUNT, 'make_default' => null]);
     $proposed = ($this->propose)(['account_number' => FIRST_ACCOUNT, 'make_default' => true]);
     [$card] = ($this->cards)();
+    $signed = CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where('id', $card['id'])->value('requires_signature'));
     ($this->approve)();
 
     expect($offer)->toBe([ProposeBankAccountTool::NOT_PROPOSED.ProposeBankAccountTool::EXISTS, true])
         ->and($proposed)->toBe([ProposeDecision::PENDING, false])
+        ->and($signed)->toBeTrue()
         ->and($card['payload']['text'])->toBe('Nastavit účet 2000145399/0800 (IBAN CZ79 0800 0000 0020 0014 5399) jako výchozí? Zákazníci na něj budou platit na dalších dokladech místo na 123/0600.')
         ->and(($this->accounts)())->toBe([[FIRST_ACCOUNT, FIRST_IBAN, true], [SECOND_ACCOUNT, SECOND_IBAN, false]]);
+});
+
+// Duplikát hlídá i příkaz sám, nejen nástroj: návrh se ověřuje při každém založení karty (RaiseProposal).
+it('karta přidání účtu, který firma má, neprojde ověřením příkazu', function () {
+    ($this->seed)(FIRST_ACCOUNT, true);
+
+    expect(fn () => CompanyContext::run($this->scene->company->id, fn () => app(AddBankAccountCommand::class)
+        ->validate(AddBankAccountCommand::input(1, FIRST_ACCOUNT, false), new SubjectRef(ConversationTurnSubject::NAME, (string) Str::uuid7()))))
+        ->toThrow(Rejection::class, 'Tenhle účet už firma má.');
 });
 
 it('výchozí účet znovu: není co měnit', function () {

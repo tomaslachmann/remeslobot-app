@@ -10,6 +10,11 @@ namespace App\Domain\Company\BankAccounts;
  * za účet se bere jen české číslo s předčíslím, nebo s aspoň {@see self::MIN_DIGITS} platnými číslicemi, jemuž sedí
  * kontrolní součet ({@see CzechAccountNumber}), a platný český IBAN. Běžný text „faktury číslujeme 123/2025“ nebo
  * „č. p. 860/2004“ projde; kratší skutečné číslo účtu taky, to je přijatelné.
+ *
+ * Vědomý kompromis (orchestrátor, review #1654 kolo 2 L3): šest a víc číslic před „/“ a čtyřmi číslicemi, kterým
+ * kontrolní součet náhodou sedí (asi 1 z 11), se za účet vezme taky, např. rodné číslo „850101/1234“ nebo číslo
+ * jednací „123457/2025“. Paměť ani dohoda s nimi pak nevznikne a Bára řekne, že čísla účtů tam nepatří. Bez číselníku
+ * kódů bank ČNB to přesněji nejde; číselník je zatím záměrně mimo.
  */
 final readonly class AccountNumberMentions
 {

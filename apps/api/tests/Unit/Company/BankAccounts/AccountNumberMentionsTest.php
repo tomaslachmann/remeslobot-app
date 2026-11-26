@@ -8,8 +8,9 @@ use App\Domain\Company\BankAccounts\AccountNumberMentions;
  *
  * | Text | Účet? |
  * |---|---|
- * | číslo účtu, s předčíslím, s mezerami kolem „/“ a „-“, IBAN po čtveřicích i bez mezer | ano |
+ * | číslo účtu, s předčíslím (i s krátkým číslem 19-123/0600), s mezerami kolem „/“ a „-“, IBAN po čtveřicích i bez mezer | ano |
  * | číslování faktur 123/2025, smlouva 35/2026, č. p. 860/2004 (součet sedí, krátké) | ne |
+ * | šest a víc číslic před „/RRRR“ se součtem, který náhodou sedí (rodné číslo, č. j.) | ano: vědomý kompromis, viz AccountNumberMentions |
  * | dlouhé číslo se špatným součtem, rozměr 1100/2000, neplatný IBAN | ne |
  */
 
@@ -18,10 +19,12 @@ it('pozná číslo účtu a český IBAN', function (string $text) {
 })->with([
     'číslo ve větě' => ['Platí se mu na 2000145399/0800.'],
     's předčíslím' => ['Účet 19-2000145399/0800, prosím.'],
+    'předčíslí s krátkým číslem' => ['Platí na 19-123/0600.'],
     'mezery kolem lomítka' => ['účet 2000145399 / 0800'],
     'mezery kolem pomlčky' => ['19 - 2000145399/0800'],
     'IBAN po čtveřicích' => ['IBAN CZ79 0800 0000 0020 0014 5399'],
     'IBAN bez mezer' => ['cz7908000000002000145399'],
+    'vědomý kompromis: rodné číslo se sedícím součtem' => ['Rodné číslo 850101/1234.'],
 ]);
 
 it('běžné číslo s lomítkem za účet nebere', function (string $text) {

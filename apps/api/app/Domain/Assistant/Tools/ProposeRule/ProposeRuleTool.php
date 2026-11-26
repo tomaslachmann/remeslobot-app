@@ -180,6 +180,13 @@ final readonly class ProposeRuleTool implements TurnTool
      */
     public function defer(ToolCall $call, ToolRun $run): Deferral|ToolOutcome
     {
+        // Číslo bankovního účtu do dohody nepatří, má ho firma (#1557, review #1654 S2). Tady, ne v `run()`: návrh
+        // skládá `defer()` na každé cestě, i přes bránu ({@see ProposeDecision}).
+        foreach (['sentence', 'change'] as $field) {
+            if (AccountNumberMentions::in(self::text($call->input[$field] ?? null))) {
+                return ToolOutcome::error(AccountNumberMentions::REFUSAL);
+            }
+        }
         // Jen výslovné `false` je dohoda bez cen; cokoli jiného se nenavrhne.
         if (($call->input['about_price_or_discount'] ?? null) !== false) {
             return ToolOutcome::error(self::NO_PRICE_RULES);
@@ -248,12 +255,6 @@ final readonly class ProposeRuleTool implements TurnTool
         $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
         if ($raised !== null) {
             return ToolOutcome::ofProposal($raised, ProposeDecision::PENDING, self::NOT_RAISED);
-        }
-        // Číslo bankovního účtu do dohody nepatří, má ho firma (#1557, review #1654 S2).
-        foreach (['sentence', 'change'] as $field) {
-            if (AccountNumberMentions::in(self::text($call->input[$field] ?? null))) {
-                return ToolOutcome::error(AccountNumberMentions::REFUSAL);
-            }
         }
         $deferral = $this->defer($call, $run);
 

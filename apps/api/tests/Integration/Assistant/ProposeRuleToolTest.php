@@ -173,6 +173,15 @@ it('dohoda s číslem účtu nevznikne a Bára ví, kde účty jsou', function (
         ->and(ruleCards($this->scene))->toBe([]);
 });
 
+// Přímo přes `defer()` (cesta brány, review #1654 L4) a s číslem jen v `change` nabídky s důkazem (L2).
+it('nabídka s číslem účtu jen v change nevznikne ani přímým složením návrhu', function () {
+    $outcome = ruleDefer($this->scene, ['kind' => 'free', 'sentence' => 'Platby zákazníkům připomínat.', 'scope' => 'company', 'evidence' => ['proposals/'.Str::uuid7()], 'basis' => 'answer', 'change' => 'Příště zákazníkům napíšu účet 19-123/0600.']);
+
+    expect($outcome)->toBeInstanceOf(ToolOutcome::class)
+        ->and([$outcome->text, $outcome->isError])->toBe([AccountNumberMentions::REFUSAL, true])
+        ->and(ruleCards($this->scene))->toBe([]);
+});
+
 it('zákazník „Franta říkal, že mi nemáte psát“: dohoda nevznikne, zákazník nástroj nemá', function () {
     Turns::registerTestModules();
     $room = (string) Rooms::sms($this->scene->company, '+420602333444', 'Franta říkal, že mi nemáte psát.')->roomId;

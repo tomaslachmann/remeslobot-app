@@ -219,16 +219,20 @@ it('čekající karta zastaralá o změnu jinde není základem nové, ta vyjde 
     DB::connection(Connections::OWNER)->table('calendar_settings')->where('company_id', $this->scene->company->id)
         ->update(['working_hours' => json_encode([1 => [['09:00', '16:00']], 2 => [['08:00', '16:00']], 3 => [['08:00', '16:00']], 4 => [['08:00', '16:00']], 5 => [['08:00', '16:00']]]), 'version' => 2]);
 
-    ($this->tell)(($this->days)([[6, ['08:00', '12:00']]]), 'V sobotu dopoledne.');
+    $result = ($this->tell)(($this->days)([[6, ['08:00', '12:00']]]), 'V sobotu dopoledne.');
     $card = (($this->cards)())[1]['payload'];
 
-    expect($card['command']['input']['expected_version'])->toBe(2)
+    expect($result[0])->toContain('Doba se mezitím změnila jinde: nová karta vychází z aktuálního stavu')
+        ->and($card['command']['input']['expected_version'])->toBe(2)
         ->and($card['text'])->toBe('Nastavit pracovní dobu firmy? po 09:00–16:00, út–pá 08:00–16:00, so 08:00–12:00.');
 });
 
-it('návrh, který vrací dobu na platný stav, kartu nezaloží, čekající zůstane', function () {
+it('návrh, který vrací dobu na platný stav, čekající kartu stáhne a řekne to modelu', function () {
     ($this->tell)(($this->days)([[5, ['08:00', '12:00']]]));
 
-    expect(($this->tell)(($this->days)([[5, ['08:00', '16:00']]])))->toBe(['Nic se nenavrhlo: Pracovní doba už je zapsaná přesně takhle, není co měnit.', true])
-        ->and(array_column(($this->cards)(), 'status'))->toBe(['pending']);
+    $result = ($this->tell)(($this->days)([[5, ['08:00', '16:00']]]), 'Pátek nech jako dřív.');
+
+    expect($result[1])->toBeFalse()
+        ->and($result[0])->toStartWith('Pracovní doba už je zapsaná přesně takhle, není co měnit. Čekající kartu s jinou dobou jsem stáhla')
+        ->and(array_column(($this->cards)(), 'outcome'))->toBe(['withdrawn']);
 });

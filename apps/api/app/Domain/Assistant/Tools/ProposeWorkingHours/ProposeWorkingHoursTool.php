@@ -21,6 +21,7 @@ use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SetCompanyWorkingHours\SetCompanyWorkingHoursCommand;
 use App\Domain\Proposals\Commands\SetMemberWorkingHours\SetMemberWorkingHoursCommand;
+use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\CommandCall;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -52,14 +53,20 @@ final readonly class ProposeWorkingHoursTool implements TurnTool
     private const array REPLACING = [];
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    private const string DESCRIPTION = 'Navrhne řemeslníkovi stálou týdenní pracovní dobu, kterou řekl: dny v týdnu a od–do („pracuju po–pá 7–16“, „v pátek jen do dvanácti“, „v sobotu od osmi do dvanácti“). Podle ní pak nabízíš zákazníkům volné časy. '
-        .'Jednorázové obsazení nebo dovolená to není (record_busy_time, record_absence). Pošli jen dny, které věta mění; dny, které nezmínil, systém spojí s dnešním týdnem a na kartě je celý výsledný týden. '
-        .'Den, kdy nepracuje, pošli s prázdným seznamem ranges. Říká-li celý týden („po–pá 7–16“), pošli všech sedm dnů, ať víkend nezůstane ze starého. '
-        .'Den s polední pauzou má dva úseky. Nic si nedomýšlej: když řemeslník neřekl dny, začátek nebo konec („od sedmi“, „normálně“, „dopoledne“ bez hodin), nejdřív se zeptej a nic nenavrhuj ani nezapisuj. '
+    private const string DESCRIPTION = 'Navrhne řemeslníkovi stálou týdenní pracovní dobu, kterou řekl: dny v týdnu a od–do. Podle ní pak nabízíš zákazníkům volné časy. '
+        .'Jednorázové obsazení nebo dovolená to není (record_busy_time, record_absence). Pošli jen dny, které řemeslník jmenoval, den po dni (ISO 1 pondělí až 7 neděle); '
+        .'dny, které nejmenoval, systém spojí s dnešním týdnem a na kartě je celý výsledný týden. Den, o kterém řekl, že nepracuje, pošli s prázdným seznamem ranges. '
+        .'Den s polední pauzou má dva úseky. Nic si nedomýšlej: když řemeslník neřekl dny, začátek nebo konec, nejdřív se zeptej a nic nenavrhuj ani nezapisuj. '
         .'scope je company, pokud řemeslník nic jiného neřekl: „pracuju“ znamená pracovní dobu firmy. Jen me, když výslovně řekne, že doba platí jen pro něj a firma má jinou; firma musí mít pracovní dobu už nastavenou. '
         .'Zapíše se až po jeho souhlasu na kartě, tak mu řekni, že ji má ke schválení.';
 
-    public function __construct(private CommandCards $cards, private SetCompanyWorkingHoursCommand $company, private SetMemberWorkingHoursCommand $member) {}
+    /** TODO(#746): změna textu pro model bez evalu. */
+    private const string WITHDRAWN = 'Pracovní doba už je zapsaná přesně takhle, není co měnit. Čekající kartu s jinou dobou jsem stáhla, ať ji řemeslník omylem neschválí; nic dalšího nenavrhuj.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    private const string STALE = ' Doba se mezitím změnila jinde: nová karta vychází z aktuálního stavu a změny ze staré karty nenese. Řekni to řemeslníkovi a ověř, že na kartě je, co chce.';
+
+    public function __construct(private CommandCards $cards, private Proposals $proposals, private SetCompanyWorkingHoursCommand $company, private SetMemberWorkingHoursCommand $member) {}
 
     public function name(): string
     {
@@ -110,7 +117,9 @@ final readonly class ProposeWorkingHoursTool implements TurnTool
         $command = $own ? $this->member : $this->company;
         $worker = TradesmanCalendar::worker($run);
 
-        return $this->cards->raise($call, $run, function () use ($call, $run, $own, $command, $worker): Deferral|ToolOutcome {
+        $withdraw = null;
+        $stale = false;
+        $outcome = $this->cards->raise($call, $run, function () use ($call, $run, $own, $command, $worker, &$withdraw, &$stale): Deferral|ToolOutcome {
             $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
             try {
                 $now = WorkingHoursNow::read($worker);
@@ -124,11 +133,18 @@ final readonly class ProposeWorkingHoursTool implements TurnTool
                 // poslední změnu. Karta zastaralá (mezitím se doba změnila jinde) základem není, jinak by nová přepsala novější stav.
                 $waiting = CommandCards::pending($subject, $command->name(), [])->last();
                 $waitingInput = $waiting === null ? null : (array) data_get($waiting->payload, 'command.input');
-                $base = $waitingInput !== null && ($waitingInput['expected_version'] ?? null) === $version
+                $stale = $waiting !== null && ($waitingInput['expected_version'] ?? null) !== $version;
+                $base = $waitingInput !== null && ! $stale
                     ? WorkingWeek::ofCard($timezone, $waitingInput)
                     : ($current ?? WorkingWeek::of($timezone, []));
                 $week = $base->with($timezone, self::changes($call));
                 if ($week->toArray() === ($current?->toArray() ?? [])) {
+                    // Čekající karta s jinou dobou by šla omylem schválit: stáhne se po skončení skládání karty.
+                    $withdraw = $waiting?->id;
+                    $stale = false;
+                    if ($waiting !== null) {
+                        return ToolOutcome::error(self::WITHDRAWN);
+                    }
                     throw new Rejection('unchanged', 'Pracovní doba už je zapsaná přesně takhle, není co měnit.');
                 }
                 $input = $own
@@ -143,6 +159,14 @@ final readonly class ProposeWorkingHoursTool implements TurnTool
 
             return new Deferral($subject, (string) $command->text($input), new CommandCall($command->name(), $input));
         }, self::FAILED, self::REPLACING);
+        if ($withdraw !== null && ! $this->proposals->withdraw($run->actor(), $withdraw, "{$run->idempotencyKey}:withdraws:{$withdraw}")->ok()) {
+            return ToolOutcome::error(CommandCards::DECIDED_MEANWHILE);
+        }
+        if ($withdraw !== null) {
+            return new ToolOutcome(self::WITHDRAWN);
+        }
+
+        return $stale && ! $outcome->isError ? $outcome->saying($outcome->text.self::STALE) : $outcome;
     }
 
     /**

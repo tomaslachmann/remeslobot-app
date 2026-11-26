@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
  * Kontrola ceny proti ceníku při přijetí hotového bloku (#99): jediné místo, kde se ceny, které řemeslník viděl
  * v náhledu, porovnávají s ceníkem. Volat ji má akce, která blok přijímá; nekopíruje se po akcích. Dnes ji v produkci
  * nikdo nevolá: vystavení faktury bere ceny z konceptu, které řemeslník viděl, a #99 u něj nenastává (#1488).
- * TODO(#1160): volá ji převzetí bloku faktury do konceptu, před zápisem položek (`ReviseInvoiceDraft`).
+ * TODO(#51): volá ji převzetí bloku faktury do konceptu, před zápisem položek (`ReviseInvoiceDraft`).
  *
  * Když se ceník mezi náhledem a přijetím změnil, nic se potichu nepřepočítá: akce skončí otázkou řemeslníkovi
  * a doklad ani nabídka nevzniknou. Otázka je vždy, i u nižší ceny a u nepotvrzené položky (zakladatel

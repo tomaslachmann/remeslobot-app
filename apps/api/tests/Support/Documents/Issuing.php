@@ -112,7 +112,7 @@ final class Issuing
         $preview ??= self::preview($company, $documentId, $payment);
         $version ??= DocumentDrafts::load($company, $documentId)->version;
 
-        return new IssueDocument($documentId, $version, $preview->totals->payable, $preview->digest(), $payment->method, $payment->dueDays, $bankAccountId);
+        return IssueDocument::direct($documentId, $version, $preview->totals->payable, $preview->digest(), $payment->method, $payment->dueDays, $bankAccountId);
     }
 
     /**
@@ -127,7 +127,7 @@ final class Issuing
             $digest = str_repeat('0', 64);
         }
 
-        return new IssueDocument($documentId, DocumentDrafts::load($company, $documentId)->version, $payable, $digest, PaymentMethod::Cash);
+        return IssueDocument::direct($documentId, DocumentDrafts::load($company, $documentId)->version, $payable, $digest, PaymentMethod::Cash);
     }
 
     public static function run(Company $company, IssueDocument $action, ?string $signature = self::SIGNED, ?string $key = null): Result

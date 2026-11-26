@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Context\Dossier\Subjects\Company;
 
+use App\Domain\Company\BankAccounts\BankAccount;
 use App\Domain\Company\Company;
 use App\Domain\People\Person;
 use App\Domain\PriceList\PriceListItem;
@@ -14,11 +15,14 @@ use App\Domain\PriceList\PriceListItem;
  *
  * `registry_entry` říká, zda firma má údaj o zápisu v rejstříku pro doklad (#1473); bez něj se doklad vystaví
  * bez něj. TODO(#1499): stejná informace v kontextu tahu řemeslníka, ať se na chybějící údaj doptá sám.
+ *
+ * `bank_accounts` a `default_bank_account` (#1557) říkají, kolik účtů firma má a jestli má výchozí: bez něj faktura
+ * převodem neprojde. Čísla účtů tu nejsou, ty Bára přečte nástrojem `list_bank_accounts`.
  */
 final readonly class KnownSoFar
 {
     /**
-     * @return array{company_details: string|null, ico: bool, price_list_items: int, people: int, registry_entry: bool}
+     * @return array{company_details: string|null, ico: bool, price_list_items: int, people: int, registry_entry: bool, bank_accounts: int, default_bank_account: bool}
      */
     public function of(Company $company): array
     {
@@ -29,6 +33,8 @@ final readonly class KnownSoFar
             'price_list_items' => PriceListItem::confirmed()->count(),
             'people' => Person::query()->count(),
             'registry_entry' => $company->registry_entry !== null,
+            'bank_accounts' => BankAccount::query()->count(),
+            'default_bank_account' => BankAccount::defaultAccount() !== null,
         ];
     }
 }

@@ -18,6 +18,10 @@ use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Company\BankAccounts\CzechAccountNumber;
+use App\Domain\Company\BankAccounts\Iban;
+use App\Domain\Company\BankAccounts\InvalidAccountNumber;
+use App\Domain\Company\BankAccounts\InvalidIban;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -53,6 +57,9 @@ use App\Support\Tenancy\CompanyContext;
  * Oprava („ne, klíče jsou u sousedky“) je totéž volání s polem `replaces` (#905): adresa paměti,
  * kterou nová věta nahrazuje. Bára pak drží jen novou; opravit jde jen to, co před řemeslníkem
  * drží ({@see HeldMemoryAddress}).
+ *
+ * Číslo bankovního účtu do paměti nepatří (#1557): účty jsou údaje firmy a paměť by je zdvojila a zastarala. Text
+ * s platným číslem účtu nebo IBAN se neuloží ({@see self::mentionsBankAccount()}) a Bára dostane, kde účty jsou.
  *
  * Obnovené volání vezme původní výsledek dřív, než cokoli hledá nebo zapisuje: když řemeslník
  * paměť mezitím nechal zapomenout ({@see ForgetMemory}), vstup příkazu je vyprázdněný a nový zápis
@@ -92,6 +99,10 @@ final readonly class RememberTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Zapamatuješ si drobnost, kterou ti řemeslník řekl nebo které sis všimla sama: fakt, zvyk, nebo jeho slovo. '
         .'Řekni, ke komu nebo k čemu patří. Co mění, jak jednáš se zákazníkem, drobnost není, je to dohoda pro propose_rule.';
+
+    /** Číslo účtu patří firmě (#1557). TODO(#746): text pro model bez evalu. */
+    public const string BANK_ACCOUNT = 'Nic se neuložilo: číslo účtu do paměti nepatří, účty má firma. Přečteš je přes list_bank_accounts a nový navrhneš přes propose_bank_account. '
+        .'Řekni řemeslníkovi, že účet je v údajích firmy.';
 
     public const string NOTHING_REPLACED = HeldMemoryAddress::NOT_HELD.' Nic se neuložilo.';
 
@@ -155,6 +166,9 @@ final readonly class RememberTool implements TurnTool
         if (($call->input['affects_customer_or_money'] ?? null) !== false) {
             return new ToolOutcome($conversation ? self::AGREEMENT : self::AGREEMENT_IN_THINKING);
         }
+        if (self::mentionsBankAccount(self::text($call->input['text'] ?? null))) {
+            return ToolOutcome::error(self::BANK_ACCOUNT);
+        }
         // Jen tyhle dva původy: seznámení a poznámka od zákazníka mají vlastní cestu. Schéma ověřila brána.
         $origin = ($call->input['origin'] ?? null) === MemoryOrigin::Observed->value ? MemoryOrigin::Observed : MemoryOrigin::Said;
         if ($origin === MemoryOrigin::Said && ! $conversation) {
@@ -215,6 +229,25 @@ final readonly class RememberTool implements TurnTool
         });
 
         return ToolOutcome::fromAction($result, implode("\n\n", [SourcedResult::of(self::NAME, $saved)->text, self::REMEMBERED, ...($ownerOnly ? [self::OWNER_ONLY] : [])]));
+    }
+
+    /**
+     * Text s platným českým číslem účtu nebo českým IBAN. Hledá jen strukturovaný identifikátor a ověří ho kontrolním
+     * součtem, větu nečte (CLAUDE.md, ADR 0041); číslo, kterému součet nesedí (datum, rozměr), účtem není.
+     */
+    private static function mentionsBankAccount(string $text): bool
+    {
+        preg_match_all('/(?<![0-9-])(?:[0-9]{1,6}-)?[0-9]{1,10}\/[0-9]{4}(?![0-9])|\bCZ[0-9]{2}(?: ?[0-9]{4}){5}\b/i', $text, $found);
+        foreach ($found[0] as $candidate) {
+            try {
+                str_starts_with(strtoupper($candidate), 'CZ') ? Iban::parse($candidate) : CzechAccountNumber::parse($candidate);
+
+                return true;
+            } catch (InvalidAccountNumber|InvalidIban) {
+            }
+        }
+
+        return false;
     }
 
     private static function text(mixed $value): string

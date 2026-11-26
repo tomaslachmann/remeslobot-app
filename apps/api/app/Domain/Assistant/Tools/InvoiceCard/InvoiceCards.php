@@ -77,6 +77,6 @@ final readonly class InvoiceCards
             return null;
         }
 
-        return sprintf(self::AMOUNT, SpokenAmount::of($payable), TaxNote::of($preview) ?? '');
+        return sprintf(self::AMOUNT, SpokenAmount::of($payable), TaxNote::of(['vat' => $preview['vat'] ?? null, 'recap' => $preview['recap'] ?? null]) ?? '');
     }
 }

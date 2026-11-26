@@ -18,6 +18,7 @@ use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Company\BankAccounts\AccountNumberMentions;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -53,6 +54,9 @@ use App\Support\Tenancy\CompanyContext;
  * Oprava („ne, klíče jsou u sousedky“) je totéž volání s polem `replaces` (#905): adresa paměti,
  * kterou nová věta nahrazuje. Bára pak drží jen novou; opravit jde jen to, co před řemeslníkem
  * drží ({@see HeldMemoryAddress}).
+ *
+ * Číslo bankovního účtu do paměti nepatří (#1557): účty jsou údaje firmy a paměť by je zdvojila a zastarala. Text
+ * s číslem účtu nebo IBAN ({@see AccountNumberMentions}) se neuloží ani jako dohoda a Bára dostane, kde účty jsou.
  *
  * Obnovené volání vezme původní výsledek dřív, než cokoli hledá nebo zapisuje: když řemeslník
  * paměť mezitím nechal zapomenout ({@see ForgetMemory}), vstup příkazu je vyprázdněný a nový zápis
@@ -152,6 +156,10 @@ final readonly class RememberTool implements TurnTool
         // S řemeslníkem Bára mluví, jen když jedná za uživatele; Hlídač za nikoho nejedná ({@see WatcherMode::actor()}).
         // TODO(#192): až Hlídač dostane aktéra za člena firmy, musí myšlení dál znamenat „s nikým nemluví“, jinak hranice #1221 padne.
         $conversation = $run->actor()->actsForUser();
+        // Číslo účtu nepatří ani do dohody, proto dřív než větev pro `propose_rule` (review #1654 S2).
+        if (AccountNumberMentions::in(self::text($call->input['text'] ?? null))) {
+            return ToolOutcome::error(AccountNumberMentions::REFUSAL);
+        }
         if (($call->input['affects_customer_or_money'] ?? null) !== false) {
             return new ToolOutcome($conversation ? self::AGREEMENT : self::AGREEMENT_IN_THINKING);
         }

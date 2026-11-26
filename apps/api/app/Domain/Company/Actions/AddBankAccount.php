@@ -18,6 +18,7 @@ use App\Domain\Company\BankAccounts\InvalidAccountNumber;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Company\Events\BankAccountAdded;
+use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Support\Json\CanonicalJson;
 
 /**
@@ -29,11 +30,30 @@ use App\Support\Json\CanonicalJson;
  * „Vždy potvrdit + podpis“): parťák ji jen navrhne i s povolenou oblastí, zákazník nikdy, a povolení podpis
  * nenahradí, akce nenese `GrantReplacesSignature` (stejně jako `SendQuote`, ADR 0033).
  *
- * TODO(#303): kde řemeslník účet zadá (krok v seznámení, nástroj parťáka), zatím žádné UI ani nástroj nemá.
+ * Z rozhovoru ji navrhne Bára kartou `add_bank_account` (#1557, {@see self::fromApproved()}): podepsaná je pak zpráva
+ * souhlasu s kartou, takže souhlas nejde přenést na jiný účet ani jinou kartu.
  */
 final readonly class AddBankAccount implements AlwaysConfirm, ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature
 {
-    public function __construct(public string $accountNumber, public bool $makeDefault, public int $expectedVersion) {}
+    private function __construct(public string $accountNumber, public bool $makeDefault, public int $expectedVersion, public ?string $approvedMessage = null) {}
+
+    /** Přímé přidání: zařízení podepisuje obsah akce. */
+    public static function direct(string $accountNumber, bool $makeDefault, int $expectedVersion): self
+    {
+        return new self($accountNumber, $makeDefault, $expectedVersion);
+    }
+
+    /**
+     * Přidání ze schválené karty `add_bank_account`: vstup i podepsaná zpráva jsou z téhož návrhu, takže souhlas nejde
+     * přenést na jiný účet ani jinou kartu; zvenku zprávu souhlasu předat nejde. Vstup ověřil modul příkazu při vzniku karty.
+     */
+    public static function fromApproved(ApprovedCommand $command): self
+    {
+        /** @var array{account_number: string, make_default: bool, expected_version: int} $input */
+        $input = $command->input;
+
+        return new self($input['account_number'], $input['make_default'], $input['expected_version'], $command->signedMessage());
+    }
 
     /** @throws Rejection `invalid_account_number`, `bank_account_exists` */
     public function handle(ActionContext $context): array
@@ -61,10 +81,14 @@ final readonly class AddBankAccount implements AlwaysConfirm, ConcernsNoCustomer
     /**
      * Podpis váže firmu, IBAN účtu, volbu výchozího a verzi firmy, kterou řemeslník viděl: zápis verzi posune,
      * takže týž podpis účet nepřidá podruhé ani po jiné změně údajů firmy. Týž účet jiným zápisem (nuly zleva,
-     * mezery) je týž podpis. Neplatné číslo účtu podpis váže, jak bylo zapsané; akce ho pak odmítne.
+     * mezery) je týž podpis. Neplatné číslo účtu podpis váže, jak bylo zapsané; akce ho pak odmítne. Ze schválené
+     * karty je to zpráva souhlasu s kartou.
      */
     public function signedMessage(Actor $actor): string
     {
+        if ($this->approvedMessage !== null) {
+            return $this->approvedMessage;
+        }
         try {
             $account = ['iban' => CzechAccountNumber::parse($this->accountNumber)->iban->value];
         } catch (InvalidAccountNumber) {

@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\ProposeRule\Learning\LearningOffer;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Company\BankAccounts\AccountNumberMentions;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Proposals;
@@ -179,6 +180,13 @@ final readonly class ProposeRuleTool implements TurnTool
      */
     public function defer(ToolCall $call, ToolRun $run): Deferral|ToolOutcome
     {
+        // Číslo bankovního účtu do dohody nepatří, má ho firma (#1557, review #1654 S2). Tady, ne v `run()`: návrh
+        // skládá `defer()` na každé cestě, i přes bránu ({@see ProposeDecision}).
+        foreach (['sentence', 'change'] as $field) {
+            if (AccountNumberMentions::in(self::text($call->input[$field] ?? null))) {
+                return ToolOutcome::error(AccountNumberMentions::REFUSAL);
+            }
+        }
         // Jen výslovné `false` je dohoda bez cen; cokoli jiného se nenavrhne.
         if (($call->input['about_price_or_discount'] ?? null) !== false) {
             return ToolOutcome::error(self::NO_PRICE_RULES);

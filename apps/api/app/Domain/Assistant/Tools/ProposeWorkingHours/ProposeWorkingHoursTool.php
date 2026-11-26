@@ -1,0 +1,168 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\ProposeWorkingHours;
+
+use App\Domain\Actions\Rejection;
+use App\Domain\Ai\Schemas\StrictSchema;
+use App\Domain\Ai\Tool;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\CommandCards\CommandCards;
+use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TradesmanCalendar;
+use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Calendar\WorkingHoursNow;
+use App\Domain\Calendar\WorkingWeek;
+use App\Domain\Company\Company;
+use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Commands\SetCompanyWorkingHours\SetCompanyWorkingHoursCommand;
+use App\Domain\Proposals\Commands\SetMemberWorkingHours\SetMemberWorkingHoursCommand;
+use App\Domain\Proposals\Types\CommandCall;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+
+/**
+ * Návrh pracovní doby `propose_working_hours` (#1644, UC-4): řemeslník řekne, kdy pracuje („po–pá 7–16“, „v pátek jen
+ * do dvanácti“), a Bára to navrhne kartou. Dny a časy určí model jako data, kód jen ověří týden ({@see WorkingWeek})
+ * a nic z věty nevyčítá. Poslané dny nahradí stejné dny dosavadního týdne, ostatní zůstanou. Karta nese celý výsledný
+ * týden a po souhlasu zapíše pracovní dobu firmy ({@see SetCompanyWorkingHoursCommand}), nebo vlastní dobu řemeslníka
+ * ({@see SetMemberWorkingHoursCommand}); od té chvíle Bára zákazníkům nabízí volné časy.
+ *
+ * Základem změny je týden z kalendáře, a čeká-li už karta téhož příkazu, její týden: druhá věta („v sobotu jen
+ * dopoledne“) tak starou kartu nahradí kartou, která nese obě změny. Třída nástroje je zápis bez dopadu ven
+ * (`RaiseProposal`), zakládá jen kartu. Jen v režimu řemeslník; zákazník operaci nemá.
+ */
+final readonly class ProposeWorkingHoursTool implements TurnTool
+{
+    public const string NAME = 'propose_working_hours';
+
+    /** Komu doba patří: celé firmě, nebo jen řemeslníkovi, který mluví. */
+    private const string COMPANY = 'company';
+
+    private const string OWN = 'me';
+
+    private const string NOT_PROPOSED = 'Nic se nenavrhlo: ';
+
+    private const string FAILED = 'Návrh nešel založit';
+
+    /** Nová karta nahradí čekající kartu téhož příkazu. */
+    private const array REPLACING = [];
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    private const string DESCRIPTION = 'Navrhne řemeslníkovi pracovní dobu, kterou řekl: dny v týdnu a od–do. Podle ní pak nabízíš zákazníkům volné časy. '
+        .'Přečti si nejdřív get_working_hours, ať víš, co platí teď. Pošli jen dny, které se mění; dny, které nezmínil, zůstanou, jak jsou. '
+        .'Den, kdy nepracuje, pošli s prázdným seznamem ranges. Říká-li celý týden („po–pá 7–16“), pošli všech sedm dnů, ať víkend nezůstane ze starého. '
+        .'Den s polední pauzou má dva úseky. Nic si nedomýšlej: když řemeslník neřekl dny, začátek nebo konec („od sedmi“, „normálně“), nejdřív se zeptej a nic nenavrhuj. '
+        .'scope je company, když mluví o firmě a všech, me, když doba platí jen pro něj (nahradí firemní; firma musí mít pracovní dobu nastavenou). '
+        .'Zapíše se až po jeho souhlasu na kartě, tak mu řekni, že ji má ke schválení.';
+
+    public function __construct(private CommandCards $cards, private SetCompanyWorkingHoursCommand $company, private SetMemberWorkingHoursCommand $member) {}
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function definition(): Tool
+    {
+        return new Tool(self::NAME, self::DESCRIPTION, json_encode(StrictSchema::object([
+            'scope' => ['type' => 'string', 'enum' => [self::COMPANY, self::OWN], 'description' => 'company: pracovní doba firmy; me: vlastní doba jen pro řemeslníka, který mluví.'],
+            'days' => ['type' => 'array', 'description' => 'Dny, které se mění, každý nejvýš jednou.', 'items' => StrictSchema::object([
+                'day' => ['type' => 'integer', 'description' => 'Den v týdnu: 1 pondělí až 7 neděle.'],
+                'ranges' => ['type' => 'array', 'description' => 'Úseky práce toho dne; prázdný seznam = nepracuje.', 'items' => StrictSchema::object([
+                    'from' => ['type' => 'string', 'description' => 'Začátek, HH:MM (07:00).'],
+                    'to' => ['type' => 'string', 'description' => 'Konec, HH:MM (16:00; 24:00 je konec dne).'],
+                ])],
+            ])],
+        ]), StrictSchema::JSON_FLAGS));
+    }
+
+    public function riskType(): string
+    {
+        return RaiseProposal::class;
+    }
+
+    public function person(ToolCall $call, AssistantTurn $turn): ?string
+    {
+        return null;
+    }
+
+    public function defer(ToolCall $call, ToolRun $run): ?Deferral
+    {
+        return null;
+    }
+
+    public function modes(): array
+    {
+        return [AssistantMode::Tradesman];
+    }
+
+    /**
+     * Karta s týdnem, nebo proč nevznikla (neplatný týden, nic se nemění, vlastní doba bez firemní). Čeká-li už karta
+     * se stejným týdnem, druhá nevznikne; s jiným ji nová nahradí ({@see CommandCards}).
+     */
+    public function run(ToolCall $call, ToolRun $run): ToolOutcome
+    {
+        $own = ($call->input['scope'] ?? null) === self::OWN;
+        $command = $own ? $this->member : $this->company;
+        $worker = TradesmanCalendar::worker($run);
+
+        return $this->cards->raise($call, $run, function () use ($call, $run, $own, $command, $worker): Deferral|ToolOutcome {
+            $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
+            try {
+                $now = WorkingHoursNow::read($worker);
+                $timezone = Company::current()->timezone;
+                $current = $own ? $now->effective() : $now->company;
+                if ($own && $now->company === null) {
+                    throw new Rejection('calendar_not_configured', 'Firma zatím nemá pracovní dobu, nastav nejdřív firemní.');
+                }
+                // Čekající karta téhož příkazu je základ: nová ji nahradí, a nesla by jen poslední změnu.
+                $waiting = CommandCards::pending($subject, $command->name(), [])->last();
+                $base = $waiting === null ? ($current ?? WorkingWeek::of($timezone, [])) : WorkingWeek::ofCard($timezone, (array) data_get($waiting->payload, 'command.input'));
+                $week = $base->with($timezone, self::changes($call));
+                if ($week->toArray() === ($current?->toArray() ?? []) && $waiting === null) {
+                    throw new Rejection('unchanged', 'Pracovní doba už je zapsaná přesně takhle, není co měnit.');
+                }
+                $input = $own
+                    ? SetMemberWorkingHoursCommand::input($now->ownVersion, $week->toArray())
+                    : SetCompanyWorkingHoursCommand::input($now->companyVersion, $now->surveyMinutes, $week->toArray());
+                $command->validate($input, $subject);
+            } catch (Rejection $rejection) {
+                return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
+            } catch (ModelNotFoundException) {
+                return ToolOutcome::error(TradesmanCalendar::NO_MEMBER);
+            }
+
+            return new Deferral($subject, (string) $command->text($input), new CommandCall($command->name(), $input));
+        }, self::FAILED, self::REPLACING);
+    }
+
+    /**
+     * Dny z volání jako ISO den → úseky; stejný den dvakrát nebo vadný tvar je odmítnutí. Platnost časů ověří týden.
+     *
+     * @return array<int, array<mixed>>
+     *
+     * @throws Rejection
+     */
+    private static function changes(ToolCall $call): array
+    {
+        $days = $call->input['days'] ?? null;
+        $changes = [];
+        foreach (is_array($days) ? $days : [] as $entry) {
+            $day = is_array($entry) ? ($entry['day'] ?? null) : null;
+            $ranges = is_array($entry) ? ($entry['ranges'] ?? null) : null;
+            if (! is_int($day) || ! is_array($ranges) || isset($changes[$day])) {
+                throw new Rejection('invalid_days', 'Každý den pošli jednou, jako číslo 1 až 7 a seznam úseků.');
+            }
+            $changes[$day] = array_map(fn (mixed $range) => [is_array($range) ? ($range['from'] ?? null) : null, is_array($range) ? ($range['to'] ?? null) : null], array_values($ranges));
+        }
+        if ($changes === []) {
+            throw new Rejection('no_days', 'Chybí dny, které se mění.');
+        }
+
+        return $changes;
+    }
+}

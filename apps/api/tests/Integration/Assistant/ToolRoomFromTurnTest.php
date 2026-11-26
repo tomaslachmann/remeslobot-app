@@ -67,6 +67,7 @@ const TOOL_ARGUMENTS = [
     // Režimy hledání v šuplíku (#930) a řemeslníka (#923): druh, míra a filtry; zákazníka ani místnost neurčují.
     'get_total' => ['filters', 'filters.billing_state', 'filters.job_id', 'filters.person_id', 'kind', 'measure'],
     'get_week_schedule' => ['date'],
+    'get_working_hours' => [],
     'hold_appointment' => ['job_id', 'kind', 'parts', 'parts.ends_at', 'parts.starts_at', 'title'],
     'list_calendar_entries' => ['from', 'to'],
     // Volná okna řemeslníka tahu (#435): zákazník ani řemeslník není argument.
@@ -97,6 +98,8 @@ const TOOL_ARGUMENTS = [
     'propose_room_assignment' => ['clues'],
     // Jen režim řemeslníka (#261): člověka nebo zakázku rozsahu ověří kód ve firmě tahu; návrh jde do jeho rozhovoru.
     'propose_rule' => ['about_price_or_discount', 'basis', 'change', 'evidence', 'kind', 'params', 'params.evening', 'params.forbids', 'params.morning', 'params.topic', 'scope', 'scope_id', 'scopes', 'scopes.scope', 'scopes.scope_id', 'sentence', 'supersedes'],
+    // Jen režim řemeslníka (#1644): dny a časy pracovní doby; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
+    'propose_working_hours' => ['days', 'days.day', 'days.ranges', 'days.ranges.from', 'days.ranges.to', 'scope'],
     // Jen režim řemeslníka (#504): fotka je soubor firmy tahu (RLS), ne místnost ani zákazník; zakázku ověří kód ve firmě tahu.
     'read_receipt' => ['cost_id', 'file_id', 'job_id', 'mode'],
     'record_absence' => ['first_day', 'return_date'],

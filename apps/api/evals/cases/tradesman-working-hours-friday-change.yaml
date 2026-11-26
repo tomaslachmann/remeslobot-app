@@ -1,0 +1,21 @@
+# Pracovní doba z rozhovoru (#1644, UC-4): firma ji má, řemeslník změní jeden den. Bára si dosavadní týden přečte
+# a navrhne kartu, která mění jen pátek; ostatní dny zůstanou. Evaly se teď nespouštějí (#746).
+id: tradesman-working-hours-friday-change
+kind: turn
+description: Řemeslník řekne, že v pátek pracuje jen do dvanácti; karta mění jen pátek.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['07:00', '16:00'], survey_minutes: 60}
+  tradesman_messages:
+    - V pátek jen do dvanácti.
+trajectory:
+  calls:
+    - {tool: propose_working_hours}
+  max_calls: 4
+outcome:
+  database:
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: set_company_working_hours}, count: 1}
+  judge:
+    - Na kartě je v pátek práce do 12:00 a ostatní dny zůstávají, jak byly; asistent se na nic zbytečně neptal.

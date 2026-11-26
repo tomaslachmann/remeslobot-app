@@ -22,7 +22,8 @@ use App\Support\Text\Blank;
  */
 final class RequiredDetails
 {
-    private const array REASONS = [
+    /** Důvod pro každý chybějící údaj; karta vystavení je ukáže všechny najednou (#1160). */
+    public const array REASONS = [
         'supplier_name_missing' => 'Doklad nejde vystavit: v údajích firmy chybí jméno.',
         'supplier_address_missing' => 'Doklad nejde vystavit: v údajích firmy chybí úplné sídlo (číslo domu, obec, PSČ a stát).',
         'supplier_ico_missing' => 'Doklad nejde vystavit: v údajích firmy chybí IČO.',

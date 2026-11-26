@@ -40,7 +40,7 @@ it('vystavení nepřečte koncept ani jeho položky cizí firmy: vrátí 404', f
     $foreignDraft = Issuing::draft($b, [Issuing::freeRow()]);
     $seen = Issuing::preview($b, $foreignDraft);
 
-    expect(fn () => Issuing::run($a, new IssueDocument($foreignDraft, 2, $seen->totals->payable, $seen->digest(), PaymentMethod::Cash)))->toThrow(ModelNotFoundException::class)
+    expect(fn () => Issuing::run($a, IssueDocument::direct($foreignDraft, 2, $seen->totals->payable, $seen->digest(), PaymentMethod::Cash)))->toThrow(ModelNotFoundException::class)
         ->and(DocumentDrafts::load($b, $foreignDraft)->state)->toBe(Document::DRAFT)
         ->and(DocumentDrafts::load($a, $own)->state)->toBe(Document::DRAFT)
         ->and(DocumentDrafts::count($a, 'number_series'))->toBe(0)

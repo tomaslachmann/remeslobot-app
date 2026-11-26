@@ -9,17 +9,22 @@ use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\InvoiceCard\InvoiceCards;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\Documents\CreditNotes;
+use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\Issuing;
 
 /*
@@ -32,8 +37,10 @@ use Tests\Support\Documents\Issuing;
  * | koncept s řádky | karta čeká v rozhovoru řemeslníka; model dostane částku z kódu a že zákazníkovi nic neodchází |
  * | koncept se změnil, karta znovu | stará karta stažená, čeká jen nová s novou částkou |
  * | obnovený tah | druhá karta nevznikne, model dostane tutéž částku |
- * | firma bez účtu | karta nevznikne, model dostane důvod `bank_account_required` |
- * | koncept cizí firmy | karta nevznikne |
+ * | stejný koncept z jiného tahu | druhá karta nevznikne, nic se nestáhne |
+ * | firma bez účtu, zákazník bez jména | karta vznikne, model dostane i důvody, které brání vystavení, a že se má doptat |
+ * | firma bez zápisu v rejstříku | karta vznikne, model dostane upozornění |
+ * | ID není UUID, koncept cizí firmy, vystavená faktura | karta nevznikne, model dostane čistý důvod |
  */
 
 uses(CleanDatabase::class);
@@ -42,6 +49,8 @@ beforeEach(function () {
     TradesmanTurns::install();
     $this->scene = Appointments::scene();
     $this->draft = Issuing::draft($this->scene->company, [Issuing::freeRow()]);
+    // Upozornění na zápis v rejstříku zkouší vlastní test.
+    CompanyActions::run($this->scene->company, new RunStatement("update companies set registry_entry = 'Zapsáno v živnostenském rejstříku.' where id = ?", [$this->scene->company->id]));
     Turns::drainEvents();
 });
 
@@ -96,12 +105,48 @@ it('obnovený tah druhou kartu nezaloží a řekne tutéž částku', function (
         ->and(invoiceCardStates($this->scene))->toBe([['payable' => 280000, 'status' => 'pending']]);
 });
 
-it('karta nevznikne, když koncept náhled nedá; model dostane důvod', function (Closure $draft, string $text) {
-    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $draft($this->draft));
+it('stejný koncept z jiného tahu: druhá karta nevznikne a nic se nestáhne', function () {
+    Issuing::bankAccount($this->scene->company);
+    $cards = app(InvoiceCards::class);
+    $cards->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
+
+    $again = $cards->raise(new ToolCall('call_b', 'propose_test', '{}'), invoiceCardsRun($this->scene, 2), $this->draft);
+
+    expect([$again->text, $again->isError])->toBe([ProposeDecision::PENDING, false])
+        ->and(invoiceCardStates($this->scene))->toBe([['payable' => 280000, 'status' => 'pending']]);
+});
+
+it('karta s důvodem, který brání vystavení, vznikne a model dostane důvod a že se má doptat', function (Closure $before, string $reasons) {
+    $before($this->scene->company, $this->draft);
+
+    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
+
+    expect([$outcome->text, $outcome->isError])->toBe([ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '2 800 Kč', '').sprintf(InvoiceCards::BLOCKED, $reasons), false])
+        ->and(invoiceCardStates($this->scene))->toBe([['payable' => 280000, 'status' => 'pending']]);
+})->with([
+    'firma bez účtu' => [fn () => null, 'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti.'],
+    'zákazník bez jména' => [function (Company $company, string $draft) {
+        Issuing::bankAccount($company);
+        CompanyActions::run($company, new RunStatement('update persons set display_name = null, short_name = null where id = (select customer_person_id from jobs where id = ?)', [DocumentDrafts::load($company, $draft)->job_id]));
+    }, 'Doklad nejde vystavit: zákazník zakázky nemá jméno.'],
+]);
+
+it('firma bez zápisu v rejstříku: karta vznikne a model dostane upozornění', function () {
+    Issuing::bankAccount($this->scene->company);
+    CompanyActions::run($this->scene->company, new RunStatement('update companies set registry_entry = null where id = ?', [$this->scene->company->id]));
+
+    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
+
+    expect($outcome->text)->toEndWith(sprintf(InvoiceCards::WARNED, 'Na faktuře bude chybět údaj o zápisu v rejstříku; faktura platí i tak, doplnit ho jde v údajích firmy.'));
+});
+
+it('karta nevznikne nad tím, co fakturou z karty není; model dostane čistý důvod', function (Closure $draft, string $text) {
+    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $draft($this->scene->company));
 
     expect([$outcome->text, $outcome->isError])->toBe([InvoiceCards::NOT_PROPOSED.$text, true])
         ->and(invoiceCardStates($this->scene))->toBe([]);
 })->with([
-    'firma bez účtu, bezhotovostně' => [fn (string $draft) => $draft, 'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti.'],
+    'ID není UUID' => [fn () => 'not-a-uuid', 'Koncept faktury neexistuje.'],
     'koncept cizí firmy' => [fn () => Issuing::draft(Companies::create('Svoboda'), [Issuing::freeRow()]), 'Koncept faktury neexistuje.'],
+    'vystavená faktura' => [fn (Company $company) => CreditNotes::invoice($company), 'Doklad už je vystavený.'],
 ]);

@@ -17,6 +17,7 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\Issuance;
 use App\Domain\Documents\Issuance\PaymentTerms;
+use App\Domain\Documents\Snapshot\Parties;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\DocumentTypes;
 use App\Domain\Jobs\JobCustomer;
@@ -48,7 +49,7 @@ use Carbon\CarbonImmutable;
  * bezhotovostní platbou a lhůtou 14 dní.
  *
  * Ke schválení s podpisem ho nabízí karta `issue_invoice` ({@see self::fromApproved()}, #1160): podepsaná je pak
- * zpráva souhlasu s kartou, jinak obsah akce; zvenku jinou zprávu předat nejde.
+ * zpráva souhlasu s kartou, jinak obsah akce ({@see self::direct()}); zvenku jinou zprávu předat nejde.
  *
  * Typ, který opravuje jiný doklad (dobropis), tahle akce nevystaví: podpis u něj povolení oblasti nenahradí
  * (#275) a jeho obsah jsou opravy faktury. Vystaví ho {@see IssueCreditNote} nad týmž {@see Issuance}.
@@ -63,8 +64,9 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
      * @param  int  $dueDays  lhůta splatnosti ve dnech od dne vystavení
      * @param  string|null  $bankAccountId  účet firmy, na který se platí; `null` = výchozí účet firmy
      * @param  string|null  $approvedMessage  zpráva podepsaná při souhlasu s kartou ({@see self::fromApproved()})
+     * @param  array<string, mixed>|null  $expectedBuyer  odběratel z karty ({@see Parties::buyer()}); jiný při vystavení je `preview_changed`
      */
-    public function __construct(
+    private function __construct(
         public string $documentId,
         public int $expectedVersion,
         public int $payable,
@@ -73,19 +75,27 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
         public int $dueDays = PaymentTerms::DEFAULT_DUE_DAYS,
         public ?string $bankAccountId = null,
         public ?string $approvedMessage = null,
+        public ?array $expectedBuyer = null,
     ) {}
+
+    /** Přímé vystavení: zařízení podepisuje obsah akce. */
+    public static function direct(string $documentId, int $expectedVersion, int $payable, string $previewDigest, PaymentMethod $paymentMethod = PaymentMethod::Cashless, int $dueDays = PaymentTerms::DEFAULT_DUE_DAYS, ?string $bankAccountId = null): self
+    {
+        return new self($documentId, $expectedVersion, $payable, $previewDigest, $paymentMethod, $dueDays, $bankAccountId);
+    }
 
     /**
      * Vystavení ze schválené karty `issue_invoice`: vstup i podepsaná zpráva jsou z téhož návrhu, takže souhlas nejde
-     * přenést na jinou fakturu. Vstup ověřil modul příkazu při vzniku karty; obsah náhledu karty (`preview`) akce
-     * nepotřebuje, váže ho otisk.
+     * přenést na jinou fakturu. Vstup ověřil modul příkazu při vzniku karty. Odběratel z náhledu karty musí sedět
+     * i při vystavení: změna fakturačních údajů nebo sloučení lidí mezi kartou a souhlasem fakturu na někoho jiného
+     * nevystaví. Karta bez otisku (bezhotovostně bez účtu) skončí `bank_account_required` dřív, než se otisk porovná.
      */
     public static function fromApproved(ApprovedCommand $command): self
     {
-        /** @var array{document_id: string, expected_version: int, payable: int, preview_digest: string, payment_method: string, due_days: int, bank_account_id: string|null} $input */
+        /** @var array{document_id: string, expected_version: int, payable: int, preview_digest: string|null, payment_method: string, due_days: int, bank_account_id: string|null, preview: array{buyer: array<string, mixed>}} $input */
         $input = $command->input;
 
-        return new self($input['document_id'], $input['expected_version'], $input['payable'], $input['preview_digest'], PaymentMethod::from($input['payment_method']), $input['due_days'], $input['bank_account_id'], $command->signedMessage());
+        return new self($input['document_id'], $input['expected_version'], $input['payable'], $input['preview_digest'] ?? '', PaymentMethod::from($input['payment_method']), $input['due_days'], $input['bank_account_id'], $command->signedMessage(), $input['preview']['buyer']);
     }
 
     public function customerId(): string
@@ -112,11 +122,17 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
         if ($content->totals->payable !== $this->payable) {
             throw new Rejection('total_changed', 'Částka k úhradě se od náhledu změnila. Podívej se na něj znovu.', ['payable' => $content->totals->payable]);
         }
-        if (! hash_equals($content->digest(), $this->previewDigest)) {
+        if (! hash_equals($content->digest(), $this->previewDigest) || ! $this->sameBuyer($document)) {
             throw new Rejection('preview_changed', 'Náhled dokladu se mezitím změnil. Podívej se na něj znovu.');
         }
 
         return Issuance::issue($context, $document, $content, $issuedAt);
+    }
+
+    /** Odběratel zakázky je ten z karty (bez karty se neporovnává). Pořadí klíčů z JSONB nehraje roli. */
+    private function sameBuyer(Document $document): bool
+    {
+        return $this->expectedBuyer === null || CanonicalJson::encode(Parties::buyer($document->job_id)) === CanonicalJson::encode($this->expectedBuyer);
     }
 
     /**

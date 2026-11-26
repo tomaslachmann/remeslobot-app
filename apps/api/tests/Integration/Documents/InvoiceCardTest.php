@@ -1,7 +1,7 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
-use App\Domain\Actions\Rejection;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Document;
@@ -11,6 +11,7 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Commands\IssueInvoice\InvoiceCardInput;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
@@ -34,16 +35,16 @@ use Tests\Support\Proposals\AcceptSignatures;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | koncept s řádky, založí se karta | schválení s `requires_signature`, text „Vystavit fakturu na 2 800 Kč (Jan Novák)?“, vstup nese položky, k úhradě, lhůtu, způsob platby a kanál `sms`; nic se nevystaví |
- * | souhlas s podpisem | faktura vystavená; podpis ověřen nad zprávou souhlasu; věta souhlasu s číslem, částkou a splatností, „Zákazníkovi zatím nic neodešlo.“ a upozornění na chybějící zápis v rejstříku |
- * | firma má zápis v rejstříku | věta souhlasu bez upozornění |
+ * | koncept s řádky, založí se karta | schválení s `requires_signature`, text „Vystavit fakturu na 2 800 Kč (Jan Novák)?“, vstup nese položky, celého odběratele, k úhradě, lhůtu, způsob platby, kanál `sms`, prázdné `blockers` a upozornění na chybějící zápis v rejstříku; nic se nevystaví |
+ * | souhlas s podpisem | faktura vystavená; podpis ověřen nad zprávou souhlasu; věta souhlasu s číslem, částkou a splatností a „Zákazníkovi zatím nic neodešlo.“ (bez upozornění na rejstřík) |
+ * | firma má zápis v rejstříku | karta bez upozornění |
+ * | jiný než výchozí účet firmy | vystaví se na zvolený účet |
  * | koncept se mezitím změnil | nic se nevystaví, návrh failed, „Schváleno, ale nešlo to: mezitím se to změnilo.“ |
- * | chybí jméno zákazníka (fakturační údaje) | nic se nevystaví, Bára dostane důvod `RequiredDetails` ve větě souhlasu; koncept zůstane |
+ * | odběratel se změnil mezi kartou a souhlasem (fakturační údaje) | nic se nevystaví, `preview_changed` |
+ * | zákazník bez jména / bez účtu firmy bezhotovostně / odhad sazby | karta vznikne s důvodem v `blockers`; souhlas nic nevystaví, návrh failed s týmž důvodem ve větě souhlasu, koncept zůstane |
  * | firma mezitím nemá výchozí účet, bezhotovostní platba | nic se nevystaví, důvod `bank_account_required` ve větě souhlasu |
- * | řádek s odhadem sazby DPH (plátce) | karta vznikne s příznakem odhadu; souhlas nic nevystaví, důvod `document_incomplete` |
- * | řemeslník kartu odmítne | nic se nevystaví, koncept zůstane |
- * | souhlas bez podpisu | nic se nevystaví |
- * | neplatný vstup, cizí koncept, jiná verze, jiná částka, jiný náhled, vystavená faktura, koncept dobropisu, cizí zákazník, neznámý kanál | karta nevznikne s kódem |
+ * | řemeslník kartu odmítne, souhlas bez podpisu, stažená karta | nic se nevystaví |
+ * | neplatný vstup, ID není UUID, cizí koncept, jiná verze, jiná částka, jiný náhled, vystavená faktura, koncept dobropisu, cizí zákazník, neznámý kanál | karta nevznikne s kódem |
  */
 
 uses(CleanDatabase::class);
@@ -76,20 +77,21 @@ function invoiceCardInput(Company $company, string $draft, PaymentMethod $method
     });
 }
 
-it('karta nese položky, k úhradě, lhůtu, způsob platby a kanál; do souhlasu nic nevystaví', function () {
+it('karta nese položky, odběratele, k úhradě, lhůtu, způsob platby, kanál a upozornění; do souhlasu nic nevystaví', function () {
     $proposal = ($this->card)();
     $raised = Proposals::load($this->company, $proposal);
     $input = $raised->payload['command']['input'];
 
     expect($raised->requires_signature)->toBeTrue()
         ->and($raised->payload['text'] ?? null)->toBe('Vystavit fakturu na 2 800 Kč (Jan Novák)?')
-        ->and([$input['payable'], $input['payment_method'], $input['due_days'], $input['channel'], $input['preview']['buyer']])->toBe([280000, 'cash', PaymentTerms::DEFAULT_DUE_DAYS, 'sms', 'Jan Novák'])
+        ->and([$input['payable'], $input['payment_method'], $input['due_days'], $input['channel'], $input['preview']['buyer']['name'], $input['preview']['blockers']])->toBe([280000, 'cash', PaymentTerms::DEFAULT_DUE_DAYS, 'sms', 'Jan Novák', []])
+        ->and(array_column($input['preview']['warnings'], 'code'))->toBe(['registry_entry_missing'])
         ->and($input['preview']['lines'])->toEqual([['name' => 'baterie', 'quantity' => '2.000', 'unit' => 'piece', 'unit_price' => 140000, 'vat_code' => null, 'vat_rate_bp' => 0, 'vat_estimated' => false, 'total' => 280000]])
         ->and($input['preview_digest'])->toBe(Issuing::preview($this->company, $this->draft)->digest())
         ->and(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::DRAFT);
 });
 
-it('souhlas s podpisem fakturu vystaví; věta souhlasu řekne číslo, částku, splatnost, že nic neodešlo, a chybějící zápis v rejstříku', function () {
+it('souhlas s podpisem fakturu vystaví; věta souhlasu řekne číslo, částku, splatnost a že nic neodešlo', function () {
     $company = $this->company;
     $proposal = ($this->card)();
     $raised = Proposals::load($company, $proposal);
@@ -99,18 +101,27 @@ it('souhlas s podpisem fakturu vystaví; věta souhlasu řekne číslo, částku
 
     expect([$document->state, $document->totals['payable'] ?? null, $document->payment_method, $document->due_date])->toBe([Document::ISSUED, 280000, 'cash', '2026-12-10'])
         ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Approved)
-        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Faktura 2026000001 (Jan Novák) je vystavená na 2 800 Kč se splatností 10. prosince. Zákazníkovi zatím nic neodešlo. Na faktuře chybí údaj o zápisu v rejstříku; faktura platí i tak, ale řekni řemeslníkovi, ať ho doplní v údajích firmy.')
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Faktura 2026000001 (Jan Novák) je vystavená na 2 800 Kč se splatností 10. prosince. Zákazníkovi zatím nic neodešlo.')
         // Souhlas i vystavení ověří podpis nad touž zprávou souhlasu, ne nad obsahem akce.
         ->and(AcceptSignatures::$messages)->toBe(array_fill(0, 2, ProposalSignature::message($company->id, $proposal, $raised->payload_hash, ['decision' => 'approve'])));
 });
 
-it('firma se zápisem v rejstříku: věta souhlasu bez upozornění', function () {
+it('firma se zápisem v rejstříku: karta bez upozornění', function () {
     CompanyActions::run($this->company, new RunStatement("update companies set registry_entry = 'Zapsáno v živnostenském rejstříku.' where id = ?", [$this->company->id]));
-    $proposal = ($this->card)();
+
+    expect(Proposals::load($this->company, ($this->card)())->payload['command']['input']['preview']['warnings'])->toBe([]);
+});
+
+it('karta s jiným než výchozím účtem firmy vystaví fakturu na ten účet', function () {
+    Issuing::bankAccount($this->company);
+    $other = Issuing::bankAccount($this->company, Issuing::OTHER_IBAN, default: false);
+    $input = CompanyContext::run($this->company->id, fn () => InvoiceCardInput::of(Document::query()->findOrFail($this->draft), PaymentMethod::Cashless, bankAccountId: $other, channel: 'sms'));
+    $proposal = ($this->card)($input);
 
     CreditNotes::approveCard($this->company, $proposal);
+    $document = DocumentDrafts::load($this->company, $this->draft);
 
-    expect(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Faktura 2026000001 (Jan Novák) je vystavená na 2 800 Kč se splatností 10. prosince. Zákazníkovi zatím nic neodešlo.');
+    expect([$document->state, $document->supplier_snapshot['bank_account']['iban'] ?? null])->toBe([Document::ISSUED, Issuing::OTHER_IBAN]);
 });
 
 it('koncept změněný mezi kartou a souhlasem: nic se nevystaví a starý souhlas skončí konfliktem verze', function () {
@@ -124,28 +135,40 @@ it('koncept změněný mezi kartou a souhlasem: nic se nevystaví a starý souhl
         ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: mezitím se to změnilo.');
 });
 
-it('neproveditelné vystavení po souhlasu: nic se nevystaví, Bára dostane důvod ve větě souhlasu a koncept zůstane', function (Closure $before, Closure $meanwhile, PaymentMethod $method, string $reason) {
+it('odběratel změněný mezi kartou a souhlasem: faktura se na jiného odběratele nevystaví', function () {
+    $proposal = ($this->card)();
+    CompanyActions::run($this->company, new RunStatement("update persons set billing_name = 'Novák stavby s.r.o.' where id = (select customer_person_id from jobs where id = ?)", [DocumentDrafts::load($this->company, $this->draft)->job_id]));
+
+    CreditNotes::approveCard($this->company, $proposal);
+
+    expect(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::DRAFT)
+        ->and(Proposals::load($this->company, $proposal)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Náhled dokladu se mezitím změnil. Podívej se na něj znovu.');
+});
+
+it('karta s důvodem, který brání vystavení: vznikne s ním; souhlas nic nevystaví a koncept zůstane', function (Closure $before, PaymentMethod $method, string $code, string $reason) {
     $company = $this->company;
     $before($company, $this->draft);
     $proposal = ($this->card)(invoiceCardInput($company, $this->draft, $method));
-    $meanwhile($company, $this->draft);
+    $blockers = Proposals::load($company, $proposal)->payload['command']['input']['preview']['blockers'];
 
     CreditNotes::approveCard($company, $proposal);
 
-    expect(DocumentDrafts::load($company, $this->draft)->state)->toBe(Document::DRAFT)
+    expect($blockers)->toBe([['code' => $code, 'reason' => $reason]])
+        ->and(DocumentDrafts::load($company, $this->draft)->state)->toBe(Document::DRAFT)
         ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Failed)
         ->and(($this->spoken)($proposal))->toBe("Schváleno, ale nešlo to: {$reason}");
 })->with([
-    'chybí jméno zákazníka' => [
-        fn (Company $company) => Issuing::bankAccount($company),
+    'zákazník bez jména' => [
         fn (Company $company, string $draft) => CompanyActions::run($company, new RunStatement('update persons set display_name = null, short_name = null where id = (select customer_person_id from jobs where id = ?)', [DocumentDrafts::load($company, $draft)->job_id])),
-        PaymentMethod::Cashless,
+        PaymentMethod::Cash,
+        'buyer_name_missing',
         'Doklad nejde vystavit: zákazník zakázky nemá jméno.',
     ],
-    'firma mezitím nemá výchozí účet' => [
-        fn (Company $company) => Issuing::bankAccount($company),
-        fn (Company $company) => CompanyActions::run($company, new RunStatement('update company_bank_accounts set is_default = false where company_id = ?', [$company->id])),
+    'firma bez účtu, bezhotovostně' => [
+        fn () => null,
         PaymentMethod::Cashless,
+        'bank_account_required',
         'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti.',
     ],
     'řádek s odhadem sazby DPH' => [
@@ -153,11 +176,28 @@ it('neproveditelné vystavení po souhlasu: nic se nevystaví, Bára dostane dů
             DraftRevisions::payer($company);
             Issuing::draft($company, [Issuing::freeRow(vatCode: 'standard', estimated: true)], $draft);
         },
-        fn () => null,
         PaymentMethod::Cash,
+        'document_incomplete',
         'Doklad nejde vystavit, dokud u každého řádku není jasná sazba DPH.',
     ],
 ]);
+
+it('karta nad zákazníkem bez jména má text bez jména', function () {
+    CompanyActions::run($this->company, new RunStatement('update persons set display_name = null, short_name = null where id = (select customer_person_id from jobs where id = ?)', [DocumentDrafts::load($this->company, $this->draft)->job_id]));
+
+    expect(Proposals::load($this->company, ($this->card)())->payload['text'] ?? null)->toBe('Vystavit fakturu na 2 800 Kč (zákazník bez jména)?');
+});
+
+it('firma mezitím nemá výchozí účet: souhlas nic nevystaví a důvod je ve větě souhlasu', function () {
+    Issuing::bankAccount($this->company);
+    $proposal = ($this->card)(($this->input)(PaymentMethod::Cashless));
+    CompanyActions::run($this->company, new RunStatement('update company_bank_accounts set is_default = false where company_id = ?', [$this->company->id]));
+
+    CreditNotes::approveCard($this->company, $proposal);
+
+    expect(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::DRAFT)
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti.');
+});
 
 it('karta s odhadem sazby ukáže příznak odhadu u řádku', function () {
     DraftRevisions::payer($this->company);
@@ -182,8 +222,16 @@ it('odmítnutá karta ani souhlas bez podpisu fakturu nevystaví', function (str
     expect(DocumentDrafts::load($company, $this->draft)->state)->toBe(Document::DRAFT);
 })->with(['odmítnutí' => ['decline', null], 'bez podpisu' => ['approve', null], 'neplatný podpis' => ['approve', 'forged']]);
 
-it('karta bez účtu firmy u bezhotovostní platby nevznikne a důvod říká proč', function () {
-    expect(fn () => ($this->input)(PaymentMethod::Cashless))->toThrow(Rejection::class, 'Bezhotovostní doklad potřebuje bankovní účet firmy.');
+it('stažená karta po souhlasu nic nevystaví', function () {
+    $company = $this->company;
+    $proposal = ($this->card)();
+    $withdrawn = app(DomainProposals::class)->withdraw(Actor::assistantFor($company->id, Proposals::tradesman($company)), $proposal, 'withdraw-test');
+
+    CreditNotes::approveCard($company, $proposal);
+
+    expect($withdrawn->ok())->toBeTrue()
+        ->and(DocumentDrafts::load($company, $this->draft)->state)->toBe(Document::DRAFT)
+        ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Withdrawn);
 });
 
 it('neproveditelná karta nevznikne', function (Closure $input, string $code) {
@@ -202,6 +250,7 @@ it('neproveditelná karta nevznikne', function (Closure $input, string $code) {
     'neznámý kanál' => [fn (array $input) => [...$input, 'channel' => 'pigeon'], 'invalid_payload'],
     'neznámý způsob platby' => [fn (array $input) => [...$input, 'payment_method' => 'barter'], 'invalid_payload'],
     'částka textem' => [fn (array $input) => [...$input, 'payable' => '2800'], 'total_changed'],
+    'ID není UUID' => [fn (array $input) => [...$input, 'document_id' => 'not-a-uuid'], 'invalid_payload'],
     'koncept cizí firmy' => [fn (array $input, Company $company, string $draft, string $foreign) => [...$input, 'document_id' => $foreign], 'invalid_payload'],
     'jiná verze konceptu' => [fn (array $input) => [...$input, 'expected_version' => 1], 'stale_version'],
     'jiná částka' => [fn (array $input) => [...$input, 'payable' => 250000], 'total_changed'],

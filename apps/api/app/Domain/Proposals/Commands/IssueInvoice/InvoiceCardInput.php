@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Commands\IssueInvoice;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
+use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
@@ -11,79 +12,111 @@ use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Snapshot\Parties;
 use App\Domain\Documents\Totals\PaymentMethod;
+use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\Proposals\Commands\IssueInvoice\Blockers\IssueBlockers;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomCustomer;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Str;
 
 /**
  * Vstup karty „Vystavit a poslat“ (`issue_invoice`, #1160) z konceptu faktury: verze konceptu, platební podmínky,
- * kanál a náhled, jak ho řemeslník uvidí. Náhled je obsah konceptu se skutečnými platebními podmínkami
- * ({@see DocumentContent::previewOfDraft()}): částka k úhradě a otisk jsou tytéž, které porovná vystavení
- * (`IssueDocument`), takže karta neukáže jinou částku, než jaká se vystaví. Peníze nepočítá, jen převezme součty
- * z `DocumentTotals`. Skládá ho založení karty i ověření karty ({@see IssueInvoiceCommand::validate()}), jinde se
- * neskládá. Čte ve firmě z kontextu volajícího.
+ * kanál a náhled, jak ho řemeslník uvidí. Položky a součty jsou z `DocumentTotals` stejně jako u vystavení
+ * ({@see DocumentContent::fromDraft()}): se stejnými podmínkami vyjde táž částka k úhradě a týž otisk, takže karta
+ * neukáže jinou částku, než jaká se vystaví. Skládá ho založení karty i ověření karty
+ * ({@see IssueInvoiceCommand::validate()}), jinde se neskládá. Čte ve firmě z kontextu volajícího.
  *
- * Náhled nese, co karta v mobilu ukáže (#1507): komu, položky se sazbou a příznakem odhadu sazby, rozpis DPH, součty
- * a účet. Lhůta je ve dnech od vystavení: den splatnosti se určí až dnem vystavení a karta nevyprší.
+ * Karta vznikne nad každým konceptem faktury s položkami, i když se zatím nevystaví: co vystavení brání, nese
+ * `preview.blockers` ({@see IssueBlockers}) a co jen chybí na dokladu, `preview.warnings`. Bezhotovostně bez účtu
+ * firmy karta nemá otisk (`preview_digest: null`). Odběratel je v náhledu celý, jak by ho vystavení zapečetilo;
+ * vystavení ho porovná znovu (`IssueDocument::fromApproved()`). Lhůta je ve dnech od vystavení: den splatnosti
+ * určí až vystavení a karta nevyprší.
  *
- * @phpstan-type PreviewLine array{name: string, quantity: string, unit: string, unit_price: int, vat_code: string|null, vat_rate_bp: int, vat_estimated: bool, total: int}
- * @phpstan-type Preview array{buyer: string|null, lines: list<PreviewLine>, recap: list<array<string, mixed>>, base: int, vat: int, total: int, cash_rounding: int, bank_account: array{number: string, iban: string}|null}
- * @phpstan-type CardInput array{document_id: string, expected_version: int, payable: int, preview_digest: string, payment_method: string, due_days: int, bank_account_id: string|null, channel: string|null, preview: Preview}
+ * @phpstan-type Reason array{code: string, reason: string}
+ * @phpstan-type CardInput array{document_id: string, expected_version: int, payable: int, preview_digest: string|null, payment_method: string, due_days: int, bank_account_id: string|null, channel: string|null, preview: array<string, mixed>}
  */
 final class InvoiceCardInput
 {
     /** Pole vstupu karty v pořadí kontraktu. */
     public const array FIELDS = ['document_id', 'expected_version', 'payable', 'preview_digest', 'payment_method', 'due_days', 'bank_account_id', 'channel', 'preview'];
 
+    /** Upozornění, které vystavení nebrání (#1454): údaj o zápisu v rejstříku (§ 435 OZ) firma nemá. */
+    private const array NO_REGISTRY_ENTRY = ['code' => 'registry_entry_missing', 'reason' => 'Na faktuře bude chybět údaj o zápisu v rejstříku; faktura platí i tak, doplnit ho jde v údajích firmy.'];
+
+    private const string CODE = 'invalid_payload';
+
     /**
-     * Vstup karty nad konceptem `$draft` v jeho aktuální verzi.
+     * Koncept faktury s ID `$id`, který karta smí nabídnout; jinak odmítnutí dřív, než se skládá náhled.
+     *
+     * @throws Rejection `invalid_payload` (ID není UUID, koncept neexistuje, není faktura), `document_already_issued`
+     */
+    public static function draft(mixed $id): Document
+    {
+        $draft = is_string($id) && Str::isUuid($id) ? Document::query()->find($id) : null;
+        if ($draft === null) {
+            throw new Rejection(self::CODE, 'Koncept faktury neexistuje.');
+        }
+        if ($draft->doc_type !== InvoiceType::NAME) {
+            throw new Rejection(self::CODE, 'Karta vystaví jen fakturu.');
+        }
+        if ($draft->state !== Document::DRAFT) {
+            throw new Rejection('document_already_issued', 'Doklad už je vystavený.');
+        }
+
+        return $draft;
+    }
+
+    /**
+     * Vstup karty nad konceptem `$draft` ({@see self::draft()}) v jeho aktuální verzi.
      *
      * @param  string|null  $bankAccountId  účet firmy; `null` = výchozí účet firmy
      * @param  string|null  $channel  kanál, kterým faktura po vystavení odejde; `null` = kanál zatím není
      * @return CardInput
      *
-     * @throws Rejection `bank_account_required`, `invalid_due_term`, `document_lines_required`, odmítnutí položek
-     *                   a výpočtu; `invalid_payload`, když účet `$bankAccountId` firma nemá
+     * @throws Rejection `document_lines_required`, `invalid_due_term`, odmítnutí položek a výpočtu; `invalid_payload`,
+     *                   když účet `$bankAccountId` firma nemá
      */
     public static function of(Document $draft, PaymentMethod $method = PaymentMethod::Cashless, int $dueDays = PaymentTerms::DEFAULT_DUE_DAYS, ?string $bankAccountId = null, ?string $channel = null): array
     {
-        try {
-            $terms = PaymentTerms::resolve($method, $dueDays, $bankAccountId);
-        } catch (ModelNotFoundException) {
-            throw new Rejection('invalid_payload', 'Bankovní účet karty firma nemá.');
-        }
-        $content = DocumentContent::previewOfDraft($draft, Company::current()->today(), $terms);
-        $estimated = array_map(fn (DraftLine $line) => $line->vatEstimated, DraftLines::of($draft));
-        $totals = $content->totals->toArray();
+        [$terms, $paymentRejection] = self::terms($method, $dueDays, $bankAccountId);
+        $day = Company::current()->today();
+        $draftLines = DraftLines::of($draft);
+        $priced = DraftLines::priced($draftLines, CompanyPrices::current([], $day), $day, $method);
+        $lines = $priced->content();
+        $totals = $priced->totals->toArray();
+        $supplier = Parties::supplier(Company::current(), $terms?->bankAccount);
+        $facts = new InvoiceDraftFacts($draft, $day, $lines, $supplier, Parties::buyer($draft->job_id), $terms, $paymentRejection);
 
         return [
             'document_id' => $draft->id,
             'expected_version' => $draft->version,
-            'payable' => $content->totals->payable,
-            'preview_digest' => $content->digest(),
+            'payable' => $priced->totals->payable,
+            'preview_digest' => $terms === null ? null : (new DocumentContent($lines, $priced->totals, $priced->priceBasis, $day, $terms))->digest(),
             'payment_method' => $method->value,
             'due_days' => $dueDays,
             'bank_account_id' => $bankAccountId,
             'channel' => $channel,
             'preview' => [
-                'buyer' => Parties::buyer($draft->job_id)['name'],
-                'lines' => array_map(fn (array $line, array $computed, bool $vatEstimated) => [
+                'buyer' => $facts->buyer,
+                'lines' => array_map(fn (array $line, array $computed, DraftLine $draftLine) => [
                     'name' => $line['name'],
                     'quantity' => $line['quantity'],
                     'unit' => $line['unit'],
                     'unit_price' => $line['unit_price'],
                     'vat_code' => $line['vat_code'],
                     'vat_rate_bp' => $line['vat_rate_bp'],
-                    'vat_estimated' => $vatEstimated,
+                    'vat_estimated' => $draftLine->vatEstimated,
                     'total' => $computed['total'],
-                ], $content->lines, $totals['lines'], $estimated),
+                ], $lines, $totals['lines'], $draftLines),
                 'recap' => $totals['recap'],
                 'base' => $totals['base'],
                 'vat' => $totals['vat'],
                 'total' => $totals['total'],
                 'cash_rounding' => $totals['cash_rounding'],
-                'bank_account' => $terms->bankAccount,
+                'bank_account' => $terms?->bankAccount,
+                'blockers' => IssueBlockers::of($facts),
+                'warnings' => $supplier['registry_entry'] === null ? [self::NO_REGISTRY_ENTRY] : [],
             ],
         ];
     }
@@ -97,5 +130,23 @@ final class InvoiceCardInput
         $room = RoomCustomer::roomIdOfPerson(JobCustomer::of($draft->job_id));
 
         return $room === null ? null : app(CustomerOutbox::class)->offer($room)->replyChannel;
+    }
+
+    /**
+     * Platební podmínky, nebo proč je bez účtu firmy sestavit nejde (`bank_account_required` je důvod karty, ne chyba).
+     *
+     * @return array{PaymentTerms|null, Rejection|null}
+     *
+     * @throws Rejection `invalid_due_term`, `invalid_payload` (cizí nebo neznámý účet)
+     */
+    private static function terms(PaymentMethod $method, int $dueDays, ?string $bankAccountId): array
+    {
+        try {
+            return [PaymentTerms::resolve($method, $dueDays, $bankAccountId), null];
+        } catch (ModelNotFoundException) {
+            throw new Rejection(self::CODE, 'Bankovní účet karty firma nemá.');
+        } catch (Rejection $rejection) {
+            return $rejection->reasonCode === 'bank_account_required' ? [null, $rejection] : throw $rejection;
+        }
     }
 }

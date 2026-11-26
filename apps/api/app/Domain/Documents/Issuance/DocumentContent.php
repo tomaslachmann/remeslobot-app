@@ -66,29 +66,6 @@ final readonly class DocumentContent
         if ($estimated !== []) {
             throw new Rejection('document_incomplete', 'Doklad nejde vystavit, dokud u každého řádku není jasná sazba DPH.', ['unknown_lines' => array_map(fn (int $index) => $index + 1, $estimated)]);
         }
-
-        return self::ofLines($lines, $taxableDate, $payment);
-    }
-
-    /**
-     * Náhled konceptu `$draft` pro kartu vystavení (#1160): týž obsah jako {@see fromDraft()} se stejnými platebními
-     * podmínkami, ale položku s odhadnutou sazbou neodmítne, takže karta ukáže i koncept, který se zatím nevystaví
-     * (sazbu Bára doptá, #1485). Otisk takového náhledu vystavení nepustí (`document_incomplete`).
-     *
-     * @throws Rejection `document_lines_required` (koncept bez položek), odmítnutí položek a výpočtu ({@see DraftLines::priced()})
-     */
-    public static function previewOfDraft(Document $draft, LocalDate $taxableDate, PaymentTerms $payment): self
-    {
-        return self::ofLines(DraftLines::of($draft), $taxableDate, $payment);
-    }
-
-    /**
-     * @param  list<DraftLine>  $lines
-     *
-     * @throws Rejection
-     */
-    private static function ofLines(array $lines, LocalDate $taxableDate, PaymentTerms $payment): self
-    {
         $priced = DraftLines::priced($lines, CompanyPrices::current([], $taxableDate), $taxableDate, $payment->method);
 
         return new self($priced->content(), $priced->totals, $priced->priceBasis, $taxableDate, $payment);

@@ -201,7 +201,7 @@ it('vystavení chce podpis zařízení, platnou verzi a koncept', function () {
         ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT)
         ->and(Issuing::run($company, Issuing::action($company, $id, version: 2))->ok())->toBeTrue()
         // Podruhé už ne: verze se vystavením posunula a vystavený doklad se nevystavuje.
-        ->and(Issuing::run($company, new IssueDocument($id, 2, 280000, str_repeat('0', 64), PaymentMethod::Cash))->outcome)->toBe(Outcome::Conflict)
+        ->and(Issuing::run($company, IssueDocument::direct($id, 2, 280000, str_repeat('0', 64), PaymentMethod::Cash))->outcome)->toBe(Outcome::Conflict)
         ->and(Issuing::run($company, Issuing::input($company, $id, 280000, str_repeat('0', 64)))->rejectionCode('none'))->toBe('document_already_issued')
         ->and(DocumentDrafts::count($company, 'number_series'))->toBe(1)
         ->and(DocumentDrafts::take($company))->toBe(2);
@@ -225,7 +225,7 @@ it('dobropis akce vystavení faktury nevystaví', function () {
     DocumentDrafts::issue($company, $invoice);
     $creditNote = DocumentDrafts::create($company, CreditNoteType::NAME, $job, $invoice);
 
-    $result = Issuing::run($company, new IssueDocument($creditNote, 1, 280000, str_repeat('0', 64), PaymentMethod::Cash));
+    $result = Issuing::run($company, IssueDocument::direct($creditNote, 1, 280000, str_repeat('0', 64), PaymentMethod::Cash));
 
     expect($result->rejectionCode('none'))->toBe('corrective_document_not_supported')
         ->and(DocumentDrafts::load($company, $creditNote)->state)->toBe(Document::DRAFT);
@@ -411,7 +411,7 @@ it('bez zadaných podmínek se vystaví bezhotovostně se splatností za 14 dní
     Issuing::bankAccount($company);
     $preview = Issuing::preview($company, $id, Issuing::terms($company, PaymentMethod::Cashless));
 
-    $result = Issuing::run($company, new IssueDocument($id, 2, $preview->totals->payable, $preview->digest()));
+    $result = Issuing::run($company, IssueDocument::direct($id, 2, $preview->totals->payable, $preview->digest()));
     $document = DocumentDrafts::load($company, $id);
 
     expect($result->ok())->toBeTrue($result->reason ?? '')
@@ -442,7 +442,7 @@ it('jiný způsob platby nebo lhůta, než s jakými řemeslník viděl náhled,
     Issuing::bankAccount($company);
     $preview = Issuing::preview($company, $id, Issuing::terms($company, $seenMethod));
 
-    $result = Issuing::run($company, new IssueDocument($id, 2, $preview->totals->payable, $preview->digest(), $method, $days));
+    $result = Issuing::run($company, IssueDocument::direct($id, 2, $preview->totals->payable, $preview->digest(), $method, $days));
 
     expect($result->rejectionCode('none'))->toBe($code)
         ->and(DocumentDrafts::load($company, $id)->state)->toBe(Document::DRAFT)

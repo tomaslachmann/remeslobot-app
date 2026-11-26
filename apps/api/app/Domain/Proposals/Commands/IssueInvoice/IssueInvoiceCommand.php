@@ -12,7 +12,6 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Totals\SpokenAmount;
-use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
@@ -31,10 +30,11 @@ use App\Support\Time\SpokenTime;
  * tedy totéž, co podepisuje přímé vystavení. Karta s jiným náhledem, než jaký koncept dnes dává, nevznikne
  * (`total_changed`, `preview_changed`); text karty skládá ze vstupu ({@see ComposesText}).
  *
- * Karta vznikne i nad konceptem, který se zatím nevystaví: položka s odhadnutou sazbou (`document_incomplete`, Bára
- * se doptá, #1485) nebo chybějící fakturační údaje (`RequiredDetails`). Odmítnutí po souhlasu se vrátí Báře důvodem
- * ve větě souhlasu (`ApprovalWords`, „Schváleno, ale nešlo to: …“) a ta se doptá stávajícími nástroji
- * (`propose_billing_details`, `propose_company_details`); koncept zůstane a nová karta ho nabídne znovu.
+ * Karta vznikne nad každým konceptem faktury s položkami, i když se zatím nevystaví (rozhodnutí orchestrátora
+ * 26. 11. 2026 v review #1652): co vystavení brání (odhad sazby, chybějící údaje stran, účet), nese karta jako seznam
+ * `preview.blockers` a Bára ho dostane hned při vzniku karty, aby se doptala před souhlasem. Souhlas s nevyřešeným
+ * důvodem vystavení stejně odmítne; důvod pak přijde ve větě souhlasu („Schváleno, ale nešlo to: …“), návrh skončí
+ * `failed` a koncept zůstane. Odběratele z karty vystavení porovná znovu (`IssueDocument::fromApproved()`).
  *
  * Podpis vždy (`requiresSignature`): povolení oblastí neexistují (`Actions/Internal/NoAreaPermissions.php`).
  * TODO(#58): s povolením oblasti peníze rozhodnout, jestli ho `IssueDocument` (`GrantReplacesSignature`) nahradí i tady.
@@ -53,8 +53,8 @@ final readonly class IssueInvoiceCommand implements ComposesText, LabelsKind, Re
     /** TODO(#277): s odesláním říct, kudy faktura zákazníkovi odešla. */
     private const string OUTCOME = 'Faktura %s (%s) je vystavená na %s se splatností %s. Zákazníkovi zatím nic neodešlo.';
 
-    /** Upozornění z #1454: údaj o zápisu v rejstříku (§ 435 OZ) firma nemá, doklad se vystaví i bez něj. */
-    private const string NO_REGISTRY_ENTRY = ' Na faktuře chybí údaj o zápisu v rejstříku; faktura platí i tak, ale řekni řemeslníkovi, ať ho doplní v údajích firmy.';
+    /** Text karty nad zákazníkem bez jména; vystavení brání důvod `buyer_name_missing`. */
+    private const string TEXT_NAMELESS = 'Vystavit fakturu na %s (zákazník bez jména)?';
 
     private const string CODE = 'invalid_payload';
 
@@ -74,14 +74,17 @@ final readonly class IssueInvoiceCommand implements ComposesText, LabelsKind, Re
     public function text(array $input): ?string
     {
         $payable = $input['payable'] ?? null;
-        $buyer = data_get($input, 'preview.buyer');
+        if (! is_int($payable)) {
+            return null;
+        }
+        $buyer = data_get($input, 'preview.buyer.name');
 
-        return is_int($payable) && is_string($buyer) ? sprintf(self::TEXT, SpokenAmount::of($payable), $buyer) : null;
+        return is_string($buyer) ? sprintf(self::TEXT, SpokenAmount::of($payable), $buyer) : sprintf(self::TEXT_NAMELESS, SpokenAmount::of($payable));
     }
 
     /**
      * „Faktura 2026000001 (Jan Novák) je vystavená na 9 200 Kč se splatností 10. prosince. Zákazníkovi zatím nic
-     * neodešlo.“ Číslo, částka a splatnost z vystaveného dokladu; bez údaje o zápisu v rejstříku i upozornění.
+     * neodešlo.“ Číslo, částka a splatnost z vystaveného dokladu.
      */
     public function outcomeNote(Result $result): ?string
     {
@@ -92,15 +95,13 @@ final readonly class IssueInvoiceCommand implements ComposesText, LabelsKind, Re
             return null;
         }
         $payment = IssuedPayment::of($invoice);
-        $note = sprintf(self::OUTCOME, $payment->documentNumber, $buyer, SpokenAmount::of($payment->payable, $payment->currency), SpokenTime::date($payment->dueDate));
 
-        return ($invoice->supplier_snapshot['registry_entry'] ?? null) === null ? $note.self::NO_REGISTRY_ENTRY : $note;
+        return sprintf(self::OUTCOME, $payment->documentNumber, $buyer, SpokenAmount::of($payment->payable, $payment->currency), SpokenTime::date($payment->dueDate));
     }
 
     public function validate(array $input, SubjectRef $subject): void
     {
         PayloadFields::only($input, InvoiceCardInput::FIELDS, [], self::CODE);
-        $id = (string) PayloadFields::id($input, 'document_id', self::CODE);
         $version = PayloadFields::count($input, 'expected_version', self::CODE);
         $method = PaymentMethod::tryFrom(PayloadFields::text($input, 'payment_method', self::CODE)) ?? throw new Rejection(self::CODE, 'Neznámý způsob platby.');
         $dueDays = is_int($input['due_days']) ? $input['due_days'] : throw new Rejection(self::CODE, 'Pole due_days musí být celé číslo.');
@@ -110,13 +111,7 @@ final readonly class IssueInvoiceCommand implements ComposesText, LabelsKind, Re
             throw new Rejection(self::CODE, 'Neznámý kanál odeslání.');
         }
 
-        $draft = Document::query()->find($id) ?? throw new Rejection(self::CODE, 'Koncept faktury neexistuje.');
-        if ($draft->doc_type !== InvoiceType::NAME) {
-            throw new Rejection(self::CODE, 'Karta vystaví jen fakturu.');
-        }
-        if ($draft->state !== Document::DRAFT) {
-            throw new Rejection('document_already_issued', 'Doklad už je vystavený.');
-        }
+        $draft = InvoiceCardInput::draft($input['document_id']);
         if ($draft->version !== $version) {
             throw new Rejection('stale_version', 'Koncept faktury se mezitím změnil.');
         }

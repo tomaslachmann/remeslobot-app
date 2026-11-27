@@ -54,7 +54,8 @@ final readonly class ProposeInvoiceTool implements TurnTool
         .'U položky z ceníku pošli price_list_item_id z výsledku hledání; jednotku a cenu jen tehdy, když je řemeslník řekl. '
         .'U ostatních položek pošli jednotku a cenu za jednotku, jak je řekl; cenu za celou práci pošli s jednotkou lump_sum a množstvím 1. '
         .'Sazbu DPH pošli, jen když ji řekl. Nic nedopočítávej a nedomýšlej; když cenu nebo jednotku neřekl, zeptej se ho. '
-        .'Částku faktury ti vrátí nástroj; řekni ji tak, jak je. Faktura se nevystaví ani zákazníkovi neodejde, dokud ji řemeslník na kartě neschválí.';
+        .'Částku faktury ti vrátí nástroj; řekni ji tak, jak je. Faktura se nevystaví ani zákazníkovi neodejde, dokud ji řemeslník na kartě neschválí. '
+        .'Důvody, které vystavení brání, zůstanou na kartě, dokud ji nezaložíš znovu: když řemeslník doplní, co faktuře chybělo (účet, údaje firmy nebo zákazníka, sazbu), zavolej propose_invoice znovu se stejnými položkami.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string REFRESH = ' Až řemeslník chybějící údaj doplní, zavolej propose_invoice znovu se stejnými položkami: karta se obnoví bez důvodu, který už neplatí.';

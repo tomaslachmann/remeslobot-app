@@ -104,6 +104,8 @@ const TOOL_ARGUMENTS = [
     'propose_room_assignment' => ['clues'],
     // Jen režim řemeslníka (#261): člověka nebo zakázku rozsahu ověří kód ve firmě tahu; návrh jde do jeho rozhovoru.
     'propose_rule' => ['about_price_or_discount', 'basis', 'change', 'evidence', 'kind', 'params', 'params.evening', 'params.forbids', 'params.morning', 'params.topic', 'scope', 'scope_id', 'scopes', 'scopes.scope', 'scopes.scope_id', 'sentence', 'supersedes'],
+    // Jen režim řemeslníka (#307): obor a region firmy, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
+    'propose_trade_and_region' => ['region', 'trade'],
     // Jen režim řemeslníka (#1644): dny a časy pracovní doby; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
     'propose_working_hours' => ['days', 'days.day', 'days.ranges', 'days.ranges.from', 'days.ranges.to', 'scope'],
     // Jen režim řemeslníka (#504): fotka je soubor firmy tahu (RLS), ne místnost ani zákazník; zakázku ověří kód ve firmě tahu.

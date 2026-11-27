@@ -46,7 +46,10 @@ final readonly class RecordAbsence implements Action, CustomerNever, FreeForUser
         );
         $context->record(AbsenceRecorded::class, $id, ['membership_id' => $member->id]);
 
-        return ['absence_id' => $id];
+        // Čas, který nepřítomnost zabírá (půlnoc prvního dne až půlnoc dne návratu v pásmu firmy), jako u zrušení ({@see CancelCalendarEntry}).
+        $during = Company::current()->timezone->days($this->firstDay, $this->returnDate->previous());
+
+        return ['absence_id' => $id, 'starts_unix' => $during->start->getTimestamp(), 'ends_unix' => $during->end->getTimestamp()];
     }
 
     /** @throws Rejection */

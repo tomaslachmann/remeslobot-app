@@ -12,6 +12,7 @@ use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\RepeatedCalls\Fingerprint;
 use App\Domain\Assistant\RepeatedCalls\RepeatedCallGuard;
+use App\Domain\Assistant\StepLog\DirectWrites\RecordDirectWrite;
 use App\Domain\Assistant\StepLog\RejectedCallSteps;
 use App\Domain\Assistant\Tools\NotesTool;
 use App\Domain\Assistant\Tools\OpensEnquiry;
@@ -37,7 +38,8 @@ use Illuminate\Support\Facades\Event;
  * Odložené oznámení řemeslníkovi ({@see PendingNotice}, „proveď a oznam“) se založí až po předání a jen
  * když předání neskončilo chybou (#227); obnovený tah ho pod klíčem volání nezaloží podruhé ({@see TurnNotice}).
  * Týká-li se výsledek člověka nebo zakázky, Báře se k němu vybaví, co o nich ví ({@see TouchedMemories}).
- * Příkaz, který `Actions::run` odmítl, je v deníku krok „zahodil“ ({@see RejectedCallSteps}).
+ * Příkaz, který `Actions::run` odmítl, je v deníku krok „zahodil“ ({@see RejectedCallSteps}); přímý zápis, který prošel, krok „udělal“
+ * ({@see RecordDirectWrite}, #1606).
  *
  * Počet volání tahu jádro neomezuje (#1274, rozhodnutí zakladatele 21. 11. 2026 „B: peníze + opakování“): zacyklení
  * zastaví pojistka kol v {@see TurnLoop} ({@see TurnRounds}), opakování {@see RepeatedCallGuard}. Počet volání v jedné
@@ -65,6 +67,7 @@ final readonly class ToolCalls
         private ToolStepJournal $journal,
         private TouchedMemories $memories,
         private RejectedCallSteps $rejected,
+        private RecordDirectWrite $directWrites,
         private TurnTools $tools,
         private RepeatedCallGuard $repeats,
         private TurnNotice $notice,
@@ -179,6 +182,7 @@ final readonly class ToolCalls
         }
         // Před krokem s výsledkem: po pádu mezi nimi obnovený tah krok „zahodil“ doplní (klíč z volání).
         $this->rejected->record($turn, $actor, $key, $call, $outcome);
+        $this->directWrites->record($turn, $actor, $call, $outcome);
         [$new, $memory] = $this->memories->recall($turn, $outcome, $recalled) ?? [null, null];
         $this->journal->recordResult($turn, $replySeq, $index, $call, $outcome, (int) round((hrtime(true) - $started) / 1_000_000), $new, $this->decisions->get($verdict->decision)->runsTool() ? Fingerprint::result($outcome) : null);
 

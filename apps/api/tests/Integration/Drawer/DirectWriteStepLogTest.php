@@ -1,0 +1,186 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\StepLog\DirectWrites\DirectWriteSteps;
+use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
+use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
+use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
+use App\Domain\Assistant\TurnFailed;
+use App\Domain\Calendar\Entries\CalendarEntryKind;
+use App\Domain\Steps\AssistantStep;
+use App\Domain\Steps\StepChange;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Str;
+use Tests\Support\ApiContract;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TimeTravel;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\BusinessRegister\CompanyDetailsApi;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\Conversations;
+
+/*
+ * Šev 1 (#1606): přímý zápis nástroje, který prošel (obsazeno, nepřítomnost, zrušení záznamu v kalendáři), je v deníku
+ * Co udělala Bára krok „udělal“ s `change` a `period` (od–do v pásmu firmy), bez důvodu. Krok jde přes sdílené rozhraní
+ * `DirectWriteStep`; opakované volání, už zrušený záznam a odmítnutý zápis „udělal“ nepřidají. „Teď“ je pondělí
+ * 9. 11. 2026 10:00. Tah s fake modelem jde skutečným režimem řemeslník, kroky se zapisují mimo transakci testu.
+ */
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    TimeTravel::to($this, '2026-11-09 10:00');
+    TradesmanTurns::install();
+    ['token' => $this->token, 'company' => $this->company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    $this->firm = Companies::find($this->company);
+    ['token' => $this->colleagueToken, 'user' => $colleague] = CompanyDetailsApi::owner($this);
+    Companies::addMember($this->firm, $colleague, 'member');
+    $this->scene = Appointments::scene($this->firm, '777123456', $user->id);
+    Turns::drainEvents();
+
+    $this->busyCall = fn (string $id = 'call_busy'): Reply => Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => '2026-11-13', 'all_day' => false, 'from_time' => '09:00', 'to_time' => '10:30'], id: $id);
+    $this->absenceCall = fn (string $id = 'call_absence'): Reply => Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-11-11', 'return_date' => '2026-11-14'], id: $id);
+    $this->cancelCall = fn (string $entry, string $id = 'call_cancel'): Reply => Reply::withToolCall(CancelCalendarEntryTool::NAME, ['entry_id' => $entry], id: $id);
+
+    $this->say = fn (array $replies, string $said = 'V pátek mám doktora.'): FakeModel => TradesmanTurns::ask($this->scene, $said, [...$replies, Reply::withText('Hotovo.')]);
+
+    // Kroky se změnou, jak je čte řemeslník přes API, od nejnovějšího; kontrakt hlídá tvar odpovědi.
+    $this->rows = function (?string $token = null): array {
+        $response = $this->withToken($token ?? $this->token)->getJson("/api/companies/{$this->company}/drawer/steps")->assertOk();
+        ApiContract::matches($response, 'GET', '/companies/{company}/drawer/steps');
+
+        return array_values(array_filter($response->json('items'), fn (array $row) => isset($row['change'])));
+    };
+});
+
+afterEach(fn () => Turns::repairInserts());
+
+it('zápis obsazení je krok s od–do bez důvodu a ukazuje se v API deníku', function () {
+    ($this->say)([($this->busyCall)()]);
+    $rows = ($this->rows)();
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows[0])->toMatchArray([
+            'kind' => 'did', 'command' => null, 'command_outcome' => null, 'change' => 'busy_time_recorded', 'proposal' => null, 'message' => null, 'room_id' => null,
+            'period' => ['starts_at' => '2026-11-13T09:00:00+01:00', 'ends_at' => '2026-11-13T10:30:00+01:00'],
+        ])
+        ->and(array_keys($rows[0]))->not->toContain('customer')
+        // Doktor ani jiný důvod se do kroku nedostane.
+        ->and(json_encode($rows[0]))->not->toContain('doktor');
+});
+
+it('zápis nepřítomnosti je krok s dny od půlnoci prvního dne do půlnoci dne návratu', function () {
+    ($this->say)([($this->absenceCall)()], 'Od středy do pátku jsem pryč.');
+
+    expect(($this->rows)()[0])->toMatchArray([
+        'kind' => 'did', 'change' => 'absence_recorded',
+        'period' => ['starts_at' => '2026-11-11T00:00:00+01:00', 'ends_at' => '2026-11-14T00:00:00+01:00'],
+    ]);
+});
+
+it('zrušení obsazení i nepřítomnosti je každé jeden krok se zrušeným časem', function () {
+    $busy = (string) Str::uuid7();
+    $absence = (string) Str::uuid7();
+    $this->scene->calendarRow('busy_times', ['id' => $busy, 'source' => 'said', 'during' => '[2026-11-13 09:00+01,2026-11-13 10:30+01)']);
+    $this->scene->calendarRow('absences', ['id' => $absence, 'state' => 'active', 'version' => 1, 'during' => '[2026-11-16,2026-11-19)']);
+
+    ($this->say)([($this->cancelCall)($busy)], 'Doktor odpadl.');
+    ($this->say)([($this->cancelCall)($absence)], 'Nikam nejedu.');
+    $rows = ($this->rows)();
+
+    expect(array_column($rows, 'change'))->toBe(['absence_cancelled', 'busy_time_cancelled'])
+        ->and(array_column($rows, 'period'))->toBe([
+            ['starts_at' => '2026-11-16T00:00:00+01:00', 'ends_at' => '2026-11-19T00:00:00+01:00'],
+            ['starts_at' => '2026-11-13T09:00:00+01:00', 'ends_at' => '2026-11-13T10:30:00+01:00'],
+        ]);
+});
+
+it('opakované volání téhož zápisu v jedné zprávě druhý krok nezapíše', function () {
+    $model = ($this->say)([($this->busyCall)(), ($this->busyCall)('call_again')]);
+
+    // Druhé volání je přehrání téhož příkazu (klíč z věty), ne druhý zápis.
+    expect(ReplyTurns::results($model)[1][0])->toStartWith('Obsazený čas už je zapsaný')
+        ->and(($this->rows)())->toHaveCount(1);
+});
+
+/** Tah, který spadne na konci (`$break`), a obnova téže věty druhým tahem; model v obou tazích zapíše totéž obsazení. */
+function crashedAndRecovered(mixed $test, Closure $break): void
+{
+    FakeModel::swap([($test->busyCall)(), Reply::withText('Hotovo.')]);
+    Conversations::append($test->scene->tradesman(), $test->scene->workerId, 'text_user', ['text' => 'V pátek mám doktora.']);
+    $break();
+    expect(fn () => TradesmanTurns::run($test->scene))->toThrow(TurnFailed::class);
+    Turns::repairInserts();
+    FakeModel::swap([($test->busyCall)(), Reply::withText('Hotovo.')]);
+    TradesmanTurns::run($test->scene);
+}
+
+it('tah, který spadl až po zápisu, obnovený druhým tahem téže věty: jedno obsazení a jeden krok', function () {
+    crashedAndRecovered($this, fn () => Turns::breakTurnEnd());
+
+    expect(($this->rows)())->toHaveCount(1)
+        ->and(CompanyContext::run($this->firm->id, fn () => DB::table('busy_times')->count()))->toBe(1);
+});
+
+it('krok, který se při pádu tahu nezapsal, obnova doplní, a to jen jednou', function () {
+    Exceptions::fake();
+    // Krok „udělal“ se nezapíše (zápis kroku tah nezastaví) a po něm spadne krok s výsledkem volání: obnova volání přehraje.
+    crashedAndRecovered($this, function () {
+        Turns::breakInserts('assistant_steps', 'did');
+        Turns::breakInserts('assistant_turn_steps', 'tool_result');
+    });
+
+    expect(($this->rows)())->toHaveCount(1)
+        ->and(CompanyContext::run($this->firm->id, fn () => DB::table('busy_times')->count()))->toBe(1);
+});
+
+it('zrušení už zrušeného záznamu ani neznámého id krok nepřidá', function () {
+    $busy = (string) Str::uuid7();
+    $this->scene->calendarRow('busy_times', ['id' => $busy, 'source' => 'said', 'during' => '[2026-11-13 09:00+01,2026-11-13 10:30+01)']);
+    $this->scene->calendarRow('busy_times', ['id' => $external = (string) Str::uuid7(), 'source' => 'external_calendar', 'during' => '[2026-11-12 13:00+01,2026-11-12 14:00+01)']);
+
+    ($this->say)([($this->cancelCall)($busy)], 'Doktor odpadl.');
+    ($this->say)([($this->cancelCall)($busy)], 'Doktor opravdu odpadl.');
+    ($this->say)([($this->cancelCall)($external)], 'A ten z kalendáře taky.');
+    ($this->say)([($this->cancelCall)((string) Str::uuid7())], 'A tenhle.');
+
+    expect(array_column(($this->rows)(), 'change'))->toBe(['busy_time_cancelled']);
+});
+
+it('odmítnutý zápis je krok „zahodil“, ne „udělal“', function () {
+    $past = Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => '2026-11-02', 'all_day' => true, 'from_time' => null, 'to_time' => null], id: 'call_past');
+    ($this->say)([$past], 'Minulý týden jsem měl doktora.');
+    $items = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/steps")->assertOk()->json('items');
+
+    expect(($this->rows)())->toBe([])
+        ->and(array_column($items, 'kind'))->toBe(['discarded']);
+});
+
+it('kroky řemeslníka vidí jen on, kolega z firmy je nemá', function () {
+    ($this->say)([($this->busyCall)()]);
+
+    expect(($this->rows)())->toHaveCount(1)
+        ->and(($this->rows)($this->colleagueToken))->toBe([]);
+});
+
+it('krok nese původ: tah řemeslníka a záznam příkazu zápisu', function () {
+    ($this->say)([($this->busyCall)()]);
+
+    $step = CompanyContext::run($this->firm->id, fn () => AssistantStep::query()->where('result->change', 'busy_time_recorded')->sole());
+    $command = CompanyContext::run($this->firm->id, fn () => DB::table('action_invocations')->where('id', $step->action_invocation_id)->value('command_type'));
+
+    expect($step->turn_id)->not->toBeNull()->and($command)->toBe('App\Domain\Calendar\Actions\RecordBusyTime');
+});
+
+it('registr kroků pokrývá nástroje zápisu a každý druh záznamu kalendáře má krok zrušení', function () {
+    expect(app(DirectWriteSteps::class)->names())->toEqualCanonicalizing([RecordBusyTimeTool::NAME, RecordAbsenceTool::NAME, CancelCalendarEntryTool::NAME]);
+
+    foreach (app()->tagged(CalendarEntryKind::TAG) as $kind) {
+        expect(StepChange::tryFrom("{$kind->name()}_cancelled"))->not->toBeNull();
+    }
+});

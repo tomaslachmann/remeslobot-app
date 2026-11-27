@@ -70,6 +70,19 @@ final readonly class CommandCards
     }
 
     /**
+     * Stažení čekající karty `$cardId`, když nový návrh vrátil údaje na stav, který už platí: stará karta by šla omylem
+     * schválit. `null`, není-li co stahovat; jinak výsledek pro model, `$said`, nebo že kartu řemeslník mezitím vyřídil.
+     */
+    public function withdrawn(ToolRun $run, ?string $cardId, string $said): ?ToolOutcome
+    {
+        if ($cardId === null) {
+            return null;
+        }
+
+        return $this->proposals->withdraw($run->actor(), $cardId, "{$run->idempotencyKey}:withdraws:{$cardId}")->ok() ? new ToolOutcome($said) : ToolOutcome::error(self::DECIDED_MEANWHILE);
+    }
+
+    /**
      * Karta, kterou volání `$run` už založilo (obnovený tah), nebo `null`. Nástroj, který před kartou ověřuje vstup
      * proti datům, se zeptá napřed: karta mezitím vyřízená by vstup už nepustila (review #1441 L5).
      */

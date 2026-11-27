@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\ToolMemories;
@@ -84,6 +85,7 @@ it('výpis plateb je chyba s daty: uloží se, v bloku má (chyba) a „ta pěti
     $small = $pay(900000, 50000);
     $pay(400000, 120000);
     Turns::drainEvents();
+    BlindFake::knows($job, 'první tah scény je příprava: id zakázky dodává test, slepý je až druhý tah, který ho má jen z paměti');
     ToolMemories::say($this->scene, 'Stornuj platbu, jednu jsem zapsal omylem.', Reply::withToolCall(ReversePaymentTool::NAME, ['job_id' => $job, 'document_number' => null, 'payment_id' => null]));
 
     TimeTravel::to($this, '2026-11-09 10:04');

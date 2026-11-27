@@ -8,7 +8,7 @@ use App\Support\Time\Timezone;
 /**
  * Blok paměti nástrojů pro vrstvu 5 (#1660): prostý text, ne JSON v JSON, aby se výsledky neescapovaly. Každé
  * volání je řádek s časem, nástrojem a vstupem a pod ním `→` s doslovným výsledkem (i s obalem `{source, body}`;
- * chyba s předponou {@see ERROR}). Plní se od nejnovějšího. Výsledek nad strop jednoho výsledku, přes rozpočet bloku
+ * chyba s předponou {@see ERROR}; pokračovací řádky odsazené o {@see INDENT}). Plní se od nejnovějšího. Výsledek nad strop jednoho výsledku, přes rozpočet bloku
  * nebo s `replay` jen vstup se nezkracuje (uříznutý JSON by vypadal jako úplný): nahradí ho {@see MARKER}. Značek je
  * nejvýš {@see MARKERS}, starší zmizí. Strop platí na celý blok včetně hlavičky a značek. Text výsledku se nečte.
  */
@@ -22,6 +22,9 @@ final class ToolMemoryBlock
 
     /** Nejvíc značek v bloku. */
     public const int MARKERS = 10;
+
+    /** Odsazení pokračovacích řádků výsledku: víceřádkový výsledek nevypadá jako další záznam. */
+    public const string INDENT = '  ';
 
     /** Delší vstup volání se v řádku vynechá, zůstane jen jméno nástroje. */
     public const int INPUT_CHARS = 500;
@@ -38,7 +41,7 @@ final class ToolMemoryBlock
 
         foreach (array_reverse($records) as $record) {
             $head = self::head($record, $timezone);
-            $full = $head."\n→ ".($record->is_error ? self::ERROR : '').$record->result;
+            $full = $head."\n→ ".str_replace("\n", "\n".self::INDENT, ($record->is_error ? self::ERROR : '').$record->result);
             $replays = $record->replay === ToolRecord::REPLAY_FULL && mb_strlen($record->result) <= $policy->resultChars;
 
             if ($replays && mb_strlen($full) + 1 <= $budget) {

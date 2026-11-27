@@ -21,6 +21,7 @@ final class TechnicalLogs
         'company_spend_days' => ['cost_microusd', 'estimated_calls', 'recovered_call_ids', 'unknown_usage_calls'],
         'assistant_turns' => ['attempts', 'cancelled_at', 'cost_microusd', 'error', 'fallback_reason', 'input_tokens', 'last_input_id', 'model', 'output_tokens', 'reopened_at', 'state', 'updated_at'],
         'assistant_turn_steps' => ['input_hash', 'result_hash'],
+        'assistant_tool_records' => ['created_at', 'input', 'is_error', 'result'],
         'geocoded_locations' => ['expires_at', 'latitude', 'longitude'],
     ];
 }

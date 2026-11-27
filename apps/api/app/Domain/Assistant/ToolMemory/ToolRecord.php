@@ -15,6 +15,10 @@ use Illuminate\Database\Eloquent\Model;
  * čte se v `CompanyContext::run()` pod RLS. Obsahuje osobní údaje, proto retence 14 dní (`retain_until` dává
  * databáze, ADR 0040); prošlé řádky maže každou hodinu `model:prune` pod retenční rolí.
  *
+ * TODO(#296), TODO(#1663): kopie osobních údajů bez vazby na člověka. Výmaz kohokoli ve firmě smaže paměť nástrojů celé
+ * firmy pod retenční rolí (aplikace mazat nesmí); „zapomeň“ (`forget_memory`) ji zatím nemaže, takže vstup `remember`
+ * se přehrává ještě až 6 tahů a 72 hodin.
+ *
  * @property string $id
  * @property string $company_id
  * @property string $turn_id

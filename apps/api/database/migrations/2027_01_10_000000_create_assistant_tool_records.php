@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Schema;
  * Paměť nástrojů (CONTEXT: Paměť nástrojů, #1660, dodatek ADR 0040): čistý text výsledků nástrojů tahu, který
  * další tah téhož režimu nad týmž subjektem dostane jako data. Technický log mimo `Actions::run` (ADR 0035):
  * zapisuje ho tah spojením logu a chrání RLS jako `assistant_turn_steps`. Obsahuje osobní údaje, proto krátká
- * retence 14 dní (`retain_until` dává databáze), zaniká s tahem i s firmou.
+ * retence 14 dní (`retain_until` dává databáze), zaniká s tahem i s firmou. TODO(#296), TODO(#1663): výmaz člověka smaže
+ * paměť nástrojů celé firmy (retenční role).
  */
 return new class extends Migration
 {
@@ -38,12 +39,13 @@ return new class extends Migration
             $table->timestampTz('created_at', 6);
             // Konec retence dává databáze, ne hodiny aplikace (jako `model_calls`): 14 dní po 24 hodinách.
             $table->timestampTz('retain_until')->default(DB::raw("now() + interval '336 hours'"))->index();
-            // Obnovený tah zapíše totéž volání znovu: zůstane první řádek.
+            // Obnovený tah zapíše totéž volání znovu: řádek se přepíše výsledkem, který model v obnově dostal.
             $table->unique(['turn_id', 'reply_seq', 'tool_index']);
             $table->index(['company_id', 'subject_type', 'subject_id', 'mode']);
         });
         DB::statement("alter table assistant_tool_records add constraint assistant_tool_records_replay_check check (replay in ('full', 'input_only'))");
-        CompanyTable::enableLogRls('assistant_tool_records');
+        // Aplikace smí jen přepsat výsledek téhož volání po obnově tahu (upsert), mazat nesmí.
+        CompanyTable::enableUpdatableLogRls('assistant_tool_records', ['input', 'result', 'is_error', 'created_at']);
     }
 
     public function down(): void

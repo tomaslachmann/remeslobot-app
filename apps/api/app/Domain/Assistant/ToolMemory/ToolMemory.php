@@ -6,12 +6,14 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\Internal\ToolCalls;
+use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
@@ -26,21 +28,31 @@ use Throwable;
  * se neukládá, odpověď je v historii. Čtení ({@see for()}) volá {@see TurnContext} za popisem subjektu (vrstva 5,
  * za poslední hranicí cache). Tvrdá pravidla jsou tady, ne v zásadě: stejná firma (RLS), subjekt, režim a zákazník
  * tahu, jen tahy založené před začátkem tohoto tahu. Obnovený tah kontext neskládá znovu, paměť se mu nezmění.
+ *
+ * TODO(#1663): „zapomeň“ (`forget_memory`) paměť nástrojů nemaže; vstup a výsledek `remember` se přehrávají dál, dokud
+ * nevypadnou z okna. TODO(#296): výmaz člověka smaže paměť nástrojů celé firmy.
  */
 final readonly class ToolMemory
 {
     /**
-     * Uloží výsledek volání, které brána pustila. Zápis je idempotentní (unikát tahu, odpovědi a pořadí), obnovený
-     * tah řádek nezdvojí. Selhání zápisu tah nezastaví: paměť je pomůcka, pravdu drží kód při zápisu.
+     * Uloží výsledek volání, které brána pustila. Obnovený tah volání provede znovu a zapíše ho na tentýž řádek (unikát
+     * tahu, odpovědi a pořadí): paměť drží výsledek, který model skutečně dostal. Selhání zápisu tah nezastaví, nahlásí
+     * se: paměť je pomůcka, pravdu drží kód při zápisu.
      */
     public function record(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome): void
     {
         if (! $mode instanceof RemembersToolResults || $call->name === $mode->answerTool()) {
             return;
         }
+        $replayed = [
+            'input' => json_encode((object) $call->input, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+            'result' => $outcome->text,
+            'is_error' => $outcome->isError,
+            'created_at' => CarbonImmutable::now(),
+        ];
 
         try {
-            CompanyContext::run($turn->companyId, fn () => DB::connection(Connections::LOG)->table('assistant_tool_records')->insertOrIgnore([
+            CompanyContext::run($turn->companyId, fn () => DB::connection(Connections::LOG)->table('assistant_tool_records')->upsert([[
                 'id' => (string) Str::uuid7(),
                 'company_id' => $turn->companyId,
                 'turn_id' => $turn->id,
@@ -51,13 +63,10 @@ final readonly class ToolMemory
                 'reply_seq' => $replySeq,
                 'tool_index' => $index,
                 'tool_name' => $call->name,
-                'input' => json_encode((object) $call->input, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                'result' => $outcome->text,
-                'is_error' => $outcome->isError,
                 // TODO(#1663): výsledek, který se nepřehrává (součty, podezření z karantény), řekne nástroj.
                 'replay' => ToolRecord::REPLAY_FULL,
-                'created_at' => CarbonImmutable::now(),
-            ]), Connections::LOG);
+                ...$replayed,
+            ]], ['turn_id', 'reply_seq', 'tool_index'], array_keys($replayed)), Connections::LOG);
         } catch (Throwable $e) {
             report($e);
         }
@@ -73,23 +82,16 @@ final readonly class ToolMemory
             return null;
         }
         $policy = $mode->toolMemory();
-        $turns = DB::table('assistant_turns')
-            ->where('subject_type', $turn->subjectType)
-            ->where('subject_id', $turn->subjectId)
-            ->where('mode', $turn->mode->value)
-            ->where('id', '<>', $turn->id)
-            ->where('created_at', '<', $turn->startedAt)
-            ->orderByDesc('created_at')->orderByDesc('id')
-            ->limit($policy->turns)
-            ->pluck('id')->all();
-
-        if ($turns === []) {
-            return null;
-        }
+        $earlier = fn () => DB::table('assistant_turns as t')
+            ->where('t.subject_type', $turn->subjectType)
+            ->where('t.subject_id', $turn->subjectId)
+            ->where('t.mode', $turn->mode->value)
+            ->where('t.id', '<>', $turn->id)
+            ->where('t.created_at', '<', $turn->startedAt);
+        $from = $this->windowStart($earlier(), $policy);
         $records = ToolRecord::query()
             ->select('assistant_tool_records.*')
-            ->join('assistant_turns as t', 't.id', '=', 'assistant_tool_records.turn_id')
-            ->whereIn('assistant_tool_records.turn_id', $turns)
+            ->joinSub($earlier()->select('t.id', 't.created_at')->when($from !== null, fn ($turns) => $turns->where('t.created_at', '>=', $from)), 't', 't.id', '=', 'assistant_tool_records.turn_id')
             ->where('assistant_tool_records.subject_type', $turn->subjectType)
             ->where('assistant_tool_records.subject_id', $turn->subjectId)
             ->where('assistant_tool_records.mode', $turn->mode->value)
@@ -99,5 +101,23 @@ final readonly class ToolMemory
             ->get()->all();
 
         return ToolMemoryBlock::of(array_values($records), $policy, TurnClock::timezone());
+    }
+
+    /**
+     * Začátek okna „posledních N zpráv“ (rozhodnutí zakladatele 27. 11. 2026): první pokus tahu, který začala N-tá
+     * nejnovější zpráva člověka. Pokusy o tutéž zprávu (stejný poslední vstup) jsou jedna zpráva. Tahy z podnětu
+     * (událost, karta) okno neukrajují, ale jejich výsledky se přehrají, když jsou v okně. Méně zpráv = bez začátku.
+     */
+    private function windowStart(Builder $turns, ToolMemoryPolicy $policy): ?string
+    {
+        /** @var list<string> $messages */
+        $messages = $turns->where('t.trigger', TurnJournal::MESSAGE)
+            ->groupBy('t.last_input_id')
+            ->selectRaw('min(t.created_at) as first_attempt')
+            ->orderByDesc('first_attempt')
+            ->limit($policy->turns)
+            ->pluck('first_attempt')->all();
+
+        return $messages[$policy->turns - 1] ?? null;
     }
 }

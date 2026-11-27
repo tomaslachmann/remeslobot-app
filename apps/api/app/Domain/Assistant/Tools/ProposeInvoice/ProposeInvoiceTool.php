@@ -29,9 +29,10 @@ use App\Support\Tenancy\CompanyContext;
 /**
  * Faktura z věty řemeslníka `propose_invoice` (#1506, UC-1 story #51): psaná i hlasem řečená věta je zpráva v rozhovoru,
  * jedna cesta. Model pošle zakázku (nebo zákazníka) a položky jako strukturovaná data; kód zakázku ověří
- * ({@see InvoiceJob}), převede položky ({@see SaidInvoiceLines}), založí koncept faktury (`CreateDocumentDraft`), nebo
+ * ({@see InvoiceJob}; stav ani předchozí faktury nerozhodují), převede položky ({@see SaidInvoiceLines}), založí koncept faktury (`CreateDocumentDraft`), nebo
  * použije čekající koncept zakázky, zapíše do něj úplný seznam položek (`ReviseInvoiceDraft`, částky jen
- * `DocumentTotals`) a založí kartu „Vystavit a poslat“ ({@see InvoiceCards}). Bára řekne částku z výsledku. Nic se
+ * `DocumentTotals`) a založí kartu „Vystavit a poslat“ ({@see InvoiceCards}). Bára řekne částku z výsledku a u další
+ * faktury na zakázku i jednou větou, co už je vyfakturováno ({@see JobInvoiced}). Nic se
  * nevystaví ani neodejde: vystaví až řemeslník souhlasem s podpisem na kartě.
  *
  * Důvody, které vystavení brání, jsou na kartě snímek (#1160). Když je řemeslník doplní, Bára zavolá nástroj znovu:
@@ -49,7 +50,8 @@ final readonly class ProposeInvoiceTool implements TurnTool
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Založí z toho, co řemeslník řekl, koncept faktury zakázky a kartu „Vystavit a poslat“, kterou řemeslník schválí. '
-        .'Pošli job_id zakázky; když ho nemáš, pošli jméno zákazníka v name (nebo jeho person_id) a nástroj vezme jeho jedinou otevřenou zakázku, jinak ti řekne, na co se zeptat. '
+        .'Zakázka může mít víc faktur a stav zakázky nerozhoduje: fakturovat jde i hotovou, starou nebo zrušenou zakázku. '
+        .'Pošli job_id zakázky; když ho nemáš, pošli jméno zákazníka v name (nebo jeho person_id) a nástroj vezme jeho jedinou zakázku, jinak ti řekne, na co se zeptat. '
         .'Pošli všechny položky, které mají na faktuře být: čeká-li u zakázky koncept, jeho položky se nahradí a nová karta nahradí starou. '
         .'U položky z ceníku pošli price_list_item_id z výsledku hledání; jednotku a cenu jen tehdy, když je řemeslník řekl. '
         .'U ostatních položek pošli jednotku a cenu za jednotku, jak je řekl; cenu za celou práci pošli s jednotkou lump_sum a množstvím 1. '
@@ -142,9 +144,13 @@ final readonly class ProposeInvoiceTool implements TurnTool
             return $revised;
         }
         $outcome = $this->invoiceCards->raise($call, $run, $revised->id);
+        if ($outcome->isError) {
+            return $outcome;
+        }
         $blocked = $outcome->proposalId !== null && CompanyContext::run($company, fn () => data_get(Proposal::query()->find($outcome->proposalId)?->payload, 'command.input.preview.blockers', []) !== []);
+        $invoiced = CompanyContext::run($company, fn () => JobInvoiced::sentence($job));
 
-        return $blocked ? $outcome->saying($outcome->text.self::REFRESH) : $outcome;
+        return $outcome->saying($outcome->text.$invoiced.($blocked ? self::REFRESH : ''));
     }
 
     /** Čekající koncept faktury zakázky, nebo nově založený (klíč z volání, takže obnovený tah nezaloží druhý). */

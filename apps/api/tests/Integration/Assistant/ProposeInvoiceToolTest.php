@@ -12,6 +12,7 @@ use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\InvoiceCard\InvoiceCards;
 use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\ProposeInvoice\InvoiceJob;
+use App\Domain\Assistant\Tools\ProposeInvoice\JobInvoiced;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -42,13 +43,17 @@ use Tests\Support\PriceList;
  * Faktura z věty řemeslníka (#1506) přes šev tahu s fake modelem: Bára zavolá `propose_invoice` se zakázkou nebo
  * zákazníkem a položkami; kód založí nebo použije koncept faktury, zapíše položky a založí kartu „Vystavit a poslat“
  * (#1160). Že model z věty pozná zakázku, položky a jednotky, měří eval. Firma je neplátce s účtem a údaji pro doklady,
- * zákazník Jan Novák má jednu otevřenou zakázku; ceník má potvrzenou pokládku vinylu za 350 Kč/m².
+ * zákazník Jan Novák má jednu otevřenou zakázku (Koupelna Nováková); ceník má potvrzenou pokládku vinylu za 350 Kč/m².
+ * Stav zakázky ani předchozí faktury výběr neomezují (zakladatel 27. 11. 2026, UC-11 až UC-15 story #51).
  *
  * | Situace | Výsledek |
  * |---|---|
  * | podle jména, jedna otevřená zakázka: vinyl z ceníku 20 m² a práce paušálem 12 000 Kč | koncept se dvěma řádky, karta, Bára dostane částku 19 000 Kč z kódu |
- * | zákazník má dvě otevřené zakázky | nic se nezaloží, Bára dostane zakázky a že se má zeptat, kterou |
- * | zákazník nemá otevřenou zakázku | nic se nezaloží, Bára dostane proč |
+ * | podle jména, jediná zakázka je hotová | vezme se bez ptání, karta |
+ * | podle ID hotová / zrušená / ztracená zakázka | koncept a karta, stav nerozhoduje |
+ * | zakázka s vystavenou fakturou (i hotová) | další koncept a karta bez otázky; Bára dostane jednou větou součet a počet vystavených faktur |
+ * | zákazník má víc zakázek | nic se nezaloží; nabídka otevřených a nejvýš 3 naposledy dokončených, počet všech; Bára se zeptá |
+ * | zákazník nemá žádnou zakázku | nic se nezaloží, Bára dostane, že fakturu bez zakázky zatím neumí (#1659) |
  * | čekající koncept téže zakázky | použije se, nová karta nahradí starou |
  * | plátce, volná položka bez sazby | řádek s odhadem sazby, karta s důvodem; Bára má se doptat a pak kartu obnovit |
  * | firma bez účtu, pak účet doplněn a táž věta znovu | 1. karta s důvodem a pokynem obnovit; 2. nová karta bez důvodu nahradí starou, verze konceptu se neposune; 3. beze změny nic nového |
@@ -88,6 +93,8 @@ beforeEach(function () {
     // Koncepty faktur firmy: verze a položky (původ, odhad sazby).
     $this->drafts = fn (): array => CompanyContext::run($company->id, fn () => Document::query()->where('state', Document::DRAFT)->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (Document $draft) => ['job' => $draft->job_id, 'version' => $draft->version, 'lines' => DB::table('document_lines')->where('document_id', $draft->id)->orderBy('position')->get(['origin', 'vat_estimated'])->map(fn (object $line) => [$line->origin, $line->vat_estimated])->all()])->all());
+    // Stav zakázky přímo v tabulce: přechody stavů zkouší testy zakázek, tady jde jen o výběr.
+    $this->setStatus = fn (string $job, string $status, ?string $reason = null) => CompanyActions::run($company, new RunStatement('update jobs set status = ?, close_reason = ? where id = ?', [$status, $reason, $job]));
     $this->pending = fn (int $payable, string $more = ''): string => ProposeDecision::PENDING.' '.$more.sprintf(InvoiceCards::AMOUNT, SpokenAmount::of($payable), '');
     Turns::drainEvents();
 });
@@ -104,24 +111,70 @@ it('podle jména s jednou otevřenou zakázkou vznikne koncept se dvěma řádky
         ->and(($this->drafts)())->toBe([['job' => $this->job, 'version' => 2, 'lines' => [['price_list', false], ['said', false]]]]);
 });
 
-it('zákazník se dvěma otevřenými zakázkami: nic se nezaloží a Bára se zeptá, kterou', function () {
-    Jobs::create($this->scene->company, $this->customer, 'Garáž');
+it('jediná zakázka zákazníka je hotová: vezme se bez ptání', function () {
+    Issuing::bankAccount($this->scene->company);
+    ($this->setStatus)($this->job, 'completed');
 
-    [[$text, $error]] = ($this->call)([]);
+    [$result] = ($this->call)([]);
 
-    expect($error)->toBeFalse()
-        ->and($text)->toContain('Garáž')
-        ->and($text)->toEndWith(InvoiceJob::WHICH)
-        ->and(($this->cards)())->toBe([])
-        ->and(($this->drafts)())->toBe([]);
+    expect($result)->toBe([($this->pending)(1900000), false])
+        ->and(array_column(($this->drafts)(), 'job'))->toBe([$this->job]);
 });
 
-it('zákazník bez otevřené zakázky: nic se nezaloží a Bára dostane proč', function () {
+it('stav zakázky podle ID nerozhoduje: koncept a karta i na hotovou, zrušenou a ztracenou zakázku', function (string $status, ?string $reason) {
+    Issuing::bankAccount($this->scene->company);
+    ($this->setStatus)($this->job, $status, $reason);
+
+    [$result] = ($this->call)(['job_id' => $this->job, 'name' => null]);
+
+    expect($result)->toBe([($this->pending)(1900000), false])
+        ->and(array_column(($this->drafts)(), 'job'))->toBe([$this->job]);
+})->with([
+    'hotová' => ['completed', null],
+    'zrušená' => ['cancelled', 'customer_cancelled'],
+    'ztracená' => ['lost', 'price'],
+]);
+
+it('zakázka s vystavenou fakturou: další koncept a karta bez otázky, Bára dostane, co už je vyfakturováno', function (string $status) {
+    Issuing::bankAccount($this->scene->company);
+    Issuing::issue($this->scene->company, [Issuing::freeRow()], DocumentDrafts::create($this->scene->company, job: $this->job));
+    Issuing::issue($this->scene->company, [Issuing::freeRow(150000)], DocumentDrafts::create($this->scene->company, job: $this->job));
+    ($this->setStatus)($this->job, $status);
+
+    [$result] = ($this->call)([]);
+
+    expect($result)->toBe([($this->pending)(1900000).sprintf(JobInvoiced::SAID, 'Koupelna Nováková', '5 800 Kč', 2), false])
+        ->and(array_column(($this->drafts)(), 'job'))->toBe([$this->job]);
+})->with(['otevřená' => ['in_progress'], 'stará hotová' => ['completed']]);
+
+it('zákazník s víc zakázkami: nic se nezaloží, Bára dostane nabídku otevřených a naposledy dokončených', function () {
+    $company = $this->scene->company;
+    $done = [];
+    foreach (['Plot', 'Garáž', 'Terasa', 'Sklep'] as $title) {
+        $done[] = $job = Jobs::create($company, $this->customer, $title);
+        ($this->setStatus)($job, 'completed');
+    }
+    ($this->setStatus)(Jobs::create($company, $this->customer, 'Půda'), 'cancelled', 'customer_cancelled');
+
+    [[$text, $error]] = ($this->call)([]);
+    $body = json_decode(explode("\n\n", $text)[0], true)['body'];
+
+    expect($error)->toBeFalse()
+        ->and(array_column($body['open_jobs'], 'title'))->toBe(['Koupelna Nováková'])
+        ->and(array_column($body['recently_completed_jobs'], 'title'))->toBe(['Sklep', 'Terasa', 'Garáž'])
+        ->and($body['all_jobs'])->toBe(6)
+        ->and($text)->toEndWith(InvoiceJob::WHICH)
+        ->and(($this->cards)())->toBe([])
+        ->and(($this->drafts)())->toBe([])
+        ->and($done)->toHaveCount(4);
+});
+
+it('zákazník bez zakázky: nic se nezaloží a Bára dostane, že fakturu bez zakázky zatím neumí', function () {
     People::create($this->scene->company, 'Eva Malá', '777000111');
 
     [$result] = ($this->call)(['name' => 'Eva Malá']);
 
-    expect($result)->toBe([sprintf(InvoiceJob::NO_OPEN_JOB, 'Eva Malá'), true])
+    expect($result)->toBe([sprintf(InvoiceJob::NO_JOB_FOR_CUSTOMER, 'Eva Malá'), true])
         ->and(($this->cards)())->toBe([])
         ->and(($this->drafts)())->toBe([]);
 });

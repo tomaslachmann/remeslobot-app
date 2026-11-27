@@ -12,13 +12,16 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobStatus;
+use App\Domain\Jobs\JobStatusPolicy;
 
 /**
- * Zakázka, kterou faktura z volání `propose_invoice` (#1506) fakturuje, a její čekající koncept. Zakázku určí `job_id`
- * (jakákoli zakázka firmy tahu, cizí skryje RLS), jinak zákazník (`name`, `person_id`, {@see PersonTargets::certain()})
- * a jeho jediná otevřená zakázka ({@see CustomerJobs}). Co nejde, vrátí jako radu modelu a nic se nezaloží: zákazník
- * neurčený jistě, bez otevřené zakázky, nebo s víc otevřenými (Bára se zeptá, kterou). Zakázku nástroj nezakládá
- * (story Poptávka a zakázka). Volá se ve firmě tahu.
+ * Zakázka, kterou faktura z volání `propose_invoice` (#1506) fakturuje, a její čekající koncept. Stav zakázky
+ * nerozhoduje: faktura jde i na hotovou, starou, zrušenou nebo už fakturovanou zakázku (zakladatel 27. 11. 2026,
+ * UC-11 až UC-14 story #51). Zakázku určí `job_id` (zakázka firmy tahu, cizí skryje RLS), jinak zákazník (`name`,
+ * `person_id`, {@see PersonTargets::certain()}): jeho jediná zakázka se vezme bez ptání; má-li jich víc, nic se
+ * nezaloží a Bára dostane nabídku otevřených a naposledy dokončených, ze které se zeptá (UC-15). Zákazník bez zakázky
+ * fakturu zatím nedostane (TODO(#1659): faktura na kontakt bez zakázky); zakázku nástroj nezakládá. Volá se ve firmě tahu.
  */
 final class InvoiceJob
 {
@@ -26,14 +29,20 @@ final class InvoiceJob
 
     private const int CANDIDATES = 5;
 
+    /** Kolik otevřených a kolik naposledy dokončených zakázek nabídka nese, ať to není celý archiv. */
+    private const int OFFERED_OPEN = 10;
+
+    private const int OFFERED_COMPLETED = 3;
+
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NO_JOB = self::NOT_PROPOSED.'zakázku ve firmě nenajdu. Pošli job_id zakázky, nebo jméno zákazníka v name.';
 
-    /** TODO(#746): změna textu pro model bez evalu. */
-    public const string NO_OPEN_JOB = self::NOT_PROPOSED.'%s nemá otevřenou zakázku a zakázku tenhle nástroj nezakládá. Řekni to řemeslníkovi; když myslí už hotovou zakázku, najdi ji přes search_records a pošli její job_id.';
+    /** TODO(#746): změna textu pro model bez evalu. TODO(#1659): faktura na kontakt bez zakázky. */
+    public const string NO_JOB_FOR_CUSTOMER = self::NOT_PROPOSED.'%s nemá žádnou zakázku a fakturu bez zakázky zatím neumím vystavit. Řekni to řemeslníkovi na rovinu; zakázku kvůli faktuře nezakládej.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string WHICH = 'Nic se nezaložilo: zákazník má víc otevřených zakázek. Zeptej se řemeslníka, kterou fakturuje, a pak pošli propose_invoice znovu s jejím job_id.';
+    public const string WHICH = 'Nic se nezaložilo: zákazník má víc zakázek. Zeptej se řemeslníka, kterou fakturuje, a nabídni mu otevřené a naposledy dokončené z výpisu. '
+        .'Když jmenuje starší zakázku, která ve výpisu není, najdi ji přes search_records. Pak pošli propose_invoice znovu s jejím job_id.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string AFTER_CANDIDATES = 'Nic se nezaložilo. Pošli propose_invoice znovu s person_id zákazníka, kterého řemeslník myslí; když to z jeho slov není jasné, zeptej se ho.';
@@ -54,13 +63,13 @@ final class InvoiceJob
         if ($person === null) {
             return PersonTargets::unresolved(ProposeInvoiceTool::NAME, $candidates, self::AFTER_CANDIDATES);
         }
-        $open = app(CustomerJobs::class)->forTradesman()->open($person->id);
-        if (count($open) === 1) {
-            return Job::query()->findOrFail($open[0]['id']);
-        }
-        $listed = SourcedResult::of(ProposeInvoiceTool::NAME, ['open_jobs' => $open]);
+        $jobs = Job::query()->where('customer_person_id', $person->id)->orderBy('created_at')->orderBy('id')->get();
 
-        return $open === [] ? ToolOutcome::error(sprintf(self::NO_OPEN_JOB, $person->shownName() ?? 'Zákazník')) : $listed->saying($listed->text."\n\n".self::WHICH);
+        return match ($jobs->count()) {
+            0 => ToolOutcome::error(sprintf(self::NO_JOB_FOR_CUSTOMER, $person->shownName() ?? 'Zákazník')),
+            1 => $jobs->firstOrFail(),
+            default => self::offer(array_values($jobs->all())),
+        };
     }
 
     /**
@@ -71,5 +80,25 @@ final class InvoiceJob
     {
         return Document::query()->where('job_id', $job->id)->where('doc_type', InvoiceType::NAME)->where('state', Document::DRAFT)
             ->orderBy('created_at')->orderBy('id')->first();
+    }
+
+    /**
+     * Nabídka pro otázku, kterou zakázku: otevřené od nejstarší a naposledy dokončené, obojí se stropem, a kolik
+     * zakázek zákazník má celkem.
+     *
+     * @param  list<Job>  $jobs  všechny zakázky zákazníka od nejstarší
+     */
+    private static function offer(array $jobs): ToolOutcome
+    {
+        $policy = app(JobStatusPolicy::class);
+        $open = array_slice(array_values(array_filter($jobs, fn (Job $job) => ! $policy->isTerminal($job->status))), 0, self::OFFERED_OPEN);
+        $completed = array_slice(array_reverse(array_values(array_filter($jobs, fn (Job $job) => $job->status === JobStatus::Completed))), 0, self::OFFERED_COMPLETED);
+        $listed = SourcedResult::of(ProposeInvoiceTool::NAME, [
+            'open_jobs' => array_map(CustomerJobs::facts(...), $open),
+            'recently_completed_jobs' => array_map(CustomerJobs::facts(...), $completed),
+            'all_jobs' => count($jobs),
+        ]);
+
+        return $listed->saying($listed->text."\n\n".self::WHICH);
     }
 }

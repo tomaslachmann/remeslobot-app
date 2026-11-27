@@ -48,6 +48,12 @@ final readonly class ProposeTradeAndRegionTool implements TurnTool
         .'Nic si nedomýšlej: když region ani obor z jeho slov není jasný, nejdřív se zeptej a nic nenavrhuj. '
         .'Zapíše se až po jeho souhlasu na kartě, tak mu řekni, že ji má ke schválení.';
 
+    /** TODO(#746): změna textu pro model bez evalu. */
+    private const string WITHDRAWN = 'Obor a region už jsou u firmy zapsané přesně takhle, není co měnit. Čekající kartu s jinou změnou jsem stáhla, ať ji řemeslník omylem neschválí; nic dalšího nenavrhuj.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    private const string BLANK = 'Prázdný údaj nic nemaže: smazání je jen hodnota null. Když řemeslník údaj neřekl, nepošli ho.';
+
     public function __construct(private CommandCards $cards, private SetTradeAndRegionCommand $command) {}
 
     public function name(): string
@@ -93,12 +99,18 @@ final readonly class ProposeTradeAndRegionTool implements TurnTool
     /** Karta se změnou, nebo proč nevznikla (nic neposlal, údaj moc dlouhý, nic se nemění). Stejnou čekající kartu nová nezdvojí, jinou nahradí ({@see CommandCards}). */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        return $this->cards->raise($call, $run, function () use ($call, $run): Deferral|ToolOutcome {
+        $withdraw = null;
+        $outcome = $this->cards->raise($call, $run, function () use ($call, $run, &$withdraw): Deferral|ToolOutcome {
             $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
+            $waiting = null;
             try {
                 $sent = array_filter(['trade', 'region'], fn (string $key) => array_key_exists($key, $call->input) && (is_string($call->input[$key]) || $call->input[$key] === null));
                 if ($sent === []) {
                     throw new Rejection('no_fields', 'Chybí obor nebo region, který se mění.');
+                }
+                // Smazání je jen `null`; prázdný text by údaj smazal potichu.
+                if (array_any($sent, fn (string $key) => is_string($call->input[$key]) && TradesmanProfile::clean($call->input[$key]) === null)) {
+                    throw new Rejection('blank_value', self::BLANK);
                 }
                 $company = Company::current();
                 // Čekající karta je základ, jen když vychází z dnešní verze firmy: zastaralá by nová přepsala novější stav.
@@ -113,10 +125,19 @@ final readonly class ProposeTradeAndRegionTool implements TurnTool
                 $input = SetTradeAndRegionCommand::input($company->version, $value('trade', $company->trade), $value('region', $company->region));
                 $this->command->validate($input, $subject);
             } catch (Rejection $rejection) {
+                // Údaje se vrátily na stav firmy: čekající karta s jinou změnou by šla omylem schválit, stáhne se po složení karty.
+                if ($rejection->reasonCode === 'unchanged' && $waiting !== null) {
+                    $withdraw = $waiting->id;
+
+                    return ToolOutcome::error(self::WITHDRAWN);
+                }
+
                 return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
             }
 
             return new Deferral($subject, (string) $this->command->text($input), new CommandCall(SetTradeAndRegionCommand::NAME, $input));
         }, self::FAILED, self::REPLACING);
+
+        return $this->cards->withdrawn($run, $withdraw, self::WITHDRAWN) ?? $outcome;
     }
 }

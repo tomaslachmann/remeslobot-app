@@ -29,7 +29,8 @@ use Tests\Support\Proposals;
  * | údaje se mezitím změnily jinde | příkaz se neprovede, karta je neprovedená a Bára uslyší proč |
  * | firma obor má a řemeslník změní jen region | karta ukáže jen region, obor zůstane |
  * | druhý návrh nad stejnou verzí | starou kartu nahradí kartou s oběma změnami |
- * | nic neposlal, nic se nemění, údaj moc dlouhý | karta nevznikne a model ví proč |
+ * | čeká karta s jinou změnou a řemeslník vrátí údaj na stav firmy | čekající karta se stáhne, nová nevznikne, model dostane nechybovou odpověď |
+ * | nic neposlal, nic se nemění, prázdný text, údaj moc dlouhý | karta nevznikne a model ví proč |
  * | smazání údaje (null) | karta ukáže „→ nic“, po souhlasu údaj zmizí |
  */
 
@@ -148,5 +149,19 @@ it('prázdný, nezměněný nebo moc dlouhý údaj kartu nezaloží a model ví 
 })->with([
     'nic neposlal' => [[], 'Nic se nenavrhlo: Chybí obor nebo region, který se mění.'],
     'nic se nemění' => [['trade' => 'podlahy'], 'Nic se nenavrhlo: Obor a region jsou u firmy zapsané přesně takhle, není co měnit.'],
+    'prázdný text místo null' => [['region' => '  '], 'Nic se nenavrhlo: Prázdný údaj nic nemaže: smazání je jen hodnota null. Když řemeslník údaj neřekl, nepošli ho.'],
     'moc dlouhý obor' => [['trade' => str_repeat('a', 256)], 'Vstup nástroje neodpovídá schématu, nic se neprovedlo. Oprav ho a zavolej nástroj znovu: /trade: Maximum string length is 255, found 256'],
 ]);
+
+it('údaj vrácený na stav firmy stáhne čekající kartu s jinou změnou a nová nevznikne', function () {
+    ($this->setOnCompany)(['region' => 'Praha']);
+    ($this->propose)(['region' => 'Brno']);
+
+    $result = ($this->propose)(['region' => 'Praha']);
+    $cards = ($this->cards)();
+
+    expect($result[1])->toBeFalse()
+        ->and($result[0])->toContain('Čekající kartu s jinou změnou jsem stáhla')
+        ->and(array_column($cards, 'status'))->toBe(['withdrawn'])
+        ->and(($this->company)()->region)->toBe('Praha');
+});

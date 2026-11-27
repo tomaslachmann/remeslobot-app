@@ -21,7 +21,6 @@ use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SetCompanyWorkingHours\SetCompanyWorkingHoursCommand;
 use App\Domain\Proposals\Commands\SetMemberWorkingHours\SetMemberWorkingHoursCommand;
-use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\CommandCall;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -66,7 +65,7 @@ final readonly class ProposeWorkingHoursTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string STALE = ' Doba se mezitím změnila jinde: nová karta vychází z aktuálního stavu a změny ze staré karty nenese. Řekni to řemeslníkovi a ověř, že na kartě je, co chce.';
 
-    public function __construct(private CommandCards $cards, private Proposals $proposals, private SetCompanyWorkingHoursCommand $company, private SetMemberWorkingHoursCommand $member) {}
+    public function __construct(private CommandCards $cards, private SetCompanyWorkingHoursCommand $company, private SetMemberWorkingHoursCommand $member) {}
 
     public function name(): string
     {
@@ -159,11 +158,9 @@ final readonly class ProposeWorkingHoursTool implements TurnTool
 
             return new Deferral($subject, (string) $command->text($input), new CommandCall($command->name(), $input));
         }, self::FAILED, self::REPLACING);
-        if ($withdraw !== null && ! $this->proposals->withdraw($run->actor(), $withdraw, "{$run->idempotencyKey}:withdraws:{$withdraw}")->ok()) {
-            return ToolOutcome::error(CommandCards::DECIDED_MEANWHILE);
-        }
-        if ($withdraw !== null) {
-            return new ToolOutcome(self::WITHDRAWN);
+        $withdrawn = $this->cards->withdrawn($run, $withdraw, self::WITHDRAWN);
+        if ($withdrawn !== null) {
+            return $withdrawn;
         }
 
         return $stale && ! $outcome->isError ? $outcome->saying($outcome->text.self::STALE) : $outcome;

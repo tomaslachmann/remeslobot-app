@@ -9,7 +9,7 @@ namespace Tests\Support;
  */
 final class TechnicalLogs
 {
-    public const array TABLES = ['model_calls', 'company_spend_days', 'assistant_turns', 'assistant_turn_steps', 'geocoded_locations'];
+    public const array TABLES = ['model_calls', 'company_spend_days', 'assistant_turns', 'assistant_turn_steps', 'assistant_tool_records', 'geocoded_locations'];
 
     /**
      * Technické logy se stavem, který aplikace v kontextu firmy mění (`CompanyTable::enableUpdatableLogRls`),

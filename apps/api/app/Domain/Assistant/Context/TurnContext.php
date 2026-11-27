@@ -15,6 +15,7 @@ use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
+use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
@@ -30,7 +31,8 @@ use LogicException;
  * režimu a jeho rada k počtu volání nástrojů ({@see TurnMode::toolCallNotice()}); 4. firma, obor a region ({@see TradesmanProfile}), persona parťáka ({@see PersonaBrief}),
  * tón firmy k zákazníkovi ({@see ToneBrief}) a za nimi, co přidá režim (scénář, {@see TurnMode::context()}); 5. subjekt
  * ({@see TurnSubject::describe()}) a před ním tón jen pro jeho člověka, vždy jako první, a za tónem pokyny režimu
- * (věta o začátku odpovědi, `ModeContext::$beforeSubject`), za ním data režimu (složka myslícího tahu, {@see Dossier}); 6. vstupy v obalu `{source, received_at, body}`, podnět ve vlastním obalu. Vrstvy 2–4
+ * (věta o začátku odpovědi, `ModeContext::$beforeSubject`), hned za ním paměť nástrojů ({@see ToolMemory}, #1660) a pak data
+ * režimu (složka myslícího tahu, {@see Dossier}); 6. vstupy v obalu `{source, received_at, body}`, podnět ve vlastním obalu. Vrstvy 2–4
  * jsou stabilní prefix, 5 proměnná část systému, 6 první zpráva rozhovoru. Obnovený tah kontext
  * neskládá znovu, bere ho ze záznamu volání modelu.
  *
@@ -56,6 +58,7 @@ final readonly class TurnContext
         private ToneBrief $tone,
         private MemoryRecall $memory,
         private MemoryBriefs $briefs,
+        private ToolMemory $toolMemory,
     ) {}
 
     /** Čte ve firmě tahu z `CompanyContext::run()` volajícího. */
@@ -65,7 +68,7 @@ final readonly class TurnContext
         $context = $mode->context($turn, $inputs);
 
         return new Prompt(
-            system: $this->subject($context, $turn, $subject, $inputs),
+            system: $this->subject($context, $turn, $subject, $inputs, $this->toolMemory->for($turn, $mode)),
             messages: [$this->inputs($inputs)],
             purpose: Prompt::PURPOSE_TURN,
             tools: array_map(fn (TurnTool $tool) => $tool->definition(), $this->tools->forTurn($turn)),
@@ -169,13 +172,15 @@ final readonly class TurnContext
      * rozhodne, jestli se ozvat (#1146). Subjekt, který zmizel, sem nedojde: tah skončí
      * dřív bez vstupů (zdroj podnětů `CueSource`). Části režimu se sestaví v {@see build()} jako první,
      * před popisem subjektu: zmizí-li subjekt těsně mezi tím, nenajde ho (404) už složka, pokus tahu
-     * spadne a další skončí bez vstupů.
+     * spadne a další skončí bez vstupů. Hned za popisem subjektu je paměť nástrojů `$toolMemory`, když nějaká je: stejně
+     * pro všechny subjekty, za poslední hranicí cache, takže stabilní prefix se nemění.
      */
-    private function subject(ModeContext $context, AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs): string
+    private function subject(ModeContext $context, AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs, ?string $toolMemory): string
     {
         $tone = array_filter([$this->tone->person($inputs->personId, $turn->startedAt)], 'is_string');
+        $memory = array_filter([$toolMemory], 'is_string');
 
-        return implode("\n\n", [...$tone, ...$context->beforeSubject, $subject->describe($turn, $inputs), ...$context->afterSubject]);
+        return implode("\n\n", [...$tone, ...$context->beforeSubject, $subject->describe($turn, $inputs), ...$memory, ...$context->afterSubject]);
     }
 
     /** Firma, obor, region a persona parťáka, jak je zná každé volání parťáka za firmu (tah i věta o změnách, #461, #571, #585). */

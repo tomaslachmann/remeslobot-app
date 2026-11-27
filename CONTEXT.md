@@ -766,6 +766,11 @@ Jedna vnitřní událost tahu: odpověď modelu, rozhodnutí brány nástrojů, 
 _Kód_: AssistantTurnStep
 _Avoid_: krok (bez přívlastku je to záznam deníku)
 
+**Paměť nástrojů**:
+Co parťákovi vrátily nástroje v posledních tazích téhož rozhovoru: vstup volání a doslovný výsledek, i chyba, která nese data. V dalším tahu je má před sebou jako data pod historií, s časem, ke kterému platily, takže na ně může navázat („ten čtvrteční zruš“) bez nového čtení. Přehrává se jen ve stejném režimu nad stejným rozhovorem a se stejným zákazníkem; co se nevejde do stropu, nahradí značka, že výsledek už nemá. Kolik tahů a jak staré výsledky, říká režim (u řemeslníka posledních 6 zpráv, nejvýš 3 dny). Pravdu drží dál kód při zápisu: id z paměti je adresa, kterou nástroj ověří. Není to paměť (fakt s původem) ani krok tahu (jen odkazy).
+_Kód_: ToolMemory, ToolMemoryPolicy, RemembersToolResults, tabulka `assistant_tool_records`
+_Avoid_: historie nástrojů, cache výsledků, paměť (bez přívlastku)
+
 **Režim**:
 V jakém kanálu a za koho tah běží: rozhovor s řemeslníkem, zákazník (výloha, mail, SMS, sdílení), telefon, Hlídač (myslící tah, s podrežimem na pozadí pro poradu a noční konsolidaci paměti), diktát, nebo hledání v šuplíku (otázka z lišty v Šuplíku, jen čtení a odpověď tamtéž). Určuje, co parťák smí a kolik smí stát, ne jeho povahu.
 _Kód_: AssistantMode

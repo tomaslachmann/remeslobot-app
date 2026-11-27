@@ -14,6 +14,7 @@ use App\Domain\Assistant\RepeatedCalls\Fingerprint;
 use App\Domain\Assistant\RepeatedCalls\RepeatedCallGuard;
 use App\Domain\Assistant\StepLog\DirectWrites\RecordDirectWrite;
 use App\Domain\Assistant\StepLog\RejectedCallSteps;
+use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\Tools\NotesTool;
 use App\Domain\Assistant\Tools\OpensEnquiry;
 use App\Domain\Assistant\Tools\OwnAttemptLimit;
@@ -39,7 +40,8 @@ use Illuminate\Support\Facades\Event;
  * když předání neskončilo chybou (#227); obnovený tah ho pod klíčem volání nezaloží podruhé ({@see TurnNotice}).
  * Týká-li se výsledek člověka nebo zakázky, Báře se k němu vybaví, co o nich ví ({@see TouchedMemories}).
  * Příkaz, který `Actions::run` odmítl, je v deníku krok „zahodil“ ({@see RejectedCallSteps}); přímý zápis, který prošel, krok „udělal“
- * ({@see RecordDirectWrite}, #1606).
+ * ({@see RecordDirectWrite}, #1606). Výsledek volání, které brána pustila, se uloží do paměti nástrojů ({@see ToolMemory}, #1660),
+ * ze které ho další tah režimu s pamětí dostane jako data.
  *
  * Počet volání tahu jádro neomezuje (#1274, rozhodnutí zakladatele 21. 11. 2026 „B: peníze + opakování“): zacyklení
  * zastaví pojistka kol v {@see TurnLoop} ({@see TurnRounds}), opakování {@see RepeatedCallGuard}. Počet volání v jedné
@@ -71,6 +73,7 @@ final readonly class ToolCalls
         private TurnTools $tools,
         private RepeatedCallGuard $repeats,
         private TurnNotice $notice,
+        private ToolMemory $toolMemory,
     ) {}
 
     /**
@@ -180,11 +183,15 @@ final readonly class ToolCalls
         if ($steps->hasResult($replySeq, $index)) {
             return [$outcome, $this->memories->again($turn, $steps->recalledAt($replySeq, $index))];
         }
-        // Před krokem s výsledkem: po pádu mezi nimi obnovený tah krok „zahodil“ doplní (klíč z volání).
+        // Před krokem s výsledkem: po pádu mezi nimi obnovený tah krok „zahodil“ i paměť nástrojů doplní (klíč z volání).
         $this->rejected->record($turn, $actor, $key, $call, $outcome);
         $this->directWrites->record($turn, $actor, $call, $outcome);
+        $ran = $this->decisions->get($verdict->decision)->runsTool();
+        if ($ran) {
+            $this->toolMemory->record($turn, $mode, $replySeq, $index, $call, $outcome);
+        }
         [$new, $memory] = $this->memories->recall($turn, $outcome, $recalled) ?? [null, null];
-        $this->journal->recordResult($turn, $replySeq, $index, $call, $outcome, (int) round((hrtime(true) - $started) / 1_000_000), $new, $this->decisions->get($verdict->decision)->runsTool() ? Fingerprint::result($outcome) : null);
+        $this->journal->recordResult($turn, $replySeq, $index, $call, $outcome, (int) round((hrtime(true) - $started) / 1_000_000), $new, $ran ? Fingerprint::result($outcome) : null);
 
         if ($new !== null) {
             $recalled[] = $new;

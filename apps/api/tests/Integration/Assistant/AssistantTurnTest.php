@@ -313,12 +313,17 @@ it('režim registrovaný jen v testu jádro obslouží beze změny: jeho instruk
 
     expect(Turns::run($a, $room, AssistantMode::Tradesman))->toBeFalse();
     $prompt = $model->prompts()[0];
-    // Nástroje v požadavku jsou nástroje režimu ve stabilním pořadí podle jména; jejich výčet pinuje `ToolCatalogTest`.
+    // Výčet nástrojů režimu pinuje `ToolCatalogTest`; tady se hlídá, že model dostal přesně nástroje režimu a seřazené podle jména
+    // (`strcmp` jako v `TurnTools::forMode()`), protože stabilní pořadí drží cache promptu.
     $modeTools = array_map(fn (TurnTool $tool) => $tool->name(), app(TurnTools::class)->forMode(AssistantMode::Tradesman));
+    $sent = array_map(fn ($tool) => $tool->name, $prompt->tools);
+    $sorted = $sent;
+    sort($sorted, SORT_STRING);
 
     expect($prompt->stablePrefix[1]->text)->toBe('Testovací režim řemeslníka.')
-        ->and(array_map(fn ($tool) => $tool->name, $prompt->tools))->toBe($modeTools)
+        ->and($sent)->toBe($modeTools)
         ->and($modeTools)->toContain('lookup', 'write_note')
+        ->and($sent)->toBe($sorted)
         ->and($prompt->parallelToolCalls)->toBeTrue()
         ->and($prompt->purpose)->toBe(Prompt::PURPOSE_TURN)
         ->and(TradesmanTestMode::$ended)->toHaveCount(1)

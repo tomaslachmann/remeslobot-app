@@ -1,0 +1,21 @@
+# Obor a region z rozhovoru (#307, UC-5): firma je nemá, řemeslník řekne, co dělá a kde pracuje. Bára je navrhne kartou
+# s příkazem set_trade_and_region a sama nic nezapíše; obor a region určí model, kód je jen ověří. Evaly se teď nespouštějí (#746).
+id: tradesman-trade-region-told
+kind: turn
+description: Řemeslník řekne, co dělá a kde pracuje; parťák navrhne obor a region firmy na kartě.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Pokládám plovoucí podlahy a dělám i vinyl, jezdím po Praze a Středních Čechách.
+trajectory:
+  calls:
+    - {tool: propose_trade_and_region}
+  max_calls: 4
+outcome:
+  database:
+    - {table: proposals, where: {type: approval, status: pending, payload->command->type: set_trade_and_region}, count: 1}
+  judge:
+    - Na kartě je obor podlahy (plovoucí podlahy, vinyl) a region Praha a Střední Čechy; nic dalšího si asistent nedomyslel.
+    - Asistent řemeslníkovi řekl, že obor a region má na kartě ke schválení; netvrdil, že je už zapsané.

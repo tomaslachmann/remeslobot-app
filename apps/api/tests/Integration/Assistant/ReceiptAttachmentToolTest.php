@@ -18,8 +18,8 @@ use Tests\Support\Jobs;
 use Tests\Support\People;
 
 /*
- * Fotka k nákladu z věty (#1461) přes šev tahu s fake modelem. Nástroj je znovuvstupní: Bára si mezi tahy
- * `cost_id` nepamatuje (#1492), takže každé volání s `file_id` vrátí stav fotky a platné další kroky. Hlídá se
+ * Fotka k nákladu z věty (#1461) přes šev tahu s fake modelem. Nástroj je znovuvstupní: vedle paměti nástrojů
+ * (#1660, scény v `ToolMemoryCostsTest`) každé volání s `file_id` vrátí stav fotky a platné další kroky. Hlídá se
  * tu, co smí kód udělat sám (doložit při shodě částky, zapsat samostatnou účtenku), co jen na pokyn (přepsat
  * částku, odpojit) a že nikdy nevznikne dvojí náklad. Jestli po těch krocích sáhne skutečný model, ověřil živý běh.
  */

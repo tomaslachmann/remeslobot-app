@@ -39,7 +39,7 @@ final readonly class ClarifyCostTool implements TurnTool
         .'Jistou částku nepřepíše: když řemeslník chce u nákladu s doloženou fotkou částku z účtenky („vezmi to podle účtenky“), zavolej read_receipt s file_id té fotky a mode use_receipt_amount.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
-        .'"cost_id":{"type":"string","description":"cost_id z výsledku read_receipt v tomto tahu; z dřívějška ho neznáš a nevymýšlej ho."},'
+        .'"cost_id":{"type":"string","description":"cost_id nákladu z výsledku read_receipt."},'
         .'"supplier":{"type":["string","null"],"description":"Prodejce, jak ho řekl řemeslník; jinak null."},'
         .'"purchased_on":{"type":["string","null"],"description":"Den nákupu RRRR-MM-DD; jinak null."},'
         .'"total":{"type":["integer","null"],"minimum":1,"description":"Celková částka v nejmenší jednotce měny (1 000 Kč = 100000); jinak null."},'

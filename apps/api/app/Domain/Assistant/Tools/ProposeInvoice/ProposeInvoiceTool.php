@@ -48,10 +48,11 @@ final readonly class ProposeInvoiceTool implements TurnTool
 
     private const string FAILED = 'Karta faktury nešla založit';
 
-    /** TODO(#746): změna textu pro model bez evalu. */
+    /** TODO(#746): změna textu pro model bez evalu. TODO(#1659): s fakturou na kontakt větu o zákazníkovi bez zakázky změnit. */
     private const string DESCRIPTION = 'Založí z toho, co řemeslník řekl, koncept faktury zakázky a kartu „Vystavit a poslat“, kterou řemeslník schválí. '
         .'Zakázka může mít víc faktur a stav zakázky nerozhoduje: fakturovat jde i hotovou, starou nebo zrušenou zakázku. '
         .'Pošli job_id zakázky; když ho nemáš, pošli jméno zákazníka v name (nebo jeho person_id) a nástroj vezme jeho jedinou zakázku, jinak ti řekne, na co se zeptat. '
+        .'Fakturu bez zakázky zatím vystavit neumíš: když zákazník žádnou zakázku nemá, řekni to řemeslníkovi na rovinu a zakázku kvůli faktuře nezakládej. '
         .'Pošli všechny položky, které mají na faktuře být: čeká-li u zakázky koncept, jeho položky se nahradí a nová karta nahradí starou. '
         .'U položky z ceníku pošli price_list_item_id z výsledku hledání; jednotku a cenu jen tehdy, když je řemeslník řekl. '
         .'U ostatních položek pošli jednotku a cenu za jednotku, jak je řekl; cenu za celou práci pošli s jednotkou lump_sum a množstvím 1. '

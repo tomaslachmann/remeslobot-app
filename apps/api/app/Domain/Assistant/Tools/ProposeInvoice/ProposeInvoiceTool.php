@@ -53,15 +53,12 @@ final readonly class ProposeInvoiceTool implements TurnTool
         .'Zakázka může mít víc faktur a stav zakázky nerozhoduje: fakturovat jde i hotovou, starou nebo zrušenou zakázku. '
         .'Pošli job_id zakázky; když ho nemáš, pošli jméno zákazníka v name (nebo jeho person_id) a nástroj vezme jeho jedinou zakázku, jinak ti řekne, na co se zeptat. '
         .'Fakturu bez zakázky zatím vystavit neumíš: když zákazník žádnou zakázku nemá, řekni to řemeslníkovi na rovinu a zakázku kvůli faktuře nezakládej. '
-        .'Pošli všechny položky, které mají na faktuře být: čeká-li u zakázky koncept, jeho položky se nahradí a nová karta nahradí starou. '
+        .'Seznam položek je vždy úplný: čeká-li u zakázky koncept, nahradí všechny jeho položky a nová karta nahradí starou, takže pošli všechny položky, které mají na faktuře být, i ty dřívější. '
         .'U položky z ceníku pošli price_list_item_id z výsledku hledání; jednotku a cenu jen tehdy, když je řemeslník řekl. '
         .'U ostatních položek pošli jednotku a cenu za jednotku, jak je řekl; cenu za celou práci pošli s jednotkou lump_sum a množstvím 1. '
         .'Sazbu DPH pošli, jen když ji řekl. Nic nedopočítávej a nedomýšlej; když cenu nebo jednotku neřekl, zeptej se ho. '
         .'Částku faktury ti vrátí nástroj; řekni ji tak, jak je. Faktura se nevystaví ani zákazníkovi neodejde, dokud ji řemeslník na kartě neschválí. '
         .'Důvody, které vystavení brání, zůstanou na kartě, dokud ji nezaložíš znovu: když řemeslník doplní, co faktuře chybělo (účet, údaje firmy nebo zákazníka, sazbu), zavolej propose_invoice znovu se stejnými položkami.';
-
-    /** TODO(#746): změna textu pro model bez evalu. */
-    public const string REFRESH = ' Až řemeslník chybějící údaj doplní, zavolej propose_invoice znovu se stejnými položkami: karta se obnoví bez důvodu, který už neplatí.';
 
     public function __construct(private Actions $actions, private CommandCards $cards, private InvoiceCards $invoiceCards) {}
 
@@ -119,16 +116,17 @@ final readonly class ProposeInvoiceTool implements TurnTool
     /**
      * Karta faktury s částkou z kódu, nebo proč nevznikla. Obnovený tah se nejdřív zeptá, jestli karta už vznikla:
      * koncept mezitím vystavený by jinak vedl k novému. Koncept založí jen jednou a položky zapíše jen jednou (klíče
-     * z volání).
+     * z volání). Obnovený tah řekne tutéž částku, důvody i větu o vyfakturovaném; výčet položek nahrazených z čekajícího
+     * konceptu ne, ten se dá říct jen při zápisu.
      */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         $company = $run->turn->companyId;
         $restored = $this->cards->raised($run, self::FAILED);
         if ($restored !== null) {
-            $id = $restored->proposalId === null ? null : CompanyContext::run($company, fn () => data_get(Proposal::query()->find($restored->proposalId)?->payload, 'command.input.document_id'));
+            $draft = $restored->proposalId === null ? null : CompanyContext::run($company, fn () => Document::query()->find(data_get(Proposal::query()->find($restored->proposalId)?->payload, 'command.input.document_id')));
 
-            return is_string($id) ? $this->invoiceCards->raise($call, $run, $id) : $restored;
+            return $draft instanceof Document ? $this->card($call, $run, $draft, '') : $restored;
         }
         $job = CompanyContext::run($company, fn () => InvoiceJob::of($call, $run->turn));
         if ($job instanceof ToolOutcome) {
@@ -140,18 +138,24 @@ final readonly class ProposeInvoiceTool implements TurnTool
             return ToolOutcome::error(InvoiceJob::NOT_PROPOSED.$rejection->getMessage());
         }
         $draft = $this->draft($job, $run);
-        $revised = $draft instanceof ToolOutcome ? $draft : $this->revise($draft, $lines, $run);
-        if ($revised instanceof ToolOutcome) {
-            return $revised;
+        if ($draft instanceof ToolOutcome) {
+            return $draft;
         }
-        $outcome = $this->invoiceCards->raise($call, $run, $revised->id);
+        $replaced = $this->revise($draft, $lines, $run);
+
+        return $replaced instanceof ToolOutcome ? $replaced : $this->card($call, $run, $draft, $replaced);
+    }
+
+    /** Karta nad konceptem s větou o vyfakturovaném na zakázce (bez konceptu samého) a o nahrazených položkách. */
+    private function card(ToolCall $call, ToolRun $run, Document $draft, string $replaced): ToolOutcome
+    {
+        $outcome = $this->invoiceCards->raise($call, $run, $draft->id);
         if ($outcome->isError) {
             return $outcome;
         }
-        $blocked = $outcome->proposalId !== null && CompanyContext::run($company, fn () => data_get(Proposal::query()->find($outcome->proposalId)?->payload, 'command.input.preview.blockers', []) !== []);
-        $invoiced = CompanyContext::run($company, fn () => JobInvoiced::sentence($job));
+        $invoiced = CompanyContext::run($run->turn->companyId, fn () => JobInvoiced::sentence(Job::query()->findOrFail($draft->job_id), except: $draft->id));
 
-        return $outcome->saying($outcome->text.$invoiced.($blocked ? self::REFRESH : ''));
+        return $outcome->saying($outcome->text.$invoiced.$replaced);
     }
 
     /** Čekající koncept faktury zakázky, nebo nově založený (klíč z volání, takže obnovený tah nezaloží druhý). */
@@ -171,22 +175,20 @@ final readonly class ProposeInvoiceTool implements TurnTool
     }
 
     /**
-     * Zapíše položky do konceptu; stejné položky verzi neposunou (karta nad nimi se nemění).
+     * Zapíše úplný seznam položek do konceptu; stejné položky verzi neposunou (karta nad nimi se nemění). Vrátí větu
+     * o položkách, které koncept měl a nový seznam nemá ({@see ReplacedLines}), nebo proč zápis neprošel.
      *
      * @param  non-empty-list<DraftLine>  $lines
      */
-    private function revise(Document $draft, array $lines, ToolRun $run): Document|ToolOutcome
+    private function revise(Document $draft, array $lines, ToolRun $run): string|ToolOutcome
     {
         $before = CompanyContext::run($run->turn->companyId, fn () => DraftLines::of($draft));
-        // Neověřené množství porovnat nejde; takové položky odmítne až úprava.
-        $comparable = count($before) === count($lines) && array_filter($lines, fn (DraftLine $line) => ! is_numeric($line->quantity)) === [];
-        $same = $comparable && array_filter(array_map(fn (DraftLine $line, DraftLine $old) => $line->changedFields($old), $lines, $before)) === [];
-        if ($same) {
-            return $draft;
+        if (count($before) === count($lines) && array_filter(array_map(fn (DraftLine $line, DraftLine $old) => $line->changedFields($old), $lines, $before)) === []) {
+            return '';
         }
         $result = $this->actions->run($run->actor(), new ReviseInvoiceDraft($draft->id, $draft->version, $lines), "{$run->idempotencyKey}:lines");
         $line = $result->data['line'] ?? null;
 
-        return $result->ok() ? $draft : ToolOutcome::fromAction($result, InvoiceJob::NOT_PROPOSED.(is_int($line) ? "položka {$line}: " : '').(string) $result->reason);
+        return $result->ok() ? ReplacedLines::sentence($before, $lines) : ToolOutcome::fromAction($result, InvoiceJob::NOT_PROPOSED.(is_int($line) ? "položka {$line}: " : '').(string) $result->reason);
     }
 }

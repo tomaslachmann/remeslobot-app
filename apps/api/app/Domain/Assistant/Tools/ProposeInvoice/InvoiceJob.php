@@ -41,7 +41,7 @@ final class InvoiceJob
     public const string NO_JOB_FOR_CUSTOMER = self::NOT_PROPOSED.'%s nemá žádnou zakázku a fakturu bez zakázky zatím neumím vystavit. Řekni to řemeslníkovi na rovinu; zakázku kvůli faktuře nezakládej.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string WHICH = 'Nic se nezaložilo: zákazník má víc zakázek. Zeptej se řemeslníka, kterou fakturuje, a nabídni mu otevřené a naposledy dokončené z výpisu. '
+    public const string WHICH = 'Nic se nezaložilo: zákazník má víc zakázek. Zeptej se řemeslníka, kterou fakturuje, a nabídni mu zakázky z výpisu. '
         .'Když jmenuje starší zakázku, která ve výpisu není, najdi ji přes search_records. Pak pošli propose_invoice znovu s jejím job_id.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
@@ -50,7 +50,9 @@ final class InvoiceJob
     /** Zakázka z volání, nebo rada modelu. */
     public static function of(ToolCall $call, AssistantTurn $turn): Job|ToolOutcome
     {
-        if (JobPerson::jobId($call) !== null) {
+        // Vyplněné `job_id`, které zakázku neurčí, je chyba, ne přechod na jméno zákazníka (review #1658 S2).
+        $given = $call->input['job_id'] ?? null;
+        if (is_string($given) && trim($given) !== '') {
             $jobId = JobPerson::knownJobId($call, $turn);
 
             return $jobId === null ? ToolOutcome::error(self::NO_JOB) : Job::query()->findOrFail($jobId);
@@ -84,7 +86,7 @@ final class InvoiceJob
 
     /**
      * Nabídka pro otázku, kterou zakázku: otevřené od nejstarší a naposledy dokončené, obojí se stropem, a kolik
-     * zakázek zákazník má celkem.
+     * zakázek zákazník má celkem. Bez otevřených i dokončených (jen zrušené nebo ztracené) poslední zakázky.
      *
      * @param  list<Job>  $jobs  všechny zakázky zákazníka od nejstarší
      */
@@ -93,11 +95,12 @@ final class InvoiceJob
         $policy = app(JobStatusPolicy::class);
         $open = array_slice(array_values(array_filter($jobs, fn (Job $job) => ! $policy->isTerminal($job->status))), 0, self::OFFERED_OPEN);
         $completed = array_slice(array_reverse(array_values(array_filter($jobs, fn (Job $job) => $job->status === JobStatus::Completed))), 0, self::OFFERED_COMPLETED);
-        $listed = SourcedResult::of(ProposeInvoiceTool::NAME, [
-            'open_jobs' => array_map(CustomerJobs::facts(...), $open),
-            'recently_completed_jobs' => array_map(CustomerJobs::facts(...), $completed),
-            'all_jobs' => count($jobs),
-        ]);
+        $offer = ['open_jobs' => array_map(CustomerJobs::facts(...), $open), 'recently_completed_jobs' => array_map(CustomerJobs::facts(...), $completed)];
+        // Jen zrušené nebo ztracené zakázky: nabídka nesmí být prázdná, nabídnou se poslední bez ohledu na stav (review #1658 L5).
+        if ($open === [] && $completed === []) {
+            $offer = ['recent_jobs' => array_map(CustomerJobs::facts(...), array_slice(array_reverse($jobs), 0, self::OFFERED_COMPLETED))];
+        }
+        $listed = SourcedResult::of(ProposeInvoiceTool::NAME, [...$offer, 'all_jobs' => count($jobs)]);
 
         return $listed->saying($listed->text."\n\n".self::WHICH);
     }

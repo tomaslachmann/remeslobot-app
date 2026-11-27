@@ -3,12 +3,18 @@
 namespace App\Domain\Steps;
 
 /**
- * Co krok „udělal“ změnil bez zprávy, návrhu a příkazu (CONTEXT: Krok), ať ho aplikace v deníku pojmenuje
- * ze stálé hodnoty: `contact_refused` zákazník Báře zakázal psát, `contact_allowed` jí to zase dovolil (#1038).
+ * Co krok „udělal“ změnil bez zprávy a návrhu (CONTEXT: Krok), ať ho aplikace v deníku pojmenuje ze stálé hodnoty:
+ * `contact_refused` zákazník Báře zakázal psát, `contact_allowed` jí to zase dovolil (#1038); `busy_time_recorded`,
+ * `absence_recorded` Bára zapsala obsazeno či nepřítomnost, `busy_time_cancelled`, `absence_cancelled` je zrušila
+ * (#1606; zrušení je druh záznamu kalendáře a `_cancelled`, viz `CancelEntryStep`).
  * Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
  */
 enum StepChange: string
 {
     case ContactRefused = 'contact_refused';
     case ContactAllowed = 'contact_allowed';
+    case BusyTimeRecorded = 'busy_time_recorded';
+    case AbsenceRecorded = 'absence_recorded';
+    case BusyTimeCancelled = 'busy_time_cancelled';
+    case AbsenceCancelled = 'absence_cancelled';
 }

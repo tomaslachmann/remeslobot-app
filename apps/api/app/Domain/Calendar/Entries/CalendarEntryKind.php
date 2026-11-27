@@ -45,4 +45,10 @@ interface CalendarEntryKind
      * @return array{outcome: string, during: TimeRange}|null
      */
     public function cancel(string $membershipId, string $id): ?array;
+
+    /**
+     * Čas, který záznam `$id` blokuje (okamžiky; nepřítomnost od půlnoci prvního dne do půlnoci dne návratu v pásmu
+     * firmy, jako u {@see self::cancel()}), nebo `null`, když takový záznam tohoto druhu firma nemá (#1606).
+     */
+    public function during(string $id): ?TimeRange;
 }

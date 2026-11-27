@@ -40,8 +40,11 @@ final readonly class InvoiceCards
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string AMOUNT = 'Faktura na kartě je na %s%s; tuhle částku řekni řemeslníkovi tak, jak je. Zákazníkovi zatím nic neodchází.';
 
-    /** TODO(#746): změna textu pro model bez evalu. */
-    public const string BLOCKED = ' Fakturu zatím nepůjde vystavit: %s Doptej se řemeslníka, než ji schválí.';
+    /**
+     * Důvody jsou na kartě snímek (#1160): po doplnění údaje se karta musí založit znovu, jinak důvod na ní zůstane.
+     * TODO(#746): změna textu pro model bez evalu.
+     */
+    public const string BLOCKED = ' Fakturu zatím nepůjde vystavit: %s Doptej se řemeslníka, než ji schválí. Až to doplní, zavolej týž nástroj znovu se stejnými položkami: důvod zůstane na kartě, dokud ji nezaložíš znovu.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string WARNED = ' Upozorni řemeslníka: %s';
@@ -52,7 +55,7 @@ final readonly class InvoiceCards
 
     /**
      * Karta vystavení konceptu `$documentId` na subjektu tahu s částkou pro model, nebo proč nevznikla. Obnovený tah
-     * druhou kartu nezaloží a řekne částku karty, kterou už založil.
+     * druhou kartu nezaloží a řekne částku karty, kterou už založil; čeká-li už stejná karta, řekne její částku a důvody.
      */
     public function raise(ToolCall $call, ToolRun $run, string $documentId): ToolOutcome
     {
@@ -69,7 +72,9 @@ final readonly class InvoiceCards
 
             return new Deferral($subject, (string) $this->command->text($input), new CommandCall(IssueInvoiceCommand::NAME, $input));
         }, self::FAILED, self::REPLACING);
-        $amount = $outcome->isError || $outcome->proposalId === null ? null : CompanyContext::run($run->turn->companyId, fn () => self::amount((string) $outcome->proposalId));
+        // Stejná karta už čeká (nic se nezměnilo): Bára dostane její částku i důvody, které trvají (review #1658 S3).
+        $card = $outcome->isError ? null : ($outcome->proposalId ?? CompanyContext::run($run->turn->companyId, fn () => CommandCards::pending($subject, IssueInvoiceCommand::NAME, ['document_id' => [$documentId]])->last()?->id));
+        $amount = $card === null ? null : CompanyContext::run($run->turn->companyId, fn () => self::amount((string) $card));
 
         return $amount === null ? $outcome : $outcome->saying($outcome->text.' '.$amount);
     }

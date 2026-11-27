@@ -4,6 +4,8 @@ namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Jobs\Job;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
@@ -44,11 +46,15 @@ final class JobPerson
         return $jobId !== null && CompanyContext::run($turn->companyId, fn (): bool => Job::query()->whereKey($jobId)->exists()) ? $jobId : null;
     }
 
-    /** `job_id` z argumentu jako UUID malými písmeny, nebo `null`. */
+    /**
+     * `job_id` z argumentu jako UUID malými písmeny, nebo `null`. Přijme holé ID i adresu záznamu `jobs/…`, jak ji
+     * model vidí v řádcích `search_records` a `get_record` ({@see RecordAddress::idOf()}, review #1658 S2).
+     */
     public static function jobId(ToolCall $call): ?string
     {
         $jobId = $call->input['job_id'] ?? null;
+        $id = is_string($jobId) ? RecordAddress::idOf($jobId, JobsRecordKind::NAME) : null;
 
-        return is_string($jobId) && Str::isUuid($jobId) ? strtolower($jobId) : null;
+        return $id !== null && Str::isUuid($id) ? strtolower($id) : null;
     }
 }

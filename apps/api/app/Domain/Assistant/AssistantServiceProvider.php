@@ -101,6 +101,7 @@ use App\Domain\Assistant\Subjects\Room\RoomTurnTrigger;
 use App\Domain\Assistant\Subjects\Room\RoomUnassignmentSettlement;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\ToolMemory\ToolRecord;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\WithdrawAssignedRoomCards;
 use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubject;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
@@ -112,6 +113,7 @@ use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\RoomsServiceProvider;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
@@ -220,5 +222,9 @@ final class AssistantServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->app->booted(fn (Application $app) => StartupChecks::run($app));
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            // Paměť nástrojů (#1660): řádek zmizí nejvýš hodinu po konci retence (ADR 0040).
+            $schedule->command('model:prune', ['--model' => [ToolRecord::class]])->hourlyAt(15);
+        });
     }
 }

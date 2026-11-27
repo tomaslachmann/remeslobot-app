@@ -102,14 +102,15 @@ final class Turns
      * Doběhlý tah v režimu `$mode` nad subjektem (výchozí je místnost) zapsaný rovnou (pod vlastníkem
      * schématu, mimo transakci testu); vrátí ID tahu. Pro návrhy, které mají skutečný tah, bez běhu modelu.
      * Tah s vyvolávačem navázání (`$trigger`) neposouvá kurzor vstupů, další zprávy zákazníka tak dál čekají na tah.
-     * Tah z podnětů ({@see CueStart::TRIGGER}) vstup ze zpráv nemá, stejně jako to hlídá CHECK `assistant_turns_last_input_check`.
+     * Tah z podnětů ({@see CueStart::TRIGGER}) vstup ze zpráv nemá, stejně jako to hlídá CHECK `assistant_turns_last_input_check`;
+     * ostatní odpovídají na zprávu `$lastInputId` (výchozí je nová).
      */
-    public static function finished(Company $company, AssistantMode $mode, ?string $roomId = null, string $subjectType = RoomTurnSubject::NAME, string $trigger = 'message'): string
+    public static function finished(Company $company, AssistantMode $mode, ?string $roomId = null, string $subjectType = RoomTurnSubject::NAME, string $trigger = 'message', ?string $lastInputId = null): string
     {
         $id = (string) Str::uuid7();
         DB::connection(Connections::OWNER)->table('assistant_turns')->insert([
             'id' => $id, 'company_id' => $company->id, 'mode' => $mode->value, 'subject_type' => $subjectType, 'subject_id' => $roomId ?? (string) Str::uuid7(),
-            'trigger' => $trigger, 'last_input_id' => $trigger === CueStart::TRIGGER ? null : (string) Str::uuid7(), 'agent_version' => 'test-1', 'state' => 'done',
+            'trigger' => $trigger, 'last_input_id' => $trigger === CueStart::TRIGGER ? null : ($lastInputId ?? (string) Str::uuid7()), 'agent_version' => 'test-1', 'state' => 'done',
         ]);
 
         return $id;
@@ -180,7 +181,7 @@ final class Turns
     }
 
     /** Tabulky, jejichž zápis test umí rozbít. */
-    private const array BREAKABLE = ['proposals', 'assistant_turns', 'assistant_turn_steps', 'assistant_steps', 'assistant_decisions', 'appointments'];
+    private const array BREAKABLE = ['proposals', 'assistant_turns', 'assistant_turn_steps', 'assistant_tool_records', 'assistant_steps', 'assistant_decisions', 'appointments'];
 
     /**
      * Rozbije zápis do `$table` (předání nebo tah nejde založit, dokud se neopraví); s `$kind`

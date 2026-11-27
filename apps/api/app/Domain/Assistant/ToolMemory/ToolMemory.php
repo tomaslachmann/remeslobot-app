@@ -1,0 +1,126 @@
+<?php
+
+namespace App\Domain\Assistant\ToolMemory;
+
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\TurnContext;
+use App\Domain\Assistant\Internal\ToolCalls;
+use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Subjects\TurnClock;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Throwable;
+
+/**
+ * Paměť nástrojů (CONTEXT: Paměť nástrojů, #1660, rodič #1492): co nástroje vrátily v dřívějších tazích, dostane Bára
+ * v dalším tahu jako data pod historií. Funguje pro každý nástroj bez práce na něm a jádro se podle režimu ani
+ * nástroje nevětví: paměť má jen režim s rozhraním {@see RemembersToolResults}, délku říká jeho zásada.
+ *
+ * Zápis ({@see record()}) volá {@see ToolCalls} u volání, které brána pustila, před krokem s výsledkem; ukládá
+ * čistý text výsledku (bez vybavené paměti a připomínek tahu), i chybu, která nese data. Nástroj na odpověď režimu
+ * se neukládá, odpověď je v historii. Čtení ({@see for()}) volá {@see TurnContext} za popisem subjektu (vrstva 5,
+ * za poslední hranicí cache). Tvrdá pravidla jsou tady, ne v zásadě: stejná firma (RLS), subjekt, režim a zákazník
+ * tahu, jen tahy založené před začátkem tohoto tahu. Obnovený tah kontext neskládá znovu, paměť se mu nezmění.
+ *
+ * TODO(#1663): „zapomeň“ (`forget_memory`) paměť nástrojů nemaže; vstup a výsledek `remember` se přehrávají dál, dokud
+ * nevypadnou z okna. TODO(#296): výmaz člověka smaže paměť nástrojů celé firmy.
+ */
+final readonly class ToolMemory
+{
+    /**
+     * Uloží výsledek volání, které brána pustila. Obnovený tah volání provede znovu a zapíše ho na tentýž řádek (unikát
+     * tahu, odpovědi a pořadí): paměť drží výsledek, který model skutečně dostal. Selhání zápisu tah nezastaví, nahlásí
+     * se: paměť je pomůcka, pravdu drží kód při zápisu.
+     */
+    public function record(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome): void
+    {
+        if (! $mode instanceof RemembersToolResults || $call->name === $mode->answerTool()) {
+            return;
+        }
+        $replayed = [
+            'input' => json_encode((object) $call->input, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+            'result' => $outcome->text,
+            'is_error' => $outcome->isError,
+            'created_at' => CarbonImmutable::now(),
+        ];
+
+        try {
+            CompanyContext::run($turn->companyId, fn () => DB::connection(Connections::LOG)->table('assistant_tool_records')->upsert([[
+                'id' => (string) Str::uuid7(),
+                'company_id' => $turn->companyId,
+                'turn_id' => $turn->id,
+                'subject_type' => $turn->subjectType,
+                'subject_id' => $turn->subjectId,
+                'mode' => $turn->mode->value,
+                'scope_person_id' => $mode->scope($turn)->person(null),
+                'reply_seq' => $replySeq,
+                'tool_index' => $index,
+                'tool_name' => $call->name,
+                // TODO(#1663): výsledek, který se nepřehrává (součty, podezření z karantény), řekne nástroj.
+                'replay' => ToolRecord::REPLAY_FULL,
+                ...$replayed,
+            ]], ['turn_id', 'reply_seq', 'tool_index'], array_keys($replayed)), Connections::LOG);
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    /**
+     * Blok paměti pro tah `$turn` ({@see ToolMemoryBlock}), nebo `null`, když režim paměť nemá nebo není co přehrát.
+     * Čte ve firmě tahu z `CompanyContext::run()` volajícího.
+     */
+    public function for(AssistantTurn $turn, TurnMode $mode): ?string
+    {
+        if (! $mode instanceof RemembersToolResults) {
+            return null;
+        }
+        $policy = $mode->toolMemory();
+        $earlier = fn () => DB::table('assistant_turns as t')
+            ->where('t.subject_type', $turn->subjectType)
+            ->where('t.subject_id', $turn->subjectId)
+            ->where('t.mode', $turn->mode->value)
+            ->where('t.id', '<>', $turn->id)
+            ->where('t.created_at', '<', $turn->startedAt)
+            ->where('t.created_at', '>=', $turn->startedAt->subHours($policy->maxAgeHours));
+        $from = $this->windowStart($earlier(), $turn, $mode, $policy);
+        $records = ToolRecord::query()
+            ->select('assistant_tool_records.*')
+            ->joinSub($earlier()->select('t.id', 't.created_at')->when($from !== null, fn ($turns) => $turns->where('t.created_at', '>=', $from)), 't', 't.id', '=', 'assistant_tool_records.turn_id')
+            ->where('assistant_tool_records.subject_type', $turn->subjectType)
+            ->where('assistant_tool_records.subject_id', $turn->subjectId)
+            ->where('assistant_tool_records.mode', $turn->mode->value)
+            ->whereRaw('assistant_tool_records.scope_person_id is not distinct from ?', [$mode->scope($turn)->person(null)])
+            ->where('assistant_tool_records.created_at', '>=', $turn->startedAt->subHours($policy->maxAgeHours))
+            ->orderBy('t.created_at')->orderBy('t.id')->orderBy('reply_seq')->orderBy('tool_index')
+            ->get()->all();
+
+        return ToolMemoryBlock::of(array_values($records), $policy, TurnClock::timezone());
+    }
+
+    /**
+     * Začátek okna „posledních N zpráv“ (rozhodnutí zakladatele 27. 11. 2026): první pokus tahu, který začala N-tá
+     * nejnovější zpráva člověka, tedy tah s podnětem, ze kterého režim začíná ({@see TurnMode::startsFrom()}).
+     * Pokusy o tutéž zprávu (stejný poslední vstup) jsou jedna zpráva; dřívější pokusy o zprávu tohoto tahu se
+     * nepočítají, tah na ni odpovídá. Tahy z jiného podnětu (událost, karta) okno neukrajují, ale jejich výsledky se
+     * přehrají, když jsou v okně. Méně zpráv = bez začátku.
+     */
+    private function windowStart(Builder $turns, AssistantTurn $turn, TurnMode $mode, ToolMemoryPolicy $policy): ?string
+    {
+        /** @var list<string> $messages */
+        $messages = $turns->where('t.trigger', $mode->startsFrom())
+            ->when($turn->lastInputId !== null, fn (Builder $same) => $same->where('t.last_input_id', '<>', $turn->lastInputId))
+            ->groupBy('t.last_input_id')
+            ->selectRaw('min(t.created_at) as first_attempt')
+            ->orderByDesc('first_attempt')
+            ->limit($policy->turns)
+            ->pluck('first_attempt')->all();
+
+        return $messages[$policy->turns - 1] ?? null;
+    }
+}

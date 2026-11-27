@@ -14,9 +14,10 @@ use App\Domain\Assistant\Modes\NoModeContext;
 use App\Domain\Assistant\Modes\NoToolCallAdvice;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
-use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\ToolMemory\RemembersToolResults;
+use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -50,8 +51,11 @@ use Closure;
  * Dohodu, kterou řemeslník řekne větou, Bára navrhne nástrojem `propose_rule` (#261); paměť má
  * režim celou (`remember`, `forget_memory`, hledání přes druh `memories`, vybavování podle posluchače).
  * TODO(#70): nástroje zápisníku (nákup, úkoly, připomínky).
+ *
+ * Výsledky nástrojů si Bára pamatuje do dalších tahů rozhovoru ({@see RemembersToolResults}, #1660): rozhodnutí
+ * zakladatele 27. 11. 2026 „Střední (Doporučeno)“, výsledky z posledních 6 zpráv, nejvýš 3 dny staré.
  */
-final readonly class TradesmanMode implements TurnMode
+final readonly class TradesmanMode implements RemembersToolResults
 {
     use NoModeContext;
     use NoToolCallAdvice;
@@ -100,6 +104,12 @@ final readonly class TradesmanMode implements TurnMode
     public function answerTool(): ?string
     {
         return null;
+    }
+
+    /** Posledních 6 tahů, nejvýš 72 hodin; blok do 8 000 znaků, jeden výsledek do 3 000 (#1492 §6). */
+    public function toolMemory(): ToolMemoryPolicy
+    {
+        return new ToolMemoryPolicy(turns: 6, maxAgeHours: 72, totalChars: 8000, resultChars: 3000);
     }
 
     public function instructions(): string

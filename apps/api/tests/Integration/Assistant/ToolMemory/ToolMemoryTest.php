@@ -85,8 +85,9 @@ it('výpis plateb je chyba s daty: uloží se, v bloku má (chyba) a „ta pěti
     $small = $pay(900000, 50000);
     $pay(400000, 120000);
     Turns::drainEvents();
-    BlindFake::knows($job, 'první tah scény je příprava: id zakázky dodává test, slepý je až druhý tah, který ho má jen z paměti');
     ToolMemories::say($this->scene, 'Stornuj platbu, jednu jsem zapsal omylem.', Reply::withToolCall(ReversePaymentTool::NAME, ['job_id' => $job, 'document_number' => null, 'payment_id' => null]));
+    // První tah je příprava: id zakázky dodává test, nález se zahodí. Druhý tah je slepý, id bere jen z paměti.
+    BlindFake::takeViolations();
 
     TimeTravel::to($this, '2026-11-09 10:04');
     $model = ToolMemories::say($this->scene, 'Tu pětistovku.', function (Prompt $prompt): Reply {

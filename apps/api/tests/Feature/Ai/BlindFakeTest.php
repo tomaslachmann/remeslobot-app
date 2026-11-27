@@ -3,6 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Model;
+use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
@@ -97,6 +98,22 @@ it('nepovažuje za identifikátor obyčejný text, čísla a data', function () 
     $input = ['note' => 'Zítra v osm přijedu s materiálem na koupelnu u Nováků', 'amount' => 123456, 'when' => '2026-11-12T08:00:00+01:00', 'kind' => 'cancel_calendar_entry', 'mail' => 'jana.novakova@example.com'];
 
     expect(blindSends($input, blindPrompt()))->toBe([]);
+});
+
+it('dlouhý řetězec bez mezer (cesta, IBAN) bere za id, dokud ho test oprávněně nezná', function () {
+    $path = 'storage/receipts/2026/11/uctenka.pdf';
+
+    expect(blindSends(['file' => $path], blindPrompt()))->toBe([$path]);
+
+    BlindFake::knows($path, 'cestu k příloze zná z nahrání souboru');
+
+    expect(blindSends(['file' => $path], blindPrompt()))->toBe([]);
+});
+
+it('pustí id ze schématu výstupu', function () {
+    $prompt = new Prompt('Jsi Bára.', [Message::user('Ahoj')], Prompt::PURPOSE_EVAL, outputSchema: new OutputSchema('answer', '{"type":"object","properties":{"job":{"enum":["'.BLIND_JOB.'"]}}}'));
+
+    expect(blindSends(['id' => BLIND_JOB], $prompt))->toBe([]);
 });
 
 it('pustí id, o kterém test výslovně řekl, že ho zná, a bez důvodu to odmítne', function () {

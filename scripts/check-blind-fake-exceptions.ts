@@ -6,7 +6,7 @@ import { repoRoot, report } from './shared/repo.ts';
 // Seznam testů, které slepý fake model zatím neprojdou (#1661), se smí jen zkracovat: nový test na něj
 // nepatří, opraví se nebo řekne `BlindFake::knows($id, 'důvod')`. Soubor je objekt „soubor testu od
 // apps/api → důvod s TODO(#N)“. Tady se hlídá, že každá položka má existující soubor a důvod s ticketem,
-// a že oproti základní revizi žádná nepřibyla.
+// a že oproti základní revizi počet položek na ticket nevzrostl.
 // Použití: node scripts/check-blind-fake-exceptions.ts <základní revize> [kořen repa]
 const LIST = 'apps/api/tests/blind-fake-exceptions.json';
 
@@ -51,8 +51,20 @@ if (/^0+$/.test(base)) {
   if (published === null) {
     console.log(`V ${base} seznam výjimek ještě není, vzniká teď.`);
   } else {
-    for (const file of Object.keys(current)) {
-      if (!(file in published)) problems.push(`${file}: na seznam výjimek slepého fake modelu nepřibývá; oprav test nebo použij BlindFake::knows($id, 'důvod').`);
+    // Počet položek na ticket nesmí růst. Přejmenování souboru počet nemění; rozdělení souboru ho zvedne,
+    // takže aspoň jedna část musí být opravená (na seznam nepatří).
+    const count = (list: Record<string, string>) => {
+      const counts = new Map<string, number>();
+      for (const reason of Object.values(list)) {
+        const ticket = /TODO\(#(\d+)\)/.exec(String(reason))?.[1] ?? '?';
+        counts.set(ticket, (counts.get(ticket) ?? 0) + 1);
+      }
+      return counts;
+    };
+    const before = count(published);
+    for (const [ticket, now] of count(current)) {
+      const was = before.get(ticket) ?? 0;
+      if (now > was) problems.push(`TODO(#${ticket}): na seznamu výjimek slepého fake modelu je ${now} položek, v ${base} jich bylo ${was}; seznam nesmí růst. Při rozdělení nebo přejmenování souboru oprav test, nebo použij BlindFake::knows($id, 'důvod').`);
     }
   }
 }

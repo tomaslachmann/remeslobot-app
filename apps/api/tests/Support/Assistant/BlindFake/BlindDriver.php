@@ -10,7 +10,7 @@ use App\Domain\Ai\Thinking;
 
 /**
  * Ovladač `fake` v testech: stejný sdílený {@see FakeModel}, jen obalený {@see BlindModel}.
- * Nahrazuje `FakeDriver` v kontejneru ({@see BlindFake::install()}), takže ho dostane každý test bez úprav.
+ * Nahrazuje `FakeDriver` v kontejneru ({@see BlindFake::begin()}), takže ho dostane každý test bez úprav.
  */
 final readonly class BlindDriver implements Driver
 {

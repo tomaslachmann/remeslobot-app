@@ -11,7 +11,7 @@ use App\Domain\Ai\ToolResult;
 
 /**
  * Všechno, co skutečný model v promptu vidí: stabilní prefix, systém, definice nástrojů a bloky zpráv
- * (text, výsledky nástrojů i dřívější volání). Slepý fake z toho smí brát identifikátory.
+ * (text, výsledky nástrojů i dřívější volání) a schéma výstupu. Slepý fake z toho smí brát identifikátory.
  */
 final readonly class PromptText
 {
@@ -31,6 +31,10 @@ final readonly class PromptText
 
         foreach ($prompt->messages as $message) {
             array_push($parts, ...self::blocks($message));
+        }
+
+        if ($prompt->outputSchema !== null) {
+            array_push($parts, $prompt->outputSchema->name, $prompt->outputSchema->schema);
         }
 
         $text = implode("\n", $parts);

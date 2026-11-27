@@ -103,7 +103,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      # Běží i po selhání jiné kontroly, aby se oba nálezy ukázaly najednou; poslední krok jobu zůstává poslední.
       - name: Seznam výjimek slepého fake modelu se nerozrostl
+        if: ${{ !cancelled() }}
         run: node scripts/check-blind-fake-exceptions.ts "${{ github.event.pull_request.base.sha || github.event.before || github.sha }}"
       - run: node scripts/check-published-legal-texts.ts "${{ github.event.pull_request.base.sha || github.event.before || github.sha }}"
 

@@ -5,7 +5,7 @@ Platí pro každý ticket, i když to ticket výslovně neopakuje. Ticket je hot
 ## Kód a testy
 - Jedno PR, které jde samostatně mergnout a nasadit. CI je zelené.
 - Testy jdou přes šev, který ticket jmenuje (spec #1, Testing Decisions), ne přes vnitřek modulu. Model je v testech fake; kvalitu modelu měří eval sada.
-- Fake model je slepý (#1661): id ve volání nástroje (UUID, kurzor, `window_id`, `place_id`) bere z promptu, který dostal (výsledek nástroje, paměť nástrojů, zpráva). Test, který id zná oprávněně, to řekne `BlindFake::knows($id, 'důvod')`. Na seznam `apps/api/tests/blind-fake-exceptions.json` nový test nepatří, seznam se jen zkracuje (hlídá CI).
+- Fake model je slepý (#1661): id ve volání nástroje musí být z promptu; zná-li ho test oprávněně, `BlindFake::knows($id, 'důvod')`; seznam `apps/api/tests/blind-fake-exceptions.json` se jen zkracuje, a kdo svůj soubor opraví, smaže ho ze seznamu.
 - Tabulku testů u peněz a pevných hranic schválil zakladatel (ticket má štítek `needs-info`, dokud ji neschválí). Agent tabulku implementuje, nemění ji.
 - Architektonické testy procházejí: zápis jen přes `Actions::run`, moduly jen přes rozhraní (ADR 0035).
 - Test izolace firem prochází pro každou novou tabulku a akci: firma A proti ID firmy B dostane 404, RLS je zapnutá, cizí klíče v rámci firmy jsou složené (ADR 0038).

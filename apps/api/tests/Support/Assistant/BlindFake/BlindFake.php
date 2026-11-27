@@ -74,6 +74,8 @@ final class BlindFake
     /**
      * Nálezy dosavadního testu; test, který kontrolu zkouší, je tím odebere, aby neshodily test.
      *
+     * @internal jen pro testy samotného slepého fake a pro zahození nálezu z přípravného tahu scény
+     *
      * @return list<Violation>
      */
     public static function takeViolations(): array

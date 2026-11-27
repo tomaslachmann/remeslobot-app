@@ -7,6 +7,10 @@ use App\Domain\Ai\ToolCall;
 /**
  * Strukturované identifikátory ve vstupu volání nástroje: UUID (i uvnitř adresy `people/…`) a dlouhý
  * neprůhledný řetězec (kurzor, `window_id`, `place_id`). Nečte jazyk, jen tvar řetězce.
+ *
+ * Záměrně se nehlídají číselná a krátká id, id v klíčích pole, id rozdělená do polí a jiné id než UUID uvnitř
+ * delšího textu. Naopak dlouhý řetězec bez mezer (cesta k souboru, IBAN, slug s rokem) se bere za id; takový,
+ * který model oprávněně zná, test oznámí `BlindFake::knows($id, 'důvod')`.
  */
 final class Identifiers
 {

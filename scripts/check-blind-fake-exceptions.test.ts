@@ -10,20 +10,20 @@ function fixture(t: TestContext) {
   git('config', 'user.email', 'test@example.com');
   git('config', 'user.name', 'Test');
   const list = (entries: Record<string, string>) => write(LIST, JSON.stringify(entries, null, 4) + '\n');
-  const test = (name: string) => write(`apps/api/${name}`, '<?php\n');
+  const testFile = (name: string) => write(`apps/api/${name}`, '<?php\n');
   const commit = () => {
     git('add', '-A');
     git('commit', '-q', '--allow-empty', '-m', 'x');
     return git('rev-parse', 'HEAD');
   };
   const run = (base: string) => runScript(script, base, root);
-  return { list, test, commit, run };
+  return { list, testFile, commit, run };
 }
 
 test('seznam se smí zkrátit i nechat beze změny', (t) => {
-  const { list, test, commit, run } = fixture(t);
-  test('tests/A.php');
-  test('tests/B.php');
+  const { list, testFile, commit, run } = fixture(t);
+  testFile('tests/A.php');
+  testFile('tests/B.php');
   list({ 'tests/A.php': 'TODO(#1664) účtenky', 'tests/B.php': 'TODO(#1665) peníze' });
   const base = commit();
   assert.equal(run(base).status, 0);
@@ -32,28 +32,28 @@ test('seznam se smí zkrátit i nechat beze změny', (t) => {
 });
 
 test('nová položka na seznamu neprojde', (t) => {
-  const { list, test, commit, run } = fixture(t);
-  test('tests/A.php');
-  test('tests/B.php');
+  const { list, testFile, commit, run } = fixture(t);
+  testFile('tests/A.php');
+  testFile('tests/B.php');
   list({ 'tests/A.php': 'TODO(#1664) účtenky' });
   const base = commit();
   list({ 'tests/A.php': 'TODO(#1664) účtenky', 'tests/B.php': 'TODO(#1665) peníze' });
   const result = run(base);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /tests\/B\.php: na seznam výjimek slepého fake modelu nepřibývá/);
+  assert.match(result.stderr, /TODO\(#1665\): na seznamu výjimek slepého fake modelu je 1 položek, v .* jich bylo 0/);
 });
 
 test('seznam, který v základní revizi není, vzniká a projde', (t) => {
-  const { list, test, commit, run } = fixture(t);
+  const { list, testFile, commit, run } = fixture(t);
   const base = commit();
-  test('tests/A.php');
+  testFile('tests/A.php');
   list({ 'tests/A.php': 'TODO(#1664) účtenky' });
   assert.equal(run(base).status, 0);
 });
 
 test('chybějící soubor a důvod bez ticketu neprojdou', (t) => {
-  const { list, test, commit, run } = fixture(t);
-  test('tests/B.php');
+  const { list, testFile, commit, run } = fixture(t);
+  testFile('tests/B.php');
   list({ 'tests/Missing.php': 'TODO(#1664) účtenky', 'tests/B.php': 'zatím neprochází' });
   const base = commit();
   const result = run(base);
@@ -68,4 +68,22 @@ test('neznámá základní revize je chyba, nulová se přeskočí', (t) => {
   commit();
   assert.equal(run('0000000000000000000000000000000000000000').status, 0);
   assert.equal(run('deadbeef').status, 1);
+});
+
+test('přejmenovaný soubor projde, rozdělený na dvě odhlášené části ne', (t) => {
+  const { list, testFile, commit, run } = fixture(t);
+  testFile('tests/A.php');
+  list({ 'tests/A.php': 'TODO(#1664) účtenky' });
+  const base = commit();
+  testFile('tests/Renamed.php');
+  list({ 'tests/Renamed.php': 'TODO(#1664) účtenky' });
+  assert.equal(run(base).status, 0);
+  testFile('tests/PartOne.php');
+  testFile('tests/PartTwo.php');
+  list({ 'tests/PartOne.php': 'TODO(#1664) účtenky', 'tests/PartTwo.php': 'TODO(#1664) účtenky' });
+  const result = run(base);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /TODO\(#1664\): na seznamu výjimek slepého fake modelu je 2 položek, v .* jich bylo 1/);
+  list({ 'tests/PartOne.php': 'TODO(#1664) účtenky' });
+  assert.equal(run(base).status, 0);
 });

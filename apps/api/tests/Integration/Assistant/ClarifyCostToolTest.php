@@ -110,6 +110,47 @@ it('tentýž údaj podruhé upřesnit nejde: doplněný údaj už není nejasný
         ->and(ReplyTurns::results($model)[0])->toBe(['Tyhle údaje nejsou nejasné a upřesnit nejdou: total. Pošli znovu jen nejasné (job), ostatní null.', true]);
 });
 
+it('jisté údaje se stejnou hodnotou, jaká na nákladu je, nejsou změna: doplní se jen nejasné a chyba není (#1664)', function () {
+    $cost = ($this->cost)(['total', 'job']);
+
+    $model = ($this->clarify)([
+        'cost_id' => $cost, 'supplier' => ' Hornbach Brno ', 'purchased_on' => '2026-11-20', 'currency' => 'CZK', 'total' => 123450, 'job_id' => $this->scene->jobId,
+    ]);
+
+    expect(($this->row)($cost))->toBe(['job_id' => $this->scene->jobId, 'total' => 123450, 'supplier' => 'Hornbach Brno', 'unclear_fields' => '[]'])
+        ->and(ReplyTurns::results($model)[0][1])->toBeFalse()
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith('Náklad je upřesněný.')
+        ->and(array_column(CompanyActions::events($this->scene->company, 'cost.clarified'), 'payload'))->toEqual([[
+            'job_id' => $this->scene->jobId, 'total' => 123450, 'currency' => 'czk', 'needs_clarification' => false, 'fields' => ['total', 'job'],
+        ]]);
+});
+
+it('jistý údaj s jinou hodnotou odmítne jako dřív a nic nezapíše, ani nejasné poslané s ním', function (array $input) {
+    $cost = ($this->cost)(['total', 'job']);
+
+    $model = ($this->clarify)(['cost_id' => $cost, 'total' => 123450, ...$input]);
+
+    expect(($this->row)($cost))->toBe(['job_id' => null, 'total' => null, 'supplier' => 'Hornbach Brno', 'unclear_fields' => '["total", "job"]'])
+        ->and(ReplyTurns::results($model))->toBe([['Tyhle údaje nejsou nejasné a upřesnit nejdou: '.array_key_first($input).'. Pošli znovu jen nejasné (total, job), ostatní null.', true]])
+        ->and(CompanyActions::events($this->scene->company, 'cost.clarified'))->toBe([]);
+})->with([
+    'dodavatel' => [['supplier' => 'Hornbach Praha']],
+    'den nákupu' => [['purchased_on' => '2026-11-21']],
+    'měna' => [['currency' => 'EUR']],
+]);
+
+it('jen jisté údaje se stejnou hodnotou: nic se nezmění a výsledek to Báře řekne', function () {
+    $cost = ($this->cost)(['total']);
+
+    $model = ($this->clarify)(['cost_id' => $cost, 'supplier' => 'Hornbach Brno', 'overhead' => true], 'Je to z Hornbachu v Brně, na dílnu.');
+
+    expect(($this->row)($cost))->toBe(['job_id' => null, 'total' => null, 'supplier' => 'Hornbach Brno', 'unclear_fields' => '["total"]'])
+        ->and(ReplyTurns::results($model)[0][1])->toBeFalse()
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith('Nic se nezměnilo: poslané údaje už na nákladu takhle jsou.')
+        ->and(ReplyTurns::results($model)[0][0])->toContain(sprintf(ReceiptOutcomeText::UNCLEAR, 'total'))
+        ->and(CompanyActions::events($this->scene->company, 'cost.clarified'))->toBe([]);
+});
+
 it('režie: účtenka k žádné zakázce nepatří, zakázka zůstane prázdná a přestane být nejasná', function () {
     $cost = ($this->cost)(['job']);
 

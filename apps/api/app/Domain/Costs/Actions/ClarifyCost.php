@@ -17,6 +17,8 @@ use Illuminate\Support\Str;
  * Upřesní náklad (#504): doplní údaje, které čtení účtenky nechalo nejasné (`unclear_fields`), podle toho, co
  * řekl řemeslník. Údaje dává model ve struktuře; akce je validuje stejnými mezemi jako zápis ({@see RecordCost})
  * a mění jen nejasné údaje: přečtený údaj se tu nepřepíše. Zakázka je buď vybraná, nebo režie (`overhead`).
+ * Jistý údaj se stejnou hodnotou, jaká na nákladu je, není změna (orchestrátor v #1664: Bára ho vidí v paměti
+ * nástrojů a posílá ho s nejasnými): akce ho vynechá a nejasné doplní; jinou hodnotu jistého údaje odmítne.
  *
  * Práva i třída rizika jako u zápisu: jen za vlastníka, parťák v rozhovoru s řemeslníkem rovnou, zákazník nikdy.
  */
@@ -42,17 +44,23 @@ final readonly class ClarifyCost implements Action, CustomerNever, FreeForUser
         if (! Str::isUuid($this->costId)) {
             throw new ModelNotFoundException('Náklad nebyl nalezen.');
         }
-        $cost = DB::table('costs')->where('id', $this->costId)->lockForUpdate()->first(['total', 'vat_amount', 'currency', 'job_id', 'unclear_fields'])
+        $cost = DB::table('costs')->where('id', $this->costId)->lockForUpdate()->first(['supplier', 'purchased_on', 'total', 'vat_amount', 'currency', 'job_id', 'unclear_fields'])
             ?? throw new ModelNotFoundException('Náklad nebyl nalezen.');
         /** @var list<string> $unclear */
         $unclear = json_decode(is_string($cost->unclear_fields) ? $cost->unclear_fields : '[]', true, flags: JSON_THROW_ON_ERROR);
-        $values = $this->values();
-        if ($values === []) {
+        $sent = $this->values();
+        if ($sent === []) {
             throw new Rejection('nothing_to_clarify', 'Pošli aspoň jeden nejasný údaj.', ['unclear' => $unclear]);
         }
+        // Hodnoty v tvaru, v jakém je akce ukládá ({@see values()}): stejná hodnota jistého údaje není změna.
+        $stored = ['supplier' => $cost->supplier, 'purchased_on' => $cost->purchased_on, 'total' => $cost->total, 'currency' => $cost->currency, 'job' => $cost->job_id];
+        $values = array_filter($sent, fn (mixed $value, string $key): bool => in_array($key, $unclear, true) || $value !== $stored[$key], ARRAY_FILTER_USE_BOTH);
         $settled = array_diff(array_keys($values), $unclear);
         if ($settled !== []) {
             throw new Rejection('not_unclear', 'Tyhle údaje nejsou nejasné a upřesnit nejdou: '.implode(', ', $settled).'. Pošli znovu jen nejasné ('.implode(', ', $unclear).'), ostatní null.', ['unclear' => $unclear]);
+        }
+        if ($values === []) {
+            return ['cost_id' => $this->costId, 'unclear' => $unclear, 'unchanged' => true];
         }
         $this->validate($values, is_int($cost->vat_amount) ? $cost->vat_amount : null);
 

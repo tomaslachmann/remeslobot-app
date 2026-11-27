@@ -41,11 +41,6 @@ final readonly class BusyTimeEntries implements CalendarEntryKind
             ->all());
     }
 
-    public function during(string $id): ?TimeRange
-    {
-        return MemberBusyTime::query()->find($id)?->during();
-    }
-
     public function cancel(string $membershipId, string $id): ?array
     {
         $busy = MemberBusyTime::query()->where('membership_id', $membershipId)->whereKey($id)->lockForUpdate()->first();

@@ -51,7 +51,9 @@ final readonly class AbsenceEntries implements CalendarEntryKind
         if ($absence === null) {
             return null;
         }
-        $during = self::span($absence);
+        $days = $absence->absence();
+        $timezone = Company::current()->timezone;
+        $during = $timezone->days($days->firstDay, $days->returnDate->previous());
         if ($absence->state !== MemberAbsence::ACTIVE) {
             return ['outcome' => self::ALREADY_CANCELLED, 'during' => $during];
         }
@@ -59,20 +61,5 @@ final readonly class AbsenceEntries implements CalendarEntryKind
         $absence->newQuery()->whereKey($absence->id)->update(['state' => self::ENDED]);
 
         return ['outcome' => self::CANCELLED, 'during' => $during];
-    }
-
-    public function during(string $id): ?TimeRange
-    {
-        $absence = MemberAbsence::query()->find($id);
-
-        return $absence === null ? null : self::span($absence);
-    }
-
-    /** Dny nepřítomnosti jako čas od půlnoci prvního dne do půlnoci dne návratu v pásmu firmy. */
-    private static function span(MemberAbsence $absence): TimeRange
-    {
-        $days = $absence->absence();
-
-        return Company::current()->timezone->days($days->firstDay, $days->returnDate->previous());
     }
 }

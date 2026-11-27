@@ -6,11 +6,13 @@ use App\Domain\Assistant\StepLog\DirectWrites\DirectWriteSteps;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
 use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
+use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\Entries\CalendarEntryKind;
 use App\Domain\Steps\AssistantStep;
 use App\Domain\Steps\StepChange;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
 use Tests\Support\ApiContract;
 use Tests\Support\Appointments;
@@ -21,6 +23,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Conversations;
 
 /*
  * Šev 1 (#1606): přímý zápis nástroje, který prošel (obsazeno, nepřítomnost, zrušení záznamu v kalendáři), je v deníku
@@ -103,6 +106,37 @@ it('opakované volání téhož zápisu v jedné zprávě druhý krok nezapíše
     // Druhé volání je přehrání téhož příkazu (klíč z věty), ne druhý zápis.
     expect(ReplyTurns::results($model)[1][0])->toStartWith('Obsazený čas už je zapsaný')
         ->and(($this->rows)())->toHaveCount(1);
+});
+
+/** Tah, který spadne na konci (`$break`), a obnova téže věty druhým tahem; model v obou tazích zapíše totéž obsazení. */
+function crashedAndRecovered(mixed $test, Closure $break): void
+{
+    FakeModel::swap([($test->busyCall)(), Reply::withText('Hotovo.')]);
+    Conversations::append($test->scene->tradesman(), $test->scene->workerId, 'text_user', ['text' => 'V pátek mám doktora.']);
+    $break();
+    expect(fn () => TradesmanTurns::run($test->scene))->toThrow(TurnFailed::class);
+    Turns::repairInserts();
+    FakeModel::swap([($test->busyCall)(), Reply::withText('Hotovo.')]);
+    TradesmanTurns::run($test->scene);
+}
+
+it('tah, který spadl až po zápisu, obnovený druhým tahem téže věty: jedno obsazení a jeden krok', function () {
+    crashedAndRecovered($this, fn () => Turns::breakTurnEnd());
+
+    expect(($this->rows)())->toHaveCount(1)
+        ->and(CompanyContext::run($this->firm->id, fn () => DB::table('busy_times')->count()))->toBe(1);
+});
+
+it('krok, který se při pádu tahu nezapsal, obnova doplní, a to jen jednou', function () {
+    Exceptions::fake();
+    // Krok „udělal“ se nezapíše (zápis kroku tah nezastaví) a po něm spadne krok s výsledkem volání: obnova volání přehraje.
+    crashedAndRecovered($this, function () {
+        Turns::breakInserts('assistant_steps', 'did');
+        Turns::breakInserts('assistant_turn_steps', 'tool_result');
+    });
+
+    expect(($this->rows)())->toHaveCount(1)
+        ->and(CompanyContext::run($this->firm->id, fn () => DB::table('busy_times')->count()))->toBe(1);
 });
 
 it('zrušení už zrušeného záznamu ani neznámého id krok nepřidá', function () {

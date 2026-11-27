@@ -46,7 +46,7 @@ final readonly class RecordBusyTime implements Action, CustomerNever, FreeForUse
         );
         $context->record(BusyTimeRecorded::class, $id, ['membership_id' => $member->id]);
 
-        return ['busy_time_id' => $id];
+        return ['busy_time_id' => $id, 'starts_unix' => $this->during->start->getTimestamp(), 'ends_unix' => $this->during->end->getTimestamp()];
     }
 
     /** @throws Rejection */

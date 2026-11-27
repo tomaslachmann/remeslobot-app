@@ -13,7 +13,8 @@ use App\Support\Registry\Named;
  * zápisník). Každý nástroj má jeden modul ve vlastní podsložce a jméno modulu je jméno nástroje; jádro
  * ({@see RecordDirectWrite}) modul jen najde v {@see DirectWriteSteps} a podle druhu zápisu se nevětví.
  *
- * Modul z výsledku příkazu poskládá výsledek kroku: `change` ({@see StepChange}) a stálé hodnoty, ze kterých aplikace
+ * Modul vidí jen výsledek příkazu (`Result::$data`) a tah, ne vstup volání: akce tedy musí ve výsledku vracet, co krok
+ * potřebuje (id záznamu, čas…); u času je to {@see PeriodStep}. Modul z výsledku příkazu poskládá výsledek kroku: `change` ({@see StepChange}) a stálé hodnoty, ze kterých aplikace
  * pojmenuje řádek deníku (třeba `period`). Bez slov řemeslníka ani zákazníka: důvod obsazení se nikde neukládá.
  */
 interface DirectWriteStep extends Named

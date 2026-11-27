@@ -1,0 +1,134 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\ProposeInvoice;
+
+use App\Domain\Actions\Rejection;
+use App\Domain\Crystallization\References\Reference;
+use App\Domain\Crystallization\Values\Item\ItemValue;
+use App\Domain\Crystallization\Values\Price\PriceOrigin;
+use App\Domain\Dictation\Preview\CompanyPrices;
+use App\Domain\Documents\Drafts\DraftLine;
+use App\Domain\Documents\Drafts\DraftLines;
+use App\Domain\Documents\Totals\PaymentMethod;
+use App\Domain\Drawer\Records\PriceList\PriceListRecordKind;
+use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\Units\Unit;
+use Illuminate\Support\Str;
+
+/**
+ * Položky faktury z volání `propose_invoice` (#1506) jako položky konceptu ({@see DraftLine}). Model posílá jen
+ * strukturovaná data, jak je řemeslník řekl (ADR 0041); kód nic nevykládá a nic nepočítá, jen doplní z ceníku a profilu
+ * firmy, co řečeno nebylo. Pravidla převodu platí jako u diktátu faktury (`InvoiceSentence`):
+ * - položka ceníku (jen potvrzená, {@see CompanyPrices}) nese svou položku; bez řečené ceny, nebo s řečenou cenou ve
+ *   výši ceníku, má cenu ceníku (`price_list`), jinak řečenou cenu (`said`); jiná řečená jednotka je jiná položka;
+ * - volná položka potřebuje cenu za jednotku i jednotku: cena za jednotku bez jednotky se odmítne;
+ * - sazba je řečená, jinak z ceníku; volná položka plátce bez řečené sazby dostane výchozí sazbu firmy jako odhad
+ *   (`vat_estimated`), Bára se doptá (#1485) a vystavení takový koncept odmítne; neplátce sazbu nemá.
+ * Tvar a meze položek (název, množství, cena, sazba) ověří {@see DraftLines::priced()} jako úprava konceptu, ještě než
+ * se koncept založí.
+ * Volá se ve firmě tahu.
+ */
+final class SaidInvoiceLines
+{
+    /** TODO(#746): změna textu pro model bez evalu. */
+    private const string LINES_REQUIRED = 'Pošli aspoň jednu položku faktury.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    private const string UNKNOWN_ITEM = 'Položka %d: v ceníku firmy ji nenajdu (jen potvrzené položky). Pošli ji bez price_list_item_id jako volnou položku s cenou a jednotkou, jak je řekl řemeslník.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    private const string OTHER_UNIT = 'Položka %d: položka ceníku je v jednotce %s, ne v té, kterou jsi poslala. Jiná jednotka je jiná položka: pošli ji bez price_list_item_id, nebo v jednotce ceníku.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    private const string UNIT_REQUIRED = 'Položka %d: u ceny za jednotku chybí jednotka. Zeptej se řemeslníka, za jakou jednotku cena je; cenu za celou práci pošli s jednotkou lump_sum a množstvím 1.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    private const string PRICE_REQUIRED = 'Položka %d: chybí cena. Zeptej se řemeslníka, kolik za ni chce; sama ji nedomýšlej.';
+
+    /**
+     * Položky konceptu v pořadí volání.
+     *
+     * @return non-empty-list<DraftLine>
+     *
+     * @throws Rejection `document_lines_required`, `invalid_unit`, `unknown_price_list_item` a odmítnutí položky
+     *                   ({@see DraftLines::priced()}), s pořadím položky v textu
+     */
+    public static function from(mixed $lines): array
+    {
+        if (! is_array($lines) || $lines === []) {
+            throw new Rejection('document_lines_required', self::LINES_REQUIRED);
+        }
+        $lines = array_values(array_map(fn (mixed $line): array => is_array($line) ? $line : [], $lines));
+        // Jen ID ve tvaru UUID jdou do dotazu na ceník; jiná hodnota položku neurčí a je neznámá položka.
+        $references = array_values(array_filter(array_map(self::reference(...), $lines), fn (?Reference $reference) => $reference !== null && Str::isUuid($reference->id)));
+        $prices = CompanyPrices::current($references);
+        $drafted = [];
+        foreach ($lines as $index => $line) {
+            $drafted[] = self::line($line, $index + 1, $prices);
+        }
+        try {
+            // Tvar a meze položek ověří tatáž kontrola jako úprava konceptu, ať neplatná položka koncept nezaloží.
+            DraftLines::priced($drafted, $prices, $prices->taxableDate, PaymentMethod::Cashless);
+        } catch (Rejection $rejection) {
+            $line = $rejection->data['line'] ?? null;
+            throw new Rejection($rejection->reasonCode, (is_int($line) ? "Položka {$line}: " : '').$rejection->getMessage(), $rejection->data);
+        }
+
+        return $drafted;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $line
+     *
+     * @throws Rejection
+     */
+    private static function line(array $line, int $position, CompanyPrices $prices): DraftLine
+    {
+        $reference = self::reference($line);
+        $name = is_string($line['name'] ?? null) ? $line['name'] : '';
+        $quantity = self::quantity($line['quantity'] ?? null);
+        $unit = Unit::tryFrom(is_string($line['unit'] ?? null) ? $line['unit'] : '');
+        $price = is_int($line['unit_price'] ?? null) ? $line['unit_price'] : null;
+        $saidVat = is_string($line['vat_code'] ?? null) ? $line['vat_code'] : null;
+        $saidVat = $prices->vatPayer ? $saidVat : null;
+        if ($reference !== null) {
+            $item = $prices->item($reference) ?? throw new Rejection('unknown_price_list_item', sprintf(self::UNKNOWN_ITEM, $position));
+            if (! $item->matchesUnit($unit?->value)) {
+                throw new Rejection('invalid_unit', sprintf(self::OTHER_UNIT, $position, $item->unit->value));
+            }
+            $listPrice = $price === null || $price === $item->unit_price;
+
+            return new DraftLine($name, $quantity, $item->unit, $price ?? $item->unit_price, $saidVat ?? $item->vat_code, ($listPrice ? PriceOrigin::PriceList : PriceOrigin::Said)->value, $item->id);
+        }
+        if ($price === null) {
+            throw new Rejection('invalid_document_line', sprintf(self::PRICE_REQUIRED, $position));
+        }
+        if ($unit === null) {
+            throw new Rejection('invalid_unit', sprintf(self::UNIT_REQUIRED, $position));
+        }
+
+        return new DraftLine($name, $quantity, $unit, $price, $saidVat ?? $prices->freeItemVatCode, PriceOrigin::Said->value, null, $saidVat === null && $prices->freeItemVatCode !== null);
+    }
+
+    /**
+     * Odkaz položky do ceníku z `price_list_item_id` (ID, nebo adresa záznamu `price_list/…`), nebo `null` bez něj.
+     * Hodnota, která na položku ceníku neukazuje, je neznámá položka, ne volná.
+     *
+     * @param  array<array-key, mixed>  $line
+     */
+    private static function reference(array $line): ?Reference
+    {
+        $given = $line['price_list_item_id'] ?? null;
+        if (! is_string($given) || trim($given) === '') {
+            return null;
+        }
+
+        return new Reference(ItemValue::NAME, RecordAddress::idOf($given, PriceListRecordKind::NAME) ?? $given);
+    }
+
+    /** Množství jako desetinný řetězec; tvar a kladnost ověří položka ({@see DraftLine::forTotals()}). */
+    private static function quantity(mixed $quantity): string
+    {
+        return is_int($quantity) || is_float($quantity) || is_string($quantity) ? trim((string) $quantity) : '';
+    }
+}

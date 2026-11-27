@@ -37,7 +37,8 @@ use Tests\Support\Documents\Issuing;
  * | koncept s řádky | karta čeká v rozhovoru řemeslníka; model dostane částku z kódu a že zákazníkovi nic neodchází |
  * | koncept se změnil, karta znovu | stará karta stažená, čeká jen nová s novou částkou |
  * | obnovený tah | druhá karta nevznikne, model dostane tutéž částku |
- * | stejný koncept z jiného tahu | druhá karta nevznikne, nic se nestáhne |
+ * | stejný koncept z jiného tahu | druhá karta nevznikne, nic se nestáhne; model dostane částku čekající karty |
+ * | v rozhovoru čekají karty dvou konceptů, jeden z nich znovu | model dostane částku karty právě toho konceptu |
  * | firma bez účtu, zákazník bez jména | karta vznikne, model dostane i důvody, které brání vystavení, a že se má doptat |
  * | firma bez zápisu v rejstříku | karta vznikne, model dostane upozornění |
  * | ID není UUID, koncept cizí firmy, vystavená faktura | karta nevznikne, model dostane čistý důvod |
@@ -112,8 +113,22 @@ it('stejný koncept z jiného tahu: druhá karta nevznikne a nic se nestáhne', 
 
     $again = $cards->raise(new ToolCall('call_b', 'propose_test', '{}'), invoiceCardsRun($this->scene, 2), $this->draft);
 
-    expect([$again->text, $again->isError])->toBe([ProposeDecision::PENDING, false])
+    expect([$again->text, $again->isError])->toBe([ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '2 800 Kč', ''), false])
         ->and(invoiceCardStates($this->scene))->toBe([['payable' => 280000, 'status' => 'pending']]);
+});
+
+it('čekají karty dvou konceptů: opakované volání řekne částku karty téhož konceptu', function () {
+    Issuing::bankAccount($this->scene->company);
+    $other = Issuing::draft($this->scene->company, [Issuing::freeRow(150000)]);
+    $cards = app(InvoiceCards::class);
+    $cards->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
+    $cards->raise(new ToolCall('call_b', 'propose_test', '{}'), invoiceCardsRun($this->scene, 2), $other);
+
+    $first = $cards->raise(new ToolCall('call_c', 'propose_test', '{}'), invoiceCardsRun($this->scene, 3), $this->draft);
+    $second = $cards->raise(new ToolCall('call_d', 'propose_test', '{}'), invoiceCardsRun($this->scene, 4), $other);
+
+    expect([$first->text, $second->text])->toBe([ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '2 800 Kč', ''), ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '3 000 Kč', '')])
+        ->and(array_column(invoiceCardStates($this->scene), 'status'))->toBe(['pending', 'pending']);
 });
 
 it('karta s důvodem, který brání vystavení, vznikne a model dostane důvod a že se má doptat', function (Closure $before, string $reasons) {

@@ -91,7 +91,8 @@ jobs:
 
   # Vydaná znění právních dokumentů se nemění (#176): do záznamu otisků se vůči základní
   # revizi jen přidává (u PR cílová větev, u push do main předchozí stav main,
-  # u ručního běhu bez základu sám commit, tedy beze změn).
+  # u ručního běhu bez základu sám commit, tedy beze změn). Stejným způsobem se hlídá, že seznam
+  # testů, které slepý fake model zatím neprojdou (#1661), jen ubývá.
   legal-texts:
     runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
     timeout-minutes: 5
@@ -102,6 +103,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Seznam výjimek slepého fake modelu se nerozrostl
+        run: node scripts/check-blind-fake-exceptions.ts "${{ github.event.pull_request.base.sha || github.event.before || github.sha }}"
       - run: node scripts/check-published-legal-texts.ts "${{ github.event.pull_request.base.sha || github.event.before || github.sha }}"
 
   api:

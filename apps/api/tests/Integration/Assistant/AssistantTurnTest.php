@@ -13,6 +13,8 @@ use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Internal\TurnRounds;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Persona\AssistantGender;
 use App\Domain\Company\Persona\AssistantPersona;
@@ -311,9 +313,12 @@ it('režim registrovaný jen v testu jádro obslouží beze změny: jeho instruk
 
     expect(Turns::run($a, $room, AssistantMode::Tradesman))->toBeFalse();
     $prompt = $model->prompts()[0];
+    // Nástroje v požadavku jsou nástroje režimu ve stabilním pořadí podle jména; jejich výčet pinuje `ToolCatalogTest`.
+    $modeTools = array_map(fn (TurnTool $tool) => $tool->name(), app(TurnTools::class)->forMode(AssistantMode::Tradesman));
 
     expect($prompt->stablePrefix[1]->text)->toBe('Testovací režim řemeslníka.')
-        ->and(array_map(fn ($tool) => $tool->name, $prompt->tools))->toBe(['ask_for_decision', 'cancel_calendar_entry', 'clarify_cost', 'close_handoff', 'draft_customer_message', 'forget_memory', 'get_day_schedule', 'get_free_time', 'get_month_schedule', 'get_person_contact', 'get_record', 'get_total', 'get_week_schedule', 'list_bank_accounts', 'list_calendar_entries', 'list_records', 'list_visits', 'lookup', 'name_person', 'propose_bank_account', 'propose_billing_details', 'propose_company_details', 'propose_credit_note', 'propose_invoice', 'propose_person_merge', 'propose_rule', 'propose_trade_and_region', 'propose_working_hours', 'read_receipt', 'record_absence', 'record_busy_time', 'record_cost', 'record_payment', 'remember', 'reverse_payment', 'search_business_register', 'search_records', 'update_job_brief', 'withdraw_proposal', 'write_note'])
+        ->and(array_map(fn ($tool) => $tool->name, $prompt->tools))->toBe($modeTools)
+        ->and($modeTools)->toContain('lookup', 'write_note')
         ->and($prompt->parallelToolCalls)->toBeTrue()
         ->and($prompt->purpose)->toBe(Prompt::PURPOSE_TURN)
         ->and(TradesmanTestMode::$ended)->toHaveCount(1)

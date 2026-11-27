@@ -62,7 +62,7 @@ use Tests\Support\Proposals;
  * | job_id jako adresa `jobs/…` vedle jména | zakázka z adresy; neplatné job_id nespadne na jméno, Bára dostane, že zakázku nenajde |
  * | zákazník nemá žádnou zakázku | nic se nezaloží, Bára dostane, že fakturu bez zakázky zatím neumí (#1659) |
  * | čekající koncept téže zakázky | použije se, nová karta nahradí starou; víc konceptů: nejstarší |
- * | přepsaný koncept bez dřívější položky | Bára dostane výčet zmizelých položek z kódu; jiná cena téže položky zmizení není |
+ * | přepsaný koncept bez dřívější položky (z ceníku, volné, jedné ze dvou stejného názvu) | Bára dostane výčet zmizelých položek z kódu; jiná cena téže položky zmizení není |
  * | řečená cena u položky ceníku | platí (`said`); rovná ceníku je cena ceníku (`price_list`) |
  * | plátce: řečená sazba u položky ceníku / neplátce: sazba od modelu | řečená přebije ceník / kód ji zahodí |
  * | faktura zakázky zrušená dobropisem | věta o vyfakturovaném má čistý součet po dobropisech a počet vystavených faktur |
@@ -322,6 +322,19 @@ it('přepsaný koncept: Bára dostane položky, které z něj zmizely', function
     expect($result)->toBe([($this->pending)(1200000, CommandCards::REPLACED.' ').sprintf(ReplacedLines::SAID, 'Pokládka vinylu, 20 m² × 350 Kč'), false])
         ->and(array_column(($this->drafts)(), 'lines'))->toBe([[['said', false]]]);
 });
+
+it('zmizení volné položky i jedné ze dvou položek stejného názvu se hlásí', function (array $before, array $after, string $said) {
+    Issuing::bankAccount($this->scene->company);
+    $free = fn (string $name, int $price) => ['name' => $name, 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => $price, 'price_list_item_id' => null, 'vat_code' => null];
+    ($this->call)(['lines' => array_map(fn (array $line) => $free(...$line), $before)]);
+
+    [[$text]] = ($this->call)(['lines' => array_map(fn (array $line) => $free(...$line), $after)]);
+
+    expect($text)->toEndWith(sprintf(ReplacedLines::SAID, $said));
+})->with([
+    'volná položka nahrazená jinou' => [[['Práce', 1200000], ['Doprava', 80000]], [['Práce', 1200000], ['Materiál', 50000]], 'Doprava, 1 paušál × 800 Kč'],
+    'dvě etapy stejného názvu' => [[['Práce', 1200000], ['Práce', 900000]], [['Práce', 1200000]], 'Práce, 1 paušál × 9 000 Kč'],
+]);
 
 it('upravená cena téže položky není zmizení', function () {
     Issuing::bankAccount($this->scene->company);

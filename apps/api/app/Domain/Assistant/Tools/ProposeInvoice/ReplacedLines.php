@@ -10,8 +10,8 @@ use App\Domain\Units\Quantity\Quantity;
  * Položky, které čekající koncept měl a nový úplný seznam z `propose_invoice` nemá (review #1658 S1, rozhodnutí
  * orchestrátora: vzor `REPLACED` u dobropisu). Bára mezi zprávami nevidí dřívější výsledky (#1492), takže z věty
  * „přidej ještě…“ může poslat jen novou položku; výčet jí řekne, co z konceptu zmizelo, aby to řemeslníkovi řekla
- * nebo poslala seznam znovu celý. Položka zůstala, když nový seznam má položku se stejným názvem a stejnou položkou
- * ceníku ({@see DraftLine::changedFields()}); jiná cena nebo množství je úprava, ne zmizení. Údaje jsou z konceptu,
+ * nebo poslala seznam znovu celý. Položka zůstala, když nový seznam má dosud nespárovanou položku se stejným názvem a stejnou
+ * položkou ceníku ({@see DraftLine::changedFields()}); jiná cena nebo množství je úprava, ne zmizení. Údaje jsou z konceptu,
  * nic se nepočítá.
  */
 final class ReplacedLines
@@ -30,7 +30,17 @@ final class ReplacedLines
      */
     public static function sentence(array $before, array $after): string
     {
-        $missing = array_filter($before, fn (DraftLine $old) => array_filter($after, fn (DraftLine $new) => array_intersect(self::IDENTITY, $new->changedFields($old)) === []) === []);
+        // Páruje jedna k jedné: spárovaný nový řádek už nedrží další starý téhož názvu (dvě etapy „Práce“, review #1658 k2 L1).
+        $unpaired = $after;
+        $missing = [];
+        foreach ($before as $old) {
+            $pair = array_key_first(array_filter($unpaired, fn (DraftLine $new) => array_intersect(self::IDENTITY, $new->changedFields($old)) === []));
+            if ($pair === null) {
+                $missing[] = $old;
+            } else {
+                unset($unpaired[$pair]);
+            }
+        }
 
         return $missing === [] ? '' : sprintf(self::SAID, implode('; ', array_map(self::spoken(...), $missing)));
     }

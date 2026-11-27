@@ -1,10 +1,10 @@
 <?php
 
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ToolMemory\ToolRecord;
 use App\Support\Tenancy\Connections;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\ToolMemories;
@@ -26,7 +26,7 @@ it('model:prune pod retenční rolí smaže prošlé záznamy napříč firmami 
     $a = Appointments::scene();
     $b = Appointments::scene(phone: '602999888');
     foreach (['starý A' => $a, 'nový A' => $a, 'starý B' => $b, 'nový B' => $b] as $result => $scene) {
-        ToolMemories::earlierTurn($scene, 'tradesman', 'message', (string) Str::uuid7(), 'list_calendar_entries', $result);
+        ToolMemories::earlierTurn($scene, AssistantMode::Tradesman, 'message', null, 'list_calendar_entries', $result);
     }
     // Konec retence určuje databáze; posunout ho jde jen vlastníkem, který obchází RLS.
     DB::connection(Connections::OWNER)->update("update assistant_tool_records set retain_until = now() - interval '1 second' where result like 'starý%'");
@@ -39,7 +39,7 @@ it('model:prune pod retenční rolí smaže prošlé záznamy napříč firmami 
 });
 
 it('nový záznam drží databáze 336 hodin', function () {
-    ToolMemories::earlierTurn(Appointments::scene(), 'tradesman', 'message', (string) Str::uuid7(), 'list_calendar_entries', 'nový');
+    ToolMemories::earlierTurn(Appointments::scene(), AssistantMode::Tradesman, 'message', null, 'list_calendar_entries', 'nový');
 
     $left = (float) DB::connection(Connections::RETENTION)->scalar('select extract(epoch from retain_until - clock_timestamp()) from assistant_tool_records');
 

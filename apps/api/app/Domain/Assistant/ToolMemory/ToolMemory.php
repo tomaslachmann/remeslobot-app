@@ -6,7 +6,6 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\Internal\ToolCalls;
-use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -87,8 +86,9 @@ final readonly class ToolMemory
             ->where('t.subject_id', $turn->subjectId)
             ->where('t.mode', $turn->mode->value)
             ->where('t.id', '<>', $turn->id)
-            ->where('t.created_at', '<', $turn->startedAt);
-        $from = $this->windowStart($earlier(), $policy);
+            ->where('t.created_at', '<', $turn->startedAt)
+            ->where('t.created_at', '>=', $turn->startedAt->subHours($policy->maxAgeHours));
+        $from = $this->windowStart($earlier(), $turn, $mode, $policy);
         $records = ToolRecord::query()
             ->select('assistant_tool_records.*')
             ->joinSub($earlier()->select('t.id', 't.created_at')->when($from !== null, fn ($turns) => $turns->where('t.created_at', '>=', $from)), 't', 't.id', '=', 'assistant_tool_records.turn_id')
@@ -105,13 +105,16 @@ final readonly class ToolMemory
 
     /**
      * Začátek okna „posledních N zpráv“ (rozhodnutí zakladatele 27. 11. 2026): první pokus tahu, který začala N-tá
-     * nejnovější zpráva člověka. Pokusy o tutéž zprávu (stejný poslední vstup) jsou jedna zpráva. Tahy z podnětu
-     * (událost, karta) okno neukrajují, ale jejich výsledky se přehrají, když jsou v okně. Méně zpráv = bez začátku.
+     * nejnovější zpráva člověka, tedy tah s podnětem, ze kterého režim začíná ({@see TurnMode::startsFrom()}).
+     * Pokusy o tutéž zprávu (stejný poslední vstup) jsou jedna zpráva; dřívější pokusy o zprávu tohoto tahu se
+     * nepočítají, tah na ni odpovídá. Tahy z jiného podnětu (událost, karta) okno neukrajují, ale jejich výsledky se
+     * přehrají, když jsou v okně. Méně zpráv = bez začátku.
      */
-    private function windowStart(Builder $turns, ToolMemoryPolicy $policy): ?string
+    private function windowStart(Builder $turns, AssistantTurn $turn, TurnMode $mode, ToolMemoryPolicy $policy): ?string
     {
         /** @var list<string> $messages */
-        $messages = $turns->where('t.trigger', TurnJournal::MESSAGE)
+        $messages = $turns->where('t.trigger', $mode->startsFrom())
+            ->when($turn->lastInputId !== null, fn (Builder $same) => $same->where('t.last_input_id', '<>', $turn->lastInputId))
             ->groupBy('t.last_input_id')
             ->selectRaw('min(t.created_at) as first_attempt')
             ->orderByDesc('first_attempt')

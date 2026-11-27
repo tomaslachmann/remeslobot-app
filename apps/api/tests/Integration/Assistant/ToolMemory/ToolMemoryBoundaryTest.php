@@ -2,6 +2,9 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Internal\TurnCursor;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\ToolMemory\ToolRecord;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Rooms\Room;
@@ -33,11 +36,11 @@ beforeEach(function () {
     Turns::drainEvents();
     // Výpis kalendáře v 10:00, první tah rozhovoru.
     $this->listed = fn () => ToolMemories::say($this->scene, 'Co mám?', ToolMemories::listing());
-    // `$count` dřívějších tahů od 10:01 po minutě, každý s jedním záznamem `$result`.
-    $this->earlier = function (int $count, Appointments $scene, string $mode, string $trigger, ?string $lastInput, string $result): void {
-        for ($i = 1; $i <= $count; $i++) {
+    // `$count` dřívějších tahů od 10:`$from` po minutě, každý s jedním záznamem `$result`.
+    $this->earlier = function (int $count, Appointments $scene, AssistantMode $mode, string $trigger, ?string $lastInput, string $result, int $from = 1): void {
+        for ($i = $from; $i < $from + $count; $i++) {
             TimeTravel::to($this, sprintf('2026-11-09 10:%02d', $i));
-            ToolMemories::earlierTurn($scene, $mode, $trigger, $lastInput ?? ($trigger === 'event' ? null : (string) Str::uuid7()), 'get_person_contact', "{$result} {$i}");
+            ToolMemories::earlierTurn($scene, $mode, $trigger, $lastInput, 'get_person_contact', "{$result} {$i}");
         }
     };
 });
@@ -66,7 +69,7 @@ it('jiný rozhovor téže firmy: výsledek druhého člena se nepřehraje a jeho
     $member = Companies::user();
     Companies::addMember($this->scene->company, $member);
     $colleague = new Appointments($this->scene->company, $member->id, $this->scene->customerId, $this->scene->jobId);
-    ($this->earlier)(6, $colleague, 'tradesman', 'message', null, 'KOLEGA');
+    ($this->earlier)(6, $colleague, AssistantMode::Tradesman, 'message', null, 'KOLEGA');
 
     TimeTravel::to($this, '2026-11-09 10:10');
     $system = ToolMemories::system(ToolMemories::say($this->scene, 'A teď?'));
@@ -77,7 +80,7 @@ it('jiný rozhovor téže firmy: výsledek druhého člena se nepřehraje a jeho
 
 it('jiný režim nad týmž rozhovorem: jeho výsledek se nepřehraje a jeho tahy okno neukrojí', function () {
     ($this->listed)();
-    ($this->earlier)(6, $this->scene, 'dictation', 'message', null, 'DIKTAT');
+    ($this->earlier)(6, $this->scene, AssistantMode::Dictation, 'message', null, 'DIKTAT');
 
     TimeTravel::to($this, '2026-11-09 10:10');
     $system = ToolMemories::system(ToolMemories::say($this->scene, 'A teď?'));
@@ -86,9 +89,10 @@ it('jiný režim nad týmž rozhovorem: jeho výsledek se nepřehraje a jeho tah
         ->and($system)->not->toContain('DIKTAT');
 });
 
-it('tahy z podnětu okno neukrojí, ale jejich výsledek se přehraje', function () {
+it('tahy z podnětu (událost, karta) okno neukrojí, ale jejich výsledek se přehraje', function () {
     ($this->listed)();
-    ($this->earlier)(6, $this->scene, 'tradesman', 'event', null, 'PODNET');
+    ($this->earlier)(3, $this->scene, AssistantMode::Tradesman, 'event', null, 'PODNET');
+    ($this->earlier)(3, $this->scene, AssistantMode::Tradesman, 'proposal', null, 'PODNET', from: 4);
     for ($i = 1; $i <= 5; $i++) {
         TimeTravel::to($this, sprintf('2026-11-09 11:%02d', $i));
         ToolMemories::say($this->scene, "Zpráva {$i}.");
@@ -108,7 +112,7 @@ it('pokusy o tutéž zprávu (padlý a znovu otevřený tah) jsou v okně jedna 
     $message = (string) Str::uuid7();
     Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'A zítra?'], entryId: $message);
     Turns::drainEvents();
-    ($this->earlier)(3, $this->scene, 'tradesman', 'message', $message, 'POKUS');
+    ($this->earlier)(3, $this->scene, AssistantMode::Tradesman, 'message', $message, 'POKUS');
     for ($i = 1; $i <= 4; $i++) {
         TimeTravel::to($this, sprintf('2026-11-09 11:%02d', $i));
         ToolMemories::say($this->scene, "Zpráva {$i}.");
@@ -119,7 +123,32 @@ it('pokusy o tutéž zprávu (padlý a znovu otevřený tah) jsou v okně jedna 
     TimeTravel::to($this, '2026-11-09 12:01');
 
     expect($sixth)->toContain('] list_calendar_entries {')
-        ->and(ToolMemories::system(ToolMemories::say($this->scene, 'A ještě?')))->not->toContain('] list_calendar_entries {');
+        ->and($next = ToolMemories::system(ToolMemories::say($this->scene, 'A ještě?')))->not->toContain('] list_calendar_entries {')
+        ->and(substr_count($next, 'POKUS'))->toBe(3);
+});
+
+it('tah na zprávu, na kterou odpovídal padlý pokus, ten pokus jako další zprávu nepočítá', function () {
+    ($this->listed)();
+    for ($i = 1; $i <= 5; $i++) {
+        TimeTravel::to($this, sprintf('2026-11-09 11:%02d', $i));
+        ToolMemories::say($this->scene, "Zpráva {$i}.");
+    }
+    // Zpráva ve 12:00: první pokus padne (model nemá odpověď), kurzor se vrátí před ni a tah ve 12:01 na ni odpoví znovu.
+    TimeTravel::to($this, '2026-11-09 12:00');
+    FakeModel::swap([]);
+    Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'A teď?']);
+    Turns::drainEvents();
+    TimeTravel::to($this, '2026-11-09 12:01');
+    $failed = Turns::all($this->scene->company);
+    app(TurnCursor::class)->reopen($this->scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, [(string) end($failed)->last_input_id]);
+    $model = FakeModel::swap([Reply::withText('Hotovo.')]);
+    TradesmanTurns::run($this->scene);
+    $turns = Turns::all($this->scene->company);
+    $attempts = array_slice($turns, -2);
+
+    expect(array_map(fn ($turn) => $turn->state, $attempts))->toBe(['failed', 'done'])
+        ->and($attempts[0]->last_input_id)->toBe($attempts[1]->last_input_id)
+        ->and(ToolMemories::system($model))->toContain('] list_calendar_entries {');
 });
 
 it('tah režimu bez zásady paměti nic nezapíše a blok nedostane (zákazník do #1662, Hlídač, hledání v šuplíku)', function () {

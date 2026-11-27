@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\ToolMemory\ToolRecord;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
@@ -164,7 +165,7 @@ it('obnova prompt neskládá znovu: záznam dřívějšího tahu přidaný po p�
     $before = array_map(fn (ToolRecord $record) => $record->id, ToolMemories::records($this->scene->company));
     // Tah založený před začátkem padlého tahu: nově složený prompt by jeho záznam přehrál.
     TimeTravel::to($this, '2026-11-09 10:02');
-    ToolMemories::earlierTurn($this->scene, 'tradesman', 'message', (string) Str::uuid7(), 'get_person_contact', 'PO-PADU');
+    ToolMemories::earlierTurn($this->scene, AssistantMode::Tradesman, 'message', null, 'get_person_contact', 'PO-PADU');
 
     TimeTravel::to($this, '2026-11-09 10:06');
     $restored = FakeModel::swap([Reply::withText('Hotovo.')]);

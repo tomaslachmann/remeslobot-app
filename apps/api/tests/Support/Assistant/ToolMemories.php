@@ -5,6 +5,7 @@ namespace Tests\Support\Assistant;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\ToolMemory\ToolRecord;
@@ -84,34 +85,20 @@ final class ToolMemories
     }
 
     /**
-     * Dřívější skončený tah nad rozhovorem řemeslníka scény v režimu `$mode` s podnětem `$trigger` a jedním záznamem
-     * paměti `$tool` → `$result`. Čas tahu dá {@see Turns::startAt()} z {@see TimeTravel}. Vrátí id tahu.
+     * Dřívější skončený tah ({@see Turns::finished()}) nad rozhovorem řemeslníka scény v režimu `$mode` s podnětem
+     * `$trigger`, odpovědí na zprávu `$lastInputId` (výchozí je nová) a jedním záznamem paměti `$tool` → `$result`.
+     * Čas tahu dá {@see Turns::startAt()} z {@see TimeTravel}. Vrátí id tahu.
      */
-    public static function earlierTurn(Appointments $scene, string $mode, string $trigger, ?string $lastInputId, string $tool, string $result): string
+    public static function earlierTurn(Appointments $scene, AssistantMode $mode, string $trigger, ?string $lastInputId, string $tool, string $result): string
     {
         $company = $scene->company->id;
-        $turn = (string) Str::uuid7();
-        CompanyContext::run($company, function () use ($company, $turn, $scene, $mode, $trigger, $lastInputId, $tool, $result): void {
-            $db = DB::connection(Connections::LOG);
-            $db->table('assistant_turns')->insert([
-                'id' => $turn, 'company_id' => $company, 'mode' => $mode, 'subject_type' => ConversationTurnSubject::NAME,
-                'subject_id' => $scene->workerId, 'trigger' => $trigger, 'last_input_id' => $lastInputId, 'agent_version' => 'test', 'state' => 'done',
-            ]);
-            $db->table('assistant_tool_records')->insert([
-                'id' => (string) Str::uuid7(), 'company_id' => $company, 'turn_id' => $turn, 'subject_type' => ConversationTurnSubject::NAME,
-                'subject_id' => $scene->workerId, 'mode' => $mode, 'reply_seq' => 1, 'tool_index' => 0, 'tool_name' => $tool,
-                'input' => '{}', 'result' => $result, 'replay' => ToolRecord::REPLAY_FULL, 'created_at' => CarbonImmutable::now(),
-            ]);
-        }, Connections::LOG);
+        $turn = Turns::finished($scene->company, $mode, $scene->workerId, ConversationTurnSubject::NAME, $trigger, $lastInputId);
+        CompanyContext::run($company, fn () => DB::connection(Connections::LOG)->table('assistant_tool_records')->insert([
+            'id' => (string) Str::uuid7(), 'company_id' => $company, 'turn_id' => $turn, 'subject_type' => ConversationTurnSubject::NAME,
+            'subject_id' => $scene->workerId, 'mode' => $mode->value, 'reply_seq' => 1, 'tool_index' => 0, 'tool_name' => $tool,
+            'input' => '{}', 'result' => $result, 'replay' => ToolRecord::REPLAY_FULL, 'created_at' => CarbonImmutable::now(),
+        ]), Connections::LOG);
 
         return $turn;
-    }
-
-    /** Poslední vstup posledního tahu firmy (zpráva, na kterou tah odpověděl). */
-    public static function lastInput(Company $company): string
-    {
-        $turns = Turns::all($company);
-
-        return (string) end($turns)->last_input_id;
     }
 }

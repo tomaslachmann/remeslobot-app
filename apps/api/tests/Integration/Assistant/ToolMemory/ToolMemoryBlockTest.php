@@ -37,18 +37,24 @@ it('výsledek o 3 000 znacích se přehraje celý, o 3 001 je značka', function
         ->and(str_contains($block, str_repeat('ř', $chars)))->toBe($full);
 })->with(['3 000 znaků' => [3000, true], '3 001 znaků' => [3001, false]]);
 
-it('blok o právě 8 000 znacích včetně hlavičky se vejde, o znak víc už ne', function (int $extra, bool $fits) {
-    // Nejstarší záznam doplní blok přesně na 8 000 znaků (hlavička, tři řádky a mezi nimi nové řádky).
-    $fixed = mb_strlen(ToolMemoryBlock::HEADER) + 3 + memoryLine('b', 3000) + memoryLine('c', 3000) + memoryLine('a', 0);
+it('blok o právě 8 000 znacích včetně hlavičky a odsazení se vejde, o znak víc už ne', function (int $extra, bool $fits, int $lines) {
+    // Nejstarší záznam doplní blok přesně na 8 000 znaků (hlavička, tři řádky, mezi nimi nové řádky a odsazení
+    // `$lines` pokračovacích řádků nejstaršího výsledku).
+    $fixed = mb_strlen(ToolMemoryBlock::HEADER) + 3 + memoryLine('b', 3000) + memoryLine('c', 3000) + memoryLine('a', 0) + $lines * mb_strlen(ToolMemoryBlock::INDENT);
     $first = 8000 - $fixed + $extra;
 
-    $block = (string) ($this->block)(toolRecord('a', str_repeat('ř', $first)), toolRecord('b', str_repeat('ř', 3000)), toolRecord('c', str_repeat('ř', 3000)));
+    $block = (string) ($this->block)(toolRecord('a', str_repeat("ř\n", $lines).str_repeat('ř', $first - 2 * $lines)), toolRecord('b', str_repeat('ř', 3000)), toolRecord('c', str_repeat('ř', 3000)));
 
-    expect(mb_strlen($block))->toBe($fits ? 8000 : $fixed + mb_strlen(ToolMemoryBlock::MARKER))
+    expect(mb_strlen($block))->toBe($fits ? 8000 : $fixed - $lines * mb_strlen(ToolMemoryBlock::INDENT) + mb_strlen(ToolMemoryBlock::MARKER))
         ->and(mb_strlen($block))->toBeLessThanOrEqual(8000)
         ->and(str_contains($block, MEMORY_HEAD."a {}\n→ ".ToolMemoryBlock::MARKER))->toBe(! $fits)
         ->and($block)->toEndWith(str_repeat('ř', 3000));
-})->with(['právě 8 000' => [0, true], '8 001' => [1, false]]);
+})->with([
+    'právě 8 000' => [0, true, 0],
+    '8 001' => [1, false, 0],
+    'víceřádkový právě 8 000' => [0, true, 10],
+    'víceřádkový 8 001' => [1, false, 10],
+]);
 
 it('vstup o 500 znacích je v řádku, o 501 zůstane jen jméno nástroje', function (int $chars, bool $shown) {
     // `{"q":""}` má 8 znaků, zbytek doplní „ř“.

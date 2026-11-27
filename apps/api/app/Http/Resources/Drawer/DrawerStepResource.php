@@ -9,6 +9,7 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Steps\StepChange;
 use App\Domain\Steps\StepKind;
 use App\Http\Resources\Rooms\RoomResource;
+use App\Support\Time\IsoTimeRange;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Http\Resources\MissingValue;
@@ -17,7 +18,7 @@ use Illuminate\Http\Resources\MissingValue;
  * Krok parťáka v deníku (přihrádka Co udělala Bára, návrh 11h). Slova pro řemeslníka skládá
  * aplikace ze stálých hodnot: co krok byl (`kind`, `command`, šablona zprávy), čeho se týkal
  * (`customer`) a jak dopadl (`proposal.outcome`, `command_outcome`, `message.status`). Krok bez zprávy, návrhu
- * i příkazu pojmenuje podle `change` (zapnutí a zrušení zákazu kontaktu, #1038).
+ * i příkazu pojmenuje podle `change` (zákaz kontaktu #1038, obsazeno a nepřítomnost #1606) a `period`.
  * `customer` je člověk místnosti `room_id` ve tvaru `person` hlavičky místnosti; chybí u kroku bez
  * místnosti i u místnosti bez člověka (skryté číslo).
  *
@@ -27,7 +28,7 @@ final class DrawerStepResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, kind: StepKind, at: string, command: string|null, command_outcome: Outcome|null, change: StepChange|MissingValue, proposal: array{id: string, type: string, outcome: SettlementOutcome|null}|null, room_id: string|null, customer: array<string, mixed>|MissingValue, message: array{id: string, room_id: string, channel: string, template: string|null, status: OutboundStatus|null, status_reason: string|null, undo_until: string|null}|null} */
+    /** @return array{id: string, kind: StepKind, at: string, command: string|null, command_outcome: Outcome|null, change: StepChange|MissingValue, period: array{starts_at: string, ends_at: string}|MissingValue, proposal: array{id: string, type: string, outcome: SettlementOutcome|null}|null, room_id: string|null, customer: array<string, mixed>|MissingValue, message: array{id: string, room_id: string, channel: string, template: string|null, status: OutboundStatus|null, status_reason: string|null, undo_until: string|null}|null} */
     public function toArray(Request $request): array
     {
         $entry = $this->resource;
@@ -37,6 +38,7 @@ final class DrawerStepResource extends JsonResource
         $outcome = $step->result['outcome'] ?? null;
         $change = $step->result['change'] ?? null;
         $change = is_string($change) ? StepChange::tryFrom($change) : null;
+        $period = $step->result['period'] ?? null;
 
         return [
             'id' => $step->id,
@@ -53,13 +55,23 @@ final class DrawerStepResource extends JsonResource
              */
             'command_outcome' => is_string($outcome) ? Outcome::tryFrom($outcome) : null,
             /**
-             * Co krok změnil bez zprávy a návrhu (`contact_refused`, `contact_allowed`); chybí u kroku bez takové změny.
+             * Co krok změnil bez zprávy a návrhu (`contact_refused`, `contact_allowed`, `busy_time_recorded`, `absence_recorded`,
+             * `busy_time_cancelled`, `absence_cancelled`); chybí u kroku bez takové změny.
              *
              * @var StepChange
              *
              * @optional
              */
             'change' => $change ?? new MissingValue,
+            /**
+             * Od–do, kterého se změna týká (obsazení, nepřítomnost, zrušený záznam), v ISO 8601 s posunem pásma firmy;
+             * nepřítomnost od půlnoci prvního dne do půlnoci dne návratu. Chybí u kroku bez času.
+             *
+             * @var array{starts_at: string, ends_at: string}
+             *
+             * @optional
+             */
+            'period' => $this->period($period) ?? new MissingValue,
             /** Návrh, ze kterého krok vznikl: jeho druh a jak ho řemeslník vyřídil (`null` = čeká); `null` u kroku bez návrhu. */
             'proposal' => $proposal === null ? null : ['id' => $proposal->id, 'type' => $proposal->type, 'outcome' => $proposal->outcome],
             /** Aktuální místnost zákazníka, kterého se krok týká; `null`, když krok zákazníka nemá. */
@@ -81,5 +93,19 @@ final class DrawerStepResource extends JsonResource
                 'undo_until' => $entry->undoUntil?->toIso8601ZuluString('microsecond'),
             ],
         ];
+    }
+
+    /**
+     * Uložené od–do kroku, jen když je celé (oba okamžiky ISO 8601 s posunem, začátek před koncem).
+     *
+     * @return array{starts_at: string, ends_at: string}|null
+     */
+    private function period(mixed $stored): ?array
+    {
+        if (IsoTimeRange::fromFields($stored) === null || ! is_array($stored) || ! is_string($stored['starts_at'] ?? null) || ! is_string($stored['ends_at'] ?? null)) {
+            return null;
+        }
+
+        return ['starts_at' => $stored['starts_at'], 'ends_at' => $stored['ends_at']];
     }
 }

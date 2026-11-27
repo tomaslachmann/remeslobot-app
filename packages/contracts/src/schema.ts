@@ -1865,8 +1865,19 @@ export interface components {
             /** @description Odložený příkaz návrhu, který krok provedl nebo neprovedl (`customer_reply`…); `null` u kroku bez příkazu. */
             command: string | null;
             command_outcome: components["schemas"]["Outcome"] | null;
-            /** @description Co krok změnil bez zprávy a návrhu (`contact_refused`, `contact_allowed`); chybí u kroku bez takové změny. */
+            /**
+             * @description Co krok změnil bez zprávy a návrhu (`contact_refused`, `contact_allowed`, `busy_time_recorded`, `absence_recorded`,
+             *     `busy_time_cancelled`, `absence_cancelled`); chybí u kroku bez takové změny.
+             */
             change?: components["schemas"]["StepChange"];
+            /**
+             * @description Od–do, kterého se změna týká (obsazení, nepřítomnost, zrušený záznam), v ISO 8601 s posunem pásma firmy;
+             *     nepřítomnost od půlnoci prvního dne do půlnoci dne návratu. Chybí u kroku bez času.
+             */
+            period?: {
+                starts_at: string;
+                ends_at: string;
+            };
             /** @description Návrh, ze kterého krok vznikl: jeho druh a jak ho řemeslník vyřídil (`null` = čeká); `null` u kroku bez návrhu. */
             proposal: {
                 id: string;
@@ -2723,10 +2734,10 @@ export interface components {
         };
         /**
          * StepChange
-         * @description Co krok „udělal“ změnil bez zprávy, návrhu a příkazu (CONTEXT: Krok), ať ho aplikace v deníku pojmenuje ze stálé hodnoty: `contact_refused` zákazník Báře zakázal psát, `contact_allowed` jí to zase dovolil (#1038). Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
+         * @description Co krok „udělal“ změnil bez zprávy a návrhu (CONTEXT: Krok), ať ho aplikace v deníku pojmenuje ze stálé hodnoty: `contact_refused` zákazník Báře zakázal psát, `contact_allowed` jí to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` Bára zapsala obsazeno či nepřítomnost, `busy_time_cancelled`, `absence_cancelled` je zrušila (#1606; zrušení je druh záznamu kalendáře a `_cancelled`, viz `CancelEntryStep`). Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
          * @enum {string}
          */
-        StepChange: "contact_refused" | "contact_allowed";
+        StepChange: "contact_refused" | "contact_allowed" | "busy_time_recorded" | "absence_recorded" | "busy_time_cancelled" | "absence_cancelled";
         /**
          * StepKind
          * @description Druh kroku v deníku (CONTEXT: Krok): parťák něco udělal, navrhl, nebo zahodil.

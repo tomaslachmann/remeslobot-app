@@ -52,6 +52,10 @@ final readonly class ClarifyCost implements Action, CustomerNever, FreeForUser
         if ($sent === []) {
             throw new Rejection('nothing_to_clarify', 'Pošli aspoň jeden nejasný údaj.', ['unclear' => $unclear]);
         }
+        // Rozporný vstup se odmítne dřív, než se vynechají stejné hodnoty: jinak by u jisté režie prošel jako beze změny.
+        if ($this->jobId !== null && $this->overhead) {
+            throw new Rejection('invalid_job', 'Zakázka je buď vybraná, nebo režie.');
+        }
         // Hodnoty v tvaru, v jakém je akce ukládá ({@see values()}): stejná hodnota jistého údaje není změna.
         $stored = ['supplier' => $cost->supplier, 'purchased_on' => $cost->purchased_on, 'total' => $cost->total, 'currency' => $cost->currency, 'job' => $cost->job_id];
         $values = array_filter($sent, fn (mixed $value, string $key): bool => in_array($key, $unclear, true) || $value !== $stored[$key], ARRAY_FILTER_USE_BOTH);
@@ -101,9 +105,6 @@ final readonly class ClarifyCost implements Action, CustomerNever, FreeForUser
     private function validate(array $values, ?int $vat): void
     {
         $string = fn (string $key): ?string => is_string($values[$key] ?? null) ? $values[$key] : null;
-        if ($this->jobId !== null && $this->overhead) {
-            throw new Rejection('invalid_job', 'Zakázka je buď vybraná, nebo režie.');
-        }
         $total = $values['total'] ?? null;
         RecordCost::assertValues($string('supplier'), $string('purchased_on'), $string('currency'), is_int($total) ? $total : null, $vat, $string('job'));
     }

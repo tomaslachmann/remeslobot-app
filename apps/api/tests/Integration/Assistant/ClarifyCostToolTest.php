@@ -27,6 +27,8 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Files\FileFixtures;
 use Tests\Support\Files\MemoryObjectStore;
+use Tests\Support\Jobs;
+use Tests\Support\People;
 
 /*
  * Upřesnění nákladu z účtenky (#504 B2) přes šev tahu s fake modelem: účtenka má nejasné údaje, řemeslník je
@@ -45,13 +47,13 @@ beforeEach(function () {
     Turns::drainEvents();
 
     // Náklad z účtenky s DPH 214,25 Kč, kterému chybí `$unclear` (údaje z nich jsou prázdné).
-    $this->cost = function (array $unclear): string {
+    $this->cost = function (array $unclear, ?string $job = null): string {
         $company = $this->scene->company;
         $file = app(Files::class)->storeTrusted(Actor::system($company->id), FileFixtures::stream(FileFixtures::png((string) Str::uuid7())), 'company', $company->id, 'communication');
         $read = ['supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20', 'total' => 123450, 'currency' => 'CZK'];
         $value = fn (string $field) => in_array($field, $unclear, true) ? null : $read[$field];
         $result = CompanyActions::run($company, new RecordCost(
-            CostOrigin::ReceiptPhoto, $file, null, $value('supplier'), $value('purchased_on'), $value('total'), $value('currency'), 21425, $unclear,
+            CostOrigin::ReceiptPhoto, $file, $job, $value('supplier'), $value('purchased_on'), $value('total'), $value('currency'), 21425, $unclear,
         ), actor: $this->scene->tradesman());
         expect($result->ok())->toBeTrue((string) $result->reason);
 
@@ -138,6 +140,35 @@ it('jistý údaj s jinou hodnotou odmítne jako dřív a nic nezapíše, ani nej
     'den nákupu' => [['purchased_on' => '2026-11-21']],
     'měna' => [['currency' => 'EUR']],
 ]);
+
+it('jistá částka nebo zakázka ve stejné hodnotě projde, v jiné se odmítne a nic se nezapíše', function (array $unclear, bool $job, Closure $input, ?string $settled) {
+    $cost = ($this->cost)($unclear, $job ? $this->scene->jobId : null);
+    $before = ($this->row)($cost);
+
+    $model = ($this->clarify)(['cost_id' => $cost, ...$input->call($this)]);
+
+    expect(ReplyTurns::results($model)[0])->toBe($settled === null ? [ReplyTurns::results($model)[0][0], false] : [
+        'Tyhle údaje nejsou nejasné a upřesnit nejdou: '.$settled.'. Pošli znovu jen nejasné ('.implode(', ', $unclear).'), ostatní null.', true,
+    ])
+        ->and(($this->row)($cost))->toBe($settled === null ? [...$before, 'unclear_fields' => '[]', ...($job ? [] : ['job_id' => null]), 'total' => 123450] : $before);
+})->with([
+    'stejná jistá částka, režie' => [['job'], false, fn () => ['total' => 123450, 'overhead' => true], null],
+    // O 50 haléřů níž i výš: chytí porovnání po korunách useknutím i zaokrouhlením.
+    'jistá částka o 50 haléřů níž' => [['job'], false, fn () => ['total' => 123400, 'overhead' => true], 'total'],
+    'jistá částka o 50 haléřů výš' => [['job'], false, fn () => ['total' => 123500, 'overhead' => true], 'total'],
+    'stejná jistá zakázka, částka' => [['total'], true, fn () => ['total' => 123450, 'job_id' => $this->scene->jobId], null],
+    'jiná jistá zakázka' => [['total'], true, fn () => ['total' => 123450, 'job_id' => Jobs::create($this->scene->company, People::create($this->scene->company, 'Jiná zákaznice', '+420602555997'), 'Jiná zakázka')], 'job'],
+]);
+
+it('u jisté režie rozporný vstup (zakázka i režie) odmítne, ne jako beze změny', function () {
+    $cost = ($this->cost)(['total']);
+
+    $model = ($this->clarify)(['cost_id' => $cost, 'job_id' => $this->scene->jobId, 'overhead' => true]);
+
+    expect(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith('Zakázka je buď vybraná, nebo režie')
+        ->and(($this->row)($cost)['unclear_fields'])->toBe('["total"]');
+});
 
 it('jen jisté údaje se stejnou hodnotou: nic se nezmění a výsledek to Báře řekne', function () {
     $cost = ($this->cost)(['total']);

@@ -142,7 +142,12 @@ it('id z paměti, které náklad není: clarify_cost vrátí chybu se jménem č
 it('popisy clarify_cost a read_receipt neomezují cost_id na tento tah', function (string $tool) {
     $definition = app($tool)->definition();
 
-    expect($definition->description.$definition->parametersSchema)->not->toContain('z dřívějška ho neznáš', 'v tomto tahu', 'jen z výsledku');
+    $text = $definition->description.$definition->parametersSchema;
+
+    // Každá fráze zvlášť: `not->toContain(a, b)` v Pestu projde, když chybí aspoň jedna z nich.
+    foreach (['z dřívějška ho neznáš', 'v tomto tahu', 'jen z výsledku'] as $phrase) {
+        expect($text)->not->toContain($phrase);
+    }
 })->with([ClarifyCostTool::class, ReadReceiptTool::class]);
 
 it('pojistka: čtení podle file_id dál vrátí stav fotky i s cost_id a fotku podruhé nečte', function () {

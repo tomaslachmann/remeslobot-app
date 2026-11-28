@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\ToolMemory;
 
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -15,9 +16,9 @@ use Illuminate\Database\Eloquent\Model;
  * čte se v `CompanyContext::run()` pod RLS. Obsahuje osobní údaje, proto retence 14 dní (`retain_until` dává
  * databáze, ADR 0040); prošlé řádky maže každou hodinu `model:prune` pod retenční rolí.
  *
- * TODO(#296), TODO(#1663): kopie osobních údajů bez vazby na člověka. Výmaz kohokoli ve firmě smaže paměť nástrojů celé
- * firmy pod retenční rolí (aplikace mazat nesmí); „zapomeň“ (`forget_memory`) ji zatím nemaže, takže vstup `remember`
- * se přehrává ještě až 6 tahů a 72 hodin.
+ * Kopie osobních údajů bez vazby na člověka, proto se maže plošně za firmu ({@see ToolMemoryErasure}) pod retenční
+ * rolí (aplikace mazat nesmí): při „zapomeň“ (`forget_memory`, #1663) a při výmazu kohokoli ve firmě.
+ * TODO(#296): výmaz člověka zavolá {@see ToolMemoryErasure::company()}.
  *
  * @property string $id
  * @property string $company_id
@@ -43,7 +44,7 @@ final class ToolRecord extends Model
     /** Výsledek se přehraje celý. */
     public const string REPLAY_FULL = 'full';
 
-    /** Přehraje se jen vstup volání se značkou, výsledek ne. TODO(#1663): nastaví ho nástroj (součty, karanténa). */
+    /** Přehraje se jen vstup volání se značkou, výsledek se neuloží ({@see ToolOutcome::inputOnly()}). */
     public const string REPLAY_INPUT_ONLY = 'input_only';
 
     public $timestamps = false;

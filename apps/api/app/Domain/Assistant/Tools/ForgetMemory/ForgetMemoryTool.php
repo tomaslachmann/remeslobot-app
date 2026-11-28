@@ -8,6 +8,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ToolMemory\ToolMemoryErasure;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\Memories\HeldMemoryAddress;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -25,6 +26,11 @@ use App\Support\Tenancy\CompanyContext;
  * před ním drží ({@see HeldMemoryAddress}): zvyky kolegy nevidí, takže je ani nezapomene.
  * Zákazník a telefon žádný nástroj paměti nemají.
  *
+ * Zapomenutá věc nesmí zůstat ani v paměti nástrojů ({@see ToolMemoryErasure}, #1663): vstup `remember` nebo výsledek
+ * hledání ji mohou nést, a text se nečte, proto se po zapomenutí smaže paměť nástrojů celé firmy a Bára si věci
+ * dohledá znovu. Maže se i při obnoveném volání (smazání je opakovatelné, pád mezi akcí a smazáním se dohoní);
+ * selhání smazání tah nepolkne, ať kopie nezůstane potichu.
+ *
  * Výsledek paměť neopakuje. Obnovené volání vezme původní výsledek dřív, než paměť hledá: po
  * zapomenutí už ji Bára nedrží a adresa by nic nenašla.
  */
@@ -40,7 +46,7 @@ final readonly class ForgetMemoryTool implements TurnTool
 
     private const string INPUT_SCHEMA = '{"type":"object","properties":{"address":{"type":"string","maxLength":120,"description":"Adresa paměti tak, jak byla u jejího řádku (memories/id)."}},"required":["address"]}';
 
-    public function __construct(private HeldMemoryAddress $held) {}
+    public function __construct(private HeldMemoryAddress $held, private ToolMemoryErasure $toolMemory) {}
 
     public function name(): string
     {
@@ -77,7 +83,7 @@ final readonly class ForgetMemoryTool implements TurnTool
         $actions = app(Actions::class);
         $earlier = $actions->completed($run->actor(), ForgetMemory::class, $run->idempotencyKey);
         if ($earlier !== null) {
-            return self::outcome($earlier);
+            return $this->outcome($earlier, $run);
         }
         $address = is_string($call->input['address'] ?? null) ? $call->input['address'] : '';
         $memoryId = CompanyContext::run($run->turn->companyId, fn (): ?string => $this->held->id($address, $run->actor()));
@@ -85,11 +91,15 @@ final readonly class ForgetMemoryTool implements TurnTool
             return ToolOutcome::error(self::NOTHING_FORGOTTEN);
         }
 
-        return self::outcome($actions->run($run->actor(), new ForgetMemory($memoryId), $run->idempotencyKey));
+        return $this->outcome($actions->run($run->actor(), new ForgetMemory($memoryId), $run->idempotencyKey), $run);
     }
 
-    private static function outcome(Result $result): ToolOutcome
+    private function outcome(Result $result, ToolRun $run): ToolOutcome
     {
+        if ($result->ok()) {
+            $this->toolMemory->company($run->turn->companyId);
+        }
+
         return ToolOutcome::fromAction($result, $result->ok() ? self::FORGOTTEN : "Nic se nezapomnělo: {$result->reason}");
     }
 }

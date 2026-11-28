@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Actions\Result;
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Actions\RaisedProposal;
@@ -97,6 +98,12 @@ final readonly class ToolOutcome
          * pod klíčem odvozeným z klíče volání.
          */
         public ?string $conversationNote = null,
+        /**
+         * Do paměti nástrojů ({@see ToolMemory}) se uloží a v dalším tahu přehraje jen vstup volání se značkou, výsledek
+         * ne (#1663): součty peněz (mezi zprávami může přijít platba) a výsledek s podezřením z karantény. Říká to nástroj
+         * u každého výsledku zvlášť ({@see inputOnly()}); jádro se podle jména nástroje nevětví.
+         */
+        public bool $replaysInputOnly = false,
     ) {}
 
     public static function error(string $text): self
@@ -120,6 +127,12 @@ final readonly class ToolOutcome
     public function touching(RecordAddress ...$addresses): self
     {
         return $this->isError ? $this : $this->copy(touched: array_values($addresses));
+    }
+
+    /** Totéž s tím, že se výsledek v paměti nástrojů nepřehraje, jen vstup volání se značkou ({@see $replaysInputOnly}). */
+    public function inputOnly(): self
+    {
+        return $this->copy(replaysInputOnly: true);
     }
 
     /** Totéž s textem pro model `$text`; odkazy zůstanou (režim doplní, co sám předal, #1171). */
@@ -162,7 +175,7 @@ final readonly class ToolOutcome
      *
      * @param  list<RecordAddress>|null  $touched
      */
-    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null, ?string $proposalId = null, bool $keepsPendingNotice = true): self
+    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null, ?string $proposalId = null, bool $keepsPendingNotice = true, bool $replaysInputOnly = false): self
     {
         return new self(
             text: $text ?? $this->text,
@@ -182,6 +195,7 @@ final readonly class ToolOutcome
             noticeAfterHandOver: $this->noticeAfterHandOver,
             pendingNotice: $keepsPendingNotice ? $this->pendingNotice : null,
             conversationNote: $this->conversationNote,
+            replaysInputOnly: $replaysInputOnly || $this->replaysInputOnly,
         );
     }
 }

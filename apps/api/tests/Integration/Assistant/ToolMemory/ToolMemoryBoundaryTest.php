@@ -6,12 +6,11 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Internal\TurnCursor;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\ToolMemory\ToolRecord;
-use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
-use App\Domain\Rooms\Room;
+use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
-use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\DrawerSearches;
 use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -19,7 +18,6 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Conversations;
-use Tests\Support\Rooms;
 
 /*
  * Hranice paměti nástrojů (#1660): okno posledních 6 zpráv a 72 hodin, rozhovor, režim, firma. Okno počítá tahy,
@@ -151,22 +149,22 @@ it('tah na zprávu, na kterou odpovídal padlý pokus, ten pokus jako další zp
         ->and(ToolMemories::system($model))->toContain('] list_calendar_entries {');
 });
 
-it('tah režimu bez zásady paměti nic nezapíše a blok nedostane (zákazník do #1662, Hlídač, hledání v šuplíku)', function () {
-    Rooms::sms($this->scene->company, '777123456', 'Máte příští týden čas?');
-    $room = (string) CompanyContext::run($this->scene->company->id, fn () => Room::query()->where('person_id', $this->scene->customerId)->value('id'));
-    $ask = fn (): FakeModel => FakeModel::swap([
-        Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-10', 'to' => '2026-11-13'], id: 'call_slots'),
-        Reply::withText('Předám to.'),
-        ReplyTurns::forcedFails(),
-    ]);
-    $first = $ask();
-    Turns::run($this->scene->company, $room);
-    TimeTravel::to($this, '2026-11-09 10:04');
-    Rooms::sms($this->scene->company, '777123456', 'A ve středu?');
-    $second = $ask();
-    Turns::run($this->scene->company, $room);
+it('tah režimu bez zásady paměti nic nezapíše a blok nedostane (hledání v šuplíku, Hlídač)', function () {
+    $ask = function (string $question): FakeModel {
+        DrawerSearches::ask($this->scene, $question);
+        $model = FakeModel::swap([
+            Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Novák', 'kinds' => ['people']], id: 'call_search'),
+            Reply::withText('Nováka nemáš.'),
+        ]);
+        DrawerSearches::runTurn($this->scene);
 
-    expect(ReplyTurns::results($first))->not->toBe([])
+        return $model;
+    };
+    $first = $ask('Kde je Novák?');
+    TimeTravel::to($this, '2026-11-09 10:04');
+    $second = $ask('A Nováková?');
+
+    expect($first->prompts())->toHaveCount(2)
         ->and(ToolMemories::records($this->scene->company))->toBe([])
         ->and(ToolMemories::replayed($second))->toBeFalse();
 });

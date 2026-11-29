@@ -26,7 +26,8 @@ use Throwable;
  * čistý text výsledku (bez vybavené paměti a připomínek tahu), i chybu, která nese data. Nástroj na odpověď režimu
  * se neukládá, odpověď je v historii. Čtení ({@see for()}) volá {@see TurnContext} za popisem subjektu (vrstva 5,
  * za poslední hranicí cache). Tvrdá pravidla jsou tady, ne v zásadě: stejná firma (RLS), subjekt, režim a zákazník
- * tahu, jen tahy založené před začátkem tohoto tahu. Obnovený tah kontext neskládá znovu, paměť se mu nezmění.
+ * tahu, jen tahy založené před začátkem tohoto tahu a od chvíle, kdy subjekt patří týmž lidem
+ * ({@see RemembersToolResults::toolMemorySince()}, #1662). Obnovený tah kontext neskládá znovu, paměť se mu nezmění.
  *
  * TODO(#1663): „zapomeň“ (`forget_memory`) paměť nástrojů nemaže; vstup a výsledek `remember` se přehrávají dál, dokud
  * nevypadnou z okna. TODO(#296): výmaz člověka smaže paměť nástrojů celé firmy.
@@ -81,7 +82,10 @@ final readonly class ToolMemory
             return null;
         }
         $policy = $mode->toolMemory();
+        $since = $mode->toolMemorySince($turn);
         $earlier = fn () => DB::table('assistant_turns as t')
+            // S pásmem a mikrosekundami: výchozí formát vazby obojí zahodí a hranice by se posunula.
+            ->when($since !== null, fn (Builder $turns) => $turns->where('t.created_at', '>=', $since?->format('Y-m-d H:i:s.uP')))
             ->where('t.subject_type', $turn->subjectType)
             ->where('t.subject_id', $turn->subjectId)
             ->where('t.mode', $turn->mode->value)

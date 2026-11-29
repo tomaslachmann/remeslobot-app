@@ -14,6 +14,7 @@ use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
 use App\Domain\Assistant\Modes\Customer\ForcedAnswer\ForcedAnswer;
+use App\Domain\Assistant\Modes\Customer\ToolMemory\CustomerToolMemory;
 use App\Domain\Assistant\Modes\ModeContext;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
@@ -21,6 +22,8 @@ use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\ToolMemory\RemembersToolResults;
+use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
@@ -32,6 +35,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Closure;
 
 /**
@@ -46,8 +50,10 @@ use Closure;
  * skončí textem bez odpovědi, dostane jedno vynucené volání se schématem `reply_customer` ({@see finish()},
  * #1070). Tah bez odeslané odpovědi končí až potom zálohou invariantu: zákazník dostane šablonu předání
  * a řemeslník návrh předání.
+ *
+ * Výsledky nástrojů si Bára pamatuje do dalších tahů téhož rozhovoru s týmž zákazníkem ({@see CustomerToolMemory}, #1662).
  */
-final readonly class CustomerMode implements TurnMode
+final readonly class CustomerMode implements RemembersToolResults
 {
     private const string OPENING = 'Před tvoji odpověď se v této zprávě sama přidá věta „%s“. Pozdrav i představení tedy zákazník dostane v ní, ty se v textu nezdrav, nepředstavuj a jdi rovnou k věci.';
 
@@ -87,6 +93,16 @@ final readonly class CustomerMode implements TurnMode
         $customer = $this->customer($turn);
 
         return MemoryAudience::customer($customer, CompanyContext::run($turn->companyId, fn () => app(JobsUnderReview::class)->ofPerson($customer)));
+    }
+
+    public function toolMemory(): ToolMemoryPolicy
+    {
+        return CustomerToolMemory::policy();
+    }
+
+    public function toolMemorySince(AssistantTurn $turn): ?CarbonImmutable
+    {
+        return CustomerToolMemory::since($turn);
     }
 
     public function toolCallAdvice(): int

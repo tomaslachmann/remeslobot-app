@@ -23,6 +23,7 @@ use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
+use Carbon\CarbonImmutable;
 use App\Domain\Conversation\Kinds\Block\BlockKind;
 use App\Domain\Conversation\Kinds\EntryThinking;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
@@ -110,6 +111,12 @@ final readonly class TradesmanMode implements RemembersToolResults
     public function toolMemory(): ToolMemoryPolicy
     {
         return new ToolMemoryPolicy(turns: 6, maxAgeHours: 72, totalChars: 8000, resultChars: 3000);
+    }
+
+    /** Rozhovor řemeslníka patří pořád jemu (#1662). */
+    public function toolMemorySince(AssistantTurn $turn): ?CarbonImmutable
+    {
+        return null;
     }
 
     public function instructions(): string

@@ -229,10 +229,9 @@ jobs:
         run: vendor/bin/pest --parallel --exclude-testsuite=Integration,Arch --log-junit=storage/junit/fast.xml
         env:
           DB_HOST: 127.0.0.1
-      # Arch ve vlastním procesu bez --parallel: nekumuluje paměť po jiných testech workeru. Měří
-      # špičku paměti a dobu (GNU time, jinak jen čas), aby bylo vidět, jestli stačí memory_limit 1G
-      # z phpunit.xml. Ten `-d` na příkazové řádce nepřebije (phpunit.xml ho nastaví za běhu), proto
-      # se tu nemění. Arch nepotřebuje databázi.
+      # Arch ve vlastním procesu bez --parallel: nekumuluje paměť po jiných testech workeru. Limit je 2G
+      # z phpunit.xml (Arch samotný přetekl 1G při 1,08 GB, průchod ~1,23 GB). Krok měří špičku paměti
+      # a dobu (GNU time, jinak jen čas), aby bylo vidět, kdy se rezerva tenčí. Databázi nepotřebuje.
       - name: Arch (vlastní proces, měření paměti)
         if: ${{ !cancelled() }}
         run: |

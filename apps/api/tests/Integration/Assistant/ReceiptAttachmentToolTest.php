@@ -9,6 +9,7 @@ use App\Domain\Costs\CostOrigin;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReceiptTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -460,10 +461,14 @@ it('cizí, vymyšlený ani obsazený cíl fotku nepřipojí a fotku kvůli němu
     ), actor: $other->tradesman())->data['cost_id'] ?? null, 'Chybí cizí náklad.');
     $otherJob = Jobs::create($this->scene->company, People::create($this->scene->company, 'Nová zákaznice', '+420602555998'), 'Jiná zakázka');
     $file = ($this->photo)('cil');
+    $made = (string) Str::uuid7();
+    foreach ([$foreign, $made, $otherJob] as $id) {
+        BlindFake::knows($id, 'test chyby: id, které ve firmě není nebo model nemá odkud znát; nástroj ho má odmítnout');
+    }
 
     $turn = $this->turns->turn('Doklad k cestě.', [
         ($this->call)($file, ['cost_id' => $foreign]),
-        ($this->call)($file, ['cost_id' => (string) Str::uuid7()]),
+        ($this->call)($file, ['cost_id' => $made]),
         ($this->call)($file, ['cost_id' => 'cost_cesta_novakova']),
         ($this->call)($file, ['cost_id' => $cost, 'mode' => 'new']),
         ($this->call)($file, ['cost_id' => $cost, 'job_id' => $otherJob]),

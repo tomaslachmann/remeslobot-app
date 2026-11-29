@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -45,6 +46,7 @@ beforeEach(function () {
     FileFixtures::bindRetention();
     $this->scene = Appointments::scene();
     Turns::drainEvents();
+    BlindFake::knows($this->scene->jobId, 'zakázka scény z přípravy testu; v rozhovoru ji Bára má z hledání nebo z open_jobs výsledku read_receipt, test ten krok vynechává');
 
     // Náklad z účtenky s DPH 214,25 Kč, kterému chybí `$unclear` (údaje z nich jsou prázdné).
     $this->cost = function (array $unclear, ?string $job = null): string {
@@ -57,7 +59,10 @@ beforeEach(function () {
         ), actor: $this->scene->tradesman());
         expect($result->ok())->toBeTrue((string) $result->reason);
 
-        return (string) $result->data['cost_id'];
+        $cost = (string) $result->data['cost_id'];
+        BlindFake::knows($cost, 'náklad z účtenky z přípravy testu; v rozhovoru je cost_id ve výsledku read_receipt (paměť nástrojů, ToolMemoryCostsTest)');
+
+        return $cost;
     };
 
     // Řemeslník odpoví `$said` a Bára zavolá `clarify_cost` s `$input`.
@@ -145,7 +150,12 @@ it('jistá částka nebo zakázka ve stejné hodnotě projde, v jiné se odmítn
     $cost = ($this->cost)($unclear, $job ? $this->scene->jobId : null);
     $before = ($this->row)($cost);
 
-    $model = ($this->clarify)(['cost_id' => $cost, ...$input->call($this)]);
+    $input = $input->call($this);
+    if (isset($input['job_id'])) {
+        BlindFake::knows($input['job_id'], 'jiná zakázka firmy, kterou řemeslník řekl; Bára ji má z hledání, test ten krok vynechává');
+    }
+
+    $model = ($this->clarify)(['cost_id' => $cost, ...$input]);
 
     expect(ReplyTurns::results($model)[0])->toBe($settled === null ? [ReplyTurns::results($model)[0][0], false] : [
         'Tyhle údaje nejsou nejasné a upřesnit nejdou: '.$settled.'. Pošli znovu jen nejasné ('.implode(', ', $unclear).'), ostatní null.', true,
@@ -220,7 +230,10 @@ it('přečtený údaj ani nesmyslnou částku nepřepíše a Bára dostane důvo
 it('neznámý náklad nebo zakázka, kterou ve firmě nenajde, je chyba nástroje s vlastní radou a nic se nezmění', function (Closure $input, string $text) {
     $cost = ($this->cost)(['job']);
 
-    $model = ($this->clarify)($input->call($this, $cost));
+    $input = $input->call($this, $cost);
+    array_map(fn (string $id) => BlindFake::knows($id, 'test chyby: id, které ve firmě není nebo model nemá odkud znát; nástroj ho má odmítnout'), array_filter([$input['cost_id'], $input['job_id'] ?? null], 'is_string'));
+
+    $model = ($this->clarify)($input);
 
     expect(($this->row)($cost)['unclear_fields'])->toBe('["job"]')
         ->and(ReplyTurns::results($model))->toBe([[$text, true]]);

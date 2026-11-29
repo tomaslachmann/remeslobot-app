@@ -13,6 +13,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReceiptTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -90,7 +91,10 @@ it('zakázka, kterou řemeslník řekl, přebije přiřazení modelu a nejasná 
 it('zakázku, kterou ve firmě nenajde, nástroj odmítne a účtenku nečte', function (Closure $job) {
     $file = ($this->photo)(FileFixtures::png('spatna-zakazka'));
 
-    $model = ($this->read)($file, null, ['job_id' => $job->call($this)]);
+    $id = $job->call($this);
+    BlindFake::knows($id, 'test chyby: id, které ve firmě není nebo model nemá odkud znát; nástroj ho má odmítnout');
+
+    $model = ($this->read)($file, null, ['job_id' => $id]);
 
     expect(($this->costs)())->toBe([])
         ->and(array_column($model->prompts(), 'purpose'))->not->toContain(ReceiptReader::PURPOSE)
@@ -117,6 +121,7 @@ it('job_id u už zapsané účtenky zakázku nezmění a Bára dostane, že se n
     ($this->read)($file, ($this->receipt)([...$reading, 'job_id' => $reading['job'] === 'job' ? $this->scene->jobId : null]));
     $before = ($this->costs)();
     $sent = $same ? $this->scene->jobId : $this->scene->otherCustomer()->jobId;
+    BlindFake::knows($sent, 'jiná zakázka firmy, kterou řemeslník řekl; Bára ji má z hledání, test ten krok vynechává');
 
     $text = ReplyTurns::results(($this->read)($file, null, ['job_id' => $sent]))[0][0];
 
@@ -142,7 +147,9 @@ it('fotka v kontrole virů: model ji nedostane, náklad nevznikne a Bára řekne
 });
 
 it('neznámé, cizí nebo zavirované file_id je chyba nástroje a nic se nezapíše', function (Closure $file) {
-    $model = ($this->read)($file->call($this));
+    $id = $file->call($this);
+    BlindFake::knows($id, 'test chyby: fotka, která v rozhovoru firmy není nebo neprošla kontrolou virů');
+    $model = ($this->read)($id);
 
     expect(($this->costs)())->toBe([])
         ->and(ReplyTurns::results($model))->toBe([[ReadReceiptTool::NOT_FOUND, true]]);

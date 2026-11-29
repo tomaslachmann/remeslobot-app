@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Files\FileFixtures;
@@ -42,6 +43,7 @@ final readonly class ReceiptTurns
         Queue::fake([ScanFileObject::class]);
         $scene = Appointments::scene();
         Turns::drainEvents();
+        BlindFake::knows($scene->jobId, 'zakázka scény z přípravy testu; v rozhovoru ji Bára má z hledání nebo z open_jobs výsledku read_receipt, test ten krok vynechává');
 
         return new self($scene);
     }
@@ -140,7 +142,10 @@ final readonly class ReceiptTurns
             CostOrigin::Spoken, null, $job ? $this->scene->jobId : null, null, null, $total, 'CZK', null, [], $description,
         ), actor: $this->scene->tradesman());
 
-        return CompanyActions::string($result->data['cost_id'] ?? null, 'Náklad z věty se nezapsal.');
+        $cost = CompanyActions::string($result->data['cost_id'] ?? null, 'Náklad z věty se nezapsal.');
+        BlindFake::knows($cost, 'náklad z věty z přípravy testu; v rozhovoru ho Bára má z výsledku record_cost nebo z nabídky read_receipt (paměť nástrojů, ToolMemoryCostsTest)');
+
+        return $cost;
     }
 
     /** @return list<string> */

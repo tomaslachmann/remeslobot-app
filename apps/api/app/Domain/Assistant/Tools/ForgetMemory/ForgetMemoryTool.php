@@ -8,6 +8,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ToolMemory\ToolMemoryErasure;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\Memories\HeldMemoryAddress;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -25,6 +26,12 @@ use App\Support\Tenancy\CompanyContext;
  * před ním drží ({@see HeldMemoryAddress}): zvyky kolegy nevidí, takže je ani nezapomene.
  * Zákazník a telefon žádný nástroj paměti nemají.
  *
+ * Zapomenutá věc nesmí zůstat ani v paměti nástrojů ({@see ToolMemoryErasure}, #1663): vstup `remember` nebo výsledek
+ * hledání ji mohou nést, a text se nečte, proto se po zapomenutí smaže paměť nástrojů celé firmy a Bára si věci
+ * dohledá znovu. Maže se při každém volání, které brána pustila, i když zapomínanou paměť Bára nedrží nebo akce
+ * odmítne, a před akcí: smazání je opakovatelné, obnovené volání ho zopakuje a „zapomeň“ znovu po natrvalo
+ * selhaném mazání ho dohoní. Selhání smazání tah nepolkne, ať kopie nezůstane potichu.
+ *
  * Výsledek paměť neopakuje. Obnovené volání vezme původní výsledek dřív, než paměť hledá: po
  * zapomenutí už ji Bára nedrží a adresa by nic nenašla.
  */
@@ -40,7 +47,7 @@ final readonly class ForgetMemoryTool implements TurnTool
 
     private const string INPUT_SCHEMA = '{"type":"object","properties":{"address":{"type":"string","maxLength":120,"description":"Adresa paměti tak, jak byla u jejího řádku (memories/id)."}},"required":["address"]}';
 
-    public function __construct(private HeldMemoryAddress $held) {}
+    public function __construct(private HeldMemoryAddress $held, private ToolMemoryErasure $toolMemory) {}
 
     public function name(): string
     {
@@ -74,6 +81,10 @@ final readonly class ForgetMemoryTool implements TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
+        // Při každém volání, které brána pustila (rozhodnutí orchestrátora, review #1677 L3): paměť nástrojů je kopie na pár
+        // dní, zbytečné smazání nic nestojí a jen tak se dohoní „mazání minule natrvalo selhalo a řemeslník říká zapomeň znovu“,
+        // kdy už zapomínanou paměť Bára nedrží. Je to první krok, takže ho obnovené volání zopakuje taky.
+        $this->toolMemory->company($run->turn->companyId);
         $actions = app(Actions::class);
         $earlier = $actions->completed($run->actor(), ForgetMemory::class, $run->idempotencyKey);
         if ($earlier !== null) {

@@ -28,8 +28,8 @@ use Throwable;
  * za poslední hranicí cache). Tvrdá pravidla jsou tady, ne v zásadě: stejná firma (RLS), subjekt, režim a zákazník
  * tahu, jen tahy založené před začátkem tohoto tahu. Obnovený tah kontext neskládá znovu, paměť se mu nezmění.
  *
- * TODO(#1663): „zapomeň“ (`forget_memory`) paměť nástrojů nemaže; vstup a výsledek `remember` se přehrávají dál, dokud
- * nevypadnou z okna. TODO(#296): výmaz člověka smaže paměť nástrojů celé firmy.
+ * Výsledek, který nástroj označil {@see ToolOutcome::inputOnly()} (dnes součty peněz u `get_total`), se přehraje jen
+ * vstupem se značkou a výsledek se vůbec neuloží. Paměť firmy maže {@see ToolMemoryErasure} („zapomeň“, #1663).
  */
 final readonly class ToolMemory
 {
@@ -45,7 +45,8 @@ final readonly class ToolMemory
         }
         $replayed = [
             'input' => json_encode((object) $call->input, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-            'result' => $outcome->text,
+            // Co se nepřehraje, se nekopíruje: osobní údaje bez využití by tu zbytečně ležely 14 dní.
+            'result' => $outcome->replaysInputOnly ? '' : $outcome->text,
             'is_error' => $outcome->isError,
             'created_at' => CarbonImmutable::now(),
         ];
@@ -62,8 +63,7 @@ final readonly class ToolMemory
                 'reply_seq' => $replySeq,
                 'tool_index' => $index,
                 'tool_name' => $call->name,
-                // TODO(#1663): výsledek, který se nepřehrává (součty, podezření z karantény), řekne nástroj.
-                'replay' => ToolRecord::REPLAY_FULL,
+                'replay' => $outcome->replaysInputOnly ? ToolRecord::REPLAY_INPUT_ONLY : ToolRecord::REPLAY_FULL,
                 ...$replayed,
             ]], ['turn_id', 'reply_seq', 'tool_index'], array_keys($replayed)), Connections::LOG);
         } catch (Throwable $e) {

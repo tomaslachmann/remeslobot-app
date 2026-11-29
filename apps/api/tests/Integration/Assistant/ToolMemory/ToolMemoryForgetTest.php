@@ -4,7 +4,6 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\ToolMemory\ToolRecord;
 use App\Domain\Assistant\Tools\ForgetMemory\ForgetMemoryTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;

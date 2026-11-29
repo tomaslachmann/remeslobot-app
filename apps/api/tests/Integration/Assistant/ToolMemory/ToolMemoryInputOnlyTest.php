@@ -5,6 +5,7 @@ use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\ToolMemory\ToolRecord;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
+use App\Domain\Assistant\Tools\TurnTools;
 use Tests\Support\Assistant\LookupTool;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
@@ -14,7 +15,6 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Drawer\SummedRecordKind;
-use App\Domain\Assistant\Tools\TurnTools;
 
 /*
  * Nepřehrávané výsledky v paměti nástrojů (#1663): nástroj označí výsledek `inputOnly()` a v dalším tahu je z něj jen

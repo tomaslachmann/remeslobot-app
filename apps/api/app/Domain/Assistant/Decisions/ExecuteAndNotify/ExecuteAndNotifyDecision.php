@@ -72,6 +72,7 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
             templateKey: $outcome->templateKey,
             pendingNotice: $pending,
             conversationNote: $outcome->conversationNote,
+            replaysInputOnly: $outcome->replaysInputOnly,
         );
     }
 

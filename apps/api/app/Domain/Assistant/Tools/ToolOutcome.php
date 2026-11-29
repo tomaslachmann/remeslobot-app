@@ -100,7 +100,8 @@ final readonly class ToolOutcome
         public ?string $conversationNote = null,
         /**
          * Do paměti nástrojů ({@see ToolMemory}) se uloží a v dalším tahu přehraje jen vstup volání se značkou, výsledek
-         * ne (#1663): součty peněz (mezi zprávami může přijít platba) a výsledek s podezřením z karantény. Říká to nástroj
+         * ne (#1663): součty peněz (mezi zprávami může přijít platba; dnes `get_total`). Stejně půjde označit
+         * výsledek s podezřením z karantény, až ho nějaký nástroj začne vracet (TODO(#1669)). Říká to nástroj
          * u každého výsledku zvlášť ({@see inputOnly()}); jádro se podle jména nástroje nevětví.
          */
         public bool $replaysInputOnly = false,

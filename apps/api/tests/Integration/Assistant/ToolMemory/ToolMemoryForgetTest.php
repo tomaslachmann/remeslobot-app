@@ -8,6 +8,8 @@ use App\Domain\Assistant\ToolMemory\ToolRecord;
 use App\Domain\Assistant\Tools\ForgetMemory\ForgetMemoryTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\TurnFailed;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\TimeTravel;
@@ -78,17 +80,59 @@ it('po „zapomeň“ v dalším tahu nic z paměti nástrojů o zapomenuté vě
         ->and($system)->not->toContain(FORGOTTEN_TEXT)->not->toContain('list_calendar_entries')->not->toContain(RememberTool::NAME.' ');
 });
 
-it('adresa, kterou Bára nedrží, nic nesmaže', function () {
+it('adresa, kterou Bára nedrží, paměť nástrojů smaže taky: kopie nesmí zůstat jen proto, že paměť už není', function () {
     rememberingTurn($this->scene);
 
     TimeTravel::to($this, '2026-11-09 10:04');
     $foreign = Memories::id(Memories::remember(Appointments::scene(phone: '602999888')->company, 'Cizí.'));
     // Adresa cizí firmy v promptu záměrně není: nástroj ji nesmí najít.
     BlindFake::knows($foreign, 'paměť cizí firmy, kterou Bára nedrží');
-    ToolMemories::say($this->scene, 'Zapomeň to.', Reply::withToolCall(ForgetMemoryTool::NAME, ['address' => 'memories/'.$foreign]));
+    $model = ToolMemories::say($this->scene, 'Zapomeň to.', Reply::withToolCall(ForgetMemoryTool::NAME, ['address' => 'memories/'.$foreign]));
     $names = array_map(fn (ToolRecord $r) => $r->tool_name, ToolMemories::records($this->scene->company));
 
-    expect($names)->toBe([RememberTool::NAME, 'list_calendar_entries', ForgetMemoryTool::NAME]);
+    $result = array_last($model->prompts()[1]->messages)->content[0];
+
+    expect($result->content)->toBe(ForgetMemoryTool::NOTHING_FORGOTTEN)
+        ->and($result->isError)->toBeTrue()
+        ->and($names)->toBe([ForgetMemoryTool::NAME]);
+});
+
+/** Retenční spojení, které se nepřipojí; vrátí funkci, která ho opraví. */
+function breakRetention(): Closure
+{
+    $original = config('database.connections.'.Connections::RETENTION);
+    config(['database.connections.'.Connections::RETENTION.'.host' => '127.0.0.1', 'database.connections.'.Connections::RETENTION.'.port' => 1]);
+    DB::purge(Connections::RETENTION);
+
+    return function () use ($original): void {
+        config(['database.connections.'.Connections::RETENTION => $original]);
+        DB::purge(Connections::RETENTION);
+    };
+}
+
+it('selhání mazání tah nepolkne: tah selže a po opravě spojení „zapomeň“ znovu dohoní smazání', function () {
+    rememberingTurn($this->scene);
+    TimeTravel::to($this, '2026-11-09 10:04');
+    $repair = breakRetention();
+
+    try {
+        FakeModel::swap([fn (Prompt $prompt): Reply => Reply::withToolCall(ForgetMemoryTool::NAME, ['address' => forgetAddress($prompt)])]);
+        Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Tohle zapomeň.']);
+        expect(fn () => TradesmanTurns::run($this->scene))->toThrow(TurnFailed::class);
+    } finally {
+        $repair();
+    }
+    $kept = array_map(fn (ToolRecord $r) => $r->tool_name, ToolMemories::records($this->scene->company));
+    $held = Memories::count($this->scene->company);
+
+    // Po opravě spojení obnovený tah volání provede znovu: smaže paměť nástrojů a paměť teprve teď zapomene.
+    TimeTravel::to($this, '2026-11-09 10:06');
+    FakeModel::swap([Reply::withText('Hotovo.')]);
+    TradesmanTurns::run($this->scene);
+
+    expect($kept)->toContain(RememberTool::NAME)
+        ->and($held)->toBeGreaterThan(0)
+        ->and(array_map(fn (ToolRecord $r) => $r->tool_name, ToolMemories::records($this->scene->company)))->toBe([ForgetMemoryTool::NAME]);
 });
 
 it('paměť nástrojů druhé firmy „zapomeň“ nezasáhne', function () {

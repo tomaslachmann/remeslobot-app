@@ -28,8 +28,9 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Zapomenutá věc nesmí zůstat ani v paměti nástrojů ({@see ToolMemoryErasure}, #1663): vstup `remember` nebo výsledek
  * hledání ji mohou nést, a text se nečte, proto se po zapomenutí smaže paměť nástrojů celé firmy a Bára si věci
- * dohledá znovu. Maže se i při obnoveném volání (smazání je opakovatelné, pád mezi akcí a smazáním se dohoní);
- * selhání smazání tah nepolkne, ať kopie nezůstane potichu.
+ * dohledá znovu. Maže se při každém volání, které brána pustila, i když zapomínanou paměť Bára nedrží nebo akce
+ * odmítne, a před akcí: smazání je opakovatelné, obnovené volání ho zopakuje a „zapomeň“ znovu po natrvalo
+ * selhaném mazání ho dohoní. Selhání smazání tah nepolkne, ať kopie nezůstane potichu.
  *
  * Výsledek paměť neopakuje. Obnovené volání vezme původní výsledek dřív, než paměť hledá: po
  * zapomenutí už ji Bára nedrží a adresa by nic nenašla.
@@ -80,10 +81,14 @@ final readonly class ForgetMemoryTool implements TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
+        // Při každém volání, které brána pustila (rozhodnutí orchestrátora, review #1677 L3): paměť nástrojů je kopie na pár
+        // dní, zbytečné smazání nic nestojí a jen tak se dohoní „mazání minule natrvalo selhalo a řemeslník říká zapomeň znovu“,
+        // kdy už zapomínanou paměť Bára nedrží. Je to první krok, takže ho obnovené volání zopakuje taky.
+        $this->toolMemory->company($run->turn->companyId);
         $actions = app(Actions::class);
         $earlier = $actions->completed($run->actor(), ForgetMemory::class, $run->idempotencyKey);
         if ($earlier !== null) {
-            return $this->outcome($earlier, $run);
+            return self::outcome($earlier);
         }
         $address = is_string($call->input['address'] ?? null) ? $call->input['address'] : '';
         $memoryId = CompanyContext::run($run->turn->companyId, fn (): ?string => $this->held->id($address, $run->actor()));
@@ -91,15 +96,11 @@ final readonly class ForgetMemoryTool implements TurnTool
             return ToolOutcome::error(self::NOTHING_FORGOTTEN);
         }
 
-        return $this->outcome($actions->run($run->actor(), new ForgetMemory($memoryId), $run->idempotencyKey), $run);
+        return self::outcome($actions->run($run->actor(), new ForgetMemory($memoryId), $run->idempotencyKey));
     }
 
-    private function outcome(Result $result, ToolRun $run): ToolOutcome
+    private static function outcome(Result $result): ToolOutcome
     {
-        if ($result->ok()) {
-            $this->toolMemory->company($run->turn->companyId);
-        }
-
         return ToolOutcome::fromAction($result, $result->ok() ? self::FORGOTTEN : "Nic se nezapomnělo: {$result->reason}");
     }
 }

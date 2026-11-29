@@ -28,7 +28,7 @@ use Throwable;
  * za poslední hranicí cache). Tvrdá pravidla jsou tady, ne v zásadě: stejná firma (RLS), subjekt, režim a zákazník
  * tahu, jen tahy založené před začátkem tohoto tahu. Obnovený tah kontext neskládá znovu, paměť se mu nezmění.
  *
- * Výsledek, který nástroj označil {@see ToolOutcome::inputOnly()} (součty peněz, podezření z karantény), se přehraje jen
+ * Výsledek, který nástroj označil {@see ToolOutcome::inputOnly()} (dnes součty peněz u `get_total`), se přehraje jen
  * vstupem se značkou a výsledek se vůbec neuloží. Paměť firmy maže {@see ToolMemoryErasure} („zapomeň“, #1663).
  */
 final readonly class ToolMemory

@@ -15,6 +15,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -28,6 +29,7 @@ beforeEach(function () {
     TradesmanTurns::install();
     $this->scene = Appointments::scene();
     Turns::drainEvents();
+    BlindFake::knows($this->scene->jobId, 'zakázka scény z přípravy testu; v rozhovoru ji Bára má z hledání (search_records), test ten krok vynechává');
 
     $this->turn = function (string $said, array $replies): FakeModel {
         $model = FakeModel::swap($replies);
@@ -142,6 +144,7 @@ it('neplatný vstup se nezapíše a výsledek vede Báru k opravě', function (a
 
 it('zakázku jiné firmy neukáže ani nepřijme v tahu či v akci', function () {
     $other = Appointments::scene(phone: '602999888');
+    BlindFake::knows($other->jobId, 'test chyby: id, které ve firmě není nebo model nemá odkud znát; nástroj ho má odmítnout');
     $model = ($this->turn)('Přidej náklady za cestu 2 000 Kč.', [
         ($this->call)(['job_id' => $other->jobId]),
         Reply::withText('Ke které zakázce?'),

@@ -23,9 +23,9 @@ use Illuminate\Support\Str;
  * pozná model tahu; nástroj ji přečte a zapíše jako náklad, nebo ji doloží k nákladu z věty {@see Receipts}.
  * Výsledek pro model skládá {@see ReceiptOutcomeText}.
  *
- * Nástroj je znovuvstupní: historie dalšího tahu výsledky nástrojů nenese (#1492), takže Bára `cost_id` z minula
- * nezná. Každé volání se stejným `file_id` proto vrátí aktuální stav fotky i s `cost_id` a platné další kroky;
- * nic nezdvojí a fotku podruhé nečte.
+ * `cost_id` z dřívějších tahů má Bára z paměti nástrojů (#1660); nástroj ho při zápisu ověří proti databázi. Navíc
+ * je znovuvstupní jako pojistka: každé volání se stejným `file_id` vrátí aktuální stav fotky i s `cost_id` a platné
+ * další kroky; nic nezdvojí a fotku podruhé nečte.
  *
  * Čte i nad tvrdým stropem útraty (orchestrátor 23. 11. 2026 v review #1439): čtení stojí zlomek tahu, který nad
  * stropem běží dál, a strop omezuje jen to, co jde k zákazníkům; útrata se zapisuje do `model_calls`.
@@ -36,16 +36,10 @@ final readonly class ReadReceiptTool implements TurnTool
 {
     public const string NAME = 'read_receipt';
 
-    /**
-     * TODO(#746): text pro model bez evalu; ověřený živým během v #1461 (Haiku, scény A až H v PR #1472).
-     * TODO(#1492): na námitku „ta fotka k tomu nepatří“ Bára `mode detach` někdy nezavolá hned (živě asi v polovině
-     * běhů): v historii tahu nevidí výsledek doložení, jen svou větu. Stav se opraví další zprávou; spolehlivě to
-     * vyřeší až výsledky nástrojů v historii.
-     */
+    /** TODO(#746): text pro model bez evalu; ověřený živým během v #1461 (Haiku, scény A až H v PR #1472) a v #1664. */
     private const string DESCRIPTION = 'Fotka účtenky z rozhovoru. Zavolej ho jen s file_id (a s job_id, když řemeslník řekl zakázku): fotku přečte a buď ji zapíše jako novou účtenku, '
         .'nebo ji doloží k dřívějšímu nákladu, který řemeslník řekl větou, nebo nic nezapíše, vrátí možné náklady a řekne další krok. '
         .'Stejné volání kdykoli později vrátí aktuální stav té fotky i s cost_id; fotka se podruhé nečte ani nezapíše. '
-        .'cost_id ber jen z výsledku v tomto tahu, z dřívějška ho neznáš a nevymýšlej ho. '
         .'mode attach: řemeslník řekl nebo potvrdil („jo, to je ono“), že fotka je doklad k nákladu, který už dřív zapsal; cost_id k tomu znát nemusíš, zapsaná částka se nemění. '
         .'mode new: řemeslník řekl, že je to jiný, nový nákup. '
         .'mode use_receipt_amount: fotka už u nákladu je a řemeslník výslovně řekl, že má místo zapsané částky platit částka z účtenky („vezmi to podle účtenky“); clarify_cost tohle neumí. '
@@ -56,7 +50,7 @@ final readonly class ReadReceiptTool implements TurnTool
 
     private const string JOB_DESCRIPTION = 'ID zakázky, ke které účtenka patří, jen když ji řemeslník řekl (z výsledku hledání nebo kontextu); jinak null.';
 
-    private const string COST_DESCRIPTION = 'cost_id nákladu z výsledku read_receipt nebo record_cost v tomto tahu, ke kterému fotka podle řemeslníka patří; jinak null.';
+    private const string COST_DESCRIPTION = 'cost_id nákladu z výsledku read_receipt nebo record_cost, ke kterému fotka podle řemeslníka patří; jinak null.';
 
     private const string MODE_DESCRIPTION = 'null, pokud řemeslník neřekl jedno z toho: attach = fotka je doklad k nákladu, který už zapsal; new = jiný, nový nákup; '
         .'use_receipt_amount = přepiš zapsanou částku částkou z účtenky; detach = fotka k nákladu, u kterého je, nepatří.';
@@ -65,7 +59,7 @@ final readonly class ReadReceiptTool implements TurnTool
 
     public const string NOT_FOUND = 'Tahle fotka tu není. Použij file_id fotky z rozhovoru.';
 
-    public const string NO_TARGET = 'Tenhle náklad nebo fotku tu nenajdu, nic se nezměnilo. cost_id nevymýšlej: zavolej read_receipt jen s file_id fotky z rozhovoru, vrátí její stav i s cost_id.';
+    public const string NO_TARGET = 'Tenhle náklad nebo fotku tu nenajdu, nic se nezměnilo. Zavolej read_receipt jen s file_id fotky z rozhovoru, vrátí její aktuální stav i s cost_id.';
 
     public const string INVALID_TARGET = 'Nic se nezměnilo. Pošli buď cost_id nákladu, ke kterému fotka patří, nebo mode new pro nový nákup, ne obojí.';
 

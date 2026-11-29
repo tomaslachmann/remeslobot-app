@@ -222,12 +222,29 @@ jobs:
           exit "$status"
       - if: ${{ !cancelled() }}
         run: php artisan config:clear --ansi
-      # Unit, Feature a Arch vždy celé a paralelně (#188).
-      - name: Unit, Feature, Arch
+      # Unit a Feature vždy celé a paralelně (#188). Arch běží zvlášť níž: paratest worker v něm
+      # dvakrát spadl bez spadlého testu (běhy 46071061024 a 46267350359, „Premature end of PHP process“).
+      - name: Unit, Feature
         if: ${{ !cancelled() }}
-        run: vendor/bin/pest --parallel --exclude-testsuite=Integration --log-junit=storage/junit/fast.xml
+        run: vendor/bin/pest --parallel --exclude-testsuite=Integration,Arch --log-junit=storage/junit/fast.xml
         env:
           DB_HOST: 127.0.0.1
+      # Arch ve vlastním procesu bez --parallel: nekumuluje paměť po jiných testech workeru. Měří
+      # špičku paměti a dobu (GNU time, jinak jen čas), aby bylo vidět, jestli stačí memory_limit 1G
+      # z phpunit.xml. Ten `-d` na příkazové řádce nepřebije (phpunit.xml ho nastaví za běhu), proto
+      # se tu nemění. Arch nepotřebuje databázi.
+      - name: Arch (vlastní proces, měření paměti)
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -x /usr/bin/time ]; then
+            /usr/bin/time -v vendor/bin/pest --testsuite=Arch --log-junit=storage/junit/arch.xml
+          else
+            echo "GNU time chybí, špička paměti se neměří."
+            time vendor/bin/pest --testsuite=Arch --log-junit=storage/junit/arch.xml
+          fi
+      - name: Paměť a OOM (dmesg)
+        if: failure()
+        run: (sudo -n dmesg || dmesg) 2>&1 | grep -i -E 'oom|killed process' | tail || true
       # Část Integration = vlastní server Postgresu: `pg_snapshot_xmin` čtení událostí platí pro
       # celý server, proto samostatné databáze nestačí (#188, #834). Vypnutá trvanlivost zápisu
       # nemění MVCC ani izolaci; levnější je hlavně TRUNCATE před každým testem.

@@ -23,7 +23,6 @@ use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
-use Carbon\CarbonImmutable;
 use App\Domain\Conversation\Kinds\Block\BlockKind;
 use App\Domain\Conversation\Kinds\EntryThinking;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
@@ -31,6 +30,7 @@ use App\Domain\Conversation\Stream\ConversationStream;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
+use Carbon\CarbonImmutable;
 use Closure;
 
 /**

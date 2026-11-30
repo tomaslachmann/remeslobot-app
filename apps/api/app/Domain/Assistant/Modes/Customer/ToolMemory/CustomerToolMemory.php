@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Modes\Customer\ToolMemory;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
 use App\Domain\Rooms\ReturnedAssignment;
 use App\Domain\Rooms\Room;
@@ -11,7 +12,7 @@ use Carbon\CarbonImmutable;
 /**
  * Paměť nástrojů v rozhovoru se zákazníkem (#1662, rodič #1492). Rozhodnutí zakladatele 27. 11. 2026: „Ano, s menším
  * stropem (Doporučeno)“, jen z téhož rozhovoru s týmž zákazníkem, poslední 4 zprávy; nic z rozhovoru řemeslníka ani
- * jiných zákazníků. Režim, rozhovor a zákazníka tahu hlídá jádro ({@see \App\Domain\Assistant\ToolMemory\ToolMemory}).
+ * jiných zákazníků. Režim, rozhovor a zákazníka tahu hlídá jádro ({@see ToolMemory}).
  *
  * Hranice místnosti ({@see since()}): místnost přiřazená jinam a místnost, do které se přiřazení vrátilo, mohla mít
  * v tazích zprávy cizího pisatele. Výsledky z tahů před takovou změnou se nepřehrají; raději méně paměti než cizí

@@ -42,7 +42,7 @@ it('proveď a oznam předá výsledek nástroje celý, změní jen návrh (ozná
         block: new Block('day', ['date' => '2026-11-09']), reply: new CheckedReply('Odpověď.'), endsTurn: true, reachedTradesman: 'reached',
         touched: [RecordAddress::parse('jobs/'.Str::uuid7())], template: 'šablona',
         templateClaims: [AppointmentTime::in(Timezone::fromStored('Europe/Prague'), CarbonImmutable::parse('2026-11-10 09:00'))],
-        templateKey: 'klíč', conversationNote: 'Věta do rozhovoru.',
+        templateKey: 'klíč', conversationNote: 'Věta do rozhovoru.', replaysInputOnly: true,
     );
     app()->instance('test.notified_tool', new class($outcome) implements Free, TurnTool
     {

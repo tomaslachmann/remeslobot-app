@@ -29,6 +29,9 @@ final class LookupTool implements Free, TurnTool
     /** @var list<string> texty výsledků dalších spuštění, v pořadí; po vyčerpání výchozí „Stav: vše v pořádku.“ */
     public static array $texts = [];
 
+    /** Výsledek, který se v paměti nástrojů nepřehraje, jen vstup se značkou (#1663: třeba podezření z karantény). */
+    public static bool $inputOnly = false;
+
     /** Zákazník, o kterém nástroj tvrdí, že čte jeho data ({@see person()}); `null` = žádný. */
     public static ?string $person = null;
 
@@ -77,6 +80,8 @@ final class LookupTool implements Free, TurnTool
             throw new RuntimeException('Worker spadl uprostřed nástrojů.');
         }
 
-        return new ToolOutcome(array_shift(self::$texts) ?? 'Stav: vše v pořádku.');
+        $outcome = new ToolOutcome(array_shift(self::$texts) ?? 'Stav: vše v pořádku.');
+
+        return self::$inputOnly ? $outcome->inputOnly() : $outcome;
     }
 }

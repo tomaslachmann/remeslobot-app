@@ -98,7 +98,8 @@ final readonly class GetTotalTool implements Free, TurnTool
                 return ToolOutcome::error($rejection->getMessage());
             }
 
-            return SourcedResult::of(self::NAME, [...$total->toArray(), 'phrase' => $total->phrase(), 'use' => self::USE]);
+            // Mezi zprávami může přijít platba: součet se v paměti nástrojů nepřehraje, Bára ho spočítá znovu (#1663).
+            return SourcedResult::of(self::NAME, [...$total->toArray(), 'phrase' => $total->phrase(), 'use' => self::USE])->inputOnly();
         });
     }
 

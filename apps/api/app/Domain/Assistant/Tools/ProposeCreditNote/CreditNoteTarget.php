@@ -33,7 +33,7 @@ final class CreditNoteTarget
     public const string NOT_PROPOSED = 'Dobropis se nenavrhl: ';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string NO_JOB = self::NOT_PROPOSED.'zakázku ve firmě nenajdu. Pošli job_id zakázky, jejíž fakturu dobropis opravuje.';
+    public const string NO_JOB = self::NOT_PROPOSED.'zakázku s tímhle job_id ve firmě nenajdu. Najdi ji přes search_records a pošli job_id zakázky, jejíž fakturu dobropis opravuje.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NO_INVOICE = self::NOT_PROPOSED.'zakázka nemá vystavenou fakturu, takže není co opravovat dobropisem.';

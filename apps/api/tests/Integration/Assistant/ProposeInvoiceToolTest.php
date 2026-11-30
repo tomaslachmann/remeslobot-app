@@ -29,6 +29,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -88,6 +89,9 @@ beforeEach(function () {
     $this->job = DocumentDrafts::job($company);
     $this->customer = Jobs::load($company, $this->job)->customer_person_id;
     $this->vinyl = PriceList::confirmedItem($company);
+    BlindFake::knows($this->job, 'zakázka z přípravy testu; v rozhovoru ji Bára má z hledání nebo z paměti nástrojů (ToolMemoryMoneyTest), test ten krok vynechává');
+    BlindFake::knows($this->customer, 'zákazník zakázky z přípravy testu; Bára ho má z hledání, test ten krok vynechává');
+    BlindFake::knows($this->vinyl, 'položka ceníku z přípravy testu; Bára ji má z čtení ceníku, test ten krok vynechává');
     $this->lines = [
         ['name' => 'Pokládka vinylu', 'quantity' => '20', 'unit' => null, 'unit_price' => null, 'price_list_item_id' => $this->vinyl, 'vat_code' => null],
         ['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 1200000, 'price_list_item_id' => null, 'vat_code' => null],
@@ -246,7 +250,12 @@ it('po doplnění účtu založí táž věta novou kartu bez důvodu, která st
 it('neplatná položka koncept ani kartu nezaloží a Bára dostane důvod s číslem položky', function (Closure $line, string $said) {
     Issuing::bankAccount($this->scene->company);
 
-    [[$text, $error]] = ($this->call)(['lines' => [$this->lines[1], $line($this)]]);
+    $invalid = $line($this);
+    if (is_string($invalid['price_list_item_id'] ?? null)) {
+        BlindFake::knows($invalid['price_list_item_id'], 'test chyby: id, které ve firmě není nebo model nemá odkud znát; nástroj ho má odmítnout');
+    }
+
+    [[$text, $error]] = ($this->call)(['lines' => [$this->lines[1], $invalid]]);
 
     expect($error)->toBeTrue()
         ->and($text)->toStartWith(InvoiceJob::NOT_PROPOSED.'Položka 2: ')
@@ -264,6 +273,7 @@ it('neplatná položka koncept ani kartu nezaloží a Bára dostane důvod s č�
 it('cizí firma: zakázku ani zákazníka nevidí a nic nezmění', function (Closure $input, array $said) {
     $other = Companies::create('Svoboda');
     $foreign = Jobs::create($other, People::create($other, 'Petr Dvořák', '777000222'));
+    BlindFake::knows($foreign, 'test chyby: id, které ve firmě není nebo model nemá odkud znát; nástroj ho má odmítnout');
 
     [[$text, $error]] = ($this->call)($input($foreign));
 
@@ -407,6 +417,7 @@ it('plátce: řečená sazba u položky ceníku přebije sazbu ceníku', functio
     PriceList::vatPayer($company, true);
     $item = (string) PriceList::add($company, 'Lišty', 'metre', 10000, 'standard')->data['item_id'];
     PriceList::confirm($company, $item);
+    BlindFake::knows($item, 'položka ceníku z přípravy testu; Bára ji má z čtení ceníku, test ten krok vynechává');
 
     ($this->call)(['lines' => [['name' => 'Lišty', 'quantity' => '10', 'unit' => null, 'unit_price' => null, 'price_list_item_id' => $item, 'vat_code' => 'reduced']]]);
 

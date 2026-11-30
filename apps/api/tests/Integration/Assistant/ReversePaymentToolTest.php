@@ -18,6 +18,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -42,6 +43,7 @@ beforeEach(function () {
     TradesmanTurns::install();
     $this->scene = Appointments::scene();
     $this->job = DocumentDrafts::job($this->scene->company);
+    BlindFake::knows($this->job, 'zakázka z přípravy testu; v rozhovoru ji Bára má z hledání nebo z paměti nástrojů (ToolMemoryMoneyTest), test ten krok vynechává');
     Turns::drainEvents();
 
     $this->invoice = function (int $payable): string {
@@ -144,6 +146,8 @@ it('víc plateb: Bára dostane jejich výpis a zeptá se; s payment_id vznikne k
         ->and($text)->toContain($older)->toContain($newer)->toContain('1 000 Kč')->toContain('500 Kč')
         ->and(($this->cards)())->toBe([]);
 
+    // Test čas neposouvá (TimeTravel), takže paměť nástrojů dřívější tah nepřehraje; s pamětí to hlídá ToolMemoryMoneyTest.
+    BlindFake::knows($newer, 'platba z výpisu v předchozí zprávě; přes paměť nástrojů ji fake bere v ToolMemoryMoneyTest');
     ($this->reverse)('Ta pětistovka.', ['payment_id' => $newer]);
     expect(array_map(fn (array $card) => $card['payload']['command']['input']['payment_id'], ($this->cards)()))->toBe([$newer]);
 });
@@ -190,6 +194,8 @@ it('platba jiné zakázky ani jiné firmy kartu nezaloží (review #1438 L2)', f
     CompanyActions::run($foreign, new IssueDocumentContent($foreignDocument, lumpSum: 50000));
     $foreignPayment = CompanyActions::run($foreign, new RecordManualPayment($foreignDocument, 50000), actor: Actor::tradesman($foreign->id, $foreignOwner->id))->data['payment_id'];
 
+    BlindFake::knows($otherJobPayment, 'test chyby: id, které ve firmě není nebo model nemá odkud znát; nástroj ho má odmítnout');
+    BlindFake::knows($foreignPayment, 'test chyby: id, které ve firmě není nebo model nemá odkud znát; nástroj ho má odmítnout');
     $model = ($this->reverse)('Stornuj tu platbu.', [], ['payment_id' => $otherJobPayment], ['payment_id' => $foreignPayment]);
 
     expect(($this->result)($model, 1)[1])->toBeTrue()

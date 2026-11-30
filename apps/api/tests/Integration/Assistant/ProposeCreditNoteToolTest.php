@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -73,6 +74,7 @@ beforeEach(function () {
     $this->scene = Appointments::scene();
     // Zákazník scény ze SMS nemá jméno a doklad bez jména odběratele nejde vystavit.
     $this->job = DocumentDrafts::job($this->scene->company);
+    BlindFake::knows($this->job, 'zakázka z přípravy testu; v rozhovoru ji Bára má z hledání nebo z paměti nástrojů (ToolMemoryMoneyTest), test ten krok vynechává');
     $this->issueInvoice = function (): string {
         $id = DocumentDrafts::create($this->scene->company, job: $this->job);
         GoldenDocuments::issue($this->scene->company, $id, CreditNotes::INVOICE);

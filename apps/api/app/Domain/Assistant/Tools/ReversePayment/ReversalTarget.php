@@ -15,7 +15,9 @@ use App\Domain\Documents\Totals\SpokenAmount;
 /**
  * Kterou platbu zakázky z volání `reverse_payment` stornovat (#52 část C): platné (nestornované) platby na
  * vystavených dokladech zakázky, případně jen dokladu s číslem. Jediná, nebo ta s `payment_id`; jinak se Bára
- * zeptá s výpisem plateb. Kterou platbu řemeslník myslí, pozná model; kód jen ověří, že na zakázce je.
+ * zeptá s výpisem plateb. Kterou platbu řemeslník myslí, pozná model; kód jen ověří, že na zakázce je. Výpis
+ * `WHICH` je chyba, která nese data: paměť nástrojů (#1660) ji uloží i se vstupem (`job_id`), takže v další zprávě
+ * („ta pětistovka“) Bára pošle `payment_id` i `job_id` z ní. Id z paměti je jen adresa; neplatné vrátí `GONE`.
  * Volá se v kontextu firmy tahu.
  */
 final class ReversalTarget
@@ -23,13 +25,16 @@ final class ReversalTarget
     public const string NOT_REVERSED = 'Storno se nenavrhlo: ';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string NO_JOB = self::NOT_REVERSED.'zakázku ve firmě nenajdu. Pošli job_id zakázky, ke které platba patří.';
+    public const string NO_JOB = self::NOT_REVERSED.'zakázku s tímhle job_id ve firmě nenajdu. Najdi ji přes search_records a pošli její job_id.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NONE = self::NOT_REVERSED.'na zakázce není žádná platná platba, kterou by šlo stornovat. Řekni to řemeslníkovi.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string WHICH = self::NOT_REVERSED.'platby na zakázce: %s. Zeptej se řemeslníka, kterou myslí, a pošli její payment_id.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string GONE = self::NOT_REVERSED.'platba %s mezi platnými platbami zakázky není (mohla být mezitím stornovaná, nebo patří k jiné zakázce). Platné platby na zakázce: %s. Zeptej se řemeslníka, kterou myslí, a pošli její payment_id.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string OWNER_ONLY = self::NOT_REVERSED.'platby spravuje jen vlastník firmy. Řekni, že storno udělá vlastník, a nic dalšího nezkoušej.';
@@ -53,17 +58,30 @@ final class ReversalTarget
         $unmatched = $payments === [] && is_string($number) && $number !== '';
         $payments = $unmatched ? self::active($jobId, null) : $payments;
         $wanted = $call->input['payment_id'] ?? null;
-        $chosen = array_values(array_filter($payments, fn (object $payment) => is_string($wanted) && strtolower($wanted) === $payment->id));
+        $named = is_string($wanted) && $wanted !== '';
+        $chosen = array_values(array_filter($payments, fn (object $payment) => $named && strtolower($wanted) === $payment->id));
 
         return match (true) {
             $payments === [] => ToolOutcome::error(self::NONE),
             $chosen !== [] => $chosen[0]->id,
+            // `payment_id` z paměti nebo z výpisu, která mezi platnými platbami není (#1665): aktuální výpis, nic se nehádá.
+            $named => ToolOutcome::error(sprintf(self::GONE, $wanted, self::listed($payments))),
             ! $unmatched && count($payments) === 1 && ($wanted === null || $wanted === '') => $payments[0]->id,
-            default => ToolOutcome::error(sprintf(self::WHICH, implode('; ', array_map(
-                fn (object $payment) => sprintf(self::LINE, $payment->id, SpokenAmount::of((int) $payment->amount), $payment->paid_on, $payment->number),
-                $payments,
-            )))),
+            default => ToolOutcome::error(sprintf(self::WHICH, self::listed($payments))),
         };
+    }
+
+    /**
+     * Platby jako výpis pro model: id, částka, den platby a doklad.
+     *
+     * @param  list<object{id: string, amount: int|string, paid_on: string, number: string}>  $payments
+     */
+    private static function listed(array $payments): string
+    {
+        return implode('; ', array_map(
+            fn (object $payment) => sprintf(self::LINE, $payment->id, SpokenAmount::of((int) $payment->amount), $payment->paid_on, $payment->number),
+            $payments,
+        ));
     }
 
     /**

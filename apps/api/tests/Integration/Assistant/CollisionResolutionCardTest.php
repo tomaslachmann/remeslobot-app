@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\AppProcess;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CollisionTurns;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\Turns;
@@ -90,6 +91,7 @@ it('tři zákazníci na jeden čas: karta blokuje i dvojici, ve které je její 
     $third = $c->held($c->customer(), $this->contested);
     collisionCard($this);
     [$card] = CollisionTurns::cards($this->a->company);
+    BlindFake::knows($this->second, 'test posílá schválně dvojici, kterou složka C nejmenuje: událost srážky jmenuje jen první překrytý termín (A), test hlídá, že karta blokuje i dvojici B a C');
 
     $result = CollisionTurns::resolve($this->a->company, HoldTurns::room($c), ['appointment_id' => $this->second, 'other_appointment_id' => $third, 'reason' => 'Dvořák spěchá.']);
 
@@ -262,6 +264,7 @@ it('řešení, které nejde, kartu nezaloží a model se dozví proč', function
     'chybí důvod' => [fn (object $t) => ['appointment_id' => $t->first, 'other_appointment_id' => $t->second, 'reason' => ' '], 'chybí reason'],
     'termín, který už nečeká' => [function (object $t) {
         Appointments::ok($t->a->confirm($t->a->tradesman(), $t->first));
+        BlindFake::knows($t->first, 'test chyby: domluvený termín už ve srážce není a složka ho nejmenuje; fake ho posílá schválně a nástroj ho má odmítnout');
 
         return ['appointment_id' => $t->first, 'other_appointment_id' => $t->second, 'reason' => 'Proto.'];
     }, 'už nečeká'],

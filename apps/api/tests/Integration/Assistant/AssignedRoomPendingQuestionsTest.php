@@ -19,6 +19,7 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\RoomReturnScene;
 use Tests\Support\Assistant\Turns;
@@ -147,6 +148,7 @@ it('doplnění nahradí otázku tam, kde leží: nástupce má subjekt předchů
 it('otázku mezitím vyřízenou nenahradí a model se dozví, že je vyřízená', function () {
     assignPetrToJana($this);
     expect(Proposals::answer($this->company, $this->owner->id, $this->asked->id, ['text' => 'Odvezu.'])->ok())->toBeTrue();
+    BlindFake::knows($this->asked->id, 'souběh: řemeslník otázku vyřídil dřív, než model poslal volání; vyřízená v promptu už není a nástroj ji má odmítnout');
 
     $model = assignedRoomTurn($this, [assignedReplacing($this->asked->id), Reply::withText('Dobře.'), ReplyTurns::forcedFails()]);
 
@@ -192,6 +194,7 @@ it('po vrácení přiřazení otázka zase patří jen Petrovi', function () {
     assignPetrToJana($this);
     RoomReturnScene::undo($this);
     RoomReturnScene::turnJobs($this);
+    BlindFake::knows($this->asked->id, 'test chyby: po vrácení přiřazení Petrova otázka do Janina promptu nepatří (test to hlídá); fake ji posílá schválně a nástroj ji má odmítnout');
 
     $jana = assignedRoomTurn($this, [assignedReplacing($this->asked->id), assignedWaitingOn($this->asked->id), Reply::withText('Dobře.'), ReplyTurns::forcedFails()]);
     expect($jana->prompts()[0]->system)->not->toContain($this->asked->id, 'Odvezeš starý kotel?')
@@ -469,6 +472,7 @@ it('pojistka #226: obnovená otázka si nese klíč, Petr ji po vrácení nezopa
 it('otázku cizí firmy tah nad přiřazenou místností nevidí ani se na ni nenaváže', function () {
     $foreign = Companies::create('Jiná firma');
     $theirs = Proposals::id(Proposals::raise($foreign, 'question', ['kind' => 'text', 'text' => 'Otázka z jiné firmy'], Proposals::room($foreign)));
+    BlindFake::knows($theirs, 'test chyby: otázka cizí firmy, kterou model nemá odkud znát; fake ji posílá schválně a nástroj ji má odmítnout');
     assignPetrToJana($this);
 
     $model = assignedRoomTurn($this, [assignedReplacing($theirs), assignedWaitingOn($theirs), Reply::withText('Dobře.'), ReplyTurns::forcedFails()]);

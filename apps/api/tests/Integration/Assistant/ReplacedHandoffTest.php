@@ -19,6 +19,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\FollowUpTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -146,6 +147,7 @@ it('řemeslník odpovídá v rozhovoru na nahrazené předání: Bára mu řekne
     replacedHandoffTurn($company, $room, 'Jsem u vás už potřetí.', [replacedHandoffReplace($handoff), Reply::withText('Doplnila jsem to.'), ReplyTurns::forcedFails()]);
     [, $successor] = replacedHandoffQuestions($company);
 
+    BlindFake::knows($handoff, 'zastaralé id: Bára předání viděla mezi čekajícími v dřívějším tahu (test ho vynechává), mezitím ho tah zákazníka nahradil a v promptu už není; nástroj má říct, co se s ním stalo');
     $model = TradesmanTurns::ask($this->scene, 'Dej mu tu slevu 10 %.', [
         Reply::withToolCall(CloseHandoffTool::NAME, ['proposal_id' => $handoff, 'said' => 'Dej mu tu slevu 10 %.', 'tell_customer' => true], id: 'call_close'),
         Reply::withText('Zákazník to mezitím upřesnil.'),
@@ -163,6 +165,7 @@ it('na nahrazené předání, jehož nástupce je vyřízený, dostane Bára jen
     [, $successor] = replacedHandoffQuestions($company);
     expect(Proposals::answer($company, $this->scene->workerId, $successor->id, ['text' => 'Dám.'])->ok())->toBeTrue();
 
+    BlindFake::knows($handoff, 'zastaralé id: Bára předání viděla mezi čekajícími v dřívějším tahu (test ho vynechává), mezitím ho tah zákazníka nahradil a v promptu už není; nástroj má říct, co se s ním stalo');
     $model = TradesmanTurns::ask($this->scene, 'Dej mu tu slevu.', [
         Reply::withToolCall(CloseHandoffTool::NAME, ['proposal_id' => $handoff, 'said' => 'Dej mu tu slevu.', 'tell_customer' => true], id: 'call_close'),
         Reply::withText('Už je to vyřízené.'),

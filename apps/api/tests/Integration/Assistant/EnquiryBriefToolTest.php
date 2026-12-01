@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -84,6 +85,7 @@ it('zákazník: zápis jde akcí k otevřené zakázce zákazníka místnosti a 
 it('zákazník: zakázka jiného zákazníka brána odmítne a zápis nevznikne', function () {
     $scene = $this->scene;
     $other = $scene->otherCustomer();
+    BlindFake::knows($other->jobId, 'test chyby: zakázka jiného zákazníka, kterou model v místnosti nevidí; fake ji posílá schválně a brána ji má odmítnout');
 
     $model = briefTurn($scene, [briefCall($other->jobId), Reply::withText('Vyřídím.')]);
 
@@ -95,7 +97,10 @@ it('zákazník: zakázka jiného zákazníka brána odmítne a zápis nevznikne'
 it('zákazník: neznámá nebo uzavřená zakázka není mezi otevřenými a zápis nevznikne', function (Closure $job) {
     $scene = $this->scene;
 
-    $model = briefTurn($scene, [briefCall($job($scene)), Reply::withText('Vyřídím.')]);
+    $jobId = $job($scene);
+    BlindFake::knows($jobId, 'test chyby: neznámá nebo uzavřená zakázka mezi otevřenými v promptu není; fake ji posílá schválně a nástroj ji má odmítnout');
+
+    $model = briefTurn($scene, [briefCall($jobId), Reply::withText('Vyřídím.')]);
 
     expect(ReplyTurns::results($model)[0][0])->toStartWith(UpdateEnquiryBriefTool::NOT_OPEN)
         ->and(CompanyContext::run($scene->company->id, fn () => EnquiryBrief::query()->count()))->toBe(0);

@@ -28,6 +28,7 @@ use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
+use App\Domain\Assistant\UnfinishedReply;
 use App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch;
 use App\Domain\Drawer\Searches\DrawerSearch;
 use App\Domain\Memories\MemoryAudience;
@@ -222,11 +223,15 @@ final readonly class DrawerSearchMode implements TurnMode
      * Závěrečný text je odpověď: věta bez záznamů. Když Bára nenapsala nic, dostane řemeslník větu,
      * ať to zkusí jinak. Tah, který ukončil nástroj, závěrečný text nemá: co Bára napsala před voláním,
      * je stav, ne odpověď. Po podané odpovědi už zápis nic nezmění; když jí pokusy na odpověď došly,
-     * nebo tah text nesmí uložit ({@see unchecked()}), dostane řemeslník větu, ať to zkusí jinak.
+     * nebo tah text nesmí uložit ({@see unchecked()}), dostane řemeslník větu, ať to zkusí jinak. Useknutá věta odpovědí
+     * není: jde Báře zpět, po stropu záloha a tatáž věta ({@see UnfinishedReply}, #1712).
      */
     public function finish(TurnEnd $end): TurnFinish
     {
         $turn = $end->turn;
+        if (($unfinished = UnfinishedReply::of($end->reply)) !== null) {
+            return $unfinished;
+        }
         $sentence = $end->reply->toolCalls() === [] && ! $this->unchecked($turn) ? trim($end->reply->text()) : '';
         $this->advance($turn, $sentence === '' ? AdvanceDrawerSearch::failed($turn->lastInput(), $turn->id) : AdvanceDrawerSearch::answered($turn->lastInput(), $turn->id, $sentence));
 

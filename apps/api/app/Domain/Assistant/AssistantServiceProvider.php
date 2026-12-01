@@ -35,6 +35,7 @@ use App\Domain\Assistant\Fallbacks\ToolLimit\ToolLimitFallback;
 use App\Domain\Assistant\Fallbacks\TurnBudget\TurnBudgetFallback;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Fallbacks\TurnFallbacks;
+use App\Domain\Assistant\Fallbacks\UnfinishedReply\UnfinishedReplyFallback;
 use App\Domain\Assistant\Fallbacks\UnrecoverableRecord\UnrecoverableRecordFallback;
 use App\Domain\Assistant\FollowUp\LeftWaiting\CustomerLeftWaiting;
 use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
@@ -188,6 +189,7 @@ final class AssistantServiceProvider extends ServiceProvider
             ToolLimitFallback::class, NoCustomerReplyFallback::class, NoDecisionFallback::class, UnrecoverableRecordFallback::class,
             RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class, NotStartedFallback::class, RetryLimitFallback::class,
             DailyTurnCapFallback::class, OverDailyTurnCapFallback::class, ReducedModeFallback::class, OverReducedModeFallback::class, TurnBudgetFallback::class,
+            UnfinishedReplyFallback::class,
         ], self::FALLBACKS);
         // Úsporný režim první: posílá zákazníkovi nejvýš jedno potvrzení za den, denní strop by nad ním přidal šablonu předání.
         $this->app->tag([ReducedModeSkip::class, DailyTurnCap::class], self::SKIPS);

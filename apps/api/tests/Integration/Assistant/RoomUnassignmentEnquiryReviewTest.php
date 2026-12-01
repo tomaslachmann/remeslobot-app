@@ -39,6 +39,7 @@ use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\AppProcess;
 use Tests\Support\Assistant\AddressTurns;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CountingGate;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\RecordingDecision;
@@ -134,6 +135,7 @@ it('případ 1 a 2: poptávka ze smíšeného tahu zůstane Janě, řemeslník d
         ->and($cards[0]->payload['text'])->toBe('Tahle poptávka vznikla ze zprávy jiného člověka, zkontroluj: Výměna kotle');
 
     expect(reviewVisible($this))->toBe([]);
+    BlindFake::knows($jobs[0]['id'], 'poptávka ke kontrole je Báře do rozhodnutí skrytá: test její id posílá schválně, aby ověřil, že ji detail nevydá');
     $status = reviewRead($this, JobDetailsTool::NAME, ['job_id' => $jobs[0]['id']]);
     expect($status->isError)->toBeTrue()
         ->and($status->text)->toBe(JobDetailsTool::NOT_FOUND);
@@ -210,6 +212,7 @@ it('případ 2: uložení adresy s job_id poptávky ke kontrole adresu neuloží
     [$held] = reviewJobs($this);
 
     Rooms::sms($this->company, '+420731000111', 'Adresa je Dlouhá 12, Kolín.');
+    BlindFake::knows($held['id'], 'poptávka ke kontrole je Báře do rozhodnutí skrytá: test její id posílá schválně, aby ověřil, že adresu neuloží');
     [$outcome] = AddressTurns::turn($this->company, $this->jana->roomId, ['address' => AddressTurns::TEXT, 'job_id' => $held['id']]);
 
     expect($outcome->text)->toBe(EnquiryOfTurn::NOT_OPEN_JOB)

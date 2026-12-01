@@ -43,7 +43,7 @@ final readonly class VisitsTool implements Free, TurnTool
 
     private const string DESCRIPTION = 'Kdy byl řemeslník u zákazníka: jeho domluvené termíny u něj, které už proběhly, od nejnovějšího. '
         .'Řemeslník je uvidí jako blok návštěv. Pošli jméno zákazníka v 1. pádě (Malý, ne Malého). '
-        .'Když se jménem shoduje víc lidí, zeptej se řemeslníka, kterého myslí, a pak pošli jeho person_id.';
+        .'Když se jménem shoduje víc lidí, zeptej se řemeslníka, kterého myslí, a pak pošli jeho person_id; ID z výsledku dřívějšího tahu použij rovnou, bez nového hledání podle jména.';
 
     public function name(): string
     {
@@ -78,7 +78,7 @@ final readonly class VisitsTool implements Free, TurnTool
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         return CompanyContext::run($run->turn->companyId, function () use ($call, $run): ToolOutcome {
-            $person = PersonTargets::single(self::NAME, PersonTargets::of($call, self::LIMIT), self::ASK_NOBODY);
+            $person = PersonTargets::single(self::NAME, PersonTargets::of($call, self::LIMIT), self::ASK_NOBODY, $call);
 
             if ($person instanceof ToolOutcome) {
                 return $person;

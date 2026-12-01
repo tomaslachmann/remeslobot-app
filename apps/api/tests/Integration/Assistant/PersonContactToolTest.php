@@ -1,8 +1,8 @@
 <?php
 
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
+use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\CreatePerson;
@@ -12,6 +12,7 @@ use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\CleanDatabase;
@@ -38,6 +39,9 @@ beforeEach(fn () => TradesmanTurns::install());
  */
 function contactCall(Appointments $scene, array $input): array
 {
+    if (is_string($input['person_id'] ?? null)) {
+        BlindFake::knows($input['person_id'], 'person_id z výsledku s kandidáty z dřívějšího tahu; tu zprávu test vynechává, z paměti ho bere ToolMemoryPeopleTest');
+    }
     $model = TradesmanTurns::ask($scene, 'Jaký má telefon?', [Reply::withToolCall(PersonContactTool::NAME, $input, id: 'call_contact'), Reply::withText('Tady je.')]);
     $result = array_last($model->prompts()[1]->messages)->content[0];
     $cut = strpos($result->content, "\n\nV tomto tahu");
@@ -133,25 +137,24 @@ it('„ukaž všechny“: bez jména nevydá nikoho a řekne Báře, ať se zept
         ->and($result['text'])->not->toContain('+420');
 });
 
-it('person_id bez jména je chyba vstupu: model volání opraví', function () {
+it('person_id bez jména stačí: je to adresa z výsledku, nové hledání podle jména netřeba', function () {
     $scene = Appointments::scene();
     $jana = People::create($scene->company, 'Jana Nováková', '+420777555444');
 
     $result = contactCall($scene, ['person_id' => $jana]);
 
-    expect($result['error'])->toBeTrue()
-        ->and($result['text'])->toStartWith(ToolInputStep::INVALID_INPUT);
+    expect($result['error'])->toBeFalse()
+        ->and(contactBody($result)['name'])->toBe('Jana Nováková');
 });
 
-it('person_id, které není UUID, nikoho nenajde a není to chyba', function () {
+it('person_id, které není UUID, nikoho neurčuje: chyba jmenuje čtecí nástroj, tah pokračuje', function () {
     $scene = Appointments::scene();
     People::create($scene->company, 'Jana Nováková', '+420777555444');
 
     $result = contactCall($scene, ['name' => 'Jana Nováková', 'person_id' => 'neni-uuid']);
 
-    expect($result['error'])->toBeFalse()
-        ->and($result['text'])->toContain('Nikoho takového')
-        ->and($result['text'])->toBe('Nikoho takového mezi lidmi firmy nemáš. Zeptej se řemeslníka, jak se jmenuje.');
+    expect($result['error'])->toBeTrue()
+        ->and($result['text'])->toContain(SearchRecordsTool::NAME)->not->toContain('+420');
 });
 
 it('prázdné jméno s platným person_id vrátí kontakt', function () {
@@ -180,9 +183,8 @@ it('člověk jiné firmy: nenajde ho jméno ani person_id', function () {
     foreach ([['name' => 'Jana Nováková'], ['name' => 'Jana Nováková', 'person_id' => $foreign]] as $input) {
         $result = contactCall($scene, $input);
 
-        expect($result['error'])->toBeFalse()
-            ->and($result['text'])->toContain('Nikoho takového')
-            ->and($result['text'])->not->toContain('777');
+        expect($result['text'])->not->toContain('777')
+            ->and($result['text'])->toContain(isset($input['person_id']) ? SearchRecordsTool::NAME : 'Nikoho takového');
     }
 });
 

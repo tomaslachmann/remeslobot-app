@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\People\Merge\PersonMerge;
@@ -18,9 +19,13 @@ use Illuminate\Support\Str;
  */
 final class PersonTargets
 {
-    /** Schéma vstupu nástroje, který čte o člověku podle jména. */
-    public const string INPUT_SCHEMA = '{"type":"object","properties":{"name":{"type":"string","maxLength":120,"description":"Jméno člověka v 1. pádě."},'
-        .'"person_id":{"type":"string","description":"ID člověka z předchozího výsledku, když se jménem shodovalo víc lidí."}},"required":["name"]}';
+    /** Schéma vstupu nástroje, který čte o člověku: podle jména, nebo podle `person_id` z výsledku (i z dřívějšího tahu). */
+    public const string INPUT_SCHEMA = '{"type":"object","properties":{"name":{"type":"string","maxLength":120,"description":"Jméno člověka v 1. pádě. S person_id ho nepotřebuješ."},'
+        .'"person_id":{"type":"string","description":"ID člověka z výsledku, tohoto tahu i dřívějšího, nebo adresa people/…; stačí samotné, bez nového hledání."}}}';
+
+    /** Pro model, když `person_id` z dřívějška nikoho ve firmě neurčuje; jmenuje čtecí nástroj, ze kterého se ID bere. */
+    private const string UNKNOWN_ID = 'Takový člověk už mezi lidmi firmy není, nebo to ID nepochází z výsledku nástroje. Nic se neudělalo. '
+        .'Najdi ho znovu přes %s (jméno do query, kinds people) a ID vezmi z řádku výsledku.';
 
     /** První věta pro model, když jménu nikdo neodpovídá; na co se řemeslníka zeptat, se podle nástroje liší. */
     public const string NO_MATCH = 'Nikoho takového mezi lidmi firmy nemáš.';
@@ -92,6 +97,15 @@ final class PersonTargets
     }
 
     /**
+     * Chyba pro model, když volání nese `person_id`, které nikoho ve firmě neurčuje (člověk mezi tahy zanikl, nebo ID
+     * model vymyslel): jmenuje čtecí nástroj, kterým ho najde, a tah pokračuje. `null`, když volání `person_id` nemá.
+     */
+    public static function unknownId(ToolCall $call): ?ToolOutcome
+    {
+        return self::personId($call) === null ? null : ToolOutcome::error(sprintf(self::UNKNOWN_ID, SearchRecordsTool::NAME));
+    }
+
+    /**
      * Adresy lidí, kterých se výsledek nástroje týká ({@see ToolOutcome::touching()}).
      *
      * @param  list<Person>  $people
@@ -114,14 +128,15 @@ final class PersonTargets
 
     /**
      * Jediný člověk z `$people`, jinak výsledek pro model: nikdo takový není (`$ask` je věta, na co se
-     * řemeslníka zeptat), nebo kandidáti, ze kterých se doptá.
+     * řemeslníka zeptat; nese-li `$call` `person_id`, který nikoho neurčuje, je to {@see self::unknownId()}),
+     * nebo kandidáti, ze kterých se doptá.
      *
      * @param  list<Person>  $people
      */
-    public static function single(string $tool, array $people, string $ask): Person|ToolOutcome
+    public static function single(string $tool, array $people, string $ask, ?ToolCall $call = null): Person|ToolOutcome
     {
         return match (count($people)) {
-            0 => new ToolOutcome(self::NO_MATCH.' '.$ask),
+            0 => ($call === null ? null : self::unknownId($call)) ?? new ToolOutcome(self::NO_MATCH.' '.$ask),
             1 => $people[0],
             default => self::candidates($tool, $people),
         };

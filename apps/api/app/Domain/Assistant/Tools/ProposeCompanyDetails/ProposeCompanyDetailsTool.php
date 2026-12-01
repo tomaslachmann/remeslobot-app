@@ -108,7 +108,6 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
      */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        // TODO(#1696): výsledek ponese i text karty (údaje firmy z registru skládá kód), `cardInResult: true`.
         return $this->cards->raise($call, $run, function () use ($call, $run): Deferral|ToolOutcome {
             $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
             try {
@@ -120,7 +119,7 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
             }
 
             return new Deferral($subject, (string) $this->command->text($input), new CommandCall(SetCompanyDetailsCommand::NAME, $input));
-        }, self::FAILED, self::REPLACING);
+        }, self::FAILED, self::REPLACING, cardInResult: true);
     }
 
     /**

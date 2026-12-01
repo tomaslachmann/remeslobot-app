@@ -18,6 +18,7 @@ use App\Support\Tenancy\Connections;
 use App\Support\Time\TimeRange;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\CardInResults;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -82,7 +83,7 @@ it('firma bez nastavení: karta s týdnem, po souhlasu je doba zapsaná a Bára 
     $result = ($this->tell)($input);
     [$card] = ($this->cards)();
 
-    expect($result)->toBe([ProposeDecision::PENDING, false])
+    expect($result)->toBe([CardInResults::said($card['payload']['text']), false])
         ->and($card['payload']['text'])->toBe('Nastavit pracovní dobu firmy? po–pá 07:00–16:00.')
         ->and($card['payload']['command']['type'])->toBe(SetCompanyWorkingHoursCommand::NAME)
         ->and($card['payload']['command']['input']['expected_version'])->toBeNull()
@@ -100,7 +101,7 @@ it('firma bez nastavení: karta s týdnem, po souhlasu je doba zapsaná a Bára 
 it('v pátek jen do dvanácti: karta mění jen pátek', function () {
     $result = ($this->tell)(($this->days)([[5, ['08:00', '12:00']]]), 'V pátek jen do dvanácti.');
 
-    expect($result)->toBe([ProposeDecision::PENDING, false])
+    expect($result)->toBe([CardInResults::said(($this->cards)()[0]['payload']['text']), false])
         ->and(($this->cards)()[0]['payload']['text'])->toBe('Nastavit pracovní dobu firmy? po–čt 08:00–16:00, pá 08:00–12:00.');
 
     ($this->answer)('approve');
@@ -127,7 +128,7 @@ it('vadný vstup kartu nezaloží a model ví proč', function (array $input, st
 it('vlastní doba: karta jeho doby, po souhlasu ji má jen on a firemní zůstane', function () {
     $input = [...($this->days)([[1, ['06:00', '14:00']]]), 'scope' => 'me'];
 
-    expect(($this->tell)($input, 'Já mám v pondělí od šesti do dvou.'))->toBe([ProposeDecision::PENDING, false])
+    expect(($this->tell)($input, 'Já mám v pondělí od šesti do dvou.'))->toBe([CardInResults::said(($this->cards)()[0]['payload']['text']), false])
         ->and(($this->cards)()[0]['payload']['text'])->toBe('Nastavit tvou vlastní pracovní dobu, firemní nahradí? po 06:00–14:00, út–pá 08:00–16:00.');
 
     ($this->answer)('approve');
@@ -184,7 +185,7 @@ it('druhá věta starou kartu nahradí a nová nese obě změny', function () {
     $result = ($this->tell)(($this->days)([[6, ['08:00', '12:00']]]), 'V sobotu dopoledne taky.');
     ($this->answer)('approve', 1);
 
-    expect($result)->toBe([ProposeDecision::PENDING.' '.CommandCards::REPLACED, false])
+    expect($result)->toBe([CardInResults::said(($this->cards)()[1]['payload']['text'], ProposeDecision::PENDING.' '.CommandCards::REPLACED), false])
         ->and(array_column(($this->cards)(), 'outcome'))->toBe(['withdrawn', 'approved'])
         ->and(($this->settings)()->working_hours[5])->toBe([['08:00', '12:00']])
         ->and(($this->settings)()->working_hours[6])->toBe([['08:00', '12:00']]);
@@ -235,4 +236,14 @@ it('návrh, který vrací dobu na platný stav, čekající kartu stáhne a řek
     expect($result[1])->toBeFalse()
         ->and($result[0])->toStartWith('Pracovní doba už je zapsaná přesně takhle, není co měnit. Čekající kartu s jinou dobou jsem stáhla')
         ->and(array_column(($this->cards)(), 'outcome'))->toBe(['withdrawn']);
+});
+
+it('stejná doba podruhé druhou kartu nezaloží a výsledek nese text té první (#1696)', function () {
+    ($this->tell)(($this->days)([[5, ['08:00', '12:00']]]));
+
+    $again = ($this->tell)(($this->days)([[5, ['08:00', '12:00']]]), 'V pátek jen do dvanácti, říkám.');
+    $cards = ($this->cards)();
+
+    expect($cards)->toHaveCount(1)
+        ->and($again)->toBe([CardInResults::said($cards[0]['payload']['text']), false]);
 });

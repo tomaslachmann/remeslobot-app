@@ -62,6 +62,16 @@ final class Memories
     }
 
     /**
+     * Paměti firmy, jak jsou v databázi, od nejstarší.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function all(Company $company): array
+    {
+        return CompanyContext::run($company->id, fn () => DB::table('memories')->orderBy('id')->get()->map(fn (object $row) => (array) $row)->all());
+    }
+
+    /**
      * Surový řádek paměti pro zápis mimo akci paměti (testy databázových pojistek).
      *
      * @param  array<string, mixed>  $columns

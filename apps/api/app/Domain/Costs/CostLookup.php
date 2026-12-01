@@ -45,7 +45,7 @@ final class CostLookup
     }
 
     /**
-     * Náklady z věty bez dokladu, ke kterým může účtenka patřit. U známé zakázky všechny její, i s jinou částkou.
+     * Náklady z věty bez dokladu, ke kterým může účtenka patřit; zrušený mezi nimi není (#1544). U známé zakázky všechny její, i s jinou částkou.
      * Bez zakázky (režie) nedoložené režijní náklady, náklady se stejnou částkou a měnou a náklady z předchozí
      * zprávy. S `$wide` (zakázku čtení nepoznalo) všechny nedoložené náklady firmy.
      *
@@ -57,7 +57,7 @@ final class CostLookup
             throw new LogicException('Náklady čte jen vlastník firmy.');
         }
         $query = DB::table('costs')->leftJoin('jobs', 'jobs.id', '=', 'costs.job_id')
-            ->where('costs.origin', CostOrigin::Spoken->value)->whereNull('costs.file_id')
+            ->where('costs.origin', CostOrigin::Spoken->value)->whereNull('costs.file_id')->whereNull('costs.cancelled_at')
             ->whereNotNull('costs.total')->whereNotNull('costs.currency');
         if ($jobId !== null) {
             $query->where('costs.job_id', $jobId);
@@ -120,16 +120,20 @@ final class CostLookup
     }
 
     /**
+     * Nezrušený náklad z věty: k zrušenému se fotka nedokládá ani podle ní nemění částka (#1544). Jen odpojení doklad
+     * ze zrušeného nákladu vezme (`$cancelled`), aby šel doložit k platnému, třeba když byl náklad zapsaný dvakrát.
+     *
      * @return array{file_id: ?string, job_id: ?string, total: int, currency: string}
      *
      * @throws ModelNotFoundException
      */
-    public static function spoken(Actor $actor, string $costId, bool $lock = false): array
+    public static function spoken(Actor $actor, string $costId, bool $lock = false, bool $cancelled = false): array
     {
         if (! CompanyRoles::ownerActs($actor) || ! Str::isUuid($costId)) {
             throw new ModelNotFoundException('Náklad nebyl nalezen.');
         }
         $query = DB::table('costs')->where('id', $costId)->where('origin', CostOrigin::Spoken->value);
+        $query = $cancelled ? $query : $query->whereNull('cancelled_at');
         $row = ($lock ? $query->lockForUpdate() : $query)->first(['file_id', 'job_id', 'total', 'currency']);
         if ($row === null || ! is_int($row->total) || ! is_string($row->currency)) {
             throw new ModelNotFoundException('Náklad nebyl nalezen.');
@@ -159,5 +163,38 @@ final class CostLookup
             'currency' => $string('currency'), 'vat_amount' => $int('vat_amount'), 'job_id' => $string('job_id'),
             'unclear' => array_values(array_filter((array) json_decode(is_string($row->unclear_fields) ? $row->unclear_fields : '[]', true), is_string(...))),
         ];
+    }
+
+    /** Je náklad `$costId` zrušený (#1544)? Neznámý náklad zrušený není. */
+    public static function cancelled(Actor $actor, string $costId): bool
+    {
+        if (! CompanyRoles::ownerActs($actor)) {
+            throw new LogicException('Náklady čte jen vlastník firmy.');
+        }
+
+        return DB::table('costs')->where('id', $costId)->whereNotNull('cancelled_at')->exists();
+    }
+
+    /**
+     * Náklad `$costId` pod zámkem řádku pro zrušení nebo obnovení (#1544): jestli je zrušený a co o něm nese událost
+     * (bez dodavatele, popisu a data, ADR 0040).
+     *
+     * @return array{cancelled: bool, event: array{origin: string, job_id: ?string, file_id: ?string, total: ?int, currency: ?string}}
+     *
+     * @throws ModelNotFoundException cizí nebo neexistující náklad
+     */
+    public static function forCancellation(Actor $actor, string $costId): array
+    {
+        if (! CompanyRoles::ownerActs($actor) || ! Str::isUuid($costId)) {
+            throw new ModelNotFoundException('Náklad nebyl nalezen.');
+        }
+        $row = DB::table('costs')->where('id', $costId)->lockForUpdate()->first(['origin', 'job_id', 'file_id', 'total', 'currency', 'cancelled_at'])
+            ?? throw new ModelNotFoundException('Náklad nebyl nalezen.');
+        $string = fn (string $key): ?string => is_string($row->{$key}) ? $row->{$key} : null;
+
+        return ['cancelled' => $row->cancelled_at !== null, 'event' => [
+            'origin' => (string) $string('origin'), 'job_id' => $string('job_id'), 'file_id' => $string('file_id'),
+            'total' => is_int($row->total) ? $row->total : null, 'currency' => ($currency = $string('currency')) === null ? null : strtolower($currency),
+        ]];
     }
 }

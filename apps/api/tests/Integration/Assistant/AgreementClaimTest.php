@@ -13,6 +13,7 @@ use App\Domain\Rules\Kinds\Free\FreeKind;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -80,6 +81,7 @@ it('dohoda, která pro zákazníka neplatí, oporu nedá: chyba bez kontrolního
     $company = Companies::create('Hájek podlahy');
     [$room, $customer] = agreementRoom($company);
     $id = $agreement($company, $customer);
+    BlindFake::knows($id, 'test chyby: dohoda, která pro zákazníka neplatí (jiného zákazníka, nahrazená, jiné firmy, vymyšlená), v promptu není; fake ji posílá schválně');
     $model = FakeModel::swap([
         ReplyTurns::call('Malování nedělá.', [['kind' => 'agreement', 'agreement_id' => $id]]),
         ReplyTurns::call('Zeptám se pana Hájka.', [], 'call_second'),

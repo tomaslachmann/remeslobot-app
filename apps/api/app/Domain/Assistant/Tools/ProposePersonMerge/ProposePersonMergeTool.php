@@ -9,6 +9,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\PersonTargets;
@@ -95,8 +96,7 @@ final readonly class ProposePersonMergeTool implements TurnTool
      */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        // TODO(#1696): výsledek ponese i text karty (kdo se slučuje s kým skládá kód), `cardInResult: true`.
-        return $this->cards->raise($call, $run, fn (): Deferral|ToolOutcome => $this->card($call, $run), self::FAILED);
+        return $this->cards->raise($call, $run, fn (): Deferral|ToolOutcome => $this->card($call, $run), self::FAILED, cardInResult: true);
     }
 
     /** Karta z ověřeného vstupu, ve firmě tahu; text karty je příkazu. */
@@ -118,8 +118,10 @@ final readonly class ProposePersonMergeTool implements TurnTool
         // „nešlo to“, i když sloučení proběhlo (jako čekající návrh přiřazení, #478). Souběh karet dvou členů skončí
         // u druhé „nešlo to“.
         $pair = array_values($input);
-        if (CommandCards::pending($subject, MergePersonsCommand::NAME, ['from_person_id' => $pair, 'into_person_id' => $pair])->isNotEmpty()) {
-            return new ToolOutcome(ProposeDecision::PENDING);
+        $waiting = CommandCards::pending($subject, MergePersonsCommand::NAME, ['from_person_id' => $pair, 'into_person_id' => $pair])->first();
+        if ($waiting !== null) {
+            // Výsledek nese text té čekající karty, i když ji Bára poslala obráceně (#1696).
+            return CardInResult::waiting(new ToolOutcome(ProposeDecision::PENDING), $waiting);
         }
 
         return new Deferral($subject, (string) $this->command->text($input), new CommandCall(MergePersonsCommand::NAME, $input));

@@ -24,6 +24,7 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\CardInResults;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -115,7 +116,7 @@ it('účet z věty: karta s podpisem, číslem a IBAN; nic se nezapíše, ani s 
     $result = ($this->propose)(['account_number' => '2000145399 / 0800', 'make_default' => null]);
     [$card] = ($this->cards)();
 
-    expect($result)->toBe([ProposeDecision::PENDING, false])
+    expect($result)->toBe([CardInResults::said($card['payload']['text']), false])
         ->and($card['payload']['text'])->toBe('Přidat účet 2000145399/0800 (IBAN CZ79 0800 0000 0020 0014 5399) jako výchozí? Zákazníci na něj budou platit na dalších dokladech.')
         ->and($card['payload']['command']['input'])->toMatchArray(['account_number' => FIRST_ACCOUNT, 'make_default' => true])
         ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where('id', $card['id'])->value('requires_signature')))->toBeTrue()
@@ -163,7 +164,7 @@ it('řečený český IBAN dá kartu s číslem i IBAN, cizí IBAN kartu nezalo�
     [$card] = ($this->cards)();
     $foreign = ($this->propose)(['account_number' => 'DE89 3704 0044 0532 0130 00']);
 
-    expect($czech)->toBe([ProposeDecision::PENDING, false])
+    expect($czech)->toBe([CardInResults::said($card['payload']['text']), false])
         ->and($card['payload']['text'])->toBe('Přidat účet 2000145399/0800 (IBAN CZ79 0800 0000 0020 0014 5399) jako výchozí? Zákazníci na něj budou platit na dalších dokladech.')
         ->and($card['payload']['command']['input']['account_number'])->toBe(FIRST_ACCOUNT)
         ->and($foreign[1])->toBeTrue()
@@ -189,7 +190,7 @@ it('účet, který firma má: bez výchozího Bára nabídne výchozí, s ním k
     ($this->approve)();
 
     expect($offer)->toBe([ProposeBankAccountTool::NOT_PROPOSED.ProposeBankAccountTool::EXISTS, true])
-        ->and($proposed)->toBe([ProposeDecision::PENDING, false])
+        ->and($proposed)->toBe([CardInResults::said($card['payload']['text']), false])
         ->and($signed)->toBeTrue()
         ->and($card['payload']['text'])->toBe('Nastavit účet 2000145399/0800 (IBAN CZ79 0800 0000 0020 0014 5399) jako výchozí? Zákazníci na něj budou platit na dalších dokladech místo na 123/0600.')
         ->and(($this->accounts)())->toBe([[FIRST_ACCOUNT, FIRST_IBAN, true], [SECOND_ACCOUNT, SECOND_IBAN, false]]);
@@ -229,7 +230,8 @@ it('dva účty po sobě: druhá karta nahradí první a Bára ví, na který se 
 
     $result = ($this->propose)(['account_number' => FIRST_ACCOUNT]);
 
-    expect($result)->toBe([ProposeDecision::PENDING.' '.CommandCards::REPLACED.' '.sprintf(ProposeBankAccountTool::REPLACED_ACCOUNT, FIRST_ACCOUNT, SECOND_ACCOUNT), false])
+    // Text nové karty (jen první účet), pak věta o stažené kartě druhého účtu.
+    expect($result)->toBe([CardInResults::said(($this->cards)()[1]['payload']['text'], ProposeDecision::PENDING.' '.CommandCards::REPLACED).' '.sprintf(ProposeBankAccountTool::REPLACED_ACCOUNT, FIRST_ACCOUNT, SECOND_ACCOUNT), false])
         ->and(array_map(fn (array $card) => [$card['payload']['command']['input']['account_number'], $card['outcome']], ($this->cards)()))
         ->toBe([[SECOND_ACCOUNT, SettlementOutcome::Withdrawn->value], [FIRST_ACCOUNT, null]]);
 });
@@ -286,4 +288,14 @@ it('číslo účtu Bára do paměti nezapíše, ani jako dohodu, a číslování
 
     expect([$account, $iban, $agreement])->each->toBe([AccountNumberMentions::REFUSAL, true])
         ->and($invoices[1])->toBeFalse();
+});
+
+it('stejný účet podruhé druhou kartu nezaloží a výsledek nese text té první, ne jiné (#1696)', function () {
+    ($this->propose)(['account_number' => FIRST_ACCOUNT, 'make_default' => null]);
+
+    $again = ($this->propose)(['account_number' => FIRST_ACCOUNT, 'make_default' => null]);
+    $cards = ($this->cards)();
+
+    expect($cards)->toHaveCount(1)
+        ->and($again)->toBe([CardInResults::said($cards[0]['payload']['text']), false]);
 });

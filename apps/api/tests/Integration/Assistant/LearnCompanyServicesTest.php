@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\FollowUpTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -110,6 +111,7 @@ function servicesOffered(Appointments $scene, string $room, string $card): array
     test()->travel(1)->minutes();
     test()->artisan('assistant:cues')->assertSuccessful();
     expect(Queue::pushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->mode === AssistantMode::Watcher && $job->subjectId === $room))->toHaveCount(1);
+    BlindFake::knows($scene->customerId, 'zákazník místnosti z přípravy testu; složka místnosti ho nese bez ID, Hlídač by ho dohledal přes search_records, test ten krok vynechává');
     $model = FakeModel::swap([Reply::withToolCall(ProposeRuleTool::NAME, [
         'kind' => 'free', 'sentence' => SERVICES_SENTENCE, 'about_price_or_discount' => false, 'basis' => 'answer', 'change' => SERVICES_CHANGE,
         'evidence' => ["proposals/{$card}"], 'scopes' => [['scope' => 'company'], ['scope' => 'person', 'scope_id' => $scene->customerId]],

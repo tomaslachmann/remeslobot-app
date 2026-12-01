@@ -22,6 +22,7 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -138,6 +139,9 @@ it('s povolením oblasti odejde potvrzená cena sama a řemeslník dostane zprá
 it('cena mimo scénář neodejde ani s povolením: tah hned skončí šablonou předání a otázkou řemeslníkovi', function (string $case, int|float|null $quantity) {
     $company = Companies::create('Hájek podlahy');
     $id = priceClaimOffScriptItem($company, $case);
+    if (in_array($case, ['unconfirmed', 'foreign', 'made_up'], true)) {
+        BlindFake::knows($id, 'test chyby: položka mimo potvrzený ceník (nepotvrzená, jiné firmy, vymyšlená) v promptu není; fake ji posílá schválně');
+    }
     $room = ReplyTurns::room($company);
     GrantedAreas::install(true);
     $model = FakeModel::swap([ReplyTurns::call('Pokládka vyjde orientačně {claim:1}.', [priceClaim($id, $quantity)]), Reply::withText('Tohle se už nezavolá.')]);
@@ -163,6 +167,7 @@ it('cena mimo scénář neodejde ani s povolením: tah hned skončí šablonou p
 it('izolace firem: potvrzená položka firmy A v tahu firmy B zákazníkovi B neodejde', function () {
     $a = Companies::create('Hájek podlahy');
     $foreign = PriceList::confirmedItem($a);
+    BlindFake::knows($foreign, 'test izolace: položka firmy A, kterou tah firmy B nemá odkud znát; fake ji posílá schválně');
     $b = Companies::create('Malíři');
     PriceList::confirmedItem($b, 'Malování', 9000);
     $room = ReplyTurns::room($b);

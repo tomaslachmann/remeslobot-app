@@ -183,12 +183,12 @@ it('nabídka bez opory se zákazníkovi neřekne ani s povolením: rada zjistit 
     $id = $quote($company, $person, $room);
     BlindFake::knows($id, 'nabídka bez opory je záměrná příprava testu (cizí, vymyšlená, neplatná)');
     GrantedAreas::install(true);
-    $model = FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => $id]]), ReplyTurns::call('Ověřím stav nabídky a ozvu se.', [], 'call_second'), ReplyTurns::checkPasses()]);
+    $model = FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => $id]]), ReplyTurns::call('Kterou nabídku myslíte?', [], 'call_second'), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
 
     expect(ReplyTurns::results($model)[0][0])->toContain(QuoteClaim::UNKNOWN)
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Ověřím stav nabídky a ozvu se.'])
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Kterou nabídku myslíte?'])
         ->and(Turns::handoffs($company))->toBe([]);
 })->with([
     'koncept, který neodešel' => [fn (Company $company, string $person) => quoteClaimQuote($company, $person, send: false)],

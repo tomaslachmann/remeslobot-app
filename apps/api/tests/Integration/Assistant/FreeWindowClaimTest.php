@@ -202,40 +202,40 @@ it('okno pro práci řekne Bára celé, čas v něm jen od začátku a bez délk
 ]);
 
 // #1668: id okna může být z paměti nástrojů a mezitím zastarat; tah nekončí, Bára dostane radu se jménem čtecího nástroje.
-it('vymyšlené, cizí ani obsazené okno neodejde ani s povolením: rada podívat se přes list_free_slots, tah pokračuje', function (Closure $claim) {
+it('vymyšlené, cizí ani obsazené okno neodejde ani s povolením: rada podívat se přes list_free_slots, tah pokračuje', function (Closure $claim, string $advice) {
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     GrantedAreas::install(true);
-    $model = freeWindowModel('survey', 'Můžu {claim:1}.', fn (array $windows) => [['kind' => 'free_window', ...$claim($windows, $scene)]], [ReplyTurns::call('Podívám se a ozvu se.', [], 'call_second'), ReplyTurns::checkPasses()]);
+    $model = freeWindowModel('survey', 'Můžu {claim:1}.', fn (array $windows) => [['kind' => 'free_window', ...$claim($windows, $scene)]], [ReplyTurns::call('Který jiný den by se vám hodil?', [], 'call_second'), ReplyTurns::checkPasses()]);
 
     Turns::run($scene->company, $room);
 
-    expect(ReplyTurns::results($model)[1][0])->toContain('list_free_slots')->toContain('nic neodešlo')->not->toContain('řemeslník')
+    expect(ReplyTurns::results($model)[1][0])->toContain($advice)
         ->and(freeWindowCards($scene->company))->toBe([])
-        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Podívám se a ozvu se.']);
+        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Který jiný den by se vám hodil?']);
 })->with([
-    'vymyšlené id' => [fn () => ['window_id' => 'window:1:2:60:'.str_repeat('a', 64), 'starts_at' => []]],
-    'id posunuté na jiný volný den' => [fn (array $windows) => ['window_id' => freeWindowShifted($windows[0]['id'], 86400), 'starts_at' => []]],
-    'id s jinou délkou času' => [fn (array $windows) => ['window_id' => preg_replace('/:60:/', ':5:', $windows[0]['id'], 1), 'starts_at' => ['2026-11-11T15:55:00+01:00']]],
-    'okno jiného řemeslníka téže firmy' => [fn (array $windows, Appointments $scene) => ['window_id' => new FreeWindow($scene->company->id, '0190a0a0-0000-7000-8000-000000000001', AppointmentKind::Survey, new TimeRange(Appointments::at('2026-11-11 08:00'), Appointments::at('2026-11-11 16:00')), 60)->id, 'starts_at' => []]],
+    'vymyšlené id' => [fn () => ['window_id' => 'window:1:2:60:'.str_repeat('a', 64), 'starts_at' => []], FreeWindowClaim::UNKNOWN],
+    'id posunuté na jiný volný den' => [fn (array $windows) => ['window_id' => freeWindowShifted($windows[0]['id'], 86400), 'starts_at' => []], FreeWindowClaim::UNKNOWN],
+    'id s jinou délkou času' => [fn (array $windows) => ['window_id' => preg_replace('/:60:/', ':5:', $windows[0]['id'], 1), 'starts_at' => ['2026-11-11T15:55:00+01:00']], FreeWindowClaim::UNKNOWN],
+    'okno jiného řemeslníka téže firmy' => [fn (array $windows, Appointments $scene) => ['window_id' => new FreeWindow($scene->company->id, '0190a0a0-0000-7000-8000-000000000001', AppointmentKind::Survey, new TimeRange(Appointments::at('2026-11-11 08:00'), Appointments::at('2026-11-11 16:00')), 60)->id, 'starts_at' => []], FreeWindowClaim::UNKNOWN],
     // Stejný řemeslník a stejný čas, jen id z výsledku jiné firmy.
-    'okno jiné firmy' => [fn (array $windows, Appointments $scene) => ['window_id' => new FreeWindow('0190a0a0-0000-7000-8000-000000000000', $scene->workerId, AppointmentKind::Survey, new TimeRange(Appointments::at('2026-11-11 08:00'), Appointments::at('2026-11-11 16:00')), 60)->id, 'starts_at' => []]],
+    'okno jiné firmy' => [fn (array $windows, Appointments $scene) => ['window_id' => new FreeWindow('0190a0a0-0000-7000-8000-000000000000', $scene->workerId, AppointmentKind::Survey, new TimeRange(Appointments::at('2026-11-11 08:00'), Appointments::at('2026-11-11 16:00')), 60)->id, 'starts_at' => []], FreeWindowClaim::UNKNOWN],
     'okno se mezitím obsadilo' => [function (array $windows, Appointments $scene) {
         $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-11 09:30+01,2026-11-11 11:00+01)']);
 
         return ['window_id' => $windows[0]['id'], 'starts_at' => []];
-    }],
+    }, FreeWindowClaim::TAKEN],
     'okno mezitím podržel jiný zákazník' => [function (array $windows, Appointments $scene) {
         $other = $scene->otherCustomer();
         $other->held($other->customer(), Appointments::slot('2026-11-11 10:00', 60));
 
         return ['window_id' => $windows[0]['id'], 'starts_at' => []];
-    }],
+    }, FreeWindowClaim::TAKEN],
     'čas v okně se mezitím obsadil' => [function (array $windows, Appointments $scene) {
         $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-11 10:30+01,2026-11-11 11:00+01)']);
 
         return ['window_id' => $windows[0]['id'], 'starts_at' => [FREE_WINDOW_TIME]];
-    }],
+    }, FreeWindowClaim::TAKEN],
 ]);
 
 it('čas, který se do platného okna nevejde nebo je napsaný jinak: Bára dostane další pokus s radou podle důvodu', function (string $start, string $advice, string $notAdvice) {

@@ -4,6 +4,7 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\JobDetails\JobDetailsTool;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow\FreeWindowClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\QuoteClaim;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Geocoding\AddressCandidate;
@@ -92,12 +93,12 @@ it('nabídka z paměti mezitím odmítnutá: rada se jménem get_job_details, ta
 
     $model = ($this->says)('Platí ta nabídka ještě?',
         fn (Prompt $prompt) => ReplyTurns::call('Ano, nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => customerToolsRememberedQuote($prompt)]]),
-        ReplyTurns::call('Podívám se na stav nabídky a ozvu se vám.', [], 'call_second'),
+        ReplyTurns::call('Kterou nabídku myslíte?', [], 'call_second'),
         ReplyTurns::checkPasses(),
     );
 
     expect(ReplyTurns::results($model)[0])->toBe([QuoteClaim::UNKNOWN, true])
-        ->and(array_slice(($this->sent)(), -1))->toBe(['Podívám se na stav nabídky a ozvu se vám.']);
+        ->and(array_slice(($this->sent)(), -1))->toBe(['Kterou nabídku myslíte?']);
 });
 
 it('okno z paměti se mezi tahy obsadilo: rada se jménem list_free_slots, tah pokračuje a zákazník dostane odpověď', function () {
@@ -113,13 +114,13 @@ it('okno z paměti se mezi tahy obsadilo: rada se jménem list_free_slots, tah p
 
             return ReplyTurns::call('Ano, {claim:1}.', [['kind' => 'free_window', 'window_id' => $windows[0]['id'], 'starts_at' => ['2026-11-11T10:00:00+01:00']]]);
         },
-        ReplyTurns::call('Středa v 10 už nejde, podívám se na jiný čas.', [], 'call_second'),
+        ReplyTurns::call('Který jiný den by se vám hodil?', [], 'call_second'),
         ReplyTurns::checkPasses(),
     );
 
-    expect(ReplyTurns::results($model)[0][0])->toContain('list_free_slots')->not->toContain('řemeslník')
+    expect(ReplyTurns::results($model)[0][0])->toContain(FreeWindowClaim::TAKEN)
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
-        ->and(array_slice(($this->sent)(), -1))->toBe(['Středa v 10 už nejde, podívám se na jiný čas.']);
+        ->and(array_slice(($this->sent)(), -1))->toBe(['Který jiný den by se vám hodil?']);
 });
 
 it('nabídka míst z paměti mezitím nahrazená jinou adresou: place_id neprojde, chyba řekne, jak dostat aktuální nabídku', function () {
@@ -139,7 +140,7 @@ it('nabídka míst z paměti mezitím nahrazená jinou adresou: place_id neprojd
         ReplyTurns::checkPasses(),
     );
 
-    expect(ReplyTurns::results($model)[0][0])->toContain('address')->toContain('nic se nezměnilo')
+    expect(ReplyTurns::results($model)[0][0])->toContain('nikdo nenabídl')->toContain(SaveJobAddressTool::CONFIRM_ONLY_OFFERED)
         ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(Jobs::load($this->scene->company, $this->scene->jobId)->site()?->placeId)->toBeNull()
         ->and(array_slice(($this->sent)(), -1))->toBe(['Pošlete mi prosím adresu ještě jednou celou?']);

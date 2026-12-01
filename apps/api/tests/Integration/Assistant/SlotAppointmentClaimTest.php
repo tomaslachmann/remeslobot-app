@@ -169,12 +169,12 @@ it('termín bez opory neodejde ani s povolením: rada zjistit termíny přes get
     $appointment = $id($scene);
     BlindFake::knows($appointment, 'termín bez opory je záměrná příprava testu (cizí, vymyšlený, zrušený)');
     GrantedAreas::install(true);
-    $model = FakeModel::swap([ReplyTurns::call('Počítáme s vámi {claim:1}.', [['kind' => 'appointment', 'appointment_id' => $appointment]]), ReplyTurns::call('Ověřím to a ozvu se vám.', [], 'call_second'), ReplyTurns::checkPasses()]);
+    $model = FakeModel::swap([ReplyTurns::call('Počítáme s vámi {claim:1}.', [['kind' => 'appointment', 'appointment_id' => $appointment]]), ReplyTurns::call('Na který termín se ptáte?', [], 'call_second'), ReplyTurns::checkPasses()]);
 
     Turns::run($scene->company, $room);
 
     expect(ReplyTurns::results($model)[0][0])->toContain(AppointmentClaim::UNKNOWN)
-        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Ověřím to a ozvu se vám.'])
+        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Na který termín se ptáte?'])
         ->and(timeClaimNotices($scene->company))->toBe([]);
 })->with([
     'vymyšlený termín' => [fn () => '0190a0a0-0000-7000-8000-000000000001'],
@@ -382,7 +382,10 @@ it('čas se mezi kartou a schválením obsadil nebo termín přesunul: odpověď
     $room = HoldTurns::room($scene);
     GrantedAreas::install(false);
     $made = $claim($scene);
-    BlindFake::knows($made['appointment_id'] ?? '-', 'termín z přípravy testu; v rozhovoru je z výsledku get_job_details nebo hold_appointment');
+    if (($made['kind'] ?? null) === 'appointment') {
+        expect($made['appointment_id'] ?? null)->toBeString('Tvrzení appointment v přípravě testu nemá appointment_id.');
+        BlindFake::knows($made['appointment_id'], 'termín z přípravy testu; v rozhovoru je z výsledku get_job_details nebo hold_appointment');
+    }
     FakeModel::swap([ReplyTurns::call('Můžu {claim:1}.', [$made]), ReplyTurns::checkPasses()]);
     Turns::run($scene->company, $room);
     $card = timeClaimCards($scene->company)[0]->id;

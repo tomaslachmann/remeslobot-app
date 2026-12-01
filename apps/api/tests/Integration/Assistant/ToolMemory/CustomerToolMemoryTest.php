@@ -33,7 +33,7 @@ use Tests\Support\Rooms;
 
 /*
  * Paměť nástrojů v rozhovoru se zákazníkem (#1662): scény přes dvě zprávy odvozeným fakem (id bere z bloku paměti
- * v promptu), okno 4 zpráv a 72 hodin, stropy 3 000 / 1 500 a zámek subjektu. Rozhodnutí zakladatele 27. 11. 2026:
+ * v promptu), okno 4 zpráv a 72 hodin, stropy 6 000 / 3 000 a zámek subjektu. Rozhodnutí zakladatele 27. 11. 2026:
  * „Ano, s menším stropem (Doporučeno)“. „Teď“ je pondělí 9. 11. 2026 10:00, pracovní doba Po–Pá 8–16 (`Appointments`).
  * Hranice mezi zákazníky a režimy jsou v `CustomerToolMemoryBoundaryTest`.
  */
@@ -115,12 +115,12 @@ it('přehrává se jen z posledních 4 zpráv a nejvýš 72 hodin starý výsled
     'po 72 hodinách a minutě' => [0, '2026-11-12 10:01', false],
 ]);
 
-it('blok nepřekročí 3 000 znaků a výsledek nad 1 500 znaků je značka', function (int $chars, bool $full) {
+it('blok nepřekročí 6 000 znaků a výsledek nad 3 000 znaků je značka', function (int $chars, bool $full) {
     $room = ReplyTurns::room($this->scene->company);
     // Dva dřívější pokusy o první zprávu scény (kurzor vstupů zůstane na ní).
     $first = (string) CompanyContext::run($this->scene->company->id, fn () => RoomMessage::query()->where('room_id', $room)->value('id'));
     TimeTravel::to($this, '2026-11-09 09:00');
-    ToolMemories::recordedTurn($this->scene->company, AssistantMode::Customer, RoomTurnSubject::NAME, $room, $this->scene->customerId, 'get_job_details', str_repeat('ř', 1400), lastInputId: $first);
+    ToolMemories::recordedTurn($this->scene->company, AssistantMode::Customer, RoomTurnSubject::NAME, $room, $this->scene->customerId, 'get_job_details', str_repeat('ř', 3000), lastInputId: $first);
     TimeTravel::to($this, '2026-11-09 09:01');
     ToolMemories::recordedTurn($this->scene->company, AssistantMode::Customer, RoomTurnSubject::NAME, $room, $this->scene->customerId, 'list_open_jobs', str_repeat('ž', $chars), lastInputId: $first);
     TimeTravel::to($this, '2026-11-09 10:00');
@@ -128,13 +128,13 @@ it('blok nepřekročí 3 000 znaků a výsledek nad 1 500 znaků je značka', fu
     $system = ToolMemories::system(ToolMemories::customerSays($this->scene->company, CUSTOMER_MEMORY_PHONE, 'A teď?'));
     $block = substr($system, (int) strpos($system, ToolMemoryBlock::HEADER));
 
-    expect(mb_strlen($block))->toBeLessThanOrEqual(3000)
+    expect(mb_strlen($block))->toBeLessThanOrEqual(6000)
         ->and(str_contains($block, str_repeat('ž', $chars)))->toBe($full)
         ->and(str_contains($block, "list_open_jobs {}\n→ ".ToolMemoryBlock::MARKER))->toBe(! $full)
-        // Výsledky o 1 400 a 1 500 znacích se do 3 000 nevejdou: starší zůstane jen jako značka; vedle značky se vejde.
-        ->and(str_contains($block, str_repeat('ř', 1400)))->toBe(! $full)
+        // Dva výsledky po 3 000 znacích se do 6 000 nevejdou: starší zůstane jen jako značka; vedle značky se vejde.
+        ->and(str_contains($block, str_repeat('ř', 3000)))->toBe(! $full)
         ->and(str_contains($block, "get_job_details {}\n→ ".ToolMemoryBlock::MARKER))->toBe($full);
-})->with(['1 500 znaků' => [1500, true], '1 501 znaků' => [1501, false]]);
+})->with(['3 000 znaků' => [3000, true], '3 001 znaků' => [3001, false]]);
 
 it('zámek subjektu: druhý job nad místností nezačne, dokud první tah paměť nedopsal, pak ji dostane', function () {
     $run = function (): RunAssistantTurn {

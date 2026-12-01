@@ -26,10 +26,10 @@ use Carbon\CarbonImmutable;
  */
 final class CustomerToolMemory
 {
-    /** 4 zprávy, nejvýš 72 hodin; blok do 3 000 znaků (asi 1 000 tokenů), jeden výsledek do 1 500 (rozhodnutí orchestrátora). */
+    /** 4 zprávy, nejvýš 72 hodin; blok do 6 000 znaků (asi 2 000 tokenů), jeden výsledek do 3 000 (stropy podle měření #1715: týden oken s dojezdem má kolem 2 000 znaků). */
     public static function policy(): ToolMemoryPolicy
     {
-        return new ToolMemoryPolicy(turns: 4, maxAgeHours: 72, totalChars: 3000, resultChars: 1500);
+        return new ToolMemoryPolicy(turns: 4, maxAgeHours: 72, totalChars: 6000, resultChars: 3000);
     }
 
     /**

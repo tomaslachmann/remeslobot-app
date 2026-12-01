@@ -18,6 +18,7 @@ use App\Domain\Files\Files;
 use App\Domain\Files\StoredFiles;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
+use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use LogicException;
@@ -34,7 +35,7 @@ use LogicException;
  * v kontrole virů: čtení ji do té doby nevydá, výsledek pak řekne „ještě se kontroluje“ ({@see self::SCANNING}).
  * Na nejasné údaje se Bára doptá a náklad upřesní nástrojem `clarify_cost`.
  *
- * @phpstan-type ReceiptCost array{supplier: ?string, description: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>, job_title: ?string, open_jobs?: list<array{id: string, title: string}>}
+ * @phpstan-type ReceiptCost array{supplier: ?string, description: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>, job_title: ?string, open_jobs?: list<array{id: string, title: string, customer_name: ?string}>}
  * @phpstan-type ReceiptCandidate array{cost_id: string, description: ?string, job_title: ?string, purchased_on: ?string, total: int, currency: string, detached: bool}
  * @phpstan-type ReceiptSummary array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string}
  * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost, job_kept?: bool, standalone?: bool, candidates?: list<ReceiptCandidate>, receipt?: ReceiptSummary, comparison?: ReceiptAttachment, previous?: array{total: int, currency: string}, amount_restored?: bool}
@@ -246,9 +247,14 @@ final readonly class Receipts
             $cost = CostLookup::details($actor, $costId);
             $title = $cost['job_id'] === null ? null : Job::query()->whereKey($cost['job_id'])->value('title');
             // Nejasnou zakázku Bára nabídne z otevřených zakázek a vybranou pošle `clarify_cost` jako job_id (#504 B2).
-            $offer = in_array('job', $cost['unclear'], true)
-                ? array_map(fn (Job $job): array => ['id' => $job->id, 'title' => $job->title], $this->jobs->open(self::OPEN_JOBS_LIMIT))
-                : [];
+            // Nese i jméno zákazníka (`customer_name` jako v dossieru), aby šla zakázka poznat i podle něj; přiřazuje model.
+            $open = in_array('job', $cost['unclear'], true) ? $this->jobs->open(self::OPEN_JOBS_LIMIT) : [];
+            $names = $open === [] ? collect() : Person::query()->whereIn('id', array_unique(array_map(fn (Job $job) => $job->customer_person_id, $open)))->pluck('display_name', 'id');
+            $offer = array_map(function (Job $job) use ($names): array {
+                $name = $names[$job->customer_person_id] ?? null;
+
+                return ['id' => $job->id, 'title' => $job->title, 'customer_name' => is_string($name) ? $name : null];
+            }, $open);
 
             return [...$cost, 'job_title' => is_string($title) ? $title : null, ...($offer === [] ? [] : ['open_jobs' => $offer])];
         });

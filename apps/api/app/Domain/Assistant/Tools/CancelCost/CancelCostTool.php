@@ -56,6 +56,13 @@ final readonly class CancelCostTool implements TurnTool
 
     public const string NOT_FOUND = 'Takový náklad tu není, nic se nezměnilo. cost_id z dřívějška mohl přestat platit: najdi náklad znovu přes list_records nebo search_records nad druhem costs.';
 
+    /**
+     * Vrácení s `cost_id`, které nesedí (#1544 review S2): zrušený náklad výpis ani hledání neukáže, takže tam Báru
+     * neposílá. TODO(#1549): trvalé vrácení přinese krok v deníku; do té doby jde vrátit jen s `cost_id` z paměti nástrojů.
+     */
+    public const string RESTORE_NOT_FOUND = 'Takový zrušený náklad tu není, nic se nezměnilo. Zrušené náklady se ve výpisu ani v hledání nákladů neukazují, takže jejich cost_id tam nenajdeš. '
+        .'Když cost_id zrušeného nákladu z dřívějška nemáš, řekni řemeslníkovi, že ho vrátit neumíš, a nabídni, že náklad zapíšeš znovu přes record_cost.';
+
     public function __construct(private Actions $actions, private Receipts $receipts) {}
 
     public function name(): string
@@ -94,15 +101,16 @@ final readonly class CancelCostTool implements TurnTool
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         $id = is_string($call->input['cost_id'] ?? null) ? strtolower(trim($call->input['cost_id'])) : '';
-        if (! Str::isUuid($id)) {
-            return ToolOutcome::error(self::NOT_FOUND);
-        }
         $restore = ($call->input['restore'] ?? false) === true;
+        $notFound = $restore ? self::RESTORE_NOT_FOUND : self::NOT_FOUND;
+        if (! Str::isUuid($id)) {
+            return ToolOutcome::error($notFound);
+        }
         $key = InvocationKeys::fromMessage(self::NAME, $run->turn->lastInput(), $id, $restore ? 'restore' : 'cancel');
         try {
             $result = $this->actions->run($run->actor(), $restore ? new RestoreCost($id) : new CancelCost($id), $key);
         } catch (ModelNotFoundException) {
-            return ToolOutcome::error(self::NOT_FOUND);
+            return ToolOutcome::error($notFound);
         }
         if (! $result->ok()) {
             return ToolOutcome::fromAction($result, 'Nic se nezměnilo. '.(string) $result->reason);

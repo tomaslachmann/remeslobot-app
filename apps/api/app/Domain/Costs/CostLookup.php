@@ -120,18 +120,20 @@ final class CostLookup
     }
 
     /**
-     * Nezrušený náklad z věty: k zrušenému se fotka nedokládá, neodpojuje ani podle ní nemění částka (#1544).
+     * Nezrušený náklad z věty: k zrušenému se fotka nedokládá ani podle ní nemění částka (#1544). Jen odpojení doklad
+     * ze zrušeného nákladu vezme (`$cancelled`), aby šel doložit k platnému, třeba když byl náklad zapsaný dvakrát.
      *
      * @return array{file_id: ?string, job_id: ?string, total: int, currency: string}
      *
      * @throws ModelNotFoundException
      */
-    public static function spoken(Actor $actor, string $costId, bool $lock = false): array
+    public static function spoken(Actor $actor, string $costId, bool $lock = false, bool $cancelled = false): array
     {
         if (! CompanyRoles::ownerActs($actor) || ! Str::isUuid($costId)) {
             throw new ModelNotFoundException('Náklad nebyl nalezen.');
         }
-        $query = DB::table('costs')->where('id', $costId)->where('origin', CostOrigin::Spoken->value)->whereNull('cancelled_at');
+        $query = DB::table('costs')->where('id', $costId)->where('origin', CostOrigin::Spoken->value);
+        $query = $cancelled ? $query : $query->whereNull('cancelled_at');
         $row = ($lock ? $query->lockForUpdate() : $query)->first(['file_id', 'job_id', 'total', 'currency']);
         if ($row === null || ! is_int($row->total) || ! is_string($row->currency)) {
             throw new ModelNotFoundException('Náklad nebyl nalezen.');

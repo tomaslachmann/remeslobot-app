@@ -46,6 +46,8 @@ use Tests\Support\CompanyActions;
  * | nejasné, který náklad | otázka, nic se nemění |
  * | náklad na vystavené faktuře | dnes nastat nemůže (vazba nákladu na doklad přijde v #1464) |
  * | už zrušený | beze změny |
+ * | doklad u zrušeného nákladu z věty (zapsaný dvakrát) | doklad jde odpojit a doložit k platnému; nic jiného se nad zrušeným nemění |
+ * | vrácení, Bára už cost_id nemá | řekne, že vrátit neumí, a nabídne nový zápis (trvalé vrácení s #1546/#1549) |
  */
 
 uses(CleanDatabase::class);
@@ -223,6 +225,53 @@ it('zrušený náklad z věty: clarify_cost ho nenajde, doložit k němu fotku n
         ['file_id' => null, 'job_id' => $this->scene->jobId, 'total' => 123450, 'origin' => 'spoken'],
         ['file_id' => $file, 'job_id' => $this->scene->jobId, 'total' => 123450, 'origin' => 'receipt_photo'],
     ])->and(($this->events)('receipt_attached'))->toBe([]);
+});
+
+it('doklad u zrušeného duplicitního nákladu jde odpojit a doložit k platnému; nic jiného zrušený náklad nepustí', function () {
+    $cancelled = $this->turns->spoken(123450, 'materiál z Hornbachu');
+    $valid = $this->turns->spoken(123450, 'materiál z Hornbachu');
+    $file = $this->turns->png('duplicita');
+    CompanyActions::run($this->scene->company, new AttachCostReceipt($cancelled, $file, 123450, 'CZK'), actor: $this->scene->tradesman());
+    ($this->direct)($cancelled);
+
+    $amount = $this->turns->read($file, input: ['mode' => 'use_receipt_amount'], said: 'Vezmi to podle účtenky.');
+    $detached = $this->turns->read($file, input: ['mode' => 'detach'], said: 'Ta účtenka patří k tomu druhému.');
+
+    expect(ReceiptTurns::result($amount))->toStartWith(sprintf(trim(explode('%s', ReceiptOutcomeText::COST_CANCELLED)[0]), $cancelled))->toContain('mode detach')
+        ->and(ReceiptTurns::result($detached))->toStartWith('Fotka je odpojená od nákladu (cost_id '.$cancelled.')')
+        ->toContain('je zrušený a v součtech není')
+        ->and(($this->cancelledAt)($cancelled))->not->toBeNull()
+        ->and($this->turns->events('detached'))->toHaveCount(1);
+
+    $attached = $this->turns->read($file, $this->turns->receipt(['job' => 'job', 'job_id' => $this->scene->jobId]), ['cost_id' => $valid, 'mode' => 'attach'], 'Dolož ji k tomu platnému.');
+    $clarify = RecordTools::call(RecordTools::run($this->scene, AssistantMode::Tradesman, $this->owner), ClarifyCostTool::NAME, [
+        'cost_id' => $cancelled, 'supplier' => 'Hornbach', 'purchased_on' => null, 'total' => null, 'currency' => null, 'job_id' => null, 'overhead' => false,
+    ]);
+    ($this->direct)($cancelled, restore: true);
+
+    expect(ReceiptTurns::result($attached))->toStartWith('Fotka je teď doklad u nákladu z věty (cost_id '.$valid.')')
+        ->and($clarify->isError)->toBeTrue()
+        ->and($this->turns->costs())->toBe([
+            ['file_id' => null, 'job_id' => $this->scene->jobId, 'total' => 123450, 'origin' => 'spoken'],
+            ['file_id' => $file, 'job_id' => $this->scene->jobId, 'total' => 123450, 'origin' => 'spoken'],
+        ])
+        ->and(($this->cancelledAt)($cancelled))->toBeNull()
+        ->and(($this->spent)())->toBe(246900);
+});
+
+it('vrácení s cost_id, které nesedí: pravdivá věta bez slepé cesty do výpisu a nabídka nového zápisu', function () {
+    $active = $this->turns->spoken(38000, 'parkování');
+    $unknown = '0198f7a2-0000-7000-8000-000000000000';
+
+    $missing = ($this->direct)($unknown, restore: true);
+    $nonsense = ($this->direct)('benzín', restore: true);
+    $cancel = ($this->direct)($unknown);
+
+    expect([$missing->text, $missing->isError])->toBe([CancelCostTool::RESTORE_NOT_FOUND, true])
+        ->and($missing->text)->toContain('record_cost')->not->toContain('list_records nebo search_records nad druhem costs')
+        ->and($nonsense->text)->toBe(CancelCostTool::RESTORE_NOT_FOUND)
+        ->and($cancel->text)->toBe(CancelCostTool::NOT_FOUND)
+        ->and(($this->cancelledAt)($active))->toBeNull();
 });
 
 it('zrušení a obnovení mají stejnou třídu rizika (jeden nástroj s jedním riskType) a schéma se vejde do rozpočtu', function () {

@@ -4,6 +4,7 @@ namespace App\Domain\Costs\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Company\CompanyRoles;
@@ -22,7 +23,10 @@ final readonly class RestoreCost implements Action, CustomerNever, FreeForUser
 
     public function __construct(public string $costId) {}
 
-    /** @throws ModelNotFoundException cizí nebo neexistující náklad (404) */
+    /**
+     * @throws Rejection kdo není vlastník firmy
+     * @throws ModelNotFoundException cizí nebo neexistující náklad (404)
+     */
     public function handle(ActionContext $context): array
     {
         CompanyRoles::requireOwner($context);

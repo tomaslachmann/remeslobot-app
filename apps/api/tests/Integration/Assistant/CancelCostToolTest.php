@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\SchemaBudget;
@@ -10,13 +11,12 @@ use App\Domain\Assistant\Tools\ReadReceipt\ReceiptOutcomeText;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Costs\Actions\AttachCostReceipt;
 use App\Domain\Costs\Actions\CancelCost;
+use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\Actions\RestoreCost;
 use App\Domain\Costs\CostOrigin;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
-use App\Domain\Actions\Actor;
-use App\Domain\Costs\Actions\RecordCost;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -58,7 +58,7 @@ beforeEach(function () {
 
     $this->cancel = fn (string $id, bool $restore = false): Reply => Reply::withToolCall(CancelCostTool::NAME, ['cost_id' => $id, 'restore' => $restore]);
     $this->direct = fn (string $id, bool $restore = false, ?Closure $run = null) => RecordTools::call(
-        $run === null ? RecordTools::run($this->scene, AssistantMode::Tradesman) : $run(), CancelCostTool::NAME, ['cost_id' => $id, 'restore' => $restore],
+        $run === null ? RecordTools::run($this->scene, AssistantMode::Tradesman, $this->owner) : $run(), CancelCostTool::NAME, ['cost_id' => $id, 'restore' => $restore],
     );
     $this->cancelledAt = fn (string $id): mixed => CompanyContext::run($this->scene->company->id, fn () => DB::table('costs')->where('id', $id)->value('cancelled_at'));
     $this->events = fn (string $name): array => CompanyActions::events($this->scene->company, "cost.{$name}");
@@ -154,7 +154,7 @@ it('už zrušený náklad i obnovení nezrušeného: beze změny a bez další u
 
 it('obnovený tah téže zprávy zrušení nezdvojí a výsledek řekne stav, který platí teď', function () {
     $cost = $this->turns->spoken(38000, 'parkování');
-    $message = RecordTools::run($this->scene, AssistantMode::Tradesman);
+    $message = RecordTools::run($this->scene, AssistantMode::Tradesman, $this->owner);
 
     ($this->direct)($cost, run: fn () => $message);
     $retry = ($this->direct)($cost, run: fn () => $message);
@@ -175,6 +175,7 @@ it('hranice firmy: cizí, neexistující nebo nesmyslné cost_id nic nezmění',
     $foreign = CompanyActions::string(CompanyActions::run($other->company, new RecordCost(
         CostOrigin::Spoken, null, null, null, null, 99900, 'CZK', null, [], 'cizí náklad',
     ), actor: $other->tradesman())->data['cost_id'] ?? null, 'Cizí náklad se nezapsal.');
+    Turns::drainEvents();
     $id = ['cizí' => $foreign, 'neexistující' => '0198f7a2-0000-7000-8000-000000000000', 'nesmysl' => 'parkování'][$which];
     BlindFake::knows($id, 'id podstrčené testem: hlídá, že nástroj cizí ani vymyšlené cost_id nezmění');
 
@@ -205,7 +206,7 @@ it('zrušený náklad z věty: clarify_cost ho nenajde, doložit k němu fotku n
     $cost = $this->turns->spoken(123450, 'materiál z Hornbachu');
     ($this->direct)($cost);
 
-    $clarify = RecordTools::call(RecordTools::run($this->scene, AssistantMode::Tradesman), ClarifyCostTool::NAME, [
+    $clarify = RecordTools::call(RecordTools::run($this->scene, AssistantMode::Tradesman, $this->owner), ClarifyCostTool::NAME, [
         'cost_id' => $cost, 'supplier' => 'Hornbach', 'purchased_on' => null, 'total' => null, 'currency' => null, 'job_id' => null, 'overhead' => false,
     ]);
     $file = $this->turns->png('ke-zrusenemu');

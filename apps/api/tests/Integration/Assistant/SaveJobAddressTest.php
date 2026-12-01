@@ -19,6 +19,7 @@ use App\Domain\Jobs\JobSite;
 use App\Domain\Jobs\JobStatus;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Assistant\AddressTurns;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\GeocodingProbe;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
@@ -323,6 +324,7 @@ it('zakázku jiného zákazníka odmítne brána a jeho zakázka adresu nedostan
     [$room, $customer] = AddressTurns::room($a);
     Jobs::create($a, $customer, 'Oprava kohoutku');
     $otherJob = Jobs::create($a, People::create($a, 'Jana Nováková', '+420602111222'));
+    BlindFake::knows($otherJob, 'zakázka jiného zákazníka je záměrně podstrčená, test hlídá bránu');
 
     [$outcome] = AddressTurns::turn($a, $room, ['address' => AddressTurns::TEXT, 'job_id' => $otherJob]);
 
@@ -337,6 +339,7 @@ it('uzavřená zakázka zákazníka adresu nedostane', function () {
     [$room, $customer] = AddressTurns::room($a);
     $closed = Jobs::create($a, $customer, 'Starý kotel');
     CompanyActions::run($a, new OverrideJobStatus($closed, JobStatus::Lost, 1, CloseReason::CustomerRejected));
+    BlindFake::knows($closed, 'uzavřená zakázka zákazníka je záměrně podstrčená, test hlídá odmítnutí');
 
     [$outcome] = AddressTurns::turn($a, $room, ['address' => AddressTurns::TEXT, 'job_id' => $closed]);
 
@@ -350,6 +353,7 @@ it('izolace firem: zakázku jiné firmy nástroj nezná a adresa uložená v jed
     [$room, $customer] = AddressTurns::room($a);
     $jobId = Jobs::create($a, $customer, 'Oprava kohoutku');
     $foreign = Jobs::create($b, People::create($b, 'Jana Nováková', AddressTurns::PHONE));
+    BlindFake::knows($foreign, 'zakázka jiné firmy je záměrně podstrčená, test hlídá izolaci firem');
 
     [$refused, $saved] = AddressTurns::turn($a, $room, ['address' => AddressTurns::TEXT, 'job_id' => $foreign], ['address' => AddressTurns::TEXT]);
 

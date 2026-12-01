@@ -6,6 +6,7 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\CustomerJobs;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Company\Company;
 use App\Domain\Documents\VatModes\VatMode;
@@ -32,12 +33,17 @@ use Illuminate\Support\Str;
  * prošlá a nabídka po dni platnosti oporu nedá: zákazníkovi by se řekla cena, která už neplatí, jako u termínu,
  * který skončil (moje volba k #634). U schválené se platnost neříká, už o nic nejde.
  *
- * Třída rizika a konec tahu bez opory jako u ceny (`price`): zakladatel 7. 11. 2026: „Bez ceny a termínu
- * sama (Recommended)“.
+ * Nabídka bez opory tah nekončí: `quote_id` může být z paměti nástrojů a nabídka se mezitím mohla změnit, proto
+ * Bára dostane radu zjistit stav přes `get_job_details` (#1668, pravidlo průchodu nástroji z #1492). Rada je pro
+ * neznámou, cizí i neplatnou nabídku stejná, o cizí nabídce nic neprozradí.
+ *
+ * Třída rizika jako u ceny (`price`): zakladatel 7. 11. 2026: „Bez ceny a termínu sama (Recommended)“.
  */
-final readonly class QuoteClaim implements ConfirmUntilGranted, SingleIdClaim
+final readonly class QuoteClaim implements ConfirmUntilGranted, GuidesRetry, SingleIdClaim
 {
     public const string NAME = 'quote';
+
+    public const string UNKNOWN = 'Tuhle nabídku u tohoto zákazníka neznám nebo už neplatí (neodešla, je odmítnutá nebo prošlá), nic neodešlo. Stav jeho nabídek zjisti přes get_job_details.';
 
     /** Stavy, ve kterých částka poslední odeslané verze pro zákazníka platí. */
     private const array STANDING = [Quote::SENT, Quote::ACCEPTED];
@@ -91,14 +97,21 @@ final readonly class QuoteClaim implements ConfirmUntilGranted, SingleIdClaim
         return $total.($until === null ? '' : ' s platností do '.SpokenTime::date($until));
     }
 
+    // TODO(#1681): rada je neúspěšné volání (ReplyAttempts), po ní ukončí tah zálohou už první nález kontroly tvrzení.
+    public function retryAdvice(array $claim, ScriptContent $script): string
+    {
+        return self::UNKNOWN;
+    }
+
     public function riskType(): string
     {
         return self::class;
     }
 
+    /** Bez opory nikdy nekončí: rada {@see retryAdvice()} má přednost. */
     public function endsTurnWithoutSupport(): bool
     {
-        return true;
+        return false;
     }
 
     /**

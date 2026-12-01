@@ -50,6 +50,15 @@ final class TradesmanCalendar
         return $run->actor()->id ?? throw new LogicException('Kalendář řemeslníka čte jen parťák, který jedná za uživatele.');
     }
 
+    /**
+     * Věta pro výsledek zápisu záznamu kalendáře (`record_busy_time`, `record_absence`): id zapsaného záznamu, aby
+     * „zruš to“ v další zprávě nepotřebovalo nový výpis (#1666). Prázdná, když akce id nevrátila.
+     */
+    public static function entryIdSentence(mixed $entryId): string
+    {
+        return is_string($entryId) ? ' Id záznamu pro případné zrušení (entry_id): '.$entryId.'.' : '';
+    }
+
     /** Pásmo firmy tahu. */
     public static function timezone(ToolRun $run): Timezone
     {
@@ -63,7 +72,7 @@ final class TradesmanCalendar
      * @param  array<string, mixed>  $slots
      * @param  (Closure(string, Timezone): array<string, mixed>)|null  $blockOnly  sloty, které má jen blok a model je nedostane, z člena a pásma
      */
-    public static function schedule(ToolRun $run, string $source, string $blockType, LocalDate $from, LocalDate $to, array $slots, ?Closure $blockOnly = null): ToolOutcome
+    public static function schedule(ToolRun $run, string $source, string $blockType, LocalDate $from, LocalDate $to, array $slots, ?Closure $blockOnly = null, string $note = ''): ToolOutcome
     {
         $member = self::member($run);
         if ($member === null) {
@@ -72,6 +81,6 @@ final class TradesmanCalendar
         $timezone = self::timezone($run);
         $parts = CompanyContext::run($run->turn->companyId, fn () => app(WorkerSchedule::class)->between($member, $timezone->days($from, $to), $timezone));
 
-        return SourcedResult::of($source, [...$slots, 'appointments' => ScheduleSlots::forModel($parts)], new Block($blockType, [...$slots, 'appointments' => ScheduleSlots::forBlock($parts), ...($blockOnly === null ? [] : $blockOnly($member, $timezone))]));
+        return SourcedResult::of($source, [...$slots, 'appointments' => ScheduleSlots::forModel($parts), ...($note === '' ? [] : ['note' => $note])], new Block($blockType, [...$slots, 'appointments' => ScheduleSlots::forBlock($parts), ...($blockOnly === null ? [] : $blockOnly($member, $timezone))]));
     }
 }

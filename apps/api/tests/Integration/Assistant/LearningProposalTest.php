@@ -336,13 +336,13 @@ function learningTravel(TestCase $test, CarbonInterface $at): void
 }
 
 /**
- * Důkaz pro testy lhůty odmítnutí, oznámený slepému fake: karta vzniká v přípravě testu (`Proposals::raise`), ne Bárou,
- * a test hlídá lhůtu, ne původ důkazu. Proč ji tu slepý fake v promptu nenajde (jinde ano), zůstává otevřené (PR #1683).
+ * Důkaz pro nabídku po „Ne“ na kartě `learning`, oznámený slepému fake: adresu takové karty prompt řemeslníka v těchto
+ * testech nenese (nález v #1675, produkční kód se tu nemění). Testy hlídají odmítnutí a lhůtu, ne původ důkazu.
  */
 function learningDeclineEvidence(Appointments $scene): array
 {
     $evidence = learningEvidence($scene->company, 1, $scene->workerId);
-    BlindFake::knows(Str::after($evidence[0], '/'), 'karta důkazu z přípravy testu (Proposals::raise), ne od Báry; test hlídá lhůtu odmítnutí, ne původ důkazu');
+    BlindFake::knows(Str::after($evidence[0], '/'), 'nález #1675: karta důkazu po „Ne“ na kartě learning v promptu řemeslníka není; test hlídá odmítnutí, ne původ důkazu');
 
     return $evidence;
 }

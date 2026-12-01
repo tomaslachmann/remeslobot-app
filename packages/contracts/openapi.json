@@ -6334,50 +6334,6 @@
                             "author",
                             "valid_until"
                         ]
-                    },
-                    "cost": {
-                        "type": "object",
-                        "description": "Jen u n\u00e1kladu, ostatn\u00ed druhy pole nemaj\u00ed. `cost_id` je n\u00e1klad pro n\u00e1stroje n\u00e1klad\u016f, `total` \u010d\u00e1stka\nv nejmen\u0161\u00ed jednotce `currency` (oboj\u00ed `null`, kdy\u017e je nejasn\u00e9), `receipt` jestli m\u00e1 doklad (fotku\n\u00fa\u010dtenky), `unclear` k\u00f3dy nejasn\u00fdch \u00fadaj\u016f (`supplier`, `purchased_on`, `total`, `currency`, `job`)\na `job` adresa zak\u00e1zky (`null` u re\u017eie).",
-                        "properties": {
-                            "cost_id": {
-                                "type": "string"
-                            },
-                            "total": {
-                                "type": [
-                                    "integer",
-                                    "null"
-                                ]
-                            },
-                            "currency": {
-                                "type": [
-                                    "string",
-                                    "null"
-                                ]
-                            },
-                            "receipt": {
-                                "type": "boolean"
-                            },
-                            "unclear": {
-                                "type": "array",
-                                "items": {
-                                    "type": "string"
-                                }
-                            },
-                            "job": {
-                                "type": [
-                                    "string",
-                                    "null"
-                                ]
-                            }
-                        },
-                        "required": [
-                            "cost_id",
-                            "total",
-                            "currency",
-                            "receipt",
-                            "unclear",
-                            "job"
-                        ]
                     }
                 },
                 "required": [

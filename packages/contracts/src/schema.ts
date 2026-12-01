@@ -1790,20 +1790,6 @@ export interface components {
                 } | null;
                 valid_until: string | null;
             };
-            /**
-             * @description Jen u nákladu, ostatní druhy pole nemají. `cost_id` je náklad pro nástroje nákladů, `total` částka
-             *     v nejmenší jednotce `currency` (obojí `null`, když je nejasné), `receipt` jestli má doklad (fotku
-             *     účtenky), `unclear` kódy nejasných údajů (`supplier`, `purchased_on`, `total`, `currency`, `job`)
-             *     a `job` adresa zakázky (`null` u režie).
-             */
-            cost?: {
-                cost_id: string;
-                total: number | null;
-                currency: string | null;
-                receipt: boolean;
-                unclear: string[];
-                job: string | null;
-            };
         };
         /** DrawerResource */
         DrawerResource: {

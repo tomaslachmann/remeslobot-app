@@ -16,21 +16,20 @@ use Illuminate\Http\Resources\MissingValue;
  * čeho ho člověk pozná, čas záznamu a stav u druhu, jehož záznam stav má (stav zakázky, potvrzení položky ceníku); slovo ke
  * stavu má aplikace. U člověka je `initial`, iniciála od modelu pro avatar (#458), u paměti `origin`,
  * odkud to Bára ví, slovo k němu má aplikace, a `memory` (#285): kdo to Báře řekl a dokdy platí.
- * U zakázky je `job` (#949): zákazník pro avatar a větu stavu, věta stavu, průběh a ztlumení. U nákladu je
- * `cost` (#1543): částka, měna, doklad a nejasné údaje.
+ * U zakázky je `job` (#949): zákazník pro avatar a větu stavu, věta stavu, průběh a ztlumení.
  *
  * Bere řádek jako pole z {@see RecordRow::toArray()}: tak ho dává výpis i uložená odpověď hledání.
  * Stav, iniciálu, původ a údaje zakázky a paměti tam nese jen řádek druhu, který je má; aplikace
  * dostane vždy celý tvar, kromě `memory`, které má jen řádek paměti. Odpověď hledání uložená před
  * #949 `job` nemá, i u zakázky je pak `null`; paměť v odpovědi uložené před #285 nemá `memory`.
  *
- * @property array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<string, mixed>, memory?: array<string, mixed>, cost?: array<string, mixed>} $resource
+ * @property array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<string, mixed>, memory?: array<string, mixed>} $resource
  */
 final class DrawerRecordRowResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status: string|null, initial: string|null, origin: string|null, job: array<string, mixed>|null, memory: array<string, mixed>|MissingValue, cost: array<string, mixed>|MissingValue} */
+    /** @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status: string|null, initial: string|null, origin: string|null, job: array<string, mixed>|null, memory: array<string, mixed>|MissingValue} */
     public function toArray(Request $request): array
     {
         $row = $this->resource;
@@ -80,17 +79,6 @@ final class DrawerRecordRowResource extends JsonResource
              * @optional
              */
             'memory' => $row['memory'] ?? new MissingValue,
-            /**
-             * Jen u nákladu, ostatní druhy pole nemají. `cost_id` je náklad pro nástroje nákladů, `total` částka
-             * v nejmenší jednotce `currency` (obojí `null`, když je nejasné), `receipt` jestli má doklad (fotku
-             * účtenky), `unclear` kódy nejasných údajů (`supplier`, `purchased_on`, `total`, `currency`, `job`)
-             * a `job` adresa zakázky (`null` u režie).
-             *
-             * @var array{cost_id: string, total: int|null, currency: string|null, receipt: bool, unclear: list<string>, job: string|null}
-             *
-             * @optional
-             */
-            'cost' => $row['cost'] ?? new MissingValue,
         ];
     }
 }

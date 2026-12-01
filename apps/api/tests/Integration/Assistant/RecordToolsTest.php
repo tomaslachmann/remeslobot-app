@@ -194,7 +194,7 @@ it('hledání zúžené člověkem nebo zakázkou: filtr dostanou druhy, které 
 
     // Kotel mají všichni tři Novákové, návštěvu každý jednu: bez filtru by přišly všechny.
     expect(array_column($byPerson['items'], 'address'))->toBe(["jobs/{$adam->jobId}", "visits/{$visit}"])
-        ->and(array_keys($byPerson['skipped']))->toBe(['people', 'price_list'])
+        ->and(array_keys($byPerson['skipped']))->toBe(['people', 'price_list', 'costs'])
         ->and(array_column($byJob['items'], 'address'))->toBe(["visits/{$visit}"])
         ->and(array_keys($byJob['skipped']))->toBe(['people', 'jobs', 'price_list'])
         ->and($byJob['skipped']['jobs'])->toContain('job_id');

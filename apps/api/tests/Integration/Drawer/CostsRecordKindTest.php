@@ -170,7 +170,7 @@ it('přečtený náklad nese cost_id, peníze, doklad, nejasné údaje a adresu 
         'cost_state' => 'complete',
         'unclear' => [],
         'job' => "jobs/{$this->scene->jobId}",
-    ])->and(($this->read)($this->phone)['job'] ?? 'chybí')->toBeNull();
+    ])->and(($this->read)($this->phone))->toHaveKey('job', null);
 });
 
 it('hranice firmy: náklady cizí firmy nejde přečíst, sečíst ani najít', function () {
@@ -233,7 +233,7 @@ it('tah: „Které náklady nemají doklad?“ vypíše nedoložené s cost_id a
         [$this->phone, 'missing_receipt'], [$this->trip, 'missing_receipt'], [$this->glue, 'missing_receipt'],
     ])
         ->and($error)->toBeFalse()
-        ->and(json_decode($text, true, 16, JSON_THROW_ON_ERROR)['body'] ?? [])->toMatchArray(['cost_id' => $this->phone, 'purchased_on' => '2026-11-12', 'job' => null]);
+        ->and(json_decode($text, true, 16, JSON_THROW_ON_ERROR)['body']['record'] ?? [])->toMatchArray(['cost_id' => $this->phone, 'purchased_on' => '2026-11-12', 'job' => null]);
 });
 
 it('tah zákazníka: náklady nejsou dostupné, žádný jeho nástroj druh costs nečte ani nesčítá', function () {

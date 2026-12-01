@@ -5,13 +5,12 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
 use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
-use App\Domain\Assistant\Tools\MonthSchedule\MonthScheduleTool;
-use App\Domain\Assistant\Tools\TradesmanCalendar;
-use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
 use App\Domain\Assistant\Tools\ListCalendarEntries\ListCalendarEntriesTool;
+use App\Domain\Assistant\Tools\MonthSchedule\MonthScheduleTool;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
 use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
 use App\Domain\Calendar\Actions\CancelCalendarEntry;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -175,8 +174,8 @@ it('po výpisu a dotazu na den výsledek rozvrhu říká, že obsazení v něm n
     $model = ToolMemories::say($this->scene, 'Co mám ve čtvrtek?', Reply::withToolCall($tool::NAME, $input));
 
     $body = json_decode(ReplyTurns::results($model)[0][0], true, flags: JSON_THROW_ON_ERROR)['body'];
-    expect($body['note'])->toStartWith(TradesmanCalendar::NOT_IN_SCHEDULE)->toContain(ListCalendarEntriesTool::NAME)
-        ->and(app($tool)->definition()->description)->toContain(TradesmanCalendar::NOT_IN_SCHEDULE);
+    expect($body['note'])->toStartWith(ListCalendarEntriesTool::NOT_IN_SCHEDULE)->toContain(ListCalendarEntriesTool::NAME)
+        ->and(app($tool)->definition()->description)->toContain(ListCalendarEntriesTool::NOT_IN_SCHEDULE);
 })->with([
     'den' => [DayScheduleTool::class, ['date' => '2026-11-12']],
     'týden' => [WeekScheduleTool::class, ['date' => '2026-11-12']],

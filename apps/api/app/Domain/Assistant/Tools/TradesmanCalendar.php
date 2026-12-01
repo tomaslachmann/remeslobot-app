@@ -3,7 +3,6 @@
 namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Appointments\Calendar\WorkerSchedule;
-use App\Domain\Assistant\Tools\ListCalendarEntries\ListCalendarEntriesTool;
 use App\Domain\Company\Company;
 use App\Domain\Company\Principal\Principal;
 use App\Domain\Conversation\Blocks\Block;
@@ -51,20 +50,6 @@ final class TradesmanCalendar
         return $run->actor()->id ?? throw new LogicException('Kalendář řemeslníka čte jen parťák, který jedná za uživatele.');
     }
 
-    /** Krátce do popisu nástrojů rozvrhu: co rozvrh nenese (společné pro den, týden i měsíc). */
-    public const string NOT_IN_SCHEDULE = 'Obsazení a nepřítomnosti řemeslníka v rozvrhu nejsou.';
-
-    /**
-     * Věta pro výsledek rozvrhu: obsazení a nepřítomnosti v něm nejsou a kde se čtou (#1666). Čtecí nástroj jmenuje jen
-     * tehdy, když ho tah má k dispozici (myšlení ho nemá), takže model nedostane odkaz na nástroj, který nezná.
-     */
-    private static function notInScheduleNote(ToolRun $run): string
-    {
-        $reads = array_filter(app(TurnTools::class)->forMode($run->turn->mode), fn (TurnTool $tool) => $tool->name() === ListCalendarEntriesTool::NAME) !== [];
-
-        return self::NOT_IN_SCHEDULE.($reads ? ' Čtou se přes '.ListCalendarEntriesTool::NAME.' pro tytéž dny; co v kalendáři je, neříkej jen z rozvrhu ani ze staršího výpisu.' : '');
-    }
-
     /**
      * Věta pro výsledek zápisu záznamu kalendáře (`record_busy_time`, `record_absence`): id zapsaného záznamu, aby
      * „zruš to“ v další zprávě nepotřebovalo nový výpis (#1666). Prázdná, když akce id nevrátila.
@@ -87,7 +72,7 @@ final class TradesmanCalendar
      * @param  array<string, mixed>  $slots
      * @param  (Closure(string, Timezone): array<string, mixed>)|null  $blockOnly  sloty, které má jen blok a model je nedostane, z člena a pásma
      */
-    public static function schedule(ToolRun $run, string $source, string $blockType, LocalDate $from, LocalDate $to, array $slots, ?Closure $blockOnly = null): ToolOutcome
+    public static function schedule(ToolRun $run, string $source, string $blockType, LocalDate $from, LocalDate $to, array $slots, ?Closure $blockOnly = null, string $note = ''): ToolOutcome
     {
         $member = self::member($run);
         if ($member === null) {
@@ -96,6 +81,6 @@ final class TradesmanCalendar
         $timezone = self::timezone($run);
         $parts = CompanyContext::run($run->turn->companyId, fn () => app(WorkerSchedule::class)->between($member, $timezone->days($from, $to), $timezone));
 
-        return SourcedResult::of($source, [...$slots, 'appointments' => ScheduleSlots::forModel($parts), 'note' => self::notInScheduleNote($run)], new Block($blockType, [...$slots, 'appointments' => ScheduleSlots::forBlock($parts), ...($blockOnly === null ? [] : $blockOnly($member, $timezone))]));
+        return SourcedResult::of($source, [...$slots, 'appointments' => ScheduleSlots::forModel($parts), ...($note === '' ? [] : ['note' => $note])], new Block($blockType, [...$slots, 'appointments' => ScheduleSlots::forBlock($parts), ...($blockOnly === null ? [] : $blockOnly($member, $timezone))]));
     }
 }

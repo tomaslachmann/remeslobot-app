@@ -8,6 +8,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
+use App\Domain\Assistant\Tools\ListCalendarEntries\ListCalendarEntriesTool;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
 use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
 use App\Domain\Company\Company;
@@ -107,6 +108,15 @@ it('myšlení nad zakázkou s termínem vlastníka: model dostane termíny vlast
         ->and(RecordingOutbound::$sent)->toBe([])
         // Blok kalendáře Hlídač nikomu nepředá: v Rozhovoru vlastníka není blok ani text parťáka.
         ->and(array_intersect(array_column(TradesmanTurns::entries($scene), 0), ['block', 'text_assistant']))->toBe([]);
+});
+
+it('rozvrh pro Hlídače řekne, že obsazení v něm nejsou, ale nejmenuje čtecí nástroj, který Hlídač nemá (#1666)', function () {
+    $scene = Appointments::scene();
+
+    [$text] = watcherCalendarResult($scene->company, 'job', $scene->jobId, DayScheduleTool::NAME, ['date' => '2026-11-10']);
+
+    $note = json_decode($text, true, flags: JSON_THROW_ON_ERROR)['body']['note'];
+    expect($note)->toBe(ListCalendarEntriesTool::NOT_IN_SCHEDULE);
 });
 
 it('termín zakázky má člen, který není vlastník: v pilotu Hlídač čte kalendář vlastníka (TODO(#596))', function () {

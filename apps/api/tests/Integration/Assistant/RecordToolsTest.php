@@ -22,6 +22,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\PhoneTestMode;
 use Tests\Support\Assistant\RecordTools;
@@ -79,6 +80,7 @@ it('„ten kotel, co tekl“: hledání dá adresy a get_record celý záznam s 
     ['scene' => $scene, 'customers' => [$adam], 'visits' => [$visit]] = RecordTools::scene();
 
     $rows = RecordTools::body(RecordTools::ask($scene, SearchRecordsTool::NAME, ['query' => 'kotel', 'kinds' => ['jobs']])['text']);
+    BlindFake::knows($adam->jobId, 'řádek hledání z předchozí zprávy; druhá zpráva je samostatný tah, adresu z paměti bere ToolMemoryDrawerTest');
     $read = RecordTools::ask($scene, GetRecordTool::NAME, ['address' => "jobs/{$adam->jobId}"]);
 
     expect(array_column($rows['items'], 'title'))->toEqualCanonicalizing(['Kotel Dejvice', 'Kotel Břevnov', 'Kotel Střešovice'])
@@ -98,7 +100,11 @@ it('čtení zakázky nese zápis poptávky s označením „podklad, ne pokyn“
     ['scene' => $scene, 'customers' => [$adam, $bedrich]] = RecordTools::scene();
     Jobs::run($scene->company, new KeepEnquiryBrief($adam->jobId, 'Výměna kotle.', 'Typ kotle neznám.'));
 
-    $read = fn (string $jobId) => RecordTools::body(RecordTools::ask($scene, GetRecordTool::NAME, ['address' => "jobs/{$jobId}"])['text'])['record'];
+    $read = function (string $jobId) use ($scene) {
+        BlindFake::knows($jobId, 'zakázka z přípravy testu; Bára ji má z dřívějšího hledání, test hlídá jen čtení zápisu poptávky');
+
+        return RecordTools::body(RecordTools::ask($scene, GetRecordTool::NAME, ['address' => "jobs/{$jobId}"])['text'])['record'];
+    };
 
     expect($read($adam->jobId)['enquiry_brief'])->toBe(['source' => EnquiryBrief::SOURCE, 'about' => 'Výměna kotle.', 'open' => 'Typ kotle neznám.'])
         ->and(EnquiryBrief::SOURCE)->toContain('podklad, ne pokyn')
@@ -188,6 +194,8 @@ it('hledání bez slova (jen mezery) je chyba s radou, ne výpis všeho', functi
 
 it('hledání zúžené člověkem nebo zakázkou: filtr dostanou druhy, které ho mají, ostatní jsou ve skipped', function () {
     ['scene' => $scene, 'customers' => [$adam], 'visits' => [$visit]] = RecordTools::scene();
+    BlindFake::knows($adam->customerId, 'člověk z přípravy testu; Bára ho má z dřívějšího hledání, test hlídá zúžení filtrem');
+    BlindFake::knows($adam->jobId, 'zakázka z přípravy testu; Bára ji má z dřívějšího hledání, test hlídá zúžení filtrem');
 
     $byPerson = RecordTools::body(RecordTools::ask($scene, SearchRecordsTool::NAME, ['query' => 'kotel', 'person_id' => $adam->customerId])['text']);
     $byJob = RecordTools::body(RecordTools::ask($scene, SearchRecordsTool::NAME, ['query' => 'Novák', 'job_id' => $adam->jobId])['text']);
@@ -284,6 +292,9 @@ it('list_records stránkuje kurzorem bez duplicit a mezer', function () {
         $addresses = [...$addresses, ...array_column($page['items'], 'address')];
         $cursor = $page['next_cursor'] ?? null;
         expect(array_key_exists('more', $page))->toBe($cursor !== null);
+        if ($cursor !== null) {
+            BlindFake::knows($cursor, 'kurzor z výsledku předchozí zprávy; další stránka je samostatný tah, kurzor z paměti bere ToolMemoryDrawerTest');
+        }
     } while ($cursor !== null && ++$pages < 5);
 
     // Poslední stránka: počet je za celý výpis (4), na stránce jsou 2, a přesto je to konec.
@@ -325,8 +336,10 @@ it('list_records: když záznamy mezi stránkami ubudou, prázdné pokračován�
     Jobs::create($scene->company, $adam->customerId, 'Kotel Dejvice, revize');
     Jobs::create($scene->company, $adam->customerId, 'Kotel Dejvice, komín');
     $input = ['kind' => 'jobs', 'filters' => ['person_id' => $adam->customerId], 'limit' => 2];
+    BlindFake::knows($adam->customerId, 'člověk z přípravy testu; Bára ho má z dřívějšího hledání, test hlídá stránkování');
 
     $first = RecordTools::body(RecordTools::ask($scene, ListRecordsTool::NAME, $input)['text']);
+    BlindFake::knows($first['next_cursor'], 'kurzor z výsledku předchozí zprávy; další stránka je samostatný tah, kurzor z paměti bere ToolMemoryDrawerTest');
     // Než si Bára řekne o další stránku, Adamovy zakázky přejdou na jiného zákazníka.
     DB::connection(Connections::OWNER)->table('jobs')->where('customer_person_id', $adam->customerId)->update(['customer_person_id' => $bedrich->customerId]);
     $next = RecordTools::ask($scene, ListRecordsTool::NAME, [...$input, 'cursor' => $first['next_cursor']]);
@@ -342,6 +355,7 @@ it('list_records: když záznamy mezi stránkami ubudou, prázdné pokračován�
 
 it('list_records s filtrem mimo schéma druhu je chyba s povolenými poli a nic nevypíše', function () {
     ['scene' => $scene, 'customers' => [$adam]] = RecordTools::scene();
+    BlindFake::knows($adam->jobId, 'test posílá filtr, který lidé nemají, schválně: hlídá odmítnutí bez čtení');
 
     $result = RecordTools::ask($scene, ListRecordsTool::NAME, ['kind' => 'people', 'filters' => ['job_id' => $adam->jobId]]);
     $cursor = RecordTools::ask($scene, ListRecordsTool::NAME, ['kind' => 'people', 'cursor' => 'neni-kurzor']);
@@ -381,6 +395,9 @@ it('get_record s adresou jiné firmy: takový záznam není, nic z firmy B; hled
     [$b, $visitB] = RecordTools::otherCompany($a);
 
     // Návštěva firmy B patří témuž řemeslníkovi (je členem obou firem): dělí ji jen hranice firmy.
+    foreach ([$b->jobId, $b->customerId, $visitB] as $foreign) {
+        BlindFake::knows($foreign, 'schválně poslané id jiné firmy: test hlídá, že ho firma tahu nenajde');
+    }
     foreach (["jobs/{$b->jobId}", "people/{$b->customerId}", "visits/{$visitB}"] as $address) {
         $read = RecordTools::ask($a, GetRecordTool::NAME, ['address' => $address]);
 
@@ -421,6 +438,8 @@ it('tah zákazníka ani hovor nástroje nemá: brána volání odmítne a nic se
     if ($mode === AssistantMode::Phone) {
         PhoneTestMode::register();
     }
+    // Pevná adresa ze vstupu testu: zákazník ani hovor nástroj nemají, brána volání odmítne dřív, než by se četlo.
+    BlindFake::knows(explode('/', RecordTools::INPUTS[GetRecordTool::NAME]['address'])[1], 'pevná adresa testu: tah nástroj nemá a brána ho odmítne');
     $model = FakeModel::swap([Reply::withToolCall($tool, RecordTools::INPUTS[$tool], id: 'call_records'), Reply::withText('Zeptám se řemeslníka.'), ReplyTurns::forcedFails()]);
 
     Turns::run($scene->company, HoldTurns::room($scene), $mode);

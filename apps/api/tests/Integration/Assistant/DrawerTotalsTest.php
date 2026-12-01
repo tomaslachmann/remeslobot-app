@@ -18,6 +18,7 @@ use App\Domain\Drawer\Searches\DrawerSearchState;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\DrawerSearches;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
@@ -56,10 +57,24 @@ function totalsGetCall(string $id = 'call_total'): Reply
 /**
  * @param  list<string>  $refs
  * @param  list<string>  $totals
+ * @param  bool  $known  adresy a součty jsou z přípravy testu ({@see totalsKnown()})
  */
-function totalsAnswerCall(string $text, array $refs = [], array $totals = [], string $id = 'call_answer'): Reply
+function totalsAnswerCall(string $text, array $refs = [], array $totals = [], string $id = 'call_answer', bool $known = false): Reply
 {
-    return Reply::withToolCall(AnswerSearchTool::NAME, ['text' => $text, 'refs' => $refs, 'totals' => $totals], id: $id);
+    return Reply::withToolCall(AnswerSearchTool::NAME, ['text' => $text, 'refs' => $known ? totalsKnown($refs) : $refs, 'totals' => $known ? totalsKnown($totals) : $totals], id: $id);
+}
+
+/**
+ * @param  list<string>  $ids  adresy a `total_id` z přípravy testu: Bára je má z `get_total` a čtení v tahu, test je vynechává
+ * @return list<string> tytéž, oznámené slepému fake
+ */
+function totalsKnown(array $ids): array
+{
+    foreach ($ids as $id) {
+        BlindFake::knows(str_contains($id, '/') ? explode('/', $id)[1] : $id, 'z přípravy testu; Bára ho má z get_total nebo ze čtení v témže tahu, test ten krok vynechává');
+    }
+
+    return $ids;
 }
 
 /** `total_id` součtu „kolik lidé dluží“ za vlastníka scény, jak ho dostane `get_total`. */
@@ -68,11 +83,7 @@ function totalsOwedId(Appointments $scene, array $filters = []): string
     return CompanyContext::run($scene->company->id, fn () => app(RecordKinds::class)->total(SummedRecordKind::NAME, SummedRecordKind::OWED, $filters, Actor::assistantFor($scene->company->id, $scene->workerId)))->id();
 }
 
-/**
- * Výsledky nástrojů tahu, jak je model dostal; kontrolní volání nástroje nemá.
- *
- * @return list<array{text: string, error: bool}>
- */
+/** @return list<array{text: string, error: bool}> výsledky nástrojů tahu, jak je model dostal; kontrolní volání nástroje nemá */
 function totalsToolResults(FakeModel $model): array
 {
     $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose !== SearchAnswerCheck::NAME));
@@ -85,21 +96,13 @@ function totalsToolResults(FakeModel $model): array
     }, array_slice($turn, 1));
 }
 
-/**
- * Volání kontroly věty hledání v tahu.
- *
- * @return list<Prompt>
- */
+/** @return list<Prompt> volání kontroly věty hledání v tahu */
 function totalsChecks(FakeModel $model): array
 {
     return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === SearchAnswerCheck::NAME));
 }
 
-/**
- * Data, která kontrola dostala k posouzení.
- *
- * @return array<string, mixed>
- */
+/** @return array<string, mixed> data, která kontrola dostala k posouzení */
 function totalsCheckSubject(Prompt $check): array
 {
     $message = ReplyTurns::firstMessage($check);
@@ -116,7 +119,7 @@ it('kolik mi dluží: get_total sečte kódem a věta dostane částku přepočt
         function () use ($scene): Reply {
             SummedRecordKind::$documents['Cyril Novák'] = 'credit-note';
 
-            return totalsAnswerCall('Dluží ti {total:1}.', ['summed/'.totalsPersonId($scene, 'Adam Novák')], [totalsOwedId($scene)]);
+            return totalsAnswerCall('Dluží ti {total:1}.', ['summed/'.totalsPersonId($scene, 'Adam Novák')], [totalsOwedId($scene)], known: true);
         },
         ReplyTurns::checkPasses(),
     ]);
@@ -145,7 +148,7 @@ it('kontrola dostane větu s místy, dnešek firmy, součty s tím, co za ně k�
     DrawerSearches::ask($scene, 'Kolik mi lidi dluží?');
     $person = totalsPersonId($scene, 'Adam Novák');
     $filters = ['person_kind' => 'individual'];
-    $model = FakeModel::swap([totalsAnswerCall('Dluží ti {total:1}.', ["summed/{$person}"], [totalsOwedId($scene, $filters)]), ReplyTurns::checkPasses()]);
+    $model = FakeModel::swap([totalsAnswerCall('Dluží ti {total:1}.', ["summed/{$person}"], [totalsOwedId($scene, $filters)], known: true), ReplyTurns::checkPasses()]);
 
     DrawerSearches::runTurn($scene);
 
@@ -169,12 +172,12 @@ it('částka napsaná mimo místo neprojde: kontrola najde nález, Bára dostane
     $ref = 'summed/'.totalsPersonId($scene, 'Adam Novák');
     $states = [];
     $model = FakeModel::swap([
-        totalsAnswerCall('Adam ti dluží 12 400 Kč.', [$ref]),
+        totalsAnswerCall('Adam ti dluží 12 400 Kč.', [$ref], known: true),
         ReplyTurns::checkFinds('12 400 Kč'),
         function () use (&$states, $scene, $id, $ref): Reply {
             $states[] = DrawerSearches::of($scene, $id)->state;
 
-            return totalsAnswerCall('Adam ti něco dluží, podívej se dolů.', [$ref], id: 'call_fixed');
+            return totalsAnswerCall('Adam ti něco dluží, podívej se dolů.', [$ref], id: 'call_fixed', known: true);
         },
         ReplyTurns::checkPasses(),
     ]);
@@ -195,9 +198,9 @@ it('po druhém nálezu jde do Šuplíku věta bez čísel složená kódem a zá
     $id = DrawerSearches::ask($scene, 'Kolik mi dluží Adam?');
     $ref = 'summed/'.totalsPersonId($scene, 'Adam Novák');
     $model = FakeModel::swap([
-        totalsAnswerCall('Dluží ti 12 400 Kč.', [$ref]),
+        totalsAnswerCall('Dluží ti 12 400 Kč.', [$ref], known: true),
         ReplyTurns::checkFinds('12 400 Kč'),
-        totalsAnswerCall('Dluží ti 12 500 Kč.', [$ref], id: 'call_again'),
+        totalsAnswerCall('Dluží ti 12 500 Kč.', [$ref], id: 'call_again', known: true),
         ReplyTurns::checkFinds('12 500 Kč'),
         Reply::withText('Tohle už nikdo nečte.'),
     ]);
@@ -218,9 +221,9 @@ it('po druhém nálezu bez záznamů dostane řemeslník větu, ať to zkusí ji
     $id = DrawerSearches::ask($scene, 'Kolik mi lidi dluží?');
     $total = totalsOwedId($scene);
     FakeModel::swap([
-        totalsAnswerCall('Dluží ti {total:1}, tedy asi 3 lidi.', [], [$total]),
+        totalsAnswerCall('Dluží ti {total:1}, tedy asi 3 lidi.', [], [$total], known: true),
         ReplyTurns::checkFinds('3 lidi'),
-        totalsAnswerCall('Dluží ti {total:1}, tedy asi 4 lidi.', [], [$total], 'call_again'),
+        totalsAnswerCall('Dluží ti {total:1}, tedy asi 4 lidi.', [], [$total], 'call_again', known: true),
         ReplyTurns::checkFinds('4 lidi'),
     ]);
 
@@ -273,7 +276,7 @@ it('závěrečný text po get_total ani po nálezu kontrolu neobejde: do Šuplí
         ->and((string) $search->status_text)->not->toContain('23 600 Kč');
 })->with([
     'text po get_total' => [fn () => [totalsGetCall(), Reply::withText('Dluží ti 23 600 Kč.')], 0],
-    'text po nálezu' => [fn (Appointments $scene) => [totalsAnswerCall('Adam ti dluží 12 400 Kč.', ['summed/'.totalsPersonId($scene, 'Adam Novák')]), ReplyTurns::checkFinds('12 400 Kč'), Reply::withText('Dluží ti 23 600 Kč.')], 1],
+    'text po nálezu' => [fn (Appointments $scene) => [totalsAnswerCall('Adam ti dluží 12 400 Kč.', ['summed/'.totalsPersonId($scene, 'Adam Novák')], known: true), ReplyTurns::checkFinds('12 400 Kč'), Reply::withText('Dluží ti 23 600 Kč.')], 1],
 ]);
 
 it('po get_total se stav hledání nezapisuje: text před dalším nástrojem nenese číslo do Šuplíku', function () {
@@ -290,7 +293,7 @@ it('po get_total se stav hledání nezapisuje: text před dalším nástrojem ne
         function () use (&$seen, $scene, $id): Reply {
             $seen[] = DrawerSearches::of($scene, $id)->status_text;
 
-            return totalsAnswerCall('Dluží ti {total:1}.', ['summed/'.totalsPersonId($scene, 'Adam Novák')], [totalsOwedId($scene)]);
+            return totalsAnswerCall('Dluží ti {total:1}.', ['summed/'.totalsPersonId($scene, 'Adam Novák')], [totalsOwedId($scene)], known: true);
         },
         ReplyTurns::checkPasses(),
     ]);
@@ -306,7 +309,7 @@ it('porušené místo je chyba s návodem, nic se neuloží a kontrola neběží
     $id = DrawerSearches::ask($scene, 'Kolik mi lidi dluží?');
     $states = [];
     $model = FakeModel::swap([
-        totalsAnswerCall(...$input(totalsOwedId($scene))),
+        totalsAnswerCall(...$input(totalsOwedId($scene)), known: true),
         function () use (&$states, $scene, $id): Reply {
             $states[] = [DrawerSearches::of($scene, $id)->state, DrawerSearches::of($scene, $id)->answer];
 
@@ -333,7 +336,7 @@ it('porušené místo je chyba s návodem, nic se neuloží a kontrola neběží
 it('věta bez peněz kontrolou neprochází: s lidmi a daty jde rovnou do Šuplíku', function () {
     ['scene' => $scene, 'customers' => [$adam], 'visits' => [$visit]] = totalsScene();
     $id = DrawerSearches::ask($scene, 'Kdy jsem byl u Adama?');
-    $model = FakeModel::swap([totalsAnswerCall('U Adama jsi byl 7. 9.', ["people/{$adam->customerId}", "visits/{$visit}"])]);
+    $model = FakeModel::swap([totalsAnswerCall('U Adama jsi byl 7. 9.', ["people/{$adam->customerId}", "visits/{$visit}"], known: true)]);
 
     DrawerSearches::runTurn($scene);
 
@@ -350,7 +353,7 @@ it('člen bez role vlastníka součet nedostane: nástroj vrátí odmítnutí z 
     DrawerSearches::ask($asker, 'Kolik mi lidi dluží?');
     $id = totalsOwedId($scene);
     SummedRecordKind::$sourced = 0;
-    $model = FakeModel::swap([totalsGetCall(), totalsAnswerCall('Dluží ti {total:1}.', [], [$id]), totalsAnswerCall('Finance vidí jen vlastník.', id: 'call_fixed')]);
+    $model = FakeModel::swap([totalsGetCall(), totalsAnswerCall('Dluží ti {total:1}.', [], [$id], known: true), totalsAnswerCall('Finance vidí jen vlastník.', id: 'call_fixed')]);
 
     DrawerSearches::runTurn($asker);
 
@@ -416,7 +419,7 @@ it('dvě odpovědi naráz s penězi: tah zaplatí jednu kontrolu a platí první
     ['scene' => $scene] = totalsScene();
     $id = DrawerSearches::ask($scene, 'Kolik mi lidi dluží?');
     $total = totalsOwedId($scene);
-    $call = fn (string $callId, string $text) => new ToolCall($callId, AnswerSearchTool::NAME, json_encode(['text' => $text, 'refs' => [], 'totals' => [$total]], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    $call = fn (string $callId, string $text) => new ToolCall($callId, AnswerSearchTool::NAME, json_encode(['text' => $text, 'refs' => [], 'totals' => totalsKnown([$total])], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     $model = FakeModel::swap([new Reply([$call('call_a', 'Dluží ti {total:1}.'), $call('call_b', 'Ještě jednou: {total:1}.')], StopReason::ToolCall), ReplyTurns::checkPasses()]);
 
     DrawerSearches::runTurn($scene);
@@ -429,7 +432,7 @@ it('dvě odpovědi naráz s penězi: tah zaplatí jednu kontrolu a platí první
 it('pokusy došly uvnitř jedné odpovědi: další podání kontrolu nezaplatí', function () {
     ['scene' => $scene] = totalsScene();
     $id = DrawerSearches::ask($scene, 'Kolik mi lidi dluží?');
-    $call = fn (string $callId, array $totals) => new ToolCall($callId, AnswerSearchTool::NAME, json_encode(['text' => 'Dluží ti {total:1}.', 'refs' => [], 'totals' => $totals], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    $call = fn (string $callId, array $totals) => new ToolCall($callId, AnswerSearchTool::NAME, json_encode(['text' => 'Dluží ti {total:1}.', 'refs' => [], 'totals' => totalsKnown($totals)], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     $model = FakeModel::swap([new Reply([$call('call_a', []), $call('call_b', []), $call('call_c', []), $call('call_d', [totalsOwedId($scene)])], StopReason::ToolCall), ReplyTurns::checkPasses()]);
 
     DrawerSearches::runTurn($scene);
@@ -444,7 +447,7 @@ it('pod posledním pokusem kontrola běží: strop pokusů drží přesně', fun
     ['scene' => $scene] = totalsScene();
     $id = DrawerSearches::ask($scene, 'Kolik mi lidi dluží?');
     $total = totalsOwedId($scene);
-    $call = fn (string $callId, array $totals) => new ToolCall($callId, AnswerSearchTool::NAME, json_encode(['text' => 'Dluží ti {total:1}.', 'refs' => [], 'totals' => $totals], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    $call = fn (string $callId, array $totals) => new ToolCall($callId, AnswerSearchTool::NAME, json_encode(['text' => 'Dluží ti {total:1}.', 'refs' => [], 'totals' => totalsKnown($totals)], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     $model = FakeModel::swap([new Reply([$call('call_a', []), $call('call_b', []), $call('call_c', [$total])], StopReason::ToolCall), ReplyTurns::checkPasses()]);
 
     DrawerSearches::runTurn($scene);
@@ -458,10 +461,10 @@ it('obnovený tah zamítnutou větu znovu neplatí: kontrola běžela jednou a B
     $id = DrawerSearches::ask($scene, 'Kolik mi lidi dluží?');
     $ref = 'summed/'.totalsPersonId($scene, 'Adam Novák');
     $model = FakeModel::swap([
-        totalsAnswerCall('Dluží ti 12 400 Kč.', [$ref]),
+        totalsAnswerCall('Dluží ti 12 400 Kč.', [$ref], known: true),
         ReplyTurns::checkFinds('12 400 Kč'),
         fn () => throw new RuntimeException('model spadl'),
-        totalsAnswerCall('Dluží ti, podívej se dolů.', [$ref], id: 'call_fixed'),
+        totalsAnswerCall('Dluží ti, podívej se dolů.', [$ref], id: 'call_fixed', known: true),
         ReplyTurns::checkPasses(),
     ]);
 
@@ -475,7 +478,7 @@ it('obnovený tah zamítnutou větu znovu neplatí: kontrola běžela jednou a B
 it('obnovený tah přijatou větu znovu neplatí: pád až po zapsaném výsledku', function () {
     ['scene' => $scene] = totalsScene();
     $id = DrawerSearches::ask($scene, 'Kolik mi lidi dluží?');
-    $model = FakeModel::swap([totalsAnswerCall('Dluží ti {total:1}.', [], [totalsOwedId($scene)]), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
+    $model = FakeModel::swap([totalsAnswerCall('Dluží ti {total:1}.', [], [totalsOwedId($scene)], known: true), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
     Turns::breakTurnEnd();
 
     try {

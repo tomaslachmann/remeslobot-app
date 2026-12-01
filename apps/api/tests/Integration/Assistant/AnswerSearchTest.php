@@ -13,6 +13,7 @@ use App\Domain\Assistant\TurnFailed;
 use App\Domain\Drawer\Searches\DrawerSearchState;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\DrawerSearches;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\Turns;
@@ -38,9 +39,22 @@ function answerSearchCall(string $text, array $refs, string $before = '', string
     return Reply::withToolCall(AnswerSearchTool::NAME, ['text' => $text, 'refs' => $refs], text: $before, id: $id);
 }
 
+/**
+ * Záznamy z přípravy testu pod větou: v provozu je Bára má ze čtení v témže tahu, test ho vynechává a hlídá jen
+ * odpověď `answer_search`.
+ */
+function answerSearchKnown(string ...$ids): void
+{
+    foreach ($ids as $id) {
+        BlindFake::knows($id, 'záznam z přípravy testu; Bára ho má ze čtení v témže tahu, test hlídá jen odpověď');
+    }
+}
+
 it('kdy jsem byl naposledy u Nováka: Bára hledá, vypíše návštěvy a odpoví celou větou; řemeslník ji dostane, jak ji napsala, a oba záznamy pod ní', function () {
     ['scene' => $scene, 'customers' => [$adam], 'visits' => [$visit]] = RecordTools::scene();
     $id = DrawerSearches::ask($scene, 'Kdy jsem byl naposledy u Adama Nováka?');
+    // Člověka i návštěvu má Bára z výsledků tohoto tahu; zakázku by vzala ze čtení člověka, test ten krok vynechává.
+    BlindFake::knows($adam->jobId, 'zakázka z přípravy testu; Bára ji má ze čtení člověka, test ten krok vynechává');
 
     $model = FakeModel::swap([
         Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Adam Novák', 'kinds' => ['people']], text: 'Kouknu se do lidí.', id: 'call_search'),
@@ -67,6 +81,7 @@ it('prázdná věta je chyba s návodem a nic se neuloží; opravená odpověď 
     ['scene' => $scene, 'visits' => [$visit]] = RecordTools::scene();
     $id = DrawerSearches::ask($scene, 'Kdy jsem byl naposledy u Nováka?');
     $states = [];
+    answerSearchKnown($visit);
 
     $model = FakeModel::swap([
         answerSearchCall('  ', ["visits/{$visit}"]),
@@ -90,6 +105,7 @@ it('prázdná věta je chyba s návodem a nic se neuloží; opravená odpověď 
 it('vstup mimo schéma odmítne už brána a nic se neuloží: dlouhá věta, moc záznamů ani adresa, která není text, neprojdou', function (Closure $broken, string $guide) {
     ['scene' => $scene, 'customers' => [$adam], 'visits' => [$visit]] = RecordTools::scene();
     $id = DrawerSearches::ask($scene, 'Kdy jsem byl naposledy u Nováka?');
+    answerSearchKnown($visit);
     $model = FakeModel::swap([answerSearchCall(...$broken($adam, $visit)), answerSearchCall('V šuplíku nic takového není.', [], id: 'call_fixed')]);
 
     DrawerSearches::runTurn($scene);
@@ -109,9 +125,14 @@ it('adresa, kterou registr nepřečte, je chyba s návodem: z cizí firmy se do 
     ['scene' => $scene, 'visits' => [$visit]] = RecordTools::scene();
     [$b, $foreignVisit] = RecordTools::otherCompany($scene);
     $id = DrawerSearches::ask($scene, 'Kdy jsem byl naposledy u Nováka?');
+    $refusedAddress = $address($b, $foreignVisit);
+    if (str_contains($refusedAddress, '/')) {
+        BlindFake::knows(explode('/', $refusedAddress)[1], 'schválně adresa, kterou registr nepřečte: test hlídá, že se do odpovědi nedostane');
+    }
+    answerSearchKnown($visit);
 
     $model = FakeModel::swap([
-        answerSearchCall('Byl jsi tam 7. 9.', [$address($b, $foreignVisit)]),
+        answerSearchCall('Byl jsi tam 7. 9.', [$refusedAddress]),
         answerSearchCall('Byl jsi tam 7. 9.', ["visits/{$visit}"], id: 'call_fixed'),
     ]);
     DrawerSearches::runTurn($scene);
@@ -166,6 +187,7 @@ it('pod větou může být každý druh záznamu: člověk, zakázka, návštěv
     ['scene' => $scene, 'customers' => [$adam], 'visits' => [$visit]] = RecordTools::scene();
     $memory = Memories::id(Memories::remember($scene->company, 'Zvonit dvakrát.', 'person', $adam->customerId));
     $id = DrawerSearches::ask($scene, 'Co mám u Adama Nováka?');
+    answerSearchKnown($adam->customerId, $adam->jobId, $visit, $memory);
     FakeModel::swap([answerSearchCall('U Nováka máš Kotel Dejvice, byl jsi tam 7. 9., a máš zvonit dvakrát.', ["people/{$adam->customerId}", "jobs/{$adam->jobId}", "visits/{$visit}", "memories/{$memory}"])]);
 
     DrawerSearches::runTurn($scene);
@@ -179,6 +201,7 @@ it('pod větou může být každý druh záznamu: člověk, zakázka, návštěv
 it('stejná adresa v refs dvakrát je pod větou jednou', function () {
     ['scene' => $scene, 'customers' => [$adam]] = RecordTools::scene();
     $id = DrawerSearches::ask($scene, 'Co mám s Novákem?');
+    answerSearchKnown($adam->customerId);
     $address = "people/{$adam->customerId}";
     FakeModel::swap([answerSearchCall('S Novákem nic nemáš, Novákovi jsi nevolal.', [$address, $address])]);
 
@@ -211,6 +234,7 @@ it('třetí neúspěšná odpověď tah ukončí: řemeslník dostane větu zál
 it('věta i počet záznamů přesně na hraně schématu projdou', function () {
     ['scene' => $scene, 'visits' => [$visit]] = RecordTools::scene();
     $id = DrawerSearches::ask($scene, 'Kdy jsem byl naposledy u Nováka?');
+    answerSearchKnown($visit);
     FakeModel::swap([answerSearchCall(str_repeat('á', 600), array_fill(0, 20, "visits/{$visit}"))]);
 
     DrawerSearches::runTurn($scene);
@@ -246,6 +270,11 @@ it('odpověď v posledním kole pojistky ještě projde: po 24 čteních Bára o
     ['scene' => $scene, 'customers' => [$adam]] = RecordTools::scene();
     $id = DrawerSearches::ask($scene, 'Co všechno mám o Novákovi?');
     $address = "people/{$adam->customerId}";
+    // Test vyčerpá kola čtením: Adama by Bára měla z hledání, ostatní adresy jsou schválně výplň, kterou nic nenajde.
+    BlindFake::knows($adam->customerId, 'člověk z přípravy testu; test hlídá jen poslední kolo pojistky, hledání vynechává');
+    foreach (range(2, TurnRounds::LIMIT - 1) as $call) {
+        BlindFake::knows(explode('/', RecordTools::unknownAddress($call))[1], 'výplň kol: schválně adresa, která nikoho neurčuje');
+    }
     FakeModel::swap([
         ...array_map(fn (int $call) => Reply::withToolCall(GetRecordTool::NAME, ['address' => $call === 1 ? $address : RecordTools::unknownAddress($call)], id: "call_{$call}"), range(1, TurnRounds::LIMIT - 1)),
         answerSearchCall('Máš tu Nováka.', [$address]),
@@ -260,6 +289,7 @@ it('odpověď v posledním kole pojistky ještě projde: po 24 čteních Bára o
 it('pád mezi uložením odpovědi a zápisem výsledku: obnovený tah podání přehraje, odpověď zůstane a model se už nevolá', function () {
     ['scene' => $scene, 'visits' => [$visit]] = RecordTools::scene();
     $id = DrawerSearches::ask($scene, 'Kdy jsem byl naposledy u Nováka?');
+    answerSearchKnown($visit);
     $model = FakeModel::swap([answerSearchCall('Naposledy 7. 9.', ["visits/{$visit}"]), Reply::withText('Tohle se už nezavolá.')]);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
 
@@ -282,6 +312,7 @@ it('obnovený tah za přehrané neúspěšné podání druhý pokus neplatí: B�
     ['scene' => $scene, 'visits' => [$visit]] = RecordTools::scene();
     $id = DrawerSearches::ask($scene, 'Kdy jsem byl naposledy u Nováka?');
     $bad = fn (int $try) => answerSearchCall('Naposledy 7. 9.', ['Novák'], id: "call_{$try}");
+    answerSearchKnown($visit);
     FakeModel::swap([$bad(1), $bad(2), fn () => throw new RuntimeException('model spadl'), answerSearchCall('Naposledy 7. 9.', ["visits/{$visit}"], id: 'call_fixed')]);
 
     expect(fn () => DrawerSearches::runTurn($scene))->toThrow(TurnFailed::class);
@@ -294,6 +325,7 @@ it('obnovený tah za přehrané neúspěšné podání druhý pokus neplatí: B�
 it('dvě odpovědi naráz: platí první, druhá ji nepřepíše', function () {
     ['scene' => $scene, 'visits' => [$first, $second]] = RecordTools::scene();
     $id = DrawerSearches::ask($scene, 'Kdy jsem byl naposledy u Nováka?');
+    answerSearchKnown($first, $second);
     $call = fn (string $callId, string $visit) => new ToolCall($callId, AnswerSearchTool::NAME, json_encode(['text' => 'Naposledy 7. 9.', 'refs' => ["visits/{$visit}"]], JSON_THROW_ON_ERROR));
     FakeModel::swap([new Reply([$call('call_a', $first), $call('call_b', $second)], StopReason::ToolCall)]);
 

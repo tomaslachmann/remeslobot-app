@@ -87,3 +87,27 @@ test('přejmenovaný soubor projde, rozdělený na dvě odhlášené části ne'
   list({ 'tests/PartOne.php': 'TODO(#1664) účtenky' });
   assert.equal(run(base).status, 0);
 });
+
+test('přenos téže cesty na jiný ticket projde, s novou cestou nebo bez ticketu ne', (t) => {
+  const { list, testFile, commit, run } = fixture(t);
+  const before: Record<string, string> = {};
+  const after: Record<string, string> = {};
+  for (let i = 1; i <= 18; i++) {
+    testFile(`tests/T${i}.php`);
+    before[`tests/T${i}.php`] = 'Fake posílá id mimo prompt. TODO(#1668)';
+    after[`tests/T${i}.php`] = 'Fake posílá id mimo prompt. TODO(#1690)';
+  }
+  testFile('tests/New.php');
+  list(before);
+  const base = commit();
+  list(after);
+  assert.equal(run(base).status, 0);
+  list({ ...after, 'tests/New.php': 'TODO(#1690)' });
+  const added = run(base);
+  assert.equal(added.status, 1);
+  assert.match(added.stderr, /seznam nesmí růst/);
+  list({ ...after, 'tests/T1.php': 'zatím neprochází' });
+  const untracked = run(base);
+  assert.equal(untracked.status, 1);
+  assert.match(untracked.stderr, /tests\/T1\.php: důvod musí obsahovat TODO\(#N\)/);
+});

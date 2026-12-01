@@ -53,14 +53,21 @@ if (/^0+$/.test(base)) {
   } else {
     // Počet položek na ticket nesmí růst. Přejmenování souboru počet nemění; rozdělení souboru ho zvedne,
     // takže aspoň jedna část musí být opravená (na seznam nepatří).
+    // Přenos (#1689): cesta, která v základu na seznamu byla, se počítá k ticketu ze základu, i když teď
+    // odkazuje na jiný. Přenos tak nový ticket nezvedne; novou cestu jím přidat nejde.
+    const ticketOf = (reason: unknown) => /TODO\(#(\d+)\)/.exec(String(reason))?.[1] ?? '?';
+    const base0: Record<string, string> = published;
     const count = (list: Record<string, string>) => {
       const counts = new Map<string, number>();
-      for (const reason of Object.values(list)) {
-        const ticket = /TODO\(#(\d+)\)/.exec(String(reason))?.[1] ?? '?';
+      for (const [file, reason] of Object.entries(list)) {
+        const ticket = ticketOf(file in base0 ? base0[file] : reason);
         counts.set(ticket, (counts.get(ticket) ?? 0) + 1);
       }
       return counts;
     };
+    const total = Object.keys(current).length;
+    const totalBefore = Object.keys(published).length;
+    if (total > totalBefore) problems.push(`Na seznamu výjimek slepého fake modelu je ${total} položek, v ${base} jich bylo ${totalBefore}; seznam nesmí růst.`);
     const before = count(published);
     for (const [ticket, now] of count(current)) {
       const was = before.get(ticket) ?? 0;

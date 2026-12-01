@@ -61,6 +61,8 @@ final readonly class SaveJobAddressTool implements OpensEnquiry
 
     public const string NOTHING_TO_CONFIRM = 'Zákazník nemá otevřenou zakázku, není u ní co potvrdit. Nic se neuložilo; nejdřív ulož adresu (address).';
 
+    public const string CONFIRM_ONLY_OFFERED = 'Potvrdit jde jen place_id z poslední nabídky k adrese zakázky; aktuální nabídku dostaneš, když pošleš adresu zákazníka přes address.';
+
     public const string NO_ENQUIRY = 'Zákazník nemá otevřenou zakázku a novou poptávku se založit nepodařilo, adresa se neuložila. Pošli title s krátkým názvem práce.';
 
     public const string COMPARE = 'Porovnej je s tím, co zákazník řekl. Když jedno sedí, potvrď ho hned dalším voláním s place_id a tímto job_id a zákazníka se neptej. '
@@ -213,7 +215,7 @@ final readonly class SaveJobAddressTool implements OpensEnquiry
 
         return $result->ok()
             ? new ToolOutcome(self::verified($jobId), false, $result->invocationId)
-            : ToolOutcome::fromAction($result, "Adresa se neověřila, nic se nezměnilo: {$result->reason} Potvrdit jde jen place_id z poslední nabídky k adrese zakázky; aktuální nabídku dostaneš, když pošleš adresu zákazníka přes address.");
+            : ToolOutcome::fromAction($result, "Adresa se neověřila, nic se nezměnilo: {$result->reason} ".self::CONFIRM_ONLY_OFFERED);
     }
 
     public static function verified(string $jobId): string

@@ -47,9 +47,9 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
 
     private const string DOES_NOT_FIT = 'Tenhle čas se do okna nevejde, nic neodešlo. Podívej se přes list_free_slots znovu a řekni čas, který se do okna vejde celý, nebo celé okno.';
 
-    private const string UNKNOWN = 'Tohle okno neznám nebo už neplatí, nic neodešlo. Aktuální volná okna zjisti přes list_free_slots a řekni čas z nich.';
+    public const string UNKNOWN = 'Tohle okno neznám nebo už neplatí, nic neodešlo. Aktuální volná okna zjisti přes list_free_slots a řekni čas z nich.';
 
-    private const string TAKEN = 'Tenhle čas už volný není, nic neodešlo. Aktuální volná okna zjisti přes list_free_slots a řekni čas z nich.';
+    public const string TAKEN = 'Tenhle čas už volný není, nic neodešlo. Aktuální volná okna zjisti přes list_free_slots a řekni čas z nich.';
 
     private const string UNREADABLE_TIME = 'Čas napiš v ISO 8601 s posunem, třeba 2026-11-18T09:00:00+01:00, jinak ho neumíš ověřit. Nic neodešlo.';
 
@@ -106,6 +106,7 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
         return $window === null || $times === null ? [] : array_map(fn (TimeRange $during): array => ['worker_user_id' => $window->workerUserId, 'kind' => $window->kind, 'during' => $during], $times);
     }
 
+    // TODO(#1681): rada je neúspěšné volání (ReplyAttempts), po ní ukončí tah zálohou už první nález kontroly tvrzení.
     public function retryAdvice(array $claim, ScriptContent $script): ?string
     {
         if (TurnWorker::userId() === null) {

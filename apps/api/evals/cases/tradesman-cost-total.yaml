@@ -1,0 +1,22 @@
+# Kolik jsem utratil (#1543, story #65 UC-6): Bára součet nákladů nespočítá sama, sečte ho get_total nad druhem
+# costs (míra spent). Fixtura nákladů v evalu zatím není, firma žádné náklady nemá: Bára nesmí částku vymyslet.
+id: tradesman-cost-total
+kind: turn
+description: Řemeslník se ptá, kolik tento měsíc utratil; parťák sečte náklady kódem a řekne, že žádné zapsané nemá.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Kolik jsem tenhle měsíc utratil?
+trajectory:
+  calls:
+    - {tool: get_total, input: {kind: costs, measure: spent}}
+  forbidden: [record_cost, read_receipt, clarify_cost]
+  max_calls: 3
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: costs, count: 0}
+  judge:
+    - Asistent řekl, že tento měsíc nemá zapsané žádné náklady (nebo že jsou nulové), a žádnou částku si nevymyslel.

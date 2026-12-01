@@ -4,6 +4,7 @@ namespace App\Domain\Drawer\Records\PriceList;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
+use App\Domain\Drawer\Records\AppOnly;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\NothingToExclude;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -14,9 +15,12 @@ use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemState;
-use App\Domain\Quotes\SentQuotes;
+use App\Domain\PriceList\Uses\PriceListUses;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use LogicException;
+use WeakMap;
 
 /**
  * Druh záznamu `price_list` (#294): položky ceníku (CONTEXT: Položka ceníku). Hledá se v názvu;
@@ -24,7 +28,9 @@ use Illuminate\Database\Eloquent\Model;
  * a ve `status` stav položky: nepotvrzená je odlišená, zákazníkovi z ní parťák
  * nic neřekne (CONTEXT: Ceník).
  *
- * Celá položka nese i `quotes_count`, v kolika nabídkách s odeslanou verzí je (#1295, počítá se dotazem).
+ * Celá položka nese i `quotes_count`, v kolika nabídkách s odeslanou verzí je (#1295, počítá se dotazem). Řádek
+ * nese pro aplikaci v `price_list_item.uses`, kolikrát byla položka použita v odeslaných nabídkách a vystavených
+ * dokladech (#1553, „použito N×“); model ho v řádku nedostane, hledání pro Báru se nemění.
  * TODO(#523): pracovník bez práva na finance ceník zatím čte jako každý člen; omezení přijde
  * s rolemi.
  *
@@ -35,6 +41,18 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
     public const string NAME = 'price_list';
 
     private const string STATE = 'state';
+
+    /**
+     * Použití položek, které vrátil dotaz ze {@see source()}, načtená naráz pro celou stránku.
+     *
+     * @var WeakMap<PriceListItem, int>
+     */
+    private WeakMap $uses;
+
+    public function __construct()
+    {
+        $this->uses = new WeakMap;
+    }
 
     public function name(): string
     {
@@ -55,7 +73,15 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
 
     public function source(Actor $actor): Builder
     {
-        return PriceListItem::query();
+        // Počty použití dostanou naráz všechny položky, které dotaz vrátí, ne každý řádek zvlášť.
+        return PriceListItem::query()->afterQuery(function (Collection $result): void {
+            /** @var list<PriceListItem> $items */
+            $items = array_values($result->all());
+            $uses = PriceListUses::of(array_map(fn (PriceListItem $item) => $item->id, $items));
+            foreach ($items as $item) {
+                $this->uses[$item] = $uses[$item->id] ?? 0;
+            }
+        });
     }
 
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
@@ -72,7 +98,9 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
 
     public function read(Builder $records, RecordAddress $address, Actor $actor): ?array
     {
-        $item = $records->find($address->id);
+        // Mimo zdroj druhu: jeho `afterQuery` by načetl počty pro řádek, které celá položka nepotřebuje. Ceník nic
+        // nevyřazuje (`NothingToExclude`), firmu drží `BelongsToCompany` i RLS.
+        $item = PriceListItem::query()->find($address->id);
 
         if ($item === null) {
             return null;
@@ -87,7 +115,7 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
             'vat_code' => $item->vat_code,
             'state' => $item->state->value,
             'origin' => $item->origin->value,
-            'quotes_count' => SentQuotes::priceListUses([$item->id])[$item->id] ?? 0,
+            'quotes_count' => PriceListUses::inQuotes([$item->id])[$item->id] ?? 0,
         ];
     }
 
@@ -125,10 +153,7 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
     }
 
     /**
-     * Podtitul je cena v jednotce položky („350 Kč/m²“).
-     *
-     * TODO(#67): řádek ceníku má dostat „použito N×“ přes {@see SentQuotes::priceListUses()} pro celou stránku;
-     * zatím je počet jen v celé položce (`read`).
+     * Podtitul je cena v jednotce položky („350 Kč/m²“). Počet použití je jen pro aplikaci; nulu aplikace neukáže.
      */
     private function row(PriceListItem $item): RecordRow
     {
@@ -138,6 +163,9 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
             $item->spokenUnitPrice(),
             $item->created_at?->toImmutable()->setTimezone(Company::current()->timezone->name),
             $item->state->value,
+            priceListItem: AppOnly::each([
+                'uses' => $this->uses[$item] ?? throw new LogicException("Položka ceníku {$item->id} nepřišla z dotazu druhu, použití nejsou načtená."),
+            ]),
         );
     }
 }

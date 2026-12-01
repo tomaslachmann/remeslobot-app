@@ -1790,6 +1790,14 @@ export interface components {
                 } | null;
                 valid_until: string | null;
             };
+            /**
+             * @description Jen u položky ceníku, ostatní druhy pole nemají. `uses` je, v kolika odeslaných nabídkách
+             *     a vystavených dokladech (bez dobropisů) firmy položka je; koncepty se nepočítají. Aplikace ukáže
+             *     „použito N×“, nulu neukáže.
+             */
+            price_list_item?: {
+                uses: number;
+            };
         };
         /** DrawerResource */
         DrawerResource: {

@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
@@ -27,6 +28,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
+use Tests\Support\PriceList;
 
 /*
  * Druh záznamu `costs` (#1543, story #65 UC-6) přes registr šuplíku, jak ho dostanou `list_records`, `get_total`,
@@ -41,6 +43,9 @@ use Tests\Support\CompanyActions;
  * | „Které náklady nemají doklad?“ | seznam nedoložených s `cost_id` |
  * | náklad s nejasnou částkou | ve výpisu „k upřesnění“, v součtu ne, věta to řekne |
  * | tah zákazníka | druh není dostupný |
+ * | plátce DPH se ptá, kolik utratil | výsledek nese poznámku, že částka je včetně DPH, Bára to řekne |
+ * | neplátce | výsledek bez poznámky o DPH, Bára řekne jen částku |
+ * | firma změní plátcovství | platí stav firmy v okamžiku dotazu |
  */
 
 uses(CleanDatabase::class);
@@ -271,3 +276,75 @@ it('tah zákazníka: náklady nejsou dostupné, žádný jeho nástroj druh cost
         ->and(app(TurnTools::class)->get(ListRecordsTool::NAME)->definition()->parametersSchema)->toContain('"costs"')
         ->and(app(TurnTools::class)->get(GetTotalTool::NAME)->definition()->description)->toContain('costs: spent');
 });
+
+it('plátce DPH: součet útraty nese poznámku, že částka je včetně DPH; neplátce ji nemá; platí stav firmy v okamžiku dotazu', function () {
+    $november = ['from' => '2026-11-01', 'to' => '2026-11-30'];
+    $vatNotes = fn (RecordTotal $total) => array_values(array_filter($total->notes, fn (string $note) => str_contains($note, 'DPH')));
+
+    // Neplátce (výchozí firma scény): jen poznámky o tom, co v součtu chybí, o DPH nic.
+    $before = ($this->total)($november);
+    PriceList::vatPayer($this->scene->company, true);
+    $payer = ($this->total)($november);
+    $payerEur = ($this->total)(['currency' => 'EUR']);
+    PriceList::vatPayer($this->scene->company, false);
+    $after = ($this->total)($november);
+
+    expect($vatNotes($before))->toBe([])
+        ->and($before->notes)->toHaveCount(3)
+        // Plátce: tytéž hodnoty a poznámky jako dřív, navíc poslední věta o DPH.
+        ->and($payer->value)->toBe($before->value)
+        ->and($payer->notes)->toHaveCount(4)
+        ->and(array_slice($payer->notes, 0, 3))->toBe($before->notes)
+        ->and($payer->notes[3])->toContain('plátce DPH')->toContain('včetně DPH')
+        ->and($vatNotes($payerEur))->toHaveCount(1)
+        // Firma přestala být plátcem: poznámka zmizela.
+        ->and($vatNotes($after))->toBe([])
+        ->and($after->notes)->toBe($before->notes);
+});
+
+it('plátce DPH: i prázdný součet, a jiné druhy záznamů o DPH nic nedoplňují', function () {
+    PriceList::vatPayer($this->scene->company, true);
+    $empty = ($this->total)(['from' => '2025-01-01', 'to' => '2025-01-31']);
+    $invoices = ($this->in)(fn (RecordKinds $kinds) => $kinds->total('invoices', 'amount_due', [], $this->owner));
+
+    expect($empty->value)->toBe(0)
+        ->and($empty->notes)->toHaveCount(1)
+        ->and($empty->notes[0])->toContain('včetně DPH')
+        ->and(array_keys($invoices->toArray()))->toBe(['total_id', 'value', 'currency', 'count']);
+});
+
+/** Odvozený fake: větu o součtu poskládá z výsledku nástroje, jak ho dostal v promptu, ne z textu testu. */
+function spentAnswer(Prompt $prompt): Reply
+{
+    $result = null;
+    foreach ($prompt->messages as $message) {
+        foreach ($message->content as $block) {
+            if ($block instanceof ToolResult) {
+                $result = json_decode($block->content, true, 8, JSON_THROW_ON_ERROR)['body'];
+            }
+        }
+    }
+    expect($result)->toBeArray('Prompt nemá výsledek součtu.');
+    $vat = array_filter($result['notes'] ?? [], fn (string $note) => str_contains($note, 'včetně DPH')) !== [];
+
+    return Reply::withText("Utratil jsi {$result['phrase']}".($vat ? ', včetně DPH.' : '.'));
+}
+
+it('tah: plátce se ptá, kolik utratil, Bára řekne částku včetně DPH; neplátce jen částku', function (bool $payer, string $said) {
+    PriceList::vatPayer($this->scene->company, $payer);
+    $model = TradesmanTurns::ask($this->scene, 'Kolik jsem utratil v listopadu?', [
+        Reply::withToolCall(GetTotalTool::NAME, ['kind' => 'costs', 'measure' => 'spent', 'filters' => ['from' => '2026-11-01', 'to' => '2026-11-30']], id: 'call_total'),
+        spentAnswer(...),
+        ReplyTurns::checkPasses(),
+    ]);
+    [[$text, $error]] = ReplyTurns::results($model);
+    $notes = json_decode($text, true, 8, JSON_THROW_ON_ERROR)['body']['notes'];
+
+    expect($error)->toBeFalse()
+        ->and($notes)->toHaveCount($payer ? 4 : 3)
+        ->and(array_column(array_filter(TradesmanTurns::entries($this->scene), fn (array $entry) => $entry[0] === 'text_assistant'), 1))
+        ->toBe([['text' => $said]]);
+})->with([
+    'plátce' => [true, 'Utratil jsi 3 734,50 Kč, včetně DPH.'],
+    'neplátce' => [false, 'Utratil jsi 3 734,50 Kč.'],
+]);

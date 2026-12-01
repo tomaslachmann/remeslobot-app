@@ -67,15 +67,11 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-/**
- * Odeslaná nabídka zákazníka místnosti `$room` (bez něj člověka `$person`); `$draft` dostane id konceptu před odesláním.
- * Tah v testu je jeden, takže id nabídky fake zná z přípravy; v rozhovoru ho Bára má z výsledku get_job_details.
- */
+/** Odeslaná nabídka zákazníka místnosti `$room` (bez něj člověka `$person`); `$draft` dostane id konceptu před odesláním. */
 function discountOptionsQuote(Company $company, string $room, ?QuoteContent $content = null, ?Closure $draft = null, ?string $person = null): string
 {
     $person ??= (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room));
     $id = CompanyActions::run($company, new CreateQuote(Jobs::create($company, $person), $content ?? Quotes::content()))->data['quote_id'];
-    BlindFake::knows($id, 'nabídka z přípravy testu; v rozhovoru je z výsledku get_job_details');
     $draft?->__invoke($id);
     expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
 
@@ -107,16 +103,23 @@ function discountOptionsRevise(Company $company, string $id, bool $send): void
     }
 }
 
+/** Nabídka z přípravy jednotahového testu: v rozhovoru ji Bára má z výsledku get_job_details, test ten krok vynechává. */
+const DISCOUNT_OPTIONS_SETUP_QUOTE = 'nabídka zákazníka z přípravy testu, tah je jeden; v rozhovoru je id z výsledku get_job_details, který test vynechává';
+
 /**
  * Karta předání v místnosti, jak ji dá výpis aplikaci; `answer_options` jsou jen texty možností. `$quote` dá
- * `quote_id` tvrzení (`fn (Company, string $room): ?string`), bez něj odeslaná nabídka z `Quotes::content()`.
+ * `quote_id` tvrzení (`fn (Company, string $room): ?string`), bez něj odeslaná nabídka z `Quotes::content()`. Odkud fake
+ * `quote_id` zná, říká test v `$known` (důvod pro {@see BlindFake::knows()}).
  */
-function discountOptionsListed(mixed $test, ?int $discount, ?Closure $quote = null): array
+function discountOptionsListed(mixed $test, ?int $discount, string $known, ?Closure $quote = null): array
 {
     ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($test);
     $company = Companies::find($companyId);
     $room = ReplyTurns::room($company);
     $quote = $quote === null ? discountOptionsQuote($company, $room) : $quote($company, $room);
+    if ($quote !== null) {
+        BlindFake::knows($quote, $known);
+    }
     FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => $discount, 'quote_id' => $quote]])]);
     Turns::run($company, $room);
 
@@ -129,14 +132,14 @@ function discountOptionsListed(mixed $test, ?int $discount, ?Closure $quote = nu
 }
 
 it('zákazník chce 10 %: řemeslník vidí částky po slevě 10 % a 5 % a volbu bez slevy', function () {
-    [, , $card] = discountOptionsListed($this, 1000);
+    [, , $card] = discountOptionsListed($this, 1000, DISCOUNT_OPTIONS_SETUP_QUOTE);
 
     expect($card['answer_options'])->toBe(['Po slevě 10 %: 6 300 Kč', 'Po slevě 5 %: 6 650 Kč', 'Bez slevy: 7 000 Kč'])
         ->and($card['payload'])->toMatchArray(['topic_kind' => 'discount', 'requested_discount_bp' => 1000]);
 });
 
 it('volby jsou sleva, kterou zákazník chce, polovina z ní a bez slevy; neřekl-li částku, 10 % a 5 %', function (?int $discount, array $options) {
-    [, , $card] = discountOptionsListed($this, $discount);
+    [, , $card] = discountOptionsListed($this, $discount, DISCOUNT_OPTIONS_SETUP_QUOTE);
 
     expect($card['answer_options'])->toBe($options);
 })->with([
@@ -148,7 +151,7 @@ it('volby jsou sleva, kterou zákazník chce, polovina z ní a bez slevy; neřek
 
 it('částky počítá výpočet dokladu: hotovost se zaokrouhlí na koruny, bezhotovostně zůstanou haléře', function (PaymentMethod $payment, array $options) {
     $content = new QuoteContent([new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, 35050, 'non_payer', null, 'said')], 'net', '2026-11-05', '2026-12-05', $payment);
-    [, , $card] = discountOptionsListed($this, 500, fn (Company $company, string $room) => discountOptionsQuote($company, $room, $content));
+    [, , $card] = discountOptionsListed($this, 500, DISCOUNT_OPTIONS_SETUP_QUOTE, fn (Company $company, string $room) => discountOptionsQuote($company, $room, $content));
 
     expect($card['answer_options'])->toBe($options);
 })->with([
@@ -157,7 +160,7 @@ it('částky počítá výpočet dokladu: hotovost se zaokrouhlí na koruny, bez
 ]);
 
 it('volby počítá výpočet dokladu nad snímkem verze: DPH po sazbách, ceny s daní i bez ní, sleva po položkách', function (Closure $content, array $options) {
-    [, , $card] = discountOptionsListed($this, 1000, fn (Company $company, string $room) => discountOptionsQuote($company, $room, $content()));
+    [, , $card] = discountOptionsListed($this, 1000, DISCOUNT_OPTIONS_SETUP_QUOTE, fn (Company $company, string $room) => discountOptionsQuote($company, $room, $content()));
 
     expect($card['answer_options'])->toBe($options);
 })->with([
@@ -169,7 +172,7 @@ it('volby počítá výpočet dokladu nad snímkem verze: DPH po sazbách, ceny 
 ]);
 
 it('volby jsou z poslední odeslané verze: koncept nad ní je nemění, odeslaná druhá verze ano', function (bool $send, array $options) {
-    [, , $card] = discountOptionsListed($this, 1000, function (Company $company, string $room) use ($send) {
+    [, , $card] = discountOptionsListed($this, 1000, 'nabídka z přípravy testu i s konceptem nebo odeslanou verzí 2, tah je jeden; v rozhovoru je id z výsledku get_job_details', function (Company $company, string $room) use ($send) {
         $id = discountOptionsQuote($company, $room);
         discountOptionsRevise($company, $id, $send);
 
@@ -207,6 +210,7 @@ it('čeká karta se slevou a odejde nová verze nabídky: řemeslník dostane no
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
     $id = discountOptionsQuote($company, $room);
+    BlindFake::knows($id, 'nabídka z přípravy testu; oba tahy téže vteřiny, paměť nástrojů první tah nepřehraje; v rozhovoru je id z výsledku get_job_details');
     $claims = [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 1000, 'quote_id' => $id]];
     FakeModel::swap([ReplyTurns::call('Zeptám se.', $claims)]);
     Turns::run($company, $room);
@@ -221,7 +225,7 @@ it('čeká karta se slevou a odejde nová verze nabídky: řemeslník dostane no
 });
 
 it('volby nejsou z nabídky, jejíž částku zákazníkovi nejde říct', function (Closure $quote) {
-    [, , $card] = discountOptionsListed($this, 1000, $quote);
+    [, , $card] = discountOptionsListed($this, 1000, 'test chyby: nabídka z přípravy, jejíž částku zákazníkovi nejde říct (nesedící součty, jiného zákazníka, odmítnutá, po platnosti); fake ji posílá schválně', $quote);
 
     expect($card['answer_options'])->toBe([])
         ->and($card['payload'])->not->toHaveKey('discount_options');
@@ -229,12 +233,7 @@ it('volby nejsou z nabídky, jejíž částku zákazníkovi nejde říct', funct
     'uložené součty verze nesedí s výpočtem' => [fn (Company $company, string $room) => discountOptionsQuote($company, $room, draft: function (string $id) use ($company) {
         expect(CompanyActions::run($company, new RunStatement("update quote_revisions set totals = jsonb_set(totals, '{payable}', '1') where quote_id = ?", [$id]))->ok())->toBeTrue();
     })],
-    'nabídka jiného zákazníka' => [function (Company $company, string $room) {
-        $id = discountOptionsQuote($company, $room, person: People::create($company, 'Jana Dvořáková', '602111222'));
-        BlindFake::knows($id, 'test chyby: nabídka jiného zákazníka, kterou model v místnosti nemá; fake ji posílá schválně');
-
-        return $id;
-    }],
+    'nabídka jiného zákazníka' => [fn (Company $company, string $room) => discountOptionsQuote($company, $room, person: People::create($company, 'Jana Dvořáková', '602111222'))],
     'odmítnutá' => [function (Company $company, string $room) {
         $id = discountOptionsQuote($company, $room);
         expect(CompanyActions::run($company, new RunStatement('update quotes set state = ? where id = ?', [Quote::DECLINED, $id]))->ok())->toBeTrue();
@@ -250,14 +249,14 @@ it('volby nejsou z nabídky, jejíž částku zákazníkovi nejde říct', funct
 ]);
 
 it('sleva bez nabídky volby nemá: řemeslník odpoví vlastními slovy', function () {
-    [, , $card] = discountOptionsListed($this, 1000, fn () => null);
+    [, , $card] = discountOptionsListed($this, 1000, 'bez nabídky: tvrzení quote_id nenese', fn () => null);
 
     expect($card['answer_options'])->toBe([])
         ->and($card['payload'])->not->toHaveKey('discount_options');
 });
 
 it('ťuknutí na volbu Bára předá zákazníkovi: vstupem navazujícího tahu jsou slova volby', function () {
-    [$company, , $card] = discountOptionsListed($this, 1000);
+    [$company, , $card] = discountOptionsListed($this, 1000, DISCOUNT_OPTIONS_SETUP_QUOTE);
 
     Proposals::answer($company, Proposals::tradesman($company), $card['id'], ['option' => 'Po slevě 5 %: 6 650 Kč']);
     Turns::drainEvents();
@@ -268,7 +267,7 @@ it('ťuknutí na volbu Bára předá zákazníkovi: vstupem navazujícího tahu 
 });
 
 it('vlastní slova u předání zůstávají na rozhovoru s řemeslníkem: navazující tah nevznikne', function () {
-    [$company, , $card] = discountOptionsListed($this, 1000);
+    [$company, , $card] = discountOptionsListed($this, 1000, DISCOUNT_OPTIONS_SETUP_QUOTE);
 
     Proposals::answer($company, Proposals::tradesman($company), $card['id'], ['text' => 'Zavolám mu sám.']);
     Turns::drainEvents();

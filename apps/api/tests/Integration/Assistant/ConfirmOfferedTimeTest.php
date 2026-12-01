@@ -149,7 +149,7 @@ it('tvrzení accepted_time o termínu, který Bára v tomto tahu nepotvrdila, ne
     'domluvený jinou cestou' => [function (mixed $test): array {
         $id = $test->scene->agreed(Appointments::slot('2026-11-13 09:00'));
         HoldTurns::consumers();
-        BlindFake::knows($id, 'test chyby: termín, který tento tah nepotvrdil, nemá v promptu oporu; fake ho posílá schválně a rada má říct, že čas domluvený jinak');
+        BlindFake::knows($id, 'termín domluvený v přípravě testu; v rozhovoru ho Bára má z výsledku get_job_details, test ten krok vynechává a hlídá, že ho tento tah nepotvrdil');
 
         return [[], fn () => $id];
     }, AcceptedTimeClaim::OTHER_APPOINTMENT],
@@ -157,7 +157,7 @@ it('tvrzení accepted_time o termínu, který Bára v tomto tahu nepotvrdila, ne
         $id = $test->scene->agreed(Appointments::slot('2026-11-13 09:00'));
         HoldTurns::consumers();
         offeredByTradesman($test->scene);
-        BlindFake::knows($id, 'test chyby: termín, který tento tah nepotvrdil, nemá v promptu oporu; fake ho posílá schválně a rada má říct, že čas domluvený jinak');
+        BlindFake::knows($id, 'termín domluvený v přípravě testu; v rozhovoru ho Bára má z výsledku get_job_details, test ten krok vynechává a hlídá, že ho tento tah nepotvrdil');
 
         return [[Reply::withToolCall(ConfirmOfferedTimeTool::NAME, ['starts_at' => OFFERED_AT], id: 'call_accept')], fn () => $id];
     }, AcceptedTimeClaim::OTHER_APPOINTMENT],
@@ -165,7 +165,7 @@ it('tvrzení accepted_time o termínu, který Bára v tomto tahu nepotvrdila, ne
         $id = offeredByTradesman($test->scene);
         acceptedInTurn($test);
         Rooms::sms($test->scene->company, '777123456', 'A ještě jedna věc.');
-        BlindFake::knows($id, 'test chyby: termín, který tento tah nepotvrdil, nemá v promptu oporu; fake ho posílá schválně a rada má říct, že čas domluvený jinak');
+        BlindFake::knows($id, 'termín z výsledku confirm_offered_time v dřívějším tahu téže vteřiny (čas testu stojí, paměť nástrojů první tah nepřehraje); test hlídá, že ho tento tah nepotvrdil');
 
         return [[], fn () => $id];
     }, AcceptedTimeClaim::OTHER_APPOINTMENT],

@@ -16,6 +16,7 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -140,6 +141,7 @@ it('„napiš tomu zákazníkovi z Korunní“: Bára ho najde přes zakázku ve
 
 it('místnost z rozhovoru určí příjemce bez jména a karta jde do ní', function () {
     $target = unnamedCustomer($this->scene);
+    BlindFake::knows($target['room'], 'místnost z přípravy testu; v provozu ji Bára má ze zprávy řemeslníka z místnosti zákazníka v rozhovoru, test ji tam nevkládá');
 
     $model = unnamedTurn($this->scene, ['room_id' => $target['room']]);
     $cards = unnamedCards($this->scene);
@@ -151,6 +153,7 @@ it('místnost z rozhovoru určí příjemce bez jména a karta jde do ní', func
 
 it('holé ID člověka bez jména karta bere stejně jako jeho adresu people/…', function () {
     $target = unnamedCustomer($this->scene);
+    BlindFake::knows($target['person'], 'zákazník z přípravy testu; Bára ho má z hledání přes zakázku (první test), test hlídá jen holé ID');
 
     unnamedTurn($this->scene, ['person_id' => $target['person']]);
 
@@ -170,6 +173,7 @@ it('izolace firem: místnost i adresa člověka z jiné firmy dopadnou jako neex
     $other = Appointments::scene(Companies::create('Novák instalace'), '602333444');
     $foreign = unnamedCustomer($other);
     $value = ['room_id' => $foreign['room'], 'person_id' => "people/{$foreign['person']}"][$field];
+    BlindFake::knows($field === 'room_id' ? $foreign['room'] : $foreign['person'], 'schválně poslaná místnost nebo člověk jiné firmy: test hlídá, že je firma tahu nenajde');
 
     $model = unnamedTurn($this->scene, [$field => $value], checked: false);
 
@@ -180,8 +184,12 @@ it('izolace firem: místnost i adresa člověka z jiné firmy dopadnou jako neex
 
 it('adresa jiného druhu ani nesmysl v identitě nikoho neurčí', function (string $field, Closure $value) {
     $target = unnamedCustomer($this->scene);
+    $given = $value($target, $this->scene);
+    if (str_contains($given, '/')) {
+        BlindFake::knows(explode('/', $given)[1], 'schválně adresa jiného druhu: test hlídá, že nikoho neurčí');
+    }
 
-    $model = unnamedTurn($this->scene, [$field => $value($target, $this->scene)], checked: false);
+    $model = unnamedTurn($this->scene, [$field => $given], checked: false);
 
     expect(RecordTools::results($model)[0]['text'])->toBe(DraftCustomerMessageTool::NOBODY)
         ->and(unnamedCards($this->scene))->toBe([]);
@@ -195,6 +203,7 @@ it('místnost bez člověka (skryté číslo) nikoho neurčí: karta ani zpráva
     unnamedCustomer($this->scene);
     $hidden = (string) Rooms::sms($this->scene->company, null, 'Ozvěte se mi.')->roomId;
     unnamedDrain();
+    BlindFake::knows($hidden, 'místnost skrytého čísla z přípravy testu; v provozu ji Bára má ze zprávy z místnosti v rozhovoru, test hlídá, že nikoho neurčí');
 
     $model = unnamedTurn($this->scene, ['room_id' => $hidden], checked: false);
 
@@ -207,6 +216,8 @@ it('místnost bez člověka spolu se jménem nebo person_id: rozpor, ne „nikdo
     $target = unnamedCustomer($this->scene);
     $hidden = (string) Rooms::sms($this->scene->company, null, 'Ozvěte se mi.')->roomId;
     unnamedDrain();
+    BlindFake::knows($hidden, 'místnost skrytého čísla z přípravy testu: test hlídá rozpor se jménem nebo person_id');
+    BlindFake::knows($target['person'], 'zákazník z přípravy testu: test ho posílá schválně spolu s místností bez člověka');
 
     $model = unnamedTurn($this->scene, ['room_id' => $hidden, ...$named($target)], checked: false);
     $result = RecordTools::results($model)[0];
@@ -224,6 +235,7 @@ it('přesměrovaná místnost určí zákazníka cílové místnosti a karta jde
     $old = (string) Rooms::sms($this->scene->company, null, 'Tady ten z Korunní.')->roomId;
     unnamedDrain();
     DB::connection(Connections::OWNER)->table('rooms')->where('id', $old)->update(['assigned_room_id' => $target['room']]);
+    BlindFake::knows($old, 'místnost z přípravy testu; v provozu ji Bára má ze zprávy řemeslníka z místnosti zákazníka v rozhovoru, test ji tam nevkládá');
 
     unnamedTurn($this->scene, ['room_id' => $old]);
 
@@ -235,6 +247,8 @@ it('room_id a člověk podle person_id nebo jména na různé lidi: volání sel
     $jana = People::create($this->scene->company, 'Jana Nováková', '+420777555444');
     Rooms::sms($this->scene->company, '+420777555444', 'Kdy dorazíte?');
     unnamedDrain();
+    BlindFake::knows($target['room'], 'místnost z přípravy testu; v provozu ji Bára má ze zprávy řemeslníka z místnosti zákazníka v rozhovoru, test ji tam nevkládá');
+    BlindFake::knows($jana, 'jiný člověk z přípravy testu: test ho posílá schválně, aby ověřil rozpor s místností');
 
     $model = unnamedTurn($this->scene, ['room_id' => $target['room'], ...$other($jana)], checked: false);
     $result = RecordTools::results($model)[0];
@@ -250,6 +264,8 @@ it('room_id a člověk podle person_id nebo jména na různé lidi: volání sel
 
 it('room_id spolu s číslem nebo adresou téhož člověka kartu založí', function (Closure $same) {
     $target = unnamedCustomer($this->scene);
+    BlindFake::knows($target['room'], 'místnost z přípravy testu; v provozu ji Bára má ze zprávy řemeslníka z místnosti zákazníka v rozhovoru, test ji tam nevkládá');
+    BlindFake::knows($target['person'], 'týž zákazník z přípravy testu: Bára ho má z hledání, test hlídá shodu s místností');
 
     unnamedTurn($this->scene, ['room_id' => $target['room'], ...$same($target)]);
 

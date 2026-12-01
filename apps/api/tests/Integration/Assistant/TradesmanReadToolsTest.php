@@ -12,6 +12,7 @@ use App\Domain\Conversation\Blocks\BlockTypes;
 use App\Domain\Conversation\Blocks\Visits\VisitsBlock;
 use App\Domain\People\Actions\NamePerson;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -171,6 +172,7 @@ it('list_visits: víc lidí se jménem dá modelu kandidáty bez bloku, person_i
         ->and($nobody['text'])->toBe('Nikoho takového mezi lidmi firmy nemáš. Zeptej se řemeslníka, jak se zákazník jmenuje.')
         ->and(TradesmanTurns::lastBlock($scene))->toBeNull();
 
+    BlindFake::knows($jana->customerId, 'kandidát z výsledku první zprávy; druhá zpráva je samostatný tah, z paměti ho bere ToolMemoryPeopleTest');
     readTool($scene, VisitsTool::NAME, ['name' => 'Nováková', 'person_id' => $jana->customerId]);
 
     expect(TradesmanTurns::lastBlock($scene)['slots'])->toEqual(['customer' => 'Jana Nováková', 'person_id' => $jana->customerId, 'total' => 0, 'visits' => []]);

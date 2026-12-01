@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -229,6 +230,7 @@ it('karta se v rozhovoru ukáže na místě, kde vznikla, jako proposal_ref tahu
 it('izolace firem: člověk z jiné firmy dopadne jako neexistující, jménem i ID, a karta nevznikne', function () {
     $other = Appointments::scene(Companies::create('Novák instalace'), '602333444');
     $foreign = novakova($other);
+    BlindFake::knows($foreign['person'], 'schválně poslaný člověk jiné firmy: test hlídá, že ho firma tahu nenajde');
 
     $byId = draftCall($this->scene, ['name' => 'Jana Nováková', 'person_id' => $foreign['person'], 'text' => DRAFT_TEXT], checked: false);
 
@@ -264,6 +266,7 @@ it('víc lidí stejného jména: karta nevznikne, model dostane kandidáty a s p
 
     expect(draftCards($this->scene))->toBe([])
         ->and(draftResult($model))->toContain($second['person'])->toContain(DraftCustomerMessageTool::AFTER_CANDIDATES);
+    BlindFake::knows($second['person'], 'kandidát z výsledku první zprávy; druhá zpráva je samostatný tah, z paměti ho bere ToolMemoryPeopleTest');
 
     draftCall($this->scene, ['name' => 'Jana Nováková', 'person_id' => $second['person'], 'text' => DRAFT_TEXT]);
 
@@ -287,6 +290,7 @@ it('jedna shoda podle části jména jistotou není: karta nevznikne a s person_
 
     expect(draftCards($this->scene))->toBe([])
         ->and(draftResult($model))->toContain($target['person'])->toContain(DraftCustomerMessageTool::AFTER_CANDIDATES);
+    BlindFake::knows($target['person'], 'kandidát z výsledku první zprávy; druhá zpráva je samostatný tah, z paměti ho bere ToolMemoryPeopleTest');
 
     draftCall($this->scene, ['name' => 'Nováková', 'person_id' => $target['person'], 'text' => DRAFT_TEXT]);
 
@@ -306,6 +310,7 @@ it('Janu a Petru Novákovou řemeslník na kartě rozezná', function () {
     novakova($this->scene);
     $petra = People::create($this->scene->company, 'Petra Nováková', '+420602555666');
     Rooms::sms($this->scene->company, '+420602555666', 'Dobrý den.');
+    BlindFake::knows($petra, 'člověk z přípravy testu; Bára ho má z hledání nebo z kandidátů, test hlídá jen hlavičku karty');
 
     draftCall($this->scene, ['name' => 'Petra Nováková', 'person_id' => $petra, 'text' => DRAFT_TEXT]);
 
@@ -315,6 +320,7 @@ it('Janu a Petru Novákovou řemeslník na kartě rozezná', function () {
 it('do místnosti, kde není jak doručit, karta nevznikne', function () {
     $target = novakova($this->scene);
     DB::connection(Connections::OWNER)->table('person_identifiers')->where('person_id', $target['person'])->delete();
+    BlindFake::knows($target['person'], 'člověk z přípravy testu; Bára ho má z hledání, test hlídá místnost bez doručení');
 
     $model = draftCall($this->scene, ['name' => 'Jana Nováková', 'person_id' => $target['person'], 'text' => DRAFT_TEXT], checked: false);
 

@@ -9,6 +9,7 @@ use App\Domain\Assistant\TurnFailed;
 use App\Domain\Memories\Actions\ForgetMemory;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -89,13 +90,15 @@ it('zapomene i svůj zvyk a paměť o člověku, kterou drží', function (Closu
         ->and(Memories::stored($scene->company, $id)['text'])->toBeNull();
 })->with([
     'zvyk řemeslníka, se kterým mluví' => [fn (Appointments $scene) => forgetHeld($scene, 'Mezi 12 a 13 má klid.', 'tradesman', $scene->workerId)],
-    'paměť o člověku' => [fn (Appointments $scene) => forgetHeld($scene, FORGET_DOG, 'person', People::create($scene->company, 'Karel Malý', '+420602333444'))],
+    // Paměť o člověku se Báře vybaví až u toho člověka (třeba po search_records); test to vybavení vynechává.
+    'paměť o člověku' => [fn (Appointments $scene) => tap(forgetHeld($scene, FORGET_DOG, 'person', People::create($scene->company, 'Karel Malý', '+420602333444')), fn (string $id) => BlindFake::knows($id, 'paměť o člověku z přípravy testu; vybaví se až u toho člověka, test ten krok vynechává'))],
 ]);
 
 it('co Bára před řemeslníkem nedrží, nezapomene', function (Closure $address) {
     $scene = Appointments::scene();
     $held = forgetHeld($scene, FORGET_DOG);
     [$company, $memoryId, $sent] = $address($scene);
+    BlindFake::knows(Str::after($sent, '/'), 'test chyby: adresa, kterou nástroj má odmítnout; test ji posílá schválně');
     $inputsBefore = Memories::inputs($scene->company, ForgetMemory::class);
 
     $result = forgetCall($scene, $sent);
@@ -139,6 +142,7 @@ it('paměť, kterou nahradila oprava, už Bára nedrží: zapomíná se přes tu
     $scene = Appointments::scene();
     $old = forgetHeld($scene, 'Klíče jsou pod rohožkou.');
     $new = Memories::id(Memories::remember($scene->company, 'Klíče jsou u sousedky.', supersedes: $old, actor: $scene->tradesman()));
+    BlindFake::knows($old, 'test chyby: nahrazené znění Bára nedrží, test posílá jeho adresu schválně');
 
     $viaOld = forgetCall($scene, "memories/{$old}");
 

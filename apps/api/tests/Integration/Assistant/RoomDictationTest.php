@@ -17,6 +17,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -122,6 +123,7 @@ it('diktát z místnosti: parťák dostane místnost u zprávy, karta jde zákaz
 
 it('zpráva bez místnosti žádné room_id parťákovi nenese', function () {
     roomDictationPut($this, null)->assertOk();
+    BlindFake::knows($this->customer, 'zákazník z přípravy testu; bez místnosti u zprávy ho Bára má z hledání, test hlídá, že zpráva room_id nenese');
 
     $model = roomDictationTurn($this, ['person_id' => $this->customer]);
 
@@ -176,6 +178,8 @@ it('diktát z jedné místnosti, volání s jinou: karta nevznikne, nic neodejde
     $other = Rooms::sms($this->scene->company, '+420731000555', 'Dobrý den');
     roomDictationDrain();
     roomDictationPut($this, $this->room)->assertOk();
+    BlindFake::knows((string) $other->roomId, 'schválně jiná místnost, než ze které řemeslník diktuje: test hlídá, že karta nevznikne');
+    BlindFake::knows((string) $other->senderPersonId, 'jiný zákazník z přípravy testu; Bára ho má z hledání, test hlídá cestu přes person_id');
 
     $model = roomDictationTurn($this, ['room_id' => (string) $other->roomId], checked: false);
 
@@ -197,6 +201,7 @@ it('model cituje jen starší zprávu bez místnosti, ale diktát tahu nese mís
     FakeModel::swap([Reply::withText('Rozumím.')]);
     TradesmanTurns::run($this->scene);
     roomDictationPut($this, $this->room)->assertOk();
+    BlindFake::knows((string) $other->roomId, 'schválně jiná místnost, než ze které řemeslník diktuje: test hlídá, že karta nevznikne');
 
     $model = FakeModel::swap([
         fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['text' => DICTATED_TEXT, 'room_id' => (string) $other->roomId, 'claims' => [['kind' => 'tradesman_said', 'conversation_entry_id' => $older]]], id: 'call_draft'),

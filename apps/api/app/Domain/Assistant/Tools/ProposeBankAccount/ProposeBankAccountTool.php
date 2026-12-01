@@ -117,13 +117,12 @@ final readonly class ProposeBankAccountTool implements TurnTool
     {
         // Karta se skládá ve firmě tahu ({@see CommandCards::raise()}).
         $replaced = [];
-        // TODO(#1696): výsledek ponese i text karty (číslo účtu skládá kód), `cardInResult: true`.
         $outcome = $this->cards->raise($call, $run, function () use ($call, $run, &$replaced): Deferral|ToolOutcome {
             $proposal = $this->proposal($call, $run);
             $replaced = $proposal instanceof Deferral ? self::otherAccounts($proposal) : [];
 
             return $proposal;
-        }, self::FAILED, self::REPLACING);
+        }, self::FAILED, self::REPLACING, cardInResult: true);
 
         return $outcome->isError || $replaced === [] ? $outcome
             : $outcome->saying($outcome->text.' '.sprintf(self::REPLACED_ACCOUNT, $replaced[0], implode(', ', array_slice($replaced, 1))));

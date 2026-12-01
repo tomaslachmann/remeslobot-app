@@ -21,6 +21,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -139,6 +140,7 @@ it('opravit nebo zapomenout paměť o penězích může jen vlastník; jeho opra
     $member = moneyMemberScene($owner);
     $money = Memories::id(Memories::remember($owner->company, TOOL_MONEY, aboutMoney: true));
     $address = "memories/{$money}";
+    BlindFake::knows($money, 'test chyby: člen paměť o penězích nedrží, test posílá její adresu schválně (vlastník ji v promptu má)');
     $held = fn (Appointments $scene): ?string => CompanyContext::run($scene->company->id, fn () => app(HeldMemoryAddress::class)->id($address, Actor::assistantFor($scene->company->id, $scene->workerId)));
 
     $byMember = moneyRemember($member, ['text' => 'Lepidlo nás stojí 400 Kč za pytel.', 'replaces' => $address, 'about_money' => false]);

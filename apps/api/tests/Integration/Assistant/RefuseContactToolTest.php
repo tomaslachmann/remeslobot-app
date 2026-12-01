@@ -17,6 +17,7 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\FollowUpTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -96,6 +97,9 @@ it('„nepište mi“: zákaz se zapíše k člověku místnosti tahu, ne k člo
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, REFUSE_PHONE, 'Už mi prosím nepište.')->roomId;
     $other = People::create($a, 'Jana Nováková', '+420602111222');
+    // Argumenty člověka a místnosti test posílá schválně: nástroj je ignoruje, platí místnost tahu.
+    BlindFake::knows($other, 'schválně jiný člověk v argumentu: test hlídá, že zákaz jde k člověku místnosti tahu');
+    BlindFake::knows($room, 'místnost v argumentu, kterou nástroj schválně ignoruje: platí místnost tahu');
 
     $model = refuseTurn($a, $room, ['refused' => true, 'person_id' => $other, 'room_id' => $room]);
 

@@ -29,8 +29,11 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\ToolClasses;
+use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -93,15 +96,25 @@ function novakova(Appointments $scene, string $phone = '+420777555444'): array
  * Řemeslník nadiktuje pokyn a Bára připraví kartu. Bez `claims` ve vstupu se zpráva opře o jeho pokyn
  * (`tradesman_said`); `$checked` = kontrola proti diktátu proběhne a projde (kandidáti a chyby ji nevolají).
  *
- * @param  array<string, mixed>  $input
+ * @param  array<string, mixed>|Closure(Prompt): array<string, mixed>  $input  vstup volání, nebo odvozený z promptu (paměť nástrojů)
  */
-function draftCall(Appointments $scene, array $input = ['name' => 'Jana Nováková', 'text' => DRAFT_TEXT], bool $checked = true): FakeModel
+function draftCall(Appointments $scene, array|Closure $input = ['name' => 'Jana Nováková', 'text' => DRAFT_TEXT], bool $checked = true): FakeModel
 {
-    $call = fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['claims' => TradesmanTurns::saidClaims($scene), ...$input], id: 'call_draft');
+    $call = fn (Prompt $prompt) => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['claims' => TradesmanTurns::saidClaims($scene), ...($input instanceof Closure ? $input($prompt) : $input)], id: 'call_draft');
     $model = TradesmanTurns::ask($scene, DRAFT_INSTRUCTION, [$call, ...($checked ? [ReplyTurns::checkPasses()] : []), Reply::withText('Máš to na kartě ke schválení.')]);
     draftDrain();
 
     return $model;
+}
+
+/** `person_id` kandidáta z výsledku `draft_customer_message` v bloku paměti, jehož identifikátor obsahuje `$identifier`. */
+function draftRememberedCandidate(Prompt $prompt, string $identifier): string
+{
+    $candidates = json_decode(explode("\n\n", ToolMemories::remembered($prompt, DraftCustomerMessageTool::NAME)['result'])[0], true, flags: JSON_THROW_ON_ERROR)['body']['candidates'];
+    $chosen = array_values(array_filter($candidates, fn (array $candidate) => str_contains((string) $candidate['identifier'], $identifier)));
+    expect($chosen)->toHaveCount(1);
+
+    return $chosen[0]['person_id'];
 }
 
 /** Výsledek volání nástroje, jak ho dostal model, bez poznámky tahu o zbývajících voláních (kontrola proti diktátu se přeskočí). */
@@ -229,6 +242,7 @@ it('karta se v rozhovoru ukáže na místě, kde vznikla, jako proposal_ref tahu
 it('izolace firem: člověk z jiné firmy dopadne jako neexistující, jménem i ID, a karta nevznikne', function () {
     $other = Appointments::scene(Companies::create('Novák instalace'), '602333444');
     $foreign = novakova($other);
+    BlindFake::knows($foreign['person'], 'schválně poslaný člověk jiné firmy: test hlídá, že ho firma tahu nenajde');
 
     $byId = draftCall($this->scene, ['name' => 'Jana Nováková', 'person_id' => $foreign['person'], 'text' => DRAFT_TEXT], checked: false);
 
@@ -259,13 +273,16 @@ it('parťák za jiného člena firmy: karta je v jeho rozhovoru, ne u kolegy, a 
 it('víc lidí stejného jména: karta nevznikne, model dostane kandidáty a s person_id ji založí správnému', function () {
     novakova($this->scene);
     $second = novakova($this->scene, '+420602555666');
+    TimeTravel::to($this, '2026-11-09 10:00');
 
     $model = draftCall($this->scene, checked: false);
 
     expect(draftCards($this->scene))->toBe([])
         ->and(draftResult($model))->toContain($second['person'])->toContain(DraftCustomerMessageTool::AFTER_CANDIDATES);
+    // Druhá zpráva o čtyři minuty později: kandidáta s číslem 602 vezme fake z bloku paměti nástrojů.
+    TimeTravel::to($this, '2026-11-09 10:04');
 
-    draftCall($this->scene, ['name' => 'Jana Nováková', 'person_id' => $second['person'], 'text' => DRAFT_TEXT]);
+    draftCall($this->scene, fn (Prompt $prompt) => ['name' => 'Jana Nováková', 'person_id' => draftRememberedCandidate($prompt, '602'), 'text' => DRAFT_TEXT]);
 
     expect(draftCards($this->scene))->toHaveCount(1)
         ->and(draftCards($this->scene)[0]['subject_id'])->toBe($second['room']);
@@ -282,13 +299,16 @@ it('člověku, který nikdy nepsal, není kam napsat: karta nevznikne, ať po sc
 
 it('jedna shoda podle části jména jistotou není: karta nevznikne a s person_id ji model založí', function () {
     $target = novakova($this->scene);
+    TimeTravel::to($this, '2026-11-09 10:00');
 
     $model = draftCall($this->scene, ['name' => 'Nováková', 'text' => DRAFT_TEXT], checked: false);
 
     expect(draftCards($this->scene))->toBe([])
         ->and(draftResult($model))->toContain($target['person'])->toContain(DraftCustomerMessageTool::AFTER_CANDIDATES);
+    // Druhá zpráva o čtyři minuty později: kandidáta vezme fake z bloku paměti nástrojů.
+    TimeTravel::to($this, '2026-11-09 10:04');
 
-    draftCall($this->scene, ['name' => 'Nováková', 'person_id' => $target['person'], 'text' => DRAFT_TEXT]);
+    draftCall($this->scene, fn (Prompt $prompt) => ['name' => 'Nováková', 'person_id' => draftRememberedCandidate($prompt, '777'), 'text' => DRAFT_TEXT]);
 
     expect(draftCards($this->scene)[0]['subject_id'])->toBe($target['room']);
 });
@@ -306,6 +326,7 @@ it('Janu a Petru Novákovou řemeslník na kartě rozezná', function () {
     novakova($this->scene);
     $petra = People::create($this->scene->company, 'Petra Nováková', '+420602555666');
     Rooms::sms($this->scene->company, '+420602555666', 'Dobrý den.');
+    BlindFake::knows($petra, 'člověk z přípravy testu; Bára ho má z hledání nebo z kandidátů, test hlídá jen hlavičku karty');
 
     draftCall($this->scene, ['name' => 'Petra Nováková', 'person_id' => $petra, 'text' => DRAFT_TEXT]);
 
@@ -315,6 +336,7 @@ it('Janu a Petru Novákovou řemeslník na kartě rozezná', function () {
 it('do místnosti, kde není jak doručit, karta nevznikne', function () {
     $target = novakova($this->scene);
     DB::connection(Connections::OWNER)->table('person_identifiers')->where('person_id', $target['person'])->delete();
+    BlindFake::knows($target['person'], 'člověk z přípravy testu; Bára ho má z hledání, test hlídá místnost bez doručení');
 
     $model = draftCall($this->scene, ['name' => 'Jana Nováková', 'person_id' => $target['person'], 'text' => DRAFT_TEXT], checked: false);
 

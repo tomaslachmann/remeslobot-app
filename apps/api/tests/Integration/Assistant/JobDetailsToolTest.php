@@ -11,6 +11,7 @@ use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -91,6 +92,7 @@ it('nevrátí odeslanou nabídku ani vystavený doklad z cizí zakázky', functi
     GoldenDocuments::billedBuyer($other->company, $invoice);
     DocumentDrafts::issue($other->company, $invoice);
 
+    BlindFake::knows($other->jobId, 'schválně cizí zakázka (jiný zákazník nebo firma): test hlídá, že z ní nic nevrátí');
     $own = ($this->readDetails)($scene, $scene->jobId);
     $foreign = ($this->readDetails)($scene, $other->jobId);
 

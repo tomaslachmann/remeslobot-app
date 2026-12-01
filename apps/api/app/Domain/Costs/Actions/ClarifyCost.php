@@ -44,7 +44,8 @@ final readonly class ClarifyCost implements Action, CustomerNever, FreeForUser
         if (! Str::isUuid($this->costId)) {
             throw new ModelNotFoundException('Náklad nebyl nalezen.');
         }
-        $cost = DB::table('costs')->where('id', $this->costId)->lockForUpdate()->first(['supplier', 'purchased_on', 'total', 'vat_amount', 'currency', 'job_id', 'unclear_fields'])
+        // Zrušený náklad (#1544) se neupřesňuje: nejdřív by se musel obnovit.
+        $cost = DB::table('costs')->where('id', $this->costId)->whereNull('cancelled_at')->lockForUpdate()->first(['supplier', 'purchased_on', 'total', 'vat_amount', 'currency', 'job_id', 'unclear_fields'])
             ?? throw new ModelNotFoundException('Náklad nebyl nalezen.');
         /** @var list<string> $unclear */
         $unclear = json_decode(is_string($cost->unclear_fields) ? $cost->unclear_fields : '[]', true, flags: JSON_THROW_ON_ERROR);

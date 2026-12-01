@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
 use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
@@ -12,7 +13,10 @@ use App\Domain\Conversation\Blocks\BlockTypes;
 use App\Domain\Conversation\Blocks\Visits\VisitsBlock;
 use App\Domain\People\Actions\NamePerson;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\TimeTravel;
+use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Jobs;
@@ -32,6 +36,8 @@ beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
 });
 
+afterEach(fn () => Turns::repairInserts());
+
 /** Zákazník se jménem a zakázkou u řemeslníka scény. */
 function namedCustomer(Appointments $scene, string $name, string $phone, string $job = 'Koupelna', ?string $place = null): Appointments
 {
@@ -43,11 +49,13 @@ function namedCustomer(Appointments $scene, string $name, string $phone, string 
 /**
  * Tah, ve kterém model zavolá `$tool` se vstupem `$input`; vrátí, co dostal model jako výsledek.
  *
+ * @param  array<string, mixed>|Closure(Prompt): array<string, mixed>  $input  vstup volání, nebo odvozený z promptu (paměť nástrojů)
  * @return array{text: string, error: bool}
  */
-function readTool(Appointments $scene, string $tool, array $input): array
+function readTool(Appointments $scene, string $tool, array|Closure $input): array
 {
-    $model = TradesmanTurns::ask($scene, 'Co mám v kalendáři?', [Reply::withToolCall($tool, $input, id: 'call_read'), Reply::withText('Tady to je.')]);
+    $call = fn (Prompt $prompt) => Reply::withToolCall($tool, $input instanceof Closure ? $input($prompt) : $input, id: 'call_read');
+    $model = TradesmanTurns::ask($scene, 'Co mám v kalendáři?', [$call, Reply::withText('Tady to je.')]);
     $result = $model->prompts()[1]->messages[2]->content[0];
 
     $cut = strpos($result->content, "\n\nV tomto tahu");
@@ -163,15 +171,24 @@ it('list_visits: víc lidí se jménem dá modelu kandidáty bez bloku, person_i
     $jana = namedCustomer($scene, 'Jana Nováková', '+420777555444');
     namedCustomer($scene, 'Eva Nováková', '+420777555333');
 
-    $candidates = readTool($scene, VisitsTool::NAME, ['name' => 'Nováková']);
+    // Paměť nástrojů přehraje tahy, které začaly dřív: zprávy jdou po minutě, kandidáti jsou poslední výsledek před výběrem.
+    TimeTravel::to($this, '2026-11-09 10:00');
     $nobody = readTool($scene, VisitsTool::NAME, ['name' => 'Dvořák']);
+    TimeTravel::to($this, '2026-11-09 10:01');
+    $candidates = readTool($scene, VisitsTool::NAME, ['name' => 'Nováková']);
 
     expect(json_decode($candidates['text'], true)['body']['candidates'])->toHaveCount(2)
         ->and($nobody['error'])->toBeFalse()
         ->and($nobody['text'])->toBe('Nikoho takového mezi lidmi firmy nemáš. Zeptej se řemeslníka, jak se zákazník jmenuje.')
         ->and(TradesmanTurns::lastBlock($scene))->toBeNull();
 
-    readTool($scene, VisitsTool::NAME, ['name' => 'Nováková', 'person_id' => $jana->customerId]);
+    TimeTravel::to($this, '2026-11-09 10:02');
+    // Odvozený fake: `person_id` Jany vezme z kandidátů v bloku paměti nástrojů.
+    readTool($scene, VisitsTool::NAME, function (Prompt $prompt): array {
+        $candidates = json_decode(explode("\n\n", ToolMemories::remembered($prompt, VisitsTool::NAME)['result'])[0], true, flags: JSON_THROW_ON_ERROR)['body']['candidates'];
+
+        return ['name' => 'Nováková', 'person_id' => array_column($candidates, 'person_id', 'name')['Jana Nováková'] ?? 'chybi'];
+    });
 
     expect(TradesmanTurns::lastBlock($scene)['slots'])->toEqual(['customer' => 'Jana Nováková', 'person_id' => $jana->customerId, 'total' => 0, 'visits' => []]);
 });

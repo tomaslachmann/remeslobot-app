@@ -6,7 +6,6 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\ProposePersonMerge\ProposePersonMergeTool;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -25,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\CardInResults;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -119,7 +119,7 @@ it('z volání vznikne karta sloučení v rozhovoru řemeslníka se jmény z dat
     $model = mergeCall($this->scene, ['from_person_id' => $this->scene->customerId, 'into_person_id' => "people/{$this->novak}"]);
     [$card] = mergeCards($this->scene);
 
-    expect(mergeResult($model))->toBe([ProposeDecision::PENDING, false])
+    expect(mergeResult($model))->toBe([CardInResults::said($card['payload']['text']), false])
         ->and($card['subject'])->toBe("conversation:{$this->scene->workerId}")
         ->and($card['status'])->toBe('pending')
         ->and($card['payload']['text'])->toBe('Jsou +420 777 123 456 a Jan Novák, +420 602 111 222 jeden člověk? Mám je sloučit? Kontakty, zakázky, termíny a zprávy budou u jednoho se jménem Jan Novák.')
@@ -229,7 +229,8 @@ it('druhou kartu téže dvojice, ani v opačném směru, dokud první čeká, ne
 
     $again = mergeCall($this->scene, ['from_person_id' => $this->novak, 'into_person_id' => $this->scene->customerId]);
 
-    expect(mergeResult($again))->toBe([ProposeDecision::PENDING, false])
+    // Táž čekající karta: výsledek nese její text, ne text dvojice, kterou Bára poslala obráceně.
+    expect(mergeResult($again))->toBe([CardInResults::said(mergeCards($this->scene)[0]['payload']['text']), false])
         ->and(mergeCards($this->scene))->toHaveCount(1);
 });
 
@@ -266,7 +267,7 @@ it('čekající karta nezablokuje jinou dvojici se společným člověkem ani tu
 
     $again = mergeCall($this->scene, ['from_person_id' => $this->scene->customerId, 'into_person_id' => $into]);
 
-    expect(mergeResult($again))->toBe([ProposeDecision::PENDING, false])
+    expect(mergeResult($again))->toBe([CardInResults::said(mergeCards($this->scene)[1]['payload']['text']), false])
         ->and(array_map(fn (array $card) => $card['payload']['command']['input']['into_person_id'], mergeCards($this->scene)))->toBe([$this->novak, $into]);
 })->with(['jiná dvojice' => false, 'po zamítnutí' => true]);
 
@@ -279,7 +280,7 @@ it('karta téže dvojice v rozhovoru jiného člena novou kartu nezablokuje: tu 
 
     $outcome = app(ProposePersonMergeTool::class)->run($call, new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($this->scene->company->id, $colleague->id)));
 
-    expect([$outcome->text, $outcome->isError])->toBe([ProposeDecision::PENDING, false])
+    expect([$outcome->text, $outcome->isError])->toBe([CardInResults::said(mergeCards($this->scene)[1]['payload']['text']), false])
         ->and(array_map(fn (array $card) => $card['subject'], mergeCards($this->scene)))->toBe(["conversation:{$this->scene->workerId}", "conversation:{$colleague->id}"]);
 });
 

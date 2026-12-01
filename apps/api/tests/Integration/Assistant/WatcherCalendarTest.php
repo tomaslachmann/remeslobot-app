@@ -7,7 +7,9 @@ use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
 use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
+use App\Domain\Assistant\Tools\ListCalendarEntries\ListCalendarEntriesTool;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
 use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
 use App\Domain\Company\Company;
@@ -35,6 +37,8 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | myšlení nad místností nebo firmou (subjekt bez člena) | vlastníka |
  * | firma bez aktivního vlastníka | chyba nástroje `NO_MEMBER`, tah nespadne |
  * | vlastník obou firem má termín týž den v jiné firmě | jen termíny firmy tahu (drží RLS) |
+ * | obsazení a nepřítomnost vlastníka (srážka, porada; #1701) | v `entries` bez `cancellable` a bez pokynu ke zrušení |
+ * | záznamů je víc než strop | věta o ořezu nejmenuje výpis, který Hlídač nemá |
  *
  * Kalendář je jen čtení: zákazník nic nedostane a blok do Rozhovoru nejde. „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -109,14 +113,41 @@ it('myšlení nad zakázkou s termínem vlastníka: model dostane termíny vlast
         ->and(array_intersect(array_column(TradesmanTurns::entries($scene), 0), ['block', 'text_assistant']))->toBe([]);
 });
 
-it('rozvrh pro Hlídače nese jen termíny: obsazení a nepřítomnosti, které Hlídač nesmí číst, v něm nejsou (#1692)', function () {
+it('rozvrh pro Hlídače nese obsazení i nepřítomnost, ale bez `cancellable` a bez pokynu ke zrušení (#1701)', function (string $subjectType) {
     $scene = Appointments::scene();
-    $scene->calendarRow('busy_times', ['id' => (string) Str::uuid7(), 'source' => 'said', 'during' => '[2026-11-10 09:00+01,2026-11-10 10:00+01)']);
-    $scene->calendarRow('absences', ['id' => (string) Str::uuid7(), 'state' => 'active', 'version' => 1, 'during' => '[2026-11-10,2026-11-12)']);
+    $busy = (string) Str::uuid7();
+    $absence = (string) Str::uuid7();
+    $scene->calendarRow('busy_times', ['id' => $busy, 'source' => 'said', 'during' => '[2026-11-10 09:00+01,2026-11-10 10:00+01)']);
+    $scene->calendarRow('absences', ['id' => $absence, 'state' => 'active', 'version' => 1, 'during' => '[2026-11-10,2026-11-12)']);
+    // Porada je zamyšlení nad firmou, srážka nad místností: obojí čte týž rozvrh.
+    $subjectId = $subjectType === 'company' ? $scene->company->id : ReplyTurns::room($scene->company);
 
-    [$text] = watcherCalendarResult($scene->company, 'job', $scene->jobId, DayScheduleTool::NAME, ['date' => '2026-11-10']);
+    [$text, $error] = watcherCalendarResult($scene->company, $subjectType, $subjectId, DayScheduleTool::NAME, ['date' => '2026-11-10']);
+    $body = json_decode($text, true, flags: JSON_THROW_ON_ERROR)['body'];
 
-    expect(array_keys(json_decode($text, true, flags: JSON_THROW_ON_ERROR)['body']))->toBe(['date', 'appointments']);
+    expect($error)->toBeFalse()
+        ->and(array_column($body['entries'], 'kind', 'id'))->toBe([$absence => 'absence', $busy => 'busy_time'])
+        ->and($body['entries'][0])->toMatchArray(['first_day' => '2026-11-10', 'return_date' => '2026-11-12'])
+        ->and($body['entries'][1]['starts_at'])->toStartWith('2026-11-10T09:00')
+        ->and($body['entries_total'])->toBe(2)
+        ->and(array_merge(...array_map('array_keys', $body['entries'])))->not->toContain('cancellable')
+        ->and($text)->not->toContain(CancelCalendarEntryTool::NAME)->not->toContain('entry_id')->not->toContain(ListCalendarEntriesTool::NAME);
+})->with(['srážka nad místností' => ['room'], 'porada nad firmou' => ['company']]);
+
+it('záznamů v týdnu je víc než strop: věta pro Hlídače nejmenuje výpis, který nemá', function () {
+    $scene = Appointments::scene();
+    $count = ListCalendarEntriesTool::MAX_LISTED + 2;
+    for ($i = 0; $i < $count; $i++) {
+        $minute = 8 * 60 + $i * 10;
+        $scene->calendarRow('busy_times', ['id' => (string) Str::uuid7(), 'source' => 'said', 'during' => sprintf('[2026-11-11 %02d:%02d+01,2026-11-11 %02d:%02d+01)', intdiv($minute, 60), $minute % 60, intdiv($minute + 5, 60), ($minute + 5) % 60)]);
+    }
+
+    [$text] = watcherCalendarResult($scene->company, 'job', $scene->jobId, WeekScheduleTool::NAME, ['date' => '2026-11-11']);
+    $body = json_decode($text, true, flags: JSON_THROW_ON_ERROR)['body'];
+
+    expect($body['entries'])->toHaveCount(ListCalendarEntriesTool::MAX_LISTED)
+        ->and($body['entries_total'])->toBe($count)
+        ->and($body['note'])->toContain((string) ListCalendarEntriesTool::MAX_LISTED)->not->toContain(ListCalendarEntriesTool::NAME);
 });
 
 it('termín zakázky má člen, který není vlastník: v pilotu Hlídač čte kalendář vlastníka (TODO(#596))', function () {

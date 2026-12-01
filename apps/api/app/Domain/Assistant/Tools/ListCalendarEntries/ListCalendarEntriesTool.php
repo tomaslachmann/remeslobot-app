@@ -7,13 +7,14 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\CancelsCalendarEntries;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InputDays;
+use App\Domain\Assistant\Tools\ReadsCalendarEntries;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\Entries\CalendarEntryKind;
 use App\Domain\Company\Membership;
 use App\Support\Tenancy\CompanyContext;
@@ -25,7 +26,7 @@ use App\Support\Time\Timezone;
  * chce zrušit nebo změnit. Ukazuje jen záznamy člena, který mluví; záznam z vnějšího kalendáře je vidět, ale
  * `cancellable` je false. Důvod záznamy nemají. Jen v rozhovoru s řemeslníkem; třída rizika je čtení.
  */
-final readonly class ListCalendarEntriesTool implements Free, TurnTool
+final readonly class ListCalendarEntriesTool implements Free, ReadsCalendarEntries
 {
     public const string NAME = 'list_calendar_entries';
 
@@ -72,7 +73,7 @@ final readonly class ListCalendarEntriesTool implements Free, TurnTool
             return ToolOutcome::error($input);
         }
         $timezone = TradesmanCalendar::timezone($run);
-        $entries = self::entriesIn($run, TradesmanCalendar::worker($run), $timezone->days($input->from, $input->to), $timezone);
+        $entries = self::entriesIn($this, $run, TradesmanCalendar::worker($run), $timezone->days($input->from, $input->to), $timezone);
         if ($entries === null) {
             return ToolOutcome::error(TradesmanCalendar::NO_MEMBER);
         }
@@ -86,7 +87,7 @@ final readonly class ListCalendarEntriesTool implements Free, TurnTool
      * výpis a rozvrh ({@see ScheduleEntries}).
      *
      * @param  list<array<string, mixed>>  $entries  podle času
-     * @param  string  $howToSeeRest  co má model udělat, aby viděl zbytek (výpis zúží dny, rozvrh je nemá a pošle ho do výpisu)
+     * @param  string  $howToSeeRest  co má model udělat, aby viděl zbytek (výpis zúží dny, rozvrh je nemá a pošle ho do výpisu, nebo bez výpisu do rozvrhu po dnech)
      * @return array{entries: list<array<string, mixed>>, note?: string}
      */
     public static function capped(array $entries, string $howToSeeRest = 'Zúž dny od–do, ať uvidíš zbytek.'): array
@@ -99,11 +100,11 @@ final readonly class ListCalendarEntriesTool implements Free, TurnTool
 
     /**
      * Záznamy člena `$worker` zasahující do `$during` ze všech druhů, nebo `null`, když firma člena nemá. Sdílí čtení
-     * a kontrola po zrušení ({@see CancelCalendarEntryTool}).
+     * a kontrola po zrušení ({@see CancelCalendarEntryTool}); volající nástroj `$by` musí nést značku čtení nebo zrušení.
      *
      * @return list<array<string, mixed>>|null
      */
-    public static function entriesIn(ToolRun $run, string $worker, TimeRange $during, Timezone $timezone): ?array
+    public static function entriesIn(ReadsCalendarEntries|CancelsCalendarEntries $by, ToolRun $run, string $worker, TimeRange $during, Timezone $timezone): ?array
     {
         return CompanyContext::run($run->turn->companyId, function () use ($worker, $during, $timezone): ?array {
             $member = Membership::activeFor($worker);

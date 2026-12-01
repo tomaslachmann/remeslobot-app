@@ -80,7 +80,7 @@ jobs:
   # Instalace a testy soudce bez klíčů (ADR 0045, #566): selhání musí předběhnout útratu v jobu evals.
   # Na PR tytéž testy běží v jobu `evals-judge` v ci.yml, tady dál předbíhají útratu.
   judge-preflight:
-    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
       run:
@@ -130,8 +130,8 @@ jobs:
     # Spadlý preflight evals zastaví. Běh nad označenou sadou (`labelled_set`, #567) evals ani klíč
     # k Anthropicu nikdy nepustí.
     if: ${{ !inputs.labelled_set && !cancelled() && needs.judge-preflight.result == 'success' }}
-    # Self-hosted runner RunsOn v AWS zakladatele, stejně jako ci.yml.
-    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
+    # Runner hostovaný GitHubem, stejně jako ci.yml.
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
       run:
@@ -175,7 +175,7 @@ jobs:
         run: |
           php -r 'exit(PHP_VERSION_ID >= 80500 ? 0 : 1);' 2>/dev/null && exit 0
           for attempt in 1 2 3; do
-            # Image RunsOn nemá add-apt-repository.
+            # Ne každý image runneru má add-apt-repository.
             sudo apt-get update && sudo apt-get install -y software-properties-common \
               && sudo add-apt-repository -y ppa:ondrej/php \
               && sudo apt-get install -y php8.5-cli php8.5-dev php8.5-curl php8.5-mbstring php8.5-xml && exit 0
@@ -234,7 +234,7 @@ jobs:
   judge:
     needs: [judge-preflight, evals]
     if: ${{ !cancelled() && needs.judge-preflight.result == 'success' }}
-    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
       run:
@@ -317,7 +317,7 @@ jobs:
   evals-conclude:
     needs: [evals, judge]
     if: ${{ !cancelled() && !inputs.labelled_set && !inputs.evidence_comparison }}
-    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       # Bez absolutní cesty k úložišti aplikace nenastartuje, ani když ho závěr nepoužívá.

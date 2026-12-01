@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
@@ -27,6 +28,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Jobs;
@@ -77,6 +80,16 @@ beforeEach(function () {
         TradesmanTurns::ask($this->scene, $said, [Reply::withToolCall(ProposeRuleTool::NAME, ['about_price_or_discount' => false, ...$input], id: 'call_rule'), Reply::withText('Potvrď to na kartě.')]);
         Turns::drainEvents();
     };
+    // Odvozený fake: Bára navrhne `$input` bez supersedes, z výpisu platných dohod ve výsledku vezme id první a navrhne znovu s ním.
+    $this->replace = function (string $said, array $input): void {
+        $input = ['about_price_or_discount' => false, ...$input];
+        TradesmanTurns::ask($this->scene, $said, [
+            Reply::withToolCall(ProposeRuleTool::NAME, $input, id: 'call_rule'),
+            fn (Prompt $prompt) => Reply::withToolCall(ProposeRuleTool::NAME, [...$input, 'supersedes' => Rules::listed(ReplyTurns::lastResult($prompt))[0]], id: 'call_rule_again'),
+            Reply::withText('Potvrď to na kartě.'),
+        ]);
+        Turns::drainEvents();
+    };
     // Karty dohod firmy.
     $this->cards = fn (): array => CompanyContext::run($company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [AgreeRuleCommand::NAME])->orderBy('created_at')->get()
         ->map(fn (object $card) => ['id' => $card->id, 'payload' => json_decode($card->payload, true)])->all());
@@ -100,6 +113,7 @@ afterEach(fn () => Turns::repairInserts());
 
 it('„Panu Novákovi sama nepiš o penězích“: karta s kanonickou větou, po „ano“ zákaz s parametry', function () {
     $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
+    BlindFake::knows($novak, 'člověk z přípravy testu; Bára ho v rozhovoru najde přes search_records (ProposeRuleToolTest), tady ten krok test vynechává');
 
     ($this->call)('Panu Novákovi sama nepiš o penězích.', ['kind' => 'never_initiate', 'sentence' => 'Panu Novákovi sama nepiš o penězích.', 'scope' => 'person', 'scope_id' => $novak, 'params' => ['forbids' => true, 'topic' => 'money']]);
     $card = ($this->cards)()[0];
@@ -194,11 +208,12 @@ it('nahrazení zákazu bez oblasti ukončí i odporující zákaz s oblastí', f
     $general = Rules::id(Rules::agree($this->scene->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true]));
     ($this->moneyBan)();
 
-    ($this->call)('Zákazníkům klidně piš.', ['kind' => 'never_initiate', 'sentence' => 'Piš.', 'scope' => 'company', 'supersedes' => $general, 'params' => ['forbids' => false]]);
+    ($this->replace)('Zákazníkům klidně piš.', ['kind' => 'never_initiate', 'sentence' => 'Piš.', 'scope' => 'company', 'params' => ['forbids' => false]]);
     $card = ($this->cards)()[0];
     ($this->approve)();
 
     expect($card['payload']['text'])->toBe('Mám se tím řídit? „Zákaz zahajovat zprávy tu neplatí.“ Nahradí dohodu „Sama nezahajuj zprávy.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.')
+        ->and($card['payload']['command']['input']['supersedes'])->toBe($general)
         ->and(CompanyContext::run($this->scene->company->id, fn () => array_map(fn (RuleInEffect $rule) => $rule->sentence, app(RulesInEffect::class)->onScope('never_initiate', 'company', $this->scene->company->id))))
         ->toBe(['Zákaz zahajovat zprávy tu neplatí.']);
 });
@@ -236,11 +251,12 @@ it('platí zákaz bez oblasti, „o penězích piš“: nic se neukončí, plat�
 it('nahrazení zákazu téže oblasti: karta řekne, co nahrazuje, po „ano“ platí jen nový', function () {
     $old = ($this->moneyBan)();
 
-    ($this->call)('O penězích klidně piš.', ['kind' => 'never_initiate', 'sentence' => 'Piš.', 'scope' => 'company', 'supersedes' => $old, 'params' => ['forbids' => false, 'topic' => 'money']]);
+    ($this->replace)('O penězích klidně piš.', ['kind' => 'never_initiate', 'sentence' => 'Piš.', 'scope' => 'company', 'params' => ['forbids' => false, 'topic' => 'money']]);
     $card = ($this->cards)()[0];
     ($this->approve)();
 
     expect($card['payload']['text'])->toBe('Mám se tím řídit? „Zákaz zahajovat zprávy o penězích tu neplatí.“ Nahradí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.')
+        ->and($card['payload']['command']['input']['supersedes'])->toBe($old)
         ->and(Rules::allInEffect($this->scene->company, 'never_initiate', new RuleTarget))->toBe([['company', 'Zákaz zahajovat zprávy o penězích tu neplatí.', 'agreement']]);
 });
 

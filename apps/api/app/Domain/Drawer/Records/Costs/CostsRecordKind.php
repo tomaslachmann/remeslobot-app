@@ -30,7 +30,8 @@ use Illuminate\Database\Eloquent\Model;
  * Stav (`cost_state`, stálá hodnota řádku i filtru; slovo k ní má aplikace) je odvozený, nikdy uložený: k upřesnění
  * je náklad s nejasným údajem, bez dokladu náklad bez fotky účtenky, jinak je hotový. Stavy se nepřekrývají: nejasný
  * údaj má jen účtenka z fotky (náklad z věty ho odmítne `CostOrigin::admitSpoken()`) a účtenka z fotky doklad má
- * (CHECK `costs_receipt_has_file_check`). TODO(#1544): zrušený náklad se nevypisuje ani nesčítá.
+ * (CHECK `costs_receipt_has_file_check`). Zrušený náklad (#1544) zdroj vyřadí, takže
+ * zmizí z výpisu, hledání, čtení i součtů naráz.
  *
  * Kolik je utraceno, sečte kód mírou `spent` přes sdílený {@see CostTotals}: vždy jedna měna (z filtru, jinak
  * CZK), cizí měny se do CZK nesčítají a náklad s nejasnou částkou do součtu nevstoupí; obojí součet řekne
@@ -87,8 +88,7 @@ final readonly class CostsRecordKind implements OwnerOnly, RecordKind
 
     public function source(Actor $actor): Builder
     {
-        // TODO(#1544): zrušený náklad vyřadit, až bude zrušení.
-        return Cost::query()->with('job:id,title');
+        return Cost::query()->whereNull('cancelled_at')->with('job:id,title');
     }
 
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage

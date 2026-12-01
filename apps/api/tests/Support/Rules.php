@@ -17,6 +17,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\InsertRow;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 
 /**
  * Harness pro testy dohod: potvrzení dohody řemeslníkem přes `Actions::run` a čtení v kontextu firmy.
@@ -25,6 +26,22 @@ final class Rules
 {
     /** Věta pro druh, který ji skládá z parametrů sám (`ComposesSentence`, #260 b3): volajícího se nečte. */
     public const string COMPOSED = '(věta se skládá z parametrů)';
+
+    /** Člověk z přípravy testu, jehož ID slepý fake smí poslat (důvod v `knows`). */
+    public static function knownPerson(string $id): string
+    {
+        BlindFake::knows($id, 'člověk z přípravy testu; Bára ho v rozhovoru najde přes search_records (test „s adresou z výsledku search_records“), tady ten krok test vynechává');
+
+        return $id;
+    }
+
+    /** Test chyby: ID rozsahu nebo dohody, které nástroj má odmítnout; test ho posílá schválně. */
+    public static function refused(string $id): string
+    {
+        BlindFake::knows($id, 'test chyby: id z přípravy testu nebo jiné firmy, které nástroj má odmítnout; posílá ho schválně');
+
+        return $id;
+    }
 
     /**
      * @param  array<mixed>  $params
@@ -142,6 +159,16 @@ final class Rules
     public static function stored(Company $company, string $id): array
     {
         return (array) CompanyContext::run($company->id, fn () => DB::table('rule_versions')->where('id', $id)->first());
+    }
+
+    /**
+     * ID platných dohod z výpisu `propose_rule` (obal se zdrojem před pokynem nahradit), jak je model dostal.
+     *
+     * @return list<string>
+     */
+    public static function listed(string $result): array
+    {
+        return array_column(json_decode(explode("\n\n", $result, 2)[0], true, flags: JSON_THROW_ON_ERROR)['body']['in_force'], 'id');
     }
 
     public static function count(Company $company, string $table = 'rule_versions'): int

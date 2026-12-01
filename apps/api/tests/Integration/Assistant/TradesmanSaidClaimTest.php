@@ -46,6 +46,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -192,6 +193,7 @@ it('bez tvrzení zpráva nevznikne a kontrola se ani nevolá', function () {
 
 it('hranice: oporou je jen zpráva řemeslníka v jeho rozhovoru a firmě; cizí i podvržené ID dopadne stejně a kontrola neběží', function (Closure $entryOf) {
     $id = $entryOf($this->scene);
+    BlindFake::knows($id, 'schválně podvržené ID zprávy (cizí firma, kolega, Bára, neexistující): test hlídá, že opora neprojde');
     $model = TradesmanTurns::ask($this->scene, SAID_INSTRUCTION, [saidCall(fn () => [['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => $id]]), Reply::withText('Nejde to.')]);
     saidDrain();
 

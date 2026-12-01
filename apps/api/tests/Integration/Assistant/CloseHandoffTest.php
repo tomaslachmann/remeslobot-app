@@ -32,6 +32,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -165,6 +166,7 @@ it('dvojí zavření i ťuknutí před zavřením: první vyhrává, druhý dost
     } else {
         TradesmanTurns::ask($this->scene, TRADESMAN_SAID, [closeHandoffCall($handoff), Reply::withText('Hotovo.')]);
     }
+    BlindFake::knows($handoff, 'test chyby: předání už je vyřízené a mezi čekajícími v promptu není; fake ho posílá znovu schválně a nástroj má říct, že nečeká');
 
     $model = TradesmanTurns::ask($this->scene, TRADESMAN_SAID, [closeHandoffCall($handoff, id: 'call_again'), Reply::withText('Už je to pryč.')]);
 
@@ -393,6 +395,7 @@ it('když předání během ověřování vyřídí ťuknutím, Bára se dozví,
 it('izolace firem: cizí návrh je, jako by nečekal, a nic se na něm nestane', function () {
     $other = Companies::create('Cizí instalatér');
     $foreign = Proposals::question($other, Proposals::room($other, '+420602111222'));
+    BlindFake::knows($foreign, 'test chyby: návrh cizí firmy, který model nemá odkud znát; fake ho posílá schválně a nástroj ho má odmítnout');
 
     $model = TradesmanTurns::ask($this->scene, 'Ano.', [closeHandoffCall($foreign, 'Ano.'), Reply::withText('Dobře.')]);
 
@@ -402,6 +405,7 @@ it('izolace firem: cizí návrh je, jako by nečekal, a nic se na něm nestane',
 
 it('neplatné ID nic neshodí a předání z rozhovoru kolegy je, jako by nečekalo', function () {
     $private = conversationHandoff($this->scene, Proposals::tradesman($this->scene->company));
+    BlindFake::knows($private, 'test chyby: předání z rozhovoru kolegy, které model nemá odkud znát; fake ho posílá schválně a nástroj ho má odmítnout');
 
     $garbage = TradesmanTurns::ask($this->scene, 'Ano.', [closeHandoffCall('není-id', 'Ano.'), Reply::withText('Dobře.')]);
     $colleague = TradesmanTurns::ask($this->scene, 'Ano.', [closeHandoffCall($private, 'Ano.'), Reply::withText('Dobře.')]);

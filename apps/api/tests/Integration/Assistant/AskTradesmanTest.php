@@ -16,6 +16,7 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -109,6 +110,7 @@ it('otázka bez možností i s prázdným seznamem možností je otázka bez mo�
 it('subjekt otázky dává tah, ne argument modelu', function () {
     $a = Companies::create('Hájek instalatérství');
     $other = (string) Rooms::sms($a, '+420777999888', 'Jiný zákazník.')->roomId;
+    BlindFake::knows($other, 'test posílá cizí místnost v argumentu schválně: subjekt otázky má dát tah, argument modelu se ignoruje');
 
     [$room] = askTurn($a, ['topic_kind' => 'other', 'question' => 'Kdy máte volno?', 'room_id' => $other, 'subject_id' => $other]);
 
@@ -137,6 +139,7 @@ it('otázka, kterou návrh odmítne, se nepoloží a model dostane důvod', func
 it('otázka a možnosti na mezi schématu se položí: 500 znaků, 6 možností po 80 znacích', function () {
     $a = Companies::create('Hájek instalatérství');
     $options = array_map(fn (int $i) => str_repeat((string) $i, 80), range(1, 6));
+    array_map(fn (string $option) => BlindFake::knows($option, 'možnost na mezi délky je 80 stejných číslic bez mezer: není to id, jen ho tvarem připomíná'), $options);
 
     askTurn($a, ['topic_kind' => 'other', 'question' => str_repeat('ř', 500), 'options' => $options]);
 

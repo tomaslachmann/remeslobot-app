@@ -36,6 +36,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -228,6 +229,7 @@ it('kartu myšlení jiné firmy nevidí: nic nestáhne a cizí karta dál čeká
     $room = ReplyTurns::room($ours);
     $theirRoom = ReplyTurns::room($theirs);
     $foreign = ownCardFrom($theirs, $theirRoom, AssistantMode::Watcher, $theirRoom);
+    BlindFake::knows($foreign, 'test chyby: karta jiné firmy, kterou model nemá odkud znát; fake ji posílá schválně a nástroj má říct, že tu není');
 
     $model = ownCardThinks($ours, $room, [ownCardWithdraw($foreign), ReplyTurns::silent()]);
 
@@ -258,6 +260,7 @@ it('už staženou kartu podruhé nestáhne a druhá věta nevznikne', function (
     $card = ownCardFrom($company, $room, AssistantMode::Watcher, $room);
 
     ownCardThinks($company, $room, [ownCardWithdraw($card), Reply::withText('Hotovo.')]);
+    BlindFake::knows($card, 'zastaralé id: kartu stáhl dřívější tah a staženou Bárou složka myšlení neukazuje; test hlídá, že opakované stažení skončí ALREADY_WITHDRAWN');
     $again = ownCardThinks($company, $room, [ownCardWithdraw($card, 'Tu otázku k Dvořákové beru zpátky.', 'call_again'), ReplyTurns::silent()]);
 
     expect(ReplyTurns::results($again)[0][0])->toStartWith(ProposalWithdrawal::ALREADY_WITHDRAWN)

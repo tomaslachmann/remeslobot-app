@@ -107,10 +107,10 @@ final readonly class TradesmanMode implements RemembersToolResults
         return null;
     }
 
-    /** Posledních 6 tahů, nejvýš 72 hodin; blok do 16 000 znaků, jeden výsledek do 9 000 (#1492 §6; stropy podle měření #1715: výchozí stránka výpisu má 20 řádků, tedy 7–8 tisíc znaků). */
+    /** Posledních 6 tahů, nejvýš 72 hodin; blok do 28 000 znaků, jeden výsledek do 14 000 (#1492 §6; stropy podle měření #1715: výchozí stránka výpisu má 20 řádků, tedy až 8 500 znaků zakázek a 11 600 nákladů s realisticky dlouhými texty, s rezervou 15 %). */
     public function toolMemory(): ToolMemoryPolicy
     {
-        return new ToolMemoryPolicy(turns: 6, maxAgeHours: 72, totalChars: 16000, resultChars: 9000);
+        return new ToolMemoryPolicy(turns: 6, maxAgeHours: 72, totalChars: 28000, resultChars: 14000);
     }
 
     /** Rozhovor řemeslníka patří pořád jemu (#1662). */

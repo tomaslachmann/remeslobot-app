@@ -34,7 +34,8 @@ use Tests\Support\Rooms;
 /*
  * Paměť nástrojů v rozhovoru se zákazníkem (#1662): scény přes dvě zprávy odvozeným fakem (id bere z bloku paměti
  * v promptu), okno 4 zpráv a 72 hodin, stropy 6 000 / 3 000 a zámek subjektu. Rozhodnutí zakladatele 27. 11. 2026:
- * „Ano, s menším stropem (Doporučeno)“. „Teď“ je pondělí 9. 11. 2026 10:00, pracovní doba Po–Pá 8–16 (`Appointments`).
+ * „Ano, s menším stropem (Doporučeno)“ (původně 3 000 / 1 500 znaků; #1715 je podle měření velikostí výsledků zvedl na 6 000 / 3 000,
+ * protože týden oken s dojezdem má kolem 1 900 znaků). „Teď“ je pondělí 9. 11. 2026 10:00, pracovní doba Po–Pá 8–16 (`Appointments`).
  * Hranice mezi zákazníky a režimy jsou v `CustomerToolMemoryBoundaryTest`.
  */
 

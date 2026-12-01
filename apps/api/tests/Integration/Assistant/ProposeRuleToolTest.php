@@ -246,7 +246,7 @@ it('neplatný návrh kartu nezaloží a Bára dostane proč', function (Closure 
     expect(ruleResult($model))->toBe(["Nic se nenavrhlo: {$reason}", true])
         ->and(ruleCards($this->scene))->toBe([]);
 })->with([
-    'rozsah, na kterém druh platit nemůže' => [fn (Appointments $s) => ['kind' => 'tone', 'sentence' => 'Tady tykám.', 'scope' => 'job', 'scope_id' => ruleRefused($s->jobId)], 'Tenhle druh dohody na takovém rozsahu platit nemůže.'],
+    'rozsah, na kterém druh platit nemůže' => [fn (Appointments $s) => ['kind' => 'tone', 'sentence' => 'Tady tykám.', 'scope' => 'job', 'scope_id' => tap($s->jobId, fn (string $job) => BlindFake::knows($job, 'zakázka scény z přípravy testu; Bára ji v rozhovoru najde přes search_records, test ten krok vynechává; odmítnutý je rozsah, ne id'))], 'Tenhle druh dohody na takovém rozsahu platit nemůže.'],
     'firma s ID cizí firmy' => [fn () => ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'company', 'scope_id' => ruleRefused(Companies::create('Svoboda stavby')->id)], 'Dohoda pro firmu platí jen pro tvoji firmu.'],
     'adresa zakázky u člověka' => [fn (Appointments $s) => ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'person', 'scope_id' => 'jobs/'.ruleRefused($s->jobId)], 'u person pošli ID nebo adresu people/… z výsledku jiného nástroje.'],
 ]);

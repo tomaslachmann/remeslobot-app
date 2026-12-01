@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\Tools\ProposeBillingDetails\ProposeBillingDetailsTool;
 use App\Domain\Assistant\Tools\ProposeCreditNote\CreditNoteTarget;
 use App\Domain\Assistant\Tools\ProposeCreditNote\ProposeCreditNoteTool;
@@ -53,6 +54,7 @@ use Tests\Support\People;
  * | `payment_id` z paměti mezitím stornovaná | instruktivní chyba s aktuálním výpisem plateb, karta nevznikne, tah pokračuje |
  * | id z paměti jako `job_id`, které zakázka není | chyba jmenuje `search_records`, nic nevznikne, tah pokračuje |
  * | součty a částky | z paměti se nepřehrávají (`get_total`, `ToolMemoryInputOnlyTest`); tady částku karty skládá kód |
+ * | karta platby založená v dřívější zprávě | v paměti jen vstup volání se značkou, ne text karty se zbytkem (#1685, review #1695 L1) |
  */
 
 uses(CleanDatabase::class);
@@ -196,4 +198,21 @@ it('platba po výběru dokladu: record_payment s job_id a číslem dokladu z pam
     expect(ReplyTurns::results($model))->toHaveCount(1)
         ->and(ReplyTurns::results($model)[0][1])->toBeFalse()
         ->and(array_column(($this->cards)(RecordPaymentCommand::NAME), 'document_id'))->toBe([$second]);
+});
+
+it('karta platby z dřívější zprávy: blok paměti nese vstup record_payment, ne text karty se zbytkem (#1685)', function () {
+    ($this->invoice)(237500);
+    $first = ToolMemories::say($this->scene, 'Horák mi dal tisícovku.', Reply::withToolCall(RecordPaymentTool::NAME, ['job_id' => $this->job, 'document_number' => null, 'amount' => 100000, 'another_instalment' => false]));
+    TimeTravel::to($this, '2026-11-23 10:04');
+
+    $remembered = null;
+    ToolMemories::say($this->scene, 'Kolik mi ještě dluží?', function (Prompt $prompt) use (&$remembered): Reply {
+        $remembered = ToolMemories::remembered($prompt, RecordPaymentTool::NAME);
+
+        return Reply::withText('Podívám se.');
+    });
+
+    expect(ReplyTurns::results($first)[0][0])->toContain('Zbude zaplatit 1 375 Kč')
+        ->and($remembered['input'])->toMatchArray(['job_id' => $this->job, 'amount' => 100000])
+        ->and($remembered['result'])->toBe(ToolMemoryBlock::MARKER);
 });

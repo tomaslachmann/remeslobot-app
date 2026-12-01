@@ -33,7 +33,7 @@ final readonly class ListCalendarEntriesTool implements Free, TurnTool
     public const int MAX_LISTED = 50;
 
     private const string DESCRIPTION = 'Obsazení a nepřítomnosti, které má řemeslník v kalendáři (zapsané větou i z vnějšího kalendáře), s id, ve dnech od–do (nejvýš 31 dní). '
-        .'Zavolej před zrušením nebo změnou záznamu, ať víš, který řemeslník myslí; když to z věty není jasné, zeptej se. Termíny se zákazníky tu nejsou, ty ukazují nástroje kalendáře.';
+        .'Id z dřívějšího výpisu, rozvrhu nebo zápisu stačí ke zrušení, kvůli tomu výpis nevolej znovu; na otázku, co v kalendáři je, ho zavolej vždy znovu. Když z věty není jasné, který záznam řemeslník myslí, zeptej se. Termíny se zákazníky tu nejsou, ty ukazují nástroje kalendáře.';
 
     public function name(): string
     {
@@ -76,12 +76,25 @@ final readonly class ListCalendarEntriesTool implements Free, TurnTool
         if ($entries === null) {
             return ToolOutcome::error(TradesmanCalendar::NO_MEMBER);
         }
-        // Model dostane nejvýš strop nejbližších záznamů a vždy celkový počet (stejný vzor jako u kolizí, #314).
-        $body = ['from' => (string) $input->from, 'to' => (string) $input->to, 'total' => count($entries), 'entries' => array_slice($entries, 0, self::MAX_LISTED)];
 
-        return SourcedResult::of(self::NAME, count($entries) > self::MAX_LISTED
-            ? [...$body, 'note' => 'Záznamů je víc, než se vejde, vidíš prvních '.self::MAX_LISTED.' nejbližších. Zúž dny od–do, ať uvidíš zbytek.']
-            : $body);
+        // Model dostane nejvýš strop nejbližších záznamů a vždy celkový počet (stejný vzor jako u kolizí, #314).
+        return SourcedResult::of(self::NAME, ['from' => (string) $input->from, 'to' => (string) $input->to, 'total' => count($entries), ...self::capped($entries)]);
+    }
+
+    /**
+     * Záznamy, které model dostane: nejvýš {@see self::MAX_LISTED} nejbližších a věta `note`, když se nevešly. Sdílí
+     * výpis a rozvrh ({@see ScheduleEntries}).
+     *
+     * @param  list<array<string, mixed>>  $entries  podle času
+     * @param  string  $howToSeeRest  co má model udělat, aby viděl zbytek (výpis zúží dny, rozvrh je nemá a pošle ho do výpisu)
+     * @return array{entries: list<array<string, mixed>>, note?: string}
+     */
+    public static function capped(array $entries, string $howToSeeRest = 'Zúž dny od–do, ať uvidíš zbytek.'): array
+    {
+        return [
+            'entries' => array_slice($entries, 0, self::MAX_LISTED),
+            ...(count($entries) > self::MAX_LISTED ? ['note' => 'Záznamů je víc, než se vejde, vidíš prvních '.self::MAX_LISTED.' nejbližších. '.$howToSeeRest] : []),
+        ];
     }
 
     /**

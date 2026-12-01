@@ -24,6 +24,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -48,6 +49,9 @@ beforeEach(function () {
     // Zákazník scény píše z čísla 777 123 456 a jméno nemá; jeho zakázka i místnost jsou na něm.
     $this->scene = Appointments::scene();
     $this->novak = People::create($this->scene->company, 'Jan Novák', '+420602111222');
+    // Oba záznamy jsou příprava testu: Bára je v rozhovoru dohledá přes search_records, test ten krok vynechává (z paměti je bere ToolMemoryPeopleWritesTest).
+    BlindFake::knows($this->scene->customerId, 'zákazník scény z přípravy testu; hledání, které by ho vrátilo, test vynechává');
+    BlindFake::knows($this->novak, 'Jan Novák z přípravy testu; hledání, které by ho vrátilo, test vynechává');
     Turns::drainEvents();
 });
 
@@ -149,7 +153,11 @@ it('zamítnutá karta nic nesloučí', function () {
 });
 
 it('karta nevznikne pro člověka, kterého ve firmě nenajde, ani pro jednoho a téhož člověka', function (Closure $input, string $text) {
-    $model = mergeCall($this->scene, $input($this->scene, $this->novak));
+    $given = $input($this->scene, $this->novak);
+    foreach ($given as $id) {
+        BlindFake::knows(Str::afterLast($id, '/'), 'schválně poslané id: test hlídá, že kód neexistujícího, cizího nebo téhož člověka odmítne');
+    }
+    $model = mergeCall($this->scene, $given);
 
     expect(mergeResult($model))->toBe([$text, true])
         ->and(mergeCards($this->scene))->toBe([]);
@@ -197,6 +205,7 @@ it('když výsledný jméno nemá, karta řekne jméno sloučeného a to po slou
 
 it('když jméno mají oba, karta i sloučení nechají jméno výsledného', function () {
     $svoboda = People::create($this->scene->company, 'Karel Svoboda', '+420603333444');
+    BlindFake::knows($svoboda, 'člověk z přípravy testu; hledání, které by ho vrátilo, test vynechává');
     mergeCall($this->scene, ['from_person_id' => $svoboda, 'into_person_id' => $this->novak]);
 
     expect(mergeCards($this->scene)[0]['payload']['text'])->toBe('Jsou Karel Svoboda, +420 603 333 444 a Jan Novák, +420 602 111 222 jeden člověk? Mám je sloučit? Kontakty, zakázky, termíny a zprávy budou u jednoho se jménem Jan Novák.');
@@ -208,6 +217,7 @@ it('když jméno mají oba, karta i sloučení nechají jméno výsledného', fu
 
 it('když jméno nemá ani jeden, karta žádné jméno neslibuje', function () {
     $unnamed = People::create($this->scene->company, null, '+420604555666');
+    BlindFake::knows($unnamed, 'člověk z přípravy testu; hledání, které by ho vrátilo, test vynechává');
 
     mergeCall($this->scene, ['from_person_id' => $unnamed, 'into_person_id' => $this->scene->customerId]);
 
@@ -252,6 +262,7 @@ it('čekající karta nezablokuje jinou dvojici se společným člověkem ani tu
     mergeCall($this->scene, ['from_person_id' => $this->scene->customerId, 'into_person_id' => $this->novak]);
     $declineFirst && mergeAnswer($this->scene, 'decline');
     $into = $declineFirst ? $this->novak : People::create($this->scene->company, 'Karel Svoboda', '+420603333444');
+    BlindFake::knows($into, 'člověk z přípravy testu; hledání, které by ho vrátilo, test vynechává');
 
     $again = mergeCall($this->scene, ['from_person_id' => $this->scene->customerId, 'into_person_id' => $into]);
 

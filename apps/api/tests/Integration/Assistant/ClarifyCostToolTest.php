@@ -206,7 +206,7 @@ it('doplní jen část: zbytek zůstane nejasný a Bára dostane, co ještě chy
     $model = ($this->clarify)(['cost_id' => $cost, 'total' => 123450]);
 
     expect(($this->row)($cost)['unclear_fields'])->toBe('["job"]')
-        ->and(ReplyTurns::results($model)[0][0])->toEndWith(sprintf(ReceiptOutcomeText::UNCLEAR, 'job').sprintf(ReceiptOutcomeText::OPEN_JOBS, json_encode([($this->job)()], JSON_UNESCAPED_UNICODE)));
+        ->and(ReplyTurns::results($model)[0][0])->toEndWith(sprintf(ReceiptOutcomeText::UNCLEAR, 'job').sprintf(ReceiptOutcomeText::OPEN_JOBS, json_encode([[...($this->job)(), 'customer_name' => null]], JSON_UNESCAPED_UNICODE)));
 });
 
 it('přečtený údaj ani nesmyslnou částku nepřepíše a Bára dostane důvod', function (array|Closure $input, string $reason) {

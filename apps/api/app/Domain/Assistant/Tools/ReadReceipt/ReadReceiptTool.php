@@ -44,6 +44,7 @@ final readonly class ReadReceiptTool implements TurnTool
         .'mode new: řemeslník řekl, že je to jiný, nový nákup. '
         .'mode use_receipt_amount: fotka už u nákladu je a řemeslník výslovně řekl, že má místo zapsané částky platit částka z účtenky („vezmi to podle účtenky“); clarify_cost tohle neumí. '
         .'mode detach: řemeslník řekl, že fotka k nákladu, u kterého je, nepatří. '
+        .'Zakázku v otevřených zakázkách z výsledku poznáš podle názvu i podle zákazníka (customer_name). '
         .'Údaje ber z výsledku a nic nedopočítávej.';
 
     private const string FILE_DESCRIPTION = 'file_id fotky ze vstupu nebo z historie rozhovoru.';

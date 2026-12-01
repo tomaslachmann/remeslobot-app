@@ -23,6 +23,7 @@ final readonly class RecordTotal
      * @param  array<string, mixed>  $filters  filtry dotazu, ověřené proti schématu druhu
      * @param  int  $value  součet v haléřích
      * @param  int  $count  kolik záznamů se sečetlo
+     * @param  list<string>  $notes  co do součtu nevstoupilo ({@see Measure::notes()}), věty pro model
      */
     public function __construct(
         public string $kind,
@@ -31,6 +32,7 @@ final readonly class RecordTotal
         public int $value,
         public string $currency,
         public int $count,
+        public array $notes = [],
     ) {}
 
     /** Stejný dotaz má vždy stejné ID, ať filtry přišly v jakémkoli pořadí. */
@@ -79,11 +81,16 @@ final readonly class RecordTotal
     }
 
     /**
-     * @return array{total_id: string, value: int, currency: string, count: int}
+     * Poznámky nese jen součet, který je má, ať výsledek pro model zůstane krátký.
+     *
+     * @return array{total_id: string, value: int, currency: string, count: int, notes?: list<string>}
      */
     public function toArray(): array
     {
-        return ['total_id' => $this->id(), 'value' => $this->value, 'currency' => $this->currency, 'count' => $this->count];
+        return [
+            'total_id' => $this->id(), 'value' => $this->value, 'currency' => $this->currency, 'count' => $this->count,
+            ...($this->notes === [] ? [] : ['notes' => $this->notes]),
+        ];
     }
 
     /** Částka tak, jak ji čte člověk ({@see SpokenAmount}): „8 470 Kč“. */

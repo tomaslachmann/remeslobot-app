@@ -11,6 +11,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\PersonTargets;
+use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -43,6 +44,7 @@ final readonly class NamePersonTool implements TurnTool
         .'přejmenuje ho, nebo opraví krátké jméno či tvar. Tvary řemeslníkovi neukazuj a neptej se na ně: vyplníš je sám. '
         .'Vždy pošli krátké jméno, iniciálu a všechny pády podle toho, jak se o něm má mluvit teď, po přejmenování z nového jména. '
         .'Rovnou se zapíše jen člověk určený jistě: celým dosavadním jménem, telefonem, e-mailem nebo person_id. Jinak výsledek vrátí kandidáty a nic nezmění. '
+        .'ID kandidáta z výsledku dřívějšího tahu použij rovnou jako person_id, bez nového hledání. '
         .'Je-li mezi nimi jediný a řemeslník zjevně myslí jeho (řekl Svobodová, kandidátka je Eva Svobodová), pošli znovu jeho person_id. Když je jich víc, nebo věta na kandidáta nesedí (řekl pan Svoboda, kandidátka je Eva Svobodová), zeptej se řemeslníka, koho myslí. '
         .'V odpovědi řekni, koho a na co jsi změnil, ať případnou záměnu hned pozná.';
 
@@ -57,7 +59,7 @@ final readonly class NamePersonTool implements TurnTool
             'type' => 'object',
             'properties' => [
                 'name' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Koho řemeslník myslí: jeho celé dosavadní jméno v 1. pádě, nebo tolik z něj, kolik řekl. Když řemeslník řekl číslo nebo e-mail, nebo člověk jméno nemá, jeho telefon či e-mail. Nové jméno sem nepatří, to je display_name.'],
-                'person_id' => ['type' => 'string', 'description' => 'ID člověka z předchozího výsledku s kandidáty.'],
+                'person_id' => ['type' => 'string', 'description' => 'ID člověka z výsledku s kandidáty, tohoto tahu i dřívějšího.'],
                 'display_name' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Nové celé jméno, jen když ho řemeslník dává nebo mění. Řekne-li jen nové příjmení, křestní jméno nech (Petr Malý, nově Velký → Petr Velký). Krátké jméno, iniciála a pády pak musí být z tohoto nového jména, ne ze starého. Když opravuje jen tvar nebo krátké jméno, vynech ho.'],
                 ...NameForms::schemaProperties(),
             ],
@@ -96,7 +98,7 @@ final readonly class NamePersonTool implements TurnTool
         }
         [$person, $candidates] = CompanyContext::run($run->turn->companyId, fn (): array => PersonTargets::certain($call, self::CANDIDATES));
         if ($person === null) {
-            return PersonTargets::unresolved(self::NAME, $candidates, self::AFTER_CANDIDATES);
+            return PersonTargets::unresolved(self::NAME, $candidates, self::AFTER_CANDIDATES, $call, SearchRecordsTool::NAME);
         }
         $displayName = $call->input['display_name'] ?? null;
 

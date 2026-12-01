@@ -14,6 +14,7 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -136,6 +137,7 @@ it('odpověď řemeslníka na novou otázku dostane zákazník navazujícím tah
 it('vyřízené předání nahradit nejde: model se to dozví a nová otázka nevznikne, stejně jako u textové', function (Closure $settle, ProposalStatus $status) {
     [$company, $room, $handoff] = handoffReplaceScene();
     expect($settle($company, $handoff)->ok())->toBeTrue();
+    BlindFake::knows($handoff, 'souběh: předání se vyřídilo dřív, než model poslal volání; vyřízené v promptu už není a nástroj ho má odmítnout');
 
     $model = handoffReplaceRefine($company, $room, $handoff);
 

@@ -3929,6 +3929,9 @@ export interface operations {
                 "filters[subject]"?: string;
                 "filters[kind]"?: string;
                 "filters[billing_state]"?: string;
+                "filters[cost_state]"?: string;
+                "filters[allocation]"?: string;
+                "filters[currency]"?: string;
             };
             header?: never;
             path: {

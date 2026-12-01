@@ -98,6 +98,7 @@ final readonly class RecordAbsenceTool implements TurnTool
 
         return ToolOutcome::fromAction($result, ($result->replayed ? 'Nepřítomnost už je zapsaná, nic nového se nezapsalo. ' : 'Nepřítomnost je zapsaná. ')
             .'Do návratu '.$return.' se zákazníkům nenabízí žádný termín a nikdo neuvidí důvod. Řekni řemeslníkovi, co přesně jsi zapsala.'
+            .TradesmanCalendar::entryIdSentence($result->data['absence_id'] ?? null)
             .$this->collisions->text($run, $worker, $timezone->days($first, $return->previous()), $timezone));
     }
 }

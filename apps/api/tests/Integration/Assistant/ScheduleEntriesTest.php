@@ -173,6 +173,9 @@ it('popisy tří nástrojů říkají, že obsazení a nepřítomnosti jsou ve v
     foreach ([DayScheduleTool::NAME, WeekScheduleTool::NAME, MonthScheduleTool::NAME] as $name) {
         expect($tools[$name])->toContain(ScheduleEntries::DESCRIPTION);
     }
+    // Id ke zrušení je i z rozvrhu, ne jen z výpisu a zápisu.
+    expect($tools[CancelCalendarEntryTool::NAME])->toContain('z `entries` ve výsledku rozvrhu')
+        ->and($tools[ListCalendarEntriesTool::NAME])->toContain('rozvrhu');
 });
 
 it('odvozený fake: „to odpolední zruš“ po rozvrhu vezme id ze záznamu v paměti, bez výpisu', function () {

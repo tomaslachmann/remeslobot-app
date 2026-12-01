@@ -7,6 +7,7 @@ use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Company\Company;
 use Tests\Support\Assistant\AddressTurns;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -74,6 +75,23 @@ it('po uložení adresy dostane kontrola podklad s uloženou adresou a odpověď
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toHaveCount(1)
         ->and(Turns::outbound($a, $room)[0]['body'])->toEndWith('Adresu jsem si uložila.')
         ->and(Turns::handoffs($a))->toBe([]);
+});
+
+it('samotné potvrzení místa dá podklad s ověřenou adresou bez prázdného seznamu adres', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = addressRoom($a);
+    AddressTurns::offerKolin();
+    saveAndAnswer($a, $room, AddressTurns::TEXT);
+    Rooms::sms($a, AddressTurns::PHONE, 'Ta první.');
+    $model = FakeModel::swap([
+        Reply::withToolCall(SaveJobAddressTool::NAME, ['place_id' => 'place-kolin'], id: 'call_confirm'),
+        ReplyTurns::call('Adresa je ověřená.'), ReplyTurns::checkPasses(),
+    ]);
+    BlindFake::knows('place-kolin', 'nabídku z minulého tahu má Bára z paměti nástrojů (#1662); test hlídá podklad, ne paměť');
+
+    Turns::run($a, $room);
+
+    expect(savedFacts($model))->toBe([['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => SaveJobAddressTool::NAME, 'verified' => true]]]);
 });
 
 it('potvrzené místo z nabídky v tomtéž tahu dá podklad s ověřenou adresou', function () {

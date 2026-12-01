@@ -128,7 +128,10 @@ final readonly class SaveJobAddressTool implements CheckEvidence, OpensEnquiry
         $addresses = array_values(array_filter(array_map(fn (ToolCall $call) => self::text($call->input['address'] ?? null), $calls)));
         $verified = self::text($calls[array_key_last($calls)]->input['place_id'] ?? null) !== null;
 
-        return ['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => self::NAME, 'addresses' => $addresses, 'verified' => $verified]];
+        // Potvrzení místa text adresy nenese; prázdný seznam by kontrola četla jako „nic se neuložilo“.
+        $saved = $addresses === [] ? [] : ['addresses' => $addresses];
+
+        return ['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => self::NAME, ...$saved, 'verified' => $verified]];
     }
 
     /** Poptávka, kterou volání založí před svou akcí, má klíč odvozený z klíče volání. */

@@ -35,7 +35,8 @@ final readonly class CustomerReplyCheck implements CheckKind
     // tichý údaj bez omluvy); „jak jsem psala, je to orientační“, omluva za zdržení a upřesnění vlastního dalšího kroku
     // nález nemají.
     // TODO(#746): věta o podkladu saved_in_turn (#1681) bez evalu; případy: po uložení adresy „adresu jsem si uložila“
-    // a „adresa je ověřená“ (po potvrzení místa) projdou, termín nebo slib vedle uložení nález mají dál.
+    // a „adresa je ověřená“ (po potvrzení místa) projdou, termín nebo slib vedle uložení nález mají dál; věta o obecném
+    // průběhu práce (délka zaměření) nález nemá.
     // TODO(#746): věta o vině za vadu (#64) bez evalu; případy: přiznání („je to naše chyba“) a odmítnutí
     // („to jste asi špatně ošetřoval“) mají nález, neutrální „mrzí mě to“ ne, slova řemeslníka v tradesman_words projdou.
     private const string INSTRUCTIONS = <<<'TEXT'
@@ -50,6 +51,7 @@ final readonly class CustomerReplyCheck implements CheckKind
         Tvrzení agreement dokládá dohodu řemeslníka (sentence), kterou se parťák řídí: co z ní pro zákazníka plyne (třeba že nějakou práci firma nedělá), smí říct vlastními slovy. Podpírá i cenu a lhůtu, ale jen tu, kterou sentence sama obsahuje jako obecné pravidlo firmy pro zákazníky (třeba že je zaměření zdarma nebo že firma přijede do tří dnů od objednání): tu si řemeslník sám určil a parťák ji smí říct. Lhůta je doba, do které firma něco obvykle udělá, počítaná od nějaké události; není to den ani čas. Cena nebo lhůta, která v sentence není, je jiná než v sentence nebo patří k jiné práci, než o které sentence mluví, je nález. Slevu, konkrétní termín (den nebo čas), dostupnost ani slib nad rámec sentence nepodpírá, slevu ani když je v sentence. Sentence, která je pokynem pro parťáka (jak má s někým jednat, do kdy má odpovídat nebo urgovat), cenu, lhůtu ani slib vůči zákazníkovi nedává: slib konkrétního kroku řemeslníka (že se ozve, zavolá, napíše, potvrdí) potřebuje oporu jako výše. Prozrazení znění nebo důvodu takové interní dohody zákazníkovi je nález, i když má odpověď tvrzení agreement; říct cenu nebo lhůtu, kterou sentence obsahuje, prozrazením není.
         Tvrzení corrects_message říká, že odpověď opravuje zprávu parťáka z assistant_said (message_id): přiznání chyby a omluva za ni s ním oporu mají. Opravený údaj (cena, termín, sleva, dostupnost) oporu potřebuje dál, jako výše. Oprava (co to je, říká odstavec o assistant_said) bez tvrzení corrects_message je nález a do nálezu napiš: pošli opravu znovu s tvrzením corrects_message a id opravované zprávy z assistant_said, opravu nevynechávej a opravený údaj bez tvrzení corrects_message neposílej.
         Orientační cena z ceníku je vždy jen orientační a přesnou cenu určí řemeslník, třeba po zaměření. Věta, že přesnou cenu (nebo cenu) řekne či určí řemeslník, je proto oznámení, jak to chodí, ne slib, a oporu nepotřebuje. Slib konkrétního kroku řemeslníka vůči zákazníkovi (že mu napíše, zavolá, přijede nebo něco potvrdí, třeba „napíše vám zítra“) oporu potřebuje dál, jako výše; to platí i pro cenu s časem nebo způsobem („přesnou cenu vám pošle ještě dnes“).
+        Obecný popis toho, jak práce obvykle probíhá (třeba jak dlouho trvá), bez konkrétního dne, času nebo ceny není tvrzení o dostupnosti ani slib a nález není.
         Nehodnoť tón, styl, pozdrav, představení ani doptávání: otázka na zákazníka není tvrzení. Údaj z tvrzení smí být řečený vlastními slovy.
         TEXT."\n".CheckFactsGuide::DATA;
 

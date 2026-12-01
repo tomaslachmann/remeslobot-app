@@ -28,6 +28,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Actions\RunStatement;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -171,19 +172,19 @@ it('částku a platnost skládá kód podle nabídky', function (Closure $conten
     'schválená po dni platnosti: částka platí dál' => [fn () => quoteClaimContent(validUntil: '2026-11-20'), Quote::ACCEPTED, '7 000 Kč'],
 ]);
 
-it('nabídka bez opory se zákazníkovi neřekne ani s povolením: tah skončí předáním', function (Closure $quote) {
+// #1668: quote_id může být z paměti nástrojů a nabídka se mezitím změnit; tah nekončí, rada jmenuje get_job_details.
+it('nabídka bez opory se zákazníkovi neřekne ani s povolením: rada zjistit stav přes get_job_details, tah pokračuje', function (Closure $quote) {
     [$company, $room, $person] = quoteClaimRoom();
     $id = $quote($company, $person, $room);
+    BlindFake::knows($id, 'nabídka bez opory je záměrná příprava testu (cizí, vymyšlená, neplatná)');
     GrantedAreas::install(true);
-    $model = FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => $id]]), Reply::withText('Tohle se už nezavolá.')]);
+    $model = FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => $id]]), ReplyTurns::call('Ověřím stav nabídky a ozvu se.', [], 'call_second'), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
-    $turn = Turns::all($company)[0];
 
-    expect($model->remaining())->toBe(1)
-        ->and(ReplyTurns::checkCalls($model))->toBe([])
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
-        ->and(Turns::handoffs($company))->toEqual([Turns::handoff($turn, 'no_customer_reply', true)]);
+    expect(ReplyTurns::results($model)[0][0])->toContain(QuoteClaim::UNKNOWN)
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Ověřím stav nabídky a ozvu se.'])
+        ->and(Turns::handoffs($company))->toBe([]);
 })->with([
     'koncept, který neodešel' => [fn (Company $company, string $person) => quoteClaimQuote($company, $person, send: false)],
     'odmítnutá' => [function (Company $company, string $person) {

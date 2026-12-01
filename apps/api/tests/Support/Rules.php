@@ -144,6 +144,16 @@ final class Rules
         return (array) CompanyContext::run($company->id, fn () => DB::table('rule_versions')->where('id', $id)->first());
     }
 
+    /**
+     * ID platných dohod z výpisu `propose_rule` (obal se zdrojem před pokynem nahradit), jak je model dostal.
+     *
+     * @return list<string>
+     */
+    public static function listed(string $result): array
+    {
+        return array_column(json_decode(explode("\n\n", $result, 2)[0], true, flags: JSON_THROW_ON_ERROR)['body']['in_force'], 'id');
+    }
+
     public static function count(Company $company, string $table = 'rule_versions'): int
     {
         return CompanyActions::count($company, $table);

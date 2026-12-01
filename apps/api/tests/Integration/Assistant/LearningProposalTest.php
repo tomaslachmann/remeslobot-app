@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Context\Dossier\Observations\DeclinedOffers\DeclinedOffers;
@@ -24,6 +25,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -65,6 +67,7 @@ beforeEach(function () {
     TradesmanTurns::install();
     $this->scene = Appointments::scene();
     Turns::drainEvents();
+    BlindFake::knows($this->scene->customerId, 'zákazník scény z přípravy testu; v rozhovoru ho Bára najde přes search_records, test ten krok vynechává');
 });
 
 afterEach(fn () => Turns::repairInserts());
@@ -201,6 +204,7 @@ it('vzor potřebuje tři různé záznamy: opakovaná adresa se nepočítá', fu
 
 it('neplatná, cizí, neexistující a neznámá adresa i karta, kterou nevyřídil člověk, skončí stejně: nic se nenavrhne', function (Closure $address) {
     $evidence = $address($this->scene);
+    BlindFake::knows(Str::after($evidence, '/'), 'test chyby: adresa důkazu, kterou nástroj má odmítnout; test ji posílá schválně');
 
     expect(learningOffer($this->scene, learningInput($this->scene, ['evidence' => [$evidence]])))->toBe([sprintf(LearningOffer::UNKNOWN_EVIDENCE, $evidence), true])
         ->and(learningCards($this->scene->company))->toBe([]);
@@ -221,6 +225,7 @@ it('s důkazem platí hranice z věty: ceny a slevy dohodou nejsou', function ()
 });
 
 it('nabídka potřebuje basis, větu, co se změní, a rozsahy různých typů; nahradit jde jen s jedním rozsahem', function (array $input, string $error) {
+    BlindFake::knows('0193a0f2-0000-7000-8000-000000000000', 'test chyby: vymyšlená dohoda k nahrazení; nabídku se dvěma rozsahy nástroj odmítne dřív, než ji hledá');
     expect(learningOffer($this->scene, learningInput($this->scene, $input)))->toBe([$error, true])
         ->and(learningCards($this->scene->company))->toBe([]);
 })->with([
@@ -231,16 +236,23 @@ it('nabídka potřebuje basis, větu, co se změní, a rozsahy různých typů; 
     'nahrazení se dvěma rozsahy' => [['supersedes' => '0193a0f2-0000-7000-8000-000000000000'], LearningOffer::ONE_SCOPE_TO_REPLACE],
 ]);
 
+// Odvozený fake: id platného tónu vezme Bára z výpisu, který jí nástroj v tahu vrátil, a nabídne znovu se supersedes.
 it('tón z oprav: platný tón firmy Bára nejdřív uvidí; se supersedes ho karta po volbě nahradí', function () {
     $old = Rules::id(Rules::agree($this->scene->company, 'tone', 'company', null, 'Zákazníkům tykej.'));
     $input = learningInput($this->scene, ['kind' => 'tone', 'sentence' => 'Zákazníkům vykej.', 'scopes' => [['scope' => 'company']]]);
-    [$listing, $error] = learningOffer($this->scene, $input);
+    $model = TradesmanTurns::ask($this->scene, 'Zákazníkům vykej.', [
+        Reply::withToolCall(ProposeRuleTool::NAME, $input, id: 'call_learning'),
+        fn (Prompt $prompt) => Reply::withToolCall(ProposeRuleTool::NAME, [...$input, 'supersedes' => Rules::listed(ReplyTurns::lastResult($prompt))[0]], id: 'call_learning_again'),
+        Reply::withText('Potvrď to na kartě.'),
+    ]);
+    // Výsledky z tahu nabídky: doběhnutí vyřízení karet důkazu může spustit další tah.
+    [[$listing, $error], $offered] = array_map(fn (array $result) => [explode("\n\nV tomto tahu", $result[0])[0], $result[1]], ReplyTurns::results($model));
+    Turns::drainEvents();
 
     expect($listing)->toContain($old)->toEndWith(ProposeRuleTool::SAME_SCOPE_SINGLE)
         ->and($error)->toBeFalse()
-        ->and(learningCards($this->scene->company))->toBe([]);
-
-    expect(learningOffer($this->scene, [...$input, 'supersedes' => $old]))->toBe([LearningOffer::ASKED, false])
+        ->and($offered)->toBe([LearningOffer::ASKED, false])
+        ->and(learningCards($this->scene->company))->toHaveCount(1)
         ->and(learningCards($this->scene->company)[0]['payload'])->toMatchArray(['replaces' => ['rule_id' => $old, 'sentence' => 'Zákazníkům tykej.']]);
     learningAnswer($this->scene, ['option' => 'company']);
 

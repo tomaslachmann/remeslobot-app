@@ -103,6 +103,8 @@ final readonly class RecordPaymentTool implements TurnTool
                 return $pending;
             }
 
+            // TODO(#1685): brána ProposeDecision vrátí modelu jen obecné PENDING bez textu karty; Bára tak částku a
+            // datum platby neopakuje podle karty (díra z review #1680 S1).
             return new Deferral($subject, (string) $this->command->text($payment), new CommandCall(RecordPaymentCommand::NAME, $payment));
         });
     }

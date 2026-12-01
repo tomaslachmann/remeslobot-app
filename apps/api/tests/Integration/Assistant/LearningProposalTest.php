@@ -22,12 +22,14 @@ use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\Types\Question\Contents\Learning\LearningContent;
 use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -38,6 +40,7 @@ use Tests\Support\Conversations;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 use Tests\Support\Rules;
+use Tests\TestCase;
 
 /*
  * Nabídka z pozorování (#1214, kritéria v komentáři #1214, návrh #1207 §2.4–2.7): `propose_rule` s důkazem dá kartu
@@ -312,6 +315,15 @@ it('Hlídač nabídne v myšlení jen s důkazem: s ním karta learning, bez ně
         ->and(Rules::count($this->scene->company))->toBe(0);
 });
 
+/**
+ * Posune „teď“ testu i začátek tahů ({@see TimeTravel}): hodiny databáze s testem necestují, a tah založený časem databáze
+ * by kartu důkazu, která vznikla v posunutém čase aplikace, v rozhovoru neviděl.
+ */
+function learningTravel(TestCase $test, CarbonInterface $at): void
+{
+    TimeTravel::to($test, $at->setTimezone(Appointments::TIMEZONE)->format('Y-m-d H:i:s'));
+}
+
 /** Nabídka tónu na `$scopes` v rozhovoru řemeslníka; vrátí vstup a výsledek nabídky. */
 function learningToneOffer(Appointments $scene, array $scopes): array
 {
@@ -328,7 +340,7 @@ it('„Ne“ na kartě s pevným cílem (tón): do měsíce se tatáž nabídka 
     expect($first)->toBe([LearningOffer::ASKED, false])
         ->and(Rules::count($this->scene->company))->toBe(0);
 
-    $this->travelTo(now()->addDays(20));
+    learningTravel($this, now()->addDays(20));
     $again = learningOffer($this->scene, [...$input, 'evidence' => learningEvidence($this->scene->company, 1, $this->scene->workerId)]);
 
     expect($again)->toBe([sprintf(LearningOffer::DECLINED, $ref), true])
@@ -341,7 +353,7 @@ it('„Ne“ na kartě s pevným cílem (tón): do měsíce se tatáž nabídka 
     // Karta s jiným rozsahem čekala se stejným zněním; po volbě rozsahu (ne „Ne“) už nic nečeká.
     Proposals::answer($this->scene->company, $this->scene->workerId, learningCards($this->scene->company)[1]['id'], ['option' => 'person']);
     Turns::drainEvents();
-    $this->travelTo(now()->addDays(15));
+    learningTravel($this, now()->addDays(15));
 
     expect(learningOffer($this->scene, [...$input, 'evidence' => learningEvidence($this->scene->company, 1, $this->scene->workerId)]))->toBe([LearningOffer::ASKED, false])
         ->and(learningCards($this->scene->company))->toHaveCount(3);
@@ -351,7 +363,7 @@ it('„Ne“ na volné dohodě kód nezastaví, odmítnutí je ve složce měsí
     learningOffer($this->scene, learningInput($this->scene));
     learningAnswer($this->scene, ['option' => 'discard']);
     $ref = 'proposals/'.learningCards($this->scene->company)[0]['id'];
-    $this->travelTo(now()->addDays(20));
+    learningTravel($this, now()->addDays(20));
 
     $rows = Dossiers::of($this->scene->company, CueSubject::COMPANY, $this->scene->company->id)['observations'][DeclinedOffers::NAME] ?? [];
 
@@ -359,7 +371,7 @@ it('„Ne“ na volné dohodě kód nezastaví, odmítnutí je ve složce měsí
         ->and($rows)->toHaveCount(1)
         ->and($rows[0])->toMatchArray(['ref' => $ref, 'change' => LEARNED_CHANGE, 'rule_kind' => 'free', 'scopes' => ['company', 'person'], 'result' => 'declined']);
 
-    $this->travelTo(now()->addDays(12));
+    learningTravel($this, now()->addDays(12));
 
     expect(Dossiers::of($this->scene->company, CueSubject::COMPANY, $this->scene->company->id)['observations'])->not->toHaveKey(DeclinedOffers::NAME);
 });
@@ -382,14 +394,14 @@ it('nabídka se dvěma cíli, z nichž je odmítnutý jen jeden, projde; opačn�
 });
 
 it('lhůta je kalendářní měsíc, ne 30 dní: vyřízení 31. 1. platí ještě 28. 2., 1. 3. už ne', function () {
-    $this->travelTo(Appointments::at('2027-01-31 10:00'));
+    TimeTravel::to($this, '2027-01-31 10:00');
     [$input] = learningToneOffer($this->scene, [['scope' => 'company']]);
     learningAnswer($this->scene, ['option' => 'discard']);
     $again = fn () => learningOffer($this->scene, [...$input, 'evidence' => learningEvidence($this->scene->company, 1, $this->scene->workerId)]);
 
-    $this->travelTo(Appointments::at('2027-02-28 10:00'));
+    TimeTravel::to($this, '2027-02-28 10:00');
     expect($again()[1])->toBeTrue();
 
-    $this->travelTo(Appointments::at('2027-03-01 10:00'));
+    TimeTravel::to($this, '2027-03-01 10:00');
     expect($again())->toBe([LearningOffer::ASKED, false]);
 });

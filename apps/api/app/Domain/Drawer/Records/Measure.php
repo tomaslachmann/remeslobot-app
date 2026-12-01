@@ -18,6 +18,10 @@ use InvalidArgumentException;
  * ({@see RecordKinds::total()}), který druhu podá jen záznamy za pevnou hranicí; druh je zúží
  * o filtry dotazu stejně jako při výpisu, ale načte všechny, které odpovídají: strop řádků výpisu
  * ({@see RecordQuery::page()}, {@see RecordQuery::top()}) by součet tiše ořízl.
+ *
+ * Míra, jejíž záznamy jsou v různých měnách (náklady, #1543), sčítá vždy jen jednu: kterou, řekne `$currencyOf`
+ * z dotazu, jinak platí pevná `$currency`. Co do součtu nevstoupilo (jiná měna, nejasná částka), řeknou
+ * poznámky `$notes`, aby se z čísla nedalo usoudit, že je úplné.
  */
 final readonly class Measure
 {
@@ -26,9 +30,17 @@ final readonly class Measure
     /**
      * @param  Closure(Builder<Model>, RecordQuery): iterable<int>  $amounts  částky záznamů z `$records` (už s pevnou hranicí), které odpovídají filtrům dotazu, v haléřích
      * @param  string  $currency  měna částek (ISO 4217)
+     * @param  (Closure(RecordQuery): string)|null  $currencyOf  měna součtu podle dotazu; `null` = vždy `$currency`
+     * @param  (Closure(Builder<Model>, RecordQuery): list<string>)|null  $notes  věty pro model o tom, co do součtu dotazu nevstoupilo
      */
-    public function __construct(public string $name, public string $description, private Closure $amounts, public string $currency = self::CZK)
-    {
+    public function __construct(
+        public string $name,
+        public string $description,
+        private Closure $amounts,
+        public string $currency = self::CZK,
+        private ?Closure $currencyOf = null,
+        private ?Closure $notes = null,
+    ) {
         if (preg_match('/'.Named::PATTERN.'/', $name) !== 1) {
             throw new InvalidArgumentException("Součet má jméno „{$name}“ mimo tvar ".Named::PATTERN.'.');
         }
@@ -48,5 +60,22 @@ final readonly class Measure
         }
 
         return $amounts;
+    }
+
+    /** Měna součtu pro dotaz (ISO 4217). Volá jen {@see RecordKinds::total()}. */
+    public function currencyFor(RecordQuery $query): string
+    {
+        return $this->currencyOf === null ? $this->currency : ($this->currencyOf)($query);
+    }
+
+    /**
+     * Co do součtu dotazu nevstoupilo, věty pro model; prázdné, když je součet úplný. Volá jen {@see RecordKinds::total()}.
+     *
+     * @param  Builder<Model>  $records  záznamy druhu už s pevnou hranicí
+     * @return list<string>
+     */
+    public function notes(Builder $records, RecordQuery $query): array
+    {
+        return $this->notes === null ? [] : array_values(($this->notes)($records, $query));
     }
 }

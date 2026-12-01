@@ -28,6 +28,7 @@ use App\Support\Time\TimeRange;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\ScriptClock;
@@ -157,24 +158,42 @@ it('čas mimo scénář neodejde ani s povolením: tah skončí předáním a mo
         ->and(timeClaimNotices($scene->company))->toBe([]);
 })->with([
     'vymyšlený čas' => [fn () => ['kind' => 'slot', 'slot_id' => 'survey:neexistuje']],
-    'vymyšlený termín' => [fn () => ['kind' => 'appointment', 'appointment_id' => '0190a0a0-0000-7000-8000-000000000001']],
-    'termín bez platného id' => [fn () => ['kind' => 'appointment', 'appointment_id' => 'nesmysl']],
-    'termín jiného zákazníka téže firmy' => [fn (Appointments $scene) => ['kind' => 'appointment', 'appointment_id' => $scene->otherCustomer()->agreed(Appointments::slot('2026-11-12 09:00'))]],
-    'termín jiné firmy' => [fn () => ['kind' => 'appointment', 'appointment_id' => Appointments::scene(Companies::create('Jiná firma'), '602999888')->agreed(Appointments::slot('2026-11-12 09:00'))]],
+    'den, který scénář nemá' => [fn () => ['kind' => 'dated_topic', 'topic_id' => 'return_date']],
+    'téma bez dne' => [fn () => ['kind' => 'dated_topic', 'topic_id' => 'company_profile']],
+]);
+
+// #1668: appointment_id může být z paměti nástrojů a termín se mezitím zrušit; tah nekončí, rada jmenuje get_job_details.
+it('termín bez opory neodejde ani s povolením: rada zjistit termíny přes get_job_details, tah pokračuje', function (Closure $id) {
+    $scene = Appointments::scene();
+    $room = HoldTurns::room($scene);
+    $appointment = $id($scene);
+    BlindFake::knows($appointment, 'termín bez opory je záměrná příprava testu (cizí, vymyšlený, zrušený)');
+    GrantedAreas::install(true);
+    $model = FakeModel::swap([ReplyTurns::call('Počítáme s vámi {claim:1}.', [['kind' => 'appointment', 'appointment_id' => $appointment]]), ReplyTurns::call('Na který termín se ptáte?', [], 'call_second'), ReplyTurns::checkPasses()]);
+
+    Turns::run($scene->company, $room);
+
+    expect(ReplyTurns::results($model)[0][0])->toContain(AppointmentClaim::UNKNOWN)
+        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Na který termín se ptáte?'])
+        ->and(timeClaimNotices($scene->company))->toBe([]);
+})->with([
+    'vymyšlený termín' => [fn () => '0190a0a0-0000-7000-8000-000000000001'],
+    'termín bez platného id' => [fn () => 'nesmysl'],
+    'termín jiného zákazníka téže firmy' => [fn (Appointments $scene) => $scene->otherCustomer()->agreed(Appointments::slot('2026-11-12 09:00'))],
+    'termín jiné firmy' => [fn () => Appointments::scene(Companies::create('Jiná firma'), '602999888')->agreed(Appointments::slot('2026-11-12 09:00'))],
     'zrušený termín' => [function (Appointments $scene) {
         $id = $scene->agreed(Appointments::slot('2026-11-12 09:00'));
         Appointments::ok($scene->cancel($scene->tradesman(), $id));
 
-        return ['kind' => 'appointment', 'appointment_id' => $id];
+        return $id;
     }],
-    'den, který scénář nemá' => [fn () => ['kind' => 'dated_topic', 'topic_id' => 'return_date']],
-    'téma bez dne' => [fn () => ['kind' => 'dated_topic', 'topic_id' => 'company_profile']],
 ]);
 
 it('termín zákazníka místnosti: čas skládá kód, kontrola vidí stav a s povolením odejde sám', function () {
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     $id = $scene->agreed(Appointments::slot('2026-11-12 14:00'));
+    BlindFake::knows($id, 'termín z přípravy testu; v rozhovoru je z výsledku get_job_details nebo hold_appointment');
     GrantedAreas::install(true, onlyFor: $scene->customerId, onlyType: AppointmentClaim::class);
     $model = FakeModel::swap([ReplyTurns::call('Máte to domluvené {claim:1}.', [['kind' => 'appointment', 'appointment_id' => $id]]), ReplyTurns::checkPasses()]);
 
@@ -190,6 +209,7 @@ it('práce o víc částech: do věty jde začátek první části, kontrola vid
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     $id = Appointments::id($scene->hold($scene->tradesman(), [Appointments::slot('2026-11-12 09:00', 120), Appointments::slot('2026-11-13 09:00', 120)], AppointmentKind::Work));
+    BlindFake::knows($id, 'termín z přípravy testu; v rozhovoru je z výsledku get_job_details nebo hold_appointment');
     GrantedAreas::install(false);
     $model = FakeModel::swap([ReplyTurns::call('Začneme {claim:1}.', [['kind' => 'appointment', 'appointment_id' => $id]]), ReplyTurns::checkPasses()]);
 
@@ -255,6 +275,8 @@ it('termín podržený v dřívějším tahu: Bára odkáže na čekající otá
     Turns::run($scene->company, $room);
     $sentBefore = count(Turns::outbound($scene->company, $room));
     $appointment = HoldTurns::appointments($scene)[0]->id;
+    // Druhá zpráva neposouvá čas, paměť nástrojů první tah nepřehraje; s pamětí to hlídá `CustomerToolMemoryTest`.
+    BlindFake::knows($appointment, 'termín z výsledku hold_appointment v prvním tahu téže vteřiny');
     $question = CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', 'question')->sole()->id);
     Rooms::sms($scene->company, '777123456', 'Tak platí to?');
     $model = FakeModel::swap([
@@ -360,6 +382,10 @@ it('čas se mezi kartou a schválením obsadil nebo termín přesunul: odpověď
     $room = HoldTurns::room($scene);
     GrantedAreas::install(false);
     $made = $claim($scene);
+    if (($made['kind'] ?? null) === 'appointment') {
+        expect($made['appointment_id'] ?? null)->toBeString('Tvrzení appointment v přípravě testu nemá appointment_id.');
+        BlindFake::knows($made['appointment_id'], 'termín z přípravy testu; v rozhovoru je z výsledku get_job_details nebo hold_appointment');
+    }
     FakeModel::swap([ReplyTurns::call('Můžu {claim:1}.', [$made]), ReplyTurns::checkPasses()]);
     Turns::run($scene->company, $room);
     $card = timeClaimCards($scene->company)[0]->id;

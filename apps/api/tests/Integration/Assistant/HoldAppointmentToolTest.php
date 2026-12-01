@@ -29,6 +29,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\PhoneTestMode;
 use Tests\Support\Assistant\RecordingDecision;
@@ -343,7 +344,10 @@ it('zakázka, která není otevřenou zakázkou zákazníka tahu: nic se nepodr�
     $scene = Appointments::scene();
     GrantedAreas::install(false);
 
-    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $jobId($scene)));
+    $planted = $jobId($scene);
+    BlindFake::knows($planted, 'zakázka mimo otevřené zakázky zákazníka je záměrně podstrčená, test hlídá odmítnutí');
+
+    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $planted));
 
     expect($result->text)->toBe(EnquiryOfTurn::NOT_OPEN_JOB)
         ->and(HoldTurns::appointments($scene))->toBe([])
@@ -360,6 +364,7 @@ it('zakázka, která není otevřenou zakázkou zákazníka tahu: nic se nepodr�
 it('zakázka jiného zákazníka z argumentu modelu: brána volání odmítne a nic se nepodrží', function () {
     $scene = Appointments::scene();
     $other = $scene->otherCustomer();
+    BlindFake::knows($other->jobId, 'zakázka jiného zákazníka je záměrně podstrčená, test hlídá bránu');
     GrantedAreas::install(false);
 
     $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $other->jobId));

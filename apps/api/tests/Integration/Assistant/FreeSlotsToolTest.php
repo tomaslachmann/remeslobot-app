@@ -26,6 +26,7 @@ use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -287,6 +288,9 @@ it('argumenty navíc řemeslníka, zákazníka ani místnost nezmění: kalendá
     $b = Appointments::scene(Companies::create('Novák podlahy'), '602333444');
     $b->agreed(Appointments::slot('2026-11-11 09:00'));
     $input = ['kind' => 'survey', 'from' => '2026-11-11', 'to' => '2026-11-11'];
+    foreach ([$b->company->id, $b->workerId, $b->customerId, freeSlotsRoom($b)] as $planted) {
+        BlindFake::knows($planted, 'id jiné firmy je záměrně podstrčený argument navíc, test hlídá, že se nečte');
+    }
 
     $foreign = freeSlots($scene->company, freeSlotsRoom($scene), [...$input, 'company_id' => $b->company->id, 'worker_user_id' => $b->workerId, 'customer_id' => $b->customerId, 'room_id' => freeSlotsRoom($b)]);
 

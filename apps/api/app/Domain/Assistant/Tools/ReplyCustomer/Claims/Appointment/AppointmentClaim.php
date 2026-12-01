@@ -24,13 +24,19 @@ use Illuminate\Support\Str;
  * (Recommended)“: zákazníkovi Bára řekne, že to ověří, a řemeslník má k tomu jedinou otázku z podržení.
  * Bára proto dostane další pokus se sdělením, ať čas neříká (rozhodnutí manažera z review #706).
  *
+ * Neznámý, cizí nebo skončený termín tah nekončí: `appointment_id` může být z paměti nástrojů a termín se mezitím
+ * mohl zrušit, proto Bára dostane radu zjistit stav přes `get_job_details` (#1668, pravidlo průchodu nástroji
+ * z #1492). Rada o cizím termínu nic neprozradí.
+ *
  * Do věty kód doplní začátek termínu tak, jak by ho řekl člověk, u práce o víc dnech začátek první
- * části (moje volba k #628). Třída rizika a konec tahu bez opory jako u volného času (`slot`):
- * zakladatel 7. 11. 2026: „Bez ceny a termínu sama (Recommended)“.
+ * části (moje volba k #628). Třída rizika jako u volného času (`slot`): zakladatel 7. 11. 2026: „Bez ceny
+ * a termínu sama (Recommended)“.
  */
 final readonly class AppointmentClaim implements ConfirmUntilGranted, GuidesRetry, SingleIdClaim
 {
     public const string NAME = 'appointment';
+
+    public const string UNKNOWN = 'Tenhle termín u tohoto zákazníka neznám nebo už skončil (zrušený, uvolněný), nic neodešlo. Jeho termíny zjisti přes get_job_details.';
 
     private const string AWAITING_TRADESMAN = 'Tenhle termín ještě čeká, až ho řemeslník potvrdí, takže čas zákazníkovi neříkej. Nic neodešlo. Když k němu otázka čeká z dřívějška (pending_questions), nejdřív na ni odkaž přes ask_tradesman s waiting_for, ať řemeslník nedostane druhou. Pak zákazníkovi vlastními slovy napiš, že to ověříš a ozveš se, bez času a bez tvrzení o termínu.';
 
@@ -70,7 +76,19 @@ final readonly class AppointmentClaim implements ConfirmUntilGranted, GuidesRetr
         return $appointment === null ? null : SpokenTime::on($appointment->startsAt(), Company::current()->timezone);
     }
 
-    public function retryAdvice(array $claim, ScriptContent $script): ?string
+    // TODO(#1681): rada je neúspěšné volání (ReplyAttempts), po ní ukončí tah zálohou už první nález kontroly tvrzení.
+    public function retryAdvice(array $claim, ScriptContent $script): string
+    {
+        return $this->ownAdvice($claim, $script) ?? self::UNKNOWN;
+    }
+
+    /**
+     * Rada k termínu zákazníka místnosti, který čas pořád drží; `null` = termín není jeho, nebo skončil. Čte ji i rada
+     * k času, který Bára řekla jako volný ({@see OwnAppointmentAdvice}): cizí termín tam radu mít nesmí.
+     *
+     * @param  array<string, mixed>  $claim
+     */
+    public function ownAdvice(array $claim, ScriptContent $script): ?string
     {
         $appointment = $this->ofCustomer($claim, $script);
 
@@ -87,9 +105,10 @@ final readonly class AppointmentClaim implements ConfirmUntilGranted, GuidesRetr
         return self::class;
     }
 
+    /** Bez opory nikdy nekončí: rada {@see retryAdvice()} má přednost. */
     public function endsTurnWithoutSupport(): bool
     {
-        return true;
+        return false;
     }
 
     /**

@@ -14,6 +14,11 @@ use Tests\TestCase;
  * (text karty patří řemeslníkovi, ne do rozhovoru se zákazníkem) a nesmí zakládat kartu kostrou `CommandCards`: tam
  * to říká parametr `cardInResult` a rozhraní by tiše nic neudělalo. Nástroj, který kostru volá s `cardInResult: true`
  * (čte se zdroj jeho třídy), nesmí být na straně zákazníka taky.
+ *
+ * Co kontrola pokrývá: přímé volání kostry s literálem `cardInResult: true` v souboru třídy nástroje. Co ne: obal nebo
+ * pomocná třída v jiném souboru (např. `InvoiceCards`) a předání proměnnou. Proti tichému obejití hlídá druhý test, že se
+ * `cardInResult:` v `app/Domain/Assistant` objevuje jen jako `cardInResult: true`; jiný tvar test shodí a autor musí
+ * pojistku rozšířit.
  */
 
 uses(TestCase::class);
@@ -45,6 +50,17 @@ test('nástroj s ShowsCardInResult není na straně zákazníka a nezakládá ka
     $violations = array_merge(...array_map(cardInResultViolations(...), app(TurnTools::class)->all()));
 
     expect($violations)->toBe([]);
+});
+
+test('cardInResult se předává jen literálem true, jinak by pojistka výše tiše nic nehlídala', function () {
+    $others = [];
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path('Domain/Assistant'))) as $file) {
+        if ($file->getExtension() === 'php' && preg_match_all('/(?<!\$)\bcardInResult:\s*+(?!true\b)\S*/', (string) file_get_contents($file->getPathname()), $found)) {
+            $others[] = $file->getFilename().': '.implode(', ', $found[0]);
+        }
+    }
+
+    expect($others)->toBe([]);
 });
 
 test('kontrola umí selhat: strana zákazníka i kostra se ohlásí, nástroj bez rozhraní ne', function () {

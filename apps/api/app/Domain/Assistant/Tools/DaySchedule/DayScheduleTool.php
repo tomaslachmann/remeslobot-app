@@ -30,7 +30,8 @@ final readonly class DayScheduleTool implements Free, TurnTool
     public const string NAME = 'get_day_schedule';
 
     private const string DESCRIPTION = 'Termíny řemeslníka v jednom dni (zítra, ve čtvrtek…): čas, zákazník, zakázka, druh a jestli je domluvený. '
-        .'Řemeslník je uvidí jako blok dne.';
+        .'Řemeslník je uvidí jako blok dne. '
+        .TradesmanCalendar::NOT_IN_SCHEDULE;
 
     public function name(): string
     {

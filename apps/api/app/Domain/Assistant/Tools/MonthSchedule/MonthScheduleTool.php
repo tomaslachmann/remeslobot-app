@@ -26,7 +26,8 @@ final readonly class MonthScheduleTool implements Free, TurnTool
     public const string NAME = 'get_month_schedule';
 
     private const string DESCRIPTION = 'Termíny řemeslníka v celém kalendářním měsíci (listopad, příští měsíc…): '
-        .'čas, zákazník, zakázka, druh a jestli je domluvený. Řemeslník je uvidí jako blok měsíce.';
+        .'čas, zákazník, zakázka, druh a jestli je domluvený. Řemeslník je uvidí jako blok měsíce. '
+        .TradesmanCalendar::NOT_IN_SCHEDULE;
 
     public function name(): string
     {

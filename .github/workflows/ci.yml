@@ -146,15 +146,23 @@ jobs:
       - name: PHP 8.5 z balíčků
         run: |
           php -r 'foreach (["bcmath", "intl", "pdo_pgsql", "zip"] as $e) { if (! extension_loaded($e)) exit(1); } exit(PHP_VERSION_ID >= 80500 ? 0 : 1);' 2>/dev/null && exit 0
-          # 1. 12. 2026 trval apt-get update 5 minut: zrcadlo archive.ubuntu.com dávalo ~170 kB/s a
-          # stahovalo se i 8 MB překladů a metadata c-n-f, která instalace nepotřebuje. Proto bez
-          # nich, s opakováním a s limitem na zaseknuté spojení.
-          APT="-o Acquire::Languages=none -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
+          # 1. 12. 2026 trval krok i 10 minut: archive.ubuntu.com dávalo ~100 kB/s a apt stahoval
+          # i 8 MB překladů a metadata c-n-f, která instalace nepotřebuje. Proto regionální zrcadlo
+          # v AWS (stejné balíčky, podepsané stejným klíčem), bez překladů a s opakováním.
+          sudo tee /etc/apt/apt.conf.d/99-ci-fast >/dev/null <<'APT'
+          Acquire::Languages "none";
+          Acquire::IndexTargets::deb::CNF::DefaultEnabled "false";
+          Acquire::Retries "3";
+          Acquire::http::Timeout "20";
+          Acquire::https::Timeout "20";
+          APT
+          sudo sed -i -E 's#https?://archive\.ubuntu\.com#http://eu-central-1.ec2.archive.ubuntu.com#g' \
+            /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list 2>/dev/null || true
           for attempt in 1 2 3; do
             # Image RunsOn nemá add-apt-repository.
-            sudo apt-get $APT update && sudo apt-get $APT install -y software-properties-common \
+            sudo apt-get update && sudo apt-get install -y software-properties-common \
               && sudo add-apt-repository -y ppa:ondrej/php \
-              && sudo apt-get $APT install -y php8.5-cli php8.5-dev php8.5-curl php8.5-mbstring php8.5-xml \
+              && sudo apt-get install -y php8.5-cli php8.5-dev php8.5-curl php8.5-mbstring php8.5-xml \
                 php8.5-bcmath php8.5-intl php8.5-pgsql php8.5-zip && exit 0
             sleep 20
           done

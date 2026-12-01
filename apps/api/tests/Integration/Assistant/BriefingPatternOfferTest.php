@@ -13,6 +13,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\BriefingTurns;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\ReplyTurns;
@@ -78,6 +79,7 @@ it('po třech přijetích stejného druhu večerní porada nabídne dohodu karto
     }
     Turns::drainEvents();
     $sentence = 'Schválené odpovědi zákazníkům posílej rovnou.';
+    BlindFake::knows($this->scene->customerId, 'zákazník z přípravy testu; složka porady nese jen odkazy na karty, ID člověka by Hlídač dohledal přes search_records, test ten krok vynechává');
     $model = FakeModel::swap([
         Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Dnes je všechno vyřízené.'], id: 'call_closing'),
         // Bára se opře o řádky postřehů, které ve složce opravdu dostala.

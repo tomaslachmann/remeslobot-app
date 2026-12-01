@@ -36,7 +36,7 @@ use LogicException;
  * @phpstan-type ReceiptCost array{supplier: ?string, description: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>, job_title: ?string, open_jobs?: list<array{id: string, title: string, customer_name: ?string}>}
  * @phpstan-type ReceiptCandidate array{cost_id: string, description: ?string, job_title: ?string, purchased_on: ?string, total: int, currency: string, detached: bool}
  * @phpstan-type ReceiptSummary array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string}
- * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost, job_kept?: bool, standalone?: bool, candidates?: list<ReceiptCandidate>, receipt?: ReceiptSummary, comparison?: ReceiptAttachment, previous?: array{total: int, currency: string}, amount_restored?: bool}
+ * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost, job_kept?: bool, standalone?: bool, candidates?: list<ReceiptCandidate>, receipt?: ReceiptSummary, comparison?: ReceiptAttachment, previous?: array{total: int, currency: string}, amount_restored?: bool, cancelled?: bool}
  */
 final readonly class Receipts
 {
@@ -81,6 +81,9 @@ final readonly class Receipts
 
     public const string DETACHED = 'detached';
 
+    /** Náklad k fotce je zrušený (#1544): nic se nezapíše, nepřečte ani nezmění; jde jen odpojit doklad z věty nebo náklad obnovit. */
+    public const string COST_CANCELLED = 'cost_cancelled';
+
     /** Odpojení nebo oprava částky u fotky, která u žádného nákladu z věty není. */
     public const string NOT_ATTACHED = 'not_attached';
 
@@ -114,7 +117,17 @@ final readonly class Receipts
         $photo = $this->files->image($actor, $fileId);
         $linked = CompanyContext::run($company, fn (): ?string => CostLookup::ofFile($actor, $fileId));
         if ($linked !== null) {
-            return $this->linked($actor, $company, $fileId, $linked, $request, $jobId);
+            // Zrušený náklad (#1544): jeho doklad z věty jde jen odpojit (a doložit k platnému nákladu), jinak se nic nemění.
+            if (! CompanyContext::run($company, fn (): bool => CostLookup::cancelled($actor, $linked))) {
+                return $this->linked($actor, $company, $fileId, $linked, $request, $jobId);
+            }
+            $spoken = CompanyContext::run($company, fn (): ?string => CostLookup::attachedTo($actor, $fileId)) !== null;
+
+            // `cost_id` při odpojení od zrušeného nákladu nic neurčuje (model tam dává platnou duplicitu, kam fotka patří):
+            // odpojí se od nákladu, u kterého je, a doložit jde až dalším voláním.
+            return $spoken && $request->mode === ReceiptRequest::DETACH
+                ? [...$this->linked($actor, $company, $fileId, $linked, new ReceiptRequest($request->inputId, $request->previousInputId, mode: $request->mode), $jobId), 'cancelled' => true]
+                : ['status' => self::COST_CANCELLED, 'cost_id' => $linked, 'cost' => $this->cost($actor, $linked), ...($spoken ? [] : ['standalone' => true])];
         }
         if ($photo === null) {
             return ['status' => self::UNSUPPORTED_IMAGE];

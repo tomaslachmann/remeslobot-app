@@ -20,14 +20,15 @@ use Tests\Support\People;
 /*
  * Otevřené zakázky ve výsledku `read_receipt` nesou i jméno zákazníka (#1676, rodič #65): řemeslník řekne zakázku
  * jménem zákazníka, které v názvu zakázky není, a Bára ji pozná z výsledku. Přiřazení dělá model (ADR 0041), kód
- * jen nese jméno; test to bere přes odvozený fake, který v paměti nástrojů vyhledá zakázky podle `customer_name`
- * a zapíše, jen když sedí právě jedna, jinak se zeptá.
+ * jen nese jméno. Test hlídá tvar výsledku (každá zakázka nese `customer_name`, jen zakázky firmy) a že se bez
+ * jednoznačné zakázky nic nezapíše; „kdy se zeptat“ rozhoduje model (měří eval), v testu to hraje odvozený fake, který
+ * z paměti nástrojů vybere zakázky podle `customer_name` a zapíše, jen když sedí právě jedna.
  *
  * | Situace | Výsledek |
  * |---|---|
  * | nejasná zakázka, řemeslník řekne zákaznici, která má jednu otevřenou zakázku (jméno v názvu není) | `clarify_cost` s její zakázkou, bez doptání |
- * | zákaznice má víc otevřených zakázek | výsledek nese obě, Bára se zeptá a nic nezapíše |
- * | jméno neodpovídá žádné otevřené zakázce | Bára se zeptá a nic nezapíše |
+ * | zákaznice má víc otevřených zakázek | výsledek nese obě se stejným jménem; bez jednoznačné zakázky se nic nezapíše |
+ * | jméno neodpovídá žádné otevřené zakázce | výsledek ho nenese u žádné zakázky; nic se nezapíše |
  * | cizí firma | její zakázky ani zákazníci ve výsledku nejsou |
  */
 
@@ -87,7 +88,7 @@ it('řemeslník řekne zákaznici s jednou otevřenou zakázkou, jejíž jméno 
         ->and(json_decode(($this->row)()['unclear_fields'], true))->not->toContain('job');
 });
 
-it('zákaznice má víc otevřených zakázek: výsledek nese obě a Bára se zeptá, nic nezapíše', function () {
+it('zákaznice má víc otevřených zakázek: výsledek nese obě se jménem a bez jednoznačné zakázky se nic nezapíše', function () {
     $first = ($this->customer)('Kratochvílová', '608111222', 'Rekonstrukce bytu Vinohrady');
     $second = Jobs::create($this->scene->company, (string) CompanyContext::run($this->scene->company->id, fn () => DB::table('jobs')->where('id', $first)->value('customer_person_id')), 'Zahradní domek');
     ($this->unclearReceipt)();
@@ -100,13 +101,14 @@ it('zákaznice má víc otevřených zakázek: výsledek nese obě a Bára se ze
         ->and(($this->row)()['job_id'])->toBeNull();
 });
 
-it('jméno neodpovídá žádné otevřené zakázce: Bára se zeptá a nic nezapíše', function () {
+it('jméno neodpovídá žádné otevřené zakázce: výsledek ho u žádné zakázky nenese a nic se nezapíše', function () {
     ($this->customer)('Kratochvílová', '608111222', 'Rekonstrukce bytu Vinohrady');
     ($this->unclearReceipt)();
 
     $model = ToolMemories::say($this->scene, 'To je na Dvořákovou.', ($this->assignTo)('Dvořáková'));
 
-    expect(ReplyTurns::results($model))->toBe([])
+    expect(array_column(($this->offered)($model->prompts()[0]), 'customer_name'))->toContain('Kratochvílová')->not->toContain('Dvořáková')
+        ->and(ReplyTurns::results($model))->toBe([])
         ->and(($this->row)()['job_id'])->toBeNull();
 });
 

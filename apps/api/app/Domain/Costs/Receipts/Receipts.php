@@ -17,8 +17,6 @@ use App\Domain\Costs\Receipts\Attachment\ReceiptRequest;
 use App\Domain\Files\Files;
 use App\Domain\Files\StoredFiles;
 use App\Domain\Jobs\Job;
-use App\Domain\Jobs\JobLookup;
-use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use LogicException;
@@ -86,14 +84,11 @@ final readonly class Receipts
     /** Odpojení nebo oprava částky u fotky, která u žádného nákladu z věty není. */
     public const string NOT_ATTACHED = 'not_attached';
 
-    /** Víc otevřených zakázek by jen plnilo kontext; nejasnou zakázku se Bára doptá. */
-    private const int OPEN_JOBS_LIMIT = 30;
-
     public function __construct(
         private Files $files,
         private Actions $actions,
         private ReceiptReader $reader,
-        private JobLookup $jobs,
+        private OpenJobOffer $offer,
         private WorkerSchedule $schedule,
         private ReceiptAttachmentFlow $attachment,
     ) {}
@@ -246,15 +241,8 @@ final readonly class Receipts
         return CompanyContext::run($company, function () use ($actor, $costId): array {
             $cost = CostLookup::details($actor, $costId);
             $title = $cost['job_id'] === null ? null : Job::query()->whereKey($cost['job_id'])->value('title');
-            // Nejasnou zakázku Bára nabídne z otevřených zakázek a vybranou pošle `clarify_cost` jako job_id (#504 B2).
-            // Nese i jméno zákazníka (`customer_name` jako v dossieru), aby šla zakázka poznat i podle něj; přiřazuje model.
-            $open = in_array('job', $cost['unclear'], true) ? $this->jobs->open(self::OPEN_JOBS_LIMIT) : [];
-            $names = $open === [] ? collect() : Person::query()->whereIn('id', array_unique(array_map(fn (Job $job) => $job->customer_person_id, $open)))->pluck('display_name', 'id');
-            $offer = array_map(function (Job $job) use ($names): array {
-                $name = $names[$job->customer_person_id] ?? null;
-
-                return ['id' => $job->id, 'title' => $job->title, 'customer_name' => is_string($name) ? $name : null];
-            }, $open);
+            // Nejasnou zakázku Bára nabídne z otevřených zakázek (i se jménem zákazníka) a vybranou pošle `clarify_cost` jako job_id (#504 B2, #1676).
+            $offer = in_array('job', $cost['unclear'], true) ? $this->offer->named() : [];
 
             return [...$cost, 'job_title' => is_string($title) ? $title : null, ...($offer === [] ? [] : ['open_jobs' => $offer])];
         });
@@ -275,7 +263,7 @@ final readonly class Receipts
         return [
             'today' => (string) $company->today(),
             'now' => $now->setTimezone($company->timezone->name)->format(DATE_ATOM),
-            'open_jobs' => array_map(fn (Job $job): array => ['id' => $job->id, 'title' => $job->title, 'place' => $job->job_site_address], $this->jobs->open(self::OPEN_JOBS_LIMIT)),
+            'open_jobs' => $this->offer->placed(),
             'today_schedule' => array_map(
                 fn (array $part): array => array_diff_key($part, ['customer' => true]),
                 ScheduleSlots::forModel($this->schedule->between($userId, $company->dayOf($now), $company->timezone)),

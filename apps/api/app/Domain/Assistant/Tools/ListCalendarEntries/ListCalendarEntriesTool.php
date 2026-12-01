@@ -76,6 +76,7 @@ final readonly class ListCalendarEntriesTool implements Free, TurnTool
         if ($entries === null) {
             return ToolOutcome::error(TradesmanCalendar::NO_MEMBER);
         }
+
         // Model dostane nejvýš strop nejbližších záznamů a vždy celkový počet (stejný vzor jako u kolizí, #314).
         return SourcedResult::of(self::NAME, ['from' => (string) $input->from, 'to' => (string) $input->to, 'total' => count($entries), ...self::capped($entries)]);
     }

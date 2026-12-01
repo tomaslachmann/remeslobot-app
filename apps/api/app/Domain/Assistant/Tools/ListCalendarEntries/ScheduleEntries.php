@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\ListCalendarEntries;
 
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TradesmanCalendar;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
@@ -22,7 +23,7 @@ final class ScheduleEntries
     public const string DESCRIPTION = 'Obsazení a nepřítomnosti řemeslníka jsou ve výsledku v `entries` (s id), pokud je tvůj tah smí číst; zvlášť je číst nemusíš.';
 
     /**
-     * Čtečka pro {@see \App\Domain\Assistant\Tools\TradesmanCalendar::schedule()}: z člena a dnů složí část výsledku
+     * Čtečka pro {@see TradesmanCalendar::schedule()}: z člena a dnů složí část výsledku
      * pro model (`entries`, `entries_total`, případně `note`), nebo nic.
      *
      * @return Closure(string, TimeRange, Timezone): array<string, mixed>

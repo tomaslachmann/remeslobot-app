@@ -17,7 +17,6 @@ use App\Domain\Costs\Receipts\Attachment\ReceiptRequest;
 use App\Domain\Files\Files;
 use App\Domain\Files\StoredFiles;
 use App\Domain\Jobs\Job;
-use App\Domain\Jobs\JobLookup;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use LogicException;
@@ -34,7 +33,7 @@ use LogicException;
  * v kontrole virů: čtení ji do té doby nevydá, výsledek pak řekne „ještě se kontroluje“ ({@see self::SCANNING}).
  * Na nejasné údaje se Bára doptá a náklad upřesní nástrojem `clarify_cost`.
  *
- * @phpstan-type ReceiptCost array{supplier: ?string, description: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>, job_title: ?string, open_jobs?: list<array{id: string, title: string}>}
+ * @phpstan-type ReceiptCost array{supplier: ?string, description: ?string, purchased_on: ?string, total: ?int, currency: ?string, vat_amount: ?int, job_id: ?string, unclear: list<string>, job_title: ?string, open_jobs?: list<array{id: string, title: string, customer_name: ?string}>}
  * @phpstan-type ReceiptCandidate array{cost_id: string, description: ?string, job_title: ?string, purchased_on: ?string, total: int, currency: string, detached: bool}
  * @phpstan-type ReceiptSummary array{supplier: ?string, purchased_on: ?string, total: ?int, currency: ?string}
  * @phpstan-type ReceiptOutcome array{status: string, cost_id?: string, unclear?: list<string>, cost?: ReceiptCost, job_kept?: bool, standalone?: bool, candidates?: list<ReceiptCandidate>, receipt?: ReceiptSummary, comparison?: ReceiptAttachment, previous?: array{total: int, currency: string}, amount_restored?: bool}
@@ -85,14 +84,11 @@ final readonly class Receipts
     /** Odpojení nebo oprava částky u fotky, která u žádného nákladu z věty není. */
     public const string NOT_ATTACHED = 'not_attached';
 
-    /** Víc otevřených zakázek by jen plnilo kontext; nejasnou zakázku se Bára doptá. */
-    private const int OPEN_JOBS_LIMIT = 30;
-
     public function __construct(
         private Files $files,
         private Actions $actions,
         private ReceiptReader $reader,
-        private JobLookup $jobs,
+        private OpenJobOffer $offer,
         private WorkerSchedule $schedule,
         private ReceiptAttachmentFlow $attachment,
     ) {}
@@ -245,10 +241,8 @@ final readonly class Receipts
         return CompanyContext::run($company, function () use ($actor, $costId): array {
             $cost = CostLookup::details($actor, $costId);
             $title = $cost['job_id'] === null ? null : Job::query()->whereKey($cost['job_id'])->value('title');
-            // Nejasnou zakázku Bára nabídne z otevřených zakázek a vybranou pošle `clarify_cost` jako job_id (#504 B2).
-            $offer = in_array('job', $cost['unclear'], true)
-                ? array_map(fn (Job $job): array => ['id' => $job->id, 'title' => $job->title], $this->jobs->open(self::OPEN_JOBS_LIMIT))
-                : [];
+            // Nejasnou zakázku Bára nabídne z otevřených zakázek (i se jménem zákazníka) a vybranou pošle `clarify_cost` jako job_id (#504 B2, #1676).
+            $offer = in_array('job', $cost['unclear'], true) ? $this->offer->named() : [];
 
             return [...$cost, 'job_title' => is_string($title) ? $title : null, ...($offer === [] ? [] : ['open_jobs' => $offer])];
         });
@@ -269,7 +263,7 @@ final readonly class Receipts
         return [
             'today' => (string) $company->today(),
             'now' => $now->setTimezone($company->timezone->name)->format(DATE_ATOM),
-            'open_jobs' => array_map(fn (Job $job): array => ['id' => $job->id, 'title' => $job->title, 'place' => $job->job_site_address], $this->jobs->open(self::OPEN_JOBS_LIMIT)),
+            'open_jobs' => $this->offer->placed(),
             'today_schedule' => array_map(
                 fn (array $part): array => array_diff_key($part, ['customer' => true]),
                 ScheduleSlots::forModel($this->schedule->between($userId, $company->dayOf($now), $company->timezone)),

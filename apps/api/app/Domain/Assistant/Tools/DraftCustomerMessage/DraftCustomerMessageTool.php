@@ -71,14 +71,14 @@ final readonly class DraftCustomerMessageTool implements OwnAttemptLimit, TurnTo
         .'Krátce a slušně, jen to, co chce vzkázat. Nic k tomu nepřidávej, žádnou cenu, termín ani jiný údaj, které neřekl. '
         .'Do claims dej, o co se zpráva opírá: jeho zprávy, ve kterých ti to řekl. Před kartou se zpráva porovná s jeho slovy a co neřekl, kartu nezaloží. '
         .'Neodejde hned: řemeslník ji uvidí na kartě i s tím, komu jde, a pošle se, až ji schválí. '
-        .'Komu to jde, urči jistě: person_id, room_id, číslo nebo celé jméno v 1. pádě s háčky a čárkami (Jana Nováková, ne Novákové ani Novakova); podle části jména dostaneš kandidáty. '
+        .'Komu to jde, urči jistě: person_id (ID z výsledku dřívějšího tahu použij rovnou, bez nového hledání), room_id, číslo nebo celé jméno v 1. pádě s háčky a čárkami (Jana Nováková, ne Novákové ani Novakova); podle části jména dostaneš kandidáty. '
         .'Zákazník bez jména je v pořádku, jméno po řemeslníkovi nechtěj: najdi ho přes zakázku, adresu nebo poptávku (search_records, get_record) a pošli jeho person_id, nebo jeho číslo či room_id z rozhovoru. Zákazníka pak jménem neoslovuj. '
         .'Zpráva řemeslníka, která nese room_id, je psaná z místnosti zákazníka: „napiš mu“ a „řekni mu“ míří na něj, tak pošli ten room_id a nic dalšího. Jiné určení v jeho slovech (jiný člověk, číslo) má přednost a room_id vynech. '
         .'Pošli jen jedno určení, nebo taková, která ukazují na téhož člověka: když se rozcházejí, karta nevznikne.';
 
     private const string NAME_DESCRIPTION = 'Celé jméno člověka v 1. pádě, nebo tolik z něj, kolik řemeslník řekl. Když řekl číslo nebo e-mail, ten. U zákazníka bez jména sem dej jeho číslo, nebo pole vynech a pošli person_id či room_id.';
 
-    private const string PERSON_DESCRIPTION = 'ID člověka z výsledku s kandidáty, nebo jeho adresa people/… z řádku či záznamu šuplíku.';
+    private const string PERSON_DESCRIPTION = 'ID člověka z výsledku s kandidáty, tohoto tahu i dřívějšího, nebo jeho adresa people/… z řádku či záznamu šuplíku.';
 
     private const string ROOM_DESCRIPTION = 'ID místnosti zákazníka (room_id), jak ho máš u zprávy řemeslníka nebo v rozhovoru. Diktuje-li z místnosti, jde zpráva jejímu zákazníkovi, i když nemá jméno.';
 

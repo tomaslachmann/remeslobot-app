@@ -49,10 +49,11 @@ final readonly class ProposePersonMergeTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Navrhne řemeslníkovi sloučení dvou záznamů, které patří jednomu člověku (třeba jeden má jméno, druhý jen jiné číslo téhož člověka). '
         .'Sloučí je až řemeslník na kartě: řekni mu, že to má ke schválení. Že jde o jednoho člověka, musí plynout z toho, co řekl řemeslník, nebo ze záznamů; '
-        .'stejné jméno nestačí. Když si nejsi jistá, zeptej se ho a nenavrhuj.';
+        .'stejné jméno nestačí. Když si nejsi jistá, zeptej se ho a nenavrhuj. '
+        .'ID obou záznamů vezmi z výsledku hledání, i z dřívějšího tahu; znovu je nehledej.';
 
     private const string SCHEMA = '{"type":"object","properties":{'
-        .'"from_person_id":{"type":"string","maxLength":120,"description":"ID nebo adresa záznamu (people/…), který se sloučí do druhého a zmizí."},'
+        .'"from_person_id":{"type":"string","maxLength":120,"description":"ID nebo adresa záznamu (people/…) z výsledku hledání, který se sloučí do druhého a zmizí."},'
         .'"into_person_id":{"type":"string","maxLength":120,"description":"ID nebo adresa záznamu, který zůstane. Jméno zůstane jeho; když ho nemá, převezme jméno druhého. Když mají jméno oba, ten, jehož jméno chce řemeslník."}'
         .'},"required":["from_person_id","into_person_id"]}';
 

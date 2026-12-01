@@ -6,7 +6,8 @@ import { repoRoot, report } from './shared/repo.ts';
 // Seznam testů, které slepý fake model zatím neprojdou (#1661), se smí jen zkracovat: nový test na něj
 // nepatří, opraví se nebo řekne `BlindFake::knows($id, 'důvod')`. Soubor je objekt „soubor testu od
 // apps/api → důvod s TODO(#N)“. Tady se hlídá, že každá položka má existující soubor a důvod s ticketem,
-// a že oproti základní revizi počet položek na ticket nevzrostl.
+// a že oproti základní revizi počet položek na ticket nevzrostl. Přenos téže cesty na jiný ticket je
+// povolený: cesta ze základu se počítá k ticketu ze základu, takže přenos novou výjimku nepřidá.
 // Použití: node scripts/check-blind-fake-exceptions.ts <základní revize> [kořen repa]
 const LIST = 'apps/api/tests/blind-fake-exceptions.json';
 
@@ -53,16 +54,23 @@ if (/^0+$/.test(base)) {
   } else {
     // Počet položek na ticket nesmí růst. Přejmenování souboru počet nemění; rozdělení souboru ho zvedne,
     // takže aspoň jedna část musí být opravená (na seznam nepatří).
-    const count = (list: Record<string, string>) => {
+    // Přenos (#1689): cesta, která v základu na seznamu byla, se počítá k ticketu ze základu, i když teď
+    // odkazuje na jiný. Přenos tak nový ticket nezvedne; novou cestu jím přidat nejde.
+    const ticketOf = (reason: unknown) => /TODO\(#(\d+)\)/.exec(String(reason))?.[1] ?? '?';
+    const count = (list: Record<string, string>, baseList: Record<string, string>) => {
       const counts = new Map<string, number>();
-      for (const reason of Object.values(list)) {
-        const ticket = /TODO\(#(\d+)\)/.exec(String(reason))?.[1] ?? '?';
+      for (const [file, reason] of Object.entries(list)) {
+        const ticket = ticketOf(file in baseList ? baseList[file] : reason);
         counts.set(ticket, (counts.get(ticket) ?? 0) + 1);
       }
       return counts;
     };
-    const before = count(published);
-    for (const [ticket, now] of count(current)) {
+    // Pojistka vedle kontroly po ticketech: celý seznam nesmí růst, ať se tickety počítají jakkoli.
+    const total = Object.keys(current).length;
+    const totalBefore = Object.keys(published).length;
+    if (total > totalBefore) problems.push(`Na seznamu výjimek slepého fake modelu je ${total} položek, v ${base} jich bylo ${totalBefore}; seznam nesmí růst.`);
+    const before = count(published, published);
+    for (const [ticket, now] of count(current, published)) {
       const was = before.get(ticket) ?? 0;
       if (now > was) problems.push(`TODO(#${ticket}): na seznamu výjimek slepého fake modelu je ${now} položek, v ${base} jich bylo ${was}; seznam nesmí růst. Při rozdělení nebo přejmenování souboru oprav test, nebo použij BlindFake::knows($id, 'důvod').`);
     }

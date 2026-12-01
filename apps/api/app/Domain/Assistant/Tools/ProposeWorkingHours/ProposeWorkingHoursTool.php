@@ -32,8 +32,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * ({@see SetMemberWorkingHoursCommand}); od té chvíle Bára zákazníkům nabízí volné časy.
  *
  * Základem změny je týden z kalendáře, a čeká-li už karta téhož příkazu nad stejnou verzí, její týden: druhá věta („v sobotu jen
- * dopoledne“) tak starou kartu nahradí kartou, která nese obě změny, i když model pošle jen opravený den. Je to pojistka kódu:
- * model smí poslat celý týden ze svého dřívějšího volání (paměť nástrojů, #1492) a výsledek je týž. Třída nástroje je zápis bez dopadu ven
+ * dopoledne“) tak starou kartu nahradí kartou, která nese obě změny, i když model pošle jen opravený den; to platí, jen dokud karta čeká.
+ * Po jejím stažení kód týden z ní nespojí a výsledek to oznámí ({@see self::DROPPED}). Je to pojistka kódu: model smí poslat celý týden ze svého dřívějšího volání (paměť nástrojů, #1492) a výsledek je týž. Třída nástroje je zápis bez dopadu ven
  * (`RaiseProposal`), zakládá jen kartu. Jen v režimu řemeslník; zákazník operaci nemá.
  */
 final readonly class ProposeWorkingHoursTool implements TurnTool
@@ -66,6 +66,9 @@ final readonly class ProposeWorkingHoursTool implements TurnTool
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string STALE = ' Doba se mezitím změnila jinde: nová karta vychází z aktuálního stavu a změny ze staré karty nenese. Řekni to řemeslníkovi a ověř, že na kartě je, co chce.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string DROPPED = ' Karta vychází z dnešní pracovní doby, ne ze staženého návrhu a jeho změny nenese. Řekni to řemeslníkovi; má-li platit i ten návrh, pošli celý týden znovu.';
 
     public function __construct(private CommandCards $cards, private SetCompanyWorkingHoursCommand $company, private SetMemberWorkingHoursCommand $member) {}
 
@@ -120,7 +123,8 @@ final readonly class ProposeWorkingHoursTool implements TurnTool
 
         $withdraw = null;
         $stale = false;
-        $outcome = $this->cards->raise($call, $run, function () use ($call, $run, $own, $command, $worker, &$withdraw, &$stale): Deferral|ToolOutcome {
+        $dropped = false;
+        $outcome = $this->cards->raise($call, $run, function () use ($call, $run, $own, $command, $worker, &$withdraw, &$stale, &$dropped): Deferral|ToolOutcome {
             $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
             try {
                 $now = WorkingHoursNow::read($worker);
@@ -138,11 +142,19 @@ final readonly class ProposeWorkingHoursTool implements TurnTool
                 $base = $waitingInput !== null && ! $stale
                     ? WorkingWeek::ofCard($timezone, $waitingInput)
                     : ($current ?? WorkingWeek::of($timezone, []));
-                $week = $base->with($timezone, self::changes($call));
+                // Základem je kalendář, ale poslední karta téhož příkazu byla stažená nad stejnou verzí: její změny karta nenese.
+                $lastWithdrawn = $waitingInput === null ? CommandCards::lastWithdrawn($subject, $command->name()) : null;
+                $withdrawnInput = $lastWithdrawn === null ? null : (array) data_get($lastWithdrawn->payload, 'command.input');
+                $changes = self::changes($call);
+                $week = $base->with($timezone, $changes);
+                // Oznámí se jen den, který stažená karta měnila a toto volání ho neposlalo: poslaný den model rozhodl sám.
+                $dropped = $withdrawnInput !== null && ($withdrawnInput['expected_version'] ?? null) === $version
+                    && self::dropsChange(WorkingWeek::ofCard($timezone, $withdrawnInput), $current, $week, $changes);
                 if ($week->toArray() === ($current?->toArray() ?? [])) {
                     // Čekající karta s jinou dobou by šla omylem schválit: stáhne se po skončení skládání karty.
                     $withdraw = $waiting?->id;
                     $stale = false;
+                    $dropped = false;
                     if ($waiting !== null) {
                         return ToolOutcome::error(self::WITHDRAWN);
                     }
@@ -165,7 +177,30 @@ final readonly class ProposeWorkingHoursTool implements TurnTool
             return $withdrawn;
         }
 
-        return $stale && ! $outcome->isError ? $outcome->saying($outcome->text.self::STALE) : $outcome;
+        if ($outcome->isError) {
+            return $outcome;
+        }
+
+        $notes = ($stale ? self::STALE : '').($dropped ? self::DROPPED : '');
+
+        return $notes === '' ? $outcome : $outcome->saying($outcome->text.$notes);
+    }
+
+    /**
+     * Změnila stažená karta (`$withdrawn` proti dosavadní dobou `$current`) den, který nová karta (`$week`) nese bez
+     * změny a toto volání ho neposlalo (`$sent`)?
+     *
+     * @param  array<int, array<mixed>>  $sent
+     */
+    private static function dropsChange(WorkingWeek $withdrawn, ?WorkingWeek $current, WorkingWeek $week, array $sent): bool
+    {
+        foreach ($withdrawn->toArray() as $day => $ranges) {
+            if (! isset($sent[$day]) && $ranges !== ($current?->toArray()[$day] ?? []) && ($week->toArray()[$day] ?? []) !== $ranges) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

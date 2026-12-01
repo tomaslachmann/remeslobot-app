@@ -4,10 +4,12 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\ProposeWorkingHours\ProposeWorkingHoursTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
 use App\Domain\Proposals\Commands\SetCompanyWorkingHours\SetCompanyWorkingHoursCommand;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -24,7 +26,9 @@ use Tests\Support\CleanDatabase;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | T1 návrh po–pá 7–16, T2 „v pátek jen do dvanácti“ | model pošle celý týden z paměti s opraveným pátkem; karta T2 nahradí T1 a nese celý týden |
+ * | T1 návrh po–pá 7–16 čeká, T2 „v pátek jen do dvanácti“ | model pošle celý týden z paměti s opraveným pátkem; karta T2 nahradí T1 a nese celý týden |
+ * | T1 návrh, T2 nejdřív `withdraw_proposal`, pak celý týden z paměti | karta T2 nese T1 s opravou, výsledek bez upozornění |
+ * | T1 návrh, T2 nejdřív `withdraw_proposal`, pak jen pátek | karta vychází z dnešní doby (po–čt 8–16), výsledek nese upozornění `DROPPED` (pojistka kódu) |
  */
 
 uses(CleanDatabase::class);
@@ -61,4 +65,35 @@ it('T1 návrh týdne, T2 oprava jednoho dne: model pošle celý týden z paměti
     expect(array_column($sent['days'], 'day'))->toBe([1, 2, 3, 4, 5])
         ->and(array_column(($this->cards)(), 'status'))->toBe(['withdrawn', 'pending'])
         ->and(($this->cards)()[1]['text'])->toBe('Nastavit pracovní dobu firmy? po–čt 07:00–16:00, pá 07:00–12:00.');
+});
+
+// T1 návrh po–pá 7–16; T2: Bára návrh stáhne a pošle `$days` (z paměti, nebo jen opravený pátek). Vrátí výsledek posledního volání.
+$afterWithdrawal = function (Closure $days): array {
+    $week = fn (string $from) => [1 => [[$from, '16:00']], 2 => [[$from, '16:00']], 3 => [[$from, '16:00']], 4 => [[$from, '16:00']], 5 => [[$from, '16:00']]];
+    ToolMemories::say($this->scene, 'Pracuju po–pá od sedmi do čtyř.', Reply::withToolCall(ProposeWorkingHoursTool::NAME, ($this->days)($week('07:00'))));
+    TimeTravel::to($this, '2026-11-09 10:04');
+    $card = CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where(DB::raw("payload->'command'->>'type'"), SetCompanyWorkingHoursCommand::NAME)->value('id'));
+
+    $model = ToolMemories::say($this->scene, 'V pátek jen do dvanácti.', Reply::withToolCall(WithdrawProposalTool::NAME, ['proposal_id' => $card]), function (Prompt $prompt) use ($days): Reply {
+        $input = ToolMemories::remembered($prompt, ProposeWorkingHoursTool::NAME)['input'];
+
+        return Reply::withToolCall(ProposeWorkingHoursTool::NAME, $days($input));
+    });
+
+    return [ReplyTurns::results($model)[1][0], ($this->cards)()];
+};
+
+it('T2 nejdřív stáhne T1 a pošle celý týden z paměti: karta nese T1 s opravou, bez upozornění', function () use ($afterWithdrawal) {
+    [$result, $cards] = $afterWithdrawal->call($this, fn (array $input) => [...$input, 'days' => array_map(fn (array $day) => $day['day'] === 5 ? ['day' => 5, 'ranges' => [['from' => '07:00', 'to' => '12:00']]] : $day, $input['days'])]);
+
+    expect($result)->not->toContain(ProposeWorkingHoursTool::DROPPED)
+        ->and(array_column($cards, 'status'))->toBe(['withdrawn', 'pending'])
+        ->and($cards[1]['text'])->toBe('Nastavit pracovní dobu firmy? po–čt 07:00–16:00, pá 07:00–12:00.');
+});
+
+it('T2 stáhne T1 a pošle jen pátek: karta vychází z dnešní doby a výsledek to oznámí (pojistka kódu)', function () use ($afterWithdrawal) {
+    [$result, $cards] = $afterWithdrawal->call($this, fn (array $input) => [...$input, 'days' => [['day' => 5, 'ranges' => [['from' => '07:00', 'to' => '12:00']]]]]);
+
+    expect($result)->toContain(ProposeWorkingHoursTool::DROPPED)
+        ->and($cards[1]['text'])->toBe('Nastavit pracovní dobu firmy? po–čt 08:00–16:00, pá 07:00–12:00.');
 });

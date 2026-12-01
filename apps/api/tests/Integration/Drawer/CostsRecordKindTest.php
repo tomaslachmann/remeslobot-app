@@ -57,7 +57,7 @@ beforeEach(function () {
     $this->spoken = fn (string $what, string $on, int $total, bool $job = true) => recordCostOf($this->scene, new RecordCost(
         CostOrigin::Spoken, null, $job ? $this->scene->jobId : null, null, $on, $total, 'CZK', null, [], $what,
     ));
-    $this->receipt = fn (string $supplier, ?string $on, ?int $total, string $currency, bool $job, array $unclear = []) => recordCostOf($this->scene, new RecordCost(
+    $this->receipt = fn (string $supplier, ?string $on, ?int $total, ?string $currency, bool $job, array $unclear = []) => recordCostOf($this->scene, new RecordCost(
         CostOrigin::ReceiptPhoto, $this->turns->png($supplier), $job ? $this->scene->jobId : null, $supplier, $on, $total, $currency, null, $unclear,
     ));
     $this->trip = ($this->spoken)('cesta k Novákovi', '2026-11-05', 200000);
@@ -109,7 +109,7 @@ it('cizí měny se do CZK nesčítají: každá má svůj součet a o druhé ví
         ->and($eur)->toMatchObject(['value' => 4000, 'currency' => 'EUR', 'count' => 1])
         ->and($eur->phrase())->toContain('EUR')
         ->and($eur->notes)->toHaveCount(1)
-        ->and($eur->notes[0])->toContain('CZK')->toContain('počet: 5')
+        ->and($eur->notes[0])->toContain('CZK')->toContain('počet: 6') // i OBI s nejasnou částkou
         // Součet podle total_id je týž dotaz, i s měnou.
         ->and(($this->in)(fn (RecordKinds $kinds) => $kinds->totalById($eur->id(), $this->owner)))->toMatchObject(['value' => 4000, 'currency' => 'EUR']);
 });
@@ -190,6 +190,31 @@ it('hranice firmy: náklady cizí firmy nejde přečíst, sečíst ani najít', 
         ->and(($this->in)(fn (RecordKinds $kinds) => $kinds->total('costs', 'spent', [], $foreignOwner), $other->company->id))->toMatchObject(['value' => 999900, 'count' => 1]);
 });
 
+it('okraje součtu: konec období včetně, cizí měna jen s nejasnou částkou, nejasná měna zvlášť a jinde poznámky nejsou', function () {
+    $lastDay = ($this->spoken)('nářadí', '2026-11-30', 1000, job: false);
+    ($this->spoken)('parkování', '2026-12-01', 2000, job: false);
+    $unknown = ($this->receipt)('Lidl', '2026-11-15', 5000, null, false, ['currency']);
+    ($this->receipt)('Biedronka', '2026-11-16', null, 'PLN', false, ['total']);
+    $november = ($this->total)(['from' => '2026-11-01', 'to' => '2026-11-30']);
+    $eur = ($this->total)(['currency' => 'EUR']);
+
+    expect($november)->toMatchObject(['value' => 374450, 'currency' => 'CZK', 'count' => 4])
+        ->and(($this->ids)(($this->list)(['from' => '2026-11-30', 'to' => '2026-11-30'])))->toBe([$lastDay])
+        ->and($november->notes)->toHaveCount(5)
+        ->and($november->notes[0])->toContain('EUR')->toContain('počet: 1')
+        // Měna jen s nejasnou částkou se v poznámce objeví taky.
+        ->and($november->notes[1])->toContain('PLN')->toContain('počet: 1')->toContain('currency PLN')
+        ->and($november->notes[2])->toContain('nejasnou částkou')->toContain('počet: 1')
+        ->and($november->notes[3])->toContain('nejasnou měnou')->toContain('počet: 1')
+        ->and($november->notes[4])->toContain('bez jistého data')
+        // Výpis s filtrem měny náklad s nejasnou měnou nevrátí a poznámka to říká stejně.
+        ->and(($this->ids)(($this->list)(['currency' => 'EUR'])))->toBe([$this->baumarkt])
+        ->and(($this->ids)(($this->list)(['cost_state' => 'needs_clarification'])))->toContain($unknown)
+        ->and(implode(' ', $eur->notes))->not->toContain('nejasnou částkou')->toContain('nejasnou měnou')
+        // Druh bez poznámek (faktury) je ve výsledku get_total nemá.
+        ->and(array_keys(($this->in)(fn (RecordKinds $kinds) => $kinds->total('invoices', 'amount_due', [], $this->owner))->toArray()))->toBe(['total_id', 'value', 'currency', 'count']);
+});
+
 it('Hlídač bez uživatele náklady nečte ani nesčítá: odmítnutí s důvodem, ne prázdná stránka', function () {
     $watcher = Actor::assistant($this->scene->company->id);
 
@@ -240,7 +265,7 @@ it('tah zákazníka: náklady nejsou dostupné, žádný jeho nástroj druh cost
     $tools = app(TurnTools::class)->forMode(AssistantMode::Customer);
     $reading = array_filter($tools, fn (TurnTool $tool) => str_contains($tool->definition()->parametersSchema, '"costs"') || str_contains($tool->definition()->description, 'costs'));
 
-    expect(array_map(fn (TurnTool $tool) => $tool->name(), $tools))->not->toContain(ListRecordsTool::NAME, GetTotalTool::NAME, GetRecordTool::NAME)
+    expect(array_intersect(array_map(fn (TurnTool $tool) => $tool->name(), $tools), [ListRecordsTool::NAME, GetTotalTool::NAME, GetRecordTool::NAME]))->toBe([])
         ->and($reading)->toBe([])
         // Řemeslník druh dostane.
         ->and(app(TurnTools::class)->get(ListRecordsTool::NAME)->definition()->parametersSchema)->toContain('"costs"')

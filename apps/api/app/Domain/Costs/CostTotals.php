@@ -17,7 +17,7 @@ final readonly class CostTotals
 {
     /**
      * @param  array<string, list<int>>  $amounts  měna => částky nákladů s jistou částkou
-     * @param  array<string, int>  $unclear  měna (prázdný řetězec = nejasná měna) => kolik nákladů nemá jistou částku
+     * @param  array<string, int>  $unclear  měna (prázdný řetězec = nejasná měna) => kolik nákladů nemá jistou částku nebo měnu
      */
     private function __construct(private array $amounts, private array $unclear) {}
 
@@ -44,13 +44,16 @@ final readonly class CostTotals
     }
 
     /**
-     * Měny, ve kterých jsou náklady s jistou částkou, abecedně.
+     * Měny, ve kterých jsou náklady, i jen s nejasnou částkou, abecedně; bez nákladů, jejichž měna se neví.
      *
      * @return list<string>
      */
     public function currencies(): array
     {
-        return array_keys($this->amounts);
+        $currencies = array_unique([...array_keys($this->amounts), ...array_keys(array_filter($this->unclear, fn (int $count, string $currency) => $currency !== '', ARRAY_FILTER_USE_BOTH))]);
+        sort($currencies);
+
+        return array_values($currencies);
     }
 
     /**
@@ -69,12 +72,21 @@ final readonly class CostTotals
         return ExactAmount::sum($this->amountsIn($currency));
     }
 
-    /**
-     * Kolik nákladů do součtu v `$currency` nevstoupilo, protože jejich částka nebo měna je nejasná: v té měně
-     * s nejasnou částkou a ty, u kterých se měna neví (mohou patřit do kterékoli).
-     */
+    /** Kolik nákladů v měně `$currency` je, s jistou i nejasnou částkou. */
+    public function count(string $currency): int
+    {
+        return count($this->amountsIn($currency)) + $this->unclear($currency);
+    }
+
+    /** Kolik nákladů v měně `$currency` má nejasnou částku, a tak do jejího součtu nevstoupí. */
     public function unclear(string $currency): int
     {
-        return ($this->unclear[$currency] ?? 0) + ($currency === '' ? 0 : ($this->unclear[''] ?? 0));
+        return $currency === '' ? 0 : ($this->unclear[$currency] ?? 0);
+    }
+
+    /** Kolik nákladů má nejasnou měnu: nevstoupí do součtu žádné měny ani do výpisu s filtrem měny. */
+    public function unknownCurrency(): int
+    {
+        return $this->unclear[''] ?? 0;
     }
 }

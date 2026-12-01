@@ -28,8 +28,9 @@ use Illuminate\Database\Eloquent\Model;
  * a názvu zakázky; filtruje se zakázkou, obdobím nákupu, stavem, režií a měnou.
  *
  * Stav (`cost_state`, stálá hodnota řádku i filtru; slovo k ní má aplikace) je odvozený, nikdy uložený: k upřesnění
- * je náklad s nejasným údajem, bez dokladu náklad bez fotky účtenky, jinak je hotový. Stavy se nepřekrývají; nejasný
- * údaj má jen účtenka z fotky, a ta doklad má. TODO(#1544): zrušený náklad se nevypisuje ani nesčítá.
+ * je náklad s nejasným údajem, bez dokladu náklad bez fotky účtenky, jinak je hotový. Stavy se nepřekrývají: nejasný
+ * údaj má jen účtenka z fotky (náklad z věty ho odmítne `CostOrigin::admitSpoken()`) a účtenka z fotky doklad má
+ * (CHECK `costs_receipt_has_file_check`). TODO(#1544): zrušený náklad se nevypisuje ani nesčítá.
  *
  * Kolik je utraceno, sečte kód mírou `spent` přes sdílený {@see CostTotals}: vždy jedna měna (z filtru, jinak
  * CZK), cizí měny se do CZK nesčítají a náklad s nejasnou částkou do součtu nevstoupí; obojí součet řekne
@@ -163,7 +164,8 @@ final readonly class CostsRecordKind implements OwnerOnly, RecordKind
     private function totals(Builder $records, RecordQuery $query): CostTotals
     {
         /** @var Builder<Cost> $records */
-        return CostTotals::of($this->filtered($records, $query, currency: false));
+        // Zakázku nákladu součet nepotřebuje: bez dotazu navíc na `jobs`.
+        return CostTotals::of($this->filtered($records->without('job'), $query, currency: false));
     }
 
     /**
@@ -179,10 +181,13 @@ final readonly class CostsRecordKind implements OwnerOnly, RecordKind
         $totals = $this->totals($records->clone(), $query);
         $notes = [];
         foreach (array_diff($totals->currencies(), [$currency]) as $other) {
-            $notes[] = "Náklady v {$other} v součtu nejsou, měny se nesčítají (počet: ".count($totals->amountsIn($other))."). Sečti je zvlášť s filtrem currency {$other}.";
+            $notes[] = "Náklady v {$other} v součtu nejsou, měny se nesčítají (počet: {$totals->count($other)}). Sečti je zvlášť s filtrem currency {$other}.";
         }
         if (($unclear = $totals->unclear($currency)) > 0) {
-            $notes[] = "Náklady s nejasnou částkou nebo měnou v součtu nejsou (počet: {$unclear}). Ve výpisu mají stav needs_clarification; řekni, že součet je bez nich.";
+            $notes[] = "Náklady s nejasnou částkou v součtu nejsou (počet: {$unclear}). Ve výpisu mají stav needs_clarification; řekni, že součet je bez nich.";
+        }
+        if (($unknown = $totals->unknownCurrency()) > 0) {
+            $notes[] = "Náklady s nejasnou měnou nejsou v žádném součtu ani ve výpisu s filtrem currency (počet: {$unknown}). Vypíšeš je se stavem needs_clarification bez filtru měny; řekni, že součet je bez nich.";
         }
         $hasPeriod = $query->filter(FilterSchema::FROM) !== null || $query->filter(FilterSchema::TO) !== null;
         $undated = $hasPeriod ? $this->filtered($records, $query, period: false)->whereNull('purchased_on')->count() : 0;

@@ -324,16 +324,28 @@ function learningTravel(TestCase $test, CarbonInterface $at): void
     TimeTravel::to($test, $at->setTimezone(Appointments::TIMEZONE)->format('Y-m-d H:i:s'));
 }
 
-/** Nabídka tónu na `$scopes` v rozhovoru řemeslníka; vrátí vstup a výsledek nabídky. */
-function learningToneOffer(Appointments $scene, array $scopes): array
+/**
+ * Důkaz pro testy lhůty odmítnutí, oznámený slepému fake: karta vzniká v přípravě testu (`Proposals::raise`), ne Bárou,
+ * a test hlídá lhůtu, ne původ důkazu. Proč ji tu slepý fake v promptu nenajde (jinde ano), zůstává otevřené (PR #1683).
+ */
+function learningDeclineEvidence(Appointments $scene): array
 {
-    $input = learningInput($scene, ['kind' => 'tone', 'sentence' => 'Zákazníkům vykej.', 'scopes' => $scopes]);
+    $evidence = learningEvidence($scene->company, 1, $scene->workerId);
+    BlindFake::knows(Str::after($evidence[0], '/'), 'karta důkazu z přípravy testu (Proposals::raise), ne od Báry; test hlídá lhůtu odmítnutí, ne původ důkazu');
+
+    return $evidence;
+}
+
+/** Nabídka tónu na `$scopes` v rozhovoru řemeslníka (s důkazem `$evidence`, jinak výchozím); vrátí vstup a výsledek nabídky. */
+function learningToneOffer(Appointments $scene, array $scopes, ?array $evidence = null): array
+{
+    $input = learningInput($scene, ['kind' => 'tone', 'sentence' => 'Zákazníkům vykej.', 'scopes' => $scopes, ...($evidence === null ? [] : ['evidence' => $evidence])]);
 
     return [$input, learningOffer($scene, $input)];
 }
 
 it('„Ne“ na kartě s pevným cílem (tón): do měsíce se tatáž nabídka nezopakuje, nový rozsah i uplynulý měsíc ji pustí', function () {
-    [$input, $first] = learningToneOffer($this->scene, [['scope' => 'company']]);
+    [$input, $first] = learningToneOffer($this->scene, [['scope' => 'company']], learningDeclineEvidence($this->scene));
     learningAnswer($this->scene, ['option' => 'discard']);
     $ref = 'proposals/'.learningCards($this->scene->company)[0]['id'];
 
@@ -341,12 +353,12 @@ it('„Ne“ na kartě s pevným cílem (tón): do měsíce se tatáž nabídka 
         ->and(Rules::count($this->scene->company))->toBe(0);
 
     learningTravel($this, now()->addDays(20));
-    $again = learningOffer($this->scene, [...$input, 'evidence' => learningEvidence($this->scene->company, 1, $this->scene->workerId)]);
+    $again = learningOffer($this->scene, [...$input, 'evidence' => learningDeclineEvidence($this->scene)]);
 
     expect($again)->toBe([sprintf(LearningOffer::DECLINED, $ref), true])
         ->and(learningCards($this->scene->company))->toHaveCount(1);
 
-    $person = [...$input, 'evidence' => learningEvidence($this->scene->company, 1, $this->scene->workerId), 'scopes' => [['scope' => 'person', 'scope_id' => learningCustomer($this->scene)]]];
+    $person = [...$input, 'evidence' => learningDeclineEvidence($this->scene), 'scopes' => [['scope' => 'person', 'scope_id' => learningCustomer($this->scene)]]];
     expect(learningOffer($this->scene, $person))->toBe([LearningOffer::ASKED, false])
         ->and(learningCards($this->scene->company))->toHaveCount(2);
 
@@ -355,7 +367,7 @@ it('„Ne“ na kartě s pevným cílem (tón): do měsíce se tatáž nabídka 
     Turns::drainEvents();
     learningTravel($this, now()->addDays(15));
 
-    expect(learningOffer($this->scene, [...$input, 'evidence' => learningEvidence($this->scene->company, 1, $this->scene->workerId)]))->toBe([LearningOffer::ASKED, false])
+    expect(learningOffer($this->scene, [...$input, 'evidence' => learningDeclineEvidence($this->scene)]))->toBe([LearningOffer::ASKED, false])
         ->and(learningCards($this->scene->company))->toHaveCount(3);
 });
 
@@ -395,9 +407,9 @@ it('nabídka se dvěma cíli, z nichž je odmítnutý jen jeden, projde; opačn�
 
 it('lhůta je kalendářní měsíc, ne 30 dní: vyřízení 31. 1. platí ještě 28. 2., 1. 3. už ne', function () {
     TimeTravel::to($this, '2027-01-31 10:00');
-    [$input] = learningToneOffer($this->scene, [['scope' => 'company']]);
+    [$input] = learningToneOffer($this->scene, [['scope' => 'company']], learningDeclineEvidence($this->scene));
     learningAnswer($this->scene, ['option' => 'discard']);
-    $again = fn () => learningOffer($this->scene, [...$input, 'evidence' => learningEvidence($this->scene->company, 1, $this->scene->workerId)]);
+    $again = fn () => learningOffer($this->scene, [...$input, 'evidence' => learningDeclineEvidence($this->scene)]);
 
     TimeTravel::to($this, '2027-02-28 10:00');
     expect($again()[1])->toBeTrue();

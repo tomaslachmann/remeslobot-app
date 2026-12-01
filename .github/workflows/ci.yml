@@ -115,7 +115,7 @@ jobs:
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.api != 'false') }}
     runs-on: runs-on=${{ github.run_id }}/runner=4cpu-linux-x64/family=m8a+r8a
     # Zaseknutý test nesmí blokovat runner do výchozích 6 h.
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       FILE_STORAGE_ROOT: /tmp/remeslobot-ci-files
     defaults:
@@ -146,11 +146,15 @@ jobs:
       - name: PHP 8.5 z balíčků
         run: |
           php -r 'foreach (["bcmath", "intl", "pdo_pgsql", "zip"] as $e) { if (! extension_loaded($e)) exit(1); } exit(PHP_VERSION_ID >= 80500 ? 0 : 1);' 2>/dev/null && exit 0
+          # 1. 12. 2026 trval apt-get update 5 minut: zrcadlo archive.ubuntu.com dávalo ~170 kB/s a
+          # stahovalo se i 8 MB překladů a metadata c-n-f, která instalace nepotřebuje. Proto bez
+          # nich, s opakováním a s limitem na zaseknuté spojení.
+          APT="-o Acquire::Languages=none -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false -o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
           for attempt in 1 2 3; do
             # Image RunsOn nemá add-apt-repository.
-            sudo apt-get update && sudo apt-get install -y software-properties-common \
+            sudo apt-get $APT update && sudo apt-get $APT install -y software-properties-common \
               && sudo add-apt-repository -y ppa:ondrej/php \
-              && sudo apt-get install -y php8.5-cli php8.5-dev php8.5-curl php8.5-mbstring php8.5-xml \
+              && sudo apt-get $APT install -y php8.5-cli php8.5-dev php8.5-curl php8.5-mbstring php8.5-xml \
                 php8.5-bcmath php8.5-intl php8.5-pgsql php8.5-zip && exit 0
             sleep 20
           done

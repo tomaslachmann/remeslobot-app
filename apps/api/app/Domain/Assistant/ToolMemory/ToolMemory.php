@@ -26,7 +26,8 @@ use Throwable;
  * čistý text výsledku (bez vybavené paměti a připomínek tahu), i chybu, která nese data. Nástroj na odpověď režimu
  * se neukládá, odpověď je v historii. Čtení ({@see for()}) volá {@see TurnContext} za popisem subjektu (vrstva 5,
  * za poslední hranicí cache). Tvrdá pravidla jsou tady, ne v zásadě: stejná firma (RLS), subjekt, režim a zákazník
- * tahu, jen tahy založené před začátkem tohoto tahu. Obnovený tah kontext neskládá znovu, paměť se mu nezmění.
+ * tahu, jen tahy založené před začátkem tohoto tahu a od chvíle, kdy subjekt patří týmž lidem
+ * ({@see RemembersToolResults::toolMemorySince()}, #1662). Obnovený tah kontext neskládá znovu, paměť se mu nezmění.
  *
  * Výsledek, který nástroj označil {@see ToolOutcome::inputOnly()} (dnes součty peněz u `get_total`), se přehraje jen
  * vstupem se značkou a výsledek se vůbec neuloží. Paměť firmy maže {@see ToolMemoryErasure} („zapomeň“, #1663).
@@ -81,13 +82,15 @@ final readonly class ToolMemory
             return null;
         }
         $policy = $mode->toolMemory();
+        $since = $mode->toolMemorySince($turn);
         $earlier = fn () => DB::table('assistant_turns as t')
+            ->when($since !== null, fn (Builder $turns) => $turns->where('t.created_at', '>=', self::instant($since)))
             ->where('t.subject_type', $turn->subjectType)
             ->where('t.subject_id', $turn->subjectId)
             ->where('t.mode', $turn->mode->value)
             ->where('t.id', '<>', $turn->id)
-            ->where('t.created_at', '<', $turn->startedAt)
-            ->where('t.created_at', '>=', $turn->startedAt->subHours($policy->maxAgeHours));
+            ->where('t.created_at', '<', self::instant($turn->startedAt))
+            ->where('t.created_at', '>=', self::instant($turn->startedAt->subHours($policy->maxAgeHours)));
         $from = $this->windowStart($earlier(), $turn, $mode, $policy);
         $records = ToolRecord::query()
             ->select('assistant_tool_records.*')
@@ -96,11 +99,20 @@ final readonly class ToolMemory
             ->where('assistant_tool_records.subject_id', $turn->subjectId)
             ->where('assistant_tool_records.mode', $turn->mode->value)
             ->whereRaw('assistant_tool_records.scope_person_id is not distinct from ?', [$mode->scope($turn)->person(null)])
-            ->where('assistant_tool_records.created_at', '>=', $turn->startedAt->subHours($policy->maxAgeHours))
+            ->where('assistant_tool_records.created_at', '>=', self::instant($turn->startedAt->subHours($policy->maxAgeHours)))
             ->orderBy('t.created_at')->orderBy('t.id')->orderBy('reply_seq')->orderBy('tool_index')
             ->get()->all();
 
         return ToolMemoryBlock::of(array_values($records), $policy, TurnClock::timezone());
+    }
+
+    /**
+     * Čas pro vazbu dotazu s mikrosekundami a pásmem. Výchozí formát vazby (`Y-m-d H:i:s`) obojí zahodí a hranice by se
+     * posunula: tah ze stejné vteřiny by se ztratil nebo prošel (#1662).
+     */
+    private static function instant(?CarbonImmutable $time): ?string
+    {
+        return $time?->format('Y-m-d H:i:s.uP');
     }
 
     /**

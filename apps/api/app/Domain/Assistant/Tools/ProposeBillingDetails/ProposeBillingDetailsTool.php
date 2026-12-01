@@ -51,8 +51,8 @@ final readonly class ProposeBillingDetailsTool implements TurnTool
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Navrhne řemeslníkovi zápis fakturačních údajů zákazníka, na které se mu bude fakturovat: fakturační název, adresu, IČO a DIČ. '
-        .'Údaje firmy vezmi z search_business_register, jinak jen to, co řekl řemeslník; nic si nedomýšlej. '
-        .'Údaje se nahradí celé: co nepošleš, smaže se. Zapíšou se až po jeho souhlasu na kartě, tak mu řekni, že je má ke schválení.';
+        .'Údaje firmy vezmi z výsledku search_business_register, i z dřívějšího, jinak jen to, co řekl řemeslník; nic si nedomýšlej. '
+        .'Údaje se nahradí celé: co nepošleš, smaže se, tak pošli všechny, které mají platit. Zapíšou se až po jeho souhlasu na kartě, tak mu řekni, že je má ke schválení.';
 
     public function __construct(private CommandCards $cards, private SetPersonBillingDetailsCommand $command) {}
 

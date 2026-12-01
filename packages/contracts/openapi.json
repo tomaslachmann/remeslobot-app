@@ -6334,6 +6334,18 @@
                             "author",
                             "valid_until"
                         ]
+                    },
+                    "price_list_item": {
+                        "type": "object",
+                        "description": "Jen u polo\u017eky cen\u00edku, ostatn\u00ed druhy pole nemaj\u00ed. `uses` je, v kolika odeslan\u00fdch nab\u00eddk\u00e1ch\na vystaven\u00fdch dokladech (bez dobropis\u016f) firmy polo\u017eka je; koncepty se nepo\u010d\u00edtaj\u00ed. Aplikace uk\u00e1\u017ee\n\u201epou\u017eito N\u00d7\u201c, nulu neuk\u00e1\u017ee.",
+                        "properties": {
+                            "uses": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "uses"
+                        ]
                     }
                 },
                 "required": [

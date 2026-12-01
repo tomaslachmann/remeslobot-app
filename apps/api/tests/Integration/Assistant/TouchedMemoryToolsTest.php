@@ -13,6 +13,7 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\DrawerSearches;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
@@ -124,6 +125,8 @@ it('list_records: zakázky jednoho člověka vybaví, co o nich ví; nad třemi 
         Jobs::create($this->scene->company, $novak->customerId, $title);
     }
 
+    BlindFake::knows($dvorak->customerId, 'člověk z přípravy testu; Bára ho má z dřívějšího hledání, test hlídá, co se vybaví k řádkům');
+    BlindFake::knows($novak->customerId, 'člověk z přípravy testu; Bára ho má z dřívějšího hledání, test hlídá, co se vybaví k řádkům');
     $one = RecordTools::ask($this->scene, ListRecordsTool::NAME, ['kind' => 'jobs', 'filters' => ['person_id' => $dvorak->customerId]]);
     $four = RecordTools::ask($this->scene, ListRecordsTool::NAME, ['kind' => 'jobs', 'filters' => ['person_id' => $novak->customerId]]);
 
@@ -198,9 +201,12 @@ it('list_records: další stránka je čtení seznamu a nepřiloží nic, i kdy�
     Memories::remember($this->scene->company, 'Kotel do Vánoc.', 'job', $novak->jobId);
     Memories::remember($this->scene->company, 'Bojler v komoře.', 'job', $older);
     $filters = ['person_id' => $novak->customerId];
+    BlindFake::knows($novak->customerId, 'člověk z přípravy testu; Bára ho má z dřívějšího hledání, test hlídá, co se vybaví k řádkům');
 
     $first = RecordTools::ask($this->scene, ListRecordsTool::NAME, ['kind' => 'jobs', 'filters' => $filters, 'limit' => 1]);
-    $next = RecordTools::ask($this->scene, ListRecordsTool::NAME, ['kind' => 'jobs', 'filters' => $filters, 'limit' => 1, 'cursor' => RecordTools::body(explode("\n\n", $first['text'])[0])['next_cursor']]);
+    $cursor = RecordTools::body(explode("\n\n", $first['text'])[0])['next_cursor'];
+    BlindFake::knows($cursor, 'kurzor z výsledku předchozí zprávy; další stránka je samostatný tah, kurzor z paměti bere ToolMemoryDrawerTest');
+    $next = RecordTools::ask($this->scene, ListRecordsTool::NAME, ['kind' => 'jobs', 'filters' => $filters, 'limit' => 1, 'cursor' => $cursor]);
 
     expect($first['text'])->toContain(MEMORY_ON_TOUCH_HEADING)
         ->and(RecordTools::body($next['text'])['items'])->toHaveCount(1)

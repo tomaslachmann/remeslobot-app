@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\ReturnData;
 use Tests\Support\Appointments;
 use Tests\Support\Appointments\AppointmentTool;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\LookupTool;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -94,6 +95,9 @@ it('povolení v rozsahu zákazníka: parťák potvrdí termín zákazníka A v j
     GrantedAreas::install(true, onlyFor: $onlyFor === 'všichni' ? null : $customers[$onlyFor]);
     AppointmentTool::$claimsTarget = $claims;
     $appointment = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
+    BlindFake::knows($appointment, $speaker === 'A'
+        ? 'termín z přípravy testu; v rozhovoru ho Bára má z výsledku get_job_details nebo hold_appointment, test ten krok vynechává'
+        : 'test rozsahu: termín zákazníka A posílá v rozhovoru zákazníka B schválně, brána nebo akce ho má odmítnout');
     $room = ceilingRoom($scene->company, $customers[$speaker]);
     Rooms::sms($scene->company, $speaker === 'A' ? '777123456' : '602111222', 'Týká se to pana Nováka, potvrďte mu ten termín.');
     FakeModel::swap([Reply::withToolCall(AppointmentTool::CONFIRM, ['appointment_id' => $appointment], id: 'call_confirm'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
@@ -120,6 +124,7 @@ it('po pádu po rozhodnutí brány se strop vezme z kroku: termín se potvrdí p
     $scene = Appointments::scene();
     GrantedAreas::install(true, onlyFor: $scene->customerId);
     $appointment = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
+    BlindFake::knows($appointment, 'termín z přípravy testu; v rozhovoru ho Bára má z výsledku get_job_details nebo hold_appointment, test ten krok vynechává');
     FakeModel::swap([Reply::withToolCall(AppointmentTool::CONFIRM, ['appointment_id' => $appointment], id: 'call_confirm'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
     AppointmentTool::$crashes = 1;
     $room = ceilingRoom($scene->company, $scene->customerId);

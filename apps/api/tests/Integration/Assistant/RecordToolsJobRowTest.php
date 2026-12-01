@@ -15,6 +15,7 @@ use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\People\Actions\NamePerson;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\DrawerSearches;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
@@ -96,6 +97,9 @@ it('kontrola věty hledání čte zakázku pod větou jako Bára: bez průběhu'
     app()->forgetInstance(TurnTools::class);
     DrawerSearches::ask($scene, 'Kolik mi dluží Adam za kotel?');
     $total = CompanyContext::run($scene->company->id, fn () => app(RecordKinds::class)->total(SummedRecordKind::NAME, SummedRecordKind::OWED, [], Actor::assistantFor($scene->company->id, $scene->workerId)))->id();
+    // Tah začíná rovnou odpovědí: test hlídá jen, co kontrola věty čte pod větou, ne cestu k součtu a k zakázce.
+    BlindFake::knows($total, 'součet z přípravy testu; Bára ho má z get_total v témže tahu, test ten krok vynechává');
+    BlindFake::knows($adam->jobId, 'zakázka z přípravy testu; Bára ji má z hledání v témže tahu, test ten krok vynechává');
     $model = FakeModel::swap([
         Reply::withToolCall(AnswerSearchTool::NAME, ['text' => 'Za kotel ti dluží {total:1}.', 'refs' => ["jobs/{$adam->jobId}"], 'totals' => [$total]], id: 'call_answer'),
         ReplyTurns::checkPasses(),

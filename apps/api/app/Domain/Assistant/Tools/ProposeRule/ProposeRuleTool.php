@@ -11,11 +11,12 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\CardInResult\CardInResult;
+use App\Domain\Assistant\Tools\CardInResult\ShowsCardInResult;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ProposeRule\Learning\LearningOffer;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\BankAccounts\AccountNumberMentions;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
@@ -55,9 +56,10 @@ use App\Support\Tenancy\CompanyContext;
  * Rozsahy jsou ty, jejichž členy kód počítá ({@see ScopeType::countsMembers()}); na kterém druh smí platit,
  * ověří příkaz. Okno zpráv má svou cestu zápisu, samostatnost ji ještě nemá (#58).
  *
- * TODO(#1696): výsledek karty ponese i její text („Platí pro“ skládá kód), rozhraní `ShowsCardInResult`.
+ * Výsledek karty dohody nese její text ({@see ShowsCardInResult}, #1696): Bára řekne znění a „Platí pro“ z karty,
+ * ne ze slova řemeslníka.
  */
-final readonly class ProposeRuleTool implements TurnTool
+final readonly class ProposeRuleTool implements ShowsCardInResult
 {
     public const string NAME = 'propose_rule';
 
@@ -256,13 +258,13 @@ final readonly class ProposeRuleTool implements TurnTool
     {
         $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
         if ($raised !== null) {
-            return ToolOutcome::ofProposal($raised, ProposeDecision::PENDING, self::NOT_RAISED);
+            return CardInResult::raised(ToolOutcome::ofProposal($raised, ProposeDecision::PENDING, self::NOT_RAISED), $run->turn->companyId);
         }
         $deferral = $this->defer($call, $run);
 
         return $deferral instanceof ToolOutcome
             ? $deferral
-            : ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), ProposeDecision::PENDING, self::NOT_RAISED);
+            : CardInResult::raised(ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), ProposeDecision::PENDING, self::NOT_RAISED), $run->turn->companyId);
     }
 
     /**

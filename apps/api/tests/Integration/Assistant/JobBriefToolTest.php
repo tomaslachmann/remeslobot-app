@@ -37,6 +37,9 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
+/** Zakázka, která není; test ji posílá schválně. */
+const JOB_BRIEF_MISSING = '01a1f000-0000-7000-8000-000000000000';
+
 function jobBriefCall(string $jobId, string $about, string $id = 'call_job_brief'): Reply
 {
     return Reply::withToolCall(UpdateJobBriefTool::NAME, ['job_id' => $jobId, 'about' => $about, 'open' => ''], id: $id);
@@ -61,7 +64,7 @@ it('řemeslník: přečte současný zápis přes get_record a přepíše ho akc
     $scene = $this->scene;
     Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, 'Vinyl do obýváku.', 'Plocha neznámá.'));
     BlindFake::knows($scene->jobId, 'zakázka scény z přípravy testu; Bára ji má z hledání nebo z výpisu, test ten krok vynechává');
-    BlindFake::knows('01a1f000-0000-7000-8000-000000000000', 'schválně zakázka, která není: test hlídá odmítnutí');
+    BlindFake::knows(JOB_BRIEF_MISSING, 'schválně zakázka, která není: test hlídá odmítnutí');
 
     $model = TradesmanTurns::ask($scene, 'U Horákové jsem byl, je to 22 metrů.', [
         Reply::withToolCall(GetRecordTool::NAME, ['address' => "jobs/{$scene->jobId}"], id: 'call_read'),
@@ -69,7 +72,7 @@ it('řemeslník: přečte současný zápis přes get_record a přepíše ho akc
         Reply::withText('Zapsala jsem.'),
     ]);
     $results = array_column(ReplyTurns::results($model), 0);
-    $unknown = TradesmanTurns::ask($scene, 'A ještě jedna.', [jobBriefCall('01a1f000-0000-7000-8000-000000000000', 'Nic.'), Reply::withText('Nenašla jsem ji.')]);
+    $unknown = TradesmanTurns::ask($scene, 'A ještě jedna.', [jobBriefCall(JOB_BRIEF_MISSING, 'Nic.'), Reply::withText('Nenašla jsem ji.')]);
 
     $read = RecordTools::body($results[0])['record'];
 

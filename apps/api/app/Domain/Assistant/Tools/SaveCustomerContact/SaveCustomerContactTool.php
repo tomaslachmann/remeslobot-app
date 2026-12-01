@@ -35,7 +35,8 @@ use App\Support\Tenancy\CompanyContext;
  * Uložení kontaktu není předání (rozhodnutí manažera k review #820): samo o sobě řemeslníkovi nic
  * neoznamuje, takže nenese událost pro kontrolu odpovědi a slib „ozve se“ neopírá. Ten opírá poptávka,
  * podržení termínu nebo otázka řemeslníkovi, které se dějí vedle něj. Že je kontakt uložený, kontrole doloží
- * ({@see CheckEvidence}, #1681): jen druhy kontaktu z úspěšných volání, bez hodnot a bez jména, které akce může vynechat.
+ * ({@see CheckEvidence}, #1681): jen druhy kontaktu z úspěšných volání, bez hodnot a bez jména, které akce může vynechat,
+ * a že je neověřený ({@see RecordUnverifiedContact}).
  */
 final readonly class SaveCustomerContactTool implements CheckEvidence
 {
@@ -105,12 +106,11 @@ final readonly class SaveCustomerContactTool implements CheckEvidence
         return $result->ok() ? $this->saved($result, $call, $run) : ToolOutcome::fromAction($result, "Nic se neuložilo: {$result->reason} Požádej zákazníka lidsky o opravu.");
     }
 
-    /** Stejný text pro model, ať je kontakt nový, nebo už ho firma má u někoho jiného. */
     public function checkEvidence(array $calls): ?array
     {
         $kinds = array_merge([], ...array_map(fn (ToolCall $call) => array_keys(self::contacts($call)), $calls));
 
-        return $kinds === [] ? null : ['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => self::NAME, 'saved' => array_values(array_unique($kinds))]];
+        return $kinds === [] ? null : ['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => self::NAME, 'saved' => array_values(array_unique($kinds)), 'verified' => false]];
     }
 
     /**
@@ -125,6 +125,7 @@ final readonly class SaveCustomerContactTool implements CheckEvidence
         return array_filter($contacts, fn (mixed $value) => is_string($value) && trim($value) !== '');
     }
 
+    /** Stejný text pro model, ať je kontakt nový, nebo už ho firma má u někoho jiného. */
     private function saved(Result $result, ToolCall $call, ToolRun $run): ToolOutcome
     {
         $matched = $result->data['matched_person_ids'] ?? [];

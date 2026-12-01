@@ -56,7 +56,7 @@ use App\Domain\Proposals\TurnKey;
  * Evaly po dobu sady geocoding od skutečného poskytovatele odstřihnou (#887, `Evals\Running\Isolation`).
  *
  * Že je adresa uložená, případně ověřená, doloží kontrole odpovědi ({@see CheckEvidence}, #1681): úspěšné volání
- * s `address` text uložilo, úspěšné s `place_id` místo ověřilo. Ověřená je, když bylo potvrzení poslední; adresa
+ * s `address` text uložilo (platí poslední), úspěšné s `place_id` místo ověřilo. Ověřená je, když bylo potvrzení poslední; adresa
  * uložená znovu stejným textem, kterou akce nechá ověřenou, se tu za ověřenou nepočítá.
  */
 final readonly class SaveJobAddressTool implements CheckEvidence, OpensEnquiry
@@ -127,9 +127,9 @@ final readonly class SaveJobAddressTool implements CheckEvidence, OpensEnquiry
     {
         $addresses = array_values(array_filter(array_map(fn (ToolCall $call) => self::text($call->input['address'] ?? null), $calls)));
         $verified = self::text($calls[array_key_last($calls)]->input['place_id'] ?? null) !== null;
-
-        // Potvrzení místa text adresy nenese; prázdný seznam by kontrola četla jako „nic se neuložilo“.
-        $saved = $addresses === [] ? [] : ['addresses' => $addresses];
+        // Platí poslední uložený text (dřívější tah opravil); potvrzení místa text nenese, prázdný údaj by kontrola
+        // četla jako „nic se neuložilo“.
+        $saved = $addresses === [] ? [] : ['address' => $addresses[array_key_last($addresses)]];
 
         return ['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => self::NAME, ...$saved, 'verified' => $verified]];
     }

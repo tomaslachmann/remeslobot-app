@@ -71,13 +71,13 @@ it('po uložení adresy dostane kontrola podklad s uloženou adresou a odpověď
 
     $model = saveAndAnswer($a, $room, AddressTurns::TEXT);
 
-    expect(savedFacts($model))->toBe([['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => SaveJobAddressTool::NAME, 'addresses' => [AddressTurns::TEXT], 'verified' => false]]])
+    expect(savedFacts($model))->toBe([['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => SaveJobAddressTool::NAME, 'address' => AddressTurns::TEXT, 'verified' => false]]])
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toHaveCount(1)
         ->and(Turns::outbound($a, $room)[0]['body'])->toEndWith('Adresu jsem si uložila.')
         ->and(Turns::handoffs($a))->toBe([]);
 });
 
-it('samotné potvrzení místa dá podklad s ověřenou adresou bez prázdného seznamu adres', function () {
+it('samotné potvrzení místa dá podklad s ověřenou adresou bez prázdného textu adresy', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = addressRoom($a);
     AddressTurns::offerKolin();
@@ -106,7 +106,21 @@ it('potvrzené místo z nabídky v tomtéž tahu dá podklad s ověřenou adreso
 
     Turns::run($a, $room);
 
-    expect(savedFacts($model))->toBe([['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => SaveJobAddressTool::NAME, 'addresses' => [AddressTurns::TEXT], 'verified' => true]]]);
+    expect(savedFacts($model))->toBe([['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => SaveJobAddressTool::NAME, 'address' => AddressTurns::TEXT, 'verified' => true]]]);
+});
+
+it('adresu, kterou tah opravil, podklad nenese: platí poslední uložený text', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = addressRoom($a);
+    $model = FakeModel::swap([
+        Reply::withToolCall(SaveJobAddressTool::NAME, ['address' => 'Krátká 3, Kolín'], id: 'call_first'),
+        Reply::withToolCall(SaveJobAddressTool::NAME, ['address' => AddressTurns::TEXT], id: 'call_fixed'),
+        ReplyTurns::call('Adresu jsem si opravila.'), ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($a, $room);
+
+    expect(savedFacts($model))->toBe([['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => SaveJobAddressTool::NAME, 'address' => AddressTurns::TEXT, 'verified' => false]]]);
 });
 
 it('uložení, které skončilo chybou, podklad nedá', function () {
@@ -123,7 +137,7 @@ it('uložení, které skončilo chybou, podklad nedá', function () {
         ->and(savedFacts($model))->toBe([]);
 });
 
-it('uložený kontakt doloží jen jeho druh, bez hodnoty a jména', function () {
+it('uložený kontakt doloží jen jeho druh a že je neověřený, bez hodnoty a jména', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = addressRoom($a);
     $model = FakeModel::swap([
@@ -134,7 +148,7 @@ it('uložený kontakt doloží jen jeho druh, bez hodnoty a jména', function ()
     Turns::run($a, $room);
 
     expect(ReplyTurns::results($model)[0][1])->toBeFalse()
-        ->and(savedFacts($model))->toBe([['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => SaveCustomerContactTool::NAME, 'saved' => ['email']]]])
+        ->and(savedFacts($model))->toBe([['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => SaveCustomerContactTool::NAME, 'saved' => ['email'], 'verified' => false]]])
         ->and(json_encode(savedFacts($model)))->not->toContain('petr@example.cz', 'Novák');
 });
 
@@ -149,7 +163,7 @@ it('podklad nese jen uložení z tohoto tahu: nic z dřívějšího tahu, jiné 
 
     $model = saveAndAnswer($a, $room, AddressTurns::TEXT);
 
-    expect(savedFacts($model))->toBe([['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => SaveJobAddressTool::NAME, 'addresses' => [AddressTurns::TEXT], 'verified' => false]]])
+    expect(savedFacts($model))->toBe([['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => SaveJobAddressTool::NAME, 'address' => AddressTurns::TEXT, 'verified' => false]]])
         ->and(json_encode(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts']))->not->toContain('Nymburk', 'Krátká', 'Široká');
 });
 

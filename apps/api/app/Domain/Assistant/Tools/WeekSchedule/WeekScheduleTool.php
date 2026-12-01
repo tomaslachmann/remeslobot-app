@@ -66,10 +66,10 @@ final readonly class WeekScheduleTool implements Free, ReadsCalendarEntries
         $date = InputDays::date($call, 'date');
 
         return $date === null ? ToolOutcome::error(InputDays::INVALID_DATE)
-            : self::week($run, $date);
+            : $this->week($run, $date);
     }
 
-    private static function week(ToolRun $run, LocalDate $date): ToolOutcome
+    private function week(ToolRun $run, LocalDate $date): ToolOutcome
     {
         $monday = $date;
         while ($monday->dayOfWeek() !== 1) {
@@ -80,6 +80,6 @@ final readonly class WeekScheduleTool implements Free, ReadsCalendarEntries
             $sunday = $sunday->next();
         }
 
-        return TradesmanCalendar::schedule($run, self::NAME, ScheduleWeekBlock::NAME, $monday, $sunday, ['from' => (string) $monday, 'to' => (string) $sunday], entries: ScheduleEntries::reader($run));
+        return TradesmanCalendar::schedule($run, self::NAME, ScheduleWeekBlock::NAME, $monday, $sunday, ['from' => (string) $monday, 'to' => (string) $sunday], entries: ScheduleEntries::reader($this, $run));
     }
 }

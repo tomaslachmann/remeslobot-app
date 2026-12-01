@@ -17,10 +17,10 @@ use Closure;
 /**
  * Obsazení a nepřítomnosti řemeslníka ve výsledku rozvrhu dne, týdne a měsíce (#1692): z téhož zdroje jako výpis
  * ({@see ListCalendarEntriesTool::entriesIn()}), aby Bára odpověděla na „co mám ve čtvrtek?“ jedním voláním. Jen pro
- * model, bloky rozvrhu pro aplikaci je nenesou. Co tah dostane, říkají schopnosti z jeho nástrojů
- * ({@see TurnTools::forTurn()}, i s podmíněnou nabídkou): záznamy jen tah s nástrojem {@see ReadsCalendarEntries}
- * (řemeslník i Hlídač, #1701; zákazník ne), `cancellable` jen tah s nástrojem {@see CancelsCalendarEntries} (Hlídač
- * záznamy nezruší, a tak u nich pokyn ke zrušení nemá).
+ * model, bloky rozvrhu pro aplikaci je nenesou. Čtečku si bere jen nástroj se značkou {@see ReadsCalendarEntries} (typem,
+ * odebrání značky neprojde phpstanem); že ho nemá zákaznický ani telefonní režim, hlídá `CalendarEntriesToolsTest`.
+ * Za běhu se rozhoduje jen to, co tah se záznamy smí: `cancellable` jen tah s nástrojem {@see CancelsCalendarEntries}
+ * ({@see TurnTools::forTurn()}, i s podmíněnou nabídkou; Hlídač záznamy nezruší, a tak pokyn ke zrušení nemá, #1701).
  */
 final class ScheduleEntries
 {
@@ -32,16 +32,16 @@ final class ScheduleEntries
     private const string REST_BY_DAYS = 'Zbytek přečti v rozvrhu jednotlivých dnů.';
 
     /**
-     * Čtečka pro {@see TradesmanCalendar::schedule()}: z člena a dnů složí část výsledku
-     * pro model (`entries`, `entries_total`, případně `note`), nebo nic.
+     * Čtečka pro {@see TradesmanCalendar::schedule()} nástroje `$by`: z člena a dnů složí část výsledku
+     * pro model (`entries`, `entries_total`, případně `note`), nebo nic, když firma člena nemá.
      *
      * @return Closure(string, TimeRange, Timezone): array<string, mixed>
      */
-    public static function reader(ToolRun $run): Closure
+    public static function reader(ReadsCalendarEntries $by, ToolRun $run): Closure
     {
-        return function (string $member, TimeRange $days, Timezone $timezone) use ($run): array {
+        return function (string $member, TimeRange $days, Timezone $timezone) use ($by, $run): array {
             $tools = CompanyContext::run($run->turn->companyId, fn () => app(TurnTools::class)->forTurn($run->turn));
-            $entries = self::has($tools, ReadsCalendarEntries::class) ? ListCalendarEntriesTool::entriesIn($run, $member, $days, $timezone) : null;
+            $entries = ListCalendarEntriesTool::entriesIn($by, $run, $member, $days, $timezone);
             if ($entries === null) {
                 return [];
             }

@@ -69,7 +69,7 @@ final readonly class DayScheduleTool implements Free, ReadsCalendarEntries
         $date = InputDays::date($call, 'date');
 
         return $date === null ? ToolOutcome::error(InputDays::INVALID_DATE)
-            : TradesmanCalendar::schedule($run, self::NAME, ScheduleDayBlock::NAME, $date, $date, ['date' => (string) $date], entries: ScheduleEntries::reader($run), blockOnly: fn (string $member, Timezone $timezone): array => ['free' => self::free($run, $member, $date, $timezone)]);
+            : TradesmanCalendar::schedule($run, self::NAME, ScheduleDayBlock::NAME, $date, $date, ['date' => (string) $date], entries: ScheduleEntries::reader($this, $run), blockOnly: fn (string $member, Timezone $timezone): array => ['free' => self::free($run, $member, $date, $timezone)]);
     }
 
     /**

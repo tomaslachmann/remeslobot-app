@@ -71,6 +71,6 @@ final readonly class MonthScheduleTool implements Free, ReadsCalendarEntries
         }
         $last = LocalDate::fromString(sprintf('%04d-%02d-%s', $first->year, $first->month, gmdate('t', $first->utcMidnight())));
 
-        return TradesmanCalendar::schedule($run, self::NAME, ScheduleMonthBlock::NAME, $first, $last, ['month' => $month], entries: ScheduleEntries::reader($run));
+        return TradesmanCalendar::schedule($run, self::NAME, ScheduleMonthBlock::NAME, $first, $last, ['month' => $month], entries: ScheduleEntries::reader($this, $run));
     }
 }

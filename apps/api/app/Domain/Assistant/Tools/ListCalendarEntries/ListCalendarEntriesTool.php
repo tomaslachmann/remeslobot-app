@@ -7,6 +7,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\CancelsCalendarEntries;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InputDays;
 use App\Domain\Assistant\Tools\ReadsCalendarEntries;
@@ -72,7 +73,7 @@ final readonly class ListCalendarEntriesTool implements Free, ReadsCalendarEntri
             return ToolOutcome::error($input);
         }
         $timezone = TradesmanCalendar::timezone($run);
-        $entries = self::entriesIn($run, TradesmanCalendar::worker($run), $timezone->days($input->from, $input->to), $timezone);
+        $entries = self::entriesIn($this, $run, TradesmanCalendar::worker($run), $timezone->days($input->from, $input->to), $timezone);
         if ($entries === null) {
             return ToolOutcome::error(TradesmanCalendar::NO_MEMBER);
         }
@@ -99,11 +100,11 @@ final readonly class ListCalendarEntriesTool implements Free, ReadsCalendarEntri
 
     /**
      * Záznamy člena `$worker` zasahující do `$during` ze všech druhů, nebo `null`, když firma člena nemá. Sdílí čtení
-     * a kontrola po zrušení ({@see CancelCalendarEntryTool}).
+     * a kontrola po zrušení ({@see CancelCalendarEntryTool}); volající nástroj `$by` musí nést značku čtení nebo zrušení.
      *
      * @return list<array<string, mixed>>|null
      */
-    public static function entriesIn(ToolRun $run, string $worker, TimeRange $during, Timezone $timezone): ?array
+    public static function entriesIn(ReadsCalendarEntries|CancelsCalendarEntries $by, ToolRun $run, string $worker, TimeRange $during, Timezone $timezone): ?array
     {
         return CompanyContext::run($run->turn->companyId, function () use ($worker, $during, $timezone): ?array {
             $member = Membership::activeFor($worker);

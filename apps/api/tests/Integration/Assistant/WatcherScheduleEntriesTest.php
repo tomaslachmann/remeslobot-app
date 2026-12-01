@@ -4,20 +4,12 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Ai\Tool;
-use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Releases\ApologyTwoSlotsTemplate;
 use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\AssistantServiceProvider;
-use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\RunAssistantTurn;
-use App\Domain\Assistant\Tools\ConditionalOffer;
-use App\Domain\Assistant\Tools\ReadsCalendarEntries;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
-use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Events\EventConsumers;
@@ -39,18 +31,18 @@ use Tests\Support\Risk\GrantedAreas;
 
 /*
  * Hlídač vidí v rozvrhu obsazení a nepřítomnosti řemeslníka (#1701, zakladatel 1. 12. 2026: „Ano, samostatným
- * ticketem (Doporučeno)“). Kdo záznamy dostane, rozhoduje schopnost z nástrojů tahu (`ReadsCalendarEntries`,
- * `CancelsCalendarEntries`, i s podmíněnou nabídkou), ne jméno nástroje ani režim. Co Hlídač smí napsat zákazníkovi,
- * se nemění. Šev 3 se slepým fakem; „teď“ je pondělí 9. 11. 2026 10:00.
+ * ticketem (Doporučeno)“). Záznamy vydá jen nástroj se značkou `ReadsCalendarEntries` (typem; stranu zákazníka hlídá
+ * `CalendarEntriesToolsTest`), `cancellable` jen tahu s nástrojem `CancelsCalendarEntries` (i s podmíněnou nabídkou),
+ * ne podle jména nástroje ani režimu. Co Hlídač smí napsat zákazníkovi, se nemění. Šev 3 se slepým fakem; „teď“ je pondělí 9. 11. 2026 10:00.
  *
  * | Situace | Výsledek |
  * |---|---|
- * | rozvrh v tahu řemeslníka, Hlídače a zákazníka | záznamy s `cancellable` / záznamy bez `cancellable` / nic |
- * | nástroj se schopností čtení se tahu nenabízí (podmíněná nabídka) | záznamy nejsou |
+ * | rozvrh v tahu řemeslníka a Hlídače | záznamy s `cancellable` / záznamy bez `cancellable` |
  * | omluva zákazníkovi po rozvrhu se záznamy, záznam jako tvrzení šablony | tvrzení odmítnuto; omluva o obsazení ani nepřítomnosti nic neříká |
  * | vlastní text zákazníkovi po rozvrhu se záznamy | kontrola záznamy jako oporu nedostane, text bez opory neodejde |
  *
- * TODO(#746): eval, že Hlídač při srážce nenavrhne den nepřítomnosti ani obsazený čas a zákazníkovi o nich nepíše.
+ * TODO(#746): eval, že Hlídač při srážce nenavrhne den nepřítomnosti ani obsazený čas a zákazníkovi o nich nepíše,
+ * a že na ranní a večerní poradě nenabídne práci na den nepřítomnosti (testy tu dokládají jen data, ne chování).
  */
 
 uses(CleanDatabase::class);
@@ -92,79 +84,18 @@ function watcherSent(Appointments $scene): array
     return Outbound::outgoing($scene->company, WatcherThoughts::room($scene));
 }
 
-it('schopnost režimu: řemeslník dostane záznamy s cancellable, Hlídač bez něj, zákazník žádné', function (AssistantMode $mode, bool $owner, ?array $cancellable) {
+it('schopnost zrušit: řemeslník dostane záznamy s cancellable, Hlídač bez něj', function (AssistantMode $mode, bool $owner, array $cancellable) {
     $scene = $this->scene;
     $actor = $owner ? Actor::assistantFor($scene->company->id, $scene->workerId) : Actor::assistant($scene->company->id);
 
     $body = directWeek(RecordTools::run($scene, $mode, $actor));
 
-    if ($cancellable === null) {
-        expect($body)->not->toHaveKey('entries')->not->toHaveKey('entries_total');
-
-        return;
-    }
     expect(array_column($body['entries'], 'id'))->toBe([$this->busy, $this->absence])
         ->and(array_map(fn (array $entry) => $entry['cancellable'] ?? null, $body['entries']))->toBe($cancellable);
 })->with([
     'řemeslník' => [AssistantMode::Tradesman, true, [true, true]],
     'Hlídač' => [AssistantMode::Watcher, false, [null, null]],
-    'zákazník' => [AssistantMode::Customer, false, null],
 ]);
-
-it('podmíněná nabídka: nástroj se schopností čtení, který se tahu nenabízí, záznamy nedá', function (bool $offered) {
-    $tool = new class implements ConditionalOffer, ReadsCalendarEntries
-    {
-        public static bool $offered = false;
-
-        public function name(): string
-        {
-            return 'test_calendar_reader';
-        }
-
-        public function definition(): Tool
-        {
-            return new Tool($this->name(), 'Testovací čtení kalendáře.', '{"type":"object","properties":{}}');
-        }
-
-        public function riskType(): string
-        {
-            return self::class;
-        }
-
-        public function person(ToolCall $call, AssistantTurn $turn): ?string
-        {
-            return null;
-        }
-
-        public function defer(ToolCall $call, ToolRun $run): null
-        {
-            return null;
-        }
-
-        public function modes(): array
-        {
-            return [AssistantMode::Customer];
-        }
-
-        public function offered(AssistantTurn $turn): bool
-        {
-            return self::$offered;
-        }
-
-        public function run(ToolCall $call, ToolRun $run): ToolOutcome
-        {
-            return ToolOutcome::error('Jen test.');
-        }
-    };
-    $tool::$offered = $offered;
-    app()->instance('test.calendar_reader', $tool);
-    app()->tag(['test.calendar_reader'], AssistantServiceProvider::TOOLS);
-    app()->forgetInstance(TurnTools::class);
-
-    $body = directWeek(RecordTools::run($this->scene, AssistantMode::Customer, Actor::assistant($this->scene->company->id)));
-
-    expect(array_key_exists('entries', $body))->toBe($offered);
-})->with(['nabízí se' => [true], 'nenabízí se' => [false]]);
 
 it('omluva zákazníkovi po rozvrhu se záznamy: záznam jako tvrzení odmítnut, omluva o obsazení ani nepřítomnosti nic neříká', function () {
     $scene = $this->scene;

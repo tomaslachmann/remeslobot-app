@@ -117,7 +117,7 @@ final readonly class CancelCalendarEntryTool implements CancelsCalendarEntries
         $unix = fn (string $key): int => is_int($data[$key] ?? null) ? $data[$key] : 0;
         $timezone = TradesmanCalendar::timezone($run);
         $others = ListCalendarEntriesTool::entriesIn(
-            $run, TradesmanCalendar::worker($run), new TimeRange(CarbonImmutable::createFromTimestampUTC($unix('starts_unix')), CarbonImmutable::createFromTimestampUTC($unix('ends_unix'))), $timezone,
+            $this, $run, TradesmanCalendar::worker($run), new TimeRange(CarbonImmutable::createFromTimestampUTC($unix('starts_unix')), CarbonImmutable::createFromTimestampUTC($unix('ends_unix'))), $timezone,
         );
         $others = array_values(array_filter($others ?? [], fn (array $entry) => $entry['id'] !== $cancelledId));
         if ($others === []) {

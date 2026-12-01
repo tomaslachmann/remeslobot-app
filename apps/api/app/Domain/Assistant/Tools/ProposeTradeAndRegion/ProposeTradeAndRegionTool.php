@@ -136,7 +136,7 @@ final readonly class ProposeTradeAndRegionTool implements TurnTool
             }
 
             return new Deferral($subject, (string) $this->command->text($input), new CommandCall(SetTradeAndRegionCommand::NAME, $input));
-        }, self::FAILED, self::REPLACING);
+        }, self::FAILED, self::REPLACING, cardInResult: true);
 
         return $this->cards->withdrawn($run, $withdraw, self::WITHDRAWN) ?? $outcome;
     }

@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\CardInResults;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\ToolMemories;
@@ -155,9 +156,12 @@ it('registr vrátí IČO, DIČ a adresu, Bára se zeptá, pak „jo“: karta ne
         return Reply::withToolCall(ProposeBillingDetailsTool::NAME, ['name' => 'Petra Horáková', 'billing_name' => $found['name'], 'address' => $found['address'], 'ico' => $found['ico'], 'dic' => $found['dic']]);
     });
 
+    // Text karty z uložené karty: výsledek nástroje nese tentýž řetězec.
+    $cardText = fn (): string => CompanyContext::run($this->scene->company->id, fn () => json_decode((string) DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [SetPersonBillingDetailsCommand::NAME])->value('payload'), true)['text']);
+
     expect(ReplyTurns::results($model))->toHaveCount(1)
-        ->and(ReplyTurns::results($model)[0][0])->toStartWith(ProposeDecision::PENDING)->toContain('Zapsat fakturační údaje? Komu: Petra Horáková')
-        ->and(ReplyTurns::results($model)[0][1])->toBeFalse()
+        ->and(ReplyTurns::results($model)[0])->toBe([CardInResults::said($cardText()), false])
+        ->and($cardText())->toContain('Zapsat fakturační údaje? Komu: Petra Horáková')
         ->and(($this->cards)(SetPersonBillingDetailsCommand::NAME)[0] ?? [])->toMatchArray([
             'person_id' => $person, 'name' => 'Jan Zkušební', 'street' => 'Zkušební', 'building_number' => '1522/53a',
             'city' => 'Praha 6', 'postal_code' => '16200', 'country' => 'CZ', 'ico' => '08812349', 'dic' => 'CZ7801011234',

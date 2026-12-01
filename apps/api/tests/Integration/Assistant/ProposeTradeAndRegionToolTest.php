@@ -12,6 +12,7 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\CardInResults;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -65,7 +66,7 @@ it('obor a region řečené Báře: karta s oběma údaji, zapíše je až souhl
     $result = ($this->propose)(['trade' => 'podlahy', 'region' => 'Praha a okolí']);
     [$card] = ($this->cards)();
 
-    expect($result)->toBe([ProposeDecision::PENDING, false])
+    expect($result)->toBe([CardInResults::said($card['payload']['text']), false])
         ->and($card['payload']['text'])->toBe('Zapsat obor a region? Obor: nic → podlahy; Region: nic → Praha a okolí.')
         ->and($card['payload']['command'])->toEqual(['type' => SetTradeAndRegionCommand::NAME, 'input' => ['expected_version' => $version, 'trade' => 'podlahy', 'region' => 'Praha a okolí']])
         ->and([($this->company)()->trade, ($this->company)()->region])->toBe([null, null]);
@@ -116,7 +117,7 @@ it('druhý návrh nad stejnou verzí starou kartu nahradí a nese obě změny', 
     $cards = ($this->cards)();
     ($this->answer)('approve', 1);
 
-    expect($result)->toBe([ProposeDecision::PENDING.' '.CommandCards::REPLACED, false])
+    expect($result)->toBe([CardInResults::said($cards[1]['payload']['text'], ProposeDecision::PENDING.' '.CommandCards::REPLACED), false])
         ->and(array_column($cards, 'status'))->toContain('withdrawn')
         ->and($cards[1]['payload']['text'])->toBe('Zapsat obor a region? Obor: nic → podlahy; Region: nic → Brno.')
         ->and([($this->company)()->trade, ($this->company)()->region])->toBe(['podlahy', 'Brno']);
@@ -164,4 +165,14 @@ it('údaj vrácený na stav firmy stáhne čekající kartu s jinou změnou a no
         ->and($result[0])->toContain('Čekající kartu s jinou změnou jsem stáhla')
         ->and(array_column($cards, 'status'))->toBe(['withdrawn'])
         ->and(($this->company)()->region)->toBe('Praha');
+});
+
+it('stejný návrh podruhé druhou kartu nezaloží a výsledek nese text té čekající (#1696)', function () {
+    ($this->propose)(['trade' => 'podlahy']);
+
+    $again = ($this->propose)(['trade' => 'podlahy']);
+    $cards = ($this->cards)();
+
+    expect($cards)->toHaveCount(1)
+        ->and($again)->toBe([CardInResults::said($cards[0]['payload']['text']), false]);
 });

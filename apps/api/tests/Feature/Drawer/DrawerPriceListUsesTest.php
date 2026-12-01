@@ -2,10 +2,10 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
-use App\Domain\PriceList\Uses\PriceListUses;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
+use App\Domain\PriceList\Uses\PriceListUses;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;

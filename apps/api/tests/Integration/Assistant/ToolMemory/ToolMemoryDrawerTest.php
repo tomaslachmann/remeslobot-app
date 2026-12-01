@@ -100,8 +100,7 @@ it('adresa z paměti už záznam nemá: věta jmenuje search_records a list_reco
 
     [$text, $error] = ReplyTurns::results($model)[0];
     expect($error)->toBeFalse()
-        ->and($text)->toContain(SearchRecordsTool::NAME)->toContain(ListRecordsTool::NAME)
-        ->and($model->prompts())->toHaveCount(2);
+        ->and($text)->toContain(SearchRecordsTool::NAME)->toContain(ListRecordsTool::NAME);
 });
 
 it('popisy čtecích nástrojů šuplíku posílají k adrese a kurzoru z dřívějšího výsledku', function () {

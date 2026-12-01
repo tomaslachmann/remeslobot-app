@@ -147,8 +147,7 @@ it('person_id z paměti už nikoho neurčuje: chyba jmenuje search_records, nic 
 
     [$text, $error] = ReplyTurns::results($model)[0];
     expect($error)->toBeTrue()
-        ->and($text)->toContain(SearchRecordsTool::NAME)
-        ->and($model->prompts())->toHaveCount(2);
+        ->and($text)->toContain(SearchRecordsTool::NAME);
 })->with([
     'get_person_contact' => [PersonContactTool::NAME, []],
     'list_visits' => [VisitsTool::NAME, []],

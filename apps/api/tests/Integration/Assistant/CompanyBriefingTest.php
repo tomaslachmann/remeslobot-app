@@ -38,6 +38,7 @@ use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\BriefingTurns;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -237,7 +238,8 @@ it('porada se zeptá otázkou do rozhovoru vlastníka a zákazníkovi nic neodej
 it('porada zavolá send_customer_template: odmítnuto a zákazníkovi nic neodejde (#227)', function () {
     $a = Appointments::scene();
     $appointment = $a->agreed(Appointments::slot('2026-11-10 09:00'));
-    BlindFake::knows($appointment, 'termín z přípravy testu; porada šablonu zákazníkovi poslat nesmí a test hlídá jen odmítnutí, ne odkud termín zná');
+    // Tah porady se zakládá v čase testu (hodiny databáze necestují): jen tak je termín „zítra“ ve složce porady.
+    TimeTravel::to($this, '2026-11-09 07:30');
     BriefingTurns::start($a->company);
     $model = FakeModel::swap([
         Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => TomorrowConfirmTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $appointment]]], id: 'call_send'),

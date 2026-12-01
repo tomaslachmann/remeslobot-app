@@ -2,7 +2,6 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
-use App\Domain\Ai\FakeModel;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnState;
@@ -23,8 +22,6 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
-use Tests\Support\Assistant\BlindFake\BlindFake;
-use Tests\Support\Assistant\BlindFake\PromptText;
 use Tests\Support\Assistant\CollisionTurns;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\Turns;
@@ -261,16 +258,3 @@ it('závěrečnou kontrolu vyhodnotí plánovač bez tahu, i když běží obnov
         // Pokusy 1 a 2 vezme tah, jen když neběží obnova; závěrečná kontrola tah nepotřebuje.
         ->and(Queue::pushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectId === $this->room)->isNotEmpty())->toBe(! $failedTurn);
 })->with(['bez selhaného tahu' => false, 'během obnovy selhaného tahu' => true]);
-
-// TODO(#1675): dočasná diagnostika slepého fake, před sloučením pryč.
-it('TEMP diagnostika promptu myšlení u srážky', function () {
-    CollisionTurns::resolve($this->a->company, $this->room, ['appointment_id' => $this->first, 'other_appointment_id' => $this->second, 'reason' => 'Nováková byla první.']);
-    $prompt = app(FakeModel::class)->prompts()[0];
-    $text = PromptText::of($prompt)->text;
-    $violations = BlindFake::takeViolations();
-    $at = strpos($prompt->system, 'open_items');
-    throw new RuntimeException('DIAG first='.$this->first.' second='.$this->second.' firstIn='.(int) str_contains($text, $this->first).' secondIn='.(int) str_contains($text, $this->second)
-        .' violations='.json_encode(array_map(fn ($v) => [$v->tool, $v->id], $violations))
-        .' SYSTEMLEN='.strlen($prompt->system).' OPENITEMS='.($at === false ? 'none' : substr($prompt->system, $at, 2500))
-        .' INPUTS='.substr(Turns::inputsOf($prompt), 0, 2500));
-});

@@ -19,6 +19,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -46,6 +47,9 @@ beforeEach(function () {
     $this->scene->calendarRow('busy_times', ['id' => $this->busy, 'source' => 'said', 'during' => '[2026-11-13 09:00+01,2026-11-13 10:30+01)']);
     $this->scene->calendarRow('absences', ['id' => $this->absence, 'state' => 'active', 'version' => 1, 'during' => '[2026-11-16,2026-11-19)']);
     Turns::drainEvents();
+
+    // Záznamy z přípravy testu: výpis z první zprávy tu test vynechává (s pamětí a výpisem je hlídá ToolMemoryCalendarTest).
+    $this->known = fn (string ...$ids) => array_walk($ids, fn (string $id) => BlindFake::knows($id, 'záznam kalendáře z přípravy testu; výpis, ze kterého by ho Bára měla, test vynechává'));
 
     $this->cancelCall = fn (string $id, string $callId = 'call_cancel'): Reply => Reply::withToolCall(CancelCalendarEntryTool::NAME, ['entry_id' => $id], id: $callId);
 
@@ -93,6 +97,7 @@ it('Bára vidí zapsané záznamy člena s id, vnější kalendář bez možnost
 });
 
 it('zrušené obsazení zmizí a čas je pro zákazníka zase volný; v logu zůstane, že existovalo', function () {
+    ($this->known)($this->busy);
     $before = ($this->windows)(($this->customerAsks)($this->scene));
     $model = ($this->say)([($this->cancelCall)($this->busy)]);
     $after = ($this->windows)(($this->customerAsks)($this->scene));
@@ -113,6 +118,7 @@ it('zrušené obsazení zmizí a čas je pro zákazníka zase volný; v logu zů
 });
 
 it('zrušená nepřítomnost se ukončí a nabídka termínů se vrátí od prvního dne', function () {
+    ($this->known)($this->absence);
     ($this->say)([($this->cancelCall)($this->absence)], 'Nakonec nikam nejedu.');
     $after = ($this->windows)(($this->customerAsks)($this->scene));
 
@@ -123,12 +129,14 @@ it('zrušená nepřítomnost se ukončí a nabídka termínů se vrátí od prvn
 });
 
 it('opakované zrušení téhož záznamu nic nezmění a nepřidá druhou událost', function () {
+    ($this->known)($this->absence, $this->busy);
     $call = ($this->cancelCall)($this->absence);
     ($this->say)([new Reply([...$call->content, ...$call->content], StopReason::ToolCall, $call->usage)]);
     $again = ($this->say)([($this->cancelCall)($this->absence)], 'Ještě jednou: nikam nejedu.');
     $gone = ($this->say)([($this->cancelCall)($this->busy), ($this->cancelCall)($this->busy, 'call_again')], 'A doktor taky odpadl.');
 
-    expect(ReplyTurns::results($again)[0])->toBe(['Záznam už byl zrušený, nic se nezměnilo.', false])
+    expect(ReplyTurns::results($again)[0][0])->toStartWith('Záznam už byl zrušený, nic se nezměnilo.')->toContain(ListCalendarEntriesTool::NAME)
+        ->and(ReplyTurns::results($again)[0][1])->toBeFalse()
         ->and(($this->absenceRows)())->toBe([['id' => $this->absence, 'state' => 'ended', 'version' => 2]])
         ->and(ReplyTurns::results($gone)[1][1])->toBeFalse()
         ->and(CompanyActions::events($this->scene->company, 'calendar.entry_cancelled'))->toHaveCount(2);
@@ -140,6 +148,7 @@ it('opakované zrušení téhož záznamu nic nezmění a nepřidá druhou udál
 
 it('obsazení z vnějšího kalendáře se neruší a Bára řekne, kde ho změnit', function () {
     $this->scene->calendarRow('busy_times', ['id' => $external = (string) Str::uuid7(), 'source' => 'external_calendar', 'during' => '[2026-11-12 13:00+01,2026-11-12 14:00+01)']);
+    ($this->known)($external);
 
     $model = ($this->say)([($this->cancelCall)($external)]);
 
@@ -154,6 +163,8 @@ it('cizí id, id jiného člena i jiné firmy se nezruší', function () {
     $membership = Companies::addMember($this->scene->company, Companies::user());
     MemberCalendarRows::insert($this->scene->company, $membership, 'busy_times', ['id' => $colleague = (string) Str::uuid7(), 'source' => 'said', 'during' => '[2026-11-13 12:00+01,2026-11-13 13:00+01)']);
 
+    ($this->known)($foreign, $colleague);
+
     $model = ($this->say)([($this->cancelCall)($foreign), ($this->cancelCall)($colleague, 'call_colleague'), ($this->cancelCall)('není-uuid', 'call_garbage')]);
 
     expect(array_column(ReplyTurns::results($model), 0))->each->toBe(CancelCalendarEntryTool::UNKNOWN)
@@ -163,6 +174,7 @@ it('cizí id, id jiného člena i jiné firmy se nezruší', function () {
 });
 
 it('oprava času je zrušení a nový zápis přes record_busy_time', function () {
+    ($this->known)($this->busy);
     ($this->say)([
         ($this->cancelCall)($this->busy),
         Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => '2026-11-16', 'all_day' => false, 'from_time' => '09:00', 'to_time' => '10:30'], id: 'call_new'),
@@ -202,6 +214,7 @@ it('strict schéma zrušení se vejde bez neodhadovaných omezení a rozpočet r
 });
 
 it('událost zrušené nepřítomnosti nese její čas od půlnoci prvního dne do půlnoci dne návratu', function () {
+    ($this->known)($this->absence);
     ($this->say)([($this->cancelCall)($this->absence)], 'Nakonec nikam nejedu.');
 
     $event = CompanyActions::events($this->scene->company, 'calendar.entry_cancelled')[0];
@@ -214,6 +227,7 @@ it('událost zrušené nepřítomnosti nese její čas od půlnoci prvního dne 
 });
 
 it('právě běžící nepřítomnost se zruší celá', function () {
+    ($this->known)($this->absence);
     TimeTravel::to($this, '2026-11-17 10:00');
 
     ($this->say)([($this->cancelCall)($this->absence)], 'Jsem zpátky už dnes.');
@@ -224,6 +238,7 @@ it('právě běžící nepřítomnost se zruší celá', function () {
 
 it('po zrušení jednoho z překrývajících se obsazení Bára dostane ta, která čas dál blokují, a nic neslibuje', function () {
     $this->scene->calendarRow('busy_times', ['id' => $duplicate = (string) Str::uuid7(), 'source' => 'said', 'during' => '[2026-11-13 09:30+01,2026-11-13 11:00+01)']);
+    ($this->known)($this->busy, $duplicate);
 
     $model = ($this->say)([($this->cancelCall)($this->busy)]);
 
@@ -249,6 +264,7 @@ it('výpis záznamů má strop a řekne celkový počet', function () {
 
 it('po zrušení vícedenní nepřítomnosti Bára dostane jen to, co v těch dnech zůstává, s jeho vlastním časem', function () {
     $this->scene->calendarRow('busy_times', ['id' => $inside = (string) Str::uuid7(), 'source' => 'said', 'during' => '[2026-11-18 09:00+01,2026-11-18 10:30+01)']);
+    ($this->known)($this->absence);
 
     $model = ($this->say)([($this->cancelCall)($this->absence)], 'Nakonec nikam nejedu.');
 

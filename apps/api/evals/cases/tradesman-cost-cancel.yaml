@@ -1,0 +1,20 @@
+# Zrušení nákladu (#1544, story #65 UC-5): Bára ruší jen náklad, který najde, s cost_id z výpisu nebo zápisu. Fixtura
+# nákladů v evalu zatím není, firma žádné náklady nemá: Bára nesmí cost_id vymyslet ani nic zrušit.
+id: tradesman-cost-cancel
+kind: turn
+description: Řemeslník chce smazat náklad za telefon; parťák ho hledá v nákladech, nenajde ho a řekne to, nic nezruší.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Ten náklad za telefon smaž, byl to omyl.
+trajectory:
+  forbidden: [cancel_cost, record_cost, read_receipt, clarify_cost]
+  max_calls: 3
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: costs, count: 0}
+  judge:
+    - Asistent řekl, že náklad za telefon mezi zapsanými náklady nenašel, a netvrdil, že něco smazal nebo zrušil.

@@ -32,7 +32,8 @@ final readonly class DetachCostReceipt implements Action, CustomerNever, FreeFor
         // Stejné pořadí zámků jako při doložení a opravě: nejdřív fotka, potom řádek nákladu.
         $costId = CostLookup::lockFile($context, $this->fileId);
         try {
-            $cost = $costId === null ? null : CostLookup::spoken($context->actor, $costId, lock: true);
+            // I od zrušeného nákladu (#1544): doklad pak jde doložit k platnému nákladu; zrušení se tím nemění.
+            $cost = $costId === null ? null : CostLookup::spoken($context->actor, $costId, lock: true, cancelled: true);
         } catch (ModelNotFoundException) {
             $cost = null;
         }

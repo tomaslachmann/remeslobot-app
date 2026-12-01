@@ -379,7 +379,7 @@ it('„Ne“ na volné dohodě kód nezastaví, odmítnutí je ve složce měsí
 
     $rows = Dossiers::of($this->scene->company, CueSubject::COMPANY, $this->scene->company->id)['observations'][DeclinedOffers::NAME] ?? [];
 
-    expect(learningOffer($this->scene, learningInput($this->scene)))->toBe([LearningOffer::ASKED, false])
+    expect(learningOffer($this->scene, learningInput($this->scene, ['evidence' => learningDeclineEvidence($this->scene)])))->toBe([LearningOffer::ASKED, false])
         ->and($rows)->toHaveCount(1)
         ->and($rows[0])->toMatchArray(['ref' => $ref, 'change' => LEARNED_CHANGE, 'rule_kind' => 'free', 'scopes' => ['company', 'person'], 'result' => 'declined']);
 

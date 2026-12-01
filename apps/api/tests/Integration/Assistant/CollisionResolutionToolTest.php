@@ -3,6 +3,7 @@
 use App\Domain\Actions\Outcome;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Appointments\Booking\CollisionGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Subjects\TurnInput;
@@ -18,6 +19,7 @@ use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CollisionTurns;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -75,6 +77,17 @@ function collisionOtherTime(array $parts): array
     return array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, Timezone::fromName(Appointments::TIMEZONE)), $parts);
 }
 
+/**
+ * Nabídka řemeslníka, kterou si druhý zákazník podrží odkazem, srážkou není ({@see CollisionGuard::collision()}), takže ji
+ * složka v `collides_with` nenese; v provozu tu srážku zapíše podržení parťáka s povolením oblasti. Test hlídá kroky karty.
+ */
+function collisionOfferWinner(Appointments $scene, string $offer): void
+{
+    if ($scene->load($offer)->state === AppointmentState::AwaitingCustomer) {
+        BlindFake::knows($offer, 'příprava: druhý zákazník podrží čas odkazem a srážku s nabídkou to nezapíše, složka ji nejmenuje; test hlídá kroky karty, ne složku');
+    }
+}
+
 /** @return list<string> začátky částí termínu */
 function collisionStarts(Appointments $scene, string $id): array
 {
@@ -115,6 +128,7 @@ it('rozhodnuté větve D7: kroky karty, věta a stav obou termínů po accept', 
     $first = $winner($this->a, $this->contested);
     $second = $loser($this->b, $this->contested);
     $offer = $other === null ? null : [Appointments::slot($other)];
+    collisionOfferWinner($this->a, $first);
 
     CollisionTurns::resolve($this->a->company, $this->roomB, [
         'appointment_id' => $first, 'other_appointment_id' => $second, 'reason' => 'Nováková byla první.',
@@ -181,6 +195,7 @@ it('vítěz je nabídka a třetí podržení zůstává: věta třetího nejmenu
     $first = $this->a->held($this->a->tradesman(), $this->contested);
     $second = $this->b->held($this->b->customer(), $this->contested);
     $third = $c->held($c->customer(), $this->contested);
+    collisionOfferWinner($this->a, $first);
 
     CollisionTurns::resolve($this->a->company, $this->roomB, ['appointment_id' => $first, 'other_appointment_id' => $second, 'reason' => 'Nováková má nabídku.']);
     [$card] = CollisionTurns::cards($this->a->company);

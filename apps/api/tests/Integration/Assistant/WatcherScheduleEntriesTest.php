@@ -4,12 +4,20 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\Tool;
+use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Releases\ApologyTwoSlotsTemplate;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\CancelsCalendarEntries;
+use App\Domain\Assistant\Tools\ConditionalOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Events\EventConsumers;
@@ -38,6 +46,7 @@ use Tests\Support\Risk\GrantedAreas;
  * | Situace | Výsledek |
  * |---|---|
  * | rozvrh v tahu řemeslníka a Hlídače | záznamy s `cancellable` / záznamy bez `cancellable` |
+ * | nástroj se schopností zrušit se tahu nenabízí / nabízí (podmíněná nabídka) | bez `cancellable` / s ním |
  * | omluva zákazníkovi po rozvrhu se záznamy, záznam jako tvrzení šablony | tvrzení odmítnuto; omluva o obsazení ani nepřítomnosti nic neříká |
  * | vlastní text zákazníkovi po rozvrhu se záznamy | kontrola záznamy jako oporu nedostane, text bez opory neodejde |
  *
@@ -96,6 +105,62 @@ it('schopnost zrušit: řemeslník dostane záznamy s cancellable, Hlídač bez 
     'řemeslník' => [AssistantMode::Tradesman, true, [true, true]],
     'Hlídač' => [AssistantMode::Watcher, false, [null, null]],
 ]);
+
+it('podmíněná nabídka: nástroj se schopností zrušit, který se tahu nenabízí, cancellable nedá', function (bool $offered) {
+    $tool = new class implements CancelsCalendarEntries, ConditionalOffer
+    {
+        public static bool $offered = false;
+
+        public function name(): string
+        {
+            return 'test_calendar_canceller';
+        }
+
+        public function definition(): Tool
+        {
+            return new Tool($this->name(), 'Testovací zrušení záznamu.', '{"type":"object","properties":{}}');
+        }
+
+        public function riskType(): string
+        {
+            return self::class;
+        }
+
+        public function person(ToolCall $call, AssistantTurn $turn): ?string
+        {
+            return null;
+        }
+
+        public function defer(ToolCall $call, ToolRun $run): null
+        {
+            return null;
+        }
+
+        public function modes(): array
+        {
+            return [AssistantMode::Watcher];
+        }
+
+        public function offered(AssistantTurn $turn): bool
+        {
+            return self::$offered;
+        }
+
+        public function run(ToolCall $call, ToolRun $run): ToolOutcome
+        {
+            return ToolOutcome::error('Jen test.');
+        }
+    };
+    $tool::$offered = $offered;
+    app()->instance('test.calendar_canceller', $tool);
+    app()->tag(['test.calendar_canceller'], AssistantServiceProvider::TOOLS);
+    app()->forgetInstance(TurnTools::class);
+
+    $body = directWeek(RecordTools::run($this->scene, AssistantMode::Watcher, Actor::assistant($this->scene->company->id)));
+
+    expect(array_column($body['entries'], 'id'))->toBe([$this->busy, $this->absence])
+        ->and(array_map(fn (array $entry) => array_key_exists('cancellable', $entry), $body['entries']))->toBe([$offered, $offered]);
+})->with(['nabízí se' => [true], 'nenabízí se' => [false]]);
 
 it('omluva zákazníkovi po rozvrhu se záznamy: záznam jako tvrzení odmítnut, omluva o obsazení ani nepřítomnosti nic neříká', function () {
     $scene = $this->scene;

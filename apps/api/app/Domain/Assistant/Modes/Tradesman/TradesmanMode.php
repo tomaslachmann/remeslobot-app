@@ -30,6 +30,7 @@ use App\Domain\Conversation\Stream\ConversationStream;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
+use Carbon\CarbonImmutable;
 use Closure;
 
 /**
@@ -110,6 +111,12 @@ final readonly class TradesmanMode implements RemembersToolResults
     public function toolMemory(): ToolMemoryPolicy
     {
         return new ToolMemoryPolicy(turns: 6, maxAgeHours: 72, totalChars: 8000, resultChars: 3000);
+    }
+
+    /** Rozhovor řemeslníka patří pořád jemu (#1662). */
+    public function toolMemorySince(AssistantTurn $turn): ?CarbonImmutable
+    {
+        return null;
     }
 
     public function instructions(): string

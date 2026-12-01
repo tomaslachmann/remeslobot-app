@@ -11,6 +11,7 @@ use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\ToolMemory\ToolRecord;
 use App\Domain\Assistant\Tools\ListCalendarEntries\ListCalendarEntriesTool;
 use App\Domain\Company\Company;
+use App\Domain\Rooms\ReceivedMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
@@ -18,9 +19,10 @@ use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Rooms;
 
 /**
- * Paměť nástrojů v testech (#1660): tah řemeslníka, čtení uložených záznamů, odvozený fake (id z bloku v promptu)
+ * Paměť nástrojů v testech (#1660, #1662): tah řemeslníka a zákazníka, čtení uložených záznamů, odvozený fake (id z bloku v promptu)
  * a dřívější tahy jiného druhu založené přímo v databázi (jiný režim, tah z podnětu, nový pokus o zprávu).
  */
 final class ToolMemories
@@ -85,18 +87,46 @@ final class ToolMemories
     }
 
     /**
+     * Zákazník z čísla `$phone` napíše SMS `$said` a proběhne tah zákazníka nad jeho místností, ve kterém model odpoví
+     * `$replies`; bez odpovědi zákazníkovi tah skončí zálohou předání. Vrátí model tahu.
+     */
+    public static function customerSays(Company $company, string $phone, string $said, Reply|Closure ...$replies): FakeModel
+    {
+        return self::customerWrites($company, Rooms::sms($company, $phone, $said), ...$replies);
+    }
+
+    /** Tah zákazníka nad místností přijaté zprávy `$received` (i bez čísla), jako {@see customerSays()}. */
+    public static function customerWrites(Company $company, ReceivedMessage $received, Reply|Closure ...$replies): FakeModel
+    {
+        $room = (string) $received->roomId;
+        $model = FakeModel::swap([...$replies, Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
+        Turns::run($company, $room);
+        Turns::drainEvents();
+
+        return $model;
+    }
+
+    /**
      * Dřívější skončený tah ({@see Turns::finished()}) nad rozhovorem řemeslníka scény v režimu `$mode` s podnětem
      * `$trigger`, odpovědí na zprávu `$lastInputId` (výchozí je nová) a jedním záznamem paměti `$tool` → `$result`.
      * Čas tahu dá {@see Turns::startAt()} z {@see TimeTravel}. Vrátí id tahu.
      */
     public static function earlierTurn(Appointments $scene, AssistantMode $mode, string $trigger, ?string $lastInputId, string $tool, string $result): string
     {
-        $company = $scene->company->id;
-        $turn = Turns::finished($scene->company, $mode, $scene->workerId, ConversationTurnSubject::NAME, $trigger, $lastInputId);
-        CompanyContext::run($company, fn () => DB::connection(Connections::LOG)->table('assistant_tool_records')->insert([
-            'id' => (string) Str::uuid7(), 'company_id' => $company, 'turn_id' => $turn, 'subject_type' => ConversationTurnSubject::NAME,
-            'subject_id' => $scene->workerId, 'mode' => $mode->value, 'reply_seq' => 1, 'tool_index' => 0, 'tool_name' => $tool,
-            'input' => '{}', 'result' => $result, 'replay' => ToolRecord::REPLAY_FULL, 'created_at' => CarbonImmutable::now(),
+        return self::recordedTurn($scene->company, $mode, ConversationTurnSubject::NAME, $scene->workerId, null, $tool, $result, $trigger, $lastInputId);
+    }
+
+    /**
+     * Dřívější skončený tah v režimu `$mode` nad subjektem `$subjectType`/`$subjectId` s jedním záznamem paměti `$tool` →
+     * `$result` pod zákazníkem tahu `$scopePersonId`, zapsaný přímo v databázi. Čas tahu i záznamu dá {@see TimeTravel}.
+     */
+    public static function recordedTurn(Company $company, AssistantMode $mode, string $subjectType, string $subjectId, ?string $scopePersonId, string $tool, string $result, string $trigger = 'message', ?string $lastInputId = null): string
+    {
+        $turn = Turns::finished($company, $mode, $subjectId, $subjectType, $trigger, $lastInputId);
+        CompanyContext::run($company->id, fn () => DB::connection(Connections::LOG)->table('assistant_tool_records')->insert([
+            'id' => (string) Str::uuid7(), 'company_id' => $company->id, 'turn_id' => $turn, 'subject_type' => $subjectType,
+            'subject_id' => $subjectId, 'mode' => $mode->value, 'scope_person_id' => $scopePersonId, 'reply_seq' => 1, 'tool_index' => 0,
+            'tool_name' => $tool, 'input' => '{}', 'result' => $result, 'replay' => ToolRecord::REPLAY_FULL, 'created_at' => CarbonImmutable::now(),
         ]), Connections::LOG);
 
         return $turn;

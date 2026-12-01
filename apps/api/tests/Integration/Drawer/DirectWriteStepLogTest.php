@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
 use Tests\Support\ApiContract;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -88,6 +89,8 @@ it('zrušení obsazení i nepřítomnosti je každé jeden krok se zrušeným č
     $absence = (string) Str::uuid7();
     $this->scene->calendarRow('busy_times', ['id' => $busy, 'source' => 'said', 'during' => '[2026-11-13 09:00+01,2026-11-13 10:30+01)']);
     $this->scene->calendarRow('absences', ['id' => $absence, 'state' => 'active', 'version' => 1, 'during' => '[2026-11-16,2026-11-19)']);
+    BlindFake::knows($busy, 'záznam kalendáře z přípravy testu; výpis, ze kterého by ho Bára měla, test vynechává');
+    BlindFake::knows($absence, 'záznam kalendáře z přípravy testu; výpis, ze kterého by ho Bára měla, test vynechává');
 
     ($this->say)([($this->cancelCall)($busy)], 'Doktor odpadl.');
     ($this->say)([($this->cancelCall)($absence)], 'Nikam nejedu.');
@@ -144,10 +147,14 @@ it('zrušení už zrušeného záznamu ani neznámého id krok nepřidá', funct
     $this->scene->calendarRow('busy_times', ['id' => $busy, 'source' => 'said', 'during' => '[2026-11-13 09:00+01,2026-11-13 10:30+01)']);
     $this->scene->calendarRow('busy_times', ['id' => $external = (string) Str::uuid7(), 'source' => 'external_calendar', 'during' => '[2026-11-12 13:00+01,2026-11-12 14:00+01)']);
 
+    BlindFake::knows($busy, 'záznam kalendáře z přípravy testu; výpis, ze kterého by ho Bára měla, test vynechává');
+    BlindFake::knows($external, 'záznam kalendáře z přípravy testu; výpis, ze kterého by ho Bára měla, test vynechává');
+    BlindFake::knows($unknown = (string) Str::uuid7(), 'vymyšlené id schválně: test ověřuje, že neznámé id krok nepřidá');
+
     ($this->say)([($this->cancelCall)($busy)], 'Doktor odpadl.');
     ($this->say)([($this->cancelCall)($busy)], 'Doktor opravdu odpadl.');
     ($this->say)([($this->cancelCall)($external)], 'A ten z kalendáře taky.');
-    ($this->say)([($this->cancelCall)((string) Str::uuid7())], 'A tenhle.');
+    ($this->say)([($this->cancelCall)($unknown)], 'A tenhle.');
 
     expect(array_column(($this->rows)(), 'change'))->toBe(['busy_time_cancelled']);
 });

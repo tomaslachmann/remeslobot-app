@@ -3,7 +3,6 @@
     "tests/Integration/Assistant/AgreementClaimTest.php": "Fake posílá id mimo prompt (reply_customer). TODO(#1668) zákazník.",
     "tests/Integration/Assistant/AnswerSearchTest.php": "Fake posílá id mimo prompt (answer_search, get_record, list_records). TODO(#1667) lidé a šuplík.",
     "tests/Integration/Assistant/BriefingPatternOfferTest.php": "Fake posílá id mimo prompt (propose_rule). TODO(#1675)",
-    "tests/Integration/Assistant/CancelCalendarEntryToolTest.php": "Fake posílá id mimo prompt (cancel_calendar_entry). TODO(#1666) kalendář.",
     "tests/Integration/Assistant/CeilingFailClosedTest.php": "Fake posílá id mimo prompt (confirm_appointment). TODO(#1668) zákazník.",
     "tests/Integration/Assistant/CompanyBriefingTest.php": "Fake posílá id mimo prompt (send_customer_template, wake_subject). TODO(#1668) zákazník.",
     "tests/Integration/Assistant/ConfirmOfferedTimeTest.php": "Fake posílá id mimo prompt (reply_customer). TODO(#1668) zákazník.",
@@ -53,7 +52,6 @@
     "tests/Integration/Assistant/WatcherTemplateMessagesTest.php": "Fake posílá id mimo prompt (send_customer_template). TODO(#1668) zákazník.",
     "tests/Integration/Assistant/WatcherTemplateOffersTest.php": "Fake posílá id mimo prompt (send_customer_template). TODO(#1668) zákazník.",
     "tests/Integration/Assistant/WithdrawHeldTimeTest.php": "Fake posílá id mimo prompt (withdraw_held_time). TODO(#1668) zákazník.",
-    "tests/Integration/Drawer/DirectWriteStepLogTest.php": "Fake posílá id mimo prompt (cancel_calendar_entry). TODO(#1666) kalendář.",
     "tests/Integration/Drawer/MemoriesRecordKindTest.php": "Fake posílá id mimo prompt (get_record, list_records). TODO(#1667) lidé a šuplík.",
     "tests/Integration/Evals/SeedReferenceTest.php": "Fake posílá id mimo prompt (hold_appointment). TODO(#1668) zákazník."
 }

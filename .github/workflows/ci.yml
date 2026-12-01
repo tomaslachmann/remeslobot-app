@@ -115,7 +115,7 @@ jobs:
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.api != 'false') }}
     runs-on: runs-on=${{ github.run_id }}/runner=4cpu-linux-x64/family=m8a+r8a
     # Zaseknutý test nesmí blokovat runner do výchozích 6 h.
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       FILE_STORAGE_ROOT: /tmp/remeslobot-ci-files
     defaults:
@@ -146,6 +146,18 @@ jobs:
       - name: PHP 8.5 z balíčků
         run: |
           php -r 'foreach (["bcmath", "intl", "pdo_pgsql", "zip"] as $e) { if (! extension_loaded($e)) exit(1); } exit(PHP_VERSION_ID >= 80500 ? 0 : 1);' 2>/dev/null && exit 0
+          # 1. 12. 2026 trval krok i 10 minut: archive.ubuntu.com dávalo ~100 kB/s, security.ubuntu.com se na 3 minuty zasekl a apt stahoval
+          # i 8 MB překladů a metadata c-n-f, která instalace nepotřebuje. Proto regionální zrcadlo
+          # v AWS (stejné balíčky, podepsané stejným klíčem), bez překladů a s opakováním.
+          sudo tee /etc/apt/apt.conf.d/99-ci-fast >/dev/null <<'APT'
+          Acquire::Languages "none";
+          Acquire::IndexTargets::deb::CNF::DefaultEnabled "false";
+          Acquire::Retries "3";
+          Acquire::http::Timeout "20";
+          Acquire::https::Timeout "20";
+          APT
+          sudo sed -i -E 's#https?://(archive|security)\.ubuntu\.com#http://eu-central-1.ec2.archive.ubuntu.com#g' \
+            /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list 2>/dev/null || true
           for attempt in 1 2 3; do
             # Image RunsOn nemá add-apt-repository.
             sudo apt-get update && sudo apt-get install -y software-properties-common \

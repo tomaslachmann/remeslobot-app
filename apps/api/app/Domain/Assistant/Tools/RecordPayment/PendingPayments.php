@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\RecordPayment;
 
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
@@ -40,8 +41,10 @@ final class PendingPayments
             ->where('payload->command->type', RecordPaymentCommand::NAME)
             ->where('payload->command->input->document_id', $payment['document_id'])->get();
         $sameMessage = $pending->filter(fn (Proposal $proposal) => data_get($proposal->payload, 'command.input.message_id') === $payment['message_id']);
-        if ($sameMessage->contains(fn (Proposal $proposal) => data_get($proposal->payload, 'command.input.amount') === $payment['amount'])) {
-            return new ToolOutcome(ProposeDecision::PENDING);
+        $same = $sameMessage->first(fn (Proposal $proposal) => data_get($proposal->payload, 'command.input.amount') === $payment['amount']);
+        if ($same !== null) {
+            // Táž platba už čeká: výsledek nese text té karty, ne jiné (#1685).
+            return CardInResult::waiting(new ToolOutcome(ProposeDecision::PENDING), $same);
         }
         $earlier = $pending->first(fn (Proposal $proposal) => data_get($proposal->payload, 'command.input.message_id') !== $payment['message_id']);
         if ($earlier === null || $anotherInstalment) {

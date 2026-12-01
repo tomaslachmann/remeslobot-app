@@ -123,8 +123,10 @@ final readonly class Receipts
             }
             $spoken = CompanyContext::run($company, fn (): ?string => CostLookup::attachedTo($actor, $fileId)) !== null;
 
+            // `cost_id` při odpojení od zrušeného nákladu nic neurčuje (model tam dává platnou duplicitu, kam fotka patří):
+            // odpojí se od nákladu, u kterého je, a doložit jde až dalším voláním.
             return $spoken && $request->mode === ReceiptRequest::DETACH
-                ? [...$this->linked($actor, $company, $fileId, $linked, $request, $jobId), 'cancelled' => true]
+                ? [...$this->linked($actor, $company, $fileId, $linked, new ReceiptRequest($request->inputId, $request->previousInputId, mode: $request->mode), $jobId), 'cancelled' => true]
                 : ['status' => self::COST_CANCELLED, 'cost_id' => $linked, 'cost' => $this->cost($actor, $linked), ...($spoken ? [] : ['standalone' => true])];
         }
         if ($photo === null) {

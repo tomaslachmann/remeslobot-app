@@ -47,6 +47,7 @@ use Tests\Support\CompanyActions;
  * | náklad na vystavené faktuře | dnes nastat nemůže (vazba nákladu na doklad přijde v #1464) |
  * | už zrušený | beze změny |
  * | doklad u zrušeného nákladu z věty (zapsaný dvakrát) | doklad jde odpojit a doložit k platnému; nic jiného se nad zrušeným nemění |
+ * | odpojení od zrušeného s cost_id platné duplicity | doklad se odpojí, platný náklad se nemění |
  * | vrácení, Bára už cost_id nemá | řekne, že vrátit neumí, a nabídne nový zápis (trvalé vrácení s #1546/#1549) |
  */
 
@@ -257,6 +258,25 @@ it('doklad u zrušeného duplicitního nákladu jde odpojit a doložit k platné
         ])
         ->and(($this->cancelledAt)($cancelled))->toBeNull()
         ->and(($this->spent)())->toBe(246900);
+});
+
+it('odpojení od zrušeného nákladu s cost_id platné duplicity doklad odpojí a platný náklad nechá být', function () {
+    $cancelled = $this->turns->spoken(123450, 'materiál z Hornbachu');
+    $valid = $this->turns->spoken(123450, 'materiál z Hornbachu');
+    $file = $this->turns->png('duplicita-s-cost-id');
+    CompanyActions::run($this->scene->company, new AttachCostReceipt($cancelled, $file, 123450, 'CZK'), actor: $this->scene->tradesman());
+    ($this->direct)($cancelled);
+
+    $detached = $this->turns->read($file, input: ['cost_id' => $valid, 'mode' => 'detach'], said: 'Ta účtenka patří k tomu druhému.');
+
+    expect(ReceiptTurns::result($detached))->toStartWith('Fotka je odpojená od nákladu (cost_id '.$cancelled.')')
+        ->and($this->turns->costs())->toBe([
+            ['file_id' => null, 'job_id' => $this->scene->jobId, 'total' => 123450, 'origin' => 'spoken'],
+            ['file_id' => null, 'job_id' => $this->scene->jobId, 'total' => 123450, 'origin' => 'spoken'],
+        ])
+        ->and(($this->cancelledAt)($cancelled))->not->toBeNull()
+        ->and(($this->cancelledAt)($valid))->toBeNull()
+        ->and($this->turns->events('attached'))->toHaveCount(1);
 });
 
 it('vrácení s cost_id, které nesedí: pravdivá věta bez slepé cesty do výpisu a nabídka nového zápisu', function () {

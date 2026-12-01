@@ -32,7 +32,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * ({@see SetMemberWorkingHoursCommand}); od té chvíle Bára zákazníkům nabízí volné časy.
  *
  * Základem změny je týden z kalendáře, a čeká-li už karta téhož příkazu nad stejnou verzí, její týden: druhá věta („v sobotu jen
- * dopoledne“) tak starou kartu nahradí kartou, která nese obě změny. Třída nástroje je zápis bez dopadu ven
+ * dopoledne“) tak starou kartu nahradí kartou, která nese obě změny, i když model pošle jen opravený den. Je to pojistka kódu:
+ * model smí poslat celý týden ze svého dřívějšího volání (paměť nástrojů, #1492) a výsledek je týž. Třída nástroje je zápis bez dopadu ven
  * (`RaiseProposal`), zakládá jen kartu. Jen v režimu řemeslník; zákazník operaci nemá.
  */
 final readonly class ProposeWorkingHoursTool implements TurnTool
@@ -53,8 +54,9 @@ final readonly class ProposeWorkingHoursTool implements TurnTool
 
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Navrhne řemeslníkovi stálou týdenní pracovní dobu, kterou řekl: dny v týdnu a od–do. Podle ní pak nabízíš zákazníkům volné časy. '
-        .'Jednorázové obsazení nebo dovolená to není (record_busy_time, record_absence). Pošli jen dny, které řemeslník jmenoval, den po dni (ISO 1 pondělí až 7 neděle); '
-        .'dny, které nejmenoval, systém spojí s dnešním týdnem a na kartě je celý výsledný týden. Den, o kterém řekl, že nepracuje, pošli s prázdným seznamem ranges. '
+        .'Jednorázové obsazení nebo dovolená to není (record_busy_time, record_absence). Pošli dny, které se mění, den po dni (ISO 1 pondělí až 7 neděle); '
+        .'dny, které nepošleš, se vezmou z dnešní pracovní doby a na kartě je celý výsledný týden. Opravuje-li řemeslník návrh, který čeká na kartě, pošli celý týden z něj i s opravou. '
+        .'Den, o kterém řekl, že nepracuje, pošli s prázdným seznamem ranges. '
         .'Den s polední pauzou má dva úseky. Nic si nedomýšlej: když řemeslník neřekl dny, začátek nebo konec, nejdřív se zeptej a nic nenavrhuj ani nezapisuj. '
         .'scope je company, pokud řemeslník nic jiného neřekl: „pracuju“ znamená pracovní dobu firmy. Jen me, když výslovně řekne, že doba platí jen pro něj a firma má jinou; firma musí mít pracovní dobu už nastavenou. '
         .'Zapíše se až po jeho souhlasu na kartě, tak mu řekni, že ji má ke schválení.';

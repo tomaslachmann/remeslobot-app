@@ -9,10 +9,10 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ListCalendarEntries\ScheduleEntries;
+use App\Domain\Assistant\Tools\ReadsCalendarEntries;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Conversation\Blocks\ScheduleMonth\ScheduleMonthBlock;
 use App\Support\Time\LocalDate;
 use InvalidArgumentException;
@@ -22,7 +22,7 @@ use InvalidArgumentException;
  * kalendářním měsíci jako blok měsíce. Kalendář je vždy uživatele, za kterého parťák jedná. Jen v rozhovoru s
  * řemeslníkem; třída rizika je čtení.
  */
-final readonly class MonthScheduleTool implements Free, TurnTool
+final readonly class MonthScheduleTool implements Free, ReadsCalendarEntries
 {
     public const string NAME = 'get_month_schedule';
 

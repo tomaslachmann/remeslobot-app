@@ -10,6 +10,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\CancelsCalendarEntries;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ListCalendarEntries\ListCalendarEntriesTool;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
@@ -17,7 +18,6 @@ use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\Actions\CancelCalendarEntry;
 use App\Domain\Calendar\Entries\CalendarEntryKind;
 use App\Support\Time\TimeRange;
@@ -30,7 +30,7 @@ use Illuminate\Support\Str;
  * {@see ListCalendarEntriesTool} nebo z výsledku zápisu (paměť nástrojů, #1666), nástroj nic nehádá a id vždy ověří
  * v databázi. Oprava času je zrušení a nový zápis přes `record_busy_time` nebo `record_absence`, žádná třetí cesta. Zapisuje se rovnou bez karty (rozhodnutí orchestrátora, ne zakladatele).
  */
-final readonly class CancelCalendarEntryTool implements TurnTool
+final readonly class CancelCalendarEntryTool implements CancelsCalendarEntries
 {
     public const string NAME = 'cancel_calendar_entry';
 

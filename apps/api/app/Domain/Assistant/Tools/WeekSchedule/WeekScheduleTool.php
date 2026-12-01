@@ -10,10 +10,10 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InputDays;
 use App\Domain\Assistant\Tools\ListCalendarEntries\ScheduleEntries;
+use App\Domain\Assistant\Tools\ReadsCalendarEntries;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Conversation\Blocks\ScheduleWeek\ScheduleWeekBlock;
 use App\Support\Time\LocalDate;
 
@@ -23,7 +23,7 @@ use App\Support\Time\LocalDate;
  * v myšlení zastupovaného člena ({@see TradesmanCalendar::member()}, #1171). V rozhovoru s řemeslníkem
  * a v myšlení (Hlídač blok nikomu nepředá, `WatcherMode::handOver()`); třída rizika je čtení.
  */
-final readonly class WeekScheduleTool implements Free, TurnTool
+final readonly class WeekScheduleTool implements Free, ReadsCalendarEntries
 {
     public const string NAME = 'get_week_schedule';
 

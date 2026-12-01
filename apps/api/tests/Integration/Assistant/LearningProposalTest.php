@@ -263,7 +263,14 @@ it('tón z oprav: platný tón firmy Bára nejdřív uvidí; se supersedes ho ka
         ->and($error)->toBeFalse()
         ->and(learningCards($this->scene->company))->toBe([]);
 
-    expect(learningOffer($this->scene, fn (Prompt $prompt) => [...$input, 'supersedes' => Rules::listed(ToolMemories::remembered($prompt, ProposeRuleTool::NAME)['result'])[0]]))->toBe([LearningOffer::ASKED, false])
+    // Důkaz i id platného tónu má Bára v další zprávě z dřívějšího volání v paměti nástrojů (vstup a výpis).
+    $again = function (Prompt $prompt) use ($input): array {
+        $earlier = ToolMemories::remembered($prompt, ProposeRuleTool::NAME);
+
+        return [...$input, 'evidence' => $earlier['input']['evidence'], 'supersedes' => Rules::listed($earlier['result'])[0]];
+    };
+
+    expect(learningOffer($this->scene, $again))->toBe([LearningOffer::ASKED, false])
         ->and(learningCards($this->scene->company)[0]['payload'])->toMatchArray(['replaces' => ['rule_id' => $old, 'sentence' => 'Zákazníkům tykej.']]);
     learningAnswer($this->scene, ['option' => 'company']);
 

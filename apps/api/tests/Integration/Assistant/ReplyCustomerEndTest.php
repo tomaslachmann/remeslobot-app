@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\LookupTool;
 use Tests\Support\Assistant\RecordingDecision;
@@ -423,8 +424,9 @@ it('odmítnutá volání pokus nespotřebují: po dvou odpovědích v jedné odp
 it('chyba jiného nástroje pokus na odpověď nespotřebuje: po nálezu má Bára ještě další pokus', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
+    BlindFake::knows($gone = (string) Str::uuid7(), 'test chyby: otázka, která neexistuje; fake ji posílá schválně, aby nástroj selhal');
     $model = FakeModel::swap([
-        Reply::withToolCall(AskTradesmanTool::NAME, ['waiting_for' => (string) Str::uuid7()], id: 'call_gone'),
+        Reply::withToolCall(AskTradesmanTool::NAME, ['waiting_for' => $gone], id: 'call_gone'),
         ReplyTurns::call('Přijedeme zítra.', [], 'call_first'), ReplyTurns::checkFinds('Přijedeme zítra'),
         ReplyTurns::call('Kde to je?', [], 'call_second'), ReplyTurns::checkPasses(),
     ]);

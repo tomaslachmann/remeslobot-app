@@ -3,6 +3,7 @@
 use App\Domain\Actions\Outcome;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Appointments\Booking\CollisionGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Subjects\TurnInput;
@@ -18,6 +19,7 @@ use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CollisionTurns;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -75,6 +77,16 @@ function collisionOtherTime(array $parts): array
     return array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, Timezone::fromName(Appointments::TIMEZONE)), $parts);
 }
 
+/**
+ * Nabídka řemeslníka, kterou si druhý zákazník podrží odkazem, srážkou není ({@see CollisionGuard::collision()}), takže ji
+ * složka v `collides_with` nenese; v provozu tu srážku zapíše podržení parťáka s povolením oblasti. Test hlídá kroky karty.
+ */
+function collisionOfferWinner(Appointments $scene, string $offer): void
+{
+    expect($scene->load($offer)->state)->toBe(AppointmentState::AwaitingCustomer);
+    BlindFake::knows($offer, 'příprava: druhý zákazník podrží čas odkazem a srážku s nabídkou to nezapíše, složka ji nejmenuje; test hlídá kroky karty, ne složku');
+}
+
 /** @return list<string> začátky částí termínu */
 function collisionStarts(Appointments $scene, string $id): array
 {
@@ -111,10 +123,13 @@ it('dvě podržení práce a druhému jiný čas: karta nejdřív nabídne B ob�
         ->and(collisionStarts($this->b, $second))->toBe(array_map(fn (TimeRange $part) => $part->start->toIso8601ZuluString(), $offer));
 });
 
-it('rozhodnuté větve D7: kroky karty, věta a stav obou termínů po accept', function (Closure $winner, Closure $loser, ?string $other, array $steps, AppointmentState $winnerAfter, AppointmentState $loserAfter) {
+it('rozhodnuté větve D7: kroky karty, věta a stav obou termínů po accept', function (Closure $winner, Closure $loser, ?string $other, array $steps, AppointmentState $winnerAfter, AppointmentState $loserAfter, bool $offerWins) {
     $first = $winner($this->a, $this->contested);
     $second = $loser($this->b, $this->contested);
     $offer = $other === null ? null : [Appointments::slot($other)];
+    if ($offerWins) {
+        collisionOfferWinner($this->a, $first);
+    }
 
     CollisionTurns::resolve($this->a->company, $this->roomB, [
         'appointment_id' => $first, 'other_appointment_id' => $second, 'reason' => 'Nováková byla první.',
@@ -137,23 +152,23 @@ it('rozhodnuté větve D7: kroky karty, věta a stav obou termínů po accept', 
 })->with([
     'dvě podržení bez jiného času' => [
         fn (Appointments $s, TimeRange $at) => $s->held($s->customer(), $at), fn (Appointments $s, TimeRange $at) => $s->held($s->customer(), $at), null,
-        ['confirm_appointment'], AppointmentState::Agreed, AppointmentState::Released,
+        ['confirm_appointment'], AppointmentState::Agreed, AppointmentState::Released, false,
     ],
     'nabídka porazí podržení' => [
         fn (Appointments $s, TimeRange $at) => $s->held($s->tradesman(), $at), fn (Appointments $s, TimeRange $at) => $s->held($s->customer(), $at), null,
-        ['release_lost_collision'], AppointmentState::AwaitingCustomer, AppointmentState::Released,
+        ['release_lost_collision'], AppointmentState::AwaitingCustomer, AppointmentState::Released, true,
     ],
     'nabídka vyhraje a podržení dostane jiný čas' => [
         fn (Appointments $s, TimeRange $at) => $s->held($s->tradesman(), $at), fn (Appointments $s, TimeRange $at) => $s->held($s->customer(), $at), '2026-11-13 10:00',
-        ['propose_appointment_time'], AppointmentState::AwaitingCustomer, AppointmentState::AwaitingCustomer,
+        ['propose_appointment_time'], AppointmentState::AwaitingCustomer, AppointmentState::AwaitingCustomer, true,
     ],
     'podržení porazí nabídku' => [
         fn (Appointments $s, TimeRange $at) => $s->held($s->customer(), $at), fn (Appointments $s, TimeRange $at) => $s->held($s->tradesman(), $at), null,
-        ['confirm_appointment', 'release_appointment'], AppointmentState::Agreed, AppointmentState::Released,
+        ['confirm_appointment', 'release_appointment'], AppointmentState::Agreed, AppointmentState::Released, false,
     ],
     'přesun nabídky na jiný čas' => [
         fn (Appointments $s, TimeRange $at) => $s->held($s->customer(), $at), fn (Appointments $s, TimeRange $at) => $s->held($s->tradesman(), $at), '2026-11-13 10:00',
-        ['propose_appointment_time', 'confirm_appointment'], AppointmentState::Agreed, AppointmentState::AwaitingCustomer,
+        ['propose_appointment_time', 'confirm_appointment'], AppointmentState::Agreed, AppointmentState::AwaitingCustomer, false,
     ],
 ]);
 
@@ -181,6 +196,7 @@ it('vítěz je nabídka a třetí podržení zůstává: věta třetího nejmenu
     $first = $this->a->held($this->a->tradesman(), $this->contested);
     $second = $this->b->held($this->b->customer(), $this->contested);
     $third = $c->held($c->customer(), $this->contested);
+    collisionOfferWinner($this->a, $first);
 
     CollisionTurns::resolve($this->a->company, $this->roomB, ['appointment_id' => $first, 'other_appointment_id' => $second, 'reason' => 'Nováková má nabídku.']);
     [$card] = CollisionTurns::cards($this->a->company);

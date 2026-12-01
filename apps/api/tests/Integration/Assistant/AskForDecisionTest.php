@@ -9,6 +9,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -67,6 +68,7 @@ it('nástroj nemluví o zákazníkovi a nemá odkazy na čekající otázky', fu
 it('odkaz na čekající otázku v tahu řemeslníka nic nenahradí: vznikne obyčejná otázka', function () {
     $scene = Appointments::scene();
     $id = '00000000-0000-4000-8000-000000000001';
+    BlindFake::knows($id, 'test posílá vymyšlený odkaz schválně: nástroj pole replaces a waiting_for nemá a má je ignorovat');
     TradesmanTurns::ask($scene, 'Kdy jsem byl u Novákové?', [
         Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Kterou myslíš?', 'replaces' => $id, 'waiting_for' => $id], id: 'call_ask'),
         Reply::withText('Dej vědět.'),

@@ -14,7 +14,6 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
 use App\Domain\Assistant\Tools\TurnTool;
-use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Calendar\Entries\CalendarEntryKind;
 use App\Domain\Company\Membership;
 use App\Support\Tenancy\CompanyContext;
@@ -35,27 +34,6 @@ final readonly class ListCalendarEntriesTool implements Free, TurnTool
 
     private const string DESCRIPTION = 'Obsazení a nepřítomnosti, které má řemeslník v kalendáři (zapsané větou i z vnějšího kalendáře), s id, ve dnech od–do (nejvýš 31 dní). '
         .'Id z dřívějšího výpisu nebo zápisu stačí ke zrušení, kvůli tomu výpis nevolej znovu; na otázku, co v kalendáři je, ho zavolej vždy znovu. Když z věty není jasné, který záznam řemeslník myslí, zeptej se. Termíny se zákazníky tu nejsou, ty ukazují nástroje kalendáře.';
-
-    /**
-     * Krátce do popisu nástrojů rozvrhu: co rozvrh nenese (společné pro den, týden i měsíc).
-     *
-     * TODO(#1692): dočasná věta, zmizí, až rozvrh ponese obsazení a nepřítomnosti sám.
-     */
-    public const string NOT_IN_SCHEDULE = 'Obsazení a nepřítomnosti řemeslníka v rozvrhu nejsou.';
-
-    /**
-     * Věta pro výsledek rozvrhu: obsazení a nepřítomnosti v něm nejsou a kde se čtou (#1666). Čtecí nástroj jmenuje jen
-     * tehdy, když ho režim tahu má k dispozici (Hlídač ho nemá), takže model nedostane odkaz na nástroj, který nezná.
-     * `forMode()` nezná podmíněnou nabídku nástrojů; dnes to nemá dopad.
-     *
-     * TODO(#1692): dočasná věta, zmizí, až rozvrh ponese obsazení a nepřítomnosti sám.
-     */
-    public static function notInScheduleNote(ToolRun $run): string
-    {
-        $reads = array_filter(app(TurnTools::class)->forMode($run->turn->mode), fn (TurnTool $tool) => $tool->name() === self::NAME) !== [];
-
-        return self::NOT_IN_SCHEDULE.($reads ? ' Čtou se přes '.self::NAME.' pro tytéž dny; co v kalendáři je, neříkej jen z rozvrhu ani ze staršího výpisu.' : '');
-    }
 
     public function name(): string
     {
@@ -99,11 +77,22 @@ final readonly class ListCalendarEntriesTool implements Free, TurnTool
             return ToolOutcome::error(TradesmanCalendar::NO_MEMBER);
         }
         // Model dostane nejvýš strop nejbližších záznamů a vždy celkový počet (stejný vzor jako u kolizí, #314).
-        $body = ['from' => (string) $input->from, 'to' => (string) $input->to, 'total' => count($entries), 'entries' => array_slice($entries, 0, self::MAX_LISTED)];
+        return SourcedResult::of(self::NAME, ['from' => (string) $input->from, 'to' => (string) $input->to, 'total' => count($entries), ...self::capped($entries)]);
+    }
 
-        return SourcedResult::of(self::NAME, count($entries) > self::MAX_LISTED
-            ? [...$body, 'note' => 'Záznamů je víc, než se vejde, vidíš prvních '.self::MAX_LISTED.' nejbližších. Zúž dny od–do, ať uvidíš zbytek.']
-            : $body);
+    /**
+     * Záznamy, které model dostane: nejvýš {@see self::MAX_LISTED} nejbližších a věta `note`, když se nevešly. Sdílí
+     * výpis a rozvrh ({@see ScheduleEntries}).
+     *
+     * @param  list<array<string, mixed>>  $entries  podle času
+     * @return array{entries: list<array<string, mixed>>, note?: string}
+     */
+    public static function capped(array $entries): array
+    {
+        return [
+            'entries' => array_slice($entries, 0, self::MAX_LISTED),
+            ...(count($entries) > self::MAX_LISTED ? ['note' => 'Záznamů je víc, než se vejde, vidíš prvních '.self::MAX_LISTED.' nejbližších. Zúž dny od–do, ať uvidíš zbytek.'] : []),
+        ];
     }
 
     /**

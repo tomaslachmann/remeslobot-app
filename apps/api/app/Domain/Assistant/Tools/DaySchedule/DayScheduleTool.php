@@ -9,7 +9,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InputDays;
-use App\Domain\Assistant\Tools\ListCalendarEntries\ListCalendarEntriesTool;
+use App\Domain\Assistant\Tools\ListCalendarEntries\ScheduleEntries;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
@@ -32,7 +32,7 @@ final readonly class DayScheduleTool implements Free, TurnTool
 
     private const string DESCRIPTION = 'Termíny řemeslníka v jednom dni (zítra, ve čtvrtek…): čas, zákazník, zakázka, druh a jestli je domluvený. '
         .'Řemeslník je uvidí jako blok dne. '
-        .ListCalendarEntriesTool::NOT_IN_SCHEDULE;
+        .ScheduleEntries::DESCRIPTION;
 
     public function name(): string
     {
@@ -69,7 +69,7 @@ final readonly class DayScheduleTool implements Free, TurnTool
         $date = InputDays::date($call, 'date');
 
         return $date === null ? ToolOutcome::error(InputDays::INVALID_DATE)
-            : TradesmanCalendar::schedule($run, self::NAME, ScheduleDayBlock::NAME, $date, $date, ['date' => (string) $date], note: ListCalendarEntriesTool::notInScheduleNote($run), blockOnly: fn (string $member, Timezone $timezone): array => ['free' => self::free($run, $member, $date, $timezone)]);
+            : TradesmanCalendar::schedule($run, self::NAME, ScheduleDayBlock::NAME, $date, $date, ['date' => (string) $date], entries: ScheduleEntries::reader($run), blockOnly: fn (string $member, Timezone $timezone): array => ['free' => self::free($run, $member, $date, $timezone)]);
     }
 
     /**

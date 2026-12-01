@@ -182,6 +182,20 @@ final class ReplyTurns
         return [...$input['claims'], ...$input['facts']];
     }
 
+    /** Text výsledku posledního volání nástroje v promptu: odvozený fake z něj bere id, které model opravdu dostal. */
+    public static function lastResult(Prompt $prompt): string
+    {
+        foreach (array_reverse($prompt->messages) as $message) {
+            foreach (array_reverse($message->content) as $block) {
+                if ($block instanceof ToolResult) {
+                    return $block->content;
+                }
+            }
+        }
+
+        throw new LogicException('V promptu není výsledek nástroje.');
+    }
+
     /**
      * Výsledky volání nástrojů, jak je dostal model v posledním volání tahu (kontrolní volání je samostatné).
      *

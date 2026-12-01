@@ -3,11 +3,13 @@
 namespace App\Domain\Costs;
 
 use App\Domain\Ai\StartupCheck;
+use App\Domain\Costs\Events\CostCancelled;
 use App\Domain\Costs\Events\CostClarified;
 use App\Domain\Costs\Events\CostReceiptAmountCorrected;
 use App\Domain\Costs\Events\CostReceiptAttached;
 use App\Domain\Costs\Events\CostReceiptDetached;
 use App\Domain\Costs\Events\CostRecorded;
+use App\Domain\Costs\Events\CostRestored;
 use App\Domain\Costs\Receipts\ReceiptReader;
 use App\Domain\Costs\Receipts\ReceiptRetention;
 use App\Domain\Events\EventsServiceProvider;
@@ -23,7 +25,7 @@ final class CostsServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->tag([CostRecorded::class, CostClarified::class, CostReceiptAttached::class, CostReceiptAmountCorrected::class, CostReceiptDetached::class], EventsServiceProvider::TYPES);
+        $this->app->tag([CostRecorded::class, CostClarified::class, CostReceiptAttached::class, CostReceiptAmountCorrected::class, CostReceiptDetached::class, CostCancelled::class, CostRestored::class], EventsServiceProvider::TYPES);
         $this->app->tag([ReceiptReader::class], StartupCheck::TAG);
         $this->app->tag([ReceiptRetention::class], FilesServiceProvider::RETENTION_CLASSES);
     }

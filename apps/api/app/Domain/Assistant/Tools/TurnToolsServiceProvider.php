@@ -9,6 +9,7 @@ use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\BankAccounts\BankAccountsTool;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
+use App\Domain\Assistant\Tools\CancelCost\CancelCostTool;
 use App\Domain\Assistant\Tools\ClarifyCost\ClarifyCostTool;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
@@ -160,6 +161,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ReversePaymentTool::class,
             ReadReceiptTool::class,
             ClarifyCostTool::class,
+            CancelCostTool::class,
             ProposeCreditNoteTool::class,
             SearchBusinessRegisterTool::class,
             ProposeBillingDetailsTool::class,

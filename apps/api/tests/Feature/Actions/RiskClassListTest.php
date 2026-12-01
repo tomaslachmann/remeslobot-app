@@ -99,6 +99,8 @@ function approvedActionClasses(): array
         'App\Domain\Conversation\Actions\ReserveChangeSentence' => ['customer_never', 'free'],
         // Doložení nákladu z věty (#1461) používá stejnou hranici jako jeho zápis.
         'App\Domain\Costs\Actions\AttachCostReceipt' => $people,
+        // Zrušení chybně zapsaného nákladu (#1544, zakladatel 25. 11. 2026: „Sama na výslovný pokyn“): stav, ne smazání, hranice zápisu.
+        'App\Domain\Costs\Actions\CancelCost' => $people,
         // Upřesnění nákladu (#504 B2): stejně jako zápis, doplní jen nejasné údaje.
         'App\Domain\Costs\Actions\ClarifyCost' => $people,
         // Výslovná oprava částky z doložené účtenky (#1461) zachovává rozsah zápisu nákladů.
@@ -108,6 +110,8 @@ function approvedActionClasses(): array
         // Náklad (#504, rozhodnutí zakladatele 23. 11. 2026 v #505): interní zápis bez dopadu ven, jen za vlastníka;
         // co je nejasné, Bára se doptá. Zákazník náklady nezapisuje.
         'App\Domain\Costs\Actions\RecordCost' => $people,
+        // Obnovení zrušeného nákladu (#1544): vrací zrušení, stejná třída jako zrušení (jeden nástroj `cancel_cost`).
+        'App\Domain\Costs\Actions\RestoreCost' => $people,
         // Odkaz do portálu (#34): dává přístup k zakázce, parťák ho bez povolení jen navrhne a zákazník ho
         // nevydá ani neodvolá (ani přes text zprávy); zařazení schválil zakladatel 22. 11. 2026 (komentář v #34).
         'App\Domain\CustomerPortal\Actions\RevokePortalLink' => $settings,

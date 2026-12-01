@@ -87,7 +87,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Kalendář dne a týdne `get_day_schedule`, `get_week_schedule` má řemeslník a Hlídač (#1171, kalendář zastupovaného člena).
  * Jiné volné časy místo termínu, který nevyšel, `alternative_slots` má jen Hlídač (#231 část 4).
  * Zápis platby `record_payment` a její storno `reverse_payment` (#52) má jen řemeslník: platby spravuje vlastník, zákazník ani Hlídač ne.
- * Účtenku z fotky `read_receipt` a její upřesnění `clarify_cost` (#504) má jen řemeslník: fotku do rozhovoru posílá on.
+ * Účtenku z fotky `read_receipt` a její upřesnění `clarify_cost` (#504) má jen řemeslník: fotku do rozhovoru posílá on; zrušení a obnovení nákladu `cancel_cost` (#1544) taky.
  * Dobropis z věty řemeslníka navrhne `propose_credit_note` (#54) jen v režimu řemeslník.
  * Fakturu z věty řemeslníka navrhne kartou `propose_invoice` (#1506) jen v režimu řemeslník; zákazník doklady nezakládá.
  * Pracovní dobu z věty řemeslníka navrhne `propose_working_hours` (#1644), jen v režimu řemeslník.
@@ -97,6 +97,7 @@ const MODE_TOOLS = [
     'tradesman' => [
         'ask_for_decision',
         'cancel_calendar_entry',
+        'cancel_cost',
         'clarify_cost',
         'close_handoff',
         'draft_customer_message',

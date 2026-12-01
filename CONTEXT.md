@@ -513,8 +513,8 @@ _Kód_: Receipt
 _Avoid_: doklad, výdajový doklad, paragon
 
 **Náklad**:
-Peníze, které firma za něco dala: účtenka z fotky, nebo náklad, který řemeslník Báře řekl bez dokladu. Patří k zakázce, nebo k žádné, pak je to režie. Co Bára nepřečetla jistě, je k upřesnění a doptá se. Náklady vidí jen vlastník. Doklad řemeslníka to není a číslo z řady nemá.
-_Kód_: Cost (`costs`), CostOrigin, needs_clarification
+Peníze, které firma za něco dala: účtenka z fotky, nebo náklad, který řemeslník Báře řekl bez dokladu. Patří k zakázce, nebo k žádné, pak je to režie. Co Bára nepřečetla jistě, je k upřesnění a doptá se. Náklady vidí jen vlastník. Doklad řemeslníka to není a číslo z řady nemá. Chybně zapsaný náklad jde zrušit a zase obnovit; zrušený náklad se nepočítá ani nevypisuje, ale z evidence nezmizí a doklad u něj zůstává.
+_Kód_: Cost (`costs`), CostOrigin, needs_clarification, cancelled_at (zrušený náklad: CancelCost, RestoreCost)
 _Avoid_: výdaj, výdajový doklad
 
 ## Výloha a kanály

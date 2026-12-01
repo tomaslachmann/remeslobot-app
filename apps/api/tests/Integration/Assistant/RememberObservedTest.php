@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -81,6 +82,7 @@ function noticedCustomer(): array
 {
     $company = Companies::create('Hájek podlahy');
     $received = Rooms::sms($company, '+420777123456', 'Dobrý den, kape mi baterie.');
+    BlindFake::knows((string) $received->senderPersonId, 'zákazník místnosti z přípravy testu; složka místnosti ho nese bez ID, Hlídač by ho dohledal přes search_records, test ten krok vynechává');
 
     return [$company, (string) $received->roomId, (string) $received->senderPersonId];
 }
@@ -94,6 +96,7 @@ function noticedRows(Company $company): array
 it('v rozhovoru s řemeslníkem si Bára drobnost zapíše jako to, čeho si všimla sama', function () {
     TradesmanTurns::install();
     $scene = Appointments::scene();
+    BlindFake::knows($scene->customerId, 'zákazník scény z přípravy testu; v rozhovoru ho Bára najde přes search_records, test ten krok vynechává');
 
     $model = TradesmanTurns::ask($scene, 'Napiš mi, co víš o zákaznících.', [
         Reply::withToolCall(RememberTool::NAME, ['subject' => 'person', 'person_id' => $scene->customerId, 'kind' => 'fact', 'text' => OBSERVED_LATE, 'affects_customer_or_money' => false, 'about_money' => false, 'origin' => 'observed'], id: 'call_remember'),

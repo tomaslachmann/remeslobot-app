@@ -14,10 +14,15 @@ use Carbon\CarbonImmutable;
  * stropem (Doporučeno)“, jen z téhož rozhovoru s týmž zákazníkem, poslední 4 zprávy; nic z rozhovoru řemeslníka ani
  * jiných zákazníků. Režim, rozhovor a zákazníka tahu hlídá jádro ({@see ToolMemory}).
  *
- * Hranice místnosti ({@see since()}): místnost přiřazená jinam a místnost, do které se přiřazení vrátilo, mohla mít
- * v tazích zprávy cizího pisatele. Výsledky z tahů před takovou změnou se nepřehrají; raději méně paměti než cizí
- * výsledek. Místnost sloučeného člověka i přiřazená místnost se přesměruje, tahy dál běží nad cílem a záznamy původní
- * místnosti mají jiný subjekt, takže se nezahrnou.
+ * Hranice místnosti ({@see since()}):
+ * - Vrácení přiřazení: cílová místnost měla v tazích během přiřazení zprávy cizího pisatele pod svým zákazníkem, filtr
+ *   člověka je neodliší. Proto se z doby před vrácením nepřehraje nic, ani vlastní paměť cílového zákazníka z doby
+ *   před přiřazením.
+ * - Přiřazení jinam (`assigned_at`) je jen druhá pojistka: záznamy tahů zdrojové místnosti z doby přiřazení mají
+ *   člověka cíle a vyřadí je už filtr člověka. Cena: anonymní místnost po vrácení zapomene i svou paměť z doby před
+ *   přiřazením; raději méně paměti.
+ * Místnost sloučeného člověka i přiřazená místnost se přesměruje, tahy dál běží nad cílem a záznamy původní místnosti
+ * mají jiný subjekt, takže se nezahrnou.
  */
 final class CustomerToolMemory
 {

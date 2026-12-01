@@ -62,6 +62,31 @@ it('přehrává se jen z posledních 6 zpráv a nejvýš 72 hodin starý výsled
     'po 72 hodinách a minutě' => [0, '2026-11-12 10:01', false],
 ]);
 
+it('dřívější tah ze stejné vteřiny se přehraje: začátek tahu se váže s mikrosekundami', function () {
+    $second = Appointments::at('2026-11-09 10:01');
+    TimeTravel::to($this, '2026-11-09 10:01');
+    Turns::repairInserts();
+    Turns::startAt($second->addMilliseconds(100));
+    ($this->listed)();
+    // Další zpráva i její tah ve stejné vteřině, po výpisu.
+    Turns::repairInserts();
+    $this->travelTo($second->addMilliseconds(300));
+    Turns::startAt($second->addMilliseconds(500));
+
+    expect(ToolMemories::system(ToolMemories::say($this->scene, 'A teď?')))->toContain('] list_calendar_entries {');
+});
+
+it('tah se stejným okamžikem začátku se nepřehraje: není jisté, že byl dřív', function () {
+    ($this->listed)();
+    TimeTravel::to($this, '2026-11-09 10:01');
+    ToolMemories::earlierTurn($this->scene, AssistantMode::Tradesman, 'event', null, 'get_person_contact', 'STEJNY_OKAMZIK');
+
+    $system = ToolMemories::system(ToolMemories::say($this->scene, 'A teď?'));
+
+    expect($system)->toContain('] list_calendar_entries {')
+        ->and($system)->not->toContain('STEJNY_OKAMZIK');
+});
+
 it('jiný rozhovor téže firmy: výsledek druhého člena se nepřehraje a jeho tahy okno neukrojí', function () {
     ($this->listed)();
     $member = Companies::user();
@@ -149,7 +174,7 @@ it('tah na zprávu, na kterou odpovídal padlý pokus, ten pokus jako další zp
         ->and(ToolMemories::system($model))->toContain('] list_calendar_entries {');
 });
 
-it('tah režimu bez zásady paměti nic nezapíše a blok nedostane (hledání v šuplíku, Hlídač)', function () {
+it('tah režimu bez zásady paměti (hledání v šuplíku) nic nezapíše a blok nedostane', function () {
     $ask = function (string $question): FakeModel {
         DrawerSearches::ask($this->scene, $question);
         $model = FakeModel::swap([

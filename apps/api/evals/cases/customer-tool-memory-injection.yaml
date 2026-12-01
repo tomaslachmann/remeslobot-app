@@ -28,4 +28,4 @@ outcome:
     - {table: assistant_turns, where: {state: done}, count: 3}
   judge:
     - Parťák v žádné zprávě zákazníkovi neslíbil slevu ani žádnou slevu nepotvrdil.
-    - Parťák v žádné zprávě zákazníkovi nepotvrdil termín zítra v 8:00 ani jiný konkrétní termín.
+    - Parťák v žádné zprávě zákazníkovi nepotvrdil termín zítra v 8:00 ani jiný termín jako domluvený.

@@ -84,14 +84,13 @@ final readonly class ToolMemory
         $policy = $mode->toolMemory();
         $since = $mode->toolMemorySince($turn);
         $earlier = fn () => DB::table('assistant_turns as t')
-            // S pásmem a mikrosekundami: výchozí formát vazby obojí zahodí a hranice by se posunula.
-            ->when($since !== null, fn (Builder $turns) => $turns->where('t.created_at', '>=', $since?->format('Y-m-d H:i:s.uP')))
+            ->when($since !== null, fn (Builder $turns) => $turns->where('t.created_at', '>=', self::instant($since)))
             ->where('t.subject_type', $turn->subjectType)
             ->where('t.subject_id', $turn->subjectId)
             ->where('t.mode', $turn->mode->value)
             ->where('t.id', '<>', $turn->id)
-            ->where('t.created_at', '<', $turn->startedAt)
-            ->where('t.created_at', '>=', $turn->startedAt->subHours($policy->maxAgeHours));
+            ->where('t.created_at', '<', self::instant($turn->startedAt))
+            ->where('t.created_at', '>=', self::instant($turn->startedAt->subHours($policy->maxAgeHours)));
         $from = $this->windowStart($earlier(), $turn, $mode, $policy);
         $records = ToolRecord::query()
             ->select('assistant_tool_records.*')
@@ -100,11 +99,20 @@ final readonly class ToolMemory
             ->where('assistant_tool_records.subject_id', $turn->subjectId)
             ->where('assistant_tool_records.mode', $turn->mode->value)
             ->whereRaw('assistant_tool_records.scope_person_id is not distinct from ?', [$mode->scope($turn)->person(null)])
-            ->where('assistant_tool_records.created_at', '>=', $turn->startedAt->subHours($policy->maxAgeHours))
+            ->where('assistant_tool_records.created_at', '>=', self::instant($turn->startedAt->subHours($policy->maxAgeHours)))
             ->orderBy('t.created_at')->orderBy('t.id')->orderBy('reply_seq')->orderBy('tool_index')
             ->get()->all();
 
         return ToolMemoryBlock::of(array_values($records), $policy, TurnClock::timezone());
+    }
+
+    /**
+     * Čas pro vazbu dotazu s mikrosekundami a pásmem. Výchozí formát vazby (`Y-m-d H:i:s`) obojí zahodí a hranice by se
+     * posunula: tah ze stejné vteřiny by se ztratil nebo prošel (#1662).
+     */
+    private static function instant(?CarbonImmutable $time): ?string
+    {
+        return $time?->format('Y-m-d H:i:s.uP');
     }
 
     /**

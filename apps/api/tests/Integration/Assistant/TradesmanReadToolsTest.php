@@ -49,10 +49,8 @@ function namedCustomer(Appointments $scene, string $name, string $phone, string 
 /**
  * Tah, ve kterém model zavolá `$tool` se vstupem `$input`; vrátí, co dostal model jako výsledek.
  *
- * @return array{text: string, error: bool}
- */
-/**
  * @param  array<string, mixed>|Closure(Prompt): array<string, mixed>  $input  vstup volání, nebo odvozený z promptu (paměť nástrojů)
+ * @return array{text: string, error: bool}
  */
 function readTool(Appointments $scene, string $tool, array|Closure $input): array
 {

@@ -96,9 +96,6 @@ function novakova(Appointments $scene, string $phone = '+420777555444'): array
  * Řemeslník nadiktuje pokyn a Bára připraví kartu. Bez `claims` ve vstupu se zpráva opře o jeho pokyn
  * (`tradesman_said`); `$checked` = kontrola proti diktátu proběhne a projde (kandidáti a chyby ji nevolají).
  *
- * @param  array<string, mixed>  $input
- */
-/**
  * @param  array<string, mixed>|Closure(Prompt): array<string, mixed>  $input  vstup volání, nebo odvozený z promptu (paměť nástrojů)
  */
 function draftCall(Appointments $scene, array|Closure $input = ['name' => 'Jana Nováková', 'text' => DRAFT_TEXT], bool $checked = true): FakeModel

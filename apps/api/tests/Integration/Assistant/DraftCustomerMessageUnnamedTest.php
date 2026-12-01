@@ -7,7 +7,6 @@ use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\TurnTools;
-use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
@@ -24,7 +23,6 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
-use Tests\Support\Conversations;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\People;
@@ -92,14 +90,7 @@ function unnamedDraft(Appointments $scene, array $target): Closure
  */
 function unnamedTurn(Appointments $scene, array $target, bool $checked = true, ?string $dictatedFrom = null): FakeModel
 {
-    $replies = [unnamedDraft($scene, $target), ...($checked ? [ReplyTurns::checkPasses()] : []), Reply::withText('Máš to na kartě ke schválení.')];
-    if ($dictatedFrom === null) {
-        $model = TradesmanTurns::ask($scene, UNNAMED_INSTRUCTION, $replies);
-    } else {
-        $model = FakeModel::swap($replies);
-        Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => UNNAMED_INSTRUCTION, TextUserKind::ROOM => $dictatedFrom]);
-        TradesmanTurns::run($scene);
-    }
+    $model = TradesmanTurns::ask($scene, UNNAMED_INSTRUCTION, [unnamedDraft($scene, $target), ...($checked ? [ReplyTurns::checkPasses()] : []), Reply::withText('Máš to na kartě ke schválení.')], $dictatedFrom);
     unnamedDrain();
 
     return $model;

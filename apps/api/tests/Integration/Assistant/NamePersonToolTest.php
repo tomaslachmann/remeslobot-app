@@ -3,12 +3,14 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\NamePerson\NamePersonTool;
+use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Actions\NamePerson;
 use App\Domain\People\Roles\PersonRole;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -84,6 +86,7 @@ it('část jména nikoho nepřepíše: vrátí kandidáta i pro jednoho člověk
     expect(array_column(namePersonCandidates($result), 'person_id'))->toBe([$marie])
         ->and([$untouched->display_name, $untouched->short_name])->toBe(['Marie Nováková', null]);
 
+    BlindFake::knows($marie, 'kandidát z výsledku první zprávy; druhý tah je samostatný, z paměti ho bere ToolMemoryPeopleTest');
     $saved = namePersonCall($scene, ['name' => 'Nováková', 'person_id' => $marie, 'display_name' => 'Karel Novák', ...dvorakovaInput()]);
 
     expect(People::load($scene->company, $marie)['person']->display_name)->toBe('Karel Novák')
@@ -201,24 +204,25 @@ it('víc lidí se stejným jménem vrátí na výběr a nic nezmění; pak plat�
     expect(array_column(namePersonCandidates($result), 'person_id'))->toEqualCanonicalizing([$jana, $marie])
         ->and(People::load($scene->company, $jana)['person']->short_name)->toBeNull();
 
+    BlindFake::knows($marie, 'kandidát z výsledku první zprávy; druhý tah je samostatný, z paměti ho bere ToolMemoryPeopleTest');
     namePersonCall($scene, ['name' => 'Nováková', 'person_id' => $marie, 'display_name' => 'Marie Dvořáková', ...dvorakovaInput()]);
 
     expect(People::load($scene->company, $marie)['person']->display_name)->toBe('Marie Dvořáková')
         ->and(People::load($scene->company, $jana)['person']->display_name)->toBe('Jana Nováková');
 });
 
-it('neznámé jméno ani cizí ID nikoho nezmění', function (array $input) {
+it('neznámé jméno ani cizí ID nikoho nezmění', function (array $input, string $expected) {
     $scene = Appointments::scene();
     $id = People::create($scene->company, 'Jana Horáková', '+420777555444');
 
     $result = namePersonCall($scene, [...$input, ...dvorakovaInput()]);
 
-    expect($result['text'])->toContain('Nikoho takového')
+    expect($result['text'])->toContain($expected)
         ->and(People::load($scene->company, $id)['person']->short_name)->toBeNull();
 })->with([
-    'jméno' => [['name' => 'Svoboda']],
-    'neplatné ID' => [['name' => 'Jana Horáková', 'person_id' => 'neni-to-uuid']],
-    'neplatné ID a jméno jako telefon' => [['name' => '+420777555444', 'person_id' => 'neni-to-uuid']],
+    'jméno' => [['name' => 'Svoboda'], 'Nikoho takového'],
+    'neplatné ID: chyba jmenuje čtecí nástroj' => [['name' => 'Jana Horáková', 'person_id' => 'neni-to-uuid'], SearchRecordsTool::NAME],
+    'neplatné ID a jméno jako telefon' => [['name' => '+420777555444', 'person_id' => 'neni-to-uuid'], SearchRecordsTool::NAME],
 ]);
 
 it('tvary mimo tvar jsou chyba pro model, ne pád tahu', function (array $input) {
@@ -251,9 +255,10 @@ it('člověk jiné firmy podle person_id neexistuje a nic se u něj nezmění', 
     $scene = Appointments::scene();
     $other = Companies::create('Cizí firma');
     $foreign = People::create($other, 'Jana Horáková', '+420777555444');
+    BlindFake::knows($foreign, 'schválně poslané cizí id: test hlídá, že ho firma tahu nenajde');
 
     $result = namePersonCall($scene, ['name' => 'Jana Horáková', 'person_id' => $foreign, ...dvorakovaInput()]);
 
-    expect($result['text'])->toContain('Nikoho takového')
+    expect($result['text'])->toContain(SearchRecordsTool::NAME)
         ->and(People::load($other, $foreign)['person']->short_name)->toBeNull();
 });

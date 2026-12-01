@@ -6,6 +6,8 @@ use App\Domain\Actions\Actions;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Decisions\GateDecision;
 use App\Domain\Assistant\Gate\GateVerdict;
+use App\Domain\Assistant\Tools\CardInResult\CardInResult;
+use App\Domain\Assistant\Tools\CardInResult\ShowsCardInResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -17,7 +19,8 @@ use App\Domain\Proposals\Proposals;
  * Navrhni: nástroj se neprovede, z volání vznikne schválení s odloženým příkazem, které čeká na
  * řemeslníka (návrh §2.4). Návrh nese klíč volání, takže obnovený tah druhý návrh nezaloží ani ho
  * znovu neskládá; podpis zařízení určí příkaz sám. Model dostane, že nic neprovedl a návrh čeká,
- * nebo od nástroje, proč návrh nevznikl ({@see TurnTool::defer()}).
+ * nebo od nástroje, proč návrh nevznikl ({@see TurnTool::defer()}). Nástroj s {@see ShowsCardInResult} dostane
+ * k tomu text karty, kterou volání založilo, i v obnoveném tahu (#1685).
  */
 final readonly class ProposeDecision implements GateDecision
 {
@@ -40,11 +43,12 @@ final readonly class ProposeDecision implements GateDecision
 
     public function apply(ToolCall $call, ToolRun $run, GateVerdict $verdict): ToolOutcome
     {
+        $tool = $this->tools->get($call->name);
         $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
         if ($raised !== null) {
-            return ToolOutcome::ofProposal($raised, self::PENDING, self::FAILED);
+            return self::said($tool, ToolOutcome::ofProposal($raised, self::PENDING, self::FAILED), $run);
         }
-        $deferral = $this->tools->get($call->name)->defer($call, $run);
+        $deferral = $tool->defer($call, $run);
 
         if ($deferral === null) {
             return ToolOutcome::error("Nástroj {$call->name} jde jen provést, navrhnout řemeslníkovi ho neumíš. Pokračuj bez něj.");
@@ -54,7 +58,13 @@ final readonly class ProposeDecision implements GateDecision
         }
         $result = $this->proposals->raise($run->actor(), $run->approval($call, $deferral));
 
-        return ToolOutcome::ofProposal($result, self::PENDING, self::FAILED);
+        return self::said($tool, ToolOutcome::ofProposal($result, self::PENDING, self::FAILED), $run);
+    }
+
+    /** Výsledek s textem karty u nástroje, který ho chce; ostatní beze změny. */
+    private static function said(TurnTool $tool, ToolOutcome $outcome, ToolRun $run): ToolOutcome
+    {
+        return $tool instanceof ShowsCardInResult ? CardInResult::raised($outcome, $run->turn->companyId) : $outcome;
     }
 
     /**

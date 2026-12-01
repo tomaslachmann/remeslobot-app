@@ -8,6 +8,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\ReversePayment\ReversalTarget;
 use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -90,7 +91,7 @@ beforeEach(function () {
     $this->cards = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [ReversePaymentCommand::NAME])->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (object $card) => ['id' => $card->id, 'status' => $card->status, 'payload' => json_decode($card->payload, true)])->all());
     // Výsledek nástroje po založení karty: obecné „čeká“ a text karty, který skládá kód (review #1680 S1).
-    $this->pending = fn (array $card): string => ProposeDecision::PENDING.' '.sprintf(ReversePaymentTool::ON_CARD, $card['payload']['text']);
+    $this->pending = fn (array $card): string => ProposeDecision::PENDING.' '.sprintf(CardInResult::ON_CARD, $card['payload']['text']);
     $this->reversed = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('payments')->whereNotNull('reversed_at')->pluck('id')->all());
     $this->state = fn (string $document): array => CompanyContext::run($this->scene->company->id, function () use ($document) {
         $loaded = DocumentDrafts::load($this->scene->company, $document);

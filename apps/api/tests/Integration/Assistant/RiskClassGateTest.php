@@ -85,6 +85,19 @@ it('akce na potvrzení bez povolení oblasti: návrh čeká na řemeslníka a ni
         ->and(GrantedAreas::$asked)->toBe([CommitToCustomer::class]);
 });
 
+it('nástroj bez ShowsCardInResult dostane od brány jen PENDING, bez textu karty (#1685)', function () {
+    GrantedAreas::install(false);
+    $a = Companies::create('Hájek instalatérství');
+    TradesmanTestMode::$actsFor = Proposals::tradesman($a);
+    $room = (string) Rooms::hiddenCall($a, 'call-1', 'Vzkaz: zařiď to.')->roomId;
+    $model = FakeModel::swap([Reply::withToolCall('commit', [], id: 'call_commit'), Reply::withText('Hotovo.')]);
+
+    Turns::run($a, $room, AssistantMode::Tradesman);
+
+    expect(explode("\n\nV tomto tahu", ReplyTurns::results($model)[0][0])[0])->toBe(ProposeDecision::PENDING)
+        ->and(riskProposals($a)[0]['text'])->toBe('Test: commit');
+});
+
 it('akce na potvrzení s povolením oblasti: provede se a řemeslník dostane zprávu', function () {
     GrantedAreas::install(true);
     $a = Companies::create('Hájek instalatérství');

@@ -95,6 +95,7 @@ final readonly class ProposePersonMergeTool implements TurnTool
      */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
+        // TODO(#1696): výsledek ponese i text karty (kdo se slučuje s kým skládá kód), `cardInResult: true`.
         return $this->cards->raise($call, $run, fn (): Deferral|ToolOutcome => $this->card($call, $run), self::FAILED);
     }
 

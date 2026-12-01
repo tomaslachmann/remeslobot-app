@@ -15,9 +15,7 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Documents\Actions\ReversePayment;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\ReversePayment\ReversePaymentCommand;
-use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\CommandCall;
-use App\Support\Tenancy\CompanyContext;
 
 /**
  * Řemeslník chce platbu vzít zpět („to nezaplatil, spletl jsem se“): `reverse_payment(job_id, document_number,
@@ -33,15 +31,6 @@ final readonly class ReversePaymentTool implements TurnTool
     public const string NAME = 'reverse_payment';
 
     private const string FAILED = 'Storno nešlo navrhnout';
-
-    /**
-     * Text karty, který skládá kód z platby, i ve výsledku pro model (review #1680 S1, rozhodnutí orchestrátora): Bára
-     * zopakuje částku a datum platby, kterou opravdu poslala, ne slovo řemeslníka. Vzor `AMOUNT` u dobropisu.
-     *
-     * TODO(#746): změna textu pro model bez evalu.
-     * TODO(#1685): přejde na společnou cestu, kdy výsledek nástroje za bránou nese text karty.
-     */
-    public const string ON_CARD = 'Na kartě stojí: „%s“ Řekni řemeslníkovi částku a datum platby tak, jak jsou na kartě.';
 
     /** Nová karta nahradí čekající kartu storna téže platby. */
     private const array REPLACING = ['payment_id'];
@@ -90,24 +79,19 @@ final readonly class ReversePaymentTool implements TurnTool
     }
 
     /**
-     * Karta storna vybrané platby s jejím textem ve výsledku, nebo rada modelu (kterou platbu, žádná není). Text je
-     * tentýž, jaký skládá příkaz pro kartu; obnovený tah ho vezme z karty, kterou volání už založilo.
+     * Karta storna vybrané platby s jejím textem ve výsledku (review #1680 S1, společná cesta #1685): Bára zopakuje
+     * částku a datum platby, kterou opravdu poslala, ne slovo řemeslníka. Jinak rada modelu (kterou platbu, žádná není).
      */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        $card = null;
-        $outcome = $this->cards->raise($call, $run, function () use ($call, $run, &$card): Deferral|ToolOutcome {
+        return $this->cards->raise($call, $run, function () use ($call, $run): Deferral|ToolOutcome {
             $paymentId = ReversalTarget::payment($call, $run);
             if ($paymentId instanceof ToolOutcome) {
                 return $paymentId;
             }
             $input = ['payment_id' => $paymentId];
-            $card = (string) $this->command->text($input);
 
-            return new Deferral(app(TurnSubjects::class)->proposalSubjectOf($run->turn), $card, new CommandCall(ReversePaymentCommand::NAME, $input));
-        }, self::FAILED, self::REPLACING);
-        $card ??= $outcome->proposalId === null ? null : CompanyContext::run($run->turn->companyId, fn (): mixed => data_get(Proposal::query()->find($outcome->proposalId)?->payload, 'text'));
-
-        return $outcome->isError || ! is_string($card) || $card === '' ? $outcome : $outcome->saying($outcome->text.' '.sprintf(self::ON_CARD, $card));
+            return new Deferral(app(TurnSubjects::class)->proposalSubjectOf($run->turn), (string) $this->command->text($input), new CommandCall(ReversePaymentCommand::NAME, $input));
+        }, self::FAILED, self::REPLACING, cardInResult: true);
     }
 }

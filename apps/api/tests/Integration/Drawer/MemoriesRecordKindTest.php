@@ -15,6 +15,7 @@ use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\Memories\Actions\RememberMemory;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\PhoneTestMode;
 use Tests\Support\Assistant\RecordTools;
@@ -290,6 +291,8 @@ it('paměť firmy B hledaná z firmy A se nenajde a read vrátí null', function
 it('„co jsem si poznamenal k Malému“: Bára si paměti o člověku vypíše nástrojem a hledání bez druhu je najde mezi ostatními záznamy', function () {
     $scene = Appointments::scene();
     $id = Memories::id(Memories::remember($scene->company, 'U Malých tekl kotel.', 'person', $scene->customerId));
+    BlindFake::knows($scene->customerId, 'člověk z přípravy testu; Bára ho má z hledání lidí, test ten krok vynechává');
+    BlindFake::knows($id, 'paměť z výsledku výpisu a hledání v předchozích zprávách; čtení je samostatný tah, adresu z paměti nástrojů bere ToolMemoryDrawerTest');
 
     $listed = RecordTools::body(RecordTools::ask($scene, ListRecordsTool::NAME, ['kind' => 'memories', 'filters' => ['person_id' => $scene->customerId]])['text']);
     $found = RecordTools::body(RecordTools::ask($scene, SearchRecordsTool::NAME, ['query' => 'kotel tekl'])['text']);
@@ -314,6 +317,7 @@ it('v tahu zákazníka ani v hovoru paměť přes nástroje nejde: brána volán
         PhoneTestMode::register();
     }
     $input = array_map(fn (mixed $value) => $value === ':address' ? "memories/{$id}" : $value, $input);
+    BlindFake::knows($id, 'schválně adresa paměti, kterou tah nemá jak znát: brána volání odmítne, protože tah nástroj nemá');
     $model = FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_records'), Reply::withText('Zeptám se řemeslníka.'), ReplyTurns::forcedFails()]);
 
     Turns::run($scene->company, HoldTurns::room($scene), $mode);

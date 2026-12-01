@@ -22,6 +22,7 @@ use App\Domain\Drawer\Records\RecordAddress;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -116,6 +117,17 @@ function touchedMemoryAddresses(array $addresses): void
     app()->instance('test.touched_addresses', $addresses);
 }
 
+/** Záznamy z přípravy testu, které Bára v tahu čte; `$reason` říká, o které jde a který krok test vynechává. */
+function touchedMemoryKnown(string $reason, string ...$ids): void
+{
+    foreach ($ids as $id) {
+        BlindFake::knows($id, $reason);
+    }
+}
+
+/** Adresa, která nikoho neurčuje; test ji čte schválně. */
+const TOUCHED_MEMORY_MISSING = '019a0000-0000-7000-8000-000000000001';
+
 /**
  * Tah řemeslníka, ve kterém Bára po sobě zavolá `$calls` (nástroj a vstup); vrátí výsledky, jak
  * je dostal model.
@@ -167,6 +179,7 @@ it('get_record zakázky: Báře se vybaví, co ví o zakázce i o jejím zákazn
     Memories::remember($scene->company, 'U Svobodů mají psa.', 'person', $scene->customerId);
     Memories::remember($scene->company, 'Pavel nebere hovory po páté.', 'tradesman', $pavel);
     $address = "jobs/{$dvorak->jobId}";
+    touchedMemoryKnown('zakázka z přípravy testu: Bára ji má z hledání, test hlídá, co se vybaví ke čtení zakázky', $dvorak->jobId);
 
     $model = TradesmanTurns::ask($scene, 'Co je s koupelnou u Dvořáka?', [Reply::withToolCall(GetRecordTool::NAME, ['address' => $address], id: 'call_read'), Reply::withText('Koupelna je rozdělaná.')]);
     [$read] = RecordTools::results($model);
@@ -197,11 +210,13 @@ it('get_record člověka: vybaví se i jeho otevřené zakázky; záznam, který
     $novak = RecordTools::customer($scene, 'Adam Novák', '+420777000001', 'Kotel Dejvice');
     Memories::remember($scene->company, 'U Dvořáků zvonit dvakrát.', 'person', $dvorak->customerId);
     Memories::remember($scene->company, 'Klíče jsou pod rohožkou.', 'job', $dvorak->jobId);
+    touchedMemoryKnown('lidé z přípravy testu: Bára je má z hledání, test hlídá, co se vybaví ke čtení člověka', $dvorak->customerId, $novak->customerId);
+    BlindFake::knows(TOUCHED_MEMORY_MISSING, 'schválně adresa, která nikoho neurčuje: test hlídá, že k ní nic nepřiloží');
 
     [$person, $plain, $missing] = touchedMemoryAsk($scene, [
         [GetRecordTool::NAME, ['address' => "people/{$dvorak->customerId}"]],
         [GetRecordTool::NAME, ['address' => "people/{$novak->customerId}"]],
-        [GetRecordTool::NAME, ['address' => 'people/019a0000-0000-7000-8000-000000000001']],
+        [GetRecordTool::NAME, ['address' => 'people/'.TOUCHED_MEMORY_MISSING]],
     ]);
 
     expect(array_column(touchedMemoryBlock($person['text'])['lines'] ?? [], 'text', 'about'))->toBe(['Koupelna Vinohrady' => 'Klíče jsou pod rohožkou.', 'Jan Dvořák' => 'U Dvořáků zvonit dvakrát.'])
@@ -218,6 +233,7 @@ it('na každého přijde řeč v tahu jednou a žádná věc se nevybaví dvakr�
     }
     Memories::remember($scene->company, 'Klíče jsou pod rohožkou.', 'job', $dvorak->jobId);
     $person = [GetRecordTool::NAME, ['address' => "people/{$dvorak->customerId}"]];
+    touchedMemoryKnown('člověk a jeho zakázka z přípravy testu: Bára je má z hledání, test hlídá, že se v tahu nic nevybaví dvakrát', $dvorak->customerId, $dvorak->jobId);
 
     [$first, $again, $job] = touchedMemoryAsk($scene, [$person, $person, [GetRecordTool::NAME, ['address' => "jobs/{$dvorak->jobId}"]]]);
     $block = touchedMemoryBlock($first['text']);
@@ -240,6 +256,7 @@ it('víc volání v jedné odpovědi: na téhož člověka přijde řeč jednou 
     Memories::remember($scene->company, 'Klíče jsou pod rohožkou.', 'job', $dvorak->jobId);
     $read = fn (string $address, string $id): ToolCall => new ToolCall($id, GetRecordTool::NAME, json_encode(['address' => $address], JSON_THROW_ON_ERROR));
     $person = "people/{$dvorak->customerId}";
+    touchedMemoryKnown('člověk a jeho zakázka z přípravy testu: test hlídá víc čtení v jedné odpovědi, hledání vynechává', $dvorak->customerId, $dvorak->jobId);
 
     $model = TradesmanTurns::ask($scene, 'Co je u Dvořáka?', [
         new Reply([$read($person, 'call_a'), $read($person, 'call_b'), $read("jobs/{$dvorak->jobId}", 'call_c')], StopReason::ToolCall),
@@ -264,6 +281,7 @@ it('čtyři lidé jsou seznam, i když na jednoho z nich už v tahu řeč přiš
     $people = array_map(fn (Appointments $customer) => "people/{$customer->customerId}", $customers);
     touchedMemoryTool();
     touchedMemoryAddresses($people);
+    touchedMemoryKnown('první zákazník z přípravy testu: Bára ho má z hledání, test hlídá, že čtyři lidé jsou seznam', $customers[0]->customerId);
 
     [$first, $four] = touchedMemoryAsk($scene, [[GetRecordTool::NAME, ['address' => $people[0]]], [TOUCHED_MEMORY_TOOL, []]]);
 
@@ -280,6 +298,7 @@ it('výsledek o dvou lidech, z nichž na jednoho už v tahu řeč přišla, vyba
     $people = ["people/{$dvorak->customerId}", "people/{$novak->customerId}"];
     touchedMemoryTool();
     touchedMemoryAddresses($people);
+    touchedMemoryKnown('člověk z přípravy testu: Bára ho má z hledání, test hlídá výsledek o dvou lidech', $dvorak->customerId);
 
     [, $both] = touchedMemoryAsk($scene, [[GetRecordTool::NAME, ['address' => $people[0]]], [TOUCHED_MEMORY_TOOL, []]]);
     $step = DB::connection(Connections::OWNER)->table('assistant_turn_steps')->where('kind', 'tool_result')->where('tool_call_id', 'call_1')->value('recalled');
@@ -317,6 +336,7 @@ it('obnovený tah nevybírá znovu: zopakuje, co se vybavilo napoprvé, bez toho
     $code = Memories::id(Memories::remember($scene->company, 'Kód od branky je 4521.', 'person', $dvorak->customerId));
     $person = "people/{$dvorak->customerId}";
     $read = Reply::withToolCall(GetRecordTool::NAME, ['address' => $person], id: 'call_read');
+    touchedMemoryKnown('člověk z přípravy testu: Bára ho má z hledání, test hlídá obnovený tah po pádu', $dvorak->customerId);
 
     // Tah spadne po výsledku nástroje, na zápisu další odpovědi modelu.
     $crashed = FakeModel::swap([$read, function () {
@@ -351,7 +371,9 @@ it('obnovený tah k výsledku, u kterého se nic nevybavilo, nepřiloží nic an
     $read = fn (string $address, string $id): ToolCall => new ToolCall($id, GetRecordTool::NAME, json_encode(['address' => $address], JSON_THROW_ON_ERROR));
 
     // Člověk, o kterém Bára nic neví, a záznam, který není; tah spadne na zápisu další odpovědi modelu.
-    FakeModel::swap([new Reply([$read($person, 'call_plain'), $read('people/019a0000-0000-7000-8000-000000000001', 'call_missing')], StopReason::ToolCall), function () {
+    touchedMemoryKnown('člověk z přípravy testu: Bára ho má z hledání, test hlídá obnovený tah bez vybavené paměti', $dvorak->customerId);
+    BlindFake::knows(TOUCHED_MEMORY_MISSING, 'schválně adresa, která nikoho neurčuje: test hlídá, že k ní nic nepřiloží');
+    FakeModel::swap([new Reply([$read($person, 'call_plain'), $read('people/'.TOUCHED_MEMORY_MISSING, 'call_missing')], StopReason::ToolCall), function () {
         Turns::breakInserts('assistant_turn_steps', 'model_reply');
 
         return Reply::withText('Tady to je.');

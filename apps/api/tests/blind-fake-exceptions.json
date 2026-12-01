@@ -36,7 +36,6 @@
     "tests/Integration/Assistant/NoteFromCustomerTest.php": "Fake posílá id mimo prompt (relay_customer_note). TODO(#1668) zákazník.",
     "tests/Integration/Assistant/PriceClaimTest.php": "Fake posílá id mimo prompt (reply_customer). TODO(#1668) zákazník.",
     "tests/Integration/Assistant/ProposeEnforcedRuleTest.php": "Fake posílá id mimo prompt (propose_rule). TODO(#1675)",
-    "tests/Integration/Assistant/ProposePersonMergeTest.php": "Fake posílá id mimo prompt (propose_person_merge). TODO(#1667) lidé a šuplík.",
     "tests/Integration/Assistant/ProposeRuleToolTest.php": "Fake posílá id mimo prompt (propose_rule). TODO(#1675)",
     "tests/Integration/Assistant/QuoteClaimTest.php": "Fake posílá id mimo prompt (reply_customer). TODO(#1668) zákazník.",
     "tests/Integration/Assistant/RecordToolsJobRowTest.php": "Fake posílá id mimo prompt (answer_search). TODO(#1667) lidé a šuplík.",

@@ -24,6 +24,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -58,6 +59,11 @@ const MERGE_SAID = 'To číslo 777 123 456 je taky Jan Novák, dej je dohromady.
 /** Řemeslník řekne, že jde o jednoho člověka, a Bára zavolá `propose_person_merge` s `$input`. */
 function mergeCall(Appointments $scene, array $input): FakeModel
 {
+    foreach (['from_person_id', 'into_person_id'] as $field) {
+        if (is_string($input[$field] ?? null)) {
+            BlindFake::knows(Str::afterLast($input[$field], '/'), 'id z hledání v dřívějším tahu, které test vynechává; z paměti ho bere ToolMemoryPeopleTest');
+        }
+    }
     $model = TradesmanTurns::ask($scene, MERGE_SAID, [Reply::withToolCall(ProposePersonMergeTool::NAME, $input, id: 'call_merge'), Reply::withText('Máš to na kartě ke schválení.')]);
     Turns::drainEvents();
 

@@ -66,7 +66,7 @@ it('účtenka bez zakázky je režie a Bára to dostane slovy, ne jako prázdnou
 it('nejasné údaje zůstanou prázdné, Bára dostane, které to jsou, a k zakázce otevřené zakázky; i při dalším čtení', function () {
     $file = ($this->photo)(FileFixtures::png('nejasna'));
     $tail = sprintf(ReceiptOutcomeText::UNCLEAR, 'total, job')
-        .sprintf(ReceiptOutcomeText::OPEN_JOBS, json_encode([['id' => $this->scene->jobId, 'title' => ($this->jobTitle)()]], JSON_UNESCAPED_UNICODE));
+        .sprintf(ReceiptOutcomeText::OPEN_JOBS, json_encode([['id' => $this->scene->jobId, 'title' => ($this->jobTitle)(), 'customer_name' => null]], JSON_UNESCAPED_UNICODE));
 
     $model = ($this->read)($file, ($this->receipt)(['total' => null, 'job' => 'unclear']));
     $again = ($this->read)($file);

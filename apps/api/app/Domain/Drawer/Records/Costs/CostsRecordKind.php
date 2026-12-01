@@ -34,7 +34,8 @@ use Illuminate\Database\Eloquent\Model;
  *
  * Kolik je utraceno, sečte kód mírou `spent` přes sdílený {@see CostTotals}: vždy jedna měna (z filtru, jinak
  * CZK), cizí měny se do CZK nesčítají a náklad s nejasnou částkou do součtu nevstoupí; obojí součet řekne
- * v poznámkách. Daň ani odpočet nepočítá.
+ * v poznámkách. U plátce DPH (stav firmy v okamžiku dotazu) poznámka řekne, že částka je včetně DPH (#1687).
+ * Daň ani odpočet nepočítá.
  *
  * Náklady vidí jen vlastník (zakladatel 23. 11. 2026, #505: „Jen vlastník“): členovi i Hlídači registr čtení
  * odmítne s důvodem ({@see OwnerOnly}); `excluded()` je pojistka. Zákaznický režim čtecí nástroje šuplíku nemá.
@@ -169,7 +170,8 @@ final readonly class CostsRecordKind implements OwnerOnly, RecordKind
     }
 
     /**
-     * Co do součtu nevstoupilo: náklady v jiných měnách, s nejasnou částkou a v období bez jistého data nákupu.
+     * Co do součtu nevstoupilo: náklady v jiných měnách, s nejasnou částkou a v období bez jistého data nákupu; u plátce DPH nakonec,
+     * že částka je včetně DPH.
      *
      * @param  Builder<Model>  $records
      * @return list<string>
@@ -193,6 +195,10 @@ final readonly class CostsRecordKind implements OwnerOnly, RecordKind
         $undated = $hasPeriod ? $this->filtered($records, $query, period: false)->whereNull('purchased_on')->count() : 0;
         if ($undated > 0) {
             $notes[] = "Náklady bez jistého data nákupu do období nespadly a v součtu nejsou (počet: {$undated}).";
+        }
+
+        if (Company::current()->vat_payer) {
+            $notes[] = 'Firma je plátce DPH: částky nákladů jsou tak, jak jsou na dokladech, tedy včetně DPH. Řekni, že součet je včetně DPH.';
         }
 
         return $notes;

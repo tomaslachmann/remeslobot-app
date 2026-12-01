@@ -3,9 +3,14 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\ReversePayment\ReversalTarget;
 use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
+use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Actions\ReversePayment;
 use App\Domain\Documents\Billing\BillingState;
@@ -13,9 +18,11 @@ use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Commands\ReversePayment\ReversePaymentCommand;
+use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
@@ -298,4 +305,41 @@ it('výsledek nese částku a datum platby, kterou model poslal, i když řemesl
     expect($error)->toBeFalse()
         ->and($text)->toBe(($this->pending)(($this->cards)()[0]))
         ->and($text)->toContain("Stornovat platbu 1 800 Kč zaplacenou {$paidOn}")->not->toContain('700 Kč');
+});
+
+it('obnovený tah vrátí založenou kartu i s jejím textem, ne jen PENDING (review #1680 kolo 2 L1)', function () {
+    $document = ($this->invoice)(237500);
+    ($this->pay)($document, 100000);
+    // Volání nástroje mimo tah s pevným klíčem: opakované volání je obnovený tah (vzor ProposeCreditNoteToolTest).
+    $turn = new AssistantTurn((string) Str::uuid7(), $this->scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+    $run = new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($this->scene->company->id, $this->scene->workerId));
+    $call = new ToolCall('call_restored', ReversePaymentTool::NAME, (string) json_encode(['job_id' => $this->job, 'document_number' => null, 'payment_id' => null]));
+
+    $first = app(ReversePaymentTool::class)->run($call, $run);
+    Turns::drainEvents();
+    $again = app(ReversePaymentTool::class)->run($call, $run);
+    Turns::drainEvents();
+
+    $cards = ($this->cards)();
+    expect($cards)->toHaveCount(1)
+        ->and([$first->text, $first->isError])->toBe([($this->pending)($cards[0]), false])
+        ->and([$again->text, $again->isError, $again->proposalId])->toBe([$first->text, false, $first->proposalId]);
+});
+
+it('neplatné payment_id s číslem jednoho ze dvou dokladů: GONE vypíše platby celé zakázky (review #1680 kolo 2 L2)', function () {
+    $first = ($this->invoice)(237500);
+    $second = ($this->invoice)(120000);
+    $older = ($this->pay)($first, 100000);
+    $newer = ($this->pay)($second, 50000);
+    $number = CompanyContext::run($this->scene->company->id, fn () => IssuedPayment::of(DocumentDrafts::load($this->scene->company, $second))->documentNumber);
+    $missing = (string) Str::uuid7();
+    BlindFake::knows($missing, 'test chyby: id, které ve firmě není; nástroj ho má odmítnout');
+
+    $model = ($this->reverse)('Stornuj tu platbu k druhé faktuře.', ['payment_id' => $missing, 'document_number' => $number]);
+
+    [$text, $error] = ($this->result)($model);
+    expect($error)->toBeTrue()
+        ->and($text)->toStartWith(explode('%s', ReversalTarget::GONE)[0].$missing)
+        ->and($text)->toContain($older)->toContain($newer)->toContain('1 000 Kč')->toContain('500 Kč')
+        ->and(($this->cards)())->toBe([]);
 });

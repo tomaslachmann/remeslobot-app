@@ -39,6 +39,7 @@ final readonly class ReversePaymentTool implements TurnTool
      * zopakuje částku a datum platby, kterou opravdu poslala, ne slovo řemeslníka. Vzor `AMOUNT` u dobropisu.
      *
      * TODO(#746): změna textu pro model bez evalu.
+     * TODO(#1685): přejde na společnou cestu, kdy výsledek nástroje za bránou nese text karty.
      */
     public const string ON_CARD = 'Na kartě stojí: „%s“ Řekni řemeslníkovi částku a datum platby tak, jak jsou na kartě.';
 

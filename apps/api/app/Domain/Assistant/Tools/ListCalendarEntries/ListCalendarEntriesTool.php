@@ -36,12 +36,19 @@ final readonly class ListCalendarEntriesTool implements Free, TurnTool
     private const string DESCRIPTION = 'Obsazení a nepřítomnosti, které má řemeslník v kalendáři (zapsané větou i z vnějšího kalendáře), s id, ve dnech od–do (nejvýš 31 dní). '
         .'Id z dřívějšího výpisu nebo zápisu stačí ke zrušení, kvůli tomu výpis nevolej znovu; na otázku, co v kalendáři je, ho zavolej vždy znovu. Když z věty není jasné, který záznam řemeslník myslí, zeptej se. Termíny se zákazníky tu nejsou, ty ukazují nástroje kalendáře.';
 
-    /** Krátce do popisu nástrojů rozvrhu: co rozvrh nenese (společné pro den, týden i měsíc). */
+    /**
+     * Krátce do popisu nástrojů rozvrhu: co rozvrh nenese (společné pro den, týden i měsíc).
+     *
+     * TODO(#1692): dočasná věta, zmizí, až rozvrh ponese obsazení a nepřítomnosti sám.
+     */
     public const string NOT_IN_SCHEDULE = 'Obsazení a nepřítomnosti řemeslníka v rozvrhu nejsou.';
 
     /**
      * Věta pro výsledek rozvrhu: obsazení a nepřítomnosti v něm nejsou a kde se čtou (#1666). Čtecí nástroj jmenuje jen
-     * tehdy, když ho tah má k dispozici (myšlení ho nemá), takže model nedostane odkaz na nástroj, který nezná.
+     * tehdy, když ho režim tahu má k dispozici (Hlídač ho nemá), takže model nedostane odkaz na nástroj, který nezná.
+     * `forMode()` nezná podmíněnou nabídku nástrojů; dnes to nemá dopad.
+     *
+     * TODO(#1692): dočasná věta, zmizí, až rozvrh ponese obsazení a nepřítomnosti sám.
      */
     public static function notInScheduleNote(ToolRun $run): string
     {

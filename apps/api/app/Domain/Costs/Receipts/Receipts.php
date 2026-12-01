@@ -82,6 +82,9 @@ final readonly class Receipts
 
     public const string DETACHED = 'detached';
 
+    /** Náklad k fotce je zrušený (#1544): nic se nezapíše, nepřečte ani nezmění, dokud ho řemeslník neobnoví. */
+    public const string COST_CANCELLED = 'cost_cancelled';
+
     /** Odpojení nebo oprava částky u fotky, která u žádného nákladu z věty není. */
     public const string NOT_ATTACHED = 'not_attached';
 
@@ -117,6 +120,9 @@ final readonly class Receipts
         }
         $photo = $this->files->image($actor, $fileId);
         $linked = CompanyContext::run($company, fn (): ?string => CostLookup::ofFile($actor, $fileId));
+        if ($linked !== null && CompanyContext::run($company, fn (): bool => CostLookup::cancelled($actor, $linked))) {
+            return ['status' => self::COST_CANCELLED, 'cost_id' => $linked, 'cost' => $this->cost($actor, $linked)];
+        }
         if ($linked !== null) {
             return $this->linked($actor, $company, $fileId, $linked, $request, $jobId);
         }

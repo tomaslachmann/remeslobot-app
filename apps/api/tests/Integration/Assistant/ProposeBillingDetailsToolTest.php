@@ -12,6 +12,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\CardInResults;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -95,7 +96,7 @@ it('vznikne karta se všemi údaji v jednom tvaru a nic se nezapíše, ani s pov
     $model = billingToolCall($this->scene, BILLING_TOOL_INPUT);
     [$card] = billingCards($this->scene);
 
-    expect(billingToolResult($model))->toBe([ProposeDecision::PENDING, false])
+    expect(billingToolResult($model))->toBe([CardInResults::said(BILLING_CARD), false])
         ->and($card['status'])->toBe('pending')
         ->and($card['payload']['text'])->toBe(BILLING_CARD)
         ->and($card['payload']['command'])->toEqual(['type' => SetPersonBillingDetailsCommand::NAME, 'input' => [
@@ -184,13 +185,13 @@ it('návrh, který nic nemění, kartu nezaloží a model ví proč', function (
     'smazání u člověka bez údajů' => [false, ['name' => 'Jan Novák']],
 ]);
 
-it('stejný návrh ve druhém tahu druhou kartu nezaloží, jiný starou kartu nahradí', function (array $again, array $statuses, string $cardText, string $result) {
+it('stejný návrh ve druhém tahu druhou kartu nezaloží, jiný starou kartu nahradí', function (array $again, array $statuses, string $cardText, string $said) {
     billingToolCall($this->scene, BILLING_TOOL_INPUT);
 
     $model = billingToolCall($this->scene, $again);
     $cards = billingCards($this->scene);
 
-    expect(billingToolResult($model))->toBe([$result, false])
+    expect(billingToolResult($model))->toBe([CardInResults::said($cardText, $said), false])
         ->and(array_column($cards, 'status'))->toBe($statuses)
         ->and(end($cards)['payload']['text'])->toBe($cardText);
 })->with([

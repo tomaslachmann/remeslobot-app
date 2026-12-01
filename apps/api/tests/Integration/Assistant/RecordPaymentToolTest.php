@@ -9,7 +9,6 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
-use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\RecordPayment\PaymentTarget;
 use App\Domain\Assistant\Tools\RecordPayment\PendingPayments;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
@@ -29,6 +28,7 @@ use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\CardInResults;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -116,7 +116,7 @@ function paymentResult(FakeModel $model, int $index = 0): array
 /** Výsledek po založení karty `$card`: obecné „čeká“ a text karty (#1685). */
 function pendingPayment(array $card): string
 {
-    return ProposeDecision::PENDING.' '.sprintf(CardInResult::ON_CARD, $card['payload']['text']);
+    return CardInResults::said($card['payload']['text']);
 }
 
 function approvePayment(Appointments $scene, string $cardId): void

@@ -14,6 +14,7 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Appointments\AppointmentTool;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -72,6 +73,7 @@ it('krok tahu uložený bez stropu: obnovený tah jedná pod nejpřísnějším 
     $scene = Appointments::scene();
     GrantedAreas::install(true, onlyFor: $scene->customerId);
     $appointment = $scene->held($scene->assistant(), Appointments::slot('2026-11-11 09:00'));
+    BlindFake::knows($appointment, 'termín z přípravy testu; v rozhovoru ho Bára má z výsledku get_job_details nebo hold_appointment, test ten krok vynechává');
     $room = (string) CompanyContext::run($scene->company->id, fn () => Room::query()->where('person_id', $scene->customerId)->value('id'));
     FakeModel::swap([Reply::withToolCall(AppointmentTool::CONFIRM, ['appointment_id' => $appointment], id: 'call_confirm'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
     AppointmentTool::$crashes = 1;

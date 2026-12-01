@@ -7,6 +7,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
@@ -27,12 +28,14 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\CardInResults;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Conversations;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -121,7 +124,7 @@ it('„Nabídky urguj po pěti dnech“: karta s větou a rozsahem, bez souhlasu
     $model = ruleCall($this->scene, 'Nabídky mi urguj až po pěti dnech.', ['kind' => 'free', 'sentence' => '  '.OFFERS.' ', 'scope' => 'company']);
     [$card] = ruleCards($this->scene);
 
-    expect(ruleResult($model))->toBe([ProposeDecision::PENDING, false])
+    expect(ruleResult($model))->toBe([CardInResults::said($card['payload']['text']), false])
         ->and($card['subject'])->toBe("conversation:{$this->scene->workerId}")
         ->and($card['status'])->toBe('pending')
         ->and($card['payload']['text'])->toBe('Mám se tím řídit? „'.OFFERS.'“ Platí pro: celá firma.')
@@ -447,4 +450,26 @@ it('nahradit nejde dohodu jiného člověka, i když je rozsah stejného typu', 
 
     expect(ruleResult($model))->toBe(['Nic se nenavrhlo: Nahradit jde jen dohodu, která na stejném rozsahu platí a je stejného druhu.', true])
         ->and(ruleCards($this->scene))->toBe([]);
+});
+
+it('obnovený tah vrátí text karty, kterou založilo totéž volání: přes bránu i v nástroji; cizí karta se nepřimíchá (#1696)', function () {
+    $said = (string) Str::uuid7();
+    Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => OFFERS], entryId: $said);
+    $turn = new AssistantTurn((string) Str::uuid7(), $this->scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, $said, 'test-1', CarbonImmutable::now());
+    $run = new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($this->scene->company->id, $this->scene->workerId));
+    $call = new ToolCall('call_rule', ProposeRuleTool::NAME, (string) json_encode(['about_price_or_discount' => false, 'kind' => 'free', 'sentence' => OFFERS, 'scope' => 'company']));
+    $gate = fn () => app(ProposeDecision::class)->apply($call, $run, new GateVerdict(ProposeDecision::NAME));
+
+    $first = $gate();
+    Turns::drainEvents();
+    // Jiná karta v téže firmě: výsledek obnoveného tahu ji nesmí převzít.
+    ruleCall($this->scene, 'Zákazníkům tykej.', ['kind' => 'free', 'sentence' => 'Zákazníkům tykej.', 'scope' => 'company']);
+    $again = $gate();
+    $direct = app(ProposeRuleTool::class)->run($call, $run);
+    $card = array_values(array_filter(ruleCards($this->scene), fn (array $card) => $card['payload']['command']['input']['sentence'] === OFFERS))[0];
+
+    expect(ruleCards($this->scene))->toHaveCount(2)
+        ->and($first->text)->toBe(CardInResults::said($card['payload']['text']))
+        ->and([$again->text, $again->isError, $again->proposalId])->toBe([$first->text, false, $first->proposalId])
+        ->and([$direct->text, $direct->isError, $direct->proposalId])->toBe([$first->text, false, $first->proposalId]);
 });

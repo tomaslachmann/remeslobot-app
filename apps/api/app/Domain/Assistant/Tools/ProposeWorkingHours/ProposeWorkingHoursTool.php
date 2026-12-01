@@ -118,7 +118,6 @@ final readonly class ProposeWorkingHoursTool implements TurnTool
 
         $withdraw = null;
         $stale = false;
-        // TODO(#1696): výsledek ponese i text karty (časy skládá kód), `cardInResult: true`.
         $outcome = $this->cards->raise($call, $run, function () use ($call, $run, $own, $command, $worker, &$withdraw, &$stale): Deferral|ToolOutcome {
             $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
             try {
@@ -158,7 +157,7 @@ final readonly class ProposeWorkingHoursTool implements TurnTool
             }
 
             return new Deferral($subject, (string) $command->text($input), new CommandCall($command->name(), $input));
-        }, self::FAILED, self::REPLACING);
+        }, self::FAILED, self::REPLACING, cardInResult: true);
         $withdrawn = $this->cards->withdrawn($run, $withdraw, self::WITHDRAWN);
         if ($withdrawn !== null) {
             return $withdrawn;

@@ -112,7 +112,6 @@ final readonly class ProposeBillingDetailsTool implements TurnTool
      */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        // TODO(#1696): výsledek ponese i text karty (člověk a údaje z registru skládá kód), `cardInResult: true`.
         return $this->cards->raise($call, $run, function () use ($call, $run): Deferral|ToolOutcome {
             $input = self::input($call);
             if ($input instanceof ToolOutcome) {
@@ -126,7 +125,7 @@ final readonly class ProposeBillingDetailsTool implements TurnTool
             }
 
             return new Deferral($subject, (string) $this->command->text($input), new CommandCall(SetPersonBillingDetailsCommand::NAME, $input));
-        }, self::FAILED, self::REPLACING);
+        }, self::FAILED, self::REPLACING, cardInResult: true);
     }
 
     /**

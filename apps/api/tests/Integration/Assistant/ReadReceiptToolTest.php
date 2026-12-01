@@ -183,3 +183,11 @@ it('každý stav čtení účtenky má pro model větu, i HEIC a čtení za něk
     }
     expect(ReceiptOutcomeText::of(['status' => Receipts::UNSUPPORTED_IMAGE])->text)->toContain('HEIC');
 });
+
+it('schéma nástroje: povinný je jen file_id a mode je nullable výčet (#1699)', function () {
+    $schema = json_decode(app(ReadReceiptTool::class)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
+
+    expect($schema['required'])->toBe(['file_id'])
+        ->and($schema['properties']['mode']['type'])->toContain('null')
+        ->and($schema['properties']['mode']['enum'])->toContain(null);
+});

@@ -105,9 +105,37 @@ test('přenos téže cesty na jiný ticket projde, s novou cestou nebo bez ticke
   list({ ...after, 'tests/New.php': 'TODO(#1690)' });
   const added = run(base);
   assert.equal(added.status, 1);
-  assert.match(added.stderr, /seznam nesmí růst/);
+  assert.match(added.stderr, /TODO\(#1690\): na seznamu výjimek slepého fake modelu je 1 položek, v .* jich bylo 0/);
+  assert.match(added.stderr, /je 19 položek, v .* jich bylo 18; seznam nesmí růst/);
   list({ ...after, 'tests/T1.php': 'zatím neprochází' });
   const untracked = run(base);
   assert.equal(untracked.status, 1);
   assert.match(untracked.stderr, /tests\/T1\.php: důvod musí obsahovat TODO\(#N\)/);
+});
+
+test('přejmenování souboru spolu s přenosem na jiný ticket neprojde', (t) => {
+  const { list, testFile, commit, run } = fixture(t);
+  testFile('tests/A.php');
+  list({ 'tests/A.php': 'TODO(#1664) účtenky' });
+  const base = commit();
+  testFile('tests/Renamed.php');
+  list({ 'tests/Renamed.php': 'TODO(#1690) účtenky' });
+  const result = run(base);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /TODO\(#1690\): na seznamu výjimek slepého fake modelu je 1 položek, v .* jich bylo 0/);
+  assert.doesNotMatch(result.stderr, /^Na seznamu výjimek/m);
+});
+
+test('smazání jedné cesty a přidání jiné pod jiným ticketem neprojde', (t) => {
+  const { list, testFile, commit, run } = fixture(t);
+  testFile('tests/A.php');
+  testFile('tests/B.php');
+  testFile('tests/C.php');
+  list({ 'tests/A.php': 'TODO(#1664) účtenky', 'tests/B.php': 'TODO(#1665) peníze' });
+  const base = commit();
+  list({ 'tests/B.php': 'TODO(#1665) peníze', 'tests/C.php': 'TODO(#1665) peníze' });
+  const result = run(base);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /TODO\(#1665\): na seznamu výjimek slepého fake modelu je 2 položek, v .* jich bylo 1/);
+  assert.doesNotMatch(result.stderr, /^Na seznamu výjimek/m);
 });

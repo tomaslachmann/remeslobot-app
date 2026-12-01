@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\ListCalendarEntries;
 
+use App\Domain\Assistant\Tools\ConditionalOffer;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -20,7 +21,8 @@ use Closure;
 final class ScheduleEntries
 {
     /** Věta do popisů nástrojů rozvrhu. */
-    public const string DESCRIPTION = 'Obsazení a nepřítomnosti řemeslníka jsou ve výsledku v `entries` (s id), pokud je tvůj tah smí číst; zvlášť je číst nemusíš.';
+    public const string DESCRIPTION = 'Obsazení a nepřítomnosti řemeslníka jsou ve výsledku v `entries` (s id), pokud je tvůj tah smí číst; zvlášť je číst nemusíš. '
+        .'Co v kalendáři je, čti rozvrhem vždy znovu; id z dřívějšího rozvrhu nebo výpisu stačí jen ke zrušení.';
 
     /**
      * Čtečka pro {@see TradesmanCalendar::schedule()}: z člena a dnů složí část výsledku
@@ -33,11 +35,14 @@ final class ScheduleEntries
         return function (string $member, TimeRange $days, Timezone $timezone) use ($run): array {
             $entries = self::mayRead($run) ? ListCalendarEntriesTool::entriesIn($run, $member, $days, $timezone) : null;
 
-            return $entries === null ? [] : ['entries_total' => count($entries), ...ListCalendarEntriesTool::capped(ScheduleSlots::withWeekday($entries, 'starts_at'))];
+            return $entries === null ? [] : ['entries_total' => count($entries), ...ListCalendarEntriesTool::capped(ScheduleSlots::withWeekday($entries, 'starts_at'), 'Zbytek přečti přes '.ListCalendarEntriesTool::NAME.' s užšími dny od–do.')];
         };
     }
 
-    /** Smí režim tahu záznamy číst: má výpis záznamů. */
+    /**
+     * Smí režim tahu záznamy číst: má výpis záznamů. `forMode()` nezná podmíněnou nabídku nástrojů ({@see ConditionalOffer});
+     * výpis ji dnes nemá, takže to nemá dopad. Totéž hlídá věta o ořezu, která výpis jmenuje.
+     */
     private static function mayRead(ToolRun $run): bool
     {
         return array_filter(app(TurnTools::class)->forMode($run->turn->mode), fn (TurnTool $tool) => $tool->name() === ListCalendarEntriesTool::NAME) !== [];

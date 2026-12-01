@@ -86,13 +86,14 @@ final readonly class ListCalendarEntriesTool implements Free, TurnTool
      * výpis a rozvrh ({@see ScheduleEntries}).
      *
      * @param  list<array<string, mixed>>  $entries  podle času
+     * @param  string  $howToSeeRest  co má model udělat, aby viděl zbytek (výpis zúží dny, rozvrh je nemá a pošle ho do výpisu)
      * @return array{entries: list<array<string, mixed>>, note?: string}
      */
-    public static function capped(array $entries): array
+    public static function capped(array $entries, string $howToSeeRest = 'Zúž dny od–do, ať uvidíš zbytek.'): array
     {
         return [
             'entries' => array_slice($entries, 0, self::MAX_LISTED),
-            ...(count($entries) > self::MAX_LISTED ? ['note' => 'Záznamů je víc, než se vejde, vidíš prvních '.self::MAX_LISTED.' nejbližších. Zúž dny od–do, ať uvidíš zbytek.'] : []),
+            ...(count($entries) > self::MAX_LISTED ? ['note' => 'Záznamů je víc, než se vejde, vidíš prvních '.self::MAX_LISTED.' nejbližších. '.$howToSeeRest] : []),
         ];
     }
 

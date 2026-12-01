@@ -143,7 +143,7 @@ it('záznamů je víc než strop: model dostane nejbližší, celkový počet a 
 
     expect($body['entries'])->toHaveCount(ListCalendarEntriesTool::MAX_LISTED)
         ->and($body['entries_total'])->toBe($count)
-        ->and($body['note'])->toContain((string) ListCalendarEntriesTool::MAX_LISTED);
+        ->and($body['note'])->toContain((string) ListCalendarEntriesTool::MAX_LISTED)->toContain(ListCalendarEntriesTool::NAME)->not->toContain('Zúž');
 });
 
 it('cizí firma a kolega: jejich obsazení a nepřítomnosti ve výsledku nejsou', function () {
@@ -171,7 +171,7 @@ it('popisy tří nástrojů říkají, že obsazení a nepřítomnosti jsou ve v
     $tools = collect(app(TurnTools::class)->forMode(AssistantMode::Tradesman))->mapWithKeys(fn ($tool) => [$tool->name() => $tool->definition()->description]);
 
     foreach ([DayScheduleTool::NAME, WeekScheduleTool::NAME, MonthScheduleTool::NAME] as $name) {
-        expect($tools[$name])->toContain(ScheduleEntries::DESCRIPTION);
+        expect($tools[$name])->toContain(ScheduleEntries::DESCRIPTION)->toContain('čti rozvrhem vždy znovu');
     }
     // Id ke zrušení je i z rozvrhu, ne jen z výpisu a zápisu.
     expect($tools[CancelCalendarEntryTool::NAME])->toContain('z `entries` ve výsledku rozvrhu')

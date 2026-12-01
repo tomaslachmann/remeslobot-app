@@ -308,7 +308,9 @@ function learningInThinking(Company $company, string $room, array $input): array
 
 it('Hlídač nabídne v myšlení jen s důkazem: s ním karta learning, bez něj nic', function () {
     $room = (string) Rooms::sms($this->scene->company, '+420777555444', 'Malujete i stěny?')->roomId;
-    $input = [...learningInput($this->scene), 'scopes' => [['scope' => 'company']]];
+    $input = learningInput($this->scene, ['scopes' => [['scope' => 'company']]]);
+    // Důkazem jsou karty z rozhovoru s řemeslníkem (příprava testu), ne z místnosti, takže je Hlídač nad místností nevidí.
+    BlindFake::knows(Str::after($input['evidence'][0], '/'), 'karta důkazu z rozhovoru s řemeslníkem z přípravy testu, ne z místnosti; test hlídá jen, že Hlídač bez důkazu nic nenabídne a s ním ano');
     [$without, $error] = learningInThinking($this->scene->company, $room, [...array_diff_key($input, ['evidence' => true, 'scopes' => true]), 'scope' => 'company']);
 
     expect([$without, $error])->toBe([ProposeRuleTool::EVIDENCE_IN_THINKING, true])
@@ -332,13 +334,13 @@ function learningTravel(TestCase $test, CarbonInterface $at): void
 }
 
 /**
- * Důkaz pro testy lhůty odmítnutí, oznámený slepému fake: karta vzniká v přípravě testu (`Proposals::raise`), ne Bárou,
- * a test hlídá lhůtu, ne původ důkazu. Proč ji tu slepý fake v promptu nenajde (jinde ano), zůstává otevřené (PR #1683).
+ * Důkaz pro nabídku po „Ne“ na kartě `learning`, oznámený slepému fake: adresu takové karty prompt řemeslníka v těchto
+ * testech nenese (nález v #1675, produkční kód se tu nemění). Testy hlídají odmítnutí a lhůtu, ne původ důkazu.
  */
 function learningDeclineEvidence(Appointments $scene): array
 {
     $evidence = learningEvidence($scene->company, 1, $scene->workerId);
-    BlindFake::knows(Str::after($evidence[0], '/'), 'karta důkazu z přípravy testu (Proposals::raise), ne od Báry; test hlídá lhůtu odmítnutí, ne původ důkazu');
+    BlindFake::knows(Str::after($evidence[0], '/'), 'nález #1675: karta důkazu po „Ne“ na kartě learning v promptu řemeslníka není; test hlídá odmítnutí, ne původ důkazu');
 
     return $evidence;
 }
@@ -398,12 +400,12 @@ it('„Ne“ na volné dohodě kód nezastaví, odmítnutí je ve složce měsí
 it('nabídka se dvěma cíli, z nichž je odmítnutý jen jeden, projde; opačná nabídka na odmítnutém rozsahu ne', function () {
     [$input] = learningToneOffer($this->scene, [['scope' => 'company']]);
     learningAnswer($this->scene, ['option' => 'discard']);
-    $both = [...$input, 'evidence' => learningEvidence($this->scene->company, 1, $this->scene->workerId), 'scopes' => [['scope' => 'company'], ['scope' => 'person', 'scope_id' => learningCustomer($this->scene)]]];
+    $both = [...$input, 'evidence' => learningDeclineEvidence($this->scene), 'scopes' => [['scope' => 'company'], ['scope' => 'person', 'scope_id' => learningCustomer($this->scene)]]];
 
     expect(learningOffer($this->scene, $both))->toBe([LearningOffer::ASKED, false])
         ->and(learningCards($this->scene->company))->toHaveCount(2);
 
-    $opposite = [...$input, 'sentence' => 'Zákazníkům tykej.', 'evidence' => learningEvidence($this->scene->company, 1, $this->scene->workerId), 'scopes' => [['scope' => 'company']]];
+    $opposite = [...$input, 'sentence' => 'Zákazníkům tykej.', 'evidence' => learningDeclineEvidence($this->scene), 'scopes' => [['scope' => 'company']]];
 
     [$text, $error] = learningOffer($this->scene, $opposite);
 

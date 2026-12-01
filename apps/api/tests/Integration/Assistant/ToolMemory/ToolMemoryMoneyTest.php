@@ -156,7 +156,8 @@ it('registr vrátí IČO, DIČ a adresu, Bára se zeptá, pak „jo“: karta ne
     });
 
     expect(ReplyTurns::results($model))->toHaveCount(1)
-        ->and(ReplyTurns::results($model)[0])->toBe([ProposeDecision::PENDING, false])
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(ProposeDecision::PENDING)->toContain('Zapsat fakturační údaje? Komu: Petra Horáková')
+        ->and(ReplyTurns::results($model)[0][1])->toBeFalse()
         ->and(($this->cards)(SetPersonBillingDetailsCommand::NAME)[0] ?? [])->toMatchArray([
             'person_id' => $person, 'name' => 'Jan Zkušební', 'street' => 'Zkušební', 'building_number' => '1522/53a',
             'city' => 'Praha 6', 'postal_code' => '16200', 'country' => 'CZ', 'ico' => '08812349', 'dic' => 'CZ7801011234',

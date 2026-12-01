@@ -38,9 +38,6 @@ function dvorakovaInput(array $override = []): array
 /** Tah, ve kterém model zavolá `name_person`; vrátí výsledek pro model. */
 function namePersonCall(Appointments $scene, array $input): array
 {
-    if (is_string($input['person_id'] ?? null)) {
-        BlindFake::knows($input['person_id'], 'person_id z výsledku s kandidáty z dřívějšího tahu; tu zprávu test vynechává, z paměti ho bere ToolMemoryPeopleTest');
-    }
     $model = TradesmanTurns::ask($scene, 'Jana se přejmenovala.', [Reply::withToolCall(NamePersonTool::NAME, $input, id: 'call_name'), Reply::withText('Hotovo.')]);
     $result = array_last($model->prompts()[1]->messages)->content[0];
 
@@ -89,6 +86,7 @@ it('část jména nikoho nepřepíše: vrátí kandidáta i pro jednoho člověk
     expect(array_column(namePersonCandidates($result), 'person_id'))->toBe([$marie])
         ->and([$untouched->display_name, $untouched->short_name])->toBe(['Marie Nováková', null]);
 
+    BlindFake::knows($marie, 'kandidát z výsledku první zprávy; druhý tah je samostatný, z paměti ho bere ToolMemoryPeopleTest');
     $saved = namePersonCall($scene, ['name' => 'Nováková', 'person_id' => $marie, 'display_name' => 'Karel Novák', ...dvorakovaInput()]);
 
     expect(People::load($scene->company, $marie)['person']->display_name)->toBe('Karel Novák')
@@ -206,6 +204,7 @@ it('víc lidí se stejným jménem vrátí na výběr a nic nezmění; pak plat�
     expect(array_column(namePersonCandidates($result), 'person_id'))->toEqualCanonicalizing([$jana, $marie])
         ->and(People::load($scene->company, $jana)['person']->short_name)->toBeNull();
 
+    BlindFake::knows($marie, 'kandidát z výsledku první zprávy; druhý tah je samostatný, z paměti ho bere ToolMemoryPeopleTest');
     namePersonCall($scene, ['name' => 'Nováková', 'person_id' => $marie, 'display_name' => 'Marie Dvořáková', ...dvorakovaInput()]);
 
     expect(People::load($scene->company, $marie)['person']->display_name)->toBe('Marie Dvořáková')
@@ -256,6 +255,7 @@ it('člověk jiné firmy podle person_id neexistuje a nic se u něj nezmění', 
     $scene = Appointments::scene();
     $other = Companies::create('Cizí firma');
     $foreign = People::create($other, 'Jana Horáková', '+420777555444');
+    BlindFake::knows($foreign, 'schválně poslané cizí id: test hlídá, že ho firma tahu nenajde');
 
     $result = namePersonCall($scene, ['name' => 'Jana Horáková', 'person_id' => $foreign, ...dvorakovaInput()]);
 

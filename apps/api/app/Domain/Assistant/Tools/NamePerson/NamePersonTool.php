@@ -98,7 +98,7 @@ final readonly class NamePersonTool implements TurnTool
         }
         [$person, $candidates] = CompanyContext::run($run->turn->companyId, fn (): array => PersonTargets::certain($call, self::CANDIDATES));
         if ($person === null) {
-            return PersonTargets::unknownId($call, $candidates, SearchRecordsTool::NAME) ?? PersonTargets::unresolved(self::NAME, $candidates, self::AFTER_CANDIDATES);
+            return PersonTargets::unresolved(self::NAME, $candidates, self::AFTER_CANDIDATES, $call, SearchRecordsTool::NAME);
         }
         $displayName = $call->input['display_name'] ?? null;
 

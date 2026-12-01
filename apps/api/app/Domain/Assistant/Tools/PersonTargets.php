@@ -101,7 +101,7 @@ final class PersonTargets
      *
      * @param  list<Person>  $found
      */
-    public static function unknownId(ToolCall $call, array $found, string $reader): ?ToolOutcome
+    private static function unknownId(ToolCall $call, array $found, string $reader): ?ToolOutcome
     {
         return $found !== [] || self::personId($call) === null ? null : ToolOutcome::error(sprintf(self::UNKNOWN_ID, $reader));
     }
@@ -119,24 +119,28 @@ final class PersonTargets
 
     /**
      * Výsledek pro model, když volání nikoho neurčilo jistě: nikdo takový není, nebo kandidáti a co dál.
+     * `$call` a `$reader` jako u {@see self::single()}.
      *
      * @param  list<Person>  $candidates
      */
-    public static function unresolved(string $tool, array $candidates, string $next): ToolOutcome
+    public static function unresolved(string $tool, array $candidates, string $next, ?ToolCall $call = null, ?string $reader = null): ToolOutcome
     {
-        return new ToolOutcome($candidates === [] ? self::NOBODY : self::candidates($tool, $candidates)->text."\n\n".$next);
+        return ($call === null || $reader === null ? null : self::unknownId($call, $candidates, $reader)) ?? new ToolOutcome($candidates === [] ? self::NOBODY : self::candidates($tool, $candidates)->text."\n\n".$next);
     }
 
     /**
      * Jediný člověk z `$people`, jinak výsledek pro model: nikdo takový není (`$ask` je věta, na co se
      * řemeslníka zeptat), nebo kandidáti, ze kterých se doptá.
      *
+     * Když volání nese `person_id`, které nikoho neurčuje, a nástroj předá `$call` a čtecí nástroj `$reader`, je výsledkem
+     * chyba s jeho jménem ({@see self::unknownId()}); jádro samo žádný modul nejmenuje.
+     *
      * @param  list<Person>  $people
      */
-    public static function single(string $tool, array $people, string $ask): Person|ToolOutcome
+    public static function single(string $tool, array $people, string $ask, ?ToolCall $call = null, ?string $reader = null): Person|ToolOutcome
     {
         return match (count($people)) {
-            0 => new ToolOutcome(self::NO_MATCH.' '.$ask),
+            0 => ($call === null || $reader === null ? null : self::unknownId($call, $people, $reader)) ?? new ToolOutcome(self::NO_MATCH.' '.$ask),
             1 => $people[0],
             default => self::candidates($tool, $people),
         };

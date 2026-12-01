@@ -91,7 +91,7 @@ final readonly class PersonContactTool implements Free, TurnTool
             $shown = array_slice($people, 0, self::LIMIT);
             $person = count($people) > self::LIMIT
                 ? PersonTargets::unresolved(self::NAME, $shown, self::MORE_PEOPLE)
-                : PersonTargets::unknownId($call, $people, SearchRecordsTool::NAME) ?? PersonTargets::single(self::NAME, $people, self::ASK_NOBODY);
+                : PersonTargets::single(self::NAME, $people, self::ASK_NOBODY, $call, SearchRecordsTool::NAME);
             $outcome = $person instanceof ToolOutcome ? $person : SourcedResult::of(self::NAME, $this->contact($person, $run->turn->startedAt));
 
             // Čeho se výsledek týká, i kandidátů na výběr; co o nich Bára ví, přiloží jádro tahu (#933).

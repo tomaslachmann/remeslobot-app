@@ -39,9 +39,6 @@ beforeEach(fn () => TradesmanTurns::install());
  */
 function contactCall(Appointments $scene, array $input): array
 {
-    if (is_string($input['person_id'] ?? null)) {
-        BlindFake::knows($input['person_id'], 'person_id z výsledku s kandidáty z dřívějšího tahu; tu zprávu test vynechává, z paměti ho bere ToolMemoryPeopleTest');
-    }
     $model = TradesmanTurns::ask($scene, 'Jaký má telefon?', [Reply::withToolCall(PersonContactTool::NAME, $input, id: 'call_contact'), Reply::withText('Tady je.')]);
     $result = array_last($model->prompts()[1]->messages)->content[0];
     $cut = strpos($result->content, "\n\nV tomto tahu");
@@ -90,6 +87,7 @@ it('víc shod dá kandidáty k doptání a person_id pak vybere jednoho', functi
     People::create($scene->company, 'Eva Nováková', '+420777555333');
 
     $candidates = contactBody(contactCall($scene, ['name' => 'Nováková']));
+    BlindFake::knows($jana, 'kandidát z výsledku první zprávy; druhý tah je samostatný, z paměti ho bere ToolMemoryPeopleTest');
     $chosen = contactBody(contactCall($scene, ['name' => 'Nováková', 'person_id' => $jana]));
 
     expect(array_column($candidates['candidates'], 'name'))->toBe(['Eva Nováková', 'Jana Nováková'])
@@ -103,6 +101,7 @@ it('po doptání: znovu jméno s person_id z kandidátů vrátí jen vybraného 
     People::create($scene->company, 'Eva Nováková', '+420777555333');
     $candidates = contactBody(contactCall($scene, ['name' => 'Nováková']))['candidates'];
     $eva = $candidates[array_search('Eva Nováková', array_column($candidates, 'name'), true)]['person_id'];
+    BlindFake::knows($eva, 'kandidát z výsledku první zprávy; druhý tah je samostatný, z paměti ho bere ToolMemoryPeopleTest');
 
     $result = contactCall($scene, ['name' => 'Nováková', 'person_id' => $eva]);
 
@@ -140,6 +139,7 @@ it('„ukaž všechny“: bez jména nevydá nikoho a řekne Báře, ať se zept
 it('person_id bez jména stačí: je to adresa z výsledku, nové hledání podle jména netřeba', function () {
     $scene = Appointments::scene();
     $jana = People::create($scene->company, 'Jana Nováková', '+420777555444');
+    BlindFake::knows($jana, 'člověk z přípravy testu; Bára by ho v předchozí zprávě dohledala přes search_records, test ten krok vynechává');
 
     $result = contactCall($scene, ['person_id' => $jana]);
 
@@ -160,6 +160,7 @@ it('person_id, které není UUID, nikoho neurčuje: chyba jmenuje čtecí nástr
 it('prázdné jméno s platným person_id vrátí kontakt', function () {
     $scene = Appointments::scene();
     $jana = People::create($scene->company, 'Jana Nováková', '+420777555444');
+    BlindFake::knows($jana, 'člověk z přípravy testu; Bára by ho v předchozí zprávě dohledala přes search_records, test ten krok vynechává');
 
     expect(contactBody(contactCall($scene, ['name' => '', 'person_id' => $jana])))
         ->toBe(['name' => 'Jana Nováková', 'identifiers' => [['type' => 'phone', 'value' => '+420 777 555 444']]]);
@@ -179,6 +180,7 @@ it('člověk jiné firmy: nenajde ho jméno ani person_id', function () {
     $scene = Appointments::scene();
     $other = Companies::create('Cizí firma');
     $foreign = People::create($other, 'Jana Nováková', '+420777555444');
+    BlindFake::knows($foreign, 'schválně poslané cizí id: test hlídá, že ho firma tahu nenajde');
 
     foreach ([['name' => 'Jana Nováková'], ['name' => 'Jana Nováková', 'person_id' => $foreign]] as $input) {
         $result = contactCall($scene, $input);

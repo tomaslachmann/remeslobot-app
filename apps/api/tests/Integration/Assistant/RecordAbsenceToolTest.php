@@ -77,7 +77,7 @@ it('zapíše celé dny členství řemeslníka a Bára řekne, kdy je zpátky', 
     $membership = CompanyContext::run($this->scene->company->id, fn () => DB::table('memberships')->where('user_id', $this->scene->workerId)->value('id'));
     expect(($this->rows)())->toBe([['state' => 'active', 'version' => 1, 'membership_id' => $membership, 'first_day' => '2026-11-11', 'return_date' => '2026-11-14']])
         ->and(ReplyTurns::results($model))->toBe([[
-            'Nepřítomnost je zapsaná. Do návratu 2026-11-14 se zákazníkům nenabízí žádný termín a nikdo neuvidí důvod. Řekni řemeslníkovi, co přesně jsi zapsala.',
+            'Nepřítomnost je zapsaná. Do návratu 2026-11-14 se zákazníkům nenabízí žádný termín a nikdo neuvidí důvod. Řekni řemeslníkovi, co přesně jsi zapsala. Id záznamu pro případné zrušení přes cancel_calendar_entry (entry_id): '.CompanyContext::run($this->scene->company->id, fn () => DB::table('absences')->value('id')).'.',
             false,
         ]])
         ->and(CompanyActions::events($this->scene->company, 'calendar.absence_recorded'))->toHaveCount(1);

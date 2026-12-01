@@ -11,6 +11,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\CalendarCollisions;
+use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InputDays;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -30,7 +31,7 @@ use InvalidArgumentException;
  * a Bára ho zákazníkům nenabízí. Datum a čas určil model, nástroj ověří jen tvar a pořadí a převede je
  * v pásmu firmy. Důvod nástroj nezná a nikam se nezapisuje: zákazník vidí jen obsazený čas. Zapisuje se
  * rovnou bez karty (rozhodnutí orchestrátora, ne zakladatele): je to čas řemeslníka a nic se neposílá
- * ven. Zrušení a oprava obsazení větou tu zatím nejsou, patří do #1478. Domluvené termíny v tom čase se nepřesouvají, nástroj je vrátí modelu.
+ * ven. Zrušení a oprava je `cancel_calendar_entry` (#1478), id záznamu nese výsledek zápisu. Domluvené termíny v tom čase se nepřesouvají, nástroj je vrátí modelu.
  */
 final readonly class RecordBusyTimeTool implements TurnTool
 {
@@ -105,7 +106,7 @@ final readonly class RecordBusyTimeTool implements TurnTool
             return ToolOutcome::fromAction($result, 'Obsazený čas se nezapsal. '.(string) $result->reason);
         }
 
-        return ToolOutcome::fromAction($result, $this->text($run, $worker, $during, $timezone, $result->replayed));
+        return ToolOutcome::fromAction($result, $this->text($run, $worker, $during, $timezone, $result->replayed, is_string($result->data['busy_time_id'] ?? null) ? $result->data['busy_time_id'] : null));
     }
 
     /**
@@ -139,10 +140,11 @@ final readonly class RecordBusyTimeTool implements TurnTool
         }
     }
 
-    private function text(ToolRun $run, string $worker, TimeRange $during, Timezone $timezone, bool $replayed): string
+    private function text(ToolRun $run, string $worker, TimeRange $during, Timezone $timezone, bool $replayed, ?string $entryId): string
     {
         return ($replayed ? 'Obsazený čas už je zapsaný, nic nového se nezapsalo. ' : 'Obsazený čas je zapsaný. ')
             .'Zákazníkům se nenabízí a nikdo neuvidí důvod. Řekni řemeslníkovi, co přesně jsi zapsala.'
+            .CancelCalendarEntryTool::idSentence($entryId)
             .$this->collisions->text($run, $worker, $during, $timezone);
     }
 }

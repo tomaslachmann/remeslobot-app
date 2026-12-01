@@ -27,7 +27,7 @@ use Illuminate\Support\Str;
 
 /**
  * Zrušení obsazení nebo nepřítomnosti zapsané větou (#1478, „doktor odpadl“). Který záznam, určuje model podle id z
- * {@see ListCalendarEntriesTool}, nástroj nic nehádá. Oprava času je zrušení a nový zápis přes `record_busy_time` nebo
+ * {@see ListCalendarEntriesTool} nebo z výsledku zápisu (paměť nástrojů, #1666), nástroj nic nehádá a id vždy ověří v databázi. Oprava času je zrušení a nový zápis přes `record_busy_time` nebo
  * `record_absence`, žádná třetí cesta. Zapisuje se rovnou bez karty (rozhodnutí orchestrátora, ne zakladatele).
  */
 final readonly class CancelCalendarEntryTool implements TurnTool
@@ -35,15 +35,24 @@ final readonly class CancelCalendarEntryTool implements TurnTool
     public const string NAME = 'cancel_calendar_entry';
 
     private const string DESCRIPTION = 'Zruší obsazení nebo nepřítomnost, které řemeslník řekl větou (odpadl doktor, spletl se v dni). '
-        .'entry_id je id ze list_calendar_entries; když není jasné, který záznam řemeslník myslí, nezapisuj a zeptej se. '
+        .'entry_id je id záznamu z list_calendar_entries nebo z výsledku record_busy_time či record_absence; když není jasné, který záznam řemeslník myslí, nezapisuj a zeptej se. '
         .'Změna času je zrušení starého záznamu a nový zápis přes record_busy_time nebo record_absence. '
         .'Záznam z vnějšího kalendáře se tu neruší. Po zrušení řekni, co jsi zrušila.';
 
-    public const string UNKNOWN = 'Takový záznam v kalendáři řemeslníka není (možná už je zrušený). Najdi ho přes list_calendar_entries.';
+    public const string UNKNOWN = 'Takový záznam v kalendáři řemeslníka není (možná už je zrušený). Id z dřívějška mohlo přestat platit: přečti záznamy znovu přes list_calendar_entries.';
 
     public const string EXTERNAL = 'Tohle obsazení je z vnějšího kalendáře a tady se neruší. Řekni řemeslníkovi, ať ho změní nebo smaže v kalendáři, odkud pochází.';
 
     public function __construct(private Actions $actions) {}
+
+    /**
+     * Věta pro výsledek zápisu záznamu (`record_busy_time`, `record_absence`): id zapsaného záznamu, aby „zruš to“ v další
+     * zprávě nepotřebovalo nový výpis. Prázdná, když akce id nevrátila.
+     */
+    public static function idSentence(?string $entryId): string
+    {
+        return $entryId === null ? '' : ' Id záznamu pro případné zrušení přes '.self::NAME.' (entry_id): '.$entryId.'.';
+    }
 
     public function name(): string
     {
@@ -53,7 +62,7 @@ final readonly class CancelCalendarEntryTool implements TurnTool
     public function definition(): Tool
     {
         return new Tool(self::NAME, self::DESCRIPTION, json_encode(StrictSchema::object([
-            'entry_id' => ['type' => 'string', 'description' => 'ID záznamu z list_calendar_entries.'],
+            'entry_id' => ['type' => 'string', 'description' => 'ID záznamu z list_calendar_entries nebo z výsledku zápisu.'],
         ]), StrictSchema::JSON_FLAGS), strict: true);
     }
 
@@ -100,7 +109,7 @@ final readonly class CancelCalendarEntryTool implements TurnTool
                 .'blokovat ho mohou ještě jiné záznamy, pracovní doba nebo termíny. '
                 .'Pokud měl čas změnit, zapiš nový přes '.RecordBusyTimeTool::NAME.' nebo '.RecordAbsenceTool::NAME.'.'
                 .$this->stillBlocking($run, $id, $result->data),
-            CalendarEntryKind::ALREADY_CANCELLED => 'Záznam už byl zrušený, nic se nezměnilo.',
+            CalendarEntryKind::ALREADY_CANCELLED => 'Záznam už byl zrušený, nic se nezměnilo. Co v kalendáři zůstává, ber jako neaktuální a případně si to přečti znovu přes '.ListCalendarEntriesTool::NAME.'.',
             CalendarEntryKind::EXTERNAL => self::EXTERNAL,
             default => self::UNKNOWN,
         });

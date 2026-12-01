@@ -82,7 +82,7 @@ it('zapíše čas od–do členství řemeslníka a Bára řekne, co zapsala', f
     $membership = CompanyContext::run($this->scene->company->id, fn () => DB::table('memberships')->where('user_id', $this->scene->workerId)->value('id'));
     expect(($this->rows)())->toBe([['source' => 'said', 'membership_id' => $membership, 'starts' => '2026-11-13 09:00', 'ends' => '2026-11-13 10:30']])
         ->and(ReplyTurns::results($model))->toBe([[
-            'Obsazený čas je zapsaný. Zákazníkům se nenabízí a nikdo neuvidí důvod. Řekni řemeslníkovi, co přesně jsi zapsala.',
+            'Obsazený čas je zapsaný. Zákazníkům se nenabízí a nikdo neuvidí důvod. Řekni řemeslníkovi, co přesně jsi zapsala. Id záznamu pro případné zrušení přes cancel_calendar_entry (entry_id): '.CompanyContext::run($this->scene->company->id, fn () => DB::table('busy_times')->value('id')).'.',
             false,
         ]])
         ->and(CompanyActions::events($this->scene->company, 'calendar.busy_time_recorded'))->toHaveCount(1);

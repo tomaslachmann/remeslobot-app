@@ -5,12 +5,13 @@ namespace App\Domain\Quotes;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Čtení odeslaných nabídek pro jiné moduly (#1295): kdy zakázce naposledy odešla nabídka, na kterou čeká
- * zákazník, které nabídky zakázky odešly a jejich poslední odeslané verze (#274), v kolika odeslaných nabídkách je položka ceníku a poslední
+ * zákazník, které nabídky zakázky odešly a jejich poslední odeslané verze (#274), použití položek ceníku v odeslaných nabídkách (#1553) a poslední
  * odeslaná verze nabídky (#634). Seznamy vždy jedním dotazem pro celou stránku, ve firmě z `CompanyContext::run()`
  * volajícího (RLS).
  */
@@ -126,28 +127,19 @@ final class SentQuotes
     }
 
     /**
-     * V kolika různých nabídkách s odeslanou verzí je položka ceníku. Položka bez použití ve výsledku není.
+     * Použití položek ceníku v odeslaných nabídkách jako řádky `price_list_item_id` a `used_in` (ID nabídky; nabídka
+     * s víc odeslanými verzemi nebo řádky je tu víckrát, počítá se `distinct`). Jen dotaz, ať ho čtenář ceníku složí
+     * s jinými použitími do jednoho dotazu (#1553).
      *
      * @param  list<string>  $itemIds
-     * @return array<string, int> podle ID položky ceníku
      */
-    public static function priceListUses(array $itemIds): array
+    public static function priceListUseRows(array $itemIds): QueryBuilder
     {
-        if ($itemIds === []) {
-            return [];
-        }
-
-        /** @var list<object{price_list_item_id: string, uses: int}> $rows */
-        $rows = DB::table('quote_lines')
+        return DB::table('quote_lines')
             ->join('quote_revisions', fn (JoinClause $join) => $join->on('quote_revisions.company_id', '=', 'quote_lines.company_id')
                 ->on('quote_revisions.id', '=', 'quote_lines.revision_id'))
             ->whereNotNull('quote_revisions.sent_at')
             ->whereIn('quote_lines.price_list_item_id', $itemIds)
-            ->groupBy('quote_lines.price_list_item_id')
-            ->selectRaw('quote_lines.price_list_item_id, count(distinct quote_revisions.quote_id)::integer as uses')
-            ->get()
-            ->all();
-
-        return array_column($rows, 'uses', 'price_list_item_id');
+            ->select('quote_lines.price_list_item_id', 'quote_revisions.quote_id as used_in');
     }
 }

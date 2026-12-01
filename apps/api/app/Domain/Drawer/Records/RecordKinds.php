@@ -146,9 +146,10 @@ final class RecordKinds extends NamedRegistry
         $module = $this->known($kind);
         $summed = self::measure($module, $measure);
         $query = $this->query($kind, $filters);
-        $amounts = $summed->amounts($this->records($module, $actor), $query);
+        $records = $this->records($module, $actor);
+        $amounts = $summed->amounts($records->clone(), $query);
 
-        return new RecordTotal($kind, $measure, $query->filters, ExactAmount::sum($amounts), $summed->currency, count($amounts));
+        return new RecordTotal($kind, $measure, $query->filters, ExactAmount::sum($amounts), $summed->currencyFor($query), count($amounts), $summed->notes($records, $query));
     }
 
     /**

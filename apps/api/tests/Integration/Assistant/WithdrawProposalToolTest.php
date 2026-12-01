@@ -26,6 +26,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -230,6 +231,7 @@ it('soukromá karta kolegy je pro Báru jako neexistující, i když už je rozh
         Proposals::answer($this->scene->company, $colleague, $card, ['decision' => 'decline']);
     }
     $before = Proposals::load($this->scene->company, $card)->status;
+    BlindFake::knows($card, 'test chyby: soukromá karta kolegy, kterou model nemá odkud znát; fake ji posílá schválně a nástroj má říct, že tu není');
 
     expect(withdrawToolAsk($this->scene, $card))->toBe([[WithdrawProposalTool::NOT_FOUND, true]])
         ->and(Proposals::load($this->scene->company, $card)->status)->toBe($before);
@@ -240,6 +242,7 @@ it('ID z jiné firmy, neznámé ID i nesmysl dopadnou stejně: tohle tu není', 
     $foreign = Proposals::question($other, Proposals::room($other, '+420602333444'));
 
     foreach ([$foreign, (string) Str::uuid7(), 'streda'] as $id) {
+        BlindFake::knows($id, 'test chyby: karta cizí firmy, neznámé id nebo nesmysl; fake je posílá schválně a nástroj má říct, že tu nejsou');
         expect(withdrawToolAsk($this->scene, $id))->toBe([[WithdrawProposalTool::NOT_FOUND, true]]);
     }
     expect(Proposals::load($other, $foreign)->status)->toBe(ProposalStatus::Pending);

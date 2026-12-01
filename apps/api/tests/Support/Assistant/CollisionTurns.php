@@ -14,6 +14,7 @@ use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\Question\Contents\CollisionResolution\CollisionResolutionContent;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\CompanyActions;
@@ -36,7 +37,8 @@ final class CollisionTurns
 
     /**
      * Jeden myslící tah nad místností `$room`, ve kterém model postupně zavolá nástroje `[$tool, $input]`; vrátí výsledky
-     * volání v pořadí.
+     * volání v pořadí. Tah začne v „teď“ testu ({@see Turns::startAt()}): složka se skládá k začátku tahu a s hodinami
+     * databáze by sporné termíny byly v minulosti a `collides_with` by v ní chybělo (slepý fake, #1675).
      *
      * @param  list<array{string, array<string, mixed>}>  $calls
      * @return list<string>
@@ -46,7 +48,12 @@ final class CollisionTurns
         CompanyActions::run($company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
         $replies = array_map(fn (array $call, int $i) => Reply::withToolCall($call[0], $call[1], id: "call_resolve_{$i}"), $calls, array_keys($calls));
         $model = FakeModel::swap([...$replies, ReplyTurns::silent()]);
-        Turns::run($company, $room, AssistantMode::Watcher);
+        Turns::startAt(CarbonImmutable::now());
+        try {
+            Turns::run($company, $room, AssistantMode::Watcher);
+        } finally {
+            Turns::repairInserts();
+        }
 
         return array_column(ReplyTurns::results($model), 0);
     }

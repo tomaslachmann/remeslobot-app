@@ -28,22 +28,28 @@ use Carbon\CarbonImmutable;
  * v kalendáři pořád volné a v budoucnu: stejná otázka jako u času, který Bára už nabídla (zakladatel
  * 8. 11. 2026: „Dokud je volný (Recommended)“). Čas se ověří i s délkou zaměření; bez ní (práce) musí
  * být volno až do konce okna. Výsledek nic neříká o tom, co je v kalendáři obsazené a čím. Když okno
- * platí a jen čas se do něj nevejde, dostane Bára další pokus (rozhodnutí manažera z review #728);
- * neplatné, cizí nebo obsazené okno končí předáním jako u `slot`. Čas, který zabral termín téhož
- * zákazníka (podržený i domluvený), není cizí: Bára dostane další pokus s radou z tvrzení `appointment`
- * (#812, {@see OwnAppointmentAdvice}).
+ * platí a jen čas se do něj nevejde, dostane Bára další pokus (rozhodnutí manažera z review #728).
+ * Neznámé, podvržené, cizí nebo mezitím obsazené okno tah nekončí: id může být z paměti nástrojů a
+ * mezitím zastarat, proto Bára dostane radu podívat se přes `list_free_slots` znovu (#1668, pravidlo
+ * průchodu nástroji z #1492). Rada o cizím okně ani o tom, co čas zabralo, nic neříká. Čas, který zabral
+ * termín téhož zákazníka (podržený i domluvený), dostane radu z tvrzení `appointment` (#812,
+ * {@see OwnAppointmentAdvice}). Předáním končí jen firma, kde není jasné, čí kalendář říct.
  *
  * Kalendář se bere z kontejneru až při ověření: modul žije v katalogu nástrojů celý běh workeru a svátky
  * jsou scoped služba, která by se mezi joby nesměla podržet.
  *
- * Třída rizika a konec tahu bez opory jako u `slot`: zakladatel 7. 11. 2026: „Bez ceny a termínu sama
- * (Recommended)“, bez povolení jde odpověď na kartu, dokud není #58.
+ * Třída rizika jako u `slot`: zakladatel 7. 11. 2026: „Bez ceny a termínu sama (Recommended)“, bez povolení
+ * jde odpověď na kartu, dokud není #58.
  */
 final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, GuidesRetry, OffersTime
 {
     public const string NAME = 'free_window';
 
     private const string DOES_NOT_FIT = 'Tenhle čas se do okna nevejde, nic neodešlo. Podívej se přes list_free_slots znovu a řekni čas, který se do okna vejde celý, nebo celé okno.';
+
+    private const string UNKNOWN = 'Tohle okno neznám nebo už neplatí, nic neodešlo. Aktuální volná okna zjisti přes list_free_slots a řekni čas z nich.';
+
+    private const string TAKEN = 'Tenhle čas už volný není, nic neodešlo. Aktuální volná okna zjisti přes list_free_slots a řekni čas z nich.';
 
     private const string UNREADABLE_TIME = 'Čas napiš v ISO 8601 s posunem, třeba 2026-11-18T09:00:00+01:00, jinak ho neumíš ověřit. Nic neodešlo.';
 
@@ -102,9 +108,12 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
 
     public function retryAdvice(array $claim, ScriptContent $script): ?string
     {
+        if (TurnWorker::userId() === null) {
+            return null;
+        }
         $window = $this->window($claim);
         if ($window === null) {
-            return null;
+            return self::UNKNOWN;
         }
         $startsAt = $claim['starts_at'] ?? null;
         $times = self::times($window, $startsAt);
@@ -118,7 +127,7 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
             }
         }
 
-        return null;
+        return self::TAKEN;
     }
 
     public function riskType(): string
@@ -126,6 +135,7 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
         return self::class;
     }
 
+    /** Okno bez opory má vždy radu ({@see retryAdvice()}); předáním končí jen firma bez jasného řemeslníka. */
     public function endsTurnWithoutSupport(): bool
     {
         return true;

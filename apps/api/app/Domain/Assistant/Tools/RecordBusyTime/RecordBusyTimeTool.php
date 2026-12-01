@@ -11,7 +11,6 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\CalendarCollisions;
-use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InputDays;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -106,7 +105,7 @@ final readonly class RecordBusyTimeTool implements TurnTool
             return ToolOutcome::fromAction($result, 'Obsazený čas se nezapsal. '.(string) $result->reason);
         }
 
-        return ToolOutcome::fromAction($result, $this->text($run, $worker, $during, $timezone, $result->replayed, is_string($result->data['busy_time_id'] ?? null) ? $result->data['busy_time_id'] : null));
+        return ToolOutcome::fromAction($result, $this->text($run, $worker, $during, $timezone, $result->replayed, $result->data['busy_time_id'] ?? null));
     }
 
     /**
@@ -140,11 +139,11 @@ final readonly class RecordBusyTimeTool implements TurnTool
         }
     }
 
-    private function text(ToolRun $run, string $worker, TimeRange $during, Timezone $timezone, bool $replayed, ?string $entryId): string
+    private function text(ToolRun $run, string $worker, TimeRange $during, Timezone $timezone, bool $replayed, mixed $entryId): string
     {
         return ($replayed ? 'Obsazený čas už je zapsaný, nic nového se nezapsalo. ' : 'Obsazený čas je zapsaný. ')
             .'Zákazníkům se nenabízí a nikdo neuvidí důvod. Řekni řemeslníkovi, co přesně jsi zapsala.'
-            .CancelCalendarEntryTool::idSentence($entryId)
+            .TradesmanCalendar::entryIdSentence($entryId)
             .$this->collisions->text($run, $worker, $during, $timezone);
     }
 }

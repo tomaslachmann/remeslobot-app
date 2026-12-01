@@ -27,8 +27,8 @@ use Illuminate\Support\Str;
 
 /**
  * Zrušení obsazení nebo nepřítomnosti zapsané větou (#1478, „doktor odpadl“). Který záznam, určuje model podle id z
- * {@see ListCalendarEntriesTool} nebo z výsledku zápisu (paměť nástrojů, #1666), nástroj nic nehádá a id vždy ověří v databázi. Oprava času je zrušení a nový zápis přes `record_busy_time` nebo
- * `record_absence`, žádná třetí cesta. Zapisuje se rovnou bez karty (rozhodnutí orchestrátora, ne zakladatele).
+ * {@see ListCalendarEntriesTool} nebo z výsledku zápisu (paměť nástrojů, #1666), nástroj nic nehádá a id vždy ověří
+ * v databázi. Oprava času je zrušení a nový zápis přes `record_busy_time` nebo `record_absence`, žádná třetí cesta. Zapisuje se rovnou bez karty (rozhodnutí orchestrátora, ne zakladatele).
  */
 final readonly class CancelCalendarEntryTool implements TurnTool
 {
@@ -44,15 +44,6 @@ final readonly class CancelCalendarEntryTool implements TurnTool
     public const string EXTERNAL = 'Tohle obsazení je z vnějšího kalendáře a tady se neruší. Řekni řemeslníkovi, ať ho změní nebo smaže v kalendáři, odkud pochází.';
 
     public function __construct(private Actions $actions) {}
-
-    /**
-     * Věta pro výsledek zápisu záznamu (`record_busy_time`, `record_absence`): id zapsaného záznamu, aby „zruš to“ v další
-     * zprávě nepotřebovalo nový výpis. Prázdná, když akce id nevrátila.
-     */
-    public static function idSentence(?string $entryId): string
-    {
-        return $entryId === null ? '' : ' Id záznamu pro případné zrušení přes '.self::NAME.' (entry_id): '.$entryId.'.';
-    }
 
     public function name(): string
     {
@@ -109,7 +100,7 @@ final readonly class CancelCalendarEntryTool implements TurnTool
                 .'blokovat ho mohou ještě jiné záznamy, pracovní doba nebo termíny. '
                 .'Pokud měl čas změnit, zapiš nový přes '.RecordBusyTimeTool::NAME.' nebo '.RecordAbsenceTool::NAME.'.'
                 .$this->stillBlocking($run, $id, $result->data),
-            CalendarEntryKind::ALREADY_CANCELLED => 'Záznam už byl zrušený, nic se nezměnilo. Co v kalendáři zůstává, ber jako neaktuální a případně si to přečti znovu přes '.ListCalendarEntriesTool::NAME.'.',
+            CalendarEntryKind::ALREADY_CANCELLED => 'Záznam už byl zrušený, nic se nezměnilo. Zbytek kalendáře si případně přečti znovu přes '.ListCalendarEntriesTool::NAME.'.',
             CalendarEntryKind::EXTERNAL => self::EXTERNAL,
             default => self::UNKNOWN,
         });

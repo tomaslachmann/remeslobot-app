@@ -11,7 +11,6 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\CalendarCollisions;
-use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InputDays;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -99,7 +98,7 @@ final readonly class RecordAbsenceTool implements TurnTool
 
         return ToolOutcome::fromAction($result, ($result->replayed ? 'Nepřítomnost už je zapsaná, nic nového se nezapsalo. ' : 'Nepřítomnost je zapsaná. ')
             .'Do návratu '.$return.' se zákazníkům nenabízí žádný termín a nikdo neuvidí důvod. Řekni řemeslníkovi, co přesně jsi zapsala.'
-            .CancelCalendarEntryTool::idSentence(is_string($result->data['absence_id'] ?? null) ? $result->data['absence_id'] : null)
+            .TradesmanCalendar::entryIdSentence($result->data['absence_id'] ?? null)
             .$this->collisions->text($run, $worker, $timezone->days($first, $return->previous()), $timezone));
     }
 }

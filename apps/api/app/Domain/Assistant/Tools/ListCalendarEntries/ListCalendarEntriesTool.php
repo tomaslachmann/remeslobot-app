@@ -33,7 +33,7 @@ final readonly class ListCalendarEntriesTool implements Free, TurnTool
     public const int MAX_LISTED = 50;
 
     private const string DESCRIPTION = 'Obsazení a nepřítomnosti, které má řemeslník v kalendáři (zapsané větou i z vnějšího kalendáře), s id, ve dnech od–do (nejvýš 31 dní). '
-        .'Je zdrojem id pro zrušení záznamu: když výpis pro dané dny už máš z dřívějška, nevolej ho znovu; když z věty není jasné, který záznam řemeslník myslí, zeptej se. Termíny se zákazníky tu nejsou, ty ukazují nástroje kalendáře.';
+        .'Id z dřívějšího výpisu nebo zápisu stačí ke zrušení, kvůli tomu výpis nevolej znovu; na otázku, co v kalendáři je, ho zavolej vždy znovu. Když z věty není jasné, který záznam řemeslník myslí, zeptej se. Termíny se zákazníky tu nejsou, ty ukazují nástroje kalendáře.';
 
     public function name(): string
     {

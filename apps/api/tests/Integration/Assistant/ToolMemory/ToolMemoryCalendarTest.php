@@ -90,7 +90,7 @@ it('„zapiš doktora ve čtvrtek“, pak „zruš to“: id z výsledku zápisu
     $model = ToolMemories::say($this->scene, 'Ne, ten doktor nakonec odpadl, zruš to.', ($this->cancelRemembered)(RecordBusyTimeTool::NAME));
 
     expect($written)->toHaveCount(1)
-        ->and(ReplyTurns::results($first)[0][0])->toContain($written[0])->toContain(CancelCalendarEntryTool::NAME)
+        ->and(ReplyTurns::results($first)[0][0])->toContain($written[0])->toContain('entry_id')
         ->and(ReplyTurns::results($model)[0][1])->toBeFalse()
         ->and(($this->turnCalls)($model))->toBe(2)
         ->and(($this->busyIds)())->not->toContain($written[0])->toContain($this->morning, $this->afternoon)
@@ -158,7 +158,7 @@ it('popisy nástrojů: výpis nevynucuje nové čtení a zrušení zná id ze z�
     $list = $tools[ListCalendarEntriesTool::NAME]->description;
     $cancel = $tools[CancelCalendarEntryTool::NAME]->description;
 
-    expect($list)->not->toContain('Zavolej před zrušením')->toContain('nevolej ho znovu')
+    expect($list)->not->toContain('Zavolej před zrušením')->toContain('na otázku, co v kalendáři je, ho zavolej vždy znovu')
         ->and($cancel)->toContain(RecordBusyTimeTool::NAME)->toContain(RecordAbsenceTool::NAME)
         ->and($tools[CancelCalendarEntryTool::NAME]->parametersSchema)->toContain('z výsledku zápisu');
 });

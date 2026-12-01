@@ -50,6 +50,15 @@ final class TradesmanCalendar
         return $run->actor()->id ?? throw new LogicException('Kalendář řemeslníka čte jen parťák, který jedná za uživatele.');
     }
 
+    /**
+     * Věta pro výsledek zápisu záznamu kalendáře (`record_busy_time`, `record_absence`): id zapsaného záznamu, aby
+     * „zruš to“ v další zprávě nepotřebovalo nový výpis (#1666). Prázdná, když akce id nevrátila.
+     */
+    public static function entryIdSentence(mixed $entryId): string
+    {
+        return is_string($entryId) ? ' Id záznamu pro případné zrušení (entry_id): '.$entryId.'.' : '';
+    }
+
     /** Pásmo firmy tahu. */
     public static function timezone(ToolRun $run): Timezone
     {

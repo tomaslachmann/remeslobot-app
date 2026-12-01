@@ -83,9 +83,8 @@ function collisionOtherTime(array $parts): array
  */
 function collisionOfferWinner(Appointments $scene, string $offer): void
 {
-    if ($scene->load($offer)->state === AppointmentState::AwaitingCustomer) {
-        BlindFake::knows($offer, 'příprava: druhý zákazník podrží čas odkazem a srážku s nabídkou to nezapíše, složka ji nejmenuje; test hlídá kroky karty, ne složku');
-    }
+    expect($scene->load($offer)->state)->toBe(AppointmentState::AwaitingCustomer);
+    BlindFake::knows($offer, 'příprava: druhý zákazník podrží čas odkazem a srážku s nabídkou to nezapíše, složka ji nejmenuje; test hlídá kroky karty, ne složku');
 }
 
 /** @return list<string> začátky částí termínu */
@@ -124,11 +123,13 @@ it('dvě podržení práce a druhému jiný čas: karta nejdřív nabídne B ob�
         ->and(collisionStarts($this->b, $second))->toBe(array_map(fn (TimeRange $part) => $part->start->toIso8601ZuluString(), $offer));
 });
 
-it('rozhodnuté větve D7: kroky karty, věta a stav obou termínů po accept', function (Closure $winner, Closure $loser, ?string $other, array $steps, AppointmentState $winnerAfter, AppointmentState $loserAfter) {
+it('rozhodnuté větve D7: kroky karty, věta a stav obou termínů po accept', function (Closure $winner, Closure $loser, ?string $other, array $steps, AppointmentState $winnerAfter, AppointmentState $loserAfter, bool $offerWins) {
     $first = $winner($this->a, $this->contested);
     $second = $loser($this->b, $this->contested);
     $offer = $other === null ? null : [Appointments::slot($other)];
-    collisionOfferWinner($this->a, $first);
+    if ($offerWins) {
+        collisionOfferWinner($this->a, $first);
+    }
 
     CollisionTurns::resolve($this->a->company, $this->roomB, [
         'appointment_id' => $first, 'other_appointment_id' => $second, 'reason' => 'Nováková byla první.',
@@ -151,23 +152,23 @@ it('rozhodnuté větve D7: kroky karty, věta a stav obou termínů po accept', 
 })->with([
     'dvě podržení bez jiného času' => [
         fn (Appointments $s, TimeRange $at) => $s->held($s->customer(), $at), fn (Appointments $s, TimeRange $at) => $s->held($s->customer(), $at), null,
-        ['confirm_appointment'], AppointmentState::Agreed, AppointmentState::Released,
+        ['confirm_appointment'], AppointmentState::Agreed, AppointmentState::Released, false,
     ],
     'nabídka porazí podržení' => [
         fn (Appointments $s, TimeRange $at) => $s->held($s->tradesman(), $at), fn (Appointments $s, TimeRange $at) => $s->held($s->customer(), $at), null,
-        ['release_lost_collision'], AppointmentState::AwaitingCustomer, AppointmentState::Released,
+        ['release_lost_collision'], AppointmentState::AwaitingCustomer, AppointmentState::Released, true,
     ],
     'nabídka vyhraje a podržení dostane jiný čas' => [
         fn (Appointments $s, TimeRange $at) => $s->held($s->tradesman(), $at), fn (Appointments $s, TimeRange $at) => $s->held($s->customer(), $at), '2026-11-13 10:00',
-        ['propose_appointment_time'], AppointmentState::AwaitingCustomer, AppointmentState::AwaitingCustomer,
+        ['propose_appointment_time'], AppointmentState::AwaitingCustomer, AppointmentState::AwaitingCustomer, true,
     ],
     'podržení porazí nabídku' => [
         fn (Appointments $s, TimeRange $at) => $s->held($s->customer(), $at), fn (Appointments $s, TimeRange $at) => $s->held($s->tradesman(), $at), null,
-        ['confirm_appointment', 'release_appointment'], AppointmentState::Agreed, AppointmentState::Released,
+        ['confirm_appointment', 'release_appointment'], AppointmentState::Agreed, AppointmentState::Released, false,
     ],
     'přesun nabídky na jiný čas' => [
         fn (Appointments $s, TimeRange $at) => $s->held($s->customer(), $at), fn (Appointments $s, TimeRange $at) => $s->held($s->tradesman(), $at), '2026-11-13 10:00',
-        ['propose_appointment_time', 'confirm_appointment'], AppointmentState::Agreed, AppointmentState::AwaitingCustomer,
+        ['propose_appointment_time', 'confirm_appointment'], AppointmentState::Agreed, AppointmentState::AwaitingCustomer, false,
     ],
 ]);
 

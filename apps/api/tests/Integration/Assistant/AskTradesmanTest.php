@@ -138,8 +138,8 @@ it('otázka, kterou návrh odmítne, se nepoloží a model dostane důvod', func
 // Meze jsou připnuté čísly, ne konstantami (review #379 L1): změna meze je vědomá změna testu.
 it('otázka a možnosti na mezi schématu se položí: 500 znaků, 6 možností po 80 znacích', function () {
     $a = Companies::create('Hájek instalatérství');
-    $options = array_map(fn (int $i) => str_repeat((string) $i, 80), range(1, 6));
-    array_map(fn (string $option) => BlindFake::knows($option, 'možnost na mezi délky je 80 stejných číslic bez mezer: není to id, jen ho tvarem připomíná'), $options);
+    // Možnost s mezerami: dlouhý řetězec číslic bez mezer by slepý fake bral za id.
+    $options = array_map(fn (int $i) => $i.$i.str_repeat(" {$i}", 39), range(1, 6));
 
     askTurn($a, ['topic_kind' => 'other', 'question' => str_repeat('ř', 500), 'options' => $options]);
 

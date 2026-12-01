@@ -4,13 +4,10 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
-use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
 use App\Domain\Assistant\Tools\ListCalendarEntries\ListCalendarEntriesTool;
-use App\Domain\Assistant\Tools\MonthSchedule\MonthScheduleTool;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
 use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\TurnTools;
-use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
 use App\Domain\Calendar\Actions\CancelCalendarEntry;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +35,6 @@ use Tests\Support\CompanyActions;
  * | záznam mezi tahy zrušen jinde (mimo tah) | zrušení s id z paměti vrátí chybu se jménem čtecího nástroje, tah pokračuje |
  * | „zapiš dovolenou“, pak „zruš ji“ | id z výsledku `record_absence`, nepřítomnost je ukončená |
  * | záznam zrušený mezi tahy je nepřítomnost | zrušení vrátí „už zrušeno“ a jmenuje čtecí nástroj, není to chyba |
- * | po výpisu dotaz „co mám ve čtvrtek?“ a Bára sáhne po rozvrhu | výsledek rozvrhu (den, týden i měsíc) řekne, že obsazení a nepřítomnosti v něm nejsou a čtou se přes `list_calendar_entries`; popis rozvrhu to nese taky |
  * | popisy nástrojů | výpis nevynucuje nové čtení, zrušení zná id ze zápisu |
  */
 
@@ -166,18 +162,3 @@ it('popisy nástrojů: výpis nevynucuje nové čtení a zrušení zná id ze z�
         ->and($cancel)->toContain(RecordBusyTimeTool::NAME)->toContain(RecordAbsenceTool::NAME)
         ->and($tools[CancelCalendarEntryTool::NAME]->parametersSchema)->toContain('z výsledku zápisu');
 });
-
-it('po výpisu a dotazu na den výsledek rozvrhu říká, že obsazení v něm nejsou a kde se čtou', function (string $tool, array $input) {
-    ToolMemories::say($this->scene, 'Co mám zapsané za obsazení a nepřítomnosti na tenhle a příští týden?', ToolMemories::listing());
-    TimeTravel::to($this, '2026-11-09 10:04');
-
-    $model = ToolMemories::say($this->scene, 'Co mám ve čtvrtek?', Reply::withToolCall($tool::NAME, $input));
-
-    $body = json_decode(ReplyTurns::results($model)[0][0], true, flags: JSON_THROW_ON_ERROR)['body'];
-    expect($body['note'])->toStartWith(ListCalendarEntriesTool::NOT_IN_SCHEDULE)->toContain(ListCalendarEntriesTool::NAME)
-        ->and(app($tool)->definition()->description)->toContain(ListCalendarEntriesTool::NOT_IN_SCHEDULE);
-})->with([
-    'den' => [DayScheduleTool::class, ['date' => '2026-11-12']],
-    'týden' => [WeekScheduleTool::class, ['date' => '2026-11-12']],
-    'měsíc' => [MonthScheduleTool::class, ['month' => '2026-11']],
-]);

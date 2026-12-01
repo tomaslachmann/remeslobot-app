@@ -9,7 +9,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InputDays;
-use App\Domain\Assistant\Tools\ListCalendarEntries\ListCalendarEntriesTool;
+use App\Domain\Assistant\Tools\ListCalendarEntries\ScheduleEntries;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
@@ -29,7 +29,7 @@ final readonly class WeekScheduleTool implements Free, TurnTool
 
     private const string DESCRIPTION = 'Termíny řemeslníka v celém týdnu od pondělí do neděle, do kterého patří zadaný den (tenhle týden, příští týden…): '
         .'čas, zákazník, zakázka, druh a jestli je domluvený. Řemeslník je uvidí jako blok týdne. '
-        .ListCalendarEntriesTool::NOT_IN_SCHEDULE;
+        .ScheduleEntries::DESCRIPTION;
 
     public function name(): string
     {
@@ -80,6 +80,6 @@ final readonly class WeekScheduleTool implements Free, TurnTool
             $sunday = $sunday->next();
         }
 
-        return TradesmanCalendar::schedule($run, self::NAME, ScheduleWeekBlock::NAME, $monday, $sunday, ['from' => (string) $monday, 'to' => (string) $sunday], note: ListCalendarEntriesTool::notInScheduleNote($run));
+        return TradesmanCalendar::schedule($run, self::NAME, ScheduleWeekBlock::NAME, $monday, $sunday, ['from' => (string) $monday, 'to' => (string) $sunday], entries: ScheduleEntries::reader($run));
     }
 }

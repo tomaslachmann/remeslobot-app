@@ -112,11 +112,12 @@ final class ScheduleSlots
      * posunu, ne z UTC). Jen pro model: bloky mají schéma bez něj. Položka bez platného času zůstane.
      *
      * @param  list<array<string, mixed>>  $items
+     * @param  string  $field  pole se začátkem (záznamy kalendáře ho mají `starts_at`)
      * @return list<array<string, mixed>>
      */
-    public static function withWeekday(array $items): array
+    public static function withWeekday(array $items, string $field = 'start'): array
     {
-        return array_map(fn (array $item): array => [...$item, ...self::weekdayOf($item, 'weekday')], $items);
+        return array_map(fn (array $item): array => [...$item, ...self::weekdayOf($item, 'weekday', $field)], $items);
     }
 
     /**
@@ -240,9 +241,9 @@ final class ScheduleSlots
      * @param  array<array-key, mixed>  $item
      * @return array<string, string>
      */
-    private static function weekdayOf(array $item, string $key): array
+    private static function weekdayOf(array $item, string $key, string $field = 'start'): array
     {
-        $start = IsoTimeRange::instant($item['start'] ?? null);
+        $start = IsoTimeRange::instant($item[$field] ?? null);
 
         return $start === null ? [] : [$key => SpokenTime::weekday($start)];
     }

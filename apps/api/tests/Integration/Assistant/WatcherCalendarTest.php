@@ -8,7 +8,6 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
-use App\Domain\Assistant\Tools\ListCalendarEntries\ListCalendarEntriesTool;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
 use App\Domain\Assistant\Tools\WeekSchedule\WeekScheduleTool;
 use App\Domain\Company\Company;
@@ -110,13 +109,14 @@ it('myšlení nad zakázkou s termínem vlastníka: model dostane termíny vlast
         ->and(array_intersect(array_column(TradesmanTurns::entries($scene), 0), ['block', 'text_assistant']))->toBe([]);
 });
 
-it('rozvrh pro Hlídače řekne, že obsazení v něm nejsou, ale nejmenuje čtecí nástroj, který Hlídač nemá (#1666)', function () {
+it('rozvrh pro Hlídače nese jen termíny: obsazení a nepřítomnosti, které Hlídač nesmí číst, v něm nejsou (#1692)', function () {
     $scene = Appointments::scene();
+    $scene->calendarRow('busy_times', ['id' => (string) Str::uuid7(), 'source' => 'said', 'during' => '[2026-11-10 09:00+01,2026-11-10 10:00+01)']);
+    $scene->calendarRow('absences', ['id' => (string) Str::uuid7(), 'state' => 'active', 'version' => 1, 'during' => '[2026-11-10,2026-11-12)']);
 
     [$text] = watcherCalendarResult($scene->company, 'job', $scene->jobId, DayScheduleTool::NAME, ['date' => '2026-11-10']);
 
-    $note = json_decode($text, true, flags: JSON_THROW_ON_ERROR)['body']['note'];
-    expect($note)->toBe(ListCalendarEntriesTool::NOT_IN_SCHEDULE);
+    expect(array_keys(json_decode($text, true, flags: JSON_THROW_ON_ERROR)['body']))->toBe(['date', 'appointments']);
 });
 
 it('termín zakázky má člen, který není vlastník: v pilotu Hlídač čte kalendář vlastníka (TODO(#596))', function () {

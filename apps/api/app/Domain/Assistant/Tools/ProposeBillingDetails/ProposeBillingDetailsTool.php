@@ -112,7 +112,7 @@ final readonly class ProposeBillingDetailsTool implements TurnTool
      */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        // TODO(#1685): výsledek ponese i text karty (člověk a údaje z registru skládá kód), `cardInResult: true`.
+        // TODO(#1696): výsledek ponese i text karty (člověk a údaje z registru skládá kód), `cardInResult: true`.
         return $this->cards->raise($call, $run, function () use ($call, $run): Deferral|ToolOutcome {
             $input = self::input($call);
             if ($input instanceof ToolOutcome) {

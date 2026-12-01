@@ -33,6 +33,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\DrawerSearches;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\Turns;
@@ -98,6 +99,11 @@ it('otázka z přihrádky Lidé: Bára se podívá do šuplíku, řekne, kde hle
 it('pojistka kol: řemeslník dostane v Šuplíku větu zálohy, předání do rozhovoru nevznikne a stav to říká', function () {
     ['scene' => $scene, 'customers' => [$adam]] = RecordTools::scene();
     $id = DrawerSearches::ask($scene, 'Co všechno mám o Novákovi?');
+    // Test vyčerpá kola čtením: Adama by Bára měla z hledání, ostatní adresy jsou schválně výplň, kterou nic nenajde.
+    BlindFake::knows($adam->customerId, 'člověk z přípravy testu; test hlídá jen pojistku kol, hledání vynechává');
+    foreach (range(2, TurnRounds::LIMIT) as $call) {
+        BlindFake::knows(explode('/', RecordTools::unknownAddress($call))[1], 'výplň kol: schválně adresa, která nikoho neurčuje');
+    }
 
     $model = FakeModel::swap(array_map(
         fn (int $call) => Reply::withToolCall(GetRecordTool::NAME, ['address' => $call === 1 ? "people/{$adam->customerId}" : RecordTools::unknownAddress($call)], id: "call_{$call}"),

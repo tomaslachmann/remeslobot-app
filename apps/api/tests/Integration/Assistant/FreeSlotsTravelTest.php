@@ -17,6 +17,7 @@ use App\Domain\Routing\Drivers\Fake\FakeRouting;
 use App\Domain\Routing\DrivingRoute;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
@@ -247,7 +248,10 @@ it('s víc otevřenými zakázkami se dojezd počítá k té, kterou model pošl
 it('job_id, které není otevřenou zakázkou zákazníka, je chyba pro model a kalendář se nečte', function () {
     [$scene] = travelDay(null);
 
-    $outcome = travelCall($scene, ['job_id' => (string) Str::uuid7()]);
+    $invented = (string) Str::uuid7();
+    BlindFake::knows($invented, 'vymyšlená zakázka je záměr testu');
+
+    $outcome = travelCall($scene, ['job_id' => $invented]);
 
     expect($outcome->isError)->toBeTrue()
         ->and($outcome->text)->toBe(TravelDestination::NOT_OPEN_JOB);

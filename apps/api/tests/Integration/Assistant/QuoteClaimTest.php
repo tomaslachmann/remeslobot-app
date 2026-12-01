@@ -71,10 +71,15 @@ function quoteClaimRoom(string $name = 'Hájek podlahy'): array
     return [$company, $room, (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room))];
 }
 
-/** Nabídka u nové zakázky člověka `$personId`; `$send` ji odešle (verze agregátu je pak 2). */
+/**
+ * Nabídka u nové zakázky člověka `$personId`; `$send` ji odešle (verze agregátu je pak 2). Tah v testu je jeden, takže
+ * id nabídky fake zná z přípravy; v rozhovoru ho Bára má z výsledku get_job_details (s pamětí i z dřívější zprávy,
+ * `CustomerToolMemoryToolsTest`).
+ */
 function quoteClaimQuote(Company $company, string $personId, ?QuoteContent $content = null, bool $send = true): string
 {
     $id = CompanyActions::run($company, new CreateQuote(Jobs::create($company, $personId), $content ?? Quotes::content()))->data['quote_id'];
+    BlindFake::knows($id, 'nabídka z přípravy testu; v rozhovoru je z výsledku get_job_details');
     if ($send) {
         expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
     }
@@ -308,7 +313,9 @@ it('předání vedle částky nabídky: kontrola vidí, které nabídky se otáz
 it('nabídka, kterou zákazník neviděl nebo není jeho, se u předání bere jako neřečená a téma zůstane', function (Closure $quote) {
     [$company, $room, $person] = quoteClaimRoom();
     GrantedAreas::install(true);
-    FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 1000, 'quote_id' => $quote($company, $person, $room)]])]);
+    $id = $quote($company, $person, $room);
+    BlindFake::knows($id, 'nabídka bez opory je záměrná příprava testu (vymyšlená, neplatná)');
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 1000, 'quote_id' => $id]])]);
 
     Turns::run($company, $room);
 

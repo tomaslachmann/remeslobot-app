@@ -302,14 +302,15 @@ it('plátce DPH: součet útraty nese poznámku, že částka je včetně DPH; n
         ->and($after->notes)->toBe($before->notes);
 });
 
-it('plátce DPH: i prázdný součet, a jiné druhy záznamů o DPH nic nedoplňují', function () {
+it('plátce DPH: i nulový součet, a jiné druhy záznamů o DPH nic nedoplňují', function () {
     PriceList::vatPayer($this->scene->company, true);
     $empty = ($this->total)(['from' => '2025-01-01', 'to' => '2025-01-31']);
     $invoices = ($this->in)(fn (RecordKinds $kinds) => $kinds->total('invoices', 'amount_due', [], $this->owner));
 
     expect($empty->value)->toBe(0)
-        ->and($empty->notes)->toHaveCount(1)
-        ->and($empty->notes[0])->toContain('včetně DPH')
+        // Náklad bez data do období nespadl (poznámka), věta o DPH je až za ním.
+        ->and($empty->notes)->toHaveCount(2)
+        ->and($empty->notes[1])->toContain('včetně DPH')
         ->and(array_keys($invoices->toArray()))->toBe(['total_id', 'value', 'currency', 'count']);
 });
 

@@ -168,3 +168,17 @@ it('s cardInResult nese výsledek text karty: nové, nahrazující (ne stažené
         ->and([$failed->text, $failed->isError])->toBe(['Nic se nenavrhlo.', true])
         ->and(mergeCardStates($this->scene))->toBe([['into' => $this->novak, 'status' => 'withdrawn'], ['into' => $this->svoboda, 'status' => 'pending']]);
 });
+
+it('karta bez textu nebo s prázdným textem: výsledek beze změny, bez pádu; výsledek s textem se v paměti přehraje jen vstupem (#1685)', function (?array $payload) {
+    $card = $payload === null ? null : (new Proposal)->forceFill(['payload' => $payload]);
+    $pending = new ToolOutcome(ProposeDecision::PENDING);
+
+    $outcome = CardInResult::waiting($pending, $card);
+
+    expect([$outcome->text, $outcome->isError, $outcome->replaysInputOnly])->toBe([ProposeDecision::PENDING, false, false])
+        ->and(CardInResult::waiting($pending, (new Proposal)->forceFill(['payload' => ['text' => 'Zapsat platbu?']]))->replaysInputOnly)->toBeTrue();
+})->with([
+    'žádná karta' => [null],
+    'bez textu' => [['command' => ['type' => 'x', 'input' => []]]],
+    'prázdný text' => [['text' => '', 'command' => ['type' => 'x', 'input' => []]]],
+]);

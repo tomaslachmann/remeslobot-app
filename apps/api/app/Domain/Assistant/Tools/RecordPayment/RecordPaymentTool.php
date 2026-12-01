@@ -9,6 +9,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CardInResult\ShowsCardInResult;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobPerson;
@@ -124,7 +125,13 @@ final readonly class RecordPaymentTool implements ShowsCardInResult
             $pending = PendingPayments::refusal($payment, app(TurnSubjects::class)->proposalSubjectOf($run->turn), ($call->input['another_instalment'] ?? false) === true);
 
             // I „karta už čeká“ je tu nezapsáno: bez chyby by brána hlásila řemeslníkovi provedení.
-            return $pending === null ? $payment : new ToolOutcome($pending->text, isError: true);
+            if ($pending === null) {
+                return $payment;
+            }
+            $refused = new ToolOutcome($pending->text, isError: true);
+
+            // Text čekající karty se v paměti nepřehraje, stejně jako na kartě ({@see CardInResult}).
+            return $pending->replaysInputOnly ? $refused->inputOnly() : $refused;
         });
         if ($payment instanceof ToolOutcome) {
             return $payment;

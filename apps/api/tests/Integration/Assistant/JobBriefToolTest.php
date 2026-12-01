@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -36,6 +37,9 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
+/** Zakázka, která není; test ji posílá schválně. */
+const JOB_BRIEF_MISSING = '01a1f000-0000-7000-8000-000000000000';
+
 function jobBriefCall(string $jobId, string $about, string $id = 'call_job_brief'): Reply
 {
     return Reply::withToolCall(UpdateJobBriefTool::NAME, ['job_id' => $jobId, 'about' => $about, 'open' => ''], id: $id);
@@ -59,6 +63,8 @@ function jobBriefOtherCompany(Appointments $a): Appointments
 it('řemeslník: přečte současný zápis přes get_record a přepíše ho akcí; neznámou zakázku odmítne', function () {
     $scene = $this->scene;
     Jobs::run($scene->company, new KeepEnquiryBrief($scene->jobId, 'Vinyl do obýváku.', 'Plocha neznámá.'));
+    BlindFake::knows($scene->jobId, 'zakázka scény z přípravy testu; Bára ji má z hledání nebo z výpisu, test ten krok vynechává');
+    BlindFake::knows(JOB_BRIEF_MISSING, 'schválně zakázka, která není: test hlídá odmítnutí');
 
     $model = TradesmanTurns::ask($scene, 'U Horákové jsem byl, je to 22 metrů.', [
         Reply::withToolCall(GetRecordTool::NAME, ['address' => "jobs/{$scene->jobId}"], id: 'call_read'),
@@ -66,7 +72,7 @@ it('řemeslník: přečte současný zápis přes get_record a přepíše ho akc
         Reply::withText('Zapsala jsem.'),
     ]);
     $results = array_column(ReplyTurns::results($model), 0);
-    $unknown = TradesmanTurns::ask($scene, 'A ještě jedna.', [jobBriefCall('01a1f000-0000-7000-8000-000000000000', 'Nic.'), Reply::withText('Nenašla jsem ji.')]);
+    $unknown = TradesmanTurns::ask($scene, 'A ještě jedna.', [jobBriefCall(JOB_BRIEF_MISSING, 'Nic.'), Reply::withText('Nenašla jsem ji.')]);
 
     $read = RecordTools::body($results[0])['record'];
 
@@ -79,6 +85,7 @@ it('řemeslník: přečte současný zápis přes get_record a přepíše ho akc
 
 it('režim bez rady: zápisy hlídá jen pojistka kol, vlastní strop poznámek nemají', function () {
     $scene = $this->scene;
+    BlindFake::knows($scene->jobId, 'zakázka scény z přípravy testu; test hlídá jen pojistku kol, čtení vynechává');
     $briefs = array_map(fn (int $i) => jobBriefCall($scene->jobId, "Vinyl, verze {$i}.", "call_job_brief_{$i}"), range(1, TurnRounds::LIMIT));
 
     $model = TradesmanTurns::ask($scene, 'Zapiš to.', [...$briefs, Reply::withText('Tohle se nezavolá.')]);
@@ -94,6 +101,7 @@ it('režim bez rady: zápisy hlídá jen pojistka kol, vlastní strop poznámek 
 it('zakázka jiné firmy: zápis odmítne jako neznámou zakázku, cizí zápis zůstane a get_record z ní nic nevrátí (review #1234 S1)', function () {
     $scene = $this->scene;
     $b = jobBriefOtherCompany($scene);
+    BlindFake::knows($b->jobId, 'schválně poslaná zakázka jiné firmy: test hlídá, že ji firma tahu nenajde');
 
     $model = TradesmanTurns::ask($scene, 'Zapiš to Novákovi.', [
         Reply::withToolCall(GetRecordTool::NAME, ['address' => "jobs/{$b->jobId}"], id: 'call_read'),

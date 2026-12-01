@@ -17,6 +17,8 @@ use Illuminate\Http\Resources\MissingValue;
  * stavu má aplikace. U člověka je `initial`, iniciála od modelu pro avatar (#458), u paměti `origin`,
  * odkud to Bára ví, slovo k němu má aplikace, a `memory` (#285): kdo to Báře řekl a dokdy platí.
  * U zakázky je `job` (#949): zákazník pro avatar a větu stavu, věta stavu, průběh a ztlumení.
+ * TODO(#1548): u nákladu (`costs`, #1543) přidat `cost` z řádku ({@see RecordRow}): `cost_id`, částka, měna, doklad,
+ * nejasné údaje a zakázka. Model ho už dostává, aplikace zatím jen stav, podtitul a datum.
  *
  * Bere řádek jako pole z {@see RecordRow::toArray()}: tak ho dává výpis i uložená odpověď hledání.
  * Stav, iniciálu, původ a údaje zakázky a paměti tam nese jen řádek druhu, který je má; aplikace

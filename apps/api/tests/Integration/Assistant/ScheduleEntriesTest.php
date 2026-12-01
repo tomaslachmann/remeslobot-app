@@ -148,17 +148,21 @@ it('záznamů je víc než strop: model dostane nejbližší, celkový počet a 
 
 it('cizí firma a kolega: jejich obsazení a nepřítomnosti ve výsledku nejsou', function () {
     $mine = (string) Str::uuid7();
-    busy($this->scene, $mine, '[2026-11-12 09:00+01,2026-11-12 10:00+01)');
-
+    // Týž uživatel je členem i druhé firmy: její záznamy odfiltruje jen firma tahu (RLS).
+    [$first, $second] = Companies::two();
+    $owner = Companies::memberOfBoth($first, $second);
+    $own = Appointments::scene($first, workerId: $owner->id);
+    $foreign = Appointments::scene($second, '602111222', workerId: $owner->id);
+    busy($own, $mine, '[2026-11-12 09:00+01,2026-11-12 10:00+01)');
     $colleague = Companies::user();
-    Companies::addMember($this->scene->company, $colleague, 'member');
-    $ofColleague = new Appointments($this->scene->company, $colleague->id, $this->scene->customerId, $this->scene->jobId);
+    Companies::addMember($first, $colleague, 'member');
+    $ofColleague = new Appointments($first, $colleague->id, $own->customerId, $own->jobId);
     busy($ofColleague, (string) Str::uuid7(), '[2026-11-12 11:00+01,2026-11-12 12:00+01)');
     $ofColleague->calendarRow('absences', ['id' => (string) Str::uuid7(), 'state' => 'active', 'version' => 1, 'during' => '[2026-11-12,2026-11-13)']);
-    $other = Appointments::scene();
-    busy($other, (string) Str::uuid7(), '[2026-11-12 13:00+01,2026-11-12 14:00+01)');
+    busy($foreign, (string) Str::uuid7(), '[2026-11-12 13:00+01,2026-11-12 14:00+01)');
+    Turns::drainEvents();
 
-    $body = scheduleBody($this->scene, DayScheduleTool::NAME, ['date' => '2026-11-12']);
+    $body = scheduleBody($own, DayScheduleTool::NAME, ['date' => '2026-11-12']);
 
     expect(array_column($body['entries'], 'id'))->toBe([$mine]);
 });

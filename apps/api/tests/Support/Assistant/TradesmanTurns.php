@@ -13,6 +13,7 @@ use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
 use App\Domain\Rooms\MessageDirection;
 use App\Http\Resources\Conversation\ConversationEntryResource;
 use App\Support\Tenancy\CompanyContext;
@@ -38,14 +39,15 @@ final class TradesmanTurns
     }
 
     /**
-     * Řemeslník scény napíše `$text` a proběhne tah, ve kterém model odpoví `$replies`.
+     * Řemeslník scény napíše `$text` a proběhne tah, ve kterém model odpoví `$replies`. S `$room` diktuje z místnosti
+     * zákazníka: zpráva nese `room_id` stejně jako z API (#1212).
      *
      * @param  list<Reply|Closure(Prompt): Reply>  $replies
      */
-    public static function ask(Appointments $scene, string $text, array $replies): FakeModel
+    public static function ask(Appointments $scene, string $text, array $replies, ?string $room = null): FakeModel
     {
         $model = FakeModel::swap($replies);
-        Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => $text]);
+        Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => $text, ...($room === null ? [] : [TextUserKind::ROOM => $room])]);
         self::run($scene);
 
         return $model;

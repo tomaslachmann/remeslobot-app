@@ -15,6 +15,7 @@ use App\Domain\Rooms\Room;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -39,6 +40,9 @@ beforeEach(function () {
     Proposals::registerTestModules();
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
 });
+
+/** Zakázka, která není; testy ji posílají schválně. */
+const SUBJECT_READ_MISSING_JOB = '0195d3a0-0000-7000-8000-000000000000';
 
 /** Místnost zákazníka (vznikla jeho první zprávou). */
 function readRoom(Company $company, string $personId): string
@@ -79,6 +83,7 @@ it('list_open_jobs vrátí aktuální otevřené zakázky zákazníka tahu v oba
     Appointments::ok(CompanyActions::run($scene->company, new OverrideJobStatus($closed, JobStatus::Lost, 1, CloseReason::CustomerRejected)));
     // Zakázka, která vznikne až v tahu: nástroj čte aktuální stav, ne stav ze začátku tahu.
     $later = null;
+    BlindFake::knows($other->customerId, 'schválně jiný zákazník v argumentu: test hlídá, že zákazníka určí místnost tahu, ne model');
 
     $outcome = readTurn($scene->company, readRoom($scene->company, $scene->customerId), OpenJobsTool::NAME, function () use ($scene, $other, &$later) {
         $later = Jobs::create($scene->company, $scene->customerId, 'Nová dlažba');
@@ -146,6 +151,7 @@ it('get_job_details ve firmě v jiném pásmu: časy částí mají její posun,
 it('get_job_details zakázky jiného zákazníka odmítne brána a nástroj nic nepřečte', function () {
     $scene = Appointments::scene();
     $other = $scene->otherCustomer();
+    BlindFake::knows($other->jobId, 'schválně zakázka jiného zákazníka: test hlídá, že ji brána odmítne');
 
     $outcome = readTurn($scene->company, readRoom($scene->company, $scene->customerId), JobDetailsTool::NAME, ['job_id' => $other->jobId]);
 
@@ -156,12 +162,13 @@ it('get_job_details zakázky jiného zákazníka odmítne brána a nástroj nic 
 
 it('get_job_details neznámé zakázky vrátí modelu instruktivní chybu', function (string $jobId) {
     $scene = Appointments::scene();
+    BlindFake::knows($jobId, 'schválně zakázka, která není: test hlídá instruktivní chybu');
 
     $outcome = readTurn($scene->company, readRoom($scene->company, $scene->customerId), JobDetailsTool::NAME, ['job_id' => $jobId]);
 
     expect($outcome->isError)->toBeTrue()
         ->and($outcome->text)->toBe(JobDetailsTool::NOT_FOUND);
-})->with(['neexistující' => '0195d3a0-0000-7000-8000-000000000000', 'není UUID' => 'koupelna']);
+})->with(['neexistující' => SUBJECT_READ_MISSING_JOB, 'není UUID' => 'koupelna']);
 
 /** Místnost bez člověka (SMS bez čísla) ve firmě, kde zákazník z jiné místnosti má zakázku; vrátí [firmu, místnost, zakázku]. */
 function roomWithoutPerson(): array
@@ -175,6 +182,7 @@ function roomWithoutPerson(): array
 
 it('get_job_details v místnosti bez člověka: zakázku zákazníka odmítne brána', function () {
     [$a, $room, $job] = roomWithoutPerson();
+    BlindFake::knows($job, 'schválně zakázka zákazníka z jiné místnosti: v místnosti bez člověka ji brána odmítne');
 
     $outcome = readTurn($a, $room, JobDetailsTool::NAME, ['job_id' => $job]);
 
@@ -184,14 +192,16 @@ it('get_job_details v místnosti bez člověka: zakázku zákazníka odmítne br
 
 it('get_job_details v místnosti bez člověka: neznámá zakázka dá prázdný výsledek', function () {
     [$a, $room] = roomWithoutPerson();
+    BlindFake::knows(SUBJECT_READ_MISSING_JOB, 'schválně zakázka, která není: test hlídá prázdný výsledek');
 
-    expect(readBody(readTurn($a, $room, JobDetailsTool::NAME, ['job_id' => '0195d3a0-0000-7000-8000-000000000000'])))->toBeNull();
+    expect(readBody(readTurn($a, $room, JobDetailsTool::NAME, ['job_id' => SUBJECT_READ_MISSING_JOB])))->toBeNull();
 });
 
 it('get_job_details zakázky jiné firmy vrátí NOT_FOUND: RLS ji v tahu firmy nevydá', function () {
     $scene = Appointments::scene();
     $b = Companies::create('Novák podlahy');
     $foreign = Jobs::create($b, (string) Rooms::sms($b, '+420777123456', 'Dobrý den.')->senderPersonId, 'Cizí zakázka');
+    BlindFake::knows($foreign, 'schválně zakázka jiné firmy: test hlídá, že ji RLS v tahu firmy nevydá');
 
     $outcome = readTurn($scene->company, readRoom($scene->company, $scene->customerId), JobDetailsTool::NAME, ['job_id' => $foreign]);
 

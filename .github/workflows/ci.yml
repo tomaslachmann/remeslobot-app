@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
-  # Ruční běh (třeba ověření runnerů RunsOn po změně infrastruktury).
+  # Ruční běh (třeba ověření runnerů po změně infrastruktury).
   workflow_dispatch:
 
 # Nový push do PR zruší rozběhnutý starý běh téže větve (#1237). Běhy na main a ruční běhy se
@@ -14,12 +14,12 @@ concurrency:
   group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.ref) || format('ci-run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Joby běží na self-hosted runnerech RunsOn v AWS zakladatele (rozhodnutí 4. 11. 2026),
-# GitHub za ně minuty neúčtuje. Štítek s run_id váže runner na jeden běh workflow.
+# Joby běží na runnerech hostovaných GitHubem (rozhodnutí zakladatele 1. 12. 2026: kredity AWS
+# došly, self-hosted runnery RunsOn se vypínají). U soukromého repa se účtují minuty Actions.
 jobs:
   changes:
     if: github.event_name == 'pull_request'
-    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       api: ${{ steps.paths.outputs.api }}
@@ -74,7 +74,7 @@ jobs:
           printf 'api=%s\ncompose=%s\njs=%s\nevals-judge=%s\n' "$api" "$compose" "$js" "$evals_judge" >> "$GITHUB_OUTPUT"
 
   file-length:
-    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -94,7 +94,7 @@ jobs:
   # u ručního běhu bez základu sám commit, tedy beze změn). Stejným způsobem se hlídá, že seznam
   # testů, které slepý fake model zatím neprojdou (#1661), jen ubývá.
   legal-texts:
-    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -113,9 +113,10 @@ jobs:
     needs: changes
     # Přeskoč jen při výslovném výsledku úspěšného filtru na PR.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.api != 'false') }}
-    runs-on: runs-on=${{ github.run_id }}/runner=4cpu-linux-x64/family=m8a+r8a
-    # Zaseknutý test nesmí blokovat runner do výchozích 6 h.
-    timeout-minutes: 35
+    runs-on: ubuntu-latest
+    # Zaseknutý test nesmí blokovat runner do výchozích 6 h. Runner GitHubu má méně jader než
+    # dřívější 4 vCPU v AWS, proto vyšší limit; po prvních bězích na main ho srovnat podle měření.
+    timeout-minutes: 60
     env:
       FILE_STORAGE_ROOT: /tmp/remeslobot-ci-files
     defaults:
@@ -147,8 +148,9 @@ jobs:
         run: |
           php -r 'foreach (["bcmath", "intl", "pdo_pgsql", "zip"] as $e) { if (! extension_loaded($e)) exit(1); } exit(PHP_VERSION_ID >= 80500 ? 0 : 1);' 2>/dev/null && exit 0
           # 1. 12. 2026 trval krok i 10 minut: archive.ubuntu.com dávalo ~100 kB/s, security.ubuntu.com se na 3 minuty zasekl a apt stahoval
-          # i 8 MB překladů a metadata c-n-f, která instalace nepotřebuje. Proto regionální zrcadlo
-          # v AWS (stejné balíčky, podepsané stejným klíčem), bez překladů a s opakováním.
+          # i 8 MB překladů a metadata c-n-f, která instalace nepotřebuje. Proto bez překladů
+          # a s opakováním. Regionální zrcadlo v AWS odešlo s runnery RunsOn (1. 12. 2026); image
+          # GitHubu má vlastní zrcadlo.
           sudo tee /etc/apt/apt.conf.d/99-ci-fast >/dev/null <<'APT'
           Acquire::Languages "none";
           Acquire::IndexTargets::deb::CNF::DefaultEnabled "false";
@@ -156,10 +158,8 @@ jobs:
           Acquire::http::Timeout "20";
           Acquire::https::Timeout "20";
           APT
-          sudo sed -i -E 's#https?://(archive|security)\.ubuntu\.com#http://eu-central-1.ec2.archive.ubuntu.com#g' \
-            /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list 2>/dev/null || true
           for attempt in 1 2 3; do
-            # Image RunsOn nemá add-apt-repository.
+            # Ne každý image runneru má add-apt-repository.
             sudo apt-get update && sudo apt-get install -y software-properties-common \
               && sudo add-apt-repository -y ppa:ondrej/php \
               && sudo apt-get install -y php8.5-cli php8.5-dev php8.5-curl php8.5-mbstring php8.5-xml \
@@ -337,7 +337,7 @@ jobs:
     needs: changes
     # Přeskoč jen při výslovném výsledku úspěšného filtru na PR.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.compose != 'false') }}
-    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -385,7 +385,7 @@ jobs:
     needs: changes
     # Přeskoč jen při výslovném výsledku úspěšného filtru na PR.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.js != 'false') }}
-    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -411,7 +411,7 @@ jobs:
     needs: changes
     # Přeskoč jen při výslovném výsledku úspěšného filtru na PR.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.evals-judge != 'false') }}
-    runs-on: runs-on=${{ github.run_id }}/runner=2cpu-linux-x64
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
       run:

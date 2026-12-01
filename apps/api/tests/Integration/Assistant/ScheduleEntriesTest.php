@@ -171,7 +171,7 @@ it('popisy tří nástrojů říkají, že obsazení a nepřítomnosti jsou ve v
     $tools = collect(app(TurnTools::class)->forMode(AssistantMode::Tradesman))->mapWithKeys(fn ($tool) => [$tool->name() => $tool->definition()->description]);
 
     foreach ([DayScheduleTool::NAME, WeekScheduleTool::NAME, MonthScheduleTool::NAME] as $name) {
-        expect($tools[$name])->toContain(ScheduleEntries::DESCRIPTION)->toContain('čti rozvrhem vždy znovu');
+        expect($tools[$name])->toContain(ScheduleEntries::DESCRIPTION)->toContain('zavolej rozvrh vždy znovu');
     }
     // Id ke zrušení je i z rozvrhu, ne jen z výpisu a zápisu.
     expect($tools[CancelCalendarEntryTool::NAME])->toContain('z `entries` ve výsledku rozvrhu')

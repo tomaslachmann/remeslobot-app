@@ -22,7 +22,7 @@ final class ScheduleEntries
 {
     /** Věta do popisů nástrojů rozvrhu. */
     public const string DESCRIPTION = 'Obsazení a nepřítomnosti řemeslníka jsou ve výsledku v `entries` (s id), pokud je tvůj tah smí číst; zvlášť je číst nemusíš. '
-        .'Co v kalendáři je, čti rozvrhem vždy znovu; id z dřívějšího rozvrhu nebo výpisu stačí jen ke zrušení.';
+        .'Když se řemeslník ptá, co v kalendáři je, zavolej rozvrh vždy znovu, i když ho už z dřívějška máš: záznam mohl mezitím přibýt. Id z dřívějšího rozvrhu nebo výpisu stačí jen ke zrušení.';
 
     /**
      * Čtečka pro {@see TradesmanCalendar::schedule()}: z člena a dnů složí část výsledku

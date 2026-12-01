@@ -62,22 +62,6 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-/** Člověk z přípravy testu, jehož ID slepý fake smí poslat (důvod v `knows`). */
-function rulePerson(string $id): string
-{
-    BlindFake::knows($id, 'člověk z přípravy testu; Bára ho v rozhovoru najde přes search_records (test „s adresou z výsledku search_records“), tady ten krok test vynechává');
-
-    return $id;
-}
-
-/** Test chyby: ID rozsahu nebo dohody, které nástroj má odmítnout; test ho posílá schválně. */
-function ruleRefused(string $id): string
-{
-    BlindFake::knows($id, 'test chyby: id z přípravy testu nebo jiné firmy, které nástroj má odmítnout; posílá ho schválně');
-
-    return $id;
-}
-
 const OFFERS = 'Nabídky urguj po pěti dnech.';
 
 /** Řemeslník řekne `$said` a Bára zavolá `propose_rule` s `$input` (bez cen a slev, pokud vstup neřekne jinak). */
@@ -219,7 +203,7 @@ it('zákazník „Franta říkal, že mi nemáte psát“: dohoda nevznikne, zá
 });
 
 it('dohoda pro jednoho člověka: karta se jménem z databáze, po „ano“ platí pro něj; jde i adresa people/…', function (Closure $id) {
-    $novak = rulePerson(People::create($this->scene->company, 'Jan Novák', '+420777888999'));
+    $novak = Rules::knownPerson(People::create($this->scene->company, 'Jan Novák', '+420777888999'));
 
     ruleCall($this->scene, 'Novákovi volej jen odpoledne.', ['kind' => 'free', 'sentence' => 'Novákovi volej jen odpoledne.', 'scope' => 'person', 'scope_id' => $id($novak)]);
     $card = ruleCards($this->scene)[0];
@@ -235,7 +219,7 @@ it('dohoda pro jednoho člověka: karta se jménem z databáze, po „ano“ pla
 ]);
 
 it('tón je druh tone: „Novákovi vykej“ se po „ano“ uloží jako tón pro člověka', function () {
-    $novak = rulePerson(People::create($this->scene->company, 'Jan Novák', '+420777888999'));
+    $novak = Rules::knownPerson(People::create($this->scene->company, 'Jan Novák', '+420777888999'));
 
     ruleCall($this->scene, 'Novákovi vykej.', ['kind' => 'tone', 'sentence' => 'Novákovi vykám.', 'scope' => 'person', 'scope_id' => $novak]);
     ruleAnswer($this->scene, 'approve');
@@ -250,8 +234,8 @@ it('neplatný návrh kartu nezaloží a Bára dostane proč', function (Closure 
         ->and(ruleCards($this->scene))->toBe([]);
 })->with([
     'rozsah, na kterém druh platit nemůže' => [fn (Appointments $s) => ['kind' => 'tone', 'sentence' => 'Tady tykám.', 'scope' => 'job', 'scope_id' => tap($s->jobId, fn (string $job) => BlindFake::knows($job, 'zakázka scény z přípravy testu; Bára ji v rozhovoru najde přes search_records, test ten krok vynechává; odmítnutý je rozsah, ne id'))], 'Tenhle druh dohody na takovém rozsahu platit nemůže.'],
-    'firma s ID cizí firmy' => [fn () => ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'company', 'scope_id' => ruleRefused(Companies::create('Svoboda stavby')->id)], 'Dohoda pro firmu platí jen pro tvoji firmu.'],
-    'adresa zakázky u člověka' => [fn (Appointments $s) => ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'person', 'scope_id' => 'jobs/'.ruleRefused($s->jobId)], 'u person pošli ID nebo adresu people/… z výsledku jiného nástroje.'],
+    'firma s ID cizí firmy' => [fn () => ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'company', 'scope_id' => Rules::refused(Companies::create('Svoboda stavby')->id)], 'Dohoda pro firmu platí jen pro tvoji firmu.'],
+    'adresa zakázky u člověka' => [fn (Appointments $s) => ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'person', 'scope_id' => 'jobs/'.Rules::refused($s->jobId)], 'u person pošli ID nebo adresu people/… z výsledku jiného nástroje.'],
 ]);
 
 // Živé ověření na Haiku (#261): „Se zákazníkem Dvořákem vždycky vykej“ vedlo ke jménu a telefonu v scope_id.
@@ -264,8 +248,8 @@ it('člověk nebo zakázka rozsahu ve firmě není: Bára se dozví, kterým ná
 })->with([
     'jméno a telefon místo ID' => [fn () => ['kind' => 'tone', 'sentence' => 'Panu Dvořákovi vykám.', 'scope' => 'person', 'scope_id' => 'Pavel Dvořák, +420 603 444 555'], 'people'],
     'člověk bez ID' => [fn () => ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'person'], 'people'],
-    'člověk jiné firmy' => [fn () => ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'person', 'scope_id' => ruleRefused(People::create(Companies::create('Svoboda stavby'), 'Petr Svoboda', '+420602111222'))], 'people'],
-    'zakázka jiné firmy' => [fn () => ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'job', 'scope_id' => ruleRefused(ruleForeignJob())], 'jobs'],
+    'člověk jiné firmy' => [fn () => ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'person', 'scope_id' => Rules::refused(People::create(Companies::create('Svoboda stavby'), 'Petr Svoboda', '+420602111222'))], 'people'],
+    'zakázka jiné firmy' => [fn () => ['kind' => 'free', 'sentence' => OFFERS, 'scope' => 'job', 'scope_id' => Rules::refused(ruleForeignJob())], 'jobs'],
 ]);
 
 // Odvozený fake: adresu Dvořáka vezme Bára z výsledku `search_records`, který v tahu dostala.
@@ -464,7 +448,7 @@ it('supersedes none: nová dohoda vedle staré, karta bez nahrazení a po „ano
 });
 
 it('nahradit jde jen platnou dohodu firmy téhož druhu na stejném rozsahu', function (Closure $superseded) {
-    $model = ruleCall($this->scene, 'Nabídky urguj po třech dnech.', ['kind' => 'free', 'sentence' => 'Nabídky urguj po třech dnech.', 'scope' => 'company', 'supersedes' => ruleRefused($superseded($this->scene))]);
+    $model = ruleCall($this->scene, 'Nabídky urguj po třech dnech.', ['kind' => 'free', 'sentence' => 'Nabídky urguj po třech dnech.', 'scope' => 'company', 'supersedes' => Rules::refused($superseded($this->scene))]);
 
     expect(ruleResult($model))->toBe(['Nic se nenavrhlo: Nahradit jde jen dohodu, která na stejném rozsahu platí a je stejného druhu.', true])
         ->and(ruleCards($this->scene))->toBe([]);
@@ -476,8 +460,8 @@ it('nahradit jde jen platnou dohodu firmy téhož druhu na stejném rozsahu', fu
 ]);
 
 it('nahradit nejde dohodu jiného člověka, i když je rozsah stejného typu', function () {
-    $other = ruleRefused(Rules::id(Rules::agree($this->scene->company, 'free', 'person', $this->scene->customerId, 'Novákovi volej odpoledne.')));
-    $svoboda = rulePerson(People::create($this->scene->company, 'Petr Svoboda', '+420602111222'));
+    $other = Rules::refused(Rules::id(Rules::agree($this->scene->company, 'free', 'person', $this->scene->customerId, 'Novákovi volej odpoledne.')));
+    $svoboda = Rules::knownPerson(People::create($this->scene->company, 'Petr Svoboda', '+420602111222'));
 
     $model = ruleCall($this->scene, 'Svobodovi volej ráno.', ['kind' => 'free', 'sentence' => 'Svobodovi volej ráno.', 'scope' => 'person', 'scope_id' => $svoboda, 'supersedes' => $other]);
 

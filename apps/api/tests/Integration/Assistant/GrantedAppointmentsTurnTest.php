@@ -9,6 +9,7 @@ use App\Domain\Rooms\Room;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
 use Tests\Support\Appointments\AppointmentTool;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -53,6 +54,7 @@ it('parťák s povolením oblasti jedná o termínu za řemeslníka a řemeslní
     $scene = Appointments::scene();
     GrantedAreas::install($grant, onlyFor: $scene->customerId);
     [$tool, $input, $id] = $setup($scene);
+    BlindFake::knows($input['appointment_id'], 'termín z přípravy testu; v rozhovoru ho Bára má z výsledku get_job_details nebo hold_appointment, test ten krok vynechává');
     $room = (string) CompanyContext::run($scene->company->id, fn () => Room::query()->where('person_id', $scene->customerId)->value('id'));
     $model = FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_appointment'), Reply::withText('Hotovo.'), ...($grant ? [ReplyTurns::forcedFails()] : [])]);
 

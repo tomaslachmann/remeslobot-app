@@ -17,6 +17,7 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\CardInResults;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -77,7 +78,7 @@ it('údaj o zápisu řečený Báře: karta jen se změnou, nic se nezapíše, a
     $result = ($this->propose)(['registry_entry' => $this->entry]);
     [$card] = ($this->cards)();
 
-    expect($result)->toBe([ProposeDecision::PENDING, false])
+    expect($result)->toBe([CardInResults::said($card['payload']['text']), false])
         ->and($card['payload']['text'])->toBe('Změnit údaje firmy? Mění se zápis v rejstříku: nic → '.$this->entry.'.')
         ->and($card['payload']['command'])->toEqual(['type' => SetCompanyDetailsCommand::NAME, 'input' => [
             'expected_version' => $version, 'name' => 'Jan Hájek', 'street' => 'Dlouhá', 'building_number' => '12', 'city' => 'Praha', 'postal_code' => '11000',
@@ -171,7 +172,17 @@ it('druhý návrh starou kartu nahradí a po souhlasu se zapíše jen nový', fu
     $result = ($this->propose)(['registry_entry' => 'Fyzická osoba zapsaná v živnostenském rejstříku.']);
     ($this->answer)('approve', 1);
 
-    expect($result)->toBe([ProposeDecision::PENDING.' '.CommandCards::REPLACED, false])
+    expect($result)->toBe([CardInResults::said(($this->cards)()[1]['payload']['text'], ProposeDecision::PENDING.' '.CommandCards::REPLACED), false])
         ->and(array_column(($this->cards)(), 'outcome'))->toBe(['withdrawn', 'approved'])
         ->and(($this->company)()->registry_entry)->toBe('Fyzická osoba zapsaná v živnostenském rejstříku.');
+});
+
+it('stejný návrh podruhé druhou kartu nezaloží a výsledek nese text té první (#1696)', function () {
+    ($this->propose)(['registry_entry' => $this->entry]);
+
+    $again = ($this->propose)(['registry_entry' => $this->entry]);
+    $cards = ($this->cards)();
+
+    expect($cards)->toHaveCount(1)
+        ->and($again)->toBe([CardInResults::said($cards[0]['payload']['text']), false]);
 });

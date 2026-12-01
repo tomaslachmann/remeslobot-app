@@ -21,6 +21,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\CardInResults;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -148,7 +149,7 @@ function mergeCardText(Appointments $scene, ?string $id): string
 
 it('s cardInResult nese výsledek text karty: nové, nahrazující (ne stažené), stejné čekající i obnovené; chyba bez textu (#1685)', function () {
     $cards = app(CommandCards::class);
-    $onCard = fn (string $said, ?string $id): string => $said.' '.sprintf(CardInResult::ON_CARD, mergeCardText($this->scene, $id));
+    $onCard = fn (string $said, ?string $id): string => CardInResults::said(mergeCardText($this->scene, $id), $said);
     $first = cardsRun($this->scene, 1);
     $call = new ToolCall('call_a', 'propose_test', '{}');
     $raised = $cards->raise($call, $first, mergeCard($first, $this->scene->customerId, $this->novak), 'Nešlo to', REPLACING_MERGES, cardInResult: true);

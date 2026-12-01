@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\CommandCards;
 use App\Domain\Actions\Actions;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -43,18 +44,25 @@ final readonly class CommandCards
      * celý vstup stejný, nová nevznikne; jinak se před založením nové stáhnou, každá pod klíčem odvozeným z klíče
      * volání. Když stažení neprojde (řemeslník ji mezitím vyřídil), nová karta nevznikne: zapsalo by se to, co
      * opravoval, a nová by skončila konfliktem. Skládá se ve firmě tahu, příkazy běží až mimo její transakci.
+     * S `$cardInResult` nese výsledek i text karty ({@see CardInResult}, #1685): nové, obnovené, nebo stejné čekající.
      *
      * @param  Closure(): (Deferral|ToolOutcome)  $card
      * @param  string  $failed  začátek věty pro model, když návrh založit nešlo
      * @param  list<string>|null  $replacing  pole vstupu příkazu, podle kterých nová karta nahradí čekající
      */
-    public function raise(ToolCall $call, ToolRun $run, Closure $card, string $failed, ?array $replacing = null): ToolOutcome
+    public function raise(ToolCall $call, ToolRun $run, Closure $card, string $failed, ?array $replacing = null, bool $cardInResult = false): ToolOutcome
     {
+        $company = $run->turn->companyId;
         $raised = $this->raised($run, $failed);
         if ($raised !== null) {
-            return $raised;
+            return $cardInResult ? CardInResult::raised($raised, $company) : $raised;
         }
-        $prepared = CompanyContext::run($run->turn->companyId, fn (): array|ToolOutcome => self::prepare($card(), $replacing));
+        $prepared = CompanyContext::run($company, fn (): array|Proposal|ToolOutcome => self::prepare($card(), $replacing));
+        if ($prepared instanceof Proposal) {
+            $same = new ToolOutcome(ProposeDecision::PENDING);
+
+            return $cardInResult ? CardInResult::waiting($same, $prepared) : $same;
+        }
         if ($prepared instanceof ToolOutcome) {
             return $prepared;
         }
@@ -66,7 +74,9 @@ final readonly class CommandCards
         }
         $pending = $replaced->isEmpty() ? ProposeDecision::PENDING : ProposeDecision::PENDING.' '.self::REPLACED;
 
-        return ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), $pending, $failed);
+        $outcome = ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), $pending, $failed);
+
+        return $cardInResult ? CardInResult::raised($outcome, $company) : $outcome;
     }
 
     /**
@@ -113,12 +123,12 @@ final readonly class CommandCards
     }
 
     /**
-     * Karta a čekající karty, které nahradí; nebo výsledek pro model (karta nevznikla, nebo stejná už čeká).
+     * Karta a čekající karty, které nahradí; stejná karta, která už čeká; nebo proč karta nevznikla.
      *
      * @param  list<string>|null  $replacing
-     * @return array{0: Deferral, 1: Collection<int, Proposal>}|ToolOutcome
+     * @return array{0: Deferral, 1: Collection<int, Proposal>}|Proposal|ToolOutcome
      */
-    private static function prepare(Deferral|ToolOutcome $card, ?array $replacing): array|ToolOutcome
+    private static function prepare(Deferral|ToolOutcome $card, ?array $replacing): array|Proposal|ToolOutcome
     {
         if ($card instanceof ToolOutcome || $replacing === null) {
             return $card instanceof ToolOutcome ? $card : [$card, new Collection];
@@ -127,9 +137,7 @@ final readonly class CommandCards
         $same = array_combine($replacing, array_map(fn (string $field): array => [Arr::string($input, $field)], $replacing));
         $waiting = self::pending($card->subject, $card->command->name, $same);
 
-        return $waiting->contains(fn (Proposal $old): bool => self::sameInput($input, data_get($old->payload, 'command.input')))
-            ? new ToolOutcome(ProposeDecision::PENDING)
-            : [$card, $waiting];
+        return $waiting->first(fn (Proposal $old): bool => self::sameInput($input, data_get($old->payload, 'command.input'))) ?? [$card, $waiting];
     }
 
     /**

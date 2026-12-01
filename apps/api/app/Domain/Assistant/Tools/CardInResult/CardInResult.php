@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\CardInResult;
+
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Proposals\Proposal;
+use App\Support\Tenancy\CompanyContext;
+
+/**
+ * Text karty ve výsledku nástroje pro model (#1685, review #1680 S1): Bára dostane, co na kartě stojí, a zopakuje
+ * údaje z karty, ne slovo řemeslníka. Text se čte z uložené karty (`payload.text`), takže je to tentýž řetězec, jaký
+ * vidí řemeslník; žádná druhá skladba částky. Cizí karta se do výsledku nedostane: nová i obnovená karta je ta
+ * z `proposalId` výsledku, čekající kartu předává volající, jen když ji kód našel jako tutéž.
+ *
+ * Výsledek s textem karty se v paměti nástrojů přehraje jen vstupem ({@see ToolOutcome::inputOnly()}, rozhodnutí
+ * orchestrátora k review #1695 L1): karta nese stav z chvíle založení (třeba „Zbude zaplatit“), který v dalším tahu
+ * nemusí platit, stejně jako součty z `get_total` (#1663). Bára ví, že nástroj volala a s čím; stav si přečte znovu.
+ */
+final readonly class CardInResult
+{
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string ON_CARD = 'Na kartě stojí: „%s“ Řekni řemeslníkovi, co na kartě stojí, tak jak to tam je; nic k tomu nedopočítávej ani neměň.';
+
+    /** Výsledek s textem karty, kterou založilo toto volání (i obnovený tah); chyba a výsledek bez karty beze změny. */
+    public static function raised(ToolOutcome $outcome, string $companyId): ToolOutcome
+    {
+        if ($outcome->isError || $outcome->proposalId === null) {
+            return $outcome;
+        }
+
+        return self::waiting($outcome, CompanyContext::run($companyId, fn (): ?Proposal => Proposal::query()->find($outcome->proposalId)));
+    }
+
+    /**
+     * Výsledek s textem karty `$card`, kterou kód našel jako tutéž čekající; karta bez textu beze změny. Chyba text karty
+     * záměrně nenese: karta nevznikla nebo neplatí (`DECIDED_MEANWHILE`, selhání založení) a její text by Báru mátl.
+     */
+    public static function waiting(ToolOutcome $outcome, ?Proposal $card): ToolOutcome
+    {
+        $text = data_get($card?->payload, 'text');
+
+        return $outcome->isError || ! is_string($text) || $text === '' ? $outcome : $outcome->saying($outcome->text.' '.sprintf(self::ON_CARD, $text))->inputOnly();
+    }
+}

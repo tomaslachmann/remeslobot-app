@@ -8,7 +8,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
-use App\Domain\Assistant\Tools\ListCalendarEntries\ListCalendarEntriesTool;
+use App\Domain\Assistant\Tools\ListCalendarEntries\ScheduleEntries;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
@@ -28,7 +28,7 @@ final readonly class MonthScheduleTool implements Free, TurnTool
 
     private const string DESCRIPTION = 'Termíny řemeslníka v celém kalendářním měsíci (listopad, příští měsíc…): '
         .'čas, zákazník, zakázka, druh a jestli je domluvený. Řemeslník je uvidí jako blok měsíce. '
-        .ListCalendarEntriesTool::NOT_IN_SCHEDULE;
+        .ScheduleEntries::DESCRIPTION;
 
     public function name(): string
     {
@@ -71,6 +71,6 @@ final readonly class MonthScheduleTool implements Free, TurnTool
         }
         $last = LocalDate::fromString(sprintf('%04d-%02d-%s', $first->year, $first->month, gmdate('t', $first->utcMidnight())));
 
-        return TradesmanCalendar::schedule($run, self::NAME, ScheduleMonthBlock::NAME, $first, $last, ['month' => $month], note: ListCalendarEntriesTool::notInScheduleNote($run));
+        return TradesmanCalendar::schedule($run, self::NAME, ScheduleMonthBlock::NAME, $first, $last, ['month' => $month], entries: ScheduleEntries::reader($run));
     }
 }

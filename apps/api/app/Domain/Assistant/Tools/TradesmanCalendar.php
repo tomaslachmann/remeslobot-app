@@ -9,6 +9,7 @@ use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
+use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use Closure;
 use LogicException;
@@ -67,20 +68,23 @@ final class TradesmanCalendar
 
     /**
      * Části termínů řemeslníka ve dnech `$from`–`$to` (včetně): model je dostane v obalu se
-     * zdrojem, řemeslník jako blok `$blockType` se sloty `$slots` a `appointments`.
+     * zdrojem, řemeslník jako blok `$blockType` se sloty `$slots` a `appointments`. Model dostane navíc to, co
+     * složí `$entries` (obsazení a nepřítomnosti), blok to nenese.
      *
      * @param  array<string, mixed>  $slots
      * @param  (Closure(string, Timezone): array<string, mixed>)|null  $blockOnly  sloty, které má jen blok a model je nedostane, z člena a pásma
+     * @param  (Closure(string, TimeRange, Timezone): array<string, mixed>)|null  $entries  část výsledku jen pro model, z člena, dnů a pásma
      */
-    public static function schedule(ToolRun $run, string $source, string $blockType, LocalDate $from, LocalDate $to, array $slots, ?Closure $blockOnly = null, string $note = ''): ToolOutcome
+    public static function schedule(ToolRun $run, string $source, string $blockType, LocalDate $from, LocalDate $to, array $slots, ?Closure $blockOnly = null, ?Closure $entries = null): ToolOutcome
     {
         $member = self::member($run);
         if ($member === null) {
             return ToolOutcome::error(self::NO_MEMBER);
         }
         $timezone = self::timezone($run);
-        $parts = CompanyContext::run($run->turn->companyId, fn () => app(WorkerSchedule::class)->between($member, $timezone->days($from, $to), $timezone));
+        $days = $timezone->days($from, $to);
+        $parts = CompanyContext::run($run->turn->companyId, fn () => app(WorkerSchedule::class)->between($member, $days, $timezone));
 
-        return SourcedResult::of($source, [...$slots, 'appointments' => ScheduleSlots::forModel($parts), ...($note === '' ? [] : ['note' => $note])], new Block($blockType, [...$slots, 'appointments' => ScheduleSlots::forBlock($parts), ...($blockOnly === null ? [] : $blockOnly($member, $timezone))]));
+        return SourcedResult::of($source, [...$slots, 'appointments' => ScheduleSlots::forModel($parts), ...($entries === null ? [] : $entries($member, $days, $timezone))], new Block($blockType, [...$slots, 'appointments' => ScheduleSlots::forBlock($parts), ...($blockOnly === null ? [] : $blockOnly($member, $timezone))]));
     }
 }

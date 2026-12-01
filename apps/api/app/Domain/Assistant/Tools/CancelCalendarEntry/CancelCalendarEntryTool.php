@@ -35,7 +35,7 @@ final readonly class CancelCalendarEntryTool implements TurnTool
     public const string NAME = 'cancel_calendar_entry';
 
     private const string DESCRIPTION = 'Zruší obsazení nebo nepřítomnost, které řemeslník řekl větou (odpadl doktor, spletl se v dni). '
-        .'entry_id je id záznamu z list_calendar_entries nebo z výsledku record_busy_time či record_absence; když není jasné, který záznam řemeslník myslí, nezapisuj a zeptej se. '
+        .'entry_id je id záznamu z list_calendar_entries, z `entries` ve výsledku rozvrhu nebo z výsledku record_busy_time či record_absence; když není jasné, který záznam řemeslník myslí, nezapisuj a zeptej se. '
         .'Změna času je zrušení starého záznamu a nový zápis přes record_busy_time nebo record_absence. '
         .'Záznam z vnějšího kalendáře se tu neruší. Po zrušení řekni, co jsi zrušila.';
 
@@ -53,7 +53,7 @@ final readonly class CancelCalendarEntryTool implements TurnTool
     public function definition(): Tool
     {
         return new Tool(self::NAME, self::DESCRIPTION, json_encode(StrictSchema::object([
-            'entry_id' => ['type' => 'string', 'description' => 'ID záznamu z list_calendar_entries nebo z výsledku zápisu.'],
+            'entry_id' => ['type' => 'string', 'description' => 'ID záznamu z list_calendar_entries, z rozvrhu nebo z výsledku zápisu.'],
         ]), StrictSchema::JSON_FLAGS), strict: true);
     }
 

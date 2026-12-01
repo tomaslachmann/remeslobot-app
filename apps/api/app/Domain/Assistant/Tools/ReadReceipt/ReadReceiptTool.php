@@ -37,11 +37,11 @@ final readonly class ReadReceiptTool implements TurnTool
     public const string NAME = 'read_receipt';
 
     /** TODO(#746): text pro model bez evalu; ověřený živým během v #1461 (Haiku, scény A až H v PR #1472), v #1664 a v #1699 (fotka firmy bez nákladů 10 z 10 bez otázky před čtením). */
-    private const string DESCRIPTION = 'Fotka účtenky z rozhovoru. Fotku vždy nejdřív přečti jen s file_id (a s job_id, když řemeslník řekl zakázku), i když nevíš, jestli je to nový nákup, nebo doklad k dřívějšímu nákladu: '
+    private const string DESCRIPTION = 'Fotka účtenky z rozhovoru. Když řemeslník sám neřekl, kam fotka patří, zavolej ji nejdřív jen s file_id (a s job_id, když řemeslník řekl zakázku), i když nevíš, jestli je to nový nákup, nebo doklad k dřívějšímu nákladu: '
         .'o téhle volbě nerozhoduj ani se na ni neptej předem, rozhodneš ji podle výsledku čtení. Nástroj fotku přečte a podle toho, co z ní a z nákladů firmy vyjde, ji zapíše jako novou účtenku, '
-        .'nebo ji doloží k dřívějšímu nákladu, který řemeslník řekl větou, nebo nic nezapíše, vrátí možné náklady a řekne další krok. Když firma žádný náklad bez dokladu nemá, zapíše ji rovnou jako novou účtenku. '
+        .'nebo ji doloží k dřívějšímu nákladu, který řemeslník řekl větou, nebo nic nezapíše, vrátí možné náklady a řekne další krok. Když není žádný náklad bez dokladu, ke kterému by fotka mohla patřit, zapíše ji rovnou jako novou účtenku. '
+        .'Řekl-li řemeslník předem, že fotka je doklad k dřívějšímu nákladu, pošli rovnou mode attach (s cost_id, když ho máš); fotku v tom volání přečte také. '
         .'Stejné volání kdykoli později vrátí aktuální stav té fotky i s cost_id; fotka se podruhé nečte ani nezapíše. '
-        .'Argument mode posílej až v dalším volání, když to řemeslník sám řekl nebo když to výsledek čtení vyžaduje; poprvé ho vynech. '
         .'mode attach: řemeslník řekl nebo potvrdil („jo, to je ono“), že fotka je doklad k nákladu, který už dřív zapsal; cost_id k tomu znát nemusíš, zapsaná částka se nemění. '
         .'mode new: řemeslník řekl, že je to jiný, nový nákup, nebo to z výsledku čtení vyplynulo. '
         .'mode use_receipt_amount: fotka už u nákladu je a řemeslník výslovně řekl, že má místo zapsané částky platit částka z účtenky („vezmi to podle účtenky“); clarify_cost tohle neumí. '
@@ -55,7 +55,7 @@ final readonly class ReadReceiptTool implements TurnTool
 
     private const string COST_DESCRIPTION = 'cost_id nákladu z výsledku read_receipt nebo record_cost, ke kterému fotka podle řemeslníka patří; jinak null.';
 
-    private const string MODE_DESCRIPTION = 'null při prvním čtení fotky a pokud řemeslník neřekl jedno z toho: attach = fotka je doklad k nákladu, který už zapsal; new = jiný, nový nákup; '
+    private const string MODE_DESCRIPTION = 'null při prvním čtení, když řemeslník předem neřekl, kam fotka patří; jinak: attach = fotka je doklad k nákladu, který už zapsal; new = jiný, nový nákup; '
         .'use_receipt_amount = přepiš zapsanou částku částkou z účtenky; detach = fotka k nákladu, u kterého je, nepatří.';
 
     public const string NO_JOB = 'Tuhle zakázku ve firmě nenajdu, účtenka se nečetla. Pošli job_id zakázky, kterou řemeslník řekl, nebo job_id vynech.';

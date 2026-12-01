@@ -184,15 +184,10 @@ it('každý stav čtení účtenky má pro model větu, i HEIC a čtení za něk
     expect(ReceiptOutcomeText::of(['status' => Receipts::UNSUPPORTED_IMAGE])->text)->toContain('HEIC');
 });
 
-it('popis nástroje vede k prvnímu čtení jen s file_id; volby attach a new přicházejí až za ním (#1699)', function () {
-    $definition = app(ReadReceiptTool::class)->definition();
-    $description = $definition->description;
-    $schema = json_decode($definition->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
+it('schéma nástroje: povinný je jen file_id a mode je nullable výčet (#1699)', function () {
+    $schema = json_decode(app(ReadReceiptTool::class)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
 
-    expect(mb_strpos($description, 'jen s file_id'))->toBeInt()
-        ->and(mb_strpos($description, 'jen s file_id'))->toBeLessThan(mb_strpos($description, 'mode attach'))
-        ->and(mb_strpos($description, 'mode attach'))->toBeLessThan(mb_strpos($description, 'mode new'))
-        ->and($description)->toContain('podle výsledku čtení')
-        ->and($schema['required'])->toBe(['file_id'])
-        ->and($schema['properties']['mode']['description'])->toContain('při prvním čtení');
+    expect($schema['required'])->toBe(['file_id'])
+        ->and($schema['properties']['mode']['type'])->toContain('null')
+        ->and($schema['properties']['mode']['enum'])->toContain(null);
 });

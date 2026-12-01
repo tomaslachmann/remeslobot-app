@@ -24,6 +24,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CardAnswers;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -63,14 +64,18 @@ const CORRECTION_TEXT = 'Omlouvám se, v minulé zprávě jsem se spletla, ozve 
 
 /**
  * Místnost, kde Bára zákazníkovi už jednou odpověděla a zákazník napsal znovu; vrátí místnost,
- * její odchozí a příchozí zprávu.
+ * její odchozí a příchozí zprávu. První zprávu zodpověděl dřívější tah, takže odpověď Báry (se stavem nebo autorem
+ * `$changes`) je v historii místnosti dalšího tahu i s id, jak ji model při opravě vidí (`RoomTurnSubject::describe`).
  *
+ * @param  array<string, string|bool>  $changes
  * @return array{room: string, outbound: string, inbound: string}
  */
-function correctionRoom(Company $company, string $phone = '+420777123456'): array
+function correctionRoom(Company $company, string $phone = '+420777123456', array $changes = []): array
 {
-    $room = (string) Rooms::sms($company, $phone, 'Kdy byste mohli přijet?')->roomId;
-    $outbound = RecordingOutbound::write($company, $room);
+    $first = Rooms::sms($company, $phone, 'Kdy byste mohli přijet?');
+    $room = (string) $first->roomId;
+    Turns::finished($company, AssistantMode::Customer, $room, lastInputId: (string) $first->messageId);
+    $outbound = $changes === [] ? RecordingOutbound::write($company, $room) : correctionMessage($company, $room, $changes);
     $inbound = (string) Rooms::sms($company, $phone, 'Takže to platí?')->messageId;
 
     return ['room' => $room, 'outbound' => $outbound, 'inbound' => $inbound];
@@ -116,7 +121,7 @@ it('oprava odchozí zprávy místnosti jde na kartu, i když by stejná odpově�
     $cards = correctionCards($company);
 
     expect(ReplyTurns::checkCalls($model))->toHaveCount(1)
-        ->and(Turns::all($company)[0]->state)->toBe('done')
+        ->and(collect(Turns::all($company))->last()->state)->toBe('done')
         ->and(Turns::handoffs($company))->toBe([]);
 
     if (! $corrects) {
@@ -158,8 +163,7 @@ it('povolení oblasti pro cenu opravu bez karty nepustí: rozhoduje nejpřísně
 
 it('zpráva Báry, která odešla nebo možná odešla, oporu dá a oprava jde na kartu', function (array $changes) {
     $company = Companies::create('Hájek instalatérství');
-    ['room' => $room] = correctionRoom($company);
-    $message = correctionMessage($company, $room, $changes);
+    ['room' => $room, 'outbound' => $message] = correctionRoom($company, changes: $changes);
     FakeModel::swap([ReplyTurns::call(CORRECTION_TEXT, [correctsClaim($message)]), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
@@ -273,6 +277,7 @@ it('příchozí zpráva, zpráva řemeslníka, neodeslaná zpráva, zpráva jin�
         'not_uuid' => 'zpráva 1',
         default => correctionMessage($company, $room, ['status' => $case]),
     };
+    BlindFake::knows($messageId, 'test chyby: zpráva, která oporu nedá (příchozí, řemeslníka, neodeslaná, jiné místnosti, vymyšlená); fake ji posílá schválně');
     $model = FakeModel::swap([
         ReplyTurns::call(CORRECTION_TEXT, [correctsClaim($messageId)]),
         ReplyTurns::call('Ano, platí to, ozvu se vám.', [], 'call_second'),
@@ -305,6 +310,7 @@ it('izolace firem: odchozí zpráva firmy B oporu nedá a model se nedozví nic 
     $b = Companies::create('Malíři Brno');
     ['room' => $room] = correctionRoom($a);
     ['outbound' => $foreign, 'room' => $roomB] = correctionRoom($b);
+    BlindFake::knows($foreign, 'test izolace: zpráva firmy B, kterou tah firmy A nemá odkud znát; fake ji posílá schválně');
     $model = FakeModel::swap([
         ReplyTurns::call(CORRECTION_TEXT, [correctsClaim($foreign)]),
         ReplyTurns::call('Ano, platí to, ozvu se vám.', [], 'call_second'),

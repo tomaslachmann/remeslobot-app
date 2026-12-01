@@ -21,6 +21,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\ApiContract;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
@@ -181,8 +182,8 @@ it('tah bez odpovědi vedle čekajícího předání: jedna karta s tématem, ž
     [$company, $room] = handoffClaimRoom();
     handoffClaimWaiting($company, $room, 'A kolik to bude?');
     $price = ['kind' => 'price', 'price_item_id' => PriceList::item($company), 'quantity' => 12];
+    BlindFake::knows($price['price_item_id'], 'test chyby: nepotvrzená položka ceníku v promptu není; fake ji posílá schválně, cena mimo scénář má skončit předáním');
     FakeModel::swap([ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2}.', [$price, handoffClaim()])]);
-
     Turns::run($company, $room);
 
     expect(Turns::handoffs($company))->toHaveCount(2)
@@ -239,8 +240,8 @@ it('dokud odpověď neprojde, otázka nevznikne, a věta o slevě v textu chybě
 it('cena mimo scénář vedle slevy: zákazník šablonu předání a sleva se neztratí', function () {
     [$company, $room] = handoffClaimRoom();
     $price = ['kind' => 'price', 'price_item_id' => PriceList::item($company), 'quantity' => 12];
+    BlindFake::knows($price['price_item_id'], 'test chyby: nepotvrzená položka ceníku v promptu není; fake ji posílá schválně, cena mimo scénář má skončit předáním');
     $model = FakeModel::swap([ReplyTurns::call('Vyjde to orientačně {claim:1}, {claim:2}.', [$price, handoffClaim()]), Reply::withText('Tohle se už nezavolá.')]);
-
     Turns::run($company, $room);
 
     expect(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])

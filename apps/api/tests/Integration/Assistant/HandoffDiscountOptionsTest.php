@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\ApiContract;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\FollowUpTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -66,11 +67,15 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-/** Odeslaná nabídka zákazníka místnosti `$room` (bez něj člověka `$person`); `$draft` dostane id konceptu před odesláním. */
+/**
+ * Odeslaná nabídka zákazníka místnosti `$room` (bez něj člověka `$person`); `$draft` dostane id konceptu před odesláním.
+ * Tah v testu je jeden, takže id nabídky fake zná z přípravy; v rozhovoru ho Bára má z výsledku get_job_details.
+ */
 function discountOptionsQuote(Company $company, string $room, ?QuoteContent $content = null, ?Closure $draft = null, ?string $person = null): string
 {
     $person ??= (string) CompanyContext::run($company->id, fn () => RoomCustomer::of($room));
     $id = CompanyActions::run($company, new CreateQuote(Jobs::create($company, $person), $content ?? Quotes::content()))->data['quote_id'];
+    BlindFake::knows($id, 'nabídka z přípravy testu; v rozhovoru je z výsledku get_job_details');
     $draft?->__invoke($id);
     expect(Quotes::run($company, new SendQuote($id, 1))->ok())->toBeTrue();
 
@@ -224,7 +229,12 @@ it('volby nejsou z nabídky, jejíž částku zákazníkovi nejde říct', funct
     'uložené součty verze nesedí s výpočtem' => [fn (Company $company, string $room) => discountOptionsQuote($company, $room, draft: function (string $id) use ($company) {
         expect(CompanyActions::run($company, new RunStatement("update quote_revisions set totals = jsonb_set(totals, '{payable}', '1') where quote_id = ?", [$id]))->ok())->toBeTrue();
     })],
-    'nabídka jiného zákazníka' => [fn (Company $company, string $room) => discountOptionsQuote($company, $room, person: People::create($company, 'Jana Dvořáková', '602111222'))],
+    'nabídka jiného zákazníka' => [function (Company $company, string $room) {
+        $id = discountOptionsQuote($company, $room, person: People::create($company, 'Jana Dvořáková', '602111222'));
+        BlindFake::knows($id, 'test chyby: nabídka jiného zákazníka, kterou model v místnosti nemá; fake ji posílá schválně');
+
+        return $id;
+    }],
     'odmítnutá' => [function (Company $company, string $room) {
         $id = discountOptionsQuote($company, $room);
         expect(CompanyActions::run($company, new RunStatement('update quotes set state = ? where id = ?', [Quote::DECLINED, $id]))->ok())->toBeTrue();

@@ -16,6 +16,7 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
@@ -148,6 +149,7 @@ it('tvrzení accepted_time o termínu, který Bára v tomto tahu nepotvrdila, ne
     'domluvený jinou cestou' => [function (mixed $test): array {
         $id = $test->scene->agreed(Appointments::slot('2026-11-13 09:00'));
         HoldTurns::consumers();
+        BlindFake::knows($id, 'test chyby: termín, který tento tah nepotvrdil, nemá v promptu oporu; fake ho posílá schválně a rada má říct, že čas domluvený jinak');
 
         return [[], fn () => $id];
     }, AcceptedTimeClaim::OTHER_APPOINTMENT],
@@ -155,6 +157,7 @@ it('tvrzení accepted_time o termínu, který Bára v tomto tahu nepotvrdila, ne
         $id = $test->scene->agreed(Appointments::slot('2026-11-13 09:00'));
         HoldTurns::consumers();
         offeredByTradesman($test->scene);
+        BlindFake::knows($id, 'test chyby: termín, který tento tah nepotvrdil, nemá v promptu oporu; fake ho posílá schválně a rada má říct, že čas domluvený jinak');
 
         return [[Reply::withToolCall(ConfirmOfferedTimeTool::NAME, ['starts_at' => OFFERED_AT], id: 'call_accept')], fn () => $id];
     }, AcceptedTimeClaim::OTHER_APPOINTMENT],
@@ -162,6 +165,7 @@ it('tvrzení accepted_time o termínu, který Bára v tomto tahu nepotvrdila, ne
         $id = offeredByTradesman($test->scene);
         acceptedInTurn($test);
         Rooms::sms($test->scene->company, '777123456', 'A ještě jedna věc.');
+        BlindFake::knows($id, 'test chyby: termín, který tento tah nepotvrdil, nemá v promptu oporu; fake ho posílá schválně a rada má říct, že čas domluvený jinak');
 
         return [[], fn () => $id];
     }, AcceptedTimeClaim::OTHER_APPOINTMENT],

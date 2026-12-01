@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Domain\Costs;
+
+use App\Domain\Costs\Actions\RecordCost;
+use App\Domain\Jobs\Job;
+use App\Support\Tenancy\BelongsToCompany;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * Náklad firmy (CONTEXT: Náklad) pro čtení v šuplíku (#1543): výpis, součty a hledání. Zapisují ho jen akce
+ * v `Costs\Actions` ({@see RecordCost} a další) přes `Actions::run`; model nikdo neukládá. Náklad bez zakázky je
+ * režie, prázdný údaj je v `unclear_fields` a `needs_clarification` z toho odvodí databáze.
+ *
+ * @property string $id
+ * @property string $company_id
+ * @property string|null $job_id
+ * @property string|null $file_id
+ * @property CostOrigin $origin
+ * @property string|null $supplier
+ * @property string|null $description
+ * @property string|null $purchased_on
+ * @property int|null $total
+ * @property string|null $currency
+ * @property int|null $vat_amount
+ * @property list<string> $unclear_fields
+ * @property bool $needs_clarification
+ * @property CarbonImmutable $created_at
+ * @property-read Job|null $job
+ */
+final class Cost extends Model
+{
+    use BelongsToCompany, HasUuids;
+
+    protected $table = 'costs';
+
+    protected $guarded = ['*'];
+
+    protected function casts(): array
+    {
+        return [
+            'origin' => CostOrigin::class,
+            'unclear_fields' => 'array',
+            'needs_clarification' => 'boolean',
+            'created_at' => 'immutable_datetime',
+        ];
+    }
+
+    /**
+     * Zakázka nákladu; `null` u režie.
+     *
+     * @return BelongsTo<Job, $this>
+     */
+    public function job(): BelongsTo
+    {
+        return $this->belongsTo(Job::class);
+    }
+
+    /** Má náklad jistou částku i měnu, takže smí do součtu? */
+    public function amountKnown(): bool
+    {
+        return $this->total !== null && $this->currency !== null;
+    }
+}

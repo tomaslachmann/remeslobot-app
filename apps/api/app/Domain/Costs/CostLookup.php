@@ -19,7 +19,7 @@ use LogicException;
 /**
  * Čtení nákladů firmy z `CompanyContext::run()` na jednom místě (#504 review L5). RLS pustí čtení
  * všem členům firmy, náklady ale vidí jen vlastník (zakladatel 23. 11. 2026, #505: „Jen vlastník“),
- * proto to hlídá i tady. Součty zakázky a měsíce (#289, #293) přibudou sem.
+ * proto to hlídá i tady. Výpis a součty nákladů jsou v šuplíku (druh `costs`, {@see CostTotals}, #1543).
  */
 final class CostLookup
 {

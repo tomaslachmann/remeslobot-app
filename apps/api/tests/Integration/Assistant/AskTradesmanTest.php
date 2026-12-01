@@ -16,6 +16,7 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -109,6 +110,7 @@ it('otázka bez možností i s prázdným seznamem možností je otázka bez mo�
 it('subjekt otázky dává tah, ne argument modelu', function () {
     $a = Companies::create('Hájek instalatérství');
     $other = (string) Rooms::sms($a, '+420777999888', 'Jiný zákazník.')->roomId;
+    BlindFake::knows($other, 'test posílá cizí místnost v argumentu schválně: subjekt otázky má dát tah, argument modelu se ignoruje');
 
     [$room] = askTurn($a, ['topic_kind' => 'other', 'question' => 'Kdy máte volno?', 'room_id' => $other, 'subject_id' => $other]);
 
@@ -136,7 +138,8 @@ it('otázka, kterou návrh odmítne, se nepoloží a model dostane důvod', func
 // Meze jsou připnuté čísly, ne konstantami (review #379 L1): změna meze je vědomá změna testu.
 it('otázka a možnosti na mezi schématu se položí: 500 znaků, 6 možností po 80 znacích', function () {
     $a = Companies::create('Hájek instalatérství');
-    $options = array_map(fn (int $i) => str_repeat((string) $i, 80), range(1, 6));
+    // Možnost s mezerami: dlouhý řetězec číslic bez mezer by slepý fake bral za id.
+    $options = array_map(fn (int $i) => $i.$i.str_repeat(" {$i}", 39), range(1, 6));
 
     askTurn($a, ['topic_kind' => 'other', 'question' => str_repeat('ř', 500), 'options' => $options]);
 

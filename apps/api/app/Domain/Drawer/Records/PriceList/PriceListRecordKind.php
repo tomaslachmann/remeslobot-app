@@ -97,7 +97,9 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
 
     public function read(Builder $records, RecordAddress $address, Actor $actor): ?array
     {
-        $item = $records->find($address->id);
+        // Mimo zdroj druhu: jeho `afterQuery` by načetl počty pro řádek, které celá položka nepotřebuje. Ceník nic
+        // nevyřazuje (`NothingToExclude`), firmu drží `BelongsToCompany` i RLS.
+        $item = PriceListItem::query()->find($address->id);
 
         if ($item === null) {
             return null;

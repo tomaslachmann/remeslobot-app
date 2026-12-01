@@ -7,6 +7,7 @@ use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
@@ -49,12 +50,17 @@ function priceListUsesPage(mixed $test): TestResponse
     return $test->withToken($test->token)->getJson("/api/companies/{$test->company}/drawer/records?kind=price_list");
 }
 
+/** Obsah nabídky s jednou položkou z ceníku `$item`. */
+function priceListUsesContent(string $item): QuoteContent
+{
+    return new QuoteContent([new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, 35000, 'non_payer', null, QuoteLine::FROM_PRICE_LIST, $item)], 'net', '2026-11-05');
+}
+
 /** Nabídka u nové zakázky s jednou položkou z ceníku `$item`; odeslaná, nebo jen koncept. Vrátí ID nabídky. */
 function priceListUsesQuote(Company $company, string $item, string $phone, bool $sent = true): string
 {
     $job = Jobs::create($company, People::create($company, 'Jan Novák', $phone));
-    $line = new QuoteLine('Pokládka vinylu', '20.000', Unit::SquareMetre, 35000, 'non_payer', null, QuoteLine::FROM_PRICE_LIST, $item);
-    $quote = CompanyActions::run($company, new CreateQuote($job, new QuoteContent([$line], 'net', '2026-11-05')))->data['quote_id'];
+    $quote = CompanyActions::run($company, new CreateQuote($job, priceListUsesContent($item)))->data['quote_id'];
     if ($sent) {
         expect(Quotes::run($company, new SendQuote($quote, 1))->ok())->toBeTrue();
     }
@@ -62,10 +68,10 @@ function priceListUsesQuote(Company $company, string $item, string $phone, bool 
     return $quote;
 }
 
-/** Vystavená faktura s položkou ceníku `$item`; vrátí ID faktury. */
-function priceListUsesInvoice(Company $company, string $item): string
+/** Vystavená faktura s položkou ceníku `$item`, s `$lines` řádky téže položky; vrátí ID faktury. */
+function priceListUsesInvoice(Company $company, string $item, int $lines = 1): string
 {
-    $result = Issuing::issue($company, [Issuing::listedRow($item)]);
+    $result = Issuing::issue($company, array_fill(0, $lines, Issuing::listedRow($item)));
     expect($result->ok())->toBeTrue($result->reason ?? '');
 
     return $result->data['document_id'];
@@ -82,15 +88,17 @@ function priceListUsesRows(Company $company, callable $read): array
     });
 }
 
-it('položka ve 3 nabídkách a 1 faktuře je „použito 4×“; koncepty, dobropis ani další verze se nepřičtou', function () {
+it('položka ve 3 nabídkách a 1 faktuře je „použito 4×“; koncepty, dobropis, další verze ani další řádek se nepřičtou', function () {
     $vinyl = PriceList::confirmedItem($this->firm);
     $this->travel(1)->days();
     $strips = PriceList::confirmedItem($this->firm, 'Lišty', 12000);
-    foreach (['777123451', '777123452', '777123453'] as $phone) {
-        priceListUsesQuote($this->firm, $vinyl, $phone);
-    }
+    $quotes = array_map(fn (string $phone) => priceListUsesQuote($this->firm, $vinyl, $phone), ['777123451', '777123452', '777123453']);
+    // Druhá odeslaná verze téže nabídky je pořád jedna nabídka.
+    expect(Quotes::run($this->firm, new EditQuote($quotes[0], 2, priceListUsesContent($vinyl)))->ok())->toBeTrue()
+        ->and(Quotes::run($this->firm, new SendQuote($quotes[0], 3))->ok())->toBeTrue();
     priceListUsesQuote($this->firm, $vinyl, '777123454', sent: false);
-    $invoice = priceListUsesInvoice($this->firm, $vinyl);
+    // Faktura s položkou na dvou řádcích je jeden doklad.
+    $invoice = priceListUsesInvoice($this->firm, $vinyl, lines: 2);
     Issuing::draft($this->firm, [Issuing::listedRow($vinyl)]);
     $credit = CreditNotes::issue($this->firm, $invoice, [CreditNotes::quantity(1, '1')], -35000);
 

@@ -11,6 +11,7 @@ use App\Domain\Proposals\Commands\SetPersonBillingDetails\SetPersonBillingDetail
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -158,6 +159,7 @@ it('neplatné údaje nebo nejistý člověk kartu nezaloží a model ví proč',
 it('člověk jiné firmy podle person_id neexistuje a karta nevznikne', function () {
     $other = Companies::create('Cizí firma');
     $foreign = People::create($other, 'Jana Horáková', '+420777555444');
+    BlindFake::knows($foreign, 'test chyby: id, které ve firmě není nebo model nemá odkud znát; nástroj ho má odmítnout');
 
     $model = billingToolCall($this->scene, [...BILLING_TOOL_INPUT, 'name' => 'Jana Horáková', 'person_id' => $foreign]);
 

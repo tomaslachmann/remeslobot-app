@@ -53,7 +53,7 @@ final readonly class ProposeCreditNoteTool implements TurnTool
 
     /** TODO(#746): změna textu pro model bez evalu. TODO(#277): s odesláním dokladů vypustit větu, že dobropis zákazníkovi neodchází. */
     private const string DESCRIPTION = 'Navrhne dobropis k vystavené faktuře zakázky, když řemeslník řekl, že na ní účtoval víc, než měl (o hodinu víc, sleva z položky, vrácený materiál). '
-        .'Nejdřív pošli corrections null: nástroj ti vypíše položky faktury. Pak pošli opravy podle toho, co řekl řemeslník; nic nedopočítávej a nedomýšlej. '
+        .'Položky faktury ti vypíše volání s corrections null; když jejich výpis od tohoto nástroje už máš, pošli rovnou opravy podle toho, co řekl řemeslník; nic nedopočítávej a nedomýšlej. '
         .'Když z jeho věty nepoznáš položku nebo o kolik, zeptej se ho a nic neposílej. '
         .'Čeká-li k faktuře karta dobropisu, nová ji nahradí: pošli všechny opravy, které mají platit, v jednom volání. '
         .'Důvod opravy napiš jeho slovy, patří na doklad. Dobropis se nevystaví hned: řemeslník ho potvrdí na kartě. '
@@ -181,7 +181,8 @@ final readonly class ProposeCreditNoteTool implements TurnTool
 
     /**
      * Opravy čekajících karet, které nové opravy neobsahují: táž položka a totéž množství (`bccomp`), nebo táž částka.
-     * Jen ty Bára dostane jako opravy nahrazené karty (review #1441 kolo 2 S1).
+     * Jen ty Bára dostane jako opravy nahrazené karty (review #1441 kolo 2 S1). Zůstává i s pamětí nástrojů (#1665):
+     * karta může být starší než okno paměti, a bez věty by její opravy tiše zmizely.
      *
      * @param  list<list<Correction>>  $waiting
      * @param  list<Correction>  $new

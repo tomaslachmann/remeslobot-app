@@ -8,8 +8,8 @@ use App\Domain\Units\Quantity\Quantity;
 
 /**
  * Položky, které čekající koncept měl a nový úplný seznam z `propose_invoice` nemá (review #1658 S1, rozhodnutí
- * orchestrátora: vzor `REPLACED` u dobropisu). Bára mezi zprávami nevidí dřívější výsledky (#1492), takže z věty
- * „přidej ještě…“ může poslat jen novou položku; výčet jí řekne, co z konceptu zmizelo, aby to řemeslníkovi řekla
+ * orchestrátora: vzor `REPLACED` u dobropisu). Dřívější výsledky Bára vidí jen v okně paměti nástrojů (#1660) a koncept
+ * může být starší, takže z věty „přidej ještě…“ může poslat jen novou položku; výčet jí řekne, co z konceptu zmizelo, aby to řemeslníkovi řekla
  * nebo poslala seznam znovu celý. Položka zůstala, když nový seznam má dosud nespárovanou položku se stejným názvem a stejnou
  * položkou ceníku ({@see DraftLine::changedFields()}); jiná cena nebo množství je úprava, ne zmizení. Údaje jsou z konceptu,
  * nic se nepočítá.

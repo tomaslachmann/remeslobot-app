@@ -41,6 +41,9 @@ beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
 });
 
+/** Zakázka, která není; testy ji posílají schválně. */
+const SUBJECT_READ_MISSING_JOB = '0195d3a0-0000-7000-8000-000000000000';
+
 /** Místnost zákazníka (vznikla jeho první zprávou). */
 function readRoom(Company $company, string $personId): string
 {
@@ -165,7 +168,7 @@ it('get_job_details neznámé zakázky vrátí modelu instruktivní chybu', func
 
     expect($outcome->isError)->toBeTrue()
         ->and($outcome->text)->toBe(JobDetailsTool::NOT_FOUND);
-})->with(['neexistující' => '0195d3a0-0000-7000-8000-000000000000', 'není UUID' => 'koupelna']);
+})->with(['neexistující' => SUBJECT_READ_MISSING_JOB, 'není UUID' => 'koupelna']);
 
 /** Místnost bez člověka (SMS bez čísla) ve firmě, kde zákazník z jiné místnosti má zakázku; vrátí [firmu, místnost, zakázku]. */
 function roomWithoutPerson(): array
@@ -189,9 +192,9 @@ it('get_job_details v místnosti bez člověka: zakázku zákazníka odmítne br
 
 it('get_job_details v místnosti bez člověka: neznámá zakázka dá prázdný výsledek', function () {
     [$a, $room] = roomWithoutPerson();
-    BlindFake::knows('0195d3a0-0000-7000-8000-000000000000', 'schválně zakázka, která není: test hlídá prázdný výsledek');
+    BlindFake::knows(SUBJECT_READ_MISSING_JOB, 'schválně zakázka, která není: test hlídá prázdný výsledek');
 
-    expect(readBody(readTurn($a, $room, JobDetailsTool::NAME, ['job_id' => '0195d3a0-0000-7000-8000-000000000000'])))->toBeNull();
+    expect(readBody(readTurn($a, $room, JobDetailsTool::NAME, ['job_id' => SUBJECT_READ_MISSING_JOB])))->toBeNull();
 });
 
 it('get_job_details zakázky jiné firmy vrátí NOT_FOUND: RLS ji v tahu firmy nevydá', function () {

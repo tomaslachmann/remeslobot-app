@@ -7,6 +7,7 @@ use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
@@ -23,6 +24,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Conversations;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\People;
@@ -84,10 +86,20 @@ function unnamedDraft(Appointments $scene, array $target): Closure
     return fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['text' => UNNAMED_TEXT, 'claims' => TradesmanTurns::saidClaims($scene), ...$target], id: 'call_draft');
 }
 
-/** Tah řemeslníka s pokynem a jedním voláním nástroje; `$checked` = kontrola proti diktátu proběhne a projde. */
-function unnamedTurn(Appointments $scene, array $target, bool $checked = true): FakeModel
+/**
+ * Tah řemeslníka s pokynem a jedním voláním nástroje; `$checked` = kontrola proti diktátu proběhne a projde. S `$dictatedFrom`
+ * řemeslník diktuje z místnosti zákazníka: zpráva nese `room_id` jako z API (`RoomDictationTest`) a model ho má u zprávy.
+ */
+function unnamedTurn(Appointments $scene, array $target, bool $checked = true, ?string $dictatedFrom = null): FakeModel
 {
-    $model = TradesmanTurns::ask($scene, UNNAMED_INSTRUCTION, [unnamedDraft($scene, $target), ...($checked ? [ReplyTurns::checkPasses()] : []), Reply::withText('Máš to na kartě ke schválení.')]);
+    $replies = [unnamedDraft($scene, $target), ...($checked ? [ReplyTurns::checkPasses()] : []), Reply::withText('Máš to na kartě ke schválení.')];
+    if ($dictatedFrom === null) {
+        $model = TradesmanTurns::ask($scene, UNNAMED_INSTRUCTION, $replies);
+    } else {
+        $model = FakeModel::swap($replies);
+        Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => UNNAMED_INSTRUCTION, TextUserKind::ROOM => $dictatedFrom]);
+        TradesmanTurns::run($scene);
+    }
     unnamedDrain();
 
     return $model;
@@ -141,9 +153,8 @@ it('„napiš tomu zákazníkovi z Korunní“: Bára ho najde přes zakázku ve
 
 it('místnost z rozhovoru určí příjemce bez jména a karta jde do ní', function () {
     $target = unnamedCustomer($this->scene);
-    BlindFake::knows($target['room'], 'místnost z přípravy testu; v provozu ji Bára má ze zprávy řemeslníka z místnosti zákazníka v rozhovoru, test ji tam nevkládá');
 
-    $model = unnamedTurn($this->scene, ['room_id' => $target['room']]);
+    $model = unnamedTurn($this->scene, ['room_id' => $target['room']], dictatedFrom: $target['room']);
     $cards = unnamedCards($this->scene);
 
     expect(array_last(RecordTools::results($model))['text'])->toBe(DraftCustomerMessageTool::READY)
@@ -203,9 +214,8 @@ it('místnost bez člověka (skryté číslo) nikoho neurčí: karta ani zpráva
     unnamedCustomer($this->scene);
     $hidden = (string) Rooms::sms($this->scene->company, null, 'Ozvěte se mi.')->roomId;
     unnamedDrain();
-    BlindFake::knows($hidden, 'místnost skrytého čísla z přípravy testu; v provozu ji Bára má ze zprávy z místnosti v rozhovoru, test hlídá, že nikoho neurčí');
 
-    $model = unnamedTurn($this->scene, ['room_id' => $hidden], checked: false);
+    $model = unnamedTurn($this->scene, ['room_id' => $hidden], checked: false, dictatedFrom: $hidden);
 
     expect(RecordTools::results($model)[0]['text'])->toBe(DraftCustomerMessageTool::NOBODY)
         ->and(unnamedCards($this->scene))->toBe([])
@@ -216,10 +226,9 @@ it('místnost bez člověka spolu se jménem nebo person_id: rozpor, ne „nikdo
     $target = unnamedCustomer($this->scene);
     $hidden = (string) Rooms::sms($this->scene->company, null, 'Ozvěte se mi.')->roomId;
     unnamedDrain();
-    BlindFake::knows($hidden, 'místnost skrytého čísla z přípravy testu: test hlídá rozpor se jménem nebo person_id');
     BlindFake::knows($target['person'], 'zákazník z přípravy testu: test ho posílá schválně spolu s místností bez člověka');
 
-    $model = unnamedTurn($this->scene, ['room_id' => $hidden, ...$named($target)], checked: false);
+    $model = unnamedTurn($this->scene, ['room_id' => $hidden, ...$named($target)], checked: false, dictatedFrom: $hidden);
     $result = RecordTools::results($model)[0];
 
     expect($result['text'])->toBe(DraftCustomerMessageTool::CONFLICT)
@@ -235,9 +244,8 @@ it('přesměrovaná místnost určí zákazníka cílové místnosti a karta jde
     $old = (string) Rooms::sms($this->scene->company, null, 'Tady ten z Korunní.')->roomId;
     unnamedDrain();
     DB::connection(Connections::OWNER)->table('rooms')->where('id', $old)->update(['assigned_room_id' => $target['room']]);
-    BlindFake::knows($old, 'místnost z přípravy testu; v provozu ji Bára má ze zprávy řemeslníka z místnosti zákazníka v rozhovoru, test ji tam nevkládá');
 
-    unnamedTurn($this->scene, ['room_id' => $old]);
+    unnamedTurn($this->scene, ['room_id' => $old], dictatedFrom: $old);
 
     expect(array_column(unnamedCards($this->scene), 'subject_id'))->toBe([$target['room']]);
 });
@@ -247,10 +255,9 @@ it('room_id a člověk podle person_id nebo jména na různé lidi: volání sel
     $jana = People::create($this->scene->company, 'Jana Nováková', '+420777555444');
     Rooms::sms($this->scene->company, '+420777555444', 'Kdy dorazíte?');
     unnamedDrain();
-    BlindFake::knows($target['room'], 'místnost z přípravy testu; v provozu ji Bára má ze zprávy řemeslníka z místnosti zákazníka v rozhovoru, test ji tam nevkládá');
     BlindFake::knows($jana, 'jiný člověk z přípravy testu: test ho posílá schválně, aby ověřil rozpor s místností');
 
-    $model = unnamedTurn($this->scene, ['room_id' => $target['room'], ...$other($jana)], checked: false);
+    $model = unnamedTurn($this->scene, ['room_id' => $target['room'], ...$other($jana)], checked: false, dictatedFrom: $target['room']);
     $result = RecordTools::results($model)[0];
 
     expect($result['text'])->toBe(DraftCustomerMessageTool::CONFLICT)
@@ -264,10 +271,9 @@ it('room_id a člověk podle person_id nebo jména na různé lidi: volání sel
 
 it('room_id spolu s číslem nebo adresou téhož člověka kartu založí', function (Closure $same) {
     $target = unnamedCustomer($this->scene);
-    BlindFake::knows($target['room'], 'místnost z přípravy testu; v provozu ji Bára má ze zprávy řemeslníka z místnosti zákazníka v rozhovoru, test ji tam nevkládá');
-    BlindFake::knows($target['person'], 'týž zákazník z přípravy testu: Bára ho má z hledání, test hlídá shodu s místností');
+    BlindFake::knows($target['person'], 'týž zákazník z přípravy testu: test ho posílá schválně spolu s místností diktátu, aby ověřil shodu');
 
-    unnamedTurn($this->scene, ['room_id' => $target['room'], ...$same($target)]);
+    unnamedTurn($this->scene, ['room_id' => $target['room'], ...$same($target)], dictatedFrom: $target['room']);
 
     expect(array_column(unnamedCards($this->scene), 'subject_id'))->toBe([$target['room']]);
 })->with([

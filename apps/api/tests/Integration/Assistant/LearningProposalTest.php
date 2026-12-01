@@ -83,12 +83,14 @@ const LEARNED_CHANGE = 'Příště zákazníkům řeknu, že maluješ jen po sv�
  * `$count` otázek v rozhovoru s řemeslníkem firmy jako adresy důkazu (bez zprávy zákazníka, ať se nespustí jeho tah).
  * Důkazem je jen karta vyřízená člověkem, proto na ně řemeslník odpoví a vyřízení doběhne (`settled`). Jinak:
  * `pending` je nechá čekat, `answered` odpoví bez doběhnutí vyřízení, `withdrawn` je stáhne Bára a `customer` je po
- * Báře stáhne ještě zákazník přes odkaz ({@see learningCustomerWithdrawal()}).
+ * Báře stáhne ještě zákazník přes odkaz ({@see learningCustomerWithdrawal()}). S `$room` jsou karty o té místnosti zákazníka
+ * (tak je vidí Hlídač v `settled_cards`), jinak v rozhovoru řemeslníka.
  */
-function learningEvidence(Company $company, int $count, ?string $userId = null, string $state = 'settled'): array
+function learningEvidence(Company $company, int $count, ?string $userId = null, string $state = 'settled', ?string $room = null): array
 {
     $userId ??= Proposals::tradesman($company);
-    $cards = array_map(fn () => Proposals::id(Proposals::raise($company, 'question', ['kind' => 'text', 'text' => 'Malujete i stěny?'], $userId, subjectType: 'conversation')), range(1, $count));
+    $subject = $room === null ? ['id' => $userId, 'type' => 'conversation'] : ['id' => $room, 'type' => 'room'];
+    $cards = array_map(fn () => Proposals::id(Proposals::raise($company, 'question', ['kind' => 'text', 'text' => 'Malujete i stěny?'], $subject['id'], subjectType: $subject['type'])), range(1, $count));
     Turns::drainEvents();
     foreach ($cards as $card) {
         match ($state) {
@@ -308,7 +310,9 @@ function learningInThinking(Company $company, string $room, array $input): array
 
 it('Hlídač nabídne v myšlení jen s důkazem: s ním karta learning, bez něj nic', function () {
     $room = (string) Rooms::sms($this->scene->company, '+420777555444', 'Malujete i stěny?')->roomId;
-    $input = [...learningInput($this->scene), 'scopes' => [['scope' => 'company']]];
+    // Hlídač vidí karty místnosti, o které přemýšlí (`settled_cards`), ne karty rozhovoru řemeslníka: důkaz patří k místnosti.
+    $evidence = learningEvidence($this->scene->company, 1, $this->scene->workerId, room: $room);
+    $input = [...learningInput($this->scene, ['evidence' => $evidence]), 'scopes' => [['scope' => 'company']]];
     [$without, $error] = learningInThinking($this->scene->company, $room, [...array_diff_key($input, ['evidence' => true, 'scopes' => true]), 'scope' => 'company']);
 
     expect([$without, $error])->toBe([ProposeRuleTool::EVIDENCE_IN_THINKING, true])
@@ -397,8 +401,10 @@ it('„Ne“ na volné dohodě kód nezastaví, odmítnutí je ve složce měsí
 
 it('nabídka se dvěma cíli, z nichž je odmítnutý jen jeden, projde; opačná nabídka na odmítnutém rozsahu ne', function () {
     [$input] = learningToneOffer($this->scene, [['scope' => 'company']]);
+    // Důkaz druhé nabídky vznikne před „Ne“: karta pak předchází vstupům dalšího tahu, Bára ji vidí v historii rozhovoru.
+    $evidence = learningEvidence($this->scene->company, 1, $this->scene->workerId);
     learningAnswer($this->scene, ['option' => 'discard']);
-    $both = [...$input, 'evidence' => learningEvidence($this->scene->company, 1, $this->scene->workerId), 'scopes' => [['scope' => 'company'], ['scope' => 'person', 'scope_id' => learningCustomer($this->scene)]]];
+    $both = [...$input, 'evidence' => $evidence, 'scopes' => [['scope' => 'company'], ['scope' => 'person', 'scope_id' => learningCustomer($this->scene)]]];
 
     expect(learningOffer($this->scene, $both))->toBe([LearningOffer::ASKED, false])
         ->and(learningCards($this->scene->company))->toHaveCount(2);

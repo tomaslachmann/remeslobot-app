@@ -9,11 +9,11 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\CardInResult\ShowsCardInResult;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
@@ -33,9 +33,10 @@ use Illuminate\Support\Facades\DB;
  *
  * Rozhodnutí zakladatele 23. 11. 2026 (#52): platbu vyšší než zbytek Bára nezapíše a zeptá se zpět; platba vždy
  * patří k dokladu, bez něj Bára nabídne připravit fakturu nebo zálohovou fakturu. Jen v režimu řemeslník; finance
- * vidí jen vlastník: členovi nástroj nic z peněz neukáže ({@see PaymentTarget::input()}).
+ * vidí jen vlastník: členovi nástroj nic z peněz neukáže ({@see PaymentTarget::input()}). Výsledek karty nese její
+ * text ({@see ShowsCardInResult}, #1685): Bára řekne částku a doklad z karty, ne ze slova řemeslníka.
  */
-final readonly class RecordPaymentTool implements TurnTool
+final readonly class RecordPaymentTool implements ShowsCardInResult
 {
     public const string NAME = 'record_payment';
 
@@ -103,8 +104,6 @@ final readonly class RecordPaymentTool implements TurnTool
                 return $pending;
             }
 
-            // TODO(#1685): brána ProposeDecision vrátí modelu jen obecné PENDING bez textu karty; Bára tak částku a
-            // datum platby neopakuje podle karty (díra z review #1680 S1).
             return new Deferral($subject, (string) $this->command->text($payment), new CommandCall(RecordPaymentCommand::NAME, $payment));
         });
     }

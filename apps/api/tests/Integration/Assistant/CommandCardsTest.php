@@ -7,6 +7,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -29,7 +30,8 @@ use Tests\Support\People;
  * Společná kostra nástrojů `propose_*` (review #1424 S1, #1427 L1 a L2): karta z nástroje ve firmě tahu, obnovený
  * tah druhou kartu nezaloží. S `$replacing` stejná čekající karta druhou nepustí a jiná se stáhne dřív, než nová
  * vznikne; když ji řemeslník mezitím vyřídil, nová nevznikne. Příkaz je tu sloučení lidí jen jako platný příkaz
- * karty (totéž = stejný `from_person_id`); jeho pravidla testuje `ProposePersonMergeTest`.
+ * karty (totéž = stejný `from_person_id`); jeho pravidla testuje `ProposePersonMergeTest`. S `cardInResult` nese
+ * výsledek text karty (#1685): nové, obnovené i stejné čekající, nikdy stažené; bez něj výsledek jako dřív.
  */
 
 uses(CleanDatabase::class);
@@ -136,4 +138,33 @@ it('když nástroj kartu nesloží, nic se nestáhne a výsledek jde modelu beze
 
     expect([$outcome->text, $outcome->isError])->toBe(['Nic se nenavrhlo.', true])
         ->and(mergeCardStates($this->scene))->toBe([['into' => $this->novak, 'status' => 'pending']]);
+});
+
+/** Text uložené karty `$id`. */
+function mergeCardText(Appointments $scene, ?string $id): string
+{
+    return (string) CompanyContext::run($scene->company->id, fn () => data_get(Proposal::query()->find($id)?->payload, 'text'));
+}
+
+it('s cardInResult nese výsledek text karty: nové, nahrazující (ne stažené), stejné čekající i obnovené; chyba bez textu (#1685)', function () {
+    $cards = app(CommandCards::class);
+    $onCard = fn (string $said, ?string $id): string => $said.' '.sprintf(CardInResult::ON_CARD, mergeCardText($this->scene, $id));
+    $first = cardsRun($this->scene, 1);
+    $call = new ToolCall('call_a', 'propose_test', '{}');
+    $raised = $cards->raise($call, $first, mergeCard($first, $this->scene->customerId, $this->novak), 'Nešlo to', REPLACING_MERGES, cardInResult: true);
+    $restored = $cards->raise($call, $first, fn () => throw new LogicException('Obnovený tah kartu znovu neskládá.'), 'Nešlo to', REPLACING_MERGES, cardInResult: true);
+    $second = cardsRun($this->scene, 2);
+    $replacing = $cards->raise(new ToolCall('call_b', 'propose_test', '{}'), $second, mergeCard($second, $this->scene->customerId, $this->svoboda), 'Nešlo to', REPLACING_MERGES, cardInResult: true);
+    $third = cardsRun($this->scene, 3);
+    $same = $cards->raise(new ToolCall('call_c', 'propose_test', '{}'), $third, mergeCard($third, $this->scene->customerId, $this->svoboda), 'Nešlo to', REPLACING_MERGES, cardInResult: true);
+    $failed = $cards->raise(new ToolCall('call_d', 'propose_test', '{}'), cardsRun($this->scene, 4), fn () => ToolOutcome::error('Nic se nenavrhlo.'), 'Nešlo to', REPLACING_MERGES, cardInResult: true);
+
+    expect([$raised->text, $raised->isError])->toBe([$onCard(ProposeDecision::PENDING, $raised->proposalId), false])
+        ->and($raised->text)->toContain('Jan Novák')
+        ->and([$restored->text, $restored->proposalId])->toBe([$raised->text, $raised->proposalId])
+        ->and($replacing->text)->toBe($onCard(ProposeDecision::PENDING.' '.CommandCards::REPLACED, $replacing->proposalId))
+        ->and($replacing->text)->toContain('Karel Svoboda')->not->toContain('Jan Novák')
+        ->and([$same->text, $same->isError, $same->proposalId])->toBe([$onCard(ProposeDecision::PENDING, $replacing->proposalId), false, null])
+        ->and([$failed->text, $failed->isError])->toBe(['Nic se nenavrhlo.', true])
+        ->and(mergeCardStates($this->scene))->toBe([['into' => $this->novak, 'status' => 'withdrawn'], ['into' => $this->svoboda, 'status' => 'pending']]);
 });

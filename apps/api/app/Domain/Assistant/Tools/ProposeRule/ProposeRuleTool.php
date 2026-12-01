@@ -54,6 +54,8 @@ use App\Support\Tenancy\CompanyContext;
  * ({@see KindParams}) a kanonickou větu karty z nich složí druh. Nejasnou větu Bára nenavrhne, zeptá se.
  * Rozsahy jsou ty, jejichž členy kód počítá ({@see ScopeType::countsMembers()}); na kterém druh smí platit,
  * ověří příkaz. Okno zpráv má svou cestu zápisu, samostatnost ji ještě nemá (#58).
+ *
+ * TODO(#1685): výsledek karty ponese i její text („Platí pro“ skládá kód), rozhraní `ShowsCardInResult`.
  */
 final readonly class ProposeRuleTool implements TurnTool
 {

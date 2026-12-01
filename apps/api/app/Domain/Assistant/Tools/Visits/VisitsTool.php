@@ -10,6 +10,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\PersonTargets;
+use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -78,7 +79,8 @@ final readonly class VisitsTool implements Free, TurnTool
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         return CompanyContext::run($run->turn->companyId, function () use ($call, $run): ToolOutcome {
-            $person = PersonTargets::single(self::NAME, PersonTargets::of($call, self::LIMIT), self::ASK_NOBODY, $call);
+            $people = PersonTargets::of($call, self::LIMIT);
+            $person = PersonTargets::unknownId($call, $people, SearchRecordsTool::NAME) ?? PersonTargets::single(self::NAME, $people, self::ASK_NOBODY);
 
             if ($person instanceof ToolOutcome) {
                 return $person;

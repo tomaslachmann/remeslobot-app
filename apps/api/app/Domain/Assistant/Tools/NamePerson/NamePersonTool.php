@@ -11,6 +11,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\PersonTargets;
+use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -97,7 +98,7 @@ final readonly class NamePersonTool implements TurnTool
         }
         [$person, $candidates] = CompanyContext::run($run->turn->companyId, fn (): array => PersonTargets::certain($call, self::CANDIDATES));
         if ($person === null) {
-            return ($candidates === [] ? PersonTargets::unknownId($call) : null) ?? PersonTargets::unresolved(self::NAME, $candidates, self::AFTER_CANDIDATES);
+            return PersonTargets::unknownId($call, $candidates, SearchRecordsTool::NAME) ?? PersonTargets::unresolved(self::NAME, $candidates, self::AFTER_CANDIDATES);
         }
         $displayName = $call->input['display_name'] ?? null;
 

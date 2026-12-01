@@ -3,7 +3,6 @@
 namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Ai\ToolCall;
-use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\People\Merge\PersonMerge;
@@ -97,12 +96,14 @@ final class PersonTargets
     }
 
     /**
-     * Chyba pro model, když volání nese `person_id`, které nikoho ve firmě neurčuje (člověk mezi tahy zanikl, nebo ID
-     * model vymyslel): jmenuje čtecí nástroj, kterým ho najde, a tah pokračuje. `null`, když volání `person_id` nemá.
+     * Chyba pro model, když volání nese `person_id`, ale `$found` (koho volání určilo) je prázdné: člověk mezi tahy zanikl,
+     * nebo ID model vymyslel. Jmenuje čtecí nástroj `$reader`, kterým ho najde, a tah pokračuje. Jinak `null`.
+     *
+     * @param  list<Person>  $found
      */
-    public static function unknownId(ToolCall $call): ?ToolOutcome
+    public static function unknownId(ToolCall $call, array $found, string $reader): ?ToolOutcome
     {
-        return self::personId($call) === null ? null : ToolOutcome::error(sprintf(self::UNKNOWN_ID, SearchRecordsTool::NAME));
+        return $found !== [] || self::personId($call) === null ? null : ToolOutcome::error(sprintf(self::UNKNOWN_ID, $reader));
     }
 
     /**
@@ -128,15 +129,14 @@ final class PersonTargets
 
     /**
      * Jediný člověk z `$people`, jinak výsledek pro model: nikdo takový není (`$ask` je věta, na co se
-     * řemeslníka zeptat; nese-li `$call` `person_id`, který nikoho neurčuje, je to {@see self::unknownId()}),
-     * nebo kandidáti, ze kterých se doptá.
+     * řemeslníka zeptat), nebo kandidáti, ze kterých se doptá.
      *
      * @param  list<Person>  $people
      */
-    public static function single(string $tool, array $people, string $ask, ?ToolCall $call = null): Person|ToolOutcome
+    public static function single(string $tool, array $people, string $ask): Person|ToolOutcome
     {
         return match (count($people)) {
-            0 => ($call === null ? null : self::unknownId($call)) ?? new ToolOutcome(self::NO_MATCH.' '.$ask),
+            0 => new ToolOutcome(self::NO_MATCH.' '.$ask),
             1 => $people[0],
             default => self::candidates($tool, $people),
         };

@@ -9,6 +9,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\PersonTargets;
+use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -90,7 +91,7 @@ final readonly class PersonContactTool implements Free, TurnTool
             $shown = array_slice($people, 0, self::LIMIT);
             $person = count($people) > self::LIMIT
                 ? PersonTargets::unresolved(self::NAME, $shown, self::MORE_PEOPLE)
-                : PersonTargets::single(self::NAME, $people, self::ASK_NOBODY, $call);
+                : PersonTargets::unknownId($call, $people, SearchRecordsTool::NAME) ?? PersonTargets::single(self::NAME, $people, self::ASK_NOBODY);
             $outcome = $person instanceof ToolOutcome ? $person : SourcedResult::of(self::NAME, $this->contact($person, $run->turn->startedAt));
 
             // Čeho se výsledek týká, i kandidátů na výběr; co o nich Bára ví, přiloží jádro tahu (#933).

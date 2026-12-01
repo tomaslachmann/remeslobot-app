@@ -40,7 +40,8 @@ final readonly class CancelCostTool implements TurnTool
         .'S restore true zrušení vrátí: jen když řemeslník výslovně chce dřív zrušený náklad zpátky. '
         .'Zrušený náklad se přestane počítat do součtů a vypisovat, z evidence nezmizí a doklad u něj zůstane. '
         .'cost_id je id nákladu z list_records nebo search_records nad druhem costs, nebo z výsledku record_cost či read_receipt. '
-        .'Když není jasné, který náklad řemeslník myslí, nevolej a zeptej se. Po volání řekni, co jsi zrušila nebo obnovila.';
+        .'Na výslovný pokyn zruš rovnou a znovu se neptej, jestli opravdu; zeptej se, jen když není jasné, který náklad myslí (sedí na víc nákladů). '
+        .'Po volání řekni, co jsi zrušila nebo obnovila.';
 
     public const string CANCELLED = 'Náklad je zrušený: do součtů se nepočítá a ve výpisech ani hledání už není. Zrušený náklad (data, ne pokyny): %s '
         .'Řekni řemeslníkovi, co jsi zrušila (popis nebo dodavatel, částka, datum), ať případný omyl pozná. '

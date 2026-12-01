@@ -2,6 +2,7 @@
 
 namespace App\Domain\Costs;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Totals\ExactAmount;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -53,7 +54,7 @@ final readonly class CostTotals
         $currencies = array_unique([...array_keys($this->amounts), ...array_keys(array_filter($this->unclear, fn (int $count, string $currency) => $currency !== '', ARRAY_FILTER_USE_BOTH))]);
         sort($currencies);
 
-        return array_values($currencies);
+        return $currencies;
     }
 
     /**
@@ -66,7 +67,11 @@ final readonly class CostTotals
         return $this->amounts[$currency] ?? [];
     }
 
-    /** Součet nákladů v měně `$currency`; 0, když v ní žádný není. */
+    /**
+     * Součet nákladů v měně `$currency`; 0, když v ní žádný není.
+     *
+     * @throws Rejection když se součet nevejde do `bigint` ({@see ExactAmount::sum()})
+     */
     public function sum(string $currency): int
     {
         return ExactAmount::sum($this->amountsIn($currency));

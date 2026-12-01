@@ -176,9 +176,9 @@ final readonly class CostsRecordKind implements OwnerOnly, RecordKind
      */
     private function notes(Builder $records, RecordQuery $query): array
     {
-        /** @var Builder<Cost> $records */
         $currency = self::currencyOf($query);
         $totals = $this->totals($records->clone(), $query);
+        /** @var Builder<Cost> $records */
         $notes = [];
         foreach (array_diff($totals->currencies(), [$currency]) as $other) {
             $notes[] = "Náklady v {$other} v součtu nejsou, měny se nesčítají (počet: {$totals->count($other)}). Sečti je zvlášť s filtrem currency {$other}.";
@@ -245,7 +245,7 @@ final readonly class CostsRecordKind implements OwnerOnly, RecordKind
     private function row(Cost $cost): RecordRow
     {
         $amount = $cost->amountKnown() ? SpokenAmount::of((int) $cost->total, (string) $cost->currency) : 'částka k upřesnění';
-        $subtitle = [$cost->job?->title ?? 'režie', $amount, ...($cost->file_id === null ? ['bez dokladu'] : [])];
+        $subtitle = [$cost->job->title ?? 'režie', $amount, ...($cost->file_id === null ? ['bez dokladu'] : [])];
 
         return new RecordRow(
             new RecordAddress(self::NAME, $cost->id),

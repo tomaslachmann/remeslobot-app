@@ -76,6 +76,6 @@ final readonly class Measure
      */
     public function notes(Builder $records, RecordQuery $query): array
     {
-        return $this->notes === null ? [] : array_values(($this->notes)($records, $query));
+        return $this->notes === null ? [] : ($this->notes)($records, $query);
     }
 }

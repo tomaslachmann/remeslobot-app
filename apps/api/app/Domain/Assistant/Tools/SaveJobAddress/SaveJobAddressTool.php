@@ -9,6 +9,8 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\Tools\CheckEvidence;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\EnquiryOfTurn\EnquiryOfTurn;
 use App\Domain\Assistant\Tools\JobPerson;
@@ -52,8 +54,12 @@ use App\Domain\Proposals\TurnKey;
  * Když zákazník adresu upřesní nebo opraví, pošle ji celou s upřesněním: samotné upřesnění by adresu
  * přepsalo (recenze #883, S1).
  * Evaly po dobu sady geocoding od skutečného poskytovatele odstřihnou (#887, `Evals\Running\Isolation`).
+ *
+ * Že je adresa uložená, případně ověřená, doloží kontrole odpovědi ({@see CheckEvidence}, #1681): úspěšné volání
+ * s `address` text uložilo, úspěšné s `place_id` místo ověřilo. Ověřená je, když bylo potvrzení poslední; adresa
+ * uložená znovu stejným textem, kterou akce nechá ověřenou, se tu za ověřenou nepočítá.
  */
-final readonly class SaveJobAddressTool implements OpensEnquiry
+final readonly class SaveJobAddressTool implements CheckEvidence, OpensEnquiry
 {
     public const string NAME = 'save_job_address';
 
@@ -112,6 +118,17 @@ final readonly class SaveJobAddressTool implements OpensEnquiry
     public function defer(ToolCall $call, ToolRun $run): ?Deferral
     {
         return null;
+    }
+
+    /**
+     * @return array{kind: string, content: array<string, mixed>}
+     */
+    public function checkEvidence(array $calls): array
+    {
+        $addresses = array_values(array_filter(array_map(fn (ToolCall $call) => self::text($call->input['address'] ?? null), $calls)));
+        $verified = self::text($calls[array_key_last($calls)]->input['place_id'] ?? null) !== null;
+
+        return ['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => self::NAME, 'addresses' => $addresses, 'verified' => $verified]];
     }
 
     /** Poptávka, kterou volání založí před svou akcí, má klíč odvozený z klíče volání. */

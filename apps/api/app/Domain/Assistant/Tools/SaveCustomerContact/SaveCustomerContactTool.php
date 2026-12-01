@@ -8,11 +8,12 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\Tools\CheckEvidence;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\People\Actions\RecordUnverifiedContact;
@@ -33,9 +34,10 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Uložení kontaktu není předání (rozhodnutí manažera k review #820): samo o sobě řemeslníkovi nic
  * neoznamuje, takže nenese událost pro kontrolu odpovědi a slib „ozve se“ neopírá. Ten opírá poptávka,
- * podržení termínu nebo otázka řemeslníkovi, které se dějí vedle něj.
+ * podržení termínu nebo otázka řemeslníkovi, které se dějí vedle něj. Že je kontakt uložený, kontrole doloží
+ * ({@see CheckEvidence}, #1681): jen druhy kontaktu z úspěšných volání, bez hodnot a bez jména, které akce může vynechat.
  */
-final readonly class SaveCustomerContactTool implements TurnTool
+final readonly class SaveCustomerContactTool implements CheckEvidence
 {
     public const string NAME = 'save_customer_contact';
 
@@ -97,13 +99,32 @@ final readonly class SaveCustomerContactTool implements TurnTool
             return ToolOutcome::error(self::NO_CUSTOMER);
         }
         $input = $call->input['name'] ?? null;
-        $contacts = array_filter(['phone' => $call->input['phone'] ?? null, 'email' => $call->input['email'] ?? null], fn (mixed $value) => is_string($value) && trim($value) !== '');
+        $contacts = self::contacts($call);
         $result = app(Actions::class)->run($run->actor(), new RecordUnverifiedContact($customerId, TradesmanProfile::clean(is_string($input) ? $input : null), $contacts), $run->idempotencyKey);
 
         return $result->ok() ? $this->saved($result, $call, $run) : ToolOutcome::fromAction($result, "Nic se neuložilo: {$result->reason} Požádej zákazníka lidsky o opravu.");
     }
 
     /** Stejný text pro model, ať je kontakt nový, nebo už ho firma má u někoho jiného. */
+    public function checkEvidence(array $calls): ?array
+    {
+        $kinds = array_merge([], ...array_map(fn (ToolCall $call) => array_keys(self::contacts($call)), $calls));
+
+        return $kinds === [] ? null : ['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => self::NAME, 'saved' => array_values(array_unique($kinds))]];
+    }
+
+    /**
+     * Telefon a e-mail z volání, jak je model poslal; prázdné vynechá.
+     *
+     * @return array<string, string>
+     */
+    private static function contacts(ToolCall $call): array
+    {
+        $contacts = ['phone' => $call->input['phone'] ?? null, 'email' => $call->input['email'] ?? null];
+
+        return array_filter($contacts, fn (mixed $value) => is_string($value) && trim($value) !== '');
+    }
+
     private function saved(Result $result, ToolCall $call, ToolRun $run): ToolOutcome
     {
         $matched = $result->data['matched_person_ids'] ?? [];

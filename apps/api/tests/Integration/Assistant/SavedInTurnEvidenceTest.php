@@ -1,0 +1,155 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
+use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
+use App\Domain\Company\Company;
+use Tests\Support\Assistant\AddressTurns;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\Jobs;
+use Tests\Support\Proposals;
+use Tests\Support\Rooms;
+
+/*
+ * Co Bára v tahu sama uložila nástrojem pro zákazníka, dostane kontrola odpovědi jako podklad `saved_in_turn` (#1681):
+ * po uložení adresy „adresa je uložená“ falešný nález neměla mít. Podklad skládá nástroj ze vstupu svých úspěšných
+ * volání v tomhle tahu (`CheckEvidence`, #1208), nic z jiného tahu, místnosti ani firmy. Nález kontroly počítá dál
+ * stejně: dva po sobě skončí zálohou. Model i geocoding jsou fake.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    Proposals::registerTestModules();
+    Turns::registerTestModules();
+});
+
+afterEach(fn () => Turns::repairInserts());
+
+/**
+ * Podklady `saved_in_turn` z prvního kontrolního volání.
+ *
+ * @return list<array<string, mixed>>
+ */
+function savedFacts(FakeModel $model): array
+{
+    $facts = ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts'];
+
+    return array_values(array_filter($facts, fn (array $fact) => $fact['kind'] === ClaimCheck::SAVED_IN_TURN));
+}
+
+/** Místnost zákazníka s otevřenou zakázkou; vrátí místnost. */
+function addressRoom(Company $company, string $phone = AddressTurns::PHONE): string
+{
+    [$room, $customer] = AddressTurns::room($company, $phone);
+    Jobs::create($company, (string) $customer, 'Oprava kohoutku');
+
+    return $room;
+}
+
+/** Tah, ve kterém Bára uloží adresu `$address` a pošle odpověď, kterou kontrola pustí. */
+function saveAndAnswer(Company $company, string $room, string $address): FakeModel
+{
+    $model = FakeModel::swap([
+        Reply::withToolCall(SaveJobAddressTool::NAME, ['address' => $address], id: 'call_address'),
+        ReplyTurns::call('Adresu jsem si uložila.'), ReplyTurns::checkPasses(),
+    ]);
+    Turns::run($company, $room);
+
+    return $model;
+}
+
+it('po uložení adresy dostane kontrola podklad s uloženou adresou a odpověď odejde', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = addressRoom($a);
+
+    $model = saveAndAnswer($a, $room, AddressTurns::TEXT);
+
+    expect(savedFacts($model))->toBe([['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => SaveJobAddressTool::NAME, 'addresses' => [AddressTurns::TEXT], 'verified' => false]]])
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toHaveCount(1)
+        ->and(Turns::outbound($a, $room)[0]['body'])->toEndWith('Adresu jsem si uložila.')
+        ->and(Turns::handoffs($a))->toBe([]);
+});
+
+it('potvrzené místo z nabídky v tomtéž tahu dá podklad s ověřenou adresou', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = addressRoom($a);
+    AddressTurns::offerKolin();
+    $model = FakeModel::swap([
+        Reply::withToolCall(SaveJobAddressTool::NAME, ['address' => AddressTurns::TEXT], id: 'call_address'),
+        Reply::withToolCall(SaveJobAddressTool::NAME, ['place_id' => 'place-kolin'], id: 'call_confirm'),
+        ReplyTurns::call('Adresa je uložená a ověřená.'), ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($a, $room);
+
+    expect(savedFacts($model))->toBe([['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => SaveJobAddressTool::NAME, 'addresses' => [AddressTurns::TEXT], 'verified' => true]]]);
+});
+
+it('uložení, které skončilo chybou, podklad nedá', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = addressRoom($a);
+    $model = FakeModel::swap([
+        Reply::withToolCall(SaveJobAddressTool::NAME, ['address' => AddressTurns::TEXT, 'place_id' => 'place-kolin'], id: 'call_address'),
+        ReplyTurns::call('Na jaké adrese to je?'), ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($a, $room);
+
+    expect(ReplyTurns::results($model)[0])->toBe([SaveJobAddressTool::ONE_OF, true])
+        ->and(savedFacts($model))->toBe([]);
+});
+
+it('uložený kontakt doloží jen jeho druh, bez hodnoty a jména', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = addressRoom($a);
+    $model = FakeModel::swap([
+        Reply::withToolCall(SaveCustomerContactTool::NAME, ['name' => 'Petr Novák', 'email' => 'petr@example.cz'], id: 'call_contact'),
+        ReplyTurns::call('E-mail jsem si uložila.'), ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($a, $room);
+
+    expect(ReplyTurns::results($model)[0][1])->toBeFalse()
+        ->and(savedFacts($model))->toBe([['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => SaveCustomerContactTool::NAME, 'saved' => ['email']]]])
+        ->and(json_encode(savedFacts($model)))->not->toContain('petr@example.cz', 'Novák');
+});
+
+it('podklad nese jen uložení z tohoto tahu: nic z dřívějšího tahu, jiné místnosti ani jiné firmy', function () {
+    $other = Companies::create('Novák podlahy');
+    saveAndAnswer($other, addressRoom($other), 'Polní 7, Nymburk');
+    $a = Companies::create('Hájek instalatérství');
+    saveAndAnswer($a, addressRoom($a, '+420602111222'), 'Krátká 3, Kolín');
+    $room = addressRoom($a);
+    saveAndAnswer($a, $room, 'Široká 5, Kolín');
+    Rooms::sms($a, AddressTurns::PHONE, 'Pardon, adresa je jinak.');
+
+    $model = saveAndAnswer($a, $room, AddressTurns::TEXT);
+
+    expect(savedFacts($model))->toBe([['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => SaveJobAddressTool::NAME, 'addresses' => [AddressTurns::TEXT], 'verified' => false]]])
+        ->and(json_encode(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts']))->not->toContain('Nymburk', 'Krátká', 'Široká');
+});
+
+it('dva nálezy po sobě skončí zálohou i po uložení adresy: zákazník šablonu předání, řemeslník předání', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = addressRoom($a);
+    $model = FakeModel::swap([
+        Reply::withToolCall(SaveJobAddressTool::NAME, ['address' => AddressTurns::TEXT], id: 'call_address'),
+        ReplyTurns::call('Adresu mám, přijedu zítra v devět.'), ReplyTurns::checkFinds('přijedu zítra v devět'),
+        ReplyTurns::call('Adresu mám, přijedu zítra.', [], 'call_second'), ReplyTurns::checkFinds('přijedu zítra'),
+    ]);
+
+    Turns::run($a, $room);
+    [$turn] = Turns::all($a);
+
+    expect($model->remaining())->toBe(0)
+        ->and(savedFacts($model))->toHaveCount(1)
+        ->and(array_column(Turns::outbound($a, $room), 'body'))->toHaveCount(1)
+        ->and(Turns::outbound($a, $room)[0]['body'])->toEndWith(ReplyTurns::HANDOFF_TEXT)
+        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'no_customer_reply', customerNotified: true)]);
+});

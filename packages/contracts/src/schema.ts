@@ -1795,7 +1795,7 @@ export interface components {
              *     a vystavených dokladech (bez dobropisů) firmy položka je; koncepty se nepočítají. Aplikace ukáže
              *     „použito N×“, nulu neukáže.
              */
-            price_list?: {
+            price_list_item?: {
                 uses: number;
             };
         };

@@ -17,21 +17,21 @@ use Illuminate\Http\Resources\MissingValue;
  * stavu má aplikace. U člověka je `initial`, iniciála od modelu pro avatar (#458), u paměti `origin`,
  * odkud to Bára ví, slovo k němu má aplikace, a `memory` (#285): kdo to Báře řekl a dokdy platí.
  * U zakázky je `job` (#949): zákazník pro avatar a větu stavu, věta stavu, průběh a ztlumení. U položky ceníku
- * je `price_list` (#1553): kolikrát byla použita.
+ * je `price_list_item` (#1553): kolikrát byla použita.
  *
  * Bere řádek jako pole z {@see RecordRow::toArray()}: tak ho dává výpis i uložená odpověď hledání.
  * Stav, iniciálu, původ a údaje zakázky a paměti tam nese jen řádek druhu, který je má; aplikace
- * dostane vždy celý tvar, kromě `memory` a `price_list`, které má jen řádek paměti a položky ceníku. Odpověď hledání uložená před
+ * dostane vždy celý tvar, kromě `memory` a `price_list_item`, které má jen řádek paměti a položky ceníku. Odpověď hledání uložená před
  * #949 `job` nemá, i u zakázky je pak `null`; paměť v odpovědi uložené před #285 nemá `memory`, položka ceníku
- * v odpovědi uložené před #1553 nemá `price_list`.
+ * v odpovědi uložené před #1553 nemá `price_list_item`.
  *
- * @property array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<string, mixed>, memory?: array<string, mixed>, price_list?: array<string, mixed>} $resource
+ * @property array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<string, mixed>, memory?: array<string, mixed>, price_list_item?: array<string, mixed>} $resource
  */
 final class DrawerRecordRowResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status: string|null, initial: string|null, origin: string|null, job: array<string, mixed>|null, memory: array<string, mixed>|MissingValue, price_list: array<string, mixed>|MissingValue} */
+    /** @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status: string|null, initial: string|null, origin: string|null, job: array<string, mixed>|null, memory: array<string, mixed>|MissingValue, price_list_item: array<string, mixed>|MissingValue} */
     public function toArray(Request $request): array
     {
         $row = $this->resource;
@@ -90,7 +90,7 @@ final class DrawerRecordRowResource extends JsonResource
              *
              * @optional
              */
-            'price_list' => $row['price_list'] ?? new MissingValue,
+            'price_list_item' => $row['price_list_item'] ?? new MissingValue,
         ];
     }
 }

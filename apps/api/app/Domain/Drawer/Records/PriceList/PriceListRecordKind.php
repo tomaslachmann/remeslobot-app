@@ -15,6 +15,7 @@ use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemState;
+use App\Domain\PriceList\Uses\PriceListUses;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -28,7 +29,7 @@ use WeakMap;
  * nic neřekne (CONTEXT: Ceník).
  *
  * Celá položka nese i `quotes_count`, v kolika nabídkách s odeslanou verzí je (#1295, počítá se dotazem). Řádek
- * nese pro aplikaci v `price_list.uses`, kolikrát byla položka použita v odeslaných nabídkách a vystavených
+ * nese pro aplikaci v `price_list_item.uses`, kolikrát byla položka použita v odeslaných nabídkách a vystavených
  * dokladech (#1553, „použito N×“); model ho v řádku nedostane, hledání pro Báru se nemění.
  * TODO(#523): pracovník bez práva na finance ceník zatím čte jako každý člen; omezení přijde
  * s rolemi.
@@ -162,7 +163,7 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
             $item->spokenUnitPrice(),
             $item->created_at?->toImmutable()->setTimezone(Company::current()->timezone->name),
             $item->state->value,
-            priceList: AppOnly::each([
+            priceListItem: AppOnly::each([
                 'uses' => $this->uses[$item] ?? throw new LogicException("Položka ceníku {$item->id} nepřišla z dotazu druhu, použití nejsou načtená."),
             ]),
         );

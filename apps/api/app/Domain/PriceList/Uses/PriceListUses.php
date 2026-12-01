@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Drawer\Records\PriceList;
+namespace App\Domain\PriceList\Uses;
 
 use App\Domain\Documents\PriceListUses\IssuedPriceListUses;
 use App\Domain\Quotes\SentQuotes;
@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Kolikrát byla položka ceníku použita: v odeslaných nabídkách (`quotes_count` celé položky, #1295) a k tomu
- * ve vystavených dokladech („použito N×“ v řádku Šuplíku Ceník, #1553). Koncepty se nepočítají. Vždy jedním
+ * ve vystavených dokladech („použito N×“ v řádku Šuplíku Ceník, #1553), pro čtenáře ceníku. Koncepty se nepočítají. Vždy jedním
  * dotazem pro všechny položky, ve firmě z `CompanyContext::run()` volajícího (RLS): položku jiné firmy dotaz nevidí.
  */
 final class PriceListUses

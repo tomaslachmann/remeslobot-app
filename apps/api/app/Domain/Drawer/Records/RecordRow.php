@@ -11,8 +11,8 @@ use Closure;
  * (zakázka), ho řádku dá stálou hodnotou; slovo pro řemeslníka k ní má aplikace. Člověk nese
  * iniciálu od modelu (#458) pro avatar v řádku, paměť svůj původ, zakázka v `job` to, co řádek
  * zakázky kreslí navíc (#949): zákazníka pro avatar a větu stavu, paměť v `memory` to, co
- * kreslí pod pamětí (#285): kdo z firmy to Báře řekl a dokdy platí, položka ceníku v `price_list`, kolikrát
- * byla použita (#1553). Tvar `job`, `memory` a `price_list`
+ * kreslí pod pamětí (#285): kdo z firmy to Báře řekl a dokdy platí, položka ceníku v `price_list_item`, kolikrát
+ * byla použita (#1553). Tvar `job`, `memory` a `price_list_item`
  * dává druh a co z něj je jen ke kreslení, označí {@see AppOnly}: aplikace řádek dostane celý
  * ({@see toArray()}), model bez toho ({@see forModel()}).
  */
@@ -34,7 +34,7 @@ final readonly class RecordRow
         /** @var array<string, mixed>|null údaje paměti; co je jen pro aplikaci, je {@see AppOnly} */
         public ?array $memory = null,
         /** @var array<string, mixed>|null údaje položky ceníku; co je jen pro aplikaci, je {@see AppOnly} */
-        public ?array $priceList = null,
+        public ?array $priceListItem = null,
     ) {
         $this->kind = $address->kind;
     }
@@ -42,7 +42,7 @@ final readonly class RecordRow
     /**
      * Řádek pro aplikaci (výpis, uložená odpověď hledání): celý tvar.
      *
-     * @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<string, mixed>, memory?: array<string, mixed>, price_list?: array<string, mixed>}
+     * @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<string, mixed>, memory?: array<string, mixed>, price_list_item?: array<string, mixed>}
      */
     public function toArray(): array
     {
@@ -52,7 +52,7 @@ final readonly class RecordRow
     /**
      * Řádek pro model (výsledek nástroje): bez hodnot, které druh dal jen aplikaci ke kreslení.
      *
-     * @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<string, mixed>, memory?: array<string, mixed>, price_list?: array<string, mixed>}
+     * @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<string, mixed>, memory?: array<string, mixed>, price_list_item?: array<string, mixed>}
      */
     public function forModel(): array
     {
@@ -64,7 +64,7 @@ final readonly class RecordRow
      * pro model zůstane krátký.
      *
      * @param  Closure(array<string, mixed>): array<string, mixed>  $view  pohled na hodnoty jen pro aplikaci
-     * @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<string, mixed>, memory?: array<string, mixed>, price_list?: array<string, mixed>}
+     * @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<string, mixed>, memory?: array<string, mixed>, price_list_item?: array<string, mixed>}
      */
     private function fields(Closure $view): array
     {
@@ -80,7 +80,7 @@ final readonly class RecordRow
             ...($this->job === null ? [] : ['job' => $view($this->job)]),
             // Paměť, ze které model nedostane nic, v jeho pohledu nemá ani prázdné pole.
             ...($this->memory === null ? [] : array_filter(['memory' => $view($this->memory)])),
-            ...($this->priceList === null ? [] : array_filter(['price_list' => $view($this->priceList)])),
+            ...($this->priceListItem === null ? [] : array_filter(['price_list_item' => $view($this->priceListItem)])),
         ];
     }
 }

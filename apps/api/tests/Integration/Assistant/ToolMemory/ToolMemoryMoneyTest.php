@@ -46,7 +46,7 @@ use Tests\Support\People;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | výpis plateb, pak „ta pětistovka“ | `reverse_payment` s `payment_id` i `job_id` z paměti, karta storna té platby, bez nového výpisu |
+ * | výpis plateb, pak „ta pětistovka“ | `reverse_payment` s `payment_id` i `job_id` z paměti, karta storna té platby, bez nového výpisu; výsledek nese text karty |
  * | registr firem vrátí IČO, DIČ a adresu, Bára se zeptá, pak „jo“ | karta fakturačních údajů nese IČO, DIČ a adresu z registru |
  * | dobropis: výpis položek, pak oprava ve druhé zprávě | `propose_credit_note` s opravou z výpisu, bez nového volání s corrections null; částku složí kód |
  * | platba po `WHICH` (výběr dokladu) | `record_payment` s `job_id` a číslem dokladu z paměti, karta k tomu dokladu |
@@ -105,7 +105,8 @@ it('výpis plateb, pak „ta pětistovka“: reverse_payment s payment_id i job_
     $model = ToolMemories::say($this->scene, 'Ta pětistovka.', ($this->reverseFromMemory)(50000));
 
     expect(ReplyTurns::results($model))->toHaveCount(1)
-        ->and(ReplyTurns::results($model)[0])->toBe([ProposeDecision::PENDING, false])
+        ->and(ReplyTurns::results($model)[0][1])->toBeFalse()
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(ProposeDecision::PENDING)->toContain('Stornovat platbu 500 Kč')
         ->and(($this->cards)(ReversePaymentCommand::NAME))->toBe([['payment_id' => $fiveHundred]]);
 });
 

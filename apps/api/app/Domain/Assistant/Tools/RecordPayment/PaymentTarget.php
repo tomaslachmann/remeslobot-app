@@ -32,7 +32,7 @@ final class PaymentTarget
     public const string NOT_RECORDED = 'Platba se nezapsala: ';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string NO_JOB = self::NOT_RECORDED.'zakázku s tímhle job_id ve firmě nenajdu. Najdi ji přes search_records a pošli její job_id.';
+    public const string NO_JOB = self::NOT_RECORDED.JobPerson::NOT_FOUND;
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NO_DOCUMENT = self::NOT_RECORDED.'zakázka nemá vystavený doklad k úhradě a platba vždy patří k dokladu. Nabídni řemeslníkovi, že připravíš fakturu nebo zálohovou fakturu.';

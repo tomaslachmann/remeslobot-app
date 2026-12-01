@@ -25,7 +25,7 @@ final class ReversalTarget
     public const string NOT_REVERSED = 'Storno se nenavrhlo: ';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string NO_JOB = self::NOT_REVERSED.'zakázku s tímhle job_id ve firmě nenajdu. Najdi ji přes search_records a pošli její job_id.';
+    public const string NO_JOB = self::NOT_REVERSED.JobPerson::NOT_FOUND;
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NONE = self::NOT_REVERSED.'na zakázce není žádná platná platba, kterou by šlo stornovat. Řekni to řemeslníkovi.';
@@ -52,20 +52,22 @@ final class ReversalTarget
         if ($jobId === null) {
             return ToolOutcome::error(self::NO_JOB);
         }
-        $number = $call->input['document_number'] ?? null;
-        $payments = self::active($jobId, $number);
-        // Číslo dokladu bez platby na zakázce: výpis všech jejích plateb, ne „žádná platba není“ (review #1438 L1).
-        $unmatched = $payments === [] && is_string($number) && $number !== '';
-        $payments = $unmatched ? self::active($jobId, null) : $payments;
+        $all = self::active($jobId);
         $wanted = $call->input['payment_id'] ?? null;
         $named = is_string($wanted) && $wanted !== '';
-        $chosen = array_values(array_filter($payments, fn (object $payment) => $named && strtolower($wanted) === $payment->id));
+        // `payment_id` je přesná adresa a má přednost před číslem dokladu (review #1680 L1).
+        $chosen = array_values(array_filter($all, fn (object $payment) => $named && strtolower($wanted) === $payment->id));
+        $number = $call->input['document_number'] ?? null;
+        $payments = array_values(array_filter($all, fn (object $payment) => $number === null || $number === '' || $payment->number === $number));
+        // Číslo dokladu bez platby na zakázce: výpis všech jejích plateb, ne „žádná platba není“ (review #1438 L1).
+        $unmatched = $payments === [] && is_string($number) && $number !== '';
+        $payments = $unmatched ? $all : $payments;
 
         return match (true) {
-            $payments === [] => ToolOutcome::error(self::NONE),
             $chosen !== [] => $chosen[0]->id,
-            // `payment_id` z paměti nebo z výpisu, která mezi platnými platbami není (#1665): aktuální výpis, nic se nehádá.
-            $named => ToolOutcome::error(sprintf(self::GONE, $wanted, self::listed($payments))),
+            $payments === [] => ToolOutcome::error(self::NONE),
+            // `payment_id` z paměti nebo z výpisu, která mezi platnými platbami zakázky není (#1665): výpis celé zakázky.
+            $named => ToolOutcome::error(sprintf(self::GONE, $wanted, self::listed($all))),
             ! $unmatched && count($payments) === 1 && ($wanted === null || $wanted === '') => $payments[0]->id,
             default => ToolOutcome::error(sprintf(self::WHICH, self::listed($payments))),
         };
@@ -85,15 +87,14 @@ final class ReversalTarget
     }
 
     /**
-     * Platné platby na vystavených dokladech zakázky (s číslem `$number` jen toho dokladu), od nejstarší.
+     * Platné platby na vystavených dokladech zakázky, od nejstarší.
      *
      * @return list<object{id: string, amount: int|string, paid_on: string, number: string}>
      */
-    private static function active(string $jobId, mixed $number): array
+    private static function active(string $jobId): array
     {
         $documents = Document::query()->where('job_id', $jobId)->where('state', Document::ISSUED)->get()
-            ->mapWithKeys(fn (Document $document) => [$document->id => IssuedPayment::of($document)->documentNumber])
-            ->filter(fn (string $documentNumber) => $number === null || $number === '' || $documentNumber === $number);
+            ->mapWithKeys(fn (Document $document) => [$document->id => IssuedPayment::of($document)->documentNumber]);
         $rows = ActiveAllocations::query()->whereIn('a.document_id', $documents->keys()->all())
             ->orderBy('p.told_at')->orderBy('p.id')->get(['p.id', 'p.amount', 'p.paid_on', 'a.document_id']);
 

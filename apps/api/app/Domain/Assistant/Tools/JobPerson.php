@@ -19,6 +19,14 @@ use Illuminate\Support\Str;
  */
 final class JobPerson
 {
+    /**
+     * Konec věty pro model, když `job_id` z argumentu ve firmě tahu není ({@see knownJobId()}): vymyšlené id, nebo id
+     * z paměti nástrojů, které zakázka není. Nástroj před ni dá svůj začátek věty (#1665).
+     *
+     * TODO(#746): změna textu pro model bez evalu.
+     */
+    public const string NOT_FOUND = 'zakázku s tímhle job_id ve firmě nenajdu. Najdi ji přes search_records a pošli její job_id.';
+
     public static function of(ToolCall $call, AssistantTurn $turn): ?string
     {
         return self::ofJob($call, $turn) ?? CompanyContext::run($turn->companyId, fn () => RoomCustomer::of($turn->subjectId));

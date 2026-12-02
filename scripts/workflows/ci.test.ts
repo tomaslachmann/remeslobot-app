@@ -14,6 +14,7 @@ assert.ok(step?.run);
 assert.deepEqual(step.env, {
   BASE_SHA: '${{ github.event.pull_request.base.sha }}',
   HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
+  RUN_API_TESTS: "${{ contains(github.event.pull_request.labels.*.name, 'run-api-tests') }}",
 });
 const run = step.run;
 
@@ -46,11 +47,13 @@ function repo(t: TestContext): { cwd: string; base: string; output: string } {
   return { cwd, base, output: join(temp, 'output') };
 }
 
-function filter(cwd: string, output: string, base: string, head: string): string {
+// `labelled`: PR má štítek `run-api-tests` (GitHub dosadí výraz `contains(...)` jako `true` nebo `false`).
+// Výchozí je se štítkem, aby případy cest hlídaly samotný filtr; bez štítku se job api přeskakuje.
+function filter(cwd: string, output: string, base: string, head: string, labelled = true): string {
   writeFileSync(output, '');
   execFileSync('bash', ['-e', '-c', run], {
     cwd,
-    env: { PATH: process.env.PATH, BASE_SHA: base, HEAD_SHA: head, GITHUB_OUTPUT: output },
+    env: { PATH: process.env.PATH, BASE_SHA: base, HEAD_SHA: head, GITHUB_OUTPUT: output, RUN_API_TESTS: String(labelled) },
   });
 
   return readFileSync(output, 'utf8');
@@ -114,6 +117,23 @@ test('filtr nezahrne změnu, která vznikla jen v posunutém základu PR', (t) =
   const head = commit(cwd, 'README.md');
 
   assert.equal(filter(cwd, output, movedBase, head), flags(false, false, false));
+});
+
+test('bez štítku run-api-tests se job api na PR přeskočí, ostatní joby se řídí cestami', (t) => {
+  const { cwd, base, output } = repo(t);
+  const php = commit(cwd, 'apps/api/app/Foo.php');
+  assert.equal(filter(cwd, output, base, php, false), flags(false, true, false));
+  assert.equal(filter(cwd, output, base, php, true), flags(true, true, false));
+
+  git(cwd, 'reset', '--hard', base);
+  const anything = commit(cwd, 'pnpm-lock.yaml');
+  assert.equal(filter(cwd, output, base, anything, false), flags(false, true, true, true));
+
+  git(cwd, 'reset', '--hard', base);
+  const mobile = commit(cwd, 'apps/mobile/src/foo.tsx');
+  assert.equal(filter(cwd, output, base, mobile, false), flags(false, false, true));
+  // Selhání filtru spustí všechny kontroly kromě api: bez štítku se api nepouští ani tady.
+  assert.equal(filter(cwd, output, '', mobile, false), 'api=false\n');
 });
 
 test('selhání filtru nevydá žádný výstup pro přeskočení', (t) => {

@@ -7,6 +7,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\Internal\ToolCalls;
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Support\Tenancy\CompanyContext;
@@ -73,6 +74,24 @@ final readonly class ToolMemory
     }
 
     /**
+     * Od kdy se výsledky nástrojů tahu `$turn` přehrávají (nejdřív jeho režim: stáří z `maxAgeHours` a vazba
+     * `toolMemorySince()`), nebo `null`, když režim paměť nemá. Starší věci Bára z paměti nevyčte.
+     */
+    public function replayStart(AssistantTurn $turn): ?CarbonImmutable
+    {
+        $mode = app(TurnModes::class)->of($turn->mode);
+
+        return $mode instanceof RemembersToolResults ? self::windowOf($turn, $mode, $mode->toolMemory()) : null;
+    }
+
+    private static function windowOf(AssistantTurn $turn, RemembersToolResults $mode, ToolMemoryPolicy $policy): CarbonImmutable
+    {
+        $aged = $turn->startedAt->subHours($policy->maxAgeHours);
+
+        return max($aged, $mode->toolMemorySince($turn) ?? $aged);
+    }
+
+    /**
      * Blok paměti pro tah `$turn` ({@see ToolMemoryBlock}), nebo `null`, když režim paměť nemá nebo není co přehrát.
      * Čte ve firmě tahu z `CompanyContext::run()` volajícího.
      */
@@ -82,15 +101,13 @@ final readonly class ToolMemory
             return null;
         }
         $policy = $mode->toolMemory();
-        $since = $mode->toolMemorySince($turn);
         $earlier = fn () => DB::table('assistant_turns as t')
-            ->when($since !== null, fn (Builder $turns) => $turns->where('t.created_at', '>=', self::instant($since)))
             ->where('t.subject_type', $turn->subjectType)
             ->where('t.subject_id', $turn->subjectId)
             ->where('t.mode', $turn->mode->value)
             ->where('t.id', '<>', $turn->id)
             ->where('t.created_at', '<', self::instant($turn->startedAt))
-            ->where('t.created_at', '>=', self::instant($turn->startedAt->subHours($policy->maxAgeHours)));
+            ->where('t.created_at', '>=', self::instant(self::windowOf($turn, $mode, $policy)));
         $from = $this->windowStart($earlier(), $turn, $mode, $policy);
         $records = ToolRecord::query()
             ->select('assistant_tool_records.*')

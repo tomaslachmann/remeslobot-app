@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # `labeled`: štítek `run-api-tests` spouští job api (viz job changes).
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main]
   # Ruční běh (třeba ověření runnerů po změně infrastruktury).
@@ -15,7 +17,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Joby běží na runnerech hostovaných GitHubem (rozhodnutí zakladatele 1. 12. 2026: kredity AWS
-# došly, self-hosted runnery RunsOn se vypínají). U soukromého repa se účtují minuty Actions.
+# došly, self-hosted runnery RunsOn se vypínají). U soukromého repa se účtují minuty Actions a job
+# api tu trvá kolem hodiny. Proto na PR běží jen se štítkem `run-api-tests` (rozhodnutí zakladatele
+# 2. 12. 2026: „api testy až před sloučením“); štítek přidává slučovací fronta těsně před sloučením.
+# Na main běží api po každém sloučení jako dřív.
 jobs:
   changes:
     if: github.event_name == 'pull_request'
@@ -35,6 +40,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_API_TESTS: ${{ contains(github.event.pull_request.labels.*.name, 'run-api-tests') }}
         run: |
           paths=$(mktemp)
           trap 'rm -f "$paths"' EXIT
@@ -44,6 +50,8 @@ jobs:
              [ "$(git rev-parse --is-shallow-repository)" != false ] ||
              ! git diff --no-renames --name-only -z "$BASE_SHA...$HEAD_SHA" -- > "$paths"; then
             echo "::warning::Změny PR se nepodařilo zjistit. Spustí se všechny kontroly."
+            # Bez štítku se api nespouští ani tady.
+            [ "$RUN_API_TESTS" = true ] || echo 'api=false' >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -71,6 +79,11 @@ jobs:
                 ;;
             esac
           done < "$paths"
+          # Job api na PR jen se štítkem `run-api-tests` (viz komentář nad jobs).
+          if [ "$api" = true ] && [ "$RUN_API_TESTS" != true ]; then
+            echo "::notice::Job api se přeskakuje: PR nemá štítek run-api-tests."
+            api=false
+          fi
           printf 'api=%s\ncompose=%s\njs=%s\nevals-judge=%s\n' "$api" "$compose" "$js" "$evals_judge" >> "$GITHUB_OUTPUT"
 
   file-length:
@@ -114,9 +127,9 @@ jobs:
     # Přeskoč jen při výslovném výsledku úspěšného filtru na PR.
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.api != 'false') }}
     runs-on: ubuntu-latest
-    # Zaseknutý test nesmí blokovat runner do výchozích 6 h. Runner GitHubu má méně jader než
-    # dřívější 4 vCPU v AWS, proto vyšší limit; po prvních bězích na main ho srovnat podle měření.
-    timeout-minutes: 60
+    # Zaseknutý test nesmí blokovat runner do výchozích 6 h. Runner GitHubu má 2 jádra místo
+    # dřívějších 4 vCPU v AWS: 1. 12. 2026 trval job 50 až 65 minut a limit 60 ho rušil.
+    timeout-minutes: 90
     env:
       FILE_STORAGE_ROOT: /tmp/remeslobot-ci-files
     defaults:

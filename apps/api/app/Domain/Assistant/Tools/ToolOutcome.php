@@ -18,7 +18,7 @@ use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 final readonly class ToolOutcome
 {
     /** Věta o čekající kartě; id je to, které přijímají nástroje nad kartou (`withdraw_proposal`). TODO(#746): změna textu pro model bez evalu. */
-    public const string CARD_ID = 'Karta má id %s.';
+    public const string CARD_ID = 'Karta má id %s (je pro nástroje, řemeslníkovi ho neříkej).';
 
     public function __construct(
         public string $text,

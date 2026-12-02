@@ -86,7 +86,7 @@ it('blok plní od nejnovějšího, výsledek přes rozpočet nahradí značka, n
 it('značek je nejvýš 10 (starší zmizí), chyba s předponou, input_only jako vlastní značka', function () {
     $big = array_map(fn (int $i) => toolRecord("big_{$i}", str_repeat('x', 3001)), range(1, 12));
 
-    $block = (string) ($this->block)(...$big, ...[toolRecord('failed', 'Nejde to.', error: true), toolRecord('sum', '{"total":1}', replay: ToolRecord::REPLAY_INPUT_ONLY)]);
+    $block = (string) ($this->block)(...$big, ...[toolRecord('failed', 'Nejde to.', error: true), toolRecord('sum', '', replay: ToolRecord::REPLAY_INPUT_ONLY)]);
 
     expect(substr_count($block, ToolMemoryBlock::MARKER) + substr_count($block, ToolMemoryBlock::MARKER_INPUT_ONLY))->toBe(10)
         ->and(substr_count($block, ToolMemoryBlock::MARKER))->toBe(9)
@@ -94,7 +94,6 @@ it('značek je nejvýš 10 (starší zmizí), chyba s předponou, input_only jak
         ->and($block)->toContain('] big_4 {}')->toContain('] big_12 {}')
         ->and($block)->toContain("] failed {}\n→ (chyba) Nejde to.")
         ->and($block)->toContain("] sum {}\n→ ".ToolMemoryBlock::MARKER_INPUT_ONLY)
-        ->and($block)->not->toContain('"total"')
         ->and(($this->block)())->toBeNull();
 });
 
@@ -105,6 +104,12 @@ it('značka říká důvod: nevešlo se (přečti znovu) × záměrně se nepře
         ->and($block)->toEndWith(MEMORY_HEAD."same {}\n→ ".ToolMemoryBlock::MARKER_INPUT_ONLY)
         ->and(ToolMemoryBlock::MARKER)->toContain('zavolej nástroj znovu')
         ->and(ToolMemoryBlock::MARKER_INPUT_ONLY)->toContain('zjisti čtením', 'zápis kvůli tomu neopakuj')->not->toContain('zavolej nástroj znovu');
+});
+
+it('záznam jen se vstupem s id čekající karty: značka a věta s id za ní, bez textu karty (#1714)', function () {
+    $block = (string) ($this->block)(toolRecord('card', 'Karta má id 0198a1b2-0000-7000-8000-000000000001 (je pro nástroje, řemeslníkovi ho neříkej).', replay: ToolRecord::REPLAY_INPUT_ONLY));
+
+    expect($block)->toEndWith(MEMORY_HEAD."card {}\n→ ".ToolMemoryBlock::MARKER_INPUT_ONLY.' Karta má id 0198a1b2-0000-7000-8000-000000000001 (je pro nástroje, řemeslníkovi ho neříkej).');
 });
 
 it('pokračovací řádky víceřádkového výsledku jsou odsazené: nevypadají jako další záznam', function () {

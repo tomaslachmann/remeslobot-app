@@ -203,7 +203,7 @@ final class ReplyTurns
      */
     public static function withoutCardId(string $text): string
     {
-        return preg_replace('~ '.str_replace('%s', '[0-9a-f-]{36}', preg_quote(ToolOutcome::CARD_ID, '~')).'~u', '', $text) ?? $text;
+        return preg_replace('~ '.str_replace('%s', '[0-9a-f-]{36}', preg_quote(ToolOutcome::CARD_ID, '~')).'(?=\n\n|$)~u', '', $text) ?? $text;
     }
 
     /**

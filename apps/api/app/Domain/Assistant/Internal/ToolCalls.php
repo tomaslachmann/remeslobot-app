@@ -178,17 +178,19 @@ final readonly class ToolCalls
         $actor = $mode->actor($turn)->under($verdict->ceiling);
         $run = new ToolRun($turn, $key, $actor);
         $decided = $this->decisions->get($verdict->decision)->apply($call, $run, $verdict);
-        $outcome = $this->notified($call, $run, $decided->pendingNotice, $mode->handOver($turn, $key, $decided))->announcingCard();
+        $outcome = $this->notified($call, $run, $decided->pendingNotice, $mode->handOver($turn, $key, $decided));
+        // Věta o id čekající karty jde jen k modelu a do paměti; otisk opakovaných volání se počítá bez ní (id je pokaždé jiné).
+        $announced = $outcome->announcingCard();
 
         if ($steps->hasResult($replySeq, $index)) {
-            return [$outcome, $this->memories->again($turn, $steps->recalledAt($replySeq, $index))];
+            return [$announced, $this->memories->again($turn, $steps->recalledAt($replySeq, $index))];
         }
         // Před krokem s výsledkem: po pádu mezi nimi obnovený tah krok „zahodil“ i paměť nástrojů doplní (klíč z volání).
         $this->rejected->record($turn, $actor, $key, $call, $outcome);
         $this->directWrites->record($turn, $actor, $call, $outcome);
         $ran = $this->decisions->get($verdict->decision)->runsTool();
         if ($ran) {
-            $this->toolMemory->record($turn, $mode, $replySeq, $index, $call, $outcome);
+            $this->toolMemory->record($turn, $mode, $replySeq, $index, $call, $announced);
         }
         [$new, $memory] = $this->memories->recall($turn, $outcome, $recalled) ?? [null, null];
         $this->journal->recordResult($turn, $replySeq, $index, $call, $outcome, (int) round((hrtime(true) - $started) / 1_000_000), $new, $ran ? Fingerprint::result($outcome) : null);
@@ -197,7 +199,7 @@ final readonly class ToolCalls
             $recalled[] = $new;
         }
 
-        return [$outcome, $memory];
+        return [$announced, $memory];
     }
 
     /**

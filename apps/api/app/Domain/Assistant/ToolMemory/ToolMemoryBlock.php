@@ -60,7 +60,7 @@ final class ToolMemoryBlock
 
                 continue;
             }
-            $marker = $head."\n→ ".($record->replay === ToolRecord::REPLAY_INPUT_ONLY ? self::MARKER_INPUT_ONLY : self::MARKER);
+            $marker = $head."\n→ ".($record->replay === ToolRecord::REPLAY_INPUT_ONLY ? self::MARKER_INPUT_ONLY.($record->result === '' ? '' : ' '.$record->result) : self::MARKER);
             if ($markers < self::MARKERS && mb_strlen($marker) + 1 <= $budget) {
                 [$lines[], $budget, $markers] = [$marker, $budget - mb_strlen($marker) - 1, $markers + 1];
             }

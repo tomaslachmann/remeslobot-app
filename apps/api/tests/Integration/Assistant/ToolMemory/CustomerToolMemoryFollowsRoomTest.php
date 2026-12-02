@@ -68,9 +68,11 @@ function followsSays(mixed $test, string $phone, string $said = 'Jak to vypadá?
 }
 
 it('místnost z neznámého čísla se přiřadí zákazníkovi: Bára v další zprávě zná výsledky z ní i své', function () {
+    // Pojistka: záznam bez zákazníka se přehraje jen z anonymní místnosti, ne z místnosti s člověkem.
+    ($this->remember)((string) $this->jana->roomId, null, 'BEZ_ZAKAZNIKA');
     RoomReturnScene::assign($this);
 
-    expect(followsSays($this, FOLLOWS_JANA))->toContain('PETR_PRED')->toContain('JANA_PRED');
+    expect(followsSays($this, FOLLOWS_JANA))->toContain('PETR_PRED')->toContain('JANA_PRED')->not->toContain('BEZ_ZAKAZNIKA');
 });
 
 it('dva lidé se sloučí: paměť obou místností je u výsledného člověka, i když píše z čísla sloučeného', function () {
@@ -118,6 +120,35 @@ it('omylem přiřazená místnost se vrátí: u Jany z ní nic nezůstane, Petr 
     // Známý okraj (rozhodnutí orchestrátora 2. 12. 2026): Jana po vrácení zapomene i vlastní paměť z doby před omylem.
     expect(followsSays($this, FOLLOWS_JANA))->not->toContain('PETR_PRED')->not->toContain('SMISENE')->not->toContain('JANA_PRED')
         ->and($petr)->toContain('PETR_PRED')->not->toContain('SMISENE')->not->toContain('JANA_PRED');
+});
+
+it('vrácení a pak sloučení cílového člověka do třetího: u výsledného nic z doby omylu (review #1728 B1)', function () {
+    RoomReturnScene::assign($this);
+    ($this->remember)((string) $this->jana->roomId, $this->person, 'SMISENE_U_JANY');
+    RoomReturnScene::undo($this);
+    Turns::drainEvents();
+    $dana = People::create($this->company, 'Dana', '+420731000555');
+    ($this->remember)((string) Rooms::sms($this->company, '+420731000555', 'Zpráva Dany.')->roomId, $dana, 'DANA');
+    People::merge($this->company, $this->person, $dana);
+
+    expect(followsSays($this, '+420731000555'))->not->toContain('SMISENE_U_JANY')->not->toContain('PETR_PRED')
+        ->and(followsSays($this, FOLLOWS_JANA, 'Tady Jana.'))->not->toContain('SMISENE_U_JANY')->not->toContain('PETR_PRED');
+});
+
+it('vrácení po prvním sloučení a pak další sloučení: u výsledného nic z doby omylu (review #1728 B1)', function () {
+    $dana = People::create($this->company, 'Dana', '+420731000555');
+    $danaRoom = (string) Rooms::sms($this->company, '+420731000555', 'Zpráva Dany.')->roomId;
+    People::merge($this->company, $this->person, $dana);
+    expect(CompanyActions::run($this->company, new AssignRoom($this->petr->roomId, $dana))->ok())->toBeTrue();
+    ($this->remember)($danaRoom, $dana, 'SMISENE_U_DANY');
+    RoomReturnScene::undo($this);
+    Turns::drainEvents();
+    $eva = People::create($this->company, 'Eva', '+420731000666');
+    Rooms::sms($this->company, '+420731000666', 'Zpráva Evy.');
+    People::merge($this->company, $dana, $eva);
+
+    expect(followsSays($this, '+420731000666'))->not->toContain('SMISENE_U_DANY')->not->toContain('PETR_PRED')
+        ->and(followsSays($this, FOLLOWS_JANA, 'Tady Jana.'))->not->toContain('SMISENE_U_DANY')->not->toContain('PETR_PRED');
 });
 
 it('vrácená místnost přiřazená dalšímu člověku nepřinese záznam z doby u předchozího', function () {

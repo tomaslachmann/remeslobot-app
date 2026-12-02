@@ -27,9 +27,11 @@ use Carbon\CarbonImmutable;
  * která do rozhovoru vede. Záznam z doby, kdy místnost patřila jinému člověku, se tak nepřehraje nikde jinde než u něj, dokud ho má.
  *
  * Vrácení přiřazení ({@see since()}): cílová místnost měla v tazích během přiřazení zprávy cizího pisatele pod svým
- * zákazníkem, filtr člověka je neodliší. Proto se v ní z doby před vrácením nepřehraje nic, ani vlastní paměť z doby
- * před přiřazením (rozhodnutí orchestrátora 2. 12. 2026: okraj, následek je jen nové čtení). Vrácená místnost svou
- * paměť z doby před přiřazením má zpátky.
+ * zákazníkem, filtr člověka je neodliší. Proto se v rozhovoru, do kterého vede, z doby před vrácením nepřehraje nic,
+ * ani vlastní paměť z doby před přiřazením (rozhodnutí orchestrátora 2. 12. 2026: okraj, následek je jen nové čtení).
+ * Řez platí přes všechny místnosti rozhovoru, takže smíšený tah se nepřehraje ani po pozdějším sloučení. Cena: po
+ * sloučení zapomene výsledný člověk i paměť spojených místností starší než poslední vrácení přiřazení v kterékoli
+ * z nich (do 72 h). Vrácená místnost svou paměť z doby před přiřazením má zpátky.
  */
 final class CustomerToolMemory
 {
@@ -40,14 +42,16 @@ final class CustomerToolMemory
     }
 
     /**
-     * Vrácení přiřazení do místnosti, kde rozhovor teď je (s rezervou tahu, který vrácení předběhl, #692); `null`, když
-     * se nic nevrátilo. Čte ve firmě tahu z `CompanyContext::run()` volajícího.
+     * Nejpozdější vrácení přiřazení do kterékoli místnosti rozhovoru ({@see RoomRedirect::merged()}, s rezervou tahu, který
+     * vrácení předběhl, #692); `null`, když se nic nevrátilo. Přes celý dosah, ne jen z aktuální místnosti: místnost
+     * se smíšenými tahy po sloučení svého člověka vede do jiné a řez musí jít s ní (review #1728 B1). Čte ve firmě tahu
+     * z `CompanyContext::run()` volajícího.
      */
     public static function since(AssistantTurn $turn): ?CarbonImmutable
     {
-        $returned = RoomRedirect::find($turn->subjectId)?->assignment_returned_at;
+        $returned = Room::query()->whereIn('id', RoomRedirect::merged($turn->subjectId))->max('assignment_returned_at');
 
-        return $returned === null ? null : ReturnedAssignment::latestOvertaken(CarbonImmutable::parse($returned));
+        return is_string($returned) ? ReturnedAssignment::latestOvertaken(CarbonImmutable::parse($returned)) : null;
     }
 
     /** Místnosti, které jsou teď jeden rozhovor, a jeho zákazník i lidé do něj sloučení (#1719). */

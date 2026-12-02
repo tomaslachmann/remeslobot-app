@@ -115,11 +115,13 @@ it('po přiřazení vidí Bára otázku, kterou už položila, a na stav se jen 
 
     $model = assignedRoomTurn($this, [assignedWaitingOn($this->asked->id), Reply::withText('Pořád čekám.'), ReplyTurns::forcedFails()]);
 
-    // Možnosti otázky kontext otázek nenese; Bára je zná jen ze své paměti nástrojů, která jde za místností (#1719).
-    [$context, $remembered] = explode(ToolMemoryBlock::HEADER, $model->prompts()[0]->system, 2) + [1 => ''];
-    expect($context)->toContain($this->asked->id, 'Odvezeš starý kotel?')
-        ->not->toContain('Odvezu ho')
-        ->and($remembered)->toContain(AskTradesmanTool::NAME.' {"options":["Odvezu ho"')
+    // Možnosti otázky kontext otázek nenese; v celém promptu jsou právě jednou, ve vstupu volání v paměti nástrojů,
+    // která jde za místností (#1719).
+    $system = $model->prompts()[0]->system;
+    expect($system)->toContain($this->asked->id, 'Odvezeš starý kotel?')
+        ->and(substr_count($system, 'Odvezu ho'))->toBe(1)
+        ->and(substr_count($system, ToolMemoryBlock::HEADER."\n"))->toBe(1)
+        ->and(substr($system, (int) strpos($system, ToolMemoryBlock::HEADER)))->toContain(AskTradesmanTool::NAME.' {"options":["Odvezu ho"')
         ->and(assignedFirstToolResult($model))->not->toContain('už nečeká')
         ->and(assignedRoomQuestions($this))->toHaveCount(1)
         ->and(assignedRoomQuestions($this)[0]->status)->toBe(ProposalStatus::Pending);

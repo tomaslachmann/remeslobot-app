@@ -66,6 +66,12 @@ final readonly class ClaimCheck
      */
     public const string CALENDAR_CHECKED = 'calendar_checked';
 
+    /**
+     * Podklad kontroly: co Bára v tomhle tahu sama uložila nástrojem pro zákazníka, třeba adresu místa práce (#1681).
+     * Dodává ho nástroj ({@see CheckEvidence}) ze vstupu svých úspěšných volání, ne model; co uložil, říká jeho obsah.
+     */
+    public const string SAVED_IN_TURN = 'saved_in_turn';
+
     /** Nález, který model nevypsal (výstup mimo schéma): text dál nesmí. */
     private const string UNSPECIFIED = 'nález bez upřesnění';
 

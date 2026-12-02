@@ -4,14 +4,15 @@ namespace App\Domain\Assistant\Subjects\DrawerSearch;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ToolMemory\RemembersToolResults;
+use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
 use App\Domain\Drawer\Searches\DrawerSearch;
 use App\Domain\Drawer\Searches\DrawerSearchState;
 
 /**
  * Vlákno hledání v šuplíku (#1718): doplňující otázka v liště naváže na předchozí otázky téhož člověka, dokud jsou v okně.
- * Server žádné „sezení lišty“ nezná, vlákno je okno: posledních {@see ToolMemoryPolicy::$turns} dokončených hledání nejvýš
- * {@see ToolMemoryPolicy::$maxAgeHours} hodin staré k začátku tahu. Okno dává jediná zásada ({@see policy()}) a platí pro
+ * Server žádné „sezení lišty“ nezná, vlákno je okno: posledních {@see ToolMemoryPolicy::$turns} dokončených hledání, od času, od kterého se
+ * přehrává paměť ({@see ToolMemory::replayStart()}, nejvýš {@see ToolMemoryPolicy::$maxAgeHours} hodin). Okno dává jediná zásada ({@see policy()}) a platí pro
  * historii otázek a odpovědí tady i pro paměť nástrojů režimu ({@see RemembersToolResults}).
  * Zda nová otázka navazuje, posoudí model, kód text nečte (ADR 0041). Čte v `UserContext` tazatele a ve firmě volajícího.
  */
@@ -37,7 +38,7 @@ final class DrawerSearchThread
             ->where('state', DrawerSearchState::Done)
             ->whereNull('cancelled_at')
             ->whereRaw('(created_at, id) < (select created_at, id from drawer_searches where id = ?)', [$currentId])
-            ->where('created_at', '>=', $turn->startedAt->subHours($policy->maxAgeHours))
+            ->where('created_at', '>=', app(ToolMemory::class)->replayStart($turn) ?? $turn->startedAt)
             ->orderByDesc('created_at')->orderByDesc('id')
             ->limit($policy->turns)
             ->get()->reverse();

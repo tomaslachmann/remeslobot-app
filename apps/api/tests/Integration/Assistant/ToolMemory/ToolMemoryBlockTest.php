@@ -7,9 +7,9 @@ use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 
 /*
- * Skládání bloku paměti nástrojů (#1660) se stropy řemeslníka: 8 000 znaků na blok včetně hlavičky, 3 000 na výsledek,
- * vstup do 500 znaků. Znaky, ne bajty: hranice se zkouší na „ř“ (dva bajty v UTF-8). Čas záznamů je pondělí
- * 9. 11. 2026 10:00 v Praze.
+ * Skládání bloku paměti nástrojů (#1660) se zkušebními stropy: 8 000 znaků na blok včetně hlavičky, 3 000 na výsledek,
+ * vstup do 500 znaků. Stropy skutečných režimů hlídají `ToolMemoryTradesmanSizesTest` a `CustomerToolMemoryTest`.
+ * Znaky, ne bajty: hranice se zkouší na „ř“ (dva bajty v UTF-8). Čas záznamů je pondělí 9. 11. 2026 10:00 v Praze.
  */
 
 const MEMORY_HEAD = '[pondělí 9. 11. v 10:00] ';

@@ -1,9 +1,11 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\ToolMemory\ToolMemoryErasure;
 use App\Domain\Rooms\Actions\AssignRoom;
+use App\Domain\Rooms\Actions\UnassignRoom;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -11,6 +13,7 @@ use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\DatabaseClock;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Assistant\RoomReturnScene;
 use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\Turns;
@@ -149,6 +152,25 @@ it('vrácení po prvním sloučení a pak další sloučení: u výsledného nic
 
     expect(followsSays($this, '+420731000666'))->not->toContain('SMISENE_U_DANY')->not->toContain('PETR_PRED')
         ->and(followsSays($this, FOLLOWS_JANA, 'Tady Jana.'))->not->toContain('SMISENE_U_DANY')->not->toContain('PETR_PRED');
+});
+
+it('dvě vrácení v jednom rozhovoru: po sloučení platí řez podle pozdějšího z nich (review #1728 S1)', function () {
+    RoomReturnScene::assign($this);
+    RoomReturnScene::undo($this);
+    Turns::drainEvents();
+    // Smíšený záznam Dany vznikne až po rezervě prvního vrácení (u Jany), aby ho řez podle dřívějšího vrácení pustil.
+    sleep(2);
+    $dana = People::create($this->company, 'Dana', '+420731000555');
+    $danaRoom = (string) Rooms::sms($this->company, '+420731000555', 'Zpráva Dany.')->roomId;
+    ($this->remember)($danaRoom, $dana, 'DANA_PRED');
+    $olga = (string) Rooms::receive($this->company, new IncomingMessage('sms', 'test', 'olga', 'Dotaz Olgy.', conversationKey: 'olga'))->roomId;
+    expect(CompanyActions::run($this->company, new AssignRoom($olga, $dana))->ok())->toBeTrue();
+    ($this->remember)($danaRoom, $dana, 'SMISENE_DANA');
+    expect(CompanyActions::run($this->company, new UnassignRoom($olga), (string) Str::uuid7(), Actor::tradesman($this->company->id, $this->owner->id))->ok())->toBeTrue();
+    Turns::drainEvents();
+    People::merge($this->company, $this->person, $dana);
+
+    expect(followsSays($this, '+420731000555'))->not->toContain('SMISENE_DANA')->not->toContain('DANA_PRED')->not->toContain('JANA_PRED');
 });
 
 it('vrácená místnost přiřazená dalšímu člověku nepřinese záznam z doby u předchozího', function () {

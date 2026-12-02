@@ -40,9 +40,11 @@ final readonly class CheckedText
     /**
      * Výzva za nálezem kontroly (#1723): opora je jen z tohoto tahu ({@see CheckFacts}), paměť nástrojů ji nedává,
      * takže nález nejdřív vede k novému čtení a vypuštění je až druhá možnost (zakladatel 1. 12. 2026: „Ano, jako
-     * u peněz (Doporučeno)“). Obecně, bez jmen nástrojů; „ji“ navazuje na slovo volajícího ({@see CheckedTextScope::$unsent}).
+     * u peněz (Doporučeno)“). Mluví jen o paměti: oporu dávají i tvrzení ověřená scénářem a podklady bez nástroje
+     * (slova řemeslníka, otázka řemeslníkovi), u myšlení hlavně slova z karty. Obecně, bez jmen nástrojů; „ji“
+     * navazuje na slovo volajícího ({@see CheckedTextScope::$unsent}).
      */
-    public const string REREAD = 'Oporu dává jen to, co ti nástroj vrátil v tomhle tahu, ne paměť z dřívějších tahů. Když ten údaj umíš zjistit nástrojem, nejdřív si ho teď přečti znovu a řiď se výsledkem; jinak to vynech (na otázku zákazníkovi tvrzení nepotřebuješ), nebo se na to zeptej řemeslníka. Pak ji přepiš a zavolej nástroj znovu.';
+    public const string REREAD = 'Paměť z dřívějších tahů oporu nedává. Když ten údaj umíš zjistit nástrojem, nejdřív si ho teď přečti znovu a řiď se výsledkem; jinak to vynech (na otázku zákazníkovi tvrzení nepotřebuješ), nebo se na to zeptej řemeslníka. Pak ji přepiš a zavolej nástroj znovu.';
 
     public function __construct(private ReplyClaims $replyClaims, private ClaimCheck $check, private CheckFacts $facts) {}
 

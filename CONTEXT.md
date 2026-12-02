@@ -1028,7 +1028,7 @@ _Kód_: RecordTotal
 _Avoid_: suma, agregát, statistika
 
 **Hledání v šuplíku**:
-Otázka, kterou řemeslník položí z lišty v Šuplíku (napsaná nebo řečená), a odpověď parťáka tamtéž: jedna věta a pod ní záznamy, ze kterých ji má; do rozhovoru odpověď nejde. Parťák hledá nejdřív v přihrádce, kde řemeslník je, pak v celém šuplíku, a průběžně říká, kde zrovna hledá. Větu píše parťák celou sám; kód hlídá, že záznamy pod ní existují, a dosazuje do ní jen součty (místa `{total:n}`, spočítané znovu při podání). Věta s penězi jde přes kontrolu tvrzení: co v ní nemá oporu v záznamech ani v součtech, neprojde. Když nic nenajde, řekne to; neodpovídá odhadem. Hledání vidí jen ten, kdo se ptal.
+Otázka, kterou řemeslník položí z lišty v Šuplíku (napsaná nebo řečená), a odpověď parťáka tamtéž: jedna věta a pod ní záznamy, ze kterých ji má; do rozhovoru odpověď nejde. Parťák hledá nejdřív v přihrádce, kde řemeslník je, pak v celém šuplíku, a průběžně říká, kde zrovna hledá. Větu píše parťák celou sám; kód hlídá, že záznamy pod ní existují, a dosazuje do ní jen součty (místa `{total:n}`, spočítané znovu při podání). Věta s penězi jde přes kontrolu tvrzení: co v ní nemá oporu v záznamech ani v součtech, neprojde. Když nic nenajde, řekne to; neodpovídá odhadem. Hledání vidí jen ten, kdo se ptal. Doplňující otázka v téže liště naváže na předchozí otázky a odpovědi téhož člověka, dokud jsou v okně (poslední 4 hledání, nejvýš 4 hodiny): dostane je jako kontext spolu s výsledky nástrojů z paměti, zda navazuje, posoudí parťák; částky z dřívějších odpovědí se nepřehrávají a parťák je čte znovu.
 _Kód_: DrawerSearch
 _Avoid_: dotaz (to je dotaz do databáze), vyhledávání, Zeptej se Báry
 

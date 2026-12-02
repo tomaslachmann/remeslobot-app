@@ -71,7 +71,7 @@ final readonly class DrawerSearchTurnSubject implements TurnSubject
             ...($name === null ? [] : ['tradesman_name' => $name]),
             ...TurnClock::day($now),
             'now' => $now->format(DATE_ATOM),
-            // Dřívější otázky a odpovědi vlákna (#1718); u první otázky klíč chybí.
+            // Dřívější otázky a odpovědi vlákna (#1718), jen kontext; částky a stav se čtou znovu. U první otázky klíč chybí.
             ...($history === [] ? [] : ['history' => $history]),
             // Otázka z celého šuplíku přihrádku nemá: klíče chybí a Bára hledá rovnou všude.
             ...($section === null ? [] : ['section' => $section, 'section_kinds' => array_map(fn (RecordKind $kind) => $kind->name(), $here)]),

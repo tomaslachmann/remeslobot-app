@@ -6,6 +6,8 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ToolMemory\ToolMemoryErasure;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\DrawerSearches;
 use Tests\Support\Assistant\RecordTools;
@@ -150,4 +152,13 @@ it('po „zapomeň“ se výsledky nepřehrají, věty dřívějších odpověd�
 
     expect(ToolMemories::replayed($model))->toBeFalse()
         ->and(($this->system)($model))->toContain('Nováky máš tři.');
+});
+
+it('neúspěšné hledání ve vlákně není: zkus to jinak nic nesděluje', function () {
+    TimeTravel::to($this, '2026-11-09 10:00');
+    $failed = DrawerSearches::ask($this->scene, 'Neúspěšná otázka');
+    DB::connection(Connections::OWNER)->table('drawer_searches')->where('id', $failed)->update(['state' => 'failed']);
+    $model = ($this->search)($this->scene, 'Kolik mám Novákových?', '2026-11-09 10:05');
+
+    expect(($this->system)($model))->not->toContain('Neúspěšná otázka')->not->toContain('"history"');
 });

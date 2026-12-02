@@ -3,18 +3,27 @@
 namespace App\Domain\Assistant\Subjects\DrawerSearch;
 
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\ToolMemory\RemembersToolResults;
+use App\Domain\Assistant\Internal\TurnStepKind;
+use App\Domain\Assistant\Internal\TurnStepRecord;
 use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
+use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
+use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Searches\DrawerSearch;
 use App\Domain\Drawer\Searches\DrawerSearchState;
+use Throwable;
 
 /**
  * Vlákno hledání v šuplíku (#1718): doplňující otázka v liště naváže na předchozí otázky téhož člověka, dokud jsou v okně.
- * Server žádné „sezení lišty“ nezná, vlákno je okno: posledních {@see ToolMemoryPolicy::$turns} dokončených hledání, od času, od kterého se
- * přehrává paměť ({@see ToolMemory::replayStart()}, nejvýš {@see ToolMemoryPolicy::$maxAgeHours} hodin). Okno dává jediná zásada ({@see policy()}) a platí pro
- * historii otázek a odpovědí tady i pro paměť nástrojů režimu ({@see RemembersToolResults}).
+ * Server žádné „sezení lišty“ nezná, vlákno je okno nad řádky `drawer_searches` a nad pamětí nástrojů. Obě berou tutéž
+ * zásadu ({@see policy()}: počet a stáří), ale počítají po svém: historie bere posledních {@see ToolMemoryPolicy::$turns}
+ * dokončených nezrušených hledání, paměť posledních {@see ToolMemoryPolicy::$turns} tahů bez ohledu na stav, takže
+ * s neúspěšným hledáním mezi nimi sahá historie o kus dál. Začátek okna dává {@see ToolMemory::replayStart()}.
  * Zda nová otázka navazuje, posoudí model, kód text nečte (ADR 0041). Čte v `UserContext` tazatele a ve firmě volajícího.
+ *
+ * Částky z dřívějších odpovědí se nepřehrávají (zakladatel 1. 12. 2026: částku smí Bára říct jen z výsledku nástroje
+ * v tomto tahu, #1717): odpověď, která nesla součet nebo záznam s mírou, jde do historie bez věty a s údajem, že měla
+ * částku ({@see history()}).
  */
 final class DrawerSearchThread
 {
@@ -25,14 +34,21 @@ final class DrawerSearchThread
     }
 
     /**
-     * Dřívější dokončená hledání před hledáním `$currentId` od nejstaršího: otázka a věta odpovědi. Zrušená a neúspěšná
-     * hledání se nepočítají, odpověď „zkus to jinak“ nic nesděluje.
+     * Dřívější dokončená hledání před hledáním `$currentId` od nejstaršího: otázka a dřívější odpověď. Zrušená a
+     * neúspěšná hledání se nepočítají, odpověď „zkus to jinak“ nic nesděluje.
      *
-     * @return list<array{asked_at: string, section?: string, question: string, answer: string}>
+     * Dřívější odpověď, která nesla částku, věta nejde: uložená je jen hotová věta s dosazenou částkou, ne zástupná místa.
+     * Nesla ji, když tah, který odpověď podal, sečetl peníze přes `get_total` (krok tahu), nebo je pod větou záznam druhu
+     * s mírou (strukturovaná data řádku, text věty se nečte). Pak je u hledání jen `earlier_answer_had_amount`, a
+     * částku si Bára přečte znovu nástrojem.
+     *
+     * TODO(#296): „zapomeň“ maže jen paměť nástrojů; otázky a věty v `drawer_searches` zůstávají v okně, jako historie
+     * rozhovoru řemeslníka. Výmaz člověka je má redigovat.
+     *
+     * @return list<array{asked_at: string, section?: string, question: string, earlier_answer?: string, earlier_answer_had_amount?: bool}>
      */
     public static function history(AssistantTurn $turn, string $currentId): array
     {
-        $policy = self::policy();
         $searches = DrawerSearch::query()
             ->where('user_id', $turn->subjectId)
             ->where('state', DrawerSearchState::Done)
@@ -40,14 +56,35 @@ final class DrawerSearchThread
             ->whereRaw('(created_at, id) < (select created_at, id from drawer_searches where id = ?)', [$currentId])
             ->where('created_at', '>=', app(ToolMemory::class)->replayStart($turn) ?? $turn->startedAt)
             ->orderByDesc('created_at')->orderByDesc('id')
-            ->limit($policy->turns)
+            ->limit(self::policy()->turns)
             ->get()->reverse();
+        $summed = TurnStepRecord::query()->whereIn('turn_id', $searches->pluck('turn_id')->filter()->all())
+            ->where('kind', TurnStepKind::ToolResult)->where('tool_name', GetTotalTool::NAME)->where('is_error', false)
+            ->pluck('turn_id')->all();
 
         return array_values($searches->map(fn (DrawerSearch $search) => [
             'asked_at' => $search->created_at->format(DATE_ATOM),
             ...($search->section === null ? [] : ['section' => $search->section]),
             'question' => $search->question,
-            'answer' => $search->answer['sentence'] ?? '',
+            ...(in_array($search->turn_id, $summed, true) || self::measured($search)
+                ? ['earlier_answer_had_amount' => true]
+                : ['earlier_answer' => $search->answer['sentence'] ?? '']),
         ])->all());
+    }
+
+    /** Je pod odpovědí záznam druhu s mírou (peníze)? Druh, který registr nezná, se bere jako s mírou. */
+    private static function measured(DrawerSearch $search): bool
+    {
+        foreach ($search->answer['records'] ?? [] as $record) {
+            try {
+                if (app(RecordKinds::class)->get(is_string($record['kind'] ?? null) ? $record['kind'] : '')->measures() !== []) {
+                    return true;
+                }
+            } catch (Throwable) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

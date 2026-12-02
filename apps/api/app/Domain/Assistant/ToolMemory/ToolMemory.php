@@ -26,9 +26,9 @@ use Throwable;
  * Zápis ({@see record()}) volá {@see ToolCalls} u volání, které brána pustila, před krokem s výsledkem; ukládá
  * čistý text výsledku (bez vybavené paměti a připomínek tahu), i chybu, která nese data. Nástroj na odpověď režimu
  * se neukládá, odpověď je v historii. Čtení ({@see for()}) volá {@see TurnContext} za popisem subjektu (vrstva 5,
- * za poslední hranicí cache). Tvrdá pravidla jsou tady, ne v zásadě: stejná firma (RLS), subjekt, režim a zákazník
- * tahu, jen tahy založené před začátkem tohoto tahu a od chvíle, kdy subjekt patří týmž lidem
- * ({@see RemembersToolResults::toolMemorySince()}, #1662). Obnovený tah kontext neskládá znovu, paměť se mu nezmění.
+ * za poslední hranicí cache). Tvrdá pravidla jsou tady, ne v zásadě: stejná firma (RLS), režim, subjekty a zákazníci
+ * z dosahu režimu ({@see RemembersToolResults::toolMemoryReach()}, #1719: co je teď jeden rozhovor), jen tahy založené
+ * před začátkem tohoto tahu a od chvíle, kdy subjekt patří týmž lidem ({@see RemembersToolResults::toolMemorySince()}, #1662). Obnovený tah kontext neskládá znovu, paměť se mu nezmění.
  *
  * Výsledek, který nástroj označil {@see ToolOutcome::inputOnly()} (dnes součty peněz u `get_total`), se přehraje jen
  * vstupem se značkou a výsledek se vůbec neuloží. Paměť firmy maže {@see ToolMemoryErasure} („zapomeň“, #1663).
@@ -101,9 +101,10 @@ final readonly class ToolMemory
             return null;
         }
         $policy = $mode->toolMemory();
+        $reach = $mode->toolMemoryReach($turn);
         $earlier = fn () => DB::table('assistant_turns as t')
             ->where('t.subject_type', $turn->subjectType)
-            ->where('t.subject_id', $turn->subjectId)
+            ->whereIn('t.subject_id', $reach->subjectIds)
             ->where('t.mode', $turn->mode->value)
             ->where('t.id', '<>', $turn->id)
             ->where('t.created_at', '<', self::instant($turn->startedAt))
@@ -113,9 +114,10 @@ final readonly class ToolMemory
             ->select('assistant_tool_records.*')
             ->joinSub($earlier()->select('t.id', 't.created_at')->when($from !== null, fn ($turns) => $turns->where('t.created_at', '>=', $from)), 't', 't.id', '=', 'assistant_tool_records.turn_id')
             ->where('assistant_tool_records.subject_type', $turn->subjectType)
-            ->where('assistant_tool_records.subject_id', $turn->subjectId)
+            ->whereIn('assistant_tool_records.subject_id', $reach->subjectIds)
             ->where('assistant_tool_records.mode', $turn->mode->value)
-            ->whereRaw('assistant_tool_records.scope_person_id is not distinct from ?', [$mode->scope($turn)->person(null)])
+            ->where(fn ($people) => $people->whereIn('assistant_tool_records.scope_person_id', $reach->personIds)
+                ->orWhere(fn ($none) => $none->whereNull('assistant_tool_records.scope_person_id')->whereIn('assistant_tool_records.subject_id', $reach->withoutPerson)))
             ->where('assistant_tool_records.created_at', '>=', self::instant($turn->startedAt->subHours($policy->maxAgeHours)))
             ->orderBy('t.created_at')->orderBy('t.id')->orderBy('reply_seq')->orderBy('tool_index')
             ->get()->all();

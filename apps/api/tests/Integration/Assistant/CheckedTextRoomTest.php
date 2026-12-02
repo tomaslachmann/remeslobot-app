@@ -11,9 +11,13 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
+use App\Domain\Assistant\Decisions\Execute\ExecuteDecision;
+use App\Domain\Assistant\Gate\GateVerdict;
+use App\Domain\Assistant\Internal\ToolStepJournal;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
+use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\CheckedText\CheckedText;
 use App\Domain\Assistant\Tools\CheckedText\CheckedTextScope;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
@@ -47,6 +51,7 @@ use Tests\Support\Rooms;
  * | kontrola najde slib bez opory | text neprojde, výsledek začíná slovy volajícího |
  * | text po kontrole jako zahajovaná zpráva | není odpovědí tahu v rozhovoru |
  * | strop brány u textu s jinými slovy volajícího | výsledek začíná jeho slovy |
+ * | strop brány, pak nález kontroly | strop brány je nález (#1716): druhý nález končí tah zálohou |
  */
 
 uses(CleanDatabase::class);
@@ -152,6 +157,7 @@ it('text, který odejde hned, bez stropu z brány neodejde ani s povolenou oblas
 
     expect($text)->toBeInstanceOf(ToolOutcome::class)
         ->and($text->text)->toStartWith(ReplyCustomerTool::NOT_SENT)
+        ->and($text->failure)->toBe(AttemptFailure::Finding)
         ->and(ReplyTurns::checkCalls($model))->toBe([]);
 });
 
@@ -173,7 +179,26 @@ it('text, který odejde hned, pod stropem brány nižším než rozhodnutí o tv
 
     expect($text)->toBeInstanceOf(ToolOutcome::class)
         ->and($text->text)->toStartWith(ReplyCustomerTool::NOT_SENT)
+        ->and($text->failure)->toBe(AttemptFailure::Finding)
         ->and(ReplyTurns::checkCalls($model))->toBe([]);
+});
+
+it('strop brány je nález (#1716): po něm stačí jeden nález kontroly a tah končí zálohou, pokus navíc nedostane', function () {
+    GrantedAreas::install(true, onlyFor: $this->b->customerId);
+    $model = FakeModel::swap([ReplyTurns::checkFinds('Přijedeme')]);
+    $call = checkedTextCall($this->appointment);
+
+    $above = checkedTextOf($this->turn, $this->roomB, null, true, $this->appointment);
+    $steps = app(ToolStepJournal::class);
+    $steps->recordVerdict($this->turn, 1, 0, $call, new GateVerdict(ExecuteDecision::NAME));
+    $steps->recordResult($this->turn, 1, 0, $call, $above, 0);
+    $found = checkedTextOf($this->turn, $this->roomB, checkedTextGranted($this->b->customerId), true, $this->appointment);
+
+    expect($found)->toBeInstanceOf(ToolOutcome::class)
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
+        ->and($found->failure)->toBe(AttemptFailure::Finding)
+        ->and($found->endsTurn)->toBeTrue()
+        ->and($found->text)->toStartWith(ReplyCustomerTool::NO_ATTEMPTS);
 });
 
 /** Jádro nad tahem z podnětů (bez vstupu ze zpráv) s textem bez tvrzení do místnosti `$room`, kontrolou zahajované zprávy. */

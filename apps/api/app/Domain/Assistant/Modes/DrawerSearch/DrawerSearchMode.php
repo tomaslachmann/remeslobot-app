@@ -7,16 +7,13 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Ai\Effort;
-use App\Domain\Ai\Stream\Event;
-use App\Domain\Ai\Stream\TextDelta;
-use App\Domain\Ai\Stream\ToolCallStart;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Modes\DrawerSearch\Status\DrawerSearchStatusStream;
 use App\Domain\Assistant\Modes\NoModeContext;
 use App\Domain\Assistant\Modes\NoToolCallAdvice;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
@@ -27,10 +24,10 @@ use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\ToolMemory\RemembersToolResults;
 use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
-use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
+use App\Domain\Assistant\UnfinishedReply;
 use App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch;
 use App\Domain\Drawer\Searches\DrawerSearch;
 use App\Domain\Memories\MemoryAudience;
@@ -39,9 +36,7 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Carbon\CarbonImmutable;
 use Closure;
-use Illuminate\Support\Facades\Log;
 use LogicException;
-use Throwable;
 
 /**
  * Režim hledání v šuplíku (#896, #845, rodič #68): řemeslník se z lišty v Šuplíku zeptá a Bára mu
@@ -58,7 +53,7 @@ use Throwable;
  * naváže na dřívější hledání téhož člověka ({@see DrawerSearchThread}, #1718).
  *
  * Když tah sečetl peníze nebo mu věta neprošla, jde k hledání jen věta přes `answer_search`: stav ani
- * závěrečný text kontrolou neprojdou, takže by nesly číslo bez opory ({@see unchecked()}, #930).
+ * závěrečný text kontrolou neprojdou, takže by nesly číslo bez opory ({@see DrawerSearchStatusStream::unchecked()}, #930).
  *
  * Řemeslník čeká v Šuplíku, proto předání do rozhovoru nevzniká nikdy ({@see answered()}): po záloze tam
  * dostane větu, ať to zkusí jinak ({@see afterFallback()}). Tah po pojistce jádra bez zápisu dorovná {@see DrawerSearch::caughtUp()}.
@@ -68,7 +63,7 @@ final readonly class DrawerSearchMode implements RemembersToolResults, TurnMode
     use NoModeContext;
     use NoToolCallAdvice;
 
-    public function __construct(private TurnJournal $journal) {}
+    public function __construct(private DrawerSearchStatusStream $status) {}
 
     public function name(): string
     {
@@ -177,42 +172,10 @@ final readonly class DrawerSearchMode implements RemembersToolResults, TurnMode
         return false;
     }
 
-    /**
-     * Z průběhu jde řemeslníkovi jen stav: co Bára napsala, než sáhla po nástroji na hledání.
-     * Co napíše před odpovědí ({@see answerTool()}), stav není: nehledá už, skládá větu, a co si
-     * k tomu poznamená, je její pracovní poznámka, ne zpráva pro řemeslníka (#937). Odpověď se
-     * nestreamuje, přijde celá. Prázdný text jako stav nezapíše. V obou případech zůstane stav
-     * předchozí. Po `get_total` a po neprošlé větě ({@see unchecked()}) se stav už nezapisuje. Zápis
-     * stavu nesmí tah shodit, je to jen průběh. Komu členství mezitím skončilo, za toho se Bára ani neptá modelu.
-     */
+    /** Stav hledání z průběhu tahu ({@see DrawerSearchStatusStream}); odpověď se nestreamuje. */
     public function stream(AssistantTurn $turn): Closure
     {
-        ConversationOwner::of($turn);
-        $written = '';
-        $silent = $this->unchecked($turn);
-
-        return function (Event $event) use (&$written, $silent, $turn): void {
-            if ($event instanceof TextDelta) {
-                $written .= $event->text;
-
-                return;
-            }
-            if (! $event instanceof ToolCallStart) {
-                return;
-            }
-            $status = trim($written);
-            $written = '';
-
-            if ($silent || $event->name === $this->answerTool() || $status === '') {
-                return;
-            }
-
-            try {
-                $this->advance($turn, AdvanceDrawerSearch::status($turn->lastInput(), $turn->id, $status));
-            } catch (Throwable $e) {
-                Log::warning('Stav hledání v šuplíku se nezapsal.', ['turn_id' => $turn->id, 'exception' => $e]);
-            }
-        };
+        return $this->status->of($turn, fn (AdvanceDrawerSearch $action) => $this->advance($turn, $action));
     }
 
     /** Větu se záznamy z `answer_search` uloží k hledání; výsledek čtecích nástrojů je jen pro Báru. */
@@ -233,12 +196,18 @@ final readonly class DrawerSearchMode implements RemembersToolResults, TurnMode
      * Závěrečný text je odpověď: věta bez záznamů. Když Bára nenapsala nic, dostane řemeslník větu,
      * ať to zkusí jinak. Tah, který ukončil nástroj, závěrečný text nemá: co Bára napsala před voláním,
      * je stav, ne odpověď. Po podané odpovědi už zápis nic nezmění; když jí pokusy na odpověď došly,
-     * nebo tah text nesmí uložit ({@see unchecked()}), dostane řemeslník větu, ať to zkusí jinak.
+     * nebo tah text nesmí uložit ({@see DrawerSearchStatusStream::unchecked()}), dostane řemeslník větu, ať to zkusí jinak. Useknutá věta odpovědí
+     * není: jde Báře zpět, po stropu záloha a tatáž věta ({@see UnfinishedReply}, #1712).
      */
     public function finish(TurnEnd $end): TurnFinish
     {
         $turn = $end->turn;
-        $sentence = $end->reply->toolCalls() === [] && ! $this->unchecked($turn) ? trim($end->reply->text()) : '';
+        $unfinished = UnfinishedReply::of($end->reply);
+
+        if ($unfinished !== null) {
+            return $unfinished;
+        }
+        $sentence = $end->reply->toolCalls() === [] && ! $this->status->unchecked($turn) ? trim($end->reply->text()) : '';
         $this->advance($turn, $sentence === '' ? AdvanceDrawerSearch::failed($turn->lastInput(), $turn->id) : AdvanceDrawerSearch::answered($turn->lastInput(), $turn->id, $sentence));
 
         return TurnFinish::done();
@@ -266,20 +235,6 @@ final readonly class DrawerSearchMode implements RemembersToolResults, TurnMode
         if ($exists) {
             $this->advance($turn, AdvanceDrawerSearch::failed($turn->lastInput(), $turn->id));
         }
-    }
-
-    /**
-     * Tah sečetl peníze, nebo mu `answer_search` neprošel: text mimo `answer_search` by obešel kontrolu
-     * věty i místa `{total:n}`. Číslice se ve větě nečtou (ADR 0041), rozhoduje jen, co se v tahu stalo.
-     * Registr rozhodnutí brány se bere z kontejneru až tady: závisí na nástrojích.
-     *
-     * TODO(#850): až druhy dostanou míry, má predikát hlídat i přečtený záznam s částkou.
-     */
-    private function unchecked(AssistantTurn $turn): bool
-    {
-        $steps = $this->journal->steps($turn);
-
-        return $steps->succeeded(GetTotalTool::NAME) || $steps->failedCalls(AnswerSearchTool::NAME, app(GateDecisions::class)) > 0;
     }
 
     /**

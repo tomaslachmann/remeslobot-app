@@ -7,6 +7,7 @@ use App\Domain\Actions\HardLimit;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Internal\TurnLoop;
 use App\Domain\Assistant\Internal\TurnRounds;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\TurnModes;
@@ -133,18 +134,19 @@ it('tah se závěrečným textem: přemýšlení je u textu, blok ho nemá', fun
         ->and($entries[2]['thinking']['text'])->toBe('Mrknu do kalendáře.');
 });
 
-it('tah bez bloku i bez závěrečného textu nic neuloží a nespadne', function () {
+it('tah bez bloku i bez závěrečného textu ani po výtkách nespadne a přemýšlení nikam nedá; řemeslník dostane jen předání (#1712)', function () {
     $scene = Appointments::scene();
     // Předchozí tah má blok: cizí přemýšlení k němu nesmí.
     TradesmanTurns::ask($scene, 'Kdy mám zítra volno?', [freeTimeOn('2026-11-10'), Reply::withText('Zítra máš volno.')]);
     $before = blocksOf($scene);
 
-    TradesmanTurns::ask($scene, 'Kdy mám volno?', [failedFreeTime('Mrknu do kalendáře.'), Reply::withText('')]);
+    TradesmanTurns::ask($scene, 'Kdy mám volno?', [failedFreeTime('Mrknu do kalendáře.'), ...array_fill(0, TurnLoop::MAX_RETURNED_ANSWERS + 1, Reply::withText(''))]);
 
     expect(array_column(TradesmanTurns::entries($scene), 0))->toBe(['text_user', 'block', 'text_assistant', 'text_user'])
         ->and(blocksOf($scene))->toBe($before)
         ->and($before[0]['thinking'])->toBeNull()
-        ->and(array_column(Turns::all($scene->company), 'state'))->toBe(['done', 'done']);
+        ->and(array_column(Turns::all($scene->company), 'state'))->toBe(['done', 'done'])
+        ->and(array_column(array_column(Turns::handoffs($scene->company), 'payload'), 'reason'))->toBe(['unfinished_reply']);
 });
 
 it('tah, který došel na pojistku kol a má blok, nechá přemýšlení u posledního bloku včetně textu poslední odpovědi', function () {

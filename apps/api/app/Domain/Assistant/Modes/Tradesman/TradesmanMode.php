@@ -18,11 +18,13 @@ use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\ToolMemory\RemembersToolResults;
 use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
+use App\Domain\Assistant\ToolMemory\ToolMemoryReach;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
+use App\Domain\Assistant\UnfinishedReply;
 use App\Domain\Conversation\Kinds\Block\BlockKind;
 use App\Domain\Conversation\Kinds\EntryThinking;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
@@ -66,6 +68,7 @@ final readonly class TradesmanMode implements RemembersToolResults
         private ConversationStream $stream,
         private TurnThinking $thinking,
         private TotalsCheck $totals,
+        private TurnJournal $journal,
     ) {}
 
     public function name(): string
@@ -117,6 +120,12 @@ final readonly class TradesmanMode implements RemembersToolResults
     public function toolMemorySince(AssistantTurn $turn): ?CarbonImmutable
     {
         return null;
+    }
+
+    /** Jen vlastní rozhovor: sloučení lidí ani přiřazení místnosti ho nemění (#1719). */
+    public function toolMemoryReach(AssistantTurn $turn): ToolMemoryReach
+    {
+        return ToolMemoryReach::exact($turn, $this->scope($turn)->person(null));
     }
 
     public function instructions(): string
@@ -202,6 +211,7 @@ final readonly class TradesmanMode implements RemembersToolResults
 
     /**
      * Celá odpověď parťáka s přemýšlením jako záznam rozhovoru; bez textu (stačily bloky) jde přemýšlení k poslednímu bloku.
+     * Odpověď, která neskončila řádně, nebo ticho bez bloku jde Báře zpět, po stropu záloha ({@see UnfinishedReply}, #1712).
      *
      * Tah, který sečetl peníze, předá odpověď až po kontrole částek ({@see TotalsCheck}, #923), a to bez
      * přemýšlení: to by mohlo nést odhad částky a kontrolou nejde (rozhodnutí manažera k #923, varianta a).
@@ -211,7 +221,11 @@ final readonly class TradesmanMode implements RemembersToolResults
     {
         $turn = $end->turn;
         $text = trim($end->reply->text());
+        $unfinished = UnfinishedReply::of($end->reply) ?? ($this->silent($end, $text) ? UnfinishedReply::silent() : null);
 
+        if ($unfinished !== null) {
+            return $unfinished;
+        }
         if ($text === '') {
             $this->keepThinkingOnLastBlock($turn);
 
@@ -228,6 +242,16 @@ final readonly class TradesmanMode implements RemembersToolResults
         $this->delivery->append($turn, TurnKey::final($turn->id), TextAssistantKind::NAME, $thinking === null ? ['text' => $text] : ['text' => $text, EntryThinking::FIELD => $thinking->body()]);
 
         return TurnFinish::done();
+    }
+
+    /**
+     * Odpověď bez textu i bez volání, po které řemeslník z tahu nemá nic, ani blok z nástroje, ani kartu (#1712): ticho,
+     * ne konec. Když blok nebo kartu dostal, stačí mu jako dnes.
+     */
+    private function silent(TurnEnd $end, string $text): bool
+    {
+        return $text === '' && $end->reply->toolCalls() === [] && ! $this->delivery->delivered($end->turn, BlockKind::NAME)
+            && $this->journal->steps($end->turn)->proposalActedOn() === null;
     }
 
     /** Tah, který skončil zálohou (třeba na pojistce kol), nechá přemýšlení u posledního bloku stejně jako {@see finish()}. */

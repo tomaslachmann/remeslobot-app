@@ -5,24 +5,33 @@ namespace App\Domain\Assistant\Modes\Customer\ToolMemory;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
+use App\Domain\Assistant\ToolMemory\ToolMemoryReach;
+use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Rooms\ReturnedAssignment;
 use App\Domain\Rooms\Room;
+use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rooms\RoomRedirect;
 use Carbon\CarbonImmutable;
 
 /**
  * Paměť nástrojů v rozhovoru se zákazníkem (#1662, rodič #1492). Rozhodnutí zakladatele 27. 11. 2026: „Ano, s menším
  * stropem (Doporučeno)“, jen z téhož rozhovoru s týmž zákazníkem, poslední 4 zprávy; nic z rozhovoru řemeslníka ani
- * jiných zákazníků. Režim, rozhovor a zákazníka tahu hlídá jádro ({@see ToolMemory}).
+ * jiných zákazníků. Režim a firmu hlídá jádro ({@see ToolMemory}), rozhovor a zákazníka dává {@see reach()}.
  *
- * Hranice místnosti ({@see since()}):
- * - Vrácení přiřazení: cílová místnost měla v tazích během přiřazení zprávy cizího pisatele pod svým zákazníkem, filtr
- *   člověka je neodliší. Proto se z doby před vrácením nepřehraje nic, ani vlastní paměť cílového zákazníka z doby
- *   před přiřazením.
- * - Přiřazení jinam (`assigned_at`) je jen druhá pojistka: záznamy tahů zdrojové místnosti z doby přiřazení mají
- *   člověka cíle a vyřadí je už filtr člověka. Cena: anonymní místnost po vrácení zapomene i svou paměť z doby před
- *   přiřazením; raději méně paměti.
- * Místnost sloučeného člověka i přiřazená místnost se přesměruje, tahy dál běží nad cílem a záznamy původní místnosti
- * mají jiný subjekt, takže se nezahrnou.
+ * Rozhovor je místnost se vším, co do ní teď vede (#1719, rozhodnutí zakladatele 1. 12. 2026: paměť se po sloučení
+ * a přiřazení přenese): místnosti přiřazené a místnosti lidí do jejího člověka sloučených ({@see RoomRedirect::merged()}).
+ * Záznamy se nepřepisují, nesou místnost, nad kterou tah běžel; přenos je tentýž zápis přesměrování v transakci sloučení
+ * nebo přiřazení a vrácení přiřazení ho přesně vrátí: vrácená místnost odejde i se svou pamětí.
+ *
+ * Zákazník záznamu musí být zákazník tahu nebo člověk do něj sloučený; záznam bez zákazníka jen z anonymní místnosti,
+ * která do rozhovoru vede. Záznam z doby, kdy místnost patřila jinému člověku, se tak nepřehraje nikde jinde než u něj, dokud ho má.
+ *
+ * Vrácení přiřazení ({@see since()}): cílová místnost měla v tazích během přiřazení zprávy cizího pisatele pod svým
+ * zákazníkem, filtr člověka je neodliší. Proto se v rozhovoru, do kterého vede, z doby před vrácením nepřehraje nic,
+ * ani vlastní paměť z doby před přiřazením (rozhodnutí orchestrátora 2. 12. 2026: okraj, následek je jen nové čtení).
+ * Řez platí přes všechny místnosti rozhovoru, takže smíšený tah se nepřehraje ani po pozdějším sloučení. Cena: po
+ * sloučení zapomene výsledný člověk i paměť spojených místností starší než poslední vrácení přiřazení v kterékoli
+ * z nich (do 72 h). Vrácená místnost svou paměť z doby před přiřazením má zpátky.
  */
 final class CustomerToolMemory
 {
@@ -33,17 +42,44 @@ final class CustomerToolMemory
     }
 
     /**
-     * Pozdější z chvíle, kdy se místnost tahu přiřadila jinam, a z vrácení přiřazení do ní (s rezervou tahu, který
-     * vrácení předběhl, #692); `null`, když se nic z toho nestalo. Čte ve firmě tahu z `CompanyContext::run()` volajícího.
+     * Nejpozdější vrácení přiřazení do kterékoli místnosti rozhovoru ({@see RoomRedirect::merged()}, s rezervou tahu, který
+     * vrácení předběhl, #692); `null`, když se nic nevrátilo. Přes celý dosah, ne jen z aktuální místnosti: místnost
+     * se smíšenými tahy po sloučení svého člověka vede do jiné a řez musí jít s ní (review #1728 B1). Čte ve firmě tahu
+     * z `CompanyContext::run()` volajícího.
      */
     public static function since(AssistantTurn $turn): ?CarbonImmutable
     {
-        $room = Room::query()->whereKey($turn->subjectId)->first(['assigned_at', 'assignment_returned_at']);
-        $changes = array_filter([
-            $room?->assigned_at === null ? null : CarbonImmutable::parse($room->assigned_at),
-            $room?->assignment_returned_at === null ? null : ReturnedAssignment::latestOvertaken(CarbonImmutable::parse($room->assignment_returned_at)),
-        ]);
+        $returned = Room::query()->whereIn('id', RoomRedirect::merged($turn->subjectId))->max('assignment_returned_at');
 
-        return $changes === [] ? null : max($changes);
+        return is_string($returned) ? ReturnedAssignment::latestOvertaken(CarbonImmutable::parse($returned)) : null;
+    }
+
+    /** Místnosti, které jsou teď jeden rozhovor, a jeho zákazník i lidé do něj sloučení (#1719). */
+    public static function reach(AssistantTurn $turn): ToolMemoryReach
+    {
+        $customer = RoomCustomer::of($turn->subjectId);
+        $rooms = RoomRedirect::merged($turn->subjectId);
+        /** @var list<string> $anonymous */
+        $anonymous = Room::query()->whereIn('id', $rooms)->whereNull('person_id')->pluck('id')->all();
+
+        return new ToolMemoryReach($rooms, $customer === null ? [] : self::mergedInto($customer), $anonymous);
+    }
+
+    /**
+     * Člověk `$personId` a všichni, kdo se do něj sloučili, i přes víc sloučení za sebou.
+     *
+     * @return list<string>
+     */
+    private static function mergedInto(string $personId): array
+    {
+        $people = $frontier = [strtolower($personId)];
+        while ($frontier !== []) {
+            /** @var list<string> $merged */
+            $merged = PersonMerge::query()->whereIn('into_person_id', $frontier)->pluck('from_person_id')->all();
+            $frontier = array_values(array_diff($merged, $people));
+            $people = [...$people, ...$frontier];
+        }
+
+        return $people;
     }
 }

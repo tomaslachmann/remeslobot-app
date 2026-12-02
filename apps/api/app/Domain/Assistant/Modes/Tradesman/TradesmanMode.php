@@ -18,6 +18,7 @@ use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\ToolMemory\RemembersToolResults;
 use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
+use App\Domain\Assistant\ToolMemory\ToolMemoryReach;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -119,6 +120,12 @@ final readonly class TradesmanMode implements RemembersToolResults
     public function toolMemorySince(AssistantTurn $turn): ?CarbonImmutable
     {
         return null;
+    }
+
+    /** Jen vlastní rozhovor: sloučení lidí ani přiřazení místnosti ho nemění (#1719). */
+    public function toolMemoryReach(AssistantTurn $turn): ToolMemoryReach
+    {
+        return ToolMemoryReach::exact($turn, $this->scope($turn)->person(null));
     }
 
     public function instructions(): string

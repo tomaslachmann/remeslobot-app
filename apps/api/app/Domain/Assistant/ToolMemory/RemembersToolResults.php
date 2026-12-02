@@ -20,4 +20,10 @@ interface RemembersToolResults extends TurnMode
      * v okně zásady. Režim, jehož subjekt lidi nemění, vrací `null`. Čte ve firmě tahu z `CompanyContext::run()` volajícího.
      */
     public function toolMemorySince(AssistantTurn $turn): ?CarbonImmutable;
+
+    /**
+     * Ze kterých subjektů a pod kterými zákazníky se paměť tahu přehraje (#1719): spojí se tu, co je teď jeden
+     * rozhovor (sloučení lidí, přiřazení místnosti). Čte ve firmě tahu z `CompanyContext::run()` volajícího.
+     */
+    public function toolMemoryReach(AssistantTurn $turn): ToolMemoryReach;
 }

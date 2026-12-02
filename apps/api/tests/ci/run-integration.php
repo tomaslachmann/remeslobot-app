@@ -1,9 +1,11 @@
 <?php
 
 /*
- * Testy Integration v CI (#834): vybere dotčené testy (na PR, jinak celou sadu) a pustí je po
- * částech. Vstup z prostředí: `BASE_SHA` a `HEAD_SHA` PR (bez nich celá sada), `SHARD_PORTS`
- * (porty Postgresů oddělené čárkou), `JUNIT_DIR` (kam zapsat výsledky).
+ * Testy Integration v CI (#834): vybere testy a pustí je po částech. S `TEST_SCOPE=changed` (PR a
+ * push do main, rozhodnutí zakladatele 2. 12. 2026) jen testové soubory ze seznamu
+ * `CHANGED_TESTS_FILE`, tedy ty, které změna přidala nebo upravila. Jinak dotčené testy podle
+ * `BASE_SHA` a `HEAD_SHA` a bez nich celá sada (noční běh). Další vstup: `SHARD_PORTS` (porty
+ * Postgresů oddělené čárkou), `JUNIT_DIR` (kam zapsat výsledky).
  */
 
 use Tests\Support\BoundedProcess;
@@ -17,6 +19,14 @@ $root = dirname(__DIR__, 2);
 
 /** @return list<string>|null testy k puštění; null znamená celou sadu */
 $selection = function () use ($root): ?array {
+    $changed = getenv('CHANGED_TESTS_FILE') ?: null;
+    if (getenv('TEST_SCOPE') === 'changed' && $changed !== null && is_file($changed)) {
+        return array_values(array_filter(
+            file($changed, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [],
+            fn (string $path): bool => str_starts_with($path, 'tests/Integration/'),
+        ));
+    }
+
     $base = getenv('BASE_SHA') ?: null;
     $head = getenv('HEAD_SHA') ?: null;
     if ($base === null || $head === null) {

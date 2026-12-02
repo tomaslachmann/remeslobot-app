@@ -300,6 +300,9 @@ jobs:
           JUNIT_DIR: storage/junit
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # Čtyři části sady běží souběžně na dvou jádrech: limity QueueLatencyTest (měřené „bez
+          # zátěže“) se tu násobí. Lokálně a na pilotním serveru platí přesné limity.
+          QUEUE_LATENCY_FACTOR: "3"
       # failures.json je podklad pro automatický revert červeného main (revert-red-main.yml),
       # failures.md krátký přehled pro agenta: `gh run download <id> -n test-failures-1` (#1237).
       - name: Přehled chyb

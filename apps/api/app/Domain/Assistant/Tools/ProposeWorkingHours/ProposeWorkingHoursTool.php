@@ -8,7 +8,9 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\ToolMemory\RemembersToolResults;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -22,6 +24,7 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SetCompanyWorkingHours\SetCompanyWorkingHoursCommand;
 use App\Domain\Proposals\Commands\SetMemberWorkingHours\SetMemberWorkingHoursCommand;
 use App\Domain\Proposals\Types\CommandCall;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
@@ -143,7 +146,7 @@ final readonly class ProposeWorkingHoursTool implements TurnTool
                     ? WorkingWeek::ofCard($timezone, $waitingInput)
                     : ($current ?? WorkingWeek::of($timezone, []));
                 // Základem je kalendář, ale poslední karta téhož příkazu byla stažená nad stejnou verzí: její změny karta nenese.
-                $lastWithdrawn = $waitingInput === null ? CommandCards::lastWithdrawn($subject, $command->name()) : null;
+                $lastWithdrawn = $waitingInput === null ? CommandCards::lastWithdrawn($subject, $command->name(), self::memorySince($run->turn)) : null;
                 $withdrawnInput = $lastWithdrawn === null ? null : (array) data_get($lastWithdrawn->payload, 'command.input');
                 $changes = self::changes($call);
                 $week = $base->with($timezone, $changes);
@@ -184,6 +187,18 @@ final readonly class ProposeWorkingHoursTool implements TurnTool
         $notes = ($stale ? self::STALE : '').($dropped ? self::DROPPED : '');
 
         return $notes === '' ? $outcome : $outcome->saying($outcome->text.$notes);
+    }
+
+    /** Začátek okna paměti nástrojů tahu ({@see RemembersToolResults}): starší stažený návrh Bára z paměti nevyčte. */
+    private static function memorySince(AssistantTurn $turn): CarbonImmutable
+    {
+        $mode = app(TurnModes::class)->of($turn->mode);
+        if (! $mode instanceof RemembersToolResults) {
+            return $turn->startedAt;
+        }
+        $window = $turn->startedAt->subHours($mode->toolMemory()->maxAgeHours);
+
+        return max($window, $mode->toolMemorySince($turn) ?? $window);
     }
 
     /**

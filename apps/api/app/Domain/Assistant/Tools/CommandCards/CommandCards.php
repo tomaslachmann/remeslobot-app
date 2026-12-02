@@ -17,6 +17,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Support\Json\CanonicalJson;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -123,16 +124,16 @@ final readonly class CommandCards
     }
 
     /**
-     * Poslední karta příkazu `$command` na subjektu tahu, když skončila staženou (řemeslník ji nevyřídil, stáhla ji
-     * Bára, nebo ji nahradila nová); jinak `null`. Volá se ve firmě tahu.
+     * Poslední karta příkazu `$command` na subjektu tahu, když skončila staženou ne dřív než `$since` (okno paměti
+     * nástrojů tahu: starší stažený návrh Bára z paměti nevyčte); jinak `null`. Volá se ve firmě tahu.
      */
-    public static function lastWithdrawn(SubjectRef $subject, string $command): ?Proposal
+    public static function lastWithdrawn(SubjectRef $subject, string $command, CarbonImmutable $since): ?Proposal
     {
         $last = Proposal::query()->where('subject_type', $subject->type)->where('subject_id', $subject->id)
             ->where('type', ApprovalType::NAME)->where('payload->command->type', $command)
             ->orderByDesc('created_at')->first();
 
-        return $last?->status === ProposalStatus::Withdrawn ? $last : null;
+        return $last?->status === ProposalStatus::Withdrawn && $last->withdrawn_at !== null && $last->withdrawn_at >= $since ? $last : null;
     }
 
     /**

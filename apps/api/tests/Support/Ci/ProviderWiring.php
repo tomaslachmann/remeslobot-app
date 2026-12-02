@@ -4,8 +4,8 @@ namespace Tests\Support\Ci;
 
 /**
  * Závislosti, které vznikají registrací v service providerech, ne odkazem v kódu (review #1724 B1, B2):
- * - vazba `bind`/`singleton`/`scoped(Rozhraní::class, Impl::class | fn … new Impl(…))`: uživatelé rozhraní
- *   používají i implementaci (`SpendWatch` → `CompanySpendWatch`);
+ * - vazba `bind`/`singleton`/`scoped`/`extend(Rozhraní::class, Impl::class | fn … new Impl(…))`: uživatelé rozhraní
+ *   používají i implementaci (`SpendWatch` → `CompanySpendWatch`); `alias(Impl::class, Rozhraní::class)` obráceně;
  * - tag `tag([A::class, …], KLÍČ)` a registr, který klíč čte (`$app->tagged(KLÍČ)`, `Registr::bind($this->app, KLÍČ)`):
  *   uživatelé registru používají každou tagovanou třídu (`TurnTools` → každý nástroj).
  *
@@ -14,7 +14,9 @@ namespace Tests\Support\Ci;
  */
 final class ProviderWiring
 {
-    private const string BINDING = '/^\$this -> app -> (?:bind|singleton|scoped|bindIf|singletonIf|scopedIf) \(/';
+    private const string BINDING = '/^\$this -> app -> (?:bind|singleton|scoped|bindIf|singletonIf|scopedIf|extend) \(/';
+
+    private const string ALIAS = '/^\$this -> app -> alias \(/';
 
     private const string TAG = '/^\$this -> app -> tag \( (.+) , ([^,]+) \)$/';
 
@@ -49,6 +51,8 @@ final class ProviderWiring
                     foreach (array_slice($files, 1) as $implementation) {
                         $this->link($implementation, $files[0]);
                     }
+                } elseif (preg_match(self::ALIAS, $text) === 1 && count($files) === 2) {
+                    $this->link($files[0], $files[1]);
                 }
                 $consumers[] = [$text, $files];
             }

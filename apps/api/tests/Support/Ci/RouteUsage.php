@@ -35,6 +35,16 @@ final readonly class RouteUsage
     }
 
     /**
+     * Segmenty všech adres z rout.
+     *
+     * @return list<string>
+     */
+    public function segments(): array
+    {
+        return self::segmentsIn(implode("\n", $this->lines));
+    }
+
+    /**
      * Poslední pevné segmenty cest v řetězcích `'/…'` textu `$text`.
      *
      * @return list<string>
@@ -51,6 +61,17 @@ final readonly class RouteUsage
         }
 
         return array_values(array_unique($segments));
+    }
+
+    /**
+     * Segmenty adresy v řetězci: kusy za `/` bez dotazu (`"/api/rooms/{$id}/messages?x=1"` → `api`, `rooms`, …,
+     * `messages`). Řetězec volá segment, který mezi nimi je ({@see self::hits()}).
+     *
+     * @return list<string>
+     */
+    public static function segmentsCalled(string $string): array
+    {
+        return array_values(array_filter(array_slice(explode('/', explode('?', $string, 2)[0]), 1), fn (string $piece) => $piece !== ''));
     }
 
     /** Volá řetězec `$string` adresu se segmentem `$segment`? */

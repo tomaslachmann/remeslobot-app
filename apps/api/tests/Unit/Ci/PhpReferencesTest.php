@@ -44,3 +44,30 @@ it('řetězcové literály bez uvozovek a pevné kusy řetězce s proměnnými',
 
     expect($found->strings)->toContain('costs', 'id', '/api/companies/', '/proposals');
 });
+
+it('plně kvalifikované jméno třídy aplikace nebo testů v řetězci je odkaz (kód pro podproces)', function () {
+    $found = PhpReferences::of(<<<'PHP'
+        <?php
+        exec("php -r 'new Tests\\Support\\Rooms\\MoveRoomMessages(1);'");
+        $class = 'App\Domain\Rooms\Room';
+        $text = 'Apps\Other a App';
+        PHP);
+
+    expect($found->references)->toContain('Tests\Support\Rooms\MoveRoomMessages', 'App\Domain\Rooms\Room')
+        ->and($found->references)->not->toContain('Apps\Other');
+});
+
+it('příkazy provideru s textem a plnými jmény tříd', function () {
+    $statements = PhpReferences::statements(<<<'PHP'
+        <?php
+        namespace App\Domain\Costs;
+        use App\Domain\Costs\Modes\Night\NightMode;
+        final class CostsServiceProvider {
+            public function register(): void {
+                $this->app->tag([NightMode::class], self::MODES);
+            }
+        }
+        PHP);
+
+    expect($statements)->toContain(['text' => '$this -> app -> tag ( [ NightMode :: class ] , self :: MODES )', 'names' => ['App\Domain\Costs\app', 'App\Domain\Costs\tag', 'App\Domain\Costs\Modes\Night\NightMode', 'App\Domain\Costs\self', 'App\Domain\Costs\MODES']]);
+});

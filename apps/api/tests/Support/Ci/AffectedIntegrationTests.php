@@ -22,17 +22,40 @@ final readonly class AffectedIntegrationTests
      */
     public function for(array $changed, array $lines = []): ?array
     {
-        $seeds = [];
-        foreach ($changed as $path) {
-            $rule = array_find(ChangeRules::all(), fn (ChangeRule $rule) => $rule->covers($path));
-            $found = $rule?->seeds($path, $lines[$path] ?? null, $this->graph);
-            if ($found === null) {
+        $tests = [];
+        foreach ($this->byFile($changed, $lines) as ['tests' => $selected]) {
+            if ($selected === null) {
                 return null;
             }
-            array_push($seeds, ...$found);
+            array_push($tests, ...$selected);
         }
-        $reached = array_flip($this->graph->dependents(array_values(array_unique($seeds))));
+        $chosen = array_flip($tests);
 
-        return array_values(array_filter($this->graph->integrationTests(), fn (string $test) => isset($reached[$test])));
+        return array_values(array_filter($this->graph->integrationTests(), fn (string $test) => isset($chosen[$test])));
+    }
+
+    /**
+     * Výběr po souborech, aby šel v logu CI auditovat: pravidlo, které soubor pokrylo (krátké jméno třídy, `none`,
+     * když žádné), a jeho testy (null znamená celou sadu).
+     *
+     * @param  list<string>  $changed  cesty od kořene repa
+     * @param  array<string, string>  $lines  změněné řádky podle cesty od kořene repa
+     * @return array<string, array{rule: string, tests: list<string>|null}>
+     */
+    public function byFile(array $changed, array $lines = []): array
+    {
+        $tests = array_flip($this->graph->integrationTests());
+        $selection = [];
+        foreach ($changed as $path) {
+            $rule = array_find(ChangeRules::all(), fn (ChangeRule $rule) => $rule->covers($path));
+            $seeds = $rule?->seeds($path, $lines[$path] ?? null, $this->graph);
+            $reached = $seeds === null ? null : $this->graph->dependents($seeds);
+            $selection[$path] = [
+                'rule' => $rule === null ? 'none' : substr((string) strrchr($rule::class, '\\'), 1),
+                'tests' => $reached === null ? null : array_values(array_filter($reached, fn (string $file) => isset($tests[$file]))),
+            ];
+        }
+
+        return $selection;
     }
 }

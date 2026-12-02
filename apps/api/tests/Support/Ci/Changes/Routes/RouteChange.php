@@ -29,7 +29,8 @@ final class RouteChange implements ChangeRule
         }
         $controllers = $graph->namedIn(substr($path, strlen(self::API)), $code);
         $segments = RouteUsage::segmentsIn($code);
-        $calling = array_intersect($graph->integrationTests(), $graph->withString(fn (string $string) => array_any($segments, fn (string $segment) => RouteUsage::hits($string, $segment))));
+        // Adresu volá test i pomůcka v `tests/Support` (přihlášení); uživatele pomůcky dá graf.
+        $calling = array_filter($graph->withString(fn (string $string) => array_any($segments, fn (string $segment) => RouteUsage::hits($string, $segment))), fn (string $file) => str_starts_with($file, 'tests/'));
         $seeds = array_values(array_unique([...$controllers, ...$calling]));
 
         return $seeds === [] ? null : $seeds;

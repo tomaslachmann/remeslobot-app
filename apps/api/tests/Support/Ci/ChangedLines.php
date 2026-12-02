@@ -8,19 +8,25 @@ namespace Tests\Support\Ci;
  */
 final class ChangedLines
 {
-    /** @return array<string, string> cesta => změněné řádky oddělené novým řádkem */
+    /**
+     * Hlavička souboru (`--- a/…`, `+++ b/…`) platí jen mezi `diff --git` a prvním `@@`; v hunku je řádek
+     * `--- …` odebraný obsah (komentář SQL `-- …`).
+     *
+     * @return array<string, string> cesta => změněné řádky oddělené novým řádkem
+     */
     public static function of(string $diff): array
     {
         $lines = [];
         $path = null;
+        $header = false;
         foreach (explode("\n", $diff) as $line) {
             if (str_starts_with($line, 'diff --git ')) {
-                $path = null;
-            } elseif (str_starts_with($line, '--- a/')) {
+                [$path, $header] = [null, true];
+            } elseif ($header && str_starts_with($line, '@@')) {
+                $header = false;
+            } elseif ($header && (str_starts_with($line, '--- a/') || str_starts_with($line, '+++ b/'))) {
                 $path = substr($line, 6);
-            } elseif (str_starts_with($line, '+++ b/')) {
-                $path = substr($line, 6);
-            } elseif ($path !== null && in_array($line[0] ?? '', ['+', '-'], true) && ! str_starts_with($line, '+++ ') && ! str_starts_with($line, '--- ')) {
+            } elseif (! $header && $path !== null && in_array($line[0] ?? '', ['+', '-'], true)) {
                 $lines[$path] = (isset($lines[$path]) ? $lines[$path]."\n" : '').substr($line, 1);
             }
         }
@@ -28,13 +34,13 @@ final class ChangedLines
         return $lines;
     }
 
-    /** Změněné řádky bez řádků, které jsou celé komentář (`//`, `#`, `/*`, `*`) nebo prázdné. */
+    /** Změněné řádky bez řádků, které jsou celé komentář (`//`, `#`, `/*`, `*`) nebo prázdné; atribut `#[…]` je kód. */
     public static function code(string $lines): string
     {
         return implode("\n", array_filter(explode("\n", $lines), function (string $line) {
             $line = trim($line);
 
-            return $line !== '' && ! str_starts_with($line, '//') && ! str_starts_with($line, '#') && ! str_starts_with($line, '/*') && ! str_starts_with($line, '*');
+            return $line !== '' && ! str_starts_with($line, '//') && (! str_starts_with($line, '#') || str_starts_with($line, '#[')) && ! str_starts_with($line, '/*') && ! str_starts_with($line, '*');
         }));
     }
 }

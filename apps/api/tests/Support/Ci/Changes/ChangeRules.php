@@ -12,6 +12,7 @@ use Tests\Support\Ci\Changes\PhpCode\PhpCodeChange;
 use Tests\Support\Ci\Changes\ReferencedData\ReferencedDataChange;
 use Tests\Support\Ci\Changes\Routes\RouteChange;
 use Tests\Support\Ci\Changes\ServiceProvider\ServiceProviderChange;
+use Tests\Support\Ci\Changes\Views\ViewChange;
 use Tests\Support\Ci\Changes\WholeSuite\WholeSuiteChange;
 
 /** Pravidla výběru v pořadí: platí první, které soubor pokrývá; co žádné nepokryje, spustí celou sadu. */
@@ -31,6 +32,7 @@ final class ChangeRules
             new MigrationChange,
             new KeyedFileChange,
             new DataBesideCodeChange,
+            new ViewChange,
             new ReferencedDataChange,
         ];
     }

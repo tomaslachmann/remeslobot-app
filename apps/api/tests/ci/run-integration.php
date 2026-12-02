@@ -24,15 +24,23 @@ $selection = function () use ($root): ?array {
         return null;
     }
     $names = new BoundedProcess(['git', 'diff', '--no-renames', '--name-only', '-z', "{$base}...{$head}", '--'], $root);
-    // Změněné řádky pro soubory, které se přiřazují podle obsahu změny (service provider, seznam výjimek).
+    // Změněné řádky pro soubory, které se přiřazují podle obsahu změny (service provider, routy, seznam výjimek).
     $lines = new BoundedProcess(['git', 'diff', '--no-renames', '--unified=0', '--no-color', "{$base}...{$head}", '--'], $root);
     if ($names->run() !== 0 || $lines->run() !== 0) {
         echo "::warning::Změny PR se nepodařilo zjistit, běží celá sada Integration.\n";
 
         return null;
     }
+    $changed = array_values(array_filter(explode("\0", $names->getOutput())));
+    $diff = ChangedLines::of($lines->getOutput());
+    $selection = new AffectedIntegrationTests(ImportGraph::scan($root));
+    // Jeden řádek na změněný soubor: pravidlo a počet testů, ať jde podvýběr auditovat.
+    echo "Integration podle změněných souborů:\n";
+    foreach ($selection->byFile($changed, $diff) as $path => ['rule' => $rule, 'tests' => $tests]) {
+        echo "  {$path}: {$rule}, ".($tests === null ? 'celá sada' : count($tests).' testů')."\n";
+    }
 
-    return (new AffectedIntegrationTests(ImportGraph::scan($root)))->for(array_values(array_filter(explode("\0", $names->getOutput()))), ChangedLines::of($lines->getOutput()));
+    return $selection->for($changed, $diff);
 };
 
 $tests = $selection();

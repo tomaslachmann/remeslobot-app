@@ -1,31 +1,31 @@
 <?php
 
-use Illuminate\Filesystem\Filesystem;
 use Tests\Support\Ci\AffectedIntegrationTests;
 use Tests\Support\Ci\ChangedLines;
 use Tests\Support\Ci\ImportGraph;
+use Tests\Support\Ci\Testing\FixtureTree;
 
 /*
  * Výběr testů Integration na PR podle změněných souborů (#834): testy, které změněný kód používají přes libovolně
- * dlouhou cestu odkazů. Service provider závislost nepřenáší; routy, migrace, konfigurace, překlady a data se
- * přiřadí podle adres, tabulek, klíčů a jmen souborů, na které kód odkazuje.
+ * dlouhou cestu odkazů. Routy, migrace, konfigurace, překlady a data se přiřadí podle adres, tabulek, klíčů a jmen
+ * souborů, na které kód odkazuje. Registrace v providerech a vstupní body volané textem: AffectedIntegrationTestsWiringTest.
  */
 
 beforeEach(function () {
-    $this->root = sys_get_temp_dir().'/affected-'.bin2hex(random_bytes(8));
-    $files = [
+    $this->tree = FixtureTree::write([
         'app/Domain/Rooms/Room.php' => '<?php namespace App\Domain\Rooms; final class Room {}',
         'app/Domain/Rooms/Opener.php' => '<?php namespace App\Domain\Rooms; final class Opener { public Room $room; }',
         'app/Domain/Files/Upload.php' => '<?php namespace App\Domain\Files; use App\Domain\Rooms\Opener; final class Upload { public Opener $o; }',
         'app/Domain/Calendar/Day.php' => '<?php namespace App\Domain\Calendar; final class Day { public const string TAG = "day"; }',
         'app/Domain/Calendar/Week.php' => '<?php namespace App\Domain\Calendar; use App\Domain\Calendar\Day; final class Week { public string $tag = Day::TAG; }',
-        'app/Domain/Calendar/CalendarServiceProvider.php' => '<?php namespace App\Domain\Calendar; use App\Domain\Rooms\Room; final class CalendarServiceProvider { public function register(): void { $this->app->tag([Day::class, Room::class], "x"); } }',
-        'app/Domain/Calendar/Uses/ProviderTag.php' => '<?php namespace App\Domain\Calendar\Uses; use App\Domain\Calendar\CalendarServiceProvider; final class ProviderTag { public $t = CalendarServiceProvider::class; }',
+        'app/Domain/Calendar/CalendarServiceProvider.php' => '<?php namespace App\Domain\Calendar; final class CalendarServiceProvider { public function register(): void { $this->app->tag([Day::class], "x"); $this->app->singleton(Week::class, fn ($app) => new Week($app->tagged("x"))); } }',
         'app/Domain/Assistant/Modes/Customer/CustomerMode.php' => '<?php namespace App\Domain\Assistant\Modes\Customer; final class CustomerMode {}',
         'app/Domain/Assistant/Modes/Customer/instructions.md' => 'Pokyny.',
         'app/Domain/Costs/CostLedger.php' => '<?php namespace App\Domain\Costs; final class CostLedger { public function a() { return DB::table("costs")->get(); } }',
         'app/Domain/Push/Pusher.php' => '<?php namespace App\Domain\Push; final class Pusher { public function a() { return config("push.key"); } }',
         'app/Domain/Documents/Renderer.php' => '<?php namespace App\Domain\Documents; final class Renderer { public function a() { return resource_path("typst"); } }',
+        'app/Domain/Documents/Drafts.php' => '<?php namespace App\Domain\Documents; final class Drafts { public function a() { return [resource_path("document-typst"), config("database.default")]; } }',
+        'app/Http/Controllers/Portal/PortalController.php' => '<?php namespace App\Http\Controllers\Portal; final class PortalController { public function a() { return view("portal.page"); } }',
         'app/Http/Controllers/Rooms/RoomController.php' => '<?php namespace App\Http\Controllers\Rooms; final class RoomController {}',
         'routes/api.php' => "<?php use App\\Http\\Controllers\\Rooms\\RoomController;\nRoute::get('/companies/{company}/rooms/{room}', [RoomController::class, 'show']);",
         'tests/Support/Rooms.php' => '<?php namespace Tests\Support; use App\Domain\Rooms\Room; final class Rooms { public Room $r; }',
@@ -34,23 +34,20 @@ beforeEach(function () {
         'tests/Integration/Other/ViaSupportTest.php' => '<?php use Tests\Support\Rooms; it("b", fn () => Rooms::class);',
         'tests/Integration/Other/ViaUploadTest.php' => '<?php use App\Domain\Files\Upload; it("c", fn () => Upload::class);',
         'tests/Integration/Other/WeekTest.php' => '<?php use App\Domain\Calendar\Week; it("w", fn () => Week::class);',
-        'tests/Integration/Other/ProviderTagTest.php' => '<?php use App\Domain\Calendar\Uses\ProviderTag; it("p", fn () => ProviderTag::class);',
         'tests/Integration/Other/CustomerModeTest.php' => '<?php use App\Domain\Assistant\Modes\Customer\CustomerMode; it("m", fn () => CustomerMode::class);',
         'tests/Integration/Other/CostLedgerTest.php' => '<?php use App\Domain\Costs\CostLedger; it("l", fn () => CostLedger::class);',
         'tests/Integration/Other/PusherTest.php' => '<?php use App\Domain\Push\Pusher; it("u", fn () => Pusher::class);',
         'tests/Integration/Other/PdfTest.php' => '<?php use App\Domain\Documents\Renderer; it("r", fn () => Renderer::class);',
+        'tests/Integration/Other/DraftsTest.php' => '<?php use App\Domain\Documents\Drafts; it("d", fn () => Drafts::class);',
+        'tests/Integration/Other/PortalTest.php' => '<?php use App\Http\Controllers\Portal\PortalController; it("p", fn () => PortalController::class);',
         'tests/Integration/Other/FixtureTest.php' => '<?php it("f", fn () => file_get_contents("Printing/printed.json"));',
         'tests/Integration/Evals/CaseTest.php' => '<?php it("d", fn () => 1);',
-    ];
-    foreach ($files as $path => $code) {
-        (new Filesystem)->ensureDirectoryExists(dirname($this->root.'/'.$path));
-        (new Filesystem)->put($this->root.'/'.$path, $code);
-    }
-    $this->selection = new AffectedIntegrationTests(ImportGraph::scan($this->root));
+    ]);
+    $this->selection = new AffectedIntegrationTests(ImportGraph::scan($this->tree->root));
     $this->changed = fn (string $path, string $lines) => $this->selection->for([$path], [$path => $lines]);
 });
 
-afterEach(fn () => (new Filesystem)->deleteDirectory($this->root));
+afterEach(fn () => $this->tree->delete());
 
 it('vybere testy, které změněný kód používají přes libovolně dlouhou cestu v aplikaci i v pomůckách testů', function () {
     expect($this->selection->for(['apps/api/app/Domain/Rooms/Room.php']))
@@ -73,17 +70,22 @@ it('změna evalů pustí testy evalů a změna mimo aplikaci ani nepoužitá pom
         ->and($this->selection->for(['apps/api/tests/Support/Unused.php']))->toBe([]);
 });
 
-it('service provider závislost nepřenáší: změna registrované třídy nepustí uživatele provideru', function () {
-    expect($this->selection->for(['apps/api/app/Domain/Calendar/Day.php']))->not->toContain('tests/Integration/Other/ProviderTagTest.php')
-        ->and($this->selection->for(['apps/api/app/Domain/Rooms/Room.php']))->not->toContain('tests/Integration/Other/ProviderTagTest.php');
-});
-
-it('změna provideru pustí uživatele tříd ze změněných řádků, bez řádků celou sadu', function () {
+it('změna provideru pustí uživatele tříd ze změněných řádků; kód bez jména třídy a chybějící řádky celou sadu', function () {
     $provider = 'apps/api/app/Domain/Calendar/CalendarServiceProvider.php';
 
     expect(($this->changed)($provider, '        $this->app->tag([Day::class], "x");'))->toBe(['tests/Integration/Other/WeekTest.php'])
-        ->and(($this->changed)($provider, '// komentář'))->toBe([])
+        ->and(($this->changed)($provider, "// komentář\n * Day::class v dokumentaci"))->toBe([])
+        ->and(($this->changed)($provider, '    public const string DAYS = "calendar.days";'))->toBeNull()
         ->and($this->selection->for([$provider]))->toBeNull();
+});
+
+it('výběr po souborech nese pravidlo a testy každého souboru, ať jde v logu CI auditovat', function () {
+    expect($this->selection->byFile(['apps/api/app/Domain/Calendar/Day.php', 'apps/api/tests/Support/Unused.php', 'apps/api/config/database.php', 'apps/api/x.unknown']))->toBe([
+        'apps/api/app/Domain/Calendar/Day.php' => ['rule' => 'PhpCodeChange', 'tests' => ['tests/Integration/Other/WeekTest.php']],
+        'apps/api/tests/Support/Unused.php' => ['rule' => 'PhpCodeChange', 'tests' => []],
+        'apps/api/config/database.php' => ['rule' => 'KeyedFileChange', 'tests' => null],
+        'apps/api/x.unknown' => ['rule' => 'none', 'tests' => null],
+    ]);
 });
 
 it('data vedle kódu pustí uživatele kódu ze stejné složky', function () {
@@ -128,16 +130,24 @@ it('migrace pustí kód tabulky: řetězec s jejím jménem i model s výchozí 
         ->and(($this->changed)($migration, " * Poznámka k tabulce costs.\n// costs"))->toBe([]);
 });
 
-it('konfigurace a překlady pustí kód, který čte jejich klíče; soubor frameworku celou sadu', function () {
+it('konfigurace a překlady pustí kód, který čte jejich klíče; konfigurace frameworku celou sadu, i když klíč někdo čte', function () {
     expect(($this->changed)('apps/api/config/push.php', "'key' => 1,"))->toBe(['tests/Integration/Other/PusherTest.php'])
         ->and(($this->changed)('apps/api/config/database.php', "'host' => 1,"))->toBeNull()
+        ->and(($this->changed)('apps/api/config/auth.php', "'guards' => [],"))->toBeNull()
         ->and(($this->changed)('apps/api/lang/cs/validation.php', "'required' => 'x',"))->toBeNull();
 });
 
-it('data mimo kód pustí kód, který jmenuje soubor nebo jeho složku', function () {
+it('data mimo kód pustí kód, který jmenuje soubor nebo jeho složku celým kusem cesty', function () {
     expect($this->selection->for(['apps/api/resources/typst/document/main.typ']))->toBe(['tests/Integration/Other/PdfTest.php'])
         ->and($this->selection->for(['apps/api/tests/Fixtures/Printing/printed.json']))->toBe(['tests/Integration/Other/FixtureTest.php'])
         ->and($this->selection->for(['apps/api/tests/Fixtures/a.json']))->toBeNull();
+});
+
+it('pohled Blade pustí kód, který jmenuje jeho pohled nebo pohled z jeho složky', function () {
+    expect($this->selection->for(['apps/api/resources/views/portal/page.blade.php']))->toBe(['tests/Integration/Other/PortalTest.php'])
+        ->and($this->selection->for(['apps/api/resources/views/portal/parts/head.blade.php']))->toBeNull()
+        ->and($this->selection->for(['apps/api/resources/views/portal/footer.blade.php']))->toBe(['tests/Integration/Other/PortalTest.php'])
+        ->and($this->selection->for(['apps/api/resources/views/mail.blade.php']))->toBeNull();
 });
 
 it('změněné řádky z diffu: nový i smazaný soubor, hlavičky hunků a značky se nepočítají', function () {
@@ -158,6 +168,24 @@ it('změněné řádky z diffu: nový i smazaný soubor, hlavičky hunků a zna�
     ]);
 
     expect(ChangedLines::of($diff))->toBe(['apps/api/a.php' => "<?php\nfinal class A {}", 'apps/api/b.php' => 'final class B {}']);
+});
+
+it('řádek hunku, který po značce začíná jako hlavička (odebraný komentář SQL), je změněný řádek', function () {
+    $diff = implode("\n", [
+        'diff --git a/apps/api/m.php b/apps/api/m.php',
+        'index 1111111..2222222 100644',
+        '--- a/apps/api/m.php',
+        '+++ b/apps/api/m.php',
+        '@@ -3,2 +3,1 @@',
+        '--- create table costs',
+        '+++ přidaný řádek',
+    ]);
+
+    expect(ChangedLines::of($diff))->toBe(['apps/api/m.php' => "-- create table costs\n++ přidaný řádek"]);
+});
+
+it('kód změněných řádků: atribut #[…] je kód, komentáře ne', function () {
+    expect(ChangedLines::code("#[Override]\n# komentář\n// komentář\n * doc\n\$a = 1;"))->toBe("#[Override]\n\$a = 1;");
 });
 
 it('základ testů a prostředí spustí celou sadu', function (string $path) {

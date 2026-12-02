@@ -106,7 +106,7 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
         return $window === null || $times === null ? [] : array_map(fn (TimeRange $during): array => ['worker_user_id' => $window->workerUserId, 'kind' => $window->kind, 'during' => $during], $times);
     }
 
-    // TODO(#1681): rada je neúspěšné volání (ReplyAttempts), po ní ukončí tah zálohou už první nález kontroly tvrzení.
+    // TODO(#1716): rada je neúspěšné volání (ReplyAttempts), po ní ukončí tah zálohou už první nález kontroly tvrzení.
     public function retryAdvice(array $claim, ScriptContent $script): ?string
     {
         if (TurnWorker::userId() === null) {

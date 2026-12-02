@@ -34,3 +34,13 @@ it('soubor bez jmenného prostoru (test Pestu) odkazuje jen přes importy', func
 
     expect($found->declared)->toBe([])->and($found->references)->toContain('Tests\Support\Rooms');
 });
+
+it('řetězcové literály bez uvozovek a pevné kusy řetězce s proměnnými', function () {
+    $found = PhpReferences::of(<<<'PHP'
+        <?php
+        DB::table('costs')->where('id', 1);
+        $this->getJson("/api/companies/{$company->id}/proposals");
+        PHP);
+
+    expect($found->strings)->toContain('costs', 'id', '/api/companies/', '/proposals');
+});

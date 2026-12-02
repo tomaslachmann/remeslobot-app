@@ -7,7 +7,8 @@ use Tests\Support\Ci\ImportGraph;
 
 /*
  * Výběr testů Integration na PR podle změněných souborů (#834): testy, které změněný kód používají přes libovolně
- * dlouhou cestu odkazů. Service provider závislost nepřenáší, jeho změnu přiřadí změněné řádky.
+ * dlouhou cestu odkazů. Service provider závislost nepřenáší; routy, migrace, konfigurace, překlady a data se
+ * přiřadí podle adres, tabulek, klíčů a jmen souborů, na které kód odkazuje.
  */
 
 beforeEach(function () {
@@ -22,15 +23,23 @@ beforeEach(function () {
         'app/Domain/Calendar/Uses/ProviderTag.php' => '<?php namespace App\Domain\Calendar\Uses; use App\Domain\Calendar\CalendarServiceProvider; final class ProviderTag { public $t = CalendarServiceProvider::class; }',
         'app/Domain/Assistant/Modes/Customer/CustomerMode.php' => '<?php namespace App\Domain\Assistant\Modes\Customer; final class CustomerMode {}',
         'app/Domain/Assistant/Modes/Customer/instructions.md' => 'Pokyny.',
+        'app/Domain/Costs/CostLedger.php' => '<?php namespace App\Domain\Costs; final class CostLedger { public function a() { return DB::table("costs")->get(); } }',
+        'app/Domain/Push/Pusher.php' => '<?php namespace App\Domain\Push; final class Pusher { public function a() { return config("push.key"); } }',
+        'app/Domain/Documents/Renderer.php' => '<?php namespace App\Domain\Documents; final class Renderer { public function a() { return resource_path("typst"); } }',
         'app/Http/Controllers/Rooms/RoomController.php' => '<?php namespace App\Http\Controllers\Rooms; final class RoomController {}',
+        'routes/api.php' => "<?php use App\\Http\\Controllers\\Rooms\\RoomController;\nRoute::get('/companies/{company}/rooms/{room}', [RoomController::class, 'show']);",
         'tests/Support/Rooms.php' => '<?php namespace Tests\Support; use App\Domain\Rooms\Room; final class Rooms { public Room $r; }',
         'tests/Support/Unused.php' => '<?php namespace Tests\Support; final class Unused {}',
-        'tests/Integration/Rooms/RoomTest.php' => '<?php it("a", fn () => 1);',
+        'tests/Integration/Rooms/RoomTest.php' => '<?php it("a", fn () => $this->getJson("/api/companies/{$c}/rooms/{$r}"));',
         'tests/Integration/Other/ViaSupportTest.php' => '<?php use Tests\Support\Rooms; it("b", fn () => Rooms::class);',
         'tests/Integration/Other/ViaUploadTest.php' => '<?php use App\Domain\Files\Upload; it("c", fn () => Upload::class);',
         'tests/Integration/Other/WeekTest.php' => '<?php use App\Domain\Calendar\Week; it("w", fn () => Week::class);',
         'tests/Integration/Other/ProviderTagTest.php' => '<?php use App\Domain\Calendar\Uses\ProviderTag; it("p", fn () => ProviderTag::class);',
         'tests/Integration/Other/CustomerModeTest.php' => '<?php use App\Domain\Assistant\Modes\Customer\CustomerMode; it("m", fn () => CustomerMode::class);',
+        'tests/Integration/Other/CostLedgerTest.php' => '<?php use App\Domain\Costs\CostLedger; it("l", fn () => CostLedger::class);',
+        'tests/Integration/Other/PusherTest.php' => '<?php use App\Domain\Push\Pusher; it("u", fn () => Pusher::class);',
+        'tests/Integration/Other/PdfTest.php' => '<?php use App\Domain\Documents\Renderer; it("r", fn () => Renderer::class);',
+        'tests/Integration/Other/FixtureTest.php' => '<?php it("f", fn () => file_get_contents("Printing/printed.json"));',
         'tests/Integration/Evals/CaseTest.php' => '<?php it("d", fn () => 1);',
     ];
     foreach ($files as $path => $code) {
@@ -38,6 +47,7 @@ beforeEach(function () {
         (new Filesystem)->put($this->root.'/'.$path, $code);
     }
     $this->selection = new AffectedIntegrationTests(ImportGraph::scan($this->root));
+    $this->changed = fn (string $path, string $lines) => $this->selection->for([$path], [$path => $lines]);
 });
 
 afterEach(fn () => (new Filesystem)->deleteDirectory($this->root));
@@ -71,8 +81,8 @@ it('service provider závislost nepřenáší: změna registrované třídy nepu
 it('změna provideru pustí uživatele tříd ze změněných řádků, bez řádků celou sadu', function () {
     $provider = 'apps/api/app/Domain/Calendar/CalendarServiceProvider.php';
 
-    expect($this->selection->for([$provider], [$provider => '        $this->app->tag([Day::class], "x");']))->toBe(['tests/Integration/Other/WeekTest.php'])
-        ->and($this->selection->for([$provider], [$provider => '// komentář']))->toBe([])
+    expect(($this->changed)($provider, '        $this->app->tag([Day::class], "x");'))->toBe(['tests/Integration/Other/WeekTest.php'])
+        ->and(($this->changed)($provider, '// komentář'))->toBe([])
         ->and($this->selection->for([$provider]))->toBeNull();
 });
 
@@ -96,8 +106,38 @@ it('seznam výjimek slepého fake pustí jen testy ze změněných řádků, bez
         ->and($this->selection->for([$exceptions]))->toBeNull();
 });
 
-it('vrstva HTTP pustí testy své domény i uživatele kódu', function () {
+it('kontroler pustí testy, které volají jeho adresu z rout, i když ho neimportují', function () {
     expect($this->selection->for(['apps/api/app/Http/Controllers/Rooms/RoomController.php']))->toBe(['tests/Integration/Rooms/RoomTest.php']);
+});
+
+it('routy: kontroler a adresa ze změněného řádku; řádek bez obojího celou sadu, komentář nic', function () {
+    $routes = 'apps/api/routes/api.php';
+
+    expect(($this->changed)($routes, "Route::get('/companies/{company}/rooms/{room}', [RoomController::class, 'show']);"))->toBe(['tests/Integration/Rooms/RoomTest.php'])
+        ->and(($this->changed)($routes, "Route::middleware('user')->group(function () {"))->toBeNull()
+        ->and(($this->changed)($routes, '// Poznámka k routám.'))->toBe([]);
+});
+
+it('migrace pustí kód tabulky: řetězec s jejím jménem i model s výchozí tabulkou; bez tabulky celou sadu, komentář nic', function () {
+    $migration = 'apps/api/database/migrations/2027_01_01_000000_x.php';
+
+    expect(($this->changed)($migration, "        Schema::table('costs', function (Blueprint \$table) {"))->toBe(['tests/Integration/Other/CostLedgerTest.php'])
+        ->and(($this->changed)($migration, 'create table if not exists public.rooms (id uuid primary key);'))
+        ->toEqualCanonicalizing(['tests/Integration/Other/ViaSupportTest.php', 'tests/Integration/Other/ViaUploadTest.php', 'tests/Integration/Rooms/RoomTest.php'])
+        ->and(($this->changed)($migration, 'create or replace function x() returns void as $$ $$;'))->toBeNull()
+        ->and(($this->changed)($migration, " * Poznámka k tabulce costs.\n// costs"))->toBe([]);
+});
+
+it('konfigurace a překlady pustí kód, který čte jejich klíče; soubor frameworku celou sadu', function () {
+    expect(($this->changed)('apps/api/config/push.php', "'key' => 1,"))->toBe(['tests/Integration/Other/PusherTest.php'])
+        ->and(($this->changed)('apps/api/config/database.php', "'host' => 1,"))->toBeNull()
+        ->and(($this->changed)('apps/api/lang/cs/validation.php', "'required' => 'x',"))->toBeNull();
+});
+
+it('data mimo kód pustí kód, který jmenuje soubor nebo jeho složku', function () {
+    expect($this->selection->for(['apps/api/resources/typst/document/main.typ']))->toBe(['tests/Integration/Other/PdfTest.php'])
+        ->and($this->selection->for(['apps/api/tests/Fixtures/Printing/printed.json']))->toBe(['tests/Integration/Other/FixtureTest.php'])
+        ->and($this->selection->for(['apps/api/tests/Fixtures/a.json']))->toBeNull();
 });
 
 it('změněné řádky z diffu: nový i smazaný soubor, hlavičky hunků a značky se nepočítají', function () {
@@ -120,20 +160,16 @@ it('změněné řádky z diffu: nový i smazaný soubor, hlavičky hunků a zna�
     expect(ChangedLines::of($diff))->toBe(['apps/api/a.php' => "<?php\nfinal class A {}", 'apps/api/b.php' => 'final class B {}']);
 });
 
-it('co nejde přiřadit, spustí celou sadu', function (string $path) {
+it('základ testů a prostředí spustí celou sadu', function (string $path) {
     expect($this->selection->for(['apps/api/app/Domain/Rooms/Room.php', $path]))->toBeNull();
 })->with([
-    'apps/api/database/migrations/x.php',
-    'apps/api/config/app.php',
     'apps/api/bootstrap/providers.php',
-    'apps/api/routes/api.php',
     'apps/api/composer.lock',
     'apps/api/phpunit.xml',
     'apps/api/app/Providers/AppServiceProvider.php',
     'apps/api/app/Http/Middleware/Foo.php',
     'apps/api/tests/Pest.php',
     'apps/api/tests/TestCase.php',
-    'apps/api/tests/Fixtures/a.json',
     '.github/workflows/ci.yml',
     'docker/postgres/roles.sql',
     'docker-compose.yml',

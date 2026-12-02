@@ -2,27 +2,37 @@
 
 namespace Tests\Support\Ci;
 
+use Closure;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
 
 /**
- * Závislosti souborů `app` a `tests` podle odkazů v kódu (#834). Cesty jsou relativní k `$root`.
+ * Závislosti souborů `app`, `routes` a `tests` podle odkazů v kódu (#834). Cesty jsou relativní k `$root`.
  *
  * Service provider závislost nepřenáší: odkazuje na všechno, co registruje, a třídy odkazují zpět na jeho
  * konstanty (jména tagů), takže by přes něj byla celá aplikace jedna komponenta a uzávěra by vybrala skoro
  * všechny testy (přehrání 59 PR 2. 12. 2026: u většiny 471 ze 480). Co provider změnil, dá
- * {@see self::namedIn()} podle změněných řádků.
+ * {@see self::namedIn()} podle změněných řádků. Kontroler test neimportuje, test volá jeho adresu: tuhle
+ * závislost dá {@see RouteUsage}.
  */
 final class ImportGraph
 {
     private const string PROVIDER = 'ServiceProvider.php';
+
+    private const string CONTROLLERS = 'app/Http/Controllers/';
 
     /** @var array<string, list<string>> soubor => soubory, které na něj přímo odkazují */
     private array $users = [];
 
     /** @var array<string, array<string, string>> soubor => krátké jméno třídy => soubor, na který odkazuje */
     private array $named = [];
+
+    /** @var array<string, list<string>> soubor => řetězcové literály */
+    private array $strings = [];
+
+    /** @var array<string, list<string>> soubor => krátká jména tříd, které deklaruje */
+    private array $declared = [];
 
     /** @param  list<string>  $paths */
     private function __construct(string $root, array $paths)
@@ -31,6 +41,8 @@ final class ImportGraph
         foreach ($paths as $path) {
             $found = PhpReferences::of((string) file_get_contents($root.'/'.$path));
             $references[$path] = $found->references;
+            $this->strings[$path] = $found->strings;
+            $this->declared[$path] = array_map(self::shortName(...), $found->declared);
             foreach ($found->declared as $class) {
                 $classes[$class] = $path;
             }
@@ -48,12 +60,13 @@ final class ImportGraph
                 }
             }
         }
+        $this->linkControllers(RouteUsage::scan($root));
     }
 
     public static function scan(string $root): self
     {
         $paths = [];
-        foreach (['app', 'tests'] as $directory) {
+        foreach (['app', 'routes', 'tests'] as $directory) {
             $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/'.$directory, RecursiveDirectoryIterator::SKIP_DOTS));
             /** @var SplFileInfo $file */
             foreach ($files as $file) {
@@ -76,8 +89,7 @@ final class ImportGraph
     }
 
     /**
-     * Soubory, které na některý z `$changed` odkazují přes libovolně dlouhou cestu v `app` i `tests`,
-     * včetně `$changed` samotných.
+     * Soubory, které na některý z `$changed` odkazují přes libovolně dlouhou cestu, včetně `$changed` samotných.
      *
      * @param  list<string>  $changed
      * @return list<string>
@@ -118,6 +130,45 @@ final class ImportGraph
     public function phpIn(string $directory): array
     {
         return array_values(array_filter(array_keys($this->users), fn (string $path) => dirname($path) === $directory));
+    }
+
+    /**
+     * Soubory s řetězcovým literálem, pro který `$matches` platí.
+     *
+     * @param  Closure(string): bool  $matches
+     * @return list<string>
+     */
+    public function withString(Closure $matches): array
+    {
+        return array_keys(array_filter($this->strings, fn (array $strings) => array_any($strings, $matches)));
+    }
+
+    /**
+     * Soubory aplikace, které deklarují třídu s krátkým jménem, pro které `$matches` platí.
+     *
+     * @param  Closure(string): bool  $matches
+     * @return list<string>
+     */
+    public function declaring(Closure $matches): array
+    {
+        return array_keys(array_filter($this->declared, fn (array $names) => array_any($names, $matches)));
+    }
+
+    /** Testy, které volají adresu kontroleru, jeho uživatelé stejně jako testy, které ho importují. */
+    private function linkControllers(RouteUsage $routes): void
+    {
+        $tests = $this->integrationTests();
+        foreach ($this->declared as $path => $names) {
+            if (! str_starts_with($path, self::CONTROLLERS) || $names === []) {
+                continue;
+            }
+            $segments = $routes->segmentsFor($names[0]);
+            foreach ($tests as $test) {
+                if (array_any($this->strings[$test], fn (string $string) => array_any($segments, fn (string $segment) => RouteUsage::hits($string, $segment)))) {
+                    $this->users[$path][] = $test;
+                }
+            }
+        }
     }
 
     private static function isProvider(string $path): bool

@@ -27,4 +27,14 @@ final class ChangedLines
 
         return $lines;
     }
+
+    /** Změněné řádky bez řádků, které jsou celé komentář (`//`, `#`, `/*`, `*`) nebo prázdné. */
+    public static function code(string $lines): string
+    {
+        return implode("\n", array_filter(explode("\n", $lines), function (string $line) {
+            $line = trim($line);
+
+            return $line !== '' && ! str_starts_with($line, '//') && ! str_starts_with($line, '#') && ! str_starts_with($line, '/*') && ! str_starts_with($line, '*');
+        }));
+    }
 }

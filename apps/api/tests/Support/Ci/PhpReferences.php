@@ -6,15 +6,18 @@ use PhpToken;
 
 /**
  * Třídy, které soubor PHP deklaruje, a jména, na která odkazuje, plně kvalifikovaná podle
- * pravidel PHP. Odkaz nemusí být skutečná třída; o tom rozhodne až {@see ImportGraph}.
+ * pravidel PHP. Odkaz nemusí být skutečná třída; o tom rozhodne až {@see ImportGraph}. K tomu řetězcové
+ * literály (bez uvozovek, u řetězce s proměnnými jeho pevné kusy): tabulky, klíče configu, adresy a cesty
+ * k datům, na které kód odkazuje textem.
  */
 final readonly class PhpReferences
 {
     /**
      * @param  list<string>  $declared
      * @param  list<string>  $references
+     * @param  list<string>  $strings
      */
-    private function __construct(public array $declared, public array $references) {}
+    private function __construct(public array $declared, public array $references, public array $strings = []) {}
 
     public static function of(string $code): self
     {
@@ -23,7 +26,7 @@ final readonly class PhpReferences
             fn (PhpToken $token) => ! $token->is([T_WHITESPACE, T_COMMENT, T_DOC_COMMENT]),
         ));
         $namespace = '';
-        $imports = $declared = $names = [];
+        $imports = $declared = $names = $strings = [];
         $depth = 0;
 
         foreach ($tokens as $index => $token) {
@@ -42,12 +45,16 @@ final readonly class PhpReferences
                 $imports += self::imports($tokens, $index + 1);
             } elseif ($token->is([T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED])) {
                 $names[] = $token->text;
+            } elseif ($token->is(T_CONSTANT_ENCAPSED_STRING)) {
+                $strings[] = substr($token->text, 1, -1);
+            } elseif ($token->is(T_ENCAPSED_AND_WHITESPACE)) {
+                $strings[] = $token->text;
             }
         }
 
         $references = array_map(fn (string $name) => self::resolve($name, $namespace, $imports), $names);
 
-        return new self($declared, array_values(array_unique([...$references, ...array_values($imports)])));
+        return new self($declared, array_values(array_unique([...$references, ...array_values($imports)])), array_values(array_unique($strings)));
     }
 
     /**

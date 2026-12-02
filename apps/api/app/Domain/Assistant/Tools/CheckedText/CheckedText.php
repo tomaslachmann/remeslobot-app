@@ -37,6 +37,13 @@ final readonly class CheckedText
     /** Výzva za slovy volajícího ({@see CheckedTextScope::$unsent}), když text neprošel a model má další pokus. */
     public const string REWRITE = ', přepiš ji a zavolej nástroj znovu.';
 
+    /**
+     * Výzva za nálezem kontroly (#1723): opora je jen z tohoto tahu ({@see CheckFacts}), paměť nástrojů ji nedává,
+     * takže nález nejdřív vede k novému čtení a vypuštění je až druhá možnost (zakladatel 1. 12. 2026: „Ano, jako
+     * u peněz (Doporučeno)“). Obecně, bez jmen nástrojů; „ji“ navazuje na slovo volajícího ({@see CheckedTextScope::$unsent}).
+     */
+    public const string REREAD = 'Oporu dává jen to, co ti nástroj vrátil v tomhle tahu, ne paměť z dřívějších tahů. Když ten údaj umíš zjistit nástrojem, nejdřív si ho teď přečti znovu a řiď se výsledkem; jinak to vynech (na otázku zákazníkovi tvrzení nepotřebuješ), nebo se na to zeptej řemeslníka. Pak ji přepiš a zavolej nástroj znovu.';
+
     public function __construct(private ReplyClaims $replyClaims, private ClaimCheck $check, private CheckFacts $facts) {}
 
     /**
@@ -135,6 +142,6 @@ final readonly class CheckedText
         }
         $reason = "{$scope->unsent}, tohle v ní nemá oporu: ".implode('; ', $findings).'.';
 
-        return $scope->attempts->finding($turn, "{$reason} Vynech to a zavolej nástroj znovu (na otázku zákazníkovi tvrzení nepotřebuješ), nebo se na to zeptej řemeslníka.", $reason);
+        return $scope->attempts->finding($turn, "{$reason} ".self::REREAD, $reason);
     }
 }

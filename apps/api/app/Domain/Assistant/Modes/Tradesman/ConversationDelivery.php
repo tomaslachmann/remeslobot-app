@@ -78,6 +78,14 @@ final readonly class ConversationDelivery
         });
     }
 
+    /** Dostal vlastník rozhovoru z tahu aspoň jeden záznam druhu `$kind`? Rozhovor bez vlastníka nic nedostal. */
+    public function delivered(AssistantTurn $turn, string $kind): bool
+    {
+        $owner = ConversationOwner::active($turn->companyId, $turn->subjectId);
+
+        return $owner !== null && UserContext::run($owner, fn (): bool => CompanyContext::run($turn->companyId, fn (): bool => app(Conversation::class)->lastOfTurn($turn->id, $kind) !== null));
+    }
+
     /** Doplní přemýšlení k poslednímu záznamu druhu `$kind` z tahu; tah se závěrečným textem ho má u textu, bez záznamu nikde. */
     public function attachThinking(AssistantTurn $turn, string $kind, EntryThinking $thinking): void
     {

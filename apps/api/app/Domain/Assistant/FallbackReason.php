@@ -18,6 +18,11 @@ enum FallbackReason: string
     case TurnBudget = 'turn_budget';
     /** Režim vrátil k přepsání víc odpovědí, než jádro pustí (`TurnFinish::retry()`, #923). */
     case RetryLimit = 'retry_limit';
+    /**
+     * Odpověď modelu neskončila řádně (#1712): useknutá limitem délky, odmítnutá, nad kontextovým oknem, nebo prázdná tam,
+     * kde ji režim čeká, a nepovedla se ani po výtce ({@see UnfinishedReply}).
+     */
+    case UnfinishedReply = 'unfinished_reply';
     /** Režim odpověď modelu zákazníkovi předat nemůže (bez `reply_customer`, #104). */
     case NoCustomerReply = 'no_customer_reply';
     /** Myslící tah skončil bez rozhodnutí ani po vynuceném volání (#1094): kód zapíše mlčení `no_decision`. */

@@ -21,6 +21,8 @@ beforeEach(function () {
         'app/Domain/Costs/CostsServiceProvider.php' => <<<'PHP'
             <?php
             namespace App\Domain\Costs;
+            use App\Domain\Costs\Kinds\EntryKind;
+            use App\Domain\Costs\Kinds\Absence\AbsenceKind;
             use App\Domain\Costs\Modes\Modes;
             use App\Domain\Costs\Modes\Night\NightMode;
             final class CostsServiceProvider
@@ -33,12 +35,17 @@ beforeEach(function () {
                     $this->app->alias(CachedRates::class, Rates::class);
                     $this->app->tag([NightMode::class], self::MODES);
                     Modes::bind($this->app, self::MODES);
+                    $this->app->tag([AbsenceKind::class], EntryKind::TAG);
                     Event::listen('ping', PingListener::class);
                 }
             }
             PHP,
         'app/Domain/Costs/Modes/Modes.php' => '<?php namespace App\Domain\Costs\Modes; final class Modes {}',
         'app/Domain/Costs/Modes/Night/NightMode.php' => '<?php namespace App\Domain\Costs\Modes\Night; final class NightMode {}',
+        'app/Domain/Costs/Kinds/EntryKind.php' => '<?php namespace App\Domain\Costs\Kinds; interface EntryKind { public const string TAG = "costs.kinds"; }',
+        'app/Domain/Costs/Kinds/Absence/AbsenceKind.php' => '<?php namespace App\Domain\Costs\Kinds\Absence; use App\Domain\Costs\Kinds\EntryKind; final class AbsenceKind implements EntryKind {}',
+        'app/Domain/Costs/CancelEntry.php' => '<?php namespace App\Domain\Costs; use App\Domain\Costs\Kinds\EntryKind; final class CancelEntry { public function a() { return app()->tagged(EntryKind::TAG); } }',
+        'tests/Integration/Costs/CancelEntryTest.php' => '<?php use App\Domain\Costs\CancelEntry; it("c", fn () => CancelEntry::class);',
         'app/Domain/Costs/PruneCommand.php' => '<?php namespace App\Domain\Costs; final class PruneCommand { protected $signature = "costs:prune {--days=}"; }',
         'app/Http/Controllers/Auth/SignInController.php' => '<?php namespace App\Http\Controllers\Auth; final class SignInController {}',
         'app/Http/Idempotency/Store.php' => '<?php namespace App\Http\Idempotency; final class Store {}',
@@ -71,6 +78,11 @@ it('implementace vázaná na rozhraní pustí testy rozhraní (bind i alias)', f
 
 it('třída v tagu pustí testy registru, který klíč tagu čte', function () {
     expect(($this->for)('app/Domain/Costs/Modes/Night/NightMode.php'))->toBe(['tests/Integration/Costs/ModesTest.php']);
+});
+
+it('třída v tagu pustí testy kódu, který klíč čte mimo provider; třída v klíči tagu tagovaná není', function () {
+    expect(($this->for)('app/Domain/Costs/Kinds/Absence/AbsenceKind.php'))->toBe(['tests/Integration/Costs/CancelEntryTest.php'])
+        ->and(($this->for)('app/Domain/Costs/Kinds/EntryKind.php'))->toBe(['tests/Integration/Costs/CancelEntryTest.php']);
 });
 
 it('třída, kterou provider jmenuje bez vazby i tagu (posluchač), pustí celou sadu', function () {

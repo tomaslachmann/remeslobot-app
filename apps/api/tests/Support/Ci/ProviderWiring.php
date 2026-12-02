@@ -9,7 +9,8 @@ namespace Tests\Support\Ci;
  * - tag `tag([A::class, …], KLÍČ)` a registr, který klíč čte (`$app->tagged(KLÍČ)`, `Registr::bind($this->app, KLÍČ)`):
  *   uživatelé registru používají každou tagovanou třídu (`TurnTools` → každý nástroj).
  *
- * Klíč tagu se porovnává textem příkazu: `self::X` a `static::X` v provideru znamená `Provider::X`. Třídy, které
+ * Registr, který klíč čte mimo provider (`app()->tagged(Druh::TAG)` v akci nebo nástroji), je čtenář: uživatel
+ * tagovaných tříd je soubor, kde příkaz stojí. Klíč tagu se porovnává textem příkazu: `self::X` a `static::X` v provideru znamená `Provider::X`. Třídy, které
  * provider jen jmenuje jinak (posluchač, plánovaná úloha), hranu nedostanou a vrátí je {@see self::unwired()}.
  */
 final class ProviderWiring
@@ -32,27 +33,36 @@ final class ProviderWiring
     /**
      * @param  array<string, list<array{text: string, names: list<string>}>>  $providers  soubor provideru => příkazy
      * @param  array<string, string>  $classes  plné jméno třídy => soubor
+     * @param  array<string, list<array{text: string, names: list<string>}>>  $readers  soubor mimo provider, který čte
+     *                                                                                  tag => příkazy
      */
-    public function __construct(array $providers, private readonly array $classes)
+    public function __construct(array $providers, private readonly array $classes, array $readers = [])
     {
         $tagged = $consumers = [];
+        foreach ($readers as $path => $statements) {
+            foreach ($statements as $statement) {
+                $consumers[] = [self::normalize($statement['text'], basename($path, '.php')), [$path]];
+            }
+        }
         foreach ($providers as $path => $statements) {
             $self = basename($path, '.php');
             foreach ($statements as $statement) {
                 $text = self::normalize($statement['text'], $self);
                 $files = $this->files($statement['names']);
-                foreach ($files as $file) {
-                    $this->named[$file] = true;
-                }
                 if (preg_match(self::TAG, $text, $tag) === 1) {
+                    // Třída v klíči tagu (`Druh::TAG`) jen nese jméno klíče, tagovaná není.
                     $key = trim($tag[2]);
-                    $tagged[$key] = [...$tagged[$key] ?? [], ...array_diff($files, $this->files(self::namesIn($statement, $key)))];
+                    $files = array_values(array_diff($files, $this->files(self::namesIn($statement, $key))));
+                    $tagged[$key] = [...$tagged[$key] ?? [], ...$files];
                 } elseif (preg_match(self::BINDING, $text) === 1 && $files !== []) {
                     foreach (array_slice($files, 1) as $implementation) {
                         $this->link($implementation, $files[0]);
                     }
                 } elseif (preg_match(self::ALIAS, $text) === 1 && count($files) === 2) {
                     $this->link($files[0], $files[1]);
+                }
+                foreach ($files as $file) {
+                    $this->named[$file] = true;
                 }
                 $consumers[] = [$text, $files];
             }

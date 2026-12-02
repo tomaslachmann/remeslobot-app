@@ -59,12 +59,14 @@ final class ImportGraph
      */
     private function __construct(string $root, array $paths, array $base)
     {
-        $references = $classes = $providers = [];
+        $references = $classes = $providers = $readers = [];
         foreach ($paths as $path) {
             $code = (string) file_get_contents($root.'/'.$path);
             $found = PhpReferences::of($code);
             if (self::isProvider($path)) {
                 $providers[$path] = PhpReferences::statements($code);
+            } elseif (str_contains($code, 'tagged(')) {
+                $readers[$path] = PhpReferences::statements($code);
             }
             $references[$path] = $found->references;
             $this->strings[$path] = $found->strings;
@@ -86,7 +88,7 @@ final class ImportGraph
                 }
             }
         }
-        $wiring = new ProviderWiring($providers, $classes);
+        $wiring = new ProviderWiring($providers, $classes, $readers);
         foreach ($wiring->users() as $file => $users) {
             array_push($this->users[$file], ...$users);
         }

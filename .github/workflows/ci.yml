@@ -129,7 +129,8 @@ jobs:
     runs-on: ubuntu-latest
     # Zaseknutý test nesmí blokovat runner do výchozích 6 h. Runner GitHubu má 2 jádra místo
     # dřívějších 4 vCPU v AWS: 1. 12. 2026 trval job 50 až 65 minut a limit 60 ho rušil.
-    timeout-minutes: 90
+    # 2. 12. 2026: 303 souborů Integration trvalo přes 77 minut a limit 90 rušil i schválené PR.
+    timeout-minutes: 150
     env:
       FILE_STORAGE_ROOT: /tmp/remeslobot-ci-files
     defaults:

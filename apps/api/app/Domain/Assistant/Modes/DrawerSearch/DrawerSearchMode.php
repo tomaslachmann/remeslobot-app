@@ -23,6 +23,7 @@ use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchThread;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\ToolMemory\RemembersToolResults;
 use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
+use App\Domain\Assistant\ToolMemory\ToolMemoryReach;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
@@ -102,6 +103,12 @@ final readonly class DrawerSearchMode implements RemembersToolResults, TurnMode
     public function toolMemorySince(AssistantTurn $turn): ?CarbonImmutable
     {
         return null; // hledání patří pořád tomu, kdo se ptá
+    }
+
+    /** Jen vlastní hledání toho, kdo se ptá: sloučení lidí ani přiřazení místnosti ho nemění (#1719). */
+    public function toolMemoryReach(AssistantTurn $turn): ToolMemoryReach
+    {
+        return ToolMemoryReach::exact($turn, $this->scope($turn)->person(null));
     }
 
     public function atRoundGuard(AssistantTurn $turn): TurnFinish

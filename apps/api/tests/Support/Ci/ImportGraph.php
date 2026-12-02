@@ -12,8 +12,9 @@ use SplFileInfo;
  *
  * Service provider závislost nepřenáší: odkazuje na všechno, co registruje, a třídy odkazují zpět na jeho
  * konstanty (jména tagů), takže by přes něj byla celá aplikace jedna komponenta a uzávěra by vybrala skoro
- * všechny testy (přehrání 59 PR 2. 12. 2026: u většiny 471 ze 480). Co provider změnil, dá
- * {@see self::namedIn()} podle změněných řádků. Kontroler test neimportuje, test volá jeho adresu: tuhle
+ * všechny testy (přehrání 59 PR 2. 12. 2026: u většiny 471 ze 480). Závislosti, které registrace v provideru
+ * opravdu vytváří (vazba rozhraní na implementaci, tag a registr), dá {@see ProviderWiring}; co provider změnil,
+ * dá {@see self::namedIn()} podle změněných řádků. Kontroler test neimportuje, test volá jeho adresu: tuhle
  * závislost dá {@see RouteUsage}.
  */
 final class ImportGraph
@@ -34,12 +35,19 @@ final class ImportGraph
     /** @var array<string, list<string>> soubor => krátká jména tříd, které deklaruje */
     private array $declared = [];
 
+    /** @var array<string, true> soubory jmenované v providerech, ke kterým registrace hranu nedala */
+    private array $unwired = [];
+
     /** @param  list<string>  $paths */
     private function __construct(string $root, array $paths)
     {
-        $references = $classes = [];
+        $references = $classes = $providers = [];
         foreach ($paths as $path) {
-            $found = PhpReferences::of((string) file_get_contents($root.'/'.$path));
+            $code = (string) file_get_contents($root.'/'.$path);
+            $found = PhpReferences::of($code);
+            if (self::isProvider($path)) {
+                $providers[$path] = PhpReferences::statements($code);
+            }
             $references[$path] = $found->references;
             $this->strings[$path] = $found->strings;
             $this->declared[$path] = array_map(self::shortName(...), $found->declared);
@@ -60,7 +68,18 @@ final class ImportGraph
                 }
             }
         }
+        $wiring = new ProviderWiring($providers, $classes);
+        foreach ($wiring->users() as $file => $users) {
+            array_push($this->users[$file], ...$users);
+        }
+        $this->unwired = array_fill_keys($wiring->unwired(), true);
         $this->linkControllers(RouteUsage::scan($root));
+    }
+
+    /** Je `$path` jmenovaný v provideru, ale registrace mu nedala uživatele (posluchač, plánovaná úloha)? */
+    public function isUnwired(string $path): bool
+    {
+        return isset($this->unwired[$path]);
     }
 
     public static function scan(string $root): self

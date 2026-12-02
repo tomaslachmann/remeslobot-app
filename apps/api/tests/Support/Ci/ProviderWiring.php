@@ -1,0 +1,127 @@
+<?php
+
+namespace Tests\Support\Ci;
+
+/**
+ * Závislosti, které vznikají registrací v service providerech, ne odkazem v kódu (review #1724 B1, B2):
+ * - vazba `bind`/`singleton`/`scoped(Rozhraní::class, Impl::class | fn … new Impl(…))`: uživatelé rozhraní
+ *   používají i implementaci (`SpendWatch` → `CompanySpendWatch`);
+ * - tag `tag([A::class, …], KLÍČ)` a registr, který klíč čte (`$app->tagged(KLÍČ)`, `Registr::bind($this->app, KLÍČ)`):
+ *   uživatelé registru používají každou tagovanou třídu (`TurnTools` → každý nástroj).
+ *
+ * Klíč tagu se porovnává textem příkazu: `self::X` a `static::X` v provideru znamená `Provider::X`. Třídy, které
+ * provider jen jmenuje jinak (posluchač, plánovaná úloha), hranu nedostanou a vrátí je {@see self::unwired()}.
+ */
+final class ProviderWiring
+{
+    private const string BINDING = '/^\$this -> app -> (?:bind|singleton|scoped|bindIf|singletonIf|scopedIf) \(/';
+
+    private const string TAG = '/^\$this -> app -> tag \( (.+) , ([^,]+) \)$/';
+
+    /** @var array<string, list<string>> soubor => soubory, které ho používají přes registraci */
+    private array $users = [];
+
+    /** @var array<string, true> soubory jmenované v providerech, které hranu dostaly */
+    private array $wired = [];
+
+    /** @var array<string, true> soubory jmenované v providerech */
+    private array $named = [];
+
+    /**
+     * @param  array<string, list<array{text: string, names: list<string>}>>  $providers  soubor provideru => příkazy
+     * @param  array<string, string>  $classes  plné jméno třídy => soubor
+     */
+    public function __construct(array $providers, private readonly array $classes)
+    {
+        $tagged = $consumers = [];
+        foreach ($providers as $path => $statements) {
+            $self = basename($path, '.php');
+            foreach ($statements as $statement) {
+                $text = self::normalize($statement['text'], $self);
+                $files = $this->files($statement['names']);
+                foreach ($files as $file) {
+                    $this->named[$file] = true;
+                }
+                if (preg_match(self::TAG, $text, $tag) === 1) {
+                    $key = trim($tag[2]);
+                    $tagged[$key] = [...$tagged[$key] ?? [], ...array_diff($files, $this->files(self::namesIn($statement, $key)))];
+                } elseif (preg_match(self::BINDING, $text) === 1 && $files !== []) {
+                    foreach (array_slice($files, 1) as $implementation) {
+                        $this->link($implementation, $files[0]);
+                    }
+                }
+                $consumers[] = [$text, $files];
+            }
+        }
+        foreach ($tagged as $key => $members) {
+            foreach ($consumers as [$text, $files]) {
+                if (str_contains($text, $key) && preg_match(self::TAG, $text) !== 1) {
+                    foreach ($files as $consumer) {
+                        foreach ($members as $member) {
+                            $this->link($member, $consumer);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** @return array<string, list<string>> soubor => soubory, které ho používají přes registraci */
+    public function users(): array
+    {
+        return $this->users;
+    }
+
+    /** @return list<string> soubory jmenované v providerech, ke kterým registrace hranu nedala */
+    public function unwired(): array
+    {
+        return array_keys(array_diff_key($this->named, $this->wired));
+    }
+
+    private function link(string $file, string $user): void
+    {
+        if ($file !== $user) {
+            $this->users[$file][] = $user;
+            $this->wired[$file] = true;
+            $this->wired[$user] = true;
+        }
+    }
+
+    /**
+     * Soubory tříd z `$names`, bez providerů (ty závislost nepřenášejí).
+     *
+     * @param  list<string>  $names
+     * @return list<string>
+     */
+    private function files(array $names): array
+    {
+        $files = [];
+        foreach ($names as $name) {
+            $file = $this->classes[$name] ?? null;
+            if ($file !== null && ! str_ends_with($file, 'ServiceProvider.php')) {
+                $files[] = $file;
+            }
+        }
+
+        return array_values(array_unique($files));
+    }
+
+    /**
+     * Jména tříd v klíči tagu (`AssistantServiceProvider :: TOOLS`), aby se nepočítala mezi tagované třídy.
+     *
+     * @param  array{text: string, names: list<string>}  $statement
+     * @return list<string>
+     */
+    private static function namesIn(array $statement, string $key): array
+    {
+        return array_values(array_filter($statement['names'], fn (string $name) => str_contains($key, (string) substr((string) strrchr('\\'.$name, '\\'), 1).' ::')));
+    }
+
+    /** `self::X` a `static::X` na `Provider::X`, plně kvalifikované jméno před `::` na krátké. */
+    private static function normalize(string $text, string $self): string
+    {
+        $text = (string) preg_replace('/\b(?:self|static) ::/', $self.' ::', $text);
+
+        return (string) preg_replace('/\\\\?(?:[A-Za-z_]\w*\\\\)+(\w+) ::/', '$1 ::', $text);
+    }
+}

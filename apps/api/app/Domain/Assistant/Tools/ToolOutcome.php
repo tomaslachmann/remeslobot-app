@@ -17,6 +17,9 @@ use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
  */
 final readonly class ToolOutcome
 {
+    /** Věta o čekající kartě; id je to, které přijímají nástroje nad kartou (`withdraw_proposal`). TODO(#746): změna textu pro model bez evalu. */
+    public const string CARD_ID = 'Karta má id %s.';
+
     public function __construct(
         public string $text,
         public bool $isError = false,
@@ -105,6 +108,11 @@ final readonly class ToolOutcome
          * u každého výsledku zvlášť ({@see inputOnly()}); jádro se podle jména nástroje nevětví.
          */
         public bool $replaysInputOnly = false,
+        /**
+         * Id čekající karty, o které výsledek mluví: kartu založilo volání, nebo tatáž už čekala ({@see waitingCard()}).
+         * Větu s id k textu pro model připojí jádro tahu ({@see announcingCard()}, #1714), nástroje text neskládají.
+         */
+        public ?string $waitingCardId = null,
     ) {}
 
     public static function error(string $text): self
@@ -134,6 +142,26 @@ final readonly class ToolOutcome
     public function inputOnly(): self
     {
         return $this->copy(replaysInputOnly: true);
+    }
+
+    /**
+     * Totéž s tím, že výsledek mluví o čekající kartě `$cardId` (id návrhu, jako v `open_proposals` a ve `withdraw_proposal`);
+     * bez `$cardId` je to karta založená tímto voláním (`proposalId`). Chyba ani výsledek bez karty se nemění.
+     */
+    public function waitingCard(?string $cardId = null): self
+    {
+        $id = $cardId ?? $this->proposalId;
+
+        return $this->isError || $id === null ? $this : $this->copy(waitingCardId: $id);
+    }
+
+    /**
+     * Text pro model s větou o id čekající karty ({@see waitingCard()}); výsledek bez ní beze změny. Volá jádro tahu
+     * u každého výsledku jednou, před zápisem do paměti nástrojů, takže id nese i výsledek přehraný z paměti.
+     */
+    public function announcingCard(): self
+    {
+        return $this->waitingCardId === null ? $this : $this->saying($this->text.' '.sprintf(self::CARD_ID, $this->waitingCardId));
     }
 
     /** Totéž s textem pro model `$text`; odkazy zůstanou (režim doplní, co sám předal, #1171). */
@@ -176,7 +204,7 @@ final readonly class ToolOutcome
      *
      * @param  list<RecordAddress>|null  $touched
      */
-    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null, ?string $proposalId = null, bool $keepsPendingNotice = true, bool $replaysInputOnly = false): self
+    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null, ?string $proposalId = null, bool $keepsPendingNotice = true, bool $replaysInputOnly = false, ?string $waitingCardId = null): self
     {
         return new self(
             text: $text ?? $this->text,
@@ -197,6 +225,7 @@ final readonly class ToolOutcome
             pendingNotice: $keepsPendingNotice ? $this->pendingNotice : null,
             conversationNote: $this->conversationNote,
             replaysInputOnly: $replaysInputOnly || $this->replaysInputOnly,
+            waitingCardId: $waitingCardId ?? $this->waitingCardId,
         );
     }
 }

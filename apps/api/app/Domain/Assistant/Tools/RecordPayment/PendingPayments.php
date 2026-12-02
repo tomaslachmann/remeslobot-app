@@ -44,7 +44,7 @@ final class PendingPayments
         $same = $sameMessage->first(fn (Proposal $proposal) => data_get($proposal->payload, 'command.input.amount') === $payment['amount']);
         if ($same !== null) {
             // Táž platba už čeká: výsledek nese text té karty, ne jiné (#1685).
-            return CardInResult::waiting(new ToolOutcome(ProposeDecision::PENDING), $same);
+            return CardInResult::waiting((new ToolOutcome(ProposeDecision::PENDING))->waitingCard($same->id), $same);
         }
         $earlier = $pending->first(fn (Proposal $proposal) => data_get($proposal->payload, 'command.input.message_id') !== $payment['message_id']);
         if ($earlier === null || $anotherInstalment) {

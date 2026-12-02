@@ -258,13 +258,13 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
     {
         $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
         if ($raised !== null) {
-            return CardInResult::raised(ToolOutcome::ofProposal($raised, ProposeDecision::PENDING, self::NOT_RAISED), $run->turn->companyId);
+            return CardInResult::raised(ProposeDecision::raised($raised, self::NOT_RAISED), $run->turn->companyId);
         }
         $deferral = $this->defer($call, $run);
 
         return $deferral instanceof ToolOutcome
             ? $deferral
-            : CardInResult::raised(ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), ProposeDecision::PENDING, self::NOT_RAISED), $run->turn->companyId);
+            : CardInResult::raised(ProposeDecision::raised($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::NOT_RAISED), $run->turn->companyId);
     }
 
     /**

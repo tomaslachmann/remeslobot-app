@@ -60,7 +60,7 @@ final readonly class CommandCards
         }
         $prepared = CompanyContext::run($company, fn (): array|Proposal|ToolOutcome => self::prepare($card(), $replacing));
         if ($prepared instanceof Proposal) {
-            $same = new ToolOutcome(ProposeDecision::PENDING);
+            $same = (new ToolOutcome(ProposeDecision::PENDING))->waitingCard($prepared->id);
 
             return $cardInResult ? CardInResult::waiting($same, $prepared) : $same;
         }
@@ -75,7 +75,7 @@ final readonly class CommandCards
         }
         $pending = $replaced->isEmpty() ? ProposeDecision::PENDING : ProposeDecision::PENDING.' '.self::REPLACED;
 
-        $outcome = ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), $pending, $failed);
+        $outcome = ProposeDecision::raised($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), $failed, $pending);
 
         return $cardInResult ? CardInResult::raised($outcome, $company) : $outcome;
     }
@@ -101,7 +101,7 @@ final readonly class CommandCards
     {
         $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
 
-        return $raised === null ? null : ToolOutcome::ofProposal($raised, ProposeDecision::PENDING, $failed);
+        return $raised === null ? null : ProposeDecision::raised($raised, $failed);
     }
 
     /**

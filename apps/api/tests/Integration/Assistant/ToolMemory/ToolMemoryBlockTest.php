@@ -83,18 +83,28 @@ it('blok plní od nejnovějšího, výsledek přes rozpočet nahradí značka, n
         ->and(substr_count($block, ToolMemoryBlock::MARKER))->toBe(2);
 });
 
-it('značek je nejvýš 10 (starší zmizí), chyba s předponou, input_only jako značka', function () {
+it('značek je nejvýš 10 (starší zmizí), chyba s předponou, input_only jako vlastní značka', function () {
     $big = array_map(fn (int $i) => toolRecord("big_{$i}", str_repeat('x', 3001)), range(1, 12));
 
     $block = (string) ($this->block)(...$big, ...[toolRecord('failed', 'Nejde to.', error: true), toolRecord('sum', '{"total":1}', replay: ToolRecord::REPLAY_INPUT_ONLY)]);
 
-    expect(substr_count($block, ToolMemoryBlock::MARKER))->toBe(10)
+    expect(substr_count($block, ToolMemoryBlock::MARKER) + substr_count($block, ToolMemoryBlock::MARKER_INPUT_ONLY))->toBe(10)
+        ->and(substr_count($block, ToolMemoryBlock::MARKER))->toBe(9)
         ->and($block)->not->toContain('] big_1 {}')->not->toContain('] big_2 {}')->not->toContain('] big_3 {}')
         ->and($block)->toContain('] big_4 {}')->toContain('] big_12 {}')
         ->and($block)->toContain("] failed {}\n→ (chyba) Nejde to.")
-        ->and($block)->toContain("] sum {}\n→ ".ToolMemoryBlock::MARKER)
+        ->and($block)->toContain("] sum {}\n→ ".ToolMemoryBlock::MARKER_INPUT_ONLY)
         ->and($block)->not->toContain('"total"')
         ->and(($this->block)())->toBeNull();
+});
+
+it('značka říká důvod: nevešlo se (přečti znovu) × záměrně se nepřehrává (stav zjisti čtením, zápis neopakuj); určuje ji záznam, ne jméno nástroje (#1714)', function () {
+    $block = (string) ($this->block)(toolRecord('same', str_repeat('x', 3001)), toolRecord('same', '', replay: ToolRecord::REPLAY_INPUT_ONLY));
+
+    expect($block)->toContain(MEMORY_HEAD."same {}\n→ ".ToolMemoryBlock::MARKER."\n")
+        ->and($block)->toEndWith(MEMORY_HEAD."same {}\n→ ".ToolMemoryBlock::MARKER_INPUT_ONLY)
+        ->and(ToolMemoryBlock::MARKER)->toContain('zavolej nástroj znovu')
+        ->and(ToolMemoryBlock::MARKER_INPUT_ONLY)->toContain('zjisti čtením', 'zápis kvůli tomu neopakuj')->not->toContain('zavolej nástroj znovu');
 });
 
 it('pokračovací řádky víceřádkového výsledku jsou odsazené: nevypadají jako další záznam', function () {

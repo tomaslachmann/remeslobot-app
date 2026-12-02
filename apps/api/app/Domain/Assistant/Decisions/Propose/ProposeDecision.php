@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Decisions\Propose;
 
 use App\Domain\Actions\Actions;
+use App\Domain\Actions\Result;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Decisions\GateDecision;
 use App\Domain\Assistant\Gate\GateVerdict;
@@ -30,6 +31,15 @@ final readonly class ProposeDecision implements GateDecision
 
     private const string FAILED = 'Návrh nešel založit';
 
+    /**
+     * Výsledek založení karty, která čeká na řemeslníka: `$pending` s id karty (tu připojí jádro tahu, #1714), nebo chyba
+     * „`$failed`: důvod“. Jediné místo, kde z volání nástroje vzniká čekající karta.
+     */
+    public static function raised(Result $result, string $failed, string $pending = self::PENDING): ToolOutcome
+    {
+        return ToolOutcome::ofProposal($result, $pending, $failed)->waitingCard();
+    }
+
     public function __construct(
         private TurnTools $tools,
         private Proposals $proposals,
@@ -46,7 +56,7 @@ final readonly class ProposeDecision implements GateDecision
         $tool = $this->tools->get($call->name);
         $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
         if ($raised !== null) {
-            return self::said($tool, ToolOutcome::ofProposal($raised, self::PENDING, self::FAILED), $run);
+            return self::said($tool, self::raised($raised, self::FAILED), $run);
         }
         $deferral = $tool->defer($call, $run);
 
@@ -58,7 +68,7 @@ final readonly class ProposeDecision implements GateDecision
         }
         $result = $this->proposals->raise($run->actor(), $run->approval($call, $deferral));
 
-        return self::said($tool, ToolOutcome::ofProposal($result, self::PENDING, self::FAILED), $run);
+        return self::said($tool, self::raised($result, self::FAILED), $run);
     }
 
     /** Výsledek s textem karty u nástroje, který ho chce; ostatní beze změny. */

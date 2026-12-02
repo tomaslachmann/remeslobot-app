@@ -219,5 +219,5 @@ it('karta platby z dřívější zprávy: blok paměti nese vstup record_payment
 
     expect(ReplyTurns::results($first)[0][0])->toContain('Zbude zaplatit 1 375 Kč')
         ->and($remembered['input'])->toMatchArray(['job_id' => $this->job, 'amount' => 100000])
-        ->and($remembered['result'])->toBe(ToolMemoryBlock::MARKER);
+        ->and($remembered['result'])->toBe(ToolMemoryBlock::MARKER_INPUT_ONLY);
 });

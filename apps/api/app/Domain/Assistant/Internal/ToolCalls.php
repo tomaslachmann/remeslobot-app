@@ -178,7 +178,7 @@ final readonly class ToolCalls
         $actor = $mode->actor($turn)->under($verdict->ceiling);
         $run = new ToolRun($turn, $key, $actor);
         $decided = $this->decisions->get($verdict->decision)->apply($call, $run, $verdict);
-        $outcome = $this->notified($call, $run, $decided->pendingNotice, $mode->handOver($turn, $key, $decided));
+        $outcome = $this->notified($call, $run, $decided->pendingNotice, $mode->handOver($turn, $key, $decided))->announcingCard();
 
         if ($steps->hasResult($replySeq, $index)) {
             return [$outcome, $this->memories->again($turn, $steps->recalledAt($replySeq, $index))];

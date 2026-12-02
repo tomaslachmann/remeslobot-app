@@ -44,7 +44,7 @@ it('součet z get_total v dřívějším tahu: v bloku jen řádek se vstupem a 
     $system = ToolMemories::system(ToolMemories::say($this->scene, 'A teď?'));
 
     expect([$record->replay, $record->result])->toBe([ToolRecord::REPLAY_INPUT_ONLY, ''])
-        ->and($system)->toContain('get_total {')->toContain(ToolMemoryBlock::MARKER)->not->toContain($phrase);
+        ->and($system)->toContain('get_total {')->toContain(ToolMemoryBlock::MARKER_INPUT_ONLY)->not->toContain(ToolMemoryBlock::MARKER)->not->toContain($phrase);
 });
 
 it('výsledek, který nástroj označí podezřením z karantény, se přehraje jen vstupem se značkou; neoznačený celý', function (bool $suspected, bool $replayed) {
@@ -58,6 +58,6 @@ it('výsledek, který nástroj označí podezřením z karantény, se přehraje 
     $system = ToolMemories::system(ToolMemories::say($this->scene, 'A teď?'));
 
     expect(str_contains($system, 'TEXT-OD-ZAKAZNIKA'))->toBe($replayed)
-        ->and(str_contains($system, ToolMemoryBlock::MARKER))->toBe(! $replayed)
+        ->and(str_contains($system, ToolMemoryBlock::MARKER_INPUT_ONLY))->toBe(! $replayed)
         ->and(str_contains($system, ' lookup'))->toBeTrue();
 })->with(['s příznakem' => [true, false], 'bez příznaku' => [false, true]]);

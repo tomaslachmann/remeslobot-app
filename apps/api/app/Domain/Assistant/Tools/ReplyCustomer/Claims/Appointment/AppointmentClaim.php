@@ -76,7 +76,7 @@ final readonly class AppointmentClaim implements ConfirmUntilGranted, GuidesRetr
         return $appointment === null ? null : SpokenTime::on($appointment->startsAt(), Company::current()->timezone);
     }
 
-    // TODO(#1681): rada je neúspěšné volání (ReplyAttempts), po ní ukončí tah zálohou už první nález kontroly tvrzení.
+    // TODO(#1716): rada je neúspěšné volání (ReplyAttempts), po ní ukončí tah zálohou už první nález kontroly tvrzení.
     public function retryAdvice(array $claim, ScriptContent $script): string
     {
         return $this->ownAdvice($claim, $script) ?? self::UNKNOWN;

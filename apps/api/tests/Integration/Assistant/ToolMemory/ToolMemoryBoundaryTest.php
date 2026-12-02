@@ -174,7 +174,7 @@ it('tah na zprávu, na kterou odpovídal padlý pokus, ten pokus jako další zp
         ->and(ToolMemories::system($model))->toContain('] list_calendar_entries {');
 });
 
-it('tah režimu bez zásady paměti (hledání v šuplíku) nic nezapíše a blok nedostane', function () {
+it('hledání v šuplíku paměť má (#1718): oba tahy zapíšou záznam pod režimem hledání a druhý tah ho dostane', function () {
     $ask = function (string $question): FakeModel {
         DrawerSearches::ask($this->scene, $question);
         $model = FakeModel::swap([
@@ -189,9 +189,11 @@ it('tah režimu bez zásady paměti (hledání v šuplíku) nic nezapíše a blo
     TimeTravel::to($this, '2026-11-09 10:04');
     $second = $ask('A Nováková?');
 
+    $records = ToolMemories::records($this->scene->company);
+
     expect($first->prompts())->toHaveCount(2)
-        ->and(ToolMemories::records($this->scene->company))->toBe([])
-        ->and(ToolMemories::replayed($second))->toBeFalse();
+        ->and(array_map(fn ($record) => [$record->mode, $record->subject_id], $records))->toBe(array_fill(0, 2, ['drawer_search', $this->scene->workerId]))
+        ->and(ToolMemories::replayed($second))->toBeTrue();
 });
 
 it('cizí firma paměť nevidí (RLS)', function () {

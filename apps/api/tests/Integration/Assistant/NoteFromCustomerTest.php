@@ -15,6 +15,7 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -65,6 +66,7 @@ function noteTurn(Company $company, array $input): array
 it('poznámka od zákazníka je otázka řemeslníkovi se slovy zákazníka k subjektu tahu, ne k argumentu modelu', function () {
     $a = Companies::create('Hájek instalatérství');
     $other = (string) Rooms::sms($a, '+420777999888', 'Jiný zákazník.')->roomId;
+    BlindFake::knows($other, 'test posílá cizí místnost v argumentu schválně: subjekt poznámky má dát tah, argument modelu se ignoruje');
 
     [$room, $model] = noteTurn($a, ['text' => 'Zvonit dvakrát.', 'about_money' => false, 'room_id' => $other, 'subject_id' => $other]);
     [$note] = customerNotes($a);

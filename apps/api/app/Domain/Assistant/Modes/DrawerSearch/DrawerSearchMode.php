@@ -19,7 +19,11 @@ use App\Domain\Assistant\Modes\NoToolCallAdvice;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
+use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchThread;
 use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\ToolMemory\RemembersToolResults;
+use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
+use App\Domain\Assistant\ToolMemory\ToolMemoryReach;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
@@ -31,6 +35,7 @@ use App\Domain\Memories\MemoryAudience;
 use App\Domain\Rooms\InitiatedBy;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
+use Carbon\CarbonImmutable;
 use Closure;
 use LogicException;
 
@@ -45,7 +50,8 @@ use LogicException;
  * odpověď je věta se záznamy z `answer_search` ({@see handOver()}), nebo závěrečný text bez
  * záznamů ({@see finish()}). Všechno se zapisuje k hledání ({@see AdvanceDrawerSearch}).
  *
- * Bára hledá za toho, kdo se ptá: subjekt tahu je on, otázka je vstup tahu a zapisuje se v jeho `UserContext`.
+ * Bára hledá za toho, kdo se ptá: subjekt tahu je on, otázka je vstup tahu a zapisuje se v jeho `UserContext`. Doplňující otázka
+ * naváže na dřívější hledání téhož člověka ({@see DrawerSearchThread}, #1718).
  *
  * Když tah sečetl peníze nebo mu věta neprošla, jde k hledání jen věta přes `answer_search`: stav ani
  * závěrečný text kontrolou neprojdou, takže by nesly číslo bez opory ({@see DrawerSearchStatusStream::unchecked()}, #930).
@@ -53,7 +59,7 @@ use LogicException;
  * Řemeslník čeká v Šuplíku, proto předání do rozhovoru nevzniká nikdy ({@see answered()}): po záloze tam
  * dostane větu, ať to zkusí jinak ({@see afterFallback()}). Tah po pojistce jádra bez zápisu dorovná {@see DrawerSearch::caughtUp()}.
  */
-final readonly class DrawerSearchMode implements TurnMode
+final readonly class DrawerSearchMode implements RemembersToolResults, TurnMode
 {
     use NoModeContext;
     use NoToolCallAdvice;
@@ -76,19 +82,35 @@ final readonly class DrawerSearchMode implements TurnMode
         return Actor::assistantFor($turn->companyId, ConversationOwner::of($turn));
     }
 
-    /** Zákazník tahu není: rozsah určí nástroj. */
+    /** Zákazník tahu není. */
     public function scope(AssistantTurn $turn): TurnScope
     {
         return TurnScope::byTool();
     }
 
-    /** Ptá se člen firmy a odpověď čte jen on: paměť firmy a co Bára ví o něm samotném. */
+    /** Odpověď čte jen ten, kdo se ptá: paměť firmy a co Bára ví o něm. */
     public function memoryAudience(AssistantTurn $turn): MemoryAudience
     {
         return MemoryAudience::member(ConversationOwner::of($turn));
     }
 
-    /** Na pojistce kol záloha: hledání skončí bez vynucené odpovědi. */
+    /** Doplňující otázka naváže na dřívější hledání téhož člověka (#1718); okno je jedno pro paměť i historii. */
+    public function toolMemory(): ToolMemoryPolicy
+    {
+        return DrawerSearchThread::policy();
+    }
+
+    public function toolMemorySince(AssistantTurn $turn): ?CarbonImmutable
+    {
+        return null; // hledání patří pořád tomu, kdo se ptá
+    }
+
+    /** Jen vlastní hledání toho, kdo se ptá: sloučení lidí ani přiřazení místnosti ho nemění (#1719). */
+    public function toolMemoryReach(AssistantTurn $turn): ToolMemoryReach
+    {
+        return ToolMemoryReach::exact($turn, $this->scope($turn)->person(null));
+    }
+
     public function atRoundGuard(AssistantTurn $turn): TurnFinish
     {
         return TurnFinish::fallBack(FallbackReason::ToolLimit);
@@ -119,7 +141,6 @@ final readonly class DrawerSearchMode implements TurnMode
         return true;
     }
 
-    /** Hledání má jedinou otázku; další otázka je další hledání. */
     public function takesInputsMidTurn(): bool
     {
         return false;
@@ -130,13 +151,13 @@ final readonly class DrawerSearchMode implements TurnMode
         return false;
     }
 
-    /** Zprávy místnosti hledání nespouštějí. */
+    /** Zprávy místnosti nespouštějí. */
     public function sources(): array
     {
         return [];
     }
 
-    /** Nový tah odpoví na nezodpovězené hledání v šuplíku. */
+    /** Tah odpoví na nezodpovězené hledání. */
     public function startsFrom(): string
     {
         return TurnJournal::MESSAGE;
@@ -147,7 +168,7 @@ final readonly class DrawerSearchMode implements TurnMode
         return 'assistant';
     }
 
-    /** Hledání návrhy nezakládá; kdyby někdy vznikl, není to pokyn řemeslníka, jen jeho otázka. */
+    /** Hledání návrhy nezakládá; otázka není pokyn řemeslníka. */
     public function proposalOrigin(): InitiatedBy
     {
         return InitiatedBy::Assistant;
@@ -164,10 +185,7 @@ final readonly class DrawerSearchMode implements TurnMode
         return $this->status->of($turn, fn (AdvanceDrawerSearch $action) => $this->advance($turn, $action));
     }
 
-    /**
-     * Větu se záznamy z `answer_search` uloží k hledání; čtecí nástroje řemeslníkovi nic
-     * nepodávají, jejich výsledek je jen pro Báru.
-     */
+    /** Větu se záznamy z `answer_search` uloží k hledání; výsledek čtecích nástrojů je jen pro Báru. */
     public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
         $answer = $outcome->block;
@@ -207,10 +225,7 @@ final readonly class DrawerSearchMode implements TurnMode
         return false;
     }
 
-    /**
-     * Vždy: co tah má předat, dostane řemeslník u hledání, odpověď i větu zálohy. Na předání do
-     * rozhovoru tak nic nezbývá a řemeslník, který čeká v Šuplíku, by ho tam ani neviděl.
-     */
+    /** Vždy: odpověď i větu zálohy dostane řemeslník u hledání, na předání do rozhovoru nic nezbývá. */
     public function answered(AssistantTurn $turn): bool
     {
         return true;
@@ -218,10 +233,7 @@ final readonly class DrawerSearchMode implements TurnMode
 
     public function fallBack(AssistantTurn $turn, TurnInputs $inputs, TurnFallback $fallback): void {}
 
-    /**
-     * Tah skončil zálohou: řemeslník v Šuplíku dostane větu, ať to zkusí jinak. Hledání, které už
-     * není, a hledání toho, komu členství skončilo, nechá být.
-     */
+    /** Záloha: řemeslník dostane větu, ať to zkusí jinak; hledání, které už není, nebo toho, komu skončilo členství, nechá být. */
     public function afterFallback(AssistantTurn $turn): void
     {
         $owner = ConversationOwner::active($turn->companyId, $turn->subjectId);

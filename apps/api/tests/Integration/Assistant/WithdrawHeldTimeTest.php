@@ -18,6 +18,7 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
@@ -300,6 +301,7 @@ it('dva čekající termíny v tom čase u téže zakázky: nic se neuvolní a B
 it('job_id, který není otevřenou zakázkou zákazníka, nic neuvolní', function () {
     $id = heldTimeHeldInTurn($this->scene, $this->scene->jobId);
     $foreign = $this->scene->otherCustomer();
+    BlindFake::knows($foreign->jobId, 'test chyby: zakázka jiného zákazníka mezi otevřenými zakázkami v promptu není; fake ji posílá schválně');
 
     $result = heldTimeWithdrawnInTurn($this, jobId: $foreign->jobId);
 

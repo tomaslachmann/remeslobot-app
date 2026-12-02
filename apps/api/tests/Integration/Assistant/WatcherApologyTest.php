@@ -41,6 +41,7 @@ use App\Support\Time\Timezone;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WatcherThoughts;
@@ -175,6 +176,7 @@ it('adresa termínu z ref pozorování: alternative_slots i omluva ji vezmou, š
     $scene = Appointments::scene();
     $id = expiredHold($scene);
     $ref = (new RecordAddress(AppointmentChanges::REF_KIND, $id))->toString();
+    BlindFake::knows($scene->customerId, 'test chyby: adresa člověka místo termínu, kterou fake posílá schválně; nástroj ji má odmítnout tvarem');
 
     $model = apologyThought(
         $scene,
@@ -447,6 +449,7 @@ it('alternative_slots nad termínem jiného zákazníka žádné časy nedá', f
     $novak = Appointments::scene();
     $dvorak = $novak->otherCustomer();
     $foreign = $dvorak->held($dvorak->customer(), Appointments::slot('2026-11-12 08:00'));
+    BlindFake::knows($foreign, 'test chyby: termín jiného zákazníka, který složka této místnosti nemá; fake ho posílá schválně');
 
     $model = apologyThought($novak, Reply::withToolCall(AlternativeSlotsTool::NAME, ['appointment' => $foreign], id: 'call_slots'));
 

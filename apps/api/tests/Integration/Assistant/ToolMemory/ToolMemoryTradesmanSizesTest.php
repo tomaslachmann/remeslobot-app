@@ -38,7 +38,7 @@ use Tests\Support\People;
 /*
  * Velikosti běžných výsledků řemeslníka proti stropům paměti nástrojů (#1715, rodič #1492). Firma s 25 zakázkami (osm s termíny),
  * dvanácti termíny v týdnu a osmnácti v měsíci, fakturami, platbami a 22 náklady; texty jsou realisticky dlouhé (názvy
- * zakázek kolem 60 znaků, adresy kolem 55, popisy nákladů 80 až 100). Bára zavolá čtecí nástroje a test porovná délku
+ * zakázek kolem 60 znaků, adresy kolem 55, popisy nákladů kolem 140). Bára zavolá čtecí nástroje a test porovná délku
  * uloženého výsledku (tu samou, kterou počítá `ToolMemoryBlock`) se stropem režimu z `TurnModes`. Hlídá, že běžný výsledek
  * se vejde, takže ho Bára v další zprávě nemusí číst znovu; co je opravdu velké, dostane značku. „Teď“ je pondělí
  * 23. 11. 2026 10:00, druhá zpráva přijde v 10:04.
@@ -48,7 +48,7 @@ use Tests\Support\People;
  * | týden a měsíc kalendáře, volný čas, hledání, údaje z registru, výpis plateb | výsledek se vejde do stropu jednoho výsledku |
  * | výchozí stránka (20 řádků) zakázek a nákladů s realisticky dlouhými texty | vejde se s rezervou aspoň 15 % |
  * | výpis zakázek v první zprávě, detail zakázky ve druhé | `get_record` s adresou z paměti, bez nového výpisu |
- * | čtyři velké výsledky dohromady přes strop bloku | nejnovější celé, nejstarší značka |
+ * | pět velkých výsledků dohromady přes strop bloku | nejnovější čtyři celé, nejstarší značka |
  * | výpis nákladů s popisem a názvem zakázky po 200 znacích (nejvíc, co `RecordCost` pustí) | značka, ne uříznutý JSON |
  */
 
@@ -59,7 +59,7 @@ beforeEach(function () {
     TradesmanTurns::install();
     $scene = Appointments::scene();
     Turns::drainEvents();
-    // Realisticky dlouhé texty: názvy zakázek kolem 60 znaků, adresy kolem 55, popisy nákladů 80–100.
+    // Realisticky dlouhé texty: názvy zakázek kolem 60 znaků, adresy kolem 55, popisy nákladů kolem 140.
     $names = ['Adam Novák', 'Bedřich Horák', 'Cyril Svoboda', 'Dana Králová', 'Eva Procházková', 'František Dvořák', 'Gabriela Marková', 'Hana Veselá'];
     $customers = [];
     foreach ($names as $i => $name) {
@@ -181,19 +181,21 @@ it('výpis zakázek a pak detail zakázky ve druhé zprávě: get_record s adres
         ->and(mb_strlen(array_last($records)->result))->toBeLessThanOrEqual($this->policy->resultChars);
 });
 
-it('dva velké výsledky vedle sebe: nejnovější se přehrají celé, co se nevejde do bloku, je značka', function () {
+it('velké výsledky dohromady přes strop bloku: novější zůstanou celé, co se nevejde, je značka', function () {
     sizesAsk($this, [SIZES_COSTS], '2026-11-23 10:00');
     sizesAsk($this, [SIZES_JOBS], '2026-11-23 10:01');
     sizesAsk($this, [SIZES_MONTH], '2026-11-23 10:02');
-    $records = sizesAsk($this, [SIZES_WEEK], '2026-11-23 10:03');
+    sizesAsk($this, [[ListRecordsTool::NAME, ['kind' => 'people']]], '2026-11-23 10:03');
+    $records = sizesAsk($this, [SIZES_WEEK], '2026-11-23 10:04');
     $timezone = CompanyContext::run($this->scene->company->id, fn () => Company::current()->timezone);
 
     $block = (string) ToolMemoryBlock::of($records, $this->policy, $timezone);
 
-    // Čtyři výsledky dohromady blok přesáhnou: nejstarší (náklady) je značka, ostatní tři jsou celé.
-    expect(array_sum(array_map(fn ($record) => mb_strlen($record->result), $records)))->toBeGreaterThan($this->policy->totalChars)
+    // Pět výsledků dohromady přesáhne blok s velkou rezervou (i po zkrácení řádků výpisů): nejstarší (náklady) je značka,
+    // čtyři novější jsou celé.
+    expect(array_sum(array_map(fn ($record) => mb_strlen($record->result), $records)))->toBeGreaterThan($this->policy->totalChars + 2000)
         ->and(mb_strlen($block))->toBeLessThanOrEqual($this->policy->totalChars)
-        ->and($block)->toContain($records[1]->result, $records[2]->result, $records[3]->result)
+        ->and($block)->toContain($records[1]->result, $records[2]->result, $records[3]->result, $records[4]->result)
         ->and($block)->not->toContain($records[0]->result)
         ->and($block)->toContain("list_records {\"kind\":\"costs\"}\n→ ".ToolMemoryBlock::MARKER);
 });

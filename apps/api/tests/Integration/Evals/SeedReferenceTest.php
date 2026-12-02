@@ -8,6 +8,7 @@ use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use Illuminate\Support\Facades\File;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -105,6 +106,10 @@ it('customer-appointment-for-job neprojde s vymyšleným job_id ani s null', fun
     expect($failures)->toHaveCount(1)
         ->and($failures[0])->toStartWith('nezavolal hold_appointment {"job_id":"');
 })->with([
-    'vymyšlené ID' => [fn (string $found) => '0195f3a0-0000-7000-8000-000000000000'],
+    'vymyšlené ID' => [function (string $found): string {
+        BlindFake::knows($id = '0195f3a0-0000-7000-8000-000000000000', 'test chyby: vymyšlené job_id posílá fake schválně, případ s ním nemá projít');
+
+        return $id;
+    }],
     'null' => [fn (string $found) => null],
 ]);

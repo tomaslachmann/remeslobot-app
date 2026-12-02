@@ -21,6 +21,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -105,6 +106,9 @@ it('„ozvu se do …“ k termínu, který na řemeslníka nečeká: odmítnuto
         'cizí zákazník' => ($other = $scene->otherCustomer())->held($other->customer(), $slot),
         'po lhůtě na potvrzení' => $scene->held($scene->customer(), $slot),
     };
+    if ($case === 'cizí zákazník') {
+        BlindFake::knows($appointment, 'test chyby: termín jiného zákazníka, který složka této místnosti nemá; fake ho posílá schválně');
+    }
     if ($case === 'po lhůtě na potvrzení') {
         $this->travelTo($scene->load($appointment)->hold_expires_at?->addMinute());
     }

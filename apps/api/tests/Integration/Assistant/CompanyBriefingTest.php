@@ -34,9 +34,11 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\BriefingTurns;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -125,9 +127,11 @@ it('wake_subject na člověka založí podnět event se zdrojem briefing:{tah}:{
 it('wake_subject na neexistující místnost nebo zakázku jiné firmy: chyba nástroje a žádný podnět', function () {
     $a = Appointments::scene();
     $b = Appointments::scene(Companies::create('Novák střechy'));
+    BlindFake::knows($missing = (string) Str::uuid7(), 'test chyby: místnost, která neexistuje; fake ji posílá schválně');
+    BlindFake::knows($b->jobId, 'test izolace: zakázka jiné firmy, kterou porada nemá odkud znát; fake ji posílá schválně');
     BriefingTurns::start($a->company);
     $model = FakeModel::swap([
-        Reply::withToolCall(WakeSubjectTool::NAME, ['subject_type' => 'room', 'subject_id' => (string) Str::uuid7()], id: 'call_missing'),
+        Reply::withToolCall(WakeSubjectTool::NAME, ['subject_type' => 'room', 'subject_id' => $missing], id: 'call_missing'),
         Reply::withToolCall(WakeSubjectTool::NAME, ['subject_type' => 'job', 'subject_id' => $b->jobId], id: 'call_foreign'),
         ReplyTurns::silent(),
     ]);
@@ -159,6 +163,7 @@ it('wake_subject: stejná místnost s jinou velikostí písmen je tentýž podn�
 
 it('wake_subject na firmu samu: chyba vstupu nástroje a žádný podnět', function () {
     $a = Appointments::scene();
+    BlindFake::knows($a->company->id, 'test chyby: firmu jako subjekt nástroj nepřijímá; fake posílá id firmy schválně');
     BriefingTurns::start($a->company);
     $model = FakeModel::swap([
         Reply::withToolCall(WakeSubjectTool::NAME, ['subject_type' => 'company', 'subject_id' => $a->company->id], id: 'call_company'),
@@ -176,6 +181,7 @@ it('tah Hlídače nad místností wake_subject nesmí: chyba nástroje a žádn�
     $room = Dossiers::room($a->company, $a->customerId);
     $other = $a->otherCustomer();
     $otherRoom = Dossiers::room($a->company, $other->customerId);
+    BlindFake::knows($otherRoom, 'test chyby: místnost jiného zákazníka v tahu Hlídače nad touto místností; fake ji posílá schválně, wake_subject smí jen porada');
     CompanyActions::run($a->company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
     $model = FakeModel::swap([
         Reply::withToolCall(WakeSubjectTool::NAME, ['subject_type' => 'room', 'subject_id' => $otherRoom], id: 'call_loop'),
@@ -232,6 +238,8 @@ it('porada se zeptá otázkou do rozhovoru vlastníka a zákazníkovi nic neodej
 it('porada zavolá send_customer_template: odmítnuto a zákazníkovi nic neodejde (#227)', function () {
     $a = Appointments::scene();
     $appointment = $a->agreed(Appointments::slot('2026-11-10 09:00'));
+    // Tah porady se zakládá v čase testu (hodiny databáze necestují): jen tak je termín „zítra“ ve složce porady.
+    TimeTravel::to($this, '2026-11-09 07:30');
     BriefingTurns::start($a->company);
     $model = FakeModel::swap([
         Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => TomorrowConfirmTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $appointment]]], id: 'call_send'),

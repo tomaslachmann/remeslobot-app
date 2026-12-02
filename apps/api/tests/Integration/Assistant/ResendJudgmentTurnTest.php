@@ -34,6 +34,7 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -292,6 +293,14 @@ it('s povolenou oblastí resend_message zprávu pošle a řemeslník dostane ozn
         ->and(judgedNotices($scene['company']))->toBe(['Zákazník mezitím napsal; podle toho, co napsal, jsem mu tu zprávu znovu zařadila k odeslání.']);
 });
 
+/** Vymyšlené id zprávy pro test chyby. */
+function judgedUnknownId(): string
+{
+    BlindFake::knows($id = (string) Str::uuid7(), 'test chyby: id zprávy, nad kterou úsudek nečeká (vymyšlené), v promptu není; fake ho posílá schválně');
+
+    return $id;
+}
+
 it('zpráva, nad kterou úsudek nečeká, nebo prázdný důvod: chyba nástroje a zpráva zůstane, jak je', function (string $tool, Closure $input, string $error) {
     $scene = judgedTurn(fn (Company $c, string $message) => [
         // Tah skončí vrácením se později, ne mlčením: mlčení by úsudek uzavřelo oznámením (`UnjudgedResendNotice`).
@@ -304,8 +313,8 @@ it('zpráva, nad kterou úsudek nečeká, nebo prázdný důvod: chyba nástroje
         ->and(judgedFolder($scene['company'], $scene['room']))->toHaveCount(1)
         ->and(judgedNotices($scene['company']))->toBe([]);
 })->with([
-    'poslat cizí ID' => [ResendMessageTool::NAME, fn (string $message) => ['message_id' => (string) Str::uuid7()], JudgedMessages::NOT_PENDING],
-    'stáhnout cizí ID' => [WithdrawMessageTool::NAME, fn (string $message) => ['message_id' => (string) Str::uuid7(), 'reason' => 'Už ji má.'], JudgedMessages::NOT_PENDING],
+    'poslat cizí ID' => [ResendMessageTool::NAME, fn (string $message) => ['message_id' => judgedUnknownId()], JudgedMessages::NOT_PENDING],
+    'stáhnout cizí ID' => [WithdrawMessageTool::NAME, fn (string $message) => ['message_id' => judgedUnknownId(), 'reason' => 'Už ji má.'], JudgedMessages::NOT_PENDING],
     'stáhnout bez důvodu' => [WithdrawMessageTool::NAME, fn (string $message) => ['message_id' => $message, 'reason' => '   '], WithdrawMessageTool::EMPTY_REASON],
 ]);
 
@@ -365,6 +374,7 @@ it('zákazník napíše mezi začátkem tahu a resend_message: souhlas platí je
 it('resend_message se zprávou z jiné místnosti téže firmy: chyba nástroje a cizí úsudek čeká dál', function () {
     $company = Companies::create('Hájek podlahy');
     $other = BlockedResend::approved($company);
+    BlindFake::knows($other['message'], 'test chyby: zpráva jiné místnosti, kterou složka této místnosti neukazuje; fake ji posílá schválně');
     $room = Outbound::customer($company, 'email', '+420731000222')['room'];
     Outbound::at('2026-11-03 10:20');
     CompanyActions::run($company, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-03'));

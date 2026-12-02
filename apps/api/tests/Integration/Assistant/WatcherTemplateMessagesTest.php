@@ -33,6 +33,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -150,6 +151,9 @@ it('neutrální šablona s termínem, který není domluvený termín zákazník
         'nabídnutý' => $scene->held($scene->tradesman(), Appointments::slot('2026-11-10 09:00')),
         'cizí zákazník' => $scene->otherCustomer()->agreed(Appointments::slot('2026-11-10 09:00')),
     };
+    if ($case === 'cizí zákazník') {
+        BlindFake::knows($appointment, 'test chyby: termín jiného zákazníka, který složka této místnosti nemá; fake ho posílá schválně');
+    }
 
     refusedReminder($scene, $appointment);
 })->with(['nabídnutý', 'cizí zákazník']);
@@ -240,6 +244,7 @@ it('tah nad zakázkou s termínem jiné zakázky téhož zákazníka: odmítnuto
     $scene = Appointments::scene();
     $other = new Appointments($scene->company, $scene->workerId, $scene->customerId, Jobs::create($scene->company, $scene->customerId, 'Kuchyň Nováková'));
     $appointment = $other->agreed(Appointments::slot('2026-11-10 09:00'));
+    BlindFake::knows($appointment, 'test chyby: termín jiné zakázky téhož zákazníka, který složka této zakázky nemá; fake ho posílá schválně');
     CompanyActions::run($scene->company, new RecordCue('job', $scene->jobId, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
     $model = FakeModel::swap([templateCall(TomorrowConfirmTemplate::NAME, [['kind' => 'appointment', 'id' => $appointment]]), ReplyTurns::silent()]);
 

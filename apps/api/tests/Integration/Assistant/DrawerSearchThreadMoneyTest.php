@@ -17,6 +17,7 @@ use Tests\Support\CleanDatabase;
  * | Situace | Výsledek |
  * |---|---|
  * | první hledání sečetlo (`get_total`), druhé „a kolik z toho letos?“ | v promptu není dosazená částka, jen údaj, že odpověď částku měla |
+ * | první hledání bez `get_total`, ale se záznamem druhu s mírou pod větou | totéž: jen otázka a údaj, že odpověď částku měla |
  * | první hledání bez peněz | druhé dostane větu odpovědi |
  */
 
@@ -57,4 +58,23 @@ it('odpověď bez peněz se přehrává větou jako dřívější odpověď', fu
     DrawerSearches::runTurn($scene);
 
     expect($second->prompts()[0]->system)->toContain('"earlier_answer": "Adam je zákazník."')->not->toContain('had_amount');
+});
+
+it('odpověď se záznamem druhu s mírou pod větou, i bez get_total, jde do historie bez věty', function () {
+    ['scene' => $scene] = DrawerTotals::scene();
+    TimeTravel::to($this, '2026-11-09 10:00');
+    DrawerSearches::ask($scene, 'Kdo mi dluží?');
+    $person = DrawerTotals::personId($scene, 'Adam Novák');
+    DrawerTotals::known('člověk z přípravy testu: test hlídá jen historii druhého hledání', $person);
+    FakeModel::swap([DrawerTotals::answer('Dluží ti Adam Novák, částku ti říkám jen z nástroje.', ["summed/{$person}"]), ReplyTurns::checkPasses()]);
+    DrawerSearches::runTurn($scene);
+
+    TimeTravel::to($this, '2026-11-09 10:05');
+    DrawerSearches::ask($scene, 'A kolik to je?');
+    $second = FakeModel::swap([Reply::withText('Podívám se znovu.')]);
+    DrawerSearches::runTurn($scene);
+
+    $system = $second->prompts()[0]->system;
+    expect($system)->toContain('Kdo mi dluží?')->toContain('"earlier_answer_had_amount": true')
+        ->and($system)->not->toContain('Dluží ti Adam')->not->toContain('"earlier_answer"');
 });

@@ -42,6 +42,9 @@ final class DrawerSearchThread
      * s mírou (strukturovaná data řádku, text věty se nečte). Pak je u hledání jen `earlier_answer_had_amount`, a
      * částku si Bára přečte znovu nástrojem.
      *
+     * TODO(#1734): spouštěč kontroly věty v `AnswerSearchTool::run()` pustí kontrolu jen s měřitelným druhem, `totals` nebo
+     * `get_total` v tahu; věta s číslem bez toho projde bez kontroly. Dokud to neopraví, nesmí z historie částka vyjít (tady).
+     *
      * TODO(#296): „zapomeň“ maže jen paměť nástrojů; otázky a věty v `drawer_searches` zůstávají v okně, jako historie
      * rozhovoru řemeslníka. Výmaz člověka je má redigovat.
      *

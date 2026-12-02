@@ -105,6 +105,11 @@ final readonly class ToolOutcome
          * u každého výsledku zvlášť ({@see inputOnly()}); jádro se podle jména nástroje nevětví.
          */
         public bool $replaysInputOnly = false,
+        /**
+         * Druh neúspěchu chyby, kterou počítají pokusy nástroje (`AnswerAttempts`, #1716); krok tahu ho uloží. Bez
+         * druhu se chyba počítá jako nález.
+         */
+        public ?AttemptFailure $failure = null,
     ) {}
 
     public static function error(string $text): self
@@ -134,6 +139,12 @@ final readonly class ToolOutcome
     public function inputOnly(): self
     {
         return $this->copy(replaysInputOnly: true);
+    }
+
+    /** Totéž s druhem neúspěchu `$kind` ({@see $failure}); výsledek bez chyby žádný druh nemá. */
+    public function failedAs(AttemptFailure $kind): self
+    {
+        return $this->isError ? $this->copy(failure: $kind) : $this;
     }
 
     /** Totéž s textem pro model `$text`; odkazy zůstanou (režim doplní, co sám předal, #1171). */
@@ -176,7 +187,7 @@ final readonly class ToolOutcome
      *
      * @param  list<RecordAddress>|null  $touched
      */
-    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null, ?string $proposalId = null, bool $keepsPendingNotice = true, bool $replaysInputOnly = false): self
+    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null, ?string $proposalId = null, bool $keepsPendingNotice = true, bool $replaysInputOnly = false, ?AttemptFailure $failure = null): self
     {
         return new self(
             text: $text ?? $this->text,
@@ -197,6 +208,7 @@ final readonly class ToolOutcome
             pendingNotice: $keepsPendingNotice ? $this->pendingNotice : null,
             conversationNote: $this->conversationNote,
             replaysInputOnly: $replaysInputOnly || $this->replaysInputOnly,
+            failure: $failure ?? $this->failure,
         );
     }
 }

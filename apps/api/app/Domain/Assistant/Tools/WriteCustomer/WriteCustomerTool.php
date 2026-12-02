@@ -40,7 +40,7 @@ use App\Support\Tenancy\CompanyContext;
  * pro zahajovanou zprávu ({@see InitiatedMessageCheck}). V téhle části text tvrzení nemá: smí jen to, co nic nového
  * neslibuje (doptání, připomenutí bez nového údaje), a odejde sám se stopou v deníku, bez karty a bez oznámení
  * (zakladatel 21. 11. 2026: „Odejde sama, stopa v deníku (Recommended)“). Slib nebo údaj bez opory neodejde nikdy
- * (zakladatel 7. 11. 2026 pro rozhovor): model dostane důvod a buď to vynechá, nebo se zeptá řemeslníka. Oporou jsou
+ * (zakladatel 7. 11. 2026 pro rozhovor): model dostane důvod a údaj si nejdřív přečte nástrojem znovu, když to jde (#1723), jinak ho vynechá, nebo se zeptá řemeslníka. Oporou jsou
  * i slova řemeslníka z karty, jejíž odpověď tah probudila (A3, `CueSource::checkFacts()`): co odpověděl na otázku
  * Hlídače, předá Bára zákazníkovi vlastními slovy bez další karty (zakladatel 21. 11. 2026: „Předá to sama (Recommended)“).
  *

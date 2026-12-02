@@ -8,6 +8,7 @@
 
 use Tests\Support\BoundedProcess;
 use Tests\Support\Ci\AffectedIntegrationTests;
+use Tests\Support\Ci\ChangedLines;
 use Tests\Support\Ci\ImportGraph;
 use Tests\Support\Ci\IntegrationShards;
 
@@ -22,14 +23,16 @@ $selection = function () use ($root): ?array {
     if ($base === null || $head === null) {
         return null;
     }
-    $diff = new BoundedProcess(['git', 'diff', '--no-renames', '--name-only', '-z', "{$base}...{$head}", '--'], $root);
-    if ($diff->run() !== 0) {
+    $names = new BoundedProcess(['git', 'diff', '--no-renames', '--name-only', '-z', "{$base}...{$head}", '--'], $root);
+    // Změněné řádky pro soubory, které se přiřazují podle obsahu změny (service provider, seznam výjimek).
+    $lines = new BoundedProcess(['git', 'diff', '--no-renames', '--unified=0', '--no-color', "{$base}...{$head}", '--'], $root);
+    if ($names->run() !== 0 || $lines->run() !== 0) {
         echo "::warning::Změny PR se nepodařilo zjistit, běží celá sada Integration.\n";
 
         return null;
     }
 
-    return (new AffectedIntegrationTests(ImportGraph::scan($root)))->for(array_values(array_filter(explode("\0", $diff->getOutput()))));
+    return (new AffectedIntegrationTests(ImportGraph::scan($root)))->for(array_values(array_filter(explode("\0", $names->getOutput()))), ChangedLines::of($lines->getOutput()));
 };
 
 $tests = $selection();

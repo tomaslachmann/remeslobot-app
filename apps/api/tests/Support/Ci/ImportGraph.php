@@ -8,11 +8,21 @@ use SplFileInfo;
 
 /**
  * Závislosti souborů `app` a `tests` podle odkazů v kódu (#834). Cesty jsou relativní k `$root`.
+ *
+ * Service provider závislost nepřenáší: odkazuje na všechno, co registruje, a třídy odkazují zpět na jeho
+ * konstanty (jména tagů), takže by přes něj byla celá aplikace jedna komponenta a uzávěra by vybrala skoro
+ * všechny testy (přehrání 59 PR 2. 12. 2026: u většiny 471 ze 480). Co provider změnil, dá
+ * {@see self::namedIn()} podle změněných řádků.
  */
 final class ImportGraph
 {
-    /** @var array<string, list<string>> soubor => soubory, na které přímo odkazuje */
-    private array $edges = [];
+    private const string PROVIDER = 'ServiceProvider.php';
+
+    /** @var array<string, list<string>> soubor => soubory, které na něj přímo odkazují */
+    private array $users = [];
+
+    /** @var array<string, array<string, string>> soubor => krátké jméno třídy => soubor, na který odkazuje */
+    private array $named = [];
 
     /** @param  list<string>  $paths */
     private function __construct(string $root, array $paths)
@@ -26,10 +36,17 @@ final class ImportGraph
             }
         }
         foreach ($references as $path => $names) {
-            $this->edges[$path] = array_values(array_unique(array_filter(
-                array_map(fn (string $name) => $classes[$name] ?? null, $names),
-                fn (?string $target) => $target !== null && $target !== $path,
-            )));
+            $this->users[$path] ??= [];
+            foreach (array_unique($names) as $name) {
+                $target = $classes[$name] ?? null;
+                if ($target === null || $target === $path) {
+                    continue;
+                }
+                $this->named[$path][self::shortName($name)] = $target;
+                if (! self::isProvider($path) && ! self::isProvider($target)) {
+                    $this->users[$target][] = $path;
+                }
+            }
         }
     }
 
@@ -53,33 +70,65 @@ final class ImportGraph
     public function integrationTests(): array
     {
         return array_values(array_filter(
-            array_keys($this->edges),
+            array_keys($this->users),
             fn (string $path) => str_starts_with($path, 'tests/Integration/') && str_ends_with($path, 'Test.php'),
         ));
     }
 
     /**
-     * Na čem test závisí: soubory `tests` přes libovolně dlouhou cestu a kód aplikace, na který
-     * z nich vede přímý odkaz. Celá uzávěra přes `app` by vybrala skoro všechny testy.
+     * Soubory, které na některý z `$changed` odkazují přes libovolně dlouhou cestu v `app` i `tests`,
+     * včetně `$changed` samotných.
      *
+     * @param  list<string>  $changed
      * @return list<string>
      */
-    public function reach(string $test): array
+    public function dependents(array $changed): array
     {
-        $seen = [$test => true];
-        $pending = [$test];
+        $seen = array_fill_keys($changed, true);
+        $pending = $changed;
         while (($path = array_pop($pending)) !== null) {
-            foreach ($this->edges[$path] ?? [] as $target) {
-                if (isset($seen[$target])) {
-                    continue;
-                }
-                $seen[$target] = true;
-                if (str_starts_with($target, 'tests/')) {
-                    $pending[] = $target;
+            foreach ($this->users[$path] ?? [] as $user) {
+                if (! isset($seen[$user])) {
+                    $seen[$user] = true;
+                    $pending[] = $user;
                 }
             }
         }
 
         return array_keys($seen);
+    }
+
+    /**
+     * Soubory, na které `$path` odkazuje a jejichž třída je jménem v `$text` (změněné řádky souboru).
+     *
+     * @return list<string>
+     */
+    public function namedIn(string $path, string $text): array
+    {
+        preg_match_all('/\b[A-Z]\w*\b/', $text, $words);
+
+        return array_values(array_unique(array_values(array_intersect_key($this->named[$path] ?? [], array_flip($words[0])))));
+    }
+
+    /**
+     * Soubory PHP ve složce `$directory` (bez podsložek): kód, který čte data ležící vedle něj.
+     *
+     * @return list<string>
+     */
+    public function phpIn(string $directory): array
+    {
+        return array_values(array_filter(array_keys($this->users), fn (string $path) => dirname($path) === $directory));
+    }
+
+    private static function isProvider(string $path): bool
+    {
+        return str_ends_with($path, self::PROVIDER);
+    }
+
+    private static function shortName(string $class): string
+    {
+        $segments = explode('\\', $class);
+
+        return end($segments);
     }
 }

@@ -348,6 +348,15 @@ it('neprovedená karta u zákazníka bez jména: výsledek failed a zákazník p
         ->and(digestOutcome($this->scene, $card['card']))->toBe(['type' => 'approval', 'result' => 'failed', 'customer' => $shown, 'room_id' => $card['room']]);
 });
 
+it('neprovedená karta: důvod z příkazu dostane Bára v textu rozhodnutí v historii, výsledek karty nese failed (#1714, audit C3)', function () {
+    $card = digestCommandCard($this->scene, '+420602333444', ['fail' => true]);
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card['card'], ['decision' => 'approve']);
+    CustomerReplyCards::drain();
+
+    expect(array_column(digestHistory($this->scene), 'text'))->toContain('Schváleno, ale nešlo to: Testovací příkaz odmítnut.')
+        ->and(digestOutcome($this->scene, $card['card'])['result'])->toBe('failed');
+});
+
 it('nadiktovaná zpráva: výtah nese zprávu, ale ne poslední zprávu zákazníka z místnosti', function () {
     $reply = CustomerReplyCards::decided($this->scene->company, $this->scene->workerId, 'Kape mi baterie.', 'Řemeslník přijede zítra v deset.', dictatedBy: $this->scene->workerId);
 

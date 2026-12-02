@@ -15,6 +15,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Company\Company;
 use Closure;
 use LogicException;
@@ -197,7 +198,17 @@ final class ReplyTurns
     }
 
     /**
-     * Výsledky volání nástrojů, jak je dostal model v posledním volání tahu (kontrolní volání je samostatné).
+     * Text výsledku bez věty o id čekající karty ({@see ToolOutcome::announcingCard()}, #1714): id je náhodné, hlídá ho
+     * `ToolMemoryCardMarkerTest`, ostatní testy výsledků se ho nedotýkají.
+     */
+    public static function withoutCardId(string $text): string
+    {
+        return preg_replace('~ '.str_replace('%s', '[0-9a-f-]{36}', preg_quote(ToolOutcome::CARD_ID, '~')).'(?=\n\n|$)~u', '', $text) ?? $text;
+    }
+
+    /**
+     * Výsledky volání nástrojů, jak je dostal model v posledním volání tahu (kontrolní volání je samostatné); bez věty
+     * o id čekající karty ({@see withoutCardId()}).
      *
      * @return list<array{string, bool}> text a jestli je to chyba
      */
@@ -209,7 +220,7 @@ final class ReplyTurns
         foreach ($prompts[array_key_last($prompts)]->messages as $message) {
             foreach ($message->content as $block) {
                 if ($block instanceof ToolResult) {
-                    $results[] = [$block->content, $block->isError];
+                    $results[] = [self::withoutCardId($block->content), $block->isError];
                 }
             }
         }

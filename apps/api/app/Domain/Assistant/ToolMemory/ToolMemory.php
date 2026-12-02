@@ -31,7 +31,7 @@ use Throwable;
  * před začátkem tohoto tahu a od chvíle, kdy subjekt patří týmž lidem ({@see RemembersToolResults::toolMemorySince()}, #1662). Obnovený tah kontext neskládá znovu, paměť se mu nezmění.
  *
  * Výsledek, který nástroj označil {@see ToolOutcome::inputOnly()} (dnes součty peněz u `get_total`), se přehraje jen
- * vstupem se značkou a výsledek se vůbec neuloží. Paměť firmy maže {@see ToolMemoryErasure} („zapomeň“, #1663).
+ * vstupem se značkou a výsledek se neuloží; u čekající karty se uloží jen věta s jejím id (adresa, ne text karty), blok ji vypíše za značkou. Paměť firmy maže {@see ToolMemoryErasure} („zapomeň“, #1663).
  */
 final readonly class ToolMemory
 {
@@ -48,7 +48,7 @@ final readonly class ToolMemory
         $replayed = [
             'input' => json_encode((object) $call->input, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
             // Co se nepřehraje, se nekopíruje: osobní údaje bez využití by tu zbytečně ležely 14 dní.
-            'result' => $outcome->replaysInputOnly ? '' : $outcome->text,
+            'result' => $outcome->replaysInputOnly ? self::cardAddress($outcome) : $outcome->text,
             'is_error' => $outcome->isError,
             'created_at' => CarbonImmutable::now(),
         ];
@@ -71,6 +71,14 @@ final readonly class ToolMemory
         } catch (Throwable $e) {
             report($e);
         }
+    }
+
+    /**
+     * Co se z nepřehrávaného výsledku uloží: jen věta s id čekající karty, je-li (adresa, ne text karty, #1714), jinak nic.
+     */
+    private static function cardAddress(ToolOutcome $outcome): string
+    {
+        return $outcome->waitingCardId === null ? '' : sprintf(ToolOutcome::CARD_ID, $outcome->waitingCardId);
     }
 
     /**

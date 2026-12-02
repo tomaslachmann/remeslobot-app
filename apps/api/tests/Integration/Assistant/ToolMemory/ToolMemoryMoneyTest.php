@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\Tools\ReversePayment\ReversalTarget;
 use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
 use App\Domain\Assistant\Tools\SearchBusinessRegister\SearchBusinessRegisterTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Actions\ReversePayment;
 use App\Domain\Documents\Totals\SpokenAmount;
@@ -217,7 +218,9 @@ it('karta platby z dřívější zprávy: blok paměti nese vstup record_payment
         return Reply::withText('Podívám se.');
     });
 
+    $cardId = CompanyContext::run($this->scene->company->id, fn () => (string) DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [RecordPaymentCommand::NAME])->value('id'));
+
     expect(ReplyTurns::results($first)[0][0])->toContain('Zbude zaplatit 1 375 Kč')
         ->and($remembered['input'])->toMatchArray(['job_id' => $this->job, 'amount' => 100000])
-        ->and($remembered['result'])->toBe(ToolMemoryBlock::MARKER);
+        ->and($remembered['result'])->toBe(ToolMemoryBlock::MARKER_INPUT_ONLY.' '.sprintf(ToolOutcome::CARD_ID, $cardId));
 });

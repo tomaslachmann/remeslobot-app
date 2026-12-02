@@ -121,7 +121,7 @@ final readonly class ProposePersonMergeTool implements TurnTool
         $waiting = CommandCards::pending($subject, MergePersonsCommand::NAME, ['from_person_id' => $pair, 'into_person_id' => $pair])->first();
         if ($waiting !== null) {
             // Výsledek nese text té čekající karty, i když ji Bára poslala obráceně (#1696).
-            return CardInResult::waiting(new ToolOutcome(ProposeDecision::PENDING), $waiting);
+            return CardInResult::waiting((new ToolOutcome(ProposeDecision::PENDING))->waitingCard($waiting->id), $waiting);
         }
 
         return new Deferral($subject, (string) $this->command->text($input), new CommandCall(MergePersonsCommand::NAME, $input));

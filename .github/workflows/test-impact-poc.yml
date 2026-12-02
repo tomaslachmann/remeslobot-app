@@ -1,0 +1,220 @@
+# POC analýzy dopadu testů (zakladatel 2. 12. 2026): dvě varianty vedle sebe, nic z toho neběží na main.
+#  A) vlastní mapa: plný běh Integration po částech s pokrytím (PCOV) -> mapa soubor aplikace => testy jako artefakt
+#     -> druhý job ji stáhne přes gh a vybírá podle ní (přehrání posledních PR a ukázkový běh výběru).
+#  B) Pest 5 --tia: v jobu dočasný upgrade na Pest 5 a PHPUnit 13 (jen v CI, lock se necommituje), záznam
+#     `--tia --fresh` přes celou sadu (Integration sériově proti jednomu Postgresu: --tia se při --testsuite
+#     i při cestách k testům vypne) a běh `--tia --filtered` po simulované změně.
+name: POC analýzy dopadu
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/test-impact-poc.yml
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: test-impact-poc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  map-record:
+    name: "A: záznam mapy s pokrytím"
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      FILE_STORAGE_ROOT: /tmp/remeslobot-ci-files
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - &php
+        name: PHP 8.5 z balíčků (s PCOV)
+        run: |
+          sudo tee /etc/apt/apt.conf.d/99-ci-fast >/dev/null <<'APT'
+          Acquire::Languages "none";
+          Acquire::IndexTargets::deb::CNF::DefaultEnabled "false";
+          Acquire::Retries "3";
+          APT
+          for attempt in 1 2 3; do
+            sudo apt-get update && sudo apt-get install -y software-properties-common \
+              && sudo add-apt-repository -y ppa:ondrej/php \
+              && sudo apt-get install -y php8.5-cli php8.5-dev php8.5-curl php8.5-mbstring php8.5-xml \
+                php8.5-bcmath php8.5-intl php8.5-pgsql php8.5-zip php8.5-pcov && exit 0
+            sleep 20
+          done
+          exit 1
+      - &setup-php
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: pdo_pgsql, intl, zip, bcmath, pcntl
+          coverage: pcov
+          ini-values: upload_max_filesize=25M, post_max_size=26M, pcov.directory=${{ github.workspace }}/apps/api/app
+      - &typst
+        name: Typst a poppler-utils
+        working-directory: .
+        run: |
+          arg() { sed -n "s/^ARG $1=//p" apps/api/Dockerfile; }
+          version=$(arg TYPST_VERSION)
+          sum=$(arg TYPST_SHA256_AMD64)
+          curl -fsSL --retry 3 -o /tmp/typst.tar.xz "https://github.com/typst/typst/releases/download/v$version/typst-x86_64-unknown-linux-musl.tar.xz"
+          echo "$sum  /tmp/typst.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/typst.tar.xz -C /tmp
+          sudo install -m 0755 /tmp/typst-x86_64-unknown-linux-musl/typst /usr/local/bin/typst
+          command -v pdfinfo > /dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils; }
+      - run: composer install --no-interaction --no-progress --prefer-dist
+      - run: cp .env.example .env && php artisan key:generate
+      - &shards
+        name: Postgres pro části Integration
+        working-directory: .
+        env:
+          PGPASSWORD: remeslobot
+        run: |
+          for port in 5440 5441 5442 5443; do
+            docker run -d --name "integration-$port" -p "$port:5432" --tmpfs /var/lib/postgresql:size=2g \
+              -e POSTGRES_USER=remeslobot -e POSTGRES_PASSWORD=remeslobot -e POSTGRES_DB=remeslobot_test \
+              postgres:18 -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_wal_size=256MB
+          done
+          for port in 5440 5441 5442 5443; do
+            timeout 60 sh -c "until pg_isready -q -h 127.0.0.1 -p $port -U remeslobot; do sleep 1; done"
+            psql -h 127.0.0.1 -p "$port" -U remeslobot -d remeslobot_test -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f docker/postgres/roles.sql
+          done
+      - name: Celá sada Integration po částech s pokrytím (měření doby)
+        env:
+          DB_HOST: 127.0.0.1
+          SHARD_PORTS: 5440,5441,5442,5443
+          JUNIT_DIR: storage/junit
+          COVERAGE_DIR: ${{ github.workspace }}/apps/api/storage/coverage
+        run: |
+          mkdir -p storage/coverage storage/junit
+          start=$(date +%s)
+          status=0
+          php tests/ci/run-integration.php || status=$?
+          echo "::notice::Záznam s pokrytím: $(( ($(date +%s) - start) / 60 )) min, kód $status."
+          ls -la storage/coverage
+      - name: Mapa z pokrytí
+        run: |
+          start=$(date +%s)
+          php -d memory_limit=-1 tests/ci/coverage-map.php storage/coverage storage/coverage-map.json
+          echo "::notice::Stavba mapy: $(( $(date +%s) - start )) s."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: integration-coverage-map
+          path: apps/api/storage/coverage-map.json
+          retention-days: 7
+
+  map-use:
+    name: "A: stažení mapy a výběr"
+    needs: map-record
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      FILE_STORAGE_ROOT: /tmp/remeslobot-ci-files
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - *php
+      - *setup-php
+      - *typst
+      - run: composer install --no-interaction --no-progress --prefer-dist
+      - run: cp .env.example .env && php artisan key:generate
+      # Stažení tak, jak by ho dělal PR z běhu na main: artefakt podle jména přes gh (tady z běhu tohoto POC).
+      - name: Stažení mapy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          start=$(date +%s)
+          gh run download "${{ github.run_id }}" --repo "${{ github.repository }}" -n integration-coverage-map -D storage/map
+          echo "::notice::Stažení mapy: $(( $(date +%s) - start )) s, $(du -h storage/map/coverage-map.json | cut -f1)."
+      - name: Přehrání posledních PR, graf proti mapě
+        run: php tests/ci/poc/replay.php storage/map/coverage-map.json | tee storage/replay.txt
+      - *shards
+      - name: Ukázkový běh výběru podle mapy
+        env:
+          DB_HOST: 127.0.0.1
+          SHARD_PORTS: 5440,5441,5442,5443
+          JUNIT_DIR: storage/junit
+        run: |
+          mkdir -p storage/junit
+          for pr in 1703 1698; do
+            rm -f storage/junit/integration-*.xml
+            php tests/ci/poc/run-sample.php storage/map/coverage-map.json "$pr" || echo "::warning::Výběr PR #$pr skončil chybou."
+          done
+
+  pest5-tia:
+    name: "B: Pest 5 --tia"
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      FILE_STORAGE_ROOT: /tmp/remeslobot-ci-files
+      DB_HOST: 127.0.0.1
+    defaults:
+      run:
+        working-directory: apps/api
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: remeslobot
+          POSTGRES_PASSWORD: remeslobot
+          POSTGRES_DB: remeslobot_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U remeslobot"
+          --health-interval 2s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - *php
+      - *setup-php
+      - *typst
+      - run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Upgrade na Pest 5 a PHPUnit 13 (jen v CI)
+        run: |
+          composer require --dev --no-interaction --no-progress --with-all-dependencies \
+            pestphp/pest:^5.3 pestphp/pest-plugin-arch:^5.0 pestphp/pest-plugin-laravel:^5.0 phpunit/phpunit:^13.4
+          vendor/bin/pest --version
+      - run: cp .env.example .env && php artisan key:generate
+      - name: Role a práva
+        working-directory: .
+        env:
+          PGPASSWORD: remeslobot
+        run: psql -h 127.0.0.1 -U remeslobot -d remeslobot_test -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f docker/postgres/roles.sql
+      # TIA potřebuje větev a výchozí větev remote (checkout PR je v odpojené HEAD) a čistý strom: změněný
+      # composer.lock proti zaznamenanému commitu by graf při každém běhu zahodil, proto se upgrade commitne.
+      - name: Git pro TIA
+        run: |
+          git config user.email poc@example.invalid && git config user.name POC
+          git checkout -B poc-tia
+          git add composer.json composer.lock && git commit -q -m "POC: Pest 5"
+          git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+          git status --short
+      - name: Záznam --tia --fresh (celá sada, sériově)
+        run: |
+          start=$(date +%s)
+          status=0
+          vendor/bin/pest --tia --fresh --compact || status=$?
+          echo "::notice::Pest 5 záznam --tia: $(( ($(date +%s) - start) / 60 )) min, kód $status."
+          du -sh "$(vendor/bin/pest --baseline)" || true
+      - name: Běh --tia po změně jednoho nástroje a po změně režimu DPH
+        run: |
+          for file in app/Domain/Assistant/Tools/ReadReceipt/ReadReceiptTool.php app/Domain/Documents/VatModes/VatModes.php; do
+            php -r '$f = $argv[1]; $s = file_get_contents($f); $i = strrpos($s, "}"); file_put_contents($f, substr($s, 0, $i)."    public function pocTiaProbe(): int\n    {\n        return 1;\n    }\n}\n");' "$file"
+            git add "$file" && git commit -q -m "POC: změna $file"
+            start=$(date +%s)
+            status=0
+            vendor/bin/pest --tia --filtered --compact | tee /tmp/tia.txt || status=$?
+            echo "::notice::Pest 5 --tia po změně $file: $(( $(date +%s) - start )) s, kód $status, $(grep -E 'Tests:' /tmp/tia.txt | tail -1)."
+          done

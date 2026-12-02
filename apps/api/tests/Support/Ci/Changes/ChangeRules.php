@@ -13,12 +13,13 @@ use Tests\Support\Ci\Changes\ReferencedData\ReferencedDataChange;
 use Tests\Support\Ci\Changes\Routes\RouteChange;
 use Tests\Support\Ci\Changes\ServiceProvider\ServiceProviderChange;
 use Tests\Support\Ci\Changes\WholeSuite\WholeSuiteChange;
+use Tests\Support\Ci\CoverageMap;
 
 /** Pravidla výběru v pořadí: platí první, které soubor pokrývá; co žádné nepokryje, spustí celou sadu. */
 final class ChangeRules
 {
     /** @return list<ChangeRule> */
-    public static function all(): array
+    public static function all(?CoverageMap $coverage = null): array
     {
         return [
             new WholeSuiteChange,
@@ -26,7 +27,7 @@ final class ChangeRules
             new EvalsChange,
             new BlindFakeExceptionsChange,
             new ServiceProviderChange,
-            new PhpCodeChange,
+            new PhpCodeChange($coverage),
             new RouteChange,
             new MigrationChange,
             new KeyedFileChange,

@@ -13,7 +13,7 @@ use Tests\Support\Ci\Changes\ChangeRules;
  */
 final readonly class AffectedIntegrationTests
 {
-    public function __construct(private ImportGraph $graph) {}
+    public function __construct(private ImportGraph $graph, private ?CoverageMap $coverage = null) {}
 
     /**
      * @param  list<string>  $changed  cesty od kořene repa
@@ -24,7 +24,7 @@ final readonly class AffectedIntegrationTests
     {
         $seeds = [];
         foreach ($changed as $path) {
-            $rule = array_find(ChangeRules::all(), fn (ChangeRule $rule) => $rule->covers($path));
+            $rule = array_find(ChangeRules::all($this->coverage), fn (ChangeRule $rule) => $rule->covers($path));
             $found = $rule?->seeds($path, $lines[$path] ?? null, $this->graph);
             if ($found === null) {
                 return null;

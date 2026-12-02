@@ -9,6 +9,7 @@
 use Tests\Support\BoundedProcess;
 use Tests\Support\Ci\AffectedIntegrationTests;
 use Tests\Support\Ci\ChangedLines;
+use Tests\Support\Ci\CoverageMap;
 use Tests\Support\Ci\ImportGraph;
 use Tests\Support\Ci\IntegrationShards;
 
@@ -32,7 +33,10 @@ $selection = function () use ($root): ?array {
         return null;
     }
 
-    return (new AffectedIntegrationTests(ImportGraph::scan($root)))->for(array_values(array_filter(explode("\0", $names->getOutput()))), ChangedLines::of($lines->getOutput()));
+    // POC analýzy dopadu: mapa pokrytí z plného běhu, když ji job stáhl.
+    $map = getenv('COVERAGE_MAP') && is_file((string) getenv('COVERAGE_MAP')) ? CoverageMap::load((string) getenv('COVERAGE_MAP')) : null;
+
+    return (new AffectedIntegrationTests(ImportGraph::scan($root), $map))->for(array_values(array_filter(explode("\0", $names->getOutput()))), ChangedLines::of($lines->getOutput()));
 };
 
 $tests = $selection();

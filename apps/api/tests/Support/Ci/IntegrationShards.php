@@ -34,8 +34,10 @@ final readonly class IntegrationShards
         $processes = [];
         foreach ($parts as $index => $part) {
             $shard = $index + 1;
+            // POC analýzy dopadu: s `COVERAGE_DIR` každá část uloží pokrytí po testech ({@see CoverageMap}).
+            $coverage = getenv('COVERAGE_DIR') ? ['--coverage-php='.getenv('COVERAGE_DIR')."/integration-{$shard}.cov"] : [];
             $process = new BoundedProcess(
-                [PHP_BINARY, 'vendor/bin/pest', ...$part, '--compact', "--log-junit={$this->report($shard)}"],
+                [PHP_BINARY, 'vendor/bin/pest', ...$part, ...$coverage, '--compact', "--log-junit={$this->report($shard)}"],
                 null,
                 ['DB_PORT' => (string) $this->ports[$index]],
             );

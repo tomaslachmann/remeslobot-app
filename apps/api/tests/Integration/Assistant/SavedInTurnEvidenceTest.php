@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
@@ -9,6 +10,7 @@ use App\Domain\Company\Company;
 use Tests\Support\Assistant\AddressTurns;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -65,6 +67,22 @@ function saveAndAnswer(Company $company, string $room, string $address): FakeMod
     return $model;
 }
 
+/**
+ * Tah, ve kterém Bára potvrdí první místo z nabídky dřívějšího tahu a pošle odpověď, kterou kontrola pustí. Místo bere
+ * fake z bloku paměti nástrojů, kde je výsledek dřívějšího `save_job_address` (#1675).
+ */
+function confirmRememberedPlace(): FakeModel
+{
+    return FakeModel::swap([
+        function (Prompt $prompt): Reply {
+            preg_match('~\(place_id ([^)]+)\)~', ToolMemories::remembered($prompt, SaveJobAddressTool::NAME)['result'], $offered);
+
+            return Reply::withToolCall(SaveJobAddressTool::NAME, ['place_id' => $offered[1] ?? 'nevim'], id: 'call_confirm');
+        },
+        ReplyTurns::call('Adresa je ověřená.'), ReplyTurns::checkPasses(),
+    ]);
+}
+
 it('po uložení adresy dostane kontrola podklad s uloženou adresou a odpověď odejde', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = addressRoom($a);
@@ -83,11 +101,7 @@ it('samotné potvrzení místa dá podklad s ověřenou adresou bez prázdného 
     AddressTurns::offerKolin();
     saveAndAnswer($a, $room, AddressTurns::TEXT);
     Rooms::sms($a, AddressTurns::PHONE, 'Ta první.');
-    $model = FakeModel::swap([
-        Reply::withToolCall(SaveJobAddressTool::NAME, ['place_id' => 'place-kolin'], id: 'call_confirm'),
-        ReplyTurns::call('Adresa je ověřená.'), ReplyTurns::checkPasses(),
-    ]);
-    BlindFake::knows('place-kolin', 'nabídku z minulého tahu má Bára z paměti nástrojů (#1662); test hlídá podklad, ne paměť');
+    $model = confirmRememberedPlace();
 
     Turns::run($a, $room);
 
@@ -172,11 +186,7 @@ it('podklad nese jen uložení z tohoto tahu: nic z dřívějšího tahu, jiné 
     AddressTurns::offerKolin();
     saveAddressAndPhone($a, $room, AddressTurns::TEXT, AddressTurns::PHONE);
     Rooms::sms($a, AddressTurns::PHONE, 'Ta první.');
-    $model = FakeModel::swap([
-        Reply::withToolCall(SaveJobAddressTool::NAME, ['place_id' => 'place-kolin'], id: 'call_confirm'),
-        ReplyTurns::call('Adresa je ověřená.'), ReplyTurns::checkPasses(),
-    ]);
-    BlindFake::knows('place-kolin', 'nabídku z minulého tahu má Bára z paměti nástrojů (#1662); test hlídá podklad, ne paměť');
+    $model = confirmRememberedPlace();
 
     Turns::run($a, $room);
 

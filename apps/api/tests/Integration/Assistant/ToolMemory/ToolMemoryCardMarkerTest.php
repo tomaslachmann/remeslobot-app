@@ -108,7 +108,7 @@ it('další zpráva: paměť u volání, které založilo kartu, nese značku �
     });
 
     expect($remembered['input'])->toMatchArray(['kind' => 'free', 'scope' => 'company'])
-        ->and($remembered['result'])->toStartWith(ToolMemoryBlock::MARKER_INPUT_ONLY.' '.sprintf(ToolOutcome::CARD_ID, ($this->cards)()[0]['id']))
+        ->and($remembered['result'])->toBe(ToolMemoryBlock::MARKER_INPUT_ONLY.' '.sprintf(ToolOutcome::CARD_ID, ($this->cards)()[0]['id']))
         ->and($remembered['result'])->not->toContain('zavolej nástroj znovu')
         ->and(array_column(($this->cards)(), 'status'))->toBe(['pending']);
 });

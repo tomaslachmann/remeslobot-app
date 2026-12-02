@@ -24,6 +24,7 @@ use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\ToolMemory\RemembersToolResults;
 use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
+use App\Domain\Assistant\ToolMemory\ToolMemoryReach;
 use App\Domain\Assistant\Tools\JobsUnderReview;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
@@ -103,6 +104,11 @@ final readonly class CustomerMode implements RemembersToolResults
     public function toolMemorySince(AssistantTurn $turn): ?CarbonImmutable
     {
         return CustomerToolMemory::since($turn);
+    }
+
+    public function toolMemoryReach(AssistantTurn $turn): ToolMemoryReach
+    {
+        return CustomerToolMemory::reach($turn);
     }
 
     public function toolCallAdvice(): int

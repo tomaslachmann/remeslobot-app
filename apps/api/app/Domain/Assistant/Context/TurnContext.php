@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Context;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
@@ -18,6 +19,7 @@ use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Assistant\UnfinishedReply;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Profile\TradesmanProfile;
@@ -108,10 +110,12 @@ final readonly class TurnContext
     /**
      * Výsledky nástrojů jedné odpovědi modelu jako další zpráva rozhovoru; poslední výsledek nese
      * i připomínku rady režimu po {@see TurnMode::toolCallAdvice()} voláních a připomínku zápisu
-     * ({@see ToolCallTally::$notesBehind}). Zpráva s výsledky smí nést jen výsledky (tvar rozhovoru,
-     * {@see Prompt}), proto jsou v textu výsledku. Obnovený tah ji složí stejně: počet dávají kroky tahu.
+     * ({@see ToolCallTally::$notesBehind}) a větu, že se odpověď `$reply` useknula a nedopsané volání se neprovedlo
+     * ({@see UnfinishedReply::cutNotice()}, #1712). Zpráva s výsledky smí nést jen výsledky (tvar rozhovoru,
+     * {@see Prompt}), proto jsou v textu výsledku. Obnovený tah ji složí stejně: počet dávají kroky tahu, důvod
+     * zastavení záznam volání.
      */
-    public function toolResults(TurnMode $mode, ToolCallTally $tally, ToolResult ...$results): Message
+    public function toolResults(TurnMode $mode, ToolCallTally $tally, Reply $reply, ToolResult ...$results): Message
     {
         $last = array_pop($results) ?? throw new LogicException('Odpověď modelu bez výsledků nástrojů.');
         $advice = $mode->toolCallAdvice();
@@ -119,6 +123,7 @@ final readonly class TurnContext
         $notes = array_filter([
             $advice !== null && $tally->calls >= $advice ? $mode->toolCallReminder($tally->calls) : '',
             $tally->notesBehind === null ? '' : sprintf(self::NOTES_BEHIND, $tally->notesBehind),
+            UnfinishedReply::cutNotice($reply) ?? '',
         ], fn (string $note) => $note !== '');
         $content = $notes === [] ? $last->content : $last->content."\n\n".implode(' ', $notes);
 

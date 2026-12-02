@@ -6,16 +6,23 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\Internal\TurnLoop;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
+use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
+use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\UnfinishedReply;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\RecordTools;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Drawer\SummedRecordKind;
 
 /*
  * Tah nekončí tichem ani useknutou odpovědí (#1712): jádro čte důvod zastavení modelu ({@see UnfinishedReply}).
@@ -140,6 +147,47 @@ it('limit délky uprostřed volání nástroje: nástroj se neprovede a „zapí
         ->and(UnfinishedReply::CUT_REBUKE)->toContain('to volání se neprovedlo')
         ->and(unfinishedAnswers($scene))->toBe(['Zítra máš volno od deseti.'])
         ->and(Turns::steps($scene->company))->toBe(['model_reply', 'model_reply', 'gate_decision:execute', 'tool_result', 'model_reply']);
+});
+
+it('limit délky za úplným voláním: úplné volání se provede a model za jeho výsledkem dostane větu, že se zbytek neprovedl', function () {
+    $scene = Appointments::scene();
+    // Port nedopsané druhé volání zahodil; zbylo úplné volání a důvod max_tokens.
+    $cut = new Reply([new ToolCall('call_free', FreeTimeTool::NAME, '{"from":"2026-11-10","to":"2026-11-10"}')], StopReason::MaxTokens);
+    $model = TradesmanTurns::ask($scene, 'Kdy mám zítra a pozítří volno?', [$cut, Reply::withText('Zítra máš volno, pozítří jsem nečetla.')]);
+    $results = unfinishedLastSaid($model, 1)->content;
+
+    expect($model->remaining())->toBe(0)
+        ->and(TradesmanTurns::lastBlock($scene))->not->toBeNull()
+        ->and($results)->toHaveCount(1)
+        ->and($results[0])->toBeInstanceOf(ToolResult::class)
+        ->and($results[0]->content)->toEndWith(UnfinishedReply::CUT_NOTICE)
+        ->and(Turns::steps($scene->company))->toBe(['model_reply', 'gate_decision:execute', 'tool_result', 'model_reply']);
+});
+
+it('řádně ukončené volání větu o useknutí nenese', function () {
+    $scene = Appointments::scene();
+    $model = TradesmanTurns::ask($scene, 'Kdy mám zítra volno?', [Reply::withToolCall(FreeTimeTool::NAME, ['from' => '2026-11-10', 'to' => '2026-11-10']), Reply::withText('Zítra máš volno.')]);
+
+    expect(unfinishedLastSaid($model, 1)->content[0]->content)->not->toContain(UnfinishedReply::CUT_NOTICE);
+});
+
+it('useknutí a kontrola částek sdílí strop: po useknuté odpovědi a vymyšlené částce odejde věta bez částky', function () {
+    ['scene' => $scene] = RecordTools::scene();
+    SummedRecordKind::register(['Adam Novák' => 'payer-net', 'Bedřich Novák' => 'cash']);
+    app()->forgetInstance(TurnTools::class);
+    TradesmanTurns::install();
+    $model = TradesmanTurns::ask($scene, 'Kolik mi lidi dluží?', [
+        Reply::withToolCall(GetTotalTool::NAME, ['kind' => SummedRecordKind::NAME, 'measure' => SummedRecordKind::OWED], id: 'call_total'),
+        unfinishedCut('Lidi ti dluží 12'),
+        Reply::withText('Lidi ti dluží 12 400 Kč.'),
+        ReplyTurns::checkFinds('12 400 Kč'),
+        Reply::withText('Tohle už nikdo nečte.'),
+    ]);
+
+    expect($model->remaining())->toBe(1)
+        ->and(unfinishedAnswers($scene))->toBe(['Tu částku ti teď s jistotou neřeknu, zkus se zeptat jinak.'])
+        ->and(Turns::handoffs($scene->company))->toBe([])
+        ->and(Turns::all($scene->company)[0]->state)->toBe('done');
 });
 
 it('model odmítne odpovědět nebo dojde kontextové okno: rovnou předání, žádný další pokus a žádné ticho', function (StopReason $reason) {

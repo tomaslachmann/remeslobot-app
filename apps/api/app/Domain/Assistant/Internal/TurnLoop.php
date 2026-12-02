@@ -143,7 +143,7 @@ final readonly class TurnLoop
                 }
                 $steps = $this->journal->steps($turn);
                 $tally = $this->calls->tally($mode, $steps);
-                $prompt = $prompt->followedBy(Message::assistant($reply), $this->context->toolResults($mode, $tally, ...$results));
+                $prompt = $prompt->followedBy(Message::assistant($reply), $this->context->toolResults($mode, $tally, $reply, ...$results));
 
                 if (TurnRounds::reached($prompt)) {
                     $this->atLimit($turn, $subject, $inputs, $mode, $prompt, null);

@@ -154,6 +154,7 @@ final readonly class AnswerSearchTool implements Free, TurnTool
                 return $this->failed($run, $violation);
             }
 
+            // TODO(#1734): bez měřitelného druhu, `totals` a `get_total` jde věta s číslem bez kontroly.
             return $measured || $totals !== [] || $this->journal->steps($run->turn)->succeeded(GetTotalTool::NAME)
                 ? $this->checked($run, $sentence, $text->rendered(), $records, $totals)
                 : self::answer($text->rendered(), $records);

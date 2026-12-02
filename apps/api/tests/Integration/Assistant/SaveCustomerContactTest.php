@@ -14,6 +14,7 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -76,6 +77,9 @@ it('1: jméno a platný telefon se uloží k člověku místnosti jako neověře
     $room = storefrontRoom($a);
     $other = People::create($a, 'Jana Nováková', '+420602111222');
     $otherRoom = (string) Rooms::sms($a, '+420602111222', 'Dobrý den.')->roomId;
+    // Cizí místnost a člověka v argumentech test posílá schválně: kontakt jde k člověku místnosti tahu.
+    BlindFake::knows($otherRoom, 'schválně jiná místnost v argumentu: test hlídá, že kontakt jde k člověku místnosti tahu');
+    BlindFake::knows($other, 'schválně jiný člověk v argumentu: test hlídá, že zůstane nedotčený');
 
     $model = contactTurn($a, $room, ['name' => 'Karel Novák', 'phone' => '777 123 456', 'room_id' => $otherRoom, 'person_id' => $other]);
     $person = roomPersonRecord($a, $room);

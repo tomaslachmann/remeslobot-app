@@ -145,7 +145,7 @@ it('tah řemeslníka nevidí výsledek z rozhovoru se zákazníkem, ani zapsaný
         ->and(ToolMemories::replayed($model))->toBeFalse();
 });
 
-it('vrácené přiřazení: nic z doby přiřazení ani z doby před ním se nepřehraje, nové výsledky zase ano', function () {
+it('vrácené přiřazení: v cílové místnosti nic z doby přiřazení ani před ním, vrácená místnost má svou paměť zpátky (#1719)', function () {
     // Hodiny databáze (`app_clock()`, čas přiřazení a vrácení) a čas tahů jdou spolu: bez cestování v čase.
     DatabaseClock::reset();
     // Jana a Petr (bez čísla) si píšou každý ve své místnosti, Petrova se pak omylem přiřadí Janě (scéna #692).
@@ -179,7 +179,7 @@ it('vrácené přiřazení: nic z doby přiřazení ani z doby před ním se nep
 
     expect(ToolMemories::records($this->company))->toHaveCount(4)
         ->and(ToolMemories::replayed($jana))->toBeFalse()
-        ->and(ToolMemories::replayed($petr))->toBeFalse()
+        ->and(substr_count(ToolMemories::system($petr), '] list_open_jobs'))->toBe(1)
         ->and(ToolMemories::system($janaAgain))->toContain('PO_VRACENI')->not->toContain('TESNE_PRED')
         ->and(substr_count(ToolMemories::system($janaAgain), '] list_open_jobs'))->toBe(1);
 });

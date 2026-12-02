@@ -62,9 +62,9 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     public const int MAX_FINDINGS = 2;
 
     /**
-     * Strop všech neúspěšných volání: chyba kontraktu (zástupná místa, tvrzení bez opory, které tah nekončí, dvě předání)
-     * kontrolu nevolá a nic z ní neodejde, proto poslední pokus nespotřebuje a tah má o jedno volání víc (#854);
-     * víc ne, ať se tah nezacyklí ({@see ReplyAttempts}).
+     * Strop formálních neúspěchů (zástupná místa, tvrzení bez opory, které tah nekončí, rada k tvrzení, dvě předání), zvlášť
+     * od nálezů (#1716): kontrolu nevolají a nic z nich neodejde, tah se jimi ale nezacyklí ({@see ReplyAttempts}). Tah má
+     * nejvýš MAX_FINDINGS + MAX_FAILED_CALLS − 1 = 4 neúspěšná volání odpovědi a nejvýš 2 kontrolní volání.
      */
     public const int MAX_FAILED_CALLS = 3;
 

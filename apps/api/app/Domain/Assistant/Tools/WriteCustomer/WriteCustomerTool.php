@@ -40,7 +40,7 @@ use App\Support\Tenancy\CompanyContext;
  * pro zahajovanou zprávu ({@see InitiatedMessageCheck}). V téhle části text tvrzení nemá: smí jen to, co nic nového
  * neslibuje (doptání, připomenutí bez nového údaje), a odejde sám se stopou v deníku, bez karty a bez oznámení
  * (zakladatel 21. 11. 2026: „Odejde sama, stopa v deníku (Recommended)“). Slib nebo údaj bez opory neodejde nikdy
- * (zakladatel 7. 11. 2026 pro rozhovor): model dostane důvod a buď to vynechá, nebo se zeptá řemeslníka. Oporou jsou
+ * (zakladatel 7. 11. 2026 pro rozhovor): model dostane důvod a údaj si nejdřív přečte nástrojem znovu, když to jde (#1723), jinak ho vynechá, nebo se zeptá řemeslníka. Oporou jsou
  * i slova řemeslníka z karty, jejíž odpověď tah probudila (A3, `CueSource::checkFacts()`): co odpověděl na otázku
  * Hlídače, předá Bára zákazníkovi vlastními slovy bez další karty (zakladatel 21. 11. 2026: „Předá to sama (Recommended)“).
  *
@@ -72,8 +72,9 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     public const string NAME = 'write_customer';
 
     /**
-     * Kolik neúspěšných volání tah unese: nález a jeden další pokus (návrh §2.2). Tah po nich nekončí, proto je strop
-     * jeden pro nález, chybu kontraktu i odmítnutí pojistkou: další volání už ke kontrole nejde ({@see scope()}).
+     * Kolik neúspěšných volání jednoho druhu tah unese: nález a jeden další pokus (návrh §2.2), formální neúspěch (prázdný
+     * text, porušený kontrakt) zvlášť se stejným stropem (#1716). Odmítnutí pojistkou se počítá jako nález. Tah po nich
+     * nekončí: další volání už ke kontrole nejde ({@see scope()}).
      */
     public const int MAX_FAILED_CALLS = 2;
 
@@ -160,12 +161,13 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     /** Nález kontroly: s dalším pokusem dostane model `$retry`, bez něj důvod a tah jde dál (zeptá se řemeslníka). */
     public function finding(AssistantTurn $turn, string $retry, ?string $reason = null): ToolOutcome
     {
-        return $this->attempts()->failed($turn, $retry, $reason);
+        return $this->attempts()->found($turn, $retry, $reason);
     }
 
+    /** Formální neúspěch: pokus na nález nespotřebuje, má vlastní strop (#1716). */
     public function malformed(AssistantTurn $turn, string $retry, ?string $reason = null): ToolOutcome
     {
-        return $this->attempts()->failed($turn, $retry, $reason);
+        return $this->attempts()->malformed($turn, $retry, $reason);
     }
 
     /**

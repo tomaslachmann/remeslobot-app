@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Events\EventConsumers;
@@ -114,8 +115,13 @@ it('po přiřazení vidí Bára otázku, kterou už položila, a na stav se jen 
 
     $model = assignedRoomTurn($this, [assignedWaitingOn($this->asked->id), Reply::withText('Pořád čekám.'), ReplyTurns::forcedFails()]);
 
-    expect($model->prompts()[0]->system)->toContain($this->asked->id, 'Odvezeš starý kotel?')
-        ->not->toContain('Odvezu ho')
+    // Možnosti otázky kontext otázek nenese; v celém promptu jsou právě jednou, ve vstupu volání v paměti nástrojů,
+    // která jde za místností (#1719).
+    $system = $model->prompts()[0]->system;
+    expect($system)->toContain($this->asked->id, 'Odvezeš starý kotel?')
+        ->and(substr_count($system, 'Odvezu ho'))->toBe(1)
+        ->and(substr_count($system, ToolMemoryBlock::HEADER."\n"))->toBe(1)
+        ->and(substr($system, (int) strpos($system, ToolMemoryBlock::HEADER)))->toContain(AskTradesmanTool::NAME.' {"options":["Odvezu ho"')
         ->and(assignedFirstToolResult($model))->not->toContain('už nečeká')
         ->and(assignedRoomQuestions($this))->toHaveCount(1)
         ->and(assignedRoomQuestions($this)[0]->status)->toBe(ProposalStatus::Pending);

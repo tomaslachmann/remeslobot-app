@@ -20,6 +20,7 @@ final readonly class TurnFinish
         public ?FallbackReason $fallback = null,
         public ?string $retry = null,
         public bool $answer = false,
+        private FallbackReason $exhausted = FallbackReason::RetryLimit,
     ) {}
 
     public static function done(): self
@@ -32,10 +33,14 @@ final readonly class TurnFinish
         return new self(fallback: $reason);
     }
 
-    /** `$rebuke` dostane Bára jako další zprávu tahu: co v odpovědi neprošlo a jak ji napsat. */
-    public static function retry(string $rebuke): self
+    /**
+     * `$rebuke` dostane Bára jako další zprávu tahu: co v odpovědi neprošlo a jak ji napsat. `$exhausted` je záloha,
+     * když další pokus jádro nepustí ({@see withoutRetry()}): výchozí strop vrácených odpovědí, vlastní důvod má
+     * třeba odpověď, která neskončila řádně ({@see UnfinishedReply}, #1712).
+     */
+    public static function retry(string $rebuke, FallbackReason $exhausted = FallbackReason::RetryLimit): self
     {
-        return new self(retry: $rebuke);
+        return new self(retry: $rebuke, exhausted: $exhausted);
     }
 
     /**
@@ -51,11 +56,11 @@ final readonly class TurnFinish
     }
 
     /**
-     * Tentýž konec, když další pokus jádro nepustí: výtka skončí zálohou stropu vrácených odpovědí. Ostatní
+     * Tentýž konec, když další pokus jádro nepustí: výtka skončí zálohou, kterou nese ({@see retry()}). Ostatní
      * konce zůstanou; vynucená odpověď zálohu nese ({@see answer()}).
      */
     public function withoutRetry(): self
     {
-        return $this->retry !== null ? self::fallBack(FallbackReason::RetryLimit) : $this;
+        return $this->retry !== null ? self::fallBack($this->exhausted) : $this;
     }
 }

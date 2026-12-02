@@ -113,6 +113,11 @@ final readonly class ToolOutcome
          * Větu s id k textu pro model připojí jádro tahu ({@see announcingCard()}, #1714), nástroje text neskládají.
          */
         public ?string $waitingCardId = null,
+        /**
+         * Druh neúspěchu chyby, kterou počítají pokusy nástroje (`AnswerAttempts`, #1716); krok tahu ho uloží. Bez
+         * druhu se chyba počítá jako nález.
+         */
+        public ?AttemptFailure $failure = null,
     ) {}
 
     public static function error(string $text): self
@@ -164,6 +169,12 @@ final readonly class ToolOutcome
         return $this->waitingCardId === null ? $this : $this->saying($this->text.' '.sprintf(self::CARD_ID, $this->waitingCardId));
     }
 
+    /** Totéž s druhem neúspěchu `$kind` ({@see $failure}); výsledek bez chyby žádný druh nemá. */
+    public function failedAs(AttemptFailure $kind): self
+    {
+        return $this->isError ? $this->copy(failure: $kind) : $this;
+    }
+
     /** Totéž s textem pro model `$text`; odkazy zůstanou (režim doplní, co sám předal, #1171). */
     public function saying(string $text): self
     {
@@ -204,7 +215,7 @@ final readonly class ToolOutcome
      *
      * @param  list<RecordAddress>|null  $touched
      */
-    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null, ?string $proposalId = null, bool $keepsPendingNotice = true, bool $replaysInputOnly = false, ?string $waitingCardId = null): self
+    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null, ?string $proposalId = null, bool $keepsPendingNotice = true, bool $replaysInputOnly = false, ?string $waitingCardId = null, ?AttemptFailure $failure = null): self
     {
         return new self(
             text: $text ?? $this->text,
@@ -226,6 +237,7 @@ final readonly class ToolOutcome
             conversationNote: $this->conversationNote,
             replaysInputOnly: $replaysInputOnly || $this->replaysInputOnly,
             waitingCardId: $waitingCardId ?? $this->waitingCardId,
+            failure: $failure ?? $this->failure,
         );
     }
 }

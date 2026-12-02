@@ -6,6 +6,7 @@ use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Gate\GateVerdict;
+use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\NotesTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnFinish;
@@ -144,12 +145,14 @@ final readonly class TurnSteps
     }
 
     /**
-     * Kolik provedených volání nástroje `$toolName` skončilo v tahu chybou. Volání, ke kterému se nástroj
-     * nedostal (brána ho odmítla), pokus nespotřebuje; počítá se do rady ({@see countedCalls()}) a tah zastaví až pojistka kol (`TurnRounds`).
+     * Kolik provedených volání nástroje `$toolName` skončilo v tahu chybou, s `$kind` jen chybou toho druhu (#1716; krok
+     * bez druhu je nález, {@see AttemptFailure::of()}). Volání, ke kterému se nástroj nedostal (brána ho odmítla), pokus
+     * nespotřebuje; počítá se do rady ({@see countedCalls()}) a tah zastaví až pojistka kol (`TurnRounds`).
      */
-    public function failedCalls(string $toolName, GateDecisions $decisions): int
+    public function failedCalls(string $toolName, GateDecisions $decisions, ?AttemptFailure $kind = null): int
     {
         return count(array_filter($this->of(TurnStepKind::ToolResult), fn (TurnStepRecord $step) => $step->tool_name === $toolName && $step->is_error
+            && ($kind === null || AttemptFailure::of($step->failure) === $kind)
             && $decisions->get((string) $this->call(TurnStepKind::GateDecision, (int) $step->reply_seq, (int) $step->tool_index)?->gate_decision)->runsTool()));
     }
 

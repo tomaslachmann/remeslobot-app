@@ -33,6 +33,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $reached_tradesman
  * @property Recall|null $recalled
  * @property bool $is_error
+ * @property string|null $failure druh neúspěchu chyby, kterou počítají pokusy nástroje (`AttemptFailure`, #1716)
  * @property int|null $latency_ms
  * @property CarbonImmutable $created_at
  *

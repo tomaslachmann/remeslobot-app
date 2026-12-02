@@ -72,8 +72,9 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     public const string NAME = 'write_customer';
 
     /**
-     * Kolik neúspěšných volání tah unese: nález a jeden další pokus (návrh §2.2). Tah po nich nekončí, proto je strop
-     * jeden pro nález, chybu kontraktu i odmítnutí pojistkou: další volání už ke kontrole nejde ({@see scope()}).
+     * Kolik neúspěšných volání jednoho druhu tah unese: nález a jeden další pokus (návrh §2.2), formální neúspěch (prázdný
+     * text, porušený kontrakt) zvlášť se stejným stropem (#1716). Odmítnutí pojistkou se počítá jako nález. Tah po nich
+     * nekončí: další volání už ke kontrole nejde ({@see scope()}).
      */
     public const int MAX_FAILED_CALLS = 2;
 
@@ -160,12 +161,13 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     /** Nález kontroly: s dalším pokusem dostane model `$retry`, bez něj důvod a tah jde dál (zeptá se řemeslníka). */
     public function finding(AssistantTurn $turn, string $retry, ?string $reason = null): ToolOutcome
     {
-        return $this->attempts()->failed($turn, $retry, $reason);
+        return $this->attempts()->found($turn, $retry, $reason);
     }
 
+    /** Formální neúspěch: pokus na nález nespotřebuje, má vlastní strop (#1716). */
     public function malformed(AssistantTurn $turn, string $retry, ?string $reason = null): ToolOutcome
     {
-        return $this->attempts()->failed($turn, $retry, $reason);
+        return $this->attempts()->malformed($turn, $retry, $reason);
     }
 
     /**

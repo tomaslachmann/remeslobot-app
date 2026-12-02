@@ -1,14 +1,20 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\NoteFromCustomer\NoteFromCustomerTool;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\TurnFailed;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\FollowUpTurns;
@@ -25,7 +31,8 @@ use Tests\Support\Risk\GrantedAreas;
  * dostane text Báry se zástupnými místy, zvlášť tvrzení ověřená kódem s frázemi a zvlášť podklady od kódu.
  * Posuzuje jen, co Bára napsala sama; hodnoty za místy vidí kvůli rozporu se slovy řemeslníka. Co kontrola
  * posoudí, je tu fake (měří se proti skutečnému modelu); testy hlídají, co dostane a jak tah po nálezu nebo
- * po chybě kontraktu pokračuje. Volné časy jsou z kalendáře `Appointments`, „teď“ je pondělí 9. 11. 2026 10:00.
+ * po chybě kontraktu pokračuje. Formální neúspěch (chyba kontraktu, rada k tvrzení) a nález mají každý vlastní strop
+ * (#1716): formální 3, nálezy 2, takže tah má nejvýš 4 neúspěšná volání odpovědi a 2 kontrolní volání. Volné časy jsou z kalendáře `Appointments`, „teď“ je pondělí 9. 11. 2026 10:00.
  */
 
 uses(CleanDatabase::class);
@@ -44,6 +51,13 @@ beforeEach(function () {
 });
 
 afterEach(fn () => Turns::repairInserts());
+
+/** @return list<string|null> druh neúspěchu u výsledků `reply_customer` v pořadí tahu (#1716); `null` = bez chyby */
+function contractFailures(Appointments $scene): array
+{
+    return CompanyContext::run($scene->company->id, fn () => DB::table('assistant_turn_steps')->where('kind', 'tool_result')->where('tool_name', ReplyCustomerTool::NAME)
+        ->orderBy('created_at')->orderBy('seq')->pluck('failure')->all());
+}
 
 /** Tvrzení `slot` na první volný čas ze scénáře (úterý 10. 11. ve 12:00). */
 function contractSlot(Appointments $scene): array
@@ -167,23 +181,114 @@ it('tři chyby kontraktu tah ukončí: kontrola neběží, model se už nevolá,
         ->and(Turns::handoffs($scene->company))->toHaveCount(1);
 });
 
-it('nález po chybě kontraktu končí tah jako druhý nález: kroky důvod dřívější chyby neukládají', function () {
+it('formální chyba a pak platná odpověď: odejde', function () {
+    $scene = $this->scene;
+    $room = HoldTurns::room($scene);
+    GrantedAreas::install(false);
+    $model = FakeModel::swap([
+        ReplyTurns::call('V kolik se vám hodí?', [contractSlot($scene)]),
+        ReplyTurns::call('V kolik se vám hodí?', [], 'call_second'), ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($scene->company, $room);
+
+    expect(ReplyTurns::results($model)[0][0])->toContain('Tvrzení 1 není v textu použité')
+        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['V kolik se vám hodí?'])
+        ->and(contractFailures($scene))->toBe(['formal', null]);
+});
+
+it('formální chyba pokus na nález nespotřebuje: po ní a jednom nálezu platná odpověď odejde (dřív záložní věta, #1716)', function () {
     $scene = $this->scene;
     $room = HoldTurns::room($scene);
     GrantedAreas::install(false);
     $model = FakeModel::swap([
         ReplyTurns::call('V kolik se vám hodí?', [contractSlot($scene)]),
         ReplyTurns::call('Hodí se vám v úterý v 10?', [], 'call_second'), ReplyTurns::checkFinds('v úterý v 10'),
+        ReplyTurns::call('V kolik se vám hodí?', [], 'call_third'), ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($scene->company, $room);
+
+    expect(ReplyTurns::results($model)[1][0])->toContain('nemá oporu: „v úterý v 10“')
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(2)
+        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['V kolik se vám hodí?'])
+        ->and(Turns::handoffs($scene->company))->toBe([])
+        ->and(contractFailures($scene))->toBe(['formal', 'finding', null]);
+});
+
+it('rada k tvrzení je formální neúspěch: po radě a jednom nálezu platná odpověď odejde (#1716)', function () {
+    $scene = $this->scene;
+    $room = HoldTurns::room($scene);
+    GrantedAreas::install(true);
+    $model = FakeModel::swap([
+        ReplyTurns::call('Počítáme s vámi {claim:1}.', [['kind' => 'appointment', 'appointment_id' => 'nesmysl']]),
+        ReplyTurns::call('Hodí se vám v úterý v 10?', [], 'call_second'), ReplyTurns::checkFinds('v úterý v 10'),
+        ReplyTurns::call('Na který termín se ptáte?', [], 'call_third'), ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($scene->company, $room);
+
+    expect(ReplyTurns::results($model)[0][0])->toContain(AppointmentClaim::UNKNOWN)
+        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Na který termín se ptáte?'])
+        ->and(contractFailures($scene))->toBe(['formal', 'finding', null]);
+});
+
+it('dva nálezy kontroly: záloha jako dřív, model se už nevolá', function () {
+    $scene = $this->scene;
+    $room = HoldTurns::room($scene);
+    GrantedAreas::install(false);
+    $model = FakeModel::swap([
+        ReplyTurns::call('Hodí se vám v úterý v 10?'), ReplyTurns::checkFinds('v úterý v 10'),
+        ReplyTurns::call('Hodí se vám ve středu v 10?', [], 'call_second'), ReplyTurns::checkFinds('ve středu v 10'),
         Reply::withText('Tohle se už nezavolá.'),
     ]);
 
     Turns::run($scene->company, $room);
 
-    expect(ReplyTurns::results($model)[0][0])->toContain('Tvrzení 1 není v textu použité')
-        ->and($model->remaining())->toBe(1)
-        ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
+    expect($model->remaining())->toBe(1)
         ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(Turns::handoffs($scene->company))->toHaveCount(1);
+});
+
+it('horní mez tahu: nejvýš 4 neúspěšná volání odpovědi a 2 kontrolní volání, pak záloha a model se už nevolá (#1716)', function () {
+    $scene = $this->scene;
+    $room = HoldTurns::room($scene);
+    GrantedAreas::install(false);
+    $unused = fn (string $id) => ReplyTurns::call('V kolik se vám hodí?', [contractSlot($scene)], $id);
+    $model = FakeModel::swap([
+        $unused('call_first'), $unused('call_second'),
+        ReplyTurns::call('Hodí se vám v úterý v 10?', [], 'call_third'), ReplyTurns::checkFinds('v úterý v 10'),
+        ReplyTurns::call('Hodí se vám ve středu v 10?', [], 'call_fourth'), ReplyTurns::checkFinds('ve středu v 10'),
+        $unused('call_fifth'), Reply::withText('Tohle se už nezavolá.'),
+    ]);
+
+    Turns::run($scene->company, $room);
+
+    expect($model->remaining())->toBe(2)
+        ->and(count($model->prompts()))->toBe(6)
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(2)
+        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and(contractFailures($scene))->toBe(['formal', 'formal', 'finding', 'finding']);
+});
+
+it('obnovený tah po pádu počítá z uloženého druhu: formální chyba a nález se přehrají a platná odpověď odejde jako bez pádu (#1716)', function () {
+    $scene = $this->scene;
+    $room = HoldTurns::room($scene);
+    GrantedAreas::install(false);
+    $model = FakeModel::swap([
+        ReplyTurns::call('V kolik se vám hodí?', [contractSlot($scene)]),
+        ReplyTurns::call('Hodí se vám v úterý v 10?', [], 'call_second'), ReplyTurns::checkFinds('v úterý v 10'),
+        fn () => throw ModelFailed::because('Výpadek poskytovatele.'),
+    ]);
+
+    expect(fn () => Turns::run($scene->company, $room))->toThrow(TurnFailed::class);
+    $model->push(ReplyTurns::call('V kolik se vám hodí?', [], 'call_third'), ReplyTurns::checkPasses());
+    Turns::run($scene->company, $room);
+
+    expect(ReplyTurns::checkCalls($model))->toHaveCount(2)
+        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['V kolik se vám hodí?'])
+        ->and(Turns::handoffs($scene->company))->toBe([])
+        ->and(contractFailures($scene))->toBe(['formal', 'finding', null]);
 });
 
 it('otázka řemeslníkovi a poznámka z tahu jsou ve facts, ne mezi tvrzeními: otázka se zněním, událost jen jménem', function () {

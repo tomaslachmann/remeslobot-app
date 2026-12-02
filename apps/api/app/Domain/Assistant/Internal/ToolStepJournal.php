@@ -44,6 +44,7 @@ final readonly class ToolStepJournal
             'reached_tradesman' => $outcome->reachedTradesman,
             'recalled' => $recalled,
             'is_error' => $outcome->isError,
+            'failure' => $outcome->failure?->value,
             'latency_ms' => $latencyMs,
             'result_hash' => $resultHash,
         ]);

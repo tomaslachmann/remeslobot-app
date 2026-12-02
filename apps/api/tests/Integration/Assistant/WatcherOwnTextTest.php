@@ -64,6 +64,8 @@ use Tests\Support\Proposals;
  * | vlastní text bez tvrzení, kontrola nic nenašla | jedna zpráva s původem `assistant` a oblastí, kterou Bára označila, bez karty a oznámení, rozhodnutí `acted`; po odeslání oznámení AI a krok v deníku |
  * | kontrola najde slib bez opory, druhý pokus taky | nic neodejde, pokusy došly a tah pokračuje: otázka řemeslníkovi projde, třetí volání už ke kontrole nejde |
  * | nález a opravený druhý pokus | odejde jen opravená zpráva |
+ * | formální chyba (prázdný text), nález a opravený pokus | odejde: formální chyba pokus na nález nespotřebuje (#1716) |
+ * | dvě formální chyby | pokusy došly i bez nálezu, kontrola se nevolá |
  * | volání s tvrzeními nebo bez textu | odmítnuto (brána podle schématu, prázdný text nástroj), kontrola se nevolá |
  * | „mluvím jen já“ | odmítnuto bez kontroly, zákazníkovi nic |
  * | „mluvím jen já“ zapnuté až po zařazení | zpráva se stáhne (`silent_mode`) |
@@ -196,6 +198,33 @@ it('nález a opravený druhý pokus: odejde jen opravená zpráva', function () 
     expect(array_map(fn (RoomMessage $message) => $message->body, ownTextMessages($this->company, $this->customer['room'])))->toBe([OWN_TEXT])
         ->and(ownTextChecks($model))->toHaveCount(2)
         ->and(ownTextDecisions($this->company))->toBe([DecisionKind::Acted]);
+});
+
+it('formální chyba pokus na nález nespotřebuje: prázdný text, nález a opravená zpráva odejde (#1716)', function () {
+    $model = ownTextThought($this->company, $this->customer['room'], [
+        ownText('  ', 'call_a'),
+        ownText('Pošlete prosím fotky, pan Hájek přijede ve čtvrtek.', 'call_b'), ReplyTurns::checkFinds('pan Hájek přijede ve čtvrtek'),
+        ownText(OWN_TEXT, 'call_c'), ReplyTurns::checkPasses(),
+    ]);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(WriteCustomerTool::EMPTY)
+        ->and(ReplyTurns::results($model)[1][0])->toStartWith('Zpráva neodešla, tohle v ní nemá oporu')
+        ->and(array_map(fn (RoomMessage $message) => $message->body, ownTextMessages($this->company, $this->customer['room'])))->toBe([OWN_TEXT])
+        ->and(ownTextChecks($model))->toHaveCount(2);
+});
+
+it('formální chyby mají vlastní strop: po druhé pokusy došly, třetí volání ke kontrole nejde a tah pokračuje (#1716)', function () {
+    $model = ownTextThought($this->company, $this->customer['room'], [
+        ownText('  ', 'call_a'), ownText(' ', 'call_b'), ownText(OWN_TEXT, 'call_c'),
+        askTradesman(), Reply::withText('Zeptala jsem se.'),
+    ]);
+
+    $results = ReplyTurns::results($model);
+    expect($results[0][0])->toStartWith(WriteCustomerTool::EMPTY)
+        ->and($results[1][0])->toStartWith(WriteCustomerTool::NO_ATTEMPTS)
+        ->and($results[2][0])->toStartWith(WriteCustomerTool::NO_ATTEMPTS)
+        ->and(ownTextChecks($model))->toBe([])
+        ->and(Outbound::outgoing($this->company, $this->customer['room']))->toBe([]);
 });
 
 it('volání mimo kontrakt části A2 neodejde a kontrola se nevolá', function (array $input, string $refusal) {

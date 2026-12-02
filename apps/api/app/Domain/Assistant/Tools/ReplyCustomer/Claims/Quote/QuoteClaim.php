@@ -97,7 +97,6 @@ final readonly class QuoteClaim implements ConfirmUntilGranted, GuidesRetry, Sin
         return $total.($until === null ? '' : ' s platností do '.SpokenTime::date($until));
     }
 
-    // TODO(#1716): rada je neúspěšné volání (ReplyAttempts), po ní ukončí tah zálohou už první nález kontroly tvrzení.
     public function retryAdvice(array $claim, ScriptContent $script): string
     {
         return self::UNKNOWN;

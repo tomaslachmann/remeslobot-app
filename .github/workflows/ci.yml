@@ -6,8 +6,11 @@ on:
     types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main]
-  # Ruční běh (třeba ověření runnerů po změně infrastruktury).
+  # Ruční běh (třeba ověření runnerů po změně infrastruktury). Pouští celou sadu testů.
   workflow_dispatch:
+  # Celá sada testů (Unit, Feature, Integration) jednou za noc nad main; viz krok „Rozsah testů“.
+  schedule:
+    - cron: '0 2 * * *'
 
 # Nový push do PR zruší rozběhnutý starý běh téže větve (#1237). Běhy na main a ruční běhy se
 # nikdy neruší (revert červeného main potřebuje výsledek každého), proto mají vlastní skupinu
@@ -20,7 +23,9 @@ concurrency:
 # došly, self-hosted runnery RunsOn se vypínají). U soukromého repa se účtují minuty Actions a job
 # api tu trvá kolem hodiny. Proto na PR běží jen se štítkem `run-api-tests` (rozhodnutí zakladatele
 # 2. 12. 2026: „api testy až před sloučením“); štítek přidává slučovací fronta těsně před sloučením.
-# Na main běží api po každém sloučení jako dřív.
+# Rozhodnutí zakladatele 2. 12. 2026 („testy jen změny chování a změn kódu, ne vše nonstop“): na PR
+# a po sloučení do main pouští job api jen testové soubory, které změna přidala nebo upravila. Celá
+# sada běží jednou za noc (schedule) a při ručním běhu.
 jobs:
   changes:
     if: github.event_name == 'pull_request'
@@ -248,11 +253,46 @@ jobs:
           exit "$status"
       - if: ${{ !cancelled() }}
         run: php artisan config:clear --ansi
-      # Unit a Feature vždy celé a paralelně (#188). Arch běží zvlášť níž: paratest worker v něm
-      # dvakrát spadl bez spadlého testu (běhy 46071061024 a 46267350359, „Premature end of PHP process“).
+      # Rozsah „changed“ (PR a push do main): seznam testových souborů, které změna přidala nebo
+      # upravila, pro kroky níž. Rozsah „full“ (noční a ruční běh): celá sada. Když krok selže nebo se
+      # přeskočí, TEST_SCOPE chybí a kroky níž pustí víc, ne míň.
+      - name: Rozsah testů
+        if: ${{ !cancelled() }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) base=$BASE_SHA; head=$HEAD_SHA ;;
+            push) base=$(git rev-parse HEAD~1 2>/dev/null || true); head=$(git rev-parse HEAD) ;;
+            *) base=; head= ;;
+          esac
+          if [ -z "$base" ] || [ -z "$head" ]; then
+            echo "Celá sada."
+            echo 'TEST_SCOPE=full' >> "$GITHUB_ENV"
+            exit 0
+          fi
+          git diff --no-renames --relative --name-only --diff-filter=AM "$base...$head" -- tests > /tmp/changed-paths.txt
+          grep 'Test\.php$' /tmp/changed-paths.txt > /tmp/changed-tests.txt || true
+          echo "Změněné testové soubory:"
+          cat /tmp/changed-tests.txt
+          echo 'TEST_SCOPE=changed' >> "$GITHUB_ENV"
+      # Unit a Feature paralelně (#188): v rozsahu „changed“ jen změněné soubory, jinak celé. Arch
+      # běží zvlášť níž: paratest worker v něm dvakrát spadl bez spadlého testu (běhy 46071061024
+      # a 46267350359, „Premature end of PHP process“).
       - name: Unit, Feature
         if: ${{ !cancelled() }}
-        run: vendor/bin/pest --parallel --exclude-testsuite=Integration,Arch --log-junit=storage/junit/fast.xml
+        run: |
+          if [ "${TEST_SCOPE:-}" != changed ]; then
+            vendor/bin/pest --parallel --exclude-testsuite=Integration,Arch --log-junit=storage/junit/fast.xml
+            exit 0
+          fi
+          mapfile -t files < <(grep -E '^tests/(Unit|Feature)/' /tmp/changed-tests.txt || true)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "Žádný změněný test Unit ani Feature."
+            exit 0
+          fi
+          vendor/bin/pest "${files[@]}" --log-junit=storage/junit/fast.xml
         env:
           DB_HOST: 127.0.0.1
       # Arch ve vlastním procesu bez --parallel: nekumuluje paměť po jiných testech workeru. Limit je 2G
@@ -291,7 +331,7 @@ jobs:
             timeout 60 sh -c "until pg_isready -q -h 127.0.0.1 -p $port -U remeslobot; do sleep 1; done"
             psql -h 127.0.0.1 -p "$port" -U remeslobot -d remeslobot_test -v ON_ERROR_STOP=1 -v owner=remeslobot -v app_password=remeslobot_app -v retention_password=remeslobot_retention -f docker/postgres/roles.sql
           done
-      # Na PR jen testy dotčené změnou, na main vždy celá sada (#834).
+      # V rozsahu „changed“ jen změněné testové soubory Integration, jinak celá sada (viz „Rozsah testů“).
       - name: Integration po částech
         if: ${{ !cancelled() }}
         run: php tests/ci/run-integration.php
@@ -299,6 +339,7 @@ jobs:
           DB_HOST: 127.0.0.1
           SHARD_PORTS: 5440,5441,5442,5443
           JUNIT_DIR: storage/junit
+          CHANGED_TESTS_FILE: /tmp/changed-tests.txt
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           # Čtyři části sady běží souběžně na dvou jádrech: limity QueueLatencyTest (měřené „bez

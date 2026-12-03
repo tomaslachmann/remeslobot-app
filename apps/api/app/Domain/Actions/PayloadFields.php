@@ -62,14 +62,14 @@ final class PayloadFields
     }
 
     /**
-     * Seznam různých neprázdných textů.
+     * Seznam neprázdných textů, ve výchozím stavu různých; `$distinct = false` připouští opakování (řádky přehledu).
      *
      * @param  array<string, mixed>  $data
      * @return list<string>
      *
      * @throws Rejection
      */
-    public static function texts(array $data, string $field, string $code): array
+    public static function texts(array $data, string $field, string $code, bool $distinct = true): array
     {
         $value = $data[$field] ?? null;
 
@@ -79,7 +79,7 @@ final class PayloadFields
 
         $texts = array_map(fn (mixed $item) => self::text([$field => $item], $field, $code), $value);
 
-        return count(array_unique($texts)) === count($texts) ? $texts : throw new Rejection($code, "Pole {$field} se opakuje.");
+        return ! $distinct || count(array_unique($texts)) === count($texts) ? $texts : throw new Rejection($code, "Pole {$field} se opakuje.");
     }
 
     /**

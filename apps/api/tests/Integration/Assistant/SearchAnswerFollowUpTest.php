@@ -49,7 +49,7 @@ uses(CleanDatabase::class);
 afterEach(fn () => Turns::repairInserts());
 
 /** Scéna se sčítaným druhem a první hledání, jehož věta nese číslo a jde do historie celá (bez záznamu s mírou, bez get_total). */
-function followUpScene(TestCase $test): Appointments
+function searchFollowUpScene(TestCase $test): Appointments
 {
     ['scene' => $scene] = DrawerTotals::scene();
     TimeTravel::to($test, '2026-11-09 10:00');
@@ -62,7 +62,7 @@ function followUpScene(TestCase $test): Appointments
 }
 
 it('doplňující otázka se starou částkou bez nového čtení: věta neodejde, nález vede k {total:n}, po get_total odejde aktuální částka', function () {
-    $scene = followUpScene($this);
+    $scene = searchFollowUpScene($this);
     $id = DrawerSearches::ask($scene, 'A pořád tolik?');
     $adam = DrawerTotals::personId($scene, 'Adam Novák');
     DrawerTotals::known('člověk z přípravy testu: Bára by ho měla z hledání, test ten krok vynechává', $adam);
@@ -91,7 +91,7 @@ it('doplňující otázka se starou částkou bez nového čtení: věta neodejd
 });
 
 it('doplňující otázka s částkou z get_total tohoto tahu odejde přes {total:n}; podklady kontroly jsou jako u prvního hledání a navíc follow_up', function () {
-    $scene = followUpScene($this);
+    $scene = searchFollowUpScene($this);
     $id = DrawerSearches::ask($scene, 'A kolik teď?');
     $adam = DrawerTotals::personId($scene, 'Adam Novák');
     DrawerTotals::known('člověk z přípravy testu: get_total záznamy nevrací, Bára by ho měla z hledání', $adam);
@@ -109,7 +109,7 @@ it('doplňující otázka s částkou z get_total tohoto tahu odejde přes {tota
 });
 
 it('doplňující otázka zodpovězená závěrečným textem se starou částkou: text se neuloží, jde Báře zpět a odpověď přes answer_search projde kontrolou', function () {
-    $scene = followUpScene($this);
+    $scene = searchFollowUpScene($this);
     $id = DrawerSearches::ask($scene, 'A pořád tolik?');
     $adam = DrawerTotals::personId($scene, 'Adam Novák');
     DrawerTotals::known('člověk z přípravy testu: Bára by ho měla z hledání, test ten krok vynechává', $adam);
@@ -133,7 +133,7 @@ it('doplňující otázka zodpovězená závěrečným textem se starou částko
 });
 
 it('doplňující otázka: stav se starou částkou před nástrojem se nezapíše', function () {
-    $scene = followUpScene($this);
+    $scene = searchFollowUpScene($this);
     $id = DrawerSearches::ask($scene, 'A pořád tolik?');
     $adam = DrawerTotals::personId($scene, 'Adam Novák');
     DrawerTotals::known('člověk z přípravy testu: Bára by ho měla z hledání, test ten krok vynechává', $adam);
@@ -170,7 +170,7 @@ it('věta bez čísla u prvního hledání jde jako dnes bez kontroly', function
 });
 
 it('doplňující otázka bez čísla: kontrola běží jedním voláním navíc a věta odejde', function () {
-    $scene = followUpScene($this);
+    $scene = searchFollowUpScene($this);
     $id = DrawerSearches::ask($scene, 'A kdo to je?');
     $adam = DrawerTotals::personId($scene, 'Adam Novák');
     DrawerTotals::known('člověk z přípravy testu: Bára by ho měla z hledání, test ten krok vynechává', $adam);

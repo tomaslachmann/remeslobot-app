@@ -10,6 +10,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\StructuredTurns;
 use App\Domain\Assistant\TurnAbandoned;
+use App\Domain\Conversation\Stream\TextRetracted;
 use App\Support\Tenancy\CompanyContext;
 use Closure;
 use LogicException;
@@ -55,5 +56,19 @@ final readonly class TurnAsk
         }
 
         return [$reply, $this->journal->recordReply($turn, $reply->callId ?? throw new LogicException('Odpověď tahu nemá záznam volání.'), $arrivedIds)];
+    }
+
+    /**
+     * Jádro vrátilo odpověď modelu a její text už odtekl proudem: režim, který streamuje, ho nechá stáhnout
+     * ({@see TextRetracted}, #1727). Jediné místo, kudy vrácená odpověď události stažení spouští, ať je důvod
+     * vrácení jakýkoli.
+     */
+    public function retract(AssistantTurn $turn): void
+    {
+        $stream = $this->modes->of($turn->mode)->stream($turn);
+
+        if ($stream !== null) {
+            $stream(new TextRetracted);
+        }
     }
 }

@@ -10,6 +10,14 @@ import type { ModelEvent } from './events.ts';
  */
 export type ConversationTurnEvent = Extract<ModelEvent, { type: 'text_delta' | 'done' | 'error' }> | { type: 'thinking_delta'; text: string };
 
+/**
+ * Jádro tahu vrátilo modelu odpověď, jejíž text už odtekl jako `text_delta`: aplikace ho má smazat (#1727). Je to
+ * událost tahu (`turn_event`) jako ostatní; do `ConversationTurnEvent` ji zařadí mobil s obsluhou, aby jeho
+ * typově úplná tabulka obsluh nepadla dřív, než ji obslouží (stará aplikace druh přeskočí).
+ * TODO(#1727): sloučit do `ConversationTurnEvent` s obsluhou v mobilu.
+ */
+export type ConversationTextRetracted = { type: 'text_retracted' };
+
 export type ConversationStreamMessage =
   // Průběh odpovědi parťáka v tahu; celá odpověď pak přijde jako záznam rozhovoru.
   | { type: 'turn_event'; turn_id: string; event: ConversationTurnEvent }

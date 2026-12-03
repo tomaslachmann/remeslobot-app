@@ -8,6 +8,8 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnStepRecord;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Types\DecisionCardType;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Tenancy\CompanyContext;
 use Throwable;
 
@@ -16,7 +18,7 @@ use Throwable;
  * (třeba náklad bez bloku v rozhovoru). Skládá je kód ze záznamů kroků tahu, ne model:
  *
  * - `done_writes`: jedna věta na úspěšný zápis, kterou dodá modul nástroje ({@see WriteSummary}); čtení se nevypisují;
- * - `waiting_cards`: id karet, které tah založil a které pořád čekají na rozhodnutí; předání na ně odkáže a nezdvojí je.
+ * - `waiting_cards`: id karet k rozhodnutí ({@see DecisionCardType}, ne oznámení), které tah založil a které pořád čekají; předání na ně odkáže a nezdvojí je.
  *
  * Prázdné pole se do karty nepíše, takže karta tahu, který nic neudělal, je jako dřív. Deník je stopa, ne podmínka předání:
  * když se čtení nepovede, zaloguje se a předání vznikne bez přehledu.
@@ -27,7 +29,7 @@ final readonly class DoneWrites
 
     public const string CARDS = 'waiting_cards';
 
-    public function __construct(private TurnJournal $journal, private WriteSummaries $summaries, private Actions $actions) {}
+    public function __construct(private TurnJournal $journal, private WriteSummaries $summaries, private Actions $actions, private ProposalTypes $types) {}
 
     /**
      * Neprázdná pole karty pro tah `$turn`.
@@ -57,7 +59,7 @@ final readonly class DoneWrites
         $sentences = [];
         foreach ($results as $step) {
             $invocationId = $step->action_invocation_id;
-            if ($step->proposal_id !== null || $invocationId === null) {
+            if ($invocationId === null) {
                 continue;
             }
             $module = $this->summaries->find((string) $step->tool_name);
@@ -81,12 +83,13 @@ final readonly class DoneWrites
     private function cards(AssistantTurn $turn, array $results): array
     {
         $ids = array_values(array_unique(array_filter(array_map(fn (TurnStepRecord $step): ?string => $step->proposal_id, $results))));
+        $decisions = array_map(fn ($type): string => $type->name(), array_filter($this->types->all(), fn ($type): bool => $type instanceof DecisionCardType));
 
         if ($ids === []) {
             return [];
         }
         /** @var list<string> $waiting */
-        $waiting = CompanyContext::run($turn->companyId, fn () => Proposal::query()->whereIn('id', $ids)->whereNull('outcome')->orderBy('created_at')->orderBy('id')->pluck('id')->values()->all());
+        $waiting = CompanyContext::run($turn->companyId, fn () => Proposal::query()->whereIn('id', $ids)->whereIn('type', $decisions)->whereNull('outcome')->orderBy('created_at')->orderBy('id')->pluck('id')->values()->all());
 
         return $waiting;
     }

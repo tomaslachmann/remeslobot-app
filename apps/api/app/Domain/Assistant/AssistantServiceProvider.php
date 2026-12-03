@@ -52,7 +52,14 @@ use App\Domain\Assistant\Gate\Source\SourceStep;
 use App\Domain\Assistant\Gate\Table\GateTable;
 use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
+use App\Domain\Assistant\Handoff\DoneWrites\CancelCost\CancelCostSummary;
+use App\Domain\Assistant\Handoff\DoneWrites\ClarifyCost\ClarifyCostSummary;
+use App\Domain\Assistant\Handoff\DoneWrites\ForgetMemory\ForgetMemorySummary;
 use App\Domain\Assistant\Handoff\DoneWrites\RecordCost\RecordCostSummary;
+use App\Domain\Assistant\Handoff\DoneWrites\RecordPayment\RecordPaymentSummary;
+use App\Domain\Assistant\Handoff\DoneWrites\Remember\RememberSummary;
+use App\Domain\Assistant\Handoff\DoneWrites\SaveCustomerContact\SaveCustomerContactSummary;
+use App\Domain\Assistant\Handoff\DoneWrites\SaveJobAddress\SaveJobAddressSummary;
 use App\Domain\Assistant\Handoff\DoneWrites\WriteSummaries;
 use App\Domain\Assistant\Handoff\DoneWrites\WriteSummary;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
@@ -200,7 +207,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([CustomerReplyCheck::class, SearchAnswerCheck::class, ConversationAnswerCheck::class, DictatedMessageCheck::class, InitiatedMessageCheck::class], self::CHECK_KINDS);
         $this->app->tag([CustomerReplyChannel::class, WatcherMessageChannel::class, SearchAnswerChannel::class, DictatedChannel::class, TradesmanAnswerChannel::class], self::OUTGOING_CHANNELS);
         $this->app->tag([BusyTimeStep::class, AbsenceStep::class, CancelEntryStep::class], self::DIRECT_WRITE_STEPS);
-        $this->app->tag([RecordCostSummary::class], self::WRITE_SUMMARIES);
+        $this->app->tag([RecordCostSummary::class, CancelCostSummary::class, ClarifyCostSummary::class, ForgetMemorySummary::class, RememberSummary::class, RecordPaymentSummary::class, SaveCustomerContactSummary::class, SaveJobAddressSummary::class], self::WRITE_SUMMARIES);
         $this->app->tag([ModeAllowlistStep::class, SourceStep::class, ToolInputStep::class, CharsetStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class, SilentCustomerStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([

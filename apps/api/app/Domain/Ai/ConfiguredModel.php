@@ -30,6 +30,15 @@ final readonly class ConfiguredModel
         return $this->configuredId() ?? Config::string('ai.model');
     }
 
+    /**
+     * Čím jde model úlohy změnit, pro chybové hlášení: vlastní proměnná (`AI_CUSTOMER_MODEL`), nebo
+     * bez ní `AI_MODEL` a vlastní proměnná jako druhá možnost.
+     */
+    public function modelVariables(): string
+    {
+        return $this->configuredId() !== null ? "{$this->env}_MODEL" : "AI_MODEL nebo {$this->env}_MODEL";
+    }
+
     /** @throws InvalidArgumentException neznámé přemýšlení v konfiguraci */
     public function thinking(): ?Thinking
     {

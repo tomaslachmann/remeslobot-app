@@ -2,9 +2,11 @@
 
 namespace App\Domain\Assistant\Modes;
 
+use App\Domain\Ai\ConfiguredModel;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\Models;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
@@ -33,7 +35,7 @@ final class TurnModes extends NamedRegistry
     /**
      * @param  iterable<mixed>  $modes
      */
-    public function __construct(iterable $modes, Channels $channels)
+    public function __construct(iterable $modes, Channels $channels, private readonly Models $models)
     {
         parent::__construct($modes);
 
@@ -53,32 +55,42 @@ final class TurnModes extends NamedRegistry
     }
 
     /**
-     * Umí model z konfigurace přemýšlení a úsilí každého režimu (návrh §1.7)? Kombinaci, kterou
-     * neumí, odmítne start aplikace, ne až každý tah (#345): s `AI_MODEL=claude-sonnet-5-5`
-     * a režimem bez přemýšlení by jinak každý tah tiše skončil zálohou.
+     * Umí model každého režimu jeho přemýšlení a úsilí (návrh §1.7)? Kombinaci, kterou neumí, odmítne
+     * start aplikace, ne až každý tah (#345): s `AI_MODEL=claude-sonnet-5-5` a režimem bez přemýšlení
+     * by jinak každý tah tiše skončil zálohou. Každý režim se ověřuje proti svému modelu ({@see modelOf()}).
      *
-     * Napřed ověří samotnou konfiguraci: adaptivní přemýšlení s výchozím úsilím umí každý model,
-     * takže když selže i to, je chyba v konfiguraci (ovladač, `AI_EFFORT`), ne v režimu.
+     * Napřed ověří samotnou konfiguraci výchozího modelu: adaptivní přemýšlení s výchozím úsilím umí
+     * každý model, takže když selže i to, je chyba v konfiguraci (ovladač, `AI_EFFORT`), ne v režimu.
      *
-     * @throws UnsupportedModeSettings konfigurace nebo režim, jehož nastavení model neumí
+     * @throws UnsupportedModeSettings konfigurace nebo režim, jehož nastavení jeho model neumí
      */
-    public function assertSupportedBy(Model $model): void
+    public function assertSupported(): void
     {
         try {
-            $model->assertSupports(Thinking::Adaptive);
+            $this->models->named(null)->assertSupports(Thinking::Adaptive);
         } catch (ModelFailed $e) {
             throw UnsupportedModeSettings::ofConfiguration($e);
         }
 
         foreach ($this->all() as $mode) {
-            $this->assertModeSupportedBy($mode->mode(), $model);
+            $this->assertModeSupported($mode->mode());
         }
     }
 
     /** @throws UnsupportedModeSettings */
-    public function assertModeSupportedBy(AssistantMode $mode, Model $model): void
+    public function assertModeSupported(AssistantMode $mode): void
     {
-        UnsupportedModeSettings::assertMode($model, $mode->value, $this->thinkingOf($mode), $this->effortOf($mode));
+        $configured = $this->configured($mode);
+        UnsupportedModeSettings::assertMode($configured->port(), $mode->value, $this->thinkingOf($mode), $this->effortOf($mode), $configured->modelVariables());
+    }
+
+    /**
+     * Port modelu, na kterém běží tah v režimu: vlastní model režimu z `ai.modes.<režim>.model`
+     * (`AI_<REŽIM>_MODEL`), bez něj `ai.model`. Volání stranou jdou na výchozí model, ne sem.
+     */
+    public function modelOf(AssistantMode $mode): Model
+    {
+        return $this->configured($mode)->port();
     }
 
     /**
@@ -136,6 +148,11 @@ final class TurnModes extends NamedRegistry
     public function forSource(string $channel): ?TurnMode
     {
         return $this->bySource[$channel] ?? null;
+    }
+
+    private function configured(AssistantMode $mode): ConfiguredModel
+    {
+        return $this->models->configured("ai.modes.{$mode->value}", 'AI_'.strtoupper($mode->value));
     }
 
     protected function kind(): string

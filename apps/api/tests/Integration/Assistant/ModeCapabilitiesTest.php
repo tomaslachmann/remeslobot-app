@@ -132,6 +132,22 @@ it('režim bez přemýšlení s modelem, který přemýšlení vypnout neumí, o
         ->and($output)->toContain('Režim tradesman: Model `claude-sonnet-5-5` neumí přemýšlení `off`.');
 });
 
+it('s výchozím modelem, který režim neumí, radí AI_MODEL i vlastní model režimu', function () {
+    [, $output] = startWithModel('claude-sonnet-5-5');
+
+    expect($output)->toContain('Změňte AI_MODEL nebo AI_TRADESMAN_MODEL nebo AI_EFFORT');
+});
+
+it('vlastní model režimu se ověřuje proti přemýšlení toho režimu, ne výchozího modelu', function () {
+    // Zákazník přemýšlí (adaptive): Sonnet to umí, ostatní režimy zůstanou na Haiku s přemýšlením `off`.
+    expect(startWith(modelEnv('claude-haiku-5-5', env: ['AI_CUSTOMER_MODEL' => 'claude-sonnet-5-5'])))->toBe([true, 'nastartováno']);
+
+    [$started, $output] = startWith(modelEnv('claude-haiku-5-5', env: ['AI_TRADESMAN_MODEL' => 'claude-sonnet-5-5']));
+
+    expect($started)->toBeFalse()
+        ->and($output)->toContain('Režim tradesman: Model `claude-sonnet-5-5` neumí přemýšlení `off`. Změňte AI_TRADESMAN_MODEL nebo AI_EFFORT');
+});
+
 it('nastavení věty o změnách, které její model neumí, odmítne start aplikace', function () {
     [$started, $output] = startWith(modelEnv('claude-haiku-5-5', env: ['AI_CHANGE_SENTENCE_MODEL' => 'claude-sonnet-5-5', 'AI_CHANGE_SENTENCE_THINKING' => 'off']));
 

@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant;
 
-use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\StartupCheck;
 use App\Domain\Assistant\Modes\TurnModes;
@@ -28,7 +27,7 @@ final class StartupChecks
         if (MaintenanceCommands::running($app)) {
             return;
         }
-        $app->make(TurnModes::class)->assertSupportedBy($app->make(Model::class));
+        $app->make(TurnModes::class)->assertSupported();
         foreach ($app->tagged(StartupCheck::TAG) as $task) {
             if (! $task instanceof StartupCheck) {
                 throw new \LogicException('Pod StartupCheck::TAG smí být jen StartupCheck.');

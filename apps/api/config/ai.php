@@ -17,6 +17,18 @@ return [
     // ID modelu u poskytovatele, který je zvolený ovladačem.
     'model' => env('AI_MODEL', 'claude-haiku-5-5'),
 
+    // Vlastní model tahu v režimu (zakladatel 3. 12. 2026: „prepni na sonnet“ pro zákazníka): ID modelu
+    // u zvoleného ovladače, prázdné = `ai.model`. Proměnná je `AI_<REŽIM>_MODEL`; přemýšlení a úsilí
+    // dál určuje režim a kombinaci, kterou model režimu neumí, odmítne start aplikace. Volání stranou
+    // (kontrola tvrzení) zůstávají na `ai.model`.
+    'modes' => [
+        'tradesman' => ['model' => env('AI_TRADESMAN_MODEL') ?: null],
+        'customer' => ['model' => env('AI_CUSTOMER_MODEL') ?: null],
+        'watcher' => ['model' => env('AI_WATCHER_MODEL') ?: null],
+        'dictation' => ['model' => env('AI_DICTATION_MODEL') ?: null],
+        'drawer_search' => ['model' => env('AI_DRAWER_SEARCH_MODEL') ?: null],
+    ],
+
     // Výchozí strop výstupních tokenů jednoho volání.
     // Haiku 5.5 přemýšlí ve výchozím stavu a přemýšlení se počítá do limitu.
     'max_tokens' => (int) env('AI_MAX_TOKENS', 8192),

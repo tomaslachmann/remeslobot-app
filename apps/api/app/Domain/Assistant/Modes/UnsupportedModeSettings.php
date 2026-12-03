@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Modes;
 
+use App\Domain\Ai\ConfiguredModel;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
@@ -17,13 +18,17 @@ use Throwable;
  */
 final class UnsupportedModeSettings extends LogicException
 {
-    /** @throws self */
-    public static function assertMode(Model $model, string $mode, Thinking $thinking, ?Effort $effort): void
+    /**
+     * @param  string  $variables  proměnné, kterými jde model režimu změnit ({@see ConfiguredModel::modelVariables()})
+     *
+     * @throws self
+     */
+    public static function assertMode(Model $model, string $mode, Thinking $thinking, ?Effort $effort, string $variables): void
     {
         try {
             $model->assertSupports($thinking, $effort);
         } catch (ModelFailed $e) {
-            throw self::ofMode($mode, $e);
+            throw self::ofMode($mode, $e, $variables);
         }
     }
 
@@ -49,9 +54,9 @@ final class UnsupportedModeSettings extends LogicException
     }
 
     /** Model neumí nastavení jednoho režimu: opraví ho jiný model nebo výchozí úsilí. */
-    public static function ofMode(string $mode, ModelFailed $reason): self
+    public static function ofMode(string $mode, ModelFailed $reason, string $variables): self
     {
-        return new self("Režim {$mode}: {$reason->getMessage()} Změňte AI_MODEL nebo AI_EFFORT, s tímhle modelem by každý tah selhal.", previous: $reason);
+        return new self("Režim {$mode}: {$reason->getMessage()} Změňte {$variables} nebo AI_EFFORT, s tímhle modelem by každý tah selhal.", previous: $reason);
     }
 
     /** Model neumí nastavení věty o změnách: opraví ho její vlastní konfigurace, tah to neohrozí. */

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant;
 
+use App\Domain\Ai\Models;
 use App\Domain\Ai\StartupCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
@@ -224,7 +225,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([SilentModeQuestion::class], RoomsServiceProvider::QUESTIONS);
         $this->app->bind(OpenJobDocuments::class, UnpaidJobDocuments::class);
 
-        $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));
+        $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class), $app->make(Models::class)));
         CheckKinds::bind($this->app, self::CHECK_KINDS);
         OutgoingChannels::bind($this->app, self::OUTGOING_CHANNELS);
         DirectWriteSteps::bind($this->app, self::DIRECT_WRITE_STEPS);

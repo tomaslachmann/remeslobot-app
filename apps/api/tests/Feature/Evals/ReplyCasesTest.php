@@ -2,8 +2,6 @@
 
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Model;
-use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\PrefixSegment;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Thinking;
@@ -100,22 +98,19 @@ it('když se změní model, eval sada běží proti novému', function () {
 });
 
 it('odmítne model pro nepodporovaný režim pozdějšího případu ještě před prvním voláním sady', function () {
-    $model = $this->mock(Model::class);
-    $model->shouldReceive('assertSupports')->with(Thinking::Minimal, Effort::Low)->once();
-    $model->shouldReceive('assertSupports')->with(Thinking::Off, Effort::Low)->once()
-        ->andReturnUsing(function (): never {
-            throw ModelFailed::because(sprintf('Model %s neumí přemýšlení off.', config('ai.model')));
-        });
-    $model->shouldNotReceive('reply');
+    // Kontrolu režimu dělá model režimu přes ovladač (ne port z kontejneru): Sonnet zákaznický případ pustí, `off` řemeslníka ne.
+    Http::fake();
+    config(['ai.driver' => 'anthropic', 'ai.anthropic.api_key' => 'test-key']);
 
     $this->artisan('evals:run', [
-        '--model' => 'fake-incompatible',
+        '--model' => 'claude-sonnet-5-5',
         '--case' => ['customer-introduction-as-ai', 'tradesman-visits'],
     ])
         ->expectsOutputToContain('Eval sada odmítnuta před prvním voláním modelu')
-        ->expectsOutputToContain('Režim tradesman: Model fake-incompatible neumí přemýšlení off')
+        ->expectsOutputToContain('Režim tradesman: Model `claude-sonnet-5-5` neumí přemýšlení `off`')
         ->assertExitCode(1);
 
+    Http::assertNothingSent();
     expect(glob($this->reports.'/*.json'))->toBe([]);
 });
 

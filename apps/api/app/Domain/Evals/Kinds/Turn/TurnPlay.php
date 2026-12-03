@@ -2,7 +2,6 @@
 
 namespace App\Domain\Evals\Kinds\Turn;
 
-use App\Domain\Ai\Model;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
@@ -46,10 +45,9 @@ final readonly class TurnPlay
 
     public function assertSupported(TurnCase $case): void
     {
-        $model = $this->container->make(Model::class);
         UnsupportedModeSettings::assertEval(
             "Režim {$case->mode->value}",
-            fn () => $this->container->make(TurnModes::class)->assertModeSupportedBy($case->mode, $model),
+            fn () => $this->container->make(TurnModes::class)->assertModeSupported($case->mode),
         );
         if ($case->customer !== null) {
             $this->customer->assertSupported();

@@ -1,0 +1,252 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
+use App\Domain\Assistant\Decisions\Execute\ExecuteDecision;
+use App\Domain\Assistant\Gate\GateVerdict;
+use App\Domain\Assistant\Internal\ToolStepJournal;
+use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Outgoing\Draft;
+use App\Domain\Assistant\Outgoing\Limits;
+use App\Domain\Assistant\Outgoing\Malformed;
+use App\Domain\Assistant\Outgoing\OutgoingChannel;
+use App\Domain\Assistant\Outgoing\OutgoingText;
+use App\Domain\Assistant\Outgoing\Tally;
+use App\Domain\Assistant\Outgoing\Verdict;
+use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
+use App\Domain\Assistant\Tools\AttemptFailure;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\Outbound;
+
+/*
+ * Šev odchozího textu (#1737) přes jeho rozhraní, s kanálem testu a počítadlem pokusů v paměti:
+ *
+ * | Situace | Verdikt |
+ * |---|---|
+ * | kontrola nic nenajde | projde návrh, kontrola dostane podklady kanálu pod jeho druhem |
+ * | kanál kontrolu nechce | projde bez kontroly |
+ * | nález s dalším pokusem | chyba se slovy kanálu a novým čtením, druh nález |
+ * | formální chyba | chyba s výzvou cesty, druh formální, kontrola se nevolá |
+ * | strop brány | nález bez kontroly |
+ * | poslední nález | vyčerpané pokusy s důvodem, bez výzvy, konec tahu podle kanálu, záloha kanálu |
+ * | pokusy už došly | návrh se neskládá, vyčerpané pokusy |
+ * | obnovený tah přehrává volání s výsledkem | návrh se neskládá ani nekontroluje, další pokus |
+ * | odmítnutí cesty | projde beze změny, do pokusů se nepočítá |
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    Turns::registerTestModules();
+    Queue::fake();
+    $company = Companies::create('Hájek podlahy');
+    $customer = Outbound::customer($company);
+    $this->turn = app(TurnJournal::class)->start($company->id, AssistantMode::Customer, RoomTurnSubject::NAME, $customer['room'], null, $customer['input'], 'test')
+        ?? throw new LogicException('Tah nevznikl.');
+    $this->run = new ToolRun($this->turn, "turn:{$this->turn->id}:1:0", Actor::assistant($company->id));
+});
+
+afterEach(fn () => Turns::repairInserts());
+
+/**
+ * Kanál testu: nálezy 2, formální 3, počítadlo v paměti s počty `$spent`.
+ *
+ * @param  array<string, int>  $spent  počet neúspěchů podle druhu ({@see AttemptFailure})
+ */
+function outgoingChannel(array $spent = [], bool $endsTurn = true, bool $checks = true): OutgoingChannel
+{
+    return new readonly class($spent, $endsTurn, $checks) implements OutgoingChannel
+    {
+        /** @param  array<string, int>  $spent */
+        public function __construct(private array $spent, private bool $endsTurn, private bool $checks) {}
+
+        public function name(): string
+        {
+            return 'test_channel';
+        }
+
+        public function checkKind(): string
+        {
+            return CustomerReplyCheck::NAME;
+        }
+
+        public function limits(): Limits
+        {
+            return new Limits(2, 3, 'Pokusy došly.', $this->endsTurn);
+        }
+
+        public function tally(): Tally
+        {
+            return new readonly class($this->spent) implements Tally
+            {
+                /** @param  array<string, int>  $spent */
+                public function __construct(private array $spent) {}
+
+                public function count(AssistantTurn $turn, AttemptFailure $failure): int
+                {
+                    return $this->spent[$failure->value] ?? 0;
+                }
+            };
+        }
+
+        public function unsent(): string
+        {
+            return 'Zpráva neodešla';
+        }
+
+        public function finding(string $listed): Malformed
+        {
+            return OutgoingText::reread('Zpráva neodešla', $listed);
+        }
+
+        public function replayed(): string
+        {
+            return OutgoingText::rewrite('Zpráva neodešla');
+        }
+
+        public function checks(AssistantTurn $turn, Draft $draft): bool
+        {
+            return $this->checks;
+        }
+
+        public function evidence(AssistantTurn $turn, Draft $draft): array
+        {
+            return ['reply' => $draft->written, ...$draft->basis];
+        }
+
+        public function fallback(AssistantTurn $turn, Draft $draft): string
+        {
+            return 'Záloha kanálu.';
+        }
+    };
+}
+
+function outgoingDraft(bool $aboveGate = false): Draft
+{
+    return new Draft('Přijedeme ve středu.', 'Přijedeme {claim:1}.', [['kind' => 'slot']], ['facts' => []], $aboveGate);
+}
+
+function outgoingJudge(ToolRun $run, OutgoingChannel $channel, Malformed|Closure $draft): Verdict
+{
+    return app(OutgoingText::class)->judge($channel, $run, $draft);
+}
+
+it('kontrola nic nenajde: návrh projde a kontrola dostala podklady kanálu pod jeho druhem', function () {
+    $model = FakeModel::swap([ReplyTurns::checkPasses()]);
+    $draft = outgoingDraft();
+
+    $verdict = outgoingJudge($this->run, outgoingChannel(), fn () => $draft);
+
+    expect($verdict->draft)->toBe($draft)
+        ->and($verdict->outcome)->toBeNull()
+        ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
+        ->and(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0]))->toBe(['reply' => 'Přijedeme {claim:1}.', 'facts' => []]);
+});
+
+it('kanál kontrolu nechce: návrh projde bez kontrolního volání', function () {
+    $model = FakeModel::swap([]);
+
+    $verdict = outgoingJudge($this->run, outgoingChannel(checks: false), fn () => outgoingDraft());
+
+    expect($verdict->draft)->not->toBeNull()
+        ->and($model->prompts())->toBe([]);
+});
+
+it('nález s dalším pokusem: chyba začíná slovy kanálu, vede k novému čtení a nese druh nález', function () {
+    FakeModel::swap([ReplyTurns::checkFinds('Přijedeme')]);
+
+    $outcome = outgoingJudge($this->run, outgoingChannel(), fn () => outgoingDraft())->outcome();
+
+    expect($outcome->isError)->toBeTrue()
+        ->and($outcome->endsTurn)->toBeFalse()
+        ->and($outcome->failure)->toBe(AttemptFailure::Finding)
+        ->and($outcome->text)->toStartWith('Zpráva neodešla, tohle v ní nemá oporu: „Přijedeme“')
+        ->and($outcome->text)->toEndWith(OutgoingText::REREAD);
+});
+
+it('formální chyba předem i ze skládání: výzva cesty, druh formální, kontrola se nevolá', function (bool $lazy) {
+    $model = FakeModel::swap([]);
+    $malformed = new Malformed('Oprav zástupná místa.', 'Zástupná místa nesedí.');
+
+    $outcome = outgoingJudge($this->run, outgoingChannel(['finding' => 1]), $lazy ? fn () => $malformed : $malformed)->outcome();
+
+    expect($outcome->text)->toBe('Oprav zástupná místa.')
+        ->and($outcome->failure)->toBe(AttemptFailure::Formal)
+        ->and($outcome->endsTurn)->toBeFalse()
+        ->and($model->prompts())->toBe([]);
+})->with(['předem' => [false], 'ze skládání' => [true]]);
+
+it('strop brány je nález bez kontrolního volání', function () {
+    $model = FakeModel::swap([]);
+
+    $outcome = outgoingJudge($this->run, outgoingChannel(), fn () => outgoingDraft(aboveGate: true))->outcome();
+
+    expect($outcome->text)->toBe('Zpráva neodešla'.OutgoingText::REWRITE)
+        ->and($outcome->failure)->toBe(AttemptFailure::Finding)
+        ->and($model->prompts())->toBe([]);
+});
+
+it('posledním nálezem pokusy došly: věta kanálu s důvodem bez výzvy, konec tahu podle kanálu a záloha kanálu', function (bool $endsTurn) {
+    FakeModel::swap([ReplyTurns::checkFinds('Přijedeme')]);
+
+    $verdict = outgoingJudge($this->run, outgoingChannel(['finding' => 1], $endsTurn), fn () => outgoingDraft());
+
+    expect($verdict->outcome()->text)->toStartWith('Pokusy došly. Zpráva neodešla, tohle v ní nemá oporu')
+        ->and($verdict->outcome()->text)->not->toContain('zavolej')
+        ->and($verdict->outcome()->isError)->toBeTrue()
+        ->and($verdict->outcome()->endsTurn)->toBe($endsTurn)
+        ->and($verdict->outcome()->failure)->toBe(AttemptFailure::Finding)
+        ->and($verdict->fallback)->toBe('Záloha kanálu.');
+})->with(['tah končí' => [true], 'tah jde dál' => [false]]);
+
+it('posledním formálním neúspěchem pokusy došly: věta kanálu s důvodem, bez zálohy', function () {
+    $verdict = outgoingJudge($this->run, outgoingChannel(['formal' => 2]), new Malformed('Oprav to.', 'Nesedí to.'));
+
+    expect($verdict->outcome()->text)->toBe('Pokusy došly. Nesedí to.')
+        ->and($verdict->outcome()->endsTurn)->toBeTrue()
+        ->and($verdict->outcome()->failure)->toBe(AttemptFailure::Formal)
+        ->and($verdict->fallback)->toBeNull();
+});
+
+it('pokusy jednoho druhu už došly: návrh se neskládá a Bára dostane jen větu o vyčerpaných pokusech', function (string $kind, int $count) {
+    $model = FakeModel::swap([]);
+
+    $verdict = outgoingJudge($this->run, outgoingChannel([$kind => $count], endsTurn: false), fn () => throw new LogicException('Návrh se skládat nemá.'));
+
+    expect($verdict->outcome()->text)->toBe('Pokusy došly.')
+        ->and($verdict->outcome()->endsTurn)->toBeFalse()
+        ->and($model->prompts())->toBe([]);
+})->with(['nálezy' => ['finding', 2], 'formální' => ['formal', 3]]);
+
+it('obnovený tah přehrává volání, které výsledek už má: návrh se neskládá ani nekontroluje a Bára má další pokus', function () {
+    $model = FakeModel::swap([]);
+    $call = new ToolCall('call_reply', 'reply_customer', json_encode(['text' => 'Přijedeme.'], JSON_THROW_ON_ERROR));
+    $steps = app(ToolStepJournal::class);
+    $steps->recordVerdict($this->turn, 1, 0, $call, new GateVerdict(ExecuteDecision::NAME));
+    $steps->recordResult($this->turn, 1, 0, $call, ToolOutcome::error('Zpráva neodešla.')->failedAs(AttemptFailure::Finding), 0);
+
+    $outcome = outgoingJudge($this->run, outgoingChannel(['finding' => 1]), fn () => throw new LogicException('Návrh se skládat nemá.'))->outcome();
+
+    expect($outcome->text)->toBe('Zpráva neodešla'.OutgoingText::REWRITE)
+        ->and($outcome->failure)->toBeNull()
+        ->and($model->prompts())->toBe([]);
+});
+
+it('odmítnutí cesty projde beze změny a do pokusů se nepočítá', function () {
+    $refusal = ToolOutcome::error('Tady není zákazník.');
+
+    $verdict = outgoingJudge($this->run, outgoingChannel(), fn () => $refusal);
+
+    expect($verdict->outcome())->toBe($refusal)
+        ->and($verdict->outcome()->failure)->toBeNull();
+});

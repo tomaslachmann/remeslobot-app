@@ -14,7 +14,7 @@ use Closure;
  * Text, který odchází člověku, po kontrole (#1737): jeden šev pro všechny kanály ({@see OutgoingChannel}). Volající
  * dá kanál, volání nástroje a návrh, nebo formální chybu, a dostane verdikt ({@see Verdict}). Počítání pokusů
  * a rozlišení nálezu a formální chyby (#1716), obnova po pádu, znění nálezu s novým čtením (#1723), kontrolní volání
- * ({@see ClaimCheck}) a převod na výsledek pro model jsou tady; kanál dává jen nastavení. Nic neposílá.
+ * ({@see ClaimCheck}) a převod na výsledek pro model jsou tady; kanál dává jen nastavení a slova. Nic neposílá.
  *
  * Bere se z kontejneru až při volání (port modelu čte konfiguraci při každém získání).
  */
@@ -35,7 +35,7 @@ final readonly class OutgoingText
     /**
      * Verdikt nad návrhem volání `$run`. Formální chybu, kterou cesta zná předem, dá volající rovnou ({@see Malformed});
      * jinak návrh skládá až `$draft`, když pokusy nedošly a volání není přehrávané obnoveným tahem: takové volání
-     * výsledek už má a neodešlo, znovu se neověřuje ani neposílá. `$draft` smí vrátit i výsledek cesty, který se
+     * výsledek už má a neodešlo, znovu se neověřuje ani neposílá ({@see OutgoingChannel::replayed()}). `$draft` smí vrátit i výsledek cesty, který se
      * do pokusů nepočítá (pojistka, chybějící místnost).
      *
      * @param  Malformed|Closure(): (Draft|Malformed|ToolOutcome)  $draft
@@ -50,7 +50,7 @@ final readonly class OutgoingText
             return Verdict::spent($this->ending($channel->limits(), $channel->limits()->spent), null);
         }
         if ($this->journal->steps($turn)->hasResultUnder($run->idempotencyKey)) {
-            return Verdict::fail(ToolOutcome::error($channel->unsent().self::REWRITE));
+            return Verdict::fail(ToolOutcome::error($channel->replayed()));
         }
         $composed = $draft();
 
@@ -62,21 +62,38 @@ final readonly class OutgoingText
     }
 
     /**
-     * Návrh nad stropem brány je nález bez kontroly. Jinak kontrola, když ji kanál pro návrh chce; výtka Báru vede
-     * nejdřív k novému čtení ({@see REREAD}).
+     * Návrh nad stropem brány je nález bez kontroly. Jinak kontrola, když ji kanál pro návrh chce; slova nálezu dává
+     * kanál ({@see OutgoingChannel::finding()}).
      */
     private function checked(OutgoingChannel $channel, AssistantTurn $turn, Draft $draft): Verdict
     {
         if ($draft->aboveGate) {
-            return $this->failed($channel, $turn, AttemptFailure::Finding, $channel->unsent().self::REWRITE, "{$channel->unsent()}.", $draft);
+            return $this->failed($channel, $turn, AttemptFailure::Finding, self::rewrite($channel->unsent()), "{$channel->unsent()}.", $draft);
         }
         $findings = $channel->checks($turn, $draft) ? $this->check->findings($turn->companyId, $channel->checkKind(), $channel->evidence($turn, $draft)) : [];
         if ($findings === []) {
             return Verdict::pass($draft);
         }
-        $reason = "{$channel->unsent()}, tohle v ní nemá oporu: ".implode('; ', $findings).'.';
+        $finding = $channel->finding(implode('; ', $findings));
 
-        return $this->failed($channel, $turn, AttemptFailure::Finding, "{$reason} ".self::REREAD, $reason, $draft);
+        return $this->failed($channel, $turn, AttemptFailure::Finding, $finding->retry, $finding->reason, $draft);
+    }
+
+    /**
+     * Nález kontroly v tvaru zákaznických kanálů (#1723): důvod slovy kanálu `$unsent` a výzva k novému čtení
+     * ({@see REREAD}); po posledním pokusu jen důvod.
+     */
+    public static function reread(string $unsent, string $listed): Malformed
+    {
+        $reason = "{$unsent}, tohle v ní nemá oporu: {$listed}.";
+
+        return new Malformed("{$reason} ".self::REREAD, $reason);
+    }
+
+    /** Přehrané volání v tvaru zákaznických kanálů: slova kanálu `$unsent` a výzva k novému pokusu. */
+    public static function rewrite(string $unsent): string
+    {
+        return $unsent.self::REWRITE;
     }
 
     /**

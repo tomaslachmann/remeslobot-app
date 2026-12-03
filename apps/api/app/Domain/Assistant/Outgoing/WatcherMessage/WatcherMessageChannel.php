@@ -6,7 +6,9 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Limits;
+use App\Domain\Assistant\Outgoing\Malformed;
 use App\Domain\Assistant\Outgoing\OutgoingChannel;
+use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\Outgoing\StepTally;
 use App\Domain\Assistant\Outgoing\Tally;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
@@ -43,6 +45,16 @@ final readonly class WatcherMessageChannel implements OutgoingChannel
     public function unsent(): string
     {
         return WriteCustomerTool::UNSENT;
+    }
+
+    public function finding(string $listed): Malformed
+    {
+        return OutgoingText::reread(WriteCustomerTool::UNSENT, $listed);
+    }
+
+    public function replayed(): string
+    {
+        return OutgoingText::rewrite(WriteCustomerTool::UNSENT);
     }
 
     public function checks(AssistantTurn $turn, Draft $draft): bool

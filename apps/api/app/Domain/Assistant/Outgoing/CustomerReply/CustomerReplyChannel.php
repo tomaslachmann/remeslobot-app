@@ -6,7 +6,9 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Limits;
+use App\Domain\Assistant\Outgoing\Malformed;
 use App\Domain\Assistant\Outgoing\OutgoingChannel;
+use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\Outgoing\StepTally;
 use App\Domain\Assistant\Outgoing\Tally;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
@@ -44,6 +46,16 @@ final readonly class CustomerReplyChannel implements OutgoingChannel
     public function unsent(): string
     {
         return ReplyCustomerTool::UNSENT;
+    }
+
+    public function finding(string $listed): Malformed
+    {
+        return OutgoingText::reread(ReplyCustomerTool::UNSENT, $listed);
+    }
+
+    public function replayed(): string
+    {
+        return OutgoingText::rewrite(ReplyCustomerTool::UNSENT);
     }
 
     public function checks(AssistantTurn $turn, Draft $draft): bool

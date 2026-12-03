@@ -160,3 +160,13 @@ Route::middleware('company.without_transaction')->group(function () {
     Route::post('/companies/{company}/dictations/{dictation}/answers', [DictationController::class, 'answer'])->whereUuid(['company', 'dictation'])
         ->middleware('idempotent')->name('companies.dictations.answers');
 });
+
+// Webhooky Vonage (#1033): každý projde jen s platným podpisem Vonage, jinak 401 bez zápisu.
+Route::prefix('webhooks/vonage')->middleware('vonage.signed')->group(function () {
+    // TODO(#241): příchozí SMS `POST messages/inbound`; webhook poskytovatele nemá idempotenční klíč
+    // z telefonu, zapsat ho do výjimek `KEYLESS_WRITES` v `tests/Arch/IdempotentWritesTest.php`
+    // (opakování zastaví unikát `provider`, `provider_message_id` v `Inbox`).
+    // TODO(#241): s prvními trasami na skupinu `throttle` přes `RateLimits` (veřejná adresa, každé
+    // odmítnutí je `warning` v logu).
+    // TODO(#1034): doručenky, idempotentní a monotónní (starší stav nepřepíše novější).
+});

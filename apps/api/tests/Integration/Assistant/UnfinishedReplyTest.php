@@ -176,6 +176,7 @@ it('useknutí a kontrola částek sdílí strop: po useknuté odpovědi a vymyš
     SummedRecordKind::register(['Adam Novák' => 'payer-net', 'Bedřich Novák' => 'cash']);
     app()->forgetInstance(TurnTools::class);
     TradesmanTurns::install();
+    TradesmanTurns::scriptedChecks();
     $model = TradesmanTurns::ask($scene, 'Kolik mi lidi dluží?', [
         Reply::withToolCall(GetTotalTool::NAME, ['kind' => SummedRecordKind::NAME, 'measure' => SummedRecordKind::OWED], id: 'call_total'),
         unfinishedCut('Lidi ti dluží 12'),

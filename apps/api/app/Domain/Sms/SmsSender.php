@@ -3,17 +3,16 @@
 namespace App\Domain\Sms;
 
 /**
- * Port pro odeslání SMS (#13). Skutečného operátora zavede #17; ve vývoji a v testech je
- * výchozí fake ({@see Fake\FakeSmsSender}), který nikam neposílá.
+ * Port pro odeslání SMS (#13, #243): jeden pro zprávy místnosti i kódy (přihlášení, přijetí nabídky).
+ * Ovladač vybírá `sms.driver` z registru; výchozí je fake ({@see Drivers\Fake\FakeSmsSender}), který nikam
+ * neposílá, skutečný je Vonage ({@see Drivers\Vonage\VonageSmsSender}).
+ *
+ * Ovladač nehází výjimku kvůli odpovědi poskytovatele ani výpadku spojení: vrátí výsledek. Text SMS, číslo
+ * příjemce ani klíč poskytovatele nesmí být ve výjimce ani v logu (u kódů je v textu kód).
  */
 interface SmsSender
 {
-    /**
-     * TODO(#17): výjimka skutečného ovladače nesmí nést text SMS; u kódů (přihlášení, přijetí nabídky) je v něm kód.
-     *
-     * @param  string  $phone  číslo v E.164
-     */
-    public function send(string $phone, string $text): void;
+    public function send(SmsMessage $message): SmsResult;
 
     /**
      * Dojde zpráva příjemci? Krok, který bez doručené SMS nedává smysl (kód k přijetí nabídky v portálu), se bez ní

@@ -3,15 +3,19 @@
 namespace App\Domain\Sms\Drivers\Fake;
 
 use App\Domain\Sms\Drivers\SmsDriver;
+use App\Domain\Sms\SmsMessage;
+use App\Domain\Sms\SmsResult;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * SMS nikam neposílá: zprávu si pamatuje pro testy a lokálně ji zapíše do logu,
  * aby šel kód z SMS přečíst při vývoji. Mimo prostředí `local` do logu nepíše nic.
+ * Každou zprávu „přijme“ pod vlastním ID, jako by ji přijal poskytovatel.
  */
 final class FakeSmsSender implements SmsDriver
 {
-    /** @var list<array{phone: string, text: string}> */
+    /** @var list<array{phone: string, text: string, from: string, reference: ?string}> */
     private array $sent = [];
 
     public function name(): string
@@ -19,25 +23,27 @@ final class FakeSmsSender implements SmsDriver
         return 'fake';
     }
 
-    public function send(string $phone, string $text): void
+    public function send(SmsMessage $message): SmsResult
     {
-        $this->sent[] = ['phone' => $phone, 'text' => $text];
+        $this->sent[] = ['phone' => $message->to, 'text' => $message->text, 'from' => $message->from, 'reference' => $message->reference];
 
         if (app()->environment('local')) {
-            Log::info("Fake SMS pro {$phone}: {$text}");
+            Log::info("Fake SMS z {$message->from} pro {$message->to}: {$message->text}");
         }
+
+        return SmsResult::accepted($this->name(), (string) Str::uuid7());
     }
 
     /**
      * Fake nikam neposílá: zprávu „doručí“ jen tam, kde ji čte vývojář z logu (`local`) nebo test z paměti (`testing`).
-     * TODO(#17): dokud je v produkci tento ovladač, portál „Přijímám“ nenabízí; skutečný operátor doručuje.
+     * Dokud je v produkci tento ovladač, portál „Přijímám“ nenabízí; skutečný operátor (`SMS_DRIVER=vonage`) doručuje.
      */
     public function delivers(): bool
     {
         return app()->environment(['local', 'testing']);
     }
 
-    /** @return list<array{phone: string, text: string}> */
+    /** @return list<array{phone: string, text: string, from: string, reference: ?string}> */
     public function sent(): array
     {
         return $this->sent;

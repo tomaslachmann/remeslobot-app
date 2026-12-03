@@ -7,7 +7,7 @@
 return [
     // ID aplikace Vonage a její soukromý klíč pro JWT (RS256) volání API. Klíč je PEM zakódovaný
     // do base64 na jeden řádek (moje rozhodnutí #1033: obejde se bez souboru na serveru).
-    // Použije ho odesílání SMS (TODO(#243)).
+    // Používá ho ovladač SMS `vonage` (#243).
     'application_id' => env('VONAGE_APPLICATION_ID'),
     'private_key' => env('VONAGE_PRIVATE_KEY_BASE64'),
 

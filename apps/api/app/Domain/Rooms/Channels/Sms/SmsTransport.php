@@ -2,28 +2,31 @@
 
 namespace App\Domain\Rooms\Channels\Sms;
 
+use App\Domain\Company\Numbers\AssistantNumbers;
 use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\Rooms\Channels\DispatchResult;
 use App\Domain\Rooms\Channels\OutgoingMessage;
 use App\Domain\Rooms\Channels\Recipient;
 use App\Domain\Rooms\Channels\Transport;
+use App\Domain\Sms\SmsMessage;
 use App\Domain\Sms\SmsSender;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Odeslání SMS přes port SMS z #13 ({@see SmsSender}, dnes jen fake ovladač, nic neodejde
- * ven). Číslo je kontakt druhu, kterým SMS kanál pozná odesílatele, u člověka, kterému zpráva
- * patří (autor zprávy, na kterou odpovídá; jinak člověk místnosti). Bez člověka nebo čísla
- * nemá kam poslat (`failed`, `no_address`). Má-li člověk čísel víc, bere nejstarší: příchozí
- * zpráva číslo odesílatele neukládá (otevřená otázka v PR #186).
+ * Odeslání SMS přes port SMS ({@see SmsSender}, ovladač podle `sms.driver`). Zpráva jde z čísla parťáka
+ * firmy ({@see AssistantNumbers}); firma bez čísla SMS nenabízí a neposílá (`failed`, `no_sender_number`).
+ * Číslo příjemce je kontakt druhu, kterým SMS kanál pozná odesílatele, u člověka, kterému zpráva patří
+ * (autor zprávy, na kterou odpovídá; jinak člověk místnosti). Bez člověka nebo čísla nemá kam poslat
+ * (`failed`, `no_address`). Má-li člověk čísel víc, bere nejstarší (TODO(#1037): adresa odpovědi).
+ * Na číslo parťáka samotného SMS neodejde: ochrana proti smyčce (`failed`, `own_number`).
  *
- * Moje rozhodnutí (implementace, #36): port SMS zatím nevrací ID u poskytovatele a neumí
- * dohledání, takže dohledání vrátí „pořád se neví“ a o opakování rozhodne řemeslník. Operátora
- * s doručenkami a dohledáním přinese #37 (#17) v ovladači SMS, tento modul se nezmění.
+ * Výsledek ovladače se převezme beze změny: přijato s ID u poskytovatele, odmítnuto s kódem, nebo se neví.
+ * Dohledání zatím vrací „pořád se neví“ a o opakování rozhodne řemeslník (#36); dohledání u poskytovatele
+ * a doručenky přinese TODO(#1034) v ovladači SMS.
  */
 final readonly class SmsTransport implements Transport
 {
-    public function __construct(private SmsSender $sender, private SmsChannel $channel) {}
+    public function __construct(private SmsSender $sender, private SmsChannel $channel, private AssistantNumbers $numbers) {}
 
     public function name(): string
     {
@@ -32,14 +35,23 @@ final readonly class SmsTransport implements Transport
 
     public function send(OutgoingMessage $message): DispatchResult
     {
-        $phone = $this->phone($message->companyId, $message->personId);
-
-        if ($phone === null) {
+        $from = $this->numbers->numberOf($message->companyId);
+        if ($from === null) {
+            return DispatchResult::failed('no_sender_number');
+        }
+        $to = $this->phone($message->companyId, $message->personId);
+        if ($to === null) {
             return DispatchResult::failed('no_address');
         }
-        $this->sender->send($phone, $message->body);
+        if ($to === $from) {
+            return DispatchResult::failed('own_number');
+        }
+        $result = $this->sender->send(new SmsMessage($from, $to, $message->body, $message->reference));
+        if ($result->provider !== null && $result->providerMessageId !== null) {
+            return DispatchResult::sent($result->provider, $result->providerMessageId);
+        }
 
-        return DispatchResult::sent();
+        return $result->reason === null ? DispatchResult::unknown() : DispatchResult::failed($result->reason);
     }
 
     public function lookup(OutgoingMessage $message): DispatchResult
@@ -47,10 +59,13 @@ final readonly class SmsTransport implements Transport
         return DispatchResult::unknown();
     }
 
-    /** Člověk, kterému zpráva patří, má číslo. */
+    /** Firma má číslo parťáka a člověk, kterému zpráva patří, má jiné číslo. */
     public function reaches(Recipient $recipient): bool
     {
-        return $this->phone($recipient->companyId, $recipient->personId) !== null;
+        $from = $this->numbers->numberOf($recipient->companyId);
+        $to = $this->phone($recipient->companyId, $recipient->personId);
+
+        return $from !== null && $to !== null && $to !== $from;
     }
 
     private function phone(string $companyId, ?string $personId): ?string

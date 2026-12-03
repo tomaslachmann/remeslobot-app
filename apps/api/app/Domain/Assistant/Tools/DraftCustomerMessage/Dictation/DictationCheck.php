@@ -3,38 +3,35 @@
 namespace App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation;
 
 use App\Domain\Ai\ToolCall;
-use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
-use App\Domain\Assistant\Decisions\GateDecisions;
-use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
+use App\Domain\Assistant\Outgoing\Dictated\DictatedChannel;
+use App\Domain\Assistant\Outgoing\Draft;
+use App\Domain\Assistant\Outgoing\Malformed;
+use App\Domain\Assistant\Outgoing\OutgoingChannels;
+use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\Script\ScriptContent;
-use App\Domain\Assistant\Tools\Attempts\AnswerAttempts;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Company\Profile\TradesmanProfile;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 
 /**
  * Kontrola zprávy na pokyn řemeslníka proti jeho diktátu (návrh §2.2 V2, #181): tvrzení strany řemeslníka
- * ({@see ClaimKinds::side()}) dají oporu z jeho rozhovoru a kontrolní volání ({@see ClaimCheck}, druh
- * {@see DictatedMessageCheck}) zastaví zprávu, která říká něco, co neřekl. Bez tvrzení zpráva nevznikne:
- * kontrolu nejde obejít tím, že ho model nepošle. Podle druhu tvrzení se nevětví.
+ * ({@see ClaimKinds::side()}) dají oporu z jeho rozhovoru a kontrolní volání (druh {@see DictatedMessageCheck}, kanál
+ * {@see DictatedChannel}) zastaví zprávu, která říká něco, co neřekl. Bez tvrzení zpráva nevznikne:
+ * kontrolu nejde obejít tím, že ho model nepošle. Chybějící tvrzení nebo tvrzení bez id jeho zprávy je formální chyba
+ * a pokus na nález neubírá (#1733). Podle druhu tvrzení se nevětví.
  *
- * Pokusy počítá sdílené {@see AnswerAttempts}: neúspěšná volání nástroje v tahu, nejvýš
- * {@see self::MAX_FAILED_CALLS}. Tah řemeslníka chybou nekončí (zákazníkovi z něj nic nejde, zálohou je odpověď
- * řemeslníkovi): s posledním pokusem dostane Bára pokyn to nezkoušet a říct mu, co ve zprávě nesedí; kontrolní
- * volání už neproběhne. Obnovený tah, který přehrává volání s už zapsaným neúspěchem, kontrolu znovu nevolá
- * a druhý pokus za něj neplatí.
+ * Tah řemeslníka chybou nekončí (zákazníkovi z něj nic nejde, zálohou je odpověď řemeslníkovi): s posledním pokusem
+ * dostane Bára pokyn to nezkoušet a říct mu, co ve zprávě nesedí; kontrolní volání už neproběhne. Obnovený tah, který
+ * přehrává volání s už zapsaným neúspěchem, kontrolu znovu nevolá a druhý pokus za něj neplatí.
  */
 final readonly class DictationCheck
 {
-    /** Strop neúspěšných volání `draft_customer_message` v tahu, stejně jako u odpovědi zákazníkovi (#854). */
+    /** Strop nálezů i formálních neúspěchů `draft_customer_message` v tahu, každý zvlášť (#854, #1733). */
     public const int MAX_FAILED_CALLS = 3;
 
     public const string NO_DICTATION = 'Zprávu opři o to, co ti řemeslník řekl: do claims dej tvrzení s id jeho zprávy.';
@@ -47,30 +44,28 @@ final readonly class DictationCheck
      */
     public const string NOT_DRAFTED = 'Karta nevznikla. Zkontroluj, že zpráva říká jen to, co řemeslník řekl, a že každé tvrzení má id jeho zprávy, a zavolej nástroj znovu, nebo se ho zeptej.';
 
-    public function __construct(private ClaimKinds $kinds, private ClaimCheck $check, private TurnJournal $journal, private GateDecisions $decisions) {}
+    public function __construct(private ClaimKinds $kinds) {}
 
     /**
-     * Proč zpráva `$text` na kartu nesmí (výsledek pro model), nebo `null`: smí.
+     * Proč zpráva `$text` na kartu nesmí (výsledek pro model), nebo `null`: smí. Kontrolu, pokusy a obnovu po pádu dělá
+     * šev odchozího textu ({@see OutgoingText}) kanálem {@see DictatedChannel}; tady je jen kontrakt tvrzení.
      */
     public function refusal(ToolCall $call, ToolRun $run, string $text): ?ToolOutcome
     {
-        $turn = $run->turn;
-        $attempts = new AnswerAttempts($this->journal, $this->decisions, DraftCustomerMessageTool::NAME, self::MAX_FAILED_CALLS, self::GAVE_UP, endsTurn: false);
-        if ($attempts->exhausted($turn)) {
-            return ToolOutcome::error(self::GAVE_UP);
-        }
-        if ($this->journal->steps($turn)->hasResultUnder($run->idempotencyKey)) {
-            return $attempts->replayed($turn, self::NOT_DRAFTED);
-        }
-        $owner = ConversationOwner::of($turn);
-        $dictation = $this->dictation($turn->companyId, $owner, ReplyClaims::claims($call));
-        if (is_string($dictation)) {
-            return $this->failed($attempts, $turn, $dictation);
-        }
-        $name = CompanyContext::run($turn->companyId, fn (): ?string => TradesmanProfile::accountName($owner));
-        $findings = $this->check->findings($turn->companyId, DictatedMessageCheck::NAME, ['message' => $text, 'dictation' => $dictation, ...($name === null ? [] : ['tradesman_name' => $name])]);
+        $verdict = app(OutgoingText::class)->judge(app(OutgoingChannels::class)->get(DictatedChannel::NAME), $run, function () use ($call, $run, $text): Draft|Malformed {
+            $claims = ReplyClaims::claims($call);
+            $dictation = $this->dictation($run->turn->companyId, ConversationOwner::of($run->turn), $claims);
 
-        return $findings === [] ? null : $this->failed($attempts, $turn, 'Tohle ve zprávě řemeslník neřekl: '.implode('; ', $findings).'.');
+            return is_string($dictation) ? self::refused($dictation) : new Draft($text, $text, $claims, ['dictation' => $dictation]);
+        });
+
+        return $verdict->draft === null ? $verdict->outcome() : null;
+    }
+
+    /** Neúspěch: s dalším pokusem dostane Bára důvod a výzvu, s posledním pokyn to nezkoušet a důvod. */
+    public static function refused(string $reason): Malformed
+    {
+        return new Malformed("Karta nevznikla. {$reason} Oprav to a zavolej nástroj znovu, nebo se ho zeptej.", $reason);
     }
 
     /**
@@ -100,11 +95,5 @@ final readonly class DictationCheck
 
             return $supports;
         }));
-    }
-
-    /** Neúspěch: s dalším pokusem dostane Bára důvod a výzvu, s posledním pokyn to nezkoušet a důvod. */
-    private function failed(AnswerAttempts $attempts, AssistantTurn $turn, string $reason): ToolOutcome
-    {
-        return $attempts->failed($turn, "Karta nevznikla. {$reason} Oprav to a zavolej nástroj znovu, nebo se ho zeptej.", $reason);
     }
 }

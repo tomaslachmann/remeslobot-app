@@ -255,6 +255,26 @@ it('pokusy mají strop: po třetím neúspěchu Bára dostane pokyn to nezkouše
         ->and(saidCards($this->scene))->toBe([]);
 });
 
+it('#1733 tvrzení bez id jeho zprávy je formální chyba a pokus na nález neubírá: po ní dva nálezy a platný návrh kartu založí', function () {
+    $foreign = (string) Str::uuid();
+    BlindFake::knows($foreign, 'schválně neexistující ID zprávy: test hlídá formální chybu před nálezy');
+    $finds = fn (int $n) => [saidCall(saidClaims($this->scene), 'Pan Hájek přijde zítra.', "call_{$n}"), ReplyTurns::checkFinds('zítra')];
+    $model = TradesmanTurns::ask($this->scene, SAID_INSTRUCTION, [
+        saidCall(fn () => [['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => $foreign]], id: 'call_0'),
+        ...$finds(1), ...$finds(2),
+        saidCall(saidClaims($this->scene), SAID_TEXT, 'call_3'), ReplyTurns::checkPasses(),
+        Reply::withText('Máš to ke schválení.'),
+    ]);
+    saidDrain();
+    $results = saidResults($model);
+
+    expect($results[0])->toStartWith('Karta nevznikla. Tvrzení 1 nemá oporu')
+        ->and($results[2])->toEndWith('Oprav to a zavolej nástroj znovu, nebo se ho zeptej.')
+        ->and($results[3])->toBe(DraftCustomerMessageTool::READY)
+        ->and(saidChecks($model))->toHaveCount(3)
+        ->and(saidCards($this->scene))->toHaveCount(1);
+});
+
 it('strany: tvrzení je jen ve zprávě na pokyn řemeslníka, odpověď zákazníkovi ho nezná a bez rozhovoru tahu oporu nemá', function () {
     $tools = app(TurnTools::class);
     $kinds = app(ClaimKinds::class);

@@ -29,7 +29,7 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 use Closure;
-use RuntimeException;
+use Illuminate\Database\LostConnectionException;
 
 /**
  * Nástroje termínů registrované jen v testu (#344; podržení má skutečný nástroj `hold_appointment`, #345, ostatní přinese #345 dál): provedou akci termínu
@@ -109,7 +109,7 @@ final class AppointmentTool implements TurnTool
         if (self::$crashes > 0) {
             self::$crashes--;
 
-            throw new RuntimeException('Worker spadl po rozhodnutí brány.');
+            throw new LostConnectionException('Worker spadl po rozhodnutí brány.');
         }
         $result = app(Actions::class)->run($run->actor(), ($this->action)($call->input), $run->idempotencyKey);
 

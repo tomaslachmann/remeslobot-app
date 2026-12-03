@@ -229,5 +229,8 @@ it('dva nálezy po sobě skončí zálohou i po uložení adresy: zákazník ša
         ->and(savedFacts($model))->toHaveCount(1)
         ->and(array_column(Turns::outbound($a, $room), 'body'))->toHaveCount(1)
         ->and(Turns::outbound($a, $room)[0]['body'])->toEndWith(ReplyTurns::HANDOFF_TEXT)
-        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'no_customer_reply', customerNotified: true)]);
+        ->and(Turns::handoffs($a))->toHaveCount(1)
+        ->and(Turns::handoffs($a)[0]['payload']['done_writes'])->toHaveCount(1)
+        ->and(Turns::handoffs($a)[0]['payload']['done_writes'][0])->toStartWith('Adresa zakázky je uložená')
+        ->and(array_diff_key(Turns::handoffs($a)[0]['payload'], ['done_writes' => true]))->toEqual(Turns::handoff($turn, 'no_customer_reply', customerNotified: true)['payload']);
 });

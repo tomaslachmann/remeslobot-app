@@ -209,9 +209,11 @@ it('po ask_tradesman tah, který skončí jinou zálohou (pojistka kol), předá
     Turns::run($a, $room);
     [$turn] = Turns::all($a);
 
-    // Pojistka kol otázku za dostatečnou nemá: řemeslník se dozví i čekající nástroje.
+    $question = CompanyContext::run($a->id, fn () => DB::table('proposals')->where('type', 'question')->where('payload->kind', 'text')->value('id'));
+
+    // Pojistka kol otázku za dostatečnou nemá: řemeslník se dozví i čekající nástroje a předání odkáže na čekající otázku (#1726).
     expect(questionKinds($a))->toEqualCanonicalizing(['text', 'handoff'])
-        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'tool_limit', customerNotified: true)]);
+        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'tool_limit', customerNotified: true, done: ['waiting_cards' => [$question]])]);
 });
 
 it('otázka z předchozího tahu nepotlačí předání dalšího tahu v téže místnosti', function () {

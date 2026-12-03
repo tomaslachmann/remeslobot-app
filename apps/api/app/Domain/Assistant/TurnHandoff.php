@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Assistant\Handoff\DoneWrites\DoneWrites;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Subjects\TopicCards;
 use App\Domain\Assistant\Subjects\TurnSubjects;
@@ -21,6 +22,9 @@ use App\Support\Tenancy\CompanyContext;
  * otázku s obsahem předání do subjektu, za parťáka. Obsah jsou jen odkazy (rozsah vstupů,
  * čekající nástroje) a kód důvodu, žádný text. Jediné místo, které předání skládá.
  *
+ * Předání po neúspěšném tahu nese i to, co tah stihl ({@see DoneWrites}, #1726): věty o provedených zápisech
+ * a odkazy na karty, které čekají. Čtecí nástroje se nevypisují a prázdné pole se nepíše.
+ *
  * Každé předání má vlastní klíč a vznikne nejvýš jednou. Když pod klíčem už předání je (založil
  * ho dřívější pokus, třeba s jiným důvodem), bere se jako hotové: řemeslník už ví a druhé
  * předání by klíč odmítl.
@@ -35,6 +39,7 @@ final readonly class TurnHandoff
         private TopicCards $cards,
         private TurnSubjects $subjects,
         private TurnJournal $journal,
+        private DoneWrites $done,
     ) {}
 
     /**
@@ -109,8 +114,9 @@ final readonly class TurnHandoff
     }
 
     /**
-     * Poslední pojistka, když plné předání tahu založit nejde: jen důvod a rozsah vstupů, pod
-     * vlastním klíčem (`turn:{turn_id}:handoff:last-resort`), bez kroku tahu.
+     * Poslední pojistka, když plné předání tahu založit nejde: důvod, rozsah vstupů a přehled hotového z tahu
+     * ({@see DoneWrites}, bez něj, když ho nejde přečíst), pod vlastním klíčem (`turn:{turn_id}:handoff:last-resort`),
+     * bez kroku tahu.
      */
     public function lastResort(AssistantTurn $turn, FallbackReason $reason): string
     {
@@ -168,6 +174,7 @@ final readonly class TurnHandoff
             'last_input_id' => $turn->lastInputId,
             'pending_tools' => $pendingTools,
             'customer_notified' => $customerNotified,
+            ...$this->done->fields($turn),
         ];
     }
 }

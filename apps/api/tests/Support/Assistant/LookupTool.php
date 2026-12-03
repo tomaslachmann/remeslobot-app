@@ -11,11 +11,11 @@ use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
-use RuntimeException;
+use Illuminate\Database\LostConnectionException;
 
 /**
  * Čtecí nástroj registrovaný jen v testu. `$crashes` nechá tolik dalších spuštění spadnout
- * výjimkou jako pád workeru uprostřed nástrojů; `$killOnce` zabije proces workeru (SIGKILL).
+ * výjimkou infrastruktury jako pád workeru uprostřed nástrojů (jádro ji nechá propadnout jobu, #1713); `$killOnce` zabije proces workeru (SIGKILL).
  */
 final class LookupTool implements Free, TurnTool
 {
@@ -77,7 +77,7 @@ final class LookupTool implements Free, TurnTool
         if (self::$crashes > 0) {
             self::$crashes--;
 
-            throw new RuntimeException('Worker spadl uprostřed nástrojů.');
+            throw new LostConnectionException('Worker spadl uprostřed nástrojů.');
         }
 
         $outcome = new ToolOutcome(array_shift(self::$texts) ?? 'Stav: vše v pořádku.');

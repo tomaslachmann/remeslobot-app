@@ -159,3 +159,38 @@ it('kontrola tvrzení: v aplikaci off a low, v evalu přepsání tahu', function
     expect(array_map(fn (Prompt $prompt) => [$prompt->thinking, $prompt->effort], $model->prompts()))
         ->toBe([[Thinking::Off, Effort::Low], [Thinking::Adaptive, Effort::Low]]);
 });
+
+/** @return list<string> modely, na kterých běžela volání tahu (z exportu volání vedle reportu) */
+function turnModelSettingsTurnModels(string $reports): array
+{
+    $calls = array_merge(...array_column(EvalRuns::calls($reports)['runs'], 'model_calls'));
+
+    return array_values(array_unique(array_column(array_filter($calls, fn (array $call) => $call['purpose'] === Prompt::PURPOSE_TURN), 'model')));
+}
+
+it('`--model` platí pro tah i v režimu s vlastním modelem; výpis a report jmenují model, který běžel', function () {
+    config(['ai.modes.tradesman.model' => 'claude-sonnet-5-5']);
+    ScriptedModel::swap(['turn' => [Reply::withText('Hotovo.')]]);
+
+    $this->artisan('evals:run', ['--path' => TURN_CASES, '--case' => ['poznamka-z-hovoru'], '--model' => 'claude-opus-5-5'])
+        ->expectsOutputToContain('Tah: claude-opus-5-5 (přemýšlení podle režimu, úsilí podle režimu).')
+        ->doesntExpectOutputToContain('vlastní model režimu');
+
+    expect(turnModelSettingsTurnModels($this->reports))->toBe(['claude-opus-5-5'])
+        ->and(EvalRuns::report($this->reports))->toMatchArray(['model' => 'claude-opus-5-5', 'turn_mode_models' => null]);
+    // Přepsání modelu nepřežije běh: režim je zase na vlastním modelu.
+    expect(app(TurnModes::class)->ownModels())->toBe(['tradesman' => 'claude-sonnet-5-5']);
+});
+
+it('bez `--model` jmenují výpis, souhrn i report režimy s vlastním modelem', function () {
+    config(['ai.modes.tradesman.model' => 'claude-sonnet-5-5']);
+    ScriptedModel::swap(['turn' => [Reply::withText('Hotovo.')]]);
+    $summary = $this->reports.'/summary.md';
+
+    $this->artisan('evals:run', ['--path' => TURN_CASES, '--case' => ['poznamka-z-hovoru'], '--markdown' => $summary])
+        ->expectsOutputToContain('Tah: claude-haiku-5-5 (přemýšlení podle režimu, úsilí podle režimu; vlastní model režimu: tradesman: claude-sonnet-5-5).');
+
+    expect(turnModelSettingsTurnModels($this->reports))->toBe(['claude-sonnet-5-5'])
+        ->and(EvalRuns::report($this->reports))->toMatchArray(['model' => 'claude-haiku-5-5', 'turn_mode_models' => 'tradesman: claude-sonnet-5-5'])
+        ->and(File::get($summary))->toContain('vlastní model režimu: tradesman: claude-sonnet-5-5');
+});

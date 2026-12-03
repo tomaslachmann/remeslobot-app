@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Assistant\AssistantMode;
+
 /*
  * Jazykový model za portem App\Domain\Ai\Model. Výměna modelu je jen změna této konfigurace
  * (spec #1, příběh 158); kód ani prompty se nemění a eval sada běží proti tomu, co je tady.
@@ -21,13 +23,11 @@ return [
     // u zvoleného ovladače, prázdné = `ai.model`. Proměnná je `AI_<REŽIM>_MODEL`; přemýšlení a úsilí
     // dál určuje režim a kombinaci, kterou model režimu neumí, odmítne start aplikace. Volání stranou
     // (kontrola tvrzení) zůstávají na `ai.model`.
-    'modes' => [
-        'tradesman' => ['model' => env('AI_TRADESMAN_MODEL') ?: null],
-        'customer' => ['model' => env('AI_CUSTOMER_MODEL') ?: null],
-        'watcher' => ['model' => env('AI_WATCHER_MODEL') ?: null],
-        'dictation' => ['model' => env('AI_DICTATION_MODEL') ?: null],
-        'drawer_search' => ['model' => env('AI_DRAWER_SEARCH_MODEL') ?: null],
-    ],
+    // Sestaveno z výčtu režimů, ať má klíč každý režim; při načtení stačí autoloader, aplikace ne.
+    'modes' => array_combine(
+        array_map(fn (AssistantMode $mode): string => $mode->value, AssistantMode::cases()),
+        array_map(fn (AssistantMode $mode): array => ['model' => env($mode->envPrefix().'_MODEL') ?: null], AssistantMode::cases()),
+    ),
 
     // Výchozí strop výstupních tokenů jednoho volání.
     // Haiku 5.5 přemýšlí ve výchozím stavu a přemýšlení se počítá do limitu.

@@ -29,4 +29,10 @@ enum AssistantMode: string
 
     /** Hledání z lišty v Šuplíku: Bára odpoví tam, ne v rozhovoru (#896). */
     case DrawerSearch = 'drawer_search';
+
+    /** Předpona proměnných prostředí režimu: vlastní model tahu je `AI_CUSTOMER_MODEL` (`config/ai.php`, `ai.modes`). */
+    public function envPrefix(): string
+    {
+        return 'AI_'.strtoupper($this->value);
+    }
 }

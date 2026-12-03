@@ -21,13 +21,13 @@ final readonly class ConfiguredModel
 
     public function port(): Model
     {
-        return $this->models->named($this->configuredId());
+        return $this->models->named($this->ownId());
     }
 
     /** ID modelu, na kterém úloha běží: co vrátí {@see self::port()}. */
     public function id(): string
     {
-        return $this->configuredId() ?? Config::string('ai.model');
+        return $this->ownId() ?? Config::string('ai.model');
     }
 
     /**
@@ -36,7 +36,30 @@ final readonly class ConfiguredModel
      */
     public function modelVariables(): string
     {
-        return $this->configuredId() !== null ? "{$this->env}_MODEL" : "AI_MODEL nebo {$this->env}_MODEL";
+        return $this->ownId() !== null ? "{$this->env}_MODEL" : "AI_MODEL nebo {$this->env}_MODEL";
+    }
+
+    /**
+     * Je vlastní model úlohy v ceníku `ai.prices`? Překlep nebo model, který aplikace nezná, by jinak
+     * prošel startem (kontrola přemýšlení `adaptive` model nezná) a selhalo by až každé volání u
+     * poskytovatele. Výchozí model se tady neověřuje: mimo ceník běží s odhadem útraty a alarmem.
+     *
+     * @throws ModelFailed vlastní model mimo ceník
+     */
+    public function assertOwnModelPriced(): void
+    {
+        $id = $this->ownId();
+        if ($id !== null && ! $this->models->priced($id)) {
+            throw ModelFailed::because("Model `{$id}` z {$this->env}_MODEL aplikace nezná (není v ceníku `ai.prices`).");
+        }
+    }
+
+    /** Vlastní model úlohy z jejího bloku v konfiguraci; `null` = výchozí `ai.model`. */
+    public function ownId(): ?string
+    {
+        $id = Config::get("{$this->key}.model");
+
+        return is_string($id) && $id !== '' ? $id : null;
     }
 
     /** @throws InvalidArgumentException neznámé přemýšlení v konfiguraci */
@@ -60,12 +83,5 @@ final readonly class ConfiguredModel
     public function assertSupports(Thinking $thinking, ?Effort $effort): void
     {
         $this->port()->assertSupports($thinking, $effort);
-    }
-
-    private function configuredId(): ?string
-    {
-        $id = Config::get("{$this->key}.model");
-
-        return is_string($id) && $id !== '' ? $id : null;
     }
 }

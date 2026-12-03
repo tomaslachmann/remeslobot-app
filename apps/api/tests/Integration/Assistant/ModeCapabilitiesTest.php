@@ -148,6 +148,13 @@ it('vlastní model režimu se ověřuje proti přemýšlení toho režimu, ne v�
         ->and($output)->toContain('Režim tradesman: Model `claude-sonnet-5-5` neumí přemýšlení `off`. Změňte AI_TRADESMAN_MODEL nebo AI_EFFORT');
 });
 
+it('vlastní model režimu, který aplikace nezná (překlep), odmítne start s radou opravit jeho proměnnou', function () {
+    [$started, $output] = startWith(modelEnv('claude-haiku-5-5', env: ['AI_CUSTOMER_MODEL' => 'claude-sonet-5-5']));
+
+    expect($started)->toBeFalse()
+        ->and($output)->toContain('Režim customer: Model `claude-sonet-5-5` z AI_CUSTOMER_MODEL aplikace nezná (není v ceníku `ai.prices`). Změňte AI_CUSTOMER_MODEL nebo AI_EFFORT');
+});
+
 it('nastavení věty o změnách, které její model neumí, odmítne start aplikace', function () {
     [$started, $output] = startWith(modelEnv('claude-haiku-5-5', env: ['AI_CHANGE_SENTENCE_MODEL' => 'claude-sonnet-5-5', 'AI_CHANGE_SENTENCE_THINKING' => 'off']));
 

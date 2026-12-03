@@ -3,10 +3,7 @@
 namespace App\Domain\Assistant\Modes;
 
 use App\Domain\Ai\ConfiguredModel;
-use App\Domain\Ai\Effort;
-use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
-use App\Domain\Ai\Thinking;
 use Closure;
 use InvalidArgumentException;
 use LogicException;
@@ -20,13 +17,14 @@ final class UnsupportedModeSettings extends LogicException
 {
     /**
      * @param  string  $variables  proměnné, kterými jde model režimu změnit ({@see ConfiguredModel::modelVariables()})
+     * @param  Closure(): void  $check  kontrola modelu režimu
      *
      * @throws self
      */
-    public static function assertMode(Model $model, string $mode, Thinking $thinking, ?Effort $effort, string $variables): void
+    public static function assertMode(string $mode, string $variables, Closure $check): void
     {
         try {
-            $model->assertSupports($thinking, $effort);
+            $check();
         } catch (ModelFailed $e) {
             throw self::ofMode($mode, $e, $variables);
         }

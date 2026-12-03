@@ -6,20 +6,15 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Calls\ModelCalls;
 use App\Domain\Ai\Calls\RecordedCall;
-use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
-use App\Domain\Assistant\TurnFinish;
-use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordTotal;
 use App\Support\Tenancy\CompanyContext;
-use UnexpectedValueException;
 
 /**
  * Částky v odpovědi řemeslníkovi v rozhovoru (#923): tah, který sečetl peníze ({@see GetTotalTool}),
@@ -33,15 +28,9 @@ use UnexpectedValueException;
  */
 final readonly class TotalsCheck
 {
-    /** Kolik nálezů tah unese: nález a jeden další pokus, pak věta bez částky. */
-    public const int MAX_FINDINGS = 2;
-
-    private const string REBUKE = 'Než odpověď odešla, kontrola v ní našla částku bez opory v součtech z get_total: %s. Řemeslník zatím nic nedostal. Napiš mu odpověď znovu: částku řekni jen tak, jak je v phrase součtu, který sedí na jeho otázku, nebo ji vynech.';
-
     public function __construct(
         private TurnJournal $journal,
         private RecordKinds $kinds,
-        private AssistantPersonas $personas,
     ) {}
 
     /** Sečetl tah peníze? Pak odpověď nejde řemeslníkovi bez kontroly a přemýšlení vůbec. */
@@ -51,39 +40,18 @@ final readonly class TotalsCheck
     }
 
     /**
-     * Co v odpovědi tahu, který sečetl peníze ({@see summed()}), nemá oporu v jeho součtech. Kontrola dostane
-     * jen text odpovědi: přemýšlení takový tah řemeslníkovi nedoručí.
+     * Podklady kontroly odpovědi tahu, který sečetl peníze ({@see summed()}): jen text odpovědi, dnešek a součty
+     * tahu. Přemýšlení takový tah řemeslníkovi nedoručí.
      *
-     * @return list<string>
-     *
-     * @throws ModelFailed|UnexpectedValueException když kontrola selže (obslouží opakování jobu)
+     * @return array{text: string, today: string, totals: list<array<string, mixed>>}
      */
-    public function findings(AssistantTurn $turn, Actor $actor, string $text): array
+    public function basis(AssistantTurn $turn, Actor $actor, string $text): array
     {
-        // Až tady, ne v konstruktoru: režim žije v singletonu a port modelu čte konfiguraci při každém získání.
-        return app(ClaimCheck::class)->findings($turn->companyId, ConversationAnswerCheck::NAME, [
+        return [
             'text' => $text,
             'today' => CompanyContext::run($turn->companyId, fn (): string => TurnClock::now()->format('Y-m-d')),
             'totals' => array_map(fn (RecordTotal $total): array => $total->cited(), $this->totals($turn, $actor)),
-        ]);
-    }
-
-    /**
-     * Výtka k dalšímu pokusu ({@see TurnFinish::retry()}): co neprošlo a jak odpověď napsat.
-     *
-     * @param  list<string>  $findings
-     */
-    public function rebuke(array $findings): string
-    {
-        return sprintf(self::REBUKE, implode('; ', $findings));
-    }
-
-    /** Věta bez částky, složená kódem, když ani další pokus kontrolou neprošel. */
-    public function withoutAmount(AssistantTurn $turn): string
-    {
-        $persona = CompanyContext::run($turn->companyId, fn () => $this->personas->of($turn->companyId));
-
-        return $persona->tradesmanAddress->pick('Tu částku ti teď s jistotou neřeknu, zkus se zeptat jinak.', 'Tu částku vám teď s jistotou neřeknu, zkuste se zeptat jinak.');
+        ];
     }
 
     /**

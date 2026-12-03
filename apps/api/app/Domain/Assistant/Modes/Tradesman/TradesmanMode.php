@@ -15,6 +15,11 @@ use App\Domain\Assistant\Modes\NoToolCallAdvice;
 use App\Domain\Assistant\Modes\Tradesman\Thinking\TurnThinking;
 use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
 use App\Domain\Assistant\Modes\TurnScope;
+use App\Domain\Assistant\Outgoing\Draft;
+use App\Domain\Assistant\Outgoing\OutgoingChannels;
+use App\Domain\Assistant\Outgoing\OutgoingText;
+use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanAnswerChannel;
+use App\Domain\Assistant\Outgoing\TurnEndVerdict;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\ToolMemory\RemembersToolResults;
 use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
@@ -231,14 +236,14 @@ final readonly class TradesmanMode implements RemembersToolResults
 
             return TurnFinish::done();
         }
-        $summed = $this->totals->summed($turn);
-        $thinking = $summed ? null : $this->thinking->of($turn);
-        $findings = $summed ? $this->totals->findings($turn, $this->actor($turn), $text) : [];
+        $thinking = $this->totals->summed($turn) ? null : $this->thinking->of($turn);
+        $channel = app(OutgoingChannels::class)->get(TradesmanAnswerChannel::NAME);
+        $draft = new Draft($text, $text);
+        $text = TurnEndVerdict::of(app(OutgoingText::class)->judge($channel, $end, fn () => $draft));
 
-        if ($findings !== [] && $end->returned + 1 < TotalsCheck::MAX_FINDINGS) {
-            return TurnFinish::retry($this->totals->rebuke($findings));
+        if ($text instanceof TurnFinish) {
+            return $text;
         }
-        $text = $findings === [] ? $text : $this->totals->withoutAmount($turn);
         $this->delivery->append($turn, TurnKey::final($turn->id), TextAssistantKind::NAME, $thinking === null ? ['text' => $text] : ['text' => $text, EntryThinking::FIELD => $thinking->body()]);
 
         return TurnFinish::done();

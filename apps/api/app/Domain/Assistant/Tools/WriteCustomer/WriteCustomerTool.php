@@ -10,13 +10,14 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
-use App\Domain\Assistant\Decisions\GateDecisions;
-use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
-use App\Domain\Assistant\Tools\Attempts\AnswerAttempts;
+use App\Domain\Assistant\Outgoing\Draft;
+use App\Domain\Assistant\Outgoing\Malformed;
+use App\Domain\Assistant\Outgoing\OutgoingChannels;
+use App\Domain\Assistant\Outgoing\OutgoingText;
+use App\Domain\Assistant\Outgoing\WatcherMessage\WatcherMessageChannel;
 use App\Domain\Assistant\Tools\CheckedText\CheckedText;
 use App\Domain\Assistant\Tools\CheckedText\CheckedTextScope;
-use App\Domain\Assistant\Tools\CheckedText\TextAttempts;
 use App\Domain\Assistant\Tools\HardCap\HardCapReached;
 use App\Domain\Assistant\Tools\InitiatesCustomerMessage;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
@@ -36,8 +37,8 @@ use App\Support\Tenancy\CompanyContext;
 /**
  * Vlastní text zákazníkovi z myšlení `write_customer(text)` (#1281 A2, ADR 0044): když se nehodí žádná šablona
  * ({@see SendCustomerTemplateTool}), napíše Bára zprávu sama a jde stejnou cestou jako odpověď v rozhovoru
- * ({@see ReplyCustomerTool}): sdílené jádro textu po kontrole ({@see CheckedText}) a kontrolní volání, tady druhem
- * pro zahajovanou zprávu ({@see InitiatedMessageCheck}). V téhle části text tvrzení nemá: smí jen to, co nic nového
+ * ({@see ReplyCustomerTool}): sdílené jádro textu zákazníkovi ({@see CheckedText}) a šev odchozího textu
+ * ({@see OutgoingText}) kanálem {@see WatcherMessageChannel}, tady s kontrolou zahajované zprávy ({@see InitiatedMessageCheck}). V téhle části text tvrzení nemá: smí jen to, co nic nového
  * neslibuje (doptání, připomenutí bez nového údaje), a odejde sám se stopou v deníku, bez karty a bez oznámení
  * (zakladatel 21. 11. 2026: „Odejde sama, stopa v deníku (Recommended)“). Slib nebo údaj bez opory neodejde nikdy
  * (zakladatel 7. 11. 2026 pro rozhovor): model dostane důvod a údaj si nejdřív přečte nástrojem znovu, když to jde (#1723), jinak ho vynechá, nebo se zeptá řemeslníka. Oporou jsou
@@ -52,8 +53,8 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Pojistky před kontrolou (bez placeného volání): nejvýš jedna zpráva nebo karta na tah i dohromady se šablonou, nic
  * zákazníkovi se zákazem kontaktu, nic v režimu „mluvím jen já“ a nic nad tvrdým stropem útraty ({@see TemplateGuards}); tahu, který nad stropem začne, se
- * nástroj nenabízí ({@see offered()}). Místnost bez příchozí zprávy nemá kam psát. Pokusy si nástroj hlídá sám
- * ({@see TextAttempts}): nález a jeden další pokus; když dojdou, tah nekončí a Bára se může zeptat řemeslníka.
+ * nástroj nenabízí ({@see offered()}). Místnost bez příchozí zprávy nemá kam psát. Pokusy hlídá šev podle kanálu
+ * ({@see WatcherMessageChannel}): nález a jeden další pokus; když dojdou, tah nekončí a Bára se může zeptat řemeslníka.
  *
  * TODO(#1281): tvrzení (termín, volný čas, sleva ze slov řemeslníka) s bránou podle druhu
  * tvrzení (`ClaimsStep` nad rozhraním místo `ReplyCustomerTool`) a karta s textem pro „navrhni“ (A4), do té doby
@@ -67,14 +68,14 @@ use App\Support\Tenancy\CompanyContext;
  *
  * @phpstan-import-type Focus from DossierSubject
  */
-final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage, TextAttempts
+final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
 {
     public const string NAME = 'write_customer';
 
     /**
      * Kolik neúspěšných volání jednoho druhu tah unese: nález a jeden další pokus (návrh §2.2), formální neúspěch (prázdný
-     * text, porušený kontrakt) zvlášť se stejným stropem (#1716). Odmítnutí pojistkou se počítá jako nález. Tah po nich
-     * nekončí: další volání už ke kontrole nejde ({@see scope()}).
+     * text, porušený kontrakt) zvlášť se stejným stropem (#1716). Tah po nich nekončí: další volání už ke kontrole nejde
+     * ({@see WatcherMessageChannel}).
      */
     public const int MAX_FAILED_CALLS = 2;
 
@@ -86,8 +87,8 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
 
     public const string EMPTY = 'Zpráva nemá text, nic neodešlo.';
 
-    /** Jak jádro textu po kontrole říká zprávě, která neprošla ({@see CheckedTextScope::$unsent}). */
-    private const string UNSENT = 'Zpráva neodešla';
+    /** Jak šev odchozího textu říká zprávě, která neprošla ({@see WatcherMessageChannel::unsent()}). */
+    public const string UNSENT = 'Zpráva neodešla';
 
     private const string DESCRIPTION = 'Napíše zákazníkovi tvou vlastní zprávu, když se nehodí žádná šablona (send_customer_template). '
         .'Smí to, co zákazníkovi nic nového neříká ani neslibuje: doptat se ho, připomenout mu, co se čeká od něj, a říct, co uděláš ty (že se zeptáš řemeslníka a ozveš se); to slib za řemeslníka není. '
@@ -98,7 +99,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         .'Zákazníkovi tak pošleš nejvýš jednu zprávu za zamyšlení (i dohromady se send_customer_template) a tím zamyšlení končí. '
         .'V topic řekni, čeho se zpráva týká: appointments termínů, money peněz (faktura, záloha, platba, cena), messages všeho ostatního. Jedna zpráva, jedna oblast: co patří do jiné oblasti, do zprávy nepiš; kontrola ověří, že topic sedí s celým textem.';
 
-    public function __construct(private TemplateDraft $drafts, private TemplateGuards $guards, private TurnJournal $journal, private CustomerOutbox $outbox, private TemplateAreas $areas) {}
+    public function __construct(private TemplateDraft $drafts, private TemplateGuards $guards, private CustomerOutbox $outbox, private TemplateAreas $areas) {}
 
     public function name(): string
     {
@@ -149,54 +150,32 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         if ($this->outbox->hasMessageIn($turn->companyId, [$run->idempotencyKey])) {
             return new ToolOutcome(self::QUEUED, endsTurn: true);
         }
-        $scope = $this->guards->already($turn) ?? $this->notSent($run) ?? $this->scope($call, $turn);
-        if ($scope instanceof ToolOutcome) {
-            return $scope;
+        $already = $this->guards->already($turn);
+        if ($already !== null) {
+            return $already;
         }
-        $text = app(CheckedText::class)->of($call, $run, $scope);
+        $verdict = app(OutgoingText::class)->judge(app(OutgoingChannels::class)->get(WatcherMessageChannel::NAME), $run, fn () => $this->draft($call, $run));
 
-        return is_array($text) ? new ToolOutcome(self::QUEUED, reply: new CheckedReply($text['text'], $text['claims'], topic: $this->topic($call)), endsTurn: true) : $text;
-    }
-
-    /** Nález kontroly: s dalším pokusem dostane model `$retry`, bez něj důvod a tah jde dál (zeptá se řemeslníka). */
-    public function finding(AssistantTurn $turn, string $retry, ?string $reason = null): ToolOutcome
-    {
-        return $this->attempts()->found($turn, $retry, $reason);
-    }
-
-    /** Formální neúspěch: pokus na nález nespotřebuje, má vlastní strop (#1716). */
-    public function malformed(AssistantTurn $turn, string $retry, ?string $reason = null): ToolOutcome
-    {
-        return $this->attempts()->malformed($turn, $retry, $reason);
+        return $verdict->draft === null
+            ? $verdict->outcome()
+            : new ToolOutcome(self::QUEUED, reply: new CheckedReply($verdict->draft->text, $verdict->draft->claims, topic: $this->topic($call)), endsTurn: true);
     }
 
     /**
-     * Obnovený tah přehrává volání, které výsledek už má a zpráva pod jeho klíčem není, takže neodešlo. Text, který
-     * kontrola nebo odchozí zprávy zamítly, se znovu neověřuje ani neposílá.
+     * Návrh zprávy, nebo proč volání nesmí ani ke kontrole: text je prázdný, subjekt nemá zákazníka s místností, do
+     * které jde odepsat, nebo platí pojistka myšlení. Místnost je zákazníka ze složky subjektu tahu, stejná jako pro
+     * bránu ({@see person()}); kanál scénáře je kanál poslední příchozí zprávy místnosti, stejně jako v rozhovoru kanál
+     * vstupu tahu (odchozí zprávy pak posílají jeho kanálem psané odpovědi). Časová osa se bere z kontejneru až při
+     * volání, nástroj žije celý běh workeru.
      */
-    private function notSent(ToolRun $run): ?ToolOutcome
+    private function draft(ToolCall $call, ToolRun $run): Draft|Malformed|ToolOutcome
     {
-        return $this->journal->steps($run->turn)->hasResultUnder($run->idempotencyKey) ? $this->attempts()->replayed($run->turn, self::UNSENT.CheckedText::REWRITE) : null;
-    }
-
-    /**
-     * Kam a jak text jde, nebo proč volání nesmí ani ke kontrole: došly pokusy, text je prázdný, subjekt nemá zákazníka
-     * s místností, do které jde odepsat, nebo platí pojistka myšlení. Místnost je zákazníka ze složky subjektu tahu,
-     * stejná jako pro bránu ({@see person()}); kanál scénáře je kanál poslední příchozí zprávy místnosti, stejně jako
-     * v rozhovoru kanál vstupu tahu (odchozí zprávy pak posílají jeho kanálem psané odpovědi). Časová osa se bere
-     * z kontejneru až při volání, nástroj žije celý běh workeru.
-     */
-    private function scope(ToolCall $call, AssistantTurn $turn): CheckedTextScope|ToolOutcome
-    {
-        if ($this->attempts()->exhausted($turn)) {
-            return ToolOutcome::error(self::NO_ATTEMPTS);
-        }
+        $turn = $run->turn;
         $text = $call->input['text'] ?? null;
         if (! is_string($text) || trim($text) === '') {
-            return $this->malformed($turn, self::EMPTY);
+            return new Malformed(self::EMPTY);
         }
-
-        return CompanyContext::run($turn->companyId, function () use ($turn, $call): CheckedTextScope|ToolOutcome {
+        $scope = CompanyContext::run($turn->companyId, function () use ($turn, $call): CheckedTextScope|ToolOutcome {
             $focus = $this->focus($turn);
             $room = $focus['room_id'] ?? null;
             $channel = $room === null ? null : app(RoomTimeline::class)->replyChannel($room, null);
@@ -205,8 +184,10 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             }
             $refusal = $this->guards->initiating($turn, $room, CustomerStop::agreementTopic(null, $this->topic($call)), $focus['job_id'] ?? null);
 
-            return $refusal === null ? new CheckedTextScope($room, InitiatedMessageCheck::NAME, $this, true, self::UNSENT, $channel) : ToolOutcome::error($refusal);
+            return $refusal === null ? new CheckedTextScope($room, true, $channel) : ToolOutcome::error($refusal);
         });
+
+        return $scope instanceof ToolOutcome ? $scope : app(CheckedText::class)->of($call, $run, $scope);
     }
 
     /** Téma, které Bára u textu označila, nebo `null`, když žádné platné neoznačila (drží ji každý zákaz). */
@@ -215,12 +196,6 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         $topic = $call->input['topic'] ?? null;
 
         return is_string($topic) ? $this->areas->find($topic)?->name() : null;
-    }
-
-    /** Pokusy tahu na vlastní zprávu; registr rozhodnutí brány se bere z kontejneru až při volání (závisí na nástrojích). */
-    private function attempts(): AnswerAttempts
-    {
-        return new AnswerAttempts($this->journal, app(GateDecisions::class), self::NAME, self::MAX_FAILED_CALLS, self::NO_ATTEMPTS, endsTurn: false);
     }
 
     /**

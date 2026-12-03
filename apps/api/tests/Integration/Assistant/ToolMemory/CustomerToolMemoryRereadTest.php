@@ -3,7 +3,7 @@
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
-use App\Domain\Assistant\Tools\CheckedText\CheckedText;
+use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow\FreeWindowClaim;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -80,7 +80,7 @@ it('věta o čase bez čtení v tahu: nález vede k novému čtení, po něm odp
     $calendar = fn (Prompt $check) => array_values(array_filter(ReplyTurns::checkInput($check)['facts'], fn (array $fact) => $fact['kind'] === ClaimCheck::CALENDAR_CHECKED));
     $outbound = array_slice(array_column(Turns::outbound($this->scene->company, $this->room), 'body'), $this->sentBefore);
 
-    expect(ReplyTurns::results($model)[0][0])->toEndWith(CheckedText::REREAD)
+    expect(ReplyTurns::results($model)[0][0])->toEndWith(OutgoingText::REREAD)
         ->and($checks)->toHaveCount(2)
         ->and($calendar($checks[0]))->toBe([])
         ->and($calendar($checks[1])[0]['content']['days'])->toBe([['from' => '2026-11-11', 'to' => '2026-11-11']])

@@ -1,0 +1,40 @@
+<?php
+
+namespace App\Domain\Assistant\Outgoing;
+
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
+use App\Support\Registry\Named;
+
+/**
+ * Kanál odchozího textu (#1737): cesta, kterou text od Báry odchází člověku (odpověď zákazníkovi, zpráva Hlídače…).
+ * Každý kanál je modul ve vlastní podsložce, registrovaný v {@see OutgoingChannels}; drží jen své nastavení: druh
+ * kontroly, podklady, stropy, slova a zálohu. Jádro ({@see OutgoingText}) se podle kanálu nevětví.
+ */
+interface OutgoingChannel extends Named
+{
+    /** Jméno druhu kontroly tvrzení ({@see CheckKind}). */
+    public function checkKind(): string;
+
+    /** Stropy pokusů a co se stane, když dojdou. */
+    public function limits(): Limits;
+
+    /** Jak se pokusy počítají. */
+    public function tally(): Tally;
+
+    /** Jak kanál svému textu říká, když neodešel, ženským rodem („Odpověď neodešla“); začínají tím nálezy. */
+    public function unsent(): string;
+
+    /** Běží nad návrhem kontrola tvrzení? Bez ní návrh projde rovnou. */
+    public function checks(AssistantTurn $turn, Draft $draft): bool;
+
+    /**
+     * Data pro kontrolu ve tvaru, o kterém mluví instrukce druhu kontroly.
+     *
+     * @return array<string, mixed>
+     */
+    public function evidence(AssistantTurn $turn, Draft $draft): array;
+
+    /** Text, který místo návrhu odejde, když pokusy došly na nálezu; `null` = jen výsledek, že došly. */
+    public function fallback(AssistantTurn $turn, Draft $draft): ?string;
+}

@@ -19,6 +19,9 @@ use App\Domain\Assistant\Tools\ToolOutcome;
  * (`$endsTurn` false: zprávu zákazníkovi z diktátu, #181, zálohuje odpověď řemeslníkovi), dostane
  * s posledním pokusem `$exhausted` jako obyčejnou chybu a tah jde dál.
  *
+ * TODO(#1733): logika stropů je dočasně i ve švu odchozího textu (`OutgoingText` nad `Tally`, #1737); po převodu
+ * hledání a diktátu zůstane tahle třída jen pro `DecidesTurn`.
+ *
  * Tah, který chybou končí, má neúspěšných volání nejvýš (strop nálezů) + `$limit` − 1: posledním pokusem kteréhokoli
  * druhu tah skončí.
  */

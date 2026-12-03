@@ -275,6 +275,12 @@ jobs:
           echo "Změněné testové soubory:"
           cat /tmp/changed-tests.txt
           echo 'TEST_SCOPE=changed' >> "$GITHUB_ENV"
+      # Načte všechny testové soubory bez spuštění (pár vteřin, bez databáze). Na PR běží jen změněné
+      # testy, takže kolizi mezi soubory (dvě globální pomocné funkce stejného jména: „Cannot redeclare“)
+      # by jinak ukázala až celá sada; 3. 12. 2026 takhle po sloučení #1747 nešla načíst celá Integration.
+      - name: Celá sada se načte
+        if: ${{ !cancelled() }}
+        run: vendor/bin/pest --list-tests > /dev/null
       # Unit a Feature paralelně (#188): v rozsahu „changed“ jen změněné soubory, jinak celé. Arch
       # běží zvlášť níž: paratest worker v něm dvakrát spadl bez spadlého testu (běhy 46071061024
       # a 46267350359, „Premature end of PHP process“).

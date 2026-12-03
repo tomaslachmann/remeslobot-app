@@ -13,6 +13,7 @@ use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanAnswerChannel;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\ToolMemory\ToolMemoryErasure;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
+use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
@@ -20,7 +21,9 @@ use App\Domain\Memories\Actions\RememberMemory;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TimeTravel;
@@ -29,6 +32,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Conversation\RecordingStream;
+use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Drawer\SummedRecordKind;
 use Tests\Support\Memories;
 use Tests\Support\Proposals;
@@ -49,7 +53,8 @@ use Tests\TestCase;
  * | Bára řekne částku ze své stálé paměti (sazba) | odejde; kontrola má stálou paměť |
  * | paměť nástrojů tah dostal, ale v tahu ji smazal | kontrola běží podle toho, co tah dostal |
  * | řemeslník dřív odpověděl na kartu Báry | kontrola má jen jeho text a čas, znění karty (psala ho Bára) ne |
- * | Bára si v tahu zapíše částku přes `remember` | zápis oporu nedá: ve výsledcích ani ve stálé paměti není |
+ * | Bára si v tahu zapíše částku přes `remember` | kontrola má výsledek i pokyn, že vlastní zápis do paměti oporu nedává; nález vrátí |
+ * | částka jen ve výsledku návrhového nástroje tohoto tahu (text karty) | oporu má, odpověď odejde |
  * | rozhovor tahu nejde obnovit | kontrola běží i bez paměti a součtu (raději navíc než bez ní) |
  * | Bára dopočítá částku z paměti a řekne ji | kód odpověď vrátí s radou přečíst stav znovu, Bára si stav přečte |
  * | tah bez paměti i bez součtu | kontrola neběží, odpověď jde proudem ({@see ConversationTotalsTest}) |
@@ -218,18 +223,48 @@ it('na kartu, kterou řemeslník dřív odpověděl, se kontrola nespolehne: dos
         ->and(array_unique(array_map(fn (array $said) => array_keys($said), $earlier), SORT_REGULAR))->toBe([['text', 'at']]);
 });
 
-it('částka, kterou si Bára v tahu sama zapíše přes remember, oporu nedostane: zápis není ve výsledcích ani ve stálé paměti', function () {
+it('částka, kterou si Bára v tahu sama zapíše přes remember: kontrola dostane výsledek i pokyn, že vlastní zápis oporu nedává, a nález odpověď vrátí', function () {
     $scene = amountsScene($this);
     $model = TradesmanTurns::ask($scene, 'Kolik si beru za hodinu?', [
         Reply::withToolCall(RememberTool::NAME, ['subject' => 'none', 'kind' => 'fact', 'text' => 'Hodinová sazba je 900 Kč.', 'affects_customer_or_money' => false, 'about_money' => false], id: 'call_remember'),
         Reply::withText('Za hodinu si bereš 900 Kč.'),
+        ReplyTurns::checkFinds('900 Kč'),
+        Reply::withText('Sazbu u sebe nemám, řekni mi ji.'),
         ReplyTurns::checkPasses(),
     ]);
 
-    $subject = amountsSubject(amountsChecks($model)[0]);
+    [$check] = amountsChecks($model);
+    $subject = amountsSubject($check);
 
-    expect($subject['results'])->toBe([])
-        ->and($subject['standing_memory'])->not->toContain('900 Kč');
+    expect(array_column($subject['results'], 'tool'))->toBe([RememberTool::NAME])
+        ->and($subject['standing_memory'])->not->toContain('900 Kč')
+        ->and($check->system.implode("\n", array_map(fn ($segment) => $segment->text, $check->stablePrefix)).ReplyTurns::firstMessage($check))->toContain('Text, který si parťák v tomhle tahu sám uložil do paměti, oporu nemá')
+        ->and($model->remaining())->toBe(0)
+        ->and(amountsAnswers($scene)[1])->toBe('Sazbu u sebe nemám, řekni mi ji.');
+});
+
+it('částka jen ve výsledku návrhového nástroje tohoto tahu (text karty platby) má oporu: kontrola ji dostane v results a odpověď odejde', function () {
+    TimeTravel::to($this, '2026-11-23 10:00');
+    TradesmanTurns::install();
+    TradesmanTurns::scriptedChecks();
+    $scene = Appointments::scene();
+    $job = DocumentDrafts::job($scene->company);
+    BlindFake::knows($job, 'zakázka z přípravy testu; Bára ji má z hledání, test ten krok vynechává');
+    $invoice = DocumentDrafts::create($scene->company, job: $job);
+    expect(CompanyActions::run($scene->company, new IssueDocumentContent($invoice, lumpSum: 237500))->ok())->toBeTrue();
+    $pay = fn (string $id, int $amount, bool $another) => Reply::withToolCall(RecordPaymentTool::NAME, ['job_id' => $job, 'document_number' => null, 'amount' => $amount, 'another_instalment' => $another], id: $id);
+    TradesmanTurns::ask($scene, 'Horák mi dal tisícovku.', [$pay('call_first', 100000, false), Reply::withText('Platbu máš ke schválení.')]);
+    Turns::drainEvents();
+    TimeTravel::to($this, '2026-11-23 10:04');
+
+    $model = TradesmanTurns::ask($scene, 'A ještě pětistovku.', [$pay('call_second', 50000, true), Reply::withText('Platbu máš ke schválení, zbude zaplatit 1 875 Kč.'), ReplyTurns::checkPasses()]);
+
+    $results = amountsSubject(amountsChecks($model)[0])['results'];
+
+    expect(array_column($results, 'tool'))->toBe([RecordPaymentTool::NAME])
+        ->and($results[0]['result'])->toContain('Zbude zaplatit')
+        ->and($model->remaining())->toBe(0)
+        ->and(amountsAnswers($scene)[1])->toBe('Platbu máš ke schválení, zbude zaplatit 1 875 Kč.');
 });
 
 it('rozhovor tahu, který nejde obnovit, kontrolu spustí i bez paměti nástrojů a součtu', function () {

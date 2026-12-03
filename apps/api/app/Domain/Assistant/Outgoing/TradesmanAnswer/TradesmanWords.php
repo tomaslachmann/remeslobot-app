@@ -11,6 +11,9 @@ use App\Support\Tenancy\CompanyContext;
  * Co řemeslník řekl v rozhovoru, který tah dostal (#1717): částku z jeho slov smí Bára zopakovat. Jeho zprávy v tomto
  * tahu (`tradesman_said`, obaly vstupů) i dřív v historii (`tradesman_earlier`, jen jeho text a čas); kroky Báry,
  * shrnutí ani znění karet ne. Skládá se až pro kontrolu ({@see TradesmanAnswerChannel::evidence()}).
+ *
+ * Obal vstupu tohoto tahu nese i `in_reply_to` se zněním karty záměrně: když řemeslník právě odpověděl „Jo“ na kartu
+ * s částkou, je její znění to, co schválil, a Bára ho smí říct (rozhodnutí orchestrátora 3. 12. 2026).
  */
 final readonly class TradesmanWords
 {

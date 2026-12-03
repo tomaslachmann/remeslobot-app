@@ -11,6 +11,7 @@ use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -43,9 +44,13 @@ function amountsScene(): Appointments
     SummedRecordKind::register(['Adam Novák' => 'payer-net', 'Bedřich Novák' => 'cash']);
     app()->forgetInstance(TurnTools::class);
     TradesmanTurns::install();
+    TimeTravel::to(test(), '2026-09-01 10:00');
 
     $first = TradesmanTurns::ask($scene, 'Kdo mi dluží?', [amountsList('call_first'), Reply::withText('Dluží ti Adam a Bedřich.')]);
     expect(amountsChecks($first))->toBe([]);
+    Turns::drainEvents();
+    // Paměť přehrává jen dřívější tahy: druhá zpráva přijde o pár minut později.
+    TimeTravel::to(test(), '2026-09-01 10:04');
 
     return $scene;
 }

@@ -42,6 +42,7 @@ function conversationTotalsScene(): Appointments
     SummedRecordKind::register(['Adam Novák' => 'payer-net', 'Bedřich Novák' => 'cash']);
     app()->forgetInstance(TurnTools::class);
     TradesmanTurns::install();
+    TradesmanTurns::scriptedChecks();
 
     return $scene;
 }

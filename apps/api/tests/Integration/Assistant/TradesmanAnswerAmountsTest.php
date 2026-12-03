@@ -17,6 +17,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Conversation\RecordingStream;
 use Tests\Support\Drawer\SummedRecordKind;
+use Tests\TestCase;
 
 /*
  * Částky v odpovědi řemeslníkovi z paměti nástrojů (#1717, zakladatel 1. 12. 2026: „Kód hlídá i částky z paměti
@@ -38,19 +39,20 @@ uses(CleanDatabase::class);
 afterEach(fn () => Turns::repairInserts());
 
 /** Scéna s dlužníky a první zpráva, která přečte výpis: do druhé zprávy ho přehraje paměť nástrojů. */
-function amountsScene(): Appointments
+function amountsScene(TestCase $test): Appointments
 {
     ['scene' => $scene] = RecordTools::scene();
     SummedRecordKind::register(['Adam Novák' => 'payer-net', 'Bedřich Novák' => 'cash']);
     app()->forgetInstance(TurnTools::class);
     TradesmanTurns::install();
-    TimeTravel::to(test(), '2026-09-01 10:00');
+    TradesmanTurns::scriptedChecks();
+    TimeTravel::to($test, '2026-09-01 10:00');
 
     $first = TradesmanTurns::ask($scene, 'Kdo mi dluží?', [amountsList('call_first'), Reply::withText('Dluží ti Adam a Bedřich.')]);
     expect(amountsChecks($first))->toBe([]);
     Turns::drainEvents();
     // Paměť přehrává jen dřívější tahy: druhá zpráva přijde o pár minut později.
-    TimeTravel::to(test(), '2026-09-01 10:04');
+    TimeTravel::to($test, '2026-09-01 10:04');
 
     return $scene;
 }
@@ -81,7 +83,7 @@ function amountsAnswers(Appointments $scene): array
 }
 
 it('výpis jen v paměti: Bára ho přečte znovu, řekne částku z něj a odpověď odejde po kontrole s výsledkem z tohoto tahu', function () {
-    $scene = amountsScene();
+    $scene = amountsScene($this);
     $model = TradesmanTurns::ask($scene, 'Kolik mi ještě dluží?', [amountsList('call_again'), Reply::withText('Adam ti dluží 12 100 Kč.'), ReplyTurns::checkPasses()]);
 
     [$check] = amountsChecks($model);
@@ -95,7 +97,7 @@ it('výpis jen v paměti: Bára ho přečte znovu, řekne částku z něj a odpo
 });
 
 it('částka z výsledku nástroje v tomto tahu odejde a oporou je jen jeho výsledek, ne výpis z dřívější zprávy', function () {
-    $scene = amountsScene();
+    $scene = amountsScene($this);
     $model = TradesmanTurns::ask($scene, 'A kolik dluží Bedřich?', [amountsList('call_now'), Reply::withText('Bedřich ti dluží 3 000 Kč.'), ReplyTurns::checkPasses()]);
 
     $subject = amountsSubject(amountsChecks($model)[0]);
@@ -105,7 +107,7 @@ it('částka z výsledku nástroje v tomto tahu odejde a oporou je jen jeho výs
 });
 
 it('částku, kterou řemeslník právě řekl, Bára zopakuje: kontrola dostane jeho slova a odpověď odejde', function () {
-    $scene = amountsScene();
+    $scene = amountsScene($this);
     $model = TradesmanTurns::ask($scene, 'Adam mi dneska poslal 5 000 Kč.', [Reply::withText('Super, Adam ti poslal 5 000 Kč.'), ReplyTurns::checkPasses()]);
 
     $subject = amountsSubject(amountsChecks($model)[0]);
@@ -116,7 +118,7 @@ it('částku, kterou řemeslník právě řekl, Bára zopakuje: kontrola dostane
 });
 
 it('částka dopočítaná z paměti neodejde: Bára dostane radu přečíst stav znovu, přečte ho a opravená odpověď odejde', function () {
-    $scene = amountsScene();
+    $scene = amountsScene($this);
     $model = TradesmanTurns::ask($scene, 'Kolik mi ještě dluží?', [
         Reply::withText('Celkem ti dluží 15 100 Kč.'),
         ReplyTurns::checkFinds('15 100 Kč'),

@@ -24,6 +24,8 @@ use App\Support\Registry\Named;
  * - `topic_kind`, `requested_discount_bp`, `quote_id`: nepovinné, když to Bára předala sama tvrzením
  *   `handoff` (#629): o čem má řemeslník rozhodnout a jakou slevu zákazník chce (setiny procenta).
  *   Téma je i téma rozhodnutí karty ({@see DecisionTopic}, #1181); záloha tahu ho nemá.
+ * - `done_writes`, `waiting_cards`: nepovinné (#1726), co tah před neúspěchem stihl: jedna věta pro řemeslníka na zápis, který
+ *   proběhl bez bloku v rozhovoru (třeba náklad), a id karet, které tah založil a které čekají; chybí, když tah nic takového neudělal.
  * - `quote_revision_id`: nepovinná verze nabídky (#64), ze které jsou volby: nová verze je jiná věc.
  * - `discount_options`: nepovinné volby s částkou (#64), které složil modul tématu nad odeslanou nabídkou: sleva
  *   v setinách procenta (0 = bez slevy), částka k zaplacení po ní v haléřích, měna a jak je to s daní
@@ -64,6 +66,8 @@ final readonly class HandoffContent extends QuestionContentModule
             'quote_id' => PayloadSchema::NULLABLE_ID,
             'quote_revision_id' => PayloadSchema::NULLABLE_ID,
             self::DISCOUNT_OPTIONS => PayloadSchema::listOf(self::discountOption()),
+            'done_writes' => PayloadSchema::listOf(PayloadSchema::TEXT),
+            'waiting_cards' => PayloadSchema::listOf(PayloadSchema::ID),
         ]);
     }
 
@@ -139,6 +143,14 @@ final readonly class HandoffContent extends QuestionContentModule
         foreach (['quote_id', 'quote_revision_id'] as $field) {
             if (array_key_exists($field, $payload)) {
                 PayloadFields::id($payload, $field, $code, nullable: true);
+            }
+        }
+        foreach (['done_writes', 'waiting_cards'] as $field) {
+            if (array_key_exists($field, $payload)) {
+                $items = PayloadFields::texts($payload, $field, $code);
+                if ($field === 'waiting_cards') {
+                    array_walk($items, fn (string $id) => PayloadFields::id(['id' => $id], 'id', $code));
+                }
             }
         }
         if (! self::validDiscount($payload['requested_discount_bp'] ?? null)) {

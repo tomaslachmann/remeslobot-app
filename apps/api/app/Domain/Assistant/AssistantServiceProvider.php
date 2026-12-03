@@ -52,6 +52,9 @@ use App\Domain\Assistant\Gate\Source\SourceStep;
 use App\Domain\Assistant\Gate\Table\GateTable;
 use App\Domain\Assistant\Gate\ToolGate;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
+use App\Domain\Assistant\Handoff\DoneWrites\RecordCost\RecordCostSummary;
+use App\Domain\Assistant\Handoff\DoneWrites\WriteSummaries;
+use App\Domain\Assistant\Handoff\DoneWrites\WriteSummary;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Modes\Dictation\DictationMode;
 use App\Domain\Assistant\Modes\DrawerSearch\DrawerSearchMode;
@@ -164,6 +167,9 @@ final class AssistantServiceProvider extends ServiceProvider
     /** Kroky v deníku za přímé zápisy nástrojů podle jména nástroje ({@see DirectWriteStep}, #1606). */
     public const string DIRECT_WRITE_STEPS = 'assistant.direct_write_steps';
 
+    /** Věty o provedených zápisech nástrojů pro kartu předání podle jména nástroje ({@see WriteSummary}, #1726). */
+    public const string WRITE_SUMMARIES = 'assistant.write_summaries';
+
     /** Rozhodnutí brány ({@see GateDecision}). */
     public const string DECISIONS = 'assistant.decisions';
 
@@ -194,6 +200,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([CustomerReplyCheck::class, SearchAnswerCheck::class, ConversationAnswerCheck::class, DictatedMessageCheck::class, InitiatedMessageCheck::class], self::CHECK_KINDS);
         $this->app->tag([CustomerReplyChannel::class, WatcherMessageChannel::class, SearchAnswerChannel::class, DictatedChannel::class, TradesmanAnswerChannel::class], self::OUTGOING_CHANNELS);
         $this->app->tag([BusyTimeStep::class, AbsenceStep::class, CancelEntryStep::class], self::DIRECT_WRITE_STEPS);
+        $this->app->tag([RecordCostSummary::class], self::WRITE_SUMMARIES);
         $this->app->tag([ModeAllowlistStep::class, SourceStep::class, ToolInputStep::class, CharsetStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class, SilentCustomerStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([
@@ -214,6 +221,7 @@ final class AssistantServiceProvider extends ServiceProvider
         CheckKinds::bind($this->app, self::CHECK_KINDS);
         OutgoingChannels::bind($this->app, self::OUTGOING_CHANNELS);
         DirectWriteSteps::bind($this->app, self::DIRECT_WRITE_STEPS);
+        WriteSummaries::bind($this->app, self::WRITE_SUMMARIES);
         TurnSubjects::bind($this->app, self::SUBJECTS);
         TurnSources::bind($this->app, self::SOURCES);
         TurnStarts::bind($this->app, self::STARTS);

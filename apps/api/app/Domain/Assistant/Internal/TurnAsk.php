@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Internal;
 
-use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
@@ -17,12 +16,12 @@ use LogicException;
 
 /**
  * Jedno volání modelu v tahu, společné smyčce tahu ({@see TurnLoop}) i strukturovaným tahům
- * ({@see StructuredTurns}): model se volá za firmu tahu, průběh jde, kam ho režim streamuje,
+ * ({@see StructuredTurns}): model režimu tahu ({@see TurnModes::modelOf()}) se volá za firmu tahu, průběh jde, kam ho režim streamuje,
  * a odpověď (i selhané volání se záznamem) se uloží jako krok dřív, než se podle ní cokoli provede.
  */
 final readonly class TurnAsk
 {
-    public function __construct(private Model $model, private TurnJournal $journal, private TurnModes $modes) {}
+    public function __construct(private TurnJournal $journal, private TurnModes $modes) {}
 
     /**
      * Odpověď tahu bez záznamu volání port nevrátí (selže), takže krok má vždy `model_call_id`.
@@ -43,7 +42,7 @@ final readonly class TurnAsk
 
         try {
             $stream = $streams ? $this->modes->of($turn->mode)->stream($turn) : null;
-            $reply = CompanyContext::actingFor($turn->companyId, fn () => $this->model->reply($prompt, $stream));
+            $reply = CompanyContext::actingFor($turn->companyId, fn () => $this->modes->modelOf($turn->mode)->reply($prompt, $stream));
         } catch (ModelFailed $failure) {
             if ($failure->callId !== null && $owned()) {
                 $this->journal->recordFailure($turn, $failure->callId);

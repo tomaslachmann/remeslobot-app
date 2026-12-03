@@ -38,7 +38,7 @@ use Throwable;
 final class RunEvalsCommand extends Command
 {
     protected $signature = 'evals:run
-        {--model= : ID modelu místo ai.model z konfigurace}
+        {--model= : ID modelu místo ai.model z konfigurace, pro tahy všech režimů i místo jejich vlastních modelů}
         {--thinking= : přemýšlení modelu tahu ve všech režimech (off | minimal | adaptive; prázdné = jako v aplikaci)}
         {--effort= : úsilí modelu tahu ve všech režimech (low … max; prázdné = jako v aplikaci)}
         {--case=* : pustit jen tyto případy (id, v jedné hodnotě i víc oddělených čárkou)}
@@ -70,15 +70,14 @@ final class RunEvalsCommand extends Command
             return self::FAILURE;
         }
         $model = $this->option('model');
-        if (is_string($model) && $model !== '') {
-            Config::set('ai.model', $model);
-        }
+        $model = is_string($model) && $model !== '' ? $model : null;
+        Config::set('ai.model', $model ?? Config::string('ai.model'));
         $path = $this->option('path');
         $path = is_string($path) && $path !== '' ? $path : Config::string('ai.evals.cases');
 
         try {
             [$repeat, $limit] = [$this->repeat(), $this->limit()];
-            $turnModes->override(Thinking::fromConfig($this->option('thinking'), '--thinking'), Effort::fromConfig($this->option('effort'), '--effort'));
+            $turnModes->override(Thinking::fromConfig($this->option('thinking'), '--thinking'), Effort::fromConfig($this->option('effort'), '--effort'), $model);
             $cases = $loader->load($path, $this->selectedCases());
             $target = self::target($cases, $repeat);
         } catch (InvalidArgumentException $e) {
@@ -153,9 +152,9 @@ final class RunEvalsCommand extends Command
      * Model věty, ta neběží na `ai.model`, ale má vlastní konfiguraci.
      * Případ s `compare: true` má model věty podle varianty (`details.variants`).
      *
-     * Tah: přepsání z `--thinking` a `--effort`, `null` = podle režimu. Karanténa (#105) má vlastní model; v běhu jím jde jen hraná zpráva zákazníka, seed má pevný výsledek.
+     * Tah: přepsání z `--thinking` a `--effort`, `null` = podle režimu; režimy s vlastním modelem (bez `--model`). Karanténa (#105) má vlastní model; v běhu jím jde jen hraná zpráva zákazníka, seed má pevný výsledek.
      *
-     * @return array{turn_thinking: ?string, turn_effort: ?string, sentence_model: string, sentence_thinking: string, sentence_effort: ?string, quarantine_model: string, quarantine_thinking: ?string, quarantine_effort: ?string}
+     * @return array{turn_thinking: ?string, turn_effort: ?string, turn_mode_models: ?string, sentence_model: string, sentence_thinking: string, sentence_effort: ?string, quarantine_model: string, quarantine_thinking: ?string, quarantine_effort: ?string}
      */
     private static function models(ChangeSentenceModel $sentence, ModelQuarantine $quarantine, TurnModes $turnModes): array
     {
@@ -164,6 +163,7 @@ final class RunEvalsCommand extends Command
         return [
             'turn_thinking' => $turnModes->thinkingOverride()?->value,
             'turn_effort' => $turnModes->effortOverride()?->value,
+            'turn_mode_models' => MarkdownSummary::modeModels($turnModes->ownModels()),
             'sentence_model' => $sentence->id(),
             'sentence_thinking' => $sentence->thinking()->value,
             'sentence_effort' => $sentence->effort()?->value,

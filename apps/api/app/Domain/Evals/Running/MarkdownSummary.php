@@ -57,13 +57,26 @@ final class MarkdownSummary
     }
 
     /**
-     * Přemýšlení a úsilí tahu pro výpis a souhrn; `null` = podle režimu.
+     * Přemýšlení a úsilí tahu pro výpis a souhrn; `null` = podle režimu. Režimy s vlastním modelem
+     * na konci, ať je vidět, že neběžely na modelu sady.
      *
      * @param  array<string, string|null>  $models
      */
     public static function turn(array $models): string
     {
-        return sprintf('%s, %s', $models['turn_thinking'] ?? 'přemýšlení podle režimu', $models['turn_effort'] ?? 'úsilí podle režimu');
+        $own = isset($models['turn_mode_models']) ? "; vlastní model režimu: {$models['turn_mode_models']}" : '';
+
+        return sprintf('%s, %s%s', $models['turn_thinking'] ?? 'přemýšlení podle režimu', $models['turn_effort'] ?? 'úsilí podle režimu', $own);
+    }
+
+    /**
+     * Režimy s vlastním modelem jako text (`customer: claude-sonnet-5-5`); `null`, když žádný.
+     *
+     * @param  array<string, string>  $own  jméno režimu => ID modelu
+     */
+    public static function modeModels(array $own): ?string
+    {
+        return $own === [] ? null : implode(', ', array_map(fn (string $mode, string $id) => "{$mode}: {$id}", array_keys($own), $own));
     }
 
     /** Na konec `$target` připíše souhrn; bez cíle nic (lokální běh bez `--markdown`). */

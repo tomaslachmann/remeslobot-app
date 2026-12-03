@@ -2,9 +2,11 @@
 
 namespace App\Domain\Assistant\Modes;
 
+use App\Domain\Ai\ConfiguredModel;
 use App\Domain\Ai\Effort;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\Models;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
@@ -30,10 +32,13 @@ final class TurnModes extends NamedRegistry
     /** Přepsání úsilí všech režimů (jen běh evalů); `null` = jako v režimu. */
     private ?Effort $effortOverride = null;
 
+    /** Přepsání modelu tahu všech režimů (jen běh evalů, `--model`); `null` = model režimu. */
+    private ?string $modelOverride = null;
+
     /**
      * @param  iterable<mixed>  $modes
      */
-    public function __construct(iterable $modes, Channels $channels)
+    public function __construct(iterable $modes, Channels $channels, private readonly Models $models)
     {
         parent::__construct($modes);
 
@@ -53,41 +58,78 @@ final class TurnModes extends NamedRegistry
     }
 
     /**
-     * Umí model z konfigurace přemýšlení a úsilí každého režimu (návrh §1.7)? Kombinaci, kterou
-     * neumí, odmítne start aplikace, ne až každý tah (#345): s `AI_MODEL=claude-sonnet-5-5`
-     * a režimem bez přemýšlení by jinak každý tah tiše skončil zálohou.
+     * Umí model každého režimu jeho přemýšlení a úsilí (návrh §1.7)? Kombinaci, kterou neumí, odmítne
+     * start aplikace, ne až každý tah (#345): s `AI_MODEL=claude-sonnet-5-5` a režimem bez přemýšlení
+     * by jinak každý tah tiše skončil zálohou. Každý režim se ověřuje proti svému modelu ({@see modelOf()}).
      *
-     * Napřed ověří samotnou konfiguraci: adaptivní přemýšlení s výchozím úsilím umí každý model,
-     * takže když selže i to, je chyba v konfiguraci (ovladač, `AI_EFFORT`), ne v režimu.
+     * Napřed ověří samotnou konfiguraci výchozího modelu: adaptivní přemýšlení s výchozím úsilím umí
+     * každý model, takže když selže i to, je chyba v konfiguraci (ovladač, `AI_EFFORT`), ne v režimu.
      *
-     * @throws UnsupportedModeSettings konfigurace nebo režim, jehož nastavení model neumí
+     * @throws UnsupportedModeSettings konfigurace nebo režim, jehož nastavení jeho model neumí
      */
-    public function assertSupportedBy(Model $model): void
+    public function assertSupported(): void
     {
         try {
-            $model->assertSupports(Thinking::Adaptive);
+            $this->models->named(null)->assertSupports(Thinking::Adaptive);
         } catch (ModelFailed $e) {
             throw UnsupportedModeSettings::ofConfiguration($e);
         }
 
         foreach ($this->all() as $mode) {
-            $this->assertModeSupportedBy($mode->mode(), $model);
+            $this->assertModeSupported($mode->mode());
         }
     }
 
-    /** @throws UnsupportedModeSettings */
-    public function assertModeSupportedBy(AssistantMode $mode, Model $model): void
+    /**
+     * Vlastní model režimu musí aplikace znát ({@see ConfiguredModel::assertOwnModelPriced()}), a model
+     * režimu musí umět jeho přemýšlení a úsilí. Hláška jmenuje proměnnou, kterou jde model změnit.
+     *
+     * @throws UnsupportedModeSettings
+     */
+    public function assertModeSupported(AssistantMode $mode): void
     {
-        UnsupportedModeSettings::assertMode($model, $mode->value, $this->thinkingOf($mode), $this->effortOf($mode));
+        $configured = $this->modelOverride === null ? $this->configured($mode) : null;
+
+        UnsupportedModeSettings::assertMode($mode->value, $configured?->modelVariables() ?? '--model', function () use ($mode, $configured): void {
+            $configured?->assertOwnModelPriced();
+            $this->modelOf($mode)->assertSupports($this->thinkingOf($mode), $this->effortOf($mode));
+        });
     }
 
     /**
-     * Přepíše přemýšlení a úsilí všech režimů, aby šel porovnat model tahu (`evals:run --thinking --effort`).
-     * Aplikace to nevolá; `null` nechá nastavení režimu.
+     * Port modelu, na kterém běží tah v režimu: přepsání z evalu, jinak vlastní model režimu
+     * z `ai.modes.<režim>.model` (`AI_<REŽIM>_MODEL`), bez něj `ai.model`. Volání stranou jdou na výchozí model, ne sem.
      */
-    public function override(?Thinking $thinking, ?Effort $effort): void
+    public function modelOf(AssistantMode $mode): Model
     {
-        [$this->thinkingOverride, $this->effortOverride] = [$thinking, $effort];
+        return $this->modelOverride !== null ? $this->models->named($this->modelOverride) : $this->configured($mode)->port();
+    }
+
+    /**
+     * Režimy, které běží na vlastním modelu, ne na `ai.model` (pro výpis a report evalu).
+     *
+     * @return array<string, string> jméno režimu => ID modelu; s přepsáním modelu žádný
+     */
+    public function ownModels(): array
+    {
+        $own = [];
+        foreach ($this->modelOverride === null ? $this->all() : [] as $mode) {
+            $id = $this->configured($mode->mode())->ownId();
+            if ($id !== null) {
+                $own[$mode->name()] = $id;
+            }
+        }
+
+        return $own;
+    }
+
+    /**
+     * Přepíše přemýšlení, úsilí a model tahu všech režimů, aby šel porovnat model tahu
+     * (`evals:run --thinking --effort --model`). Aplikace to nevolá; `null` nechá nastavení režimu.
+     */
+    public function override(?Thinking $thinking, ?Effort $effort, ?string $model = null): void
+    {
+        [$this->thinkingOverride, $this->effortOverride, $this->modelOverride] = [$thinking, $effort, $model];
     }
 
     public function thinkingOverride(): ?Thinking
@@ -136,6 +178,11 @@ final class TurnModes extends NamedRegistry
     public function forSource(string $channel): ?TurnMode
     {
         return $this->bySource[$channel] ?? null;
+    }
+
+    private function configured(AssistantMode $mode): ConfiguredModel
+    {
+        return $this->models->configured("ai.modes.{$mode->value}", $mode->envPrefix());
     }
 
     protected function kind(): string

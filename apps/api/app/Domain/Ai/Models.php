@@ -50,6 +50,12 @@ final readonly class Models
         return new ConfiguredModel($this, $key, $env);
     }
 
+    /** Je model `$id` v ceníku `ai.prices` (aplikace ho zná a umí spočítat jeho útratu)? */
+    public function priced(string $id): bool
+    {
+        return $this->app->make(Pricing::class)->lists($id);
+    }
+
     /**
      * Výchozí úsilí z `AI_EFFORT`, nebo chyba, když je neplatné.
      *

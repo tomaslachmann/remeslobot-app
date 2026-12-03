@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Assistant\AssistantMode;
+
 /*
  * Jazykový model za portem App\Domain\Ai\Model. Výměna modelu je jen změna této konfigurace
  * (spec #1, příběh 158); kód ani prompty se nemění a eval sada běží proti tomu, co je tady.
@@ -16,6 +18,16 @@ return [
 
     // ID modelu u poskytovatele, který je zvolený ovladačem.
     'model' => env('AI_MODEL', 'claude-haiku-5-5'),
+
+    // Vlastní model tahu v režimu (zakladatel 3. 12. 2026: „prepni na sonnet“ pro zákazníka): ID modelu
+    // u zvoleného ovladače, prázdné = `ai.model`. Proměnná je `AI_<REŽIM>_MODEL`; přemýšlení a úsilí
+    // dál určuje režim a kombinaci, kterou model režimu neumí, odmítne start aplikace. Volání stranou
+    // (kontrola tvrzení) zůstávají na `ai.model`.
+    // Sestaveno z výčtu režimů, ať má klíč každý režim; při načtení stačí autoloader, aplikace ne.
+    'modes' => array_combine(
+        array_map(fn (AssistantMode $mode): string => $mode->value, AssistantMode::cases()),
+        array_map(fn (AssistantMode $mode): array => ['model' => env($mode->envPrefix().'_MODEL') ?: null], AssistantMode::cases()),
+    ),
 
     // Výchozí strop výstupních tokenů jednoho volání.
     // Haiku 5.5 přemýšlí ve výchozím stavu a přemýšlení se počítá do limitu.

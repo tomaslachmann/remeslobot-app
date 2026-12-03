@@ -4,6 +4,7 @@ namespace Tests\Support\Assistant;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\Effort;
+use App\Domain\Ai\Models;
 use App\Domain\Ai\Thinking;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
@@ -43,7 +44,7 @@ final readonly class PhoneTestMode implements TurnMode
             ...array_filter(iterator_to_array($app->tagged(AssistantServiceProvider::MODES), false), fn (TurnMode $mode) => ! in_array($mode->name(), [AssistantMode::Tradesman->value, AssistantMode::Customer->value], true)),
             $app->make(TradesmanTestMode::class),
             $app->make(self::class),
-        ], $app->make(Channels::class)));
+        ], $app->make(Channels::class), $app->make(Models::class)));
         // Subjekty tahu drží registr režimů (místnost se ptá na čekající otázky).
         app()->forgetInstance(TurnSubjects::class);
         app()->forgetInstance(TurnTools::class);

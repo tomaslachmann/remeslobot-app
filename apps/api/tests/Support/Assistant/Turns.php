@@ -2,6 +2,7 @@
 
 namespace Tests\Support\Assistant;
 
+use App\Domain\Ai\Models;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\Tool;
@@ -42,7 +43,7 @@ final class Turns
         app()->singleton(TurnModes::class, fn ($app) => new TurnModes([
             ...array_filter(iterator_to_array($app->tagged(AssistantServiceProvider::MODES), false), fn (TurnMode $mode) => $mode->name() !== AssistantMode::Tradesman->value),
             $app->make(TradesmanTestMode::class),
-        ], $app->make(Channels::class)));
+        ], $app->make(Channels::class), $app->make(Models::class)));
         app()->tag([NoteTool::class, LookupTool::class], AssistantServiceProvider::TOOLS);
         app()->forgetInstance(TurnModes::class);
         // Subjekty tahu drží registr režimů (místnost přes posluchače paměti).

@@ -37,3 +37,17 @@ it('odpověď vrácená výtkou se v aplikaci stáhne a nová jde proudem za ní
         'done:end_turn',
     ]);
 });
+
+it('vyčerpané pokusy: i poslední vrácená odpověď se stáhne, dřív než přijde záloha', function () {
+    TradesmanTurns::ask(Appointments::scene(), 'Kdy mám zítra volno?', [
+        Reply::withText('Zítra máš volno, Dělаš malování?'),
+        Reply::withText('Zítra máš volno, Dělаš malování?'),
+        Reply::withText('Zítra máš volno, Dělаš malování?'),
+    ]);
+    $messages = RecordingStream::messages();
+    $lastRetraction = array_key_last(array_filter($messages, fn (string $message) => $message === 'text_retracted:'));
+    $lastText = array_key_last(array_filter($messages, fn (string $message) => str_starts_with($message, 'text_delta:')));
+
+    expect(array_count_values($messages)['text_retracted:'])->toBe(3)
+        ->and($lastRetraction)->toBeGreaterThan($lastText);
+});

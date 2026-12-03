@@ -9,6 +9,7 @@ use App\Domain\Ai\Stream\ToolCallEnd;
 use App\Domain\Ai\Stream\ToolCallStart;
 use App\Domain\Assistant\Modes\Tradesman\TurnRelay;
 use App\Domain\Conversation\Stream\ConversationStream;
+use App\Domain\Conversation\Stream\TextRetracted;
 
 /*
  * Relé drží text volání modelu, dokud se neví, co je zač (#705, rozhodnutí zakladatele „Podržet
@@ -167,3 +168,15 @@ it('volání, které teprve sčítá peníze, nepošle text ani jako přemýšle
 
     expect($stream->events)->toBe([['type' => 'done', 'stop_reason' => 'tool_call']]);
 });
+
+it('stažení textu relé přepošle, jen když se text proudem pustil; zadržený tah nic nestahuje (#1727)', function (bool $withheld, array $expected) {
+    $stream = recordingRelayStream();
+    $relay = relayFor($stream, withheld: $withheld);
+
+    $relay(new TextRetracted);
+
+    expect($stream->events)->toBe($expected);
+})->with([
+    'běžný tah' => [false, [['type' => 'text_retracted']]],
+    'zadržený tah' => [true, []],
+]);

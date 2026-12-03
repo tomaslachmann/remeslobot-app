@@ -2,11 +2,17 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import type { ProviderMethod } from '@/signIn/providers/ProviderMethod';
 import { AppleSignInButton } from './AppleSignInButton';
 
-/** Sign in with Apple (jen iOS; jinde `isAvailable` vrátí false). */
+/**
+ * Sestavení bez Sign in with Apple (`EXPO_PUBLIC_APPLE_SIGN_IN=off`, viz `app.config.ts`): aplikace
+ * nemá oprávnění, přihlášení by selhalo, a tak se tlačítko neukáže.
+ */
+const enabled = process.env.EXPO_PUBLIC_APPLE_SIGN_IN !== 'off';
+
+/** Sign in with Apple (jen iOS; jinde a ve vypnutém sestavení `isAvailable` vrátí false). */
 export const appleMethod: ProviderMethod = {
   name: 'apple',
   SignInButton: AppleSignInButton,
-  isAvailable: () => AppleAuthentication.isAvailableAsync(),
+  isAvailable: async () => enabled && (await AppleAuthentication.isAvailableAsync()),
   async requestIdToken(hashedNonce) {
     try {
       const credential = await AppleAuthentication.signInAsync({

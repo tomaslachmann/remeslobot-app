@@ -2,10 +2,11 @@
 
 namespace App\Domain\Assistant\Outgoing\TradesmanAnswer;
 
-use App\Domain\Actions\Actor;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
-use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
+use App\Domain\Assistant\Context\TurnContext;
+use App\Domain\Assistant\Internal\TurnRestore;
 use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Limits;
@@ -13,6 +14,10 @@ use App\Domain\Assistant\Outgoing\Malformed;
 use App\Domain\Assistant\Outgoing\OutgoingChannel;
 use App\Domain\Assistant\Outgoing\ReturnTally;
 use App\Domain\Assistant\Outgoing\Tally;
+use App\Domain\Assistant\Subjects\TurnClock;
+use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\ToolMemory\ToolMemory;
+use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\TurnFinish;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Support\Tenancy\CompanyContext;
@@ -20,7 +25,15 @@ use App\Support\Tenancy\CompanyContext;
 /**
  * Odpověď řemeslníkovi v rozhovoru (#923, #1717): text na konci tahu, ne volání nástroje. Pokusy jsou vrácené
  * odpovědi tahu ({@see ReturnTally}): nález a jeden další pokus ({@see TurnFinish::retry()}), pak řemeslník dostane
- * větu bez částky. Kontrola částek běží v tahu, který sečetl peníze ({@see TotalsCheck::summed()}).
+ * větu bez částky.
+ *
+ * Částka peněz v odpovědi musí mít oporu ve výsledku nástroje z téhož tahu, ve slovech řemeslníka z rozhovoru, který
+ * tah dostal, nebo ve stálé paměti Báry (zakladatel 1. 12. 2026: „Kód hlídá i částky z paměti“). Paměť nástrojů
+ * z dřívějších tahů ani dřívější odpovědi Báry oporou nejsou. Jestli věta částku nese, pozná kontrola, kód číslice
+ * nečte (ADR 0041). Kontrola běží v tahu, který sečetl peníze ({@see TotalsCheck::summed()}), a v tahu, jehož rozhovor
+ * nesl blok paměti nástrojů ({@see ToolMemory}): jen tam může mít Bára částku, kterou si v tahu nepřečetla. Paměť
+ * nástrojů i stálou paměť bere z obnoveného rozhovoru tahu, ne novým čtením: co si Bára v tahu zapsala nebo smazala,
+ * na tom, co viděla, nic nemění. Rozhovor, který nejde obnovit, kontrolu spustí (raději kontrola navíc než bez ní).
  */
 final readonly class TradesmanAnswerChannel implements OutgoingChannel
 {
@@ -29,9 +42,18 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
     /** Kolik nálezů tah unese: nález a jeden další pokus, pak věta bez částky. */
     public const int MAX_FINDINGS = 2;
 
-    private const string REBUKE = 'Než odpověď odešla, kontrola v ní našla částku bez opory v součtech z get_total: %s. Řemeslník zatím nic nedostal. Napiš mu odpověď znovu: částku řekni jen tak, jak je v phrase součtu, který sedí na jeho otázku, nebo ji vynech.';
+    /** Klíč podkladu, pod kterým režim předá vstupy tahu ({@see TurnInputs}); slova řemeslníka z nich složí až {@see evidence()}. */
+    public const string INPUTS = 'inputs';
 
-    public function __construct(private TotalsCheck $totals, private AssistantPersonas $personas) {}
+    private const string REBUKE = 'Než odpověď odešla, kontrola v ní našla částku bez opory ve výsledcích nástrojů z tohoto tahu, ve slovech řemeslníka ani ve tvé stálé paměti: %s. Řemeslník zatím nic nedostal. Paměť z dřívějších tahů oporu nedává: když částku umíš zjistit nástrojem, přečti si ji teď znovu a řiď se výsledkem. Součet řekni jen tak, jak je v phrase součtu, který sedí na jeho otázku. Jinak částku vynech. Pak napiš rovnou novou odpověď řemeslníkovi; o kontrole, opravě ani o své předchozí odpovědi v ní nemluv.';
+
+    public function __construct(
+        private TotalsCheck $totals,
+        private AssistantPersonas $personas,
+        private TurnRestore $restore,
+        private CheckFacts $facts,
+        private TradesmanWords $words,
+    ) {}
 
     public function name(): string
     {
@@ -71,13 +93,28 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
 
     public function checks(AssistantTurn $turn, Draft $draft): bool
     {
-        return $this->totals->summed($turn);
+        $prompt = $this->restore->prompt($turn);
+
+        return $this->totals->summed($turn) || $prompt === null || ToolMemoryBlock::in($prompt);
     }
 
-    /** Text odpovědi, dnešek a součty tahu za vlastníka rozhovoru. */
+    /**
+     * Text odpovědi, dnešek, výsledky čtecích nástrojů tahu ({@see CheckFacts::results()}), co řemeslník napsal v tahu
+     * i dřív v rozhovoru ({@see TradesmanWords}, ze vstupů od režimu) a stálá paměť Báry, jak ji tah dostal
+     * (`standing_memory`, prázdná bez ní).
+     */
     public function evidence(AssistantTurn $turn, Draft $draft): array
     {
-        return $this->totals->basis($turn, Actor::assistantFor($turn->companyId, ConversationOwner::of($turn)), $draft->text);
+        $inputs = $draft->basis[self::INPUTS] ?? null;
+        $prompt = $this->restore->prompt($turn);
+
+        return [
+            'text' => $draft->text,
+            'today' => CompanyContext::run($turn->companyId, fn (): string => TurnClock::now()->format('Y-m-d')),
+            'results' => $this->facts->results($turn),
+            ...($inputs instanceof TurnInputs ? $this->words->of($turn, $inputs) : ['tradesman_said' => [], 'tradesman_earlier' => []]),
+            'standing_memory' => $prompt === null ? '' : TurnContext::standingMemoryOf($prompt),
+        ];
     }
 
     /** Věta bez částky, složená kódem, když ani další pokus kontrolou neprošel. */

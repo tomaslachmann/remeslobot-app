@@ -109,6 +109,23 @@ final readonly class ConversationTurnSubject implements TurnSubject
     }
 
     /**
+     * Co řemeslník napsal v historii, kterou tah dostal ({@see describe()}), od nejstaršího: opora částky v odpovědi
+     * řemeslníkovi (#1717). Jen jeho vlastní text a čas: shrnutí, kroky Báry ani znění karty, na kterou odpověděl
+     * (`in_reply_to` psala Bára), sem nepatří, ty oporou nejsou.
+     *
+     * @return list<array{text: string, at: string}>
+     */
+    public function tradesmanHistory(AssistantTurn $turn, TurnInputs $inputs): array
+    {
+        $timezone = TurnClock::timezone()->name;
+        [, $history] = UserContext::run($turn->subjectId, fn (): array => $this->history($inputs, $timezone));
+
+        $said = array_filter($history, fn (array $brief): bool => ($brief['author'] ?? null) === EntryAuthor::Tradesman->value && is_string($brief['text'] ?? null) && is_string($brief['at'] ?? null));
+
+        return array_values(array_map(fn (array $brief): array => ['text' => $brief['text'], 'at' => $brief['at']], $said));
+    }
+
+    /**
      * Shrnutí a záznamy po něm, bez něj poslední záznamy. Doslova má Bára vždy aspoň okno
      * {@see self::HISTORY_LIMIT}, i když se kryje s poznámkami: čísla a časy v poznámkách nejsou.
      * Shrnutí, které sahá za první vstup tahu (tah se obnovil pozdě), se nepoužije: mluvilo by

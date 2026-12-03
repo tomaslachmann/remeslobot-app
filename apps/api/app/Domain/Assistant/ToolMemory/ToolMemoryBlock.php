@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\ToolMemory;
 
+use App\Domain\Ai\Prompt;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
 
@@ -39,6 +40,12 @@ final class ToolMemoryBlock
 
     /** Delší vstup volání se v řádku vynechá, zůstane jen jméno nástroje. */
     public const int INPUT_CHARS = 500;
+
+    /** Jestli rozhovor `$prompt` blok paměti nese (#1717): pozná ho podle vlastní hlavičky, text výsledků se nečte. */
+    public static function in(Prompt $prompt): bool
+    {
+        return str_contains($prompt->system, self::HEADER);
+    }
 
     /**
      * @param  list<ToolRecord>  $records  od nejstaršího

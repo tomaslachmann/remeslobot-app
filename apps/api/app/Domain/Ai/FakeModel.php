@@ -19,6 +19,9 @@ use LogicException;
  * Odpověď může být i funkce `fn (Prompt $prompt): Reply`, když závisí na vstupu
  * (např. na výsledku nástroje z předchozího kola).
  *
+ * Volání s účelem, pro který test nastavil výchozí odpověď ({@see answering()}), dostane ji a připravené odpovědi
+ * nespotřebuje: test, který o takové volání nestojí (třeba kontrola odpovědi řemeslníkovi, #1717), ho nemusí skriptovat.
+ *
  * Odpověď ověří proti schématům promptu záznam volání, stejně jako u skutečného adaptéru.
  * Fake umí každé přemýšlení a úsilí.
  */
@@ -29,6 +32,9 @@ final class FakeModel implements Model
 
     /** @var list<Prompt> */
     private array $prompts = [];
+
+    /** @var array<string, Reply> výchozí odpovědi podle účelu promptu */
+    private array $answering = [];
 
     /**
      * @param  list<Reply|Closure(Prompt): Reply>  $replies
@@ -46,6 +52,8 @@ final class FakeModel implements Model
     public static function swap(array $replies = []): self
     {
         $fake = new self($replies);
+        // Výchozí odpovědi drží fake v kontejneru (nový pro každý test), nový fake je převezme.
+        $fake->answering = app(self::class)->answering;
 
         app()->instance(self::class, $fake);
         Config::set('ai.driver', 'fake');
@@ -63,9 +71,27 @@ final class FakeModel implements Model
         return $this;
     }
 
+    /**
+     * Volání s účelem `$purpose` dostanou `$reply` a připravené odpovědi nespotřebují; `null` výchozí odpověď zruší.
+     */
+    public function answering(string $purpose, ?Reply $reply): self
+    {
+        if ($reply === null) {
+            unset($this->answering[$purpose]);
+        } else {
+            $this->answering[$purpose] = $reply;
+        }
+
+        return $this;
+    }
+
     public function reply(Prompt $prompt, ?Closure $onEvent = null): Reply
     {
         $this->prompts[] = $prompt;
+
+        if (isset($this->answering[$prompt->purpose])) {
+            return $this->answering[$prompt->purpose];
+        }
 
         $next = array_shift($this->replies)
             ?? throw new LogicException('FakeModel nemá připravenou další odpověď (volání č. '.count($this->prompts).').');

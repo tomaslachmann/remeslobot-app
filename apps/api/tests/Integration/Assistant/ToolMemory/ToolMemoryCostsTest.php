@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\Tools\ClarifyCost\ClarifyCostTool;
 use App\Domain\Assistant\Tools\ReadReceipt\ReadReceiptTool;
 use App\Domain\Assistant\Tools\ReadReceipt\ReceiptOutcomeText;
@@ -118,7 +119,7 @@ it('cost_id z paměti už neplatí, náklad mezitím dostal jiný doklad: chyba 
     expect(ReceiptTurns::result($model))->toStartWith('Nic se nezměnilo: tenhle náklad už doklad má')->toContain('Zavolej '.ReadReceiptTool::NAME.' jen s file_id')
         ->and(ReceiptTurns::paid($model))->toBeFalse()
         ->and(array_column($this->turns->costs(), 'file_id'))->toBe([$other])
-        ->and(array_column($model->prompts(), 'purpose'))->toBe([Prompt::PURPOSE_TURN, Prompt::PURPOSE_TURN]);
+        ->and(array_column($model->prompts(), 'purpose'))->toBe([Prompt::PURPOSE_TURN, Prompt::PURPOSE_TURN, ConversationAnswerCheck::NAME]);
 });
 
 it('id z paměti, které náklad není: clarify_cost vrátí chybu se jménem čtecího nástroje a tah pokračuje', function () {
@@ -136,7 +137,7 @@ it('id z paměti, které náklad není: clarify_cost vrátí chybu se jménem č
     expect(ReplyTurns::results($model))->toBe([[ClarifyCostTool::NOT_FOUND, true]])
         ->and(ClarifyCostTool::NOT_FOUND)->toContain(ReadReceiptTool::NAME)
         ->and(($this->row)()['total'])->toBeNull()
-        ->and(array_column($model->prompts(), 'purpose'))->toBe([Prompt::PURPOSE_TURN, Prompt::PURPOSE_TURN]);
+        ->and(array_column($model->prompts(), 'purpose'))->toBe([Prompt::PURPOSE_TURN, Prompt::PURPOSE_TURN, ConversationAnswerCheck::NAME]);
 });
 
 it('popisy clarify_cost a read_receipt neomezují cost_id na tento tah', function (string $tool) {

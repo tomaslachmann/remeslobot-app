@@ -26,7 +26,7 @@ use Illuminate\Database\Eloquent\Model;
  * podle filtrů (CONTEXT: Součet záznamů). Sčítá registr ({@see RecordKinds::total()}), Bára nikdy; ona
  * dostane `{total_id, value, currency, count, phrase}`. Jak částku řekne, říká cesta odpovědi režimu:
  * v Šuplíku ukáže místem `{total:n}` v `answer_search`, které dosadí kód přepočtem; v rozhovoru ji řekne
- * jako `phrase` a odpověď jde řemeslníkovi až po kontrole částek (`TotalsCheck`, #923).
+ * jako `phrase` a odpověď jde řemeslníkovi až po kontrole částek proti výsledkům tahu (`TradesmanAnswerChannel`, #923, #1717).
  *
  * Co jde sečíst, skládá při startu z registru ({@see RecordKind::measures()}, {@see RecordFilterGuide});
  * druh bez míry, cizí míru a součet od člena, který není vlastník, odmítne registr dřív, než se cokoli načte
@@ -105,7 +105,7 @@ final readonly class GetTotalTool implements Free, TurnTool
 
     /**
      * Součet, o který volání žádá, spočítaný registrem za `$actor`; ve firmě z `CompanyContext::run()`
-     * volajícího. Stejně ho spočítá i kontrola částek v rozhovoru, ne z textu výsledku.
+     * volajícího.
      *
      * @throws Rejection registr součet odmítl (viz {@see RecordKinds::total()})
      */

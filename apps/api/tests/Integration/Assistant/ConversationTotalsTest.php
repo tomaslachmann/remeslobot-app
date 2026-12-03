@@ -28,6 +28,7 @@ use Tests\Support\Drawer\SummedRecordKind;
  * tabulka testů z #846 schválená 9. 11. 2026): odpověď tahu, který sečetl peníze, jde řemeslníkovi
  * až po kontrole částek, ne proudem, a bez přemýšlení (manažer k #923, varianta a); při nálezu má
  * Bára jeden další pokus, pak dostane řemeslník větu bez částky. Nad testovacím druhem s mírou, skutečné druhy ji dostanou v #850.
+ * Od #1717 jsou oporou výsledky nástrojů tahu (i `get_total` s phrase) a slova řemeslníka.
  */
 
 uses(CleanDatabase::class);
@@ -41,6 +42,7 @@ function conversationTotalsScene(): Appointments
     SummedRecordKind::register(['Adam Novák' => 'payer-net', 'Bedřich Novák' => 'cash']);
     app()->forgetInstance(TurnTools::class);
     TradesmanTurns::install();
+    TradesmanTurns::scriptedChecks();
 
     return $scene;
 }
@@ -91,10 +93,13 @@ it('částka z get_total, která sedí, odejde řemeslníkovi po kontrole jako z
     $subject = conversationCheckSubject($check);
 
     expect($model->remaining())->toBe(0)
-        ->and(array_keys($subject))->toBe(['text', 'today', 'totals'])
+        ->and(array_keys($subject))->toBe(['text', 'today', 'results', 'tradesman_said', 'tradesman_earlier', 'standing_memory'])
         ->and($subject['text'])->toBe("Lidi ti dluží {$owed}.")
         ->and($subject['today'])->toBe('2026-11-09')
-        ->and($subject['totals'])->toBe([['phrase' => $owed, 'kind' => SummedRecordKind::NAME, 'measure' => SummedRecordKind::OWED, 'filters' => [], 'count' => 2]])
+        ->and(array_column($subject['results'], 'tool'))->toBe([GetTotalTool::NAME])
+        ->and($subject['results'][0]['input'])->toBe(['kind' => SummedRecordKind::NAME, 'measure' => SummedRecordKind::OWED])
+        ->and($subject['results'][0]['result'])->toContain($owed)
+        ->and(json_encode($subject['tradesman_said'], JSON_UNESCAPED_UNICODE))->toContain('Kolik mi lidi dluží?')
         ->and(conversationAnswers($scene))->toBe([['text' => "Lidi ti dluží {$owed}."]])
         ->and(RecordingStream::streamedText())->toBe('')
         ->and(RecordingStream::messages())->toBe(['done:tool_call', 'done:end_turn']);
@@ -227,7 +232,7 @@ it('odmítnuté get_total v tahu součet nedá, kontrola na něm nespadne a čá
     expect($model->remaining())->toBe(0)
         ->and($rejected->isError)->toBeTrue()
         ->and(conversationChecks($model))->toHaveCount(1)
-        ->and(conversationCheckSubject($check)['totals'])->toBe([['phrase' => $owed, 'kind' => SummedRecordKind::NAME, 'measure' => SummedRecordKind::OWED, 'filters' => [], 'count' => 2]])
+        ->and(array_column(conversationCheckSubject($check)['results'], 'input'))->toBe([['kind' => SummedRecordKind::NAME, 'measure' => SummedRecordKind::OWED]])
         ->and(conversationAnswers($scene))->toBe([['text' => "Lidi ti dluží {$owed}."]]);
 });
 

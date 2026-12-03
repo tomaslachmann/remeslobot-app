@@ -7,6 +7,7 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
+use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
@@ -36,6 +37,14 @@ final class TradesmanTurns
         RecordingStream::install();
         // Režim drží stream z konstruktoru: registr režimů se postaví znovu.
         app()->forgetInstance(TurnModes::class);
+        // Kontrola odpovědi řemeslníkovi běží i v tahu s pamětí nástrojů (#1717): kdo ji neskriptuje, dostane „prošla“.
+        app(FakeModel::class)->answering(ConversationAnswerCheck::NAME, ReplyTurns::checkPasses());
+    }
+
+    /** Kontrolu odpovědi řemeslníkovi test skriptuje sám: výchozí „prošla“ se vypne. */
+    public static function scriptedChecks(): void
+    {
+        app(FakeModel::class)->answering(ConversationAnswerCheck::NAME, null);
     }
 
     /**

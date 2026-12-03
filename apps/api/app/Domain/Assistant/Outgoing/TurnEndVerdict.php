@@ -13,10 +13,7 @@ use App\Domain\Assistant\TurnFinish;
  */
 final readonly class TurnEndVerdict
 {
-    /**
-     * Verdikt nad návrhem `$draft` tahu `$end`. Když pokusy došly dřív, než se návrh vůbec posoudil (vrácené odpovědi
-     * {@see TurnEnd::$returned} spotřeboval strop), odejde rovnou záloha kanálu.
-     */
+    /** Verdikt nad návrhem `$draft` tahu `$end`; vyčerpané pokusy bez zálohy ve verdiktu dají zálohu kanálu. */
     public static function of(Verdict $verdict, OutgoingChannel $channel, TurnEnd $end, Draft $draft): string|TurnFinish
     {
         if ($verdict->draft !== null) {

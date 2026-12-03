@@ -10,7 +10,6 @@ use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\OwnAppointmentAdvice;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\OffersTime;
 use App\Domain\Assistant\Worker\TurnWorker;
 use App\Domain\Company\Company;
 use App\Support\Time\IsoTimeRange;
@@ -21,8 +20,8 @@ use Carbon\CarbonImmutable;
 /**
  * Tvrzení `free_window` (#711): Bára zákazníkovi řekne okno z `list_free_slots` celé („ve středu
  * 18. listopadu od 8:00 do 16:00“), nebo časy v něm („ve středu 18. listopadu v 8:00, v 10:00 nebo
- * ve 13:00“, #812). Den a hodiny do věty doplní kód, v pásmu firmy. Ověří se každý čas zvlášť a každý
- * se zvlášť zapíše jako nabídka; když jeden neplatí, neodejde nic.
+ * ve 13:00“, #812). Den a hodiny do věty doplní kód, v pásmu firmy. Ověří se každý čas zvlášť;
+ * když jeden neplatí, neodejde nic.
  *
  * Oporu dá jen okno z výsledku `list_free_slots` téhle firmy a tohoto řemeslníka ({@see FreeWindow}), které je
  * v kalendáři pořád volné a jde ho ještě podržet: stejná otázka jako u času, který Bára už nabídla
@@ -41,7 +40,7 @@ use Carbon\CarbonImmutable;
  * Třída rizika jako u `slot`: zakladatel 7. 11. 2026: „Bez ceny a termínu sama (Recommended)“, bez povolení
  * jde odpověď na kartu, dokud není #58.
  */
-final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, GuidesRetry, OffersTime
+final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, GuidesRetry
 {
     public const string NAME = 'free_window';
 
@@ -96,14 +95,6 @@ final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, 
         return self::starts($claim['starts_at'] ?? null) === []
             ? SpokenTime::between($times[0], $timezone)
             : SpokenTime::onSameDay(array_map(fn (TimeRange $during): CarbonImmutable => $during->start, $times), $timezone);
-    }
-
-    public function offeredTimes(array $claim, ScriptContent $script): array
-    {
-        $window = $this->window($claim);
-        $times = $window === null ? null : self::times($window, $claim['starts_at'] ?? null);
-
-        return $window === null || $times === null ? [] : array_map(fn (TimeRange $during): array => ['worker_user_id' => $window->workerUserId, 'kind' => $window->kind, 'during' => $during], $times);
     }
 
     public function retryAdvice(array $claim, ScriptContent $script): ?string

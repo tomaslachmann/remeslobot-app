@@ -4,7 +4,6 @@ namespace App\Domain\Proposals\Commands\CustomerReply\Contents\Template;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
-use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
 
@@ -45,7 +44,4 @@ final readonly class TemplateReply implements ReplyContent
     {
         return app(ApprovedTemplates::class)->delivery($command->companyId, $command->proposalId, $command->idempotencyKey, $reply);
     }
-
-    /** Ze šablony se po odeslání nic dalšího nezapisuje. */
-    public function sent(ApprovedCommand $command, array $reply, ?string $replyTo, Result $sent): void {}
 }

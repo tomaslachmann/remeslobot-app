@@ -8,10 +8,8 @@ use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Script\ScriptSlot;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\OwnAppointmentAdvice;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\OffersTime;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Assistant\Worker\TurnWorker;
-use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Company;
 use App\Support\Time\SpokenTime;
 
@@ -26,7 +24,7 @@ use App\Support\Time\SpokenTime;
  * tah skončí předáním hned, stejně jako u ceny mimo scénář (moje volba k #628). Výjimkou je čas, který
  * zabral termín téhož zákazníka: Bára dostane další pokus s radou z tvrzení `appointment` (#812).
  */
-final readonly class SlotClaim implements ConfirmUntilGranted, GuidesRetry, OffersTime, SingleIdClaim
+final readonly class SlotClaim implements ConfirmUntilGranted, GuidesRetry, SingleIdClaim
 {
     public const string NAME = 'slot';
 
@@ -58,14 +56,6 @@ final readonly class SlotClaim implements ConfirmUntilGranted, GuidesRetry, Offe
         $slot = $this->slot($claim, $script);
 
         return $slot === null ? null : SpokenTime::on($slot->during->start, Company::current()->timezone);
-    }
-
-    public function offeredTimes(array $claim, ScriptContent $script): array
-    {
-        $slot = $this->slot($claim, $script);
-        $worker = TurnWorker::userId();
-
-        return $slot === null || $worker === null ? [] : [['worker_user_id' => $worker, 'kind' => AppointmentKind::Survey, 'during' => $slot->during]];
     }
 
     public function retryAdvice(array $claim, ScriptContent $script): ?string

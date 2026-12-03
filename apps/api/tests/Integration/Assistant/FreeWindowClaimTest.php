@@ -20,10 +20,8 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Tenancy\Connections;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
@@ -120,45 +118,6 @@ it('s povolením odejde čas sám a řemeslník dostane zprávu', function () {
 
     expect(Turns::steps($scene->company))->toContain('gate_decision:execute_and_notify')
         ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Můžu ve středu 11. listopadu v 10:00.']);
-});
-
-/** Zapsaná nabídka po odeslání zprávy. */
-function freeWindowOfferSent(Appointments $scene): object
-{
-    $offer = CompanyContext::run($scene->company->id, fn () => DB::table('time_offers')->sole());
-    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $offer->message_id)->update(['status' => 'sent']);
-
-    return $offer;
-}
-
-it('okno i čas z něj jsou po odeslání nabídka: čas uvnitř jde podržet do večera před termínem', function (?string $startsAt, string $from, string $to) {
-    $scene = Appointments::scene();
-    GrantedAreas::install(true, onlyFor: $scene->customerId, onlyType: FreeWindowClaim::class);
-    freeWindowModel('survey', 'Můžu {claim:1}.', fn (array $windows) => [['kind' => 'free_window', 'window_id' => $windows[0]['id'], 'starts_at' => array_filter([$startsAt])]], [ReplyTurns::checkPasses()]);
-    $during = Appointments::slot('2026-11-11 10:00');
-
-    Turns::run($scene->company, HoldTurns::room($scene));
-    $offer = freeWindowOfferSent($scene);
-    $this->travelTo(Appointments::at('2026-11-10 13:00'));
-
-    expect($offer->worker_user_id)->toBe($scene->workerId)
-        ->and($offer->kind)->toBe('survey')
-        ->and(CarbonImmutable::parse($offer->starts_at)->equalTo(Appointments::at($from)))->toBeTrue()
-        ->and(CarbonImmutable::parse($offer->ends_at)->equalTo(Appointments::at($to)))->toBeTrue()
-        ->and($scene->hold($scene->assistant(), $during)->ok())->toBeTrue();
-})->with([
-    'celé okno' => [null, '2026-11-11 08:00', '2026-11-11 16:00'],
-    'čas v okně' => [FREE_WINDOW_TIME, '2026-11-11 10:00', '2026-11-11 11:00'],
-]);
-
-it('okno na práci se zapíše jako nabídka práce, i když délku neurčuje', function () {
-    $scene = Appointments::scene();
-    GrantedAreas::install(true, onlyFor: $scene->customerId, onlyType: FreeWindowClaim::class);
-    freeWindowModel('work', 'Můžu {claim:1}.', fn (array $windows) => [['kind' => 'free_window', 'window_id' => $windows[0]['id'], 'starts_at' => []]], [ReplyTurns::checkPasses()]);
-
-    Turns::run($scene->company, HoldTurns::room($scene));
-
-    expect(CompanyContext::run($scene->company->id, fn () => DB::table('time_offers')->sole()->kind))->toBe('work');
 });
 
 it('povolení pro jiný druh tvrzení čas bez karty nepustí', function () {
@@ -289,7 +248,7 @@ it('okno, ze kterého je už domluvený termín tohoto zákazníka: Bára ho ře
         ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Počítáme s vámi ve středu 11. listopadu v 8:00.']);
 });
 
-it('víc hodin jednoho dne: den zazní jednou, po sobě, a každý čas je zvlášť nabídka (#812)', function () {
+it('víc hodin jednoho dne: den zazní jednou, po sobě (#812)', function () {
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     GrantedAreas::install(true);
@@ -297,8 +256,7 @@ it('víc hodin jednoho dne: den zazní jednou, po sobě, a každý čas je zvlá
 
     Turns::run($scene->company, $room);
 
-    expect(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Můžu ve středu 11. listopadu v 8:00, v 10:00 nebo ve 13:00.'])
-        ->and(CompanyContext::run($scene->company->id, fn () => DB::table('time_offers')->count()))->toBe(3);
+    expect(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Můžu ve středu 11. listopadu v 8:00, v 10:00 nebo ve 13:00.']);
 });
 
 it('jeden z víc časů neplatí: neodejde žádný', function (Closure $change, array $starts, string $advice) {
@@ -328,13 +286,10 @@ it('karta založená před seznamem časů: null je celé okno a jeden řetězec
     $script = new ScriptContent([], [], [], [], []);
     $kind = new FreeWindowClaim;
 
-    [$support, $spoken, $offers] = CompanyContext::run($scene->company->id, fn () => [$kind->support($claim, $script), $kind->phrase($claim, $script), $kind->offeredTimes($claim, $script)]);
+    [$support, $spoken] = CompanyContext::run($scene->company->id, fn () => [$kind->support($claim, $script), $kind->phrase($claim, $script)]);
 
     expect($support)->toBe(['id' => $window->id, 'times' => [['starts_at' => $from, 'ends_at' => $to]]])
-        ->and($spoken)->toBe($phrase)
-        ->and($offers)->toHaveCount(1)
-        ->and($offers[0]['during']->start->equalTo(CarbonImmutable::parse($from)))->toBeTrue()
-        ->and($offers[0]['during']->end->equalTo(CarbonImmutable::parse($to)))->toBeTrue();
+        ->and($spoken)->toBe($phrase);
 })->with([
     'null' => [null, '2026-11-11T08:00:00+01:00', '2026-11-11T16:00:00+01:00', 've středu 11. listopadu od 8:00 do 16:00'],
     'jeden řetězec' => [FREE_WINDOW_TIME, FREE_WINDOW_TIME, '2026-11-11T11:00:00+01:00', 've středu 11. listopadu v 10:00'],

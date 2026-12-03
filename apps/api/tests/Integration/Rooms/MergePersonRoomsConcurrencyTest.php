@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Actions\Actor;
-use App\Domain\Appointments\Offers\RecordTimeOffers;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\Actions\UnassignRoom;
@@ -39,7 +38,7 @@ use Tests\Support\Rooms;
  * | vrácení místnosti sloučeného, zatímco jiný zápis drží sloučeného člověka (#1113, L2) | `person_merged` bez čekání na člověka |
  * | přiřazení anonymní místnosti sloučenému během sloučení (#1113, review #1370 R8) | čeká na člověka bez zámku místnosti, pak `person_merged` |
  * | sloučení vyššího ID do nižšího | místnost nižšího zamkne dřív, než se zastaví na vyšším |
- * | schválená karta s nabídkou času do místnosti sloučeného čeká na rozběhnuté sloučení (#1113, D3b) | bez deadlocku, zpráva i nabídka u výsledného |
+ * | schválená karta s časem do místnosti sloučeného čeká na rozběhnuté sloučení (#1113, D3b) | bez deadlocku, zpráva u výsledného |
  * | zpráva relace výlohy sloučeného přijde během sloučení (#1113, D4) | počká na člověka a skončí u výsledného, i s autorem |
  */
 
@@ -94,9 +93,8 @@ const ROOM_MERGE_UNASSIGN_SCRIPT = <<<'PHP'
     PHP;
 
 /**
- * Vyřízení schválené karty s odpovědí s nabídkou času po skutečné cestě: exekutor návrhů provede odpověď
- * (`CustomerReplyCommand`), která v transakci konzumenta zařadí zprávu ({@see QueueMessage}) a zapíše nabídku
- * ({@see RecordTimeOffers}, přes `ReplyClaims`). Podproces běží na hodinách testu, s modelem `fake` a jen
+ * Vyřízení schválené karty s odpovědí s časem po skutečné cestě: exekutor návrhů provede odpověď
+ * (`CustomerReplyCommand`), která v transakci konzumenta zařadí zprávu ({@see QueueMessage}). Podproces běží na hodinách testu, s modelem `fake` a jen
  * s exekutorem, aby nesáhl na jiné konzumenty.
  */
 const ROOM_MERGE_CARD_SCRIPT = <<<'PHP'
@@ -282,8 +280,8 @@ it('sloučení zamyká místnosti v pořadí podle ID člověka, ne podle toho, 
         ->and(json_decode($process->getOutput(), true))->toBe(['outcome' => 'ok', 'code' => null]);
 });
 
-it('schválená karta s nabídkou do místnosti sloučeného počká na rozběhnuté sloučení a skončí bez deadlocku u výsledného', function () {
-    // Scéna s kalendářem a kartou z tahu, jako v `TimeOfferHoldTest`. Sloučený je zákazník scény s kartou.
+it('schválená karta s časem do místnosti sloučeného počká na rozběhnuté sloučení a skončí bez deadlocku u výsledného', function () {
+    // Scéna s kalendářem a kartou z tahu. Sloučený je zákazník scény s kartou.
     Proposals::registerTestModules();
     Turns::registerTestModules();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
@@ -298,7 +296,8 @@ it('schválená karta s nabídkou do místnosti sloučeného počká na rozběhn
     $target = Rooms::sms($company, '+420777000222', 'Dobrý den.');
     $into = (string) $target->senderPersonId;
     // Řemeslník kartu schválí dřív, než začne sloučení: konzument bere události až za nejstarší rozběhnutou transakcí.
-    Proposals::answer($company, $scene->workerId, TimeOfferFixtures::approvalCard($scene), ['decision' => 'approve']);
+    $card = TimeOfferFixtures::approvalCard($scene);
+    Proposals::answer($company, $scene->workerId, $card, ['decision' => 'approve']);
     $owner = DB::connection(Connections::OWNER);
     $owner->beginTransaction();
     $processes = [];
@@ -324,8 +323,8 @@ it('schválená karta s nabídkou do místnosti sloučeného počká na rozběhn
 
     expect(json_decode($processes['merge']->getOutput(), true))->toBe(['outcome' => 'ok', 'code' => null])
         ->and(json_decode($processes['card']->getOutput(), true)['processed'])->toBeGreaterThan(0)
-        ->and($owner->table('time_offers')->where('time_offers.company_id', $company->id)->join('room_messages', 'room_messages.id', '=', 'time_offers.message_id')
-            ->get(['time_offers.person_id', 'room_messages.room_id'])->map(fn (object $row) => (array) $row)->all())->toBe([['person_id' => $into, 'room_id' => $target->roomId]])
+        // Odpověď ze schválené karty skončila v místnosti výsledného člověka.
+        ->and($owner->table('room_messages')->where('company_id', $company->id)->where('proposal_id', $card)->pluck('room_id')->all())->toBe([$target->roomId])
         ->and($owner->table('room_messages')->where('room_id', $old)->count())->toBe(0);
 });
 

@@ -13,7 +13,6 @@ use App\Domain\Assistant\Internal\TurnStop;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\Owed\OwedTemplates;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
-use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Proposals\Proposal;
@@ -74,16 +73,9 @@ final readonly class CustomerDelivery
         if ($card !== null) {
             return $this->meanwhile($actor, $turn, $callKey, $outcome);
         }
-        // Odpověď a nabídnuté časy v ní (#714) v jedné transakci: odešla zpráva, nabídka je zapsaná, obnovený
-        // tah už ani jedno nepředává. Tvrzení se berou z kontejneru až tady (scoped služby).
         $reply = $outcome->reply;
         $sender = $actor->under(VerdictCeiling::explicit());
-        $result = CompanyContext::run($turn->companyId, function () use ($turn, $callKey, $reply, $sender): Result {
-            $sent = $this->outbox->send($sender, $turn->subjectId, $reply, InitiatedBy::Reply, $callKey, $turn->lastInput());
-            app(ReplyClaims::class)->recordOffers($turn, $reply->claims, $sent, "{$callKey}:offers");
-
-            return $sent;
-        });
+        $result = CompanyContext::run($turn->companyId, fn (): Result => $this->outbox->send($sender, $turn->subjectId, $reply, InitiatedBy::Reply, $callKey, $turn->lastInput()));
 
         if ($result->ok()) {
             return $outcome;

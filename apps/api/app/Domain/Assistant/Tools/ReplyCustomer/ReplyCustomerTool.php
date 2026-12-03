@@ -157,7 +157,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     /**
      * Tatáž karta pro odpověď z volání `$call`, která prošla a zařadila se, ale převzetí ji zastavilo, protože řemeslník
      * mezitím zapnul „mluvím jen já“ (#1175). Nese text `$text`, který zákazník měl dostat, a tvrzení volání: schválení je
-     * ověří znovu (#630) a zapíše nabídnuté časy (#714).
+     * ověří znovu (#630).
      */
     public function cardFor(AssistantTurn $turn, ToolCall $call, string $text): Deferral
     {

@@ -3,7 +3,6 @@
 namespace App\Domain\Proposals\Commands\CustomerReply\Contents;
 
 use App\Domain\Actions\Rejection;
-use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Support\Registry\Named;
@@ -43,11 +42,4 @@ interface ReplyContent extends Named
      * @return array{key: string, valid_until: CarbonImmutable|null}
      */
     public function delivery(ApprovedCommand $command, array $reply): array;
-
-    /**
-     * Co obsah zapíše po předání odpovědi odchozím zprávám s výsledkem `$sent` (i odmítnutým); volá se v transakci exekutora.
-     *
-     * @param  array<string, mixed>  $reply
-     */
-    public function sent(ApprovedCommand $command, array $reply, ?string $replyTo, Result $sent): void;
 }

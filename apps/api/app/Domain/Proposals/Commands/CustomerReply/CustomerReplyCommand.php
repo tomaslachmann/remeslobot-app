@@ -160,7 +160,8 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
 
         $origin = $this->origin(InitiatedBy::from($input['initiated_by']), $command->proposalId, $input['reply_to_input_id']);
         $delivery = $content->delivery($command, $input['reply']);
-        $sent = $this->outbox->send(
+
+        return $this->outbox->send(
             $actor,
             $command->subject->id,
             new ApprovedReply($command->proposalId, $input['reply'], $command->approvedBy, $this->messageOrigins->of($origin)->writtenByTradesman(), $delivery['valid_until']),
@@ -170,9 +171,6 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
             $input['channel'] ?? null,
             waitsForWindow: ($command->answer[self::ANSWER] ?? false) === true,
         );
-        $content->sent($command, $input['reply'], $input['reply_to_input_id'], $sent);
-
-        return $sent;
     }
 
     /**

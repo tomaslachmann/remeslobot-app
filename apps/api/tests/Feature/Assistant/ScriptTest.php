@@ -186,14 +186,14 @@ it('zákazník chce slevu: ve scénáři není sleva, jen předání řemeslník
 // „Zákazník chce termín práce“ ověřuje HoldAppointmentToolTest přes list_free_slots a skutečné podržení (#444).
 it('volné časy zaměření: dva s ID, vyhledané podle ID vrátí čas', function () {
     $scene = Appointments::scene();
-    $scene->agreed(Appointments::slot('2026-11-10 12:00'));
+    $scene->agreed(Appointments::slot('2026-11-10 08:00'));
 
     $script = customerScript($scene->company, $scene->customerId);
 
     expect($script->slots)->toHaveCount(2)
-        ->and($script->slots[0]->data())->toMatchArray(['starts_at' => '2026-11-10T13:00:00+01:00', 'ends_at' => '2026-11-10T14:00:00+01:00'])
+        ->and($script->slots[0]->data())->toMatchArray(['starts_at' => '2026-11-10T09:00:00+01:00', 'ends_at' => '2026-11-10T10:00:00+01:00'])
         ->and($script->slots[0]->id)->toStartWith('survey:')
-        ->and($script->slot($script->slots[0]->id)?->during)->toEqual(Appointments::slot('2026-11-10 13:00'))
+        ->and($script->slot($script->slots[0]->id)?->during)->toEqual(Appointments::slot('2026-11-10 09:00'))
         ->and($script->promptText())->toContain($script->slots[0]->id);
 });
 
@@ -201,9 +201,9 @@ it('firma v jiném pásmu: volné časy mají její posun, ne pražský', functi
     $scene = Appointments::scene();
     CompanyActions::run($scene->company, new SetRawTimezone('Asia/Tokyo'));
 
-    // Teď je v Tokiu pondělí 17:00, lhůta podržení úterý 12:00 tokijského času.
+    // Teď je v Tokiu pondělí 17:00: úterý se do 18:00 tokijského času ještě stihne ověřit, první čas je úterý 8:00 tam.
     expect(customerScript($scene->company, $scene->customerId)->slots[0]->data())
-        ->toMatchArray(['starts_at' => '2026-11-10T12:00:00+09:00', 'ends_at' => '2026-11-10T13:00:00+09:00']);
+        ->toMatchArray(['starts_at' => '2026-11-10T08:00:00+09:00', 'ends_at' => '2026-11-10T09:00:00+09:00']);
 });
 
 it('ID volného času se v čase nemění a čas, který zmizel, už nenajde', function () {
@@ -282,14 +282,14 @@ it('navazující nepřítomnosti: návrat je až po poslední, pozdější dovol
         ->and($script->slots[0]->data()['starts_at'])->toBe('2026-11-13T08:00:00+01:00');
 });
 
-it('nepřítomnost, která skončí před lhůtou podržení: návrat se řekne a první čas je od lhůty', function () {
+it('nepřítomnost, která skončí dnes: návrat se řekne a první čas je od zítřka', function () {
     $scene = Appointments::scene();
     absentWorker(absence('2026-11-09', '2026-11-10'));
 
     $script = customerScript($scene->company, $scene->customerId);
 
     expect($script->topic('return_date')?->content['date'])->toBe('2026-11-10')
-        ->and($script->slots[0]->data()['starts_at'])->toBe('2026-11-10T12:00:00+01:00');
+        ->and($script->slots[0]->data()['starts_at'])->toBe('2026-11-10T08:00:00+01:00');
 });
 
 it('nepřítomnost až později: dnes se o návratu nemluví', function () {

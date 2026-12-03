@@ -2,7 +2,6 @@
 
 namespace App\Domain\Appointments\Booking;
 
-use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Calendar\OccupyingAppointments;
 use App\Domain\Appointments\Calendar\StoredAppointments;
@@ -20,8 +19,8 @@ use Carbon\CarbonImmutable;
 /**
  * Jiné volné časy pro termín, který prohrál srážku (rozhodnutí zakladatele 3 v #27), a odkud
  * parťák s povolením oblasti bere jiný čas, který navrhne za řemeslníka (zakladatel 3. 11. 2026
- * k PR #348): první volné místo v každém volném okně člena (#26), nejvýš jedno za den, od lhůty,
- * kterou by mělo nové podržení teď (parťák nenabízí čas před lhůtou, rozhodnutí 2), na dva týdny
+ * k PR #348): první volné místo v každém volném okně člena (#26), nejvýš jedno za den, od nejdřívějšího
+ * začátku, který by nové podržení teď prošlo ({@see HoldDeadline::earliestStart()}), na dva týdny
  * dopředu. Volná okna počítají s čekajícími i domluvenými termíny, takže sporný čas mezi nimi
  * není. Délka je délka zaměření, u práce délka první části. Výběr časů (první místo v okně, nejvýš
  * jeden za den, dva týdny) je moje rozhodnutí (implementace).
@@ -93,7 +92,7 @@ final readonly class AlternativeSlots
     }
 
     /**
-     * Volná zaměření člena pro scénář, se stejnou lhůtou a stejnými zdroji jako při výběru jiného
+     * Volná zaměření člena pro scénář, se stejnou mezí a stejnými zdroji jako při výběru jiného
      * času. Dva termíny jako ve vizi (vize-v4: „nabídne dva termíny jen z kalendáře“). Když
      * spočítat nejdou (viz výše), je výsledek prázdný a bez dne návratu.
      *
@@ -105,7 +104,7 @@ final readonly class AlternativeSlots
         if ($horizon === null) {
             return [[], null];
         }
-        // Snímek musí vidět i nepřítomnost, která skončí před lhůtou.
+        // Snímek musí vidět i nepřítomnost, která skončí před nejdřívějším začátkem.
         $snapshot = $this->calendar->snapshot($workerUserId, new TimeRange($now, $horizon->end));
         if ($snapshot instanceof CalendarNotConfigured) {
             return [[], null];
@@ -120,13 +119,13 @@ final readonly class AlternativeSlots
     }
 
     /**
-     * Je čas zaměření, který už parťák zákazníkovi nabídl, pořád volný a v budoucnu? Ptá se jen na
-     * tenhle čas: ne na lhůtu ani na to, jestli patří mezi první časy, ty se s hodinami posouvají
-     * (zakladatel 8. 11. 2026: „Dokud je volný (Recommended)“).
+     * Jde čas, který parťák zákazníkovi nabízí, pořád podržet: začíná až od nejdřívějšího začátku
+     * ({@see HoldDeadline::earliestStart()}) a je volný? Ptá se jen na tenhle čas, ne na to, jestli patří
+     * mezi první časy, ty se s hodinami posouvají.
      */
     public function stillFree(string $workerUserId, TimeRange $during, CarbonImmutable $now): bool
     {
-        if ($during->start <= $now || ! $this->calendar->connected() || Membership::activeFor($workerUserId) === null) {
+        if ($during->start < $this->deadline->earliestStart($now) || ! $this->calendar->connected() || Membership::activeFor($workerUserId) === null) {
             return false;
         }
         $snapshot = $this->calendar->snapshot($workerUserId, $during);
@@ -137,9 +136,9 @@ final readonly class AlternativeSlots
 
     /**
      * Volná okna člena za období `$period` (celé místní dny), která smí parťák ukázat zákazníkovi
-     * (#435). Stejné zdroje a lhůta jako u volných časů výše: čekající i domluvené termíny blokují
-     * (zákazníkovi se nenabízí čas, který se s jiným čekajícím termínem kryje), okno začíná až po
-     * lhůtě a kratší než čas daného druhu vypadne. `null` = spočítat nejdou (viz výše); neznámé
+     * (#435). Stejné zdroje a mez jako u volných časů výše: čekající i domluvené termíny blokují
+     * (zákazníkovi se nenabízí čas, který se s jiným čekajícím termínem kryje), okno začíná až od
+     * nejdřívějšího začátku a kratší než čas daného druhu vypadne. `null` = spočítat nejdou (viz výše); neznámé
      * není volné, proto to není totéž co prázdná okna.
      *
      * @param  list<string>  $except
@@ -158,7 +157,7 @@ final readonly class AlternativeSlots
         if ($earliest === null) {
             return null;
         }
-        // Jen od lhůty dál: na dny před ní se kalendář ani svátky neptají, minulost pokrývat nemusí.
+        // Jen od nejdřívějšího začátku dál: na dny před ní se kalendář ani svátky neptají, minulost pokrývat nemusí.
         $range = $period->end > $earliest ? new TimeRange(max($period->start, $earliest), $period->end) : null;
         // Bez výjimky zůstává výchozí zdroj kalendáře (v kontejneru vázaný na `StoredAppointments`, testy ho přebíjejí).
         $snapshot = $this->calendar->snapshot($workerUserId, $range ?? new TimeRange($earliest, $earliest->addMinute()), $except === [] ? null : new OccupyingAppointments($this->appointments, $except));
@@ -180,7 +179,7 @@ final readonly class AlternativeSlots
         return new OfferableWindows($windows, $earliest, $minutes);
     }
 
-    /** Od lhůty na dva týdny dopředu; `null`, když člen ani kalendář nejsou k dispozici. */
+    /** Od nejdřívějšího začátku na dva týdny dopředu; `null`, když člen ani kalendář nejsou k dispozici. */
     private function horizon(string $workerUserId, CarbonImmutable $now): ?TimeRange
     {
         $from = $this->earliest($workerUserId, $now);
@@ -188,17 +187,14 @@ final readonly class AlternativeSlots
         return $from === null ? null : new TimeRange($from, $from->addDays(self::HORIZON_DAYS));
     }
 
-    /** Odkud parťák čas nabízí (lhůta na potvrzení); `null`, když člen ani kalendář nejsou k dispozici. */
+    /** Odkud parťák čas nabízí ({@see HoldDeadline::earliestStart()}); `null`, když člen ani kalendář nejsou k dispozici. */
     private function earliest(string $workerUserId, CarbonImmutable $now): ?CarbonImmutable
     {
         if (! $this->calendar->connected() || Membership::activeFor($workerUserId) === null) {
             return null;
         }
-        try {
-            return $this->deadline->after($now);
-        } catch (Rejection) {
-            return null;
-        }
+
+        return $this->deadline->earliestStart($now);
     }
 
     /**

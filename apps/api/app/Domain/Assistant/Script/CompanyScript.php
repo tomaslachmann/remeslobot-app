@@ -135,7 +135,7 @@ final readonly class CompanyScript implements Script
         return [array_map(fn (TimeRange $slot) => new ScriptSlot($company->id, $worker, $slot, $company->timezone), $slots), $return];
     }
 
-    /** Čas, který Bára už nabídla: platí, dokud je volný a v budoucnu. */
+    /** Čas, který Bára už nabídla: platí, dokud je volný a jde ho ještě podržet ({@see AlternativeSlots::stillFree()}). */
     private function earlierOffer(string $id, ?string $personId, CarbonImmutable $now): ?ScriptSlot
     {
         $worker = self::worker($personId);

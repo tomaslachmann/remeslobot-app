@@ -10,6 +10,7 @@ use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\RequestUntilGranted\RequestUntilGranted;
 use App\Domain\Appointments\Booking\CollisionGuard;
+use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\Booking\LostHolds;
 use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Domain\Appointments\Booking\OpenJob;
@@ -27,8 +28,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Založí termín k otevřené zakázce: parťák nebo zákazník podrží čas (čeká na řemeslníka),
- * řemeslník nabídne čas (čeká na zákazníka). Lhůta na potvrzení je 12:00 dalšího pracovního
- * dne. Parťák a zákazník vybírají jen z kalendáře ({@see OfferedTimes}). Bez povolení oblasti
+ * řemeslník nabídne čas (čeká na zákazníka). Lhůtu na potvrzení určuje {@see HoldDeadline}.
+ * Parťák a zákazník vybírají jen z kalendáře ({@see OfferedTimes}). Bez povolení oblasti
  * v rozhovoru se zákazníkem čeká zaměření i práce na potvrzení řemeslníka (#444). Brána pustí
  * samotné podržení rovnou (třída rizika {@see RequestUntilGranted}).
  * S povolením oblasti je podržení parťáka rovnou domluvený termín (CONTEXT: Podržení),
@@ -73,7 +74,7 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Concer
             throw (new ModelNotFoundException)->setModel(Membership::class, [$this->workerUserId]);
         }
         $offered = app(OfferedTimes::class);
-        [$times, $deadline] = $offered->check($party, $this->workerUserId, $this->kind, $this->during, offeredTo: $job->customer_person_id, awaitsConfirmation: $offered->awaitsConfirmation($party, $context->actor));
+        [$times, $deadline] = $offered->check($party, $this->workerUserId, $this->kind, $this->during, awaitsConfirmation: $offered->awaitsConfirmation($party, $context->actor));
 
         [$appointment, $collision] = AppointmentRecords::create($context, $job, $this->workerUserId, $this->kind, $proposer, $proposer->side()->other()->awaiting(), $times, $deadline);
         // Podržení je zároveň domluva, když aktér smí potvrdit i za stranu, na kterou termín čeká:
@@ -88,7 +89,7 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Concer
         if ($side?->awaiting() === $appointment->state) {
             if (app(LostHolds::class)->collidesIfAgreed($appointment)) {
                 // Srážka vrací termín do čekání, takže platí strop večera před termínem (#714).
-                $offered->check($party, $this->workerUserId, $this->kind, $this->during, offeredTo: $job->customer_person_id);
+                $offered->check($party, $this->workerUserId, $this->kind, $this->during);
             } else {
                 AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::Confirm, $appointment->state, $side));
             }

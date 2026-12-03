@@ -37,7 +37,7 @@ use Tests\Support\Risk\GrantedAreas;
 
 uses(CleanDatabase::class);
 
-const CONTRACT_TUESDAY = 'v úterý 10. listopadu ve 12:00';
+const CONTRACT_TUESDAY = 'v úterý 10. listopadu v 8:00';
 
 beforeEach(function () {
     TradesmanTurns::install();
@@ -59,7 +59,7 @@ function contractFailures(Appointments $scene): array
         ->orderBy('created_at')->orderBy('seq')->pluck('failure')->all());
 }
 
-/** Tvrzení `slot` na první volný čas ze scénáře (úterý 10. 11. ve 12:00). */
+/** Tvrzení `slot` na první volný čas ze scénáře (úterý 10. 11. v 8:00). */
 function contractSlot(Appointments $scene): array
 {
     $slots = app(Script::class)->for($scene->company->id, $scene->customerId, 'sms', Appointments::at('2026-11-09 10:00'))->slots;

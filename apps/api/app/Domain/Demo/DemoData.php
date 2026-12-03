@@ -6,6 +6,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Actions\ConfirmAppointment;
 use App\Domain\Appointments\Appointments;
+use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\CalendarSettings;
 use App\Domain\Company\Company;
@@ -102,14 +103,14 @@ final readonly class DemoData
     }
 
     /**
-     * Obsazeno zítra 12–13 a nepřítomnost od pozítří, návrat za pět dní (#603): lhůta podržení je
-     * 12:00 dalšího dne, takže obsazení posune první nabízený čas, a další je až od návratu. Termíny
+     * Obsazeno zítra 8–9 a nepřítomnost od pozítří, návrat za pět dní (#603): čas se nabízí od zítřka
+     * ({@see HoldDeadline::earliestStart()}), takže obsazení posune první nabízený čas, a další je až od návratu. Termíny
      * téže dávky se s nimi nekryjí; termín z dávky dalšího dne do starší nepřítomnosti padnout může
      * (ukázková data). Časy jsou moje rozhodnutí (implementace).
      */
     private function seedCalendar(Actor $system, string $userId, CarbonImmutable $today, string $key): void
     {
-        $busy = $today->addDay()->setTime(12, 0);
+        $busy = $today->addDay()->setTime(8, 0);
         $result = $this->actions->run($system, new RecordDemoCalendar(
             $userId, $busy->toIso8601String(), $busy->addHour()->toIso8601String(),
             $today->addDays(2)->toDateString(), $today->addDays(5)->toDateString(),

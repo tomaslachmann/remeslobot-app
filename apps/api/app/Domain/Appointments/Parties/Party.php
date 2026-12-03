@@ -30,7 +30,7 @@ interface Party extends Named
 
     /**
      * Vybírá jen z kalendáře (parťák, zákazník přes odkaz): volný čas podle kalendáře, délka
-     * podle druhu a začátek až po lhůtě na potvrzení. Řemeslník určuje čas sám.
+     * podle druhu a začátek až od nejdřívějšího začátku podle lhůty na potvrzení. Řemeslník určuje čas sám.
      */
     public function offersFromCalendar(): bool;
 

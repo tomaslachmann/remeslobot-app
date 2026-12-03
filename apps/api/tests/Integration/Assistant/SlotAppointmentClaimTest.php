@@ -43,12 +43,12 @@ use Tests\Support\Rooms;
  * Tvrzení `slot`, `appointment` a `dated_topic` přes šev tahu s fake modelem (#628). Zakladatel
  * 7. 11. 2026: „Bez ceny a termínu sama (Recommended)“: čas jde na kartu, dokud není #58, s povolením
  * oblasti odejde sám. Čas do věty skládá kód. Volné časy jsou podle kalendáře z `Appointments`,
- * „teď“ je pondělí 9. 11. 2026 10:00, lhůta na potvrzení úterý 10. 11. 12:00.
+ * „teď“ je pondělí 9. 11. 2026 10:00, čas z kalendáře nejdřív úterý 10. 11. 0:00.
  */
 
 uses(CleanDatabase::class);
 
-const SLOT_FIRST_PHRASE = 'v úterý 10. listopadu ve 12:00';
+const SLOT_FIRST_PHRASE = 'v úterý 10. listopadu v 8:00';
 
 const SLOT_SECOND_PHRASE = 've středu 11. listopadu v 8:00';
 
@@ -127,7 +127,7 @@ it('s povolením odejde volný čas sám, složený kódem, a kontrola vidí jeh
     $sent = 'Můžu '.SLOT_FIRST_PHRASE.', nebo '.SLOT_SECOND_PHRASE.'.';
 
     expect(Turns::steps($scene->company))->toContain('gate_decision:execute_and_notify')
-        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toMatchArray(['kind' => 'slot', 'id' => $first, 'starts_at' => '2026-11-10T12:00:00+01:00', 'phrase' => SLOT_FIRST_PHRASE])
+        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toMatchArray(['kind' => 'slot', 'id' => $first, 'starts_at' => '2026-11-10T08:00:00+01:00', 'phrase' => SLOT_FIRST_PHRASE])
         ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([$sent])
         ->and(timeClaimNotices($scene->company))->toBe(["Zákazníkovi jsem rovnou odpověděla: „{$sent}“"]);
 });
@@ -250,7 +250,7 @@ it('čas ze scénáře, který už je termínem tohoto zákazníka: další poku
     }
     $slot = timeClaimSlots($scene)[0];
     $model = FakeModel::swap([
-        HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-10 12:00'), $scene->jobId)),
+        HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-10 08:00'), $scene->jobId)),
         ReplyTurns::call('Můžu {claim:1}.', [['kind' => 'slot', 'slot_id' => $slot]]),
         fn () => $reply(HoldTurns::appointments($scene)[0]->id),
         ReplyTurns::checkPasses(),
@@ -401,7 +401,7 @@ it('čas se mezi kartou a schválením obsadil nebo termín přesunul: odpověď
 })->with([
     'volný čas se obsadil' => [
         fn (Appointments $scene) => ['kind' => 'slot', 'slot_id' => timeClaimSlots($scene)[0]],
-        fn (Appointments $scene) => $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-10 12:00+01,2026-11-10 16:00+01)']),
+        fn (Appointments $scene) => $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-10 08:00+01,2026-11-10 16:00+01)']),
     ],
     'řemeslník si zapsal jen část času' => [
         fn (Appointments $scene) => ['kind' => 'slot', 'slot_id' => timeClaimSlots($scene)[1]],
@@ -414,6 +414,10 @@ it('čas se mezi kartou a schválením obsadil nebo termín přesunul: odpověď
     'čas už minul' => [
         fn (Appointments $scene) => ['kind' => 'slot', 'slot_id' => timeClaimSlots($scene)[0]],
         fn () => test()->travelTo(Appointments::at('2026-11-10 13:00')),
+    ],
+    'čas se už do večera před ním nestihne ověřit' => [
+        fn (Appointments $scene) => ['kind' => 'slot', 'slot_id' => timeClaimSlots($scene)[0]],
+        fn () => test()->travelTo(Appointments::at('2026-11-09 18:00')),
     ],
     'termín se zrušil' => [
         fn (Appointments $scene) => ['kind' => 'appointment', 'appointment_id' => $scene->agreed(Appointments::slot('2026-11-12 09:00'))],
@@ -454,5 +458,5 @@ it('při schválení platí jen čas, který Bára opravdu nabídla téhle firm�
     expect($script->slot('survey:1:2:'.str_repeat('a', 64)))->toBeNull()
         ->and($script->slot('survey:nesmysl'))->toBeNull()
         ->and($script->slot($foreign))->toBeNull()
-        ->and($script->slot(timeClaimSlots($scene)[0])?->data()['starts_at'])->toBe('2026-11-10T12:00:00+01:00');
+        ->and($script->slot(timeClaimSlots($scene)[0])?->data()['starts_at'])->toBe('2026-11-10T08:00:00+01:00');
 });

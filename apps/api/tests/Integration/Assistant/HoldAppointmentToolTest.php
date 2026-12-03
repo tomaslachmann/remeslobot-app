@@ -49,7 +49,7 @@ use Tests\Support\Rooms;
  * dostane jedinou otázku; s povolením je termín rovnou domluvený a řemeslník dostane zprávu složenou
  * ze stavu termínu. Nepatří-li žádost k otevřené zakázce, vznikne poptávka zákazníka tahu.
  * Srážky jsou v `HoldAppointmentCollisionTest`, obnovený tah a souběh v `HoldAppointmentReplayTest`.
- * „Teď“ je pondělí 9. 11. 2026 10:00, lhůta na potvrzení úterý 10. 11. 12:00.
+ * „Teď“ je pondělí 9. 11. 2026 10:00: čas z kalendáře nejdřív úterý 0:00, lhůta na potvrzení nejpozději úterý 12:00.
  */
 
 uses(CleanDatabase::class);
@@ -160,25 +160,26 @@ it('s povolením oblasti je i práce o víc částech rovnou domluvená a zpráv
         ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín čtvrtek 12. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho.']]);
 });
 
-it('čas před lhůtou se nepodrží a model dostane volné časy až po lhůtě', function () {
+it('dnešní čas se nepodrží a model dostane volné časy od zítřka', function () {
     $scene = Appointments::scene();
     GrantedAreas::install(false);
 
-    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-10 09:00'), $scene->jobId));
+    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-09 14:00'), $scene->jobId));
 
     expect(HoldTurns::appointments($scene))->toBe([])
         ->and($result->isError)->toBeTrue()
         ->and($result->text)->toStartWith('Termín se nepodržel: Takový čas se nenabízí')
-        ->and(HoldTurns::freeSlots($result))->toBe(['2026-11-10 12:00', '2026-11-11 08:00'])
+        ->and(HoldTurns::freeSlots($result))->toBe(['2026-11-10 08:00', '2026-11-11 08:00'])
         // Volné časy jdou modelu v pásmu firmy (#621), aby je zákazníkovi neřekl o hodinu posunuté.
-        ->and(HoldTurns::facts($result)['free_slots'][0])->toBe(['starts_at' => '2026-11-10T12:00:00+01:00', 'ends_at' => '2026-11-10T13:00:00+01:00']);
+        ->and(HoldTurns::facts($result)['free_slots'][0])->toBe(['starts_at' => '2026-11-10T08:00:00+01:00', 'ends_at' => '2026-11-10T09:00:00+01:00']);
 });
 
 it('firma v jiném pásmu: volné časy i lhůta podržení mají její posun, ne pražský (#621)', function () {
     $scene = Appointments::scene();
     GrantedAreas::install(false);
     CompanyActions::run($scene->company, new SetRawTimezone('Asia/Tokyo'));
-    // Teď je v Tokiu pondělí 18:00, lhůta úterý 12:00 tokijského času; 7:00 je před ní.
+    // Teď je v Tokiu pondělí přesně 18:00: úterý se už nestihne ověřit (úterní 7:00 se odmítne), první volný čas
+    // je středa 8:00 tokijského času a lhůta jeho podržení úterý 12:00 tokijského času.
     FakeModel::swap([
         HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-09 23:00'), $scene->jobId)),
         HoldTurns::retry(fn (array $facts) => ['kind' => 'survey', 'parts' => [$facts['free_slots'][0]], 'job_id' => $scene->jobId, 'title' => null]),
@@ -189,23 +190,23 @@ it('firma v jiném pásmu: volné časy i lhůta podržení mají její posun, n
     Turns::run($scene->company, HoldTurns::room($scene));
 
     expect(HoldTurns::facts(RecordingDecision::output('call_hold'))['free_slots'][0])
-        ->toBe(['starts_at' => '2026-11-10T12:00:00+09:00', 'ends_at' => '2026-11-10T13:00:00+09:00'])
+        ->toBe(['starts_at' => '2026-11-11T08:00:00+09:00', 'ends_at' => '2026-11-11T09:00:00+09:00'])
         ->and(HoldTurns::facts(RecordingDecision::output('call_hold_retry'))['hold_expires_at'])->toBe('2026-11-10T12:00:00+09:00');
 });
 
 // Review #401, S1: čas, který podržet nejde, se u nové poptávky ověří dřív, než poptávka vznikne.
-it('čas před lhůtou u nové poptávky poptávku nezaloží: nevznikne zakázka ani termín', function () {
+it('dnešní čas u nové poptávky poptávku nezaloží: nevznikne zakázka ani termín', function () {
     $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(false);
 
-    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-10 09:00'), null, 'Zaměření koupelny'));
+    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-09 14:00'), null, 'Zaměření koupelny'));
 
     expect(HoldTurns::enquiries($scene))->toBe([])
         ->and(HoldTurns::appointments($scene))->toBe([])
         ->and($result->isError)->toBeTrue()
         ->and($result->text)->toStartWith('Termín se nepodržel: Takový čas se nenabízí')
         ->and(HoldTurns::facts($result))->not->toHaveKey('new_enquiry_job_id')
-        ->and(HoldTurns::freeSlots($result))->toBe(['2026-11-10 12:00', '2026-11-11 08:00']);
+        ->and(HoldTurns::freeSlots($result))->toBe(['2026-11-10 08:00', '2026-11-11 08:00']);
 });
 
 it('žádost bez otevřené zakázky založí poptávku zákazníka tahu s názvem z argumentu a termín k ní', function () {
@@ -306,7 +307,7 @@ it('job_id null s jedinou otevřenou zakázkou: i odmítnuté podržení nese jo
     $scene = Appointments::scene();
     GrantedAreas::install(false);
 
-    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-10 09:00'), null, 'Výměna baterie'));
+    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-09 14:00'), null, 'Výměna baterie'));
 
     expect($result->isError)->toBeTrue()
         ->and($result->text)->toStartWith('Termín se nepodržel: Takový čas se nenabízí')

@@ -10,7 +10,7 @@ use Tests\Support\Appointments;
 /*
  * Scénář „řemeslník je nepřítomný do pátku“ (#603, řádek tabulky #28) nad databázovými zdroji
  * přes CompanyCalendar, AlternativeSlots a scénář firmy: Bára nabízí volné časy až po návratu a řekne
- * den návratu. „Teď“ je pondělí 9. 11. 2026 10:00, lhůta podržení úterý 10. 11. 12:00, pracovní doba Po–Pá 8–16.
+ * den návratu. „Teď“ je pondělí 9. 11. 2026 10:00, čas z kalendáře nejdřív úterý 10. 11. 0:00, pracovní doba Po–Pá 8–16.
  */
 
 beforeEach(fn () => $this->travelTo(Appointments::at('2026-11-09 10:00')));
@@ -24,10 +24,10 @@ function absenceSlotsOffered(Appointments $scene): array
     ));
 }
 
-it('bez nepřítomnosti nabízí časy hned od lhůty podržení', function () {
+it('bez nepřítomnosti nabízí časy hned od nejdřívějšího začátku', function () {
     $scene = Appointments::scene();
 
-    expect(absenceSlotsOffered($scene))->toBe(['2026-11-10 12:00', '2026-11-11 08:00']);
+    expect(absenceSlotsOffered($scene))->toBe(['2026-11-10 08:00', '2026-11-11 08:00']);
 });
 
 it('nepřítomný do pátku: časy až od dne návratu', function () {
@@ -49,7 +49,7 @@ it('ukončená nepřítomnost časy neposouvá', function () {
     $scene = Appointments::scene();
     $scene->calendarRow('absences', ['state' => 'ended', 'during' => '[2026-11-10,2026-11-13)', 'version' => 2]);
 
-    expect(absenceSlotsOffered($scene))->toBe(['2026-11-10 12:00', '2026-11-11 08:00']);
+    expect(absenceSlotsOffered($scene))->toBe(['2026-11-10 08:00', '2026-11-11 08:00']);
 });
 
 it('nepřítomný do pátku: scénář firmy z řádku v databázi nabízí čas až od návratu a řekne den návratu', function () {

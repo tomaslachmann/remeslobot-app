@@ -248,8 +248,8 @@ it('3: neprovedené potvrzení nebo odmítnutí podržení se řemeslníkovi nez
 it('4: čas, který podržet nejde: žádná karta a Bára dostane proč', function () {
     [, $request] = heldBySuggestion($this);
 
-    // Úterý 9:00 je před lhůtou na potvrzení (úterý 12:00).
-    $model = otherTimeAsked($this, $request, Appointments::slot('2026-11-10 09:00'));
+    // Dnešní čas se z kalendáře nedomlouvá.
+    $model = otherTimeAsked($this, $request, Appointments::slot('2026-11-09 14:00'));
     [$text, $isError] = ReplyTurns::results($model)[0];
 
     expect($isError)->toBeTrue()

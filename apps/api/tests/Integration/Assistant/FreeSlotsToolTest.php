@@ -39,8 +39,8 @@ use Tests\Support\Rooms;
 /*
  * Čtecí nástroj `list_free_slots` (#435): volná okna řemeslníka za období, na které se zákazník ptá.
  * Zákazník z výsledku nepozná nic o ostatních zákaznících a zakázkách, neznámé není volné, řemeslník
- * i zákazník jsou z tahu a čte se pod RLS firmy. „Teď“ je pondělí 9. 11. 2026 10:00, lhůta podržení
- * úterý 10. 11. 12:00, pracovní doba Po–Pá 8–16, zaměření hodina.
+ * i zákazník jsou z tahu a čte se pod RLS firmy. „Teď“ je pondělí 9. 11. 2026 10:00, nejdřívější začátek
+ * úterý 10. 11. 0:00 (úterý se do 18:00 ještě stihne ověřit), pracovní doba Po–Pá 8–16, zaměření hodina.
  */
 
 uses(CleanDatabase::class);
@@ -84,7 +84,7 @@ function freeWindow(string $from, string $to): array
     return ['starts_at' => "{$from}:00+01:00", 'ends_at' => "{$to}:00+01:00"];
 }
 
-it('vrátí okna období v pásmu firmy, až od lhůty a bez dní mimo pracovní dobu', function () {
+it('vrátí okna období v pásmu firmy, až od nejdřívějšího začátku a bez dní mimo pracovní dobu', function () {
     $scene = Appointments::scene();
 
     $body = freeSlotsBody(freeSlots($scene->company, freeSlotsRoom($scene), ['kind' => 'survey', 'from' => '2026-11-09', 'to' => '2026-11-15']));
@@ -92,11 +92,11 @@ it('vrátí okna období v pásmu firmy, až od lhůty a bez dní mimo pracovní
     expect($body)->toBe([
         'from' => '2026-11-09',
         'to' => '2026-11-15',
-        'earliest_start' => '2026-11-10T12:00:00+01:00',
+        'earliest_start' => '2026-11-10T00:00:00+01:00',
         'minutes' => 60,
         'travel' => FreeSlotsTool::travel(TravelCoverage::NoNeighbours, TravelDestination::NO_ADDRESS),
         'windows' => [
-            freeWindow('2026-11-10T12:00', '2026-11-10T16:00'),
+            freeWindow('2026-11-10T08:00', '2026-11-10T16:00'),
             freeWindow('2026-11-11T08:00', '2026-11-11T16:00'),
             freeWindow('2026-11-12T08:00', '2026-11-12T16:00'),
             freeWindow('2026-11-13T08:00', '2026-11-13T16:00'),
@@ -153,13 +153,13 @@ it('čas vybraný z okna jde podržet: okna jsou užší než to, co pustí kont
     expect($scene->hold($scene->assistant(), new TimeRange($start, $start->addMinutes($body['minutes'])))->ok())->toBeTrue();
 });
 
-it('období celé před lhůtou nebo v minulosti dá prázdná okna a řekne, odkud nabízet jde', function (array $input) {
+it('období celé před nejdřívějším začátkem nebo v minulosti dá prázdná okna a řekne, odkud nabízet jde', function (array $input) {
     $scene = Appointments::scene();
 
     $body = freeSlotsBody(freeSlots($scene->company, freeSlotsRoom($scene), ['kind' => 'survey', ...$input]));
 
     expect($body['windows'])->toBe([])
-        ->and($body['earliest_start'])->toBe('2026-11-10T12:00:00+01:00');
+        ->and($body['earliest_start'])->toBe('2026-11-10T00:00:00+01:00');
 })->with([
     'dnešek' => [['from' => '2026-11-09', 'to' => '2026-11-09']],
     'minulý týden' => [['from' => '2026-11-02', 'to' => '2026-11-06']],
@@ -167,12 +167,12 @@ it('období celé před lhůtou nebo v minulosti dá prázdná okna a řekne, od
     'počátek letopočtu' => [['from' => '0001-01-01', 'to' => '0001-01-05']],
 ]);
 
-it('období přes lhůtu se čte až od ní', function () {
+it('období přes nejdřívější začátek se čte až od něj', function () {
     $scene = Appointments::scene();
 
     $body = freeSlotsBody(freeSlots($scene->company, freeSlotsRoom($scene), ['kind' => 'survey', 'from' => '2026-11-02', 'to' => '2026-11-10']));
 
-    expect($body['windows'])->toBe([freeWindow('2026-11-10T12:00', '2026-11-10T16:00')]);
+    expect($body['windows'])->toBe([freeWindow('2026-11-10T08:00', '2026-11-10T16:00')]);
 });
 
 it('tak daleko dopředu se kalendář nečte: chyba pro model, tah nespadne', function (string $from, string $to) {

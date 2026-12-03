@@ -11,6 +11,8 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\DrawerSearches;
+use Tests\Support\Assistant\DrawerTotals;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -179,7 +181,9 @@ it('hledání v šuplíku paměť má (#1718): oba tahy zapíšou záznam pod re
         DrawerSearches::ask($this->scene, $question);
         $model = FakeModel::swap([
             Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Novák', 'kinds' => ['people']], id: 'call_search'),
-            Reply::withText('Nováka nemáš.'),
+            // Druhá otázka navazuje: věta jde přes kontrolu (#1734), první verdikt nevyužije.
+            DrawerTotals::answer('Nováka nemáš.'),
+            ReplyTurns::checkPasses(),
         ]);
         DrawerSearches::runTurn($this->scene);
 

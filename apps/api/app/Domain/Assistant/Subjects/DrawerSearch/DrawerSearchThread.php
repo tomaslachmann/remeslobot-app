@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Subjects\DrawerSearch;
 
+use App\Domain\Ai\Prompt;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnStepKind;
 use App\Domain\Assistant\Internal\TurnStepRecord;
@@ -27,6 +28,19 @@ use Throwable;
  */
 final class DrawerSearchThread
 {
+    /** Klíč historie v popisu hledání ({@see DrawerSearchTurnSubject::describe()}); u první otázky chybí. */
+    public const string KEY = 'history';
+
+    /**
+     * Jestli tah navazuje na dřívější odpověď ve vlákně (#1734): rozhovor `$prompt`, jak ho tah dostal, nese v popisu
+     * hledání historii. Pozná ji podle klíče v JSON popisu, text otázek ani vět se nečte; klíč uvnitř otázky je
+     * escapovaný, takže ho nenapodobí.
+     */
+    public static function in(Prompt $prompt): bool
+    {
+        return str_contains($prompt->system, '"'.self::KEY.'": [');
+    }
+
     /** Strop znaků bloku a jednoho výsledku jako u rozhovoru: hledání čte stejné nástroje (#1715). */
     public static function policy(): ToolMemoryPolicy
     {
@@ -42,8 +56,8 @@ final class DrawerSearchThread
      * s mírou (strukturovaná data řádku, text věty se nečte). Pak je u hledání jen `earlier_answer_had_amount`, a
      * částku si Bára přečte znovu nástrojem.
      *
-     * TODO(#1734): spouštěč kontroly věty v `AnswerSearchTool::run()` pustí kontrolu jen s měřitelným druhem, `totals` nebo
-     * `get_total` v tahu; věta s číslem bez toho projde bez kontroly. Dokud to neopraví, nesmí z historie částka vyjít (tady).
+     * Kontrola věty hledání běží u každého navazujícího hledání (#1734, {@see in()}), takže zopakovanou částku zastaví
+     * i bez toho; částka z historie přesto nevychází (zakladatel 1. 12. 2026, výše).
      *
      * TODO(#296): „zapomeň“ maže jen paměť nástrojů; otázky a věty v `drawer_searches` zůstávají v okně, jako historie
      * rozhovoru řemeslníka. Výmaz člověka je má redigovat.

@@ -13,6 +13,7 @@ use App\Domain\Assistant\Outgoing\Malformed;
 use App\Domain\Assistant\Outgoing\OutgoingChannel;
 use App\Domain\Assistant\Outgoing\StepTally;
 use App\Domain\Assistant\Outgoing\Tally;
+use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchFollowUp;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
@@ -28,6 +29,10 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Návrh nese v podkladech (`basis`) řádky záznamů pod větou (`records`), jestli je mezi nimi druh, který se sčítá
  * (`measured`), součty, jak je kontrola cituje (`totals`), a toho, kdo se ptá (`actor`).
+ *
+ * Kontrola běží u věty s penězi a u každého hledání, které navazuje na dřívější odpověď ve vlákně
+ * ({@see DrawerSearchFollowUp}, #1734): z historie může Bára zopakovat nebo upravit dřívější číslo bez nového čtení.
+ * Oporu dávají jen záznamy pod větou a součty; dřívější věty ve vlákně a paměť nástrojů částkám, počtům ani součtům ne.
  */
 final readonly class SearchAnswerChannel implements OutgoingChannel
 {
@@ -40,7 +45,12 @@ final readonly class SearchAnswerChannel implements OutgoingChannel
 
     private const string NOT_SAVED = 'Věta se neuložila, je v ní něco bez opory. Vynech to, nebo částku dej přes {total:n}, a zavolej nástroj znovu.';
 
-    public function __construct(private RecordKinds $kinds, private TurnJournal $journal, private AssistantPersonas $personas) {}
+    public function __construct(
+        private RecordKinds $kinds,
+        private TurnJournal $journal,
+        private AssistantPersonas $personas,
+        private DrawerSearchFollowUp $followUp,
+    ) {}
 
     public function name(): string
     {
@@ -80,23 +90,25 @@ final readonly class SearchAnswerChannel implements OutgoingChannel
     }
 
     /**
-     * Věta s penězi: pod ní je druh, který se sčítá, použila součet, nebo tah sečetl peníze přes {@see GetTotalTool}.
-     *
-     * TODO(#1734): bez měřitelného druhu, `totals` a `get_total` jde věta s číslem bez kontroly.
+     * Věta s penězi (pod ní je druh, který se sčítá, použila součet, nebo tah sečetl peníze přes {@see GetTotalTool}),
+     * nebo hledání navazuje na dřívější odpověď ve vlákně ({@see DrawerSearchFollowUp}). První hledání bez peněz
+     * jde bez kontroly.
      */
     public function checks(AssistantTurn $turn, Draft $draft): bool
     {
-        return $draft->basis['measured'] || $draft->basis['totals'] !== [] || $this->journal->steps($turn)->succeeded(GetTotalTool::NAME);
+        return $draft->basis['measured'] || $draft->basis['totals'] !== [] || $this->journal->steps($turn)->succeeded(GetTotalTool::NAME) || $this->followUp->of($turn);
     }
 
     /**
      * Věta, dnešek firmy, součty a celé záznamy pod větou: řádek nemusí nést všechno, co Bára v záznamu četla a smí
      * říct. Kontrola dostane záznam tak, jak ho četla Bára ({@see RecordKinds::readForModel()}), za toho, kdo se ptá.
+     * Navazující hledání ({@see DrawerSearchFollowUp}) má navíc `follow_up`; historie ani paměť v podkladech nejsou.
      */
     public function evidence(AssistantTurn $turn, Draft $draft): array
     {
         /** @var Actor $actor */
         $actor = $draft->basis['actor'];
+        $followUp = $this->followUp->of($turn);
 
         return CompanyContext::run($turn->companyId, fn (): array => [
             'sentence' => $draft->written,
@@ -106,6 +118,7 @@ final readonly class SearchAnswerChannel implements OutgoingChannel
                 fn (string $address): ?array => $this->cited($address, $actor),
                 array_map(strval(...), array_keys(self::records($draft))),
             ))),
+            ...($followUp ? ['follow_up' => true] : []),
         ]);
     }
 

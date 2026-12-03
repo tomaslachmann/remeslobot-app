@@ -9,11 +9,12 @@ use App\Domain\Ai\Stream\ToolCallEnd;
 use App\Domain\Ai\Stream\ToolCallStart;
 use App\Domain\Assistant\Modes\Tradesman\TurnRelay;
 use App\Domain\Conversation\Stream\ConversationStream;
+use App\Domain\Conversation\Stream\TextRetracted;
 
 /*
  * Relé drží text volání modelu, dokud se neví, co je zač (#705, rozhodnutí zakladatele „Podržet
- * text“): rozhoduje konec volání. `done` s voláním nástroje ho pošle jako přemýšlení, jiné `done`
- * jako odpověď a `error` ho zahodí. Přemýšlení a odpověď se nesmí plést a tah bez nástroje žádné
+ * text“): rozhoduje konec volání. `done` s voláním nástroje ho pošle jako přemýšlení, `done` s koncem tahu
+ * jako odpověď a `error` i jiné `done` (useknutí, #1727) ho zahodí. Přemýšlení a odpověď se nesmí plést a tah bez nástroje žádné
  * přemýšlení nemá.
  */
 
@@ -100,16 +101,16 @@ it('bloky text, nástroj, text: všechen text volání s nástrojem je přemýš
     ]);
 });
 
-it('useknutí uprostřed vstupu nástroje: volání nástroj nezavolalo, text je odpověď', function () {
+it('text volání, které neskončilo řádně (useknutí limitem délky), v aplikaci nezůstane, jde jen done (#1727)', function (StopReason $stopReason) {
     $stream = recordingRelayStream();
     $relay = relayFor($stream);
 
     $relay(new TextDelta('Zítra máš volno.'));
     $relay(new ToolCallStart('call_1', 1, 'get_free_time'));
-    $relay(new Done(StopReason::MaxTokens));
+    $relay(new Done($stopReason));
 
-    expect($stream->events)->toBe([['type' => 'text_delta', 'text' => 'Zítra máš volno.'], ['type' => 'done', 'stop_reason' => 'max_tokens']]);
-});
+    expect($stream->events)->toBe([['type' => 'done', 'stop_reason' => $stopReason->value]]);
+})->with([StopReason::MaxTokens, StopReason::Refused, StopReason::ContextExceeded, StopReason::Unknown]);
 
 it('přemýšlení jde oříznuté; prázdné, jen z mezer, se nepošle', function (string $text, array $expected) {
     $stream = recordingRelayStream();
@@ -167,3 +168,15 @@ it('volání, které teprve sčítá peníze, nepošle text ani jako přemýšle
 
     expect($stream->events)->toBe([['type' => 'done', 'stop_reason' => 'tool_call']]);
 });
+
+it('stažení textu relé přepošle, jen když se text proudem pustil; zadržený tah nic nestahuje (#1727)', function (bool $withheld, array $expected) {
+    $stream = recordingRelayStream();
+    $relay = relayFor($stream, withheld: $withheld);
+
+    $relay(new TextRetracted);
+
+    expect($stream->events)->toBe($expected);
+})->with([
+    'běžný tah' => [false, [['type' => 'text_retracted']]],
+    'zadržený tah' => [true, []],
+]);

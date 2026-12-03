@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { ConversationStreamMessage, ConversationTurnEvent } from './conversation.ts';
+import type { ConversationStreamMessage, ConversationTextRetracted, ConversationTurnEvent } from './conversation.ts';
 
 type Definition = {
   properties: Record<string, { const?: string; oneOf?: { $ref: string }[] }>;
@@ -26,7 +26,8 @@ const turnEvents = [
   { type: 'text_delta', text: 'Zítra máš ' },
   { type: 'done', stop_reason: 'end_turn' },
   { type: 'error', category: 'provider', message: 'Model teď neodpověděl.' },
-] as const satisfies readonly ConversationTurnEvent[];
+  { type: 'text_retracted' },
+] as const satisfies readonly (ConversationTurnEvent | ConversationTextRetracted)[];
 
 describe('slovník streamu rozhovoru', () => {
   it('typy odpovídají schématu: stejné zprávy a stejná pole', () => {
@@ -39,7 +40,7 @@ describe('slovník streamu rozhovoru', () => {
     }
   });
 
-  it('události tahu jsou přemýšlení a ze slovníku modelu text_delta, done a error', () => {
+  it('události tahu jsou přemýšlení, ze slovníku modelu text_delta, done a error a stažení textu', () => {
     const refs = schema.$defs.turn_event?.properties.event?.oneOf?.map(refName);
 
     expect(refs).toEqual(turnEvents.map((event) => event.type));

@@ -30,7 +30,7 @@ final class RecordingStream implements ConversationStream
     }
 
     /**
-     * Zprávy streamu jako `typ:obsah` (`text_delta:…`, `thinking_delta:…`, `done:end_turn`, `entry_added:3`,
+     * Zprávy streamu jako `typ:obsah` (`text_delta:…`, `thinking_delta:…`, `done:end_turn`, `text_retracted:`, `entry_added:3`,
      * `proposal_raised`).
      *
      * @return list<string>

@@ -10,6 +10,7 @@ use App\Domain\Appointments\Parties\Party;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Company;
 use App\Support\Time\LocalTime;
+use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 
 /**
@@ -23,6 +24,8 @@ use Carbon\CarbonImmutable;
  * ta z chvíle nabídky, ne od teď. Do kdy ho řemeslník potvrdí, je běžná lhůta, nejpozději ale
  * 18:00 den před termínem („Do večera před termínem (Recommended)“); když už je po ní, nejde ověřit.
  * Strop se týká jen času, který čeká na potvrzení: s povolenou oblastí je podržení rovnou domluvené.
+ * Nabídka čas nezhoršuje: čas, který začíná až po běžné lhůtě od teď a šel by tedy podržet i bez
+ * nabídky (zítřejší odpoledne ve čtvrtek v 19:00), se po večeru neodmítá a má běžnou lhůtu.
  */
 final readonly class OfferedTimes
 {
@@ -87,8 +90,8 @@ final readonly class OfferedTimes
     }
 
     /**
-     * Do kdy se nabídnutý čas potvrdí. Čas, který nečeká na potvrzení, se po večeru před termínem neodmítá
-     * a má běžnou lhůtu.
+     * Do kdy se nabídnutý čas potvrdí. Po večeru před termínem se neodmítá a má běžnou lhůtu čas, který
+     * nečeká na potvrzení, a čas, který běžná lhůta stihne i bez nabídky.
      *
      * @throws Rejection `before_hold_deadline`
      */
@@ -102,11 +105,17 @@ final readonly class OfferedTimes
         if ($capped > $now) {
             return $capped;
         }
-        if ($awaitsConfirmation) {
+        if ($awaitsConfirmation && ! $this->startsAfter($times, $deadline)) {
             throw new Rejection('before_hold_deadline', self::TOO_LATE, ['hold_expires_at' => $capped->toIso8601String()]);
         }
 
         return $deadline;
+    }
+
+    /** Začíná každá část až po lhůtě? Stejná mez jako u času bez nabídky ({@see CalendarFit::check()}). */
+    private function startsAfter(AppointmentTimes $times, CarbonImmutable $deadline): bool
+    {
+        return array_all($times->ranges(), fn (TimeRange $range): bool => $range->start >= $deadline);
     }
 
     /** 18:00 v pásmu firmy den před první částí termínu. */

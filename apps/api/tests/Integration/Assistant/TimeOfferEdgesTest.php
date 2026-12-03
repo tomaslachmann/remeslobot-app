@@ -120,6 +120,33 @@ it('části v různé dny: strop je večer před první z nich', function (strin
     }
 })->with(['před stropem' => ['2026-11-10 17:00', true], 'po stropu' => ['2026-11-10 19:00', false]]);
 
+it('večer nabídnutý zítřejší odpolední čas jde podržet: běžná lhůta ho stihne i bez nabídky', function () {
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+    $during = Appointments::slot('2026-11-11 14:00');
+    $this->travelTo(Appointments::at('2026-11-10 18:57'));
+    TimeOfferFixtures::offer($scene, $during);
+    $this->travelTo(Appointments::at('2026-11-10 18:59'));
+
+    $hold = $scene->hold($scene->assistant(), $during);
+
+    expect($hold->ok())->toBeTrue()
+        ->and(CarbonImmutable::parse($hold->data['hold_expires_at'])->equalTo(Appointments::at('2026-11-11 12:00')))->toBeTrue();
+});
+
+it('večer nabídnutý zítřejší ranní čas podržet nejde: běžná lhůta ho nestihne', function () {
+    $scene = Appointments::scene();
+    GrantedAreas::install(false);
+    $during = Appointments::slot('2026-11-11 08:00');
+    TimeOfferFixtures::offer($scene, $during);
+    $this->travelTo(Appointments::at('2026-11-10 18:59'));
+
+    $hold = $scene->hold($scene->assistant(), $during);
+
+    expect($hold->ok())->toBeFalse()
+        ->and($hold->reason)->toContain('nestihne ověřit');
+});
+
 it('čas, který začíná přesně teď, je pryč i s povolenou oblastí', function () {
     $scene = Appointments::scene();
     GrantedAreas::install(true, onlyFor: $scene->customerId);

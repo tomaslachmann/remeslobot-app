@@ -8,6 +8,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnStepRecord;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Types\DecisionCardType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Tenancy\CompanyContext;
@@ -18,7 +19,8 @@ use Throwable;
  * (třeba náklad bez bloku v rozhovoru). Skládá je kód ze záznamů kroků tahu, ne model:
  *
  * - `done_writes`: jedna věta na úspěšný zápis, kterou dodá modul nástroje ({@see WriteSummary}); čtení se nevypisují;
- * - `waiting_cards`: id karet k rozhodnutí ({@see DecisionCardType}, ne oznámení), které tah založil a které pořád čekají; předání na ně odkáže a nezdvojí je.
+ * - `waiting_cards`: id karet k rozhodnutí ({@see DecisionCardType}, ne oznámení), které tah založil a které pořád čekají
+ *   ({@see ProposalStatus::open()}; stažená karta nečeká); předání na ně odkáže a nezdvojí je.
  *
  * Prázdné pole se do karty nepíše, takže karta tahu, který nic neudělal, je jako dřív. Deník je stopa, ne podmínka předání:
  * když se čtení nepovede, zaloguje se a předání vznikne bez přehledu.
@@ -92,7 +94,7 @@ final readonly class DoneWrites
             return [];
         }
         /** @var list<string> $waiting */
-        $waiting = CompanyContext::run($turn->companyId, fn () => Proposal::query()->whereIn('id', $ids)->whereIn('type', $decisions)->whereNull('outcome')->orderBy('created_at')->orderBy('id')->pluck('id')->values()->all());
+        $waiting = CompanyContext::run($turn->companyId, fn () => Proposal::query()->whereIn('id', $ids)->whereIn('type', $decisions)->whereIn('status', ProposalStatus::open())->whereNull('outcome')->orderBy('created_at')->orderBy('id')->pluck('id')->values()->all());
 
         return $waiting;
     }

@@ -8,6 +8,7 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\TurnEnd;
 use Closure;
 
 /**
@@ -33,23 +34,24 @@ final readonly class OutgoingText
     public function __construct(private ClaimCheck $check, private TurnJournal $journal) {}
 
     /**
-     * Verdikt nad návrhem volání `$run`. Formální chybu, kterou cesta zná předem, dá volající rovnou ({@see Malformed});
+     * Verdikt nad návrhem volání `$at`, nebo textu na konci tahu `$at` (#1717: odpověď v rozhovoru není volání nástroje;
+     * přehrané volání nemá, verdikt převede {@see TurnEndVerdict}). Formální chybu, kterou cesta zná předem, dá volající rovnou ({@see Malformed});
      * jinak návrh skládá až `$draft`, když pokusy nedošly a volání není přehrávané obnoveným tahem: takové volání
      * výsledek už má a neodešlo, znovu se neověřuje ani neposílá ({@see OutgoingChannel::replayed()}). `$draft` smí vrátit i výsledek cesty, který se
      * do pokusů nepočítá (pojistka, chybějící místnost).
      *
      * @param  Malformed|Closure(): (Draft|Malformed|ToolOutcome)  $draft
      */
-    public function judge(OutgoingChannel $channel, ToolRun $run, Malformed|Closure $draft): Verdict
+    public function judge(OutgoingChannel $channel, ToolRun|TurnEnd $at, Malformed|Closure $draft): Verdict
     {
-        $turn = $run->turn;
+        $turn = $at->turn;
         if ($draft instanceof Malformed) {
             return $this->failed($channel, $turn, AttemptFailure::Formal, $draft->retry, $draft->reason);
         }
         if ($this->spent($channel, $turn)) {
             return Verdict::spent($this->ending($channel->limits(), $channel->limits()->spent), null);
         }
-        if ($this->journal->steps($turn)->hasResultUnder($run->idempotencyKey)) {
+        if ($at instanceof ToolRun && $this->journal->steps($turn)->hasResultUnder($at->idempotencyKey)) {
             return Verdict::fail(ToolOutcome::error($channel->replayed()));
         }
         $composed = $draft();

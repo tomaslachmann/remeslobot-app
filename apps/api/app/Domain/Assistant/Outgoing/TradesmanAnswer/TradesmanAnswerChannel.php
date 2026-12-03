@@ -45,7 +45,7 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
     /** Klíč podkladu, pod kterým režim předá vstupy tahu ({@see TurnInputs}); slova řemeslníka z nich složí až {@see evidence()}. */
     public const string INPUTS = 'inputs';
 
-    private const string REBUKE = 'Než odpověď odešla, kontrola v ní našla částku bez opory ve výsledcích nástrojů z tohoto tahu, ve slovech řemeslníka ani ve tvé stálé paměti: %s. Řemeslník zatím nic nedostal. Paměť z dřívějších tahů oporu nedává: když částku umíš zjistit nástrojem, přečti si ji teď znovu a řiď se výsledkem. Součet řekni jen tak, jak je v phrase součtu, který sedí na jeho otázku. Jinak částku vynech. Pak mu odpověď napiš znovu.';
+    private const string REBUKE = 'Než odpověď odešla, kontrola v ní našla částku bez opory ve výsledcích nástrojů z tohoto tahu, ve slovech řemeslníka ani ve tvé stálé paměti: %s. Řemeslník zatím nic nedostal. Paměť z dřívějších tahů oporu nedává: když částku umíš zjistit nástrojem, přečti si ji teď znovu a řiď se výsledkem. Součet řekni jen tak, jak je v phrase součtu, který sedí na jeho otázku. Jinak částku vynech. Pak napiš rovnou novou odpověď řemeslníkovi; o kontrole, opravě ani o své předchozí odpovědi v ní nemluv.';
 
     public function __construct(
         private TotalsCheck $totals,

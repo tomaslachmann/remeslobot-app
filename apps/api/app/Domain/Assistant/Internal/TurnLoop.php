@@ -174,6 +174,10 @@ final readonly class TurnLoop
             $foreign = LatinOnly::in($reply->text());
             $finish = $foreign !== null ? TurnFinish::retry(LatinOnly::rebuke($foreign)) : $mode->finish(new TurnEnd($turn, $inputs, $reply, $returned));
 
+            if ($finish->retry !== null) {
+                // Text vrácené odpovědi už odtekl proudem a záznam ho mít nebude (i když další pokus nepřijde).
+                $this->ask->retract($turn);
+            }
             if ($finish->retry !== null && $returned >= self::MAX_RETURNED_ANSWERS) {
                 $finish = $finish->withoutRetry();
             }

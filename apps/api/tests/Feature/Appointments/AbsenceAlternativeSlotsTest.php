@@ -2,10 +2,12 @@
 
 use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Assistant\Script\Script;
+use App\Domain\Calendar\Actions\SetCalendarSettings;
 use App\Domain\Calendar\AppointmentKind;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\TimeRange;
 use Tests\Support\Appointments;
+use Tests\Support\CompanyActions;
 
 /*
  * Scénář „řemeslník je nepřítomný do pátku“ (#603, řádek tabulky #28) nad databázovými zdroji
@@ -62,4 +64,16 @@ it('nepřítomný do pátku: scénář firmy z řádku v databázi nabízí čas
         ->and($script->topic('return_date')?->content)->toBe([
             'date' => '2026-11-13', 'text' => 'Řemeslník je pryč, zpátky bude: pátek 13. 11.',
         ]);
+});
+
+it('firma bez pracovního dne: lhůtu spočítat nejde, takže se nenabízí žádný čas ani okno', function () {
+    $scene = Appointments::scene();
+    Appointments::ok(CompanyActions::run($scene->company, new SetCalendarSettings([], Appointments::SURVEY_MINUTES, 1)));
+
+    $windows = CompanyContext::run($scene->company->id, fn () => app(AlternativeSlots::class)->windows(
+        $scene->workerId, AppointmentKind::Survey, new TimeRange(Appointments::at('2026-11-10 00:00'), Appointments::at('2026-11-17 00:00')), Appointments::at('2026-11-09 10:00'),
+    ));
+
+    expect(absenceSlotsOffered($scene))->toBe([])
+        ->and($windows)->toBeNull();
 });

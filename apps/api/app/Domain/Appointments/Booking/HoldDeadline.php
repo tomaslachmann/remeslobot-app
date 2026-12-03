@@ -20,13 +20,17 @@ use Carbon\CarbonImmutable;
  * - Běžná lhůta je 12:00 dalšího pracovního dne firmy (rozhodnutí zakladatele 1 a 6 v #27). Pracovní den
  *   je den, kdy má firma podle nastavení kalendáře pracovní dobu a není svátek (pátek večer → pondělí 12:00).
  *   Že rozhoduje firemní pracovní doba, ne přepsání člena, je moje rozhodnutí (implementace).
- * - Čas, který čeká na potvrzení řemeslníka, má lhůtu běžnou, nejpozději ale večer před termínem: 18:00
- *   kalendářního dne před první částí (#714, zakladatel 8. 11. 2026: „Do večera před termínem (Recommended)“;
- *   pondělní termín → neděle 18:00). Nabídnout a podržet ho jde, jen když je ta lhůta v budoucnu. Běžná
- *   lhůta v budoucnu je vždy, takže rozhoduje večer před termínem: dnešní čas nikdy, zítřejší jen do 18:00,
- *   pak až pozítří. Nerozlišuje se, jestli Bára čas zákazníkovi dřív nabídla.
+ * - Čas, který čeká na potvrzení, má lhůtu běžnou, nejpozději ale večer před termínem: 18:00 kalendářního dne
+ *   před první částí (#714, zakladatel 8. 11. 2026: „Do večera před termínem (Recommended)“; zakladatel 3. 12. 2026
+ *   výběrem: „Večer před termínem (Doporučeno)“, pondělní termín → neděle 18:00). Nabídnout a podržet ho jde,
+ *   jen když do toho večera zbývá víc než rezerva (zakladatel 3. 12. 2026 výběrem: „Rezerva 2 hodiny
+ *   (Doporučeno)“, řemeslník má vždy aspoň dvě hodiny). Běžná lhůta je vždy až zítra, takže rozhoduje večer
+ *   před termínem: dnešní čas nikdy, zítřejší jen do 16:00, pak až pozítří. Nerozlišuje se, jestli Bára čas
+ *   zákazníkovi dřív nabídla.
+ * - Strop i rezerva platí i pro návrh jiného času, který čeká na zákazníka (`ProposeAppointmentTime`): jedna mez
+ *   pro všechno z kalendáře. To je rozhodnutí orchestrátora (3. 12. 2026), ne zakladatele.
  * - Čas, který na potvrzení nečeká (parťák s povolenou oblastí, zakladatel 3. 11. 2026: „Rovnou domluvený“),
- *   večer před termínem neodmítá; po něm je lhůta běžná. Dnešek se z kalendáře nedomlouvá ani tak: začátek
+ *   večer před termínem ani rezerva neodmítá; po večeru je lhůta běžná. Dnešek se z kalendáře nedomlouvá ani tak: začátek
  *   nejdřív zítra 00:00. To je rozhodnutí orchestrátora (3. 12. 2026), ne zakladatele.
  */
 final readonly class HoldDeadline
@@ -35,6 +39,9 @@ final readonly class HoldDeadline
 
     /** Večer před termínem; změna jedním řádkem. */
     private const string EVENING = '18:00';
+
+    /** Kolik hodin před večerem před termínem se čas čekající na potvrzení přestane nabízet. */
+    private const int RESERVE_HOURS = 2;
 
     private const string TODAY = 'Takový čas se nenabízí: z kalendáře se nedomlouvá dnešek ani čas, který už je pryč. Dřívější čas domluví řemeslník.';
 
@@ -60,14 +67,14 @@ final readonly class HoldDeadline
     }
 
     /**
-     * Nejdřívější začátek času z kalendáře: začátek prvního dne od zítřka, jehož večer před je ještě
-     * v budoucnu (zítra 00:00 před 18:00, jinak pozítří 00:00), u času, který na potvrzení nečeká, zítra 00:00.
+     * Nejdřívější začátek času z kalendáře: začátek prvního dne od zítřka, do jehož večera před zbývá víc než
+     * rezerva (zítra 00:00 před 16:00, jinak pozítří 00:00), u času, který na potvrzení nečeká, zítra 00:00.
      */
     public function earliestStart(CarbonImmutable $now, bool $awaitsConfirmation = true): CarbonImmutable
     {
         $timezone = Company::current()->timezone;
         $day = $timezone->localDate($now)->next();
-        while ($awaitsConfirmation && $this->eveningBefore($day) <= $now) {
+        while ($awaitsConfirmation && $this->eveningBefore($day)->subHours(self::RESERVE_HOURS) <= $now) {
             $day = $day->next();
         }
 

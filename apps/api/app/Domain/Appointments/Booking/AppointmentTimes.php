@@ -56,7 +56,7 @@ final readonly class AppointmentTimes
     }
 
     /**
-     * Lhůta na potvrzení termínu s tímto časem: 12:00 dalšího pracovního dne, nejpozději ale
+     * Lhůta na potvrzení termínu s tímto časem: lhůta `$deadline` ({@see HoldDeadline}), nejpozději ale
      * začátek termínu (zakladatel k review #185, otázka 6).
      */
     public function expiry(CarbonImmutable $deadline): CarbonImmutable

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Appointments\Booking;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Calendar\OccupyingAppointments;
 use App\Domain\Appointments\Calendar\StoredAppointments;
@@ -187,10 +188,19 @@ final readonly class AlternativeSlots
         return $from === null ? null : new TimeRange($from, $from->addDays(self::HORIZON_DAYS));
     }
 
-    /** Odkud parťák čas nabízí ({@see HoldDeadline::earliestStart()}); `null`, když člen ani kalendář nejsou k dispozici. */
+    /**
+     * Odkud parťák čas nabízí ({@see HoldDeadline::earliestStart()}); `null`, když člen ani kalendář nejsou
+     * k dispozici, nebo když lhůtu spočítat nejde (firma bez pracovní doby či pracovního dne), takže by ani
+     * podržení neprošlo.
+     */
     private function earliest(string $workerUserId, CarbonImmutable $now): ?CarbonImmutable
     {
         if (! $this->calendar->connected() || Membership::activeFor($workerUserId) === null) {
+            return null;
+        }
+        try {
+            $this->deadline->regular($now);
+        } catch (Rejection) {
             return null;
         }
 

@@ -201,9 +201,10 @@ it('firma v jiném pásmu: volné časy mají její posun, ne pražský', functi
     $scene = Appointments::scene();
     CompanyActions::run($scene->company, new SetRawTimezone('Asia/Tokyo'));
 
-    // Teď je v Tokiu pondělí 17:00: úterý se do 18:00 tokijského času ještě stihne ověřit, první čas je úterý 8:00 tam.
+    // Teď je v Tokiu pondělí 17:00, po rezervě před 18:00 tokijského času: úterý se už nestihne ověřit, první čas je
+    // středa 8:00 tam.
     expect(customerScript($scene->company, $scene->customerId)->slots[0]->data())
-        ->toMatchArray(['starts_at' => '2026-11-10T08:00:00+09:00', 'ends_at' => '2026-11-10T09:00:00+09:00']);
+        ->toMatchArray(['starts_at' => '2026-11-11T08:00:00+09:00', 'ends_at' => '2026-11-11T09:00:00+09:00']);
 });
 
 it('ID volného času se v čase nemění a čas, který zmizel, už nenajde', function () {

@@ -103,8 +103,9 @@ final readonly class DemoData
     }
 
     /**
-     * Obsazeno zítra 8–9 a nepřítomnost od pozítří, návrat za pět dní (#603): čas se nabízí od zítřka
-     * ({@see HoldDeadline::earliestStart()}), takže obsazení posune první nabízený čas, a další je až od návratu. Termíny
+     * Obsazeno zítra 8–9 a nepřítomnost od pozítří, návrat za pět dní (#603). Zasetá ukázka před 16:00 nabízí čas
+     * od zítřka ({@see HoldDeadline::earliestStart()}), takže obsazení posune první nabízený čas a další je až od
+     * návratu; po 16:00 se nabízí až od pozítří, kdy je řemeslník pryč, takže první čas je až po návratu. Termíny
      * téže dávky se s nimi nekryjí; termín z dávky dalšího dne do starší nepřítomnosti padnout může
      * (ukázková data). Časy jsou moje rozhodnutí (implementace).
      */

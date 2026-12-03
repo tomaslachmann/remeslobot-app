@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Appointments\Actions\HoldAppointment;
+use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -20,24 +21,29 @@ use Tests\Support\Risk\GrantedAreas;
 
 /*
  * Lhůta na potvrzení jako jedna definice (`HoldDeadline`, zakladatel 3. 12. 2026: „nadefinovat spravne jednou misto
- * lepit vyjimky“): čas čekající na řemeslníka má lhůtu min(12:00 dalšího pracovního dne, 18:00 den před termínem)
- * a jde podržet, jen když je v budoucnu; rovnou domluvený čas (povolená oblast) strop neodmítá, dnešek ale ne.
+ * lepit vyjimky“; 3. 12. 2026 výběrem „Večer před termínem (Doporučeno)“ a „Rezerva 2 hodiny (Doporučeno)“): čas
+ * čekající na potvrzení má lhůtu min(12:00 dalšího pracovního dne, 18:00 den před termínem) a jde podržet, jen když
+ * do 18:00 den před ním zbývají víc než dvě hodiny; rovnou domluvený čas (povolená oblast) strop ani rezervu nemá,
+ * dnešek ale ne.
  * Na tom, jestli Bára čas dřív nabídla, nezáleží. Pásmo Praha, pracovní doba Po–Pá 8–16, týden od pondělí 9. 11. 2026.
  *
  * | teď | čas | čeká na potvrzení | výsledek |
  * |---|---|---|---|
  * | čt 18:57 | pá 14:00 | ano | nejde, „nestihne ověřit“; Bára dostane jiné časy od pondělí (út 17. 11. je svátek) |
  * | út 9:00 | st 8:00 | ano | jde, lhůta út 18:00 |
- * | út 17:59 | st 8:00 | ano | jde, lhůta út 18:00 |
- * | út 18:00 | st 8:00 | ano | nejde |
+ * | út 15:59 | st 8:00 | ano | jde, lhůta út 18:00 |
+ * | út 16:00, 17:59, 18:00 | st 8:00 | ano | nejde (rezerva) |
  * | út 9:00 | čt 14:00 | ano | jde, lhůta st 12:00 |
  * | út 19:00 | st 8:00 i 14:00 | ano | nejde |
  * | út 19:00 | st 8:00 / 14:00 | ne | jde, domluvený, lhůta st 12:00, nejpozději začátek termínu |
  * | út 9:00 | út 15:00 | ano i ne | nejde |
  * | pá 15:00 | po 14:00 | ano | jde, lhůta ne 18:00 |
  * | pá 19:00 | po 8:00 | ano | jde, lhůta ne 18:00 |
- * | ne 18:00 | po 8:00 | ano | nejde |
- * | Tokio po 17:59 | út 8:00 | ano | jde, lhůta po 18:00 tokijského času |
+ * | ne 15:59 | po 8:00 | ano | jde, lhůta ne 18:00 |
+ * | ne 16:00 | po 8:00 | ano | nejde |
+ * | Tokio po 15:59 / 16:00 | út 8:00 | ano | jde s lhůtou po 18:00 tokijského času / nejde |
+ * | út 16:00 | st 9:00, přesun čekající na zákazníka | ano | nejde; v 15:00 jde |
+ * | út 19:00 | st 8:00 | ne | jde, rezerva ani strop neplatí |
  */
 
 uses(CleanDatabase::class);
@@ -67,7 +73,9 @@ it('čas čekající na řemeslníka jde podržet, jen když lhůta na potvrzen�
 })->with([
     'čt 18:57, pá 14:00' => ['2026-11-12 18:57', '2026-11-13 14:00', null],
     'út 9:00, st 8:00' => ['2026-11-10 09:00', '2026-11-11 08:00', '2026-11-10 18:00'],
-    'út 17:59, st 8:00' => ['2026-11-10 17:59', '2026-11-11 08:00', '2026-11-10 18:00'],
+    'út 15:59, st 8:00' => ['2026-11-10 15:59', '2026-11-11 08:00', '2026-11-10 18:00'],
+    'út přesně 16:00, st 8:00' => ['2026-11-10 16:00', '2026-11-11 08:00', null],
+    'út 17:59, st 8:00' => ['2026-11-10 17:59', '2026-11-11 08:00', null],
     'út přesně 18:00, st 8:00' => ['2026-11-10 18:00', '2026-11-11 08:00', null],
     'út 9:00, čt 14:00' => ['2026-11-10 09:00', '2026-11-12 14:00', '2026-11-11 12:00'],
     'út 19:00, st 8:00' => ['2026-11-10 19:00', '2026-11-11 08:00', null],
@@ -75,7 +83,8 @@ it('čas čekající na řemeslníka jde podržet, jen když lhůta na potvrzen�
     'út 9:00, út 15:00' => ['2026-11-10 09:00', '2026-11-10 15:00', null],
     'pá 15:00, po 14:00' => ['2026-11-13 15:00', '2026-11-16 14:00', '2026-11-15 18:00'],
     'pá 19:00, po 8:00' => ['2026-11-13 19:00', '2026-11-16 08:00', '2026-11-15 18:00'],
-    'ne 17:59, po 8:00' => ['2026-11-15 17:59', '2026-11-16 08:00', '2026-11-15 18:00'],
+    'ne 15:59, po 8:00' => ['2026-11-15 15:59', '2026-11-16 08:00', '2026-11-15 18:00'],
+    'ne přesně 16:00, po 8:00' => ['2026-11-15 16:00', '2026-11-16 08:00', null],
     'ne přesně 18:00, po 8:00' => ['2026-11-15 18:00', '2026-11-16 08:00', null],
 ]);
 
@@ -151,7 +160,7 @@ it('když srážka vrátí podržení s povolenou oblastí do čekání, strop p
     } else {
         expect($hold->reason)->toContain('nestihne ověřit');
     }
-})->with(['před stropem' => ['2026-11-10 17:00', true], 'po stropu' => ['2026-11-10 18:30', false]]);
+})->with(['před rezervou' => ['2026-11-10 15:00', true], 'v rezervě' => ['2026-11-10 17:00', false], 'po stropu' => ['2026-11-10 18:30', false]]);
 
 it('části v různé dny: strop je večer před první z nich', function (string $now, bool $passes) {
     $scene = Appointments::scene();
@@ -166,12 +175,12 @@ it('části v různé dny: strop je večer před první z nich', function (strin
     } else {
         expect($hold->reason)->toContain('nestihne ověřit');
     }
-})->with(['před stropem' => ['2026-11-10 17:00', true], 'po stropu' => ['2026-11-10 19:00', false]]);
+})->with(['před rezervou' => ['2026-11-10 15:00', true], 'v rezervě' => ['2026-11-10 17:00', false], 'po stropu' => ['2026-11-10 19:00', false]]);
 
 it('firma v jiném pásmu: večer před termínem i lhůta jsou v jejím čase', function (string $now, bool $passes) {
     $scene = Appointments::scene();
     CompanyActions::run($scene->company, new SetRawTimezone('Asia/Tokyo'));
-    // Pražské 9:59 je v Tokiu 17:59, pražských 10:00 tokijských 18:00.
+    // Pražské 7:59 je v Tokiu 15:59, pražských 8:00 tokijských 16:00.
     $this->travelTo(Appointments::at($now));
     $start = CarbonImmutable::parse('2026-11-10 08:00', 'Asia/Tokyo');
 
@@ -181,4 +190,22 @@ it('firma v jiném pásmu: večer před termínem i lhůta jsou v jejím čase',
     if ($passes) {
         expect(CarbonImmutable::parse($hold->data['hold_expires_at'])->equalTo(CarbonImmutable::parse('2026-11-09 18:00', 'Asia/Tokyo')))->toBeTrue();
     }
-})->with(['Tokio 17:59' => ['2026-11-09 09:59', true], 'Tokio přesně 18:00' => ['2026-11-09 10:00', false]]);
+})->with(['Tokio 15:59' => ['2026-11-09 07:59', true], 'Tokio přesně 16:00' => ['2026-11-09 08:00', false]]);
+
+it('přesun, který čeká na zákazníka (parťák s povolenou oblastí za řemeslníka), má stejnou mez i strop', function (string $now, bool $passes) {
+    $scene = Appointments::scene();
+    GrantedAreas::install(true, onlyFor: $scene->customerId);
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $id = $scene->agreed(Appointments::slot('2026-11-12 09:00'));
+    $this->travelTo(Appointments::at($now));
+
+    $moved = $scene->propose(GateCeiling::under($scene->assistant(), ProposeAppointmentTime::class, $scene->customerId), $id, Appointments::slot('2026-11-11 09:00'));
+
+    expect($moved->ok())->toBe($passes);
+    if ($passes) {
+        expect($moved->data['state'])->toBe(AppointmentState::AwaitingCustomer->value)
+            ->and($scene->load($moved->data['appointment_id'])->hold_expires_at?->equalTo(Appointments::at('2026-11-10 18:00')))->toBeTrue();
+    } else {
+        expect($moved->data['code'])->toBe('before_hold_deadline');
+    }
+})->with(['út 15:00' => ['2026-11-10 15:00', true], 'út 16:00' => ['2026-11-10 16:00', false]]);

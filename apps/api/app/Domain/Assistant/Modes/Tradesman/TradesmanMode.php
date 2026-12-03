@@ -19,6 +19,7 @@ use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\OutgoingChannels;
 use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanAnswerChannel;
+use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanWords;
 use App\Domain\Assistant\Outgoing\TurnEndVerdict;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\ToolMemory\RemembersToolResults;
@@ -37,7 +38,6 @@ use App\Domain\Conversation\Stream\ConversationStream;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
-use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Closure;
 
@@ -240,7 +240,7 @@ final readonly class TradesmanMode implements RemembersToolResults
         }
         $thinking = $this->totals->summed($turn) ? null : $this->thinking->of($turn);
         $channel = app(OutgoingChannels::class)->get(TradesmanAnswerChannel::NAME);
-        $draft = new Draft($text, $text, basis: ['tradesman_said' => CompanyContext::run($turn->companyId, fn (): array => $end->inputs->envelopes())]);
+        $draft = new Draft($text, $text, basis: app(TradesmanWords::class)->of($turn, $end->inputs));
         $text = TurnEndVerdict::of(app(OutgoingText::class)->judge($channel, $end, fn () => $draft));
 
         if ($text instanceof TurnFinish) {

@@ -89,12 +89,7 @@ final readonly class TurnRestore
      */
     public function succeeded(AssistantTurn $turn): array
     {
-        $last = $this->journal->steps($turn)->lastReply();
-        try {
-            [$prompt] = $last === null ? [null] : $this->restore($turn, (string) $last->model_call_id);
-        } catch (InvalidArgumentException|ModelNotFoundException|UnsupportedFormatVersion) {
-            return [];
-        }
+        $prompt = $this->prompt($turn);
         $blocks = $prompt === null ? [] : array_merge([], ...array_map(fn ($message) => $message->content, $prompt->messages));
         $results = [];
         foreach ($blocks as $block) {
@@ -105,6 +100,20 @@ final readonly class TurnRestore
         $calls = array_filter($blocks, fn ($block) => $block instanceof ToolCall && isset($results[$block->id]));
 
         return array_values(array_map(fn (ToolCall $call): array => [$call, $results[$call->id]], $calls));
+    }
+
+    /**
+     * Rozhovor posledního uloženého kroku tahu, jak ho model dostal (#1717): systém i s pamětí nástrojů, kterou tah
+     * opravdu měl, i když ji mezitím někdo smazal. `null`, když tah krok nemá nebo záznam nejde obnovit.
+     */
+    public function prompt(AssistantTurn $turn): ?Prompt
+    {
+        $last = $this->journal->steps($turn)->lastReply();
+        try {
+            return $last === null ? null : $this->restore($turn, (string) $last->model_call_id)[0];
+        } catch (InvalidArgumentException|ModelNotFoundException|UnsupportedFormatVersion) {
+            return null;
+        }
     }
 
     /**

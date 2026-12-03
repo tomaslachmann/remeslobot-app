@@ -5,9 +5,11 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Text;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
+use App\Domain\Assistant\ToolMemory\ToolMemoryErasure;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
+use App\Domain\Memories\Actions\RememberMemory;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
@@ -15,8 +17,10 @@ use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
 use Tests\Support\Conversation\RecordingStream;
 use Tests\Support\Drawer\SummedRecordKind;
+use Tests\Support\Memories;
 use Tests\TestCase;
 
 /*
@@ -30,6 +34,9 @@ use Tests\TestCase;
  * | „Kolik mi ještě dluží?“, Bára výpis přečte znovu a řekne částku z něj | odejde po kontrole, oporou je výsledek z tohoto tahu |
  * | Bára řekne částku z výsledku nástroje v tomto tahu | odejde jako dnes |
  * | Bára zopakuje částku, kterou řemeslník právě řekl | odejde; kontrola má jeho slova |
+ * | Bára použije částku, kterou řemeslník řekl o pár zpráv dřív | odejde; kontrola má jeho dřívější slova, ne odpovědi Báry |
+ * | Bára řekne částku ze své stálé paměti (sazba) | odejde; kontrola má stálou paměť |
+ * | paměť nástrojů tah dostal, ale v tahu ji smazal | kontrola běží podle toho, co tah dostal |
  * | Bára dopočítá částku z paměti a řekne ji | kód odpověď vrátí s radou přečíst stav znovu, Bára si stav přečte |
  * | tah bez paměti i bez součtu | kontrola neběží, odpověď jde proudem ({@see ConversationTotalsTest}) |
  */
@@ -90,7 +97,7 @@ it('výpis jen v paměti: Bára ho přečte znovu, řekne částku z něj a odpo
     $subject = amountsSubject($check);
 
     expect($model->remaining())->toBe(0)
-        ->and(array_keys($subject))->toBe(['text', 'today', 'results', 'tradesman_said'])
+        ->and(array_keys($subject))->toBe(['text', 'today', 'results', 'tradesman_said', 'tradesman_earlier', 'standing_memory'])
         ->and(array_column($subject['results'], 'tool'))->toBe([ListRecordsTool::NAME])
         ->and($subject['results'][0]['result'])->toContain('Adam Novák')
         ->and(amountsAnswers($scene))->toBe(['Dluží ti Adam a Bedřich.', 'Adam ti dluží 12 100 Kč.']);
@@ -138,4 +145,42 @@ it('částka dopočítaná z paměti neodejde: Bára dostane radu přečíst sta
         ->and(array_column(amountsSubject($checks[1])['results'], 'tool'))->toBe([ListRecordsTool::NAME])
         ->and(amountsAnswers($scene))->toBe(['Dluží ti Adam a Bedřich.', 'Adam ti dluží 12 100 Kč a Bedřich 3 000 Kč.'])
         ->and(RecordingStream::streamedText())->toContain('Celkem ti dluží 15 100 Kč.');
+});
+
+it('částku, kterou řemeslník řekl o pár zpráv dřív, Bára použije: kontrola má jeho dřívější slova bez odpovědí Báry', function () {
+    $scene = amountsScene($this);
+    TradesmanTurns::ask($scene, 'Adamovi bych nabídl slevu, ať zaplatí 12 000 Kč.', [Reply::withText('Dobře, rozmysli si to.'), ReplyTurns::checkPasses()]);
+    Turns::drainEvents();
+    TimeTravel::to($this, '2026-09-01 10:08');
+    $model = TradesmanTurns::ask($scene, 'Tak mu to navrhni.', [Reply::withText('Navrhnu Adamovi 12 000 Kč.'), ReplyTurns::checkPasses()]);
+
+    $earlier = amountsSubject(amountsChecks($model)[0])['tradesman_earlier'];
+
+    expect(json_encode($earlier, JSON_UNESCAPED_UNICODE))->toContain('ať zaplatí 12 000 Kč.')->not->toContain('rozmysli si to')
+        ->and(array_unique(array_column($earlier, 'author')))->toBe(['tradesman'])
+        ->and(amountsAnswers($scene)[2])->toBe('Navrhnu Adamovi 12 000 Kč.');
+});
+
+it('částku ze stálé paměti Bára řekne v tahu s pamětí nástrojů: kontrola má stálou paměť a odpověď odejde', function () {
+    $scene = amountsScene($this);
+    CompanyActions::run($scene->company, new RememberMemory('none', null, 'fact', 'Hodinová sazba je 650 Kč.', 'said'), actor: Memories::tradesman($scene->company));
+    $model = TradesmanTurns::ask($scene, 'Kolik si beru za hodinu?', [Reply::withText('Za hodinu si bereš 650 Kč.'), ReplyTurns::checkPasses()]);
+
+    $subject = amountsSubject(amountsChecks($model)[0]);
+
+    expect($subject['standing_memory'])->toContain('Hodinová sazba je 650 Kč.')
+        ->and($subject['results'])->toBe([])
+        ->and(amountsAnswers($scene)[1])->toBe('Za hodinu si bereš 650 Kč.');
+});
+
+it('paměť nástrojů smazaná v průběhu tahu kontrolu nevypne: rozhoduje blok, který tah dostal', function () {
+    $scene = amountsScene($this);
+    $model = TradesmanTurns::ask($scene, 'Kolik mi ještě dluží?', [function () use ($scene): Reply {
+        app(ToolMemoryErasure::class)->company($scene->company->id);
+
+        return Reply::withText('Celkem ti dluží 15 100 Kč.');
+    }, ReplyTurns::checkPasses()]);
+
+    expect(amountsChecks($model))->toHaveCount(1)
+        ->and($model->remaining())->toBe(0);
 });

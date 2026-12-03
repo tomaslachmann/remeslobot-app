@@ -93,7 +93,7 @@ it('částka z get_total, která sedí, odejde řemeslníkovi po kontrole jako z
     $subject = conversationCheckSubject($check);
 
     expect($model->remaining())->toBe(0)
-        ->and(array_keys($subject))->toBe(['text', 'today', 'results', 'tradesman_said'])
+        ->and(array_keys($subject))->toBe(['text', 'today', 'results', 'tradesman_said', 'tradesman_earlier', 'standing_memory'])
         ->and($subject['text'])->toBe("Lidi ti dluží {$owed}.")
         ->and($subject['today'])->toBe('2026-11-09')
         ->and(array_column($subject['results'], 'tool'))->toBe([GetTotalTool::NAME])

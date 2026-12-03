@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Outgoing\SearchAnswer;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Kinds\SearchAnswer\SearchAnswerCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
@@ -102,16 +103,44 @@ final readonly class SearchAnswerChannel implements OutgoingChannel
             'today' => TurnClock::now()->format('Y-m-d'),
             'totals' => $draft->basis['totals'],
             'records' => array_values(array_filter(array_map(
-                fn (string $address): ?array => $this->kinds->readForModel($address, $actor),
-                array_keys($draft->basis['records']),
+                fn (string $address): ?array => $this->cited($address, $actor),
+                array_map(strval(...), array_keys(self::records($draft))),
             ))),
         ]);
+    }
+
+    /**
+     * Řádky záznamů pod větou podle adres, jak je návrh nese.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function records(Draft $draft): array
+    {
+        /** @var array<string, array<string, mixed>> $records */
+        $records = $draft->basis['records'];
+
+        return $records;
+    }
+
+    /**
+     * Záznam tak, jak ho četla Bára. Adresu už přečetl nástroj ({@see RecordKinds::row()}) za téhož člověka, takže
+     * odmítnutí tu nenastane; kdyby ano, kontrola záznam nedostane a věta bez opory neprojde.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function cited(string $address, Actor $actor): ?array
+    {
+        try {
+            return $this->kinds->readForModel($address, $actor);
+        } catch (Rejection) {
+            return null;
+        }
     }
 
     /** Věta bez čísel, složená kódem, když jsou pod ní záznamy; bez nich jen konec tahu. */
     public function fallback(AssistantTurn $turn, Draft $draft): ?string
     {
-        if ($draft->basis['records'] === []) {
+        if (self::records($draft) === []) {
             return null;
         }
         $persona = CompanyContext::run($turn->companyId, fn () => $this->personas->of($turn->companyId));

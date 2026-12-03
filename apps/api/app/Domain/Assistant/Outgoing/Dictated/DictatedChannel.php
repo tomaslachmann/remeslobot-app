@@ -22,8 +22,8 @@ use App\Support\Tenancy\CompanyContext;
  * (#1733). Tah řemeslníka chybou nekončí: zákazníkovi z něj nic nejde, zálohou je odpověď řemeslníkovi, takže když
  * pokusy dojdou, dostane Bára pokyn to nezkoušet ({@see DictationCheck::GAVE_UP}). Zálohu kanál nemá.
  *
- * Návrh nese v podkladech (`basis`) opory tvrzení z rozhovoru řemeslníka (`dictation`), jak je složil
- * {@see DictationCheck}.
+ * Návrh nese v podkladech (`basis`) opory tvrzení z rozhovoru řemeslníka pod klíčem, který čte druh kontroly, jak je
+ * složil {@see DictationCheck}.
  */
 final readonly class DictatedChannel implements OutgoingChannel
 {
@@ -79,7 +79,7 @@ final readonly class DictatedChannel implements OutgoingChannel
         $owner = ConversationOwner::of($turn);
         $name = CompanyContext::run($turn->companyId, fn (): ?string => TradesmanProfile::accountName($owner));
 
-        return ['message' => $draft->text, 'dictation' => $draft->basis['dictation'], ...($name === null ? [] : ['tradesman_name' => $name])];
+        return ['message' => $draft->text, ...$draft->basis, ...($name === null ? [] : ['tradesman_name' => $name])];
     }
 
     public function fallback(AssistantTurn $turn, Draft $draft): null

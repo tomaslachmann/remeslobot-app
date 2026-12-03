@@ -137,11 +137,11 @@ final readonly class AnswerSearchTool implements Free, TurnTool
             return $draft = $this->draft($call, $run);
         });
         if ($verdict->draft !== null) {
-            return self::answer($verdict->draft->text, $verdict->draft->basis['records']);
+            return self::answer($verdict->draft->text, SearchAnswerChannel::records($verdict->draft));
         }
 
         // Po posledním nálezu jde k hledání věta bez čísel se záznamy pod ní ({@see SearchAnswerChannel::fallback()}).
-        return $verdict->fallback !== null && $draft instanceof Draft ? self::answer($verdict->fallback, $draft->basis['records']) : $verdict->outcome();
+        return $verdict->fallback !== null && $draft instanceof Draft ? self::answer($verdict->fallback, SearchAnswerChannel::records($draft)) : $verdict->outcome();
     }
 
     /**

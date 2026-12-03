@@ -68,12 +68,26 @@ final readonly class TurnRestore
 
     /**
      * Volání nástroje `$toolName`, která tah poslal a která skončila bez chyby, se vstupem, jak je model poslal
-     * (#1179): rozhovor posledního uloženého kroku nese všechna dřívější volání tahu i jejich výsledky. Volání
-     * z téže odpovědi, jejíž výsledek model ještě neviděl, tu není. Záznam, který nejde obnovit, nedá nic.
+     * (#1179). Viz {@see succeeded()}.
      *
      * @return list<ToolCall>
      */
     public function succeededCalls(AssistantTurn $turn, string $toolName): array
+    {
+        $calls = array_map(fn (array $pair): ToolCall => $pair[0], $this->succeeded($turn));
+
+        return array_values(array_filter($calls, fn (ToolCall $call) => $call->name === $toolName));
+    }
+
+    /**
+     * Volání, která tah poslal a která skončila bez chyby, s výsledkem, jak ho model dostal, od nejstaršího (#1717):
+     * rozhovor posledního uloženého kroku nese všechna dřívější volání tahu i jejich výsledky; paměť nástrojů
+     * z dřívějších tahů je v něm jen textem, ne voláním. Volání z téže odpovědi, jejíž výsledek model ještě neviděl,
+     * tu není. Záznam, který nejde obnovit, nedá nic.
+     *
+     * @return list<array{ToolCall, ToolResult}>
+     */
+    public function succeeded(AssistantTurn $turn): array
     {
         $last = $this->journal->steps($turn)->lastReply();
         try {
@@ -82,9 +96,15 @@ final readonly class TurnRestore
             return [];
         }
         $blocks = $prompt === null ? [] : array_merge([], ...array_map(fn ($message) => $message->content, $prompt->messages));
-        $succeeded = array_map(fn (ToolResult $result) => $result->toolCallId, array_filter($blocks, fn ($block) => $block instanceof ToolResult && ! $block->isError));
+        $results = [];
+        foreach ($blocks as $block) {
+            if ($block instanceof ToolResult && ! $block->isError) {
+                $results[$block->toolCallId] = $block;
+            }
+        }
+        $calls = array_filter($blocks, fn ($block) => $block instanceof ToolCall && isset($results[$block->id]));
 
-        return array_values(array_filter($blocks, fn ($block) => $block instanceof ToolCall && $block->name === $toolName && in_array($block->id, $succeeded, true)));
+        return array_values(array_map(fn (ToolCall $call): array => [$call, $results[$call->id]], $calls));
     }
 
     /**

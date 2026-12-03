@@ -37,6 +37,7 @@ use App\Domain\Conversation\Stream\ConversationStream;
 use App\Domain\Memories\MemoryAudience;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\InitiatedBy;
+use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Closure;
 
@@ -218,9 +219,10 @@ final readonly class TradesmanMode implements RemembersToolResults
      * Celá odpověď parťáka s přemýšlením jako záznam rozhovoru; bez textu (stačily bloky) jde přemýšlení k poslednímu bloku.
      * Odpověď, která neskončila řádně, nebo ticho bez bloku jde Báře zpět, po stropu záloha ({@see UnfinishedReply}, #1712).
      *
-     * Tah, který sečetl peníze, předá odpověď až po kontrole částek ({@see TotalsCheck}, #923), a to bez
-     * přemýšlení: to by mohlo nést odhad částky a kontrolou nejde (rozhodnutí manažera k #923, varianta a).
-     * Při nálezu vrátí odpověď Báře s výtkou; když ani další pokus neprojde, dostane řemeslník větu bez částky.
+     * Odpověď jde švem odchozího textu jako kanál {@see TradesmanAnswerChannel} (#1717): částka musí mít oporu
+     * ve výsledku nástroje z tohoto tahu nebo ve slovech řemeslníka. Při nálezu vrátí odpověď Báře s výtkou; když ani
+     * další pokus neprojde, dostane řemeslník větu bez částky. Tah, který sečetl peníze ({@see TotalsCheck}, #923),
+     * ji předá bez přemýšlení: to by mohlo nést odhad částky a kontrolou nejde (rozhodnutí manažera k #923, varianta a).
      */
     public function finish(TurnEnd $end): TurnFinish
     {
@@ -238,7 +240,7 @@ final readonly class TradesmanMode implements RemembersToolResults
         }
         $thinking = $this->totals->summed($turn) ? null : $this->thinking->of($turn);
         $channel = app(OutgoingChannels::class)->get(TradesmanAnswerChannel::NAME);
-        $draft = new Draft($text, $text);
+        $draft = new Draft($text, $text, basis: ['tradesman_said' => CompanyContext::run($turn->companyId, fn (): array => $end->inputs->envelopes())]);
         $text = TurnEndVerdict::of(app(OutgoingText::class)->judge($channel, $end, fn () => $draft), $channel, $end, $draft);
 
         if ($text instanceof TurnFinish) {

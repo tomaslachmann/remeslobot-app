@@ -58,6 +58,18 @@ final readonly class CheckFacts
     }
 
     /**
+     * Co v tomto tahu vrátily nástroje (#1717): volání, která skončila bez chyby, se vstupem a výsledkem tak, jak ho
+     * model dostal ({@see TurnRestore::succeeded()}). Kód výsledek nečte, jen ho předá; paměť nástrojů z dřívějších
+     * tahů tu není, takže co je jen v ní, oporu nemá.
+     *
+     * @return list<array{tool: string, input: array<string, mixed>, result: string}>
+     */
+    public function results(AssistantTurn $turn): array
+    {
+        return array_map(fn (array $pair): array => ['tool' => $pair[0]->name, 'input' => $pair[0]->input, 'result' => $pair[1]->content], $this->restore->succeeded($turn));
+    }
+
+    /**
      * Co v rozhovoru napsal zákazník (#1208): jeho zprávy z okna, které tah viděl (historie a vstupy až po
      * poslední vstup tahu, ne co dorazilo za běhu), od nejstarší. Ve stejném obalu jako historie tahu
      * ({@see HistoryEnvelope}), i s příznakem karantény: zpráva podezřelá z injekce nic nedokládá. Kód text nečte,

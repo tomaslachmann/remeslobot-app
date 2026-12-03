@@ -62,7 +62,7 @@ it('kolik mi dluží: get_total sečte kódem a věta dostane částku přepočt
         ->and(array_column($search->answer['records'], 'kind'))->toBe([SummedRecordKind::NAME]);
 });
 
-it('kontrola dostane větu s místy, dnešek firmy, součty s tím, co za ně kód dosadí, a celé záznamy', function () {
+it('kontrola dostane větu s místy, dnešek firmy, součty s tím, co za ně kód dosadí, celé záznamy a výsledky nástrojů tahu', function () {
     ['scene' => $scene] = DrawerTotals::scene();
     // Půl hodiny po půlnoci v Praze je v UTC ještě včera: dnešek je datum firmy.
     $this->travelTo(Appointments::at('2026-11-11 00:30'));
@@ -82,6 +82,8 @@ it('kontrola dostane větu s místy, dnešek firmy, součty s tím, co za ně k�
         'today' => '2026-11-11',
         'totals' => [['phrase' => '23 600 Kč', 'kind' => SummedRecordKind::NAME, 'measure' => SummedRecordKind::OWED, 'filters' => $filters, 'count' => 2]],
         'records' => [['address' => "summed/{$person}", 'name' => 'Adam Novák']],
+        // Tah nic nečetl (get_total i hledání test vynechává): výsledky nástrojů z tohoto tahu jsou prázdné (#1734).
+        'results' => [],
     ])
         ->and($check->outputSchema?->name)->toBe('claim_check')
         ->and($check->stablePrefix[0]->text)->toContain('Slova u místa musí sedět na kind, measure a filters součtu n')

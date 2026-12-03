@@ -72,7 +72,7 @@ final readonly class DrawerSearchTurnSubject implements TurnSubject
             ...TurnClock::day($now),
             'now' => $now->format(DATE_ATOM),
             // Dřívější otázky a odpovědi vlákna (#1718), jen kontext; částky a stav se čtou znovu. U první otázky klíč chybí.
-            ...($history === [] ? [] : ['history' => $history]),
+            ...($history === [] ? [] : [DrawerSearchThread::KEY => $history]),
             // Otázka z celého šuplíku přihrádku nemá: klíče chybí a Bára hledá rovnou všude.
             ...($section === null ? [] : ['section' => $section, 'section_kinds' => array_map(fn (RecordKind $kind) => $kind->name(), $here)]),
         ]], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);

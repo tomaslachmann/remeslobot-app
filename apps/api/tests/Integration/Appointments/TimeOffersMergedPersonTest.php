@@ -1,15 +1,10 @@
 <?php
 
-use App\Domain\Appointments\Booking\AppointmentTimes;
 use App\Domain\Appointments\Offers\RecordTimeOffers;
-use App\Domain\Appointments\Offers\TimeOffers;
-use App\Domain\Calendar\AppointmentKind;
-use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
-use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -27,8 +22,8 @@ use Tests\Support\Rooms\RecordingOutbound;
 
 /*
  * Šev 1 (#1113, D3a): nabídnutý čas je záznam o zprávě, která už odešla, takže se pro sloučeného
- * neodmítá, ale přesměruje na výsledného (rozhodnutí koordinátora 22. 11. 2026). Potvrzení času
- * u výsledného ho pak najde, i když nabídka běžela souběžně se sloučením.
+ * neodmítá, ale přesměruje na výsledného (rozhodnutí koordinátora 22. 11. 2026), i když nabídka běžela
+ * souběžně se sloučením.
  */
 
 uses(CleanDatabase::class);
@@ -52,14 +47,6 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-/** Kdy nabídnutý čas `$during` prošel lhůtou u člověka `$personId`; `null` = nabídnutý mu nebyl. */
-function mergedOfferReached(Appointments $scene, string $personId, TimeRange $during): ?CarbonImmutable
-{
-    return CompanyContext::run($scene->company->id, fn () => app(TimeOffers::class)->earliestReached(
-        $personId, $scene->workerId, AppointmentKind::Survey, AppointmentTimes::of([$during], Company::current()->timezone),
-    ));
-}
-
 /** @return array{0: Appointments, 1: string, 2: string} scéna (výsledný je zákazník scény), sloučený a odeslaná zpráva */
 function mergedOfferScene(): array
 {
@@ -71,7 +58,7 @@ function mergedOfferScene(): array
     return [$scene, $from, $message];
 }
 
-it('nabídka přes ID sloučeného se zapíše na výsledného a potvrzení času ji u něj najde', function () {
+it('nabídka přes ID sloučeného se zapíše na výsledného', function () {
     [$scene, $from, $message] = mergedOfferScene();
     People::merge($scene->company, $from, $scene->customerId);
     $during = Appointments::slot('2026-11-11 08:00');
@@ -79,8 +66,7 @@ it('nabídka přes ID sloučeného se zapíše na výsledného a potvrzení čas
     $result = CompanyActions::run($scene->company, new RecordTimeOffers(strtoupper($from), $message, CarbonImmutable::now()->toIso8601String(), TimeOfferFixtures::rows($scene, $during)));
 
     expect($result->ok())->toBeTrue()
-        ->and(CompanyContext::run($scene->company->id, fn () => DB::table('time_offers')->pluck('person_id')->all()))->toBe([$scene->customerId])
-        ->and(mergedOfferReached($scene, $scene->customerId, $during))->not->toBeNull();
+        ->and(CompanyContext::run($scene->company->id, fn () => DB::table('time_offers')->pluck('person_id')->all()))->toBe([$scene->customerId]);
 });
 
 it('nabídka souběžná se sloučením počká na jeho konec a skončí na výsledném', function () {
@@ -105,6 +91,5 @@ it('nabídka souběžná se sloučením počká na jeho konec a skončí na výs
     $process->wait();
     expect($process->isSuccessful())->toBeTrue(AppProcess::output($process))
         ->and(json_decode($process->getOutput(), true))->toBe(['outcome' => 'ok'])
-        ->and($owner->table('time_offers')->pluck('person_id')->all())->toBe([$scene->customerId])
-        ->and(mergedOfferReached($scene, $scene->customerId, $during))->not->toBeNull();
+        ->and($owner->table('time_offers')->pluck('person_id')->all())->toBe([$scene->customerId]);
 });

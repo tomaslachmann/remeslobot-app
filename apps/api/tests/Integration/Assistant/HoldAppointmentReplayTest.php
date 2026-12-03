@@ -25,7 +25,7 @@ use Tests\Support\Risk\GrantedAreas;
  * samo na sebe (vlastní domluvený čas) nebo na lhůtu, která se mezitím posunula. Vrátí původní
  * výsledek a doplní, co řemeslníkovi chybí (otázku nebo zprávu). Poptávka, ke které podržení
  * nevzniklo kvůli souběhu, zůstane a další pokus v tahu ji použije.
- * „Teď“ je pondělí 9. 11. 2026 10:00, lhůta na potvrzení úterý 10. 11. 12:00.
+ * „Teď“ je pondělí 9. 11. 2026 10:00; středu 9:00 jde podržet do úterý 18:00 (večer před termínem), lhůta úterý 12:00.
  */
 
 uses(CleanDatabase::class);
@@ -122,12 +122,12 @@ it('s povolením: obnova po pádu při zápisu zprávy řemeslníkovi zprávu do
         ->and(Turns::all($scene->company)[0]->state)->toBe('done');
 });
 
-it('bez povolení: obnova po půlnoci (lhůta se posunula) vrátí podržený termín a jedinou otázku', function () {
+it('bez povolení: obnova po večeru před termínem (lhůta se posunula) vrátí podržený termín a jedinou otázku', function () {
     $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(false);
 
-    // Po půlnoci je lhůta středa 11. 11. 12:00, takže kontrola předem by středu 9:00 odmítla.
-    $result = holdCrashed($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření koupelny'), 'assistant_turn_steps', 'tool_result', fn () => test()->travelTo(Appointments::at('2026-11-10 00:30')));
+    // V úterý po 18:00 už se středa 9:00 nestihne ověřit, takže kontrola předem by ji odmítla.
+    $result = holdCrashed($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření koupelny'), 'assistant_turn_steps', 'tool_result', fn () => test()->travelTo(Appointments::at('2026-11-10 18:30')));
 
     expect($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith('Termín je podržený a čeká na potvrzení řemeslníka do hold_expires_at.')
@@ -162,12 +162,12 @@ it('obnova po pádu mezi poptávkou a podržením: rozhodne akce a model dostane
     $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(false);
 
-    // Po půlnoci je lhůta středa 11. 11. 12:00, takže středu 9:00 odmítne akce (`before_hold_deadline`).
-    $result = holdCrashed($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření koupelny'), 'appointments', meanwhile: fn () => test()->travelTo(Appointments::at('2026-11-10 00:30')));
+    // V úterý po 18:00 se středa 9:00 už nestihne ověřit, takže ji odmítne akce (`before_hold_deadline`).
+    $result = holdCrashed($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření koupelny'), 'appointments', meanwhile: fn () => test()->travelTo(Appointments::at('2026-11-10 18:30')));
     [$enquiry] = HoldTurns::enquiries($scene);
 
     expect($result->isError)->toBeTrue()
-        ->and($result->text)->toStartWith('Termín se nepodržel: Takový čas se nenabízí')
+        ->and($result->text)->toStartWith('Termín se nepodržel: Ten čas se už do večera před termínem nestihne ověřit.')
         ->and($result->text)->toContain('Poptávka zákazníka už vznikla (new_enquiry_job_id)')
         ->and(HoldTurns::facts($result)['new_enquiry_job_id'])->toBe($enquiry->id)
         ->and(HoldTurns::enquiries($scene))->toHaveCount(1)

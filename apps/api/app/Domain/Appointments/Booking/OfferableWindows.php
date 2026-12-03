@@ -13,7 +13,7 @@ final readonly class OfferableWindows
 {
     /**
      * @param  list<TimeRange>  $windows  okna od `$earliest`, do kterých se vejde čas druhu termínu
-     * @param  CarbonImmutable  $earliest  odkud čas nabídnout jde (lhůta na potvrzení)
+     * @param  CarbonImmutable  $earliest  odkud čas nabídnout jde ({@see HoldDeadline::earliestStart()})
      * @param  int|null  $minutes  délka času z kalendáře; `null` = délku druh neurčuje
      */
     public function __construct(

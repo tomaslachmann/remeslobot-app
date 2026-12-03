@@ -36,7 +36,7 @@ use App\Support\Time\TimeRange;
  *
  * Projde jen v navazujícím tahu ({@see TurnSources}) ke kartě, která odkazuje na jedno podržení čekající
  * na řemeslníka; které podržení to je, říká karta, ne argument modelu. Čas ověří stejná kontrola jako
- * podržení ({@see OfferedTimes}, z kalendáře a po lhůtě), přesouvané podržení svůj čas neblokuje. Čas, který
+ * podržení ({@see OfferedTimes}, z kalendáře a s lhůtou v budoucnu), přesouvané podržení svůj čas neblokuje. Čas, který
  * se kryje s jiným čekajícím termínem pracovníka, nenavrhne ({@see LostHolds::pendingAgainstAt()}): řemeslník
  * srážku na kartě nevidí a po přesunu by ji nic nezachytilo (review #1081, S1).
  * Třída nástroje je „otázka řemeslníkovi“ ({@see TradesmanQuestionTool}): volání jen položí kartu.

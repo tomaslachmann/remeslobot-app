@@ -11,6 +11,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Booking\AlternativeSlots;
+use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Appointments\Parties\Parties;
@@ -44,9 +45,9 @@ use LogicException;
  * (#345, rozhodnutí manažera G1, G2 a G5): jeden nástroj pro každý druh termínu z registru druhů,
  * jádro se podle druhu nevětví. Zaměření i práci lze podržet podle kontextu a kalendáře (#444).
  *
- * - Bez povolení oblasti se čas podrží hned jako termín čekající na řemeslníka s lhůtou z #27
- *   a řemeslník dostane jedinou otázku (potvrdit / jiný čas / odmítnout, {@see RequestContent}),
- *   žádný návrh „smím podržet?“. Nabízí se jen čas po lhůtě ({@see OfferedTimes}).
+ * - Bez povolení oblasti se čas podrží hned jako termín čekající na řemeslníka s lhůtou na potvrzení
+ *   ({@see HoldDeadline}) a řemeslník dostane jedinou otázku (potvrdit / jiný čas / odmítnout, {@see RequestContent}),
+ *   žádný návrh „smím podržet?“. Nabízí se jen čas, jehož lhůta je v budoucnu ({@see OfferedTimes}).
  * - S povolením oblasti je termín rovnou domluvený a řemeslník dostane zprávu („proveď a oznam“).
  * - Kryje-li se s jiným čekajícím termínem, čeká a řemeslník dostane jedinou kartu, návrh řešení srážky
  *   z myšlení ({@see CollisionResolutionContent}, #352, D1; s povolením navíc zprávu); ta nahrazuje předání
@@ -68,7 +69,7 @@ use LogicException;
  * `new_enquiry_job_id`, takže další pokus v tahu ji použije místo druhé poptávky.
  * Obnovené volání, které poptávku už založilo, ji dostane ze sdíleného místa zpět, ne jako otevřenou zakázku.
  *
- * Srážky a čas, který podržet nejde: nástroj vrátí modelu fakta s volnými časy po lhůtě
+ * Srážky a čas, který podržet nejde: nástroj vrátí modelu fakta s volnými časy, které podržet jde
  * ({@see AlternativeSlots}) a model je zákazníkovi nabídne; žádná nová pravidla (#345).
  *
  * Domluvený termín zákazníkovi řekne Bára v odpovědi tvrzením `appointment` (#628); dokud čeká na
@@ -192,7 +193,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
             CompanyContext::run($run->turn->companyId, function () use ($run, $scene, $request): void {
                 $party = app(Parties::class)->of($run->actor());
                 $offered = app(OfferedTimes::class);
-                $offered->check($party, $scene->workerUserId, $request->kind, $request->parts, offeredTo: $scene->enquiry->customerId, awaitsConfirmation: $offered->awaitsConfirmation($party, $run->actor()));
+                $offered->check($party, $scene->workerUserId, $request->kind, $request->parts, awaitsConfirmation: $offered->awaitsConfirmation($party, $run->actor()));
             });
         } catch (Rejection $rejection) {
             return $this->refused($run, $rejection->getMessage(), $rejection->reasonCode, $scene, $request);

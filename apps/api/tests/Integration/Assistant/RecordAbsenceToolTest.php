@@ -28,8 +28,8 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Rooms;
 
 /*
- * Nepřítomnost z věty řemeslníka (#314). „Teď“ je pondělí 9. 11. 2026 10:00, pracovní doba Po–Pá 8–16, lhůta podržení
- * úterý 10. 11. 12:00. Nepřítomnost 11.–13. 11. má návrat v sobotu 14. 11. Důvod se nezná a nikam nedostane.
+ * Nepřítomnost z věty řemeslníka (#314). „Teď“ je pondělí 9. 11. 2026 10:00, pracovní doba Po–Pá 8–16, čas z kalendáře
+ * nejdřív úterý 10. 11. 0:00. Nepřítomnost 11.–13. 11. má návrat v sobotu 14. 11. Důvod se nezná a nikam nedostane.
  */
 
 uses(CleanDatabase::class);
@@ -88,8 +88,8 @@ it('během nepřítomnosti zákazník dostane okna až od návratu', function ()
     ($this->say)([]);
     $after = ($this->windows)(($this->customerAsks)($this->scene));
 
-    expect($before)->toBe(['11-10T12:00-16:00', '11-11T08:00-16:00', '11-12T08:00-16:00', '11-13T08:00-16:00', '11-16T08:00-16:00'])
-        ->and($after)->toBe(['11-10T12:00-16:00', '11-16T08:00-16:00']);
+    expect($before)->toBe(['11-10T08:00-16:00', '11-11T08:00-16:00', '11-12T08:00-16:00', '11-13T08:00-16:00', '11-16T08:00-16:00'])
+        ->and($after)->toBe(['11-10T08:00-16:00', '11-16T08:00-16:00']);
 });
 
 it('opakované volání z téže zprávy nevytvoří duplicitu, jiná zpráva zapíše zvlášť', function () {

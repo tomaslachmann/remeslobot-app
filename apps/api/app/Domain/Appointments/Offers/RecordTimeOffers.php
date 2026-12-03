@@ -8,7 +8,6 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Appointments\Booking\HoldDeadline;
-use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Domain\People\Merge\UnmergedPerson;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -16,8 +15,9 @@ use Illuminate\Support\Str;
 
 /**
  * Zapíše časy, které Bára zákazníkovi nabídla ve zprávě `$messageId` (#714). Nic neslibuje ani
- * neposílá, jen si pamatuje, co už zákazníkovi řekla ({@see OfferedTimes}), proto volná třída rizika.
- * Strana zákazníka ji provést nesmí (`customer_never`): vlastní nabídkou by si zákazník posunul lhůtu.
+ * neposílá, jen si pamatuje, co už zákazníkovi řekla, proto volná třída rizika. Podržení záznam nečte,
+ * lhůta je jedna pro každý čas ({@see HoldDeadline}); `hold_deadline` je běžná lhůta z chvíle nabídky.
+ * Strana zákazníka ji provést nesmí (`customer_never`): záznam říká, co nabídla Bára, ne zákazník.
  * Zapisuje systém firmy po přijetí zprávy odchozími zprávami, v jedné transakci s nimi. Nabídka pro
  * sloučeného člověka se zapíše na výsledného ({@see UnmergedPerson::shareCurrent()}).
  */
@@ -45,8 +45,8 @@ final readonly class RecordTimeOffers implements Action, ConcernsCustomer, Custo
         // akce, takže nabídka souběžná se sloučením skončí na výsledném. Z odpovědi běží až po `QueueMessage`, který
         // člověka zamkl stejně už před místností.
         $person = UnmergedPerson::shareCurrent($this->personId);
-        // Lhůta z chvíle nabídky se ukládá: pondělní nabídku nepřepočítá dnešní pracovní doba.
-        $holdDeadline = app(HoldDeadline::class)->after(CarbonImmutable::parse($this->offeredAt))->toIso8601String();
+        // Sloupec je povinný; nikdo ho teď nečte (lhůta podržení je jedna, `HoldDeadline`).
+        $holdDeadline = app(HoldDeadline::class)->regular(CarbonImmutable::parse($this->offeredAt))->toIso8601String();
 
         foreach ($this->offers as $offer) {
             DB::table('time_offers')->insert([

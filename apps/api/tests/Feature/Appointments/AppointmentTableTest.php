@@ -126,7 +126,7 @@ it('parťák v pátek 19:00 podrží zaměření: lhůta je pondělí 12:00, sv�
     'Velký pátek a Velikonoční pondělí' => ['2027-03-26 19:00', '2027-03-30 12:00'],
 ]);
 
-it('parťák v pondělí 20:00 nepodrží úterý 9:00 před lhůtou: takový čas se nenabízí', function () {
+it('parťák v pondělí 20:00 nepodrží úterý 9:00: do večera před termínem se nestihne ověřit, nabízí se až od středy', function () {
     $this->travelTo(Appointments::at('2026-11-09 20:00'));
     $scene = Appointments::scene();
 
@@ -134,7 +134,8 @@ it('parťák v pondělí 20:00 nepodrží úterý 9:00 před lhůtou: takový č
 
     expect($result->outcome)->toBe(Outcome::Rejected)
         ->and($result->data['code'])->toBe('before_hold_deadline')
-        ->and(CarbonImmutable::parse($result->data['hold_expires_at'])->equalTo(Appointments::at('2026-11-10 12:00')))->toBeTrue();
+        ->and($result->reason)->toContain('nestihne ověřit')
+        ->and(CarbonImmutable::parse($result->data['earliest_start'])->equalTo(Appointments::at('2026-11-11 00:00')))->toBeTrue();
 });
 
 it('druhé podržení stejného času vznikne a událost nese srážku s prvním', function () {

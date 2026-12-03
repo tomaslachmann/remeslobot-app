@@ -213,7 +213,7 @@ it('odmítnutí akce zákazník vidí jen jako svůj text, bez pokynu pro parť�
     expect(portalReschedule($scene, $id))->toBeNull();
 })->with([
     'čas jiného domluveného termínu' => ['2026-11-12 09:00', 'Ten čas už není volný', 'v kalendáři'],
-    'čas před lhůtou na potvrzení' => ['2026-11-10 09:00', 'Ten čas už nejde nabídnout', 'Dřívější čas domluví'],
+    'dnešní čas' => ['2026-11-09 14:00', 'Ten čas už nejde nabídnout', 'Dřívější čas domluví'],
 ]);
 
 it('neznámý krok se neprovede a dá stránku neplatného odkazu', function () {

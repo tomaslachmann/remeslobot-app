@@ -1,6 +1,5 @@
 <?php
 
-use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Support\Tenancy\CompanyTable;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -10,7 +9,7 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Časy, které Bára zákazníkovi nabídla (#714): komu, kdy, kterého člena a jaký druh termínu.
  * Řádek vzniká, až když odpověď přijaly odchozí zprávy; platí jen, dokud zpráva zákazníkovi opravdu
- * odešla (`message_id`, stav čte {@see OfferedTimes}). `hold_deadline` je lhůta vypočtená při zápisu.
+ * odešla (`message_id`, stav zprávy). `hold_deadline` je běžná lhůta vypočtená při zápisu; podržení ji nečte.
  *
  * TODO(#296): retence a výmaz člověka: řádky odkazují na člověka a zprávu přes `restrictOnDelete` (ADR 0040).
  * Sloučení lidí převede `person_id` na výsledný záznam (`TimeOffersMergeStep`, #1111).

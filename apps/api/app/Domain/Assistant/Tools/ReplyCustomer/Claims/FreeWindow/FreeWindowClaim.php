@@ -25,8 +25,8 @@ use Carbon\CarbonImmutable;
  * se zvlášť zapíše jako nabídka; když jeden neplatí, neodejde nic.
  *
  * Oporu dá jen okno z výsledku `list_free_slots` téhle firmy a tohoto řemeslníka ({@see FreeWindow}), které je
- * v kalendáři pořád volné a v budoucnu: stejná otázka jako u času, který Bára už nabídla (zakladatel
- * 8. 11. 2026: „Dokud je volný (Recommended)“). Čas se ověří i s délkou zaměření; bez ní (práce) musí
+ * v kalendáři pořád volné a jde ho ještě podržet: stejná otázka jako u času, který Bára už nabídla
+ * ({@see AlternativeSlots::stillFree()}). Čas se ověří i s délkou zaměření; bez ní (práce) musí
  * být volno až do konce okna. Výsledek nic neříká o tom, co je v kalendáři obsazené a čím. Když okno
  * platí a jen čas se do něj nevejde, dostane Bára další pokus (rozhodnutí manažera z review #728).
  * Neznámé, podvržené, cizí nebo mezitím obsazené okno tah nekončí: id může být z paměti nástrojů a

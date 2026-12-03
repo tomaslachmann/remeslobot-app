@@ -304,7 +304,7 @@ _Kód_: `CollisionSide`, `HeldSide`, `OfferedSide`
 _Avoid_: role termínu, typ termínu
 
 **Lhůta na potvrzení**:
-12:00 dalšího pracovního dne firmy od chvíle, kdy termín začal čekat (pátek večer → pondělí 12:00, svátek se přeskočí), nejpozději ale začátek termínu. Parťák nenabízí čas, který začíná dřív než lhůta; dřívější čas domluví jen řemeslník.
+Do kdy řemeslník potvrdí termín, který na něj čeká: 12:00 dalšího pracovního dne firmy od chvíle, kdy termín začal čekat (pátek večer → pondělí 12:00, svátek se přeskočí), nejpozději ale 18:00 den před termínem. Parťák i zákazník přes odkaz nabízejí a drží jen čas, do jehož lhůty zbývají víc než dvě hodiny rezervy, aby měl řemeslník na potvrzení čas: dnešní nikdy, zítřejší jen do 16:00, pak až pozítří; na tom, jestli ho parťák zákazníkovi už nabídl, nezáleží. Stejná mez platí i pro jiný čas, který navrhne parťák nebo zákazník při přesunu. Když se čas už nestihne ověřit, parťák to zákazníkovi řekne a nabídne jiný. Rovnou domluvený termín (povolená oblast) večer před termínem ani rezerva neomezuje, dnešní čas ale z kalendáře nedomluví ani on. Dřívější čas domluví jen řemeslník.
 _Kód_: HoldDeadline, `appointments.hold_expires_at`
 
 **Přesun termínu**:

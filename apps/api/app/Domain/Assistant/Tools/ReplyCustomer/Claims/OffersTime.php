@@ -8,7 +8,7 @@ use App\Support\Time\TimeRange;
 
 /**
  * Druh tvrzení, kterým Bára zákazníkovi nabízí čas (#714). Co takový druh vydá, si firma zapamatuje,
- * až odpověď doopravdy odejde: nabídnutý čas pak jde podržet, dokud je volný. Nástroj ani odchozí
+ * až odpověď doopravdy odejde. Podržení se podle záznamu neřídí (jedna lhůta, `HoldDeadline`). Nástroj ani odchozí
  * zprávy se neptají, o který druh jde, jen jestli tohle umí.
  */
 interface OffersTime

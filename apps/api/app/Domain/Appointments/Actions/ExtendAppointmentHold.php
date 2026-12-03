@@ -47,7 +47,7 @@ final readonly class ExtendAppointmentHold implements ConcernsCustomer, ConfirmU
         if ($appointment->escalated_at === null || $appointment->hold_extended_at !== null) {
             throw new Rejection('extension_not_allowed', 'Lhůtu jde prodloužit jen jednou, po otázce „Uvolnit, nebo ještě počkat?“.');
         }
-        $deadline = min(app(HoldDeadline::class)->after($now), $appointment->startsAt());
+        $deadline = min(app(HoldDeadline::class)->regular($now), $appointment->startsAt());
         if ($deadline <= $now) {
             throw new Rejection('extension_not_allowed', 'Termín už začal, lhůtu prodloužit nejde. Uvolni ho, nebo ho potvrdí zákazník.');
         }

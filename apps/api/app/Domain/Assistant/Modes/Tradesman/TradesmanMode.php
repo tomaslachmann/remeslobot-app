@@ -241,7 +241,7 @@ final readonly class TradesmanMode implements RemembersToolResults
         $thinking = $this->totals->summed($turn) ? null : $this->thinking->of($turn);
         $channel = app(OutgoingChannels::class)->get(TradesmanAnswerChannel::NAME);
         $draft = new Draft($text, $text, basis: ['tradesman_said' => CompanyContext::run($turn->companyId, fn (): array => $end->inputs->envelopes())]);
-        $text = TurnEndVerdict::of(app(OutgoingText::class)->judge($channel, $end, fn () => $draft), $channel, $end, $draft);
+        $text = TurnEndVerdict::of(app(OutgoingText::class)->judge($channel, $end, fn () => $draft));
 
         if ($text instanceof TurnFinish) {
             return $text;

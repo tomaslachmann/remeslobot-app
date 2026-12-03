@@ -34,7 +34,7 @@ use Tests\Support\Outbound;
  * | kontrola nic nenajde | text návrhu |
  * | nález s dalším pokusem | vrácení odpovědi s výtkou kanálu |
  * | poslední nález | zálohu kanálu |
- * | pokusy došly dřív, než se návrh posoudil | zálohu kanálu, návrh se nekontroluje |
+ * | tah už vrátil dvě odpovědi z jiného důvodu | kontrola běží: bez nálezu text návrhu, s nálezem zálohu kanálu |
  */
 
 uses(CleanDatabase::class);
@@ -123,7 +123,7 @@ function turnEndVerdict(AssistantTurn $turn, int $returned): string|TurnFinish
     $channel = turnEndChannel($returned);
     $draft = new Draft('Dluží ti 9 000 Kč.', 'Dluží ti 9 000 Kč.');
 
-    return TurnEndVerdict::of(app(OutgoingText::class)->judge($channel, $end, fn () => $draft), $channel, $end, $draft);
+    return TurnEndVerdict::of(app(OutgoingText::class)->judge($channel, $end, fn () => $draft));
 }
 
 it('kontrola nic nenajde: režim dostane text návrhu', function () {
@@ -149,9 +149,9 @@ it('poslední nález: režim dostane zálohu kanálu', function () {
     expect(turnEndVerdict($this->turn, 1))->toBe('Záloha kanálu.');
 });
 
-it('pokusy došly dřív, než se návrh posoudil: záloha kanálu bez kontrolního volání', function () {
-    $model = FakeModel::swap([]);
+it('po dvou vrácených odpovědích z jiného důvodu se návrh pořád kontroluje: bez nálezu odejde, s nálezem záloha', function (bool $found, string $expected) {
+    $model = FakeModel::swap([$found ? ReplyTurns::checkFinds('9 000 Kč') : ReplyTurns::checkPasses()]);
 
-    expect(turnEndVerdict($this->turn, 2))->toBe('Záloha kanálu.')
-        ->and($model->prompts())->toBe([]);
-});
+    expect(turnEndVerdict($this->turn, 2))->toBe($expected)
+        ->and(array_column($model->prompts(), 'purpose'))->toBe([ConversationAnswerCheck::NAME]);
+})->with(['bez nálezu' => [false, 'Dluží ti 9 000 Kč.'], 's nálezem' => [true, 'Záloha kanálu.']]);

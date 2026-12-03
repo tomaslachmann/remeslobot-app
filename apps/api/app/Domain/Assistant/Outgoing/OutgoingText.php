@@ -34,8 +34,8 @@ final readonly class OutgoingText
     public function __construct(private ClaimCheck $check, private TurnJournal $journal) {}
 
     /**
-     * Verdikt nad návrhem volání `$at`, nebo textu na konci tahu `$at` (#1717: odpověď v rozhovoru není volání nástroje;
-     * přehrané volání nemá, verdikt převede {@see TurnEndVerdict}). Formální chybu, kterou cesta zná předem, dá volající rovnou ({@see Malformed});
+     * Verdikt nad návrhem volání `$at`, nebo textu na konci tahu `$at` (#1717: odpověď v rozhovoru není volání nástroje,
+     * {@see beforeCall()} se u ní nepouští; verdikt převede {@see TurnEndVerdict}). Formální chybu, kterou cesta zná předem, dá volající rovnou ({@see Malformed});
      * jinak návrh skládá až `$draft`. Obojí jen tehdy, když pokusy nedošly a volání není přehrávané obnoveným tahem:
      * takové volání výsledek už má, mezi neúspěchy je započítané a neodešlo, znovu se neověřuje, nepočítá ani neposílá
      * ({@see OutgoingChannel::replayed()}). `$draft` smí vrátit i výsledek cesty, který se
@@ -46,11 +46,9 @@ final readonly class OutgoingText
     public function judge(OutgoingChannel $channel, ToolRun|TurnEnd $at, Malformed|Closure $draft): Verdict
     {
         $turn = $at->turn;
-        if ($this->spent($channel, $turn)) {
-            return Verdict::spent($this->ending($channel->limits(), $channel->limits()->spent), null);
-        }
-        if ($at instanceof ToolRun && $this->journal->steps($turn)->hasResultUnder($at->idempotencyKey)) {
-            return Verdict::fail(ToolOutcome::error($channel->replayed()));
+        $refused = $at instanceof ToolRun ? $this->beforeCall($channel, $at) : null;
+        if ($refused !== null) {
+            return $refused;
         }
         $composed = $draft instanceof Malformed ? $draft : $draft();
         if ($composed instanceof ToolOutcome) {
@@ -60,6 +58,20 @@ final readonly class OutgoingText
         return $composed instanceof Malformed
             ? $this->failed($channel, $turn, AttemptFailure::Formal, $composed->retry, $composed->reason)
             : $this->checked($channel, $turn, $composed);
+    }
+
+    /**
+     * Volání nástroje, které se neposuzuje: pokusy už došly, nebo ho obnovený tah přehrává. Text na konci tahu
+     * ({@see TurnEnd}) tohle nemá: přehrané volání nemá a vyčerpané pokusy se u něj poznají až po nálezu, takže
+     * odpověď, která kontrolou projde, odejde i po vrácených odpovědích z jiného důvodu (jako před #1717).
+     */
+    private function beforeCall(OutgoingChannel $channel, ToolRun $run): ?Verdict
+    {
+        if ($this->spent($channel, $run->turn)) {
+            return Verdict::spent($this->ending($channel->limits(), $channel->limits()->spent), null);
+        }
+
+        return $this->journal->steps($run->turn)->hasResultUnder($run->idempotencyKey) ? Verdict::fail(ToolOutcome::error($channel->replayed())) : null;
     }
 
     /**

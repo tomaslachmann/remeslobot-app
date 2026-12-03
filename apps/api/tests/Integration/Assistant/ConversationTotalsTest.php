@@ -234,3 +234,20 @@ it('odmítnuté get_total v tahu součet nedá, kontrola na něm nespadne a čá
         ->and(array_column(conversationCheckSubject($check)['results'], 'input'))->toBe([['kind' => SummedRecordKind::NAME, 'measure' => SummedRecordKind::OWED]])
         ->and(conversationAnswers($scene))->toBe([['text' => "Lidi ti dluží {$owed}."]]);
 });
+
+it('po dvou odpovědích vrácených kvůli latince projde odpověď se součtem kontrolou a odejde s částkou, bez součtu odejde beze změny', function (bool $summed) {
+    $scene = conversationTotalsScene();
+    $owed = conversationOwed($scene);
+    $answer = $summed ? "Lidi ti dluží {$owed}." : 'Dobře, co potřebuješ?';
+    $model = TradesmanTurns::ask($scene, 'Kolik mi lidi dluží?', [
+        ...($summed ? [conversationTotalCall()] : []),
+        Reply::withText('Lidi ti dluží 你好.'),
+        Reply::withText('Pořád 你好.'),
+        Reply::withText($answer),
+        ...($summed ? [ReplyTurns::checkPasses()] : []),
+    ]);
+
+    expect($model->remaining())->toBe(0)
+        ->and(conversationChecks($model))->toHaveCount($summed ? 1 : 0)
+        ->and(array_column(conversationAnswers($scene), 'text'))->toBe([$answer]);
+})->with(['se součtem' => [true], 'bez součtu' => [false]]);

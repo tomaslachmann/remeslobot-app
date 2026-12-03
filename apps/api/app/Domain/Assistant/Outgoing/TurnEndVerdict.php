@@ -3,8 +3,8 @@
 namespace App\Domain\Assistant\Outgoing;
 
 use App\Domain\Assistant\Modes\TurnMode;
-use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
+use LogicException;
 
 /**
  * Verdikt nad textem na konci tahu (#1717), jak ho potřebuje režim ({@see TurnMode::finish()}): text, který odejde,
@@ -14,10 +14,10 @@ use App\Domain\Assistant\TurnFinish;
 final readonly class TurnEndVerdict
 {
     /**
-     * Verdikt nad návrhem `$draft` tahu `$end`. Když pokusy došly dřív, než se návrh vůbec posoudil (vrácené odpovědi
-     * {@see TurnEnd::$returned} spotřeboval strop), odejde rovnou záloha kanálu.
+     * Text, který odejde, nebo vrácení odpovědi Báře. Pokusy u konce tahu dojdou jen na nálezu nad návrhem
+     * ({@see OutgoingText::judge()}), takže záloha je ve verdiktu; kanál konce tahu bez zálohy je chyba nastavení.
      */
-    public static function of(Verdict $verdict, OutgoingChannel $channel, TurnEnd $end, Draft $draft): string|TurnFinish
+    public static function of(Verdict $verdict): string|TurnFinish
     {
         if ($verdict->draft !== null) {
             return $verdict->draft->text;
@@ -27,6 +27,6 @@ final readonly class TurnEndVerdict
             return TurnFinish::retry($outcome->text);
         }
 
-        return $verdict->fallback ?? $channel->fallback($end->turn, $draft) ?? '';
+        return $verdict->fallback ?? throw new LogicException('Kanál textu na konci tahu nemá zálohu: řemeslník by dostal prázdnou odpověď.');
     }
 }

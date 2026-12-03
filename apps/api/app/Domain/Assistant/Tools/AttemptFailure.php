@@ -3,7 +3,7 @@
 namespace App\Domain\Assistant\Tools;
 
 /**
- * Druh neúspěšného volání nástroje, který si pokusy hlídá sám (`AnswerAttempts`, #1716). Každý druh má vlastní
+ * Druh neúspěšného volání nástroje, jehož pokusy hlídá šev odchozího textu (`OutgoingText`, #1716, #1733). Každý druh má vlastní
  * strop a do cizího se nepočítá (zakladatel 1. 12. 2026: „Ano, zvlášť (Doporučeno)“): do stropu nálezů jdou jen nálezy
  * kontroly tvrzení, formální neúspěchy (chyba kontraktu, tvrzení bez opory, rada k tvrzení) mají svůj malý strop.
  * Druh říká místo, kde neúspěch vzniká, ne jméno nástroje. Krok výsledku ho nese ve sloupci `failure`. Formální neúspěch

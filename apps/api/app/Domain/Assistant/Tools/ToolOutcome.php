@@ -114,7 +114,7 @@ final readonly class ToolOutcome
          */
         public ?string $waitingCardId = null,
         /**
-         * Druh neúspěchu chyby, kterou počítají pokusy nástroje (`AnswerAttempts`, #1716); krok tahu ho uloží. Bez
+         * Druh neúspěchu chyby, kterou počítají pokusy švu odchozího textu (`OutgoingText`, #1716); krok tahu ho uloží. Bez
          * druhu se chyba počítá jako nález.
          */
         public ?AttemptFailure $failure = null,

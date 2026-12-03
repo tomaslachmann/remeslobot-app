@@ -4454,8 +4454,7 @@
                     "429": {
                         "$ref": "#/components/responses/TooManyRequests"
                     }
-                },
-                "security": []
+                }
             }
         }
     },

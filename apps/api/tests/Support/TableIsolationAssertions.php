@@ -55,9 +55,7 @@ final class TableIsolationAssertions
             'sign_in_nonces' => 'jednorázové nonce pro Apple a Google před ověřením uživatele; jen otisky (#13)',
         ];
         // Tabulky s firmou mimo RLS, které aplikace nevidí vůbec: čte a zapisuje je jen úzká funkce SECURITY DEFINER.
-        $definerOnly = [
-            'inbound_deliveries' => 'evidence doručení webhooků bez osobních údajů; firmu zprávy poskytovatele musí najít před kontextem firmy (#241)',
-        ];
+        $definerOnly = DefinerOnlyTables::TABLES;
         foreach ($tables as $t) {
             if (array_key_exists($t->table_name, $definerOnly)) {
                 expect($t->rls_enabled)->toBeFalse("{$t->table_name}: výjimka nemá RLS")

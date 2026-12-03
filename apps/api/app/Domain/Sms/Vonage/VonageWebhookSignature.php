@@ -2,6 +2,7 @@
 
 namespace App\Domain\Sms\Vonage;
 
+use Carbon\CarbonImmutable;
 use DomainException;
 use Firebase\JWT\BeforeValidException;
 use Firebase\JWT\JWT;
@@ -9,7 +10,9 @@ use Firebase\JWT\Key;
 use Firebase\JWT\SignatureInvalidException;
 use Illuminate\Support\Facades\Log;
 use stdClass;
+use TypeError;
 use UnexpectedValueException;
+use ValueError;
 
 /**
  * Podepsaný webhook Vonage Messages API (dokumentace Vonage „Signed webhooks“, #1033): JWT
@@ -58,7 +61,7 @@ final class VonageWebhookSignature
      * Ověřené claimy tokenu. Knihovna ověří podpis v konstantním čase a vynutí HS256 (žádné
      * `none` ani jiný algoritmus). `iat` z budoucnosti odmítá bez tolerance; payload v té výjimce
      * vzniká až po ověření podpisu, okno pak uplatní {@see claimsRejection()}.
-     * Chytají se jen výjimky neplatného tokenu; chyba v kódu (`TypeError`, `Error`) projde ven.
+     * Chytají se jen výjimky neplatného tokenu z knihovny; chyba ve vlastním kódu projde ven.
      */
     private static function claims(string $token, Key $key): stdClass|SignatureRejection
     {
@@ -71,7 +74,11 @@ final class VonageWebhookSignature
 
             // `nbf` ani `exp` Vonage neposílá; token s nimi by obešel jejich kontrolu v knihovně.
             return $claims instanceof stdClass && ! isset($claims->nbf) && ! isset($claims->exp) ? $claims : SignatureRejection::FutureIat;
-        } catch (UnexpectedValueException|DomainException) {
+            // `TypeError` a `ValueError` hází knihovna před ověřením podpisu u hlavičky s polem
+            // místo řetězce (`kid`, `alg`), i když je nedeklaruje (proto ignore pro PHPStan);
+            // try obaluje jen `JWT::decode`, vlastní kód nechytá.
+            // @phpstan-ignore catch.neverThrown, catch.neverThrown
+        } catch (UnexpectedValueException|DomainException|TypeError|ValueError) {
             return SignatureRejection::MalformedToken;
         }
     }
@@ -82,7 +89,7 @@ final class VonageWebhookSignature
         if (! is_numeric($issuedAt)) {
             return SignatureRejection::MissingIat;
         }
-        $age = time() - (int) floor((float) $issuedAt);
+        $age = CarbonImmutable::now()->getTimestamp() - (int) floor((float) $issuedAt);
         if ($age > self::MAX_AGE_SECONDS) {
             return SignatureRejection::StaleIat;
         }

@@ -2,6 +2,7 @@
 
 use App\Domain\Sms\Vonage\SignatureRejection;
 use App\Http\Responses\GenericErrorMessages;
+use Carbon\CarbonImmutable;
 use Firebase\JWT\JWT;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Log;
@@ -18,6 +19,10 @@ use Illuminate\Testing\TestResponse;
 
 const VONAGE_TEST_URI = '/api/test-vonage/webhook';
 const VONAGE_TEST_BODY = '{"channel":"sms","message_uuid":"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee","to":"420700000000","from":"420600000000","text":"Dobrý den"}';
+
+afterEach(function () {
+    JWT::$timestamp = null;
+});
 
 beforeEach(function () {
     $this->secret = bin2hex(random_bytes(32));
@@ -49,6 +54,16 @@ function vonageToken(string $secret, array $claims = [], string $body = VONAGE_T
     ], fn (mixed $value) => $value !== null);
 
     return JWT::encode($payload, $secret, $algorithm);
+}
+
+/** Zastaví hodiny aplikace i knihovny JWT na téže vteřině, ať hrany okna nezávisí na běhu testu. */
+function vonageFrozenNow(mixed $test): int
+{
+    $now = time();
+    $test->travelTo(CarbonImmutable::createFromTimestamp($now));
+    JWT::$timestamp = $now;
+
+    return $now;
 }
 
 /** Webhook se syrovým tělem a hlavičkou `Authorization` (bez ní, když je `null`). */
@@ -124,6 +139,25 @@ it('iat z budoucnosti s nbf nebo exp neprojde ani v okně', function (string $cl
 
     assertVonageRejected($this, postVonageWebhook($this, 'Bearer '.$token), SignatureRejection::FutureIat);
 })->with(['nbf' => ['nbf'], 'exp' => ['exp']]);
+
+it('hrany okna iat: přesně +30 s a −300 s projde', function (int $offset) {
+    $now = vonageFrozenNow($this);
+
+    postVonageWebhook($this, 'Bearer '.vonageToken($this->secret, ['iat' => $now + $offset]))->assertNoContent();
+})->with(['+30 s' => [30], '−300 s' => [-300]]);
+
+it('hrany okna iat: +31 s a −301 s neprojde', function (int $offset, SignatureRejection $reason) {
+    $now = vonageFrozenNow($this);
+
+    assertVonageRejected($this, postVonageWebhook($this, 'Bearer '.vonageToken($this->secret, ['iat' => $now + $offset])), $reason);
+})->with(['+31 s' => [31, SignatureRejection::FutureIat], '−301 s' => [-301, SignatureRejection::StaleIat]]);
+
+it('nepodepsaný token s hlavičkou, na které knihovna spadne typem, vrátí 401 bez výjimky v logu', function (array $header) {
+    $encode = fn (array $part) => rtrim(strtr(base64_encode((string) json_encode($part)), '+/', '-_'), '=');
+
+    assertVonageRejected($this, postVonageWebhook($this, 'Bearer '.$encode($header).'.e30.x'), SignatureRejection::MalformedToken);
+    expect(array_filter($this->logged, fn (MessageLogged $m) => isset($m->context['exception'])))->toBe([]);
+})->with(['kid jako pole' => [['alg' => 'HS256', 'kid' => []]], 'alg jako pole' => [['alg' => [1]]]]);
 
 it('chybějící iat vrátí 401 bez zápisu', function () {
     assertVonageRejected($this, postVonageWebhook($this, 'Bearer '.vonageToken($this->secret, ['iat' => null])), SignatureRejection::MissingIat);

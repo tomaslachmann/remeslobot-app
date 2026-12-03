@@ -22,8 +22,17 @@ interface OutgoingChannel extends Named
     /** Jak se pokusy počítají. */
     public function tally(): Tally;
 
-    /** Jak kanál svému textu říká, když neodešel, ženským rodem („Odpověď neodešla“); začínají tím nálezy. */
+    /** Jak kanál svému textu říká, když neodešel, ženským rodem („Odpověď neodešla“); začíná tím nález stropu brány. */
     public function unsent(): string;
+
+    /**
+     * Výsledek nálezu kontroly: návod pro další pokus a důvod za větou o vyčerpaných pokusech. `$listed` jsou nálezy
+     * kontroly spojené „; “. Zákaznické kanály mají sdílený tvar s novým čtením ({@see OutgoingText::reread()}).
+     */
+    public function finding(string $listed): Malformed;
+
+    /** Co Bára dostane za volání, které obnovený tah přehrává (výsledek už má a neodešlo). */
+    public function replayed(): string;
 
     /** Běží nad návrhem kontrola tvrzení? Bez ní návrh projde rovnou. */
     public function checks(AssistantTurn $turn, Draft $draft): bool;

@@ -19,7 +19,8 @@ use Illuminate\Routing\Route;
  * Bearer token mobilu (#13) routa vyžaduje, právě když ji některé middleware odmítne neplatným
  * tokenem (`AuthenticationException`). Je to týž zdroj, ze kterého kontrakt píše 401
  * ({@see MiddlewareResponses}), takže operace s 401 nemůže tvrdit, že je veřejná. Ostatní routy
- * mají `security: []`. Scramble `MiddlewareAuthSecurityStrategy` porovnává jen zapsané názvy
+ * mají `security: []`. Webhook poskytovatele (Vonage, #241) má 401 z neplatného podpisu v téže
+ * hlavičce, proto v kontraktu `security: []` taky nemá, i když token mobilu nechce. Scramble `MiddlewareAuthSecurityStrategy` porovnává jen zapsané názvy
  * middleware a třídu, skupinu ani `company.without_transaction` nepozná.
  */
 final class BearerTokenSecurity implements SecurityDocumentationStrategy

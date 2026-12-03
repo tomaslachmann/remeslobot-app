@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Schema;
 use Tests\Support\Arch\PhpFiles;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\DefinerOnlyTables;
 use Tests\Support\Queue\CountMemberships;
 use Tests\Support\TechnicalLogs;
 
@@ -98,8 +99,11 @@ it('každý model nad tabulkou s company_id používá BelongsToCompany (kromě 
     // Technický log není doménový model (ADR 0035): firmu nebere z modelu, ale z kontextu
     // při zápisu, a měnit ho aplikace nesmí. Firmy odděluje jen RLS (CompanyTable::enableLogRls),
     // její tvar ověřuje test politik v CompanyIsolationTest.
+    // Model nad tabulkou, kterou aplikace nevidí (jen funkce SECURITY DEFINER), slouží jen retenčnímu mazání
+    // pod retenční rolí: kontext firmy nemá a mít nemůže ({@see DefinerOnlyTables}).
     $missing = [];
     $exceptions = [];
+    $definerOnly = [];
 
     foreach (PhpFiles::classesUnder('app') as $class) {
         if (! class_exists($class) || ! is_subclass_of($class, Model::class) || (new ReflectionClass($class))->isAbstract()) {
@@ -109,11 +113,14 @@ it('každý model nad tabulkou s company_id používá BelongsToCompany (kromě 
         $table = (new $class)->getTable();
         if (in_array($table, TechnicalLogs::TABLES, true)) {
             $exceptions[] = $table;
+        } elseif (array_key_exists($table, DefinerOnlyTables::TABLES)) {
+            $definerOnly[] = $table;
         } elseif (Schema::hasColumn($table, 'company_id') && ! in_array(BelongsToCompany::class, class_uses_recursive($class), true)) {
             $missing[] = $class;
         }
     }
 
     expect($missing)->toBe([])
-        ->and($exceptions)->toBe(TechnicalLogs::TABLES, 'výjimka míří na tabulku, nad kterou už žádný model není');
+        ->and($exceptions)->toBe(TechnicalLogs::TABLES, 'výjimka míří na tabulku, nad kterou už žádný model není')
+        ->and($definerOnly)->toBe(array_keys(DefinerOnlyTables::TABLES), 'výjimka míří na tabulku, nad kterou už žádný model není');
 });

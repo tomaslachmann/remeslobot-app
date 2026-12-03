@@ -4,13 +4,14 @@ use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\OffSchemaReply;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\ClaimChecks\ClaimCheckUnanswered;
+use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\ToolCrashes\ToolCrash;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -33,6 +34,7 @@ use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Conversations;
 use Tests\Support\Memories;
 
 /*
@@ -172,7 +174,7 @@ it('3: spadne databáze, fronta, zámek nebo port modelu: výjimka propadne jobu
     'ztracené spojení' => [fn () => new LostConnectionException('Spojení spadlo.')],
     'čekání na zámek' => [fn () => new LockTimeoutException],
     'port modelu' => [fn () => ModelFailed::because('Výpadek poskytovatele.')],
-    'kontrola tvrzení mimo schéma' => [fn () => new ClaimCheckUnanswered('Kontrola neodpověděla podle schématu.')],
+    'kontrola tvrzení mimo schéma' => [fn () => new OffSchemaReply('Kontrola neodpověděla podle schématu.')],
     'klíč příkazu se právě provádí' => [fn () => new IdempotencyKeyConflict('Příkaz se právě provádí.')],
     'tah převzal jiný požadavek' => [fn () => new TurnAbandoned('turn')],
     'obalená chyba databáze' => [fn () => new RuntimeException('Obal.', previous: new PDOException('SQLSTATE[40P01]'))],
@@ -194,28 +196,26 @@ it('4: chyba se opakuje: každý pád se nahlásí, třetí stejné volání br�
     Exceptions::assertReportedCount(2);
 });
 
-it('2: nástroj spadne až po uloženém zápisu: výjimka propadne jobu a obnovený tah se stejným klíčem zápis nezdvojí', function () {
+it('2: nástroj po uloženém zápisu padá pokaždé: tah padá jobu až do vyčerpání pokusů a skončí zálohou, zápis je v databázi jednou', function () {
     $company = $this->scene->company;
     $actor = Memories::tradesman($company);
-    $crashes = 1;
-    crashTool(AssistantMode::Tradesman, function (ToolRun $run) use ($company, $actor, &$crashes): ToolOutcome {
+    crashTool(AssistantMode::Tradesman, function (ToolRun $run) use ($company, $actor): never {
         Memories::remember($company, 'Zapsáno před pádem.', actor: $actor, key: $run->idempotencyKey);
-        if ($crashes-- > 0) {
-            throw new RuntimeException('Oznámení po zápisu spadlo.');
-        }
 
-        return new ToolOutcome('Zapsáno.');
+        throw new RuntimeException('Oznámení po zápisu spadlo.');
     });
+    FakeModel::swap([crashCall(), Reply::withText('Tohle se nezavolá.')]);
+    Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Zapiš si to.']);
 
-    expect(fn () => ToolMemories::say($this->scene, 'Zapiš si to.', crashCall()))->toThrow(TurnFailed::class);
-    expect(Memories::count($company))->toBe(1)
-        ->and(crashTurnStates($company))->toBe(['running']);
-
+    foreach (range(1, AssistantTurns::MAX_ATTEMPTS) as $attempt) {
+        expect(fn () => TradesmanTurns::run($this->scene))->toThrow(TurnFailed::class, 'Oznámení po zápisu spadlo.');
+    }
     TradesmanTurns::run($this->scene);
+    [$turn] = Turns::all($company);
 
-    expect(Memories::count($company))->toBe(1)
-        ->and(crashTurnStates($company))->toBe(['done']);
-    Exceptions::assertNothingReported();
+    expect($turn)->state->toBe('failed')->error->toBe('resume_limit')
+        ->and(Memories::count($company))->toBe(1);
+    Exceptions::assertNotReported(fn (Throwable $e) => $e->getMessage() === 'Oznámení po zápisu spadlo.');
 });
 
 it('4: nástroj na odpověď padá pokaždé: pád je formální neúspěch a tah skončí po stropu pokusů, ne po desítkách kol', function () {

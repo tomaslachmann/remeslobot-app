@@ -20,6 +20,9 @@ use Illuminate\Support\Facades\Event;
  * vrátil rollback, se počítá dál, dokud se nevrátí i vnější: chyba je tu jen na opatrnou stranu (výjimka pak propadne
  * jobu jako před #1713). Technické logy na spojení {@see Connections::LOG} (záznamy volání modelu, paměť nástrojů,
  * kroky tahu) se nepočítají: zapisují se mimo transakci volajícího a idempotence nástroje je nedopisuje.
+ *
+ * Testy v `tests/Feature` běží v transakci (`RefreshDatabaseAsOwner`), takže tam detektor trvalý zápis nevidí; testy
+ * chování pádů nástrojů patří do `tests/Integration` (`CleanDatabase`).
  */
 #[Singleton]
 final class DurableWrites

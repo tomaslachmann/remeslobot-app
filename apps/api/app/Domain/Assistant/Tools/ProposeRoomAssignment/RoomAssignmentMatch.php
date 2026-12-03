@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\ProposeRoomAssignment;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\OffSchemaReply;
 use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
@@ -17,7 +18,6 @@ use App\Domain\Jobs\JobStatusPolicy;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
-use UnexpectedValueException;
 
 /**
  * Kdo z lidí firmy píše do místnosti bez člověka (#478): samostatné volání modelu bez nástrojů, mimo
@@ -54,7 +54,7 @@ final readonly class RoomAssignmentMatch
      * Člověk, kterého `$clues` přesvědčivě popisují, nebo `null`. Firmu bez kandidátů model nevolá.
      *
      * @throws ModelFailed když volání selže
-     * @throws UnexpectedValueException když model neodpověděl podle schématu (useknutá, odmítnutá odpověď)
+     * @throws OffSchemaReply když model neodpověděl podle schématu (useknutá, odmítnutá odpověď)
      */
     public function candidate(string $companyId, string $clues): ?Person
     {
@@ -64,7 +64,7 @@ final readonly class RoomAssignmentMatch
         }
         $reply = CompanyContext::actingFor($companyId, fn (): Reply => $this->model->reply($this->prompt($clues, $people)));
         if ($reply->stopReason !== StopReason::EndTurn) {
-            throw new UnexpectedValueException("Model kandidáta nedal (stop_reason {$reply->stopReason->value}).");
+            throw new OffSchemaReply("Model kandidáta nedal (stop_reason {$reply->stopReason->value}).");
         }
         $answer = $reply->outputObject();
 

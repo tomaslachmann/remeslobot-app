@@ -46,8 +46,8 @@ use Throwable;
  * ({@see RecordDirectWrite}, #1606). Výsledek volání, které brána pustila, se uloží do paměti nástrojů ({@see ToolMemory}, #1660),
  * ze které ho další tah režimu s pamětí dostane jako data.
  * Neočekávaná výjimka rozhodnutí, které nic trvale nezapsalo ({@see DurableWrites}), se vrátí modelu jako chyba a do paměti
- * nástrojů nejde; výjimka infrastruktury nebo po uloženém zápisu propadne jobu ({@see ToolCrash}, #1713). Obnovený tah
- * volání provede znovu se stejným klíčem jako každé jiné.
+ * nástrojů nejde; výjimka infrastruktury, po uloženém zápisu nebo ve volání, které už běželo v dřívějším pokusu tahu,
+ * propadne jobu ({@see ToolCrash}, #1713).
  *
  * Počet volání tahu jádro neomezuje (#1274, rozhodnutí zakladatele 21. 11. 2026 „B: peníze + opakování“): zacyklení
  * zastaví pojistka kol v {@see TurnLoop} ({@see TurnRounds}), opakování {@see RepeatedCallGuard}. Počet volání v jedné
@@ -94,8 +94,9 @@ final readonly class ToolCalls
         $recalled = $steps->recalled();
 
         foreach ($calls as $index => $call) {
-            $verdict = $steps->verdict($replySeq, $index) ?? $this->decide($turn, $mode, $replySeq, $index, $call, count($calls), $steps);
-            [$outcome, $memory] = $this->apply($turn, $mode, $replySeq, $index, $call, $verdict, $steps, $recalled);
+            $restored = $steps->verdict($replySeq, $index);
+            $verdict = $restored ?? $this->decide($turn, $mode, $replySeq, $index, $call, count($calls), $steps);
+            [$outcome, $memory] = $this->apply($turn, $mode, $replySeq, $index, $call, $verdict, $steps, $recalled, $restored !== null);
             $results[] = $this->result($turn, $replySeq, $index, $call, $outcome, $memory);
             $endsTurn = $endsTurn || $outcome->endsTurn;
         }
@@ -176,9 +177,10 @@ final readonly class ToolCalls
      * jako odkazy; volání, které krok s výsledkem už má, nevybírá znovu a zopakuje totéž.
      *
      * @param  list<Recall>  $recalled  co se v tahu už vybavilo; nové se připíše
+     * @param  bool  $resumed  verdikt je z kroku dřívějšího pokusu: volání pod svým klíčem už jednou běželo
      * @return array{ToolOutcome, string|null} výsledek a blok paměti pro model
      */
-    private function apply(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, GateVerdict $verdict, TurnSteps $steps, array &$recalled): array
+    private function apply(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, GateVerdict $verdict, TurnSteps $steps, array &$recalled, bool $resumed): array
     {
         $started = hrtime(true);
         $key = TurnKey::call($turn->id, $replySeq, $index);
@@ -188,7 +190,7 @@ final readonly class ToolCalls
         try {
             [$decided, $crashed] = [$this->decisions->get($verdict->decision)->apply($call, $run, $verdict), false];
         } catch (Throwable $e) {
-            [$decided, $crashed] = [ToolCrash::outcome($e, stored: $this->writes->count() !== $writes), true];
+            [$decided, $crashed] = [ToolCrash::outcome($e, mayHaveStored: $resumed || $this->writes->count() !== $writes), true];
         }
         $outcome = $this->notified($call, $run, $decided->pendingNotice, $mode->handOver($turn, $key, $decided));
         // Věta o id čekající karty jde jen k modelu a do paměti; otisk opakovaných volání se počítá bez ní (id je pokaždé jiné).

@@ -4,7 +4,7 @@ namespace App\Domain\Assistant\ToolCrashes;
 
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Ai\ModelFailed;
-use App\Domain\Assistant\ClaimChecks\ClaimCheckUnanswered;
+use App\Domain\Ai\OffSchemaReply;
 use App\Domain\Assistant\Internal\ToolCalls;
 use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\Tools\AttemptFailure;
@@ -21,16 +21,18 @@ use Throwable;
  * (#68): neočekávaná chyba nástroje se nahlásí ({@see SafeLog::report()}) a model ji dostane jako výsledek s chybou,
  * z obecné věty bez textu výjimky. Bára pak řekne, že se to nepovedlo, nebo zkusí jinou cestu; tah nespadne.
  *
- * Modelu se výjimka vrátí, jen když volání nic trvale neuložilo ({@see DurableWrites}). Spadlé volání po uloženém
- * zápisu (akce proběhla, pak spadlo oznámení nebo karta) propadne jobu jako dřív: obnovený tah volání zopakuje se
- * stejným klíčem a idempotence zbytek dopíše. Kdyby ho dostal model, zavolal by nástroj znovu s novým klíčem
- * a zápis by se zdvojil. Rozdělaná transakce nástroje se vrátí sama: výjimka ji opustí rollbackem dřív, než ji
+ * Modelu se výjimka vrátí, jen když volání nic trvale neuložilo ({@see DurableWrites}), a jen v prvním provedení:
+ * volání, které pod svým klíčem běželo už v dřívějším pokusu tahu (obnova: verdikt brány je z kroku), mohlo uložit
+ * tehdy a idempotence teď zápis jen přehraje; jeho pád propadne jobu vždy, až do zálohy po vyčerpání pokusů.
+ * Spadlé volání po uloženém zápisu (akce proběhla, pak spadlo oznámení nebo karta) propadne jobu jako dřív: obnovený
+ * tah volání zopakuje se stejným klíčem a idempotence zbytek dopíše. Kdyby ho dostal model, zavolal by nástroj znovu
+ * s novým klíčem a zápis by se zdvojil. Rozdělaná transakce nástroje se vrátí sama: výjimka ji opustí rollbackem dřív, než ji
  * tahle třída dostane, a takový zápis trvalý není.
  *
  * Výjimku infrastruktury, kterou spraví opakování tahu jobem, tahle třída nezachytí, propadne dál jako dřív
  * ({@see self::RETRIED}): databáze (`PDOException` s `QueryException` a uváznutím, i fronta a zámky, které v databázi
- * leží), ztracené spojení, čekání na zámek, port modelu ({@see ModelFailed}) i kontrola tvrzení, která neodpověděla
- * podle schématu ({@see ClaimCheckUnanswered}: selhání kontroly je zavřené, tah spadne a job ho zopakuje), klíč
+ * leží), ztracené spojení, čekání na zámek, port modelu ({@see ModelFailed}) i volání modelu stranou, které neodpovědělo
+ * podle schématu ({@see OffSchemaReply}: kontrola tvrzení, výběr kandidáta; selhání je zavřené, job tah zopakuje), klíč
  * příkazu, který se právě provádí ({@see IdempotencyKeyConflict}), a tah, který mezitím převzal jiný požadavek
  * ({@see TurnAbandoned}). Rozhoduje typ výjimky i kterékoli výjimky, kterou nese jako předchozí, nikdy její text.
  *
@@ -49,18 +51,19 @@ final class ToolCrash
         LostConnectionException::class,
         LockTimeoutException::class,
         ModelFailed::class,
-        ClaimCheckUnanswered::class,
+        OffSchemaReply::class,
         IdempotencyKeyConflict::class,
         TurnAbandoned::class,
     ];
 
     /**
      * Výsledek pro model za výjimku `$e` nástroje. Výjimku infrastruktury ({@see self::RETRIED}) a výjimku volání,
-     * které už trvale zapsalo (`$stored`), vyhodí znovu; tah pak zopakuje job.
+     * které mohlo trvale zapsat (`$mayHaveStored`: zapsalo teď, nebo pod svým klíčem běželo už v dřívějším pokusu
+     * tahu), vyhodí znovu; tah pak zopakuje job.
      */
-    public static function outcome(Throwable $e, bool $stored): ToolOutcome
+    public static function outcome(Throwable $e, bool $mayHaveStored): ToolOutcome
     {
-        if ($stored || self::retried($e)) {
+        if ($mayHaveStored || self::retried($e)) {
             throw $e;
         }
         SafeLog::report($e);

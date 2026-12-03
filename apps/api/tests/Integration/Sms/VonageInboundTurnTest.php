@@ -1,0 +1,78 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\Outbound;
+use Tests\Support\Sms\VonageWebhooks;
+
+/*
+ * Příchozí SMS z Vonage na společné cestě s výlohou (#241): po webhooku proběhne tah v režimu `customer`
+ * a odpověď odejde kanálem SMS přes falešný ovladač. Evidence doručení je mimo RLS a bez osobních údajů.
+ * S čistou databází: tah i evidence se čtou po skutečném commitu (evidenci čte jen vlastník schématu).
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    Turns::registerTestModules();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Queue::fake();
+    $this->secret = VonageWebhooks::configureSecret();
+    $this->company = Companies::create('Hájek instalatérství');
+    config(['vonage.assistant_number' => ['number' => '+420228880000', 'company_id' => $this->company->id]]);
+});
+
+afterEach(function () {
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
+
+it('po příchozí SMS proběhne tah v režimu customer a odpověď odejde kanálem SMS', function () {
+    Outbound::at('2026-11-03 10:00');
+    // Konzumenti logu začínají od teď: založit je před zprávou, ať ji uvidí.
+    Turns::drainEvents();
+    $body = VonageWebhooks::inboundSms('420777123456', '420228880000', 'Kape mi baterie, kdy byste mohl přijít?', (string) Str::uuid());
+    VonageWebhooks::post($this, $body, $this->secret)->assertNoContent();
+    $room = CompanyContext::run($this->company->id, fn () => DB::table('rooms')->sole()->id);
+    FakeModel::swap([ReplyTurns::call('Kde se oprava bude dělat?'), ReplyTurns::checkPasses()]);
+
+    Turns::drainEvents();
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectId === $room && $job->mode === AssistantMode::Customer);
+    app()->call([Queue::pushed(RunAssistantTurn::class)->first(), 'handle']);
+    Outbound::dispatch('2026-11-03 10:02');
+
+    expect(Turns::all($this->company)[0]->mode)->toBe('customer')
+        ->and(Turns::outbound($this->company, $room))->toHaveCount(1)
+        ->and(Turns::outbound($this->company, $room)[0]['channel'])->toBe('sms')
+        ->and(Outbound::sms())->toHaveCount(1)
+        ->and(Outbound::sms()[0]['phone'])->toBe('+420777123456')
+        ->and(Outbound::sms()[0]['text'])->toEndWith('Kde se oprava bude dělat?');
+});
+
+it('evidence doručení má jen poskytovatele, ID zprávy a firmu, žádné osobní údaje', function () {
+    $uuid = (string) Str::uuid();
+    $body = VonageWebhooks::inboundSms('420777123456', '420228880000', 'Jsem Jan Novák, kape mi baterie.', $uuid);
+    VonageWebhooks::post($this, $body, $this->secret)->assertNoContent();
+    $owner = DB::connection(Connections::OWNER);
+    $columns = array_column($owner->select("select column_name from information_schema.columns where table_schema = 'public' and table_name = 'inbound_deliveries' order by ordinal_position"), 'column_name');
+    $forbidden = ['from', 'to', 'text', 'body', 'phone', 'number', 'sender', 'sender_address', 'recipient', 'conversation_key', 'payload', 'email', 'name'];
+    $rows = $owner->table('inbound_deliveries')->get()->map(fn (object $row) => (array) $row)->all();
+
+    expect($columns)->toBe(['provider', 'provider_message_id', 'company_id', 'created_at'])
+        ->and(array_intersect($columns, $forbidden))->toBe([])
+        ->and($rows)->toHaveCount(1)
+        ->and($rows[0])->toMatchArray(['provider' => 'vonage', 'provider_message_id' => $uuid, 'company_id' => $this->company->id])
+        ->and($rows)->toContainNoPersonalData(['+420777123456', '+420228880000', 'Jan Novák', 'Jsem Jan Novák, kape mi baterie.']);
+});

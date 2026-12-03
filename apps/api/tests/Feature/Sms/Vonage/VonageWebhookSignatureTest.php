@@ -7,8 +7,8 @@ use Firebase\JWT\JWT;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\Sms\VonageWebhooks;
 
 /*
  * Podepsané webhooky Vonage (#1033): JWT HS256 tajemstvím podpisu, `payload_hash` = SHA-256 těla,
@@ -43,17 +43,7 @@ beforeEach(function () {
 /** @param  array<string, mixed>  $claims  přepíše nebo (s `null`) vynechá claim platného tokenu */
 function vonageToken(string $secret, array $claims = [], string $body = VONAGE_TEST_BODY, string $algorithm = 'HS256'): string
 {
-    $payload = array_filter([
-        'iat' => time(),
-        'jti' => (string) Str::uuid(),
-        'iss' => 'Vonage',
-        'payload_hash' => hash('sha256', $body),
-        'api_key' => 'abcd1234',
-        'application_id' => (string) Str::uuid(),
-        ...$claims,
-    ], fn (mixed $value) => $value !== null);
-
-    return JWT::encode($payload, $secret, $algorithm);
+    return VonageWebhooks::token($secret, $body, $claims, $algorithm);
 }
 
 /** Zastaví hodiny aplikace i knihovny JWT na téže vteřině, ať hrany okna nezávisí na běhu testu. */

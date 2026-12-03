@@ -29,6 +29,7 @@ use App\Http\Controllers\MyIdentityController;
 use App\Http\Controllers\Proposals\ProposalController;
 use App\Http\Controllers\Rooms\RoomAssignmentController;
 use App\Http\Controllers\Rooms\RoomController;
+use App\Http\Controllers\Webhooks\VonageInboundMessageController;
 use App\Http\RateLimits;
 use App\Http\Requests\Rooms\WriteRoomMessageRequest;
 use Illuminate\Support\Facades\Route;
@@ -161,12 +162,11 @@ Route::middleware('company.without_transaction')->group(function () {
         ->middleware('idempotent')->name('companies.dictations.answers');
 });
 
-// Webhooky Vonage (#1033): každý projde jen s platným podpisem Vonage, jinak 401 bez zápisu.
-Route::prefix('webhooks/vonage')->middleware('vonage.signed')->group(function () {
-    // TODO(#241): příchozí SMS `POST messages/inbound`; webhook poskytovatele nemá idempotenční klíč
-    // z telefonu, zapsat ho do výjimek `KEYLESS_WRITES` v `tests/Arch/IdempotentWritesTest.php`
-    // (opakování zastaví unikát `provider`, `provider_message_id` v `Inbox`).
-    // TODO(#241): s prvními trasami na skupinu `throttle` přes `RateLimits` (veřejná adresa, každé
-    // odmítnutí je `warning` v logu).
+// Webhooky Vonage (#1033): veřejná adresa s limitem podle adresy, pak každý projde jen s platným
+// podpisem Vonage, jinak 401 bez zápisu. Každé odmítnutí je `warning` v logu.
+Route::prefix('webhooks/vonage')->middleware(['throttle:'.RateLimits::VONAGE_WEBHOOK, 'vonage.signed'])->group(function () {
+    // Příchozí SMS (#241). Bez idempotenčního klíče z telefonu: opakování zastaví unikát
+    // (`provider`, `provider_message_id`) v `Inbox` (výjimka v `tests/Arch/IdempotentWritesTest.php`).
+    Route::post('/messages/inbound', VonageInboundMessageController::class)->name('webhooks.vonage.messages.inbound');
     // TODO(#1034): doručenky, idempotentní a monotónní (starší stav nepřepíše novější).
 });

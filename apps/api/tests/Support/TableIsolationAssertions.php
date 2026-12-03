@@ -54,7 +54,18 @@ final class TableIsolationAssertions
             'sign_in_locks' => 'zámky špatných kódů před ověřením uživatele; jen otisky klíčů (#13)',
             'sign_in_nonces' => 'jednorázové nonce pro Apple a Google před ověřením uživatele; jen otisky (#13)',
         ];
+        // Tabulky s firmou mimo RLS, které aplikace nevidí vůbec: čte a zapisuje je jen úzká funkce SECURITY DEFINER.
+        $definerOnly = [
+            'inbound_deliveries' => 'evidence doručení webhooků bez osobních údajů; firmu zprávy poskytovatele musí najít před kontextem firmy (#241)',
+        ];
         foreach ($tables as $t) {
+            if (array_key_exists($t->table_name, $definerOnly)) {
+                expect($t->rls_enabled)->toBeFalse("{$t->table_name}: výjimka nemá RLS")
+                    ->and($t->has_company)->toBeTrue()
+                    ->and(TablePrivileges::for(Roles::APP, $t->table_name))->toBe([], "{$t->table_name}: aplikace tabulku nesmí číst ani zapisovat");
+
+                continue;
+            }
             if (array_key_exists($t->table_name, $shared)) {
                 expect($t->rls_enabled)->toBeFalse("{$t->table_name}: výjimka nemá RLS")
                     ->and($t->has_company)->toBeFalse()->and($t->has_user)->toBeFalse();

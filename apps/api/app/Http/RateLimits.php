@@ -15,6 +15,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
@@ -31,6 +32,8 @@ use Illuminate\Support\Facades\RateLimiter;
  *
  * Odeslání zprávy na výloze (#751): každá nová cookie je nový zákazník a tah Báry, hlavní brzdou
  * je proto adresa. Formulář čte člověk, odpověď 429 je stránka výlohy, ne odmítnutí přihlášení.
+ *
+ * Webhooky Vonage (#241): veřejná adresa, limit podle adresy před ověřením podpisu; odmítnutí jde do logu.
  *
  * Portál zákazníka (#34): otevření odkazu podle adresy. Krok z portálu (#35, dotaz #274) navíc podle odkazu a za hodinu
  * podle adresy jako zpráva z výlohy: dotaz je zpráva přes karanténu a tah Báry na účet firmy.
@@ -50,6 +53,8 @@ final class RateLimits
     public const string PORTAL = 'portal';
 
     public const string PORTAL_STEP = 'portal-step';
+
+    public const string VONAGE_WEBHOOK = 'vonage-webhook';
 
     /** Dotazů do registru za minutu na uživatele; seznámení jich potřebuje jednotky. */
     private const int BUSINESS_REGISTER_PER_MINUTE = 20;
@@ -81,6 +86,13 @@ final class RateLimits
      * dělil celý server, včetně potvrzení termínů (#35). Důvěryhodná proxy se musí nastavit dřív, než portál půjde ven.
      */
     private const int PORTAL_STEP_PER_ADDRESS_PER_HOUR = 60;
+
+    /**
+     * Webhooků Vonage za minutu z jedné adresy (#241): veřejná adresa, limit běží před ověřením podpisu.
+     * Vonage posílá z malého počtu adres, proto limit vysoký; odhad pro pilot, žádné měření za ním není.
+     * Při 429 Vonage webhook zopakuje. TODO(#119): za proxy by se o limit dělil celý server.
+     */
+    private const int VONAGE_WEBHOOK_PER_ADDRESS_PER_MINUTE = 600;
 
     public static function register(): void
     {
@@ -125,6 +137,11 @@ final class RateLimits
                 Limit::perHour(self::PORTAL_STEP_PER_ADDRESS_PER_HOUR)->by('portal-step:address:hour:'.ClientAddress::key($request->ip())),
                 Limit::perMinute(self::PORTAL_STEP_PER_LINK_PER_MINUTE)->by('portal-step:link:'.hash('sha256', (string) $request->route('token'))),
             ],
+            // Každé odmítnutí webhooku je `warning` v logu, stejně jako neplatný podpis (#241).
+            self::VONAGE_WEBHOOK => fn (Request $request) => self::respond(
+                Limit::perMinute(self::VONAGE_WEBHOOK_PER_ADDRESS_PER_MINUTE)->by('vonage-webhook:address:'.ClientAddress::key($request->ip())),
+                fn () => Log::warning('Webhook Vonage odmítnut.', ['reason' => 'rate_limited']),
+            ),
         ];
     }
 
@@ -167,9 +184,14 @@ final class RateLimits
             ->tooManyMessages($request, (string) $request->route('slug'), self::retryAfter($headers)));
     }
 
-    private static function respond(Limit $limit): Limit
+    /** @param  (Closure(): void)|null  $rejected  co se stane při odmítnutí, než odejde 429 */
+    private static function respond(Limit $limit, ?Closure $rejected = null): Limit
     {
-        return $limit->response(fn (Request $request, array $headers) => SignInError::from(SignInRejected::rateLimited(self::retryAfter($headers))));
+        return $limit->response(function (Request $request, array $headers) use ($rejected) {
+            $rejected?->__invoke();
+
+            return SignInError::from(SignInRejected::rateLimited(self::retryAfter($headers)));
+        });
     }
 
     /** @param  array<mixed>  $headers */

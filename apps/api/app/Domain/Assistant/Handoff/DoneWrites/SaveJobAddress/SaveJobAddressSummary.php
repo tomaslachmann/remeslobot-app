@@ -15,8 +15,12 @@ final readonly class SaveJobAddressSummary implements WriteSummary
         return SaveJobAddressTool::NAME;
     }
 
-    public function sentence(Result $result, AssistantTurn $turn): string
+    public function sentence(Result $result, AssistantTurn $turn): ?string
     {
+        if (! isset($result->data['job_id'])) {
+            return null;
+        }
+
         return 'Adresa zakázky je uložená'.(($result->data['verified'] ?? false) === true ? '' : ' (zatím neověřená)').'.';
     }
 }

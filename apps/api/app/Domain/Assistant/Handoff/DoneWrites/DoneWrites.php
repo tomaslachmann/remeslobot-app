@@ -59,15 +59,18 @@ final readonly class DoneWrites
         $sentences = [];
         foreach ($results as $step) {
             $invocationId = $step->action_invocation_id;
-            if ($invocationId === null) {
-                continue;
-            }
             $module = $this->summaries->find((string) $step->tool_name);
-            if ($module === null) {
+            if ($invocationId === null || $module === null) {
                 continue;
             }
-            $result = $this->actions->outcomeOf(Actor::assistant($turn->companyId), $invocationId);
-            $sentence = $result === null || ! $result->ok() ? null : CompanyContext::run($turn->companyId, fn () => $module->sentence($result, $turn));
+            try {
+                $result = $this->actions->outcomeOf(Actor::assistant($turn->companyId), $invocationId);
+                $sentence = $result === null || ! $result->ok() ? null : CompanyContext::run($turn->companyId, fn () => $module->sentence($result, $turn));
+            } catch (Throwable $e) {
+                // Selhání jednoho modulu nezahodí věty ostatních zápisů ani čekající karty.
+                report($e);
+                $sentence = null;
+            }
             if ($sentence !== null) {
                 $sentences[$invocationId] = $sentence;
             }

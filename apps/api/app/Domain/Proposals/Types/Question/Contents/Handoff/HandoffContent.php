@@ -147,7 +147,7 @@ final readonly class HandoffContent extends QuestionContentModule
         }
         foreach (['done_writes', 'waiting_cards'] as $field) {
             if (array_key_exists($field, $payload)) {
-                $items = PayloadFields::texts($payload, $field, $code);
+                $items = PayloadFields::texts($payload, $field, $code, distinct: $field !== 'done_writes');
                 if ($field === 'waiting_cards') {
                     array_walk($items, fn (string $id) => PayloadFields::id(['id' => $id], 'id', $code));
                 }

@@ -100,3 +100,24 @@ it('zápis bez odpovědi: věta o něm je na kartě předání (platba s částk
     'platba' => [RecordPaymentTool::NAME, fn (string $job) => ['job_id' => $job, 'document_number' => null, 'amount' => 100000, 'another_instalment' => false], 'Platba 1 000 Kč je zapsaná k dokladu č. '],
     'paměť' => [RememberTool::NAME, fn () => ['subject' => 'none', 'kind' => 'fact', 'text' => 'Klíče jsou pod rohožkou.', 'affects_customer_or_money' => false, 'about_money' => false], 'Jedna věc je zapamatovaná.'],
 ]);
+
+it('platba bez povolené oblasti peníze je karta ke schválení: věta o zapsané platbě není, karta je ve waiting_cards', function () {
+    GrantedAreas::install(false, onlyType: RecordManualPayment::class);
+    $job = DocumentDrafts::job($this->scene->company);
+    BlindFake::knows($job, 'zakázka z přípravy testu; v rozhovoru ji Bára má z hledání, test ten krok vynechává');
+    CompanyActions::run($this->scene->company, new IssueDocumentContent(DocumentDrafts::create($this->scene->company, job: $job), lumpSum: 500000));
+
+    $payload = ($this->failedTurn)([Reply::withToolCall(RecordPaymentTool::NAME, ['job_id' => $job, 'document_number' => null, 'amount' => 100000, 'another_instalment' => false], id: 'call_pay')]);
+
+    expect($payload)->not->toHaveKey('done_writes')
+        ->and($payload['waiting_cards'])->toHaveCount(1)
+        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('payments')->count()))->toBe(0);
+});
+
+it('dva různé zápisy se stejnou větou jsou dva řádky přehledu a karta vznikne', function () {
+    $remember = fn (string $text, string $id) => Reply::withToolCall(RememberTool::NAME, ['subject' => 'none', 'kind' => 'fact', 'text' => $text, 'affects_customer_or_money' => false, 'about_money' => false], id: $id);
+
+    $payload = ($this->failedTurn)([$remember('Klíče jsou pod rohožkou.', 'call_a'), $remember('Pes se jmenuje Rex.', 'call_b')]);
+
+    expect($payload['done_writes'])->toBe(['Jedna věc je zapamatovaná.', 'Jedna věc je zapamatovaná.']);
+});

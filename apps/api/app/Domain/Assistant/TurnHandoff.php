@@ -114,8 +114,9 @@ final readonly class TurnHandoff
     }
 
     /**
-     * Poslední pojistka, když plné předání tahu založit nejde: jen důvod a rozsah vstupů, pod
-     * vlastním klíčem (`turn:{turn_id}:handoff:last-resort`), bez kroku tahu.
+     * Poslední pojistka, když plné předání tahu založit nejde: důvod, rozsah vstupů a přehled hotového z tahu
+     * ({@see DoneWrites}, bez něj, když ho nejde přečíst), pod vlastním klíčem (`turn:{turn_id}:handoff:last-resort`),
+     * bez kroku tahu.
      */
     public function lastResort(AssistantTurn $turn, FallbackReason $reason): string
     {

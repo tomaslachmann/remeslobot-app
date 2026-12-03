@@ -2259,6 +2259,8 @@ export interface components {
                     currency: string;
                     tax_note: string;
                 }[];
+                done_writes?: string[];
+                waiting_cards?: string[];
             } | {
                 /** @enum {string} */
                 kind: "appointment_request" | "appointment_unconfirmed";

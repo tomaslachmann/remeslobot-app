@@ -11,7 +11,7 @@ final class CostLine
     /** Výraz pro náklad `$id` (i zrušený), nebo `null`, když takový není. */
     public static function of(mixed $id): ?string
     {
-        $cost = is_string($id) ? Cost::query()->withoutGlobalScopes()->find($id) : null;
+        $cost = is_string($id) ? Cost::query()->find($id) : null;
         if ($cost === null) {
             return null;
         }

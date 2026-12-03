@@ -8020,6 +8020,19 @@
                                                     ],
                                                     "additionalProperties": false
                                                 }
+                                            },
+                                            "done_writes": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "waiting_cards": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                }
                                             }
                                         },
                                         "required": [

@@ -67,6 +67,13 @@ final readonly class ClaimCheck
     public const string CALENDAR_CHECKED = 'calendar_checked';
 
     /**
+     * Podklad kontroly: které dny období, na které se Bára v tomhle tahu ptala kalendáře, jsou před nejdřívějším
+     * začátkem, takže se v nich čas už nestihne ověřit a o volnu v nich výsledek nic neříká (#714). Do kalendáře
+     * se v nich nepodívala, proto nejsou v `calendar_checked`. Dodává ho nástroj ({@see CheckEvidence}), ne model.
+     */
+    public const string TOO_LATE_TO_VERIFY = 'too_late_to_verify';
+
+    /**
      * Podklad kontroly: co Bára v tomhle tahu sama uložila nástrojem pro zákazníka, třeba adresu místa práce (#1681).
      * Dodává ho nástroj ({@see CheckEvidence}) ze vstupu svých úspěšných volání, ne model; co uložil, říká jeho obsah.
      */

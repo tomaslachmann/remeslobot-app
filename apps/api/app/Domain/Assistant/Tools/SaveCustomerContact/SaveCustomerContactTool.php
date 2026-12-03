@@ -106,11 +106,12 @@ final readonly class SaveCustomerContactTool implements CheckEvidence
         return $result->ok() ? $this->saved($result, $call, $run) : ToolOutcome::fromAction($result, "Nic se neuložilo: {$result->reason} Požádej zákazníka lidsky o opravu.");
     }
 
-    public function checkEvidence(array $calls): ?array
+    /** Ze vstupu volání; výsledky nečte. */
+    public function checkEvidence(array $calls): array
     {
-        $kinds = array_merge([], ...array_map(fn (ToolCall $call) => array_keys(self::contacts($call)), $calls));
+        $kinds = array_merge([], ...array_map(fn (array $pair) => array_keys(self::contacts($pair[0])), $calls));
 
-        return $kinds === [] ? null : ['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => self::NAME, 'saved' => array_values(array_unique($kinds)), 'verified' => false]];
+        return $kinds === [] ? [] : [['kind' => ClaimCheck::SAVED_IN_TURN, 'content' => ['tool' => self::NAME, 'saved' => array_values(array_unique($kinds)), 'verified' => false]]];
     }
 
     /**

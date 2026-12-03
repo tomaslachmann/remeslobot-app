@@ -170,8 +170,7 @@ final readonly class CheckFacts
         $evidence = [];
         foreach (array_filter($this->tools->all(), fn (TurnTool $tool) => $tool instanceof CheckEvidence && $steps->succeeded($tool->name())) as $tool) {
             $calls = $this->restore->succeededCalls($turn, $tool->name());
-            $fact = $calls === [] ? null : $tool->checkEvidence($calls);
-            $evidence = $fact === null ? $evidence : [...$evidence, $fact];
+            $evidence = $calls === [] ? $evidence : [...$evidence, ...$tool->checkEvidence($calls)];
         }
 
         return $evidence;

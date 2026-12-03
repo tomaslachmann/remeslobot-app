@@ -19,7 +19,7 @@ use InvalidArgumentException;
 /**
  * Rozpracovaný tah ze záznamu volání modelu ({@see TurnLoop}): rozhovor a odpověď posledního kroku
  * `model_reply`, ze kterých tah pokračuje, a co z té odpovědi zůstalo neprovedené, když tah končí zálohou.
- * Z téhož rozhovoru i volání nástroje, která v tahu skončila bez chyby, se vstupem ({@see succeededCalls()}).
+ * Z téhož rozhovoru i volání nástroje, která v tahu skončila bez chyby, se vstupem a výsledkem ({@see succeededCalls()}).
  */
 final readonly class TurnRestore
 {
@@ -68,15 +68,13 @@ final readonly class TurnRestore
 
     /**
      * Volání nástroje `$toolName`, která tah poslal a která skončila bez chyby, se vstupem, jak je model poslal
-     * (#1179). Viz {@see succeeded()}.
+     * (#1179), a s výsledkem, jak ho model dostal. Viz {@see succeeded()}.
      *
-     * @return list<ToolCall>
+     * @return list<array{ToolCall, ToolResult}>
      */
     public function succeededCalls(AssistantTurn $turn, string $toolName): array
     {
-        $calls = array_map(fn (array $pair): ToolCall => $pair[0], $this->succeeded($turn));
-
-        return array_values(array_filter($calls, fn (ToolCall $call) => $call->name === $toolName));
+        return array_values(array_filter($this->succeeded($turn), fn (array $pair) => $pair[0]->name === $toolName));
     }
 
     /**

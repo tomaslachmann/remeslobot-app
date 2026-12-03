@@ -16,7 +16,6 @@ use App\Domain\Appointments\Travel\WindowLegs;
 use App\Domain\Appointments\Travel\WindowTravel;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Internal\FollowUpAppointments;
 use App\Domain\Assistant\Tools\CheckEvidence;
 use App\Domain\Assistant\Tools\Deferral;
@@ -54,7 +53,8 @@ use Carbon\CarbonImmutable;
  *
  * TODO(#746): eval na výsledek s dojezdy (pole `travel`, minuty u okna, `job_id`); evaly se teď nepouštějí.
  *
- * Úspěšné volání je podklad kontroly `calendar_checked` (#1208): Bára se podívala do kalendáře, a do kterých dnů (#1179).
+ * Úspěšné volání je podklad kontroly `calendar_checked` (#1208): Bára se podívala do kalendáře, a do kterých dnů (#1179);
+ * dny období před nejdřívějším začátkem jsou místo toho v `too_late_to_verify` ({@see CalendarEvidence}, #714).
  */
 final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
 {
@@ -105,13 +105,10 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
         return self::class;
     }
 
-    /** Které dny Bára v kalendáři viděla (#1179): rozsahy `from`–`to` úspěšných volání, jak je kód ověřil. */
-    public function checkEvidence(array $calls): ?array
+    /** Které dny Bára v kalendáři viděla a které se už nestihnou ověřit ({@see CalendarEvidence}). */
+    public function checkEvidence(array $calls): array
     {
-        $ranges = array_filter(array_map(fn (ToolCall $call) => InputDays::range($call), $calls), fn (InputDays|string $range) => $range instanceof InputDays);
-        $days = array_values(array_map(fn (InputDays $range) => ['from' => (string) $range->from, 'to' => (string) $range->to], $ranges));
-
-        return $days === [] ? null : ['kind' => ClaimCheck::CALENDAR_CHECKED, 'content' => ['tool' => self::NAME, 'days' => $days]];
+        return CalendarEvidence::of($calls);
     }
 
     public function person(ToolCall $call, AssistantTurn $turn): ?string
@@ -172,11 +169,12 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
      */
     public static function tooLate(InputDays $input, LocalDate $earliest): ?string
     {
-        if ($input->from->compare($earliest) >= 0) {
+        ['late' => $late, 'seen' => $seen] = CalendarEvidence::split($input, $earliest);
+        if ($late === null) {
             return null;
         }
-        $whole = $input->to->compare($earliest) < 0;
-        $last = $whole ? $input->to : $earliest->previous();
+        $whole = $seen === null;
+        $last = $late[1];
         $sentence = (string) $input->from === (string) $last
             ? "Den {$input->from} se už nestihne ověřit: čas v něm nabídnout ani podržet nejde a o volnu v něm výsledek nic neříká."
             : "Dny {$input->from}–{$last} se už nestihnou ověřit: čas v nich nabídnout ani podržet nejde a o volnu v nich výsledek nic neříká.";

@@ -219,6 +219,27 @@ it('podklad calendar_checked říká, do kterých dnů se Bára podívala: jen �
     ]]]]);
 });
 
+it('dny před nejdřívějším začátkem dostane kontrola jako dny, které se nestihnou ověřit, ne jako viděné v kalendáři (#714)', function (string $from, string $to, array $expected) {
+    // Po 16:00 se zítřek už nestihne ověřit: nejdřívější začátek je ve středu 11. 11.
+    $this->travelTo(Appointments::at('2026-11-09 16:00'));
+    $model = FakeModel::swap([
+        Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => $from, 'to' => $to], id: 'call_slots'),
+        ReplyTurns::call('Zítra už zaměření nestihnu ověřit.'), ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($this->scene->company, HoldTurns::room($this->scene));
+
+    $check = ReplyTurns::checkCalls($model)[0];
+    $calendar = array_values(array_filter(ReplyTurns::checkInput($check)['facts'], fn (array $fact) => in_array($fact['kind'], [ClaimCheck::CALENDAR_CHECKED, ClaimCheck::TOO_LATE_TO_VERIFY], true)));
+
+    expect($calendar)->toBe(array_map(fn (array $fact) => ['kind' => $fact[0], 'content' => ['tool' => FreeSlotsTool::NAME, 'days' => [['from' => $fact[1], 'to' => $fact[2]]]]], $expected))
+        ->and($check->stablePrefix[0]->text)->toContain('Podklad too_late_to_verify říká, které dny (days od from do to) se už nestihnou ověřit: dokládá, že čas v nich se už nestihne ověřit nebo už nejde domluvit, nedokládá ale, že je v nich obsazeno, že řemeslník nemá volno, ani že volno má.');
+})->with([
+    'celé před mezí' => ['2026-11-10', '2026-11-10', [[ClaimCheck::TOO_LATE_TO_VERIFY, '2026-11-10', '2026-11-10']]],
+    'přes mez' => ['2026-11-10', '2026-11-12', [[ClaimCheck::CALENDAR_CHECKED, '2026-11-11', '2026-11-12'], [ClaimCheck::TOO_LATE_TO_VERIFY, '2026-11-10', '2026-11-10']]],
+    'celé za mezí' => ['2026-11-11', '2026-11-12', [[ClaimCheck::CALENDAR_CHECKED, '2026-11-11', '2026-11-12']]],
+]);
+
 /*
  * Oprávněná zamítnutí z tabulky #1196 (čísla řádků). Každý případ: co Bára řekne, kroky před odpovědí a co
  * z podkladu kontroly ukazuje, že to oporu nemá.

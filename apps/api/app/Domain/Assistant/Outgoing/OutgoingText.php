@@ -53,12 +53,13 @@ final readonly class OutgoingText
             return Verdict::fail(ToolOutcome::error($channel->replayed()));
         }
         $composed = $draft();
+        if ($composed instanceof ToolOutcome) {
+            return Verdict::fail($composed);
+        }
 
-        return match (true) {
-            $composed instanceof ToolOutcome => Verdict::fail($composed),
-            $composed instanceof Malformed => $this->failed($channel, $turn, AttemptFailure::Formal, $composed->retry, $composed->reason),
-            default => $this->checked($channel, $turn, $composed),
-        };
+        return $composed instanceof Malformed
+            ? $this->failed($channel, $turn, AttemptFailure::Formal, $composed->retry, $composed->reason)
+            : $this->checked($channel, $turn, $composed);
     }
 
     /**

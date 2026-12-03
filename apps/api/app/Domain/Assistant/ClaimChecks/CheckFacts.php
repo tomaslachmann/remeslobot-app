@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\ClaimChecks;
 
+use App\Domain\Actions\Action;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRestore;
@@ -58,15 +59,22 @@ final readonly class CheckFacts
     }
 
     /**
-     * Co v tomto tahu vrátily nástroje (#1717): volání, která skončila bez chyby, se vstupem a výsledkem tak, jak ho
+     * Co v tomto tahu vrátily čtecí nástroje (#1717): volání, která skončila bez chyby, se vstupem a výsledkem tak, jak ho
      * model dostal ({@see TurnRestore::succeeded()}). Kód výsledek nečte, jen ho předá; paměť nástrojů z dřívějších
-     * tahů tu není, takže co je jen v ní, oporu nemá.
+     * tahů tu není, takže co je jen v ní, oporu nemá. Výsledek zápisu (typ rizika je akce, {@see TurnTool::riskType()})
+     * oporou není: zapsaný text by jinak dal oporu sám sobě (třeba stará částka uložená do paměti).
      *
      * @return list<array{tool: string, input: array<string, mixed>, result: string}>
      */
     public function results(AssistantTurn $turn): array
     {
-        return array_map(fn (array $pair): array => ['tool' => $pair[0]->name, 'input' => $pair[0]->input, 'result' => $pair[1]->content], $this->restore->succeeded($turn));
+        $read = array_filter($this->restore->succeeded($turn), function (array $pair): bool {
+            $tool = $this->tools->find($pair[0]->name);
+
+            return $tool instanceof TurnTool && ! is_a($tool->riskType(), Action::class, true);
+        });
+
+        return array_values(array_map(fn (array $pair): array => ['tool' => $pair[0]->name, 'input' => $pair[0]->input, 'result' => $pair[1]->content], $read));
     }
 
     /**

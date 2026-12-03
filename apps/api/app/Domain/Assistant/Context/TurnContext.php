@@ -53,6 +53,9 @@ final readonly class TurnContext
     /** Poznámky tahu ({@see ToolCallTally::$notesBehind}) se píšou až po ostatních nástrojích (#1197). */
     public const string NOTES_BEHIND = 'Zápis přes %s ještě nemá poslední kroky tahu. Je to paměť pro řemeslníka i pro další tah: když se ho jejich výsledky týkají, přepiš ho před odpovědí.';
 
+    /** Pořadí segmentu stálé paměti v prefixu ({@see standingMemoryOf()}): za ústavou, režimem a firmou. */
+    private const int STANDING_SEGMENT = 3;
+
     public function __construct(
         private TurnModes $modes,
         private TurnTools $tools,
@@ -85,6 +88,15 @@ final readonly class TurnContext
             ],
             mode: $mode->name(),
         );
+    }
+
+    /**
+     * Stálá paměť Báry, jak ji rozhovor `$prompt` nese v prefixu (#1717: opora částky v odpovědi řemeslníkovi podle
+     * toho, co tah opravdu viděl); prázdná, když segment chybí.
+     */
+    public static function standingMemoryOf(Prompt $prompt): string
+    {
+        return $prompt->stablePrefix[self::STANDING_SEGMENT]->text ?? '';
     }
 
     /**

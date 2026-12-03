@@ -9,14 +9,15 @@ use App\Support\Tenancy\CompanyContext;
 
 /**
  * Co řemeslník řekl v rozhovoru, který tah dostal (#1717): částku z jeho slov smí Bára zopakovat. Jeho zprávy v tomto
- * tahu (`tradesman_said`, obaly vstupů) i dřív v historii (`tradesman_earlier`); kroky Báry a shrnutí ne.
+ * tahu (`tradesman_said`, obaly vstupů) i dřív v historii (`tradesman_earlier`, jen jeho text a čas); kroky Báry,
+ * shrnutí ani znění karet ne. Skládá se až pro kontrolu ({@see TradesmanAnswerChannel::evidence()}).
  */
 final readonly class TradesmanWords
 {
     public function __construct(private ConversationTurnSubject $conversation) {}
 
     /**
-     * @return array{tradesman_said: list<array<string, mixed>>, tradesman_earlier: list<array<string, mixed>>}
+     * @return array{tradesman_said: list<array<string, mixed>>, tradesman_earlier: list<array{text: string, at: string}>}
      */
     public function of(AssistantTurn $turn, TurnInputs $inputs): array
     {

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Sms\Drivers\Fake;
 
+use App\Domain\Company\Numbers\Fake\FakeAssistantNumbers;
 use App\Domain\Sms\Drivers\SmsDriver;
 use App\Domain\Sms\SmsMessage;
 use App\Domain\Sms\SmsResult;
@@ -23,12 +24,18 @@ final class FakeSmsSender implements SmsDriver
         return 'fake';
     }
 
+    /** Smyšlená čísla parťáka: SMS místnosti fungují i bez konfigurace Vonage. */
+    public function assistantNumbers(): string
+    {
+        return FakeAssistantNumbers::class;
+    }
+
     public function send(SmsMessage $message): SmsResult
     {
         $this->sent[] = ['phone' => $message->to, 'text' => $message->text, 'from' => $message->from, 'reference' => $message->reference];
 
         if (app()->environment('local')) {
-            Log::info("Fake SMS z {$message->from} pro {$message->to}: {$message->text}");
+            Log::info("Fake SMS pro {$message->to} (z {$message->from}): {$message->text}");
         }
 
         return SmsResult::accepted($this->name(), (string) Str::uuid7());

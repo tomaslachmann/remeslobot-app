@@ -2,15 +2,16 @@
 
 namespace App\Domain\Sms\Drivers\Vonage;
 
+use App\Domain\Company\Numbers\Configured\ConfiguredAssistantNumbers;
 use App\Domain\Sms\Drivers\SmsDriver;
 use App\Domain\Sms\SmsMessage;
 use App\Domain\Sms\SmsResult;
+use App\Support\Logging\ThrottledAlert;
 use DomainException;
 use Firebase\JWT\JWT;
 use GuzzleHttp\Exception\TransferException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -52,6 +53,12 @@ final readonly class VonageSmsSender implements SmsDriver
     public function name(): string
     {
         return 'vonage';
+    }
+
+    /** Čísla parťáka nakoupená u Vonage (do zprovoznění funkcionality z konfigurace, TODO(#17)). */
+    public function assistantNumbers(): string
+    {
+        return ConfiguredAssistantNumbers::class;
     }
 
     public function send(SmsMessage $message): SmsResult
@@ -142,12 +149,10 @@ final readonly class VonageSmsSender implements SmsDriver
         }
     }
 
-    /** Chyba konfigurace do logu bez hodnot, nejvýš jednou za hodinu (vzor `SmsDailyCap::alert`). */
+    /** Chyba konfigurace do logu bez hodnot, nejvýš jednou za hodinu ({@see ThrottledAlert}). */
     private static function misconfigured(string $message): null
     {
-        if (Cache::add('vonage-sms-config-alert', true, self::ALERT_SECONDS)) {
-            Log::critical($message);
-        }
+        ThrottledAlert::critical('vonage-sms-config-alert', self::ALERT_SECONDS, $message);
 
         return null;
     }

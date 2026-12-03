@@ -76,5 +76,12 @@
         <!-- Okno údržby podle skutečného času by sadu v noci shodilo; testy okna ho zapnou samy. -->
         <env name="FILES_MAINTENANCE_ENABLED" value="false" force="true"/>
         <env name="ANTHROPIC_API_KEY" value=""/>
+        <!-- SMS jen falešně a bez Vonage z lokálního .env (#243): testy Vonage si konfiguraci nastaví samy. -->
+        <env name="SMS_DRIVER" value="fake" force="true"/>
+        <env name="VONAGE_ASSISTANT_NUMBER" value="" force="true"/>
+        <env name="VONAGE_ASSISTANT_NUMBER_COMPANY_ID" value="" force="true"/>
+        <env name="VONAGE_APPLICATION_ID" value="" force="true"/>
+        <env name="VONAGE_PRIVATE_KEY_BASE64" value="" force="true"/>
+        <env name="VONAGE_SIGNATURE_SECRET" value="" force="true"/>
     </php>
 </phpunit>

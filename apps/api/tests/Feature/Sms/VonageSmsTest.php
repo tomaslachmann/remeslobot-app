@@ -181,13 +181,26 @@ it('bez ID aplikace nebo s neplatným klíčem nic neodejde: odmítnuto, nedoru�
 ]);
 
 it('kód pro přihlášení jde stejným ovladačem s textovým odesílatelem z konfigurace, ne z čísla parťáka', function () {
+    $default = config('sms.code_sender');
+    config(['sms.code_sender' => 'TestOdesil']);
     vonageSmsAccepted();
 
     app(PhoneCodes::class)->send('+420777999888', new SignInOrigin('203.0.113.1'));
 
-    Http::assertSent(fn (Request $request) => $request['from'] === 'Remeslobot' && $request['to'] === '420777999888'
+    Http::assertSent(fn (Request $request) => $request['from'] === 'TestOdesil' && $request['to'] === '420777999888'
         && ! isset($request['client_ref']));
-    expect(config('sms.code_sender'))->toBe('Remeslobot');
+    expect($default)->toBe('Remeslobot');
+});
+
+it('Vonage bez klíče SMS v místnosti nenabídne: zpráva by jen skončila jako neodeslaná', function () {
+    $a = Companies::create('Hájek podlahy');
+    vonageSmsConfigure($a->id);
+    config(['vonage.private_key' => '']);
+    $customer = Outbound::customer($a, 'sms');
+
+    $offer = CompanyContext::run($a->id, fn () => app(CustomerOutbox::class)->offer($customer['room']));
+
+    expect($offer->channels)->not->toContain('sms');
 });
 
 it('zpráva místnosti odejde přes Vonage z čísla parťáka firmy: uloží se provider vonage a message_uuid', function () {

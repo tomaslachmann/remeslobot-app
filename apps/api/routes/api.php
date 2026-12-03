@@ -163,5 +163,8 @@ Route::middleware('company.without_transaction')->group(function () {
 
 // Webhooky Vonage (#1033): každý projde jen s platným podpisem Vonage, jinak 401 bez zápisu.
 Route::prefix('webhooks/vonage')->middleware('vonage.signed')->group(function () {
-    // TODO(#241): příchozí SMS `POST messages/inbound`. TODO(#1034): doručenky.
+    // TODO(#241): příchozí SMS `POST messages/inbound`; webhook poskytovatele nemá idempotenční klíč
+    // z telefonu, zapsat ho do výjimek `KEYLESS_WRITES` v `tests/Arch/IdempotentWritesTest.php`
+    // (opakování zastaví unikát `provider`, `provider_message_id` v `Inbox`).
+    // TODO(#1034): doručenky, idempotentní a monotónní (starší stav nepřepíše novější).
 });

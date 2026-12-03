@@ -11,6 +11,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 /**
  * Pustí webhook Vonage (`/webhooks/vonage/*`) dál jen s platným podpisem nad syrovým tělem
  * požadavku (#1033). Jinak 401 s obecným textem, dřív než kontroler cokoli přečte nebo zapíše.
+ *
+ * TODO(#241): implementovat `RejectingMiddleware`, ať kontrakt popíše 401 u tras webhooků.
  */
 final readonly class VerifyVonageSignature
 {

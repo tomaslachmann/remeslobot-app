@@ -8,8 +8,11 @@ namespace App\Domain\Company\Numbers;
  */
 interface AssistantNumbers
 {
-    /** Firma, které patří číslo parťáka v E.164; cizí nebo neznámé číslo vrátí `null`. */
-    public function companyFor(string $e164): ?string;
+    /**
+     * Firma, které patří číslo parťáka v E.164 nebo v tvaru operátora (`420…` bez `+`,
+     * {@see InternationalNumber}); cizí, neznámé nebo neplatné číslo vrátí `null`.
+     */
+    public function companyFor(string $number): ?string;
 
     /** Číslo parťáka firmy v E.164; firma bez čísla vrátí `null`. */
     public function numberOf(string $companyId): ?string;

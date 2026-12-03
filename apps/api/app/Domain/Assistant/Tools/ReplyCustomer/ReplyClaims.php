@@ -3,7 +3,6 @@
 namespace App\Domain\Assistant\Tools\ReplyCustomer;
 
 use App\Domain\Actions\Actor;
-use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\RiskDecision;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Ai\ToolCall;
@@ -18,7 +17,6 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HappenedInTurn;
-use App\Domain\Assistant\Tools\ReplyCustomer\Offers\OfferedTimes;
 use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Rooms\RoomCustomer;
@@ -120,21 +118,6 @@ final readonly class ReplyClaims implements ApprovedClaims
 
             return $text->violation() === null && $text->rendered() === ($reply['text'] ?? null) ? null : self::CHANGED;
         });
-    }
-
-    /**
-     * Časy, které odpověď nabídla, zapíše {@see OfferedTimes} (#714), z tahu i ze schválené karty.
-     *
-     * @param  list<array<string, mixed>>  $claims
-     */
-    public function recordOffers(AssistantTurn $turn, array $claims, Result $sent, string $idempotencyKey): void
-    {
-        app(OfferedTimes::class)->ofTurn($turn, $claims, $sent, $idempotencyKey);
-    }
-
-    public function recordApprovedOffers(string $companyId, string $roomId, string $inputId, array $reply, Result $sent, string $idempotencyKey, CarbonImmutable $offeredAt): void
-    {
-        app(OfferedTimes::class)->ofApproval($companyId, $roomId, $inputId, $reply, $sent, $idempotencyKey, $offeredAt);
     }
 
     /** Scénář schválení pro kanál zprávy `$inputId`; `null`, když zpráva zmizela. Čte v kontextu firmy volajícího. */

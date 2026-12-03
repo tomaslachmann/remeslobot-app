@@ -170,7 +170,6 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Des
             $input['channel'] ?? null,
             waitsForWindow: ($command->answer[self::ANSWER] ?? false) === true,
         );
-        $content->sent($command, $input['reply'], $input['reply_to_input_id'], $sent);
 
         return $sent;
     }

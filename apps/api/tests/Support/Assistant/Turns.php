@@ -170,12 +170,13 @@ final class Turns
      * Obsah návrhu předání z tahu `$turn` (odkazy a kód důvodu).
      *
      * @param  list<array{reply_seq: int, tool_index: int, tool_name: string}>  $pendingTools
+     * @param  array{done_writes?: list<string>, waiting_cards?: list<string>}  $done  co tah stihl (#1726)
      * @return array{payload: array<string, mixed>, key: string, turn_id: string|null}
      */
-    public static function handoff(object $turn, string $reason, bool $customerNotified, array $pendingTools = [], ?string $key = null): array
+    public static function handoff(object $turn, string $reason, bool $customerNotified, array $pendingTools = [], ?string $key = null, array $done = []): array
     {
         return [
-            'payload' => self::refs($reason, $turn->after_input_id, $turn->last_input_id, $pendingTools, $customerNotified),
+            'payload' => [...self::refs($reason, $turn->after_input_id, $turn->last_input_id, $pendingTools, $customerNotified), ...$done],
             'key' => $key ?? "turn:{$turn->id}:handoff",
             'turn_id' => $turn->id,
         ];

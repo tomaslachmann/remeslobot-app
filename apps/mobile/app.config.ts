@@ -1,4 +1,5 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
+import { withEntitlementsPlist } from 'expo/config-plugins';
 
 /**
  * Pody GoogleSignIn (AppCheckCore přes GoogleUtilities a RecaptchaInterop) potřebují modulární
@@ -6,21 +7,48 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  */
 const GOOGLE_PODS = ['AppCheckCore', 'GoogleUtilities', 'RecaptchaInterop'].map((name) => ({ name, modular_headers: true }));
 
+const APPLE_ENTITLEMENT = 'com.apple.developer.applesignin';
+
 /**
  * Přihlášení přes Google zapne jen iOS ID klienta (`EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`); bez něj
  * je Google v aplikaci vypnutý (viz `googleMethod`). Plugin knihovny bez URL schématu sestavení
  * odmítne, proto bez ID doplní modulární hlavičky podů `expo-build-properties` (`ios.extraPods`).
  * S ID je doplní plugin knihovny sám; obojí zároveň by pody deklarovalo dvakrát.
+ *
+ * Sign in with Apple je v sestavení, dokud ho `EXPO_PUBLIC_APPLE_SIGN_IN=off` nevypne. Bezplatný tým
+ * Applu (Personal Team) tu schopnost nepodepíše a sestavení na vlastní iPhone kabelem by s ní
+ * neprošlo. Plugin `expo-apple-authentication` zapisuje oprávnění do entitlements vždy (prebuild ho
+ * u nainstalovaného balíčku použije, i kdyby v `plugins` nebyl), proto ho vypnutí zase odebere:
+ * mod z téhle konfigurace se registruje první, takže běží až po zápisu pluginu. Tlačítko pak
+ * aplikace neukáže (viz `appleMethod`).
  */
 export default ({ config }: ConfigContext): ExpoConfig => {
+  const appleSignIn = process.env.EXPO_PUBLIC_APPLE_SIGN_IN !== 'off';
   const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? '';
   const google: [string, object] =
     iosClientId === ''
       ? ['expo-build-properties', { ios: { extraPods: GOOGLE_PODS } }]
       : ['react-native-nitro-google-signin', { iosUrlScheme: reversedClientId(iosClientId) }];
 
-  return { ...config, name: config.name ?? 'Remeslobot', slug: config.slug ?? 'remeslobot', plugins: [...(config.plugins ?? []), google] };
+  const expo: ExpoConfig = {
+    ...config,
+    name: config.name ?? 'Remeslobot',
+    slug: config.slug ?? 'remeslobot',
+    ios: { ...config.ios, usesAppleSignIn: appleSignIn },
+    plugins: [...(config.plugins ?? []), google],
+  };
+
+  return appleSignIn ? expo : withoutAppleSignIn(expo);
 };
+
+/** Odebere oprávnění Sign in with Apple, které do entitlements zapsal plugin `expo-apple-authentication`. */
+function withoutAppleSignIn(config: ExpoConfig): ExpoConfig {
+  return withEntitlementsPlist(config, (entitlements) => {
+    delete entitlements.modResults[APPLE_ENTITLEMENT];
+
+    return entitlements;
+  });
+}
 
 /** `123-abc.apps.googleusercontent.com` → `com.googleusercontent.apps.123-abc` (REVERSED_CLIENT_ID). */
 function reversedClientId(clientId: string): string {

@@ -8,9 +8,6 @@ on:
     branches: [main]
   # Ruční běh (třeba ověření runnerů po změně infrastruktury). Pouští celou sadu testů.
   workflow_dispatch:
-  # Celá sada testů (Unit, Feature, Integration) jednou za noc nad main; viz krok „Rozsah testů“.
-  schedule:
-    - cron: '0 2 * * *'
 
 # Nový push do PR zruší rozběhnutý starý běh téže větve (#1237). Běhy na main a ruční běhy se
 # nikdy neruší (revert červeného main potřebuje výsledek každého), proto mají vlastní skupinu
@@ -25,7 +22,8 @@ concurrency:
 # 2. 12. 2026: „api testy až před sloučením“); štítek přidává slučovací fronta těsně před sloučením.
 # Rozhodnutí zakladatele 2. 12. 2026 („testy jen změny chování a změn kódu, ne vše nonstop“): na PR
 # a po sloučení do main pouští job api jen testové soubory, které změna přidala nebo upravila. Celá
-# sada běží jednou za noc (schedule) a při ručním běhu.
+# sada běží na Actions jen při ručním běhu; denně ji orchestrátor pouští lokálně nad main
+# (rozhodnutí zakladatele 3. 12. 2026: na Actions trvá 100+ minut, lokálně kolem 15).
 jobs:
   changes:
     if: github.event_name == 'pull_request'

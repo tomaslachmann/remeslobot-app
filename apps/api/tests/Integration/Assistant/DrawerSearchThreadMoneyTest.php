@@ -37,7 +37,7 @@ it('odpověď se součtem jde do historie bez věty a bez částky: druhé hled�
 
     TimeTravel::to($this, '2026-11-09 10:05');
     DrawerSearches::ask($scene, 'A kolik z toho letos?');
-    $second = FakeModel::swap([Reply::withText('Podívám se znovu.')]);
+    $second = FakeModel::swap([DrawerTotals::answer('Podívám se znovu.'), ReplyTurns::checkPasses()]);
     DrawerSearches::runTurn($scene);
 
     $system = $second->prompts()[0]->system;
@@ -54,7 +54,7 @@ it('odpověď bez peněz se přehrává větou jako dřívější odpověď', fu
 
     TimeTravel::to($this, '2026-11-09 10:05');
     DrawerSearches::ask($scene, 'A Bedřich?');
-    $second = FakeModel::swap([Reply::withText('Bedřich je taky zákazník.')]);
+    $second = FakeModel::swap([DrawerTotals::answer('Bedřich je taky zákazník.'), ReplyTurns::checkPasses()]);
     DrawerSearches::runTurn($scene);
 
     expect($second->prompts()[0]->system)->toContain('"earlier_answer": "Adam je zákazník."')->not->toContain('had_amount');
@@ -71,7 +71,7 @@ it('odpověď se záznamem druhu s mírou pod větou, i bez get_total, jde do hi
 
     TimeTravel::to($this, '2026-11-09 10:05');
     DrawerSearches::ask($scene, 'A kolik to je?');
-    $second = FakeModel::swap([Reply::withText('Podívám se znovu.')]);
+    $second = FakeModel::swap([DrawerTotals::answer('Podívám se znovu.'), ReplyTurns::checkPasses()]);
     DrawerSearches::runTurn($scene);
 
     $system = $second->prompts()[0]->system;

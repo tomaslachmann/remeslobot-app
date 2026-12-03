@@ -10,7 +10,9 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\DrawerSearches;
+use Tests\Support\Assistant\DrawerTotals;
 use Tests\Support\Assistant\RecordTools;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -44,11 +46,14 @@ beforeEach(function () {
     TradesmanTurns::install();
     Turns::drainEvents();
 
-    /** Hledání `$question` v čase `$at`: Bára najde Nováky a odpoví `$sentence`; vrátí model tahu. */
+    /**
+     * Hledání `$question` v čase `$at`: Bára najde Nováky a odpoví `$sentence` přes `answer_search`; vrátí model tahu.
+     * Navazující otázka jde přes kontrolu věty (#1734), proto je v scénáři i její verdikt (první otázka ho nevyužije).
+     */
     $this->search = function (Appointments $scene, string $question, string $at, string $sentence = 'Nováky máš tři.') {
         TimeTravel::to($this, $at);
         DrawerSearches::ask($scene, $question);
-        $model = FakeModel::swap([Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Novák', 'kinds' => ['people']], id: 'call_search'), Reply::withText($sentence)]);
+        $model = FakeModel::swap([Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Novák', 'kinds' => ['people']], id: 'call_search'), DrawerTotals::answer($sentence), ReplyTurns::checkPasses()]);
         DrawerSearches::runTurn($scene);
 
         return $model;
@@ -70,16 +75,17 @@ it('„Kolik Novákových?“ a pak „A ten druhý?“: druhá otázka dostane 
 
             return Reply::withToolCall(GetRecordTool::NAME, ['address' => $items[1]['address']], id: 'call_get');
         },
-        Reply::withText('Bedřich.'),
+        DrawerTotals::answer('Bedřich.'),
+        ReplyTurns::checkPasses(),
     ]);
     DrawerSearches::runTurn($this->scene);
 
     $system = ($this->system)($model);
-    [$read] = RecordTools::results($model);
+    [$read] = DrawerTotals::toolResults($model);
     expect($system)->toContain('"history"')->toContain('Kolik mám Novákových?')->toContain('Nováky máš tři.')
         ->and(ToolMemories::replayed($model))->toBeTrue()
         ->and($read['error'])->toBeFalse()
-        ->and(RecordTools::results($model))->toHaveCount(1)
+        ->and(DrawerTotals::toolResults($model))->toHaveCount(1)
         // Otázka tahu je ve vstupu, ne v historii.
         ->and(substr_count($system, 'A ten druhý?'))->toBe(0)
         ->and(Turns::inputsOf($model->prompts()[0]))->toContain('A ten druhý?');

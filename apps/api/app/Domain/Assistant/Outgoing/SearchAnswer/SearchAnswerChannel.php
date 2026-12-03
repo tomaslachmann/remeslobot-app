@@ -5,17 +5,15 @@ namespace App\Domain\Assistant\Outgoing\SearchAnswer;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\ClaimChecks\Kinds\SearchAnswer\SearchAnswerCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
-use App\Domain\Assistant\Internal\TurnRestore;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Limits;
 use App\Domain\Assistant\Outgoing\Malformed;
 use App\Domain\Assistant\Outgoing\OutgoingChannel;
 use App\Domain\Assistant\Outgoing\StepTally;
 use App\Domain\Assistant\Outgoing\Tally;
-use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchThread;
+use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchFollowUp;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
@@ -32,10 +30,9 @@ use App\Support\Tenancy\CompanyContext;
  * Návrh nese v podkladech (`basis`) řádky záznamů pod větou (`records`), jestli je mezi nimi druh, který se sčítá
  * (`measured`), součty, jak je kontrola cituje (`totals`), a toho, kdo se ptá (`actor`).
  *
- * Kontrola běží u věty s penězi a u každého hledání, které navazuje na dřívější odpověď ve vlákně (#1734): z historie
- * může Bára zopakovat nebo upravit dřívější číslo bez nového čtení. Rozhoduje, co tah opravdu dostal (obnovený rozhovor,
- * {@see TurnRestore::prompt()}), ne nové čtení vlákna; rozhovor, který nejde obnovit, kontrolu spustí. Oporu dávají jen
- * záznamy pod větou, součty a výsledky nástrojů z tohoto tahu, dřívější věty ve vlákně ne.
+ * Kontrola běží u věty s penězi a u každého hledání, které navazuje na dřívější odpověď ve vlákně
+ * ({@see DrawerSearchFollowUp}, #1734): z historie může Bára zopakovat nebo upravit dřívější číslo bez nového čtení.
+ * Oporu dávají jen záznamy pod větou a součty; dřívější věty ve vlákně a paměť nástrojů částkám, počtům ani součtům ne.
  */
 final readonly class SearchAnswerChannel implements OutgoingChannel
 {
@@ -52,8 +49,7 @@ final readonly class SearchAnswerChannel implements OutgoingChannel
         private RecordKinds $kinds,
         private TurnJournal $journal,
         private AssistantPersonas $personas,
-        private TurnRestore $restore,
-        private CheckFacts $facts,
+        private DrawerSearchFollowUp $followUp,
     ) {}
 
     public function name(): string
@@ -95,31 +91,24 @@ final readonly class SearchAnswerChannel implements OutgoingChannel
 
     /**
      * Věta s penězi (pod ní je druh, který se sčítá, použila součet, nebo tah sečetl peníze přes {@see GetTotalTool}),
-     * nebo hledání navazuje na dřívější odpověď ve vlákně ({@see DrawerSearchThread::in()}). První hledání bez peněz
+     * nebo hledání navazuje na dřívější odpověď ve vlákně ({@see DrawerSearchFollowUp}). První hledání bez peněz
      * jde bez kontroly.
      */
     public function checks(AssistantTurn $turn, Draft $draft): bool
     {
-        return $draft->basis['measured'] || $draft->basis['totals'] !== [] || $this->journal->steps($turn)->succeeded(GetTotalTool::NAME) || $this->followsUp($turn);
-    }
-
-    /** Tah dostal historii vlákna; rozhovor, který nejde obnovit, se bere jako navazující. */
-    private function followsUp(AssistantTurn $turn): bool
-    {
-        $prompt = $this->restore->prompt($turn);
-
-        return $prompt === null || DrawerSearchThread::in($prompt);
+        return $draft->basis['measured'] || $draft->basis['totals'] !== [] || $this->journal->steps($turn)->succeeded(GetTotalTool::NAME) || $this->followUp->of($turn);
     }
 
     /**
-     * Věta, dnešek firmy, součty, celé záznamy pod větou (řádek nemusí nést všechno, co Bára v záznamu četla a smí
-     * říct) a výsledky nástrojů z tohoto tahu ({@see CheckFacts::results()}). Kontrola dostane záznam tak, jak ho četla
-     * Bára ({@see RecordKinds::readForModel()}), za toho, kdo se ptá. Historie vlákna tu není: oporu nedává.
+     * Věta, dnešek firmy, součty a celé záznamy pod větou: řádek nemusí nést všechno, co Bára v záznamu četla a smí
+     * říct. Kontrola dostane záznam tak, jak ho četla Bára ({@see RecordKinds::readForModel()}), za toho, kdo se ptá.
+     * Navazující hledání ({@see DrawerSearchFollowUp}) má navíc `follow_up`; historie ani paměť v podkladech nejsou.
      */
     public function evidence(AssistantTurn $turn, Draft $draft): array
     {
         /** @var Actor $actor */
         $actor = $draft->basis['actor'];
+        $followUp = $this->followUp->of($turn);
 
         return CompanyContext::run($turn->companyId, fn (): array => [
             'sentence' => $draft->written,
@@ -129,7 +118,7 @@ final readonly class SearchAnswerChannel implements OutgoingChannel
                 fn (string $address): ?array => $this->cited($address, $actor),
                 array_map(strval(...), array_keys(self::records($draft))),
             ))),
-            'results' => $this->facts->results($turn),
+            ...($followUp ? ['follow_up' => true] : []),
         ]);
     }
 

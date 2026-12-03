@@ -10,6 +10,7 @@ use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\DrawerSearch\DrawerSearchMode;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
+use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchFollowUp;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch;
@@ -22,12 +23,13 @@ use Throwable;
  * stav, co Bára napsala, než sáhla po nástroji na hledání. Co napíše před odpovědí (`answer_search`), stav není:
  * nehledá už, skládá větu, a co si k tomu poznamená, je její pracovní poznámka, ne zpráva pro řemeslníka (#937).
  * Odpověď se nestreamuje, přijde celá. Prázdný text jako stav nezapíše; v obou případech zůstane stav předchozí.
- * Po `get_total` a po neprošlé větě ({@see unchecked()}) se stav už nezapisuje. Zápis stavu nesmí tah shodit, je to
+ * Po `get_total` a po neprošlé větě ({@see unchecked()}) se stav už nezapisuje, u navazujícího hledání
+ * ({@see followsUp()}, #1734) vůbec: mohl by nést dřívější číslo z historie bez kontroly. Zápis stavu nesmí tah shodit, je to
  * jen průběh. Zapisuje režim (`$advance`), tady se jen rozhoduje, co je stav.
  */
 final readonly class DrawerSearchStatusStream
 {
-    public function __construct(private TurnJournal $journal) {}
+    public function __construct(private TurnJournal $journal, private DrawerSearchFollowUp $followUp) {}
 
     /**
      * Komu členství mezitím skončilo, za toho se Bára ani neptá modelu.
@@ -38,7 +40,7 @@ final readonly class DrawerSearchStatusStream
     {
         ConversationOwner::of($turn);
         $written = '';
-        $silent = $this->unchecked($turn);
+        $silent = $this->unchecked($turn) || $this->followsUp($turn);
 
         return function (Event $event) use (&$written, $silent, $turn, $advance): void {
             if ($event instanceof TextDelta) {
@@ -78,5 +80,11 @@ final readonly class DrawerSearchStatusStream
         $steps = $this->journal->steps($turn);
 
         return $steps->succeeded(GetTotalTool::NAME) || $steps->failedCalls(AnswerSearchTool::NAME, app(GateDecisions::class)) > 0;
+    }
+
+    /** Navazuje hledání na dřívější odpověď ve vlákně? Pravidlo je jedno pro režim i kanál věty ({@see DrawerSearchFollowUp}). */
+    public function followsUp(AssistantTurn $turn): bool
+    {
+        return $this->followUp->of($turn);
     }
 }

@@ -64,6 +64,13 @@ final readonly class DrawerSearchMode implements RemembersToolResults, TurnMode
     use NoModeContext;
     use NoToolCallAdvice;
 
+    /**
+     * Výtka závěrečnému textu navazujícího hledání ({@see finish()}).
+     *
+     * TODO(#746): změna textu pro model bez evalu.
+     */
+    private const string ANSWER_BY_TOOL = 'Odpověď neodešla: na hledání odpovídáš jen přes answer_search. Zavolej ho teď s větou pro řemeslníka; částku jen přes {total:n} z get_total tohoto tahu. O tom, proč to opakuješ, ve větě nemluv.';
+
     public function __construct(private DrawerSearchStatusStream $status) {}
 
     public function name(): string
@@ -204,7 +211,11 @@ final readonly class DrawerSearchMode implements RemembersToolResults, TurnMode
      * ať to zkusí jinak. Tah, který ukončil nástroj, závěrečný text nemá: co Bára napsala před voláním,
      * je stav, ne odpověď. Po podané odpovědi už zápis nic nezmění; když jí pokusy na odpověď došly,
      * nebo tah text nesmí uložit ({@see DrawerSearchStatusStream::unchecked()}), dostane řemeslník větu, ať to zkusí jinak. Useknutá věta odpovědí
-     * není: jde Báře zpět, po stropu záloha a tatáž věta ({@see UnfinishedReply}, #1712).
+     * není: jde Báře zpět, po stropu záloha a tatáž věta ({@see UnfinishedReply}, #1712). Závěrečný text navazujícího
+     * hledání ({@see DrawerSearchStatusStream::followsUp()}, #1734) by obešel kontrolu věty, a mohl by tak nést dřívější
+     * číslo z historie: neuloží se a jde Báře zpět, ať odpoví přes `answer_search`, který kontrolou projde. Vynucená
+     * odpověď podle schématu ({@see TurnFinish::answer()}) tu nejde: schéma `answer_search` se do rozpočtu schémat
+     * odpovědi nevejde (délky a volitelné `totals`). Po stropu vrácených odpovědí záloha.
      */
     public function finish(TurnEnd $end): TurnFinish
     {
@@ -214,7 +225,12 @@ final readonly class DrawerSearchMode implements RemembersToolResults, TurnMode
         if ($unfinished !== null) {
             return $unfinished;
         }
-        $sentence = $end->reply->toolCalls() === [] && ! $this->status->unchecked($turn) ? trim($end->reply->text()) : '';
+        $unchecked = $this->status->unchecked($turn);
+        $text = $end->reply->toolCalls() === [] ? trim($end->reply->text()) : '';
+        if ($text !== '' && ! $unchecked && $this->status->followsUp($turn)) {
+            return TurnFinish::retry(self::ANSWER_BY_TOOL);
+        }
+        $sentence = $unchecked ? '' : $text;
         $this->advance($turn, $sentence === '' ? AdvanceDrawerSearch::failed($turn->lastInput(), $turn->id) : AdvanceDrawerSearch::answered($turn->lastInput(), $turn->id, $sentence));
 
         return TurnFinish::done();

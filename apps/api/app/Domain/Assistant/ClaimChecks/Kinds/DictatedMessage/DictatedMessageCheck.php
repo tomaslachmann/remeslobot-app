@@ -10,7 +10,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidC
  * Kontrola zprávy zákazníkovi z diktátu řemeslníka (návrh §2.2 V2, #181): porovná zprávu s tím, co řemeslník řekl,
  * ne se scénářem, a hledá, co v ní je a on to neřekl. Tón, pozdrav ani osobu, ve které je zpráva psaná, nehodnotí.
  *
- * Data skládá nástroj strany řemeslníka ({@see DictationCheck}): `message`, `dictation` (opory tvrzení
+ * Data skládá kanál diktátu (`DictatedChannel`) z opor, které připraví {@see DictationCheck}: `message`, `dictation` (opory tvrzení
  * {@see TradesmanSaidClaim}: `said`, případně `question`) a `tradesman_name`, když ho kód zná.
  */
 final readonly class DictatedMessageCheck implements CheckKind

@@ -67,6 +67,8 @@ final readonly class DrawerSearchStatusStream
     /**
      * Tah sečetl peníze, nebo mu `answer_search` neprošel: text mimo `answer_search` by obešel kontrolu
      * věty i místa `{total:n}`. Číslice se ve větě nečtou (ADR 0041), rozhoduje jen, co se v tahu stalo.
+     * Neprošel jakýmkoli druhem (#1733): formální chyba (místa, adresa záznamu) se ke kontrole nedostala, takže by ji
+     * závěrečný text obešel stejně jako nález. Druh rozhoduje jen o pokusech ve švu, ne o tom, jestli text smí ven.
      * Registr rozhodnutí brány se bere z kontejneru až tady: závisí na nástrojích.
      *
      * TODO(#850): až druhy dostanou míry, má predikát hlídat i přečtený záznam s částkou.

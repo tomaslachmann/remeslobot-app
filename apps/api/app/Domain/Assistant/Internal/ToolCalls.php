@@ -14,6 +14,7 @@ use App\Domain\Assistant\RepeatedCalls\Fingerprint;
 use App\Domain\Assistant\RepeatedCalls\RepeatedCallGuard;
 use App\Domain\Assistant\StepLog\DirectWrites\RecordDirectWrite;
 use App\Domain\Assistant\StepLog\RejectedCallSteps;
+use App\Domain\Assistant\ToolCrashes\DurableWrites;
 use App\Domain\Assistant\ToolCrashes\ToolCrash;
 use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\Tools\NotesTool;
@@ -44,8 +45,9 @@ use Throwable;
  * Příkaz, který `Actions::run` odmítl, je v deníku krok „zahodil“ ({@see RejectedCallSteps}); přímý zápis, který prošel, krok „udělal“
  * ({@see RecordDirectWrite}, #1606). Výsledek volání, které brána pustila, se uloží do paměti nástrojů ({@see ToolMemory}, #1660),
  * ze které ho další tah režimu s pamětí dostane jako data.
- * Neočekávaná výjimka rozhodnutí se vrátí modelu jako chyba a do paměti nástrojů nejde; výjimka infrastruktury propadne
- * jobu ({@see ToolCrash}, #1713). Obnovený tah takové volání provede znovu se stejným klíčem jako každé jiné.
+ * Neočekávaná výjimka rozhodnutí, které nic trvale nezapsalo ({@see DurableWrites}), se vrátí modelu jako chyba a do paměti
+ * nástrojů nejde; výjimka infrastruktury nebo po uloženém zápisu propadne jobu ({@see ToolCrash}, #1713). Obnovený tah
+ * volání provede znovu se stejným klíčem jako každé jiné.
  *
  * Počet volání tahu jádro neomezuje (#1274, rozhodnutí zakladatele 21. 11. 2026 „B: peníze + opakování“): zacyklení
  * zastaví pojistka kol v {@see TurnLoop} ({@see TurnRounds}), opakování {@see RepeatedCallGuard}. Počet volání v jedné
@@ -78,6 +80,7 @@ final readonly class ToolCalls
         private RepeatedCallGuard $repeats,
         private TurnNotice $notice,
         private ToolMemory $toolMemory,
+        private DurableWrites $writes,
     ) {}
 
     /**
@@ -181,10 +184,11 @@ final readonly class ToolCalls
         $key = TurnKey::call($turn->id, $replySeq, $index);
         $actor = $mode->actor($turn)->under($verdict->ceiling);
         $run = new ToolRun($turn, $key, $actor);
+        $writes = $this->writes->count();
         try {
             [$decided, $crashed] = [$this->decisions->get($verdict->decision)->apply($call, $run, $verdict), false];
         } catch (Throwable $e) {
-            [$decided, $crashed] = [ToolCrash::outcome($e), true];
+            [$decided, $crashed] = [ToolCrash::outcome($e, stored: $this->writes->count() !== $writes), true];
         }
         $outcome = $this->notified($call, $run, $decided->pendingNotice, $mode->handOver($turn, $key, $decided));
         // Věta o id čekající karty jde jen k modelu a do paměti; otisk opakovaných volání se počítá bez ní (id je pokaždé jiné).

@@ -16,7 +16,6 @@ use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\CheckEvidence;
 use App\Support\Tenancy\CompanyContext;
-use UnexpectedValueException;
 
 /**
  * Kontrolní volání modelu (návrh §2.2): volný text ověřit kódem nejde, proto model posoudí, jestli
@@ -85,7 +84,7 @@ final readonly class ClaimCheck
      * @return list<string>
      *
      * @throws ModelFailed když volání selže
-     * @throws UnexpectedValueException když model neodpověděl podle schématu (useknutá, odmítnutá odpověď)
+     * @throws ClaimCheckUnanswered když model neodpověděl podle schématu (useknutá, odmítnutá odpověď)
      */
     public function findings(string $companyId, string $kind, array $subject): array
     {
@@ -93,7 +92,7 @@ final readonly class ClaimCheck
         $answer = CompanyContext::actingFor($companyId, fn (): Reply => $this->model->reply($prompt));
 
         if ($answer->stopReason !== StopReason::EndTurn) {
-            throw new UnexpectedValueException("Kontrola tvrzení neodpověděla podle schématu (stop_reason {$answer->stopReason->value}).");
+            throw new ClaimCheckUnanswered("Kontrola tvrzení neodpověděla podle schématu (stop_reason {$answer->stopReason->value}).");
         }
 
         return self::parsed($answer->outputObject());

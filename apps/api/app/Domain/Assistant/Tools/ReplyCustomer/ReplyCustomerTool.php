@@ -14,12 +14,12 @@ use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Gate\SilentCustomer\SilentCustomerStep;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Outgoing\CustomerReply\CustomerReplyChannel;
+use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\AnswerSchemaTool;
-use App\Domain\Assistant\Tools\CheckedText\CheckedText;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
-use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyAttempts;
 use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyDraft;
 use App\Domain\Assistant\Tools\ReplyCustomer\Handoff\ReplyHandoff;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -63,7 +63,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
 
     /**
      * Strop formálních neúspěchů (zástupná místa, tvrzení bez opory, které tah nekončí, rada k tvrzení, dvě předání), zvlášť
-     * od nálezů (#1716): kontrolu nevolají a nic z nich neodejde, tah se jimi ale nezacyklí ({@see ReplyAttempts}). Tah má
+     * od nálezů (#1716): kontrolu nevolají a nic z nich neodejde, tah se jimi ale nezacyklí ({@see CustomerReplyChannel}). Tah má
      * nejvýš MAX_FINDINGS + MAX_FAILED_CALLS − 1 = 4 neúspěšná volání odpovědi a nejvýš 2 kontrolní volání.
      */
     public const int MAX_FAILED_CALLS = 3;
@@ -89,10 +89,10 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
 
     public const string CANNOT_REPLY = 'Tady odpověď neodejde.';
 
-    /** Jak jádro textu po kontrole říká odpovědi, která neprošla (`CheckedTextScope::$unsent`). */
+    /** Jak šev odchozího textu říká odpovědi, která neprošla ({@see CustomerReplyChannel::unsent()}). */
     public const string UNSENT = 'Odpověď neodešla';
 
-    public const string NOT_SENT = self::UNSENT.CheckedText::REWRITE;
+    public const string NOT_SENT = self::UNSENT.OutgoingText::REWRITE;
 
     public const string HANDED_OFF = 'Řemeslník to má u sebe, zákazníkovi přijde, že mu to řekne sám.';
 

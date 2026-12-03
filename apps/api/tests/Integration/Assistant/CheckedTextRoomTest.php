@@ -9,19 +9,21 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\CheckFacts;
-use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Decisions\Execute\ExecuteDecision;
 use App\Domain\Assistant\Gate\GateVerdict;
 use App\Domain\Assistant\Internal\ToolStepJournal;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Outgoing\CustomerReply\CustomerReplyChannel;
+use App\Domain\Assistant\Outgoing\OutgoingChannels;
+use App\Domain\Assistant\Outgoing\OutgoingText;
+use App\Domain\Assistant\Outgoing\WatcherMessage\WatcherMessageChannel;
 use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\CheckedText\CheckedText;
 use App\Domain\Assistant\Tools\CheckedText\CheckedTextScope;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyAttempts;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -90,14 +92,28 @@ function checkedTextGranted(string $person): VerdictCeiling
     return VerdictCeiling::gate(Verdict::ExecuteAndNotify, $person, true);
 }
 
-/** Jádro s místností `$room` za asistenta pod stropem `$ceiling`; bez `$ceiling` za asistenta bez stropu z brány. */
-function checkedTextOf(AssistantTurn $turn, string $room, ?VerdictCeiling $ceiling, bool $sends, string $appointment, string $unsent = ReplyCustomerTool::UNSENT): mixed
+/**
+ * Jádro s místností `$room` za asistenta pod stropem `$ceiling`; bez `$ceiling` za asistenta bez stropu z brány. Volání
+ * je první v odpovědi `$reply`: volání pod klíčem, který už výsledek má, šev bere jako přehrávané obnoveným tahem.
+ */
+function checkedTextOf(AssistantTurn $turn, string $room, ?VerdictCeiling $ceiling, bool $sends, string $appointment, string $channel = CustomerReplyChannel::NAME, int $reply = 1): mixed
 {
     $actor = Actor::assistant($turn->companyId);
     $actor = $ceiling === null ? $actor : $actor->under($ceiling);
-    $scope = new CheckedTextScope($room, CustomerReplyCheck::NAME, app(ReplyAttempts::class), $sends, $unsent);
 
-    return app(CheckedText::class)->of(checkedTextCall($appointment), new ToolRun($turn, "turn:{$turn->id}:1:0", $actor), $scope);
+    return checkedTextJudged($channel, checkedTextCall($appointment), new ToolRun($turn, "turn:{$turn->id}:{$reply}:0", $actor), new CheckedTextScope($room, $sends));
+}
+
+/**
+ * Návrh jádra textu zákazníkovi a verdikt švu kanálem `$channel`: hotový text jako pole, jinak výsledek pro model.
+ *
+ * @return array{text: string, draft: string, claims: list<array<string, mixed>>}|ToolOutcome
+ */
+function checkedTextJudged(string $channel, ToolCall $call, ToolRun $run, CheckedTextScope $scope): array|ToolOutcome
+{
+    $verdict = app(OutgoingText::class)->judge(app(OutgoingChannels::class)->get($channel), $run, fn () => app(CheckedText::class)->of($call, $run, $scope));
+
+    return $verdict->draft === null ? $verdict->outcome() : ['text' => $verdict->draft->text, 'draft' => $verdict->draft->written, 'claims' => $verdict->draft->claims];
 }
 
 it('tvrzení ověří scénář zákazníka místnosti, kterou dá volající, ne subjektu tahu', function () {
@@ -165,7 +181,7 @@ it('nález stropu brány začíná slovy volajícího, ne slovy odpovědi', func
     GrantedAreas::install(true, onlyFor: $this->b->customerId);
     FakeModel::swap([ReplyTurns::checkPasses()]);
 
-    $text = checkedTextOf($this->turn, $this->roomB, null, true, $this->appointment, 'Zpráva neodešla');
+    $text = checkedTextOf($this->turn, $this->roomB, null, true, $this->appointment, WatcherMessageChannel::NAME);
 
     expect($text)->toBeInstanceOf(ToolOutcome::class)
         ->and($text->text)->toStartWith('Zpráva neodešla, přepiš ji');
@@ -192,7 +208,7 @@ it('strop brány je nález (#1716): po něm stačí jeden nález kontroly a tah 
     $steps = app(ToolStepJournal::class);
     $steps->recordVerdict($this->turn, 1, 0, $call, new GateVerdict(ExecuteDecision::NAME));
     $steps->recordResult($this->turn, 1, 0, $call, $above, 0);
-    $found = checkedTextOf($this->turn, $this->roomB, checkedTextGranted($this->b->customerId), true, $this->appointment);
+    $found = checkedTextOf($this->turn, $this->roomB, checkedTextGranted($this->b->customerId), true, $this->appointment, reply: 2);
 
     expect($found)->toBeInstanceOf(ToolOutcome::class)
         ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
@@ -207,9 +223,9 @@ function initiatedTextOf(string $companyId, string $room, ?string $channel): mix
     $turn = app(TurnJournal::class)->start($companyId, AssistantMode::Watcher, RoomTurnSubject::NAME, $room, null, null, 'test', CueStart::TRIGGER)
         ?? throw new LogicException('Tah z podnětů nevznikl.');
     $call = new ToolCall('call_write', 'write_customer', json_encode(['text' => 'Poslal jste už ty fotky?'], JSON_THROW_ON_ERROR));
-    $scope = new CheckedTextScope($room, InitiatedMessageCheck::NAME, app(ReplyAttempts::class), true, 'Zpráva neodešla', $channel);
+    $scope = new CheckedTextScope($room, true, $channel);
 
-    return app(CheckedText::class)->of($call, new ToolRun($turn, "turn:{$turn->id}:1:0", Actor::assistant($companyId)), $scope);
+    return checkedTextJudged(WatcherMessageChannel::NAME, $call, new ToolRun($turn, "turn:{$turn->id}:1:0", Actor::assistant($companyId)), $scope);
 }
 
 /** @return list<Prompt> kontrolní volání zahajované zprávy */

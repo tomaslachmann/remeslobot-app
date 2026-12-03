@@ -65,6 +65,10 @@ use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Modes\Watcher\WatcherMode;
 use App\Domain\Assistant\Modes\Watcher\WatcherServiceProvider;
+use App\Domain\Assistant\Outgoing\CustomerReply\CustomerReplyChannel;
+use App\Domain\Assistant\Outgoing\OutgoingChannel;
+use App\Domain\Assistant\Outgoing\OutgoingChannels;
+use App\Domain\Assistant\Outgoing\WatcherMessage\WatcherMessageChannel;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
@@ -151,6 +155,9 @@ final class AssistantServiceProvider extends ServiceProvider
     /** Druhy kontroly pro kontrolní volání ({@see CheckKind}). */
     public const string CHECK_KINDS = 'assistant.check_kinds';
 
+    /** Kanály odchozího textu ({@see OutgoingChannel}, #1737). */
+    public const string OUTGOING_CHANNELS = 'assistant.outgoing_channels';
+
     /** Kroky v deníku za přímé zápisy nástrojů podle jména nástroje ({@see DirectWriteStep}, #1606). */
     public const string DIRECT_WRITE_STEPS = 'assistant.direct_write_steps';
 
@@ -182,6 +189,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([SubjectSource::class, FollowUpSource::class, CueSource::class], self::SOURCES);
         $this->app->tag([MessageStart::class, CueStart::class], self::STARTS);
         $this->app->tag([CustomerReplyCheck::class, SearchAnswerCheck::class, ConversationAnswerCheck::class, DictatedMessageCheck::class, InitiatedMessageCheck::class], self::CHECK_KINDS);
+        $this->app->tag([CustomerReplyChannel::class, WatcherMessageChannel::class], self::OUTGOING_CHANNELS);
         $this->app->tag([BusyTimeStep::class, AbsenceStep::class, CancelEntryStep::class], self::DIRECT_WRITE_STEPS);
         $this->app->tag([ModeAllowlistStep::class, SourceStep::class, ToolInputStep::class, CharsetStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class, SilentCustomerStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
@@ -201,6 +209,7 @@ final class AssistantServiceProvider extends ServiceProvider
 
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class)));
         CheckKinds::bind($this->app, self::CHECK_KINDS);
+        OutgoingChannels::bind($this->app, self::OUTGOING_CHANNELS);
         DirectWriteSteps::bind($this->app, self::DIRECT_WRITE_STEPS);
         TurnSubjects::bind($this->app, self::SUBJECTS);
         TurnSources::bind($this->app, self::SOURCES);

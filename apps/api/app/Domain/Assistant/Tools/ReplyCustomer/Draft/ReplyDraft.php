@@ -4,8 +4,11 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Draft;
 
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
-use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Outgoing\CustomerReply\CustomerReplyChannel;
+use App\Domain\Assistant\Outgoing\Draft;
+use App\Domain\Assistant\Outgoing\Malformed;
+use App\Domain\Assistant\Outgoing\OutgoingChannels;
+use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\Tools\CheckedText\CheckedText;
 use App\Domain\Assistant\Tools\CheckedText\CheckedTextScope;
 use App\Domain\Assistant\Tools\ReplyCustomer\Handoff\ReplyHandoff;
@@ -15,11 +18,12 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
+use Closure;
 
 /**
- * Složení a kontrola odpovědi `reply_customer` (návrh §2.2): pokusy ({@see ReplyAttempts}), místnost, a pak
- * sdílené jádro textu po kontrole ({@see CheckedText}: tvrzení ověřená scénářem, strop verdiktu z brány,
- * kontrakt zástupných míst a kontrolní volání). Jediná cesta pro
+ * Složení a kontrola odpovědi `reply_customer` (návrh §2.2): místnost, návrh sdíleným jádrem textu zákazníkovi
+ * ({@see CheckedText}: tvrzení ověřená scénářem, strop verdiktu z brány, kontrakt zástupných míst) a verdikt švem
+ * odchozího textu ({@see OutgoingText}, kanál {@see CustomerReplyChannel}: kontrola, pokusy, obnova). Jediná cesta pro
  * odpověď, která odejde hned, i pro odpověď na kartu schválení (#630): řemeslník schvaluje text, který
  * prošel stejnou kontrolou. Nic neposílá; předání vedle odpovědi a víc předání v jedné odpovědi řeší
  * s {@see ReplyHandoff} ({@see compose()}). Vrátí hotovou odpověď, nebo výsledek pro model.
@@ -31,8 +35,6 @@ use App\Support\Tenancy\CompanyContext;
 final readonly class ReplyDraft
 {
     public function __construct(
-        private TurnJournal $journal,
-        private ReplyAttempts $attempts,
         private CheckedText $text,
         private ReplyHandoff $handoff,
         private CustomerOutbox $outbox,
@@ -48,8 +50,9 @@ final readonly class ReplyDraft
     public function compose(ToolCall $call, ToolRun $run, bool $sends): array|ToolOutcome
     {
         $topics = $this->handoff->topics($call, $run->turn);
-        $reply = (count($topics) > 1 ? $this->attempts->malformed($run->turn, ReplyCustomerTool::ONE_HANDOFF) : null)
-            ?? $this->refusal($run->turn, $sends) ?? $this->notSent($run) ?? $this->checked($call, $run, $sends);
+        $reply = count($topics) > 1
+            ? $this->judged($run, new Malformed(ReplyCustomerTool::ONE_HANDOFF))
+            : ($this->refusal($run->turn, $sends) ?? $this->judged($run, fn () => $this->text->of($call, $run, new CheckedTextScope($run->turn->subjectId, $sends))));
 
         if (count($topics) === 1) {
             $this->handoff->alongside($call, $run, $reply, $topics[0]);
@@ -69,16 +72,6 @@ final readonly class ReplyDraft
     }
 
     /**
-     * Obnovený tah: volání výsledek už má a zpráva pod jeho klíčem není, takže neodešlo. Text, který
-     * kontrola nebo odchozí zprávy zamítly, se znovu neověřuje ani neposílá; kolik pokusů zbývá, řekne
-     * {@see ReplyAttempts::replayed()}. Zákazník má i tak nejvýš jednu zprávu.
-     */
-    private function notSent(ToolRun $run): ?ToolOutcome
-    {
-        return $this->journal->steps($run->turn)->hasResultUnder($run->idempotencyKey) ? $this->attempts->replayed($run->turn) : null;
-    }
-
-    /**
      * Smí text modelu do místnosti: má člověka, a když odpověď odejde hned, není v režimu „mluvím jen já“
      * (invariant §1.3). Tam ji brána pošle na kartu (`SilentCustomerStep`); kdyby se režim zapnul mezi bránou
      * a nástrojem, odpověď neodejde a nezaplatí kontrolu. Místnost bez člověka v režimu není: text do ní smí,
@@ -92,13 +85,15 @@ final readonly class ReplyDraft
     }
 
     /**
-     * Text po kontrole sdíleným jádrem ({@see CheckedText}): do místnosti subjektu tahu, kontrolou odpovědi
-     * zákazníkovi a s pokusy odpovědi.
+     * Verdikt švu nad formální chybou, nebo nad návrhem, který se složí, jen když volání má pokus a není přehrávané.
      *
+     * @param  Malformed|Closure(): (Draft|Malformed|ToolOutcome)  $draft
      * @return array{text: string, draft: string, claims: list<array<string, mixed>>}|ToolOutcome
      */
-    private function checked(ToolCall $call, ToolRun $run, bool $sends): array|ToolOutcome
+    private function judged(ToolRun $run, Malformed|Closure $draft): array|ToolOutcome
     {
-        return $this->text->of($call, $run, new CheckedTextScope($run->turn->subjectId, CustomerReplyCheck::NAME, $this->attempts, $sends, ReplyCustomerTool::UNSENT));
+        $verdict = app(OutgoingText::class)->judge(app(OutgoingChannels::class)->get(CustomerReplyChannel::NAME), $run, $draft);
+
+        return $verdict->draft === null ? $verdict->outcome() : ['text' => $verdict->draft->text, 'draft' => $verdict->draft->written, 'claims' => $verdict->draft->claims];
     }
 }

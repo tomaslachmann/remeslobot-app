@@ -9,12 +9,13 @@ use Illuminate\Support\Facades\DB;
  * `(provider, provider_message_id)`. Zopakovaný webhook tak po změně přidělení čísla nedojde do druhé
  * firmy. Bez osobních údajů (žádné číslo, adresa ani text) a mimo RLS: aplikace tabulku nevidí, zná ji
  * jen úzká funkce `inbound_delivery_company`. Společná pro kanály, e-mail ji použije taky (#242).
+ * Retence `vonage.inbound_delivery_retention_hours` (ADR 0040), řádky zanikají i s firmou.
  */
 return new class extends Migration
 {
     public function up(): void
     {
-        Roles::assertMigratable(DB::connection(), 'inbound_deliveries', [Roles::APP]);
+        Roles::assertMigratable(DB::connection(), 'inbound_deliveries', [Roles::APP, Roles::RETENTION]);
         $app = DB::getQueryGrammar()->wrap(Roles::APP);
 
         DB::statement(<<<'SQL'
@@ -29,6 +30,8 @@ return new class extends Migration
         DB::statement('create index inbound_deliveries_company_id_index on public.inbound_deliveries (company_id)');
         // Výchozí práva by tabulku aplikaci otevřela; pod RLS není, proto nesmí ani číst.
         DB::statement("revoke all on public.inbound_deliveries from {$app}");
+        // Řádky po retenci maže `model:prune` pod retenční rolí (ADR 0040).
+        DB::statement('grant select, delete on public.inbound_deliveries to '.DB::getQueryGrammar()->wrap(Roles::RETENTION));
 
         // Firma, které zpráva poskytovatele patří. První doručení s firmou ji zapíše, každé další
         // dostane tu zapsanou; bez zápisu a bez kandidáta vrátí `null`.

@@ -9,7 +9,9 @@ use App\Domain\Rooms\IncomingMessage;
  * Příchozí SMS z webhooku Vonage Messages API (`channel=sms`, ověřeno v #17 11. 11. 2026): pole `from`,
  * `to`, `text` a `message_uuid`. Čísla posílá Vonage jako číslice bez `+`. Dlouhou SMS z více částí
  * doručí Vonage jedním webhookem se spojeným textem (`sms.num_messages`, dokumentace Messages API),
- * nic se tu neskládá.
+ * nic se tu neskládá. Text posílá Messages API v UTF-8 (pole `text`: „The UTF-8 encoded text of the
+ * inbound message“, https://developer.vonage.com/en/api/messages); neplatné UTF-8 by skupina `api`
+ * odmítla 422 (`RequireValidUtf8`, #920) a Vonage by webhook opakoval.
  */
 final readonly class VonageInboundSms
 {

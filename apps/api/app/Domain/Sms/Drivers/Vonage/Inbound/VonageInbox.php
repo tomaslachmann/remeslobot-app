@@ -3,7 +3,7 @@
 namespace App\Domain\Sms\Drivers\Vonage\Inbound;
 
 use App\Domain\Company\Numbers\AssistantNumbers;
-use App\Domain\Rooms\Deliveries\InboundDeliveries;
+use App\Domain\Rooms\Deliveries\InboundDelivery;
 use App\Domain\Rooms\Inbox;
 use Illuminate\Support\Facades\Log;
 
@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Log;
  * parťáka, na které SMS přišla, a předá ji `Inbox`. Dál je všechno společné s výlohou: párování
  * odesílatele, místnost, tah v režimu `customer`, odpověď a stropy.
  *
- * Firmu určí evidence doručení ({@see InboundDeliveries}): opakovaný webhook jde do firmy, která
+ * Firmu určí evidence doručení ({@see InboundDelivery}): opakovaný webhook jde do firmy, která
  * zprávu dostala poprvé, i když se číslo mezitím přidělilo jinam. Druhou zprávu pak zastaví unikát
  * `(company_id, provider, provider_message_id)` v `Inbox` (ADR 0038). Do logu nejdou čísla ani text.
  */
@@ -20,7 +20,6 @@ final readonly class VonageInbox
 {
     public function __construct(
         private AssistantNumbers $numbers,
-        private InboundDeliveries $deliveries,
         private Inbox $inbox,
     ) {}
 
@@ -48,9 +47,10 @@ final readonly class VonageInbox
             return true;
         }
 
-        $companyId = $this->deliveries->companyFor(VonageInboundSms::PROVIDER, $sms->messageUuid, $this->numbers->companyFor($sms->to));
+        $companyId = InboundDelivery::companyFor(VonageInboundSms::PROVIDER, $sms->messageUuid, $this->numbers->companyFor($sms->to));
         if ($companyId === null) {
-            Log::warning('Příchozí SMS na číslo, které nepatří žádné firmě; Vonage ji zopakuje.');
+            // Stopa pro dohledání: ID zprávy u Vonage a naše číslo, nic ze zprávy ani od odesílatele.
+            Log::warning('Příchozí SMS na číslo, které nepatří žádné firmě; Vonage ji zopakuje.', ['message_uuid' => $sms->messageUuid, 'to' => $sms->to]);
 
             return false;
         }

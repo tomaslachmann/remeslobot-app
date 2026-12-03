@@ -3,10 +3,12 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Rooms\Deliveries\InboundDelivery;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -75,4 +77,26 @@ it('evidence doručení má jen poskytovatele, ID zprávy a firmu, žádné osob
         ->and($rows)->toHaveCount(1)
         ->and($rows[0])->toMatchArray(['provider' => 'vonage', 'provider_message_id' => $uuid, 'company_id' => $this->company->id])
         ->and($rows)->toContainNoPersonalData(['+420777123456', '+420228880000', 'Jan Novák', 'Jsem Jan Novák, kape mi baterie.']);
+});
+
+it('evidenci doručení po retenci smaže hodinový úklid pod retenční rolí, novější řádek zůstane', function () {
+    $old = (string) Str::uuid();
+    $fresh = (string) Str::uuid();
+    foreach ([$old, $fresh] as $uuid) {
+        VonageWebhooks::post($this, VonageWebhooks::inboundSms('420777123456', '420228880000', 'Kape mi baterie.', $uuid), $this->secret)->assertNoContent();
+    }
+    $owner = DB::connection(Connections::OWNER);
+    $owner->update("update inbound_deliveries set created_at = now() - make_interval(hours => ?) - interval '1 minute' where provider_message_id = ?", [config('vonage.inbound_delivery_retention_hours'), $old]);
+
+    $this->artisan('model:prune', ['--model' => [InboundDelivery::class]])->assertSuccessful();
+
+    expect($owner->table('inbound_deliveries')->pluck('provider_message_id')->all())->toBe([$fresh]);
+});
+
+it('úklid evidence doručení běží každou hodinu', function () {
+    $events = collect(app(Schedule::class)->events())
+        ->filter(fn ($event) => str_contains((string) $event->command, 'InboundDelivery'));
+
+    expect($events)->toHaveCount(1)
+        ->and($events->first()->expression)->toBe('35 * * * *');
 });

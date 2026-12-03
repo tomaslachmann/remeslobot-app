@@ -1,7 +1,7 @@
 <?php
 
 use App\Domain\Company\Company;
-use App\Domain\Rooms\Deliveries\InboundDeliveries;
+use App\Domain\Rooms\Deliveries\InboundDelivery;
 use App\Http\RateLimits;
 use App\Support\Network\ClientAddress;
 use App\Support\Tenancy\CompanyContext;
@@ -118,8 +118,11 @@ it('SMS na číslo, které není číslem parťáka, vrátí 5xx a nic se nezap�
     $response->assertStatus(503);
     ApiContract::matches($response, 'POST', '/webhooks/vonage/messages/inbound');
     expect(vonageInboundWrites($this->company))->toBe($before)
-        ->and(app(InboundDeliveries::class)->companyFor('vonage', $uuid, null))->toBeNull()
-        ->and(vonageWarnings($this))->toBe(['Příchozí SMS na číslo, které nepatří žádné firmě; Vonage ji zopakuje.']);
+        ->and(InboundDelivery::companyFor('vonage', $uuid, null))->toBeNull()
+        ->and(vonageWarnings($this))->toBe(['Příchozí SMS na číslo, které nepatří žádné firmě; Vonage ji zopakuje.'])
+        // Stopa pro dohledání: ID zprávy a naše číslo, nic ze zprávy ani od odesílatele.
+        ->and(collect($this->logged)->firstWhere('level', 'warning')->context)->toBe(['message_uuid' => $uuid, 'to' => '420228889999'])
+        ->and(array_map(fn (MessageLogged $m) => [$m->message, $m->context], $this->logged))->toContainNoPersonalData([VONAGE_CUSTOMER_NUMBER, 'Dobrý den, kape mi baterie.']);
 });
 
 it('neplatný podpis vrátí 401 a nic se nezapíše', function (?string $secret) {
@@ -131,7 +134,7 @@ it('neplatný podpis vrátí 401 a nic se nezapíše', function (?string $secret
     $response->assertUnauthorized();
     ApiContract::matches($response, 'POST', '/webhooks/vonage/messages/inbound');
     expect(vonageInboundWrites($this->company))->toBe($before)
-        ->and(app(InboundDeliveries::class)->companyFor('vonage', $uuid, null))->toBeNull();
+        ->and(InboundDelivery::companyFor('vonage', $uuid, null))->toBeNull();
 })->with([
     'cizí tajemství' => [bin2hex(random_bytes(32))],
     'bez podpisu' => [null],

@@ -23,4 +23,9 @@ return [
         'number' => env('VONAGE_ASSISTANT_NUMBER'),
         'company_id' => env('VONAGE_ASSISTANT_NUMBER_COMPANY_ID'),
     ],
+
+    // Jak dlouho drží evidence doručení řádek (ADR 0040, #241): Vonage opakuje webhook 24 hodin,
+    // zbytek je rezerva (moje rozhodnutí). Starší řádky maže `model:prune` každou hodinu.
+    // TODO(#242): e-mail použije tutéž evidenci; až bude mít jiné okno opakování, retence se sjednotí.
+    'inbound_delivery_retention_hours' => (int) env('VONAGE_INBOUND_DELIVERY_RETENTION_HOURS', 72),
 ];

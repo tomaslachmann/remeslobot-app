@@ -21,6 +21,7 @@ use App\Domain\Rooms\Channels\Storefront\StorefrontChannel;
 use App\Domain\Rooms\Channels\Storefront\StorefrontTransport;
 use App\Domain\Rooms\Channels\Transport;
 use App\Domain\Rooms\Channels\Transports;
+use App\Domain\Rooms\Deliveries\InboundDelivery;
 use App\Domain\Rooms\Events\MessageReceived;
 use App\Domain\Rooms\Events\RoomAssigned;
 use App\Domain\Rooms\Events\RoomUnassigned;
@@ -69,6 +70,7 @@ use App\Domain\Rooms\Screening\SenderScreen;
 use App\Domain\Rooms\Screening\SenderScreens;
 use App\Domain\Rooms\Screening\TeamMember\TeamMemberScreen;
 use App\Domain\Rules\Kinds\NeverInitiate\MessageAreas;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
@@ -155,6 +157,11 @@ final class RoomsServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            // Evidence doručení po retenci (ADR 0040, #241): řádek zmizí nejvýš hodinu po konci retence.
+            $schedule->command('model:prune', ['--model' => [InboundDelivery::class]])->hourlyAt(35);
+        });
+
         if ($this->app->runningInConsole()) {
             $this->commands([DispatchCommand::class]);
         }

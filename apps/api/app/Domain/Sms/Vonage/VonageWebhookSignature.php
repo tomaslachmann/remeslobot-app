@@ -20,8 +20,8 @@ use ValueError;
  * je SHA-256 těla požadavku a `iat` je v okně níže. Bez tajemství neprojde nic.
  * Odmítnutí jde do logu jen kódem důvodu ({@see SignatureRejection}), ven je obecné 401.
  *
- * Opakované přehrání téhož webhooku v okně (`jti` se nekontroluje) zastaví až příjemce:
- * TODO(#241): unikát (`provider`, `provider_message_id`) v `Inbox`.
+ * Opakované přehrání téhož webhooku v okně (`jti` se nekontroluje) zastaví až příjemce: příchozí SMS
+ * unikát (`provider`, `provider_message_id`) v `Inbox` (#241).
  * TODO(#1034): doručenky idempotentní a monotónní (starší stav nepřepíše novější).
  */
 final class VonageWebhookSignature

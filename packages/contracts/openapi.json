@@ -4403,6 +4403,60 @@
                 },
                 "security": []
             }
+        },
+        "/webhooks/vonage/messages/inbound": {
+            "post": {
+                "operationId": "webhooks.vonage.messages.inbound",
+                "description": "Vol\u00e1 jen Vonage s podepsan\u00fdm webhookem, ne mobil. P\u0159ijatou, opakovanou i ignorovanou zpr\u00e1vu potvrd\u00ed 204;\nna jinou odpov\u011b\u010f Vonage pos\u00edl\u00e1 znovu. SMS na \u010d\u00edslo, kter\u00e9 nepat\u0159\u00ed \u017e\u00e1dn\u00e9 firm\u011b, vr\u00e1t\u00ed 503, a\u0165 ji Vonage zopakuje.",
+                "summary": "P\u0159\u00edchoz\u00ed zpr\u00e1va z Vonage Messages API",
+                "tags": [
+                    "VonageInboundMessage"
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "503": {
+                        "description": "An error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview.",
+                                            "examples": [
+                                                ""
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    }
+                },
+                "security": []
+            }
         }
     },
     "components": {

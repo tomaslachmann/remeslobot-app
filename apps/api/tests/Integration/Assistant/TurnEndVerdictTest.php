@@ -123,7 +123,7 @@ function turnEndVerdict(AssistantTurn $turn, int $returned): string|TurnFinish
     $channel = turnEndChannel($returned);
     $draft = new Draft('Dluží ti 9 000 Kč.', 'Dluží ti 9 000 Kč.');
 
-    return TurnEndVerdict::of(app(OutgoingText::class)->judge($channel, $end, fn () => $draft), $channel, $end, $draft);
+    return TurnEndVerdict::of(app(OutgoingText::class)->judge($channel, $end, fn () => $draft));
 }
 
 it('kontrola nic nenajde: režim dostane text návrhu', function () {

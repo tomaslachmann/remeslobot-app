@@ -9,6 +9,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
@@ -94,6 +95,7 @@ final class RecordTools
 
     /**
      * Výsledky nástrojů tahu, jak je model dostal, v pořadí volání a bez poznámky o zbývajících voláních.
+     * Volání kontrol (diktát, odpověď řemeslníkovi) se nepočítají: jejich prompt výsledek nástroje nenese.
      *
      * @return list<array{text: string, error: bool}>
      */
@@ -104,7 +106,7 @@ final class RecordTools
             $cut = strpos($result->content, "\n\nV tomto tahu");
 
             return ['text' => $cut === false ? $result->content : substr($result->content, 0, $cut), 'error' => $result->isError];
-        }, array_slice(array_values(array_filter($model->prompts(), fn (Prompt $prompt): bool => $prompt->purpose !== DictatedMessageCheck::NAME)), 1));
+        }, array_slice(array_values(array_filter($model->prompts(), fn (Prompt $prompt): bool => ! in_array($prompt->purpose, [DictatedMessageCheck::NAME, ConversationAnswerCheck::NAME], true))), 1));
     }
 
     /**

@@ -528,6 +528,10 @@ _Avoid_: profil, vizitka, mini-web, poptávkový formulář
 Cesta, kudy zpráva přišla nebo odešla: výloha, SMS, e-mail, telefon, sdílení (řemeslník do místnosti vloží, co mu zákazník poslal jinudy), nebo portál (dotaz „Mám dotaz“ ze stránky z osobního odkazu; do portálu se neodpovídá, odpověď jde kanálem, kterým autor naposledy psal jinudy, jinak SMS).
 _Kód_: Channel
 
+**Číslo parťáka**:
+Telefonní číslo, na které zákazník volá a píše SMS a ze kterého parťák SMS posílá. Patří jedné firmě; jedno číslo slouží hlasu i SMS.
+_Kód_: AssistantNumber, AssistantNumbers
+
 **Původ zprávy**:
 Kdo odchozí zprávu zákazníkovi zahájil: parťák sám (Hlídač, urgence), řemeslník pokynem, jde o odpověď zákazníkovi, který psal nebo volal první, nebo o šablonu, kterou tah posílá místo odpovědi (šablona předání, „ověřím to a ozvu se“ u karty schválení). Tiché hodiny a strop zpráv drží jen zprávy zahájené parťákem. Šablona místo odpovědi odejde jako odpověď, ale odpovědí není: zákazník pořád čeká, takže jeho zprávu po přiřazení místnosti nekryje; původ určí modul šablony. Zprávy zákazníka kryje jen odpověď a zpráva na pokyn řemeslníka. U návrhu ke schválení se určí při jeho vzniku a schválení ho nezmění.
 _Kód_: InitiatedBy (`assistant`, `tradesman`, `reply`, `handoff`, `reply_pending`), MessageOrigin

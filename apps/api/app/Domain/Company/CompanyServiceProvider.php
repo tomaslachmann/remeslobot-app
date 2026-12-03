@@ -15,6 +15,8 @@ use App\Domain\Company\Events\PhoneRegionChanged;
 use App\Domain\Company\Events\ReducedModeSwitched;
 use App\Domain\Company\Events\TradeAndRegionChanged;
 use App\Domain\Company\Members\CompanyActiveMembers;
+use App\Domain\Company\Numbers\AssistantNumbers;
+use App\Domain\Company\Numbers\Configured\ConfiguredAssistantNumbers;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\CompanyAssistantPersonas;
 use App\Domain\Company\Phone\CompanyPhoneRegion;
@@ -41,6 +43,7 @@ final class CompanyServiceProvider extends ServiceProvider
         $this->app->bind(PhoneRegion::class, CompanyPhoneRegion::class);
         $this->app->bind(AssistantPersonas::class, CompanyAssistantPersonas::class);
         $this->app->bind(ActiveMembers::class, CompanyActiveMembers::class);
+        $this->app->bind(AssistantNumbers::class, ConfiguredAssistantNumbers::class);
 
         $this->app->tag([TrialEndReason::class, HardCapReason::class, PaymentFailedReason::class], self::REDUCED_MODE_REASONS);
         ReducedModeReasons::bind($this->app, self::REDUCED_MODE_REASONS);

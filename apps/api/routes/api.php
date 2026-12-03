@@ -160,3 +160,8 @@ Route::middleware('company.without_transaction')->group(function () {
     Route::post('/companies/{company}/dictations/{dictation}/answers', [DictationController::class, 'answer'])->whereUuid(['company', 'dictation'])
         ->middleware('idempotent')->name('companies.dictations.answers');
 });
+
+// Webhooky Vonage (#1033): každý projde jen s platným podpisem Vonage, jinak 401 bez zápisu.
+Route::prefix('webhooks/vonage')->middleware('vonage.signed')->group(function () {
+    // TODO(#241): příchozí SMS `POST messages/inbound`. TODO(#1034): doručenky.
+});

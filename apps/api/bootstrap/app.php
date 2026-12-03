@@ -8,6 +8,7 @@ use App\Http\Middleware\Input\RequireValidUtf8;
 use App\Http\Middleware\RequireIdempotencyKey;
 use App\Http\Middleware\StartStorefrontSession;
 use App\Http\Middleware\TrackHttpRequest;
+use App\Http\Middleware\Webhooks\VerifyVonageSignature;
 use App\Http\Requests\Rooms\WriteRoomMessageRequest;
 use App\Http\Responses\GenericErrorMessages;
 use App\Http\Responses\IdempotencyKeyReused;
@@ -41,6 +42,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'company' => ActForCompany::class,
             'company.without_transaction' => ActForCompanyWithoutTransaction::class,
             'idempotent' => RequireIdempotencyKey::class,
+            // `vonage.signed` pustí webhook Vonage jen s platným podpisem (#1033).
+            'vonage.signed' => VerifyVonageSignature::class,
         ]);
         // Text, který řemeslník píše zákazníkovi sám, odejde beze změny, ani o mezeru jinak (#180).
         $middleware->trimStrings(except: [WriteRoomMessageRequest::verbatim(...)]);

@@ -11,12 +11,12 @@ use App\Domain\Assistant\Tools\AnswerSchemaTool;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use RuntimeException;
+use Illuminate\Database\LostConnectionException;
 
 /**
  * Nástroj na odpověď registrovaný jen v testu vynucené odpovědi (#1068): strict schéma s jedním textem,
  * zapamatuje si klíč a text každého spuštění. `$fails` = vrátí chybu (kontrola v nástroji neprošla),
- * `$crashes` nechá tolik dalších spuštění spadnout jako pád workeru, `$endsTurn` tah ukončí.
+ * `$crashes` nechá tolik dalších spuštění spadnout jako pád workeru (výjimka infrastruktury, #1713), `$endsTurn` tah ukončí.
  */
 final class AnswerNoteTool implements AnswerSchemaTool, Free
 {
@@ -77,7 +77,7 @@ final class AnswerNoteTool implements AnswerSchemaTool, Free
         if (self::$crashes > 0) {
             self::$crashes--;
 
-            throw new RuntimeException('Worker spadl uprostřed odpovědi.');
+            throw new LostConnectionException('Worker spadl uprostřed odpovědi.');
         }
 
         return self::$fails ? ToolOutcome::error('Odpověď neprošla kontrolou.') : new ToolOutcome('Odesláno.', endsTurn: self::$endsTurn);

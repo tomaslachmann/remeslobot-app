@@ -242,6 +242,27 @@ it('obnovený tah přehrává volání, které výsledek už má: návrh se nesk
         ->and($model->prompts())->toBe([]);
 });
 
+it('obnovený tah přehrává formální chybu známou předem: nepočítá se znovu, Bára má další pokus', function () {
+    $call = new ToolCall('call_reply', 'reply_customer', json_encode(['text' => 'Přijedeme.'], JSON_THROW_ON_ERROR));
+    $steps = app(ToolStepJournal::class);
+    $steps->recordVerdict($this->turn, 1, 0, $call, new GateVerdict(ExecuteDecision::NAME));
+    $steps->recordResult($this->turn, 1, 0, $call, ToolOutcome::error('Oprav to.')->failedAs(AttemptFailure::Formal), 0);
+
+    // Počítadlo už to volání má: druhá formální chyba z tří; započítat ho znovu by pokusy vyčerpalo.
+    $outcome = outgoingJudge($this->run, outgoingChannel(['formal' => 2]), new Malformed('Oprav to.', 'Nesedí to.'))->outcome();
+
+    expect($outcome->text)->toBe('Zpráva neodešla'.OutgoingText::REWRITE)
+        ->and($outcome->endsTurn)->toBeFalse()
+        ->and($outcome->failure)->toBeNull();
+});
+
+it('posledním nálezem stropu brány pokusy došly: záloha kanálu nejde, text má nedoplněná zástupná místa', function () {
+    $verdict = outgoingJudge($this->run, outgoingChannel(['finding' => 1]), fn () => outgoingDraft(aboveGate: true));
+
+    expect($verdict->outcome()->text)->toBe('Pokusy došly. Zpráva neodešla.')
+        ->and($verdict->fallback)->toBeNull();
+});
+
 it('odmítnutí cesty projde beze změny a do pokusů se nepočítá', function () {
     $refusal = ToolOutcome::error('Tady není zákazník.');
 

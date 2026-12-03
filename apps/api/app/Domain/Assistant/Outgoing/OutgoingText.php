@@ -34,8 +34,9 @@ final readonly class OutgoingText
 
     /**
      * Verdikt nad návrhem volání `$run`. Formální chybu, kterou cesta zná předem, dá volající rovnou ({@see Malformed});
-     * jinak návrh skládá až `$draft`, když pokusy nedošly a volání není přehrávané obnoveným tahem: takové volání
-     * výsledek už má a neodešlo, znovu se neověřuje ani neposílá ({@see OutgoingChannel::replayed()}). `$draft` smí vrátit i výsledek cesty, který se
+     * jinak návrh skládá až `$draft`. Obojí jen tehdy, když pokusy nedošly a volání není přehrávané obnoveným tahem:
+     * takové volání výsledek už má, mezi neúspěchy je započítané a neodešlo, znovu se neověřuje, nepočítá ani neposílá
+     * ({@see OutgoingChannel::replayed()}). `$draft` smí vrátit i výsledek cesty, který se
      * do pokusů nepočítá (pojistka, chybějící místnost).
      *
      * @param  Malformed|Closure(): (Draft|Malformed|ToolOutcome)  $draft
@@ -43,16 +44,13 @@ final readonly class OutgoingText
     public function judge(OutgoingChannel $channel, ToolRun $run, Malformed|Closure $draft): Verdict
     {
         $turn = $run->turn;
-        if ($draft instanceof Malformed) {
-            return $this->failed($channel, $turn, AttemptFailure::Formal, $draft->retry, $draft->reason);
-        }
         if ($this->spent($channel, $turn)) {
             return Verdict::spent($this->ending($channel->limits(), $channel->limits()->spent), null);
         }
         if ($this->journal->steps($turn)->hasResultUnder($run->idempotencyKey)) {
             return Verdict::fail(ToolOutcome::error($channel->replayed()));
         }
-        $composed = $draft();
+        $composed = $draft instanceof Malformed ? $draft : $draft();
         if ($composed instanceof ToolOutcome) {
             return Verdict::fail($composed);
         }
@@ -69,7 +67,8 @@ final readonly class OutgoingText
     private function checked(OutgoingChannel $channel, AssistantTurn $turn, Draft $draft): Verdict
     {
         if ($draft->aboveGate) {
-            return $this->failed($channel, $turn, AttemptFailure::Finding, self::rewrite($channel->unsent()), "{$channel->unsent()}.", $draft);
+            // Bez návrhu: text nad stropem brány má zástupná místa nedoplněná a do zálohy kanálu nesmí.
+            return $this->failed($channel, $turn, AttemptFailure::Finding, self::rewrite($channel->unsent()), "{$channel->unsent()}.");
         }
         $findings = $channel->checks($turn, $draft) ? $this->check->findings($turn->companyId, $channel->checkKind(), $channel->evidence($turn, $draft)) : [];
         if ($findings === []) {

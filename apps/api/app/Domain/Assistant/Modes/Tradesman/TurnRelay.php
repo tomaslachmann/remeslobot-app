@@ -10,13 +10,17 @@ use App\Domain\Ai\Stream\TextDelta;
 use App\Domain\Ai\Stream\ToolCallStart;
 use App\Domain\Conversation\Stream\ConversationStream;
 use App\Domain\Conversation\Stream\StreamMessage;
+use App\Domain\Conversation\Stream\TextRetracted;
 
 /**
  * Stream volání modelu do aplikace řemeslníka během tahu (návrh §1.7, #705). Přemýšlení a odpověď
  * se nesmí plést a co je co, rozhoduje jen to, jestli volání skončilo voláním nástroje; dopředu to
  * nikdo neví. Relé proto text volání drží a rozhodne až při jeho konci: `done` s důvodem volání
  * nástroje ho pošle jako přemýšlení (`thinking_delta`), jiné `done` jako odpověď (`text_delta`).
- * Při `error` se text zahodí, nedomyšlenou větu aplikace neuvidí. Volání nástrojů aplikace nevidí,
+ * Při `error` se text zahodí, nedomyšlenou větu aplikace neuvidí; stejně tak text volání, které neskončilo
+ * řádně (`max_tokens` a další: odpověď je useknutá nebo odmítnutá, #1727), jen `done` jde dál. Odpověď, kterou
+ * jádro po řádném konci vrátí modelu (výtka, nález kontroly), už odtekla; to jádro oznámí {@see TextRetracted}
+ * a relé ji pošle aplikaci, aby text stáhla. Volání nástrojů aplikace nevidí,
  * jejich výsledek přijde jako záznam rozhovoru.
  *
  * Tah, který sečetl peníze (`$withheld`, #923), text volání nepošle vůbec, ani jako přemýšlení: odpověď
@@ -58,6 +62,15 @@ final class TurnRelay
             $this->withheld = true;
         }
 
+        if ($event instanceof TextRetracted) {
+            // Zadržený tah text proudem nepustil, nemá co stahovat.
+            if (! $this->withheld) {
+                $this->publish(StreamMessage::turnEvent($this->turnId, $event));
+            }
+
+            return;
+        }
+
         if ($event instanceof Done) {
             $this->release($event->stopReason);
         }
@@ -70,7 +83,11 @@ final class TurnRelay
     /** Pošle držený text podle toho, jak volání skončilo. */
     private function release(StopReason $stopReason): void
     {
-        $message = $stopReason === StopReason::ToolCall ? $this->thinking() : $this->answer();
+        $message = match ($stopReason) {
+            StopReason::ToolCall => $this->thinking(),
+            StopReason::EndTurn => $this->answer(),
+            default => null,
+        };
 
         if ($message !== null && ! $this->withheld) {
             $this->publish($message);

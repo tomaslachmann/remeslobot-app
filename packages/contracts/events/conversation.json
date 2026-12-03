@@ -10,7 +10,7 @@
   ],
   "$defs": {
     "turn_event": {
-      "description": "Průběh odpovědi parťáka v tahu turn_id: přemýšlení (thinking_delta), text odpovědi (text_delta), konec volání modelu (done) nebo selhání (error); text_delta, done a error jsou ze slovníku událostí modelu. Text jednoho volání modelu relé drží a pošle ho celý až při konci volání: před done se stop_reason tool_call jako thinking_delta, před jiným done jako text_delta; při error se držený text zahodí a přijde jen error. Tah bez nástroje thinking_delta nepošle. Text odpovědi platí, dokud nepřijde error; celá odpověď pak přijde jako záznam rozhovoru (entry_added) se stejným turn_id a text tahu nahradí, s přemýšlením v poli thinking záznamu. Stream je jen náhled: když gateway zprávu nepřevezme nebo ji převezme pozdě, stream může skončit bez textu i bez done; konec tahu pak aplikace pozná podle záznamů se stejným turn_id.",
+      "description": "Průběh odpovědi parťáka v tahu turn_id: přemýšlení (thinking_delta), text odpovědi (text_delta), konec volání modelu (done) nebo selhání (error); text_delta, done a error jsou ze slovníku událostí modelu; text_retracted stahuje text odpovědi (viz níže). Text jednoho volání modelu relé drží a pošle ho celý až při konci volání: před done se stop_reason tool_call jako thinking_delta, před jiným done jako text_delta; při error se držený text zahodí a přijde jen error; stejně se zahodí text volání, které neskončilo řádně (stop_reason jiný než end_turn a tool_call, třeba max_tokens), a přijde jen done. Tah bez nástroje thinking_delta nepošle. Text odpovědi platí, dokud nepřijde error nebo text_retracted; celá odpověď pak přijde jako záznam rozhovoru (entry_added) se stejným turn_id a text tahu nahradí, s přemýšlením v poli thinking záznamu. Stream je jen náhled: když gateway zprávu nepřevezme nebo ji převezme pozdě, stream může skončit bez textu i bez done; konec tahu pak aplikace pozná podle záznamů se stejným turn_id.",
       "type": "object",
       "properties": {
         "type": { "const": "turn_event" },
@@ -20,7 +20,8 @@
             { "$ref": "#/$defs/thinking_delta" },
             { "$ref": "https://contract.remeslobot/events/model.json#/$defs/text_delta" },
             { "$ref": "https://contract.remeslobot/events/model.json#/$defs/done" },
-            { "$ref": "https://contract.remeslobot/events/model.json#/$defs/error" }
+            { "$ref": "https://contract.remeslobot/events/model.json#/$defs/error" },
+            { "$ref": "#/$defs/text_retracted" }
           ]
         }
       },
@@ -35,6 +36,15 @@
         "text": { "type": "string" }
       },
       "required": ["type", "text"],
+      "additionalProperties": false
+    },
+    "text_retracted": {
+      "description": "Jádro vrátilo modelu odpověď, jejíž text už přišel jako text_delta (výtka za jiné písmo než latinku, nález kontroly částek, #1727): aplikace smaže veškerý text tahu, který ukazovala jako odpověď (rozepsaný i uzavřený koncem volání). Po ní může přijít další text_delta a done téhož tahu s opravenou odpovědí; nevrácená odpověď přijde jako záznam rozhovoru (entry_added). Starší aplikace druh nezná a přeskočí ho, takže vidí text jako dosud, než ho nahradí záznam. Nenese nic než druh. Tah, který sečetl peníze, text proudem nepouští a nic neruší.",
+      "type": "object",
+      "properties": {
+        "type": { "const": "text_retracted" }
+      },
+      "required": ["type"],
       "additionalProperties": false
     },
     "entry_added": {

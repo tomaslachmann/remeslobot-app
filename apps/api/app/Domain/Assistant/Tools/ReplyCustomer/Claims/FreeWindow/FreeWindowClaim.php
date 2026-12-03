@@ -20,8 +20,8 @@ use Carbon\CarbonImmutable;
 /**
  * Tvrzení `free_window` (#711): Bára zákazníkovi řekne okno z `list_free_slots` celé („ve středu
  * 18. listopadu od 8:00 do 16:00“), nebo časy v něm („ve středu 18. listopadu v 8:00, v 10:00 nebo
- * ve 13:00“, #812). Den a hodiny do věty doplní kód, v pásmu firmy. Ověří se každý čas zvlášť a každý
- * se zvlášť zapíše jako nabídka; když jeden neplatí, neodejde nic.
+ * ve 13:00“, #812). Den a hodiny do věty doplní kód, v pásmu firmy. Ověří se každý čas zvlášť;
+ * když jeden neplatí, neodejde nic.
  *
  * Oporu dá jen okno z výsledku `list_free_slots` téhle firmy a tohoto řemeslníka ({@see FreeWindow}), které je
  * v kalendáři pořád volné a jde ho ještě podržet: stejná otázka jako u času, který Bára už nabídla

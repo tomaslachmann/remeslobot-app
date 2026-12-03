@@ -121,7 +121,7 @@ final readonly class ReplyClaims implements ApprovedClaims
     }
 
     /** Scénář schválení pro kanál zprávy `$inputId`; `null`, když zpráva zmizela. Čte v kontextu firmy volajícího. */
-    public function approvalScript(string $companyId, string $roomId, string $inputId): ?ScriptContent
+    private function approvalScript(string $companyId, string $roomId, string $inputId): ?ScriptContent
     {
         $channel = RoomMessage::query()->whereKey($inputId)->value('channel');
 
@@ -233,7 +233,7 @@ final readonly class ReplyClaims implements ApprovedClaims
      * @param  list<array<string, mixed>>  $claims
      * @return array{ScriptContent, list<array{claim: array<string, mixed>, kind: ClaimKind|null, support: array<string, mixed>|null}>}
      */
-    public function resolved(ScriptContent $script, array $claims): array
+    private function resolved(ScriptContent $script, array $claims): array
     {
         $resolved = [];
 
@@ -246,7 +246,7 @@ final readonly class ReplyClaims implements ApprovedClaims
     }
 
     /** @param  array<string, mixed>  $claim */
-    public function kindOf(array $claim): ?ClaimKind
+    private function kindOf(array $claim): ?ClaimKind
     {
         $name = $claim['kind'] ?? null;
 

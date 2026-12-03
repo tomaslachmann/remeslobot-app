@@ -9,6 +9,7 @@ use App\Domain\CustomerPortal\Steps\PortalStepInput;
 use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Identifiers\Phone\PhoneType;
 use App\Domain\Sms\SmsDailyCap;
+use App\Domain\Sms\SmsMessage;
 use App\Domain\Sms\SmsSender;
 use App\Domain\Users\Methods\Phone\PhoneNumbers;
 use App\Domain\Users\SignIn\SignInRejected;
@@ -75,7 +76,7 @@ final readonly class AcceptanceCode
     public function __construct(private SmsSender $sms) {}
 
     /**
-     * Nabízí odkaz přijetí s kódem? Jen když SMS opravdu dojde ({@see SmsSender::delivers()}, TODO(#17)) a příjemce má
+     * Nabízí odkaz přijetí s kódem? Jen když SMS opravdu dojde ({@see SmsSender::delivers()}) a příjemce má
      * číslo, na které jde poslat SMS s kódem ({@see PhoneNumbers::assertTextable()}).
      * TODO(#244): příjemce jen s e-mailem „Přijímám“ nedostane, dokud kód nepůjde e-mailem; dotaz mu zůstává.
      */
@@ -116,7 +117,7 @@ final readonly class AcceptanceCode
         ], self::STATE_SECONDS);
         Cache::put($this->key($link, 'attempts:'.$formKey), 0, self::STATE_SECONDS);
         $tradesman = CompanyContext::run($link->company_id, fn (): string => PublicStorefront::of(Company::query()->findOrFail($link->company_id))->name);
-        $this->sms->send($phone, "{$tradesman}: kód pro přijetí nabídky je {$code}. Platí 10 minut.");
+        $this->sms->send(SmsMessage::code($phone, "{$tradesman}: kód pro přijetí nabídky je {$code}. Platí 10 minut."));
 
         return null;
     }

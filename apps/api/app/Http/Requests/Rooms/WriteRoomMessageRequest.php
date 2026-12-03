@@ -18,7 +18,8 @@ final class WriteRoomMessageRequest extends FormRequest
 
     /**
      * Nejdelší text, horní mez API (rozhodnutí manažera k PR #463).
-     * TODO(#243): kolik znaků unese SMS, určí modul kanálu SMS podle operátora.
+     * Strop délky podle SMS se v kódu nedělá (rozhodnutí zakladatele 12. 11. 2026 v #243: „Pokyn v promptu a
+     * měřit“); délku a cenu SMS měří #1035.
      */
     public const int MAX_TEXT = 10000;
 

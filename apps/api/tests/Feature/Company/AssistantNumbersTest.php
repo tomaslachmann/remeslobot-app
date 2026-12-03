@@ -1,6 +1,6 @@
 <?php
 
-use App\Domain\Company\Numbers\AssistantNumbers;
+use App\Domain\Company\Numbers\Configured\ConfiguredAssistantNumbers;
 use App\Domain\Company\Numbers\InternationalNumber;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -15,7 +15,7 @@ const ASSISTANT_NUMBER_COMPANY = '0194f0aa-0000-7000-8000-000000001033';
 beforeEach(function () {
     $this->company = ASSISTANT_NUMBER_COMPANY;
     config(['vonage.assistant_number' => ['number' => '+420601000001', 'company_id' => $this->company]]);
-    $this->numbers = app(AssistantNumbers::class);
+    $this->numbers = app(ConfiguredAssistantNumbers::class);
 });
 
 it('číslo parťáka patří firmě z konfigurace, cizí číslo nikomu', function () {

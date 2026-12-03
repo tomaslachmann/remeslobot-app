@@ -4,8 +4,7 @@ namespace App\Domain\Company\Numbers\Configured;
 
 use App\Domain\Company\Numbers\AssistantNumbers;
 use App\Domain\Company\Numbers\InternationalNumber;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
+use App\Support\Logging\ThrottledAlert;
 use Illuminate\Support\Str;
 
 /**
@@ -13,7 +12,7 @@ use Illuminate\Support\Str;
  * rozhodnutí zakladatele 12. 11. 2026). Bez čísla nebo bez firmy nepatří nic nikomu.
  * Číslo se porovnává po normalizaci {@see InternationalNumber}, takže projde E.164 i tvar
  * operátora (`420…` bez `+`). Neplatné číslo nebo ID firmy v konfiguraci se nahlásí do logu
- * nejvýš jednou za hodinu (vzor `SmsDailyCap::alert`) a číslo pak nepatří nikomu.
+ * nejvýš jednou za hodinu ({@see ThrottledAlert}) a číslo pak nepatří nikomu.
  *
  * TODO(#17): nákup a přidělování čísel firmám přes API nahradí tuhle implementaci.
  */
@@ -45,9 +44,7 @@ final class ConfiguredAssistantNumbers implements AssistantNumbers
         }
         $e164 = InternationalNumber::e164($number);
         if ($e164 === null || ! Str::isUuid($company)) {
-            if (Cache::add('vonage-assistant-number-alert', true, self::ALERT_SECONDS)) {
-                Log::critical('VONAGE_ASSISTANT_NUMBER nebo VONAGE_ASSISTANT_NUMBER_COMPANY_ID není platné číslo či UUID: číslo parťáka nepatří žádné firmě.');
-            }
+            ThrottledAlert::critical('vonage-assistant-number-alert', self::ALERT_SECONDS, 'VONAGE_ASSISTANT_NUMBER nebo VONAGE_ASSISTANT_NUMBER_COMPANY_ID není platné číslo či UUID: číslo parťáka nepatří žádné firmě.');
 
             return null;
         }

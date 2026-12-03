@@ -3,6 +3,7 @@
 namespace App\Domain\Users\Methods\Phone;
 
 use App\Domain\Sms\SmsDailyCap;
+use App\Domain\Sms\SmsMessage;
 use App\Domain\Sms\SmsSender;
 use App\Domain\Users\SignIn\SignInOrigin;
 use App\Domain\Users\SignIn\SignInRejected;
@@ -52,7 +53,7 @@ final readonly class PhoneCodes
             throw $rejected;
         }
 
-        $this->sms->send($phone, "Kód pro přihlášení do Remeslobota: {$code}");
+        $this->sms->send(SmsMessage::code($phone, "Kód pro přihlášení do Remeslobota: {$code}"));
     }
 
     /**

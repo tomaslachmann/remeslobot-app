@@ -2,15 +2,14 @@
 
 namespace App\Domain\Sms\Vonage;
 
+use App\Support\Logging\ThrottledAlert;
 use Firebase\JWT\Key;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 
 /**
  * Tajemství podpisu webhooků Vonage z konfigurace (`vonage.signature_secret`) jako klíč HS256.
  * Chybějící nebo krátké tajemství je chyba konfigurace, ne útok: nahlásí se do logu bez hodnoty,
- * nejvýš jednou za hodinu (vzor `SmsDailyCap::alert`), ať útok s neplatnými tokeny log nezahltí.
+ * nejvýš jednou za hodinu ({@see ThrottledAlert}), ať útok s neplatnými tokeny log nezahltí.
  */
 final class VonageSignatureSecret
 {
@@ -38,9 +37,7 @@ final class VonageSignatureSecret
 
     private static function misconfigured(string $message): null
     {
-        if (Cache::add('vonage-signature-secret-alert', true, self::ALERT_SECONDS)) {
-            Log::critical($message);
-        }
+        ThrottledAlert::critical('vonage-signature-secret-alert', self::ALERT_SECONDS, $message);
 
         return null;
     }

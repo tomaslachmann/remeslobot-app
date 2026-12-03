@@ -2,9 +2,8 @@
 
 namespace App\Domain\Sms;
 
-use Illuminate\Support\Facades\Cache;
+use App\Support\Logging\ThrottledAlert;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 
 /**
@@ -35,9 +34,7 @@ final class SmsDailyCap
     /** Upozorní provozovatele na vyčerpaný strop, jednou za den. Volá se mimo transakci. */
     public static function alert(): void
     {
-        if (Cache::add('sms-global-limit-alert:'.now()->toDateString(), true, self::DAY_SECONDS)) {
-            Log::critical('Vyčerpaný globální denní strop SMS s kódem.', ['limit' => self::max()]);
-        }
+        ThrottledAlert::critical('sms-global-limit-alert:'.now()->toDateString(), self::DAY_SECONDS, 'Vyčerpaný globální denní strop SMS s kódem.', ['limit' => self::max()]);
     }
 
     private static function max(): int

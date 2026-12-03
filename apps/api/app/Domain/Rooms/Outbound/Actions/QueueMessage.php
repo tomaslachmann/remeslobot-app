@@ -88,9 +88,9 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         $room = AggregateLookup::find(Room::class, $this->roomId);
         // Nastavení před místností: okno se čte pod sdíleným zámkem, změna nastavení počká (L-2).
         OutboundSettingsLock::shared($context);
-        // Zákazník místnosti před místností, ve stejném pořadí jako sloučení lidí (lidé, pak místnosti, #1113). Odpověď
-        // s nabídkou zamyká člověka i v `RecordTimeOffers`; bez zámku tady by držela místnost a čekala na člověka, zatímco
-        // sloučení drží člověka a čeká na místnost. Sloučeného zákazníka zpráva neodmítne, vede za ním na výsledného.
+        // Zákazník místnosti před místností, ve stejném pořadí jako sloučení lidí (lidé, pak místnosti, #1113): zpráva,
+        // která by držela místnost a teprve pak čekala na člověka, by se sloučením (drží člověka, čeká na místnost)
+        // skončila deadlockem. Sloučeného zákazníka zpráva neodmítne, vede za ním na výsledného.
         $customer = RoomCustomer::of($room->id);
         $locked = $customer === null ? null : UnmergedPerson::shareCurrent($customer)->id;
         RoomRecords::lock($context, $room);

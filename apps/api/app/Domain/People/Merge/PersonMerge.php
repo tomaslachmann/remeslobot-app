@@ -29,7 +29,6 @@ use LogicException;
  * sloučením počká na zámek člověka.
  *
  * Výjimky se přesměrují na výsledného člověka (rozhodnutí v #1113):
- * - záznam o tom, co už odešlo: nabídnuté časy (`RecordTimeOffers`, `UnmergedPerson::shareCurrent`);
  * - odchozí zpráva do místnosti sloučeného (`QueueMessage`, za přesměrováním místnosti);
  * - zápisy Báry přes `PersonTargets::certain` (`name_person`, `remember`, `draft_customer_message`);
  * - příchozí zprávy (`ReceiveMessage`: autor i místnost) a odpovědi relace výlohy (`StorefrontReplies`);

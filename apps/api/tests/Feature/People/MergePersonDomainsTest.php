@@ -106,16 +106,10 @@ it('kontakt na zakázce sloučeného zákazníka zmizí, když je to výsledný 
         ->and(Jobs::load($scene->company, $scene->jobId)->customer_person_id)->toBe($into);
 });
 
-it('nabídnuté časy a paměť o sloučeném patří výslednému člověku', function () {
+it('paměť o sloučeném patří výslednému člověku', function () {
     $scene = Appointments::scene();
     $company = $scene->company;
     $into = People::create($company, 'Jana Horáková', '+420602000111');
-    $message = CompanyContext::run($company->id, fn () => (string) DB::table('room_messages')->value('id'));
-    CompanyActions::run($company, new InsertRow('time_offers', [
-        'id' => (string) Str::uuid7(), 'company_id' => $company->id, 'person_id' => $scene->customerId, 'worker_user_id' => $scene->workerId,
-        'message_id' => $message, 'kind' => 'survey', 'starts_at' => '2026-11-10 09:00:00+01', 'ends_at' => '2026-11-10 10:00:00+01',
-        'offered_at' => '2026-11-09 10:00:00+01', 'hold_deadline' => '2026-11-09 12:00:00+01',
-    ]));
     $original = Memories::id(Memories::remember($company, 'Zvonit jednou.', 'person', $scene->customerId));
     $memory = Memories::id(Memories::remember($company, 'Zvonit dvakrát, mají psa.', 'person', $scene->customerId, supersedes: $original));
     $forgotten = Memories::id(Memories::remember($company, 'Klíče jsou u sousedů.', 'person', $scene->customerId));
@@ -123,8 +117,7 @@ it('nabídnuté časy a paměť o sloučeném patří výslednému člověku', f
 
     mergeDomains($company, $scene->customerId, $into);
 
-    expect(CompanyContext::run($company->id, fn () => DB::table('time_offers')->pluck('person_id')->all()))->toBe([$into])
-        ->and(CompanyContext::run($company->id, fn () => Memory::query()->whereIn('id', [$original, $memory, $forgotten])->pluck('person_id')->unique()->values()->all()))->toBe([$into]);
+    expect(CompanyContext::run($company->id, fn () => Memory::query()->whereIn('id', [$original, $memory, $forgotten])->pluck('person_id')->unique()->values()->all()))->toBe([$into]);
 });
 
 /** Verze dohod s rozsahem člověka, od nejstarší. */

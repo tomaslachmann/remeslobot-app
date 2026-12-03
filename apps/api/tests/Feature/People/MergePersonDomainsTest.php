@@ -29,7 +29,7 @@ use Tests\Support\Rules;
 
 /*
  * Šev 1 (#1111): kroky sloučení lidí v doménách, které na člověka odkazují. Po sloučení patří
- * zakázky, kontakty zakázek, nabídnuté časy a paměť výslednému člověku, bez duplicit.
+ * zakázky, kontakty zakázek a paměť výslednému člověku, bez duplicit.
  */
 
 function mergeDomains(Company $company, string $from, string $into): void

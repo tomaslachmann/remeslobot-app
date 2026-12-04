@@ -32,6 +32,10 @@ use App\Domain\Calendar\AppointmentState;
  *   dostal jiný, domluvený termín (bod 8). Podržení, které prohrálo srážku s čekající nabídkou,
  *   uvolní řemeslník souhlasem s návrhem řešení srážky (#352; review #348, kolo 4; rozhodnutí manažera
  *   z „proste idealni asistent“).
+ * - Termín domluvený mimo aplikaci (po telefonu, osobně) zapíše strana řemeslníka jako domluvený i za zákazníka,
+ *   který už souhlasil jinde (`record_agreed`, #1598; zakladatel 25. 11. 2026: „Sama na výslovný pokyn
+ *   (Doporučeno)“). Jediný přechod do domluveného bez potvrzení strany, na kterou termín čeká; událost nese
+ *   `agreed_outside_app`, aby zákazník nedostal potvrzení. Kdo ho smí zavolat, hlídá akce `RecordAgreedAppointment`.
  */
 final class Lifecycle
 {
@@ -96,6 +100,7 @@ final class Lifecycle
             $table[] = new Transition(Command::Cancel, AppointmentState::Agreed, $side, AppointmentState::Cancelled, AppointmentCancelled::class, endReason: EndReason::Cancelled);
         }
         $table[] = new Transition(Command::Release, AppointmentState::AwaitingCustomer, Side::Tradesman, AppointmentState::Released, AppointmentReleased::class, endReason: EndReason::Released);
+        $table[] = new Transition(Command::RecordAgreed, AppointmentState::AwaitingCustomer, Side::Tradesman, AppointmentState::Agreed, AppointmentAgreed::class, eventPayload: [AppointmentAgreed::OUTSIDE_APP => true]);
         // Zákazník stáhne vlastní čekající žádost, nové podržení i přesun (zakladatel k review #185: „může taky“).
         $table[] = new Transition(Command::Cancel, AppointmentState::AwaitingTradesman, Side::Customer, AppointmentState::Released, AppointmentReleased::class, endReason: EndReason::Withdrawn);
         // Rozhodnutí zakladatele 3. 11. 2026, druhá část (#27): „Ještě počkat“ (bod 7), přesun se

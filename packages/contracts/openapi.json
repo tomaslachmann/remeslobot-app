@@ -9749,14 +9749,15 @@
             },
             "StepChange": {
                 "type": "string",
-                "description": "Co krok \u201eud\u011blal\u201c zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (CONTEXT: Krok), a\u0165 ho aplikace v den\u00edku pojmenuje ze st\u00e1l\u00e9 hodnoty: `contact_refused` z\u00e1kazn\u00edk B\u00e1\u0159e zak\u00e1zal ps\u00e1t, `contact_allowed` j\u00ed to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` B\u00e1ra zapsala obsazeno \u010di nep\u0159\u00edtomnost, `busy_time_cancelled`, `absence_cancelled` je zru\u0161ila (#1606; zru\u0161en\u00ed je druh z\u00e1znamu kalend\u00e1\u0159e a `_cancelled`, viz `CancelEntryStep`). Nov\u00e1 zm\u011bna je nov\u00e1 hodnota tady, j\u00e1dro den\u00edku se podle n\u00ed nev\u011btv\u00ed.\n",
+                "description": "Co krok \u201eud\u011blal\u201c zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (CONTEXT: Krok), a\u0165 ho aplikace v den\u00edku pojmenuje ze st\u00e1l\u00e9 hodnoty: `contact_refused` z\u00e1kazn\u00edk B\u00e1\u0159e zak\u00e1zal ps\u00e1t, `contact_allowed` j\u00ed to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` B\u00e1ra zapsala obsazeno \u010di nep\u0159\u00edtomnost, `busy_time_cancelled`, `absence_cancelled` je zru\u0161ila (#1606; zru\u0161en\u00ed je druh z\u00e1znamu kalend\u00e1\u0159e a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` B\u00e1ra zapsala term\u00edn domluven\u00fd mimo aplikaci (#1598). Nov\u00e1 zm\u011bna je nov\u00e1 hodnota tady, j\u00e1dro den\u00edku se podle n\u00ed nev\u011btv\u00ed.\n",
                 "enum": [
                     "contact_refused",
                     "contact_allowed",
                     "busy_time_recorded",
                     "absence_recorded",
                     "busy_time_cancelled",
-                    "absence_cancelled"
+                    "absence_cancelled",
+                    "appointment_agreed"
                 ],
                 "title": "StepChange"
             },

@@ -123,9 +123,10 @@ test('podpis není vlastnost akce: nepatří do vstupu, který se porovnává p�
  * ho čte jediný bod, strana parťáka (`AssistantParty`); pevná hranice i přechod do domluveného se
  * ptají jí (#753). Dál ho čte třída rizika `RequestUntilGranted`, která tu pojistku drží (#345),
  * a `Actions::run` u `GrantReplacesSignature`: taková akce má `RequiresSignature`, tedy vždy
- * `ConfirmUntilGranted` (#275).
+ * `ConfirmUntilGranted` (#275). Akce termínu s `CustomerNever` (zápis domluveného mimo aplikaci, #1598) parťák
+ * na straně zákazníka vůbec neprovede, ani pod stropem s povolením, takže příznak povolení u ní nic neotevře.
  */
-test('příznak povolení čtou jen strana parťáka v termínech a Actions::run a všechny akce termínů jsou ConfirmUntilGranted nebo RequestUntilGranted', function () {
+test('příznak povolení čtou jen strana parťáka v termínech a Actions::run a všechny akce termínů jsou ConfirmUntilGranted, RequestUntilGranted, nebo zákazníkovi zakázané', function () {
     $readers = array_keys(array_filter(PhpFiles::under('app'), fn (string $code) => str_contains($code, 'actsWithGrant()')));
     $appointmentActions = array_filter(ActionTypes::company(), fn (string $type) => str_starts_with($type, 'App\\Domain\\Appointments\\Actions\\'));
 
@@ -135,7 +136,7 @@ test('příznak povolení čtou jen strana parťáka v termínech a Actions::run
         ->and(is_a(GrantReplacesSignature::class, RequiresSignature::class, true))->toBeTrue()
         ->and((new ConfirmUntilGrantedRisk)->markers())->toContain(RequiresSignature::class)
         ->and($appointmentActions)->not->toBe([])
-        ->and(array_values(array_filter($appointmentActions, fn (string $type) => ! is_a($type, ConfirmUntilGranted::class, true) && ! is_a($type, RequestUntilGranted::class, true))))->toBe([]);
+        ->and(array_values(array_filter($appointmentActions, fn (string $type) => ! is_a($type, ConfirmUntilGranted::class, true) && ! is_a($type, RequestUntilGranted::class, true) && ! is_a($type, CustomerNever::class, true))))->toBe([]);
 });
 
 /*

@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\Result;
 use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Confirmations\AgreedOutsideApp;
 use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
 use App\Domain\Appointments\Confirmations\ConfirmationKey;
 use App\Domain\Appointments\Confirmations\UndeliveredConfirmation;
@@ -35,7 +36,8 @@ use Carbon\CarbonImmutable;
  * dozví (#673, zakladatel 5. 11. 2026: „Karta, až pak potvrdí (Recommended)“). Jde to šablonou
  * ({@see AppointmentConfirmedTemplate}), ne tahem: čas je z termínu a zpráva nezávisí na modelu.
  *
- * Nic se nepošle, když termín podržel někdo jiný než Bára, když ho nepotvrdil řemeslník (s povolením
+ * Nic se nepošle, když termín podržel někdo jiný než Bára, když je domluvený mimo aplikaci ({@see AgreedOutsideApp},
+ * #1598), když ho nepotvrdil řemeslník (s povolením
  * oblasti ho Bára domluví sama a řekne to v tahu tvrzením `appointment`, zákazník přes odkaz to ví
  * sám), nebo když už mezitím skončil. Zahajuje ji parťák (`initiated_by = assistant`): zákazník teď
  * nepsal, takže platí tiché hodiny, strop i přeověření před odesláním (termín zrušený dřív, než
@@ -61,6 +63,7 @@ final readonly class CustomerConfirmations implements Consumer
         private WindowQuestion $question,
         private QuietHours $quietHours,
         private UnheardConfirmations $unheard,
+        private AgreedOutsideApp $outsideApp,
     ) {}
 
     public function name(): string
@@ -84,7 +87,10 @@ final readonly class CustomerConfirmations implements Consumer
             return;
         }
         $appointment = Appointment::query()->find($event->aggregateId);
-        if ($appointment?->standsAgreed() !== true || $appointment->proposed_by !== Proposer::Assistant) {
+        // Čas, který Bára zákazníkovi navrhla a řemeslník ho sám zapsal jako domluvený mimo aplikaci (#1598), zákazník zná:
+        // zastaví ho jen příznak domluvy. Nový zápis mimo aplikaci zastaví už `proposed_by` (navrhl ho řemeslník) a zápis
+        // Bárou za řemeslníka už aktér události (`assistant`).
+        if ($appointment?->standsAgreed() !== true || $appointment->proposed_by !== Proposer::Assistant || $this->outsideApp->of($appointment->id)) {
             return;
         }
         $roomId = JobCustomerRoom::of($appointment->job_id);

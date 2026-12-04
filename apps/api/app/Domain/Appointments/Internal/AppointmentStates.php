@@ -122,7 +122,7 @@ final class AppointmentStates
         if ($transition->event !== null) {
             /** @var TransitionEvent $event */
             $event = app($transition->event);
-            $context->record($transition->event, $appointment->id, $event->payloadOf($appointment, $superseded));
+            $context->record($transition->event, $appointment->id, [...$event->payloadOf($appointment, $superseded), ...$transition->eventPayload]);
         }
 
         return ['appointment_id' => $appointment->id, 'state' => $appointment->state->value, 'version' => $appointment->version];

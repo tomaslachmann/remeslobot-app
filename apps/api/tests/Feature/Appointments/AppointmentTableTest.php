@@ -181,7 +181,7 @@ it('řemeslník přesune domluvený termín: původní platí, dokud zákazník 
     expect($scene->load($moved)->state)->toBe(AppointmentState::Agreed)
         ->and($scene->load($id)->state)->toBe(AppointmentState::Cancelled)
         ->and($scene->load($id)->end_reason?->value)->toBe('superseded')
-        ->and(array_column($scene->events('appointment.agreed'), 'payload')[1])->toBe(['job_id' => $scene->jobId, 'superseded_appointment_id' => $id]);
+        ->and(array_column($scene->events('appointment.agreed'), 'payload')[1])->toBe(['job_id' => $scene->jobId, 'agreed_outside_app' => false, 'superseded_appointment_id' => $id]);
 });
 
 it('systém zákazníkovi, který nepotvrdil, připomene termín jednou, v 9:00 dne lhůty', function () {

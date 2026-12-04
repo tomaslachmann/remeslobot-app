@@ -22,8 +22,9 @@ use App\Support\Tenancy\CompanyContext;
  * Na číslo parťáka samotného SMS neodejde: ochrana proti smyčce (`failed`, `own_number`).
  *
  * Výsledek ovladače se převezme beze změny: přijato s ID u poskytovatele, odmítnuto s kódem, nebo se neví.
- * Dohledání zatím vrací „pořád se neví“ a o opakování rozhodne řemeslník (#36); dohledání u poskytovatele
- * a doručenky přinese TODO(#1034) v ovladači SMS.
+ * Dohledání vrací „pořád se neví“: Vonage stav podle ID zprávy dohledá jen placeným Reports API (účtuje
+ * se za záznam), které se bez souhlasu zakladatele nespouští (#1034). Rozhodne opožděná doručenka
+ * (`DeliveryReceipts`), nebo po třech dohledáních řemeslník (#36).
  */
 final readonly class SmsTransport implements Transport
 {

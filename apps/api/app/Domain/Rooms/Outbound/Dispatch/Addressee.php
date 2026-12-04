@@ -7,6 +7,7 @@ use App\Domain\Rooms\Channels\Recipient;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Str;
 
 /**
  * Komu odchozí zpráva patří: autor příchozí zprávy, na kterou odpovídá (i kontaktní osoba
@@ -23,8 +24,30 @@ final class Addressee
             $message->room_id,
             self::person($message->company_id, $message->room_id, $message->reply_to_id),
             $message->body,
-            "{$message->id}:{$message->attempt}",
+            self::reference($message->id, $message->attempt),
         );
+    }
+
+    /** Reference pokusu `$attempt` zprávy u poskytovatele (`{message_id}:{attempt}`); podle ní se páruje doručenka. */
+    public static function reference(string $messageId, int $attempt): string
+    {
+        return "{$messageId}:{$attempt}";
+    }
+
+    /**
+     * Zpráva a pokus z reference pokusu ({@see self::reference()}); `null`, když reference tento tvar nemá
+     * (cizí nebo poškozená reference v doručence).
+     *
+     * @return array{string, int}|null
+     */
+    public static function attemptOf(string $reference): ?array
+    {
+        $parts = explode(':', $reference);
+        if (count($parts) !== 2 || ! Str::isUuid($parts[0]) || ! ctype_digit($parts[1]) || strlen($parts[1]) > 9 || (int) $parts[1] < 1) {
+            return null;
+        }
+
+        return [strtolower($parts[0]), (int) $parts[1]];
     }
 
     /**

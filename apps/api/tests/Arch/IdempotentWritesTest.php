@@ -27,6 +27,7 @@ const KEYLESS_WRITES = [
     'PUT api/companies/{company}/conversation/messages/{entry}' => 'Klíčem idempotence je ID záznamu z telefonu (UUID) v adrese, které jde do Actions::run; druhý klíč v hlavičce by byl druhý zdroj pravdy.',
     'PUT api/companies/{company}/conversation/files/{entry}' => 'Jako zpráva: klíčem je ID záznamu z telefonu v adrese; týž obsah dá týž soubor, takže opakování vrátí uložený záznam.',
     'POST api/webhooks/vonage/messages/inbound' => 'Webhook poskytovatele, ne mobil: klíč z telefonu nemá. Opakované doručení zastaví unikát (`provider`, `provider_message_id`) v Inbox a evidence doručení ho pošle do téže firmy (#241).',
+    'POST api/webhooks/vonage/messages/status' => 'Doručenka poskytovatele, ne mobil: klíč z telefonu nemá. Idempotenční klíč Actions::run skládá DeliveryReceipts ze zprávy, pokusu a stavu; opakovaná doručenka nic nezmění (#1034).',
 ];
 
 /**

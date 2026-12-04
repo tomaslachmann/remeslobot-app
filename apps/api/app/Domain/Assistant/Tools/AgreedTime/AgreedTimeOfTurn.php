@@ -21,7 +21,8 @@ use Carbon\CarbonImmutable;
  * `job_id` jen u jeho otevřené zakázky ({@see CustomerJobs::openId()}). Cizí zakázku v `job_id` odmítne už brána
  * (`OTHER_CUSTOMER`, nástroj hlásí zákazníka zakázky přes `JobPerson`); cizí termín ve stejném čase tu není vidět a výsledek
  * o něm nic neprozradí. Víc termínů se nehádá. Nenalezený termín vrátí instruktivní text: domluvené začátky zákazníka,
- * nebo stav termínu zákazníka v tom čase, který domluvený není. Texty jsou pro model.
+ * stav termínu zákazníka v tom čase, který domluvený není, nebo že ho zákazník už zrušil (druhé „ruším to“ v dalším tahu
+ * dostane pravdu, ne „žádný termín“; review #1779, L2). Texty jsou pro model.
  *
  * TODO(#746): texty pro model bez evalu.
  */
@@ -41,6 +42,9 @@ final readonly class AgreedTimeOfTurn
 
     public const string OTHER_STATE = 'Termín zákazníka v tom čase (appointment_id %s) není domluvený, je ve stavu %s; tímhle nástrojem ho nezměníš a nic se nezměnilo. '
         .'Žádost zákazníka, která čeká na řemeslníka, odvolá withdraw_held_time; čas, který zákazníkovi nabídl řemeslník, buď přijme confirm_offered_time, nebo to předej řemeslníkovi přes ask_tradesman.';
+
+    public const string CANCELLED = 'Termín zákazníka v tom čase (appointment_id %s) už je zrušený; znovu ho nezrušíš ani nepřesuneš a nic se nezměnilo. '
+        .'Řekni zákazníkovi po pravdě, že je zrušený; když chce nový termín, najdi mu volný čas přes list_free_slots.';
 
     public const string AMBIGUOUS = 'V tomhle čase má zákazník víc domluvených termínů. Nic se nezměnilo a sama nevybereš, který to je: '
         .'pošli job_id zakázky, o které mluví; když to z rozhovoru poznat nejde, řekni zákazníkovi, že to předáš, a předej to řemeslníkovi přes ask_tradesman.';
@@ -72,7 +76,7 @@ final readonly class AgreedTimeOfTurn
         };
     }
 
-    /** Po pravdě, co zákazník v tom čase má: termín v jiném stavu, nebo začátky svých domluvených termínů. */
+    /** Po pravdě, co zákazník v tom čase má: termín v jiném stavu, zrušený termín, nebo začátky svých domluvených termínů. */
     private function missing(AssistantTurn $turn, CarbonImmutable $start, ?string $job): string
     {
         foreach ([AppointmentState::AwaitingTradesman, AppointmentState::AwaitingCustomer] as $state) {
@@ -80,6 +84,10 @@ final readonly class AgreedTimeOfTurn
             if ($found !== []) {
                 return sprintf(self::OTHER_STATE, $found[0]->id, $state->value);
             }
+        }
+        $cancelled = $this->appointments->allStartingAt($turn, $start, AppointmentState::Cancelled, $job);
+        if ($cancelled !== []) {
+            return sprintf(self::CANCELLED, $cancelled[0]->id);
         }
         $timezone = CompanyContext::run($turn->companyId, fn () => Company::current()->timezone);
         $starts = array_map(fn (CarbonImmutable $starts) => IsoTimeRange::instantIn($starts, $timezone), array_values($this->appointments->startsInState($turn, AppointmentState::Agreed)));

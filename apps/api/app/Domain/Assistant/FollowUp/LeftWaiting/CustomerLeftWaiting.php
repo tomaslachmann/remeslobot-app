@@ -3,10 +3,17 @@
 namespace App\Domain\Assistant\FollowUp\LeftWaiting;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
+use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\EndReason;
+use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
+use App\Domain\Assistant\FollowUp\LeftWaiting\OriginalStands\OriginalStandsTemplate;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\Waiting\WaitingForTradesman;
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Company\Company;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
@@ -15,6 +22,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\RelayedAnswers;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\CustomerLeftWaitingType;
+use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -28,6 +36,12 @@ use Illuminate\Support\Facades\Log;
  * ({@see PrincipalWillReplyTemplate}; #1072, #1073). Kdy zákazník zůstal čekat, říká druh návrhu
  * ({@see CustomerLeftWaitingType}); podle druhu se tu nevětví. Jen karty z tahu `customer`: karty z tahu
  * řemeslníka a karty bez tahu nic zákazníkovi neslíbily.
+ *
+ * Karta, která skončila u žádosti o přesun domluveného termínu (#1605), jejíž původní termín pořád platí, pošle místo
+ * „ozve se vám sám“ šablonu {@see OriginalStandsTemplate} s časem původního termínu (review #1779, S2): kterou šablonu,
+ * rozhodnou data termínů karty ({@see ProposalType::appointmentIds()}), ne druh karty. Stejně po přesunu, který řemeslník
+ * nepotvrdil do lhůty (`expired`): kartu pak stáhne `StaleQuestions`, omluvu s jinými časy přesun nedostane
+ * (`ReleasedAppointment`) a zákazník by se jinak nedozvěděl nic. Když původní termín mezitím zrušili, jde „ozve se vám sám“.
  *
  * Zákazník teď nepsal, takže zprávu zahajuje parťák (`initiated_by = assistant`) jako potvrzení termínu
  * (#673): tiché hodiny, strop i přeověření platí a v noci počká na ráno (zakladatel 14. 11. 2026: „Počkat na
@@ -83,7 +97,13 @@ final readonly class CustomerLeftWaiting implements Consumer
         if ($this->outbox->hasMessage([$key])) {
             return;
         }
-        $sent = $this->outbox->send(Actor::assistant($event->companyId), $room, $this->templates->render(PrincipalWillReplyTemplate::NAME), InitiatedBy::Assistant, $key);
+        // S platným původním termínem odmítnutého nebo vypršelého přesunu jeho čas, jinak „ozve se vám sám“.
+        $type = $this->types->find($proposal->type);
+        $original = $type === null ? null : $this->standingOriginal($type, $proposal, EndReason::Declined, EndReason::Expired);
+        $message = $original === null
+            ? $this->templates->render(PrincipalWillReplyTemplate::NAME)
+            : $this->templates->render(OriginalStandsTemplate::NAME, AppointmentTime::in(Company::current()->timezone, $original->startsAt()));
+        $sent = $this->outbox->send(Actor::assistant($event->companyId), $room, $message, InitiatedBy::Assistant, $key);
 
         if (! $sent->ok()) {
             Log::warning('Odchozí zprávy odmítly šablonu „ozve se vám sám“, řemeslník dostane zprávu.', ['proposal_id' => $proposal->id, 'code' => $sent->data['code'] ?? null, 'reason' => $sent->reason]);
@@ -118,11 +138,40 @@ final readonly class CustomerLeftWaiting implements Consumer
             || (RoomMessage::kept()->where('idempotency_key', 'like', $ofTurn)->doesntExist() && $this->waiting->withholds($room, HandoffTemplate::NAME, $turn));
     }
 
-    /** Nechalo vyřízení zákazníka čekat a slíbila mu to Bára v tahu se zákazníkem? */
+    /**
+     * Nechalo vyřízení zákazníka čekat a slíbila mu to Bára v tahu se zákazníkem? Čeká i zákazník, jehož přesun z karty
+     * vypršel a původní termín platí ({@see self::standingOriginal()}).
+     */
     private function leftWaiting(Proposal $proposal): bool
     {
         $type = $this->types->find($proposal->type);
 
-        return $type instanceof CustomerLeftWaitingType && $type->leavesCustomerWaiting($proposal) && $this->relayed->fromCustomerTurn($proposal);
+        return $type instanceof CustomerLeftWaitingType
+            && ($type->leavesCustomerWaiting($proposal) || $this->standingOriginal($type, $proposal, EndReason::Expired) !== null)
+            && $this->relayed->fromCustomerTurn($proposal);
+    }
+
+    /**
+     * Původní domluvený termín, který platí dál, když termín karty byl žádostí o přesun a skončil z důvodu `$reasons`
+     * (odmítnutý, nepotvrzený do lhůty). Jinak `null`, i když původní mezitím zrušili nebo čeká na jiný přesun. Obsah karty,
+     * který dnešní tvar nepřečte, termín nemá: zákazník dostane „ozve se vám sám“ jako dřív.
+     */
+    private function standingOriginal(ProposalType $type, Proposal $proposal, EndReason ...$reasons): ?Appointment
+    {
+        try {
+            $ids = $type->appointmentIds($proposal);
+        } catch (Rejection) {
+            return null;
+        }
+        $reschedules = Appointment::query()->whereIn('id', $ids)->whereNotNull('replaces_appointment_id')
+            ->where('state', AppointmentState::Released->value)->get();
+        foreach ($reschedules as $reschedule) {
+            $original = in_array($reschedule->end_reason, $reasons, true) ? Appointment::query()->find($reschedule->replaces_appointment_id) : null;
+            if ($original?->standsAgreed() === true) {
+                return $original;
+            }
+        }
+
+        return null;
     }
 }

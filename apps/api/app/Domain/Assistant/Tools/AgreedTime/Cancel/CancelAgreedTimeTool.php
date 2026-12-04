@@ -8,22 +8,20 @@ use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Actions\CancelForCustomer;
-use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Appointments\Events\AppointmentCancelled;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\AgreedTime\AgreedTimeOfTurn;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\HoldAppointment\EndedReachDetails;
 use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\ReachDetails;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnNotice;
-use App\Domain\Company\Company;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Support\Tenancy\CompanyContext;
 use Closure;
 use LogicException;
 
@@ -97,18 +95,7 @@ final readonly class CancelAgreedTimeTool implements ReachDetails
     /** Čas zrušeného termínu pro kontrolu odpovědi: den a hodina, o kterých Bára smí říct, že jsou zrušené. */
     public function reachDetails(string $event, AssistantTurn $turn, Closure $results): array
     {
-        if ($event !== self::REACHED) {
-            return [];
-        }
-        foreach (array_reverse($results()) as $result) {
-            $id = $result->data['appointment_id'] ?? null;
-            $facts = is_string($id) ? CompanyContext::run($turn->companyId, fn () => Appointment::query()->find($id)?->facts(Company::current()->timezone)) : null;
-            if ($facts !== null) {
-                return ['parts' => $facts['parts']];
-            }
-        }
-
-        return [];
+        return $event === self::REACHED ? EndedReachDetails::of($turn, $results()) : [];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome

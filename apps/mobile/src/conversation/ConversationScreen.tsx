@@ -22,7 +22,7 @@ import { AttachedCard } from './proposals/reply/AttachedCard';
 import { useCardReply } from './proposals/reply/useCardReply';
 import { useProposals } from './proposals/useProposals';
 import { isSpeaking } from './rows/cardReveal';
-import { conversationRows, renderRow, shownProposals, type ConversationRow } from './rows/conversationRows';
+import { conversationRows, proposalRowKey, renderRow, shownProposals, type ConversationRow } from './rows/conversationRows';
 import { useCardReveal } from './rows/useCardReveal';
 import { useSentenceAnnouncement } from './rows/useSentenceAnnouncement';
 import { seenViewability, useReportSeen } from './seen/useReportSeen';
@@ -74,6 +74,11 @@ function Conversation({ userId, companyId }: Props) {
     [notePinned, reportSeen],
   );
   const speaking = (row: ConversationRow) => isSpeaking(row, said);
+  // Předání po neúspěšném tahu odkazuje na karty, které tah založil (#1726): vede jen na kartu, která je v načteném rozhovoru.
+  const cardLinks = {
+    has: (proposalId: string) => rows.some(({ key }) => key === proposalRowKey(proposalId)),
+    open: (proposalId: string) => pinned.goToRow(proposalRowKey(proposalId)),
+  };
   const quietState = showsThinking(rows) ? 'thinkingBelow' : 'silent';
   const router = useRouter();
   const reader = useReaderGender();
@@ -129,7 +134,7 @@ function Conversation({ userId, companyId }: Props) {
                 style={[styles.fill, startAtNewest.style]}
                 data={rows}
                 keyExtractor={(row) => row.key}
-                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: cards, openRoom, openSection, openPerson, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf })}
+                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: cards, openRoom, openSection, openPerson, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks })}
                 ListHeaderComponent={
                   previous ? (
                     <Pressable accessibilityRole="button" onPress={loadOlder} style={styles.previous}>

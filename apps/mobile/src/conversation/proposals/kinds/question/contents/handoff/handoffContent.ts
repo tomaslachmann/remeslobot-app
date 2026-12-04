@@ -38,11 +38,15 @@ const sentenceOf: SentenceOf = (payload) => {
  * Když zákazník k předané věci nedostane šablonu předání (`customer_notified: false`), věta navíc pod
  * větou tématu řekne, že na tuhle věc odpověď zatím nemá; je stejná u všech témat. Návrh bez místnosti se žádného zákazníka netýká (třeba tah
  * řemeslníka), chybějící příznak nic netvrdí; v obou případech věta navíc není.
+ * Po neúspěšném tahu (#1726) server pošle, co tah stihl zapsat (`done_writes`, hotové věty v pořadí zápisů), a karty
+ * k rozhodnutí, které tah založil a pořád čekají (`waiting_cards`): karta věty ukáže, jak přišly, a na karty odkáže.
  * TODO(#184): „Napíšu sám“, otevření místnosti rovnou s psaním.
  * TODO(#731): kartu předání zavře server, pole pro odpověď se nepřidává.
  */
 export const handoffContent: QuestionContent<'handoff'> = (payload, references) => ({
   sentence: sentenceOf(payload),
+  ...(payload.done_writes?.length ? { done: payload.done_writes } : {}),
+  ...(payload.waiting_cards?.length ? { cards: payload.waiting_cards } : {}),
   ...(payload.customer_notified === false && references.room_id !== null ? { note: texts.customerWithoutReply } : {}),
   ...(references.customer_message ? { widget: customerMessageCard(references.customer_message, proposalPerson(references)) } : {}),
   labelOf: (option) => option,

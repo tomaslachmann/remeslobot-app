@@ -10,7 +10,7 @@ import { BlockView, isKnownBlock } from '@/conversation/blocks/conversationBlock
 import { conversationTexts } from '@/conversation/conversationTexts';
 import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
 import type { ConversationDay, ConversationEntry } from '@/conversation/conversationSource';
-import { isKnownProposal, ProposalCard, type CardAnchor, type CardReplyAttachment } from '@/conversation/proposals/conversationProposals';
+import { isKnownProposal, ProposalCard, type CardAnchor, type CardLinks, type CardReplyAttachment } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { supersededTraces, type SupersededTraceRow } from '@/conversation/proposals/superseded/supersededTraces';
@@ -82,7 +82,12 @@ export type RowActions = {
   readonly reader: ReaderGender;
   /** Připojení karty návrhu k odpovědi z lišty (7j): co napíšeš, patří jí. */
   readonly replyAttachment: (proposal: OpenProposal) => CardReplyAttachment;
+  /** Karty v rozhovoru, na které jiná karta odkazuje (#1726): předání po neúspěšném tahu na karty, které tah založil. */
+  readonly cardLinks: CardLinks;
 };
+
+/** Klíč řádku karty návrhu: podle něj řádek najde posun i odkaz z jiné karty. */
+export const proposalRowKey = (proposalId: string) => `proposal-${proposalId}`;
 
 type RowView<View extends ConversationRow['view']> = (row: Extract<ConversationRow, { view: View }>, speaking: boolean, actions: RowActions) => ReactElement;
 
@@ -103,8 +108,18 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
   block: ({ block, today, fresh }, _speaking, { openSection, openPerson }) => (
     <BlockView block={block} today={today} openSection={openSection} openPerson={openPerson} arriving={fresh} />
   ),
-  proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard, reader, replyAttachment }) => (
-    <ProposalCard proposal={proposal} state={proposals.stateOf(proposal.id)} arriving={fresh} onChoose={proposals.choose} onOpenRoom={openRoom} anchor={anchorCard(key)} reader={reader} reply={replyAttachment(proposal)} />
+  proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard, reader, replyAttachment, cardLinks }) => (
+    <ProposalCard
+      proposal={proposal}
+      state={proposals.stateOf(proposal.id)}
+      arriving={fresh}
+      onChoose={proposals.choose}
+      onOpenRoom={openRoom}
+      anchor={anchorCard(key)}
+      reader={reader}
+      reply={replyAttachment(proposal)}
+      cardLinks={cardLinks}
+    />
   ),
   supersededTrace: () => <Widget kind="trace" content={{ text: proposalTexts.replaced }} />,
 };
@@ -207,7 +222,7 @@ export function conversationRows(
   // Kopie: `entryRows` z `shown` vyřazuje návrhy, které našly svůj záznam.
   const onCards = new Set(shown.keys());
   const proposalRowOf = (proposal: OpenProposal, turnId: string | null, seq?: number): ProposalRow => ({
-    key: `proposal-${proposal.id}`,
+    key: proposalRowKey(proposal.id),
     view: 'proposal',
     proposal,
     fresh: isNew(proposal.id),

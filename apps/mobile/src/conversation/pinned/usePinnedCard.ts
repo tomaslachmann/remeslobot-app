@@ -116,6 +116,11 @@ export function usePinnedCard({ rows, stateOf, list, settled, focused }: Options
       scrollToRow(card.key);
       reschedule();
     },
+    /** Sjede k řádku podle klíče, třeba ke kartě, na kterou odkazuje jiná karta (#1726). */
+    goToRow: (key: string) => {
+      scrollToRow(key);
+      reschedule();
+    },
     /** Řemeslník si seznam posouvá sám: opakování posunu mu ho nesmí vzít. */
     stopGoingToCard: stop,
     onViewableItemsChanged,

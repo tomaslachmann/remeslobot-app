@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { StoryPage, StorySection } from '@/ui/stories/StorySection';
-import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
+import { ProposalCard, type CardLinks, type ProposalState } from '@/conversation/proposals/conversationProposals';
 import type { QuestionPayloadOf } from '@/conversation/proposals/kinds/question/questionProposal';
 import type { CustomerMessage, ProposalOf } from '@/conversation/proposals/proposalModule';
 
 /** Téma a požadovaná sleva (server je posílá, jen když Bára předala tvrzením, #629) a jestli zákazník dostane šablonu předání. */
-type Topic = Partial<Pick<QuestionPayloadOf<'handoff'>, 'topic_kind' | 'requested_discount_bp' | 'customer_notified'>>;
+type Topic = Partial<Pick<QuestionPayloadOf<'handoff'>, 'topic_kind' | 'requested_discount_bp' | 'customer_notified' | 'done_writes' | 'waiting_cards'>>;
 
 /** Předání z výpisu; `customer_message` jen když ho server pošle. */
 const handoff = (id: string, message?: CustomerMessage, topic: Topic = {}): ProposalOf<'question'> => ({
@@ -57,10 +57,23 @@ const withoutReplyDiscount = handoff('p-handoff-without-reply-discount', thanks,
 const withoutReplyComplaint = handoff('p-handoff-without-reply-complaint', thanks, { ...withoutReply, topic_kind: 'complaint' });
 const withoutReplyWorkDate = handoff('p-handoff-without-reply-work-date', thanks, { ...withoutReply, topic_kind: 'work_date' });
 
+const cost = 'Náklad 2 000 Kč za cestu je zapsaný k zakázce Koupelna u Nováka.';
+const payment = 'Platba 5 000 Kč k faktuře 2026000003 je zapsaná.';
+/** Předání zálohou tahu řemeslníka (#1726): bez místnosti a tématu, s tím, co tah stihl a co založil. */
+const afterTurn = (id: string, topic: Topic): ProposalOf<'question'> => ({ ...handoff(id, undefined, topic), room_id: null });
+const oneWrite = afterTurn('p-handoff-one-write', { done_writes: [cost] });
+const writes = afterTurn('p-handoff-writes', { done_writes: [cost, payment] });
+const writeAndCard = afterTurn('p-handoff-write-card', { done_writes: [cost], waiting_cards: ['p-quote'] });
+const twoCards = afterTurn('p-handoff-two-cards', { waiting_cards: ['p-quote', 'p-invoice'] });
+
 const idle: ProposalState = { busy: null, failure: null, outcome: null };
 const noop = () => undefined;
+/** V příběhu jsou všechny odkazované karty „v rozhovoru“; ťuknutí nic nedělá. */
+const allCards: CardLinks = { has: () => true, open: noop };
 
-const Shown = ({ proposal }: { proposal: ProposalOf<'question'> }) => <ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={noop} onOpenRoom={noop} />;
+const Shown = ({ proposal }: { proposal: ProposalOf<'question'> }) => (
+  <ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={noop} onOpenRoom={noop} cardLinks={allCards} />
+);
 
 const meta = { title: 'Rozhovor/Předání', component: ProposalCard, args: { proposal: named, state: idle, arriving: false, onChoose: noop, onOpenRoom: noop } } satisfies Meta<typeof ProposalCard>;
 
@@ -150,6 +163,27 @@ export const CustomerWithoutReply: Story = {
       </StorySection>
       <StorySection title="Termín práce" layout="column">
         <Shown proposal={withoutReplyWorkDate} />
+      </StorySection>
+    </StoryPage>
+  ),
+};
+
+/** Předání po neúspěšném tahu (#1726): co tah stihl zapsat (věty od serveru) a odkazy na karty, které založil. */
+export const AfterTurn: Story = {
+  name: 'Co tah stihl',
+  render: () => (
+    <StoryPage>
+      <StorySection title="Jeden zápis" layout="column">
+        <Shown proposal={oneWrite} />
+      </StorySection>
+      <StorySection title="Dva zápisy" layout="column">
+        <Shown proposal={writes} />
+      </StorySection>
+      <StorySection title="Zápis a karta ke schválení" layout="column">
+        <Shown proposal={writeAndCard} />
+      </StorySection>
+      <StorySection title="Dvě karty · s pořadím" layout="column">
+        <Shown proposal={twoCards} />
       </StorySection>
     </StoryPage>
   ),

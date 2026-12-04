@@ -17,6 +17,7 @@ use App\Domain\Assistant\Context\Dossier\OpenItems\Company\CompanyJobItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Company\DecisionsSinceBriefing;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Company\DoneToday;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Company\UnansweredVisitQuestions;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Documents\DocumentItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Proposals\ProposalItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Resends\ResendItems;
@@ -99,7 +100,7 @@ final class WatcherServiceProvider extends ServiceProvider
         CueGuards::bind($this->app, self::CUE_GUARDS);
         // Složka myslícího tahu: subjekty a zdroje otevřených věcí; konstanty registrů zůstávají u modulu tahu.
         $this->app->tag([RoomDossier::class, JobDossier::class, CompanyDossier::class], AssistantServiceProvider::DOSSIER_SUBJECTS);
-        $this->app->tag([AppointmentItems::class, EndedVisitItems::class, ProposalItems::class, ResendItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, DecisionsSinceBriefing::class, DoneToday::class, UnansweredVisitQuestions::class], AssistantServiceProvider::OPEN_ITEMS);
+        $this->app->tag([AppointmentItems::class, EndedVisitItems::class, ProposalItems::class, ResendItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, DecisionsSinceBriefing::class, DoneToday::class, UnansweredVisitQuestions::class, DocumentItems::class], AssistantServiceProvider::OPEN_ITEMS);
         DossierSubjects::bind($this->app, AssistantServiceProvider::DOSSIER_SUBJECTS);
         OpenItems::bind($this->app, AssistantServiceProvider::OPEN_ITEMS);
         $this->app->tag([CardResults::class, AnsweredCustomerQuestions::class, AppointmentChanges::class, JobBriefEdits::class, DeclinedOffers::class], self::OBSERVATIONS);

@@ -1,0 +1,117 @@
+<?php
+
+namespace App\Domain\Assistant\Context\Dossier\OpenItems\Documents;
+
+use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
+use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
+use App\Domain\Company\Company;
+use App\Domain\Documents\Billing\BillingState;
+use App\Domain\Documents\Billing\DocumentBilling;
+use App\Domain\Documents\Document;
+use App\Domain\Documents\Payment\IssuedPayment;
+use App\Support\Time\LocalDate;
+use Carbon\CarbonImmutable;
+
+/**
+ * Otevřené doklady zakázky a firmy (#1517, story #1516): vystavené doklady k úhradě nebo po splatnosti a uhrazené se
+ * záporným zbytkem (přeplatek po dobropisu, UC-7). Bára podle nich sama pozná, že faktura přešla do splatnosti,
+ * na co se má řemeslníka zeptat a kolik připomínek už odešlo; kdy se ozvat, rozhodne ona (ADR 0044), kód jen dodá fakta.
+ * Hlídač druh záznamu `invoices` číst nesmí, proto jsou doklady tady (rozhodnutí orchestrátora v #1516).
+ *
+ * Stav i zbytek jsou jen z {@see DocumentBilling::balances()}, číslo a zapečetěná částka z {@see IssuedPayment}; částky
+ * v haléřích tak, jak je dávají, nic se tu nepočítá ani nezaokrouhluje. Koncept, dobropis (stav nic) a doklad uhrazený
+ * bez přeplatku (i plně dobropisovaný) ve složce nejsou. U zakázky její doklady, u firmy (porada) doklady celé firmy
+ * včetně faktury na kontakt bez zakázky (ADR 0002); u člověka nic. Od nejdřívější splatnosti, nejvýš `$limit`.
+ *
+ * @phpstan-import-type Focus from DossierSubject
+ */
+final readonly class DocumentItems implements OpenItemSource
+{
+    public const string NAME = 'open_documents';
+
+    public function __construct(private DocumentPayments $payments, private DocumentReminders $reminders) {}
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function of(array $focus, CarbonImmutable $now, int $limit): array
+    {
+        $issued = $this->issued($focus);
+        if ($issued === []) {
+            return [];
+        }
+        $timezone = Company::current()->timezone;
+        $today = $timezone->localDate($now);
+        $balances = DocumentBilling::balances($issued, $today);
+        $shown = array_slice(array_values(array_filter($issued, fn (Document $document) => self::shown($balances[$document->id]))), 0, $limit);
+        $ids = array_map(fn (Document $document) => $document->id, $shown);
+        $payments = $this->payments->of($ids, $timezone, $limit);
+        $reminders = $this->reminders->of($ids, $limit);
+
+        return array_map(fn (Document $document): array => [
+            ...self::facts($document, $balances[$document->id], $today),
+            ...(isset($payments[$document->id]) ? ['payments' => $payments[$document->id]] : []),
+            ...(isset($reminders[$document->id]) ? ['reminders_sent' => $reminders[$document->id]] : []),
+        ], $shown);
+    }
+
+    /**
+     * Vystavené doklady subjektu od nejdřívější splatnosti.
+     *
+     * TODO(#297): doklad člověka s omezením zpracování vyřadit, až bude sloupec.
+     * TODO(#119): u firmy čte všechny vystavené doklady, protože stav úhrady je odvozený, ne sloupec (jako `InvoiceBilling::onlyIn()`).
+     *
+     * @param  Focus  $focus
+     * @return list<Document>
+     */
+    private function issued(array $focus): array
+    {
+        $query = Document::query()->where('state', Document::ISSUED);
+        if ($focus['job_id'] !== null) {
+            $query->where('job_id', $focus['job_id']);
+        } elseif (! isset($focus['company_wide'])) {
+            return [];
+        }
+
+        return array_values($query->orderBy('due_date')->orderBy('seal_no')->get()->all());
+    }
+
+    /**
+     * Otevřený doklad, nebo uhrazený s přeplatkem.
+     *
+     * @param  array{state: BillingState, outstanding: int}  $balance
+     */
+    private static function shown(array $balance): bool
+    {
+        return $balance['state']->isOpen() || ($balance['state'] === BillingState::Paid && $balance['outstanding'] < 0);
+    }
+
+    /**
+     * @param  array{state: BillingState, outstanding: int}  $balance
+     * @return array<string, mixed>
+     */
+    private static function facts(Document $document, array $balance, LocalDate $today): array
+    {
+        $payment = IssuedPayment::of($document);
+        $buyer = $document->buyer_snapshot['name'] ?? null;
+
+        return [
+            'document_id' => $document->id,
+            'number' => $payment->documentNumber,
+            'type' => $document->doc_type,
+            'job_id' => $document->job_id,
+            'buyer' => is_string($buyer) ? $buyer : null,
+            'issue_date' => $document->issue_date,
+            'due_date' => (string) $payment->dueDate,
+            'payable_hellers' => $payment->payable,
+            'outstanding_hellers' => $balance['outstanding'],
+            'currency' => $payment->currency,
+            'billing_state' => $balance['state']->value,
+            ...($balance['state'] === BillingState::Overdue ? ['days_overdue' => intdiv($today->utcMidnight() - $payment->dueDate->utcMidnight(), 86400)] : []),
+            // Zaplaceno a pak dobropisováno: zákazníkovi se vrací, kolik ukazuje záporný zbytek (#1524).
+            ...($balance['outstanding'] < 0 ? ['overpaid' => true] : []),
+        ];
+    }
+}

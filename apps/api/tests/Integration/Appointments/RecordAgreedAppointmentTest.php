@@ -177,8 +177,9 @@ it('aktér na straně zákazníka termín jako domluvený nezapíše', function 
 ]);
 
 it('čas, který Bára zákazníkovi navrhla, řemeslník zapíše jako domluvený mimo aplikaci: potvrzení zastaví právě příznak', function () {
-    // Bára s povolením oblasti navrhne jiný čas podržení: čeká na zákazníka a navrhla ho Bára, takže potvrzení po
-    // domluvě řemeslníkem by `CustomerConfirmations` jinak poslal (`proposed_by` je `assistant`).
+    // Bára s povolením oblasti navrhne jiný čas podržení: čeká na zákazníka a navrhla ho Bára (`proposed_by` je
+    // `assistant`). Zapíše ho sám řemeslník, takže událost má aktéra `tradesman`: potvrzení by `CustomerConfirmations`
+    // jinak poslal a zastaví ho jen příznak (zápis Bárou za řemeslníka má aktéra `assistant` a zastaví ho už ten).
     GrantedAreas::install(true, onlyFor: $this->scene->customerId);
     $id = $this->scene->held($this->scene->assistant(), Appointments::slot('2026-11-11 09:00'));
     Appointments::ok($this->scene->propose(GateCeiling::under($this->scene->assistant(), ProposeAppointmentTime::class, $this->scene->customerId), $id, Appointments::slot('2026-11-12 09:00')));
@@ -186,7 +187,7 @@ it('čas, který Bára zákazníkovi navrhla, řemeslník zapíše jako domluven
     drainAgreedConsumers();
     $before = count(outgoingToCustomers($this->scene));
 
-    Appointments::ok(recordOfferedFor($this->scene, $this->scene->assistantFor(), $id));
+    Appointments::ok(recordOfferedFor($this->scene, $this->scene->tradesman(), $id));
     drainAgreedConsumers();
 
     expect($this->scene->load($id)->state)->toBe(AppointmentState::Agreed)

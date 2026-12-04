@@ -87,8 +87,9 @@ final readonly class CustomerConfirmations implements Consumer
             return;
         }
         $appointment = Appointment::query()->find($event->aggregateId);
-        // Čas, který Bára zákazníkovi navrhla a řemeslník ho pak zapsal jako domluvený mimo aplikaci (#1598), zákazník zná:
-        // zastaví ho jen příznak domluvy. Nový zápis mimo aplikaci navrhl řemeslník, ten zastaví už `proposed_by`.
+        // Čas, který Bára zákazníkovi navrhla a řemeslník ho sám zapsal jako domluvený mimo aplikaci (#1598), zákazník zná:
+        // zastaví ho jen příznak domluvy. Nový zápis mimo aplikaci zastaví už `proposed_by` (navrhl ho řemeslník) a zápis
+        // Bárou za řemeslníka už aktér události (`assistant`).
         if ($appointment?->standsAgreed() !== true || $appointment->proposed_by !== Proposer::Assistant || $this->outsideApp->of($appointment->id)) {
             return;
         }

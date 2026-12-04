@@ -110,6 +110,38 @@ it('„od pondělí 7:00 do středy“: první den od začátku do konce pracovn
         ]]]);
 });
 
+it('vícedenní práce: prostřední den jen se začátkem trvá do konce pracovní doby', function () {
+    $call = agreedToolCall($this, 'domluveno', 'work', [['2026-11-23', null, null], ['2026-11-24', '10:00', null], ['2026-11-25', null, null]]);
+
+    [, $error] = agreedToolTurn($this, 'S Horákovou domluveno pondělí, úterý od desíti a středa.', $call);
+
+    expect($error)->toBeFalse()
+        ->and(agreedToolAppointments($this)[0][1][1])->toBe(['starts_at' => '2026-11-24T10:00:00+01:00', 'ends_at' => '2026-11-24T16:00:00+01:00']);
+});
+
+it('vícedenní práce: první den začíná až po konci pracovní doby, nic se nezapíše a Bára se zeptá na konec toho dne', function () {
+    $call = agreedToolCall($this, 'domluveno', 'work', [['2026-11-23', '17:00', null], ['2026-11-24', null, null]]);
+
+    [$result, $error] = agreedToolTurn($this, 'S Horákovou domluveno od pondělí 17:00 do úterý.', $call);
+
+    expect([$result, $error])->toBe([sprintf(AgreedParts::AFTER_WORKING_DAY, '2026-11-23'), true])
+        ->and(agreedToolAppointments($this))->toBe([]);
+});
+
+it('dva různé časy téže zakázky a druhu v jedné zprávě jsou dva domluvené termíny', function () {
+    $first = agreedToolCall($this, 'domluveno', 'survey', [['2026-11-11', '09:00', null]]);
+    $second = agreedToolCall($this, 'domluveno', 'survey', [['2026-11-12', '09:00', null]], id: 'call_second');
+    $model = TradesmanTurns::ask($this->scene, 'S Novákem domluveno zaměření ve středu i ve čtvrtek v devět.', [$first, $second, Reply::withText('Hotovo.')]);
+    $results = ReplyTurns::results($model);
+    Turns::drainEvents();
+
+    expect($results[1][0])->toStartWith(explode('%s', RecordAgreedAppointmentTool::RECORDED)[0])
+        ->and(collect(agreedToolAppointments($this))->map(fn (array $appointment) => [$appointment[0], $appointment[1][0]['starts_at']])->sortBy(1)->values()->all())->toBe([
+            [AppointmentState::Agreed, '2026-11-11T09:00:00+01:00'],
+            [AppointmentState::Agreed, '2026-11-12T09:00:00+01:00'],
+        ]);
+});
+
 it('firma bez nastavené pracovní doby: den bez času se nezapíše a Bára se zeptá na čas od–do', function () {
     // Firma, řemeslník a zákazník se zakázkou jako ve scéně, jen bez nastavení kalendáře (pracovní doba ani délka zaměření).
     $company = Companies::create('Bez kalendáře');

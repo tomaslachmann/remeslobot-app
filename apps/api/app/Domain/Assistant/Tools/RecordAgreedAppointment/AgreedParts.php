@@ -35,6 +35,9 @@ final readonly class AgreedParts
     /** Začátek bez konce u druhu, který délku neurčuje (práce): věta „Do kdy to mám blokovat?“ (zakladatel k #269 přes manažera). */
     public const string NO_END = 'Termín se nezapsal: v %s chybí konec a tenhle druh termínu žádnou délku nemá. Zeptej se ho: „Do kdy to mám blokovat?“';
 
+    /** Začátek bez konce u dne, po kterém termín pokračuje, je až po konci pracovní doby toho dne (review #1778, L7). */
+    public const string AFTER_WORKING_DAY = 'Termín se nezapsal: v %s začíná až po konci pracovní doby toho dne, tak nevím, do kdy ho ten den blokovat. Zeptej se ho, do kdy ten den, a pošli to_time.';
+
     public const string NO_WORKING_DAY = 'Termín se nezapsal: %s nemá pracovní dobu (víkend, svátek nebo volný den), tak nevím, kdy blokovat. Zeptej se ho na čas.';
 
     public const string NO_CALENDAR = 'Termín se nezapsal: firma nemá nastavenou pracovní dobu, tak nevím, kdy blokovat. Zeptej se ho na přesný čas od–do.';
@@ -113,7 +116,7 @@ final readonly class AgreedParts
 
     /**
      * Začátek bez konce: délka druhu; bez ní konec pracovní doby dne, když termín pokračuje dalším dnem (`$continues`),
-     * jinak otázka na konec. Začátek po konci pracovní doby je chybný čas.
+     * jinak otázka na konec. Začátek po konci pracovní doby je otázka na konec toho dne.
      */
     private function fromStart(?CalendarSnapshot $snapshot, AppointmentKind $kind, LocalDate $date, mixed $from, Timezone $timezone, bool $continues): TimeRange|string
     {
@@ -132,7 +135,7 @@ final readonly class AgreedParts
 
         return match (true) {
             is_string($day) => $day,
-            $day->end <= $start => sprintf(self::INVALID_TIMES, (string) $date),
+            $day->end <= $start => sprintf(self::AFTER_WORKING_DAY, (string) $date),
             default => new TimeRange($start, $day->end),
         };
     }

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { ConversationStreamMessage, ConversationTextRetracted, ConversationTurnEvent } from './conversation.ts';
+import type { ConversationStreamMessage, ConversationTurnEvent } from './conversation.ts';
 
 type Definition = {
   properties: Record<string, { const?: string; oneOf?: { $ref: string }[] }>;
@@ -27,7 +27,7 @@ const turnEvents = [
   { type: 'done', stop_reason: 'end_turn' },
   { type: 'error', category: 'provider', message: 'Model teď neodpověděl.' },
   { type: 'text_retracted' },
-] as const satisfies readonly (ConversationTurnEvent | ConversationTextRetracted)[];
+] as const satisfies readonly ConversationTurnEvent[];
 
 describe('slovník streamu rozhovoru', () => {
   it('typy odpovídají schématu: stejné zprávy a stejná pole', () => {

@@ -232,7 +232,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
         $code = $raised->rejectionCode('');
 
         return in_array($code, ['time_taken', 'collides_with_hold'], true)
-            ? ToolOutcome::fromAction($raised, $this->refused($run, $code, $raised->data ?? []))
+            ? ToolOutcome::fromAction($raised, $this->refused($run, $code, $raised->data))
             : ToolOutcome::ofProposal($raised, self::READY, self::FAILED);
     }
 

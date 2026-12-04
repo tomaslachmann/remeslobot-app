@@ -1,7 +1,11 @@
 <?php
 
+use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
+use App\Domain\CustomerPortal\Openings\Documents\DocumentOpened;
+use App\Domain\CustomerPortal\Openings\PortalOpening;
+use App\Domain\CustomerPortal\Openings\PortalOpenings;
 use App\Domain\CustomerPortal\Openings\RecordPortalOpening;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Documents\Billing\DocumentBilling;
@@ -12,6 +16,7 @@ use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Jobs\JobCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -203,3 +208,74 @@ it('zrušený nebo neplatný odkaz: stránka „odkaz neplatí“, žádné PDF 
     }
     expect(portalDocumentsOpenings($this->company, $invoice))->toBe([]);
 });
+
+it('faktura celá pokrytá dobropisem bez platby: „Nic nezbývá zaplatit.“, ne poděkování za úhradu', function () {
+    $invoice = CreditNotes::invoice($this->company);
+    $credit = CreditNotes::issue($this->company, $invoice, [CreditNotes::quantity(1, '1'), CreditNotes::quantity(2, '8')], -1513000);
+    expect($credit->ok())->toBeTrue((string) $credit->reason);
+    $token = portalDocumentsLink($this->company, $this->user->id, $invoice);
+
+    $this->get("/p/{$token}")->assertOk()->assertSeeInOrder(['Faktura', 'Nic nezbývá zaplatit.', 'Dobropis'])
+        ->assertDontSee('Uhrazeno')->assertDontSee('Zbývá zaplatit');
+});
+
+it('akce „otevřel“ spuštěná dvakrát přímo, mimo předkontrolu, zapíše událost jednou', function () {
+    $invoice = CreditNotes::invoice($this->company);
+    $token = portalDocumentsLink($this->company, $this->user->id, $invoice);
+    $link = app(PortalLinks::class)->open($token) ?? throw new LogicException('Odkaz neplatí.');
+    $actor = CompanyContext::run($this->company->id, fn () => app(PortalLinks::class)->actor($link));
+
+    $first = CompanyActions::run($this->company, new RecordPortalOpening($link->job_id), actor: $actor);
+    $second = CompanyActions::run($this->company, new RecordPortalOpening($link->job_id), actor: $actor);
+
+    expect($first->data['opened'] ?? null)->toBe([$invoice])->and($second->data['opened'] ?? null)->toBe([])
+        ->and(portalDocumentsOpenings($this->company, $invoice))->toHaveCount(1);
+});
+
+it('selhání zápisu „otevřel“ se nahlásí a stránku zákazník dostane', function () {
+    Exceptions::fake();
+    $invoice = CreditNotes::invoice($this->company);
+    $token = portalDocumentsLink($this->company, $this->user->id, $invoice);
+    app()->instance(PortalOpenings::class, new PortalOpenings([new class implements PortalOpening
+    {
+        public function name(): string
+        {
+            return 'failing';
+        }
+
+        public function event(): string
+        {
+            return DocumentOpened::class;
+        }
+
+        public function shown(string $jobId): array
+        {
+            return [(string) Str::uuid7()];
+        }
+
+        public function record(ActionContext $context, string $subjectId): void
+        {
+            throw new RuntimeException('Zápis „otevřel“ selhal.');
+        }
+    }]));
+
+    $this->get("/p/{$token}")->assertOk()->assertSee('Faktura');
+
+    Exceptions::assertReported(RuntimeException::class);
+});
+
+it('předběžné načtení „otevřel“ nezapíše, stránku dostane; běžné otevření pak ano', function (string $method, array $headers) {
+    $invoice = CreditNotes::invoice($this->company);
+    $token = portalDocumentsLink($this->company, $this->user->id, $invoice);
+
+    $this->call($method, "/p/{$token}", server: $this->transformHeadersToServerVars($headers))->assertOk();
+    expect(portalDocumentsOpenings($this->company, $invoice))->toBe([]);
+
+    $this->get("/p/{$token}")->assertOk();
+    expect(portalDocumentsOpenings($this->company, $invoice))->toHaveCount(1);
+})->with([
+    'Purpose: prefetch' => ['GET', ['Purpose' => 'prefetch']],
+    'Sec-Purpose: prefetch;prerender' => ['GET', ['Sec-Purpose' => 'prefetch;prerender']],
+    'X-Moz: prefetch' => ['GET', ['X-Moz' => 'prefetch']],
+    'HEAD' => ['HEAD', []],
+]);

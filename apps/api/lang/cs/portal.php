@@ -60,6 +60,7 @@ return [
             'payable' => 'Zbývá zaplatit :amount.',
             'overdue' => 'Po splatnosti. Zbývá zaplatit :amount.',
             'paid' => 'Uhrazeno. Děkujeme.',
+            'settled' => 'Nic nezbývá zaplatit.',
         ],
         'qr' => 'QR platba',
         'account' => 'Účet :account, variabilní symbol :symbol',

@@ -11,7 +11,6 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Rendering\RenderedPdf;
 use App\Domain\Documents\Rendering\RenderedPdfFile;
 use App\Support\Tenancy\CompanyContext;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -27,42 +26,34 @@ final readonly class PortalDocuments
     public function __construct(private RenderedPdf $pdf) {}
 
     /**
-     * Vystavené doklady zakázky od nejstaršího (pořadí v řetězu pečetí). Volá se v kontextu firmy.
-     *
-     * @return list<Document>
-     */
-    public static function ofJob(string $jobId): array
-    {
-        return array_values(Document::query()->where('job_id', $jobId)->where('state', Document::ISSUED)->orderBy('seal_no')->get()->all());
-    }
-
-    /**
-     * ID vystavených dokladů zakázky ({@see self::ofJob()}): co stránka ukazuje. Volá se v kontextu firmy.
+     * ID vystavených dokladů zakázky ({@see DocumentBilling::issuedForJobs()}): co stránka ukazuje. Volá se v kontextu firmy.
      *
      * @return list<string>
      */
     public static function idsOfJob(string $jobId): array
     {
-        return array_map(fn (Document $document): string => $document->id, self::ofJob($jobId));
+        return array_map(fn (Document $document): string => $document->id, DocumentBilling::issuedForJobs([$jobId]));
     }
 
     /**
-     * Doklady na stránce odkazu se stavem úhrady z jednoho čtení ({@see DocumentBilling::balances()}). Volá se
+     * Doklady na stránce odkazu se stavem úhrady z jednoho čtení ({@see DocumentBilling::balances()}), přijatými
+     * platbami ({@see DocumentBilling::allocated()}) a hotovým PDF ({@see RenderedPdf::ready()}). Volá se
      * v kontextu firmy odkazu.
      *
      * @return list<PortalDocument>
      */
     public static function page(PortalLink $link, Company $company): array
     {
-        $documents = self::ofJob($link->job_id);
+        $documents = DocumentBilling::issuedForJobs([$link->job_id]);
         if ($documents === []) {
             return [];
         }
         $ids = array_map(fn (Document $document): string => $document->id, $documents);
-        $rendered = DB::table('document_renders')->whereIn('document_id', $ids)->pluck('document_id')->all();
+        $rendered = RenderedPdf::ready($ids);
         $balances = DocumentBilling::balances($documents, $company->today());
+        $allocated = DocumentBilling::allocated($ids);
 
-        return array_map(fn (Document $document) => PortalDocument::of($document, $balances[$document->id], in_array($document->id, $rendered, true)), $documents);
+        return array_map(fn (Document $document) => PortalDocument::of($document, $balances[$document->id], $allocated[$document->id] ?? 0, in_array($document->id, $rendered, true)), $documents);
     }
 
     /** PDF dokladu, který stránka odkazu ukazuje, nebo `null` (doklad tam není, nebo PDF ještě není hotové). */

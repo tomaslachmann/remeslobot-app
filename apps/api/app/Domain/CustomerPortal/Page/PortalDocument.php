@@ -28,7 +28,9 @@ use LogicException;
 final readonly class PortalDocument
 {
     /**
-     * @param  string|null  $state  stav úhrady (`payable`, `overdue`, `paid`); `null` = doklad vlastní úhradu nemá (dobropis)
+     * @param  string|null  $state  stav úhrady (`payable`, `overdue`, `paid`, nebo `settled` = celou částku pokryl dobropis
+     *                              a žádná platba nepřišla, ať stránka neděkuje za peníze, které neodešly); `null` = doklad
+     *                              vlastní úhradu nemá (dobropis)
      * @param  string|null  $outstanding  zbývá zaplatit, u dokladu, který na peníze čeká
      * @param  string|null  $qr  QR platba jako SVG; `null` = stránka ji neukáže
      * @param  string|null  $account  účet dodavatele k ruční platbě; `null` u dokladu bez platby na účet
@@ -52,10 +54,11 @@ final readonly class PortalDocument
      * Volá se v kontextu firmy dokladu.
      *
      * @param  array{state: BillingState, outstanding: int}  $balance  stav a zbytek z `DocumentBilling::balances()`
+     * @param  int  $allocated  přijaté platby dokladu z `DocumentBilling::allocated()` v haléřích
      *
      * @throws LogicException když doklad není vystavený nebo má poškozený snímek
      */
-    public static function of(Document $document, array $balance, bool $pdfReady): self
+    public static function of(Document $document, array $balance, int $allocated, bool $pdfReady): self
     {
         $payment = IssuedPayment::of($document);
         $type = app(DocumentTypes::class)->get($document->doc_type);
@@ -72,12 +75,22 @@ final readonly class PortalDocument
             $type->printedAmountLabel(),
             SpokenAmount::of($payment->payable, $payment->currency),
             $open ? SpokenTime::date($payment->dueDate) : null,
-            $state === BillingState::None ? null : $state->value,
+            self::state($state, $allocated),
             $open ? SpokenAmount::of($balance['outstanding'], $payment->currency) : null,
             $spayd === null ? null : QrImage::svg($spayd),
             $open && $toAccount ? $payment->account?->formatted() : null,
             $open && $toAccount ? $payment->variableSymbol : null,
             $pdfReady,
         );
+    }
+
+    /** Klíč textu stavu úhrady; uhrazená faktura bez jediné platby (celá dobropisovaná) je `settled`. */
+    private static function state(BillingState $state, int $allocated): ?string
+    {
+        if ($state === BillingState::None) {
+            return null;
+        }
+
+        return $state === BillingState::Paid && $allocated === 0 ? 'settled' : $state->value;
     }
 }

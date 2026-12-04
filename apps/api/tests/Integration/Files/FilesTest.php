@@ -392,3 +392,28 @@ it('nový pokus o nahrání a zahájení výmazu vynulují odklad obnovy', funct
     $state = CompanyContext::run($company->id, fn () => DB::table('file_objects')->first());
     expect($state->recovery_attempts)->toBe(0)->and($state->recovery_after)->toBeNull();
 });
+
+it('systém firmy přečte jen soubor jmenovaného předmětu; bez předmětu, s jiným, cizí firma, zákazník ani parťák ne (#278)', function () {
+    app()->instance(ObjectStore::class, new MemoryObjectStore);
+    [$first, $second] = Companies::two();
+    $files = app(Files::class);
+    $system = Actor::system($first->id);
+    $subject = People::create($first, 'První', '+420777123456');
+    $other = People::create($first, 'Druhý', '+420777654321');
+    $file = $files->storeTrusted($system, FileFixtures::stream(FileFixtures::png('subject')), 'person', $subject, 'communication');
+    $denied = [
+        'systém bez předmětu' => fn () => $files->read($system, $file),
+        'systém s jen typem předmětu' => fn () => $files->read($system, $file, 'person'),
+        'systém s jiným předmětem' => fn () => $files->read($system, $file, 'person', $other),
+        'systém s jiným typem předmětu' => fn () => $files->read($system, $file, 'document', $subject),
+        'systém s předmětem, který není UUID' => fn () => $files->read($system, $file, 'person', 'nesmysl'),
+        'systém cizí firmy' => fn () => $files->read(Actor::system($second->id), $file, 'person', $subject),
+        'zákazník přes odkaz' => fn () => $files->read(Actor::customerLink($first->id, $subject), $file, 'person', $subject),
+        'parťák' => fn () => $files->read(Actor::assistant($first->id), $file, 'person', $subject),
+    ];
+
+    expect(FileFixtures::contents($files->read($system, $file, 'person', strtoupper($subject))))->toBe(FileFixtures::png('subject'));
+    foreach ($denied as $who => $read) {
+        expect($read)->toThrow(ModelNotFoundException::class, null, $who);
+    }
+});

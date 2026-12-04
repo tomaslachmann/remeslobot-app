@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\RateLimiter;
 /**
  * Limity požadavků přihlášení (#13) a dotazů do registru firem (#74). Adresa klienta je IPv4,
  * nebo IPv6 síť /64 ({@see ClientAddress}). Globální denní strop SMS s kódem není limit trasy: počítá odeslání
- * kódu pro přihlášení i kódu z portálu ({@see SmsDailyCap}). Odpověď 429 má tvar odmítnutí přihlášení
+ * kódu pro přihlášení ({@see SmsDailyCap}). Odpověď 429 má tvar odmítnutí přihlášení
  * (`rate_limited`, `retry_after`).
  *
  * Registr firem: jeden uživatel nesmí vyčerpat limit ARES pro celý server (MF omezuje provoz
@@ -117,7 +117,7 @@ final class RateLimits
     private static function limiters(): array
     {
         return [
-            // Globální denní strop SMS s kódem hlídá odeslání (`SmsDailyCap`), sdílí ho i portál (#274).
+            // Globální denní strop SMS s kódem hlídá odeslání (`SmsDailyCap`).
             self::SIGN_IN_CODE => fn (Request $request) => self::respond(
                 Limit::perHour(SignInSettings::positive('limits.codes_per_ip_per_hour'))->by('ip:'.ClientAddress::key($request->ip())),
             ),

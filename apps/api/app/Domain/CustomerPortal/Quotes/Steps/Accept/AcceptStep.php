@@ -17,20 +17,21 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 
 /**
- * „Přijímám“ u nabídky (#274 části C a E): předmětem je odeslaná verze, kterou stránka ukázala, takže přijetí se
+ * „Přijímám“ u nabídky (#274 část C): předmětem je odeslaná verze, kterou stránka ukázala, takže přijetí se
  * váže na cenu, kterou zákazník viděl ({@see AcceptQuote}, ADR 0006). Verze se hledá jen u nabídek zakázky
- * odkazu, které odešly ({@see self::sentQuoteOf()}); jiná krok nenajde. Co smí, hlídá akce (jen strana z odkazu, `Job::involves`).
+ * odkazu, které odešly ({@see self::sentRevisionOf()}); jiná krok nenajde. Co smí, hlídá akce (jen strana z odkazu, `Job::involves`).
  *
- * Před akcí příjemce prokáže jednorázový kód ({@see AcceptanceCode}). Když ho odkaz nemá nabídnutý, krok není (404),
- * stejně jako krok, který stránka nenabízí; neprokázaný kód je odmítnutí s kódem pro text zákazníkovi (422). Kód
- * se spotřebuje až po provedeném přijetí, takže dvojí odeslání téhož formuláře s kódem jen přehraje výsledek.
+ * Přijetí je jeden krok bez jednorázového kódu (rozhodnutí zakladatele 4. 12. 2026, ADR 0005): stačí odkaz.
+ * Dvojí odeslání téhož formuláře přehraje výsledek přes klíč idempotence formuláře jako u ostatních kroků.
+ * Verzi, o jejíž dani nejde říct pravdivou větu, stránka k přijetí nenabízí a krok ji nepřijme ani z ručně
+ * poslaného formuláře.
  */
 final readonly class AcceptStep implements PortalStep
 {
     /** Mezitím odešla novější verze: zákazník ji má nejdřív vidět. */
     public const string CHANGED = 'quote_changed';
 
-    public function __construct(private Actions $actions, private AcceptanceCode $code) {}
+    public function __construct(private Actions $actions) {}
 
     public function name(): string
     {
@@ -39,30 +40,26 @@ final readonly class AcceptStep implements PortalStep
 
     public function run(Actor $actor, PortalLink $link, PortalStepInput $input): ?Result
     {
-        $quoteId = self::sentQuoteOf($link, $input->subject);
-        if ($quoteId === null || ! $this->code->offered($link)) {
+        $revision = self::sentRevisionOf($link, $input->subject);
+        if ($revision === null) {
             return null;
         }
-        $refusal = $this->code->proven($link, $input);
-        if ($refusal !== null) {
-            return StepRejection::of($refusal, 'Jednorázový kód k přijetí nabídky neplatí.');
+        if ($revision->spokenPayable() === null) {
+            return StepRejection::of(AcceptQuote::NOT_AWAITING, 'O dani verze nejde říct pravdivou větu, přijetí se nenabízí.');
         }
         // Verze agregátu se nehlídá: koncept nad odeslanou verzí přijetí nebrání, vazbu drží ID verze.
-        $result = $this->actions->run($actor, new AcceptQuote($quoteId, $input->subject), $input->key);
-        if ($result->ok()) {
-            $this->code->used($link, $input);
-        }
+        $result = $this->actions->run($actor, new AcceptQuote($revision->quote_id, $input->subject), $input->key);
 
         return $result->outcome === Outcome::Conflict ? StepRejection::of(self::CHANGED, $result->reason ?? 'Nabídka má novější verzi.') : $result;
     }
 
-    /** Nabídka zakázky odkazu, jejíž odeslaná verze je `$revisionId`; jinak `null` (koncept, cizí zakázka, není UUID). */
-    public static function sentQuoteOf(PortalLink $link, string $revisionId): ?string
+    /** Odeslaná verze `$revisionId` nabídky zakázky odkazu; jinak `null` (koncept, cizí zakázka, není UUID). */
+    private static function sentRevisionOf(PortalLink $link, string $revisionId): ?QuoteRevision
     {
-        return CompanyContext::run($link->company_id, function () use ($link, $revisionId): ?string {
-            $quoteId = QuoteRevision::query()->whereKey(Str::isUuid($revisionId) ? $revisionId : null)->whereNotNull('sent_at')->value('quote_id');
+        return CompanyContext::run($link->company_id, function () use ($link, $revisionId): ?QuoteRevision {
+            $revision = QuoteRevision::query()->whereKey(Str::isUuid($revisionId) ? $revisionId : null)->whereNotNull('sent_at')->first();
 
-            return is_string($quoteId) && in_array($quoteId, SentQuotes::ofJob($link->job_id), true) ? $quoteId : null;
+            return $revision !== null && in_array($revision->quote_id, SentQuotes::ofJob($link->job_id), true) ? $revision : null;
         });
     }
 }

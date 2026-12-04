@@ -1,5 +1,4 @@
 @use('App\Http\Input\CustomerMessageText')
-@use('App\Domain\CustomerPortal\Quotes\Steps\Accept\AcceptanceCode')
 <!doctype html>
 <html lang="cs">
 <head>
@@ -20,8 +19,8 @@
             @include('portal.appointment', ['appointment' => $appointment])
         @endforeach
         {{-- Nabídky (#274): obsah poslední odeslané verze, dotaz a přijetí. Formuláře jdou POST bez `action`
-             na tutéž adresu, token v HTML není (ADR 0047). Přijetí nese verzi, kterou stránka ukázala; „Přijímám“
-             nejdřív pošle kód z SMS, s čekajícím kódem stránka ukáže jeho pole a formulář s klíčem, na který je vázaný. --}}
+             na tutéž adresu, token v HTML není (ADR 0047). Přijetí nese verzi, kterou stránka ukázala, a je jeden
+             krok bez kódu (ADR 0005). --}}
         @foreach ($page->quotes as $quote)
             <section>
                 <h2>{{ __('portal.quote.title') }}</h2>
@@ -42,21 +41,7 @@
                         <input type="hidden" name="step" value="accept">
                         <input type="hidden" name="subject" value="{{ $quote->revisionId }}">
                         <input type="hidden" name="key" value="{{ $quote->acceptKey }}">
-                        <p>{{ __('portal.quote.accept.code_sent') }}</p>
-                        <label for="code-{{ $quote->acceptKey }}">{{ __('portal.quote.accept.code') }}</label>
-                        <input id="code-{{ $quote->acceptKey }}" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="{{ AcceptanceCode::DIGITS }}" required>
-                        <button type="submit">{{ __('portal.quote.accept.confirm') }}</button>
-                    </form>
-                @endif
-                @if ($quote->requestKey !== null)
-                    <form method="post">
-                        <input type="hidden" name="step" value="request_code">
-                        <input type="hidden" name="subject" value="{{ $quote->revisionId }}">
-                        <input type="hidden" name="key" value="{{ $quote->requestKey }}">
-                        @if ($quote->acceptKey === null)
-                            <p>{{ __('portal.quote.accept.hint') }}</p>
-                        @endif
-                        <button type="submit">{{ __($quote->acceptKey === null ? 'portal.quote.accept.send' : 'portal.quote.accept.resend') }}</button>
+                        <button type="submit">{{ __('portal.quote.accept.send') }}</button>
                     </form>
                 @endif
                 <h3>{{ __('portal.quote.question.title') }}</h3>

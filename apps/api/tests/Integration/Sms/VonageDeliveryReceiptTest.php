@@ -101,7 +101,7 @@ function receiptAsked(Company $company): RoomMessage
 }
 
 /** Odpověď parťáka zákazníkovi `$customer` SMS, odeslaná během plánovače v `$local`. */
-function receiptReply(Company $company, array $customer, string $local): RoomMessage
+function receiptAnswered(Company $company, array $customer, string $local): RoomMessage
 {
     $message = Outbound::queued($company, Outbound::send($company, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
     Outbound::dispatch($local);
@@ -330,10 +330,10 @@ it('doručenka k zprávě s kartou „Poslat znovu?“ kartu stáhne', function 
 it('po doručence rejected k odeslané zprávě nenese další zpráva parťáka oznámení AI znovu („Jen po odeslání“)', function () {
     Outbound::at('2026-12-04 10:00');
     $customer = Outbound::customer($this->company, 'sms');
-    $first = receiptReply($this->company, $customer, '2026-12-04 10:02');
+    $first = receiptAnswered($this->company, $customer, '2026-12-04 10:02');
 
     receiptPost($this, 'rejected', "{$first->id}:1", $first->provider_message_id)->assertNoContent();
-    $second = receiptReply($this->company, $customer, '2026-12-04 10:04');
+    $second = receiptAnswered($this->company, $customer, '2026-12-04 10:04');
 
     expect($first)->status->toBe(OutboundStatus::Sent)->ai_disclosure->toBeTrue()
         ->and(Outbound::message($this->company, $first->id)->status)->toBe(OutboundStatus::Failed)
@@ -344,10 +344,10 @@ it('zpráva, která selhala už při odeslání (bez ID poskytovatele), oznámen
     $sender = receiptSender(SmsResult::rejected('provider_invalid_message'));
     Outbound::at('2026-12-04 10:00');
     $customer = Outbound::customer($this->company, 'sms');
-    $first = receiptReply($this->company, $customer, '2026-12-04 10:02');
+    $first = receiptAnswered($this->company, $customer, '2026-12-04 10:02');
 
     $sender->result = SmsResult::accepted('vonage', (string) Str::uuid());
-    $second = receiptReply($this->company, $customer, '2026-12-04 10:04');
+    $second = receiptAnswered($this->company, $customer, '2026-12-04 10:04');
 
     expect($first)->status->toBe(OutboundStatus::Failed)->provider_message_id->toBeNull()
         ->and($second)->status->toBe(OutboundStatus::Sent)->ai_disclosure->toBeTrue();

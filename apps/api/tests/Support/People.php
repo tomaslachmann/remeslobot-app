@@ -12,6 +12,8 @@ use App\Domain\People\Actions\ResolveSender;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Harness pro testy lidí: akce za firmu přes `Actions::run` a čtení v jejím kontextu.
@@ -79,5 +81,18 @@ final class People
     public static function events(Company $company, string $prefix = 'person.'): array
     {
         return CompanyActions::events($company, $prefix);
+    }
+
+    /**
+     * Člověk, kterému není kam psát: smaže jeho identifikátory. V provozu identifikátory nezanikají, proto jde
+     * test mimo akce spojením vlastníka; zprávy, které z identifikátoru přišly, na něj napřed přestanou ukazovat
+     * (cizí klíč `room_messages.sender_identifier_id` je `restrict`).
+     */
+    public static function unreachable(string $personId): void
+    {
+        $owner = DB::connection(Connections::OWNER);
+        $identifiers = $owner->table('person_identifiers')->where('person_id', $personId);
+        $owner->table('room_messages')->whereIn('sender_identifier_id', (clone $identifiers)->select('id'))->update(['sender_identifier_id' => null]);
+        $identifiers->delete();
     }
 }

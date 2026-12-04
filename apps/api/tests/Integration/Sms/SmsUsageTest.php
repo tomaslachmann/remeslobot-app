@@ -1,13 +1,16 @@
 <?php
 
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Sms\Drivers\Vonage\Usage\VonageReceiptUsage;
 use App\Domain\Sms\Usage\ProviderUsage;
 use App\Domain\Sms\Usage\SmsUsage;
 use App\Domain\Sms\Usage\SmsUsages;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -100,6 +103,39 @@ it('zpráva odeslaná přes dispečera má části spočítané z textu', functi
 
     $rows = usageRows($a->id);
     expect($rows)->toHaveCount(1)->and($rows[0])->reference->toBe("{$message->id}:1")->parts_source->toBe('computed')->price_micro->toBeNull();
+});
+
+it('nesmyslná doručenka a příliš dlouhá reference nevyhodí výjimku', function () {
+    $a = Companies::create('Hájek podlahy');
+    $usages = app(SmsUsages::class);
+
+    $usages->recordReceipt($a->id, 'm1:1', VonageReceiptUsage::fromPayload(usageReceipt(['sms' => ['count_total' => '99999'], 'usage' => ['currency' => 'EUR', 'price' => '99999999999999999999']])));
+    $usages->recordReceipt($a->id, str_repeat('x', 81), VonageReceiptUsage::fromPayload(usageReceipt()));
+    $usages->recordSent($a->id, str_repeat('x', 81), 'Dobrý den');
+
+    $rows = usageRows($a->id);
+    expect($rows)->toHaveCount(1)->and($rows[0])->reference->toBe('m1:1')->parts->toBeNull()->price_micro->toBeNull();
+    expect(VonageReceiptUsage::fromPayload(usageReceipt(['sms' => ['count_total' => '32768']]))->parts)->toBeNull()
+        ->and(VonageReceiptUsage::fromPayload(usageReceipt(['sms' => ['count_total' => '255']]))->parts)->toBe(255)
+        ->and(VonageReceiptUsage::fromPayload(usageReceipt(['usage' => ['currency' => 'EUR', 'price' => '99999999999999999999']]))->priceMicro)->toBeNull();
+});
+
+it('chyba zápisu měření nezmění výsledek odeslání, jen se nahlásí', function () {
+    Exceptions::fake();
+    $a = Companies::create('Hájek podlahy');
+    Outbound::at('2026-11-03 10:00');
+    $message = Outbound::initiated($a, 'sms');
+    $owner = DB::connection(Connections::OWNER);
+    $owner->statement('alter table sms_usages add constraint sms_usages_test_fail check (false) not valid');
+
+    try {
+        Outbound::dispatch('2026-11-03 10:01');
+    } finally {
+        $owner->statement('alter table sms_usages drop constraint sms_usages_test_fail');
+    }
+
+    expect(Outbound::message($a, $message->id)->status)->toBe(OutboundStatus::Sent)->and(usageRows($a->id))->toBe([]);
+    Exceptions::assertReported(QueryException::class);
 });
 
 it('firma vidí jen svá měření', function () {

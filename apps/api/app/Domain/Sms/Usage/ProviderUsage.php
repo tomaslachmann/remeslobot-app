@@ -14,12 +14,15 @@ final readonly class ProviderUsage
         public ?string $currency = null,
     ) {}
 
-    /** Cena z desetinného čísla jako text („0.0589“) na miliontiny; `null` u čehokoli jiného než nezáporné číslo. */
+    /** Nejvyšší rozumná cena jedné SMS: celá část do 9 číslic; víc je chyba doručenky a zahodí se (ne přetečení). */
+    private const int MAX_WHOLE_DIGITS = 9;
+
+    /** Cena z desetinného čísla jako text („0.0589“) na miliontiny; `null` u čehokoli jiného než rozumné nezáporné číslo. */
     public static function priceMicro(string $price): ?int
     {
         [$whole, $fraction] = [...explode('.', $price, 2), ''];
         $digits = substr($fraction, 0, 6);
-        if ($whole === '' || ! ctype_digit($whole) || ($fraction !== '' && ! ctype_digit($fraction))) {
+        if ($whole === '' || strlen($whole) > self::MAX_WHOLE_DIGITS || ! ctype_digit($whole) || ($fraction !== '' && ! ctype_digit($fraction))) {
             return null;
         }
 

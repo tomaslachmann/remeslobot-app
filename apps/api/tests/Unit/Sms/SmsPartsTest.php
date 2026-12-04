@@ -48,3 +48,29 @@ it('znak mimo základní rovinu (emoji) má v UCS-2 dvě jednotky a nerozdělí 
 it('cena z textu na miliontiny měny', function (string $price, ?int $micro) {
     expect(ProviderUsage::priceMicro($price))->toBe($micro);
 })->with([['0.0589', 58900], ['0.0057', 5700], ['1', 1_000_000], ['12.5', 12_500_000], ['0.1234567', 123456], ['', null], ['-1', null], ['abc', null], ['1.2x', null], ['.5', null]]);
+
+it('rozšířený znak GSM se nedělí přes hranici části', function () {
+    // 152 + 2 > 153: euro jde celé na druhou část; naivní dělení po 153 septetech by dalo 2 části.
+    expect(SmsParts::count(str_repeat('a', 152).'€'.str_repeat('a', 152)))->toBe(3);
+});
+
+it('znak mimo základní rovinu se nedělí přes hranici části', function () {
+    // 66 + 2 > 67 a 2 + 66 > 67: tři části; naivní dělení po 67 jednotkách by dalo 2.
+    expect(SmsParts::count(str_repeat('ě', 66).'😀'.str_repeat('ě', 66)))->toBe(3);
+});
+
+it('každý znak rozšířené tabulky GSM zabere dva septety', function (string $character) {
+    // 80 × 2 = 160 septetů je jedna SMS, 81 × 2 = 162 už dvě.
+    expect(SmsParts::count(str_repeat($character, 80)))->toBe(1)
+        ->and(SmsParts::count(str_repeat($character, 81)))->toBe(2);
+})->with(["\f", '^', '{', '}', '\\', '[', '~', ']', '|', '€']);
+
+it('vybrané základní znaky GSM nepřepnou do UCS-2', function (string $character) {
+    expect(SmsParts::count(str_repeat($character, 160)))->toBe(1)
+        ->and(SmsParts::count(str_repeat($character, 161)))->toBe(2);
+})->with(['é', 'ä', '£', "\n", '@', 'Ü']);
+
+it('nesmyslně velká cena se zahodí a rozumná horní mez projde', function () {
+    expect(ProviderUsage::priceMicro('99999999999999'))->toBeNull()
+        ->and(ProviderUsage::priceMicro('999999999.99'))->toBe(999_999_999_990_000);
+});

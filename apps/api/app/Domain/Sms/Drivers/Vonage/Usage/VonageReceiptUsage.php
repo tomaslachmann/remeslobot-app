@@ -24,10 +24,20 @@ final class VonageReceiptUsage
         $priced = $priceMicro !== null && is_string($currency) && strlen($currency) === 3 && ctype_alpha($currency);
 
         return new ProviderUsage(
-            parts: (is_string($parts) || is_int($parts)) && ctype_digit((string) $parts) && (int) $parts > 0 ? (int) $parts : null,
+            parts: self::parts($parts),
             priceMicro: $priced ? $priceMicro : null,
             currency: $priced ? strtoupper((string) $currency) : null,
         );
+    }
+
+    /** Nejvyšší počet částí, který poskytovatel složí (zřetězená SMS má nejvýš 255 částí); víc je chyba doručenky. */
+    private const int MAX_PARTS = 255;
+
+    private static function parts(mixed $value): ?int
+    {
+        $text = is_string($value) || is_int($value) ? (string) $value : '';
+
+        return $text !== '' && strlen($text) <= 3 && ctype_digit($text) && (int) $text >= 1 && (int) $text <= self::MAX_PARTS ? (int) $text : null;
     }
 
     /** @param  array<mixed>  $payload */

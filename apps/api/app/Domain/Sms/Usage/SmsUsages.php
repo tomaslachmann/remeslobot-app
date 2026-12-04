@@ -5,6 +5,7 @@ namespace App\Domain\Sms\Usage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -20,6 +21,9 @@ final class SmsUsages
     public const string PROVIDER = 'provider';
 
     public const string COMPUTED = 'computed';
+
+    /** Délka sloupce `reference`; delší reference (cizí `client_ref`) se nezapíše, ať zápis neskončí výjimkou databáze. */
+    private const int MAX_REFERENCE = 80;
 
     /**
      * Odeslání: počet částí spočítaný z textu, dokud doručenka nepřijde. Selhání zápisu odeslání nezastaví
@@ -42,6 +46,11 @@ final class SmsUsages
 
     private function upsert(string $companyId, string $reference, ProviderUsage $usage, string $source): void
     {
+        if (strlen($reference) > self::MAX_REFERENCE) {
+            Log::warning('Reference SMS je delší, než se vejde do měření, měření se nezapíše.', ['length' => strlen($reference)]);
+
+            return;
+        }
         $fromProvider = $source === self::PROVIDER;
         // Odeslání jen doplní, co chybí; doručenka přepíše počet částí spočítaný z textu a doplní cenu.
         $update = $fromProvider ? <<<'SQL'

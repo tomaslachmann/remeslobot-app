@@ -66,12 +66,12 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
         .'Volej jen tehdy, když řemeslník v téhle zprávě výslovně řekne, ať se zákazníka zeptáš nebo mu čas nabídneš. Když je to s ním už domluvené, volej record_agreed_appointment. Když z jeho slov nepoznáš, jestli je to domluvené, nebo se má zákazník zeptat, nevolej nic a zeptej se: „Máš to s ním domluvené, nebo se ho mám zeptat?“ '
         .'Zakázku najdi přes search_records nebo get_record; když člověk nebo zakázka v šuplíku nejsou, nic nezakládej a řekni mu to. '
         .'kind a parts pošli stejně jako u record_agreed_appointment (den bez času je pracovní doba toho dne, zaměření bez konce doplní nastavení, u práce bez konce se zeptej „Do kdy to mám blokovat?“). '
-        .'text je zpráva zákazníkovi, odejde pod jeho jménem jako jeho vlastní: piš jeho slovy v 1. osobě, krátce a slušně, a zeptej se, jestli se mu čas hodí. Místo dne a hodiny dej do textu {time:1}, kód doplní čas i s předložkou („ve středu 25. listopadu v 9:00“). Nic, co neřekl, nepřidávej. Do claims dej jeho zprávy, o které se zpráva opírá; před kartou se zpráva porovná s jeho slovy. '
+        .'text je zpráva zákazníkovi, odejde pod jeho jménem jako jeho vlastní: piš jeho slovy v 1. osobě, krátce a slušně, a zeptej se, jestli se mu čas hodí. Místo dne a hodiny dej do textu {time:1}, kód tam doplní celý čas i s předložkou („ve středu 25. listopadu v 9:00“). Den, datum, hodinu ani předložku před {time:1} sama nepiš, jinak by byl čas ve zprávě dvakrát; napiš třeba „Dobrý den, mohl bych přijet {time:1} na zaměření. Hodí se vám to?“ Nic, co neřekl, nepřidávej. Do claims dej jeho zprávy, o které se zpráva opírá; před kartou se zpráva porovná s jeho slovy. '
         .'Když výsledek řekne, že zákazníkovi nemáš kam napsat, nic nevzniklo: řekni mu to a nabídni, že termín zapíšeš jako domluvený, až se se zákazníkem domluví sám. Když je čas obsazený domluveným termínem, řekni mu s čím a podle get_free_time mu nabídni volno. Když čas drží čekající termín jiného zákazníka, řekni mu čí a zeptej se, co s ním; tomu zákazníkovi nic nepiš.';
 
     private const string SAID_DESCRIPTION = 'Jeho věta nebo část věty, ve které říká, ať se zákazníka zeptáš nebo mu čas nabídneš, doslova z jeho zprávy, jak ji napsal; ne jen čas. Nic nepřidávej.';
 
-    private const string TEXT_DESCRIPTION = 'Zpráva pro zákazníka s {time:1} místo dne a hodiny. Odejde přesně takhle, jako zpráva řemeslníka.';
+    private const string TEXT_DESCRIPTION = 'Zpráva pro zákazníka s {time:1} místo dne a hodiny; den, datum ani hodinu jinde v textu nepiš. Odejde přesně takhle, jako zpráva řemeslníka.';
 
     public const string NOT_RAISED = 'Karta nevznikla, zákazníkovi nic neodešlo. ';
 

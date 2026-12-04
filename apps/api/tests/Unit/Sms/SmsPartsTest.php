@@ -63,7 +63,8 @@ it('každý znak rozšířené tabulky GSM zabere dva septety', function (string
     // 80 × 2 = 160 septetů je jedna SMS, 81 × 2 = 162 už dvě.
     expect(SmsParts::count(str_repeat($character, 80)))->toBe(1)
         ->and(SmsParts::count(str_repeat($character, 81)))->toBe(2);
-})->with(["\f", '^', '{', '}', '\\', '[', '~', ']', '|', '€']);
+// Posun stránky má jméno: řídicí znak v názvu případu rozbije XML výstupu JUnit při slučování paralelního běhu.
+})->with(['form feed' => "\f", '^', '{', '}', '\\', '[', '~', ']', '|', '€']);
 
 it('vybrané základní znaky GSM nepřepnou do UCS-2', function (string $character) {
     expect(SmsParts::count(str_repeat($character, 160)))->toBe(1)

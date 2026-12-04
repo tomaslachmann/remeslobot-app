@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { Linking } from 'react-native';
 import { resetNativeSystem } from '@/testSupport/nativeMock';
 import { proposalKinds as kinds } from '@/testSupport/proposalKinds';
-import { buttonNamed, readableOf, renderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { buttonNamed, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { ProposalCard, type ProposalState } from './conversationProposals';
 import type { OpenProposal } from './proposalModule';
 
@@ -47,11 +48,15 @@ it.each(kinds)('%s: karta řekne místa realizace, která dostala, neověřené 
   expect(textsOf(card)).toContain(SCHEDULED);
 });
 
-it('adresu přečte čtečka jako text, ne jako tlačítko', async () => {
-  const card = await show(withSites(kinds[0][1]('r-7'), sites));
-  const buttons = readableOf(card).filter((node) => node.props.accessibilityRole === 'button');
+// #886: adresa je tlačítko, ťuknutí otevře mapu s adresou té zakázky (i neověřenou); čtečka ho přečte i s označením.
+it.each(kinds)('%s: ťuknutí na místo realizace otevře mapu s jeho adresou', async (_kind, proposal) => {
+  const openURL = vi.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  const card = await show(withSites(proposal('r-7'), sites));
 
-  expect(buttons.map((node) => node.props.accessibilityLabel)).not.toContain(UNVERIFIED);
+  await tap(buttonNamed(card, UNVERIFIED));
+
+  expect(openURL).toHaveBeenCalledExactlyOnceWith('https://maps.apple.com/?q=Dlouh%C3%A1%2012%2C%20Kol%C3%ADn');
+  expect(buttonNamed(card, UNVERIFIED)?.props.accessibilityHint).toBe('Otevře adresu v mapě');
   expect(textsOf(card).indexOf(UNVERIFIED)).toBeLessThan(textsOf(card).indexOf(OPEN_ROOM));
 });
 

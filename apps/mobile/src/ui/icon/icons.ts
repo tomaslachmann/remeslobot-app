@@ -1,5 +1,6 @@
 import type { Icon, IconWeight } from 'phosphor-react-native';
 import { ArchiveIcon } from 'phosphor-react-native/src/icons/Archive';
+import { ArrowSquareOutIcon } from 'phosphor-react-native/src/icons/ArrowSquareOut';
 import { ArrowUpIcon } from 'phosphor-react-native/src/icons/ArrowUp';
 import { BankIcon } from 'phosphor-react-native/src/icons/Bank';
 import { BellIcon } from 'phosphor-react-native/src/icons/Bell';
@@ -80,6 +81,7 @@ export const icons = {
   lock: { glyph: LockSimpleIcon, weight: 'bold' },
   microphone: { glyph: MicrophoneIcon, weight: 'fill' },
   navigate: { glyph: NavigationArrowIcon, weight: 'bold' },
+  openOutside: { glyph: ArrowSquareOutIcon, weight: 'bold' },
   phone: { glyph: PhoneIcon, weight: 'bold' },
   phoneIncoming: { glyph: PhoneIncomingIcon, weight: 'bold' },
   receipt: { glyph: ReceiptIcon, weight: 'bold' },

@@ -1,5 +1,5 @@
 import type { ComponentRef, Ref } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { offlineMessage } from '@/connectivity/offlineTexts';
 import { useOnline } from '@/connectivity/useOnline';
 import { Button } from '@/ui/controls/button/Button';
@@ -10,6 +10,8 @@ import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
 import type { IconName } from '@/ui/icon/icons';
 import { conversationTexts } from '@/conversation/conversationTexts';
+import { openExternal } from '@/links/external/openExternal';
+import { mapHint, openMap } from '@/places/map/openMap';
 import { roomTexts } from '@/room/roomTexts';
 import type { ReaderGender } from '@/session/useReaderGender';
 import { withEnquiry } from './enquiry/enquiryFace';
@@ -68,7 +70,7 @@ function UnverifiedContacts({ contacts }: { readonly contacts: NonNullable<NonNu
   return contacts.flatMap(({ type, value }) => {
     const route = Object.hasOwn(contactRoutes, type) ? contactRoutes[type] : undefined;
     if (route === undefined) return [];
-    const open = () => void Linking.openURL(route.href(value)).catch(() => undefined);
+    const open = () => void openExternal(route.href(value));
 
     return [<Button key={`${type}:${value}`} variant="secondary" size="M" icon={route.icon} label={roomTexts.unverifiedContact(value)} onPress={open} />];
   });
@@ -77,13 +79,11 @@ function UnverifiedContacts({ contacts }: { readonly contacts: NonNullable<NonNu
 /**
  * Kam by se jelo (#867): u návrhu s termínem místo zakázky toho termínu, jinak místa poptávek zákazníka;
  * každé se zakázkou, neověřenou adresu řemeslník pozná. Které zakázky to jsou, vybírá server (`job_sites`).
- * TODO(#886): ťuknutí na adresu otevře mapu; zatím je adresa jen text.
+ * Ťuknutí na adresu otevře mapu (#886).
  */
 function JobSites({ jobs }: { readonly jobs: NonNullable<OpenProposal['job_sites']> }) {
   return jobs.map(({ id, title, site }) => (
-    <Text key={id} style={styles.note}>
-      {proposalTexts.jobSite(title, roomTexts.site(site))}
-    </Text>
+    <Button key={id} variant="secondary" size="M" icon="navigate" label={proposalTexts.jobSite(title, roomTexts.site(site))} accessibilityHint={mapHint} onPress={() => void openMap(site.address)} />
   ));
 }
 

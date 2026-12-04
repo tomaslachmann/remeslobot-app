@@ -37,6 +37,8 @@ function approvedActionClasses(): array
     return [
         // Zákazník přijme čas, který řemeslník sám schválil (#1083, zakladatel 15. 11. 2026: „Odpovědí v rozhovoru (Recommended)“).
         'App\Domain\Appointments\Actions\AcceptOfferedTime' => ['request_until_granted'],
+        // Zákazník v rozhovoru zruší svůj domluvený termín (#1605, zakladatel 25. 11. 2026: „Vyřídí sama (Doporučeno)“; třídu rizika zvolila implementace jako u WithdrawHeldTime).
+        'App\Domain\Appointments\Actions\CancelForCustomer' => ['request_until_granted'],
         'App\Domain\Appointments\Actions\CancelAppointment' => $untilGranted,
         'App\Domain\Appointments\Actions\ConfirmAppointment' => $untilGranted,
         'App\Domain\Appointments\Actions\DeclineAppointment' => $untilGranted,
@@ -47,6 +49,8 @@ function approvedActionClasses(): array
         'App\Domain\Appointments\Actions\ReleaseLostHold' => $untilGranted,
         'App\Domain\Appointments\Actions\ReleaseOrphanedReschedule' => $untilGranted,
         'App\Domain\Appointments\Actions\ReleaseReturnedHold' => $untilGranted,
+        // Zákazník v rozhovoru požádá o přesun domluveného termínu, nový čas čeká na řemeslníka (#1605, zakladatel 25. 11. 2026: „Vyřídí sama (Doporučeno)“; třídu rizika zvolila implementace jako u WithdrawHeldTime).
+        'App\Domain\Appointments\Actions\RescheduleForCustomer' => ['request_until_granted'],
         'App\Domain\Appointments\Actions\RunAppointmentTimer' => $untilGranted,
         // Zákazník v rozhovoru odvolá vlastní čekající žádost (#1210, zakladatel 18. 11. 2026: „Bára uvolní a řekne to (Recommended)“).
         'App\Domain\Appointments\Actions\WithdrawHeldTime' => ['request_until_granted'],

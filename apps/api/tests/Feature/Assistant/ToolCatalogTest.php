@@ -93,6 +93,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Pracovní dobu z věty řemeslníka navrhne `propose_working_hours` (#1644), jen v režimu řemeslník.
  * Obor a region z věty řemeslníka navrhne `propose_trade_and_region` (#307), jen v režimu řemeslník.
  * Na kartu termínu odpoví Bára za řemeslníka podle jeho věty `answer_appointment_card` (#1604), jen v režimu řemeslník.
+ * Domluvený termín zákazník zruší `cancel_agreed_time` a přesune `move_agreed_time` (#1605), v režimech zákazníka a telefonu.
  */
 const MODE_TOOLS = [
     'tradesman' => [
@@ -139,12 +140,14 @@ const MODE_TOOLS = [
     ],
     'customer' => [
         'ask_tradesman',
+        'cancel_agreed_time',
         'confirm_offered_time',
         'create_enquiry',
         'get_job_details',
         'hold_appointment',
         'list_free_slots',
         'list_open_jobs',
+        'move_agreed_time',
         'propose_room_assignment',
         'refuse_contact',
         'relay_customer_note',
@@ -158,11 +161,13 @@ const MODE_TOOLS = [
     ],
     'phone' => [
         'ask_tradesman',
+        'cancel_agreed_time',
         'create_enquiry',
         'get_job_details',
         'hold_appointment',
         'list_free_slots',
         'list_open_jobs',
+        'move_agreed_time',
         'refuse_contact',
         'relay_customer_note',
         'update_enquiry_brief',

@@ -22,6 +22,8 @@ use App\Domain\Appointments\Internal\AppointmentAccess;
 use App\Domain\Appointments\Internal\AppointmentRecords;
 use App\Domain\Appointments\Lifecycle\Command;
 use App\Domain\Appointments\Lifecycle\Lifecycle;
+use App\Domain\Appointments\Lifecycle\Transition;
+use App\Domain\Appointments\Parties\Party;
 use App\Domain\Jobs\Job;
 use App\Support\Time\TimeRange;
 
@@ -42,6 +44,9 @@ use App\Support\Time\TimeRange;
  */
 final readonly class ProposeAppointmentTime implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion
 {
+    /** Přesun téhož domluveného termínu už čeká; jedná se o tom prvním. */
+    public const string RESCHEDULE_PENDING = 'reschedule_pending';
+
     public const string COLLIDES = 'Ten čas mezitím drží jiný čekající termín řemeslníka, podržení zůstalo na původním čase.';
 
     /**
@@ -68,29 +73,43 @@ final readonly class ProposeAppointmentTime implements ConcernsCustomer, Concern
     public function handle(ActionContext $context): array
     {
         [$appointment, $party] = AppointmentAccess::locked($context, $this->appointmentId, $this->expectedVersion);
-        $transition = Lifecycle::transition(Command::Propose, $appointment->state, $party->side($context->actor));
+
+        return self::proposeAs($context, $appointment, $party, Lifecycle::transition(Command::Propose, $appointment->state, $party->side($context->actor)), $this->during, $this->clearOfPending);
+    }
+
+    /**
+     * Nový čas termínu podle přechodu `$transition`, který volající vybral automatem: tahle akce za stranu aktéra,
+     * {@see RescheduleForCustomer} za stranu zákazníka (#1605). Jediné místo zápisu jiného času i přesunu domluveného termínu.
+     *
+     * @param  list<TimeRange>  $during
+     * @return array<string, mixed>
+     *
+     * @throws Rejection
+     */
+    public static function proposeAs(ActionContext $context, Appointment $appointment, Party $party, Transition $transition, array $during, bool $clearOfPending = false): array
+    {
         $proposer = $party->proposer() ?? throw new Rejection('not_a_party', 'Jiný čas navrhuje řemeslník nebo zákazník.');
         $job = AggregateLookup::find(Job::class, $appointment->job_id);
         app(OpenJob::class)->require($job);
-        [$times, $deadline] = app(OfferedTimes::class)->check($party, $appointment->worker_user_id, $appointment->kind, $this->during, $appointment->ownTimeIds());
+        [$times, $deadline] = app(OfferedTimes::class)->check($party, $appointment->worker_user_id, $appointment->kind, $during, $appointment->ownTimeIds());
 
         if (! $transition->replacement) {
             AppointmentRecords::move($context, $appointment, $proposer, $times, $transition->to, $deadline);
             app(CollisionGuard::class)->require($party, $appointment);
-            $this->requireClear($appointment);
+            self::requireClear($appointment, $during, $clearOfPending);
 
             return ['appointment_id' => $appointment->id, 'state' => $appointment->state->value, 'version' => $appointment->version];
         }
 
         $pending = Appointment::pendingRescheduleOf($appointment->id)->value('id');
         if (is_string($pending)) {
-            throw new Rejection('reschedule_pending', 'Přesun tohoto termínu už čeká na potvrzení.', ['appointment_id' => $pending]);
+            throw new Rejection(self::RESCHEDULE_PENDING, 'Přesun tohoto termínu už čeká na potvrzení.', ['appointment_id' => $pending]);
         }
         // Stav přesunu je z přechodu automatu, ne ze strany navrhujícího: parťák s povolením navrhuje
         // za řemeslníka, takže přesun čeká na zákazníka (review #348, kolo 2, B1).
         [$replacement] = AppointmentRecords::create($context, $job, $appointment->worker_user_id, $appointment->kind, $proposer, $transition->to, $times, $deadline, $appointment);
         app(CollisionGuard::class)->require($party, $replacement);
-        $this->requireClear($replacement);
+        self::requireClear($replacement, $during, $clearOfPending);
 
         return [
             'appointment_id' => $replacement->id,
@@ -103,11 +122,13 @@ final readonly class ProposeAppointmentTime implements ConcernsCustomer, Concern
     /**
      * Čte se pod zámkem pracovníka, po zápisu částí termínu (jako {@see CollisionGuard}).
      *
+     * @param  list<TimeRange>  $during
+     *
      * @throws Rejection
      */
-    private function requireClear(Appointment $appointment): void
+    private static function requireClear(Appointment $appointment, array $during, bool $clearOfPending): void
     {
-        if ($this->clearOfPending && app(LostHolds::class)->pendingAgainstAt($appointment, $this->during) !== []) {
+        if ($clearOfPending && app(LostHolds::class)->pendingAgainstAt($appointment, $during) !== []) {
             throw new Rejection('collides_with_pending', self::COLLIDES);
         }
     }

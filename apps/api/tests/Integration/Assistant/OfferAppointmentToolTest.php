@@ -4,6 +4,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
+use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
@@ -18,7 +19,9 @@ use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use App\Support\Tenancy\Connections;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
@@ -258,4 +261,41 @@ it('před odesláním zpráva odejde jen s časem termínu, který čas drží a
 
     expect($refusal($text))->toBeNull()
         ->and($refusal('Dobrý den, hodilo by se vám zaměření ve čtvrtek?'))->toBe(ReplyClaims::CHANGED);
+});
+
+it('zákazník s místností, kterému teď není jak doručit: karta nevznikne a Bára nabídne zápis jako domluvený', function () {
+    People::unreachable($this->scene->customerId);
+
+    [$result, $error] = askedTurn($this, checked: false);
+
+    expect([$result, $error])->toBe([OfferAppointmentTool::UNREACHABLE, true])
+        ->and(HoldTurns::room($this->scene))->not->toBe('')
+        ->and(askedCards($this))->toBe([])
+        ->and(askedAppointments($this))->toBe([]);
+});
+
+/*
+ * Zbytkové riziko přijaté orchestrátorem (review #1780 kolo 1, L2): když po podržení zprávu poslat nejde, termín dál
+ * čeká na zákazníka a nic se samo neuvolní; řemeslník to slyší po pravdě stávající cestou neprovedeného řetězu.
+ * Zákaz kontaktu ani „mluvím jen já“ zprávu řemeslníka nezastaví a nedosažitelné číslo ji jen zařadí (selže až
+ * doručení), proto kanál tady mizí s poslední zprávou zákazníka (jako po výmazu, #73).
+ */
+it('kanál zmizí mezi kartou a schválením: čas zůstane podržený, zpráva neodejde a řemeslník i Bára slyší provedený krok a důvod', function () {
+    askedTurn($this);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('room_id', HoldTurns::room($this->scene))->where('direction', 'inbound')->delete();
+
+    $card = askedApprove($this);
+    $reason = 'Zákazníkovi není kam napsat, žádná jeho zpráva tu není.';
+
+    expect($card->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(askedAppointments($this))->toBe([[AppointmentState::AwaitingCustomer, '2026-11-11T09:00:00+01:00']])
+        ->and(askedOutbound($this))->toBe([])
+        ->and(array_last(TradesmanTurns::entries($this->scene)))->toBe(['text_user', ['text' => "Schváleno, ale nešlo to: {$reason}"]]);
+
+    $model = FakeModel::swap([Reply::withText('Čas jsem podržela, ale zprávu poslat nešlo.')]);
+    TradesmanTurns::run($this->scene);
+    $input = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR)[0];
+
+    expect($input['from'])->toBe(TurnInput::FROM_FAILED_DECISION)
+        ->and($input['in_reply_to'])->toMatchArray(['done_steps' => ['hold_for_customer'], 'failure_reason' => $reason]);
 });

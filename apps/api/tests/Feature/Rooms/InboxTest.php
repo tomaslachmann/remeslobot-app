@@ -53,7 +53,8 @@ it('když poskytovatel pošle stejnou zprávu dvakrát, uloží se jednou', func
         ->and($again->roomId)->toBe($first->roomId)
         ->and($again->senderPersonId)->toBe($first->senderPersonId)
         ->and(People::count($a, 'room_messages'))->toBe(1)
-        ->and(People::events($a, 'room.'))->toHaveCount(1);
+        // Příjem a karanténa (#1758), opakování nic nepřidá.
+        ->and(array_column(People::events($a, 'room.'), 'type'))->toBe(['room.message_received', 'room.message_screened']);
 });
 
 it('zpráva ze skrytého nebo neplatného čísla se neztratí: má vlastní místnost bez člověka a nikoho nezaloží', function (?string $from) {
@@ -101,18 +102,18 @@ it('když píše kontaktní osoba, autor je ona a zpráva je v místnosti zákaz
         ->and(Rooms::sms($a, '777123456')->roomId)->toBe($message->roomId);
 });
 
-it('událost v logu obsahuje jen ID a kanál', function () {
+it('události příjmu a karantény obsahují jen ID a kanál', function () {
     [$a] = Companies::two();
 
     $text = 'Jan Novák, Lipová 12, kape baterie.';
     $message = Rooms::sms($a, '+420 731 000 111', $text);
     $events = People::events($a, 'room.');
+    $payload = ['room_id' => $message->roomId, 'channel' => 'sms'];
 
-    expect($events)->toEqual([[
-        'type' => 'room.message_received',
-        'aggregate_id' => $message->messageId,
-        'payload' => ['room_id' => $message->roomId, 'channel' => 'sms'],
-    ]])->and($events)->toContainNoPersonalData(['+420 731 000 111', 'Jan Novák', 'Lipová 12', $text]);
+    expect($events)->toEqual([
+        ['type' => 'room.message_received', 'aggregate_id' => $message->messageId, 'payload' => $payload],
+        ['type' => 'room.message_screened', 'aggregate_id' => $message->messageId, 'payload' => $payload],
+    ])->and($events)->toContainNoPersonalData(['+420 731 000 111', 'Jan Novák', 'Lipová 12', $text]);
 });
 
 it('výloha zná odesílatele z relace: nepáruje podle čísla a zpráva jde do jeho místnosti', function () {

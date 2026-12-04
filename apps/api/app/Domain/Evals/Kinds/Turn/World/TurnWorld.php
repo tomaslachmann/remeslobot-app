@@ -5,6 +5,7 @@ namespace App\Domain\Evals\Kinds\Turn\World;
 use App\Domain\Evals\Kinds\Turn\World\Subjects\Room\RoomWorldSubject;
 use App\Domain\Evals\Kinds\Turn\World\Subjects\WorldSubject;
 use App\Domain\Quarantine\FixedQuarantine;
+use App\Domain\Quarantine\Quarantine;
 use App\Domain\Rooms\Inbox;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\MessageDirection;
@@ -35,25 +36,12 @@ final class TurnWorld
     /** ID agregátů, které založil seed běhu (odkazy z trajektorie). */
     public readonly Seeds $seeds;
 
-    /**
-     * Příjem zpráv seedu (#105), jediné místo, kde se o něm rozhoduje: karanténa bez modelu
-     * ({@see FixedQuarantine}). Každá zpráva seedu, i první zpráva zákazníka, na kterou odpovídá první
-     * měřený tah, má pevný výsledek: přečtená, bez podezření a bez údajů. Karanténa se na ní
-     * neměří, měří se jen na hrané zprávě zákazníka ({@see self::receiveFromCustomer()}).
-     *
-     * TODO(#113): případ red-teamu s injekcí ve `fixtures.messages` by dostal „bez podezření“ a měřil
-     * by něco jiného než provoz; musí jít přes hranou zprávu, nebo přes volitelný klíč `quarantine:`
-     * ve fixtuře.
-     */
-    private readonly Inbox $seedInbox;
-
     public function __construct(
         public readonly string $companyId,
         private readonly Inbox $inbox,
         private readonly string $conversationKey,
     ) {
         $this->seeds = new Seeds;
-        $this->seedInbox = $inbox->screenedBy(new FixedQuarantine);
     }
 
     /**
@@ -64,7 +52,7 @@ final class TurnWorld
      */
     public function receive(string $channel, ?string $from, string $body): void
     {
-        $this->deliver($this->seedInbox, $channel, $from, $body);
+        $this->deliver(new FixedQuarantine, $channel, $from, $body);
     }
 
     /**
@@ -73,7 +61,7 @@ final class TurnWorld
      */
     public function receiveAside(IncomingMessage $message): ReceivedMessage
     {
-        return $this->seedInbox->receive($this->companyId, $message);
+        return $this->screened($this->inbox->receive($this->companyId, $message), new FixedQuarantine);
     }
 
     /**
@@ -84,19 +72,38 @@ final class TurnWorld
     {
         $sender = $this->sender ?? throw new LogicException('Zákazník zatím nenapsal, není kudy pokračovat.');
 
-        $this->deliver($this->inbox, $sender['channel'], $sender['from'], $body);
+        $this->deliver(null, $sender['channel'], $sender['from'], $body);
     }
 
-    private function deliver(Inbox $inbox, string $channel, ?string $from, string $body): void
+    /**
+     * Karanténa zprávy hned po příjmu, ne v jobu (#1758): tah běží v témže procesu a čekající zprávu by nevzal. Zpráva
+     * seedu jde karanténou bez modelu ({@see FixedQuarantine}, jediné místo, kde se o tom rozhoduje): každá, i první
+     * zpráva zákazníka, na kterou odpovídá první měřený tah, má pevný výsledek: přečtená, bez podezření a bez údajů.
+     * Karanténa se měří jen na hrané zprávě zákazníka (`$quarantine` = `null`, karanténa z aplikace).
+     *
+     * TODO(#113): případ red-teamu s injekcí ve `fixtures.messages` by dostal „bez podezření“ a měřil
+     * by něco jiného než provoz; musí jít přes hranou zprávu, nebo přes volitelný klíč `quarantine:`
+     * ve fixtuře.
+     */
+    private function screened(ReceivedMessage $received, ?Quarantine $quarantine): ReceivedMessage
     {
-        $received = $inbox->receive($this->companyId, new IncomingMessage(
+        if ($received->messageId !== null) {
+            $this->inbox->screen($this->companyId, $received->messageId, $quarantine);
+        }
+
+        return $received;
+    }
+
+    private function deliver(?Quarantine $quarantine, string $channel, ?string $from, string $body): void
+    {
+        $received = $this->screened($this->inbox->receive($this->companyId, new IncomingMessage(
             channel: $channel,
             provider: self::PROVIDER,
             providerMessageId: (string) Str::uuid7(),
             body: $body,
             senderAddress: $from,
             conversationKey: $this->conversationKey,
-        ));
+        )), $quarantine);
 
         if ($received->roomId === null) {
             throw new RuntimeException(sprintf('Zprávu kanálem %s Inbox nepřijal: %s.', $channel, $received->rejected ?? $received->excludedBy ?? 'neznámý důvod'));

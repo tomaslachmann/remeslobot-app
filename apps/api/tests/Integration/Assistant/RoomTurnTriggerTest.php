@@ -7,6 +7,7 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
+use App\Domain\Rooms\InboundQuarantine\ScreenInboundMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -70,6 +71,9 @@ it('dotaz z portálu (#274) pošle job tahu v režimu zákazník nad místností
 
     $this->post("/p/{$token}", ['step' => 'ask', 'subject' => $quote, 'key' => (string) Str::uuid7(), 'text' => 'Šlo by to jen v obýváku?'])->assertStatus(303);
     app(EventConsumers::class)->run();
+    // Portál má karanténu: tah začne až po jejím jobu (#1758).
+    Queue::assertNotPushed(RunAssistantTurn::class);
+    app()->call([Queue::pushed(ScreenInboundMessage::class)->sole(), 'handle']);
     app(EventConsumers::class)->run();
 
     $room = CompanyContext::run($a->id, fn () => DB::table('rooms')->where('person_id', $author)->value('id'));

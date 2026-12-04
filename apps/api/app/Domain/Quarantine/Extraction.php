@@ -17,6 +17,9 @@ use App\Domain\SpendingCap\ReducedMode\ReducedModeInEffect;
  * a vedle něj tento příznak, aby odpověděl opatrně (rozhodnutí zakladatele 15. 11. 2026, #105:
  * „S textem a varováním“).
  *
+ * Zpráva, kterou karanténa teprve přečte ({@see self::PENDING}, #1758), čeká v místnosti na job karantény a tah ji
+ * nevezme; kdo ji mezitím čte (historie jiného tahu, karta), dostane ji jako nepřečtenou ({@see self::fromStored()}).
+ *
  * @phpstan-type Stored array{status: string, intent?: string, dates?: list<string>, amounts?: list<string>, addresses?: list<string>, request_summary?: string, injection_suspected?: bool}
  */
 final readonly class Extraction
@@ -24,6 +27,9 @@ final readonly class Extraction
     private const string READ = 'read';
 
     private const string FAILED = 'failed';
+
+    /** Uložený tvar zprávy, kterou karanténa ještě nepřečetla (#1758): čte ji job před tahem. */
+    public const array PENDING = ['status' => 'pending'];
 
     /**
      * @param  list<string>  $dates
@@ -118,6 +124,16 @@ final readonly class Extraction
             'request_summary' => $this->requestSummary,
             'injection_suspected' => $this->injectionSuspected,
         ];
+    }
+
+    /**
+     * Čeká uložená zpráva na karanténu ({@see self::PENDING})?
+     *
+     * @param  array<mixed>|null  $stored
+     */
+    public static function awaits(?array $stored): bool
+    {
+        return ($stored['status'] ?? null) === self::PENDING['status'];
     }
 
     /**

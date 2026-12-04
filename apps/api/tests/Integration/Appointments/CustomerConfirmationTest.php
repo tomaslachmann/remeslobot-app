@@ -311,7 +311,7 @@ it('zákazník nemá kam psát: zpráva se nedoručí a řemeslník se to dozví
     heldByBara($scene, Appointments::slot('2026-11-12 11:00'));
     confirmOnCard($scene);
     [$confirmation] = confirmations($scene);
-    DB::connection(Connections::OWNER)->table('person_identifiers')->where('person_id', $scene->customerId)->delete();
+    People::unreachable($scene->customerId);
 
     Outbound::dispatch('2026-11-09 10:02');
     HoldTurns::consumers();

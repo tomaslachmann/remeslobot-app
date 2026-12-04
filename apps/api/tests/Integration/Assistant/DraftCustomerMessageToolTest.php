@@ -335,7 +335,7 @@ it('Janu a Petru Novákovou řemeslník na kartě rozezná', function () {
 
 it('do místnosti, kde není jak doručit, karta nevznikne', function () {
     $target = novakova($this->scene);
-    DB::connection(Connections::OWNER)->table('person_identifiers')->where('person_id', $target['person'])->delete();
+    People::unreachable($target['person']);
     BlindFake::knows($target['person'], 'člověk z přípravy testu; Bára ho má z hledání, test hlídá místnost bez doručení');
 
     $model = draftCall($this->scene, ['name' => 'Jana Nováková', 'person_id' => $target['person'], 'text' => DRAFT_TEXT], checked: false);

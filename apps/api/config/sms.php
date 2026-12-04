@@ -5,7 +5,7 @@ return [
     // do logu) nebo `vonage` (Messages API, konfigurace v config/vonage.php, #243).
     'driver' => env('SMS_DRIVER', 'fake'),
 
-    // Textový odesílatel SMS s kódem (přihlášení, přijetí nabídky): rozhodnutí zakladatele 12. 11. 2026
+    // Textový odesílatel SMS s kódem pro přihlášení: rozhodnutí zakladatele 12. 11. 2026
     // „Odesílatel „Remeslobot““. Vonage bere písmena a číslice, nejvýš 11 znaků. Jestli ho čeští operátoři
     // doručí, ověří #1039.
     'code_sender' => env('SMS_CODE_SENDER') ?: 'Remeslobot',

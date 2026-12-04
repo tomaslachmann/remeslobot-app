@@ -43,7 +43,7 @@ final class FakeSmsSender implements SmsDriver
 
     /**
      * Fake nikam neposílá: zprávu „doručí“ jen tam, kde ji čte vývojář z logu (`local`) nebo test z paměti (`testing`).
-     * Dokud je v produkci tento ovladač, portál „Přijímám“ nenabízí; skutečný operátor (`SMS_DRIVER=vonage`) doručuje.
+     * Skutečný operátor (`SMS_DRIVER=vonage`) doručuje.
      */
     public function delivers(): bool
     {

@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * Globální denní strop SMS s kódem pro celou platformu (rozhodnutí zakladatele v #13, výše `sign_in.limits.codes_per_day`).
- * Jeden čítač sdílí kód pro přihlášení i kód k přijetí nabídky v portálu (#274); počítá jen kódy, které opravdu odejdou.
+ * Počítá jen kódy pro přihlášení, které opravdu odejdou.
  * Při vyčerpání dostane upozornění jen provozovatel, jednou za den ({@see self::alert()}).
  *
  * Zápočet ({@see self::take()}) smí běžet v transakci volajícího: při rollbacku se vrátí s ní, takže se počítá jen kód,

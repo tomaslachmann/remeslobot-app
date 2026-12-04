@@ -12,6 +12,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
+use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -72,10 +73,10 @@ final readonly class AnswerAppointmentCardTool implements TurnTool
     public const string INVALID_ANSWER = 'Tahle karta takovou možnost nemá, nic se nezapsalo. Když nevíš, co chce, zeptej se ho.';
 
     /**
-     * Karta už nečeká: její stav a stav termínu jako JSON. TODO(#1599): u vypršelé karty Bára nabídne domluvit jiný termín,
-     * až bude nástroj na termín z věty řemeslníka.
+     * Karta už nečeká: její stav a stav termínu jako JSON. U vypršelé karty Bára nabídne, že zákazníkovi čas nabídne
+     * znovu kartou z jeho věty (#1599).
      */
-    public const string NOT_WAITING = 'Tahle karta už na něj nečeká, nic se nezapsalo. Jak to s ní je: %s. Řekni mu po pravdě, jak to je.';
+    public const string NOT_WAITING = 'Tahle karta už na něj nečeká, nic se nezapsalo. Jak to s ní je: %s. Řekni mu po pravdě, jak to je. Když vypršela a on termín pořád chce, nabídni mu, že zákazníkovi čas nabídneš znovu přes '.OfferAppointmentTool::NAME.'.';
 
     public const string NOT_HIS_WORDS = HisWordsInTurn::NOT_HIS_WORDS;
 

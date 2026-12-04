@@ -18,9 +18,11 @@ use App\Domain\Proposals\Commands\DeclineAppointment\DeclineAppointmentCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\ExtendAppointmentHold\ExtendAppointmentHoldCommand;
+use App\Domain\Proposals\Commands\HoldForCustomer\HoldForCustomerCommand;
 use App\Domain\Proposals\Commands\IssueCreditNote\IssueCreditNoteCommand;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\Commands\MergePersons\MergePersonsCommand;
+use App\Domain\Proposals\Commands\OfferedTimeMessage\OfferedTimeMessageCommand;
 use App\Domain\Proposals\Commands\ProposeAppointmentTime\ProposeAppointmentTimeCommand;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Commands\ReleaseAppointment\ReleaseAppointmentCommand;
@@ -106,7 +108,7 @@ final class ProposalsServiceProvider extends ServiceProvider
     {
         $this->app->tag([NoticeType::class, QuestionType::class, ApprovalType::class], self::TYPES);
         $this->app->tag([RemindOnce::class, OfferCancel::class], self::FOLLOW_UPS);
-        $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, SendOverInitiatedLimitCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, DeclineAppointmentCommand::class, ReleaseLostCollisionCommand::class, ExtendAppointmentHoldCommand::class, ProposeAppointmentTimeCommand::class, ChainCommand::class, WeekendRemindersCommand::class, RememberCustomerNoteCommand::class, AssignRoomCommand::class, AgreeRuleCommand::class, MergePersonsCommand::class, RecordPaymentCommand::class, SetPersonBillingDetailsCommand::class, SetCompanyDetailsCommand::class, IssueCreditNoteCommand::class, IssueInvoiceCommand::class, ReversePaymentCommand::class, AddBankAccountCommand::class, SetDefaultBankAccountCommand::class], self::COMMANDS);
+        $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, SendOverInitiatedLimitCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, DeclineAppointmentCommand::class, ReleaseLostCollisionCommand::class, ExtendAppointmentHoldCommand::class, ProposeAppointmentTimeCommand::class, HoldForCustomerCommand::class, OfferedTimeMessageCommand::class, ChainCommand::class, WeekendRemindersCommand::class, RememberCustomerNoteCommand::class, AssignRoomCommand::class, AgreeRuleCommand::class, MergePersonsCommand::class, RecordPaymentCommand::class, SetPersonBillingDetailsCommand::class, SetCompanyDetailsCommand::class, IssueCreditNoteCommand::class, IssueInvoiceCommand::class, ReversePaymentCommand::class, AddBankAccountCommand::class, SetDefaultBankAccountCommand::class], self::COMMANDS);
         $this->app->tag([RoomSubject::class, FileSubject::class, AppointmentSubject::class, ConversationSubject::class, JobSubject::class], self::SUBJECTS);
         $this->app->tag([SetCompanyWorkingHoursCommand::class, SetMemberWorkingHoursCommand::class, SetTradeAndRegionCommand::class], self::COMMANDS);
         // Pořadí obsahů je pořadí variant `payload` otázky v kontraktu API (#558).

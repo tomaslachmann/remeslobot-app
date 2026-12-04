@@ -88,6 +88,8 @@ const TOOL_ARGUMENTS = [
     'name_person' => ['accusative', 'dative', 'display_name', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name'],
     // Jen Hlídač (#1157): text oznámení; subjekt je vždy ten tahu.
     'notify_tradesman' => ['text'],
+    // Jen režim řemeslníka (#1599): zakázku ověří kód ve firmě tahu, zákazníka i místnost karty určí zakázka, ne model.
+    'offer_appointment' => ['claims', 'job_id', 'kind', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said', 'text'],
     // Jen režim řemeslníka (#1557): účet firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'propose_bank_account' => ['account_number', 'make_default'],
     // Jen režim řemeslníka (#48): člověka (`name`, `person_id`) určuje řemeslník svou větou jako u `name_person`,

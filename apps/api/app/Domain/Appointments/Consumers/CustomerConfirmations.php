@@ -35,7 +35,8 @@ use Carbon\CarbonImmutable;
  * dozví (#673, zakladatel 5. 11. 2026: „Karta, až pak potvrdí (Recommended)“). Jde to šablonou
  * ({@see AppointmentConfirmedTemplate}), ne tahem: čas je z termínu a zpráva nezávisí na modelu.
  *
- * Nic se nepošle, když termín podržel někdo jiný než Bára, když ho nepotvrdil řemeslník (s povolením
+ * Nic se nepošle, když termín podržel někdo jiný než Bára, když ho řemeslník zapsal jako domluvený mimo aplikaci
+ * (`agreed_outside_app`, #1598), když ho nepotvrdil řemeslník (s povolením
  * oblasti ho Bára domluví sama a řekne to v tahu tvrzením `appointment`, zákazník přes odkaz to ví
  * sám), nebo když už mezitím skončil. Zahajuje ji parťák (`initiated_by = assistant`): zákazník teď
  * nepsal, takže platí tiché hodiny, strop i přeověření před odesláním (termín zrušený dřív, než
@@ -80,7 +81,8 @@ final readonly class CustomerConfirmations implements Consumer
 
             return;
         }
-        if (! $event->is(AppointmentAgreed::class) || $event->actorKind !== ActorKind::Tradesman->value) {
+        // Termín domluvený mimo aplikaci (#1598) zákazník zná, potvrzení by bylo navíc.
+        if (! $event->is(AppointmentAgreed::class) || $event->actorKind !== ActorKind::Tradesman->value || ($event->payload[AppointmentAgreed::OUTSIDE_APP] ?? false) === true) {
             return;
         }
         $appointment = Appointment::query()->find($event->aggregateId);

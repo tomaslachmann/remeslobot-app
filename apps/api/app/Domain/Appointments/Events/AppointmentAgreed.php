@@ -8,10 +8,15 @@ use App\Domain\Events\Cueing;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 
-/** Termín potvrdily obě strany. Potvrzený přesun nese původní termín, který nahradil. */
+/**
+ * Termín potvrdily obě strany. Potvrzený přesun nese původní termín, který nahradil. `agreed_outside_app`: řemeslník
+ * zapsal termín domluvený mimo aplikaci (#1598); zákazník o něm ví a potvrzení nedostane.
+ */
 final class AppointmentAgreed implements ChangeNotice, Cueing, LinksAggregates, TransitionEvent
 {
     use BelongsToAppointment;
+
+    public const string OUTSIDE_APP = 'agreed_outside_app';
 
     public function name(): string
     {
@@ -28,6 +33,7 @@ final class AppointmentAgreed implements ChangeNotice, Cueing, LinksAggregates, 
         return [
             'job_id' => Field::id(),
             'superseded_appointment_id' => Field::id()->nullable(),
+            self::OUTSIDE_APP => Field::boolean(),
         ];
     }
 
@@ -49,6 +55,7 @@ final class AppointmentAgreed implements ChangeNotice, Cueing, LinksAggregates, 
 
     public function payloadOf(Appointment $appointment, ?string $superseded): array
     {
-        return ['job_id' => $appointment->job_id, 'superseded_appointment_id' => $superseded];
+        // Domluvu mimo aplikaci nastaví řádek automatu `record_agreed` (`Transition::$eventPayload`).
+        return ['job_id' => $appointment->job_id, 'superseded_appointment_id' => $superseded, self::OUTSIDE_APP => false];
     }
 }

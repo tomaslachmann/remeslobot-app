@@ -19,4 +19,6 @@ enum Command: string
     case LoseCollision = 'lose_collision';
     /** Systém uvolní podržení, ke kterému řemeslník vrátil přiřazení zprávy, ze které vzniklo. */
     case ReleaseReturned = 'release_returned';
+    /** Řemeslník (nebo Bára na jeho výslovný pokyn) zapíše termín domluvený se zákazníkem mimo aplikaci (#1598). */
+    case RecordAgreed = 'record_agreed';
 }

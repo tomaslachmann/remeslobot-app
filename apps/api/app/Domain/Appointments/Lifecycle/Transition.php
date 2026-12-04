@@ -13,10 +13,15 @@ use App\Domain\Calendar\AppointmentState;
  * přechodu nemá (`$event = null`), zapíše ji nový čas. `$replacement`: nový čas vznikne jako
  * nový termín a původní platí, dokud ho přesun nenahradí (rozhodnutí zakladatele 4 a 5 v #27).
  * `$timer`: časovač, který přechod naplánuje místo časovače cílového stavu (prodloužená lhůta).
+ * `$eventPayload`: pole payloadu události, která určuje řádek, ne termín (domluveno mimo aplikaci, #1598); přepíše
+ * výchozí hodnotu z {@see TransitionEvent::payloadOf()}.
  */
 final readonly class Transition
 {
-    /** @param class-string<TransitionEvent>|null $event */
+    /**
+     * @param  class-string<TransitionEvent>|null  $event
+     * @param  array<string, mixed>  $eventPayload
+     */
     public function __construct(
         public Command $command,
         public AppointmentState $from,
@@ -26,5 +31,6 @@ final readonly class Transition
         public bool $replacement = false,
         public ?EndReason $endReason = null,
         public ?string $timer = null,
+        public array $eventPayload = [],
     ) {}
 }

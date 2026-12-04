@@ -39,6 +39,8 @@ const TOOL_ARGUMENTS = [
     'answer_search' => ['refs', 'text', 'totals'],
     'ask_for_decision' => ['options', 'question', 'topic_kind'],
     'ask_tradesman' => ['options', 'question', 'replaces', 'topic_kind', 'waiting_for'],
+    // Zákazníka a místnost dává tah; začátek jen vybere domluvený termín zákazníka místnosti, `job_id` jeho zakázku (#1605).
+    'cancel_agreed_time' => ['job_id', 'starts_at'],
     'cancel_calendar_entry' => ['entry_id'],
     // Jen režim řemeslníka (#1544): náklad ověří kód ve firmě tahu (RLS), místnost ani zákazníka neurčuje.
     'cancel_cost' => ['cost_id', 'restore'],
@@ -80,6 +82,8 @@ const TOOL_ARGUMENTS = [
     'list_open_jobs' => [],
     'list_records' => ['cursor', 'filters', 'filters.allocation', 'filters.billing_state', 'filters.cost_state', 'filters.currency', 'filters.from', 'filters.group', 'filters.job_id', 'filters.kind', 'filters.order', 'filters.person_id', 'filters.role', 'filters.state', 'filters.status', 'filters.subject', 'filters.to', 'kind', 'limit', 'sort'],
     'list_visits' => ['name', 'person_id'],
+    // Jako `cancel_agreed_time` (#1605); `parts` je nový čas z kalendáře, místnost ani zákazníka neurčuje.
+    'move_agreed_time' => ['job_id', 'parts', 'parts.ends_at', 'parts.starts_at', 'starts_at'],
     // Člověka (`name`, `person_id`) určuje řemeslník svou větou; zbytek je jméno a tvary (#458).
     'name_person' => ['accusative', 'dative', 'display_name', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name'],
     // Jen Hlídač (#1157): text oznámení; subjekt je vždy ten tahu.

@@ -29,7 +29,7 @@ final class WithdrawHeldTimeTexts
         .'Jestli jsi to zákazníkovi ještě nenapsala, napiš mu svými slovy, že mu termín už nedržíš.';
 
     public const string AGREED = 'Tenhle čas je domluvený termín zákazníka (appointment_id %s), ne čekající žádost. Nic se neuvolnilo: domluvený termín tímhle nezrušíš. '
-        .'Když ho zákazník chce zrušit, řekni mu, že to předáš, a zeptej se řemeslníka přes ask_tradesman.';
+        .'Když ho zákazník chce zrušit, zruš ho přes cancel_agreed_time; když ho chce jen přesunout, je to move_agreed_time.';
 
     public const string OFFERED = 'Tenhle čas zákazníkovi nabídl řemeslník (appointment_id %s) a čeká na odpověď zákazníka; tímhle nástrojem ho neodvoláš a nic se neuvolnilo. '
         .'Když ho zákazník nechce, řekni mu, že to předáš, a dej to řemeslníkovi vědět přes ask_tradesman.';

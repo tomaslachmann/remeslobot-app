@@ -10,6 +10,9 @@ use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Actions\AcceptOfferedTime;
+use App\Domain\Appointments\Actions\CancelForCustomer;
+use App\Domain\Appointments\Actions\ProposeAppointmentTime;
+use App\Domain\Appointments\Actions\RescheduleForCustomer;
 use App\Domain\Appointments\Actions\WithdrawHeldTime;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\EndReason;
@@ -91,11 +94,54 @@ final class AppointmentStates
      */
     public static function withdrawForCustomer(ActionContext $context, Appointment $appointment): array
     {
-        if (! self::boundToCustomer($context->actor) || $appointment->state !== AppointmentState::AwaitingTradesman) {
-            throw new Rejection(WithdrawHeldTime::NOT_PENDING, 'Za zákazníka jde stáhnout jen jeho žádost, která čeká na řemeslníka.');
-        }
+        self::requireForCustomer($context, $appointment, AppointmentState::AwaitingTradesman, new Rejection(WithdrawHeldTime::NOT_PENDING, 'Za zákazníka jde stáhnout jen jeho žádost, která čeká na řemeslníka.'));
 
         return self::enter($context, $appointment, Lifecycle::transition(Command::Cancel, $appointment->state, Side::Customer));
+    }
+
+    /**
+     * Zákazník v rozhovoru ruší domluvený termín (#1605, zakladatel 25. 11. 2026: „Vyřídí sama (Doporučeno)“, zrušení
+     * provede) a parťák ho zruší za stranu zákazníka: stejný řádek automatu jako zrušení přes odkaz (`cancel` domluveného
+     * termínu, {@see EndReason::Cancelled}), takže jeho čekající přesun uvolní systém. Hranice jako u
+     * {@see self::withdrawForCustomer()}, jen pro domluvený termín. Volá ji jen {@see CancelForCustomer}.
+     *
+     * @return array{appointment_id: string, state: string, version: int}
+     *
+     * @throws Rejection
+     */
+    public static function cancelForCustomer(ActionContext $context, Appointment $appointment): array
+    {
+        self::requireForCustomer($context, $appointment, AppointmentState::Agreed, new Rejection(CancelForCustomer::NOT_AGREED, 'Za zákazníka jde zrušit jen jeho domluvený termín.'));
+
+        return self::enter($context, $appointment, Lifecycle::transition(Command::Cancel, $appointment->state, Side::Customer));
+    }
+
+    /**
+     * Přechod přesunu domluveného termínu za stranu zákazníka (#1605: u přesunu nový čas potvrdí řemeslník, původní platí
+     * do potvrzení): stejný řádek automatu jako přesun přes odkaz (`propose` nad domluveným, nový termín čeká na
+     * řemeslníka). Hranice jako u {@see self::cancelForCustomer()}; nový čas zapíše volající
+     * ({@see ProposeAppointmentTime::proposeAs()}). Volá ji jen {@see RescheduleForCustomer}.
+     *
+     * @throws Rejection
+     */
+    public static function rescheduleForCustomer(ActionContext $context, Appointment $appointment): Transition
+    {
+        self::requireForCustomer($context, $appointment, AppointmentState::Agreed, new Rejection(CancelForCustomer::NOT_AGREED, 'Za zákazníka jde přesunout jen jeho domluvený termín.'));
+
+        return Lifecycle::transition(Command::Propose, $appointment->state, Side::Customer);
+    }
+
+    /**
+     * Jediná hranice kroků parťáka za stranu zákazníka mimo modul aktéra: aktér vázaný na zákazníka ({@see self::boundToCustomer()})
+     * a termín ve stavu `$state`; jinak `$refusal`.
+     *
+     * @throws Rejection
+     */
+    private static function requireForCustomer(ActionContext $context, Appointment $appointment, AppointmentState $state, Rejection $refusal): void
+    {
+        if (! self::boundToCustomer($context->actor) || $appointment->state !== $state) {
+            throw $refusal;
+        }
     }
 
     /**

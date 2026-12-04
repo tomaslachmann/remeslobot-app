@@ -7,6 +7,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\Tools\AgreedTime\Cancel\CancelAgreedTimeTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HeldReachDetails;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
@@ -360,6 +361,9 @@ it('kontrola: instrukce říká, co podklad dokládá a co nepodpírá', functio
         // Stažení stojí až za obecnou větou: slib „ozve se“ nedědí (review #1266, L1), čas má z content.parts (L2).
         'Že potvrzený bude, nedokládá. '.WithdrawHeldTimeTool::REACHED.' = zákazníkův čekající termín se na jeho přání uvolnil a řemeslník o tom dostal jen zprávu',
         'i se dnem a hodinou uvolněného času z content.parts; jiný termín nedokládá a slib, že se parťák nebo řemeslník ozve, nedokládá.',
+        // Zrušení domluveného termínu (#1605) má vlastní podklad se stejnou mezí.
+        CancelAgreedTimeTool::REACHED.' = zákazníkův domluvený termín se na jeho přání zrušil a řemeslník o tom dostal jen zprávu',
+        'i se dnem a hodinou zrušeného termínu z content.parts; jiný termín nedokládá a slib, že se parťák nebo řemeslník ozve, nedokládá.',
     );
 });
 

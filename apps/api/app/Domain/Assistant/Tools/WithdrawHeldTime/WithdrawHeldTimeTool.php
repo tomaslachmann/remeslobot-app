@@ -18,6 +18,7 @@ use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
 use App\Domain\Assistant\Tools\CustomerAppointments;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\HoldAppointment\EndedReachDetails;
 use App\Domain\Assistant\Tools\ReachDetails;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -110,18 +111,7 @@ final readonly class WithdrawHeldTimeTool implements ReachDetails
     /** Čas staženého termínu pro kontrolu odpovědi: den a hodina, které Bára zákazníkovi smí říct, že už nedrží. */
     public function reachDetails(string $event, AssistantTurn $turn, Closure $results): array
     {
-        if ($event !== self::REACHED) {
-            return [];
-        }
-        foreach (array_reverse($results()) as $result) {
-            $id = $result->data['appointment_id'] ?? null;
-            $facts = is_string($id) ? CompanyContext::run($turn->companyId, fn () => Appointment::query()->find($id)?->facts(Company::current()->timezone)) : null;
-            if ($facts !== null) {
-                return ['parts' => $facts['parts']];
-            }
-        }
-
-        return [];
+        return $event === self::REACHED ? EndedReachDetails::of($turn, $results()) : [];
     }
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome

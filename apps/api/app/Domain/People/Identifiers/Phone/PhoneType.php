@@ -68,6 +68,17 @@ final class PhoneType implements AcceptsUnverified, IdentifierType
         return $numbers->getNumberType($numbers->parse($normalized)) !== PhoneNumberType::PREMIUM_RATE;
     }
 
+    /**
+     * Jde na číslo poslat SMS podle typu čísla (`libphonenumber`): mobil, nebo „pevná linka nebo mobil“; pevná ani
+     * prémiová linka ne. Jediná definice pro SMS s kódem přihlášení i odpověď zákazníkovi (#1037).
+     */
+    public function textable(string $normalized): bool
+    {
+        $numbers = PhoneNumberUtil::getInstance();
+
+        return in_array($numbers->getNumberType($numbers->parse($normalized)), [PhoneNumberType::MOBILE, PhoneNumberType::FIXED_LINE_OR_MOBILE], true);
+    }
+
     /** Mezinárodní zápis s mezerami, jako v návrhu („+420 777 123 456“). */
     public function shown(string $normalized): string
     {

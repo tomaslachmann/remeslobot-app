@@ -14,5 +14,7 @@ final readonly class Recipient
         public string $companyId,
         public string $roomId,
         public ?string $personId,
+        /** Identifikátor, ze kterého přišel vstup, na který zpráva odpovídá (#1037); jinak `null`. */
+        public ?string $senderIdentifierId = null,
     ) {}
 }

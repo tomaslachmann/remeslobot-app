@@ -28,6 +28,7 @@ it('zúžená na zakázku s místem realizace: ťuknutí na adresu otevře mapu'
   await tap(buttonNamed(screen, ADDRESS));
 
   expect(openURL).toHaveBeenCalledExactlyOnceWith('https://maps.apple.com/?q=Dlouh%C3%A1%2012%2C%20Kol%C3%ADn');
+  expect(buttonNamed(screen, ADDRESS)?.props.accessibilityHint).toBe('Otevře adresu v mapě');
   expect(textsOf(screen)).toContain('Místnost · zúženo na Koupelna 2024');
 });
 

@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { openMap } from '@/places/map/openMap';
+import { mapHint, openMap } from '@/places/map/openMap';
 import { roomTexts } from '@/room/roomTexts';
 import type { CardContent } from '@/ui/conversation/widget/kinds/card/cardContent';
 import { ListRow } from '@/ui/drawer/listRow/ListRow';
@@ -46,7 +46,7 @@ const siteRow = ({ site }: Enquiry) => (
     key="enquiry-site"
     leading={<Icon name="navigate" size={widgetSizes.headerIconSize} tint={colors.text.ink} />}
     title={site === null ? texts.noSite : roomTexts.site(site)}
-    {...(site === null ? {} : { onPress: () => openMap(site.address) })}
+    {...(site === null ? {} : { onPress: () => void openMap(site.address), trailing: { kind: 'external' } as const, hint: mapHint })}
   />
 );
 

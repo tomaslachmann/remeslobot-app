@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Linking } from 'react-native';
 import { resetNativeSystem, setPlatform } from '@/testSupport/nativeMock';
-import { buttonNamed, byLabel, labelledOf, renderNative, rerenderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { buttonNamed, byLabel, byType, labelledOf, renderNative, rerenderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { withEnquiry } from '@/conversation/proposals/enquiry/enquiryFace';
 import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal, ProposalChoice } from '@/conversation/proposals/proposalModule';
@@ -87,6 +87,10 @@ it('ťuknutí na adresu otevře mapu telefonu s adresou poptávky (#886)', async
   await tap(buttonNamed(shown, ADDRESS));
 
   expect(openURL).toHaveBeenCalledExactlyOnceWith('https://www.google.com/maps/search/?api=1&query=Dlouh%C3%A1%2012%2C%20Kol%C3%ADn');
+  // Čtečka se dozví, že ťuknutí otevře mapu; vpravo je šipka ven, ne šipka na detail.
+  expect(buttonNamed(shown, ADDRESS)?.props.accessibilityHint).toBe('Otevře adresu v mapě');
+  expect(byType(shown, 'Icon').map((icon) => icon.props.name)).toContain('openOutside');
+  expect(byType(shown, 'Icon').map((icon) => icon.props.name)).not.toContain('chevron');
 });
 
 it('bez adresy řádek mapu neotevře: není to tlačítko', async () => {

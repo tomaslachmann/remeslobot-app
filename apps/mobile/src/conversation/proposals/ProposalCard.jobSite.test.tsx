@@ -56,6 +56,7 @@ it.each(kinds)('%s: ťuknutí na místo realizace otevře mapu s jeho adresou', 
   await tap(buttonNamed(card, UNVERIFIED));
 
   expect(openURL).toHaveBeenCalledExactlyOnceWith('https://maps.apple.com/?q=Dlouh%C3%A1%2012%2C%20Kol%C3%ADn');
+  expect(buttonNamed(card, UNVERIFIED)?.props.accessibilityHint).toBe('Otevře adresu v mapě');
   expect(textsOf(card).indexOf(UNVERIFIED)).toBeLessThan(textsOf(card).indexOf(OPEN_ROOM));
 });
 

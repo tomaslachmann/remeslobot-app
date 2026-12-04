@@ -9,7 +9,7 @@ import { RoomWash } from '@/ui/headers/room/RoomWash';
 import { ScreenKeyboardAvoidingView } from '@/ui/screen/ScreenKeyboardAvoidingView';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing } from '@/ui/theme';
-import { openMap } from '@/places/map/openMap';
+import { mapHint, openMap } from '@/places/map/openMap';
 import { RoomComposer } from './composer/RoomComposer';
 import type { ComposerState } from './composer/useRoomComposer';
 import { jobOfOption, jobOptions, optionOfJob } from './header/jobFilter';
@@ -61,7 +61,7 @@ export function RoomView({ state, composer, now, onBack, onNarrow, onOlder, onRe
         ) : null}
         {site ? (
           <View style={styles.site}>
-            <Button label={site.label} variant="secondary" size="M" icon="navigate" onPress={() => openMap(site.address)} />
+            <Button label={site.label} variant="secondary" size="M" icon="navigate" accessibilityHint={mapHint} onPress={() => void openMap(site.address)} />
           </View>
         ) : null}
         {failure ? (

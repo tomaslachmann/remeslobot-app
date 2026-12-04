@@ -7,6 +7,7 @@ use App\Domain\Sms\Drivers\Fake\FakeSmsSender;
 use App\Domain\Sms\Drivers\SmsDriver;
 use App\Domain\Sms\Drivers\SmsDrivers;
 use App\Domain\Sms\Drivers\Vonage\VonageSmsSender;
+use App\Domain\Sms\Usage\SmsUsageCommand;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
@@ -30,6 +31,9 @@ final class SmsServiceProvider extends ServiceProvider
 
             return $numbers;
         });
+        if ($this->app->runningInConsole()) {
+            $this->commands([SmsUsageCommand::class]);
+        }
     }
 
     private static function driver(Application $app): SmsDriver

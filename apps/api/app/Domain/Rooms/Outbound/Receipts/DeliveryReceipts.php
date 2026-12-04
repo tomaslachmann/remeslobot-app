@@ -42,6 +42,9 @@ final readonly class DeliveryReceipts
      */
     private const array BEFORE_RESULT = [OutboundStatus::Queued, OutboundStatus::Dispatching];
 
+    /** Pokus, o kterém už se ví, jak dopadl: otázka „Poslat znovu?“ k němu nemá smysl. */
+    private const array KNOWN_RESULT = [OutboundStatus::Sent, OutboundStatus::Delivered, OutboundStatus::Read, OutboundStatus::Failed];
+
     public function __construct(private Actions $actions, private WithdrawalQuestions $questions) {}
 
     /**
@@ -70,7 +73,6 @@ final readonly class DeliveryReceipts
 
             return ReceiptOutcome::Retry;
         }
-        $applied = false;
         foreach (self::path($message->status, $receipt->status) as $status) {
             $reason = $status === OutboundStatus::Failed ? $receipt->reason : null;
             // Klíč nese i důvod: `rejected` a `undeliverable` jsou týž stav s jiným vstupem akce.
@@ -85,9 +87,10 @@ final readonly class DeliveryReceipts
             if (($result->data['applied'] ?? false) !== true) {
                 break;
             }
-            $applied = true;
         }
-        if ($applied && $message->status === OutboundStatus::Unknown) {
+        // Rozhoduje stav po zápisu, ne stav před ním: opakovaná doručenka tak dorovná i stažení, které minule spadlo.
+        $current = CompanyContext::run($companyId, fn () => RoomMessage::query()->whereKey($message->id)->where('attempt', $number)->first());
+        if ($current !== null && in_array($current->status, self::KNOWN_RESULT, true)) {
             $this->withdrawResendQuestion($companyId, $message, $number);
         }
 
@@ -95,8 +98,9 @@ final readonly class DeliveryReceipts
     }
 
     /**
-     * Stáhne otevřené karty otázek ke zprávě (u `unknown` je to „Poslat znovu?“) z pokusu `$attempt`, o kterém
-     * už doručenka řekla, jak dopadl. Karty najde podle klíče z modulu otázky, jako vrácení přiřazení.
+     * Stáhne otevřené karty otázek ke zprávě („Poslat znovu?“) z pokusu `$attempt`, který je aktuálním pokusem
+     * zprávy a už má známý výsledek. Karty najde podle klíče z modulu otázky, jako vrácení přiřazení; karta jiného
+     * pokusu zůstane.
      */
     private function withdrawResendQuestion(string $companyId, RoomMessage $message, int $attempt): void
     {

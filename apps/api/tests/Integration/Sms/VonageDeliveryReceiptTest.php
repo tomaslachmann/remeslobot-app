@@ -1,9 +1,16 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
+use App\Domain\Proposals\Proposals as ProposalService;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Actions\RecordDispatch;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -299,7 +306,11 @@ it('doručenka z čísla firmy B s referencí zprávy firmy A vrátí 204 a nic 
 
     receiptPost($this, 'delivered', "{$message->id}:1", $message->provider_message_id)->assertNoContent();
 
+    $usages = fn (string $companyId) => SmsUsage::on(Connections::OWNER)->where('company_id', $companyId)->get();
     expect(Outbound::message($this->company, $message->id)->status)->toBe(OutboundStatus::Sent)
+        ->and($usages($other->id))->toHaveCount(0)
+        // Firma A má jen řádek z odeslání (části spočítané z textu); cizí doručenka k němu nic nepřidala.
+        ->and($usages($this->company->id)->map(fn (SmsUsage $u) => [$u->parts_source, $u->price_micro])->all())->toBe([['computed', null]])
         ->and([receiptWrites($this->company)['domain_events'], receiptWrites($other)['domain_events']])->toBe([$writes[0]['domain_events'], $writes[1]['domain_events']]);
 });
 
@@ -356,4 +367,42 @@ it('spárovaná doručenka uloží k pokusu cenu, měnu a počet částí od Von
     expect(array_keys($unmatched))->toBe(["{$message->id}:1"])
         ->and($unmatched["{$message->id}:1"])->price_micro->toBeNull()->parts_source->toBe('computed')
         ->and($usages()["{$message->id}:1"])->parts->toBe(2)->parts_source->toBe('provider')->price_micro->toBe(117800)->currency->toBe('EUR');
+});
+
+it('stav zapsaný, stažení karty minule spadlo: opakovaná doručenka kartu stáhne', function () {
+    $message = receiptAsked($this->company);
+    $uuid = (string) Str::uuid();
+    // Jako by první doručenka zapsala stav a webhook spadl dřív, než kartu stáhl: týž klíč, jaký skládá doručenka.
+    CompanyActions::run($this->company, new RecordDispatch($message->id, 1, OutboundStatus::Sent, 'vonage', $uuid), "outbound:{$message->id}:1:receipt:sent");
+    expect(Outbound::proposals($this->company)[0]->status)->toBe(ProposalStatus::Pending);
+
+    receiptPost($this, 'submitted', "{$message->id}:1", $uuid)->assertNoContent();
+
+    expect(Outbound::message($this->company, $message->id)->status)->toBe(OutboundStatus::Sent)
+        ->and(Outbound::proposals($this->company)[0]->status)->toBe(ProposalStatus::Withdrawn);
+});
+
+it('doručenka stáhne jen kartu svého pokusu, otevřenou kartu jiného pokusu nechá', function () {
+    $message = receiptAsked($this->company);
+    $asked = Outbound::proposals($this->company)[0];
+    Proposals::answer($this->company, Proposals::tradesman($this->company), $asked->id, ['decision' => 'approve']);
+    expect(CompanyActions::run($this->company, new RequeueMessage($message->id, $asked->id))->ok())->toBeTrue();
+    // Pokus 2 taky „neví“: k zprávě jde založit další kartu, tady se starým pokusem v klíči.
+    Outbound::dispatch('2026-12-04 10:30');
+    expect(Outbound::message($this->company, $message->id))->attempt->toBe(2)->status->toBe(OutboundStatus::Unknown);
+    $other = app(ProposalService::class)->raise(Actor::assistant($this->company->id), new RaiseProposal(
+        ApprovalType::NAME,
+        RoomSubject::NAME,
+        $message->room_id,
+        ['command' => ['type' => ResendMessageCommand::NAME, 'input' => ['message_id' => $message->id, 'person_id' => Outbound::roomPerson($this->company, $message->room_id)]]],
+        "outbound:{$message->id}:1:unknown-again",
+    ));
+    expect($other->ok())->toBeTrue((string) $other->reason);
+
+    receiptPost($this, 'delivered', "{$message->id}:2")->assertNoContent();
+
+    $open = array_values(array_filter(Outbound::proposals($this->company), fn ($card) => $card->status === ProposalStatus::Pending));
+    expect(Outbound::message($this->company, $message->id))->attempt->toBe(2)->status->toBe(OutboundStatus::Delivered)
+        ->and($open)->toHaveCount(1)
+        ->and($open[0]->idempotency_key)->toBe("outbound:{$message->id}:1:unknown-again");
 });

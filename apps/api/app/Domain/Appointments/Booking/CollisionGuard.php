@@ -46,12 +46,13 @@ final readonly class CollisionGuard
      * domluveného mimo aplikaci (#1598) srážku nerozhoduje ani za řemeslníka: řemeslník řekl, s kým je domluvený, ne
      * co s čekajícím termínem jiného zákazníka. Ten by po domluvě tiše prohrál, proto se ho Bára nejdřív zeptá.
      *
-     * @throws Rejection `collides_with_hold`
+     * @throws Rejection `collides_with_hold` s prvním termínem, se kterým se kryje (`collides_with_appointment_id`)
      */
     public function refuse(Appointment $appointment): void
     {
-        if ($this->lostHolds->collidesIfAgreed($appointment)) {
-            throw new Rejection('collides_with_hold', 'Čas se kryje s jiným čekajícím termínem; srážku rozhodne řemeslník.');
+        $pending = $this->lostHolds->pendingAgainst($appointment);
+        if ($pending !== []) {
+            throw new Rejection('collides_with_hold', 'Čas se kryje s jiným čekajícím termínem; srážku rozhodne řemeslník.', ['collides_with_appointment_id' => $pending[0]]);
         }
     }
 

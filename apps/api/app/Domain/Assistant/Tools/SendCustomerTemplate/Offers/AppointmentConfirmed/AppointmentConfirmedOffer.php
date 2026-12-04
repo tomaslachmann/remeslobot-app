@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\AppointmentConfirmed;
 
 use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Confirmations\AgreedOutsideApp;
 use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
 use App\Domain\Appointments\Confirmations\ConfirmationKey;
 use App\Domain\Appointments\Consumers\CustomerConfirmations;
@@ -19,7 +20,7 @@ use Illuminate\Support\Str;
 /**
  * Potvrzení domluveného termínu z myšlení ({@see AppointmentConfirmedTemplate}, oblast termínů, #227): zákazník se
  * dozví, že termín platí. Tvrzení termínu musí být domluvený termín zákazníka subjektu tahu, který ještě nezačal
- * ({@see Appointment::standsAgreed()}), a potvrzení k němu nesmí v místnosti být v žádném stavu: potvrzení po
+ * ({@see Appointment::standsAgreed()}) a nedomluvený mimo aplikaci ({@see AgreedOutsideApp}, zákazník ho zná, #1598), a potvrzení k němu nesmí v místnosti být v žádném stavu: potvrzení po
  * souhlasu řemeslníka a pojistku po Bářině zprávě posílá kód ({@see CustomerConfirmations}, {@see ConfirmationKey}),
  * zprávu, kterou řemeslník vrátil, myšlení znovu neposílá a zákazník termín nedostane dvakrát. Klíč zprávy nese ID
  * termínu ({@see AppointmentMessageKey}), takže přeověření před odesláním zprávu zastaví, když termín mezitím přestal
@@ -36,7 +37,9 @@ final readonly class AppointmentConfirmedOffer implements TemplateOffer
 
     public const string ALREADY = 'Potvrzení termínu %s už zákazník má nebo ho dostane; nic neodešlo.';
 
-    public function __construct(private SubjectAppointment $appointments) {}
+    public const string OUTSIDE_APP = 'Termín %s domluvil řemeslník se zákazníkem mimo aplikaci, zákazník ho zná; nic neodešlo.';
+
+    public function __construct(private SubjectAppointment $appointments, private AgreedOutsideApp $outsideApp) {}
 
     public function name(): string
     {
@@ -59,6 +62,9 @@ final readonly class AppointmentConfirmedOffer implements TemplateOffer
         $appointment = $this->appointments->find($id, $focus);
         if ($appointment === null || ! $appointment->standsAgreed()) {
             return sprintf(self::NOT_AGREED, $id);
+        }
+        if ($this->outsideApp->of($appointment->id)) {
+            return sprintf(self::OUTSIDE_APP, $id);
         }
         // Bez místnosti zákazníka nástroj nabídku nevolá (`NO_CUSTOMER` dřív), takže tu není co hledat (review #1286 L3).
         $room = $focus['room_id'];

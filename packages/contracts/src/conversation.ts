@@ -4,19 +4,21 @@
 import type { ModelEvent } from './events.ts';
 
 /**
- * Události, které stream rozhovoru do aplikace posílá: `text_delta`, `done` a `error` ze slovníku
- * modelu a `thinking_delta`, text volání modelu, které skončilo voláním nástroje (#705); model ho
- * nezná, pozná ho až relé podle konce volání.
- */
-export type ConversationTurnEvent = Extract<ModelEvent, { type: 'text_delta' | 'done' | 'error' }> | { type: 'thinking_delta'; text: string };
-
-/**
- * Jádro tahu vrátilo modelu odpověď, jejíž text už odtekl jako `text_delta`: aplikace ho má smazat (#1727). Je to
- * událost tahu (`turn_event`) jako ostatní; do `ConversationTurnEvent` ji zařadí mobil s obsluhou, aby jeho
- * typově úplná tabulka obsluh nepadla dřív, než ji obslouží (stará aplikace druh přeskočí).
- * TODO(#1727): sloučit do `ConversationTurnEvent` s obsluhou v mobilu.
+ * Jádro tahu vrátilo modelu odpověď, jejíž text už odtekl jako `text_delta` (výtka za písmo, nález kontroly
+ * částek): aplikace ho má smazat a další `text_delta` téhož tahu začíná novou odpověď (#1727). Starší aplikace
+ * druh přeskočí.
  */
 export type ConversationTextRetracted = { type: 'text_retracted' };
+
+/**
+ * Události, které stream rozhovoru do aplikace posílá: `text_delta`, `done` a `error` ze slovníku
+ * modelu, `thinking_delta`, text volání modelu, které skončilo voláním nástroje (#705; model ho
+ * nezná, pozná ho až relé podle konce volání), a stažení textu odpovědi (`text_retracted`).
+ */
+export type ConversationTurnEvent =
+  | Extract<ModelEvent, { type: 'text_delta' | 'done' | 'error' }>
+  | { type: 'thinking_delta'; text: string }
+  | ConversationTextRetracted;
 
 export type ConversationStreamMessage =
   // Průběh odpovědi parťáka v tahu; celá odpověď pak přijde jako záznam rozhovoru.

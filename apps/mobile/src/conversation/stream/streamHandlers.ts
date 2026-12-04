@@ -63,6 +63,9 @@ const turnHandlers: Handlers<ConversationTurnEvent, StreamContext & { turnId: st
       thinking.answer(turnId);
     }
   },
+  // Jádro odpověď vrátilo modelu (výtka za písmo, nález v částkách, #1727): text, který z ní odtekl, zmizí,
+  // i když ho už uzavřel konec volání. Opravená odpověď přijde dalším `text_delta` a založí nový koncept.
+  text_retracted: (_, { turnId, setDraft }) => setDraft((current) => (current?.turnId === turnId ? null : current)),
   error: (_, { turnId, setDraft, turnHeard, endTurn, thinking }) => {
     setDraft(() => null);
     thinking.failed(turnId);

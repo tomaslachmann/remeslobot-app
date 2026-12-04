@@ -54,20 +54,20 @@ final class Decisions
     /**
      * Bára za uživatele odpoví na návrh tak, jak by odpověděl na kartě (`$answer` ve tvaru odpovědi z karty, #1604):
      * stejné rozhodnutí, stejný druh návrhu i stejné vyřízení jako ťuknutí. Smí jen parťák, který jedná za uživatele;
-     * `$message` jsou jeho zprávy z tahu, uloží se vedle odpovědi.
+     * `$message` jsou jeho zprávy z tahu a `$said` jeho slova, podle kterých Bára vybrala možnost; obojí se uloží vedle odpovědi.
      *
      * @param  array<string, mixed>  $answer
      * @return array<string, mixed>
      *
      * @throws Rejection
      */
-    public static function answerForUser(ActionContext $context, string $proposalId, array $answer, ?string $message = null): array
+    public static function answerForUser(ActionContext $context, string $proposalId, array $answer, ?string $message = null, ?string $said = null): array
     {
         if (! $context->actor->assistsUser()) {
             throw new Rejection('answer_by_tradesman', 'Takhle odpovídá jen parťák za uživatele.');
         }
 
-        return self::decideAnswer($context, $proposalId, $answer, null, null, $message === null ? [] : ['message' => $message]);
+        return self::decideAnswer($context, $proposalId, $answer, null, null, array_filter(['said' => $said, 'message' => $message], is_string(...)));
     }
 
     /**

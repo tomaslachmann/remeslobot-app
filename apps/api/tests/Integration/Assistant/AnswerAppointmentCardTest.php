@@ -94,12 +94,12 @@ function sentenceConfirmations(mixed $test): array
     return CompanyContext::run($test->company->id, fn () => DB::table('room_messages')->where('template', 'appointment_confirmed')->pluck('room_id')->all());
 }
 
-/** Otázka s obsahem `$kind` k termínu `$appointment` scény `$scene` v místnosti `$room`; vrátí její ID. */
-function sentenceOtherCard(Appointments $scene, string $room, string $kind, string $appointment): string
+/** Otázka s obsahem `$kind` k termínu `$appointment` scény `$scene` v subjektu `$subject` (místnost, nebo rozhovor uživatele); vrátí její ID. */
+function sentenceOtherCard(Appointments $scene, string $subject, string $kind, string $appointment, string $subjectType = 'room'): string
 {
     $payload = ['kind' => $kind, 'appointment_id' => $appointment, 'version' => $scene->load($appointment)->version];
 
-    return Proposals::id(Proposals::raise($scene->company, 'question', $payload, $room));
+    return Proposals::id(Proposals::raise($scene->company, 'question', $payload, $subject, subjectType: $subjectType));
 }
 
 /** Příkaz, ke kterému karta po odpovědi vede (vyřízení podle druhu návrhu), stejně jako ho dostane exekutor. */
@@ -118,8 +118,10 @@ it('„potvrď mu to“, jedna čekající karta: potvrzeno a zákazník dostane
     $step = CompanyContext::run($this->company->id, fn () => DB::table('assistant_turn_steps')->where('kind', 'tool_result')->where('tool_name', AnswerAppointmentCardTool::NAME)->sole());
 
     expect($results)->toBe([[sprintf(AnswerAppointmentCardTool::ANSWERED, 'confirm'), false]])
+        // Příkaz karty běží až v konzumentovi a může selhat: výsledek po zápisu dokončení netvrdí.
+        ->and($results[0][0])->toEndWith(AnswerAppointmentCardTool::NOT_DONE_YET)
         ->and($answered->status)->toBe(ProposalStatus::Answered)
-        ->and($answered->answer)->toBe(['option' => 'confirm', 'message' => 'Potvrď mu to.'])
+        ->and($answered->answer)->toEqual(['option' => 'confirm', 'said' => 'Potvrď mu to', 'message' => 'Potvrď mu to.'])
         ->and($answered->answered_by)->toBe($this->scene->workerId)
         ->and($answered->outcome)->toBe(SettlementOutcome::Answered)
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::Agreed)
@@ -240,6 +242,24 @@ it('karta cizí firmy: Bára ji nevidí a nic se nezapíše', function () {
         ->and(Proposals::load($foreign->company, $card)->status)->toBe(ProposalStatus::Pending)
         ->and($foreign->load($held)->state)->toBe(AppointmentState::AwaitingTradesman);
 });
+
+it('karta ze soukromého rozhovoru kolegy: Bára ji nevidí, nic se nezapíše a její stav neprozradí', function (bool $decided) {
+    $held = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));
+    $colleague = Proposals::tradesman($this->company);
+    $card = sentenceOtherCard($this->scene, $colleague, 'appointment_request', $held, 'conversation');
+    if ($decided) {
+        Proposals::answer($this->company, $colleague, $card, ['option' => 'decline']);
+        Turns::drainEvents();
+    }
+    $before = Proposals::load($this->company, $card);
+    BlindFake::knows($card, 'test chyby: soukromá karta kolegy, kterou model nemá odkud znát; fake ji posílá schválně a nástroj má říct, že tu není');
+
+    $results = sentenceTurn($this, 'Potvrď mu to.', sentenceAnswer($card, 'Potvrď mu to', 'confirm'));
+
+    expect($results)->toBe([[AnswerAppointmentCardTool::NOT_FOUND, true]])
+        ->and(Proposals::load($this->company, $card)->status)->toBe($before->status)
+        ->and(Proposals::load($this->company, $card)->answer)->toBe($before->answer);
+})->with(['čeká' => [false], 'rozhodnutá' => [true]]);
 
 it('karta jiného druhu nebo možnost, kterou karta nemá: nic se nezapíše a karta dál čeká', function (string $kind, string $option, string $result) {
     $held = $this->scene->held($this->scene->customer(), Appointments::slot('2026-11-11 09:00'));

@@ -53,8 +53,14 @@ final readonly class AnswerAppointmentCardTool implements TurnTool
 
     private const string OPTION_DESCRIPTION = 'Možnost karty podle popisu nástroje (confirm, propose, decline). Vynech, když odpovídá vlastními slovy.';
 
-    /** Po zapsání: jakou odpověď (možnost, nebo jeho slova). */
-    public const string ANSWERED = 'Zapsala jsem na kartu jeho odpověď (%s) stejně, jako kdyby ťukl; karta na něj už nečeká a dál se provede stejně jako po ťuknutí. Řekni mu krátce, co jsi zapsala.';
+    /**
+     * Po zapsání: jakou odpověď (možnost, nebo jeho slova). Příkaz karty a navazující tah běží až potom a můžou se nepovést,
+     * takže výsledek nic dokončeného netvrdí ({@see self::NOT_DONE_YET}).
+     */
+    public const string ANSWERED = 'Jeho odpověď (%s) je zapsaná na kartě stejně, jako kdyby ťukl, a karta na něj už nečeká. '.self::NOT_DONE_YET;
+
+    /** Co výsledek po zápisu řekne o tom, co bude dál: nic není hotové, jen zapsané. */
+    public const string NOT_DONE_YET = 'Co z odpovědi plyne, proběhne až potom stejně jako po ťuknutí a ještě se to může nepovést (třeba když čas mezitím někdo obsadil); jak to dopadlo, uvidíš u karty a v místnosti zákazníka. Řekni mu, co jsi na kartu zapsala, ale netvrď, že je termín potvrzený, odmítnutý ani zákazníkovi nabídnutý.';
 
     public const string OWN_WORDS = 'jeho slova';
 
@@ -142,8 +148,9 @@ final readonly class AnswerAppointmentCardTool implements TurnTool
             return ToolOutcome::error(self::NOT_HIS_WORDS);
         }
 
-        $answer = $option === null ? ['text' => trim($said)] : ['option' => $option];
-        $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $answer, $message), $run->idempotencyKey);
+        // U možnosti jdou jeho slova vedle odpovědi, ať je z karty vidět, o co se Bára opřela; vlastní slova odpověď nese sama.
+        [$answer, $words] = $option === null ? [['text' => trim($said)], null] : [['option' => $option], trim($said)];
+        $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $answer, $message, $words), $run->idempotencyKey);
 
         return $result->ok() ? $this->answered($result, $card, $option) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result));
     }

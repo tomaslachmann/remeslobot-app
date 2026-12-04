@@ -19,7 +19,8 @@ use App\Domain\Proposals\Types\ProposalTypes;
  * ({@see Decisions}), takže příkaz karty provede exekutor stejně jako po ťuknutí. Kterou kartu a kterou odpověď myslí,
  * posoudil model (ADR 0041); kód hlídá, že karta patří firmě (404 pod RLS) a uživateli, čeká (`already_decided`),
  * její obsah odpověď větou dovoluje ({@see ClosableInConversationType::answeredBySentence()}, ne větvení podle druhu)
- * a odpověď je pro ni platná (`invalid_answer`). Vedle odpovědi se uloží jeho zprávy z tahu (#830).
+ * a odpověď je pro ni platná (`invalid_answer`). Vedle odpovědi se uloží jeho zprávy z tahu (#830) a u možnosti i jeho slova,
+ * o která se Bára opřela (`said`); tvar odpovědi pro exekutor (`option`) zůstává stejný jako po ťuknutí.
  * Třída `FreeForUser` (ADR 0041): řemeslník to řekl sám a akce sama nic neposílá, jako zavření předání (#616).
  */
 final readonly class AnswerCardBySentence implements Action, ConcernsNoCustomer, FreeForUser
@@ -30,6 +31,8 @@ final readonly class AnswerCardBySentence implements Action, ConcernsNoCustomer,
         public array $answer,
         /** Všechny jeho zprávy z tahu, ve kterém to řekl: dostane je kontrola navazujícího tahu, zákazníkovi nejdou. */
         public ?string $message = null,
+        /** Jeho slova, podle kterých Bára vybrala možnost; u vlastních slov `null`, ta jsou odpovědí sama. */
+        public ?string $said = null,
     ) {}
 
     /** @throws Rejection */
@@ -42,6 +45,6 @@ final readonly class AnswerCardBySentence implements Action, ConcernsNoCustomer,
             throw new Rejection('not_answered_by_sentence', 'Na tenhle návrh se větou neodpovídá.');
         }
 
-        return Decisions::answerForUser($context, $proposal->id, $this->answer, $this->message);
+        return Decisions::answerForUser($context, $proposal->id, $this->answer, $this->message, $this->said);
     }
 }

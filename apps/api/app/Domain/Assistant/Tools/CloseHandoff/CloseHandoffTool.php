@@ -9,10 +9,8 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
-use App\Domain\Assistant\Modes\TurnModes;
-use App\Domain\Assistant\Subjects\TurnInput;
-use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -22,14 +20,13 @@ use App\Domain\Proposals\Proposals;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Str;
-use IntlChar;
 
 /**
  * Předání, které Bára zavře sama podle odpovědi řemeslníka v rozhovoru (#616, zakladatel 7. 11. 2026:
  * „Bára ji zavře sama (Recommended)“; 8. 11. 2026: „Jen předání (Recommended)“): `close_handoff(proposal_id, said)`.
  * Že je to odpověď a jestli se to má zákazník dozvědět (`tell_customer`), posoudí model (ADR 0041). Kód hlídá jen to, co je jeho: že věc patří firmě a čeká,
  * že ji jde v rozhovoru zavřít ({@see AnswerInConversation}) a že `said` jsou doslova řemeslníkova slova
- * z tohoto tahu, takže se do odpovědi nedostane to, co řekl někdo jiný (třeba zákazník v obsahu).
+ * z tohoto tahu ({@see HisWordsInTurn}), takže se do odpovědi nedostane to, co řekl někdo jiný (třeba zákazník v obsahu).
  *
  * Sám nástroj zákazníkovi nic neposílá: po zavření na to naváže samostatný tah ({@see CustomerFollowUp}, #731;
  * zakladatel 8. 11. 2026: „Bára mu odpoví (Recommended)“), když k zákazníkovi vůbec jde. Výsledek Báře řekne
@@ -69,16 +66,12 @@ final readonly class CloseHandoffTool implements TurnTool
 
     public const string NOT_CLOSABLE = 'Tohle se takhle nevyřizuje, o tom rozhodne on sám.';
 
-    /** Nejkratší slova, která jde brát jako odpověď: jeden znak se v jeho zprávě najde skoro vždycky. */
-    private const int MIN_SAID_LENGTH = 2;
-
-    public const string NOT_HIS_WORDS = 'Tohle v jeho zprávě doslova není. Pošli přesně jeho slova k téhle věci; když k tomu nic neřekl, nevolej to.';
+    public const string NOT_HIS_WORDS = HisWordsInTurn::NOT_HIS_WORDS;
 
     public function __construct(
         private Actions $actions,
         private Proposals $proposals,
-        private TurnSubjects $subjects,
-        private TurnModes $modes,
+        private HisWordsInTurn $words,
         private CustomerFollowUp $followUps,
     ) {}
 
@@ -93,7 +86,7 @@ final readonly class CloseHandoffTool implements TurnTool
             'type' => 'object',
             'properties' => [
                 'proposal_id' => ['type' => 'string', 'description' => self::PROPOSAL_DESCRIPTION],
-                'said' => ['type' => 'string', 'minLength' => self::MIN_SAID_LENGTH, 'description' => self::SAID_DESCRIPTION],
+                'said' => ['type' => 'string', 'minLength' => HisWordsInTurn::MIN_LENGTH, 'description' => self::SAID_DESCRIPTION],
                 'tell_customer' => ['type' => 'boolean', 'description' => self::TELL_DESCRIPTION],
             ],
             'required' => ['proposal_id', 'said', 'tell_customer'],
@@ -136,7 +129,7 @@ final readonly class CloseHandoffTool implements TurnTool
         if (! is_string($id) || ! is_string($said) || ! $this->waiting($run, strtolower($id))) {
             return ToolOutcome::error(is_string($id) ? $this->notWaiting($run, strtolower($id)) : self::NOT_WAITING);
         }
-        $message = $this->hisMessages($run, trim($said));
+        $message = $this->words->messages($run, trim($said));
         if ($message === null) {
             return ToolOutcome::error(self::NOT_HIS_WORDS);
         }
@@ -218,52 +211,5 @@ final readonly class CloseHandoffTool implements TurnTool
         $owner = $run->actor()->id ?? '';
 
         return Str::isUuid($id) && CompanyContext::run($run->turn->companyId, fn (): bool => UserContext::run($owner, fn (): bool => $this->proposals->open()->whereKey($id)->exists()));
-    }
-
-    /**
-     * Všechny jeho zprávy z tohoto tahu za sebou, ať kontrola vidí i výhradu z další zprávy; `null` = neřekl
-     * to. `$said` musí být v některé z nich jako celá slova; mezery a zalomení řádků se neporovnávají doslova. Hlídá to jen, že jsou to jeho
-     * slova, ne že patří k téhle věci: to posuzuje Bára (ADR 0041), proto i krátké „ne“ z jiné věty projde.
-     */
-    private function hisMessages(ToolRun $run, string $said): ?string
-    {
-        $words = Str::squish($said);
-        if (mb_strlen($words) < self::MIN_SAID_LENGTH) {
-            return null;
-        }
-        $turn = $run->turn;
-        $inputs = CompanyContext::run($turn->companyId, fn () => $this->subjects->get($turn->subjectType)
-            ->inputs($turn->subjectId, $this->modes->of($turn->mode)->sources(), $turn->afterInputId, $turn->lastInputId, resume: true));
-        $bodies = array_map(fn (TurnInput $input): string => $input->body, array_filter($inputs->items, fn (TurnInput $input): bool => $input->from !== TurnInput::FROM_FAILED_DECISION));
-
-        return array_any($bodies, fn (string $body): bool => self::containsWholeWords(Str::squish($body), $words)) ? implode("\n", $bodies) : null;
-    }
-
-    /**
-     * Stačí jeden výskyt, který není kouskem jiného slova: dřívější uvnitř slova („nechci, ne“) nevadí.
-     * Okraj se hlídá jen tam, kde jeho slova sama začínají nebo končí písmenem či číslicí: „Ne,“ v „Ne,díky“ kousek jiného slova není.
-     * Poloha je v bajtech, UTF-8 se najde jen na začátku znaku.
-     */
-    private static function containsWholeWords(string $message, string $words): bool
-    {
-        $offset = 0;
-        while (($at = strpos($message, $words, $offset)) !== false) {
-            $before = mb_substr(substr($message, 0, $at), -1);
-            $after = mb_substr(substr($message, $at + strlen($words)), 0, 1);
-            $cutAtStart = self::continuesWord(mb_substr($words, 0, 1)) && self::continuesWord($before);
-            $cutAtEnd = self::continuesWord(mb_substr($words, -1)) && self::continuesWord($after);
-            if (! $cutAtStart && ! $cutAtEnd) {
-                return true;
-            }
-            $offset = $at + 1;
-        }
-
-        return false;
-    }
-
-    /** Písmeno nebo číslice; patří sem i diakritika zapsaná samostatně za písmenem (rozložený Unicode). Prázdný řetězec je okraj zprávy. */
-    private static function continuesWord(string $character): bool
-    {
-        return $character !== '' && (IntlChar::isalnum($character) === true || IntlChar::getCombiningClass($character) > 0);
     }
 }

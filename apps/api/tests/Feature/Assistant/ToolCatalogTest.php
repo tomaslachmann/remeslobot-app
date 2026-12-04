@@ -92,9 +92,11 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Fakturu z věty řemeslníka navrhne kartou `propose_invoice` (#1506) jen v režimu řemeslník; zákazník doklady nezakládá.
  * Pracovní dobu z věty řemeslníka navrhne `propose_working_hours` (#1644), jen v režimu řemeslník.
  * Obor a region z věty řemeslníka navrhne `propose_trade_and_region` (#307), jen v režimu řemeslník.
+ * Na kartu termínu odpoví Bára za řemeslníka podle jeho věty `answer_appointment_card` (#1604), jen v režimu řemeslník.
  */
 const MODE_TOOLS = [
     'tradesman' => [
+        'answer_appointment_card',
         'ask_for_decision',
         'cancel_calendar_entry',
         'cancel_cost',

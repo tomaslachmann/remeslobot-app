@@ -82,6 +82,12 @@ final readonly class QuestionType implements AnswerCuesThinkingType, ClosableInC
         return $this->contents->closesInConversation($payload);
     }
 
+    /** Říká obsah otázky značkou {@see AnsweredBySentence}; obsah, který registr nezná, ne (fail-closed). */
+    public function answeredBySentence(array $payload): bool
+    {
+        return $this->contents->tryOf($payload) instanceof AnsweredBySentence;
+    }
+
     public function signable(): bool
     {
         return false;

@@ -10,6 +10,7 @@ use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\ConfirmsOfferedTime;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\Question\AnsweredBySentence;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
@@ -28,9 +29,10 @@ use Carbon\CarbonImmutable;
  *
  * `confirm` podržení přesune na nový čas za řemeslníka a termín čeká na zákazníka
  * ({@see ProposeAppointmentTimeCommand}); po provedení ho Bára zákazníkovi nabídne navazujícím tahem. Vlastní slova
- * kód neprovede: dostane je Bára v navazujícím tahu a navrhne podle nich jiný čas novou kartou.
+ * kód neprovede: dostane je Bára v navazujícím tahu a navrhne podle nich jiný čas novou kartou. Řemeslník smí odpovědět
+ * i větou v rozhovoru a Bára ji zapíše jako ťuknutí ({@see AnsweredBySentence}, #1604).
  */
-final readonly class TimeContent extends QuestionContentModule implements ConfirmsOfferedTime
+final readonly class TimeContent extends QuestionContentModule implements AnsweredBySentence, ConfirmsOfferedTime
 {
     public const string NAME = 'appointment_time';
 

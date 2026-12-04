@@ -190,6 +190,8 @@ function approvedActionClasses(): array
         'App\Domain\PriceList\Actions\AddPriceListItem' => $people,
         'App\Domain\PriceList\Actions\ChangePriceListItemPrice' => $settings,
         'App\Domain\PriceList\Actions\ConfirmPriceListItem' => $settings,
+        // Odpověď na kartu termínu větou (#1604): totéž jako ťuknutí, řemeslník to řekl sám; sama nic neposílá.
+        'App\Domain\Proposals\Actions\AnswerCardBySentence' => ['free_for_user'],
         // Zavření předání v rozhovoru (#616): sama nic neposílá, jedná jen ten, kdo jedná za uživatele.
         'App\Domain\Proposals\Actions\AnswerInConversation' => ['free_for_user'],
         'App\Domain\Proposals\Actions\AnswerProposal' => $always,

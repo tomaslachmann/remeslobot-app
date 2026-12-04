@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\Tools\AlternativeSlots\AlternativeSlotsTool;
+use App\Domain\Assistant\Tools\AnswerAppointmentCard\AnswerAppointmentCardTool;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
@@ -140,6 +141,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             NamePersonTool::class,
             PersonContactTool::class,
             CloseHandoffTool::class,
+            AnswerAppointmentCardTool::class,
             DraftCustomerMessageTool::class,
             WithdrawProposalTool::class,
             WithdrawOwnProposalTool::class,

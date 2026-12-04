@@ -39,6 +39,9 @@ use LogicException;
  * myšlení (#231), a s povolením oblasti ji „proveď a oznam“ vezme pod týmž klíčem. Kartu poptávky zakázce zrušeného
  * termínu konec téhož tahu nezaloží (`WithdrawnInTurn`). Kontrola odpovědi dostane podklad {@see self::REACHED} s časem
  * zrušeného termínu. Obnovené volání vezme hotové zrušení ({@see Actions::completed()}).
+ *
+ * Schéma není strict: strict schémata režimu customer jsou na stropu velikosti gramatiky (`SchemaBudget::MAX_SCHEMA_SIZE`)
+ * a zvýšit ho jde jen po živém volání (#104). Vstup ověří nástroj sám ({@see AgreedTimeOfTurn}, `IsoTimeRange`).
  */
 final readonly class CancelAgreedTimeTool implements ReachDetails
 {
@@ -68,7 +71,7 @@ final readonly class CancelAgreedTimeTool implements ReachDetails
             'job_id' => ['type' => ['string', 'null'], 'description' => AgreedTimeOfTurn::JOB_ID],
         ]);
 
-        return new Tool(self::NAME, self::DESCRIPTION, json_encode($schema, StrictSchema::JSON_FLAGS), strict: true);
+        return new Tool(self::NAME, self::DESCRIPTION, json_encode($schema, StrictSchema::JSON_FLAGS));
     }
 
     public function riskType(): string

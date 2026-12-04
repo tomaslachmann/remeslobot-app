@@ -45,6 +45,9 @@ use LogicException;
  * nový čas je zákazníkovi podržený a čeká na potvrzení řemeslníka. Že původní platí, řekne Bára tvrzením `appointment`.
  * S povolením oblasti je zpráva řemeslníkovi věta {@see AppointmentRequested::noticeText()} o přesunu. Obnovené volání vezme
  * hotový přesun ({@see Actions::completed()}); karta má klíč odvozený z klíče volání.
+ *
+ * Schéma není strict: strict schémata režimu customer jsou na stropu velikosti gramatiky (`SchemaBudget::MAX_SCHEMA_SIZE`)
+ * a zvýšit ho jde jen po živém volání (#104). Vstup ověří nástroj sám ({@see AgreedTimeOfTurn}, `IsoTimeRange`).
  */
 final readonly class MoveAgreedTimeTool implements ReachDetails
 {
@@ -89,7 +92,7 @@ final readonly class MoveAgreedTimeTool implements ReachDetails
             'parts' => ['type' => 'array', 'description' => self::PARTS, 'items' => StrictSchema::object(['starts_at' => $time, 'ends_at' => $time])],
         ]);
 
-        return new Tool(self::NAME, self::DESCRIPTION, json_encode($schema, StrictSchema::JSON_FLAGS), strict: true);
+        return new Tool(self::NAME, self::DESCRIPTION, json_encode($schema, StrictSchema::JSON_FLAGS));
     }
 
     public function riskType(): string

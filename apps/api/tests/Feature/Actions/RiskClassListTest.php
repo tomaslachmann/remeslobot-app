@@ -37,9 +37,9 @@ function approvedActionClasses(): array
     return [
         // Zákazník přijme čas, který řemeslník sám schválil (#1083, zakladatel 15. 11. 2026: „Odpovědí v rozhovoru (Recommended)“).
         'App\Domain\Appointments\Actions\AcceptOfferedTime' => ['request_until_granted'],
+        'App\Domain\Appointments\Actions\CancelAppointment' => $untilGranted,
         // Zákazník v rozhovoru zruší svůj domluvený termín (#1605, zakladatel 25. 11. 2026: „Vyřídí sama (Doporučeno)“; třídu rizika zvolila implementace jako u WithdrawHeldTime).
         'App\Domain\Appointments\Actions\CancelForCustomer' => ['request_until_granted'],
-        'App\Domain\Appointments\Actions\CancelAppointment' => $untilGranted,
         'App\Domain\Appointments\Actions\ConfirmAppointment' => $untilGranted,
         'App\Domain\Appointments\Actions\DeclineAppointment' => $untilGranted,
         'App\Domain\Appointments\Actions\ExtendAppointmentHold' => $untilGranted,

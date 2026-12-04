@@ -4,11 +4,16 @@ namespace App\Domain\Sms\Drivers\Vonage\Status;
 
 use App\Domain\Company\Numbers\AssistantNumbers;
 use App\Domain\Rooms\Outbound\Receipts\DeliveryReceipts;
+use App\Domain\Rooms\Outbound\Receipts\ReceiptOutcome;
+use App\Domain\Sms\Drivers\Vonage\Usage\VonageReceiptUsage;
+use App\Domain\Sms\Usage\SmsUsages;
 use Illuminate\Support\Facades\Log;
 
 /**
  * Adaptér doručenek SMS z Vonage (#1034, šev 1): webhook stavu převede na doručenku, firmu najde podle
  * čísla odesílatele (číslo parťáka, ze kterého SMS odešla) a doručenku předá {@see DeliveryReceipts}.
+ * Doručenka spárovaná se zprávou firmy zapíše i počet částí a cenu k pokusu ({@see SmsUsages}, #1035);
+ * cizí ani neznámá reference měření nezapíše.
  * Do logu jdou jen ID zprávy u Vonage, stav a číselný kód chyby: číslo příjemce ani text ne.
  */
 final readonly class VonageStatusReceipts
@@ -16,6 +21,7 @@ final readonly class VonageStatusReceipts
     public function __construct(
         private AssistantNumbers $numbers,
         private DeliveryReceipts $receipts,
+        private SmsUsages $usages,
     ) {}
 
     /**
@@ -50,6 +56,11 @@ final readonly class VonageStatusReceipts
             Log::info('Vonage hlásí nedoručení SMS.', [...$trace, 'company_id' => $companyId]);
         }
 
-        return $this->receipts->record($companyId, $receipt);
+        $outcome = $this->receipts->record($companyId, $receipt);
+        if ($outcome === ReceiptOutcome::Matched) {
+            $this->usages->recordReceipt($companyId, $receipt->reference, VonageReceiptUsage::fromPayload($payload));
+        }
+
+        return $outcome !== ReceiptOutcome::Retry;
     }
 }

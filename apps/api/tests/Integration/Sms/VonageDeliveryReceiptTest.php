@@ -11,11 +11,14 @@ use App\Domain\Rooms\RoomMessage;
 use App\Domain\Sms\SmsMessage;
 use App\Domain\Sms\SmsResult;
 use App\Domain\Sms\SmsSender;
+use App\Domain\Sms\Usage\SmsUsage;
+use App\Support\Tenancy\Connections;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
@@ -25,8 +28,11 @@ use Tests\Support\Sms\VonageWebhooks;
 /*
  * Doručenky SMS z Vonage (#1034): nahraná těla webhooku stavu Messages API, podpis vlastním vygenerovaným
  * tajemstvím. Zpráva místnosti odchází falešným ovladačem SMS (nebo dvojníkem portu, který „neví“), takže
- * se skutečný Vonage nevolá.
+ * se skutečný Vonage nevolá. Spárovaná doručenka zapíše i měření SMS (#1035) vlastním spojením mimo transakci
+ * testu, proto Integration s čistou databází.
  */
+
+uses(CleanDatabase::class);
 
 const RECEIPT_ASSISTANT_NUMBER = '420228880000';
 
@@ -334,4 +340,20 @@ it('zpráva, která selhala už při odeslání (bez ID poskytovatele), oznámen
 
     expect($first)->status->toBe(OutboundStatus::Failed)->provider_message_id->toBeNull()
         ->and($second)->status->toBe(OutboundStatus::Sent)->ai_disclosure->toBeTrue();
+});
+
+it('spárovaná doručenka uloží k pokusu cenu, měnu a počet částí od Vonage; nespárovaná měření nezapíše', function () {
+    $message = receiptDispatched($this->company);
+    $usage = ['usage' => ['currency' => 'EUR', 'price' => '0.1178'], 'sms' => ['count_total' => '2']];
+    $post = fn (string $clientRef) => VonageWebhooks::post($this, VonageWebhooks::status('delivered', RECEIPT_ASSISTANT_NUMBER, $clientRef, (string) Str::uuid(), $usage), $this->secret, VonageWebhooks::STATUS_URI)->assertNoContent();
+    $usages = fn () => SmsUsage::on(Connections::OWNER)->where('company_id', $this->company->id)->get()->keyBy('reference')->all();
+
+    $post(Str::uuid().':1');
+    $post("{$message->id}:2");
+    $unmatched = $usages();
+    $post("{$message->id}:1");
+
+    expect(array_keys($unmatched))->toBe(["{$message->id}:1"])
+        ->and($unmatched["{$message->id}:1"])->price_micro->toBeNull()->parts_source->toBe('computed')
+        ->and($usages()["{$message->id}:1"])->parts->toBe(2)->parts_source->toBe('provider')->price_micro->toBe(117800)->currency->toBe('EUR');
 });

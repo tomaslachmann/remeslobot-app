@@ -2,6 +2,7 @@
 
 namespace App\Domain\Sms\Drivers\Vonage\Usage;
 
+use App\Domain\Sms\Drivers\Vonage\Status\VonageStatusReceipts;
 use App\Domain\Sms\Usage\ProviderUsage;
 use App\Domain\Sms\Usage\SmsUsages;
 
@@ -10,7 +11,7 @@ use App\Domain\Sms\Usage\SmsUsages;
  * https://developer.vonage.com/en/api/messages): `sms.count_total` je počet SMS, do kterých se zpráva rozdělila,
  * `usage.price` a `usage.currency` (ISO 4217) cena jako text. Které stavy `usage` nesou, dokumentace neříká,
  * proto se bere z každé doručenky, která ho má. Zapisuje ho {@see SmsUsages::recordReceipt()}
- * z obsluhy status webhooku (TODO(#1034)). Co chybí nebo nedává smysl, je `null`.
+ * z obsluhy status webhooku ({@see VonageStatusReceipts}). Co chybí nebo nedává smysl, je `null`.
  */
 final class VonageReceiptUsage
 {

@@ -45,11 +45,12 @@ final readonly class DeliveryReceipts
     public function __construct(private Actions $actions, private WithdrawalQuestions $questions) {}
 
     /**
-     * Zapíše doručenku ke zprávě firmy `$companyId`. `false` jen tehdy, když pokus ještě nemá výsledek
-     * odeslání a poskytovatel má doručenku zopakovat. Jinak `true`, i když se nic nezměnilo: neznámá
-     * reference, cizí zpráva, opakovaná nebo opožděná doručenka. Do logu jdou jen ID, ne obsah ani čísla.
+     * Zapíše doručenku ke zprávě firmy `$companyId`. {@see ReceiptOutcome::Retry}, když pokus ještě nemá výsledek
+     * odeslání a poskytovatel má doručenku zopakovat; {@see ReceiptOutcome::Unmatched} u neznámé reference, cizí
+     * zprávy a pokusu, který zpráva nemá; jinak {@see ReceiptOutcome::Matched}, i když se nic nezměnilo (opakovaná
+     * nebo opožděná doručenka). Do logu jdou jen ID, ne obsah ani čísla.
      */
-    public function record(string $companyId, DeliveryReceipt $receipt): bool
+    public function record(string $companyId, DeliveryReceipt $receipt): ReceiptOutcome
     {
         $trace = ['provider' => $receipt->provider, 'provider_message_id' => $receipt->providerMessageId];
         $attempt = Addressee::attemptOf($receipt->reference);
@@ -58,16 +59,16 @@ final readonly class DeliveryReceipts
             ->where('direction', MessageDirection::Outbound->value)
             ->where('channel', $receipt->channel)
             ->first());
-        if ($attempt === null || $message === null) {
+        if ($attempt === null || $message === null || $attempt[1] > $message->attempt) {
             Log::warning('Doručenka k neznámé zprávě; nic se nezměnilo.', $trace);
 
-            return true;
+            return ReceiptOutcome::Unmatched;
         }
         [, $number] = $attempt;
         if ($message->attempt === $number && in_array($message->status, [null, ...self::BEFORE_RESULT], true)) {
             Log::info('Doručenka předběhla výsledek odeslání; poskytovatel ji zopakuje.', [...$trace, 'message_id' => $message->id]);
 
-            return false;
+            return ReceiptOutcome::Retry;
         }
         $applied = false;
         foreach (self::path($message->status, $receipt->status) as $status) {
@@ -90,7 +91,7 @@ final readonly class DeliveryReceipts
             $this->withdrawResendQuestion($companyId, $message, $number);
         }
 
-        return true;
+        return ReceiptOutcome::Matched;
     }
 
     /**

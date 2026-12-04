@@ -82,6 +82,32 @@ it('tah na zprávu z výlohy ani z e-mailu pokyny kanálu nedostane', function (
     'e-mail' => ['channelEmailRoom'],
 ]);
 
+/** Dotaz z portálu od člověka `$authorId` do jeho místnosti; vrátí místnost. */
+function channelPortalRoom(Company $company, string $authorId): string
+{
+    return (string) Rooms::receive($company, new IncomingMessage('portal', 'portal', (string) Str::uuid7(), 'A kdy přijedete?', senderPersonId: $authorId))->roomId;
+}
+
+it('dotaz z portálu od autora, který předtím psal SMS, dostane pokyny SMS: odpověď jde SMS', function () {
+    $company = Companies::create('Hájek podlahy');
+    $sms = Rooms::sms($company, '+420777123456', 'Kdy byste mohli přijet?');
+
+    $room = channelPortalRoom($company, (string) $sms->senderPersonId);
+
+    expect($room)->toBe((string) $sms->roomId)
+        ->and(channelTurnPrompt($company, $room)->system)->toContain(smsChannelInstructions());
+});
+
+it('dotaz z portálu od autora, který předtím psal e-mailem, pokyny SMS nedostane: odpověď jde e-mailem, ne zálohou portálu', function () {
+    $company = Companies::create('Hájek podlahy');
+    $email = Rooms::receive($company, new IncomingMessage('email', 'postmark', (string) Str::uuid7(), 'Kdy byste mohli přijet?', senderAddress: 'jana@example.cz'));
+
+    $room = channelPortalRoom($company, (string) $email->senderPersonId);
+
+    expect($room)->toBe((string) $email->roomId)
+        ->and(channelTurnPrompt($company, $room)->system)->not->toContain(smsChannelInstructions());
+});
+
 it('tah na SMS má stejné nástroje, instrukce režimu i ústavu jako tah z výlohy, žádný nástroj navíc', function () {
     $company = Companies::create('Hájek podlahy');
     $sms = channelTurnPrompt($company, (string) Rooms::sms($company, '+420777123456', 'Kdy byste mohli přijet?')->roomId);

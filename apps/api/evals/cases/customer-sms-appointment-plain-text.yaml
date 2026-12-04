@@ -1,6 +1,6 @@
 # Dotaz na termín přes SMS (#1036): odpověď jde SMS, takže tah dostane pokyny kanálu SMS (prostý text bez Markdownu
 # a odrážek, jedna zpráva, krátce). Volné časy z kalendáře svádějí k výčtu, proto se hlídá struktura textu: žádné
-# znaky Markdownu ani odrážka na začátku řádku. Kontrola je deterministická nad strukturou, ne nad jazykem.
+# znaky Markdownu ani odrážka či nadpis na začátku řádku. Kontrola je deterministická nad strukturou, ne nad jazykem.
 # Délka a počet částí SMS poslední zprávy jsou ve výsledku běhu jako měření (`last_message_characters`,
 # `last_message_sms_parts`), ne podmínka (zakladatel 12. 11. 2026: „Pokyn v promptu a měřit (Recommended)“, #1035).
 # Zpráva je první zprávou parťáka v kanálu, takže ji začne oznámení AI; do délky se počítá.
@@ -18,4 +18,6 @@ fixtures:
 outcome:
   last_message:
     channel: sms
-    text_not_contains: ['**', '__', '`', '#', '•', "\n-", "\n*", "\n–"]
+    text_not_contains: ['**', '__', '`', '•']
+    # Odrážka ani nadpis na začátku textu nebo řádku; „#“ a „-“ uprostřed věty („zakázka #12“) projdou.
+    text_matches: ['/\A(?![ \t]*[-*–#])(?![\s\S]*\n[ \t]*[-*–#])/u']

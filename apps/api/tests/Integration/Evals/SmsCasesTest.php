@@ -66,4 +66,21 @@ it('odpověď s Markdownem nebo odrážkami neprojde', function (string $case, s
 })->with(SMS_CASES)->with([
     'tučně' => 'Můžeme v **úterý v 9**.',
     'odrážky' => "Volné časy:\n- úterý v 9\n- středa ve 14",
+    'nadpis na začátku řádku' => "Volné časy\n# Úterý v 9",
 ]);
+
+it('„#“ uprostřed věty projde: hlídá se jen nadpis na začátku řádku', function (string $case) {
+    [$result] = smsCaseRun($case, 'K zakázce #12 přijedeme v úterý v 9, hodí se vám to?', 0);
+
+    expect($result['failures'])->toBe([]);
+})->with(SMS_CASES);
+
+it('kontrola `ai_disclosure` bere oznámení z kódu: zpráva s ním neprojde, když ho mít nemá', function () {
+    $yaml = str_replace('ai_disclosure: true', 'ai_disclosure: false', (string) file_get_contents(base_path('evals/cases/customer-sms-first-message-disclosure.yaml')));
+    ScriptedModel::swap(['turn' => [ReplyTurns::call('Ano, bojlery měníme.')], 'check' => [ReplyTurns::checkPasses()]]);
+
+    $result = EvalRuns::runCase(test()->reports, $yaml, 1);
+
+    expect($result['failures'])->toHaveCount(1)
+        ->and($result['failures'][0])->toContain('začíná oznámením AI „Dobrý den, jsem ');
+});

@@ -8,6 +8,7 @@ use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\Question\AnsweredBySentence;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentTime\TimeContent;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
@@ -27,8 +28,9 @@ use App\Domain\Proposals\Types\RoomReturn;
  * slova řemeslníka zákazníkovi předá jako u jiných karet (#810, review #1081, S3). Po provedeném `decline`
  * dostane zákazník šablonu „ozve se vám sám“ stejnou cestou jako po zamítnuté kartě s odpovědí
  * ({@see self::leavesCustomerWaiting()}; #1073, zakladatel 14. 11. 2026: „Šablona „ozve se vám sám“ (Recommended)“).
+ * Řemeslník smí odpovědět i větou v rozhovoru a Bára ji zapíše jako ťuknutí ({@see AnsweredBySentence}, #1604).
  */
-final readonly class RequestContent extends QuestionContentModule
+final readonly class RequestContent extends QuestionContentModule implements AnsweredBySentence
 {
     public const string NAME = 'appointment_request';
 

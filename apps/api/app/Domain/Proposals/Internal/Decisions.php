@@ -48,11 +48,26 @@ final class Decisions
      */
     public static function answerInConversation(ActionContext $context, string $proposalId, string $said, ?string $message = null): array
     {
+        return self::answerForUser($context, $proposalId, ['text' => $said], $message);
+    }
+
+    /**
+     * Bára za uživatele odpoví na návrh tak, jak by odpověděl na kartě (`$answer` ve tvaru odpovědi z karty, #1604):
+     * stejné rozhodnutí, stejný druh návrhu i stejné vyřízení jako ťuknutí. Smí jen parťák, který jedná za uživatele;
+     * `$message` jsou jeho zprávy z tahu a `$said` jeho slova, podle kterých Bára vybrala možnost; obojí se uloží vedle odpovědi.
+     *
+     * @param  array<string, mixed>  $answer
+     * @return array<string, mixed>
+     *
+     * @throws Rejection
+     */
+    public static function answerForUser(ActionContext $context, string $proposalId, array $answer, ?string $message = null, ?string $said = null): array
+    {
         if (! $context->actor->assistsUser()) {
             throw new Rejection('answer_by_tradesman', 'Takhle odpovídá jen parťák za uživatele.');
         }
 
-        return self::decideAnswer($context, $proposalId, ['text' => $said], null, null, $message === null ? [] : ['message' => $message]);
+        return self::decideAnswer($context, $proposalId, $answer, null, null, array_filter(['said' => $said, 'message' => $message], is_string(...)));
     }
 
     /**

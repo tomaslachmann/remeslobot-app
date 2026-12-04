@@ -55,6 +55,35 @@
                 </form>
             </section>
         @endforeach
+        {{-- Vystavené doklady (#278): částky, stav a QR jen z dokladu. PDF je dotaz na tutéž adresu, token v HTML není
+             (ADR 0047). QR je SVG z vlastní knihovny ze zapečetěných platebních údajů, ne vstup zákazníka. --}}
+        @foreach ($page->documents as $document)
+            <section>
+                <h2>{{ $document->title }}</h2>
+                <p>{{ __('portal.document.number', ['number' => $document->number]) }}</p>
+                <p>{{ __('portal.document.amount', ['label' => $document->amountLabel, 'amount' => $document->amount]) }}</p>
+                @if ($document->dueDate !== null)
+                    <p>{{ __('portal.document.due', ['date' => $document->dueDate]) }}</p>
+                @endif
+                @if ($document->state !== null)
+                    <p>{{ __('portal.document.state.'.$document->state, ['amount' => $document->outstanding]) }}</p>
+                @endif
+                @if ($document->qr !== null)
+                    <figure>
+                        {!! $document->qr !!}
+                        <figcaption>{{ __('portal.document.qr') }}</figcaption>
+                    </figure>
+                @endif
+                @if ($document->account !== null)
+                    <p>{{ __('portal.document.account', ['account' => $document->account, 'symbol' => $document->variableSymbol]) }}</p>
+                @endif
+                @if ($document->pdfReady)
+                    <p><a href="?pdf={{ $document->documentId }}" download>{{ __('portal.document.pdf') }}</a></p>
+                @else
+                    <p>{{ __('portal.document.pdf_pending') }}</p>
+                @endif
+            </section>
+        @endforeach
         <p>{{ $page->assistantSignature }}</p>
     </main>
     <footer>Remeslobot</footer>

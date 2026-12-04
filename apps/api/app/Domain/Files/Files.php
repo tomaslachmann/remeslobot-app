@@ -194,7 +194,8 @@ final readonly class Files
     }
 
     /**
-     * Obsah čistého souboru pro aktivního člena firmy; volající stream zavře.
+     * Obsah čistého souboru pro aktivního člena firmy, nebo za systém firmy (PDF dokladu za odkaz do portálu, #278:
+     * který soubor smí zákazník dostat, hlídá volající); volající stream zavře.
      * Model smí obsah zpracovat pouze přes extrakci (#105) nebo jako obrázek portu ({@see self::image()}),
      * nikoli tímto rozhraním.
      *
@@ -203,12 +204,13 @@ final readonly class Files
     public function read(Actor $actor, string $fileId): mixed
     {
         $company = $actor->companyId;
-        if ($actor->kind !== ActorKind::Tradesman || $actor->id === null || $company === null || ! Str::isUuid($fileId)) {
+        $member = $actor->kind === ActorKind::Tradesman && $actor->id !== null;
+        if ((! $member && $actor->kind !== ActorKind::System) || $company === null || ! Str::isUuid($fileId)) {
             throw new ModelNotFoundException('Soubor nebo související záznam nebyl nalezen.');
         }
 
-        return CompanyContext::run($company, function () use ($actor, $fileId) {
-            $file = $this->readable($actor->id ?? '', $fileId);
+        return CompanyContext::run($company, function () use ($actor, $member, $fileId) {
+            $file = $this->readable($member ? $actor->id : null, $fileId);
             $stream = $this->store->get($file['storage_key']);
             $stat = fstat($stream);
             if ($stat === false || $stat['size'] !== $file['size']) {
@@ -239,13 +241,13 @@ final readonly class Files
     }
 
     /**
-     * Oznámený, čistý a hotový soubor firmy z kontextu pro aktivního člena; jinak 404.
+     * Oznámený, čistý a hotový soubor firmy z kontextu pro aktivního člena `$userId`, nebo za systém (`null`); jinak 404.
      *
      * @return array{storage_key: string, mime: string, sha256: string, size: int}
      */
-    private function readable(string $userId, string $fileId): array
+    private function readable(?string $userId, string $fileId): array
     {
-        if (Membership::activeFor($userId) === null) {
+        if ($userId !== null && Membership::activeFor($userId) === null) {
             throw new ModelNotFoundException('Soubor nebo související záznam nebyl nalezen.');
         }
         $file = DB::table('files')->join('file_objects', function (JoinClause $join) {

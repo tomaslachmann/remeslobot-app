@@ -131,7 +131,7 @@ it('job jde do fronty assistant a jeho pokusy se vejdou do lhůty karantény', f
 });
 
 /** Zpráva čeká na karanténu už `$minutes` minut. */
-function waitingFor(Company $company, ReceivedMessage $received, int $minutes): void
+function waitingSince(Company $company, ReceivedMessage $received, int $minutes): void
 {
     Rooms::writtenAt($company, $received, now()->subMinutes($minutes)->toIso8601ZuluString('microsecond'));
 }
@@ -143,8 +143,8 @@ it('dočištění uloží zprávu čekající déle než lhůta jako nepřečten
     Turns::drainEvents();
     $old = pendingSms($a, 'Kape mi baterie.');
     $young = app(Inbox::class)->receive($a->id, new IncomingMessage('sms', 'vonage', (string) Str::uuid7(), 'Jsem doma od pěti.', senderAddress: '+420731000999'));
-    waitingFor($a, $old, ScreenInboundMessage::DEADLINE_MINUTES + 1);
-    waitingFor($a, $young, ScreenInboundMessage::DEADLINE_MINUTES - 1);
+    waitingSince($a, $old, ScreenInboundMessage::DEADLINE_MINUTES + 1);
+    waitingSince($a, $young, ScreenInboundMessage::DEADLINE_MINUTES - 1);
 
     $this->artisan('rooms:stale-quarantine')->assertSuccessful();
     Turns::drainEvents();
@@ -160,7 +160,7 @@ it('po dočištění se odblokuje i zpráva za čekající', function () {
     $a = Companies::create('Hájek instalatérství');
     $fake = FakeModel::swap([QuarantineReplies::read(), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
     $stuck = pendingSms($a, 'Kape mi baterie.');
-    waitingFor($a, $stuck, ScreenInboundMessage::DEADLINE_MINUTES + 1);
+    waitingSince($a, $stuck, ScreenInboundMessage::DEADLINE_MINUTES + 1);
     Rooms::sms($a, SCREEN_PHONE, 'A ještě ten kohoutek.');
     Turns::run($a, (string) $stuck->roomId);
     $blocked = Turns::all($a);
@@ -177,7 +177,7 @@ it('po dočištění se odblokuje i zpráva za čekající', function () {
 it('pozdní výsledek jobu po dočištění nic nepřepíše a druhou událost nezapíše', function () {
     $a = Companies::create('Hájek instalatérství');
     $received = pendingSms($a, 'Kape mi baterie.');
-    waitingFor($a, $received, ScreenInboundMessage::DEADLINE_MINUTES + 1);
+    waitingSince($a, $received, ScreenInboundMessage::DEADLINE_MINUTES + 1);
     // Dočištění proběhne, zatímco job čeká na odpověď modelu.
     $fake = FakeModel::swap([function () {
         $this->artisan('rooms:stale-quarantine')->assertSuccessful();
@@ -198,7 +198,7 @@ it('úklid jobu ani dočištění přečtenou zprávu nepřepíše a druhou udá
     FakeModel::swap([QuarantineReplies::read()]);
     $received = pendingSms($a, 'Kape mi baterie.');
     app()->call([screenJob($a, $received), 'handle']);
-    waitingFor($a, $received, ScreenInboundMessage::DEADLINE_MINUTES + 1);
+    waitingSince($a, $received, ScreenInboundMessage::DEADLINE_MINUTES + 1);
 
     screenJob($a, $received)->failed(new RuntimeException('Pozdní úklid.'));
     $this->artisan('rooms:stale-quarantine')->assertSuccessful();

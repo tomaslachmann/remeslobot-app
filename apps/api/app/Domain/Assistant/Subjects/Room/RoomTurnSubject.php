@@ -20,6 +20,7 @@ use App\Domain\People\Person;
 use App\Domain\People\Roles\RoleAssignment;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Quarantine\Extraction;
 use App\Domain\Rooms\CustomerTurnWindow;
 use App\Domain\Rooms\ReturnedAssignment;
 use App\Domain\Rooms\Room;
@@ -32,7 +33,7 @@ use Illuminate\Support\Str;
  * Místnost jako subjekt tahu (CONTEXT: Místnost; #22). Vstupy jsou příchozí zprávy místnosti
  * v jejím pořadí (`created_at`, `id`), i u místnosti bez člověka (skryté číslo). Tah jich vezme
  * nejvýš {@see self::INPUT_LIMIT} nejstarších nezodpovězených; zbytek vezme další tah, žádná
- * se nepřeskočí; přesunuté zprávy jsou jen historií cíle.
+ * se nepřeskočí; přesunuté zprávy jsou jen historií cíle. Zpráva, kterou karanténa ještě nepřečetla, vstupem není.
  */
 final readonly class RoomTurnSubject implements ExistingSubject, TurnSubject
 {
@@ -84,8 +85,26 @@ final readonly class RoomTurnSubject implements ExistingSubject, TurnSubject
 
         return new TurnInputs(array_map(
             fn (RoomMessage $message) => new TurnInput($message->id, $message->channel, $message->body, HistoryEnvelope::time($message->created_at), quarantine: $message->extraction()),
-            $this->timeline->turnInbound($room->id, $sources, $afterId, $untilId, self::INPUT_LIMIT, $runningOrigin),
+            self::screened($this->timeline->turnInbound($room->id, $sources, $afterId, $untilId, self::INPUT_LIMIT, $runningOrigin)),
         ), $room->person_id);
+    }
+
+    /**
+     * Vstupy do první zprávy, která čeká na karanténu (#1758): ta i zprávy za ní počkají, až ji job karantény přečte
+     * a spustí další tah (`room.message_screened`). Pořadí zůstane a nic se nepřeskočí.
+     *
+     * @param  list<RoomMessage>  $messages
+     * @return list<RoomMessage>
+     */
+    private static function screened(array $messages): array
+    {
+        foreach ($messages as $index => $message) {
+            if (Extraction::awaits($message->quarantine)) {
+                return array_slice($messages, 0, $index);
+            }
+        }
+
+        return $messages;
     }
 
     public function describe(AssistantTurn $turn, TurnInputs $inputs): string

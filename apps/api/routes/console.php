@@ -36,6 +36,9 @@ Schedule::command('proposals:follow-up')->everyMinute()->withoutOverlapping(5);
 // Odchozí zprávy zákazníkům: po oknu na vrácení a tichých hodinách, dohledání `unknown` (#36).
 Schedule::command('outbound:dispatch')->everyMinute()->withoutOverlapping(5);
 
+// Zpráva, která na karanténu čeká déle než její lhůta, se uloží jako nepřečtená a dostane tah (#1758).
+Schedule::command('rooms:stale-quarantine')->everyMinute()->withoutOverlapping(5);
+
 // Lhůty a připomínky termínů (#27, datový model §9.1).
 Schedule::command('appointments:timers')->everyMinute()->withoutOverlapping(5);
 

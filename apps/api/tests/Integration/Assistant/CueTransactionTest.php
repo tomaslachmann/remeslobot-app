@@ -31,7 +31,7 @@ it('pád konzumenta odnese podnět i job watcher, opakování je založí znovu'
     Outbound::silent($a, (string) $first->senderPersonId);
     app(EventConsumers::class)->run();
     Rooms::sms($a, '+420777123456', 'A ještě ten kohoutek.');
-    $event = CompanyContext::run($a->id, fn () => app(EventLog::class)->find((int) DB::table('domain_events')->where('type', 'room.message_received')->max('seq')));
+    $event = CompanyContext::run($a->id, fn () => app(EventLog::class)->find((int) DB::table('domain_events')->where('type', 'room.message_screened')->max('seq')));
     $thinkingJobs = fn () => DB::table('queue_jobs')->where('payload', 'like', '%AssistantMode:Watcher%')->count();
     $cues = fn () => CompanyContext::run($a->id, fn () => AssistantCue::query()->count());
     $inside = [];

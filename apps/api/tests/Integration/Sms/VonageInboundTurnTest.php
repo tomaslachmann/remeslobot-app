@@ -3,9 +3,13 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Quarantine\Extraction;
+use App\Domain\Quarantine\Quarantine;
 use App\Domain\Rooms\Deliveries\InboundDelivery;
+use App\Domain\Rooms\InboundQuarantine\ScreenInboundMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Console\Scheduling\Schedule;
@@ -20,8 +24,9 @@ use Tests\Support\Outbound;
 use Tests\Support\Sms\VonageWebhooks;
 
 /*
- * Příchozí SMS z Vonage na společné cestě s výlohou (#241): po webhooku proběhne tah v režimu `customer`
- * a odpověď odejde kanálem SMS přes falešný ovladač. Evidence doručení je mimo RLS a bez osobních údajů.
+ * Příchozí SMS z Vonage na společné cestě s výlohou (#241): webhook zprávu uloží jako čekající na karanténu
+ * a odpoví bez modelu, karanténa běží v jobu (#1758), po ní proběhne tah v režimu `customer` a odpověď odejde
+ * kanálem SMS přes falešný ovladač. Evidence doručení je mimo RLS a bez osobních údajů.
  * S čistou databází: tah i evidence se čtou po skutečném commitu (evidenci čte jen vlastník schématu).
  */
 
@@ -41,7 +46,7 @@ afterEach(function () {
     Outbound::resetClock();
 });
 
-it('po příchozí SMS proběhne tah v režimu customer a odpověď odejde kanálem SMS', function () {
+it('po příchozí SMS proběhne karanténa v jobu, pak tah v režimu customer a odpověď odejde kanálem SMS', function () {
     Outbound::at('2026-11-03 10:00');
     // Konzumenti logu začínají od teď: založit je před zprávou, ať ji uvidí.
     Turns::drainEvents();
@@ -49,6 +54,12 @@ it('po příchozí SMS proběhne tah v režimu customer a odpověď odejde kaná
     VonageWebhooks::post($this, $body, $this->secret)->assertNoContent();
     $room = CompanyContext::run($this->company->id, fn () => DB::table('rooms')->sole()->id);
     FakeModel::swap([ReplyTurns::call('Kde se oprava bude dělat?'), ReplyTurns::checkPasses()]);
+
+    // Tah na zprávu před karanténou nezačne: z příjmu jde jen job karantény.
+    Turns::drainEvents();
+    Queue::assertPushed(ScreenInboundMessage::class, 1);
+    Queue::assertNotPushed(RunAssistantTurn::class);
+    app()->call([Queue::pushed(ScreenInboundMessage::class)->first(), 'handle']);
 
     Turns::drainEvents();
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectId === $room && $job->mode === AssistantMode::Customer);
@@ -61,6 +72,29 @@ it('po příchozí SMS proběhne tah v režimu customer a odpověď odejde kaná
         ->and(Outbound::sms())->toHaveCount(1)
         ->and(Outbound::sms()[0]['phone'])->toBe('+420777123456')
         ->and(Outbound::sms()[0]['text'])->toEndWith('Kde se oprava bude dělat?');
+});
+
+it('webhook odpoví bez volání modelu a opakovaný webhook téže zprávy karanténu znovu nespustí (#1758)', function () {
+    // Karanténa, která by při volání v požadavku webhooku shodila odpověď.
+    app()->bind(Quarantine::class, fn () => new class implements Quarantine
+    {
+        public function extract(string $text, string $source): Extraction
+        {
+            throw new LogicException('Karanténa se v požadavku webhooku volat nesmí.');
+        }
+    });
+    $fake = FakeModel::swap([]);
+    Turns::drainEvents();
+    $body = VonageWebhooks::inboundSms('420777123456', '420228880000', 'Kape mi baterie.', (string) Str::uuid());
+
+    VonageWebhooks::post($this, $body, $this->secret)->assertNoContent();
+    VonageWebhooks::post($this, $body, $this->secret)->assertNoContent();
+    Turns::drainEvents();
+
+    $message = CompanyContext::run($this->company->id, fn () => RoomMessage::query()->sole());
+    expect($fake->prompts())->toBe([])
+        ->and($message->quarantine)->toBe(Extraction::PENDING);
+    Queue::assertPushed(ScreenInboundMessage::class, 1);
 });
 
 it('evidence doručení má jen poskytovatele, ID zprávy a firmu, žádné osobní údaje', function () {

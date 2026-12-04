@@ -216,6 +216,8 @@ function approvedActionClasses(): array
         // Ukázková místnost pro demo:seed (#1187): jako ukázkový kalendář; zapisuje jen systém.
         'App\Domain\Rooms\Actions\RecordDemoRoom' => $settings,
         'App\Domain\Rooms\Actions\SettleAssignmentReturn' => $free,
+        // Výsledek karantény příchozí zprávy z jobu (#1758); zapisuje jen systém.
+        'App\Domain\Rooms\Actions\SettleQuarantine' => $free,
         'App\Domain\Rooms\Actions\UnassignRoom' => ['always_confirm', 'customer_never'],
         'App\Domain\Rooms\Outbound\Actions\ClaimMessage' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\QueueMessage' => $untilGranted,

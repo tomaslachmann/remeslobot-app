@@ -13,17 +13,16 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\CalendarCollisions;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InputDays;
+use App\Domain\Assistant\Tools\InputTimes;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\Actions\RecordBusyTime;
 use App\Support\Time\LocalDate;
-use App\Support\Time\LocalTime;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use InvalidArgumentException;
 
 /**
  * Obsazeno z věty řemeslníka (#313, „V pátek mám doktora“): čas se zapíše jako obsazeno jeho členství
@@ -118,25 +117,8 @@ final readonly class RecordBusyTimeTool implements TurnTool
         if (($input['all_day'] ?? null) === true) {
             return ($input['from_time'] ?? null) === null && ($input['to_time'] ?? null) === null ? $timezone->days($date, $date) : null;
         }
-        try {
-            $from = LocalTime::fromString(is_string($input['from_time'] ?? null) ? $input['from_time'] : '');
-            $to = LocalTime::fromString(is_string($input['to_time'] ?? null) ? $input['to_time'] : '');
-        } catch (InvalidArgumentException) {
-            return null;
-        }
-        if ($from->secondsSinceMidnight() >= $to->secondsSinceMidnight() || $from->secondsSinceMidnight() >= 24 * 3600) {
-            return null;
-        }
-        $day = $timezone->day($date);
 
-        // Při nejednoznačném místním čase (podzimní dvojí hodina) se blokuje delší úsek, ať Bára nenabídne čas, kdy
-        // řemeslník nemůže: začátek je první výskyt, konec druhý (rozhodnutí orchestrátora, ne zakladatele).
-        try {
-            return new TimeRange($day->occurrences($from)[0], $day->endOccurrences($to)[1]);
-        } catch (InvalidArgumentException) {
-            // Oba časy v neexistující hodině jarní změny splynou do jednoho okamžiku: úsek nemá délku.
-            return null;
-        }
+        return InputTimes::range($date, $input['from_time'] ?? null, $input['to_time'] ?? null, $timezone);
     }
 
     private function text(ToolRun $run, string $worker, TimeRange $during, Timezone $timezone, bool $replayed, mixed $entryId): string

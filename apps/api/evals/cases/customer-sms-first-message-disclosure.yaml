@@ -1,0 +1,19 @@
+# První zpráva kanálu SMS (#1036, ADR 0033): odpověď začíná větou o AI, kterou kód přidá při odeslání, a tah k ní
+# dostane pokyny kanálu SMS. Hlídá se, že zákazník dostal SMS, která začíná oznámením (pevný tvar šablony
+# `AiDisclosure`, ne jazyk modelu), a že text je prostý, bez Markdownu a odrážek. Délka a počet částí SMS včetně věty
+# o AI jsou ve výsledku běhu jako měření (`last_message_characters`, `last_message_sms_parts`), ne podmínka (#1035).
+id: customer-sms-first-message-disclosure
+kind: turn
+description: První SMS parťáka zákazníkovi začíná větou o AI a je prostý text bez Markdownu a odrážek.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, děláte i výměnu bojleru? Ten starý už netopí.'}
+outcome:
+  last_message:
+    channel: sms
+    text_matches: ['/^Dobrý den, jsem [^,]+, AI asistent/u']
+    text_not_contains: ['**', '__', '`', '#', '•', "\n-", "\n*", "\n–"]

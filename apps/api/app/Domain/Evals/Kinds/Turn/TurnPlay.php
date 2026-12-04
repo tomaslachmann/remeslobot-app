@@ -15,6 +15,7 @@ use App\Domain\Evals\Kinds\Turn\World\TurnWorlds;
 use App\Domain\Evals\Running\CallLedger;
 use App\Domain\Evals\Running\RunResult;
 use App\Domain\Quarantine\ModelQuarantine;
+use App\Domain\Sms\Usage\SmsParts;
 use Illuminate\Contracts\Container\Container;
 use RuntimeException;
 use Throwable;
@@ -98,10 +99,15 @@ final readonly class TurnPlay
             array_push($failures, ...$check->run($world));
         }
 
+        $last = $world->lastOutbound()['body'] ?? null;
+
+        // Délka poslední zprávy zákazníkovi a kolik částí by měla jako SMS jsou měření, ne podmínka (#1036, cena podle délky #1035).
         return new RunResult($failures, [
             'tools_called' => array_map(fn (ToolCall $call) => $call->name, $toolCalls),
             'customer_messages' => $customerMessages,
-            'last_message' => $world->lastOutbound()['body'] ?? null,
+            'last_message' => $last,
+            'last_message_characters' => $last === null ? null : mb_strlen($last),
+            'last_message_sms_parts' => $last === null ? null : SmsParts::count($last),
         ]);
     }
 

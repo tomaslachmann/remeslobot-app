@@ -63,6 +63,9 @@ use App\Domain\Assistant\Handoff\DoneWrites\SaveCustomerContact\SaveCustomerCont
 use App\Domain\Assistant\Handoff\DoneWrites\SaveJobAddress\SaveJobAddressSummary;
 use App\Domain\Assistant\Handoff\DoneWrites\WriteSummaries;
 use App\Domain\Assistant\Handoff\DoneWrites\WriteSummary;
+use App\Domain\Assistant\Modes\Customer\Channels\ChannelInstructions;
+use App\Domain\Assistant\Modes\Customer\Channels\ChannelInstructionsRegistry;
+use App\Domain\Assistant\Modes\Customer\Channels\Sms\SmsInstructions;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Modes\Dictation\DictationMode;
 use App\Domain\Assistant\Modes\DrawerSearch\DrawerSearchMode;
@@ -199,6 +202,9 @@ final class AssistantServiceProvider extends ServiceProvider
     /** Témata předání v tvrzení `handoff` ({@see HandoffTopics}, #64). */
     public const string HANDOFF_TOPICS = 'assistant.handoff_topics';
 
+    /** Pokyny kanálu odpovědi v režimu zákazník podle jména kanálu ({@see ChannelInstructions}, #1036). */
+    public const string CUSTOMER_CHANNEL_INSTRUCTIONS = 'assistant.customer_channel_instructions';
+
     public function register(): void
     {
         $this->app->tag([CustomerMode::class, TradesmanMode::class, DictationMode::class, WatcherMode::class, DrawerSearchMode::class], self::MODES);
@@ -219,6 +225,7 @@ final class AssistantServiceProvider extends ServiceProvider
         ], self::FALLBACKS);
         // Úsporný režim první: posílá zákazníkovi nejvýš jedno potvrzení za den, denní strop by nad ním přidal šablonu předání.
         $this->app->tag([ReducedModeSkip::class, DailyTurnCap::class], self::SKIPS);
+        $this->app->tag([SmsInstructions::class], self::CUSTOMER_CHANNEL_INSTRUCTIONS);
 
         // Šablony zpráv tahu jsou moduly registru odchozích zpráv (#215).
         $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class, PrincipalWillReplyTemplate::class, ReceiptConfirmationTemplate::class], RoomsServiceProvider::TEMPLATES);
@@ -236,6 +243,7 @@ final class AssistantServiceProvider extends ServiceProvider
         TurnSkips::bind($this->app, self::SKIPS);
         GateDecisions::bind($this->app, self::DECISIONS);
         GateSteps::bind($this->app, self::GATE_STEPS);
+        ChannelInstructionsRegistry::bind($this->app, self::CUSTOMER_CHANNEL_INSTRUCTIONS);
         $this->app->singleton(TurnFallbacks::class, fn (Application $app) => new TurnFallbacks($app->tagged(self::FALLBACKS)));
 
         $this->app->bind(ToolGate::class, GateTable::class);

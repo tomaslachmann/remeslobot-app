@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { motion } from '@/ui/theme';
-import { advanced, answerRecorded, answerStarted, nextChangeAt, noThinking, sentenceSeen, thoughtHeard, turnFailed, turnWorking, type ThinkingRound, type ThinkingState } from './thinkingRound';
+import { advanced, answerRecorded, answerRetracted, answerStarted, nextChangeAt, noThinking, sentenceSeen, thoughtHeard, turnFailed, turnWorking, type ThinkingRound, type ThinkingState } from './thinkingRound';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 
@@ -168,4 +168,27 @@ it('kolo z dřívější myšlenky si novou větu nevezme a po konci kola koule 
 
   expect(during).toBe(earlier);
   expect(sentenceSeen({ ...during, round: null }, 7, T0 + 6_000).round?.sentenceSeq).toBe(7);
+});
+
+it('stažená odpověď vrátí skončené kolo jako kouli tahu, po 0,4 s; opravená odpověď ji zase uklidí', () => {
+  const answered = answerStarted(waiting(), 'turn-1', T0 + 100);
+  const retracted = answerRetracted(answered, 'turn-1', T0 + 2_000);
+
+  expect(retracted.round).toMatchObject({ turnId: 'turn-1', appeared: false, answerAt: null });
+  expect(tick(retracted, T0 + 2_000 + appearAfter).round?.appeared).toBe(true);
+  expect(answerStarted(retracted, 'turn-1', T0 + 3_000).round).toBeNull();
+});
+
+it('stažená odpověď v kole, které ještě doběhá, ho nesbalí: čeká na opravenou', () => {
+  const answered = answerStarted(thoughtHeard(waiting(), 'turn-1', THOUGHT, T0 + 1_000, true), 'turn-1', T0 + 1_500);
+  const retracted = answerRetracted(answered, 'turn-1', T0 + 1_600);
+
+  expect(retracted.round).toMatchObject({ turnId: 'turn-1', text: THOUGHT, answerAt: null });
+  expect(tick(retracted, lastWordOf(T0 + 1_000) + settle + 1_000).round).not.toBeNull();
+});
+
+it('stažená odpověď jiného tahu běžící kolo nemění', () => {
+  const playing = thoughtHeard(waiting(), 'turn-2', THOUGHT, T0 + 1_000, true);
+
+  expect(answerRetracted(playing, 'turn-1', T0 + 1_500)).toBe(playing);
 });

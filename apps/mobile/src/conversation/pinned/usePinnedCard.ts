@@ -59,7 +59,8 @@ export function usePinnedCard({ rows, stateOf, list, settled, focused }: Options
       setPinned((current) => (sameKeys(current, next) ? current : next));
       const target = scrollTarget();
       if (target === null) return;
-      if (!seen.current.has(target)) {
+      // Cíl posunu je na místě, až je vidět teď: karta, ke které vede odkaz (#1726), mohla být vidět dřív a odjet.
+      if (!visible.includes(target)) {
         retry();
 
         return;

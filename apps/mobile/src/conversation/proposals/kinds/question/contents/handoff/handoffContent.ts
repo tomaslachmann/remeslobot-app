@@ -46,7 +46,8 @@ const sentenceOf: SentenceOf = (payload) => {
 export const handoffContent: QuestionContent<'handoff'> = (payload, references) => ({
   sentence: sentenceOf(payload),
   ...(payload.done_writes?.length ? { done: payload.done_writes } : {}),
-  ...(payload.waiting_cards?.length ? { cards: payload.waiting_cards } : {}),
+  // Na tutéž kartu jeden odkaz, v pořadí ze serveru; dvě stejné věty v `done_writes` jsou dva zápisy a zůstanou.
+  ...(payload.waiting_cards?.length ? { cards: [...new Set(payload.waiting_cards)] } : {}),
   ...(payload.customer_notified === false && references.room_id !== null ? { note: texts.customerWithoutReply } : {}),
   ...(references.customer_message ? { widget: customerMessageCard(references.customer_message, proposalPerson(references)) } : {}),
   labelOf: (option) => option,

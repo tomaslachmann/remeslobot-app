@@ -114,6 +114,17 @@ it('víc čekajících karet: tlačítko za každou s pořadím; karta, která v
   expect(opened).toEqual(['p-invoice']);
 });
 
+it('stejná karta ve waiting_cards dvakrát: jeden odkaz, pořadí ostatních ze serveru', async () => {
+  const { links, opened } = linksTo(['p-quote', 'p-invoice']);
+  const card = await showCard(handoff({ waiting_cards: ['p-quote', 'p-invoice', 'p-quote'] }), links);
+
+  await tap(buttonNamed(card, 'Ukázat kartu, která čeká (1 z 2)'));
+  await tap(buttonNamed(card, 'Ukázat kartu, která čeká (2 z 2)'));
+
+  expect(buttonNamed(card, 'Ukázat kartu, která čeká (3 z 3)')).toBeUndefined();
+  expect(opened).toEqual(['p-quote', 'p-invoice']);
+});
+
 it('bez odkazů z rozhovoru (karta mimo rozhovor) se tlačítka neukážou, věty o zápisech ano', async () => {
   const card = await showCard(handoff({ done_writes: [COST], waiting_cards: ['p-quote'] }));
 

@@ -1,0 +1,261 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Appointments\Appointment;
+use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
+use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
+use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
+use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Proposals\Commands\OfferedTimeMessage\OfferedTimeMessages;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\RoomMessage;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\SpokenTime;
+use App\Support\Time\Timezone;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\HoldTurns;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Jobs;
+use Tests\Support\People;
+use Tests\Support\Proposals;
+use Tests\Support\Rooms;
+
+/*
+ * Termín z věty řemeslníka nabídnutý zákazníkovi (#1599, story #1597 UC-2a, cesta „zeptej se ho“): Bára založí kartu se
+ * zprávou nástrojem `offer_appointment`; po schválení řetěz podrží čas za řemeslníka a pošle zprávu, na zákazníkovo
+ * „ano“ je termín domluvený. Kdo, kdy, druh, znění a že se má zeptat, pozná model (tady fake); kód hlídá jeho slova,
+ * zakázku, tvar času, obsazenost, dosažitelnost zákazníka a čas ve zprávě. Přes šev: tah řemeslníka s fake modelem,
+ * schválení karty a konzumenti událostí. Scéna: Po–Pá 8–16, zaměření na hodinu; „teď“ je pondělí 9. 11. 2026 10:00.
+ */
+
+uses(CleanDatabase::class);
+
+afterEach(fn () => Turns::repairInserts());
+
+beforeEach(function () {
+    TradesmanTurns::install();
+    Queue::fake();
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $this->scene = Appointments::scene();
+    Turns::drainEvents();
+    BlindFake::knows($this->scene->jobId, 'zakázka z přípravy testu; vyhledání, ze kterého by ji Bára měla, test vynechává');
+});
+
+const OFFER_DRAFT = 'Dobrý den, hodilo by se vám zaměření {time:1}?';
+
+const OFFER_INSTRUCTION = 'Dej Horákové středu v 9 na zaměření, zeptej se jí.';
+
+/** Středa 11. 11. 2026 9:00, jak ji řekne člověk. */
+function askedTime(): string
+{
+    return SpokenTime::on(Appointments::at('2026-11-11 09:00'), Timezone::fromName(Appointments::TIMEZONE));
+}
+
+/**
+ * Řemeslník napíše `$text`, Bára zavolá `offer_appointment` a krátce odpoví; `$checked` = kontrola proti jeho slovům
+ * proběhne a projde, s odpovědí kontroly ji proběhne s ní. Vrátí první řádek výsledku nástroje a jestli je to chyba.
+ *
+ * @param  array<string, mixed>  $input  změny vstupu volání
+ * @return array{0: string, 1: bool}
+ */
+function askedTurn(mixed $test, array $input = [], bool|Reply $checked = true, string $text = OFFER_INSTRUCTION, ?FakeModel &$model = null): array
+{
+    $call = fn () => Reply::withToolCall(OfferAppointmentTool::NAME, [
+        'said' => 'zeptej se jí', 'job_id' => $test->scene->jobId, 'kind' => 'survey',
+        'parts' => [['date' => '2026-11-11', 'from_time' => '09:00', 'to_time' => null]],
+        'text' => OFFER_DRAFT, 'claims' => TradesmanTurns::saidClaims($test->scene), ...$input,
+    ], id: 'call_offer');
+    $check = $checked === true ? ReplyTurns::checkPasses() : $checked;
+    $model = TradesmanTurns::ask($test->scene, $text, [$call, ...($check instanceof Reply ? [$check] : []), Reply::withText('Máš to na kartě.')]);
+    [[$result, $error]] = ReplyTurns::results($model);
+    Turns::drainEvents();
+
+    return [explode("\n\n", $result)[0], $error];
+}
+
+/** @return list<Proposal> karty schválení firmy */
+function askedCards(mixed $test): array
+{
+    return CompanyContext::run($test->scene->company->id, fn () => Proposal::query()->where('type', 'approval')->orderBy('created_at')->get()->all());
+}
+
+/** @return list<array{0: AppointmentState, 1: string}> termíny zakázky scény: stav a začátek */
+function askedAppointments(mixed $test, ?string $jobId = null): array
+{
+    return CompanyContext::run($test->scene->company->id, fn () => Appointment::query()->where('job_id', $jobId ?? $test->scene->jobId)->orderBy('created_at')->get()
+        ->map(fn (Appointment $appointment) => [$appointment->state, $appointment->startsAt()->setTimezone(Appointments::TIMEZONE)->toIso8601String()])->all());
+}
+
+/** @return list<RoomMessage> odchozí zprávy firmy */
+function askedOutbound(mixed $test): array
+{
+    return CompanyContext::run($test->scene->company->id, fn () => RoomMessage::query()->where('direction', MessageDirection::Outbound)->orderBy('created_at')->get()->all());
+}
+
+/** Řemeslník kartu schválí ťuknutím a exekutor ji provede. */
+function askedApprove(mixed $test): Proposal
+{
+    $card = askedCards($test)[0];
+    Proposals::answer($test->scene->company, $test->scene->workerId, $card->id, ['decision' => 'approve']);
+    HoldTurns::consumers();
+    Turns::drainEvents();
+
+    return Proposals::load($test->scene->company, $card->id);
+}
+
+it('„dej Horákové středu v 9, zeptej se jí“: karta se zněním a časem, bez souhlasu nic neodešlo a čas nikdo nedrží', function () {
+    [$result, $error] = askedTurn($this);
+    $cards = askedCards($this);
+    $message = 'Dobrý den, hodilo by se vám zaměření '.askedTime().'?';
+
+    expect([$result, $error])->toBe([OfferAppointmentTool::READY, false])
+        ->and(askedTime())->toContain('11. listopadu v 9:00')
+        ->and($cards)->toHaveCount(1)
+        ->and($cards[0]->subject_id)->toBe(HoldTurns::room($this->scene))
+        ->and($cards[0]->payload['text'])->toContain(askedTime())->toContain('„'.$message.'“')
+        ->and($cards[0]->payload['command']['type'])->toBe('chain')
+        ->and(array_column($cards[0]->payload['command']['input']['steps'], 'type'))->toBe(['hold_for_customer', 'offered_time_message'])
+        ->and(askedAppointments($this))->toBe([])
+        ->and(askedOutbound($this))->toBe([]);
+});
+
+it('po schválení se čas podrží za řemeslníka (čeká na zákazníka) a odejde zpráva s tím časem jako jeho zpráva', function () {
+    askedTurn($this);
+
+    $card = askedApprove($this);
+    $sent = askedOutbound($this);
+
+    expect($card->outcome)->toBe(SettlementOutcome::Approved)
+        ->and(askedAppointments($this))->toBe([[AppointmentState::AwaitingCustomer, '2026-11-11T09:00:00+01:00']])
+        ->and($sent)->toHaveCount(1)
+        ->and($sent[0]->room_id)->toBe(HoldTurns::room($this->scene))
+        ->and($sent[0]->body)->toBe('Dobrý den, hodilo by se vám zaměření '.askedTime().'?')
+        ->and($sent[0]->initiated_by)->toBe(InitiatedBy::Tradesman)
+        ->and($sent[0]->approved_by)->toBe($this->scene->workerId);
+});
+
+it('na zákazníkovo „ano“ Bára potvrdí nabídnutý čas stejně jako u nabídky z karty termínu: termín je domluvený', function () {
+    askedTurn($this);
+    askedApprove($this);
+    Rooms::sms($this->scene->company, '777123456', 'Ano, středa v 9 mi sedí.');
+    HoldTurns::consumers();
+
+    FakeModel::swap([Reply::withToolCall(ConfirmOfferedTimeTool::NAME, ['starts_at' => '2026-11-11T09:00:00+01:00'], id: 'call_accept'), Reply::withText('Hotovo.'), ReplyTurns::forcedFails()]);
+    Turns::run($this->scene->company, HoldTurns::room($this->scene));
+    HoldTurns::consumers();
+
+    expect(askedAppointments($this))->toBe([[AppointmentState::Agreed, '2026-11-11T09:00:00+01:00']]);
+});
+
+it('čas, který mezi kartou a schválením podržel jiný zákazník: podržení selže, zpráva neodejde, karta skončí selháním', function () {
+    askedTurn($this);
+    $other = $this->scene->otherCustomer();
+    $other->held($other->customer(), Appointments::slot('2026-11-11 09:00'));
+
+    $card = askedApprove($this);
+
+    expect($card->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(askedAppointments($this))->toBe([])
+        ->and(askedOutbound($this))->toBe([]);
+});
+
+it('čas, který mezi kartou a schválením zabral domluvený termín: nic se nepodrží ani neodejde', function () {
+    askedTurn($this);
+    $other = $this->scene->otherCustomer();
+    $other->agreed(Appointments::slot('2026-11-11 09:00'));
+    $before = count(askedOutbound($this));
+
+    $card = askedApprove($this);
+
+    expect($card->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(askedAppointments($this))->toBe([])
+        ->and(askedOutbound($this))->toHaveCount($before);
+});
+
+it('domluvený termín v tom čase kartu nezaloží: Bára řekne s čím a nabídne volno', function () {
+    $this->scene->otherCustomer()->agreed(Appointments::slot('2026-11-11 09:00'));
+
+    [$result, $error] = askedTurn($this, checked: false);
+
+    expect([$result, $error])->toBe([OfferAppointmentTool::TIME_TAKEN, true])
+        ->and(askedCards($this))->toBe([]);
+});
+
+it('čekající žádost jiného zákazníka v tom čase kartu nezaloží: Bára řekne čí a zeptá se', function () {
+    $other = $this->scene->otherCustomer();
+    $held = $other->held($other->customer(), Appointments::slot('2026-11-11 09:00'));
+
+    [$result, $error] = askedTurn($this, checked: false);
+
+    expect($error)->toBeTrue()
+        ->and($result)->toStartWith(explode('%s', OfferAppointmentTool::COLLIDES)[0])
+        ->and($result)->toContain($held)->toContain($other->customerId)
+        ->and(askedCards($this))->toBe([]);
+});
+
+it('zákazník, kterému není kam napsat: karta nevznikne a Bára nabídne zápis jako domluvený', function () {
+    $job = Jobs::create($this->scene->company, People::create($this->scene->company, 'Jan Novák', '+420602333444'));
+    BlindFake::knows($job, 'zakázka zákazníka bez místnosti z přípravy testu');
+
+    [$result, $error] = askedTurn($this, ['job_id' => $job], checked: false);
+
+    expect([$result, $error])->toBe([OfferAppointmentTool::UNREACHABLE, true])
+        ->and($result)->toContain('record_agreed_appointment')
+        ->and(askedCards($this))->toBe([])
+        ->and(askedAppointments($this, $job))->toBe([]);
+});
+
+it('bez jeho slov z tahu karta nevznikne', function () {
+    [$result, $error] = askedTurn($this, ['said' => 'zeptej se ho na pátek'], checked: false);
+
+    expect([$result, $error])->toBe([HisWordsInTurn::NOT_HIS_WORDS, true])
+        ->and(askedCards($this))->toBe([]);
+});
+
+it('zpráva bez místa pro čas kartu nezaloží: čas doplňuje kód, ne model', function () {
+    [$result, $error] = askedTurn($this, ['text' => 'Dobrý den, hodí se vám středa v 9?'], checked: false);
+
+    expect($error)->toBeTrue()
+        ->and($result)->toContain('{time:1}')
+        ->and(askedCards($this))->toBe([]);
+});
+
+it('zpráva, která říká něco, co neřekl, kartu nezaloží: kontrola proti jeho slovům dostane zprávu s doplněným časem', function () {
+    [$result, $error] = askedTurn($this, ['text' => 'Dobrý den, hodilo by se vám zaměření {time:1}? Stojí 500 Kč.'], ReplyTurns::checkFinds('Stojí 500 Kč.'), model: $model);
+    $checks = array_values(array_filter($model->prompts(), fn ($prompt) => $prompt->purpose === DictatedMessageCheck::NAME));
+
+    expect($error)->toBeTrue()
+        ->and($result)->toContain('Stojí 500 Kč.')
+        ->and($checks)->toHaveCount(1)
+        ->and(ReplyTurns::firstMessage($checks[0]))->toContain('Dobrý den, hodilo by se vám zaměření '.askedTime().'? Stojí 500 Kč.')
+        ->and(askedCards($this))->toBe([]);
+});
+
+it('před odesláním zpráva odejde jen s časem termínu, který čas drží a čeká na zákazníka; jinak tvrzení neplatí', function () {
+    askedTurn($this);
+    $draft = OFFER_DRAFT;
+    $text = 'Dobrý den, hodilo by se vám zaměření '.askedTime().'?';
+    $room = HoldTurns::room($this->scene);
+    $port = app(OfferedTimeMessages::class);
+    $at = Appointments::at('2026-11-11 09:00');
+    $refusal = fn (string $sent) => $port->refusal($this->scene->company->id, $room, $this->scene->jobId, $at, $draft, $sent);
+
+    // Bez podrženého termínu tvrzení `appointment` oporu nemá.
+    expect($refusal($text))->toBe(ReplyClaims::CHANGED);
+
+    $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+
+    expect($refusal($text))->toBeNull()
+        ->and($refusal('Dobrý den, hodilo by se vám zaměření ve čtvrtek?'))->toBe(ReplyClaims::CHANGED);
+});

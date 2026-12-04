@@ -46,6 +46,8 @@ use App\Domain\Assistant\Tools\ProposeTradeAndRegion\ProposeTradeAndRegionTool;
 use App\Domain\Assistant\Tools\ProposeWorkingHours\ProposeWorkingHoursTool;
 use App\Domain\Assistant\Tools\ReadReceipt\ReadReceiptTool;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
+use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
+use App\Domain\Assistant\Tools\OfferAppointment\OfferedTimeText;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTool;
 use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
@@ -98,6 +100,7 @@ use App\Domain\Assistant\Tools\WithdrawProposal\Watcher\WithdrawOwnProposalTool;
 use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
+use App\Domain\Proposals\Commands\OfferedTimeMessage\OfferedTimeMessages;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
@@ -144,6 +147,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             CloseHandoffTool::class,
             AnswerAppointmentCardTool::class,
             RecordAgreedAppointmentTool::class,
+            OfferAppointmentTool::class,
             DraftCustomerMessageTool::class,
             WithdrawProposalTool::class,
             WithdrawOwnProposalTool::class,
@@ -190,5 +194,6 @@ final class TurnToolsServiceProvider extends ServiceProvider
         HandoffTopics::bind($this->app, AssistantServiceProvider::HANDOFF_TOPICS);
         // Schválená karta s odpovědí ověří tvrzení stejným modulem jako nástroj (#630).
         $this->app->bind(ApprovedClaims::class, ReplyClaims::class);
+        $this->app->bind(OfferedTimeMessages::class, OfferedTimeText::class);
     }
 }

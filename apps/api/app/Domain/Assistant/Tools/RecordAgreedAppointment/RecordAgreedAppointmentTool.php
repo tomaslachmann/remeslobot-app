@@ -15,6 +15,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\JobPerson;
+use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
@@ -41,19 +42,19 @@ use Illuminate\Support\Str;
  * termínem). Den bez času a zaměření bez konce doplní kalendář ({@see AgreedParts}).
  *
  * Člověka ani zakázku nezakládá: zakázka, kterou ve firmě nenajde, je pravdivé „nenalezeno“. TODO(#1563): člověk z věty;
- * TODO(#55): zakázka z věty. TODO(#1599): nabídka termínu zákazníkovi kartou (cesta „zeptej se ho“) je druhý PR; do té
- * doby popis říká, že se zákazníka zeptat neumí ({@see self::NO_ASKING_YET}), ať Bára neslíbí čas, který nikdo nedrží.
+ * TODO(#55): zakázka z věty. Když se má Bára zákazníka teprve zeptat, nabídne mu čas kartou `offer_appointment`
+ * ({@see self::ASKING}).
  * Jen režim řemeslníka: řemeslník a zákazník nesdílejí nástroje (`ToolModeSidesTest`).
  */
 final readonly class RecordAgreedAppointmentTool implements TurnTool
 {
     public const string NAME = 'record_agreed_appointment';
 
-    /** TODO(#1599): druhý PR větu nahradí nástrojem, který termín zákazníkovi nabídne kartou. */
-    private const string NO_ASKING_YET = 'Zeptat se zákazníka na termín zatím neumíš: když to řemeslník chce, řekni mu to a nabídni zápis jako domluvený; zákazníkovi sama žádný čas nepiš. ';
+    /** Cesta „zeptej se ho“: čas zákazníkovi nabídne karta (#1599). */
+    private const string ASKING = 'Když chce, ať se zákazníka zeptáš, tohle nevolej a čas mu nabídni přes '.OfferAppointmentTool::NAME.'. ';
 
     private const string DESCRIPTION = 'Zapíše termín, který má řemeslník se zákazníkem už domluvený mimo aplikaci (po telefonu, osobně), rovnou jako domluvený. Zákazník teď nic nedostane; den předem mu může přijít připomenutí termínu, když mu je kam psát. '
-        .'Volej jen tehdy, když řemeslník v téhle zprávě výslovně řekne, že je to s ním domluvené, nebo ať to zapíšeš jako domluvené. Když z jeho slov nepoznáš, jestli je to domluvené, nebo se má zákazník teprve zeptat, nevolej to a zeptej se: „Máš to s ním domluvené, nebo se ho mám zeptat?“ Když chce, ať se zákazníka zeptáš, tohle nevolej. '.self::NO_ASKING_YET
+        .'Volej jen tehdy, když řemeslník v téhle zprávě výslovně řekne, že je to s ním domluvené, nebo ať to zapíšeš jako domluvené. Když z jeho slov nepoznáš, jestli je to domluvené, nebo se má zákazník teprve zeptat, nevolej to a zeptej se: „Máš to s ním domluvené, nebo se ho mám zeptat?“ '.self::ASKING
         .'Zakázku najdi přes search_records nebo get_record; když člověk nebo zakázka v šuplíku nejsou, nic nezakládej a řekni mu to. '
         .'Nový čas: kind (survey = zaměření, work = práce; když to z věty nepoznáš, zeptej se „Zaměření, nebo práce?“) a parts den po dni (zaměření je jeden den). Den bez času (from_time i to_time null) zablokuje pracovní dobu toho dne; zaměření bez konce stačí se začátkem, délku doplní nastavení. Práce na víc dní se začátkem jen první den („od pondělí 7:00 do středy“): první den jen from_time, další dny bez času; první den skončí s pracovní dobou. Když u práce chybí poslední den nebo konec, zeptej se „Do kdy to mám blokovat?“. '
         .'Když zákazník kývl na termín, který na něj už čeká, pošli místo času jeho appointment_id. '
@@ -182,16 +183,19 @@ final readonly class RecordAgreedAppointmentTool implements TurnTool
     {
         return match ($result->rejectionCode('')) {
             'time_taken' => self::TIME_TAKEN,
-            'collides_with_hold' => sprintf(self::COLLIDES, $this->holder($run, $result->data['collides_with_appointment_id'] ?? null)),
+            'collides_with_hold' => sprintf(self::COLLIDES, self::holder($run->turn->companyId, $result->data['collides_with_appointment_id'] ?? null)),
             RecordAgreedAppointment::TIME_OR_OFFERED => self::TIME_OR_OFFERED,
             default => self::NOT_RECORDED.(string) $result->reason,
         };
     }
 
-    /** Čí je čekající termín, který čas drží: zákazník (jméno, když ho firma zná, a ID pro get_record) a zakázka jako JSON pro model. */
-    private function holder(ToolRun $run, mixed $appointmentId): string
+    /**
+     * Čí je čekající termín, který čas drží: zákazník (jméno, když ho firma zná, a ID pro get_record) a zakázka jako JSON
+     * pro model. Čte i nabídka termínu (`offer_appointment`), ať srážku řekne stejně.
+     */
+    public static function holder(string $companyId, mixed $appointmentId): string
     {
-        return CompanyContext::run($run->turn->companyId, function () use ($appointmentId): string {
+        return CompanyContext::run($companyId, function () use ($appointmentId): string {
             $appointment = is_string($appointmentId) ? Appointment::query()->find($appointmentId) : null;
             $job = $appointment === null ? null : Job::query()->with('customer')->find($appointment->job_id);
 

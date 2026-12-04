@@ -39,6 +39,10 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * Čas, který drží jiný čekající termín, podržet jde (čekající se navzájem neblokují); událost
  * nese srážku a řemeslník dostane otázku s návrhem řešení. Čas domluveného termínu odmítne
  * databáze (`time_taken`).
+ *
+ * S `$clearOfPending` neprojde ani řemeslníkovi čas, který drží jiný čekající termín (`collides_with_hold`,
+ * {@see CollisionGuard::refuse()}): nabídka z věty řemeslníka (#1599) nesmí tiše přebít čekající žádost jiného
+ * zákazníka (zakladatel 4. 12. 2026: „Odmítnout a zeptat (Doporučeno)“).
  */
 final readonly class HoldAppointment implements Action, ConcernsCustomer, ConcernsJob, RequestUntilGranted
 {
@@ -50,6 +54,7 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Concer
         public string $workerUserId,
         public AppointmentKind $kind,
         public array $during,
+        public bool $clearOfPending = false,
     ) {}
 
     public function customerId(): string
@@ -77,6 +82,9 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Concer
         [$times, $deadline] = $offered->check($party, $this->workerUserId, $this->kind, $this->during, awaitsConfirmation: $offered->awaitsConfirmation($party, $context->actor));
 
         [$appointment, $collision] = AppointmentRecords::create($context, $job, $this->workerUserId, $this->kind, $proposer, $proposer->side()->other()->awaiting(), $times, $deadline);
+        if ($this->clearOfPending) {
+            app(CollisionGuard::class)->refuse($appointment);
+        }
         // Podržení je zároveň domluva, když aktér smí potvrdit i za stranu, na kterou termín čeká:
         // parťák s povolením oblasti drží čas za zákazníka a potvrzuje za řemeslníka (zakladatel
         // 3. 11. 2026 k PR #348: „Rovnou domluvený“). Řemeslník dostane zprávu z brány a může ho zrušit.

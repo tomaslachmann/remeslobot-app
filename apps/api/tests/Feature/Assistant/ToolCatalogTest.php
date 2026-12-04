@@ -94,6 +94,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Obor a region z věty řemeslníka navrhne `propose_trade_and_region` (#307), jen v režimu řemeslník.
  * Na kartu termínu odpoví Bára za řemeslníka podle jeho věty `answer_appointment_card` (#1604), jen v režimu řemeslník.
  * Termín domluvený mimo aplikaci zapíše z věty řemeslníka `record_agreed_appointment` (#1599), jen v režimu řemeslník.
+ * Termín z věty řemeslníka nabídne zákazníkovi kartou `offer_appointment` (#1599), jen v režimu řemeslník.
  */
 const MODE_TOOLS = [
     'tradesman' => [
@@ -117,6 +118,7 @@ const MODE_TOOLS = [
         'list_records',
         'list_visits',
         'name_person',
+        'offer_appointment',
         'propose_bank_account',
         'propose_billing_details',
         'propose_company_details',

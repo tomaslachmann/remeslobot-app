@@ -10,7 +10,8 @@ use LogicException;
 
 /**
  * Platby k dokladům složky (#1517): kolik z platby patří k dokladu (alokace), kdy se platilo a odkud to Bára ví. Ruční
- * platbu řekl řemeslník (`source: manual`, „řekl jsi“), proto nese kdo (`told_by`, účet) a kdy (`told_at`). Jen platné
+ * platbu řekl řemeslník (`source: manual`, „řekl jsi“) a nese, kdy to řekl (`told_at`); účet, který ji řekl, ne:
+ * role se zatím nerozlišují a ID uživatelů složka nenese. Jen platné
  * platby ({@see ActiveAllocations}); stornovaná platba zaplaceno není a ve složce chybí.
  */
 final readonly class DocumentPayments
@@ -28,7 +29,7 @@ final readonly class DocumentPayments
         }
         $rows = ActiveAllocations::query()->whereIn('a.document_id', $documentIds)
             ->orderBy('p.paid_on')->orderBy('p.created_at')->orderBy('p.id')
-            ->get(['a.document_id', 'a.amount', 'p.paid_on', 'p.source', 'p.told_by', 'p.told_at']);
+            ->get(['a.document_id', 'a.amount', 'p.paid_on', 'p.source', 'p.told_at']);
         $payments = [];
         foreach ($rows as $row) {
             if (! is_string($row->document_id) || ! is_numeric($row->amount) || ! is_string($row->paid_on) || ! is_string($row->source)) {
@@ -38,7 +39,6 @@ final readonly class DocumentPayments
                 'amount_hellers' => (int) $row->amount,
                 'paid_on' => $row->paid_on,
                 'source' => $row->source,
-                'told_by' => is_string($row->told_by) ? $row->told_by : null,
                 'told_at' => is_string($row->told_at) ? IsoTimeRange::instantIn(CarbonImmutable::parse($row->told_at), $timezone) : null,
             ];
         }

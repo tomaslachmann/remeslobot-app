@@ -15,7 +15,8 @@ use Illuminate\Support\Str;
  * v `room_messages.claims` tvrzení `{kind: invoice, document_id}` (`MessageTemplate::recorded()`, ID malými písmeny).
  *
  * TODO(#53): šablona připomínky faktury tvrzení {@see self::CLAIM_KIND} s `document_id` do řádku zapíše; do té doby
- * žádná zpráva k dokladu ve složce není.
+ * žádná zpráva k dokladu ve složce není. Druh tvrzení má být vlastní druh připomínky (nebo filtr podle její šablony)
+ * s konstantou u šablony, ne tady: obecné tvrzení dokladu by zapsala i jiná šablona (review #1774, podmínky v #53).
  */
 final readonly class DocumentReminders
 {

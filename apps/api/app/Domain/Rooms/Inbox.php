@@ -9,7 +9,9 @@ use App\Domain\People\Roles\PersonRole;
 use App\Domain\Quarantine\Extraction;
 use App\Domain\Quarantine\Quarantine;
 use App\Domain\Rooms\Actions\ReceiveMessage;
+use App\Domain\Rooms\Actions\SettleQuarantine;
 use App\Domain\Rooms\Channels\QuarantinedChannel;
+use App\Domain\Rooms\InboundQuarantine\ScreenInboundMessage;
 use App\Domain\Rooms\Internal\InboundChecks;
 use App\Domain\Rooms\Internal\InboundIdentity;
 use App\Domain\Rooms\Senders\Sender;
@@ -35,16 +37,20 @@ use LogicException;
  * příkazy (agregát = jedna transakce, ADR 0038): `ResolveSender` u nového odesílatele
  * a {@see ReceiveMessage}, který kontroly pod zámkem zopakuje proti souběhu.
  *
- * Zprávu kanálu s karanténou ({@see QuarantinedChannel}: mail, SMS, sdílení, portál) mezi kontrolou
- * a zápisem přečte karanténa ({@see Quarantine}) a výsledek se uloží u zprávy; tah ho dostane
- * vedle textu. Když karanténa selže, zpráva se uloží taky a tah ji dostane s příznakem.
+ * Zprávu kanálu s karanténou ({@see QuarantinedChannel}: mail, SMS, sdílení, portál) příjem uloží jako čekající
+ * na karanténu ({@see Extraction::PENDING}) a model nevolá: webhook poskytovatele odpoví hned, jinak by model
+ * přetáhl jeho timeout a opakované doručení by karanténu platilo znovu (#1121, #1758). Přečte ji až
+ * {@see self::screen()} v jobu ({@see ScreenInboundMessage}) a teprve pak na ni začne tah (`room.message_screened`);
+ * do té doby ji tah nevezme ({@see RoomTimeline::turnInbound()}). Výsledek se uloží u zprávy a tah ho dostane
+ * vedle textu. Když karanténa selže, tah zprávu dostane s textem a příznakem `failed` (#105).
  *
  * V úsporném režimu a nad tvrdým stropem útraty ({@see ReducedModeInEffect}) karanténa model nevolá (#1136): u spamu
- * nebo smyčky s botem by to byla útrata firmy bez stropu. Zpráva se uloží jako nepřečtená ({@see Extraction::failed()})
- * a tah zákazníka, který ji zpracuje, model nevolá taky (`ReducedModeSkip`, #1121): zákazník dostane potvrzení příjmu
- * a zprávu dostane řemeslník předáním. Pravidlo (orchestrátor 17. 11. 2026): karanténa se vynechá právě tam, kde zprávu
- * zpracuje tah, který sám model nevolá. Zprávu ze všech kanálů s karanténou, i sdílenou řemeslníkem, zpracuje tah
- * `customer` (jeho zdroje), na který pojistka platí; hlídá to `InboxReducedModeTest`.
+ * nebo smyčky s botem by to byla útrata firmy bez stropu. Rozhoduje stav v okamžiku jobu. Zpráva se uloží jako
+ * nepřečtená ({@see Extraction::failed()}) a tah zákazníka, který ji zpracuje, model nevolá taky (`ReducedModeSkip`,
+ * #1121): zákazník dostane potvrzení příjmu a zprávu dostane řemeslník předáním. Pravidlo (orchestrátor 17. 11. 2026):
+ * karanténa se vynechá právě tam, kde zprávu zpracuje tah, který sám model nevolá. Zprávu ze všech kanálů
+ * s karanténou, i sdílenou řemeslníkem, zpracuje tah `customer` (jeho zdroje), na který pojistka platí; hlídá to
+ * `InboxReducedModeTest`.
  *
  * Model tu zprávu později přesto čte, a to bez karantény: navazující tah po odpovědi řemeslníka (pojistka ho pouští
  * s modelem i v úsporném režimu), tah zákazníka po návratu z úsporného režimu (vstup tahu nebo historie), tah řemeslníka
@@ -52,7 +58,8 @@ use LogicException;
  * a bez posouzení injekce, tedy se stejnou ochranou jako při výpadku karantény (zakladatel 15. 11. 2026, #105:
  * „S textem a varováním“; orchestrátor 17. 11. 2026, review #1144 S1). `InboxReducedModeLaterTurnsTest` hlídá
  * navazující tah (historie místnosti) a tah po návratu (vstup tahu); tah řemeslníka a porada testem hlídané nejsou.
- * TODO(#1758): zprávu uloženou v úsporném režimu má karanténa přečíst před prvním tahem, který model volá.
+ * Zprávu uloženou v úsporném režimu přečte karanténa před prvním tahem nad místností, který model volá, ve druhé
+ * části #1758 (rozhodnutí orchestrátora 4. 12. 2026).
  */
 final readonly class Inbox
 {
@@ -63,15 +70,6 @@ final readonly class Inbox
         private Quarantine $quarantine,
         private ReducedModeInEffect $reducedMode,
     ) {}
-
-    /**
-     * Týž příjem s jinou karanténou: pro seed eval sady (karanténa bez modelu, výsledek je pevný,
-     * ne změřený). Adaptér kanálu karanténu nevybírá.
-     */
-    public function screenedBy(Quarantine $quarantine): self
-    {
-        return new self($this->actions, $this->senders, $this->people, $quarantine, $this->reducedMode);
-    }
 
     /**
      * @param  Actor|null  $actor  kdo zprávu do místnosti vkládá; výchozí systém firmy (webhook poskytovatele)
@@ -91,8 +89,7 @@ final readonly class Inbox
             if ($checked instanceof ReceivedMessage) {
                 return $checked;
             }
-            // Až po kontrolách: odmítnutá, vyřazená ani opakovaná zpráva model nevolá.
-            $extraction = $this->extraction($companyId, $message);
+            $channel = InboundChecks::channel($message->channel);
         } catch (MessageRejected $rejection) {
             return ReceivedMessage::rejected($rejection);
         }
@@ -108,30 +105,42 @@ final readonly class Inbox
             roomPersonId: $message->roomPersonId,
             conversationKey: $message->conversationKey,
             authorKind: $message->authorKind,
-            quarantine: $extraction?->toArray(),
+            quarantine: $channel instanceof QuarantinedChannel ? Extraction::PENDING : null,
         )));
     }
 
     /**
-     * Co z přijímané zprávy vzala karanténa; `null`, když kanál karanténu nemá, nepřečtená v úsporném režimu.
-     * Volání modelu je mimo transakci za firmu.
-     *
-     * TODO(#1758): karanténa je v požadavku příjmu. Webhook SMS a mailu má příjem potvrdit hned a karanténa
-     * má běžet až v jobu před tahem (zpráva uložená jako čekající na karanténu), jinak model může přetáhnout
-     * timeout poskytovatele. Karanténa navíc stojí před stropem tahů na zákazníka.
-     *
-     * @throws MessageRejected neznámý kanál (kontrola ho odmítla už dřív)
+     * Přečte karanténou zprávu `$messageId`, která na ni čeká, a výsledek uloží u zprávy ({@see SettleQuarantine}); tah na
+     * ni pak spustí událost `room.message_screened`. Volá ji job ({@see ScreenInboundMessage}), seed eval sady s pevnou
+     * karanténou (`$by`) a harness testů. Zpráva, která už nečeká (opakovaný job, druhé volání), model nevolá; v úsporném
+     * režimu se uloží jako nepřečtená bez modelu. Volání modelu je mimo transakci za firmu.
      */
-    private function extraction(string $companyId, IncomingMessage $message): ?Extraction
+    public function screen(string $companyId, string $messageId, ?Quarantine $by = null): void
     {
-        $channel = InboundChecks::channel($message->channel);
-        if (! $channel instanceof QuarantinedChannel) {
-            return null;
+        $message = CompanyContext::run($companyId, fn (): ?RoomMessage => RoomMessage::query()->find($messageId));
+        if ($message === null || ! Extraction::awaits($message->quarantine)) {
+            return;
         }
-
-        return $this->reducedMode->for($companyId)
+        $source = $message->channel;
+        $extraction = $this->reducedMode->for($companyId)
             ? Extraction::failed()
-            : CompanyContext::actingFor($companyId, fn (): Extraction => $this->quarantine->extract($message->body, $channel->name()));
+            : CompanyContext::actingFor($companyId, fn (): Extraction => ($by ?? $this->quarantine)->extract($message->body, $source));
+
+        $this->settle($companyId, $messageId, $extraction);
+    }
+
+    /**
+     * Karanténa zprávu nepřečte (job vyčerpal pokusy): uloží se jako nepřečtená, ať tah nečeká navždy, a tah ji dostane
+     * s textem a příznakem `failed` jako při výpadku karantény (#105).
+     */
+    public function giveUpScreening(string $companyId, string $messageId): void
+    {
+        $this->settle($companyId, $messageId, Extraction::failed());
+    }
+
+    private function settle(string $companyId, string $messageId, Extraction $extraction): void
+    {
+        $this->actions->run(Actor::system($companyId), new SettleQuarantine($messageId, $extraction->toArray()));
     }
 
     /**

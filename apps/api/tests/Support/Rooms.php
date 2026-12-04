@@ -34,9 +34,19 @@ final class Rooms
         ));
     }
 
+    /**
+     * Příjem jako od poskytovatele a hned karanténa zprávy, kterou v aplikaci přečte až job (#1758,
+     * `ScreenInboundMessage`): testy pouštějí tah rovnou, bez logu událostí a fronty.
+     */
     public static function receive(Company $company, IncomingMessage $message, ?Actor $actor = null): ReceivedMessage
     {
-        return app(Inbox::class)->receive($company->id, $message, $actor);
+        $inbox = app(Inbox::class);
+        $received = $inbox->receive($company->id, $message, $actor);
+        if ($received->messageId !== null) {
+            $inbox->screen($company->id, $received->messageId);
+        }
+
+        return $received;
     }
 
     /**

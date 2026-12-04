@@ -59,7 +59,8 @@ export function usePinnedCard({ rows, stateOf, list, settled, focused }: Options
       setPinned((current) => (sameKeys(current, next) ? current : next));
       const target = scrollTarget();
       if (target === null) return;
-      if (!seen.current.has(target)) {
+      // Cíl posunu je na místě, až je vidět teď: karta, ke které vede odkaz (#1726), mohla být vidět dřív a odjet.
+      if (!visible.includes(target)) {
         retry();
 
         return;
@@ -114,6 +115,11 @@ export function usePinnedCard({ rows, stateOf, list, settled, focused }: Options
     goToCard: () => {
       if (card === null) return;
       scrollToRow(card.key);
+      reschedule();
+    },
+    /** Sjede k řádku podle klíče, třeba ke kartě, na kterou odkazuje jiná karta (#1726). */
+    goToRow: (key: string) => {
+      scrollToRow(key);
       reschedule();
     },
     /** Řemeslník si seznam posouvá sám: opakování posunu mu ho nesmí vzít. */

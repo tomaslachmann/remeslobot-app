@@ -21,8 +21,8 @@ use ValueError;
  * Odmítnutí jde do logu jen kódem důvodu ({@see SignatureRejection}), ven je obecné 401.
  *
  * Opakované přehrání téhož webhooku v okně (`jti` se nekontroluje) zastaví až příjemce: příchozí SMS
- * unikát (`provider`, `provider_message_id`) v `Inbox` (#241).
- * TODO(#1034): doručenky idempotentní a monotónní (starší stav nepřepíše novější).
+ * unikát (`provider`, `provider_message_id`) v `Inbox` (#241), doručenku idempotenční klíč a přechody
+ * stavu v `DeliveryReceipts` (#1034).
  */
 final class VonageWebhookSignature
 {

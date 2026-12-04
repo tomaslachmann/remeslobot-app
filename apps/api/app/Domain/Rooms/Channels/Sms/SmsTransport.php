@@ -10,6 +10,7 @@ use App\Domain\Rooms\Channels\Recipient;
 use App\Domain\Rooms\Channels\Transport;
 use App\Domain\Sms\SmsMessage;
 use App\Domain\Sms\SmsSender;
+use App\Domain\Sms\Usage\SmsUsages;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -21,12 +22,13 @@ use App\Support\Tenancy\CompanyContext;
  * Na číslo parťáka samotného SMS neodejde: ochrana proti smyčce (`failed`, `own_number`).
  *
  * Výsledek ovladače se převezme beze změny: přijato s ID u poskytovatele, odmítnuto s kódem, nebo se neví.
- * Dohledání zatím vrací „pořád se neví“ a o opakování rozhodne řemeslník (#36); dohledání u poskytovatele
- * a doručenky přinese TODO(#1034) v ovladači SMS.
+ * Dohledání vrací „pořád se neví“: Vonage stav podle ID zprávy dohledá jen placeným Reports API (účtuje
+ * se za záznam), které se bez souhlasu zakladatele nespouští (#1034). Rozhodne opožděná doručenka
+ * (`DeliveryReceipts`), nebo po třech dohledáních řemeslník (#36).
  */
 final readonly class SmsTransport implements Transport
 {
-    public function __construct(private SmsSender $sender, private SmsChannel $channel, private AssistantNumbers $numbers) {}
+    public function __construct(private SmsSender $sender, private SmsChannel $channel, private AssistantNumbers $numbers, private SmsUsages $usages) {}
 
     public function name(): string
     {
@@ -47,6 +49,10 @@ final readonly class SmsTransport implements Transport
             return DispatchResult::failed('own_number');
         }
         $result = $this->sender->send(new SmsMessage($from, $to, $message->body, $message->reference));
+        if ($result->reason === null) {
+            // Přijatá i neznámá (mohla odejít): počet částí z textu, cenu a skutečný počet doplní doručenka (#1035).
+            $this->usages->recordSent($message->companyId, $message->reference, $message->body);
+        }
         if ($result->provider !== null && $result->providerMessageId !== null) {
             return DispatchResult::sent($result->provider, $result->providerMessageId);
         }

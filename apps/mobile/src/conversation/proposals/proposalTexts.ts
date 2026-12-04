@@ -22,6 +22,10 @@ export const proposalTexts = {
   } satisfies { readonly [Type in ProposalType]: string },
   alreadyDecided: 'Už vyřízeno.',
   openRoom: 'Otevřít místnost',
+  /** Co tah stihl zapsat, než ho řemeslník převzal (#1726); věty pod nadpisem posílá server. */
+  done: 'V tahu se stihlo:',
+  /** Odkaz na kartu k rozhodnutí, kterou tah založil (#1726); při víc kartách s pořadím. */
+  waitingCard: (position: number, count: number) => (count === 1 ? 'Ukázat kartu, která čeká' : `Ukázat kartu, která čeká (${position} z ${count})`),
   /** Místo realizace na kartě (#867), u zakázky termínu i u poptávky: název zakázky a adresa, jak ji dá `roomTexts.site`. */
   jobSite: (job: string, site: string) => `${job}: ${site}`,
   /**

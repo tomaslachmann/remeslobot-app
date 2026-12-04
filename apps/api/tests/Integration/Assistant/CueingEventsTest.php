@@ -19,6 +19,7 @@ use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Events\MessageReceived;
+use App\Domain\Rooms\Events\MessageScreened;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Support\Tenancy\CompanyContext;
@@ -31,6 +32,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
+use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\FixedTurnOrigins;
@@ -97,7 +99,7 @@ it('smazaná místnost ani cizí ID konzumenta nezastaví: podnět prostě není
     [$a, $b] = Companies::two();
     $roomOfB = (string) Rooms::sms($b, '+420777123456')->roomId;
 
-    expect(cueOf($a, app(MessageReceived::class), ['room_id' => $roomOfB, 'channel' => 'sms']))->toBeNull()
+    expect(cueOf($a, app(MessageScreened::class), ['room_id' => $roomOfB, 'channel' => 'sms']))->toBeNull()
         ->and(cueOf($a, new MessageStatusChanged, ['room_id' => $roomOfB, 'status' => 'failed']))->toBeNull();
 });
 
@@ -111,6 +113,20 @@ it('termín u zákazníka bez místnosti míří na zakázku, zakázka jiné fir
         ->and(cueOf($a, new AppointmentRequested, ['job_id' => $ofOtherCompany]))->toBeNull();
 });
 
+it('zpráva kanálu s karanténou budí až po karanténě, zpráva bez karantény hned při příjmu (#1758)', function (string $channel, bool $onReceipt) {
+    $a = Companies::create('Hájek podlahy');
+    $sms = Rooms::sms($a, '+420777123456');
+    Outbound::silent($a, (string) $sms->senderPersonId);
+    $payload = ['room_id' => (string) $sms->roomId, 'channel' => $channel];
+
+    expect(cueOf($a, app(MessageReceived::class), $payload)?->id)->toBe($onReceipt ? $sms->roomId : null)
+        ->and(cueOf($a, app(MessageScreened::class), $payload)?->id)->toBe($sms->roomId);
+})->with([
+    'SMS' => ['sms', false],
+    'e-mail' => ['email', false],
+    'výloha' => ['storefront', true],
+]);
+
 it('druh subjektu podnětu je jméno subjektu tahu a CHECK zná všechny druhy', function () {
     expect(CueSubject::ROOM)->toBe(RoomTurnSubject::NAME)
         ->and(CueSubject::JOB)->toBe(JobTurnSubject::NAME)
@@ -123,7 +139,7 @@ it('označené typy události jsou právě ty z #222, #500, #229 a #199', functi
     expect(array_values(array_map(fn (Cueing $type) => $type->name(), $types)))
         ->toEqualCanonicalizing([
             'appointment.agreed', 'appointment.cancelled', 'appointment.ended', 'appointment.hold_expiring', 'appointment.hold_extended', 'appointment.released', 'appointment.requested', 'appointment.unconfirmed',
-            'room.message_received', 'room.message_status_changed', 'room.resend_blocked',
+            'room.message_received', 'room.message_screened', 'room.message_status_changed', 'room.resend_blocked',
             'job.created', 'job.status_changed', 'job.contact_added', 'proposal.raised', 'proposal.settled',
         ]);
 });

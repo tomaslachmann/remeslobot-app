@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { mapHint, openMap } from '@/places/map/openMap';
 import { roomTexts } from '@/room/roomTexts';
 import type { CardContent } from '@/ui/conversation/widget/kinds/card/cardContent';
 import { ListRow } from '@/ui/drawer/listRow/ListRow';
@@ -39,9 +40,14 @@ function customerRow(proposal: OpenProposal): readonly ReactElement[] {
   ];
 }
 
-/** Adresa ze záznamu, neověřenou řemeslník pozná; `null` je mezera a karta ji řekne. TODO(#886): ťuknutí otevře mapu. */
+/** Adresa ze záznamu, neověřenou řemeslník pozná; `null` je mezera a karta ji řekne. Ťuknutí na adresu otevře mapu (#886). */
 const siteRow = ({ site }: Enquiry) => (
-  <ListRow key="enquiry-site" leading={<Icon name="navigate" size={widgetSizes.headerIconSize} tint={colors.text.ink} />} title={site === null ? texts.noSite : roomTexts.site(site)} />
+  <ListRow
+    key="enquiry-site"
+    leading={<Icon name="navigate" size={widgetSizes.headerIconSize} tint={colors.text.ink} />}
+    title={site === null ? texts.noSite : roomTexts.site(site)}
+    {...(site === null ? {} : { onPress: () => void openMap(site.address), trailing: { kind: 'external' } as const, hint: mapHint })}
+  />
 );
 
 /**

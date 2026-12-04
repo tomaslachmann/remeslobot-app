@@ -1,6 +1,9 @@
 <?php
 
+use App\Domain\Quarantine\Extraction;
 use App\Domain\Rooms\Actions\ReceiveMessage;
+use App\Domain\Rooms\Actions\SettleQuarantine;
+use App\Domain\Rooms\Inbox;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\MessageRejected;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -40,6 +43,17 @@ it('ID člověka, které není UUID, je v akci 404 a v Inbox odmítnutí, ne chy
         ->and(Rooms::receive($a, new IncomingMessage('storefront', 'storefront', 'relace-1:1', 'text', senderPersonId: $id))->rejected)
         ->toBe(MessageRejected::UNKNOWN_PERSON);
 })->with(['neni-uuid', '', '1; drop table rooms']);
+
+it('firma A neuloží karanténu zprávě firmy B: zpráva u ní neexistuje (404) a zůstane čekat', function (string $id) {
+    [$a, $b] = Companies::two();
+    $messageB = app(Inbox::class)->receive($b->id, new IncomingMessage('sms', 'telnyx', 'msg-1', 'Kape mi baterie.', senderAddress: '+420 777 123 456'));
+    $target = $id === 'cizí' ? (string) $messageB->messageId : $id;
+
+    expect(fn () => People::run($a, new SettleQuarantine($target, Extraction::failed()->toArray())))
+        ->toThrow(ModelNotFoundException::class)
+        ->and(Rooms::message($b, (string) $messageB->messageId)->quarantine)->toBe(Extraction::PENDING)
+        ->and(People::events($a, 'room.'))->toBe([]);
+})->with(['cizí', 'neni-uuid']);
 
 it('stejné ID zprávy poskytovatele ve dvou firmách jsou dvě zprávy', function () {
     [$a, $b] = Companies::two();

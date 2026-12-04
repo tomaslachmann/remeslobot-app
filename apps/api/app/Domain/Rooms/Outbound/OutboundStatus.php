@@ -60,8 +60,8 @@ enum OutboundStatus: string
     }
 
     /**
-     * Stavy, ve kterých zpráva k zákazníkovi odešla. Jen taková zpráva řekla za další zprávy
-     * kanálu, že píše AI ({@see RoomTimeline::assistantReached()}).
+     * Stavy, ve kterých zpráva k zákazníkovi odešla. Taková zpráva (a `failed` z doručenky) řekla za další
+     * zprávy kanálu, že píše AI ({@see RoomTimeline::assistantReached()}).
      *
      * @return list<self>
      */

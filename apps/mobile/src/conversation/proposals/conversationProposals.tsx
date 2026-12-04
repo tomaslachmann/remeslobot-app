@@ -1,5 +1,5 @@
 import type { ComponentRef, Ref } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { offlineMessage } from '@/connectivity/offlineTexts';
 import { useOnline } from '@/connectivity/useOnline';
 import { Button } from '@/ui/controls/button/Button';
@@ -10,6 +10,8 @@ import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
 import type { IconName } from '@/ui/icon/icons';
 import { conversationTexts } from '@/conversation/conversationTexts';
+import { openExternal } from '@/links/external/openExternal';
+import { mapHint, openMap } from '@/places/map/openMap';
 import { roomTexts } from '@/room/roomTexts';
 import type { ReaderGender } from '@/session/useReaderGender';
 import { withEnquiry } from './enquiry/enquiryFace';
@@ -68,7 +70,7 @@ function UnverifiedContacts({ contacts }: { readonly contacts: NonNullable<NonNu
   return contacts.flatMap(({ type, value }) => {
     const route = Object.hasOwn(contactRoutes, type) ? contactRoutes[type] : undefined;
     if (route === undefined) return [];
-    const open = () => void Linking.openURL(route.href(value)).catch(() => undefined);
+    const open = () => void openExternal(route.href(value));
 
     return [<Button key={`${type}:${value}`} variant="secondary" size="M" icon={route.icon} label={roomTexts.unverifiedContact(value)} onPress={open} />];
   });
@@ -77,13 +79,11 @@ function UnverifiedContacts({ contacts }: { readonly contacts: NonNullable<NonNu
 /**
  * Kam by se jelo (#867): u návrhu s termínem místo zakázky toho termínu, jinak místa poptávek zákazníka;
  * každé se zakázkou, neověřenou adresu řemeslník pozná. Které zakázky to jsou, vybírá server (`job_sites`).
- * TODO(#886): ťuknutí na adresu otevře mapu; zatím je adresa jen text.
+ * Ťuknutí na adresu otevře mapu (#886).
  */
 function JobSites({ jobs }: { readonly jobs: NonNullable<OpenProposal['job_sites']> }) {
   return jobs.map(({ id, title, site }) => (
-    <Text key={id} style={styles.note}>
-      {proposalTexts.jobSite(title, roomTexts.site(site))}
-    </Text>
+    <Button key={id} variant="secondary" size="M" icon="navigate" label={proposalTexts.jobSite(title, roomTexts.site(site))} accessibilityHint={mapHint} onPress={() => void openMap(site.address)} />
   ));
 }
 
@@ -129,7 +129,12 @@ type Props = {
   readonly reader?: ReaderGender;
   /** Karta, ke které se odpovídá (7j): je k odpovědi připojená a co udělá ťuknutí na ni. Bez něj se nepřipojuje. */
   readonly reply?: CardReplyAttachment | undefined;
+  /** Karty v rozhovoru, na které návrh odkazuje (#1726). Bez něj se odkazy neukážou. */
+  readonly cardLinks?: CardLinks | undefined;
 };
+
+/** Odkazy na jiné karty v rozhovoru: je karta v načteném rozhovoru, a posun k ní. */
+export type CardLinks = { readonly has: (proposalId: string) => boolean; readonly open: (proposalId: string) => void };
 
 /** Co karta potřebuje, aby šla připojit k odpovědi vlastními slovy. */
 export type CardReplyAttachment = { readonly attached: boolean; readonly onToggle: () => void };
@@ -148,10 +153,14 @@ export type CardReplyAttachment = { readonly attached: boolean; readonly onToggl
  *
  * Místo zakázky, jejíž poptávku karta nese (`enquiry`), je mezi fakty v kartě (#1199) a pod kartou
  * se neopakuje; místa jiných zakázek z `job_sites` pod kartou zůstávají.
+ *
+ * Co tah stihl zapsat (`done`, #1726), je pod větou jako hotové věty od serveru. Na karty, na které návrh odkazuje
+ * (`cards`), vede pod kartou tlačítko za každou, která je v načteném rozhovoru: posune k ní, nic neposílá, jde
+ * proto i bez signálu.
  * TODO(#184): „Napíšu sám.“ otevře místnost rovnou s psaním (17b).
  * TODO(#489): schválení s rozbalením „příště se neptat“.
  */
-export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, anchor, reader = null, reply }: Props) {
+export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, anchor, reader = null, reply, cardLinks }: Props) {
   const face = faceOf(proposal, reader);
   const online = useOnline();
   if (state.outcome !== null) return <Widget kind="trace" content={{ text: state.outcome }} />;
@@ -165,7 +174,8 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, 
     reply && proposal.free_text_field !== null
       ? { attached: reply.attached, onPress: reply.onToggle, hint: reply.attached ? proposalTexts.reply.detachHint : proposalTexts.reply.attachHint, disabled: state.busy !== null }
       : undefined;
-  const { sentence, note, widget, approval, replies } = face;
+  const { sentence, note, done = [], cards = [], widget, approval, replies } = face;
+  const linked = cardLinks === undefined ? [] : cards.filter(cardLinks.has);
   const options = replies.map(({ label }) => ({ label }));
   const onReply = ({ label }: { readonly label: string }) => {
     const choice = replies.find((each) => each.label === label);
@@ -176,6 +186,16 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, 
     <View style={styles.proposal}>
       {sentence ? <AssistantSentence ref={anchor} assistantName={conversationTexts.assistantName} text={sentence} /> : null}
       {note ? <Text style={styles.note}>{note}</Text> : null}
+      {done.length > 0 ? (
+        <View style={styles.done}>
+          <Text style={styles.note}>{proposalTexts.done}</Text>
+          {done.map((line, index) => (
+            <Text key={index} style={styles.doneLine}>
+              {line}
+            </Text>
+          ))}
+        </View>
+      ) : null}
       {widget ? (
         <Widget
           {...widget}
@@ -199,6 +219,13 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, 
         <SuggestedReplies replies={options} onReply={onReply} disabled={locked} hint={hint} />
       ) : null}
       {state.failure ? <InfoStrip kind="warning" message={state.failure} /> : null}
+      {linked.length > 0 && cardLinks ? (
+        <View style={styles.room}>
+          {linked.map((id, index) => (
+            <Button key={id} variant="secondary" size="M" label={proposalTexts.waitingCard(index + 1, linked.length)} onPress={() => cardLinks.open(id)} />
+          ))}
+        </View>
+      ) : null}
       {roomId === null && sites.length === 0 ? null : (
         <View style={styles.room}>
           <JobSites jobs={sites} />
@@ -213,5 +240,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, 
 const styles = StyleSheet.create({
   proposal: { gap: spacing.m },
   note: { ...typography.footnote, ...textColorStyle(colors.text.inkSoft) },
+  done: { gap: spacing.xs },
+  doneLine: { ...typography.body, ...textColorStyle(colors.text.ink) },
   room: { alignItems: 'flex-start', gap: spacing.s },
 });

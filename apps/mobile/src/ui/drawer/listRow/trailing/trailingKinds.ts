@@ -1,6 +1,7 @@
 import { amountTrailing } from './amount/amountTrailing';
 import { badgeTrailing } from './badge/badgeTrailing';
 import { chevronTrailing } from './chevron/chevronTrailing';
+import { externalTrailing } from './external/externalTrailing';
 import { priceTrailing } from './price/priceTrailing';
 import type { TrailingKind } from './trailingKind';
 import { valueTrailing } from './value/valueTrailing';
@@ -16,6 +17,7 @@ const kinds = {
   amount: amountTrailing,
   price: priceTrailing,
   chevron: chevronTrailing,
+  external: externalTrailing,
 } as const;
 
 type KindName = keyof typeof kinds;

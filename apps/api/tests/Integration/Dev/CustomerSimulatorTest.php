@@ -10,6 +10,7 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Roles\PersonRole;
+use App\Domain\Rooms\InboundQuarantine\ScreenInboundMessage;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\ApprovedReply;
@@ -87,8 +88,16 @@ function simulatedInbound(Company $company): array
 /** Tahy, které příchozí zprávy spustily (konzument logu poslal job), proběhnou jako ve workeru. */
 function runTriggeredTurns(): void
 {
-    app(EventConsumers::class)->run();
+    runQueuedQuarantine();
     Queue::pushed(RunAssistantTurn::class)->each(fn (RunAssistantTurn $job) => app()->call([$job, 'handle']));
+}
+
+/** Jako worker: zpráva kanálu s karanténou dostane job karantény a tah až po něm (#1758). */
+function runQueuedQuarantine(): void
+{
+    app(EventConsumers::class)->run();
+    Queue::pushed(ScreenInboundMessage::class)->each(fn (ScreenInboundMessage $job) => app()->call([$job, 'handle']));
+    app(EventConsumers::class)->run();
 }
 
 /**
@@ -119,7 +128,7 @@ it('zpráva z příkazu je v místnosti nového člověka se správným kanálem
         ->and([$identifier->type, $identifier->value_normalized])->toBe(['phone', '+420731000222'])
         ->and($output)->toContain("je v místnosti {$message->room_id}");
 
-    app(EventConsumers::class)->run();
+    runQueuedQuarantine();
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => [$job->companyId, $job->subjectId, $job->mode]
         === [$this->company->id, $message->room_id, AssistantMode::Customer]);
     runTriggeredTurns();

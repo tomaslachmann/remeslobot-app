@@ -13,7 +13,7 @@ use App\Domain\SpendingCap\ReducedMode\ReducedModeInEffect;
  *
  * Nepřečtená zpráva ({@see self::failed()}) je karanténa, která selhala (výpadek modelu,
  * odpověď mimo schéma), nebo karanténa vynechaná v úsporném režimu a nad tvrdým stropem útraty
- * ({@see ReducedModeInEffect}, #1136). Tah dostane text zprávy vždy
+ * ({@see ReducedModeInEffect}, #1136; uložená jako {@see self::SKIPPED}). Tah dostane text zprávy vždy
  * a vedle něj tento příznak, aby odpověděl opatrně (rozhodnutí zakladatele 15. 11. 2026, #105:
  * „S textem a varováním“).
  *
@@ -30,6 +30,13 @@ final readonly class Extraction
 
     /** Uložený tvar zprávy, kterou karanténa ještě nepřečetla (#1758): čte ji job před tahem. */
     public const array PENDING = ['status' => 'pending'];
+
+    /**
+     * Uložený tvar zprávy, kterou karanténa nečetla, protože úsporný režim nebo tvrdý strop útraty nedovolil volat model
+     * (#1136, #1758 část B). Čte se jako nepřečtená ({@see self::fromStored()}); na rozdíl od zprávy, u které karanténa
+     * selhala (`failed`), ji karanténa přečte dodatečně před prvním tahem nad místností, který volá model.
+     */
+    public const array SKIPPED = ['status' => 'skipped'];
 
     /**
      * @param  list<string>  $dates
@@ -134,6 +141,16 @@ final readonly class Extraction
     public static function awaits(?array $stored): bool
     {
         return ($stored['status'] ?? null) === self::PENDING['status'];
+    }
+
+    /**
+     * Zpráva, kterou karanténa nečetla kvůli úspornému režimu ({@see self::SKIPPED})?
+     *
+     * @param  array<mixed>|null  $stored
+     */
+    public static function skipped(?array $stored): bool
+    {
+        return ($stored['status'] ?? null) === self::SKIPPED['status'];
     }
 
     /**

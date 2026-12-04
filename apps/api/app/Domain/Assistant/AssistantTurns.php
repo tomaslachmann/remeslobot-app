@@ -11,6 +11,7 @@ use App\Domain\Assistant\Skips\TurnSkip;
 use App\Domain\Assistant\Skips\TurnSkips;
 use App\Domain\Assistant\Starts\TurnStart;
 use App\Domain\Assistant\Starts\TurnStarts;
+use App\Domain\Assistant\Subjects\PreparesModelTurn;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Support\Queue\QueueWorkers;
@@ -59,7 +60,8 @@ final readonly class AssistantTurns
      * Dokončí rozpracovaný tah subjektu (nad stropem převzetí ho ukončí zálohou), nebo začne nový
      * tah v režimu `$mode` startem režimu. Tah, který po zabrání vstupů nemá nad čím pracovat
      * ({@see TurnStart::take()}), skončí bez modelu; tah, kterému pojistka model nedovolí ({@see TurnSkip},
-     * třeba denní strop tahů na zákazníka), skončí bez modelu zálohou s jejím důvodem. Vrátí, jestli na další
+     * třeba denní strop tahů na zákazníka), skončí bez modelu zálohou s jejím důvodem. Před smyčkou modelu dočte subjekt,
+     * co potřebuje ({@see PreparesModelTurn}). Vrátí, jestli na další
      * tah čekají vstupy.
      * Selhání tahu vyhodí jako {@see TurnFailed} s ID tahu a pokusem.
      */
@@ -81,6 +83,9 @@ final readonly class AssistantTurns
                 } elseif (($skip = $this->skips->reason($turn)) !== null) {
                     $this->loop->abandon($turn, $subject, $skip);
                 } else {
+                    if ($subject instanceof PreparesModelTurn) {
+                        $subject->beforeModel($turn);
+                    }
                     $this->loop->run($turn, $subject);
                 }
             } catch (Throwable $e) {

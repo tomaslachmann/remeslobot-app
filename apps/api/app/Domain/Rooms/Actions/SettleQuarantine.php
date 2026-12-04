@@ -15,24 +15,35 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
- * Uloží u příchozí zprávy, co z ní vzala karanténa (#1758), a zapíše `room.message_screened`, na kterou začne tah.
- * Volá ji {@see Inbox::screen()} po karanténě v jobu. Zapíše jen zprávu, která na karanténu pořád čeká
- * ({@see Extraction::PENDING}), pod zámkem jejího řádku: opakovaný job ani souběžné volání výsledek nepřepíše a událost
- * nezdvojí (`settled = false`).
+ * Uloží u příchozí zprávy, co z ní vzala karanténa (#1758). Volá ji {@see Inbox::screen()} po karanténě v jobu
+ * a dodatečně před tahem s modelem. Zapíše jen zprávu, která je pořád ve stavu `$expected`, pod zámkem jejího řádku:
+ * opakovaný job, souběžné volání ani pozdní úklid výsledek nepřepíše (`settled = false`).
+ *
+ * - Ze stavu {@see Extraction::PENDING} (job karantény, úklid jobu, dočištění) zapíše výsledek i stav
+ *   {@see Extraction::SKIPPED} (úsporný režim) a událost `room.message_screened`, na kterou začne tah.
+ * - Ze stavu {@see Extraction::SKIPPED} (dodatečné čtení, část B) zapíše jen výsledek karantény, bez události: na zprávu
+ *   už tah odpověděl, čte ji teprve další tah s modelem.
  */
 final readonly class SettleQuarantine implements Action, Free
 {
     /**
-     * @param  array<string, mixed>  $quarantine  {@see Extraction::toArray()}
+     * @param  array<string, mixed>  $quarantine  {@see Extraction::toArray()} nebo {@see Extraction::SKIPPED}
+     * @param  array<string, mixed>  $expected  {@see Extraction::PENDING} nebo {@see Extraction::SKIPPED}
      */
     public function __construct(
         public string $messageId,
         public array $quarantine,
+        public array $expected = Extraction::PENDING,
     ) {}
 
     public function handle(ActionContext $context): array
     {
-        if (Extraction::awaits($this->quarantine) || Extraction::fromStored($this->quarantine)?->toArray() !== $this->quarantine) {
+        $late = Extraction::skipped($this->expected);
+        if (! $late && ! Extraction::awaits($this->expected)) {
+            throw new InvalidArgumentException('Karanténa se zapisuje jen u čekající nebo vynechané zprávy.');
+        }
+        $skip = ! $late && Extraction::skipped($this->quarantine);
+        if (! $skip && Extraction::fromStored($this->quarantine)?->toArray() !== $this->quarantine) {
             throw new InvalidArgumentException('Výsledek karantény nemá uložený tvar.');
         }
         $message = Str::isUuid($this->messageId)
@@ -41,13 +52,15 @@ final readonly class SettleQuarantine implements Action, Free
         if ($message === null) {
             throw (new ModelNotFoundException)->setModel(RoomMessage::class, [$this->messageId]);
         }
-        if (! Extraction::awaits($message->quarantine)) {
+        if (($message->quarantine['status'] ?? null) !== $this->expected['status']) {
             return ['message_id' => $message->id, 'settled' => false];
         }
 
         $message->quarantine = $this->quarantine;
         $message->save();
-        $context->record(MessageScreened::class, $message->id, ['room_id' => $message->room_id, 'channel' => $message->channel]);
+        if (! $late) {
+            $context->record(MessageScreened::class, $message->id, ['room_id' => $message->room_id, 'channel' => $message->channel]);
+        }
 
         return ['message_id' => $message->id, 'settled' => true];
     }

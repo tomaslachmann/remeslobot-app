@@ -2,10 +2,10 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\StepLog\DirectWrites\AgreedAppointment\AgreedAppointmentStep;
 use App\Domain\Assistant\StepLog\DirectWrites\DirectWriteSteps;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
+use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTool;
 use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\Entries\CalendarEntryKind;
@@ -185,9 +185,21 @@ it('krok nese původ: tah řemeslníka a záznam příkazu zápisu', function ()
     expect($step->turn_id)->not->toBeNull()->and($command)->toBe('App\Domain\Calendar\Actions\RecordBusyTime');
 });
 
+it('zápis domluveného termínu z věty řemeslníka je krok appointment_agreed s časem termínu a příkazem zápisu (#1599)', function () {
+    BlindFake::knows($this->scene->jobId, 'zakázka z přípravy testu; vyhledání, ze kterého by ji Bára měla, test vynechává');
+    $call = Reply::withToolCall(RecordAgreedAppointmentTool::NAME, ['said' => 'domluveno', 'job_id' => $this->scene->jobId, 'kind' => 'survey', 'parts' => [['date' => '2026-11-11', 'from_time' => '09:00', 'to_time' => null]]], id: 'call_agreed');
+    ($this->say)([$call], 'S Novákem mám domluveno zaměření ve středu v devět.');
+    $rows = ($this->rows)();
+    $step = CompanyContext::run($this->firm->id, fn () => AssistantStep::query()->where('result->change', 'appointment_agreed')->sole());
+    $command = CompanyContext::run($this->firm->id, fn () => DB::table('action_invocations')->where('id', $step->action_invocation_id)->value('command_type'));
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows[0])->toMatchArray(['kind' => 'did', 'change' => 'appointment_agreed', 'period' => ['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']])
+        ->and($command)->toBe('App\Domain\Appointments\Actions\RecordAgreedAppointment');
+});
+
 it('registr kroků pokrývá nástroje zápisu a každý druh záznamu kalendáře má krok zrušení', function () {
-    // TODO(#1599): místo `AgreedAppointmentStep::TOOL` jméno nástroje zápisu domluveného termínu.
-    expect(app(DirectWriteSteps::class)->names())->toEqualCanonicalizing([RecordBusyTimeTool::NAME, RecordAbsenceTool::NAME, CancelCalendarEntryTool::NAME, AgreedAppointmentStep::TOOL]);
+    expect(app(DirectWriteSteps::class)->names())->toEqualCanonicalizing([RecordBusyTimeTool::NAME, RecordAbsenceTool::NAME, CancelCalendarEntryTool::NAME, RecordAgreedAppointmentTool::NAME]);
 
     foreach (app()->tagged(CalendarEntryKind::TAG) as $kind) {
         expect(StepChange::tryFrom("{$kind->name()}_cancelled"))->not->toBeNull();

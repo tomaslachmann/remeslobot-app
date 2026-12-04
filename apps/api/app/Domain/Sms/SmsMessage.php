@@ -14,7 +14,7 @@ final readonly class SmsMessage
         public string $to,
         /** Text, jak je, s diakritikou; kódování volí poskytovatel (rozhodnutí zakladatele 12. 11. 2026). */
         public string $text,
-        /** Reference pokusu u poskytovatele; podle ní se páruje doručenka (TODO(#1034)). `null` = bez reference. */
+        /** Reference pokusu u poskytovatele; podle ní se páruje doručenka (`DeliveryReceipts`, #1034). `null` = bez reference. */
         public ?string $reference = null,
     ) {}
 

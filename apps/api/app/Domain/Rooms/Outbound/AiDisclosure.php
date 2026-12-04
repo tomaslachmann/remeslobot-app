@@ -37,8 +37,10 @@ final class AiDisclosure
      * Volat před {@see self::opens()}: odesílaná zpráva jde jen dopředu, z `dispatching` do `sent`,
      * `failed` nebo `unknown`, takže zpráva, která mezi oběma čteními dopadne, skončí buď doručená
      * (další bez oznámení), nebo nedoručená (další s ním).
-     * TODO(#1034): doručenka SMS může zprávu přepnout `sent → failed`, když už další odešla bez
-     * oznámení; jestli se po odrazu oznámení zopakuje, rozhodne zakladatel.
+     * Doručenka SMS může zprávu přepnout `sent → failed`, když už další odešla bez oznámení: doručenky se
+     * pro oznámení nesledují a kvůli nim se tu nic nemění (rozhodnutí zakladatele 15. 11. 2026, „Jen po
+     * odeslání“, #1034). Jen když nedoručená byla jediná odeslaná zpráva kanálu, {@see self::owedIn()}
+     * oznámení počítá jako dlužné (`failed` není v `OutboundStatus::reached()`).
      */
     public static function awaits(RoomMessage $message): bool
     {

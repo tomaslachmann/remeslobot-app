@@ -4456,6 +4456,59 @@
                     }
                 }
             }
+        },
+        "/webhooks/vonage/messages/status": {
+            "post": {
+                "operationId": "webhooks.vonage.messages.status",
+                "description": "Vol\u00e1 jen Vonage s podepsan\u00fdm webhookem, ne mobil. Zapsanou, opakovanou, opo\u017ed\u011bnou i ignorovanou doru\u010denku\npotvrd\u00ed 204; na jinou odpov\u011b\u010f Vonage pos\u00edl\u00e1 znovu. Doru\u010denka, kter\u00e1 p\u0159edb\u011bhla v\u00fdsledek odesl\u00e1n\u00ed, vr\u00e1t\u00ed 503,\na\u0165 ji Vonage zopakuje.",
+                "summary": "Stav odeslan\u00e9 zpr\u00e1vy (doru\u010denka) z Vonage Messages API",
+                "tags": [
+                    "VonageMessageStatus"
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "503": {
+                        "description": "An error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "description": "Error overview.",
+                                            "examples": [
+                                                ""
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    }
+                }
+            }
         }
     },
     "components": {

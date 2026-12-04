@@ -30,6 +30,7 @@ use App\Http\Controllers\Proposals\ProposalController;
 use App\Http\Controllers\Rooms\RoomAssignmentController;
 use App\Http\Controllers\Rooms\RoomController;
 use App\Http\Controllers\Webhooks\VonageInboundMessageController;
+use App\Http\Controllers\Webhooks\VonageMessageStatusController;
 use App\Http\RateLimits;
 use App\Http\Requests\Rooms\WriteRoomMessageRequest;
 use Illuminate\Support\Facades\Route;
@@ -168,5 +169,6 @@ Route::prefix('webhooks/vonage')->middleware(['throttle:'.RateLimits::VONAGE_WEB
     // Příchozí SMS (#241). Bez idempotenčního klíče z telefonu: opakování zastaví unikát
     // (`provider`, `provider_message_id`) v `Inbox` (výjimka v `tests/Arch/IdempotentWritesTest.php`).
     Route::post('/messages/inbound', VonageInboundMessageController::class)->name('webhooks.vonage.messages.inbound');
-    // TODO(#1034): doručenky, idempotentní a monotónní (starší stav nepřepíše novější).
+    // Doručenky (#1034): idempotentní a monotónní (starší stav nepřepíše novější), viz `DeliveryReceipts`.
+    Route::post('/messages/status', VonageMessageStatusController::class)->name('webhooks.vonage.messages.status');
 });

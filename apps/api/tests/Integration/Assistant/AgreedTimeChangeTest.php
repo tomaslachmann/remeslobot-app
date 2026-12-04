@@ -14,6 +14,7 @@ use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\FollowUp\LeftWaiting\CustomerLeftWaiting;
 use App\Domain\Assistant\FollowUp\LeftWaiting\OriginalStands\OriginalStandsTemplate;
 use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
 use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
@@ -28,6 +29,10 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Events\Consumer;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventLog;
+use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -293,6 +298,31 @@ it('řemeslník přesun odmítne: původní platí a zákazník dostane jeho ča
         ->and(agreedTimeTemplates($this))->not->toContain(PrincipalWillReplyTemplate::NAME)
         ->and(agreedTimeTemplates($this))->not->toContain(AppointmentConfirmedTemplate::NAME);
 })->with(['v aplikaci' => false, 'mimo aplikaci (#1598)' => true]);
+
+it('řemeslník přesun odmítne, ale původní termín zrušili dřív, než konzument doběhl: zákazník dostane dosavadní „ozve se vám sám“', function () {
+    [$original, , $card] = agreedTimeMovedInTurn($this);
+    // Konzument „ozve se vám sám“ doběhne až po zrušení původního: do té doby běží jen ostatní konzumenti.
+    app()->instance(EventConsumers::class, new EventConsumers(array_filter(iterator_to_array(app()->tagged(EventsServiceProvider::CONSUMERS), false), fn (Consumer $consumer) => ! $consumer instanceof CustomerLeftWaiting), app(EventLog::class)));
+    CardAnswers::answer($this->scene, $card, ['option' => 'decline']);
+    Appointments::ok($this->scene->cancel($this->scene->tradesman(), $original));
+    app()->forgetInstance(EventConsumers::class);
+    Turns::drainEvents();
+
+    expect($this->scene->load($original)->state)->toBe(AppointmentState::Cancelled)
+        ->and(agreedTimeTemplates($this))->toContain(PrincipalWillReplyTemplate::NAME)
+        ->and(agreedTimeTemplates($this))->not->toContain(OriginalStandsTemplate::NAME);
+});
+
+it('„tu středu zrušte“ po potvrzeném přesunu: nic se nezruší a Bára se dozví, že platí nový čas', function () {
+    [$original, $moved, $card] = agreedTimeMovedInTurn($this);
+    CardAnswers::answer($this->scene, $card, ['option' => 'confirm']);
+
+    $result = agreedTimeTurn($this, 'Tu středu zrušte.', CancelAgreedTimeTool::NAME, ['starts_at' => AGREED_AT, 'job_id' => null]);
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->text)->toBe(sprintf(AgreedTimeOfTurn::MOVED, $original, $moved, '2026-11-12T09:00:00+01:00'))
+        ->and($this->scene->load($moved)->state)->toBe(AppointmentState::Agreed);
+});
 
 it('řemeslník přesun nepotvrdí do lhůty: původní platí a zákazník dostane tutéž šablonu s jeho časem', function () {
     [$original, $moved] = agreedTimeMovedInTurn($this);

@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\AgreedTime;
 
 use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\EndReason;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\CustomerAppointments;
 use App\Domain\Assistant\Tools\CustomerJobs;
@@ -22,7 +23,7 @@ use Carbon\CarbonImmutable;
  * (`OTHER_CUSTOMER`, nástroj hlásí zákazníka zakázky přes `JobPerson`); cizí termín ve stejném čase tu není vidět a výsledek
  * o něm nic neprozradí. Víc termínů se nehádá. Nenalezený termín vrátí instruktivní text: domluvené začátky zákazníka,
  * stav termínu zákazníka v tom čase, který domluvený není, nebo že ho zákazník už zrušil (druhé „ruším to“ v dalším tahu
- * dostane pravdu, ne „žádný termín“; review #1779, L2). Texty jsou pro model.
+ * dostane pravdu, ne „žádný termín“; review #1779, L2), nebo že se přesunul a na kdy (review #1779, L3). Texty jsou pro model.
  *
  * TODO(#746): texty pro model bez evalu.
  */
@@ -45,6 +46,9 @@ final readonly class AgreedTimeOfTurn
 
     public const string CANCELLED = 'Termín zákazníka v tom čase (appointment_id %s) už je zrušený; znovu ho nezrušíš ani nepřesuneš a nic se nezměnilo. '
         .'Řekni zákazníkovi po pravdě, že je zrušený; když chce nový termín, najdi mu volný čas přes list_free_slots.';
+
+    public const string MOVED = 'Termín zákazníka v tom čase (appointment_id %s) už neplatí, protože se přesunul: platí termín appointment_id %s se začátkem %s. Nic se nezměnilo. '
+        .'Řekni zákazníkovi po pravdě, co platí; když chce zrušit nebo přesunout ten nový, zavolej nástroj znovu s jeho začátkem.';
 
     public const string AMBIGUOUS = 'V tomhle čase má zákazník víc domluvených termínů. Nic se nezměnilo a sama nevybereš, který to je: '
         .'pošli job_id zakázky, o které mluví; když to z rozhovoru poznat nejde, řekni zákazníkovi, že to předáš, a předej to řemeslníkovi přes ask_tradesman.';
@@ -85,13 +89,32 @@ final readonly class AgreedTimeOfTurn
                 return sprintf(self::OTHER_STATE, $found[0]->id, $state->value);
             }
         }
+        $timezone = CompanyContext::run($turn->companyId, fn () => Company::current()->timezone);
         $cancelled = $this->appointments->allStartingAt($turn, $start, AppointmentState::Cancelled, $job);
         if ($cancelled !== []) {
-            return sprintf(self::CANCELLED, $cancelled[0]->id);
+            $current = CompanyContext::run($turn->companyId, fn () => self::successor($cancelled[0]));
+
+            return $current === null
+                ? sprintf(self::CANCELLED, $cancelled[0]->id)
+                : sprintf(self::MOVED, $cancelled[0]->id, $current->id, CompanyContext::run($turn->companyId, fn () => IsoTimeRange::instantIn($current->startsAt(), $timezone)));
         }
-        $timezone = CompanyContext::run($turn->companyId, fn () => Company::current()->timezone);
         $starts = array_map(fn (CarbonImmutable $starts) => IsoTimeRange::instantIn($starts, $timezone), array_values($this->appointments->startsInState($turn, AppointmentState::Agreed)));
 
         return $starts === [] ? self::NOT_AGREED : self::NOT_AGREED.' '.sprintf(self::AGREED_TIMES, implode(', ', $starts));
+    }
+
+    /**
+     * Termín, který dnes platí místo termínu `$ended` nahrazeného přesunem (`superseded`, review #1779 L3), i přes víc
+     * přesunů po sobě; `null`, když `$ended` přesun nenahradil, nebo když nástupce už taky neplatí (pak je zrušený).
+     */
+    private static function successor(Appointment $ended): ?Appointment
+    {
+        $current = $ended;
+        while ($current?->end_reason === EndReason::Superseded) {
+            $current = Appointment::query()->where('replaces_appointment_id', $current->id)
+                ->whereIn('state', [AppointmentState::Agreed->value, AppointmentState::Cancelled->value])->first();
+        }
+
+        return $current !== null && $current->id !== $ended->id && $current->state === AppointmentState::Agreed ? $current : null;
     }
 }

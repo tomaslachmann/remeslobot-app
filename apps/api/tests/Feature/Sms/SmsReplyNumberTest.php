@@ -17,6 +17,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 use Tests\Support\Companies;
 use Tests\Support\Outbound;
+use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\People;
 use Tests\Support\Rooms;
 
@@ -28,7 +29,7 @@ use Tests\Support\Rooms;
  * |---|---|
  * | dvě mobilní čísla, psal z druhého | na druhé |
  * | psal SMS z pevné linky | na ni |
- * | jen pevná linka, ze které SMS nepsal (volal, nebo přišla odjinud) | nikam: SMS se nenabídne, `no_sms_number` |
+ * | jen pevná linka, ze které SMS nepsal (volal, nebo přišla odjinud) | nikam: SMS se nenabídne, `no_sms_number` (i celou cestou přes dispečer) |
  * | volal z pevné linky a má mobil | na mobil |
  * | zahájená zpráva bez odpovědi | nejstarší číslo, na které jde SMS |
  * | výloha | identifikátor se neukládá, beze změny |
@@ -106,6 +107,18 @@ it('člověk jen s pevnou linkou, ze které SMS nepsal: SMS se nenabídne a zpr�
         ->and($result)->status->toBe(OutboundStatus::Failed)->reason->toBe('no_sms_number')
         ->and(Outbound::sms())->toBe([]);
 })->with(['volal z ní' => 'phone', 'psal z výlohy' => 'storefront']);
+
+it('volal z pevné linky a jinou nemá: zpráva přes hranici a dispečer skončí failed s no_sms_number a nic neodejde', function () {
+    $a = Companies::create('Hájek podlahy');
+    $customer = Outbound::customer($a, 'phone', SMS_REPLY_LANDLINE);
+
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
+    Outbound::dispatch('2026-11-03 10:30');
+
+    expect($message->channel)->toBe('sms')
+        ->and(Outbound::message($a, $message->id))->status->toBe(OutboundStatus::Failed)->status_reason->toBe('no_sms_number')
+        ->and(Outbound::sms())->toBe([]);
+});
 
 it('volal z pevné linky a má i mobil: odpověď SMS odejde na mobil', function () {
     $a = Companies::create('Hájek podlahy');

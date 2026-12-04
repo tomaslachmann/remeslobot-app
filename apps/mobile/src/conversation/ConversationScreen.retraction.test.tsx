@@ -105,7 +105,9 @@ it('po stažení Bára zase pracuje, dokud nepřijde opravená odpověď', async
   expect(working()).toBe(false);
 });
 
-it('karta tahu se po stažení neukáže dřív než opravená odpověď', async () => {
+// Kartu tu drží kolo přemýšlení, které stažení vrátí; že stažení vrátí i konec tahu (`resumeTurn`), hlídá
+// `streamHandlers.test.ts`. Počkat přes ticho nejde: po něm kartu ukáže i pojistka v `useCardReveal`.
+it('karta tahu po stažení čeká, dokud Bára pracuje, a ukáže se s opravenou odpovědí', async () => {
   const { screen, turn, added } = await asked();
   const cardShown = async () => (await elapse(5_000), textsOf(screen).includes(CARD));
   await turn({ type: 'text_delta', text: MIXED });

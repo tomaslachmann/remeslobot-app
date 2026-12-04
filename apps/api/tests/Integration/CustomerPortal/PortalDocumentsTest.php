@@ -8,8 +8,11 @@ use App\Domain\CustomerPortal\Openings\PortalOpening;
 use App\Domain\CustomerPortal\Openings\PortalOpenings;
 use App\Domain\CustomerPortal\Openings\RecordPortalOpening;
 use App\Domain\CustomerPortal\PortalLinks;
+use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Payment\IssuedPayment;
+use App\Domain\Documents\PaymentQr\DocumentQr;
+use App\Domain\Documents\PaymentQr\QrImage;
 use App\Domain\Documents\Rendering\RenderDocumentPdf;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
@@ -62,6 +65,21 @@ function portalDocumentsLink(Company $company, string $userId, string $document)
 function portalDocumentsNumber(Company $company, string $document): string
 {
     return CompanyContext::run($company->id, fn () => IssuedPayment::of(DocumentDrafts::load($company, $document))->documentNumber);
+}
+
+/** QR platba dokladu, jak ji má jeho PDF (celá částka k úhradě), jako SVG na stránce. */
+function portalDocumentsQr(Company $company, string $document): string
+{
+    $spayd = CompanyContext::run($company->id, fn () => DocumentQr::of(DocumentDrafts::load($company, $document))) ?? throw new LogicException('Doklad QR platbu nemá.');
+
+    return QrImage::svg($spayd);
+}
+
+/** Platba řemeslníka `$userId` k dokladu `$document`; bez částky celý zbytek. */
+function portalDocumentsPay(Company $company, string $userId, string $document, ?int $amount = null): void
+{
+    $paid = CompanyActions::run($company, new RecordManualPayment($document, $amount), actor: Actor::tradesman($company->id, $userId));
+    expect($paid->ok())->toBeTrue((string) $paid->reason);
 }
 
 /** Odkazy „Stáhnout PDF“ na stránce, jak je vykreslila. */
@@ -150,7 +168,7 @@ it('„otevřel“ zapisuje jen zákazník přes odkaz, ne řemeslník ani parť
     'parťák' => [fn (Company $company, string $user) => Actor::assistant($company->id)],
 ]);
 
-it('dobropis je v oddíle s částkou dobropisu a bez QR; faktura pak ukáže zbytek a QR už ne', function () {
+it('dobropis je v oddíle s částkou dobropisu a bez QR (nemá ho ani v PDF); faktura dál ukáže svůj QR a zbytek', function () {
     $invoice = CreditNotes::invoice($this->company);
     $credit = CreditNotes::issue($this->company, $invoice, [CreditNotes::quantity(2, '1')], -65000);
     expect($credit->ok())->toBeTrue((string) $credit->reason);
@@ -159,9 +177,30 @@ it('dobropis je v oddíle s částkou dobropisu a bez QR; faktura pak ukáže zb
     $outstanding = CompanyContext::run($this->company->id, fn () => DocumentBilling::outstanding(DocumentDrafts::load($this->company, $invoice)));
 
     $page = $this->get("/p/{$token}")->assertOk()
-        ->assertSeeInOrder(['Faktura', 'Zbývá zaplatit '.SpokenAmount::of($outstanding), 'Dobropis', 'Číslo '.portalDocumentsNumber($this->company, $creditId), 'Částka dobropisu '.SpokenAmount::of(-65000)]);
+        ->assertSeeInOrder(['Faktura', 'Zbývá zaplatit '.SpokenAmount::of($outstanding), portalDocumentsQr($this->company, $invoice), 'Dobropis', 'Číslo '.portalDocumentsNumber($this->company, $creditId), 'Částka dobropisu '.SpokenAmount::of(-65000)], false);
 
-    expect($outstanding)->toBe(1513000 - 65000)->and(substr_count($page->content(), '<svg'))->toBe(0);
+    expect($outstanding)->toBe(1513000 - 65000)->and(substr_count($page->content(), '<svg'))->toBe(1)
+        ->and(CompanyContext::run($this->company->id, fn () => DocumentQr::of(DocumentDrafts::load($this->company, $creditId))))->toBeNull();
+});
+
+it('částečně zaplacená faktura: QR na celou částku jako v PDF, splatnost, účet a řádek se zaplaceným i zbytkem', function () {
+    $invoice = CreditNotes::invoice($this->company);
+    portalDocumentsPay($this->company, $this->user->id, $invoice, 500000);
+    $token = portalDocumentsLink($this->company, $this->user->id, $invoice);
+
+    $this->get("/p/{$token}")->assertOk()
+        ->assertSeeInOrder(['Faktura', 'Celkem k úhradě '.SpokenAmount::of(1513000), 'Splatnost', 'Zaplaceno '.SpokenAmount::of(500000).', zbývá zaplatit '.SpokenAmount::of(1013000).'.',
+            portalDocumentsQr($this->company, $invoice), 'variabilní symbol'], false);
+});
+
+it('uhrazená faktura: QR, splatnost i účet dál jako v PDF, stav „Uhrazeno“', function () {
+    $invoice = CreditNotes::invoice($this->company);
+    portalDocumentsPay($this->company, $this->user->id, $invoice);
+    $token = portalDocumentsLink($this->company, $this->user->id, $invoice);
+
+    $this->get("/p/{$token}")->assertOk()
+        ->assertSeeInOrder(['Faktura', 'Celkem k úhradě '.SpokenAmount::of(1513000), 'Splatnost', 'Uhrazeno. Děkujeme.', portalDocumentsQr($this->company, $invoice), 'variabilní symbol'], false)
+        ->assertDontSee('Zbývá zaplatit');
 });
 
 it('koncept ani doklad jiné zakázky téhož zákazníka zákazník nevidí, nestáhne ani neotevře', function () {
@@ -209,13 +248,13 @@ it('zrušený nebo neplatný odkaz: stránka „odkaz neplatí“, žádné PDF 
     expect(portalDocumentsOpenings($this->company, $invoice))->toBe([]);
 });
 
-it('faktura celá pokrytá dobropisem bez platby: „Nic nezbývá zaplatit.“, ne poděkování za úhradu', function () {
+it('faktura celá pokrytá dobropisem bez platby: QR jako v PDF a „Nic nezbývá zaplatit.“, ne poděkování za úhradu', function () {
     $invoice = CreditNotes::invoice($this->company);
     $credit = CreditNotes::issue($this->company, $invoice, [CreditNotes::quantity(1, '1'), CreditNotes::quantity(2, '8')], -1513000);
     expect($credit->ok())->toBeTrue((string) $credit->reason);
     $token = portalDocumentsLink($this->company, $this->user->id, $invoice);
 
-    $this->get("/p/{$token}")->assertOk()->assertSeeInOrder(['Faktura', 'Nic nezbývá zaplatit.', 'Dobropis'])
+    $this->get("/p/{$token}")->assertOk()->assertSeeInOrder(['Faktura', 'Nic nezbývá zaplatit.', portalDocumentsQr($this->company, $invoice), 'Dobropis'], false)
         ->assertDontSee('Uhrazeno')->assertDontSee('Zbývá zaplatit');
 });
 

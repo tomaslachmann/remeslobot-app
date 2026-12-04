@@ -13,14 +13,17 @@ use App\Support\Time\SpokenTime;
 use LogicException;
 
 /**
- * Vystavený doklad (faktura, dobropis) na stránce portálu (#278): titul a číslo jako v tisku, částka k úhradě,
- * splatnost, stav úhrady a QR platba. Všechno se bere z vystaveného dokladu a jeho čtení: platební údaje
- * a QR z {@see IssuedPayment} a {@see DocumentQr}, stav a zbytek z `DocumentBilling`; nic se nepočítá znovu.
+ * Vystavený doklad (faktura, dobropis) na stránce portálu (#278): přesně jako doklad, včetně QR platby, a vedle
+ * toho samostatný řádek se stavem úhrady. Všechno se bere z vystaveného dokladu a jeho čtení: platební údaje
+ * a QR z {@see IssuedPayment} a {@see DocumentQr}, stav, zbytek a přijaté platby z `DocumentBilling`; nic se
+ * nepočítá znovu.
  *
- * QR platba nese celou částku k úhradě dokladu, proto ji stránka ukáže jen u dokladu, který čeká na peníze a na
- * který ještě nic nepřišlo (zbytek je celá částka). Uhrazený nebo částečně zaplacený doklad ji nedostane, ať
- * zákazník nezaplatí podruhé nebo víc, než zbývá; zbytek řekne text stavu. Doklad bez QR platby (hotovost,
- * dobropis) ji nemá nikdy.
+ * Vystavený doklad je neměnný a platby se ho netýkají (rozhodnutí zakladatele 4. 12. 2026: „jedna faktura vystavena
+ * je jeden dokument a na kolikrat ji zaplati se netyka faktury“, volba „Vždy, i po zaplacení“). Titul, číslo, částka,
+ * splatnost, účet, variabilní symbol i QR platba se proto ukážou vždy stejně jako v PDF, ať je doklad zaplacený,
+ * částečně zaplacený nebo dobropisovaný; QR nese celou částku k úhradě jako v PDF. Doklad, který QR platbu, účet
+ * a variabilní symbol nemá ani v PDF (hotovost, dobropis), je nemá ani tady. Jak je na tom doklad s penězi,
+ * říká jen řádek stavu úhrady.
  *
  * PDF je ke stažení, až je vyrenderované (`pdfReady`); do té doby stránka řekne, že se připravuje. Texty jsou
  * v `lang/cs/portal.php` pod `portal.document.`; stav je klíč jejich textu.
@@ -28,12 +31,15 @@ use LogicException;
 final readonly class PortalDocument
 {
     /**
-     * @param  string|null  $state  stav úhrady (`payable`, `overdue`, `paid`, nebo `settled` = celou částku pokryl dobropis
-     *                              a žádná platba nepřišla, ať stránka neděkuje za peníze, které neodešly); `null` = doklad
+     * @param  string  $dueDate  splatnost dokladu, jak je na dokladu
+     * @param  string|null  $state  klíč textu stavu úhrady (`payable`, `overdue`, s částečnou platbou `payable_partly`
+     *                              a `overdue_partly`, `paid`, nebo `settled` = celou částku pokryl dobropis a žádná
+     *                              platba nepřišla, ať stránka neděkuje za peníze, které neodešly); `null` = doklad
      *                              vlastní úhradu nemá (dobropis)
      * @param  string|null  $outstanding  zbývá zaplatit, u dokladu, který na peníze čeká
-     * @param  string|null  $qr  QR platba jako SVG; `null` = stránka ji neukáže
-     * @param  string|null  $account  účet dodavatele k ruční platbě; `null` u dokladu bez platby na účet
+     * @param  string|null  $paid  přijaté platby, u dokladu, na který už něco přišlo
+     * @param  string|null  $qr  QR platba dokladu jako SVG; `null` = doklad ji nemá (hotovost, dobropis)
+     * @param  string|null  $account  účet dodavatele z dokladu; `null` u dokladu bez platby na účet
      */
     public function __construct(
         public string $documentId,
@@ -41,9 +47,10 @@ final readonly class PortalDocument
         public string $number,
         public string $amountLabel,
         public string $amount,
-        public ?string $dueDate,
+        public string $dueDate,
         public ?string $state,
         public ?string $outstanding,
+        public ?string $paid,
         public ?string $qr,
         public ?string $account,
         public ?string $variableSymbol,
@@ -66,7 +73,7 @@ final readonly class PortalDocument
         $state = $balance['state'];
         $open = $state->isOpen();
         $toAccount = $payment->paysToSupplierAccount();
-        $spayd = $open && $balance['outstanding'] === $payment->payable ? DocumentQr::of($document) : null;
+        $spayd = DocumentQr::of($document);
 
         return new self(
             $document->id,
@@ -74,21 +81,28 @@ final readonly class PortalDocument
             $payment->documentNumber,
             $type->printedAmountLabel(),
             SpokenAmount::of($payment->payable, $payment->currency),
-            $open ? SpokenTime::date($payment->dueDate) : null,
+            SpokenTime::date($payment->dueDate),
             self::state($state, $allocated),
             $open ? SpokenAmount::of($balance['outstanding'], $payment->currency) : null,
+            $allocated > 0 ? SpokenAmount::of($allocated, $payment->currency) : null,
             $spayd === null ? null : QrImage::svg($spayd),
-            $open && $toAccount ? $payment->account?->formatted() : null,
-            $open && $toAccount ? $payment->variableSymbol : null,
+            $toAccount ? $payment->account?->formatted() : null,
+            $toAccount ? $payment->variableSymbol : null,
             $pdfReady,
         );
     }
 
-    /** Klíč textu stavu úhrady; uhrazená faktura bez jediné platby (celá dobropisovaná) je `settled`. */
+    /**
+     * Klíč textu stavu úhrady: otevřený doklad, na který už něco přišlo, řekne i zaplacenou částku (`_partly`);
+     * uhrazená faktura bez jediné platby (celá dobropisovaná) je `settled`.
+     */
     private static function state(BillingState $state, int $allocated): ?string
     {
         if ($state === BillingState::None) {
             return null;
+        }
+        if ($state->isOpen()) {
+            return $allocated > 0 ? $state->value.'_partly' : $state->value;
         }
 
         return $state === BillingState::Paid && $allocated === 0 ? 'settled' : $state->value;

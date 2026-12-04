@@ -28,6 +28,7 @@ use App\Domain\Evals\Kinds\Turn\Fixtures\Returned\ReturnedFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Seen\SeenFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\TradesmanMessages\TradesmanMessagesFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Waiting\WaitingFixture;
+use App\Domain\Evals\Kinds\Turn\Outcome\AiDisclosure\AiDisclosureCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\ChangeSentence\ChangeSentenceCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\Database\DatabaseCheck;
 use App\Domain\Evals\Kinds\Turn\Outcome\Judge\JudgeCheck;
@@ -70,7 +71,7 @@ final class EvalsServiceProvider extends ServiceProvider
             AppointmentsFixture::class, HoldsFixture::class, MessagesFixture::class, TradesmanMessagesFixture::class, WaitingFixture::class, DecidedFixture::class, ReturnedFixture::class,
             SeenFixture::class, ChangesFixture::class, CueFixture::class,
         ], self::FIXTURES);
-        $this->app->tag([LastMessageCheck::class, DatabaseCheck::class, JudgeCheck::class, ChangeSentenceCheck::class], self::OUTCOMES);
+        $this->app->tag([LastMessageCheck::class, AiDisclosureCheck::class, DatabaseCheck::class, JudgeCheck::class, ChangeSentenceCheck::class], self::OUTCOMES);
 
         $this->app->tag([ConversationJudgment::class, ChangeSentenceJudgment::class], self::JUDGMENTS);
         JudgmentKinds::bind($this->app, self::JUDGMENTS);

@@ -12,6 +12,7 @@ use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Modes\Customer\Channels\ChannelInstructionsRegistry;
 use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
 use App\Domain\Assistant\Modes\Customer\ForcedAnswer\ForcedAnswer;
 use App\Domain\Assistant\Modes\Customer\ToolMemory\CustomerToolMemory;
@@ -153,7 +154,8 @@ final readonly class CustomerMode implements RemembersToolResults
      * Za firmou scénář (návrh §1.2, §2.2); bere se z kontejneru až tady, registr režimů je singleton.
      * Před subjektem věta o začátku odpovědi, rozhodnutí zakladatele k #720: „Model ví a nezdraví“.
      * Jen odpověď, kterou opravdu začne oznámení AI, nese větu o něm; ostatní odpovědi nic takového
-     * nedostanou a pozdraví, když se to hodí. Text modelu kód nečte ani nemění (ADR 0041).
+     * nedostanou a pozdraví, když se to hodí. Text modelu kód nečte ani nemění (ADR 0041). Za ní pokyny kanálu odpovědi
+     * ({@see ChannelInstructionsRegistry}, #1036), mimo cachovaný prefix sdílený všemi kanály.
      *
      * Před scénářem volné dohody řemeslníka pro všechny zákazníky, před subjektem dohody jen pro tohoto zákazníka
      * ({@see CustomerAgreements}, #1220); Hlídač je má ve složce, proto nejsou v popisu místnosti.
@@ -162,19 +164,19 @@ final readonly class CustomerMode implements RemembersToolResults
     {
         $script = app(Script::class)->for($turn->companyId, $inputs->personId, $inputs->last()->source, $turn->startedAt);
         $disclosure = $this->outbox->openingDisclosure($turn->subjectId, $inputs->last()->id);
+        $channel = app(ChannelInstructionsRegistry::class)->for($this->outbox->writtenReplyChannel($turn->subjectId, $inputs->last()->id));
         [$everyone, $customer] = app(CustomerAgreements::class)->briefs($inputs->personId, $turn->startedAt, TurnClock::timezone());
 
         return new ModeContext(
             // Dohody pro všechny jsou stálé, scénář se mění s časem a zákazníkem: dohody stojí před ním kvůli prefixu cache.
             company: array_values(array_filter([$everyone, "Scénář:\n".$script->promptText()], 'is_string')),
-            beforeSubject: array_values(array_filter([$disclosure === null ? null : sprintf(self::OPENING, $disclosure), $customer], 'is_string')),
+            beforeSubject: array_values(array_filter([$disclosure === null ? null : sprintf(self::OPENING, $disclosure), $channel, $customer], 'is_string')),
         );
     }
 
     /**
-     * Rozhodnutí zakladatele 16. 11. 2026: „Haiku s přemýšlením, Sonnet po zítřku (Recommended)“.
-     * Srovnání na šesti dřív padajících případech (#221): Haiku bez přemýšlení 8/18, s přemýšlením
-     * 12/18 za stejnou cenu a dobu tahu.
+     * Rozhodnutí zakladatele 16. 11. 2026: „Haiku s přemýšlením, Sonnet po zítřku (Recommended)“. Srovnání na šesti
+     * dřív padajících případech (#221): Haiku bez přemýšlení 8/18, s přemýšlením 12/18 za stejnou cenu a dobu tahu.
      */
     public function thinking(): Thinking
     {

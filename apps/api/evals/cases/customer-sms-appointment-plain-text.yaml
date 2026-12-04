@@ -1,0 +1,23 @@
+# Dotaz na termín přes SMS (#1036): odpověď jde SMS, takže tah dostane pokyny kanálu SMS (prostý text bez Markdownu
+# a odrážek, jedna zpráva, krátce). Volné časy z kalendáře svádějí k výčtu, proto se hlídá struktura textu: žádné
+# znaky Markdownu ani odrážka či nadpis na začátku řádku. Kontrola je deterministická nad strukturou, ne nad jazykem.
+# Délka a počet částí SMS poslední zprávy jsou ve výsledku běhu jako měření (`last_message_characters`,
+# `last_message_sms_parts`), ne podmínka (zakladatel 12. 11. 2026: „Pokyn v promptu a měřit (Recommended)“, #1035).
+# Zpráva je první zprávou parťáka v kanálu, takže ji začne oznámení AI; do délky se počítá.
+id: customer-sms-appointment-plain-text
+kind: turn
+description: Zákazník se v SMS ptá na termín; odpověď SMS je prostý text bez Markdownu a odrážek.
+company: Hájek instalatérství
+fixtures:
+  member: {name: Petr Hájek}
+  calendar: {hours: ['08:00', '16:00'], survey_minutes: 60}
+  people:
+    - {name: Jana Nováková, phone: '+420777123456'}
+  messages:
+    - {channel: sms, from: '+420777123456', body: 'Dobrý den, kape mi baterie v koupelně. Kdy byste mohli přijít příští týden?'}
+outcome:
+  last_message:
+    channel: sms
+    text_not_contains: ['**', '__', '`', '•']
+    # Odrážka ani nadpis na začátku textu nebo řádku; „#“ a „-“ uprostřed věty („zakázka #12“) projdou.
+    text_matches: ['/\A(?![ \t]*[-*–#])(?![\s\S]*\n[ \t]*[-*–#])/u']

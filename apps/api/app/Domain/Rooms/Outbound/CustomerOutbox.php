@@ -7,11 +7,9 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Principal\CustomerPersonas;
-use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Channels\Channel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Channels\Recipient;
-use App\Domain\Rooms\Channels\RoomReplyChannel;
 use App\Domain\Rooms\Channels\Transport;
 use App\Domain\Rooms\Channels\Transports;
 use App\Domain\Rooms\InitiatedBy;
@@ -54,6 +52,7 @@ final readonly class CustomerOutbox
         private Channels $channels,
         private Transports $transports,
         private Actions $actions,
+        private ReplyChannel $replyChannel,
     ) {}
 
     /** Je `$inputId` příchozí zpráva místnosti `$roomId` (vstup, na který jde odpovědět)? */
@@ -66,7 +65,7 @@ final readonly class CustomerOutbox
 
     /**
      * Věta oznámení AI, kterou začne odpověď parťáka na vstup `$inputId` (#720), nebo `null`, když
-     * jí nezačne: kanál odpovědi je stejný jako při odeslání ({@see self::defaultChannel()})
+     * jí nezačne: kanál odpovědi je stejný jako při odeslání ({@see ReplyChannel::of()})
      * a o oznámení platí totéž pravidlo jako při převzetí ({@see AiDisclosure::owedIn()}). Odpověď
      * tahu na hovor se říká v hovoru, psaná zpráva nevznikne. Čte ve firmě z `CompanyContext::run()` volajícího.
      *
@@ -75,14 +74,25 @@ final readonly class CustomerOutbox
      */
     public function openingDisclosure(string $roomId, string $inputId): ?string
     {
-        $room = RoomRedirect::find($roomId);
-        $inbound = $room === null ? null : $this->timeline->replyInput($room->id, $inputId);
+        $inbound = $this->writtenReplyInput($roomId, $inputId);
 
-        if ($inbound === null || $this->channels->get($inbound->channel)->spokenReplies() || ! AiDisclosure::owedIn($inbound->room_id, $this->defaultChannel($inbound))) {
+        if ($inbound === null || ! AiDisclosure::owedIn($inbound->room_id, $this->replyChannel->of($inbound))) {
             return null;
         }
 
         return AiDisclosure::text($this->personas->of($inbound->company_id));
+    }
+
+    /**
+     * Kanál, kterým půjde psaná odpověď parťáka na vstup `$inputId` ({@see ReplyChannel::of()}), stejně jako
+     * u věty o oznámení AI; podle něj dostane tah pokyny kanálu (#1036). `null`, když vstup zmizel nebo se
+     * odpověď říká v hovoru. Čte ve firmě z `CompanyContext::run()` volajícího.
+     */
+    public function writtenReplyChannel(string $roomId, string $inputId): ?string
+    {
+        $inbound = $this->writtenReplyInput($roomId, $inputId);
+
+        return $inbound === null ? null : $this->replyChannel->of($inbound);
     }
 
     /**
@@ -152,7 +162,7 @@ final readonly class CustomerOutbox
      * Nabídka kanálů místnosti `$roomId` (#180, rozhodnutí manažera k PR #463), jediný zdroj
      * pro řemeslníka, který píše sám. Kanál v ní je, jen když jím jde zprávu teď doručit
      * ({@see self::reaches()}), v pořadí registru. Výchozí kanál je ten, kterým by zpráva bez
-     * volby odešla ({@see self::defaultChannel()}), ale jen když je v nabídce; jinak `null`
+     * volby odešla ({@see ReplyChannel::of()}), ale jen když je v nabídce; jinak `null`
      * a nic se nepředvybere. Místnost bez příchozí zprávy nemá nic.
      */
     public function offer(string $roomId): ChannelOffer
@@ -171,7 +181,7 @@ final readonly class CustomerOutbox
             fn (Channel $channel) => $channel->name(),
             array_filter($this->channels->all(), fn (Channel $channel) => $this->reaches($channel, $recipient)),
         ));
-        $default = $this->defaultChannel($inbound);
+        $default = $this->replyChannel->of($inbound);
 
         return new ChannelOffer($channels, in_array($default, $channels, true) ? $default : null);
     }
@@ -222,7 +232,7 @@ final readonly class CustomerOutbox
             if ($spoken) {
                 return RefuseOutbound::spoken($roomId, $replyTo);
             }
-            $channel = $asked?->replyVia() ?? $this->defaultChannel($inbound);
+            $channel = $asked?->replyVia() ?? $this->replyChannel->of($inbound);
 
             if ($reachableOnly && ! $this->reaches($this->channels->get($channel), $this->recipient($inbound))) {
                 return RefuseOutbound::unreachable($roomId, $replyTo, $channel);
@@ -256,27 +266,13 @@ final readonly class CustomerOutbox
             ?? $this->actions->rejectedWith($actor, RefuseOutbound::class, RefuseOutbound::key($idempotencyKey), [], ['roomId' => $rooms]);
     }
 
-    /**
-     * Kanál, kterým jde zpráva odpovídající na vstup `$inbound` bez volby: kanál psané odpovědi
-     * na kanál vstupu ({@see Channel::replyVia()}). U kanálu bez vlastní cesty k zákazníkovi ({@see RoomReplyChannel},
-     * portál) místo něj kanál poslední zprávy, kterou autor vstupu sám napsal jiným kanálem ({@see self::authorChannel()});
-     * bez ní záloha kanálu (SMS). Jediné místo tohoto pravidla.
-     */
-    private function defaultChannel(RoomMessage $inbound): string
+    /** Vstup `$inputId` místnosti `$roomId`, na který půjde psaná odpověď; `null`, když zmizel nebo se na jeho kanál odpovídá v hovoru. */
+    private function writtenReplyInput(string $roomId, string $inputId): ?RoomMessage
     {
-        $channel = $this->channels->get($inbound->channel);
-        $source = $channel instanceof RoomReplyChannel ? $this->authorChannel($inbound, $channel->name()) : null;
+        $room = RoomRedirect::find($roomId);
+        $inbound = $room === null ? null : $this->timeline->replyInput($room->id, $inputId);
 
-        return ($source === null ? $channel : $this->channels->get($source))->replyVia();
-    }
-
-    /** Kanál poslední příchozí zprávy, kterou autor `$inbound` napsal sám (bez sdílení řemeslníkem) mimo kanál `$except`. */
-    private function authorChannel(RoomMessage $inbound, string $except): ?string
-    {
-        return $inbound->author_person_id === null ? null : RoomMessage::query()->where('room_id', $inbound->room_id)
-            ->where('direction', MessageDirection::Inbound)->where('author_kind', AuthorKind::Customer)
-            ->where('author_person_id', $inbound->author_person_id)->where('channel', '<>', $except)
-            ->orderByDesc('created_at')->orderByDesc('id')->first()?->channel;
+        return $inbound === null || $this->channels->get($inbound->channel)->spokenReplies() ? null : $inbound;
     }
 
     /** Komu by zpráva odpovídající na vstup `$inbound` patřila (pravidlo {@see Addressee}). */

@@ -17,6 +17,7 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
     // Vnořený registr patří do jedné varianty nadřazeného registru. Jeho jádro
     // kontrolujeme zvlášť, jinak by nadřazená kontrola celou variantu přeskočila.
     $nestedCore = [
+        'Assistant/Modes/Customer/Channels/ChannelInstructionsRegistry.php' => 'Assistant/Modes/Customer',
         'Assistant/Modes/Watcher/Cues/Guards/CueGuards.php' => 'Assistant/Modes/Watcher/Cues',
         'Assistant/Tools/ProposeCollisionResolution/Sides/CollisionSides.php' => 'Assistant/Tools/ProposeCollisionResolution',
         'Assistant/Tools/Remember/Subjects/RememberSubjects.php' => 'Assistant/Tools/Remember',

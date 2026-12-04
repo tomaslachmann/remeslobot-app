@@ -3,9 +3,8 @@
 namespace App\Domain\Rooms\InboundQuarantine;
 
 use App\Domain\Quarantine\ModelQuarantine;
+use App\Domain\Rooms\Actions\SettleQuarantine;
 use App\Domain\Rooms\Inbox;
-use Carbon\CarbonImmutable;
-use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Attributes\MaxExceptions;
@@ -18,32 +17,39 @@ use Throwable;
  * výsledku (`room.message_screened`).
  *
  * - Fronta `assistant`: její timeout pokryje obě volání karantény (výtka k latince, {@see ModelQuarantine}).
- * - Opakuje se podle `retryUntil()`, ne podle počtu pokusů, aby pád workeru zprávu nezasekl; výjimky (databáze)
- *   drží `#[MaxExceptions]` a backoff fronty. Karanténa sama nevyhazuje, výpadek modelu je nepřečtená zpráva.
- * - Model se znovu zavolá jen tehdy, když pokus spadl mezi odpovědí modelu a zápisem výsledku; zprávu, která už
- *   nečeká, další pokus nečte.
+ * - Opakuje se podle počtu pokusů ({@see self::TRIES}), ne podle `retryUntil()`: lhůta počítaná od zařazení by job,
+ *   který čekal ve frontě déle, při prvním převzetí rovnou ukončila, aniž by se karanténa zkusila. Pokus spotřebuje
+ *   i pád workeru; výjimky (databáze) drží `#[MaxExceptions]` a backoff fronty. Karanténa sama nevyhazuje, výpadek
+ *   modelu je nepřečtená zpráva.
+ * - Model se zavolá znovu, když pokus spadl po odpovědi modelu a před zápisem výsledku: pád workeru i výjimka
+ *   databáze v {@see SettleQuarantine}; nejvýš tolikrát, kolik pokusů job má. Zprávu, která už nečeká, další pokus nečte.
  * - Po vyčerpání pokusů ({@see failed()}) se zpráva uloží jako nepřečtená, ať tah nečeká navždy (ochrana #105).
+ *   Když se to nepovede (nebo `failed()` vůbec neproběhne), uloží ji tak po {@see self::DEADLINE_MINUTES} minutách
+ *   dočištění {@see StaleQuarantineCommand}. Pozdní výsledek jobu pak nic nepřepíše ({@see SettleQuarantine}).
  */
-#[MaxExceptions(3)]
+#[MaxExceptions(self::TRIES)]
 final class ScreenInboundMessage implements ShouldQueue
 {
     use Queueable;
 
-    /** Jak dlouho od odeslání smí job čekat a opakovat se (moje rozhodnutí, jako lhůta jobu tahu). */
-    public const int RETRY_MINUTES = 10;
+    /** Pokusy jobu; jejich nejdelší trvání se musí vejít do {@see self::DEADLINE_MINUTES} (hlídá test). */
+    public const int TRIES = 3;
+
+    /**
+     * Jak dlouho od příjmu smí zpráva čekat na karanténu (moje rozhodnutí, implementace): pak ji dočištění uloží jako
+     * nepřečtenou a tah na ni začne. Jediná lhůta karantény; pokusy jobu se do ní vejdou.
+     */
+    public const int DEADLINE_MINUTES = 15;
 
     public const string QUEUE = 'assistant';
+
+    public int $tries = self::TRIES;
 
     public function __construct(
         public string $companyId,
         public string $messageId,
     ) {
         $this->onQueue(self::QUEUE);
-    }
-
-    public function retryUntil(): DateTimeInterface
-    {
-        return CarbonImmutable::now()->addMinutes(self::RETRY_MINUTES);
     }
 
     public function handle(Inbox $inbox): void
@@ -56,7 +62,7 @@ final class ScreenInboundMessage implements ShouldQueue
         try {
             app(Inbox::class)->giveUpScreening($this->companyId, $this->messageId);
         } catch (Throwable $e) {
-            Log::critical('Zpráva zůstala čekat na karanténu, tah na ni nezačne.', [
+            Log::critical('Zprávu po karanténě nejde uložit jako nepřečtenou; uloží ji až dočištění po lhůtě.', [
                 'company_id' => $this->companyId, 'message_id' => $this->messageId, 'exception' => $e,
             ]);
         }

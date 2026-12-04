@@ -27,6 +27,7 @@ use App\Domain\Rooms\Events\MessageScreened;
 use App\Domain\Rooms\Events\RoomAssigned;
 use App\Domain\Rooms\Events\RoomUnassigned;
 use App\Domain\Rooms\InboundQuarantine\QuarantineTrigger;
+use App\Domain\Rooms\InboundQuarantine\StaleQuarantineCommand;
 use App\Domain\Rooms\Outbound\Consumers\RecordMessageSteps;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchCommand;
 use App\Domain\Rooms\Outbound\Events\MessageHeld;
@@ -165,7 +166,7 @@ final class RoomsServiceProvider extends ServiceProvider
         });
 
         if ($this->app->runningInConsole()) {
-            $this->commands([DispatchCommand::class]);
+            $this->commands([DispatchCommand::class, StaleQuarantineCommand::class]);
         }
     }
 }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Documents;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Documents\Rendering\RenderedPdf;
+use App\Domain\Documents\Rendering\RenderedPdfFile;
 use App\Http\Controllers\Controller;
 use App\Support\Tenancy\UserContext;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -29,6 +30,12 @@ final class DocumentPdfController extends Controller
         // Stejná 404 jako cizí firma (`company`), ať odpověď neprozradí, jestli doklad existuje.
         $pdf = $this->pdf->read(Actor::tradesman(strtolower($company), UserContext::active()), strtolower($document)) ?? throw new NotFoundHttpException;
 
+        return self::stream($pdf);
+    }
+
+    /** Odpověď s uloženým PDF dokladu; stream souboru zavře. Sdílí ji stažení PDF z portálu (#278). */
+    public static function stream(RenderedPdfFile $pdf): StreamedResponse
+    {
         return response()->stream(function () use ($pdf): void {
             try {
                 fpassthru($pdf->stream);

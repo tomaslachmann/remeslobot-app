@@ -194,21 +194,28 @@ final readonly class Files
     }
 
     /**
-     * Obsah čistého souboru pro aktivního člena firmy; volající stream zavře.
+     * Obsah čistého souboru pro aktivního člena firmy, nebo za systém firmy jen soubor jmenovaného předmětu
+     * (`$subjectType`, `$subjectId`; PDF dokladu za odkaz do portálu, #278). Systém bez předmětu nebo se souborem
+     * jiného předmětu nedostane nic, ať systémové čtení nikdy nevydá libovolný soubor firmy; který předmět smí
+     * zákazník vidět, hlídá volající. Člen firmy předmět jmenovat nemusí; když ho jmenuje, platí i pro něj.
+     * Jiný aktér (zákazník přes odkaz, parťák) dostane 404. Volající stream zavře.
      * Model smí obsah zpracovat pouze přes extrakci (#105) nebo jako obrázek portu ({@see self::image()}),
      * nikoli tímto rozhraním.
      *
      * @return resource
      */
-    public function read(Actor $actor, string $fileId): mixed
+    public function read(Actor $actor, string $fileId, ?string $subjectType = null, ?string $subjectId = null): mixed
     {
         $company = $actor->companyId;
-        if ($actor->kind !== ActorKind::Tradesman || $actor->id === null || $company === null || ! Str::isUuid($fileId)) {
+        $member = $actor->kind === ActorKind::Tradesman && $actor->id !== null;
+        $subject = $subjectType !== null && $subjectId !== null && Str::isUuid($subjectId) ? [$subjectType, strtolower($subjectId)] : null;
+        $system = $actor->kind === ActorKind::System && $subject !== null;
+        if ((! $member && ! $system) || $company === null || ! Str::isUuid($fileId)) {
             throw new ModelNotFoundException('Soubor nebo související záznam nebyl nalezen.');
         }
 
-        return CompanyContext::run($company, function () use ($actor, $fileId) {
-            $file = $this->readable($actor->id ?? '', $fileId);
+        return CompanyContext::run($company, function () use ($actor, $member, $fileId, $subject) {
+            $file = $this->readable($member ? $actor->id : null, $fileId, $subject);
             $stream = $this->store->get($file['storage_key']);
             $stat = fstat($stream);
             if ($stat === false || $stat['size'] !== $file['size']) {
@@ -239,18 +246,20 @@ final readonly class Files
     }
 
     /**
-     * Oznámený, čistý a hotový soubor firmy z kontextu pro aktivního člena; jinak 404.
+     * Oznámený, čistý a hotový soubor firmy z kontextu pro aktivního člena `$userId`, nebo za systém (`null`);
+     * se `$subject` (typ a ID předmětu) jen soubor toho předmětu. Jinak 404.
      *
+     * @param  array{0: string, 1: string}|null  $subject
      * @return array{storage_key: string, mime: string, sha256: string, size: int}
      */
-    private function readable(string $userId, string $fileId): array
+    private function readable(?string $userId, string $fileId, ?array $subject = null): array
     {
-        if (Membership::activeFor($userId) === null) {
+        if ($userId !== null && Membership::activeFor($userId) === null) {
             throw new ModelNotFoundException('Soubor nebo související záznam nebyl nalezen.');
         }
         $file = DB::table('files')->join('file_objects', function (JoinClause $join) {
             $join->on('files.object_id', '=', 'file_objects.id')->on('files.company_id', '=', 'file_objects.company_id');
-        })->where('files.id', $fileId)->select('file_objects.scan_status', 'files.announced', 'file_objects.status', 'file_objects.storage_key', 'file_objects.size', 'file_objects.mime', 'file_objects.sha256')->first();
+        })->where('files.id', $fileId)->when($subject !== null, fn ($query) => $query->where('files.subject_type', $subject[0] ?? '')->where('files.subject_id', $subject[1] ?? ''))->select('file_objects.scan_status', 'files.announced', 'file_objects.status', 'file_objects.storage_key', 'file_objects.size', 'file_objects.mime', 'file_objects.sha256')->first();
         if ($file === null || ! $file->announced || $file->scan_status !== ScanStatus::Clean->value || $file->status !== FileObjectStatus::Ready->value
             || ! is_string($file->storage_key) || ! is_string($file->mime) || ! is_string($file->sha256) || ! is_numeric($file->size)) {
             throw new ModelNotFoundException('Soubor nebo související záznam nebyl nalezen.');

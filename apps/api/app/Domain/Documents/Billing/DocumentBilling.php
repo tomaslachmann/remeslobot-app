@@ -143,10 +143,12 @@ final class DocumentBilling
     }
 
     /**
+     * Vystavené doklady zakázek `$jobIds` od nejstaršího (pořadí v řetězu pečetí); sdílí je portál (#278).
+     *
      * @param  list<string>  $jobIds
      * @return list<Document>
      */
-    private static function issuedForJobs(array $jobIds): array
+    public static function issuedForJobs(array $jobIds): array
     {
         return $jobIds === [] ? [] : array_values(Document::query()
             ->whereIn('job_id', $jobIds)->where('state', Document::ISSUED)->orderBy('seal_no')->get()->all());
@@ -200,12 +202,13 @@ final class DocumentBilling
 
     /**
      * Součty alokací dokladů jedním dotazem, sečtené stejnou celočíselnou aritmetikou jako součty dokladu.
-     * Jen alokace platných plateb ({@see ActiveAllocations}).
+     * Jen alokace platných plateb ({@see ActiveAllocations}). Portál z nich pozná uhrazenou fakturu, na kterou nic
+     * nepřišlo, protože ji celou pokryl dobropis (#278).
      *
      * @param  list<string>  $documentIds
      * @return array<string, int> ID dokladu => součet alokací; doklad bez alokace chybí
      */
-    private static function allocated(array $documentIds): array
+    public static function allocated(array $documentIds): array
     {
         $amounts = [];
         foreach (ActiveAllocations::query()->whereIn('a.document_id', $documentIds)->get(['a.document_id', 'a.amount']) as $row) {

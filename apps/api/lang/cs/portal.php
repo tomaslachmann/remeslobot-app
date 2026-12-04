@@ -1,6 +1,6 @@
 <?php
 
-// Texty stránky termínu v portálu (#35), dotazu k nabídce a jejího přijetí (#274). Karta podle stavu termínu, skončený termín podle stavu a důvodu
+// Texty stránky termínu v portálu (#35), dotazu k nabídce a jejího přijetí (#274), vystaveného dokladu (#278). Karta podle stavu termínu, skončený termín podle stavu a důvodu
 // konce (`<stav>_<důvod>`), když pro důvod vlastní text je. `:when` je čas termínu, `:deadline` jeho lhůta.
 // Odmítnutí kroku podle kódu odmítnutí akce: zákazník nikdy nevidí důvod psaný pro parťáka nebo řemeslníka
 // a nedozví se nic o jiných termínech řemeslníka.
@@ -51,6 +51,21 @@ return [
             'label' => 'Napište, na co se chcete zeptat',
             'send' => 'Mám dotaz',
         ],
+    ],
+    'document' => [
+        'number' => 'Číslo :number',
+        'amount' => ':label :amount',
+        'due' => 'Splatnost :date',
+        'state' => [
+            'payable' => 'Zbývá zaplatit :amount.',
+            'overdue' => 'Po splatnosti. Zbývá zaplatit :amount.',
+            'paid' => 'Uhrazeno. Děkujeme.',
+            'settled' => 'Nic nezbývá zaplatit.',
+        ],
+        'qr' => 'QR platba',
+        'account' => 'Účet :account, variabilní symbol :symbol',
+        'pdf' => 'Stáhnout PDF',
+        'pdf_pending' => 'PDF se připravuje. Zkuste to prosím za chvíli.',
     ],
     'rejection' => [
         'default' => 'Tenhle krok se nepodařil. Zkuste to prosím znovu, nebo napište řemeslníkovi.',

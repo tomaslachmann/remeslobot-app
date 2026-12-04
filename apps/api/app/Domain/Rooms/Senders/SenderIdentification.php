@@ -5,8 +5,10 @@ namespace App\Domain\Rooms\Senders;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\People\Actions\ResolveSender;
+use App\Domain\People\Identifiers\Identifier;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
+use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\PersonLookup;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rooms\Channels\Channel;
@@ -41,19 +43,16 @@ final readonly class SenderIdentification
      */
     public function identify(string $companyId, Channel $channel, ?string $address, ?string $recipientUserId): Sender
     {
-        $type = $channel->senderIdentifierType();
-
-        if ($type === null || $address === null) {
-            return Sender::hidden();
-        }
-
-        return CompanyContext::run($companyId, function () use ($type, $address, $channel, $recipientUserId): Sender {
+        return CompanyContext::run($companyId, function () use ($address, $channel, $recipientUserId): Sender {
             try {
-                $identifier = $this->identifierTypes->identify($type, $address);
+                $identifier = $this->identifier($channel, $address);
             } catch (InvalidIdentifier) {
                 // Hodnota je osobní údaj, do logu jde jen kanál a druh.
-                Log::warning('Odesílatel příchozí zprávy má neplatný identifikátor; zpráva půjde do místnosti bez člověka.', ['channel' => $channel->name(), 'type' => $type]);
+                Log::warning('Odesílatel příchozí zprávy má neplatný identifikátor; zpráva půjde do místnosti bez člověka.', ['channel' => $channel->name(), 'type' => $channel->senderIdentifierType()]);
 
+                return Sender::hidden();
+            }
+            if ($identifier === null) {
                 return Sender::hidden();
             }
 
@@ -64,6 +63,28 @@ final readonly class SenderIdentification
             $known = $this->people->find($identifier);
 
             return $known !== null ? Sender::known($known->id) : Sender::new($identifier);
+        });
+    }
+
+    /**
+     * Řádek `person_identifiers`, ze kterého zpráva přišla (#1037): stejná normalizace jako v {@see self::identify()}, čte se
+     * až po {@see self::personId()}, kdy identifikátor nového odesílatele už existuje. `null`, když kanál odesílatele
+     * identifikátorem neoznačuje, adresa chybí, je neplatná, nebo identifikátor ve firmě není.
+     */
+    public function identifierId(string $companyId, Channel $channel, ?string $address): ?string
+    {
+        return CompanyContext::run($companyId, function () use ($channel, $address): ?string {
+            try {
+                $identifier = $this->identifier($channel, $address);
+            } catch (InvalidIdentifier) {
+                return null;
+            }
+            if ($identifier === null) {
+                return null;
+            }
+            $id = PersonIdentifier::query()->where('type', $identifier->type)->where('value_normalized', $identifier->value)->value('id');
+
+            return is_string($id) ? $id : null;
         });
     }
 
@@ -87,5 +108,18 @@ final readonly class SenderIdentification
 
         // Identifikátor je ověřený předem, takže odmítnutí tu je chyba, ne stav zprávy.
         return $result->ok() && is_string($personId) ? $personId : throw new RuntimeException("ResolveSender skončil {$result->outcome->value}: {$result->reason}");
+    }
+
+    /**
+     * Identifikátor odesílatele z adresy od poskytovatele podle druhu kanálu, ve firmě z kontextu (region čísla). `null`,
+     * když kanál odesílatele identifikátorem neoznačuje nebo adresa chybí.
+     *
+     * @throws InvalidIdentifier adresa není platný identifikátor druhu kanálu
+     */
+    private function identifier(Channel $channel, ?string $address): ?Identifier
+    {
+        $type = $channel->senderIdentifierType();
+
+        return $type === null || $address === null ? null : $this->identifierTypes->identify($type, $address);
     }
 }

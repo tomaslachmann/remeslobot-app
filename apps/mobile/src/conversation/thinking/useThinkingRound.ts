@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ConversationEntry } from '@/conversation/conversationSource';
 import { useReduceMotion } from '@/ui/motion/useReduceMotion';
-import { advanced, answerRecorded, answerStarted, nextChangeAt, noThinking, sentenceSeen, thoughtHeard, turnFailed, turnWorking, type ThinkingState } from './thinkingRound';
+import { advanced, answerRecorded, answerRetracted, answerStarted, nextChangeAt, noThinking, sentenceSeen, thoughtHeard, turnFailed, turnWorking, type ThinkingState } from './thinkingRound';
 
 /** Co o přemýšlení říká stream (`streamHandlers`). */
 export type ThinkingEvents = {
@@ -9,6 +9,8 @@ export type ThinkingEvents = {
   readonly working: (turnId: string) => void;
   readonly answer: (turnId: string) => void;
   readonly failed: (turnId: string) => void;
+  /** Jádro odpověď stáhlo, tah pracuje na opravené (#1727). */
+  readonly retracted: (turnId: string) => void;
 };
 
 /**
@@ -58,6 +60,7 @@ export function useThinkingRound(today: readonly ConversationEntry[], settledSeq
       working: (turnId) => setState((current) => turnWorking(current, turnId, Date.now())),
       answer: (turnId) => setState((current) => answerStarted(current, turnId, Date.now())),
       failed: (turnId) => setState((current) => turnFailed(current, turnId)),
+      retracted: (turnId) => setState((current) => answerRetracted(current, turnId, Date.now())),
     }),
     [],
   );

@@ -45,6 +45,7 @@ export function useConversation(userId: string, companyId: string) {
   const [settledSeq, setSettledSeq] = useState<number | null>(null);
   const [streamEnded, setStreamEnded] = useState<ReadonlySet<string>>(new Set());
   const endTurn = useCallback((turnId: string) => setStreamEnded((current) => (current.has(turnId) ? current : new Set(current).add(turnId))), []);
+  const resumeTurn = useCallback((turnId: string) => setStreamEnded((current) => (current.has(turnId) ? new Set([...current].filter((ended) => ended !== turnId)) : current)), []);
   // Po výpadku `done` nedokazuje, že věta je vidět: text z výpadku utekl a rozepsanou větu smazal `onOpen`.
   // Konec platí jen u tahu, o kterém od obnovení spojení víme, že jeho věta neutekla: po volání nástroje
   // slyšíme další odpověď od začátku a po chybě věta nepřijde. Text to nedokazuje, po výpadku může být jen
@@ -86,8 +87,8 @@ export function useConversation(userId: string, companyId: string) {
   const refreshProposals = useCallback(() => void client.invalidateQueries({ queryKey: proposalsKey(userId, companyId) }), [client, companyId, userId]);
 
   const onMessage = useCallback(
-    (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft, turnSeen, turnHeard, endTurn, refreshProposals, thinking: thinkingEvents }),
-    [catchUp, endTurn, refreshProposals, thinkingEvents, today, turnHeard, turnSeen],
+    (message: ConversationStreamMessage) => handleStreamMessage(message, { catchUp, today, setDraft, turnSeen, turnHeard, endTurn, resumeTurn, refreshProposals, thinking: thinkingEvents }),
+    [catchUp, endTurn, refreshProposals, resumeTurn, thinkingEvents, today, turnHeard, turnSeen],
   );
 
   useEffect(

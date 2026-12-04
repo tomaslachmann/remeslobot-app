@@ -12,19 +12,23 @@ use Illuminate\Support\Str;
 /**
  * Komu odchozí zpráva patří: autor příchozí zprávy, na kterou odpovídá (i kontaktní osoba
  * místo zákazníka), bez něj člověk místnosti. Kontakt (číslo, e-mail) si podle něj dohledá
- * modul kanálu. Skryté číslo autora nemá, taková zpráva nemá kam odejít.
+ * modul kanálu; k tomu dostane identifikátor, ze kterého ta příchozí zpráva přišla (#1037).
+ * Skryté číslo autora nemá, taková zpráva nemá kam odejít.
  */
 final class Addressee
 {
     public static function of(RoomMessage $message): OutgoingMessage
     {
+        $recipient = self::recipient($message->company_id, $message->room_id, $message->reply_to_id);
+
         return new OutgoingMessage(
             $message->company_id,
             $message->id,
             $message->room_id,
-            self::person($message->company_id, $message->room_id, $message->reply_to_id),
+            $recipient->personId,
             $message->body,
             self::reference($message->id, $message->attempt),
+            $recipient->senderIdentifierId,
         );
     }
 
@@ -56,16 +60,11 @@ final class Addressee
      */
     public static function recipient(string $companyId, string $roomId, ?string $replyToId): Recipient
     {
-        return new Recipient($companyId, $roomId, self::person($companyId, $roomId, $replyToId));
-    }
+        return CompanyContext::run($companyId, function () use ($companyId, $roomId, $replyToId): Recipient {
+            $input = $replyToId === null ? null : RoomMessage::query()->whereKey($replyToId)->first(['author_person_id', 'sender_identifier_id']);
+            $personId = $input->author_person_id ?? Room::query()->whereKey($roomId)->value('person_id');
 
-    /** Autor vstupu `$replyToId`, bez něj člověk místnosti. */
-    private static function person(string $companyId, string $roomId, ?string $replyToId): ?string
-    {
-        $personId = CompanyContext::run($companyId, fn () => ($replyToId === null ? null
-            : RoomMessage::query()->whereKey($replyToId)->value('author_person_id'))
-            ?? Room::query()->whereKey($roomId)->value('person_id'));
-
-        return is_string($personId) ? $personId : null;
+            return new Recipient($companyId, $roomId, is_string($personId) ? $personId : null, $input?->sender_identifier_id);
+        });
     }
 }

@@ -133,6 +133,18 @@ export function answerStarted(state: ThinkingState, turnId: string | null, now: 
   return { ...state, round: { ...round, heardAt: now, answerAt: round.answerAt ?? now } };
 }
 
+/**
+ * Jádro odpověď stáhlo (#1727): tah běží dál a opravená odpověď teprve přijde. Kolo tahu, které ještě
+ * doběhá, na ni čeká znovu. Skončené kolo se vrátí jako koule, ukáže se po 0,4 s jako po větě, a sbalený
+ * řádek tahu mezitím ustoupí. Kolo jiného tahu se nemění.
+ */
+export function answerRetracted(state: ThinkingState, turnId: string, now: number): ThinkingState {
+  const { round } = state;
+  if (round !== null) return concerns(round, turnId) ? { ...state, round: { ...round, turnId, heardAt: now, answerAt: null } } : state;
+
+  return { ...state, round: { ...roundFrom(0, now, now + pace.appearAfter), turnId } };
+}
+
 /** Odpověď přišla jako záznam (po výpadku ji stream nepošle). Odpověď na starší větu kolo nové věty nekončí. */
 export function answerRecorded(state: ThinkingState, turnId: string | null, seq: number, now: number): ThinkingState {
   return state.round?.turnId === null && seq < state.round.sentenceSeq ? state : answerStarted(state, turnId, now);

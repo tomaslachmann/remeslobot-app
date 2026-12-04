@@ -10,8 +10,11 @@ import type { ThinkingEvents } from '@/conversation/thinking/useThinkingRound';
  */
 export type Draft = { readonly turnId: string; readonly text: string; readonly afterSeq: number; readonly closed: boolean };
 
-export const answered = (draft: Draft, entries: readonly ConversationEntry[]) =>
-  entries.some((entry) => entry.author === 'assistant' && entry.turn_id === draft.turnId && entry.text !== null && entry.seq > draft.afterSeq);
+/** Má tah uloženou odpověď (novější než `afterSeq`)? */
+const recorded = (turnId: string, entries: readonly ConversationEntry[], afterSeq = -1) =>
+  entries.some((entry) => entry.author === 'assistant' && entry.turn_id === turnId && entry.text !== null && entry.seq > afterSeq);
+
+export const answered = (draft: Draft, entries: readonly ConversationEntry[]) => recorded(draft.turnId, entries, draft.afterSeq);
 
 export const closeDraft = (draft: Draft | null): Draft | null => (draft === null ? null : { ...draft, closed: true });
 
@@ -35,6 +38,8 @@ export type StreamContext = {
   turnHeard: (turnId: string) => void;
   /** Tah skončil: karta bez věty už na nic nečeká. */
   endTurn: (turnId: string) => void;
+  /** Konec tahu neplatí: jádro odpověď stáhlo a karta tahu čeká na opravenou větu (#1727). */
+  resumeTurn: (turnId: string) => void;
   /** Vznikl návrh: událost data nenese, přijdou z výpisu návrhů. */
   refreshProposals: () => void;
   /** Přemýšlení nad odpovědí (#705). */
@@ -62,6 +67,16 @@ const turnHandlers: Handlers<ConversationTurnEvent, StreamContext & { turnId: st
       endTurn(turnId);
       thinking.answer(turnId);
     }
+  },
+  // Jádro odpověď vrátilo modelu (výtka za písmo, nález v částkách, #1727): text, který z ní odtekl, zmizí,
+  // i když ho už uzavřel konec volání. Opravená odpověď přijde dalším `text_delta` a založí nový koncept.
+  // Tah tím běží dál: `done` ho ukončil předčasně, karta tahu i Bára čekají na opravenou odpověď. Tah s
+  // uloženou odpovědí už neběží, platí záznam.
+  text_retracted: (_, { turnId, today, setDraft, resumeTurn, thinking }) => {
+    setDraft((current) => (current?.turnId === turnId ? null : current));
+    if (recorded(turnId, today())) return;
+    resumeTurn(turnId);
+    thinking.retracted(turnId);
   },
   error: (_, { turnId, setDraft, turnHeard, endTurn, thinking }) => {
     setDraft(() => null);

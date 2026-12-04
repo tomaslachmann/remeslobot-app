@@ -11,6 +11,7 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\ExistingSubject;
 use App\Domain\Assistant\Subjects\HistoryEnvelope;
 use App\Domain\Assistant\Subjects\PendingQuestions;
+use App\Domain\Assistant\Subjects\PreparesModelTurn;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
@@ -22,11 +23,13 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Quarantine\Extraction;
 use App\Domain\Rooms\CustomerTurnWindow;
+use App\Domain\Rooms\Inbox;
 use App\Domain\Rooms\ReturnedAssignment;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 
 /**
@@ -35,7 +38,7 @@ use Illuminate\Support\Str;
  * nejvýš {@see self::INPUT_LIMIT} nejstarších nezodpovězených; zbytek vezme další tah, žádná
  * se nepřeskočí; přesunuté zprávy jsou jen historií cíle. Zpráva, kterou karanténa ještě nepřečetla, vstupem není.
  */
-final readonly class RoomTurnSubject implements ExistingSubject, TurnSubject
+final readonly class RoomTurnSubject implements ExistingSubject, PreparesModelTurn, TurnSubject
 {
     public const string NAME = 'room';
 
@@ -55,6 +58,7 @@ final readonly class RoomTurnSubject implements ExistingSubject, TurnSubject
         private MemoryBriefs $briefs,
         private OpenJobBriefs $jobs,
         private UnheardConfirmations $confirmations,
+        private Inbox $inbox,
     ) {}
 
     public function name(): string
@@ -105,6 +109,28 @@ final readonly class RoomTurnSubject implements ExistingSubject, TurnSubject
         }
 
         return $messages;
+    }
+
+    /**
+     * Zprávy, které karanténa nečetla kvůli úspornému režimu ({@see Extraction::SKIPPED}), dočte před prvním voláním
+     * modelu v tahu (#1758 část B, rozhodnutí orchestrátora 4. 12. 2026): jen ty, které tah může vidět, tedy v posledních
+     * zprávách místnosti do velikosti dávky vstupů a okna historie. V úsporném režimu je {@see Inbox::screen()} nechá být
+     * a zapíše výsledek nejvýš jednou; zprávu, u které karanténa selhala, nečte.
+     */
+    public function beforeModel(AssistantTurn $turn): void
+    {
+        // Zmizelou místnost nechá na smyčce (skončí `inputs_gone` bez volání modelu).
+        $skipped = CompanyContext::run($turn->companyId, fn (): array => ($room = RoomRedirect::find($turn->subjectId)) === null ? [] : RoomMessage::query()
+            ->where('room_id', $room->id)
+            ->orderByDesc('created_at')->orderByDesc('id')
+            ->limit(self::INPUT_LIMIT + self::HISTORY_LIMIT)
+            ->get(['id', 'quarantine'])
+            ->filter(fn (RoomMessage $message): bool => Extraction::skipped($message->quarantine))
+            ->reverse()->map(fn (RoomMessage $message): string => $message->id)->values()->all());
+
+        foreach ($skipped as $messageId) {
+            $this->inbox->screen($turn->companyId, $messageId);
+        }
     }
 
     public function describe(AssistantTurn $turn, TurnInputs $inputs): string

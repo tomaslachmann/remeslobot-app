@@ -9,10 +9,11 @@ import { RoomWash } from '@/ui/headers/room/RoomWash';
 import { ScreenKeyboardAvoidingView } from '@/ui/screen/ScreenKeyboardAvoidingView';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing } from '@/ui/theme';
+import { openMap } from '@/places/map/openMap';
 import { RoomComposer } from './composer/RoomComposer';
 import type { ComposerState } from './composer/useRoomComposer';
 import { jobOfOption, jobOptions, optionOfJob } from './header/jobFilter';
-import { roomContext, roomPerson } from './header/roomPerson';
+import { roomContext, roomPerson, roomSite } from './header/roomPerson';
 import type { RoomHistoryState } from './history/useRoomHistory';
 import { RoomMessages } from './messages/RoomMessages';
 import { roomTexts } from './roomTexts';
@@ -40,6 +41,7 @@ type Props = {
 export function RoomView({ state, composer, now, onBack, onNarrow, onOlder, onRetry }: Props) {
   const { room, jobId, messages, loading, failure } = state;
   const back = { label: roomTexts.back, title: roomTexts.assistantName, onPress: onBack };
+  const site = room ? roomSite(room, jobId) : null;
 
   return (
     <View style={styles.screen}>
@@ -55,6 +57,11 @@ export function RoomView({ state, composer, now, onBack, onNarrow, onOlder, onRe
         {room && room.jobs.length > 0 ? (
           <View style={styles.filter}>
             <FilterPills label={roomTexts.filter} options={jobOptions(room)} value={optionOfJob(jobId)} onChange={(value) => onNarrow(jobOfOption(value))} />
+          </View>
+        ) : null}
+        {site ? (
+          <View style={styles.site}>
+            <Button label={site.label} variant="secondary" size="M" icon="navigate" onPress={() => openMap(site.address)} />
           </View>
         ) : null}
         {failure ? (
@@ -85,6 +92,7 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   bare: { alignItems: 'flex-start', paddingTop: spacing.xxs, paddingBottom: spacing.s, paddingHorizontal: spacing.l },
   filter: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },
+  site: { paddingHorizontal: spacing.l, paddingBottom: spacing.s, alignItems: 'flex-start' },
   failure: { paddingHorizontal: spacing.l, paddingBottom: spacing.s, gap: spacing.s, alignItems: 'flex-start' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   empty: { flex: 1, justifyContent: 'flex-end', padding: spacing.l },

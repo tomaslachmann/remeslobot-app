@@ -10,6 +10,7 @@ import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
 import type { IconName } from '@/ui/icon/icons';
 import { conversationTexts } from '@/conversation/conversationTexts';
+import { openMap } from '@/places/map/openMap';
 import { roomTexts } from '@/room/roomTexts';
 import type { ReaderGender } from '@/session/useReaderGender';
 import { withEnquiry } from './enquiry/enquiryFace';
@@ -77,13 +78,11 @@ function UnverifiedContacts({ contacts }: { readonly contacts: NonNullable<NonNu
 /**
  * Kam by se jelo (#867): u návrhu s termínem místo zakázky toho termínu, jinak místa poptávek zákazníka;
  * každé se zakázkou, neověřenou adresu řemeslník pozná. Které zakázky to jsou, vybírá server (`job_sites`).
- * TODO(#886): ťuknutí na adresu otevře mapu; zatím je adresa jen text.
+ * Ťuknutí na adresu otevře mapu (#886).
  */
 function JobSites({ jobs }: { readonly jobs: NonNullable<OpenProposal['job_sites']> }) {
   return jobs.map(({ id, title, site }) => (
-    <Text key={id} style={styles.note}>
-      {proposalTexts.jobSite(title, roomTexts.site(site))}
-    </Text>
+    <Button key={id} variant="secondary" size="M" icon="navigate" label={proposalTexts.jobSite(title, roomTexts.site(site))} onPress={() => openMap(site.address)} />
   ));
 }
 

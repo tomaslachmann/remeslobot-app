@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { resetNativeSystem } from '@/testSupport/nativeMock';
+import { Linking } from 'react-native';
+import { resetNativeSystem, setPlatform } from '@/testSupport/nativeMock';
 import { buttonNamed, byLabel, labelledOf, renderNative, rerenderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { withEnquiry } from '@/conversation/proposals/enquiry/enquiryFace';
 import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
@@ -76,6 +77,22 @@ it('čtečka přečte zákazníka s kontaktem jako jeden řádek a adresu jako d
 
   expect(byLabel(shown, 'Novák, +420 777 123 456')).toBeDefined();
   expect(byLabel(shown, ADDRESS)).toBeDefined();
+});
+
+it('ťuknutí na adresu otevře mapu telefonu s adresou poptávky (#886)', async () => {
+  const openURL = vi.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  setPlatform('android');
+  const shown = await renderNative(card(enquiryCard(full)));
+
+  await tap(buttonNamed(shown, ADDRESS));
+
+  expect(openURL).toHaveBeenCalledExactlyOnceWith('https://www.google.com/maps/search/?api=1&query=Dlouh%C3%A1%2012%2C%20Kol%C3%ADn');
+});
+
+it('bez adresy řádek mapu neotevře: není to tlačítko', async () => {
+  const shown = await renderNative(card(enquiryCard({ ...full, site: null })));
+
+  expect(byLabel(shown, NO_SITE)?.props.accessibilityRole).toBeUndefined();
 });
 
 it('ťuknutí na „Dobře.“ vezme kartu poptávky na vědomí', async () => {

@@ -200,14 +200,14 @@ final readonly class RoomTimeline
     }
 
     /**
-     * Došla už zákazníkovi do místnosti tímto kanálem nějaká zpráva parťáka? Rozhoduje se jen
-     * podle zpráv, o kterých víme, že odešly ({@see OutboundStatus::reached()}): první zpráva
-     * parťáka v kanálu musí říct, že je AI (ADR 0033), a zpráva, která se ještě může vrátit
-     * nebo selhat, to za další zprávy neřekne.
+     * Odešla už zákazníkovi do místnosti tímto kanálem nějaká zpráva parťáka ({@see OutboundStatus::reached()},
+     * nebo `failed` z doručenky: poskytovatel ji přijal, má jeho ID; „Jen po odeslání“, zakladatel 15. 11. 2026, #1034)?
+     * První zpráva parťáka v kanálu musí říct, že je AI (ADR 0033); zpráva, která se ještě může vrátit
+     * nebo selhala už při odeslání, to za další zprávy neřekne.
      */
     public function assistantReached(string $roomId, string $channel): bool
     {
-        return $this->assistantOutbound($roomId, $channel)->whereIn('status', self::values(OutboundStatus::reached()))->exists();
+        return $this->assistantOutbound($roomId, $channel)->where(fn (Builder $q) => $q->whereIn('status', self::values(OutboundStatus::reached()))->orWhere(fn (Builder $f) => $f->where('status', OutboundStatus::Failed->value)->whereNotNull('provider_message_id')))->exists();
     }
 
     /**

@@ -1,6 +1,10 @@
 <?php
 
+use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
@@ -15,6 +19,7 @@ use Tests\Support\ApiContract;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
+use Tests\Support\Proposals;
 use Tests\Support\Sms\VonageWebhooks;
 
 /*
@@ -38,12 +43,16 @@ beforeEach(function () {
 });
 afterEach(fn () => Outbound::resetClock());
 
-/** Port SMS, který vrátí `$result`, a před tím zavolá `$during` (souběh doručenky s odesláním). */
-function receiptSender(SmsResult $result, ?Closure $during = null): void
+/**
+ * Port SMS, který vrátí `$result` (test ho smí změnit), a před tím zavolá `$during` (souběh doručenky s odesláním).
+ *
+ * @return object{result: SmsResult}
+ */
+function receiptSender(SmsResult $result, ?Closure $during = null): object
 {
-    app()->instance(SmsSender::class, new class($result, $during) implements SmsSender
+    $sender = new class($result, $during) implements SmsSender
     {
-        public function __construct(private SmsResult $result, private ?Closure $during) {}
+        public function __construct(public SmsResult $result, private ?Closure $during) {}
 
         public function send(SmsMessage $message): SmsResult
         {
@@ -58,7 +67,33 @@ function receiptSender(SmsResult $result, ?Closure $during = null): void
         {
             return true;
         }
-    });
+    };
+    app()->instance(SmsSender::class, $sender);
+
+    return $sender;
+}
+
+/** Zpráva `unknown` po timeoutu, ke které po třech dohledáních vznikla karta „Poslat znovu?“. */
+function receiptAsked(Company $company): RoomMessage
+{
+    receiptSender(SmsResult::unknown());
+    $message = receiptDispatched($company);
+    foreach (range(1, Dispatcher::LOOKUPS) as $minute) {
+        Outbound::dispatch(sprintf('2026-12-04 10:%02d', $minute + 1));
+    }
+    expect(Outbound::proposals($company))->toHaveCount(1)
+        ->and(Outbound::proposals($company)[0]->status)->toBe(ProposalStatus::Pending);
+
+    return $message;
+}
+
+/** Odpověď parťáka zákazníkovi `$customer` SMS, odeslaná během plánovače v `$local`. */
+function receiptReply(Company $company, array $customer, string $local): RoomMessage
+{
+    $message = Outbound::queued($company, Outbound::send($company, $customer['room'], new HandoffTemplate, InitiatedBy::Reply, $customer['input']));
+    Outbound::dispatch($local);
+
+    return Outbound::message($company, $message->id);
 }
 
 /** Zpráva parťáka zákazníkovi SMS, odeslaná jedním během plánovače. */
@@ -187,7 +222,7 @@ it('doručenka, která předběhne výsledek odeslání, vrátí 503 a Vonage ji
     expect(Outbound::message($this->company, $message->id)->status)->toBe(OutboundStatus::Delivered);
 });
 
-it('doručenka k neznámé referenci, staršímu pokusu nebo SMS bez reference vrátí 2xx, nic nezmění a log je bez čísel', function (Closure $reference) {
+it('doručenka k neznámé referenci, pokusu, který zpráva nemá, nebo SMS bez reference vrátí 2xx, nic nezmění a log je bez čísel', function (Closure $reference) {
     $message = receiptDispatched($this->company);
     $writes = receiptWrites($this->company);
 
@@ -199,6 +234,104 @@ it('doručenka k neznámé referenci, staršímu pokusu nebo SMS bez reference v
 })->with([
     'cizí zpráva' => [fn (RoomMessage $m) => Str::uuid().':1'],
     'poškozená reference' => [fn (RoomMessage $m) => 'room-message:1'],
-    'jiný pokus' => [fn (RoomMessage $m) => "{$m->id}:2"],
+    'pokus, který ještě nebyl' => [fn (RoomMessage $m) => "{$m->id}:2"],
     'bez reference (kód k přihlášení)' => [fn (RoomMessage $m) => null],
 ]);
+
+it('opožděná doručenka staršího pokusu nic nezmění: zpráva po „Poslat znovu“ na pokusu 2, doručenka nese :1', function () {
+    $message = receiptAsked($this->company);
+    $sender = receiptSender(SmsResult::unknown());
+    $asked = Outbound::proposals($this->company)[0];
+    Proposals::answer($this->company, Proposals::tradesman($this->company), $asked->id, ['decision' => 'approve']);
+    expect(CompanyActions::run($this->company, new RequeueMessage($message->id, $asked->id))->ok())->toBeTrue();
+    $sender->result = SmsResult::accepted('vonage', (string) Str::uuid());
+    Outbound::dispatch('2026-12-04 10:30');
+    $resent = Outbound::message($this->company, $message->id);
+    $writes = receiptWrites($this->company);
+
+    receiptPost($this, 'rejected', "{$message->id}:1")->assertNoContent();
+
+    expect($resent)->attempt->toBe(2)->status->toBe(OutboundStatus::Sent)
+        ->and(Outbound::message($this->company, $message->id))->status->toBe(OutboundStatus::Sent)->status_reason->toBeNull()
+        ->and(receiptWrites($this->company)['domain_events'])->toBe($writes['domain_events']);
+});
+
+it('rejected a pak undeliverable k témuž pokusu: 204, stav a důvod z první doručenky zůstanou', function () {
+    $message = receiptDispatched($this->company);
+
+    receiptPost($this, 'rejected', "{$message->id}:1", $message->provider_message_id)->assertNoContent();
+    receiptPost($this, 'undeliverable', "{$message->id}:1", $message->provider_message_id)->assertNoContent();
+
+    expect(Outbound::message($this->company, $message->id))->status->toBe(OutboundStatus::Failed)->status_reason->toBe('provider_rejected');
+});
+
+it('delivered po failed nic nezmění', function () {
+    $message = receiptDispatched($this->company);
+    receiptPost($this, 'rejected', "{$message->id}:1", $message->provider_message_id)->assertNoContent();
+    $writes = receiptWrites($this->company);
+
+    receiptPost($this, 'delivered', "{$message->id}:1", $message->provider_message_id)->assertNoContent();
+
+    expect(Outbound::message($this->company, $message->id)->status)->toBe(OutboundStatus::Failed)
+        ->and(receiptWrites($this->company)['domain_events'])->toBe($writes['domain_events']);
+});
+
+it('zpráva unknown po timeoutu s doručenkou rejected je selhalo s kódem důvodu', function () {
+    receiptSender(SmsResult::unknown());
+    $message = receiptDispatched($this->company);
+
+    receiptPost($this, 'rejected', "{$message->id}:1")->assertNoContent();
+
+    expect(Outbound::message($this->company, $message->id))->status->toBe(OutboundStatus::Failed)->status_reason->toBe('provider_rejected');
+});
+
+it('doručenka z čísla firmy B s referencí zprávy firmy A vrátí 204 a nic nezmění', function () {
+    $message = receiptDispatched($this->company);
+    $other = Companies::create('Novák elektro');
+    config(['vonage.assistant_number' => ['number' => '+'.RECEIPT_ASSISTANT_NUMBER, 'company_id' => $other->id]]);
+    $writes = [receiptWrites($this->company), receiptWrites($other)];
+
+    receiptPost($this, 'delivered', "{$message->id}:1", $message->provider_message_id)->assertNoContent();
+
+    expect(Outbound::message($this->company, $message->id)->status)->toBe(OutboundStatus::Sent)
+        ->and([receiptWrites($this->company)['domain_events'], receiptWrites($other)['domain_events']])->toBe([$writes[0]['domain_events'], $writes[1]['domain_events']]);
+});
+
+it('doručenka k zprávě s kartou „Poslat znovu?“ kartu stáhne', function (string $status, OutboundStatus $expected) {
+    $message = receiptAsked($this->company);
+
+    receiptPost($this, $status, "{$message->id}:1")->assertNoContent();
+
+    expect(Outbound::message($this->company, $message->id)->status)->toBe($expected)
+        ->and(Outbound::proposals($this->company))->toHaveCount(1)
+        ->and(Outbound::proposals($this->company)[0]->status)->toBe(ProposalStatus::Withdrawn);
+})->with([
+    'delivered' => ['delivered', OutboundStatus::Delivered],
+    'rejected' => ['rejected', OutboundStatus::Failed],
+]);
+
+it('po doručence rejected k odeslané zprávě nenese další zpráva parťáka oznámení AI znovu („Jen po odeslání“)', function () {
+    Outbound::at('2026-12-04 10:00');
+    $customer = Outbound::customer($this->company, 'sms');
+    $first = receiptReply($this->company, $customer, '2026-12-04 10:02');
+
+    receiptPost($this, 'rejected', "{$first->id}:1", $first->provider_message_id)->assertNoContent();
+    $second = receiptReply($this->company, $customer, '2026-12-04 10:04');
+
+    expect($first)->status->toBe(OutboundStatus::Sent)->ai_disclosure->toBeTrue()
+        ->and(Outbound::message($this->company, $first->id)->status)->toBe(OutboundStatus::Failed)
+        ->and($second)->status->toBe(OutboundStatus::Sent)->ai_disclosure->toBeFalse();
+});
+
+it('zpráva, která selhala už při odeslání (bez ID poskytovatele), oznámení AI dál dluží', function () {
+    $sender = receiptSender(SmsResult::rejected('provider_invalid_message'));
+    Outbound::at('2026-12-04 10:00');
+    $customer = Outbound::customer($this->company, 'sms');
+    $first = receiptReply($this->company, $customer, '2026-12-04 10:02');
+
+    $sender->result = SmsResult::accepted('vonage', (string) Str::uuid());
+    $second = receiptReply($this->company, $customer, '2026-12-04 10:04');
+
+    expect($first)->status->toBe(OutboundStatus::Failed)->provider_message_id->toBeNull()
+        ->and($second)->status->toBe(OutboundStatus::Sent)->ai_disclosure->toBeTrue();
+});

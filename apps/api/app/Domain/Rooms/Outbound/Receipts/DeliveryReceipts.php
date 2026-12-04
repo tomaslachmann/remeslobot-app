@@ -4,10 +4,15 @@ namespace App\Domain\Rooms\Outbound\Receipts;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Proposals\Actions\WithdrawProposal;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\RecordDispatch;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestions;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
@@ -21,7 +26,9 @@ use Illuminate\Support\Facades\Log;
  *
  * Zpráva, o které se neví, jestli odešla (`unknown`), a kterou doručenka hlásí jako doručenou, projde
  * přes `sent`: §9.4 nedovolí `unknown → delivered`. Tím je výsledek známý a dispečer už řemeslníka
- * nezeptá „Poslat znovu?“ (dohledává jen `unknown`).
+ * nezeptá „Poslat znovu?“ (dohledává jen `unknown`). Kartu „Poslat znovu?“, kterou už k pokusu založil,
+ * parťák stáhne stejně jako jiné návrhy, kterých se realita změnila ({@see WithdrawProposal}): po doručence
+ * by schválení skončilo jen `not_resendable`.
  *
  * Společné pro kanály: adaptér poskytovatele (SMS Vonage, e-mail #244) jen převede svůj stav.
  * Nedoručená zpráva (`failed`) zůstane v historii místnosti se stavem. TODO(#244): oznámení řemeslníkovi
@@ -35,7 +42,7 @@ final readonly class DeliveryReceipts
      */
     private const array BEFORE_RESULT = [OutboundStatus::Queued, OutboundStatus::Dispatching];
 
-    public function __construct(private Actions $actions) {}
+    public function __construct(private Actions $actions, private WithdrawalQuestions $questions) {}
 
     /**
      * Zapíše doručenku ke zprávě firmy `$companyId`. `false` jen tehdy, když pokus ještě nemá výsledek
@@ -62,11 +69,14 @@ final readonly class DeliveryReceipts
 
             return false;
         }
+        $applied = false;
         foreach (self::path($message->status, $receipt->status) as $status) {
+            $reason = $status === OutboundStatus::Failed ? $receipt->reason : null;
+            // Klíč nese i důvod: `rejected` a `undeliverable` jsou týž stav s jiným vstupem akce.
             $result = $this->actions->run(
                 Actor::system($companyId),
-                new RecordDispatch($message->id, $number, $status, $receipt->provider, $receipt->providerMessageId, $status === OutboundStatus::Failed ? $receipt->reason : null),
-                "outbound:{$message->id}:{$number}:receipt:{$status->value}",
+                new RecordDispatch($message->id, $number, $status, $receipt->provider, $receipt->providerMessageId, $reason),
+                "outbound:{$message->id}:{$number}:receipt:{$status->value}".($reason === null ? '' : ":{$reason}"),
             );
             if (! $result->ok()) {
                 Log::warning('Doručenka se nezapsala.', [...$trace, 'message_id' => $message->id, 'reason' => $result->reason]);
@@ -74,9 +84,35 @@ final readonly class DeliveryReceipts
             if (($result->data['applied'] ?? false) !== true) {
                 break;
             }
+            $applied = true;
+        }
+        if ($applied && $message->status === OutboundStatus::Unknown) {
+            $this->withdrawResendQuestion($companyId, $message, $number);
         }
 
         return true;
+    }
+
+    /**
+     * Stáhne otevřené karty otázek ke zprávě (u `unknown` je to „Poslat znovu?“) z pokusu `$attempt`, o kterém
+     * už doručenka řekla, jak dopadl. Karty najde podle klíče z modulu otázky, jako vrácení přiřazení.
+     */
+    private function withdrawResendQuestion(string $companyId, RoomMessage $message, int $attempt): void
+    {
+        foreach ($this->questions->all() as $question) {
+            $prefix = $question->keyPrefix($message->id)."{$attempt}:";
+            $cards = CompanyContext::run($companyId, fn () => Proposal::query()
+                ->where('subject_type', RoomSubject::NAME)->where('subject_id', $message->room_id)
+                ->where('status', ProposalStatus::Pending->value)
+                ->where('idempotency_key', 'like', "{$prefix}%")
+                ->get()->all());
+            foreach ($cards as $card) {
+                $result = $this->actions->run(Actor::assistant($companyId), new WithdrawProposal($card->id), "outbound:{$message->id}:{$attempt}:receipt:withdraw:{$card->id}");
+                if (! $result->ok()) {
+                    Log::warning('Kartu „Poslat znovu?“ po doručence nešlo stáhnout.', ['proposal_id' => $card->id, 'reason' => $result->reason]);
+                }
+            }
+        }
     }
 
     /**

@@ -3,6 +3,8 @@
 namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\Tools\AgreedTime\Cancel\CancelAgreedTimeTool;
+use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
 use App\Domain\Assistant\Tools\AlternativeSlots\AlternativeSlotsTool;
 use App\Domain\Assistant\Tools\AnswerAppointmentCard\AnswerAppointmentCardTool;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
@@ -132,6 +134,8 @@ final class TurnToolsServiceProvider extends ServiceProvider
             SuggestOtherTimeTool::class,
             ConfirmOfferedTimeTool::class,
             WithdrawHeldTimeTool::class,
+            CancelAgreedTimeTool::class,
+            MoveAgreedTimeTool::class,
             RefuseContactTool::class,
             DayScheduleTool::class,
             WeekScheduleTool::class,

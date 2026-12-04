@@ -39,6 +39,7 @@ use App\Domain\Assistant\Fallbacks\TurnFallbacks;
 use App\Domain\Assistant\Fallbacks\UnfinishedReply\UnfinishedReplyFallback;
 use App\Domain\Assistant\Fallbacks\UnrecoverableRecord\UnrecoverableRecordFallback;
 use App\Domain\Assistant\FollowUp\LeftWaiting\CustomerLeftWaiting;
+use App\Domain\Assistant\FollowUp\LeftWaiting\OriginalStands\OriginalStandsTemplate;
 use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
 use App\Domain\Assistant\Gate\Charset\CharsetStep;
 use App\Domain\Assistant\Gate\Claims\ClaimsStep;
@@ -229,7 +230,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([SmsInstructions::class], self::CUSTOMER_CHANNEL_INSTRUCTIONS);
 
         // Šablony zpráv tahu jsou moduly registru odchozích zpráv (#215).
-        $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class, PrincipalWillReplyTemplate::class, ReceiptConfirmationTemplate::class], RoomsServiceProvider::TEMPLATES);
+        $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class, PrincipalWillReplyTemplate::class, OriginalStandsTemplate::class, ReceiptConfirmationTemplate::class], RoomsServiceProvider::TEMPLATES);
         $this->app->tag([SilentModeQuestion::class], RoomsServiceProvider::QUESTIONS);
         $this->app->bind(OpenJobDocuments::class, UnpaidJobDocuments::class);
 

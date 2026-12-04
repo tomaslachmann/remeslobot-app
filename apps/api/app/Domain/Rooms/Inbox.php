@@ -52,7 +52,7 @@ use LogicException;
  * a bez posouzení injekce, tedy se stejnou ochranou jako při výpadku karantény (zakladatel 15. 11. 2026, #105:
  * „S textem a varováním“; orchestrátor 17. 11. 2026, review #1144 S1). `InboxReducedModeLaterTurnsTest` hlídá
  * navazující tah (historie místnosti) a tah po návratu (vstup tahu); tah řemeslníka a porada testem hlídané nejsou.
- * TODO(#241): zprávu uloženou v úsporném režimu má karanténa přečíst před prvním tahem, který model volá.
+ * TODO(#1758): zprávu uloženou v úsporném režimu má karanténa přečíst před prvním tahem, který model volá.
  */
 final readonly class Inbox
 {
@@ -116,7 +116,7 @@ final readonly class Inbox
      * Co z přijímané zprávy vzala karanténa; `null`, když kanál karanténu nemá, nepřečtená v úsporném režimu.
      * Volání modelu je mimo transakci za firmu.
      *
-     * TODO(#241): karanténa je v požadavku příjmu. Webhook SMS a mailu má příjem potvrdit hned a karanténa
+     * TODO(#1758): karanténa je v požadavku příjmu. Webhook SMS a mailu má příjem potvrdit hned a karanténa
      * má běžet až v jobu před tahem (zpráva uložená jako čekající na karanténu), jinak model může přetáhnout
      * timeout poskytovatele. Karanténa navíc stojí před stropem tahů na zákazníka.
      *

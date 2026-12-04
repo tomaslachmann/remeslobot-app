@@ -4,7 +4,9 @@ namespace App\Domain\Rooms\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Risk\Free\Free;
+use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Events\MessageReceived;
@@ -29,6 +31,8 @@ use App\Support\Database\TransactionLock;
  *   člověka: podle `conversationKey` do místnosti téhož rozhovoru, bez něj do vlastní.
  * - `quarantine` je, co ze zprávy kanálu s karanténou vzala karanténa (`Extraction::toArray()`);
  *   opakované doručení ho nemění.
+ * - `senderIdentifierId` je identifikátor autora, ze kterého zpráva přišla (číslo SMS, volající); na něj jde odpověď SMS
+ *   (#1037). Doplní ho {@see Inbox} u kanálu, který odesílatele pozná identifikátorem.
  * - Autor a člověk místnosti sloučený do jiného (#1112) vedou na výsledného, i s ID od adaptéru (relace výlohy)
  *   nebo z `ResolveSender` před sloučením: zpráva zákazníka se neodmítne a neztratí (rozhodnutí koordinátora
  *   21. 11. 2026, #1113). Lidé se zamknou `FOR SHARE` před místností, ve stejném pořadí jako sloučení.
@@ -50,6 +54,7 @@ final readonly class ReceiveMessage implements Action, Free
         public ?string $conversationKey = null,
         public AuthorKind $authorKind = AuthorKind::Customer,
         public ?array $quarantine = null,
+        public ?string $senderIdentifierId = null,
     ) {}
 
     /**
@@ -95,10 +100,26 @@ final readonly class ReceiveMessage implements Action, Free
             'provider' => $this->provider,
             'provider_message_id' => $this->providerMessageId,
             'quarantine' => $this->quarantine,
+            'sender_identifier_id' => $this->senderIdentifier($author),
         ]);
         $context->record(MessageReceived::class, $message->id, ['room_id' => $room->id, 'channel' => $channel]);
 
         return ['message_id' => $message->id, 'room_id' => $room->id, 'author_person_id' => $author, 'duplicate' => false];
+    }
+
+    /**
+     * Identifikátor, ze kterého zpráva přišla, jen když patří autorovi (#1037). Identifikátor se při sloučení přesouvá
+     * s člověkem pod jeho zámkem, autor je výsledný člověk zamčený `FOR SHARE`, takže se shodují; jinak se neuloží nic
+     * a odpověď vezme číslo člověka. ID, které ve firmě není (cizí firma, není UUID), je 404.
+     */
+    private function senderIdentifier(?string $author): ?string
+    {
+        if ($this->senderIdentifierId === null) {
+            return null;
+        }
+        $identifier = AggregateLookup::find(PersonIdentifier::class, $this->senderIdentifierId);
+
+        return $author !== null && $identifier->person_id === $author ? $identifier->id : null;
     }
 
     /**

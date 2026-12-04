@@ -95,6 +95,7 @@ final readonly class Inbox
         }
 
         $author = $this->senders->personId($actor, $checked, $message->roomPersonId === null ? PersonRole::Customer : null);
+        $identifierId = $message->senderPersonId === null ? $this->senders->identifierId($companyId, $channel, $message->senderAddress) : null;
 
         return ReceivedMessage::fromResult($this->actions->run($actor, new ReceiveMessage(
             channel: $message->channel,
@@ -102,6 +103,7 @@ final readonly class Inbox
             providerMessageId: $message->providerMessageId,
             body: $message->body,
             authorPersonId: $author,
+            senderIdentifierId: $identifierId,
             roomPersonId: $message->roomPersonId,
             conversationKey: $message->conversationKey,
             authorKind: $message->authorKind,

@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\People\Actions\ResolveSender;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
+use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\PersonLookup;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rooms\Channels\Channel;
@@ -64,6 +65,30 @@ final readonly class SenderIdentification
             $known = $this->people->find($identifier);
 
             return $known !== null ? Sender::known($known->id) : Sender::new($identifier);
+        });
+    }
+
+    /**
+     * Řádek `person_identifiers`, ze kterého zpráva přišla (#1037): stejná normalizace jako v {@see self::identify()}, čte se
+     * až po {@see self::personId()}, kdy identifikátor nového odesílatele už existuje. `null`, když kanál odesílatele
+     * identifikátorem neoznačuje, adresa chybí, je neplatná, nebo identifikátor ve firmě není.
+     */
+    public function identifierId(string $companyId, Channel $channel, ?string $address): ?string
+    {
+        $type = $channel->senderIdentifierType();
+        if ($type === null || $address === null) {
+            return null;
+        }
+
+        return CompanyContext::run($companyId, function () use ($type, $address): ?string {
+            try {
+                $identifier = $this->identifierTypes->identify($type, $address);
+            } catch (InvalidIdentifier) {
+                return null;
+            }
+            $id = PersonIdentifier::query()->where('type', $identifier->type)->where('value_normalized', $identifier->value)->value('id');
+
+            return is_string($id) ? $id : null;
         });
     }
 

@@ -50,6 +50,13 @@ final readonly class RoomTurnSubject implements ExistingSubject, PreparesModelTu
 
     private const int HISTORY_LIMIT = CustomerTurnWindow::HISTORY;
 
+    /**
+     * Nejvýš tolik zpráv z úsporného režimu dočte karanténa v jednom pokusu tahu (rozhodnutí orchestrátora 4. 12. 2026,
+     * review #1769): každé čtení je samostatné volání modelu a všechna se musí vejít do timeoutu pokusu tahu. Dočte
+     * nejnovější; starší zůstanou `skipped` a tah je dostane jako nepřečtené.
+     */
+    private const int LATE_SCREENING_LIMIT = 5;
+
     public function __construct(
         private RoomTimeline $timeline,
         private PendingQuestions $questions,
@@ -114,7 +121,7 @@ final readonly class RoomTurnSubject implements ExistingSubject, PreparesModelTu
     /**
      * Zprávy, které karanténa nečetla kvůli úspornému režimu ({@see Extraction::SKIPPED}), dočte před prvním voláním
      * modelu v tahu (#1758 část B, rozhodnutí orchestrátora 4. 12. 2026): jen ty, které tah může vidět, tedy v posledních
-     * zprávách místnosti do velikosti dávky vstupů a okna historie. V úsporném režimu je {@see Inbox::screen()} nechá být
+     * zprávách místnosti do velikosti dávky vstupů a okna historie, nejvýš {@see self::LATE_SCREENING_LIMIT} nejnovějších. V úsporném režimu je {@see Inbox::screen()} nechá být
      * a zapíše výsledek nejvýš jednou; zprávu, u které karanténa selhala, nečte.
      */
     public function beforeModel(AssistantTurn $turn): void
@@ -126,6 +133,7 @@ final readonly class RoomTurnSubject implements ExistingSubject, PreparesModelTu
             ->limit(self::INPUT_LIMIT + self::HISTORY_LIMIT)
             ->get(['id', 'quarantine'])
             ->filter(fn (RoomMessage $message): bool => Extraction::skipped($message->quarantine))
+            ->take(self::LATE_SCREENING_LIMIT)
             ->reverse()->map(fn (RoomMessage $message): string => $message->id)->values()->all());
 
         foreach ($skipped as $messageId) {

@@ -3,6 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
 use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
@@ -22,6 +23,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\People;
 use Tests\Support\Quarantine\QuarantineReplies;
 use Tests\Support\Rooms;
 
@@ -73,23 +75,61 @@ it('po návratu z úsporného režimu tah zprávu z úsporného režimu před vo
         ->and(Rooms::message($a, (string) $sms->messageId)->quarantine)->toMatchArray(['status' => 'read', 'injection_suspected' => true]);
 });
 
-it('zprávu z úsporného režimu karanténa dočte nejvýš jednou', function () {
+it('zprávu z úsporného režimu karanténa dočte nejvýš jednou a další tah tím nespustí', function () {
+    Queue::fake();
     $a = Companies::create('Hájek instalatérství');
     CompanyActions::run($a, SwitchReducedMode::enter(TrialEndReason::NAME));
     FakeModel::swap([]);
     $sms = Rooms::sms($a, LATER_TURNS_PHONE, LATER_TURNS_BODY);
     CompanyActions::run($a, SwitchReducedMode::leave(TrialEndReason::NAME));
+    app(EventConsumers::class)->run();
+    $screened = count(People::events($a, 'room.message_screened'));
+    $turnJobs = Queue::pushed(RunAssistantTurn::class)->count();
     $first = FakeModel::swap([QuarantineReplies::read()]);
     app(Inbox::class)->screen($a->id, (string) $sms->messageId);
     $read = Rooms::message($a, (string) $sms->messageId)->quarantine;
     $again = FakeModel::swap([]);
 
     app(Inbox::class)->screen($a->id, (string) $sms->messageId);
+    app(EventConsumers::class)->run();
 
     expect(laterTurnsQuarantineCalls($first))->toBe(1)
         ->and($again->prompts())->toBe([])
         ->and(Rooms::message($a, (string) $sms->messageId)->quarantine)->toBe($read)
-        ->and($read['status'])->toBe('read');
+        ->and($read['status'])->toBe('read')
+        // Dodatečné čtení nezapíše `room.message_screened`, takže nevznikne další tah.
+        ->and(People::events($a, 'room.message_screened'))->toHaveCount($screened)
+        ->and(Queue::pushed(RunAssistantTurn::class))->toHaveCount($turnJobs);
+});
+
+it('v jednom tahu karanténa dočte nejvýš pět nejnovějších zpráv z úsporného režimu, starší dostane jako nepřečtené', function () {
+    Turns::registerTestModules();
+    $a = Companies::create('Hájek instalatérství');
+    CompanyActions::run($a, SwitchReducedMode::enter(TrialEndReason::NAME));
+    FakeModel::swap([]);
+    $messages = array_map(fn (int $i) => Rooms::sms($a, LATER_TURNS_PHONE, LATER_TURNS_BODY.' ('.$i.')'), range(1, 7));
+    CompanyActions::run($a, SwitchReducedMode::leave(TrialEndReason::NAME));
+    $model = FakeModel::swap([...array_fill(0, 5, QuarantineReplies::read()), Reply::withText('Ozvu se.'), ReplyTurns::forcedFails()]);
+
+    Turns::run($a, (string) $messages[0]->roomId);
+
+    $statuses = array_map(fn ($sms) => Rooms::message($a, (string) $sms->messageId)->quarantine['status'], $messages);
+    $inputs = array_column(json_decode(Turns::inputsOf(FollowUpTurns::turnPrompt($model)), true), 'quarantine');
+    expect(laterTurnsQuarantineCalls($model))->toBe(5)
+        ->and($statuses)->toBe(['skipped', 'skipped', 'read', 'read', 'read', 'read', 'read'])
+        ->and(array_column($inputs, 'status'))->toBe(['failed', 'failed', 'read', 'read', 'read', 'read', 'read']);
+});
+
+it('zprávu, u které karanténa selhala, Inbox::screen mimo úsporný režim znovu nečte', function () {
+    $a = Companies::create('Hájek instalatérství');
+    FakeModel::swap([Reply::withText('tohle není JSON karantény')]);
+    $sms = Rooms::sms($a, LATER_TURNS_PHONE, LATER_TURNS_BODY);
+    $again = FakeModel::swap([]);
+
+    app(Inbox::class)->screen($a->id, (string) $sms->messageId);
+
+    expect($again->prompts())->toBe([])
+        ->and(Rooms::message($a, (string) $sms->messageId)->quarantine)->toBe(['status' => 'failed']);
 });
 
 it('v úsporném režimu karanténa zprávu dodatečně nečte a nechá ji na později', function () {

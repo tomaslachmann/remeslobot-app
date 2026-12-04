@@ -9,7 +9,6 @@ use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Company\Profile\PublicStorefront;
 use App\Domain\CustomerPortal\Appointments\JobAppointments;
 use App\Domain\CustomerPortal\PortalLink;
-use App\Domain\CustomerPortal\Quotes\Steps\Accept\AcceptanceCode;
 use App\Domain\Jobs\Job;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
@@ -61,16 +60,14 @@ final readonly class PortalPage
         $quotes = Quote::query()->whereKey($ids)->get()->keyBy('id');
         $revisions = SentQuotes::latestOf($ids);
         $lines = QuoteRevision::linesOf(array_values(array_map(fn (QuoteRevision $revision) => $revision->id, $revisions)));
-        $code = app(AcceptanceCode::class);
-        $offers = $code->offered($link);
         $today = $company->today();
 
-        return array_values(array_filter(array_map(function (string $id) use ($quotes, $revisions, $lines, $code, $link, $offers, $today): ?PortalQuote {
+        return array_values(array_filter(array_map(function (string $id) use ($quotes, $revisions, $lines, $today): ?PortalQuote {
             $quote = $quotes->get($id);
             $revision = $revisions[$id] ?? null;
 
             return $quote instanceof Quote && $revision !== null
-                ? PortalQuote::of($quote, $revision, $lines[$revision->id] ?? [], $today, $offers, $offers ? $code->pendingKey($link, $revision->id) : null)
+                ? PortalQuote::of($quote, $revision, $lines[$revision->id] ?? [], $today)
                 : null;
         }, $ids)));
     }

@@ -15,10 +15,8 @@ use Illuminate\Support\Str;
 /**
  * Nabídka na stránce portálu (#274 část C): poslední odeslaná verze, kterou zákazník vidí, s položkami
  * a částkou ze snímku verze (žádný vlastní výpočet peněz; částku s větou o dani dá {@see QuoteRevision::spokenPayable()}), platnost a stav.
- * K nabídce jde vždy poslat dotaz; „Přijímám“ jen k nabídce, která na přijetí čeká, má platnou částku
- * a jen když portál odkazu nabízí jednorázový kód (`$offersAcceptance`, ADR 0005). „Přijímám“ nejdřív kód
- * vyžádá (`requestKey`); když k verzi čeká platný kód, stránka místo toho ukáže pole kódu a přijetí
- * s klíčem, na který je kód vázaný (`acceptKey`), a znovu vyžádání kódu. Když o dani verze nejde
+ * K nabídce jde vždy poslat dotaz; „Přijímám“ (`acceptKey`) jen k nabídce, která na přijetí čeká a má platnou
+ * částku, a to jedním krokem bez kódu (rozhodnutí zakladatele 4. 12. 2026, ADR 0005). Když o dani verze nejde
  * říct pravdivou větu ({@see QuoteRevision::spokenPayable()}), stránka neukáže ani částky položek: u smíšené
  * daně by část byla bez DPH a část s ní a nic by je neodlišilo (TODO(#487)).
  *
@@ -35,8 +33,7 @@ final readonly class PortalQuote
      * @param  list<Line>  $lines
      * @param  string|null  $total  částka k úhradě s větou o dani; `null`, když o ní nejde říct pravdu
      * @param  string|null  $state  `accepted`, `lapsed` nebo `closed`; `null` = čeká na zákazníka
-     * @param  string|null  $requestKey  klíč formuláře, který vyžádá kód; `null` = přijetí se nenabízí
-     * @param  string|null  $acceptKey  klíč formuláře přijetí s kódem, na který je čekající kód vázaný; `null` = kód nečeká
+     * @param  string|null  $acceptKey  klíč formuláře přijetí; `null` = přijetí se nenabízí
      */
     public function __construct(
         public string $quoteId,
@@ -46,15 +43,13 @@ final readonly class PortalQuote
         public ?string $validUntil,
         public ?string $state,
         public string $questionKey,
-        public ?string $requestKey,
-        public ?string $acceptKey = null,
+        public ?string $acceptKey,
     ) {}
 
     /**
      * @param  list<array<string, mixed>>  $lines  položky verze ({@see QuoteRevision::linesOf()})
-     * @param  string|null  $pendingKey  klíč formuláře čekajícího kódu k verzi, nebo `null`
      */
-    public static function of(Quote $quote, QuoteRevision $revision, array $lines, LocalDate $today, bool $offersAcceptance, ?string $pendingKey = null): self
+    public static function of(Quote $quote, QuoteRevision $revision, array $lines, LocalDate $today): self
     {
         $until = $revision->validUntil();
         $state = match (QuoteRevision::customerState($quote->state, $until, $today)) {
@@ -64,7 +59,7 @@ final readonly class PortalQuote
             default => 'closed',
         };
         $total = $revision->spokenPayable();
-        $acceptable = $offersAcceptance && $state === null && $total !== null;
+        $acceptable = $state === null && $total !== null;
         $computed = JsonObjects::listed($revision->totals['lines'] ?? null);
         // Pořadí položek je `position` ze snímku, ne pořadí, ve kterém je volající přečetl.
         usort($lines, fn (array $a, array $b): int => self::position($a) <=> self::position($b));
@@ -78,7 +73,6 @@ final readonly class PortalQuote
             $state,
             (string) Str::uuid7(),
             $acceptable ? (string) Str::uuid7() : null,
-            $acceptable ? $pendingKey : null,
         );
     }
 

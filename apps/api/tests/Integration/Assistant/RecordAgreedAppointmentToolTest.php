@@ -18,6 +18,9 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\Jobs;
+use Tests\Support\Rooms;
 
 /*
  * Termín domluvený mimo aplikaci z věty řemeslníka (#1599, story #1597 UC-2b): Bára ho zapíše rovnou jako domluvený
@@ -84,12 +87,65 @@ it('„s Horákovou domluveno pondělí až středa“: práce na tři dny v pra
 
     expect($error)->toBeFalse()
         ->and($result)->toStartWith(explode('%s', RecordAgreedAppointmentTool::RECORDED)[0])
+        // Zakladatel 4. 12. 2026 k #1598: připomínka den předem se posílá i tady, výsledek nesmí tvrdit „nic“.
+        ->and($result)->toContain('den předem mu může přijít připomenutí')->toContain('jde vrátit')
         ->and(agreedToolAppointments($this))->toBe([[AppointmentState::Agreed, [
             ['starts_at' => '2026-11-23T08:00:00+01:00', 'ends_at' => '2026-11-23T16:00:00+01:00'],
             ['starts_at' => '2026-11-24T08:00:00+01:00', 'ends_at' => '2026-11-24T16:00:00+01:00'],
             ['starts_at' => '2026-11-25T08:00:00+01:00', 'ends_at' => '2026-11-25T16:00:00+01:00'],
         ]]])
         ->and(TradesmanTurns::outbound($this->scene->company))->toBe($outbound);
+});
+
+it('„od pondělí 7:00 do středy“: první den od začátku do konce pracovní doby, další dny celá pracovní doba', function () {
+    $call = agreedToolCall($this, 'domluveno od pondělí', 'work', [['2026-11-23', '07:00', null], ['2026-11-24', null, null], ['2026-11-25', null, null]]);
+
+    [, $error] = agreedToolTurn($this, 'S Horákovou domluveno od pondělí 7:00 do středy.', $call);
+
+    expect($error)->toBeFalse()
+        ->and(agreedToolAppointments($this))->toBe([[AppointmentState::Agreed, [
+            ['starts_at' => '2026-11-23T07:00:00+01:00', 'ends_at' => '2026-11-23T16:00:00+01:00'],
+            ['starts_at' => '2026-11-24T08:00:00+01:00', 'ends_at' => '2026-11-24T16:00:00+01:00'],
+            ['starts_at' => '2026-11-25T08:00:00+01:00', 'ends_at' => '2026-11-25T16:00:00+01:00'],
+        ]]]);
+});
+
+it('firma bez nastavené pracovní doby: den bez času se nezapíše a Bára se zeptá na čas od–do', function () {
+    // Firma, řemeslník a zákazník se zakázkou jako ve scéně, jen bez nastavení kalendáře (pracovní doba ani délka zaměření).
+    $company = Companies::create('Bez kalendáře');
+    $worker = Companies::user();
+    Companies::addMember($company, $worker);
+    $customer = Rooms::sms($company, '604555666')->senderPersonId ?? throw new LogicException('Zpráva nepřiřadila zákazníka.');
+    $this->scene = new Appointments($company, $worker->id, $customer, Jobs::create($company, $customer));
+    Turns::drainEvents();
+    BlindFake::knows($this->scene->jobId, 'zakázka z přípravy testu; vyhledání, ze kterého by ji Bára měla, test vynechává');
+
+    [$result, $error] = agreedToolTurn($this, 'S Horákovou domluveno na pondělí.', agreedToolCall($this, 'domluveno na pondělí', 'work', [['2026-11-23', null, null]]));
+
+    expect([$result, $error])->toBe([AgreedParts::NO_CALENDAR, true])
+        ->and(agreedToolAppointments($this))->toBe([]);
+});
+
+it('termín jiné zakázky jako appointment_id se nezapíše: „takový termín u téhle zakázky nenajdu“', function () {
+    $other = $this->scene->otherCustomer();
+    $foreign = $other->held($this->scene->tradesman(), Appointments::slot('2026-11-12 10:00'));
+    BlindFake::knows($foreign, 'termín jiné zakázky z přípravy testu; test ověřuje, že ho k téhle zakázce nezapíše');
+
+    [$result, $error] = agreedToolTurn($this, 'Novák mi to potvrdil po telefonu.', agreedToolCall($this, 'potvrdil po telefonu', null, [], ['appointment_id' => $foreign]));
+
+    expect([$result, $error])->toBe([RecordAgreedAppointmentTool::NO_APPOINTMENT, true])
+        ->and($other->load($foreign)->state)->toBe(AppointmentState::AwaitingCustomer);
+});
+
+it('skutečná zakázka jiné firmy je „nenalezeno“ a nic se nezapíše', function () {
+    $foreign = Appointments::scene(phone: '603999888');
+    BlindFake::knows($foreign->jobId, 'zakázka jiné firmy z přípravy testu; test ověřuje, že ji tah nevidí');
+    $call = Reply::withToolCall(RecordAgreedAppointmentTool::NAME, ['said' => 'domluveno', 'job_id' => $foreign->jobId, 'kind' => 'survey', 'parts' => [['date' => '2026-11-11', 'from_time' => '09:00', 'to_time' => null]]], id: 'call_agreed');
+
+    [$result, $error] = agreedToolTurn($this, 'S Novákem domluveno, středa v devět.', $call);
+
+    expect([$result, $error])->toBe([RecordAgreedAppointmentTool::NOT_RECORDED.ucfirst(JobPerson::NOT_FOUND), true])
+        ->and(CompanyContext::run($foreign->company->id, fn () => Appointment::query()->count()))->toBe(0);
 });
 
 it('zaměření bez konce má délku z nastavení firmy', function () {

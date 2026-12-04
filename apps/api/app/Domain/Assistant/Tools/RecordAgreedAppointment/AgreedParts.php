@@ -19,8 +19,10 @@ use InvalidArgumentException;
  * Části domluveného termínu ze vstupu `record_agreed_appointment`: den po dni (`date`, `from_time`, `to_time` v pásmu
  * firmy), jak je model z věty řemeslníka vyčetl. Co věta neřekla, doplní kalendář člena (#1164, převzato do #1599):
  * den bez času je jeho pracovní doba toho dne (od začátku prvního úseku do konce posledního), začátek bez konce má
- * délku, kterou určuje druh termínu ({@see KindRule::offeredMinutes()}: zaměření podle
- * nastavení firmy, práce žádnou, takže se model zeptá). Podle druhu se tu nevětví.
+ * délku, kterou určuje druh termínu ({@see KindRule::offeredMinutes()}: zaměření podle nastavení firmy). Když druh
+ * délku neurčuje (práce), skončí začátek bez konce s konci pracovní doby toho dne, pokud termín pokračuje dalším dnem
+ * („od pondělí 7:00 do středy“); u posledního dne konec znám není a model se zeptá (rozhodnutí orchestrátora
+ * z review #1778, L4). Podle druhu se tu nevětví.
  *
  * Kalendář se čte jen tehdy, když ho některá část potřebuje, a jednou pro všechny dny. Čte se ve firmě volajícího.
  */
@@ -52,7 +54,7 @@ final readonly class AgreedParts
         }
         $snapshot = null;
         $ranges = [];
-        foreach ($days as [$date, $from, $to]) {
+        foreach ($days as $index => [$date, $from, $to]) {
             $needsCalendar = $to === null;
             if ($needsCalendar && $snapshot === null) {
                 $snapshot = $this->calendar->snapshot($worker, $timezone->days($days[0][0], $days[array_key_last($days)][0]));
@@ -62,7 +64,7 @@ final readonly class AgreedParts
             }
             $range = match (true) {
                 $from === null && $to === null => $this->workingDay($snapshot, $date),
-                $to === null => $this->withKindLength($snapshot, $kind, $date, $from, $timezone),
+                $to === null => $this->fromStart($snapshot, $kind, $date, $from, $timezone, $index < count($days) - 1),
                 default => InputTimes::range($date, $from, $to, $timezone) ?? sprintf(self::INVALID_TIMES, (string) $date),
             };
             if (is_string($range)) {
@@ -109,14 +111,29 @@ final readonly class AgreedParts
         return $ranges === [] ? sprintf(self::NO_WORKING_DAY, (string) $date) : new TimeRange($ranges[0][0], $ranges[array_key_last($ranges)][1]);
     }
 
-    private function withKindLength(?CalendarSnapshot $snapshot, AppointmentKind $kind, LocalDate $date, mixed $from, Timezone $timezone): TimeRange|string
+    /**
+     * Začátek bez konce: délka druhu; bez ní konec pracovní doby dne, když termín pokračuje dalším dnem (`$continues`),
+     * jinak otázka na konec. Začátek po konci pracovní doby je chybný čas.
+     */
+    private function fromStart(?CalendarSnapshot $snapshot, AppointmentKind $kind, LocalDate $date, mixed $from, Timezone $timezone, bool $continues): TimeRange|string
     {
         $start = InputTimes::start($date, $from, $timezone);
         if ($start === null || $snapshot === null) {
             return sprintf(self::INVALID_TIMES, (string) $date);
         }
         $minutes = $this->kinds->of($kind)->offeredMinutes($snapshot);
+        if ($minutes !== null) {
+            return new TimeRange($start, $start->addMinutes($minutes));
+        }
+        if (! $continues) {
+            return sprintf(self::NO_END, (string) $date);
+        }
+        $day = $this->workingDay($snapshot, $date);
 
-        return $minutes === null ? sprintf(self::NO_END, (string) $date) : new TimeRange($start, $start->addMinutes($minutes));
+        return match (true) {
+            is_string($day) => $day,
+            $day->end <= $start => sprintf(self::INVALID_TIMES, (string) $date),
+            default => new TimeRange($start, $day->end),
+        };
     }
 }

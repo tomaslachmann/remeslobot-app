@@ -30,7 +30,8 @@ use Illuminate\Support\Str;
 /**
  * Termín domluvený mimo aplikaci z věty řemeslníka (#1599, story #1597 UC-2b): `record_agreed_appointment(said, job_id,
  * kind?, parts?, appointment_id?)`. Řemeslník řekne „s Horákovou domluveno pondělí až středa“ a Bára termín zapíše rovnou
- * jako domluvený ({@see RecordAgreedAppointment}, #1598), bez karty; zákazník nic nedostane. Zakladatel 25. 11. 2026:
+ * jako domluvený ({@see RecordAgreedAppointment}, #1598), bez karty; zákazník teď nic nedostane, jen den předem připomínku,
+ * když mu je kam psát (zakladatel 4. 12. 2026 k #1598: „Posílat (Doporučeno)“). Zakladatel 25. 11. 2026:
  * „Sama na výslovný pokyn (Doporučeno)“, zapíše hned a v deníku zůstane krok, který jde vrátit (krok
  * `AgreedAppointmentStep` pod jménem tohoto nástroje).
  *
@@ -40,25 +41,29 @@ use Illuminate\Support\Str;
  * termínem). Den bez času a zaměření bez konce doplní kalendář ({@see AgreedParts}).
  *
  * Člověka ani zakázku nezakládá: zakázka, kterou ve firmě nenajde, je pravdivé „nenalezeno“. TODO(#1563): člověk z věty;
- * TODO(#55): zakázka z věty. Nabídka termínu zákazníkovi kartou (cesta „zeptej se ho“) je druhý PR #1599.
+ * TODO(#55): zakázka z věty. TODO(#1599): nabídka termínu zákazníkovi kartou (cesta „zeptej se ho“) je druhý PR; do té
+ * doby popis říká, že se zákazníka zeptat neumí ({@see self::NO_ASKING_YET}), ať Bára neslíbí čas, který nikdo nedrží.
  * Jen režim řemeslníka: řemeslník a zákazník nesdílejí nástroje (`ToolModeSidesTest`).
  */
 final readonly class RecordAgreedAppointmentTool implements TurnTool
 {
     public const string NAME = 'record_agreed_appointment';
 
-    private const string DESCRIPTION = 'Zapíše termín, který má řemeslník se zákazníkem už domluvený mimo aplikaci (po telefonu, osobně), rovnou jako domluvený. Zákazník nic nedostane. '
-        .'Volej jen tehdy, když řemeslník v téhle zprávě výslovně řekne, že je to s ním domluvené, nebo ať to zapíšeš jako domluvené. Když z jeho slov nepoznáš, jestli je to domluvené, nebo se má zákazník teprve zeptat, nevolej to a zeptej se: „Máš to s ním domluvené, nebo se ho mám zeptat?“ Když chce, ať se zákazníka zeptáš, tohle nevolej. '
-        .'Zakázku najdi přes search_records nebo get_record; když člověk nebo zakázka v šuplíku nejsou, nic nezakládej a řekni mu to. '
-        .'Nový čas: kind (survey = zaměření, work = práce; když to z věty nepoznáš, zeptej se „Zaměření, nebo práce?“) a parts den po dni (zaměření je jeden den). Den bez času (from_time i to_time null) zablokuje pracovní dobu toho dne; zaměření bez konce stačí se začátkem, délku doplní nastavení. Když u práce chybí konec, zeptej se „Do kdy to mám blokovat?“. '
-        .'Když zákazník kývl na termín, který na něj už čeká, pošli místo času jeho appointment_id. '
-        .'Když výsledek řekne, že čas je obsazený, nic se nezapsalo: řekni mu s čím a podle get_free_time mu nabídni volno. Když čas drží čekající termín jiného zákazníka, řekni mu čí a zeptej se, co s ním; tomu zákazníkovi nic nepiš. Po zápisu mu řekni, co jsi zapsala.';
+    /** TODO(#1599): druhý PR větu nahradí nástrojem, který termín zákazníkovi nabídne kartou. */
+    private const string NO_ASKING_YET = 'Zeptat se zákazníka na termín zatím neumíš: když to řemeslník chce, řekni mu to a nabídni zápis jako domluvený; zákazníkovi sama žádný čas nepiš. ';
 
-    private const string SAID_DESCRIPTION = 'Jeho slova, kterými říká, že je to domluvené (nebo ať to zapíšeš), doslova z jeho zprávy, jak je napsal; nic nepřidávej.';
+    private const string DESCRIPTION = 'Zapíše termín, který má řemeslník se zákazníkem už domluvený mimo aplikaci (po telefonu, osobně), rovnou jako domluvený. Zákazník teď nic nedostane; den předem mu může přijít připomenutí termínu, když mu je kam psát. '
+        .'Volej jen tehdy, když řemeslník v téhle zprávě výslovně řekne, že je to s ním domluvené, nebo ať to zapíšeš jako domluvené. Když z jeho slov nepoznáš, jestli je to domluvené, nebo se má zákazník teprve zeptat, nevolej to a zeptej se: „Máš to s ním domluvené, nebo se ho mám zeptat?“ Když chce, ať se zákazníka zeptáš, tohle nevolej. '.self::NO_ASKING_YET
+        .'Zakázku najdi přes search_records nebo get_record; když člověk nebo zakázka v šuplíku nejsou, nic nezakládej a řekni mu to. '
+        .'Nový čas: kind (survey = zaměření, work = práce; když to z věty nepoznáš, zeptej se „Zaměření, nebo práce?“) a parts den po dni (zaměření je jeden den). Den bez času (from_time i to_time null) zablokuje pracovní dobu toho dne; zaměření bez konce stačí se začátkem, délku doplní nastavení. Práce na víc dní se začátkem jen první den („od pondělí 7:00 do středy“): první den jen from_time, další dny bez času; první den skončí s pracovní dobou. Když u práce chybí poslední den nebo konec, zeptej se „Do kdy to mám blokovat?“. '
+        .'Když zákazník kývl na termín, který na něj už čeká, pošli místo času jeho appointment_id. '
+        .'Když výsledek řekne, že čas je obsazený, nic se nezapsalo: řekni mu s čím a podle get_free_time mu nabídni volno. Když čas drží čekající termín jiného zákazníka, řekni mu čí a zeptej se, co s ním; tomu zákazníkovi nic nepiš. Po zápisu mu řekni, co jsi zapsala jako domluvené a že to jde vrátit.';
+
+    private const string SAID_DESCRIPTION = 'Jeho věta nebo část věty, ve které říká, že je termín se zákazníkem domluvený (nebo ať ho zapíšeš jako domluvený), doslova z jeho zprávy, jak ji napsal; ne jen čas. Nic nepřidávej.';
 
     private const string PARTS_DESCRIPTION = 'Dny termínu. from_time a to_time jsou HH:MM v pásmu firmy (konec dne 24:00), null = neřekl.';
 
-    public const string RECORDED = 'Termín je zapsaný jako domluvený, zákazník nic nedostal. Řekni řemeslníkovi, co přesně jsi zapsala. Termín: %s';
+    public const string RECORDED = 'Termín je zapsaný jako domluvený. Zákazník teď nic nedostal; den předem mu může přijít připomenutí termínu, když mu je kam psát. Řekni řemeslníkovi, že jsi termín zapsala jako domluvený (kdy přesně) a že to jde vrátit. Termín: %s';
 
     public const string ALREADY_RECORDED = 'Termín už je zapsaný, nic nového se nezapsalo. Termín: %s';
 
@@ -89,7 +94,7 @@ final readonly class RecordAgreedAppointmentTool implements TurnTool
         return new Tool(self::NAME, self::DESCRIPTION, json_encode([
             'type' => 'object',
             'properties' => [
-                'said' => ['type' => 'string', 'description' => self::SAID_DESCRIPTION],
+                'said' => ['type' => 'string', 'minLength' => HisWordsInTurn::MIN_LENGTH, 'description' => self::SAID_DESCRIPTION],
                 'job_id' => ['type' => 'string', 'description' => 'ID zakázky (z search_records nebo get_record).'],
                 'kind' => ['type' => 'string', 'enum' => $this->kinds->names(), 'description' => 'Druh nového termínu; vynech u appointment_id.'],
                 'parts' => ['type' => 'array', 'description' => self::PARTS_DESCRIPTION, 'items' => [

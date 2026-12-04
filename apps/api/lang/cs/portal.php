@@ -59,6 +59,8 @@ return [
         'state' => [
             'payable' => 'Zbývá zaplatit :amount.',
             'overdue' => 'Po splatnosti. Zbývá zaplatit :amount.',
+            'payable_partly' => 'Zaplaceno :paid, zbývá zaplatit :amount.',
+            'overdue_partly' => 'Po splatnosti. Zaplaceno :paid, zbývá zaplatit :amount.',
             'paid' => 'Uhrazeno. Děkujeme.',
             'settled' => 'Nic nezbývá zaplatit.',
         ],

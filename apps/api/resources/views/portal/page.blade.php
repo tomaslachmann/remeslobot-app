@@ -55,18 +55,16 @@
                 </form>
             </section>
         @endforeach
-        {{-- Vystavené doklady (#278): částky, stav a QR jen z dokladu. PDF je dotaz na tutéž adresu, token v HTML není
+        {{-- Vystavené doklady (#278): doklad včetně QR vždy jako v PDF, stav úhrady samostatným řádkem. PDF je dotaz na tutéž adresu, token v HTML není
              (ADR 0047). QR je SVG z vlastní knihovny ze zapečetěných platebních údajů, ne vstup zákazníka. --}}
         @foreach ($page->documents as $document)
             <section>
                 <h2>{{ $document->title }}</h2>
                 <p>{{ __('portal.document.number', ['number' => $document->number]) }}</p>
                 <p>{{ __('portal.document.amount', ['label' => $document->amountLabel, 'amount' => $document->amount]) }}</p>
-                @if ($document->dueDate !== null)
-                    <p>{{ __('portal.document.due', ['date' => $document->dueDate]) }}</p>
-                @endif
+                <p>{{ __('portal.document.due', ['date' => $document->dueDate]) }}</p>
                 @if ($document->state !== null)
-                    <p>{{ __('portal.document.state.'.$document->state, ['amount' => $document->outstanding]) }}</p>
+                    <p>{{ __('portal.document.state.'.$document->state, ['amount' => $document->outstanding, 'paid' => $document->paid]) }}</p>
                 @endif
                 @if ($document->qr !== null)
                     <figure>

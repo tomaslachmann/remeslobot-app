@@ -1,7 +1,15 @@
 <?php
 
 use App\Domain\Sms\Drivers\Fake\FakeSmsSender;
+use App\Domain\Sms\SmsDailyCap;
+use App\Domain\Users\Methods\Phone\PhoneCodes;
+use App\Domain\Users\SignIn\SignInOrigin;
+use App\Domain\Users\SignIn\SignInRejected;
+use App\Support\Database\Transaction;
+use Illuminate\Cache\RateLimiter as Limiter;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\Support\ApiContract;
 use Tests\Support\Users\SignIns;
 
@@ -64,6 +72,35 @@ it('globální denní strop počítá jen odeslané kódy a jeho vyčerpání oh
     $limited->assertStatus(429)->assertJsonPath('code', 'rate_limited')
         ->assertJsonPath('message', 'Příliš mnoho požadavků, zkus to později.');
     ApiContract::matches($limited, 'POST', '/auth/phone/code');
+    Log::shouldHaveReceived('critical')->once();
+});
+
+it('nad database store strop počítá jen kód, který odešel, a provozovatele upozorní jednou za den', function () {
+    // Testy běží nad `array`, produkce nad `database`: zápočet jde v transakci volajícího a rollback ho vrátí.
+    config(['cache.default' => 'database', 'sign_in.limits.codes_per_day' => 2]);
+    app()->forgetInstance(Limiter::class);
+    RateLimiter::clearResolvedInstance(Limiter::class);
+    Log::spy();
+    $send = function (string $phone): ?string {
+        try {
+            app(PhoneCodes::class)->send($phone, new SignInOrigin('10.0.0.1'));
+
+            return null;
+        } catch (SignInRejected $rejected) {
+            return $rejected->reasonCode;
+        }
+    };
+    // Zápočet v transakci, která se vrátí, strop nespotřebuje.
+    expect(fn () => Transaction::run(function () {
+        SmsDailyCap::take();
+
+        throw new RuntimeException('rollback');
+    }))->toThrow(RuntimeException::class);
+
+    expect([$send('+420777999881'), $send('+420777999882'), $send('+420777999883'), $send('+420777999884')])
+        ->toBe([null, null, 'rate_limited', 'rate_limited'])
+        ->and(app(FakeSmsSender::class)->sent())->toHaveCount(2)
+        ->and(DB::table('sign_in_codes')->whereNotNull('code_hash')->count())->toBe(2);
     Log::shouldHaveReceived('critical')->once();
 });
 

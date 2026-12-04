@@ -1,6 +1,6 @@
 <?php
 
-// Texty stránky termínu v portálu (#35), dotazu k nabídce a jejího přijetí s kódem z SMS (#274). Karta podle stavu termínu, skončený termín podle stavu a důvodu
+// Texty stránky termínu v portálu (#35), dotazu k nabídce a jejího přijetí (#274). Karta podle stavu termínu, skončený termín podle stavu a důvodu
 // konce (`<stav>_<důvod>`), když pro důvod vlastní text je. `:when` je čas termínu, `:deadline` jeho lhůta.
 // Odmítnutí kroku podle kódu odmítnutí akce: zákazník nikdy nevidí důvod psaný pro parťáka nebo řemeslníka
 // a nedozví se nic o jiných termínech řemeslníka.
@@ -45,11 +45,6 @@ return [
         ],
         'accept' => [
             'send' => 'Přijímám',
-            'hint' => 'Přijetí potvrdíte kódem, který vám pošleme v SMS.',
-            'code_sent' => 'Poslali jsme vám SMS s kódem. Opište ho sem a přijetí potvrďte.',
-            'code' => 'Kód z SMS',
-            'confirm' => 'Potvrzuji přijetí',
-            'resend' => 'Poslat nový kód',
         ],
         'question' => [
             'title' => 'Máte k nabídce dotaz?',
@@ -76,13 +71,5 @@ return [
         'quote_changed' => 'Nabídka se mezitím změnila. Podívejte se prosím na novou verzi.',
         'quote_not_awaiting_acceptance' => 'Nabídku už nejde přijmout. Napište prosím řemeslníkovi.',
         'question_not_received' => 'Dotaz se nepodařilo odeslat. Napište prosím řemeslníkovi.',
-        'acceptance_code_missing' => 'K tomuto formuláři kód neplatí. Nechte si prosím poslat nový.',
-        'acceptance_code_wrong' => 'Kód nesouhlasí. Zkontrolujte ho prosím a zadejte znovu.',
-        'acceptance_code_expired' => 'Platnost kódu vypršela. Nechte si prosím poslat nový.',
-        'acceptance_code_exhausted' => 'Kód jste zadali špatně příliš mnohokrát. Nechte si prosím poslat nový.',
-        'acceptance_code_too_soon' => 'Kód jsme poslali před chvílí. Nový půjde poslat za minutu.',
-        'acceptance_code_limit' => 'Za poslední hodinu odešlo kódů moc. Zkuste to prosím později, nebo napište řemeslníkovi.',
-        'acceptance_code_phone_limit' => 'Na vaše číslo dnes odešlo kódů moc. Zkuste to prosím zítra, nebo napište řemeslníkovi.',
-        'acceptance_code_unavailable' => 'Kód teď nejde poslat. Zkuste to prosím později, nebo napište řemeslníkovi.',
     ],
 ];

@@ -702,7 +702,7 @@ _Kód_: Rule (`rules`, `rule_versions`)
 _Avoid_: pravidlo (jen v kódu), nastavení, automatizace, pevná hranice
 
 **Scénář**:
-Co parťák smí zákazníkovi sám říct a udělat: potvrzené položky ceníku, volné časy z kalendáře a šablony potvrzení a urgencí. Otázky na práci ve scénáři nejsou: doptat se smí na cokoli, otázka není tvrzení (#1197). Cokoli jiného mimo scénář předá řemeslníkovi.
+Co parťák smí zákazníkovi sám říct a udělat: potvrzené položky ceníku, volné časy z kalendáře a šablony potvrzení a urgencí. Odpověď, která říká jen volné časy z kalendáře, odejde hned, bez karty a bez oznámení řemeslníkovi; cena, sleva a sliby mimo kalendář jdou dál na kartu (#1789). Otázky na práci ve scénáři nejsou: doptat se smí na cokoli, otázka není tvrzení (#1197). Cokoli jiného mimo scénář předá řemeslníkovi.
 _Kód_: Script
 _Avoid_: mantinely, prompt, playbook
 

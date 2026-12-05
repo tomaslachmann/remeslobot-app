@@ -1,6 +1,6 @@
 import { customerMessageContent } from '@/conversation/proposals/customer/message/customerMessageCard';
 import { proposalPerson } from '@/conversation/proposals/customer/proposalPerson';
-import { choicesFrom, type ProposalAnswer, type ProposalModule, type ProposalOf } from '@/conversation/proposals/proposalModule';
+import { choicesFrom, type ProposalAnswer, type ProposalApproval, type ProposalChoice, type ProposalModule, type ProposalOf } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 
 const texts = proposalTexts.approval;
@@ -20,6 +20,13 @@ const commandFaces = new Map<string, (input: ProposalAnswer) => CommandFace>([
   ['resend_message', ({ reason }) => ({ sentence: reason === undefined ? texts.resend : texts.resendAnyway })],
 ]);
 
+/** Schválení, které odejde s podpisem zařízení: stejná odpověď, jen podepsaná. */
+const signedApproval = ({ label, send }: ProposalChoice): ProposalApproval => ({
+  label,
+  signed: true,
+  send: (target, key) => send({ ...target, answer: (answer, requestKey) => target.answer(answer, requestKey, { signed: true }) }, key),
+});
+
 const decisionLabels = new Map<unknown, string>([
   ['approve', texts.approve],
   ['decline', texts.decline],
@@ -38,8 +45,8 @@ function customerWords(proposal: ProposalOf<'approval'>, message: NonNullable<Pr
 /**
  * Schválení (7j): věta, karta s tím, co odejde, pod ní jediné schválení a odpověď. Bez věty a bez
  * příkazu, kterému aplikace rozumí, se karta přeskočí: souhlas s něčím, co nejde přečíst, nesmí být
- * na jedno ťuknutí. Podpis zařízení mobil ještě neumí a server by souhlas odmítl
- * (`signature_required`), schválení je proto vypnuté. TODO(#276): podpis a potvrzovací list.
+ * na jedno ťuknutí. Návrh s `requires_signature` se schvaluje podpisem zařízení (#1784): schválení otevře
+ * potvrzovací list a odejde podepsané; odmítnutí se nepodepisuje.
  * Když příkaz odpovídá na zprávu zákazníka, nese výpis `customer_message` a karta ji ukáže nad návrhem,
  * ať je vidět, na co Bára odpovídá; bez ní (zpráva na pokyn řemeslníka, smazaná zpráva) karta nic nepostrádá.
  */
@@ -56,7 +63,6 @@ export const approvalProposal: ProposalModule<'approval'> = (proposal) => {
 
   return {
     sentence,
-    ...(signed ? { note: texts.signatureMissing } : {}),
     widget: {
       kind: 'card',
       content: {
@@ -65,7 +71,7 @@ export const approvalProposal: ProposalModule<'approval'> = (proposal) => {
         ...(preview === undefined ? {} : { text: { title: message ? texts.myReply : texts.forCustomer, body: preview } }),
       },
     },
-    ...(approval ? { approval: { ...approval, disabled: signed } } : {}),
+    ...(approval ? { approval: signed ? signedApproval(approval) : approval } : {}),
     replies,
   };
 };

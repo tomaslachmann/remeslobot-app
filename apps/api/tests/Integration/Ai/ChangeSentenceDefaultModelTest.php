@@ -7,6 +7,7 @@ use App\Domain\Assistant\Modes\UnsupportedModeSettings;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\AiConfigFile;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\ModelCallRecords;
@@ -25,16 +26,7 @@ uses(CleanDatabase::class);
  */
 function changeSentenceSettingsFor(string $driver): array
 {
-    $saved = array_intersect_key($_SERVER, array_flip(['AI_DRIVER', 'AI_CHANGE_SENTENCE_MODEL']));
-    $_SERVER['AI_DRIVER'] = $driver;
-    $_SERVER['AI_CHANGE_SENTENCE_MODEL'] = '';
-
-    try {
-        return (require config_path('ai.php'))['change_sentence'];
-    } finally {
-        unset($_SERVER['AI_DRIVER'], $_SERVER['AI_CHANGE_SENTENCE_MODEL']);
-        $_SERVER += $saved;
-    }
+    return AiConfigFile::load($driver)['change_sentence'];
 }
 
 it('výchozí model věty je rozhodnutí zakladatele: s Anthropicem Sonnet, adaptive, low', function () {

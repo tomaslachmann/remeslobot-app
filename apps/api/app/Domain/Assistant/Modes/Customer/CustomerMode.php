@@ -42,7 +42,7 @@ use Closure;
 
 /**
  * Režim zákazník (návrh §1.5): odpověď zákazníkovi, který napsal z výlohy, mailem, SMS nebo
- * sdílením. Haiku-třída nastavení (`effort: low`, `thinking: off`), jeden nástroj na odpověď,
+ * sdílením. Nastavení `effort: low`, `thinking: adaptive`, výchozí model v `config/ai.php` (`ai.modes`, Sonnet 5.5), jeden nástroj na odpověď,
  * rada po 5 voláních ostatních nástrojů (výsledky tlačí k odpovědi) a tvrdá pojistka 20 volání (#1189, rozhodnutí zakladatele),
  * po ní záloha předání (invariant §1.3); provedená odpověď se do nich nepočítá.
  *

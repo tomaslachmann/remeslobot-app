@@ -259,18 +259,6 @@ it('schválení ukáže, co odejde, jediné schválení a odpověď; odpověď i
   expect(requests(server, 'POST', ANSWER('p-reply'))[0]?.body).toEqual({ answer: { decision: 'approve' } });
 });
 
-it('schválení s podpisem je vypnuté a nic neodešle, odmítnout jde', async () => {
-  const { screen, server } = await conversation(() => [{ ...approval, requires_signature: true }]);
-
-  await tap(buttonNamed(screen, 'Schválit'));
-  await settle();
-  expect(requests(server, 'POST', ANSWER('p-reply'))).toEqual([]);
-  expect(buttonNamed(screen, 'Schválit')?.props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
-
-  await press(screen, 'Ještě ne.');
-  expect(requests(server, 'POST', ANSWER('p-reply'))[0]?.body).toEqual({ answer: { decision: 'decline' } });
-});
-
 it('nabídka zrušení potvrdí zrušení vlastním požadavkem s klíčem a bez těla; odpovědět jde dál', async () => {
   const { screen, server } = await conversation(() => [{ ...approval, status: 'cancel_offered' }]);
 

@@ -128,6 +128,8 @@ Otázka nezní, jestli to v RN jde, nebo nejde. Fallback je vždy stejný: vlast
 
 ### 2b. Peníze a Face ID: rozpor s C6
 
+> Doplněno 5. 12. 2026 (#276): podpis chce Face ID nebo kód telefonu (`.userPresence`), rozhodnutí zakladatele je v ADR 0033 (Consequences).
+
 C6 říká: *ověření proběhne přímo na zamčené obrazovce, bez otevření aplikace*. Platformy nabízejí dvě cesty a ani jedna to nesplní celé.
 
 | | A) Odemčení zařízení (`authenticationRequired`) | B) Biometrie aplikace + podpis |

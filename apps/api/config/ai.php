@@ -7,9 +7,12 @@ use App\Domain\Assistant\AssistantMode;
  * (spec #1, příběh 158); kód ani prompty se nemění a eval sada běží proti tomu, co je tady.
  */
 
-// Sonnet 5.5 u zvoleného ovladače (věta o změnách, karanténa). ID modelu patří poskytovateli: ovladač
+// Sonnet 5.5 u zvoleného ovladače (tah řemeslníka a zákazníka, věta o změnách, karanténa). ID modelu patří poskytovateli: ovladač
 // bez řádku dostane `null` a úloha jede na `ai.model`, jinak by každé její volání selhalo.
 $driverSonnet = ['anthropic' => 'claude-sonnet-5-5'][env('AI_DRIVER', 'anthropic')] ?? null;
+
+// Režimy, jejichž tah běží ve výchozím stavu na Sonnetu (`$driverSonnet`).
+$sonnetModes = [AssistantMode::Tradesman, AssistantMode::Customer];
 
 return [
 
@@ -19,14 +22,17 @@ return [
     // ID modelu u poskytovatele, který je zvolený ovladačem.
     'model' => env('AI_MODEL', 'claude-haiku-5-5'),
 
-    // Vlastní model tahu v režimu (zakladatel 3. 12. 2026: „prepni na sonnet“ pro zákazníka): ID modelu
-    // u zvoleného ovladače, prázdné = `ai.model`. Proměnná je `AI_<REŽIM>_MODEL`; přemýšlení a úsilí
-    // dál určuje režim a kombinaci, kterou model režimu neumí, odmítne start aplikace. Volání stranou
-    // (kontrola tvrzení) zůstávají na `ai.model`.
+    // Model tahu v režimu: ID modelu u zvoleného ovladače, `AI_<REŽIM>_MODEL` ho přebije. Výchozí je Sonnet
+    // 5.5 u tahů řemeslníka a zákazníka (zakladatel 3. 12. 2026 u zákazníka: „prepni na sonnet“; 5. 12. 2026
+    // u řemeslníka: „nejdriv zkus.   haiku s. premyslenim - kdyztak sonnet“ a po živé zkoušce volba „Přepnout
+    // na Sonnet (Doporučeno)“: Haiku, i s přemýšlením, nespojilo „Ta Korunní, to je paní Horáková“ se zákaznicí
+    // zakázky, Sonnet s přemýšlením ano napoprvé). Ostatní režimy a ovladač bez Sonnetu jedou na `ai.model`.
+    // Přemýšlení a úsilí dál určuje režim a kombinaci, kterou model režimu neumí, odmítne start aplikace.
+    // Volání stranou (kontrola tvrzení, tvary jmen, kontrola odpovědi) zůstávají na `ai.model`.
     // Sestaveno z výčtu režimů, ať má klíč každý režim; při načtení stačí autoloader, aplikace ne.
     'modes' => array_combine(
         array_map(fn (AssistantMode $mode): string => $mode->value, AssistantMode::cases()),
-        array_map(fn (AssistantMode $mode): array => ['model' => env($mode->envPrefix().'_MODEL') ?: null], AssistantMode::cases()),
+        array_map(fn (AssistantMode $mode): array => ['model' => env($mode->envPrefix().'_MODEL') ?: (in_array($mode, $sonnetModes, true) ? $driverSonnet : null)], AssistantMode::cases()),
     ),
 
     // Výchozí strop výstupních tokenů jednoho volání.

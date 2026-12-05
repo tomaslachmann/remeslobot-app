@@ -19,9 +19,9 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 interface TemplateArea extends ActionArea
 {
     /**
-     * Jméno oblasti v nastavení samostatnosti (`work_kind`) a v registru oblastí akcí.
-     *
-     * TODO(#1791): `AreaPermissions` dostane jméno oblasti z registru oblastí akcí; dnes je vázané „bez povolení“.
+     * Jméno oblasti v nastavení samostatnosti (`work_kind`) a v registru oblastí akcí. Modul oblasti sám značku oblasti
+     * nenese: šablona, o které brána rozhoduje třídou oblasti (`MessageTemplate::area()`), oblast akce nemá a povolení
+     * oblasti nedostane, šablona z myšlení jde dál na kartu.
      */
     public function name(): string;
 

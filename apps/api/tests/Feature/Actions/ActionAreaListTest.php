@@ -4,6 +4,9 @@ use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Documents\Actions\IssueDocument;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use Tests\Support\Arch\ActionTypes;
 use Tests\Support\Risk\UndeclaredCommit;
@@ -45,6 +48,11 @@ test('typ bez deklarace oblast nemá, ani akce s penězi nebo závazkem', functi
     'doklad' => IssueDocument::class,
     'nabídka jiného času' => ProposeAppointmentTime::class,
     'testovací závazek bez deklarace' => UndeclaredCommit::class,
+    // Brána rozhoduje o šabloně z myšlení třídou její oblasti (`MessageTemplate::area()`): modul oblasti značku nenese,
+    // takže šablona povolení oblasti nedostane a jde dál na kartu.
+    'šablona termínů' => AppointmentsArea::class,
+    'šablona o penězích' => MoneyArea::class,
+    'šablona zpráv' => MessagesArea::class,
 ]);
 
 test('klíče oblastí akcí jsou jména oblastí šablon (jeden seznam)', function () {

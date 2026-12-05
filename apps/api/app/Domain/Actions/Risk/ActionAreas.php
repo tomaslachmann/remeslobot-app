@@ -11,7 +11,7 @@ use LogicException;
  * {@see RiskClasses::of()}: oblast typu je ta, jejíž značku typ implementuje.
  *
  * Typ bez deklarace oblast nemá a povolení oblasti nedostane, parťák se u něj dál zeptá (#1613, zúžení 5. 12. 2026).
- * TODO(#1612): zařadit ostatní akce s `ConfirmUntilGranted` a `RequestUntilGranted`, nebo je výslovně nechat bez oblasti.
+ * TODO(#1613): zařadit ostatní akce s `ConfirmUntilGranted` a `RequestUntilGranted`, nebo je výslovně nechat bez oblasti.
  *
  * @extends NamedRegistry<ActionArea>
  */

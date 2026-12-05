@@ -52,6 +52,7 @@ Vlastní text jde stejnou cestou jako odpověď v rozhovoru (ADR 0041): text pí
 - Produkt dodává jen výchozí dohody nové firmy. Uživatel je vidí (Šuplík, složka myšlení) a přes parťáka je zakáže nebo změní; změna jde kartou jako každá dohoda.
 - Žádný skrytý výchozí stav v kódu: bez dohody se parťák zeptá.
 - Nemění se, co je rozhodnuté jako „vždy s potvrzením“ (sleva, změna vlastních dohod a přístupů, ceník a mazání kartou s podpisem), ani pevné hranice na ochranu zákazníka. Úkon, jehož typ oblast nedeklaruje, povolení z dohody nedostane.
+- První výchozí dohoda (#1791): nová firma dostane při registraci dohodu „Ve věcech o termínech jednej sama a dej vědět.“ pro celou firmu (původ `onboarding`, `DefaultAgreements`). Zakladatel 5. 12. 2026: „DELAME AUTONOM,NIOHO ASISTENTA HALO, NE VSUDE BUDE POTVRZENI“ a k termínu z volných časů „Sama všude (Doporučeno)“. Firmy, které vznikly dřív, ji nedostanou (před pilotem žádné nejsou); eval světy zakládají firmu bez registrace a výchozí dohody nemají.
 
 ## Considered Options
 

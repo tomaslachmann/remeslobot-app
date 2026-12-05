@@ -73,7 +73,7 @@ use App\Domain\Rooms\Screening\PrivateContact\PrivateContactScreen;
 use App\Domain\Rooms\Screening\SenderScreen;
 use App\Domain\Rooms\Screening\SenderScreens;
 use App\Domain\Rooms\Screening\TeamMember\TeamMemberScreen;
-use App\Domain\Rules\Kinds\NeverInitiate\MessageAreas;
+use App\Domain\Rules\Kinds\MessageAreas;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;

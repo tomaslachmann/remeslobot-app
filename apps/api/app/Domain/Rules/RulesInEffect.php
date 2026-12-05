@@ -69,22 +69,6 @@ final readonly class RulesInEffect
     }
 
     /**
-     * Z vrstev {@see layered()} první dohoda, která se vztahuje na téma `$topic`: bez tématu, nebo s tímto tématem
-     * (`params.topic`, stejně jako `rule_version_topic()` v databázi). Konkrétnější dohoda jiného tématu obecnější
-     * dohodu nezruší. Sdílí ho druhy, jejichž dohoda mluví jen o jedné oblasti („nikdy nezahajuj“, samostatnost).
-     *
-     * @param  list<RuleInEffect>  $layers
-     */
-    public static function onTopic(array $layers, string $topic): ?RuleInEffect
-    {
-        return array_find($layers, function (RuleInEffect $rule) use ($topic): bool {
-            $ruleTopic = $rule->params['topic'] ?? null;
-
-            return ! is_string($ruleTopic) || $ruleTopic === $topic;
-        });
-    }
-
-    /**
      * Platné dohody druhu přesně na rozsahu (typ a uložené `scope_id`), od novější: co nová dohoda
      * na stejné úrovni může nahradit (`supersedes`, `propose_rule`, #261).
      *

@@ -30,11 +30,10 @@ final readonly class RuleScopes
 {
     /**
      * Návrh, který by nic nezměnil, kartu nezaloží (živé ověření 5. 12. 2026: Bára slibovala, že bude posílat bez
-     * potvrzení). TODO(#58): samostatnost zatím dohodou nastavit nejde, karty ke schválení zůstávají.
-     * TODO(#746): změna textu pro model bez evalu.
+     * potvrzení). TODO(#746): změna textu pro model bez evalu.
      */
     public const string NO_CHANGE = 'Nic se nenavrhlo, protože by se nic nezměnilo: %s. '
-        .'Dohoda nemění ani to, co řemeslník schvaluje na kartách: karty ke schválení zůstávají jako dosud. '
+        .'Karty ke schválení proto zůstávají jako dosud. '
         .'Řekni mu to na rovinu a netvrď, že od teď budeš něco dělat jinak nebo bez jeho souhlasu.';
 
     public function __construct(private ScopeTypes $scopes) {}
@@ -55,8 +54,10 @@ final readonly class RuleScopes
         if (($agreement['ends'] ?? []) !== [] || isset($agreement['supersedes'])) {
             return null;
         }
-        /** @var array<string, mixed> $params ověřené příkazem */
-        $params = is_array($agreement['params'] ?? null) ? $agreement['params'] : [];
+        /** @var array<string, mixed> $raw ověřené příkazem */
+        $raw = is_array($agreement['params'] ?? null) ? $agreement['params'] : [];
+        // Uložený tvar: druh parametry normalizuje (samostatnost ukládá oblast z `area` jako `topic`, review #1804 L1).
+        $params = $raw === [] ? [] : $kind->params($raw);
         $onScope = app(RulesInEffect::class)->onScope($kind->name(), $scope->name(), $scope->scopeId($scopeId === '' ? null : $scopeId, Company::current()->id));
         $same = array_find($onScope, fn (RuleInEffect $rule) => $rule->params == $params && ($params !== [] || $rule->sentence === ($agreement['sentence'] ?? null)));
         $reason = $same === null ? null : "stejná dohoda už platí: „{$same->sentence}“";

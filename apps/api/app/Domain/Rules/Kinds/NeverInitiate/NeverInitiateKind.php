@@ -4,7 +4,9 @@ namespace App\Domain\Rules\Kinds\NeverInitiate;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Rules\Kinds\AgreementRelation;
+use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\ChangesNothing;
+use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
@@ -88,7 +90,7 @@ final readonly class NeverInitiateKind implements ChangesNothing, ParamsFromSent
      */
     public function sentence(array $params): string
     {
-        $topic = self::topicOf($params);
+        $topic = AreaAgreements::topicOf($params);
         $about = $topic !== null ? ' '.($this->areas->about($topic) ?? throw new LogicException("Oblast {$topic} není v seznamu.")) : '';
 
         return ($params['forbids'] ?? null) === false ? "Zákaz zahajovat zprávy{$about} tu neplatí." : "Sama nezahajuj zprávy{$about}.";
@@ -132,12 +134,7 @@ final readonly class NeverInitiateKind implements ChangesNothing, ParamsFromSent
      */
     public function relation(array $new, array $old): ?AgreementRelation
     {
-        $topic = self::topicOf($new);
-        if ($topic === self::topicOf($old)) {
-            return AgreementRelation::Replaces;
-        }
-
-        return $topic === null && ($new['forbids'] ?? null) !== ($old['forbids'] ?? null) ? AgreementRelation::Contradicts : null;
+        return AreaAgreements::relation($new, $old, 'forbids');
     }
 
     /**
@@ -151,27 +148,8 @@ final readonly class NeverInitiateKind implements ChangesNothing, ParamsFromSent
         if (($params['forbids'] ?? null) !== false) {
             return null;
         }
-        $topic = self::topicOf($params);
-        foreach ($agreements as $agreement) {
-            $banTopic = self::topicOf($agreement['params']);
-            if (($agreement['params']['forbids'] ?? null) === true && $agreement['specificity'] <= $specificity
-                && ($topic === null || $banTopic === null || $banTopic === $topic)) {
-                return null;
-            }
-        }
+        $ban = fn (array $params) => ($params['forbids'] ?? null) === true;
 
-        return 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě';
-    }
-
-    /**
-     * Oblast dohody z jejích parametrů, `null` bez oblasti; v PHP jediné čtení, v SQL `rule_version_topic()`.
-     *
-     * @param  array<mixed>  $params
-     */
-    public static function topicOf(array $params): ?string
-    {
-        $topic = $params['topic'] ?? null;
-
-        return is_string($topic) ? $topic : null;
+        return AreaAgreements::anyChanged($agreements, AreaAgreements::topicOf($params), $specificity, $ban) ? null : 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě';
     }
 }

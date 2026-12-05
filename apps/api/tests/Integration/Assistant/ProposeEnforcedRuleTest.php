@@ -200,15 +200,18 @@ it('návrh, který by nic nezměnil, kartu nezaloží a Bára dostane, že se ni
 
     expect($outcome)->toBeInstanceOf(ToolOutcome::class)
         ->and([$outcome->text, $outcome->isError])->toBe([sprintf(RuleScopes::NO_CHANGE, $reason), false])
-        ->and($outcome->text)->toContain('karty ke schválení zůstávají')
+        ->and($outcome->text)->toContain('Karty ke schválení proto zůstávají')
         ->and(($this->cards)())->toBe([]);
 })->with([
     'stejný zákaz peněz' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']), ['kind' => 'never_initiate', 'params' => ['forbids' => true, 'topic' => 'money']], 'stejná dohoda už platí: „Sama nezahajuj zprávy o penězích.“'],
     'stejný čas porad' => [fn (Company $company) => Rules::agree($company, 'briefing_time', 'company', null, Rules::COMPOSED, ['morning' => '06:00', 'evening' => '17:00']), ['kind' => 'briefing_time', 'params' => ['morning' => '06:00', 'evening' => '17:00']], 'stejná dohoda už platí: „Poradu máme ráno v 6:00 a večer v 17:00.“'],
     'zrušení, žádný zákaz neplatí' => [fn () => null, ['kind' => 'never_initiate', 'params' => ['forbids' => false]], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
     'zrušení peněz, platí jen zákaz termínů' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'appointments']), ['kind' => 'never_initiate', 'params' => ['forbids' => false, 'topic' => 'money']], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
-    'zeptej se, žádná dohoda o samostatnosti' => [fn () => null, ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'appointments']], 'žádná dohoda, podle které by Bára jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptá i tak'],
-    'zeptej se o termínech, sama jen v penězích' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'topic' => 'money']), ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'appointments']], 'žádná dohoda, podle které by Bára jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptá i tak'],
+    'sama v penězích, kde žádný úkon samostatnost nemá' => [fn () => null, ['kind' => 'autonomy', 'params' => ['level' => 'alone', 'area' => 'money']], 'v té oblasti zatím žádný úkon samostatnost nemá, takže by ses ptala dál jako dosud'],
+    // Uložená dohoda má oblast jako `topic`, vstup karty jako `area` (review #1804 L1).
+    'totéž znovu: termíny udělá a dá vědět' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'appointments']), ['kind' => 'autonomy', 'params' => ['level' => 'do_and_tell', 'area' => 'appointments']], 'stejná dohoda už platí: „Ve věcech o termínech jednej sama a dej vědět.“'],
+    'zeptej se, žádná dohoda o samostatnosti' => [fn () => null, ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'appointments']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
+    'zeptej se o termínech, sama jen v penězích' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'topic' => 'money']), ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'appointments']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
     // Zákaz na člověku je konkrétnější a pro něj rozhodne dál (review #1783 S2).
     'zrušení na firmě, zákaz jen u člověka' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'person', People::create($company, 'Jan Novák', '+420777888999'), Rules::COMPOSED, ['forbids' => true]), ['kind' => 'never_initiate', 'params' => ['forbids' => false]], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
 ]);

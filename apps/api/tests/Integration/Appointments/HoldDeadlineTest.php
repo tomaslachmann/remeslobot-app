@@ -23,8 +23,8 @@ use Tests\Support\Risk\GrantedAreas;
  * Lhůta na potvrzení jako jedna definice (`HoldDeadline`, zakladatel 3. 12. 2026: „nadefinovat spravne jednou misto
  * lepit vyjimky“; 3. 12. 2026 výběrem „Večer před termínem (Doporučeno)“ a „Rezerva 2 hodiny (Doporučeno)“): čas
  * čekající na potvrzení má lhůtu min(12:00 dalšího pracovního dne, 18:00 den před termínem) a jde podržet, jen když
- * do 18:00 den před ním zbývají víc než dvě hodiny; rovnou domluvený čas (povolená oblast) strop ani rezervu nemá,
- * dnešek ale ne.
+ * do 18:00 den před ním zbývají víc než dvě hodiny. Stejnou mez má i rovnou domluvený čas (povolená oblast; rozhodl
+ * orchestrátor 5. 12. 2026, #1793: zítřek jen do 16:00).
  * Na tom, jestli Bára čas dřív nabídla, nezáleží. Pásmo Praha, pracovní doba Po–Pá 8–16, týden od pondělí 9. 11. 2026.
  *
  * | teď | čas | čeká na potvrzení | výsledek |
@@ -35,7 +35,8 @@ use Tests\Support\Risk\GrantedAreas;
  * | út 16:00, 17:59, 18:00 | st 8:00 | ano | nejde (rezerva) |
  * | út 9:00 | čt 14:00 | ano | jde, lhůta st 12:00 |
  * | út 19:00 | st 8:00 i 14:00 | ano | nejde |
- * | út 19:00 | st 8:00 / 14:00 | ne | jde, domluvený, lhůta st 12:00, nejpozději začátek termínu |
+ * | út 15:00 | st 8:00 | ne | jde, domluvený, lhůta út 18:00 |
+ * | út 16:00, 19:00 | st 8:00 / 14:00 | ne | nejde, „nestihne ověřit“ (stejná mez jako u čekajícího) |
  * | út 9:00 | út 15:00 | ano i ne | nejde |
  * | pá 15:00 | po 14:00 | ano | jde, lhůta ne 18:00 |
  * | pá 19:00 | po 8:00 | ano | jde, lhůta ne 18:00 |
@@ -43,7 +44,7 @@ use Tests\Support\Risk\GrantedAreas;
  * | ne 16:00 | po 8:00 | ano | nejde |
  * | Tokio po 15:59 / 16:00 | út 8:00 | ano | jde s lhůtou po 18:00 tokijského času / nejde |
  * | út 16:00 | st 9:00, přesun čekající na zákazníka | ano | nejde; v 15:00 jde |
- * | út 19:00 | st 8:00 | ne | jde, rezerva ani strop neplatí |
+ * | út 19:00 | st 8:00, nový zákazník | ne | nejde, Bára dostane volné časy, poptávka nevznikne |
  */
 
 uses(CleanDatabase::class);
@@ -102,16 +103,27 @@ it('po večeru před termínem Bára dostane, že se čas nestihne ověřit, a j
         ->and(HoldTurns::appointments($scene))->toBe([]);
 });
 
-it('s povolenou oblastí strop večera neodmítá: termín je rovnou domluvený s běžnou lhůtou, nejpozději začátkem', function (string $start, string $expires) {
+it('s povolenou oblastí platí stejná mez: do 16:00 je zítřejší čas rovnou domluvený, potom ne', function (string $now, string $start, ?string $expires) {
     $scene = Appointments::scene();
     GrantedAreas::install(true, onlyFor: $scene->customerId);
-    $this->travelTo(Appointments::at('2026-11-10 19:00'));
+    $this->travelTo(Appointments::at($now));
 
     $hold = $scene->hold(GateCeiling::under($scene->assistant(), HoldAppointment::class, $scene->customerId), Appointments::slot($start));
 
-    expect($hold->data['state'])->toBe(AppointmentState::Agreed->value)
-        ->and(CarbonImmutable::parse($hold->data['hold_expires_at'])->equalTo(Appointments::at($expires)))->toBeTrue();
-})->with(['st 8:00' => ['2026-11-11 08:00', '2026-11-11 08:00'], 'st 14:00' => ['2026-11-11 14:00', '2026-11-11 12:00']]);
+    expect($hold->ok())->toBe($expires !== null);
+    if ($expires !== null) {
+        expect($hold->data['state'])->toBe(AppointmentState::Agreed->value)
+            ->and(CarbonImmutable::parse($hold->data['hold_expires_at'])->equalTo(Appointments::at($expires)))->toBeTrue();
+    } else {
+        expect($hold->data['code'])->toBe('before_hold_deadline')
+            ->and($hold->reason)->toContain('nestihne ověřit');
+    }
+})->with([
+    'út 15:00, st 8:00' => ['2026-11-10 15:00', '2026-11-11 08:00', '2026-11-10 18:00'],
+    'út přesně 16:00, st 8:00' => ['2026-11-10 16:00', '2026-11-11 08:00', null],
+    'út 19:00, st 8:00' => ['2026-11-10 19:00', '2026-11-11 08:00', null],
+    'út 19:00, st 14:00' => ['2026-11-10 19:00', '2026-11-11 14:00', null],
+]);
 
 it('dnešní čas ani čas, který začíná teď, nejde podržet ani s povolenou oblastí', function (bool $granted, string $now, string $start) {
     $scene = Appointments::scene();
@@ -130,10 +142,24 @@ it('dnešní čas ani čas, který začíná teď, nejde podržet ani s povoleno
     'domluvený, začíná teď' => [true, '2026-11-11 08:00', '2026-11-11 08:00'],
 ]);
 
-it('nový zákazník s povolenou oblastí: po 18:00 zítřejší čas projde a je domluvený', function () {
+it('nový zákazník s povolenou oblastí: po mezi zítřejší čas neprojde, Bára dostane volné časy a poptávka nevznikne', function () {
     $scene = HoldTurns::withoutOpenJob(Appointments::scene());
     GrantedAreas::install(true, onlyFor: $scene->customerId);
     $this->travelTo(Appointments::at('2026-11-10 19:00'));
+
+    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 08:00'), null, 'Zaměření koupelny'));
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->text)->toStartWith('Termín se nepodržel: Ten čas se už do večera před termínem nestihne ověřit.')
+        ->and(HoldTurns::freeSlots($result))->toBe(['2026-11-12 08:00', '2026-11-13 08:00'])
+        ->and(HoldTurns::enquiries($scene))->toBe([])
+        ->and(HoldTurns::appointments($scene))->toBe([]);
+});
+
+it('nový zákazník s povolenou oblastí: do meze je zítřejší čas rovnou domluvený', function () {
+    $scene = HoldTurns::withoutOpenJob(Appointments::scene());
+    GrantedAreas::install(true, onlyFor: $scene->customerId);
+    $this->travelTo(Appointments::at('2026-11-10 15:00'));
 
     $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 08:00'), null, 'Zaměření koupelny'));
 

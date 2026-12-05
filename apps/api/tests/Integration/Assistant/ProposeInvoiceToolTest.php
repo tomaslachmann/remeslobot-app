@@ -18,6 +18,7 @@ use App\Domain\Assistant\Tools\ProposeInvoice\ReplacedLines;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
@@ -47,10 +48,11 @@ use Tests\Support\Proposals;
 
 /*
  * Faktura z věty řemeslníka (#1506) přes šev tahu s fake modelem: Bára zavolá `propose_invoice` se zakázkou nebo
- * zákazníkem a položkami; kód založí nebo použije koncept faktury, zapíše položky a založí kartu „Vystavit a poslat“
+ * zákazníkem a položkami; kód založí nebo použije koncept faktury, zapíše položky a založí kartu k vystavení
  * (#1160). Že model z věty pozná zakázku, položky a jednotky, měří eval. Firma je neplátce s účtem a údaji pro doklady,
  * zákazník Jan Novák má jednu otevřenou zakázku (Koupelna Nováková); ceník má potvrzenou pokládku vinylu za 350 Kč/m².
- * Stav zakázky ani předchozí faktury výběr neomezují (zakladatel 27. 11. 2026, UC-11 až UC-15 story #51).
+ * Stav zakázky ani předchozí faktury výběr neomezují (zakladatel 27. 11. 2026, UC-11 až UC-15 story #51). Dokud fakturu
+ * vystavit nejde, karta nevznikne a koncept zůstane (zakladatel 4. 12. 2026 ze živého zkoušení).
  *
  * | Situace | Výsledek |
  * |---|---|
@@ -67,9 +69,10 @@ use Tests\Support\Proposals;
  * | řečená cena u položky ceníku | platí (`said`); rovná ceníku je cena ceníku (`price_list`) |
  * | plátce: řečená sazba u položky ceníku / neplátce: sazba od modelu | řečená přebije ceník / kód ji zahodí |
  * | faktura zakázky zrušená dobropisem | věta o vyfakturovaném má čistý součet po dobropisech a počet vystavených faktur |
- * | plátce, volná položka bez sazby | řádek s odhadem sazby, karta s důvodem; Bára má se doptat a pak kartu obnovit |
- * | firma bez účtu, pak účet doplněn a táž věta znovu | 1. karta s důvodem a pokynem obnovit; 2. nová karta bez důvodu nahradí starou, verze konceptu se neposune; 3. beze změny nic nového, Bára dostane částku karty |
- * | beze změny s trvajícím důvodem | nic nového, Bára dostane částku, důvod i pokyn kartu obnovit |
+ * | plátce, volná položka bez sazby | řádek s odhadem sazby, koncept bez karty; Bára dostane důvod a že sazbu pošle ve vat_code |
+ * | přepsaný koncept, který vystavit nejde | Bára dostane důvod, čím ho doplnit, i zmizelé položky |
+ * | firma bez účtu, pak účet doplněn a táž věta znovu | 1. koncept bez karty, Bára dostane důvod a čím ho doplnit; 2. karta nad týmž konceptem, verze se neposune; 3. beze změny nic nového |
+ * | firma bez sídla a IČO, zákazník bez jména (živé zkoušení 4. 12. 2026) | koncept ano, karta ne; Bára dostane všechny chybějící údaje a čím je doplnit; po doplnění karta nad týmž konceptem |
  * | volná položka bez jednotky / bez ceny, neznámá položka ceníku, jiná jednotka ceníku, nulové množství | nic se nezaloží, Bára dostane důvod s číslem položky |
  * | cizí firma: zakázka podle ID, zákazník podle jména | nic nevidí, nic nezmění |
  * | obnovený tah (i po schválení a vystavení) | druhá karta ani koncept nevznikne, tatáž částka |
@@ -124,7 +127,6 @@ beforeEach(function () {
         return $outcome;
     };
     $this->vats = fn (): array => CompanyContext::run($company->id, fn () => DB::table('document_lines')->orderBy('position')->pluck('vat_code')->all());
-    $this->bank = 'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti.';
     Turns::drainEvents();
 });
 
@@ -220,30 +222,29 @@ it('čekající koncept téže zakázky se použije a nová karta nahradí staro
         ->and(array_column(($this->drafts)(), 'version'))->toBe([3]);
 });
 
-it('plátce s volnou položkou bez sazby: řádek s odhadem, karta s důvodem a Bára se má doptat a kartu obnovit', function () {
+it('plátce s volnou položkou bez sazby: řádek s odhadem, koncept bez karty a Bára dostane, že sazbu pošle ve vat_code', function () {
     Issuing::bankAccount($this->scene->company);
     PriceList::vatPayer($this->scene->company, true);
 
     [[$text, $error]] = ($this->call)(['lines' => [$this->lines[1]]]);
-    [$card] = ($this->cards)();
 
     expect($error)->toBeFalse()
-        ->and($text)->toContain(sprintf(InvoiceCards::BLOCKED, $card['input']['preview']['blockers'][0]['reason']))
-        ->and($card['input']['preview']['blockers'][0]['code'])->toBe('document_incomplete')
+        ->and($text)->toStartWith('Koncept faktury je uložený na ')->toContain('Sazbu DPH u položky s odhadem pošli ve vat_code')
+        ->and(($this->cards)())->toBe([])
         ->and(($this->drafts)()[0]['lines'])->toBe([['said', true]]);
 });
 
-it('po doplnění účtu založí táž věta novou kartu bez důvodu, která starou nahradí; beze změny nic nového', function () {
+it('firma bez účtu: koncept bez karty; po doplnění účtu táž věta založí kartu nad týmž konceptem, beze změny nic nového', function () {
     [[$first]] = ($this->call)([]);
     Issuing::bankAccount($this->scene->company);
 
     [[$second]] = ($this->call)([]);
     [[$third]] = ($this->call)([]);
 
-    expect($first)->toBe(($this->pending)(1900000).sprintf(InvoiceCards::BLOCKED, $this->bank))
-        ->and($second)->toBe(($this->pending)(1900000, CommandCards::REPLACED.' '))
+    expect($first)->toBe(sprintf(InvoiceCards::NOT_ISSUABLE, '19 000 Kč', 'Firma nemá bankovní účet a fakturu s platbou převodem bez něj vystavit nejde. Bankovní účet firmy navrhneš přes propose_bank_account, až ho řemeslník řekne. Fakturu teď umíš připravit jen s platbou převodem, jiný způsob platby nenabízej.'))->not->toContain('hotovost')
+        ->and($second)->toBe(($this->pending)(1900000))
         ->and($third)->toBe(($this->pending)(1900000))
-        ->and(array_map(fn (array $card) => [$card['status'], $card['input']['preview']['blockers']], ($this->cards)()))->toBe([['withdrawn', [['code' => 'bank_account_required', 'reason' => $this->bank]]], ['pending', []]])
+        ->and(array_map(fn (array $card) => [$card['status'], $card['input']['preview']['blockers']], ($this->cards)()))->toBe([['pending', []]])
         ->and(array_column(($this->drafts)(), 'version'))->toBe([2]);
 });
 
@@ -314,13 +315,26 @@ it('obnovený tah po schválení karty a vystavení faktury nezaloží nový kon
         ->and(CompanyContext::run($this->scene->company->id, fn () => Document::query()->where('state', Document::ISSUED)->count()))->toBe(1);
 });
 
-it('beze změny s trvajícím důvodem dostane Bára částku, důvod i pokyn kartu obnovit', function () {
-    ($this->call)([]);
+it('chybí sídlo a IČO firmy a jméno zákazníka: koncept ano, karta ne, Bára dostane všechny chybějící; po doplnění karta nad týmž konceptem', function () {
+    $company = $this->scene->company;
+    Issuing::bankAccount($company);
+    CompanyActions::run($company, new RunStatement('update companies set ico = null, address_building_number = null where id = ?', [$company->id]));
+    CompanyActions::run($company, new RunStatement('update persons set display_name = null, short_name = null where id = ?', [$this->customer]));
 
-    [$again] = ($this->call)([]);
+    [[$blocked, $error]] = ($this->call)(['job_id' => $this->job, 'name' => null]);
+    $draftsBefore = ($this->drafts)();
+    DocumentDrafts::withDocumentDetails($company);
+    CompanyActions::run($company, new RunStatement("update persons set display_name = 'Jan Novák' where id = ?", [$this->customer]));
+    [[$raised]] = ($this->call)(['job_id' => $this->job, 'name' => null]);
 
-    expect($again)->toBe([($this->pending)(1900000).sprintf(InvoiceCards::BLOCKED, $this->bank), false])
-        ->and(array_column(($this->cards)(), 'status'))->toBe(['pending']);
+    expect($error)->toBeFalse()
+        ->and($blocked)->toStartWith('Koncept faktury je uložený na 19 000 Kč.')
+        ->and($blocked)->toContain('chybí úplné sídlo', 'chybí IČO', 'zákazník zakázky nemá jméno', 'propose_company_details', 'IČO firmy teď doplnit nejde', 'name_person')
+        ->and($blocked)->not->toContain(ProposeDecision::PENDING)
+        ->and($draftsBefore)->toHaveCount(1)
+        ->and($raised)->toBe(($this->pending)(1900000))
+        ->and(array_column(($this->cards)(), 'status'))->toBe(['pending'])
+        ->and(($this->drafts)())->toBe($draftsBefore);
 });
 
 it('přepsaný koncept: Bára dostane položky, které z něj zmizely', function () {
@@ -331,6 +345,15 @@ it('přepsaný koncept: Bára dostane položky, které z něj zmizely', function
 
     expect($result)->toBe([($this->pending)(1200000, CommandCards::REPLACED.' ').sprintf(ReplacedLines::SAID, 'Pokládka vinylu, 20 m² × 350 Kč'), false])
         ->and(array_column(($this->drafts)(), 'lines'))->toBe([[['said', false]]]);
+});
+
+it('přepsaný koncept, který vystavit nejde: Bára dostane důvod i položky, které zmizely', function () {
+    ($this->call)([]);
+
+    [[$result, $error]] = ($this->call)(['lines' => [$this->lines[1]]]);
+
+    expect([$result, $error])->toBe([sprintf(InvoiceCards::NOT_ISSUABLE, '12 000 Kč', InvoiceCards::MODEL_REASONS[PaymentTerms::BANK_ACCOUNT_REQUIRED].' '.InvoiceCards::REMEDIES[PaymentTerms::BANK_ACCOUNT_REQUIRED]).sprintf(ReplacedLines::SAID, 'Pokládka vinylu, 20 m² × 350 Kč'), false])
+        ->and(($this->cards)())->toBe([]);
 });
 
 it('zmizení volné položky i jedné ze dvou položek stejného názvu se hlásí', function (array $before, array $after, string $said) {

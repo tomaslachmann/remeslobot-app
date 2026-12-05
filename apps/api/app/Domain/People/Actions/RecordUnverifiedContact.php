@@ -25,11 +25,12 @@ use App\Domain\People\PersonLookup;
  * Kontakt jde k člověku (`persons.unverified_contacts`, na druh jedna hodnota, nová nahradí starou), ne
  * mezi identifikátory: nepáruje zprávy a nechodí se na něj. Kontakt, který už firma má u jiného člověka,
  * se k tomu člověku nepřipojí; výsledek jen jmenuje jeho ID, aby se to řemeslník dozvěděl. Hodnota i
- * jméno jsou data od zákazníka: jméno doplní jen člověku bez jména, existující nikdy nepřepíše.
+ * jméno jsou data od zákazníka: jméno doplní jen člověku bez jména, existující nikdy nepřepíše (`named` ve výsledku říká, jestli se jméno uložilo).
  *
- * Jméno je dobrovolné (rozhodnutí manažera k review #820), povinný je aspoň jeden platný kontakt.
- * Kontakt, který druh identifikátoru jako neověřený nepřijme (placená linka, {@see AcceptsUnverified}), je neplatný.
- * Odmítnutí: `missing_contact`, `invalid_identifier` (nic se neuloží ani částečně).
+ * Stačí cokoli z toho: samotné jméno, telefon, nebo e-mail (zakladatel 4. 12. 2026 ze živého zkoušení, jméno bez
+ * kontaktu se neukládalo: „Trochu logiky do toho prosím“). Kontakt, který druh identifikátoru jako neověřený nepřijme
+ * (placená linka, {@see AcceptsUnverified}), je neplatný. Odmítnutí: `nothing_to_save` (bez kontaktu i jména),
+ * `name_not_storable` (bez kontaktu, jméno nejde uložit), `invalid_identifier` (nic se neuloží ani částečně, ani jméno).
  * Třída rizika je volná: zápis bez dopadu ven, zákazník ho nemůže obrátit proti nikomu jinému.
  * Člověka dává tah, nikdy argument modelu; pod stropem brány ho `Actions::run` ověří proti rozsahu.
  */
@@ -55,8 +56,11 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
      */
     public function handle(ActionContext $context): array
     {
-        if ($this->contacts === []) {
-            throw new Rejection('missing_contact', 'Chybí telefon nebo e-mail.');
+        $name = trim((string) $this->name);
+        if ($this->contacts === [] && ! NameForms::storable($name)) {
+            throw $name === ''
+                ? new Rejection('nothing_to_save', 'Chybí jméno, telefon i e-mail.')
+                : new Rejection('name_not_storable', 'Jméno v téhle podobě uložit nejde (moc dlouhé nebo s nečitelnými znaky) a telefon ani e-mail nepřišel.');
         }
         $types = app(IdentifierTypes::class);
         $identifiers = PersonRecords::lockIdentifiers($context, array_map(
@@ -68,6 +72,7 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
         $stored = $person->unverified_contacts ?? [];
         $matched = [];
         $changed = false;
+        $named = false;
 
         foreach ($identifiers as $identifier) {
             $owner = $lookup->find($identifier);
@@ -84,10 +89,9 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
 
         $person->unverified_contacts = $stored === [] ? null : $stored;
         // Nepoužitelné jméno (moc dlouhé, nečitelné) kontakt neshodí: jen se vynechá.
-        $name = trim((string) $this->name);
         if ($person->display_name === null && NameForms::storable($name)) {
             $person->display_name = $name;
-            $changed = true;
+            $changed = $named = true;
             $context->record(PersonNamed::class, $person->id);
         }
         if ($changed) {
@@ -96,6 +100,6 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
         }
 
         // TODO(#296): vstup příkazu nese jméno a kontakt zákazníka; výmaz člověka je musí smazat i tady.
-        return ['changed' => $changed, 'matched_person_ids' => array_values(array_unique($matched))];
+        return ['changed' => $changed, 'named' => $named, 'matched_person_ids' => array_values(array_unique($matched))];
     }
 }

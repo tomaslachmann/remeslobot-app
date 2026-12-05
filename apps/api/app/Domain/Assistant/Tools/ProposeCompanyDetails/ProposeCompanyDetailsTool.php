@@ -51,7 +51,7 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Navrhne řemeslníkovi změnu údajů jeho firmy na dokladech: jméno, sídlo, DIČ a údaj o zápisu v rejstříku, jak je řekl řemeslník; nic si nedomýšlej. '
         .'Pošli jen údaje, které se mění; co nepošleš, zůstane, jak je. Sídlo je jeden údaj: pošli ho celé se všemi částmi. '
-        .'Údaj smažeš hodnotou null (třeba firma bez DIČ). IČO a plátcovství DPH se tudy zatím nemění, řemeslník je změní v aplikaci. Zapíšou se až po jeho souhlasu na kartě, tak mu řekni, že je má ke schválení.';
+        .'Údaj smažeš hodnotou null (třeba firma bez DIČ). IČO a plátcovství DPH se tudy zatím nemění a změnit je teď nejde ani v aplikaci: řekni mu to na rovinu a nic neslibuj. Zapíšou se až po jeho souhlasu na kartě, tak mu řekni, že je má ke schválení.';
 
     public function __construct(private CommandCards $cards, private SetCompanyDetailsCommand $command) {}
 

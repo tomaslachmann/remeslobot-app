@@ -262,3 +262,31 @@ it('člověk jiné firmy podle person_id neexistuje a nic se u něj nezmění', 
     expect($result['text'])->toContain(SearchRecordsTool::NAME)
         ->and(People::load($other, $foreign)['person']->short_name)->toBeNull();
 });
+
+it('zákazníka bez jména i kontaktu pojmenuje podle adresy people/… ze šuplíku (živé zkoušení 4. 12. 2026)', function () {
+    $scene = Appointments::scene();
+    $created = People::run($scene->company, new CreatePerson(null, roles: [PersonRole::Customer]));
+    $id = $created->data['person_id'];
+    BlindFake::knows($id, 'adresa zákazníka zakázky z get_record, který test vynechává');
+
+    $result = namePersonCall($scene, ['person_id' => "people/{$id}", 'display_name' => 'Veselý', 'short_name' => 'Veselý', 'initial' => 'V',
+        'genitive' => 'Veselého', 'dative' => 'Veselému', 'accusative' => 'Veselého', 'instrumental' => 'Veselým']);
+    $person = People::load($scene->company, $id)['person'];
+
+    expect($result['error'])->toBeFalse()
+        ->and($result['text'])->toStartWith('Uloženo: člověk bez jména → Veselý (krátce Veselý).')
+        ->and($person->display_name)->toBe('Veselý')
+        ->and($person->name_forms['dative'])->toBe('Veselému');
+});
+
+it('volání bez person_id i bez jména nic nezmění a model dostane, koho poslat', function (array $input) {
+    $scene = Appointments::scene();
+
+    $result = namePersonCall($scene, ['display_name' => 'Jana Dvořáková', ...$input, ...dvorakovaInput()]);
+
+    expect($result['text'])->toStartWith(NamePersonTool::NO_TARGET)
+        ->and($result['error'])->toBeTrue();
+})->with([
+    'nic' => [[]],
+    'prázdné' => [['name' => ' ', 'person_id' => '']],
+]);

@@ -159,16 +159,44 @@ it('placená linka se neuloží a Bára se doptá jako u neplatného čísla', f
         ->and($person->unverified_contacts)->toBeNull();
 });
 
-it('samotné jméno bez kontaktu se neuloží', function () {
+it('samotné jméno bez kontaktu se uloží a výsledek o kontaktu nemluví (živé zkoušení 4. 12. 2026)', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = storefrontRoom($a);
 
-    $model = contactTurn($a, $room, ['name' => 'Karel Novák']);
+    $model = contactTurn($a, $room, ['name' => 'Karel Veselý']);
     $person = roomPersonRecord($a, $room);
 
-    expect(contactResult($model))->toContain('Nic se neuložilo')
+    expect(contactResult($model))->toBe(SaveCustomerContactTool::NAME_SAVED)->not->toContain('ontakt')
+        ->and($person->display_name)->toBe('Karel Veselý')
+        ->and($person->unverified_contacts)->toBeNull()
+        ->and($person->identifiers)->toHaveCount(0);
+});
+
+it('bez kontaktu a bez použitelného jména se nic neuloží a Bára se dozví, co chybí', function (array $input, string $reason, string $notSaid) {
+    $a = Companies::create('Hájek instalatérství');
+    $room = storefrontRoom($a);
+
+    $model = contactTurn($a, $room, $input);
+    $person = roomPersonRecord($a, $room);
+
+    expect(contactResult($model))->toContain('Nic se neuložilo', $reason)->not->toContain($notSaid)
         ->and($person->display_name)->toBeNull()
         ->and($person->unverified_contacts)->toBeNull();
+})->with([
+    'prázdné volání' => [[], 'Chybí jméno, telefon i e-mail.', 'uložit nejde'],
+    'prázdné jméno' => [['name' => '  '], 'Chybí jméno, telefon i e-mail.', 'uložit nejde'],
+    'moc dlouhé jméno' => [['name' => str_repeat('a', 121)], 'Jméno v téhle podobě uložit nejde', 'Chybí jméno'],
+]);
+
+it('samotné jméno u zákazníka, který už jméno má: nepřepíše se a výsledek netvrdí uložení', function () {
+    $a = Companies::create('Hájek instalatérství');
+    People::create($a, 'Jana Nováková', '+420777123456');
+    $room = (string) Rooms::sms($a, '+420777123456', 'Dobrý den.')->roomId;
+
+    $model = contactTurn($a, $room, ['name' => 'Někdo Jiný']);
+
+    expect(contactResult($model))->toBe(SaveCustomerContactTool::NAME_KEPT)
+        ->and(roomPersonRecord($a, $room)->display_name)->toBe('Jana Nováková');
 });
 
 it('4: telefon jiného člověka firmy se k němu nepřipojí, zákazník o něm nic nezjistí, řemeslník ano', function () {

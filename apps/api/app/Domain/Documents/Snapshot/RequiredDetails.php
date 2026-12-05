@@ -22,14 +22,26 @@ use App\Support\Text\Blank;
  */
 final class RequiredDetails
 {
+    public const string SUPPLIER_NAME_MISSING = 'supplier_name_missing';
+
+    public const string SUPPLIER_ADDRESS_MISSING = 'supplier_address_missing';
+
+    public const string SUPPLIER_ICO_MISSING = 'supplier_ico_missing';
+
+    public const string SUPPLIER_VAT_ID_MISSING = 'supplier_vat_id_missing';
+
+    public const string BUYER_NAME_MISSING = 'buyer_name_missing';
+
+    public const string BUYER_VAT_ID_MISSING = 'buyer_vat_id_missing';
+
     /** Důvod pro každý chybějící údaj; karta vystavení je ukáže všechny najednou (#1160). */
     public const array REASONS = [
-        'supplier_name_missing' => 'Doklad nejde vystavit: v údajích firmy chybí jméno.',
-        'supplier_address_missing' => 'Doklad nejde vystavit: v údajích firmy chybí úplné sídlo (číslo domu, obec, PSČ a stát).',
-        'supplier_ico_missing' => 'Doklad nejde vystavit: v údajích firmy chybí IČO.',
-        'supplier_vat_id_missing' => 'Doklad nejde vystavit: plátce DPH potřebuje na dokladu DIČ a v údajích firmy chybí.',
-        'buyer_name_missing' => 'Doklad nejde vystavit: zákazník zakázky nemá jméno.',
-        'buyer_vat_id_missing' => 'Doklad nejde vystavit: při přenesení daňové povinnosti musí být na dokladu DIČ zákazníka a to chybí.',
+        self::SUPPLIER_NAME_MISSING => 'Doklad nejde vystavit: v údajích firmy chybí jméno.',
+        self::SUPPLIER_ADDRESS_MISSING => 'Doklad nejde vystavit: v údajích firmy chybí úplné sídlo (číslo domu, obec, PSČ a stát).',
+        self::SUPPLIER_ICO_MISSING => 'Doklad nejde vystavit: v údajích firmy chybí IČO.',
+        self::SUPPLIER_VAT_ID_MISSING => 'Doklad nejde vystavit: plátce DPH potřebuje na dokladu DIČ a v údajích firmy chybí.',
+        self::BUYER_NAME_MISSING => 'Doklad nejde vystavit: zákazník zakázky nemá jméno.',
+        self::BUYER_VAT_ID_MISSING => 'Doklad nejde vystavit: při přenesení daňové povinnosti musí být na dokladu DIČ zákazníka a to chybí.',
     ];
 
     /**
@@ -45,13 +57,13 @@ final class RequiredDetails
         $customerOwesVat = array_filter($lines, fn (array $line) => $modes->get($line['vat_mode'])->customerOwesVat()) !== [];
         $address = $supplier['address'];
         $missing = array_keys(array_filter([
-            'supplier_name_missing' => self::blank($supplier['name']),
-            'supplier_address_missing' => self::blank($address['building_number'] ?? null) || self::blank($address['city'] ?? null)
+            self::SUPPLIER_NAME_MISSING => self::blank($supplier['name']),
+            self::SUPPLIER_ADDRESS_MISSING => self::blank($address['building_number'] ?? null) || self::blank($address['city'] ?? null)
                 || self::blank($address['postal_code'] ?? null) || self::blank($address['country'] ?? null),
-            'supplier_ico_missing' => self::blank($supplier['ico']),
-            'supplier_vat_id_missing' => $supplier['vat_payer'] && self::blank($supplier['dic']),
-            'buyer_name_missing' => self::blank($buyer['name']),
-            'buyer_vat_id_missing' => $customerOwesVat && self::blank($buyer['dic']),
+            self::SUPPLIER_ICO_MISSING => self::blank($supplier['ico']),
+            self::SUPPLIER_VAT_ID_MISSING => $supplier['vat_payer'] && self::blank($supplier['dic']),
+            self::BUYER_NAME_MISSING => self::blank($buyer['name']),
+            self::BUYER_VAT_ID_MISSING => $customerOwesVat && self::blank($buyer['dic']),
         ]));
         if ($missing !== []) {
             throw new Rejection($missing[0], self::REASONS[$missing[0]], ['missing' => $missing]);

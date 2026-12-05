@@ -39,7 +39,8 @@ use Tests\Support\Documents\Issuing;
  * | obnovený tah | druhá karta nevznikne, model dostane tutéž částku |
  * | stejný koncept z jiného tahu | druhá karta nevznikne, nic se nestáhne; model dostane částku čekající karty |
  * | v rozhovoru čekají karty dvou konceptů, jeden z nich znovu | model dostane částku karty právě toho konceptu |
- * | firma bez účtu, zákazník bez jména | karta vznikne, model dostane i důvody, které brání vystavení, a že se má doptat |
+ * | firma bez účtu, zákazník bez jména | karta nevznikne, koncept zůstane; model dostane důvody, čím je doplnit, a že nemá nic dávat ke schválení |
+ * | čeká karta, pak vystavení začne bránit | čekající karta se stáhne, nová nevznikne |
  * | firma bez zápisu v rejstříku | karta vznikne, model dostane upozornění |
  * | ID není UUID, koncept cizí firmy, vystavená faktura | karta nevznikne, model dostane čistý důvod |
  */
@@ -131,20 +132,34 @@ it('čekají karty dvou konceptů: opakované volání řekne částku karty té
         ->and(array_column(invoiceCardStates($this->scene), 'status'))->toBe(['pending', 'pending']);
 });
 
-it('karta s důvodem, který brání vystavení, vznikne a model dostane důvod a že se má doptat', function (Closure $before, string $reasons) {
+it('dokud fakturu vystavit nejde, karta nevznikne a model dostane důvod i čím ho doplnit (živé zkoušení 4. 12. 2026)', function (Closure $before, string $reasons) {
     $before($this->scene->company, $this->draft);
 
     $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
 
-    expect([$outcome->text, $outcome->isError])->toBe([ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '2 800 Kč', '').sprintf(InvoiceCards::BLOCKED, $reasons), false])
-        ->and(invoiceCardStates($this->scene))->toBe([['payable' => 280000, 'status' => 'pending']]);
+    expect([$outcome->text, $outcome->isError])->toBe([sprintf(InvoiceCards::NOT_ISSUABLE, '2 800 Kč', $reasons), false])
+        ->and($outcome->proposalId)->toBeNull()
+        ->and(invoiceCardStates($this->scene))->toBe([])
+        ->and(DocumentDrafts::load($this->scene->company, $this->draft)->state)->toBe('draft');
 })->with([
-    'firma bez účtu' => [fn () => null, 'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti.'],
+    'firma bez účtu' => [fn () => null, 'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti. Bankovní účet firmy navrhneš přes propose_bank_account, až ho řemeslník řekne. Fakturu v hotovosti odsud zatím připravit neumíš.'],
     'zákazník bez jména' => [function (Company $company, string $draft) {
         Issuing::bankAccount($company);
         CompanyActions::run($company, new RunStatement('update persons set display_name = null, short_name = null where id = (select customer_person_id from jobs where id = ?)', [DocumentDrafts::load($company, $draft)->job_id]));
-    }, 'Doklad nejde vystavit: zákazník zakázky nemá jméno.'],
+    }, 'Doklad nejde vystavit: zákazník zakázky nemá jméno. Jméno zákazníka ulož přes name_person, až ho řemeslník řekne; fakturuje-li se na firmu, navrhni její údaje přes propose_billing_details.'],
 ]);
+
+it('čekající karta ke konceptu, který teď vystavit nejde, se stáhne a nová nevznikne', function () {
+    Issuing::bankAccount($this->scene->company);
+    $cards = app(InvoiceCards::class);
+    $cards->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
+    CompanyActions::run($this->scene->company, new RunStatement('update persons set display_name = null, short_name = null where id = (select customer_person_id from jobs where id = ?)', [DocumentDrafts::load($this->scene->company, $this->draft)->job_id]));
+
+    $outcome = $cards->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 2), $this->draft);
+
+    expect($outcome->text)->toStartWith('Koncept faktury je uložený na 2 800 Kč.')->toContain('zákazník zakázky nemá jméno', InvoiceCards::WITHDRAWN)
+        ->and(array_column(invoiceCardStates($this->scene), 'status'))->toBe(['withdrawn']);
+});
 
 it('firma bez zápisu v rejstříku: karta vznikne a model dostane upozornění', function () {
     Issuing::bankAccount($this->scene->company);

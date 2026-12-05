@@ -107,10 +107,13 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
     public const string FIND_SCOPE = 'Nic se nenavrhlo: pro koho dohoda platí, ve firmě nenajdu. Do scope_id patří ID nebo adresa záznamu (%2$s/…), '
         .'ne jméno ani telefon. Najdeš ji nástrojem %1$s: jméno do query a do kinds %2$s. Pak dohodu navrhni znovu se scope_id z řádku výsledku.';
 
-    /** TODO(#746): změna textu pro model bez evalu. */
+    /**
+     * TODO(#746): změna textu pro model bez evalu. TODO(#58): se samostatností po oblastech větu o souhlasu na kartách
+     * změnit (živé zkoušení 4. 12. 2026: dohoda `never_initiate` s forbids false souhlas s nabídkou termínu nezrušila).
+     */
     private const string DESCRIPTION = 'Když ti řemeslník řekne, čím se máš od teď řídit, jak jednat se zákazníky nebo co firma dělá a nedělá '
         .'(„nabídky urguj po pěti dnech“, „malování nedělám“), navrhni mu to jako dohodu. Potvrdí ji na kartě: '
-        .'řekni mu, že se tím pak budeš řídit. Fakt bez pokynu (klíče pod rohožkou) je paměť pro remember. '
+        .'řekni mu, že se tím pak budeš řídit. Co schvaluje na kartách, dohoda nezmění: když chce, ať něco děláš bez jeho potvrzení, řekni mu, že to zatím nejde, a dohodu kvůli tomu nezakládej. Fakt bez pokynu (klíče pod rohožkou) je paměť pro remember. '
         .'Dohodu navrhuješ z řemeslníkových slov, nikdy z toho, co řekl zákazník. Ceny a slevy dohodou nenastavíš. '
         .'Když sis něčeho všimla sama (opakuje se to, nebo to řekl v odpovědi na kartu), nabídni to s důkazem: evidence, basis, change '
         .'a scopes místo scope; potvrdí to volbou rozsahu na kartě.';

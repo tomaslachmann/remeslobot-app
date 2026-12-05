@@ -159,17 +159,34 @@ it('placená linka se neuloží a Bára se doptá jako u neplatného čísla', f
         ->and($person->unverified_contacts)->toBeNull();
 });
 
-it('samotné jméno bez kontaktu se neuloží', function () {
+it('samotné jméno bez kontaktu se uloží a výsledek o kontaktu nemluví (živé zkoušení 4. 12. 2026)', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = storefrontRoom($a);
 
-    $model = contactTurn($a, $room, ['name' => 'Karel Novák']);
+    $model = contactTurn($a, $room, ['name' => 'Karel Veselý']);
+    $person = roomPersonRecord($a, $room);
+
+    expect(contactResult($model))->toBe(SaveCustomerContactTool::NAME_SAVED)->not->toContain('ontakt')
+        ->and($person->display_name)->toBe('Karel Veselý')
+        ->and($person->unverified_contacts)->toBeNull()
+        ->and($person->identifiers)->toHaveCount(0);
+});
+
+it('bez kontaktu a bez použitelného jména se nic neuloží a Bára se to dozví', function (array $input) {
+    $a = Companies::create('Hájek instalatérství');
+    $room = storefrontRoom($a);
+
+    $model = contactTurn($a, $room, $input);
     $person = roomPersonRecord($a, $room);
 
     expect(contactResult($model))->toContain('Nic se neuložilo')
         ->and($person->display_name)->toBeNull()
         ->and($person->unverified_contacts)->toBeNull();
-});
+})->with([
+    'prázdné volání' => [[]],
+    'prázdné jméno' => [['name' => '  ']],
+    'moc dlouhé jméno' => [['name' => str_repeat('a', 121)]],
+]);
 
 it('4: telefon jiného člověka firmy se k němu nepřipojí, zákazník o něm nic nezjistí, řemeslník ano', function () {
     $a = Companies::create('Hájek instalatérství');

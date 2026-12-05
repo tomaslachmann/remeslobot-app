@@ -33,13 +33,17 @@ enum SigningFailure: Error {
 
   static func from(_ error: Unmanaged<CFError>?) -> SigningFailure {
     guard let error = error?.takeRetainedValue() else { return .failed("Bez popisu chyby.") }
-    let code = CFErrorGetCode(error)
-    let domain = CFErrorGetDomain(error) as String
-    if code == Int(errSecUserCanceled) { return .cancelled }
-    if domain == LAErrorDomain, [LAError.userCancel, .systemCancel, .appCancel].map(\.rawValue).contains(code) { return .cancelled }
-    if domain == LAErrorDomain, [LAError.passcodeNotSet, .biometryNotAvailable].map(\.rawValue).contains(code) { return .unavailable }
 
-    return .failed("\(domain) \(code): \(CFErrorCopyDescription(error) as String)")
+    return from(error as Error)
+  }
+
+  static func from(_ error: Error) -> SigningFailure {
+    let error = error as NSError
+    if error.code == Int(errSecUserCanceled) { return .cancelled }
+    if error.domain == LAErrorDomain, [LAError.userCancel, .systemCancel, .appCancel].map(\.rawValue).contains(error.code) { return .cancelled }
+    if error.domain == LAErrorDomain, [LAError.passcodeNotSet, .biometryNotAvailable].map(\.rawValue).contains(error.code) { return .unavailable }
+
+    return .failed("\(error.domain) \(error.code): \(error.localizedDescription)")
   }
 
   static func coded<T>(_ body: () throws -> T) throws -> T {

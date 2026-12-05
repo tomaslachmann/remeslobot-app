@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import LocalAuthentication
 import Security
@@ -30,6 +29,9 @@ enum SigningKey {
     let context = LAContext()
     context.localizedReason = reason
     guard let key = try existing(context: context) else { throw SigningFailure.missing }
+    #if DEBUG && targetEnvironment(simulator)
+      try DevOnlyPresence.confirm(context)
+    #endif
     var error: Unmanaged<CFError>?
     guard let signature = SecKeyCreateSignature(key, .ecdsaSignatureMessageX962SHA256, Data(message.utf8) as CFData, &error) as Data? else {
       throw SigningFailure.from(error)
@@ -62,32 +64,47 @@ enum SigningKey {
   }
 
   private static func attributes() throws -> [String: Any] {
-    if SecureEnclave.isAvailable {
-      return try keyAttributes(flags: [.privateKeyUsage, .userPresence], extra: [kSecAttrTokenID as String: kSecAttrTokenIDSecureEnclave])
-    }
-    #if DEBUG
-      // DevOnly: simulátor Secure Enclave nemá. Vývojový build tam drží softwarový klíč v klíčence
-      // se stejnou ochranou přítomností uživatele; vydaný build bez Secure Enclave klíč nevytvoří.
-      return try keyAttributes(flags: [.userPresence], extra: [:])
+    #if targetEnvironment(simulator)
+      #if DEBUG
+        // DevOnly: simulátor klíč v Secure Enclave ani klíč s ochranou přístupu neumí („not supported
+        // on iOS Simulator“). Vývojový build tam drží obyčejný softwarový klíč v klíčence a přítomnost
+        // uživatele ověří před podpisem sám ({@see DevOnlyPresence}).
+        return keyAttributes(private: [kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly], extra: [:])
+      #else
+        throw SigningFailure.unavailable
+      #endif
     #else
-      throw SigningFailure.unavailable
+      var error: Unmanaged<CFError>?
+      guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, [.privateKeyUsage, .userPresence], &error) else {
+        throw SigningFailure.from(error)
+      }
+
+      return keyAttributes(private: [kSecAttrAccessControl as String: access], extra: [kSecAttrTokenID as String: kSecAttrTokenIDSecureEnclave])
     #endif
   }
 
-  private static func keyAttributes(flags: SecAccessControlCreateFlags, extra: [String: Any]) throws -> [String: Any] {
-    var error: Unmanaged<CFError>?
-    guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, flags, &error) else {
-      throw SigningFailure.from(error)
-    }
-
-    return extra.merging([
+  private static func keyAttributes(private own: [String: Any], extra: [String: Any]) -> [String: Any] {
+    extra.merging([
       kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
       kSecAttrKeySizeInBits as String: 256,
-      kSecPrivateKeyAttrs as String: [
-        kSecAttrIsPermanent as String: true,
-        kSecAttrApplicationTag as String: tag,
-        kSecAttrAccessControl as String: access,
-      ] as [String: Any],
-    ]) { own, _ in own }
+      kSecPrivateKeyAttrs as String: own.merging([kSecAttrIsPermanent as String: true, kSecAttrApplicationTag as String: tag]) { mine, _ in mine },
+    ]) { mine, _ in mine }
   }
 }
+
+#if DEBUG && targetEnvironment(simulator)
+  /** DevOnly: dotaz na obličej nebo kód před podpisem softwarovým klíčem simulátoru; Secure Enclave se ptá sám. */
+  enum DevOnlyPresence {
+    static func confirm(_ context: LAContext) throws {
+      let done = DispatchSemaphore(value: 0)
+      var outcome: (ok: Bool, error: Error?) = (false, nil)
+      context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: context.localizedReason) { ok, error in
+        outcome = (ok, error)
+        done.signal()
+      }
+      done.wait()
+      if outcome.ok { return }
+      throw outcome.error.map { SigningFailure.from($0) } ?? SigningFailure.cancelled
+    }
+  }
+#endif

@@ -62,7 +62,7 @@ it('nová firma: jen výchozí dohoda o termínech, žádná paměť, oddíl „
     ApiContract::matches($agreements, 'GET', '/companies/{company}/drawer/agreements');
     expect($agreements->json('autonomy'))->toBe([['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true]])
         ->and($agreements->json('rules.*.sentence'))->toBe([DRAWER_DEFAULT_AGREEMENT])
-        ->and($agreements->json('rules.0.origin'))->toBe('onboarding')
+        ->and($agreements->json('rules.0.origin'))->toBe('default')
         ->and($agreements->json('learned'))->toBe(['items' => [], 'count' => 0, 'next_cursor' => null])
         ->and($agreements->json())->not->toHaveKey('waiting')
         ->and($agreements->json('fixed_boundaries.*.code'))->toBe(['money_never_alone', 'says_it_is_ai', 'quiet_hours', 'initiated_daily_limit', 'no_discount_cancel_document'])

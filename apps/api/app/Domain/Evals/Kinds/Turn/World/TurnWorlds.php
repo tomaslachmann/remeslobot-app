@@ -16,6 +16,9 @@ use RuntimeException;
  * ({@see EvalDatabase}). Pojistku ověří i tady, nejen příkaz `evals:run`: seed světa zapisuje mimo
  * běžné cesty aplikace (třeba ověřenou identitu řemeslníka bez přihlášení), takže nad jinou
  * databází svět nevznikne, ať ho založí kdokoli.
+ *
+ * TODO(#746): firma světa nemá výchozí dohody nové firmy (`DefaultAgreements`, #1791), které
+ * registrace dává, takže evaly podržení posuzují jiné chování než produkce. Srovnat, až evaly poběží.
  */
 final readonly class TurnWorlds
 {

@@ -118,6 +118,12 @@ final readonly class ToolOutcome
          * druhu se chyba počítá jako nález.
          */
         public ?AttemptFailure $failure = null,
+        /**
+         * Zakázka, kterou nese oznámení {@see $notice} (`NoticeType::JOB`): oznámení je pak kartou poptávky se zakázkou,
+         * adresou a kontaktem (#1794, rovnou domluvený termín). Oznámení až po předání ({@see $noticeAfterHandOver})
+         * ji nenese.
+         */
+        public ?string $noticeJobId = null,
     ) {}
 
     public static function error(string $text): self
@@ -238,6 +244,7 @@ final readonly class ToolOutcome
             replaysInputOnly: $replaysInputOnly || $this->replaysInputOnly,
             waitingCardId: $waitingCardId ?? $this->waitingCardId,
             failure: $failure ?? $this->failure,
+            noticeJobId: $this->noticeJobId,
         );
     }
 }

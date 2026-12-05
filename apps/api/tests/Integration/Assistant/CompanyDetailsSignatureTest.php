@@ -40,7 +40,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | změna DIČ u plátce DPH (review #1496, kolo 2: DIČ v rozhodnutí není) | karta bez podpisu |
  * | karta z IČO: firma bez IČO dostane IČO (nic → IČO) | karta s podpisem, po podepsaném souhlasu má firma IČO |
  * | karta z IČO: firma IČO má a mění ho | karta s podpisem |
- * | parťák mimo kartu (i s povolenou oblastí) nebo nepodepsaný příkaz za řemeslníka mění IČO či DPH | `signature_required`, nic se nezapíše |
+ * | parťák mimo kartu (i s povolenou oblastí) nebo nepodepsaný příkaz za řemeslníka mění či odebírá IČO nebo mění DPH | `signature_required`, nic se nezapíše |
  * | totéž volání za řemeslníka bez stropu (konzole, job), ne z trasy API | `signature_required` |
  * | trasa API řemeslníka (`ConfirmCompanyDetails::fromApi`) mění IČO | projde jako dnes, TODO(#1498) |
  */
@@ -151,7 +151,7 @@ it('karta, která firmě dá nebo změní IČO, chce podpis a podepsaný souhlas
 
 it('mimo podepsanou kartu IČO ani plátcovství DPH nezmění parťák ani nepodepsaný příkaz za řemeslníka', function (Closure $actor, array $change) {
     $company = ($this->company)();
-    $details = CompanyDetails::told('Jan Hájek', Ico::parse($change['ico'] ?? '08812349'), $change['dic'] ?? null, $change['vat_payer'] ?? false, null, null);
+    $details = CompanyDetails::told('Jan Hájek', array_key_exists('ico', $change) ? ($change['ico'] === null ? null : Ico::parse($change['ico'])) : Ico::parse('08812349'), $change['dic'] ?? null, $change['vat_payer'] ?? false, null, null);
 
     // Aktér dřív než `Actions`: povolená oblast se musí nainstalovat, než se sestaví politika rizika.
     $acting = $actor($this->scene->company->id, $this->scene->workerId);
@@ -171,6 +171,7 @@ it('mimo podepsanou kartu IČO ani plátcovství DPH nezmění parťák ani nepo
     'řemeslník bez stropu mimo trasu API' => [fn (string $company, string $user) => Actor::tradesman($company, $user)],
 ])->with([
     'jiné IČO' => [['ico' => '27074358']],
+    'odebrání IČO (mutace #1803)' => [['ico' => null]],
     'plátce DPH' => [['vat_payer' => true, 'dic' => 'CZ7801011234']],
 ]);
 

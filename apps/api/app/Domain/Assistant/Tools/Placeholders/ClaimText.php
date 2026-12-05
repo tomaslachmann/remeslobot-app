@@ -19,10 +19,11 @@ use IntlChar;
  *
  * Text mimo místa nesmí opakovat den, který nese fráze místa ({@see self::REPEATED_TIME}; živé zkoušení 4. 12. 2026:
  * „V úterý by to šlo v úterý 8. prosince v 8:00“, dřív jen u `offer_appointment`, #1781). Která slova den nesou, kód
- * pozná z vlastního výstupu ({@see SpokenTime}): den v týdnu („v úterý“) a den s měsícem („8. prosince“); nic nečte
- * z jazyka a text Báry nedělí. Fráze bez dne (částka) kontrolu nemá, jiný den mimo místo projde a stejná hodina
- * u jiného dne taky. Týž den v jiné větě („Ve středu v 10 to nejde, šlo by to {claim:1}“ se středou) neprojde
- * a model větu přepíše (review #1782). Cizí předložku před místem („na {claim:1}“) kód nepozná a poznávat nemá.
+ * pozná z vlastního výstupu ({@see SpokenTime}): den v týdnu bez předložky („úterý“) a den s měsícem („8. prosince“);
+ * hodinu („8:00“) jen v textu, který žádný jiný den nejmenuje. Nic nečte z jazyka a text Báry nedělí. Fráze bez dne
+ * (částka) kontrolu nemá, jiný den mimo místo projde, i se stejnou hodinou. Týž den v jiné větě („Ve středu v 10 to
+ * nejde, šlo by to {claim:1}“ se středou) neprojde a model větu přepíše (review #1782). Cizí předložku před místem
+ * („na {claim:1}“) kód nepozná a poznávat nemá.
  */
 final readonly class ClaimText
 {
@@ -91,22 +92,24 @@ final readonly class ClaimText
     }
 
     /**
-     * Opakuje text mimo místa den z fráze `$phrase`? Den nese den v týdnu, jak ho píše {@see SpokenTime::onDay()}
-     * („v úterý“), a den s měsícem z {@see SpokenTime::date()} („8. prosince“); obojí se hledá v celém textu mimo místa,
-     * malými písmeny, bez regexu nad textem. Hodina sama se nehlásí: „Ve čtvrtek v 10:00 ne, šlo by to {claim:1}“
-     * s pátkem v 10:00 projde.
+     * Opakuje text mimo místa čas z fráze `$phrase`? Den nese den v týdnu, jak ho píše {@see SpokenTime::onDay()}, bez
+     * předložky („úterý“, „středu“; najde i „v úterý“ a „na úterý“), a den s měsícem z {@see SpokenTime::date()}
+     * („8. prosince“); obojí se hledá v celém textu mimo místa, malými písmeny, bez regexu nad textem. Hodina z fráze
+     * („10:00“) je zdvojení jen v textu, který žádný jiný den nejmenuje (#1781: „…přijet {time:1}, tedy v 9:00“);
+     * „Ve čtvrtek v 10:00 ne, šlo by to {claim:1}“ s pátkem v 10:00 projde (review #1782).
      */
     private function repeatsTime(string $phrase): bool
     {
         $phrase = mb_strtolower($phrase);
         $outside = $this->outside($this->text);
-        foreach (self::dayWords() as $day) {
-            if (self::containsWhole($phrase, $day) && self::containsWhole($outside, $day)) {
-                return true;
-            }
+        $daysOutside = array_filter(self::dayWords(), fn (string $day): bool => self::containsWhole($outside, $day));
+        if (array_filter($daysOutside, fn (string $day): bool => self::containsWhole($phrase, $day)) !== []) {
+            return true;
         }
+        // Hodiny z fráze, tedy z vlastního výstupu SpokenTime („8:00 nebo 10:00“), ne z textu Báry.
+        $hours = array_filter(explode(' ', str_replace(',', ' ', $phrase)), fn (string $word): bool => str_contains($word, ':'));
 
-        return false;
+        return $daysOutside === [] && array_filter($hours, fn (string $hour): bool => self::containsWhole($outside, $hour)) !== [];
     }
 
     /** Text bez zástupných míst, malými písmeny. */
@@ -133,7 +136,7 @@ final readonly class ClaimText
     }
 
     /**
-     * Slova, která nesou den, z vlastního výstupu {@see SpokenTime}: sedm dnů v týdnu bez data a každý den s měsícem
+     * Slova, která nesou den, z vlastního výstupu {@see SpokenTime}: sedm dnů v týdnu bez data a předložky a každý den s měsícem
      * přestupného roku, spočítané jednou za proces. Ne slovník.
      *
      * @return list<string>
@@ -149,10 +152,12 @@ final readonly class ClaimText
         ]);
     }
 
-    /** Den v týdnu, jak ho {@see SpokenTime::onDay()} píše před datem („v úterý“). */
+    /** Den v týdnu, jak ho {@see SpokenTime::onDay()} píše před datem, bez předložky („úterý“, „středu“). */
     private static function weekdayOf(LocalDate $date): string
     {
-        return trim(str_replace(SpokenTime::date($date), '', SpokenTime::onDay($date)));
+        $weekday = trim(str_replace(SpokenTime::date($date), '', SpokenTime::onDay($date)));
+
+        return mb_substr($weekday, (int) mb_strrpos($weekday, ' ') + 1);
     }
 
     /**

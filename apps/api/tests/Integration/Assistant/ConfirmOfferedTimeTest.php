@@ -169,14 +169,7 @@ it('tvrzení accepted_time o termínu, který Bára v tomto tahu nepotvrdila, ne
 
         return [[], fn () => $id];
     }, AcceptedTimeClaim::OTHER_APPOINTMENT],
-    'domluvený podržením s povolením oblasti v témž tahu' => [function (mixed $test): array {
-        GrantedAreas::install(true, onlyFor: $test->scene->customerId);
-
-        return [
-            [HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $test->scene->jobId))],
-            fn () => tap(HoldTurns::appointments($test->scene)[0], fn ($held) => expect($held->state)->toBe(AppointmentState::Agreed))->id,
-        ];
-    }, AcceptedTimeClaim::OTHER_APPOINTMENT],
+    // Termín domluvený podržením s povolením oblasti v témž tahu oporu od #1790 má (zakladatel 5. 12. 2026), viz HoldAgreedReplyTest.
     'zákazník termín zrušil mezi potvrzením a odpovědí' => [function (mixed $test): array {
         $id = offeredByTradesman($test->scene);
 

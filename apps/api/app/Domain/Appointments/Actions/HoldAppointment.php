@@ -15,6 +15,7 @@ use App\Domain\Appointments\Booking\LostHolds;
 use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Domain\Appointments\Booking\OpenJob;
 use App\Domain\Appointments\Internal\AppointmentRecords;
+use App\Domain\Appointments\Internal\AppointmentSpan;
 use App\Domain\Appointments\Internal\AppointmentStates;
 use App\Domain\Appointments\Lifecycle\Command;
 use App\Domain\Appointments\Lifecycle\Lifecycle;
@@ -109,6 +110,8 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Concer
             'version' => $appointment->version,
             // Jiný čekající termín, o jehož srážce rozhodne řemeslník otázkou (`appointment.requested`).
             'collides_with_appointment_id' => $collision,
+            // Čas pro krok v deníku za rovnou domluvený termín (`HeldAppointmentStep`, #1790), který vidí jen výsledek příkazu.
+            ...AppointmentSpan::unix($times->ranges()),
         ];
     }
 }

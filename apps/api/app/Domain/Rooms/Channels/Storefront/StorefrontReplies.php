@@ -7,6 +7,7 @@ use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Rooms\Channels\Storefront\Authors\StorefrontAuthors;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
+use App\Domain\Rooms\Outbound\Links\MessageLinks;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
@@ -19,7 +20,7 @@ final readonly class StorefrontReplies
     /** Tolik zpráv se pošle najednou; gateway při plné stránce čte hned dál (`PAGE_SIZE` tam). */
     private const int PAGE_SIZE = 50;
 
-    public function __construct(private StorefrontMessages $messages, private EventLog $log, private StorefrontAuthors $authors) {}
+    public function __construct(private StorefrontMessages $messages, private EventLog $log, private StorefrontAuthors $authors, private MessageLinks $links) {}
 
     /**
      * Jen potvrzeně odeslané zprávy navázané na vstup téže relace výlohy. Přesměrování místnosti
@@ -66,7 +67,8 @@ final readonly class StorefrontReplies
 
             return [
                 'id' => $event['aggregate_id'],
-                'text' => $message->body,
+                // Zákazník relace dostane adresu odkazu; uložený text nese zástupné místo (#277).
+                'text' => $this->links->expand($message),
                 'cursor' => $event['position'],
                 // Odchozí zprávu výlohy píše jen parťák, nebo řemeslník sám: to jsou moduly registru.
                 'author' => ['kind' => $author->name(), 'name' => $author->displayName($message)],

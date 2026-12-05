@@ -4,6 +4,7 @@ namespace App\Domain\Rules\Kinds\NeverInitiate;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Rules\Kinds\AgreementRelation;
+use App\Domain\Rules\Kinds\ChangesNothing;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
@@ -37,7 +38,7 @@ use LogicException;
  * oblasti, která starší dohodě s oblastí odporuje („Novákovi piš“ proti „o penězích nepiš“), Bára ukáže a smí ji
  * nahradit ({@see self::relation()}, review #1431 S1).
  */
-final readonly class NeverInitiateKind implements ParamsFromSentence
+final readonly class NeverInitiateKind implements ChangesNothing, ParamsFromSentence
 {
     public const string NAME = 'never_initiate';
 
@@ -137,6 +138,29 @@ final readonly class NeverInitiateKind implements ParamsFromSentence
         }
 
         return $topic === null && ($new['forbids'] ?? null) !== ($old['forbids'] ?? null) ? AgreementRelation::Contradicts : null;
+    }
+
+    /**
+     * Zrušení zákazu (`forbids: false`) nic nezmění, když žádný zákaz téže oblasti (u zrušení bez oblasti jakékoli)
+     * ani bez oblasti neplatí ani nečeká na kartě na rozsahu stejně konkrétním nebo obecnějším. Zákaz na konkrétnějším
+     * rozsahu (člověk proti firmě) by i tak rozhodl on ({@see NeverInitiateRules}, nejkonkrétnější vrstva). Živé
+     * ověření 5. 12. 2026, review #1783.
+     */
+    public function unchanged(array $params, int $specificity, array $agreements): ?string
+    {
+        if (($params['forbids'] ?? null) !== false) {
+            return null;
+        }
+        $topic = self::topicOf($params);
+        foreach ($agreements as $agreement) {
+            $banTopic = self::topicOf($agreement['params']);
+            if (($agreement['params']['forbids'] ?? null) === true && $agreement['specificity'] <= $specificity
+                && ($topic === null || $banTopic === null || $banTopic === $topic)) {
+                return null;
+            }
+        }
+
+        return 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě';
     }
 
     /**

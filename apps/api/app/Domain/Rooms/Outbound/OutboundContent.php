@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\AuthorKind;
+use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\Windows\MessageWindow;
 use Carbon\CarbonImmutable;
 
@@ -56,9 +57,10 @@ interface OutboundContent
      * (`proposal_id`, `approved_by`), kdo ji napsal (`author_user_id`, řemeslník sám), nebo nic (text z tahu pod klíčem zprávy).
      * Odpověď parťáka nese i svá tvrzení (`claims`, #793): podle nich kód pozná, co zákazník slyšel.
      *
-     * Vlastní text zahajovaný parťákem nese oblast, kterou označila Bára (`topic`, #260).
+     * Vlastní text zahajovaný parťákem nese oblast, kterou označila Bára (`topic`, #260). Šablona s odkazem nese odkaz
+     * (`link`, #277): text má jen jeho zástupné místo.
      *
-     * @return array{template?: string, proposal_id?: string, approved_by?: string, author_user_id?: string, claims?: list<array<string, mixed>>, topic?: string}
+     * @return array{template?: string, proposal_id?: string, approved_by?: string, author_user_id?: string, claims?: list<array<string, mixed>>, topic?: string, link?: MessageLinkRef}
      */
     public function references(): array;
 }

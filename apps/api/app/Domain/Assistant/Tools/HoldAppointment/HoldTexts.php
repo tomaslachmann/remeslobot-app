@@ -23,7 +23,8 @@ final readonly class HoldTexts
 {
     /** Text pro model podle stavu termínu po podržení. */
     private const array STATE_TEXT = [
-        'agreed' => 'Termín je domluvený a řemeslník dostal zprávu.',
+        // #1790: zákazník uslyší domluvu bez karty, tvrzení `accepted_time` ji ověří proti tomuto podržení.
+        'agreed' => 'Termín je domluvený a řemeslník dostal zprávu. Zákazníkovi napiš, že je domluveno; čas řekni tvrzením accepted_time s appointment_id z tohoto výsledku.',
         'awaiting_tradesman' => 'Termín je podržený a čeká na potvrzení řemeslníka do hold_expires_at. Řemeslník ho potvrdí, navrhne jiný čas, nebo odmítne; nic, co na tom závisí, neslibuj.',
     ];
 

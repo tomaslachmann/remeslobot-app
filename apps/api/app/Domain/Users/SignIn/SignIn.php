@@ -11,6 +11,7 @@ use App\Domain\Company\Actions\CreateCompany;
 use App\Domain\Company\MembershipRole;
 use App\Domain\Demo\DemoAccount;
 use App\Domain\Demo\DemoGuard;
+use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Subscriptions\Actions\StartSubscription;
 use App\Domain\Users\AccessTokens;
 use App\Domain\Users\Actions\AddVerifiedIdentity;
@@ -134,6 +135,10 @@ final readonly class SignIn
         $this->succeeded($this->actions->run($owner, new AcceptMembership(is_string($membershipId) ? $membershipId : '')));
         // Předplatné vzniká s firmou (#317); tarif a období vybírá modul předplatného.
         $this->succeeded($this->actions->run($owner, StartSubscription::forNewCompany()));
+        // Výchozí dohody vznikají s firmou (#1791); které to jsou, vybírá modul dohod.
+        foreach (DefaultAgreements::forNewCompany() as $agreement) {
+            $this->succeeded($this->actions->run($owner, $agreement));
+        }
 
         // Místní zástupce Seznámení (#570, #75), až nad hotovou firmou a členstvím a v transakci
         // registrace: selhání vrátí celou registraci. Skutečná registrace ukázku ani nesestaví.

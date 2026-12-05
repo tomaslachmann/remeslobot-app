@@ -13,6 +13,8 @@ use App\Domain\Company\Company;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Demo\DemoGuard;
 use App\Domain\PriceList\Actions\AddPriceListItem;
+use App\Domain\Rules\RuleInEffect;
+use App\Domain\Rules\RulesInEffect;
 use App\Domain\Users\AccessTokens;
 use App\Domain\Users\Actions\RenameUser;
 use App\Domain\Users\Methods\Phone\PhoneNumbers;
@@ -53,6 +55,21 @@ function demoRegistered(mixed $test, string $phone): array
     ];
 }
 
+/**
+ * Dohody firmy: druh, rozsah, parametry a původ. Výchozí dohody vznikají s firmou při každé registraci (#1791).
+ *
+ * @return list<array{0: string, 1: ?string, 2: array<mixed>, 3: ?string}>
+ */
+function demoAgreements(string $company): array
+{
+    return CompanyContext::run($company, fn () => array_map(
+        fn (RuleInEffect $rule) => [$rule->kind, $rule->scopeType, $rule->params, $rule->origin?->value],
+        app(RulesInEffect::class)->everything(),
+    ));
+}
+
+const DEMO_DEFAULT_AGREEMENTS = [['autonomy', 'company', ['level' => 'do_and_tell', 'topic' => 'appointments'], 'onboarding']];
+
 function demoUserName(string $user): ?string
 {
     return UserContext::run($user, fn () => User::query()->whereKey($user)->value('name'));
@@ -64,7 +81,8 @@ it('místní registrace založí Josefa Nováka s podlahářskou firmou a rozhov
     app()->instance('env', 'testing');
 
     expect(demoUserName($account['user']))->toBe('Josef Novák')
-        ->and(DemoCompany::records($account['company']))->toMatchArray(['people' => 2, 'jobs' => 2, 'appointments' => 3, 'prices' => 3]);
+        ->and(DemoCompany::records($account['company']))->toMatchArray(['people' => 2, 'jobs' => 2, 'appointments' => 3, 'prices' => 3])
+        ->and(demoAgreements($account['company']))->toBe(DEMO_DEFAULT_AGREEMENTS);
     $this->withToken($account['token'])->getJson('/api/companies/'.$account['company'])->assertOk()->assertJsonPath('name', 'Podlahy Josef Novák');
     $brief = CompanyContext::run($account['company'], fn () => app(TurnContext::class)->companyBrief(Company::current()));
     expect($brief)->toStartWith("Firma: Podlahy Josef Novák\nObor: podlahy\n\nParťák:")
@@ -88,7 +106,8 @@ it('skutečná registrace mimo pojistku zůstane se zástupným názvem a bez uk
     $company = (string) $this->withToken($token)->getJson('/api/me')->assertOk()->json('companies.0.id');
     $this->withToken($token)->getJson("/api/companies/{$company}")->assertOk()->assertJsonPath('name', 'Moje firma');
     expect(demoUserName($user))->toBeNull()
-        ->and(DemoCompany::records($company))->toMatchArray(['people' => 0, 'jobs' => 0, 'appointments' => 0, 'prices' => 0]);
+        ->and(DemoCompany::records($company))->toMatchArray(['people' => 0, 'jobs' => 0, 'appointments' => 0, 'prices' => 0])
+        ->and(demoAgreements($company))->toBe(DEMO_DEFAULT_AGREEMENTS);
 })->with([
     'produkce s falešnou SMS' => ['production', 'fake'],
     'test s falešnou SMS' => ['testing', 'fake'],

@@ -74,6 +74,35 @@ final readonly class CompanyDetails
         return $this->ico?->value !== $company->ico || $this->vatPayer !== $company->vat_payer;
     }
 
+    /**
+     * Zůstane po zápisu vlastní text údaje o zápisu, který řemeslník řekl sám? Potvrzení z registru ho nepřepíše (#1473).
+     */
+    public function keepsToldRegistryEntryOf(Company $company): bool
+    {
+        return $this->source === DetailsSource::Register && $company->registry_entry_source === DetailsSource::Manual && $company->registry_entry !== null;
+    }
+
+    /** Údaj o zápisu, který firma po zápisu těchto údajů bude mít ({@see keepsToldRegistryEntryOf()}). */
+    public function registryEntryAfter(Company $company): ?string
+    {
+        return $this->keepsToldRegistryEntryOf($company) ? $company->registry_entry : $this->registryEntry;
+    }
+
+    /**
+     * Ručně řečené údaje se stejným IČO (oprava sídla, údaj o zápisu z rozhovoru) ponechají popis subjektu z registru,
+     * právní formu a činnosti (#1474); jiné IČO, údaje bez IČO i údaje z registru ho nahradí.
+     */
+    public function keepsSubjectOf(Company $company): bool
+    {
+        return $this->source === DetailsSource::Manual && $this->ico !== null && $this->ico->value === $company->ico;
+    }
+
+    /** Název právní formy, který firma po zápisu těchto údajů bude mít ({@see keepsSubjectOf()}). */
+    public function legalFormNameAfter(Company $company): ?string
+    {
+        return $this->keepsSubjectOf($company) ? $company->legal_form_name : $this->legalFormName;
+    }
+
     /** Subjekt z registru, jak ho řemeslník vybral. */
     public static function fromRegister(RegisteredBusiness $business): self
     {

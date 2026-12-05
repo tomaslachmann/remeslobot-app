@@ -2,7 +2,6 @@
 
 namespace App\Domain\Proposals\Commands\SetCompanyDetails;
 
-use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
@@ -11,29 +10,27 @@ use App\Domain\Actions\Result;
 use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\BusinessRegister\Ico;
 use App\Domain\Company\Actions\ConfirmCompanyDetails;
-use App\Domain\Company\Actions\ConfirmSignedCompanyDetails;
-use App\Domain\Company\Company;
 use App\Domain\Company\Details\CompanyDetails;
 use App\Domain\People\Billing\BillingDetails;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
-use App\Domain\Proposals\Commands\DetailsCard\DetailsCard;
+use App\Domain\Proposals\Commands\DetailsCard\CompanyDetailsCard;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\SignsByContent;
 use App\Domain\Proposals\Subjects\SubjectRef;
 
 /**
- * Karta „Zapsat údaje firmy?“ (#1474): údaje firmy pro doklady, které Bára zjistila v registru firem nebo jí je řekl
- * řemeslník, zapíše až jeho souhlas, stejně jako fakturační údaje zákazníka (`set_person_billing_details`). Návrh
- * zakládá nástroj `propose_company_details`; po „ano“ zapíše {@see ConfirmCompanyDetails} za řemeslníka jako ruční
- * údaje ({@see CompanyDetails::told()}).
+ * Karta „Změnit údaje firmy?“ (#1474): údaje firmy pro doklady, které Báře řekl řemeslník, zapíše až jeho souhlas,
+ * stejně jako fakturační údaje zákazníka (`set_person_billing_details`). Návrh zakládá nástroj
+ * `propose_company_details`; po „ano“ zapíše {@see ConfirmCompanyDetails} za řemeslníka jako ruční
+ * údaje ({@see CompanyDetails::told()}). Firmu z registru navrhuje `set_company_from_register` (#1497).
  *
  * Vstup jsou údaje v jednom tvaru a verze firmy, kterou Bára viděla: údaje se nahrazují celé, takže novější zápis
  * (karta údajů v aplikaci, jiný telefon) zastaralý návrh nepřepíše, skončí konfliktem. Karta u každého měněného
  * údaje ukáže staré → nové (i smazání), co se nemění, na ní není (review #1496 S1).
  *
  * Podpis zařízení podle obsahu (#1498, zakladatel 25. 11. 2026: „Podpis jen DPH a IČO (Doporučeno)“): karta, která
- * mění IČO (i nic → IČO) nebo plátcovství DPH, chce podpis a po souhlasu zapíše {@see ConfirmSignedCompanyDetails};
+ * mění IČO (i nic → IČO) nebo plátcovství DPH, chce podpis a po souhlasu zapíše `ConfirmSignedCompanyDetails` ({@see CompanyDetailsCard});
  * jméno, sídlo, DIČ (i u plátce DPH) a údaj o zápisu stačí potvrdit. Verze ve vstupu váže rozhodnutí na stav firmy,
  * ze kterého vzniklo: pozdější změna firmy skončí konfliktem.
  */
@@ -44,10 +41,7 @@ final readonly class SetCompanyDetailsCommand implements ComposesText, LabelsKin
     /** Pole vstupu: verze firmy a údaje po částech (chybějící je `null`). */
     private const array FIELDS = ['expected_version', 'name', 'street', 'building_number', 'city', 'postal_code', 'country', 'ico', 'dic', 'vat_payer', 'registry_entry'];
 
-    /** Jak se údaj jmenuje na kartě. */
-    private const array LABELS = ['name' => 'jméno', 'address' => 'sídlo', 'ico' => 'IČO', 'dic' => 'DIČ'];
-
-    public function __construct(private Actions $actions) {}
+    public function __construct(private CompanyDetailsCard $card) {}
 
     /**
      * Vstup příkazu z údajů řečených Báře; tvar IČO, DIČ, státu a délku údaje o zápisu ověří {@see self::details()}.
@@ -84,24 +78,15 @@ final readonly class SetCompanyDetailsCommand implements ComposesText, LabelsKin
     public function text(array $input): ?string
     {
         try {
-            $changes = self::changes(Company::current(), self::details($input));
+            return CompanyDetailsCard::text('Změnit údaje firmy?', self::details($input));
         } catch (Rejection) {
             return null;
         }
-
-        // Věta z registru končí tečkou, karta by měla dvě.
-        return sprintf('Změnit údaje firmy? Mění se %s.', rtrim(implode('; ', $changes), '.'));
     }
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        $details = self::details($input);
-        $details->requireVatId();
-        $company = Company::current();
-        // Karta bez účinku by řemeslníka jen zdržela.
-        if (self::changes($company, $details) === []) {
-            throw new Rejection('unchanged', 'Údaje firmy už jsou zapsané přesně takhle, není co měnit.');
-        }
+        CompanyDetailsCard::validate(self::details($input));
     }
 
     /** Bez znalosti obsahu podpis nechce; podle obsahu rozhoduje {@see self::requiresSignatureFor()}. */
@@ -119,7 +104,7 @@ final readonly class SetCompanyDetailsCommand implements ComposesText, LabelsKin
             return false;
         }
 
-        return $details->changesIdentityOf(Company::current());
+        return CompanyDetailsCard::requiresSignature($details);
     }
 
     public function actor(ApprovedCommand $command): Actor
@@ -132,15 +117,11 @@ final readonly class SetCompanyDetailsCommand implements ComposesText, LabelsKin
         try {
             $details = self::details($command->input);
             $version = PayloadFields::count($command->input, 'expected_version', 'invalid_payload');
-            // Podepsaný souhlas jde jen z karty, která podpis chtěla; jinak stráž akce změnu IČO a DPH odmítne.
-            $action = $command->signature === null
-                ? new ConfirmCompanyDetails($details, $version)
-                : ConfirmSignedCompanyDetails::fromApproved($command, $details, $version);
         } catch (Rejection $rejection) {
             return new Result(Outcome::Rejected, null, ['code' => $rejection->reasonCode], $rejection->getMessage());
         }
 
-        return $this->actions->run($actor, $action, $command->idempotencyKey, $command->signature);
+        return $this->card->execute($actor, $command, $details, $version);
     }
 
     /**
@@ -171,26 +152,5 @@ final readonly class SetCompanyDetailsCommand implements ComposesText, LabelsKin
             $told->address,
             $registryEntry,
         );
-    }
-
-    /**
-     * Změny proti údajům firmy, každá jako „staré → nové“ ({@see DetailsCard::changes()}), pak plátcovství DPH
-     * a údaj o zápisu.
-     *
-     * @return list<string>
-     *
-     * @throws Rejection uložené údaje nemají platný tvar
-     */
-    private static function changes(Company $company, CompanyDetails $details): array
-    {
-        $before = BillingDetails::told($company->name, new BusinessAddress($company->address_street, $company->address_building_number, $company->address_city, $company->address_postal_code, $company->address_country), $company->ico, $company->dic);
-        $after = BillingDetails::told($details->name, $details->address, $details->ico?->value, $details->dic);
-        $vatPayer = fn (bool $payer) => $payer ? 'plátce' : 'neplátce';
-
-        return [
-            ...DetailsCard::changes($before, $after, self::LABELS),
-            ...($company->vat_payer === $details->vatPayer ? [] : [DetailsCard::change('plátcovství DPH', $vatPayer($company->vat_payer), $vatPayer($details->vatPayer))]),
-            ...($company->registry_entry === $details->registryEntry ? [] : [DetailsCard::change('zápis v rejstříku', $company->registry_entry, $details->registryEntry)]),
-        ];
     }
 }

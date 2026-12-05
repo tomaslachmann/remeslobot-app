@@ -73,9 +73,9 @@ final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, Confir
         $this->requireSignatureForIdentity($context, $company);
         AggregateVersion::advance($company, $this->expectedVersion);
         $address = $this->details->address;
-        $keepsTold = $this->details->source === DetailsSource::Register && $company->registry_entry_source === DetailsSource::Manual && $company->registry_entry !== null;
-        $registryEntry = $keepsTold ? $company->registry_entry : $this->details->registryEntry;
-        $sameSubject = $this->details->source === DetailsSource::Manual && $this->details->ico !== null && $this->details->ico->value === $company->ico;
+        $keepsTold = $this->details->keepsToldRegistryEntryOf($company);
+        $registryEntry = $this->details->registryEntryAfter($company);
+        $sameSubject = $this->details->keepsSubjectOf($company);
         $company->update([
             'name' => $this->details->name,
             'ico' => $this->details->ico?->value,

@@ -1,26 +1,33 @@
-import type { ApiClient } from '@remeslobot/contracts';
+import type { ApiClient, components } from '@remeslobot/contracts';
 import { answer } from '@/api/answer';
+import type { IdempotencyHeader } from '@/api/idempotency/RequestKey';
 import type { OpenProposal, ProposalTarget } from './proposalModule';
+import { signedAnswer, type Signing } from './signature/signedAnswer';
 
 /** Odkud se návrhy čtou a kam jde rozhodnutí. Neúspěch vyhodí `Rejection`. */
 export type ProposalSource = {
   /** Návrhy, které čekají na rozhodnutí, od nejstaršího. */
   readonly open: () => Promise<readonly OpenProposal[]>;
-  readonly target: (proposalId: string) => ProposalTarget;
+  readonly target: (proposal: OpenProposal) => ProposalTarget;
 };
 
 /** Klíč výpisu návrhů v cache. Nese i uživatele: telefon může střídat účty. */
 export const proposalsKey = (userId: string, companyId: string) => ['proposals', userId, companyId];
 
-/** Návrhy firmy `companyId` z API (#170, #556). */
-export function apiProposalSource(api: ApiClient, companyId: string): ProposalSource {
+/**
+ * Návrhy firmy `companyId` z API (#170, #556). Podepsaná odpověď (#1784) nese `payload_hash`
+ * a `signature` z obsahu návrhu, jak ho výpis ukázal.
+ */
+export function apiProposalSource(api: ApiClient, companyId: string, signing: Signing): ProposalSource {
   return {
     open: async () => (await answer(api.GET('/companies/{company}/proposals', { params: { path: { company: companyId } } }))).proposals,
-    target: (proposalId) => {
-      const path = { company: companyId, proposal: proposalId };
+    target: (proposal) => {
+      const path = { company: companyId, proposal: proposal.id };
+      const post = (body: components['schemas']['AnswerRequest'], key: IdempotencyHeader) =>
+        answer(api.POST('/companies/{company}/proposals/{proposal}/answer', { params: { path, header: key }, body }));
 
       return {
-        answer: (body, key) => answer(api.POST('/companies/{company}/proposals/{proposal}/answer', { params: { path, header: key }, body: { answer: body } })),
+        answer: (body, key, options) => (options?.signed ? signedAnswer(signing, companyId, proposal, body, (signed) => post({ answer: body, ...signed }, key)) : post({ answer: body }, key)),
         confirmCancel: (key) => answer(api.POST('/companies/{company}/proposals/{proposal}/confirm-cancel', { params: { path, header: key } })),
       };
     },

@@ -53,7 +53,7 @@ Vlastní text jde stejnou cestou jako odpověď v rozhovoru (ADR 0041): text pí
 - Katalog pravidel jako data firmy (ADR 0032): zamítnuto zakladatelem, „místo 1000 % pravidel“ má asistent vyhodnocovat sám; pravidlo, které nejde říct větou mimo katalog, je formulář navíc.
 - Myslící tah na každou událost bez slučování a bez porady: zamítnuto, nejdražší cesta a bez záchytné sítě pro věci bez události.
 - Jen periodická porada nad celou firmou: zamítnuto, velká složka zhoršuje rozhodnutí a latenci a prázdné porady stojí peníze.
-- Levný model na triáž podnětů: zamítnuto v pilotu, tah na Haiku stojí setinu koruny a triáž by byla druhé místo rozhodování.
+- Levný model na triáž podnětů: zamítnuto v pilotu, tah na Haiku stál setinu koruny (od 5. 12. 2026 běží tahy řemeslníka a zákazníka na Sonnetu, zhruba desetkrát dráž, ale pořád jde o koruny) a triáž by byla druhé místo rozhodování.
 - Všechno, co se parťák naučí, uložit jako paměť bez karty (varianta z návrhu Fable): zamítnuto ve prospěch rozhodnutí zakladatele „Dohoda, poznámka = paměť“ (18. 11. 2026). Podle návrhu Fable by tak vznikla druhá cesta do tahu zákazníka, protože zákazník paměť bez vazby neslyší.
 
 ## Consequences

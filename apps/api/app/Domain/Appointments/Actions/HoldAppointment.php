@@ -81,8 +81,7 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Concer
         if (Membership::activeFor($this->workerUserId) === null) {
             throw (new ModelNotFoundException)->setModel(Membership::class, [$this->workerUserId]);
         }
-        $offered = app(OfferedTimes::class);
-        [$times, $deadline] = $offered->check($party, $this->workerUserId, $this->kind, $this->during, awaitsConfirmation: $offered->awaitsConfirmation($party, $context->actor));
+        [$times, $deadline] = app(OfferedTimes::class)->check($party, $this->workerUserId, $this->kind, $this->during);
 
         [$appointment, $collision] = AppointmentRecords::create($context, $job, $this->workerUserId, $this->kind, $proposer, $proposer->side()->other()->awaiting(), $times, $deadline);
         if ($this->clearOfPending) {
@@ -97,13 +96,10 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Concer
         // kolo 2, B2, kolo 3, B1 a kolo 4, S1: událost nese srážku i s nabídkou, {@see CollisionGuard::collision()}).
         // Čte se po zápisu částí pod zámkem pracovníka, takže souběžný termín téhož času uvidí.
         $side = $party->side($context->actor);
-        if ($side?->awaiting() === $appointment->state) {
-            if (app(LostHolds::class)->collidesIfAgreed($appointment)) {
-                // Srážka vrací termín do čekání, takže platí strop večera před termínem (#714).
-                $offered->check($party, $this->workerUserId, $this->kind, $this->during);
-            } else {
-                AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::Confirm, $appointment->state, $side));
-            }
+        // Strop večera před termínem (#714) platí už pro čas sám, i když by byl rovnou domluvený (#1793), takže termín, který
+        // srážka nechá čekat, ho splňuje bez další kontroly.
+        if ($side?->awaiting() === $appointment->state && ! app(LostHolds::class)->collidesIfAgreed($appointment)) {
+            AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::Confirm, $appointment->state, $side));
         }
 
         return [

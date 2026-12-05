@@ -2,7 +2,6 @@
 
 namespace App\Domain\Appointments\Booking;
 
-use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Appointments\Parties\Party;
@@ -29,12 +28,11 @@ final readonly class OfferedTimes
     /**
      * @param  array<mixed>  $during  části termínu
      * @param  list<string>  $except  přesouvaný termín a jeho původní, jejichž čas přesun neblokuje
-     * @param  bool  $awaitsConfirmation  čeká termín na potvrzení ({@see self::awaitsConfirmation()})
      * @return array{AppointmentTimes, CarbonImmutable} části a lhůta na potvrzení
      *
      * @throws Rejection `invalid_times`, odmítnutí {@see HoldDeadline::confirmBy()} a {@see CalendarFit::check()}
      */
-    public function check(Party $party, string $workerUserId, AppointmentKind $kind, array $during, array $except = [], bool $awaitsConfirmation = true): array
+    public function check(Party $party, string $workerUserId, AppointmentKind $kind, array $during, array $except = []): array
     {
         $rule = $this->kinds->of($kind);
         $times = AppointmentTimes::of($during, Company::current()->timezone);
@@ -43,20 +41,9 @@ final readonly class OfferedTimes
         if (! $party->offersFromCalendar()) {
             return [$times, $this->deadline->regular($now)];
         }
-        $deadline = $this->deadline->confirmBy($times, $now, $awaitsConfirmation);
+        $deadline = $this->deadline->confirmBy($times, $now);
         $this->fit->check($workerUserId, $rule, $times, $except);
 
         return [$times, $deadline];
-    }
-
-    /**
-     * Čeká nové podržení aktéra na potvrzení? Ne, když aktér potvrzuje za stranu, na kterou by čekalo
-     * (parťák s povolením oblasti, zakladatel 3. 11. 2026: „Rovnou domluvený“).
-     */
-    public function awaitsConfirmation(Party $party, Actor $actor): bool
-    {
-        $side = $party->side($actor);
-
-        return $side === null || $side->awaiting() !== $party->proposer()?->side()->other()->awaiting();
     }
 }

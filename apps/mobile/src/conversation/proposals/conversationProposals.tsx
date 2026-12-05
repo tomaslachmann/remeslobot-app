@@ -207,7 +207,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onOpenRoom, 
                 approval: {
                   label: approval.label,
                   onPress: () => onChoose(proposal, approval),
-                  disabled: locked || approval.disabled === true,
+                  disabled: locked,
                   busy: state.busy === approval.label,
                   accessibilityHint: hint,
                 },

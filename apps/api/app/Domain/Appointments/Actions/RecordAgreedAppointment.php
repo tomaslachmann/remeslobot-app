@@ -117,7 +117,7 @@ final readonly class RecordAgreedAppointment implements Action, ConcernsCustomer
         $job = AggregateLookup::find(Job::class, $this->jobId);
         $party->authorize($context->actor, $job);
         app(OpenJob::class)->require($job);
-        [$times, $deadline] = app(OfferedTimes::class)->check($party, $worker, $kind, $this->during, awaitsConfirmation: false);
+        [$times, $deadline] = app(OfferedTimes::class)->check($party, $worker, $kind, $this->during);
         [$appointment] = AppointmentRecords::create($context, $job, $worker, $kind, Proposer::Tradesman, AppointmentState::AwaitingCustomer, $times, $deadline);
 
         return [$appointment, $times->ranges()];

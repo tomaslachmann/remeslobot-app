@@ -41,7 +41,8 @@ use Tests\Support\Signatures\DeviceKey;
  * | karta z IČO: firma bez IČO dostane IČO (nic → IČO) | karta s podpisem, po podepsaném souhlasu má firma IČO |
  * | karta z IČO: firma IČO má a mění ho | karta s podpisem |
  * | parťák mimo kartu (i s povolenou oblastí) nebo nepodepsaný příkaz za řemeslníka mění IČO či DPH | `signature_required`, nic se nezapíše |
- * | trasa API řemeslníka (aktér bez stropu) mění IČO | projde jako dnes, TODO(#1498) |
+ * | totéž volání za řemeslníka bez stropu (konzole, job), ne z trasy API | `signature_required` |
+ * | trasa API řemeslníka (`ConfirmCompanyDetails::fromApi`) mění IČO | projde jako dnes, TODO(#1498) |
  */
 
 uses(CleanDatabase::class);
@@ -166,6 +167,8 @@ it('mimo podepsanou kartu IČO ani plátcovství DPH nezmění parťák ani nepo
     }],
     'parťák bez stropu' => [fn (string $company, string $user) => Actor::assistantFor($company, $user)],
     'příkaz za řemeslníka bez podpisu' => [fn (string $company, string $user) => Actor::tradesman($company, $user)->under(VerdictCeiling::explicit())],
+    // Výjimku pro trasy API nese akce (`fromApi`), ne tvar aktéra (review #1803 L1).
+    'řemeslník bez stropu mimo trasu API' => [fn (string $company, string $user) => Actor::tradesman($company, $user)],
 ])->with([
     'jiné IČO' => [['ico' => '27074358']],
     'plátce DPH' => [['vat_payer' => true, 'dic' => 'CZ7801011234']],
@@ -175,7 +178,7 @@ it('trasa API řemeslníka mění IČO zatím bez podpisu jako dnes (TODO(#1498)
     $company = ($this->company)();
     $details = CompanyDetails::told('Jan Hájek', Ico::parse('27074358'), null, false, null, null);
 
-    $result = app(Actions::class)->run(Actor::tradesman($this->scene->company->id, $this->scene->workerId), new ConfirmCompanyDetails($details, $company->version), 'api');
+    $result = app(Actions::class)->run(Actor::tradesman($this->scene->company->id, $this->scene->workerId), ConfirmCompanyDetails::fromApi($details, $company->version), 'api');
 
     expect($result->ok())->toBeTrue()
         ->and(($this->company)()->ico)->toBe('27074358');

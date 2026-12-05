@@ -3,7 +3,6 @@
 namespace App\Domain\Company\Actions;
 
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\ExpectsVersion;
@@ -32,12 +31,25 @@ use App\Domain\Company\Events\CompanyDetailsConfirmed;
  *
  * Změnu IČO nebo plátcovství DPH (i nic → IČO) pustí jen s podpisem zařízení, který `Actions::run` ověřil
  * ({@see ConfirmSignedCompanyDetails}, zakladatel 25. 11. 2026: „Podpis jen DPH a IČO (Doporučeno)“), jinak odmítne
- * `signature_required`. Platí pro kartu i parťáka mimo kartu. Výjimkou jsou zatím trasy API řemeslníka (aktér bez
- * stropu verdiktu): TODO(#1498) rozhodne, jak je tam podepsat; seznámení přes ně dnes bere firmu z registru.
+ * `signature_required`. Platí pro kartu i parťáka mimo kartu. Výjimkou jsou zatím trasy API řemeslníka
+ * ({@see self::fromApi()}, TODO(#1498)).
  */
 final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion
 {
-    public function __construct(public CompanyDetails $details, public int $expectedVersion) {}
+    /**
+     * `$unsignedApi` nastavuje jen {@see self::fromApi()}: výjimka ze stráže podpisu je vidět na místě, kde vzniká,
+     * ne podle tvaru aktéra (review #1803 L1). Je ve vstupu, takže ji zapíše i log volání.
+     */
+    public function __construct(public CompanyDetails $details, public int $expectedVersion, public bool $unsignedApi = false) {}
+
+    /**
+     * Zápis z tras API řemeslníka (`PUT /companies/{company}/details` a `…/from-register`), které zatím mění IČO
+     * a plátcovství DPH bez podpisu. TODO(#1498): trasy podpis zatím neumí; seznámení přes ně dnes bere firmu z registru.
+     */
+    public static function fromApi(CompanyDetails $details, int $expectedVersion): self
+    {
+        return new self($details, $expectedVersion, true);
+    }
 
     /**
      * Část vstupu příkazu, kterou určuje požadavek na údaje z registru: IČO, zdroj a očekávaná
@@ -98,9 +110,7 @@ final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, Confir
      */
     private function requireSignatureForIdentity(ActionContext $context, Company $company): void
     {
-        // TODO(#1498): trasy API řemeslníka (`PUT /companies/{company}/details` a `…/from-register`) podepsat neumí.
-        $tradesmanApi = $context->actor->kind === ActorKind::Tradesman && $context->actor->ceiling === null;
-        if ($this->details->changesIdentityOf($company) && $context->signature === null && ! $tradesmanApi) {
+        if ($this->details->changesIdentityOf($company) && $context->signature === null && ! $this->unsignedApi) {
             throw new Rejection('signature_required', 'IČO a plátcovství DPH se mění jen s podpisem řemeslníka na kartě.');
         }
     }

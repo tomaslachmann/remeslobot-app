@@ -44,7 +44,7 @@ use Tests\Support\Rooms;
  * |---|---|
  * | zákazník vybere volný čas (výloha, SMS, e-mail) | termín domluvený, řemeslník oznámení, žádná „Žádost o termín“ |
  * | čas se kryje s jiným čekajícím termínem | čeká, oznámení o srážce |
- * | čas domluveného termínu, dnešek, mimo volno | odmítnuto s volnými časy |
+ * | čas domluveného termínu, dnešek, mimo volno, zítřek po 16:00 | odmítnuto s volnými časy |
  * | zákazník bez kontaktu | termín domluvený, oznámení řekne, že kontakt chybí |
  * | zákazník „mluvím jen já“ | termín čeká na řemeslníka, karta |
  * | cena, sleva, šablona z myšlení | karta, jako dnes |
@@ -105,7 +105,7 @@ it('čas, který se kryje s jiným čekajícím termínem, čeká a řemeslník 
         ->and(HoldTurns::otherProposals($scene)[0][1])->toContain('Kryje se s jiným čekajícím termínem');
 });
 
-it('čas domluveného termínu, dnešek ani čas mimo volno se nedomluví a Bára dostane volné časy', function (Closure $setup, string $slot) {
+it('čas domluveného termínu, dnešek, čas mimo volno ani zítřek po mezi se nedomluví a Bára dostane volné časy', function (Closure $setup, string $slot) {
     $scene = Appointments::scene();
     $setup($scene);
     $before = count(HoldTurns::appointments($scene));
@@ -124,6 +124,8 @@ it('čas domluveného termínu, dnešek ani čas mimo volno se nedomluví a Bár
     }, '2026-11-11 09:00'],
     'dnešek' => [fn () => null, '2026-11-09 14:00'],
     'mimo pracovní dobu' => [fn () => null, '2026-11-11 17:00'],
+    // Jedna mez lhůty i pro rovnou domluvený termín (#1793): zítřek jen do 16:00.
+    'zítřejší čas po 16:00' => [fn () => test()->travelTo(Appointments::at('2026-11-10 16:30')), '2026-11-11 09:00'],
 ]);
 
 it('zákazník bez kontaktu: termín je domluvený a oznámení řekne, že kontakt chybí', function () {

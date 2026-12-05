@@ -36,7 +36,8 @@ use App\Support\Tenancy\CompanyContext;
  * Provedení (#1198) rozhoduje podle stavu termínů zakázky, ne podle textu (ADR 0041):
  * - termín čekající na řemeslníka čekající kartu poptávky stáhne, řemeslník má k poptávce jen kartu termínu;
  * - zakázka s termínem, který drží čas ({@see AppointmentState::occupiesTime()}), novou kartu nedostane, o termínu
- *   řemeslník rozhoduje nebo rozhodl;
+ *   řemeslník rozhoduje nebo rozhodl; termín, který Bára rovnou domluvila, má kartou poptávky oznámení z podržení se
+ *   zakázkou (#1794);
  * - když termín zanikne (vyprší, zákazník ho zruší, řemeslník ho odmítne nebo uvolní, prohraje srážku), další tah
  *   zákazníka kartu založí znovu, s dalším pořadím v klíči: poptávka je dál otevřená, odpadl jen čas; stažená karta se
  *   nevrací.

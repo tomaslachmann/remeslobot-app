@@ -23,6 +23,7 @@ use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Membership;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\InAppointmentsArea;
 use App\Support\Time\TimeRange;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -43,8 +44,10 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * S `$clearOfPending` neprojde ani řemeslníkovi čas, který drží jiný čekající termín (`collides_with_hold`,
  * {@see CollisionGuard::refuse()}): nabídka z věty řemeslníka (#1599) nesmí tiše přebít čekající žádost jiného
  * zákazníka (zakladatel 4. 12. 2026: „Odmítnout a zeptat (Doporučeno)“).
+ *
+ * Patří do oblasti termínů ({@see InAppointmentsArea}, #1613).
  */
-final readonly class HoldAppointment implements Action, ConcernsCustomer, ConcernsJob, RequestUntilGranted
+final readonly class HoldAppointment implements Action, ConcernsCustomer, ConcernsJob, InAppointmentsArea, RequestUntilGranted
 {
     /**
      * @param  list<TimeRange>  $during  části termínu, u zaměření jedna

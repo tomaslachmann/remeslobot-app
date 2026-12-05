@@ -269,7 +269,7 @@ it('zákazníka bez jména i kontaktu pojmenuje podle adresy people/… ze šupl
     $id = $created->data['person_id'];
     BlindFake::knows($id, 'adresa zákazníka zakázky z get_record, který test vynechává');
 
-    $result = namePersonCall($scene, ['name' => 'Veselý', 'person_id' => "people/{$id}", 'display_name' => 'Veselý', 'short_name' => 'Veselý', 'initial' => 'V',
+    $result = namePersonCall($scene, ['person_id' => "people/{$id}", 'display_name' => 'Veselý', 'short_name' => 'Veselý', 'initial' => 'V',
         'genitive' => 'Veselého', 'dative' => 'Veselému', 'accusative' => 'Veselého', 'instrumental' => 'Veselým']);
     $person = People::load($scene->company, $id)['person'];
 
@@ -278,3 +278,15 @@ it('zákazníka bez jména i kontaktu pojmenuje podle adresy people/… ze šupl
         ->and($person->display_name)->toBe('Veselý')
         ->and($person->name_forms['dative'])->toBe('Veselému');
 });
+
+it('volání bez person_id i bez jména nic nezmění a model dostane, koho poslat', function (array $input) {
+    $scene = Appointments::scene();
+
+    $result = namePersonCall($scene, ['display_name' => 'Jana Dvořáková', ...$input, ...dvorakovaInput()]);
+
+    expect($result['text'])->toStartWith(NamePersonTool::NO_TARGET)
+        ->and($result['error'])->toBeTrue();
+})->with([
+    'nic' => [[]],
+    'prázdné' => [['name' => ' ', 'person_id' => '']],
+]);

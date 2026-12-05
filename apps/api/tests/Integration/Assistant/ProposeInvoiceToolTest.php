@@ -125,7 +125,6 @@ beforeEach(function () {
         return $outcome;
     };
     $this->vats = fn (): array => CompanyContext::run($company->id, fn () => DB::table('document_lines')->orderBy('position')->pluck('vat_code')->all());
-    $this->bank = 'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti.';
     Turns::drainEvents();
 });
 
@@ -240,7 +239,7 @@ it('firma bez účtu: koncept bez karty; po doplnění účtu táž věta založ
     [[$second]] = ($this->call)([]);
     [[$third]] = ($this->call)([]);
 
-    expect($first)->toBe(sprintf(InvoiceCards::NOT_ISSUABLE, '19 000 Kč', $this->bank.' Bankovní účet firmy navrhneš přes propose_bank_account, až ho řemeslník řekne. Fakturu v hotovosti odsud zatím připravit neumíš.'))
+    expect($first)->toBe(sprintf(InvoiceCards::NOT_ISSUABLE, '19 000 Kč', 'Firma nemá bankovní účet a fakturu s platbou převodem bez něj vystavit nejde. Bankovní účet firmy navrhneš přes propose_bank_account, až ho řemeslník řekne. Fakturu teď umíš připravit jen s platbou převodem, jiný způsob platby nenabízej.'))->not->toContain('hotovost')
         ->and($second)->toBe(($this->pending)(1900000))
         ->and($third)->toBe(($this->pending)(1900000))
         ->and(array_map(fn (array $card) => [$card['status'], $card['input']['preview']['blockers']], ($this->cards)()))->toBe([['pending', []]])
@@ -328,7 +327,7 @@ it('chybí sídlo a IČO firmy a jméno zákazníka: koncept ano, karta ne, Bár
 
     expect($error)->toBeFalse()
         ->and($blocked)->toStartWith('Koncept faktury je uložený na 19 000 Kč.')
-        ->and($blocked)->toContain('chybí úplné sídlo', 'chybí IČO', 'zákazník zakázky nemá jméno', 'propose_company_details', 'v aplikaci v údajích firmy', 'name_person')
+        ->and($blocked)->toContain('chybí úplné sídlo', 'chybí IČO', 'zákazník zakázky nemá jméno', 'propose_company_details', 'IČO firmy teď doplnit nejde', 'name_person')
         ->and($blocked)->not->toContain(ProposeDecision::PENDING)
         ->and($draftsBefore)->toHaveCount(1)
         ->and($raised)->toBe(($this->pending)(1900000))

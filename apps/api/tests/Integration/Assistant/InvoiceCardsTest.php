@@ -78,7 +78,7 @@ it('karta z konceptu čeká u řemeslníka a model dostane částku z kódu', fu
 
     $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
 
-    expect([$outcome->text, $outcome->isError])->toBe([ProposeDecision::PENDING.' Faktura na kartě je na 2 800 Kč; tuhle částku řekni řemeslníkovi tak, jak je. Zákazníkovi zatím nic neodchází.', false])
+    expect([$outcome->text, $outcome->isError])->toBe([ProposeDecision::PENDING.' Faktura na kartě je na 2 800 Kč; tuhle částku řekni řemeslníkovi tak, jak je. Po jeho souhlasu se faktura jen vystaví: poslat ji zákazníkovi zatím neumíš, tak to neslibuj a neříkej, že odejde.', false])
         ->and(invoiceCardStates($this->scene))->toBe([['payable' => 280000, 'status' => 'pending']]);
 });
 
@@ -90,7 +90,7 @@ it('po změně konceptu nová karta nahradí čekající kartu téhož konceptu'
 
     $outcome = $cards->raise(new ToolCall('call_b', 'propose_test', '{}'), invoiceCardsRun($this->scene, 2), $this->draft);
 
-    expect($outcome->text)->toBe(ProposeDecision::PENDING.' '.CommandCards::REPLACED.' Faktura na kartě je na 3 000 Kč; tuhle částku řekni řemeslníkovi tak, jak je. Zákazníkovi zatím nic neodchází.')
+    expect($outcome->text)->toBe(ProposeDecision::PENDING.' '.CommandCards::REPLACED.' Faktura na kartě je na 3 000 Kč; tuhle částku řekni řemeslníkovi tak, jak je. Po jeho souhlasu se faktura jen vystaví: poslat ji zákazníkovi zatím neumíš, tak to neslibuj a neříkej, že odejde.')
         ->and(invoiceCardStates($this->scene))->toBe([['payable' => 280000, 'status' => 'withdrawn'], ['payable' => 300000, 'status' => 'pending']]);
 });
 
@@ -142,7 +142,7 @@ it('dokud fakturu vystavit nejde, karta nevznikne a model dostane důvod i čím
         ->and(invoiceCardStates($this->scene))->toBe([])
         ->and(DocumentDrafts::load($this->scene->company, $this->draft)->state)->toBe('draft');
 })->with([
-    'firma bez účtu' => [fn () => null, 'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti. Bankovní účet firmy navrhneš přes propose_bank_account, až ho řemeslník řekne. Fakturu v hotovosti odsud zatím připravit neumíš.'],
+    'firma bez účtu: hotovost se nenabízí' => [fn () => null, 'Firma nemá bankovní účet a fakturu s platbou převodem bez něj vystavit nejde. Bankovní účet firmy navrhneš přes propose_bank_account, až ho řemeslník řekne. Fakturu teď umíš připravit jen s platbou převodem, jiný způsob platby nenabízej.'],
     'zákazník bez jména' => [function (Company $company, string $draft) {
         Issuing::bankAccount($company);
         CompanyActions::run($company, new RunStatement('update persons set display_name = null, short_name = null where id = (select customer_person_id from jobs where id = ?)', [DocumentDrafts::load($company, $draft)->job_id]));

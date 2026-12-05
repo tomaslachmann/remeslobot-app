@@ -45,8 +45,11 @@ final readonly class InvoiceCards
 
     public const string NOT_PROPOSED = 'Karta faktury nevznikla: ';
 
-    /** TODO(#746): změna textu pro model bez evalu. */
-    public const string AMOUNT = 'Faktura na kartě je na %s%s; tuhle částku řekni řemeslníkovi tak, jak je. Zákazníkovi zatím nic neodchází.';
+    /**
+     * Souhlas fakturu jen vystaví, odeslání zákazníkovi ještě není (živé ověření 5. 12. 2026: Bára slibovala „vystaví a pošle“).
+     * TODO(#746): změna textu pro model bez evalu. TODO(#277): s odesláním říct, kudy faktura po souhlasu odejde.
+     */
+    public const string AMOUNT = 'Faktura na kartě je na %s%s; tuhle částku řekni řemeslníkovi tak, jak je. Po jeho souhlasu se faktura jen vystaví: poslat ji zákazníkovi zatím neumíš, tak to neslibuj a neříkej, že odejde.';
 
     /** Fakturu vystavit nejde: koncept je uložený, karta ne. TODO(#746): změna textu pro model bez evalu. */
     public const string NOT_ISSUABLE = 'Koncept faktury je uložený na %s. Kartu k vystavení jsem nezaložila, fakturu teď vystavit nejde: %s '
@@ -58,16 +61,26 @@ final readonly class InvoiceCards
      * Čím Bára doplní, co vystavení brání, podle kódu důvodu z `IssueBlockers` (u údajů stran {@see RequiredDetails::REASONS});
      * věta jen jmenuje existující nástroj. Kód bez věty nic nepřidá, důvod sám Bára dostane vždy.
      * TODO(#746): změna textu pro model bez evalu. TODO(#1513): s volbou způsobu platby nabídnout i hotovost.
+     * TODO(#1497): s IČO v údajích firmy říct, kudy ho doplnit.
      */
     private const array REMEDIES = [
         'supplier_name_missing' => self::COMPANY_REMEDY,
         'supplier_address_missing' => self::COMPANY_REMEDY,
         'supplier_vat_id_missing' => self::COMPANY_REMEDY,
-        'supplier_ico_missing' => 'IČO si řemeslník doplní sám v aplikaci v údajích firmy, ty ho nezměníš.',
+        'supplier_ico_missing' => 'IČO firmy teď doplnit nejde, z rozhovoru ani v aplikaci: řekni to řemeslníkovi na rovinu a nic neslibuj.',
         'buyer_name_missing' => 'Jméno zákazníka ulož přes '.NamePersonTool::NAME.', až ho řemeslník řekne; fakturuje-li se na firmu, navrhni její údaje přes '.ProposeBillingDetailsTool::NAME.'.',
         'buyer_vat_id_missing' => 'DIČ zákazníka navrhneš přes '.ProposeBillingDetailsTool::NAME.'.',
-        'bank_account_required' => 'Bankovní účet firmy navrhneš přes '.ProposeBankAccountTool::NAME.', až ho řemeslník řekne. Fakturu v hotovosti odsud zatím připravit neumíš.',
+        'bank_account_required' => 'Bankovní účet firmy navrhneš přes '.ProposeBankAccountTool::NAME.', až ho řemeslník řekne. Fakturu teď umíš připravit jen s platbou převodem, jiný způsob platby nenabízej.',
         'document_incomplete' => 'Sazbu DPH u položky s odhadem pošli ve vat_code, až ji řemeslník řekne.',
+    ];
+
+    /**
+     * Důvod pro model místo důvodu vystavení, který nabízí, co Bára odsud neumí (živé ověření 5. 12. 2026: důvod
+     * „…nebo vystav doklad v hotovosti“ převzala jako nabídku). Důvod na kartě a při přímém vystavení se nemění.
+     * TODO(#746): změna textu pro model bez evalu. TODO(#1513): s volbou způsobu platby vrátit důvod vystavení.
+     */
+    private const array MODEL_REASONS = [
+        'bank_account_required' => 'Firma nemá bankovní účet a fakturu s platbou převodem bez něj vystavit nejde.',
     ];
 
     /** TODO(#746): změna textu pro model bez evalu. */
@@ -133,7 +146,8 @@ final readonly class InvoiceCards
         $blockers = data_get($input, 'preview.blockers');
         $blockers = is_array($blockers) ? $blockers : [];
         $warnings = self::reasons(data_get($input, 'preview.warnings'));
-        $text = sprintf(self::NOT_ISSUABLE, self::spoken($input) ?? '', trim(self::reasons($blockers).' '.self::remedies($blockers)));
+        $said = array_map(fn (mixed $reason): mixed => is_string($code = data_get($reason, 'code')) && isset(self::MODEL_REASONS[$code]) ? ['code' => $code, 'reason' => self::MODEL_REASONS[$code]] : $reason, $blockers);
+        $text = sprintf(self::NOT_ISSUABLE, self::spoken($input) ?? '', trim(self::reasons($said).' '.self::remedies($blockers)));
 
         return new ToolOutcome($text.($waiting->isEmpty() ? '' : self::WITHDRAWN).($warnings === '' ? '' : sprintf(self::WARNED, $warnings)));
     }

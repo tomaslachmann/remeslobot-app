@@ -28,6 +28,9 @@ use App\Support\Tenancy\CompanyContext;
  * i Marii Novákovou), proto vrátí kandidáty i pro jednoho člověka a zápis nechá na volání s jeho
  * `person_id`. Kontakty parťák za uživatele zapíše rovnou (`FreeForUser`); jen v rozhovoru
  * s řemeslníkem, zákazník data lidí nezmění (`CustomerNever`).
+ *
+ * `name` je nepovinné (živé ověření 5. 12. 2026 na Haiku): zákazník z výlohy nemá jméno ani kontakt, takže ho určí jen
+ * `person_id` z hledání nebo ze záznamu zakázky; povinné `name` vedlo Báru k tomu, že jméno bez telefonu nezapsala.
  */
 final readonly class NamePersonTool implements TurnTool
 {
@@ -41,15 +44,14 @@ final readonly class NamePersonTool implements TurnTool
         .'Když je kandidátů víc nebo věta nesedí (jiné křestní jméno, jiný rod), zeptej se řemeslníka, koho myslí.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    private const string DESCRIPTION = 'Uloží, jak se člověk jmenuje a jak se o něm mluví, když to řemeslník řekne: pojmenuje člověka bez jména („to číslo je Karel Novák“), '
-        .'přejmenuje ho, nebo opraví krátké jméno či tvar. Tvary řemeslníkovi neukazuj a neptej se na ně: vyplníš je sám. '
-        .'Když řemeslník o člověku mluví jménem („panu Veselému z Korunní“) a v šuplíku ho podle zakázky, adresy nebo čísla najdeš bez jména, ulož mu to jméno hned sama s jeho person_id (adresa people/… u zákazníka zakázky), neptej se a jednou větou mu řekni, jak jsi ho zapsala. '
-        .'Jméno pošli v 1. pádě tak, jak ho řekl řemeslník; co je jen v textu od zákazníka (poptávka), nepřidávej. Když nevíš jistě, o kterého člověka jde, zeptej se. '
-        .'Vždy pošli krátké jméno, iniciálu a všechny pády podle toho, jak se o něm má mluvit teď, po přejmenování z nového jména. '
-        .'Rovnou se zapíše jen člověk určený jistě: celým dosavadním jménem, telefonem, e-mailem nebo person_id. Jinak výsledek vrátí kandidáty a nic nezmění. '
-        .'ID kandidáta z výsledku dřívějšího tahu použij rovnou jako person_id, bez nového hledání. '
-        .'Je-li mezi nimi jediný a řemeslník zjevně myslí jeho (řekl Svobodová, kandidátka je Eva Svobodová), pošli znovu jeho person_id. Když je jich víc, nebo věta na kandidáta nesedí (řekl pan Svoboda, kandidátka je Eva Svobodová), zeptej se řemeslníka, koho myslí. '
-        .'V odpovědi řekni, koho a na co jsi změnil, ať případnou záměnu hned pozná.';
+    private const string DESCRIPTION = 'Zapíše jméno člověka, které řekl řemeslník: pojmenuje člověka bez jména, přejmenuje ho, nebo opraví krátké jméno či tvar. '
+        .'Volej hned, jak řemeslník o někom řekne, jak se jmenuje („ta Vinohradská, to je paní Horáková“), i u zákazníka bez jména a kontaktu: neptej se a telefon ani nic dalšího nechtěj. '
+        .'Koho: person_id (ID nebo adresa people/… z hledání, ze záznamu zakázky nebo z kandidátů), jinak name s jeho dosavadním celým jménem, telefonem či e-mailem. '
+        .'display_name je nové celé jméno v 1. pádě, jak ho řekl řemeslník; co řekl jen zákazník, nepřidávej. Krátké jméno, iniciálu a pády vyplň sám a řemeslníkovi je neukazuj. '
+        .'Vrátí-li výsledek kandidáty: sedí-li na řemeslníkova slova jeden, pošli jeho person_id, jinak se zeptej, koho myslí. V odpovědi jednou větou řekni, koho a na co jsi změnil.';
+
+    /** Volání bez člověka: ani `person_id`, ani `name`. TODO(#746): změna textu pro model bez evalu. */
+    public const string NO_TARGET = 'Nic se neuložilo: chybí, koho myslíš. Pošli person_id (adresa people/… z hledání nebo ze záznamu zakázky), nebo jeho dosavadní jméno, telefon či e-mail v name.';
 
     public function name(): string
     {
@@ -61,12 +63,12 @@ final readonly class NamePersonTool implements TurnTool
         return new Tool(self::NAME, self::DESCRIPTION, json_encode([
             'type' => 'object',
             'properties' => [
-                'name' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Koho řemeslník myslí: jeho celé dosavadní jméno v 1. pádě, nebo tolik z něj, kolik řekl. Když řemeslník řekl číslo nebo e-mail, nebo člověk jméno nemá, jeho telefon či e-mail; s person_id stačí, co řekl. Nové jméno sem nepatří, to je display_name.'],
-                'person_id' => ['type' => 'string', 'description' => 'ID člověka z výsledku, tohoto tahu i dřívějšího, nebo adresa people/… z řádku či záznamu šuplíku.'],
+                'person_id' => ['type' => 'string', 'description' => 'ID nebo adresa people/… člověka z hledání, ze záznamu zakázky nebo z kandidátů, i z dřívějšího tahu. S ním name vynech.'],
+                'name' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Jen bez person_id: jeho dosavadní celé jméno v 1. pádě (nebo tolik z něj, kolik řekl), telefon či e-mail. Nové jméno sem nepatří, to je display_name.'],
                 'display_name' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Nové celé jméno, jen když ho řemeslník dává nebo mění. Řekne-li jen nové příjmení, křestní jméno nech (Petr Malý, nově Velký → Petr Velký). Krátké jméno, iniciála a pády pak musí být z tohoto nového jména, ne ze starého. Když opravuje jen tvar nebo krátké jméno, vynech ho.'],
                 ...NameForms::schemaProperties(),
             ],
-            'required' => ['name', ...array_keys(NameForms::schemaProperties())],
+            'required' => array_keys(NameForms::schemaProperties()),
         ], StrictSchema::JSON_FLAGS));
     }
 
@@ -98,6 +100,10 @@ final readonly class NamePersonTool implements TurnTool
             // Obnovené volání: člověk se už jmenuje nově, hledání podle starého jména by ho nenašlo
             // a model by dostal lživé „nikoho takového“. Původní výsledek, jako podržení termínu.
             return self::outcome($earlier);
+        }
+        $target = array_filter([$call->input['person_id'] ?? null, $call->input['name'] ?? null], fn (mixed $value): bool => is_string($value) && trim($value) !== '');
+        if ($target === []) {
+            return ToolOutcome::error(self::NO_TARGET);
         }
         [$person, $candidates] = CompanyContext::run($run->turn->companyId, fn (): array => PersonTargets::certain($call, self::CANDIDATES));
         if ($person === null) {

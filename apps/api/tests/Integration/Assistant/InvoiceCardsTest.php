@@ -10,9 +10,12 @@ use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\InvoiceCard\InvoiceCards;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
+use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Snapshot\RequiredDetails;
+use App\Domain\People\Actions\SetContactRefusal;
+use App\Domain\Proposals\Commands\IssueInvoice\InvoiceCardInput;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TurnKey;
@@ -38,6 +41,8 @@ use Tests\Support\Documents\Issuing;
  *
  * | Situace | Výsledek |
  * |---|---|
+ * | zákazník bez kontaktu (nemá místnost) | výchozí kanál `null`, karta bez kanálu s `preview.unsent = no_contact`; model dostane, že se faktura jen vystaví a má se doptat na kontakt |
+ * | zákazník řekl „nepište mi“ | karta bez kanálu s `preview.unsent = customer_refused`; model dostane, že se faktura jen vystaví a neodejde |
  * | koncept s řádky | karta čeká v rozhovoru řemeslníka; model dostane částku z kódu a co se po souhlasu stane se zprávou zákazníkovi (#277: zákazník scény nemá kanál, faktura se jen vystaví a Bára se doptá na kontakt; odeslání zkouší `InvoiceCardTest`) |
  * | koncept se změnil, karta znovu | stará karta stažená, čeká jen nová s novou částkou |
  * | obnovený tah | druhá karta nevznikne, model dostane tutéž částku |
@@ -87,6 +92,33 @@ it('karta z konceptu čeká u řemeslníka a model dostane částku z kódu', fu
 
     expect([$outcome->text, $outcome->isError])->toBe([ProposeDecision::PENDING.' Faktura na kartě je na 2 800 Kč; tuhle částku řekni řemeslníkovi tak, jak je. Zákazník nemá kontakt, kudy mu fakturu poslat, takže se po souhlasu jen vystaví: řekni to řemeslníkovi a zeptej se ho na kontakt na zákazníka.', false])
         ->and(invoiceCardStates($this->scene))->toBe([['payable' => 280000, 'status' => 'pending']]);
+});
+
+it('zákazník bez kontaktu: karta je bez kanálu a model dostane, že se faktura jen vystaví a má se doptat na kontakt', function () {
+    Issuing::bankAccount($this->scene->company);
+    $default = CompanyContext::run($this->scene->company->id, fn () => InvoiceCardInput::defaultChannel(Document::query()->findOrFail($this->draft)));
+
+    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
+    $input = CompanyContext::run($this->scene->company->id, fn () => Proposal::query()->findOrFail($outcome->proposalId)->payload['command']['input']);
+
+    expect($default)->toBeNull()
+        ->and([$input['channel'], $input['preview']['unsent']])->toBe([null, 'no_contact'])
+        ->and($outcome->text)->toBe(ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '2 800 Kč', InvoiceCards::UNSENT));
+});
+
+it('zákazník řekl „nepište mi“: karta kanál neslibuje a model dostane, že se faktura jen vystaví', function () {
+    $company = $this->scene->company;
+    Issuing::bankAccount($company);
+    CreditNotes::room($company, $this->draft);
+    $customer = (string) CompanyContext::run($company->id, fn () => DB::table('jobs')->where('id', DocumentDrafts::load($company, $this->draft)->job_id)->value('customer_person_id'));
+    CompanyActions::run($company, new SetContactRefusal($customer, true));
+    Turns::drainEvents();
+
+    $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
+    $input = CompanyContext::run($company->id, fn () => Proposal::query()->findOrFail($outcome->proposalId)->payload['command']['input']);
+
+    expect([$input['channel'], $input['preview']['unsent']])->toBe([null, 'customer_refused'])
+        ->and($outcome->text)->toBe(ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '2 800 Kč', InvoiceCards::REFUSED));
 });
 
 it('po změně konceptu nová karta nahradí čekající kartu téhož konceptu', function () {

@@ -49,4 +49,10 @@ final class PortalChannel implements QuarantinedChannel, RoomReplyChannel
     {
         return false;
     }
+
+    /** Kanál ve větě o odeslání: „… a poslat ji zákazníkovi do portálu?“ (#277). */
+    public function viaWords(): string
+    {
+        return 'do portálu';
+    }
 }

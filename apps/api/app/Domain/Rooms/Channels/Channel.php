@@ -44,4 +44,10 @@ interface Channel extends Named
      * modul hovoru (#45). Schválená psaná odpověď jde dál kanálem {@see replyVia()} (ADR 0036).
      */
     public function spokenReplies(): bool;
+
+    /**
+     * Jak kanál říct ve větě o odeslání zprávy („… a poslat ji zákazníkovi SMS?“, „Odkaz na ni odchází zákazníkovi
+     * do výlohy.“, #277): česká slova pro řemeslníka i model, ne jméno kanálu.
+     */
+    public function viaWords(): string;
 }

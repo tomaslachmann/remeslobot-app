@@ -41,4 +41,10 @@ final class SmsChannel implements QuarantinedChannel
     {
         return false;
     }
+
+    /** Kanál ve větě o odeslání: „… a poslat ji zákazníkovi SMS?“ (#277). */
+    public function viaWords(): string
+    {
+        return 'SMS';
+    }
 }

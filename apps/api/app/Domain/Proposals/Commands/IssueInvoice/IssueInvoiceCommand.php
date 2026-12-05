@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Document;
@@ -23,6 +24,7 @@ use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\Channels\Channels;
+use App\Domain\Rooms\Outbound\RefuseOutbound;
 use App\Support\Json\CanonicalJson;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\SpokenTime;
@@ -45,30 +47,40 @@ use App\Support\Time\SpokenTime;
  * Má-li subjekt návrhu zákazníka (místnost, zakázka), koncept musí být jeho zakázky. Zákazník doklady nevystavuje.
  *
  * Jeden souhlas fakturu vystaví a pošle zákazníkovi (#277): zprávu s odkazem do portálu zařadí {@see self::handOver()}
- * v téže transakci kanálem z karty. Text karty kanál říká („… a poslat ji zákazníkovi SMS?“), věta souhlasu řekne,
- * kudy odkaz odešel, nebo proč neodešel ({@see self::outcomeNote()}). Faktura je neměnný doklad: neodeslaná zpráva
- * vystavení nevrací (zakladatel 4. 12. 2026: doklad a platby jsou dvě odpovědnosti).
+ * v téže transakci kanálem z karty. Text karty kanál říká („… a poslat ji zákazníkovi SMS?“), bez kanálu proč
+ * neodejde (zákaz kontaktu, žádný kontakt; `preview.unsent`); věta souhlasu řekne, kudy odkaz odchází, nebo proč
+ * neodešel, podle výsledku uloženého při odeslání ({@see self::outcomeNote()}). Faktura je neměnný doklad: neodeslaná
+ * zpráva vystavení nevrací (zakladatel 4. 12. 2026: doklad a platby jsou dvě odpovědnosti).
  */
 final readonly class IssueInvoiceCommand implements ComposesText, LabelsKind, ReportsOutcome
 {
     public const string NAME = 'issue_invoice';
 
-    /** Text karty s kanálem, kterým faktura po vystavení odejde (slovo kanálu z {@see PortalMessages::via()}). */
+    /** Text karty s kanálem, kterým faktura po vystavení odejde (slovo kanálu z modulu kanálu). */
     private const string TEXT = 'Vystavit fakturu na %s (%s) a poslat ji zákazníkovi %s?';
 
     /** Text karty, když zákazník nemá kanál, kterým mu jde psát: faktura se jen vystaví. */
     private const string TEXT_UNSENT = 'Vystavit fakturu na %s (%s)? Zákazníkovi ji nemám kudy poslat.';
+
+    /** Text karty, když zákazník řekl „nepište mi“: faktura se jen vystaví. */
+    private const string TEXT_REFUSED = 'Vystavit fakturu na %s (%s)? Zákazník řekl, ať mu nepíšeme, takže ji jen vystavím.';
 
     /** Odběratel v textu karty u zákazníka bez jména; vystavení brání důvod `buyer_name_missing`. */
     private const string NAMELESS = 'zákazník bez jména';
 
     private const string OUTCOME = 'Faktura %s (%s) je vystavená na %s se splatností %s.';
 
-    private const string SENT = ' Odkaz na ni odešel zákazníkovi %s.';
+    /** Zpráva je zařazená, ne nutně doručená: „odchází“ (review #1802). */
+    private const string SENT = ' Odkaz na ni odchází zákazníkovi %s.';
 
-    private const string REFUSED = ' Zákazníkovi neodešla: řekl, ať mu nepíšeme.';
+    /** Proč zpráva s fakturou neodešla, podle kódu {@see PortalMessageOutcome}; jiný kód je {@see self::FAILED}. */
+    private const array UNSENT = [
+        PortalMessageOutcome::CUSTOMER_REFUSED => ' Zákazníkovi neodešla: řekl, ať mu nepíšeme.',
+        PortalMessageOutcome::NO_CONTACT => ' Zákazníkovi neodešla: nemá kontakt, kudy mu ji poslat.',
+        RefuseOutbound::UNREACHABLE_CHANNEL => ' Zákazníkovi neodešla: kanálem z karty mu ji teď doručit nejde.',
+    ];
 
-    private const string NOWHERE = ' Zákazníkovi neodešla: nemá kontakt, kudy mu ji poslat.';
+    private const string FAILED = ' Zákazníkovi neodešla, poslat ji nešlo.';
 
     private const string CODE = 'invalid_payload';
 
@@ -86,25 +98,29 @@ final readonly class IssueInvoiceCommand implements ComposesText, LabelsKind, Re
 
     /**
      * „Vystavit fakturu na 9 200 Kč (Jan Novák) a poslat ji zákazníkovi SMS?“ Částka, odběratel a kanál ze vstupu, který
-     * ověří {@see validate()}; vstup bez kanálu řekne, že faktura neodejde. Neznámý kanál text nemá.
+     * ověří {@see validate()}; vstup bez kanálu řekne, proč faktura neodejde (`preview.unsent`). Neznámý kanál text nemá.
      */
     public function text(array $input): ?string
     {
         $payable = $input['payable'] ?? null;
         $channel = $input['channel'] ?? null;
-        if (! is_int($payable) || ($channel !== null && (! is_string($channel) || $this->channels->find($channel) === null))) {
+        $module = is_string($channel) ? $this->channels->find($channel) : null;
+        if (! is_int($payable) || ($channel !== null && $module === null)) {
             return null;
         }
         $buyer = data_get($input, 'preview.buyer.name');
         $buyer = is_string($buyer) ? $buyer : self::NAMELESS;
+        if ($module !== null) {
+            return sprintf(self::TEXT, SpokenAmount::of($payable), $buyer, $module->viaWords());
+        }
 
-        return $channel === null ? sprintf(self::TEXT_UNSENT, SpokenAmount::of($payable), $buyer) : sprintf(self::TEXT, SpokenAmount::of($payable), $buyer, PortalMessages::via($channel));
+        return sprintf(data_get($input, 'preview.unsent') === PortalMessageOutcome::CUSTOMER_REFUSED ? self::TEXT_REFUSED : self::TEXT_UNSENT, SpokenAmount::of($payable), $buyer);
     }
 
     /**
-     * „Faktura 2026000001 (Jan Novák) je vystavená na 9 200 Kč se splatností 10. prosince. Odkaz na ni odešel zákazníkovi
-     * SMS.“ Číslo, částka a splatnost z vystaveného dokladu, kanál ze zprávy zařazené při vystavení; když zpráva není,
-     * proč: zákazník řekl „nepište mi“, nebo nemá kanál, kterým mu jde psát (Bára se pak doptá na kontakt).
+     * „Faktura 2026000001 (Jan Novák) je vystavená na 9 200 Kč se splatností 10. prosince. Odkaz na ni odchází
+     * zákazníkovi SMS.“ Číslo, částka a splatnost z vystaveného dokladu, kanál ze zprávy zařazené při vystavení; když
+     * zpráva není, důvod uložený při odeslání ({@see PortalMessages::outcome()}), ne dnešní stav zákazníka.
      */
     public function outcomeNote(Result $result): ?string
     {
@@ -116,12 +132,15 @@ final readonly class IssueInvoiceCommand implements ComposesText, LabelsKind, Re
         }
         $payment = IssuedPayment::of($invoice);
         $issued = sprintf(self::OUTCOME, $payment->documentNumber, $buyer, SpokenAmount::of($payment->payable, $payment->currency), SpokenTime::date($payment->dueDate));
-        $channel = $this->messages->sentVia(self::messageKey($invoice->id));
-        if ($channel !== null) {
-            return $issued.sprintf(self::SENT, PortalMessages::via($channel));
+        $message = $this->messages->outcome($invoice->company_id, self::messageKey($invoice->id));
+        if ($message === null) {
+            return $issued;
+        }
+        if ($message->channel !== null) {
+            return $issued.sprintf(self::SENT, $this->channels->get($message->channel)->viaWords());
         }
 
-        return $issued.($this->messages->refused($invoice->job_id) ? self::REFUSED : self::NOWHERE);
+        return $issued.(self::UNSENT[$message->code ?? ''] ?? self::FAILED);
     }
 
     public function validate(array $input, SubjectRef $subject): void
@@ -166,19 +185,19 @@ final readonly class IssueInvoiceCommand implements ComposesText, LabelsKind, Re
 
     /**
      * Vystavenou fakturu pošle zákazníkovi kanálem z karty (`$command->input['channel']`) šablonou s tvrzením `invoice`
-     * z dokladu a odkazem do portálu ({@see PortalMessages}), v téže transakci exekutoru jako vystavení. Karta bez kanálu
-     * nic neposílá. Výsledek vystavení vrací vždy: zpráva, která neodešla, vystavení nevrací a věta souhlasu řekne proč.
-     * Opakované provedení zprávu podruhé nezařadí (klíč zprávy je z dokladu, {@see self::messageKey()}).
+     * z dokladu a odkazem do portálu ({@see PortalMessages}), v téže transakci exekutoru jako vystavení; karta bez kanálu
+     * nic neposílá, jen se zapíše proč. Výsledek vystavení vrací vždy: odeslání běží v uloženém bodě, takže odmítnutí
+     * ani chyba (i při skládání tvrzení) vystavení nevrátí; věta souhlasu řekne, jak odeslání dopadlo. Opakované
+     * provedení zprávu podruhé nezařadí (klíč zprávy je z dokladu, {@see self::messageKey()}).
      */
     private function handOver(Result $issued, Actor $actor, ApprovedCommand $command): Result
     {
         $channel = $command->input['channel'] ?? null;
         $id = $issued->data['document_id'] ?? null;
-        if (is_string($channel) && is_string($id)) {
-            CompanyContext::run($command->companyId, function () use ($actor, $channel, $id): void {
-                $invoice = Document::query()->findOrFail($id);
-                $this->messages->send($actor, $invoice->job_id, InvoiceIssuedTemplate::NAME, self::messageKey($id), $channel, InvoiceClaim::of(IssuedPayment::of($invoice)));
-            });
+        $job = is_string($id) ? CompanyContext::run($command->companyId, fn () => Document::query()->whereKey($id)->value('job_id')) : null;
+        if (is_string($id) && is_string($job)) {
+            $claims = fn (): array => [InvoiceClaim::of(IssuedPayment::of(Document::query()->findOrFail($id)))];
+            $this->messages->send($actor, $job, InvoiceIssuedTemplate::NAME, self::messageKey($id), is_string($channel) ? $channel : null, $claims);
         }
 
         return $issued;

@@ -23,4 +23,10 @@ final readonly class MoneyArea implements ConfirmUntilGranted, TemplateArea
     {
         return 'o penězích';
     }
+
+    /** Žádná akce oblast zatím nedeklaruje; TODO(#1613): zařazení akcí do oblasti (blokuje #1612). */
+    public function markers(): array
+    {
+        return [];
+    }
 }

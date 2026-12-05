@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rooms;
 
+use App\Domain\Actions\ActionsServiceProvider;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\PeopleServiceProvider;
@@ -143,7 +144,8 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->tag([CompanyWindow::class, WeekendWindow::class], self::WINDOWS);
         $this->app->bind(MessageWindows::class, fn (Application $app) => new MessageWindows($app->tagged(self::WINDOWS)));
         $this->app->bind(MessageTemplates::class, fn (Application $app) => new MessageTemplates($app->tagged(self::TEMPLATES)));
-        $this->app->tag([AppointmentsArea::class, MoneyArea::class, MessagesArea::class], self::TEMPLATE_AREAS);
+        // Jeden seznam oblastí: oblasti šablon jsou zároveň oblastmi akcí (#1613).
+        $this->app->tag([AppointmentsArea::class, MoneyArea::class, MessagesArea::class], [self::TEMPLATE_AREAS, ActionsServiceProvider::ACTION_AREAS]);
         $this->app->singleton(TemplateAreas::class, fn (Application $app) => new TemplateAreas($app->tagged(self::TEMPLATE_AREAS)));
         $this->app->bind(MessageAreas::class, TemplateAreas::class);
         $this->app->tag([AssistantOrigin::class, TradesmanOrigin::class, ReplyOrigin::class, HandoffOrigin::class, ReplyPendingOrigin::class], self::ORIGINS);

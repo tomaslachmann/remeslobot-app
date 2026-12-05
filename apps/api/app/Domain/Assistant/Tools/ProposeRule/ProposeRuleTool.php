@@ -239,7 +239,7 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
                 $command->validate($input, $subject);
                 $ends = $command->described($input)['end_ids'];
                 $input = $ends === [] ? $input : [...$input, 'ends' => $ends];
-                $sameScope = $this->scopes->sameScope($module, $scope, $scopeId, $params, $supersedes);
+                $sameScope = $this->scopes->noChange($module, $scope, $scopeId, $input, $subject) ?? $this->scopes->sameScope($module, $scope, $scopeId, $params, $supersedes);
             } catch (Rejection $rejection) {
                 return $this->scopes->refusal($rejection, $scope);
             }

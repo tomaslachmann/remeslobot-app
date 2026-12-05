@@ -3,6 +3,8 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Actions\HoldAppointment;
+use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
+use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AcceptedTime\AcceptedTimeClaim;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -10,6 +12,8 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Steps\AssistantStep;
 use App\Domain\Steps\StepKind;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
@@ -131,3 +135,62 @@ it('podržení, které čeká na řemeslníka, accepted_time nepodepře: Bára d
         GrantedAreas::install(true, onlyFor: $scene->customerId, onlyType: HoldAppointment::class);
     }],
 ]);
+
+// Review #1799 (mutace F4): oporu dá jen volání, jehož výsledek nástroje uspěl. Když příkaz domluvu způsobil, ale krok
+// výsledku je chyba, `accepted_time` termín nepodepře; pravidlo je sdílené pro `hold_appointment` i `confirm_offered_time`.
+it('domluva z volání, jehož výsledek nástroje skončil chybou, accepted_time nepodepře', function (Closure $setup, string $tool) {
+    [$call, $id] = $setup($this->scene);
+    $model = FakeModel::swap([
+        $call,
+        function () use ($tool, $id) {
+            DB::connection(Connections::OWNER)->table('assistant_turn_steps')->where('kind', 'tool_result')->where('tool_name', $tool)->update(['is_error' => true]);
+
+            return ReplyTurns::call(HOLD_AGREED_REPLY, [['kind' => 'accepted_time', 'appointment_id' => $id()]], 'call_first');
+        },
+        ReplyTurns::call(HOLD_AGREED_VERIFY, [], 'call_second'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($this->scene->company, $this->room);
+
+    expect(ReplyTurns::results($model)[1][0])->toContain(AcceptedTimeClaim::OTHER_APPOINTMENT)
+        ->and(ReplyTurns::results($model)[1][1])->toBeTrue()
+        ->and(array_column(Turns::outbound($this->scene->company, $this->room), 'body'))->toBe([HOLD_AGREED_VERIFY]);
+})->with([
+    'hold_appointment s povolením' => [function (Appointments $scene): array {
+        GrantedAreas::install(true, onlyFor: $scene->customerId, onlyType: HoldAppointment::class);
+
+        return [HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId)), fn () => HoldTurns::facts(RecordingDecision::output('call_hold'))['appointment_id']];
+    }, HoldAppointmentTool::NAME],
+    'confirm_offered_time' => [function (Appointments $scene): array {
+        GrantedAreas::install(false);
+        $id = $scene->held($scene->customer(), Appointments::slot('2026-11-11 09:00'));
+        Appointments::ok($scene->propose($scene->tradesman(), $id, Appointments::slot('2026-11-12 09:00')));
+        HoldTurns::consumers();
+        BlindFake::knows($id, 'termín nabídnutý řemeslníkem v přípravě testu; v rozhovoru ho Bára má z výsledku confirm_offered_time');
+
+        return [Reply::withToolCall(ConfirmOfferedTimeTool::NAME, ['starts_at' => '2026-11-12T09:00:00+01:00'], id: 'call_accept'), fn () => $id];
+    }, ConfirmOfferedTimeTool::NAME],
+]);
+
+// Review #1799 (mutace F3): rovnou domluvený termín v tahu nepodepře termín jiného zákazníka.
+it('accepted_time na termín jiného zákazníka v tahu, který termín rovnou domluvil: nemá oporu a neodejde', function () {
+    GrantedAreas::install(true, onlyFor: $this->scene->customerId, onlyType: HoldAppointment::class);
+    $foreign = $this->scene->otherCustomer()->agreed(Appointments::slot('2026-11-12 09:00'));
+    BlindFake::knows($foreign, 'termín jiného zákazníka z přípravy testu; test hlídá, že ho tvrzení nepodepře');
+    $model = FakeModel::swap([
+        HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $this->scene->jobId)),
+        ReplyTurns::call(HOLD_AGREED_REPLY, [['kind' => 'accepted_time', 'appointment_id' => $foreign]], 'call_first'),
+        ReplyTurns::call(HOLD_AGREED_VERIFY, [], 'call_second'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($this->scene->company, $this->room);
+
+    $held = array_values(array_filter(HoldTurns::appointments($this->scene), fn ($appointment) => $appointment->job_id === $this->scene->jobId));
+
+    expect($held[0]->state)->toBe(AppointmentState::Agreed)
+        ->and(ReplyTurns::results($model)[1][1])->toBeTrue()
+        ->and(ReplyTurns::results($model)[1][0])->toContain('nic neodešlo')
+        ->and(array_column(Turns::outbound($this->scene->company, $this->room), 'body'))->toBe([HOLD_AGREED_VERIFY]);
+});

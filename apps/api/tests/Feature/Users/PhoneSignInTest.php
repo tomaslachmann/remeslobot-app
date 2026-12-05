@@ -34,7 +34,7 @@ it('správný kód z SMS vydá token a založí firmu s uživatelem jako vlastn�
 
     UserContext::run($signIn->json('user_id'), function () {
         expect(DB::table('user_identities')->pluck('identifier')->all())->toBe(['+420777123456'])
-            ->and(DB::table('user_consents')->orderBy('kind')->pluck('version', 'kind')->all())->toBe(['ai_assistant' => '2026-11-03.1', 'terms' => '2026-11-03.1'])
+            ->and(DB::table('user_consents')->orderBy('kind')->pluck('version', 'kind')->all())->toBe(['ai_assistant' => '2026-12-05.1', 'terms' => '2026-11-03.1'])
             ->and(DB::table('memberships')->pluck('state')->all())->toBe(['active']);
     });
 });

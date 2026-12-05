@@ -90,7 +90,7 @@ it('s povolením: obnova po pádu před výsledkem vrátí domluvený termín, n
         ->and(HoldTurns::appointments($scene))->toHaveCount(1)
         ->and(HoldTurns::appointments($scene)[0]->state)->toBe(AppointmentState::Agreed)
         ->and(HoldTurns::enquiries($scene))->toHaveCount(1)
-        ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín středa 11. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho. K termínu jsem založila novou poptávku.']])
+        ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín středa 11. 11. v 9:00. Když se ti nehodí, napiš mi a zruším ho. K termínu jsem založila novou poptávku.']])
         ->and(Turns::all($scene->company)[0]->state)->toBe('done');
 });
 
@@ -150,7 +150,7 @@ it('s povolením a otevřenou zakázkou: obnova po pádu zprávy vrátí termín
         ->and($result->text)->toStartWith('Termín je domluvený a řemeslník dostal zprávu.')
         ->and(HoldTurns::appointments($scene))->toHaveCount(1)
         ->and(HoldTurns::appointments($scene)[0]->state)->toBe(AppointmentState::Agreed)
-        ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín středa 11. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho.']])
+        ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín středa 11. 11. v 9:00. Když se ti nehodí, napiš mi a zruším ho.']])
         ->and(Turns::all($scene->company)[0]->state)->toBe('done');
 })->with([
     'firma mezitím má druhého člena' => [fn (Appointments $scene) => Companies::addMember($scene->company, Companies::user())],

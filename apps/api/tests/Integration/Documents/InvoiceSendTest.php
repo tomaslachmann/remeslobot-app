@@ -91,7 +91,8 @@ it('souhlas pošle zákazníkovi kanálem z karty odkaz do portálu s částkou 
     app(EventConsumers::class)->run();
     [$message] = InvoiceMessages::sent($this->company);
     // Adresu s tokenem skládá až odeslání z odkazu zprávy (dodatek ADR 0047, `MessageLinkTest`); tady jen, že otevře portál.
-    $link = app(PortalLinks::class)->open(Str::afterLast(PortalLinks::url((string) $message->link_ref), '/p/'));
+    $url = (string) app(PortalLinks::class)->messageUrl($this->company->id, (string) $message->link_ref, $this->room);
+    $link = app(PortalLinks::class)->open(Str::afterLast($url, '/p/'));
     $job = DocumentDrafts::load($this->company, $this->draft)->job_id;
 
     // Zařazený text je jen šablona se zástupným místem odkazu; oznámení AI přidá převzetí k odeslání (ADR 0033).

@@ -4,6 +4,7 @@ namespace App\Domain\Rules\Kinds\Autonomy;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Rules\Kinds\AgreementRelation;
+use App\Domain\Rules\Kinds\ChangesNothing;
 use App\Domain\Rules\Kinds\NeverInitiate\MessageAreas;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\RulesInEffect;
@@ -28,7 +29,7 @@ use LogicException;
  *
  * `alone` brána zatím povolí stejně jako `do_and_tell`: podržení termínu dá řemeslníkovi vědět vždy.
  */
-final readonly class AutonomyKind implements ParamsFromSentence
+final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence
 {
     public const string NAME = 'autonomy';
 
@@ -121,6 +122,27 @@ final readonly class AutonomyKind implements ParamsFromSentence
     public function unproposable(array $params, ScopeType $scope): ?string
     {
         return null;
+    }
+
+    /**
+     * „Zeptej se“ nic nezmění, když na rozsahu ani obecněji v té oblasti neplatí ani nečeká dohoda, která by Báře
+     * dovolila jednat sama: bez dohody se zeptá i tak.
+     */
+    public function unchanged(array $params, int $specificity, array $agreements): ?string
+    {
+        if (self::levelOf($params) !== self::ASK) {
+            return null;
+        }
+        $area = self::areaOf($params);
+        foreach ($agreements as $agreement) {
+            $other = self::areaOf($agreement['params']);
+            if (self::grants(self::levelOf($agreement['params'])) && $agreement['specificity'] <= $specificity
+                && ($area === null || $other === null || $other === $area)) {
+                return null;
+            }
+        }
+
+        return 'žádná dohoda, podle které by Bára jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptá i tak';
     }
 
     /**

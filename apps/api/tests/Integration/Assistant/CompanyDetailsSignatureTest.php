@@ -4,7 +4,6 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Outcome;
-use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\ProposeCompanyDetails\ProposeCompanyDetailsTool;
 use App\Domain\BusinessRegister\BusinessAddress;
@@ -24,6 +23,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Proposals;
+use Tests\Support\Risk\GateCeiling;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Signatures\DeviceKey;
 
@@ -152,7 +152,9 @@ it('mimo podepsanou kartu IČO ani plátcovství DPH nezmění parťák ani nepo
     $company = ($this->company)();
     $details = CompanyDetails::told('Jan Hájek', Ico::parse($change['ico'] ?? '08812349'), $change['dic'] ?? null, $change['vat_payer'] ?? false, null, null);
 
-    $result = app(Actions::class)->run($actor($this->scene->company->id, $this->scene->workerId), new ConfirmCompanyDetails($details, $company->version), 'outside-card');
+    // Aktér dřív než `Actions`: povolená oblast se musí nainstalovat, než se sestaví politika rizika.
+    $acting = $actor($this->scene->company->id, $this->scene->workerId);
+    $result = app(Actions::class)->run($acting, new ConfirmCompanyDetails($details, $company->version), 'outside-card');
 
     expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, 'signature_required'])
         ->and([($this->company)()->ico, ($this->company)()->vat_payer])->toBe(['08812349', false]);
@@ -160,7 +162,7 @@ it('mimo podepsanou kartu IČO ani plátcovství DPH nezmění parťák ani nepo
     'parťák s povolenou oblastí' => [function (string $company, string $user): Actor {
         GrantedAreas::install(true);
 
-        return Actor::assistantFor($company, $user)->under(VerdictCeiling::gate(Verdict::Execute, null, true));
+        return GateCeiling::under(Actor::assistantFor($company, $user), ConfirmCompanyDetails::class, null);
     }],
     'parťák bez stropu' => [fn (string $company, string $user) => Actor::assistantFor($company, $user)],
     'příkaz za řemeslníka bez podpisu' => [fn (string $company, string $user) => Actor::tradesman($company, $user)->under(VerdictCeiling::explicit())],

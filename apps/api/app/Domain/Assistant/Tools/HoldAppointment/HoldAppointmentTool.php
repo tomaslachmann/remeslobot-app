@@ -191,9 +191,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
         }
         try {
             CompanyContext::run($run->turn->companyId, function () use ($run, $scene, $request): void {
-                $party = app(Parties::class)->of($run->actor());
-                $offered = app(OfferedTimes::class);
-                $offered->check($party, $scene->workerUserId, $request->kind, $request->parts, awaitsConfirmation: $offered->awaitsConfirmation($party, $run->actor()));
+                app(OfferedTimes::class)->check(app(Parties::class)->of($run->actor()), $scene->workerUserId, $request->kind, $request->parts);
             });
         } catch (Rejection $rejection) {
             return $this->refused($run, $rejection->getMessage(), $rejection->reasonCode, $scene, $request);

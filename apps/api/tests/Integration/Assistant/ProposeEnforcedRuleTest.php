@@ -17,6 +17,7 @@ use App\Domain\Assistant\Tools\ProposeRule\RuleScopes;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Rules\Kinds\BriefingTime\BriefingTimeKind;
@@ -51,14 +52,16 @@ use Tests\Support\Rules;
  * | parametry, které druh nepřijme (bez `forbids`), žádné, nebo `params` jako text | karta nevznikne, Bára dostane proč |
  * | parametr jiného druhu (`morning` u `never_initiate`), parametry u volné věty | nepoužijí se, karta vznikne |
  * | platí zákaz peněz; zrušení zákazu peněz (i s `none`) | výpis s ID a pokyn nahradit |
- * | stejná dohoda už platí (zákaz peněz, čas porad); zrušení zákazu, který ve firmě neplatí (žádný, jen jiné oblasti) | karta nevznikne, Bára dostane, že se nic nemění a karty zůstávají |
+ * | stejná dohoda už platí (zákaz peněz, čas porad); zrušení zákazu, který pro rozsah neplatí (žádný, jen jiné oblasti, jen na konkrétnějším rozsahu) | karta nevznikne, Bára dostane, že se nic nemění a karty zůstávají |
+ * | stejná dohoda s `supersedes`, nebo která ukončí odporující | karta, nebo výpis k nahrazení; ne „nic se nemění“ |
+ * | zákaz čeká na kartě z téhož tahu, výjimka pro člověka | karta i pro výjimku |
  * | platí zákaz peněz; nový zákaz termínů nebo zákaz bez oblasti | karta, platí vedle sebe |
  * | platí zákaz peněz; „piš“ bez oblasti (i s `none`) | karta řekne „Ukončí dohodu …“, výpis ne |
  * | platí zákaz peněz; „piš“ bez oblasti, po „ano“ | zákaz peněz skončí, platí jen nová |
  * | platí zákaz peněz i termínů; „piš“ bez oblasti, po „ano“ | karta jmenuje oba, skončí oba |
  * | platí „o penězích tu neplatí“; zákaz bez oblasti, po „ano“ | zrušení peněz skončí |
  * | platí zákaz bez oblasti i zákaz peněz; „piš“ nahradí zákaz bez oblasti | karta řekne nahrazení i ukončení, po „ano“ platí jen nová |
- * | karta „piš“ bez ukončení, před „ano“ přibyl zákaz peněz | `rule_contradicted_changed`, zákaz peněz platí |
+ * | karta „piš“ ukončí zákaz termínů, před „ano“ přibyl zákaz peněz | `rule_contradicted_changed`, oba zákazy platí |
  * | karta „piš“ ukončí zákaz peněz, ten před „ano“ zanikl | zápis projde |
  * | platí zákaz bez oblasti; „o penězích piš“ | karta bez ukončení, platí obě |
  * | nahrazení zákazu téže oblasti | karta řekne, co nahrazuje; po „ano“ platí jen nový |
@@ -185,10 +188,8 @@ it('platí zákaz peněz: výpis jen u dohody, kterou nová nahradit musí; odpo
     '„piš“ bez oblasti s none: karta ukončí stejně' => [['forbids' => false], ProposeRuleTool::NO_REPLACEMENT, 'Mám se tím řídit? „Zákaz zahajovat zprávy tu neplatí.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Platí pro: celá firma.'],
 ]);
 
-it('návrh, který by nic nezměnil, kartu nezaloží a Bára dostane, že se nic nemění a karty zůstávají', function (?array $inEffect, array $input, string $reason) {
-    if ($inEffect !== null) {
-        Rules::agree($this->scene->company, $inEffect[0], 'company', null, Rules::COMPOSED, $inEffect[1]);
-    }
+it('návrh, který by nic nezměnil, kartu nezaloží a Bára dostane, že se nic nemění a karty zůstávají', function (Closure $inEffect, array $input, string $reason) {
+    $inEffect($this->scene->company);
 
     $outcome = ($this->defer)(['sentence' => 'Na nabídky nechtěj potvrzení.', 'scope' => 'company', ...$input]);
 
@@ -197,11 +198,45 @@ it('návrh, který by nic nezměnil, kartu nezaloží a Bára dostane, že se ni
         ->and($outcome->text)->toContain('karty ke schválení zůstávají')
         ->and(($this->cards)())->toBe([]);
 })->with([
-    'stejný zákaz peněz' => [['never_initiate', ['forbids' => true, 'topic' => 'money']], ['kind' => 'never_initiate', 'params' => ['forbids' => true, 'topic' => 'money']], 'stejná dohoda už platí: „Sama nezahajuj zprávy o penězích.“'],
-    'stejný čas porad' => [['briefing_time', ['morning' => '06:00', 'evening' => '17:00']], ['kind' => 'briefing_time', 'params' => ['morning' => '06:00', 'evening' => '17:00']], 'stejná dohoda už platí: „Poradu máme ráno v 6:00 a večer v 17:00.“'],
-    'zrušení, žádný zákaz neplatí' => [null, ['kind' => 'never_initiate', 'params' => ['forbids' => false]], 'žádný zákaz, který by se rušil, ve firmě neplatí'],
-    'zrušení peněz, platí jen zákaz termínů' => [['never_initiate', ['forbids' => true, 'topic' => 'appointments']], ['kind' => 'never_initiate', 'params' => ['forbids' => false, 'topic' => 'money']], 'žádný zákaz, který by se rušil, ve firmě neplatí'],
+    'stejný zákaz peněz' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']), ['kind' => 'never_initiate', 'params' => ['forbids' => true, 'topic' => 'money']], 'stejná dohoda už platí: „Sama nezahajuj zprávy o penězích.“'],
+    'stejný čas porad' => [fn (Company $company) => Rules::agree($company, 'briefing_time', 'company', null, Rules::COMPOSED, ['morning' => '06:00', 'evening' => '17:00']), ['kind' => 'briefing_time', 'params' => ['morning' => '06:00', 'evening' => '17:00']], 'stejná dohoda už platí: „Poradu máme ráno v 6:00 a večer v 17:00.“'],
+    'zrušení, žádný zákaz neplatí' => [fn () => null, ['kind' => 'never_initiate', 'params' => ['forbids' => false]], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
+    'zrušení peněz, platí jen zákaz termínů' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'appointments']), ['kind' => 'never_initiate', 'params' => ['forbids' => false, 'topic' => 'money']], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
+    // Zákaz na člověku je konkrétnější a pro něj rozhodne dál (review #1783 S2).
+    'zrušení na firmě, zákaz jen u člověka' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'person', People::create($company, 'Jan Novák', '+420777888999'), Rules::COMPOSED, ['forbids' => true]), ['kind' => 'never_initiate', 'params' => ['forbids' => false]], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
 ]);
+
+it('stejná dohoda, která nahrazuje nebo ukončí odporující, něco mění: „nic se nemění“ nedostane (review #1783 S1)', function (bool $supersedes) {
+    $company = $this->scene->company;
+    $same = $supersedes
+        ? Rules::id(Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => false]))
+        : Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => false]);
+    $supersedes || Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
+
+    $outcome = ($this->defer)(['kind' => 'never_initiate', 'sentence' => 'Piš.', 'scope' => 'company', 'params' => ['forbids' => false], ...($supersedes ? ['supersedes' => $same] : [])]);
+
+    // S nahrazením karta; bez něj výpis platné dohody k nahrazení, jako u každé dohody, která na rozsahu už platí.
+    expect($outcome instanceof Deferral ? $outcome->summary : $outcome->text)->not->toContain('by se nic nezměnilo')
+        ->and($supersedes ? $outcome instanceof Deferral && str_contains($outcome->summary, 'Nahradí dohodu') : str_ends_with($outcome->text, ProposeRuleTool::SAME_SCOPE_SINGLE))->toBeTrue();
+})->with(['nahrazení' => [true], 'ukončí odporující' => [false]]);
+
+it('zákaz čeká na kartě z téhož tahu: výjimka pro člověka kartu dostane (review #1783 B1)', function () {
+    $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
+    BlindFake::knows($novak, 'člověk z přípravy testu; Bára ho v rozhovoru najde přes search_records, test ten krok vynechává');
+    $rule = fn (string $id, array $input) => Reply::withToolCall(ProposeRuleTool::NAME, ['about_price_or_discount' => false, 'kind' => 'never_initiate', ...$input], id: $id);
+
+    TradesmanTurns::ask($this->scene, 'Sama zákazníkům nepiš, jen Novákovi ano.', [
+        $rule('call_ban', ['sentence' => 'Sama zákazníkům nepiš.', 'scope' => 'company', 'params' => ['forbids' => true]]),
+        $rule('call_except', ['sentence' => 'Novákovi piš.', 'scope' => 'person', 'scope_id' => $novak, 'params' => ['forbids' => false]]),
+        Reply::withText('Potvrď to na kartách.'),
+    ]);
+    Turns::drainEvents();
+
+    expect(array_map(fn (array $card) => $card['payload']['text'], ($this->cards)()))->toBe([
+        'Mám se tím řídit? „Sama nezahajuj zprávy.“ Platí pro: celá firma.',
+        'Mám se tím řídit? „Zákaz zahajovat zprávy tu neplatí.“ Platí pro: Jan Novák, +420 777 888 999.',
+    ]);
+});
 
 it('odporující dohody: karta je jmenuje a po „ano“ skončí všechny, platí jen nová', function (array $old, array $params, string $text) {
     foreach ($old as $oldParams) {
@@ -242,8 +277,8 @@ it('dohody se mezi návrhem a „ano“ změnily: odporující, kterou karta ne�
     $company = $this->scene->company;
     $old = $meanwhile === 'zákaz peněz zanikl' ? ($this->moneyBan)() : null;
     if ($old === null) {
-        // Zákaz u jednoho člověka, ať zrušení na firmě něco mění a karta vznikne; jeho rozsah karta neukončí.
-        Rules::agree($company, 'never_initiate', 'person', People::create($company, 'Jan Novák', '+420777888999'), Rules::COMPOSED, ['forbids' => true]);
+        // Zákaz termínů na firmě, ať zrušení něco mění a karta vznikne; karta ho ukončí, o zákazu peněz neví.
+        Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'appointments']);
     }
     ($this->call)('Zákazníkům klidně piš.', ['kind' => 'never_initiate', 'sentence' => 'Piš.', 'scope' => 'company', 'params' => ['forbids' => false]]);
     $old === null
@@ -255,8 +290,8 @@ it('dohody se mezi návrhem a „ano“ změnily: odporující, kterou karta ne�
     expect(CompanyContext::run($company->id, fn () => array_map(fn (RuleInEffect $rule) => $rule->sentence, app(RulesInEffect::class)->onScope('never_initiate', 'company', $company->id))))
         ->toEqualCanonicalizing($inEffect);
 })->with([
-    // „Klidně piš, ale o penězích ne.“: karta „piš“ vznikla, když na firmě nic neplatilo, pak řemeslník schválil zákaz peněz.
-    'přibyl zákaz peněz' => ['přibyl zákaz peněz', ['Sama nezahajuj zprávy o penězích.']],
+    // „Klidně piš, ale o penězích ne.“: karta „piš“ vznikla nad zákazem termínů, pak řemeslník schválil zákaz peněz.
+    'přibyl zákaz peněz' => ['přibyl zákaz peněz', ['Sama nezahajuj zprávy o termínech.', 'Sama nezahajuj zprávy o penězích.']],
     'zákaz peněz zanikl' => ['zákaz peněz zanikl', ['Zákaz zahajovat zprávy o penězích tu neplatí.', 'Zákaz zahajovat zprávy tu neplatí.']],
 ]);
 

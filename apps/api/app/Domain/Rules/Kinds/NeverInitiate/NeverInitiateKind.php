@@ -141,23 +141,26 @@ final readonly class NeverInitiateKind implements ChangesNothing, ParamsFromSent
     }
 
     /**
-     * Zrušení zákazu (`forbids: false`) nic nezmění, když ve firmě neplatí žádný zákaz, který by se ho týkal: zákaz bez
-     * oblasti, nebo téže oblasti; u zrušení bez oblasti jakýkoli (živé ověření 5. 12. 2026).
+     * Zrušení zákazu (`forbids: false`) nic nezmění, když žádný zákaz téže oblasti (u zrušení bez oblasti jakékoli)
+     * ani bez oblasti neplatí ani nečeká na kartě na rozsahu stejně konkrétním nebo obecnějším. Zákaz na konkrétnějším
+     * rozsahu (člověk proti firmě) by i tak rozhodl on ({@see NeverInitiateRules}, nejkonkrétnější vrstva). Živé
+     * ověření 5. 12. 2026, review #1783.
      */
-    public function unchanged(array $params, array $inEffect): ?string
+    public function unchanged(array $params, int $specificity, array $agreements): ?string
     {
         if (($params['forbids'] ?? null) !== false) {
             return null;
         }
         $topic = self::topicOf($params);
-        foreach ($inEffect as $rule) {
-            $ruleTopic = self::topicOf($rule->params);
-            if (($rule->params['forbids'] ?? null) === true && ($topic === null || $ruleTopic === null || $ruleTopic === $topic)) {
+        foreach ($agreements as $agreement) {
+            $banTopic = self::topicOf($agreement['params']);
+            if (($agreement['params']['forbids'] ?? null) === true && $agreement['specificity'] <= $specificity
+                && ($topic === null || $banTopic === null || $banTopic === $topic)) {
                 return null;
             }
         }
 
-        return 'žádný zákaz, který by se rušil, ve firmě neplatí';
+        return 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě';
     }
 
     /**

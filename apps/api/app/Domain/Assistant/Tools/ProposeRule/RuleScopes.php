@@ -3,12 +3,15 @@
 namespace App\Domain\Assistant\Tools\ProposeRule;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\ChangesNothing;
 use App\Domain\Rules\Kinds\RuleKind;
@@ -17,6 +20,7 @@ use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\ScopeType;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use App\Support\Time\IsoTimeRange;
+use Illuminate\Support\Arr;
 
 /**
  * Rozsahy návrhu dohody (`propose_rule`): které Bára smí nabídnout, rozsah z jejího vstupu, co na rozsahu už platí
@@ -36,23 +40,51 @@ final readonly class RuleScopes
     public function __construct(private ScopeTypes $scopes) {}
 
     /**
-     * Proč by dohoda nic nezměnila ({@see self::NO_CHANGE}), nebo `null`: stejná už na rozsahu platí (stejné parametry,
-     * u druhu bez parametrů stejná věta), nebo ji druh pozná sám ({@see ChangesNothing}). Ve firmě z kontextu.
+     * Proč by dohoda ze vstupu příkazu `$agreement` nic nezměnila ({@see self::NO_CHANGE}), nebo `null`. Návrh, který něco
+     * nahrazuje (`supersedes`) nebo ukončí odporující dohodu (`ends`), něco mění vždy (review #1783 S1). Jinak: stejná
+     * dohoda už na rozsahu platí (stejné parametry, u druhu bez parametrů stejná věta), nebo to druh pozná sám
+     * ({@see ChangesNothing}) z platných dohod a z čekajících kart dohod téhož druhu na subjektu tahu `$subject`
+     * (zákaz, který čeká na kartě z téhož tahu, jde výjimkou zrušit, review #1783 B1). Ve firmě z kontextu.
      *
-     * @param  array<string, mixed>  $params
+     * @param  array<string, mixed>  $agreement  vstup příkazu `AgreeRuleCommand` po ověření
      *
      * @throws Rejection
      */
-    public function noChange(RuleKind $kind, ScopeType $scope, string $scopeId, array $params, string $sentence): ?ToolOutcome
+    public function noChange(RuleKind $kind, ScopeType $scope, string $scopeId, array $agreement, SubjectRef $subject): ?ToolOutcome
     {
+        if (($agreement['ends'] ?? []) !== [] || isset($agreement['supersedes'])) {
+            return null;
+        }
+        /** @var array<string, mixed> $params ověřené příkazem */
+        $params = is_array($agreement['params'] ?? null) ? $agreement['params'] : [];
         $onScope = app(RulesInEffect::class)->onScope($kind->name(), $scope->name(), $scope->scopeId($scopeId === '' ? null : $scopeId, Company::current()->id));
-        $same = array_find($onScope, fn (RuleInEffect $rule) => $rule->params == $params && ($params !== [] || $rule->sentence === $sentence));
+        $same = array_find($onScope, fn (RuleInEffect $rule) => $rule->params == $params && ($params !== [] || $rule->sentence === ($agreement['sentence'] ?? null)));
         $reason = $same === null ? null : "stejná dohoda už platí: „{$same->sentence}“";
         if ($reason === null && $kind instanceof ChangesNothing) {
-            $reason = $kind->unchanged($params, array_values(array_filter(app(RulesInEffect::class)->everything(), fn (RuleInEffect $rule) => $rule->kind === $kind->name())));
+            $reason = $kind->unchanged($params, $scope->specificity(), $this->agreements($kind, $subject));
         }
 
         return $reason === null ? null : new ToolOutcome(sprintf(self::NO_CHANGE, $reason));
+    }
+
+    /**
+     * Platné dohody druhu `$kind` ve firmě a čekající karty dohod téhož druhu na subjektu `$subject`: parametry a jak
+     * konkrétní je jejich rozsah.
+     *
+     * @return list<array{params: array<array-key, mixed>, specificity: int}>
+     */
+    private function agreements(RuleKind $kind, SubjectRef $subject): array
+    {
+        $inEffect = array_map(
+            fn (RuleInEffect $rule) => ['params' => $rule->params, 'specificity' => $this->scopes->get((string) $rule->scopeType)->specificity()],
+            array_values(array_filter(app(RulesInEffect::class)->everything(), fn (RuleInEffect $rule) => $rule->kind === $kind->name())),
+        );
+        $pending = CommandCards::pending($subject, AgreeRuleCommand::NAME, ['kind' => [$kind->name()]])->map(fn (Proposal $card) => [
+            'params' => (array) data_get($card->payload, 'command.input.params', []),
+            'specificity' => $this->scopes->get(Arr::string((array) data_get($card->payload, 'command.input'), 'scope_type'))->specificity(),
+        ])->values()->all();
+
+        return [...$inEffect, ...$pending];
     }
 
     /**

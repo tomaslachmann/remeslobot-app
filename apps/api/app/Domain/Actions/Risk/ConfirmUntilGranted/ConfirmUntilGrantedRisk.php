@@ -20,9 +20,10 @@ use Closure;
  * S povolením ji parťák za uživatele provede bez podpisu, jen když to akce deklaruje
  * (`GrantReplacesSignature`); jinak ji `Actions::run` odmítne.
  *
- * TODO(#58): zápis povolení oblasti peníze musí být akce s `RequiresSignature`, jinak by podpis
- * nahradilo nepodepsané povolení. Změna ceníku a smazání po povolení jsou nerozhodnuté (zakladatel
- * 5. 11. 2026): do rozhodnutí bez `GrantReplacesSignature`.
+ * Povolení dávají dohody o samostatnosti (`AutonomyRules`, #1446); ty vznikají kartou bez podpisu, proto akce
+ * s `RequiresSignature` (i `GrantReplacesSignature`) povolení zatím nedostane nikdy a jde dál na podepsaný návrh.
+ * TODO(#58): podepsaná dohoda samostatnosti, teprve ta smí podpis nahradit. Změna ceníku a smazání po povolení
+ * jsou nerozhodnuté (zakladatel 5. 11. 2026): do rozhodnutí bez `GrantReplacesSignature`.
  */
 final readonly class ConfirmUntilGrantedRisk implements RiskClass
 {

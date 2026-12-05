@@ -3,12 +3,13 @@
 namespace App\Domain\Rules\Kinds\Autonomy;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Rules\Kinds\AgreementRelation;
+use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\ChangesNothing;
-use App\Domain\Rules\Kinds\NeverInitiate\MessageAreas;
+use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\Kinds\ProvidesDefaults;
-use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Domain\Rules\Scopes\Group\GroupScopeType;
 use App\Domain\Rules\Scopes\Person\PersonScopeType;
@@ -24,7 +25,7 @@ use LogicException;
  * Parametry: `level` ({@see self::LEVELS}: zeptá se, udělá a dá vědět, sama) a volitelně oblast; bez oblasti dohoda
  * platí pro všechny. Oblast se ukládá jako `topic`, protože `EXCLUDE` (`rule_version_topic()`) drží na rozsahu jednu
  * dohodu v každé oblasti a pro koho platí, rozhoduje nejkonkrétnější vrstva, která se na oblast vztahuje
- * ({@see RulesInEffect::onTopic()}). Z věty ji Bára posílá jako `area` (jméno `topic` nese už „nikdy nezahajuj“ a dva
+ * ({@see AreaAgreements}). Z věty ji Bára posílá jako `area` (jméno `topic` nese už „nikdy nezahajuj“ a dva
  * druhy se stejným parametrem `propose_rule` nepustí). Bez dohody se parťák zeptá. Rozsah zakázky druh nemá: brána se
  * ptá podle zákazníka, ne podle zakázky.
  *
@@ -49,7 +50,7 @@ final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence,
         self::ALONE => '%s jednej sama.',
     ];
 
-    public function __construct(private MessageAreas $areas) {}
+    public function __construct(private MessageAreas $areas, private ActionAreas $actions) {}
 
     /** Dává úroveň `$level` parťákovi povolení oblasti? */
     public static function grants(string $level): bool
@@ -96,7 +97,7 @@ final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence,
     /** Kanonická věta z ověřených parametrů: „Ve věcech o termínech jednej sama a dej vědět.“ */
     public function sentence(array $params): string
     {
-        $topic = self::areaOf($params);
+        $topic = AreaAgreements::topicOf($params);
         $where = $topic === null ? 'Ve všem' : 'Ve věcech '.($this->areas->about($topic) ?? throw new LogicException("Oblast {$topic} není v seznamu."));
 
         return sprintf(self::SENTENCES[self::levelOf($params)], $where);
@@ -136,24 +137,26 @@ final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence,
     }
 
     /**
-     * „Zeptej se“ nic nezmění, když na rozsahu ani obecněji v té oblasti neplatí ani nečeká dohoda, která by Báře
-     * dovolila jednat sama: bez dohody se zeptá i tak.
+     * Nic nezmění „zeptej se“, když na rozsahu ani obecněji v té oblasti neplatí ani nečeká dohoda, podle které by Bára
+     * jednala sama (bez dohody se zeptá i tak). Nic nezmění ani úroveň, která jednat dovolí, v oblasti, kterou žádný typ
+     * úkonu nedeklaruje ({@see ActionAreas::declared()}): brána by se ptala dál (review #1804 S1).
+     * TODO(#746): změna textu pro model bez evalu.
      */
     public function unchanged(array $params, int $specificity, array $agreements): ?string
     {
-        if (self::levelOf($params) !== self::ASK) {
-            return null;
-        }
-        $area = self::areaOf($params);
-        foreach ($agreements as $agreement) {
-            $other = self::areaOf($agreement['params']);
-            if (self::grants(self::levelOf($agreement['params'])) && $agreement['specificity'] <= $specificity
-                && ($area === null || $other === null || $other === $area)) {
-                return null;
-            }
-        }
+        $area = AreaAgreements::topicOf($params);
+        if (self::grants(self::levelOf($params))) {
+            $declared = $this->actions->declared();
 
-        return 'žádná dohoda, podle které by Bára jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptá i tak';
+            return ($area === null ? $declared === [] : ! in_array($area, $declared, true))
+                ? 'v té oblasti zatím žádný úkon samostatnost nemá, takže by ses ptala dál jako dosud'
+                : null;
+        }
+        $grants = fn (array $agreement) => self::grants(self::levelOf($agreement));
+
+        return AreaAgreements::anyChanged($agreements, $area, $specificity, $grants)
+            ? null
+            : 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak';
     }
 
     /**
@@ -162,12 +165,7 @@ final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence,
      */
     public function relation(array $new, array $old): ?AgreementRelation
     {
-        $area = self::areaOf($new);
-        if ($area === self::areaOf($old)) {
-            return AgreementRelation::Replaces;
-        }
-
-        return $area === null && ($new['level'] ?? null) !== ($old['level'] ?? null) ? AgreementRelation::Contradicts : null;
+        return AreaAgreements::relation($new, $old, 'level');
     }
 
     /**
@@ -180,18 +178,5 @@ final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence,
         $level = $params['level'] ?? null;
 
         return in_array($level, self::LEVELS, true) ? $level : self::ASK;
-    }
-
-    /**
-     * Oblast dohody, `null` bez oblasti: z uloženého tvaru (`topic`) i z věty (`area`, jak ho `propose_rule` porovnává
-     * s platnými dohodami před ověřením).
-     *
-     * @param  array<mixed>  $params
-     */
-    public static function areaOf(array $params): ?string
-    {
-        $area = $params['topic'] ?? $params['area'] ?? null;
-
-        return is_string($area) ? $area : null;
     }
 }

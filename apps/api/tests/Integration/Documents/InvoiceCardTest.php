@@ -4,10 +4,15 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Company\Company;
+use App\Domain\CustomerPortal\Messages\PortalMessages;
+use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\PaymentTerms;
+use App\Domain\Documents\Messages\Issued\InvoiceIssuedTemplate;
+use App\Domain\Documents\Pdf\Fake\FakeRenderer;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Events\EventConsumers;
+use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Commands\IssueInvoice\InvoiceCardInput;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\Proposal;
@@ -16,8 +21,21 @@ use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Rooms\Channels\Channel;
+use App\Domain\Rooms\Channels\Channels;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Questions\Resend\ResendQuestion;
+use App\Domain\Rooms\RoomMessage;
+use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -30,13 +48,20 @@ use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
 
 /*
- * Karta „Vystavit a poslat“ (#1160): koncept faktury se vystaví až po souhlasu řemeslníka s podpisem zařízení.
- * Exekutor návrhů je konzument logu, proto se skutečným commitem. Koncept: neplátce, 2 ks baterie po 1 400 Kč.
+ * Karta „Vystavit a poslat“ (#1160, #277): koncept faktury se vystaví až po souhlasu řemeslníka s podpisem zařízení
+ * a týž souhlas pošle zákazníkovi zprávu s odkazem do portálu. Exekutor návrhů je konzument logu, proto se skutečným
+ * commitem. Koncept: neplátce, 2 ks baterie po 1 400 Kč; zákazník píše SMS.
  *
  * | Situace | Výsledek |
  * |---|---|
- * | koncept s řádky, založí se karta | schválení s `requires_signature`, text „Vystavit fakturu na 2 800 Kč (Jan Novák)?“, vstup nese položky, celého odběratele, k úhradě, lhůtu, způsob platby, kanál `sms`, prázdné `blockers` a upozornění na chybějící zápis v rejstříku; nic se nevystaví |
- * | souhlas s podpisem | faktura vystavená; podpis ověřen nad zprávou souhlasu; věta souhlasu s číslem, částkou a splatností a „Zákazníkovi zatím nic neodešlo.“ (bez upozornění na rejstřík) |
+ * | koncept s řádky, založí se karta | schválení s `requires_signature`, text „Vystavit fakturu na 2 800 Kč (Jan Novák) a poslat ji zákazníkovi SMS?“, vstup nese položky, celého odběratele, k úhradě, lhůtu, způsob platby, kanál `sms`, prázdné `blockers` a upozornění na chybějící zápis v rejstříku; nic se nevystaví ani neodejde |
+ * | souhlas s podpisem | faktura vystavená; podpis ověřen nad zprávou souhlasu; věta souhlasu s číslem, částkou, splatností a „Odkaz na ni odešel zákazníkovi SMS.“ (bez upozornění na rejstřík) |
+ * | souhlas, zákazník má kanál (#277) | v téže transakci zpráva šablonou `invoice_issued` kanálem z karty, původ `tradesman`: částka a splatnost z dokladu, u převodu i VS, a odkaz do portálu zakázky pro jejího zákazníka; krok zprávy v deníku |
+ * | zákazník řekl „nepište mi“ (#277) | faktura vystavená, zpráva ani odkaz nevznikne, věta souhlasu „Zákazníkovi neodešla: řekl, ať mu nepíšeme.“ |
+ * | karta bez kanálu, zákazník nemá kudy psát (#277) | text karty „… Zákazníkovi ji nemám kudy poslat.“; faktura vystavená, nic neodejde, věta souhlasu „Zákazníkovi neodešla: nemá kontakt, kudy mu ji poslat.“ |
+ * | zpráva skončí ve stavu `unknown` (#277) | řemeslník dostane „Poslat znovu?“ (`resend`) jako u každé odchozí zprávy |
+ * | PDF ještě není hotové (render selže) (#277) | zpráva s odkazem odejde i tak; PDF v portálu ukáže „připravuje se“ (#278) |
+ * | opakované provedení (#277) | druhou zprávu nezařadí a druhý odkaz nevydá |
  * | firma má zápis v rejstříku | karta bez upozornění |
  * | jiný než výchozí účet firmy | vystaví se na zvolený účet |
  * | koncept se mezitím změnil | nic se nevystaví, návrh failed, „Schváleno, ale nešlo to: mezitím se to změnilo.“ |
@@ -78,21 +103,45 @@ function invoiceCardInput(Company $company, string $draft, PaymentMethod $method
     });
 }
 
+/**
+ * Odchozí zprávy firmy zákazníkům v pořadí vzniku.
+ *
+ * @return list<RoomMessage>
+ */
+function invoiceIssuedMessages(Company $company): array
+{
+    return CompanyContext::run($company->id, fn () => RoomMessage::query()->where('direction', MessageDirection::Outbound)->orderBy('created_at')->orderBy('id')->get()->all());
+}
+
+/** Skutečná fronta odchozích zpráv místo záznamu z `Proposals::registerTestModules()`, bez rozeslání jobem. */
+function invoiceRealOutbound(): void
+{
+    Queue::fake();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+}
+
+/** Počet odkazů do portálu, které firma vydala. */
+function invoicePortalLinks(Company $company): int
+{
+    return CompanyContext::run($company->id, fn () => DB::table('portal_links')->count());
+}
+
 it('karta nese položky, odběratele, k úhradě, lhůtu, způsob platby, kanál a upozornění; do souhlasu nic nevystaví', function () {
     $proposal = ($this->card)();
     $raised = Proposals::load($this->company, $proposal);
     $input = $raised->payload['command']['input'];
 
     expect($raised->requires_signature)->toBeTrue()
-        ->and($raised->payload['text'] ?? null)->toBe('Vystavit fakturu na 2 800 Kč (Jan Novák)?')
+        ->and($raised->payload['text'] ?? null)->toBe('Vystavit fakturu na 2 800 Kč (Jan Novák) a poslat ji zákazníkovi SMS?')
         ->and([$input['payable'], $input['payment_method'], $input['due_days'], $input['channel'], $input['preview']['buyer']['name'], $input['preview']['blockers']])->toBe([280000, 'cash', PaymentTerms::DEFAULT_DUE_DAYS, 'sms', 'Jan Novák', []])
         ->and(array_column($input['preview']['warnings'], 'code'))->toBe(['registry_entry_missing'])
         ->and($input['preview']['lines'])->toEqual([['name' => 'baterie', 'quantity' => '2.000', 'unit' => 'piece', 'unit_price' => 140000, 'vat_code' => null, 'vat_rate_bp' => 0, 'vat_estimated' => false, 'total' => 280000]])
         ->and($input['preview_digest'])->toBe(Issuing::preview($this->company, $this->draft)->digest())
-        ->and(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::DRAFT);
+        ->and(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::DRAFT)
+        ->and(invoiceIssuedMessages($this->company))->toBe([]);
 });
 
-it('souhlas s podpisem fakturu vystaví; věta souhlasu řekne číslo, částku, splatnost a že nic neodešlo', function () {
+it('souhlas s podpisem fakturu vystaví; věta souhlasu řekne číslo, částku, splatnost a kudy odkaz odešel', function () {
     $company = $this->company;
     $proposal = ($this->card)();
     $raised = Proposals::load($company, $proposal);
@@ -102,9 +151,102 @@ it('souhlas s podpisem fakturu vystaví; věta souhlasu řekne číslo, částku
 
     expect([$document->state, $document->totals['payable'] ?? null, $document->payment_method, $document->due_date])->toBe([Document::ISSUED, 280000, 'cash', '2026-12-10'])
         ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Approved)
-        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Faktura 2026000001 (Jan Novák) je vystavená na 2 800 Kč se splatností 10. prosince. Zákazníkovi zatím nic neodešlo.')
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Faktura 2026000001 (Jan Novák) je vystavená na 2 800 Kč se splatností 10. prosince. Odkaz na ni odešel zákazníkovi SMS.')
         // Souhlas i vystavení ověří podpis nad touž zprávou souhlasu, ne nad obsahem akce.
         ->and(AcceptSignatures::$messages)->toBe(array_fill(0, 2, ProposalSignature::message($company->id, $proposal, $raised->payload_hash, ['decision' => 'approve'])));
+});
+
+it('souhlas pošle zákazníkovi kanálem z karty odkaz do portálu s částkou a splatností z dokladu', function () {
+    invoiceRealOutbound();
+    $proposal = ($this->card)();
+
+    CreditNotes::approveCard($this->company, $proposal);
+    // Krok zprávy v deníku zapíše konzument z události zařazení, která vznikla až v běhu exekutoru.
+    app(EventConsumers::class)->run();
+    [$message] = invoiceIssuedMessages($this->company);
+    $token = Str::afterLast($message->body, '/p/');
+    $link = app(PortalLinks::class)->open($token);
+    $job = DocumentDrafts::load($this->company, $this->draft)->job_id;
+
+    // Zařazený text je jen šablona; oznámení AI přidá převzetí k odeslání (ADR 0033). Částka a splatnost jsou z dokladu.
+    expect([$message->room_id, $message->channel, $message->initiated_by, $message->template])->toBe([$this->room, 'sms', InitiatedBy::Tradesman, InvoiceIssuedTemplate::NAME])
+        ->and($message->status)->toBe(OutboundStatus::Queued)
+        ->and($message->body)->toBe('Posílám vám fakturu na 2 800 Kč se splatností 10. prosince. Fakturu i PDF najdete tady: '.route('portal.show', ['token' => $token]))
+        ->and([$link?->job_id, $link?->person_id])->toBe([$job, CompanyContext::run($this->company->id, fn () => DB::table('jobs')->where('id', $job)->value('customer_person_id'))])
+        ->and(CompanyContext::run($this->company->id, fn () => AssistantStep::query()->where('result->message_id', $message->id)->exists()))->toBeTrue();
+});
+
+it('faktura převodem: zpráva nese i variabilní symbol a QR platbu v portálu', function () {
+    invoiceRealOutbound();
+    Issuing::bankAccount($this->company);
+
+    CreditNotes::approveCard($this->company, ($this->card)(($this->input)(PaymentMethod::Cashless)));
+    [$message] = invoiceIssuedMessages($this->company);
+
+    expect($message->body)->toBe('Posílám vám fakturu na 2 800 Kč se splatností 10. prosince, variabilní symbol 2026000001. Fakturu, PDF i QR platbu najdete tady: '.route('portal.show', ['token' => Str::afterLast($message->body, '/p/')]));
+});
+
+it('zákazník řekl „nepište mi“: faktura je vystavená, nic neodejde a věta souhlasu to řekne', function () {
+    invoiceRealOutbound();
+    $person = (string) CompanyContext::run($this->company->id, fn () => DB::table('jobs')->where('id', DocumentDrafts::load($this->company, $this->draft)->job_id)->value('customer_person_id'));
+    expect(CompanyActions::run($this->company, new SetContactRefusal($person, true))->ok())->toBeTrue();
+    $proposal = ($this->card)();
+
+    CreditNotes::approveCard($this->company, $proposal);
+
+    expect(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::ISSUED)
+        ->and([invoiceIssuedMessages($this->company), invoicePortalLinks($this->company)])->toBe([[], 0])
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Faktura 2026000001 (Jan Novák) je vystavená na 2 800 Kč se splatností 10. prosince. Zákazníkovi neodešla: řekl, ať mu nepíšeme.');
+});
+
+it('karta bez kanálu: řekne, že fakturu nemá kudy poslat; souhlas ji jen vystaví', function () {
+    invoiceRealOutbound();
+    $proposal = ($this->card)([...($this->input)(), 'channel' => null]);
+
+    CreditNotes::approveCard($this->company, $proposal);
+
+    expect(Proposals::load($this->company, $proposal)->payload['text'] ?? null)->toBe('Vystavit fakturu na 2 800 Kč (Jan Novák)? Zákazníkovi ji nemám kudy poslat.')
+        ->and(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::ISSUED)
+        ->and([invoiceIssuedMessages($this->company), invoicePortalLinks($this->company)])->toBe([[], 0])
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Faktura 2026000001 (Jan Novák) je vystavená na 2 800 Kč se splatností 10. prosince. Zákazníkovi neodešla: nemá kontakt, kudy mu ji poslat.');
+});
+
+it('zpráva s fakturou ve stavu unknown: řemeslník dostane „Poslat znovu?“', function () {
+    invoiceRealOutbound();
+    CreditNotes::approveCard($this->company, ($this->card)());
+    [$message] = invoiceIssuedMessages($this->company);
+    // Stav, ve kterém dispečer zprávu nechá, když ani dohledání neví, jestli došla; přechod zkouší testy dispečera.
+    CompanyActions::run($this->company, new RunStatement("update room_messages set status = 'unknown' where id = ?", [$message->id]));
+
+    $asked = CompanyContext::run($this->company->id, fn () => app(ResendQuestion::class)->ask(RoomMessage::query()->findOrFail($message->id), 1, null, null));
+
+    expect($asked?->ok())->toBeTrue();
+});
+
+it('PDF faktury není hotové: zpráva s odkazem odejde i tak', function () {
+    invoiceRealOutbound();
+    app(FakeRenderer::class)->fails = true;
+
+    CreditNotes::approveCard($this->company, ($this->card)());
+
+    expect(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::ISSUED)
+        ->and(array_map(fn (RoomMessage $message) => $message->template, invoiceIssuedMessages($this->company)))->toBe([InvoiceIssuedTemplate::NAME]);
+});
+
+it('opakované provedení druhou zprávu nezařadí ani nevydá druhý odkaz', function () {
+    invoiceRealOutbound();
+    CreditNotes::approveCard($this->company, ($this->card)());
+    $job = DocumentDrafts::load($this->company, $this->draft)->job_id;
+
+    $again = app(PortalMessages::class)->send(Actor::tradesman($this->company->id, Proposals::tradesman($this->company)), $job, InvoiceIssuedTemplate::NAME, "invoice:{$this->draft}:issued_message", 'sms');
+
+    expect([$again, count(invoiceIssuedMessages($this->company)), invoicePortalLinks($this->company)])->toBe([null, 1, 1]);
+});
+
+it('každý kanál registru má slovo pro větu o odeslání', function () {
+    $words = array_map(fn (Channel $channel) => PortalMessages::via($channel->name()), app(Channels::class)->all());
+
+    expect($words)->not->toContain('')->and(PortalMessages::via('storefront'))->toBe('do výlohy');
 });
 
 it('firma se zápisem v rejstříku: karta bez upozornění', function () {
@@ -212,7 +354,7 @@ it('karta s důvodem, který brání vystavení: vznikne s ním; souhlas nic nev
 it('karta nad zákazníkem bez jména má text bez jména', function () {
     CompanyActions::run($this->company, new RunStatement('update persons set display_name = null, short_name = null where id = (select customer_person_id from jobs where id = ?)', [DocumentDrafts::load($this->company, $this->draft)->job_id]));
 
-    expect(Proposals::load($this->company, ($this->card)())->payload['text'] ?? null)->toBe('Vystavit fakturu na 2 800 Kč (zákazník bez jména)?');
+    expect(Proposals::load($this->company, ($this->card)())->payload['text'] ?? null)->toBe('Vystavit fakturu na 2 800 Kč (zákazník bez jména) a poslat ji zákazníkovi SMS?');
 });
 
 it('firma mezitím nemá výchozí účet: souhlas nic nevystaví a důvod je ve větě souhlasu', function () {

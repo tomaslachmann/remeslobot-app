@@ -116,7 +116,7 @@ beforeEach(function () {
         ->map(fn (Document $draft) => ['job' => $draft->job_id, 'version' => $draft->version, 'lines' => DB::table('document_lines')->where('document_id', $draft->id)->orderBy('position')->get(['origin', 'vat_estimated'])->map(fn (object $line) => [$line->origin, $line->vat_estimated])->all()])->all());
     // Stav zakázky přímo v tabulce: přechody stavů zkouší testy zakázek, tady jde jen o výběr.
     $this->setStatus = fn (string $job, string $status, ?string $reason = null) => CompanyActions::run($company, new RunStatement('update jobs set status = ?, close_reason = ? where id = ?', [$status, $reason, $job]));
-    $this->pending = fn (int $payable, string $more = ''): string => ProposeDecision::PENDING.' '.$more.sprintf(InvoiceCards::AMOUNT, SpokenAmount::of($payable), '');
+    $this->pending = fn (int $payable, string $more = ''): string => ProposeDecision::PENDING.' '.$more.sprintf(InvoiceCards::AMOUNT, SpokenAmount::of($payable), InvoiceCards::UNSENT);
     // Obnovený tah: totéž volání nástroje se stejným klíčem tahu, přímo bez modelu.
     $turn = new AssistantTurn((string) Str::uuid7(), $company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
     $run = new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($company->id, $this->scene->workerId));

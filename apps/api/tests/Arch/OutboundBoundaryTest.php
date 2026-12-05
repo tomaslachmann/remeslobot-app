@@ -4,6 +4,7 @@ use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
+use App\Domain\CustomerPortal\Messages\PortalLinkClaim;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\QueueMessage;
@@ -76,8 +77,20 @@ function claimValueAllowed(string $type): bool
 }
 
 /**
+ * Tvrzení, která smějí nést text, a jména těch vlastností. Jen adresa odkazu do portálu (#277): token nesložil model
+ * ani nepřišel zvenku, vzniká z CSPRNG při vydání odkazu a tvrzení ho dostane jen z továrny, která odkaz sama vydá
+ * ({@see PortalLinkClaim::issued()}). Výjimka platí jen se soukromým konstruktorem.
+ *
+ * @return array<class-string, list<string>>
+ */
+function claimTextCarriers(): array
+{
+    return [PortalLinkClaim::class => ['url']];
+}
+
+/**
  * Proč třída není tvrzení šablony (#215): není `final`, nebo její vlastnost či parametr konstruktoru
- * má typ mimo bílou listinu ({@see claimValueAllowed()}). Text, pole ani cizí objekt (model, odpověď
+ * má typ mimo bílou listinu ({@see claimValueAllowed()}), mimo text u výjimky ({@see claimTextCarriers()}). Text, pole ani cizí objekt (model, odpověď
  * po kontrole) neprojdou, ani když vlastnost plní továrna mimo konstruktor. Výčet má jen pevné
  * případy z kódu (jeho `name` a `value` nejsou text zvenku), proto se jeho vlastnosti nečtou.
  *
@@ -91,9 +104,10 @@ function claimViolations(ReflectionClass $class): array
     if ($class->isEnum()) {
         return $violations;
     }
+    $texts = $class->getConstructor()?->isPrivate() === true ? claimTextCarriers()[$class->getName()] ?? [] : [];
     foreach ([...$class->getProperties(), ...($class->getConstructor()?->getParameters() ?? [])] as $carrier) {
         foreach (parameterTypes($carrier) as $type) {
-            if (! claimValueAllowed($type)) {
+            if (! claimValueAllowed($type) && ! ($type === 'string' && in_array($carrier->getName(), $texts, true))) {
                 $violations[] = "{$class->getName()}::\${$carrier->getName()} nese {$type}";
             }
         }
@@ -296,6 +310,17 @@ test('test tvrzení nechá projít povolené hodnoty', function () {
     };
 
     expect(parameterViolations(claimViolations(new ReflectionClass($claim))))->toBe([]);
+});
+
+test('text smí nést jen adresa odkazu do portálu, a jen se soukromým konstruktorem', function () {
+    $public = new readonly class('https://example.test/p/x')
+    {
+        public function __construct(public string $url) {}
+    };
+
+    expect(claimViolations(new ReflectionClass(PortalLinkClaim::class)))->toBe([])
+        ->and(parameterViolations(claimViolations(new ReflectionClass($public))))->not->toBe([])
+        ->and(array_keys(claimTextCarriers()))->toBe([PortalLinkClaim::class]);
 });
 
 test('test modulů umí selhat na modulu, který si něco bere z kontejneru', function () {

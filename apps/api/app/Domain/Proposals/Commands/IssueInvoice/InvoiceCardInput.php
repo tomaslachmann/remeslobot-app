@@ -124,7 +124,7 @@ final class InvoiceCardInput
 
     /**
      * Kanál, kterým by zpráva zákazníkovi zakázky konceptu odešla bez volby ({@see CustomerOutbox::offer()}); `null`,
-     * když zákazník nemá místnost nebo kudy psát. TODO(#277): odeslání faktury tímhle kanálem po vystavení.
+     * když zákazník nemá místnost nebo kudy psát. Tímhle kanálem faktura po vystavení odejde ({@see IssueInvoiceCommand}).
      */
     public static function defaultChannel(Document $draft): ?string
     {

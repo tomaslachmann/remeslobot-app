@@ -38,7 +38,7 @@ use Tests\Support\Documents\Issuing;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | koncept s řádky | karta čeká v rozhovoru řemeslníka; model dostane částku z kódu a že zákazníkovi nic neodchází |
+ * | koncept s řádky | karta čeká v rozhovoru řemeslníka; model dostane částku z kódu a co se po souhlasu stane se zprávou zákazníkovi (#277: zákazník scény nemá kanál, faktura se jen vystaví a Bára se doptá na kontakt; odeslání zkouší `InvoiceCardTest`) |
  * | koncept se změnil, karta znovu | stará karta stažená, čeká jen nová s novou částkou |
  * | obnovený tah | druhá karta nevznikne, model dostane tutéž částku |
  * | stejný koncept z jiného tahu | druhá karta nevznikne, nic se nestáhne; model dostane částku čekající karty |
@@ -85,7 +85,7 @@ it('karta z konceptu čeká u řemeslníka a model dostane částku z kódu', fu
 
     $outcome = app(InvoiceCards::class)->raise(new ToolCall('call_a', 'propose_test', '{}'), invoiceCardsRun($this->scene, 1), $this->draft);
 
-    expect([$outcome->text, $outcome->isError])->toBe([ProposeDecision::PENDING.' Faktura na kartě je na 2 800 Kč; tuhle částku řekni řemeslníkovi tak, jak je. Po jeho souhlasu se faktura jen vystaví: poslat ji zákazníkovi zatím neumíš, tak to neslibuj a neříkej, že odejde.', false])
+    expect([$outcome->text, $outcome->isError])->toBe([ProposeDecision::PENDING.' Faktura na kartě je na 2 800 Kč; tuhle částku řekni řemeslníkovi tak, jak je. Zákazník nemá kontakt, kudy mu fakturu poslat, takže se po souhlasu jen vystaví: řekni to řemeslníkovi a zeptej se ho na kontakt na zákazníka.', false])
         ->and(invoiceCardStates($this->scene))->toBe([['payable' => 280000, 'status' => 'pending']]);
 });
 
@@ -97,7 +97,7 @@ it('po změně konceptu nová karta nahradí čekající kartu téhož konceptu'
 
     $outcome = $cards->raise(new ToolCall('call_b', 'propose_test', '{}'), invoiceCardsRun($this->scene, 2), $this->draft);
 
-    expect($outcome->text)->toBe(ProposeDecision::PENDING.' '.CommandCards::REPLACED.' Faktura na kartě je na 3 000 Kč; tuhle částku řekni řemeslníkovi tak, jak je. Po jeho souhlasu se faktura jen vystaví: poslat ji zákazníkovi zatím neumíš, tak to neslibuj a neříkej, že odejde.')
+    expect($outcome->text)->toBe(ProposeDecision::PENDING.' '.CommandCards::REPLACED.' Faktura na kartě je na 3 000 Kč; tuhle částku řekni řemeslníkovi tak, jak je. Zákazník nemá kontakt, kudy mu fakturu poslat, takže se po souhlasu jen vystaví: řekni to řemeslníkovi a zeptej se ho na kontakt na zákazníka.')
         ->and(invoiceCardStates($this->scene))->toBe([['payable' => 280000, 'status' => 'withdrawn'], ['payable' => 300000, 'status' => 'pending']]);
 });
 
@@ -121,7 +121,7 @@ it('stejný koncept z jiného tahu: druhá karta nevznikne a nic se nestáhne', 
 
     $again = $cards->raise(new ToolCall('call_b', 'propose_test', '{}'), invoiceCardsRun($this->scene, 2), $this->draft);
 
-    expect([$again->text, $again->isError])->toBe([ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '2 800 Kč', ''), false])
+    expect([$again->text, $again->isError])->toBe([ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '2 800 Kč', InvoiceCards::UNSENT), false])
         ->and(invoiceCardStates($this->scene))->toBe([['payable' => 280000, 'status' => 'pending']]);
 });
 
@@ -135,7 +135,7 @@ it('čekají karty dvou konceptů: opakované volání řekne částku karty té
     $first = $cards->raise(new ToolCall('call_c', 'propose_test', '{}'), invoiceCardsRun($this->scene, 3), $this->draft);
     $second = $cards->raise(new ToolCall('call_d', 'propose_test', '{}'), invoiceCardsRun($this->scene, 4), $other);
 
-    expect([$first->text, $second->text])->toBe([ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '2 800 Kč', ''), ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '3 000 Kč', '')])
+    expect([$first->text, $second->text])->toBe([ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '2 800 Kč', InvoiceCards::UNSENT), ProposeDecision::PENDING.' '.sprintf(InvoiceCards::AMOUNT, '3 000 Kč', InvoiceCards::UNSENT)])
         ->and(array_column(invoiceCardStates($this->scene), 'status'))->toBe(['pending', 'pending']);
 });
 

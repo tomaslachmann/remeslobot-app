@@ -8,6 +8,7 @@ use App\Domain\CustomerPortal\Appointments\Steps\Move\MoveStep;
 use App\Domain\CustomerPortal\Appointments\Steps\Pick\PickStep;
 use App\Domain\CustomerPortal\Events\PortalLinkIssued;
 use App\Domain\CustomerPortal\Events\PortalLinkRevoked;
+use App\Domain\CustomerPortal\Messages\DerivedLinkTokens;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\CustomerPortal\Openings\Documents\DocumentOpened;
 use App\Domain\CustomerPortal\Openings\Documents\DocumentOpening;
@@ -42,5 +43,13 @@ final class CustomerPortalServiceProvider extends ServiceProvider
         $this->app->tag([PortalLinksMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
         $this->app->tag([PortalMessageLink::class], RoomsServiceProvider::LINKS);
         $this->app->tag([PortalLinkIssued::class, PortalLinkRevoked::class, DocumentOpened::class], EventsServiceProvider::TYPES);
+    }
+
+    public function boot(): void
+    {
+        // Ve výrobě vlastní klíč odkazů ve zprávách, ne vazba na APP_KEY (dodatek ADR 0047): chyba hned při startu.
+        if ($this->app->isProduction()) {
+            DerivedLinkTokens::assertConfigured();
+        }
     }
 }

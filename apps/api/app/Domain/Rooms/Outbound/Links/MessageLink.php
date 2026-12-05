@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rooms\Outbound\Links;
 
+use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Registry\Named;
 
@@ -20,6 +21,10 @@ interface MessageLink extends Named
      */
     public function placeholder(): string;
 
-    /** Adresa odkazu `$ref` firmy `$companyId`; čte ve firmě z kontextu volajícího. */
-    public function url(string $companyId, string $ref): string;
+    /**
+     * Adresa odkazu, který nese zpráva `$message` (`link_ref`), pro jejího příjemce; `null`, když by příjemce dostal
+     * mrtvý nebo cizí odkaz (odvolaný, jiné firmy nebo jiného člověka, klíč z doby vydání už neplatí). Čte ve firmě
+     * zprávy.
+     */
+    public function url(RoomMessage $message): ?string;
 }

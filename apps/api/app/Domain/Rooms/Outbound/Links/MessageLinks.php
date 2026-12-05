@@ -5,7 +5,6 @@ namespace App\Domain\Rooms\Outbound\Links;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Registry\NamedRegistry;
-use LogicException;
 
 /**
  * Odkazy v odchozích zprávách (#277): registr modulů {@see MessageLink} a jediné místo, kde se zástupné místo odkazu
@@ -33,19 +32,21 @@ final class MessageLinks extends NamedRegistry
      * Text zprávy `$message`, jak ho dostane zákazník: s adresou odkazu místo zástupného místa; zpráva bez odkazu
      * beze změny. Čte ve firmě z kontextu volajícího.
      *
-     * @throws LogicException zpráva s odkazem nemá v textu zástupné místo právě jednou (chyba šablony)
+     * @throws UnavailableLink adresu nejde složit: modul ji nedá (mrtvý nebo cizí odkaz), neznámý druh odkazu, nebo
+     *                         text nemá zástupné místo právě jednou (chyba šablony); zpráva s ním neodejde
      */
     public function expand(RoomMessage $message): string
     {
         if ($message->link_kind === null || $message->link_ref === null) {
             return $message->body;
         }
-        $link = $this->get($message->link_kind);
+        $link = $this->find($message->link_kind) ?? throw new UnavailableLink("Zpráva {$message->id} nese neznámý druh odkazu {$message->link_kind}.");
         $parts = explode($link->placeholder(), $message->body);
         if (count($parts) !== 2) {
-            throw new LogicException("Zpráva {$message->id} s odkazem {$message->link_kind} nemá zástupné místo právě jednou.");
+            throw new UnavailableLink("Zpráva {$message->id} s odkazem {$message->link_kind} nemá zástupné místo právě jednou.");
         }
+        $url = $link->url($message) ?? throw new UnavailableLink("Odkaz {$message->link_kind} zprávy {$message->id} nejde složit: neplatí, nepatří příjemci, nebo ho nesloží platný klíč.");
 
-        return $parts[0].$link->url($message->company_id, $message->link_ref).$parts[1];
+        return $parts[0].$url.$parts[1];
     }
 }

@@ -41,8 +41,8 @@ use Carbon\CarbonImmutable;
 use Closure;
 
 /**
- * Režim řemeslník (návrh §1.5, #219): rozhovor řemeslníka s parťákem v aplikaci. Haiku-třída
- * nastavení (`effort: low`, `thinking: off`), strop 8 volání nástrojů (§1.3), víc nástrojů v jedné
+ * Režim řemeslník (návrh §1.5, #219): rozhovor řemeslníka s parťákem v aplikaci. Nastavení
+ * `effort: low`, `thinking: adaptive` na Sonnetu 5.5 (`config/ai.php`), strop 8 volání nástrojů (§1.3), víc nástrojů v jedné
  * odpovědi smí (jedno volání na odpověď platí jen v režimech zákazníka).
  *
  * Řemeslníkovi jde odpověď jako stream `text_delta` do aplikace, přemýšlení před voláním nástroje
@@ -138,9 +138,13 @@ final readonly class TradesmanMode implements RemembersToolResults
         return (string) file_get_contents(__DIR__.'/instructions.md');
     }
 
+    /**
+     * Rozhodnutí zakladatele 5. 12. 2026: „nejdriv zkus.   haiku s. premyslenim - kdyztak sonnet“ a po živé zkoušce
+     * „Přepnout na Sonnet (Doporučeno)“. Haiku s přemýšlením nespojilo větu řemeslníka se zákaznicí zakázky, Sonnet ano.
+     */
     public function thinking(): Thinking
     {
-        return Thinking::Off;
+        return Thinking::Adaptive;
     }
 
     public function effort(): Effort

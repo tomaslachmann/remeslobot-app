@@ -61,7 +61,26 @@ export const proposalTexts = {
     customerWrote: 'Zákazník napsal',
     resend: 'Nevím, jestli zpráva došla. Poslat ji znovu?',
     resendAnyway: 'Zpráva neodešla včas. Poslat ji i tak?',
-    signatureMissing: 'Tohle se musí potvrdit podpisem v telefonu a ten aplikace zatím neumí.',
+  },
+  /**
+   * Potvrzovací list a podpis zařízení (#1784): volby agenta, ke kontrole zakladatelem. Neúspěchy podle
+   * stálých kódů podpisu v telefonu (`SigningFailure`) a odmítnutí serveru (#275).
+   */
+  signature: {
+    title: 'Podepsat a schválit',
+    explain: 'Podepíšeš přesně to, co tu vidíš. Telefon se zeptá na obličej nebo kód.',
+    confirm: 'Podepsat a schválit',
+    /** Co systém ukáže u dotazu na obličej nebo kód. */
+    reason: 'Podepsat schválení',
+    failures: {
+      cancelled: 'Podpis se nedokončil, nic neodešlo.',
+      unavailable: 'Telefon teď podepsat neumí. Podpis potřebuje nastavený kód telefonu.',
+      failed: 'Podpis v telefonu se nepovedl. Zkus to znovu.',
+      signature_required: 'Tohle se musí podepsat. Zkus to znovu.',
+      // TODO(#1632): obnova klíče v Zařízeních v Účtu; zatím odhlášení smaže starý klíč na serveru.
+      rejected_signature: 'Podpis z tohohle telefonu neprošel. Když se to opakuje, odhlas se a přihlas znovu.',
+      payload_changed: 'Návrh se mezitím změnil. Podívej se na novou verzi a schval ji znovu.',
+    } as Readonly<Record<string, string>>,
   },
   cancelOffer: { note: 'Čeká to na tebe už přes den. Mám to zrušit?', confirm: 'Zruš to.' },
   appointmentRequest: {

@@ -8,8 +8,8 @@ import type { fakeServer } from './fakeServer';
 import { sha256Hex } from './sha256Hex';
 import { signInDeps } from './signInDeps';
 
-/** Telefon bez podpisu; test podpisu si podstrčí vlastní. */
-const signer: DeviceSigner = { publicKey: async () => null, sign: async () => Promise.reject(new SigningFailure('unavailable')) };
+/** Telefon bez podpisu; test podpisu si podstrčí vlastní do `signing.current`. */
+const noSigner: DeviceSigner = { publicKey: async () => null, sign: async () => Promise.reject(new SigningFailure('unavailable')) };
 
 /**
  * Úplné služby aplikace nad falešným serverem pro test obrazovky (`provideServices`). Typ
@@ -27,6 +27,7 @@ export function fakeServices(handler: Parameters<typeof fakeServer>[0], options?
     opened: () => socket.listener?.onOpen(),
     dropped: () => socket.listener?.onClose(),
   };
+  const signing = { current: noSigner };
   const services: Services = {
     ...deps,
     // Telefon bez biometriky; test odemykání si podstrčí vlastní `BiometricLock`.
@@ -34,7 +35,7 @@ export function fakeServices(handler: Parameters<typeof fakeServer>[0], options?
     registrationTexts: apiRegistrationTexts(deps.api),
     newUuid: () => `uuid-${++uuids}`,
     sha256Hex,
-    signer,
+    signer: { publicKey: () => signing.current.publicKey(), sign: (message, reason) => signing.current.sign(message, reason) },
     openConversationSocket: (companyId, listener) => {
       socket.companies.push(companyId);
       socket.listener = listener;
@@ -46,5 +47,5 @@ export function fakeServices(handler: Parameters<typeof fakeServer>[0], options?
     },
   };
 
-  return { server, store, services, socket };
+  return { server, store, services, socket, signing };
 }

@@ -1,0 +1,167 @@
+import { createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto';
+import type { TestInstance } from 'test-renderer';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import answerVectors from '../../../../packages/contracts/signatures/proposal-answer.json';
+import { COMPANY, open, page, PROPOSALS_PATH, requests, settle } from '@/testSupport/conversationScreen';
+import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
+import { buttonNamed, byType, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { SigningFailure, type DeviceSigner } from '@/signature/deviceSigner';
+
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
+vi.mock('react-native-safe-area-context', async () => (await import('@/testSupport/nativeMock')).safeAreaMock);
+vi.mock('expo-router', async () => (await import('@/testSupport/nativeMock')).routerMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
+vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
+
+/* Schválení s podpisem zařízení (#1784): list, Face ID a podepsaná odpověď, kterou ověří server. */
+
+beforeEach(() => resetNativeSystem());
+afterEach(unmountAll);
+
+const [vector] = answerVectors.vectors;
+if (vector === undefined) throw new Error('Vektor souhlasu chybí.');
+
+/** Návrh z vektoru serveru: obsah, jehož otisk zná kontrakt (`proposal-answer.json`). */
+const signedProposal = {
+  id: vector.proposal_id,
+  type: 'approval',
+  status: 'pending',
+  payload: vector.payload,
+  answer_options: [{ decision: 'approve' }, { decision: 'decline' }],
+  free_text_field: null,
+  requires_signature: true,
+  created_at: '2026-12-05T09:00:00Z',
+  room_id: null,
+  turn_id: null,
+  appointments: [],
+};
+
+const ANSWER = `${PROPOSALS_PATH}/${vector.proposal_id}/answer`;
+/** Co server podpisem ověří (`ProposalSignature`), napsané ručně podle kontraktu: firma testu, návrh a otisk z vektoru. */
+const SIGNED_MESSAGE = `{"answer":{"decision":"approve"},"company_id":"${COMPANY}","payload_hash":"${vector.payload_hash}","proposal_id":"${vector.proposal_id}"}`;
+
+/** Klíč „v telefonu“: podepisuje jako Secure Enclave (ECDSA P-256 se SHA-256, DER) a zapisuje důvody dotazů. */
+function phoneKey() {
+  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const reasons: string[] = [];
+  const signer: DeviceSigner = {
+    publicKey: async () => publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
+    sign: async (message, reason) => {
+      reasons.push(reason);
+
+      return sign('sha256', Buffer.from(message, 'utf8'), privateKey).toString('base64');
+    },
+  };
+  /** Ověření jako na serveru (`openssl_verify` s registrovaným klíčem). */
+  const accepts = (message: string, signature: string) =>
+    verify('sha256', Buffer.from(message, 'utf8'), createPublicKey({ key: publicKey.export({ format: 'der', type: 'spki' }), format: 'der', type: 'spki' }), Buffer.from(signature, 'base64'));
+
+  return { signer, reasons, accepts };
+}
+
+type Reply = { status: number; body?: unknown };
+const answered: Reply = { status: 200, body: { proposal_id: vector.proposal_id, status: 'answered' } };
+
+async function conversation(signer: DeviceSigner, write: () => Reply = () => answered) {
+  const opened = await open(
+    (request) => (request.method === 'POST' ? write() : { status: 200, body: request.path.endsWith('/entries') ? { entries: [] } : page([], { changes: null }) }),
+    () => ({ status: 200, body: { proposals: [signedProposal] } }),
+  );
+  opened.signing.current = signer;
+
+  return opened;
+}
+
+const press = async (screen: TestInstance, label: string, index = 0) => {
+  await tap(byType(screen, 'Pressable').filter((node) => node.props.accessibilityLabel === label)[index] ?? buttonNamed(screen, label));
+  await settle();
+};
+const sheetOpen = (screen: TestInstance) => textsOf(screen).includes('Podepíšeš přesně to, co tu vidíš. Telefon se zeptá na obličej nebo kód.');
+const answers = (server: Parameters<typeof requests>[0]) => requests(server, 'POST', ANSWER).map(({ body }) => body as { answer: unknown; payload_hash?: string; signature?: string });
+
+it('Schválit nic neodešle, jen otevře list s větou a obsahem karty; zavření listu nic nepodepíše', async () => {
+  const phone = phoneKey();
+  const { screen, server } = await conversation(phone.signer);
+
+  await press(screen, 'Schválit');
+  expect(sheetOpen(screen)).toBe(true);
+  expect(textsOf(screen).filter((text) => text === 'Poslat Novákovi odpověď?')).toHaveLength(2);
+  expect(textsOf(screen).filter((text) => text === 'Můžu v pátek v 8:00.')).toHaveLength(2);
+  expect(answers(server)).toEqual([]);
+
+  await press(screen, 'Zavřít');
+  expect(sheetOpen(screen)).toBe(false);
+  expect(phone.reasons).toEqual([]);
+  expect(answers(server)).toEqual([]);
+});
+
+it('Podepsat a schválit pošle otisk obsahu a podpis, který server ověří; podpis jiného obsahu neprojde', async () => {
+  const phone = phoneKey();
+  const { screen, server } = await conversation(phone.signer);
+
+  await press(screen, 'Schválit');
+  await press(screen, 'Podepsat a schválit');
+
+  const [body] = answers(server);
+  expect(body).toEqual({ answer: { decision: 'approve' }, payload_hash: vector.payload_hash, signature: expect.any(String) });
+  expect(phone.accepts(SIGNED_MESSAGE, body?.signature ?? '')).toBe(true);
+  expect(phone.accepts(SIGNED_MESSAGE.replace(vector.payload_hash, '0'.repeat(64)), body?.signature ?? '')).toBe(false);
+  expect(phone.reasons).toEqual(['Podepsat schválení']);
+  expect(requests(server, 'POST', ANSWER)[0]?.headers.get('Idempotency-Key')).toMatch(/^uuid-/);
+  expect(sheetOpen(screen)).toBe(false);
+});
+
+it('odmítnutí se nepodepisuje', async () => {
+  const phone = phoneKey();
+  const { screen, server } = await conversation(phone.signer);
+
+  await press(screen, 'Ještě ne.');
+
+  expect(answers(server)).toEqual([{ answer: { decision: 'decline' } }]);
+  expect(phone.reasons).toEqual([]);
+});
+
+it.each([
+  ['cancelled', 'Podpis se nedokončil, nic neodešlo.'],
+  ['unavailable', 'Telefon teď podepsat neumí. Podpis potřebuje nastavený kód telefonu.'],
+  ['failed', 'Podpis v telefonu se nepovedl. Zkus to znovu.'],
+] as const)('podpis v telefonu %s nic neodešle a karta řekne proč', async (code, message) => {
+  const { screen, server } = await conversation({ publicKey: async () => null, sign: async () => Promise.reject(new SigningFailure(code)) });
+
+  await press(screen, 'Schválit');
+  await press(screen, 'Podepsat a schválit');
+
+  expect(answers(server)).toEqual([]);
+  expect(textsOf(screen)).toContain(message);
+  expect(nativeSystem.announcements).toContain(message);
+});
+
+it.each([
+  ['signature_required', 'Tohle se musí podepsat. Zkus to znovu.'],
+  ['rejected_signature', 'Podpis z tohohle telefonu neprošel. Když se to opakuje, odhlas se a přihlas znovu.'],
+  ['payload_changed', 'Návrh se mezitím změnil. Podívej se na novou verzi a schval ji znovu.'],
+])('odmítnutí serveru %s má srozumitelný text a karta zůstane k opakování', async (code, message) => {
+  const { screen } = await conversation(phoneKey().signer, () => ({ status: 422, body: { code, message: 'Chybí platný podpis zařízení.' } }));
+
+  await press(screen, 'Schválit');
+  await press(screen, 'Podepsat a schválit');
+
+  expect(textsOf(screen)).toContain(message);
+  expect(textsOf(screen)).not.toContain('Chybí platný podpis zařízení.');
+  expect(buttonNamed(screen, 'Schválit')?.props.accessibilityState).toEqual(expect.objectContaining({ disabled: false }));
+});
+
+it('nový podpis po odmítnutí jde se stejným klíčem idempotence (ADR 0038)', async () => {
+  let rejections = 1;
+  const { screen, server } = await conversation(phoneKey().signer, () => (rejections-- > 0 ? { status: 422, body: { code: 'rejected_signature', message: 'x' } } : answered));
+
+  await press(screen, 'Schválit');
+  await press(screen, 'Podepsat a schválit');
+  await press(screen, 'Schválit');
+  await press(screen, 'Podepsat a schválit');
+
+  const keys = requests(server, 'POST', ANSWER).map(({ headers }) => headers.get('Idempotency-Key'));
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).toBe(keys[0]);
+});

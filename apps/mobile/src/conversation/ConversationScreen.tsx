@@ -20,6 +20,8 @@ import { useFailuresInView } from './failures/useFailuresInView';
 import { PIN_INSET, usePinnedCard } from './pinned/usePinnedCard';
 import { AttachedCard } from './proposals/reply/AttachedCard';
 import { useCardReply } from './proposals/reply/useCardReply';
+import { SignatureSheet } from './proposals/signature/SignatureSheet';
+import { useSignatureConfirmation } from './proposals/signature/useSignatureConfirmation';
 import { useProposals } from './proposals/useProposals';
 import { isSpeaking } from './rows/cardReveal';
 import { conversationRows, proposalRowKey, renderRow, shownProposals, type ConversationRow } from './rows/conversationRows';
@@ -56,6 +58,8 @@ function Conversation({ userId, companyId }: Props) {
   const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null, focused, supersededToday);
   // Karta, ke které se odpovídá (7j): text z lišty je odpověď na ni, jinak zpráva Báře.
   const reply = useCardReply(proposals, cards);
+  // Schválení s podpisem zařízení nejdřív otevře potvrzovací list (#1784).
+  const signature = useSignatureConfirmation(cards);
   const { shownText, waiting, onChangeText, submit } = useComposer(reply.send ?? send, clearSendError, explainBusy);
   const allRows = useMemo(
     () => (pages ? placeThinking(conversationRows(pages, draft, settledSeq, proposals, isNew, liveTurns), pages, thinking) : []),
@@ -134,7 +138,7 @@ function Conversation({ userId, companyId }: Props) {
                 style={[styles.fill, startAtNewest.style]}
                 data={rows}
                 keyExtractor={(row) => row.key}
-                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: cards, openRoom, openSection, openPerson, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks })}
+                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks })}
                 ListHeaderComponent={
                   previous ? (
                     <Pressable accessibilityRole="button" onPress={loadOlder} style={styles.previous}>
@@ -172,6 +176,7 @@ function Conversation({ userId, companyId }: Props) {
           </View>
         </ScreenKeyboardAvoidingView>
       </SafeAreaView>
+      <SignatureSheet proposal={signature.pending} reader={reader} onConfirm={signature.confirm} onClose={signature.close} />
     </View>
   );
 }

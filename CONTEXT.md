@@ -722,8 +722,8 @@ _Kód_: RuleTemplate
 _Avoid_: preset, automatizace, spouštěč
 
 **Samostatnost**:
-Kolik smí parťák sám v jedné oblasti (termíny, peníze, zprávy) na jedné ze tří úrovní: zeptá se, udělá a řekne, nebo sama. O vyšší úroveň si parťák řekne s důkazem. Má rozsah jako dohoda, takže u jednoho člověka může platit jinak než ve firmě.
-_Kód_: AutonomyLevel
+Kolik smí parťák sám v jedné oblasti (termíny, peníze, zprávy) na jedné ze tří úrovní: zeptá se, udělá a řekne, nebo sama. O vyšší úroveň si parťák řekne s důkazem. Má rozsah jako dohoda, takže u jednoho člověka může platit jinak než ve firmě. Do oblasti patří úkon podle svého typu, ne podle argumentů modelu; úkon, jehož typ oblast nedeklaruje, povolení oblasti nedostane a parťák se na něj zeptá. Oblasti úkonů a oblasti šablon zpráv jsou jeden seznam.
+_Kód_: AutonomyLevel, ActionArea (oblast, kterou typ úkonu deklaruje značkou), ActionAreas (registr)
 _Avoid_: oprávnění, režim
 
 **Pevná hranice**:

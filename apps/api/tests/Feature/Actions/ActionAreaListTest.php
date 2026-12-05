@@ -1,0 +1,52 @@
+<?php
+
+use App\Domain\Actions\Risk\ActionAreas;
+use App\Domain\Appointments\Actions\HoldAppointment;
+use App\Domain\Appointments\Actions\ProposeAppointmentTime;
+use App\Domain\Documents\Actions\IssueDocument;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
+use Tests\Support\Arch\ActionTypes;
+use Tests\Support\Risk\UndeclaredCommit;
+
+/*
+ * Zařazení typů akcí do oblastí samostatnosti (#1613, zúžení 5. 12. 2026), zapsané nezávisle na značkách: každé
+ * zařazení je vidět v diffu a v review. Typ, který tu není, oblast nemá a povolení oblasti nedostane.
+ */
+
+/**
+ * Schválené zařazení: typ akce → oblast.
+ *
+ * @return array<class-string, string>
+ */
+function approvedActionAreas(): array
+{
+    return [
+        // Zakladatel 5. 12. 2026: „bara ma podrzet termin a potvrdit sama a remeslnik az pozdeji to kdyztak zrusit“ (#1791).
+        HoldAppointment::class => 'appointments',
+    ];
+}
+
+test('každý typ akce má oblast podle schválené tabulky, ostatní žádnou', function () {
+    $areas = app(ActionAreas::class);
+    $actual = [];
+    foreach (ActionTypes::all() as $type) {
+        $area = $areas->of($type);
+        if ($area !== null) {
+            $actual[$type] = $area->name();
+        }
+    }
+
+    expect($actual)->toBe(approvedActionAreas());
+});
+
+test('typ bez deklarace oblast nemá, ani akce s penězi nebo závazkem', function (string $type) {
+    expect(app(ActionAreas::class)->of($type))->toBeNull();
+})->with([
+    'doklad' => IssueDocument::class,
+    'nabídka jiného času' => ProposeAppointmentTime::class,
+    'testovací závazek bez deklarace' => UndeclaredCommit::class,
+]);
+
+test('klíče oblastí akcí jsou jména oblastí šablon (jeden seznam)', function () {
+    expect(app(ActionAreas::class)->names())->toEqualCanonicalizing(app(TemplateAreas::class)->names());
+});

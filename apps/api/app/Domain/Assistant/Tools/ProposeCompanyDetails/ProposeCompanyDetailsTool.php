@@ -29,7 +29,8 @@ use App\Support\Text\Blank;
  * a přijde celé, nebo vůbec. Údaje firmy Bára v rozhovoru nevidí, tak je nemá jak poslat celé. Karta ukáže u každého
  * měněného údaje staré → nové. Z volání vznikne karta s odloženým příkazem {@see SetCompanyDetailsCommand}, po souhlasu
  * zapíše {@see ConfirmCompanyDetails} za řemeslníka s verzí firmy, kterou Bára viděla. Jen v režimu řemeslník.
- * IČO a plátcovství DPH karta zatím nemění (TODO(#1497) firma z registru, TODO(#1498) podpis podle obsahu).
+ * Plátcovství DPH změní taky, karta pak chce podpis zařízení (#1498, zakladatel 25. 11. 2026: „Podpis jen DPH a IČO
+ * (Doporučeno)“). IČO nástroj nenabízí: jinou firmu navrhne Bára z registru (TODO(#1497)).
  *
  * Třída nástroje je zápis bez dopadu ven (`RaiseProposal`, jako `propose_billing_details`): zakládá jen kartu.
  * Na firmu čeká nejvýš jedna karta: nová čekající nahradí.
@@ -51,7 +52,8 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
     /** TODO(#746): změna textu pro model bez evalu. */
     private const string DESCRIPTION = 'Navrhne řemeslníkovi změnu údajů jeho firmy na dokladech: jméno, sídlo, DIČ a údaj o zápisu v rejstříku, jak je řekl řemeslník; nic si nedomýšlej. '
         .'Pošli jen údaje, které se mění; co nepošleš, zůstane, jak je. Sídlo je jeden údaj: pošli ho celé se všemi částmi. '
-        .'Údaj smažeš hodnotou null (třeba firma bez DIČ). IČO a plátcovství DPH se tudy zatím nemění a změnit je teď nejde ani v aplikaci: řekni mu to na rovinu a nic neslibuj. Zapíšou se až po jeho souhlasu na kartě, tak mu řekni, že je má ke schválení.';
+        .'Údaj smažeš hodnotou null (třeba firma bez DIČ). Plátcovství DPH pošli, jen když ti řemeslník řekl, že je nebo není plátce; plátce potřebuje DIČ. Kartu se změnou plátcovství potvrdí podpisem. '
+        .'IČO se tudy zatím nemění a změnit je teď nejde ani v aplikaci: řekni mu to na rovinu a nic neslibuj. Zapíšou se až po jeho souhlasu na kartě, tak mu řekni, že je má ke schválení.';
 
     public function __construct(private CommandCards $cards, private SetCompanyDetailsCommand $command) {}
 
@@ -76,6 +78,7 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
                     'country' => $text(2, 'Stát jako dvoupísmenný kód, CZ.'),
                 ], 'additionalProperties' => false],
                 'dic' => [...$text(16, 'DIČ (CZ…), null smaže.'), 'type' => ['string', 'null']],
+                'vat_payer' => ['type' => 'boolean', 'description' => 'Je firma plátce DPH? Pošli jen při změně.'],
                 'registry_entry' => [...$text(200, 'Údaj o zápisu v rejstříku, jak má být na dokladu, třeba „Fyzická osoba zapsaná v živnostenském rejstříku, ÚMČ Praha 6.“; null smaže.'), 'type' => ['string', 'null']],
             ],
             'required' => [],
@@ -103,7 +106,7 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
     }
 
     /**
-     * Karta se změnami, nebo proč nevznikla (neúplné sídlo, neplatné DIČ či stát, změna IČO nebo plátcovství, nic se nemění). Čeká-li už
+     * Karta se změnami, nebo proč nevznikla (neúplné sídlo, neplatné DIČ či stát, plátce bez DIČ, nic se nemění). Čeká-li už
      * karta se stejnými údaji, druhá nevznikne; s jinými ji nová nahradí ({@see CommandCards}).
      */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
@@ -146,10 +149,10 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
             is_array($address)
                 ? new BusinessAddress($part('street'), $part('building_number'), $part('city'), $part('postal_code'), $part('country'))
                 : new BusinessAddress($company->address_street, $company->address_building_number, $company->address_city, $company->address_postal_code, $company->address_country),
-            // TODO(#1497), TODO(#1498): IČO a plátcovství DPH schéma nenabízí, zůstanou, jak je firma má.
+            // TODO(#1497): IČO schéma nenabízí, zůstane, jak je firma má.
             $company->ico,
             $sent('dic', $company->dic),
-            $company->vat_payer,
+            is_bool($call->input['vat_payer'] ?? null) ? $call->input['vat_payer'] : $company->vat_payer,
             $sent('registry_entry', $company->registry_entry),
         );
     }

@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Types\Approval;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
+use App\Domain\Proposals\Commands\CommandSignature;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
@@ -33,8 +34,8 @@ use App\Domain\Proposals\WithdrawnBy;
  * (jen odkazy, žádná kopie jména; rozhodnutí zakladatele 3. 11. 2026 k „Poslat znovu?“).
  * Text ze vstupu: {@see ComposedText}. Odpověď je `{"decision": "approve" | "decline"}`; souhlas je závazný
  * a u návrhu s podpisem ho musí podepsat zařízení. Příkaz se zprávou zákazníkovi přijme se souhlasem
- * i volbu „Ráno v …“ (`"morning": true`, #465) a v noci ji nabídne jako další možnost ({@see MorningChoice}). Podpis vyžaduje příkaz sám
- * ({@see DeferredCommand::requiresSignature()}), volající ho může jen přidat. Bez odpovědi nikdy nevyprší do
+ * i volbu „Ráno v …“ (`"morning": true`, #465) a v noci ji nabídne jako další možnost ({@see MorningChoice}). Podpis vyžaduje příkaz sám, i podle
+ * obsahu ({@see CommandSignature::required()}), volající ho může jen přidat. Bez odpovědi nikdy nevyprší do
  * „schváleno“, jen po 24 h nabídne zrušení. Rozhodnutí řemeslníka je jeho zpráva parťákovi (#761,
  * zakladatel 8. 11. 2026: „Ano, pokračovat“), Bára tak ví, jak to dopadlo, a sama pokračuje
  * ({@see ApprovalWords}).
@@ -111,7 +112,9 @@ final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaiti
     /** @throws Rejection */
     public function requiresSignature(array $payload): bool
     {
-        return $this->command($this->call($payload))->requiresSignature();
+        $call = $this->call($payload);
+
+        return CommandSignature::required($this->command($call), $call->input);
     }
 
     public function followUp(): string

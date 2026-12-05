@@ -3,6 +3,7 @@
 namespace App\Domain\Company\Actions;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
 use App\Domain\Actions\ExpectsVersion;
@@ -28,6 +29,11 @@ use App\Domain\Company\Events\CompanyDetailsConfirmed;
  *
  * Právní forma a ekonomické činnosti jsou popis subjektu z registru (#1474): ručně řečené údaje se stejným IČO
  * (oprava sídla, doplněný údaj o zápisu z rozhovoru) je ponechají, jiné IČO nebo údaje bez IČO je smažou.
+ *
+ * Změnu IČO nebo plátcovství DPH (i nic → IČO) pustí jen s podpisem zařízení, který `Actions::run` ověřil
+ * ({@see ConfirmSignedCompanyDetails}, zakladatel 25. 11. 2026: „Podpis jen DPH a IČO (Doporučeno)“), jinak odmítne
+ * `signature_required`. Platí pro kartu i parťáka mimo kartu. Výjimkou jsou zatím trasy API řemeslníka (aktér bez
+ * stropu verdiktu): TODO(#1498) rozhodne, jak je tam podepsat; seznámení přes ně dnes bere firmu z registru.
  */
 final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion
 {
@@ -52,6 +58,7 @@ final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, Confir
         $this->details->requireVatId();
         $company = LockedAggregate::find(Company::class, $context->companyId());
         AggregateVersion::expect($company, $this->expectedVersion);
+        $this->requireSignatureForIdentity($context, $company);
         AggregateVersion::advance($company, $this->expectedVersion);
         $address = $this->details->address;
         $keepsTold = $this->details->source === DetailsSource::Register && $company->registry_entry_source === DetailsSource::Manual && $company->registry_entry !== null;
@@ -81,5 +88,20 @@ final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, Confir
         ]);
 
         return ['version' => $company->version];
+    }
+
+    /**
+     * IČO a plátcovství DPH mění jen podepsaný souhlas (#1498). Ověřený podpis je v kontextu jen u akce
+     * s `RequiresSignature`, takže tuhle stráž nejde obejít vstupem.
+     *
+     * @throws Rejection `signature_required`
+     */
+    private function requireSignatureForIdentity(ActionContext $context, Company $company): void
+    {
+        // TODO(#1498): trasy API řemeslníka (`PUT /companies/{company}/details` a `…/from-register`) podepsat neumí.
+        $tradesmanApi = $context->actor->kind === ActorKind::Tradesman && $context->actor->ceiling === null;
+        if ($this->details->changesIdentityOf($company) && $context->signature === null && ! $tradesmanApi) {
+            throw new Rejection('signature_required', 'IČO a plátcovství DPH se mění jen s podpisem řemeslníka na kartě.');
+        }
     }
 }

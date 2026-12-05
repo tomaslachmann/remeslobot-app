@@ -10,7 +10,8 @@ use LogicException;
  * Registr oblastí akcí ({@see ActionArea}, pod {@see ActionsServiceProvider::ACTION_AREAS}), podle vzoru
  * {@see RiskClasses::of()}: oblast typu je ta, jejíž značku typ implementuje.
  *
- * Typ bez deklarace oblast nemá a povolení oblasti nedostane, parťák se u něj dál zeptá (#1613, zúžení 5. 12. 2026).
+ * Typ bez deklarace oblast nemá, povolení oblasti nedostane a rozhodne o něm jeho třída rizika jako bez povolení
+ * (#1613, zúžení 5. 12. 2026).
  * TODO(#1613): zařadit ostatní akce s `ConfirmUntilGranted` a `RequestUntilGranted`, nebo je výslovně nechat bez oblasti.
  *
  * @extends NamedRegistry<ActionArea>

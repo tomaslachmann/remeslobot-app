@@ -2,11 +2,9 @@
 
 namespace App\Domain\Actions;
 
-use App\Domain\Actions\Internal\NoAreaPermissions;
 use App\Domain\Actions\Risk\ActionArea;
 use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirmRisk;
-use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGrantedRisk;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNeverRisk;
 use App\Domain\Actions\Risk\Free\FreeRisk;
@@ -37,8 +35,7 @@ final class ActionsServiceProvider extends ServiceProvider
         $this->app->tag([FreeRisk::class, FreeForUserRisk::class, ConfirmUntilGrantedRisk::class, RequestUntilGrantedRisk::class, AlwaysConfirmRisk::class, CustomerNeverRisk::class], self::RISK_CLASSES);
         RiskClasses::bind($this->app, self::RISK_CLASSES);
         ActionAreas::bind($this->app, self::ACTION_AREAS);
-        // TODO(#58): samostatnost; TODO(#194): dohody o povolení oblastí. Do té doby „bez povolení“.
-        $this->app->bind(AreaPermissions::class, NoAreaPermissions::class);
+        // Povolení oblastí (`AreaPermissions`) dodávají dohody o samostatnosti, váže je `RulesServiceProvider` (#1446).
 
         $this->app->bind(Actions::class, function (Application $app): Actions {
             /** @var iterable<HardLimit> $hardLimits */

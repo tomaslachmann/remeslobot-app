@@ -15,8 +15,8 @@ use App\Domain\Assistant\Tools\TurnTool;
  * ({@see TurnTool::riskType()}, statická deklarace, argument modelu ji neobejde) za aktéra, za
  * kterého parťák v režimu jedná, v rozsahu zákazníka tahu. Nástroj, u kterého riziko určuje i modul vybraný
  * voláním ({@see CallRiskTypes}, oblast šablony zprávy, #227), přidá typy toho modulu a platí nejpřísnější.
- * Samostatnost (povolení oblasti pro druh práce a rozsah) dává {@see AreaPermissions}; do #58 je vázané
- * „bez povolení“, parťák se ptá.
+ * Samostatnost (povolení oblasti pro druh práce a rozsah) dává {@see AreaPermissions} z dohod o samostatnosti
+ * (#1446); bez dohody se parťák ptá.
  */
 final readonly class RiskClassStep implements GateStep
 {

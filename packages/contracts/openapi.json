@@ -1778,7 +1778,7 @@
         "/companies/{company}/drawer/agreements": {
             "get": {
                 "operationId": "companies.drawer.agreements.show",
-                "description": "\u010c\u00edst je mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`autonomy` je, co sm\u00ed B\u00e1ra sama; zat\u00edm pr\u00e1zdn\u00e9, \u017e\u00e1dn\u00e1 oblast povolen\u00e1 nen\u00ed a B\u00e1ra se v\u017edy zept\u00e1.\n`rules` jsou dohody, kter\u00e9 te\u010f plat\u00ed, od nejnov\u011bj\u0161\u00ed: v\u011bta, p\u016fvod, rozsah a jestli je vynucuje k\u00f3d\n(`enforced`), nebo je to v\u011bta, kterou se B\u00e1ra \u0159\u00edd\u00ed. `learned` je prvn\u00ed str\u00e1nka toho, co se B\u00e1ra nau\u010dila\na \u010dten\u00e1\u0159 to sm\u00ed vid\u011bt, od nejnov\u011bj\u0161\u00edho, ve stejn\u00e9m tvaru jako v\u00fdpis z\u00e1znam\u016f druhu `memories`; dal\u0161\u00ed str\u00e1nky\n\u010dte ten v\u00fdpis s `next_cursor`. Zapomenout jde ka\u017edou polo\u017eku zvl\u00e1\u0161\u0165. `waiting` jsou n\u00e1vrhy dohod, kter\u00e9\n\u010dekaj\u00ed na \u201eano\u201c, ve tvaru \u010dekaj\u00edc\u00edho n\u00e1vrhu, od nejstar\u0161\u00edho; kl\u00ed\u010d chyb\u00ed, kdy\u017e nic ne\u010dek\u00e1, a odd\u00edl se pak\nnekresl\u00ed. `fixed_boundaries` jsou pevn\u00e9 hranice, kter\u00e9 nejdou vypnout: st\u00e1l\u00e9 k\u00f3dy v pevn\u00e9m po\u0159ad\u00ed, v\u011btu\nk nim m\u00e1 aplikace; `per_day` je strop zpr\u00e1v, kter\u00e9 B\u00e1ra z\u00e1kazn\u00edkovi za den zah\u00e1j\u00ed sama,\n`from` a `until` u `quiet_hours` hodiny no\u010dn\u00ed zdi v \u010dase firmy, kdy sama neza\u010dne nikdy. Okno zpr\u00e1v firmy, kter\u00e9\n\u0159emesln\u00edk m\u011bn\u00ed, mezi pevn\u00fdmi hranicemi nen\u00ed.",
+                "description": "\u010c\u00edst je mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`autonomy` je, co sm\u00ed B\u00e1ra sama podle dohod firmy o samostatnosti: oblast, \u00farove\u0148 (`ask`, `do_and_tell`, `alone`) a `allows`, jestli dohoda dnes n\u011bco povol\u00ed (oblast, ve kter\u00e9 zat\u00edm \u017e\u00e1dn\u00fd \u00fakon samostatnost nem\u00e1, nepovol\u00ed nic); oblast bez dohody chyb\u00ed a B\u00e1ra se v n\u00ed zept\u00e1.\n`rules` jsou dohody, kter\u00e9 te\u010f plat\u00ed, od nejnov\u011bj\u0161\u00ed: v\u011bta, p\u016fvod, rozsah a jestli je vynucuje k\u00f3d\n(`enforced`), nebo je to v\u011bta, kterou se B\u00e1ra \u0159\u00edd\u00ed. `learned` je prvn\u00ed str\u00e1nka toho, co se B\u00e1ra nau\u010dila\na \u010dten\u00e1\u0159 to sm\u00ed vid\u011bt, od nejnov\u011bj\u0161\u00edho, ve stejn\u00e9m tvaru jako v\u00fdpis z\u00e1znam\u016f druhu `memories`; dal\u0161\u00ed str\u00e1nky\n\u010dte ten v\u00fdpis s `next_cursor`. Zapomenout jde ka\u017edou polo\u017eku zvl\u00e1\u0161\u0165. `waiting` jsou n\u00e1vrhy dohod, kter\u00e9\n\u010dekaj\u00ed na \u201eano\u201c, ve tvaru \u010dekaj\u00edc\u00edho n\u00e1vrhu, od nejstar\u0161\u00edho; kl\u00ed\u010d chyb\u00ed, kdy\u017e nic ne\u010dek\u00e1, a odd\u00edl se pak\nnekresl\u00ed. `fixed_boundaries` jsou pevn\u00e9 hranice, kter\u00e9 nejdou vypnout: st\u00e1l\u00e9 k\u00f3dy v pevn\u00e9m po\u0159ad\u00ed, v\u011btu\nk nim m\u00e1 aplikace; `per_day` je strop zpr\u00e1v, kter\u00e9 B\u00e1ra z\u00e1kazn\u00edkovi za den zah\u00e1j\u00ed sama,\n`from` a `until` u `quiet_hours` hodiny no\u010dn\u00ed zdi v \u010dase firmy, kdy sama neza\u010dne nikdy. Okno zpr\u00e1v firmy, kter\u00e9\n\u0159emesln\u00edk m\u011bn\u00ed, mezi pevn\u00fdmi hranicemi nen\u00ed.",
                 "summary": "Dohody v p\u011bti odd\u00edlech v pevn\u00e9m po\u0159ad\u00ed",
                 "tags": [
                     "DrawerAgreements"
@@ -5679,11 +5679,15 @@
                                 },
                                 "level": {
                                     "type": "string"
+                                },
+                                "allows": {
+                                    "type": "boolean"
                                 }
                             },
                             "required": [
                                 "area",
-                                "level"
+                                "level",
+                                "allows"
                             ]
                         }
                     },

@@ -4,7 +4,7 @@ namespace App\Domain\Rooms\Outbound\TemplateAreas;
 
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\RoomsServiceProvider;
-use App\Domain\Rules\Kinds\NeverInitiate\MessageAreas;
+use App\Domain\Rules\Kinds\MessageAreas;
 use App\Support\Registry\NamedRegistry;
 use App\Support\Registry\UniqueNames;
 use LogicException;

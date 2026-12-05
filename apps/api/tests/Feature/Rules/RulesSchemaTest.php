@@ -59,8 +59,8 @@ it('EXCLUDE drží přesně vynucené druhy z registru', function () {
     foreach (app(RuleKinds::class)->all() as $kind) {
         expect(in_array($kind->name(), $excluded, true))->toBe($kind->enforced(), "Druh {$kind->name()}");
     }
-    // TODO(#260): po registraci `autonomy` (část c, po #58) porovnat celý seznam s registrem.
-    expect($excluded)->toEqualCanonicalizing(['never_initiate', 'autonomy', 'initiation_window', 'briefing_time']);
+    $enforced = array_values(array_map(fn ($kind) => $kind->name(), array_filter(app(RuleKinds::class)->all(), fn ($kind) => $kind->enforced())));
+    expect($excluded)->toEqualCanonicalizing($enforced);
 });
 
 it('verze je neměnná, změnit jde jen otevřenou platnost na ukončenou', function (string $set) {

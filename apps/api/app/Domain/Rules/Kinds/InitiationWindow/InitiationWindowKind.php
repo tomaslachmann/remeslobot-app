@@ -65,7 +65,10 @@ final readonly class InitiationWindowKind implements ComposesSentence, LocksBefo
         return false;
     }
 
-    /** TODO(#260): text zatím nikdo nečte, do modelu půjde s katalogem vynucených druhů v `propose_rule`. */
+    /**
+     * Popis druhu pro katalog `propose_rule`, který ale okno zpráv nenabízí: okno nejde navrhnout z věty (není
+     * `ParamsFromSentence`) a má vlastní cestu zápisu. Text proto nikdo nečte; rozhraní druhu ho vyžaduje.
+     */
     public function guide(): string
     {
         return 'Kdy smíš zákazníkům sama začít psát (týden: den => úseky od–do); mimo okno jsou tiché hodiny.';

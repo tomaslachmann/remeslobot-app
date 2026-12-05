@@ -171,6 +171,11 @@ it('oblasti dohody jsou z registru oblastí zpráv: nová oblast se dá zakázat
         {
             return 'o záruce';
         }
+
+        public function markers(): array
+        {
+            return [];
+        }
     });
     app()->tag(['test.area.warranty'], RoomsServiceProvider::TEMPLATE_AREAS);
     app()->forgetInstance(TemplateAreas::class);

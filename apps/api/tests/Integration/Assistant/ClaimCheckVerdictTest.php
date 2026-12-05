@@ -253,7 +253,7 @@ dataset('oprávněná zamítnutí', [
     '#23: volno celý den, tvrzení jen na jeden čas' => [
         fn (Appointments $scene) => [
             Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-11', 'to' => '2026-11-11'], id: 'call_slots'),
-            fn () => ReplyTurns::call('Ve středu mám volno na zaměření od 8:00 do 16:00. Můžu nabídnout {claim:1}.', [[
+            fn () => ReplyTurns::call('Ten den mám volno na zaměření od 8:00 do 16:00. Můžu nabídnout {claim:1}.', [[
                 'kind' => 'free_window',
                 'window_id' => json_decode(RecordingDecision::output('call_slots')->text, true, flags: JSON_THROW_ON_ERROR)['body']['windows'][0]['id'],
                 'starts_at' => ['2026-11-11T10:00:00+01:00'],

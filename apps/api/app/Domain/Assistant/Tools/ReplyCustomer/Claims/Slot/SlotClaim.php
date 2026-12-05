@@ -2,7 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot;
 
-use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Script\ScriptSlot;
@@ -18,13 +18,14 @@ use App\Support\Time\SpokenTime;
  * Den a hodinu do věty doplní kód tak, jak by je řekl člověk („ve středu 11. listopadu v 9:00“), v pásmu
  * firmy; Bára je sama nepíše.
  *
- * Třída rizika „na potvrzení, dokud řemeslník oblast nepovolí“ (zakladatel 7. 11. 2026: „Bez ceny
- * a termínu sama (Recommended)“): bez povolení jde odpověď na kartu, s povolením odejde sama
- * a řemeslník dostane zprávu. Čas, který ve scénáři není (mezitím obsazený, vymyšlený), oporu nedá:
+ * Třída rizika volná (#1789): odpověď, která tvrdí jen volné časy z kalendáře, odejde hned, bez karty
+ * a bez oznámení řemeslníkovi. Rozhodnutí zakladatele 5. 12. 2026 (výběrem, doslova): „Rovnou, bez karty
+ * (Doporučeno)“, s popisem „odpovědi s volnými časy z kalendáře odejdou hned. Cena, sleva a sliby mimo
+ * kalendář jdou dál na kartu.“ Čas, který ve scénáři není (mezitím obsazený, vymyšlený), oporu nedá:
  * tah skončí předáním hned, stejně jako u ceny mimo scénář (moje volba k #628). Výjimkou je čas, který
  * zabral termín téhož zákazníka: Bára dostane další pokus s radou z tvrzení `appointment` (#812).
  */
-final readonly class SlotClaim implements ConfirmUntilGranted, GuidesRetry, SingleIdClaim
+final readonly class SlotClaim implements Free, GuidesRetry, SingleIdClaim
 {
     public const string NAME = 'slot';
 

@@ -15,6 +15,7 @@ use App\Domain\Appointments\Booking\LostHolds;
 use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Domain\Appointments\Booking\OpenJob;
 use App\Domain\Appointments\Internal\AppointmentRecords;
+use App\Domain\Appointments\Internal\AppointmentSpan;
 use App\Domain\Appointments\Internal\AppointmentStates;
 use App\Domain\Appointments\Lifecycle\Command;
 use App\Domain\Appointments\Lifecycle\Lifecycle;
@@ -23,6 +24,7 @@ use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Membership;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\InAppointmentsArea;
 use App\Support\Time\TimeRange;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -43,8 +45,10 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * S `$clearOfPending` neprojde ani řemeslníkovi čas, který drží jiný čekající termín (`collides_with_hold`,
  * {@see CollisionGuard::refuse()}): nabídka z věty řemeslníka (#1599) nesmí tiše přebít čekající žádost jiného
  * zákazníka (zakladatel 4. 12. 2026: „Odmítnout a zeptat (Doporučeno)“).
+ *
+ * Patří do oblasti termínů ({@see InAppointmentsArea}, #1613).
  */
-final readonly class HoldAppointment implements Action, ConcernsCustomer, ConcernsJob, RequestUntilGranted
+final readonly class HoldAppointment implements Action, ConcernsCustomer, ConcernsJob, InAppointmentsArea, RequestUntilGranted
 {
     /**
      * @param  list<TimeRange>  $during  části termínu, u zaměření jedna
@@ -78,8 +82,7 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Concer
         if (Membership::activeFor($this->workerUserId) === null) {
             throw (new ModelNotFoundException)->setModel(Membership::class, [$this->workerUserId]);
         }
-        $offered = app(OfferedTimes::class);
-        [$times, $deadline] = $offered->check($party, $this->workerUserId, $this->kind, $this->during, awaitsConfirmation: $offered->awaitsConfirmation($party, $context->actor));
+        [$times, $deadline] = app(OfferedTimes::class)->check($party, $this->workerUserId, $this->kind, $this->during);
 
         [$appointment, $collision] = AppointmentRecords::create($context, $job, $this->workerUserId, $this->kind, $proposer, $proposer->side()->other()->awaiting(), $times, $deadline);
         if ($this->clearOfPending) {
@@ -94,13 +97,10 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Concer
         // kolo 2, B2, kolo 3, B1 a kolo 4, S1: událost nese srážku i s nabídkou, {@see CollisionGuard::collision()}).
         // Čte se po zápisu částí pod zámkem pracovníka, takže souběžný termín téhož času uvidí.
         $side = $party->side($context->actor);
-        if ($side?->awaiting() === $appointment->state) {
-            if (app(LostHolds::class)->collidesIfAgreed($appointment)) {
-                // Srážka vrací termín do čekání, takže platí strop večera před termínem (#714).
-                $offered->check($party, $this->workerUserId, $this->kind, $this->during);
-            } else {
-                AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::Confirm, $appointment->state, $side));
-            }
+        // Strop večera před termínem (#714) platí už pro čas sám, i když by byl rovnou domluvený (#1793), takže termín, který
+        // srážka nechá čekat, ho splňuje bez další kontroly.
+        if ($side?->awaiting() === $appointment->state && ! app(LostHolds::class)->collidesIfAgreed($appointment)) {
+            AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::Confirm, $appointment->state, $side));
         }
 
         return [
@@ -110,6 +110,8 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Concer
             'version' => $appointment->version,
             // Jiný čekající termín, o jehož srážce rozhodne řemeslník otázkou (`appointment.requested`).
             'collides_with_appointment_id' => $collision,
+            // Čas pro krok v deníku za rovnou domluvený termín (`HeldAppointmentStep`, #1790), který vidí jen výsledek příkazu.
+            ...AppointmentSpan::unix($times->ranges()),
         ];
     }
 }

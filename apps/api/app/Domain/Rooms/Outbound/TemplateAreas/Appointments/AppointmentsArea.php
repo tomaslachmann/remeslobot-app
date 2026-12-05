@@ -22,4 +22,9 @@ final readonly class AppointmentsArea implements ConfirmUntilGranted, TemplateAr
     {
         return 'o termínech';
     }
+
+    public function markers(): array
+    {
+        return [InAppointmentsArea::class];
+    }
 }

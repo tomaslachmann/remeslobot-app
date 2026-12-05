@@ -24,4 +24,10 @@ final readonly class MessagesArea implements ConfirmUntilGranted, TemplateArea
     {
         return 'o ostatním';
     }
+
+    /** Žádná akce oblast zatím nedeklaruje; TODO(#1613): zařazení akcí do oblasti (blokuje #1612). */
+    public function markers(): array
+    {
+        return [];
+    }
 }

@@ -304,7 +304,7 @@ _Kód_: `CollisionSide`, `HeldSide`, `OfferedSide`
 _Avoid_: role termínu, typ termínu
 
 **Lhůta na potvrzení**:
-Do kdy řemeslník potvrdí termín, který na něj čeká: 12:00 dalšího pracovního dne firmy od chvíle, kdy termín začal čekat (pátek večer → pondělí 12:00, svátek se přeskočí), nejpozději ale 18:00 den před termínem. Parťák i zákazník přes odkaz nabízejí a drží jen čas, do jehož lhůty zbývají víc než dvě hodiny rezervy, aby měl řemeslník na potvrzení čas: dnešní nikdy, zítřejší jen do 16:00, pak až pozítří; na tom, jestli ho parťák zákazníkovi už nabídl, nezáleží. Stejná mez platí i pro jiný čas, který navrhne parťák nebo zákazník při přesunu. Když se čas už nestihne ověřit, parťák to zákazníkovi řekne a nabídne jiný. Rovnou domluvený termín (povolená oblast) večer před termínem ani rezerva neomezuje, dnešní čas ale z kalendáře nedomluví ani on. Dřívější čas domluví jen řemeslník.
+Do kdy řemeslník potvrdí termín, který na něj čeká: 12:00 dalšího pracovního dne firmy od chvíle, kdy termín začal čekat (pátek večer → pondělí 12:00, svátek se přeskočí), nejpozději ale 18:00 den před termínem. Parťák i zákazník přes odkaz nabízejí a drží jen čas, do jehož lhůty zbývají víc než dvě hodiny rezervy, aby měl řemeslník na potvrzení čas: dnešní nikdy, zítřejší jen do 16:00, pak až pozítří; na tom, jestli ho parťák zákazníkovi už nabídl, nezáleží. Stejná mez platí i pro jiný čas, který navrhne parťák nebo zákazník při přesunu. Když se čas už nestihne ověřit, parťák to zákazníkovi řekne a nabídne jiný. Stejná mez platí i pro termín, který parťák s povolenou oblastí rovnou domluví. Dřívější čas domluví jen řemeslník.
 _Kód_: HoldDeadline, `appointments.hold_expires_at`
 
 **Přesun termínu**:
@@ -702,7 +702,7 @@ _Kód_: Rule (`rules`, `rule_versions`)
 _Avoid_: pravidlo (jen v kódu), nastavení, automatizace, pevná hranice
 
 **Scénář**:
-Co parťák smí zákazníkovi sám říct a udělat: potvrzené položky ceníku, volné časy z kalendáře a šablony potvrzení a urgencí. Otázky na práci ve scénáři nejsou: doptat se smí na cokoli, otázka není tvrzení (#1197). Cokoli jiného mimo scénář předá řemeslníkovi.
+Co parťák smí zákazníkovi sám říct a udělat: potvrzené položky ceníku, volné časy z kalendáře a šablony potvrzení a urgencí. Odpověď, která říká jen volné časy z kalendáře, odejde hned, bez karty a bez oznámení řemeslníkovi; cena, sleva a sliby mimo kalendář jdou dál na kartu (#1789). Otázky na práci ve scénáři nejsou: doptat se smí na cokoli, otázka není tvrzení (#1197). Cokoli jiného mimo scénář předá řemeslníkovi.
 _Kód_: Script
 _Avoid_: mantinely, prompt, playbook
 
@@ -722,8 +722,8 @@ _Kód_: RuleTemplate
 _Avoid_: preset, automatizace, spouštěč
 
 **Samostatnost**:
-Kolik smí parťák sám v jedné oblasti (termíny, peníze, zprávy) na jedné ze tří úrovní: zeptá se, udělá a řekne, nebo sama. O vyšší úroveň si parťák řekne s důkazem. Má rozsah jako dohoda, takže u jednoho člověka může platit jinak než ve firmě.
-_Kód_: AutonomyLevel
+Kolik smí parťák sám v jedné oblasti (termíny, peníze, zprávy) na jedné ze tří úrovní: zeptá se, udělá a řekne, nebo sama. O vyšší úroveň si parťák řekne s důkazem. Má rozsah jako dohoda, takže u jednoho člověka může platit jinak než ve firmě. Do oblasti patří úkon podle svého typu, ne podle argumentů modelu; úkon, jehož typ oblast nedeklaruje, povolení oblasti nedostane a rozhodne o něm jeho třída rizika jako bez povolení. Oblasti úkonů a oblasti šablon zpráv jsou jeden seznam.
+_Kód_: AutonomyLevel, ActionArea (oblast, kterou typ úkonu deklaruje značkou), ActionAreas (registr)
 _Avoid_: oprávnění, režim
 
 **Pevná hranice**:

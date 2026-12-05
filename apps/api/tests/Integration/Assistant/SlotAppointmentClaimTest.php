@@ -21,6 +21,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
@@ -35,14 +36,17 @@ use Tests\Support\Assistant\ScriptClock;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Outbound;
+use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 
 /*
  * Tvrzení `slot`, `appointment` a `dated_topic` přes šev tahu s fake modelem (#628). Zakladatel
- * 7. 11. 2026: „Bez ceny a termínu sama (Recommended)“: čas jde na kartu, dokud není #58, s povolením
- * oblasti odejde sám. Čas do věty skládá kód. Volné časy jsou podle kalendáře z `Appointments`,
+ * 7. 11. 2026: „Bez ceny a termínu sama (Recommended)“: termín a den jdou na kartu, dokud není #58, s povolením
+ * oblasti odejdou samy. Volný čas ze scénáře odejde hned, bez karty (zakladatel 5. 12. 2026, #1789: „Rovnou,
+ * bez karty (Doporučeno)“); na kartu ho pošle cena vedle něj nebo „mluvím jen já“. Čas do věty skládá kód. Volné časy jsou podle kalendáře z `Appointments`,
  * „teď“ je pondělí 9. 11. 2026 10:00, čas z kalendáře nejdřív úterý 10. 11. 0:00.
  */
 
@@ -57,6 +61,7 @@ beforeEach(function () {
     Turns::registerTestModules();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake();
+    PriceList::acceptSignatures();
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     ScriptClock::pin(Appointments::at('2026-11-09 10:00'));
 });
@@ -92,6 +97,14 @@ function timeClaimCards(Company $company): array
     return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'approval')->orderBy('created_at')->get()->all());
 }
 
+/** @return array<string, mixed> tvrzení ceny z potvrzeného ceníku: pošle odpověď na kartu (#1789) */
+function timeClaimPrice(Appointments $scene): array
+{
+    return ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($scene->company, actor: $scene->tradesman()), 'quantity' => 12];
+}
+
+const SLOT_PRICE_PHRASE = '4–5 tisíc';
+
 /** @return list<string> texty zpráv řemeslníkovi (oznámení) */
 function timeClaimNotices(Company $company): array
 {
@@ -99,50 +112,54 @@ function timeClaimNotices(Company $company): array
         ->map(fn (string $payload) => (string) (json_decode($payload, true)['text'] ?? ''))->all());
 }
 
-it('bez povolení jde nabídka volného času na kartu a zákazník dostane jen „ověřím a ozvu se“', function () {
+it('bez povolení odejde nabídka volných časů hned, složená kódem: žádná karta, žádné oznámení, kontrola vidí oporu (#1789)', function () {
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     GrantedAreas::install(false);
-    $model = FakeModel::swap([ReplyTurns::call('Můžu vám nabídnout {claim:1}.', [['kind' => 'slot', 'slot_id' => timeClaimSlots($scene)[0]]]), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
+    [$first, $second] = timeClaimSlots($scene);
+    $model = FakeModel::swap([ReplyTurns::call('Můžu {claim:1}, nebo {claim:2}.', [['kind' => 'slot', 'slot_id' => $first], ['kind' => 'slot', 'slot_id' => $second]]), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
+
+    Turns::run($scene->company, $room);
+
+    expect(Turns::steps($scene->company))->toContain('gate_decision:execute')->not->toContain('gate_decision:propose', 'gate_decision:execute_and_notify')
+        ->and($model->remaining())->toBe(1)
+        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toMatchArray(['kind' => 'slot', 'id' => $first, 'starts_at' => '2026-11-10T08:00:00+01:00', 'phrase' => SLOT_FIRST_PHRASE])
+        ->and(GrantedAreas::$asked)->not->toContain(SlotClaim::class)
+        ->and(timeClaimCards($scene->company))->toBe([])
+        ->and(timeClaimNotices($scene->company))->toBe([])
+        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Můžu '.SLOT_FIRST_PHRASE.', nebo '.SLOT_SECOND_PHRASE.'.']);
+});
+
+it('volný čas vedle ceny jde bez povolení na kartu a zákazník dostane jen „ověřím a ozvu se“ (#1789)', function () {
+    $scene = Appointments::scene();
+    $room = HoldTurns::room($scene);
+    GrantedAreas::install(false);
+    FakeModel::swap([ReplyTurns::call('Můžu {claim:1}, pokládka vyjde {claim:2}.', [['kind' => 'slot', 'slot_id' => timeClaimSlots($scene)[0]], timeClaimPrice($scene)]), ReplyTurns::checkPasses()]);
 
     Turns::run($scene->company, $room);
     $payload = json_decode(timeClaimCards($scene->company)[0]->payload, true);
 
     expect(Turns::steps($scene->company))->toContain('gate_decision:propose')
-        ->and($model->remaining())->toBe(1)
-        ->and($payload['command']['input']['reply']['text'])->toBe('Můžu vám nabídnout '.SLOT_FIRST_PHRASE.'.')
-        ->and(GrantedAreas::$asked)->toContain(SlotClaim::class)
+        ->and($payload['command']['input']['reply']['text'])->toBe('Můžu '.SLOT_FIRST_PHRASE.', pokládka vyjde '.SLOT_PRICE_PHRASE.'.')
+        ->and(GrantedAreas::$asked)->toContain(PriceClaim::class)->not->toContain(SlotClaim::class)
         ->and(GrantedAreas::$scopes)->each->toBe($scene->customerId)
         ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
 });
 
-it('s povolením odejde volný čas sám, složený kódem, a kontrola vidí jeho oporu', function () {
+it('zákazník v režimu „mluvím jen já“: volný čas jde na kartu, sám neodejde (#1789)', function () {
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
-    GrantedAreas::install(true, onlyFor: $scene->customerId, onlyType: SlotClaim::class);
-    [$first, $second] = timeClaimSlots($scene);
-    $model = FakeModel::swap([ReplyTurns::call('Můžu {claim:1}, nebo {claim:2}.', [['kind' => 'slot', 'slot_id' => $first], ['kind' => 'slot', 'slot_id' => $second]]), ReplyTurns::checkPasses()]);
-
-    Turns::run($scene->company, $room);
-    $sent = 'Můžu '.SLOT_FIRST_PHRASE.', nebo '.SLOT_SECOND_PHRASE.'.';
-
-    expect(Turns::steps($scene->company))->toContain('gate_decision:execute_and_notify')
-        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toMatchArray(['kind' => 'slot', 'id' => $first, 'starts_at' => '2026-11-10T08:00:00+01:00', 'phrase' => SLOT_FIRST_PHRASE])
-        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([$sent])
-        ->and(timeClaimNotices($scene->company))->toBe(["Zákazníkovi jsem rovnou odpověděla: „{$sent}“"]);
-});
-
-it('povolení pro jiného zákazníka nebo jiný druh tvrzení čas bez karty nepustí', function (bool $otherCustomer) {
-    $scene = Appointments::scene();
-    $room = HoldTurns::room($scene);
-    GrantedAreas::install(true, onlyFor: $otherCustomer ? '0190a0a0-0000-7000-8000-000000000000' : null, onlyType: $otherCustomer ? null : PriceClaim::class);
+    GrantedAreas::install(false);
+    Outbound::silent($scene->company, (string) CompanyContext::run($scene->company->id, fn () => RoomCustomer::of($room)));
     FakeModel::swap([ReplyTurns::call('Můžu {claim:1}.', [['kind' => 'slot', 'slot_id' => timeClaimSlots($scene)[0]]]), ReplyTurns::checkPasses()]);
 
     Turns::run($scene->company, $room);
+    $payload = json_decode(timeClaimCards($scene->company)[0]->payload, true);
 
     expect(Turns::steps($scene->company))->toContain('gate_decision:propose')
-        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
-})->with(['jiný zákazník' => true, 'jiný druh tvrzení' => false]);
+        ->and($payload['command']['input']['reply']['text'])->toBe('Můžu '.SLOT_FIRST_PHRASE.'.')
+        ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
+});
 
 it('čas mimo scénář neodejde ani s povolením: tah skončí předáním a model se znovu neptá', function (Closure $claim) {
     $scene = Appointments::scene();
@@ -344,26 +361,26 @@ it('den návratu pod tvrzením info dál neprojde a Bára dostane další pokus'
         ->and(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Co potřebujete udělat?']);
 });
 
-it('po schválení karty odejde čas, který řemeslník viděl', function () {
+it('po schválení karty s cenou odejde čas, který řemeslník viděl', function () {
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     GrantedAreas::install(false);
-    FakeModel::swap([ReplyTurns::call('Můžu vám nabídnout {claim:1}.', [['kind' => 'slot', 'slot_id' => timeClaimSlots($scene)[0]]]), ReplyTurns::checkPasses()]);
+    FakeModel::swap([ReplyTurns::call('Můžu vám nabídnout {claim:1}, pokládka vyjde {claim:2}.', [['kind' => 'slot', 'slot_id' => timeClaimSlots($scene)[0]], timeClaimPrice($scene)]), ReplyTurns::checkPasses()]);
     Turns::run($scene->company, $room);
 
     Proposals::answer($scene->company, $scene->workerId, timeClaimCards($scene->company)[0]->id, ['decision' => 'approve']);
     app(EventConsumers::class)->run();
 
-    expect(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, 'Můžu vám nabídnout '.SLOT_FIRST_PHRASE.'.']);
+    expect(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, 'Můžu vám nabídnout '.SLOT_FIRST_PHRASE.', pokládka vyjde '.SLOT_PRICE_PHRASE.'.']);
 });
 
-it('nabídka platí, dokud je čas volný a v budoucnu: po půlnoci i po uvolnění dřívějšího dne odejde', function (string $free, Closure $change) {
+it('nabídka na kartě s cenou platí, dokud je čas volný a v budoucnu: po půlnoci i po uvolnění dřívějšího dne odejde', function (string $free, Closure $change) {
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     timeClaimAbsentUntil('2026-11-09', '2026-11-11');
     GrantedAreas::install(false);
     $slot = timeClaimSlots($scene)[1];
-    FakeModel::swap([ReplyTurns::call('Můžu {claim:1}.', [['kind' => 'slot', 'slot_id' => $slot]]), ReplyTurns::checkPasses()]);
+    FakeModel::swap([ReplyTurns::call('Můžu {claim:1}, pokládka vyjde {claim:2}.', [['kind' => 'slot', 'slot_id' => $slot], timeClaimPrice($scene)]), ReplyTurns::checkPasses()]);
     Turns::run($scene->company, $room);
     $card = timeClaimCards($scene->company)[0]->id;
     $change();
@@ -371,13 +388,13 @@ it('nabídka platí, dokud je čas volný a v budoucnu: po půlnoci i po uvolně
     Proposals::answer($scene->company, $scene->workerId, $card, ['decision' => 'approve']);
     app(EventConsumers::class)->run();
 
-    expect(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, "Můžu {$free}."]);
+    expect(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT, "Můžu {$free}, pokládka vyjde ".SLOT_PRICE_PHRASE.'.']);
 })->with([
     'po půlnoci se posunula lhůta' => ['ve čtvrtek 12. listopadu v 8:00', fn () => test()->travelTo(Appointments::at('2026-11-10 00:30'))],
     'uvolnil se dřívější den' => ['ve čtvrtek 12. listopadu v 8:00', fn () => timeClaimAbsentUntil('2026-11-01', '2026-11-02')],
 ]);
 
-it('čas se mezi kartou a schválením obsadil nebo termín přesunul: odpověď neodejde', function (Closure $claim, Closure $change) {
+it('čas na kartě s cenou se mezi kartou a schválením obsadil nebo termín přesunul: odpověď neodejde', function (Closure $claim, Closure $change) {
     $scene = Appointments::scene();
     $room = HoldTurns::room($scene);
     GrantedAreas::install(false);
@@ -386,7 +403,7 @@ it('čas se mezi kartou a schválením obsadil nebo termín přesunul: odpověď
         expect($made['appointment_id'] ?? null)->toBeString('Tvrzení appointment v přípravě testu nemá appointment_id.');
         BlindFake::knows($made['appointment_id'], 'termín z přípravy testu; v rozhovoru je z výsledku get_job_details nebo hold_appointment');
     }
-    FakeModel::swap([ReplyTurns::call('Můžu {claim:1}.', [$made]), ReplyTurns::checkPasses()]);
+    FakeModel::swap([ReplyTurns::call('Můžu {claim:1}, pokládka vyjde {claim:2}.', [$made, timeClaimPrice($scene)]), ReplyTurns::checkPasses()]);
     Turns::run($scene->company, $room);
     $card = timeClaimCards($scene->company)[0]->id;
     $change($scene, $made);

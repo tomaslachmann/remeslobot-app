@@ -245,6 +245,7 @@ it('zpráva, která den nebo hodinu píše sama vedle místa pro čas, kartu nez
     'den a datum před místem' => 'Dobrý den, ve středu 11. listopadu v {time:1} bych mohl přijet na zaměření. Hodí se vám to?',
     'jen den v týdnu' => 'Dobrý den, ve středu {time:1} bych mohl přijet. Hodí se vám to?',
     'hodina za místem' => 'Dobrý den, mohl bych přijet {time:1}, tedy v 9:00. Hodí se vám to?',
+    'den s měsícem za místem' => 'Dobrý den, mohl bych přijet {time:1}, tedy 11. listopadu. Hodí se vám to?',
 ]);
 
 it('zpráva, která říká něco, co neřekl, kartu nezaloží: kontrola proti jeho slovům dostane zprávu s doplněným časem', function () {

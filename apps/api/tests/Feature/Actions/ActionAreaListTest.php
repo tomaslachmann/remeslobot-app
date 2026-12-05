@@ -1,0 +1,88 @@
+<?php
+
+use App\Domain\Actions\Risk\ActionArea;
+use App\Domain\Actions\Risk\ActionAreas;
+use App\Domain\Appointments\Actions\HoldAppointment;
+use App\Domain\Appointments\Actions\ProposeAppointmentTime;
+use App\Domain\Documents\Actions\IssueDocument;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
+use Tests\Support\Arch\ActionTypes;
+use Tests\Support\Risk\UndeclaredCommit;
+
+/*
+ * Zařazení typů akcí do oblastí samostatnosti (#1613, zúžení 5. 12. 2026), zapsané nezávisle na značkách: každé
+ * zařazení je vidět v diffu a v review. Typ, který tu není, oblast nemá a povolení oblasti nedostane.
+ */
+
+/**
+ * Schválené zařazení: typ akce → oblast.
+ *
+ * @return array<class-string, string>
+ */
+function approvedActionAreas(): array
+{
+    return [
+        // Zakladatel 5. 12. 2026: „bara ma podrzet termin a potvrdit sama a remeslnik az pozdeji to kdyztak zrusit“ (#1791).
+        HoldAppointment::class => 'appointments',
+    ];
+}
+
+test('každý typ akce má oblast podle schválené tabulky, ostatní žádnou', function () {
+    $areas = app(ActionAreas::class);
+    $actual = [];
+    foreach (ActionTypes::all() as $type) {
+        $area = $areas->of($type);
+        if ($area !== null) {
+            $actual[$type] = $area->name();
+        }
+    }
+
+    expect($actual)->toBe(approvedActionAreas());
+});
+
+test('typ bez deklarace oblast nemá, ani akce s penězi nebo závazkem', function (string $type) {
+    expect(app(ActionAreas::class)->of($type))->toBeNull();
+})->with([
+    'doklad' => IssueDocument::class,
+    'nabídka jiného času' => ProposeAppointmentTime::class,
+    'testovací závazek bez deklarace' => UndeclaredCommit::class,
+    // Brána rozhoduje o šabloně z myšlení třídou její oblasti (`MessageTemplate::area()`): modul oblasti značku nenese,
+    // takže šablona povolení oblasti nedostane a jde dál na kartu.
+    'šablona termínů' => AppointmentsArea::class,
+    'šablona o penězích' => MoneyArea::class,
+    'šablona zpráv' => MessagesArea::class,
+]);
+
+test('klíče oblastí akcí jsou jména oblastí šablon (jeden seznam)', function () {
+    expect(app(ActionAreas::class)->names())->toEqualCanonicalizing(app(TemplateAreas::class)->names());
+});
+
+/** Testovací oblast `$name`, jejíž značkou je `$marker`. */
+function actionAreaWithMarker(string $name, string $marker): ActionArea
+{
+    return new class($name, $marker) implements ActionArea
+    {
+        public function __construct(private string $areaName, private string $marker) {}
+
+        public function name(): string
+        {
+            return $this->areaName;
+        }
+
+        public function markers(): array
+        {
+            return [$this->marker];
+        }
+    };
+}
+
+// Mutace #1795: registr sám odmítne typ ve dvou oblastech, ne jen arch test nad deklaracemi v kódu.
+test('typ se značkou dvou oblastí registr odmítne, typ s jednou oblast dostane', function () {
+    $areas = new ActionAreas([actionAreaWithMarker('first', UndeclaredCommit::class), actionAreaWithMarker('second', UndeclaredCommit::class), actionAreaWithMarker('third', IssueDocument::class)]);
+
+    expect(fn () => $areas->of(UndeclaredCommit::class))->toThrow(LogicException::class, 'deklaruje víc oblastí')
+        ->and($areas->of(IssueDocument::class)?->name())->toBe('third');
+});

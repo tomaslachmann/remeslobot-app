@@ -1,5 +1,7 @@
 <?php
 
+use Tests\Support\AiConfigFile;
+
 /*
  * Výchozí model tahu v režimu (rozhodnutí zakladatele 3. 12. 2026 u zákazníka a 5. 12. 2026 u řemeslníka):
  * u ovladače Anthropic jede tah řemeslníka a zákazníka na Sonnetu 5.5, ostatní režimy na `ai.model`.
@@ -15,23 +17,7 @@
  */
 function modeModelsFor(string $driver, array $env = []): array
 {
-    $names = ['AI_DRIVER', 'AI_TRADESMAN_MODEL', 'AI_CUSTOMER_MODEL', 'AI_PHONE_MODEL', 'AI_WATCHER_MODEL', 'AI_DICTATION_MODEL', 'AI_DRAWER_SEARCH_MODEL'];
-    $saved = array_intersect_key($_SERVER, array_flip($names));
-    foreach ($names as $name) {
-        $_SERVER[$name] = '';
-    }
-    foreach (['AI_DRIVER' => $driver] + $env as $name => $value) {
-        $_SERVER[$name] = $value;
-    }
-
-    try {
-        return array_map(fn (array $mode) => $mode['model'], (require config_path('ai.php'))['modes']);
-    } finally {
-        foreach ($names as $name) {
-            unset($_SERVER[$name]);
-        }
-        $_SERVER += $saved;
-    }
+    return array_map(fn (array $mode) => $mode['model'], AiConfigFile::load($driver, $env)['modes']);
 }
 
 it('s Anthropicem jede tah řemeslníka a zákazníka ve výchozím stavu na Sonnetu, ostatní režimy na `ai.model`', function () {

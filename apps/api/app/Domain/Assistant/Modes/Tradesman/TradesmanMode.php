@@ -42,7 +42,7 @@ use Closure;
 
 /**
  * Režim řemeslník (návrh §1.5, #219): rozhovor řemeslníka s parťákem v aplikaci. Nastavení
- * `effort: low`, `thinking: adaptive` na Sonnetu 5.5 (`config/ai.php`), strop 8 volání nástrojů (§1.3), víc nástrojů v jedné
+ * `effort: low`, `thinking: adaptive`, výchozí model v `config/ai.php` (`ai.modes`, Sonnet 5.5), strop 8 volání nástrojů (§1.3), víc nástrojů v jedné
  * odpovědi smí (jedno volání na odpověď platí jen v režimech zákazníka).
  *
  * Řemeslníkovi jde odpověď jako stream `text_delta` do aplikace, přemýšlení před voláním nástroje

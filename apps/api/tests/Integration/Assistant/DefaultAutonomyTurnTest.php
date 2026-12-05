@@ -1,0 +1,174 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Risk\AreaPermissions;
+use App\Domain\Actions\Risk\DefaultAreaPermissions;
+use App\Domain\Actions\Risk\RiskPolicy;
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Appointments\Actions\HoldAppointment;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedDiscount\RelayedDiscountClaim;
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Documents\Actions\IssueDocument;
+use App\Domain\People\Actions\CreatePerson;
+use App\Domain\People\Actions\SetReplyMode;
+use App\Domain\People\PersonRole;
+use App\Domain\People\ReplyMode;
+use App\Domain\Rooms\IncomingMessage;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\HoldTurns;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
+use Tests\Support\Outbound;
+use Tests\Support\PriceList;
+use Tests\Support\Proposals;
+use Tests\Support\Rooms;
+
+/*
+ * Výchozí samostatnost termínů s produkční vazbou povolení (#1791, `DefaultAreaPermissions`, žádné `GrantedAreas`),
+ * přes šev tahu zákazníka s fake modelem. Zakladatel 5. 12. 2026: „DELAME AUTONOM,NIOHO ASISTENTA HALO, NE VSUDE BUDE
+ * POTVRZENI“; termín z volných časů „Sama všude (Doporučeno)“: výloha, SMS i e-mail, Bára termín potvrdí hned,
+ * řemeslník dostane oznámení a může ho zrušit. Okraje „zákazník bez kontaktu“ a „mluvím jen já“ rozhodl orchestrátor.
+ *
+ * | situace | výsledek |
+ * |---|---|
+ * | zákazník vybere volný čas (výloha, SMS, e-mail) | termín domluvený, řemeslník oznámení, žádná „Žádost o termín“ |
+ * | čas se kryje s jiným čekajícím termínem | čeká, oznámení o srážce |
+ * | čas domluveného termínu, dnešek, mimo volno | odmítnuto s volnými časy |
+ * | zákazník bez kontaktu | termín domluvený, oznámení řekne, že kontakt chybí |
+ * | zákazník „mluvím jen já“ | termín čeká na řemeslníka, karta |
+ * | cena, sleva, faktura, šablona z myšlení | karta, jako dnes |
+ */
+
+uses(CleanDatabase::class);
+
+const DEFAULT_AUTONOMY_NOTICE = 'Domluvila jsem termín středa 11. 11. v 9:00. Když se ti nehodí, napiš mi a zruším ho.';
+
+beforeEach(function () {
+    Proposals::registerTestModules();
+    Turns::registerTestModules();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Queue::fake();
+    // Produkční vazba místo centrálního „zeptá se“ z `TestCase`.
+    app()->bind(AreaPermissions::class, DefaultAreaPermissions::class);
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+});
+
+afterEach(fn () => HoldTurns::repair());
+
+/** Scéna se zákazníkem `$person` (místnost už má) a jeho vlastní zakázkou, ve firmě a u řemeslníka scény `$base`. */
+function defaultAutonomyScene(Appointments $base, string $person): Appointments
+{
+    return new Appointments($base->company, $base->workerId, $person, Jobs::create($base->company, $person));
+}
+
+/** Zákazník, který napsal kanálem `$channel` (výloha, e-mail; SMS má scéna sama). */
+function defaultAutonomyChannel(string $channel): Appointments
+{
+    $base = Appointments::scene();
+
+    return $channel === 'sms' ? $base : defaultAutonomyScene($base, Outbound::customer($base->company, $channel)['person']);
+}
+
+it('zákazník vybere volný čas v kterémkoli kanálu: termín je rovnou domluvený a řemeslník dostane oznámení', function (string $channel) {
+    $scene = defaultAutonomyChannel($channel);
+
+    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId));
+
+    expect(Turns::steps($scene->company))->toContain('gate_decision:execute_and_notify')
+        ->and(HoldTurns::appointments($scene)[0]->state)->toBe(AppointmentState::Agreed)
+        ->and(HoldTurns::otherProposals($scene))->toBe([['notice', DEFAULT_AUTONOMY_NOTICE]])
+        ->and(HoldTurns::questions($scene))->not->toContain('appointment_request')
+        ->and($result->text)->toStartWith('Termín je domluvený a řemeslník dostal zprávu.');
+})->with(['výloha' => 'storefront', 'SMS' => 'sms', 'e-mail' => 'email']);
+
+it('čas, který se kryje s jiným čekajícím termínem, čeká a řemeslník se dozví o srážce', function () {
+    $scene = Appointments::scene();
+    $other = $scene->otherCustomer();
+    $other->held($other->assistant(), Appointments::slot('2026-11-11 09:00'));
+
+    HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId));
+    $mine = array_values(array_filter(HoldTurns::appointments($scene), fn ($appointment) => $appointment->job_id === $scene->jobId));
+
+    expect($mine[0]->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and(HoldTurns::otherProposals($scene)[0][1])->toContain('Kryje se s jiným čekajícím termínem');
+});
+
+it('čas domluveného termínu, dnešek ani čas mimo volno se nedomluví a Bára dostane volné časy', function (Closure $setup, string $slot) {
+    $scene = Appointments::scene();
+    $setup($scene);
+    $before = count(HoldTurns::appointments($scene));
+
+    $result = HoldTurns::turn($scene, HoldTurns::input(Appointments::slot($slot), $scene->jobId));
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->text)->toStartWith('Termín se nepodržel:')
+        ->and(HoldTurns::freeSlots($result))->not->toBe([])
+        ->and(HoldTurns::appointments($scene))->toHaveCount($before)
+        ->and(HoldTurns::otherProposals($scene))->toBe([]);
+})->with([
+    'čas domluveného termínu' => [function (Appointments $scene) {
+        $other = $scene->otherCustomer();
+        $other->agreed(Appointments::slot('2026-11-11 09:00'));
+    }, '2026-11-11 09:00'],
+    'dnešek' => [fn () => null, '2026-11-09 14:00'],
+    'mimo pracovní dobu' => [fn () => null, '2026-11-11 17:00'],
+]);
+
+it('zákazník bez kontaktu: termín je domluvený a oznámení řekne, že kontakt chybí', function () {
+    $base = Appointments::scene();
+    $person = (string) Appointments::ok(CompanyActions::run($base->company, new CreatePerson('Jana Malá', roles: [PersonRole::Customer])))->data['person_id'];
+    Rooms::receive($base->company, new IncomingMessage('storefront', 'storefront', (string) Str::uuid7(), 'Hodila by se mi středa v devět.', senderPersonId: $person));
+    $scene = defaultAutonomyScene($base, $person);
+
+    HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId));
+
+    expect(HoldTurns::appointments($scene)[0]->state)->toBe(AppointmentState::Agreed)
+        ->and(HoldTurns::otherProposals($scene))->toBe([['notice', DEFAULT_AUTONOMY_NOTICE.' Kontakt na zákazníka chybí.']]);
+});
+
+it('zákazník „mluvím jen já“: povolení neplatí, termín čeká na řemeslníka a ten dostane kartu', function () {
+    $scene = Appointments::scene();
+    Appointments::ok(CompanyActions::run($scene->company, new SetReplyMode($scene->customerId, ReplyMode::Silent)));
+
+    HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId));
+
+    expect(HoldTurns::appointments($scene)[0]->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and(HoldTurns::questions($scene))->toContain('appointment_request')
+        ->and(HoldTurns::otherProposals($scene))->toBe([]);
+});
+
+it('odpověď s potvrzenou cenou jde dál na kartu a zákazník cenu nedostane', function () {
+    PriceList::acceptSignatures();
+    $company = Companies::create('Hájek podlahy');
+    $id = PriceList::confirmedItem($company);
+    $room = ReplyTurns::room($company);
+    FakeModel::swap([ReplyTurns::call('Pokládka vyjde orientačně {claim:1}.', [['kind' => 'price', 'price_item_id' => $id, 'quantity' => 12]]), ReplyTurns::checkPasses(), Reply::withText('Tohle se už nezavolá.')]);
+
+    Turns::run($company, $room);
+
+    expect(Turns::steps($company))->toContain('gate_decision:propose')
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
+});
+
+it('výchozí samostatnost dá povolení jen oblasti termínů: cena, sleva, faktura i šablona termínů z myšlení jdou na kartu', function (string $type, string $decision) {
+    $scene = Appointments::scene();
+
+    expect(app(RiskPolicy::class)->decide(Actor::assistant($scene->company->id), $type, $scene->customerId)->verdict->value)->toBe($decision);
+})->with([
+    'podržení termínu' => [HoldAppointment::class, 'execute_and_notify'],
+    'cena' => [PriceClaim::class, 'propose'],
+    'předaná sleva' => [RelayedDiscountClaim::class, 'propose'],
+    'faktura' => [IssueDocument::class, 'propose'],
+    'šablona termínů z myšlení' => [AppointmentsArea::class, 'propose'],
+]);

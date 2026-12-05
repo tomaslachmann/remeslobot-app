@@ -32,6 +32,7 @@ use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Jobs\Job;
+use App\Domain\People\Person;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
 use App\Domain\Proposals\Types\Question\Contents\CollisionResolution\CollisionResolutionContent;
@@ -218,6 +219,12 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
         return $job === null ? null : CustomerJobs::facts($job);
     }
 
+    /** Dá se zákazníkovi zakázky ozvat ({@see Person::hasContact()})? Oznámení řemeslníkovi řekne, když ne (#1791). */
+    private static function customerHasContact(string $jobId): bool
+    {
+        return Job::query()->with('customer.identifiers')->find($jobId)?->customer?->hasContact() ?? false;
+    }
+
     private static function jobOf(?Result $enquiry): ?string
     {
         $jobId = $enquiry?->data['job_id'] ?? null;
@@ -253,7 +260,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
 
             return [
                 $kept === null ? [] : app(AlternativeSlots::class)->for($appointment),
-                HoldTexts::notice($hold, $request->parts[0]->start, $timezone, $enquiryJobId, app(AssistantPersonas::class)->of($run->turn->companyId)),
+                HoldTexts::notice($hold, $request->parts[0]->start, $timezone, $enquiryJobId, app(AssistantPersonas::class)->of($run->turn->companyId), self::customerHasContact($appointment->job_id)),
                 $timezone,
                 self::pickedJob($request, $appointment->job_id, $enquiryJobId),
             ];

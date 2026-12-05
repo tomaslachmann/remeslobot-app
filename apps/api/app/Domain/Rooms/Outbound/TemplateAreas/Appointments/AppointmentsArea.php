@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rooms\Outbound\TemplateAreas\Appointments;
 
+use App\Domain\Actions\Risk\AutonomyLevel;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 
@@ -26,5 +27,14 @@ final readonly class AppointmentsArea implements ConfirmUntilGranted, TemplateAr
     public function markers(): array
     {
         return [InAppointmentsArea::class];
+    }
+
+    /**
+     * Udělá a dá vědět (zakladatel 5. 12. 2026: „DELAME AUTONOM,NIOHO ASISTENTA HALO, NE VSUDE BUDE POTVRZENI“; termín
+     * z volných časů „Sama všude (Doporučeno)“, výchozí stav každé nové firmy, #1791).
+     */
+    public function defaultLevel(): AutonomyLevel
+    {
+        return AutonomyLevel::DoAndTell;
     }
 }

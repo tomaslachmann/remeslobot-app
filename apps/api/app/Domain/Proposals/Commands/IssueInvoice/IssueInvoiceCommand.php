@@ -36,7 +36,8 @@ use App\Support\Time\SpokenTime;
  * důvodem vystavení stejně odmítne; důvod pak přijde ve větě souhlasu („Schváleno, ale nešlo to: …“), návrh skončí
  * `failed` a koncept zůstane. Odběratele z karty vystavení porovná znovu (`IssueDocument::fromApproved()`).
  *
- * Podpis vždy (`requiresSignature`): povolení oblastí neexistují (`Actions/Internal/NoAreaPermissions.php`).
+ * Podpis vždy (`requiresSignature`): oblast peníze se výchozí samostatností nepovoluje a žádná akce ji nedeklaruje
+ * (`Actions/Risk/DefaultAreaPermissions.php`, #1791).
  * TODO(#58): s povolením oblasti peníze rozhodnout, jestli ho `IssueDocument` (`GrantReplacesSignature`) nahradí i tady.
  * Má-li subjekt návrhu zákazníka (místnost, zakázka), koncept musí být jeho zakázky. Zákazník doklady nevystavuje.
  *

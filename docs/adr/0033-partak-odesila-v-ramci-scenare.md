@@ -15,4 +15,5 @@ Pořád platí: AI pracuje jen přes doménové akce (ADR 0007). Bez potvrzení 
 - Pevné hranice (tiché hodiny 8–18, strop zpráv na zákazníka, vždy se představí jako AI) kontroluje kód před odesláním, ne model.
 - Upřesněno ADR 0041: tiché hodiny a strop zpráv platí jen pro zprávy, které parťák zahajuje sám; vrátit jde jen zprávu mailem a SMS.
 - Upřesněno ADR 0041 (#1197, část 3): otázky ze seznámení už ve scénáři nejsou. Doptat se parťák smí na cokoli, otázka není tvrzení; co firma u poptávky potřebuje vědět, přinese seznámení jako rozhovor s výsledkem do paměti (#307).
+- Upřesněno ADR 0041 (#1791): „nepotvrdí za řemeslníka termín“ platí bez samostatnosti. Ve výchozím stavu každé firmy má parťák oblast termínů povolenou, takže čas, který si zákazník vybere z volných časů, potvrdí sám a řemeslník dostane oznámení; u zákazníka „mluvím jen já“ ne.
 - Upřesněno v ADR 0038 (#36, rozhodnutí zakladatele 3. 11. 2026): tiché hodiny nejsou konstanta 8–18, ale nastavení firmy s výchozí hodnotou Po–Pá 8–18 bez svátků, které mění jen řemeslník; nad ním platí pevná zeď 22:00–06:00. Strop jsou 3 zahajované zprávy témuž zákazníkovi za kalendářní den firmy.

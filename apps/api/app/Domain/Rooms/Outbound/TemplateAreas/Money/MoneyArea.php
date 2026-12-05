@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rooms\Outbound\TemplateAreas\Money;
 
+use App\Domain\Actions\Risk\AutonomyLevel;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 
@@ -28,5 +29,11 @@ final readonly class MoneyArea implements ConfirmUntilGranted, TemplateArea
     public function markers(): array
     {
         return [];
+    }
+
+    /** Zeptá se: výchozí samostatnost dostala jen oblast termínů (#1791). */
+    public function defaultLevel(): AutonomyLevel
+    {
+        return AutonomyLevel::Ask;
     }
 }

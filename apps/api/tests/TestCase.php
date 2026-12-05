@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Http;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\WatcherJobsDeferred;
 use Tests\Support\Database\ParallelDatabase;
+use Tests\Support\Risk\GrantedAreas;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -50,6 +51,11 @@ abstract class TestCase extends BaseTestCase
         // Joby myšlení (`watcher`) z fronty se v testech jen zapíšou: na `sync` by tah běžel uvnitř akce,
         // která job poslala (vnořená akce s klíčem), na databázové frontě ho vezme až worker ({@see WatcherJobsDeferred}).
         WatcherJobsDeferred::install();
+
+        // Povolení oblastí je v testech „zeptá se“ (jedno místo, #1791): testy chování bez povolení na výchozí samostatnosti
+        // nezávisí a povolení si zapínají `GrantedAreas::install(true, …)`. Produkční vazbu (`DefaultAreaPermissions`)
+        // testuje `DefaultAutonomyTurnTest`.
+        GrantedAreas::install(false);
 
         // Fake model je slepý (#1661): smí poslat jen id, která v promptu viděl. Vyhodnotí se na konci testu.
         BlindFake::begin($this->app, $this);

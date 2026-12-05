@@ -20,8 +20,6 @@ interface TemplateArea extends ActionArea
 {
     /**
      * Jméno oblasti v nastavení samostatnosti (`work_kind`) a v registru oblastí akcí.
-     *
-     * TODO(#1791): `AreaPermissions` dostane jméno oblasti z registru oblastí akcí; dnes je vázané „bez povolení“.
      */
     public function name(): string;
 

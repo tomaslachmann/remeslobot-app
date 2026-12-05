@@ -20,4 +20,10 @@ interface ActionArea extends Named
      * @return list<class-string>
      */
     public function markers(): array;
+
+    /**
+     * Výchozí úroveň samostatnosti oblasti pro každou firmu (#1791): stav prvního dne je v kódu, ne v datech.
+     * TODO(#1446): dohoda o samostatnosti ji přebije ({@see DefaultAreaPermissions}).
+     */
+    public function defaultLevel(): AutonomyLevel;
 }

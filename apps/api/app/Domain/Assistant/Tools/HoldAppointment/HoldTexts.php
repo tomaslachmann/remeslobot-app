@@ -32,15 +32,19 @@ final readonly class HoldTexts
      * termínu česky) a výzva v oslovení řemeslníka (ty, vy; #398).
      */
     private const array STATE_NOTICE = [
+        // Znění schvaluje zakladatel (#1791): termín z volných časů Bára potvrdí sama, řemeslník ho může zrušit (#1602).
         'agreed' => [
             ['Domluvila jsem termín %s.', 'Domluvil jsem termín %s.'],
-            [' Oblast termínů je povolená; když se ti nehodí, zruš ho.', ' Oblast termínů je povolená; když se vám nehodí, zrušte ho.'],
+            [' Když se ti nehodí, napiš mi a zruším ho.', ' Když se vám nehodí, napište mi a zruším ho.'],
         ],
         'awaiting_tradesman' => [
             ['Podržela jsem termín %s,', 'Podržel jsem termín %s,'],
             [' čeká na tvoje potvrzení.', ' čeká na vaše potvrzení.'],
         ],
     ];
+
+    /** Zákazník nenechal kontakt (výloha bez telefonu, #1791): termín platí, řemeslník to ví předem. */
+    private const string NO_CONTACT_NOTICE = ' Kontakt na zákazníka chybí.';
 
     private const string COLLISION_TEXT = ' Kryje se s jiným čekajícím termínem a srážku rozhodne řemeslník.';
 
@@ -105,9 +109,9 @@ final readonly class HoldTexts
     /**
      * Zpráva řemeslníkovi o podržení, které prošlo (`$start` je začátek termínu), v rodě parťáka
      * a v oslovení řemeslníka z persony (jako oznámení AI a vrstva 4 kontextu, #398); řekne i o nové
-     * poptávce, kterou volání založilo (`$enquiryJobId`).
+     * poptávce, kterou volání založilo (`$enquiryJobId`), a že na zákazníka chybí kontakt (`$hasContact`).
      */
-    public static function notice(Result $hold, CarbonImmutable $start, Timezone $timezone, ?string $enquiryJobId, AssistantPersona $persona): string
+    public static function notice(Result $hold, CarbonImmutable $start, Timezone $timezone, ?string $enquiryJobId, AssistantPersona $persona, bool $hasContact = true): string
     {
         $state = self::state($hold);
         [$said, $ask] = self::STATE_NOTICE[$state] ?? throw new LogicException("Podržení skončilo ve stavu {$state}.");
@@ -115,7 +119,8 @@ final readonly class HoldTexts
         return sprintf($persona->gender->pick(...$said), SpokenTime::of($start, $timezone))
             .$persona->tradesmanAddress->pick(...$ask)
             .(self::collides($hold) ? $persona->tradesmanAddress->pick(...self::COLLISION_NOTICE) : '')
-            .($enquiryJobId === null ? '' : $persona->gender->pick(...self::ENQUIRY_NOTICE));
+            .($enquiryJobId === null ? '' : $persona->gender->pick(...self::ENQUIRY_NOTICE))
+            .($hasContact ? '' : self::NO_CONTACT_NOTICE);
     }
 
     /** Jiný čekající termín, se kterým se podržení kryje a o kterém rozhodne řemeslník podle návrhu řešení srážky. */

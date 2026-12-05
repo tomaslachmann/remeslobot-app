@@ -142,7 +142,7 @@ it('registr firmu nevede, zanikla nebo neodpovídá: karta nevznikne a Bára ví
     expect([$result, $error])->toBe(['Nic se nenavrhlo: '.$hint, true])
         ->and(($this->card)())->toBeNull();
 })->with([
-    'nevede' => [fn () => Businesses::fake(), 'Registr firmu s tímhle IČO nevede. Ověř IČO u řemeslníka; je-li to nová živnost, navrhni údaje, jak je řekne, bez register_ico.'],
+    'nevede' => [fn () => Businesses::fake(), 'Registr firmu s tímhle IČO nevede. Ověř IČO u řemeslníka; je-li to nová živnost, navrhni jméno, sídlo a DIČ, jak je řekne, bez register_ico. Řekni mu na rovinu, že IČO se doplní, až ho registr povede, a do té doby faktura bez IČO neprojde.'],
     'zanikla' => [fn () => Businesses::fake()->add(new RegisteredBusiness(Businesses::prague()->ico, 'Jan Zkušební', null, false, null, null, null, '2024-06-30')),
         'Firma s tímhle IČO v registru zanikla, převzít ji nejde. Řekni to řemeslníkovi a zeptej se, jestli nemá jiné IČO.'],
     'neodpovídá' => [fn () => Businesses::fake()->unavailable(), 'Registr teď neodpovídá. Řekni to řemeslníkovi; jméno, sídlo a DIČ můžeš navrhnout, jak je řekne, bez register_ico, IČO až z registru později.'],

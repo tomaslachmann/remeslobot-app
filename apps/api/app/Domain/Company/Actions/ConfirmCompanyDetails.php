@@ -82,7 +82,7 @@ final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, Confir
             'dic' => $this->details->dic,
             'vat_payer' => $this->details->vatPayer,
             'legal_form' => $sameSubject ? $company->legal_form : $this->details->legalForm?->value,
-            'legal_form_name' => $sameSubject ? $company->legal_form_name : $this->details->legalFormName,
+            'legal_form_name' => $this->details->legalFormNameAfter($company),
             'economic_activities' => $sameSubject ? $company->economic_activities : $this->details->economicActivities,
             'address_street' => $address?->street,
             'address_building_number' => $address?->buildingNumber,

@@ -43,7 +43,8 @@ use App\Support\Text\Blank;
  * Registr se ptá dřív, než {@see CommandCards::raise()} otevře kontext firmy: na vnější službu se nečeká v transakci.
  *
  * Třída nástroje je zápis bez dopadu ven (`RaiseProposal`, jako `propose_billing_details`): zakládá jen kartu.
- * Na firmu čeká nejvýš jedna karta: nová čekající nahradí.
+ * Nová karta nahradí čekající kartu téhož příkazu: ruční ruční, z registru z registru. Ruční karta a karta z registru
+ * můžou čekat zároveň; souhlas s jednou posune verzi firmy a druhá pak skončí konfliktem verze.
  */
 final readonly class ProposeCompanyDetailsTool implements TurnTool
 {
@@ -53,7 +54,7 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
 
     private const string FAILED = 'Návrh nešel založit';
 
-    /** Nová karta nahradí čekající kartu údajů firmy. */
+    /** Nová karta nahradí čekající kartu téhož příkazu (ruční, nebo z registru); karty obou příkazů se nenahrazují. */
     private const array REPLACING = [];
 
     /** Části sídla; sídlo je jeden údaj, přijde celé, nebo vůbec (review #1496 B1). */
@@ -72,7 +73,7 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
      * Co dál, když firmu z registru převzít nejde (kód z {@see RegisterRejected}). TODO(#746): změna textu pro model bez evalu.
      */
     private const array REGISTER_HINTS = [
-        RegisterRejected::NOT_FOUND => 'Registr firmu s tímhle IČO nevede. Ověř IČO u řemeslníka; je-li to nová živnost, navrhni údaje, jak je řekne, bez register_ico.',
+        RegisterRejected::NOT_FOUND => 'Registr firmu s tímhle IČO nevede. Ověř IČO u řemeslníka; je-li to nová živnost, navrhni jméno, sídlo a DIČ, jak je řekne, bez register_ico. Řekni mu na rovinu, že IČO se doplní, až ho registr povede, a do té doby faktura bez IČO neprojde.',
         RegisterRejected::CEASED => 'Firma s tímhle IČO v registru zanikla, převzít ji nejde. Řekni to řemeslníkovi a zeptej se, jestli nemá jiné IČO.',
         RegisterRejected::UNAVAILABLE => 'Registr teď neodpovídá. Řekni to řemeslníkovi; jméno, sídlo a DIČ můžeš navrhnout, jak je řekne, bez register_ico, IČO až z registru později.',
     ];

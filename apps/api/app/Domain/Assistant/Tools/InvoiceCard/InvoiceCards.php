@@ -70,7 +70,8 @@ final readonly class InvoiceCards
         RequiredDetails::SUPPLIER_ADDRESS_MISSING => self::COMPANY_REMEDY,
         RequiredDetails::SUPPLIER_VAT_ID_MISSING => self::COMPANY_REMEDY,
         RequiredDetails::SUPPLIER_ICO_MISSING => 'IČO firmy doplníš z registru: sama nabídni, že firmu dohledáš, a zeptej se řemeslníka na IČO nebo jméno firmy. Najdi ji přes '
-            .SearchBusinessRegisterTool::NAME.' a navrhni přes '.ProposeCompanyDetailsTool::NAME.' s register_ico; kartu potvrdí podpisem.',
+            .SearchBusinessRegisterTool::NAME.' a navrhni přes '.ProposeCompanyDetailsTool::NAME.' s register_ico; kartu potvrdí podpisem. '
+            .'Když registr firmu nevede nebo neodpovídá, řekni řemeslníkovi, že fakturu vystavíš, až bude IČO v registru, a znovu to nezkoušej.',
         RequiredDetails::BUYER_NAME_MISSING => 'Jméno zákazníka ulož přes '.NamePersonTool::NAME.', až ho řemeslník řekne; fakturuje-li se na firmu, navrhni její údaje přes '.ProposeBillingDetailsTool::NAME.'.',
         RequiredDetails::BUYER_VAT_ID_MISSING => 'DIČ zákazníka navrhneš přes '.ProposeBillingDetailsTool::NAME.'.',
         PaymentTerms::BANK_ACCOUNT_REQUIRED => 'Bankovní účet firmy navrhneš přes '.ProposeBankAccountTool::NAME.', až ho řemeslník řekne. Fakturu teď umíš připravit jen s platbou převodem, jiný způsob platby nenabízej.',

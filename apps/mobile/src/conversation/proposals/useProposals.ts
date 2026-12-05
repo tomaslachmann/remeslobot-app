@@ -47,9 +47,9 @@ export type ProposalCards = {
  * ze serveru, odpověď na to, proč zmizel návrh, na který výpis neukazuje.
  */
 export function useProposals(userId: string, companyId: string, newestSeq: number | null, today: string | null, focused: boolean, supersededToday: () => Promise<readonly SupersededProposal[]>) {
-  const { api, newUuid, signer, sha256Hex } = useServices();
+  const { api, newUuid, signer, signingKey, sha256Hex } = useServices();
   const client = useQueryClient();
-  const source = useMemo(() => apiProposalSource(api, companyId, { signer, sha256Hex }), [api, companyId, signer, sha256Hex]);
+  const source = useMemo(() => apiProposalSource(api, companyId, { signer, signingKey, sha256Hex }), [api, companyId, signer, signingKey, sha256Hex]);
   const key = useMemo(() => proposalsKey(userId, companyId), [userId, companyId]);
   const open = useQuery({ queryKey: key, queryFn: source.open, refetchInterval: PROPOSALS_REFRESH_MS });
   const [states, setStates] = useState<ReadonlyMap<string, ProposalState>>(new Map());

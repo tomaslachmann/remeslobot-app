@@ -46,6 +46,7 @@ function phoneKey() {
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const reasons: string[] = [];
   const signer: DeviceSigner = {
+    supported: true,
     publicKey: async () => publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
     sign: async (message, reason) => {
       reasons.push(reason);
@@ -63,9 +64,17 @@ function phoneKey() {
 type Reply = { status: number; body?: unknown };
 const answered: Reply = { status: 200, body: { proposal_id: vector.proposal_id, status: 'answered' } };
 
-async function conversation(signer: DeviceSigner, write: () => Reply = () => answered) {
+const DEVICE = /^\/devices\//;
+const registered: Reply = { status: 200, body: { id: 'device-1' } };
+
+async function conversation(signer: DeviceSigner, write: () => Reply = () => answered, register: () => Reply = () => registered) {
   const opened = await open(
-    (request) => (request.method === 'POST' ? write() : { status: 200, body: request.path.endsWith('/entries') ? { entries: [] } : page([], { changes: null }) }),
+    (request) =>
+      request.method === 'POST'
+        ? write()
+        : request.method === 'PUT' && DEVICE.test(request.path)
+          ? register()
+          : { status: 200, body: request.path.endsWith('/entries') ? { entries: [] } : page([], { changes: null }) },
     () => ({ status: 200, body: { proposals: [signedProposal] } }),
   );
   opened.signing.current = signer;
@@ -126,8 +135,9 @@ it.each([
   ['cancelled', 'Podpis se nedokončil, nic neodešlo.'],
   ['unavailable', 'Telefon teď podepsat neumí. Podpis potřebuje nastavený kód telefonu.'],
   ['failed', 'Podpis v telefonu se nepovedl. Zkus to znovu.'],
+  ['missing', 'V telefonu chybí klíč pro podpis, nic neodešlo. Zkontroluj, že máš nastavený kód telefonu, a zkus to znovu.'],
 ] as const)('podpis v telefonu %s nic neodešle a karta řekne proč', async (code, message) => {
-  const { screen, server } = await conversation({ publicKey: async () => null, sign: async () => Promise.reject(new SigningFailure(code)) });
+  const { screen, server } = await conversation({ supported: true, publicKey: async () => null, sign: async () => Promise.reject(new SigningFailure(code)) });
 
   await press(screen, 'Schválit');
   await press(screen, 'Podepsat a schválit');
@@ -140,7 +150,7 @@ it.each([
 it.each([
   ['signature_required', 'Tohle se musí podepsat. Zkus to znovu.'],
   ['rejected_signature', 'Podpis z tohohle telefonu neprošel. Když se to opakuje, odhlas se a přihlas znovu.'],
-  ['payload_changed', 'Návrh se mezitím změnil. Podívej se na novou verzi a schval ji znovu.'],
+  ['payload_changed', 'Podpis se s návrhem nesešel, nic neodešlo. Dej mi vědět.'],
 ])('odmítnutí serveru %s má srozumitelný text a karta zůstane k opakování', async (code, message) => {
   const { screen } = await conversation(phoneKey().signer, () => ({ status: 422, body: { code, message: 'Chybí platný podpis zařízení.' } }));
 
@@ -164,4 +174,40 @@ it('nový podpis po odmítnutí jde se stejným klíčem idempotence (ADR 0038)'
   const keys = requests(server, 'POST', ANSWER).map(({ headers }) => headers.get('Idempotency-Key'));
   expect(keys).toHaveLength(2);
   expect(keys[1]).toBe(keys[0]);
+});
+
+it('před podpisem se klíč zaregistruje na serveru a odpověď jde až po registraci', async () => {
+  const phone = phoneKey();
+  const { screen, server } = await conversation(phone.signer);
+
+  await press(screen, 'Schválit');
+  await press(screen, 'Podepsat a schválit');
+
+  const order = server.requests.filter(({ method }) => method === 'PUT' || method === 'POST').map(({ method, path }) => `${method} ${path}`);
+  expect(order).toEqual(['PUT /devices/device-1', `POST ${ANSWER}`]);
+  expect((server.requests.find(({ method }) => method === 'PUT')?.body as { signing_public_key?: string }).signing_public_key).toBe(await phone.signer.publicKey());
+});
+
+it('neprošlá registrace klíče nic neodešle, řekne proč a další pokus ji zopakuje', async () => {
+  let failures = 1;
+  const { screen, server } = await conversation(phoneKey().signer, () => answered, () => (failures-- > 0 ? { status: 503 } : registered));
+
+  await press(screen, 'Schválit');
+  await press(screen, 'Podepsat a schválit');
+  expect(answers(server)).toEqual([]);
+  expect(textsOf(screen)).toContain('Klíč pro podpis se zatím nedostal na server, nic neodešlo. Zkontroluj připojení a zkus to znovu.');
+
+  await press(screen, 'Schválit');
+  await press(screen, 'Podepsat a schválit');
+  expect(answers(server)).toHaveLength(1);
+});
+
+it('telefon, který podepisovat neumí (Android do #1785), list neslibuje, nic neodešle a řekne pravdu', async () => {
+  const { screen, server } = await conversation({ supported: false, publicKey: async () => null, sign: async () => Promise.reject(new SigningFailure('unsupported')) });
+
+  await press(screen, 'Schválit');
+
+  expect(sheetOpen(screen)).toBe(false);
+  expect(answers(server)).toEqual([]);
+  expect(textsOf(screen)).toContain('Schválení s podpisem zatím umí jen iPhone, nic neodešlo.');
 });

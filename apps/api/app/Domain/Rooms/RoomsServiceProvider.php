@@ -39,6 +39,8 @@ use App\Domain\Rooms\Outbound\Events\ResendBlocked;
 use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
 use App\Domain\Rooms\Outbound\Limits\OutboundLimit;
 use App\Domain\Rooms\Outbound\Limits\OutboundLimits;
+use App\Domain\Rooms\Outbound\Links\MessageLink;
+use App\Domain\Rooms\Outbound\Links\MessageLinks;
 use App\Domain\Rooms\Outbound\Origins\Assistant\AssistantOrigin;
 use App\Domain\Rooms\Outbound\Origins\Handoff\HandoffOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
@@ -117,6 +119,9 @@ final class RoomsServiceProvider extends ServiceProvider
     /** Šablony zpráv zákazníkovi ({@see MessageTemplate}), v modulu, kterému patří. */
     public const string TEMPLATES = 'rooms.message_templates';
 
+    /** Odkazy v odchozích zprávách ({@see MessageLink}, #277), v modulu, kterému patří. */
+    public const string LINKS = 'rooms.message_links';
+
     /** Oblasti zpráv ({@see TemplateArea}): oblast šablony a oblast dohody „nikdy nezahajuj“ (#260). */
     public const string TEMPLATE_AREAS = 'rooms.template_areas';
 
@@ -144,6 +149,7 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->tag([CompanyWindow::class, WeekendWindow::class], self::WINDOWS);
         $this->app->bind(MessageWindows::class, fn (Application $app) => new MessageWindows($app->tagged(self::WINDOWS)));
         $this->app->bind(MessageTemplates::class, fn (Application $app) => new MessageTemplates($app->tagged(self::TEMPLATES)));
+        $this->app->bind(MessageLinks::class, fn (Application $app) => new MessageLinks($app->tagged(self::LINKS)));
         // Jeden seznam oblastí: oblasti šablon jsou zároveň oblastmi akcí (#1613).
         $this->app->tag([AppointmentsArea::class, MoneyArea::class, MessagesArea::class], [self::TEMPLATE_AREAS, ActionsServiceProvider::ACTION_AREAS]);
         $this->app->singleton(TemplateAreas::class, fn (Application $app) => new TemplateAreas($app->tagged(self::TEMPLATE_AREAS)));

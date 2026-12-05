@@ -4,6 +4,7 @@ namespace App\Domain\Rooms\Outbound\Templates;
 
 use App\Domain\Rooms\Outbound\AiDisclosure;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Registry\NamedRegistry;
 use LogicException;
@@ -39,11 +40,36 @@ final class MessageTemplates extends NamedRegistry
      * Šablona `$templateId` s tvrzeními jako obsah pro {@see CustomerOutbox::send()}. Tvrzení musí
      * být přesně ta, která šablona vyžaduje: nic navíc a nic nechybí.
      *
-     * @throws LogicException neregistrovaná šablona, nebo jiná tvrzení, než šablona vyžaduje
+     * @throws LogicException neregistrovaná šablona, šablona s odkazem ({@see renderLinked()}), nebo jiná tvrzení, než
+     *                        šablona vyžaduje
      */
     public function render(string $templateId, TemplateClaim ...$claims): RenderedTemplate
     {
+        return $this->rendered($templateId, null, array_values($claims));
+    }
+
+    /**
+     * Totéž pro šablonu s odkazem ({@see MessageTemplate::link()}, #277): odkaz `$link` musí být druhu, který šablona
+     * nese. Zpráva odkaz nese v řádku, uložený text jen zástupné místo.
+     *
+     * @throws LogicException šablona odkaz tohoto druhu nenese, nebo jiná tvrzení, než šablona vyžaduje
+     */
+    public function renderLinked(string $templateId, MessageLinkRef $link, TemplateClaim ...$claims): RenderedTemplate
+    {
+        return $this->rendered($templateId, $link, array_values($claims));
+    }
+
+    /**
+     * @param  list<TemplateClaim>  $claims
+     *
+     * @throws LogicException
+     */
+    private function rendered(string $templateId, ?MessageLinkRef $link, array $claims): RenderedTemplate
+    {
         $template = $this->get($templateId);
+        if ($template->link() !== $link?->kind) {
+            throw new LogicException(sprintf('Šablona zprávy %s nese odkaz [%s], dostala [%s].', $templateId, $template->link() ?? '', $link->kind ?? ''));
+        }
         $given = new TemplateClaims(...$claims);
         $required = $template->requires();
         sort($required);
@@ -52,6 +78,6 @@ final class MessageTemplates extends NamedRegistry
             throw new LogicException(sprintf('Šablona zprávy %s vyžaduje tvrzení [%s], dostala [%s].', $templateId, implode(', ', $required), implode(', ', $given->types())));
         }
 
-        return new RenderedTemplate($template, $given);
+        return new RenderedTemplate($template, $given, link: $link);
     }
 }

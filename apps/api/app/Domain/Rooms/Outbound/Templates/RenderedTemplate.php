@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound\Templates;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\OutboundContent;
 use Carbon\CarbonImmutable;
 use LogicException;
@@ -16,8 +17,11 @@ use LogicException;
  */
 final readonly class RenderedTemplate implements OutboundContent
 {
-    /** @param  bool  $answering  šablona jde jako reakce tahu; `false` = zprávu zahajuje parťák sám ({@see initiated()}) */
-    public function __construct(private MessageTemplate $template, private TemplateClaims $claims, private bool $answering = true) {}
+    /**
+     * @param  bool  $answering  šablona jde jako reakce tahu; `false` = zprávu zahajuje parťák sám ({@see initiated()})
+     * @param  MessageLinkRef|null  $link  odkaz šablony ({@see MessageTemplate::link()}); text nese jen jeho zástupné místo
+     */
+    public function __construct(private MessageTemplate $template, private TemplateClaims $claims, private bool $answering = true, private ?MessageLinkRef $link = null) {}
 
     /**
      * Totéž jako zpráva, kterou parťák zahajuje sám (myšlení, #227): do místnosti, kde mluví jen řemeslník, neodejde
@@ -31,7 +35,7 @@ final readonly class RenderedTemplate implements OutboundContent
      */
     public function initiated(): self
     {
-        return new self($this->template, $this->claims, false);
+        return new self($this->template, $this->claims, false, $this->link);
     }
 
     /**
@@ -76,11 +80,11 @@ final readonly class RenderedTemplate implements OutboundContent
         return $this->template->validUntil($this->claims);
     }
 
-    /** Šablona a tvrzení, která chce mít v řádku zprávy ({@see MessageTemplate::recorded()}). */
+    /** Šablona, tvrzení, která chce mít v řádku zprávy ({@see MessageTemplate::recorded()}), a odkaz šablony. */
     public function references(): array
     {
         $recorded = $this->template->recorded($this->claims);
 
-        return ['template' => $this->template->name()] + ($recorded === [] ? [] : ['claims' => $recorded]);
+        return ['template' => $this->template->name()] + ($recorded === [] ? [] : ['claims' => $recorded]) + ($this->link === null ? [] : ['link' => $this->link]);
     }
 }

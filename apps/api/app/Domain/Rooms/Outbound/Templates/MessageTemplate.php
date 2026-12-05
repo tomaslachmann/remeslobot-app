@@ -4,6 +4,8 @@ namespace App\Domain\Rooms\Outbound\Templates;
 
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Links\MessageLink;
+use App\Domain\Rooms\Outbound\Links\MessageLinks;
 use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
@@ -31,6 +33,15 @@ abstract readonly class MessageTemplate implements Named
     public function requires(): array
     {
         return [];
+    }
+
+    /**
+     * Druh odkazu, který šablona nese ({@see MessageLink}, #277), nebo `null`, když žádný. Šablona s odkazem píše do textu
+     * jen zástupné místo modulu odkazu; adresu dosadí až odeslání ({@see MessageLinks::expand()}), uložený text ji nenese.
+     */
+    public function link(): ?string
+    {
+        return null;
     }
 
     /** Text zprávy bez oznámení AI a bez pozdravu: obojí přidá až převzetí k odeslání (ADR 0033, #720). */

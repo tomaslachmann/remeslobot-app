@@ -4,6 +4,7 @@ namespace App\Domain\Rooms\Outbound\Dispatch;
 
 use App\Domain\Rooms\Channels\OutgoingMessage;
 use App\Domain\Rooms\Channels\Recipient;
+use App\Domain\Rooms\Outbound\Links\MessageLinks;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
@@ -26,7 +27,8 @@ final class Addressee
             $message->id,
             $message->room_id,
             $recipient->personId,
-            $message->body,
+            // Adresu odkazu dostane jen kanál; uložený text nese zástupné místo (#277).
+            CompanyContext::run($message->company_id, fn (): string => app(MessageLinks::class)->expand($message)),
             self::reference($message->id, $message->attempt),
             $recipient->senderIdentifierId,
         );

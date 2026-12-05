@@ -8,6 +8,7 @@ use App\Domain\CustomerPortal\Appointments\Steps\Move\MoveStep;
 use App\Domain\CustomerPortal\Appointments\Steps\Pick\PickStep;
 use App\Domain\CustomerPortal\Events\PortalLinkIssued;
 use App\Domain\CustomerPortal\Events\PortalLinkRevoked;
+use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\CustomerPortal\Openings\Documents\DocumentOpened;
 use App\Domain\CustomerPortal\Openings\Documents\DocumentOpening;
 use App\Domain\CustomerPortal\Openings\PortalOpenings;
@@ -17,11 +18,12 @@ use App\Domain\CustomerPortal\Quotes\Steps\Ask\AskStep;
 use App\Domain\CustomerPortal\Steps\PortalSteps;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
+use App\Domain\Rooms\RoomsServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
 /**
  * Modul portálu (CONTEXT: Portál): odkazy do portálu, jejich události, krok sloučení lidí, kroky
- * ze stránky portálu a druhy předmětů, jejichž otevření se zapisuje („otevřel“, #278).
+ * ze stránky portálu, druhy předmětů, jejichž otevření se zapisuje („otevřel“, #278), a odkaz do portálu ve zprávě (#277).
  */
 final class CustomerPortalServiceProvider extends ServiceProvider
 {
@@ -38,6 +40,7 @@ final class CustomerPortalServiceProvider extends ServiceProvider
         $this->app->tag([DocumentOpening::class], self::OPENINGS);
         PortalOpenings::bind($this->app, self::OPENINGS);
         $this->app->tag([PortalLinksMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
+        $this->app->tag([PortalMessageLink::class], RoomsServiceProvider::LINKS);
         $this->app->tag([PortalLinkIssued::class, PortalLinkRevoked::class, DocumentOpened::class], EventsServiceProvider::TYPES);
     }
 }

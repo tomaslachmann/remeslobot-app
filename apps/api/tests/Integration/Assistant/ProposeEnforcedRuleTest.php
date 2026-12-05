@@ -54,6 +54,7 @@ use Tests\Support\Rules;
  * | parametr jiného druhu (`morning` u `never_initiate`), parametry u volné věty | nepoužijí se, karta vznikne |
  * | platí zákaz peněz; zrušení zákazu peněz (i s `none`) | výpis s ID a pokyn nahradit |
  * | stejná dohoda už platí (zákaz peněz, čas porad); zrušení zákazu, který pro rozsah neplatí (žádný, jen jiné oblasti, jen na konkrétnějším rozsahu) | karta nevznikne, Bára dostane, že se nic nemění a karty zůstávají |
+ * | stejná dohoda platí jen na firmě (parametry i volná věta), návrh pro člověka | karta |
  * | stejná dohoda s `supersedes`, nebo která ukončí odporující | karta, nebo výpis k nahrazení; ne „nic se nemění“ |
  * | zákaz čeká na kartě z téhož tahu, výjimka pro člověka | karta i pro výjimku |
  * | platí zákaz peněz; nový zákaz termínů nebo zákaz bez oblasti | karta, platí vedle sebe |
@@ -208,6 +209,19 @@ it('návrh, který by nic nezměnil, kartu nezaloží a Bára dostane, že se ni
     'zrušení peněz, platí jen zákaz termínů' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'appointments']), ['kind' => 'never_initiate', 'params' => ['forbids' => false, 'topic' => 'money']], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
     // Zákaz na člověku je konkrétnější a pro něj rozhodne dál (review #1783 S2).
     'zrušení na firmě, zákaz jen u člověka' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'person', People::create($company, 'Jan Novák', '+420777888999'), Rules::COMPOSED, ['forbids' => true]), ['kind' => 'never_initiate', 'params' => ['forbids' => false]], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
+]);
+
+it('stejná dohoda platí jen na firmě, návrh pro člověka: karta vznikne, ne „nic se nemění“', function (string $kind, array $params, string $sentence) {
+    $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
+    Rules::agree($this->scene->company, $kind, 'company', null, $params === [] ? $sentence : Rules::COMPOSED, $params);
+
+    $outcome = ($this->defer)(['kind' => $kind, 'sentence' => $sentence, 'scope' => 'person', 'scope_id' => $novak, ...($params === [] ? [] : ['params' => $params])]);
+
+    expect($outcome)->toBeInstanceOf(Deferral::class)
+        ->and($outcome->summary)->toEndWith('Platí pro: Jan Novák, +420 777 888 999.');
+})->with([
+    'stejné parametry' => ['never_initiate', ['forbids' => true, 'topic' => 'money'], 'O penězích nepiš.'],
+    'druh bez parametrů, stejná věta' => ['free', [], 'Nabídky urguj po pěti dnech.'],
 ]);
 
 it('stejná dohoda, která nahrazuje nebo ukončí odporující, něco mění: „nic se nemění“ nedostane (review #1783 S1)', function (bool $supersedes) {

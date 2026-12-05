@@ -40,6 +40,10 @@ function approvedActionClasses(): array
         'App\Domain\Appointments\Actions\CancelAppointment' => $untilGranted,
         // Zákazník v rozhovoru zruší svůj domluvený termín (#1605, zakladatel 25. 11. 2026: „Vyřídí sama (Doporučeno)“; třídu rizika zvolila implementace jako u WithdrawHeldTime).
         'App\Domain\Appointments\Actions\CancelForCustomer' => ['request_until_granted'],
+        // Řemeslník ruší termín a zákazník dostane zprávu kartou (#1602, zakladatel 25. 11. 2026: „Karta bez Face ID (Doporučeno)“): jako zrušení a uvolnění.
+        'App\Domain\Appointments\Actions\CancelForTradesman' => $untilGranted,
+        // Termín zapsaný omylem, o kterém zákazník neví, zruší Bára na výslovný pokyn bez karty (#1602, zakladatel 25. 11. 2026: „Sama na výslovný pokyn (Doporučeno)“).
+        'App\Domain\Appointments\Actions\CancelMistakenAppointment' => $people,
         'App\Domain\Appointments\Actions\ConfirmAppointment' => $untilGranted,
         'App\Domain\Appointments\Actions\DeclineAppointment' => $untilGranted,
         'App\Domain\Appointments\Actions\ExtendAppointmentHold' => $untilGranted,

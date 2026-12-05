@@ -1,0 +1,79 @@
+<?php
+
+namespace App\Domain\Proposals\Commands\EndedTimeMessage;
+
+use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\PayloadFields;
+use App\Domain\Actions\Rejection;
+use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\AppointmentCustomer;
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\CancelForTradesman\CancelForTradesmanCommand;
+use App\Domain\Proposals\Commands\TradesmanMessage\TradesmanMessageStep;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Rooms\RoomCustomer;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+
+/**
+ * Zpráva zákazníkovi o zrušeném termínu (#1602): druhý krok řetězu karty `cancel_appointment`, po zrušení
+ * ({@see CancelForTradesmanCommand}). Odešle ji společný základ kroku zprávy řemeslníka ({@see TradesmanMessageStep}).
+ *
+ * Text s časem termínu složil kód při vzniku karty a řemeslník ho schválil; čas skončeného termínu se už nemění. Že
+ * termín zrušil právě řemeslník, zaručuje řetěz: krok běží jen po úspěšném zrušení v kroku před ním, a když termín
+ * mezitím skončil jinak (zrušil ho zákazník), zrušení selže a řetěz skončí dřív. Kontrola tady je jen pojistka, že
+ * termín opravdu neplatí (zrušený nebo uvolněný); stranu zrušení nečte.
+ */
+final readonly class EndedTimeMessageCommand extends TradesmanMessageStep
+{
+    public const string NAME = 'ended_time_message';
+
+    /** Termín pořád platí: zpráva o zrušení neodejde (pojistka kroku, když řetěz zrušení přeskočí). */
+    public const string STILL_STANDS = 'Termín pořád platí, zpráva o zrušení by neříkala pravdu.';
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    /**
+     * Vstup kroku: jediné místo, kde se skládá.
+     *
+     * @return array{appointment_id: string, text: string}
+     */
+    public static function input(string $appointmentId, string $text): array
+    {
+        return ['appointment_id' => $appointmentId, 'text' => $text];
+    }
+
+    protected function fields(): array
+    {
+        return ['appointment_id'];
+    }
+
+    /** @throws Rejection */
+    protected function validateFields(array $input, SubjectRef $subject): void
+    {
+        $appointmentId = (string) PayloadFields::id($input, 'appointment_id', self::CODE);
+        if ($subject->type !== RoomSubject::NAME) {
+            throw new Rejection('invalid_subject', 'Zpráva o zrušeném termínu patří do místnosti zákazníka.');
+        }
+        try {
+            $sameCustomer = AppointmentCustomer::ofAppointment($appointmentId) === RoomCustomer::of($subject->id);
+        } catch (ModelNotFoundException) {
+            $sameCustomer = false;
+        }
+        if (! $sameCustomer) {
+            throw new Rejection(self::CODE, 'Termín nepatří zákazníkovi místnosti.');
+        }
+    }
+
+    protected function refusal(ApprovedCommand $command): ?string
+    {
+        $appointment = AggregateLookup::find(Appointment::class, is_string($id = $command->input['appointment_id'] ?? null) ? $id : '');
+
+        return in_array($appointment->state, [AppointmentState::Cancelled, AppointmentState::Released], true)
+            ? null : self::STILL_STANDS;
+    }
+}

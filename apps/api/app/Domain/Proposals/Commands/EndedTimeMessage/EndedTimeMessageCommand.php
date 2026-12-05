@@ -29,6 +29,9 @@ final readonly class EndedTimeMessageCommand extends TradesmanMessageStep
 {
     public const string NAME = 'ended_time_message';
 
+    /** Termín pořád platí: zpráva o zrušení neodejde (pojistka kroku, když řetěz zrušení přeskočí). */
+    public const string STILL_STANDS = 'Termín pořád platí, zpráva o zrušení by neříkala pravdu.';
+
     public function name(): string
     {
         return self::NAME;
@@ -71,6 +74,6 @@ final readonly class EndedTimeMessageCommand extends TradesmanMessageStep
         $appointment = AggregateLookup::find(Appointment::class, is_string($id = $command->input['appointment_id'] ?? null) ? $id : '');
 
         return in_array($appointment->state, [AppointmentState::Cancelled, AppointmentState::Released], true)
-            ? null : 'Termín pořád platí, zpráva o zrušení by neříkala pravdu.';
+            ? null : self::STILL_STANDS;
     }
 }

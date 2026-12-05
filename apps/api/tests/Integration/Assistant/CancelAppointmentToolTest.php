@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Outcome;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Actions\RecordAgreedAppointment;
 use App\Domain\Appointments\Appointment;
@@ -12,8 +13,11 @@ use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointme
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\EndedTimeMessage\EndedTimeMessageCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
@@ -395,6 +399,21 @@ it('zákazník zruší mezi kartou a schválením: karta skončí selháním a z
 
     expect($card->outcome)->toBe(SettlementOutcome::Failed)
         ->and(cancelState($this, $this->agreedId))->toBe([AppointmentState::Cancelled, EndReason::Cancelled])
+        ->and(cancelOutbound($this))->toHaveCount($before);
+});
+
+it('krok zprávy o zrušení zpracovaný nad platným termínem bez kroku zrušení: odmítnut, zpráva neodejde', function () {
+    cancelTurn($this, $this->agreedId);
+    $card = cancelCards($this)[0];
+    $before = count(cancelOutbound($this));
+    $approved = new ApprovedCommand($this->scene->company->id, $this->scene->workerId, $card->id, $card->payload_hash, new SubjectRef($card->subject_type, $card->subject_id), $card->payload['command']['input']['steps'][1]['input'], ['decision' => 'approve'], "proposal:{$card->id}:command:1");
+    $step = app(EndedTimeMessageCommand::class);
+
+    $result = CompanyContext::run($this->scene->company->id, fn () => $step->execute($step->actor($approved), $approved));
+
+    expect($result->outcome)->toBe(Outcome::Rejected)
+        ->and($result->reason)->toBe(EndedTimeMessageCommand::STILL_STANDS)
+        ->and(cancelState($this, $this->agreedId))->toBe([AppointmentState::Agreed, null])
         ->and(cancelOutbound($this))->toHaveCount($before);
 });
 

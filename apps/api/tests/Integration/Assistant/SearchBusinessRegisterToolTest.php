@@ -53,7 +53,7 @@ it('podle IČO (i s mezerami) vrátí název, sídlo, DIČ a plátcovství se zd
         ->and($result['body']['businesses'])->toBe([[
             'ico' => Businesses::PRAGUE, 'name' => 'Jan Zkušební', 'dic' => 'CZ7801011234', 'vat_payer' => true,
             'address' => ['street' => 'Zkušební', 'building_number' => '1522/53a', 'city' => 'Praha 6', 'postal_code' => '16200', 'country' => 'CZ'],
-            'legal_form' => 'Fyzická osoba podnikající dle živnostenského zákona',
+            'legal_form' => 'Fyzická osoba podnikající dle živnostenského zákona', 'registry_entry' => null,
         ]])
         ->and($result['body'])->not->toHaveKey('total')
         ->and($result['body']['hint'])->toContain('propose_billing_details');

@@ -41,9 +41,13 @@ const TOOL_ARGUMENTS = [
     'ask_tradesman' => ['options', 'question', 'replaces', 'topic_kind', 'waiting_for'],
     // Zákazníka a místnost dává tah; začátek jen vybere domluvený termín zákazníka místnosti, `job_id` jeho zakázku (#1605).
     'cancel_agreed_time' => ['job_id', 'starts_at'],
+    // Jen režim řemeslníka (#1602): termín ověří kód ve firmě tahu, zákazníka i místnost karty určí termín, ne model.
+    'cancel_appointment' => ['appointment_id', 'claims', 'said', 'text'],
     'cancel_calendar_entry' => ['entry_id'],
     // Jen režim řemeslníka (#1544): náklad ověří kód ve firmě tahu (RLS), místnost ani zákazníka neurčuje.
     'cancel_cost' => ['cost_id', 'restore'],
+    // Jen režim řemeslníka (#1602): omyl bez zprávy; termín ověří kód ve firmě tahu, místnost ani zákazníka neurčuje model.
+    'cancel_mistaken_appointment' => ['appointment_id', 'said'],
     // Jen režim řemeslníka (#504): náklad a zakázku ověří kód ve firmě tahu (RLS), místnost ani zákazníka neurčují.
     'clarify_cost' => ['cost_id', 'currency', 'job_id', 'overhead', 'purchased_on', 'supplier', 'total'],
     // Jen režim řemeslníka (#616): na kterou věc odpovídá, určuje řemeslník svými slovy (`said`); nástroj
@@ -99,7 +103,7 @@ const TOOL_ARGUMENTS = [
     // Jen Hlídač (#352): termíny srážky jsou ID agregátů ve firmě tahu, žádné ID místnosti; karta jde na subjekt tahu.
     'propose_collision_resolution' => ['appointment_id', 'other_appointment_id', 'other_time', 'other_time.ends_at', 'other_time.starts_at', 'reason'],
     // Jen režim řemeslníka (#1474): údaje vlastní firmy, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
-    'propose_company_details' => ['address', 'address.building_number', 'address.city', 'address.country', 'address.postal_code', 'address.street', 'dic', 'name', 'registry_entry'],
+    'propose_company_details' => ['address', 'address.building_number', 'address.city', 'address.country', 'address.postal_code', 'address.street', 'dic', 'name', 'register_ico', 'registry_entry', 'vat_payer'],
     // Jen režim řemeslníka (#54): zakázku ověří kód ve firmě tahu, fakturu hledá jen mezi doklady té zakázky,
     // osoba je její zákazník; karta jde do rozhovoru tahu a vystaví až řemeslník po schválení s podpisem.
     'propose_credit_note' => ['corrections', 'corrections.amount', 'corrections.line', 'corrections.quantity', 'document_number', 'job_id', 'reason'],

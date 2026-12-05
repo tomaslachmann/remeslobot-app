@@ -48,7 +48,9 @@ final class CustomerPortalServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // Ve výrobě vlastní klíč odkazů ve zprávách, ne vazba na APP_KEY (dodatek ADR 0047): chyba hned při startu.
-        if ($this->app->isProduction()) {
+        // Jen nastavená aplikace (s APP_KEY): `composer install` při sestavení obrazu nebo v CI běží ještě bez `.env`,
+        // a tedy jako `production`.
+        if ($this->app->isProduction() && is_string(config('app.key')) && config('app.key') !== '') {
             DerivedLinkTokens::assertConfigured();
         }
     }

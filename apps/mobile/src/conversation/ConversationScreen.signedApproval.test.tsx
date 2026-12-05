@@ -188,18 +188,32 @@ it('před podpisem se klíč zaregistruje na serveru a odpověď jde až po regi
   expect((server.requests.find(({ method }) => method === 'PUT')?.body as { signing_public_key?: string }).signing_public_key).toBe(await phone.signer.publicKey());
 });
 
-it('neprošlá registrace klíče nic neodešle, řekne proč a další pokus ji zopakuje', async () => {
+it('neprošlá registrace klíče nic neodešle, na obličej se neptá, řekne proč a další pokus ji zopakuje', async () => {
   let failures = 1;
-  const { screen, server } = await conversation(phoneKey().signer, () => answered, () => (failures-- > 0 ? { status: 503 } : registered));
+  const phone = phoneKey();
+  const { screen, server } = await conversation(phone.signer, () => answered, () => (failures-- > 0 ? { status: 503 } : registered));
 
   await press(screen, 'Schválit');
   await press(screen, 'Podepsat a schválit');
   expect(answers(server)).toEqual([]);
+  expect(phone.reasons).toEqual([]);
   expect(textsOf(screen)).toContain('Klíč pro podpis se zatím nedostal na server, nic neodešlo. Zkontroluj připojení a zkus to znovu.');
 
   await press(screen, 'Schválit');
   await press(screen, 'Podepsat a schválit');
   expect(answers(server)).toHaveLength(1);
+});
+
+it('jiný klíč na serveru (signing_key_exists) nic neodešle, na obličej se neptá a radí odhlásit a přihlásit', async () => {
+  const phone = phoneKey();
+  const { screen, server } = await conversation(phone.signer, () => answered, () => ({ status: 422, body: { code: 'signing_key_exists', message: 'Zařízení už klíč má.' } }));
+
+  await press(screen, 'Schválit');
+  await press(screen, 'Podepsat a schválit');
+
+  expect(answers(server)).toEqual([]);
+  expect(phone.reasons).toEqual([]);
+  expect(textsOf(screen)).toContain('Server má pro tenhle telefon jiný klíč pro podpis, nic neodešlo. Odhlas se a přihlas znovu.');
 });
 
 it('telefon, který podepisovat neumí (Android do #1785), list neslibuje, nic neodešle a řekne pravdu', async () => {

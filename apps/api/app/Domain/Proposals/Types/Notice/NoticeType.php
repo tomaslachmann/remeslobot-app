@@ -52,7 +52,10 @@ final readonly class NoticeType implements CarriesEnquiryType
         }
     }
 
-    /** Oznámení s `job_id` je kartou poptávky té zakázky; ostatní oznámení poptávku nenesou, ani s termínem (#1198). */
+    /**
+     * Oznámení s `job_id` je kartou poptávky té zakázky; ostatní oznámení poptávku nenesou, ani s termínem (#1198).
+     * Zakázku nese i oznámení o termínu, který Bára rovnou domluvila (#1794): řemeslník dostane zakázku, adresu a kontakt.
+     */
     public function enquiryJob(Proposal $proposal): ?string
     {
         $jobId = $proposal->payload[self::JOB] ?? null;

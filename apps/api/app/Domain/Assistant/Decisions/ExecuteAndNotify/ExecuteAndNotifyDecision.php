@@ -21,7 +21,8 @@ use LogicException;
  * Pevné hranice, podpis a idempotence dál hlídá `Actions::run` uvnitř nástroje; zprávu zakládá
  * {@see TurnNotice} s klíčem odvozeným z klíče volání. Výsledek, který chce oznámení až po předání režimem
  * ({@see ToolOutcome::$noticeAfterHandOver}), dostane zprávu přiloženou ({@see PendingNotice}) a založí ji
- * jádro tahu, jen když předání neskončilo chybou (#227).
+ * jádro tahu, jen když předání neskončilo chybou (#227). Zprávu z výsledku nástroje, která nese zakázku
+ * ({@see ToolOutcome::$noticeJobId}), založí jako kartu poptávky té zakázky (#1794).
  */
 final readonly class ExecuteAndNotifyDecision implements GateDecision
 {
@@ -53,7 +54,7 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
             : throw new LogicException("Nástroj {$call->name} nemá shrnutí pro zprávu řemeslníkovi."));
         $subject = $deferral instanceof Deferral ? $deferral->subject : null;
         $pending = $outcome->noticeAfterHandOver ? new PendingNotice($text, $subject) : null;
-        $proposalId = $pending === null ? $this->notice->tell($call, $run, $text, PendingNotice::WHAT, $subject) : null;
+        $proposalId = $pending === null ? $this->notice->tell($call, $run, $text, PendingNotice::WHAT, $subject, jobId: $outcome->notice === null ? null : $outcome->noticeJobId) : null;
 
         // Co volání podává (blok, odpověď po kontrole, šablona), předá dál režim: zpráva řemeslníkovi to nenahrazuje.
         // Pojmenované argumenty: věta do rozhovoru (#1171) ani záznamy, kterých se výsledek týká, se nesmí ztratit (review #1270 L1).

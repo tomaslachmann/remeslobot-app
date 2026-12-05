@@ -246,7 +246,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
     {
         $kept = HoldTexts::collidesWith($hold);
         $collision = $kept === null ? null : CollisionResolutionContent::NAME;
-        [$slots, $notice, $timezone, $picked] = CompanyContext::run($run->turn->companyId, function () use ($hold, $kept, $request, $enquiryJobId, $run): array {
+        [$slots, $notice, $timezone, $picked, $jobId] = CompanyContext::run($run->turn->companyId, function () use ($hold, $kept, $request, $enquiryJobId, $run): array {
             $timezone = Company::current()->timezone;
             $appointment = Appointment::query()->whereKey($hold->data['appointment_id'] ?? null)->firstOrFail();
 
@@ -255,6 +255,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
                 HoldTexts::notice($hold, $request->parts[0]->start, $timezone, $enquiryJobId, app(AssistantPersonas::class)->of($run->turn->companyId)),
                 $timezone,
                 self::pickedJob($request, $appointment->job_id, $enquiryJobId),
+                $appointment->job_id,
             ];
         });
         $text = HoldTexts::held($hold, $enquiryJobId, $slots, $timezone, $picked);
@@ -263,7 +264,9 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
             // Karta termínu (rovnou domluvený termín, návrh řešení srážky) je jediná karta k rozhodnutí o termínu (#1181).
             $this->moot->withdrawOfTurn($run->turn, DecisionTopic::WORK_DATE, $run->idempotencyKey);
 
-            return new ToolOutcome($text, false, $hold->invocationId, notice: $notice, pendingQuestion: $collision, reachedTradesman: $awaiting ? self::REACHED : null);
+            // Rovnou domluvený termín: oznámení nese zakázku, je kartou poptávky se zakázkou, adresou a kontaktem (#1794);
+            // karta poptávky na konci tahu u zakázky s termínem, který drží čas, nevzniká (`TurnEnquiryCards`).
+            return new ToolOutcome($text, false, $hold->invocationId, notice: $notice, pendingQuestion: $collision, reachedTradesman: $awaiting ? self::REACHED : null, noticeJobId: $awaiting ? null : $jobId);
         }
         $content = ['kind' => RequestContent::NAME, 'appointment_id' => $hold->data['appointment_id'], 'version' => $hold->data['version']];
         $asked = $this->question->ask($call, $run, $content, $text, TurnKey::question($run->idempotencyKey));

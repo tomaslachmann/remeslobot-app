@@ -270,6 +270,25 @@ it('rovnou domluvený termín, který zákazník zrušil, vrátí poptávku s da
         ->and(enquiryCards($scene)[0]->status)->toBe(ProposalStatus::Pending);
 });
 
+// Review #1797 L1: staré oznámení k zrušenému termínu kartu nestáhne, když další termín domluví řemeslník sám.
+it('termín, který po zrušeném domluví řemeslník, kartu poptávky nechá', function () {
+    $scene = HoldTurns::withoutOpenJob($this->scene);
+    GrantedAreas::install(true, onlyFor: $scene->customerId);
+    enquiryCardHeld($scene, null, null);
+    [$enquiry] = HoldTurns::enquiries($scene);
+    [$appointment] = HoldTurns::appointments($scene);
+    $job = enquiryCardJobScene($scene, $enquiry->id);
+    Appointments::ok($job->cancel($scene->customer(), $appointment->id));
+    HoldTurns::consumers();
+    enquiryCardReply($scene, 'Ten termín nakonec ne, ozvu se.');
+
+    $job->agreed(Appointments::slot('2026-11-12 09:00'));
+    enquiryCardReply($scene, 'Tak ve čtvrtek.');
+
+    expect(enquiryCards($scene))->toHaveCount(1)
+        ->and(enquiryCards($scene)[0]->status)->toBe(ProposalStatus::Pending);
+});
+
 /** Termín `$id` zanikne: vyprší lhůta podržení, zákazník ho zruší, nebo ho řemeslník odmítne (review #1254 L8). */
 dataset('enquiry card ended holds', [
     'podržení vypršelo' => [function (Appointments $scene, string $id) {

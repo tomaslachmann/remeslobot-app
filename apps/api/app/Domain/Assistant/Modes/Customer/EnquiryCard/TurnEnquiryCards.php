@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Modes\Customer\EnquiryCard;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Proposer;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CustomerJobs;
@@ -36,8 +37,9 @@ use App\Support\Tenancy\CompanyContext;
  * Provedení (#1198) rozhoduje podle stavu termínů zakázky, ne podle textu (ADR 0041):
  * - termín čekající na řemeslníka čekající kartu poptávky stáhne, řemeslník má k poptávce jen kartu termínu;
  * - termín, který Bára rovnou domluvila, má kartou poptávky oznámení z podržení se zakázkou (#1794); čekající kartu
- *   poptávky stáhne stejně jako termín čekající na řemeslníka (zakázka má termín, který drží čas, a oznámení se
- *   zakázkou mimo karty poptávky). Oznámení z podržení samo kartou poptávky není: nestahuje se ani nepočítá do pořadí;
+ *   poptávky stáhne stejně jako termín čekající na řemeslníka (domluvený termín, jehož čas navrhl parťák,
+ *   {@see Proposer::Assistant}). Termín domluvený řemeslníkem kartu nechá. Oznámení z podržení samo kartou poptávky
+ *   není: nestahuje se ani nepočítá do pořadí;
  * - zakázka s termínem, který drží čas ({@see AppointmentState::occupiesTime()}), novou kartu nedostane, o termínu
  *   řemeslník rozhoduje nebo rozhodl;
  * - když termín zanikne (vyprší, zákazník ho zruší, řemeslník ho odmítne nebo uvolní, prohraje srážku), další tah
@@ -104,8 +106,8 @@ final readonly class TurnEnquiryCards
     }
 
     /**
-     * Co udělat: čekající karty, jejichž zakázka má termín čekající na řemeslníka nebo rovnou domluvený termín
-     * s oznámením se zakázkou, a poptávky bez živé karty
+     * Co udělat: čekající karty, jejichž zakázka má termín čekající na řemeslníka nebo termín, který parťák rovnou
+     * domluvil, a poptávky bez živé karty
      * (čekající nebo vyřízené) a bez termínu, který drží čas, s pořadím nové karty. Zakázka, jejíž termín tenhle tah
      * stáhl za zákazníka (`$withdrawn`), novou kartu v tomtéž tahu nedostane: řemeslník má jen jednu větu (#1210).
      *
@@ -118,11 +120,16 @@ final readonly class TurnEnquiryCards
         if ($jobs === []) {
             return [[], []];
         }
-        [$cards, $told] = $this->cards($jobs);
+        $cards = $this->cards($jobs);
         /** @var array<string, list<AppointmentState>> $states stavy termínů podle zakázky */
         $states = [];
-        foreach (Appointment::query()->whereIn('job_id', array_map(fn (Job $job) => $job->id, $jobs))->get(['job_id', 'state']) as $appointment) {
+        /** @var array<string, true> $agreedByAssistant zakázky s termínem, který parťák rovnou domluvil */
+        $agreedByAssistant = [];
+        foreach (Appointment::query()->whereIn('job_id', array_map(fn (Job $job) => $job->id, $jobs))->get(['job_id', 'state', 'proposed_by']) as $appointment) {
             $states[$appointment->job_id][] = $appointment->state;
+            if ($appointment->state === AppointmentState::Agreed && $appointment->proposed_by === Proposer::Assistant) {
+                $agreedByAssistant[$appointment->job_id] = true;
+            }
         }
         $replaced = [];
         $missing = [];
@@ -130,7 +137,7 @@ final readonly class TurnEnquiryCards
             $own = $cards[$job->id] ?? [];
             $jobStates = $states[$job->id] ?? [];
             $holdsTime = array_filter($jobStates, fn (AppointmentState $state) => $state->occupiesTime()) !== [];
-            if (in_array(AppointmentState::AwaitingTradesman, $jobStates, true) || ($holdsTime && isset($told[strtolower($job->id)]))) {
+            if (in_array(AppointmentState::AwaitingTradesman, $jobStates, true) || isset($agreedByAssistant[$job->id])) {
                 $replaced = [...$replaced, ...array_filter($own, fn (Proposal $card) => $card->status === ProposalStatus::Pending)];
             }
             $live = array_filter($own, fn (Proposal $card) => $card->status !== ProposalStatus::Withdrawn);
@@ -158,29 +165,23 @@ final readonly class TurnEnquiryCards
     }
 
     /**
-     * Karty poptávky zakázek v jakémkoli stavu, podle ID zakázky a od nejstarší (klíč `enquiry-card:`), a zakázky, které
-     * nese jiné oznámení (z podržení rovnou domluveného termínu, #1794).
+     * Karty poptávky zakázek v jakémkoli stavu, podle ID zakázky a od nejstarší; jen s klíčem `enquiry-card:`, oznámení
+     * z podržení se zakázkou (#1794) kartou poptávky není.
      *
      * @param  list<Job>  $jobs
-     * @return array{array<string, list<Proposal>>, array<string, true>}
+     * @return array<string, list<Proposal>>
      */
     private function cards(array $jobs): array
     {
         $cards = [];
-        $told = [];
         $query = Proposal::query()->where('type', NoticeType::NAME)->whereIn('payload->'.NoticeType::JOB, array_map(fn (Job $job) => $job->id, $jobs));
         foreach ($query->orderBy('created_at')->orderBy('id')->get() as $card) {
             $jobId = $card->payload[NoticeType::JOB] ?? null;
-            if (! is_string($jobId)) {
-                continue;
-            }
-            if (str_starts_with($card->idempotency_key, self::KEY)) {
+            if (is_string($jobId) && str_starts_with($card->idempotency_key, self::KEY)) {
                 $cards[strtolower($jobId)][] = $card;
-            } else {
-                $told[strtolower($jobId)] = true;
             }
         }
 
-        return [$cards, $told];
+        return $cards;
     }
 }

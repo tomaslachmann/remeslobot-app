@@ -120,14 +120,33 @@ function cancelOutsideApp(mixed $test, string $local): string
 function cancelRemindedOutsideApp(mixed $test): string
 {
     $id = cancelOutsideApp($test, '2026-11-11 12:00');
-    People::run($test->scene->company, new InsertRow('room_messages', [
-        'id' => (string) Str::uuid7(), 'company_id' => $test->scene->company->id, 'room_id' => HoldTurns::room($test->scene),
-        'direction' => 'outbound', 'author_kind' => 'assistant', 'channel' => 'sms', 'body' => 'Připomínám zítřejší termín.',
-        'status' => 'queued', 'initiated_by' => 'reply', 'idempotency_key' => AppointmentMessageKey::of('turn:call', $id),
-        'dispatch_after' => now()->addHour(), 'local_date' => '2026-11-09', 'send_window' => 'company',
-    ]));
+    cancelToldMessage($test, 'Připomínám zítřejší termín.', ['idempotency_key' => AppointmentMessageKey::of('turn:call', $id)]);
 
     return $id;
+}
+
+/** Termín zapsaný mimo aplikaci; na „kdy přijedete?“ mu Bára odpověděla časem s tvrzením termínu. */
+function cancelToldInReply(mixed $test): string
+{
+    $id = cancelOutsideApp($test, '2026-11-11 12:00');
+    cancelToldMessage($test, 'Přijedu ve středu ve 12.', ['claims' => json_encode([['kind' => 'appointment', 'appointment_id' => $id]], JSON_THROW_ON_ERROR)]);
+
+    return $id;
+}
+
+/**
+ * Odchozí zpráva zákazníkovi v místnosti scény, která čeká na odeslání.
+ *
+ * @param  array<string, mixed>  $columns  klíč nebo tvrzení zprávy
+ */
+function cancelToldMessage(mixed $test, string $body, array $columns): void
+{
+    People::run($test->scene->company, new InsertRow('room_messages', [
+        'id' => (string) Str::uuid7(), 'company_id' => $test->scene->company->id, 'room_id' => HoldTurns::room($test->scene),
+        'direction' => 'outbound', 'author_kind' => 'assistant', 'channel' => 'sms', 'body' => $body,
+        'status' => 'queued', 'initiated_by' => 'reply', 'dispatch_after' => now()->addHour(), 'local_date' => '2026-11-09', 'send_window' => 'company',
+        ...$columns,
+    ]));
 }
 
 /** Nabídka řemeslníka, kterou pak zapsal jako domluvenou mimo aplikaci (cesta `offered()`). */
@@ -292,6 +311,8 @@ it('zapsaný mimo aplikaci, ale zákazník k němu z aplikace něco dostal nebo 
 })->with([
     // Připomínka den předem (`TomorrowConfirmOffer`) nese ID termínu v klíči; stav zprávy nerozhoduje.
     'připomínka den předem' => 'cancelRemindedOutsideApp',
+    // Řemeslník zapsal termín po telefonu, zákazník se zeptal „kdy přijedete?“ a Bára odpověděla časem (tvrzení `appointment`).
+    'Bářina odpověď s časem' => 'cancelToldInReply',
     // Nabídka (třeba z `offer_appointment`), kterou řemeslník pak zapsal jako domluvenou (`RecordAgreedAppointment::offered()`).
     'nabídka zapsaná jako domluvená' => 'cancelOfferRecordedAgreed',
 ]);

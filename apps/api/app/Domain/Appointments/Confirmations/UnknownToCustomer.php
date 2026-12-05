@@ -7,11 +7,9 @@ use App\Domain\Appointments\Actions\RecordAgreedAppointment;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Events\AppointmentAgreed;
 use App\Domain\Appointments\Events\AppointmentRequested;
-use App\Domain\Appointments\Templates\AppointmentMessageKey;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventLog;
 use App\Domain\Jobs\JobCustomer;
-use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\ReachableRoom;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
@@ -24,8 +22,8 @@ use Illuminate\Support\Str;
  *
  * - (a) zákazník o termínu z aplikace nic nemá: domluvený termín zapsaný mimo aplikaci ({@see AgreedOutsideApp}) jedním
  *   zápisem (nový čas, ne dřívější nabídka zapsaná jako domluvená cestou `offered()` v {@see RecordAgreedAppointment};
- *   pozná se podle toho, že termín vznikl týmž příkazem jako domluva), a k termínu neodešla ani se nechystá žádná zpráva
- *   s jeho ID v klíči (připomínka den předem `TomorrowConfirmOffer`, potvrzení, „pořád čeká“; {@see AppointmentMessageKey});
+ *   pozná se podle toho, že termín vznikl týmž příkazem jako domluva), a žádná zpráva, která zákazníkovi zůstala, mu
+ *   termín neřekla ({@see ToldCustomer}: Bářina odpověď s tvrzením termínu, připomínka den předem, potvrzení…);
  * - (b) zákazníkovi teď není kudy napsat ({@see ReachableRoom}): zprávu o zrušení stejně dostat nemůže, ať o termínu ví,
  *   nebo ne. Řemeslník mu pak dá vědět sám (text pro model to říká).
  */
@@ -52,19 +50,11 @@ final readonly class UnknownToCustomer
         return $requested !== null && $agreed !== null && $requested->causationId === $agreed->causationId;
     }
 
-    /** Je v místnosti zákazníka (i spojené) odchozí zpráva v jakémkoli stavu, jejíž klíč nese ID termínu? */
+    /** Řekla zákazníkovi termín zpráva v jeho místnosti (i spojené), která mu zůstala ({@see RoomMessage::kept()})? */
     private function messaged(string $customerId, string $appointmentId): bool
     {
         $room = RoomCustomer::roomIdOfPerson($customerId);
-        if ($room === null) {
-            return false;
-        }
-        $id = Str::lower($appointmentId);
-        $keys = RoomMessage::query()->whereIn('room_id', RoomRedirect::merged($room))->where('direction', MessageDirection::Outbound)
-            ->where('idempotency_key', 'like', '%'.$id.'%')->pluck('idempotency_key');
 
-        return $keys->contains(fn (?string $key): bool => in_array($id, array_map(fn (?string $found) => Str::lower((string) $found), [
-            AppointmentMessageKey::appointmentOf((string) $key), AppointmentMessageKey::awaitingOf((string) $key)[0] ?? null, AppointmentMessageKey::releasedOf((string) $key),
-        ]), true));
+        return $room !== null && ToldCustomer::in(RoomMessage::kept()->whereIn('room_id', RoomRedirect::merged($room)), $appointmentId);
     }
 }

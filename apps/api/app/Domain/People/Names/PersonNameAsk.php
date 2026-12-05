@@ -16,7 +16,7 @@ use Illuminate\Contracts\Container\Container;
 /**
  * Otázka na model: jak se o člověku se jménem `$displayName` mluví (ADR 0041). Jde jen přes port,
  * jméno je v první zprávě jako data a odpověď je JSON podle schématu. Který model odpovídá, je
- * v konfiguraci (`ai.model`), Haiku-třída nastavení jako režim řemeslník. Volá se za firmu
+ * v konfiguraci (`ai.model`, Haiku), na rozdíl od tahu řemeslníka a zákazníka, který jede na Sonnetu (`ai.modes`). Volá se za firmu
  * z `CompanyContext::actingFor()`, záznam volání a útrata jsou její.
  */
 final readonly class PersonNameAsk

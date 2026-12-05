@@ -98,12 +98,13 @@ it('když se změní model, eval sada běží proti novému', function () {
 });
 
 it('odmítne model pro nepodporovaný režim pozdějšího případu ještě před prvním voláním sady', function () {
-    // Kontrolu režimu dělá model režimu přes ovladač (ne port z kontejneru): Sonnet zákaznický případ pustí, `off` řemeslníka ne.
+    // Kontrolu režimu dělá model režimu přes ovladač (ne port z kontejneru): přepsání `--thinking=off` platí pro tah: zákaznický případ má vlastní `minimal`, který Sonnet umí, `off` řemeslníka ne.
     Http::fake();
     config(['ai.driver' => 'anthropic', 'ai.anthropic.api_key' => 'test-key']);
 
     $this->artisan('evals:run', [
         '--model' => 'claude-sonnet-5-5',
+        '--thinking' => 'off',
         '--case' => ['customer-introduction-as-ai', 'tradesman-visits'],
     ])
         ->expectsOutputToContain('Eval sada odmítnuta před prvním voláním modelu')

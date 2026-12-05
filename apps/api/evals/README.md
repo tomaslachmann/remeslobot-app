@@ -29,6 +29,8 @@ Jen nad vlastní databází `ai.evals.database` (`EVALS_DATABASE`, výchozí `re
 
   Ověření jedné změny nemusí platit celou sadu: do vstupu `cases` patří ID případů (`id` v `cases/*.yaml`) oddělená čárkou. Ve webu GitHubu je to pole v dialogu Run workflow, z příkazové řádky:
 
+  Případy `tradesman` a `customer` bez `--model` (a bez vstupu `model` v CI) běží od 5. 12. 2026 na Sonnetu 5.5 s přemýšlením (`ai.modes`), zhruba desetkrát dráž než dřív na Haiku, takže vyčerpají `max_cost` dřív; strop podle toho nastav.
+
   ```bash
   gh workflow run evals.yml -f cases=customer-job-status,customer-appointment-for-job -f repeat=3 -f max_cost=0.50
   ```

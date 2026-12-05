@@ -31,7 +31,7 @@ use App\Support\Tenancy\CompanyContext;
  * jedna cesta. Model pošle zakázku (nebo zákazníka) a položky jako strukturovaná data; kód zakázku ověří
  * ({@see InvoiceJob}; stav ani předchozí faktury nerozhodují), převede položky ({@see SaidInvoiceLines}), založí koncept faktury (`CreateDocumentDraft`), nebo
  * použije čekající koncept zakázky, zapíše do něj úplný seznam položek (`ReviseInvoiceDraft`, částky jen
- * `DocumentTotals`) a založí kartu „Vystavit a poslat“ ({@see InvoiceCards}). Bára řekne částku z výsledku a u další
+ * `DocumentTotals`) a založí kartu k vystavení ({@see InvoiceCards}). Bára řekne částku z výsledku a u další
  * faktury na zakázku i jednou větou, co už je vyfakturováno ({@see JobInvoiced}). Nic se
  * nevystaví ani neodejde: vystaví až řemeslník souhlasem s podpisem na kartě.
  *
@@ -51,9 +51,10 @@ final readonly class ProposeInvoiceTool implements TurnTool
 
     /**
      * TODO(#746): změna textu pro model bez evalu. TODO(#1659): s fakturou na kontakt větu o zákazníkovi bez zakázky změnit.
+     * TODO(#277): s odesláním faktury zákazníkovi větu o posílání změnit (s `InvoiceCards::AMOUNT`).
      * TODO(#47): s nástrojem na cenovou nabídku větu o nabídce nahradit odkazem na něj.
      */
-    private const string DESCRIPTION = 'Založí z toho, co řemeslník řekl, koncept faktury zakázky, a když fakturu jde vystavit, i kartu „Vystavit a poslat“, kterou řemeslník schválí. '
+    private const string DESCRIPTION = 'Založí z toho, co řemeslník řekl, koncept faktury zakázky, a když fakturu jde vystavit, i kartu k vystavení, kterou řemeslník schválí. '
         .'Faktura není cenová nabídka: nabídku zatím připravit neumíš. Když chce nabídku, řekni mu to na rovinu a jen se zeptej, jestli chce místo ní fakturu; tenhle nástroj volej, až řekne, že ano. '
         .'Zakázka může mít víc faktur a stav zakázky nerozhoduje: fakturovat jde i hotovou, starou nebo zrušenou zakázku. '
         .'Pošli job_id zakázky; když ho nemáš, pošli jméno zákazníka v name (nebo jeho person_id) a nástroj vezme jeho jedinou zakázku, jinak ti řekne, na co se zeptat. '
@@ -62,7 +63,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
         .'U položky z ceníku pošli price_list_item_id z výsledku hledání; jednotku a cenu jen tehdy, když je řemeslník řekl. '
         .'U ostatních položek pošli jednotku a cenu za jednotku, jak je řekl; cenu za celou práci pošli s jednotkou lump_sum a množstvím 1. '
         .'Sazbu DPH pošli, jen když ji řekl. Nic nedopočítávej a nedomýšlej; když cenu nebo jednotku neřekl, zeptej se ho. '
-        .'Částku faktury ti vrátí nástroj; řekni ji tak, jak je. Faktura se nevystaví ani zákazníkovi neodejde, dokud ji řemeslník na kartě neschválí. '
+        .'Částku faktury ti vrátí nástroj; řekni ji tak, jak je. Faktura se nevystaví, dokud ji řemeslník na kartě neschválí; poslat ji zákazníkovi zatím neumíš. '
         .'Když vystavení něco brání (účet, údaje firmy nebo zákazníka, sazba), uloží se jen koncept a karta nevznikne: výsledek ti řekne, co chybí a čím to doplnit. '
         .'Až to řemeslník doplní, zavolej propose_invoice znovu se stejnými položkami a karta vznikne nad týmž konceptem.';
 

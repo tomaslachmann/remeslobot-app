@@ -13,6 +13,8 @@ use App\Domain\Assistant\Tools\ProposeBillingDetails\ProposeBillingDetailsTool;
 use App\Domain\Assistant\Tools\ProposeCompanyDetails\ProposeCompanyDetailsTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Documents\Issuance\DocumentContent;
+use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Snapshot\RequiredDetails;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Documents\Totals\TaxNote;
@@ -24,7 +26,7 @@ use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Sdílené založení karty „Vystavit a poslat“ z konceptu faktury (#1160) pro nástroje, které koncept zakládají nebo
+ * Sdílené založení karty k vystavení (`issue_invoice`) z konceptu faktury (#1160) pro nástroje, které koncept zakládají nebo
  * upravují: faktura z věty (#1506), úprava větou (#1509). Kartu {@see IssueInvoiceCommand} založí nad aktuální verzí
  * konceptu s výchozími platebními podmínkami a kanálem zákazníka ({@see InvoiceCardInput}); čeká-li na týž koncept
  * karta, nová ji nahradí (`REPLACING document_id`, {@see CommandCards}) a starý souhlas propadne. Modelu řekne částku
@@ -63,15 +65,15 @@ final readonly class InvoiceCards
      * TODO(#746): změna textu pro model bez evalu. TODO(#1513): s volbou způsobu platby nabídnout i hotovost.
      * TODO(#1497): s IČO v údajích firmy říct, kudy ho doplnit.
      */
-    private const array REMEDIES = [
-        'supplier_name_missing' => self::COMPANY_REMEDY,
-        'supplier_address_missing' => self::COMPANY_REMEDY,
-        'supplier_vat_id_missing' => self::COMPANY_REMEDY,
-        'supplier_ico_missing' => 'IČO firmy teď doplnit nejde, z rozhovoru ani v aplikaci: řekni to řemeslníkovi na rovinu a nic neslibuj.',
-        'buyer_name_missing' => 'Jméno zákazníka ulož přes '.NamePersonTool::NAME.', až ho řemeslník řekne; fakturuje-li se na firmu, navrhni její údaje přes '.ProposeBillingDetailsTool::NAME.'.',
-        'buyer_vat_id_missing' => 'DIČ zákazníka navrhneš přes '.ProposeBillingDetailsTool::NAME.'.',
-        'bank_account_required' => 'Bankovní účet firmy navrhneš přes '.ProposeBankAccountTool::NAME.', až ho řemeslník řekne. Fakturu teď umíš připravit jen s platbou převodem, jiný způsob platby nenabízej.',
-        'document_incomplete' => 'Sazbu DPH u položky s odhadem pošli ve vat_code, až ji řemeslník řekne.',
+    public const array REMEDIES = [
+        RequiredDetails::SUPPLIER_NAME_MISSING => self::COMPANY_REMEDY,
+        RequiredDetails::SUPPLIER_ADDRESS_MISSING => self::COMPANY_REMEDY,
+        RequiredDetails::SUPPLIER_VAT_ID_MISSING => self::COMPANY_REMEDY,
+        RequiredDetails::SUPPLIER_ICO_MISSING => 'IČO firmy teď doplnit nejde, z rozhovoru ani v aplikaci: řekni to řemeslníkovi na rovinu a nic neslibuj.',
+        RequiredDetails::BUYER_NAME_MISSING => 'Jméno zákazníka ulož přes '.NamePersonTool::NAME.', až ho řemeslník řekne; fakturuje-li se na firmu, navrhni její údaje přes '.ProposeBillingDetailsTool::NAME.'.',
+        RequiredDetails::BUYER_VAT_ID_MISSING => 'DIČ zákazníka navrhneš přes '.ProposeBillingDetailsTool::NAME.'.',
+        PaymentTerms::BANK_ACCOUNT_REQUIRED => 'Bankovní účet firmy navrhneš přes '.ProposeBankAccountTool::NAME.', až ho řemeslník řekne. Fakturu teď umíš připravit jen s platbou převodem, jiný způsob platby nenabízej.',
+        DocumentContent::INCOMPLETE => 'Sazbu DPH u položky s odhadem pošli ve vat_code, až ji řemeslník řekne.',
     ];
 
     /**
@@ -79,8 +81,8 @@ final readonly class InvoiceCards
      * „…nebo vystav doklad v hotovosti“ převzala jako nabídku). Důvod na kartě a při přímém vystavení se nemění.
      * TODO(#746): změna textu pro model bez evalu. TODO(#1513): s volbou způsobu platby vrátit důvod vystavení.
      */
-    private const array MODEL_REASONS = [
-        'bank_account_required' => 'Firma nemá bankovní účet a fakturu s platbou převodem bez něj vystavit nejde.',
+    public const array MODEL_REASONS = [
+        PaymentTerms::BANK_ACCOUNT_REQUIRED => 'Firma nemá bankovní účet a fakturu s platbou převodem bez něj vystavit nejde.',
     ];
 
     /** TODO(#746): změna textu pro model bez evalu. */

@@ -18,6 +18,7 @@ use App\Domain\Assistant\Tools\ProposeInvoice\ReplacedLines;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
@@ -47,7 +48,7 @@ use Tests\Support\Proposals;
 
 /*
  * Faktura z věty řemeslníka (#1506) přes šev tahu s fake modelem: Bára zavolá `propose_invoice` se zakázkou nebo
- * zákazníkem a položkami; kód založí nebo použije koncept faktury, zapíše položky a založí kartu „Vystavit a poslat“
+ * zákazníkem a položkami; kód založí nebo použije koncept faktury, zapíše položky a založí kartu k vystavení
  * (#1160). Že model z věty pozná zakázku, položky a jednotky, měří eval. Firma je neplátce s účtem a údaji pro doklady,
  * zákazník Jan Novák má jednu otevřenou zakázku (Koupelna Nováková); ceník má potvrzenou pokládku vinylu za 350 Kč/m².
  * Stav zakázky ani předchozí faktury výběr neomezují (zakladatel 27. 11. 2026, UC-11 až UC-15 story #51). Dokud fakturu
@@ -69,6 +70,7 @@ use Tests\Support\Proposals;
  * | plátce: řečená sazba u položky ceníku / neplátce: sazba od modelu | řečená přebije ceník / kód ji zahodí |
  * | faktura zakázky zrušená dobropisem | věta o vyfakturovaném má čistý součet po dobropisech a počet vystavených faktur |
  * | plátce, volná položka bez sazby | řádek s odhadem sazby, koncept bez karty; Bára dostane důvod a že sazbu pošle ve vat_code |
+ * | přepsaný koncept, který vystavit nejde | Bára dostane důvod, čím ho doplnit, i zmizelé položky |
  * | firma bez účtu, pak účet doplněn a táž věta znovu | 1. koncept bez karty, Bára dostane důvod a čím ho doplnit; 2. karta nad týmž konceptem, verze se neposune; 3. beze změny nic nového |
  * | firma bez sídla a IČO, zákazník bez jména (živé zkoušení 4. 12. 2026) | koncept ano, karta ne; Bára dostane všechny chybějící údaje a čím je doplnit; po doplnění karta nad týmž konceptem |
  * | volná položka bez jednotky / bez ceny, neznámá položka ceníku, jiná jednotka ceníku, nulové množství | nic se nezaloží, Bára dostane důvod s číslem položky |
@@ -343,6 +345,15 @@ it('přepsaný koncept: Bára dostane položky, které z něj zmizely', function
 
     expect($result)->toBe([($this->pending)(1200000, CommandCards::REPLACED.' ').sprintf(ReplacedLines::SAID, 'Pokládka vinylu, 20 m² × 350 Kč'), false])
         ->and(array_column(($this->drafts)(), 'lines'))->toBe([[['said', false]]]);
+});
+
+it('přepsaný koncept, který vystavit nejde: Bára dostane důvod i položky, které zmizely', function () {
+    ($this->call)([]);
+
+    [[$result, $error]] = ($this->call)(['lines' => [$this->lines[1]]]);
+
+    expect([$result, $error])->toBe([sprintf(InvoiceCards::NOT_ISSUABLE, '12 000 Kč', InvoiceCards::MODEL_REASONS[PaymentTerms::BANK_ACCOUNT_REQUIRED].' '.InvoiceCards::REMEDIES[PaymentTerms::BANK_ACCOUNT_REQUIRED]).sprintf(ReplacedLines::SAID, 'Pokládka vinylu, 20 m² × 350 Kč'), false])
+        ->and(($this->cards)())->toBe([]);
 });
 
 it('zmizení volné položky i jedné ze dvou položek stejného názvu se hlásí', function (array $before, array $after, string $said) {

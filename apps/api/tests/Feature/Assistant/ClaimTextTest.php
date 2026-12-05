@@ -74,24 +74,34 @@ function claimTextAppointment(): string
     return SpokenTime::on(CarbonImmutable::parse('2026-12-11 09:00', 'Europe/Prague'), Timezone::fromName('Europe/Prague'));
 }
 
-it('den, datum nebo hodina z fráze času znovu v textu se odmítnou a model dostane frázi', function (string $text, Closure $phrase) {
+function claimTextFridayAtTen(): string
+{
+    return SpokenTime::on(CarbonImmutable::parse('2026-12-11 10:00', 'Europe/Prague'), Timezone::fromName('Europe/Prague'));
+}
+
+it('den v týdnu nebo den s měsícem z fráze času znovu v textu se odmítnou a model dostane frázi', function (string $text, Closure $phrase) {
     $violation = (new ClaimText($text, [$phrase()]))->violation();
 
     expect($violation)->toContain('Den, datum ani hodinu do textu nepiš', '{claim:1}', '„'.$phrase().'“');
 })->with([
     'volné okno: den v týdnu podruhé' => ['Pondělí dopoledne bohužel volné není. V úterý by to šlo {claim:1}.', fn () => claimTextFreeWindow()],
-    'volné okno: hodina podruhé' => ['Šlo by to {claim:1}, tedy třeba v 10:00.', fn () => claimTextFreeWindow()],
+    'volné okno: týž den v jiné větě' => ['V úterý v 9 už nic není, šlo by to {claim:1}.', fn () => claimTextFreeWindow()],
     'termín: den s měsícem podruhé' => ['Zaměření je 11. prosince {claim:1}.', fn () => claimTextAppointment()],
     'termín: den v týdnu podruhé' => ['V pátek je zaměření domluvené {claim:1}.', fn () => claimTextAppointment()],
+    'termín: den v týdnu až za místem' => ['Zaměření je {claim:1}, v pátek se ozvu.', fn () => claimTextAppointment()],
 ]);
 
-it('jiný den, jiná hodina nebo jiné datum mimo místo projdou, stejně jako dvě tvrzení času a fráze bez času', function (string $text, array $phrases) {
+it('jiný den, samotná hodina nebo jiné datum mimo místo projdou, stejně jako dvě tvrzení času a fráze bez času', function (string $text, array $phrases) {
     expect((new ClaimText($text, $phrases))->violation())->toBeNull();
 })->with([
-    'jiný den v týdnu' => ['Pondělí dopoledne bohužel volné není. Šlo by to {claim:1}.', [claimTextFreeWindow()]],
-    'týž den, jiný čas v jiném úseku věty' => ['V úterý v 9 už nic není, šlo by to {claim:1}.', [claimTextFreeWindow()]],
+    'jiný den v týdnu' => ['Pondělí dopoledne už je plné. {claim:1}', [claimTextFreeWindow()]],
+    'jiný den, stejná hodina' => ['Ve čtvrtek v 10:00 ne, šlo by to {claim:1}.', [claimTextFridayAtTen()]],
+    'jiný den, stejná hodina, čárka' => ['Ve čtvrtek v 10:00 už je obsazeno, šlo by to {claim:1}.', [claimTextFridayAtTen()]],
+    'samotná hodina podruhé' => ['Šlo by to {claim:1}, tedy třeba v 10:00.', [claimTextFreeWindow()]],
     'jiný den téhož měsíce' => ['Pondělí 7. prosince nejde, šlo by to {claim:1}.', [claimTextFreeWindow()]],
-    'hodina, která obsahuje hodinu z fráze' => ['Do 18:00 dám vědět, zatím {claim:1}.', [claimTextFreeWindow()]],
+    'den, který obsahuje den z fráze' => ['Do 18. prosince dám vědět, zatím {claim:1}.', [claimTextFreeWindow()]],
+    'jiný tvar dne' => ['Platí to do pátku, zaměření je {claim:1}.', [claimTextAppointment()]],
+    'cizí předložka před místem kód neřeší' => ['Zaměření je domluvené na {claim:1}.', [claimTextAppointment()]],
     'dvě tvrzení času' => ['Zaměření je {claim:2}, další volno {claim:1}.', [claimTextFreeWindow(), claimTextAppointment()]],
     'částka' => ['Stojí to {claim:1}, platí to do pátku.', ['od 350 Kč']],
 ]);

@@ -23,6 +23,9 @@ use LogicException;
  */
 final readonly class DocumentContent
 {
+    /** Kód odmítnutí konceptu, který vystavit nejde: bez položek, nebo s odhadnutou sazbou DPH. */
+    public const string INCOMPLETE = 'document_incomplete';
+
     /** Nejdelší důvod opravy; stejnou mez hlídá CHECK `documents_correction_reason_check`. */
     public const int REASON_LIMIT = 1000;
 
@@ -61,10 +64,10 @@ final readonly class DocumentContent
         $lines = DraftLines::of($draft);
         $estimated = array_keys(array_filter($lines, fn (DraftLine $line) => $line->vatEstimated));
         if ($lines === []) {
-            throw new Rejection('document_incomplete', 'Doklad potřebuje položky.');
+            throw new Rejection(self::INCOMPLETE, 'Doklad potřebuje položky.');
         }
         if ($estimated !== []) {
-            throw new Rejection('document_incomplete', 'Doklad nejde vystavit, dokud u každého řádku není jasná sazba DPH.', ['unknown_lines' => array_map(fn (int $index) => $index + 1, $estimated)]);
+            throw new Rejection(self::INCOMPLETE, 'Doklad nejde vystavit, dokud u každého řádku není jasná sazba DPH.', ['unknown_lines' => array_map(fn (int $index) => $index + 1, $estimated)]);
         }
 
         return self::ofPriced(self::priced($lines, $taxableDate, $payment->method), $taxableDate, $payment);

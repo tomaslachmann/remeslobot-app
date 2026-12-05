@@ -23,6 +23,9 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  */
 final readonly class PaymentTerms
 {
+    /** Kód odmítnutí bezhotovostní platby bez účtu firmy. */
+    public const string BANK_ACCOUNT_REQUIRED = 'bank_account_required';
+
     /** Výchozí lhůta splatnosti ve dnech (zakladatel 22. 11. 2026). */
     public const int DEFAULT_DUE_DAYS = 14;
 
@@ -42,7 +45,7 @@ final readonly class PaymentTerms
             throw new Rejection('invalid_due_term', 'Lhůta splatnosti musí být 0 až 365 dní.', ['due_days' => $dueDays]);
         }
         if ($method === PaymentMethod::Cashless && $bankAccount === null) {
-            throw new Rejection('bank_account_required', 'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti.');
+            throw new Rejection(self::BANK_ACCOUNT_REQUIRED, 'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti.');
         }
     }
 

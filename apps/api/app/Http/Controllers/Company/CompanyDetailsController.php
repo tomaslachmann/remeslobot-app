@@ -88,7 +88,7 @@ final class CompanyDetailsController extends Controller
     /** Akce otevře vlastní transakci; firmu pro odpověď načte `run()` (vnoření téže firmy jde). */
     private function confirm(Request $request, Actions $actions, string $company, CompanyDetails $details, int $version, string $key): CompanyDetailsResource|JsonResponse
     {
-        $action = new ConfirmCompanyDetails($details, $version);
+        $action = ConfirmCompanyDetails::fromApi($details, $version);
         $result = $actions->run(self::actor($request, $company), $action, $key);
 
         return $result->ok() ? self::current($company) : ActionFailure::from($action, $result);

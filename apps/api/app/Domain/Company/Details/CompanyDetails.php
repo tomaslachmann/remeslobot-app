@@ -8,6 +8,7 @@ use App\Domain\BusinessRegister\EconomicActivity;
 use App\Domain\BusinessRegister\Ico;
 use App\Domain\BusinessRegister\LegalForm;
 use App\Domain\BusinessRegister\RegisteredBusiness;
+use App\Domain\Company\Company;
 use App\Support\Text\Blank;
 
 /**
@@ -62,6 +63,15 @@ final readonly class CompanyDetails
         if ($this->vatPayer && $this->dic === null) {
             throw new Rejection('vat_id_required', 'Plátce DPH potřebuje DIČ. Údaje jde zadat ručně.');
         }
+    }
+
+    /**
+     * Mění tyto údaje IČO (i nic → IČO) nebo plátcovství DPH firmy? Taková změna chce podpis zařízení (#1498, zakladatel
+     * 25. 11. 2026: „Podpis jen DPH a IČO (Doporučeno)“); jméno, sídlo, DIČ ani údaj o zápisu ne.
+     */
+    public function changesIdentityOf(Company $company): bool
+    {
+        return $this->ico?->value !== $company->ico || $this->vatPayer !== $company->vat_payer;
     }
 
     /** Subjekt z registru, jak ho řemeslník vybral. */

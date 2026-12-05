@@ -76,6 +76,9 @@ function approvedActionClasses(): array
         'App\Domain\Company\Actions\AddBankAccount' => $bankAccounts,
         'App\Domain\Company\Actions\AddMember' => $always,
         'App\Domain\Company\Actions\ConfirmCompanyDetails' => $settings,
+        // Údaje firmy se změnou IČO nebo plátcovství DPH (#1498), zakladatel 25. 11. 2026: „Podpis jen DPH a IČO
+        // (Doporučeno)“. Nastavení jako `ConfirmCompanyDetails`; podpis zařízení povolení oblasti nenahradí.
+        'App\Domain\Company\Actions\ConfirmSignedCompanyDetails' => $settings,
         'App\Domain\Company\Actions\CreateCompany' => $always,
         'App\Domain\Company\Actions\RenameCompany' => $settings,
         'App\Domain\Company\Actions\SetDefaultBankAccount' => $bankAccounts,

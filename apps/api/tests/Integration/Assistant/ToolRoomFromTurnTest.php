@@ -99,7 +99,7 @@ const TOOL_ARGUMENTS = [
     // Jen Hlídač (#352): termíny srážky jsou ID agregátů ve firmě tahu, žádné ID místnosti; karta jde na subjekt tahu.
     'propose_collision_resolution' => ['appointment_id', 'other_appointment_id', 'other_time', 'other_time.ends_at', 'other_time.starts_at', 'reason'],
     // Jen režim řemeslníka (#1474): údaje vlastní firmy, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
-    'propose_company_details' => ['address', 'address.building_number', 'address.city', 'address.country', 'address.postal_code', 'address.street', 'dic', 'name', 'registry_entry'],
+    'propose_company_details' => ['address', 'address.building_number', 'address.city', 'address.country', 'address.postal_code', 'address.street', 'dic', 'name', 'registry_entry', 'vat_payer'],
     // Jen režim řemeslníka (#54): zakázku ověří kód ve firmě tahu, fakturu hledá jen mezi doklady té zakázky,
     // osoba je její zákazník; karta jde do rozhovoru tahu a vystaví až řemeslník po schválení s podpisem.
     'propose_credit_note' => ['corrections', 'corrections.amount', 'corrections.line', 'corrections.quantity', 'document_number', 'job_id', 'reason'],

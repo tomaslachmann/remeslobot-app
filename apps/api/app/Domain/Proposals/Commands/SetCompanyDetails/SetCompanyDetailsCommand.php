@@ -11,6 +11,7 @@ use App\Domain\Actions\Result;
 use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\BusinessRegister\Ico;
 use App\Domain\Company\Actions\ConfirmCompanyDetails;
+use App\Domain\Company\Actions\ConfirmSignedCompanyDetails;
 use App\Domain\Company\Company;
 use App\Domain\Company\Details\CompanyDetails;
 use App\Domain\People\Billing\BillingDetails;
@@ -18,6 +19,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\DetailsCard\DetailsCard;
 use App\Domain\Proposals\Commands\LabelsKind;
+use App\Domain\Proposals\Commands\SignsByContent;
 use App\Domain\Proposals\Subjects\SubjectRef;
 
 /**
@@ -28,13 +30,14 @@ use App\Domain\Proposals\Subjects\SubjectRef;
  *
  * Vstup jsou údaje v jednom tvaru a verze firmy, kterou Bára viděla: údaje se nahrazují celé, takže novější zápis
  * (karta údajů v aplikaci, jiný telefon) zastaralý návrh nepřepíše, skončí konfliktem. Karta u každého měněného
- * údaje ukáže staré → nové (i smazání), co se nemění, na ní není (review #1496 S1). IČO ani plátcovství DPH karta
- * zatím nemění (`validate()`).
+ * údaje ukáže staré → nové (i smazání), co se nemění, na ní není (review #1496 S1).
  *
- * Podpis zařízení příkaz nechce: jméno, sídlo, DIČ a údaj o zápisu stačí potvrdit (zakladatel 25. 11.: podpis jen
- * u změny plátcovství DPH a IČO, a ty karta zatím nemění).
+ * Podpis zařízení podle obsahu (#1498, zakladatel 25. 11. 2026: „Podpis jen DPH a IČO (Doporučeno)“): karta, která
+ * mění IČO (i nic → IČO) nebo plátcovství DPH, chce podpis a po souhlasu zapíše {@see ConfirmSignedCompanyDetails};
+ * jméno, sídlo, DIČ (i u plátce DPH) a údaj o zápisu stačí potvrdit. Verze ve vstupu váže rozhodnutí na stav firmy,
+ * ze kterého vzniklo: pozdější změna firmy skončí konfliktem.
  */
-final readonly class SetCompanyDetailsCommand implements ComposesText, LabelsKind
+final readonly class SetCompanyDetailsCommand implements ComposesText, LabelsKind, SignsByContent
 {
     public const string NAME = 'set_company_details';
 
@@ -99,19 +102,24 @@ final readonly class SetCompanyDetailsCommand implements ComposesText, LabelsKin
         if (self::changes($company, $details) === []) {
             throw new Rejection('unchanged', 'Údaje firmy už jsou zapsané přesně takhle, není co měnit.');
         }
-        // TODO(#1497): jinou firmu (jiné IČO) navrhne Bára z registru, údaje se ruční cestou nesmíchají se starými.
-        if ($details->ico?->value !== $company->ico) {
-            throw new Rejection('ico_change', 'IČO se kartou údajů nemění: jinou firmu půjde převzít z registru, zatím ji řemeslník zadá v aplikaci.');
-        }
-        // TODO(#1498): změnu plátcovství DPH pustit kartou s podpisem zařízení (zakladatel 25. 11.: „Podpis jen DPH a IČO“).
-        if ($details->vatPayer !== $company->vat_payer) {
-            throw new Rejection('vat_payer_change', 'Plátcovství DPH se kartou zatím nemění, řemeslník ho změní v aplikaci.');
-        }
     }
 
+    /** Bez znalosti obsahu podpis nechce; podle obsahu rozhoduje {@see self::requiresSignatureFor()}. */
     public function requiresSignature(): bool
     {
         return false;
+    }
+
+    /** Mění karta IČO nebo plátcovství DPH proti firmě, jak je teď? Neplatný vstup odmítne až `validate()`. */
+    public function requiresSignatureFor(array $input): bool
+    {
+        try {
+            $details = self::details($input);
+        } catch (Rejection) {
+            return false;
+        }
+
+        return $details->changesIdentityOf(Company::current());
     }
 
     public function actor(ApprovedCommand $command): Actor
@@ -122,12 +130,17 @@ final readonly class SetCompanyDetailsCommand implements ComposesText, LabelsKin
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
         try {
-            $action = new ConfirmCompanyDetails(self::details($command->input), PayloadFields::count($command->input, 'expected_version', 'invalid_payload'));
+            $details = self::details($command->input);
+            $version = PayloadFields::count($command->input, 'expected_version', 'invalid_payload');
+            // Podepsaný souhlas jde jen z karty, která podpis chtěla; jinak stráž akce změnu IČO a DPH odmítne.
+            $action = $command->signature === null
+                ? new ConfirmCompanyDetails($details, $version)
+                : ConfirmSignedCompanyDetails::fromApproved($command, $details, $version);
         } catch (Rejection $rejection) {
             return new Result(Outcome::Rejected, null, ['code' => $rejection->reasonCode], $rejection->getMessage());
         }
 
-        return $this->actions->run($actor, $action, $command->idempotencyKey);
+        return $this->actions->run($actor, $action, $command->idempotencyKey, $command->signature);
     }
 
     /**

@@ -2,7 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow;
 
-use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Booking\FreeWindow;
@@ -37,10 +37,13 @@ use Carbon\CarbonImmutable;
  * Kalendář se bere z kontejneru až při ověření: modul žije v katalogu nástrojů celý běh workeru a svátky
  * jsou scoped služba, která by se mezi joby nesměla podržet.
  *
- * Třída rizika jako u `slot`: zakladatel 7. 11. 2026: „Bez ceny a termínu sama (Recommended)“, bez povolení
- * jde odpověď na kartu, dokud není #58.
+ * Třída rizika volná, jako u `slot` (#1789): odpověď, která tvrdí jen volné časy z kalendáře, odejde hned,
+ * bez karty a bez oznámení řemeslníkovi. Rozhodnutí zakladatele 5. 12. 2026 (výběrem, doslova):
+ * „Rovnou, bez karty (Doporučeno)“, s popisem „odpovědi s volnými časy z kalendáře odejdou hned. Cena,
+ * sleva a sliby mimo kalendář jdou dál na kartu.“ Tvrzení nic nepodrží ani nedomluví; cena nebo termín
+ * vedle něj pošlou odpověď na kartu svou třídou rizika a „mluvím jen já“ dál navrhne vždy.
  */
-final readonly class FreeWindowClaim implements ClaimKind, ConfirmUntilGranted, GuidesRetry
+final readonly class FreeWindowClaim implements ClaimKind, Free, GuidesRetry
 {
     public const string NAME = 'free_window';
 

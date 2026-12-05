@@ -51,9 +51,9 @@ final class PriceList
         return self::$members[$company->id];
     }
 
-    public static function add(Company $company, string $name = 'Pokládka vinylu', string $unit = 'square_metre', int $price = 35000, ?string $vatCode = null, PriceListItemOrigin $origin = PriceListItemOrigin::Dictation): Result
+    public static function add(Company $company, string $name = 'Pokládka vinylu', string $unit = 'square_metre', int $price = 35000, ?string $vatCode = null, PriceListItemOrigin $origin = PriceListItemOrigin::Dictation, ?Actor $actor = null): Result
     {
-        return self::run($company, new AddPriceListItem($name, $unit, $price, $vatCode, $origin));
+        return self::run($company, new AddPriceListItem($name, $unit, $price, $vatCode, $origin), actor: $actor);
     }
 
     /** @return list<PriceListItem> všechny položky ceníku firmy v pořadí vzniku */
@@ -62,17 +62,20 @@ final class PriceList
         return CompanyContext::run($companyId, fn () => PriceListItem::query()->orderBy('created_at')->get()->all());
     }
 
-    /** Přidaná nepotvrzená položka; vrátí její ID. */
-    public static function item(Company $company, string $name = 'Pokládka vinylu', int $price = 35000): string
+    /** Přidaná nepotvrzená položka; vrátí její ID. Bez `$actor` ji přidá člen z {@see self::member()}. */
+    public static function item(Company $company, string $name = 'Pokládka vinylu', int $price = 35000, ?Actor $actor = null): string
     {
-        return CompanyActions::string(self::add($company, $name, price: $price)->data['item_id'] ?? null, 'Položka nevznikla.');
+        return CompanyActions::string(self::add($company, $name, price: $price, actor: $actor)->data['item_id'] ?? null, 'Položka nevznikla.');
     }
 
-    /** Přidaná a podepsaně potvrzená položka ve verzi 2; vrátí její ID. */
-    public static function confirmedItem(Company $company, string $name = 'Pokládka vinylu', int $price = 35000): string
+    /**
+     * Přidaná a podepsaně potvrzená položka ve verzi 2; vrátí její ID. S `$actor` (třeba řemeslníkem scény) firma
+     * nedostane druhého člena, takže zůstane jasné, čí kalendář Bára říká.
+     */
+    public static function confirmedItem(Company $company, string $name = 'Pokládka vinylu', int $price = 35000, ?Actor $actor = null): string
     {
-        $id = self::item($company, $name, $price);
-        self::confirm($company, $id);
+        $id = self::item($company, $name, $price, $actor);
+        self::confirm($company, $id, actor: $actor);
 
         return $id;
     }

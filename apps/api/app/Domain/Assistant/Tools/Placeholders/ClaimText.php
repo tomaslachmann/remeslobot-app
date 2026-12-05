@@ -2,6 +2,10 @@
 
 namespace App\Domain\Assistant\Tools\Placeholders;
 
+use App\Support\Time\LocalDate;
+use App\Support\Time\SpokenTime;
+use IntlChar;
+
 /**
  * Text Báry se zástupnými místy `{klíč:n}` (kontrakt zástupných míst, návrh §2.2; `n` počítá
  * položky od jedné): `{claim:n}` v odpovědi zákazníkovi, `{total:n}` ve větě hledání. Každé místo má položku s frází a každá
@@ -12,6 +16,14 @@ namespace App\Domain\Assistant\Tools\Placeholders;
  *
  * Kontrakt je jeden; nástroj dodá jen klíč místa a slova, kterými se porušení řekne modelu
  * (`{total:n}` v `answer_search`, #930).
+ *
+ * Text mimo místa nesmí opakovat den, který nese fráze místa ({@see self::REPEATED_TIME}; živé zkoušení 4. 12. 2026:
+ * „V úterý by to šlo v úterý 8. prosince v 8:00“, dřív jen u `offer_appointment`, #1781). Která slova den nesou, kód
+ * pozná z vlastního výstupu ({@see SpokenTime}): den v týdnu bez předložky („úterý“) a den s měsícem („8. prosince“);
+ * hodinu („8:00“) jen v textu, který žádný jiný den nejmenuje. Nic nečte z jazyka a text Báry nedělí. Fráze bez dne
+ * (částka) kontrolu nemá, jiný den mimo místo projde, i se stejnou hodinou. Týž den v jiné větě („Ve středu v 10 to
+ * nejde, šlo by to {claim:1}“ se středou) neprojde a model větu přepíše (review #1782). Cizí předložku před místem
+ * („na {claim:1}“) kód nepozná a poznávat nemá.
  */
 final readonly class ClaimText
 {
@@ -25,6 +37,8 @@ final readonly class ClaimText
 
     public const string UNUSED = 'unused';
 
+    public const string REPEATED_TIME = 'repeated_time';
+
     /** Porušení slovy odpovědi zákazníkovi; `%1$s` je klíč místa, `%2$d` číslo položky. */
     private const array CLAIM_WORDING = [
         self::EMPTY => 'Text odpovědi je prázdný, nic neodešlo. Napiš ho a zavolej nástroj znovu.',
@@ -32,6 +46,8 @@ final readonly class ClaimText
         self::MISSING_ITEM => 'Místo {%1$s:%2$d} nemá tvrzení, nic neodešlo. Doplň tvrzení, nebo místo z textu odstraň.',
         self::NOT_FILLED => 'Tvrzení %2$d se do textu nedoplňuje, nic neodešlo. Řekni to vlastními slovy bez {%1$s:%2$d}.',
         self::UNUSED => 'Tvrzení %2$d není v textu použité, nic neodešlo. Dej do textu {%1$s:%2$d}, nebo tvrzení odeber.',
+        // TODO(#746): změna textu pro model bez evalu.
+        self::REPEATED_TIME => 'Den, datum ani hodinu do textu nepiš, celé je to v {%1$s:%2$d}: kód tam doplní „%3$s“, i s předložkou. Nic neodešlo: přepiš větu tak, aby v ní ten čas byl jen jako {%1$s:%2$d} (bez dne, data, hodiny i předložky před ním), a zavolej nástroj znovu.',
     ];
 
     /**
@@ -66,8 +82,82 @@ final readonly class ClaimText
                 return $this->say(self::UNUSED, $index + 1);
             }
         }
+        foreach ($this->phrases as $index => $phrase) {
+            if ($phrase !== null && $this->repeatsTime($phrase)) {
+                return $this->say(self::REPEATED_TIME, $index + 1, $phrase);
+            }
+        }
 
         return null;
+    }
+
+    /**
+     * Opakuje text mimo místa čas z fráze `$phrase`? Den nese den v týdnu, jak ho píše {@see SpokenTime::onDay()}, bez
+     * předložky („úterý“, „středu“; najde i „v úterý“ a „na úterý“), a den s měsícem z {@see SpokenTime::date()}
+     * („8. prosince“); obojí se hledá v celém textu mimo místa, malými písmeny, bez regexu nad textem. Hodina z fráze
+     * („10:00“) je zdvojení jen v textu, který žádný jiný den nejmenuje (#1781: „…přijet {time:1}, tedy v 9:00“);
+     * „Ve čtvrtek v 10:00 ne, šlo by to {claim:1}“ s pátkem v 10:00 projde (review #1782).
+     */
+    private function repeatsTime(string $phrase): bool
+    {
+        $phrase = mb_strtolower($phrase);
+        $outside = $this->outside($this->text);
+        $daysOutside = array_filter(self::dayWords(), fn (string $day): bool => self::containsWhole($outside, $day));
+        if (array_filter($daysOutside, fn (string $day): bool => self::containsWhole($phrase, $day)) !== []) {
+            return true;
+        }
+        // Hodiny z fráze, tedy z vlastního výstupu SpokenTime („8:00 nebo 10:00“), ne z textu Báry.
+        $hours = array_filter(explode(' ', str_replace(',', ' ', $phrase)), fn (string $word): bool => str_contains($word, ':'));
+
+        return $daysOutside === [] && array_filter($hours, fn (string $hour): bool => self::containsWhole($outside, $hour)) !== [];
+    }
+
+    /** Text bez zástupných míst, malými písmeny. */
+    private function outside(string $text): string
+    {
+        return mb_strtolower((string) preg_replace($this->placeholder().'/', ' ', $text));
+    }
+
+    /**
+     * Obsahuje `$haystack` slova `$needle` celá: před nimi není písmeno ani číslice, za nimi písmeno („1. prosince“
+     * není v „11. prosince“, „v pátek“ není v „v pátku“). Hranice se čte po znacích, ne regexem.
+     */
+    private static function containsWhole(string $haystack, string $needle): bool
+    {
+        for ($at = mb_strpos($haystack, $needle); $at !== false; $at = mb_strpos($haystack, $needle, $at + 1)) {
+            $before = $at === 0 ? ' ' : mb_substr($haystack, $at - 1, 1);
+            $after = mb_substr($haystack, $at + mb_strlen($needle), 1);
+            if (! IntlChar::isalnum($before) && ($after === '' || ! IntlChar::isalpha($after))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Slova, která nesou den, z vlastního výstupu {@see SpokenTime}: sedm dnů v týdnu bez data a předložky a každý den s měsícem
+     * přestupného roku, spočítané jednou za proces. Ne slovník.
+     *
+     * @return list<string>
+     */
+    private static function dayWords(): array
+    {
+        /** @var list<string>|null $words */
+        static $words = null;
+
+        return $words ??= array_map(mb_strtolower(...), [
+            ...array_map(fn (int $offset): string => self::weekdayOf(LocalDate::fromString('2026-01-05')->plusDays($offset)), range(0, 6)),
+            ...array_map(fn (int $offset): string => SpokenTime::date(LocalDate::fromString('2028-01-01')->plusDays($offset)), range(0, 365)),
+        ]);
+    }
+
+    /** Den v týdnu, jak ho {@see SpokenTime::onDay()} píše před datem, bez předložky („úterý“, „středu“). */
+    private static function weekdayOf(LocalDate $date): string
+    {
+        $weekday = trim(str_replace(SpokenTime::date($date), '', SpokenTime::onDay($date)));
+
+        return mb_substr($weekday, (int) mb_strrpos($weekday, ' ') + 1);
     }
 
     /**
@@ -89,8 +179,9 @@ final readonly class ClaimText
         return '/\{'.preg_quote($this->key, '/').':([1-9]\d*)\}';
     }
 
-    private function say(string $violation, int $number = 0): string
+    /** Věta porušení ze slov nástroje; porušení, které nástroj slovy nemá, řekne slovy odpovědi zákazníkovi. */
+    private function say(string $violation, int $number = 0, string $phrase = ''): string
     {
-        return sprintf($this->wording[$violation], $this->key, $number);
+        return sprintf($this->wording[$violation] ?? self::CLAIM_WORDING[$violation], $this->key, $number, $phrase);
     }
 }

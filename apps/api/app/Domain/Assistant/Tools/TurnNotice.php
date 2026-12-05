@@ -32,9 +32,10 @@ final readonly class TurnNotice
 
     /**
      * Založí zprávu s textem `$text` a vrátí ID návrhu. `$what` pojmenuje zprávu v chybě.
-     * `$customerInputId` je zpráva zákazníka, o které oznámení je: karta pak řekne kdo a co (#856).
+     * `$customerInputId` je zpráva zákazníka, o které oznámení je: karta pak řekne kdo a co (#856). `$jobId` je zakázka,
+     * kterou oznámení nese: je pak kartou poptávky té zakázky ({@see NoticeType::JOB}, #1794).
      */
-    public function tell(ToolCall $call, ToolRun $run, string $text, string $what, ?SubjectRef $subject = null, ?string $customerInputId = null): string
+    public function tell(ToolCall $call, ToolRun $run, string $text, string $what, ?SubjectRef $subject = null, ?string $customerInputId = null, ?string $jobId = null): string
     {
         $key = TurnKey::notice($run->idempotencyKey);
         $done = $this->actions->completed($run->actor(), RaiseProposal::class, $key);
@@ -42,7 +43,7 @@ final readonly class TurnNotice
             return RaisedProposal::require($done, "{$what} ({$key})");
         }
         $subject ??= $this->subjects->proposalSubjectOf($run->turn);
-        $payload = ['text' => $text, ...($customerInputId === null ? [] : [NoticeType::CUSTOMER_INPUT => $customerInputId])];
+        $payload = ['text' => $text, ...($customerInputId === null ? [] : [NoticeType::CUSTOMER_INPUT => $customerInputId]), ...($jobId === null ? [] : [NoticeType::JOB => $jobId])];
         $result = $this->proposals->raise($run->actor(), $run->proposal($call, NoticeType::NAME, $subject, $payload, $key));
 
         return RaisedProposal::require($result, "{$what} ({$key})");

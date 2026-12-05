@@ -7,24 +7,34 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\NamePerson\NamePersonTool;
+use App\Domain\Assistant\Tools\ProposeBankAccount\ProposeBankAccountTool;
+use App\Domain\Assistant\Tools\ProposeBillingDetails\ProposeBillingDetailsTool;
+use App\Domain\Assistant\Tools\ProposeCompanyDetails\ProposeCompanyDetailsTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Documents\Issuance\DocumentContent;
+use App\Domain\Documents\Issuance\PaymentTerms;
+use App\Domain\Documents\Snapshot\RequiredDetails;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Documents\Totals\TaxNote;
 use App\Domain\Proposals\Commands\IssueInvoice\InvoiceCardInput;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Sdílené založení karty „Vystavit a poslat“ z konceptu faktury (#1160) pro nástroje, které koncept zakládají nebo
+ * Sdílené založení karty k vystavení (`issue_invoice`) z konceptu faktury (#1160) pro nástroje, které koncept zakládají nebo
  * upravují: faktura z věty (#1506), úprava větou (#1509). Kartu {@see IssueInvoiceCommand} založí nad aktuální verzí
  * konceptu s výchozími platebními podmínkami a kanálem zákazníka ({@see InvoiceCardInput}); čeká-li na týž koncept
  * karta, nová ji nahradí (`REPLACING document_id`, {@see CommandCards}) a starý souhlas propadne. Modelu řekne částku
- * k úhradě spočítanou kódem, ať ji Bára řekne tak, jak je (vzor dobropisu), a hned i co vystavení brání
- * (`preview.blockers`) a co na faktuře bude chybět (`preview.warnings`), aby se doptala před souhlasem. Karta
- * nevznikne jen nad tím, co fakturou z karty není (neplatné ID, vystavený doklad, dobropis) nebo nemá položky.
+ * k úhradě spočítanou kódem, ať ji Bára řekne tak, jak je (vzor dobropisu), a co na faktuře bude chybět
+ * (`preview.warnings`). Karta nevznikne nad tím, co fakturou z karty není (neplatné ID, vystavený doklad, dobropis)
+ * nebo nemá položky, ani dokud fakturu vystavit nejde (`preview.blockers`; zakladatel 4. 12. 2026 ze živého zkoušení:
+ * „chce doplnit věci a potvrdit zároveň, to nedává smysl“): koncept zůstane, čekající karta k němu se stáhne a Bára
+ * dostane důvody i čím je doplnit (`REMEDIES`). Po doplnění další volání kartu založí nad týmž konceptem.
  *
  * TODO(#1490): úprava řádků z karty (HTTP) karta nemá tah ani volání; potřebuje založení mimo tah se stejným
  * nahrazením a použije {@see InvoiceCardInput} i tenhle modul místo vlastní kopie.
@@ -37,14 +47,46 @@ final readonly class InvoiceCards
 
     public const string NOT_PROPOSED = 'Karta faktury nevznikla: ';
 
-    /** TODO(#746): změna textu pro model bez evalu. */
-    public const string AMOUNT = 'Faktura na kartě je na %s%s; tuhle částku řekni řemeslníkovi tak, jak je. Zákazníkovi zatím nic neodchází.';
+    /**
+     * Souhlas fakturu jen vystaví, odeslání zákazníkovi ještě není (živé ověření 5. 12. 2026: Bára slibovala „vystaví a pošle“).
+     * TODO(#746): změna textu pro model bez evalu. TODO(#277): s odesláním říct, kudy faktura po souhlasu odejde.
+     */
+    public const string AMOUNT = 'Faktura na kartě je na %s%s; tuhle částku řekni řemeslníkovi tak, jak je. Po jeho souhlasu se faktura jen vystaví: poslat ji zákazníkovi zatím neumíš, tak to neslibuj a neříkej, že odejde.';
+
+    /** Fakturu vystavit nejde: koncept je uložený, karta ne. TODO(#746): změna textu pro model bez evalu. */
+    public const string NOT_ISSUABLE = 'Koncept faktury je uložený na %s. Kartu k vystavení jsem nezaložila, fakturu teď vystavit nejde: %s '
+        .'Řekni řemeslníkovi, co chybí, a nic mu nedávej ke schválení, karta k vystavení není. Až to bude doplněné, zavolej týž nástroj znovu se stejnými položkami a karta vznikne nad týmž konceptem.';
+
+    private const string COMPANY_REMEDY = 'Jméno, sídlo a DIČ firmy navrhneš přes '.ProposeCompanyDetailsTool::NAME.', až je řemeslník řekne.';
 
     /**
-     * Důvody jsou na kartě snímek (#1160): po doplnění údaje se karta musí založit znovu, jinak důvod na ní zůstane.
-     * TODO(#746): změna textu pro model bez evalu.
+     * Čím Bára doplní, co vystavení brání, podle kódu důvodu z `IssueBlockers` (u údajů stran {@see RequiredDetails::REASONS});
+     * věta jen jmenuje existující nástroj. Kód bez věty nic nepřidá, důvod sám Bára dostane vždy.
+     * TODO(#746): změna textu pro model bez evalu. TODO(#1513): s volbou způsobu platby nabídnout i hotovost.
+     * TODO(#1497): s IČO v údajích firmy říct, kudy ho doplnit.
      */
-    public const string BLOCKED = ' Fakturu zatím nepůjde vystavit: %s Doptej se řemeslníka, než ji schválí. Až to doplní, zavolej týž nástroj znovu se stejnými položkami: důvod zůstane na kartě, dokud ji nezaložíš znovu.';
+    public const array REMEDIES = [
+        RequiredDetails::SUPPLIER_NAME_MISSING => self::COMPANY_REMEDY,
+        RequiredDetails::SUPPLIER_ADDRESS_MISSING => self::COMPANY_REMEDY,
+        RequiredDetails::SUPPLIER_VAT_ID_MISSING => self::COMPANY_REMEDY,
+        RequiredDetails::SUPPLIER_ICO_MISSING => 'IČO firmy teď doplnit nejde, z rozhovoru ani v aplikaci: řekni to řemeslníkovi na rovinu a nic neslibuj.',
+        RequiredDetails::BUYER_NAME_MISSING => 'Jméno zákazníka ulož přes '.NamePersonTool::NAME.', až ho řemeslník řekne; fakturuje-li se na firmu, navrhni její údaje přes '.ProposeBillingDetailsTool::NAME.'.',
+        RequiredDetails::BUYER_VAT_ID_MISSING => 'DIČ zákazníka navrhneš přes '.ProposeBillingDetailsTool::NAME.'.',
+        PaymentTerms::BANK_ACCOUNT_REQUIRED => 'Bankovní účet firmy navrhneš přes '.ProposeBankAccountTool::NAME.', až ho řemeslník řekne. Fakturu teď umíš připravit jen s platbou převodem, jiný způsob platby nenabízej.',
+        DocumentContent::INCOMPLETE => 'Sazbu DPH u položky s odhadem pošli ve vat_code, až ji řemeslník řekne.',
+    ];
+
+    /**
+     * Důvod pro model místo důvodu vystavení, který nabízí, co Bára odsud neumí (živé ověření 5. 12. 2026: důvod
+     * „…nebo vystav doklad v hotovosti“ převzala jako nabídku). Důvod na kartě a při přímém vystavení se nemění.
+     * TODO(#746): změna textu pro model bez evalu. TODO(#1513): s volbou způsobu platby vrátit důvod vystavení.
+     */
+    public const array MODEL_REASONS = [
+        PaymentTerms::BANK_ACCOUNT_REQUIRED => 'Firma nemá bankovní účet a fakturu s platbou převodem bez něj vystavit nejde.',
+    ];
+
+    /** TODO(#746): změna textu pro model bez evalu. */
+    public const string WITHDRAWN = ' Starší kartu k vystavení téhle faktury jsem stáhla.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string WARNED = ' Upozorni řemeslníka: %s';
@@ -60,7 +102,8 @@ final readonly class InvoiceCards
     public function raise(ToolCall $call, ToolRun $run, string $documentId): ToolOutcome
     {
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-        $outcome = $this->cards->raise($call, $run, function () use ($subject, $documentId): Deferral|ToolOutcome {
+        $blocked = null;
+        $outcome = $this->cards->raise($call, $run, function () use ($subject, $documentId, &$blocked): Deferral|ToolOutcome {
             try {
                 // Typ a stav konceptu napřed: náhled nad tím, co karta nenabídne, by dal zavádějící důvod.
                 $draft = InvoiceCardInput::draft($documentId);
@@ -69,9 +112,17 @@ final readonly class InvoiceCards
             } catch (Rejection $rejection) {
                 return ToolOutcome::error(self::NOT_PROPOSED.$rejection->getMessage());
             }
+            if (data_get($input, 'preview.blockers') !== []) {
+                $blocked = $input;
+
+                return new ToolOutcome('');
+            }
 
             return new Deferral($subject, (string) $this->command->text($input), new CommandCall(IssueInvoiceCommand::NAME, $input));
         }, self::FAILED, self::REPLACING);
+        if (is_array($blocked)) {
+            return $this->notIssuable($run, $subject, $documentId, $blocked);
+        }
         // Stejná karta už čeká (nic se nezměnilo): Bára dostane její částku i důvody, které trvají (review #1658 S3).
         $card = $outcome->isError ? null : ($outcome->proposalId ?? CompanyContext::run($run->turn->companyId, fn () => CommandCards::pending($subject, IssueInvoiceCommand::NAME, ['document_id' => [$documentId]])->last()?->id));
         $amount = $card === null ? null : CompanyContext::run($run->turn->companyId, fn () => self::amount((string) $card));
@@ -79,21 +130,71 @@ final readonly class InvoiceCards
         return $amount === null ? $outcome : $outcome->saying($outcome->text.' '.$amount);
     }
 
+    /**
+     * Fakturu vystavit nejde: karta nevznikne a čekající karta k témuž konceptu se stáhne, ať řemeslník neschvaluje,
+     * co se nevystaví. Výsledek řekne částku konceptu, důvody, čím je doplnit, a upozornění.
+     *
+     * @param  array<string, mixed>  $input  vstup karty, která nevznikla ({@see InvoiceCardInput::of()})
+     */
+    private function notIssuable(ToolRun $run, SubjectRef $subject, string $documentId, array $input): ToolOutcome
+    {
+        $waiting = CompanyContext::run($run->turn->companyId, fn () => CommandCards::pending($subject, IssueInvoiceCommand::NAME, ['document_id' => [$documentId]]));
+        foreach ($waiting as $old) {
+            $withdrawn = $this->cards->withdrawn($run, $old->id, '');
+            if ($withdrawn?->isError === true) {
+                return $withdrawn;
+            }
+        }
+        $blockers = data_get($input, 'preview.blockers');
+        $blockers = is_array($blockers) ? $blockers : [];
+        $warnings = self::reasons(data_get($input, 'preview.warnings'));
+        $said = array_map(fn (mixed $reason): mixed => is_string($code = data_get($reason, 'code')) && isset(self::MODEL_REASONS[$code]) ? ['code' => $code, 'reason' => self::MODEL_REASONS[$code]] : $reason, $blockers);
+        $text = sprintf(self::NOT_ISSUABLE, self::spoken($input) ?? '', trim(self::reasons($said).' '.self::remedies($blockers)));
+
+        return new ToolOutcome($text.($waiting->isEmpty() ? '' : self::WITHDRAWN).($warnings === '' ? '' : sprintf(self::WARNED, $warnings)));
+    }
+
     /** Částka karty `$proposalId` s daní, jak ji karta ukazuje; `null`, když ji říct nejde. */
     private static function amount(string $proposalId): ?string
     {
         // Vstup uložené karty, ne argumenty modelu.
-        $card = Proposal::query()->find($proposalId)?->payload;
-        $payable = data_get($card, 'command.input.payable');
-        $preview = data_get($card, 'command.input.preview');
+        $input = data_get(Proposal::query()->find($proposalId)?->payload, 'command.input');
+        $spoken = is_array($input) ? self::spoken($input) : null;
+        if ($spoken === null) {
+            return null;
+        }
+        // Důvody, které vystavení brání, karta mít nemůže: nad nimi nevznikne ({@see self::notIssuable()}).
+        $warnings = self::reasons(data_get($input, 'preview.warnings'));
+
+        return sprintf(self::AMOUNT, $spoken, '').($warnings === '' ? '' : sprintf(self::WARNED, $warnings));
+    }
+
+    /**
+     * Částka k úhradě ze vstupu karty s poznámkou o dani, jak ji karta ukazuje; `null`, když ji vstup nenese.
+     *
+     * @param  array<array-key, mixed>  $card  vstup karty
+     */
+    private static function spoken(array $card): ?string
+    {
+        $payable = $card['payable'] ?? null;
+        $preview = $card['preview'] ?? null;
         if (! is_int($payable) || ! is_array($preview)) {
             return null;
         }
-        $amount = sprintf(self::AMOUNT, SpokenAmount::of($payable), TaxNote::of(['vat' => $preview['vat'] ?? null, 'recap' => $preview['recap'] ?? null]) ?? '');
-        $blockers = self::reasons($preview['blockers'] ?? null);
-        $warnings = self::reasons($preview['warnings'] ?? null);
 
-        return $amount.($blockers === '' ? '' : sprintf(self::BLOCKED, $blockers)).($warnings === '' ? '' : sprintf(self::WARNED, $warnings));
+        return SpokenAmount::of($payable).(TaxNote::of(['vat' => $preview['vat'] ?? null, 'recap' => $preview['recap'] ?? null]) ?? '');
+    }
+
+    /**
+     * Věty, čím doplnit důvody `$reasons`, v jejich pořadí, každá jednou; prázdné, když k žádnému věta není.
+     *
+     * @param  array<array-key, mixed>  $reasons
+     */
+    private static function remedies(array $reasons): string
+    {
+        $texts = array_map(fn (mixed $reason): ?string => (is_string($code = data_get($reason, 'code')) ? self::REMEDIES[$code] ?? null : null), $reasons);
+
+        return implode(' ', array_unique(array_filter($texts, 'is_string')));
     }
 
     /** Věty důvodů z karty za sebou; prázdné, když karta žádné nenese. */

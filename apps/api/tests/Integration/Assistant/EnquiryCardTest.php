@@ -194,6 +194,119 @@ it('podržení s novou poptávkou kartu poptávky nezaloží: poptávku nese rov
         ->and($list[0]['enquiry'])->toMatchArray(['job_id' => $enquiry->id, 'title' => 'Zaměření koupelny']);
 });
 
+// #1794: rovnou domluvený termín nové poptávky; kartou poptávky je oznámení z podržení se zakázkou, adresou a kontaktem.
+it('s povolenou oblastí: rovnou domluvený termín nové poptávky nese jedno oznámení se zakázkou a další tah kartu nezdvojí', function () {
+    $scene = HoldTurns::withoutOpenJob($this->scene);
+    GrantedAreas::install(true, onlyFor: $scene->customerId);
+
+    enquiryCardHeld($scene, null, null);
+    [$enquiry] = HoldTurns::enquiries($scene);
+    // Výpis má vedle oznámení i předání tahu bez odpovědi zákazníkovi (fake model neodpoví); kartou poptávky je jen položka se zakázkou.
+    $cards = fn () => array_values(array_filter(enquiryCardList($this), fn (array $item) => isset($item['enquiry'])));
+    $list = $cards();
+    enquiryCardReply($scene, 'A ještě jedna věc k té koupelně.');
+
+    expect(HoldTurns::appointments($scene)[0]->state)->toBe(AppointmentState::Agreed)
+        ->and(enquiryCards($scene))->toBe([])
+        ->and(HoldTurns::otherProposals($scene))->toHaveCount(1)
+        ->and($list)->toHaveCount(1)
+        ->and($list[0]['type'])->toBe('notice')
+        ->and($list[0]['payload'])->toMatchArray(['job_id' => $enquiry->id])
+        ->and($list[0]['payload']['text'])->toStartWith('Domluvila jsem termín středa 11. 11. v 9:00.')
+        ->and($list[0])->toHaveKey('customer')
+        ->and($list[0]['enquiry'])->toMatchArray(['job_id' => $enquiry->id, 'title' => 'Zaměření koupelny'])
+        ->and($cards())->toHaveCount(1);
+});
+
+// Mutace #1797: oznámení z podržení, které čeká na řemeslníka (srážka), zakázku nenese; poptávku nese karta termínu.
+it('s povolenou oblastí: podržení nové poptávky, které kvůli srážce čeká, má oznámení bez zakázky a výpis nejvýš jednu poptávku', function () {
+    $scene = HoldTurns::withoutOpenJob($this->scene);
+    GrantedAreas::install(true, onlyFor: $scene->customerId);
+    $other = $scene->otherCustomer();
+    $other->held($other->assistant(), Appointments::slot('2026-11-11 09:00'));
+
+    enquiryCardHeld($scene, null, null);
+    [$enquiry] = HoldTurns::enquiries($scene);
+    $notices = CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', 'notice')->get());
+    $withEnquiry = array_values(array_filter(enquiryCardList($this), fn (array $item) => isset($item['enquiry'])));
+
+    expect(collect(HoldTurns::appointments($scene))->firstWhere('job_id', $enquiry->id)->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and($notices)->not->toBeEmpty()
+        ->and($notices->filter(fn (Proposal $notice) => isset($notice->payload['job_id']))->all())->toBe([])
+        ->and(count($withEnquiry))->toBeLessThanOrEqual(1);
+});
+
+// Review #1797 B1: hlavní dvoutahový tok; karta poptávky z prvního tahu, rovnou domluvený termín ve druhém.
+it('s povolenou oblastí: rovnou domluvený termín stáhne čekající kartu poptávky a řemeslník má jen oznámení se zakázkou', function () {
+    $scene = HoldTurns::withoutOpenJob($this->scene);
+    $jobId = enquiryCardOpened($scene);
+    GrantedAreas::install(true, onlyFor: $scene->customerId);
+
+    enquiryCardHeld($scene, $jobId);
+    $list = array_values(array_filter(enquiryCardList($this), fn (array $item) => isset($item['enquiry'])));
+
+    expect(HoldTurns::appointments($scene)[0]->state)->toBe(AppointmentState::Agreed)
+        ->and(enquiryCards($scene)[0]->status)->toBe(ProposalStatus::Withdrawn)
+        ->and($list)->toHaveCount(1)
+        ->and($list[0]['type'])->toBe('notice')
+        ->and($list[0]['payload']['text'])->toStartWith('Domluvila jsem termín')
+        ->and($list[0]['enquiry'])->toMatchArray(['job_id' => $jobId, 'title' => 'Oprava podlahy']);
+});
+
+// Review #1797 S1 (a): oznámení z podržení není karta poptávky, pozdější termín čekající na řemeslníka ho nestáhne.
+it('pozdější termín čekající na řemeslníka oznámení o domluveném termínu nestáhne', function () {
+    $scene = HoldTurns::withoutOpenJob($this->scene);
+    GrantedAreas::install(true, onlyFor: $scene->customerId);
+    enquiryCardHeld($scene, null, null);
+    [$enquiry] = HoldTurns::enquiries($scene);
+    GrantedAreas::install(false);
+    $job = enquiryCardJobScene($scene, $enquiry->id);
+    $job->held($job->assistant(), Appointments::slot('2026-11-12 09:00'));
+
+    enquiryCardReply($scene, 'A ještě ten druhý den.');
+    $notices = CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', 'notice')->where('payload->job_id', $enquiry->id)->get());
+
+    expect(collect(HoldTurns::appointments($scene))->pluck('state')->all())->toContain(AppointmentState::AwaitingTradesman)
+        ->and($notices)->toHaveCount(1)
+        ->and($notices[0]->status)->toBe(ProposalStatus::Pending);
+});
+
+// Review #1797 S1 (b): když rovnou domluvený termín zanikne, poptávka dostane s dalším tahem první kartu poptávky.
+it('rovnou domluvený termín, který zákazník zrušil, vrátí poptávku s dalším tahem na kartu', function () {
+    $scene = HoldTurns::withoutOpenJob($this->scene);
+    GrantedAreas::install(true, onlyFor: $scene->customerId);
+    enquiryCardHeld($scene, null, null);
+    [$enquiry] = HoldTurns::enquiries($scene);
+    [$appointment] = HoldTurns::appointments($scene);
+
+    Appointments::ok(enquiryCardJobScene($scene, $enquiry->id)->cancel($scene->customer(), $appointment->id));
+    HoldTurns::consumers();
+    enquiryCardReply($scene, 'Ten termín nakonec ne, ozvu se.');
+
+    expect(enquiryCards($scene))->toHaveCount(1)
+        ->and(enquiryCards($scene)[0]->idempotency_key)->toBe(TurnEnquiryCards::key($enquiry->id))
+        ->and(enquiryCards($scene)[0]->status)->toBe(ProposalStatus::Pending);
+});
+
+// Review #1797 L1: staré oznámení k zrušenému termínu kartu nestáhne, když další termín domluví řemeslník sám.
+it('termín, který po zrušeném domluví řemeslník, kartu poptávky nechá', function () {
+    $scene = HoldTurns::withoutOpenJob($this->scene);
+    GrantedAreas::install(true, onlyFor: $scene->customerId);
+    enquiryCardHeld($scene, null, null);
+    [$enquiry] = HoldTurns::enquiries($scene);
+    [$appointment] = HoldTurns::appointments($scene);
+    $job = enquiryCardJobScene($scene, $enquiry->id);
+    Appointments::ok($job->cancel($scene->customer(), $appointment->id));
+    HoldTurns::consumers();
+    enquiryCardReply($scene, 'Ten termín nakonec ne, ozvu se.');
+
+    $job->agreed(Appointments::slot('2026-11-12 09:00'));
+    enquiryCardReply($scene, 'Tak ve čtvrtek.');
+
+    expect(enquiryCards($scene))->toHaveCount(1)
+        ->and(enquiryCards($scene)[0]->status)->toBe(ProposalStatus::Pending);
+});
+
 /** Termín `$id` zanikne: vyprší lhůta podržení, zákazník ho zruší, nebo ho řemeslník odmítne (review #1254 L8). */
 dataset('enquiry card ended holds', [
     'podržení vypršelo' => [function (Appointments $scene, string $id) {

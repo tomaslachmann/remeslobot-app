@@ -18,6 +18,7 @@ use App\Domain\Appointments\Booking\OpenJob;
 use App\Domain\Appointments\Confirmations\AgreedOutsideApp;
 use App\Domain\Appointments\Internal\AppointmentAccess;
 use App\Domain\Appointments\Internal\AppointmentRecords;
+use App\Domain\Appointments\Internal\AppointmentSpan;
 use App\Domain\Appointments\Internal\AppointmentStates;
 use App\Domain\Appointments\Lifecycle\Command;
 use App\Domain\Appointments\Lifecycle\Lifecycle;
@@ -98,11 +99,9 @@ final readonly class RecordAgreedAppointment implements Action, ConcernsCustomer
         $result = AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::RecordAgreed, $appointment->state, $party->side($context->actor)));
         // Po zápisu stavu pod zámkem pracovníka, stejně jako u potvrzení: souběžný termín téhož času uvidí.
         app(CollisionGuard::class)->refuse($appointment);
-        $starts = array_map(fn (TimeRange $range) => $range->start->getTimestamp(), $ranges);
-        $ends = array_map(fn (TimeRange $range) => $range->end->getTimestamp(), $ranges);
 
         // Čas pro krok v deníku (`AgreedAppointmentStep`), který vidí jen výsledek příkazu.
-        return [...$result, 'starts_unix' => min($starts), 'ends_unix' => max($ends)];
+        return [...$result, ...AppointmentSpan::unix($ranges)];
     }
 
     /**

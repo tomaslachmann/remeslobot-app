@@ -68,12 +68,12 @@ function rereadWindows(Prompt $prompt): array
 /** Odpověď s prvním oknem nového čtení celým. */
 function rereadOffer(string $id): Closure
 {
-    return fn (Prompt $prompt) => ReplyTurns::call('Ve středu v 10 už to nejde, můžu nabídnout {claim:1}.', [['kind' => 'free_window', 'window_id' => rereadWindows($prompt)[0]['id'], 'starts_at' => []]], $id);
+    return fn (Prompt $prompt) => ReplyTurns::call('V 10 už to nejde, můžu nabídnout {claim:1}.', [['kind' => 'free_window', 'window_id' => rereadWindows($prompt)[0]['id'], 'starts_at' => []]], $id);
 }
 
 it('věta o čase bez čtení v tahu: nález vede k novému čtení, po něm odpověď projde a kontrola má calendar_checked', function () {
     $model = ToolMemories::customerSays($this->scene->company, REREAD_PHONE, 'A ve středu v 10?',
-        ReplyTurns::call('Ve středu v 10 už to nejde.'), ReplyTurns::checkFinds('Ve středu v 10 už to nejde'),
+        ReplyTurns::call('V 10 už to nejde.'), ReplyTurns::checkFinds('V 10 už to nejde'),
         $this->reread, rereadOffer('call_second'), ReplyTurns::checkPasses(),
     );
     $checks = ReplyTurns::checkCalls($model);
@@ -85,7 +85,7 @@ it('věta o čase bez čtení v tahu: nález vede k novému čtení, po něm odp
         ->and($calendar($checks[0]))->toBe([])
         ->and($calendar($checks[1])[0]['content']['days'])->toBe([['from' => '2026-11-11', 'to' => '2026-11-11']])
         ->and($outbound)->toHaveCount(1)
-        ->and($outbound[0])->toStartWith('Ve středu v 10 už to nejde, můžu nabídnout ve středu 11. listopadu')
+        ->and($outbound[0])->toStartWith('V 10 už to nejde, můžu nabídnout ve středu 11. listopadu')
         ->and(Turns::handoffs($this->scene->company))->toHaveCount($this->handoffsBefore);
 });
 

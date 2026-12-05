@@ -35,10 +35,9 @@ final readonly class OfferedTimeText implements OfferedTimeMessages
         ClaimText::MISSING_ITEM => 'Čas je jen jeden, {%1$s:1}; jiné číslo karta nezná. Karta nevznikla, oprav text a zavolej nástroj znovu.',
         ClaimText::NOT_FILLED => 'Čas je jen jeden, {%1$s:1}. Karta nevznikla, oprav text a zavolej nástroj znovu.',
         ClaimText::UNUSED => 'Ve zprávě chybí čas: místo dne a hodiny dej do textu {%1$s:%2$d}. Karta nevznikla, oprav text a zavolej nástroj znovu.',
+        // Čas je v textu podruhé vedle místa (#1781); `%3$s` je fráze, kterou místo doplní.
+        ClaimText::REPEATED_TIME => 'Den ani hodinu do textu nepiš, celé je to v {%1$s:1}: kód tam doplní „%3$s“. Karta nevznikla: přepiš větu tak, aby v ní čas byl jen jako {%1$s:1} (bez dne, data, hodiny i předložky před ním), a zavolej nástroj znovu.',
     ];
-
-    /** Čas je v textu podruhé vedle místa `{time:1}`; `%s` je fráze, kterou místo doplní. */
-    public const string TIME_TWICE = 'Den ani hodinu do textu nepiš, celé je to v {'.self::KEY.':1}: kód tam doplní „%s“. Karta nevznikla: přepiš větu tak, aby v ní čas byl jen jako {'.self::KEY.':1} (bez dne, data, hodiny i předložky před ním), a zavolej nástroj znovu.';
 
     public function __construct(private ClaimKinds $kinds) {}
 
@@ -46,23 +45,11 @@ final readonly class OfferedTimeText implements OfferedTimeMessages
     public static function card(string $draft, CarbonImmutable $startsAt, Timezone $timezone, ?string &$violation = null): ?string
     {
         $phrase = SpokenTime::on($startsAt, $timezone);
+        // Den nebo hodinu napsanou vedle místa (čas by byl ve zprávě dvakrát, #1781) hlídá kontrakt sám.
         $text = new ClaimText($draft, [$phrase], self::KEY, self::WORDING);
-        $violation = $text->violation() ?? (self::repeats($draft, $phrase) ? sprintf(self::TIME_TWICE, $phrase) : null);
+        $violation = $text->violation();
 
         return $violation === null ? $text->rendered() : null;
-    }
-
-    /**
-     * Píše text den nebo hodinu sám vedle místa `{time:1}`? Zpráva by čas nesla dvakrát („v pátek 11. prosince
-     * v v pátek 11. prosince v 9:00“; živé ověření 4. 12. 2026). Slova, která den a hodinu nesou, bere kód z téže
-     * fráze, kterou do místa doplní, a hledá je v textu mimo místo: nic nečte z jazyka, porovnává vlastní výstup.
-     * Předložky a jednociferný den („v“, „ve“, „2.“) jsou moc krátké na to, aby něco říkaly, a vynechávají se.
-     */
-    private static function repeats(string $draft, string $phrase): bool
-    {
-        $outside = mb_strtolower(str_replace('{'.self::KEY.':1}', ' ', $draft));
-
-        return array_any(explode(' ', mb_strtolower($phrase)), fn (string $word): bool => mb_strlen($word) > 2 && str_contains($outside, $word));
     }
 
     public function refusal(string $companyId, string $roomId, string $jobId, CarbonImmutable $startsAt, string $draft, string $text): ?string

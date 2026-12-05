@@ -12,6 +12,7 @@ use App\Domain\Assistant\Internal\FollowUpAppointments;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
+use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HappenedInTurn;
@@ -29,11 +30,14 @@ use Illuminate\Support\Str;
  * vlastním napíše, že je domluveno a na kdy. Kód čas zkontroluje proti termínu, který právě v tomto tahu potvrdila,
  * a pustí odpověď bez karty.“). Oporu dá jen domluvený termín zákazníka místnosti, jehož domluvu způsobilo volání
  * {@see ConfirmOfferedTimeTool} tohoto tahu (událost `appointment.agreed` z příkazu, který tah zapsal u výsledku
- * volání). Jiný domluvený termín oporu nedá, jeho čas dál říká tvrzení `appointment` (zakladatel 7. 11. 2026: „Bez
+ * volání), nebo volání {@see HoldAppointmentTool} tohoto tahu, které čas s povolením oblasti termínů rovnou domluvilo
+ * (#1790, zakladatel 5. 12. 2026, doslova: „bara ma podrzet termin a potvrdit sama a remeslnik az pozdeji to kdyztak
+ * zrusit“). Rozhoduje příčinná vazba události na příkaz volání, ne text; podržení, které čeká na řemeslníka (bez
+ * povolení, srážka), událost domluvy nemá a oporu nedá. Jiný domluvený termín oporu nedá, jeho čas dál říká tvrzení `appointment` (zakladatel 7. 11. 2026: „Bez
  * ceny a termínu sama (Recommended)“), a Bára dostane radu.
  *
- * Třída rizika volná: o čase rozhodl řemeslník, když ho nabídl, a zprávu o domluvě dostal od nástroje, takže
- * odpověď odejde bez karty a bez druhé zprávy řemeslníkovi. Čas do věty doplní kód.
+ * Třída rizika volná: o čase rozhodl řemeslník, když ho nabídl, nebo povolením oblasti termínů, a zprávu o domluvě
+ * dostal od nástroje, takže odpověď odejde bez karty a bez druhé zprávy řemeslníkovi. Čas do věty doplní kód.
  *
  * Druhá opora (oprava #1073, rozhodnutí orchestrátora 22. 11. 2026: varianta A (rozšířené `accepted_time`) + strop
  * velikosti schématu): nabídka času, který řemeslník právě potvrdil na kartě s jiným časem podržení ({@see TimeContent}),
@@ -50,7 +54,7 @@ final readonly class AcceptedTimeClaim implements Free, GuidesRetry, HappenedInT
 {
     public const string NAME = 'accepted_time';
 
-    public const string OTHER_APPOINTMENT = 'Tvrzení accepted_time platí jen pro termín, který jsi v tomto tahu potvrdila přes confirm_offered_time. Nic neodešlo. Čas jiného termínu řekni tvrzením appointment.';
+    public const string OTHER_APPOINTMENT = 'Tvrzení accepted_time platí jen pro termín, který se v tomto tahu domluvil přes confirm_offered_time nebo hold_appointment. Nic neodešlo. Čas jiného termínu řekni tvrzením appointment.';
 
     public const string NOT_AGREED = 'Tenhle termín domluvený není a jeho čas řemeslník nepotvrdil na kartě, na kterou tah navazuje. Nic neodešlo. Domluvu ani čas zákazníkovi neříkej; když confirm_offered_time nic nepotvrdil, řiď se jeho výsledkem.';
 
@@ -70,7 +74,7 @@ final readonly class AcceptedTimeClaim implements Free, GuidesRetry, HappenedInT
     {
         return StrictSchema::object([
             'kind' => ['type' => 'string', 'enum' => [self::NAME]],
-            $this->idKey() => ['type' => 'string', 'description' => 'Do pole id přepiš hodnotu appointment_id jednoho ze dvou termínů: z výsledku confirm_offered_time v tomto tahu (termín je domluvený, napiš, že platí), nebo z otázky karty, na kterou tah navazuje, když na ní řemeslník nový čas právě potvrdil (termín ještě domluvený není: jen ho zákazníkovi nabízíš a zeptáš se, jestli se mu hodí). Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve čtvrtek 12. listopadu v 9:00“.'],
+            $this->idKey() => ['type' => 'string', 'description' => 'Do pole id přepiš hodnotu appointment_id jednoho ze dvou termínů: z výsledku confirm_offered_time nebo hold_appointment se stavem agreed v tomto tahu (termín je domluvený, napiš, že platí), nebo z otázky karty, na kterou tah navazuje, když na ní řemeslník nový čas právě potvrdil (termín ještě domluvený není: jen ho zákazníkovi nabízíš a zeptáš se, jestli se mu hodí). Místo dne a hodiny dej do textu {claim:n}: doplní se samy i s předložkou, třeba „ve čtvrtek 12. listopadu v 9:00“.'],
         ]);
     }
 
@@ -86,7 +90,7 @@ final readonly class AcceptedTimeClaim implements Free, GuidesRetry, HappenedInT
         return $appointment === null ? null : SpokenTime::on($appointment->startsAt(), Company::current()->timezone);
     }
 
-    /** Domluvu způsobilo volání `confirm_offered_time` tohoto tahu, nebo čas termínu řemeslník právě potvrdil na kartě tahu. */
+    /** Domluvu způsobilo volání `confirm_offered_time` nebo `hold_appointment` tohoto tahu, nebo čas termínu řemeslník právě potvrdil na kartě tahu. */
     public function happenedIn(array $claim, AssistantTurn $turn): bool
     {
         $id = $claim['appointment_id'] ?? null;
@@ -137,8 +141,12 @@ final readonly class AcceptedTimeClaim implements Free, GuidesRetry, HappenedInT
     private function agreedIn(Appointment $appointment, AssistantTurn $turn): bool
     {
         $agreement = $this->events->latest(AppointmentAgreed::class, strtolower($appointment->id));
+        if ($agreement === null) {
+            return false;
+        }
+        $steps = $this->journal->steps($turn);
 
-        return $agreement !== null && in_array($agreement->causationId, $this->journal->steps($turn)->invocations(ConfirmOfferedTimeTool::NAME), true);
+        return in_array($agreement->causationId, [...$steps->invocations(ConfirmOfferedTimeTool::NAME), ...$steps->invocations(HoldAppointmentTool::NAME)], true);
     }
 
     /** Tah navazuje na kartu, na které řemeslník čas termínu potvrdil tlačítkem, a termín má přesně její čas. */

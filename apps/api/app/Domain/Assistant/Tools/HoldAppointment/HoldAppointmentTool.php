@@ -72,7 +72,8 @@ use LogicException;
  * Srážky a čas, který podržet nejde: nástroj vrátí modelu fakta s volnými časy, které podržet jde
  * ({@see AlternativeSlots}) a model je zákazníkovi nabídne; žádná nová pravidla (#345).
  *
- * Domluvený termín zákazníkovi řekne Bára v odpovědi tvrzením `appointment` (#628); dokud čeká na
+ * Termín, který podržení rovnou domluvilo, zákazníkovi řekne Bára tvrzením `accepted_time` bez karty (#1790), jiný
+ * domluvený termín tvrzením `appointment` (#628); dokud čeká na
  * řemeslníka, tvrzení oporu nedá a Bára zákazníkovi řekne, že to ověří. Že mu termín drží a ozve se, až ho
  * řemeslník potvrdí, dokládá kontrole podklad `reached_tradesman` s fakty podržení ({@see HeldReachDetails}, #1179).
  * Volná okna a časy z `list_free_slots` řekne zákazníkovi tvrzením `free_window` (#711).

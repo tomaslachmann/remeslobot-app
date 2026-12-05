@@ -9,6 +9,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ChainableCommand;
+use App\Domain\Proposals\Commands\CommandSignature;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\StepwiseCommand;
@@ -62,7 +63,7 @@ final readonly class ChainCommand implements StepwiseCommand
             // Registr se čte až tady: řetěz je sám v registru příkazů.
             $command = app(DeferredCommands::class)->find($call->name)
                 ?? throw new Rejection(self::CODE, "Odložený příkaz {$call->name} neexistuje.");
-            self::accepts($command);
+            self::accepts($command, $call->input);
             $command->validate($call->input, $subject);
         }
     }
@@ -98,14 +99,18 @@ final readonly class ChainCommand implements StepwiseCommand
         return new Result(Outcome::Rejected, null, ['code' => 'stepwise_command'], 'Řetěz provádí exekutor po krocích.');
     }
 
-    /** @throws Rejection */
-    private static function accepts(DeferredCommand $command): void
+    /**
+     * @param  array<string, mixed>  $input
+     *
+     * @throws Rejection
+     */
+    private static function accepts(DeferredCommand $command, array $input): void
     {
         $unsupported = array_diff(array_values(class_implements($command)), self::SUPPORTED);
         if (! $command instanceof ChainableCommand || $unsupported !== []) {
             throw new Rejection(self::CODE, "Příkaz {$command->name()} krokem řetězu být nemůže.");
         }
-        if ($command->requiresSignature()) {
+        if (CommandSignature::required($command, $input)) {
             throw new Rejection(self::CODE, "Příkaz {$command->name()} vyžaduje podpis, krokem řetězu být nemůže.");
         }
     }

@@ -1,18 +1,14 @@
 <?php
 
-use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\ProposeCompanyDetails\ProposeCompanyDetailsTool;
-use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\Company\Actions\ConfirmCompanyDetails;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\SetCompanyDetails\SetCompanyDetailsCommand;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
-use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
-use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
@@ -35,7 +31,8 @@ use Tests\Support\Risk\GrantedAreas;
  * | řemeslník kartu odmítne | nic se nezapíše, karta je odmítnutá |
  * | údaje se mezitím změnily jinde (jiná verze) | příkaz se neprovede, karta je neprovedená a Bára uslyší proč |
  * | Bára pošle celé nové sídlo a DIČ jako null | karta ukáže staré → nové u sídla i DIČ, jméno na ní není |
- * | neúplné sídlo, změna IČO či plátcovství DPH, plátce bez DIČ, neplatné DIČ, nic se nemění | karta nevznikne a model ví proč |
+ * | neúplné sídlo, plátce bez DIČ, neplatné DIČ, nic se nemění | karta nevznikne a model ví proč |
+ * | změna plátcovství DPH nebo IČO | karta s podpisem (`CompanyDetailsSignatureTest`, #1498) |
  * | druhý návrh, než řemeslník rozhodne | starou kartu nahradí |
  *
  * Karty se řadí stažená první, pak podle vzniku: dva návrhy vznikají ve stejném čase, `created_at` pořadí neurčí.
@@ -153,18 +150,6 @@ it('plátce DPH DIČ smazat nemůže: karta nevznikne a model ví proč', functi
     expect(($this->propose)(['dic' => null]))->toBe(['Nic se nenavrhlo: Plátce DPH potřebuje DIČ. Údaje jde zadat ručně.', true])
         ->and(($this->cards)())->toBe([]);
 });
-
-it('změnu IČO a plátcovství DPH příkaz odmítne, i kdyby ji karta nesla', function (array $change, string $reason) {
-    $company = ($this->company)();
-    $input = [...SetCompanyDetailsCommand::input($company->version, 'Jan Hájek', new BusinessAddress('Dlouhá', '12', 'Praha', '11000', 'CZ'), '08812349', null, false, null), ...$change];
-
-    // Pojistka mimo schéma nástroje (TODO(#1497), TODO(#1498)).
-    expect(fn () => CompanyContext::run($this->scene->company->id, fn () => app(SetCompanyDetailsCommand::class)->validate($input, new SubjectRef(ConversationSubject::NAME, $this->scene->workerId))))
-        ->toThrow(Rejection::class, $reason);
-})->with([
-    'jiné IČO' => [['ico' => '27074358'], 'IČO se kartou údajů nemění'],
-    'plátce DPH' => [['vat_payer' => true, 'dic' => 'CZ7801011234'], 'Plátcovství DPH se kartou zatím nemění'],
-]);
 
 it('druhý návrh starou kartu nahradí a po souhlasu se zapíše jen nový', function () {
     ($this->propose)(['registry_entry' => $this->entry]);

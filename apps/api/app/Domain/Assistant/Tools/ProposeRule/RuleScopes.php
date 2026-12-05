@@ -10,6 +10,7 @@ use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Rules\Kinds\AgreementRelation;
+use App\Domain\Rules\Kinds\ChangesNothing;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
@@ -23,7 +24,36 @@ use App\Support\Time\IsoTimeRange;
  */
 final readonly class RuleScopes
 {
+    /**
+     * Návrh, který by nic nezměnil, kartu nezaloží (živé ověření 5. 12. 2026: Bára slibovala, že bude posílat bez
+     * potvrzení). TODO(#58): samostatnost zatím dohodou nastavit nejde, karty ke schválení zůstávají.
+     * TODO(#746): změna textu pro model bez evalu.
+     */
+    public const string NO_CHANGE = 'Nic se nenavrhlo, protože by se nic nezměnilo: %s. '
+        .'Dohoda nemění ani to, co řemeslník schvaluje na kartách: karty ke schválení zůstávají jako dosud. '
+        .'Řekni mu to na rovinu a netvrď, že od teď budeš něco dělat jinak nebo bez jeho souhlasu.';
+
     public function __construct(private ScopeTypes $scopes) {}
+
+    /**
+     * Proč by dohoda nic nezměnila ({@see self::NO_CHANGE}), nebo `null`: stejná už na rozsahu platí (stejné parametry,
+     * u druhu bez parametrů stejná věta), nebo ji druh pozná sám ({@see ChangesNothing}). Ve firmě z kontextu.
+     *
+     * @param  array<string, mixed>  $params
+     *
+     * @throws Rejection
+     */
+    public function noChange(RuleKind $kind, ScopeType $scope, string $scopeId, array $params, string $sentence): ?ToolOutcome
+    {
+        $onScope = app(RulesInEffect::class)->onScope($kind->name(), $scope->name(), $scope->scopeId($scopeId === '' ? null : $scopeId, Company::current()->id));
+        $same = array_find($onScope, fn (RuleInEffect $rule) => $rule->params == $params && ($params !== [] || $rule->sentence === $sentence));
+        $reason = $same === null ? null : "stejná dohoda už platí: „{$same->sentence}“";
+        if ($reason === null && $kind instanceof ChangesNothing) {
+            $reason = $kind->unchanged($params, array_values(array_filter(app(RulesInEffect::class)->everything(), fn (RuleInEffect $rule) => $rule->kind === $kind->name())));
+        }
+
+        return $reason === null ? null : new ToolOutcome(sprintf(self::NO_CHANGE, $reason));
+    }
 
     /**
      * Rozsahy, které Bára smí navrhnout: jen ty, jejichž členy kód počítá.

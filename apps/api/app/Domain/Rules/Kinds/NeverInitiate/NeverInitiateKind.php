@@ -4,6 +4,7 @@ namespace App\Domain\Rules\Kinds\NeverInitiate;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Rules\Kinds\AgreementRelation;
+use App\Domain\Rules\Kinds\ChangesNothing;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
@@ -37,7 +38,7 @@ use LogicException;
  * oblasti, která starší dohodě s oblastí odporuje („Novákovi piš“ proti „o penězích nepiš“), Bára ukáže a smí ji
  * nahradit ({@see self::relation()}, review #1431 S1).
  */
-final readonly class NeverInitiateKind implements ParamsFromSentence
+final readonly class NeverInitiateKind implements ChangesNothing, ParamsFromSentence
 {
     public const string NAME = 'never_initiate';
 
@@ -137,6 +138,26 @@ final readonly class NeverInitiateKind implements ParamsFromSentence
         }
 
         return $topic === null && ($new['forbids'] ?? null) !== ($old['forbids'] ?? null) ? AgreementRelation::Contradicts : null;
+    }
+
+    /**
+     * Zrušení zákazu (`forbids: false`) nic nezmění, když ve firmě neplatí žádný zákaz, který by se ho týkal: zákaz bez
+     * oblasti, nebo téže oblasti; u zrušení bez oblasti jakýkoli (živé ověření 5. 12. 2026).
+     */
+    public function unchanged(array $params, array $inEffect): ?string
+    {
+        if (($params['forbids'] ?? null) !== false) {
+            return null;
+        }
+        $topic = self::topicOf($params);
+        foreach ($inEffect as $rule) {
+            $ruleTopic = self::topicOf($rule->params);
+            if (($rule->params['forbids'] ?? null) === true && ($topic === null || $ruleTopic === null || $ruleTopic === $topic)) {
+                return null;
+            }
+        }
+
+        return 'žádný zákaz, který by se rušil, ve firmě neplatí';
     }
 
     /**

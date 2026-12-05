@@ -129,20 +129,36 @@ it('neznámý příkaz s větou návrhu se ukáže jen s větou, bez obsahu', ()
   expect(labels(face)).toEqual({ approval: 'Schválit', replies: ['Ještě ne.'] });
 });
 
-it('nabídka zrušení přidá větu k té, kterou návrh už má', () => {
+it('nabídka zrušení přidá pod návrh s podpisem svou větu a schválení zůstane podepsané', () => {
   const proposal: OpenProposal = { ...approval({ text: 'Změnit cenu?', command: { type: 'neznamy', input: {} } }), requires_signature: true, status: 'cancel_offered' };
 
-  expect(faceOf(proposal)?.note).toBe('Tohle se musí potvrdit podpisem v telefonu a ten aplikace zatím neumí. Čeká to na tebe už přes den. Mám to zrušit?');
+  expect(faceOf(proposal)?.note).toBe('Čeká to na tebe už přes den. Mám to zrušit?');
+  expect(faceOf(proposal)?.approval?.signed).toBe(true);
 });
 
-it('vypnuté schválení ťuknutí nepustí', async () => {
+it('schválení s podpisem jde ťuknout a vybere podepsanou volbu; list a podpis řeší rozhovor', async () => {
   const onChoose = vi.fn();
   const proposal: OpenProposal = { ...approval({ text: 'Změnit cenu?', command: { type: 'neznamy', input: {} } }), requires_signature: true };
 
   const card = await renderNative(<ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={onChoose} onOpenRoom={() => undefined} />);
   await tap(buttonNamed(card, 'Schválit'));
 
-  expect(onChoose).not.toHaveBeenCalled();
+  expect(textsOf(card)).not.toContain('Tohle se musí potvrdit podpisem v telefonu a ten aplikace zatím neumí.');
+  expect(onChoose).toHaveBeenCalledWith(proposal, expect.objectContaining({ label: 'Schválit', signed: true }));
+});
+
+it('podepsaná volba pošle odpověď s příznakem podpisu, odmítnutí bez něj', async () => {
+  const proposal: OpenProposal = { ...approval({ text: 'Změnit cenu?', command: { type: 'neznamy', input: {} } }), requires_signature: true };
+  const face = faceOf(proposal);
+  const sent: unknown[][] = [];
+  const target = { answer: async (...args: unknown[]) => sent.push(args), confirmCancel: async () => undefined };
+  await face?.approval?.send(target, { 'Idempotency-Key': 'k' });
+  await face?.replies[0]?.send(target, { 'Idempotency-Key': 'k' });
+
+  expect(sent).toEqual([
+    [{ decision: 'approve' }, { 'Idempotency-Key': 'k' }, { signed: true }],
+    [{ decision: 'decline' }, { 'Idempotency-Key': 'k' }],
+  ]);
 });
 
 it('chyba volby se ukáže a čtečka ji ohlásí', async () => {

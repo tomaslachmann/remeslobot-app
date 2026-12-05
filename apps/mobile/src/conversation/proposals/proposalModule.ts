@@ -20,9 +20,12 @@ export type CustomerMessage = NonNullable<OpenProposal['customer_message']>;
 /** Odpověď přesně v tvaru volby z `answer_options`. */
 export type ProposalAnswer = components['schemas']['JsonObject'];
 
-/** Kam volba jde: jeden návrh, odpověď a potvrzení zrušení. Neúspěch vyhodí `Rejection`. */
+/**
+ * Kam volba jde: jeden návrh, odpověď a potvrzení zrušení. Neúspěch vyhodí `Rejection`. Odpověď
+ * s `signed` nese otisk obsahu a podpis zařízení (#1784); systém se před ní zeptá na obličej nebo kód.
+ */
 export type ProposalTarget = {
-  readonly answer: (answer: ProposalAnswer, key: IdempotencyHeader) => Promise<unknown>;
+  readonly answer: (answer: ProposalAnswer, key: IdempotencyHeader, options?: { readonly signed: true }) => Promise<unknown>;
   readonly confirmCancel: (key: IdempotencyHeader) => Promise<unknown>;
 };
 
@@ -32,8 +35,8 @@ export type ProposalChoice = {
   readonly send: (target: ProposalTarget, key: IdempotencyHeader) => Promise<unknown>;
 };
 
-/** Hlavní akce pod kartou; vypnutá, když ji telefon zatím neumí dokončit. */
-export type ProposalApproval = ProposalChoice & { readonly disabled?: boolean };
+/** Hlavní akce pod kartou; `signed`: před odesláním potvrzovací list a podpis zařízení (#1784). */
+export type ProposalApproval = ProposalChoice & { readonly signed?: true };
 
 /** Rám návrhu: karta widgetu, nebo tichá varianta. */
 export type ProposalWidget = { readonly kind: 'card'; readonly content: CardContent } | { readonly kind: 'quiet'; readonly content: QuietContent };
@@ -45,7 +48,7 @@ export type ProposalWidget = { readonly kind: 'card'; readonly content: CardCont
  */
 export type ProposalFace = {
   readonly sentence?: string;
-  /** Věta navíc pod větou Báry (nabídka zrušení, chybějící podpis). */
+  /** Věta navíc pod větou Báry (nabídka zrušení). */
   readonly note?: string;
   /** Co tah stihl zapsat, než ho řemeslník převzal (#1726): hotové věty od serveru, každá na svém řádku. */
   readonly done?: readonly string[];

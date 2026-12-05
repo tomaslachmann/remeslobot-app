@@ -9,8 +9,8 @@ import type { fakeServer } from './fakeServer';
 import { sha256Hex } from './sha256Hex';
 import { signInDeps } from './signInDeps';
 
-/** Telefon, který podepisovat neumí; test podpisu si podstrčí vlastní. */
-const signer: DeviceSigner = { supported: false, publicKey: async () => null, sign: async () => Promise.reject(new SigningFailure('unsupported')) };
+/** Telefon, který podepisovat neumí; test podpisu si podstrčí vlastní do `signing.current`. */
+const noSigner: DeviceSigner = { supported: false, publicKey: async () => null, sign: async () => Promise.reject(new SigningFailure('unsupported')) };
 
 /**
  * Úplné služby aplikace nad falešným serverem pro test obrazovky (`provideServices`). Typ
@@ -28,6 +28,14 @@ export function fakeServices(handler: Parameters<typeof fakeServer>[0], options?
     emit: (message: ConversationStreamMessage) => socket.listener?.onMessage(message),
     opened: () => socket.listener?.onOpen(),
     dropped: () => socket.listener?.onClose(),
+  };
+  const signing = { current: noSigner };
+  const signer: DeviceSigner = {
+    get supported() {
+      return signing.current.supported;
+    },
+    publicKey: () => signing.current.publicKey(),
+    sign: (message, reason) => signing.current.sign(message, reason),
   };
   const services: Services = {
     ...deps,
@@ -49,5 +57,5 @@ export function fakeServices(handler: Parameters<typeof fakeServer>[0], options?
     },
   };
 
-  return { server, store, services, socket };
+  return { server, store, services, socket, signing };
 }

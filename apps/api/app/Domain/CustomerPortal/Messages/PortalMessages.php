@@ -11,6 +11,7 @@ use App\Domain\Jobs\JobCustomer;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Domain\Rooms\RoomCustomer;
@@ -23,9 +24,10 @@ use Throwable;
 
 /**
  * Zpráva zákazníkovi s odkazem do portálu (#277, sdílená cesta se story Nabídka #1530): jediné místo, které vydá
- * odkaz do portálu zakázky pro jejího zákazníka ({@see PortalLinkClaim}), vykreslí s ním šablonu a předá ji hranici
- * odchozích zpráv ({@see CustomerOutbox}). Doklad nebo nabídka přidává jen vlastní šablonu (modul registru
- * `MessageTemplates`, který vyžaduje {@see PortalLinkClaim}) a svá tvrzení; podle druhu dokladu se tu nevětví.
+ * odkaz do portálu zakázky pro jejího zákazníka ({@see PortalLinks::issueLinked()}), vykreslí s ním šablonu a předá ji
+ * hranici odchozích zpráv ({@see CustomerOutbox}). Zpráva nese odkaz, ne adresu: text má zástupné místo a adresu
+ * s tokenem složí až odeslání (dodatek ADR 0047, {@see PortalMessageLink}). Doklad nebo nabídka přidává jen vlastní
+ * šablonu (modul registru `MessageTemplates` s odkazem `portal`) a svá tvrzení; podle druhu dokladu se tu nevětví.
  *
  * Zprávu posílá parťák na výslovný souhlas řemeslníka na kartě (původ `tradesman`): odejde hned v kterémkoli kanálu,
  * do stropu zahajovaných zpráv se nepočítá a tiché hodiny ji nedrží (ADR 0041), oznámení AI jí přidá převzetí jako
@@ -126,8 +128,8 @@ final readonly class PortalMessages
         DB::beginTransaction();
         try {
             // Kanál, kterým teď doručit nejde, odmítne hranice (`unreachable_channel`).
-            $link = PortalLinkClaim::issued($this->links, $actor, $jobId, $customer);
-            $result = $this->outbox->send($actor, $room, $this->templates->render($templateId, $link, ...$claims()), InitiatedBy::Tradesman, $idempotencyKey, via: $channel, reachableOnly: true);
+            $link = new MessageLinkRef(PortalMessageLink::NAME, $this->links->issueLinked($actor, $jobId, $customer, "{$idempotencyKey}:link"));
+            $result = $this->outbox->send($actor, $room, $this->templates->renderLinked($templateId, $link, ...$claims()), InitiatedBy::Tradesman, $idempotencyKey, via: $channel, reachableOnly: true);
             if (! $result->ok()) {
                 throw new Rejection($result->rejectionCode(PortalMessageOutcome::SEND_FAILED), $result->reason ?? 'Zpráva neodešla.');
             }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\SignatureVerifier;
+use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Messages\Issued\InvoiceIssuedTemplate;
@@ -89,14 +90,14 @@ it('souhlas pošle zákazníkovi kanálem z karty odkaz do portálu s částkou 
     // Krok zprávy v deníku zapíše konzument z události zařazení, která vznikla až v běhu exekutoru.
     app(EventConsumers::class)->run();
     [$message] = InvoiceMessages::sent($this->company);
-    $token = Str::afterLast($message->body, '/p/');
-    $link = app(PortalLinks::class)->open($token);
+    // Adresu s tokenem skládá až odeslání z odkazu zprávy (dodatek ADR 0047, `MessageLinkTest`); tady jen, že otevře portál.
+    $link = app(PortalLinks::class)->open(Str::afterLast(PortalLinks::url((string) $message->link_ref), '/p/'));
     $job = DocumentDrafts::load($this->company, $this->draft)->job_id;
 
-    // Zařazený text je jen šablona; oznámení AI přidá převzetí k odeslání (ADR 0033). Částka a splatnost jsou z dokladu.
-    expect([$message->room_id, $message->channel, $message->initiated_by, $message->template])->toBe([$this->room, 'sms', InitiatedBy::Tradesman, InvoiceIssuedTemplate::NAME])
+    // Zařazený text je jen šablona se zástupným místem odkazu; oznámení AI přidá převzetí k odeslání (ADR 0033).
+    expect([$message->room_id, $message->channel, $message->initiated_by, $message->template, $message->link_kind])->toBe([$this->room, 'sms', InitiatedBy::Tradesman, InvoiceIssuedTemplate::NAME, PortalMessageLink::NAME])
         ->and($message->status)->toBe(OutboundStatus::Queued)
-        ->and($message->body)->toBe('Posílám vám fakturu na 2 800 Kč se splatností 10. prosince. Fakturu i PDF najdete tady: '.route('portal.show', ['token' => $token]))
+        ->and($message->body)->toBe('Posílám vám fakturu na 2 800 Kč se splatností 10. prosince. Fakturu i PDF najdete tady: [odkaz do portálu]')
         ->and([$link?->job_id, $link?->person_id])->toBe([$job, $this->customer])
         ->and(CompanyContext::run($this->company->id, fn () => AssistantStep::query()->where('result->message_id', $message->id)->exists()))->toBeTrue()
         ->and(($this->spoken)($proposal))->toBe(INVOICE_SEND_ISSUED.' Odkaz na ni odchází zákazníkovi SMS.');
@@ -108,7 +109,7 @@ it('faktura převodem: zpráva nese i variabilní symbol a QR platbu v portálu'
     CreditNotes::approveCard($this->company, ($this->card)(InvoiceMessages::cardInput($this->company, $this->draft, PaymentMethod::Cashless)));
     [$message] = InvoiceMessages::sent($this->company);
 
-    expect($message->body)->toBe('Posílám vám fakturu na 2 800 Kč se splatností 10. prosince, variabilní symbol 2026000001. Fakturu, PDF i QR platbu najdete tady: '.route('portal.show', ['token' => Str::afterLast($message->body, '/p/')]));
+    expect($message->body)->toBe('Posílám vám fakturu na 2 800 Kč se splatností 10. prosince, variabilní symbol 2026000001. Fakturu, PDF i QR platbu najdete tady: [odkaz do portálu]');
 });
 
 it('zákazník řekl „nepište mi“ před kartou: karta kanál neslibuje, faktura se jen vystaví', function () {

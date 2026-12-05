@@ -34,6 +34,7 @@ use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -74,6 +75,9 @@ use Tests\Support\Rules;
  *
  * Že model větu do parametrů převede správně a na nejasnou se zeptá, měří eval (TODO(#746)).
  */
+
+// Vlastní migrace: soubor musí projít i jako první na čerstvé databázi (CI po částech).
+uses(CleanDatabase::class);
 
 beforeEach(function () {
     TradesmanTurns::install();

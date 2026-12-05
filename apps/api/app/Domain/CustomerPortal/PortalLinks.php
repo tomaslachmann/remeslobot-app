@@ -10,15 +10,17 @@ use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\Verdict;
 use App\Domain\CustomerPortal\Actions\RevokePortalLink;
 use App\Domain\CustomerPortal\Internal\Actions\IssuePortalLink;
+use App\Domain\CustomerPortal\Messages\DerivedLinkTokens;
 use App\Domain\CustomerPortal\Page\PortalPage;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobStatusPolicy;
+use App\Domain\Rooms\RoomCustomer;
 use App\Support\Random\RandomToken;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use LogicException;
+use Ramsey\Uuid\Uuid;
 
 /**
  * Odkazy do portálu (ADR 0005, 0047). Token je 32 bajtů z CSPRNG v base64url a existuje jen v URL,
@@ -59,34 +61,44 @@ final readonly class PortalLinks
     }
 
     /**
-     * Vydá odkaz zakázky pro jejího zákazníka nebo kontaktní osobu, jehož token se odvodí z ID odkazu klíčem
-     * `portal.link_key` ({@see self::url()}; #277, dodatek ADR 0047), a vrátí ID odkazu. Pro zprávu, která odkaz nese
-     * jako záznam a adresu složí až při odeslání: token není v návratové hodnotě, databázi ani záznamu příkazu, server
-     * drží jen jeho otisk jako u náhodného odkazu. Klíčem `$idempotencyKey` opakování vrátí týž odkaz.
+     * Vydá odkaz zakázky pro jejího zákazníka nebo kontaktní osobu, jehož token se odvodí z ID odkazu klíčem odkazů
+     * ({@see DerivedLinkTokens}; #277, dodatek ADR 0047), a vrátí ID odkazu. Pro zprávu, která odkaz nese jako záznam
+     * a adresu složí až při odeslání ({@see self::messageUrl()}): token není v návratové hodnotě, databázi ani záznamu
+     * příkazu, server drží jen jeho otisk jako u náhodného odkazu. ID odkazu je z firmy a klíče `$idempotencyKey`,
+     * takže opakování i souběh pod týmž klíčem mají týž vstup a vrátí týž odkaz, i po odmítnutí.
      *
      * @throws Rejection akce odmítla (třída rizika, člověk mimo zakázku, sloučený člověk)
      */
     public function issueLinked(Actor $actor, string $jobId, string $personId, string $idempotencyKey): string
     {
-        // Hotové vydání pod klíčem vrátí týž odkaz; nové ID by bylo jiný vstup téhož klíče.
-        $linkId = $this->actions->completed($actor, IssuePortalLink::class, $idempotencyKey)?->data['link_id'] ?? (string) Str::uuid7();
-        $linkId = is_string($linkId) ? $linkId : (string) Str::uuid7();
-        $result = $this->actions->run($actor, new IssuePortalLink($linkId, $jobId, $personId, self::hash(self::derivedToken($linkId))), $idempotencyKey);
-        $issued = $result->data['link_id'] ?? null;
-        if (! $result->ok() || ! is_string($issued)) {
+        $linkId = Uuid::uuid5(Uuid::NAMESPACE_URL, "remeslobot:portal-link:{$actor->companyId}:{$idempotencyKey}")->toString();
+        $result = $this->actions->run($actor, new IssuePortalLink($linkId, $jobId, $personId, self::hash(DerivedLinkTokens::current($linkId))), $idempotencyKey);
+        if (! $result->ok()) {
             throw new Rejection($result->rejectionCode($result->outcome->value), $result->reason ?? 'Odkaz do portálu se nepodařilo vydat.', $result->data);
         }
 
-        return $issued;
+        return $linkId;
     }
 
     /**
-     * Adresa odkazu `$linkId` vydaného {@see self::issueLinked()}: token odvozený z ID odkazu, složí ji jen odeslání
-     * zprávy a výloha zákazníka. Neukládá se ani nezapisuje do logu.
+     * Adresa odkazu `$linkId` vydaného {@see self::issueLinked()} pro zprávu místnosti `$roomId` firmy `$companyId`,
+     * nebo `null`, když by zákazník dostal mrtvý nebo cizí odkaz: odkaz neplatí ({@see self::open()}: odvolaný,
+     * prošlý, příjemce už k zakázce nepatří), patří jiné firmě nebo jinému člověku než zákazníkovi místnosti, nebo
+     * ho nesloží žádný platný klíč (otisk z doby vydání). Skládá ji jen odeslání zprávy a výloha; nezapisuje se.
      */
-    public static function url(string $linkId): string
+    public function messageUrl(string $companyId, string $linkId, string $roomId): ?string
     {
-        return route('portal.show', ['token' => self::derivedToken($linkId)]);
+        // Pod RLS firmy zprávy: odkaz jiné firmy tu není vidět.
+        return CompanyContext::run($companyId, function () use ($linkId, $roomId): ?string {
+            foreach (DerivedLinkTokens::of($linkId) as $token) {
+                $link = $this->valid(self::hash($token));
+                if ($link !== null && $link->id === strtolower($linkId)) {
+                    return RoomCustomer::roomIdOfPerson($link->person_id) === $roomId ? route('portal.show', ['token' => $token]) : null;
+                }
+            }
+
+            return null;
+        });
     }
 
     public function revoke(Actor $actor, string $linkId): Result
@@ -109,14 +121,18 @@ final readonly class PortalLinks
             return null;
         }
 
-        return CompanyContext::run($companyId, function () use ($hash): ?PortalLink {
-            $link = PortalLink::query()->where('token_hash', $hash)->whereNull('revoked_at')->first();
-            // Hledání podle otisku tokenu, ne tokenu; porovnání v konstantním čase je pojistka navíc.
-            $link = $link !== null && hash_equals($link->token_hash, $hash) ? $link : null;
-            $job = $link === null ? null : Job::query()->find($link->job_id);
+        return CompanyContext::run($companyId, fn (): ?PortalLink => $this->valid($hash));
+    }
 
-            return $link !== null && $job !== null && $this->jobStillOpen($job) && PortalLink::isRecipient($job, $link->person_id) ? $link : null;
-        });
+    /** Platný odkaz s otiskem tokenu `$hash` ve firmě z kontextu volajícího ({@see self::open()}), nebo `null`. */
+    private function valid(string $hash): ?PortalLink
+    {
+        $link = PortalLink::query()->where('token_hash', $hash)->whereNull('revoked_at')->first();
+        // Hledání podle otisku tokenu, ne tokenu; porovnání v konstantním čase je pojistka navíc.
+        $link = $link !== null && hash_equals($link->token_hash, $hash) ? $link : null;
+        $job = $link === null ? null : Job::query()->find($link->job_id);
+
+        return $link !== null && $job !== null && $this->jobStillOpen($job) && PortalLink::isRecipient($job, $link->person_id) ? $link : null;
     }
 
     /** Co ukáže stránka portálu k tokenu z URL, nebo `null` pro neplatný odkaz ({@see open()}). */
@@ -148,33 +164,6 @@ final readonly class PortalLinks
     private function jobStillOpen(Job $job): bool
     {
         return ! $this->jobs->isTerminal($job->status) || $job->updated_at?->gt(now()->subDays(self::VALID_DAYS_AFTER_JOB_END)) === true;
-    }
-
-    /**
-     * Token odkazu `$linkId` (base64url, 32 bajtů jako náhodný): HMAC-SHA256 ID odkazu klíčem `portal.link_key`,
-     * bez něj klíčem odvozeným z APP_KEY s pevným kontextem (HKDF), takže jiné použití APP_KEY token nesloží.
-     *
-     * @throws LogicException klíč chybí nebo je kratší než 32 bajtů
-     */
-    private static function derivedToken(string $linkId): string
-    {
-        return rtrim(strtr(base64_encode(hash_hmac('sha256', 'remeslobot:portal-link:v1:'.strtolower($linkId), self::linkKey(), true)), '+/', '-_'), '=');
-    }
-
-    /** @throws LogicException */
-    private static function linkKey(): string
-    {
-        $key = config('portal.link_key');
-        if (is_string($key) && $key !== '') {
-            return strlen($key) >= 32 ? $key : throw new LogicException('PORTAL_LINK_KEY musí obsahovat alespoň 32 náhodných bajtů.');
-        }
-        $appKey = config('app.key');
-        $appKey = is_string($appKey) && str_starts_with($appKey, 'base64:') ? base64_decode(substr($appKey, 7), true) : $appKey;
-        if (! is_string($appKey) || strlen($appKey) < 32) {
-            throw new LogicException('Klíč odkazů do portálu chybí: nastav PORTAL_LINK_KEY, nebo APP_KEY.');
-        }
-
-        return hash_hkdf('sha256', $appKey, 32, 'remeslobot:portal-link-key:v1');
     }
 
     private static function hash(string $token): string

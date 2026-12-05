@@ -11,6 +11,7 @@ use App\Domain\Rooms\Channels\Transports;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Actions\RecordDispatch;
 use App\Domain\Rooms\Outbound\Actions\RecordLookup;
+use App\Domain\Rooms\Outbound\Links\UnavailableLink;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Questions\Resend\ResendQuestion;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestions;
@@ -100,6 +101,10 @@ final readonly class Dispatcher
 
         try {
             $result = $transport->send(Addressee::of($claimed));
+        } catch (UnavailableLink $e) {
+            // Mrtvý nebo cizí odkaz neodejde a nový pokus by dopadl stejně: `failed` s důvodem, ne „Poslat znovu?“ (#277).
+            report($e);
+            $result = DispatchResult::failed(UnavailableLink::REASON);
         } catch (Throwable $e) {
             report($e);
             $result = DispatchResult::unknown();

@@ -84,7 +84,7 @@ it('podržení s povolením je domluvené a zákazník to uslyší hned: odpově
         ->and(Turns::steps($this->scene->company))->toContain('gate_decision:execute_and_notify', 'gate_decision:execute')->not->toContain('gate_decision:propose')
         ->and($model->remaining())->toBe(1)
         ->and(array_column(Turns::outbound($this->scene->company, $this->room), 'body'))->toBe([HOLD_AGREED_SENT])
-        ->and(HoldTurns::otherProposals($this->scene))->toBe([['notice', 'Domluvila jsem termín středa 11. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho.']])
+        ->and(HoldTurns::otherProposals($this->scene))->toBe([['notice', 'Domluvila jsem termín středa 11. 11. v 9:00. Když se ti nehodí, napiš mi a zruším ho.']])
         // Výsledek kroku je jsonb: pořadí klíčů neplatí.
         ->and(holdAgreedSteps($this->scene))->toEqual([[
             'change' => 'appointment_agreed',

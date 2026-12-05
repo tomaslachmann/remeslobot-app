@@ -121,7 +121,7 @@ it('s povolením oblasti je termín rovnou domluvený a zpráva řemeslníkovi t
     expect(Turns::steps($scene->company))->toContain('gate_decision:execute_and_notify')
         ->and(HoldTurns::appointments($scene)[0]->state)->toBe(AppointmentState::Agreed)
         ->and(array_column($scene->events(), 'type'))->toBe(['appointment.requested', 'appointment.agreed'])
-        ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín středa 11. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho.']])
+        ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín středa 11. 11. v 9:00. Když se ti nehodí, napiš mi a zruším ho.']])
         ->and(HoldTurns::questions($scene))->not->toContain('appointment_request')
         ->and($result->text)->toStartWith('Termín je domluvený a řemeslník dostal zprávu.');
 });
@@ -140,7 +140,7 @@ it('parťák muž: zpráva řemeslníkovi je v mužském rodě', function () {
 
     HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId));
 
-    expect(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvil jsem termín středa 11. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho.']]);
+    expect(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvil jsem termín středa 11. 11. v 9:00. Když se ti nehodí, napiš mi a zruším ho.']]);
 });
 
 // Review #401, S2: G2 „s povolením rovnou domluvená práce“ přes skutečný nástroj (druh `work`, víc částí).
@@ -157,7 +157,7 @@ it('s povolením oblasti je i práce o víc částech rovnou domluvená a zpráv
         ->and(CompanyContext::run($scene->company->id, fn () => $appointment->days()->count()))->toBe(2)
         ->and($result->isError)->toBeFalse()
         ->and($result->text)->toStartWith('Termín je domluvený a řemeslník dostal zprávu.')
-        ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín čtvrtek 12. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho.']]);
+        ->and(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín čtvrtek 12. 11. v 9:00. Když se ti nehodí, napiš mi a zruším ho.']]);
 });
 
 it('dnešní čas se nepodrží a model dostane volné časy od zítřka', function () {
@@ -251,7 +251,7 @@ it('s povolením oblasti zpráva řemeslníkovi řekne, že k termínu vznikla n
 
     HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), null, 'Zaměření koupelny'));
 
-    expect(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín středa 11. 11. v 9:00. Oblast termínů je povolená; když se ti nehodí, zruš ho. K termínu jsem založila novou poptávku.']]);
+    expect(HoldTurns::otherProposals($scene))->toBe([['notice', 'Domluvila jsem termín středa 11. 11. v 9:00. Když se ti nehodí, napiš mi a zruším ho. K termínu jsem založila novou poptávku.']]);
 });
 
 it('žádost k otevřené zakázce zákazníka poptávku nezaloží', function () {

@@ -9,6 +9,7 @@ use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\ChangesNothing;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
+use App\Domain\Rules\Kinds\ProvidesDefaults;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Domain\Rules\Scopes\Group\GroupScopeType;
 use App\Domain\Rules\Scopes\Person\PersonScopeType;
@@ -30,7 +31,7 @@ use LogicException;
  *
  * `alone` brána zatím povolí stejně jako `do_and_tell`: podržení termínu dá řemeslníkovi vědět vždy.
  */
-final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence
+final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence, ProvidesDefaults
 {
     public const string NAME = 'autonomy';
 
@@ -118,6 +119,16 @@ final readonly class AutonomyKind implements ChangesNothing, ParamsFromSentence
         return 'Kolik smíš udělat sama bez ptaní (level) v jedné oblasti (area: '
             .implode(', ', array_map(fn (string $area) => "{$area} = věci {$this->areas->about($area)}", $this->areas->names()))
             .') nebo ve všem. Patří sem i „na tohle se mě vždycky zeptej“.';
+    }
+
+    /**
+     * Nová firma: ve věcech o termínech jedná sama a dá vědět, pro celou firmu (#1791; zakladatel 5. 12. 2026
+     * „DELAME AUTONOM,NIOHO ASISTENTA HALO, NE VSUDE BUDE POTVRZENI“ a k termínu z volných časů „Sama všude
+     * (Doporučeno)“). Peníze a zprávy výchozí dohodu nemají, Bára se v nich zeptá.
+     */
+    public function defaults(): array
+    {
+        return [['scope_type' => CompanyScopeType::NAME, 'params' => ['level' => self::DO_AND_TELL, 'area' => 'appointments']]];
     }
 
     public function unproposable(array $params, ScopeType $scope): ?string

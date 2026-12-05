@@ -2618,10 +2618,10 @@ export interface components {
         };
         /**
          * RuleOrigin
-         * @description Odkud verze dohody přišla (ADR 0044, datový model §6): věta řemeslníka, seznámení, šablona oboru, návrh parťáka, nebo sloučení lidí (#1111: dohodu přesunulo na výsledného člověka sloučení, `origin_ref` je řádek `person_merges`). Vždy ji potvrdil řemeslník. Stejné hodnoty hlídá CHECK `rule_versions_origin_check`.
+         * @description Odkud verze dohody přišla (ADR 0044, datový model §6): věta řemeslníka, seznámení, šablona oboru, návrh parťáka, sloučení lidí (#1111: dohodu přesunulo na výsledného člověka sloučení, `origin_ref` je řádek `person_merges`), nebo výchozí dohoda od produktu (`default`, #1791: nová firma ji dostane při registraci, `confirmed_by` je vlastník, který firmu založil; zakladatel „vse je dohoda my jen dodame defaulty“). Ostatní potvrdil řemeslník. Stejné hodnoty hlídá CHECK `rule_versions_origin_check`.
          * @enum {string}
          */
-        RuleOrigin: "sentence" | "onboarding" | "template" | "proposal" | "person_merge";
+        RuleOrigin: "sentence" | "onboarding" | "template" | "proposal" | "person_merge" | "default";
         /** ScheduleDayBlock */
         ScheduleDayBlock: {
             /**

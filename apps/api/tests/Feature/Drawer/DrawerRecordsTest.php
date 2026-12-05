@@ -336,8 +336,9 @@ it('dlaždice Zakázky nese počet rozdělaných, Lidé počet všech lidí, Dny
     drawerRecordsJobs($this);
     $busy = $entry();
 
-    expect($counts($empty))->toBe(['people' => 1, 'jobs' => 0, 'days' => 0, 'price_list' => 0, 'agreements' => 0, 'step_log' => 0])
-        ->and($counts($busy))->toBe(['people' => 1, 'jobs' => 2, 'days' => 0, 'price_list' => 0, 'agreements' => 0, 'step_log' => 0]);
+    // Registrace dá firmě výchozí dohodu o samostatnosti termínů (#1791).
+    expect($counts($empty))->toBe(['people' => 1, 'jobs' => 0, 'days' => 0, 'price_list' => 0, 'agreements' => 1, 'step_log' => 0])
+        ->and($counts($busy))->toBe(['people' => 1, 'jobs' => 2, 'days' => 0, 'price_list' => 0, 'agreements' => 1, 'step_log' => 0]);
     ApiContract::matches($busy, 'GET', '/companies/{company}/drawer');
 });
 

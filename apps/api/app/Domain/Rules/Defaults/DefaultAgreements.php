@@ -2,30 +2,31 @@
 
 namespace App\Domain\Rules\Defaults;
 
-use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rules\Actions\AgreeRule;
-use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
+use App\Domain\Rules\Kinds\ProvidesDefaults;
+use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RuleOrigin;
-use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 
 /**
- * Výchozí dohody nové firmy (ADR 0044, dodatek 5. 12. 2026). Zakladatel: „vse je dohoda my jen dodame defaulty“.
- * Výchozí stav Báry je proto dohoda, kterou firma vidí v Šuplíku a přes Báru změní nebo zruší, ne konstanta v kódu.
- * Zapisuje je registrace s firmou (`SignIn`) s původem `onboarding`. Stávající firmy je nedostanou, protože před
- * pilotem nejsou.
- *
- * Termíny: Bára je udělá a dá vědět (#1791; zakladatel 5. 12. 2026 „DELAME AUTONOM,NIOHO ASISTENTA HALO, NE VSUDE
- * BUDE POTVRZENI“ a k termínu z volných časů „Sama všude (Doporučeno)“).
+ * Výchozí dohody nové firmy (ADR 0044, dodatek 5. 12. 2026; #1791). Zakladatel: „vse je dohoda my jen dodame
+ * defaulty“. Výchozí stav Báry je proto dohoda, kterou firma vidí v Šuplíku a přes Báru změní nebo zruší, ne konstanta
+ * v kódu. Které to jsou, říkají druhy samy ({@see ProvidesDefaults}); jádro jen sestaví zápis s původem `onboarding`.
+ * Zapisuje je registrace s firmou (`SignIn`). Stávající firmy je nedostanou, protože před pilotem nejsou.
  */
-final class DefaultAgreements
+final readonly class DefaultAgreements
 {
+    public function __construct(private RuleKinds $kinds) {}
+
     /** @return list<AgreeRule> */
-    public static function forNewCompany(): array
+    public function forNewCompany(): array
     {
-        return [
-            new AgreeRule(AutonomyKind::NAME, CompanyScopeType::NAME, null, '', RuleOrigin::Onboarding->value, [
-                'level' => AutonomyKind::DO_AND_TELL, 'area' => AppointmentsArea::NAME,
-            ]),
-        ];
+        $agreements = [];
+        foreach ($this->kinds->all() as $kind) {
+            foreach ($kind instanceof ProvidesDefaults ? $kind->defaults() : [] as $default) {
+                $agreements[] = new AgreeRule($kind->name(), $default['scope_type'], null, '', RuleOrigin::Onboarding->value, $default['params']);
+            }
+        }
+
+        return $agreements;
     }
 }

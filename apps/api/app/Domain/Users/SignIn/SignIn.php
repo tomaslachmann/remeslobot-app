@@ -136,7 +136,7 @@ final readonly class SignIn
         // Předplatné vzniká s firmou (#317); tarif a období vybírá modul předplatného.
         $this->succeeded($this->actions->run($owner, StartSubscription::forNewCompany()));
         // Výchozí dohody vznikají s firmou (#1791); které to jsou, vybírá modul dohod.
-        foreach (DefaultAgreements::forNewCompany() as $agreement) {
+        foreach (app(DefaultAgreements::class)->forNewCompany() as $agreement) {
             $this->succeeded($this->actions->run($owner, $agreement));
         }
 

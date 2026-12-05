@@ -71,7 +71,7 @@ afterEach(fn () => HoldTurns::repair());
 /** Firma `$company` dostane výchozí dohody nové firmy od řemeslníka `$tradesman`, jako při registraci. */
 function defaultAgreementsAgreed(Company $company, Actor $tradesman): void
 {
-    foreach (DefaultAgreements::forNewCompany() as $agreement) {
+    foreach (app(DefaultAgreements::class)->forNewCompany() as $agreement) {
         Rules::id(CompanyActions::run($company, $agreement, actor: $tradesman));
     }
 }

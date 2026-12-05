@@ -19,21 +19,29 @@ use Tests\Support\Arch\PhpFiles;
  */
 function actionAreaModules(): array
 {
-    $modules = [];
+    /** @var list<ActionArea>|null $found */
+    static $found = null;
+    if ($found !== null) {
+        return $found;
+    }
+    $found = [];
     foreach (PhpFiles::classesUnder('app') as $class) {
+        if (! class_exists($class)) {
+            continue;
+        }
         $reflection = new ReflectionClass($class);
-        if ($reflection->isInstantiable() && $reflection->implementsInterface(ActionArea::class)) {
-            $modules[] = $reflection->newInstance();
+        $module = $reflection->isInstantiable() ? $reflection->newInstanceWithoutConstructor() : null;
+        if ($module instanceof ActionArea) {
+            $found[] = $module;
         }
     }
 
-    return $modules;
+    return $found;
 }
 
 /**
  * Oblasti, které typ deklaruje.
  *
- * @param  class-string  $type
  * @return list<string>
  */
 function declaredActionAreas(string $type): array
@@ -51,16 +59,33 @@ test('jeden seznam oblastí: každá oblast akcí je oblast šablon', function (
         ->and(array_values(array_filter($modules, fn (ActionArea $area) => ! $area instanceof TemplateArea)))->toBe([]);
 });
 
-test('typ s oblastí se ptá na povolení: má ConfirmUntilGranted nebo RequestUntilGranted', function () {
-    $withArea = array_values(array_filter(ActionTypes::company(), fn (string $type) => declaredActionAreas($type) !== []));
-    $asking = fn (string $type): bool => is_a($type, ConfirmUntilGranted::class, true) || is_a($type, RequestUntilGranted::class, true);
+/**
+ * Typy z kódu, které oblast deklarují: akce, ale i cokoli jiného, co může dojít do `RiskPolicy` (třída nástroje, druh
+ * tvrzení, oblast šablony z `CallRiskTypes`). Značky oblastí samy mezi nimi nejsou.
+ *
+ * @return list<string>
+ */
+function typesWithActionArea(): array
+{
+    $markers = array_merge(...array_map(fn (ActionArea $area) => $area->markers(), actionAreaModules()));
+    $types = array_filter(PhpFiles::classesUnder('app'), fn (string $type) => (class_exists($type) || interface_exists($type)) && ! in_array($type, $markers, true));
+
+    return array_values(array_filter($types, fn (string $type) => declaredActionAreas($type) !== []));
+}
+
+test('značku oblasti nese jen akce nad daty firmy: nástroj, tvrzení ani šablona oblast nedostanou', function () {
+    $withArea = typesWithActionArea();
 
     expect($withArea)->not->toBe([])
-        ->and(array_values(array_filter($withArea, fn (string $type) => ! $asking($type))))->toBe([]);
+        ->and(array_values(array_diff($withArea, ActionTypes::company())))->toBe([]);
 });
 
-test('typ deklaruje nejvýš jednu oblast', function () {
-    $many = array_values(array_filter(ActionTypes::all(), fn (string $type) => count(declaredActionAreas($type)) > 1));
+test('typ s oblastí se ptá na povolení: má ConfirmUntilGranted nebo RequestUntilGranted', function () {
+    $asking = fn (string $type): bool => is_a($type, ConfirmUntilGranted::class, true) || is_a($type, RequestUntilGranted::class, true);
 
-    expect($many)->toBe([]);
+    expect(array_values(array_filter(typesWithActionArea(), fn (string $type) => ! $asking($type))))->toBe([]);
+});
+
+test('žádný typ v kódu nedeklaruje víc oblastí (registr by na něm skončil výjimkou)', function () {
+    expect(array_values(array_filter(typesWithActionArea(), fn (string $type) => count(declaredActionAreas($type)) > 1)))->toBe([]);
 });

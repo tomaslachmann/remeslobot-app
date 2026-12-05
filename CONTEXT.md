@@ -722,7 +722,7 @@ _Kód_: RuleTemplate
 _Avoid_: preset, automatizace, spouštěč
 
 **Samostatnost**:
-Kolik smí parťák sám v jedné oblasti (termíny, peníze, zprávy) na jedné ze tří úrovní: zeptá se, udělá a řekne, nebo sama. O vyšší úroveň si parťák řekne s důkazem. Má rozsah jako dohoda, takže u jednoho člověka může platit jinak než ve firmě. Do oblasti patří úkon podle svého typu, ne podle argumentů modelu; úkon, jehož typ oblast nedeklaruje, povolení oblasti nedostane a parťák se na něj zeptá. Oblasti úkonů a oblasti šablon zpráv jsou jeden seznam. Výchozí stav každé firmy je v kódu, ne v datech: v oblasti termínů parťák udělá a řekne (termín, který si zákazník vybere z volných časů, potvrdí sám ve výloze, SMS i e-mailu a řemeslník dostane oznámení), v ostatních oblastech se zeptá. U zákazníka „mluvím jen já“ se parťák zeptá vždy.
+Kolik smí parťák sám v jedné oblasti (termíny, peníze, zprávy) na jedné ze tří úrovní: zeptá se, udělá a řekne, nebo sama. O vyšší úroveň si parťák řekne s důkazem. Má rozsah jako dohoda, takže u jednoho člověka může platit jinak než ve firmě. Do oblasti patří úkon podle svého typu, ne podle argumentů modelu; úkon, jehož typ oblast nedeklaruje, povolení oblasti nedostane a rozhodne o něm jeho třída rizika jako bez povolení. Oblasti úkonů a oblasti šablon zpráv jsou jeden seznam. Výchozí stav každé firmy je v kódu, ne v datech: v oblasti termínů parťák udělá a řekne (termín, který si zákazník vybere z volných časů, potvrdí sám ve výloze, SMS i e-mailu a řemeslník dostane oznámení), v ostatních oblastech se zeptá. U zákazníka „mluvím jen já“ se parťák zeptá vždy.
 _Kód_: AutonomyLevel, DefaultAreaPermissions (výchozí stav), ActionArea (oblast, kterou typ úkonu deklaruje značkou), ActionAreas (registr)
 _Avoid_: oprávnění, režim
 

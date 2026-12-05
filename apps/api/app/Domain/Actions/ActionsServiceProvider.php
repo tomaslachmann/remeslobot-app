@@ -2,10 +2,10 @@
 
 namespace App\Domain\Actions;
 
-use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirmRisk;
-use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Actions\Risk\ActionArea;
 use App\Domain\Actions\Risk\ActionAreas;
+use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirmRisk;
+use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGrantedRisk;
 use App\Domain\Actions\Risk\DefaultAreaPermissions;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNeverRisk;

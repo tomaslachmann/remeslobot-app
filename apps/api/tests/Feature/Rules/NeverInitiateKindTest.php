@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Risk\AutonomyLevel;
 use App\Domain\Appointments\DayBefore\TomorrowConfirmTemplate;
 use App\Domain\Appointments\Releases\ApologyNoSlotsTemplate;
 use App\Domain\Appointments\Releases\ApologyTwoSlotsTemplate;
@@ -170,6 +171,16 @@ it('oblasti dohody jsou z registru oblastí zpráv: nová oblast se dá zakázat
         public function about(): string
         {
             return 'o záruce';
+        }
+
+        public function markers(): array
+        {
+            return [];
+        }
+
+        public function defaultLevel(): AutonomyLevel
+        {
+            return AutonomyLevel::Ask;
         }
     });
     app()->tag(['test.area.warranty'], RoomsServiceProvider::TEMPLATE_AREAS);

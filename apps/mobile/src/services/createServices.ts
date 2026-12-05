@@ -12,6 +12,8 @@ import type { RegistrationTextsSource } from '@/consents/RegistrationTexts';
 import { conversationSocket, type OpenConversationSocket, type SocketLike } from '@/conversation/stream/conversationSocket';
 import { DeviceIdentity } from '@/device/DeviceIdentity';
 import { Session } from '@/session/Session';
+import type { DeviceSigner } from '@/signature/deviceSigner';
+import { nativeDeviceSigner } from '@/signature/nativeDeviceSigner';
 import { PendingRegistration } from '@/signIn/SignInCredentials';
 import { secureStore } from '@/storage/secureStore';
 
@@ -22,6 +24,8 @@ export type Services = {
   /** Odemykání obličejem nebo otiskem při otevření aplikace (#210). */
   biometricLock: BiometricLock;
   device: DeviceIdentity;
+  /** Podpisový klíč zařízení pro souhlasy, které musí podepsat telefon (#276). */
+  signer: DeviceSigner;
   pending: PendingRegistration;
   registrationTexts: RegistrationTextsSource;
   /** UUIDv7 z telefonu: idempotenční klíče a ID zařízení. */
@@ -54,6 +58,7 @@ export function createServices(): Services {
     session,
     biometricLock: new BiometricLock(secureStore, expoBiometrics, session),
     device: new DeviceIdentity(secureStore, newUuid, Platform.OS === 'android' ? 'android' : 'ios'),
+    signer: nativeDeviceSigner(),
     pending: new PendingRegistration(),
     registrationTexts: apiRegistrationTexts(api),
     newUuid,

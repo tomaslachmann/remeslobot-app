@@ -24,4 +24,22 @@ describe('zařízení', () => {
     expect(server.requests[0]?.headers.get('Authorization')).toBe('Bearer t-1');
     expect(server.requests[0]?.headers.get('Idempotency-Key')).toBe('registration-key');
   });
+
+  it('veřejný podpisový klíč jde s registrací; bez klíče pole chybí a klíč na serveru se nemění', async () => {
+    const server = fakeServer(() => ({ status: 200, body: { id: 'device-1' } }));
+    const identity = new DeviceIdentity(memoryStore({ 'device.id': 'device-1' }), () => 'x', 'ios');
+
+    await registerDevice(server.api, identity, null, requestKey(() => 'k-1'), 'MFkw-spki');
+    await registerDevice(server.api, identity, null, requestKey(() => 'k-2'), null);
+
+    expect(server.requests[0]?.body).toEqual({ platform: 'ios', push_token: null, signing_public_key: 'MFkw-spki' });
+    expect(server.requests[1]?.body).toEqual({ platform: 'ios', push_token: null });
+  });
+
+  it('jiný klíč téhož zařízení server odmítne a registrace neprojde', async () => {
+    const server = fakeServer(() => ({ status: 422, body: { code: 'signing_key_exists', message: 'Zařízení už klíč má.' } }));
+    const identity = new DeviceIdentity(memoryStore({ 'device.id': 'device-1' }), () => 'x', 'ios');
+
+    expect(await registerDevice(server.api, identity, null, requestKey(() => 'k-1'), 'jiny-klic')).toBe(false);
+  });
 });

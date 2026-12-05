@@ -3,9 +3,13 @@ import { BiometricLock } from '@/biometrics/BiometricLock';
 import { apiRegistrationTexts } from '@/consents/apiRegistrationTexts';
 import type { ConversationListener } from '@/conversation/stream/conversationSocket';
 import type { Services } from '@/services/createServices';
+import { SigningFailure, type DeviceSigner } from '@/signature/deviceSigner';
 import type { fakeServer } from './fakeServer';
 import { sha256Hex } from './sha256Hex';
 import { signInDeps } from './signInDeps';
+
+/** Telefon bez podpisu; test podpisu si podstrčí vlastní. */
+const signer: DeviceSigner = { publicKey: async () => null, sign: async () => Promise.reject(new SigningFailure('unavailable')) };
 
 /**
  * Úplné služby aplikace nad falešným serverem pro test obrazovky (`provideServices`). Typ
@@ -30,6 +34,7 @@ export function fakeServices(handler: Parameters<typeof fakeServer>[0], options?
     registrationTexts: apiRegistrationTexts(deps.api),
     newUuid: () => `uuid-${++uuids}`,
     sha256Hex,
+    signer,
     openConversationSocket: (companyId, listener) => {
       socket.companies.push(companyId);
       socket.listener = listener;

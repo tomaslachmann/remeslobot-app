@@ -529,7 +529,7 @@ export interface paths {
          * Dohody v pěti oddílech v pevném pořadí
          * @description Číst je mohou všichni aktivní členové firmy.
          *
-         *     `autonomy` je, co smí Bára sama; zatím prázdné, žádná oblast povolená není a Bára se vždy zeptá.
+         *     `autonomy` je, co smí Bára sama podle dohod firmy o samostatnosti: oblast a úroveň (`ask`, `do_and_tell`, `alone`); oblast bez dohody chybí a Bára se v ní zeptá.
          *     `rules` jsou dohody, které teď platí, od nejnovější: věta, původ, rozsah a jestli je vynucuje kód
          *     (`enforced`), nebo je to věta, kterou se Bára řídí. `learned` je první stránka toho, co se Bára naučila
          *     a čtenář to smí vidět, od nejnovějšího, ve stejném tvaru jako výpis záznamů druhu `memories`; další stránky

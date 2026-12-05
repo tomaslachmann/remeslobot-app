@@ -46,6 +46,13 @@ Návrh Fable (ne rozhodnutí zakladatele): řemeslníkovi je rozdíl mezi dohodo
 
 Vlastní text jde stejnou cestou jako odpověď v rozhovoru (ADR 0041): text píše model nástrojem `write_customer`, sdílené jádro ho pošle na kontrolní volání (druh kontroly pro zahajovanou zprávu hledá cenu, termín, slevu, slib, dostupnost a stav věci bez opory) a pošle ho režim s původem `assistant`. Slib nebo údaj bez opory neodejde nikdy, ani s povolenou oblastí (rozhodnutí zakladatele 7. 11. 2026 pro rozhovor): model dostane důvod a buď to vynechá, nebo se zeptá řemeslníka. Pevné hranice zahajované zprávy platí beze změny: strop tří zpráv denně, tiché hodiny a zeď, oznámení AI, zákaz kontaktu, „mluvím jen já“, přeověření před odesláním a nejvýš jedna zpráva zákazníkovi na tah, šablonou nebo vlastním textem dohromady. Nad tvrdým stropem útraty se nástroj tahu nenabízí, stejně jako šablona. Provedení po částech (ticket #1281): text bez tvrzení (A2); slova řemeslníka z vyřízené karty jako podklad, aby je Bára předala bez další karty (A3); tvrzení o termínu a volném čase s bránou podle druhu tvrzení a karta s textem (A4).
 
+**Dodatek 5. 12. 2026 (#1446): dohody jsou oprávnění.** Zakladatel 5. 12. 2026 večer, doslova, k otázce, jestli zapnout samostatné potvrzování termínů výchozím stavem v kódu: „k tomuhle uz vyuzijeme nas "autorizacni" system dohod, ne ?“, „ber to tak, ze kazda akce je i autoriazce dohoda. tzn muze to uziovatel zakazat“ a „zapis si to nejak nekde - vse je dohoda my jen dodame defaulty“. Zásada:
+
+- Systém dohod je zároveň systém oprávnění. Co parťák dělá sám, je dohoda s rozsahem; brána ji čte (druh `autonomy`, úroveň zeptá se / udělá a řekne / sama pro oblast nebo pro všechny oblasti; konkrétnější rozsah vyhrává).
+- Produkt dodává jen výchozí dohody nové firmy. Uživatel je vidí (Šuplík, složka myšlení) a přes parťáka je zakáže nebo změní; změna jde kartou jako každá dohoda.
+- Žádný skrytý výchozí stav v kódu: bez dohody se parťák zeptá.
+- Nemění se, co je rozhodnuté jako „vždy s potvrzením“ (sleva, změna vlastních dohod a přístupů, ceník a mazání kartou s podpisem), ani pevné hranice na ochranu zákazníka. Úkon, jehož typ oblast nedeklaruje, povolení z dohody nedostane.
+
 ## Considered Options
 
 - Katalog pravidel jako data firmy (ADR 0032): zamítnuto zakladatelem, „místo 1000 % pravidel“ má asistent vyhodnocovat sám; pravidlo, které nejde říct větou mimo katalog, je formulář navíc.

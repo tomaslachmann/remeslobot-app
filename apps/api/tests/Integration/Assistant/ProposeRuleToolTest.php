@@ -320,7 +320,7 @@ it('bez výslovného about_price_or_discount false se nic nenavrhne ani přímo 
 it('katalog nabízí nevynucené druhy a vynucené s parametry z věty, s popisem z modulu druhu', function () {
     $schema = json_decode(app(TurnTools::class)->get(ProposeRuleTool::NAME)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
 
-    expect($schema['properties']['kind']['enum'])->toBe(['never_initiate', 'briefing_time', 'tone', 'free'])
+    expect($schema['properties']['kind']['enum'])->toBe(['never_initiate', 'autonomy', 'briefing_time', 'tone', 'free'])
         ->and($schema['properties']['kind']['description'])->toContain('free: '.app(RuleKinds::class)->get('free')->guide())
         ->and($schema['required'])->toBe(['kind', 'sentence', 'about_price_or_discount'])
         // Skupinu kód počítá od #260 b2 (`PersonGroups`), proto ji Bára nabízí.

@@ -1,0 +1,194 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\AreaPermissions;
+use App\Domain\Actions\Risk\RiskPolicy;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Appointments\Actions\HoldAppointment;
+use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Documents\Actions\DeleteDocumentDraft;
+use App\Domain\People\Actions\SetReplyMode;
+use App\Domain\People\ReplyMode;
+use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
+use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rules\Kinds\AgreementRelation;
+use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
+use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
+use App\Domain\Rules\RuleTarget;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\HoldTurns;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
+use Tests\Support\Proposals;
+use Tests\Support\Rules;
+
+/*
+ * Samostatnost jako dohoda (#1446): druh `autonomy` a brána, která povolení čte z dohod. Zakladatel 5. 12. 2026:
+ * „ber to tak, ze kazda akce je i autoriazce dohoda. tzn muze to uziovatel zakazat“, „vse je dohoda my jen dodame
+ * defaulty“.
+ *
+ * | situace | výsledek |
+ * |---|---|
+ * | „U Horákové se vždycky zeptej“ (člověk, všechny oblasti); šablona termínu Horákové, firma má `do_and_tell` | schválení, ne odeslání |
+ * | žádná dohoda; zákazník vybere volný čas | termín čeká na řemeslníka s kartou |
+ * | firma má termíny `do_and_tell` | termín rovnou domluvený, řemeslník oznámení |
+ * | firma má termíny `do_and_tell`, Horáková `ask` | podržení Horákové čeká s kartou |
+ * | firma má termíny `do_and_tell`, zákazník „mluvím jen já“ | podržení čeká s kartou |
+ * | firma má jen peníze `do_and_tell` | podržení čeká (jiná oblast) |
+ * | řemeslník řekne Báře, ať termíny sama nepotvrzuje | karta dohody; po schválení podržení zase čeká |
+ * | firma má všechno `alone` | změna ceny v ceníku ani smazání konceptu dokladu povolení nedostanou |
+ * | zákazník, který ve firmě není (cizí nebo neznámé ID) | povolení se nedá |
+ * | akce bez zákazníka | platí jen dohoda firmy |
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    TradesmanTurns::install();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $this->scene = Appointments::scene();
+});
+
+afterEach(fn () => HoldTurns::repair());
+
+/** Dohoda o samostatnosti s úrovní `$level` (a oblastí `$area`) na rozsahu `$scope`. */
+function autonomyAgreed(Appointments $scene, string $level, ?string $area = null, string $scope = 'company', ?string $scopeId = null): string
+{
+    return Rules::id(Rules::agree($scene->company, AutonomyKind::NAME, $scope, $scopeId, Rules::COMPOSED, ['level' => $level, ...($area === null ? [] : ['area' => $area])]));
+}
+
+/** Zákazník scény si vybere středu v devět; stav jeho termínu. Testovací moduly tahu nahradí režim řemeslníka. */
+function autonomyHeld(Appointments $scene): AppointmentState
+{
+    Proposals::registerTestModules();
+    Turns::registerTestModules();
+    Queue::fake();
+    HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $scene->jobId));
+
+    return HoldTurns::appointments($scene)[0]->state;
+}
+
+it('parametry: úroveň a volitelná oblast, uložená jako téma; věta je složená z nich', function (array $params, array $stored, string $sentence) {
+    $kind = app(AutonomyKind::class);
+
+    expect($kind->params($params))->toBe($stored)
+        ->and($kind->sentence($stored))->toBe($sentence);
+})->with([
+    'termíny: udělá a dá vědět' => [['level' => 'do_and_tell', 'area' => 'appointments'], ['level' => 'do_and_tell', 'topic' => 'appointments'], 'Ve věcech o termínech jednej sama a dej vědět.'],
+    'uložený tvar' => [['level' => 'ask', 'topic' => 'money'], ['level' => 'ask', 'topic' => 'money'], 'Ve věcech o penězích se nejdřív zeptej.'],
+    'všechny oblasti sama' => [['level' => 'alone'], ['level' => 'alone'], 'Ve všem jednej sama.'],
+]);
+
+it('parametry, které druh nepřijme, odmítne', function (array $params) {
+    expect(fn () => app(AutonomyKind::class)->params($params))->toThrow(Rejection::class);
+})->with([
+    'bez úrovně' => [['area' => 'appointments']],
+    'neznámá úroveň' => [['level' => 'sometimes']],
+    'neznámá oblast' => [['level' => 'ask', 'area' => 'warranty']],
+    'oblast dvakrát' => [['level' => 'ask', 'area' => 'money', 'topic' => 'money']],
+    'cizí parametr' => [['level' => 'ask', 'forbids' => true]],
+]);
+
+it('stejná oblast se nahrazuje, dohoda bez oblasti s jinou úrovní odporuje, jiné oblasti platí vedle sebe', function (array $new, array $old, ?AgreementRelation $relation) {
+    expect(app(AutonomyKind::class)->relation($new, $old))->toBe($relation);
+})->with([
+    'stejná oblast' => [['level' => 'ask', 'topic' => 'appointments'], ['level' => 'do_and_tell', 'topic' => 'appointments'], AgreementRelation::Replaces],
+    'jiná oblast' => [['level' => 'ask', 'topic' => 'money'], ['level' => 'do_and_tell', 'topic' => 'appointments'], null],
+    'bez oblasti, jiná úroveň' => [['level' => 'ask'], ['level' => 'do_and_tell', 'topic' => 'appointments'], AgreementRelation::Contradicts],
+    'bez oblasti, stejná úroveň' => [['level' => 'do_and_tell'], ['level' => 'do_and_tell', 'topic' => 'appointments'], null],
+]);
+
+it('„U Horákové se vždycky zeptej“: šablona termínu Horákové jde ke schválení, i když firma má termíny do_and_tell', function () {
+    autonomyAgreed($this->scene, 'do_and_tell', 'appointments');
+    autonomyAgreed($this->scene, 'ask', scope: 'person', scopeId: $this->scene->customerId);
+
+    expect(app(RiskPolicy::class)->decide(Actor::assistant($this->scene->company->id), AppointmentsArea::class, $this->scene->customerId)->verdict->value)->toBe('propose');
+});
+
+it('podržení podle dohod: rovnou domluvené jen s termíny do_and_tell pro zákazníka', function (Closure $agree, AppointmentState $state) {
+    $agree($this->scene);
+
+    expect(autonomyHeld($this->scene))->toBe($state)
+        ->and(in_array('appointment_request', HoldTurns::questions($this->scene), true))->toBe($state === AppointmentState::AwaitingTradesman);
+})->with([
+    'žádná dohoda' => [fn () => null, AppointmentState::AwaitingTradesman],
+    'firma: termíny do_and_tell' => [fn (Appointments $scene) => autonomyAgreed($scene, 'do_and_tell', 'appointments'), AppointmentState::Agreed],
+    'firma: termíny do_and_tell, Horáková ask' => [function (Appointments $scene) {
+        autonomyAgreed($scene, 'do_and_tell', 'appointments');
+        autonomyAgreed($scene, 'ask', 'appointments', 'person', $scene->customerId);
+    }, AppointmentState::AwaitingTradesman],
+    'firma: termíny do_and_tell, zákazník „mluvím jen já“' => [function (Appointments $scene) {
+        autonomyAgreed($scene, 'do_and_tell', 'appointments');
+        Appointments::ok(CompanyActions::run($scene->company, new SetReplyMode($scene->customerId, ReplyMode::Silent)));
+    }, AppointmentState::AwaitingTradesman],
+    'firma: jen peníze do_and_tell' => [fn (Appointments $scene) => autonomyAgreed($scene, 'do_and_tell', 'money'), AppointmentState::AwaitingTradesman],
+]);
+
+it('řemeslník řekne Báře, ať termíny sama nepotvrzuje: karta dohody, po schválení podržení zase čeká', function () {
+    autonomyAgreed($this->scene, 'do_and_tell', 'appointments');
+    $input = ['about_price_or_discount' => false, 'kind' => AutonomyKind::NAME, 'sentence' => 'Termíny sama nepotvrzuj, vždycky se mě zeptej.', 'scope' => 'company', 'params' => ['level' => 'ask', 'area' => 'appointments']];
+    TradesmanTurns::ask($this->scene, 'Termíny sama nepotvrzuj, vždycky se mě zeptej.', [
+        Reply::withToolCall(ProposeRuleTool::NAME, $input, id: 'call_rule'),
+        fn (Prompt $prompt) => Reply::withToolCall(ProposeRuleTool::NAME, [...$input, 'supersedes' => Rules::listed(ReplyTurns::lastResult($prompt))[0]], id: 'call_rule_again'),
+        Reply::withText('Potvrď to na kartě.'),
+    ]);
+    Turns::drainEvents();
+    $cards = CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [AgreeRuleCommand::NAME])->get());
+
+    expect($cards)->toHaveCount(1)
+        ->and(json_decode($cards[0]->payload, true)['text'])->toContain('„Ve věcech o termínech se nejdřív zeptej.“');
+
+    // Nová verze začne později než nahrazovaná.
+    $this->travelTo(Appointments::at('2026-11-09 10:05'));
+    Proposals::answer($this->scene->company, $this->scene->workerId, $cards[0]->id, ['decision' => 'approve']);
+    Turns::drainEvents();
+
+    expect(autonomyHeld($this->scene))->toBe(AppointmentState::AwaitingTradesman);
+});
+
+it('ceník, mazání a zákazník mimo firmu povolení nedostanou ani se samostatností ve všem', function (string $type, Closure $person, bool $granted) {
+    autonomyAgreed($this->scene, 'alone');
+
+    expect(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), $type, $person($this->scene)))->toBe($granted);
+})->with([
+    'podržení termínu zákazníka' => [HoldAppointment::class, fn (Appointments $scene) => $scene->customerId, true],
+    'podržení bez zákazníka: dohoda firmy' => [HoldAppointment::class, fn () => null, true],
+    'změna ceny v ceníku' => [ChangePriceListItemPrice::class, fn (Appointments $scene) => $scene->customerId, false],
+    'smazání konceptu dokladu' => [DeleteDocumentDraft::class, fn () => null, false],
+    'neznámý zákazník' => [HoldAppointment::class, fn () => (string) Str::uuid7(), false],
+    'zákazník jiné firmy' => [HoldAppointment::class, fn () => Appointments::scene()->customerId, false],
+]);
+
+it('akce bez zákazníka: dohoda jen pro zákazníka povolení nedá', function () {
+    autonomyAgreed($this->scene, 'do_and_tell', 'appointments', 'person', $this->scene->customerId);
+
+    expect(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, null))->toBeFalse()
+        ->and(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, $this->scene->customerId))->toBeTrue();
+});
+
+it('přehled pro složku a Šuplík: oblasti s dohodou a úroveň, nejkonkrétnější vyhrává', function () {
+    autonomyAgreed($this->scene, 'do_and_tell', 'appointments');
+    autonomyAgreed($this->scene, 'ask', scope: 'person', scopeId: $this->scene->customerId);
+    $overview = fn (RuleTarget $target) => CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->overview($target));
+
+    expect($overview(new RuleTarget))->toBe([['area' => 'appointments', 'level' => 'do_and_tell']])
+        ->and($overview(Rules::customer($this->scene->customerId)))->toBe([
+            ['area' => 'appointments', 'level' => 'ask'],
+            ['area' => 'money', 'level' => 'ask'],
+            ['area' => 'messages', 'level' => 'ask'],
+        ]);
+});

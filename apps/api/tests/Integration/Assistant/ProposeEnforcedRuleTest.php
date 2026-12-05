@@ -293,9 +293,9 @@ it('nabídka z pozorování u vynuceného druhu: Bára dostane proč, karta nevz
 it('schéma nabízí params s vlastnostmi obou druhů a pokynem doptat se; porady jen pro firmu s výchozími časy', function () {
     $schema = json_decode(app(TurnTools::class)->get(ProposeRuleTool::NAME)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
 
-    expect(array_keys($schema['properties']['params']['properties']))->toBe(['forbids', 'topic', 'morning', 'evening'])
+    expect(array_keys($schema['properties']['params']['properties']))->toBe(['forbids', 'topic', 'level', 'area', 'morning', 'evening'])
         ->and($schema['properties']['params']['properties']['topic']['enum'])->toBe(['appointments', 'money', 'messages'])
-        ->and($schema['properties']['params']['description'])->toContain('never_initiate, briefing_time')->toContain('zeptej se ho')
+        ->and($schema['properties']['params']['description'])->toContain('never_initiate, autonomy, briefing_time')->toContain('zeptej se ho')
         ->and($schema['properties']['kind']['description'])->toContain('money = zprávy o penězích')->toContain('jen pro celou firmu (scope company)')->toContain('ráno v 07:00 a večer v 18:00');
 });
 

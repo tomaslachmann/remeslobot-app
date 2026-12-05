@@ -697,7 +697,7 @@ _Kód_: Rule, RuleVersion
 _Avoid_: pravidlo v UI (tam je to dohoda), spouštěč, automatizace, katalog pravidel, nastavení
 
 **Dohoda**:
-Věta řemeslníka, kterou se parťák řídí („nabídky urguj po pěti dnech“, „tchánovi nikdy nepřipomínej“), vždy s původem a rozsahem a potvrzená řemeslníkem; konkrétnější rozsah vyhrává. Čtyři druhy vynucuje kód (nikdy nezahajuj zprávu, samostatnost pro oblast a rozsah, okno zahajovaných zpráv, čas porad), ostatní jsou volné věty, které parťák následuje, když přemýšlí. V aplikaci a textech pro uživatele se říká „dohoda“, v kódu zůstává `Rule`. Jak dohody vznikají a kdy se samy vypnou, stanoví ADR 0044.
+Věta řemeslníka, kterou se parťák řídí („nabídky urguj po pěti dnech“, „tchánovi nikdy nepřipomínej“), vždy s původem a rozsahem a potvrzená řemeslníkem; konkrétnější rozsah vyhrává. Čtyři druhy vynucuje kód (nikdy nezahajuj zprávu, samostatnost pro oblast a rozsah, okno zahajovaných zpráv, čas porad), ostatní jsou volné věty, které parťák následuje, když přemýšlí. V aplikaci a textech pro uživatele se říká „dohoda“, v kódu zůstává `Rule`. Jak dohody vznikají a kdy se samy vypnou, stanoví ADR 0044. Systém dohod je zároveň systém oprávnění: co parťák dělá sám, je dohoda s rozsahem, kterou čte brána; produkt dodává jen výchozí dohody nové firmy, uživatel je vidí a přes parťáka zakáže nebo změní. Skrytý výchozí stav v kódu není. Co je rozhodnuté jako „vždy s potvrzením“ (sleva, změna vlastních dohod a přístupů, ceník a mazání kartou s podpisem), a pevné hranice dohoda nemění (ADR 0044, dodatek 5. 12. 2026).
 _Kód_: Rule (`rules`, `rule_versions`)
 _Avoid_: pravidlo (jen v kódu), nastavení, automatizace, pevná hranice
 
@@ -722,8 +722,8 @@ _Kód_: RuleTemplate
 _Avoid_: preset, automatizace, spouštěč
 
 **Samostatnost**:
-Kolik smí parťák sám v jedné oblasti (termíny, peníze, zprávy) na jedné ze tří úrovní: zeptá se, udělá a řekne, nebo sama. O vyšší úroveň si parťák řekne s důkazem. Má rozsah jako dohoda, takže u jednoho člověka může platit jinak než ve firmě. Do oblasti patří úkon podle svého typu, ne podle argumentů modelu; úkon, jehož typ oblast nedeklaruje, povolení oblasti nedostane a rozhodne o něm jeho třída rizika jako bez povolení. Oblasti úkonů a oblasti šablon zpráv jsou jeden seznam.
-_Kód_: AutonomyLevel, ActionArea (oblast, kterou typ úkonu deklaruje značkou), ActionAreas (registr)
+Kolik smí parťák sám v jedné oblasti (termíny, peníze, zprávy) nebo ve všech na jedné ze tří úrovní: zeptá se, udělá a řekne, nebo sama. Je to dohoda vynuceného druhu `autonomy` s rozsahem (firma, role, skupina, člověk), takže u jednoho člověka může platit jinak než ve firmě; konkrétnější rozsah vyhrává. Bez dohody se parťák zeptá. Změna samostatnosti jde vždy kartou; o vyšší úroveň si parťák řekne s důkazem. U zákazníka „mluvím jen já“ se parťák zeptá vždy. Do oblasti patří úkon podle svého typu, ne podle argumentů modelu; úkon, jehož typ oblast nedeklaruje, povolení oblasti nedostane a rozhodne o něm jeho třída rizika jako bez povolení. Oblasti úkonů a oblasti šablon zpráv jsou jeden seznam.
+_Kód_: AutonomyKind (druh dohody), AutonomyRules (povolení oblastí pro bránu), ActionArea (oblast, kterou typ úkonu deklaruje značkou), ActionAreas (registr)
 _Avoid_: oprávnění, režim
 
 **Pevná hranice**:

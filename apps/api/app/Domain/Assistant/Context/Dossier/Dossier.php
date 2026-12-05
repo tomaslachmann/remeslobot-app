@@ -17,6 +17,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
+use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
 use App\Domain\Steps\AssistantStep;
 use App\Domain\Steps\Steps;
 use App\Support\Time\IsoTimeRange;
@@ -86,6 +87,7 @@ final readonly class Dossier
         private PendingProposals $pending,
         private Recollections $recollections,
         private MemoryBriefs $briefs,
+        private AutonomyRules $autonomy,
     ) {}
 
     /**
@@ -113,8 +115,8 @@ final readonly class Dossier
             'what_you_did' => $this->steps($turn->subjectType, $focus, $since, $timezone),
             'what_you_decided' => $this->decided($turn->subjectType, $focus['subject_ids'], $since, $timezone),
             'memory' => $this->briefs->of($company->id, $this->recollections->about($mode->memoryAudience($turn), $now, $focus['memory'])),
-            // TODO(#58): samostatnost po oblastech (termíny, peníze, zprávy); do té doby žádná oblast povolená není.
-            'autonomy' => [],
+            // Samostatnost z dohod (#1446): oblasti s dohodou a úroveň; oblast, která chybí, je „zeptej se“.
+            'autonomy' => $this->autonomy->overview($focus['rule_target']),
             'time' => $this->clock->of($focus['room_id'], $now),
         ];
         $agreements = $this->agreements->of($focus['rule_target'], $now, $timezone);

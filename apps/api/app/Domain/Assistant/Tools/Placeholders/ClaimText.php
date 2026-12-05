@@ -2,6 +2,9 @@
 
 namespace App\Domain\Assistant\Tools\Placeholders;
 
+use App\Support\Time\LocalDate;
+use App\Support\Time\SpokenTime;
+
 /**
  * Text Báry se zástupnými místy `{klíč:n}` (kontrakt zástupných míst, návrh §2.2; `n` počítá
  * položky od jedné): `{claim:n}` v odpovědi zákazníkovi, `{total:n}` ve větě hledání. Každé místo má položku s frází a každá
@@ -12,6 +15,12 @@ namespace App\Domain\Assistant\Tools\Placeholders;
  *
  * Kontrakt je jeden; nástroj dodá jen klíč místa a slova, kterými se porušení řekne modelu
  * (`{total:n}` v `answer_search`, #930).
+ *
+ * Text mimo místa nesmí opakovat den, datum ani hodinu, které nese fráze místa ({@see self::REPEATED_TIME}; živé zkoušení
+ * 4. 12. 2026: „V úterý by to šlo v úterý 8. prosince v 8:00“, dřív jen u `offer_appointment`, #1781). Která slova čas
+ * nesou, kód pozná z vlastního výstupu ({@see SpokenTime}): den v týdnu, jak ho SpokenTime píše, den s měsícem („8.
+ * prosince“) a hodina („8:00“); nic nečte z jazyka. Fráze bez nich (částka) kontrolu nemá; jiný den mimo místo
+ * („Pondělí volné není. {claim:1}“) projde. Cizí předložku před místem („na {claim:1}“) kód nepozná a poznávat nemá.
  */
 final readonly class ClaimText
 {
@@ -25,6 +34,8 @@ final readonly class ClaimText
 
     public const string UNUSED = 'unused';
 
+    public const string REPEATED_TIME = 'repeated_time';
+
     /** Porušení slovy odpovědi zákazníkovi; `%1$s` je klíč místa, `%2$d` číslo položky. */
     private const array CLAIM_WORDING = [
         self::EMPTY => 'Text odpovědi je prázdný, nic neodešlo. Napiš ho a zavolej nástroj znovu.',
@@ -32,6 +43,8 @@ final readonly class ClaimText
         self::MISSING_ITEM => 'Místo {%1$s:%2$d} nemá tvrzení, nic neodešlo. Doplň tvrzení, nebo místo z textu odstraň.',
         self::NOT_FILLED => 'Tvrzení %2$d se do textu nedoplňuje, nic neodešlo. Řekni to vlastními slovy bez {%1$s:%2$d}.',
         self::UNUSED => 'Tvrzení %2$d není v textu použité, nic neodešlo. Dej do textu {%1$s:%2$d}, nebo tvrzení odeber.',
+        // TODO(#746): změna textu pro model bez evalu.
+        self::REPEATED_TIME => 'Den, datum ani hodinu do textu nepiš, celé je to v {%1$s:%2$d}: kód tam doplní „%3$s“, i s předložkou. Nic neodešlo: přepiš větu tak, aby v ní ten čas byl jen jako {%1$s:%2$d} (bez dne, data, hodiny i předložky před ním), a zavolej nástroj znovu.',
     ];
 
     /**
@@ -66,8 +79,69 @@ final readonly class ClaimText
                 return $this->say(self::UNUSED, $index + 1);
             }
         }
+        foreach ($this->phrases as $index => $phrase) {
+            if ($phrase !== null && $this->repeatsTime($index + 1, $phrase)) {
+                return $this->say(self::REPEATED_TIME, $index + 1, $phrase);
+            }
+        }
 
         return null;
+    }
+
+    /**
+     * Opakuje text mimo místa den, datum nebo hodinu z fráze `$phrase` místa `$number`? Hodina („8:00“) se hledá
+     * v celém textu, den v týdnu a den s měsícem („8. prosince“) jen v úseku věty s místem (mezi čárkami, středníky
+     * a konci vět): „Ve středu v 10 už to nejde, můžu nabídnout {claim:1}“ mluví o jiném čase téhož dne a projde.
+     * Slova se porovnávají celá, takže „8:00“ nenajde „18:00“ a samotný měsíc ani číslo dne jiné datum neshodí.
+     */
+    private function repeatsTime(int $number, string $phrase): bool
+    {
+        $words = preg_split('/[\s,;]+/u', mb_strtolower(trim($phrase)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $clauses = preg_split('/[,;!?]|\.(?=\s+\p{Lu})/u', $this->text) ?: [];
+        $near = $this->outside(implode(' | ', array_filter($clauses, fn (string $clause): bool => str_contains($clause, '{'.$this->key.':'.$number.'}'))));
+        $everywhere = self::written($this->outside($this->text));
+        foreach ($words as $at => $word) {
+            $hour = preg_match('/^\d{1,2}:\d{2}$/', $word) === 1 && in_array($word, $everywhere, true);
+            $weekday = in_array($word, self::weekdays(), true) && in_array($word, self::written($near), true);
+            $month = $words[$at + 1] ?? null;
+            $date = preg_match('/^\d{1,2}\.$/', $word) === 1 && $month !== null
+                && preg_match('/(?<!\p{N})'.preg_quote($word, '/').'\s*'.preg_quote($month, '/').'(?!\p{L})/u', $near) === 1;
+            if ($hour || $weekday || $date) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Text bez zástupných míst, malými písmeny. */
+    private function outside(string $text): string
+    {
+        return mb_strtolower((string) preg_replace($this->placeholder().'/', ' ', $text));
+    }
+
+    /**
+     * Celá slova textu (písmena, číslice a dvojtečka hodiny).
+     *
+     * @return list<string>
+     */
+    private static function written(string $text): array
+    {
+        return preg_split('/[^\p{L}\p{N}:]+/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    }
+
+    /**
+     * Dny v týdnu, jak je {@see SpokenTime::onDay()} píše za předložkou („pondělí“, „středu“): vlastní výstup kódu
+     * pro sedm dní za sebou, ne slovník.
+     *
+     * @return list<string>
+     */
+    private static function weekdays(): array
+    {
+        return array_map(
+            fn (int $offset): string => mb_strtolower(explode(' ', SpokenTime::onDay(LocalDate::fromString('2026-01-05')->plusDays($offset)))[1]),
+            range(0, 6),
+        );
     }
 
     /**
@@ -89,8 +163,9 @@ final readonly class ClaimText
         return '/\{'.preg_quote($this->key, '/').':([1-9]\d*)\}';
     }
 
-    private function say(string $violation, int $number = 0): string
+    /** Věta porušení ze slov nástroje; porušení, které nástroj slovy nemá, řekne slovy odpovědi zákazníkovi. */
+    private function say(string $violation, int $number = 0, string $phrase = ''): string
     {
-        return sprintf($this->wording[$violation], $this->key, $number);
+        return sprintf($this->wording[$violation] ?? self::CLAIM_WORDING[$violation], $this->key, $number, $phrase);
     }
 }

@@ -2,14 +2,15 @@ import type { ConversationStreamMessage } from '@remeslobot/contracts';
 import { BiometricLock } from '@/biometrics/BiometricLock';
 import { apiRegistrationTexts } from '@/consents/apiRegistrationTexts';
 import type { ConversationListener } from '@/conversation/stream/conversationSocket';
+import { SigningKeyRegistration } from '@/device/SigningKeyRegistration';
 import type { Services } from '@/services/createServices';
 import { SigningFailure, type DeviceSigner } from '@/signature/deviceSigner';
 import type { fakeServer } from './fakeServer';
 import { sha256Hex } from './sha256Hex';
 import { signInDeps } from './signInDeps';
 
-/** Telefon bez podpisu; test podpisu si podstrčí vlastní do `signing.current`. */
-const noSigner: DeviceSigner = { publicKey: async () => null, sign: async () => Promise.reject(new SigningFailure('unavailable')) };
+/** Telefon, který podepisovat neumí; test podpisu si podstrčí vlastní do `signing.current`. */
+const noSigner: DeviceSigner = { supported: false, publicKey: async () => null, sign: async () => Promise.reject(new SigningFailure('unsupported')) };
 
 /**
  * Úplné služby aplikace nad falešným serverem pro test obrazovky (`provideServices`). Typ
@@ -19,6 +20,7 @@ const noSigner: DeviceSigner = { publicKey: async () => null, sign: async () => 
 export function fakeServices(handler: Parameters<typeof fakeServer>[0], options?: Parameters<typeof fakeServer>[1]) {
   const { server, store, deps } = signInDeps(handler, options);
   let uuids = 0;
+  const newUuid = () => `uuid-${++uuids}`;
   const socket = {
     companies: [] as string[],
     closed: 0,
@@ -28,14 +30,22 @@ export function fakeServices(handler: Parameters<typeof fakeServer>[0], options?
     dropped: () => socket.listener?.onClose(),
   };
   const signing = { current: noSigner };
+  const signer: DeviceSigner = {
+    get supported() {
+      return signing.current.supported;
+    },
+    publicKey: () => signing.current.publicKey(),
+    sign: (message, reason) => signing.current.sign(message, reason),
+  };
   const services: Services = {
     ...deps,
     // Telefon bez biometriky; test odemykání si podstrčí vlastní `BiometricLock`.
     biometricLock: new BiometricLock(store, { availableKind: async () => null, authenticate: async () => 'unavailable' }, deps.session),
     registrationTexts: apiRegistrationTexts(deps.api),
-    newUuid: () => `uuid-${++uuids}`,
+    newUuid,
     sha256Hex,
-    signer: { publicKey: () => signing.current.publicKey(), sign: (message, reason) => signing.current.sign(message, reason) },
+    signer,
+    signingKey: new SigningKeyRegistration(deps.api, deps.device, signer, newUuid),
     openConversationSocket: (companyId, listener) => {
       socket.companies.push(companyId);
       socket.listener = listener;

@@ -18,6 +18,7 @@ if (vector === undefined) throw new Error('Vektor souhlasu chybí.');
 function recordingSigner() {
   const calls: { message: string; reason: string }[] = [];
   const signer: DeviceSigner = {
+    supported: true,
     publicKey: async () => deviceVector.public_key_spki,
     sign: async (message, reason) => {
       calls.push({ message, reason });
@@ -87,7 +88,7 @@ describe('nativní podpis', () => {
   it.each([
     ['ERR_SIGNING_CANCELLED', 'cancelled'],
     ['ERR_SIGNING_UNAVAILABLE', 'unavailable'],
-    ['ERR_SIGNING_KEY_MISSING', 'failed'],
+    ['ERR_SIGNING_KEY_MISSING', 'missing'],
     [undefined, 'failed'],
   ])('chyba modulu %s je %s', async (code, expected) => {
     await expect(nativeDeviceSigner(module({ code })).sign('zpráva', 'důvod')).rejects.toEqual(new SigningFailure(expected as SigningFailure['code']));
@@ -96,12 +97,14 @@ describe('nativní podpis', () => {
   it('bez modulu telefon podpis neumí: klíč nemá a podpis odmítne', async () => {
     const signer = nativeDeviceSigner(null);
 
+    expect(signer.supported).toBe(false);
     expect(await signer.publicKey()).toBeNull();
-    await expect(signer.sign('zpráva', 'důvod')).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(signer.sign('zpráva', 'důvod')).rejects.toMatchObject({ code: 'unsupported' });
   });
 
   it('veřejný klíč, který telefon nevydá, je null: zařízení se zaregistruje bez klíče', async () => {
     expect(await nativeDeviceSigner(module({ code: 'ERR_SIGNING_UNAVAILABLE' })).publicKey()).toBeNull();
     expect(await nativeDeviceSigner({ publicKey: async () => 'spki', sign: async () => 'sig' }).publicKey()).toBe('spki');
+    expect(nativeDeviceSigner({ publicKey: async () => 'spki', sign: async () => 'sig' }).supported).toBe(true);
   });
 });

@@ -1,9 +1,10 @@
 /**
  * Proč podpis v telefonu neproběhl: `cancelled` = uživatel zrušil dotaz na obličej nebo kód,
- * `unavailable` = telefon podpis neumí (bez Secure Enclave, bez kódu telefonu, Android do #1785),
- * `failed` = cokoli jiného.
+ * `unavailable` = klíč teď nejde vytvořit (telefon bez kódu), `missing` = klíč v telefonu není
+ * (nevznikl, nebo ho systém smazal), `unsupported` = aplikace na tomhle systému podepisovat neumí
+ * (Android do #1785), `failed` = cokoli jiného.
  */
-export type SigningFailureCode = 'cancelled' | 'unavailable' | 'failed';
+export type SigningFailureCode = 'cancelled' | 'unavailable' | 'missing' | 'unsupported' | 'failed';
 
 export class SigningFailure extends Error {
   constructor(readonly code: SigningFailureCode) {
@@ -16,6 +17,8 @@ export class SigningFailure extends Error {
  * klíč a podpisy. Algoritmus a tvary popisuje `packages/contracts/signatures/device-signature.json`.
  */
 export type DeviceSigner = {
+  /** Aplikace na tomhle systému podepisovat umí; `false` = podpis vždy skončí `unsupported`. TODO(#1785): Android. */
+  readonly supported: boolean;
   /** Veřejný klíč jako base64 SubjectPublicKeyInfo (DER), nebo `null`, když telefon podpis neumí. */
   readonly publicKey: () => Promise<string | null>;
   /**

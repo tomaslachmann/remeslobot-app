@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Risk\ActionArea;
 use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
@@ -57,4 +58,31 @@ test('typ bez deklarace oblast nemá, ani akce s penězi nebo závazkem', functi
 
 test('klíče oblastí akcí jsou jména oblastí šablon (jeden seznam)', function () {
     expect(app(ActionAreas::class)->names())->toEqualCanonicalizing(app(TemplateAreas::class)->names());
+});
+
+/** Testovací oblast `$name`, jejíž značkou je `$marker`. */
+function actionAreaWithMarker(string $name, string $marker): ActionArea
+{
+    return new class($name, $marker) implements ActionArea
+    {
+        public function __construct(private string $areaName, private string $marker) {}
+
+        public function name(): string
+        {
+            return $this->areaName;
+        }
+
+        public function markers(): array
+        {
+            return [$this->marker];
+        }
+    };
+}
+
+// Mutace #1795: registr sám odmítne typ ve dvou oblastech, ne jen arch test nad deklaracemi v kódu.
+test('typ se značkou dvou oblastí registr odmítne, typ s jednou oblast dostane', function () {
+    $areas = new ActionAreas([actionAreaWithMarker('first', UndeclaredCommit::class), actionAreaWithMarker('second', UndeclaredCommit::class), actionAreaWithMarker('third', IssueDocument::class)]);
+
+    expect(fn () => $areas->of(UndeclaredCommit::class))->toThrow(LogicException::class, 'deklaruje víc oblastí')
+        ->and($areas->of(IssueDocument::class)?->name())->toBe('third');
 });

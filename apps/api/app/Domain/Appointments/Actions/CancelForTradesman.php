@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Domain\Appointments\Actions;
+
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\Ceiling\ConcernsJob;
+use App\Domain\Actions\ExpectsVersion;
+use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Appointments\AppointmentCustomer;
+use App\Domain\Appointments\AppointmentJob;
+use App\Domain\Appointments\EndReason;
+use App\Domain\Appointments\Internal\AppointmentAccess;
+use App\Domain\Appointments\Internal\AppointmentStates;
+use App\Domain\Appointments\Lifecycle\Command;
+use App\Domain\Appointments\Lifecycle\Lifecycle;
+use App\Domain\Calendar\AppointmentState;
+use App\Support\Time\TimeRange;
+use Carbon\CarbonImmutable;
+
+/**
+ * Řemeslník ruší termín a zákazník se to dozví zprávou (#1602, story #1597 UC-4; zakladatel 25. 11. 2026: „Karta bez
+ * Face ID (Doporučeno)“): domluvený termín se zruší (`cancel`, {@see EndReason::Cancelled}), nabídka čekající na
+ * zákazníka se uvolní (`release`, {@see EndReason::Released}). Je to tentýž přechod automatu jako {@see CancelAppointment}
+ * a {@see ReleaseAppointment} za stranu řemeslníka; vlastní typ akce kvůli hranici, kterou ty dvě nemají: termín, který
+ * už začal nebo proběhl, zrušit nejde (`appointment_started`, „zrušení je stav, nic se nemaže; proběhlý termín zrušit
+ * nejde“). Termín, který mezitím skončil jinak (zákazník ho zrušil sám), vrátí `appointment_ended` s důvodem.
+ *
+ * Třída rizika jako u zrušení a uvolnění: na potvrzení, dokud řemeslník oblast nepovolí ({@see ConfirmUntilGranted}).
+ * Bára ji bez povolení provede jen ze schválené karty se zprávou; zrušení omylu bez zprávy je
+ * {@see CancelMistakenAppointment}. Verze je povinná: ruší se termín ve verzi, kterou karta ukázala.
+ */
+final readonly class CancelForTradesman implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion
+{
+    /** Termín už začal nebo proběhl. */
+    public const string STARTED = 'appointment_started';
+
+    /** Termín už je zrušený nebo uvolněný; důvod v `end_reason`. */
+    public const string ENDED = 'appointment_ended';
+
+    /** Příkaz automatu podle stavu termínu; jiný stav (čeká na řemeslníka) automat odmítne. */
+    private const array COMMANDS = [AppointmentState::Agreed->value => Command::Cancel, AppointmentState::AwaitingCustomer->value => Command::Release];
+
+    public function __construct(
+        public string $appointmentId,
+        public int $expectedVersion,
+    ) {}
+
+    public function customerId(): string
+    {
+        return AppointmentCustomer::ofAppointment($this->appointmentId);
+    }
+
+    public function jobId(): string
+    {
+        return AppointmentJob::ofAppointment($this->appointmentId);
+    }
+
+    /**
+     * @return array{appointment_id: string, state: string, version: int, starts_unix: int, ends_unix: int}
+     *
+     * @throws Rejection
+     */
+    public function handle(ActionContext $context): array
+    {
+        return self::end($context, $this->appointmentId, $this->expectedVersion);
+    }
+
+    /**
+     * Jediné místo, kde strana řemeslníka termín ukončí (i omyl bez zprávy, {@see CancelMistakenAppointment}): pod zámkem,
+     * proti verzi (`null` = bez ověření verze), s hranicí začátku. Skončený termín se hlásí dřív než konflikt verze, ať
+     * Bára řekne, že ho zákazník mezitím zrušil, ne že se něco změnilo. Výsledek nese čas termínu pro krok v deníku
+     * (`starts_unix`, `ends_unix`).
+     *
+     * @return array{appointment_id: string, state: string, version: int, starts_unix: int, ends_unix: int}
+     *
+     * @throws Rejection `appointment_ended`, `appointment_started`, `transition_not_allowed`, konflikt verze
+     */
+    public static function end(ActionContext $context, string $appointmentId, ?int $version): array
+    {
+        [$appointment, $party] = AppointmentAccess::locked($context, $appointmentId, null);
+        if (in_array($appointment->state, [AppointmentState::Cancelled, AppointmentState::Released], true)) {
+            throw new Rejection(self::ENDED, 'Termín už skončil.', ['state' => $appointment->state->value, 'end_reason' => $appointment->end_reason?->value]);
+        }
+        if ($version !== null) {
+            AggregateVersion::expect($appointment, $version);
+        }
+        $parts = $appointment->parts();
+        if ($parts === [] || $parts[0]->start <= CarbonImmutable::now()) {
+            throw new Rejection(self::STARTED, 'Termín už začal nebo proběhl, zrušit ho nejde.');
+        }
+        $command = self::COMMANDS[$appointment->state->value] ?? Command::Cancel;
+        $result = AppointmentStates::apply($context, $appointment, Lifecycle::transition($command, $appointment->state, $party->side($context->actor)));
+
+        return [
+            ...$result,
+            'starts_unix' => $parts[0]->start->getTimestamp(),
+            'ends_unix' => max(array_map(fn (TimeRange $part) => $part->end->getTimestamp(), $parts)),
+        ];
+    }
+}

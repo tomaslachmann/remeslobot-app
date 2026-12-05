@@ -108,6 +108,7 @@ use App\Domain\Assistant\Starts\TurnStarts;
 use App\Domain\Assistant\StepLog\DirectWrites\Absence\AbsenceStep;
 use App\Domain\Assistant\StepLog\DirectWrites\AgreedAppointment\AgreedAppointmentStep;
 use App\Domain\Assistant\StepLog\DirectWrites\BusyTime\BusyTimeStep;
+use App\Domain\Assistant\StepLog\DirectWrites\CancelAppointment\CancelAppointmentStep;
 use App\Domain\Assistant\StepLog\DirectWrites\CancelEntry\CancelEntryStep;
 use App\Domain\Assistant\StepLog\DirectWrites\DirectWriteStep;
 use App\Domain\Assistant\StepLog\DirectWrites\DirectWriteSteps;
@@ -215,7 +216,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([MessageStart::class, CueStart::class], self::STARTS);
         $this->app->tag([CustomerReplyCheck::class, SearchAnswerCheck::class, ConversationAnswerCheck::class, DictatedMessageCheck::class, InitiatedMessageCheck::class], self::CHECK_KINDS);
         $this->app->tag([CustomerReplyChannel::class, WatcherMessageChannel::class, SearchAnswerChannel::class, DictatedChannel::class, TradesmanAnswerChannel::class], self::OUTGOING_CHANNELS);
-        $this->app->tag([BusyTimeStep::class, AbsenceStep::class, CancelEntryStep::class, AgreedAppointmentStep::class], self::DIRECT_WRITE_STEPS);
+        $this->app->tag([BusyTimeStep::class, AbsenceStep::class, CancelEntryStep::class, AgreedAppointmentStep::class, CancelAppointmentStep::class], self::DIRECT_WRITE_STEPS);
         $this->app->tag([RecordCostSummary::class, CancelCostSummary::class, ClarifyCostSummary::class, ForgetMemorySummary::class, RememberSummary::class, RecordPaymentSummary::class, SaveCustomerContactSummary::class, SaveJobAddressSummary::class], self::WRITE_SUMMARIES);
         $this->app->tag([ModeAllowlistStep::class, SourceStep::class, ToolInputStep::class, CharsetStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class, SilentCustomerStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);

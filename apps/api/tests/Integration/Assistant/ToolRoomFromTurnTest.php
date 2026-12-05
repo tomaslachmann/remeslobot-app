@@ -41,6 +41,8 @@ const TOOL_ARGUMENTS = [
     'ask_tradesman' => ['options', 'question', 'replaces', 'topic_kind', 'waiting_for'],
     // Zákazníka a místnost dává tah; začátek jen vybere domluvený termín zákazníka místnosti, `job_id` jeho zakázku (#1605).
     'cancel_agreed_time' => ['job_id', 'starts_at'],
+    // Jen režim řemeslníka (#1602): termín ověří kód ve firmě tahu, zákazníka i místnost karty určí termín, ne model.
+    'cancel_appointment' => ['appointment_id', 'claims', 'said', 'text'],
     'cancel_calendar_entry' => ['entry_id'],
     // Jen režim řemeslníka (#1544): náklad ověří kód ve firmě tahu (RLS), místnost ani zákazníka neurčuje.
     'cancel_cost' => ['cost_id', 'restore'],

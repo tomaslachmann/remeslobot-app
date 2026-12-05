@@ -8,16 +8,19 @@ import Security
  `src/signature/nativeDeviceSigner.ts`.
  */
 public final class DeviceSigningModule: Module {
+  private let queue = DispatchQueue(label: "cz.remeslobot.device-signing", qos: .userInitiated)
+
   public func definition() -> ModuleDefinition {
     Name("DeviceSigning")
 
+    // Podpis čeká na Face ID: vlastní fronta, ať neblokuje sdílenou frontu ostatních modulů Expo.
     AsyncFunction("publicKey") { () throws -> String in
       try SigningFailure.coded { try SigningKey.publicKeySpki() }
-    }
+    }.runOnQueue(queue)
 
     AsyncFunction("sign") { (message: String, reason: String) throws -> String in
       try SigningFailure.coded { try SigningKey.sign(message, reason: reason) }
-    }
+    }.runOnQueue(queue)
   }
 }
 

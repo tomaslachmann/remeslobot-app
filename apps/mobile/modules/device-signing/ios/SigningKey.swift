@@ -4,11 +4,17 @@ import Security
 
 /**
  Podpisový klíč zařízení (#276, kontrakt `packages/contracts/signatures/device-signature.json`):
- P-256 v Secure Enclave, soukromá část telefon nikdy neopustí. Každé použití chce přítomnost
- uživatele (`.userPresence`): Face ID, nebo kód telefonu. Klíč tak přežije přidání obličeje
- a server nedostane jiný klíč téhož zařízení (`signing_key_exists`).
+ P-256 v Secure Enclave, soukromá část telefon nikdy neopustí. Každé použití chce ověření uživatele
+ podle {@link presence}.
  */
 enum SigningKey {
+  /**
+   Jaké ověření chce každý podpis: `.userPresence`, Face ID nebo kód telefonu (rozhodnutí zakladatele
+   5. 12. 2026, ADR 0033). Klíč přežije změnu obličeje a server nedostane jiný klíč téhož zařízení
+   (`signing_key_exists`). Kdyby mělo stačit jen Face ID, je to `.biometryCurrentSet` jen tady.
+   */
+  private static let presence: SecAccessControlCreateFlags = .userPresence
+
   private static let tag = Data("cz.remeslobot.device-signing".utf8)
 
   /** `spki_prefix` z vektoru: hlavička SubjectPublicKeyInfo P-256 před bodem X9.63 (dohromady 91 bajtů). */
@@ -29,8 +35,13 @@ enum SigningKey {
     let context = LAContext()
     context.localizedReason = reason
     guard let key = try existing(context: context) else { throw SigningFailure.missing }
-    #if DEBUG && targetEnvironment(simulator)
-      try DevOnlyPresence.confirm(context)
+    #if targetEnvironment(simulator)
+      #if DEBUG
+        try DevOnlyPresence.confirm(context)
+      #else
+        // Vydaný build na simulátoru nepodepíše ani vývojovým klíčem, který tam zbyl.
+        throw SigningFailure.unavailable
+      #endif
     #endif
     var error: Unmanaged<CFError>?
     guard let signature = SecKeyCreateSignature(key, .ecdsaSignatureMessageX962SHA256, Data(message.utf8) as CFData, &error) as Data? else {
@@ -75,7 +86,7 @@ enum SigningKey {
       #endif
     #else
       var error: Unmanaged<CFError>?
-      guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, [.privateKeyUsage, .userPresence], &error) else {
+      guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, [.privateKeyUsage, presence], &error) else {
         throw SigningFailure.from(error)
       }
 

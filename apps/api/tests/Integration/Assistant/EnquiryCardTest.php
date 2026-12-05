@@ -218,6 +218,24 @@ it('s povolenou oblastí: rovnou domluvený termín nové poptávky nese jedno o
         ->and($cards())->toHaveCount(1);
 });
 
+// Mutace #1797: oznámení z podržení, které čeká na řemeslníka (srážka), zakázku nenese; poptávku nese karta termínu.
+it('s povolenou oblastí: podržení nové poptávky, které kvůli srážce čeká, má oznámení bez zakázky a výpis nejvýš jednu poptávku', function () {
+    $scene = HoldTurns::withoutOpenJob($this->scene);
+    GrantedAreas::install(true, onlyFor: $scene->customerId);
+    $other = $scene->otherCustomer();
+    $other->held($other->assistant(), Appointments::slot('2026-11-11 09:00'));
+
+    enquiryCardHeld($scene, null, null);
+    [$enquiry] = HoldTurns::enquiries($scene);
+    $notices = CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', 'notice')->get());
+    $withEnquiry = array_values(array_filter(enquiryCardList($this), fn (array $item) => isset($item['enquiry'])));
+
+    expect(collect(HoldTurns::appointments($scene))->firstWhere('job_id', $enquiry->id)->state)->toBe(AppointmentState::AwaitingTradesman)
+        ->and($notices)->not->toBeEmpty()
+        ->and($notices->filter(fn (Proposal $notice) => isset($notice->payload['job_id']))->all())->toBe([])
+        ->and(count($withEnquiry))->toBeLessThanOrEqual(1);
+});
+
 // Review #1797 B1: hlavní dvoutahový tok; karta poptávky z prvního tahu, rovnou domluvený termín ve druhém.
 it('s povolenou oblastí: rovnou domluvený termín stáhne čekající kartu poptávky a řemeslník má jen oznámení se zakázkou', function () {
     $scene = HoldTurns::withoutOpenJob($this->scene);

@@ -18,6 +18,9 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Jobs\JobCustomer;
+use App\Domain\Rooms\Outbound\ReachableRoom;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
 use Carbon\CarbonImmutable;
 
@@ -37,7 +40,7 @@ final readonly class CancelMistakenAppointmentTool implements TurnTool
 
     private const string DESCRIPTION = 'Zruší termín bez zprávy zákazníkovi, když ti řemeslník v téhle zprávě výslovně řekne, že ho zapsal omylem a zákazník o něm neví („to jsem zapsal omylem, zruš to“). Domluvený termín se zruší, nabídka se stáhne, zákazník nic nedostane. '
         .'Termín najdi přes get_day_schedule, get_week_schedule nebo get_record a pošli jeho appointment_id; když jeho slovům sedí víc termínů, zeptej se, který myslí. '
-        .'Kód pustí jen termín, o kterém zákazník prokazatelně neví (zapsaný jako domluvený mimo aplikaci, nebo zákazník, kterému teď není kam napsat); jinak termín zruš přes '.CancelAppointmentTool::NAME.' se zprávou. Když nevíš, jestli o něm zákazník ví, zeptej se: „Má mu to přijít zprávou, nebo o tom neví?“';
+        .'Kód to pustí jen u termínu, který řemeslník zapsal jako domluvený mimo aplikaci a zákazník k němu z aplikace nic nedostal, nebo u zákazníka, kterému teď není kam napsat, takže zprávu stejně dostat nemůže; jinak termín zruš přes '.CancelAppointmentTool::NAME.' se zprávou. Když nevíš, jestli o něm zákazník ví, zeptej se: „Má mu to přijít zprávou, nebo o tom neví?“';
 
     private const string SAID_DESCRIPTION = 'Jeho věta nebo část věty, ve které říká, ať termín zrušíš, doslova z jeho zprávy, jak ji napsal. Nic nepřidávej.';
 
@@ -50,6 +53,9 @@ final readonly class CancelMistakenAppointmentTool implements TurnTool
         'cancelled' => 'Termín je zrušený bez zprávy, zákazník nic nedostal. Řekni mu, který termín jsi zrušila (kdy přesně). Kdyby ho chtěl zpátky, zapíšeš ho znovu přes record_agreed_appointment, pokud bude čas volný. Termín: %s',
         'released' => 'Nabídka termínu je stažená bez zprávy, zákazník nic nedostal. Řekni mu, kterou nabídku jsi stáhla (kdy přesně). Termín: %s',
     ];
+
+    /** Zákazníkovi není kam napsat: zrušení nedostane, i kdyby o termínu věděl (review #1792, 2. kolo L1). */
+    public const string TELL_HIM_YOURSELF = ' Zákazníkovi teď není kam napsat, takže o zrušení se z aplikace nedozví: řekni řemeslníkovi, že pokud zákazník o termínu ví, musí mu dát vědět sám.';
 
     public const string ALREADY_CANCELLED = 'Termín už je z téže zprávy zrušený, nic dalšího se nezměnilo. Termín: %s';
 
@@ -113,8 +119,9 @@ final readonly class CancelMistakenAppointmentTool implements TurnTool
             return ToolOutcome::fromAction($result, $this->refused($result));
         }
         $template = $result->replayed ? self::ALREADY_CANCELLED : (self::DONE[is_string($state = $result->data['state'] ?? null) ? $state : ''] ?? self::DONE[AppointmentState::Cancelled->value]);
+        $unreachable = CompanyContext::run($run->turn->companyId, fn (): bool => app(ReachableRoom::class)->of(JobCustomer::of($appointment->job_id)) === null);
 
-        return ToolOutcome::fromAction($result, sprintf($template, $this->summary($run, $result)));
+        return ToolOutcome::fromAction($result, sprintf($template, $this->summary($run, $result)).($unreachable ? self::TELL_HIM_YOURSELF : ''));
     }
 
     /** Proč se nic nezrušilo, po pravdě. */

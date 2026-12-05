@@ -2,9 +2,9 @@
 
 namespace App\Domain\Assistant\Tools\CancelAppointment;
 
+use App\Domain\Actions\Actions;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
-use App\Domain\Appointments\Actions\CancelForTradesman;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
@@ -22,9 +22,11 @@ use App\Domain\Assistant\Tools\TradesmanCalendar;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Person;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\CancelForTradesman\CancelForTradesmanCommand;
 use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Commands\EndedTimeMessage\EndedTimeMessageCommand;
+use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
@@ -38,9 +40,10 @@ use App\Support\Time\SpokenTime;
  * zprávy (zakladatel 25. 11. 2026: „Karta bez Face ID (Doporučeno)“). Po schválení řetěz termín zruší (domluvený)
  * nebo stáhne (nabídka čekající na zákazníka) a pak odešle zprávu; když zrušení selže, zpráva neodejde.
  *
- * Třída rizika je typ akce {@see CancelForTradesman} (na potvrzení, dokud řemeslník oblast termínů nepovolí): brána
- * bez povolení skládá kartu ({@see self::defer()}). Omyl, o kterém zákazník neví, je jiný nástroj se svou třídou
- * ({@see CancelMistakenAppointmentTool}, vzor `record_agreed_appointment` × `offer_appointment`, review #1792 S1).
+ * Třída rizika je založení návrhu ({@see RaiseProposal}) jako u `offer_appointment`: nástroj jen založí kartu, zruší a
+ * napíše až schválení, takže režim řemeslníka zákazníkovi sám nepíše (invariant §1.3, `TradesmanModeTest`). Třídu
+ * rizika samotného zrušení nese krok řetězu ({@see CancelForTradesmanCommand}, `RiskClassListTest`). Omyl, o kterém
+ * zákazník neví, je jiný nástroj se svou třídou ({@see CancelMistakenAppointmentTool}, review #1792 S1).
  * Který termín myslí, posoudí model (ADR 0041); kód hlídá jeho slova ({@see HisWordsInTurn}), termín, stav a začátek
  * ({@see CancellableAppointment}), dosažitelnost zákazníka ({@see ReachableRoom}), čas ve zprávě ({@see OfferedTimeText})
  * a zprávu proti jeho slovům ({@see DictationCheck}). Jen režim řemeslníka.
@@ -60,8 +63,9 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
 
     public const string UNREACHABLE = CancellableAppointment::NOT_CANCELLED.'Tomuhle zákazníkovi teď nemáš kam napsat, karta nevznikla. Řekni mu to a nabídni, že termín zrušíš bez zprávy ('.CancelMistakenAppointmentTool::NAME.'), až mu dá vědět sám.';
 
-    /** TODO(#1446): s povolením oblasti termínů zrušit a poslat zprávu rovnou; zprávu na pokyn řemeslníka dnes odešle jen schválená karta. */
-    public const string NO_DIRECT_MESSAGE = CancellableAppointment::NOT_CANCELLED.'Termín pořád platí a zákazníkovi nic neodešlo: zrušení se zprávou zákazníkovi jde zatím jen přes kartu, kterou schválí, a bez ní ho provést neumím. Řekni mu to po pravdě.';
+    public const string READY = 'Karta je u něj. Termín zatím platí a zákazníkovi nic neodešlo: až kartu schválí, termín se zruší a zpráva odejde. Řekni mu jednou větou, že to má ke schválení.';
+
+    private const string FAILED = 'Kartu se nepodařilo založit';
 
     public const string NOT_HIS_WORDS = HisWordsInTurn::NOT_HIS_WORDS;
 
@@ -74,7 +78,7 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
     /** Zákazník bez jména i identifikátoru; v kartě stojí samostatně. */
     private const string UNNAMED = 'zákazník';
 
-    public function __construct(private ClaimKinds $claims, private HisWordsInTurn $words) {}
+    public function __construct(private Actions $actions, private Proposals $proposals, private ClaimKinds $claims, private HisWordsInTurn $words) {}
 
     public function name(): string
     {
@@ -102,10 +106,10 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
-    /** Třída rizika je typ akce (ADR 0041): zrušení, na potvrzení, dokud řemeslník oblast termínů nepovolí. */
+    /** Třída rizika je typ akce (ADR 0041): nástroj jen založí návrh, zruší a napíše až schválení. */
     public function riskType(): string
     {
-        return CancelForTradesman::class;
+        return RaiseProposal::class;
     }
 
     public function person(ToolCall $call, AssistantTurn $turn): ?string
@@ -118,9 +122,19 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         return [AssistantMode::Tradesman];
     }
 
-    /** Karta s řetězem zrušení a zprávy, nebo instruktivní výsledek, proč karta nevznikla. */
-    public function defer(ToolCall $call, ToolRun $run): Deferral|ToolOutcome
+    public function defer(ToolCall $call, ToolRun $run): ?Deferral
     {
+        return null;
+    }
+
+    /** Karta s řetězem zrušení a zprávy, nebo instruktivní výsledek, proč karta nevznikla. */
+    public function run(ToolCall $call, ToolRun $run): ToolOutcome
+    {
+        // Obnovený tah: karta pod tímto klíčem už je, druhá nevznikne.
+        $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
+        if ($raised !== null) {
+            return ToolOutcome::ofProposal($raised, self::READY, self::FAILED);
+        }
         $said = $call->input['said'] ?? null;
         if (! is_string($said) || $this->words->messages($run, trim($said)) === null) {
             return ToolOutcome::error(self::NOT_HIS_WORDS);
@@ -131,13 +145,8 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         }
         [$deferral, $message] = $card;
 
-        return app(DictationCheck::class)->refusal($call, $run, $message) ?? $deferral;
-    }
-
-    /** S povolením oblasti by brána volání provedla; zprávu na pokyn řemeslníka ale dnes odešle jen schválená karta. */
-    public function run(ToolCall $call, ToolRun $run): ToolOutcome
-    {
-        return ToolOutcome::error(self::NO_DIRECT_MESSAGE);
+        return app(DictationCheck::class)->refusal($call, $run, $message)
+            ?? ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::READY, self::FAILED);
     }
 
     /**

@@ -34,8 +34,7 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
-use App\Domain\Rooms\Outbound\CustomerOutbox;
-use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rooms\Outbound\ReachableRoom;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\SpokenTime;
@@ -199,8 +198,8 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
             return self::NOT_RAISED.$during;
         }
         $customer = Person::query()->find(JobCustomer::of($jobId));
-        $room = $customer === null ? null : RoomCustomer::roomIdOfPerson($customer->id);
-        if ($customer === null || $room === null || app(CustomerOutbox::class)->offer($room)->replyChannel === null) {
+        $room = app(ReachableRoom::class)->of($customer?->id);
+        if ($customer === null || $room === null) {
             return self::UNREACHABLE;
         }
         try {

@@ -46,6 +46,8 @@ const TOOL_ARGUMENTS = [
     'cancel_calendar_entry' => ['entry_id'],
     // Jen režim řemeslníka (#1544): náklad ověří kód ve firmě tahu (RLS), místnost ani zákazníka neurčuje.
     'cancel_cost' => ['cost_id', 'restore'],
+    // Jen režim řemeslníka (#1602): omyl bez zprávy; termín ověří kód ve firmě tahu, místnost ani zákazníka neurčuje model.
+    'cancel_mistaken_appointment' => ['appointment_id', 'said'],
     // Jen režim řemeslníka (#504): náklad a zakázku ověří kód ve firmě tahu (RLS), místnost ani zákazníka neurčují.
     'clarify_cost' => ['cost_id', 'currency', 'job_id', 'overhead', 'purchased_on', 'supplier', 'total'],
     // Jen režim řemeslníka (#616): na kterou věc odpovídá, určuje řemeslník svými slovy (`said`); nástroj

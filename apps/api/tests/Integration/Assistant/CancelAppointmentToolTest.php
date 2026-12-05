@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Appointments\Actions\RecordAgreedAppointment;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Appointments\Proposer;
@@ -11,8 +12,11 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
+use App\Domain\Assistant\Tools\CancelAppointment\CancellableAppointment;
+use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
@@ -35,15 +39,17 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 
 /*
- * Zrušení termínu z věty řemeslníka a vrácení omylu (#1602, story #1597 UC-4): `cancel_appointment`. Se zprávou zákazníkovi
- * vznikne karta (zakladatel 25. 11. 2026: „Karta bez Face ID (Doporučeno)“) a po schválení se termín zruší a zpráva
- * odejde; omyl, o kterém zákazník neví, Bára zruší sama bez zprávy a v deníku zůstane krok (zakladatel 25. 11. 2026:
- * „Sama na výslovný pokyn (Doporučeno)“). Který termín, jestli o něm zákazník ví a znění zprávy pozná model (tady
- * fake); kód hlídá jeho slova, stav, začátek a čas ve zprávě. Přes šev: tah řemeslníka s fake modelem, schválení karty
+ * Zrušení termínu z věty řemeslníka a vrácení omylu (#1602, story #1597 UC-4). Se zprávou zákazníkovi
+ * (`cancel_appointment`) vznikne karta (zakladatel 25. 11. 2026: „Karta bez Face ID (Doporučeno)“) a po schválení se
+ * termín zruší a zpráva odejde; omyl, o kterém zákazník neví (`cancel_mistaken_appointment`), Bára zruší sama bez zprávy
+ * a v deníku zůstane krok (zakladatel 25. 11. 2026: „Sama na výslovný pokyn (Doporučeno)“), ale jen když to jde doložit:
+ * termín zapsaný jako domluvený mimo aplikaci, nebo zákazník, kterému není kam napsat (review #1792 S1). Který termín a
+ * znění zprávy pozná model (tady fake); kód hlídá jeho slova, stav, začátek, čas ve zprávě a že zákazník o termínu neví. Přes šev: tah řemeslníka s fake modelem, schválení karty
  * a konzumenti událostí. Scéna: Po–Pá 8–16, zaměření na hodinu; „teď“ je pondělí 9. 11. 2026 10:00.
  */
 
@@ -89,10 +95,38 @@ function cancelTurn(mixed $test, string $id, array $input = [], bool $checked = 
     return [explode("\n\n", $result)[0], $error];
 }
 
-/** Omyl bez zprávy: `text` null, prázdné `claims`. */
-function cancelMistakeTurn(mixed $test, string $id, string $said = 'zapsal omylem'): array
+/**
+ * Omyl bez zprávy: Bára zavolá `cancel_mistaken_appointment` nad `$id` (`$calls`krát v jednom tahu, jako obnovený tah).
+ * Vrátí první řádek výsledku posledního volání a jestli je to chyba.
+ *
+ * @return array{0: string, 1: bool}
+ */
+function cancelMistakeTurn(mixed $test, string $id, string $said = 'zapsal omylem', int $calls = 1): array
 {
-    return cancelTurn($test, $id, ['said' => $said, 'text' => null, 'claims' => []], checked: false, text: 'Nováka ve středu jsem zapsal omylem, zruš to.');
+    $call = fn (int $n) => fn () => Reply::withToolCall(CancelMistakenAppointmentTool::NAME, ['said' => $said, 'appointment_id' => $id], id: 'call_mistake_'.$n);
+    $model = TradesmanTurns::ask($test->scene, 'Nováka ve středu jsem zapsal omylem, zruš to.', [...array_map($call, range(1, $calls)), Reply::withText('Hotovo.')]);
+    $results = ReplyTurns::results($model);
+    Turns::drainEvents();
+    [$result, $error] = end($results);
+
+    return [explode("\n\n", $result)[0], $error];
+}
+
+/** Termín, který řemeslník zapsal jako domluvený mimo aplikaci (#1598): zákazník z aplikace nic nedostal. */
+function cancelOutsideApp(mixed $test, string $local): string
+{
+    $id = Appointments::id(CompanyActions::run($test->scene->company, new RecordAgreedAppointment($test->scene->jobId, AppointmentKind::Survey, [Appointments::slot($local)]), 'test:outside-'.$local, $test->scene->tradesman()));
+    HoldTurns::consumers();
+    Turns::drainEvents();
+    BlindFake::knows($id, 'termín zapsaný mimo aplikaci z přípravy testu');
+
+    return $id;
+}
+
+/** @return int kroky „termín zrušený“ v deníku firmy */
+function cancelSteps(mixed $test): int
+{
+    return CompanyContext::run($test->scene->company->id, fn () => AssistantStep::query()->where('result->change', 'appointment_cancelled')->count());
 }
 
 /** @return array{0: AppointmentState, 1: ?EndReason} stav termínu a důvod konce */
@@ -158,7 +192,7 @@ it('po schválení je domluvený termín zrušený (stav, nic se nemaže) a zák
         ->and($sent[0]->approved_by)->toBe($this->scene->workerId);
 });
 
-it('termín, který domluvila Bára sama (navrhla ho v rozhovoru se zákazníkem), jde zrušit kartou se zprávou i jako omyl', function (bool $withMessage) {
+it('termín, který domluvila Bára sama (navrhla ho v rozhovoru se zákazníkem), jde zrušit kartou; jako omyl ne, zákazník o něm ví', function (bool $withMessage) {
     $held = $this->scene->held($this->scene->assistant(), Appointments::slot('2026-11-12 09:00'));
     Appointments::ok($this->scene->confirm($this->scene->tradesman(), $held));
     HoldTurns::consumers();
@@ -166,14 +200,15 @@ it('termín, který domluvila Bára sama (navrhla ho v rozhovoru se zákazníkem
     BlindFake::knows($held, 'termín z přípravy testu');
     $proposer = CompanyContext::run($this->scene->company->id, fn () => Appointment::query()->findOrFail($held)->proposed_by);
 
-    [, $error] = $withMessage ? cancelTurn($this, $held) : cancelMistakeTurn($this, $held);
+    [$result, $error] = $withMessage ? cancelTurn($this, $held) : cancelMistakeTurn($this, $held);
     if ($withMessage) {
         cancelApprove($this);
     }
 
     expect($proposer)->toBe(Proposer::Assistant)
-        ->and($error)->toBeFalse()
-        ->and(cancelState($this, $held))->toBe([AppointmentState::Cancelled, EndReason::Cancelled]);
+        ->and($error)->toBe(! $withMessage)
+        ->and($withMessage ? null : $result)->toBe($withMessage ? null : CancelMistakenAppointmentTool::CUSTOMER_KNOWS)
+        ->and(cancelState($this, $held))->toBe($withMessage ? [AppointmentState::Cancelled, EndReason::Cancelled] : [AppointmentState::Agreed, null]);
 })->with(['se zprávou' => true, 'omyl' => false]);
 
 it('s povolenou oblastí termínů se zrušení se zprávou neprovede, model dostane pravdivý důvod a tah nepadá', function () {
@@ -203,44 +238,70 @@ it('nabídka čekající na zákazníka: karta „stáhnu nabídku“, po schvá
         ->and(array_slice(cancelOutbound($this), $before))->toHaveCount(1);
 });
 
-it('„to jsem zapsal omylem“: zrušeno hned bez karty a bez zprávy, v deníku krok appointment_cancelled s časem', function () {
+it('„to jsem zapsal omylem“ u termínu zapsaného mimo aplikaci: zrušeno hned bez karty a bez zprávy, v deníku krok s časem', function () {
+    $outside = cancelOutsideApp($this, '2026-11-11 12:00');
     $before = count(cancelOutbound($this));
 
-    [$result, $error] = cancelMistakeTurn($this, $this->agreedId);
+    [$result, $error] = cancelMistakeTurn($this, $outside);
     $step = CompanyContext::run($this->scene->company->id, fn () => AssistantStep::query()->where('result->change', 'appointment_cancelled')->sole());
     $command = CompanyContext::run($this->scene->company->id, fn () => DB::table('action_invocations')->where('id', $step->action_invocation_id)->value('command_type'));
 
     expect($error)->toBeFalse()
-        ->and($result)->toStartWith(explode('%s', CancelAppointmentTool::CANCELLED)[0])
-        ->and($result)->toContain('2026-11-11T09:00:00+01:00')
-        ->and(cancelState($this, $this->agreedId))->toBe([AppointmentState::Cancelled, EndReason::Cancelled])
+        ->and($result)->toStartWith(explode('%s', CancelMistakenAppointmentTool::DONE['cancelled'])[0])
+        ->and($result)->toContain('record_agreed_appointment')
+        ->and($result)->toContain('2026-11-11T12:00:00+01:00')
+        ->and(cancelState($this, $outside))->toBe([AppointmentState::Cancelled, EndReason::Cancelled])
         ->and(cancelCards($this))->toBe([])
         ->and(cancelOutbound($this))->toHaveCount($before)
-        ->and($step->result)->toMatchArray(['change' => 'appointment_cancelled', 'period' => ['starts_at' => '2026-11-11T09:00:00+01:00', 'ends_at' => '2026-11-11T10:00:00+01:00']])
+        ->and($step->result)->toMatchArray(['change' => 'appointment_cancelled', 'period' => ['starts_at' => '2026-11-11T12:00:00+01:00', 'ends_at' => '2026-11-11T13:00:00+01:00']])
         ->and($command)->toBe('App\Domain\Appointments\Actions\CancelMistakenAppointment');
 });
 
-it('omyl u nabídky bez odeslané zprávy: uvolněno bez zprávy', function () {
-    $offered = $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-12 09:00'));
-    BlindFake::knows($offered, 'nabídka z přípravy testu');
+it('termín potvrzený zákazníkovi nebo nabídka, o které ví: bez zprávy odmítnuto, nic se nezrušilo a Bára nabídne kartu', function (bool $offer) {
+    $id = $offer ? $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-12 09:00')) : $this->agreedId;
+    BlindFake::knows($id, 'termín z přípravy testu');
+    $before = count(cancelOutbound($this));
 
-    [, $error] = cancelMistakeTurn($this, $offered);
+    [$result, $error] = cancelMistakeTurn($this, $id);
+
+    expect([$result, $error])->toBe([CancelMistakenAppointmentTool::CUSTOMER_KNOWS, true])
+        ->and($result)->toContain(CancelAppointmentTool::NAME)
+        ->and(cancelState($this, $id))->toBe([$offer ? AppointmentState::AwaitingCustomer : AppointmentState::Agreed, null])
+        ->and(cancelCards($this))->toBe([])
+        ->and(cancelOutbound($this))->toHaveCount($before)
+        ->and(cancelSteps($this))->toBe(0);
+})->with(['domluvený v aplikaci' => false, 'nabídka' => true]);
+
+it('zákazník, kterému teď není kam napsat: omyl bez zprávy projde u domluveného termínu i u nabídky', function (bool $offer) {
+    $id = $offer ? $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-12 09:00')) : $this->agreedId;
+    BlindFake::knows($id, 'termín z přípravy testu');
+    People::unreachable($this->scene->customerId);
+
+    [$result, $error] = cancelMistakeTurn($this, $id);
 
     expect($error)->toBeFalse()
-        ->and(cancelState($this, $offered))->toBe([AppointmentState::Released, EndReason::Released]);
+        ->and($result)->toStartWith(explode('%s', CancelMistakenAppointmentTool::DONE[$offer ? 'released' : 'cancelled'])[0])
+        ->and(cancelState($this, $id))->toBe($offer ? [AppointmentState::Released, EndReason::Released] : [AppointmentState::Cancelled, EndReason::Cancelled]);
+})->with(['domluvený' => false, 'nabídka' => true]);
+
+it('obnovený tah se stejným voláním: Bára dostane hotový výsledek „už zrušený z téže zprávy“ a krok je jeden', function () {
+    $outside = cancelOutsideApp($this, '2026-11-11 12:00');
+
+    [$result, $error] = cancelMistakeTurn($this, $outside, calls: 2);
+
+    expect($error)->toBeFalse()
+        ->and($result)->toStartWith(explode('%s', CancelMistakenAppointmentTool::ALREADY_CANCELLED)[0])
+        ->and(cancelSteps($this))->toBe(1);
 });
 
-it('druhé „zruš to“ u téhož termínu: Bára řekne, že už je zrušený, a druhý krok nevznikne', function () {
-    cancelMistakeTurn($this, $this->agreedId);
-    $model = TradesmanTurns::ask($this->scene, 'Nováka ve středu jsem zapsal omylem, zruš to.', [
-        Reply::withToolCall(CancelAppointmentTool::NAME, ['said' => 'zapsal omylem', 'appointment_id' => $this->agreedId, 'text' => null, 'claims' => []], id: 'call_again'),
-        Reply::withText('Už je zrušený.'),
-    ]);
-    [[$result, $error]] = ReplyTurns::results($model);
+it('druhé „zruš to“ v nové zprávě: Bára řekne, že už je zrušený, a druhý krok nevznikne', function () {
+    $outside = cancelOutsideApp($this, '2026-11-11 12:00');
+    cancelMistakeTurn($this, $outside);
 
-    expect($error)->toBeTrue()
-        ->and($result)->toStartWith(explode('%s', CancelAppointmentTool::ENDED)[0])
-        ->and(CompanyContext::run($this->scene->company->id, fn () => AssistantStep::query()->where('result->change', 'appointment_cancelled')->count()))->toBe(1);
+    [$result, $error] = cancelMistakeTurn($this, $outside);
+
+    expect([$result, $error])->toBe([sprintf(CancellableAppointment::ENDED, CancellableAppointment::ENDED_BECAUSE['cancelled']), true])
+        ->and(cancelSteps($this))->toBe(1);
 });
 
 it('termín, který už proběhl nebo začal, zrušit nejde: odmítnuto s důvodem, bez karty i se zprávou', function (bool $withMessage) {
@@ -248,7 +309,7 @@ it('termín, který už proběhl nebo začal, zrušit nejde: odmítnuto s důvod
 
     [$result, $error] = $withMessage ? cancelTurn($this, $this->agreedId, checked: false) : cancelMistakeTurn($this, $this->agreedId);
 
-    expect([$result, $error])->toBe([CancelAppointmentTool::STARTED, true])
+    expect([$result, $error])->toBe([CancellableAppointment::STARTED, true])
         ->and(cancelState($this, $this->agreedId))->toBe([AppointmentState::Agreed, null])
         ->and(cancelCards($this))->toBe([]);
 })->with(['se zprávou' => true, 'omyl' => false]);
@@ -259,11 +320,24 @@ it('zákazník termín mezitím zrušil sám: Bára řekne, že už je zrušený
 
     [$result, $error] = $withMessage ? cancelTurn($this, $this->agreedId, checked: false) : cancelMistakeTurn($this, $this->agreedId);
 
-    expect($error)->toBeTrue()
-        ->and($result)->toStartWith(explode('%s', CancelAppointmentTool::ENDED)[0])
-        ->and($result)->toContain('"end_reason":"cancelled"')
+    expect([$result, $error])->toBe([sprintf(CancellableAppointment::ENDED, CancellableAppointment::ENDED_BECAUSE['cancelled']), true])
+        ->and($result)->toContain('zrušený')
         ->and(cancelCards($this))->toBe([]);
 })->with(['se zprávou' => true, 'omyl' => false]);
+
+it('přesunutý termín: Bára neřekne „zrušený“, ale že se přesunul, a pošle model přečíst aktuální termín', function () {
+    $moved = Appointments::id(Appointments::ok($this->scene->propose($this->scene->tradesman(), $this->agreedId, Appointments::slot('2026-11-12 09:00'))));
+    Appointments::ok($this->scene->confirm($this->scene->customer(), $moved));
+    HoldTurns::consumers();
+
+    [$result, $error] = cancelTurn($this, $this->agreedId, checked: false);
+
+    expect(cancelState($this, $this->agreedId))->toBe([AppointmentState::Cancelled, EndReason::Superseded])
+        ->and([$result, $error])->toBe([sprintf(CancellableAppointment::ENDED, CancellableAppointment::ENDED_BECAUSE['superseded']), true])
+        ->and($result)->not->toContain('zrušený')
+        ->and($result)->toContain('get_record')
+        ->and(cancelCards($this))->toBe([]);
+});
 
 it('zákazník zruší mezi kartou a schválením: karta skončí selháním a zpráva neodejde', function () {
     cancelTurn($this, $this->agreedId);
@@ -296,7 +370,7 @@ it('žádost zákazníka, která čeká na řemeslníka, se zrušením neodmít�
 
     [$result, $error] = cancelMistakeTurn($this, $requested);
 
-    expect([$result, $error])->toBe([CancelAppointmentTool::AWAITS_HIM, true])
+    expect([$result, $error])->toBe([CancellableAppointment::AWAITS_HIM, true])
         ->and(cancelState($this, $requested))->toBe([AppointmentState::AwaitingTradesman, null]);
 });
 
@@ -331,5 +405,5 @@ it('neznámý termín: nic se nezruší', function () {
 
     [$result, $error] = cancelMistakeTurn($this, $unknown);
 
-    expect([$result, $error])->toBe([CancelAppointmentTool::NOT_FOUND, true]);
+    expect([$result, $error])->toBe([CancellableAppointment::NOT_FOUND, true]);
 });

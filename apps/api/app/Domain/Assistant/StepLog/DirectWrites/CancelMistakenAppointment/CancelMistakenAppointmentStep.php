@@ -1,23 +1,23 @@
 <?php
 
-namespace App\Domain\Assistant\StepLog\DirectWrites\CancelAppointment;
+namespace App\Domain\Assistant\StepLog\DirectWrites\CancelMistakenAppointment;
 
 use App\Domain\Appointments\Actions\CancelMistakenAppointment;
 use App\Domain\Assistant\StepLog\DirectWrites\PeriodStep;
-use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
+use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Steps\StepChange;
 
 /**
  * Zrušení termínu zapsaného omylem ({@see CancelMistakenAppointment}, #1602) jako krok v deníku: `appointment_cancelled`
- * a čas termínu. Krok nese záznam příkazu a ID termínu; zrušení jde vrátit novým zápisem termínu. Krok patří nástroji
- * {@see CancelAppointmentTool}; jeho karta se zprávou krok nemá (výsledek založení karty termín nenese), má ho karta.
+ * a čas termínu. Krok nese záznam příkazu a ID termínu. Krok patří nástroji {@see CancelMistakenAppointmentTool};
+ * zrušení se zprávou je karta a krok v deníku nemá, má ho karta.
  */
-final class CancelAppointmentStep extends PeriodStep
+final class CancelMistakenAppointmentStep extends PeriodStep
 {
     public function name(): string
     {
-        return CancelAppointmentTool::NAME;
+        return CancelMistakenAppointmentTool::NAME;
     }
 
     /** @param  array<string, mixed>  $data */

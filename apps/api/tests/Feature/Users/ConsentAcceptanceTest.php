@@ -45,13 +45,14 @@ it('přijetí souhlasu uloží jméno, verzi, otisk a jazyk znění, čas a text
     $signIn->assertCreated();
     ApiContract::matches($signIn, 'POST', '/auth/{method}');
     $hashes = array_column($acceptance['consents'], 'hash', 'name');
+    $versions = array_column($acceptance['consents'], 'version', 'name');
     $screen = $acceptance['registration_texts'];
     $rows = UserContext::run($signIn->json('user_id'), fn () => DB::table('user_consents')->orderBy('kind')
         ->get(['kind', 'version', 'content_hash', 'language', 'registration_texts_version', 'registration_texts_hash', 'given_at'])
         ->map(fn (object $row) => (array) $row)->all());
 
     expect($rows)->toBe(array_map(fn (string $kind) => [
-        'kind' => $kind, 'version' => '2026-11-03.1', 'content_hash' => $hashes[$kind], 'language' => 'cs',
+        'kind' => $kind, 'version' => $versions[$kind], 'content_hash' => $hashes[$kind], 'language' => 'cs',
         'registration_texts_version' => $screen['version'], 'registration_texts_hash' => $screen['hash'],
         'given_at' => DB::scalar('select ?::timestamptz::text', [now()->toIso8601String()]),
     ], ['ai_assistant', 'terms']));

@@ -13,8 +13,8 @@ use App\Domain\Calendar\AppointmentState;
 use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Actions\SetReplyMode;
-use App\Domain\People\PersonRole;
 use App\Domain\People\ReplyMode;
+use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -47,7 +47,8 @@ use Tests\Support\Rooms;
  * | čas domluveného termínu, dnešek, mimo volno | odmítnuto s volnými časy |
  * | zákazník bez kontaktu | termín domluvený, oznámení řekne, že kontakt chybí |
  * | zákazník „mluvím jen já“ | termín čeká na řemeslníka, karta |
- * | cena, sleva, faktura, šablona z myšlení | karta, jako dnes |
+ * | cena, sleva, šablona z myšlení | karta, jako dnes |
+ * | faktura (asistent) | odmítnuto, jako dnes |
  */
 
 uses(CleanDatabase::class);
@@ -161,7 +162,7 @@ it('odpověď s potvrzenou cenou jde dál na kartu a zákazník cenu nedostane',
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
 });
 
-it('výchozí samostatnost dá povolení jen oblasti termínů: cena, sleva, faktura i šablona termínů z myšlení jdou na kartu', function (string $type, string $decision) {
+it('výchozí samostatnost dá povolení jen oblasti termínů: cena, sleva i šablona termínů z myšlení jdou na kartu, fakturu asistent dál nevystaví', function (string $type, string $decision) {
     $scene = Appointments::scene();
 
     expect(app(RiskPolicy::class)->decide(Actor::assistant($scene->company->id), $type, $scene->customerId)->verdict->value)->toBe($decision);
@@ -169,6 +170,6 @@ it('výchozí samostatnost dá povolení jen oblasti termínů: cena, sleva, fak
     'podržení termínu' => [HoldAppointment::class, 'execute_and_notify'],
     'cena' => [PriceClaim::class, 'propose'],
     'předaná sleva' => [RelayedDiscountClaim::class, 'propose'],
-    'faktura' => [IssueDocument::class, 'propose'],
+    'faktura' => [IssueDocument::class, 'reject'],
     'šablona termínů z myšlení' => [AppointmentsArea::class, 'propose'],
 ]);

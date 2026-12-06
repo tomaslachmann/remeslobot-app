@@ -2,9 +2,12 @@
 
 namespace App\Domain\Rules;
 
+use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Rules\Events\RuleAgreed;
+use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
+use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
 use App\Domain\Rules\Kinds\BriefingTime\BriefingTimeKind;
 use App\Domain\Rules\Kinds\Free\FreeKind;
 use App\Domain\Rules\Kinds\InitiationWindow\InitiationWindowKind;
@@ -23,9 +26,8 @@ use App\Domain\Rules\Scopes\ScopeTypes;
 use Illuminate\Support\ServiceProvider;
 
 /**
- * Modul dohod (CONTEXT: Dohoda, v kódu pravidlo): druhy, typy rozsahu a typy událostí.
- *
- * TODO(#260): druh `autonomy` (část c, po #58); vynucený, `EXCLUDE` je na něj připravený.
+ * Modul dohod (CONTEXT: Dohoda, v kódu pravidlo): druhy, typy rozsahu a typy událostí. Dohody jsou zároveň
+ * oprávnění: povolení oblastí pro bránu (`AreaPermissions`) čte z dohod o samostatnosti (#1446).
  */
 final class RulesServiceProvider extends ServiceProvider
 {
@@ -37,10 +39,11 @@ final class RulesServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([NeverInitiateKind::class, BriefingTimeKind::class, InitiationWindowKind::class, ToneKind::class, FreeKind::class], self::KINDS);
+        $this->app->tag([NeverInitiateKind::class, AutonomyKind::class, BriefingTimeKind::class, InitiationWindowKind::class, ToneKind::class, FreeKind::class], self::KINDS);
         $this->app->tag([CompanyScopeType::class, RoleScopeType::class, GroupScopeType::class, PersonScopeType::class, JobScopeType::class], self::SCOPES);
 
         RuleKinds::bind($this->app, self::KINDS);
+        $this->app->bind(AreaPermissions::class, AutonomyRules::class);
         ScopeTypes::bind($this->app, self::SCOPES);
 
         $this->app->tag([RuleAgreed::class], EventsServiceProvider::TYPES);

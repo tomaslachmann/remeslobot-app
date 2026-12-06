@@ -72,7 +72,7 @@ use Tests\Support\Proposals;
  * | plátce, volná položka bez sazby | řádek s odhadem sazby, koncept bez karty; Bára dostane důvod a že sazbu pošle ve vat_code |
  * | přepsaný koncept, který vystavit nejde | Bára dostane důvod, čím ho doplnit, i zmizelé položky |
  * | firma bez účtu, pak účet doplněn a táž věta znovu | 1. koncept bez karty, Bára dostane důvod a čím ho doplnit; 2. karta nad týmž konceptem, verze se neposune; 3. beze změny nic nového |
- * | firma bez sídla a IČO, zákazník bez jména (živé zkoušení 4. 12. 2026) | koncept ano, karta ne; Bára dostane všechny chybějící údaje a čím je doplnit; po doplnění karta nad týmž konceptem |
+ * | firma bez sídla a IČO, zákazník bez jména (živé zkoušení 4. 12. 2026) | koncept ano, karta ne; Bára dostane všechny chybějící údaje a čím je doplnit (IČO z registru, #1497); po doplnění karta nad týmž konceptem |
  * | volná položka bez jednotky / bez ceny, neznámá položka ceníku, jiná jednotka ceníku, nulové množství | nic se nezaloží, Bára dostane důvod s číslem položky |
  * | cizí firma: zakázka podle ID, zákazník podle jména | nic nevidí, nic nezmění |
  * | obnovený tah (i po schválení a vystavení) | druhá karta ani koncept nevznikne, tatáž částka |
@@ -329,7 +329,7 @@ it('chybí sídlo a IČO firmy a jméno zákazníka: koncept ano, karta ne, Bár
 
     expect($error)->toBeFalse()
         ->and($blocked)->toStartWith('Koncept faktury je uložený na 19 000 Kč.')
-        ->and($blocked)->toContain('chybí úplné sídlo', 'chybí IČO', 'zákazník zakázky nemá jméno', 'propose_company_details', 'IČO firmy teď doplnit nejde', 'name_person')
+        ->and($blocked)->toContain('chybí úplné sídlo', 'chybí IČO', 'zákazník zakázky nemá jméno', 'propose_company_details', 'IČO firmy doplníš z registru', 'search_business_register', 'name_person')
         ->and($blocked)->not->toContain(ProposeDecision::PENDING)
         ->and($draftsBefore)->toHaveCount(1)
         ->and($raised)->toBe(($this->pending)(1900000))

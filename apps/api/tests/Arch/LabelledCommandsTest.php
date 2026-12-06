@@ -15,9 +15,11 @@ uses(TestCase::class);
 /** Příkazy bez popisu, s důvodem: obsah otázky, ze kterého příkaz vzniká, nebo proč zahozená karta schválení paměť nezakládá. */
 const UNLABELLED_COMMANDS = [
     'agree_rule' => 'karta dohody (#261) vzniká z věty řemeslníka v jeho rozhovoru bez zákazníka; zahozená dohoda je jeho rozhodnutí o jedné větě, paměť „Nenavrhovat …“ by mu brala návrhy dalších dohod',
+    'cancel_for_tradesman' => 'jen krok řetězu karty `cancel_appointment` (#1602, zrušení před zprávou); řetěz krok s popisem druhu nepřijme (`ChainCommand::SUPPORTED`) a zahozenou kartu nese řetěz',
     'chain' => 'řetěz (#352, D7) je jen obal dvou kroků, které řemeslník schvaluje najednou; co karta navrhuje, říkají kroky, ne řetěz, a paměť „Nenavrhovat řetěz“ by nic neříkala',
     'confirm_appointment' => 'vzniká z odpovědi na otázku `RequestContent` (žádost o termín) a z kroku karty `CollisionResolutionContent` (návrh řešení srážky), ne ze schválení',
     'decline_appointment' => 'vzniká z odpovědi na otázku `RequestContent` (žádost o termín), ne ze schválení',
+    'ended_time_message' => 'jen krok řetězu karty `cancel_appointment` (#1602, zpráva po zrušení); řetěz krok s popisem druhu nepřijme (`ChainCommand::SUPPORTED`) a zahozenou kartu nese řetěz',
     'extend_appointment_hold' => 'vzniká z odpovědi „počkat“ na otázku `UnconfirmedContent` (nepotvrzený termín), ne ze schválení',
     'hold_for_customer' => 'jen krok řetězu karty `offer_appointment` (#1599, podržení před zprávou); řetěz krok s popisem druhu nepřijme (`ChainCommand::SUPPORTED`) a zahozenou kartu nese řetěz',
     'offered_time_message' => 'jen krok řetězu karty `offer_appointment` (#1599, zpráva po podržení); řetěz krok s popisem druhu nepřijme (`ChainCommand::SUPPORTED`) a zahozenou kartu nese řetěz',

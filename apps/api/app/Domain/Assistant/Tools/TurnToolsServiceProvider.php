@@ -11,8 +11,10 @@ use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\BankAccounts\BankAccountsTool;
+use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
 use App\Domain\Assistant\Tools\CancelCost\CancelCostTool;
+use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
 use App\Domain\Assistant\Tools\ClarifyCost\ClarifyCostTool;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\ConfirmOfferedTime\ConfirmOfferedTimeTool;
@@ -152,6 +154,8 @@ final class TurnToolsServiceProvider extends ServiceProvider
             AnswerAppointmentCardTool::class,
             RecordAgreedAppointmentTool::class,
             OfferAppointmentTool::class,
+            CancelAppointmentTool::class,
+            CancelMistakenAppointmentTool::class,
             DraftCustomerMessageTool::class,
             WithdrawProposalTool::class,
             WithdrawOwnProposalTool::class,

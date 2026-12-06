@@ -13,6 +13,7 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Actions\RecordCommandStep;
 use App\Domain\Proposals\Actions\SettleProposal;
 use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\CommandSignature;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\StepwiseCommand;
 use App\Domain\Proposals\Events\ProposalAnswered;
@@ -196,7 +197,7 @@ final readonly class ProposalExecutor implements Consumer
         // Řemeslník souhlasil s konkrétním příkazem: strop nastaví výslovně, ne brána (#344).
         $actor = $module->actor($approved)->under(VerdictCeiling::explicit());
 
-        if ($module->requiresSignature() && ($actor->kind !== ActorKind::Tradesman || $actor->id !== $approved->approvedBy || $actor->companyId !== $approved->companyId)) {
+        if (CommandSignature::required($module, $call->input) && ($actor->kind !== ActorKind::Tradesman || $actor->id !== $approved->approvedBy || $actor->companyId !== $approved->companyId)) {
             throw new LogicException("Příkaz {$call->name} vyžaduje podpis, musí běžet za řemeslníka, který souhlasil.");
         }
 

@@ -20,11 +20,14 @@ use App\Domain\BusinessRegister\InvalidIco;
 use App\Domain\BusinessRegister\Lookup;
 use App\Domain\BusinessRegister\LookupStatus;
 use App\Domain\BusinessRegister\RegisteredBusiness;
+use App\Domain\Company\Details\CompanyDetails;
 
 /**
  * Čtecí nástroj `search_business_register(ico | name)` (#48 krok 4b, zakladatel 23. 11. 2026: „Bára se doptá, firmy
  * z ARES“): firmu, které chce zákazník fakturovat, dohledá v registru firem ({@see BusinessRegister}) podle IČO, nebo
- * podle obchodního jména, a vrátí název, sídlo, DIČ a plátcovství. Zapsat je navrhne `propose_billing_details` kartou.
+ * podle obchodního jména, a vrátí název, sídlo, DIČ, plátcovství a údaj o zápisu v rejstříku. Zapsat je navrhne
+ * `propose_billing_details` kartou. Firmu řemeslníka samotného převezme karta `propose_company_details` s `register_ico`
+ * (#1497); údaj o zápisu je táž věta, kterou by karta zapsala ({@see CompanyDetails::fromRegister()}).
  *
  * Co je IČO a co jméno, rozhodne model (ADR 0041): kód IČO jen ověří kontrolní číslicí ({@see Ico}, strukturovaný
  * identifikátor) a jméno pošle registru beze změny. Výpadek registru je výsledek, ne chyba: Bára se pak řemeslníka
@@ -38,8 +41,8 @@ final readonly class SearchBusinessRegisterTool implements Free, TurnTool
     private const int NAME_MATCHES = 5;
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    private const string DESCRIPTION = 'Najde firmu nebo živnostníka v registru firem (ARES): název, sídlo, IČO, DIČ a jestli je plátce DPH. '
-        .'Pošli ico, když ho řemeslník řekl, jinak name s obchodním jménem. Co najdeš, řemeslníkovi krátce řekni (název a město), ať pozná, že je to ta firma.';
+    private const string DESCRIPTION = 'Najde firmu nebo živnostníka v registru firem (ARES): název, sídlo, IČO, DIČ, jestli je plátce DPH a zápis v rejstříku. '
+        .'Hledej firmu zákazníka i firmu řemeslníka samotného. Pošli ico, když ho řemeslník řekl, jinak name s obchodním jménem. Co najdeš, řemeslníkovi krátce řekni (název a město), ať pozná, že je to ta firma.';
 
     private const string ONE_OF = 'Pošli buď ico, nebo name, ne obojí ani nic.';
 
@@ -47,7 +50,8 @@ final readonly class SearchBusinessRegisterTool implements Free, TurnTool
 
     /** Co dál, podle toho, jak hledání dopadlo; shoda vede rovnou k zápisu. */
     private const array HINTS = [
-        LookupStatus::Found->value => 'Zákazníkovi je navrhneš zapsat přes propose_billing_details, jen údaje firmy, kterou řemeslník myslí. Firmu s ceased_on nenavrhuj: zanikla, řekni to řemeslníkovi.',
+        LookupStatus::Found->value => 'Zákazníkovi je navrhneš zapsat přes propose_billing_details, jen údaje firmy, kterou řemeslník myslí. '
+            .'Je-li to firma řemeslníka samotného, navrhni ji přes propose_company_details s register_ico. Firmu s ceased_on nenavrhuj: zanikla, řekni to řemeslníkovi.',
         LookupStatus::NotFound->value => 'Registr takovou firmu nezná. Zeptej se řemeslníka na IČO, nebo na název a adresu.',
         LookupStatus::TooMany->value => 'Takových firem je moc. Zeptej se řemeslníka na IČO nebo přesnější název a město.',
         LookupStatus::Unavailable->value => 'Registr teď neodpovídá. Zeptej se řemeslníka na název, adresu, IČO a DIČ sám.',
@@ -131,6 +135,7 @@ final readonly class SearchBusinessRegisterTool implements Free, TurnTool
             'vat_payer' => $business->vatPayer,
             'address' => $business->address === null ? null : self::address($business->address),
             'legal_form' => $business->legalFormName,
+            'registry_entry' => CompanyDetails::fromRegister($business)->registryEntry,
             ...($business->ceasedOn === null ? [] : ['ceased_on' => $business->ceasedOn]),
         ];
     }

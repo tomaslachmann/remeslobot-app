@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Domain\Proposals\Commands\TradesmanMessage;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Outcome;
+use App\Domain\Actions\PayloadFields;
+use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Result;
+use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\Chain\ChainCommand;
+use App\Domain\Proposals\Commands\ChainableCommand;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Rooms\InitiatedBy;
+
+/**
+ * Společný základ kroku řetězu „zpráva řemeslníka zákazníkovi po akci“ (#1599 nabídka času, #1602 zrušení termínu;
+ * review #1792 L3). Krok sám nic neposílá: `customer_reply` krokem řetězu být nemůže ({@see ChainCommand::SUPPORTED}),
+ * proto zprávu se schváleným `text` ověří a odešle {@see CustomerReplyCommand} jako zprávu na pokyn řemeslníka (původ
+ * `tradesman`): stejná odchozí hranice, kanál, okno zpráv a klíč kroku, žádná druhá cesta odeslání. Modul určí jméno,
+ * svá pole vstupu a jejich ověření a co musí platit před odesláním ({@see self::refusal()}); když to neplatí, krok vrátí
+ * `claims_changed` jako odpověď, jejíž tvrzení přestala platit, a zpráva neodejde.
+ */
+abstract readonly class TradesmanMessageStep implements ChainableCommand
+{
+    protected const string CODE = 'invalid_payload';
+
+    public function __construct(private CustomerReplyCommand $reply) {}
+
+    /**
+     * Pole vstupu modulu vedle `text`.
+     *
+     * @return list<string>
+     */
+    abstract protected function fields(): array;
+
+    /**
+     * Ověří pole modulu při vzniku karty.
+     *
+     * @param  array<string, mixed>  $input
+     *
+     * @throws Rejection
+     */
+    abstract protected function validateFields(array $input, SubjectRef $subject): void;
+
+    /** Proč zpráva teď neodejde (text pro řemeslníka a Báru), nebo `null`. Vstup je ověřený. */
+    abstract protected function refusal(ApprovedCommand $command): ?string;
+
+    final public function validate(array $input, SubjectRef $subject): void
+    {
+        PayloadFields::only($input, [...$this->fields(), 'text'], [], self::CODE);
+        PayloadFields::text($input, 'text', self::CODE);
+        $this->validateFields($input, $subject);
+        $this->reply->validate(self::reply($input), $subject);
+    }
+
+    final public function requiresSignature(): bool
+    {
+        return false;
+    }
+
+    final public function actor(ApprovedCommand $command): Actor
+    {
+        return $this->reply->actor($command);
+    }
+
+    final public function execute(Actor $actor, ApprovedCommand $command): Result
+    {
+        $refusal = $this->refusal($command);
+        if ($refusal !== null) {
+            return new Result(Outcome::Rejected, null, ['code' => CustomerReplyCommand::CLAIMS_CHANGED], $refusal);
+        }
+
+        return $this->reply->execute($actor, new ApprovedCommand(
+            $command->companyId,
+            $command->approvedBy,
+            $command->proposalId,
+            $command->payloadHash,
+            $command->subject,
+            self::reply($command->input),
+            $command->answer,
+            $command->idempotencyKey,
+            $command->signature,
+        ));
+    }
+
+    /**
+     * Vstup `customer_reply` se schváleným textem: zpráva na pokyn řemeslníka, která na nic neodpovídá.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    private static function reply(array $input): array
+    {
+        return CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $input['text'] ?? null], null)->input;
+    }
+}

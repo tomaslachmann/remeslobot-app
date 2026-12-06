@@ -1,9 +1,10 @@
 <?php
 
-namespace App\Domain\Rules\Kinds\NeverInitiate;
+namespace App\Domain\Rules\Kinds;
 
 /**
- * Oblasti zpráv, na které jde omezit dohodu „nikdy nezahajuj“ (#260: `appointments`, `money`, `messages`). Oblasti jsou
+ * Oblasti, na které jde omezit dohody vázané na oblast ({@see AreaAgreements}: „nikdy nezahajuj“ a samostatnost; #260,
+ * #1446: `appointments`, `money`, `messages`). Oblasti jsou
  * moduly zpráv (`Rooms`), dohody je jen čtou: rozhraní je tady, implementaci (registr oblastí) zaregistruje modul zpráv,
  * takže `Rules` na `Rooms` nezávisí (review #1398 L2).
  */

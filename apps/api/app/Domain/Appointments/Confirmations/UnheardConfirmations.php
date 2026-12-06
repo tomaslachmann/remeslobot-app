@@ -3,17 +3,14 @@
 namespace App\Domain\Appointments\Confirmations;
 
 use App\Domain\Appointments\Appointment;
-use App\Domain\Appointments\Templates\AppointmentMessageKey;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Rechecks\CustomerWrote\CustomerWroteRecheck;
 use App\Domain\Rooms\RoomMessage;
-use App\Support\Json\JsonObjects;
 use App\Support\Time\Timezone;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Str;
 
 /**
  * Termíny, které řemeslník potvrdil a zákazník se to nedozvěděl, protože mu mezitím napsal (#793): potvrzení
@@ -75,13 +72,10 @@ final readonly class UnheardConfirmations
     }
 
     /**
-     * Odešla zákazníkovi po potvrzení odpověď (nebo odchází: čeká ve frontě), která mu termín řekla tvrzením
-     * `appointment`? Pozná se ze strukturovaných tvrzení zprávy, ne z jejího textu. Vrácená nebo stažená se nepočítá.
-     * UUID v tvrzeních ukládají odchozí zprávy malými písmeny ({@see JsonObjects::canonicalUuids()}).
-     * Termín řekla i šablona k termínu, kterou zákazníkovi zahájilo myšlení (připomenutí, potvrzení): její klíč nese ID
-     * termínu ({@see AppointmentMessageKey}) a text den a čas, takže po ní pojistka čas znovu neposílá a zákazník ho
-     * nedostane dvakrát po sobě (review #1261 L3).
-     * Zprávu, kterou řemeslník napsal sám („Píšu sám“), pozná jen podle tvrzení, která nemá: čas pak Bára
+     * Odešla zákazníkovi po potvrzení zpráva (nebo odchází: čeká ve frontě), která mu termín řekla? Jediná definice je
+     * {@see ToldCustomer}: tvrzení `appointment` v odpovědi, nebo šablona k termínu s jeho ID v klíči, takže po ní
+     * pojistka čas znovu neposílá a zákazník ho nedostane dvakrát po sobě (review #1261 L3). Vrácená nebo stažená se
+     * nepočítá. Zprávu, kterou řemeslník napsal sám („Píšu sám“), pozná jen podle tvrzení, která nemá: čas pak Bára
      * řekne znovu (vědomý okraj z review #1238).
      *
      * TODO(#258): odpověď vyslovená v hovoru nejde přes odchozí zprávy a tvrzení nenese; až ji zápis hovoru do
@@ -89,11 +83,7 @@ final readonly class UnheardConfirmations
      */
     private function told(RoomMessage $confirmation, string $appointmentId): bool
     {
-        $claimed = $this->after($confirmation)
-            ->whereJsonContains('claims', [['kind' => AppointmentClaim::NAME, 'appointment_id' => Str::lower($appointmentId)]])
-            ->exists();
-
-        return $claimed || $this->after($confirmation)->pluck('idempotency_key')->contains(fn (mixed $key): bool => is_string($key) && AppointmentMessageKey::appointmentId($key) === Str::lower($appointmentId));
+        return ToldCustomer::in($this->after($confirmation), $appointmentId);
     }
 
     /** Odchází po tomhle potvrzení k témuž termínu jiné (pojistka po Bářině zprávě), které se nevrátilo ani nestáhlo? */

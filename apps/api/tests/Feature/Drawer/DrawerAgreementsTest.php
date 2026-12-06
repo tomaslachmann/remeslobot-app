@@ -13,7 +13,8 @@ use Tests\Support\Proposals;
 use Tests\Support\Rules;
 
 /*
- * Šev 1 (#295): přihrádka Dohody v pěti oddílech (návrh 33). Co smí Bára sama je do #58 prázdné, pravidla jsou
+ * Šev 1 (#295): přihrádka Dohody v pěti oddílech (návrh 33). Co smí Bára sama čte dohody o samostatnosti; registrovaná
+ * firma má od prvního dne výchozí dohodu o termínech (#1791), ostatní testy ji z pravidel vynechávají. Pravidla jsou
  * platné dohody, „Co se naučila“ je paměť, „Čeká na tvoje ano“ jsou čekající návrhy dohod a je jen, když něco
  * čeká, a pevné hranice jsou stálé kódy. Jen ke čtení.
  */
@@ -23,6 +24,19 @@ beforeEach(function () {
     ['token' => $this->token, 'company' => $this->company, 'user' => $this->user] = CompanyDetailsApi::owner($this);
     $this->firm = Companies::find($this->company);
 });
+
+/** Výchozí dohoda každé registrované firmy (#1791). */
+const DRAWER_DEFAULT_AGREEMENT = 'Ve věcech o termínech jednej sama a dej vědět.';
+
+/**
+ * Pravidla přihrádky bez výchozí dohody registrace, v pořadí výpisu.
+ *
+ * @return list<array<string, mixed>>
+ */
+function drawerOwnRules(TestResponse $agreements): array
+{
+    return array_values(array_filter((array) $agreements->json('rules'), fn (array $rule) => $rule['sentence'] !== DRAWER_DEFAULT_AGREEMENT));
+}
 
 /** Přihrádka Dohody, jak ji čte přihlášený řemeslník. */
 function drawerAgreements(mixed $test, ?string $token = null, ?string $company = null): TestResponse
@@ -42,12 +56,13 @@ function drawerRuleProposal(mixed $test, string $sentence): string
     ));
 }
 
-it('prázdná firma: žádná pravidla ani paměť, oddíl „Čeká na tvoje ano“ chybí a pevné hranice jsou vždy', function () {
+it('nová firma: jen výchozí dohoda o termínech, žádná paměť, oddíl „Čeká na tvoje ano“ chybí a pevné hranice jsou vždy', function () {
     $agreements = drawerAgreements($this)->assertOk();
 
     ApiContract::matches($agreements, 'GET', '/companies/{company}/drawer/agreements');
-    expect($agreements->json('autonomy'))->toBe([])
-        ->and($agreements->json('rules'))->toBe([])
+    expect($agreements->json('autonomy'))->toBe([['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true]])
+        ->and($agreements->json('rules.*.sentence'))->toBe([DRAWER_DEFAULT_AGREEMENT])
+        ->and($agreements->json('rules.0.origin'))->toBe('default')
         ->and($agreements->json('learned'))->toBe(['items' => [], 'count' => 0, 'next_cursor' => null])
         ->and($agreements->json())->not->toHaveKey('waiting')
         ->and($agreements->json('fixed_boundaries.*.code'))->toBe(['money_never_alone', 'says_it_is_ai', 'quiet_hours', 'initiated_daily_limit', 'no_discount_cancel_document'])
@@ -65,8 +80,9 @@ it('pravidla jsou platné dohody od nejnovější: věta, původ, rozsah se jmé
     $agreements = drawerAgreements($this)->assertOk();
 
     ApiContract::matches($agreements, 'GET', '/companies/{company}/drawer/agreements');
-    expect($agreements->json('rules.*.rule_version_id'))->toBe([$never, $tone])
-        ->and($agreements->json('rules.0'))->toBe([
+    $rules = drawerOwnRules($agreements);
+    expect(array_column($rules, 'rule_version_id'))->toBe([$never, $tone])
+        ->and($rules[0])->toBe([
             'rule_id' => Rules::version($this->firm, $never)->rule_id,
             'rule_version_id' => $never,
             'kind' => 'never_initiate',
@@ -76,8 +92,8 @@ it('pravidla jsou platné dohody od nejnovější: věta, původ, rozsah se jmé
             'enforced' => true,
             'valid_from' => '2026-11-04T10:00:00.000000Z',
         ])
-        ->and($agreements->json('rules.1.enforced'))->toBeFalse()
-        ->and($agreements->json('rules.1.scope.label'))->toBe('celá firma');
+        ->and($rules[1]['enforced'])->toBeFalse()
+        ->and($rules[1]['scope']['label'])->toBe('celá firma');
 });
 
 it('nahrazená verze v pravidlech není', function () {
@@ -85,7 +101,7 @@ it('nahrazená verze v pravidlech není', function () {
     $this->travelTo('2026-11-04 10:00:00');
     $new = Rules::id(Rules::agree($this->firm, 'tone', 'company', null, 'Zákazníkům vykám.', supersedes: $old));
 
-    expect(drawerAgreements($this)->json('rules.*.rule_version_id'))->toBe([$new]);
+    expect(array_column(drawerOwnRules(drawerAgreements($this)), 'rule_version_id'))->toBe([$new]);
 });
 
 it('„Co se naučila“ je paměť od nejnovější ve tvaru výpisu záznamů; zapomenutá v ní není', function () {
@@ -125,12 +141,13 @@ it('„Čeká na tvoje ano“ nese jen čekající návrhy dohod; po odpovědi o
 it('dlaždice přihrádky nese počet platných dohod', function () {
     $tile = fn (): mixed => collect($this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer")->assertOk()->json('sections'))->firstWhere('name', 'agreements');
 
-    expect($tile())->toBe(['name' => 'agreements', 'count' => 0]);
+    // Výchozí dohoda registrace (#1791).
+    expect($tile())->toBe(['name' => 'agreements', 'count' => 1]);
 
     Rules::agree($this->firm, 'tone', 'company', null, 'Zákazníkům vykám.');
     Rules::agree($this->firm, 'never_initiate', 'person', People::create($this->firm, 'Jan Novák', '777123456'), 'Novákovi sama nepiš.', ['forbids' => true]);
 
-    expect($tile())->toBe(['name' => 'agreements', 'count' => 2]);
+    expect($tile())->toBe(['name' => 'agreements', 'count' => 3]);
 });
 
 it('firma A nevidí dohody, paměť ani návrhy firmy B a cizí firmu nepřečte', function () {
@@ -143,7 +160,7 @@ it('firma A nevidí dohody, paměť ani návrhy firmy B a cizí firmu nepřečte
 
     $own = drawerAgreements($this)->assertOk();
 
-    expect($own->json('rules.*.sentence'))->toBe(['Zákazníkům vykám.'])
+    expect(array_column(drawerOwnRules($own), 'sentence'))->toBe(['Zákazníkům vykám.'])
         ->and($own->json('learned.count'))->toBe(0)
         ->and($own->json())->not->toHaveKey('waiting')
         // Návrh ve firmě B opravdu čeká: její vlastník ho v oddílu má.
@@ -191,5 +208,5 @@ it('kolega nedostane paměť o řemeslníkovi ani návrh dohody z jeho soukromé
         ->and($theirs->json('learned.count'))->toBe(1)
         ->and($theirs->json())->not->toHaveKey('waiting')
         // Dohody jsou firmy: vidí je každý aktivní člen.
-        ->and($theirs->json('rules.*.sentence'))->toBe(['Zákazníkům tykám.']);
+        ->and(array_column(drawerOwnRules($theirs), 'sentence'))->toBe(['Zákazníkům tykám.']);
 });

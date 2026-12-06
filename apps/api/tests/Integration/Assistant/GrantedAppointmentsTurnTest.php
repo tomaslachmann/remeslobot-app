@@ -83,7 +83,7 @@ it('parťák s povolením oblasti jedná o termínu za řemeslníka a řemeslní
     // Moje rozhodnutí (manažer): odmítnout, uvolnit, zrušit a prodloužit patří do povolené oblasti.
     'odmítnout podržení' => [fn (Appointments $s) => ['decline_appointment', ['appointment_id' => $id = $s->held($s->assistant(), Appointments::slot('2026-11-11 09:00'))], $id], AppointmentState::Released, AppointmentState::AwaitingTradesman],
     'uvolnit nabídnutý termín' => [fn (Appointments $s) => ['release_appointment', ['appointment_id' => $id = $s->held($s->tradesman(), Appointments::slot('2026-11-11 09:00'))], $id], AppointmentState::Released, AppointmentState::AwaitingCustomer],
-    'zrušit domluvený termín' => [fn (Appointments $s) => ['cancel_appointment', ['appointment_id' => $id = $s->agreed(Appointments::slot('2026-11-11 09:00'))], $id], AppointmentState::Cancelled, AppointmentState::Agreed],
+    'zrušit domluvený termín' => [fn (Appointments $s) => ['test_cancel_appointment', ['appointment_id' => $id = $s->agreed(Appointments::slot('2026-11-11 09:00'))], $id], AppointmentState::Cancelled, AppointmentState::Agreed],
     'prodloužit lhůtu po otázce' => [function (Appointments $s) {
         $id = $s->held($s->tradesman(), Appointments::slot('2026-11-12 09:00'));
         test()->travelTo(Appointments::at('2026-11-10 12:00'));

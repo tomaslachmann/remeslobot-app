@@ -1,0 +1,191 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\CancelAppointment;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Ai\Tool;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Appointments\Appointment;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
+use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
+use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
+use App\Domain\Assistant\Tools\OfferAppointment\OfferedTimeText;
+use App\Domain\Assistant\Tools\OwnAttemptLimit;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TradesmanCalendar;
+use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Jobs\JobCustomer;
+use App\Domain\People\Person;
+use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Commands\CancelForTradesman\CancelForTradesmanCommand;
+use App\Domain\Proposals\Commands\Chain\ChainCommand;
+use App\Domain\Proposals\Commands\EndedTimeMessage\EndedTimeMessageCommand;
+use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Rooms\Outbound\ReachableRoom;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\SpokenTime;
+
+/**
+ * Zrušení termínu se zprávou zákazníkovi z věty řemeslníka (#1602, story #1597 UC-4): `cancel_appointment(said,
+ * appointment_id, text, claims)`. Řemeslník řekne „Nováka ve středu zruš, nestihnu to“ a Bára založí kartu se zněním
+ * zprávy (zakladatel 25. 11. 2026: „Karta bez Face ID (Doporučeno)“). Po schválení řetěz termín zruší (domluvený)
+ * nebo stáhne (nabídka čekající na zákazníka) a pak odešle zprávu; když zrušení selže, zpráva neodejde.
+ *
+ * Třída rizika je založení návrhu ({@see RaiseProposal}) jako u `offer_appointment`: nástroj jen založí kartu, zruší a
+ * napíše až schválení, takže režim řemeslníka zákazníkovi sám nepíše (invariant §1.3, `TradesmanModeTest`). Třídu
+ * rizika samotného zrušení nese krok řetězu ({@see CancelForTradesmanCommand}, `RiskClassListTest`). Omyl, o kterém
+ * zákazník neví, je jiný nástroj se svou třídou ({@see CancelMistakenAppointmentTool}, review #1792 S1).
+ * Který termín myslí, posoudí model (ADR 0041); kód hlídá jeho slova ({@see HisWordsInTurn}), termín, stav a začátek
+ * ({@see CancellableAppointment}), dosažitelnost zákazníka ({@see ReachableRoom}), čas ve zprávě ({@see OfferedTimeText})
+ * a zprávu proti jeho slovům ({@see DictationCheck}). Jen režim řemeslníka.
+ *
+ * TODO(#1600): mobil zatím kartu ukáže jen větou karty, proto nese celé znění zprávy.
+ */
+final readonly class CancelAppointmentTool implements OwnAttemptLimit
+{
+    public const string NAME = 'cancel_appointment';
+
+    private const string DESCRIPTION = 'Zruší termín a napíše o tom zákazníkovi, když ti řemeslník v téhle zprávě výslovně řekne, ať ho zrušíš („Nováka ve středu zruš, nestihnu to“). Domluvený termín se zruší, nabídka, která čeká na zákazníka, se stáhne. Vznikne karta se zprávou: termín se zruší a zpráva odejde, až ji schválí. '
+        .'Termín najdi přes get_day_schedule, get_week_schedule nebo get_record a pošli jeho appointment_id; když jeho slovům sedí víc termínů, nevolej to a zeptej se, který myslí. Když jen přemýšlí nahlas, nevolej to. '
+        .'text je zpráva zákazníkovi, odejde pod jeho jménem jako jeho vlastní: v 1. osobě, krátce a slušně, nic, co neřekl, nepřidávej. Místo dne a hodiny dej do textu {time:1}, kód tam doplní čas termínu i s předložkou; den, datum, hodinu ani předložku před {time:1} sama nepiš. Do claims dej jeho zprávy, o které se zpráva opírá. '
+        .'Když termín zapsal omylem a zákazník o něm nic neví, volej '.CancelMistakenAppointmentTool::NAME.'.';
+
+    private const string SAID_DESCRIPTION = 'Jeho věta nebo část věty, ve které říká, ať termín zrušíš, doslova z jeho zprávy, jak ji napsal. Nic nepřidávej.';
+
+    public const string UNREACHABLE = CancellableAppointment::NOT_CANCELLED.'Tomuhle zákazníkovi teď nemáš kam napsat, karta nevznikla. Řekni mu to a nabídni, že termín zrušíš bez zprávy ('.CancelMistakenAppointmentTool::NAME.'), až mu dá vědět sám.';
+
+    public const string READY = 'Karta je u něj. Termín zatím platí a zákazníkovi nic neodešlo: až kartu schválí, termín se zruší a zpráva odejde. Řekni mu jednou větou, že to má ke schválení.';
+
+    private const string FAILED = 'Kartu se nepodařilo založit';
+
+    public const string NOT_HIS_WORDS = HisWordsInTurn::NOT_HIS_WORDS;
+
+    /** Věta karty podle stavu termínu: komu, jaký termín a znění zprávy; ženský, mužský tvar. */
+    public const array CARD = [
+        'agreed' => ['Komu: %1$s. Zruším domluvený termín %2$s a napsala bych takhle: „%3$s“ Můžu to poslat?', 'Komu: %1$s. Zruším domluvený termín %2$s a napsal bych takhle: „%3$s“ Můžu to poslat?'],
+        'awaiting_customer' => ['Komu: %1$s. Stáhnu nabídku termínu %2$s a napsala bych takhle: „%3$s“ Můžu to poslat?', 'Komu: %1$s. Stáhnu nabídku termínu %2$s a napsal bych takhle: „%3$s“ Můžu to poslat?'],
+    ];
+
+    /** Zákazník bez jména i identifikátoru; v kartě stojí samostatně. */
+    private const string UNNAMED = 'zákazník';
+
+    public function __construct(private Actions $actions, private Proposals $proposals, private ClaimKinds $claims, private HisWordsInTurn $words) {}
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    public function definition(): Tool
+    {
+        return new Tool(self::NAME, self::DESCRIPTION, json_encode([
+            'type' => 'object',
+            'properties' => [
+                'said' => ['type' => 'string', 'minLength' => HisWordsInTurn::MIN_LENGTH, 'description' => self::SAID_DESCRIPTION],
+                'appointment_id' => ['type' => 'string', 'description' => 'ID termínu (z get_day_schedule, get_week_schedule nebo get_record).'],
+                'text' => ['type' => 'string', 'minLength' => 1, 'description' => 'Zpráva pro zákazníka s {time:1} místo dne a hodiny; den, datum ani hodinu jinde v textu nepiš.'],
+                'claims' => [
+                    'type' => 'array',
+                    'minItems' => 1,
+                    // Stejný strop jako `draft_customer_message`: kontrola je táž.
+                    'maxItems' => 10,
+                    'description' => 'O co se zpráva opírá: jeho zprávy, aspoň jedna.',
+                    'items' => ['anyOf' => array_map(fn (ClaimKind $kind) => $kind->schema(), $this->claims->side(tradesman: true))],
+                ],
+            ],
+            'required' => ['said', 'appointment_id', 'text', 'claims'],
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    }
+
+    /** Třída rizika je typ akce (ADR 0041): nástroj jen založí návrh, zruší a napíše až schválení. */
+    public function riskType(): string
+    {
+        return RaiseProposal::class;
+    }
+
+    public function person(ToolCall $call, AssistantTurn $turn): ?string
+    {
+        return CancellableAppointment::person($call, $turn);
+    }
+
+    public function modes(): array
+    {
+        return [AssistantMode::Tradesman];
+    }
+
+    public function defer(ToolCall $call, ToolRun $run): ?Deferral
+    {
+        return null;
+    }
+
+    /** Karta s řetězem zrušení a zprávy, nebo instruktivní výsledek, proč karta nevznikla. */
+    public function run(ToolCall $call, ToolRun $run): ToolOutcome
+    {
+        // Obnovený tah: karta pod tímto klíčem už je, druhá nevznikne.
+        $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
+        if ($raised !== null) {
+            return ToolOutcome::ofProposal($raised, self::READY, self::FAILED);
+        }
+        $said = $call->input['said'] ?? null;
+        if (! is_string($said) || $this->words->messages($run, trim($said)) === null) {
+            return ToolOutcome::error(self::NOT_HIS_WORDS);
+        }
+        $card = $this->card($call, $run);
+        if (is_string($card)) {
+            return ToolOutcome::error($card);
+        }
+        [$deferral, $message] = $card;
+
+        return app(DictationCheck::class)->refusal($call, $run, $message)
+            ?? ToolOutcome::ofProposal($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::READY, self::FAILED);
+    }
+
+    /**
+     * Karta s řetězem zrušení a zprávy a znění zprávy s časem, nebo instruktivní chyba.
+     *
+     * @return array{Deferral, string}|string
+     */
+    private function card(ToolCall $call, ToolRun $run): array|string
+    {
+        $appointment = CancellableAppointment::open($call, $run->turn->companyId);
+        if (is_string($appointment)) {
+            return $appointment;
+        }
+
+        return CompanyContext::run($run->turn->companyId, fn (): array|string => $this->composed($call, $run, $appointment));
+    }
+
+    /** @return array{Deferral, string}|string */
+    private function composed(ToolCall $call, ToolRun $run, Appointment $appointment): array|string
+    {
+        $customer = Person::query()->find(JobCustomer::of($appointment->job_id));
+        $room = app(ReachableRoom::class)->of($customer?->id);
+        if ($customer === null || $room === null) {
+            return self::UNREACHABLE;
+        }
+        $timezone = TradesmanCalendar::timezone($run);
+        $draft = is_string($call->input['text'] ?? null) ? trim($call->input['text']) : '';
+        $text = OfferedTimeText::card($draft, $appointment->startsAt(), $timezone, $violation);
+        if ($text === null) {
+            return CancellableAppointment::NOT_CANCELLED.$violation;
+        }
+        $gender = app(AssistantPersonas::class)->of($run->turn->companyId)->gender;
+        // `CancellableAppointment::open()` pustí jen domluvený termín a nabídku čekající na zákazníka.
+        // TODO(#296): věta je kopie osobních údajů v obsahu návrhu; výmaz člověka ji musí smazat.
+        $sentence = sprintf($gender->pick(...(self::CARD[$appointment->state->value] ?? self::CARD['agreed'])), $customer->shownName() ?? self::UNNAMED, SpokenTime::on($appointment->startsAt(), $timezone), $text);
+
+        return [new Deferral(new SubjectRef(RoomSubject::NAME, $room), $sentence, new CommandCall(ChainCommand::NAME, ['steps' => [
+            ['type' => CancelForTradesmanCommand::NAME, 'input' => CancelForTradesmanCommand::input($appointment->id, $appointment->version)],
+            ['type' => EndedTimeMessageCommand::NAME, 'input' => EndedTimeMessageCommand::input($appointment->id, $text)],
+        ]])), $text];
+    }
+}

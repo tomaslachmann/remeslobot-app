@@ -37,6 +37,16 @@ final class ActionAreas extends NamedRegistry
         return $areas[0] ?? null;
     }
 
+    /**
+     * Oblasti, které deklaruje aspoň jeden typ (oblast má značku). Povolení oblasti bez značky nic nepustí.
+     *
+     * @return list<string>
+     */
+    public function declared(): array
+    {
+        return array_values(array_map(fn (ActionArea $area) => $area->name(), array_filter($this->all(), fn (ActionArea $area) => $area->markers() !== [])));
+    }
+
     protected function kind(): string
     {
         return 'Oblast akce';

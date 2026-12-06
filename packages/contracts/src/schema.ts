@@ -529,7 +529,7 @@ export interface paths {
          * Dohody v pěti oddílech v pevném pořadí
          * @description Číst je mohou všichni aktivní členové firmy.
          *
-         *     `autonomy` je, co smí Bára sama; zatím prázdné, žádná oblast povolená není a Bára se vždy zeptá.
+         *     `autonomy` je, co smí Bára sama podle dohod firmy o samostatnosti: oblast, úroveň (`ask`, `do_and_tell`, `alone`) a `allows`, jestli dohoda dnes něco povolí (oblast, ve které zatím žádný úkon samostatnost nemá, nepovolí nic); oblast bez dohody chybí a Bára se v ní zeptá.
          *     `rules` jsou dohody, které teď platí, od nejnovější: věta, původ, rozsah a jestli je vynucuje kód
          *     (`enforced`), nebo je to věta, kterou se Bára řídí. `learned` je první stránka toho, co se Bára naučila
          *     a čtenář to smí vidět, od nejnovějšího, ve stejném tvaru jako výpis záznamů druhu `memories`; další stránky
@@ -1641,6 +1641,7 @@ export interface components {
             autonomy: {
                 area: string;
                 level: string;
+                allows: boolean;
             }[];
             rules: components["schemas"]["DrawerRuleResource"][];
             learned: components["schemas"]["DrawerRecordPageResource"];
@@ -2617,10 +2618,10 @@ export interface components {
         };
         /**
          * RuleOrigin
-         * @description Odkud verze dohody přišla (ADR 0044, datový model §6): věta řemeslníka, seznámení, šablona oboru, návrh parťáka, nebo sloučení lidí (#1111: dohodu přesunulo na výsledného člověka sloučení, `origin_ref` je řádek `person_merges`). Vždy ji potvrdil řemeslník. Stejné hodnoty hlídá CHECK `rule_versions_origin_check`.
+         * @description Odkud verze dohody přišla (ADR 0044, datový model §6): věta řemeslníka, seznámení, šablona oboru, návrh parťáka, sloučení lidí (#1111: dohodu přesunulo na výsledného člověka sloučení, `origin_ref` je řádek `person_merges`), nebo výchozí dohoda od produktu (`default`, #1791: nová firma ji dostane při registraci, `confirmed_by` je vlastník, který firmu založil; zakladatel „vse je dohoda my jen dodame defaulty“). Ostatní potvrdil řemeslník. Stejné hodnoty hlídá CHECK `rule_versions_origin_check`.
          * @enum {string}
          */
-        RuleOrigin: "sentence" | "onboarding" | "template" | "proposal" | "person_merge";
+        RuleOrigin: "sentence" | "onboarding" | "template" | "proposal" | "person_merge" | "default";
         /** ScheduleDayBlock */
         ScheduleDayBlock: {
             /**
@@ -2787,10 +2788,10 @@ export interface components {
         };
         /**
          * StepChange
-         * @description Co krok „udělal“ změnil bez zprávy a návrhu (CONTEXT: Krok), ať ho aplikace v deníku pojmenuje ze stálé hodnoty: `contact_refused` zákazník Báře zakázal psát, `contact_allowed` jí to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` Bára zapsala obsazeno či nepřítomnost, `busy_time_cancelled`, `absence_cancelled` je zrušila (#1606; zrušení je druh záznamu kalendáře a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` Bára zapsala termín domluvený mimo aplikaci (#1598). Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
+         * @description Co krok „udělal“ změnil bez zprávy a návrhu (CONTEXT: Krok), ať ho aplikace v deníku pojmenuje ze stálé hodnoty: `contact_refused` zákazník Báře zakázal psát, `contact_allowed` jí to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` Bára zapsala obsazeno či nepřítomnost, `busy_time_cancelled`, `absence_cancelled` je zrušila (#1606; zrušení je druh záznamu kalendáře a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` Bára zapsala termín domluvený mimo aplikaci (#1598), `appointment_cancelled` zrušila termín zapsaný omylem (#1602). Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
          * @enum {string}
          */
-        StepChange: "contact_refused" | "contact_allowed" | "busy_time_recorded" | "absence_recorded" | "busy_time_cancelled" | "absence_cancelled" | "appointment_agreed";
+        StepChange: "contact_refused" | "contact_allowed" | "busy_time_recorded" | "absence_recorded" | "busy_time_cancelled" | "absence_cancelled" | "appointment_agreed" | "appointment_cancelled";
         /**
          * StepKind
          * @description Druh kroku v deníku (CONTEXT: Krok): parťák něco udělal, navrhl, nebo zahodil.

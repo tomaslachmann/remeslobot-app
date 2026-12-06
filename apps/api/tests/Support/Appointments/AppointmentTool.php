@@ -125,7 +125,8 @@ final class AppointmentTool implements TurnTool
         return [
             self::CONFIRM => [ConfirmAppointment::class, fn (array $in) => new ConfirmAppointment($id($in))],
             'decline_appointment' => [DeclineAppointment::class, fn (array $in) => new DeclineAppointment($id($in))],
-            'cancel_appointment' => [CancelAppointment::class, fn (array $in) => new CancelAppointment($id($in))],
+            // Jiný název než skutečný `cancel_appointment` (#1602): registr nástrojů jména nezdvojí.
+            'test_cancel_appointment' => [CancelAppointment::class, fn (array $in) => new CancelAppointment($id($in))],
             'release_appointment' => [ReleaseAppointment::class, fn (array $in) => new ReleaseAppointment($id($in))],
             'extend_appointment_hold' => [ExtendAppointmentHold::class, fn (array $in) => new ExtendAppointmentHold($id($in))],
             'propose_appointment_time' => [ProposeAppointmentTime::class, fn (array $in) => new ProposeAppointmentTime($id($in), $during($in))],

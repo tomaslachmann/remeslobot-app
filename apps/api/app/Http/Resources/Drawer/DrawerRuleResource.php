@@ -10,8 +10,9 @@ use LogicException;
 
 /**
  * Jedna platná dohoda v oddílu Pravidla (#295). `sentence` je kanonická věta dohody. `origin` říká, odkud je:
- * věta řemeslníka (`sentence`), seznámení (`onboarding`), šablona oboru (`template`), nebo návrh parťáka
- * (`proposal`); vždy ji potvrdil řemeslník. `scope` je, pro koho platí: typ rozsahu, jeho ID a popisek pro člověka
+ * věta řemeslníka (`sentence`), seznámení (`onboarding`), šablona oboru (`template`), návrh parťáka (`proposal`) a
+ * sloučení lidí (`person_merge`), to vše potvrdil řemeslník, nebo výchozí dohoda od produktu (`default`), kterou nová
+ * firma dostala při registraci a kterou jde změnit jako každou jinou. `scope` je, pro koho platí: typ rozsahu, jeho ID a popisek pro člověka
  * (celá firma, jméno člověka). `enforced` je dohoda, kterou drží kód; ostatní jsou věty, kterými se Bára řídí.
  * `valid_from` je okamžik, od kdy platí tahle verze. `rule_version_id` je verze, kterou ukončí vypínač.
  *

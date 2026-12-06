@@ -11,6 +11,8 @@ use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Rules\Book\RuleBook;
+use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
+use App\Domain\Rules\RuleTarget;
 use LogicException;
 
 /**
@@ -31,13 +33,14 @@ final readonly class Agreements
         private RuleBook $rules,
         private RecordKinds $kinds,
         private Proposals $proposals,
+        private AutonomyRules $autonomy,
     ) {}
 
     public function overview(Actor $actor): AgreementsOverview
     {
         return new AgreementsOverview(
-            // TODO(#58): samostatnost po oblastech; do té doby žádná oblast povolená není a Bára se vždy zeptá.
-            autonomy: [],
+            // Samostatnost firmy z dohod (#1446); dohody pro jednotlivé zákazníky jsou mezi `rules`.
+            autonomy: $this->autonomy->overview(new RuleTarget),
             rules: $this->rules->entries(),
             learned: $this->learned($actor),
             waiting: $this->waiting(),

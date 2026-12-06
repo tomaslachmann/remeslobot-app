@@ -2,9 +2,13 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Rules\Defaults\DefaultAgreements;
+use App\Domain\Rules\Kinds\ProvidesDefaults;
+use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Users\Actions\RecordAccountGender;
 use App\Domain\Users\Actions\RenameUser;
 use App\Domain\Users\Methods\Phone\PhoneNumbers;
+use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\ApiContract;
@@ -34,7 +38,7 @@ it('správný kód z SMS vydá token a založí firmu s uživatelem jako vlastn�
 
     UserContext::run($signIn->json('user_id'), function () {
         expect(DB::table('user_identities')->pluck('identifier')->all())->toBe(['+420777123456'])
-            ->and(DB::table('user_consents')->orderBy('kind')->pluck('version', 'kind')->all())->toBe(['ai_assistant' => '2026-11-03.1', 'terms' => '2026-11-03.1'])
+            ->and(DB::table('user_consents')->orderBy('kind')->pluck('version', 'kind')->all())->toBe(['ai_assistant' => '2026-12-05.1', 'terms' => '2026-11-03.1'])
             ->and(DB::table('memberships')->pluck('state')->all())->toBe(['active']);
     });
 });
@@ -105,6 +109,64 @@ it('bez obou souhlasů registrace neskončí a kód platí dál', function () {
     SignIns::withCode($this, $phone, $code, [])->assertStatus(422)->assertJsonPath('code', 'consents_required');
 
     expect(DB::scalar('select public.find_user_id_by_phone(?)', [PhoneNumbers::normalize($phone)]))->toBeNull();
+    SignIns::withCode($this, $phone, $code, SignIns::CONSENTS)->assertCreated();
+});
+
+it('odmítnutý zápis výchozí dohody vrátí celou registraci a kód platí dál (#1791)', function () {
+    // Druh, který registr dohod nezná: akce dohody zápis odmítne jako u kteréhokoli vadného vstupu.
+    $broken = new class implements ProvidesDefaults
+    {
+        public function name(): string
+        {
+            return 'broken_default';
+        }
+
+        public function enforced(): bool
+        {
+            return true;
+        }
+
+        public function scopeTypes(): array
+        {
+            return ['company'];
+        }
+
+        public function params(array $params): array
+        {
+            return $params;
+        }
+
+        public function fallback(): ?string
+        {
+            return null;
+        }
+
+        public function stacks(): bool
+        {
+            return false;
+        }
+
+        public function guide(): string
+        {
+            return '';
+        }
+
+        public function defaults(): array
+        {
+            return [['scope_type' => 'company', 'params' => []]];
+        }
+    };
+    app()->instance(DefaultAgreements::class, new DefaultAgreements(new RuleKinds([$broken])));
+    $phone = SignIns::freshPhone();
+    SignIns::requestCode($this, $phone)->assertStatus(202);
+    $code = SignIns::lastCode($phone);
+    $companies = DB::connection(Connections::OWNER)->table('companies')->count();
+
+    SignIns::withCode($this, $phone, $code, SignIns::CONSENTS)->assertStatus(422)->assertJsonPath('code', 'unknown_rule_kind');
+
+    expect(DB::scalar('select public.find_user_id_by_phone(?)', [PhoneNumbers::normalize($phone)]))->toBeNull()
+        ->and(DB::connection(Connections::OWNER)->table('companies')->count())->toBe($companies);
+    app()->forgetInstance(DefaultAgreements::class);
     SignIns::withCode($this, $phone, $code, SignIns::CONSENTS)->assertCreated();
 });
 

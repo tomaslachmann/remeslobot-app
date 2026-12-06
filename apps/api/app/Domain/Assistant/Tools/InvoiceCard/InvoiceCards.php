@@ -180,7 +180,7 @@ final readonly class InvoiceCards
         // Důvody, které vystavení brání, karta mít nemůže: nad nimi nevznikne ({@see self::notIssuable()}).
         $warnings = self::reasons(data_get($input, 'preview.warnings'));
 
-        $channel = $input['channel'] ?? null;
+        $channel = data_get($input, 'channel');
         $sending = is_string($channel)
             ? sprintf(self::SENDS, app(Channels::class)->get($channel)->viaWords())
             : (data_get($input, 'preview.unsent') === PortalMessageOutcome::CUSTOMER_REFUSED ? self::REFUSED : self::UNSENT);

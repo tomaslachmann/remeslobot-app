@@ -5,7 +5,7 @@ namespace App\Domain\Proposals;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 
-/** Čekající návrhy k subjektu ve firmě z kontextu, od nejstaršího, stejný výběr jako {@see Proposals::open()}. */
+/** Čekající návrhy k subjektu ve firmě z kontextu, od nejstaršího, stejný výběr jako {@see Proposals::pending()}. */
 final readonly class PendingProposals
 {
     public function __construct(private Proposals $proposals, private ProposalSubjects $subjects) {}
@@ -43,7 +43,7 @@ final readonly class PendingProposals
      */
     private function in(string $subjectType, array $subjectIds, string $type): array
     {
-        $proposals = $this->proposals->open()->where('status', ProposalStatus::Pending)->where('type', $type)
+        $proposals = $this->proposals->pending()->where('status', ProposalStatus::Pending)->where('type', $type)
             ->where('subject_type', $subjectType)->whereIn('subject_id', $subjectIds)
             ->orderBy('created_at')->orderBy('id')->get();
 

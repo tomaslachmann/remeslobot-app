@@ -11,9 +11,11 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\CarriesEnquiryType;
+use App\Domain\Proposals\Types\InformsOnly;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Oznámení: jen informace pro řemeslníka (`{"text": …}`). Odpovědí je „beru na vědomí“
@@ -24,8 +26,11 @@ use App\Domain\Proposals\Types\Settlement;
  * Nepovinné `job_id` dělá z oznámení kartu poptávky té zakázky (CONTEXT: Karta poptávky, #1198): věta je jen
  * nadpis pro telefon, fakta ze záznamů a zápis poptávky k ní výpis pro aplikaci skládá při každém čtení
  * ({@see self::enquiryJob()}), takže se karta doplňuje na místě. Zakládá ji konec tahu zákazníka.
+ *
+ * Oznámení nečeká na rozhodnutí (#1822, zakladatel 6. 12. 2026: „Ne, stačí zobrazit“): {@see InformsOnly}. Výjimkou je
+ * karta poptávky (`job_id`): ta je věc, na kterou řemeslník reaguje, a čeká dál.
  */
-final readonly class NoticeType implements CarriesEnquiryType
+final readonly class NoticeType implements CarriesEnquiryType, InformsOnly
 {
     public const string NAME = 'notice';
 
@@ -61,6 +66,16 @@ final readonly class NoticeType implements CarriesEnquiryType
         $jobId = $proposal->payload[self::JOB] ?? null;
 
         return is_string($jobId) ? strtolower($jobId) : null;
+    }
+
+    public function informing(Builder $query): void
+    {
+        $query->where('type', self::NAME)->whereNull('payload->'.self::JOB);
+    }
+
+    public function informs(Proposal $proposal): bool
+    {
+        return $this->enquiryJob($proposal) === null;
     }
 
     public function payloadSchema(string $object): string

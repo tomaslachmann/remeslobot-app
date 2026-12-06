@@ -986,7 +986,7 @@ export interface paths {
         };
         /**
          * Návrhy firmy, které čekají na rozhodnutí, od nejstaršího
-         * @description Každý návrh nese obsah podle svého druhu a odpovědi, které na něj jde poslat.
+         * @description Každý návrh nese obsah podle svého druhu a odpovědi, které na něj jde poslat. Oznámení, která jen informují (`informs_only`), jsou ve výpisu, dokud je aplikace neukáže, ale na nic nečekají a do počtu čekajících se nepočítají.
          */
         get: operations["companies.proposals.index"];
         put?: never;
@@ -2232,6 +2232,11 @@ export interface components {
                     open: string;
                 } | null;
             };
+            /**
+             * @description Oznámení, které jen informuje (CONTEXT: Návrh, #1822): na nic nečeká, nemá odpověď „Dobře.“ a nepočítá se mezi čekající věci; aplikace ho ukáže jako zprávu Báry bez tlačítka a nepočítá do „čeká na tebe“. Chybí u návrhu, na kterém něco visí (otázka, schválení, karta poptávky).
+             * @enum {boolean}
+             */
+            informs_only?: true;
             /**
              * Format: uuid
              * @description Návrh, který tento návrh právě nahradil (CONTEXT: Nahrazení otázky). Když z výpisu zmizí návrh, na který jiný návrh takto ukazuje, řemeslník ho nerozhodl: patří mu stopa „staženo, nahrazeno novější otázkou“, ne „Už vyřízeno.“. Ukazuje jen o článek zpět; úplný seznam nahrazených otázek dne je v `superseded_proposals` u dne rozhovoru. Chybí, když návrh žádný nenahradil.

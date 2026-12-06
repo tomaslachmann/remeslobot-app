@@ -172,7 +172,7 @@ it('věta vznikne bez tahu nad situací z případu: čas Minule, změny po něm
         ->and($data['changes_total'])->toBe(2)
         ->and($data['changes'][0]['text'])->toBe("Dne {$tomorrow} máš Janu Novákovou.")
         ->and($data['changes'][0]['at'])->toStartWith(CarbonImmutable::now('Europe/Prague')->modify('-2 days')->format('Y-m-d'))
-        ->and($data['waiting_by_type'])->toBe(['notice' => 1, 'question' => 1])
+        ->and($data['waiting_by_type'])->toBe(['question' => 1])
         ->and(array_key_exists('proposal', $data['changes'][1]))->toBeTrue()
         ->and($result['details']['variants']['config']['sentence'])->toBe('Od 27. 10.: Jana Nováková. Pro tebe: 2 věci.');
 });

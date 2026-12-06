@@ -15,12 +15,12 @@ use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\SupersedeProposal;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Internal\StoredProposals;
+use App\Domain\Proposals\Internal\VisibleProposals;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\CustomerMessages\CustomerMessage;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Domain\Rooms\RoomCustomer;
-use App\Support\Tenancy\UserContext;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -33,7 +33,7 @@ use Illuminate\Support\Str;
  */
 final readonly class Proposals
 {
-    public function __construct(private Actions $actions, private ProposalTypes $types, private ProposalSubjects $subjects, private ProposalAppointments $appointments, private CustomerMessages $customerMessages, private StoredProposals $stored, private TurnCardCap $cards) {}
+    public function __construct(private Actions $actions, private ProposalTypes $types, private ProposalSubjects $subjects, private ProposalAppointments $appointments, private CustomerMessages $customerMessages, private StoredProposals $stored, private TurnCardCap $cards, private VisibleProposals $visible) {}
 
     /**
      * Klíč příkazu je klíč návrhu: opakování vrátí uložený výsledek, druhý návrh nevznikne. Karta nad denním stropem
@@ -80,16 +80,25 @@ final readonly class Proposals
     }
 
     /**
-     * Otevřené návrhy firmy z kontextu: čekají na odpověď řemeslníka (čekající i s nabídkou
-     * zrušení). Všechny návrhy firmy, ne jen ty z jednoho rozhovoru (zakladatel 4. 11. 2026
-     * v #220), kromě návrhů ze soukromého rozhovoru jiného uživatele než z `UserContext`
-     * (rozhodnutí manažera k PR #460); stejný výběr má výpis návrhů v API (#170).
+     * Otevřené návrhy firmy z kontextu, na kterých něco visí: čekají na rozhodnutí řemeslníka, bez oznámení, která jen
+     * informují ({@see VisibleProposals::open()}). Počty „čeká na tebe“, čekající karty v kontextu Báry i připomínky
+     * vycházejí z tohoto výběru; stejný výběr (bez oznámení) má výpis návrhů v API (#170).
      *
      * @return Builder<Proposal>
      */
     public function open(): Builder
     {
-        return $this->visible()->whereIn('status', ProposalStatus::open());
+        return $this->visible->open();
+    }
+
+    /**
+     * Jako {@see open()} i s oznámeními, která jen informují a čekají, až je aplikace ukáže (#1822).
+     *
+     * @return Builder<Proposal>
+     */
+    public function pending(): Builder
+    {
+        return $this->visible->pending();
     }
 
     /**
@@ -107,7 +116,7 @@ final readonly class Proposals
     {
         $day = Company::current()->timezone->days($date, $date);
 
-        return array_values($this->visible()->whereNotNull('supersedes_id')
+        return array_values($this->visible->visible()->whereNotNull('supersedes_id')
             ->where('created_at', '>=', $day->start)->where('created_at', '<', $day->end)
             ->orderBy('created_at')->orderBy('id')->get()->all());
     }
@@ -119,22 +128,9 @@ final readonly class Proposals
      */
     public function openReplacement(string $id): ?string
     {
-        $latest = $this->visible()->whereKey($id)->where('status', ProposalStatus::Withdrawn)->first()?->latestSuccessorId();
+        $latest = $this->visible->visible()->whereKey($id)->where('status', ProposalStatus::Withdrawn)->first()?->latestSuccessorId();
 
         return $latest !== null && $this->open()->whereKey($latest)->exists() ? $latest : null;
-    }
-
-    /**
-     * Návrhy firmy z kontextu kromě těch ze soukromého rozhovoru jiného uživatele než z `UserContext`.
-     *
-     * @return Builder<Proposal>
-     */
-    private function visible(): Builder
-    {
-        $user = UserContext::current();
-
-        return Proposal::query()->where(fn (Builder $query) => $query->whereNotIn('subject_type', $this->subjects->ownedBySubjectUser())
-            ->when($user !== null && Str::isUuid($user), fn (Builder $query) => $query->orWhere('subject_id', $user)));
     }
 
     /**
@@ -195,13 +191,17 @@ final readonly class Proposals
      *
      * TODO(#596): po zavedení rolí omezit výpis návrhů včetně `appointments`, zprávy zákazníka, `customer` a `room_id`; člen vidí jen své zakázky.
      *
+     * S `$withInformation` i oznámení, která jen informují ({@see Types\InformsOnly}): výpis v aplikaci je ukáže jako zprávu
+     * bez tlačítka, kontext tahu, počty a push je nemají (#1822).
+     *
      * @return list<OpenProposal>
      */
-    public function waiting(?int $latest = null, ?string $kind = null): array
+    public function waiting(?int $latest = null, ?string $kind = null, bool $withInformation = false): array
     {
+        $listed = $withInformation ? $this->pending() : $this->open();
         $proposals = $latest === null
-            ? array_values($this->open()->orderBy('created_at')->orderBy('id')->get()->all())
-            : array_reverse(array_values($this->open()->orderByDesc('created_at')->orderByDesc('id')->limit($latest)->get()->all()));
+            ? array_values($listed->orderBy('created_at')->orderBy('id')->get()->all())
+            : array_reverse(array_values($listed->orderByDesc('created_at')->orderByDesc('id')->limit($latest)->get()->all()));
         $proposals = $kind === null ? $proposals : array_values(array_filter($proposals, fn (Proposal $proposal) => $this->types->kindOf($proposal) === $kind));
         $stored = $this->stored->readAll($proposals); // návrh s neplatným obsahem chybí ({@see StoredProposals})
         $proposals = array_values(array_filter($proposals, fn (Proposal $proposal) => isset($stored[$proposal->id])));

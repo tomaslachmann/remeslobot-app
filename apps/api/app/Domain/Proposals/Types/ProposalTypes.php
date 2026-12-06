@@ -44,6 +44,16 @@ final class ProposalTypes extends NamedRegistry
         return $type instanceof KindedType ? $type->kindLabel($proposal) : null;
     }
 
+    /**
+     * Druhy, jejichž návrhy mohou jen informovat ({@see InformsOnly}).
+     *
+     * @return list<InformsOnly>
+     */
+    public function informing(): array
+    {
+        return array_values(array_filter($this->all(), fn (ProposalType $type) => $type instanceof InformsOnly));
+    }
+
     /** Každý navazující krok, který druhy uvádějí, je registrovaný. */
     public function assertFollowUps(FollowUps $followUps): void
     {

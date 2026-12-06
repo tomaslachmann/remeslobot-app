@@ -15,7 +15,9 @@ use Illuminate\Database\Eloquent\Builder;
  * Změny v rozhovoru uživatele z kontextu ({@see ChangesSince}): věci po Minule, bez Minule věci
  * dneška od začátku dne. Na řemeslníka čekají všechny otevřené návrhy firmy, i ty starší než
  * Minule; zakladatel na otázku, které návrhy má řemeslník vidět v „čeká na tebe“, odpověděl
- * „Všechny návrhy firmy (Doporučeno)“ (4. 11. 2026 v #220).
+ * „Všechny návrhy firmy (Doporučeno)“ (4. 11. 2026 v #220). Čekají jen návrhy, na kterých něco visí
+ * ({@see Proposals::open()}): oznámení, která jen informují, se nepočítají (#1822). Oznámení, které vzniklo v rozhovoru,
+ * je dál věcí rozhovoru (záznam s odkazem na návrh), takže ve změnách po Minule zůstává; ztrácí jen řádek „čeká“.
  */
 final readonly class ChangesSinceSeen
 {

@@ -4,6 +4,8 @@ namespace App\Domain\Push;
 
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\Types\InformsOnly;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Push\Categories\PushCategories;
 use Carbon\CarbonImmutable;
 
@@ -30,6 +32,9 @@ final readonly class PushDigest
 
     private const string ASSISTANT = 'Bára';
 
+    /** Nadpis souhrnu, v kterém nic nečeká, jen Bára dává vědět (#1822). */
+    private const string INFORMED = 'Bára ti dává vědět';
+
     /** Stropy délky (znaky): obálka push je nejvýš 4 KB (APNs i FCM), i když věty a seznamy jsou neomezené. */
     private const int TITLE_MAX = 80;
 
@@ -41,7 +46,7 @@ final readonly class PushDigest
 
     private const int NAMES = 3;
 
-    public function __construct(private PushCategories $categories, private ProposalSubjects $subjects) {}
+    public function __construct(private PushCategories $categories, private ProposalSubjects $subjects, private ProposalTypes $types) {}
 
     /**
      * @param  list<OpenProposal>  $waiting  čekající návrhy viditelné příjemci, od nejstaršího
@@ -82,17 +87,17 @@ final readonly class PushDigest
         }
         $lines = array_map(fn (OpenProposal $open) => self::clip($this->categories->get($open->proposal->type)->text($open), self::LINE_MAX), array_slice($items, 0, self::LINES));
 
-        return new PushMessage(self::title($first), self::clip(implode("\n", [self::count(count($items)), ...$lines]), self::BODY_MAX), $key, 'proposals', [], $data);
+        return new PushMessage(self::title($first), self::clip(implode("\n", [...$this->countLine($items), ...$lines]), self::BODY_MAX), $key, 'proposals', [], $data);
     }
 
     /** @param  list<list<OpenProposal>>  $groups */
     private function ofCustomers(array $groups, string $companyId): PushMessage
     {
-        $total = array_sum(array_map(count(...), $groups));
+        $waiting = array_sum(array_map(fn (array $items) => $this->waitingIn($items), $groups));
         $names = array_map(fn (array $items) => self::clip(self::title($items[0]), self::TITLE_MAX).' ('.count($items).')', array_slice($groups, 0, self::NAMES));
         $more = count($groups) - self::NAMES;
 
-        return new PushMessage(self::count($total), self::clip(implode(', ', $names).($more > 0 ? " a další ({$more})" : ''), self::BODY_MAX), 'digest:'.$companyId, 'proposals');
+        return new PushMessage($waiting > 0 ? self::count($waiting) : self::INFORMED, self::clip(implode(', ', $names).($more > 0 ? " a další ({$more})" : ''), self::BODY_MAX), 'digest:'.$companyId, 'proposals');
     }
 
     private static function customerKey(OpenProposal $open): string
@@ -110,6 +115,29 @@ final readonly class PushDigest
     private static function clip(string $text, int $max): string
     {
         return mb_strlen($text) > $max ? mb_substr($text, 0, $max - 1).'…' : $text;
+    }
+
+    /**
+     * Řádek s počtem čekajících věcí; oznámení se nepočítají, stejně jako v aplikaci (#1822). Bez čekajících věcí žádný.
+     *
+     * @param  list<OpenProposal>  $items
+     * @return list<string>
+     */
+    private function countLine(array $items): array
+    {
+        $waiting = $this->waitingIn($items);
+
+        return $waiting === 0 ? [] : [self::count($waiting)];
+    }
+
+    /** @param  list<OpenProposal>  $items */
+    private function waitingIn(array $items): int
+    {
+        return count(array_filter($items, function (OpenProposal $open): bool {
+            $type = $this->types->find($open->proposal->type);
+
+            return ! ($type instanceof InformsOnly && $type->informs($open->proposal));
+        }));
     }
 
     /** „Čeká na tebe: 3 věci“; dvojtečka, aby sloveso nemuselo souhlasit s číslovkou. */

@@ -83,7 +83,8 @@ it('tři věci naráz zabzučí jednou se shrnutím a jeden job na okno', functi
     $messages = pushed($this);
     expect($messages)->toHaveCount(1)
         ->and($messages[0]->title)->toBe('Jana Nováková')
-        ->and($messages[0]->body)->toStartWith("Čeká na tebe: 3 věci\nKapající kohoutek.")
+        ->and($messages[0]->body)->toStartWith('Kapající kohoutek.')
+        ->and($messages[0]->body)->not->toContain('Čeká na tebe')
         ->and($messages[0]->collapseKey)->toStartWith('customer:')
         ->and($messages[0]->category)->toBe('proposals');
 });
@@ -127,7 +128,7 @@ it('víc zákazníků naráz je jedno oznámení se jmény', function () {
 
     $messages = pushed($this);
     expect($messages)->toHaveCount(1)
-        ->and($messages[0]->title)->toBe('Čeká na tebe: 3 věci')
+        ->and($messages[0]->title)->toBe('Bára ti dává vědět')
         ->and($messages[0]->body)->toBe('Jana Nováková (2), Petr Horák (1)')
         ->and($messages[0]->collapseKey)->toBe('digest:'.$this->company->id);
 });
@@ -163,7 +164,7 @@ it('další okno pošle oznámení se vším, co zákazníkovi čeká, a okno se
 
     $messages = pushed($this);
     expect($messages)->toHaveCount(2)
-        ->and($messages[1]->body)->toStartWith("Čeká na tebe: 2 věci\nPrvní.")
+        ->and($messages[1]->body)->toStartWith('První.')
         ->and($messages[1]->collapseKey)->toBe($messages[0]->collapseKey);
 });
 
@@ -254,5 +255,5 @@ it('návrh zpracovaný později posune začátek okna a započítá se', functio
     foreach (Queue::pushed(SendPush::class) as $job) {
         app()->call([$job, 'handle']);
     }
-    expect(pushed($this)[0]->body)->toStartWith("Čeká na tebe: 2 věci\nStarší.");
+    expect(pushed($this)[0]->body)->toStartWith('Starší.');
 });

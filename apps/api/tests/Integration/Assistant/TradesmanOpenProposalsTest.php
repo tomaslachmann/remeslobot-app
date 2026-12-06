@@ -89,7 +89,7 @@ it('otevřený návrh k termínu nese u částí termínu i den v týdnu (#1185)
     $scene = Appointments::scene();
     // Pátek 13. 11. 2026 v 8:00 firemního času.
     $appointment = $scene->held($scene->customer(), Appointments::slot('2026-11-13 08:00'));
-    Proposals::raise($scene->company, NoticeType::NAME, ['text' => 'Zákazník chce pátek v osm.'], $appointment, subjectType: 'appointment');
+    Proposals::raise($scene->company, 'question', ['kind' => 'appointment_request', 'appointment_id' => $appointment, 'version' => 1], $appointment, subjectType: 'appointment');
 
     $appointments = openProposalsAsk($scene)['open_proposals'][0]['appointments'];
 
@@ -109,19 +109,24 @@ it('čekající odpověď zákazníkovi nese v kontextu zprávu, na kterou odpov
         ->toBe(['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Stihli byste to ještě tenhle týden?', 'quarantine' => QuarantineReplies::fixedFlags()]);
 });
 
-it('čekající oznámení o návratu zákazníka nese zprávu, kterou se ozval, jiné oznámení ne (#856)', function () {
+it('oznámení o návratu zákazníka nečeká (#1822), ale Bára o něm ví z `recent_notices` i se zprávou, kterou se zákazník ozval (#856)', function () {
     $scene = Appointments::scene();
     People::create($scene->company, 'Jana Horáková', '+420602111222');
     $input = Rooms::sms($scene->company, '+420602111222', 'Prosím Vás, ozve se mi někdo?');
     Proposals::id(Proposals::raise($scene->company, NoticeType::NAME, ['text' => TurnQuestion::CUSTOMER_BACK, NoticeType::CUSTOMER_INPUT => $input->messageId], (string) $input->roomId));
     Proposals::id(Proposals::raise($scene->company, NoticeType::NAME, ['text' => 'Provedeno bez ptaní.'], (string) $input->roomId));
 
-    $open = collect(openProposalsAsk($scene)['open_proposals']);
+    $question = openProposalsQuestion($scene, (string) $input->roomId, 'Kdy můžeš k Horákovým?');
 
-    expect($open->firstWhere('payload.text', TurnQuestion::CUSTOMER_BACK))->toMatchArray([
-        'type' => 'notice',
-        'customer_message' => ['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Prosím Vás, ozve se mi někdo?', 'quarantine' => QuarantineReplies::fixedFlags()],
-    ])->and($open->firstWhere('payload.text', 'Provedeno bez ptaní.'))->not->toHaveKey('customer_message');
+    $context = openProposalsAsk($scene);
+    $notices = collect($context['recent_notices']);
+
+    expect(array_column($context['open_proposals'], 'id'))->toBe([$question])
+        ->and($notices->firstWhere('payload.text', TurnQuestion::CUSTOMER_BACK))->toMatchArray([
+            'type' => 'notice',
+            'customer_message' => ['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Prosím Vás, ozve se mi někdo?', 'quarantine' => QuarantineReplies::fixedFlags()],
+        ])
+        ->and($notices->firstWhere('payload.text', 'Provedeno bez ptaní.'))->not->toHaveKey('customer_message');
 });
 
 it('izolace firem: návrh cizí firmy v kontextu není, vlastní ano', function () {

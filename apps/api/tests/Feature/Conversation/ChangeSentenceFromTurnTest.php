@@ -130,7 +130,7 @@ it('model dostane, před kolika dny řemeslník rozhovor viděl: včera 1, dří
         ->and(ChangeSentences::data($earlier))->toMatchArray(['seen_days_ago' => 4, 'seen_weekday' => 'pondělí', 'today_weekday' => 'pátek']);
 });
 
-it('počty čekajících podle druhu spočítá kód, i nad rámec seznamu, který model dostane', function () {
+it('počty čekajících podle druhu spočítá kód, i nad rámec seznamu, který model dostane; oznámení nečeká (#1822)', function () {
     $company = Companies::find($this->company);
     Conversations::assistantText($company, $this->userId);
     foreach (range(1, ChangesSinceSeen::LISTED_WAITING + 1) as $i) {
@@ -142,8 +142,8 @@ it('počty čekajících podle druhu spočítá kód, i nad rámec seznamu, kter
     ChangeSentences::prepare($this->company, $this->userId);
 
     $data = ChangeSentences::data(ChangeSentences::prompts($this->model)[0]);
-    expect($data['waiting_by_type'])->toBe(['notice' => 1, 'question' => ChangesSinceSeen::LISTED_WAITING + 1])
-        ->and($data['waiting_total'])->toBe(ChangesSinceSeen::LISTED_WAITING + 2)
+    expect($data['waiting_by_type'])->toBe(['question' => ChangesSinceSeen::LISTED_WAITING + 1])
+        ->and($data['waiting_total'])->toBe(ChangesSinceSeen::LISTED_WAITING + 1)
         ->and($data['waiting'])->toHaveCount(ChangesSinceSeen::LISTED_WAITING);
 });
 

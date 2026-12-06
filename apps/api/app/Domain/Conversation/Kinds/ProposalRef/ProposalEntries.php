@@ -8,6 +8,7 @@ use App\Domain\Conversation\Actions\AppendEntry;
 use App\Domain\Conversation\Conversation;
 use App\Domain\Conversation\EntryIds;
 use App\Domain\Conversation\Kinds\ProposalOutcome\ProposalOutcomeKind;
+use App\Domain\Conversation\Kinds\SystemInput;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
 use App\Domain\Events\Consumer;
@@ -17,7 +18,6 @@ use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
 
@@ -33,8 +33,8 @@ use App\Domain\Proposals\Types\SpokenAnswerType;
  *
  * Karta z tahu nad místností v žádném rozhovoru nevznikla. Po vyřízení dostane místo v rozhovoru toho,
  * kdo ji vyřídil (#802, zakladatel 9. 11. 2026: „Zapsat, bez nového tahu (Recommended)“): Bára o ní
- * v dalším tahu ví a po úspěšném odeslání sama nic nepíše. Když schválená karta neprojde (#823),
- * rozhodnutí s důvodem spustí tah stejně jako u karty z rozhovoru.
+ * v dalším tahu ví a po úspěšném odeslání sama nic nepíše. Když schválená karta neprojde (#823), spustí
+ * tah sám výsledek od systému s fakty (ADR 0049, #1820), ne věta zapsaná za řemeslníka.
  * Když kartu z jeho rozhovoru vyřídí kolega, Bára mu to řekne jednou větou od modulu druhu návrhu (#777).
  * Návrhy bez tahu nebo s tahem, který se rozhovoru netýká, přejde. Kde má karta místo a kdy vyřízení spustí
  * tah, říká {@see CardConversation} (sdílí ho podnět z vyřízení).
@@ -112,17 +112,17 @@ final readonly class ProposalEntries implements Consumer
         }
     }
 
-    /** Karta, kterou nevyřídil člověk (stáhla ji Bára, zavřela se sama), záznam nemá. */
+    /**
+     * Karta, kterou nevyřídil člověk (stáhla ji Bára, zavřela se sama), záznam nemá. Neprovedená karta zapíše jeden
+     * výsledek od systému, který tah spustí (#823, #1820): věta za řemeslníka se nepíše (ADR 0049, zásada 5).
+     */
     private function outcome(StoredEvent $event, Proposal $proposal): void
     {
         $decider = $this->cards->outcomeRecipient($proposal);
 
         if ($decider !== null) {
-            $this->append($proposal, Actor::system($event->companyId), new AppendEntry(EntryIds::derived("proposal_outcome:{$proposal->id}"), $decider, ProposalOutcomeKind::NAME, [], proposalId: $proposal->id));
-
-            if ($proposal->outcome === SettlementOutcome::Failed) {
-                $this->answer($event, $proposal, $decider);
-            }
+            $body = $this->cards->startsTurn($proposal) ? [SystemInput::STARTS_TURN => true] : [];
+            $this->append($proposal, Actor::system($event->companyId), new AppendEntry(EntryIds::derived("proposal_outcome:{$proposal->id}"), $decider, ProposalOutcomeKind::NAME, $body, proposalId: $proposal->id));
         }
     }
 

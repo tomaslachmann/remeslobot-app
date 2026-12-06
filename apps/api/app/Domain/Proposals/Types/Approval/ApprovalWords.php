@@ -2,14 +2,13 @@
 
 namespace App\Domain\Proposals\Types\Approval;
 
-use App\Domain\Actions\Actions;
-use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\DecisionWords;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\DescribesDecision;
 use App\Domain\Proposals\Commands\ReportsOutcome;
+use App\Domain\Proposals\Execution\CardEffects;
 use App\Domain\Proposals\Execution\FailedSteps;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
@@ -27,7 +26,7 @@ use Carbon\CarbonImmutable;
  */
 final readonly class ApprovalWords
 {
-    public function __construct(private DeferredCommands $commands, private Steps $steps, private WithdrawnBy $withdrawnBy, private Actions $actions) {}
+    public function __construct(private DeferredCommands $commands, private Steps $steps, private WithdrawnBy $withdrawnBy, private CardEffects $effects) {}
 
     /** Text karty, jak ho řemeslník viděl; karta bez textu znění nemá. */
     public function spokenQuestion(Proposal $proposal): ?string
@@ -67,22 +66,9 @@ final readonly class ApprovalWords
         if ($waits !== null) {
             return 'Schváleno na ráno: zpráva zákazníkovi čeká a odejde '.SpokenTime::on($waits, Company::query()->findOrFail($proposal->company_id)->timezone).'.';
         }
-        $note = $command instanceof ReportsOutcome ? $this->outcomeNote($proposal, $command) : null;
+        $note = $command instanceof ReportsOutcome ? $this->effects->report($proposal, $command) : null;
 
         return $note === null ? 'Schváleno, je to hotové.' : "Schváleno, je to hotové. {$note}";
-    }
-
-    /**
-     * Fakt z výsledku provedení ({@see ReportsOutcome}, #1113): výsledek je v záznamu příkazu, na který odkazuje krok
-     * „udělal“ k návrhu. Ten exekutor zapíše jen u úspěšného provedení (`Settlement::stepKind`), neprovedený příkaz
-     * má krok „zahodil“ a nic nedodá; stejně tak příkaz bez záznamu.
-     */
-    private function outcomeNote(Proposal $proposal, ReportsOutcome $command): ?string
-    {
-        $invocationId = $this->steps->log()->whereKey($this->steps->ofProposal($proposal->id))->value('action_invocation_id');
-        $result = is_string($invocationId) ? $this->actions->outcomeOf(Actor::system($proposal->company_id), $invocationId) : null;
-
-        return $result === null ? null : $command->outcomeNote($result);
     }
 
     /**

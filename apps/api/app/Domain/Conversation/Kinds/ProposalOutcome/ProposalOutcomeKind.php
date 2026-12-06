@@ -3,19 +3,24 @@
 namespace App\Domain\Conversation\Kinds\ProposalOutcome;
 
 use App\Domain\Actions\PayloadFields;
+use App\Domain\Actions\Rejection;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryContent;
 use App\Domain\Conversation\Kinds\EntryView;
 use App\Domain\Conversation\Kinds\NotAThing;
+use App\Domain\Conversation\Kinds\SystemInput;
+use App\Domain\Proposals\CardConversation;
 
 /**
- * Karta z tahu nad místností, kterou řemeslník vyřídil (#802): odkaz `proposal_id`, prázdný obsah. Jak
- * dopadla a co odešlo, se čte z návrhu, takže text zákazníka se do rozhovoru nekopíruje. Píše ho systém
- * a sám tah nespouští: Bára o kartě ví v dalším tahu. Aplikace ho neukazuje a není to místo karty:
- * vyřízená karta zůstane, kde byla, proto aplikace odkaz na návrh nedostane.
+ * Výsledek vyřízené karty jako záznam od systému (#802, ADR 0049 zásada 4, #1820): odkaz `proposal_id`. Jak
+ * dopadla, kdo a jakou cestou odpověděl, který příkaz proběhl a co změnil, se čte z návrhu a z deníku při čtení,
+ * takže text zákazníka se do rozhovoru nekopíruje. Obsah nese jen {@see SystemInput::STARTS_TURN}, když výsledek
+ * spustí tah (o tom rozhoduje {@see CardConversation::startsTurn()}); jinak je prázdný a Bára
+ * o kartě ví v dalším tahu. Slova řemeslníka to nejsou. Aplikace ho neukazuje a není to místo karty: vyřízená
+ * karta zůstane, kde byla, proto aplikace odkaz na návrh nedostane.
  */
-final readonly class ProposalOutcomeKind implements NotAThing
+final readonly class ProposalOutcomeKind implements NotAThing, SystemInput
 {
     public const string NAME = 'proposal_outcome';
 
@@ -32,7 +37,10 @@ final readonly class ProposalOutcomeKind implements NotAThing
     public function validate(EntryContent $content): void
     {
         $content->assertRefs(['proposal']);
-        PayloadFields::only($content->body, [], [], EntryContent::INVALID);
+        PayloadFields::only($content->body, [], [self::STARTS_TURN], EntryContent::INVALID);
+        if (array_key_exists(self::STARTS_TURN, $content->body) && ! PayloadFields::flag($content->body, self::STARTS_TURN, EntryContent::INVALID)) {
+            throw new Rejection(EntryContent::INVALID, 'Výsledek karty, který tah nespouští, pole '.self::STARTS_TURN.' nemá.');
+        }
     }
 
     public function view(ConversationEntry $entry): EntryView

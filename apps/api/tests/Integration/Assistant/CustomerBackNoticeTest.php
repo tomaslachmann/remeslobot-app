@@ -8,6 +8,7 @@ use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -43,7 +44,7 @@ function waitingQuestionIn(Company $company, string $room): string
 function listedCustomerBackNotice(Company $company): OpenProposal
 {
     /** @var list<OpenProposal> $open */
-    $open = CompanyContext::run($company->id, fn () => app(DomainProposals::class)->waiting(withInformation: true));
+    $open = CompanyContext::run($company->id, fn () => app(DomainProposals::class)->waiting(listing: Listing::Everything));
 
     return collect($open)->firstOrFail(fn (OpenProposal $listed) => $listed->proposal->type === NoticeType::NAME);
 }

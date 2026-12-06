@@ -7851,7 +7851,7 @@
                         "enum": [
                             true
                         ],
-                        "description": "Ozn\u00e1men\u00ed, kter\u00e9 jen informuje (CONTEXT: N\u00e1vrh, #1822): na nic ne\u010dek\u00e1, nem\u00e1 odpov\u011b\u010f \u201eDob\u0159e.\u201c a nepo\u010d\u00edt\u00e1 se mezi \u010dekaj\u00edc\u00ed v\u011bci; aplikace ho uk\u00e1\u017ee jako zpr\u00e1vu B\u00e1ry bez tla\u010d\u00edtka a nepo\u010d\u00edt\u00e1 do \u201e\u010dek\u00e1 na tebe\u201c. Chyb\u00ed u n\u00e1vrhu, na kter\u00e9m n\u011bco vis\u00ed (ot\u00e1zka, schv\u00e1len\u00ed, karta popt\u00e1vky)."
+                        "description": "Ozn\u00e1men\u00ed, kter\u00e9 jen informuje (CONTEXT: N\u00e1vrh, #1822): na nic ne\u010dek\u00e1, nem\u00e1 odpov\u011b\u010f \u201eDob\u0159e.\u201c a nepo\u010d\u00edt\u00e1 se mezi \u010dekaj\u00edc\u00ed v\u011bci; aplikace ho uk\u00e1\u017ee jako zpr\u00e1vu B\u00e1ry bez tla\u010d\u00edtka a nepo\u010d\u00edt\u00e1 do \u201e\u010dek\u00e1 na tebe\u201c. Plat\u00ed pro ka\u017ed\u00e9 ozn\u00e1men\u00ed, i pro kartu popt\u00e1vky a ozn\u00e1men\u00ed o domluven\u00e9m term\u00ednu. Chyb\u00ed u n\u00e1vrhu, na kter\u00e9m n\u011bco vis\u00ed (ot\u00e1zka, schv\u00e1len\u00ed)."
                     },
                     "supersedes_id": {
                         "type": "string",

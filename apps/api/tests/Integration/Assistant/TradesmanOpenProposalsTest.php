@@ -109,7 +109,7 @@ it('čekající odpověď zákazníkovi nese v kontextu zprávu, na kterou odpov
         ->toBe(['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Stihli byste to ještě tenhle týden?', 'quarantine' => QuarantineReplies::fixedFlags()]);
 });
 
-it('oznámení o návratu zákazníka mezi čekajícími kartami v kontextu není: nic nečeká (#1822), čeká jen otázka', function () {
+it('oznámení o návratu zákazníka nečeká (#1822), ale Bára o něm ví z `recent_notices` i se zprávou, kterou se zákazník ozval (#856)', function () {
     $scene = Appointments::scene();
     People::create($scene->company, 'Jana Horáková', '+420602111222');
     $input = Rooms::sms($scene->company, '+420602111222', 'Prosím Vás, ozve se mi někdo?');
@@ -118,7 +118,15 @@ it('oznámení o návratu zákazníka mezi čekajícími kartami v kontextu nen�
 
     $question = openProposalsQuestion($scene, (string) $input->roomId, 'Kdy můžeš k Horákovým?');
 
-    expect(array_column(openProposalsAsk($scene)['open_proposals'], 'id'))->toBe([$question]);
+    $context = openProposalsAsk($scene);
+    $notices = collect($context['recent_notices']);
+
+    expect(array_column($context['open_proposals'], 'id'))->toBe([$question])
+        ->and($notices->firstWhere('payload.text', TurnQuestion::CUSTOMER_BACK))->toMatchArray([
+            'type' => 'notice',
+            'customer_message' => ['source' => 'sms', 'customer' => 'Jana Horáková', 'text' => 'Prosím Vás, ozve se mi někdo?', 'quarantine' => QuarantineReplies::fixedFlags()],
+        ])
+        ->and($notices->firstWhere('payload.text', 'Provedeno bez ptaní.'))->not->toHaveKey('customer_message');
 });
 
 it('izolace firem: návrh cizí firmy v kontextu není, vlastní ano', function () {

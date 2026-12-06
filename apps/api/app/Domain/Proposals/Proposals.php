@@ -191,14 +191,14 @@ final readonly class Proposals
      *
      * TODO(#596): po zavedení rolí omezit výpis návrhů včetně `appointments`, zprávy zákazníka, `customer` a `room_id`; člen vidí jen své zakázky.
      *
-     * S `$withInformation` i oznámení, která jen informují ({@see Types\InformsOnly}): výpis v aplikaci je ukáže jako zprávu
-     * bez tlačítka, kontext tahu, počty a push je nemají (#1822).
+     * `$listing` říká, zda i oznámení, která jen informují ({@see Types\InformsOnly}, #1822): výchozí `Waiting` je nebere
+     * (kontext tahu, počty), `Everything` je bere (výpis v aplikaci jako zprávu bez tlačítka, push, soudce evalů).
      *
      * @return list<OpenProposal>
      */
-    public function waiting(?int $latest = null, ?string $kind = null, bool $withInformation = false): array
+    public function waiting(?int $latest = null, ?string $kind = null, Listing $listing = Listing::Waiting): array
     {
-        $listed = $withInformation ? $this->pending() : $this->open();
+        $listed = $listing->query($this->visible);
         $proposals = $latest === null
             ? array_values($listed->orderBy('created_at')->orderBy('id')->get()->all())
             : array_reverse(array_values($listed->orderByDesc('created_at')->orderByDesc('id')->limit($latest)->get()->all()));

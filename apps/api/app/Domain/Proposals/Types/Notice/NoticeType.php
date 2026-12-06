@@ -27,8 +27,8 @@ use Illuminate\Database\Eloquent\Builder;
  * nadpis pro telefon, fakta ze záznamů a zápis poptávky k ní výpis pro aplikaci skládá při každém čtení
  * ({@see self::enquiryJob()}), takže se karta doplňuje na místě. Zakládá ji konec tahu zákazníka.
  *
- * Oznámení nečeká na rozhodnutí (#1822, zakladatel 6. 12. 2026: „Ne, stačí zobrazit“): {@see InformsOnly}. Výjimkou je
- * karta poptávky (`job_id`): ta je věc, na kterou řemeslník reaguje, a čeká dál.
+ * Oznámení nečeká na rozhodnutí (#1822, zakladatel 6. 12. 2026: „Ne, stačí zobrazit“): {@see InformsOnly}. Platí pro každé,
+ * i pro kartu poptávky (`job_id`, doplňuje se na místě dál) a oznámení o domluveném termínu; čekají jen otázky a schválení.
  */
 final readonly class NoticeType implements CarriesEnquiryType, InformsOnly
 {
@@ -70,12 +70,12 @@ final readonly class NoticeType implements CarriesEnquiryType, InformsOnly
 
     public function informing(Builder $query): void
     {
-        $query->where('type', self::NAME)->whereNull('payload->'.self::JOB);
+        $query->where('type', self::NAME);
     }
 
     public function informs(Proposal $proposal): bool
     {
-        return $this->enquiryJob($proposal) === null;
+        return true;
     }
 
     public function payloadSchema(string $object): string

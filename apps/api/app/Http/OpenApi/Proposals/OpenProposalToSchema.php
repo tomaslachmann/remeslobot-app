@@ -111,7 +111,7 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
             'informs_only' => [
                 'type' => 'boolean',
                 'enum' => [true],
-                'description' => 'Oznámení, které jen informuje (CONTEXT: Návrh, #1822): na nic nečeká, nemá odpověď „Dobře.“ a nepočítá se mezi čekající věci; aplikace ho ukáže jako zprávu Báry bez tlačítka a nepočítá do „čeká na tebe“. Chybí u návrhu, na kterém něco visí (otázka, schválení, karta poptávky).',
+                'description' => 'Oznámení, které jen informuje (CONTEXT: Návrh, #1822): na nic nečeká, nemá odpověď „Dobře.“ a nepočítá se mezi čekající věci; aplikace ho ukáže jako zprávu Báry bez tlačítka a nepočítá do „čeká na tebe“. Platí pro každé oznámení, i pro kartu poptávky a oznámení o domluveném termínu. Chybí u návrhu, na kterém něco visí (otázka, schválení).',
             ],
             'supersedes_id' => [
                 ...PayloadSchema::ID,

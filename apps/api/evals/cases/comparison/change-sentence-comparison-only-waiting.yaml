@@ -1,7 +1,7 @@
-# Věta o změnách (#461): Od Minule jen tři čekající věci, jiné změny nejsou.
+# Věta o změnách (#461, #1822): Od Minule dvě oznámení a jedna otázka; čeká jen otázka (oznámení nečeká), jiné změny nejsou.
 id: change-sentence-comparison-only-waiting
 kind: change_sentence
-description: 'Od Minule jen tři čekající věci, jiné změny nejsou.'
+description: 'Od Minule dvě oznámení a jedna otázka; čeká jen otázka, jiné změny nejsou.'
 company: Hájek podlahy
 compare: true
 names: [Novák, Horák]

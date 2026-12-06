@@ -3,6 +3,7 @@
 namespace App\Domain\Push;
 
 use App\Domain\Company\Membership;
+use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Push\Consumers\NotifyTradesman;
 use App\Support\Tenancy\CompanyContext;
@@ -27,7 +28,7 @@ final class SendPush implements ShouldQueue
 
     public function handle(Proposals $proposals, PushDigest $digest, PushDevices $devices): void
     {
-        // Oznámení na zamčené obrazovce zůstává: `withInformation` bere i oznámení, která jen informují (#1822).
+        // Oznámení na zamčené obrazovce zůstává: `Listing::Everything` bere i oznámení, která jen informují (#1822).
         // Okno se zavírá hned: návrh, který vznikne teď, otevře další a nepřijde nazmar. Začátek okna mohl
         // posunout návrh se starším vznikem, zpracovaný později.
         $opened = NotifyTradesman::opened($this->companyId)[1] ?? null;
@@ -37,7 +38,7 @@ final class SendPush implements ShouldQueue
         foreach (CompanyContext::run($this->companyId, fn () => Membership::activeUserIds()) as $userId) {
             // Chyba u jednoho člena nezastaví ostatní a opakování jobu nepošle znovu těm, kterým už odešlo.
             try {
-                $message = CompanyContext::run($this->companyId, fn () => UserContext::run($userId, fn () => $digest->build($proposals->waiting(withInformation: true), $since, $this->companyId)));
+                $message = CompanyContext::run($this->companyId, fn () => UserContext::run($userId, fn () => $digest->build($proposals->waiting(listing: Listing::Everything), $since, $this->companyId)));
                 if ($message !== null) {
                     $devices->send($userId, $message);
                 }

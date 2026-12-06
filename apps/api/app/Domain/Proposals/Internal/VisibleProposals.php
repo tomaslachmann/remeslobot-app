@@ -46,6 +46,23 @@ final readonly class VisibleProposals
     }
 
     /**
+     * Jen oznámení, která jen informují a ještě čekají, až je aplikace ukáže: Bára o nich ví, ale nečekají na nic.
+     *
+     * @return Builder<Proposal>
+     */
+    public function informing(): Builder
+    {
+        $types = $this->types->informing();
+
+        return $this->pending()->where(function (Builder $any) use ($types): void {
+            $any->whereRaw('false');
+            foreach ($types as $type) {
+                $any->orWhere(fn (Builder $informing) => $type->informing($informing));
+            }
+        });
+    }
+
+    /**
      * Jako {@see pending()} bez oznámení, která jen informují: na nich nic nevisí, takže nejsou čekající věc (#1822,
      * zakladatel 6. 12. 2026: „Ne, stačí zobrazit“). Platí i pro staré oznámení, které ještě stojí ve stavu čekající.
      *

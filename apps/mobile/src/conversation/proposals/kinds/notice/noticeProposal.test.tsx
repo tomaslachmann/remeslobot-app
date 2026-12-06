@@ -88,3 +88,10 @@ it('jiné oznámení bez zprávy zůstane jen tichou větou', async () => {
   expect(textsOf(card)).toContain('Dobře.');
   expect(textsOf(card).some((text) => text.includes(' · '))).toBe(false);
 });
+
+it('oznámení, které jen informuje (`informs_only`), je věta bez odpovědi „Dobře.“', async () => {
+  const card = await show({ ...notice('Domluvila jsem termín.'), informs_only: true });
+
+  expect(textsOf(card)).toContain('Domluvila jsem termín.');
+  expect(textsOf(card)).not.toContain('Dobře.');
+});

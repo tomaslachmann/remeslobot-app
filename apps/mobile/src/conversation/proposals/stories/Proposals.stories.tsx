@@ -176,8 +176,11 @@ export const Design: Story = {
       <StorySection title="Schválení s podpisem · zatím vypnuté" layout="column">
         <Shown proposal={signedApproval} />
       </StorySection>
-      <StorySection title="Oznámení · tichá varianta" layout="column">
+      <StorySection title="Oznámení · tichá varianta (karta poptávky: čeká s „Dobře.“)" layout="column">
         <Shown proposal={notice} />
+      </StorySection>
+      <StorySection title="Oznámení, které jen informuje · bez tlačítka, nečeká (#1825)" layout="column">
+        <Shown proposal={{ ...notice, informs_only: true }} />
       </StorySection>
     </StoryPage>
   ),

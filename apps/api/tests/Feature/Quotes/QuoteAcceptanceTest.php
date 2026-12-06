@@ -34,6 +34,9 @@ use Tests\Support\Rules;
  * parťák ani řemeslník ne (rozhodnutí orchestrátora 22. 11. 2026).
  */
 
+// Nabídka z `Quotes::content()` platí do 5. 12. 2026: bez pevného dne by přijetí po tomto datu končilo „Platnost nabídky uplynula“.
+beforeEach(fn () => $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00', 'Europe/Prague')));
+
 /** Odeslaná nabídka u nové zakázky; vrací firmu, nabídku, zakázku a jejího zákazníka. */
 function acceptanceScene(): array
 {

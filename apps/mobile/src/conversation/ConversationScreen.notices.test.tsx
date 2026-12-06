@@ -15,7 +15,7 @@ afterEach(unmountAll);
 
 /*
  * Oznámení, které jen informuje (`informs_only`, #1825, ADR 0049 zásada 8): zpráva bez tlačítka, nepočítá se mezi
- * čekající a po zobrazení se tiše vezme na vědomí. Karta poptávky (oznámení bez `informs_only`) čeká dál.
+ * čekající a po zobrazení se tiše vezme na vědomí; platí pro každé oznámení, i pro kartu poptávky a oznámení o domluveném termínu.
  */
 
 const base = { status: 'pending', free_text_field: null, requires_signature: false, created_at: '2026-11-06T09:00:00Z', room_id: null, turn_id: null, appointments: [] };
@@ -66,14 +66,6 @@ it('oznámení se vezme na vědomí jednou, i když se rozhovor překreslí', as
   await settle();
 
   expect(requests(server, 'POST', ANSWER('p-n1'))).toHaveLength(1);
-});
-
-it('karta poptávky (oznámení bez `informs_only`) čeká dál: má „Dobře.“ a nic se tiše neodesílá', async () => {
-  const { screen, server } = await conversation([notice('p-enquiry')]);
-  await settle();
-
-  expect(buttonNamed(screen, 'Dobře.')).toBeDefined();
-  expect(requests(server, 'POST', ANSWER('p-enquiry'))).toEqual([]);
 });
 
 it('otázka vedle oznámení se neodesílá a čeká', async () => {

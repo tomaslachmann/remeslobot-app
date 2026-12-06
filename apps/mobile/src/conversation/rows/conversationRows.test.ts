@@ -312,10 +312,10 @@ it('tah známý jen ze streamu (rozepsaná věta zmizela po obnovení spojení):
   expect(order(stored)).toEqual([1, 2, 'p:a']);
 });
 
-it('čekající karty nezahrnou oznámení, které jen informuje; otázka a karta poptávky ano (#1825)', () => {
+it('čekající karty nezahrnou oznámení, které jen informuje; otázka ano (#1825)', () => {
   const idle = () => ({ busy: null, failure: null, outcome: null });
-  const proposals = [proposalAt('question', '2026-11-06T08:00:00Z'), { ...proposalAt('notice', '2026-11-06T08:10:00Z'), informs_only: true as const }, proposalAt('enquiry', '2026-11-06T08:20:00Z')];
+  const proposals = [proposalAt('question', '2026-11-06T08:00:00Z'), { ...proposalAt('notice', '2026-11-06T08:10:00Z'), informs_only: true as const }];
   const rows = conversationRows([page([said(1, 'tradesman', '09:00:00')], noChanges)], null, 1, proposals);
 
-  expect(waitingCards(rows, idle).map(({ proposal }) => proposal.id)).toEqual(['question', 'enquiry']);
+  expect(waitingCards(rows, idle).map(({ proposal }) => proposal.id)).toEqual(['question']);
 });

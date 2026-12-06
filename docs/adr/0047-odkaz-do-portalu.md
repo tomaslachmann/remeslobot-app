@@ -25,6 +25,26 @@ Odchylky od návrhu 0021 přijal zakladatel 22. 11. 2026 (komentář v #34): tok
 - **Únik odkazu.** Stránky portálu posílají `Referrer-Policy: no-referrer` a `Cache-Control: private, no-store`, nejsou k indexování a nenačítají nic z cizích domén. Aplikace token ani URL s ním nezapisuje do logu. Přístupový log webového serveru nesmí cestu `/p/…` zapisovat celou (nastavení serveru, #119).
 - **Sloučení lidí.** Odkazy sloučeného člověka přejdou na výsledného (krok sloučení `portal_links`).
 
+## Dodatek: odkaz ve zprávě zákazníkovi (#277, #1530; čeká na schválení zakladatele)
+
+Zpráva zákazníkovi s odkazem (vystavená faktura #277, nabídka #1530) by s náhodným tokenem nesla celou adresu v textu, a ten se ukládá a čte všude: `room_messages.body`, vstup `QueueMessage` v záznamu příkazu, kontext modelu a `model_calls`, API mobilu. Proto má odkaz ve zprávě odvozený token a uložený text ho nenese.
+
+- **Zpráva nese odkaz, ne adresu.** Šablona s odkazem (`MessageTemplate::link()`) píše do textu jen zástupné místo „[odkaz do portálu]“. Zpráva nese druh a záznam odkazu (`room_messages.link_kind`, `link_ref` = ID v `portal_links`). Řemeslník, model, deník, záznam příkazu, události i mobil vidí jen zástupné místo.
+- **Adresu složí jen odeslání.** Registr `MessageLinks` nahradí zástupné místo adresou na dvou místech: pro kanál (`Addressee`, SMS a e-mail) a pro výlohu zákazníka relace (`StorefrontReplies`). Rozvinutý text se nikam neukládá. Rozvíjí se jen podle odkazu v řádku zprávy, nikdy hledáním v textu, takže zástupné místo, které napíše model nebo zákazník, se nerozvine. Odkaz nese jen šablona z kódu (`MessageTemplates::renderLinked()`).
+- **Token** = HMAC-SHA256 ID odkazu (`remeslobot:portal-link:v1:<id>`) klíčem odkazů, base64url, 32 bajtů (`DerivedLinkTokens`). Klíč je `PORTAL_LINK_KEY`. Ve výrobě je povinný a aplikace bez něj nenastartuje. Při vývoji se bez něj odvodí z `APP_KEY` (a jeho předchozích klíčů) přes HKDF s pevným kontextem (`remeslobot:portal-link-key:v1`), takže jiné použití `APP_KEY` token nesloží; to je jen záložní cesta pro vývoj. Server dál drží jen SHA-256 tokenu a ověřuje podle něj (`find_company_id_by_portal_token`, porovnání otisku v konstantním čase), takže odvolání a platnost jednotlivého odkazu platí beze změny. ID odkazu je z firmy a klíče idempotence (UUID v5), takže opakování i souběh vydání vrátí týž odkaz, i po odmítnutí (`PortalLinks::issueLinked()`).
+- **Složení adresy ověří odkaz.** Modul odkazu (`PortalLinks::messageUrl()`) zkusí token aktuálním klíčem a pak předchozími (`PORTAL_LINK_PREVIOUS_KEYS`) a vezme jen ten, jehož otisk server drží. Odkaz musí platit (neodvolaný, neprošlý, příjemce patří k zakázce), patřit firmě zprávy a jeho příjemce musí být zákazník místnosti zprávy. Když to nevyjde, zákazník mrtvý ani cizí odkaz nedostane: odeslání skončí `failed` s důvodem `link_unavailable` (ne `unknown`, takže ani „Poslat znovu?“), výloha tu jednu zprávu vynechá a obojí se nahlásí do logu chyb.
+- **Opakované odeslání a stav `unknown`.** Nový pokus (`ResendMessage`) složí adresu znovu z téhož odkazu, se stejnou kontrolou. Dohledání stavu u poskytovatele nic nevydává.
+- **Výměna klíče.** Doručené odkazy platí dál: zákazník má adresu a server ověřuje uložený otisk. Adresu ale skládá i odeslání zprávy zařazené před výměnou (čeká na okno, „Ráno v …“, „Poslat i tak“), znovu odeslaná zpráva a výloha při každém čtení. Ty ji složí, jen dokud je starý klíč v `PORTAL_LINK_PREVIOUS_KEYS`. Bez něj takové zprávy neodejdou (`link_unavailable`) a výloha je vynechá. Při vývoji bez vlastního klíče totéž udělá rotace `APP_KEY` bez `APP_PREVIOUS_KEYS`.
+- **Kde adresa dál je.** Mimo naše uložená data adresa s tokenem je, a tam ji tento dodatek nechrání:
+  - text SMS u poskytovatele a jeho retence; e-mail u poskytovatele a v poště zákazníka;
+  - prohlížeč zákazníka (historie, záložky);
+  - odpověď zákazníka, která odkaz ocituje nebo přepošle: ta se uloží do `room_messages.body` jako každá příchozí zpráva a dostane se do kontextu modelu;
+  - přístupový log webového serveru (cesta `/p/…`, viz výše, #119);
+  - při vývoji `FakeSmsSender`, který text SMS zapisuje do lokálního logu.
+- **Únik klíče.** Kdo má klíč odkazů a ID odkazu, složí jeho token. ID odkazu není tajné: je v událostech, záznamu příkazu a ve zprávě. Únik databáze spolu s klíčem (nebo s `APP_KEY` bez vlastního `PORTAL_LINK_KEY`) tedy prozradí všechny odkazy vydané pro zprávy. U náhodných odkazů z `PortalLinks::issue()` stačil k ničemu otisk a únik databáze nic neprozradil; to platí pro ně dál.
+- **Hromadné zneplatnění.** Výměna klíče odkazy nezneplatní (viz Výměna klíče). Při úniku je potřeba všechny takové odkazy odvolat (`RevokePortalLink`, `portal_links.revoked_at`) a klíč vyměnit bez převzetí starého do předchozích. Nástroj na hromadné odvolání zatím není: patří k provozu serveru (`TODO(#119)`).
+- **Existující náhodné odkazy** (`PortalLinks::issue()`) platí dál beze změny.
+
 ## Zvažované možnosti
 
 - Podepsané URL Laravelu (`temporarySignedRoute`): zamítnuto, nejdou zneplatnit jednotlivě a mají pevnou expiraci.

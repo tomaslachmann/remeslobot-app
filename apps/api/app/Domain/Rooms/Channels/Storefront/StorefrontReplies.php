@@ -7,6 +7,8 @@ use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Rooms\Channels\Storefront\Authors\StorefrontAuthors;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
+use App\Domain\Rooms\Outbound\Links\MessageLinks;
+use App\Domain\Rooms\Outbound\Links\UnavailableLink;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
@@ -19,7 +21,7 @@ final readonly class StorefrontReplies
     /** Tolik zpráv se pošle najednou; gateway při plné stránce čte hned dál (`PAGE_SIZE` tam). */
     private const int PAGE_SIZE = 50;
 
-    public function __construct(private StorefrontMessages $messages, private EventLog $log, private StorefrontAuthors $authors) {}
+    public function __construct(private StorefrontMessages $messages, private EventLog $log, private StorefrontAuthors $authors, private MessageLinks $links) {}
 
     /**
      * Jen potvrzeně odeslané zprávy navázané na vstup téže relace výlohy. Přesměrování místnosti
@@ -60,18 +62,29 @@ final readonly class StorefrontReplies
             return array_keys($replies);
         }, ['status' => OutboundStatus::Sent->value], $after, self::PAGE_SIZE);
 
-        return array_map(function (array $event) use ($replies): array {
+        $messages = [];
+        foreach ($sent as $event) {
             $message = $replies[$event['aggregate_id']];
-            $author = $this->authors->of($message->author_kind);
+            try {
+                // Zákazník relace dostane adresu odkazu; uložený text nese zástupné místo (#277).
+                $text = $this->links->expand($message);
+            } catch (UnavailableLink $e) {
+                // Mrtvý nebo cizí odkaz výloha neukáže: vynechá jen tuhle zprávu (#277).
+                report($e);
 
-            return [
+                continue;
+            }
+            $author = $this->authors->of($message->author_kind);
+            $messages[] = [
                 'id' => $event['aggregate_id'],
-                'text' => $message->body,
+                'text' => $text,
                 'cursor' => $event['position'],
                 // Odchozí zprávu výlohy píše jen parťák, nebo řemeslník sám: to jsou moduly registru.
                 'author' => ['kind' => $author->name(), 'name' => $author->displayName($message)],
             ];
-        }, $sent);
+        }
+
+        return $messages;
     }
 
     /**

@@ -20,6 +20,7 @@ use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Domain\Rooms\Outbound\Events\MessageQueued;
 use App\Domain\Rooms\Outbound\Limits\OutboundLimits;
+use App\Domain\Rooms\Outbound\Links\MessageLinks;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\QuietHours;
@@ -76,6 +77,9 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         public ?array $claims = null,
         /** Oblast vlastního textu, kterou označila Bára (#260); u šablony platí její téma. */
         public ?string $topic = null,
+        /** Druh odkazu šablony a jeho záznam (#277); adresu text nenese, složí ji až odeslání ({@see MessageLinks}). */
+        public ?string $linkKind = null,
+        public ?string $linkRef = null,
     ) {}
 
     public function customerId(): ?string
@@ -155,6 +159,8 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
             'author_user_id' => $this->authorUserId,
             'claims' => $this->claims,
             'topic' => $topic,
+            'link_kind' => $this->linkKind,
+            'link_ref' => $this->linkRef,
         ]);
         $context->record(MessageQueued::class, $message->id, ['room_id' => $room->id, 'channel' => $message->channel, 'initiated_by' => $this->initiatedBy->value]);
 

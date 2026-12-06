@@ -24,6 +24,7 @@ use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\ToolMemory\RemembersToolResults;
 use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
 use App\Domain\Assistant\ToolMemory\ToolMemoryReach;
+use App\Domain\Assistant\Tools\AnswerCard\CardAnswerWords;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -74,6 +75,7 @@ final readonly class TradesmanMode implements RemembersToolResults
         private TurnThinking $thinking,
         private TotalsCheck $totals,
         private TurnJournal $journal,
+        private CardAnswerWords $cardAnswers,
     ) {}
 
     public function name(): string
@@ -255,13 +257,13 @@ final readonly class TradesmanMode implements RemembersToolResults
     }
 
     /**
-     * Odpověď bez textu i bez volání, po které řemeslník z tahu nemá nic, ani blok z nástroje, ani kartu (#1712): ticho,
-     * ne konec. Když blok nebo kartu dostal, stačí mu jako dnes.
+     * Odpověď bez textu i bez volání, po které řemeslník z tahu nemá nic, ani blok z nástroje, ani kartu (#1712): ticho, ne konec.
+     * Když blok nebo kartu dostal, stačí mu jako dnes; ne po odpovědi na kartu větou, o které mu nic dalšího neřekne ({@see CardAnswerWords}).
      */
     private function silent(TurnEnd $end, string $text): bool
     {
-        return $text === '' && $end->reply->toolCalls() === [] && ! $this->delivery->delivered($end->turn, BlockKind::NAME)
-            && $this->journal->steps($end->turn)->proposalActedOn() === null;
+        return $text === '' && $end->reply->toolCalls() === [] && ($this->cardAnswers->needsWords($end->turn)
+            || (! $this->delivery->delivered($end->turn, BlockKind::NAME) && $this->journal->steps($end->turn)->proposalActedOn() === null));
     }
 
     /** Tah, který skončil zálohou (třeba na pojistce kol), nechá přemýšlení u posledního bloku stejně jako {@see finish()}. */

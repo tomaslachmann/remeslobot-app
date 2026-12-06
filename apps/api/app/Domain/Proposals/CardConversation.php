@@ -3,7 +3,9 @@
 namespace App\Domain\Proposals;
 
 use App\Domain\Actions\ActorKind;
+use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
 
@@ -94,6 +96,27 @@ final readonly class CardConversation
             && ! $this->byColleague($proposal, $userId)
             && $type instanceof SpokenAnswerType
             && $type->spokenAnswer($proposal) !== null;
+    }
+
+    /**
+     * Spustí tah v rozhovoru řemeslníka vyřízení karty, na kterou už odpověděl, ale exekutor ji ještě nevyřídil (#1812)?
+     * Totéž pravidlo jako {@see self::startsTurn()} nad kartou s výsledkem, který jí dá rozhodnutí bez příkazu
+     * ({@see ProposalType::settle()}); neprovedený příkaz dá `failed`, ale karta v jeho rozhovoru mluví i tak.
+     * Obsah, který dnešní tvar nepřečte, tah nespustí.
+     */
+    public function answerStartsTurn(Proposal $answered): bool
+    {
+        if ($answered->outcome !== null) {
+            return $this->startsTurn($answered);
+        }
+        $settled = clone $answered;
+        try {
+            $settled->outcome = $this->types->find($answered->type)?->settle($answered)->outcome;
+        } catch (Rejection) {
+            return false;
+        }
+
+        return $settled->outcome !== null && $this->startsTurn($settled);
     }
 
     private function privateSubject(Proposal $proposal): bool

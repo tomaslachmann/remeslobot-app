@@ -55,16 +55,19 @@ final readonly class AnswerCardTool implements TurnTool
     private const string ANSWER_DESCRIPTION = 'Jedna z answer_choices té karty, beze změny. Vynech jen u karty s answer_own_words, když jeho slova odpovídají přímo na její otázku, ale víc než jednou z answer_choices (třeba jiný čas nebo podmínka): na kartu se pak zapíšou jeho slova.';
 
     /**
-     * Po zapsání: jakou odpověď (vybranou, nebo jeho slova). Co z ní plyne (příkaz karty, navazující tah), běží až potom;
-     * výsledek mu řekne navazující tah stejně jako po ťuknutí, takže tenhle tah o kartě mlčí ({@see self::QUIET}).
+     * Po zapsání: jakou odpověď (vybranou, nebo jeho slova). Co z ní plyne (příkaz karty, navazující tah), běží až potom.
+     * Pokračuje {@see self::QUIET}, nebo {@see self::SAY_RECORDED} podle {@see CardAnswerWords::followUpTells()}.
      */
-    public const string ANSWERED = 'Jeho odpověď (%s) je zapsaná na kartě stejně, jako kdyby ťukl, a karta na něj už nečeká. '.self::QUIET;
+    public const string ANSWERED = 'Jeho odpověď (%s) je zapsaná na kartě stejně, jako kdyby ťukl, a karta na něj už nečeká. ';
 
     /**
-     * Jedna zpráva o výsledku, až je znám (živá zkouška #1812, N2): jako po ťuknutí mluví jen navazující tah. Tah, který
-     * kartou jednal, smí skončit bez textu (`TradesmanMode::silent()` ho za ticho nebere).
+     * Karta, jejíž vyřízení spustí tah v jeho rozhovoru: jedna zpráva o výsledku, až je znám (živá zkouška #1812, N2), jako
+     * po ťuknutí mluví jen navazující tah. Tah smí skončit bez textu ({@see CardAnswerWords::needsWords()}).
      */
     public const string QUIET = 'Jak to dopadne, mu řekneš, až to proběhne, stejně jako po ťuknutí. Teď mu o téhle kartě nic neříkej, ani že jsi ji zapsala. Když jeho zpráva řešila jen tuhle kartu, skonči bez textu; na ostatní z jeho zprávy odpověz jako jindy.';
+
+    /** Karta, po jejímž vyřízení mu v rozhovoru nic dalšího nepřijde (review #1812 S1): řekne mu to tenhle tah. */
+    public const string SAY_RECORDED = 'Řekni mu jednou větou, že jsi to na kartu zapsala; jak to dopadlo, netvrď.';
 
     public const string OWN_WORDS = 'jeho slova';
 
@@ -101,6 +104,7 @@ final readonly class AnswerCardTool implements TurnTool
         private ProposalSubjects $subjects,
         private ProposalTypes $types,
         private HisWordsInTurn $words,
+        private CardAnswerWords $followUps,
     ) {}
 
     public function name(): string
@@ -156,7 +160,7 @@ final readonly class AnswerCardTool implements TurnTool
         // Obnova tahu kontroly stavu přeskočí: odpověď pod tímto klíčem už je zapsaná.
         $done = $this->actions->completed($run->actor(), AnswerCardBySentence::class, $run->idempotencyKey);
         if ($done !== null) {
-            return $this->answered($done, $card, $choice);
+            return $this->answered($run, $done, $card, $choice);
         }
         if (! in_array($card->status, ProposalStatus::open(), true)) {
             return ToolOutcome::error(sprintf(self::NOT_WAITING, $this->state($run, $card)));
@@ -164,14 +168,14 @@ final readonly class AnswerCardTool implements TurnTool
         if ($card->turn_id === $run->turn->id) {
             return ToolOutcome::error(self::NOT_SEEN);
         }
-        $message = is_string($said) ? $this->words->messages($run, trim($said)) : null;
+        $message = is_string($said) ? $this->words->messages($run, trim($said), withoutCardAnswers: true) : null;
         if (! is_string($said) || $message === null) {
             return ToolOutcome::error(self::NOT_HIS_WORDS);
         }
 
         $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $choice, trim($said), $message), $run->idempotencyKey);
 
-        return $result->ok() ? $this->answered($result, $card, $choice) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result));
+        return $result->ok() ? $this->answered($run, $result, $card, $choice) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result));
     }
 
     /**
@@ -179,11 +183,12 @@ final readonly class AnswerCardTool implements TurnTool
      *
      * @param  array<string, mixed>|null  $choice
      */
-    private function answered(Result $result, Proposal $card, ?array $choice): ToolOutcome
+    private function answered(ToolRun $run, Result $result, Proposal $card, ?array $choice): ToolOutcome
     {
         $answer = $choice === null ? self::OWN_WORDS : json_encode($choice, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        $next = $this->followUps->followUpTells($run->turn->companyId, $card->id) ? self::QUIET : self::SAY_RECORDED;
 
-        return new ToolOutcome(sprintf(self::ANSWERED, $answer), actionInvocationId: $result->invocationId, proposalId: $card->id);
+        return new ToolOutcome(sprintf(self::ANSWERED, $answer).$next, actionInvocationId: $result->invocationId, proposalId: $card->id);
     }
 
     /** Proč se nic nezapsalo, po pravdě; karta, kterou mezitím vyřídil někdo jiný, řekne svůj stav. */

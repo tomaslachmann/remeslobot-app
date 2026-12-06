@@ -13,8 +13,7 @@ use IntlChar;
 /**
  * Jsou slova od modelu doopravdy řemeslníkova slova z tohoto tahu? Sdílí nástroje, které jeho větu zapíšou jako jeho
  * odpověď na kartu: zavření předání (`close_handoff`, #616) a odpověď na kartu větou (`answer_card`, #1604, #1809).
- * Hlídá jen, že to řekl on, ne že to patří k té kartě: to posuzuje Bára (ADR 0041). Text, který za něj zapsal kód po vyřízení
- * karty („Schváleno…“, popisek volby), jeho slova nejsou: jinak by jedna věta řetězem vyřídila další karty (review #1812 S1).
+ * Hlídá jen, že to řekl on, ne že to patří k té kartě: to posuzuje Bára (ADR 0041).
  */
 final readonly class HisWordsInTurn
 {
@@ -29,8 +28,10 @@ final readonly class HisWordsInTurn
      * Všechny jeho zprávy z tohoto tahu za sebou, ať kontrola vidí i výhradu z další zprávy; `null` = neřekl
      * to. `$said` musí být v některé z nich jako celá slova; mezery a zalomení řádků se neporovnávají doslova. Hlídá to jen, že jsou to jeho
      * slova, ne že patří k téhle věci: to posuzuje Bára (ADR 0041), proto i krátké „ne“ z jiné věty projde.
+     * S `$withoutCardAnswers` nepočítá text, který za něj zapsal kód po vyřízení karty („Schváleno…“, popisek volby):
+     * odpověď na kartu větou by jinak řetězem vyřídila další karty (review #1812 S1). Ostatní nástroje ho berou jako dřív.
      */
-    public function messages(ToolRun $run, string $said): ?string
+    public function messages(ToolRun $run, string $said, bool $withoutCardAnswers = false): ?string
     {
         $words = Str::squish($said);
         if (mb_strlen($words) < self::MIN_LENGTH) {
@@ -39,7 +40,7 @@ final readonly class HisWordsInTurn
         $turn = $run->turn;
         $inputs = CompanyContext::run($turn->companyId, fn () => $this->subjects->get($turn->subjectType)
             ->inputs($turn->subjectId, $this->modes->of($turn->mode)->sources(), $turn->afterInputId, $turn->lastInputId, resume: true));
-        $bodies = array_map(fn (TurnInput $input): string => $input->body, array_filter($inputs->items, fn (TurnInput $input): bool => ! $input->fromCard && $input->from !== TurnInput::FROM_FAILED_DECISION));
+        $bodies = array_map(fn (TurnInput $input): string => $input->body, array_filter($inputs->items, fn (TurnInput $input): bool => ! ($withoutCardAnswers && $input->fromCard) && $input->from !== TurnInput::FROM_FAILED_DECISION));
 
         return array_any($bodies, fn (string $body): bool => self::containsWholeWords(Str::squish($body), $words)) ? implode("\n", $bodies) : null;
     }

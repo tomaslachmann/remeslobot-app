@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\AnswerAppointmentCard;
+namespace App\Domain\Assistant\Tools\AnswerCard;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Rejection;
@@ -25,43 +25,42 @@ use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Odpověď na kartu termínu větou (#1604, story #1597 UC-5): `answer_appointment_card(proposal_id, said, option?)`.
- * Řemeslník řekne Báře „potvrď mu to“, „odmítni to“ nebo „dej mu radši čtvrtek“ a Bára zapíše na kartu touž odpověď,
- * jakou by dal ťuknutím: vybranou možnost, nebo bez ní jeho vlastní slova ({@see AnswerCardBySentence}). Příkaz karty
- * (`confirm_appointment`, `decline_appointment`, `propose_appointment_time`) i navazující tah zákazníkovi pak běží
- * stejnou cestou jako po ťuknutí; nástroj sám nic neprovádí ani neposílá.
+ * Odpověď na kartu větou (#1604, #1809; zakladatel 6. 12. 2026: „Ano, všechny karty“): `answer_card(proposal_id, said,
+ * answer?)`. Řemeslník řekne Báře „jo, pošli to“, „ne, tohle nechci“ nebo „dej mu radši čtvrtek“ a Bára zapíše na kartu
+ * touž odpověď, jakou by dal ťuknutím: jednu z odpovědí, které karta nabízí (`answer_choices` v `open_proposals`), nebo
+ * bez ní jeho vlastní slova ({@see AnswerCardBySentence}). Příkaz karty i navazující tah pak běží stejnou cestou jako po
+ * ťuknutí; nástroj sám nic neprovádí ani neposílá. Které karty větou jdou a s jakými odpověďmi, říká druh a obsah karty
+ * ({@see ProposalTypes::sentenceAnswersOf()}); nástroj ani jeho popis se podle druhu nevětví.
  *
- * Kterou kartu a kterou odpověď myslí, posoudí model (otevřené karty má v `open_proposals`, ADR 0041); dvě karty a
- * nejasná věta jsou otázka modelu, ne větev kódu. Kód hlídá, že karta je ve firmě tahu a uživatel ji vidí
- * ({@see ProposalSubjects}), že `said` jsou doslova jeho slova z tahu ({@see HisWordsInTurn}) a co hlídá akce (čeká,
- * obsah dovoluje odpověď větou, odpověď je platná). Karta, která už nečeká (vypršela, stažená, odpovězená), nic
- * nezapíše a model dostane její stav i stav termínu. Krok v deníku tahu nese kartu a příkaz ({@see ToolOutcome::$proposalId}).
+ * Kterou kartu a kterou odpověď myslí, posoudí model (ADR 0041); dvě karty a nejasná věta jsou otázka modelu, ne větev
+ * kódu. Kód hlídá, že karta je ve firmě tahu a uživatel ji vidí ({@see ProposalSubjects}), že `said` jsou doslova jeho
+ * slova z tahu ({@see HisWordsInTurn}) a co hlídá akce (čeká, druh odpověď větou dovolí, odpověď je platná, souhlas
+ * s kartou s podpisem bez podpisu neprojde). Karta, která už nečeká (vypršela, stažená, odpovězená), nic nezapíše a model
+ * dostane její stav i stav termínů, na které odkazuje. Krok v deníku tahu nese kartu a příkaz ({@see ToolOutcome::$proposalId}).
  * Jen režim řemeslníka: řemeslník a zákazník nesdílejí nástroje (`ToolModeSidesTest`).
  */
-final readonly class AnswerAppointmentCardTool implements TurnTool
+final readonly class AnswerCardTool implements TurnTool
 {
-    public const string NAME = 'answer_appointment_card';
+    public const string NAME = 'answer_card';
 
-    private const string DESCRIPTION = 'Zavolej, když ti řemeslník tady v rozhovoru odpoví na kartu termínu, která na něj čeká (mezi open_proposals s payload.kind appointment_request nebo appointment_time), třeba „potvrď mu to“, „odmítni to“ nebo „dej mu radši čtvrtek“. '
+    private const string DESCRIPTION = 'Zavolej, když ti řemeslník tady v rozhovoru odpoví na kartu, která na něj čeká (mezi open_proposals s answer_choices), třeba „jo, pošli to“ nebo „ne, tohle nechci“. '
         .'Zapíšeš tím na kartu jeho odpověď stejně, jako kdyby ťukl, a dál se stane totéž co po ťuknutí. '
-        .'option: u appointment_request confirm (potvrdit), propose (chce jiný čas a vybrat ho máš ty) nebo decline (odmítnout); u appointment_time confirm (potvrdit čas z karty). '
-        .'Když řekne víc než jen jednu z možností (konkrétní jiný čas, podmínku), option vynech: jeho slova se na kartu zapíšou jako jeho vlastní odpověď. '
-        .'Když na něj čeká víc karet termínu a z jeho slov nepoznáš kterou, nebo nevíš, co chce, nevolej to a zeptej se ho. Když se jen ptá nebo přemýšlí nahlas, nevolej to.';
+        .'Když na něj čeká víc karet a z jeho slov nepoznáš kterou, zeptej se. Když se jen ptá, nevolej to.';
 
     private const string PROPOSAL_DESCRIPTION = 'ID karty z open_proposals.';
 
     private const string SAID_DESCRIPTION = 'Jeho slova k téhle kartě, doslova z jeho zprávy, jak je napsal, nic nepřidávej. Když ve zprávě řeší víc věcí, vezmi jen to, co se týká téhle karty.';
 
-    private const string OPTION_DESCRIPTION = 'Možnost karty podle popisu nástroje (confirm, propose, decline). Vynech, když odpovídá vlastními slovy.';
+    private const string ANSWER_DESCRIPTION = 'Jedna z answer_choices té karty, beze změny. Vynech, když řekne víc než jen jednu z nich (třeba jiný čas nebo podmínku) a karta má answer_own_words: na kartu se pak zapíšou jeho slova.';
 
     /**
-     * Po zapsání: jakou odpověď (možnost, nebo jeho slova). Příkaz karty a navazující tah běží až potom a můžou se nepovést,
+     * Po zapsání: jakou odpověď (vybranou, nebo jeho slova). Příkaz karty a navazující tah běží až potom a můžou se nepovést,
      * takže výsledek nic dokončeného netvrdí ({@see self::NOT_DONE_YET}).
      */
     public const string ANSWERED = 'Jeho odpověď (%s) je zapsaná na kartě stejně, jako kdyby ťukl, a karta na něj už nečeká. '.self::NOT_DONE_YET;
 
     /** Co výsledek po zápisu řekne o tom, co bude dál: nic není hotové, jen zapsané. */
-    public const string NOT_DONE_YET = 'Co z odpovědi plyne, proběhne až potom stejně jako po ťuknutí a ještě se to může nepovést (třeba když čas mezitím někdo obsadil); jak to dopadlo, uvidíš u karty a v místnosti zákazníka. Řekni mu, co jsi na kartu zapsala, ale netvrď, že je termín potvrzený, odmítnutý ani zákazníkovi nabídnutý.';
+    public const string NOT_DONE_YET = 'Co z odpovědi plyne, proběhne až potom stejně jako po ťuknutí a ještě se to může nepovést (třeba když čas mezitím někdo obsadil); jak to dopadlo, uvidíš u karty a v místnosti zákazníka. Řekni mu, co jsi na kartu zapsala, ale netvrď, že už se to stalo (termín potvrzený nebo odmítnutý, zpráva odeslaná).';
 
     public const string OWN_WORDS = 'jeho slova';
 
@@ -70,13 +69,19 @@ final readonly class AnswerAppointmentCardTool implements TurnTool
 
     public const string NOT_BY_SENTENCE = 'Tahle karta se takhle nevyřizuje, odpoví na ni sám na kartě. Nic se nezapsalo.';
 
-    public const string INVALID_ANSWER = 'Tahle karta takovou možnost nemá, nic se nezapsalo. Když nevíš, co chce, zeptej se ho.';
+    public const string INVALID_ANSWER = 'Tahle karta takovou odpověď nemá, nic se nezapsalo. Vyber jednu z jejích answer_choices, a když nevíš, co chce, zeptej se ho.';
 
     /**
-     * Karta už nečeká: její stav a stav termínu jako JSON. U vypršelé karty Bára nabídne, že zákazníkovi čas nabídne
-     * znovu kartou z jeho věty (#1599).
+     * Souhlas s kartou, která chce podpis zařízení (faktura, účet), větou neprojde (#1809 část 1; zakladatel 6. 12. 2026:
+     * „Věta + Face ID“). TODO(#1810): místo odkazu na kartu žádost o podpis, kterou telefon hned nabídne.
      */
-    public const string NOT_WAITING = 'Tahle karta už na něj nečeká, nic se nezapsalo. Jak to s ní je: %s. Řekni mu po pravdě, jak to je. Když vypršela a on termín pořád chce, nabídni mu, že zákazníkovi čas nabídneš znovu přes '.OfferAppointmentTool::NAME.'.';
+    public const string SIGNATURE_REQUIRED = 'Tuhle kartu musí schválit sám podpisem v telefonu (Face ID nebo kód), větou to nejde a nic se nezapsalo. Řekni mu, ať ji schválí na kartě.';
+
+    /**
+     * Karta už nečeká: její stav a stav termínů, na které odkazuje, jako JSON. U vypršelé karty termínu Bára nabídne,
+     * že zákazníkovi čas nabídne znovu kartou z jeho věty (#1599).
+     */
+    public const string NOT_WAITING = 'Tahle karta už na něj nečeká, nic se nezapsalo. Jak to s ní je: %s. Řekni mu po pravdě, jak to je. Když šlo o termín, karta vypršela a on termín pořád chce, nabídni mu, že zákazníkovi čas nabídneš znovu přes '.OfferAppointmentTool::NAME.'.';
 
     public const string NOT_HIS_WORDS = HisWordsInTurn::NOT_HIS_WORDS;
 
@@ -100,7 +105,7 @@ final readonly class AnswerAppointmentCardTool implements TurnTool
             'properties' => [
                 'proposal_id' => ['type' => 'string', 'description' => self::PROPOSAL_DESCRIPTION],
                 'said' => ['type' => 'string', 'minLength' => HisWordsInTurn::MIN_LENGTH, 'description' => self::SAID_DESCRIPTION],
-                'option' => ['type' => 'string', 'description' => self::OPTION_DESCRIPTION],
+                'answer' => ['type' => 'object', 'description' => self::ANSWER_DESCRIPTION],
             ],
             'required' => ['proposal_id', 'said'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
@@ -129,7 +134,9 @@ final readonly class AnswerAppointmentCardTool implements TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        $option = is_string($call->input['option'] ?? null) && $call->input['option'] !== '' ? $call->input['option'] : null;
+        // Odpověď je objekt (brána ověřila schéma); prázdný objekt jsou jeho vlastní slova.
+        $answer = $call->input['answer'] ?? null;
+        $choice = is_array($answer) && $answer !== [] ? array_filter($answer, is_string(...), ARRAY_FILTER_USE_KEY) : null;
         $said = $call->input['said'] ?? null;
         $card = $this->visibleCard($run, $call->input['proposal_id'] ?? null);
         if ($card === null) {
@@ -139,7 +146,7 @@ final readonly class AnswerAppointmentCardTool implements TurnTool
         // Obnova tahu kontroly stavu přeskočí: odpověď pod tímto klíčem už je zapsaná.
         $done = $this->actions->completed($run->actor(), AnswerCardBySentence::class, $run->idempotencyKey);
         if ($done !== null) {
-            return $this->answered($done, $card, $option);
+            return $this->answered($done, $card, $choice);
         }
         if (! in_array($card->status, ProposalStatus::open(), true)) {
             return ToolOutcome::error(sprintf(self::NOT_WAITING, $this->state($run, $card)));
@@ -149,17 +156,21 @@ final readonly class AnswerAppointmentCardTool implements TurnTool
             return ToolOutcome::error(self::NOT_HIS_WORDS);
         }
 
-        // U možnosti jdou jeho slova vedle odpovědi, ať je z karty vidět, o co se Bára opřela; vlastní slova odpověď nese sama.
-        [$answer, $words] = $option === null ? [['text' => trim($said)], null] : [['option' => $option], trim($said)];
-        $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $answer, $message, $words), $run->idempotencyKey);
+        $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $choice, trim($said), $message), $run->idempotencyKey);
 
-        return $result->ok() ? $this->answered($result, $card, $option) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result));
+        return $result->ok() ? $this->answered($result, $card, $choice) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result));
     }
 
-    /** Krok v deníku nese kartu, na kterou Bára odpověděla, i příkaz, kterým to udělala. */
-    private function answered(Result $result, Proposal $card, ?string $option): ToolOutcome
+    /**
+     * Krok v deníku nese kartu, na kterou Bára odpověděla, i příkaz, kterým to udělala.
+     *
+     * @param  array<string, mixed>|null  $choice
+     */
+    private function answered(Result $result, Proposal $card, ?array $choice): ToolOutcome
     {
-        return new ToolOutcome(sprintf(self::ANSWERED, $option ?? self::OWN_WORDS), actionInvocationId: $result->invocationId, proposalId: $card->id);
+        $answer = $choice === null ? self::OWN_WORDS : json_encode($choice, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+
+        return new ToolOutcome(sprintf(self::ANSWERED, $answer), actionInvocationId: $result->invocationId, proposalId: $card->id);
     }
 
     /** Proč se nic nezapsalo, po pravdě; karta, kterou mezitím vyřídil někdo jiný, řekne svůj stav. */
@@ -168,6 +179,7 @@ final readonly class AnswerAppointmentCardTool implements TurnTool
         return match ($result->rejectionCode('')) {
             'not_answered_by_sentence' => self::NOT_BY_SENTENCE,
             'invalid_answer' => self::INVALID_ANSWER,
+            'signature_required' => self::SIGNATURE_REQUIRED,
             'already_decided', 'withdraw_not_allowed' => sprintf(self::NOT_WAITING, $this->state($run, $card)),
             default => (string) $result->reason,
         };

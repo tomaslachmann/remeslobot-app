@@ -17,6 +17,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
 use App\Domain\Proposals\Types\Approval\Morning\MorningChoice;
+use App\Domain\Proposals\Types\ClosableInConversationType;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\CompletesPayload;
 use App\Domain\Proposals\Types\CustomerLeftWaitingType;
@@ -40,7 +41,7 @@ use App\Domain\Proposals\WithdrawnBy;
  * zakladatel 8. 11. 2026: „Ano, pokračovat“), Bára tak ví, jak to dopadlo, a sama pokračuje
  * ({@see ApprovalWords}).
  */
-final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, KindedType
+final readonly class ApprovalType implements ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, KindedType
 {
     public const string NAME = 'approval';
 
@@ -102,6 +103,16 @@ final readonly class ApprovalType implements CompletesPayload, CustomerLeftWaiti
             'type' => PayloadSchema::TEXT,
             'input' => ['anyOf' => [$object, ['type' => 'array', 'const' => []]]],
         ]);
+    }
+
+    public function closesInConversation(array $payload): bool
+    {
+        return false;
+    }
+
+    public function answeredBySentence(array $payload): bool
+    {
+        return true;
     }
 
     public function signable(): bool

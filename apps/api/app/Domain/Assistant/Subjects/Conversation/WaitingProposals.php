@@ -4,7 +4,9 @@ namespace App\Domain\Assistant\Subjects\Conversation;
 
 use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Domain\Proposals\OpenProposal;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Support\Tenancy\UserContext;
 
@@ -12,7 +14,10 @@ use App\Support\Tenancy\UserContext;
  * Co čeká na rozhodnutí řemeslníka (#644): otevřené návrhy firmy napříč subjekty, jak je vidí ve výpisu
  * v aplikaci ({@see Proposals::waiting()}, #170, #645), jako podklad pro tah nad jeho rozhovorem. U každého
  * druh, stav, kdy vznikl a obsah ({@see EntryDigest::proposal()}), termíny, na které odkazuje, a kdo a co
- * chtěl (u předání zpráva zákazníka, kvůli které vzniklo, u odpovědi zákazníkovi zpráva, na kterou odpovídá, u oznámení o návratu zákazníka zpráva, kterou se ozval). `id` je stejné jako `proposal_id` v historii,
+ * chtěl (u předání zpráva zákazníka, kvůli které vzniklo, u odpovědi zákazníkovi zpráva, na kterou odpovídá, u oznámení o návratu zákazníka zpráva, kterou se ozval).
+ * U karty, na kterou smí Bára odpovědět za něj podle jeho věty (#1809), i odpovědi, které karta nabízí k ťuknutí
+ * (`answer_choices`), a jestli bere jeho vlastní slova (`answer_own_words`); říká to druh karty
+ * ({@see ProposalTypes::sentenceAnswersOf()}), popis nástroje proto druhy nevyjmenovává. `id` je stejné jako `proposal_id` v historii,
  * takže parťák pozná kartu, na kterou se řemeslník ptá. Text zákazníka je nedůvěryhodný obsah: jde jen
  * jako data v popisu subjektu. Je to podklad, ne seznam k odříkání: co z něj řekne, rozhoduje parťák.
  *
@@ -28,7 +33,7 @@ final readonly class WaitingProposals
      */
     public const int LIMIT = 10;
 
-    public function __construct(private Proposals $proposals, private EntryDigest $digest) {}
+    public function __construct(private Proposals $proposals, private EntryDigest $digest, private ProposalTypes $types) {}
 
     /**
      * Návrhy čekající na uživatele `$userId` od nejstaršího, časy v pásmu `$timezone`; nic, když nic nečeká.
@@ -58,9 +63,18 @@ final readonly class WaitingProposals
         return [
             'id' => $open->proposal->id,
             ...$this->digest->proposal($open->proposal, $timezone),
+            ...$this->answers($open->proposal),
             ...($open->appointments === [] ? [] : ['appointments' => ScheduleSlots::forModel($open->appointments)]),
             // Text zákazníka jen jako data se zdrojem (kanál), stejně jako historie místnosti.
             ...($message === null ? [] : ['customer_message' => $message->forModel()]),
         ];
+    }
+
+    /** @return array{answer_choices?: list<array<string, mixed>>, answer_own_words?: bool} nic u karty, na kterou se větou neodpovídá */
+    private function answers(Proposal $proposal): array
+    {
+        $answers = $this->types->sentenceAnswersOf($proposal);
+
+        return $answers === null ? [] : ['answer_choices' => $answers->choices, 'answer_own_words' => $answers->freeTextField !== null];
     }
 }

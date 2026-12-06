@@ -6,7 +6,7 @@ use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\Tools\AgreedTime\Cancel\CancelAgreedTimeTool;
 use App\Domain\Assistant\Tools\AgreedTime\Move\MoveAgreedTimeTool;
 use App\Domain\Assistant\Tools\AlternativeSlots\AlternativeSlotsTool;
-use App\Domain\Assistant\Tools\AnswerAppointmentCard\AnswerAppointmentCardTool;
+use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\AnswerSearch\AnswerSearchTool;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
@@ -151,7 +151,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             NamePersonTool::class,
             PersonContactTool::class,
             CloseHandoffTool::class,
-            AnswerAppointmentCardTool::class,
+            AnswerCardTool::class,
             RecordAgreedAppointmentTool::class,
             OfferAppointmentTool::class,
             CancelAppointmentTool::class,

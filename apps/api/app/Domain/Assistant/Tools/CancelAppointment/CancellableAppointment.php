@@ -7,6 +7,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Actions\CancelForTradesman;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Jobs\JobCustomer;
@@ -27,7 +28,7 @@ final class CancellableAppointment
 
     public const string STARTED = self::NOT_CANCELLED.'Ten termín už začal nebo proběhl, zrušit ho nejde. Řekni mu to.';
 
-    public const string AWAITS_HIM = self::NOT_CANCELLED.'Tenhle termín čeká na jeho odpověď (žádost zákazníka), zrušit ho nejde. Když ho chce odmítnout, zapiš to na kartu žádosti přes answer_appointment_card.';
+    public const string AWAITS_HIM = self::NOT_CANCELLED.'Tenhle termín čeká na jeho odpověď (žádost zákazníka), zrušit ho nejde. Když ho chce odmítnout, zapiš to na kartu žádosti přes '.AnswerCardTool::NAME.'.';
 
     /** Termín už neplatí; `%s` je věta podle důvodu konce ({@see self::ENDED_BECAUSE}). */
     public const string ENDED = self::NOT_CANCELLED.'%s Řekni mu po pravdě, jak to s ním je; tenhle termín znovu rušit nejde.';

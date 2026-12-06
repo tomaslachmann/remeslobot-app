@@ -127,6 +127,8 @@ function approvedActionClasses(): array
         // nevydá ani neodvolá (ani přes text zprávy); zařazení schválil zakladatel 22. 11. 2026 (komentář v #34).
         'App\Domain\CustomerPortal\Actions\RevokePortalLink' => $settings,
         'App\Domain\CustomerPortal\Internal\Actions\IssuePortalLink' => $settings,
+        // Stopa neodeslané zprávy s odkazem do portálu (#277): zapisuje jen systém, nic nemění, jen důvod pro větu souhlasu.
+        'App\Domain\CustomerPortal\Messages\Actions\RecordUnsentMessage' => $free,
         // Záznam „otevřel“ z portálu zapisuje jen zákazník přes odkaz; nic nemění, jen jednou zapíše událost (#278).
         'App\Domain\CustomerPortal\Openings\RecordPortalOpening' => $free,
         // Ukázkový kalendář pro demo:seed (#603): jako nastavení kalendáře; zapisuje jen systém.

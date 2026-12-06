@@ -14,6 +14,7 @@ use App\Domain\Assistant\Tools\ProposeCompanyDetails\ProposeCompanyDetailsTool;
 use App\Domain\Assistant\Tools\SearchBusinessRegister\SearchBusinessRegisterTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Snapshot\RequiredDetails;
@@ -24,6 +25,7 @@ use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Rooms\Channels\Channels;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -49,10 +51,20 @@ final readonly class InvoiceCards
     public const string NOT_PROPOSED = 'Karta faktury nevznikla: ';
 
     /**
-     * Souhlas fakturu jen vystaví, odeslání zákazníkovi ještě není (živé ověření 5. 12. 2026: Bára slibovala „vystaví a pošle“).
-     * TODO(#746): změna textu pro model bez evalu. TODO(#277): s odesláním říct, kudy faktura po souhlasu odejde.
+     * Částka karty a za ní, co se po souhlasu stane se zprávou zákazníkovi ({@see self::SENDS}, {@see self::UNSENT},
+     * {@see self::REFUSED}).
+     * TODO(#746): změna textu pro model bez evalu.
      */
-    public const string AMOUNT = 'Faktura na kartě je na %s%s; tuhle částku řekni řemeslníkovi tak, jak je. Po jeho souhlasu se faktura jen vystaví: poslat ji zákazníkovi zatím neumíš, tak to neslibuj a neříkej, že odejde.';
+    public const string AMOUNT = 'Faktura na kartě je na %s; tuhle částku řekni řemeslníkovi tak, jak je.%s';
+
+    /** Karta s kanálem (#277): souhlas fakturu vystaví i pošle. TODO(#746): změna textu pro model bez evalu. */
+    public const string SENDS = ' Po jeho souhlasu se faktura vystaví a odkaz na ni odejde zákazníkovi %s; dokud neschválí, neříkej, že odešla.';
+
+    /** Karta bez kanálu (#277): zákazník nemá kontakt, souhlas fakturu jen vystaví. TODO(#746): změna textu pro model bez evalu. */
+    public const string UNSENT = ' Zákazník nemá kontakt, kudy mu fakturu poslat, takže se po souhlasu jen vystaví: řekni to řemeslníkovi a zeptej se ho na kontakt na zákazníka.';
+
+    /** Karta bez kanálu, zákazník řekl „nepište mi“ (#277): souhlas fakturu jen vystaví. TODO(#746): změna textu pro model bez evalu. */
+    public const string REFUSED = ' Zákazník řekl, ať mu nepíšeme, takže se faktura po souhlasu jen vystaví a neodejde mu: řekni to řemeslníkovi.';
 
     /** Fakturu vystavit nejde: koncept je uložený, karta ne. TODO(#746): změna textu pro model bez evalu. */
     public const string NOT_ISSUABLE = 'Koncept faktury je uložený na %s. Kartu k vystavení jsem nezaložila, fakturu teď vystavit nejde: %s '
@@ -168,7 +180,12 @@ final readonly class InvoiceCards
         // Důvody, které vystavení brání, karta mít nemůže: nad nimi nevznikne ({@see self::notIssuable()}).
         $warnings = self::reasons(data_get($input, 'preview.warnings'));
 
-        return sprintf(self::AMOUNT, $spoken, '').($warnings === '' ? '' : sprintf(self::WARNED, $warnings));
+        $channel = data_get($input, 'channel');
+        $sending = is_string($channel)
+            ? sprintf(self::SENDS, app(Channels::class)->get($channel)->viaWords())
+            : (data_get($input, 'preview.unsent') === PortalMessageOutcome::CUSTOMER_REFUSED ? self::REFUSED : self::UNSENT);
+
+        return sprintf(self::AMOUNT, $spoken, $sending).($warnings === '' ? '' : sprintf(self::WARNED, $warnings));
     }
 
     /**

@@ -43,4 +43,10 @@ final class ShareChannel implements QuarantinedChannel
     {
         return false;
     }
+
+    /** Kanál ve větě o odeslání: „… a poslat ji zákazníkovi sdílením?“ (#277). */
+    public function viaWords(): string
+    {
+        return 'sdílením';
+    }
 }

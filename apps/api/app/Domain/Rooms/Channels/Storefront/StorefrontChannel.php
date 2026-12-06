@@ -41,4 +41,10 @@ final class StorefrontChannel implements Channel
     {
         return false;
     }
+
+    /** Kanál ve větě o odeslání: „… a poslat ji zákazníkovi do výlohy?“ (#277). */
+    public function viaWords(): string
+    {
+        return 'do výlohy';
+    }
 }

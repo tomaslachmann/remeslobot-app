@@ -45,4 +45,10 @@ final class PhoneChannel implements Channel
     {
         return true;
     }
+
+    /** Kanál ve větě o odeslání: „… a poslat ji zákazníkovi telefonem?“ (#277). */
+    public function viaWords(): string
+    {
+        return 'telefonem';
+    }
 }

@@ -12,6 +12,7 @@ use App\Domain\Documents\Events\PaymentRecorded;
 use App\Domain\Documents\Events\PaymentReversed;
 use App\Domain\Documents\Files\Retention\DocumentRetention;
 use App\Domain\Documents\Files\Subject\DocumentSubject;
+use App\Domain\Documents\Messages\Issued\InvoiceIssuedTemplate;
 use App\Domain\Documents\Pdf\Fake\FakeRenderer;
 use App\Domain\Documents\Pdf\PdfRenderer;
 use App\Domain\Documents\Pdf\PdfRenderers;
@@ -23,14 +24,15 @@ use App\Domain\Documents\Types\DocumentTypes;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Files\FilesServiceProvider;
+use App\Domain\Rooms\RoomsServiceProvider;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\ServiceProvider;
 use LogicException;
 
 /**
- * Modul dokladů (CONTEXT: Doklad): typy dokladu, typy událostí, render PDF a jeho uložení po vystavení. Režimy DPH
- * a základy ceny se registrují samy ve svých registrech, protože výpočet součtů běží bez kontejneru.
+ * Modul dokladů (CONTEXT: Doklad): typy dokladu, typy událostí, render PDF a jeho uložení po vystavení, šablona zprávy
+ * s fakturou. Režimy DPH a základy ceny se registrují samy ve svých registrech, protože výpočet součtů běží bez kontejneru.
  */
 final class DocumentsServiceProvider extends ServiceProvider
 {
@@ -51,6 +53,8 @@ final class DocumentsServiceProvider extends ServiceProvider
         $this->app->tag([RenderIssuedDocuments::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([DocumentSubject::class], FilesServiceProvider::SUBJECTS);
         $this->app->tag([DocumentRetention::class], FilesServiceProvider::RETENTION_CLASSES);
+        // Zpráva zákazníkovi s fakturou po vystavení (#277) je modul registru šablon odchozích zpráv.
+        $this->app->tag([InvoiceIssuedTemplate::class], RoomsServiceProvider::TEMPLATES);
 
         // Jedna instance fake renderu: test v ní nasimuluje selhání a přečte zdroje.
         $this->app->singleton(FakeRenderer::class);

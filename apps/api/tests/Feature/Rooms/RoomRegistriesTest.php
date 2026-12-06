@@ -47,6 +47,11 @@ function channel(string $name, ?string $identifierType, ?string $replyVia = null
         {
             return false;
         }
+
+        public function viaWords(): string
+        {
+            return $this->channelName;
+        }
     };
 }
 

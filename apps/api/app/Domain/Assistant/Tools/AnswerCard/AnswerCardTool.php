@@ -45,27 +45,37 @@ final readonly class AnswerCardTool implements TurnTool
 
     private const string DESCRIPTION = 'Zavolej, když ti řemeslník tady v rozhovoru odpoví na kartu, která na něj čeká (mezi open_proposals s answer_choices), třeba „jo, pošli to“ nebo „ne, tohle nechci“. '
         .'Zapíšeš tím na kartu jeho odpověď stejně, jako kdyby ťukl, a dál se stane totéž co po ťuknutí. '
+        .'Jen když jeho věta odpovídá na to, na co se karta ptá: nový pokyn, pravidlo nebo jiná věc odpovědí na kartu není, ani když se týká stejného člověka. '
         .'Když na něj čeká víc karet a z jeho slov nepoznáš kterou, zeptej se. Když se jen ptá, nevolej to.';
 
     private const string PROPOSAL_DESCRIPTION = 'ID karty z open_proposals.';
 
     private const string SAID_DESCRIPTION = 'Jeho slova k téhle kartě, doslova z jeho zprávy, jak je napsal, nic nepřidávej. Když ve zprávě řeší víc věcí, vezmi jen to, co se týká téhle karty.';
 
-    private const string ANSWER_DESCRIPTION = 'Jedna z answer_choices té karty, beze změny. Vynech, když řekne víc než jen jednu z nich (třeba jiný čas nebo podmínku) a karta má answer_own_words: na kartu se pak zapíšou jeho slova.';
+    private const string ANSWER_DESCRIPTION = 'Jedna z answer_choices té karty, beze změny. Vynech jen u karty s answer_own_words, když jeho slova odpovídají přímo na její otázku, ale víc než jednou z answer_choices (třeba jiný čas nebo podmínka): na kartu se pak zapíšou jeho slova.';
 
     /**
-     * Po zapsání: jakou odpověď (vybranou, nebo jeho slova). Příkaz karty a navazující tah běží až potom a můžou se nepovést,
-     * takže výsledek nic dokončeného netvrdí ({@see self::NOT_DONE_YET}).
+     * Po zapsání: jakou odpověď (vybranou, nebo jeho slova). Co z ní plyne (příkaz karty, navazující tah), běží až potom;
+     * výsledek mu řekne navazující tah stejně jako po ťuknutí, takže tenhle tah o kartě mlčí ({@see self::QUIET}).
      */
-    public const string ANSWERED = 'Jeho odpověď (%s) je zapsaná na kartě stejně, jako kdyby ťukl, a karta na něj už nečeká. '.self::NOT_DONE_YET;
+    public const string ANSWERED = 'Jeho odpověď (%s) je zapsaná na kartě stejně, jako kdyby ťukl, a karta na něj už nečeká. '.self::QUIET;
 
-    /** Co výsledek po zápisu řekne o tom, co bude dál: nic není hotové, jen zapsané. */
-    public const string NOT_DONE_YET = 'Co z odpovědi plyne, proběhne až potom stejně jako po ťuknutí a ještě se to může nepovést (třeba když čas mezitím někdo obsadil); jak to dopadlo, uvidíš u karty a v místnosti zákazníka. Řekni mu, co jsi na kartu zapsala, ale netvrď, že už se to stalo (termín potvrzený nebo odmítnutý, zpráva odeslaná).';
+    /**
+     * Jedna zpráva o výsledku, až je znám (živá zkouška #1812, N2): jako po ťuknutí mluví jen navazující tah. Tah, který
+     * kartou jednal, smí skončit bez textu (`TradesmanMode::silent()` ho za ticho nebere).
+     */
+    public const string QUIET = 'Jak to dopadne, mu řekneš, až to proběhne, stejně jako po ťuknutí. Teď mu o téhle kartě nic neříkej, ani že jsi ji zapsala. Když jeho zpráva řešila jen tuhle kartu, skonči bez textu; na ostatní z jeho zprávy odpověz jako jindy.';
 
     public const string OWN_WORDS = 'jeho slova';
 
     /** Totéž pro ID, které neexistuje, kartu jiné firmy i kartu, kterou tenhle řemeslník vidět nesmí. */
     public const string NOT_FOUND = 'Tuhle kartu tu nevidím, nic se nezapsalo.';
+
+    /**
+     * Kartu založil tenhle tah, řemeslník ji ještě neviděl (review #1812 B1): jeho věta byla pokyn, ne odpověď na ni.
+     * Co Bára smí udělat bez ukázání, řídí dohody a brána, ne tenhle nástroj (zakladatel 5. 12. 2026: „vse je dohoda“).
+     */
+    public const string NOT_SEEN = 'Tuhle kartu jsi založila teď a on ji ještě neviděl, takže na ni neodpověděl. Nic se nezapsalo; čeká na jeho rozhodnutí na kartě.';
 
     public const string NOT_BY_SENTENCE = 'Tahle karta se takhle nevyřizuje, odpoví na ni sám na kartě. Nic se nezapsalo.';
 
@@ -150,6 +160,9 @@ final readonly class AnswerCardTool implements TurnTool
         }
         if (! in_array($card->status, ProposalStatus::open(), true)) {
             return ToolOutcome::error(sprintf(self::NOT_WAITING, $this->state($run, $card)));
+        }
+        if ($card->turn_id === $run->turn->id) {
+            return ToolOutcome::error(self::NOT_SEEN);
         }
         $message = is_string($said) ? $this->words->messages($run, trim($said)) : null;
         if (! is_string($said) || $message === null) {

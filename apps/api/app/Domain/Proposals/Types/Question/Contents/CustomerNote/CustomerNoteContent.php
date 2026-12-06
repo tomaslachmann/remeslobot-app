@@ -40,6 +40,15 @@ final readonly class CustomerNoteContent extends QuestionContentModule
         return PayloadSchema::object(['kind' => PayloadSchema::names($this->name()), 'text' => PayloadSchema::TEXT], ['about_money' => ['type' => 'boolean']]);
     }
 
+    /**
+     * Jen ťuknutím (review #1812 S2): co se zapamatuje, jsou slova zákazníka a řemeslník je má vidět na kartě. Věta
+     * by poznámku zapamatovala bez toho, aby ji četl, a zákazník by tak parťákovi do paměti nasadil, co chce.
+     */
+    public function answeredBySentence(): bool
+    {
+        return false;
+    }
+
     public function validate(array $payload, string $code): void
     {
         PayloadSchema::only($payload, $this->shape(), $code);

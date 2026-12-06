@@ -115,6 +115,13 @@ interface QuestionContent extends Named
     public function closesInConversation(): bool;
 
     /**
+     * Smí Bára na otázku s tímto obsahem odpovědět za řemeslníka podle jeho věty v rozhovoru tak, jak by ťukl (#1604)?
+     * Výchozí `true` (zakladatel 6. 12. 2026 k #1809: „Ano, všechny karty“); ne obsah, který se v rozhovoru zavírá
+     * vlastní cestou (předání), ani obsah, kde řemeslník na kartě posuzuje slova zákazníka (poznámka od zákazníka).
+     */
+    public function answeredBySentence(): bool;
+
+    /**
      * Termíny, na které obsah odkazuje, v pořadí podle obsahu; prázdné = žádný. Výchozí prázdné.
      * Poškozený uložený obsah je odmítnutí, ne pád: čtení historie ho přežije.
      *

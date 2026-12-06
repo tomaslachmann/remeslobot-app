@@ -60,6 +60,12 @@ abstract readonly class QuestionContentModule implements QuestionContent
         return false;
     }
 
+    /** Výchozí: na kartu jde odpovědět i větou jako ťuknutím (#1809). */
+    public function answeredBySentence(): bool
+    {
+        return true;
+    }
+
     /** Výchozí: obsah na žádný termín neodkazuje. */
     public function appointmentIds(array $payload): array
     {

@@ -80,6 +80,8 @@ final readonly class ConversationTurnSubject implements TurnSubject
                 $entry->id, self::SOURCE, $this->kind($entry)->view($entry)->text ?? '', $entry->created_at,
                 $answers[$entry->id]['in_reply_to'] ?? null, $answers[$entry->id]['from'] ?? null, citable: true,
                 facts: $facts[$entry->id] ?? [],
+                // Jeho záznam s kartou je vyřízení karty, které za něj zapsal kód (ProposalEntries), ne věta v rozhovoru.
+                fromCard: $entry->proposal_id !== null,
             ), $entries), null);
         });
     }

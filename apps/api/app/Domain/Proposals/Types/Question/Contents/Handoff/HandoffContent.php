@@ -222,6 +222,12 @@ final readonly class HandoffContent extends QuestionContentModule
         return true;
     }
 
+    /** Odpověď větou na předání jde vlastní cestou (`close_handoff`, vzkaz zákazníkovi), ne jako ťuknutí (#1809). */
+    public function answeredBySentence(): bool
+    {
+        return false;
+    }
+
     /**
      * Konec rozsahu vstupů: `last_input_id` je včetně a poslední vstup tahu, takže je to poslední
      * zpráva z rozsahu; `after_input_id` je jen jeho začátek.

@@ -13,7 +13,8 @@ use IntlChar;
 /**
  * Jsou slova od modelu doopravdy řemeslníkova slova z tohoto tahu? Sdílí nástroje, které jeho větu zapíšou jako jeho
  * odpověď na kartu: zavření předání (`close_handoff`, #616) a odpověď na kartu větou (`answer_card`, #1604, #1809).
- * Hlídá jen, že to řekl on, ne že to patří k té kartě: to posuzuje Bára (ADR 0041).
+ * Hlídá jen, že to řekl on, ne že to patří k té kartě: to posuzuje Bára (ADR 0041). Text, který za něj zapsal kód po vyřízení
+ * karty („Schváleno…“, popisek volby), jeho slova nejsou: jinak by jedna věta řetězem vyřídila další karty (review #1812 S1).
  */
 final readonly class HisWordsInTurn
 {
@@ -38,7 +39,7 @@ final readonly class HisWordsInTurn
         $turn = $run->turn;
         $inputs = CompanyContext::run($turn->companyId, fn () => $this->subjects->get($turn->subjectType)
             ->inputs($turn->subjectId, $this->modes->of($turn->mode)->sources(), $turn->afterInputId, $turn->lastInputId, resume: true));
-        $bodies = array_map(fn (TurnInput $input): string => $input->body, array_filter($inputs->items, fn (TurnInput $input): bool => $input->from !== TurnInput::FROM_FAILED_DECISION));
+        $bodies = array_map(fn (TurnInput $input): string => $input->body, array_filter($inputs->items, fn (TurnInput $input): bool => ! $input->fromCard && $input->from !== TurnInput::FROM_FAILED_DECISION));
 
         return array_any($bodies, fn (string $body): bool => self::containsWholeWords(Str::squish($body), $words)) ? implode("\n", $bodies) : null;
     }

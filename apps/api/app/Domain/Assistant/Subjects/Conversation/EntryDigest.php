@@ -9,10 +9,9 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryFacts;
 use App\Domain\Conversation\Kinds\EntryKinds;
-use App\Domain\Proposals\Execution\FailedSteps;
+use App\Domain\Proposals\Execution\CardEffects;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
-use App\Domain\Proposals\Types\FailureFactsType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
 use App\Support\Text\Shortened;
@@ -28,7 +27,7 @@ final readonly class EntryDigest
     /** Kolik znaků věty před nástrojem nese historie (moje volba, #806). */
     private const int THINKING_LENGTH = 200;
 
-    public function __construct(private EntryKinds $kinds, private ProposalTypes $types, private CardOutcomes $outcomes, private BlockTypes $blocks, private FailedSteps $failedSteps) {}
+    public function __construct(private EntryKinds $kinds, private ProposalTypes $types, private CardOutcomes $outcomes, private BlockTypes $blocks, private CardEffects $effects) {}
 
     /**
      * Záznamy historie tahu: text, nebo výtah bloku ({@see BlockTypes::brief()}, #806), s větou, kterou
@@ -66,6 +65,29 @@ final readonly class EntryDigest
                 ...($facts[$entry->id] ?? []),
             ]);
         }, $entries);
+    }
+
+    /**
+     * Výsledek vyřízené karty, na kterou záznam odkazuje, s časem otázky ({@see CardOutcomes}): vstup tahu z výsledku
+     * karty od systému (ADR 0049 zásada 4, #1820). Záznam bez vyřízené karty chybí. Čte ve firmě z kontextu volajícího.
+     *
+     * @param  list<ConversationEntry>  $entries
+     * @return array<string, array<string, mixed>> podle ID záznamu
+     */
+    public function cardOutcomes(array $entries): array
+    {
+        $proposals = $this->referenced($entries);
+        $outcomes = $this->outcomes->of($proposals);
+        $timezone = $outcomes === [] ? null : Company::current()->timezone->name;
+        $byEntry = [];
+        foreach ($entries as $entry) {
+            $proposal = $proposals[$entry->proposal_id ?? ''] ?? null;
+            if ($proposal !== null && $timezone !== null && isset($outcomes[$proposal->id])) {
+                $byEntry[$entry->id] = array_filter(['proposal_id' => $proposal->id, 'asked_at' => $this->raisedAt($proposal, $timezone), ...$outcomes[$proposal->id]], fn (mixed $value) => $value !== null);
+            }
+        }
+
+        return $byEntry;
     }
 
     /**
@@ -138,7 +160,7 @@ final readonly class EntryDigest
         $timezone = Company::current()->timezone->name;
         $answers = [];
         $failed = [];
-        $groups = [];
+        $failedCards = [];
         foreach ($entries as $entry) {
             $proposal = $proposals[$entry->proposal_id ?? ''] ?? null;
             // Druh karty, který registr už nezná (stará karta v historii), odpověď nemá.
@@ -154,22 +176,12 @@ final readonly class EntryDigest
             ];
             if ($isFailure) {
                 $failed[$entry->id] = $proposal->id;
-            }
-            if ($isFailure && $type instanceof FailureFactsType) {
-                $groups[$type->name()][$proposal->id] = $proposal;
+                $failedCards[$proposal->id] = $proposal;
             }
         }
 
-        // Řetěz kroků (#352): co z něj už platí a proč další krok neprošel, u každého druhu návrhu stejně.
-        $facts = $this->failedSteps->ofChains(array_values(array_unique($failed)));
-        foreach ($groups as $name => $group) {
-            $type = $this->types->get($name);
-            if ($type instanceof FailureFactsType) {
-                foreach ($type->failureFacts($group) as $proposalId => $details) {
-                    $facts[$proposalId] = [...($facts[$proposalId] ?? []), ...$details];
-                }
-            }
-        }
+        // Řetěz kroků (#352) a fakta druhu karty: jedno místo s výsledkem karty od systému ({@see CardEffects::failures()}).
+        $facts = $this->effects->failures(array_values($failedCards));
         foreach ($answers as $entryId => $answer) {
             $details = $facts[$failed[$entryId] ?? ''] ?? [];
             if ($details !== []) {

@@ -42,6 +42,19 @@ final class EntryKinds extends NamedRegistry
     }
 
     /**
+     * Jména druhů od systému, jejichž záznam smí být vstupem tahu ({@see SystemInput}).
+     *
+     * @return list<string>
+     */
+    public function systemInputs(): array
+    {
+        return array_values(array_map(
+            fn (EntryKind $kind) => $kind->name(),
+            array_filter($this->all(), fn (EntryKind $kind) => $kind instanceof SystemInput),
+        ));
+    }
+
+    /**
      * Jména druhů stranou řeči ({@see Aside}): do okna historie ani do prahu shrnutí se nepočítají.
      *
      * @return list<string>

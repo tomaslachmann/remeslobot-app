@@ -473,16 +473,17 @@ function sentenceOpenCards(FakeModel $model): array
     return json_decode($data, true, flags: JSON_THROW_ON_ERROR)['conversation']['open_proposals'] ?? [];
 }
 
-it('karta v jeho rozhovoru, „jo, tou dohodou se řiď“: Bára o ní mlčí a tah smí skončit bez textu; výsledek řekne navazující tah (#1812 N2)', function () {
+it('karta v jeho rozhovoru, „jo, tou dohodou se řiď“: Bára o ní mlčí a tah smí skončit bez textu, i po opraveném volání (#1812 N2, kolo 3 L1)', function (bool $retried) {
     $card = sentenceRuleCard($this);
+    $failed = $retried ? [sentenceChoice($card, 'Schvaluju', ['decision' => 'approve'], 'call_wrong')] : [];
 
-    $model = TradesmanTurns::ask($this->scene, 'Jo, tou dohodou se řiď.', [sentenceChoice($card, 'Jo, tou dohodou se řiď', ['decision' => 'approve']), Reply::withText('')]);
-    expect(ReplyTurns::results($model)[0])->toBe([sprintf(AnswerCardTool::ANSWERED, '{"decision":"approve"}').AnswerCardTool::QUIET, false])
-        ->and($model->remaining())->toBe(0)
-        ->and(count($model->prompts()))->toBe(2)
+    $model = TradesmanTurns::ask($this->scene, 'Jo, tou dohodou se řiď.', [...$failed, sentenceChoice($card, 'Jo, tou dohodou se řiď', ['decision' => 'approve']), Reply::withText('')]);
+    expect(array_last(ReplyTurns::results($model)))->toBe([sprintf(AnswerCardTool::ANSWERED, '{"decision":"approve"}').AnswerCardTool::QUIET, false])
+        ->and(ReplyTurns::results($model)[0][1])->toBe($retried)
+        ->and(count($model->prompts()))->toBe($retried ? 3 : 2)
         ->and(sentenceSaid($this))->toBe([])
         ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Answered);
-});
+})->with(['hned' => [false], 'po volání s cizími slovy' => [true]]);
 
 it('bez navazujícího tahu nebo po neprošlé odpovědi tah beze slov neskončí: Bára dostane výtku a odpoví (review #1812 S1, L1, L3)', function (bool $conversationCard, bool $signatureCard) {
     $rule = $conversationCard ? [sentenceChoice(sentenceRuleCard($this), 'schval obě', ['decision' => 'approve'], 'call_rule')] : [];

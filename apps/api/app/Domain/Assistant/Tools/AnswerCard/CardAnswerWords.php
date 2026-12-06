@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\AnswerCard;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnStepRecord;
 use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 use App\Support\Tenancy\CompanyContext;
@@ -29,16 +30,23 @@ final readonly class CardAnswerWords
         });
     }
 
-    /** Musí tah `$turn` skončit jeho slovy, protože v něm Bára odpovídala na kartu větou a mlčet o tom nesmí? */
+    /**
+     * Musí tah `$turn` skončit jeho slovy, protože v něm Bára odpovídala na kartu větou a mlčet o tom nesmí? U každé karty
+     * rozhoduje poslední výsledek; chyba bez karty (cizí slova, neplatná odpověď) jen tehdy, když po ní v tahu žádná
+     * odpověď větou neprošla (review #1812 kolo 3, L1).
+     */
     public function needsWords(AssistantTurn $turn): bool
     {
-        foreach ($this->journal->steps($turn)->toolResults() as $step) {
-            if ($step->tool_name === AnswerCardTool::NAME
-                && ($step->is_error || $step->proposal_id === null || ! $this->followUpTells($turn->companyId, $step->proposal_id))) {
+        $calls = array_values(array_filter($this->journal->steps($turn)->toolResults(), fn (TurnStepRecord $step) => $step->tool_name === AnswerCardTool::NAME));
+        $lastByCard = [];
+        foreach ($calls as $index => $step) {
+            if ($step->proposal_id !== null) {
+                $lastByCard[$step->proposal_id] = $step;
+            } elseif ($step->is_error && ! array_any(array_slice($calls, $index + 1), fn (TurnStepRecord $later) => ! $later->is_error)) {
                 return true;
             }
         }
 
-        return false;
+        return array_any($lastByCard, fn (TurnStepRecord $step, string $card) => $step->is_error || ! $this->followUpTells($turn->companyId, $card));
     }
 }

@@ -41,4 +41,10 @@ final class EmailChannel implements QuarantinedChannel
     {
         return false;
     }
+
+    /** Kanál ve větě o odeslání: „… a poslat ji zákazníkovi e-mailem?“ (#277). */
+    public function viaWords(): string
+    {
+        return 'e-mailem';
+    }
 }

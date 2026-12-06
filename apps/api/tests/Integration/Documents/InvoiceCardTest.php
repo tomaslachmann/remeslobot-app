@@ -25,18 +25,20 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\DraftRevisions;
+use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Documents\Issuing;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
 
 /*
- * Karta „Vystavit a poslat“ (#1160): koncept faktury se vystaví až po souhlasu řemeslníka s podpisem zařízení.
- * Exekutor návrhů je konzument logu, proto se skutečným commitem. Koncept: neplátce, 2 ks baterie po 1 400 Kč.
+ * Karta „Vystavit a poslat“ (#1160, #277): koncept faktury se vystaví až po souhlasu řemeslníka s podpisem zařízení
+ * a týž souhlas pošle zákazníkovi zprávu s odkazem do portálu (`InvoiceSendTest`). Exekutor návrhů je konzument logu, proto se skutečným
+ * commitem. Koncept: neplátce, 2 ks baterie po 1 400 Kč; zákazník píše SMS.
  *
  * | Situace | Výsledek |
  * |---|---|
- * | koncept s řádky, založí se karta | schválení s `requires_signature`, text „Vystavit fakturu na 2 800 Kč (Jan Novák)?“, vstup nese položky, celého odběratele, k úhradě, lhůtu, způsob platby, kanál `sms`, prázdné `blockers` a upozornění na chybějící zápis v rejstříku; nic se nevystaví |
- * | souhlas s podpisem | faktura vystavená; podpis ověřen nad zprávou souhlasu; věta souhlasu s číslem, částkou a splatností a „Zákazníkovi zatím nic neodešlo.“ (bez upozornění na rejstřík) |
+ * | koncept s řádky, založí se karta | schválení s `requires_signature`, text „Vystavit fakturu na 2 800 Kč (Jan Novák) a poslat ji zákazníkovi SMS?“, vstup nese položky, celého odběratele, k úhradě, lhůtu, způsob platby, kanál `sms`, prázdné `blockers` a upozornění na chybějící zápis v rejstříku; nic se nevystaví ani neodejde |
+ * | souhlas s podpisem | faktura vystavená; podpis ověřen nad zprávou souhlasu; věta souhlasu s číslem, částkou, splatností a „Odkaz na ni odchází zákazníkovi SMS.“ (bez upozornění na rejstřík); odeslání zákazníkovi zkouší `InvoiceSendTest` |
  * | firma má zápis v rejstříku | karta bez upozornění |
  * | jiný než výchozí účet firmy | vystaví se na zvolený účet |
  * | koncept se mezitím změnil | nic se nevystaví, návrh failed, „Schváleno, ale nešlo to: mezitím se to změnilo.“ |
@@ -59,24 +61,10 @@ beforeEach(function () {
     $this->company = Companies::create('Hájek');
     $this->draft = Issuing::draft($this->company, [Issuing::freeRow()]);
     $this->room = CreditNotes::room($this->company, $this->draft);
-    $this->input = fn (PaymentMethod $method = PaymentMethod::Cash): array => invoiceCardInput($this->company, $this->draft, $method);
+    $this->input = fn (PaymentMethod $method = PaymentMethod::Cash): array => InvoiceMessages::cardInput($this->company, $this->draft, $method);
     $this->card = fn (?array $input = null): string => Proposals::approval($this->company, $this->room, ['type' => IssueInvoiceCommand::NAME, 'input' => $input ?? ($this->input)()], text: null);
     $this->spoken = fn (string $proposal): ?string => CompanyContext::run($this->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->spokenAnswer(Proposal::query()->findOrFail($proposal)));
 });
-
-/**
- * Vstup karty nad konceptem `$draft`, jak ho skládá založení karty, s výchozím kanálem zákazníka.
- *
- * @return array<string, mixed>
- */
-function invoiceCardInput(Company $company, string $draft, PaymentMethod $method = PaymentMethod::Cash): array
-{
-    return CompanyContext::run($company->id, function () use ($draft, $method) {
-        $document = Document::query()->findOrFail($draft);
-
-        return InvoiceCardInput::of($document, $method, channel: InvoiceCardInput::defaultChannel($document));
-    });
-}
 
 it('karta nese položky, odběratele, k úhradě, lhůtu, způsob platby, kanál a upozornění; do souhlasu nic nevystaví', function () {
     $proposal = ($this->card)();
@@ -84,15 +72,16 @@ it('karta nese položky, odběratele, k úhradě, lhůtu, způsob platby, kanál
     $input = $raised->payload['command']['input'];
 
     expect($raised->requires_signature)->toBeTrue()
-        ->and($raised->payload['text'] ?? null)->toBe('Vystavit fakturu na 2 800 Kč (Jan Novák)?')
+        ->and($raised->payload['text'] ?? null)->toBe('Vystavit fakturu na 2 800 Kč (Jan Novák) a poslat ji zákazníkovi SMS?')
         ->and([$input['payable'], $input['payment_method'], $input['due_days'], $input['channel'], $input['preview']['buyer']['name'], $input['preview']['blockers']])->toBe([280000, 'cash', PaymentTerms::DEFAULT_DUE_DAYS, 'sms', 'Jan Novák', []])
         ->and(array_column($input['preview']['warnings'], 'code'))->toBe(['registry_entry_missing'])
         ->and($input['preview']['lines'])->toEqual([['name' => 'baterie', 'quantity' => '2.000', 'unit' => 'piece', 'unit_price' => 140000, 'vat_code' => null, 'vat_rate_bp' => 0, 'vat_estimated' => false, 'total' => 280000]])
         ->and($input['preview_digest'])->toBe(Issuing::preview($this->company, $this->draft)->digest())
-        ->and(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::DRAFT);
+        ->and(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::DRAFT)
+        ->and(InvoiceMessages::sent($this->company))->toBe([]);
 });
 
-it('souhlas s podpisem fakturu vystaví; věta souhlasu řekne číslo, částku, splatnost a že nic neodešlo', function () {
+it('souhlas s podpisem fakturu vystaví; věta souhlasu řekne číslo, částku, splatnost a kudy odkaz odchází', function () {
     $company = $this->company;
     $proposal = ($this->card)();
     $raised = Proposals::load($company, $proposal);
@@ -102,7 +91,7 @@ it('souhlas s podpisem fakturu vystaví; věta souhlasu řekne číslo, částku
 
     expect([$document->state, $document->totals['payable'] ?? null, $document->payment_method, $document->due_date])->toBe([Document::ISSUED, 280000, 'cash', '2026-12-10'])
         ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Approved)
-        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Faktura 2026000001 (Jan Novák) je vystavená na 2 800 Kč se splatností 10. prosince. Zákazníkovi zatím nic neodešlo.')
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, je to hotové. Faktura 2026000001 (Jan Novák) je vystavená na 2 800 Kč se splatností 10. prosince. Odkaz na ni odchází zákazníkovi SMS.')
         // Souhlas i vystavení ověří podpis nad touž zprávou souhlasu, ne nad obsahem akce.
         ->and(AcceptSignatures::$messages)->toBe(array_fill(0, 2, ProposalSignature::message($company->id, $proposal, $raised->payload_hash, ['decision' => 'approve'])));
 });
@@ -176,7 +165,7 @@ it('karta bezhotovostní faktury z doby bez účtu firmy: firma pak účet přid
 it('karta s důvodem, který brání vystavení: vznikne s ním; souhlas nic nevystaví a koncept zůstane', function (Closure $before, PaymentMethod $method, string $code, string $reason) {
     $company = $this->company;
     $before($company, $this->draft);
-    $proposal = ($this->card)(invoiceCardInput($company, $this->draft, $method));
+    $proposal = ($this->card)(InvoiceMessages::cardInput($company, $this->draft, $method));
     $blockers = Proposals::load($company, $proposal)->payload['command']['input']['preview']['blockers'];
 
     CreditNotes::approveCard($company, $proposal);
@@ -212,7 +201,7 @@ it('karta s důvodem, který brání vystavení: vznikne s ním; souhlas nic nev
 it('karta nad zákazníkem bez jména má text bez jména', function () {
     CompanyActions::run($this->company, new RunStatement('update persons set display_name = null, short_name = null where id = (select customer_person_id from jobs where id = ?)', [DocumentDrafts::load($this->company, $this->draft)->job_id]));
 
-    expect(Proposals::load($this->company, ($this->card)())->payload['text'] ?? null)->toBe('Vystavit fakturu na 2 800 Kč (zákazník bez jména)?');
+    expect(Proposals::load($this->company, ($this->card)())->payload['text'] ?? null)->toBe('Vystavit fakturu na 2 800 Kč (zákazník bez jména) a poslat ji zákazníkovi SMS?');
 });
 
 it('firma mezitím nemá výchozí účet: souhlas nic nevystaví a důvod je ve větě souhlasu', function () {

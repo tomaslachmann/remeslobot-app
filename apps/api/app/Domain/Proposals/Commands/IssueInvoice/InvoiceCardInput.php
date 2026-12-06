@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Commands\IssueInvoice;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
+use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
@@ -12,10 +13,7 @@ use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Snapshot\Parties;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
-use App\Domain\Jobs\JobCustomer;
 use App\Domain\Proposals\Commands\IssueInvoice\Blockers\IssueBlockers;
-use App\Domain\Rooms\Outbound\CustomerOutbox;
-use App\Domain\Rooms\RoomCustomer;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Str;
 
@@ -118,19 +116,19 @@ final class InvoiceCardInput
                 // údaje Bára kartu založí znovu, aby vyřešený důvod nevypínal schválení.
                 'blockers' => IssueBlockers::of($facts),
                 'warnings' => $supplier['registry_entry'] === null ? [self::NO_REGISTRY_ENTRY] : [],
+                // Proč faktura bez kanálu neodejde (#277): text karty i Bára to řeknou po pravdě.
+                'unsent' => $channel === null ? app(PortalMessages::class)->unsentReason($draft->job_id) : null,
             ],
         ];
     }
 
     /**
-     * Kanál, kterým by zpráva zákazníkovi zakázky konceptu odešla bez volby ({@see CustomerOutbox::offer()}); `null`,
-     * když zákazník nemá místnost nebo kudy psát. TODO(#277): odeslání faktury tímhle kanálem po vystavení.
+     * Kanál, kterým faktura z konceptu po vystavení odejde ({@see IssueInvoiceCommand}); `null`, když zákazník nemá
+     * kudy psát nebo řekl „nepište mi“ ({@see PortalMessages::defaultChannel()}).
      */
     public static function defaultChannel(Document $draft): ?string
     {
-        $room = RoomCustomer::roomIdOfPerson(JobCustomer::of($draft->job_id));
-
-        return $room === null ? null : app(CustomerOutbox::class)->offer($room)->replyChannel;
+        return app(PortalMessages::class)->defaultChannel($draft->job_id);
     }
 
     /**

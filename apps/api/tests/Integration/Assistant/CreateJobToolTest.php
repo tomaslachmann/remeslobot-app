@@ -12,6 +12,7 @@ use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Geocoding\AddressCandidate;
 use App\Domain\Geocoding\Drivers\Fake\FakeGeocoding;
+use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobSite;
@@ -188,6 +189,24 @@ it('geocoding selže: adresa se uloží neověřená bez nabídky a zakázka vzn
     expect(ReplyTurns::results($model)[0][0])->toContain(CreateJobTool::ADDRESS_SAVED)
         ->and($job->site())->toEqual(new JobSite('Lipová 12'))
         ->and($job->offeredPlaceIds())->toBe([]);
+});
+
+it('adresa, kterou akce odmítne: zakázka zůstane a výsledek řekne, že se adresa neuložila', function () {
+    $scene = $this->scene;
+    $turn = new AssistantTurn((string) Str::uuid7(), $scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+    $run = new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($scene->company->id, $scene->workerId));
+    // Volání přímo, mimo bránu: schéma by delší adresu odmítlo dřív, test hlídá, jak nástroj ohlásí odmítnutí akce.
+    $call = createJobCall($this->novak, ['address' => str_repeat('a', SetJobSite::MAX_ADDRESS_LENGTH + 1)])->content[0];
+    assert($call instanceof ToolCall);
+
+    $outcome = app(CreateJobTool::class)->run($call, $run);
+    [$job] = createJobJobs($scene, $this->novak);
+
+    expect($outcome->isError)->toBeFalse()
+        ->and($outcome->text)->toStartWith(sprintf(CreateJobTool::CREATED, $job->id, 'enquiry'))
+        ->toContain('Adresa se neuložila:')
+        ->not->toContain(CreateJobTool::ADDRESS_SAVED)
+        ->and($job->site())->toBeNull();
 });
 
 it('obnovené volání pod stejným klíčem zakázku přehraje, místo aby ji našlo jako otevřenou', function () {

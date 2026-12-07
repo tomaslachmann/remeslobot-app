@@ -24,8 +24,8 @@ use App\Support\Database\TransactionLock;
  * kód ji nepřevádí (CONTEXT: Jednotka). Název a jednotka jsou ve firmě unikátní bez ohledu na stav
  * (zakladatel: „Název a jednotka unikátní (Recommended)“): přesná shoda, žádný výklad jazyka.
  *
- * Volnou položku z hotového bloku diktátu sem posílá `ItemSentence::writes()` s výchozí sazbou firmy.
- * TODO(#1481): nástroj v rozhovoru a návrh „Uložit do ceníku?“.
+ * Volnou položku z hotového bloku diktátu sem posílá `ItemSentence::writes()` s výchozí sazbou firmy, položku
+ * z rozhovoru nástroj `add_price_list_item` (#1481) s původem `conversation`.
  * TODO(#525): unikát se zúží na nevyřazené položky.
  */
 final readonly class AddPriceListItem implements Action, CustomerNever, FreeForUser

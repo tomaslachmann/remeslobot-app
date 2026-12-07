@@ -72,6 +72,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Fakturační údaje zákazníka dohledá v registru firem `search_business_register` a zápis navrhne `propose_billing_details` (#48), jen v režimu řemeslník.
  * Údaje vlastní firmy navrhne kartou `propose_company_details` (#1474), jen v režimu řemeslník.
  * Bankovní účet firmy navrhne kartou s podpisem `propose_bank_account` a přečte `list_bank_accounts` (#1557), jen v režimu řemeslník.
+ * Položku ceníku z věty řemeslníka zapíše nepotvrzenou s kartou „Uložit do ceníku?“ `add_price_list_item` (#1481), jen v režimu řemeslník.
  * Rozhodnutí myslícího tahu `stay_silent` a `revisit_at` (#1092) má jen Hlídač.
  * Zápis poptávky (#1197) má zákazník a telefon `update_enquiry_brief`, řemeslník a Hlídač `update_job_brief` (#715).
  * Porada vyvolá zamyšlení nad člověkem nebo zakázkou nástrojem `wake_subject` (#263), který má jen Hlídač.
@@ -101,6 +102,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  */
 const MODE_TOOLS = [
     'tradesman' => [
+        'add_price_list_item',
         'answer_appointment_card',
         'ask_for_decision',
         'cancel_appointment',

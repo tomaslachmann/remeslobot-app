@@ -9,6 +9,7 @@ use App\Domain\Assistant\Subjects\Conversation\WaitingProposals;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Proposals\OpenProposal;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Support\Tenancy\CompanyContext;
@@ -118,6 +119,10 @@ it('oznámení o návratu zákazníka nečeká (#1822), ale Bára o něm ví z `
 
     $question = openProposalsQuestion($scene, (string) $input->roomId, 'Kdy můžeš k Horákovým?');
 
+    // Aplikace oznámení ukázala (starý klient poslal „Dobře.“): Bára o něm ví dál.
+    foreach (CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', NoticeType::NAME)->pluck('id')) as $noticeId) {
+        Proposals::answer($scene->company, $scene->workerId, $noticeId, ['acknowledged' => true]);
+    }
     $context = openProposalsAsk($scene);
     $notices = collect($context['recent_notices']);
 

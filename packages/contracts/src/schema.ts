@@ -2156,7 +2156,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            status: "pending" | "cancel_offered";
+            status: "pending" | "cancel_offered" | "answered";
             /** @description Termíny, na které návrh odkazuje, ve tvaru termínu z bloku kalendáře. Termín, který ve firmě není, chybí. */
             appointments: {
                 appointment_id: string;

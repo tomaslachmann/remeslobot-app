@@ -7541,7 +7541,8 @@
                         "type": "string",
                         "enum": [
                             "pending",
-                            "cancel_offered"
+                            "cancel_offered",
+                            "answered"
                         ]
                     },
                     "appointments": {

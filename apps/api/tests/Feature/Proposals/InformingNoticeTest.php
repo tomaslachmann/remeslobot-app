@@ -91,3 +91,37 @@ it('push na zamčené obrazovce nese i oznámení, ale „Čeká na tebe“ poč
     expect($message?->body)->toContain('Čeká na tebe: 2 věci')
         ->and($message?->body)->not->toContain('Čeká na tebe: 8');
 });
+
+it('oznámení vzaté na vědomí starým klientem je dál ve výpisu i v `recent_notices`: nepotvrzuje se', function () {
+    Proposals::answer(Companies::find($this->company), $this->userId, $this->notices[0], ['acknowledged' => true]);
+
+    $list = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/proposals")->assertOk();
+    $context = asTradesman($this, fn () => app(WaitingProposals::class)->of($this->userId, 'Europe/Prague'));
+
+    expect($list->json('proposals.*.id'))->toContain($this->notices[0])
+        ->and(array_column($context['recent_notices'], 'id'))->toContain($this->notices[0]);
+});
+
+it('oznámení starší než sedm dní není ve výpisu ani v `recent_notices`', function () {
+    $this->travel(8)->days();
+    $fresh = Proposals::id(Proposals::raise(Companies::find($this->company), 'notice', ['text' => 'Čerstvé.'], $this->room));
+
+    $list = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/proposals")->assertOk();
+    $context = asTradesman($this, fn () => app(WaitingProposals::class)->of($this->userId, 'Europe/Prague'));
+
+    expect(array_column($context['recent_notices'], 'id'))->toBe([$fresh])
+        ->and($list->json('proposals.*.id'))->toContain($fresh)
+        ->and($list->json('proposals.*.id'))->not->toContain($this->notices[0])
+        ->and($list->json('proposals.*.id'))->not->toContain($this->withJob);
+});
+
+it('`recent_notices` nese nejvýš deset nejnovějších a říká, kolik se nevešlo', function () {
+    foreach (range(6, 12) as $number) {
+        Proposals::raise(Companies::find($this->company), 'notice', ['text' => "Domluvila jsem termín {$number}."], $this->room);
+    }
+
+    $context = asTradesman($this, fn () => app(WaitingProposals::class)->of($this->userId, 'Europe/Prague'));
+
+    expect($context['recent_notices'])->toHaveCount(WaitingProposals::NOTICES)
+        ->and($context['recent_notices_not_listed'])->toBe(3);
+});

@@ -91,14 +91,16 @@ final readonly class Proposals
         return $this->visible->open();
     }
 
-    /**
-     * Jako {@see open()} i s oznámeními, která jen informují a čekají, až je aplikace ukáže (#1822).
-     *
-     * @return Builder<Proposal>
-     */
+    /** @return Builder<Proposal> čekající věci i čerstvá oznámení ({@see Listing}, #1822) */
     public function pending(): Builder
     {
         return $this->visible->pending();
+    }
+
+    /** @return Builder<Proposal> čerstvá oznámení, která jen informují ({@see Listing::freshSince()}) */
+    public function notices(): Builder
+    {
+        return $this->visible->informing();
     }
 
     /**

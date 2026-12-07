@@ -5,7 +5,7 @@ namespace App\Domain\Proposals;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 
-/** Čekající návrhy k subjektu ve firmě z kontextu, od nejstaršího, stejný výběr jako {@see Proposals::pending()}. */
+/** Čekající návrhy a čerstvá oznámení k subjektu ve firmě z kontextu, od nejstaršího, stejný výběr jako {@see Proposals::pending()}. */
 final readonly class PendingProposals
 {
     public function __construct(private Proposals $proposals, private ProposalSubjects $subjects) {}

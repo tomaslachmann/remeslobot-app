@@ -144,7 +144,8 @@ final readonly class TurnQuestion
 
     /**
      * Oznámení k místnosti; `room_id` návrhu vede aplikaci na zprávy. Dokud je předchozí
-     * čerstvé ({@see Listing::NOTICE_DAYS} dní; oznámení se nepotvrzuje), další nevznikne: o místnosti už ví a nový stav na to netřeba.
+     * novější než {@see Listing::CUSTOMER_BACK_HOURS} hodin (oznámení se nepotvrzuje), další nevznikne: o místnosti už ví
+     * a nový stav na to netřeba; viditelné je oznámení déle ({@see Listing::NOTICE_DAYS} dní).
      *
      * Oznámení dorazí na telefon pushem ({@see SendPush}, #245). Deduplikace zůstává:
      * čerstvé oznámení už na telefonu je, takže další dotaz žádné nové oznámení, a tedy ani push, nevytvoří;
@@ -155,7 +156,7 @@ final readonly class TurnQuestion
     {
         $unread = CompanyContext::run($run->turn->companyId, fn () => array_filter(
             $this->pendingProposals->ofMerged($subject, NoticeType::NAME),
-            fn (Proposal $notice) => ($notice->payload['text'] ?? null) === self::CUSTOMER_BACK,
+            fn (Proposal $notice) => ($notice->payload['text'] ?? null) === self::CUSTOMER_BACK && $notice->created_at >= Listing::customerBackSince(),
         ));
 
         return $unread !== [] ? null : $this->notice->tell($call, $run, self::CUSTOMER_BACK, 'Zprávu řemeslníkovi o návratu zákazníka', $subject, $run->turn->lastInputId);

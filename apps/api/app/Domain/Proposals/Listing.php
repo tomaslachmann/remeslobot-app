@@ -16,6 +16,9 @@ enum Listing
     /** Jak dlouho je oznámení vidět v aplikaci a v kontextu Báry; pak zestárne samo, nepotvrzuje se (#1822). */
     public const int NOTICE_DAYS = 7;
 
+    /** Dokud je předchozí oznámení „zákazník se vrátil“ tak nové, další pro téhož zákazníka nevznikne (#1822). */
+    public const int CUSTOMER_BACK_HOURS = 24;
+
     case Waiting;
     case Everything;
     case Information;
@@ -24,6 +27,12 @@ enum Listing
     public static function freshSince(): CarbonImmutable
     {
         return now()->toImmutable()->subDays(self::NOTICE_DAYS);
+    }
+
+    /** Od kdy je oznámení „zákazník se vrátil“ dost nové, aby další nevzniklo. */
+    public static function customerBackSince(): CarbonImmutable
+    {
+        return now()->toImmutable()->subHours(self::CUSTOMER_BACK_HOURS);
     }
 
     /** @return Builder<Proposal> */

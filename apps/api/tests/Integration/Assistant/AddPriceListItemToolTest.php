@@ -34,6 +34,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | Situace | Bára | Ceník |
  * |---|---|---|
  * | „Dej do ceníku kotvení lišt 40 za metr“ (plátce i neplátce, i s povolenou oblastí) | karta „Uložit do ceníku?“ s výchozí sazbou a podpisem | nepotvrzená položka `conversation`, sazba výchozí |
+ * | „montáž 550 na hodinu“ (jiná jednotka z výčtu) | karta „… za 550 Kč/h …“ | nepotvrzená položka v hodinách |
  * | řemeslník kartu schválí s podpisem | – | položka potvrzená |
  * | jednotka mimo seznam | schéma volání odmítne (jednotka je výčet, popis říká doptat se) | nic, karta nevznikne |
  * | položka se stejným názvem a jednotkou je potvrzená | dostane, že v ceníku už je | beze změny, karta nevznikne |
@@ -87,6 +88,13 @@ it('položka z věty: nepotvrzená s výchozí sazbou a karta s podpisem, ani s 
     'plátce s povolenou oblastí' => [true, true, 'Uložit do ceníku „Kotvení lišt“ za 40 Kč/m bez DPH, DPH 21 %?'],
     'neplátce' => [false, false, 'Uložit do ceníku „Kotvení lišt“ za 40 Kč/m, bez DPH?'],
 ]);
+
+it('jiná jednotka z výčtu: položka i karta mají jednotku z volání', function () {
+    $result = ($this->add)(['name' => 'Montáž', 'unit' => 'hour', 'unit_price' => 55000], 'Dej do ceníku montáž 550 na hodinu.');
+
+    expect($result)->toBe([CardInResults::said('Uložit do ceníku „Montáž“ za 550 Kč/h bez DPH, DPH 21 %?'), false])
+        ->and(($this->items)())->toBe([['Montáž', 'hour', 55000, 'standard', PriceListItemState::Unconfirmed, PriceListItemOrigin::Conversation]]);
+});
 
 it('po souhlasu s podpisem zařízení je položka potvrzená', function () {
     ($this->add)([]);

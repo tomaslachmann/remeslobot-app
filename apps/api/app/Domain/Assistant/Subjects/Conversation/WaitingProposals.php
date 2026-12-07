@@ -22,6 +22,8 @@ use App\Support\Tenancy\UserContext;
  * ve stejném tvaru jako `open_proposals` (u oznámení o návratu zákazníka i jeho zpráva, #856); kolik se nevešlo, říká
  * `recent_notices_not_listed`.
  *
+ * TODO(#1820): `recent_notices` je přechodná cesta, dokud oznámení nejsou záznamem v rozhovoru (ADR 0049, zásada 10).
+ *
  * Čte v `UserContext` vlastníka rozhovoru, takže výběr je stejný jako jeho výpis: návrhy z jeho soukromého
  * rozhovoru ano, z cizího ne; omezení podle rolí přijde s #596 ve výpisu. Ve firmě z `CompanyContext::run()`.
  */

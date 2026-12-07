@@ -7,6 +7,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\CreateJob\CreateJobTool;
+use App\Domain\Assistant\Tools\EnquiryBrief\EnquiryBriefWrite;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Geocoding\AddressCandidate;
@@ -27,6 +28,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\People;
 
 /*
@@ -119,8 +121,9 @@ it('„kuchyň u Horákové, domluvené“: stará rozdělaná zakázka vznikne 
     ]);
     [$job] = createJobJobs($scene, $horakova);
 
-    expect(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(CreateJobTool::CREATED, $job->id, 'agreed'))->not->toContain('Adresa')
+    expect(ReplyTurns::results($model)[0])->toBe([sprintf(CreateJobTool::CREATED, $job->id, 'agreed').' '.sprintf(EnquiryBriefWrite::WRITTEN, $job->id), false])
         ->and($job->status)->toBe(JobStatus::Agreed)
+        ->and(createJobBrief($scene, $job->id)?->only(['about', 'open']))->toBe(['about' => 'Kuchyňská linka.', 'open' => ''])
         ->and($job->site())->toBeNull()
         ->and(app(FakeGeocoding::class)->queries())->toBe([]);
 });
@@ -142,6 +145,36 @@ it('člověk, který ve firmě není, ani koncový stav nic nezaloží a model d
         // Koncový stav není ve výčtu schématu, odmítne ho brána.
         ->and($results[1][1])->toBeTrue()
         ->and(createJobJobs($scene, $this->novak))->toBe([]);
+});
+
+it('člověk z jiné firmy: nic se nezaloží a model dostane NO_PERSON', function () {
+    $scene = $this->scene;
+    $stranger = People::create(Companies::create('Novák instalace'), 'Jan Cizí', '+420605777888');
+    BlindFake::knows($stranger, 'schválně člověk jiné firmy: test hlídá hranici firmy');
+
+    $model = TradesmanTurns::ask($scene, 'Cizí volal, chce koupelnu.', [createJobCall($stranger), Reply::withText('Nikoho takového nemáš.')]);
+
+    expect(ReplyTurns::results($model))->toBe([[CreateJobTool::NO_PERSON, true]])
+        ->and(createJobJobs($scene, $stranger))->toBe([]);
+});
+
+it('zápis, který akce odmítne: zakázka zůstane, výsledek řekne, že se zápis neuložil, a další volání vrátí existující', function () {
+    $scene = $this->scene;
+    BlindFake::knows($this->novak, 'člověk z přípravy testu; Bára ho má z hledání, test ten krok vynechává');
+
+    $model = TradesmanTurns::ask($scene, 'Novák volal, chce koupelnu.', [
+        createJobCall($this->novak, ['about' => '   '], 'call_blank_brief'),
+        createJobCall($this->novak, [], 'call_again'),
+        Reply::withText('Založila jsem.'),
+    ]);
+    $jobs = createJobJobs($scene, $this->novak);
+    [$first, $again] = ReplyTurns::results($model);
+
+    expect($jobs)->toHaveCount(1)
+        ->and($first[1])->toBeFalse()
+        ->and($first[0])->toStartWith(sprintf(CreateJobTool::CREATED, $jobs[0]->id, 'enquiry'))->toContain('Zápis se neuložil:')
+        ->and(createJobBrief($scene, $jobs[0]->id))->toBeNull()
+        ->and($again[0])->toStartWith('Nic se nezaložilo: zákazník už má otevřenou zakázku:')->toContain($jobs[0]->id);
 });
 
 it('geocoding selže: adresa se uloží neověřená bez nabídky a zakázka vznikne', function () {

@@ -42,7 +42,7 @@ use Illuminate\Support\Str;
  * termínem). Den bez času a zaměření bez konce doplní kalendář ({@see AgreedParts}).
  *
  * Člověka ani zakázku nezakládá: zakázka, kterou ve firmě nenajde, je pravdivé „nenalezeno“. TODO(#1563): člověk z věty;
- * zakázku z věty zakládá `create_job` (#1573). Když se má Bára zákazníka teprve zeptat, nabídne mu čas kartou `offer_appointment`
+ * TODO(#55): zakázka z věty. Když se má Bára zákazníka teprve zeptat, nabídne mu čas kartou `offer_appointment`
  * ({@see self::ASKING}).
  * Jen režim řemeslníka: řemeslník a zákazník nesdílejí nástroje (`ToolModeSidesTest`).
  */

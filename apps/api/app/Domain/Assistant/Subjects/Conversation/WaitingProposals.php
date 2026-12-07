@@ -18,8 +18,9 @@ use App\Support\Tenancy\UserContext;
  * jako data v popisu subjektu. Je to podklad, ne seznam k odříkání: co z něj řekne, rozhoduje parťák.
  *
  * Oznámení nečeká na rozhodnutí (#1822), proto není mezi `open_proposals` ani v počtu: Bára o něm ale ví (ADR 0049 zásada 10)
- * z `recent_notices`, nejvýš {@see self::NOTICES} nejnovějších, které aplikace ještě nevzala na vědomí, ve stejném tvaru jako
- * `open_proposals` (u oznámení o návratu zákazníka i jeho zpráva, #856).
+ * z `recent_notices`, nejvýš {@see self::NOTICES} nejnovějších čerstvých ({@see Listing::NOTICE_DAYS} dní, nepotvrzují se),
+ * ve stejném tvaru jako `open_proposals` (u oznámení o návratu zákazníka i jeho zpráva, #856); kolik se nevešlo, říká
+ * `recent_notices_not_listed`.
  *
  * Čte v `UserContext` vlastníka rozhovoru, takže výběr je stejný jako jeho výpis: návrhy z jeho soukromého
  * rozhovoru ano, z cizího ne; omezení podle rolí přijde s #596 ve výpisu. Ve firmě z `CompanyContext::run()`.
@@ -41,14 +42,15 @@ final readonly class WaitingProposals
     /**
      * Návrhy čekající na uživatele `$userId` od nejstaršího, časy v pásmu `$timezone`; nic, když nic nečeká.
      *
-     * @return array{open_proposals?: list<array<string, mixed>>, open_proposals_not_listed?: int, recent_notices?: list<array<string, mixed>>}
+     * @return array{open_proposals?: list<array<string, mixed>>, open_proposals_not_listed?: int, recent_notices?: list<array<string, mixed>>, recent_notices_not_listed?: int}
      */
     public function of(string $userId, string $timezone): array
     {
-        [$waiting, $total, $notices] = UserContext::run($userId, fn (): array => [
+        [$waiting, $total, $notices, $noticeTotal] = UserContext::run($userId, fn (): array => [
             $this->proposals->waiting(self::LIMIT),
             $this->proposals->open()->count(),
             $this->proposals->waiting(self::NOTICES, listing: Listing::Information),
+            $this->proposals->notices()->count(),
         ]);
         $unlisted = $total - count($waiting);
 
@@ -56,6 +58,7 @@ final readonly class WaitingProposals
             ...($waiting === [] ? [] : ['open_proposals' => array_map(fn (OpenProposal $open) => $this->brief($open, $timezone), $waiting)]),
             ...($unlisted > 0 ? ['open_proposals_not_listed' => $unlisted] : []),
             ...($notices === [] ? [] : ['recent_notices' => array_map(fn (OpenProposal $open) => $this->brief($open, $timezone), $notices)]),
+            ...($noticeTotal > count($notices) ? ['recent_notices_not_listed' => $noticeTotal - count($notices)] : []),
         ];
     }
 

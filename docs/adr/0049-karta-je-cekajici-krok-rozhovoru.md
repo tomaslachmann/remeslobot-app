@@ -1,0 +1,52 @@
+---
+status: accepted
+---
+
+# Karta je čekající krok rozhovoru: jeden zápis odpovědi, jeden výsledek, jeden tah
+
+Rozhodl zakladatel 6. 12. 2026. K připomínkám z téhož dne („Schvaleni by melo jit i textem a projevit se i na karte, ne?“, „nemeli bychom dávat i něco jako je tady na odpovedi jen ciste misto textu? jak mi davas na vyber bud checkboxy nebo select atd ?“) řekl: „jo ale nechci at se ti tickety vytvari tak ad hoc, tohle musí být vytvorene jako soucast architektury  - jádra. tzn plynulá konverzace - karta je součást ní, ne ?“ a „potrebujeme nastolid spravny smer ktery se NEBUDE menit“. Směr níže schválil výběrem „Schvaluji směr (Doporučeno)“ po třech nezávislých návrzích, oponentuře, prototypu dvou variant se živou zkouškou a návrhu systémového architekta.
+
+## Kontext
+
+Na `main` (6. 12. 2026) ťuknutí na kartu, podpis i provedení fungují a Bára po ťuknutí odpoví jednou. Odpověď větou uměly jen karty termínu (#1604). Zobecnění v PR #1812 přineslo dvojí odpověď, ticho vynucované pokynem modelu a kartu zavřenou nesouvisející větou; nesloučilo se. Prototyp ukázal dvě cesty, jak Báře doručit výsledek karty už v tomtéž tahu:
+
+- provést příkaz karty přímo z tahu: obchází pořadí a odložení zpracování firmy, řetěz provede v jedné transakci místo po krocích a u odmítnutého příkazu hrozí dvojí provedení;
+- zapsat odpověď a v tahu počkat na vykonavatele: záruky zůstávají, živě dvakrát ze dvou jedna odpověď Báry (čekání 4 až 5 s).
+
+## Rozhodnutí
+
+1. Na kartu se odpovídá jedním zápisem, ať odpověď přijde ťuknutím, větou, hlasem, podpisem nebo z oznámení.
+2. Co z odpovědi plyne, provádí jeden vykonavatel mimo tah; tah Báry příkaz karty nikdy neprovádí sám.
+3. Tah nečeká na člověka; na výsledek odpovědi, kterou sám zapsal, krátce počká, a když se nedočká, řekne po pravdě „zapsáno“.
+4. Výsledek karty je záznam od systému, který říká, co se doopravdy stalo a co ne, a dostane ho právě jeden tah.
+5. Kód nikdy nepíše slova za člověka; za jeho slova platí jen to, co sám napsal nebo řekl.
+6. Ke které kartě věta patří, posuzuje Bára; kód hlídá hranice a češtině nerozumí.
+7. Peníze chrání podpis zařízení vázaný na obsah; karta si o něj řekne sama při vzniku a věta ho nenahradí.
+8. Čeká jen to, na čem něco visí (příkaz, podpis, zákazník, myšlení); oznámení a rychlé odpovědi nečekají a nemají stav.
+9. Zákazník nemá karty ani nástroj odpovědi; jeho slova ani ťuknutí nic neschválí.
+10. Co se stane mimo rozhovor, se Báře říká jednou cestou: záznamem od systému v rozhovoru toho, kdo to smí vidět.
+11. Co Bára smí sama, řídí dohody; odpověď na kartu je neobchází.
+
+Měnit se smí provedení: délka čekání, názvy, pořadí kroků, vzhled karet a tlačítek a to, které události se do rozhovoru přihlásí.
+
+Další volby zakladatele z 6. 12. 2026, které zásady zpřesňují:
+
+- Odpověď větou platí pro „Ano, všechny karty“; u karty s podpisem „Věta + Face ID“.
+- Face ID hned i u karty, kterou Bára právě založila z jeho pokynu: „Ano, hned“ (zásada 7).
+- Oznámení nečekají na potvrzení: „Ne, stačí zobrazit“ (zásada 8).
+- Po ťuknutí místo věty zapsané za řemeslníka: „Stav na kartě, žádná bublina“ (zásada 5).
+- Zákazník ve výloze dostane možnosti k ťuknutí: „Ano, hlavně časy termínů“ (zásada 9: ťuknutí je jeho zpráva).
+- Co když měření ukáže, že nesouvisející věta umí zavřít kartu: „uvidime a potom domyslime je to todo“. Zásada 6 platí do té doby tak, jak je.
+
+## Důsledky
+
+- Výsledek karty zapisuje systém jako záznam rozhovoru (`proposal_outcome`) s fakty o tom, co se provedlo a co ne, a je vstupem tahu. Větu za řemeslníka kód nepíše.
+- Nástroj pro odpověď větou odpověď zapíše a na výsledek čeká se stropem; příkaz v tahu neprovádí. Když se nedočká, výsledek dostane další tah.
+- Výzva k podpisu vzniká s kartou.
+- Oznámení nejsou čekající karty.
+- Rychlé odpovědi jsou nabídka u poslední zprávy; ťuknutí je zpráva toho, kdo ťukl, s vyznačeným původem.
+- Nový kanál, role, telefonní hovor, „schválit vše“ a odpověď z oznámení přidávají cestu k témuž zápisu, ne nový mechanismus.
+
+## Odchylka od Claude Code
+
+Dotaz na uživatele v Claude Code tah zastaví, dokud uživatel neodpoví. Tady tah na člověka nečeká: řemeslník odpoví za hodinu nebo vůbec, čeká víc věcí naráz a karty zakládá i myšlení mimo rozhovor. Platí „návrh je odložený příkaz, ne zastavený agent“ (`docs/fable/system-nad-agentem.md`, ADR 0041). Shodné zůstává, že odpověď se Báře vrací jako výsledek kroku a že mluví jednou.

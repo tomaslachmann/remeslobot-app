@@ -58,7 +58,8 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
         $appointments = json_decode(ScheduleSlots::appointments(), true, flags: JSON_THROW_ON_ERROR);
         $this->add(self::BASE, PayloadSchema::shape([
             'id' => PayloadSchema::ID,
-            'status' => PayloadSchema::names(...array_column(ProposalStatus::open(), 'value')),
+            // `answered` jen u oznámení, které starý klient vzal na vědomí: oznámení se nepotvrzuje a je vidět, dokud je čerstvé (#1822).
+            'status' => PayloadSchema::names(...array_column([...ProposalStatus::open(), ProposalStatus::Answered], 'value')),
             'appointments' => [...$appointments, 'description' => 'Termíny, na které návrh odkazuje, ve tvaru termínu z bloku kalendáře. Termín, který ve firmě není, chybí.'],
             'answer_options' => PayloadSchema::listOf($jsonObject),
             'free_text_field' => ['type' => ['string', 'null']],

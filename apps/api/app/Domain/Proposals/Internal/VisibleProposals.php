@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\Internal;
 
+use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
@@ -35,18 +36,35 @@ final readonly class VisibleProposals
     }
 
     /**
-     * Viditelné návrhy, které jsou ve stavu k rozhodnutí (čekající i s nabídkou zrušení), i oznámení, která jen informují
-     * ({@see InformsOnly}) a čekají, až je aplikace ukáže.
+     * Viditelné návrhy ve stavu k rozhodnutí (čekající i s nabídkou zrušení), i oznámení, která jen informují.
      *
      * @return Builder<Proposal>
      */
-    public function pending(): Builder
+    private function undecided(): Builder
     {
         return $this->visible()->whereIn('status', ProposalStatus::open());
     }
 
     /**
-     * Jen oznámení, která jen informují a ještě čekají, až je aplikace ukáže: Bára o nich ví, ale nečekají na nic.
+     * Návrhy, na kterých něco visí ({@see undecided()}), bez oznámení, která jen informují ({@see InformsOnly}): na nich
+     * nic nevisí, takže nejsou čekající věc (#1822, zakladatel 6. 12. 2026: „Ne, stačí zobrazit“). Platí i pro staré
+     * oznámení, které ještě stojí ve stavu čekající.
+     *
+     * @return Builder<Proposal>
+     */
+    public function open(): Builder
+    {
+        $query = $this->undecided();
+        foreach ($this->types->informing() as $type) {
+            $query->whereNot(fn (Builder $informing) => $type->informing($informing));
+        }
+
+        return $query;
+    }
+
+    /**
+     * Oznámení, která jen informují a jsou čerstvá ({@see Listing::freshSince()}) a nestažená. Nepotvrzují se nikým a
+     * ničím: stav `answered` (starý klient poslal „Dobře.“) je z výběru nevyřazuje, zestárnou samy.
      *
      * @return Builder<Proposal>
      */
@@ -54,27 +72,22 @@ final readonly class VisibleProposals
     {
         $types = $this->types->informing();
 
-        return $this->pending()->where(function (Builder $any) use ($types): void {
-            $any->whereRaw('false');
-            foreach ($types as $type) {
-                $any->orWhere(fn (Builder $informing) => $type->informing($informing));
-            }
-        });
+        return $this->visible()->where('status', '<>', ProposalStatus::Withdrawn)->where('created_at', '>=', Listing::freshSince())
+            ->where(function (Builder $any) use ($types): void {
+                $any->whereRaw('false');
+                foreach ($types as $type) {
+                    $any->orWhere(fn (Builder $informing) => $type->informing($informing));
+                }
+            });
     }
 
     /**
-     * Jako {@see pending()} bez oznámení, která jen informují: na nich nic nevisí, takže nejsou čekající věc (#1822,
-     * zakladatel 6. 12. 2026: „Ne, stačí zobrazit“). Platí i pro staré oznámení, které ještě stojí ve stavu čekající.
+     * Čekající návrhy i čerstvá oznámení: výběr pro výpis v aplikaci, push a soudce evalů.
      *
      * @return Builder<Proposal>
      */
-    public function open(): Builder
+    public function pending(): Builder
     {
-        $query = $this->pending();
-        foreach ($this->types->informing() as $type) {
-            $query->whereNot(fn (Builder $informing) => $type->informing($informing));
-        }
-
-        return $query;
+        return $this->visible()->where(fn (Builder $any) => $any->whereIn('id', $this->open()->select('id'))->orWhereIn('id', $this->informing()->select('id')));
     }
 }

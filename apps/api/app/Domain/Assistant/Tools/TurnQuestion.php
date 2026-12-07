@@ -10,6 +10,7 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
@@ -142,13 +143,13 @@ final readonly class TurnQuestion
     }
 
     /**
-     * Oznámení k místnosti; `room_id` návrhu vede aplikaci na zprávy. Dokud řemeslník předchozí
-     * nevzal na vědomí, další nevznikne: o místnosti už ví a nový stav na to netřeba.
+     * Oznámení k místnosti; `room_id` návrhu vede aplikaci na zprávy. Dokud je předchozí
+     * čerstvé ({@see Listing::NOTICE_DAYS} dní; oznámení se nepotvrzuje), další nevznikne: o místnosti už ví a nový stav na to netřeba.
      *
      * Oznámení dorazí na telefon pushem ({@see SendPush}, #245). Deduplikace zůstává:
-     * nepřečtené oznámení už na telefonu je, takže další dotaz žádné nové oznámení, a tedy ani push, nevytvoří;
+     * čerstvé oznámení už na telefonu je, takže další dotaz žádné nové oznámení, a tedy ani push, nevytvoří;
      * zákazník přitom dostane šablonu předání a řemeslník o novém dotazu nic nového neví (vědomě ponecháno, #245).
-     * Karta nepřečteného oznámení ukazuje zprávu, která ho vyvolala, ne nejnovější (#856); oznámení se nepřepisuje.
+     * Karta čerstvého oznámení ukazuje zprávu, která ho vyvolala, ne nejnovější (#856); oznámení se nepřepisuje.
      */
     private function noticeCustomerBack(ToolCall $call, ToolRun $run, SubjectRef $subject): ?string
     {

@@ -57,6 +57,7 @@ use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTo
 use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
+use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
 use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\Remember\Subjects\Job\JobSubject;
@@ -150,6 +151,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             FreeTimeTool::class,
             VisitsTool::class,
             NamePersonTool::class,
+            RecordPersonTool::class,
             PersonContactTool::class,
             CloseHandoffTool::class,
             AnswerAppointmentCardTool::class,

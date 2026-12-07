@@ -126,11 +126,11 @@ final readonly class SaveCustomerContactTool implements CheckEvidence
     }
 
     /**
-     * Telefon a e-mail z volání, jak je model poslal; prázdné vynechá.
+     * Telefon a e-mail z volání, jak je model poslal; prázdné vynechá. Sdílí ho `record_person` (#1563).
      *
      * @return array<string, string>
      */
-    private static function contacts(ToolCall $call): array
+    public static function contacts(ToolCall $call): array
     {
         $contacts = ['phone' => $call->input['phone'] ?? null, 'email' => $call->input['email'] ?? null];
 

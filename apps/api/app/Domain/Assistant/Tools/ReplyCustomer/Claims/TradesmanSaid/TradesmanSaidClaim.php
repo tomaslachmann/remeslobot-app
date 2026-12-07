@@ -68,7 +68,12 @@ final readonly class TradesmanSaidClaim implements AlwaysConfirm, ClaimKind, For
             return null;
         }
         // Z kontejneru až při čtení: návrhy, které digest čte, schvalují odpovědi přes registr tvrzení (cyklus závislostí).
-        $question = app(EntryDigest::class)->answers([$entry])[$entry->id]['in_reply_to']['question'] ?? null;
+        $answer = app(EntryDigest::class)->answers([$entry])[$entry->id] ?? null;
+        // Text, který za něj po vyřízení karty zapsal kód, jeho výrok není (#1823, pokus P1).
+        if ($answer !== null && $answer['written_for_him']) {
+            return null;
+        }
+        $question = $answer['in_reply_to']['question'] ?? null;
 
         // Kontrola potřebuje jen slova, ne ID záznamu.
         return ['said' => $said, ...(is_string($question) ? ['question' => $question] : [])];

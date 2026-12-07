@@ -7,7 +7,8 @@ namespace App\Domain\Steps;
  * `contact_refused` zákazník Báře zakázal psát, `contact_allowed` jí to zase dovolil (#1038); `busy_time_recorded`,
  * `absence_recorded` Bára zapsala obsazeno či nepřítomnost, `busy_time_cancelled`, `absence_cancelled` je zrušila
  * (#1606; zrušení je druh záznamu kalendáře a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` Bára zapsala
- * termín domluvený mimo aplikaci (#1598), `appointment_cancelled` zrušila termín zapsaný omylem (#1602).
+ * termín domluvený mimo aplikaci (#1598), `appointment_cancelled` zrušila termín zapsaný omylem (#1602); `person_recorded` Bára
+ * z věty řemeslníka zapsala nového člověka, `person_contact_added` člověku přidala nebo potvrdila kontakt (#1563).
  * Nová změna je nová hodnota tady, jádro deníku se podle ní nevětví.
  */
 enum StepChange: string
@@ -20,4 +21,6 @@ enum StepChange: string
     case AbsenceCancelled = 'absence_cancelled';
     case AppointmentAgreed = 'appointment_agreed';
     case AppointmentCancelled = 'appointment_cancelled';
+    case PersonRecorded = 'person_recorded';
+    case PersonContactAdded = 'person_contact_added';
 }

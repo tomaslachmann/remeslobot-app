@@ -132,6 +132,9 @@ const TOOL_ARGUMENTS = [
     'record_cost' => ['currency', 'description', 'job_id', 'overhead', 'purchased_on', 'total'],
     // Jen režim řemeslníka (#52): zakázku ověří kód ve firmě tahu, doklad hledá jen mezi doklady té zakázky, osoba je její zákazník.
     'record_payment' => ['amount', 'another_instalment', 'document_number', 'job_id'],
+    // Jen režim řemeslníka (#1563): existujícího člověka (`person_id`) čte kód ve firmě tahu jako `name_person`, nový je
+    // jméno, druh, role, kontakt a tvary; místnost ani zákazníka neurčují (`person()` vrací `null`).
+    'record_person' => ['accusative', 'dative', 'email', 'genitive', 'initial', 'instrumental', 'kind', 'name', 'new_person', 'person_id', 'phone', 'role', 'short_name'],
     // Zákazníka dává místnost tahu (#1038); model říká jen, jestli zákaz zapsat, nebo zrušit.
     'refuse_contact' => ['refused'],
     'relay_customer_note' => ['about_money', 'text'],

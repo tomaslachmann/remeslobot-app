@@ -12,6 +12,7 @@ use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Proposals\Execution\FailedSteps;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\FailureFactsType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
@@ -188,16 +189,18 @@ final readonly class EntryDigest
     }
 
     /**
-     * Zapsal text záznamu kód za řemeslníka po vyřízení karty (`ProposalEntries`: „Schváleno, je to hotové.“, „Nechci to.“)?
-     * Jeho jsou jen slova, která do karty sám napsal (pole `text` odpovědi), a možnost, kterou na otázce Báry vybral (pole
-     * `option`, jako na `main`); věta za rozhodnutí za jeho slova ani výrok neplatí (#1823, pokus P1). Porovnává se
-     * uložené pole, ne čeština.
+     * Zapsal text záznamu kód za řemeslníka po vyřízení karty (`ProposalEntries`: „Schváleno, je to hotové.“, „Nechci to.“,
+     * „Schváleno, ale nešlo to: …“, „Zrušeno, už to nechci.“)? Jeho jsou jen slova, která do karty dal, jak je uložená
+     * odpověď nese ({@see Answer::wordsOf()}: vybraná možnost nebo vlastní text). Kde karta do rozhovoru píše jiný text než
+     * uložený kód možnosti (karta učení: popisek rozsahu nebo „Ne“ místo `scope_type` / `discard`), za jeho slova nově
+     * neplatí; to je bezpečnější směr. Věta za rozhodnutí za jeho slova ani výrok neplatí (#1823, pokus P1). Porovnává
+     * se uložené pole, ne čeština.
      */
     private function writtenForHim(ConversationEntry $entry, Proposal $proposal): bool
     {
-        $own = $proposal->answer['text'] ?? $proposal->answer['option'] ?? null;
+        $own = Answer::wordsOf($proposal->answer ?? []);
 
-        return ! is_string($own) || $own !== $this->kinds->stored($entry->kind)->view($entry)->text;
+        return $own !== $this->kinds->stored($entry->kind)->view($entry)->text;
     }
 
     /**

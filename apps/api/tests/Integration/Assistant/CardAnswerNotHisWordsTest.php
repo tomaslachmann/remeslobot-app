@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Actions\RecordAgreedAppointment;
@@ -13,9 +14,12 @@ use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Proposals as DomainProposals;
+use App\Domain\Proposals\Types\Question\Contents\Learning\LearningContent;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
@@ -37,7 +41,9 @@ use Tests\Support\Proposals;
  * | po ťuknutí Schválit / Zamítnout `cancel_appointment` / `cancel_mistaken_appointment` se `said` z věty od kódu | „tohle v jeho zprávě není“, termín platí |
  * | `tradesman_said` opřený o větu od kódu | bez opory |
  * | vlastní slova napsaná do karty | jeho slova i výrok, termín se zruší |
- * | ťuknutá možnost otázky Báry („Ano“) | beze změny proti `main`: jeho odpověď i s otázkou (TradesmanSaidClaimTest) |
+ * | „Schváleno, ale nešlo to: …“, „Zrušeno, už to nechci.“ | stejně jako schválení a zamítnutí |
+ * | ťuknutá možnost otázky Báry, jejíž popisek je i uložená odpověď („Ano“) | jeho odpověď i s otázkou (TradesmanSaidClaimTest) |
+ * | ťuknutí na kartě učení (do rozhovoru jde popisek, uložený je kód možnosti) | nově bez opory, bezpečnější směr |
  * | věta od kódu | dál zapsaná a ve vstupu tahu beze změny |
  */
 
@@ -64,15 +70,25 @@ function notWordsDrain(): void
     } while ($processed > 0);
 }
 
-/** Karta s testovacím příkazem ze skutečného doběhlého tahu nad jeho rozhovorem, vyřízená ťuknutím `$decision`. */
-function notWordsTappedCard(Appointments $scene, string $decision): string
+/**
+ * Karta s testovacím příkazem ze skutečného doběhlého tahu nad jeho rozhovorem, vyřízená cestou `$how`: ťuknutí
+ * `approve` / `decline`, schválení s příkazem, který neprojde (`failed`), nebo ťuknutí na nabídnuté stažení (`withdrawn`).
+ */
+function notWordsTappedCard(Appointments $scene, string $how): string
 {
     TradesmanTurns::ask($scene, 'Pošli Novákovi potvrzení.', [Reply::withText('Dám ti to ke schválení.')]);
     notWordsDrain();
     $turn = collect(Turns::all($scene->company))->last()->id;
-    $card = Proposals::id(Proposals::send($scene->company, Proposals::make('approval', ['text' => 'Poslat Novákovi potvrzení?', 'command' => ['type' => 'test_command', 'input' => []]], Proposals::room($scene->company), subjectType: 'room', turnId: $turn)));
+    $input = $how === 'failed' ? ['fail' => true] : [];
+    $card = Proposals::id(Proposals::send($scene->company, Proposals::make('approval', ['text' => 'Poslat Novákovi potvrzení?', 'command' => ['type' => 'test_command', 'input' => $input]], Proposals::room($scene->company), subjectType: 'room', turnId: $turn)));
     notWordsDrain();
-    Proposals::answer($scene->company, $scene->workerId, $card, ['decision' => $decision]);
+    if ($how === 'withdrawn') {
+        test()->travel(25)->hours();
+        Proposals::followUp();
+        expect(app(DomainProposals::class)->confirmCancel(Actor::tradesman($scene->company->id, $scene->workerId), $card, (string) Str::uuid7())->ok())->toBeTrue();
+    } else {
+        Proposals::answer($scene->company, $scene->workerId, $card, ['decision' => $how === 'failed' ? 'approve' : $how]);
+    }
     notWordsDrain();
 
     return $card;
@@ -113,6 +129,8 @@ it('věta od kódu se dál zapisuje a je vstupem tahu jako dřív, jen s přízn
 })->with([
     'schválení' => ['approve', 'Schváleno, je to hotové.'],
     'zamítnutí' => ['decline', 'Nechci to.'],
+    'neprovedené schválení' => ['failed', 'Schváleno, ale nešlo to: Testovací příkaz odmítnut.'],
+    'stažení kartou' => ['withdrawn', 'Zrušeno, už to nechci.'],
 ]);
 
 it('po ťuknutí se věta od kódu jako jeho slova nepoužije: termín se nezruší (oprava P1)', function (string $decision, string $tool, string $said) {
@@ -130,6 +148,8 @@ it('po ťuknutí se věta od kódu jako jeho slova nepoužije: termín se nezru�
     'schválení, zapsáno omylem' => ['approve', CancelMistakenAppointmentTool::NAME, 'Schváleno'],
     'zamítnutí, zrušení se zprávou' => ['decline', CancelAppointmentTool::NAME, 'Nechci to'],
     'zamítnutí, zapsáno omylem' => ['decline', CancelMistakenAppointmentTool::NAME, 'Nechci to'],
+    'neprovedené schválení, zapsáno omylem' => ['failed', CancelMistakenAppointmentTool::NAME, 'nešlo to'],
+    'stažení kartou, zrušení se zprávou' => ['withdrawn', CancelAppointmentTool::NAME, 'už to nechci'],
 ]);
 
 /** Opora tvrzení `tradesman_said` o jeho záznam `$kind` s odkazem na kartu `$card` v rozhovoru scény. */
@@ -147,7 +167,20 @@ it('věta od kódu není výrok řemeslníka: tvrzení tradesman_said se o ni ne
     $card = notWordsTappedCard($this->scene, $decision);
 
     expect(notWordsSupport($this->scene, $card))->toBeNull();
-})->with(['schválení' => 'approve', 'zamítnutí' => 'decline']);
+})->with(['schválení' => 'approve', 'zamítnutí' => 'decline', 'neprovedené schválení' => 'failed', 'stažení kartou' => 'withdrawn']);
+
+it('ťuknutí na kartě učení zapíše popisek místo uloženého kódu možnosti, a tak se za jeho výrok nově nepočítá', function () {
+    $card = Proposals::id(Proposals::raise($this->scene->company, 'question', [
+        'kind' => LearningContent::NAME, 'change' => 'Příště zákazníkům řeknu, že maluješ jen po svých podlahách.', 'rule_kind' => 'free',
+        'sentence' => 'Malování neděláme, jen podlahy.', 'scopes' => [['scope_type' => 'company', 'label' => 'celá firma']],
+        'evidence' => ['proposals/0193a0f2-0000-7000-8000-000000000001'],
+    ], $this->scene->workerId, subjectType: 'conversation'));
+    notWordsDrain();
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['option' => LearningContent::DISCARD]);
+    notWordsDrain();
+
+    expect(notWordsSupport($this->scene, $card))->toBeNull();
+});
 
 /** Otázka v jeho rozhovoru, na kterou odpoví `$answer`; vrátí ID karty. */
 function notWordsAnsweredQuestion(Appointments $scene, array $answer): string

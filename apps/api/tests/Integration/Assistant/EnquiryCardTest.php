@@ -163,7 +163,18 @@ it('kartu, kterou řemeslník vyřídil, další tah znovu nezaloží', function
 
     expect(enquiryCards($scene))->toHaveCount(1)
         ->and(enquiryCards($scene)[0]->status)->toBe(ProposalStatus::Answered)
-        ->and(enquiryCardList($this))->toBe([]);
+        ->and(enquiryCardList($this))->toHaveCount(1);
+});
+
+it('karta poptávky starší než sedm dní z aplikace zestárla: další zpráva zákazníka založí novou', function () {
+    $scene = HoldTurns::withoutOpenJob($this->scene);
+    enquiryCardOpened($scene);
+    $this->travel(8)->days();
+
+    enquiryCardReply($scene, 'Ozývám se ještě jednou kvůli té podlaze.');
+
+    expect(enquiryCards($scene))->toHaveCount(2)
+        ->and(enquiryCardList($this))->toHaveCount(1);
 });
 
 it('podržení termínu v dalším tahu kartu poptávky stáhne a poptávku nese karta termínu', function () {

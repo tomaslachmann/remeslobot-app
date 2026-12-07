@@ -47,7 +47,7 @@ it('věc bez zákazníka a bez místnosti má vlastní klíč a neslučuje se s 
     $single = $digest->build([$one], $this->since, 'firma');
 
     expect($both->collapseKey)->toBe('digest:firma')
-        ->and($both->title)->toBe('Čeká na tebe: 2 věci')
+        ->and($both->title)->toBe('Bára ti dává vědět')
         ->and($single->collapseKey)->toBe('proposal:'.$one->proposal->id)
         ->and($single->title)->toBe('Bára')
         ->and($digest->build([$two], $this->since, 'firma')->collapseKey)->not->toBe($single->collapseKey);
@@ -73,7 +73,8 @@ it('několik desítek zákazníků je oznámení se třemi jmény a počtem dal�
 
     $message = app(PushDigest::class)->build($items, $this->since, 'firma');
 
-    expect($message->title)->toBe('Čeká na tebe: 40 věcí')
+    // Oznámení nečekají na rozhodnutí (#1822): nepočítají se do „Čeká na tebe“.
+    expect($message->title)->toBe('Bára ti dává vědět')
         ->and($message->body)->toBe('Zákazník číslo 1 (1), Zákazník číslo 2 (1), Zákazník číslo 3 (1) a další (37)')
         ->and(envelopeBytes($message))->toBeLessThan(1000);
 });

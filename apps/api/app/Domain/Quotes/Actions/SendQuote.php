@@ -21,6 +21,8 @@ use App\Support\Json\CanonicalJson;
  * vždy chce podpis zařízení a povolení oblasti ho nenahradí (zakladatel 21. 11. 2026: „Podpis vždy
  * (Recommended)“, ADR 0033 a 0042): akce nenese `GrantReplacesSignature`.
  * Třída rizika (na potvrzení, dokud řemeslník oblast nepovolí) plyne z podpisu, značku nepotřebuje.
+ * Verzi s odhadnutou sazbou DPH neodešle (`quote_incomplete`, #1528), obdobně jako vystavení faktury
+ * (`document_incomplete`, #1488): zákazník by dostal cenu se sazbou, kterou nikdo neřekl.
  *
  * TODO(#47): příkaz návrhu `send_quote` potřebuje `fromApproved()` se zprávou podepsanou při souhlasu
  * s návrhem jako `ChangePriceListItemPrice`; nástroj vždy navrhuje, povolení podpis nenahradí.
@@ -41,6 +43,10 @@ final readonly class SendQuote implements ConcernsCustomer, CustomerNever, Expec
         $revision = $quote->latestRevision();
         if ($revision->sent_at !== null) {
             throw new Rejection('quote_already_sent', 'Tahle verze už byla odeslána.');
+        }
+        $estimated = array_values(array_filter($revision->lines(), fn (array $line) => $line['vat_estimated'] === true));
+        if ($estimated !== []) {
+            throw new Rejection('quote_incomplete', 'Nabídku nejde odeslat, dokud u každé položky není jasná sazba DPH.', ['unknown_lines' => array_column($estimated, 'position')]);
         }
         $revision->sent_at = now();
         $revision->save();

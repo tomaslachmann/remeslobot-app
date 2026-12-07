@@ -12,6 +12,7 @@ use App\Domain\Documents\Totals\DocumentTotals;
 use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\PriceList\PriceListItem;
+use App\Domain\Quotes\Content\QuoteLine;
 use App\Support\Time\LocalDate;
 use Illuminate\Support\Facades\DB;
 
@@ -86,6 +87,19 @@ final readonly class DraftLines
         $content = array_map(fn (DraftLine $line, LineItem $item, array $computed) => $line->content($item, $computed['vat_rate_bp']), $this->lines, $this->items, $this->totals->lines);
 
         return $content;
+    }
+
+    /**
+     * Tytéž položky jako položky nabídky v pořadí ({@see DraftLine::quoteLine()}; #1528).
+     *
+     * @return non-empty-list<QuoteLine>
+     */
+    public function quoteLines(): array
+    {
+        /** @var non-empty-list<QuoteLine> $lines výpočet má položku na každém indexu */
+        $lines = array_map(fn (DraftLine $line, LineItem $item) => $line->quoteLine($item), $this->lines, $this->items);
+
+        return $lines;
     }
 
     /**

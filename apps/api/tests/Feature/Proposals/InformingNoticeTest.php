@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Assistant\Subjects\Conversation\WaitingProposals;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\PendingProposals;
@@ -124,4 +125,19 @@ it('`recent_notices` nese nejvýš deset nejnovějších a říká, kolik se nev
 
     expect($context['recent_notices'])->toHaveCount(WaitingProposals::NOTICES)
         ->and($context['recent_notices_not_listed'])->toBe(3);
+});
+
+it('stejné oznámení se v týdnu neopakuje, po sedmi dnech vznikne nové (klíč skupiny)', function () {
+    $company = Companies::find($this->company);
+    $raise = fn () => Proposals::send($company, new RaiseProposal('notice', 'room', $this->room, ['text' => 'Připomeň Novákovi nabídku.'], (string) Str::uuid7(), groupKey: 'notice:hash'));
+
+    $first = $raise();
+    $this->travel(6)->days();
+    $inWeek = $raise();
+    $this->travel(2)->days();
+    $afterWeek = $raise();
+
+    expect($first->ok())->toBeTrue()
+        ->and($inWeek->rejectionCode(''))->toBe(RaiseProposal::ALREADY_PENDING)
+        ->and($afterWeek->ok())->toBeTrue();
 });

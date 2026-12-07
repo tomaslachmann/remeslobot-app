@@ -11,6 +11,7 @@ use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\FollowUps\FollowUps;
 use App\Domain\Proposals\Internal\PayloadHash;
+use App\Domain\Proposals\Listing;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\ProposalStatus;
@@ -20,6 +21,7 @@ use App\Domain\Proposals\TurnCardCap;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\CompletesPayload;
 use App\Domain\Proposals\Types\DecisionCardType;
+use App\Domain\Proposals\Types\InformsOnly;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Json\CanonicalJson;
 use Carbon\CarbonImmutable;
@@ -112,6 +114,11 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
             throw new Rejection('signature_not_applicable', "Návrh druhu {$this->type} se nepodepisuje.");
         }
         $groupKey = $this->groupKey ?? $prior?->group_key;
+        if ($groupKey !== null && $type instanceof InformsOnly) {
+            // Oznámení se nepotvrzuje, zestárne samo ({@see Listing::NOTICE_DAYS}): zestárlé klíč skupiny uvolní, ať stejná věta
+            // po týdnu projde i přes částečný unikátní index.
+            Proposal::query()->where('group_key', $groupKey)->whereIn('status', ProposalStatus::open())->where('created_at', '<', Listing::freshSince())->update(['group_key' => null]);
+        }
         $waiting = $groupKey === null ? null : Proposal::query()->where('group_key', $groupKey)->whereIn('status', ProposalStatus::open())->value('id');
         if (is_string($waiting)) {
             throw new Rejection(self::ALREADY_PENDING, 'Stejný návrh už čeká na odpověď.', ['pending_proposal_id' => $waiting]);

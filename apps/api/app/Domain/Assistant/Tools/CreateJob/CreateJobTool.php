@@ -87,7 +87,7 @@ final readonly class CreateJobTool implements TurnTool
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
-    /** Třída rizika je typ akce (ADR 0041): volná za uživatele, zákazníkovi nikdy. */
+    /** Třída rizika je typ akce (ADR 0041): volná za uživatele (`FreeForUser`), bez karty i povolení oblasti. */
     public function riskType(): string
     {
         return CreateJob::class;

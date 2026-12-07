@@ -38,7 +38,8 @@ final readonly class HisWordsInTurn
         $turn = $run->turn;
         $inputs = CompanyContext::run($turn->companyId, fn () => $this->subjects->get($turn->subjectType)
             ->inputs($turn->subjectId, $this->modes->of($turn->mode)->sources(), $turn->afterInputId, $turn->lastInputId, resume: true));
-        $bodies = array_map(fn (TurnInput $input): string => $input->body, array_filter($inputs->items, fn (TurnInput $input): bool => $input->from !== TurnInput::FROM_FAILED_DECISION));
+        // Text, který za něj po vyřízení karty zapsal kód, jeho slova nejsou (#1823); co do karty sám napsal, ano.
+        $bodies = array_map(fn (TurnInput $input): string => $input->body, array_filter($inputs->items, fn (TurnInput $input): bool => ! $input->writtenForHim && $input->from !== TurnInput::FROM_FAILED_DECISION));
 
         return array_any($bodies, fn (string $body): bool => self::containsWholeWords(Str::squish($body), $words)) ? implode("\n", $bodies) : null;
     }

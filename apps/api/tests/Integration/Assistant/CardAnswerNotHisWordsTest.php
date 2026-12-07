@@ -1,0 +1,181 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Appointments\Actions\RecordAgreedAppointment;
+use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
+use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
+use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
+use App\Domain\Calendar\AppointmentKind;
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Events\EventConsumers;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\HoldTurns;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
+use Tests\Support\Proposals;
+
+/*
+ * Oprava chyby z pokusu P1 (#1823): po ťuknutí na kartu zapíše kód do rozhovoru větu jako zprávu řemeslníka („Schváleno,
+ * je to hotové.“, „Nechci to.“). Věta se dál zapisuje a spouští tah jako dřív, ale za jeho slova
+ * (`cancel_appointment`, `cancel_mistaken_appointment`, …) ani za jeho výrok pro zákazníka (`tradesman_said`) neplatí.
+ * Co do karty sám napsal (odpověď vlastními slovy), jeho slovy zůstává.
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | po ťuknutí Schválit / Zamítnout `cancel_appointment` / `cancel_mistaken_appointment` se `said` z věty od kódu | „tohle v jeho zprávě není“, termín platí |
+ * | `tradesman_said` opřený o větu od kódu | bez opory |
+ * | vlastní slova napsaná do karty | jeho slova i výrok, termín se zruší |
+ * | ťuknutá možnost otázky Báry („Ano“) | beze změny proti `main`: jeho odpověď i s otázkou (TradesmanSaidClaimTest) |
+ * | věta od kódu | dál zapsaná a ve vstupu tahu beze změny |
+ */
+
+uses(CleanDatabase::class);
+
+afterEach(fn () => Turns::repairInserts());
+
+beforeEach(function () {
+    Proposals::registerTestModules();
+    TradesmanTurns::install();
+    Queue::fake();
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $this->scene = Appointments::scene();
+    $this->agreedId = $this->scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    HoldTurns::consumers();
+    notWordsDrain();
+    BlindFake::knows($this->agreedId, 'termín z přípravy testu');
+});
+
+function notWordsDrain(): void
+{
+    do {
+        $processed = app(EventConsumers::class)->run();
+    } while ($processed > 0);
+}
+
+/** Karta s testovacím příkazem ze skutečného doběhlého tahu nad jeho rozhovorem, vyřízená ťuknutím `$decision`. */
+function notWordsTappedCard(Appointments $scene, string $decision): string
+{
+    TradesmanTurns::ask($scene, 'Pošli Novákovi potvrzení.', [Reply::withText('Dám ti to ke schválení.')]);
+    notWordsDrain();
+    $turn = collect(Turns::all($scene->company))->last()->id;
+    $card = Proposals::id(Proposals::send($scene->company, Proposals::make('approval', ['text' => 'Poslat Novákovi potvrzení?', 'command' => ['type' => 'test_command', 'input' => []]], Proposals::room($scene->company), subjectType: 'room', turnId: $turn)));
+    notWordsDrain();
+    Proposals::answer($scene->company, $scene->workerId, $card, ['decision' => $decision]);
+    notWordsDrain();
+
+    return $card;
+}
+
+/**
+ * Tah, který po vyřízení karty vznikne, zavolá `$tool` se vstupem `$input`. Vrátí výsledek nástroje, příznak chyby a model.
+ *
+ * @param  array<string, mixed>  $input
+ * @return array{0: string, 1: bool, 2: FakeModel}
+ */
+function notWordsTurn(Appointments $scene, string $tool, array $input): array
+{
+    $model = FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_not_words'), Reply::withText('Dobře.')]);
+    TradesmanTurns::run($scene);
+    [[$result, $error]] = ReplyTurns::results($model);
+    notWordsDrain();
+
+    return [explode("\n\n", $result)[0], $error, $model];
+}
+
+function notWordsState(Appointments $scene, string $id): AppointmentState
+{
+    return $scene->load($id)->state;
+}
+
+it('věta od kódu se dál zapisuje a je vstupem tahu jako dřív, jen s příznakem, že ji nenapsal on', function (string $decision, string $sentence) {
+    notWordsTappedCard($this->scene, $decision);
+
+    $model = FakeModel::swap([Reply::withText('Dobře.')]);
+    TradesmanTurns::run($this->scene);
+    $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
+
+    expect(array_slice(TradesmanTurns::entries($this->scene), -3))->toEqual([['proposal_ref', []], ['text_user', ['text' => $sentence]], ['text_assistant', ['text' => 'Dobře.']]])
+        ->and($inputs)->toHaveCount(1)
+        ->and($inputs[0]['body'])->toBe($sentence)
+        ->and($inputs[0])->not->toHaveKey('written_for_him');
+})->with([
+    'schválení' => ['approve', 'Schváleno, je to hotové.'],
+    'zamítnutí' => ['decline', 'Nechci to.'],
+]);
+
+it('po ťuknutí se věta od kódu jako jeho slova nepoužije: termín se nezruší (oprava P1)', function (string $decision, string $tool, string $said) {
+    notWordsTappedCard($this->scene, $decision);
+
+    [$result, $error] = notWordsTurn($this->scene, $tool, [
+        'said' => $said, 'appointment_id' => $this->agreedId,
+        ...($tool === CancelAppointmentTool::NAME ? ['text' => 'Dobrý den, {time:1} to bohužel nestihnu.', 'claims' => TradesmanTurns::saidClaims($this->scene)] : []),
+    ]);
+
+    expect([$result, $error])->toBe([HisWordsInTurn::NOT_HIS_WORDS, true])
+        ->and(notWordsState($this->scene, $this->agreedId))->toBe(AppointmentState::Agreed);
+})->with([
+    'schválení, zrušení se zprávou' => ['approve', CancelAppointmentTool::NAME, 'Schváleno'],
+    'schválení, zapsáno omylem' => ['approve', CancelMistakenAppointmentTool::NAME, 'Schváleno'],
+    'zamítnutí, zrušení se zprávou' => ['decline', CancelAppointmentTool::NAME, 'Nechci to'],
+    'zamítnutí, zapsáno omylem' => ['decline', CancelMistakenAppointmentTool::NAME, 'Nechci to'],
+]);
+
+/** Opora tvrzení `tradesman_said` o jeho záznam `$kind` s odkazem na kartu `$card` v rozhovoru scény. */
+function notWordsSupport(Appointments $scene, string $card): ?array
+{
+    return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, function () use ($card) {
+        $entry = ConversationEntry::query()->where('kind', 'text_user')->where('proposal_id', $card)->sole();
+
+        return app(ClaimKinds::class)->onSide(TradesmanSaidClaim::NAME, tradesman: true)
+            ?->support(['kind' => TradesmanSaidClaim::NAME, 'conversation_entry_id' => $entry->id], new ScriptContent([], [], [], [], []));
+    }));
+}
+
+it('věta od kódu není výrok řemeslníka: tvrzení tradesman_said se o ni neopře (oprava P1)', function (string $decision) {
+    $card = notWordsTappedCard($this->scene, $decision);
+
+    expect(notWordsSupport($this->scene, $card))->toBeNull();
+})->with(['schválení' => 'approve', 'zamítnutí' => 'decline']);
+
+/** Otázka v jeho rozhovoru, na kterou odpoví `$answer`; vrátí ID karty. */
+function notWordsAnsweredQuestion(Appointments $scene, array $answer): string
+{
+    $card = Proposals::id(Proposals::raise($scene->company, 'question', ['kind' => 'text', 'text' => 'Co s tím čtvrtečním termínem?', 'options' => ['nechat']], $scene->workerId, subjectType: 'conversation'));
+    notWordsDrain();
+    Proposals::answer($scene->company, $scene->workerId, $card, $answer);
+    notWordsDrain();
+
+    return $card;
+}
+
+it('vlastní slova napsaná do karty jsou jeho výrok i s otázkou, na kterou odpověděl', function () {
+    $typed = notWordsAnsweredQuestion($this->scene, ['text' => 'Ten čtvrteční jsem zapsal omylem, zruš ho.']);
+
+    expect(notWordsSupport($this->scene, $typed))->toBe(['said' => 'Ten čtvrteční jsem zapsal omylem, zruš ho.', 'question' => 'Co s tím čtvrtečním termínem?']);
+});
+
+it('slova, která do karty sám napsal, jako jeho slova projdou: termín zapsaný mimo aplikaci se zruší', function () {
+    $outside = Appointments::id(CompanyActions::run($this->scene->company, new RecordAgreedAppointment($this->scene->jobId, AppointmentKind::Survey, [Appointments::slot('2026-11-12 12:00')]), 'test:not-words-outside', $this->scene->tradesman()));
+    HoldTurns::consumers();
+    notWordsDrain();
+    BlindFake::knows($outside, 'termín zapsaný mimo aplikaci z přípravy testu');
+    notWordsAnsweredQuestion($this->scene, ['text' => 'Ten čtvrteční jsem zapsal omylem, zruš ho.']);
+
+    [$result, $error] = notWordsTurn($this->scene, CancelMistakenAppointmentTool::NAME, ['said' => 'zapsal omylem', 'appointment_id' => $outside]);
+
+    expect($error)->toBeFalse()
+        ->and($result)->toStartWith(explode('%s', CancelMistakenAppointmentTool::DONE['cancelled'])[0])
+        ->and(notWordsState($this->scene, $outside))->toBe(AppointmentState::Cancelled);
+});

@@ -90,7 +90,11 @@ final readonly class DraftLines
     }
 
     /**
-     * Tytéž položky jako položky nabídky v pořadí ({@see DraftLine::quoteLine()}; #1528).
+     * Tytéž položky jako položky nabídky v pořadí ({@see DraftLine::quoteLine()}; #1528). Součty nabídky spočítá
+     * `QuoteContent` znovu, takže se shodují se součty těchto položek jen se stejným dnem plnění a způsobem platby.
+     *
+     * TODO(#1529): volající (nástroj nabídky) musí `QuoteContent` předat tentýž den plnění a způsob platby, se kterými
+     * položky ocenil. Texty a kódy odmítnutí ocenění ({@see priced()}, `SaidInvoiceLines`) jsou zatím fakturové.
      *
      * @return non-empty-list<QuoteLine>
      */

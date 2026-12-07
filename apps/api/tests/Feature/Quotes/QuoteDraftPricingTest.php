@@ -34,6 +34,7 @@ use Tests\Support\Quotes;
  * | odeslání verze s odhadem | odmítnuto `quote_incomplete`, verze zůstane koncept |
  * | volná položka s cenou za jednotku bez jednotky | odmítnuto, jako u faktury (#1160) |
  * | neplátce | bez sazby, bez odhadu |
+ * | plátce i neplátce, tytéž položky | součty nabídky (DPH, k úhradě) jsou součty konceptu faktury |
  */
 
 /** Plátce s potvrzenou položkou ceníku se sníženou sazbou za 350 Kč/m²; vrátí firmu a ID položky. */
@@ -57,13 +58,24 @@ function quotePricingDraft(Company $company, array $lines, string $phone = '7771
 {
     $job = Jobs::create($company, People::create($company, 'Jan Novák', $phone));
     $content = CompanyContext::run($company->id, function () use ($lines) {
-        $prices = CompanyPrices::current([]);
-        $priced = DraftLines::priced(SaidInvoiceLines::from($lines), $prices, $prices->taxableDate, PaymentMethod::Cashless);
+        $priced = quotePricingPriced($lines);
 
-        return new QuoteContent($priced->quoteLines(), $priced->priceBasis, (string) $prices->taxableDate);
+        return new QuoteContent($priced->quoteLines(), $priced->priceBasis, (string) CompanyPrices::current([])->taxableDate);
     });
 
     return CompanyActions::run($company, new CreateQuote($job, $content));
+}
+
+/**
+ * Položky `$lines` oceněné jako koncept faktury s cenami firmy z kontextu, dnes, bezhotovostně.
+ *
+ * @param  list<array<string, mixed>>  $lines
+ */
+function quotePricingPriced(array $lines): DraftLines
+{
+    $prices = CompanyPrices::current([]);
+
+    return DraftLines::priced(SaidInvoiceLines::from($lines), $prices, $prices->taxableDate, PaymentMethod::Cashless);
 }
 
 /**
@@ -136,3 +148,19 @@ it('odhad jde jen u sazby, kterou položka má; databáze drží totéž', funct
     expect(fn () => CompanyActions::run($company, new RunStatement('update quote_lines set vat_estimated = true where revision_id = ?', [Quotes::revision($company, $quote)->id])))
         ->toThrow(QueryException::class, 'quote_lines_vat_estimated_check');
 });
+
+it('součty nabídky jsou ze stejných položek tytéž jako součty konceptu faktury', function (bool $payer) {
+    $company = Companies::create('Hájek');
+    PriceList::vatPayer($company, $payer);
+    $lines = [
+        ['name' => 'Dlažba', 'quantity' => '12.5', 'unit' => 'square_metre', 'unit_price' => 140000, 'price_list_item_id' => null, 'vat_code' => 'reduced'],
+        ['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 1833333, 'price_list_item_id' => null, 'vat_code' => 'standard'],
+    ];
+
+    $quote = quotePricingDraft($company, $lines)->data['quote_id'];
+    $draft = CompanyContext::run($company->id, fn () => quotePricingPriced($lines)->totals->toArray());
+
+    expect(Quotes::revision($company, $quote)->totals)->toEqual($draft)
+        ->and($draft['payable'])->toBeGreaterThan(0)
+        ->and($draft['vat'] > 0)->toBe($payer);
+})->with(['plátce' => [true], 'neplátce' => [false]]);

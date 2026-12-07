@@ -53,17 +53,29 @@ final readonly class QuoteLine
         return trim($name) !== '' && mb_strlen($name) <= self::NAME_LIMIT && in_array($origin, self::ORIGINS, true);
     }
 
+    /**
+     * Co je špatně na odkazu do ceníku a odhadu sazby položky, nebo `null`, když nic. Jediná kontrola pro položku
+     * nabídky i položku konceptu dokladu (`DraftLine`), kód odmítnutí si dá každá sama: položka ceníku jen u původu
+     * z {@see self::LISTED_ORIGINS} a jen jako UUID, odhadnout jde jen sazbu, kterou položka má.
+     */
+    public static function referenceProblem(string $origin, ?string $priceListItemId, ?string $vatCode, bool $vatEstimated): ?string
+    {
+        if ($priceListItemId !== null && (! in_array($origin, self::LISTED_ORIGINS, true) || ! Str::isUuid($priceListItemId))) {
+            return 'Položku ceníku jde uvést jen u položky z ceníku nebo s řečenou cenou.';
+        }
+
+        return $vatEstimated && $vatCode === null ? 'Odhadnout jde jen sazbu, kterou položka má.' : null;
+    }
+
     /** @throws Rejection */
     public function forTotals(): LineItem
     {
         if (! self::describes($this->name, $this->origin)) {
             throw new Rejection('invalid_quote_line', 'Položka potřebuje název do 500 znaků a známý původ.');
         }
-        if ($this->priceListItemId !== null && (! in_array($this->origin, self::LISTED_ORIGINS, true) || ! Str::isUuid($this->priceListItemId))) {
-            throw new Rejection('invalid_quote_line', 'Položku ceníku jde uvést jen u položky z ceníku nebo s řečenou cenou.');
-        }
-        if ($this->vatEstimated && $this->vatCode === null) {
-            throw new Rejection('invalid_quote_line', 'Odhadnout jde jen sazbu, kterou položka má.');
+        $problem = self::referenceProblem($this->origin, $this->priceListItemId, $this->vatCode, $this->vatEstimated);
+        if ($problem !== null) {
+            throw new Rejection('invalid_quote_line', $problem);
         }
         if (VatModes::registered()->find($this->vatMode) === null) {
             throw new Rejection('invalid_vat_mode', 'Neznámý režim DPH položky nabídky.');

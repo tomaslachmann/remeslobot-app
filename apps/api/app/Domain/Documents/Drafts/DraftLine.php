@@ -9,7 +9,6 @@ use App\Domain\Documents\Totals\LineItem;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Units\Unit;
-use Illuminate\Support\Str;
 
 /**
  * Položka konceptu faktury (CONTEXT: Koncept, Položka; #1487): co řemeslník nebo Bára na položce mění (název, množství,
@@ -70,11 +69,9 @@ final readonly class DraftLine
         if (! QuoteLine::describes($this->name, $this->origin)) {
             throw new Rejection('invalid_document_line', 'Položka potřebuje název do 500 znaků a známý původ.');
         }
-        if ($this->priceListItemId !== null && (! in_array($this->origin, QuoteLine::LISTED_ORIGINS, true) || ! Str::isUuid($this->priceListItemId))) {
-            throw new Rejection('invalid_document_line', 'Položku ceníku jde uvést jen u položky z ceníku nebo s řečenou cenou.');
-        }
-        if ($this->vatEstimated && $this->vatCode === null) {
-            throw new Rejection('invalid_document_line', 'Odhadnout jde jen sazbu, kterou položka má.');
+        $problem = QuoteLine::referenceProblem($this->origin, $this->priceListItemId, $this->vatCode, $this->vatEstimated);
+        if ($problem !== null) {
+            throw new Rejection('invalid_document_line', $problem);
         }
         if (! PriceListItem::isPrice($this->unitPrice)) {
             throw new Rejection('invalid_price', 'Cena položky musí být kladná a v rozumné výši.');

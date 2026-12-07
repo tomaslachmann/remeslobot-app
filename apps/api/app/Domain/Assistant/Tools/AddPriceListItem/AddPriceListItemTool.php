@@ -136,7 +136,7 @@ final readonly class AddPriceListItemTool implements TurnTool
         // Řečená sazba platí i pro položku, která už čeká. Bez ní platí sazba čekající karty téže položky (řečená
         // dřív, review #1830 S1), jinak sazba, se kterou se položka zapsala.
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-        $input = ['vat_code' => $saidVat ?? self::pendingVat($subject, $card->input['item_id']) ?? $card->input['vat_code']] + $card->input;
+        $input = ['vat_code' => $saidVat ?? self::pendingVat($subject, data_get($card->input, 'item_id')) ?? $card->input['vat_code']] + $card->input;
         try {
             $this->confirm->validate($input, $subject);
         } catch (Rejection $rejection) {

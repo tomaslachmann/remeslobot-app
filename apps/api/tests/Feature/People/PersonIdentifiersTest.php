@@ -5,6 +5,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\CreatePerson;
+use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Identifiers\IdentifierTaken;
 use App\Domain\People\Roles\PersonRole;
 use Illuminate\Database\QueryException;
@@ -33,6 +34,20 @@ it('identifikátor, který člověk už má, nepřidá znovu', function () {
 
     expect(People::run($a, new AddPersonIdentifier($id, 'phone', '777 123 456'))->data)->toEqual(['added' => false, 'version' => 1])
         ->and(People::events($a))->toHaveCount($eventCount);
+});
+
+it('jiný e-mail než neověřený neověřený nepotvrdí: zůstane, nový je identifikátor a výsledek confirmed nenese (#1563)', function () {
+    [$a] = Companies::two();
+    $id = People::create($a, 'Jan Novák', '+420 777 123 456');
+    People::run($a, new RecordUnverifiedContact($id, null, ['email' => 'stary@novak.cz']));
+
+    $result = People::run($a, new AddPersonIdentifier($id, 'email', 'novy@novak.cz'));
+    $loaded = People::load($a, $id);
+
+    expect($result->data)->not->toHaveKey('confirmed')
+        ->and($result->data['added'])->toBeTrue()
+        ->and($loaded['identifiers'])->toBe(['email:novy@novak.cz', 'phone:+420777123456'])
+        ->and($loaded['person']->unverified_contacts)->toBe(['email' => 'stary@novak.cz']);
 });
 
 it('číslo jiného člověka nepřepíše: odmítnutí s jeho vlastníkem a nic se nezmění', function () {

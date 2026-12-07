@@ -40,6 +40,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | položka čeká s jinou cenou | dostane, že čeká s jinou cenou | beze změny, karta nevznikne |
  * | položka čeká se stejnou cenou (z diktátu, bez karty) | karta na ni | beze změny |
  * | řemeslník řekne sazbu („dej tam dvanáct“) | nová karta se sníženou sazbou nahradí čekající | jedna nepotvrzená položka |
+ * | po řečené sazbě totéž volání bez sazby | čekající karta s řečenou sazbou zůstane, nová nevznikne | beze změny |
  * | totéž volání znovu (nová zpráva) | stejná čekající karta, nic nového | beze změny |
  * | zákaznický rozhovor | nástroj nemá (ToolCatalogTest) | nic |
  */
@@ -145,6 +146,18 @@ it('řečená sazba: nová karta se sníženou sazbou nahradí čekající, polo
     expect($result)->toBe([CardInResults::said('Uložit do ceníku „Kotvení lišt“ za 40 Kč/m bez DPH, DPH 12 %?', ProposeDecision::PENDING.' '.CommandCards::REPLACED), false])
         ->and(array_map(fn (array $card) => [$card['payload']['command']['input']['vat_code'], $card['outcome']], $cards))
         ->toBe([['standard', SettlementOutcome::Withdrawn->value], ['reduced', null]])
+        ->and(($this->items)())->toHaveCount(1);
+});
+
+it('řečená sazba vydrží: další volání bez sazby nechá čekající kartu s 12 % a novou nezaloží', function () {
+    ($this->add)([]);
+    ($this->add)(['vat_code' => 'reduced'], 'Dej tam dvanáct.');
+    $before = ($this->cards)();
+
+    $result = ($this->add)([], 'Kotvení lišt je za 40 za metr, jak jsem říkal.');
+
+    expect($result)->toBe([CardInResults::said('Uložit do ceníku „Kotvení lišt“ za 40 Kč/m bez DPH, DPH 12 %?'), false])
+        ->and(($this->cards)())->toBe($before)
         ->and(($this->items)())->toHaveCount(1);
 });
 

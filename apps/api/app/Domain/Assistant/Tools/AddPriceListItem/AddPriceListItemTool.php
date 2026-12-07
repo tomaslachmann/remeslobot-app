@@ -25,6 +25,7 @@ use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\PriceList\PriceListItemState;
 use App\Domain\Proposals\Commands\ConfirmPriceListItem\ConfirmPriceListItemCommand;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
@@ -132,9 +133,10 @@ final readonly class AddPriceListItemTool implements TurnTool
         if ($card === null) {
             return ToolOutcome::error(self::NOT_ADDED.self::notAdded($written));
         }
-        // Řečená sazba platí i pro položku, která už čeká; bez ní zůstane sazba, se kterou se zapsala.
-        $input = $saidVat === null ? $card->input : ['vat_code' => $saidVat] + $card->input;
+        // Řečená sazba platí i pro položku, která už čeká. Bez ní platí sazba čekající karty téže položky (řečená
+        // dřív, review #1830 S1), jinak sazba, se kterou se položka zapsala.
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
+        $input = ['vat_code' => $saidVat ?? self::pendingVat($subject, $card->input['item_id']) ?? $card->input['vat_code']] + $card->input;
         try {
             $this->confirm->validate($input, $subject);
         } catch (Rejection $rejection) {
@@ -142,6 +144,15 @@ final readonly class AddPriceListItemTool implements TurnTool
         }
 
         return new Deferral($subject, (string) $this->confirm->text($input), new CommandCall(ConfirmPriceListItemCommand::NAME, $input));
+    }
+
+    /** Sazba poslední čekající karty „Uložit do ceníku?“ položky `$itemId` na subjektu tahu, nebo `null`. */
+    private static function pendingVat(SubjectRef $subject, mixed $itemId): ?string
+    {
+        $pending = is_string($itemId) ? CommandCards::pending($subject, ConfirmPriceListItemCommand::NAME, ['item_id' => [$itemId]])->last() : null;
+        $vat = data_get($pending?->payload, 'command.input.vat_code');
+
+        return is_string($vat) ? $vat : null;
     }
 
     /**

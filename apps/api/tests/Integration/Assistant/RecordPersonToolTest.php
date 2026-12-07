@@ -1,8 +1,10 @@
 <?php
 
+use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\ProposePersonMerge\ProposePersonMergeTool;
 use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
+use App\Domain\Assistant\TurnFailed;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Person;
 use App\Domain\Steps\AssistantStep;
@@ -12,6 +14,7 @@ use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Conversations;
 use Tests\Support\People;
 
 /*
@@ -125,6 +128,41 @@ it('potvrzený neověřený e-mail je identifikátor a z neověřených zmizí',
         ->and($loaded['identifiers'])->toBe(['email:petr@maly.cz', 'phone:+420777123456'])
         ->and($loaded['person']->unverified_contacts)->toBe(['phone' => '+420603000111'])
         ->and(recordPersonSteps($scene))->toBe(['person_contact_added']);
+});
+
+it('kontakt, který člověk už má, nic nezmění a krok v deníku nepřidá', function () {
+    $scene = Appointments::scene();
+    $jan = People::create($scene->company, 'Jan Novák', '+420602333444');
+    BlindFake::knows($jan, 'ID z hledání, které tah nespouští');
+
+    $result = recordPersonCall($scene, ['person_id' => $jan, 'phone' => '602 333 444'], 'Novák má číslo 602 333 444.');
+
+    expect($result['error'])->toBeFalse()
+        ->and($result['text'])->toStartWith("Jan Novák (+420 602 333 444) (person_id {$jan}) ten kontakt už má, nic nového se nezapsalo.")
+        ->and(People::load($scene->company, $jan)['identifiers'])->toBe(['phone:+420602333444'])
+        ->and(recordPersonSteps($scene))->toBe([]);
+});
+
+it('tah, který spadl až po založení, obnovený druhým tahem téže věty: původní výsledek, bez jmenovce i druhého člověka', function () {
+    $scene = Appointments::scene();
+    $call = fn (): Reply => Reply::withToolCall(RecordPersonTool::NAME, ['name' => 'Jan Novák', 'phone' => '606 111 222', ...recordPersonNovakForms()], id: 'call_person');
+    FakeModel::swap([$call(), Reply::withText('Hotovo.')]);
+    Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => 'Zapiš si Jana Nováka, 606 111 222.']);
+    // Výsledek volání se nezapíše, takže obnova volání nástroje pustí znovu (ne jen přehraje z paměti).
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+    expect(fn () => TradesmanTurns::run($scene))->toThrow(TurnFailed::class);
+    Turns::repairInserts();
+    $person = recordPersonNamed($scene, 'Jan Novák');
+    $before = People::count($scene->company);
+
+    $model = FakeModel::swap([$call(), Reply::withText('Hotovo.')]);
+    TradesmanTurns::run($scene);
+    $result = array_last(array_last($model->prompts())->messages)->content[0];
+
+    expect($result->isError)->toBeFalse()
+        ->and($result->content)->toStartWith("Zapsáno: nový člověk Jan Novák (+420 606 111 222) (person_id {$person->id}).")
+        ->and(People::count($scene->company))->toBe($before)
+        ->and(recordPersonSteps($scene))->toBe(['person_recorded']);
 });
 
 it('neplatné číslo odmítne a nic nezaloží', function () {

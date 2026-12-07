@@ -20,7 +20,8 @@ use App\Domain\People\Roles\PersonRole;
  * Založí člověka s rolemi a identifikátory. Stejné jméno jako u jiného člověka nevadí;
  * identifikátor, který už má někdo jiný, příkaz odmítne (`identifier_taken`) a nevznikne nic.
  * Tvary jména (`$forms`, {@see NameForms}) dodá model, když člověka zakládá z věty řemeslníka (`record_person`, #1563);
- * bez jména nebo neúplné příkaz odmítne (`invalid_name_forms`) a nevznikne nic. Bez nich je doplní job na pozadí.
+ * neúplné příkaz odmítne (`invalid_name_forms`) a nevznikne nic; bez jména nemají k čemu patřit a vynechají se. Bez nich je
+ * doplní job na pozadí.
  */
 final readonly class CreatePerson implements Action, CustomerNever, FreeForUser
 {
@@ -40,13 +41,12 @@ final readonly class CreatePerson implements Action, CustomerNever, FreeForUser
     /**
      * @throws InvalidIdentifier
      * @throws IdentifierTaken
-     * @throws Rejection neúplné tvary jména (`invalid_name_forms`)
+     * @throws Rejection neúplné tvary jména (`invalid_name_forms`, {@see NameForms::forAction()})
      */
     public function handle(ActionContext $context): array
     {
         $displayName = trim((string) $this->displayName);
-        $forms = $this->forms === [] ? null : (NameForms::storable($displayName) ? NameForms::fromModel($this->forms) : null)
-            ?? throw new Rejection('invalid_name_forms', 'Jméno nebo jeho tvary nejsou úplné.');
+        $forms = $this->forms === [] || $displayName === '' ? null : NameForms::forAction($this->forms, $displayName);
         $types = app(IdentifierTypes::class);
         $identifiers = PersonRecords::lockIdentifiers($context, array_map(
             fn (array $identifier) => $types->identify($identifier['type'], $identifier['value']),

@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\RecordPerson;
 
 use App\Domain\Actions\Actions;
+use App\Domain\Actions\InvocationKeys;
 use App\Domain\Actions\Result;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
@@ -136,7 +137,7 @@ final readonly class RecordPersonTool implements TurnTool
             return PersonTargets::unresolved(self::NAME, [], '', $call, SearchRecordsTool::NAME);
         }
         $type = array_key_first($contacts);
-        $result = $this->actions->run($run->actor(), new AddPersonIdentifier($person->id, $type, $contacts[$type]), $run->idempotencyKey);
+        $result = $this->actions->run($run->actor(), new AddPersonIdentifier($person->id, $type, $contacts[$type]), self::key($run, $person->id, $contacts));
 
         return $this->outcome($result, $run, $person->id, self::TAKEN_BY_OTHER);
     }
@@ -144,12 +145,13 @@ final readonly class RecordPersonTool implements TurnTool
     /** @param  array<string, string>  $contacts */
     private function create(ToolCall $call, ToolRun $run, array $contacts): ToolOutcome
     {
-        $earlier = $this->actions->completed($run->actor(), CreatePerson::class, $run->idempotencyKey);
+        $name = is_string($call->input['name'] ?? null) ? trim($call->input['name']) : '';
+        $key = self::key($run, $name, $contacts);
+        $earlier = $this->actions->completed($run->actor(), CreatePerson::class, $key);
         if ($earlier !== null) {
-            // Obnovené volání: nový člověk už je zapsaný a jmenovce by našel sám sebe.
+            // Obnovené volání (i v dalším tahu téže věty): nový člověk už je zapsaný a jmenovce by našel sám sebe.
             return $this->outcome($earlier, $run, null, self::TAKEN_BY_NEW);
         }
-        $name = is_string($call->input['name'] ?? null) ? trim($call->input['name']) : '';
         if ($name === '' && $contacts === []) {
             return ToolOutcome::error(self::NOTHING);
         }
@@ -166,7 +168,18 @@ final readonly class RecordPersonTool implements TurnTool
             $name === '' ? [] : array_intersect_key($call->input, NameForms::schemaProperties()),
         );
 
-        return $this->outcome($this->actions->run($run->actor(), $action, $run->idempotencyKey), $run, null, self::TAKEN_BY_NEW);
+        return $this->outcome($this->actions->run($run->actor(), $action, $key), $run, null, self::TAKEN_BY_NEW);
+    }
+
+    /**
+     * Klíč zápisu ze zprávy řemeslníka, jako u zápisů kalendáře: tahu, který spadl, obnova téže věty dá stejný příkaz
+     * a druhý člověk ani kontakt nevznikne. Kdo a s čím je otisk, ne čitelné osobní údaje.
+     *
+     * @param  array<string, string>  $contacts
+     */
+    private static function key(ToolRun $run, string $who, array $contacts): string
+    {
+        return InvocationKeys::fromMessage(self::NAME, $run->turn->lastInput(), hash('sha256', json_encode([$who, $contacts], JSON_THROW_ON_ERROR)));
     }
 
     /** Text je z dat výsledku a z databáze, takže je po obnově stejný. `$personId` u přidání kontaktu, u založení je ve výsledku. */
